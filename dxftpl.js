@@ -2137,13 +2137,17 @@
       if (cdL) break; }
     if (!cdL && (!cdOwn || cdOwn.some((t) => t.trim()))) notes.push({ key: 'cd', s: T.cd, to: Xm(M.A.cd2) });
     // the leader: from the arrow's base at its part out to the label (a line whose first point stays at the part when the label is moved), the arrow at the part
-    const lead = (key, from, at, end) => { const uu = unit(from, at), ah = 1.7, aw = 0.45, b = add2(at, uu, -ah); P.push({ t: 'l', k: 'd', pts: [b, from, ...(end ? [end] : [])], closed: false, lb: key, ld: true }); P.push({ t: 's', k: 'd', pts: [at, [b[0] - uu[1] * aw, b[1] + uu[0] * aw], [b[0] + uu[1] * aw, b[1] - uu[0] * aw]], lb: key, ld: true }); LB[key] = { tip: [at[0], at[1]] }; };
+    const lead = (key, from, at, ...rest) => { const uu = unit(from, at), ah = 1.7, aw = 0.45, b = add2(at, uu, -ah); P.push({ t: 'l', k: 'd', pts: [b, from, ...rest], closed: false, lb: key, ld: true }); P.push({ t: 's', k: 'd', pts: [at, [b[0] - uu[1] * aw, b[1] + uu[0] * aw], [b[0] + uu[1] * aw, b[1] - uu[0] * aw]], lb: key, ld: true }); LB[key] = { tip: [at[0], at[1]] }; };
     const N = notes.map((q) => { const h = hk(q.key); return { ...q, h, pitch: h * 1.55, L: own(q.key) ? reWrap(mine(q.key), (t) => wrap(t, h)) : wrap(q.s, h) }; }).filter((q) => q.L.some((t) => t.trim())).sort((p, q) => q.to[1] - p.to[1]); let y = H - 2;
     const Y = N.map((q) => { const hb = q.L.length * q.pitch; const top2 = Math.min(y, q.to[1] + hb / 2 + 1.2); y = top2 - hb - 1.6; return top2; });
     const under = E1[0] > x0 - 2 ? E1[1] + 3 : 0; // (the end point reaching under the column: the column above it)
     for (let i = N.length - 1, floor = under; i >= 0; i--) { const hb = N[i].L.length * N[i].pitch; if (Y[i] - hb < floor) Y[i] = floor + hb; floor = Y[i] + 1.6; }
-    N.forEach((q, i) => { const xs0 = x0 + (q.sym ? 5.6 : 0); q.L.forEach((t, j) => { if (t.trim()) P.push({ t: 'x', s: t, x: xs0, y: Y[i] - q.h - j * q.pitch, h: q.h, ha: 0, va: 0, lb: q.key }); }); // (a blank line: its room kept)
+    // ((beta 7.20, riser detail) several names whose parts are under the column (the pit, its closure and loop): the lowest one's leader straight down from under
+    // its text, as before; the others' down the column's left side (the higher one further out), then to their part, so that no leader crosses a name
+    const UC = N.map((q, i) => (q.to[0] > x0 - 2 ? i : -1)).filter((i) => i >= 0), colBot = N.length ? Math.min(...N.map((q, i) => Y[i] - q.L.length * q.pitch)) : 0;
+    N.forEach((q, i) => { const xs0 = x0 + (q.sym ? 5.6 : 0), ku = UC.indexOf(i); q.L.forEach((t, j) => { if (t.trim()) P.push({ t: 'x', s: t, x: xs0, y: Y[i] - q.h - j * q.pitch, h: q.h, ha: 0, va: 0, lb: q.key }); }); // (a blank line: its room kept)
       if (q.sym) P.push({ t: 'b', name: q.sym, x: x0 + 2.4, y: Y[i] - q.h / 2, size: 4.4, lb: q.key });
+      if (ku >= 0 && ku < UC.length - 1) { const ym = Y[i] - q.h / 2, gx = x0 - 3.2 - (UC.length - 2 - ku) * 1.2, yd = Math.max(q.to[1] + 2.5, colBot - 1.6); lead(q.key, [gx, yd], q.to, [gx, ym], [x0 - 0.8, ym]); return; }
       if (q.to[0] > x0 - 2) { const yb = Y[i] - q.L.length * q.pitch - 0.2, xb = Math.min(Math.max(q.to[0], x0 + 1), xs0 + Math.min(...q.L.filter((t) => t.trim()).map((t) => tw(t, q.h)))); lead(q.key, [xb, yb], q.to); return; } // (its part under it: from under its text)
       const ym = Y[i] - q.h / 2; lead(q.key, [x0 - 3.2, ym], q.to, [x0 - 0.8, ym]); });
     if (cdL) { const { L: Lc2, yt, w0: wl } = cdL, at = Xm(M.A.cd); Lc2.forEach((t, j) => { if (t.trim()) P.push({ t: 'x', s: t, x: 2, y: yt - j * pc, h: hc, ha: 0, va: 0, lb: 'cd' }); }); const ym = yt + hc / 2;
@@ -5048,7 +5052,7 @@
         { const byK = new Map(); for (const [q, r] of PR) if (q.lb) { lbR.add(r); (byK.get(q.lb) || byK.set(q.lb, []).get(q.lb)).push([q, r]); }
           for (const [key, QR] of byK) { const lid = `rdl:${p.id}:${key}`, t0 = D.lbl && D.lbl[key] ? D.lbl[key].tip : null; let g = OWN.get(lid); if (!g) { g = { id: lid, kind: 'riserlbl', p, recs: [] }; OWN.set(lid, g); }
             Object.assign(g, { at: [best.q[0], best.q[1]], tip: t0 ? [x0 + t0[0] * s, y0 + t0[1] * s] : null, rdS: s, rdKey: key, ownTx: true }); for (const [q, r] of QR) { g.recs.push(r); if (q.ld) LEAD.add(r); } lbIds.push(lid); } }
-        x.lbl = RISER_LBL.filter((k) => lbIds.includes(`rdl:${p.id}:${k}`));
+        x.lbl = RISER_LBL.filter((k) => lbIds.includes(`rdl:${p.id}:${k}`) && !HIDE0.has(`rdl:${p.id}:${k}`)); // (its labels drawn: not those hidden, as on its own sheet)
         spots.add(best.box, 'photo'); if (best.lead) spots.line(best.lead, 0.3);
         detOn.set(x, { at: [+best.q[0].toFixed(2), +best.q[1].toFixed(2)], w: +w.toFixed(2), h: +h.toFixed(2), line: !!best.lead, free: best.free, ...(best.hand ? { how: 'by hand' } : {}), ...(Math.abs(fz - 1) > 1e-9 ? { scale: +fz.toFixed(3) } : {}), ...(best.moved ? { kept: 'inside its sheet' } : {}) });
         RDMV.push({ id, p, recs: o.model.slice(k0), box: [+best.q[0].toFixed(3), +best.q[1].toFixed(3), +(fb[2] - fb[0]).toFixed(3), +(fb[3] - fb[1]).toFixed(3), 0], how: best.hand ? 'by hand' : 'auto', fz, lbR, lbIds }); // ((beta 7.20) lbR, lbIds: its labels, items of their own)

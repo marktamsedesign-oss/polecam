@@ -27,6 +27,14 @@
    - On the plan: its frame filled white (a WIPEOUT, its class; first of the detail's entities, the detail's entities after every other entity of the model
      space; printed white, before the detail, in the PDF); listed for the Drawing (report.movable riser:<pointId>, kind riserdet: moved, sized); placed by hand
      (job.pins at, from its pole as drawn) and sized (job.style scale): kept so in the DXF and the report, inside its sheet (a place off it: brought back in).
+   (beta 7.20, riser detail) the owner (1 Dec): "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing. and
+   allow also to add a detail Existing Riser (all component is existing) the fiber is the only new going inside and a closure inside the HH/MH/SB. RIser model
+   Closure has no Loop, it should have a loop whether or not there is a closure. Scenarion 1: … on the Riser above the pole (As today), Scenario 2: … on the HH
+   below. Scenarion 3: … both … closure is either existing or new"
+   - The riser existing (riserDet.kind): its kit, encasement, bend and conduit existing (drawn and named), the new fiber named; closures from the records (a pin
+     beside the pit is the pit's; a box's own closure, job boxClo) or as set (cloUp, cloDn), the one below with the CEF's dome closure in the pit; the loop always.
+   - On the plan each label an item of the Drawing (rdl:<pointId>:<key>, kind riserlbl): its words (job.text), place (job.pins: from the detail's middle, its leader
+     drawn again to its part), size and colour (job.style), hidden (job.hide); carried with the detail; the same words, sizes, colours and hides on its own sheet.
    Every name, number and place is made up (the made-up templates of tests/fixtures; the synthesizer's made-up plan). */
 'use strict';
 const { test } = require('node:test');
