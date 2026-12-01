@@ -163,6 +163,7 @@
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
     { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Administration (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
+  const GSI_RE = /^[A-Za-z0-9._-]{6,120}\.apps\.googleusercontent\.com$/; // (beta 7.24, team setup) a Google sign-in OAuth Client ID (the online sheet's, v2.43.8)
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
   function permDecode(v) {
@@ -19016,7 +19017,20 @@
           : 'Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.';
     }
     $('pfJoin').hidden = keyed || !!teamCos().length;
+    renderJoinRole(); // (beta 7.24, team setup)
   }
+  /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
+      coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
+      a Field partner link says so. The role is set when the email is confirmed in Settings → Team (Sign in with Google, or the code). */
+  function renderJoinRole() {
+    const J = S.joinRole, box = $('pfRoleBox'); if (!box) return;
+    box.hidden = !J; if (!J) return;
+    $('pfRole').hidden = J.role !== 'coord';
+    $('pfRole').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === J.pick)));
+    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in Settings → Team.`
+      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in Settings → Team.`;
+  }
+  $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
     profileFirst = !!first;
@@ -19044,6 +19058,19 @@
     const src = S.team && S.team.src, e = String(email || '').trim().toLowerCase(), own = pol().owner, err = (t) => { $('pfErr').textContent = t; $('pfErr').hidden = false; return false; };
     if (!src || !src.url || !navigator.onLine) return false;
     const post = (body) => cloudRequest(src, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, key: src.key || '', ckey: S.companyKey || '', v: APP_VER }) });
+    if (gsiClient()) { // (beta 7.24, team setup) Sign in with Google instead of the emailed code (the owner: "allow the app to verify the email without the code being sent")
+      const how = await ask(`Confirm ${e}`, `${own} users confirm their email once. Sign in with your Google account (no code is emailed), or get a 6-digit code by email.`, [{ label: 'Cancel', value: false }, { label: 'Email me a code', value: 'code' }, { label: 'Sign in with Google', value: 'g', primary: true }]);
+      if (!how) return err(`Not verified: ${own} needs your email confirmed. Tap Save to try again.`);
+      if (how === 'g') {
+        let j; try { j = await gsiSignIn(e, 'admin'); } catch (x) { return err(`Not confirmed with Google: ${x.message || x}.`); }
+        if (!j) return err(`Not verified: ${own} needs your email confirmed. Tap Save to try again.`);
+        if (j.email !== e) return err(`You signed in with Google as ${j.email}, not ${e}. Sign in with the Google account of ${e}, or type ${j.email} as your email above.`);
+        if (!j.admin || !j.admin.token || !j.admin.user) return err(`${e} is not on the Admin users tab of the online sheet. Ask your admin to add a row for you (email, name, job), then tap Save again. Contractors choose their own company.`);
+        S.adminMe = { e, tok: String(j.admin.token).slice(0, 120), src: src.url, at: new Date().toISOString(), ...adminRow(j.admin.user), via: 'google' }; persist();
+        LOG.info('admin.email.ok', { jobs: S.adminMe.jobs.length, via: 'google' }); toast(`Email verified with Google: you are a ${own} user${S.adminMe.jobs.length ? ` (${S.adminMe.jobs.map((k) => JOB_NAME[k]).join(', ')})` : ''}`, 4000);
+        return true;
+      }
+    }
     err('Asking the online sheet for a code…'); $('pfSave').disabled = true;
     let j; try { j = await post({ action: 'adminCode', email: e }); } catch (x) { return err(`The online sheet did not answer (${x.message || x}). Try again with internet.`); } finally { $('pfSave').disabled = false; }
     if (j && (j.error === 'action' || j.error === 'key')) return err(`The online sheet cannot send codes (its script is older than v2.42.18, or its read key changed): ask your admin to update it, or to add ${e} to the company list.`);
@@ -19189,7 +19216,7 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -19597,6 +19624,7 @@
     if (cosRaw === '*') { S.inviteCos = ['*']; S.inviteCo = ''; persist(); } // v2.42: any vendor on the list
     else if (cosRaw) { let c = cosRaw; try { c = decodeURIComponent(cosRaw); } catch (e) { /* as is */ } S.inviteCos = c.split('|').map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 50); S.inviteCo = ''; if (S.inviteCos.length === 1) co = encodeURIComponent(S.inviteCos[0]); persist(); }
     if (iv && !keyMode()) { S.inviteCode = iv; persist(); }
+    if (gi && !keyMode()) { S.joinRole = got.role ? { code: sx[3], role: got.role, pick: got.role === 'fp' ? 'Field Partner' : 'Coordinator', tc: got.tc || '', tcName: got.tcName || '', src: got.url, at: new Date().toISOString() } : null; persist(); try { renderJoinRole(); } catch (e) { /* the profile not built yet */ } } // (beta 7.24, team setup) the role the link gives, applied when the email is confirmed (Settings → Team)
     if (co) { let c = co; try { c = decodeURIComponent(co); } catch (e) { /* as is */ } S.inviteCo = String(c).replace(/\s+/g, ' ').trim().slice(0, 100); if (!cosRaw) S.inviteCos = []; persist(); }
     if (mv) { // moving to this phone (v2.15): the list first, then the user's details for a check and Save
       if (got) { if (got.list) await takeSheetList(got.url, got.list, got.fp, '', sw, false); }
@@ -19675,13 +19703,13 @@
   const vendorCos = () => { const A = adminCoSet(); return teamCos().filter((c) => !A.has(normCo(c))); };
   const adminCos = () => { const A = adminCoSet(), on = teamCos().filter((c) => A.has(normCo(c))); return on.length ? on : pol().owner ? [pol().owner] : []; };
   /** v2.42: an invite kept by the online sheet (script v2.41+): the new phone gets its company's key from the sheet with the code. */
-  async function sheetInvite(cos) {
+  async function sheetInvite(cos, role) { // ((beta 7.24, team setup) role: 'coord' or 'fp', a link for one company)
     if (!sheetUrl()) return { why: 'no online sheet' };
     if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Administration → Online sheet)', noKey: true };
     if (!navigator.onLine) return { why: 'no internet' };
     try {
-      const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '' }) });
-      if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1 }; // v2.42.6: inv: the sheet answers its short link
+      const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '', ...(role ? { role } : {}) }) });
+      if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1, role: j.role || '' }; // v2.42.6: inv: the sheet answers its short link
       return { why: j && j.error === 'action' ? 'the online sheet script is older than v2.41: update it' : j && /key/i.test(String(j.error || '')) && j.company ? `${j.company} has no key in the CompanyKeys tab (run makeCompanyKeys)` : `the online sheet answered ${(j && j.error) || 'nothing'}` };
     } catch (e) { return { why: e.message || String(e) }; }
   }
@@ -19875,7 +19903,7 @@
     const j = await shortJoin(), m = /#j=([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]*\.([A-Za-z0-9_-]{12,24})$/.exec(j || '');
     return m && /^[A-Za-z0-9]{8,24}$/.test(String(code || '')) ? `${webBase()}#${kind || 'i'}=${m[1]}.${code}.${m[2]}` : '';
   }
-  async function showTeamQr(note, co, code, why, anyOf, inv) {
+  async function showTeamQr(note, co, code, why, anyOf, inv, role, mine) { // ((beta 7.24, team setup) role: a Coordinator (coord) or Field partner (fp) link; mine: a coordinator's own)
     if (!S.team) { toast('No company list on this phone yet'); return; }
     const cos = Array.isArray(co) ? co : co ? [co] : [];
     let iLink = code && inv ? await shortCodeLink(code) : ''; // v2.42.6: the sheet keeps the invite: the link names only its code
@@ -19891,7 +19919,9 @@
     qrLink = short || link; qrAlt = short && link ? { short, full: link, shortNote, fullNote } : null; // v2.42.6: the link sent is the short one too (it was the whole list)
     const coNote = cos[0] === '*' ? ` The new user chooses their company from the ${anyOf ? anyOf.length + ' ' : ''}vendors on the list (not the admin company); it cannot be changed afterwards.` : cos.length > 1 ? ` The new user chooses one of: ${cos.join(', ')} (it cannot be changed afterwards).` : '';
     const keyNote = cos.length ? (code ? ' The phone then gets that company\u2019s key from the online sheet by itself (this invite works for 14 days; the sheet\u2019s Invites tab lists it, set Active to No to stop it, and Invite log shows who joined).' : why ? ` (No company key comes with this invite: ${why}.)` : '') : '';
-    await showQr(cos[0] === '*' ? `Invite a vendor (any) · ${S.team.name}` : cos.length === 1 ? `Invite to ${cos[0]} · ${S.team.name}` : cos.length ? `Invite to ${cos.length} companies · ${S.team.name}` : `Join ${S.team.name}`, (qrAlt ? shortNote : fullNote) + coNote + keyNote, qrAlt ? short : link || text + tail); // no website: the list text, with the company
+    const roleT = role === 'coord' ? `Coordinator link · ${cos[0]}` : role === 'fp' ? `Field partner link · ${cos[0]}` : ''; // (beta 7.24, team setup)
+    const roleNote = role === 'coord' ? ' Who joins with it chooses Coordinator (approved at once) or Field partner.' : role === 'fp' ? (mine ? ' Who joins with it is a field partner in your team at once.' : ' Who joins with it is a field partner.') : '';
+    await showQr(roleT || (cos[0] === '*' ? `Invite a vendor (any) · ${S.team.name}` : cos.length === 1 ? `Invite to ${cos[0]} · ${S.team.name}` : cos.length ? `Invite to ${cos.length} companies · ${S.team.name}` : `Join ${S.team.name}`), (qrAlt ? shortNote : fullNote) + roleNote + coNote + keyNote, qrAlt ? short : link || text + tail); // no website: the list text, with the company
   }
   $('qrClose').addEventListener('click', () => closeSheet());
 
@@ -20154,9 +20184,10 @@
       ...(/^[A-Za-z0-9_-]{20,80}$/.test(String(j.cefSeed || '')) ? { cefSeed: String(j.cefSeed) } : {}), // ((templates, company CEF template) the CEF template's id, sheet script v2.43.6)
       ...(typeof j.siteRequired === 'boolean' ? { siteRequired: j.siteRequired } : {}), // v2.42.18: the sheet's Settings → Site required
       ...(typeof j.teamOn === 'boolean' ? { teamOn: j.teamOn } : {}), // v2.43 beta 3.2 (QA-17): Team for this company (sheet → CompanyKeys → Team)
+      ...(GSI_RE.test(String(j.gcid || '')) ? { gcid: String(j.gcid) } : {}), // (beta 7.24, team setup) the sheet's Google sign-in Client ID (sheet v2.43.8)
       ...(j.perm && typeof j.perm === 'object' && (typeof j.perm.on === 'boolean' || j.perm.on === null) ? { perm: { on: j.perm.on, row: permRowClean(j.perm.row), ...(j.perm.at ? { at: s100(j.perm.at, 30) } : {}) } } : {}), // (beta 7.16, Permissions) this user's row of User permissions (sheet v2.43.5; on null: its switch blank)
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
-        .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120) })) } : {}),
+        .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
       ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}) }; // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
   }
   let cloudBusy = null, cloudErr = '';
@@ -20181,6 +20212,7 @@
       if (isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
       if (S.user && S.user.email) u.searchParams.set('email', S.user.email); // v2.42.6: the user's credits (the sheet's Credits tab)
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
+      u.searchParams.set('gs', '1'); // (beta 7.24, team setup) this G-eSAA signs in with Google: the sheet (v2.43.8) sends its Client ID when one is set
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
@@ -20415,7 +20447,7 @@
     if (L && L.u) Object.entries(L.u).forEach(([e, v]) => { const d = permDecode(v); f0[e] = d.f; users.set(e, { c: d.c, f: permFull(d.f) }); });
     if (rows) {
       const seen = new Set(rows.map((r) => r.e)); [...users.keys()].forEach((e) => { if (!seen.has(e)) chg.add(e); });
-      rows.forEach((r) => users.set(r.e, { c: r.c || (users.get(r.e) || {}).c || '', f: permFull({ ...(f0[r.e] || {}), ...r.f }), n: r.n || '', at: r.at || '' }));
+      rows.forEach((r) => users.set(r.e, { c: r.c || (users.get(r.e) || {}).c || '', f: permFull({ ...(f0[r.e] || {}), ...r.f }), n: r.n || '', at: r.at || '', b: r.b || '' })); // ((beta 7.24, team setup) b: who set it)
     }
     const son = C && typeof C.permsOn === 'boolean' ? C.permsOn : C && C.perm && typeof C.perm.on === 'boolean' ? C.perm.on : null, on = son != null ? son : !!(L && L.on); // (the sheet's switch blank: the list's)
     return { on, on0: on, sheetOn: son, sheet: !!rows, users, chg, q: '', more: 0, touched: false };
@@ -20425,7 +20457,7 @@
     const e = (x) => C.xmlEsc(String(x == null ? '' : x)), q = D.q.trim().toLowerCase(), all = [...D.users.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const L = q ? all.filter(([m, u]) => `${m} ${u.c || ''}`.toLowerCase().includes(q)) : all, show = L.slice(0, 40 + D.more);
     $('admPermOn').checked = !!D.on; $('admPermQ').hidden = all.length < 8;
-    box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : ''].filter(Boolean).join(' · '))}</small>`
+    box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : u.b && u.b !== 'admin' ? `set by the coordinator ${u.b}` : ''].filter(Boolean).join(' · '))}</small>`
       + `<button type="button" class="permx" data-pa="del" aria-label="${e(`Remove ${m}: back to what a user not listed has`)}" title="Remove: back to what a user not listed has">×</button></div>`
       + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
       + (L.length > show.length ? `<button type="button" class="btn sm" data-pa="more">Show ${Math.min(40, L.length - show.length)} more of ${L.length - show.length}</button>` : '')
@@ -21151,6 +21183,7 @@
     renderAdmSheet();
     $('admUrl').value = (admDraft.src && admDraft.src.url) || ''; $('admReadKey').value = (admDraft.src && admDraft.src.key) || '';
     $('admWriteKey').value = S.onlineAdminKey || ''; $('admTestOut').textContent = '';
+    $('admGsi').value = (S.cloud && S.cloud.gcid) || ''; $('admGsiOut').textContent = ''; // (beta 7.24, team setup)
     $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Refresh from the sheet to update them.` : '';
     if ($('admUrl').value.trim() && $('admReadKey').value.trim()) admReadCompanies(true); // the sheet's current companies
     // form wording
@@ -21412,7 +21445,8 @@
       return null;
     }
     LOG.info('link.short', { kind });
-    return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [] };
+    return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
+      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -22270,11 +22304,12 @@
   const TM_WHY = { off: 'Team is not switched on for your company in the online sheet (ask your admin)',
     codes: 'your company has used today’s email codes for teams: try again tomorrow, or ask your admin', mailday: 'today’s emails of the online sheet are kept for the admin codes: try again tomorrow',
     key: 'the online sheet did not accept this: it needs the v2.43 sheet script (in G-eSAA Beta, set the beta address in Settings)', tok: 'confirm your email again (Settings → Team)', role: 'only a coordinator can do this', action: 'the online sheet has an older script (it needs v2.43)', email: 'that email is not valid', wait: 'too many codes: wait 10 minutes, then send a new one', mail: 'the online sheet could not send email today', expired: 'the code expired: send a new one', code: 'wrong code', coordinator: 'that person is not a coordinator of your company', url: 'that is not a mailbox web app address', member: 'that person is not in your team', link: 'that request is no longer open (ask to join again)', self: 'you cannot join your own team', busy: 'the online sheet is busy: try again', server: 'the online sheet had a problem: try again', mailbox: 'set up the mailbox first', 'team key': 'the mailbox key was not accepted' };
-  const TM_WHY_ACT = { teamApprove: { self: 'that is you', link: 'that person is not asking to be a coordinator (or is not in your company)' } }; // (beta 4.4) the same answer means another thing for an approval
+  const TM_WHY_ACT = { teamApprove: { self: 'that is you', link: 'that person is not asking to be a coordinator (or is not in your company)' }, // (beta 4.4) the same answer means another thing for an approval
+    teamPermSet: { self: 'your own features are set by your admin', link: 'that person is not a user of your company', locked: 'your admin set this person\u2019s features: ask your admin to change them', cap: 'your admin does not allow your company that feature', action: 'the online sheet has an older script (it needs v2.43.8)' } }; // (beta 7.24, team setup)
   async function tmPost(action, body) {
     if (!sheetUrl()) throw new Error('no online sheet: join your company first');
     const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 2, ...(body || {}) }) }); // (beta 3.3: tv 2: coordinator approval)
+      body: JSON.stringify({ action, ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 3, ...(body || {}) }) }); // (beta 3.3: tv 2: coordinator approval; (beta 7.24, team setup) tv 3: the links, the first user, the coordinator's features)
     if (!j || !j.ok) {
       const code = j && j.error;
       if (code === 'tok') { S.teamMe = null; persist(); }
@@ -22283,11 +22318,136 @@
     }
     return j;
   }
+  /* ================= (beta 7.24, team setup) Sign in with Google, the links' roles, the coordinator's features =================
+     The owner: "can you make team mailbox setup more simple?": "allow the app to verify the email without the code being sent", "the app can
+     generate a link for field partner different from the coordinator ... First company user will be the company Coordinator", and "allow
+     coordinator to act as the admin of their team, giving them access/permission to features as deem needed". The online sheet (script
+     v2.43.8) does the checks; with no Google sign-in Client ID in it (Settings → Google sign-in Client ID), the emailed code as before.
+     Sign in with Google: Google does not allow signing in inside an app's WebView, so the app opens the sign-in page of its website
+     (vendor/signin/signin.html) in the phone's own browser with a one-time nonce; the page sends Google's ID token and the nonce to the online
+     sheet, which checks the token with Google and keeps nonce → email for 10 minutes; the app asks the sheet with its nonce (every 3 s, and at
+     once when it comes back to the front) and is confirmed: the team's email (Settings → Team), or an admin company user (Your details). */
+  let tmCodeAlt = false; // (the emailed code asked for instead of Google: "Email me a code instead")
+  /** The online sheet's Client ID, as this phone last read its sheet ('' = none: the emailed code). */
+  const gsiClient = () => { const c = S.cloud && S.cloud.src === sheetUrl() ? String(S.cloud.gcid || '') : ''; return GSI_RE.test(c) ? c : ''; };
+  /** The sign-in page: on the website its own copy (beside this page, so the beta website opens the beta's); in the APK its website's
+      (G-eSAA Beta: the beta website's, …/beta/). */
+  const signinPage = () => {
+    if (!NATIVE && /^https?:$/.test(location.protocol)) return new URL('vendor/signin/signin.html', location.href).href;
+    let b = webBase(); if (!b) return '';
+    if (!/\/$/.test(b)) b += '/';
+    if (BETA && !/\/beta\/$/.test(b)) b += 'beta/';
+    return `${b}vendor/signin/signin.html`;
+  };
+  const gsiNonce = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return b64u.enc(a); }; // (32 characters, used once)
+  const GSI_WHY = { key: 'the online sheet did not accept this phone (its script is older than v2.43.8, or its key changed): ask your admin', action: 'the online sheet has an older script (it needs v2.43.8)',
+    nonce: 'start again', expired: 'it took more than 10 minutes: start again', busy: 'the online sheet is busy: try again' };
+  /** Opens the sign-in page in the phone's browser and waits for Google's answer through the online sheet (gcheck). body: what else the
+      sheet gets (the link's role, the name). Resolves with the sheet's answer ({ email, tok, admin, me }), or null when the user cancels. */
+  async function gsiSignIn(email, why, body) {
+    const url = sheetUrl(), cid = gsiClient(), page = signinPage(), dep = depOf(url);
+    if (!url || !cid) throw new Error('Sign in with Google is not set up in your company’s online sheet');
+    if (!page || !dep) throw new Error('this app does not know its website, or the online sheet’s address is not a Google one: use the emailed code');
+    if (navigator.onLine === false) throw new Error('no internet: try again with signal');
+    const nonce = gsiNonce(), until = Date.now() + 10 * 60000;
+    const link = `${page}#n=${nonce}&s=${dep}&c=${encodeURIComponent(cid)}&e=${encodeURIComponent(email || '')}&a=${encodeURIComponent(APP_NAME)}`;
+    S.gsign = { src: url, why, at: new Date().toISOString() }; persist(); LOG.info('gsi.open', { why });
+    let got = null, err = '', live = true, asking = false;
+    const close = () => { const b = $('askBox').querySelector('.row button'); if (b && !$('askBox').hidden) b.click(); }; // (the waiting question: its first button)
+    const check = async () => {
+      if (!live || got || err || asking) return;
+      if (Date.now() > until) { err = 'expired'; close(); return; }
+      asking = true;
+      try {
+        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'gcheck', nonce, key: (S.team && S.team.src && S.team.src.key) || '', ckey: S.companyKey || '', email: email || '', tv: 3, v: APP_VER, ...(body || {}) }) });
+        if (j && j.ok && j.email) { got = j; close(); } else if (j && j.error && j.error !== 'wait') { err = j.error; close(); }
+      } catch (e) { /* no answer this time: the next one */ } finally { asking = false; }
+    };
+    const timer = setInterval(check, 3000), vis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', vis);
+    try {
+      openExternal(link);
+      for (;;) {
+        if (got || err) break;
+        const v = await ask('Waiting for Google', `Sign in with Google in the browser that opened${email ? ` (the account of ${email})` : ''}, then come back here: G-eSAA finishes by itself.`,
+          [{ label: 'Cancel', value: false }, { label: 'Open it again', value: 'again', primary: true }]);
+        if (got || err || v !== 'again') break;
+        openExternal(link);
+      }
+    } finally { live = false; clearInterval(timer); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis); S.gsign = null; persist(); }
+    if (got) { LOG.info('gsi.ok', { why, same: !email || got.email === String(email).toLowerCase(), tok: !!got.tok, admin: !!got.admin, role: (got.me && got.me.role) || '' }); return got; }
+    if (err) { LOG.warn('gsi.fail', { why, err: String(err).slice(0, 40) }); throw new Error(GSI_WHY[err] || err); }
+    LOG.info('gsi.cancel', { why }); return null;
+  }
+  /** Google confirmed another email than the one in Your details: the user chooses (projects are sent to the confirmed email). */
+  async function gsiEmail(e) {
+    const mine = tmEmail(); if (!mine || e === mine) return true;
+    if (!(await ask(`Use ${e}?`, `You signed in with Google as ${e}; your details have ${mine}. Projects for you are sent to the confirmed email, and it becomes the email in your details.`,
+      [{ label: 'Cancel', value: false }, { label: `Use ${e}`, value: true, primary: true }]))) return false;
+    S.user = { ...S.user, email: e }; persist(); LOG.info('gsi.email.changed', {});
+    return true;
+  }
+  /** What the confirmation sends: the name and regions (the first user's row), and the link's role when this phone joined with one. */
+  const joinBody = () => { const J = S.joinRole, b = { name: (S.user && S.user.name) || '', regions: myRegions().join(',') }; return J && J.code ? { ...b, inv: J.code, role: J.role === 'fp' ? 'Field Partner' : J.pick || 'Coordinator' } : b; };
+  const joinRoleNote = () => { const J = S.joinRole; return !J ? '' : J.role === 'fp' ? ` You join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}.` : ` You join as ${J.pick === 'Field Partner' ? 'a field partner' : 'a coordinator'} (your coordinator link).`; };
+  /** After the confirmation: the role the sheet set (the link's, or the first user's Coordinator) is said; the link's role is used once. */
+  function joinDone(j) {
+    const me = j && j.me;
+    if (S.joinRole) { LOG.info('team.join.role', { role: S.joinRole.role, pick: S.joinRole.pick || '', got: (me && me.role) || '' }); S.joinRole = null; }
+    if (me && me.role === 'Coordinator' && !me.ask) setTimeout(() => toast('You are a coordinator of your company.', 4500), 700);
+    else if (me && me.role === 'Field Partner') setTimeout(() => toast('You are a field partner.', 3500), 700);
+  }
+  $('tmGoogle').addEventListener('click', () => guard(async () => {
+    const j = await gsiSignIn(tmEmail(), 'team', joinBody()); if (!j) return;
+    if (!(await gsiEmail(j.email))) return;
+    if (!j.tok) throw new Error('the online sheet confirmed your email but not for a team (is Team switched on for your company?)');
+    S.teamMe = { e: j.email, tok: j.tok, src: sheetUrl(), at: new Date().toISOString(), via: 'google' }; tmCodeSent = false; tmCodeAlt = false; joinDone(j); persist();
+    toast(`Email confirmed with Google: ${j.email}`, 3500);
+    await tmDo('Reading your team…', async () => {});
+  }, 'Not confirmed'));
+  $('tmUseCode').addEventListener('click', () => { tmCodeAlt = true; renderTeam(); }); // (beta 7.24, team setup) no Google account: the emailed code
+  /** Settings → Team, a coordinator: their company's users, a chip per feature (dark green: allowed), within what the admin allows the
+      company (Administration → Team coordinators); a row the admin set is shown, not changed. Written to the online sheet at once (its User
+      permissions tab, Set by: this coordinator); each phone follows at its next sync. */
+  function renderTmPerms() {
+    const t = tmSnap(), P = t && t.perms, box = $('tmPermBox'), show = !!(P && tmVerified() && tmRole() === 'Coordinator');
+    box.hidden = !show; if (!show) return;
+    const e = tmEsc, me = tmEmail(), L = P.users.filter((u) => u.e !== me), on = P.on != null ? P.on : !!(listPerms() && listPerms().on);
+    const capNo = PERM_SET.filter((x) => !x.gone && P.cap[x.k] === false).map((x) => x.n);
+    $('tmPermInfo').textContent = `${on ? 'Each phone follows what you set here at its next sync.' : 'User permissions are off for now: everyone has every feature until your admin turns them on. What you set here is kept for then.'}`
+      + `${capNo.length ? ` Your admin does not allow your company: ${capNo.join(', ')}.` : ''} Survey is always allowed.`;
+    $('tmPermList').innerHTML = L.length ? L.map((u) => {
+      const st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : !!x.on), who = u.n || u.e;
+      return `<div class="permu" role="listitem" data-e="${e(u.e)}"><div class="permh"><b>${e(who)}</b><small>${e([u.role, u.n ? u.e : '', u.locked ? 'set by your admin' : u.by && u.by !== me ? `set by ${u.by}` : ''].filter(Boolean).join(' · '))}</small></div>`
+        + `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
+          return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div></div>`;
+    }).join('') : '<p class="hint" style="margin:0">Nobody else of your company yet. People are listed here once they confirm their email in Settings → Team.</p>';
+  }
+  $('tmPermList').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return;
+    const card = b.closest('[data-e]'), t = tmSnap(), u = card && t && t.perms && t.perms.users.find((x) => x.e === card.dataset.e); if (!u) return;
+    const f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : !!x.on; });
+    f[b.dataset.tpf] = !f[b.dataset.tpf];
+    tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf] }); });
+  });
+  /** A coordinator's own Field partner link: who joins with it is a field partner in this coordinator's team at once (sheet v2.43.8). */
+  $('tmInviteFp').addEventListener('click', () => guard(async () => {
+    if (!tmVerified() || tmRole() !== 'Coordinator' || !sheetUrl()) return;
+    if (navigator.onLine === false) { toast('No internet: try again with signal.'); return; }
+    qrBegin(`Field partner link · ${S.keyCompany || ''}`);
+    let j = null;
+    try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', ckey: S.companyKey || '', by: tmEmail(), role: 'fp', email: tmEmail(), tok: S.teamMe.tok }) }); } catch (e) { j = { error: e.message || String(e) }; }
+    if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { qrEnd(); throw new Error(j && j.error === 'role' ? 'only an approved coordinator can make it' : (j && j.error) || 'no answer from the online sheet'); }
+    LOG.info('team.link.fp', { role: j.role || '' });
+    await showTeamQr(undefined, [S.keyCompany], j.code, '', null, j.inv === 1, j.role === 'fp' ? 'fp' : '', true);
+  }, 'No link made'));
   /** The team as the online sheet has it for this phone, and the company's mailbox when this phone may use it. */
   async function tmLoad() {
     if (!tmOn() || navigator.onLine === false) return null;
     const j = await tmPost('team', {});
-    S.teamSnap = { me: j.me || null, coordinators: j.coordinators || [], myTeams: j.myTeams || [], members: j.members || [], asking: j.asking || [], mailboxSet: !!j.mailboxSet, scriptLink: j.scriptLink || '', src: sheetUrl(), e: tmEmail(), at: new Date().toISOString() };
+    S.teamSnap = { me: j.me || null, coordinators: j.coordinators || [], myTeams: j.myTeams || [], members: j.members || [], asking: j.asking || [], mailboxSet: !!j.mailboxSet, scriptLink: j.scriptLink || '', src: sheetUrl(), e: tmEmail(), at: new Date().toISOString(),
+      ...(j.main ? { main: s100(j.main, 120) } : {}), ...(j.perms && Array.isArray(j.perms.users) ? { perms: { on: typeof j.perms.on === 'boolean' ? j.perms.on : null, cap: permRowClean(j.perms.cap) || {}, users: j.perms.users.slice(0, 300).map((u) => ({ e: s100(u.e, 120).toLowerCase(), n: s100(u.n, 80), role: s100(u.role, 20), f: permRowClean(u.f) || {}, by: s100(u.by, 120), locked: !!u.locked })).filter((u) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(u.e)) } } : {}) }; // (beta 7.24, team setup) the main coordinator; a coordinator's company users and their features
     if (j.verified === false && S.teamMe) S.teamMe = null; // the sheet no longer knows this phone's confirmation
     const m = j.mailbox;
     if (m && m.url && m.key) S.mbx = { url: m.url, key: m.key, account: m.account || '', setBy: m.setBy || '', checked: (S.mbx && S.mbx.url === m.url && S.mbx.checked) || m.checked || '', src: sheetUrl() };
@@ -22310,15 +22470,19 @@
         sub = `Field Partner · ${ins.length ? ins.map((x) => `${x.name || x.coordinator}’s team`).join(', ') : 'not in a team yet'}`;
       } else sub = 'Work on my own';
     }
+    if (!tmVerified() && S.joinRole) sub = `Confirm your email to join as ${S.joinRole.role === 'fp' || S.joinRole.pick === 'Field Partner' ? 'a field partner' : 'a coordinator'}`; // (beta 7.24, team setup) the link's role, set at the confirmation
     $('teamSub').textContent = sub;
   }
   function renderTeam() {
     renderTeamRow();
     const t = tmSnap(), em = tmEmail(), ver = tmVerified(), role = tmRole();
     $('tmMailState').textContent = !em ? 'No email in Your details yet' : ver ? `Confirmed: ${em}` : em;
-    $('tmCodeRow').hidden = ver || !em; $('tmVerifyRow').hidden = ver || !em || !tmCodeSent;
+    const gsi = !!gsiClient(); // (beta 7.24, team setup) the sheet has a Google sign-in Client ID: Sign in with Google; the emailed code on request
+    $('tmGsiRow').hidden = ver || !em || !gsi; $('tmUseCode').hidden = tmCodeAlt || tmCodeSent;
+    $('tmCodeRow').hidden = ver || !em || (gsi && !tmCodeAlt && !tmCodeSent); $('tmVerifyRow').hidden = ver || !em || !tmCodeSent;
     $('tmSend').textContent = tmCodeSent ? 'Send a new code' : 'Send me a code';
-    $('tmMailInfo').textContent = ver ? 'Projects for you are sent to this email.' : !em ? 'Add your email in Your details first (Settings → your name).' : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.` : 'Projects are sent to this email, so it is confirmed once with a code.';
+    $('tmMailInfo').textContent = ver ? `Projects for you are sent to this email.${S.teamMe && S.teamMe.via === 'google' ? ' Confirmed with Google.' : ''}` : !em ? 'Add your email in Your details first (Settings → your name).'
+      : gsi && !tmCodeAlt && !tmCodeSent ? `Projects are sent to this email, so it is confirmed once: sign in with your Google account (no code is emailed). Google opens in your phone’s browser; then come back here.${joinRoleNote()}` : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.` : 'Projects are sent to this email, so it is confirmed once with a code.';
     const ask = (t && t.me && t.me.ask) || ''; // beta 3.3 (QA-08): Coordinator asked for (waiting for approval) or declined
     $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; });
     $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
@@ -22330,6 +22494,7 @@
       $('tmCoList').innerHTML = list.length ? list.map((c) => { const st = mine[c.email] || ''; return `<div class="tmrow"><span class="t"><b>${tmEsc(c.name || c.email)}</b><small>${tmEsc([c.regions, c.email].filter(Boolean).join(' · '))}</small></span><span class="b">${st ? `<span class="tmst">${TM_ST[st] || tmEsc(st)}</span>` : ''}${st === 'in' || st === 'asked' ? `<button class="btn sm" type="button" data-leave="${tmEsc(c.email)}">${st === 'asked' ? 'Cancel' : 'Leave'}</button>` : `<button class="btn sm primary" type="button" data-join="${tmEsc(c.email)}">Ask to join</button>`}</span></div>`; }).join('') : '<p class="hint" style="padding:8px 10px">No coordinator in your company yet.</p>';
     }
     $('tmCo').hidden = !(ver && role === 'Coordinator');
+    renderTmPerms(); // (beta 7.24, team setup) the coordinator's features of their company's users
     { const A = (ver && role === 'Coordinator' && t && t.asking) || []; $('tmAskBox').hidden = !A.length; // beta 3.3 (QA-08): who asks to be a coordinator
       $('tmAskList').innerHTML = A.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b"><button class="btn sm primary" type="button" data-appr="${tmEsc(m.email)}">Approve</button><button class="btn sm" type="button" data-decl="${tmEsc(m.email)}">Decline</button></span></div>`).join(''); }
     if (!$('tmCo').hidden) {
@@ -22386,7 +22551,7 @@
   $('tmVerify').addEventListener('click', () => tmDo('Checking the code…', async () => {
     const code = /** @type {HTMLInputElement} */ ($('tmCode')).value.replace(/\D/g, '');
     if (code.length !== 6) throw new Error('type the 6 digits from the email');
-    try { const j = await tmPost('teamVerify', { code }); S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; tmCodeSent = false; persist(); toast('Email confirmed.'); }
+    try { const j = await tmPost('teamVerify', { code, ...joinBody() }); S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; tmCodeSent = false; joinDone(j); persist(); toast('Email confirmed.'); } // ((beta 7.24, team setup) + the link's role)
     catch (e) { if (e.code === 'code' && e.left != null) e.message = `wrong code (${e.left} tr${e.left === 1 ? 'y' : 'ies'} left)`; throw e; }
     finally { /** @type {HTMLInputElement} */ ($('tmCode')).value = ''; }
   }));
@@ -22397,7 +22562,7 @@
     guard(async () => {
       if (t && t.me && t.me.role === 'Coordinator' && (t.members || []).some((m) => m.status === 'in')
         && !(await ask('Stop being a coordinator?', 'Your field partners stay listed in your team, but you no longer send or accept their work. Another coordinator of your company can take it over.', [{ label: 'Cancel', value: false }, { label: 'Change my role', value: true, primary: true }]))) return;
-      await tmDo('Saving your role…', () => tmPost('teamRole', { name: (S.user && S.user.name) || '', role: want, regions: myRegions().join(',') }));
+      await tmDo('Saving your role…', () => tmPost('teamRole', { name: (S.user && S.user.name) || '', role: want, regions: myRegions().join(','), ...(S.joinRole && S.joinRole.role === 'coord' ? { inv: S.joinRole.code } : {}) })); // ((beta 7.24, team setup) a Coordinator link: approved at once)
     }, 'Role not saved');
   });
   $('tmAskList').addEventListener('click', (ev) => { // beta 3.3 (QA-08): an approved coordinator approves or declines
@@ -22406,19 +22571,71 @@
     else if (d) guard(async () => { if (await ask('Decline?', `${tmNameOf(d.dataset.decl)} will not be a coordinator; your admin can still approve it in the online sheet.`, [{ label: 'Cancel', value: false }, { label: 'Decline', value: true, primary: true }])) await tmDo('Declining…', () => tmPost('teamApprove', { who: d.dataset.decl, approve: false })); }, 'Not declined');
   });
   /* beta 3.3 (QA-08): the admin phone: every company's coordinators (the online sheet's Team tab), Approve or Decline */
-  let admCoords = null;
+  let admCoords = null, admCos = null; // ((beta 7.24, team setup) admCos: each company, sheet v2.43.8)
   async function admTeamCall(body) {
     if (!sheetUrl() || !S.onlineAdminKey) throw new Error('set the online sheet and its Admin key first (above)');
     let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
-    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? 'the online sheet’s script is older than v2.43.2: update it' : (j && j.error) || 'no answer');
+    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap|setGsi)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
     return j;
   }
   function renderAdmCoords() {
     const L = admCoords || [], st = (c) => (c.approved === 'yes' ? 'Approved' : c.approved === 'no' ? 'Declined' : 'Asking');
     $('admTeamList').innerHTML = !L.length ? '<p class="hint" style="margin:0">No coordinators in the Team tab yet.</p>' : L.slice().sort((a, b) => (a.approved === '' ? 0 : 1) - (b.approved === '' ? 0 : 1) || String(a.company).localeCompare(String(b.company))).map((c) => `<div class="tmrow"><span class="t"><b>${tmEsc(c.name || c.email)}</b><small>${tmEsc([c.company, c.email, c.teamOn ? '' : 'Team off for this company'].filter(Boolean).join(' · '))}</small></span><span class="b"><span class="tmst ${c.approved === 'yes' ? 'in' : c.approved === 'no' ? 'declined' : 'asked'}">${st(c)}</span>${c.approved !== 'yes' ? `<button class="btn sm primary" type="button" data-cset="1" data-co="${tmEsc(c.company)}" data-e="${tmEsc(c.email)}">Approve</button>` : ''}${c.approved !== 'no' ? `<button class="btn sm" type="button" data-cset="0" data-co="${tmEsc(c.company)}" data-e="${tmEsc(c.email)}">${c.approved === 'yes' ? 'Remove' : 'Decline'}</button>` : ''}</span></div>`).join('');
+    renderAdmCos(); // (beta 7.24, team setup)
   }
+  /* (beta 7.24, team setup) Administration → Team coordinators, each company (sheet v2.43.8): its Coordinator link and Field partner link
+     (the owner: "a link from coordinator can select either coordinator or field partner while link for field partner only automatically
+     select field partner"), Replace its coordinator ("Allow the Globe as supper admin, replacing the coordinator as necessary"), and what
+     its coordinators may give their users (a chip per feature: dark green = they may give it). */
+  async function admTeamRead() { const j = await admTeamCall({ action: 'teamCoords', tv: 3 }); admCoords = j.coords || []; admCos = Array.isArray(j.cos) ? j.cos : null; }
+  function renderAdmCos() {
+    const box = $('admTeamCos'); if (!box) return;
+    const L = admCos || [], e = tmEsc;
+    box.hidden = !admCos;
+    box.innerHTML = !L.length ? '<p class="hint" style="margin:0">No vendor company in the CompanyKeys tab yet (run makeCompanyKeys in the sheet).</p>' : L.map((c) => {
+      const coord = c.coord ? ((c.users || []).find((u) => u.email === c.coord) || {}).name || c.coord : '';
+      return `<div class="permu" role="listitem" data-co="${e(c.company)}"><div class="permh"><b>${e(c.company)}</b><small>${e([c.teamOn ? 'Team on' : 'Team off (CompanyKeys → Team)', coord ? `coordinator: ${coord}` : 'no coordinator yet: the first user who confirms their email', `${(c.users || []).length} in the Team tab`].join(' · '))}</small></div>`
+        + `<div class="row wrap"><button class="btn sm" type="button" data-lk="coord">Coordinator link</button><button class="btn sm" type="button" data-lk="fp">Field partner link</button><button class="btn sm" type="button" data-rep="1">${c.coord ? 'Replace the coordinator' : 'Name the coordinator'}</button></div>`
+        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
+    }).join('');
+  }
+  $('admTeamCos').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'), card = b && b.closest('[data-co]'), c = card && (admCos || []).find((x) => x.company === card.dataset.co); if (!c) return;
+    if (b.dataset.lk) guard(async () => { // a Coordinator or Field partner link of this company (an invite the sheet keeps, 14 days)
+      if (!c.teamOn && !(await ask('Team is off', `Team is not switched on for ${c.company} (the sheet's CompanyKeys → Team). Make the link anyway? The role is set once Team is on and the user confirms their email.`, [{ label: 'Cancel', value: false }, { label: 'Make the link', value: true, primary: true }]))) return;
+      qrBegin(`${b.dataset.lk === 'coord' ? 'Coordinator' : 'Field partner'} link · ${c.company}`);
+      const r = await sheetInvite([c.company], b.dataset.lk);
+      if (!r.code) { qrEnd(); await ask('No link made', `The online sheet did not make the link: ${r.why}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+      LOG.info('team.admin.link', { role: b.dataset.lk, kept: r.role || '' });
+      await showTeamQr(undefined, [c.company], r.code, '', null, r.inv, r.role === b.dataset.lk ? b.dataset.lk : '');
+    }, 'No link made');
+    else if (b.dataset.rep) guard(async () => { // the super admin names or replaces the company's coordinator
+      const opts = (c.users || []).filter((u) => u.email !== c.coord).map((u) => [u.email, `${u.name || u.email} · ${u.role}${u.name ? ` · ${u.email}` : ''}`]).concat([['__type', 'Someone else (type their email)…']]);
+      let to = await pickFrom(c.coord ? 'Replace the coordinator' : 'Name the coordinator', `${c.company}: who is its coordinator?${c.coord ? ` ${c.coord} becomes a field partner in the new one's team, and their field partners move to the new one.` : ''} The same as typing the email in the sheet's CompanyKeys → Coordinator.`, opts);
+      if (to == null) return;
+      if (to === '__type') { to = await askPin('The new coordinator', 'Their email, as in their Your details (they confirm it with Google or a code).', { placeholder: 'name@company.com', plain: true }); if (to == null) return; }
+      to = String(to).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) { toast('That is not an email', 3000); return; }
+      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordReplace', company: c.company, from: c.coord || '', to }); await admTeamRead(); } finally { busy(false); }
+      renderAdmCoords(); toast(`${to} is the coordinator of ${c.company}.`, 4000); LOG.info('team.admin.replace', { had: !!c.coord });
+    }, 'Not saved');
+    else if (b.dataset.cap) guard(async () => { // what its coordinators may give: off = No in the company's row of User permissions
+      const k = b.dataset.cap, may = (c.cap || {})[k] !== false;
+      busy('Saving in the online sheet…'); try { const j = await admTeamCall({ action: 'teamCap', company: c.company, f: { [k]: may ? false : null } }); c.cap = j.cap || {}; } finally { busy(false); }
+      renderAdmCos(); LOG.info('team.admin.cap', { k, may: !may });
+    }, 'Not saved');
+  });
+  /** Administration → Online Google Sheet: the Google sign-in Client ID, written to the sheet's Settings (it reaches the phones at their sync). */
+  $('admGsiSave').addEventListener('click', () => guard(async () => {
+    const v = $('admGsi').value.trim();
+    if (v && !GSI_RE.test(v)) { $('admGsiOut').textContent = 'That is not a Client ID: it ends with .apps.googleusercontent.com (Google Cloud → Credentials).'; return; }
+    busy('Saving in the online sheet…'); let j; try { j = await admTeamCall({ action: 'setGsi', cid: v }); } finally { busy(false); }
+    if (S.cloud && S.cloud.src === sheetUrl()) { S.cloud = { ...S.cloud, gcid: j.gcid || '' }; if (!j.gcid) delete S.cloud.gcid; persist(); }
+    $('admGsiOut').textContent = j.gcid ? 'Saved: users confirm their email with Google from their next sync (the emailed code stays for those without a Google account).' : 'Cleared: users confirm their email with the emailed code.';
+    LOG.info('admin.gsi', { on: !!j.gcid });
+  }, 'Not saved'));
   $('admTeamLoad').addEventListener('click', () => guard(async () => {
-    busy('Reading the coordinators…'); try { admCoords = (await admTeamCall({ action: 'teamCoords' })).coords || []; } finally { busy(false); }
+    busy('Reading the coordinators…'); try { const j = await admTeamCall({ action: 'teamCoords', tv: 3 }); admCoords = j.coords || []; admCos = Array.isArray(j.cos) ? j.cos : null; } finally { busy(false); }
     renderAdmCoords(); LOG.info('team.admin.list', { n: admCoords.length, asking: admCoords.filter((c) => c.approved === '').length });
   }, 'Not read'));
   $('admTeamList').addEventListener('click', (ev) => {
@@ -22426,7 +22643,7 @@
     guard(async () => {
       const yes = b.dataset.cset === '1', who = b.dataset.e;
       if (!yes && !(await ask(b.textContent === 'Remove' ? 'Remove this coordinator?' : 'Decline?', `${who} (${b.dataset.co}) ${b.textContent === 'Remove' ? 'stops being a coordinator at the next sync of their phone: no team and no mailbox' : 'will not be a coordinator'}. You can approve again later.`, [{ label: 'Cancel', value: false }, { label: b.textContent, value: true, primary: true }]))) return;
-      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordSet', company: b.dataset.co, email: who, approve: yes }); admCoords = (await admTeamCall({ action: 'teamCoords' })).coords || []; } finally { busy(false); }
+      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordSet', company: b.dataset.co, email: who, approve: yes }); await admTeamRead(); } finally { busy(false); }
       renderAdmCoords(); toast(yes ? `${who} is approved as coordinator.` : `${who} is not a coordinator.`, 4000); LOG.info('team.admin.set', { yes });
     }, 'Not saved');
   });
@@ -25848,6 +26065,7 @@
      what waits to be written to the sheet, an export under way; the admin's editor (its switch, users and what was changed there). */
   window.__polecam.perm = () => ({ state: permState(), ok: Object.fromEntries(PERM_F.map((f) => [f.k, permOk(f.k)])), sheet: S.permSheet ? JSON.parse(JSON.stringify(S.permSheet)) : null,
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
+  window.__polecam.team = () => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, gsi: gsiClient(), page: signinPage(), wait: S.gsign || null, adminMe: S.adminMe || null })); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
     return { shown: !ch.hidden && !!(ch.offsetWidth || ch.offsetHeight), moved: C ? C.moved : null, all: C ? C.all : null, n: $('drawChgN').textContent, text: ch.textContent.trim(), label: ch.getAttribute('aria-label'), rect: ch.hidden ? null : { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, top: b.top, bottom: b.bottom }, none: ch.classList.contains('none'),
