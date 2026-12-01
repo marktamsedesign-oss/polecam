@@ -637,6 +637,8 @@
       BXa[4 * k] += d[0]; BXa[4 * k + 1] += d[1]; BXa[4 * k + 2] += d[0]; BXa[4 * k + 3] += d[1]; };
     const rebox = (k) => { const s0 = IT[4 * k + 2], ns = IT[4 * k + 3]; let b = null; for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; for (let m = 0; m < c; m++) { const x = P[2 * (f + m)], y = P[2 * (f + m) + 1]; if (!b) b = [x, y, x, y]; else { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } } } if (b) for (let j = 0; j < 4; j++) BXa[4 * k + j] = b[j]; };
     const isOpen = (k) => IT[4 * k] === 0 && IT[4 * k + 3] === 1 && !SB[3 * IT[4 * k + 2] + 2];
+    /** (a measure within a millimetre of where the plan draws a line or not, or lines a text up at its other end: the plan's own arithmetic decides it) */
+    const edge = (...xs) => xs.some(([a, b]) => Math.abs(a - b) < 1e-3);
     for (const mvx of moves) {
       const i = mvx.i, m = M[i]; if (!m || !Array.isArray(mvx.at)) return { why: 'no such item' }; const K = byI.get(i) || [], ed = m.ed || {}, kind = m.kind;
       if (m.hidden) return { why: 'hidden' };
@@ -646,15 +648,17 @@
         if (m.block || !ed.r) return { why: 'a photo in a Tidy block' }; if (ed.wh && (Math.abs(ed.wh[0] - B.w) > 1e-6 || Math.abs(ed.wh[1] - B.h) > 1e-6)) return { why: 'a photo made smaller' };
         const dp = an, q = T, u = pmUnit(dp, q), r = ed.r, t = Math.min(Math.abs(u[0]) > 1e-9 ? (B.w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (B.h / 2) / Math.abs(u[1]) : 1e9);
         const gap = Math.hypot(Math.max(Math.abs(q[0] - dp[0]) - B.w / 2, 0), Math.max(Math.abs(q[1] - dp[1]) - B.h / 2, 0)) - r, la = pmAdd(dp, u, r + 0.3), lb = pmAdd(q, u, -t), lead = gap > 0.3 && pmDist(la, lb) > 0.5 && pmDist(dp, lb) > r + 0.3 ? [la, lb] : null;
+        if (edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'ph'] ? styleOf(L.looks[ed.lk || 'ph']) : -1; if (lead && st < 0) return { why: 'the look of its line' }; if (!lineIn(lead)) return { why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); old.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 0)] : []), ...body.map((k) => ({ k }))]); body.forEach((k) => drop.add(k));
-        mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand' }; continue;
+        mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', line: lead }; continue;
       }
       if (kind === 'number') { // as a number placed by hand (dxftpl.js numPinGeo): its circle and number there, its shadow, its line to its point where it stands away
         if (m.block || ed.tidy || !ed.r) return { why: 'a number in a Tidy block' };
         const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0;
-        const la = far ? la0 : null, lb = far ? pmAdd(q, u, -(ed.D || ed.hT) / 2 - 0.2) : null, lead = !!(la && pmDist(la, lb) > 0.5), so = ed.so;
+        if (edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { why: 'at the edge of a line' };
+        const la = far ? la0 : null, lb = far ? pmAdd(q, u, -(ed.D || ed.hT) / 2 - 0.2) : null, lead = !!(la && pmDist(la, lb) > 0.5), so = ed.so; if (la && edge([pmDist(la, lb), 0.5])) return { why: 'at the edge of a line' };
         const circ = K.filter((k) => IT[4 * k] === 0 && !isOpen(k)), tx = K.filter((k) => IT[4 * k] === 3), sc = ed.sh && ed.D ? circ[0] : null, mc = ed.D ? circ[circ.length - 1] : null;
         if (lead && (mc == null || (ed.sh && sc == null))) return { why: 'the look of its line' }; if (lead && !lineIn([la, lb])) return { why: 'its line off the printed sheets' };
         [...circ, ...tx].forEach((k) => shift(k, d)); const sh = [la, lb].map((v) => (v ? [v[0] + so, v[1] - so] : v));
@@ -666,8 +670,9 @@
       if (kind === 'details') { // a pole's Standard stack placed by hand (dxftpl.js stackPin): lined up at the end nearer its pole, its thin line to it where it stands further out
         if (m.number || ed.rp == null) return { why: 'a Tidy block' }; const rr = pmRead(mvx.rot != null ? +mvx.rot : 0);
         if (Math.abs(((rr - ed.rr) % 360 + 540) % 360 - 180) > 0.01) return { why: 'turned' };
-        const uu = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], ha = (T[0] - an[0]) * uu[0] + (T[1] - an[1]) * uu[1] >= 0 ? 0 : 2; if (ha !== ed.ha) return { why: 'lined up at its other end' };
+        const uu = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], hd = (T[0] - an[0]) * uu[0] + (T[1] - an[1]) * uu[1], ha = hd >= 0 ? 0 : 2; if (ha !== ed.ha || edge([hd, 0])) return { why: 'lined up at its other end' };
         const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null;
+        if (edge([dl - ed.rp, 6])) return { why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (lead && st < 0) return { why: 'the look of its line' }; if (!lineIn(lead)) return { why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); K.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 0)] : [])]);
@@ -680,11 +685,12 @@
       if (kind === 'span' || kind === 'loop') {
         if (!ed.thin) return { why: 'its line' }; lead1.forEach((k) => drop.add(k)); lead2.forEach((k) => shift(k, [0, 0]));
         const tp = Array.isArray(ed.thin[0]) ? (() => { const [a, b] = ed.thin, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((T[0] - a[0]) * dx + (T[1] - a[1]) * dy) / L2)); return [a[0] + t * dx, a[1] + t * dy]; })() : ed.thin;
-        const e = pmNear(B, tp);
+        const e = pmNear(B, tp); if (edge([pmDist(e, tp), ed.gap])) return { why: 'at the edge of a line' };
         if (pmDist(e, tp) > ed.gap) { const u = pmUnit(tp, e), A = [pmAdd(tp, u, 0.3), pmAdd(e, u, -0.3)], st = lead1.length ? IT[4 * lead1[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (st < 0) return { why: 'the look of its line' }; if (!lineIn(A)) return { why: 'its line off the printed sheets' }; tail.push(lineOf(A, st, i, 1)); }
       } else if (kind === 'closurelabel') {
         if (!ed.clo) return { why: 'a closure bubble' }; const E = ed.clo, th = E.th, c = T, v = pmUnit(E.at, c), uu = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], ex = Math.abs(v[0] * uu[0] + v[1] * uu[1]) * B.w / 2 + Math.abs(-v[0] * uu[1] + v[1] * uu[0]) * B.h / 2;
         const a0 = pmAdd(c, v, -(ex + 0.25 * th)), a1 = pmAdd(E.at, v, (E.R || 0) + 0.15 * th), ah = 0.9 * th, aw = 0.38 * th, pv = [-v[1], v[0]], b0 = pmAdd(a1, v, ah), far = pmDist(a0, a1) > ah * 1.05 && (a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1] > 0;
+        if (edge([pmDist(a0, a1), ah * 1.05], [(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], 0])) return { why: 'at the edge of a line' };
         const ln = lead1.find((k) => isOpen(k)), hd = lead2.find((k) => IT[4 * k] === 1 || IT[4 * k] === 2); if (far && ln == null) return { why: 'a new arrow' }; if (hd == null) return { why: 'its arrow' };
         const R = new Map(); if (ln != null) R.set(ln, lineOf(far ? [a0, b0] : [b0, b0], IT[4 * ln + 1], i, 1)); R.set(hd, fillOf([a1, pmAdd(b0, pv, aw), pmAdd(b0, pv, -aw), pmAdd(b0, pv, -aw)], IT[4 * hd + 1], i, 2, IT[4 * hd])); // (a SOLID: as dxfpdf fills one, f*)
         for (const [k, x] of R) { drop.add(k); repl.set(k, [x]); } lead1.filter((k) => k !== ln).forEach((k) => shift(k, d, true));
@@ -701,5 +707,38 @@
     return { L: { ...L, pts: new Float32Array(NP), subs: new Int32Array(NS), items: new Int32Array(NI), boxes: new Float32Array(NB), own: new Int32Array(NO), lead: new Uint8Array(NL), styles, texts, images }, mv };
   }
 
-  return { toPdf, layoutPages, writePdf, modelList, planList, planMove, ACI, plain };
+  /* (beta 7.21, fast edits) A point moved on the Drawing (its record's place): drawn there at once, as near as the display list can say it, while the plan made
+     with it (dxftpl.js with the places kept: what is on the point goes with it, a span's length and cable label with the middle of its span) is made behind it,
+     and swapped in when it comes (the owner's video: the pole jumped back until the plan came). Not exact: a span's length still says what it said, a cable
+     line's end stays cut where the symbol was. L: the preview's display list; o.shift: [[own index, [dE, dN]]] (every drawn thing of that item moved);
+     o.ends: [{ i, a: [E, N], b: [E, N], d: [dE, dN] }] (a cable's line from b to the point at a: each of its points moved by d as far as it is along the way
+     from b to a, so the line still runs from b to the point, and its middle goes as far as its span's length); o.runs: [{ a: [E, N], nb: [[E, N]…], r, d }]
+     (a cable's run drawn as one line through its points, no item's own: its corner nearest a, within r, with a corner beside it within r of one of a's
+     neighbours nb, moved by d; a road or a sheet's edge near the point is left). A new list. */
+  function planNudge(L, o) {
+    const OX = L.origin[0], OY = L.origin[1], IT = L.items, SB = L.subs, n = IT.length / 4, P = Float32Array.from(L.pts), BX = Float32Array.from(L.boxes), texts = L.texts.slice(), images = L.images.slice();
+    const SH = new Map(o.shift || []), EN = new Map(); for (const e of o.ends || []) (EN.get(e.i) || EN.set(e.i, []).get(e.i)).push(e);
+    const RU = (o.runs || []).map((u) => ({ ...u, a: [u.a[0] - OX, u.a[1] - OY], nb: u.nb.map((q) => [q[0] - OX, q[1] - OY]) })), dq = (j, q) => Math.hypot(P[j] - q[0], P[j + 1] - q[1]);
+    if (RU.length) for (let k = 0; k < n; k++) { if (L.own[k] >= 0 || IT[4 * k] !== 0) continue; const s0 = IT[4 * k + 2], ns = IT[4 * k + 3]; let hit = false;
+      for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; if (c < 2 || SB[3 * q + 2]) continue;
+        for (const u of RU) { let jb = -1, db = u.r; for (let m = 0; m < c; m++) { const dd = dq(2 * (f + m), u.a); if (dd <= db) { db = dd; jb = m; } } if (jb < 0) continue;
+          if (![jb - 1, jb + 1].some((m) => m >= 0 && m < c && u.nb.some((w) => dq(2 * (f + m), w) <= u.r))) continue;
+          P[2 * (f + jb)] += u.d[0]; P[2 * (f + jb) + 1] += u.d[1]; hit = true; } }
+      if (hit) { let b = null; for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; for (let m = 0; m < c; m++) { const x = P[2 * (f + m)], y = P[2 * (f + m) + 1]; if (!b) b = [x, y, x, y]; else { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } } } if (b) for (let j = 0; j < 4; j++) BX[4 * k + j] = b[j]; } }
+    for (let k = 0; k < n; k++) {
+      const ow = L.own[k], kind = IT[4 * k], d = SH.get(ow), E = d ? null : EN.get(ow); if (!d && !E) continue;
+      if (kind <= 2) { const s0 = IT[4 * k + 2], ns = IT[4 * k + 3]; let b = null;
+        for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; for (let m = 0; m < c; m++) { const j = 2 * (f + m);
+          if (d) { P[j] += d[0]; P[j + 1] += d[1]; } else for (const e of E) { const ux = e.a[0] - e.b[0], uy = e.a[1] - e.b[1], t = Math.max(0, Math.min(1, ((P[j] + OX - e.b[0]) * ux + (P[j + 1] + OY - e.b[1]) * uy) / (ux * ux + uy * uy || 1e-9))); P[j] += e.d[0] * t; P[j + 1] += e.d[1] * t; }
+          const x = P[j], y = P[j + 1]; if (!b) b = [x, y, x, y]; else { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } } }
+        if (b) for (let j = 0; j < 4; j++) BX[4 * k + j] = b[j]; continue; }
+      if (!d) continue;
+      if (kind === 3) { const t = texts[IT[4 * k + 1]]; texts[IT[4 * k + 1]] = { ...t, m: [t.m[0], t.m[1], t.m[2], t.m[3], t.m[4] + d[0], t.m[5] + d[1]] }; }
+      else { const im = images[IT[4 * k + 1]]; images[IT[4 * k + 1]] = { ...im, m: [im.m[0], im.m[1], im.m[2], im.m[3], im.m[4] + d[0], im.m[5] + d[1]] }; }
+      BX[4 * k] += d[0]; BX[4 * k + 1] += d[1]; BX[4 * k + 2] += d[0]; BX[4 * k + 3] += d[1];
+    }
+    return { ...L, pts: P, boxes: BX, texts, images };
+  }
+
+  return { toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, ACI, plain };
 }));
