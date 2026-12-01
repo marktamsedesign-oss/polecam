@@ -43,7 +43,7 @@ let S, IMG = {}, sel = null, mode = 'select', tab = 'site', view = 'top', active
 let runKind = 'ladder', fib = 'ae', autoAlign = true, live = null, isoT = 0;
 const SNAPS = ['rpole', 'epole', 'odf', 'odc', 'hh', 'clo', 'dnap', 'sbox', 'enc', 'exit', 'port'];
 let isoHits = [], isoSc = null, dragNote = '', topLabs = [], isoLabs = [];
-let dump = '', dl = null, dlReady = false, busy = false, msg = null, hist = [], lastPush = { k: '', t: 0 }, topTh = 0.3, saveNote = '', cursor = '', photoNote = '';
+let dump = '', dl = null, dlReady = false, busy = false, msg = null, hist = [], fut = [] /* ((beta 7.22, command line) what Undo took back, for Redo) */, lastPush = { k: '', t: 0 }, topTh = 0.3, saveNote = '', cursor = '', photoNote = '';
 
 /* ---------- G-eSAA: the app this page runs in ----------
    HOST is the app's side of the editor (app.js, window.__cefHost). APP is what the app gave at the start: who exports (PREPARED BY), who
@@ -289,7 +289,7 @@ function setLogos(Lg) {
 let saveT = 0;
 function save() { if (VIEW || !HOST || !ROOT || !READY) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 400); }
 function saveNow() { clearTimeout(saveT); saveT = 0; if (VIEW || !HOST || !ROOT || !READY) return; const s = JSON.stringify(ROOT); if (s === LAST) return; try { if (HOST.save(s) !== false) LAST = s; saveNote = ''; } catch (e) { saveNote = 'none'; } }
-function push(k) { const now = Date.now(); if (k && k === lastPush.k && now - lastPush.t < 1500) { lastPush.t = now; return; } hist.push(JSON.stringify(ROOT)); if (hist.length > 80) hist.shift(); lastPush = { k: k || '', t: now }; }
+function push(k) { const now = Date.now(); if (k && k === lastPush.k && now - lastPush.t < 1500) { lastPush.t = now; return; } hist.push(JSON.stringify(ROOT)); fut = []; if (hist.length > 80) hist.shift(); lastPush = { k: k || '', t: now }; }
 /* a whole new plan: the editor goes back to the site */
 function setRoot(o) { ROOT = o; S = o; inId = null; sheetCk = null; joinSeen = null; pen = false; penStart = null; penN = 0; if (focus) { focus = null; view = backView || 'top'; } needFit.top = needFit.iso = needFit.sheets = true; }
 /* after the plan was put back (undo): S is found again in it */
@@ -301,7 +301,7 @@ function relink() {
 const cabinNow = () => inId ? ROOT.els.find(e => e.id === inId) || null : null;
 const RW = () => roomWord(cabinNow()), RWc = () => { const w = RW(); return w.charAt(0).toUpperCase() + w.slice(1); };      /* (fix 47) the room that is open: a cabin or a telco room */
 const small = () => !!(S.room || focus);            /* a room or one cabinet: a drawing a few metres across */
-function undo() { if (VIEW || !hist.length) return; ROOT = norm(JSON.parse(hist.pop())); relink(); joinSeen = null; sel = null; draft = []; live = null; placing = null; if (mode === 'photo') mode = 'select'; lastPush = { k: '', t: 0 }; refresh(true); }
+function undo() { if (VIEW || !hist.length) return; fut.push(JSON.stringify(ROOT)); if (fut.length > 80) fut.shift(); ROOT = norm(JSON.parse(hist.pop())); relink(); joinSeen = null; sel = null; draft = []; live = null; placing = null; if (mode === 'photo') mode = 'select'; lastPush = { k: '', t: 0 }; refresh(true); }
 const elById = id => S.els.find(e => e.id === id), runById = id => S.runs.find(e => e.id === id), phById = id => S.photos.find(e => e.id === id);
 const wide = () => window.matchMedia('(min-width: 901px)').matches;
 
@@ -2017,8 +2017,9 @@ function bindView(n) {
     if (P.size === 2) { const a = [...P.values()]; if (live) { live = null; drawOverlay(); } g = { k: 'pinch', d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 }; return; }
     if (P.size > 2) return;
     const s = toSvg(n, e.clientX, e.clientY), m = [s[0], -s[1]];
-    g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 ? hitTest(m) : null, moved: false, nb: e.button };
-    if (n === 'top' && mode === 'select' && e.button === 0) { const lb = labAt(topLabs, m); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
+    const cw = n === 'top' && cmdWants();      /* (beta 7.22, command line) a command waiting: nothing is grabbed, a tap is its answer, a drag moves the view */
+    g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 && !cw ? hitTest(m) : null, moved: false, nb: e.button, cw };
+    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = labAt(topLabs, m); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
     if (n === 'iso' && mode === 'select' && e.button === 0) {          /* a tap picks; only the item already picked (or a handle) can be dragged, so moving the view never moves a thing by accident */
       const h = hitIso(m), lb = labAt(isoLabs, m), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic'); g.tapHit = h;
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
@@ -2046,9 +2047,9 @@ function bindView(n) {
     if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (!g) return;
     if (g.k === 'pinch') { if (P.size < 2) g = null; return; }
     if (e.pointerId !== g.id) return; const gg = g; g = null; if (livePic) { livePic = null; svg.classList.remove('picdrag'); }
-    if (gg.nb) { if (gg.nb === 2 && !gg.moved && e.type === 'pointerup') undoDraw(); else if (n === 'top') drawOverlay(); return; }      /* beta 4.2 */
+    if (gg.nb) { if (gg.nb === 2 && !gg.moved && e.type === 'pointerup' && !gg.cw) undoDraw(); else if (n === 'top') drawOverlay(); return; }      /* beta 4.2 */
     if (gg.draw && gg.moved) { live = null; if (e.type === 'pointerup' && !finishStroke(gg.stroke)) tap(gg); else refresh(true); }
-    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; const had = !!sel; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
+    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top' && gg.cw && cmdWants()) { CMD.tap(gg.m0, e); return; } if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; const had = !!sel; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
     else if (gg.moved && gg.hit) { dragNote = ''; if (gg.hit.k === 'el') settle(elById(gg.hit.id)); pick(gg.hit, !focus); refresh(true); }
     else if (n === 'top') drawOverlay();
   };
@@ -2099,6 +2100,7 @@ window.addEventListener('keydown', e => {
   if (VIEW && e.key !== 'Escape') return;
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
+  else if ((e.ctrlKey || e.metaKey) && !typing && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }      /* (beta 7.22, command line) Redo: Ctrl + Y, Ctrl + Shift + Z */
   else if (e.key === 'Escape') { if (hidOpen) { const back = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tbpop')); hidOpen = false; drawStrip(); if (back) $('#bHid').focus(); return; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } else sel = null; refresh(true); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && sel) { e.preventDefault(); delSel(); }
   else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !typing && sel && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = e.shiftKey ? 0.01 : 0.1; if (nudge(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0)) e.preventDefault(); }
@@ -2138,8 +2140,9 @@ const PH = { on: null };
 function phoneDom() {
   const ph = !wide(); if (ph === PH.on) return; const first = PH.on === null; PH.on = ph;
   if (first) Object.assign(PH, { seg: $('#segView'), tools: document.querySelector('.tools'), turn: $('#bTurn'), fit: $('#bFit'), tb: $('#tb'), status: $('#status'), stage: document.querySelector('.stage'), views: $('#views'), bar: document.querySelector('.bar'), app: document.querySelector('.app'), shd: $('#shd'), fab: $('#fab'), hid: $('#bHid') });
-  if (ph) { PH.bar.insertBefore(PH.seg, $('#who')); PH.fab.append.apply(PH.fab, [PH.hid, $('#bTxt'), PH.turn, PH.fit].filter(Boolean)); PH.app.appendChild(PH.tb); PH.shd.insertBefore(PH.status, PH.shd.querySelector('.shc')); }      /* (15 Nov) the orange eye button: over Turn and Fit on a phone, left of Turn on a computer */
-  else { PH.tools.insertBefore(PH.seg, PH.tools.firstChild); PH.tools.insertBefore(PH.turn, $('#bOut')); if (PH.hid) PH.tools.insertBefore(PH.hid, PH.turn); PH.tools.appendChild(PH.fit); PH.stage.insertBefore(PH.tb, PH.views); PH.stage.appendChild(PH.status); }
+  const bc = $('#bCmd'); if (bc) bc.innerHTML = ph ? '&gt;_' : '&gt;_ Command';      /* (beta 7.22, command line) Command: the round button on a phone, beside Turn on a computer */
+  if (ph) { PH.bar.insertBefore(PH.seg, $('#who')); PH.fab.append.apply(PH.fab, [bc, PH.hid, $('#bTxt'), PH.turn, PH.fit].filter(Boolean)); PH.app.appendChild(PH.tb); PH.shd.insertBefore(PH.status, PH.shd.querySelector('.shc')); }      /* (15 Nov) the orange eye button: over Turn and Fit on a phone, left of Turn on a computer */
+  else { PH.tools.insertBefore(PH.seg, PH.tools.firstChild); PH.tools.insertBefore(PH.turn, $('#bOut')); if (PH.hid) PH.tools.insertBefore(PH.hid, PH.turn); if (bc) PH.tools.insertBefore(bc, PH.hid || PH.turn); PH.tools.appendChild(PH.fit); PH.stage.insertBefore(PH.tb, PH.views); PH.stage.appendChild(PH.status); }
   document.body.classList.toggle('phone', ph);
   if (!first) { needFit.top = needFit.iso = needFit.sheets = true; sheetCk = null; }
 }
@@ -2193,7 +2196,84 @@ async function start() {
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
   needFit.top = needFit.iso = needFit.sheets = true; refresh(true);
 }
+/* ---------- (beta 7.22, command line) ----------
+   The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what was typed,. same as any
+   cad does its work ... this is for the all plans includes Asplan, asbuilt and CEF." The command line of the Drawing (vendor/cmd/cmdline.js) on this editor's top
+   view, with the commands its tools have, each done as its own tools do it: COPY (CO: an element or a run copied to the second point, as Duplicate makes one; until
+   Enter), MOVE (M: as the arrow keys move one, its riders and the cable's points on it with it), ROTATE (RO: its turn, as Turn; about a base point, its place too),
+   ERASE (E: as Delete), HIDE / SHOW (the eye; SHOW alone: Show all), UNDO / REDO, ZOOM (Z: extents, window, selection, in, out), PAN (P), DIST (DI), ID, and the
+   tools: ROUTE (the FOC), LADDER, CONDUIT, ENCASE, TRENCH, EXPORT. What a command works on is what is picked (a click while it asks "Select objects:" picks more:
+   outlined in orange); each command one Undo step (the steps it made folded into one). REDO: what Undo took back, again (Ctrl + Y too). */
+let CMD = null, CMDSEL = [];
+/** Redo: what Undo took back, made again (a new change drops it). */
+function redo() { if (VIEW || !fut.length) return; hist.push(JSON.stringify(ROOT)); if (hist.length > 80) hist.shift(); ROOT = norm(JSON.parse(fut.pop())); relink(); joinSeen = null; sel = null; draft = []; live = null; placing = null; if (mode === 'photo') mode = 'select'; lastPush = { k: '', t: 0 }; refresh(true); }
+const cmdWants = () => !!(CMD && CMD.wants());
+/** A command's item: 'el:<id>' or 'run:<id>', and what it is. */
+const cmdOf = k => { const i = String(k).indexOf(':'), t = String(k).slice(0, i), id = String(k).slice(i + 1); return { t, id, o: t === 'el' ? elById(id) : t === 'run' ? runById(id) : null }; };
+/** What a click picks for a command: an element or a run (their handles count as them), else null. */
+function cmdHit(m) { const h = hitTest(m); if (!h) return null; if (['el', 'elh', 'porth', 'doorh', 'ach', 'stairh', 'pipeh', 'glandT', 'ladh'].includes(h.k) && elById(h.id)) return 'el:' + h.id; if (['run', 'rpt', 'runh'].includes(h.k) && runById(h.id)) return 'run:' + h.id; return null; }
+function cmdSel(ids) { CMDSEL = (ids || []).filter(k => !!cmdOf(k).o); const l = CMDSEL[CMDSEL.length - 1]; sel = l ? { k: cmdOf(l).t, id: cmdOf(l).id } : null; refresh(true); }
+/** An element moved by (dx, dy) as the arrow keys move it (its Dummy NAPs and the cable's points on it with it); a run's points. No Undo step of its own. */
+function cmdShift(k, dx, dy) {
+  const c = cmdOf(k), mv = o => { o.x = r2(num(o.x, 0) + dx); o.y = r2(num(o.y, 0) + dy); }; if (!c.o) return false;
+  if (c.t === 'run') { c.o.pts = c.o.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]); return true; }
+  const e = c.o; if (rackHost(S, e)) return false; const on = []; if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) on.push(p);
+  mv(e); riders(e).forEach(mv); on.forEach(mv); if (S.room && (e.t === 'ac' || e.t === 'port')) toWall(e); return true;
+}
+const cmdRot = (p, o, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R), x = p[0] - o[0], y = p[1] - o[1]; return [o[0] + x * c - y * s, o[1] + x * s + y * c]; };
+const cmdMid = P => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } return [(x0 + x1) / 2, (y0 + y1) / 2]; };
+function cmdAttach() {
+  if (!window.GeCmd || CMD) return;
+  const many = (n, a, b) => n + ' ' + (n === 1 ? a : b), stage = document.getElementById('views');
+  CMD = window.GeCmd.attach({
+    name: 'cef', bar: stage, ov: document.getElementById('vTop'), phone: () => document.body.classList.contains('phone'),
+    on: () => !!(READY && ROOT && S && !MP && !focus && shown('top')),
+    keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, #askb, .gecmd-sheet, #mp')) return false;
+      if (document.getElementById('askb')) return false;      /* (a question of the editor open: its keys) */
+      if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'));
+      return true; },
+    toWorld: (x, y) => { const s = toSvg('top', x, y); return [s[0], -s[1]]; }, toScreen: p => { const m = SVG.top.getScreenCTM(); if (!m) return [0, 0]; const q = new DOMPoint(p[0], -p[1]).matrixTransform(m); return [q.x, q.y]; },
+    sel: () => (CMDSEL.length && sel && CMDSEL.includes(sel.k + ':' + sel.id) ? CMDSEL.slice() : sel && (sel.k === 'el' || sel.k === 'run') && cmdOf(sel.k + ':' + sel.id).o ? [sel.k + ':' + sel.id] : []),
+    selSet: cmdSel, has: k => !!cmdOf(k).o, pick: m => cmdHit(m), all: () => S.els.filter(e => !hidEl(S, e)).map(e => 'el:' + e.id).concat(S.runs.filter(r => !r.hid).map(r => 'run:' + r.id)),
+    outline: k => { const c = cmdOf(k); if (!c.o) return null; return c.t === 'run' ? { pts: c.o.pts.map(q => [q[0], q[1]]), closed: false } : { pts: elPoly(c.o), closed: true }; },
+    edit: () => { if (VIEW) { say('View only: ' + VIEW); drawChrome(); return false; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } needTop(); return true; },
+    mark: () => { lastPush = { k: '', t: 0 }; return hist.length; }, merge: mk => { if (hist.length > mk + 1) hist.splice(mk + 1); lastPush = { k: '', t: 0 }; },
+    say: t => { say(t); drawChrome(); },
+    words: { COPY: 'Copy: an element or a run to another place', MOVE: 'Move', ROTATE: 'Rotate (turn)', ERASE: 'Erase (delete)', HIDE: 'Hide (the eye)', SHOW: 'Show what is hidden', ID: 'ID point: metres from the site\'s corner' },
+    ops: {
+      copy: (ids, d) => { push(); let n = 0, rk = 0; const made = [];
+        for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
+          if (c.t === 'run') { const l = JSON.parse(JSON.stringify(c.o)); l.id = uid(); l.pts = l.pts.map(q => [r2(q[0] + d[0]), r2(q[1] + d[1])]); S.runs.push(l); made.push('run:' + l.id); n++; continue; }
+          const e = c.o; if (rackHost(S, e)) { rk++; continue; } const x = Object.assign(JSON.parse(JSON.stringify(e)), { id: uid(), x: r2(e.x + d[0]), y: r2(e.y + d[1]) }); delete x.u; S.els.push(x); settle(x); made.push('el:' + x.id); n++; }
+        if (!n) { hist.pop(); return { say: rk ? 'An item in a rack is copied in its rack: Duplicate in its form' : 'Nothing to copy' }; }
+        needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'copy', 'copies') + ' made' + (rk ? '; ' + many(rk, 'item', 'items') + ' in a rack not copied' : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' }; },
+      move: (ids, d) => { push(); let n = 0; for (const k of ids) if (cmdShift(k, d[0], d[1])) n++; if (!n) { hist.pop(); return { say: 'Nothing selected can be moved (an item in a rack moves with its rack)' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' moved ' + f2(Math.hypot(d[0], d[1])) + ' m' }; },
+      rotate: (ids, a, base) => { push(); let n = 0;
+        for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
+          if (c.t === 'run') { const o = base || cmdMid(c.o.pts); c.o.pts = c.o.pts.map(q => cmdRot(q, o, a).map(r2)); n++; continue; }
+          const e = c.o; if (rackHost(S, e)) continue; e.rot = r2((((num(e.rot, 0) + a) % 360) + 360) % 360);
+          if (base) { const q = cmdRot([e.x, e.y], base, a); cmdShift(k, q[0] - e.x, q[1] - e.y); } n++; }
+        if (!n) { hist.pop(); return { say: 'Nothing selected can be turned' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' turned ' + f2(a) + '°' }; },
+      erase: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o) continue; sel = { k: c.t, id: c.id }; delSel(); n++; } CMDSEL = []; return { say: n ? many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)' : 'Nothing to delete' }; },
+      hide: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || (c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } CMDSEL = []; return n ? null : { say: 'Nothing to hide' }; },
+      show: ids => { if (!ids) { if (!S.els.some(e => e.hid) && !S.runs.some(r => r.hid)) return { say: 'Nothing is hidden' }; action('hid-all'); return null; }
+        let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || !(c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } return n ? null : { say: 'None of these is hidden' }; },
+      undo: () => { if (!hist.length) return { say: 'Nothing to undo' }; undo(); return null; }, redo: () => { if (!fut.length) return { say: 'Nothing to redo' }; redo(); return null; },
+      zoom: (k, a, b) => { if (k === 'e') { needFit.top = true; drawViews(); return null; } if (k === 'in' || k === 'out') { zoomAt('top', k === 'in' ? 1 / 1.3 : 1.3); return null; } if (k === 'f') { zoomAt('top', 1 / (+a > 0 ? +a : 1)); return null; }
+        const P = k === 'w' ? [a, b] : a.map(x => (CMD && cmdOf(x).o ? (cmdOf(x).t === 'run' ? cmdOf(x).o.pts : elPoly(cmdOf(x).o)) : [])).flat(); if (!P.length) return { say: 'Nothing to zoom to' };
+        const xs = P.map(p => p[0]), ys = P.map(p => p[1]); VB.top = fitBox([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], Math.max(0.3, 0.08 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)))); applyVB('top'); drawOverlay(); relabel(); return null; },
+      pan: d => { const v = VB.top; if (!v) return null; v.x -= d[0]; v.y += d[1]; applyVB('top'); drawOverlay(); relabel(); return null; },
+      idSay: p => f2(p[0]) + ' m from the left, ' + f2(p[1]) + ' m from the bottom of the ' + (S.room ? RW() : 'site'),
+      exportPlan: () => { action('open-tab', { dataset: { tab: 'export' } }); return null; },
+    },
+    more: [['ROUTE', ['FOC', 'FIBER'], 'Route: draw the FOC cable', () => action('route-pen')], ['LADDER', ['LAD'], 'Cable ladder: draw one', () => action('run-draw', { dataset: { kind: 'ladder' } })],
+      ['CONDUIT', ['CON'], 'Conduit pipe: draw one', () => action('run-draw', { dataset: { kind: 'conduit' } })], ['ENCASE', ['ENC'], 'Concrete-encased conduit: draw one', () => action('run-draw', { dataset: { kind: 'encase' } })],
+      ['TRENCH', ['TR'], 'Open trench: draw one', () => action('run-draw', { dataset: { kind: 'trench' } })]].map(([name, alias, words, go]) => ({ name, alias, words, group: 'Edit', need: 'edit', fold: false, run: () => { if (S.room && name !== 'LADDER') { say('Outside, on the site: ' + words.split(':')[0]); drawChrome(); return; } go(); } })),
+  });
+  const b = document.getElementById('bCmd'); if (b) b.addEventListener('click', () => { if (CMD) CMD.list(); });
+}
+cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
   test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();
