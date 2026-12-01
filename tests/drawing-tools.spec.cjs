@@ -381,13 +381,13 @@ test('Plan style: Lines to the pole off and Closure labels Bubble reach the job;
   await drawing(page); await shown(page); await select(page, 'clolbl:s2'); assert.equal(shown1(await tbOf(page), 's+'), false, 'an arrow label: no Size'); let n6 = (await pl(page)).n;
   await tbClick(page, 'callout', 'bubble'); await page.waitForTimeout(150);
   assert.deepEqual((await kept(page)).mvStyle['clolbl:s2'], { callout: 'bubble' });
-  // the bubble's size (can.scale in bubble mode): Size on the toolbar resizes its circle and pointer
-  await again(page, n6); assert.equal((await full(page, 'clolbl:s2')).canNow.scale, true, 'a bubble: its size'); assert.deepEqual((await mvOf(page)).sels, ['clolbl:s2'], 'still selected');
+  // the bubble's size: ((beta 7.22, parts) its circle and pointer an item of their own, clobub:, can.scale) Size on the toolbar resizes its circle and pointer
+  await again(page, n6); assert.deepEqual((await mvOf(page)).sels, ['clolbl:s2'], 'still selected'); await select(page, 'clobub:s2'); assert.equal((await full(page, 'clobub:s2')).canNow.scale, true, 'a bubble: its size');
   assert.equal(shown1(await tbOf(page), 's+'), true, 'Size on the toolbar'); await tbClick(page, 's+'); await page.waitForTimeout(150);
-  assert.deepEqual((await kept(page)).mvStyle['clolbl:s2'], { callout: 'bubble', scale: 1.25 });
+  assert.deepEqual((await kept(page)).mvStyle['clobub:s2'], { scale: 1.25 }); assert.deepEqual((await kept(page)).mvStyle['clolbl:s2'], { callout: 'bubble' });
   await shot(page, 'tools-phone-bubble.png');
-  const e2 = await exportPlan(page); assert.ok(!('leaders' in e2.job) && !('cloStyle' in e2.job), 'the defaults: as 7.10'); assert.deepEqual(e2.job.style['clolbl:s2'], { callout: 'bubble', scale: 1.25 });
-  const ring = (ex) => { const E = entsOf(ex.text), m = ex.movable.find((x) => x.id === 'clolbl:s2'); return m.handles.map((h) => E.get(h)).filter((x) => x && x.type === 'CIRCLE').map((x) => x.h); }; // (its circle in the DXF)
+  const e2 = await exportPlan(page); assert.ok(!('leaders' in e2.job) && !('cloStyle' in e2.job), 'the defaults: as 7.10'); assert.deepEqual(e2.job.style['clolbl:s2'], { callout: 'bubble' }); assert.deepEqual(e2.job.style['clobub:s2'], { scale: 1.25 });
+  const ring = (ex) => { const E = entsOf(ex.text), m = ex.movable.find((x) => x.id === 'clobub:s2'); return m.handles.map((h) => E.get(h)).filter((x) => x && x.type === 'CIRCLE').map((x) => x.h); }; // (its circle in the DXF)
   assert.ok(e.bub.length === 1 && e2.bub.length === 1, 'a bubble each'); const r1 = ring(e), r2 = ring(e2); assert.ok(r1.length && r2.length, 'its circle'); near(r2[0] / r1[0], 1.25, 0.01, 'the bubble 1.25 times as large');
   assert.equal(e2.pts.find((p) => p.id === 's2').cloSize, '24C', 'its bubble says its size too');
   assert.deepEqual(errors, []);

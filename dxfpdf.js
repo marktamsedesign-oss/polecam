@@ -613,7 +613,9 @@
      [dE, dN] (its pin's at as kept: its box's middle from its anchor), rot (a pole's details: its angle as kept) }]; o.sheets: the printed sheets' boxes.
      Returns { L, mv: { i: { box, how, line } } } (a new list; the items' report entries as the plan will have them), or { why } when a move cannot be drawn
      exactly here (the plan made behind it then): a kind it does not draw (a cable's label, a Tidy block, a tower…), its lines' look not known, a pole's
-     details turned or lined up at their other end, a photo that was made smaller, a place off the printed sheets (the plan adds a sheet there). */
+     details turned or lined up at their other end, a photo that was made smaller, a place off the printed sheets (the plan adds a sheet there).
+     (beta 7.22, parts) An element's parts (report.movable par: its ID, its lat / long, a landmark's name…) that have no place of their own (placed) go with it,
+     as far, as the plan moves them; a closure's bubble circle (bubble: its pointer turned to its lines) is made behind. */
   const pmAdd = (p, v, k) => [p[0] + v[0] * k, p[1] + v[1] * k], pmDist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const pmUnit = (a, b) => { const L = pmDist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
   const pmNear = (B, q) => { const u = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], dx = q[0] - B.cx, dy = q[1] - B.cy, x = Math.max(-B.w / 2, Math.min(B.w / 2, dx * u[0] + dy * u[1])), y = Math.max(-B.h / 2, Math.min(B.h / 2, -dx * u[1] + dy * u[0])); return [B.cx + u[0] * x - u[1] * y, B.cy + u[1] * x + u[0] * y]; };
@@ -625,6 +627,7 @@
     const lineIn = (A) => !A || A.every((q, i) => i === 0 || [0, 0.25, 0.5, 0.75, 1].every((t) => inSheets([A[i - 1][0] + (q[0] - A[i - 1][0]) * t, A[i - 1][1] + (q[1] - A[i - 1][1]) * t])));
     const byI = new Map(); for (let k = 0; k < n; k++) { const ow = L.own[k]; if (ow >= 0) (byI.get(ow) || byI.set(ow, []).get(ow)).push(k); }
     const drop = new Set(), repl = new Map(), tail = [], mv = {}; // (repl: an item's first drawn thing → its new ones in its place; tail: new lines, last, as the plan adds them last)
+    const kidsOf = new Map(); M.forEach((x, j) => { if (x && x.par != null) (kidsOf.get(x.par) || kidsOf.set(x.par, []).get(x.par)).push(j); }); // ((beta 7.22, parts) each element's parts)
     const styleOf = (st) => { const k = styles.findIndex((x) => x.c === st.c && x.w === st.w && x.cap === st.cap && x.join === st.join && JSON.stringify(x.dash) === JSON.stringify(st.dash)); if (k >= 0) return k; styles.push({ ...st }); return styles.length - 1; };
     const lineOf = (A, style, ow, ld) => ({ kind: 0, style, subs: [{ pts: A.map((q) => [q[0] - OX, q[1] - OY]), cl: 0 }], own: ow, lead: ld });
     const fillOf = (A, style, ow, ld, kind) => ({ kind: kind || 1, style, subs: [{ pts: A.map((q) => [q[0] - OX, q[1] - OY]), cl: 1 }], own: ow, lead: ld });
@@ -678,7 +681,7 @@
         if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 0)] : [])]);
         mv[i] = { box: [T[0], T[1], B.w, B.h, rr], how: 'by hand', line: lead }; continue;
       }
-      if (['cable', 'pole', 'site', 'riserdet', 'note', 'notephoto', 'guy', 'ground', 'arm', 'closure', 'loopsym', 'cableline', 'riserlbl'].includes(kind) || (ed.about)) return { why: `a ${kind} moved` };
+      if (['cable', 'pole', 'site', 'riserdet', 'note', 'notephoto', 'guy', 'ground', 'arm', 'closure', 'loopsym', 'cableline', 'riserlbl', 'bubble'].includes(kind) || (ed.about)) return { why: `a ${kind} moved` }; // ((beta 7.22, parts) a closure's bubble circle: its pointer turned to its lines)
       // the other elements (DT: xformEl): moved, their lines to what they name keep their far end; a span's or loop's thin line, a closure's arrow drawn again
       const lead1 = K.filter((k) => L.lead && L.lead[k] === 1), lead2 = K.filter((k) => L.lead && L.lead[k] === 2), body = K.filter((k) => !(L.lead && L.lead[k]));
       body.forEach((k) => shift(k, d));
@@ -695,7 +698,12 @@
         const R = new Map(); if (ln != null) R.set(ln, lineOf(far ? [a0, b0] : [b0, b0], IT[4 * ln + 1], i, 1)); R.set(hd, fillOf([a1, pmAdd(b0, pv, aw), pmAdd(b0, pv, -aw), pmAdd(b0, pv, -aw)], IT[4 * hd + 1], i, 2, IT[4 * hd])); // (a SOLID: as dxfpdf fills one, f*)
         for (const [k, x] of R) { drop.add(k); repl.set(k, [x]); } lead1.filter((k) => k !== ln).forEach((k) => shift(k, d, true));
       } else { lead1.forEach((k) => shift(k, d, true)); }
-      mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand' };
+      mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', ...(m.par != null ? { placed: true } : {}) };
+      for (const j of kidsOf.get(m.id) || []) { // ((beta 7.22, parts) its parts where the plan put them: with it, as far, whole (their lines to it too); none moved twice)
+        const F = M[j]; if (!F || F.hidden || F.placed || moves.some((x) => x.i === j) || mv[j]) continue; const KF = byI.get(j) || [];
+        KF.forEach((k) => shift(k, d));
+        mv[j] = { box: [F.box[0] + d[0], F.box[1] + d[1], F.box[2], F.box[3], F.box[4]], how: F.how };
+      }
     }
     // the new list: each item as it was, moved, or replaced in its place; the new lines last
     const NP = [], NS = [], NI = [], NB = [], NO = [], NL = [];

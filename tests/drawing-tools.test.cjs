@@ -98,12 +98,13 @@ test('report.movable: every kind of the contract, each with what the Drawing may
     for (const id of ['pole:s1', 'site:t1', 'site:o1', 'site:l1', 'sitelbl:t1', 'sitelbl:o1', 'sitename:l1', 'nap:s4', 'clo:s2', 'clolbl:s2', 'clo:s8', 'clolbl:s8', 'loop:s2', 'loop:s8', 'span:s1|s2', 'span:s1|t1', 'guy:s3', 'guy:s6', 'guy:s6:2', 'gnd:s3', 'arm:s5', 'arm:s6', 'lm:MADE-UP CHAPEL@787400,786160', 'num:s3', 'lbl:s3', 'ph:s3']) assert.ok(by(M, id), `${JSON.stringify(v)}: ${id}`);
     for (const nm of ['MADE-UP ST', 'SAMPLE AVE']) assert.ok(M.some((m) => new RegExp(`^road:${nm}#\\d+$`).test(m.id)), `${nm}: road:<its name>#<its GEO sheet's number>`); // (Tidy: a finer grid, more sheets)
     const t = (id) => by(M, id).handles.map((h) => E.get(h).type).join(' ');
-    assert.match(t('guy:s3'), /^INSERT TEXT$/, 'a guy: its symbol and its code'); assert.equal(E.get(by(M, 'guy:s3').handles[1]).text, 'SG');
-    assert.match(t('arm:s5'), /^INSERT TEXT$/, 'the telco arm and its name'); assert.equal(E.get(by(M, 'arm:s5').handles[1]).text, 'TELCO ARM');
+    // ((beta 7.22, parts) the owner: "do this to all elements as well": a guy's code, an arm's name, a NAP's ID items of their own, each the part of its element (par))
+    assert.match(t('guy:s3'), /^INSERT$/, 'a guy: its symbol'); assert.match(t('gtx:s3'), /^TEXT$/); assert.equal(E.get(by(M, 'gtx:s3').handles[0]).text, 'SG'); assert.equal(by(M, 'gtx:s3').par, 'guy:s3');
+    assert.match(t('arm:s5'), /^INSERT$/, 'the telco arm'); assert.match(t('atx:s5'), /^TEXT$/); assert.equal(E.get(by(M, 'atx:s5').handles[0]).text, 'TELCO ARM'); assert.equal(by(M, 'atx:s5').par, 'arm:s5');
     assert.match(t('span:s1|s2'), /^TEXT$/); assert.equal(E.get(by(M, 'span:s1|s2').handles[0]).text, '36m'); assert.deepEqual(by(M, 'span:s1|s2').span, ['s1', 's2']);
     assert.ok(by(M, 'loop:s2').handles.every((h) => /LOOP/.test(E.get(h).text || '')), 'the loop text only');
     assert.ok(by(M, 'sitelbl:t1').handles.some((h) => E.get(h).text === 'DEMOSITE MIN9001'), 'the tower\'s name beside it is its details');
-    assert.ok(by(M, 'nap:s4').handles.some((h) => E.get(h).text === 'NAP-01'), 'a NAP and its ID');
+    assert.ok(by(M, 'idt:s4').handles.some((h) => E.get(h).text === 'NAP-01') && by(M, 'idt:s4').par === 'nap:s4', 'a NAP\'s ID'); assert.ok(!by(M, 'nap:s4').handles.some((h) => E.get(h).text), 'its NAP: its box only');
     // what hangs on a pole, its status
     assert.equal(by(M, 'guy:s6:2').pole, 's6'); assert.ok(by(M, 'pole:s6').with.includes('guy:s6:2') && by(M, 'pole:s6').with.includes('lbl:s6'), 'a pole carries what hangs on it');
     assert.deepEqual(by(M, 'pole:s9').can.status, { now: 'existing', field: 'status', point: 's9' }); assert.deepEqual(by(M, 'clo:s8').can.status, { now: 'existing', field: 'closureOld', point: 's8' });
@@ -253,7 +254,7 @@ test('the closure bubble callout (job.cloStyle bubble): dashed circle, pointer, 
     const r = T.build(SEED_BL, richJob({ ...v, cloStyle: 'bubble' })), M = r.report.movable, E = entsOf(r.text);
     const want = { s2: ['PROPOSE 12C', 'HYBRID CLOSURE', 'FACING DEMOSITE MIN9001', '7.100000%%d, 125.600326%%d'], s8: ['PROPOSE INSERTION', '@EXISTING CLOSURE', 'FACING DEMOSITE MIN9001', '7.100651%%d, 125.601630%%d'] };
     for (const [pid, lines] of Object.entries(want)) {
-      const m = by(M, `clolbl:${pid}`), es = m.handles.map((h) => E.get(h)), circ = es.filter((e) => e.type === 'CIRCLE'), sol = es.filter((e) => e.type === 'SOLID'), tx = es.filter((e) => e.type === 'TEXT' && g1(e, 62) !== '   250');
+      const m = by(M, `clolbl:${pid}`), mb = by(M, `clobub:${pid}`), es = [...m.handles, ...mb.handles].map((h) => E.get(h)), circ = es.filter((e) => e.type === 'CIRCLE'), sol = es.filter((e) => e.type === 'SOLID'), tx = es.filter((e) => e.type === 'TEXT' && g1(e, 62) !== '   250');
       assert.equal(circ.length, 2, `${pid}: its circle (and its dark edge)`); assert.ok(circ.every((e) => g1(e, 6) === 'DASHED'), 'dashed'); assert.deepEqual(circ.map((e) => +g1(e, 62)), [250, 60], 'yellow-green over a dark edge');
       const c0 = [+g1(circ[0], 10), +g1(circ[0], 20)], rb = +g1(circ[0], 40), cl = by(M, `clo:${pid}`); near(Math.hypot(c0[0] - cl.box[0], c0[1] - cl.box[1]), 0, 0.3, `${pid}: round the closure`);
       // as the owner's drawing measures: the circle 6 times the text's height round (or round the pentagon), the pointer's tip 1.24 times the radius out,
@@ -268,7 +269,7 @@ test('the closure bubble callout (job.cloStyle bubble): dashed circle, pointer, 
       const right = tip[0] >= c0[0], side = Math.abs(tv[0]) >= 0.5 * Math.hypot(tv[0], tv[1]); assert.ok(tx.every((e) => +g1(e, 72) === (side && !right ? 2 : 0) && Math.abs(+g1(e, 11) - +g1(tx[0], 11)) < 1e-6), 'aligned beside the tip (to its left: their mirror)');
       if (side) { near(+g1(tx[0], 21), tip[1], 1e-6, 'its first line level with the tip'); near(Math.abs(+g1(tx[0], 11) - tip[0]), 0.8 * th, 1e-6, 'starting just past the tip'); }
       assert.equal(es.filter((e) => e.type === 'TEXT' && g1(e, 62) === '   250').length, tx.filter((e) => +g1(e, 62) === 3).length, 'the green lines with a dark shadow');
-      assert.equal(m.can.scale, true, 'its size can be changed');
+      assert.equal(mb.can.scale, true, 'its size can be changed'); assert.equal(mb.par, `clo:${pid}`); assert.ok(m.handles.every((h) => E.get(h).type === 'TEXT'), '((beta 7.22, parts) its lines, its circle and pointer an item of their own: clobub:)');
     }
     assert.deepEqual(r.report.closureLabels.bubbles.map((b) => [b.cid, b.old]), [['CL-01', false], ['CL-02', true]]);
     assert.ok(![...E.values()].some((e) => e.type === 'TEXT' && /^PROPOSED CLOSURE/.test(e.text || '')), 'no arrow label');
@@ -276,11 +277,11 @@ test('the closure bubble callout (job.cloStyle bubble): dashed circle, pointer, 
   // placed by hand: the texts there, the circle kept, the pointer facing the label
   const r0 = T.build(SEED_BL, richJob({ cloStyle: 'bubble' })), m0 = by(r0.report.movable, 'clolbl:s8'), r1 = T.build(SEED_BL, richJob({ cloStyle: 'bubble', pins: { 'clolbl:s8': { at: [-52, -14] } } })), m1 = by(r1.report.movable, 'clolbl:s8'), E = entsOf(r1.text);
   near(m1.box[0] - m1.anchor[0], -52, 1e-6, 'there'); near(m1.box[1] - m1.anchor[1], -14, 1e-6, 'there');
-  const es = m1.handles.map((h) => E.get(h)), circ = es.find((e) => e.type === 'CIRCLE'), c0 = [+g1(circ, 10), +g1(circ, 20)], tip = es.filter((e) => e.type === 'SOLID').map((e) => [+g1(e, 10), +g1(e, 20)])[0];
+  const es = [...m1.handles, ...by(r1.report.movable, 'clobub:s8').handles].map((h) => E.get(h)), circ = es.find((e) => e.type === 'CIRCLE'), c0 = [+g1(circ, 10), +g1(circ, 20)], tip = es.filter((e) => e.type === 'SOLID').map((e) => [+g1(e, 10), +g1(e, 20)])[0];
   near(Math.hypot(c0[0] - m0.anchor[0], c0[1] - m0.anchor[1]), 0, 0.3, 'its circle round the closure still');
   near(angle((Math.atan2(tip[1] - c0[1], tip[0] - c0[0]) - Math.atan2(m1.box[1] - c0[1], m1.box[0] - c0[0])) * 180 / Math.PI), 0, 1e-3, 'its pointer toward the label');
   // its size (scale): the circle and the pointer half as large, its lines beside the tip still; its texts (h) grow from the tip's side
-  const r4 = T.build(SEED_BL, richJob({ cloStyle: 'bubble', style: { 'clolbl:s8': { scale: 0.5, h: 1.25 } } })), E4 = entsOf(r4.text), m4 = by(r4.report.movable, 'clolbl:s8'), e4 = m4.handles.map((h) => E4.get(h)), es0 = m0.handles.map((h) => entsOf(r0.text).get(h));
+  const r4 = T.build(SEED_BL, richJob({ cloStyle: 'bubble', style: { 'clolbl:s8': { scale: 0.5, h: 1.25 } } })), E4 = entsOf(r4.text), m4 = by(r4.report.movable, 'clolbl:s8'), e4 = [...m4.handles, ...by(r4.report.movable, 'clobub:s8').handles].map((h) => E4.get(h)), es0 = [...m0.handles, ...by(r0.report.movable, 'clobub:s8').handles].map((h) => entsOf(r0.text).get(h)); // ((beta 7.22, parts) a 7.21 project's size of a bubble (its label's scale): its circle's
   const rad = (es) => +g1(es.find((e) => e.type === 'CIRCLE'), 40), tip4 = (() => { const sd = e4.find((e) => e.type === 'SOLID'); return [+g1(sd, 10), +g1(sd, 20)]; })(), c4 = [+g1(e4.find((e) => e.type === 'CIRCLE'), 10), +g1(e4.find((e) => e.type === 'CIRCLE'), 20)];
   near(rad(e4), rad(es0) / 2, 1e-5, 'half as large'); near(Math.hypot(tip4[0] - c4[0], tip4[1] - c4[1]), 1.24 * rad(e4), 1e-3, 'its pointer with it');
   assert.equal(r4.report.closureLabels.bubbles.find((b) => b.cid === 'CL-02').r, +rad(e4).toFixed(2), 'report.closureLabels: its radius as drawn');
