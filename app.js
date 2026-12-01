@@ -582,14 +582,29 @@
      none, new or existing (not set: as the records have them). */
   const RISER_KIND = [['proposed', 'Proposed', 'Its riser pipe, U-guard, encasement and conduit proposed (red)'], ['existing', 'Existing', 'Its riser pipe, U-guard, encasement and conduit existing: only the fiber is new, inside them']];
   const RISER_CLO = [['none', 'None', 'No closure there'], ['new', 'New', 'A new closure there'], ['existing', 'Existing', 'An existing closure there']];
+  /* (beta 7.22, entrance post) The owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement to
+     our standard Riser pole that is usually provided by the building owner. Allow this option to be part of CEF and other plans. Scenario 1: Concrete service entrance
+     post with built-in Entrance conduits or Concrete service entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by side as per
+     actual". Decided: chosen where the riser is (the riser pole's record, under Riser: what the riser is on), not a record kind of its own: the post stands where the
+     riser pole would, the aerial cable ends on it and the underground one starts there, so the route, the spans, the numbers, the photos and the riser's detail all work
+     as for a riser pole. riserDet.post 'conduit' (its entrance conduits built in) or 'pipe' (G.I. pipes on its face), riserDet.pipes how many (1 to 6, side by side),
+     riserDet.postW / postH its size (blank: 0.3 m, 6 m); the post existing or proposed as the record's status; its pipes or conduits existing or proposed as the riser
+     (riserDet.kind; not set: built-in conduits as the post, G.I. pipes proposed). Not a pole: no new Globe pole, no RTA; its own square on the plan; counted as itself. */
+  const RISER_ON = [['', 'Pole', 'The riser on a pole: its G.I. riser pipe, U-guard and concrete encasement'], ['conduit', 'Post, built-in conduits', 'A concrete service entrance post (provided by the building owner) in place of the riser pole, its entrance conduits built in: they come out at its top and its foot'], ['pipe', 'Post, G.I. pipe', 'A concrete service entrance post (provided by the building owner) in place of the riser pole, without built-in conduits: G.I. pipe(s) strapped up its face, side by side, a weatherhead at the top']];
+  const POST_SZ = [['postW', 'Post width, m', '0.3'], ['postH', 'Post height, m', '6']]; // (the plan's own: GeDxfTpl.postStd())
+  /** (beta 7.22, entrance post) the kind of post a riser pole's record stands for ('conduit' | 'pipe'), or null: a pole (or no riser) */
+  const postOf = (p) => { if (!p || elemOf(p) !== 'Pole' || !((p.boq && p.boq.riser) || riserAuto(p))) return null; const o = riserOk(p.riserDet); return o && o.post ? o.post : null; };
+  /** (beta 7.22, entrance post) a riser's kind as the plan takes it: as set, else existing for a post's built-in conduits in an existing post, else proposed (as 7.20) */
+  const riserKindOf = (rd, status) => { const o = riserOk(rd) || {}; return o.kind || (o.post === 'conduit' && status && !['Proposed', 'New'].includes(status) ? 'existing' : 'proposed'); };
   /** (stage 11, riser detail) a riser's detail as kept: only what is set and valid (a size: a number over 0), else null */
   const riserOk = (rd) => { if (!rd || typeof rd !== 'object') return null; const o = {}; if (RISER_SHOW.some(([k]) => k === rd.show)) o.show = rd.show; for (const [k] of RISER_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 10000) o[k] = k === 'cdR' ? Math.max(1, Math.min(4, Math.round(v))) : +v.toFixed(3); }
     if (RISER_KIND.some(([k]) => k === rd.kind)) o.kind = rd.kind; for (const k of ['cloUp', 'cloDn']) if (RISER_CLO.some(([v]) => v === rd[k])) o[k] = rd[k]; // ((beta 7.20, riser detail))
+    if (rd.post === 'conduit' || rd.post === 'pipe') o.post = rd.post; { const n = Math.round(+rd.pipes); if (n >= 1 && n <= 6) o.pipes = n; } for (const [k] of POST_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 100) o[k] = +v.toFixed(3); } // ((beta 7.22, entrance post))
     return Object.keys(o).length ? o : null; };
   /** (stage 11, riser detail) where a riser pole's detail goes (rd: its riserDet as it is being set; none given: the record's) */
   const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'page'; };
   /** (stage 11, riser detail) what the plan's job carries of a point's riser detail: { riserDet } on a pole that has one set, else nothing (the job as before) */
-  const riserJobOf = (p, el) => { const o = el === 'Pole' ? riserOk(p.riserDet) : null; return o ? { riserDet: o } : {}; };
+  const riserJobOf = (p, el) => { let o = el === 'Pole' ? riserOk(p.riserDet) : null; if (o && o.post && !postOf(p)) { o = { ...o }; for (const k of ['post', 'pipes', 'postW', 'postH']) delete o[k]; if (!Object.keys(o).length) o = null; } return o ? { riserDet: o } : {}; }; // ((beta 7.22, entrance post) its post only on a riser
   const BOX_LOOP_M = 20; // v2.42.16: a handhole, manhole or service box has its own maintenance loop, 20 m (counted, not drawn)
   const mloopLen = () => (Number.isFinite(+pol().mloopLen) && +pol().mloopLen > 0 ? +pol().mloopLen : 15); // v2.29: MLoop = 15 m unless the admin sets another
   /* v2.42.18: each loop has its own length, chosen on the record (10, 12, 15 or 20 m); by default it follows the cable at the pole:
@@ -781,7 +796,7 @@
     if (b.odf || b.conn) parts.push(`ODF ${[b.odf, b.conn].filter(Boolean).join(' ')}`);
     if (b.clo || b.cloSt) parts.push(`Closure ${[b.clo, b.cloSt].filter(Boolean).join(' ')}`);
     if (b.arm) parts.push(`Arm ${b.arm}`); if (b.guy) parts.push(`Guying ${b.guy}`); if (loopYes(b)) parts.push(`MLoop${+b.mloopM > 0 ? ` ${b.mloopM} m` : ''}`); else if (b.mloop === 'No') parts.push('No loop'); // v2.29 (v2.42.16: an As-Built answers No loop)
-    if (b.p2p) { const t = points.find((x) => x.id === b.p2p); parts.push(`Pole-to-pole guy to ${t ? t.poleId || '(no ID)' : '(deleted pole)'}`); } if (groundYes(b)) parts.push('Grounding'); else if (b.ground === 'No') parts.push('No grounding'); if (b.riser) parts.push('Riser'); if (b.napType) parts.push([b.napType, b.napSz, b.napSt].filter(Boolean).join(' ')); if (b.nap2Type) parts.push([b.nap2Type, b.nap2Sz, b.nap2St].filter(Boolean).join(' ')); if (b.lcp) parts.push(b.lcp); // v2.37 (v2.41: a dummy NAP's size, New / Existing)
+    if (b.p2p) { const t = points.find((x) => x.id === b.p2p); parts.push(`Pole-to-pole guy to ${t ? t.poleId || '(no ID)' : '(deleted pole)'}`); } if (groundYes(b)) parts.push('Grounding'); else if (b.ground === 'No') parts.push('No grounding'); if (b.riser) parts.push(postOf(r) ? `Riser on an entrance post (${postOf(r) === 'pipe' ? 'G.I. pipe' : 'built-in conduits'})` : 'Riser'); // ((beta 7.22, entrance post)) if (b.napType) parts.push([b.napType, b.napSz, b.napSt].filter(Boolean).join(' ')); if (b.nap2Type) parts.push([b.nap2Type, b.nap2Sz, b.nap2St].filter(Boolean).join(' ')); if (b.lcp) parts.push(b.lcp); // v2.37 (v2.41: a dummy NAP's size, New / Existing)
     return parts.join(' · ');
   }
   /** Only the fields that apply to the element as saved. */
@@ -3737,7 +3752,7 @@
       Drawing made again (an inset on the plan shows there; a sheet of its own in the export and the PDF). */
   async function drwRiserSet(L, to, f) { // ((beta 7.20, riser detail) f 'kind': the riser proposed or existing)
     const kd = f === 'kind'; if (!(kd ? RISER_KIND : RISER_SHOW).some(([k]) => k === to)) return; const recs = new Map(), why = [], stamp = { updated: new Date().toISOString(), updatedBy: byLine() };
-    for (const m of L) { const p0 = drwRiserRec(m); if (!p0 || recs.has(String(p0.id)) || (kd ? ((riserOk(p0.riserDet) || {}).kind || 'proposed') : riserShow(p0)) === to) continue; const lk = tmHooks.locked ? tmHooks.locked(p0.id, 'edit') : ''; if (lk) { why.push(lk); continue; } recs.set(String(p0.id), { ...p0, riserDet: { ...(riserOk(p0.riserDet) || {}), [kd ? 'kind' : 'show']: to }, ...stamp }); }
+    for (const m of L) { const p0 = drwRiserRec(m); if (!p0 || recs.has(String(p0.id)) || (kd ? riserKindOf(p0.riserDet, p0.status) : riserShow(p0)) === to) continue; const lk = tmHooks.locked ? tmHooks.locked(p0.id, 'edit') : ''; if (lk) { why.push(lk); continue; } recs.set(String(p0.id), { ...p0, riserDet: { ...(riserOk(p0.riserDet) || {}), [kd ? 'kind' : 'show']: to }, ...stamp }); }
     if (!recs.size) { if (why.length) toast(why[0], 6000); return; }
     const prev = [...recs.keys()].map((pid) => JSON.parse(JSON.stringify(points.find((x) => String(x.id) === pid))));
     if (kd) { drwUndoPush(`riser detail: ${to} riser`, prev); LOG.info('draw.tools.riserkind', { to, n: recs.size }); if (await drwRecsPut([...recs.values()])) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'The pole'}: its` : `${recs.size} poles: their`} riser detail with ${to === 'existing' ? 'an existing riser (only the fiber new)' : 'a proposed riser'} (↶ undoes)`, 3500); return; }
@@ -3796,7 +3811,7 @@
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
     { const rs = vis.riserdet ? [...new Set(RP.map((p) => riserShow(p)))] : []; seg('riserdet', rs.length === 1 ? rs[0] : ''); } // ((stage 11, riser detail) as its record has it, else its default)
-    { const rk = vis.riserkind ? [...new Set(RP.map((p) => (riserOk(p.riserDet) || {}).kind || 'proposed'))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail))
+    { const rk = vis.riserkind ? [...new Set(RP.map((p) => riserKindOf(p.riserDet, p.status)))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail)) ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set)
     seg('scope', drw.tbAll ? 'kind' : 'one');
     const ab = tb.querySelector('[data-a="auto"]'); ab.disabled = !L.some((m) => drwHandOf(m, M)) && !(drw.tbAll && L.some((m) => (M.mvKind || {})[m.kind]));
     drwTbName(L); tb.hidden = false; drwTbArrange(L, vis); drwTbPlace(); // ((beta 7.21, editing aids) named in plain words; its main tools on the bar, the rest under More)
@@ -11263,21 +11278,28 @@
   $('nap2Id').addEventListener('input', () => { if (ed && ed.boq.nap2Type === 'Dummy NAP') $('nap2IdSug').hidden = $('nap2Id').value.trim().toUpperCase() === dummyNapId(true); });
   $('napId').addEventListener('input', () => { if (ed && isDummy()) $('napIdSug').hidden = $('napId').value.trim().toUpperCase() === dummyNapId(); });
   /** v2.26: the BOQ sizes of the element in the record: one row of chips per field (tap again to clear). */
-  const edBoqKeys = () => (ed && !ed.acc && boqOn() ? boqKeys(ed.element || 'Pole', ed.status, !!ed.closure, ed.boq) : []); // v2.42.17: a box's closure has its switch
+  const edBoqKeys = () => { const K = ed && !ed.acc && boqOn() ? boqKeys(ed.element || 'Pole', ed.status, !!ed.closure, ed.boq) : []; return K.length && (ed.riserDet || {}).post && (ed.boq.riser || riserAuto({ id: ed.id })) ? K.filter((k) => !['height', 'cls', 'owner', 'ownerName'].includes(k)) : K; }; // v2.42.17: a box's closure has its switch ((beta 7.22, entrance post) a post: no new pole's size or class, no pole owner)
   /** (stage 11, riser detail) The open riser pole's detail on the plan: where it goes (Own sheet, On the plan, None; the default shown as chosen) and its sizes
       (blank: the standard's, shown as the field's hint), kept as the form's (ed.riserDet) until it is saved. */
   function riserDetUi(row, ro) {
     if (ed.riserDet === undefined) { const p0 = points.find((x) => x.id === ed.id); ed.riserDet = riserOk(p0 && p0.riserDet); }
     const cur = riserShow({ status: ed.status || svDefaultStatus(ed.element || 'Pole') }, ed.riserDet || null), set = (o) => { ed.riserDet = riserOk({ ...(ed.riserDet || {}), ...o }); ed.riserDetSet = true; ed.boqTouched = true; };
     const box = document.createElement('div'); box.className = 'riserdet'; box.dataset.k = 'riserDet';
+    // ((beta 7.22, entrance post) what the riser is on: a pole (the standard), or a concrete service entrance post with its entrance conduits built in, or with G.I.
+    // pipe(s) on its face, how many side by side (built-in: none chosen, as many as the conduit's runs); shown whatever the detail (the plan's symbol and counts follow it)
+    const onNow = (ed.riserDet || {}).post || '', row2 = (lbl, k, list, now) => { const t2 = document.createElement('span'); t2.className = 'lbl'; t2.textContent = lbl; box.appendChild(t2); const c2 = document.createElement('div'); c2.className = 'chips'; c2.dataset.k = k;
+      list.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = String(v); c.textContent = nm; if (tip) c.title = tip; c.setAttribute('aria-pressed', String(now === v)); c.disabled = ro; c.addEventListener('click', () => { set(k === 'post' && !v ? { post: '', pipes: '', postW: '', postH: '' } : { [k]: v }); renderBoq(); foldSum(); }); c2.appendChild(c); }); box.appendChild(c2); };
     const t = document.createElement('span'); t.className = 'lbl'; t.textContent = 'RISER DETAIL ON THE PLAN'; box.appendChild(t);
     const ch = document.createElement('div'); ch.className = 'chips';
     RISER_SHOW.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = v; c.textContent = nm; c.title = tip; c.setAttribute('aria-pressed', String(cur === v)); c.disabled = ro;
       c.addEventListener('click', () => { set({ show: v }); renderBoq(); foldSum(); }); ch.appendChild(c); });
     box.appendChild(ch);
+    row2('RISER ON', 'post', RISER_ON, onNow); // ((beta 7.22, entrance post))
+    if (onNow) row2(onNow === 'pipe' ? 'G.I. PIPES SIDE BY SIDE' : 'BUILT-IN CONDUITS (none chosen: as the conduit\u2019s runs)', 'pipes', [1, 2, 3, 4, 5, 6].map((n) => [n, String(n), '']), (ed.riserDet || {}).pipes || (onNow === 'pipe' ? 1 : 0));
     if (cur !== 'none') {
       const dt = document.createElement('details'), sm = document.createElement('summary'), g = document.createElement('div'); sm.textContent = 'Sizes (blank: the standard\u2019s; the conduit: the plan\u2019s)'; dt.appendChild(sm); dt.open = !!ed.riserSzOpen; dt.addEventListener('toggle', () => { ed.riserSzOpen = dt.open; }); g.className = 'riserszs';
-      for (const [k, nm, def] of RISER_SZ) { const L = document.createElement('label'), i = document.createElement('input'); L.textContent = nm; i.type = 'number'; i.inputMode = 'decimal'; i.min = '0'; i.step = k === 'cdR' ? '1' : 'any'; if (k === 'cdR') i.max = '4'; i.dataset.k = k; i.placeholder = def || (k === 'cdL' ? 'the plan\u2019s' : 'the span\u2019s'); i.value = ed.riserDet && ed.riserDet[k] != null ? String(ed.riserDet[k]) : ''; i.disabled = ro;
+      const SZ = !onNow ? RISER_SZ : [...POST_SZ, ['pipeD', onNow === 'pipe' ? 'G.I. pipe \u00d8, mm' : 'Built-in conduit \u00d8, mm', onNow === 'pipe' ? '50' : ''], ...(onNow === 'pipe' ? [['pipeL', 'G.I. pipe, m', '3']] : []), ...RISER_SZ.filter(([k]) => /^cd/.test(k))]; // ((beta 7.22, entrance post) a post's sizes: no U-guard, no encasement
+      for (const [k, nm, def] of SZ) { const L = document.createElement('label'), i = document.createElement('input'); L.textContent = nm; i.type = 'number'; i.inputMode = 'decimal'; i.min = '0'; i.step = k === 'cdR' ? '1' : 'any'; if (k === 'cdR') i.max = '4'; i.dataset.k = k; i.placeholder = def || (k === 'cdL' ? 'the plan\u2019s' : 'the span\u2019s'); i.value = ed.riserDet && ed.riserDet[k] != null ? String(ed.riserDet[k]) : ''; i.disabled = ro;
         i.addEventListener('change', () => set({ [k]: i.value })); L.appendChild(i); g.appendChild(L); }
       dt.appendChild(g); box.appendChild(dt);
       // ((beta 7.20, riser detail) the riser proposed or existing; its closures above and below (the default shown chosen: as the records have them); its labels
@@ -11285,10 +11307,10 @@
         list.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = v; c.textContent = nm; c.title = tip; c.setAttribute('aria-pressed', String(now === v)); c.disabled = ro; c.addEventListener('click', () => { set({ [k]: v }); renderBoq(); foldSum(); }); c2.appendChild(c); }); box.appendChild(c2); };
       if (ed.riserNx === undefined) ed.riserNx = riserNext(ed.id); // (the route worked out once while the form is open)
       const rd = ed.riserDet || {}, nx = ed.riserNx, pit = nx && UG_BOXES.has(elemOf(nx)), cloRec = (on, st) => (on ? (st === 'Existing' ? 'existing' : 'new') : 'none');
-      chipRow('RISER', RISER_KIND, rd.kind || 'proposed', 'kind');
+      chipRow('RISER', RISER_KIND, riserKindOf(rd, ed.status || svDefaultStatus(ed.element || 'Pole')), 'kind'); // ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set
       const upNow = rd.cloUp || cloRec(!!(ed.closure || ($('svClosureId') && $('svClosureId').value.trim())), (ed.boq || {}).cloSt); chipRow('CLOSURE ON THE RISER', RISER_CLO, upNow, 'cloUp');
       if (pit) chipRow(`CLOSURE INSIDE ${nx.poleId || elemOf(nx).toUpperCase()} BELOW`, RISER_CLO, rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt), 'cloDn');
-      riserLblUi(box, ro, { up: upNow !== 'none', dn: !!pit && (rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt)) !== 'none', ex: rd.kind === 'existing', to: !!nx });
+      riserLblUi(box, ro, { up: upNow !== 'none', dn: !!pit && (rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt)) !== 'none', ex: riserKindOf(rd, ed.status || svDefaultStatus(ed.element || 'Pole')) === 'existing', to: !!nx, post: onNow });
     }
     row.appendChild(box);
   }
@@ -11304,10 +11326,10 @@
   function riserLblUi(box, ro, on) {
     const proj = (points.find((x) => x.id === ed.id) || {}).project || S.project, m0 = pmeta(proj), id = (k) => `rdl:${ed.id}:${k}`;
     if (!ed.riserLbl) ed.riserLbl = Object.fromEntries(RISER_LBLS.map(([k]) => { const t = (m0.mvText || {})[id(k)]; return [k, { t: Array.isArray(t) ? t.join('\n') : '', hide: !!(m0.mvHide || {})[id(k)] }]; }));
-    const has = (k) => (k === 'clo' ? on.up : k === 'cloDn' || k === 'loopDn' ? on.dn : k === 'fib' ? on.ex : k === 'to' ? on.to : true), auto = RISER_TXT.get(String(ed.id)) || {};
+    const has = (k) => (k === 'clo' ? on.up : k === 'cloDn' || k === 'loopDn' ? on.dn : k === 'fib' ? on.ex : k === 'to' ? on.to : on.post && (k === 'guard' || k === 'enc') ? false : true), auto = RISER_TXT.get(String(ed.id)) || {}; // ((beta 7.22, entrance post) a post: no U-guard, no encasement
     const dt = document.createElement('details'), sm = document.createElement('summary'), g = document.createElement('div'); sm.textContent = 'Labels (blank: the plan\u2019s own words; on the plan: the Drawing edits them too)'; dt.appendChild(sm); dt.open = !!ed.riserLblOpen; dt.addEventListener('toggle', () => { ed.riserLblOpen = dt.open; }); g.className = 'riserlbls';
     for (const [k, nm] of RISER_LBLS) { if (!has(k)) continue; const x = ed.riserLbl[k], L = document.createElement('label'), i = document.createElement('textarea'), hb = document.createElement('label'), cb = document.createElement('input');
-      L.textContent = nm; i.rows = 2; i.dataset.k = k; i.placeholder = auto[k] ? String(auto[k]).replace(/%%c/gi, '\u00d8').replace(/%%[uUoO]/g, '') : 'the plan\u2019s own words'; i.value = x.t; i.disabled = ro;
+      L.textContent = on.post && k === 'pole' ? 'Post' : on.post && k === 'pipe' ? (on.post === 'pipe' ? 'G.I. pipe' : 'Built-in conduits') : nm; i.rows = 2; i.dataset.k = k; i.placeholder = auto[k] ? String(auto[k]).replace(/%%c/gi, '\u00d8').replace(/%%[uUoO]/g, '') : 'the plan\u2019s own words'; i.value = x.t; i.disabled = ro;
       i.addEventListener('change', () => { x.t = i.value; ed.riserLblSet = true; ed.boqTouched = true; }); cb.type = 'checkbox'; cb.checked = x.hide; cb.disabled = ro; cb.dataset.k = k; cb.addEventListener('change', () => { x.hide = cb.checked; ed.riserLblSet = true; ed.boqTouched = true; });
       hb.className = 'hidechk'; hb.appendChild(cb); hb.appendChild(document.createTextNode(' Hide')); L.appendChild(i); L.appendChild(hb); g.appendChild(L); }
     dt.appendChild(g); box.appendChild(dt);
@@ -16402,7 +16424,7 @@
     const llBox = (b, m) => { const c = [[b[0] - m, b[1] - m], [b[2] + m, b[1] - m], [b[0] - m, b[3] + m], [b[2] + m, b[3] + m]].map(([E, N]) => C.utmInverse(E, N, zone, south)); return [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]; };
     const XJ = xcJob(proj, zone), xFar = locs.map((l, k) => (XJ ? xcFarBox(locs, k, XJ) : null)); // ((stage 11, existing cable) the existing cables on this plan (Plan style › Cables): job.xcab; the roads got too where they run far out of a place, apart)
     if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]).concat(xFar.filter(Boolean).map((b) => [llBox(b, 300), llBox(b, 0)])); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
-    const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p));
+    const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p) && !postOf(p)); // ((beta 7.22, entrance post) a post is not a pole: no RTA, no GT pole, not a proposed pole)
     const own = (p) => String((p.boq && p.boq.owner) || '').toUpperCase(), gt = isGlobePole; // (beta 6.6: Globe's own poles, as the numbers' colours: its type, or Globe as owner)
     const m1 = (v) => `${(Math.round(v * 10) / 10).toFixed(1)}m`;
     const pmiL = S.exp.pmiLoops !== false; // v2.42.17: the user's choice (beta 6.7: Plan style › Plan file): loops in the PMI cable lengths or not
@@ -16433,6 +16455,7 @@
     const rtaPmiVals = { PMI_RTA_CONVERGE: 0, PMI_RTA_LOCAL_COOP: 0, PMI_RTA_OTHER_PLDT: 0 }, pmiExtraRows = [];
     exist.filter((p) => !gt(p)).forEach((p) => { const k = rtaRowOf(p); if (!k) return; if (!(k in rtaPmiVals)) { rtaPmiVals[k] = 0; pmiExtraRows.push([`RTA ${own(p)}`.slice(0, 40), k]); } rtaPmiVals[k]++; });
     Object.keys(rtaPmiVals).forEach((k) => { rtaPmiVals[k] = String(rtaPmiVals[k]); });
+    { const nPost = poles.filter((p) => postOf(p) && isNew(p)).length; if (nPost) { pmiExtraRows.push(['PROPOSED CONCRETE ENTRANCE POST', 'PMI_ENTRANCE_POST']); rtaPmiVals.PMI_ENTRANCE_POST = String(nPost); } } // ((beta 7.22, entrance post) a proposed post: a row of its own in the PMI and each sheet's BOQ (as the RTA rows are added))
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
@@ -16441,7 +16464,7 @@
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
       ...(sfGet(SF, /project\s*(name|type)/i) ? { PROJECT_TYPE: sfGet(SF, /project\s*(name|type)/i) } : {}), // v2.41: the sheet's Project Name (e.g. KV, FOC RELOC) as the project type
       PMI_TOTAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.foc : PW.span) : '', PMI_AERIAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.AE : PW.sAE) : '', PMI_UG_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.UG : PW.sUG) : '', // (beta 6.4: as the plan writes them; see PW)
-      PMI_PROPOSED_POLE: String(poles.filter(isNew).length), PMI_EXISTING_GT_POLE: String(exist.filter(gt).length),
+      PMI_PROPOSED_POLE: String(poles.filter((p) => isNew(p) && !postOf(p)).length), PMI_EXISTING_GT_POLE: String(exist.filter(gt).length),
       ...rtaPmiVals, // beta 6.6: the RTA rows by owner (rtaRowOf): CONVERGE, LOCAL COOP, OTHER (PLDT POLE) and one for each other owner
       // v2.42.12: the names above the signature lines of every title block (the CSE Lead from the online sheet's copy on this phone)
       SIG_DESIGN_ENGINEER: S.sig.design || '', SIG_PROJECT_ENGINEER: S.sig.project || '', SIG_HEAD_CABLE_ENGINEERING: S.sig.head || '', SIG_JUNIOR_ENGINEER: '', SIG_CSE_LEAD: S.sig.cse || '',
@@ -16470,7 +16493,7 @@
           out.spans.push({ ia: sp.ia, ib: sp.ib, v: { PMI_TOTAL_CABLE_LENGTH: pmiL ? runs.length * L : L, PMI_AERIAL_CABLE_LENGTH: ae, PMI_UG_CABLE_LENGTH: ug } }); });
         if (pmiL) QC.loops.forEach(([id, cab, len]) => out.points.push({ id, v: { PMI_TOTAL_CABLE_LENGTH: len, ...(meth(cab) === 'AE' ? { PMI_AERIAL_CABLE_LENGTH: len } : meth(cab) === 'UG' ? { PMI_UG_CABLE_LENGTH: len } : {}) } }));
       }
-      poles.forEach((p) => { const v = {}, ow = own(p); if (isNew(p)) v.PMI_PROPOSED_POLE = 1; else if (gt(p)) v.PMI_EXISTING_GT_POLE = 1; else { const k = rtaRowOf(p); if (k) v[k] = 1; } /* (beta 6.6: rtaRowOf) */ if (Object.keys(v).length) out.points.push({ id: p.id, v }); }); // (each rule of the PMI on its own, as above)
+      poles.forEach((p) => { const v = {}, ow = own(p); if (postOf(p)) { if (isNew(p)) out.points.push({ id: p.id, v: { PMI_ENTRANCE_POST: 1 } }); return; } /* ((beta 7.22, entrance post) itself, not a pole) */ if (isNew(p)) v.PMI_PROPOSED_POLE = 1; else if (gt(p)) v.PMI_EXISTING_GT_POLE = 1; else { const k = rtaRowOf(p); if (k) v[k] = 1; } /* (beta 6.6: rtaRowOf) */ if (Object.keys(v).length) out.points.push({ id: p.id, v }); }); // (each rule of the PMI on its own, as above)
       pts.filter((p) => elemOf(p) === 'ODF' && isNew(p)).forEach((p) => { const n = parseInt(String((p.boq && p.boq.odf) || ''), 10) || 0; if (n) out.points.push({ id: p.id, v: { PMI_FIBER_TERMINATION: n } }); });
       const stOf = (p, k) => ((p.boq || {})[k] === 'Existing' ? 'Existing' : 'New'), nClo = (p) => String((p.boq && p.boq.clo) || 'size not set').split(' + ').length;
       pts.filter((p) => elemOf(p) === 'Closure' || boxClo(p)).filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New')))
@@ -16848,10 +16871,15 @@
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : '', stn = boqStNorm(p.status);
       if (el === 'Pole') {
-        if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
-        const ownr = b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
+        /* (beta 7.22, entrance post) a riser on a concrete service entrance post: not a new Globe pole; the post itself when proposed, the G.I. pipes on it when proposed
+           (each pipe its length: as the riser's G.I. pipe and U-guard are counted in the CEF table; a post with built-in conduits has none of its own to count) */
+        const pk = postOf(p), rdp = pk ? riserOk(p.riserDet) || {} : null;
+        if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
+          if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
+        else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
+        const ownr = pk ? '' : b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
-        if (clampOn) add('Pole clamp', b.clamp, ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
+        if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
         // v2.40: each clamp type the pole needs, with its size (the record's types, else the ones the plan picks)
         if (clampOn) String(fbp.clampType || '').split(/\s*\+\s*/).filter(Boolean).forEach((t) => add('Pole clamp type', `${t} ${b.clamp}`, 'Pole', id));
         (fbp.hwItems || []).forEach(([it, n, sz]) => add(it, sz, 'Pole', id, n)); // v2.42.18: retractors, span clamps, J-hooks, suspension clamps
@@ -16889,7 +16917,7 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP']; // (beta 6.9: + pull-off, cross-over, their messenger)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP']; // (beta 6.9: + pull-off, cross-over, their messenger)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
     keys.sort((a, c) => { const x = g(a), y = g(c); return order.indexOf(x.item) - order.indexOf(y.item) || String(x.size).localeCompare(String(y.size), undefined, { numeric: true }) || String(x.forWhat).localeCompare(String(y.forWhat)); });
@@ -16991,8 +17019,12 @@
       add('MESSENGER_EXT_M', M.reduce((t, x) => t + x.m, 0), 'm', `Extended messenger of the pull-offs and cross-overs with no cable on it (${M.reduce((t, x) => t + x.n, 0)} arm${M.reduce((t, x) => t + x.n, 0) === 1 ? '' : 's'}, each in whole metres as the plan writes lengths)`); }
     const poles = pts.filter((p) => elemOf(p) === 'Pole'), cnt = (list, f) => { const m = new Map(); list.forEach((p) => { const v = f(p); if (v) String(v).split(' + ').forEach((x) => m.set(x, (m.get(x) || 0) + 1)); }); return [...m.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true })); };
     const slug = (v) => String(v).toUpperCase().replace(/[^A-Z0-9.]+/g, '_').replace(/^_|_$/g, '');
-    add('POLES_TOTAL', poles.length, 'each', 'Poles recorded'); add('POLES_NEW', poles.filter(isNew).length, 'each', 'Proposed / new poles');
-    cnt(poles.filter(isNew), (p) => [p.boq && p.boq.height, p.boq && p.boq.cls].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`NEWPOLE_${slug(v)}`, n, 'each', `New ${globeType()} pole ${v}`));
+    const posts = poles.filter((p) => postOf(p)), poleOnly = poles.filter((p) => !postOf(p)); // ((beta 7.22, entrance post) a riser's concrete service entrance post is not a pole: counted as itself
+    add('POLES_TOTAL', poleOnly.length, 'each', 'Poles recorded'); add('POLES_NEW', poleOnly.filter(isNew).length, 'each', 'Proposed / new poles');
+    if (posts.length) { const gi = posts.filter((p) => postOf(p) === 'pipe' && riserKindOf(p.riserDet, p.status) === 'proposed').map((p) => riserOk(p.riserDet) || {});
+      add('ENTRANCE_POST', posts.length, 'each', 'Concrete service entrance posts (a riser on each, in place of a riser pole; provided by the building owner)'); add('ENTRANCE_POST_NEW', posts.filter(isNew).length, 'each', 'Proposed concrete service entrance posts');
+      add('GI_PIPE_POST', gi.reduce((t, o) => t + (o.pipes || 1), 0), 'each', 'Proposed G.I. pipes on the entrance posts (side by side, each with its weatherhead)'); add('GI_PIPE_POST_M', r1(gi.reduce((t, o) => t + (o.pipes || 1) * (o.pipeL || 3), 0)), 'm', 'Their length: each pipe its own (3 m unless set)'); }
+    cnt(poleOnly.filter(isNew), (p) => [p.boq && p.boq.height, p.boq && p.boq.cls].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`NEWPOLE_${slug(v)}`, n, 'each', `New ${globeType()} pole ${v}`));
     cnt(poles, (p) => p.boq && p.boq.arm).forEach(([v, n]) => add(`ARM_${slug(v)}`, n, 'each', `New arm: ${v}`));
     cnt(poles, (p) => p.boq && p.boq.guy).forEach(([v, n]) => add(`GUY_${slug(v)}`, n, 'each', `Guying: ${v}`));
     const fbq = boqFilled(pts), clampOk = (p) => p.boq && p.boq.clamp && !(fbq(p) || {}).noClamp; // v2.42.18: none on a 12C-only pole or a telco arm
