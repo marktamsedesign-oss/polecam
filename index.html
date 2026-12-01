@@ -257,6 +257,7 @@ details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-s
 #drawInfo{position:absolute;left:12px;right:calc(var(--tap) + 24px);bottom:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:calc(13px * var(--fs));box-shadow:0 4px 14px rgba(0,0,0,.15)}
 /* v2.41: the Drawing screen: tools on the drawing (as on the map), legend, information line, the plan's options at the bottom */
 .drwtools{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:10px;z-index:5}
+#drawWrap.gecmd-run #drawTb,#drawWrap.gecmd-run #drawTbPal{display:none!important}#drawWrap.gecmd-on #drawInfo{visibility:hidden} /* (beta 7.22, command line) while a command runs, its line at the foot of the plan instead of the selection's bar and line */
 .drwtools .round{position:relative}.drwtools .round[aria-pressed=false]{opacity:.62}
 /* beta 4.6: the two plans made from the Drawing (CEF plan, Splicing details): round icon buttons, each with a dot: green made, amber still to make (its name in aria-label and title) */
 .drwtools .pdot{position:absolute;right:-2px;top:-2px;width:14px;height:14px;border-radius:50%;border:2px solid var(--surface);display:none;pointer-events:none}
@@ -444,6 +445,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwsetbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:inherit;font:inherit;font-weight:700;font-size:calc(14px * var(--fs));flex:none;cursor:pointer;white-space:nowrap}
 .drwsetbtn svg{width:20px;height:20px;flex:none}.drwsetbtn .sm{display:none}
 @media (max-width:374px){.drwsetbtn{padding:0 9px}.drwsetbtn .lg{display:none}.drwsetbtn .sm{display:inline}} /* (a 360 px phone: Style, the title keeps its room) */
+.drwcmdbtn[hidden]{display:none}.drwcmdbtn svg{width:22px;height:22px}@media (max-width:699px){.drwcmdbtn{min-width:44px;min-height:44px;padding:0;justify-content:center}.drwcmdbtn .lg{display:none}} /* (beta 7.22, command line) Command: its icon alone on a phone, finger-sized */
 .drwnote{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:max-content;max-width:min(560px,calc(100% - 24px));padding:8px 10px;border-radius:12px;background:var(--float,rgba(255,255,255,.97));color:var(--float-ink,#1b1b1b);border:1.5px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:calc(13px * var(--fs))}.drwnote[hidden]{display:none}.drwnote span{flex:1 1 200px}
 .drwnote{top:calc(44px * var(--fs) + 14px)}#drawWrap:has(> #drawXHid:not([hidden])) > .drwnote{top:calc(116px + 6px * var(--fs))} /* beta 6.8 (UX step 6; reviewer): under the top chips (Legend, the drawing shown, N hidden), never over them; a touch on the plan puts it away */
 @media (max-width:899px){.drwnote{left:12px;right:calc(var(--tap) + 24px);transform:none;width:auto;max-width:none}} /* (a phone: clear of the round tools at the right) */
@@ -2211,6 +2213,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="drawTitle">Drawing</h2>
     <span class="crpill" id="drawCredit" hidden></span>
+    <!-- (beta 7.22, command line) Command: the list of the commands to search or scroll (a phone needs no typing; on a computer they are typed on the plan too). In the
+         header beside Plan style: the round tools at the plan's right already reach its top on a short phone -->
+    <button class="drwsetbtn drwcmdbtn" id="drawCmd" type="button" hidden aria-haspopup="dialog" aria-label="Command: the list of commands (COPY, MOVE, ROTATE, SCALE…); on a computer, type one on the plan" title="Command (type on the plan: COPY, MOVE…)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span class="lg">Command</span></button>
     <button class="drwsetbtn" id="drawSetBtn" type="button" title="Plan style: how the printed plan looks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg><span class="lg">Plan style</span><span class="sm" aria-hidden="true">Style</span></button><!-- beta 6.7 (UX step 4): the sliders and the word (an icon alone before) -->
   </header>
   <!-- v2.42.28: the plan and, beside it on a computer (below it on a phone), What to export -->
@@ -3708,6 +3713,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="tutorial.js"></script>
 <script src="vendor/synth/dxfsynth.js"></script><!-- (beta 7.15, Client templates) the DXF synthesizer: a client's own drawing template digested on the phone -->
 <script src="vendor/icons/landmarks.js"></script>
+<script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
 <script src="app.js"></script>
 </body>
 </html>
