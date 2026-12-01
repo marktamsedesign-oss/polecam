@@ -333,11 +333,11 @@ test('(c) every Plan style row (.strow, .psrow, .swrow) and section carries its 
   // sheets) and 6 sections in More settings; the main choices (.plb, the rows of Basic before) in their cards. (beta 7.15, Client templates) + the
   // Template card first (the project's template: the company's or a client's); (stage 11, templates) that card moved to Administration › Plan templates
   const secs = [...styleHtml.matchAll(/<details class="stgrp stsec(?: plcard)?"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(secs.length, 13, secs.join(', '));
+  assert.equal(secs.length, 14, secs.join(', ')); // (beta 7.24: Hard to acquire RTA)
   const cards = [...styleHtml.slice(styleHtml.indexOf('id="plCards"'), styleHtml.indexOf('id="plMore"')).matchAll(/<details class="stgrp stsec plcard"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets']);
+  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets', 'Hard to acquire RTA']); // (beta 7.24, RTA strategy: its card last)
   const bl = [...styleHtml.matchAll(/<(?:div|label)\b[^>]*\bclass="(?:[^"]*\s)?plb(?:\s[^"]*)?"[^>]*\bdata-find="([^"]+)"/g)].map((m) => m[1].replace(/&#39;/g, "'"));
-  assert.deepEqual(bl, ['Pole numbers in this project', 'Pole number colours', 'Pole labels', 'Clamp types beside each pole', '20 m loops at boxes', 'Photos on the plan', 'Stamp on the plan\'s photos', 'BOQ table on each map sheet']);
+  assert.deepEqual(bl, ['Pole numbers in this project', 'Pole number colours', 'Pole labels', 'Clamp types beside each pole', '20 m loops at boxes', 'Photos on the plan', 'Stamp on the plan\'s photos', 'BOQ table on each map sheet', 'A proposed pole beside their poles too']); // (beta 7.24: the Hard to acquire RTA card's main choice)
 });
 test('(d) every #id a tutorial step rings is in index.html', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), have = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
