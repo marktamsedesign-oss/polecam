@@ -2338,7 +2338,8 @@
    *   look differs, the run line cut at its poles). style lw: a line's weight (1/100 mm). Owned by no item: the roads, their source's line, the grid,
    *   the vicinity map. report.movable[i].del: how the app deletes it ({ how: 'field', point, field, off, also? } a field of its pole's record; { how:
    *   'point', point } the record; { how: 'note' }; { how: 'hide' } left off the plan; none: a span's cable). job.hide [ids]: left off the plan (their
-   *   lines and arrows too; a block's attribute hidden in it), still listed with hidden: true and their box. report.movable[i].src: for each text line,
+   *   lines and arrows too; a block's attribute hidden in it), still listed with hidden: true and their box ((beta 7.20, Drawing) job.hideKeep, the Drawing's
+   *   preview only: listed hidden but kept in the drawing, for the Drawing to show faded or bring back at once). report.movable[i].src: for each text line,
    *   the record field it shows ({ point, field, line?: '{v}m LOOP'…, value?: 'CC-{v}' } or { span: [a, b], field: 'lenW' | 'runLbls', i? }) or null.
    *
    * (beta 7.14, Text format; the contract with the app: the scratchpad's stage6-contract.md §1; the owner: "add text editor (center line, left, or right , wrap
@@ -5834,10 +5835,12 @@
       /* (beta 7.12, Drawing edit) job.hide [ids]: those items left off the plan (all their entities, their lines and arrows with them; an attribute of a
          block that stays: hidden in it), the plan only; report.movable keeps each with hidden: true and its box, so the app can show and bring it back.
          A span's cable is not left off (its span is deleted from the record instead). */
-      const HIDE = new Set(Array.isArray(job.hide) ? job.hide.map(String) : []);
+      /* (beta 7.20, Drawing) job.hideKeep (the Drawing's preview only, never an export's): the items of job.hide marked hidden as they are (report.movable hidden,
+         photoAt hidden) but kept in the drawing, so the Drawing leaves them off itself, shows them faded with Show hidden and brings one back at once */
+      const HIDE = new Set(Array.isArray(job.hide) ? job.hide.map(String) : []), keepHid = !!job.hideKeep;
       if (HIDE.size) {
-        const gone = new Set(), mark = (r) => { if (r) gone.add(r); };
-        for (const m of MV) if (HIDE.has(m.id)) { m.handles.forEach((h) => mark(recOfH.get(h))); m.hidden = true; if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], { line: null, hidden: true }); }
+        const gone = new Set(), mark = (r) => { if (r && !keepHid) gone.add(r); };
+        for (const m of MV) if (HIDE.has(m.id)) { m.handles.forEach((h) => mark(recOfH.get(h))); m.hidden = true; if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], keepHid ? { hidden: true } : { line: null, hidden: true }); }
         for (const E of EL) if (HIDE.has(E.id) && E.kind !== 'cableline') { E.recs.forEach(mark); E.hidden = true; }
         if (gone.size) {
           const ix = new Map(o.model.map((r, i) => [r, i]));

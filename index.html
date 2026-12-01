@@ -337,6 +337,9 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 /* (beta 7.14, View / Edit) the switch at the head of the row: two halves, the one in use dark (Edit: blue, and a thin blue frame round the plan while editing);
    in View the editing tools put away (Undo and Redo stay); a phone 360 px wide keeps the row on one line (the halves 46 px, the tools 48 px) */
 .drwico [hidden]{display:none!important}
+.drwico button.hidb{color:#e8590c}.drwico button.hidb[aria-pressed=true]{background:#e8590c;color:#fff} /* (beta 7.20, Drawing) Show hidden: orange, as the CEF drawing's eye; how many: its badge */
+.drwico button .hidn{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8590c;color:#fff;font:700 10px/15px var(--sans);text-align:center}.drwico button.hidb[aria-pressed=true] .hidn{background:#fff;color:#e8590c}
+@media (max-width:699px){.drwico.hid6{padding:3px 0}.drwico.hid6 i{margin:6px 1px}.drwico.hid6 button{min-width:44px;padding:3px 1px}.drwico.hid6 .drwmode button{min-width:44px}} /* (beta 7.20, Drawing) with Show hidden: the row still fits a 360 px phone, finger-sized */
 .drwmode{display:inline-flex;align-self:center;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .drwico .drwmode button{min-width:52px;border:0;border-radius:0}.drwico .drwmode button+button{border-left:1px solid var(--line)}
 .drwico .drwmode button[aria-pressed=true]{background:var(--ink);color:var(--surface)}.drwico .drwmode #drawModeEdit[aria-pressed=true]{background:var(--edit-on,#1c7ed6);color:#fff}
@@ -2194,6 +2197,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button type="button" id="drawUndo" data-a="undo" disabled aria-label="Undo: put back where things were on the plan before the last change (Ctrl + Z)" title="Undo (Ctrl + Z)"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Undo</span></button>
     <button type="button" id="drawRedo" data-a="redo" disabled aria-label="Redo: make the change taken back again (Ctrl + Y)" title="Redo (Ctrl + Y)"><svg class="dpi" aria-hidden="true"><use href="#ce-redo"/></svg><span>Redo</span></button>
     <button type="button" data-a="more" aria-haspopup="true" aria-expanded="false" title="More tools" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
+    <!-- (beta 7.20, Drawing) Show hidden: there while something is hidden (as the CEF drawing's eye): pressed, what you hid drawn faded on the plan, to select and Show again -->
+    <button type="button" data-a="showhid" class="hidb" aria-pressed="false" hidden title="Show hidden: what you hid, faded on the plan, to select and show again" aria-label="Show hidden"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><b class="hidn" aria-hidden="true"></b><span>Hidden</span></button>
     <span class="drwicosay" id="drawIcoSay" aria-live="polite"></span>
   </div>
   <div id="drawWrap"><canvas id="drawCanvas" aria-label="Drawing of the project: poles, route and spans"></canvas>
@@ -2263,6 +2268,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <span class="drwtbsep lo" data-a="sep5" aria-hidden="true"></span>
       <div class="drwtbseg lo" data-a="scope" role="group" aria-label="Style this one or all like it"><button type="button" data-v="one" aria-pressed="true" title="The style for this one only"><svg class="dpi" aria-hidden="true"><use href="#ce-one"/></svg><span>This one</span></button><button type="button" data-v="kind" aria-pressed="false" title="The style for every item like it"><svg class="dpi" aria-hidden="true"><use href="#ce-copy"/></svg><span>All like it</span></button></div>
       <button type="button" class="drwtbb lo" data-a="auto" title="Back to automatic: where and how the plan puts it" aria-label="Back to automatic"><svg class="dpi" aria-hidden="true"><use href="#ce-auto"/></svg><span>Automatic</span></button>
+      <!-- (beta 7.20, Drawing) the owner: "Add also on the editing tool the hide or unhide label/element icon so that the user can hide or unhide the same way as the CEF plan
+           drawing does": Hide (eye-off) leaves it off the plan, its DXF and PDF, its record as it is; on what is hidden (Show hidden): Show (eye) brings it back -->
+      <button type="button" class="drwtbb lo" data-a="hide" title="Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)" aria-label="Hide"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><span>Hide</span></button>
       <button type="button" class="drwtbb" data-a="del" title="Delete this note (↶ Undo brings it back)" aria-label="Delete"><svg class="dpi" aria-hidden="true"><use href="#ce-bin"/></svg><span>Delete</span></button>
       <button type="button" class="drwtbb lo" data-a="more" aria-pressed="false" title="Select more: each tap adds an item or takes it off (on a computer: Shift or Ctrl + click)" aria-label="Select more"><svg class="dpi" aria-hidden="true"><use href="#ce-sel2"/></svg><span>Several</span></button>
       <button type="button" class="drwtbb" data-a="xtra" aria-expanded="false" title="More tools" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
