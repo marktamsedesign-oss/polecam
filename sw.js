@@ -17,6 +17,8 @@ const SHELL = [
   'vendor/cmd/cmdline.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.css', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
+  // (beta 7.24, team setup) the Sign in with Google page, opened in the phone's own browser (under vendor/: the APK workflows copy it with vendor/, unchanged)
+  'vendor/signin/signin.html',
   // offline Pole ID reader (about 7 MB)
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];
