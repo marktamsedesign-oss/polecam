@@ -6227,6 +6227,7 @@
         o2.can = { ...CAN0[m.kind] }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id);
         if (m.kind === 'cable' && m.spanPts) { o2.spanPts = m.spanPts.map((q) => [q[0], q[1]]); if (m.tip) o2.tip = [m.tip[0], m.tip[1]]; }
         if (job.prevEd && m.ed) o2.ed = m.ed; // ((beta 7.21, fast edits) the preview only)
+        if (job.prevEd) { const L = m.handles.filter((h) => { const r = recOfH.get(h); return r && ld7(r); }); if (L.length) o2.leads = L; } // ((beta 7.22, automatic) the preview only: its open lines and arrowheads to what it names (ld7), which a size or turn keeps at their far end, as styles and pins do)
         if (o2.can.text) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); o2.text = (!m.hidden && m.text0) || linesOf(rs).map((x) => x.s); o2.src = srcOf(m, o2.text); o2.fmt = m.fmt0 || fmtNow(rs, FMTS.get(m.id)); } if (m.empty) o2.empty = true; // ((beta 7.14, Text format) its lines as written before they were wrapped; its format as drawn) // ((beta 7.12, Drawing edit) its lines as they read, what the editor shows, and where each comes from; empty: nothing of it drawn)
         o2.del = { how: 'hide' }; if (m.hidden) o2.hidden = true; // ((beta 7.12) deleted: left off the plan only (job.hide))
         return o2;
@@ -6246,7 +6247,8 @@
           else if (k === 'closurelabel' && E.at) o2.ed = { clo: { at: E.at.slice(), R: E.R || 0, th: E.th || IDS.h } };
           else if (k === 'riserlbl' && E.tip) o2.ed = { rdl: { tip: E.tip.slice(), k1: E.rdS || 1 } };
           else if (E.nt && E.nt.lead) o2.ed = { lead: E.nt.lead.slice(), lk: 'note' };
-          if (ATTK.has(k)) o2.ed = { ...(o2.ed || {}), about: E.about.slice() };
+          if (ATTK.has(k)) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'); o2.ed = { ...(o2.ed || {}), about: E.about.slice(), rp: (p && p.rp) || 0, da: ins ? num(ins, 50, 0) : E.a }; } // ((beta 7.22, automatic) and where it is sized from: its pole's edge that way)
+          if (k === 'loopsym') { const q = onOf(E); if (q) o2.ed = { ...(o2.ed || {}), on: [q[0], q[1]] }; } // ((beta 7.22, automatic) a loop's symbol is sized from where it sits on its cable)
         }
         if (E.path) { o2.path = E.path.P.map((q) => [q[0], q[1]]); o2.along = E.along; } // ((beta 7.12, Drawing edit) a closure's or a loop's cable through its pole as drawn, and its place on it)
         if (k === 'cableline') { o2.span = E.key.split('|'); o2.path = E.line.map((q) => [q[0], q[1]]); o2.lines = E.lines.filter((r) => o.model.includes(r)).map((r) => r[1][1]); } // ((beta 7.12) a span's cable: its line as drawn; lines: the plan's lines that draw it with its run's other spans)

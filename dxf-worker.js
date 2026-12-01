@@ -17,7 +17,7 @@ self.onmessage = (ev) => {
         const t0 = Date.now(); plan = self.GeDxfPdf.planList(out.text, out.report);
         if (plan) plan.ms = Date.now() - t0;
       } catch (e) { plan = null; perr = String((e && e.message) || e); }
-      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr, bms } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer, ...(plan.lead ? [plan.lead.buffer] : [])] : []); // ((beta 7.21, fast edits) plan.lead too)
+      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr, bms } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer, ...(plan.lead ? [plan.lead.buffer] : []), ...(plan.et ? [plan.et.buffer] : [])] : []); // ((beta 7.21, fast edits) plan.lead too)
       return;
     }
     self.postMessage({ id, ok: true, out: only === 'report' ? { report: out.report } : out });
