@@ -357,6 +357,13 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 /* (beta 7.14, View / Edit) the switch at the head of the row: two halves, the one in use dark (Edit: blue, and a thin blue frame round the plan while editing);
    in View the editing tools put away (Undo and Redo stay); a phone 360 px wide keeps the row on one line (the halves 46 px, the tools 48 px) */
 .drwico [hidden]{display:none!important}
+@media (max-width:699px){.drwico button.autob{display:none!important}} /* (beta 7.22, automatic) a phone: the row is full (it fits 360 px with Show hidden); Automatic under More, said on the plan when Off */
+.drwico button.autob.off{color:#e8590c}.drwico button.autob.off[aria-pressed=true]{background:none;color:#e8590c;border-color:#e8590c} /* (beta 7.22, automatic) Auto Off: orange, as Show hidden */
+.drwauto{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;margin:0;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:2px 4px 2px 9px;border-radius:999px;max-width:calc(100% - 24px);background:var(--float,rgba(255,255,255,.95));color:var(--tx-amber,#5c3c00);border:1.5px solid #e8590c;font:700 calc(12px * var(--fs))/1.25 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.drwauto[hidden]{display:none}.drwauto svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.drwauto span{padding-right:5px}.drwauto.wait{background:var(--tn-amber,#fff4e6)}
+.drwauto button{flex:none;min-height:28px;padding:0 10px;border:0;border-radius:999px;background:#e8590c;color:#fff;font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer}.drwauto button[hidden]{display:none}
+#drawWrap.tbtop > .drwauto{top:calc(var(--tbh, 64px) + 8px)}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwauto{top:40px}
+@media (max-width:699px){.drwauto{top:52px;max-width:calc(100% - 150px)}.drwauto span{white-space:normal}} /* (a phone: under the legend's and the chips' row, between them) */
 .drwico button.hidb{color:#e8590c}.drwico button.hidb[aria-pressed=true]{background:#e8590c;color:#fff} /* (beta 7.20, Drawing) Show hidden: orange, as the CEF drawing's eye; how many: its badge */
 .drwico button .hidn{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8590c;color:#fff;font:700 10px/15px var(--sans);text-align:center}.drwico button.hidb[aria-pressed=true] .hidn{background:#fff;color:#e8590c}
 @media (max-width:699px){.drwico.hid6{padding:3px 0}.drwico.hid6 i{margin:6px 1px}.drwico.hid6 button{min-width:44px;padding:3px 1px}.drwico.hid6 .drwmode button{min-width:44px}} /* (beta 7.20, Drawing) with Show hidden: the row still fits a 360 px phone, finger-sized */
@@ -1893,6 +1900,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-fwd" viewBox="0 0 20 20"><path d="M3 9h8v8H3z" fill="currentColor"/><path d="M15.5 16V3.5M12.5 6.5l3-3 3 3"/></symbol>
   <symbol id="ce-bwd" viewBox="0 0 20 20"><path d="M3 3h8v8H3z" fill="currentColor"/><path d="M15.5 4v12.5M12.5 13.5l3 3 3-3"/></symbol>
   <symbol id="ce-auto" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4"/></symbol>
+  <symbol id="ce-autooff" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4M4.7 4.7l10.6 10.6"/></symbol><!-- (beta 7.22, automatic) Automatic Off -->
   <symbol id="ce-sel2" viewBox="0 0 20 20"><path d="M3 2.5l8.5 5.5-3.6.9 2 4.2-1.6.8-2-4.2L3 12.5zM15.5 11.5v6M12.5 14.5h6"/></symbol>
   <symbol id="ce-arrow" viewBox="0 0 20 20"><path d="M3 17L15.5 4.5M9 4.5h6.5V11"/></symbol>
   <symbol id="ce-bubble" viewBox="0 0 20 20"><path d="M8.5 2.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM13 13l4.5 4.5M14.5 17.5h3v-3"/></symbol>
@@ -2235,6 +2243,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button type="button" id="drawUndo" data-a="undo" disabled aria-label="Undo: put back where things were on the plan before the last change (Ctrl + Z)" title="Undo (Ctrl + Z)"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Undo</span></button>
     <button type="button" id="drawRedo" data-a="redo" disabled aria-label="Redo: make the change taken back again (Ctrl + Y)" title="Redo (Ctrl + Y)"><svg class="dpi" aria-hidden="true"><use href="#ce-redo"/></svg><span>Redo</span></button>
     <button type="button" data-a="more" aria-haspopup="true" aria-expanded="false" title="More tools" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
+    <!-- (beta 7.22, automatic) the owner: "allow also to put automatic/recalculation On or Off": Automatic On (as beta 7.21: every edit makes the plan again behind it)
+         or Off (edits drawn at once, no plan made; the values when the survey changes, at export, or Update now), per project -->
+    <button type="button" data-a="auto" class="autob" aria-pressed="false" hidden title="Automatic: On" aria-label="Automatic: On"><svg class="dpi" aria-hidden="true"><use href="#ce-auto"/></svg><span>Auto On</span></button>
     <!-- (beta 7.20, Drawing) Show hidden: there while something is hidden (as the CEF drawing's eye): pressed, what you hid drawn faded on the plan, to select and Show again -->
     <button type="button" data-a="showhid" class="hidb" aria-pressed="false" hidden title="Show hidden: what you hid, faded on the plan, to select and show again" aria-label="Show hidden"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><b class="hidn" aria-hidden="true"></b><span>Hidden</span></button>
     <span class="drwicosay" id="drawIcoSay" aria-live="polite"></span>
@@ -2243,6 +2254,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <!-- (beta 7.12, Drawing edit) the tray of Add photo (the camera, the gallery) and of More, over the plan by the row -->
     <div class="drwicopop" id="drawIcoPop" role="group" aria-label="Drawing tools" hidden></div>
     <p class="drwtest" id="drawTestBan" role="status" hidden>Testing template: not published</p><!-- (stage 11, templates) while this admin phone uses a testing template -->
+    <!-- (beta 7.22, automatic) Automatic Off said plainly on the plan; while the values (lengths, tables, BOQ) wait for the plan made with the survey's change: Update now -->
+    <p class="drwauto" id="drawAuto" role="status" aria-live="polite" hidden><svg class="dpi" aria-hidden="true"><use href="#ce-autooff"/></svg><span>Automatic: Off</span><button type="button" data-a="upd" hidden>Update now</button></p>
     <input type="file" id="drawNoteCam" accept="image/*" capture="environment" hidden><input type="file" id="drawNotePick" accept="image/*" hidden>
     <!-- v2.41: the legend (top left), the tools on the drawing (lower right, as on the map), the information line -->
     <details class="drwlegend" id="drawLegend" open><summary>Legend</summary><div id="drawLegendBody"></div><label class="drwgrid" id="drawGridRow" hidden><input type="checkbox" id="drawGrid" checked><span>Sheet grid: the plan's GEO sheets and their names</span></label></details>
