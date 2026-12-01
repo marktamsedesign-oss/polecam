@@ -4410,7 +4410,7 @@
       const lkKeyT = new Map(); { const cnt = new Map(); for (const T of ALL) { const b = T.Y ? `ts:${T.Y.own ? T.Y.own[0] : T.Y.kind}` : `tb:${T.p.id}`, n = (cnt.get(b) || 0) + 1; cnt.set(b, n); lkKeyT.set(T, n > 1 ? `${b}#${n}` : b); } }
       const TLK = LKI && LKI.tidy && Number.isInteger(LKI.tidy.li) && TS.ladder[LKI.tidy.li] ? LKI.tidy : null, lkT = new Map();
       if (TLK) for (const T of AUTO) { const L = lkGet(lkKeyT.get(T), T.p.dp); if (L && Number.isFinite(L.v.cx) && Number.isFinite(L.v.h)) lkT.set(T, L); }
-      const lkPrep = (T) => { const v = lkT.get(T).v; T.h = v.h; T.hs = v.hs; if (v.hl != null) T.hl = v.hl; T.far = !!v.far; if (T.forms && v.form && T.form !== v.form) T.form = v.form; if (!v.photo && T.photo) { T.photo = null; tidyCard.delete(T.p); } };
+      const lkPrep = (T) => { const v = lkT.get(T).v; T.h = v.h; T.hs = v.hs; if (T.u && Array.isArray(v.u)) { T.u = v.u; T.ang = v.ang; if (v.vA) T.vA = v.vA; if (v.su) T.su = v.su; } /* (the way it read, kept: a neighbour moved does not turn it) */ if (v.hl != null) T.hl = v.hl; T.far = !!v.far; if (T.forms && v.form && T.form !== v.form) T.form = v.form; if (!v.photo && T.photo) { T.photo = null; tidyCard.delete(T.p); } };
       const lkReplay = (T) => { const L = lkT.get(T), v = L.v, cx = v.cx + L.d[0], cy = v.cy + L.d[1], c = T.u ? { cx, cy, u: T.u, ang: T.ang, cost: v.cost, ph: v.ph } : { cx, cy, dx: v.dx, cost: v.cost };
         const PH0 = T.PH; if (!v.pb) T.PH = null; T.fill(c); T.PH = PH0; // (its photo's box as it was found: none where its block was placed before its photo)
         const best = { ...c, tot: v.tot, clr: v.clr, rx: v.rx, ...(v.phOwn ? { phOwn: true } : {}), ...(v.cov != null ? { cov: v.cov, lt: v.lt, lh: v.lh } : {}) }, ck = 1 / (T.k || 1), n0 = spots.list.length;
@@ -4484,7 +4484,7 @@
           if (nBad(neu) < nBad(old)) { neu[0].nf = true; neu[0].smaller = true; if (ph0) tidyCard.delete(T.p); neu.forEach((dd) => now.set(dd.T, dd)); }
           else { neu.forEach((dd) => dd.bx.forEach((b) => { b._k--; })); old.forEach((dd) => dd.bx.forEach((b) => { b._k++; })); T.h = h0; T.hs = hs0; T.hl = hl0; T.photo = ph0; prep(T); } } }
       for (const T of AUTO) { const dd = now.get(T); if (!dd) continue; const b = dd.best; // ((beta 7.21, fast edits) each label's place, as it is now, kept)
-        lkPut(lkKeyT.get(T), { an: T.p.dp, cx: b.cx, cy: b.cy, ...(b.dx !== undefined ? { dx: b.dx } : {}), ...(b.ph != null ? { ph: b.ph } : {}), cost: b.cost, tot: b.tot, clr: b.clr, rx: b.rx, ...(b.phOwn ? { phOwn: true } : {}), ...(b.cov != null ? { cov: b.cov, lt: b.lt, lh: b.lh } : {}), pb: !!b.pb, nf: !!dd.nf, bad: !!dd.bad, ...(dd.smaller ? { smaller: true } : {}), form: dd.form || null, h: T.h, hs: T.hs, ...(T.hl != null ? { hl: T.hl } : {}), far: !!T.far, photo: !!T.photo }); }
+        lkPut(lkKeyT.get(T), { an: T.p.dp, cx: b.cx, cy: b.cy, ...(b.dx !== undefined ? { dx: b.dx } : {}), ...(b.ph != null ? { ph: b.ph } : {}), cost: b.cost, tot: b.tot, clr: b.clr, rx: b.rx, ...(b.phOwn ? { phOwn: true } : {}), ...(b.cov != null ? { cov: b.cov, lt: b.lt, lh: b.lh } : {}), pb: !!b.pb, nf: !!dd.nf, bad: !!dd.bad, ...(dd.smaller ? { smaller: true } : {}), form: dd.form || null, h: T.h, hs: T.hs, ...(T.hl != null ? { hl: T.hl } : {}), far: !!T.far, photo: !!T.photo, ...(T.u ? { u: T.u, ang: T.ang, vA: T.vA, su: T.su } : {}) }); }
       lkPut('tidy', { li: lkLi, tried: tried.slice(), grid: lkGridOut });
       for (const [r, gk] of TS.guys) setFirst(r, 40, F(TS.sm / gk)); // (the guys' codes, written before: at the size taken)
       T7.sizes = { l1: +TS.l1.toFixed(2), sm: +TS.sm.toFixed(2), mm: [+(TS.l1 * TS.mm).toFixed(2), +(TS.sm * TS.mm).toFixed(2)], tried }; T7.grid = { n: NU, cell: +cell.toFixed(1) }; T7.sheets = N; // (beta 4.8: the grid (the template's cell / n), and the GEO sheets)
@@ -4664,7 +4664,8 @@
       }
       if (BLp.length) rep.boxLoops = { written: nBL, of: BLp.length }; }
     const tight = (s) => { const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) return 0; const ls = linesOf(s, laneInfo.get(K2(s.ia, s.ib))).filter((x) => x.t); return ls.reduce((t, x) => t + arialW(x.t, CL_TH, false), 0) / Math.max(4, geoOf(P, Q).L); };
-    for (const s of spans.slice().sort((x, y) => tight(y) - tight(x))) { // the most crowded spans first
+    const tightC = new Map(spans.map((s) => [s, tight(s)])); // ((beta 7.21, fast edits) each span's measured once, not at every comparison: the same order, sooner)
+    for (const s of spans.slice().sort((x, y) => tightC.get(y) - tightC.get(x))) { // the most crowded spans first
       const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) continue;
       const { t, nl, sg: sgn, rd, m, L } = geoOf(P, Q);
       const ext = TIDY ? (() => { const rr = linesOf(s, laneInfo.get(K2(s.ia, s.ib))).map((x) => x.r); return { pole: (rr.length ? Math.min(...rr) : 0) - 0.75, road: (rr.length ? Math.max(...rr) : 0) + 0.75 }; })() : stFor(K2(s.ia, s.ib), linesOf(s, laneInfo.get(K2(s.ia, s.ib)))).ext; // (v2.42.25: the labels are placed above; the length beyond them. beta 4.8: Tidy: beside the cable, elsewhere along the span than its label)
@@ -4878,7 +4879,7 @@
         // v2.41.1: a pole's photo or number in the same place at every pole where there is room: in the pole's frame (see step 8), on the
         //          side away from the road, beside its label toward the homing (or straight out, as chosen); a little further out before
         //          it is turned, turned before it goes to the label's other side, never across the road unless nothing else is free
-        const tries = [];
+        const mkTries = () => { const tries = []; // ((beta 7.21, fast edits) made when it is looked for: none for a place kept)
         if (p.on) {
           const phi0 = !ph && NS.place === 'out' ? 0 : ph ? -MARK_PHI : -NUM_PHI, g0 = gaps[0];
           for (const gap of gaps) for (let k = -11; k <= 12; k++) { const f = ((phi0 + k * 15 + 540) % 360) - 180;
@@ -4902,7 +4903,8 @@
           }
           tries.sort((x, y) => x.cost - y.cost);
         } else for (const gap of gaps) for (const a of angs) tries.push({ u: rotv(base, a), gap, cost: 0 });
-        return { p, ph, nd, w, h, tries };
+        return tries; };
+        let T0 = null; return { p, ph, nd, w, h, get tries() { return T0 || (T0 = mkTries()); } };
       };
       const search = ({ p, ph, nd, w, h, tries }, maxCost, LW = LEAD_W) => {
         const rest = [];
