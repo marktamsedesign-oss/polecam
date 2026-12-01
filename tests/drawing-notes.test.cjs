@@ -137,10 +137,10 @@ test('edited text: report.movable text; TEXT, MTEXT and attribute lines replaced
     const r0 = T.build(SEED_BL, richJob({ ...v, cloStyle: 'bubble' })), M0 = r0.report.movable;
     for (const m of M0) { if (m.can.text) assert.ok(Array.isArray(m.text) && m.text.length && m.text.every((s) => typeof s === 'string' && !/\\[A-Za-z]|%%[dD]|[{}]/.test(s)), `${m.id}: its lines as they read ${JSON.stringify(m.text)}`); else assert.equal(m.text, undefined, m.id); }
     assert.deepEqual(by(M0, 'lbl:s3').text, ['PROP.POLE CC-9003', '8-10', '7.100000°', '125.600652°'], 'a pole\'s details: its stack, then its lat / long');
-    assert.deepEqual(by(M0, 'sitelbl:t1').text, ['DEMOSITE MIN9001', 'PLA-9001', '7.100271°', '125.599457°'], 'a tower\'s attributes, then its lat / long');
+    assert.deepEqual(by(M0, 'sitelbl:t1').text, ['DEMOSITE MIN9001', 'PLA-9001'], 'a tower\'s attributes'); assert.deepEqual(by(M0, 'll:t1').text, ['7.100271°', '125.599457°'], '((beta 7.22, parts) its lat / long an item of its own)');
     assert.deepEqual(by(M0, 'clolbl:s2').text, ['PROPOSE 12C', 'HYBRID CLOSURE', 'FACING DEMOSITE MIN9001', '7.100000°, 125.600326°'], 'a bubble\'s lines (not their shadows)');
     assert.deepEqual(by(M0, 'num:s3').text, ['3']); assert.deepEqual(by(M0, 'span:s1|s2').text, ['36m']);
-    const TX = { 'lbl:s3': ['CC-9003 EDITED', '8-10', '7.1°', '125.6°', 'ADDED {1}'], 'sitelbl:t1': ['NEW SITE NAME'], 'clolbl:s2': ['PROPOSE 24C', 'HYBRID CLOSURE', 'FACING X', '7.1°, 125.6°', 'ADDED LINE'], 'num:s3': ['3A'], 'span:s1|s2': [], 'nap:s4': ['NAP-01 EDIT'] };
+    const TX = { 'lbl:s3': ['CC-9003 EDITED', '8-10', '7.1°', '125.6°', 'ADDED {1}'], 'sitelbl:t1': ['NEW SITE NAME'], 'clolbl:s2': ['PROPOSE 24C', 'HYBRID CLOSURE', 'FACING X', '7.1°, 125.6°', 'ADDED LINE'], 'num:s3': ['3A'], 'span:s1|s2': [], 'idt:s4': ['NAP-01 EDIT'] }; // ((beta 7.22, parts) the NAP's ID an item of its own: idt:)
     const r1 = T.build(SEED_BL, richJob({ ...v, cloStyle: 'bubble', text: TX })), M = r1.report.movable, E = entsOf(r1.text), es = (id) => by(M, id).handles.map((h) => E.get(h)), E0 = entsOf(r0.text), es0 = (id) => by(M0, id).handles.map((h) => E0.get(h));
     for (const [id, L] of Object.entries(TX)) assert.deepEqual(by(M, id).text, L, `${JSON.stringify(v)} ${id}: as written`);
     // details: line k keeps line k's look; the lat / long MTEXT keeps its codes round the new words, the line added in its look
@@ -150,21 +150,21 @@ test('edited text: report.movable text; TEXT, MTEXT and attribute lines replaced
     assert.equal(g1(mt1, 8), g1(mt0, 8)); assert.equal(g1(mt1, 40), g1(mt0, 40)); assert.equal(g1(mt1, 7), g1(mt0, 7));
     const t0 = d0.filter((e) => e.type === 'TEXT' || (e.type === 'MTEXT' && e !== mt0)), t1 = d1.filter((e) => e.type === 'TEXT' || (e.type === 'MTEXT' && e !== mt1));
     assert.equal(t1.length, t0.length, 'as many stack lines'); t1.forEach((e, i) => { for (const c of [8, 40, 7, 62, 10, 20, 50]) assert.equal(g1(e, c), g1(t0[i], c), `stack line ${i}: group ${c}`); });
-    // attributes: the first replaced, the other emptied and hidden; the MTEXT left off
-    const s1 = es('sitelbl:t1'); assert.deepEqual(s1.filter((e) => e.type === 'ATTRIB').map((e) => [e.text || '', +g1(e, 70) & 1]), [['NEW SITE NAME', 0], ['', 1]]); assert.ok(!s1.some((e) => e.type === 'MTEXT'), 'its lat / long left off');
+    // attributes: the first replaced, the other emptied and hidden ((beta 7.22, parts) its lat / long an item of its own: as it was)
+    const s1 = es('sitelbl:t1'); assert.deepEqual(s1.filter((e) => e.type === 'ATTRIB').map((e) => [e.text || '', +g1(e, 70) & 1]), [['NEW SITE NAME', 0], ['', 1]]); assert.ok(!s1.some((e) => e.type === 'MTEXT'), 'no lat / long in it'); assert.deepEqual(by(M, 'll:t1').text, by(M0, 'll:t1').text, 'its lat / long as it was');
     // the bubble: its shadows follow their line; the line added below in the last line's look (green, its shadow)
     const b1 = es('clolbl:s2').filter((e) => e.type === 'TEXT'), main = b1.filter((e) => g1(e, 62) !== '   250'), shad = b1.filter((e) => g1(e, 62) === '   250');
     assert.deepEqual(main.map((e) => e.text), ['PROPOSE 24C', 'HYBRID CLOSURE', 'FACING X', '7.1%%d, 125.6%%d', 'ADDED LINE']); assert.deepEqual(main.map((e) => +g1(e, 62)), [1, 1, 3, 3, 3]);
     assert.deepEqual(shad.map((e) => e.text), ['FACING X', '7.1%%d, 125.6%%d', 'ADDED LINE'], 'the shadows with their lines');
     near(+g1(main[3], 21) - +g1(main[4], 21), +g1(main[2], 21) - +g1(main[3], 21), 1e-6, 'the line added: the spacing of the last two'); assert.equal(g1(main[4], 11), g1(main[3], 11));
     assert.deepEqual(r1.report.closureLabels.bubbles.find((b) => b.cid === 'CL-01').lines, TX['clolbl:s2'], 'report.closureLabels: its lines as written');
-    { const sol = es('clolbl:s2').find((e) => e.type === 'SOLID'), circ = es('clolbl:s2').find((e) => e.type === 'CIRCLE'), tip = [+g1(sol, 10), +g1(sol, 20)], c0 = [+g1(circ, 10), +g1(circ, 20)], v = [tip[0] - c0[0], tip[1] - c0[1]], th = +g1(main[0], 40), side = Math.abs(v[0]) >= 0.5 * Math.hypot(v[0], v[1]);
+    { const sol = es('clobub:s2').find((e) => e.type === 'SOLID'), circ = es('clobub:s2').find((e) => e.type === 'CIRCLE'), /* ((beta 7.22, parts) its circle and pointer: clobub:) */ tip = [+g1(sol, 10), +g1(sol, 20)], c0 = [+g1(circ, 10), +g1(circ, 20)], v = [tip[0] - c0[0], tip[1] - c0[1]], th = +g1(main[0], 40), side = Math.abs(v[0]) >= 0.5 * Math.hypot(v[0], v[1]);
       if (side) near(+g1(main[0], 21), tip[1], 1e-6, 'beside its pointer: its first line level with the tip'); else if (v[1] > 0) near(+g1(main[4], 21) - th / 2, tip[1] + 0.8 * th, 1e-6, 'above its pointer: its last line just above the tip'); else near(+g1(main[0], 21) + th / 2, tip[1] - 0.8 * th, 1e-6, 'below: its first line just below the tip'); } // (laid out again as the plan lays a bubble's lines)
     // the number and its shadow; the span's length left off (nothing of it drawn: its box kept)
     assert.deepEqual(es('num:s3').filter((e) => e.type === 'TEXT').map((e) => e.text), ['3A', '3A']);
     const sp = by(M, 'span:s1|s2'); assert.deepEqual(sp.handles, []); assert.equal(sp.empty, true); assert.deepEqual(sp.box, by(M0, 'span:s1|s2').box, 'its box where it was'); assert.equal(sp.can.text, true, 'it can be written again');
     // the box: the edited one (a longer first line: wider)
-    assert.ok(by(M, 'nap:s4').box[2] > by(M0, 'nap:s4').box[2], 'the NAP\'s box as written');
+    assert.ok(by(M, 'idt:s4').box[2] > by(M0, 'idt:s4').box[2], 'the NAP\'s ID\'s box as written');
     // the rest of the plan as before
     const rest = (out) => { const mine = new Set(out.report.movable.filter((m) => TX[m.id]).flatMap((m) => m.handles)); return [...entsOf(out.text).values()].filter((e) => !mine.has(e.h)).map((e) => `${e.type}|${e.text || ''}|${g1(e, 10)}|${g1(e, 20)}`).sort(); };
     assert.deepEqual(rest(r1), rest(r0), `${JSON.stringify(v)}: the other entities as they were`);
@@ -285,7 +285,9 @@ test('byte for byte: without job.text, job.notes and job.order (or them empty), 
   // ((beta 7.16, Fixes) the made-up route has an ODC and an OLT site: their lat / long now right under their ID (plan-fixes.test.cjs), so every one is as 7.16
   // makes it; with that left out, each is 7.11's (7.14's, in this order: 6fb978e0b69800ce, 72d7af12b1eff23f, c6233c476caf5915, fc5729e8d29e8a2d, 028e88fc640c1438,
   // 4193fe5e5825a3c9, a99c1ee1162c0618, bbb3f85dbe141f35, c6690bb804ba961a, 892b706506278590, 231a48cd949a26f6, 4ac241e93d6272ef))
-  const WANT = [['blocks', 'std', 'tools', 'e29ee12a0a60d295'], ['blocks', 'std', 'lines', '6ba130f837f4d87a'], ['blocks', 'std', 'bubble', '266baf68df817eee'], ['blocks', 'tidy', 'tools', 'a445c4f1d5bc552d'],
+  // ((beta 7.22, parts) 'tools' on the made-up blocks turns the NAP of s4 by hand: its ID is an item of its own now, turned with it about the NAP's own middle (no longer
+  // the middle of the two), so those two are as 7.22 makes them (7.21's: e29ee12a0a60d295, a445c4f1d5bc552d; without that turn, the same as 7.21's); the others are 7.21's)
+  const WANT = [['blocks', 'std', 'tools', 'cd0653b813e1993b'], ['blocks', 'std', 'lines', '6ba130f837f4d87a'], ['blocks', 'std', 'bubble', '266baf68df817eee'], ['blocks', 'tidy', 'tools', '583163a0dafbb30f'],
     ['blocks', 'tidy', 'lines', '5a0964d8a9148ed4'], ['blocks', 'tidy', 'bubble', '8212f238d4aeba30'], ['square', 'std', 'tools', '1339b3c9d9d62a81'], ['square', 'std', 'lines', 'b5846ea035ea5f7a'],
     ['square', 'std', 'bubble', 'b4fa0228fb7291bf'], ['square', 'tidy', 'tools', 'f88093d37d64c85d'], ['square', 'tidy', 'lines', '74f4e8134448d065'], ['square', 'tidy', 'bubble', '947607d8db2db233']];
   const X = { tools: { pins: { 'span:s1|s2': { at: [0, -14] }, 'clolbl:s2': { at: [-10, -22] }, 'nap:s4': { rot: 30 }, 'num:s3': { at: [12, 14] }, 'ph:s7': { at: [-40, 15] } }, style: { 'lbl:s3': { h: 1.5, bold: true, color: 3 }, 'span:s3|s4': { italic: true } }, styleKind: { loop: { color: 4 } }, poleAt: { s5: [787446, 786113] } },
