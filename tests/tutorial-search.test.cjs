@@ -142,6 +142,9 @@ const LINES = [
   ['7.19', '!draw an existing cable · !existing cable side · which side first tap · cross the road existing cable · !undo the last tap · right-click undo existing cable', 'excable'], // ((beta 7.19, existing cable) the side from the first tap, the road crossed by itself, a right-click / Ctrl+Z undo)
   // (beta 7.21, editing aids): handles on what is selected (corners size it, the round handle turns it), alignment guides, the arrow keys' nudge, the bar's More, the list of changes, the first-time guide
   ['Editing aids', '!resize handles · !alignment guides · !nudge · line up labels · snap to align · !editing guide · !changes on this plan · all back to automatic · more menu on the drawing · turn handle', 'drawing'],
+  // (beta 7.22, command line): a CAD-style command line on the Drawing and the CEF plan (type a command on the plan; a phone: Command lists them)
+  ['Command line', '!command line · !type a command · !cad commands · autocad commands · copy command · repeat the last command · match properties · select similar · zoom window · base point', 'cmdline'],
+  ['Command line', 'command line on the cef plan · cef copy command', 'cmdline cef'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
