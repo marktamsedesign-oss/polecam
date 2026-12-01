@@ -491,6 +491,7 @@ test('the owner\'s sequence with a number, a pole\'s details and a cable label p
   const cab = s0.mv.items.find((m) => m.kind === 'cable' && onScreen(m, 880));
   for (const [id, dx, dy] of [['num:s3', 40, -45], ['lbl:s3', -30, -70], [cab && cab.id, -60, 70]]) {
     const m = (await mvOf(page)).items.find((x) => x.id === id); assert.ok(m && onScreen(m, 880), `${id} on the screen: ${JSON.stringify(m)}`);
+    if (id !== 'num:s3') { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } // ((beta 7.21, editing aids) the item placed before put down first: its handles (drawn round it, its corners) would take a press next to it)
     const n0 = (await pl(page)).n; await drag(page, m.x, m.y, dx, dy); await shown(page, (x) => x.n > n0);
     for (let i = 0; i < 3 && (await mvOf(page)).items.find((x) => x.id === id).how !== 'by hand'; i++) { const n1 = (await pl(page)).n; await shown(page, (x) => x.n > n1); }
     assert.equal((await mvOf(page)).items.find((x) => x.id === id).how, 'by hand', id);
