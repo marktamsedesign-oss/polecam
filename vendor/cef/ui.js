@@ -2223,8 +2223,8 @@ function cmdAttach() {
   CMD = window.GeCmd.attach({
     name: 'cef', bar: stage, ov: document.getElementById('vTop'), phone: () => document.body.classList.contains('phone'),
     on: () => !!(READY && ROOT && S && !MP && !focus && shown('top')),
-    keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, .ask, .gecmd-sheet, #mp')) return false;
-      if (document.querySelector('.ask:not([hidden])')) return false;
+    keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, #askb, .gecmd-sheet, #mp')) return false;
+      if (document.getElementById('askb')) return false;      /* (a question of the editor open: its keys) */
       if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'));
       return true; },
     toWorld: (x, y) => { const s = toSvg('top', x, y); return [s[0], -s[1]]; }, toScreen: p => { const m = SVG.top.getScreenCTM(); if (!m) return [0, 0]; const q = new DOMPoint(p[0], -p[1]).matrixTransform(m); return [q.x, q.y]; },
