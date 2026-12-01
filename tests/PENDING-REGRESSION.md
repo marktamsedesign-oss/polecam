@@ -4,6 +4,32 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.23 / 2.45.25 (on beta 7.22 / 2.45.24)
+
+What changed (fixes only; the owner: "push to beta only (no full regression test to save time and usage)"):
+
+- **Pole numbers**, Each owner from 1: Globe's proposed (new) poles and its existing poles (Globe, Bayantel) are numbered apart, each
+  from 1; electrical, PLDT, Converge, DITO and the others as before. "Whole project" stays one count. Numbers kept by 7.22 with both Globe
+  kinds in one count are renumbered once. Files: `app.js`, `dxftpl.js`.
+- **Lat / long format:** Plan style › Lat / long: "Lat over long" (default, as before) or "Lat, Long" on one line; per item on the
+  Drawing (More › Label, the right-click menu). Files: `dxftpl.js`, `app.js`, `index.html`.
+- **J-hooks:** every telco arm (extension / 10-pin alley arm too) gets 2 J-hooks per arm on top of its suspension clamp(s), on the plan's
+  short text, the BOQ, the Excel BOQ, the survey quantities and the record's hardware row. File: `app.js`.
+
+Run before the push (on the branch the release is): `pole-fixes.spec.cjs` (new) 4/4, `latlong-format.test.cjs` (new) 4/4, `plan-fixes.test`
+5/5, `drawing-parts.test` 7/7, `dxf-digest-plan.test` 8/8, `client-plan-template.spec` 3/3, `drawing-aids.spec` 6/6, `drawing-parts.spec`
+3/3, `tutorial-search.test` 42/42, `regression/v24225/t24220a_v25.py` 20/20. With the new settings at their defaults 65 of 65 made-up
+plans are byte for byte 7.22's.
+
+Still to run (with what 7.19–7.22 left below):
+
+1. `regression/v24228/t24218a_v28.py` with the private template (its J-hook expectations updated: checks A1, A1b).
+2. `find-setting.spec.cjs` (the new Plan style row), `drawing-menu.spec`, `drawing-tools.spec`, `t24221b_v28`, `t24214a_v28`, `t241a_v28`
+   (owner numbering), the quick suite and the full regression.
+
+Changed by design: a telco-arm pole on a 72C gains J-hook ×2 (two arms: ×4); in Each owner from 1, Globe poles' numbers change where a
+project has both proposed and existing Globe poles.
+
 ## Beta 7.22 / 2.45.24 (on beta 7.21 / 2.45.23)
 
 What changed:
