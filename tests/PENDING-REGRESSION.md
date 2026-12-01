@@ -4,6 +4,50 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.21 / 2.45.23 (on beta 7.20 / 2.45.22)
+
+What changed:
+
+- **CEF site details:** the title block and cover show the site details only: the project's serial number is no longer printed unless a
+  "Serial / reference" is typed in the CEF's Site details (new, optional, blank). The Project name is the CEF's own (the project's to begin
+  with, "Same as the project" puts it back). A CEF template's line with nothing to say is left out and the lines around it close up
+  (`closeUp` in `vendor/cef/50_export.js`). Files: `vendor/cef/ui.js`, `vendor/cef/50_export.js`, `vendor/cef/cef-template-generic.dxf`
+  (STYLE KEY descriptions only), `tools/cef-template/make_cef_template.py`, `app.js`, `tutorial.js`.
+- **Edits drawn at once, the plan's places kept:** a layout lock (`job.lock`, the builder's own decisions replayed; kept per project in
+  IndexedDB `~planlock:<id>`, `pmeta().plLock`; not in backups or shares), taken at the first Drawing edit. Moves and Hide / Show are
+  drawn on the preview's display list (`GeDxfPdf.planMove`, `planNudge`) with no plan made; a point (record) moved is drawn at once and
+  the locked plan follows; "Re-arrange automatically" drops the lock. Files: `dxftpl.js`, `dxfpdf.js`, `app.js`.
+- **Editing aids:** a bar naming the selection with 5–6 tools and More ▾; handles (corners size, round handle turns); alignment guides
+  (after a 130 ms rest) and arrow-key nudge; a first-time guide; "Changes on this plan" from the chip. Files: `app.js`, `index.html`,
+  `tutorial.js`, `README.md`.
+
+Run before the push (on the release tree, together; all pass after one test fix):
+
+| Test | Result |
+|---|---|
+| every `drawing-*.spec.cjs` (including the new `drawing-aids.spec.cjs` and `drawing-fast.spec.cjs`), `drawing-fast.test.cjs`, `drawing-snap.test.cjs` | pass |
+| `riser-detail.test.cjs` / `.spec.cjs`, `plan-keep.spec.cjs`, `plan-fixes.test.cjs` | pass |
+| `cef-site.spec.cjs`, `cef-template.spec.cjs`, `cef-template.test.cjs`, `cef-drawing.test.cjs`, `tutorial-search.test.cjs` | pass |
+| Together: 169 tests, 168 pass at first; `drawing-labels.spec.cjs` (the owner's sequence): its second drag started on the first item's new corner handle; the test now puts the item down (Esc) before the next drag; the file 10/10 | pass |
+| Each part on its own: CEF (`cef-site` 6/6, `cef-template` 19/19 and 4/4, `project-name-title` CEF 2/2), aids (107/107), fast edits (75/75) | pass |
+
+Still to run (with what 7.19 and 7.20 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - The CEF: `cef-company.spec.cjs`, `cef-drawing.spec.cjs`, `plan-templates.spec.cjs`, `client-*.cjs`, `project-name-title.spec.cjs` (the
+     as-plan tests).
+   - The Drawing: `plan-keep.spec.cjs` (export hash after drags: drawn at once now), `roads-again.spec.cjs`, `theme.spec.cjs`,
+     `user-permissions.spec.cjs` (Edit by a hook), `plan-export.spec.cjs` (the tutorial's "Show me" buttons counted; the guide's button has
+     another class), `tests/regression/v24228/t24227a_v28.py` (the Drawing's keys).
+   - Any spec that drags two items next to each other: the first one's handles take a press next to it (put it down first).
+3. A throttled phone run of `s14-work`'s timing script (800 poles), and the owner's 10 km survey.
+
+Known by design:
+
+- A project with a Serial Number prints its CEF sheets without it; the generic CEF template's title block lines are spread again.
+- A move drawn at once can differ from the export by the PDF's rounding (0.01 pt) on the moved item only.
+
 ## Beta 7.20 / 2.45.22 (on beta 7.19 / 2.45.21)
 
 What changed:
