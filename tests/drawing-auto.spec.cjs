@@ -195,3 +195,49 @@ test('Automatic Off: edits of every kind drawn at once, no plan made for any; th
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/** An item's texts on the plan shown (its words, by its report index). */
+const wordsOf = (page, id) => page.evaluate((x) => { let i = -1; for (let k = 0; ; k++) { const m = window.__polecam.drwMvAt(k); if (!m) break; if (m.id === x) { i = k; break; } } if (i < 0) return null; const L = window.__polecam.drwPlanList(); const out = []; for (let k = 0; k < L.items.length / 4; k++) if (L.own[k] === i && L.items[4 * k] === 3) out.push(L.texts[L.items[4 * k + 1]][0]); return out; }, id);
+
+test('Automatic Off: a pole moved (its record) drawn at once, its values wait ("Values update at export"), then come from the plan made with the places kept: its spans\' lengths, nothing placed moved', async () => {
+  const { ctx, page, errors } = await open();
+  await drawing(page); await shown(page);
+  const m5 = await select(page, 'lbl:s5'); await drag(page, m5.x, m5.y, 70, -50); await page.waitForTimeout(150); // (an edit: the places kept)
+  await regen(page); await page.evaluate(() => window.__polecam.drwAuto(false)); await page.waitForTimeout(100);
+  let P = await pl(page); assert.equal(P.auto, false); const b0 = P.builds, B0 = await boxes(page), w0 = [await wordsOf(page, 'span:s11|s12'), await wordsOf(page, 'span:s12|s13')];
+  assert.ok(w0[0] && w0[0].length && w0[1] && w0[1].length, `the spans' lengths on the plan: ${JSON.stringify(w0)}`);
+  // the pole s12 dragged 60 px east: its record moves
+  const r0 = await recOf(page, 's12'); await see(page, 'pole:s12'); const p = await page.evaluate(() => window.__polecam.drwPt('s12'));
+  for (let k = 1; k <= 6; k++) { await page.mouse.click(p[0], p[1]); await page.waitForTimeout(360); const s = (await mvOf(page)).sels; if (s.length === 1 && s[0] === 'pole:s12') break; }
+  assert.deepEqual((await mvOf(page)).sels, ['pole:s12']);
+  await drag(page, p[0], p[1], 60, 0);
+  for (let k = 0; k < 60; k++) { const r = await recOf(page, 's12'); if (r.lon !== r0.lon) break; await page.waitForTimeout(50); }
+  assert.notEqual((await recOf(page, 's12')).lon, r0.lon, 'its record moved');
+  P = await pl(page); assert.equal(P.valWait, true, 'its values wait'); assert.match(P.autoSay || '', /^(Values update at export · Update now|Updating values…)$/, `said on the plan: ${P.autoSay}`);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'auto-values-wait.png') });
+  for (let k = 0; k < 240; k++) { P = await pl(page); if (!P.valWait && !P.busy) break; await page.waitForTimeout(250); }
+  assert.equal(P.valWait, false, 'the values came'); assert.equal(P.autoSay, 'Automatic: Off'); assert.equal(P.builds, b0 + 1, `one plan made, in the background (${P.builds - b0})`);
+  const w1 = [await wordsOf(page, 'span:s11|s12'), await wordsOf(page, 'span:s12|s13')]; assert.notDeepEqual(w1, w0, `its spans' lengths as its record says now: ${JSON.stringify(w0)} → ${JSON.stringify(w1)}`);
+  const own = (id) => /s1[123]\b|s1[123]-|-s1[123]\b/.test(id) || /^(span|cab|cable|run|len)/.test(id); // (its own and its spans' labels, and the cable's: they follow it)
+  const B1 = await boxes(page), mv = movedOf(B0, B1, own); assert.deepEqual(mv, [], `nothing placed moved: ${mv.map((id) => `${id} ${B0[id]} → ${B1[id]}`).join('; ')}`);
+  assert.ok(B1['lbl:s5'].every((v, k) => Math.abs(v - B0['lbl:s5'][k]) < 1e-3), 'the details placed by hand where they were');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Update now (Off: the values now, nothing moves; the command REGEN calls it), On again (the plan made with the edits), per project', async () => {
+  const { ctx, page, errors } = await open();
+  await drawing(page); await shown(page);
+  await page.evaluate(() => window.__polecam.drwAuto(false)); await page.waitForTimeout(100);
+  const m7 = await select(page, 'lbl:s7'); await drag(page, m7.x, m7.y, -60, 50); await page.waitForTimeout(150); await tb(page, 'h+'); await page.waitForTimeout(150);
+  let P = await pl(page); const b0 = P.builds, L0 = await listOf(page), hid = await hiddenOf(page);
+  assert.equal(P.offMade, 0, `drawn at once: ${JSON.stringify(await page.evaluate(() => window.__polecam.LOG.all().filter((x) => /draw\.off/.test(JSON.stringify(x))).slice(-4)))}`);
+  await page.evaluate(() => window.__polecam.drwUpdateNow()); for (let k = 0; k < 240; k++) { P = await pl(page); if (!P.valWait && !P.busy && P.builds > b0) break; await page.waitForTimeout(250); }
+  assert.equal(P.builds, b0 + 1, 'Update now: one plan made'); assert.equal(P.auto, false, 'still Off'); sameList(L0, await listOf(page), 'Update now: the plan as shown', new Set(hid.ix));
+  // On again: the plan made with the edits (as beta 7.21 makes it), the same
+  await page.click('#drawIcons [data-a="auto"]'); for (let k = 0; k < 240; k++) { P = await pl(page); if (P.auto && !P.busy) break; await page.waitForTimeout(250); }
+  assert.equal(P.auto, true); assert.equal(P.autoSay, null, 'nothing said on the plan'); sameList(L0, await listOf(page), 'On again: the plan as shown', new Set(hid.ix));
+  assert.equal(await page.evaluate(() => window.__polecam.S.meta['DEMO AUTO TEST'].autoOff), undefined, 'On: nothing kept');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

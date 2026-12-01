@@ -662,7 +662,7 @@
         if (edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'ph'] ? styleOf(L.looks[ed.lk || 'ph']) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); old.forEach((k) => drop.add(k));
-        if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 0)] : []), ...body.map((k) => ({ k }))]); body.forEach((k) => drop.add(k));
+        if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 1)] : []), ...body.map((k) => ({ k }))]); body.forEach((k) => drop.add(k)); // ((beta 7.22, automatic) lead 1
         mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', line: lead }; continue;
       }
       if (kind === 'number') { // as a number placed by hand (dxftpl.js numPinGeo): its circle and number there, its shadow, its line to its point where it stands away
@@ -674,22 +674,45 @@
         if (lead && (mc == null || (ed.sh && sc == null))) return { i, why: 'the look of its line' }; if (lead && !lineIn([la, lb])) return { i, why: 'its line off the printed sheets' };
         [...circ, ...tx].forEach((k) => shift(k, d)); const sh = [la, lb].map((v) => (v ? [v[0] + so, v[1] - so] : v));
         const shT = tx.length > 1 ? tx[0] : null, mT = tx[tx.length - 1];
-        const G = [...(sc != null ? [{ k: sc }] : []), ...(lead && ed.sh ? [lineOf(sh, IT[4 * sc + 1], i, 0)] : []), ...(shT != null ? [{ k: shT }] : []), ...(mc != null && mc !== sc ? [{ k: mc }] : []), { k: mT }, ...(lead ? [lineOf([la, lb], IT[4 * mc + 1], i, 0)] : [])];
+        const G = [...(sc != null ? [{ k: sc }] : []), ...(lead && ed.sh ? [lineOf(sh, IT[4 * sc + 1], i, 1)] : []), ...(shT != null ? [{ k: shT }] : []), ...(mc != null && mc !== sc ? [{ k: mc }] : []), { k: mT }, ...(lead ? [lineOf([la, lb], IT[4 * mc + 1], i, 1)] : [])];
         K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], G);
         mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', line: lead ? [la, lb] : null }; continue;
       }
       if (kind === 'details') { // a pole's Standard stack placed by hand (dxftpl.js stackPin): lined up at the end nearer its pole, its thin line to it where it stands further out
+        if (ed.tidy) { // ((beta 7.22, automatic) a Tidy block placed by hand (dxftpl.js pinBlock): as it is, its number and its photo in it with it; its line to its pole drawn again by fill's rule
+          const t = ed.tidy, cu = t.u, pv = [-cu[1], cu[0]], rx = t.dp[0] - T[0], ry = t.dp[1] - T[1], xl = rx * cu[0] + ry * cu[1], yl = rx * pv[0] + ry * pv[1], dx = xl < -0.3 ? 1 : xl > 0.3 ? -1 : 0;
+          if (Math.abs((mvx.rot != null ? +mvx.rot : B.a) - B.a) > 0.01 && mvx.rot != null) return { i, why: 'a Tidy block turned' }; if (dx !== t.dx || edge([xl, -0.3], [xl, 0.3])) return { i, why: 'a Tidy block read from its other side' };
+          const W = m.with || [], Wi = W.map((w) => M.findIndex((x) => x && x.id === w)); if (Wi.some((j) => j < 0) || (t.ph && W.some((w) => /^ph:/.test(w)))) return { i, why: 'a Tidy block\'s photo beside it' };
+          let qx = xl, qy = yl, dl = Infinity; for (const [x0, yt, w, hh] of t.rects) { const px = Math.min(Math.max(xl, x0), x0 + w), py = Math.min(Math.max(yl, yt - hh), yt), dd = Math.hypot(px - xl, py - yl); if (dd < dl) { dl = dd; qx = px; qy = py; } }
+          if (edge([dl, t.thr])) return { i, why: 'at the edge of a line' };
+          let lead = null; if (dl > t.thr) { const qw = [T[0] + cu[0] * qx + pv[0] * qy, T[1] + cu[1] * qx + pv[1] * qy], u2 = [(qw[0] - t.dp[0]) / dl, (qw[1] - t.dp[1]) / dl]; lead = [pmAdd(t.dp, u2, t.rp + 0.3 / t.kk), [qw[0] - u2[0] * 0.4 / t.kk, qw[1] - u2[1] * 0.4 / t.kk]]; }
+          const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[t.lk] ? styleOf(L.looks[t.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
+          const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 1)] : []), ...body.map((k) => ({ k }))]);
+          for (const j of Wi) { for (const k of byI.get(j) || []) shift(k, d); const q = M[j]; mv[j] = { box: [q.box[0] + d[0], q.box[1] + d[1], q.box[2], q.box[3], q.box[4]] }; }
+          mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', line: lead }; continue;
+        }
         if (m.number || ed.rp == null) return { i, why: 'a Tidy block' }; const rr = pmRead(mvx.rot != null ? +mvx.rot : 0);
         const dr = ((rr - ed.rr) % 360 + 540) % 360 - 180; if (Math.abs(dr) > 0.01 && !(o && o.turn)) return { i, why: 'turned' }; // ((beta 7.22, automatic) o.turn: turned too, as the plan turns its stack about its middle)
-        const uu = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], hd = (T[0] - an[0]) * uu[0] + (T[1] - an[1]) * uu[1], ha = hd >= 0 ? 0 : 2; if (ha !== ed.ha || edge([hd, 0])) return { i, why: 'lined up at its other end' };
+        const uu = [Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], hd = (T[0] - an[0]) * uu[0] + (T[1] - an[1]) * uu[1], ha = hd >= 0 ? 0 : 2; if (edge([hd, 0]) || (ha !== ed.ha && !(o && o.turn && ed.pad != null))) return { i, why: 'lined up at its other end' };
+        if (ha !== ed.ha) { // ((beta 7.22, automatic) now on its pole's other side: its lines lined up at the stack's other end (as stackPin lays it out with ha), each by the box's width less its own (as the PDF measures it)
+          const u0 = [Math.cos(ed.rr * Math.PI / 180), Math.sin(ed.rr * Math.PI / 180)], sg = ha === 2 ? 1 : -1;
+          for (const k of K) { if (IT[4 * k] !== 3) continue; const ix = IT[4 * k + 1], t = texts[ix]; if (!t.al || t.al.fx !== (ed.ha === 2 ? 1 : 0)) return { i, why: 'lined up at its other end' };
+            const wd = t.w * Math.hypot(t.m[0], t.m[1]), sa = sg * (m.box[2] - 2 * (ed.pad || 0)), sh = sa - sg * wd; texts[ix] = { ...t, m: [t.m[0], t.m[1], t.m[2], t.m[3], t.m[4] + u0[0] * sh, t.m[5] + u0[1] * sh], al: { ...t.al, x: t.al.x + u0[0] * sa, y: t.al.y + u0[1] * sa, fx: ha === 2 ? 1 : 0 } };
+            BXa[4 * k] += u0[0] * sh; BXa[4 * k + 2] += u0[0] * sh; BXa[4 * k + 1] += u0[1] * sh; BXa[4 * k + 3] += u0[1] * sh; } }
         const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null;
         if (edge([dl - ed.rp, 6])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); if (Math.abs(dr) > 0.01) body.forEach((k) => turnK(k, C, dr)); body.forEach((k) => shift(k, d)); K.forEach((k) => drop.add(k));
-        if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 0)] : [])]);
+        if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 1)] : [])]); // ((beta 7.22, automatic) lead 1, as above
         mv[i] = { box: [T[0], T[1], B.w, B.h, rr], how: 'by hand', line: lead }; continue;
       }
-      if (['cable', 'pole', 'site', 'riserdet', 'note', 'notephoto', 'guy', 'ground', 'arm', 'closure', 'loopsym', 'cableline', 'riserlbl'].includes(kind) || (ed.about)) return { i, why: `a ${kind} moved` };
+      if (kind === 'note' || kind === 'notephoto') { // ((beta 7.22, automatic) a note of the user's (dxftpl.js NOTES): drawn where it now is; its thin line to its point (ed.lead) drawn again from the edge of its box, as the plan draws it once the note is where it goes
+        const old = K.filter((k) => L.lead && L.lead[k] === 1), body = K.filter((k) => !(L.lead && L.lead[k])); body.forEach((k) => shift(k, d)); let ln = null;
+        if (ed.lead) { const e = pmNear(B, ed.lead); if (edge([pmDist(e, ed.lead), 0.5])) return { i, why: 'at the edge of a line' }; if (pmDist(e, ed.lead) > 0.5) { const st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'note'] ? styleOf(L.looks[ed.lk || 'note']) : -1; if (st < 0) return { i, why: 'the look of its line' }; const u = pmUnit(ed.lead, e); ln = lineOf([ed.lead, pmAdd(e, u, -0.3)], st, i, 1); if (!lineIn(ln.subs[0].pts.map((q) => [q[0] + OX, q[1] + OY]))) return { i, why: 'its line off the printed sheets' }; } }
+        K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(ln ? [ln] : [])]);
+        mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', anchor: T.slice() }; continue;
+      }
+      if (['cable', 'pole', 'site', 'riserdet', 'guy', 'ground', 'arm', 'closure', 'loopsym', 'cableline', 'riserlbl'].includes(kind) || (ed.about)) return { i, why: `a ${kind} moved` };
       // the other elements (DT: xformEl): moved, their lines to what they name keep their far end; a span's or loop's thin line, a closure's arrow drawn again
       const lead1 = K.filter((k) => L.lead && L.lead[k] === 1), lead2 = K.filter((k) => L.lead && L.lead[k] === 2), body = K.filter((k) => !(L.lead && L.lead[k]));
       body.forEach((k) => shift(k, d));
@@ -788,7 +811,7 @@
     const scl = (c, s) => [s, 0, 0, s, c[0] - L.origin[0] - s * (c[0] - L.origin[0]), c[1] - L.origin[1] - s * (c[1] - L.origin[1])];
     const rotA = (c, a) => { const A = a * Math.PI / 180, ca = Math.cos(A), sa = Math.sin(A), x = c[0] - L.origin[0], y = c[1] - L.origin[1]; return [ca, sa, -sa, ca, x - ca * x + sa * y, y - sa * x - ca * y]; };
     const boxScale = (i, c, s) => { const b = Mx[i].box; put(i, { box: [c[0] + (b[0] - c[0]) * s, c[1] + (b[1] - c[1]) * s, b[2] * s, b[3] * s, b[4]] }); };
-    const colorOn = (i, hex) => { for (const x of ofI(i)) { if (x.kind === 4) continue; if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
+    const colorOn = (i, hex, noLead) => { for (const x of ofI(i)) { if (x.kind === 4 || (noLead && x.lead)) continue; if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
     const SHD = peHexOf(ACI[250]);
     // 2. 7.10's items' styles: their texts' size from their middle (a Tidy block's number with its details), their lines to what they name kept at their far end
     for (const e of items) { const m = Mx[e.i]; if (!MVK.has(m.kind)) continue;
@@ -807,10 +830,10 @@
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' };
         if (TXTK.has(k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); }
-        else { for (const x of ofI(e.i)) if (x.kind === 3 && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; }
+        else { for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; } // (hEach: its own texts, each where it stands; its block's own texts as its block)
       }
       if (e.font) return { i: e.i, why: 'bold or italic' };
-      if (e.col) colorOn(e.i, e.col);
+      if (e.col) colorOn(e.i, e.col, k === 'note'); // (a note's own colour: its text, not its line to its point)
       if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline') return { i: e.i, why: `a ${k}'s line weight` }; for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
     }
     // 4. the other items' pins: turned about their middle (a guy, grounding or arm about its pole; a loop's symbol where it sits), their lines' far end kept;
@@ -822,7 +845,8 @@
         const c = ATTK.has(k) ? ed.about : k === 'loopsym' && ed.on ? ed.on : [m.box[0], m.box[1]]; if (!c) return { i: e.i, why: 'where it turns about' };
         xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] }); } }
       const moved = e.at && Math.hypot(m.anchor[0] + e.at[0] - Mx[e.i].box[0], m.anchor[1] + e.at[1] - Mx[e.i].box[1]) > 1e-9, again = (e.h && Math.abs(e.h - 1) > 1e-9) || e.rot != null;
-      if (e.at && (moved || (again && (k === 'span' || k === 'loop' || k === 'closurelabel')))) { if (SNAPK.has(k) || ['pole', 'site', 'riserdet', 'riserlbl', 'note', 'notephoto', 'cableline'].includes(k) || ATTK.has(k)) return { i: e.i, why: `a ${k} moved` }; mv4.push({ i: e.i, at: e.at }); }
+      if ((k === 'note' || k === 'notephoto') && (e.at || (again || (e.sc && Math.abs(e.sc - 1) > 1e-9)) && ed.lead)) { mv4.push({ i: e.i, at: e.at || [0, 0] }); continue; } // (a note: at, how far its place moved; its line drawn again where it now is)
+      if (e.at && (moved || (again && (k === 'span' || k === 'loop' || k === 'closurelabel')))) { if (SNAPK.has(k) || ['pole', 'site', 'riserdet', 'riserlbl', 'cableline'].includes(k) || ATTK.has(k)) return { i: e.i, why: `a ${k} moved` }; mv4.push({ i: e.i, at: e.at }); }
       else if (k === 'closurelabel' && !ed.bub && ed.clo && again) mv4.push({ i: e.i, at: [Mx[e.i].box[0] - m.anchor[0], Mx[e.i].box[1] - m.anchor[1]] }); // (its arrow drawn again from its label as it is now)
     }
     L = peEmit(D); D = null;
@@ -884,10 +908,13 @@
   /** the draw order steps (ops: [{ i, op }], in order) on a list, as dxftpl.js moves an item's entities: its drawn things together (an item's place: its first) */
   function peOrder(L, M, ops) {
     const IT = L.items, n = IT.length / 4; let ord = Array.from({ length: n }, (_, k) => k);
-    const hit = (a, b) => { const r = (x) => { const A = (x[4] || 0) * Math.PI / 180, c = Math.abs(Math.cos(A)), s = Math.abs(Math.sin(A)), w = (c * x[2] + s * x[3]) / 2, h = (s * x[2] + c * x[3]) / 2; return [x[0] - w, x[1] - h, x[0] + w, x[1] + h]; }, p = r(a), q = r(b); return p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= p[3]; };
+    const hit = (A, B) => { const ax = (b) => { const a = (+b[4] || 0) * Math.PI / 180; return [[Math.cos(a), Math.sin(a)], [-Math.sin(a), Math.cos(a)]]; }, ext = (b, u) => { const [e1, e2] = ax(b); return Math.abs(e1[0] * u[0] + e1[1] * u[1]) * b[2] / 2 + Math.abs(e2[0] * u[0] + e2[1] * u[1]) * b[3] / 2; }; // (dxftpl.js boxesHit: their sides the axes that may part them)
+      for (const u of [...ax(A), ...ax(B)]) { const d = Math.abs((B[0] - A[0]) * u[0] + (B[1] - A[1]) * u[1]); if (d > ext(A, u) + ext(B, u) + 1e-9) return false; } return true; };
     for (const { i, op } of ops) {
-      const it = M[i]; if (!it) continue; const pos = new Map(ord.map((k, j) => [k, j])), mine = ord.filter((k) => L.own[k] === i); if (!mine.length) continue;
-      const firstOf = (w) => { let a = Infinity; for (let j = 0; j < ord.length; j++) if (L.own[ord[j]] === w) { a = j; break; } return a; }, me = pos.get(mine[0]), rest = ord.filter((k) => L.own[k] !== i);
+      const isAtt = (k) => IT[4 * k] === 3 && L.texts[IT[4 * k + 1]].al && L.texts[IT[4 * k + 1]].al.k === 'A'; // (an attribute stays with its block's INSERT, as dxftpl.js keeps it)
+      const it = M[i]; if (!it) continue; const pos = new Map(ord.map((k, j) => [k, j])), mine0 = ord.filter((k) => L.own[k] === i && !isAtt(k)), mine = []; if (!mine0.length) continue;
+      for (const k of mine0) { mine.push(k); if (IT[4 * k] === 3) continue; let j = pos.get(k) + 1; while (j < ord.length && L.own[ord[j]] !== i && isAtt(ord[j]) && !mine0.includes(ord[j])) { if (!mine.includes(ord[j])) mine.push(ord[j]); j++; } } // (its INSERT's attributes another item has: with it)
+      const firstOf = (w) => { let a = Infinity; for (let j = 0; j < ord.length; j++) if (L.own[ord[j]] === w) { a = j; break; } return a; }, me = firstOf(i), mset = new Set(mine), rest = ord.filter((k) => !mset.has(k));
       let at = null;
       if (op === 'front') at = rest.length; else if (op === 'back') at = 0;
       else { const C = M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && x && x.box && it.box && hit(x.box, it.box)).map(([, w]) => ({ w, f: firstOf(w) })).filter((q) => Number.isFinite(q.f));
