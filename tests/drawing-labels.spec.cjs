@@ -255,7 +255,7 @@ async function open(o) {
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = []; window.__outs = [];
     T.build = function (seed, job) { // ((beta 7.10, Plan kept)) and its grid kept, its roads, its sheets; with window.__alt, the same job without its grid kept (the grid the plan would find)
-      const alt = window.__alt && job.gridKeep ? (() => { const j = structuredClone(job); delete j.gridKeep; const G = real.call(this, seed, j).report.grid || {}; return { cell: G.cell, n: G.n, names: (G.sheets || []).map((x) => x.name) }; })() : null;
+      const alt = window.__alt && job.gridKeep ? (() => { const j = structuredClone(job); delete j.gridKeep; delete j.lock; /* ((beta 7.21, fast edits) the places kept carry the grid too) */ const G = real.call(this, seed, j).report.grid || {}; return { cell: G.cell, n: G.n, names: (G.sheets || []).map((x) => x.name) }; })() : null;
       const out = real.call(this, seed, job), G = out.report.grid || {}; window.__outs.push(out);
       window.__exp.push({ pins: JSON.parse(JSON.stringify({ phPin: job.phPin, numPin: job.numPin, lblPin: job.lblPin, cabPin: job.cabPin })), movable: JSON.parse(JSON.stringify(out.report.movable)), notes: out.report.notes.slice(), text: out.text,
         gridKeep: job.gridKeep || null, roads: (job.roads || []).length, sheets: out.report.sheets.slice(), grid: { cell: G.cell, n: G.n, kept: !!G.kept, sheets: JSON.parse(JSON.stringify(G.sheets || [])) }, alt });

@@ -2207,6 +2207,7 @@
     items.forEach((it) => { if (it.el !== 'NAP' && it.el !== 'Closure') return; let best = null, bd = 30; poles.forEach((q) => { const dd = Math.hypot(q.xy[0] - it.xy[0], q.xy[1] - it.xy[1]); if (dd < bd) { bd = dd; best = q; } }); it.on = best; });
     const was = again && drw && drw.project === S.project ? drw : null; // ((beta 7.14, View / Edit) drawn anew in the same visit (its records changed, Edit route): as it was; else View)
     drw = { project: S.project, items, spans: R.spans.map((sp) => ({ sp, a: U(sp.a), b: U(sp.b) })), /* v2.42.23 */ fibs: drwFibs(R, U), exHops: R.fib ? [...R.fib.hops.values()].filter((h) => !h.s && h.fs.some((f) => f.ex)).map((h) => ({ a: U(R.fib.by.get(h.a)), b: U(R.fib.by.get(h.b)), ia: String(h.a), ib: String(h.b), lbl: h.fs.filter((f) => f.ex).map((f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', R.fib.list.filter((x) => x.path.length > 1).length > 1 ? f.n : 0)).join(' / ') })) : [], /* (v2.42.23: with its run) */ R, LA: autoLoops(pts, R), /* v2.42.20: + exHops, existing cables off the new route */ ref, labels: true, view: null, ptrs: new Map(), sel: null, mapKind: drwMapKind(), under: null, zone: z, south: pts[0].lat < 0, seq: new Map() };
+    if (was && was.mapKind === drw.mapKind && was.zone === z) { drw.under = was.under; drw.underKey = was.underKey; drw.underWarned = was.underWarned; } // ((beta 7.21, fast edits) made again (a record moved on it): the map under it kept, not got again (the owner's video: "once the map underneath disappears"))
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
     drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
@@ -2233,7 +2234,7 @@
   /** v2.41: the numbers of the plan in the preview: the same order as the DXF (along the route from the homing). */
   function drawSeqSoon() {
     if (!drw) return;
-    drwPhSoon(); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed)
+    drwPhSoon(drwPhNow ? 0 : null); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed) ((beta 7.21, fast edits) a record moved on the Drawing: at once)
     const go = () => { if (!drw) return; const pts = drw.items.map((it) => it.p), MS = dxfMarkSel(pts);
       const NUM = xNow(() => poleNums(projPoints(), routeModel())), on = new Set(MS.ids.map(String)); // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
       drw.seq = new Map([...NUM.entries()].filter(([id]) => on.has(String(id))).map(([id, n]) => [String(id), n])); drawDrawing(); };
@@ -2248,10 +2249,10 @@
      export's job carries (GeDxfTpl.build puts it there first: the labels and the other photos keep off it). A photo tapped: the information
      line says whether it was placed by hand, with Back to automatic. Without a template, the Drawing as before. (Kept on this phone: the
      team does not get them yet.) */
-  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null; // (phBuild: the plan being made, its signature)
+  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false; // (phBuild: the plan being made, its signature)
   const drwPhMem = new Map(), phDimC = new Map(); // (each project's last preview; each photo's size)
   const strHash = (s) => { let h = 2166136261, k = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619); k = (Math.imul(k, 33) + c) | 0; } return `${s.length}:${(h >>> 0).toString(36)}:${(k >>> 0).toString(36)}`; };
-  function drwPhSoon(ms, how) { if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); drwPhT = setTimeout(() => { drwPhGo(false); }, ms == null ? 300 : ms); } // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick))
+  function drwPhSoon(ms, how) { if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 300 : ms); } // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
   /* (beta 7.20, Drawing) The owner: "under drawing, every edit reloads the drawing and it takes time for a large surveys.. is there a more faster way to do it? lets say,
      process only on what was moved or includes what surrounds it and leave anything as is". An edit shows at once on the plan shown (drwMvShowPins: moved, turned,
      sized, coloured, its text, hidden or shown again), and the plan is made again behind it, replacing it when it comes (the selection kept). That plan's job: when
@@ -2263,21 +2264,118 @@
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
-    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg'].includes(k)) o[k] = m[k];
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock'].includes(k)) o[k] = m[k]; // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
     return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
   }
   /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
   function drwJobQuick(C) {
     const m = pmeta(C.proj), tools = toolJob(m, C.J.PS); if (drwBubOn(tools) !== C.bub) return null;
-    const job = C.J.jobOf(C.st); for (const k of [...JOB_TOOLS, 'gridKeep', 'date']) delete job[k];
+    const job = C.J.jobOf(C.st); for (const k of [...JOB_TOOLS, 'gridKeep', 'date', 'lock']) delete job[k];
+    const LK = planLockNow(C.proj); if (LK) job.lock = LK; // ((beta 7.21, fast edits) the places kept, as they are now)
     Object.assign(job, { phPin: mvOk(m.phPin, isEN), numPin: mvOk(m.numPin, isEN), lblPin: mvOk(m.lblPin, isEN), cabPin: mvOk(m.cabPin, (v) => isObj(v) && isEN(v.at)) }); // (where jobOf puts them: as planJob reads them)
     const gk = pinsAny(m) ? planGridOf(m) : null; if (gk) job.gridKeep = gk;
     return Object.assign(job, tools, { date: new Date() });
   }
+  /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
+     recalculation or redrawing the plan so much and eating time? make it more dynamic and intuitive editing like a professional way.."; asked, "Yes, keep
+     everything in place". The layout lock: from the first edit made on the Drawing (a project edited before 7.21: from its next one), every place the plan
+     worked out for its items (dxftpl.js job.lock: each pole's details, number and photo, each span's length and cable label, closures, loops, names… as the
+     plan shown has them, report.lock) is kept with the project and taken by every plan made after (the preview and every export): an edit moves only
+     what was edited, a point moved takes its own labels with it, and nothing else is looked for again (the plan is made sooner). Kept in the phone's
+     IndexedDB (packs store, ~planlock:<id>; pmeta().plLock { id, at, n } names it, wait: true until a plan shown gives it), not the user's own changes: the
+     changes count and Back to automatic leave it (an item put back goes where the lock has it); Re-arrange automatically lets it go (asked first; Undo). A
+     plan made with it gives back its places (new points' labels placed round the rest): kept, so they stay too. Not in backups or team shares (as the
+     other Drawing edits): a project without it is laid out as before and kept again at its next edit. */
+  const LK_PRE = '~planlock:', lkMem = new Map(); // (each lock read or kept: id → its places)
+  let lkChain = Promise.resolve();
+  /** The places kept for a project's plan (job.lock), read once from the phone; null: none (not edited, or let go). */
+  async function planLockOf(proj) {
+    const P = pmeta(proj).plLock, id = P && P.id; if (!id) return null; if (lkMem.has(id)) return lkMem.get(id);
+    const r = await dbGet('packs', LK_PRE + id).catch(() => null), L = r && r.lock && r.lock.at && typeof r.lock.at === 'object' ? r.lock : null;
+    if (lkMem.size > 4) lkMem.clear(); lkMem.set(id, L); return L;
+  }
+  /** The same, as read already (a quick job made on the screen's thread); undefined: not read yet. */
+  const planLockNow = (proj) => { const P = pmeta(proj).plLock, id = P && P.id; return id ? (lkMem.has(id) ? lkMem.get(id) : undefined) : null; };
+  /** Keep a plan's places (lock: report.lock of the plan shown) for a project, at once in memory, written to the phone after (one at a time); why: logged. */
+  function planLockPut(proj, lock, why) {
+    if (!lock || !lock.at) return; const m0 = pmeta(proj), id = (m0.plLock && m0.plLock.id) || uid(), n = Object.keys(lock.at).length;
+    lkMem.set(id, lock); S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), plLock: { id, at: new Date().toISOString(), n } }; persist();
+    lkChain = lkChain.then(() => dbPut('packs', { k: LK_PRE + id, project: proj, lock })).catch((e) => LOG.warn('plan.lock.keep', errInfo(e)));
+    LOG.info('plan.lock', { why, n, kb: Math.round(JSON.stringify(lock).length / 1024) });
+  }
+  /** Let a project's kept places go (wait: kept again from the next plan shown); returns the places let go (for Undo). */
+  function planLockDrop(proj, wait) {
+    const P = pmeta(proj).plLock, id = P && P.id, was = id && lkMem.has(id) ? lkMem.get(id) : null, m = { ...pmeta(proj) };
+    if (wait) m.plLock = { wait: true, at: new Date().toISOString() }; else delete m.plLock; S.meta = S.meta || {}; S.meta[proj] = m; persist();
+    if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
+    return was;
+  }
+  /** At an edit on the Drawing: the places of the plan shown kept, when the project has none yet (none shown: from the next one, wait). */
+  function drwLockTake() {
+    if (!drw) return; const proj = drw.project, P = pmeta(proj).plLock; if (P && (P.id || P.wait)) return;
+    const L = drw.ph && drw.ph.lock && drw.ph.row === rowIdx() ? drw.ph.lock : null;
+    if (L) planLockPut(proj, L, 'first edit'); else { S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), plLock: { wait: true, at: new Date().toISOString() } }; persist(); }
+  }
+  /* (beta 7.21, fast edits) Items just moved on the plan (L: their report entries), drawn there at once on the plan shown exactly as the plan made with the move
+     will draw them (dxfpdf.js planMove on the shown plan's display list, with the places kept: nothing else moves), so no plan is made for the move: the plan
+     shown is the one the export makes. Only on a plan shown that is up to date (none being made or asked for, the records and settings as it was made with,
+     its places kept or taken from it). False: not drawn so (a cable's label, a Tidy block, a tower, a riser detail, a point; see planMove's why): the plan is
+     made behind it as before (drawn moved until it comes). */
+  function drwMoveNow(L) {
+    const P = drw && drw.ph, PD = window.GeDxfPdf, proj = drw && drw.project; if (!P || !P.list || !P.mv || !PD || !PD.planMove || P.row !== rowIdx()) return false;
+    if (drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false; // (the plan shown: the latest, of the records as they are)
+    const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    const M = pmeta(proj), moves = [];
+    for (const m of L) { const i = mvIx(m.id), pin = drwPinOf(m, M); if (i == null || !pin) return false; moves.push({ i, at: [+pin[0], +pin[1]], rot: m.kind === 'details' ? drwRotOf(m, M) : null }); }
+    const t0 = performance.now(), R = PD.planMove(P.list, P.mv, moves, { sheets: ((P.grid && P.grid.sheets) || []).map((x) => x.box) });
+    if (!R || R.why) { LOG.info('draw.move.plan', { why: R ? R.why : 'none', n: L.length }); return false; }
+    let plan = null; try { plan = drwPlanMake(R.L); } catch (e) { LOG.warn('draw.move', errInfo(e)); return false; }
+    const mv = P.mv.map((m, i) => (R.mv[i] ? { ...m, ...R.mv[i] } : m)); let at = P.at;
+    for (const [i, x] of Object.entries(R.mv)) { const m = mv[+i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; at = { ...at, [m.point]: { ...at[m.point], x: x.box[0], y: x.box[1], how: 'by hand', line: x.line ? x.line.map((q) => [q[0], q[1]]) : null, cut: null } }; } // (its frame where the plan has it)
+    drw.ph = { ...P, list: R.L, plan, mv, at, planAt: at, sig: '', made: Date.now(), n: ++drwPlanN, local: (P.local || 0) + 1 }; drwPhMem.set(proj, drw.ph); // (n: a plan shown, as one made would be)
+    LOG.info('draw.move.now', { n: L.length, ms: Math.round(performance.now() - t0) }); return true;
+  }
+  /* (beta 7.21, fast edits) Points moved on the Drawing (their records' places; SH: id → how far, E / N metres, from where the plan shown has them): the plan shown
+     moved with them at once (dxfpdf.js planNudge: what is measured from the point with it, a span's length and cable label with the middle of its span, the ends
+     of its cable's lines at it), until the plan made with the move comes (drwRecsShow makes it behind, with the places kept) and takes its place: the pole no
+     longer jumps back while it is made. Not exact (a span's length says what it said): not a plan made (n), never the export's. */
+  function drwRecNow(SH) {
+    const P = drw && drw.ph, PD = window.GeDxfPdf; if (!P || !P.list || !P.mv || !PD || !PD.planNudge || P.row !== rowIdx() || !SH || !SH.size) return false;
+    const shift = new Map(), ends = [], runs = [], mv = P.mv.slice(), ptsAt = { ...(P.ptsAt || {}) }, drawnAt = { ...(P.drawnAt || {}) }; let at = P.at || null;
+    const near = (a, q) => !!(a && q) && Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.05, ends2 = (id) => id.slice(id.indexOf(':') + 1).split('|');
+    for (const [pid, d] of SH) {
+      const s0 = ptsAt[pid], w0 = drawnAt[pid]; if (!s0 && !w0) continue; const hf = [d[0] / 2, d[1] / 2];
+      mv.forEach((m, i) => { if (shift.has(i)) return; const a = m.anchor;
+        if (near(a, s0) || near(a, w0)) { shift.set(i, d); mv[i] = { ...m, box: [m.box[0] + d[0], m.box[1] + d[1], ...m.box.slice(2)], anchor: [a[0] + d[0], a[1] + d[1]] }; return; }
+        if (!ends2(m.id).includes(pid)) return;
+        const o2 = ends2(m.id).find((x) => x !== pid), b0 = o2 != null ? (P.drawnAt || {})[o2] || (P.ptsAt || {})[o2] : null; // (where the plan shown has its other end)
+        if (m.kind === 'cableline') { if (b0) ends.push({ i, a: w0 || s0, b: b0, d }); } else if (m.kind === 'span' || m.kind === 'cable') { shift.set(i, hf); mv[i] = { ...m, box: [m.box[0] + hf[0], m.box[1] + hf[1], ...m.box.slice(2)], anchor: [a[0] + hf[0], a[1] + hf[1]] }; } });
+      const nb = [...new Set(mv.filter((m) => m.kind === 'cableline' && ends2(m.id).includes(pid)).flatMap((m) => ends2(m.id)).filter((x) => x !== pid))].map((x) => (P.drawnAt || {})[x] || (P.ptsAt || {})[x]).filter(Boolean);
+      if (nb.length) runs.push({ a: w0 || s0, nb, r: 6, d }); // (the cable's run through it: its corner there)
+      if (s0) ptsAt[pid] = [s0[0] + d[0], s0[1] + d[1]]; if (w0) drawnAt[pid] = [w0[0] + d[0], w0[1] + d[1]];
+      if (at && at[pid]) { const A = at[pid]; at = { ...at, [pid]: { ...A, x: A.x + d[0], y: A.y + d[1], ...(Array.isArray(A.dp) ? { dp: [A.dp[0] + d[0], A.dp[1] + d[1]] } : {}), line: null } }; }
+    }
+    if (!shift.size) return false; const t0 = performance.now();
+    let plan = null, L2 = null; try { L2 = PD.planNudge(P.list, { shift: [...shift], ends, runs }); plan = drwPlanMake(L2); } catch (e) { LOG.warn('draw.rec.now', errInfo(e)); return false; }
+    drw.ph = { ...P, list: L2, plan, mv, at, planAt: at, ptsAt, drawnAt, sig: '' }; drwPhMem.set(drw.project, drw.ph); // (n as it was: a stand-in until the plan comes)
+    LOG.info('draw.rec.now', { n: SH.size, items: shift.size, ends: ends.length, runs: runs.length, ms: Math.round(performance.now() - t0) }); return true;
+  }
+  /** Whether the open project's plan has its places kept (Re-arrange automatically can let them go). */
+  const drwLockOn = () => !!(drw && (pmeta(drw.project).plLock || {}).id);
+  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"; the row's More, data-a="rearr"): asked first, saying what stays (what the user placed,
+     turned, sized, styled, edited or added); the places kept let go, the plan made anew finding every other place again (round the user's own), which it then
+     keeps as before; one Undo step brings the places back. */
+  async function drwRearrange() {
+    if (!drw || !drwLockOn() || !permGate('edit', 'rearrange')) return; const proj = drw.project;
+    if (!(await ask('Re-arrange automatically?', 'The plan places again every label, number, photo and name you have not placed yourself, as a new plan would (it can move many of them). What you moved, turned, sized, styled, edited, hid or added stays as you made it. Undo (↶) puts the plan back as it is now.', [{ label: 'Cancel', value: false }, { label: 'Re-arrange', value: true, primary: true }]))) return;
+    if (!drw || drw.project !== proj) return;
+    const was = planLockNow(proj) || (await planLockOf(proj).catch(() => null)); drwUndoPush('re-arranged automatically', null, { lk: was }); planLockDrop(proj, true);
+    LOG.info('plan.lock.rearrange', { n: was ? Object.keys(was.at || {}).length : 0 }); drwPlanUi(); drwPhSoon(0);
+  }
   /** (beta 7.9, Drawing preview) The preview made now (force: again, even when nothing changed: Regenerate plan preview). */
   function drwPhGo(force) { return drwPhRun(force).catch((e) => { LOG.warn('draw.photos', errInfo(e)); if (drw) { drw.phBusy = false; drwPlanUi(); drwPlanFail(e); } }); } // ((beta 7.16, Fixes) the app's own preview code stopped: said, never silent)
   /** The preview being made stops (an export, Back). */
-  function drwPhStop() { clearTimeout(drwPhT); drwPhGen++; drwPhForce = false; if (drw) drw.phBusy = false; phStopBuild(); }
+  function drwPhStop() { clearTimeout(drwPhT); drwPhWait = false; drwPhGen++; drwPhForce = false; if (drw) drw.phBusy = false; phStopBuild(); }
   function phStopBuild() { phBuild = null; if (phWorkerEnd) { const f = phWorkerEnd; phWorkerEnd = null; try { phWorker.terminate(); } catch (e) { /* gone */ } phWorker = null; f(); } }
   async function drwPhRun(force0) {
     if (!drw || $('drawing').hidden) return;
@@ -2285,10 +2383,12 @@
     if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drwPlanNone(); return; } // (the Simple drawing: the Drawing as before)
     const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), live = () => gen === drwPhGen && !!drw && drw.project === proj && !$('drawing').hidden;
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
+    if (!window.GeDxfPdf) await loadScript('dxfpdf.js').catch((e) => LOG.warn('draw.pdfjs', errInfo(e))); // ((beta 7.21, fast edits) a move drawn on the plan shown: dxfpdf.js planMove)
     const seed = await seedText(proj); if (!live()) return; // ((beta 7.15, Client templates) the project's template)
     if (!seed || !seedOk(seed)) { drwPlanNone(); return; } // (no template on the phone: the Drawing as before)
     if (!drw.plWant) { drw.plWant = true; drwPlanUi(); } // ((beta 7.9, Drawing preview) a plan to preview: Regenerate plan preview on the Drawing)
     if (pmeta(proj).xcPlan == null && xcList(proj).length) { await xcAskPlan(proj); if (!live()) return; } // (stage 11, existing cable) asked once, at the first preview too
+    await planLockOf(proj).catch(() => null); if (!live()) return; // ((beta 7.21, fast edits) the places kept with its plan, read (once) before its job is made)
     const tJ = performance.now(), full = drwPhFull || force; drwPhFull = false; let job = null; // ((beta 7.20, Drawing) only the Drawing's edits changed: the last job with them, not made anew)
     const key = drwJobKey(proj), C0 = drwJobC; if (!full && C0 && C0.proj === proj && C0.row === row && C0.key === key) job = drwJobQuick(C0);
     const quick = !!job;
@@ -2298,10 +2398,12 @@
       job = J.jobOf(st); drwJobC = { proj, row, key: drwJobKey(proj), J, st, bub: drwBubOn(job) }; // (its key as planJob leaves the project: it keeps the roads it got, the numbers; a change meanwhile asks for a full one itself)
     }
     if (job.hide) job.hideKeep = true; // ((beta 7.20, Drawing) the items hidden kept in the preview's drawing, left off by the Drawing itself: shown faded (Show hidden) or again at once; the exports leave them out)
+    job.prevEd = true; // ((beta 7.21, fast edits) the preview only: what a move needs to be drawn at once exactly as the plan will (report.movable ed, leads, looks; never an export's))
     const prepMs = Math.round(performance.now() - tJ);
     // ((beta 7.9, Drawing preview) the plan is made with numbers only or no photo too: the Drawing shows it; no photo to place then)
     const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
-    const sig = strHash(`${seedSigC.h}|${JSON.stringify({ ...job, date: 0 })}`), M = drwPhMem.get(proj);
+    const lkP = pmeta(proj).plLock, lkSig = job.lock && lkP ? `${lkP.id}|${lkP.at}|${lkP.n}` : ''; // ((beta 7.21, fast edits) the places kept: by when they were kept, not read through)
+    const sig = strHash(`${seedSigC.h}|${lkSig}|${JSON.stringify({ ...job, date: 0, lock: undefined })}`), M = drwPhMem.get(proj);
     if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwPlanShow(); return; } // (nothing changed: as made last time)
     if (!force && phBuild && phBuild.sig === sig) return; // (this very plan is being made: it is shown when it comes)
     phStopBuild(); const me = { sig }; phBuild = me; drw.phBusy = true; drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown)
@@ -2319,9 +2421,12 @@
       ptsAt: Object.fromEntries((job.pts || []).filter((q) => Number.isFinite(+q.E) && Number.isFinite(+q.N)).map((q) => [String(q.id), [+q.E, +q.N]])), // ((beta 7.12, Drawing edit) each point's record place it was made with: a point moved since is drawn moved as much)
       keepHid: !!job.hideKeep, // ((beta 7.20, Drawing) the items hidden are in its drawing (the Drawing leaves them off itself))
       perf: { quick, prep: prepMs, wait: waitMs, make: makeMs, build: res.bms != null ? res.bms : null, list: res.plan && res.plan.ms != null ? res.plan.ms : null }, // ((beta 7.20, Drawing) where its time went: its job (quick: the last one with the edits), its worker (made and sent), its display list; show: drawn)
-      tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })) }; // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
+      tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })), // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
+      lock: rep.lock && rep.lock.at ? rep.lock : null, locked: !!job.lock, list: plan ? res.plan : null }; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
-    drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split); /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
+    drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split);
+    { const P = pmeta(proj).plLock; // ((beta 7.21, fast edits) its places kept: the first, where an edit waits for them; else those of a plan made with the places kept (a new point's labels placed: kept too)
+      if (ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
     if (!drw || drw.project !== proj || $('drawing').hidden) return;
     if (drw.mvDrag || drw.hDrag || drw.phDrag) { drw.phNext = { ph, force }; drw.phBusy = false; drwPlanUi(); return; } // ((beta 7.11, Drawing tools) something held: shown once it is let go (the item held is in the plan shown))
     const tS = performance.now(); drw.ph = ph; drw.phBusy = false; drwPlanShow(force); ph.perf.show = Math.round(performance.now() - tS); LOG.info('draw.fast', ph.perf); // ((beta 7.20, Drawing) the plan shown: how long its parts took)
@@ -2572,7 +2677,8 @@
       nT++;
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LF) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
+    const LFo = LF && LF.size > 1 ? [...LF].sort((a, b) => ((PL.byOwn.get(a[0]) || [0])[0]) - ((PL.byOwn.get(b[0]) || [0])[0])) : LF; // ((beta 7.21, fast edits) the items lifted in the plan's own order: a riser detail's white frame under its labels, not over them (the owner's video: the inset went blank))
+    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
       const X = L.xf; if ((X && X.hide) || (!!(X && X.z < 0)) !== under) continue; // ((beta 7.12, Drawing edit) a note deleted: not drawn; sent back: under the rest, until the plan made with it comes)
       const A = drwMvAff(i, L, PL), SA = affMul(S0, A), k = Math.hypot(A[0], A[1]) || 1; setM(SA); // ((beta 7.11, Drawing tools) turned, sized, in its colour and font as changed since the plan was made)
       if (X && X.ghost) g.globalAlpha = 0.3; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
@@ -3159,8 +3265,9 @@
     if (at) drw.ph = { ...drw.ph, sig: '', at }; // (the photos where they were let go, until the plan's own places come)
     LOG.info('draw.label.pin', { kind: m.kind, n: grp.length, recs: recs.length, ...(PIN_OF[m.kind] ? { kept: Object.keys(nm[PIN_OF[m.kind]] || {}).length } : {}) });
     planGridKeep(proj, P.grid, P.lab, P.split); // ((beta 7.10, Plan kept) the first item placed by hand: the plan keeps the grid it shows)
-    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; drwRecsPut(recs).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); return; } // ((beta 7.12) the Drawing made again with the record moved)
-    drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
+    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; drwRecsPut(recs, SH).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); return; } // ((beta 7.12) the Drawing made again with the record moved)
+    const now0 = !NT && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it)
+    drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); if (!now0) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
   }
   /** Back to automatic: the item placed by hand goes back where the plan puts it ((beta 7.11, Drawing tools) its place, its turn, its arrow's tip, its style, a pole's
    *  place on the plan; ids: several (the toolbar's), withKind: their kinds' styles (All like it) too). */
@@ -3191,8 +3298,8 @@
   const SNAP_KEYS = [...MV_KEYS, 'mvTurn', 'mvRec']; // ((beta 7.14, Changed by hand) and what tells a label turned from one moved, the records the Drawing changed)
   const drwPinsSnap = (M) => Object.fromEntries([...SNAP_KEYS, 'planGrid'].map((k) => [k, M[k] ? JSON.parse(JSON.stringify(M[k])) : null])); // ((beta 7.10, Plan kept) the grid kept with them, as it was)
   function drwUndoPush(what, recs, more) {
-    if (!drw) return; const M = pmeta(drw.project);
-    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}) });
+    if (!drw) return; drwLockTake(); const M = pmeta(drw.project); // ((beta 7.21, fast edits) every edit: the places of the plan shown kept first, when none are)
+    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
     if (drwUndoStack.length > 60) drwUndoStack.shift();
     for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === drw.project) drwRedoStack.splice(k, 1); // ((beta 7.12) a new change: nothing to redo)
   }
@@ -3206,11 +3313,13 @@
     }
     if (U.route) o.route = routeSnap();
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
+    if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
     return o;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
   async function drwStepApply(proj, U) {
     if (U.roads) await rkSet(proj, () => U.roads.slice()).catch((e) => LOG.warn('plan.roads.undo', errInfo(e))); // ((beta 7.14, Roads again) the roads kept as they were then: the preview made next uses them)
+    if ('lk' in U) { if (U.lk) planLockPut(proj, U.lk, 'undo'); else planLockDrop(proj, true); } // ((beta 7.21, fast edits) the places kept as they were then (none: kept again from the next plan shown))
     const m = { ...pmeta(proj) };
     for (const k of SNAP_KEYS) { if (U.pins[k] && Object.keys(U.pins[k]).length) m[k] = U.pins[k]; else delete m[k]; }
     if (!pinsAny(m)) delete m.planGrid; else if (U.pins.planGrid) m.planGrid = U.pins.planGrid; // ((beta 7.10, Plan kept) the grid as it was kept then (none kept then: the one kept now); none placed by hand: worked out again)
@@ -3366,10 +3475,23 @@
   }
   /** (beta 7.11, Drawing tools) The project's tools kept anew (nm: its pmeta() with them): saved, the grid kept from the first change by hand, the items drawn as
    *  changed until the plan made with them comes (made again in 250 ms), the information line, the toolbar and the chip. */
-  function drwKeep(nm) {
+  function drwKeep(nm, now) {
     const proj = drw.project; for (const k of [...TOOL_KEYS, 'mvTurn', 'mvRec']) if (nm[k] && !Object.keys(nm[k]).length) delete nm[k];
     S.meta = S.meta || {}; S.meta[proj] = nm; persist(); const P = drw.ph; if (P) planGridKeep(proj, P.grid, P.lab, P.split);
-    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) only the Drawing's edits changed)
+    const local = !!(now && now()); // ((beta 7.21, fast edits) drawn on the plan shown exactly as the plan made with it would be: no plan made for it)
+    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); if (!local) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) only the Drawing's edits changed)
+  }
+  /* (beta 7.21, fast edits) Items hidden or shown again (ids): the preview's plan keeps them drawn (job.hideKeep, the Drawing leaves them off itself), so the plan
+     made with the change is the plan shown, but for their report entries (hidden): marked here, and no plan made for it. Not where an item placed by hand off
+     the printed sheets would add or drop a sheet, nor on a plan shown that is not up to date (drwMoveNow's conditions). */
+  function drwHideNow(ids, hide) {
+    const P = drw && drw.ph, proj = drw && drw.project; if (!P || !P.mv || P.row !== rowIdx() || drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false;
+    const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    const S0 = ((P.grid && P.grid.sheets) || []).map((x) => x.box), inS = (q) => S0.some((b) => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]);
+    const set = new Set(ids.map(String)); if (P.mv.some((m) => set.has(m.id) && m.how === 'by hand' && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inS([m.box[0] + a * m.box[2] / 2, m.box[1] + b * m.box[3] / 2])))) return false;
+    const mv = P.mv.map((m) => (set.has(m.id) ? (hide ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })()) : m)), H = Object.keys(pmeta(proj).mvHide || {});
+    let at = P.at; for (const m of mv) if (set.has(m.id) && m.kind === 'photo' && at && at[m.point]) { const A = { ...at[m.point] }; if (hide) A.hidden = true; else delete A.hidden; at = { ...at, [m.point]: A }; }
+    drw.ph = { ...P, mv, at, planAt: at, keepHid: true, tools: { ...(P.tools || {}), hide: H.length ? H : null }, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1 }; /* (keepHid: drawn, as job.hideKeep keeps them) */ drwPhMem.set(proj, drw.ph); LOG.info('draw.hide.now', { n: set.size, hide: !!hide }); return true;
   }
   /** Turned (fn(item): its new angle in degrees, counter-clockwise; null: as the plan): a pole's details and a cable label as 7.10 keeps them (their place with
    *  their angle), the rest in mvPin rot (an attachment turns about its pole). */
@@ -3495,13 +3617,14 @@
   }
   /** Records saved (as the record editor saves one: the approval of a task after the change cancelled), the map, and the Drawing made again with them (its view and
    *  its selection kept). */
-  async function drwRecsPut(recs) {
+  async function drwRecsPut(recs, SH) {
     for (const r of recs) { try { await dbPut('points', r); } catch (e) { toast('Could not save: try again', 3500); return false; } const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; changedAfterApproval(r.project, 'record'); }
     try { renderPoles(); } catch (e) { /* not ready */ }
+    if (SH) drwRecNow(SH); // ((beta 7.21, fast edits) points moved on the Drawing (SH): the plan shown moved with them at once, until the plan made with them comes)
     drwRecsShow(); return true;
   }
   /** The Drawing made again with the records as they are now (its view and its selection kept; an item no longer on it: off the selection). */
-  function drwRecsShow() { if (drw && !$('drawing').hidden) { const v = drw.view ? { ...drw.view } : null, sel = drwSels(), all = !!drw.tbAll, more = !!drw.tbMore; openDrawing(true, v); if (drw) { drw.mvSels = sel; drw.mvSel = sel.length ? sel[sel.length - 1] : null; drw.tbAll = all; drw.tbMore = more; drwSelSay(); drwTbRender(); drawDrawing(); } } }
+  function drwRecsShow() { if (drw && !$('drawing').hidden) { const v = drw.view ? { ...drw.view } : null, sel = drwSels(), all = !!drw.tbAll, more = !!drw.tbMore; drwPhNow = true; openDrawing(true, v); drwPhNow = false; /* ((beta 7.21, fast edits) its plan asked for at once, not after the usual pause) */ if (drw) { drw.mvSels = sel; drw.mvSel = sel.length ? sel[sel.length - 1] : null; drw.tbAll = all; drw.tbMore = more; drwSelSay(); drwTbRender(); drawDrawing(); } } }
   /* (beta 7.11, Drawing tools) The toolbar of what is selected: shown only while something on the plan is (the plan shown, Labels on), its tools those the selection
      can take (report.movable can), over the plan at its top, or at its bottom while the selection is under it. */
   const TB_COLS = [[0, 'As the plan'], [1, 'Red'], [2, 'Yellow'], [3, 'Green'], [4, 'Cyan'], [5, 'Blue'], [6, 'Magenta'], [7, 'Black (white in CAD)'], [8, 'Grey']];
@@ -3974,7 +4097,7 @@
     drwUndoPush(ch.length > 1 ? `${ch.length} items ${hide ? 'hidden' : 'shown again'}` : hide ? `${ch[0].kind} hidden` : 'shown again'); for (const m of ch) { if (hide) H[m.id] = true; else delete H[m.id]; }
     LOG.info('draw.hide', { n: ch.length, hide: !!hide, kinds: [...new Set(ch.map((m) => m.kind))] });
     if (hide && !drw.showHid) { drwSelClear(true); $('drawInfo').hidden = true; $('drawHint').hidden = !!S.drawHintOff; } // (gone from the plan: off the selection, its line too)
-    drwKeep({ ...m0, mvHide: H }); drwIcoRender();
+    drwKeep({ ...m0, mvHide: H }, () => drwHideNow(ch.map((m) => m.id), hide)); drwIcoRender();
     toast(hide ? `${ch.length === 1 ? 'Hidden' : `${ch.length} hidden`}: left off the plan, its DXF and PDF (↶ Undo, or Hidden in the row to show ${ch.length === 1 ? 'it' : 'them'} again)` : `Shown again${ch.length > 1 ? `: ${ch.length} items` : ''}`, 3500);
   }
   /** Show hidden on or off: what is hidden drawn faded (to select and Show), or not drawn; off: off the selection too. */
@@ -3986,7 +4109,7 @@
   /** (beta 7.12, Drawing edit) Items left off the plan shown again (ids; none: all of them). */
   function drwUnhide(ids) {
     if (!drw) return; const m0 = pmeta(drw.project), H = { ...(m0.mvHide || {}) }, L = ids || Object.keys(H); if (!L.some((id) => H[id])) return;
-    drwUndoPush(L.length > 1 ? `${L.length} items shown again` : 'shown again'); for (const id of L) delete H[id]; LOG.info('draw.unhide', { n: L.length }); drwKeep({ ...m0, mvHide: H });
+    drwUndoPush(L.length > 1 ? `${L.length} items shown again` : 'shown again'); for (const id of L) delete H[id]; LOG.info('draw.unhide', { n: L.length }); drwKeep({ ...m0, mvHide: H }, () => drwHideNow(L, false));
   }
   /** (beta 7.12, Drawing edit) The photos of notes no project keeps any more (deleted, and no Undo step of this session left to bring them back), let go from the photo store. */
   let drwNotePrep = 0;
@@ -4135,7 +4258,7 @@
       return `<div class="chgr" data-id="${hEsc(r.id)}"><span><b>${hEsc(nm)}</b><small>${hEsc(drwChgWhat(r))}</small></span>${btn('show', r.id, 'Show', `Show ${nm}: selected, in view`, !sh)}${r.note ? btn('back', r.id, 'Remove', `Remove ${nm} (↶ Undo brings it back)`) : r.did.size ? btn('back', r.id, 'Put back', `Put back ${nm}: where and as the plan puts it (↶ Undo takes it back)`) : ''}</div>`; };
     B.innerHTML = `<div class="chgh"><b id="drawChgH">Changed by hand</b><small>${C.moved} moved · ${C.all} changed</small><button type="button" data-c="close" aria-label="Close the list (Esc)" title="Close (Esc)">×</button></div>`
       + (C.rows.length ? `<div class="chgl">${C.rows.map(rowH).join('')}</div>` : '<p class="none">Nothing changed by hand on this plan yet: what you move, turn, size, style, edit, leave off or add on it is listed here.</p>')
-      + (back ? `<div class="chgf">${btn('all', null, 'Put all back', 'Put all back: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)')}</div>` : '')
+      + (back || drwLockOn() ? `<div class="chgf">${back ? btn('all', null, 'Put all back', 'Put all back: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)') : ''}${drwLockOn() ? btn('rearrange', null, 'Re-arrange automatically', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}</div>` : '') /* ((beta 7.21, fast edits)) */
       + (C.rows.some((r) => r.rec.size) ? '<p class="hint">In the record: the Drawing changed its record; ↶ Undo takes it back (while the app is open), Put back leaves it.</p>' : '');
   }
   /** Show: the element selected and brought into view (All like it: every one of its kind on the plan, the style for all of them). */
@@ -4176,7 +4299,7 @@
   }
   $('drawChg').addEventListener('click', () => { if (drw) drwChgOpen($('drawChgBox').hidden); });
   $('drawChgBox').addEventListener('click', (e) => { const b = e.target.closest('button[data-c]'); if (!b || b.disabled || !drw) return; e.preventDefault(); const c = b.dataset.c, id = b.dataset.id;
-    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); });
+    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); else if (c === 'rearrange') { drwChgOpen(false); drwRearrange(); } }); // ((beta 7.21, fast edits) Re-arrange automatically)
   /* (beta 7.12, Drawing edit) The Drawing's own tools in a row (the CEF editor's look): Select (pressed while nothing is being added), Add text, Add photo (its tray: the
      camera, the gallery), Undo (while there is a change to take back), More (its tray: select several, the photos' lines, everything back to automatic).
      ((beta 7.14, View / Edit) the switch in Select's place; in View only Undo and Redo) */
@@ -4203,7 +4326,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -4219,6 +4342,7 @@
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
     if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
+    if (a === 'rearr') { drwIcoPop(null); drwRearrange(); return; } // ((beta 7.21, fast edits) Re-arrange automatically, shown while the plan's places are kept)
     if (a === 'hidden') { drwIcoPop('hidden'); return; } // ((beta 7.12, Drawing edit) the items deleted from the plan only)
     if (a === 'unhide' || a === 'unhideall') { drwUnhide(a === 'unhide' ? [b.dataset.id] : null); const n = Object.keys(pmeta(drw.project).mvHide || {}).length; drwIcoPop(n ? 'hidden' : null); }
   });
@@ -12663,7 +12787,7 @@
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -12685,6 +12809,7 @@
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
+    { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
     if (S.meta) delete S.meta[name];
     for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
@@ -15963,6 +16088,7 @@
     const one = !!(o && o.one), prev = !!(o && o.preview), say = prev ? () => {} : busy; // (beta 4.6: One PDF: only the plan's sheets are made, of the drawing the Drawing shows)
     const TPLK = await tplLookOf(), CELL = TPLK && TPLK.sheet && +TPLK.sheet.cell > 0 ? +TPLK.sheet.cell : 440; // ((beta 7.15, Client templates) a client's plan sheet: its cell at 1:1100 on its paper; (stage 11, templates) the template's look: the testing one's, else the published one's)
     const proj = S.project, m = pmeta(), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
+    const LOCK = await planLockOf(proj).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows)
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
@@ -16194,7 +16320,7 @@
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
       return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
-        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols(PS.pole), spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */ ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ date: new Date() };
+        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols(PS.pole), spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };
@@ -25043,6 +25169,10 @@
   /* (beta 7.9, Drawing preview) for tests: the plan shown or not, being made, the previews made (n: this one's), its display list's counts, the GEO sheets
      (report.grid.sheets) and the names drawn (in page pixels), what the last frame drew; px(E, N): a point in metres in page pixels;
      redraw(): the Drawing drawn again now (ms) */
+  /** ((beta 7.21, fast edits)) The places kept with the open project's plan: its pointer (pmeta plLock), how many, whether the plan shown was made with them,
+   *  how many moves were drawn on it at once (local), the shown plan's display list hash. */
+  window.__polecam.planLock = (name) => { const proj = name || (drw && drw.project) || S.project, P = pmeta(proj).plLock || null, L = planLockNow(proj); return { meta: P ? { ...P } : null, n: L && L.at ? Object.keys(L.at).length : 0, mem: L === undefined ? 'not read' : !!L, locked: !!(drw && drw.ph && drw.ph.locked), local: drw && drw.ph ? drw.ph.local || 0 : 0, perf: drw && drw.ph ? drw.ph.perf || null : null }; };
+  window.__polecam.planLockRead = async (name) => { const L = await planLockOf(name || S.project); return L ? JSON.parse(JSON.stringify(L)) : null; };
   window.__polecam.drwPlan = () => { if (!drw) return null; const P = drw.ph && drw.ph.plan, r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1;
     return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
@@ -25063,6 +25193,9 @@
     backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true })); } finally { busy(false); } },
     shareDelta: (since) => JSON.parse(JSON.stringify(shareMeta(S.project, { full: false, route: false, since }))), del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
     px: (lat, lon) => { const p = map.latLngToContainerPoint([lat, lon]), r = map.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }, look: (lat, lon, z) => map.setView([lat, lon], z || 19, { animate: false }) };
+  /** ((beta 7.21, fast edits)) The plan shown's display list as plain arrays (or, given a DXF and its report, the one an export's makes), to compare item by item. */
+  const planListPlain = (pl) => { if (!pl) return null; const raw = pl.raw || pl; return { pts: Array.from(raw.pts), subs: Array.from(raw.subs), items: Array.from(raw.items), own: raw.own || pl.own ? Array.from(raw.own || pl.own) : null, texts: (pl.texts || []).map((t) => [t.s, t.f, t.c, Array.from(t.m)]), images: (pl.images || []).map((im) => [im.name, Array.from(im.m)]), styles: pl.styles, origin: pl.origin, K: pl.K }; };
+  window.__polecam.drwPlanList = (text, report) => planListPlain(text ? window.GeDxfPdf.planList(text, report) : drw && drw.ph && drw.ph.plan);
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */

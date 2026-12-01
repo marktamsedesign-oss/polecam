@@ -222,7 +222,7 @@ test('a pole\'s number dragged on the Drawing (Standard, Tidy): nothing left whe
     let gOld = await greenAt(page, m.x, m.y, r * 0.9), gNew = await greenAt(page, m.x + dx, m.y + dy, r); assert.ok(gOld <= 0.02 * g0, `${lab}: dragged, nothing left where it was: ${gOld} of ${g0}`); assert.ok(gNew > 0.7 * g0 && gNew < 1.3 * g0, `${lab}: there, once: ${gNew} vs ${g0}`);
     await shot(page, `number-${lab}-1-dragged.png`);
     await page.mouse.up(); await page.waitForTimeout(80);
-    gOld = await greenAt(page, m.x, m.y, r * 0.9); assert.ok(gOld <= 0.02 * g0, `${lab}: let go, nothing left where it was: ${gOld}`); assert.deepEqual((await mvOf(page)).lifted.map((x) => x.id), [id], 'only it drawn apart from the plan');
+    gOld = await greenAt(page, m.x, m.y, r * 0.9); assert.ok(gOld <= 0.02 * g0, `${lab}: let go, nothing left where it was: ${gOld}`); { const lf = (await mvOf(page)).lifted.map((x) => x.id), at1 = await page.evaluate(() => window.__polecam.planLock().local); assert.ok(lf.length ? JSON.stringify(lf) === JSON.stringify([id]) : at1 > 0, `only it drawn apart from the plan, or (beta 7.21, fast edits) drawn on the plan at once: ${lf} / ${at1}`); }
     await shot(page, `number-${lab}-2-let-go.png`);
     // the plan made again with it placed by hand: drawn once, there; its circle as large as before, its shadow under it in proportion
     await shown(page, (s) => s.n > n0); const it1 = await page.evaluate((x) => window.__polecam.drwMvItem(x), id), C1 = circles(await page.evaluate((x) => window.__polecam.drwOwn(x), id));
