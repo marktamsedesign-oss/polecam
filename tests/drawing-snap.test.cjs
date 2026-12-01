@@ -162,7 +162,9 @@ test('text to record: report.movable[i].src per text line ({ point, field } and 
     assert.ok(t9.filter((x) => /°$/.test(x)).every((x) => s9[t9.indexOf(x)] === null), 'its lat / long: none');
     assert.deepEqual(S('loop:s2'), [{ point: 's2', field: 'mloopM', line: '{v}m LOOP' }]); assert.deepEqual(S('span:s1|s2'), [{ span: ['s1', 's2'], field: 'lenW', line: '{v}m' }]);
     assert.deepEqual(S('sitelbl:t1').slice(0, 2), [{ point: 't1', field: 'siteName' }, { point: 't1', field: 'plaId' }]); assert.deepEqual(S('nap:s4'), [{ point: 's4', field: 'napId' }]);
-    const b = S('clolbl:s2'); assert.deepEqual(b[0], { point: 's2', field: 'cloSize', line: 'PROPOSE {v}' }); assert.equal(b[1], null); assert.deepEqual(b[2], { point: 't1', field: 'siteName', line: 'FACING {v}' }); assert.equal(b[3], null);
+    const b = S('clolbl:s2'); assert.deepEqual(b[0], { point: 's2', field: 'cloSize', line: 'PROPOSE {v}' }); assert.equal(b[1], null); assert.match(X('clolbl:s2')[2], /^FACING /);
+    assert.deepEqual(b[2], { point: 's2', field: 'cloFacing', line: 'FACING {v}' }, '(beta 7.20, Drawing) its FACING line: the closure\'s own, never the site\'s name it shows'); assert.equal(b[3], null);
+    for (const m of M) for (const x of m.src || []) if (x && x.point != null) assert.equal(x.point, String(m.point), `${m.id}: a line names a field of its own point only (${JSON.stringify(x)})`); // ((beta 7.20, Drawing) no line written into another point's record)
     assert.deepEqual(S('num:s3'), [null], 'a number: not a record field');
     if (!v.labels) assert.deepEqual(S('clamp:s3'), [{ point: 's3', field: 'clamp' }]);
   }

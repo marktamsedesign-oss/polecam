@@ -5904,7 +5904,10 @@
             if ((m = /^(\d+(?:\.\d+)?)m LOOP$/.exec(t)) && p.mloopM != null && p.mloopM !== '' && +p.mloopM === +m[1]) return { point: pid, field: 'mloopM', line: '{v}m LOOP' };
             if ((m = /^PROPOSED CLOSURE · (.+)$/.exec(t)) && String(p.closureId || '') === m[1]) return { point: pid, field: 'closureId', line: 'PROPOSED CLOSURE · {v}' };
             if ((m = /^PROPOSE (.+)$/.exec(t)) && p.cloSize && String(p.cloSize) === m[1]) return { point: pid, field: 'cloSize', line: 'PROPOSE {v}' };
-            if ((m = /^FACING (.+)$/.exec(t))) { if (p.cloFacing && String(p.cloFacing) === m[1]) return { point: pid, field: 'cloFacing', line: 'FACING {v}' }; const st = pts.find((q) => (q.el === 'Site' || q.el === 'ODF' || q.el === 'ODC') && String(q.siteName || q.poleId || '') === m[1]); if (st) return { point: String(st.id), field: st.siteName ? 'siteName' : 'poleId', line: 'FACING {v}' }; }
+            /* (beta 7.20, Drawing) the owner: "Closure Label syncs with the Site Name. it should not be.. allow user to edit the Closure label without other
+               dependent Label change": a closure's FACING line is its own (cloFacing), never the site's name it shows (7.19 wrote an edited FACING line into the
+               site's record, renaming the site); a line names a field of the item's own point only (the app keeps a line its record has no field for as the plan's) */
+            if (/^FACING .+$/.test(t)) return { point: pid, field: 'cloFacing', line: 'FACING {v}' };
           }
           if (sr) { const sp = [String(sr.ia), String(sr.ib)]; if (x.kind === 'span' && /^\d+(?:\.\d+)?m$/.test(t)) return { span: sp, field: 'lenW', line: '{v}m' }; const k = (sr.runLbls || []).findIndex((v) => String(v).trim() === t); if (k >= 0) return { span: sp, field: 'runLbls', i: k }; }
           return null; });
