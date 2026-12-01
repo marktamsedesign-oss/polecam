@@ -4084,7 +4084,7 @@
         o.text(lk.layer && lk.layer !== '0' ? lay(lk.layer) : lay(p.sym.layer), q[0], q[1], hq, v, { rot: c.rr, ha: c.ha, va: 2, style: 'arial', color: isCl && CS.color ? +CS.color : sc ? sc : lk.color != null ? +lk.color : null }); }); // (v2.42.21: the clamp types in the style's colour)
       if (!tidy) o.mtext(lay('LATLONG'), c.llAt[0], c.llAt[1], HL, ll, { style: '样式 1', att: c.flip ? 6 : 4, dir: [Math.cos(c.rr * Math.PI / 180), Math.sin(c.rr * Math.PI / 180)], color: +PST.llColor || null });
       if (!tidy && pinL && c.lead) o.lwpoly(...ldr(lay(p.sym.layer), c.lead)); // ((beta 7.10, Drawing labels) placed by hand away from its pole: a thin line to it)
-      if (!tidy) MV.push({ id: `lbl:${p.id}`, kind: 'details', p, box: frameBox(c.boxes, c.rr), how: pinL ? 'by hand' : 'auto', handles: hsOf(kL), parts: c.boxes, line: pinL && c.lead ? c.lead : null }); // (beta 7.10, Drawing labels)
+      if (!tidy) MV.push({ id: `lbl:${p.id}`, kind: 'details', p, box: frameBox(c.boxes, c.rr), how: pinL ? 'by hand' : 'auto', handles: hsOf(kL), parts: c.boxes, line: pinL && c.lead ? c.lead : null, ed: { rp: p.rp, ha: c.ha, rr: c.rr, lk: `det:${p.sym.layer}` } }); // (beta 7.10, Drawing labels) ((beta 7.21, fast edits) ed: how it is laid, for the preview)
       p.ov = cx.ov; p._rr = cx.rr; // ((beta 7.21, fast edits) cx: its place kept, though placed by hand)
       if (tidy) { // beta 4.7: Tidy: one level label: line 1 tag · type; under it, smaller (one size for all), the attachments, the owner and the lat/long, each in the Standard label's colour and on its layer
         const prop = p.sym.r === POLE_SYM.prop.r, tel = p.sym.b === 'existing telecom pole', [kId, kTy, kCl] = prop ? ['GT-POLE', 'PHEIGHT', 'POLE_CLAMP'] : tel ? ['GT-001', 'OC', ''] : ['NPT', 'CC', 'B'];
@@ -5133,7 +5133,7 @@
         getImgs().image(o, lay(photoLayer), ph.file, ph.px, ph.py, q[0] - w / 2, q[1] - h / 2, w, h);
         o.lwpoly(lay(photoLayer), [[q[0] - w / 2, q[1] - h / 2], [q[0] + w / 2, q[1] - h / 2], [q[0] + w / 2, q[1] + h / 2], [q[0] - w / 2, q[1] + h / 2]], { closed: true, color: 8 }); // its frame
         // (beta 4.1: with photo + number the number is no longer written on the photo: it has its own place beside the pole, drawn below)
-        MV.push({ id: `ph:${p.id}`, kind: 'photo', p, box: { cx: q[0], cy: q[1], w, h, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0) }); // (beta 7.10, Drawing labels)
+        MV.push({ id: `ph:${p.id}`, kind: 'photo', p, box: { cx: q[0], cy: q[1], w, h, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), ed: { r: rOf(p), lk: 'ph' } }); // (beta 7.10, Drawing labels)
       } else {
         const nF = numF(p), D0 = NS.d > 0 ? numD(p) * nF : 0, NL = how === 'by hand' ? !!nLead : NS.leader; // ((beta 7.10, Drawing labels) NL: placed by hand: its line where it stands away from its point)
         const Z = how === 'by hand' ? numBlk(p) : null, hT = Z ? Z.h : NS.h * nF, D = Z ? Z.d : D0, nd = Z ? Z.nd : numD(p) * nF, so1 = how === 'by hand' ? hT * 0.08 : so; // ((beta 7.13, Drawing fixes) placed by hand: Tidy, its block's size; its shadow under it as far off as its own size makes it)
@@ -5144,7 +5144,7 @@
         if (D) o.circle(nLay, q[0], q[1], D / 2, { color: bC });
         o.text(nLay, q[0], q[1], hT, String(p.seq), { ha: 1, va: 2, style: 'arial', color: nC });
         if (lead) o.lwpoly(nLay, [la, lb], { color: bC });
-        MV.push({ id: `num:${p.id}`, kind: 'number', p, box: { cx: q[0], cy: q[1], w: nd, h: nd, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), seq: p.seq, line: how === 'by hand' && lead ? [la, lb] : null }); // (beta 7.10, Drawing labels)
+        MV.push({ id: `num:${p.id}`, kind: 'number', p, box: { cx: q[0], cy: q[1], w: nd, h: nd, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), seq: p.seq, line: how === 'by hand' && lead ? [la, lb] : null, ed: { r: rOf(p), D, hT, nd, so: so1, sh: !!sB1, lead: !!NS.leader, g: NS.g, tidy: !!TIDY } }); // (beta 7.10, Drawing labels) ((beta 7.21, fast edits) ed: its circle, text and lines, for the preview)
       }
     }
     /* (beta 7.8, Drawing photos) where each photo went, for the app's Drawing (always, not only with debug), in the points' UTM metres: its centre, size
@@ -6127,6 +6127,20 @@
          a pull-off's, a cross-over's; its block's INSERT: AutoCAD gives the INSERT's weight to its block's ByBlock lines); symbol, the other symbols (a site, a
          NAP, a closure, a loop's symbol, a guying, a grounding, an arm, a messenger arm, an HDD); leader, the thin lines from a label, a number, a photo or a
          note to what it names (open lines: not an arrow's head, a bubble's circle or its pointer). A class the look does not give: as before. */
+      /* (beta 7.21, fast edits) the Drawing's preview only (job.prevEd): a sample of each thin line the Drawing may draw when it moves an item (a photo's, a pole's
+         details', a span's length's, a loop's, a note's), on the layer and in the look the plan draws it with (its kit, the template's look), so the preview can
+         draw a new one exactly as the plan will: report.looks { key: its handle }; dxfpdf.js planList takes their looks and leaves them out of the drawing */
+      const LKSAMP = [];
+      if (job.prevEd) {
+        const g0 = geoCells[0] || { i: 0, j: 0 }, at0 = [gox + (g0.i + 0.5) * cell, goy + (g0.j + 0.5) * cell], looks = rep.looks = {};
+        const km = new Map([...KMOV].map(([k1, v]) => [k1, new Set(v)])); // (the kit's layers as they were: a sample takes no layer over)
+        const add = (key, A) => { if (looks[key]) return; const prev = o.own; o.own = null; const r = o.lwpoly(A[0], [at0, [at0[0] + 1, at0[1]]], A[2]); o.own = prev; LKSAMP.push(r); looks[key] = r[1][1]; };
+        if (havePhotos) add('ph', ldr(lay(photoLayer), null));
+        for (const p of polesOnly) if (p.sym && p.sym.layer) add(`det:${p.sym.layer}`, ldr(lay(p.sym.layer), null));
+        add('span', ldr(lay('Distance Data'), null)); add('loop', ldr(lay('PROPOSED LOOP'), null)); add('note', ldr(lay(NOTE_LAYER), null));
+        KMOV.clear(); for (const [k1, v] of km) KMOV.set(k1, v);
+      }
+      if (LOOK && LKW('leader') != null) for (const r of LKSAMP) if (!kitLw(r)) { if (!setFirst(r, 370, I(LKW('leader')))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [370, I(LKW('leader'))]); } } // (as the leaders' weight below)
       if (LOOK && (LKW('pole') != null || LKW('symbol') != null || LKW('leader') != null)) {
         const lwOn = (r, w) => { if (w == null || !r || kitLw(r)) return; /* ((templates, As-plan kit) a line on a kit layer with a weight: the layer's) */ if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [370, I(w)]); } };
         const isLine = (r) => ['LWPOLYLINE', 'LINE', 'CIRCLE', 'ARC', 'INSERT', 'POLYLINE', 'ELLIPSE', 'SPLINE'].includes(typ(r)), isOpen = (r) => typ(r) === 'LINE' || (typ(r) === 'LWPOLYLINE' && !(parseInt(get(r, 70, '0'), 10) & 1));
@@ -6210,6 +6224,7 @@
         if (m.kind === 'number' || m.number) o2.seq = m.seq != null ? String(m.seq) : null; if (m.kind === 'details') { o2.number = !!m.number; o2.with = m.with || []; } if (m.block) o2.block = true; if (cutOn) o2.cut = cutOn;
         o2.can = { ...CAN0[m.kind] }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id);
         if (m.kind === 'cable' && m.spanPts) { o2.spanPts = m.spanPts.map((q) => [q[0], q[1]]); if (m.tip) o2.tip = [m.tip[0], m.tip[1]]; }
+        if (job.prevEd && m.ed) o2.ed = m.ed; // ((beta 7.21, fast edits) the preview only)
         if (o2.can.text) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); o2.text = (!m.hidden && m.text0) || linesOf(rs).map((x) => x.s); o2.src = srcOf(m, o2.text); o2.fmt = m.fmt0 || fmtNow(rs, FMTS.get(m.id)); } if (m.empty) o2.empty = true; // ((beta 7.14, Text format) its lines as written before they were wrapped; its format as drawn) // ((beta 7.12, Drawing edit) its lines as they read, what the editor shows, and where each comes from; empty: nothing of it drawn)
         o2.del = { how: 'hide' }; if (m.hidden) o2.hidden = true; // ((beta 7.12) deleted: left off the plan only (job.hide))
         return o2;
@@ -6220,6 +6235,17 @@
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
+        if (job.prevEd) { // ((beta 7.21, fast edits) the preview only: what the Drawing needs to draw it moved exactly as the plan will (its lines to what it names, kept at their far end; a span's or loop's thin line; a closure's arrow; a note's line), DT's rules)
+          const L = E.recs.filter((r) => LEAD.has(r)).map((r) => r[1][1]); if (L.length) o2.leads = L;
+          const tx0 = E.recs.find(isTxt), th0 = tx0 ? num(tx0, 40, 1) : 1;
+          if (k === 'span' && E.sp) { const g = geoOf(E.sp[0], E.sp[1]); o2.ed = { thin: [g.a.slice(), g.b.slice()], gap: Math.max(2.5, 2 * th0), lk: 'span' }; }
+          else if (k === 'loop' && E.at) o2.ed = { thin: E.at.slice(), gap: Math.max(3, 2 * th0), lk: 'loop' };
+          else if (k === 'closurelabel' && E.bub) o2.ed = { bub: { at: E.bub.at.slice(), rb: E.bub.rb, v: E.bub.v.slice() } };
+          else if (k === 'closurelabel' && E.at) o2.ed = { clo: { at: E.at.slice(), R: E.R || 0, th: E.th || IDS.h } };
+          else if (k === 'riserlbl' && E.tip) o2.ed = { rdl: { tip: E.tip.slice(), k1: E.rdS || 1 } };
+          else if (E.nt && E.nt.lead) o2.ed = { lead: E.nt.lead.slice(), lk: 'note' };
+          if (ATTK.has(k)) o2.ed = { ...(o2.ed || {}), about: E.about.slice() };
+        }
         if (E.path) { o2.path = E.path.P.map((q) => [q[0], q[1]]); o2.along = E.along; } // ((beta 7.12, Drawing edit) a closure's or a loop's cable through its pole as drawn, and its place on it)
         if (k === 'cableline') { o2.span = E.key.split('|'); o2.path = E.line.map((q) => [q[0], q[1]]); o2.lines = E.lines.filter((r) => o.model.includes(r)).map((r) => r[1][1]); } // ((beta 7.12) a span's cable: its line as drawn; lines: the plan's lines that draw it with its run's other spans)
         o2.can = { move: !ATTK.has(k), rotate: true, ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || !!E.bub, /* (a bubble callout: its circle and pointer) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
