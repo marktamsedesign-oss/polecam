@@ -213,7 +213,7 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
     const cv = await page.evaluate(() => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
     if (desk) assert.ok(I.rect.bottom <= cv.top + 1, `a computer: above the plan ${JSON.stringify(I.rect)} ${JSON.stringify(cv)}`); else assert.ok(I.rect.top >= cv.bottom - 1, `a phone: under the plan, by the thumb ${JSON.stringify(I.rect)} ${JSON.stringify(cv)}`);
     await shot(page, `notes-${sz}-row.png`);
-    // the toolbar of a pole's details: icons with captions; a phone: Bold, Italic, the line, the draw order, This one / All like it, Automatic, Several under More
+    // the toolbar of a pole's details: icons with captions; a phone ((beta 7.21, editing aids) and a computer): Bold, Italic, the line, the draw order, This one / All like it, Automatic, Several under More
     await select(page, 'lbl:s3'); const vis = async () => (await icoOf(page)).tb.filter((t) => !t.hidden);
     let T = await vis(); for (const t of T) assert.ok((t.label || t.title) && t.cap && t.icon, `${sz} toolbar ${t.a} ${t.v || ''}: a name, a caption, an icon: ${JSON.stringify(t)}`);
     for (const a of ['h-', 'h+', 'color', 'text', 'rot+', 'rot-', 'done']) assert.ok(T.some((t) => t.a === a), `${sz}: ${a} shown`);
@@ -223,7 +223,10 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
       const tb0 = (await tbOf(page)).rect; assert.ok(tb0.h < 80, `one row on a phone: ${tb0.h}`); await shot(page, 'notes-phone-toolbar.png');
       await tbClick(page, 'xtra'); await page.waitForTimeout(150); T = await vis(); for (const a of LO) assert.ok(T.some((t) => t.a === a), `a phone, More: ${a}`); assert.equal((await icoOf(page)).xopen, true);
       await shot(page, 'notes-phone-toolbar-more.png'); await tbClick(page, 'xtra');
-    } else { for (const a of LO) assert.ok(T.some((t) => t.a === a), `a computer: ${a} shown`); assert.ok(!T.some((t) => t.a === 'xtra'), 'no More on a computer'); await shot(page, 'notes-laptop-toolbar.png'); }
+    } else { // ((beta 7.21, editing aids) a computer too: the bar's main tools, the rest under More ▾ (its panel under the bar)
+      for (const a of LO) assert.ok(!T.some((t) => t.a === a), `a computer: ${a} under More`); assert.ok(T.some((t) => t.a === 'xtra'), 'More'); await shot(page, 'notes-laptop-toolbar.png');
+      await tbClick(page, 'xtra'); await page.waitForTimeout(150); T = await vis(); for (const a of LO) assert.ok(T.some((t) => t.a === a), `a computer, More: ${a}`); assert.equal((await icoOf(page)).xopen, true); await tbClick(page, 'xtra');
+    }
     // More (the row): its tray, Several, Photo lines, All automatic
     await page.keyboard.press('Escape'); await rowClick(page, 'more'); await page.waitForTimeout(150); I = await icoOf(page);
     assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'phlines', 'autoall']); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`);

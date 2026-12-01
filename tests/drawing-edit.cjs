@@ -1,8 +1,9 @@
 /* (beta 7.14, View / Edit) What the Drawing's browser tests share: the Drawing opens in View every time (the owner: "The user need to click edit mode before going
    to select and do some editing"), so a test that selects, drags or changes anything on the plan turns Edit on first, as a person does: a click on Edit, the switch
    at the head of the Drawing's row of tools (shown with the template plan; waited for while the plan is being made). Not a test file: each spec requires it.
-   Also: the chip of what was changed by hand (in Edit; 7.9-7.13's chip "… placed by hand · Back to automatic" was there), its list's Put all back, and More ›
-   All automatic (the question that chip asked). */
+   Also: the chip of what was changed by hand (in Edit; 7.9-7.13's chip "… placed by hand · Back to automatic" was there), its list's Put all back ((beta 7.21,
+   editing aids) All back to automatic), and More › All automatic (the question that chip asked). (beta 7.21, editing aids) The first time Edit is turned on, the
+   app shows its guide of three steps: editOn puts it away with Don't show again (tests/drawing-aids.spec.cjs checks the guide itself). */
 'use strict';
 const assert = require('node:assert/strict');
 
@@ -15,7 +16,9 @@ async function editOn(page) {
   for (let i = 0; i < 120 && !(M && M.on && M.edit); i++) { await page.waitForTimeout(250); M = await modeOf(page); }
   assert.ok(M && M.on && M.edit, `the View / Edit switch on the Drawing: ${JSON.stringify(M)}`);
   if (M.mode !== 'edit') { await page.click('#drawModeEdit'); await page.waitForTimeout(120); M = await modeOf(page); }
-  assert.equal(M.mode, 'edit', 'Edit on'); return M;
+  assert.equal(M.mode, 'edit', 'Edit on');
+  if (await page.evaluate(() => !document.getElementById('drawGuide').hidden)) { await page.click('#drawGuide [data-g="off"]'); await page.waitForTimeout(80); } // ((beta 7.21, editing aids) the first-time guide put away)
+  return M;
 }
 
 /** View again, by a click on the switch's View. */
@@ -28,15 +31,15 @@ async function viewOn(page) {
 /** The chip of what was changed by hand and its list (see window.__polecam.drwChg). */
 const chgOf = (page) => page.evaluate(() => window.__polecam.drwChg());
 
-/** Put all back from the chip's list (as Back to automatic on the 7.9-7.13 chip did): the list opened, Put all back, the question answered (yes: Put all back;
- *  else Cancel). Returns the question's title. */
+/** Put all back from the chip's list (as Back to automatic on the 7.9-7.13 chip did; (beta 7.21, editing aids) its words: All back to automatic): the list opened,
+ *  All back to automatic, the question answered (yes: All back to automatic; else Cancel). Returns the question's title. */
 async function putAllBack(page, yes) {
   let C = await chgOf(page); assert.ok(C.shown, 'the chip of what was changed by hand (Edit on)');
   if (!C.open) { await page.click('#drawChg'); await page.waitForTimeout(200); C = await chgOf(page); }
-  assert.ok(C.open && C.allBack, `its list, with Put all back: ${JSON.stringify(C.list)}`);
+  assert.ok(C.open && C.allBack, `its list, with All back to automatic: ${JSON.stringify(C.list)}`);
   await page.click('#drawChgBox [data-c="all"]'); await page.waitForTimeout(300);
   const title = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : document.getElementById('askTitle').textContent)); assert.ok(title, 'asked first');
-  await page.evaluate((y) => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => b.textContent === (y ? 'Put all back' : 'Cancel')) || B.pop()).click(); }, yes !== false);
+  await page.evaluate((y) => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => b.textContent === (y ? 'All back to automatic' : 'Cancel')) || B.pop()).click(); }, yes !== false);
   await page.waitForTimeout(300); return title;
 }
 

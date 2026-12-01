@@ -264,8 +264,9 @@ test('View | Edit on a computer: a mouse drag pans, nothing moves; E and V (not 
 });
 
 /** The toolbar of what is selected: how many lines its tools take, which are shown. */
-const tbLines = (page) => page.evaluate(() => { const tb = document.getElementById('drawTb'), B = [...tb.children].filter((c) => c.offsetWidth && c.offsetHeight && !c.classList.contains('drwtbsep') && c.id !== 'drawTbPal'), r = tb.getBoundingClientRect();
-  return { lines: new Set(B.map((b) => Math.round(b.offsetTop / 8))).size, shown: B.map((b) => b.dataset.a), right: r.right, left: r.left }; });
+const tbLines = (page) => page.evaluate(() => { const tb = document.getElementById('drawTb'), B = [...tb.querySelectorAll('[data-a]')].filter((c) => c.offsetWidth && c.offsetHeight && !c.classList.contains('drwtbsep') && c.id !== 'drawTbPal'), r = tb.getBoundingClientRect(); // ((beta 7.21, editing aids) the bar's tools (its name on a line of its own on a phone), More's in its panel
+  const T = B.filter((b) => !b.closest('#drawTbMore')).map((b) => b.getBoundingClientRect().top).sort((a, b) => a - b);
+  return { lines: T.length ? 1 + T.slice(1).filter((t, k) => t - T[k] > 8).length : 0, shown: B.map((b) => b.dataset.a), right: r.right, left: r.left }; });
 
 test('the phone\'s bars at 360 and 393 px (and a laptop): the row of tools, the header and the bar under the plan neither wrap nor overflow, in View and in Edit (with something changed by hand); the toolbar of what is selected on one line (what does not fit under More); screenshots', async () => {
   for (const [sz, vp, desk] of [['360', { width: 360, height: 740 }, false], ['393', { width: 393, height: 852 }, false], ['laptop', { width: 1366, height: 768 }, true]]) {
@@ -314,8 +315,8 @@ test('Changed by hand: the chip\'s numbers follow moves, styles, a text, a turn,
   // the list
   await page.click('#drawChg'); await page.waitForTimeout(250); C = await chgOf(page); assert.equal(C.open, true); assert.equal(C.allBack, true, 'Put all back');
   const row = (id) => C.list.find((x) => x.id === id);
-  assert.deepEqual(row('num:s3'), { id: 'num:s3', name: (await itemOf(page, 'num:s3')).name, what: 'Moved', show: true, back: 'Put back' }); assert.match(row('num:s3').name, /^Pole number \d+$/, 'by its name on the plan'); assert.equal(row('lbl:s5').what, 'Size and style'); assert.equal(row('lbl:s4').what, 'Text');
-  assert.equal(row('pole:s4').back, null, 'in the record: no Put back'); assert.equal(C.list.find((x) => /^note:/.test(x.id)).back, 'Remove'); assert.equal(row('kind:details').back, 'Put back');
+  assert.deepEqual(row('num:s3'), { id: 'num:s3', name: (await itemOf(page, 'num:s3')).name, what: 'Moved', show: true, back: 'Back to automatic' }); // ((beta 7.21, editing aids) Put back's words now) assert.match(row('num:s3').name, /^Pole number \d+$/, 'by its name on the plan'); assert.equal(row('lbl:s5').what, 'Size and style'); assert.equal(row('lbl:s4').what, 'Text');
+  assert.equal(row('pole:s4').back, null, 'in the record: no Put back'); assert.equal(C.list.find((x) => /^note:/.test(x.id)).back, 'Remove'); assert.equal(row('kind:details').back, 'Back to automatic');
   await shot(page, 'modes-laptop-list.png');
   // Show: selected and brought into view
   await page.evaluate(() => window.__polecam.drwView({ cx: 0, cy: 0 })); await page.click('#drawChgBox [data-c="show"][data-id="lbl:s5"]'); await page.waitForTimeout(250);
@@ -331,7 +332,7 @@ test('Changed by hand: the chip\'s numbers follow moves, styles, a text, a turn,
   assert.equal((await kept(page)).drwNotes.length, 0, 'Remove: the note taken off'); C = await chgOf(page); assert.deepEqual([C.moved, C.all], [2, 5]); await page.click('#drawUndo'); await page.waitForTimeout(250); assert.equal((await kept(page)).drwNotes.length, 1, 'Undo: the note back'); assert.deepEqual([(await chgOf(page)).moved, (await chgOf(page)).all], [2, 6]);
   // Put all back: asked (Cancel keeps all); then every plan-only change back, the note and the record's change stay; one Undo step
   if (!(await chgOf(page)).open) { await page.click('#drawChg'); await page.waitForTimeout(200); }
-  const title = await putAllBack(page, false); assert.equal(title, 'Put all back: 4 elements?'); // (a number, two poles' details, the style of all of them) assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /Your text or photo added stays \(Remove takes one off\)\. What the Drawing changed in a record stays/);
+  const title = await putAllBack(page, false); assert.equal(title, 'All back to automatic: 4 elements?'); // ((beta 7.21, editing aids) Put all back's words now) // (a number, two poles' details, the style of all of them) assert.match(await page.evaluate(() => document.getElementById('askText').textContent), /Your text or photo added stays \(Remove takes one off\)\. What the Drawing changed in a record stays/);
   C = await chgOf(page); assert.deepEqual([C.moved, C.all], [2, 6], 'Cancel: kept');
   const u1 = (await mvOf(page)).undo.length; await putAllBack(page, true); const K = await kept(page);
   for (const k of ['numPin', 'lblPin', 'mvStyle', 'mvKind', 'mvText', 'mvTurn']) assert.deepEqual(K[k], {}, `${k}: none left`); assert.equal(K.drwNotes.length, 1, 'the note stays'); assert.ok(K.mvRec['pole:s4'], 'the record\'s change stays listed');

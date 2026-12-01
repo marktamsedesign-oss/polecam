@@ -2208,7 +2208,7 @@
     const was = again && drw && drw.project === S.project ? drw : null; // ((beta 7.14, View / Edit) drawn anew in the same visit (its records changed, Edit route): as it was; else View)
     drw = { project: S.project, items, spans: R.spans.map((sp) => ({ sp, a: U(sp.a), b: U(sp.b) })), /* v2.42.23 */ fibs: drwFibs(R, U), exHops: R.fib ? [...R.fib.hops.values()].filter((h) => !h.s && h.fs.some((f) => f.ex)).map((h) => ({ a: U(R.fib.by.get(h.a)), b: U(R.fib.by.get(h.b)), ia: String(h.a), ib: String(h.b), lbl: h.fs.filter((f) => f.ex).map((f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', R.fib.list.filter((x) => x.path.length > 1).length > 1 ? f.n : 0)).join(' / ') })) : [], /* (v2.42.23: with its run) */ R, LA: autoLoops(pts, R), /* v2.42.20: + exHops, existing cables off the new route */ ref, labels: true, view: null, ptrs: new Map(), sel: null, mapKind: drwMapKind(), under: null, zone: z, south: pts[0].lat < 0, seq: new Map() };
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
-    drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
+    drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
     { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
@@ -2952,9 +2952,9 @@
   /** (beta 7.11, Drawing tools) The matrix [a b c d e f] that draws lifted item i where it is now, in the plan's metres from its origin: moved (drwMvOff), turned
    *  and sized about its pivot (L.xf: rot degrees, sc, piv [E, N]) and, while its turn handle is held, turned by the finger. */
   function drwMvAff(i, L, PL) {
-    const [ox, oy] = drwMvOff(i, L), X = L.xf, H = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.i === i ? drw.hDrag : null;
-    const rot = ((X && X.rot) || 0) + (H ? H.da : 0), s = (X && X.sc) || 1; if (!rot && s === 1) return [1, 0, 0, 1, ox, oy];
-    const P0 = H ? H.piv : X && X.piv ? X.piv : null, o = PL ? PL.origin : [0, 0], pv = P0 ? [P0[0] - o[0], P0[1] - o[1]] : [0, 0], a = rot * Math.PI / 180, c = Math.cos(a) * s, sn = Math.sin(a) * s;
+    const [ox, oy] = drwMvOff(i, L), X = L.xf, H = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.i === i ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.i === i ? drw.hDrag : null; // ((beta 7.21, editing aids) Z: sized by a corner, live)
+    const rot = ((X && X.rot) || 0) + (H ? H.da : 0), s = ((X && X.sc) || 1) * (Z ? Z.f : 1); if (!rot && s === 1) return [1, 0, 0, 1, ox, oy];
+    const P0 = H ? H.piv : Z ? Z.piv : X && X.piv ? X.piv : null, o = PL ? PL.origin : [0, 0], pv = P0 ? [P0[0] - o[0], P0[1] - o[1]] : [0, 0], a = rot * Math.PI / 180, c = Math.cos(a) * s, sn = Math.sin(a) * s;
     return [c, sn, -sn, c, pv[0] - c * pv[0] + sn * pv[1] + ox, pv[1] - sn * pv[0] - c * pv[1] + oy];
   }
   /** A pole photo carried by its block being moved: how far it is moved now (metres). */
@@ -3075,7 +3075,7 @@
   const drwSels = () => { if (!drw || !Array.isArray(drw.mvSels)) return []; const P = drw.ph; return P && P.mvIdx ? drw.mvSels.filter((id) => P.mvIdx.has(id)) : []; };
   /** (beta 7.11, Drawing tools) Nothing selected any more (Esc, a tap on the empty plan, ✕): true when something was. */
   function drwSelClear(quiet) {
-    if (!drw) return false; const had = drwSels().length > 0 || drw.mvSel != null || drw.selPh != null; drw.mvSels = []; drw.mvSel = null; drw.selPh = null; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.tapC = null;
+    if (!drw) return false; drwNudgeEnd(); const had = drwSels().length > 0 || drw.mvSel != null || drw.selPh != null; drw.mvSels = []; drw.mvSel = null; drw.selPh = null; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.tapC = null;
     if (had && !quiet) { $('drawInfo').hidden = true; $('drawHint').hidden = !!S.drawHintOff; drwTbRender(); drawDrawing(); } return had;
   }
   /** The information line for what is selected: one item as 7.10 says it (placed by hand: Back to automatic); several: how many and what. */
@@ -3159,7 +3159,7 @@
     if (at) drw.ph = { ...drw.ph, sig: '', at }; // (the photos where they were let go, until the plan's own places come)
     LOG.info('draw.label.pin', { kind: m.kind, n: grp.length, recs: recs.length, ...(PIN_OF[m.kind] ? { kept: Object.keys(nm[PIN_OF[m.kind]] || {}).length } : {}) });
     planGridKeep(proj, P.grid, P.lab, P.split); // ((beta 7.10, Plan kept) the first item placed by hand: the plan keeps the grid it shows)
-    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; drwRecsPut(recs).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); return; } // ((beta 7.12) the Drawing made again with the record moved)
+    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; return drwRecsPut(recs).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); } // ((beta 7.12) the Drawing made again with the record moved; (beta 7.21, editing aids) its promise: Undo after a nudge waits for it)
     drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
   }
   /** Back to automatic: the item placed by hand goes back where the plan puts it ((beta 7.11, Drawing tools) its place, its turn, its arrow's tip, its style, a pole's
@@ -3231,6 +3231,7 @@
   /** Undo (dir 1: Redo): the last step of this project's Drawing taken back (made again), its other side kept for Redo (Undo). */
   async function drwUndo(dir) {
     if (!drw || !permGate('edit', dir === 1 ? 'redo' : 'undo')) return; // (beta 7.16, Permissions) Undo and Redo change the plan: Drawing editing
+    await drwNudgeEnd(); // ((beta 7.21, editing aids) a burst of nudges kept first (a pole's record saved): Undo takes it back
     const proj = drw.project, A = dir === 1 ? drwRedoStack : drwUndoStack, B = dir === 1 ? drwUndoStack : drwRedoStack;
     let j = A.length - 1; while (j >= 0 && A[j].project !== proj) j--; if (j < 0) return;
     const U = A.splice(j, 1)[0]; B.push(await drwStepNow(proj, U)); if (B.length > 60) B.shift();
@@ -3265,9 +3266,14 @@
     const P = drw.ph, sc = drw.view.sc, out = (B, col, w, dash) => { const [cx, cy] = drwPx([B[0], B[1]]), a = -B[4] * Math.PI / 180; g.save(); g.translate(cx, cy); g.rotate(a); g.strokeStyle = col; g.lineWidth = w * d; g.setLineDash(dash ? dash.map((x) => x * d) : []); g.strokeRect(-B[2] * sc / 2 - 2 * d, -B[3] * sc / 2 - 2 * d, B[2] * sc + 4 * d, B[3] * sc + 4 * d); g.restore(); };
     const SL1 = new Set(drwSels()), HD = pmeta(drw.project).mvHide || {}; M.forEach((m, i) => { if (!m.empty || SL1.has(m.id) || HD[m.id]) return; const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); if (Math.max(B[2], B[3]) * sc < 6 * d) return; g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = 'rgba(134,142,150,.75)'; g.lineWidth = 1.2 * d; g.setLineDash([3 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2, -B[3] * sc / 2, B[2] * sc, B[3] * sc); g.restore(); }); // ((beta 7.12, Drawing edit) an item whose texts were all left off: where it was, dashed, to take it again)
     M.forEach((m, i) => { if (m.kind !== 'photo' && drwMvCut(m, i)) { const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = '#f08c00'; g.lineWidth = 2.4 * d; g.setLineDash([5 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2 - 3 * d, -B[3] * sc / 2 - 3 * d, B[2] * sc + 6 * d, B[3] * sc + 6 * d); g.restore(); } }); // ((beta 7.10, Plan kept) as a photo across a sheet's edge (drwPhFrame): orange, dashed)
-    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.95)', 4); } // (a photo alone: its frame outlined, drwPhFrame)
-    const D = drw.mvDrag; if (D && M[D.i]) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
-    if (SL.length === 1 && !D) drwHandlesDraw(g, d, mvById(SL[0]), P.mvIdx.get(SL[0]));
+    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.55)', 4); } // (a photo alone: its frame outlined, drwPhFrame) ((beta 7.21, editing aids) a softer glow under the blue box)
+    const D = drw.mvDrag; if (D && M[D.i] && !D.kbd) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
+    // ((beta 7.21, editing aids) one selected: its box and handles (while dragged, its box only); several: each one's box dashed and a box round them all; the guides)
+    if (SL.length === 1) { const m1 = mvById(SL[0]), i1 = P.mvIdx.get(SL[0]); if (!D) drwHandlesDraw(g, d, m1, i1); else { const F = drwHandles(m1, i1).frame; if (F && m1.kind !== 'photo') drwFrameDraw(g, d, F, false); } }
+    else if (SL.length > 1) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of SL) { const s = P.mvIdx.get(id); if (s == null) continue; const F = drwHandles(M[s], s).frame; if (!F) continue; drwFrameDraw(g, d, F, true);
+        for (const [u, v] of HDL_SZ) { const x = F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, y = F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+      if (x1 > x0) drwFrameDraw(g, d, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2 + 5 * d, hh: (y1 - y0) / 2 + 5 * d, ax: [1, 0], ay: [0, -1] }, true); }
+    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null);
     drwTbPlace();
   }
   /** An item across a sheet's edge as the plan shown has it (report.movable cut: the sheets it prints cut on, as a photo's photoAt[id].cut), still where
@@ -3284,6 +3290,78 @@
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
     return { id, i, with: w, grp, dx: 0, dy: 0, ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+  }
+  /* (beta 7.21, editing aids) Alignment guides: while an item (or what is selected, or a photo) is dragged, a line shows where its left, middle or right, or its top,
+     middle or bottom, lines up with another item's in view: the drag is snapped to it within 6 px (a finger: 8) once the finger rests there a moment (GUIDE_MS; so a
+     quick drag across a busy plan is not caught on every line it passes; it stays snapped while the finger stays within the 6 px), the line shown only while snapped:
+     what is shown is where it is let go. Alt held: dragged free. Measured on the screen at the grab (nothing else moves meanwhile): the items in view, not those
+     dragged or carried with them, nor a line (a span's cable) or anything as large as the view. */
+  const GUIDE_MS = 130;
+  /** A box's extent on the screen (canvas pixels): [left, top, right, bottom]. */
+  const drwScrBox = (B) => { const [cx, cy] = drwPx([B[0], B[1]]), a = B[4] * Math.PI / 180, sc = drw.view.sc, ex = (Math.abs(Math.cos(a)) * B[2] + Math.abs(Math.sin(a)) * B[3]) / 2 * sc, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2 * sc; return [cx - ex, cy - ey, cx + ex, cy + ey]; };
+  /** The lines to line up with (mine: the indexes of the items moving; box: theirs on the screen): every other item's left, middle and right (xs), top, middle and bottom (ys). */
+  function drwGuideSet(mine, box) {
+    const M = drwMvs(), cv = $('drawCanvas'), W = cv.width, Hc = cv.height, HM = pmeta(drw.project).mvHide || {}, xs = [], ys = [];
+    M.forEach((m, j) => { if (mine.has(j) || m.empty || HM[m.id] || m.hidden || m.kind === 'cableline' || m.kind === 'messenger' || (isNote(m) && !noteNow(m))) return;
+      const e = drwScrBox(drwMvBox(m, j)); if (e[2] < 0 || e[0] > W || e[3] < 0 || e[1] > Hc || e[2] - e[0] > 0.8 * W || e[3] - e[1] > 0.8 * Hc) return;
+      xs.push([e[0], e], [(e[0] + e[2]) / 2, e], [e[2], e]); ys.push([e[1], e], [(e[1] + e[3]) / 2, e], [e[3], e]); });
+    return { box, xs, ys };
+  }
+  /** The guides of a drag begun (D: drwMvGrab's), from what it moves as it is now. */
+  const drwGuideFor = (D) => { const P = drw.ph, mine = new Set([D.i, ...(D.with || [])]); let b = null; for (const id of D.grp || [D.id]) { const j = P.mvIdx.get(id); if (j == null) continue; mine.add(j); const e = drwScrBox(drwMvBox(P.mv[j], j)); b = b ? [Math.min(b[0], e[0]), Math.min(b[1], e[1]), Math.max(b[2], e[2]), Math.max(b[3], e[3])] : e; } return b ? drwGuideSet(mine, b) : null; };
+  /** A pole's photo dragged: its guides (none without the plan shown). */
+  const drwGuidePh = (pid) => { const j = mvIx(`ph:${pid}`), m = j != null ? drwMvs()[j] : null; return m ? drwGuideSet(new Set([j]), drwScrBox(drwMvBox(m, j))) : null; };
+  /** The drag (dx, dy canvas pixels) snapped on each axis to the nearest line within tol that the finger has rested by for GUIDE_MS (St: the drag's own state: the
+   *  line each axis is held to, the one it waits on and since when; at: now), and the lines it lines up with now ([axis, at, from, to]); wait: ms until one takes hold. */
+  function drwGuideSnap(G, dx, dy, tol, St, at) {
+    const B = G.box, best = (C, V) => { let o = null; for (const c of C) for (const v of V) { const dd = c[0] - v; if (Math.abs(dd) <= tol && (!o || Math.abs(dd) < Math.abs(o.dd))) o = { dd, k: Math.round(c[0] * 2) }; } return o; };
+    const mx = [B[0] + dx, (B[0] + B[2]) / 2 + dx, B[2] + dx], my = [B[1] + dy, (B[1] + B[3]) / 2 + dy, B[3] + dy]; let wait = 0;
+    const axis = (A, C, V) => { const b = best(C, V); if (!b) { St[A] = null; St[`w${A}`] = null; return null; } if (St[A] === b.k) return b.dd; // (held: it stays while within tol)
+      const W = St[`w${A}`]; if (!W || W.k !== b.k) { St[`w${A}`] = { k: b.k, t: at }; wait = Math.max(wait, GUIDE_MS); return null; } if (at - W.t >= GUIDE_MS) { St[A] = b.k; St[`w${A}`] = null; return b.dd; } wait = Math.max(wait, GUIDE_MS - (at - W.t)); return null; };
+    const sx = axis('x', G.xs, mx), sy = axis('y', G.ys, my);
+    const X = sx != null ? mx.map((v) => v + sx) : null, Y = sy != null ? my.map((v) => v + sy) : null, nx = X || mx, ny = Y || my, lines = new Map();
+    const add = (k, at2, a0, a1) => { const q = lines.get(k); if (q) { q[2] = Math.min(q[2], a0); q[3] = Math.max(q[3], a1); } else lines.set(k, [k[0], at2, a0, a1]); };
+    if (X) for (const c of G.xs) if (X.some((v) => Math.abs(c[0] - v) < 0.5)) add(`x${Math.round(c[0] * 2)}`, c[0], Math.min(c[1][1], ny[0]), Math.max(c[1][3], ny[2]));
+    if (Y) for (const c of G.ys) if (Y.some((v) => Math.abs(c[0] - v) < 0.5)) add(`y${Math.round(c[0] * 2)}`, c[0], Math.min(c[1][0], nx[0]), Math.max(c[1][2], nx[2]));
+    return { dx: dx + (sx || 0), dy: dy + (sy || 0), lines: [...lines.values()], wait };
+  }
+  /** A drag followed with its guides (o: the drag: { gd, gs, raw }; dx, dy: where the finger has it; free: Alt held; tol): where it is drawn, its lines; a moment later,
+   *  with the finger still, the line it rests by takes hold (redraw: the drag redrawn then). */
+  function drwGuideStep(o, dx, dy, free, tol, redraw) {
+    clearTimeout(o.gt); o.raw = [dx, dy, free, tol]; if (free || !o.gd) { o.gs = { x: null, y: null }; return { dx, dy, lines: null }; }
+    o.gs = o.gs || { x: null, y: null }; const r = drwGuideSnap(o.gd, dx, dy, tol, o.gs, performance.now());
+    if (r.wait > 0) o.gt = setTimeout(() => { if (o.raw) redraw(drwGuideStep(o, o.raw[0], o.raw[1], o.raw[2], o.raw[3], redraw)); }, r.wait + 5);
+    return r;
+  }
+  /** The guides drawn: a thin magenta line each, a little beyond what lines up. */
+  function drwGuidesDraw(g, d, L) {
+    if (!L || !L.length) return; g.save(); g.setLineDash([]); g.strokeStyle = '#e64980'; g.lineWidth = 1.2 * d;
+    for (const [k, at, a0, a1] of L) { g.beginPath(); if (k === 'x') { g.moveTo(at, a0 - 8 * d); g.lineTo(at, a1 + 8 * d); } else { g.moveTo(a0 - 8 * d, at); g.lineTo(a1 + 8 * d, at); } g.stroke(); }
+    g.restore();
+  }
+  /* (beta 7.21, editing aids) The arrow keys nudge what is selected on a computer (in Edit, not while typing, nor in ✎ Edit route): a pixel of the screen a press, Shift
+     ten, drawn at once as a drag; the presses of one burst (until the keys rest NUDGE_MS, or anything else is done: a click, a tool, Undo, Esc, View) one move, one Undo
+     step, kept as a drag let go there keeps it (a pole's record moves with it; a closure or a loop along its cable). With nothing selected the arrows pan, as before. */
+  const NUDGE_MS = 700; let drwNudgeT = 0;
+  /** Nudged by (kx, ky) pixels of the screen (big: Shift, ten); false: nothing to nudge (the arrows pan). */
+  function drwNudge(kx, ky, big) {
+    if (!drw || !drwEditing() || drwEd || drw.add || !drwPlanOn() || drw.labels === false) return false; const L = drwSels(); if (!L.length) return false;
+    const d = window.devicePixelRatio || 1, st = (big ? 10 : 1) * d; let K = drw.nudge;
+    if (!K) {
+      if (drw.mvDrag || drw.hDrag || drw.phDrag) return false; const one = L.length === 1 ? mvById(L[0]) : null;
+      if (one && one.kind === 'photo') { K = { photo: String(one.point) }; drw.phDrag = { id: K.photo, dx: 0, dy: 0 }; }
+      else { const id = drw.mvSel && L.includes(drw.mvSel) ? drw.mvSel : L[L.length - 1], m = mvById(id); if (!m || canOf(m).move === false) return false; const D = drwMvGrab(id); if (!D) return false; D.kbd = true; drw.mvDrag = D; K = { id }; }
+      drw.nudge = K; LOG.info('draw.nudge', { n: L.length, big: !!big });
+    }
+    const G = K.photo ? drw.phDrag : drw.mvDrag; if (!G) { drw.nudge = null; return false; } G.dx += kx * st; G.dy += ky * st;
+    clearTimeout(drwNudgeT); drwNudgeT = setTimeout(drwNudgeEnd, NUDGE_MS); drawDrawing(); return true;
+  }
+  /** A burst of nudges kept now (one Undo step), as a drag let go there; a pole's record being saved: its promise (Undo waits for it). */
+  function drwNudgeEnd() {
+    clearTimeout(drwNudgeT); const K = drw && drw.nudge; if (!K) return null; drw.nudge = null; let p = null;
+    if (K.photo) { const G = drw.phDrag; drw.phDrag = null; if (G && (G.dx || G.dy)) drwPhDrop(K.photo, G.dx, G.dy); else drawDrawing(); }
+    else { const G = drw.mvDrag; drw.mvDrag = null; if (G && (G.dx || G.dy)) p = drwMvDrop(K.id, G.dx, G.dy, G) || null; else drawDrawing(); }
+    drwPhNextShow(); return p; // (a pole's record being saved: its promise)
   }
   /* (beta 7.11, Drawing tools) An item's pivot: where it turns about (its middle; a guying, grounding or arm: its pole's drawn centre, can.about) as the plan shown
      made it (drwPivMade: the lifted item's matrix turns it there, then moves it), and where that is now (moved with it, or with its pole). */
@@ -3306,30 +3384,54 @@
     let s = Math.max(0, Math.min(1, t)) * tot; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= l || k === P.length - 1) { const u = l ? Math.min(1, s / l) : 0; return [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u]; } s -= l; } return null; };
   /** Where a cable label's arrow points now: where it was let go since the plan shown was made (pins[id].tip), else where the plan has it (report tip). */
   const drwTipNow = (m) => { const t = ((pmeta(drw.project).mvPin || {})[m.id] || {}).tip, t0 = (((drw.ph.tools || {}).pins || {})[m.id] || {}).tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
-  /** The handles of one item selected (canvas pixels): its turn (a round handle beyond its box: about its pole, along the line from the pole) and a cable label's arrow tip. */
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way": one item selected has a box round it (blue over white, at
+     its own angle; drag inside it to move it, as before), a square handle at each corner that sizes it (its size as Size − / + and Text − / + keep it: a symbol's
+     scale, else its text's height; a text or photo of your own, its own size) and the round handle above it that turns it (snapped to 0°, 45°, 90°… within 5°, whole
+     degrees between; Shift on a computer: free); live while dragged, one Undo step when let go, the edit kept as the toolbar's (job.style, the note; the pins). A
+     finger takes a handle from 22 px (44 across), a mouse from 9 (the round one 13); on a touch screen a small item's box is at least 52 px across, so that its middle
+     still drags it. The size and the angle are said by the handle while it is held. */
+  const HDL_SZ = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; // (the corners: left top, right top, right bottom, left bottom, along the box's own axes)
+  /** The handles of one item selected (canvas pixels): its corners (kind sz), its turn (a round handle beyond its box: about its pole, along the line from the pole), a
+   *  cable label's arrow tip; and its box (frame: its middle, half its width and height on the screen, its axes). */
   function drwHandles(m, i) {
-    const out = []; if (!m || i == null || !drwPlanOn()) return out; const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
+    const out = []; if (!m || i == null || !drwPlanOn()) return { list: out, frame: null }; const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
+    const a = B[4] * Math.PI / 180, ax = [Math.cos(a), -Math.sin(a)], ay = [-Math.sin(a), -Math.cos(a)], mn = (drw.lastPtr && drw.lastPtr !== 'mouse' ? 26 : 0) * d; // (the box's axes on the screen: along it, up it)
+    const hw = Math.max(B[2] * sc / 2 + 4 * d, mn), hh = Math.max(B[3] * sc / 2 + 4 * d, mn), frame = { cx, cy, hw, hh, ax, ay };
+    if (drwSzOf(m)) HDL_SZ.forEach(([u, v], k) => out.push({ kind: 'sz', k, x: cx + ax[0] * u * hw + ay[0] * v * hh, y: cy + ax[1] * u * hw + ay[1] * v * hh, id: m.id, i }));
     if (C.rotate) {
-      const a = B[4] * Math.PI / 180, ax = [Math.cos(a), -Math.sin(a)], ay = [-Math.sin(a), -Math.cos(a)]; let u = null; // (the box's axes on the screen)
+      let u = null;
       if (C.about) { const [px, py] = drwPx(drwPivNow(m, i)), l = Math.hypot(cx - px, cy - py); if (l > 4 * d) u = [(cx - px) / l, (cy - py) / l]; }
-      if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * B[2] * sc / 2 + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * B[3] * sc / 2, r = ext + 4 * d + 24 * d;
-      out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * (ext + 4 * d), ey: cy + u[1] * (ext + 4 * d), id: m.id, i });
+      if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * hw + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * hh, r = ext + 26 * d;
+      out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * ext, ey: cy + u[1] * ext, id: m.id, i });
     }
     if (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
-    return out;
+    return { list: out, frame };
   }
-  /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the turn's round arrow on its stalk; the tip's diamond; while the tip is held,
-   *  the span lit and a dashed line from the label to where its arrow would point. */
+  /** A box drawn round what is selected (F: its middle, half sizes and axes; dash: several selected), white under blue so that it shows on any plan. */
+  function drwFrameDraw(g, d, F, dash) {
+    const P = HDL_SZ.map(([u, v]) => [F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh]), path = () => { g.beginPath(); P.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
+    g.save(); g.lineJoin = 'miter'; g.setLineDash(dash ? [5 * d, 4 * d] : []); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3.5 * d; path(); g.stroke(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; path(); g.stroke(); g.restore();
+  }
+  /** A small label by a handle while it is held (the angle, the size). */
+  function drwHdlSay(g, d, x, y, t) {
+    g.save(); g.font = `700 ${12 * d}px system-ui, sans-serif`; const w = g.measureText(t).width + 12 * d, h = 20 * d, cv = $('drawCanvas'), X = Math.max(4 * d, Math.min(cv.width - w - 4 * d, x + 16 * d)), Y = Math.max(4 * d, Math.min(cv.height - h - 4 * d, y - 30 * d));
+    g.fillStyle = '#1c7ed6'; g.beginPath(); if (g.roundRect) g.roundRect(X, Y, w, h, 10 * d); else g.rect(X, Y, w, h); g.fill(); g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, X + 6 * d, Y + h / 2 + 0.5 * d); g.restore();
+  }
+  /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the box, its corners (the one held filled), the turn's round arrow on its stalk, the
+   *  tip's diamond; while the tip is held, the span lit and a dashed line from the label to where its arrow would point; the angle or the size while held. */
   function drwHandlesDraw(g, d, m, i) {
-    const H = drwHandles(m, i); drw.hdl = H; if (!H.length) return; const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null;
+    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (!H.length) return;
+    const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.id === m.id ? drw.hDrag : null;
     g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
     for (const h of H) {
+      if (h.kind === 'sz') { const s = (Z && Z.k === h.k ? 6 : 5) * d; g.fillStyle = Z && Z.k === h.k ? '#1c7ed6' : '#ffffff'; g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.8 * d; g.beginPath(); g.rect(h.x - s, h.y - s, 2 * s, 2 * s); g.fill(); g.stroke(); }
       if (h.kind === 'rot') {
         const R = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.id === m.id; if (R && canOf(m).about) { const [px, py] = drwPx(drwPivNow(m, i)), rr = Math.hypot(bx - px, by - py); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 1.2 * d; g.setLineDash([4 * d, 4 * d]); g.beginPath(); g.arc(px, py, rr, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); g.fillStyle = '#1c7ed6'; g.beginPath(); g.arc(px, py, 3 * d, 0, 2 * Math.PI); g.fill(); } // (an attachment swings round its pole)
         g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; g.beginPath(); g.moveTo(h.ex, h.ey); g.lineTo(h.x, h.y); g.stroke();
-        g.fillStyle = '#ffffff'; g.lineWidth = 2 * d; g.beginPath(); g.arc(h.x, h.y, 11 * d, 0, 2 * Math.PI); g.fill(); g.stroke();
+        g.fillStyle = R ? '#1c7ed6' : '#ffffff'; g.lineWidth = 2 * d; g.beginPath(); g.arc(h.x, h.y, 11 * d, 0, 2 * Math.PI); g.fill(); g.stroke(); const ic = R ? '#ffffff' : '#1c7ed6'; g.strokeStyle = ic;
         g.lineWidth = 1.8 * d; g.beginPath(); g.arc(h.x, h.y, 5.5 * d, -0.15 * Math.PI, 1.35 * Math.PI); g.stroke(); // (a turning arrow)
-        const ea = -0.15 * Math.PI, ex = h.x + 5.5 * d * Math.cos(ea), ey = h.y + 5.5 * d * Math.sin(ea); g.fillStyle = '#1c7ed6'; g.beginPath(); g.moveTo(ex + 3.2 * d, ey - 1.2 * d); g.lineTo(ex - 1.8 * d, ey - 3.6 * d); g.lineTo(ex - 0.6 * d, ey + 2.6 * d); g.closePath(); g.fill();
+        const ea = -0.15 * Math.PI, ex = h.x + 5.5 * d * Math.cos(ea), ey = h.y + 5.5 * d * Math.sin(ea); g.fillStyle = ic; g.beginPath(); g.moveTo(ex + 3.2 * d, ey - 1.2 * d); g.lineTo(ex - 1.8 * d, ey - 3.6 * d); g.lineTo(ex - 0.6 * d, ey + 2.6 * d); g.closePath(); g.fill();
+        if (R && drw.hDrag.ang != null) { const A = ((Math.round(drw.hDrag.ang * 10) / 10) % 360 + 540) % 360 - 180; drwHdlSay(g, d, h.x, h.y, `${Number.isInteger(A) ? A : A.toFixed(1)}°`); } // (the angle it is turned to: 0 level, 90 upright)
       }
       if (h.kind === 'tip') {
         if (T && T.at) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
@@ -3337,32 +3439,73 @@
         g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; const s = 8 * d; g.beginPath(); g.moveTo(at[0], at[1] - s); g.lineTo(at[0] + s, at[1]); g.lineTo(at[0], at[1] + s); g.lineTo(at[0] - s, at[1]); g.closePath(); g.fill(); g.stroke();
       }
     }
+    if (Z) { const h = H.find((x) => x.kind === 'sz' && x.k === Z.k); if (h) drwHdlSay(g, d, h.x, h.y, Math.abs(Z.v - 1) < 1e-3 && Z.S.f !== 'size' ? 'As the plan' : Z.S.f === 'size' ? `${(+Z.v).toFixed(1)} m wide` : `${Math.round(Z.v * 100)}%`); } // (its size now: of the plan's, or a photo's width)
     g.restore();
   }
   /** The handle under a finger (canvas pixels: a finger takes it from further), or null. */
   function drwHandleAt(e) {
-    const H = drw && drw.hdl; if (!H || !H.length) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d, R = (e.pointerType === 'mouse' ? 13 : 22) * d;
-    let best = null; for (const h of H) { const dd = Math.hypot(h.x - x, h.y - y); if (dd < R && (!best || dd < best.dd)) best = { ...h, dd }; } return best;
+    const H = drw && drw.hdl; if (!H || !H.length) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d, mouse = e.pointerType === 'mouse';
+    let best = null; for (const h of H) { const R = (mouse ? (h.kind === 'sz' ? 9 : 13) : 22) * d, dd = Math.hypot(h.x - x, h.y - y); if (dd < R && (!best || dd < best.dd)) best = { ...h, dd }; } return best;
   }
-  /** A handle pressed: its item lifted off the plan (drawn turned while the handle is held). */
+  /* (beta 7.21, editing aids) On a computer the pointer says what a press there does (in Edit): a corner's resize arrows, the round handle's grab, a move cross over what is
+     selected or over an item a press drags, a hand over a point; else the plan's own (a press pans; Add text's cross while adding). */
+  let drwHoverQ = 0;
+  function drwHover(e) {
+    if (!drw) return; drw.hov = { clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' }; if (drwHoverQ) return;
+    drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
+      if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
+        const h = drwHandleAt(E); if (h) { if (h.kind === 'sz') { const F = drw.hdlF, vx = F ? h.x - F.cx : 1, vy = F ? h.y - F.cy : 1; c = vx * vy > 0 ? 'nwse-resize' : 'nesw-resize'; } else c = 'grab'; }
+        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; }
+      }
+      if (cv.style.cursor !== c) cv.style.cursor = c; });
+  }
+  /** (beta 7.21, editing aids) What an item's corners size, and its size now: a note's own (a photo's width in metres, a text's height), else a symbol's scale, else its text's
+   *  height (as Size − / + and Text − / + keep them); null: none (a line, a pole's photo). */
+  const drwSzOf = (m) => {
+    if (!m || m.kind === 'cableline' || m.kind === 'messenger' || m.kind === 'photo') return null;
+    if (isNote(m)) { const n = noteNow(m); if (!n) return null; return n.kind === 'photo' ? { f: 'size', v: +n.size || +m.box[2] || +plStyle().photo.size || 18, lo: 1, hi: 200, steps: [] } : { f: 'h', v: +n.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; }
+    const C = canOf(m), st = drwStyNow(m); if (C.scale) return { f: 'scale', v: +st.scale || 1, lo: S_STEPS[0], hi: S_STEPS[S_STEPS.length - 1], steps: S_STEPS }; if (C.text) return { f: 'h', v: +st.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; return null; };
+  /** Where an item is sized about, as the plan shown made it (as drwMvShowPins and drwNoteLift size it, so that letting go does not move it): its turn's pivot, else a note's
+   *  place, an attachment's pole, a closure's bubble's closure, else its middle. */
+  const drwSzPiv = (m, i) => { const PL = drw.ph && drw.ph.plan, L = PL && PL.lifted ? PL.lifted.get(i) : null; if (L && L.xf && L.xf.piv) return L.xf.piv.slice();
+    if (isNote(m)) { const n0 = noteMade(m); return n0 ? [+n0.at[0], +n0.at[1]] : [m.box[0], m.box[1]]; } const C = canOf(m); return C.about ? C.about.slice() : m.kind === 'closurelabel' && C.scale ? m.anchor.slice() : [m.box[0], m.box[1]]; };
+  /** A handle pressed: its item lifted off the plan (drawn turned or sized while the handle is held). */
   function drwHandleGrab(h, e) {
     const m = mvById(h.id), i = mvIx(h.id), PL = drw.ph && drw.ph.plan; if (!m || i == null || !PL) return null;
     const L = PL.lifted.get(i); drwPlanLift(PL, i, L ? L.off : [0, 0], L ? L.xf : null);
     if (h.kind === 'rot') { const pn = drwPivNow(m, i), f = drwEN(e); return { kind: 'rot', id: h.id, i, piv: drwPivMade(m), pn, a0: Math.atan2(f[1] - pn[1], f[0] - pn[0]) * 180 / Math.PI, base: drwAngNow(m), x0: e.clientX, y0: e.clientY }; }
+    if (h.kind === 'sz') { const S = drwSzOf(m); if (!S) return null; const p = drwSzPiv(m, i), L2 = PL.lifted.get(i), o = L2 ? drwMvOff(i, L2) : [0, 0], pv = [p[0] + o[0], p[1] + o[1]], f = drwEN(e), d0 = Math.hypot(f[0] - pv[0], f[1] - pv[1]); if (!(d0 > 1e-6)) return null;
+      return { kind: 'sz', id: h.id, i, k: h.k, piv: p, pv, d0, S, x0: e.clientX, y0: e.clientY }; } // ((beta 7.21, editing aids) a corner: how far from where it is sized about)
     return { kind: 'tip', id: h.id, i, x0: e.clientX, y0: e.clientY };
   }
-  /** A handle dragged: the item turned by the finger about its pivot (snapped to 15° within 3°), or its arrow's tip slid along its span. */
+  /** A handle dragged: the item turned by the finger about its pivot ((beta 7.21, editing aids) snapped to 0°, 45°, 90°… within 5°, whole degrees between; Shift: free),
+   *  sized by its corner (as far from where it is sized about as the corner now is; snapped to the toolbar's steps within 4%), or its arrow's tip slid along its span. */
   function drwHandleMove(hD, e) {
     const f = drwEN(e), m = mvById(hD.id); if (!m) return;
-    if (hD.kind === 'rot') { let da = ((Math.atan2(f[1] - hD.pn[1], f[0] - hD.pn[0]) * 180 / Math.PI - hD.a0 + 540) % 360) - 180, ang = hD.base + da; const s = Math.round(ang / 15) * 15; if (Math.abs(ang - s) < 3) ang = s; da = ang - hD.base;
+    if (hD.kind === 'rot') { let da = ((Math.atan2(f[1] - hD.pn[1], f[0] - hD.pn[0]) * 180 / Math.PI - hD.a0 + 540) % 360) - 180, ang = hD.base + da;
+      if (!e.shiftKey) { const s = Math.round(ang / 45) * 45; ang = Math.abs(ang - s) <= 5 ? s : Math.round(ang); } da = ang - hD.base;
       const X = (drw.ph.plan.lifted.get(hD.i) || {}).xf; drw.hDrag = { kind: 'rot', id: hD.id, i: hD.i, piv: X && X.piv ? X.piv : hD.piv, da, ang }; return; }
+    if (hD.kind === 'sz') { const S = hD.S, dd = Math.hypot(f[0] - hD.pv[0], f[1] - hD.pv[1]); let v = Math.max(S.lo, Math.min(S.hi, S.v * dd / hD.d0)); const st = S.steps.find((x) => Math.abs(v / x - 1) < 0.04);
+      v = st != null ? st : S.f === 'size' ? +v.toFixed(1) : +v.toFixed(2); drw.hDrag = { kind: 'sz', id: hD.id, i: hD.i, k: hD.k, piv: hD.piv, v, f: v / S.v, S }; return; }
     const Q = drwSpanProj(m, f); if (Q) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p };
   }
-  /** A handle let go: the turn kept (as Turn on the toolbar), or the arrow's tip (pins[id].tip). */
+  /** A handle let go: the turn kept (as Turn on the toolbar), the size ((beta 7.21) as Size − / + keeps it), or the arrow's tip (pins[id].tip). */
   function drwHandleDrop(hD) {
     const H = drw.hDrag, m = mvById(hD.id); drw.hDrag = null; if (!m || !H) { drawDrawing(); return; }
     if (hD.kind === 'rot') { drwRotSet([m], () => H.ang, 'turned'); return; }
+    if (hD.kind === 'sz') { drwSizeSet(m, H.v); return; }
     if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else drawDrawing();
+  }
+  /** (beta 7.21, editing aids) An item's size set by its corners (v: its size as drwSzOf says it): kept as the toolbar keeps it (Size − / +: job.style scale; Text − / +:
+   *  its h; This one or All like it; a note: its own h or size), one Undo step. */
+  function drwSizeSet(m, v) {
+    const S = drwSzOf(m); if (!drw || !S || !(v > 0) || Math.abs(v - S.v) < 1e-3) { if (drw) drawDrawing(); return; }
+    const proj = drw.project, m0 = pmeta(proj), all = !!drw.tbAll;
+    if (isNote(m)) { const NT = notesOf(m0).map((x) => ({ ...x })), n = NT.find((x) => `note:${x.id}` === m.id); if (!n) { drawDrawing(); return; } if (S.f === 'size') n.size = +(+v).toFixed(2); else if (Math.abs(v - 1) < 1e-3) delete n.h; else n.h = v;
+      drwUndoPush('resized'); LOG.info('draw.tools.size', { f: S.f, v, note: true }); drwKeep({ ...m0, drwNotes: NT }); return; }
+    const St = { ...(m0.mvStyle || {}) }, Sk = { ...(m0.mvKind || {}) }, key = all ? m.kind : m.id, B = all ? Sk : St, o = { ...(B[key] || {}) }, inh = all ? {} : (m0.mvKind || {})[m.kind] || {};
+    if (Math.abs(v - 1) < 1e-3 && inh[S.f] == null) delete o[S.f]; else o[S.f] = v; if (Object.keys(o).length) B[key] = o; else delete B[key];
+    drwUndoPush('resized'); LOG.info('draw.tools.size', { f: S.f, v, all }); drwKeep({ ...m0, mvStyle: St, mvKind: Sk });
   }
   /** (beta 7.11, Drawing tools) The project's tools kept anew (nm: its pmeta() with them): saved, the grid kept from the first change by hand, the items drawn as
    *  changed until the plan made with them comes (made again in 250 ms), the information line, the toolbar and the chip. */
@@ -3507,7 +3650,7 @@
   const TB_COLS = [[0, 'As the plan'], [1, 'Red'], [2, 'Yellow'], [3, 'Green'], [4, 'Cyan'], [5, 'Blue'], [6, 'Magenta'], [7, 'Black (white in CAD)'], [8, 'Grey']];
   function drwTbRender() {
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
-    if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } $('drawWrap').classList.remove('tbtop'); return; }
+    if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
     const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead') };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
@@ -3515,13 +3658,12 @@
     { const db = tb.querySelector('[data-a="del"]'), t = vis.del ? delSay(L) : 'Delete'; if (db.title !== t) { db.title = t; db.setAttribute('aria-label', t); } }
     const RP = L.map(drwRiserRec); vis.riserdet = RP.length > 0 && RP.every(Boolean); // ((stage 11, riser detail) riser poles only: where each one's detail goes)
     { const HM = M.mvHide || {}, sh = L.every((m) => HM[m.id]), hb = tb.querySelector('[data-a="hide"]'); vis.hide = L.every(canHide); // ((beta 7.20, Drawing) Hide, or Show on what is hidden (Show hidden)
-      hb.classList.toggle('lo', !sh); if (sh && vis.hide) vis.del = false; // (a phone: Hide under More with the tools used less; on what is hidden, Show in Delete's place, on the bar)
+      if (sh && vis.hide) vis.del = false; // (on what is hidden, Show in Delete's place, on the bar)
       if (vis.hide && hb.dataset.s !== (sh ? 'show' : 'hide')) { hb.dataset.s = sh ? 'show' : 'hide'; hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); hb.querySelector('span').textContent = sh ? 'Show' : 'Hide';
         const t = sh ? 'Show: on the plan, its DXF and PDF again' : 'Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)'; hb.title = t; hb.setAttribute('aria-label', sh ? 'Show again' : 'Hide'); } }
     vis.riserkind = vis.riserdet && RP.every((p) => riserShow(p) !== 'none'); // ((beta 7.20, riser detail) its riser proposed or existing: a detail drawn)
-    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-']; vis.sep1 = vis['h-'] || vis.color || vis.text || vis['lw-']; vis.sep2 = vis['rot-']; vis.sep3 = vis['s-']; vis.sep4 = vis.status || vis.callout || vis.lead || vis.riserdet || vis.riserkind; vis.sep5 = true;
+    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
-    const xb = tb.querySelector('[data-a="xtra"]'); xb.hidden = ![...tb.querySelectorAll('.lo')].some((b) => !b.hidden); tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX)); // ((beta 7.12) a phone: the tools used less under More)
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore);
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
@@ -3534,29 +3676,91 @@
     { const rk = vis.riserkind ? [...new Set(RP.map((p) => (riserOk(p.riserDet) || {}).kind || 'proposed'))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail))
     seg('scope', drw.tbAll ? 'kind' : 'one');
     const ab = tb.querySelector('[data-a="auto"]'); ab.disabled = !L.some((m) => drwHandOf(m, M)) && !(drw.tbAll && L.some((m) => (M.mvKind || {})[m.kind]));
-    $('drawTbN').textContent = L.length > 1 ? `${L.length} selected` : ''; $('drawTbN').hidden = L.length < 2;
-    tb.hidden = false; drwTbOv(); drwTbPlace();
+    drwTbName(L); tb.hidden = false; drwTbArrange(L, vis); drwTbPlace(); // ((beta 7.21, editing aids) named in plain words; its main tools on the bar, the rest under More)
   }
-  /* (beta 7.14, View / Edit) A phone 360-400 px wide: the toolbar on one line (the owner's phones; 7.12 fitted a label's at 412 px, wider phones as before):
-     what does not fit waits under More too (class ov), the least used first: the line weight, the turn (its round handle turns it too), the size, the font
-     size, Delete, Edit text, Colour; More shows them all, as it shows the tools used less. */
-  const TB_OV = [['lw-', 'lw+'], ['rot+', 'rot-'], ['s-', 's+'], ['h-', 'h+'], ['del'], ['hide'], ['text'], ['color']]; // ((beta 7.20, Drawing) Hide)
-  function drwTbOv() {
-    const tb = $('drawTb'); if (!tb || tb.hidden) return; tb.querySelectorAll('.ov').forEach((b) => b.classList.remove('ov')); if (!matchMedia('(max-width:400px)').matches || tb.classList.contains('xopen')) return;
-    const xb = tb.querySelector('[data-a="xtra"]'), one = () => { const B = [...tb.children].filter((c) => c.offsetWidth && c.offsetHeight && c.id !== 'drawTbPal'); return B.length < 2 || Math.max(...B.map((c) => c.offsetTop)) - Math.min(...B.map((c) => c.offsetTop)) < 8; };
-    for (const G of TB_OV) { if (one()) break; const L = G.map((a) => tb.querySelector(`[data-a="${a}"]`)).filter((b) => b && !b.hidden && b.offsetWidth); if (!L.length) continue; L.forEach((b) => b.classList.add('ov')); if (xb.hidden) xb.hidden = false; }
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way.. helping non technical people understand it even better"
+     (beta 7.20's bar: up to 20 buttons in one row). The bar names what is selected in plain words ("Pole CC-9003 · its details", "Cable label · PROPOSED 12C …",
+     "Riser detail · pole CC-9009", "Your text"), then its main tools, chosen by its kind, most used first (TB_ORDER: Edit text, its one size (a symbol's Size, else
+     Text size, else a line's weight), Colour, Turn, Hide, Delete; on what is hidden Show first), as many as fit the bar (a computer: 6), a pair (Text − / Text +) as one
+     tool with one caption; More ▾ holds the rest in plain-worded groups (index.html #drawTbMore: Apply to, Text, Size and line, Colour, Turn, Label, Draw order,
+     Existing or proposed, Riser detail, Riser, Hide or delete, Automatic, Select), Done ends it. Each tool is the same button as before (its data-a, its state, what
+     it does), moved between the bar and its group of More; the right-click menu lists them in the bar's order, then More's groups. */
+  const TB_MAIN = { text: ['text'], hsz: ['h-', 'h+'], ssz: ['s-', 's+'], lw: ['lw-', 'lw+'], color: ['color'], turn: ['rot+', 'rot-'], hide: ['hide'], del: ['del'] };
+  const TB_PAIR = { hsz: 'Text size', ssz: 'Size', lw: 'Line', turn: 'Turn' };
+  let tbHome = null; // (each tool's place in its group of More: its box and its order there)
+  /** The tools the bar shows for what is selected (vis: the tools it can take), most used first; at most n of them (one size: a text's when all of it is text, else a
+   *  symbol's, else a line's weight). */
+  function drwTbMainOf(L, vis, n) {
+    const HM = pmeta(drw.project).mvHide || {}, sh = vis.hide && L.every((m) => HM[m.id]), own = L.every(isNote); // (a text of your own: its text's size, and Delete before Hide)
+    const sz = vis['h-'] && L.every((m) => (isNote(m) ? canText(m) : !canOf(m).scale)) ? 'hsz' : vis['s-'] ? 'ssz' : vis['h-'] ? 'hsz' : vis['lw-'] ? 'lw' : null;
+    return (sh ? ['hide', 'text', sz, 'color', 'turn', 'del'] : own ? ['text', sz, 'color', 'turn', 'del', 'hide'] : ['text', sz, 'color', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
   }
-  window.addEventListener('resize', () => { if (drw && !$('drawTb').hidden) { drwTbOv(); drwTbPlace(); } }); // (a phone turned: as wide as it is now)
-  /** Where the toolbar goes: at the top of the plan, at its bottom (above the information line, clear of the round tools) while the selection is under it. */
+  /** Each tool to the bar (K: the keys of TB_MAIN shown there, in order) or back to its group of More; a pair in its box with its one caption. */
+  function drwTbPut(K) {
+    const tb = $('drawTb'), main = $('drawTbMain'), el = (a) => tb.querySelector(`[data-a="${a}"]`);
+    if (!tbHome) { tbHome = new Map(); tb.querySelectorAll('#drawTbMore .drwtbgb').forEach((box) => [...box.children].forEach((c, k) => tbHome.set(c, { box, k }))); }
+    const want = []; for (const k of K) { const B = TB_MAIN[k].map(el); if (B.length === 1) want.push(B[0]); else { let p = main.querySelector(`.drwtbpair[data-k="${k}"]`); if (!p) { p = document.createElement('span'); p.className = 'drwtbpair'; p.dataset.k = k; const i = document.createElement('i'); i.setAttribute('aria-hidden', 'true'); i.textContent = TB_PAIR[k]; p.appendChild(i); } B.forEach((b) => { if (b.parentElement !== p) p.insertBefore(b, p.querySelector('i')); }); want.push(p); } }
+    for (const c of [...main.children]) if (!want.includes(c)) { if (c.classList.contains('drwtbpair')) { [...c.querySelectorAll('[data-a]')].forEach((b) => drwTbHome(b)); c.remove(); } else drwTbHome(c); }
+    want.forEach((c, k) => { if (main.children[k] !== c) main.insertBefore(c, main.children[k] || null); });
+  }
+  /** A tool back in its group of More, in its place there. */
+  function drwTbHome(b) { const H = tbHome && tbHome.get(b); if (!H || b.parentElement === H.box) return; const after = [...H.box.children].find((c) => (tbHome.get(c) || { k: -1 }).k > H.k); H.box.insertBefore(b, after || null); }
+  /** The bar arranged for what is selected: its main tools (as many as fit on one line), More shown while it holds a tool, its groups with nothing to offer put away. */
+  function drwTbArrange(L, vis) {
+    const tb = $('drawTb'), xb = tb.querySelector('[data-a="xtra"]'), dn = tb.querySelector('[data-a="done"]'), main = $('drawTbMain');
+    const more = () => { $('drawTbMore').querySelectorAll('.drwtbg').forEach((g) => { g.hidden = ![...g.querySelectorAll('.drwtbgb > [data-a]')].some((b) => !b.hidden); }); xb.hidden = !$('drawTbMore').querySelector('.drwtbgb > [data-a]:not([hidden])'); };
+    const one = () => { const T = [main, xb.hidden ? null : xb, dn].filter(Boolean).map((e) => e.getBoundingClientRect()); return Math.max(...T.map((r) => r.top)) - Math.min(...T.map((r) => r.top)) < 8 && Math.max(...T.map((r) => r.right)) <= tb.getBoundingClientRect().right + 1; };
+    let K = drwTbMainOf(L, vis, 6); drwTbPut(K); more();
+    while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
+    if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
+    tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
+  }
+  /** What is selected, named in plain words: [what it is, of what] ("Pole CC-9003", "its details"; "Cable label", its words; "Riser detail", "pole CC-9009"). */
+  function drwPlainName(m) {
+    if (isNote(m)) { const n = noteNow(m); return n && n.kind === 'photo' ? ['Your photo', 'added on the plan'] : ['Your text', ((n && n.lines) || []).map((x) => String(x == null ? '' : x)).find((x) => x.trim()) || '']; }
+    const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, id = q ? q.p.poleId || elemOf(q.p) : '', pt = q ? (q.el === 'Pole' ? `Pole ${id}` : `${q.el || elemOf(q.p)} ${id}`.trim()) : '', low = pt.replace(/^Pole /, 'pole ');
+    const T0 = (pmeta(drw.project).mvText || {})[m.id] || m.text, t1 = Array.isArray(T0) ? String(T0.map((x) => String(x == null ? '' : x)).find((x) => x.trim()) || '').trim() : '';
+    const ends = (L) => (Array.isArray(L) ? L.map((x) => { const r = drwEdById(String(x)); return r ? r.p.poleId || elemOf(r.p) : String(x); }).join(' – ') : '');
+    switch (m.kind) {
+      case 'pole': case 'site': return [pt || (m.kind === 'site' ? 'Site' : 'Pole'), ''];
+      case 'number': return [pt || 'Pole number', pt ? 'its number' : m.seq || ''];
+      case 'details': return [pt || 'Pole details', pt ? 'its details' : ''];
+      case 'photo': return [pt || 'Photo', pt ? 'its photo' : ''];
+      case 'sitedetails': return [pt || 'Site', 'its details'];
+      case 'sitename': return [pt || 'Site', 'its name'];
+      case 'cable': return ['Cable label', t1 || m.name || ''];
+      case 'span': return ['Span length', [t1, ends(m.span)].filter(Boolean).join(' · ')];
+      case 'cablename': return ['Cable name', t1 || m.name || ''];
+      case 'cableline': return ['Cable', ends(String(m.id).replace(/^cableline:/, '').split('|'))];
+      case 'landmark': return ['Landmark', m.name || t1];
+      case 'road': return ['Street name', m.name || t1];
+      case 'riserlbl': return ['Riser detail label', [low, ((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || '').toLowerCase()].filter(Boolean).join(' · ')];
+      default: { const nm = (MV_NOUN[m.kind] || [m.kind || 'item'])[0]; return [nm.charAt(0).toUpperCase() + nm.slice(1), low || m.name || t1]; }
+    }
+  }
+  /** The bar's name of what is selected (several: how many and of what). */
+  function drwTbName(L) {
+    const N = $('drawTbN'); if (!N) return; let t = '', u = '';
+    if (L.length === 1) [t, u] = drwPlainName(L[0]);
+    else { const C = new Map(); for (const m of L) { const k = isNote(m) ? (canText(m) ? 'note' : 'notephoto') : m.kind; C.set(k, (C.get(k) || 0) + 1); } t = `${L.length} selected`; u = `${[...C].slice(0, 3).map(([k, n]) => `${n} ${(MV_NOUN[k] || ['item', 'items'])[n === 1 ? 0 : 1]}`).join(', ')}${C.size > 3 ? '…' : ''}`; }
+    const b = N.querySelector('b'), sm = N.querySelector('small'), all = u ? `${t} · ${u}` : t; if (b.textContent !== t) b.textContent = t; if (sm.textContent !== u) sm.textContent = u; if (N.title !== all) N.title = all;
+  }
+  window.addEventListener('resize', () => { if (drw && !$('drawTb').hidden) drwTbRender(); }); // (a phone turned: the bar's tools as many as fit now)
+  /** Where the toolbar goes: at the top of the plan, at its bottom (above the information line, clear of the round tools) while the selection is under it.
+   *  ((beta 7.21, editing aids) a phone: at the bottom by the thumb, at the top while the selection is under it; it does not jump while something is dragged; More
+   *  opens toward the middle of the plan, as tall as the room there.) */
   function drwTbPlace() {
     const tb = $('drawTb'); if (!tb || tb.hidden || !drw || !drw.view) return; const wr = $('drawWrap').getBoundingClientRect(), cr = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = drw.view.sc;
     let y0 = Infinity, y1 = -Infinity; for (const id of drwSels()) { const m = mvById(id), i = mvIx(id); if (!m) continue; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2, [, py] = drwPx([B[0], B[1]]), c = cr.top - wr.top + py / d; y0 = Math.min(y0, c - ey * sc / d - 6); y1 = Math.max(y1, c + ey * sc / d + 6); }
     const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawInfo'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
-    let at = drw.tbAt === 'bot' ? 'bot' : 'top', p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
-    if (over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
+    const pref = matchMedia('(max-width:699px)').matches ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
+    let at = held && drw.tbAt ? drw.tbAt : pref, p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
+    if (!held && over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
     drw.tbAt = p.at; const T = `${Math.round(p.y)}px`, Hh = `${Math.round(p.y + p.h)}px`, wr2 = $('drawWrap'); if (tb.style.top !== T) tb.style.top = T; // (written only when it changes: drawn at every move of a pan)
     if (wr2.classList.contains('tbtop') !== (p.at === 'top')) wr2.classList.toggle('tbtop', p.at === 'top'); if (wr2.style.getPropertyValue('--tbh') !== Hh) wr2.style.setProperty('--tbh', Hh); // (the chips at the upper right below it)
+    { const mh = `${Math.max(120, Math.round(p.at === 'top' ? wr.height - p.y - p.h - 18 : p.y - 18))}px`; if (tb.style.getPropertyValue('--tbmh') !== mh) tb.style.setProperty('--tbmh', mh); } // ((beta 7.21) More as tall as the room toward the middle)
   }
+
   /** The colour palette (the plan's colours as the PDF prints them; As the plan: its own), opened under the toolbar (above it at the bottom). */
   function drwTbPal(open) {
     const P = $('drawTbPal'), b = $('drawTb').querySelector('[data-a="color"]'); if (!P) return;
@@ -3566,9 +3770,11 @@
   /** A tool of the toolbar used (a: its data-a; v: a choice's data-v). */
   function drwTbAct(a, v) {
     const L = drw ? drwSels().map(mvById).filter(Boolean) : []; if (!L.length) return;
+    drwNudgeEnd(); // ((beta 7.21, editing aids) the arrow keys' nudge kept first, its own Undo step)
     if (a === 'done') { drwSelClear(); return; }
+    if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbPal(false); drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away; (beta 7.21, editing aids) More, everywhere)
+    if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
-    if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away)
     if (a === 'text') { drwTxtEdit(L[0]); return; }
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
     if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
@@ -3603,13 +3809,13 @@
     const hr = () => { if (M.lastElementChild && M.lastElementChild.tagName !== 'HR') M.appendChild(document.createElement('hr')); };
     if (!at) {
       if (tb.hidden) return false;
-      for (const el of tb.children) {
+      const secs = [[...$('drawTbMain').querySelectorAll('[data-a]')], ...[...$('drawTbMore').querySelectorAll('.drwtbg')].map((g) => [...g.querySelectorAll('.drwtbgb > [data-a]')])]; // ((beta 7.21, editing aids) the bar's tools, then each group of More, a line between)
+      for (const sec of secs) { hr(); for (const el of sec) {
         const a = el.dataset.a; if (!a || CTX_SKIP.has(a) || el.hidden) continue;
-        if (el.classList.contains('drwtbsep')) { hr(); continue; }
         if (el.classList.contains('drwtbseg')) { el.querySelectorAll('button').forEach((b) => item({ a, v: b.dataset.v, role: 'menuitemradio', checked: b.getAttribute('aria-pressed') === 'true', title: b.title, ico: b.querySelector('svg.dpi'), cap: cap(b), go: () => drwCtxDo(a, b.dataset.v) })); continue; } // (Existing / Proposed, Arrow / Bubble)
         if (a === 'color') { const b = item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: $('drawTbSw'), cap: cap(el), go: (bb) => drwCtxPal(bb) }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); continue; } // (its colours under it)
         const pr = el.getAttribute('aria-pressed'); item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), disabled: el.disabled, role: pr != null ? 'menuitemcheckbox' : 'menuitem', checked: pr != null ? pr === 'true' : null, go: () => drwCtxDo(a) });
-      }
+      } }
     } else { const t = $('drawIcons').querySelector('[data-a="addtext"]'); item({ a: 'addtext', title: 'Add text here: type it, it goes where you clicked', label: 'Add text here', ico: t.querySelector('svg.dpi'), cap: 'Add text here', go: () => { drwCtxClose(); if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); if (drw.add) drwAddAt(at); } }); }
     while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove();
     if (!M.childElementCount) return false;
@@ -4028,10 +4234,52 @@
     if (m === 'edit' && drw.mode !== 'edit' && !permGate('edit', why || 'button')) { drwIcoRender(); return; } // (beta 7.16, Permissions) Edit (the switch, E, the right-click menu's Edit this, a test's hook)
     if (drw.mode === m) { if (m === 'edit' && drw.add) drwAddEnd(); drwIcoRender(); return; } // (Edit pressed again while adding a text or a photo: back to selecting, as Select did)
     drw.mode = m; LOG.info('draw.mode', { mode: m, why: why || 'button' });
-    if (m === 'view') { drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
+    if (m === 'edit' && !S.drwGuideOff && !drw.guideSaid && (why || 'button') === 'button') { drw.guideSaid = true; drwGuideOpen(0, 'edit'); } // ((beta 7.21, editing aids) the first time: how to edit the plan, in three steps
+    if (m === 'view') { drwNudgeEnd(); drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
     else drwModeSay(null);
     drwIcoRender(); drwPlanUi(); drwPhHint(); drwTbRender(); drawDrawing();
   }
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way.. helping non technical people understand it even better".
+     The first time Edit is turned on (on this phone or computer), a guide of three steps over the screen (DRW_GUIDE, a picture each): select; drag, size by a corner,
+     turn by the round handle; Undo and the list of changes. Next / Back (the arrow keys too), Got it at the end (seen: not shown again), Don't show again at any step
+     (S.drwGuideOff), ✕ or Esc (shown again the next time Edit is turned on, on another visit). On the switch's Edit (the way a person new to it turns it on; not E, the
+     right-click menu's Edit this, ✎ Edit route or a test's hook, which go straight to work); the Tutorial's Drawing topic opens it again (Show the guide). */
+  const GPIC = (b) => `<svg viewBox="0 0 300 132" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">${b}</svg>`;
+  const GBOX = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#fff" stroke-width="4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#1c7ed6" stroke-width="1.8"/>${[[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => `<rect x="${a - 4.5}" y="${b - 4.5}" width="9" height="9" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/>`).join('')}`;
+  const GLBL = (x, y) => `<text x="${x}" y="${y}" font-weight="700" font-size="13" fill="#111">CC-9003</text><text x="${x}" y="${y + 15}" font-size="11" fill="#111">CA 8-10</text>`;
+  const GPOLE = '<path d="M14 108H286" stroke="#e03131" stroke-width="2" stroke-dasharray="9 6"/><circle cx="74" cy="108" r="6" fill="#fbfbf8" stroke="#111" stroke-width="1.6"/><path d="M68 108h12M74 102v12" stroke="#111" stroke-width="1.4"/><circle cx="226" cy="108" r="6" fill="#fbfbf8" stroke="#111" stroke-width="1.6"/><path d="M220 108h12M226 102v12" stroke="#111" stroke-width="1.4"/>';
+  const DRW_GUIDE = [
+    { t: 'Tap to select', x: 'Tap anything on the plan (a label, a number, a pole, a photo) to select it. A blue box goes round it, and the bar names it with its main tools; More ▾ has the rest.',
+      pic: GPIC(`${GPOLE}${GLBL(96, 56)}${GBOX(90, 40, 74, 38)}<circle cx="140" cy="62" r="15" fill="#1c7ed6" opacity=".18"/><path d="M136 56l13 8.5-5.6 1.4 3.1 6.4-2.5 1.2-3.1-6.4-4.9 4z" fill="#132033" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><path d="M90 30h-4M168 30h4" stroke="none"/>`) },
+    { t: 'Drag it, size it, turn it', x: 'Drag it to move it: a pink line shows when it lines up with what is near (rest a moment and it snaps to it; Alt on a computer drags it free). Pull a corner to make it bigger or smaller. Turn it with the round handle above it: it stops at level, upright and 45°.',
+      pic: GPIC(`${GPOLE}<rect x="36" y="30" width="62" height="32" fill="none" stroke="#868e96" stroke-width="1.2" stroke-dasharray="4 3"/><path d="M102 50h34m-6-5 6 5-6 5" fill="none" stroke="#1c7ed6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M146 22V96" stroke="#e64980" stroke-width="1.3"/>${GLBL(152, 54)}${GBOX(146, 38, 74, 38)}<path d="M226 82l10 10m0-7v7h-7" fill="none" stroke="#1c7ed6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M183 38V24" stroke="#1c7ed6" stroke-width="1.6"/><circle cx="183" cy="16" r="9" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/><path d="M187.4 14.2a4.6 4.6 0 1 0 .3 3.6" fill="none" stroke="#1c7ed6" stroke-width="1.6" stroke-linecap="round"/><path d="M188.5 10.8v3.6h-3.6" fill="none" stroke="#1c7ed6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="200" y="20" font-size="11" font-weight="700" fill="#1c7ed6">45°</text>`) },
+    { t: 'Undo, and your changes', x: '↶ Undo takes back the last change, one step at a time (Ctrl + Z on a computer). The chip at the top lists every change you made, in plain words: tap one to see it, or put it back to automatic.',
+      pic: GPIC(`<rect x="34" y="34" width="74" height="64" rx="14" fill="#fff" stroke="#d2d9e4" stroke-width="1.5"/><path d="M56 60h20a11 11 0 0 1 0 22H65M56 60l8-8M56 60l8 8" fill="none" stroke="#132033" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><text x="71" y="94" font-size="11" font-weight="700" fill="#132033" text-anchor="middle">Undo</text><rect x="128" y="48" width="146" height="34" rx="17" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/><path d="M146 57v16M138 65h16M146 57l-2.6 2.6M146 57l2.6 2.6M146 73l-2.6-2.6M146 73l2.6-2.6M138 65l2.6-2.6M138 65l2.6 2.6M154 65l-2.6-2.6M154 65l-2.6 2.6" fill="none" stroke="#0b3d70" stroke-width="1.5" stroke-linecap="round"/><text x="162" y="70" font-size="13" font-weight="700" fill="#0b3d70">2 moved · 3 changed</text>`) },
+  ];
+  let drwGuideK = 0, drwGuideFrom = null;
+  /** The guide opened at step k (from: what opened it, for the log: edit, tutorial). */
+  function drwGuideOpen(k, from) {
+    const B = $('drawGuide'); if (!B) return; drwGuideK = Math.max(0, Math.min(DRW_GUIDE.length - 1, k || 0)); drwGuideFrom = from || 'edit'; drwCtxClose();
+    B.hidden = false; drwGuideRender(); LOG.info('draw.guide', { from: drwGuideFrom }); const n = B.querySelector('[data-g="next"]'); if (n) n.focus({ preventScroll: true });
+  }
+  /** Its step shown: the picture, "1 of 3", the words, the dots, Back while not the first, Got it on the last. */
+  function drwGuideRender() {
+    const G = DRW_GUIDE[drwGuideK], n = DRW_GUIDE.length; $('drawGuidePic').innerHTML = G.pic; $('drawGuideN').textContent = `${drwGuideK + 1} of ${n}`; $('drawGuideT').textContent = G.t; $('drawGuideX').textContent = G.x;
+    $('drawGuideDots').innerHTML = DRW_GUIDE.map((x, k) => `<i${k === drwGuideK ? ' class="on"' : ''}></i>`).join('');
+    const B = $('drawGuide'), bk = B.querySelector('[data-g="back"]'), nx = B.querySelector('[data-g="next"]'); bk.hidden = drwGuideK === 0; nx.textContent = drwGuideK === n - 1 ? 'Got it' : 'Next';
+    if (!B.contains(document.activeElement) || document.activeElement.hidden) nx.focus({ preventScroll: true }); // (the keys stay with it when Back goes)
+  }
+  /** The guide put away (how: done, off, close): done (Got it) or off (Don't show again): not shown by itself again. */
+  function drwGuideClose(how) {
+    const B = $('drawGuide'); if (!B || B.hidden) return false; B.hidden = true; $('drawGuidePic').innerHTML = '';
+    if (how === 'done' || how === 'off') { S.drwGuideOff = true; persist(); } LOG.info('draw.guide.end', { how, step: drwGuideK + 1, from: drwGuideFrom }); return true;
+  }
+  $('drawGuide').addEventListener('click', (e) => { const b = e.target.closest('button[data-g]'); if (!b) { if (e.target === $('drawGuide')) drwGuideClose('close'); return; } e.preventDefault(); const g = b.dataset.g;
+    if (g === 'close') drwGuideClose('close'); else if (g === 'off') drwGuideClose('off'); else if (g === 'back') { drwGuideK = Math.max(0, drwGuideK - 1); drwGuideRender(); }
+    else if (g === 'next') { if (drwGuideK >= DRW_GUIDE.length - 1) drwGuideClose('done'); else { drwGuideK++; drwGuideRender(); } } });
+  document.addEventListener('keydown', (e) => { // (while it is open: Esc puts it away; ← →: Back, Next; before the plan's keys)
+    if ($('drawGuide').hidden) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drwGuideClose('close'); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); drwGuideK = Math.max(0, Math.min(DRW_GUIDE.length - 1, drwGuideK + (e.key === 'ArrowRight' ? 1 : -1))); drwGuideRender(); } }, true);
   /** Said by the switch, a moment, once a visit (Edit nudged with it); null: put away now. */
   function drwModeSay(t) {
     const P = $('drawModeSay'), E = $('drawModeEdit'); if (!P) return; clearTimeout(drwModeSayT);
@@ -4116,7 +4364,7 @@
   /** The chip (pl: the plan shown): in Edit, how many moved and changed. */
   function drwChgRender(pl) {
     const ch = $('drawChg'); if (!ch || !drw) return; const on = !!pl && drwEditing() && drwModeOn(); if (ch.hidden !== !on) ch.hidden = !on; if (!on) { drwChgOpen(false); return; }
-    const C = drwChgCount(drw.project), say = `Changed by hand on this plan: ${C.moved} moved, ${C.all} changed in all${C.all ? ' (the list: Show, Put back)' : ''}`;
+    const C = drwChgCount(drw.project), say = `Changed by hand on this plan: ${C.moved} moved, ${C.all} changed in all${C.all ? ' (the list of changes: show each, back to automatic)' : ''}`;
     $('drawChgN').textContent = String(C.moved); $('drawChgT').textContent = `moved · ${C.all} changed`; if (ch.title !== say) { ch.title = say; ch.setAttribute('aria-label', say); } ch.classList.toggle('none', !C.all);
     if (!$('drawChgBox').hidden) drwChgList();
   }
@@ -4127,16 +4375,29 @@
     if (!drw || !drwEditing()) return false; drwCtxClose(); drwIcoPop(null); drwTbPal(false); B.hidden = false; ch.setAttribute('aria-expanded', 'true'); drwChgList();
     LOG.info('draw.chg.list', { n: drwChgRows(drw.project).length }); const f = B.querySelector('.chgl button:not([disabled]), .chgf button, button'); if (f) f.focus({ preventScroll: true }); return true;
   }
+  /* (beta 7.21, editing aids) The chip's list, "Changes on this plan": its rows grouped in plain words (Moved, Turned, Resized, Colour and style, Text changed, Hidden,
+     Drawn over or under, Added by you, Changed in its record), each element once (in the first group it is in; what else was done said under its name); a row tapped
+     selects its element and shows it (as Show did); Back to automatic on each (one Undo step; a text or photo of yours: Remove), All back to automatic at its foot
+     (asked first). The foot keeps a place for what re-arranges the plan (drwChgSlotHtml: the layout lock's Re-arrange automatically, beta 7.21 fast edits). */
+  const CHG_GRP = [['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and style'], ['text', 'Text changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under'], ['added', 'Added by you'], ['rec', 'Changed in its record']];
+  /** The group a row goes in (m: the project's pmeta): its first change, a style split into its size (h, scale) and the rest. */
+  const drwChgGrp = (r, m) => { const sty = r.did.has('style') ? (r.of ? (m.mvKind || {})[r.of] : (m.mvStyle || {})[r.id]) || {} : {}, sz = 'h' in sty || 'scale' in sty;
+    if (r.did.has('moved') || r.rec.has('moved')) return 'moved'; if (r.did.has('turned')) return 'turned'; if (r.did.has('style')) return sz ? 'size' : 'style'; if (r.did.has('text') || r.rec.has('text')) return 'text';
+    if (r.did.has('hide')) return 'hide'; if (r.did.has('order')) return 'order'; if (r.did.has('added')) return 'added'; return 'rec'; };
+  /** What the foot of the list offers besides All back to automatic (a place kept for the layout lock's Re-arrange automatically: its buttons' HTML, data-c of its own). */
+  const drwChgSlotHtml = () => '';
   /** Its rows, as the plan's edits are now. */
   function drwChgList() {
-    const B = $('drawChgBox'); if (!B || B.hidden || !drw) return; const C = drwChgCount(drw.project), back = C.rows.some((r) => r.did.size && !r.note);
-    const btn = (c, id, t, lab, dis) => `<button type="button" data-c="${c}"${id ? ` data-id="${hEsc(id)}"` : ''} title="${hEsc(lab)}" aria-label="${hEsc(lab)}"${dis ? ' disabled' : ''}>${t}</button>`;
-    const rowH = (r) => { const nm = drwChgName(r), sh = r.of ? drwMvs().some((m) => m.kind === r.of && !m.hidden) : !!mvById(r.id);
-      return `<div class="chgr" data-id="${hEsc(r.id)}"><span><b>${hEsc(nm)}</b><small>${hEsc(drwChgWhat(r))}</small></span>${btn('show', r.id, 'Show', `Show ${nm}: selected, in view`, !sh)}${r.note ? btn('back', r.id, 'Remove', `Remove ${nm} (↶ Undo brings it back)`) : r.did.size ? btn('back', r.id, 'Put back', `Put back ${nm}: where and as the plan puts it (↶ Undo takes it back)`) : ''}</div>`; };
-    B.innerHTML = `<div class="chgh"><b id="drawChgH">Changed by hand</b><small>${C.moved} moved · ${C.all} changed</small><button type="button" data-c="close" aria-label="Close the list (Esc)" title="Close (Esc)">×</button></div>`
-      + (C.rows.length ? `<div class="chgl">${C.rows.map(rowH).join('')}</div>` : '<p class="none">Nothing changed by hand on this plan yet: what you move, turn, size, style, edit, leave off or add on it is listed here.</p>')
-      + (back ? `<div class="chgf">${btn('all', null, 'Put all back', 'Put all back: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)')}</div>` : '')
-      + (C.rows.some((r) => r.rec.size) ? '<p class="hint">In the record: the Drawing changed its record; ↶ Undo takes it back (while the app is open), Put back leaves it.</p>' : '');
+    const B = $('drawChgBox'); if (!B || B.hidden || !drw) return; const C = drwChgCount(drw.project), back = C.rows.some((r) => r.did.size && !r.note), m = pmeta(drw.project);
+    const btn = (c, id, t, lab, dis, cls) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-c="${c}"${id ? ` data-id="${hEsc(id)}"` : ''} title="${hEsc(lab)}" aria-label="${hEsc(lab)}"${dis ? ' disabled' : ''}>${t}</button>`;
+    const rowH = (r) => { const nm = drwChgName(r), sh = r.of ? drwMvs().some((q) => q.kind === r.of && !q.hidden) : !!mvById(r.id), what = drwChgWhat(r);
+      return `<div class="chgr" data-id="${hEsc(r.id)}"><button type="button" class="chgn" data-c="show" data-id="${hEsc(r.id)}" title="${hEsc(sh ? `Show ${nm}: selected, in view` : `${nm}: not on the plan shown`)}"${sh ? '' : ' disabled'}><b>${hEsc(nm)}</b><small>${hEsc(what)}</small></button>${r.note ? btn('back', r.id, 'Remove', `Remove ${nm} (↶ Undo brings it back)`) : r.did.size ? btn('back', r.id, 'Back to automatic', `Back to automatic: ${nm} where and as the plan puts it (↶ Undo takes it back)`) : ''}</div>`; };
+    const G = new Map(CHG_GRP.map(([k]) => [k, []])); for (const r of C.rows) G.get(drwChgGrp(r, m)).push(r);
+    const groups = CHG_GRP.filter(([k]) => G.get(k).length).map(([k, t]) => `<div class="chgg" data-g="${k}" role="group" aria-label="${hEsc(t)}"><h4>${hEsc(t)} <span>${G.get(k).length}</span></h4>${G.get(k).map(rowH).join('')}</div>`).join('');
+    B.innerHTML = `<div class="chgh"><b id="drawChgH">Changes on this plan</b><small>${C.moved} moved · ${C.all} changed</small><button type="button" data-c="close" aria-label="Close the list (Esc)" title="Close (Esc)">×</button></div>`
+      + (C.rows.length ? `<div class="chgl">${groups}</div>` : '<p class="none">Nothing changed on this plan yet: what you move, turn, size, colour, edit, hide or add on it is listed here.</p>')
+      + `<div class="chgf">${back ? btn('all', null, 'All back to automatic', 'All back to automatic: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)') : ''}<span class="chgslot" data-slot="rearrange">${drwChgSlotHtml()}</span></div>`
+      + (C.rows.some((r) => r.rec.size) ? '<p class="hint">Changed in its record: the Drawing changed its record; ↶ Undo takes it back (while the app is open), Back to automatic leaves it.</p>' : '');
   }
   /** Show: the element selected and brought into view (All like it: every one of its kind on the plan, the style for all of them). */
   function drwChgShow(id) {
@@ -4171,7 +4432,7 @@
   /** Put all back: asked first (what stays: your own texts and photos, the changes in records); then every plan-only change undone, one Undo step. */
   async function drwChgAllBack() {
     if (!drw) return; const proj = drw.project, R = drwChgRows(proj), n = R.filter((r) => r.did.size && !r.note).length, nN = R.filter((r) => r.note).length, nR = R.filter((r) => r.rec.size).length; if (!n) return;
-    if (!(await ask(`Put all back: ${n} ${n === 1 ? 'element' : 'elements'}?`, `Every element changed by hand on this plan goes back where and as the plan puts it: its place, its turn, its size and style, its text and its draw order; one left off the plan comes back. The plan's sheets are worked out again.${nN ? ` Your ${nN === 1 ? 'text or photo added stays' : `${nN} texts and photos added stay`} (Remove takes one off).` : ''}${nR ? ` What the Drawing changed in ${nR === 1 ? 'a record stays' : 'records stays'} (↶ Undo takes it back).` : ''} ↶ Undo brings them all back.`, [{ label: 'Cancel', value: false }, { label: 'Put all back', value: true, primary: true }]))) return;
+    if (!(await ask(`All back to automatic: ${n} ${n === 1 ? 'element' : 'elements'}?`, `Every element changed by hand on this plan goes back where and as the plan puts it: its place, its turn, its size and style, its text and its draw order; one left off the plan comes back. The plan's sheets are worked out again.${nN ? ` Your ${nN === 1 ? 'text or photo added stays' : `${nN} texts and photos added stay`} (Remove takes one off).` : ''}${nR ? ` What the Drawing changed in ${nR === 1 ? 'a record stays' : 'records stays'} (↶ Undo takes it back).` : ''} ↶ Undo brings them all back.`, [{ label: 'Cancel', value: false }, { label: 'All back to automatic', value: true, primary: true }]))) return; // ((beta 7.21, editing aids) the list's words: Back to automatic)
     if (!drw || drw.project !== proj) return; drwAllBack(proj, 'all put back', { n, from: 'changed by hand' });
   }
   $('drawChg').addEventListener('click', () => { if (drw) drwChgOpen($('drawChgBox').hidden); });
@@ -4645,13 +4906,15 @@
     const cv = $('drawCanvas'), d = () => window.devicePixelRatio || 1;
     let ctxHere = false; // ((beta 7.13, Drawing fixes) this press opened the right-click menu (a Mac's Ctrl + click too): its release is not a tap)
     let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false; // (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
-    cv.addEventListener('pointerdown', (e) => { if (!drw) return; ctxHere = false; $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
+    cv.addEventListener('pointerdown', (e) => { if (!drw) return; drwNudgeEnd(); if (drw.tbX) { drw.tbX = false; drwTbRender(); } ctxHere = false; // ((beta 7.21, editing aids) a burst of nudges kept; More put away
+      $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
       if (drw.ptrs.size === 1) { const ok = !drwEd && !jnPick && !drw.add && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans)
         const Hd = ok && drwPlanOn() ? drwHandleAt(e) : null; if (Hd) hD = drwHandleGrab(Hd, e); // ((beta 7.11, Drawing tools) a handle first)
         else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
       if (drw.ptrs.size === 2) { if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
         if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
+      if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
       if (!drw || !drw.ptrs.has(e.pointerId)) return; drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; drw.view.sc = Math.max(0.01, pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.dist); moved = 99;
         if (pinch.w) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; drw.view.cx = pinch.w[0] - (m[0] * d() - cv.width / 2) / drw.view.sc; drw.view.cy = pinch.w[1] + (m[1] * d() - cv.height / 2) / drw.view.sc; }
@@ -4659,9 +4922,14 @@
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
       if (hD) { if (moved >= 8) { drwHandleMove(hD, e); drawDrawing(); } return; } // ((beta 7.11, Drawing tools) turned by the finger, or its arrow's tip slid along its span; the drawing stays)
-      if (phD) { if (moved >= 8) { drw.phDrag = { id: phD.id, dx: (e.clientX - phD.x0) * d(), dy: (e.clientY - phD.y0) * d() }; drawDrawing(); } return; } // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
+      if (phD) { if (moved >= 8) { let dx = (e.clientX - phD.x0) * d(), dy = (e.clientY - phD.y0) * d(), lines = null; // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
+          if (phD.gd === undefined) phD.gd = drwGuidePh(phD.id); const show = (r) => { if (!drw || !phD || !drw.phDrag) return; drw.phDrag = { id: phD.id, dx: r.dx, dy: r.dy, lines: r.lines }; drawDrawing(); }; // ((beta 7.21, editing aids) lined up with what is near; Alt: free)
+          const r = drwGuideStep(phD, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), show); dx = r.dx; dy = r.dy; lines = r.lines;
+          drw.phDrag = { id: phD.id, dx, dy, lines }; drawDrawing(); } return; }
       if (mvD && moved >= 8 && !drw.mvDrag && !(drw.mvDrag = drwMvGrab(mvD.id))) mvD = null; // ((beta 7.10, Drawing labels) lifted off the plan at the first move)
-      if (mvD) { if (drw.mvDrag) { drw.mvDrag.dx = (e.clientX - mvD.x0) * d(); drw.mvDrag.dy = (e.clientY - mvD.y0) * d(); drawDrawing(); } return; } // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
+      if (mvD) { if (drw.mvDrag) { const D = drw.mvDrag; let dx = (e.clientX - mvD.x0) * d(), dy = (e.clientY - mvD.y0) * d(); D.lines = null; // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
+          if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
+          D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
     });
@@ -17609,6 +17877,7 @@
       const li = document.createElement('li'), d = document.createElement('div'); tutRich(d, st.t, words || []); li.appendChild(d);
       if (i === at) { li.classList.add('tutbest'); if (words) { li.setAttribute('aria-current', 'step'); li.tabIndex = -1; } } // (beta 6.8, UX step 6: the step found, for a screen reader and the keyboard)
       if (st.go || st.hl) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm show'; b.textContent = 'Show me'; b.addEventListener('click', () => tutStart(t, i)); li.appendChild(b); }
+      if (st.guide === 'drawedit') { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm tutguide'; b.dataset.guide = st.guide; b.textContent = 'Show the guide'; b.addEventListener('click', () => drwGuideOpen(0, 'tutorial')); li.appendChild(b); } // ((beta 7.21, editing aids) the first-time guide of editing the plan, again
       ol.appendChild(li);
     });
     const seq = tutTopics().filter((x) => x.aud === t.aud), k = seq.indexOf(t);
@@ -23694,6 +23963,7 @@
     if (top === 'drawing' && drwCtxClose()) { e.preventDefault(); return; } // ((beta 7.13, Drawing fixes) Esc: the right-click menu put away first, the selection kept)
     if (top === 'drawing' && drwChgOpen(false)) { e.preventDefault(); return; } // ((beta 7.14, Changed by hand) Esc: its list put away)
     if (top === 'drawing' && drw && drw.icoPop) { e.preventDefault(); drwIcoPop(null); drwIcoRender(); return; } // ((beta 7.12, Drawing edit) Esc: the row's tray put away, adding a text or a photo stopped)
+    if (top === 'drawing' && drw && drw.tbX) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away, the selection kept
     if (top === 'drawing' && drw && drw.add) { e.preventDefault(); drwAddEnd(); return; }
     if (top === 'drawing' && drw && drwSelClear()) { e.preventDefault(); return; } // ((beta 7.11, Drawing tools) Esc: nothing selected on the plan any more)
     if (top === 'drawing' && !$('drawWhatBox').hidden) { e.preventDefault(); setWhat(false, false); return; }
@@ -23705,6 +23975,7 @@
     if (typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if ((k === 'e' || k === 'v') && stack[stack.length - 1] === 'drawing' && drwModeOn()) { e.preventDefault(); drwModeSet(k === 'e' ? 'edit' : 'view', 'key'); return; } // ((beta 7.14, View / Edit) E: Edit, V: View (E zoomed in here before: + and = still do))
+    if (/^Arrow(Up|Down|Left|Right)$/.test(k) && stack[stack.length - 1] === 'drawing' && drwNudge(k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0, e.shiftKey)) { e.preventDefault(); return; } // ((beta 7.21, editing aids) the arrows nudge what is selected (Shift: ten pixels); nothing selected: they pan)
     const pan = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
     const zin = k === 'e' || k === '+' || k === '=', zout = k === 'q' || k === '-' || k === '_';
     if (!pan && !zin && !zout) return;
@@ -24982,16 +25253,17 @@
      one tapped, the one dragged, the pins kept, the items lifted off the plan (moved since it was made) and the Undo steps of this project */
   window.__polecam.drwMv = () => { if (!drw) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, M = drw.view ? drwMvs() : [], PL = drw.ph && drw.ph.plan, sc = drw.view ? drw.view.sc : 1; // ((beta 7.12) the Drawing being made again (no view yet): no items)
     return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length }; }),
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d } : null, pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)
-      hdl: (drw.hdl || []).map((h) => ({ kind: h.kind, id: h.id, x: r.left + h.x / d, y: r.top + h.y / d })), hDrag: drw.hDrag ? { ...drw.hDrag } : null }; };
+      hdl: (drw.hdl || []).map((h) => ({ kind: h.kind, k: h.k, id: h.id, x: r.left + h.x / d, y: r.top + h.y / d })), hDrag: drw.hDrag ? { ...drw.hDrag, S: undefined } : null, frame: drw.hdlF ? { x: r.left + drw.hdlF.cx / d, y: r.top + drw.hdlF.cy / d, hw: drw.hdlF.hw / d, hh: drw.hdlF.hh / d } : null, cursor: $('drawCanvas').style.cursor || '' }; }; // ((beta 7.21, editing aids) a corner's k; the box round what is selected; the pointer's look
   /* (beta 7.11, Drawing tools) for tests: the toolbar (shown, where, its tools shown with their state and place in page pixels), an item's can, tip, span and
      each lifted item's look (moved, turned, sized, colour, font), the pole a point is drawn at */
   window.__polecam.drwTb = () => { const tb = $('drawTb'), R = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
     return { hidden: tb.hidden, at: drw ? drw.tbAt || 'top' : null, rect: tb.hidden ? null : R(tb), tools: [...tb.querySelectorAll('[data-a]')].filter((b) => !b.classList.contains('drwtbsep') && b.id !== 'drawTbPal').map((b) => ({ a: b.dataset.a, hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, seg: b.classList.contains('drwtbseg') ? [...b.querySelectorAll('button')].map((x) => ({ v: x.dataset.v, pressed: x.getAttribute('aria-pressed'), ...R(x) })) : null, ...(b.hidden || tb.hidden ? {} : R(b)) })),
-      pal: $('drawTbPal').hidden ? null : [...$('drawTbPal').querySelectorAll('button')].map((b) => ({ v: +b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), sw: $('drawTbSw').style.background }; };
+      pal: $('drawTbPal').hidden ? null : [...$('drawTbPal').querySelectorAll('button')].map((b) => ({ v: +b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), sw: $('drawTbSw').style.background,
+      name: $('drawTbN').title, main: tb.dataset.main ? tb.dataset.main.split(' ').filter(Boolean) : [], onBar: [...$('drawTbMain').querySelectorAll('[data-a]')].map((b) => b.dataset.a), xopen: tb.classList.contains('xopen'), more: tb.classList.contains('xopen') ? { ...R($('drawTbMore')), groups: [...$('drawTbMore').querySelectorAll('.drwtbg')].filter((g) => !g.hidden).map((g) => ({ g: g.dataset.g, title: g.querySelector('b').textContent, tools: [...g.querySelectorAll('.drwtbgb > [data-a]')].filter((b) => !b.hidden).map((b) => b.dataset.a) })) } : null }; }; // ((beta 7.21, editing aids) the bar's name, its main tools, More open and its groups
   /* (beta 7.12, Drawing edit) for tests: the row of the Drawing's tools (shown, each tool: its name, caption, tip, pressed, greyed, place in page pixels; what it says; its tray),
      the text editor (open, its title, text, Automatic offered, Save greyed), a text or photo being added, the notes kept and those the plan shown has not drawn yet */
   window.__polecam.drwIco = () => { const R = $('drawIcons'), at = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
@@ -25014,7 +25286,9 @@
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
     return { shown: !ch.hidden && !!(ch.offsetWidth || ch.offsetHeight), moved: C ? C.moved : null, all: C ? C.all : null, n: $('drawChgN').textContent, text: ch.textContent.trim(), label: ch.getAttribute('aria-label'), rect: ch.hidden ? null : { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, top: b.top, bottom: b.bottom }, none: ch.classList.contains('none'),
       rows: C ? C.rows.map((r) => ({ id: r.id, kind: r.kind, name: drwChgName(r), what: drwChgWhat(r), moved: r.moved, did: [...r.did], rec: [...r.rec] })) : [], open: !B.hidden,
-      list: B.hidden ? null : [...B.querySelectorAll('.chgr')].map((x) => ({ id: x.dataset.id, name: (x.querySelector('b') || {}).textContent, what: (x.querySelector('small') || {}).textContent, show: (() => { const q = x.querySelector('[data-c="show"]'); return q ? !q.disabled : null; })(), back: (() => { const q = x.querySelector('[data-c="back"]'); return q ? q.textContent : null; })() })), allBack: B.hidden ? null : !!B.querySelector('[data-c="all"]') }; };
+      list: B.hidden ? null : [...B.querySelectorAll('.chgr')].map((x) => ({ id: x.dataset.id, name: (x.querySelector('b') || {}).textContent, what: (x.querySelector('small') || {}).textContent, show: (() => { const q = x.querySelector('[data-c="show"]'); return q ? !q.disabled : null; })(), back: (() => { const q = x.querySelector('[data-c="back"]'); return q ? q.textContent : null; })() })), allBack: B.hidden ? null : !!B.querySelector('[data-c="all"]'),
+      groups: B.hidden ? null : [...B.querySelectorAll('.chgg')].map((g) => ({ g: g.dataset.g, title: g.querySelector('h4').firstChild.textContent.trim(), ids: [...g.querySelectorAll('.chgr')].map((x) => x.dataset.id) })), slot: B.hidden ? null : !!B.querySelector('.chgf .chgslot[data-slot="rearrange"]') }; }; // ((beta 7.21, editing aids) its groups, the place kept at its foot
+  window.__polecam.drwGuide = (k) => { if (k != null) drwGuideOpen(k, 'test'); const B = $('drawGuide'); return { open: !B.hidden, step: drwGuideK + 1, title: $('drawGuideT').textContent, text: $('drawGuideX').textContent, next: B.querySelector('[data-g="next"]').textContent, back: !B.querySelector('[data-g="back"]').hidden, off: !!S.drwGuideOff, pic: !!$('drawGuidePic').querySelector('svg') }; }; // ((beta 7.21, editing aids) for tests: the first-time guide
   window.__polecam.drwTxt = () => ({ open: !$('drawTxtBox').hidden, title: $('drawTxtTitle').textContent, sub: $('drawTxtSub').textContent, text: $('drawTxtArea').value, auto: !$('drawTxtAuto').hidden, saveOff: !!$('drawTxtYes').disabled, ok: $('drawTxtYes').textContent,
     fmt: drwFmt ? { shown: !$('drawTxtFmt').hidden, v: { ...drwFmt.v }, v0: { ...drwFmt.v0 }, scope: drwFmt.scope, scopeOk: drwFmt.scopeOk, pal: !$('drawTxtPal').hidden, wrapPrev: $('drawTxtWrapPrev').hidden ? null : [...$('drawTxtWrapLines').children].map((d) => d.textContent), fonts: [...$('drawTxtFont').options].map((o) => ({ v: o.value, t: o.textContent, g: (o.parentElement && o.parentElement.label) || '' })), // ((beta 7.14, Text editor) for tests: the format bar (as now, as opened), the fonts offered, the text box's look
       look: (() => { const t = $('drawTxtArea'), c = getComputedStyle(t); return { family: c.fontFamily, align: c.textAlign, weight: c.fontWeight, style: c.fontStyle, deco: c.textDecorationLine, lh: c.lineHeight, ws: c.whiteSpace, w: t.getBoundingClientRect().width, color: c.color }; })(), btn: Object.fromEntries([...$('drawTxtFmt').querySelectorAll('button[data-f]')].filter((b) => b.dataset.f !== 'pal').map((b) => [`${b.dataset.f}${b.dataset.v ? `:${b.dataset.v}` : ''}`, { pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, hidden: !(b.offsetWidth || b.offsetHeight) }])) } : null });
