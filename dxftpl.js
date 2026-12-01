@@ -1493,6 +1493,12 @@
     elec: { b: 'existing electric pole', layer: 'ELECTRIC POLE', sc: 0.647, r: 1.7, x: true }, // x: an X (its corners reach r·√2)
     tel: { b: 'existing telecom pole', layer: 'GT-POLE', sc: 1.87, r: 2.3 },
   };
+  /* (beta 7.22, entrance post) a riser pole's record that is a concrete service entrance post (job.pts[i].riserDet.post; the app passes it only on a riser): its own
+     symbol on the plan, a square (not a pole's circle: the owner, "this is a replacement to our standard Riser pole"), the outline with a filled square in it (a
+     pull-off is the outline alone), on the pole's layer as its status has it; its details the post's words (PROP. / EX. ENTRANCE POST, its ID when it has one of its own) */
+  const POST_BLOCK = 'G-ESAA ENTRANCE POST', POST_SYM = { polys: [{ pts: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], closed: true, w: 0.12 }], solids: [{ pts: [[-0.22, -0.22], [0.22, -0.22], [0.22, 0.22], [-0.22, 0.22]] }] };
+  const postKind = (p) => (p && p.el === 'Pole' && p.riserDet && typeof p.riserDet === 'object' && (p.riserDet.post === 'conduit' || p.riserDet.post === 'pipe') ? p.riserDet.post : null);
+  const postWords = (p) => ({ w: `${p.status === 'Proposed' || p.status === 'New' ? 'PROP.' : 'EX.'} ENTRANCE POST`, id: p.poleId && !/^(P{1,2}-?\d+|NPT.*)$/i.test(String(p.poleId)) ? String(p.poleId) : '' });
   // an arm: its block, the way from the pole to the cable in the block, how far it reaches (m), its layer
   const ARMS = [
     { re: /pin|alley/i, b: '10 pin', dir: [1, 0], reach: 6, layer: 'PROPOSED 10 PIN ALLEY ARM' },
@@ -1948,17 +1954,46 @@
     return { pipeD: dia(o.pipeD) || S0.pipeD, pipeL: pos(o.pipeL, 30) || S0.pipeL, guardL: pos(o.guardL, 30) || S0.guardL, encW: pos(o.encW, 5) || S0.encW, encH: pos(o.encH, 10) || S0.encH,
       cdD: dia(o.cdD) || uc || S0.cdD, cdR: [1, 2, 3, 4].includes(+o.cdR) ? +o.cdR : ur || S0.cdR, cdL: pos(o.cdL, 5000) };
   }
+  /* (beta 7.22, entrance post) The owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement
+     to our standard Riser pole that is usually provided by the building owner. Allow this option to be part of CEF and other plans. Scenario 1: Concrete service
+     entrance post with built-in Entrance conduits or Concrete service entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by
+     side as per actual". A riser on such a post (the riser pole's record: riserDet.post 'conduit' | 'pipe', riserDet.pipes how many, riserDet.postW / postH its size;
+     the post existing or proposed as its record): the post is not a pole (its own square symbol on the plan, its own words), the riser on it its built-in conduits
+     or its G.I. pipe(s) side by side on its face with a weatherhead; no U-guard and no concrete encasement. POST_STD: its usual sizes (the model's: 20_isokit.js
+     POST), what the app's form shows when none is typed. */
+  const POST_STD = { postW: 0.3, postH: 6, pipeD: '50', pipeL: 3, pipes: 1 };
+  const POST_KINDS = ['conduit', 'pipe'];
+  /** (beta 7.22, entrance post) a riser's post as its record has it (riserDet), its sizes the user's else the usual (built-in conduits: as many as the conduit's
+      runs, its size; G.I. pipes: 1, 50 mm, 3 m), null: on a pole. ex: the post existing (its record's status) */
+  function postOf(rd, Z, ex) {
+    if (!rd || typeof rd !== 'object' || !POST_KINDS.includes(rd.post)) return null; const pos = (v, lo, mx) => { const n = parseFloat(v); return Number.isFinite(n) && n >= lo && n <= mx ? +n.toFixed(3) : null; }, cn = rd.post === 'conduit';
+    const n = Math.round(+rd.pipes), dn = parseFloat(rd.pipeD), d = Number.isFinite(dn) && dn > 0 && dn <= 1000 ? String(+dn.toFixed(2)) : null;
+    return { kind: rd.post, n: n >= 1 && n <= 6 ? n : cn ? Math.min(6, Z.cdR || 1) : POST_STD.pipes, w: pos(rd.postW, 0.1, 2) || POST_STD.postW, h: pos(rd.postH, 1.5, 20) || POST_STD.postH, ex: !!ex,
+      pipeD: d || (cn ? Z.cdD : POST_STD.pipeD), pipeL: pos(rd.pipeL, 0.3, 30) || POST_STD.pipeL }; // (its pipes' size: typed, else 50 mm G.I.; built-in: the conduit's)
+  }
   const mStr = (v) => String(+(+v).toFixed(2));
   /** (stage 11, riser detail) its texts (Ø written %%c, as AutoCAD reads it): I { no, poleEx, sizes…, cdL (m; null: none known), to: { name, id, ex } | null } */
   function riserTexts(I) {
     const to = I.to, cd = `${I.cdR > 1 ? `${I.cdR} x ` : ''}%%c${I.cdD}mm PVC CONDUIT${I.cdL > 0 ? `, ${mStr(I.cdL)}m` : ''}${to ? ` TO ${to.id || to.name}` : ''}`;
     const RK = I.kind === 'existing' ? 'EXISTING' : 'PROPOSED', exw = (x) => (x.ex ? 'EXISTING' : 'PROPOSED'); // ((beta 7.20, riser detail) an existing riser: its pipe, U-guard, encasement and conduit EXISTING)
+    if (I.post) return postTexts(I, cd, RK, exw); // ((beta 7.22, entrance post) a riser on a concrete service entrance post: its own words)
     return { title: `RISER DETAIL – POLE ${I.no}`, nts: 'NOT TO SCALE', pole: `${I.poleEx ? 'EXISTING' : 'PROPOSED'} POLE ${I.no}`, guard: `${RK} U-GUARD, ${mStr(I.guardL)}m`,
       pipe: `${RK} %%c${I.pipeD}mm G.I. RISER PIPE, ${mStr(I.pipeL)}m`, enc: `${RK} CONCRETE ENCASEMENT, ${mStr(I.encW)} x ${mStr(I.encW)} x ${mStr(I.encH)}m`, cd: `${RK} ${cd}`,
       to: to ? `${to.ex ? 'EXISTING' : 'PROPOSED'} ${to.name}${to.id ? ` ${to.id}` : ''}` : null, ...(I.clo ? { clo: `${exw(I.clo)} CLOSURE` } : {}), // ((beta 7.19, riser detail) a closure on the pole: drawn and named)
       // ((beta 7.20, riser detail) a closure in the pit below, the loops (the new fiber's: PROPOSED, its words as the plan writes the loop there), the new fiber in an existing riser
       ...(I.cloDn && to ? { cloDn: `${exw(I.cloDn)} CLOSURE INSIDE ${to.id || to.name}` } : {}), ...(I.loop ? { loop: `PROPOSED ${I.loop.s}` } : {}), ...(I.loopDn ? { loopDn: `PROPOSED ${I.loopDn.s}` } : {}),
       ...(I.kind === 'existing' ? { fib: `PROPOSED ${I.fibC ? `${I.fibC} ` : ''}FOC INSIDE EXISTING RISER AND CONDUIT` } : {}) };
+  }
+  /** (beta 7.22, entrance post) a riser on a concrete service entrance post, its texts: the post (existing or proposed: its record's status; the contract's words
+      "EXISTING CONCRETE SERVICE ENTRANCE POST"), on it its G.I. pipes ("PROPOSED 2 x %%c50mm G.I. PIPE ON POST, 3.0m, W/ WEATHERHEAD") or its built-in entrance
+      conduits, existing or proposed as the riser is; the conduit, the end point, the closures, the loops and the new fiber as a pole's; no U-guard, no encasement */
+  function postTexts(I, cd, RK, exw) {
+    const P = I.post, to = I.to, nx = P.n > 1 ? `${P.n} x ` : '', m1 = (v) => (Number.isInteger(+(+v).toFixed(2)) ? (+v).toFixed(1) : mStr(v));
+    return { title: `RISER DETAIL – ENTRANCE POST ${I.no}`, nts: 'NOT TO SCALE', pole: `${P.ex ? 'EXISTING' : 'PROPOSED'} CONCRETE SERVICE ENTRANCE POST`,
+      pipe: P.kind === 'pipe' ? `${RK} ${nx}%%c${P.pipeD}mm G.I. PIPE ON POST, ${m1(P.pipeL)}m, W/ WEATHERHEAD` : `${RK} ${nx}%%c${P.pipeD}mm BUILT-IN ENTRANCE CONDUIT${P.n > 1 ? 'S' : ''}`, cd: `${RK} ${cd}`,
+      to: to ? `${to.ex ? 'EXISTING' : 'PROPOSED'} ${to.name}${to.id ? ` ${to.id}` : ''}` : null, ...(I.clo ? { clo: `${exw(I.clo)} CLOSURE` } : {}),
+      ...(I.cloDn && to ? { cloDn: `${exw(I.cloDn)} CLOSURE INSIDE ${to.id || to.name}` } : {}), ...(I.loop ? { loop: `PROPOSED ${I.loop.s}` } : {}), ...(I.loopDn ? { loopDn: `PROPOSED ${I.loopDn.s}` } : {}),
+      ...(I.kind === 'existing' ? { fib: `PROPOSED ${I.fibC ? `${I.fibC} ` : ''}FOC INSIDE EXISTING ${P.kind === 'pipe' ? 'G.I. PIPE' : 'ENTRANCE CONDUIT'} AND CONDUIT` } : {}) };
   }
   /** (beta 7.20, riser detail) the detail's labels, each one an item of the Drawing on the plan (rdl:<pointId>:<key>): its title, NOT TO SCALE, GROUND LINE and each part's name */
   const RISER_LBL = ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'clo', 'cloDn', 'loop', 'loopDn', 'fib'];
@@ -1994,27 +2029,39 @@
       the end point's box, gnd: the ground's near left edge [from, to] } */
   function riserScene(I, X) {
     const { Scene, prism, frustum, tube, riserKit, elbow2, domeClosure, breakMark, sqr, rectAt, clipConvex, STD, GIR, CLOZ, LOOPZ, bendR, poleR } = X;
-    const sc = new Scene(0, 0, 0), pk = I.poleEx ? 'ex' : 'pp', ph = I.poleEx ? 'hd' : 'hp', pole = { w: RD.pole, h: STD.poleUp }, r = Math.max(pole.w / 2, 0.1), pr = (z) => poleR(pole, z), u = [1, 0], h = STD.hdpe, one = I.cdR < 2;
+    // ((beta 7.22, entrance post) PO: a riser on a concrete service entrance post (I.post): the post (a square prism, the model's postKit) in place of the pole,
+    // the same width all the way up (pr), its G.I. pipes or built-in conduits in place of the riser kit, no encasement)
+    const PO = I.post && typeof X.postKit === 'function' ? I.post : null, rP = !PO ? 0 : PO.kind === 'conduit' ? Math.max(0.01, +PO.pipeD / 2000) : Math.max(0.01, Math.min(Math.max(+PO.pipeD / 2000, 0.04), (PO.w + 0.1) / (2 * PO.n) - 0.006)); // (G.I. pipes drawn at least 80 mm: to read at the detail's size)
+    const sc = new Scene(0, 0, 0), pk = I.poleEx ? 'ex' : 'pp', ph = I.poleEx ? 'hd' : 'hp', pole = { w: RD.pole, h: STD.poleUp }, r = Math.max(pole.w / 2, 0.1), pr = PO ? () => PO.w / 2 : (z) => poleR(pole, z), u = [1, 0], h = STD.hdpe, one = I.cdR < 2;
     // ((beta 7.20, riser detail) an existing riser: its riser kit, encasement, bends and conduit drawn existing (kL, and kH below the ground); a proposed one as before)
     const kL = I.kind === 'existing' ? 'ex' : 'pp', kH = I.kind === 'existing' ? 'hd' : 'hp';
     const eS = STD.encUp + STD.encDn, eUp = Math.abs(I.encH - eS) < 0.006 ? STD.encUp : I.encH * STD.encUp / eS, eDn = I.encH - eUp, // (the standard's 0.406 m up as the CEF has it; a typed height split as it splits its own)
-      hw = Math.max(I.encW, pole.w + 0.16) / 2, EP = sqr([0, 0], hw, 0), A = {};
+      hw = PO ? PO.w / 2 : Math.max(I.encW, pole.w + 0.16) / 2, EP = sqr([0, 0], hw, 0), A = {};
     // the concrete encasement (proposed: 0.406 m above the ground and 1.32 m below, the standard's), the pole's foot under it, the pole (isoEl's 'epole' / 'rpole')
-    prism(sc, EP, 0, eUp, kL); sc.poly(EP.map((q) => [q[0], q[1], -eDn]), kH, 1); for (const q of EP) sc.line([q[0], q[1], 0], [q[0], q[1], -eDn], kH);
-    if (eDn < STD.poleIn - 0.05) { const H = sc.hdir(), e = (k) => [H[0] * k * r, H[1] * k * r]; for (const k of [-1, 1]) sc.line([e(k)[0], e(k)[1], -eDn], [e(k)[0], e(k)[1], -STD.poleIn], ph); sc.line([e(-1)[0], e(-1)[1], -STD.poleIn], [e(1)[0], e(1)[1], -STD.poleIn], ph); }
+    if (PO) { const FD = X.POST ? X.POST.dn : 1; sc.poly(EP.map((q) => [q[0], q[1], -FD]), ph, 1); for (const q of EP) sc.line([q[0], q[1], 0], [q[0], q[1], -FD], ph); } // ((beta 7.22, entrance post) the post's foot in the ground, dashed; no encasement)
+    else { prism(sc, EP, 0, eUp, kL); sc.poly(EP.map((q) => [q[0], q[1], -eDn]), kH, 1); for (const q of EP) sc.line([q[0], q[1], 0], [q[0], q[1], -eDn], kH);
+      if (eDn < STD.poleIn - 0.05) { const H = sc.hdir(), e = (k) => [H[0] * k * r, H[1] * k * r]; for (const k of [-1, 1]) sc.line([e(k)[0], e(k)[1], -eDn], [e(k)[0], e(k)[1], -STD.poleIn], ph); sc.line([e(-1)[0], e(-1)[1], -STD.poleIn], [e(1)[0], e(1)[1], -STD.poleIn], ph); } }
     // the riser kit's heights from the sizes (the straps where the standard puts them, on along a longer pipe or guard); the cable on the pole above it (the standard's
     // 5.5 m, higher above a longer riser typed); the pole cut above the cable, or its closure, with a break mark: the riser drawn larger
     // ((beta 7.20, riser detail) above the loop when there is no closure: the loop is always there now)
-    const K = { e: eUp, giTop: Math.max(eUp + 0.2, I.pipeL), ugTop: 0, gi: [], ug: [] }; K.ugTop = K.giTop + I.guardL;
-    const zMsg = Math.max(STD.msg, K.ugTop + 0.4), cloZ = zMsg + CLOZ, ph0 = Math.max(pole.h, cloZ + STD.cloH + 1.2), top0 = I.clo ? cloZ + STD.cloH : zMsg + STD.gap + STD.loopD, zCut = Math.min(ph0, top0 + 0.95);
-    frustum(sc, [0, 0], 0, zCut, r, pr(zCut), pk, 10); if (zCut < ph0 - 0.05) breakMark(sc, [0, 0, zCut - 0.22], sc.hdir(), r * 1.9, pk);
+    // ((beta 7.22, entrance post) on a post: its pipes from the ground to pipeL (built-in conduits: to its top); the cable 1 m above the pipes' weatherheads (built-in:
+    // 1.25 m under the post's top, where they come out), the loop and the closure over it as on a pole; the post as tall as it is, its top cut off with a break mark where
+    // it stands more than 0.95 m above them (the pipes' kind))
+    const PB = PO && PO.kind === 'conduit', K = { e: eUp, giTop: PO ? (PB ? PO.h : Math.max(0.6, PO.pipeL)) : Math.max(eUp + 0.2, I.pipeL), ugTop: 0, gi: [], ug: [] }; K.ugTop = K.giTop + (PO ? 0 : I.guardL);
+    const zMsg = PO ? (PB ? Math.max(1.6, PO.h - 1.25) : K.giTop + 1) : Math.max(STD.msg, K.ugTop + 0.4), cloZ = zMsg + CLOZ, top0 = I.clo ? cloZ + STD.cloH : zMsg + STD.gap + STD.loopD;
+    const ph0 = PO ? Math.max(PO.h, top0 + 0.2) : Math.max(pole.h, cloZ + STD.cloH + 1.2), zCut = PB ? ph0 : Math.min(ph0, top0 + 0.95);
+    if (!PO) { frustum(sc, [0, 0], 0, zCut, r, pr(zCut), pk, 10); if (zCut < ph0 - 0.05) breakMark(sc, [0, 0, zCut - 0.22], sc.hdir(), r * 1.9, pk); }
+    else { prism(sc, EP, 0, zCut, pk); if (zCut < ph0 - 0.05) breakMark(sc, [0, 0, zCut - 0.22], sc.hdir(), PO.w * 0.8, pk); }
     // the riser kit (riserKit) on the pole, not hiding the cable in it
     for (let z = eUp, i = 0; (z += STD.gi[Math.min(i, STD.gi.length - 1)]) <= K.giTop + 1e-6; i++) K.gi.push(z);
     for (let t = K.giTop, i = 0; (t += STD.ugd[Math.min(i, STD.ugd.length - 1)]) <= K.ugTop - 0.04; i++) K.ug.push(t);
-    { const s0 = sc.sid; riserKit(sc, [0, 0], u, 0, STD.msg, pr, kL, K); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); }
+    let KP = null; // ((beta 7.22, entrance post) its pipes or built-in conduits (postKit), not hiding the cable in them
+    if (PO) { const s0 = sc.sid; KP = X.postKit(sc, [0, 0], u, 0, { w: PO.w, h: zCut, kind: PO.kind, n: PO.n, r: rP, top: K.giTop, bare: true }, pk, kL); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); }
+    else { const s0 = sc.sid; riserKit(sc, [0, 0], u, 0, STD.msg, pr, kL, K); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); }
     // the bend under the riser (elbow2, as the CEF draws a riser's) and the conduit from it: one pipe, or two one on top of the other; broken in the middle where it is longer than drawn
-    const at = [pr(0) + GIR, 0], dp = RD.dp, R = bendR(dp), xa = at[0] + R, xe = xa + RD.run, zs = (one ? [0, 1] : [0, 1, 2]).map((k) => -dp - h / 2 + k * h), zm = (zs[0] + zs[zs.length - 1]) / 2;
+    const at = PO ? [PB ? 0 : PO.w / 2 + h / 2 + 0.002, 0] : [pr(0) + GIR, 0], dp = RD.dp, R = bendR(dp), xa = at[0] + R, xe = xa + RD.run, zs = (one ? [0, 1] : [0, 1, 2]).map((k) => -dp - h / 2 + k * h), zm = (zs[0] + zs[zs.length - 1]) / 2;
     elbow2(sc, at, 0, dp, R, u, kH, 0, one);
+    if (KP && !PB) { const H = sc.hdir(); for (const c of KP.at) for (const k of [-1, 1]) sc.line([c[0] + H[0] * k * rP, c[1] + H[1] * k * rP, 0], [c[0] + H[0] * k * rP, c[1] + H[1] * k * rP, -dp + R], kH); } // ((beta 7.22, entrance post) each pipe down into the bend
     const run = (x0, x1) => { for (const z of zs) sc.line([x0, 0, z], [x1, 0, z], kH); }, brk = !(I.cdL > 0) || I.cdL > RD.run + R + 1, m = xa + RD.run * 0.42, gp = 0.16;
     if (brk) { run(xa, m - gp); run(m + gp, xe); for (const x of [m - gp, m + gp]) breakMark(sc, [x, 0, zm], [0, 1], 0.22, 'dt'); } else run(xa, xe);
     A.cd = sc.P([xa + RD.run * 0.2, 0, zs[zs.length - 1]]); A.cd2 = sc.P([xa + RD.run * 0.8, 0, zs[zs.length - 1]]);
@@ -2047,6 +2094,7 @@
     // the ground round the items: its outline, its two near edges hatched (the CEF's ground, the lot's line)
     const g0 = -RD.gnd, gx0 = -RD.gl, gx1 = x1 + RD.gnd * 0.7, G = [[gx0, g0], [gx1, g0], [gx1, -g0], [gx0, -g0]]; sc.poly(G.map((q) => [q[0], q[1], 0]), 'dt', 1);
     const L = []; for (const q of sc.render()) L.push({ a: q.pts[0], b: q.pts[1], k: { pp: 'p', pt: 'p', ex: 'e', eq: 'e', hp: 'p', hd: 'e', ae: 'p', fh: 'p', ug: 'p' }[q.lay] || 'd', dash: ['hp', 'hd', 'ae', 'fh'].includes(q.lay) });
+    if (PB) { const H = sc.hdir(); for (const c of KP.at) for (const k of [-1, 1]) L.push({ a: sc.P([c[0] + H[0] * k * rP, c[1] + H[1] * k * rP, -0.3]), b: sc.P([c[0] + H[0] * k * rP, c[1] + H[1] * k * rP, zCut]), k: kL === 'ex' ? 'e' : 'p', dash: true }); } // ((beta 7.22, entrance post) its built-in conduits, inside it: dashed
     // the UG cable: from the end point along the conduit, round the bend, up the riser (leaning with the pole) to the cable on the pole; the AE cable off along its span.
     // As the CEF draws a cable: never hidden; what a solid stands in front of (the pole, the encasement; not the riser kit or the closure it is in) dashed
     // ((beta 7.20, riser detail) mk: below the ground in a pit, seen through its opening (mask mk): dashed where the ground covers it)
@@ -2067,18 +2115,22 @@
     const coil = (C3, mk) => { for (let k = 0; k < 3; k++) { const Q = []; for (let i = 0; i <= 64; i++) Q.push(C3(k, i * Math.PI / 32)); see(Q, mk); } };
     { const hh = R0 * Math.SQRT1_2, e = 0.035, ed = e * Math.SQRT1_2, bar = (a, b) => see([W3(a[0], zh + a[1], F0), W3(b[0], zh + b[1], F0)], null, 'd');
       bar([-hh - e, hh], [hh + e, hh]); bar([-hh - e, -hh], [hh + e, -hh]); bar([-hh - ed, -hh - ed], [hh + ed, hh + ed]); bar([-hh - ed, hh + ed], [hh + ed, -hh - ed]);
-      for (const zb of [zh - 0.06, zh + 0.06]) { const rr = pr(zb) + 0.003, Q = []; for (let i = 0; i <= 48; i++) { const a = i * Math.PI / 24; Q.push([rr * Math.cos(a), rr * Math.sin(a), zb]); } see(Q, null, 'd'); } }
+      for (const zb of [zh - 0.06, zh + 0.06]) { const rr = pr(zb) + 0.003, Q = []; if (PO) Q.push([rr, -rr, zb], [rr, rr, zb], [-rr, rr, zb], [-rr, -rr, zb], [rr, -rr, zb]); else for (let i = 0; i <= 48; i++) { const a = i * Math.PI / 24; Q.push([rr * Math.cos(a), rr * Math.sin(a), zb]); } see(Q, null, 'd'); } } // ((beta 7.22, entrance post) round a post: square
     coil(circ); A.loop = sc.P(circ(2, -0.3));
     const ux = (z) => pr(z) + GIR, zb = -dp + R, Q = [fib0];
     if (to && to.kind !== 'hh' && to.kind !== 'mh' && to.kind !== 'sb') { const p2x = fib0[0]; if (fib0[2] > zb) Q.push([p2x, 0, zb]); for (let i = 1; i <= 6; i++) { const a = Math.PI + i * Math.PI / 12; Q.push([p2x - R * (1 + Math.cos(a)), 0, zb + R * Math.sin(a)]); } }
     Q.push([xa, 0, -dp]); for (let i = 1; i <= 6; i++) { const a = Math.PI * 1.5 - i * Math.PI / 12; Q.push([at[0] + R * (1 + Math.cos(a)), 0, zb + R * Math.sin(a)]); }
-    for (const z of [0, K.giTop * 0.5, K.giTop]) Q.push([ux(z), 0, z]); Q.push([pr(K.giTop) + 0.06, 0, K.giTop + 0.08], [pr(K.ugTop) + 0.06, 0, K.ugTop]);
-    Q.push([OC, 0, zh - R0 - 0.06], circ(0, -Math.PI / 2)); fib(Q.filter((q, i) => !i || Math.hypot(q[0] - Q[i - 1][0], q[2] - Q[i - 1][2]) > 1e-6)); // ((beta 7.20) up the pole into the loop
+    if (!PO) { for (const z of [0, K.giTop * 0.5, K.giTop]) Q.push([ux(z), 0, z]); Q.push([pr(K.giTop) + 0.06, 0, K.giTop + 0.08], [pr(K.ugTop) + 0.06, 0, K.ugTop]); Q.push([OC, 0, zh - R0 - 0.06], circ(0, -Math.PI / 2)); }
+    else { const c0 = KP.at[0], rp = rP; Q.push([c0[0], c0[1], zb], [c0[0], c0[1], 0]); // ((beta 7.22, entrance post) up its first pipe, out under its weatherhead and up into the loop; or up its
+      // first built-in conduit (inside the post: what it hides dashed), out of its mouth on the top, over the edge and down the face beside the closure into the loop
+      if (!PB) Q.push([c0[0], c0[1], K.giTop], [c0[0] + 1.5 * rp + 0.014, c0[1], K.giTop + 0.02], [OC, 0, zh - R0 - 0.06], circ(0, -Math.PI / 2));
+      else { const t = [c0[0], c0[1], KP.z + 0.03]; Q.push([c0[0], c0[1], zCut], t, ...bez(t, [t[0], t[1], t[2] + 0.2], [OC, -0.17, t[2] + 0.18], [OC, -0.17, zCut - 0.1]).slice(1), circ(0, 0.8 * Math.PI)); } }
+    fib(Q.filter((q, i) => !i || (PO ? Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1], q[2] - Q[i - 1][2]) : Math.hypot(q[0] - Q[i - 1][0], q[2] - Q[i - 1][2])) > 1e-6)); // ((beta 7.20) up the pole into the loop
     // the closure's cables: from its glands (three, side by side at its bottom) down into the top of the loop, as the CEF draws them; the AE cable from the
     // strand into the loop through a drip loop (dashed: aerial)
     if (I.clo) { const Gl = [-1, 0, 1].map((k) => [cc[0], k * 0.034, cloZ]); [[Gl[0], 2], [Gl[1], 0]].forEach(([g, k], j) => { const T = circ(k, Math.PI / 2 + (j ? -0.12 : 0.12)), A0 = [g[0], g[1], g[2] - 0.035]; fib([g, A0, ...bez(A0, [A0[0], A0[1], A0[2] - 0.04], [T[0], T[1] + (j ? -0.05 : 0.05), T[2]], T).slice(1)]); }); }
     { const A0 = [-0.45, 0, zMsg], D = circ(2, -0.35); fib([[-RD.ae, 0, zMsg], ...bez(A0, [A0[0], A0[1], zMsg - 0.25], [D[0], D[1] + 0.12, D[2] - 0.15], D)], true); }
-    if (I.kind === 'existing') { const zf = Math.min(K.ugTop + 0.3, zh - R0 - 0.12); A.fib = sc.P([pr(zf) + 0.06, 0, zf]); } // ((beta 7.20) the new fiber, named where it comes out of the existing riser
+    if (I.kind === 'existing') { const zf = Math.min(K.ugTop + 0.3, zh - R0 - 0.12); A.fib = PB ? sc.P([OC, -0.17, (zCut - 0.1 + zh + 0.12) / 2]) : sc.P([pr(zf) + 0.06, 0, zf]); } // ((beta 7.20) the new fiber, named where it comes out of the existing riser ((beta 7.22) a post's built-in conduit: where it comes down the face)
     // ((beta 7.20, riser detail) in the pit with its closure: the fiber from the conduit's end at the pit's wall up into a loop hung on the pit's far wall beside
     // the closure (three turns, as on the pole, smaller), then up into the closure; seen through the pit's opening, dashed where the ground covers it
     if (PC) { const { c, iw, m0, xw } = PIT, Rc = Math.min(0.16, iw * 0.22), cr = STD.cloR * 1.16, Yw = c[1] + iw / 2 - 0.03, xc = Math.min(PC.c[0] + cr + Rc + 0.05, c[0] + iw / 2 - Rc - 0.03), zc = Math.max(-dp + Rc + 0.1, -Rc - 0.1);
@@ -2089,6 +2141,7 @@
     // the places the labels point at, the pole's and its riser's right, the end point's box, the ground's near left edge
     const zp = Math.min(zCut - 0.45, top0 + 0.45), zg = (K.giTop + K.ugTop) / 2, zq = (eUp + K.giTop) / 2;
     A.pole = [Math.SQRT2 * C30 * pr(zp), zp]; A.guard = sc.P([pr(zg) + 0.125, 0, zg]); A.pipe = sc.P([pr(zq) + 2 * GIR, 0, zq]); A.enc = sc.P([hw, -hw * 0.45, eUp * 0.5]);
+    if (PO) { const cl = KP.at[KP.at.length - 1], zo = PB ? zCut * 0.5 : (K.giTop + zh - R0) / 2; A.pole = sc.P([hw, hw, zo]); A.pipe = sc.P([cl[0] + rP, cl[1], PB ? zCut + 0.07 : K.giTop * 0.5]); delete A.guard; delete A.enc; } // ((beta 7.22, entrance post) the post's edge; its last pipe (or conduit's mouth); no U-guard, no encasement
     const xr = Math.max(...[A.guard, A.pipe, A.enc, A.clo, A.loop].filter(Boolean).map((q) => q[0]), sc.P([hw, -hw, 0])[0]);
     const EB = [sc.P([xe, -0.8, 0]), sc.P([x1, -0.8, 0]), sc.P([x1, 0.8, 0]), sc.P([xe, 0.8, endZ]), sc.P([x1, -0.8, endZ]), sc.P([xe, -0.8, -dp - 0.4])];
     return { L, A, xr, end: [Math.min(...EB.map((q) => q[0])), Math.min(...EB.map((q) => q[1])), Math.max(...EB.map((q) => q[0])), Math.max(...EB.map((q) => q[1]))], gnd: [sc.P([gx0, g0, 0]), sc.P([gx1, g0, 0]), sc.P([gx1, -g0, 0])] };
@@ -2121,7 +2174,7 @@
     // bottom in the order of their parts; the conduit's at the lower left (beta 7.18's). ((beta 7.20, riser detail) the loop, the closure in the pit and
     // its loop, the new fiber in an existing riser too; each label as the user wrote it, its own size)
     const tw = (t, h) => arialW(t.replace(/%%c/g, 'Ø'), h || hT) * FW, wrapW = (s, w, h) => wrapLine(s.replace(/%%c/g, 'Ø'), w / FW, h || hT, false).map((t) => t.replace(/Ø/g, '%%c')), wrap = (s, h) => wrapW(s, W - x0 - 1.5, h);
-    const notes = [{ key: 'pole', s: T.pole, to: Xm(M.A.pole) }, { key: 'guard', s: T.guard, to: Xm(M.A.guard) }, { key: 'pipe', s: T.pipe, to: Xm(M.A.pipe) }, { key: 'enc', s: T.enc, to: Xm(M.A.enc) }];
+    const notes = ['pole', 'guard', 'pipe', 'enc'].filter((key) => T[key] && M.A[key]).map((key) => ({ key, s: T[key], to: Xm(M.A[key]) })); // ((beta 7.22, entrance post) a post: no U-guard, no encasement)
     for (const key of ['clo', 'loop', 'fib']) if (T[key] && M.A[key]) notes.push({ key, s: T[key], to: Xm(M.A[key]) });
     if (T.to && M.A.to) notes.push({ key: 'to', s: T.to, to: Xm(M.A.to), sym: I.to.sym || null });
     for (const key of ['cloDn', 'loopDn']) if (T[key] && M.A[key]) notes.push({ key, s: T[key], to: Xm(M.A[key]) });
@@ -2802,8 +2855,11 @@
         const clo = pick(rd.cloUp, recUp), cloDn = pit ? pick(rd.cloDn, recDn) : null, f1 = (v) => +(+v).toFixed(1);
         const mL = Array.isArray(p.mloopL) && p.mloopL.length > 1 ? p.mloopL : null, lw = !p.mloop ? 'LOOP' : mL ? (mL.every((v) => +v === +mL[0]) ? `${f1(mL[0])}m LOOP x${mL.length}` : `${mL.map((v) => `${f1(v)}m`).join('+')} LOOP`) : `${f1(p.mloopM || job.mloopLen || 15)}m LOOP`; // (as the plan writes the loop at the pole; none there: no length)
         const fc = s0 ? /(\d+)$/.exec(String(s0.cable || '')) : null;
-        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}),
-          kind: rd.kind === 'existing' ? 'existing' : 'proposed', ...(cloDn ? { cloDn } : {}), loop: { s: lw }, ...(cloDn ? { loopDn: { s: `${f1(+q.boxLoop > 0 ? +q.boxLoop : 20)}m LOOP` } } : {}), fibC: fc ? `${fc[1]}C` : '',
+        // ((beta 7.22, entrance post) a riser on a concrete service entrance post (riserDet.post): the post existing or proposed as its record; its pipes' size as typed,
+        // else its own usual (postOf); its riser (the pipes or built-in conduits, the conduit) existing or proposed as set, else built-in conduits as the post is, G.I. pipes proposed)
+        const post = postOf(rd, Z, isEx(p)), rk = rd.kind === 'existing' || rd.kind === 'proposed' ? rd.kind : post && post.kind === 'conduit' && post.ex ? 'existing' : 'proposed';
+        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, ...(post ? { post, pipeD: post.pipeD, pipeL: post.pipeL } : {}), cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}),
+          kind: rk === 'existing' ? 'existing' : 'proposed', ...(cloDn ? { cloDn } : {}), loop: { s: lw }, ...(cloDn ? { loopDn: { s: `${f1(+q.boxLoop > 0 ? +q.boxLoop : 20)}m LOOP` } } : {}), fibC: fc ? `${fc[1]}C` : '',
           cloRec: { up: recUp ? (recUp.ex ? 'existing' : 'new') : 'none', dn: pit ? (recDn ? (recDn.ex ? 'existing' : 'new') : 'none') : null } } });
       }
       // ((beta 7.20, riser detail) in route order: the sort was written inside the comment before it (7.18), so the details went in the points' order)
@@ -3004,7 +3060,7 @@
     for (const p of polesOnly) p.k = kG;
     for (const p of pts) {
       p.dp = [p.E, p.N]; p.td = null; p.near = null; p.keep = !!(p.adjusted || p.status === 'Proposed' || p.status === 'New');
-      if (p.el === 'Pole') { p.sym = S.blocks.has(symOf(p).b) ? symOf(p) : { ...symOf(p), b: null }; p.rp = p.sym.r * p.k; } else if (INLINE_EL.has(p.el)) p.rp = 0; else continue;
+      if (p.el === 'Pole') { p.sym = S.blocks.has(symOf(p).b) ? symOf(p) : { ...symOf(p), b: null }; if (postKind(p)) p.sym = { ...p.sym, post: true }; p.rp = p.sym.r * p.k; } // ((beta 7.22, entrance post) post: its square else if (INLINE_EL.has(p.el)) p.rp = 0; else continue;
       // v2.42.27: a pole on the route beside the road its cable runs along (its arm square to the cable), not a nearer cross street
       const Q = p.el === 'Pole' ? (nb.get(p) || []) : [], tq = Q.length >= 2 ? unit([Q[0].E, Q[0].N], [Q[1].E, Q[1].N]) : Q.length === 1 ? unit([p.E, p.N], [Q[0].E, Q[0].N]) : null;
       const near = nearestRoad(R.roads, p.dp, 25, tq && Number.isFinite(tq[0]) && (tq[0] || tq[1]) ? tq : null); if (!near) continue;
@@ -3028,7 +3084,7 @@
     let nCleared = 0;
     for (const p of pts) {
       if (p.el !== 'Pole' || !p.near || p.kept) continue;
-      const reach = (v) => p.rp * (p.sym.x && p.sym.b ? Math.abs(v[0]) + Math.abs(v[1]) : 1) + 0.3; // the symbol's reach in direction v, and a little room
+      const reach = (v) => p.rp * ((p.sym.x && p.sym.b) || p.sym.post ? Math.abs(v[0]) + Math.abs(v[1]) : 1) + 0.3; // the symbol's reach in direction v, and a little room ((beta 7.22) a post's square: as an X's)
       const worst = (q) => { let w = null; for (const [a, b] of edgesNear(q)) {
         const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2));
         const c = [a[0] + t * dx, a[1] + t * dy], d = dist2(q, c), v = d > 1e-6 ? [(q[0] - c[0]) / d, (q[1] - c[1]) / d] : [-p.td[0], -p.td[1]], need = reach(v) - d;
@@ -3443,7 +3499,7 @@
       // v2.33: the pole tag without its material prefix (material CC + tag CC-0430621 → CC / 0430621), as the template's sample
       const bare = (v) => { const m = String(p.mat || '').trim(), t = String(v || ''); return m && t.toUpperCase().startsWith(m.toUpperCase()) && /^([-_ .][A-Z0-9]|\d)/i.test(t.slice(m.length)) && t.length > m.length ? t.slice(m.length).replace(/^[-_ .]/, '') : t; };
       const tag = bare(p.tag != null && p.tag !== '' ? p.tag : (!p.poleId || /^NPT/i.test(p.poleId) ? 'NPT' : p.poleId));
-      const lines = p.sym.r === POLE_SYM.prop.r ? [['GT-POLE', p.label1 || 'PROP.POLE'], ['PHEIGHT', p.height || ''], ['POLE_CLAMP', stackCl]]
+      const lines = p.sym.post ? [['', postWords(p).w], ['', postWords(p).id], ['', stackCl]] : p.sym.r === POLE_SYM.prop.r ? [['GT-POLE', p.label1 || 'PROP.POLE'], ['PHEIGHT', p.height || ''], ['POLE_CLAMP', stackCl]] // ((beta 7.22, entrance post) its words, no block attributes
         : p.sym.b === 'existing telecom pole' ? [['OC', p.mat || ''], ['GT-001', bare(p.poleId || '')], ['', stackSz]] : [['CC', p.mat || ''], ['NPT', tag], ['B', stackSz]];
       if (p.ownerName && p.sym.r !== POLE_SYM.prop.r && !lines.some(([, v]) => String(v).toUpperCase() === p.ownerName)) lines.push(['', p.ownerName]); // v2.42.18: the pole owner's name (the coop)
       const shown = lines.filter(([, v]) => v);
@@ -4077,9 +4133,10 @@
          can easily distinguish it with other telco poles"): an existing Globe (GT) or Bayantel (BT) pole: a circle filled blue, the size of
          the telecom pole's model, its values kept in its (hidden) attributes; other telco poles keep the template's model */
       owning(`pole:${p.id}`, 'pole', p, null, () => { // ((beta 7.11, Drawing tools) its symbol, an element of its own)
-        if (gtFill(p) && fillBlocks(d, S, [{ name: GT_DISC, icon: GT_DISC_ICON }]) >= 0 && S.blocks.has(GT_DISC)) o.insert(lay(p.sym.layer), GT_DISC, p.dp[0], p.dp[1], { scale: 2 * p.rp, attrs });
+        if (p.sym.post && defineBlock(d, S, POST_BLOCK, POST_SYM.polys, null, POST_SYM.solids)) o.insert(lay(p.sym.layer), POST_BLOCK, p.dp[0], p.dp[1], { scale: 2 * p.rp }); // ((beta 7.22, entrance post) its square
+        else if (gtFill(p) && fillBlocks(d, S, [{ name: GT_DISC, icon: GT_DISC_ICON }]) >= 0 && S.blocks.has(GT_DISC)) o.insert(lay(p.sym.layer), GT_DISC, p.dp[0], p.dp[1], { scale: 2 * p.rp, attrs });
         else if (p.sym.b) o.insert(lay(p.sym.layer), p.sym.b, p.dp[0], p.dp[1], { scale: p.sym.sc * p.k, center: true, attrs }); else o.circle(lay(p.sym.layer), p.dp[0], p.dp[1], p.rp); });
-      const look = p.sym.b ? attrLook(S, p.sym.b) : new Map(), kL = o.model.length; // ((beta 7.10, Drawing labels) kL: its stack's records from here)
+      const look = p.sym.b && !p.sym.post ? attrLook(S, p.sym.b) : new Map(), kL = o.model.length; // ((beta 7.10, Drawing labels) kL: its stack's records from here)
       if (!tidy) c.place.forEach(([t, v, q, hq]) => { const lk = look.get(t) || {}, isCl = clIn && v && (t === 'POLE_CLAMP' || t === 'B' || (t === '' && v === stackSz && v !== p.ownerName)), own = isOwn([t, v]), prop = p.sym.r === POLE_SYM.prop.r, sc = prop ? 0 : own ? +PST.ownColor || +PST.idColor || 0 : isCl ? 0 : +PST.idColor || 0; // (beta 4.3: the ID lines and the owner's name in the style's colour; none set, or a proposed pole: the template's)
         o.text(lk.layer && lk.layer !== '0' ? lay(lk.layer) : lay(p.sym.layer), q[0], q[1], hq, v, { rot: c.rr, ha: c.ha, va: 2, style: 'arial', color: isCl && CS.color ? +CS.color : sc ? sc : lk.color != null ? +lk.color : null }); }); // (v2.42.21: the clamp types in the style's colour)
       if (!tidy) o.mtext(lay('LATLONG'), c.llAt[0], c.llAt[1], HL, ll, { style: '样式 1', att: c.flip ? 6 : 4, dir: [Math.cos(c.rr * Math.PI / 180), Math.sin(c.rr * Math.PI / 180)], color: +PST.llColor || null });
@@ -4088,7 +4145,7 @@
       p.ov = cx.ov; p._rr = cx.rr; // ((beta 7.21, fast edits) cx: its place kept, though placed by hand)
       if (tidy) { // beta 4.7: Tidy: one level label: line 1 tag · type; under it, smaller (one size for all), the attachments, the owner and the lat/long, each in the Standard label's colour and on its layer
         const prop = p.sym.r === POLE_SYM.prop.r, tel = p.sym.b === 'existing telecom pole', [kId, kTy, kCl] = prop ? ['GT-POLE', 'PHEIGHT', 'POLE_CLAMP'] : tel ? ['GT-001', 'OC', ''] : ['NPT', 'CC', 'B'];
-        const id = prop ? p.label1 || 'PROP.POLE' : tel ? bare(p.poleId || '') : tag, ty = prop ? p.height || '' : p.mat || '', l2 = String((clIn ? (prop ? stackCl : stackSz) : [clT, p.hw].filter(Boolean).join(' ')) || '').trim();
+        const id = p.sym.post ? postWords(p).w : prop ? p.label1 || 'PROP.POLE' : tel ? bare(p.poleId || '') : tag, /* ((beta 7.22, entrance post) its words) */ ty = p.sym.post ? postWords(p).id : prop ? p.height || '' : p.mat || '', l2 = String((clIn ? (prop ? stackCl : stackSz) : [clT, p.hw].filter(Boolean).join(' ')) || '').trim();
         const lkOf = (k) => look.get(k) || {}, colOf = (k, isCl) => { const lk = lkOf(k), sc = prop || isCl ? 0 : +PST.idColor || 0; return isCl && CS.color ? +CS.color : sc ? sc : lk.color != null ? +lk.color : null; };
         const layOf = (k) => { const lk = lkOf(k); return lk.layer && lk.layer !== '0' ? lay(lk.layer) : lay(p.sym.layer); }, layT = layOf(kId), c0 = colOf(kId, false), cT = colOf(kTy, false);
         const run = (s, cl) => (cl === c0 ? mtextEsc(s) : `{\\C${cl == null ? 256 : cl >= TC0 ? aciOf(cl - TC0) : cl};${mtextEsc(s)}}`); // (a part in another colour than the label's; beta 6.0: a colour of the user's own: its nearest AutoCAD colour there)
@@ -4101,8 +4158,8 @@
            the pole's ID stacked as Standard draws it (its type over its number, CC over 123456; a proposed pole: PROP.POLE over its height) or on
            one line (CC-123456; a proposed pole: PROP.POLE · 9.14m, as before); Drawing style › Pole details › Pole ID (Tidy): Auto (stacked,
            one line where a stacked block finds no room), stacked, or one line. The block is measured in the form it is drawn (see prep). */
-        const sId = String(id || '').trim(), sTy = String(ty || '').trim(), both = !!(sId && sTy), one = prop ? `${sId} · ${sTy}` : `${sTy}-${sId}`;
-        const forms = both ? { stack: { lines: prop ? [sId, sTy] : [sTy, sId], text: prop ? `${mtextEsc(sId)}\\P${run(sTy, cT)}` : `${run(sTy, cT)}\\P${mtextEsc(sId)}` }, line: { lines: [one], text: prop ? mtextEsc(sId) + run(` · ${sTy}`, cT) : run(`${sTy}-`, cT) + mtextEsc(sId) } } : null;
+        const pf = prop || !!p.sym.post, sId = String(id || '').trim(), sTy = String(ty || '').trim(), both = !!(sId && sTy), one = pf ? `${sId} · ${sTy}` : `${sTy}-${sId}`; // ((beta 7.22, entrance post) its words first, as a proposed pole's)
+        const forms = both ? { stack: { lines: pf ? [sId, sTy] : [sTy, sId], text: pf ? `${mtextEsc(sId)}\\P${run(sTy, cT)}` : `${run(sTy, cT)}\\P${mtextEsc(sId)}` }, line: { lines: [one], text: pf ? mtextEsc(sId) + run(` · ${sTy}`, cT) : run(`${sTy}-`, cT) + mtextEsc(sId) } } : null;
         tidyTodo.push({ p, h: TS.l1, hs: TS.sm, l1: both ? one : l1, sm, layer: layT, color: c0, text: id && ty ? mtextEsc(id) + run(` · ${ty}`, cT) : mtextEsc(l1), forms, form: forms ? (PIDF === 'line' ? 'line' : 'stack') : null, pf: !!forms && PIDF === 'auto' }); // (beta 4.8: the sizes of TS)
         { const it = pinAt.get(`lbl:${p.id}`); if (it) Object.assign(tidyTodo[tidyTodo.length - 1], { pin: it.q, pinIt: it, pf: false }); } // ((beta 7.10, Drawing labels) its block placed by hand: there, in the form it is drawn in first)
       }
@@ -5213,6 +5270,7 @@
         ...(x.show !== 'none' && cefIso() ? { model: 'CEF' } : {}), /* ((beta 7.19, riser detail) drawn with the CEF editor's model) */ sizes: { pipeD: x.I.pipeD, pipeL: x.I.pipeL, guardL: x.I.guardL, encW: x.I.encW, encH: x.I.encH, cdD: x.I.cdD, cdR: x.I.cdR, cdL: x.I.cdL, cdFrom: x.I.cdOwn ? 'typed' : x.I.cdL ? 'plan' : null }, to: x.I.to ? { id: x.I.to.id, kind: x.I.to.kind, point: x.I.to.pid, existing: x.I.to.ex } : null, texts: riserTexts(x.I),
         // ((beta 7.20, riser detail) the riser proposed or existing; its closures (on the riser, in the pit below: new, existing or none; set by the user, or as the
         // records have them: rec), its loops' words; its labels drawn (each rdl:<pointId>:<key> on the plan, an item of the Drawing)
+        ...(x.I.post ? { post: { kind: x.I.post.kind, n: x.I.post.n, w: x.I.post.w, h: x.I.post.h, existing: x.I.post.ex } } : {}), /* ((beta 7.22, entrance post) on a concrete service entrance post */
         kind: x.I.kind, closures: { up: x.I.clo ? (x.I.clo.ex ? 'existing' : 'new') : 'none', dn: x.I.cloRec.dn == null ? null : x.I.cloDn ? (x.I.cloDn.ex ? 'existing' : 'new') : 'none', rec: x.I.cloRec }, loops: { up: x.I.loop.s, dn: x.I.loopDn ? x.I.loopDn.s : null }, ...(x.lbl ? { labels: x.lbl } : {}) }));
       const nP = RISERS.filter((x) => x.show === 'page').length, nO = detOn.size, nBad = [...detOn.values()].filter((v) => !v.free).length;
       if (detMiss.length) rep.notes.push(`Riser details left off the plan (no room for them near their pole on a printed sheet): ${detMiss.join(', ')}: give them a sheet of their own`);
@@ -7190,5 +7248,5 @@
     };
   }
   return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
-    riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ withKit, kitOf, PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
+    riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));

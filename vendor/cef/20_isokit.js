@@ -207,6 +207,32 @@ function riserKit(sc, pc, u, g, zc, pr, lay, K0) {      /* (beta 7.19, riser det
   for (const z of K.gi.concat(K.ug)) band(z);
   return K;
 }
+/* (beta 7.22, entrance post) The owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement
+   to our standard Riser pole that is usually provided by the building owner. Allow this option to be part of CEF and other plans. Scenario 1: Concrete service
+   entrance post with built-in Entrance conduits or Concrete service entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by
+   side as per actual". POST: its usual size (a square concrete post 0.3 m across, 6 m above the ground, set 1 m in it), the G.I. pipe on its face (50 mm, 3 m),
+   and how far apart the pipes' straps are. The As-plan's riser detail and the CEF editor both draw it with postKit. */
+const POST = { w: 0.3, h: 6, dn: 1, pipe: '50', pipeL: 3, strap: 0.9 };
+/* (beta 7.22, entrance post) a concrete service entrance post: a square post P.w across from the ground g up to g + P.h (none drawn with P.bare: the caller
+   draws it), turned so that one face looks along u (the riser's side, where the conduit goes). P.kind 'pipe': P.n G.I. pipes (radius P.r) side by side up
+   that face from the ground to g + P.top, each with its weatherhead (a cap with its mouth turned down) at the top, the straps across them every POST.strap
+   (lay 'dt'); 'conduit': the entrance conduits built into the post (inside it: the caller draws them as what the concrete hides), their mouths standing out
+   of its top, each with its bell. kl: their layer. → { at: [[x, y] …] each pipe's or conduit's middle on the plan, z: the top of its mouth, s: the straps'
+   heights, sid: the post's solid (what is drawn after it is the pipes'; a caller lets a cable through them, not through the post) } */
+function postKit(sc, pc, u, g, P, lay, kl) {
+  const hw = P.w / 2, n = Math.max(1, Math.min(6, Math.round(P.n) || 1)), r = Math.max(0.008, P.r), ang = Math.atan2(u[1], u[0]) / D2R, v = [-u[1], u[0]], at = [], s = [];
+  if (!P.bare) prism(sc, rectAt(pc, P.w, P.w, ang), g, g + P.h, lay); const sid = sc.sid;
+  if (P.kind === 'conduit') {
+    const zt = g + P.h, sp = n > 1 ? Math.min(2 * r + 0.03, Math.max(2 * r, (P.w - 4 * r) / (n - 1))) : 0;      /* (on the top, not past its edges) */
+    for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * sp, c = [pc[0] + v[0] * o, pc[1] + v[1] * o]; at.push(c); frustum(sc, c, zt, zt + 0.1, r, r, kl, 8); frustum(sc, c, zt + 0.1, zt + 0.14, r * 1.3, r * 1.3, kl, 8); }
+    return { at, z: zt + 0.14, s, sid };
+  }
+  const zt = g + P.top, gap = 2 * r + 0.012, f = hw + r + 0.002;
+  for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * gap, c = [pc[0] + u[0] * f + v[0] * o, pc[1] + u[1] * f + v[1] * o]; at.push(c);
+    tube(sc, [c[0], c[1], g], [c[0], c[1], zt], r, r, kl, 8); frustum(sc, c, zt, zt + 0.1, r * 1.5, r * 1.5, kl, 10); frustum(sc, c, zt + 0.1, zt + 0.14, r * 1.5, r * 0.55, kl, 10); }
+  for (let z = g + 0.3; z < zt - 0.15; z += POST.strap) { s.push(z); prism(sc, rectAt([pc[0] + u[0] * (hw + r + 0.004), pc[1] + u[1] * (hw + r + 0.004)], 2 * r + 0.014, n * gap + 0.05, ang), z - 0.015, z + 0.015, 'dt'); }
+  return { at, z: zt + 0.14, s, sid };
+}
 return { D2R, C30, clamp, num, STD, LOOPZ, CLOZ, bendR, PED, riserParts, rot2, rectAt, sqr, polyBox, hull, poleR, GIR,
-  VD, proj, dot3, k3, v3, newell, Scene, clipConvex, prismFaces, prism, tube, frustum, breakMark, elbow2, CLO, domeClosure, loft, riserKit };
+  VD, proj, dot3, k3, v3, newell, Scene, clipConvex, prismFaces, prism, tube, frustum, breakMark, elbow2, CLO, domeClosure, loft, riserKit, POST, postKit };
 }));
