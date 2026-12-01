@@ -253,6 +253,7 @@
  *   Coordinator and Field partner links (the owner: "a link from coordinator can select either coordinator or field partner while link
  *   for field partner only automatically select field partner"): the admin phone's Administration → Team coordinators makes, per company,
  *   a Coordinator link (who joins with it chooses Coordinator, approved at once, or Field partner) and a Field partner link (Field partner).
+ *   A new field partner asks to join the team of the company's main coordinator (who accepts it, as before).
  *   They are invites (Invites tab) with a column "Role (Coordinator / Field partner)" (added with the first such link); an approved
  *   coordinator's own Field partner link (Settings → Team) puts who joins with it in their team at once ("Field partner (team of …)").
  *   The role is applied when the new user confirms their email.
@@ -2260,10 +2261,10 @@ function teamConfirmed_(owner, e, body, gname) {
   var put = function (o) { if (mine) teamPut_(team, mine.r, o); else { o.company = owner.name; o.email = e; o.name = nm; o.regions = teamText_(body.regions, 60); teamPut_(team, 0, o); } team = teamTab_('Team', true); mine = teamFind_(team, company, function (v) { return v.email.toLowerCase() === e; }); };
   if (asFp) {
     if (!mine || roleOf_(mine.v.role) === 'On my own') put({ role: 'Field Partner', updated: now });
-    var co = link.coord, cr = co ? teamFind_(team, company, function (v) { return v.email.toLowerCase() === co; }) : null;
-    if (cr && coordOk_(cr.v) && co !== e) { // the coordinator's own link: in their team at once
-      var lt = teamTab_('TeamLinks', true), l = linkFind_(lt, company, co, e);
-      teamPut_(lt, l ? l.r : 0, l ? { status: 'in', updated: now } : { company: owner.name, coord: co, member: e, status: 'in', updated: now });
+    var co = link.coord || named, cr = co ? teamFind_(team, company, function (v) { return v.email.toLowerCase() === co; }) : null;
+    if (cr && coordOk_(cr.v) && co !== e) { // the coordinator's own link: in their team at once; the admin's link: asking to join the main coordinator's team
+      var lt = teamTab_('TeamLinks', true), l = linkFind_(lt, company, co, e), st = link.coord ? 'in' : 'asked';
+      if (!l || (statusOf_(l.v.status) !== 'in' && statusOf_(l.v.status) !== st)) teamPut_(lt, l ? l.r : 0, l ? { status: st, updated: now } : { company: owner.name, coord: co, member: e, status: st, updated: now });
     }
   } else if (why && !(mine && coordOk_(mine.v))) {
     put({ role: 'Coordinator', approved: 'Yes', updated: now }); coordFirst_(owner, e);

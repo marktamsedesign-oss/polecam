@@ -198,9 +198,9 @@ check('redeemInvite: the company key and the role', r.ok && r.key === KEY_A && r
 r = signIn(MARIA, { ckey: KEY_A, email: MARIA, tv: 3, inv: coordLink.code, role: 'Coordinator', name: 'Maria Garcia' });
 check('the Coordinator link, Coordinator chosen: approved at once (Juan stays the main coordinator)', r.ok && r.me && r.me.role === 'Coordinator' && teamRow(CO_A, MARIA)['Approved (Yes / No)'] === 'Yes' && keyRow(CO_A)['Coordinator (email)'] === JUAN, r);
 r = signIn(NENA, { ckey: KEY_A, email: NENA, tv: 3, inv: coordLink.code, role: 'Field Partner', name: 'Nena Cruz' });
-check('the Coordinator link, Field partner chosen: Field Partner', r.ok && r.me && r.me.role === 'Field Partner' && teamRow(CO_A, NENA).Role === 'Field Partner', r);
+check('the Coordinator link, Field partner chosen: Field Partner, asking to join the main coordinator\'s team', r.ok && r.me && r.me.role === 'Field Partner' && teamRow(CO_A, NENA).Role === 'Field Partner' && linkRow(JUAN, NENA) && linkRow(JUAN, NENA).Status === 'asked', r);
 r = signIn(ROSA, { ckey: KEY_A, email: ROSA, tv: 3, inv: fpLink.code, role: 'Coordinator', name: 'Rosa Reyes' });
-check('the Field partner link: Field Partner whatever is chosen, not in a team', r.ok && r.me && r.me.role === 'Field Partner' && teamRow(CO_A, ROSA).Role === 'Field Partner' && !rowsOf('TeamLinks').some((x) => x['Member email'] === ROSA), r);
+check('the Field partner link: Field Partner whatever is chosen, asking to join the main coordinator\'s team (Juan accepts)', r.ok && r.me && r.me.role === 'Field Partner' && teamRow(CO_A, ROSA).Role === 'Field Partner' && linkRow(JUAN, ROSA) && linkRow(JUAN, ROSA).Status === 'asked' && rowsOf('TeamLinks').filter((x) => x['Member email'] === ROSA).length === 1, { r, links: rowsOf('TeamLinks') });
 r = signIn(ANA, { ckey: KEY_B, email: ANA, tv: 3, inv: coordLink.code, role: 'Coordinator' });
 check('a link of another company: no role from it', r.ok && r.me && r.me.role === 'Coordinator' && !teamRow(CO_B, MARIA), r);
 const juanTok = gs.teamToken_(gs.normCo_(CO_A), JUAN), pedroTok = gs.teamToken_(gs.normCo_(CO_A), PEDRO);
