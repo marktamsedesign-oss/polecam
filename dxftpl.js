@@ -1993,7 +1993,7 @@
       pipe: P.kind === 'pipe' ? `${RK} ${nx}%%c${P.pipeD}mm G.I. PIPE ON POST, ${m1(P.pipeL)}m, W/ WEATHERHEAD` : `${RK} ${nx}%%c${P.pipeD}mm BUILT-IN ENTRANCE CONDUIT${P.n > 1 ? 'S' : ''}`, cd: `${RK} ${cd}`,
       to: to ? `${to.ex ? 'EXISTING' : 'PROPOSED'} ${to.name}${to.id ? ` ${to.id}` : ''}` : null, ...(I.clo ? { clo: `${exw(I.clo)} CLOSURE` } : {}),
       ...(I.cloDn && to ? { cloDn: `${exw(I.cloDn)} CLOSURE INSIDE ${to.id || to.name}` } : {}), ...(I.loop ? { loop: `PROPOSED ${I.loop.s}` } : {}), ...(I.loopDn ? { loopDn: `PROPOSED ${I.loopDn.s}` } : {}),
-      ...(I.kind === 'existing' ? { fib: `PROPOSED ${I.fibC ? `${I.fibC} ` : ''}FOC INSIDE EXISTING ${P.kind === 'pipe' ? 'G.I. PIPE' : 'ENTRANCE CONDUIT'} AND CONDUIT` } : {}) };
+      ...(I.kind === 'existing' ? { fib: `PROPOSED ${I.fibC ? `${I.fibC} ` : ''}FOC INSIDE EXISTING ${P.kind === 'pipe' ? 'G.I. PIPE AND CONDUIT' : 'BUILT-IN ENTRANCE CONDUIT AND UG CONDUIT'}` /* (beta 7.22) not "… ENTRANCE CONDUIT AND CONDUIT" */ } : {}) };
   }
   /** (beta 7.20, riser detail) the detail's labels, each one an item of the Drawing on the plan (rdl:<pointId>:<key>): its title, NOT TO SCALE, GROUND LINE and each part's name */
   const RISER_LBL = ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'clo', 'cloDn', 'loop', 'loopDn', 'fib'];
