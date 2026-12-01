@@ -978,6 +978,9 @@ body.kb .sheet{bottom:var(--kb,0px)}
 .permx{margin-left:auto;flex:none;width:36px;height:36px;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--ink);font-size:18px;line-height:1}
 .permf{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.permf .chip{min-height:36px}
 .permf .chip[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.permf .chip[aria-pressed=false]{color:var(--muted);text-decoration:line-through}
+/* (beta 7.24, team setup) a coordinator's chips (a row the admin set, a feature the admin does not allow: shown, not changed), the companies in Administration */
+.permf .chip:disabled{opacity:.55;cursor:not-allowed}.permf .capl{width:100%;color:var(--muted);font-size:calc(12px * var(--fs))}.permu > .row{margin-top:6px;gap:6px}
+#tmGsiRow .linkbtn{min-height:44px}
 .admusers{display:flex;flex-direction:column;gap:4px}.admusers div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)}.admusers b{font-size:calc(14px * var(--fs))}.admusers span{font-size:calc(12.5px * var(--fs));color:var(--muted)}
 #admin .group.shut>:not(h3){display:none!important}#admin .group>h3.afold{cursor:pointer;display:flex;align-items:center;gap:8px}#admin .group>h3.afold::after{content:'▾';margin-left:auto;color:var(--muted)}#admin .group.shut>h3.afold::after{content:'▸'}
 .xmulti{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}.xmulti>.lbl{font-size:calc(12px * var(--fs));font-weight:700;color:var(--muted);letter-spacing:.04em}
@@ -3210,6 +3213,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="group" id="tmMail">
       <h3>Your email</h3>
       <p class="keystate" id="tmMailState">–</p>
+      <div class="row" id="tmGsiRow" hidden><button class="btn sm primary" id="tmGoogle" type="button">Sign in with Google</button><button class="linkbtn" id="tmUseCode" type="button">Email me a code instead</button></div>
       <div class="row" id="tmCodeRow"><button class="btn sm primary" id="tmSend" type="button">Send me a code</button></div>
       <div class="row" id="tmVerifyRow" hidden><input type="text" id="tmCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="The 6-digit code from the email" style="max-width:10em"><button class="btn sm primary" id="tmVerify" type="button">Confirm</button></div>
       <p class="hint" id="tmMailInfo">Projects are sent to this email, so it is confirmed once with a code.</p>
@@ -3227,7 +3231,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="group" id="tmCo" hidden>
       <h3>My field partners</h3>
       <div class="bslist" id="tmMemList"></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="tmInviteFp" type="button">Field partner link</button></div>
+      <p class="hint">Send it to a new field partner of your company: they join as a field partner in your team at once (no asking, no accepting).</p>
       <div id="tmAskBox" hidden><h3 style="margin-top:12px">Asking to be coordinators</h3><p class="hint">People of your company who picked Coordinator. Approve only those who should hand out projects and get the mailbox's key.</p><div class="bslist" id="tmAskList"></div></div>
+    </div>
+    <div class="group" id="tmPermBox" hidden>
+      <h3>My team's features</h3>
+      <p class="hint" id="tmPermInfo"></p>
+      <div id="tmPermList" class="permlist" role="list" aria-label="Your company's users and what they may do"></div>
     </div>
     <div class="group" id="tmMbxPtr">
       <h3>Company mailbox</h3>
@@ -3447,6 +3458,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="pfKeyInfo">Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.</p>
     </div>
     <div class="field" id="pfCoBox"><span class="lbl">COMPANY</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
+    <div class="field" id="pfRoleBox" hidden><span class="lbl">JOIN AS</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
     <div class="field" id="pfAreaBox">
       <div class="pair">
         <div class="field"><span class="lbl">REGION</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Region"></div></details></div>
@@ -3647,12 +3659,17 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <label class="field">ADMIN KEY (stays on this phone: each saved list version goes to the sheet, so phones update by themselves; CSV import adds companies)<input type="password" id="admWriteKey" autocomplete="off"></label>
         <button class="btn" id="admTest" type="button">Test connection</button>
         <p class="hint" id="admTestOut"></p>
+        <label class="field">GOOGLE SIGN-IN CLIENT ID (optional: users confirm their email by signing in with Google instead of an emailed code; make it once in Google Cloud, see the README: Sign in with Google)<input type="text" id="admGsi" placeholder="…apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="btn" id="admGsiSave" type="button">Save the Client ID in the sheet</button>
+        <p class="hint" id="admGsiOut"></p>
       </div>
       <div class="group" id="admTeamBox">
         <h3>Team coordinators</h3>
         <p class="hint">Who picked Coordinator, in every company (the online sheet's Team tab, script v2.43.2). Approve the first coordinator of a company here, or type Yes in their row of the Team tab. Remove or Decline: they work on their own from their next sync.</p>
+        <p class="hint">Each company (script v2.43.8): a <b>Coordinator link</b> (who joins with it chooses Coordinator or Field partner) and a <b>Field partner link</b>; the first user who confirms their email becomes the coordinator; <b>Replace</b> names another (or type the email in the sheet's CompanyKeys → Coordinator); and what its coordinators may give their users.</p>
         <button class="btn" id="admTeamLoad" type="button">Show the coordinators</button>
         <div class="bslist" id="admTeamList"></div>
+        <div class="permlist" id="admTeamCos" role="list" aria-label="Each company's team" hidden style="margin-top:10px"></div>
       </div>
       <div class="group" id="admOrgBox" hidden>
         <h3>Tie the app to this list</h3>
