@@ -1291,7 +1291,7 @@ function cefTable(S) {
   const ped = st => S.els.filter(e => pedOf(e) === st).length;      /* (fix 47) the pedestal boxes at the foot of the poles */
   const sbt = Array.from(new Set(S.els.filter(e => e.t === 'sbox' && SBOX[e.ty]).map(e => e.ty))).join(', ');
   const Lm = v => v > 0.05 ? f1(v) + 'm' : '', Q = v => v > 0 ? String(v) : '';
-  const postRows = PS.length ? [...(pst('P') ? [['CONCRETE SERVICE ENTRANCE POST', '', Q(pst('P')), '']] : []), ...(pst('E') ? [['CONCRETE SERVICE ENTRANCE POST (EXISTING)', '', Q(pst('E')), '']] : []),
+  const postRows = PS.length ? [...(pst('P') ? [['ENTRANCE POST', 'CONCRETE', Q(pst('P')), '']] : []), ...(pst('E') ? [['ENTRANCE POST (EXISTING)', 'CONCRETE', Q(pst('E')), '']] : []),      /* (short, as the table's other rows: its name in full on the drawing) */
     ...(PG.length ? [['G.I. PIPE ON POST', '50mm', Q(PG.reduce((t, q) => t + q.n, 0)), Lm(PG.reduce((t, q) => t + q.n * q.L, 0))]] : [])] : [];
   const cab = c => { c = String(c || ''); const sp = c.indexOf(' '); return sp > 0 ? [c.slice(0, sp), c.slice(sp + 1)] : [c, '']; }, CB = cables(S), drawn = CB.map((R, k) => k).filter(k => !k || cableDrawn(CB[k])), focRows = [];
   /* beta 6.7 (the owner: "the AE fiber is also written which should [not] because it will be counted from the asplan itself"): the UG fiber
