@@ -2264,7 +2264,7 @@
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
-    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock'].includes(k)) o[k] = m[k]; // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts'].includes(k)) o[k] = m[k]; /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
     return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
   }
   /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
@@ -2342,10 +2342,10 @@
   function drwRecNow(SH) {
     const P = drw && drw.ph, PD = window.GeDxfPdf; if (!P || !P.list || !P.mv || !PD || !PD.planNudge || P.row !== rowIdx() || !SH || !SH.size) return false;
     const shift = new Map(), ends = [], runs = [], mv = P.mv.slice(), ptsAt = { ...(P.ptsAt || {}) }, drawnAt = { ...(P.drawnAt || {}) }; let at = P.at || null;
-    const near = (a, q) => !!(a && q) && Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.05, ends2 = (id) => id.slice(id.indexOf(':') + 1).split('|');
+    const near = (a, q) => !!(a && q) && Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.05, ends2 = (id) => id.slice(id.indexOf(':') + 1).split('|'), M0 = pmeta(drw.project);
     for (const [pid, d] of SH) {
       const s0 = ptsAt[pid], w0 = drawnAt[pid]; if (!s0 && !w0) continue; const hf = [d[0] / 2, d[1] / 2];
-      mv.forEach((m, i) => { if (shift.has(i)) return; const a = m.anchor;
+      mv.forEach((m, i) => { if (shift.has(i) || drwStays(m, M0)) return; const a = m.anchor; // ((beta 7.22, parts) a text placed by hand stays where it was put)
         if (near(a, s0) || near(a, w0)) { shift.set(i, d); mv[i] = { ...m, box: [m.box[0] + d[0], m.box[1] + d[1], ...m.box.slice(2)], anchor: [a[0] + d[0], a[1] + d[1]] }; return; }
         if (!ends2(m.id).includes(pid)) return;
         const o2 = ends2(m.id).find((x) => x !== pid), b0 = o2 != null ? (P.drawnAt || {})[o2] || (P.ptsAt || {})[o2] : null; // (where the plan shown has its other end)
@@ -2831,8 +2831,21 @@
   /** No plan to preview (the Simple drawing, no template on the phone): the Drawing as before. */
   function drwPlanNone() { if (!drw) return; const had = !!drw.ph || drw.plWant; drw.ph = null; drw.phBusy = false; drw.plWant = false; drwPhForce = false; drwPlanUi(); if (had) { drwPhHint(); renderDrawLegend(); drawDrawing(); } }
   /** The preview made (or as made last time): shown. said: made again by Regenerate plan preview: said beside it, a moment. */
+  /* (beta 7.22, parts) A project edited on the Drawing before 7.22: what it hid or styled on an element that is now apart from its texts (a handhole with its ID and
+     lat / long, a site's details with its lat / long, a closure's bubble, a guy with its code…: report.movable par / was, the item each part was in) is carried over
+     to those parts once, each part that has none of its own (its colour, bold, italic, text size, font; hidden), so the plan looks as it did. pmeta().parts = 1 once
+     looked at (a project opened by 7.22 first: nothing to carry over), so an element styled since stays alone. */
+  function drwPartsOnce() {
+    const P = drw && drw.ph; if (!P || !Array.isArray(P.mv) || P.row !== rowIdx()) return; const proj = drw.project, m0 = pmeta(proj); if (m0.parts || !P.mv.some((x) => x.par)) return;
+    const H = { ...(m0.mvHide || {}) }, St = { ...(m0.mvStyle || {}) }; let n = 0;
+    for (const x of P.mv) { const src = x.was || x.par; if (!src) continue;
+      if (m0.mvHide && m0.mvHide[src] && !H[x.id]) { H[x.id] = true; n++; }
+      const s0 = m0.mvStyle && m0.mvStyle[src]; if (s0 && typeof s0 === 'object' && !St[x.id]) { const t = {}; for (const k of ['color', 'bold', 'italic', 'h', 'font', 'underline']) if (s0[k] != null) t[k] = s0[k]; if (Object.keys(t).length) { St[x.id] = t; n++; } } }
+    const nm = { ...m0, parts: 1 }; if (n) { if (Object.keys(H).length) nm.mvHide = H; if (Object.keys(St).length) nm.mvStyle = St; }
+    S.meta = S.meta || {}; S.meta[proj] = nm; persist(); if (n) { LOG.info('draw.parts.once', { n }); drwMvShowPins(); drwPhSoon(0, 'tools'); } // (only the Drawing's edits changed: the plan made again with them)
+  }
   function drwPlanShow(said) {
-    if (!drw) return; drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
+    if (!drw) return; drwPartsOnce(); drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
     if (drw.selWant && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.selWant) && !drw.add && !drwSels().length) { const w = drw.selWant; drw.selWant = null; drwMvTap(w); } // ((beta 7.12, Drawing edit) a note just added: selected once the plan has it)
     if (drw.plFail && drw.ph && drw.ph.plan && (drw.ph.made || 0) >= drw.plFail.at) { drw.plFail = null; const b = $('drawRegenT'); if (b.classList.contains('fail')) { b.classList.remove('fail'); b.textContent = ''; } } // ((beta 7.16, Fixes) a plan made after it: its failure said no more (the photos shown without the plan, or the one made before: still said))
     if (said && drw.ph && !drw.plFail) { const b = $('drawRegenT'); b.textContent = `Plan preview made (${Math.max(0.1, (drw.ph.took || drw.ph.ms) / 1000).toFixed(1)} s)`; clearTimeout(drw.plSayT); drw.plSayT = setTimeout(() => { if (b.textContent.startsWith('Plan preview made')) b.textContent = ''; }, 2600); }
@@ -2991,12 +3004,23 @@
   /** Whether an item's text can be edited (a plan item with texts, report.movable can.text; a text note). */
   const canText = (m) => !!m && (isNote(m) ? m.kind !== 'notephoto' && !(noteNow(m) && noteNow(m).kind === 'photo') : !!canOf(m).text);
   /** (beta 7.11, Drawing tools) An item's kind from its id (the contract's prefixes), and the nouns the counts use. */
-  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl' }; // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels)
-  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'] }; // ((beta 7.12, Drawing edit) every element of the plan) // ((beta 7.12, Drawing edit) the notes; a text edited)
+  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname' }; // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
+  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
   const mvKindOf = (id) => { const s = String(id), k = s.indexOf(':'); return MV_PFX[k > 0 ? s.slice(0, k) : s] || 'item'; };
   /** (beta 7.11, Drawing tools) An item moved where the plan draws its point (poleAt: a pole, an OLT, an ODC, an ODF), not a tower (its model moved by its pin, a line
    *  or arrow back to its point, as the plan draws a tower set aside). */
   const ptMoves = (m) => { if (m.kind === 'pole') return true; if (m.kind !== 'site') return false; const p = points.find((x) => String(x.id) === String(pidOf(m))); return !(p && elemOf(p) === 'Site' && !/olt/i.test(p.siteKind || '')); };
+  /* (beta 7.22, parts) The owner (1 Dec, on beta 7.21): "can the HH block and Label be click separately enabling it to be edit independently? do this to all
+     elements as well". Each part of an element is an item of its own (dxftpl.js: idt: its ID, ll: its lat / long, clobub: a closure's bubble circle, gtx: a
+     guy's code, atx: an arm's name, lmtx: a landmark's name; report.movable par: the element it is a part of). Moving a symbol moves its record (its point) as
+     before and its texts with it, unless the user placed them by hand: those stay where they were put. A text of a point measured from the point's surveyed
+     place (its ID, its lat / long, a site's details or name: anchored where the plan shown has the record), placed by hand (its pin's at): not carried while
+     the point is dragged, not drawn moved with it, its pin taken back as far as the point moves. */
+  const STAY_K = new Set(['idtext', 'latlong', 'sitedetails', 'sitename']);
+  /** Whether an item is such a text (whether or not placed by hand). */
+  const drwStayK = (m) => { if (!m || !STAY_K.has(m.kind) || !Array.isArray(m.anchor)) return false; const pid = pidOf(m), P = drw && drw.ph, s0 = pid != null && P && P.ptsAt ? P.ptsAt[pid] : null; return !!s0 && Math.hypot(m.anchor[0] - s0[0], m.anchor[1] - s0[1]) < 0.05; };
+  /** Whether it stays where it is when its point moves: such a text placed by hand (M: pmeta()). */
+  const drwStays = (m, M) => drwStayK(m) && !!drwPinOf(m, M);
   /** A pole or a site moved on the plan: its noun ('site' when the plan shown has it as a site). */
   const ptNoun = (pid) => (drw && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(`site:${pid}`) ? 'site' : 'pole');
   /** The pins kept for a project, by kind, and all ((beta 7.11, Drawing tools) and every other item placed, turned or styled by hand, each once; the poles moved; the styles for all of a kind). */
@@ -3025,7 +3049,7 @@
     // ((beta 7.11, Drawing tools) the other kinds: by their point's ID (an attachment, a closure, a NAP: its pole's) or the plan's name for them)
     const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, at = q ? q.p.poleId || elemOf(q.p) : m.name || '';
     return { pole: `Pole ${at}`, site: `${at || 'Site'}`, sitedetails: `Details of ${at}`, sitename: `Site name ${m.name || at}`, nap: `NAP at ${at}`, closure: `Closure at ${at}`, closurelabel: `Closure label at ${at}`, loop: `Loop at ${at}`,
-      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
+      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`.trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
   }
   /** (beta 7.11, Drawing tools) What an item can do (report.movable can): the builder's; a builder that does not say (7.10): its four kinds, moved (and turned: the details, a cable label). */
   const CAN_710 = { photo: { move: true }, number: { move: true }, details: { move: true, rotate: true }, cable: { move: true, rotate: true } };
@@ -3134,7 +3158,7 @@
       /* ((beta 7.20, Drawing) hidden (mvHide; the preview's drawing keeps it, job.hideKeep): not drawn, or faded with Show hidden; shown again: drawn at once.
          7.12: deleted from the plan, or its point deleted, since it was made: not drawn until the plan made without it comes) */
       const hidNow = !!(M.mvHide || {})[m.id], gh = (w) => (hidNow ? { off: w ? w.off : [0, 0], xf: { ...((w && w.xf) || {}), ghost: true } } : w);
-      if ((hidNow && !drw.showHid) || ((J.hide || []).includes(m.id) && !P.keepHid) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; }
+      if ((hidNow && !drw.showHid) || ((J.hide || []).includes(m.id) && !P.keepHid) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext|idt|ll|clobub|gtx|atx):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; }
       if (isNote(m)) { want.set(i, gh(drwNoteLift(m, M))); return; } // ((beta 7.12, Drawing edit) a note: where, how turned and sized it is now, from the note itself; deleted: hidden)
       const z = zNow.get(m.id) !== zMade.get(m.id) ? (/^(front|forward)$/.test(zNow.get(m.id) || '') ? 1 : /^(back|backward)$/.test(zNow.get(m.id) || '') ? -1 : 0) : 0; // ((beta 7.12) over or under the rest until the plan made with it comes)
       if (m.kind === 'photo') { if (!want.has(i)) want.set(i, gh(z ? { off: [0, 0], xf: { z } } : null)); return; }
@@ -3149,15 +3173,15 @@
       const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = drwRotOf(m, M), X = {};
       if (rw != null && Math.abs(((rw - m.box[4] + 540) % 360) - 180) > 0.05) { X.rot = ((rw - m.box[4] + 540) % 360) - 180; X.piv = C.about ? C.about.slice() : [m.box[0], m.box[1]]; }
       const fs = (+sw.scale || 1) / (+sm.scale || 1), fh = (+sw.h || 1) / (+sm.h || 1), f = C.scale && C.text ? fs * fh : C.scale ? fs : C.text ? fh : 1;
-      if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : m.kind === 'closurelabel' && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
+      if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } /* ((beta 7.22, parts) a bubble's circle: about its closure) */ // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
       if (sw.color && sw.color !== sm.color) X.col = drwAciCss(sw.color);
       if ((sw.bold != null || sw.italic != null) && (!!sw.bold !== !!sm.bold || !!sw.italic !== !!sm.italic)) X.font = (sw.bold ? 1 : 0) + (sw.italic ? 2 : 0);
       if (z) X.z = z;
       { const tw = (M.mvText || {})[m.id]; if (Array.isArray(tw) && canOf(m).text && JSON.stringify(tw) !== JSON.stringify((J.text || {})[m.id] || null)) X.lines = tw.map((x) => (x == null ? '' : String(x))); } // ((beta 7.20, Drawing) its text as edited since, until the plan made with it comes)
       if (hidNow) X.ghost = true; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
       const xf = Object.keys(X).length ? X : null;
-      const par = want.get(i); want.set(i, off || xf ? { off: off || (par ? par.off : [0, 0]), xf } : par || null); // ((beta 7.11) carried by a parent set before (a pole moved, a block placed by hand): with it, unless placed by hand itself)
-      for (const w of m.with || []) { const j = P.mvIdx.get(w); if (j != null && !want.get(j)) want.set(j, off ? { off, xf: null } : null); }
+      const par = drwStays(m, M) ? null : want.get(i); want.set(i, off || xf ? { off: off || (par ? par.off : [0, 0]), xf } : par || null); // ((beta 7.11) carried by a parent set before (a pole moved, a block placed by hand): with it, unless placed by hand itself) ((beta 7.22, parts) a text placed by hand: where it was put)
+      for (const w of m.with || []) { const j = P.mvIdx.get(w); if (j != null && !want.get(j) && !drwStays(P.mv[j], M)) want.set(j, off ? { off, xf: null } : null); }
     });
     for (const [i, w] of want) drwPlanLift(PL, i, w ? w.off : null, w ? w.xf : null);
   }
@@ -3248,6 +3272,9 @@
     if (lock.length && !recs.length && grp.every(ptMoves)) { toast(lock[0], 6500); drwMvShowPins(); drawDrawing(); return; }
     drwUndoPush(grp.length > 1 ? `${grp.length} items moved` : `${m.kind} moved`, prev.length ? prev : null); const m0 = pmeta(proj), nm = drwRecLog({ ...m0 }, recIds, 'moved');
     if (recs.length && nm.poleAt) { const Q = { ...nm.poleAt }; for (const pid of SH.keys()) delete Q[pid]; if (Object.keys(Q).length) nm.poleAt = Q; else delete nm.poleAt; }
+    // ((beta 7.22, parts) a text of a point moved placed by hand (its ID, its lat / long, a site's details or name): its pin taken back as far as its point moves now, so it stays where it was put)
+    for (const [pid, d1] of SH) { const d0 = drwPtShift(pid, m0), dd = [d1[0] - d0[0], d1[1] - d0[1]]; if (Math.hypot(dd[0], dd[1]) < 1e-6) continue;
+      for (const x of P.mv) { if (pidOf(x) !== String(pid) || grp.includes(x) || !drwStays(x, m0)) continue; const t = (nm.mvPin || {})[x.id]; if (!t || !Array.isArray(t.at)) continue; nm.mvPin = { ...nm.mvPin, [x.id]: { ...t, at: [+(+t.at[0] - dd[0]).toFixed(2), +(+t.at[1] - dd[1]).toFixed(2)] } }; } }
     let NT = null; // ((beta 7.12, Drawing edit) the notes moved: the note itself)
     for (const q of grp) {
       if (ptMoves(q)) continue;
@@ -3393,8 +3420,9 @@
   function drwMvGrab(id) {
     const P = drw && drw.ph, i = P && P.mvIdx ? P.mvIdx.get(id) : null, m = i != null ? P.mv[i] : null, PL = P && P.plan; if (!m || !PL) return null;
     const S0 = drwSels(), grp = S0.includes(id) && S0.length > 1 ? S0.filter((x) => { const q = mvById(x); return q && canOf(q).move !== false; }) : [id], W = new Set();
-    for (const x of grp) { const j = P.mvIdx.get(x); if (j == null) continue; W.add(j); for (const w of P.mv[j].with || []) { const k = P.mvIdx.get(w); if (k != null) W.add(k); }
-      const q = P.mv[j]; if (q.kind === 'pole' || q.kind === 'site') { const pid = pidOf(q); P.mv.forEach((r, k) => { if (k !== j && pidOf(r) === pid && r.kind !== 'pole' && r.kind !== 'site') W.add(k); }); } } // (what is on a pole goes with it)
+    const M0 = pmeta(drw.project), gs = new Set(grp); // ((beta 7.22, parts) its texts placed by hand stay where they were put: not carried)
+    for (const x of grp) { const j = P.mvIdx.get(x); if (j == null) continue; W.add(j); for (const w of P.mv[j].with || []) { const k = P.mvIdx.get(w); if (k != null && (gs.has(w) || !drwStays(P.mv[k], M0))) W.add(k); }
+      const q = P.mv[j]; if (q.kind === 'pole' || q.kind === 'site') { const pid = pidOf(q); P.mv.forEach((r, k) => { if (k !== j && pidOf(r) === pid && r.kind !== 'pole' && r.kind !== 'site' && (gs.has(r.id) || !drwStays(r, M0))) W.add(k); }); } } // (what is on a pole goes with it)
     W.delete(i); const w = [...W];
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
@@ -3577,7 +3605,7 @@
   /** Where an item is sized about, as the plan shown made it (as drwMvShowPins and drwNoteLift size it, so that letting go does not move it): its turn's pivot, else a note's
    *  place, an attachment's pole, a closure's bubble's closure, else its middle. */
   const drwSzPiv = (m, i) => { const PL = drw.ph && drw.ph.plan, L = PL && PL.lifted ? PL.lifted.get(i) : null; if (L && L.xf && L.xf.piv) return L.xf.piv.slice();
-    if (isNote(m)) { const n0 = noteMade(m); return n0 ? [+n0.at[0], +n0.at[1]] : [m.box[0], m.box[1]]; } const C = canOf(m); return C.about ? C.about.slice() : m.kind === 'closurelabel' && C.scale ? m.anchor.slice() : [m.box[0], m.box[1]]; };
+    if (isNote(m)) { const n0 = noteMade(m); return n0 ? [+n0.at[0], +n0.at[1]] : [m.box[0], m.box[1]]; } const C = canOf(m); return C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && C.scale ? m.anchor.slice() : [m.box[0], m.box[1]]; }; // ((beta 7.22, parts) a bubble's circle: about its closure
   /** A handle pressed: its item lifted off the plan (drawn turned or sized while the handle is held). */
   function drwHandleGrab(h, e) {
     const m = mvById(h.id), i = mvIx(h.id), PL = drw.ph && drw.ph.plan; if (!m || i == null || !PL) return null;
@@ -3858,6 +3886,13 @@
       case 'landmark': return ['Landmark', m.name || t1];
       case 'road': return ['Street name', m.name || t1];
       case 'riserlbl': return ['Riser detail label', [low, ((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || '').toLowerCase()].filter(Boolean).join(' · ')];
+      // ((beta 7.22, parts) an element's parts: "Handhole HH-0003 · its ID", "… · its lat / long", "Closure CL-01 · its bubble", a guy's code, an arm's name, a landmark's name)
+      case 'idtext': return [pt || 'ID', q && JN[q.el] ? 'its name' : q && q.el === 'Pole' ? 'its NAP\'s ID' : 'its ID'];
+      case 'latlong': return [pt || 'Lat / long', 'its lat / long'];
+      case 'bubble': return [pt || 'Closure', q && q.el === 'Pole' ? 'its closure\'s bubble' : 'its bubble'];
+      case 'guytext': return [pt || 'Guy', 'its guy\'s code'];
+      case 'armtext': return [pt || 'Arm', 'its arm\'s name'];
+      case 'lmname': return ['Landmark', [String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, ''), 'its name'].filter(Boolean).join(' · ')];
       default: { const nm = (MV_NOUN[m.kind] || [m.kind || 'item'])[0]; return [nm.charAt(0).toUpperCase() + nm.slice(1), low || m.name || t1]; }
     }
   }
