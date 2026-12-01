@@ -1,6 +1,6 @@
 /* (beta 7.24, houses and reference) The owner (beta 7.22): "is it possible that using the road packs on the app, we can also draw boxes for the houses?
    optional (this is for the FTTH build). also add a way wherein portions of kmz reference (pin, polygon, lines be selectable as needed to be part if the
-   plan)." Run: node --test tests/houses-reference.test.cjs (or python3 tests/run_all.py --only houses-reference).
+   plan)." Run: node --test tests/houses-reference.test.cjs (or python3 tests/run_all.py --only houses-reference.test).
    - the road pack maker (tools/osm-pack/make_road_packs.py) on a made-up OpenStreetMap extract (tests/fixtures/mkosm.py): its packs hold the houses
      (header v 2, hcell, htiles; each house's outer ring in the tile of its middle, its hole left out, a round one simplified; one out of the region in
      no pack); the roads and places as before; --no-houses: a pack as before (v 1, no htiles) with the same roads; the app's readers (core.js:

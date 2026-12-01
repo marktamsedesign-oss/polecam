@@ -5540,13 +5540,13 @@
       own(`lmtx:${lmId.slice(3)}`, 'lmname', null, lmIn); owning(...partOwn(`lmtx:${lmId.slice(3)}`, 'lmname', null, lmId, 'landmark'), () => o.mtext(lay('House Number', 'MISC'), c.q[0], c.q[1], c.th, used.lines.map(mtextEsc).join('\\P'), { style: 'PDF Arial', att: 5, color: 7, dir: ru })); spots.add(c.boxes); placed.push({ name, q: q0 }); nPois++; // ((beta 7.22, parts) its name an item of its own: lmtx:<its name>@<E>,<N>, as its icon)
     }
     // (beta 7.24, houses and reference) the names of the picked reference items (see the houses above): after the landmarks, each beside its pin or
-    // along its line or its area's edge, where it covers least on its sheet; 2 m high (Tidy: 1.6 mm printed), or the kit's PLAN REFERENCE height
+    // along its line or its area's edge (slid along it up to 60 m), where it covers least on its sheet; 2 m high (Tidy: 1.6 mm printed), or the kit's PLAN REFERENCE height
     if (refDo && refDo.names.length) {
       const RH = kitH('PLAN REFERENCE', 1, (printK || 0.62) * NU) || (TIDY ? 1.6 / ((printK || 0.62) * NU) : 2.0), pr = 0.9 / NU;
       for (const it of refDo.names) {
         const W = wins.find((w) => it.q[0] >= w[0] && it.q[0] <= w[2] && it.q[1] >= w[1] && it.q[1] <= w[3]), rd = it.kind === 'pin' ? 0 : readable(deg(it.u)), ru = [Math.cos(rd * Math.PI / 180), Math.sin(rd * Math.PI / 180)], rv = [-ru[1], ru[0]], C = [];
         if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [pr + 0.4 * RH * s, 0], ha: 0 }, { d: [-(pr + 0.4 * RH * s), 0], ha: 2 }, { d: [0, pr + 0.9 * RH * s], ha: 1 }, { d: [0, -(pr + 0.9 * RH * s)], ha: 1 });
-        else for (const b of [0.9, -0.9, 1.8, -1.8]) for (const a of [0, 4, -4, 8, -8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
+        else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
         const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
         const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
         o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' })); spots.add(c.bx);
