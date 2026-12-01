@@ -912,21 +912,26 @@
   }
   /** the list again from a peDoc: the items made objects in their places (their looks found or added), the rest as they were; order: the items' order (indexes) */
   function peEmit(D, order) {
-    const L = D.L, IT = L.items, SB = L.subs, P = L.pts, BX = L.boxes, n = D.n, texts = L.texts.slice(), images = L.images.slice(), styles = L.styles.slice();
+    const L = D.L, IT = L.items, SB = L.subs, P = L.pts, BX = L.boxes, n = D.n, texts = L.texts.slice(), images = L.images.slice(), styles = L.styles.slice(), OWN = L.own, LD = L.lead, ET = L.et;
+    if (!order && !D.ent.size) return L; // (nothing changed)
     const sKey = (st) => `${st.c}|${st.w}|${st.cap}|${st.join}|${JSON.stringify(st.dash)}`, sIx = new Map(); styles.forEach((st, i) => { const k2 = sKey(st); if (!sIx.has(k2)) sIx.set(k2, i); });
     const styleOf = (st) => { const k2 = sKey(st); let i = sIx.get(k2); if (i == null) { i = styles.length; styles.push({ ...st }); sIx.set(k2, i); } return i; };
-    const NP = [], NS = [], NI = [], NB = [], NO = [], NL = [], NE = [];
     const boxOfM = (m, x0, y0, x1, y1) => { let q = null; for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { const x = m[0] * u + m[2] * v + m[4], y = m[1] * u + m[3] * v + m[5]; if (!q) q = [x, y, x, y]; else { q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); } } return q; };
-    for (let j = 0; j < (order ? order.length : n); j++) { const k = order ? order[j] : j, x = D.ent.get(k), kind = IT[4 * k];
-      if (!x) { const f0 = NS.length / 3; if (kind <= 2) for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; NS.push(NP.length / 2, c, SB[3 * q + 2]); for (let m = 0; m < c; m++) NP.push(P[2 * (f + m)], P[2 * (f + m) + 1]); }
-        NI.push(kind, IT[4 * k + 1], kind <= 2 ? f0 : 0, kind <= 2 ? IT[4 * k + 3] : 0); NB.push(BX[4 * k], BX[4 * k + 1], BX[4 * k + 2], BX[4 * k + 3]); NO.push(L.own[k]); NL.push(L.lead ? L.lead[k] : 0); NE.push(L.et ? L.et[k] : 0); continue; }
+    const cnt = order ? order.length : n; let ni = 0, ns = 0, np = 0; // (its sizes first: typed arrays filled once)
+    for (let j = 0; j < cnt; j++) { const k = order ? order[j] : j, x = D.ent.get(k); if (x && x.gone) continue; ni++; if (x) { if (x.kind <= 2) { ns += x.subs.length; for (const sp of x.subs) np += sp.pts.length; } continue; }
+      if (IT[4 * k] <= 2) { const s0 = IT[4 * k + 2], c = IT[4 * k + 3]; ns += c; for (let q = s0; q < s0 + c; q++) np += SB[3 * q + 1]; } }
+    const NP = new Float32Array(2 * np), NS = new Int32Array(3 * ns), NI = new Int32Array(4 * ni), NB = new Float32Array(4 * ni), NO = new Int32Array(ni), NL = new Uint8Array(ni), NE = new Uint8Array(ni); let a = 0, b = 0, c2 = 0;
+    for (let j = 0; j < cnt; j++) { const k = order ? order[j] : j, x = D.ent.get(k), kind = IT[4 * k];
+      if (!x) { const f0 = b; if (kind <= 2) for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const f = SB[3 * q], cc = SB[3 * q + 1]; NS[3 * b] = a; NS[3 * b + 1] = cc; NS[3 * b + 2] = SB[3 * q + 2]; b++; NP.set(P.subarray(2 * f, 2 * (f + cc)), 2 * a); a += cc; }
+        NI[4 * c2] = kind; NI[4 * c2 + 1] = IT[4 * k + 1]; NI[4 * c2 + 2] = kind <= 2 ? f0 : 0; NI[4 * c2 + 3] = kind <= 2 ? IT[4 * k + 3] : 0; NB.set(BX.subarray(4 * k, 4 * k + 4), 4 * c2); NO[c2] = OWN[k]; NL[c2] = LD ? LD[k] : 0; NE[c2] = ET ? ET[k] : 0; c2++; continue; }
       if (x.gone) continue; // (taken off: a riser detail's leader over its part)
-      if (kind <= 2) { const f0 = NS.length / 3; let b = null; for (const sp of x.subs) { NS.push(NP.length / 2, sp.pts.length, sp.cl); for (const q of sp.pts) { NP.push(q[0], q[1]); if (!b) b = [q[0], q[1], q[0], q[1]]; else { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); } } }
-        NI.push(kind, styleOf(x.st), f0, x.subs.length); const bb = Float32Array.from(b || [0, 0, 0, 0]); NB.push(bb[0], bb[1], bb[2], bb[3]); }
-      else if (kind === 3) { const ix = IT[4 * k + 1]; texts[ix] = x.t; NI.push(3, ix, 0, 0); NB.push(...boxOfM(x.t.m, 0, -0.25, x.t.w, 1)); }
-      else { const ix = IT[4 * k + 1]; images[ix] = x.im; NI.push(4, ix, 0, 0); NB.push(...boxOfM(x.im.m, 0, 0, 1, 1)); }
-      NO.push(x.own); NL.push(x.lead || 0); NE.push(x.et || 0); }
-    return { ...L, pts: new Float32Array(NP), subs: new Int32Array(NS), items: new Int32Array(NI), boxes: new Float32Array(NB), own: new Int32Array(NO), lead: new Uint8Array(NL), et: new Uint8Array(NE), styles, texts, images };
+      let bb = null;
+      if (kind <= 2) { const f0 = b; for (const sp of x.subs) { NS[3 * b] = a; NS[3 * b + 1] = sp.pts.length; NS[3 * b + 2] = sp.cl; b++; for (const q of sp.pts) { NP[2 * a] = q[0]; NP[2 * a + 1] = q[1]; a++; if (!bb) bb = [q[0], q[1], q[0], q[1]]; else { bb[0] = Math.min(bb[0], q[0]); bb[1] = Math.min(bb[1], q[1]); bb[2] = Math.max(bb[2], q[0]); bb[3] = Math.max(bb[3], q[1]); } } }
+        NI[4 * c2] = kind; NI[4 * c2 + 1] = styleOf(x.st); NI[4 * c2 + 2] = f0; NI[4 * c2 + 3] = x.subs.length; }
+      else if (kind === 3) { const ix = IT[4 * k + 1]; texts[ix] = x.t; NI[4 * c2] = 3; NI[4 * c2 + 1] = ix; bb = boxOfM(x.t.m, 0, -0.25, x.t.w, 1); }
+      else { const ix = IT[4 * k + 1]; images[ix] = x.im; NI[4 * c2] = 4; NI[4 * c2 + 1] = ix; bb = boxOfM(x.im.m, 0, 0, 1, 1); }
+      NB.set(bb || [0, 0, 0, 0], 4 * c2); NO[c2] = x.own; NL[c2] = x.lead || 0; NE[c2] = x.et || 0; c2++; }
+    return { ...L, pts: NP, subs: NS, items: NI, boxes: NB, own: NO, lead: NL, et: NE, styles, texts, images };
   }
   /** the draw order steps (ops: [{ i, op }], in order) on a list, as dxftpl.js moves an item's entities: its drawn things together (an item's place: its first) */
   function peOrder(L, M, ops) {
@@ -937,7 +942,7 @@
       const isAtt = (k) => IT[4 * k] === 3 && L.texts[IT[4 * k + 1]].al && L.texts[IT[4 * k + 1]].al.k === 'A'; // (an attribute stays with its block's INSERT, as dxftpl.js keeps it)
       const it = M[i]; if (!it) continue; const pos = new Map(ord.map((k, j) => [k, j])), mine0 = ord.filter((k) => L.own[k] === i && !isAtt(k)), mine = []; if (!mine0.length) continue;
       for (const k of mine0) { if (!mine.includes(k)) mine.push(k); if (IT[4 * k] === 3) continue; let j = pos.get(k) + 1; while (j < ord.length && isAtt(ord[j])) { if (!mine.includes(ord[j])) mine.push(ord[j]); j++; } } // (its INSERT's attributes, its own or another item's: with it)
-      const firstOf = (w) => { let a = Infinity; for (let j = 0; j < ord.length; j++) if (L.own[ord[j]] === w) { a = j; break; } return a; }, me = firstOf(i), mset = new Set(mine), rest = ord.filter((k) => !mset.has(k));
+      const fst = new Map(); for (let j = ord.length - 1; j >= 0; j--) { const w = L.own[ord[j]]; if (w >= 0) fst.set(w, j); } const firstOf = (w) => (fst.has(w) ? fst.get(w) : Infinity), me = firstOf(i), mset = new Set(mine), rest = ord.filter((k) => !mset.has(k));
       let at = null;
       if (op === 'front') at = rest.length; else if (op === 'back') at = 0;
       else { const C = M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && x && x.box && it.box && hit(x.box, it.box)).map(([, w]) => ({ w, f: firstOf(w) })).filter((q) => Number.isFinite(q.f));

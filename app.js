@@ -2386,7 +2386,7 @@
      Automatic On (logged draw.off.made, with why). */
   /** Whether Automatic is On for a project (the open one; true by default). */
   const drwAutoOn = (proj) => { const p = proj || (drw && drw.project) || S.project; return !(p && pmeta(p).autoOff); };
-  let drwOffMade = 0, drwOffLocal = 0, drwBuildN = 0; // ((beta 7.22, automatic) plans made for an edit with Automatic Off (what could not be drawn at once), edits drawn at once: for the tests and the log)
+  let drwOffMade = 0, drwOffLocal = 0, drwBuildN = 0, drwOffMs = null; // ((beta 7.22, automatic) plans made for an edit with Automatic Off (what could not be drawn at once), edits drawn at once: for the tests and the log)
   /** Automatic On or Off for the open project (why: logged; 'button', 'command' …): Off, nothing is made now; On again, the plan made with every edit since. */
   function drwAutoSet(on, why) {
     if (!drw) return false; const proj = drw.project, was = drwAutoOn(proj); if (!!on === was) { drwAutoUi(); return true; }
@@ -2416,8 +2416,12 @@
     const CLW = [5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211], lwSnap = (v) => CLW.reduce((b, w) => (Math.abs(w - v) < Math.abs(b - v) ? w : b), CLW[0]); // (as dxftpl.js snaps a line's weight)
     if (!eq(mvOk(R0.poleAt, isEN), mvOk(R.poleAt, isEN))) return { why: 'a point placed on the plan only' };
     const ids0 = new Set(notesOf(R0).map((n) => String(n.id))); for (const n of notesOf(R)) if (!ids0.has(String(n.id))) return { why: 'a note added', id: `note:${n.id}` };
+    // the items whose records differ (a key of the Drawing's stores, a kind's style: all of that kind), looked at one by one below
+    const dk = (a0, b0) => { const a = isObj(a0) ? a0 : {}, b = isObj(b0) ? b0 : {}, out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!eq(a[k], b[k])) out.push(k); return out; };
+    const cand = new Set([...dk(R0.mvPin, R.mvPin), ...dk(R0.mvStyle, R.mvStyle), ...dk(R0.mvText, R.mvText), ...dk(R0.phPin, R.phPin).map((x) => `ph:${x}`), ...dk(R0.numPin, R.numPin).map((x) => `num:${x}`), ...dk(R0.lblPin, R.lblPin).map((x) => `lbl:${x}`)]);
+    const cabK = new Set(dk(R0.cabPin, R.cabPin)), kinds = new Set(dk(R0.mvKind, R.mvKind)), n0 = new Map(notesOf(R0).map((n) => [`note:${n.id}`, n])), n1 = new Map(notesOf(R).map((n) => [`note:${n.id}`, n])); for (const [id, n] of n0) if (!eq(n, n1.get(id))) cand.add(id);
     for (let i = 0; i < B.mv.length; i++) {
-      const m = B.mv[i], e = { i }; let any = false;
+      const m = B.mv[i], e = { i }; let any = false; if (!cand.has(m.id) && !kinds.has(m.kind) && !(m.kind === 'cable' && cabK.has(m.key))) continue;
       if (isNote(m)) {
         const n0 = noteNow(m, R0), n1 = noteNow(m, R); if (!n0) continue; if (!n1) { gone.push(m.id); continue; }
         if (eq(noteJob(n0), noteJob(n1))) continue; const J0 = noteJob(n0), J1 = noteJob(n1);
@@ -2457,11 +2461,11 @@
    *  plan's own display list each time, so an edit taken back is as it was), the points moved since drawn moved (drwRecNow); true when drawn so (no plan made). */
   function drwOffNow() {
     const P = drw && drw.ph, B = P && P.base, PD = window.GeDxfPdf, proj = drw && drw.project; if (!B || !B.list || !PD || !PD.planEdit || P.row !== rowIdx() || P.row !== B.row) return false;
-    const t0 = performance.now(), R = pmeta(proj), D = drwOffDiff(B, R); if (D.why) { LOG.info('draw.off.made', { why: D.why, id: D.id || '' }); return false; }
+    const t0 = performance.now(), R = pmeta(proj), D = drwOffDiff(B, R), t1 = performance.now(); if (D.why) { LOG.info('draw.off.made', { why: D.why, id: D.id || '' }); return false; }
     let res = null; try { res = PD.planEdit(B.list, B.mv, { items: D.items, order: D.order }, { sheets: ((P.grid && P.grid.sheets) || []).map((x) => x.box) }); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; }
     if (!res || res.why) { LOG.info('draw.off.made', { why: res ? res.why : 'none', id: res && res.i != null && B.mv[res.i] ? B.mv[res.i].id : '' }); return false; }
     let L = res.L; const gone = new Set(D.gone); if (gone.size) { const own = new Set(B.mv.map((m, i) => (gone.has(m.id) ? i : -1)).filter((i) => i >= 0)); L = PD.planDrop ? PD.planDrop(L, own) : L; } // (a note deleted: off the plan)
-    let plan = null; try { plan = drwPlanMake(L); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; }
+    const t2 = performance.now(); let plan = null; try { plan = drwPlanMake(L); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; } const t3 = performance.now();
     const mv = B.mv.map((m, i) => { let x = res.mv[i] ? { ...m, ...res.mv[i] } : m; const hid = D.hide.has(m.id) || gone.has(m.id); if (!!x.hidden !== hid) { x = { ...x }; if (hid) x.hidden = true; else delete x.hidden; } return x; });
     let at = B.at; for (let i = 0; i < mv.length; i++) { const m = mv[i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; const A0 = at[m.point], x = res.mv[i], hid = !!m.hidden;
       if (x || hid !== !!A0.hidden) at = { ...at, [m.point]: { ...A0, ...(x && x.box ? { x: x.box[0], y: x.box[1], rot: x.box[4] || 0, how: 'by hand', cut: null, ...('line' in x ? { line: x.line ? x.line.map((q) => [q[0], q[1]]) : null } : {}) } : {}), ...(hid ? { hidden: true } : { hidden: undefined }) } }; }
@@ -2469,7 +2473,7 @@
     drw.ph = { ...P, list: L, plan, mv, at, planAt: at, ptsAt: B.ptsAt, drawnAt: B.drawnAt, tools, keepHid: true, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1, offEd: (D.items.length + D.order.length + gone.size) > 0 || !!D.hide.size }; drwPhMem.set(proj, drw.ph);
     const SH = new Map(); for (const pid of Object.keys(B.ptsAt || {})) { const it = drwEdById(pid), s0 = B.ptsAt[pid]; if (it && s0 && Math.hypot(it.xy[0] - s0[0], it.xy[1] - s0[1]) > 0.02) SH.set(String(pid), [it.xy[0] - s0[0], it.xy[1] - s0[1]]); }
     if (SH.size) drwRecNow(SH); // (a point moved since the plan was made: drawn moved until the plan made with it comes)
-    drwOffLocal++; LOG.info('draw.off.now', { items: D.items.length, order: D.order.length, gone: gone.size, ms: Math.round(performance.now() - t0) }); return true;
+    drwOffLocal++; drwOffMs = { diff: Math.round(t1 - t0), edit: Math.round(t2 - t1), make: Math.round(t3 - t2), all: Math.round(performance.now() - t0) }; LOG.info('draw.off.now', { items: D.items.length, order: D.order.length, gone: gone.size, ...drwOffMs }); return true;
   }
   /** (beta 7.22, automatic) With Automatic Off, an edit made: drawn at once (true), else (false) made as Automatic On makes it. */
   function drwOffTry() {
@@ -4708,7 +4712,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -4726,6 +4730,7 @@
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
     if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
+    if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
     if (a === 'rearr') { drwIcoPop(null); drwRearrange(); return; } // ((beta 7.21, fast edits) Re-arrange automatically, shown while the plan's places are kept)
     if (a === 'hidden') { drwIcoPop('hidden'); return; } // ((beta 7.12, Drawing edit) the items deleted from the plan only)
     if (a === 'unhide' || a === 'unhideall') { drwUnhide(a === 'unhide' ? [b.dataset.id] : null); const n = Object.keys(pmeta(drw.project).mvHide || {}).length; drwIcoPop(n ? 'hidden' : null); }
@@ -25577,7 +25582,7 @@
   window.__polecam.drwMvAt = (i) => { const m = drw && drw.ph && drw.ph.mv ? drw.ph.mv[i] : null; return m ? { id: m.id, kind: m.kind, hidden: !!m.hidden } : null; }; // ((beta 7.22, automatic) tests: an item by its index
   window.__polecam.drwAuto = (on) => (on == null ? drwAutoOn() : drwAutoSet(!!on, 'test')); window.__polecam.drwUpdateNow = () => drwUpdateNow('test'); // ((beta 7.22, automatic) tests
   window.__polecam.drwPlan = () => { if (!drw) return null; const P = drw.ph && drw.ph.plan, r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
+    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
       regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim(),
       perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))

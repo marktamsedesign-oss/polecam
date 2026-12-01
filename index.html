@@ -356,6 +356,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 /* (beta 7.14, View / Edit) the switch at the head of the row: two halves, the one in use dark (Edit: blue, and a thin blue frame round the plan while editing);
    in View the editing tools put away (Undo and Redo stay); a phone 360 px wide keeps the row on one line (the halves 46 px, the tools 48 px) */
 .drwico [hidden]{display:none!important}
+@media (max-width:699px){.drwico button.autob{display:none!important}} /* (beta 7.22, automatic) a phone: the row is full (it fits 360 px with Show hidden); Automatic under More, said on the plan when Off */
 .drwico button.autob.off{color:#e8590c}.drwico button.autob.off[aria-pressed=true]{background:none;color:#e8590c;border-color:#e8590c} /* (beta 7.22, automatic) Auto Off: orange, as Show hidden */
 .drwauto{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;margin:0;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:2px 4px 2px 9px;border-radius:999px;max-width:calc(100% - 24px);background:var(--float,rgba(255,255,255,.95));color:var(--tx-amber,#5c3c00);border:1.5px solid #e8590c;font:700 calc(12px * var(--fs))/1.25 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .drwauto[hidden]{display:none}.drwauto svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.drwauto span{padding-right:5px}.drwauto.wait{background:var(--tn-amber,#fff4e6)}
