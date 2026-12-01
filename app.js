@@ -636,6 +636,10 @@
   const armOnPole = (p) => { for (const d of (p && p.details) || []) { const t = String((d && d.item) || '').trim(), a = ARMS_ON_POLE.find(([re]) => re.test(t)); if (a) return a; } return null; };
   const hasTelcoArm = (p) => !!armOnPole(p); // (beta 6.3: a telco arm, an extension arm 26" / 44.5" or a 10-pin alley arm)
   const armName = (p) => (armOnPole(p) || [])[3] || 'telco arm';
+  /** (beta 7.23, fixes) how many arms that hold the cable are on a pole (each telco arm, extension arm or 10-pin alley arm in what is on it, with its
+      count: "Telco arm: 2 pcs" is two): each gets its 2 J-hooks (the owner: "add a 2pcs of J-Hook on each telco arm on top of the existing attachments
+      suspension clamp"). */
+  const armsOnPole = (p) => ((p && p.details) || []).reduce((t, d) => t + (ARMS_ON_POLE.some(([re]) => re.test(String((d && d.item) || '').trim())) ? Math.min(99, Math.max(1, parseInt(d.qty, 10) || 1)) : 0), 0);
   const boqOwners = () => [...new Set([...boqList('owner'), ...(S.myOwners || [])].map((x) => String(x || '').trim()).filter(Boolean))];
   /* v2.43.0: the owner lists in each user's own order. The pole owners and the coops he sets most on his poles come first, counted at
      each save on this phone (and once from the poles he made or changed before this version); the others keep their order. A coop he
@@ -2275,7 +2279,7 @@
      drwJobKey), the last job with the edits as they are now (drwJobQuick: the same job planJob makes, without making it again on the screen's thread); else made
      anew. drwPhFull: a preview asked for since the last one that needs the job made anew. */
   let drwPhFull = true, drwJobC = null;
-  const JOB_TOOLS = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle', 'text', 'notes', 'order', 'hide']; // (toolJob's fields)
+  const JOB_TOOLS = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle', 'text', 'notes', 'order', 'hide', 'llForm']; // (toolJob's fields) ((beta 7.23, fixes) llForm)
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
@@ -3095,6 +3099,7 @@
     const sk = mvOk(m && m.mvKind, isObj); if (Object.keys(sk).length) o.styleKind = cp(sk);
     if (P && P.lead && (!P.lead.photo || !P.lead.details || !P.num.leader)) o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader };
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
+    if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
     const N = notesOf(m); if (N.length) o.notes = N.map(noteJob);
     const od = orderOk(m); if (od.length) o.order = cp(od);
@@ -3834,7 +3839,12 @@
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
-  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw' };
+  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text' };
+  /* (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the
+     user to select a default format": a pole's details (lbl:<id>) or another point's lat / long (ll:<id>) in the other format than Plan style's, its style ll
+     ('one' or 'over'; the job's style, as a closure label's Arrow / Bubble), with This one / All like it, Undo and Automatic; Edit text edits it as text. */
+  const LL_KINDS = new Set(['details', 'latlong']), llTakes = (m) => !!m && LL_KINDS.has(m.kind) && !!canOf(m).text;
+  const drwLlNow = (m, M) => styOf(m, M.mvStyle, M.mvKind).ll || plStyle().pole.llForm;
   /** (beta 7.12, Drawing edit) A line's weight (a span's cable, a messenger arm: style lw, 1/100 mm as AutoCAD's), its steps, and what the plan draws without one. */
   const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18 };
   /** An item's own texts on the plan shown (display list texts), for its bold / italic now. */
@@ -3871,6 +3881,7 @@
       else if (a === 'bold' || a === 'italic') o[a] = tgt;
       else if (a === 'color') { if (+v > 0) o.color = +v; else if (inh.color != null) o.color = 0; else delete o.color; } // (0 with a kind's colour: this one as the plan)
       else if (a === 'callout') put('callout', v === 'bubble' ? 'bubble' : 'arrow', plStyle().clo.style);
+      else if (a === 'llform') put('ll', v === 'one' ? 'one' : 'over', plStyle().pole.llForm); // ((beta 7.23, fixes) its lat / long's format; Plan style's: none of its own)
       else if (a === 'lead') put('lead', !!tgt, true);
       else if (a === 'lw-' || a === 'lw+') { const w0 = +eff.lw || LW_BASE[m.kind] || 35, w = stepOf(LW_STEPS, w0, a === 'lw+' ? 1 : -1); if (w !== w0) o.lw = w; } // ((beta 7.12) thinner, thicker)
       if (JSON.stringify(o) !== js) n++; if (Object.keys(o).length) B[key] = o; else delete B[key];
@@ -3943,7 +3954,7 @@
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead') };
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes) };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     Object.assign(vis, { text: L.length === 1 && canText(L[0]), front: true, forward: true, backward: true, back: true, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
     { const db = tb.querySelector('[data-a="del"]'), t = vis.del ? delSay(L) : 'Delete'; if (db.title !== t) { db.title = t; db.setAttribute('aria-label', t); } }
@@ -3963,6 +3974,7 @@
     $('drawTbPal').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === c1)));
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
+    { const lf = vis.llform ? [...new Set(L.map((m) => drwLlNow(m, M)))] : []; seg('llform', lf.length === 1 ? lf[0] : ''); } // ((beta 7.23, fixes) its lat / long's format now)
     { const rs = vis.riserdet ? [...new Set(RP.map((p) => riserShow(p)))] : []; seg('riserdet', rs.length === 1 ? rs[0] : ''); } // ((stage 11, riser detail) as its record has it, else its default)
     { const rk = vis.riserkind ? [...new Set(RP.map((p) => riserKindOf(p.riserDet, p.status)))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail)) ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set)
     seg('scope', drw.tbAll ? 'kind' : 'one');
@@ -4083,6 +4095,7 @@
     if (a === 'auto') { drwMvAuto(null, L.map((m) => m.id), !!drw.tbAll); return; }
     if (a === 'status') { drwStatusSet(L, v === 'existing' ? 'existing' : 'proposed'); return; }
     if (a === 'riserdet') { drwRiserSet(L, v); return; } // ((stage 11, riser detail))
+    if (a === 'llform') { drwStyleSet(L.filter(llTakes), a, v); return; } // ((beta 7.23, fixes) a pole's details or a point's lat / long only)
     if (a === 'riserkind') { drwRiserSet(L, v, 'kind'); return; } // ((beta 7.20, riser detail))
     if (a === 'rot-' || a === 'rot+') { const dd = a === 'rot+' ? 15 : -15; drwRotSet(L, (m) => drwAngNow(m) + dd, `turned ${dd > 0 ? '+' : ''}${dd}°`); return; }
     if (a === 'rot0') { drwRotSet(L, () => null, 'turned back'); return; }
@@ -5644,7 +5657,7 @@
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' } }; /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' } }; /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -5682,7 +5695,7 @@
       site: { name: St.name === 'on' && !St.onKeep ? 'bottom' : ['on', 'top', 'side', 'bottom'].includes(St.name) ? St.name : 'bottom', onKeep: St.name === 'on' && !!St.onKeep, move: St.move === 'point' ? 'point' : 'auto', arrow: St.arrow !== false, acol: c(St.acol, 7, true) }, /* (beta 3.8: Auto is now On the tower) (beta 7.4 / 2.45.6: On the tower, the old default, is now Bottom, the name and lat / long under the tower, unless picked again since: onKeep) */
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
-      pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
+      pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
       grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
@@ -5755,6 +5768,7 @@
     o('stNumHO', `${mmOf(N.h)} mm`); o('stNumDO', N.d > 0 ? `${mmOf(N.d)} mm` : 'no circle'); o('stNumGO', `${mmOf(N.g)} mm`); o('stIdHO', `${mmOf(I.h)} mm`); // (beta 6.7, UX step 4: mm on the printed sheet) o('stVicWO', `${V.circleW} m`); o('stVicRWO', `${V.routeW} m`);
     const seg = (id, v) => $(id).querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     renderRta(P, seg, o); // beta 6.5: Numbers › Colour by RTA/JPA category
+    seg('stPoleLlForm', P.pole.llForm); // ((beta 7.23, fixes) Lat / long: Lat over long, or Lat, Long)
     seg('stPoleIdForm', P.pole.idForm); o('stPoleIdFormHint', { auto: 'Tidy: its type over its number (CC over 123456, as the Standard labels and earlier versions draw it); on one line, CC-123456, only where the stacked block finds no room.', stack: 'Tidy: always its type over its number (CC over 123456), as the Standard labels.', line: 'Tidy: always on one line, CC-123456 (a proposed pole: PROP.POLE \u00b7 its height).' }[P.pole.idForm] + ' No tag: NPT. Standard labels always stack them.'); // beta 6.2
     { const G = P.grid; // beta 6.0: Drawing style › Grid
       sw('stGridCol', G.color, 'Auto', 'grid', 'color'); o('stGridColO', G.color ? colName(G.color) : S.exp.dxfLabels === 'tidy' ? 'auto: light grey (Tidy)' : 'auto: the template\u2019s layer colour');
@@ -5820,6 +5834,7 @@
     ['stSiteMove', 'site', 'move', (v) => v], ['stSiteArrow', 'site', 'arrow', (v) => v === '1']]
     .forEach(([id, part, key, val]) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl(part, key, val(b.dataset.v)); }));
   $('stPoleIdForm').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('pole', 'idForm', b.dataset.v); }); // beta 6.2: the pole's ID in the Tidy block
+  $('stPoleLlForm').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('pole', 'llForm', b.dataset.v === 'one' ? 'one' : 'over'); }); // ((beta 7.23, fixes) the lat / long's default format)
   $('stSiteName').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const cur = plStyle(); S.plStyle = { ...cur, site: { ...cur.site, name: b.dataset.v, onKeep: b.dataset.v === 'on' } }; persist(); renderStyle(); }); // v2.42.26 (beta 7.4 / 2.45.6: On the tower picked again: kept)
   [['stPoleIdH', 'pole', 'idH'], ['stPoleOwnH', 'pole', 'ownH'], ['stPoleLlH', 'pole', 'llH'], ['stSpanH', 'span', 'h']].forEach(([id, part, key]) => { $(id).addEventListener('input', () => setPl(part, key, +$(id).value)); $(id + 'Auto').addEventListener('click', () => setPl(part, key, 0)); }); // beta 4.3
   $('stCabH').addEventListener('input', () => setPl('cab', 'h', +$('stCabH').value)); $('stCabHAuto').addEventListener('click', () => setPl('cab', 'h', 0));
@@ -6221,7 +6236,7 @@
     /* beta 4.3 (MarkT): a label of the preview is tapped: the settings that are its own come into view and are marked, and the label is framed.
        ST: the label's kind -> its rows. beta 6.7 (UX step 4; critic): the rows' one home: Basic (the photos: size and stamp) or the Advanced
        section (opened, with its Colours and sizes); Clamp types on/off is Basic's switch, the rest of the clamp boxes Advanced's. */
-    const ST = { num: ['stNumCol', 'stNumBCol', 'stNumH', 'stNumD', 'stNumG', 'stNumLeader', 'stNumPlace'], pid: ['stPoleIdForm', 'stPoleIdH', 'stPoleIdCol'], pown: ['stPoleOwnH', 'stPoleOwnCol'], pll: ['stPoleLlH', 'stPoleLlCol'], span: ['stSpanH', 'stSpanCol'], clamp: ['stClPlace', 'stClPos', 'stClCol', 'stClH', 'stClBox', 'stClHw'], id: ['stIdBold', 'stIdCol', 'stIdH'],
+    const ST = { num: ['stNumCol', 'stNumBCol', 'stNumH', 'stNumD', 'stNumG', 'stNumLeader', 'stNumPlace'], pid: ['stPoleIdForm', 'stPoleIdH', 'stPoleIdCol'], pown: ['stPoleOwnH', 'stPoleOwnCol'], pll: ['stPoleLlForm', 'stPoleLlH', 'stPoleLlCol'], span: ['stSpanH', 'stSpanCol'], clamp: ['stClPlace', 'stClPos', 'stClCol', 'stClH', 'stClBox', 'stClHw'], id: ['stIdBold', 'stIdCol', 'stIdH'],
       cab: ['stCabOn', 'stCabW', 'stCabPer', 'stCabH'], street: ['stCrowdStreets'], mark: ['stLmIcons', 'stCrowdMarks'], photo: ['stPhSize', 'stPhStamp', 'stPhLead'], route: ['stCabRoute', 'stCabOn', 'stCabW', 'stCabPer', 'stCabH'] }; // (beta 6.7: route, the cable itself)
     const ST_NAME = { num: 'the numbers beside the points', pid: 'the pole ID', pown: 'the owner’s name', pll: 'the lat/long', span: 'the span lengths', clamp: 'the clamp types', id: 'the box names (NAPs, closures, boxes)', cab: 'the cable names', street: 'the street names', mark: 'the landmarks', photo: 'the photos', route: 'the fiber cable: how it runs between points, and its name' };
     let picked = null, pickT = 0;
@@ -7019,8 +7034,9 @@
     const old12 = at.filter((s) => !onF(s) && isLight(s.cable)).length, o72 = at.find((s) => !onF(s) && isFig8(s.cable)), old72 = o72 ? 1 : 0;
     const sz8 = [...new Set(f72.map((f) => f.cab).concat(o72 ? [o72.cable] : []))].map((k) => `${CAB[k].cores}C`).join('/') || '72C';
     if (hasTelcoArm(p)) {
-      if (n12) items.push(['J-hook', 2, `12C · ${armName(p)}`], ['Span clamp', 2 * f12.length + (old12 ? 2 : 0), `12C · ${armName(p)}`]);
-      if (f72.length + old72) items.push(['Suspension clamp', f72.length + old72, `${sz8} · ${armName(p)}`]);
+      const jh = 2 * armsOnPole(p); // (beta 7.23, fixes) 2 J-hooks on each arm, with the 12C or (none there) with the 72C's suspension clamps: "telco arm j-Hook is not reflecting correctly"
+      if (n12) items.push(['J-hook', jh, `12C · ${armName(p)}`], ['Span clamp', 2 * f12.length + (old12 ? 2 : 0), `12C · ${armName(p)}`]);
+      if (f72.length + old72) { if (!n12) items.push(['J-hook', jh, `${sz8} · ${armName(p)}`]); items.push(['Suspension clamp', f72.length + old72, `${sz8} · ${armName(p)}`]); }
       return { items, noClamp: true };
     }
     if (n12) items.push(['Retractor', n12 >= 2 ? 2 : 1, '12C'], ['Span clamp', f12.reduce((t, f) => t + ends(f), 0) + Math.min(old12, 2), '12C']);
@@ -7032,15 +7048,17 @@
     if (at.some((s) => s.fibers && s.fibers.length)) return hwFib(p, R, at, aer); // v2.42.20: per fiber
     const n12 = at.filter((s) => isLight(s.cable)).length, s72 = at.filter((s) => isFig8(s.cable)), n72 = s72.length, nOther = at.filter((s) => !isLight(s.cable) && aer(s)).length, items = [];
     if (hasTelcoArm(p)) {
-      if (n12) items.push(['J-hook', 2, `12C · ${armName(p)}`], ['Span clamp', 2, `12C · ${armName(p)}`]);
-      if (n72) items.push(['Suspension clamp', 1, `${[...new Set(s72.map((s) => `${CAB[s.cable].cores}C`))].join('/')} · ${armName(p)}`]);
+      const jh = 2 * armsOnPole(p), sz8 = [...new Set(s72.map((s) => `${CAB[s.cable].cores}C`))].join('/'); // (beta 7.23, fixes) 2 J-hooks on each arm (as hwFib)
+      if (n12) items.push(['J-hook', jh, `12C · ${armName(p)}`], ['Span clamp', 2, `12C · ${armName(p)}`]);
+      if (n72) { if (!n12) items.push(['J-hook', jh, `${sz8} · ${armName(p)}`]); items.push(['Suspension clamp', 1, `${sz8} · ${armName(p)}`]); }
       return { items, noClamp: true };
     }
     if (n12) { const k = n12 >= 2 ? 2 : 1; items.push(['Retractor', k, '12C'], ['Span clamp', k, '12C']); }
     return { items, noClamp: n12 > 0 && !nOther };
   }
   const hwText = (items) => (items || []).map(([i, n, sz]) => `${i} ${sz.split(' · ')[0]} ×${n}`).join(' + ');
-  /** v2.42.21: on the plan, a pole with no pole clamps (only 12C, or a telco arm): its hardware, short (RET×2 SC×4; a telco arm JH×2 SC×4). */
+  /** v2.42.21: on the plan, a pole with no pole clamps (only 12C, or a telco arm): its hardware, short (RET×2 SC×4; a telco arm JH×2 SC×4; (beta 7.23, fixes) a
+      telco arm with the 72C JH×2 SUSP×1). */
   const HW_AB = { Retractor: 'RET', 'Span clamp': 'SC', 'J-hook': 'JH', 'Suspension clamp': 'SUSP' };
   function hwShort(p, R) { if (!p || elemOf(p) !== 'Pole' || !R) return ''; const h = hwOf(p, R); return h.noClamp && h.items.length ? h.items.map(([i, n]) => `${HW_AB[i] || i}×${n}`).join(' ') : ''; }
   /** v2.42.21: a span's cable label: the new cables on it (PROPOSED 12C, PROPOSED 2×12C, PROPOSED 72C + 12C) and the existing ones by
@@ -15147,10 +15165,20 @@
     want.forEach((p) => take(p.id));
     return out;
   }
+  /* (beta 7.23, fixes) the owner: "for the GT only: the Existing GT pole count on pole attchment is not the same with the New proposed. this is so that we
+     can count on the GT new and GT existing pole separately. For electrical and other telco like PLDT and Converge or dito, keep it as is"; "Proposed Globe
+     pole and existing Globe pole must have a different attachment numbering." Each owner from 1: Globe's proposed (and new) poles are a group of their own
+     (GT_NEW), from 1, apart from the existing Globe poles (GT, as before), each counted along the cable; every other owner's and point's as before. Whole
+     project: one count, as before. Numbers kept from before 7.23 with both in one Globe count: the Globe poles are counted again, each group from 1, once. */
+  const GT_NEW = 'GT:new';
+  /** A point's group for its number in Each owner from 1: its owner's (markKey), Globe's proposed and new poles apart. */
+  const numGrp = (p) => { const k = markKey(p) || '_'; return k === 'GT' && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New') ? GT_NEW : k; };
   /** The numbers: Map id -> number (all the project's points that get one). */
   function poleNums(pts, R) {
     const cfg = numCfg(), n0 = pmeta().nums || {}, key = cfg.mode, store = cfg.keep ? { ...(n0[key] || {}) } : {};
-    const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? markKey(p) || '_' : '*'), top = new Map(), out = new Map();
+    const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? numGrp(p) : '*'), top = new Map(), out = new Map();
+    if (key === 'owner') { const byS = new Map(pts.map((p) => [String(p.id), p])), mixed = Object.entries(store).some(([id, e]) => e && e.g === 'GT' && byS.has(id) && grp(byS.get(id)) === GT_NEW); // ((beta 7.23, fixes) one Globe count from before)
+      if (mixed) Object.keys(store).forEach((id) => { if (store[id] && store[id].g === 'GT') delete store[id]; }); }
     Object.values(store).forEach((e) => { if (e && e.g != null) top.set(e.g, Math.max(top.get(e.g) || 0, +e.n || 0)); });
     numOrder(pts, R).forEach((id) => {
       const g = grp(by.get(id)), e = store[id];
@@ -15164,7 +15192,7 @@
     if (!$('numBox')) return;
     const c = numCfg(); $('numProject').checked = c.mode === 'project'; $('numOwner').checked = c.mode === 'owner'; $('numKeep').checked = c.keep; $('numRenum').checked = !c.keep;
     const st = (pmeta().nums || {})[c.mode] || {}, n = Object.keys(st).length;
-    $('numInfo').textContent = `${c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1; one drawing per owner is clearest.' : 'One number per point, 1, 2, 3… along the cable.'} ${c.keep ? (n ? `${n} numbers given so far: a point added later takes the next one.` : 'Given at the first export, then kept.') : 'Given again at each export.'} The Pole list for the RTA (CSV) has them in its first column (no).`;
+    $('numInfo').textContent = `${c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1; Globe’s proposed poles and its existing poles each from 1; one drawing per owner is clearest.' : 'One number per point, 1, 2, 3… along the cable.'} ${c.keep ? (n ? `${n} numbers given so far: a point added later takes the next one.` : 'Given at the first export, then kept.') : 'Given again at each export.'} The Pole list for the RTA (CSV) has them in its first column (no).`;
   }
   /* ---- v2.42.28: What to export. A row for every point, each pole owner (and each kind of other point: ODF, sites, handholes…),
      and any put together on one drawing; a column for photos, numbers, both. Each tick is one drawing of the export: S.exp.dxfRows,
@@ -15216,7 +15244,7 @@
     const c = numCfg(), np = projPoints().filter((p) => markKey(p)).length;
     $('mxNumP').setAttribute('aria-pressed', String(c.mode === 'project')); $('mxNumO').setAttribute('aria-pressed', String(c.mode === 'owner'));
     $('mxNumP').textContent = `Whole project${np ? `, 1–${np}` : ''}`;
-    $('mxNumInfo').textContent = c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1, on its drawing and in the Pole list for the RTA (column no).' : 'One count along the cable, the same in the Pole list for the RTA (column no).';
+    $('mxNumInfo').textContent = c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1, Globe’s proposed and existing poles each from 1, on its drawing and in the Pole list for the RTA (column no).' : 'One count along the cable, the same in the Pole list for the RTA (column no).';
   }
   /** The table's place: What to export on the Drawing, or the DXF card for a survey without the Drawing (Audit). */
   function mxHome(inCard) {
@@ -15248,7 +15276,7 @@
   /** Once in a project, the first numbers for a pole owner: each owner's from 1 (one RTA list each), or one count for the project. */
   async function askOwnerNums() {
     setNumCfg({ asked: true });
-    const v = await ask('Number each owner’s poles from 1?', 'For one RTA list per pole owner: each owner’s poles 1, 2, 3… on its drawing and in the Pole list for the RTA (column no). Or one count along the cable for the whole project, as now. You can change it later, under this table or in Plan style.',
+    const v = await ask('Number each owner’s poles from 1?', 'For one RTA list per pole owner: each owner’s poles 1, 2, 3… (Globe’s proposed and existing poles each from 1) on its drawing and in the Pole list for the RTA (column no). Or one count along the cable for the whole project, as now. You can change it later, under this table or in Plan style.',
       [{ label: 'Whole project', value: 'project' }, { label: 'Each owner from 1', value: 'owner', primary: true }]);
     if (v === 'owner') { setNumCfg({ mode: 'owner' }); renderNums(); mxChanged(); toast('Numbers: each pole owner’s from 1', 3000); }
   }
@@ -15436,7 +15464,7 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}`); // ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}`); // ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
@@ -16991,7 +17019,7 @@
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
       return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
-        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols(PS.pole), spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
+        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };

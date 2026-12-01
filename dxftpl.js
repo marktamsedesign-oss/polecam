@@ -2729,6 +2729,13 @@
     for (const T of pts) { if (T.el !== 'Site' || /olt/i.test(T.siteKind || '')) continue; const pn = PINS.get(`site:${T.id}`); if (!pn || !pn.at) continue;
       const k = 1 / NU, bb = blockBoxA(S, 'X-BTS', 0), sc = 2.4 * k, cx = bb ? (bb[0] + bb[2]) / 2 * sc : 0, cy = bb ? (bb[1] + bb[3]) / 2 * sc : 24 * k, ax = T.E + pn.at[0] - cx, ay = T.N + pn.at[1] - cy;
       towerAt.set(T, { ax, ay, k, moved: Math.hypot(ax - T.E, ay - T.N) > 0.5, box: [ax - 12.4 * k, ay, ax + 12.4 * k, ay + 48 * k], byHand: true }); }
+    /* (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want
+       the user to select a default format". A point's lat / long as before, the latitude over the longitude (two lines), or on one line, "7.123456°,
+       125.123456°": job.llForm 'one' (Plan style's default, Lat, Long), or the Drawing's per item (job.style['lbl:<poleId>'].ll: a pole's details;
+       job.style['ll:<pointId>'].ll: another point's lat / long, a site's too; 'one' or 'over'), or All like it (job.styleKind.details / .latlong). With
+       none of them, as before, byte for byte. llOne(p): on one line; llMt(p): its MTEXT, as written before (its SimSun font code) or on one line. */
+    const llOne = (p) => { if (!p) return false; const id = p.el === 'Pole' ? `lbl:${p.id}` : `ll:${p.id}`, kd = p.el === 'Pole' ? 'details' : 'latlong', a = job.style && job.style[id] && job.style[id].ll, b = job.styleKind && job.styleKind[kd] && job.styleKind[kd].ll, v = a || b || job.llForm; return v === 'one'; };
+    const llMt = (p) => { const la = (+p.lat).toFixed(6), lo = (+p.lon).toFixed(6); return llOne(p) ? `{\\fSimSun|b0|i0|c134|p2;${la}%%D, ${lo}%%D}` : `{\\fSimSun|b0|i0|c134|p2;${la}%%D\\P${lo}%%D}`; };
     /** beta 7.4 / 2.45.6 (the owner's GEO sheet as a drafter finished it): a tower's name, its PLA ID and its lat / long are one group,
         under the tower (Plan style › Site name and ID: Bottom, the default; Top: above it; Side: beside it; On the tower: the name on its
         body, its lat / long under it), never apart nor on another sheet. Sizes: Tidy, the pole blocks' (the name as their first line, the
@@ -2737,7 +2744,7 @@
     const siteGrp = (p, W0, f = 1) => {
       const nm = String(p.siteName || p.poleId || ''), pla = String(p.plaId || ''), onT = job.siteName === 'on', kq = TIDY ? kAt(W0.ax, W0.ay) : 1;
       const hN = (TIDY ? TS.l1 / kq : 2.4) * f, hL = (TIDY ? TS.sm / kq : +(job.poleStyle || {}).llH > 0 ? +job.poleStyle.llH : 1.2) * f;
-      const rows = [...(!onT && nm ? [{ s: nm, h: hN, bold: true, k: 'name' }] : []), ...(!onT && pla ? [{ s: pla, h: hN * 0.8, k: 'pla' }] : []), { s: `${(+p.lat).toFixed(6)}°`, h: hL, k: 'lat' }, { s: `${(+p.lon).toFixed(6)}°`, h: hL, k: 'lon' }];
+      const rows = [...(!onT && nm ? [{ s: nm, h: hN, bold: true, k: 'name' }] : []), ...(!onT && pla ? [{ s: pla, h: hN * 0.8, k: 'pla' }] : []), ...(llOne(p) ? [{ s: `${(+p.lat).toFixed(6)}°, ${(+p.lon).toFixed(6)}°`, h: hL, k: 'lat' }] : [{ s: `${(+p.lat).toFixed(6)}°`, h: hL, k: 'lat' }, { s: `${(+p.lon).toFixed(6)}°`, h: hL, k: 'lon' }])]; // ((beta 7.23, fixes) or on one line)
       const W = Math.max(...rows.map((r) => arialW(r.s, r.h, !!r.bold) * 1.1 + r.h * 0.3)), H = rows.reduce((t, r) => t + r.h * 1.45, 0), g = 0.8 / kq;
       return { nm, pla, onT, rows, W, H, g, box: [W0.ax - W / 2, W0.ay - g - H, W0.ax + W / 2, W0.ay - g] };
     };
@@ -3503,13 +3510,13 @@
         : p.sym.b === 'existing telecom pole' ? [['OC', p.mat || ''], ['GT-001', bare(p.poleId || '')], ['', stackSz]] : [['CC', p.mat || ''], ['NPT', tag], ['B', stackSz]];
       if (p.ownerName && p.sym.r !== POLE_SYM.prop.r && !lines.some(([, v]) => String(v).toUpperCase() === p.ownerName)) lines.push(['', p.ownerName]); // v2.42.18: the pole owner's name (the coop)
       const shown = lines.filter(([, v]) => v);
-      const lat = `${p.lat.toFixed(6)}°`, lon = `${p.lon.toFixed(6)}°`;
-      const ll = `{\\fSimSun|b0|i0|c134|p2;${p.lat.toFixed(6)}%%D\\P${p.lon.toFixed(6)}%%D}`;
+      const lat = `${p.lat.toFixed(6)}°`, lon = `${p.lon.toFixed(6)}°`, one = llOne(p); // ((beta 7.23, fixes) one: its lat / long on one line)
+      const ll = one ? llMt(p) : `{\\fSimSun|b0|i0|c134|p2;${p.lat.toFixed(6)}%%D\\P${p.lon.toFixed(6)}%%D}`;
       // one stack in the direction of the ID, read from the pole outward: material / tag (/ size), then latitude / longitude
       // smaller under them (v2.33: the coordinates are part of the stack, as in the template's sample)
       const isOwn = ([t, v]) => t === '' && !!p.ownerName && v === p.ownerName, hs = shown.map((x) => (isOwn(x) ? HO : H)), sumH = hs.reduce((s, x) => s + 1.5 * x, 0), topOf = (k) => hs.slice(0, k).reduce((s, x) => s + 1.5 * x, 0); // (beta 4.3: the owner's name may have its own height)
-      const n = shown.length, gap = 0.35 * H, llH = HL * (1 + 5 / 3), T = sumH + gap + llH;
-      return { TBp, PST, H, HO, HL, size, CS, clIn, clT, stackCl, stackSz, bare, tag, lines, shown, lat, lon, ll, isOwn, hs, sumH, topOf, n, gap, llH, T };
+      const n = shown.length, gap = 0.35 * H, llH = one ? HL : HL * (1 + 5 / 3), T = sumH + gap + llH;
+      return { TBp, PST, H, HO, HL, size, CS, clIn, clT, stackCl, stackSz, bare, tag, lines, shown, lat, lon, ll, isOwn, hs, sumH, topOf, n, gap, llH, T, one };
     };
     /** (beta 7.10, Drawing labels) the stack K at the angle rr (readable), its lines aligned at base (ha 0: they start there, 2: they end there), base the middle of
         that end: each line's place and box, and the coordinates' place (llAt), as the pole labels below place them */
@@ -3518,7 +3525,7 @@
       const up = rotv([Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], 90);
       shown.forEach(([t, v], k) => { const q = add2(base, up, T / 2 - topOf(k) - 0.75 * hs[k]); place.push([t, v, q, hs[k]]); boxes.push(TBp(q[0], q[1], hs[k], v, rr, ha, 2)); });
       const llAt = add2(base, up, T / 2 - sumH - gap - llH / 2);
-      [[lat, HL * 5 / 6], [lon, -HL * 5 / 6]].forEach(([v, dy]) => { const q = add2(llAt, up, dy); boxes.push(TBp(q[0], q[1], HL, v, rr, ha, 2)); });
+      (K.one ? [[`${lat}, ${lon}`, 0]] : [[lat, HL * 5 / 6], [lon, -HL * 5 / 6]]).forEach(([v, dy]) => { const q = add2(llAt, up, dy); boxes.push(TBp(q[0], q[1], HL, v, rr, ha, 2)); }); // ((beta 7.23, fixes) or its one line)
       return { boxes, place, llAt };
     };
     // (beta 7.10, Drawing labels) the cable labels' measures and their spans' lines, defined here (they were with step 5): the cable labels placed by hand
@@ -3703,6 +3710,7 @@
     const llBlk = (p) => {
       if (!p || p.el === 'Pole' || p.onPole || JNW[p.el] || (p.el === 'Site' && !/olt/i.test(p.siteKind || '')) || (p.el === 'Closure' && BUB(p)) || !llOk(p)) return null;
       const q0 = inl.has(p) ? inl.get(p).at : [p.E, p.N], h = TIDY ? TS.sm / kAt(q0[0], q0[1]) : +(job.poleStyle || {}).llH > 0 ? +job.poleStyle.llH : 1.2, la = (+p.lat).toFixed(6), lo = (+p.lon).toFixed(6);
+      if (llOne(p)) return { p, h, w: 20 * h * CHW * 1.1, H: 1.67 * h, lat: `${la}°`, lon: `${lo}°`, mt: llMt(p), one: true }; // ((beta 7.23, fixes) on one line: twice as wide, one line high)
       return { p, h, w: 10 * h * CHW * 1.1, H: 2 * 1.67 * h, lat: `${la}°`, lon: `${lo}°`, mt: `{\\fSimSun|b0|i0|c134|p2;${la}%%D\\P${lo}%%D}` }; // (its box as step 11 measured it)
     };
     /** the box of a lat / long block B whose first line's top is at t (att: 1 its left, 2 its middle, 3 its right there), its x axis u */
@@ -4178,7 +4186,7 @@
         const l1 = [id, ty].filter((v) => String(v || '').trim()).join(' · ') || 'NPT', sm = [], ownL = shown.find(isOwn), lkO = lkOf('');
         if (l2) sm.push({ s: l2, layer: clIn ? layOf(kCl) : null, color: clIn ? colOf(kCl, true) : +CS.color || null, wrap: true }); // (clamps as a tag or a callout: on their own layer, as Standard's tag: clLay, made by clTag below)
         if (ownL) sm.push({ s: ownL[1], layer: layOf(''), color: +PST.ownColor || +PST.idColor || (lkO.color != null ? +lkO.color : null) });
-        const ll2 = job.tidyLL !== 1; // beta 4.8: the latitude above the longitude (a narrower label; job.tidyLL 1: on one line, for tests)
+        const ll2 = job.tidyLL !== 1 && !K.one; // beta 4.8: the latitude above the longitude (a narrower label; job.tidyLL 1: on one line, for tests; (beta 7.23, fixes) or the user's Lat, Long)
         sm.push({ s: `${lat}, ${lon}`, ll: ll2 ? [lat, lon] : null, mt: ll2 ? `${p.lat.toFixed(6)}%%D\\P${p.lon.toFixed(6)}%%D` : `${p.lat.toFixed(6)}%%D, ${p.lon.toFixed(6)}%%D`, layer: lay('LATLONG'), color: +PST.llColor || null });
         /* beta 6.2 (the owner: "CC-123456 instead? Or CC over 123456 as in previous versions … the later as default and CC-123456 if needs room"):
            the pole's ID stacked as Standard draws it (its type over its number, CC over 123456; a proposed pole: PROP.POLE over its height) or on
@@ -4310,7 +4318,7 @@
       const LBLW = (t) => (/^label|^street/.test(t || '') ? 1 : 0), COVW = (t, b) => (t === 'road' ? 0 : t === 'cable' || Math.min(b.hw, b.hh) <= 0.25 ? 0.35 : t === 'photo' ? 0.6 : 1), dBox = (q, b) => { const dx = q.dp[0] - b.cx, dy = q.dp[1] - b.cy; return Math.hypot(Math.max(Math.abs(dx * b.ux + dy * b.uy) - b.hw, 0), Math.max(Math.abs(dx * b.vx + dy * b.vy) - b.hh, 0)); }; // (COVW, where no place is free: across a line rather than over a photo, over a photo rather than a text or a symbol; dBox: how far a pole is from a box, level or turned)
       const wOf = (s, hh) => arialW(String(s).replace(/×/g, 'x'), hh) * 1.12 + hh * 0.1; // (× as wide as an x; a little wider than the estimate)
       // beta 4.8: the IDs, loop lengths and closure names: labels like the poles', round their symbol (its middle and half size), after the poles' (theirs have less room to give)
-      const symT = tidySym.map((Y) => ({ p: { dp: Y.at, rp: Y.r, symBox: Y.box, ov: Y.ov, E: Y.at[0], N: Y.at[1] }, Y, h: TS.id, hs: TS.id, l1: Y.lines[0], sm: [...Y.lines.slice(1).map((s) => ({ s })), ...(Y.ll ? [{ s: `${Y.ll.lat}, ${Y.ll.lon}`, ll: [Y.ll.lat, Y.ll.lon], small: true }] : [])] })); // ((beta 7.16, Fixes) an ID's lat / long: its smaller lines (small: T.hl high, a pole's lat / long's size))
+      const symT = tidySym.map((Y) => ({ p: { dp: Y.at, rp: Y.r, symBox: Y.box, ov: Y.ov, E: Y.at[0], N: Y.at[1] }, Y, h: TS.id, hs: TS.id, l1: Y.lines[0], sm: [...Y.lines.slice(1).map((s) => ({ s })), ...(Y.ll ? [{ s: `${Y.ll.lat}, ${Y.ll.lon}`, ll: Y.ll.one ? null : [Y.ll.lat, Y.ll.lon], small: true }] : [])] })); // ((beta 7.16, Fixes) an ID's lat / long: its smaller lines (small: T.hl high, a pole's lat / long's size))
       const ALL = [...tidyTodo, ...symT], sAnch = symT.map((T) => T.p), PINT = tidyTodo.filter((T) => T.pin), AUTO = ALL.filter((T) => !T.pin); // ((beta 7.10, Drawing labels) PINT: the blocks placed by hand, never moved; AUTO: the others)
       // beta 4.8: a pole's number (photos with their numbers, numbers only, or a pole with no photo) in its circle at the start of its
       // label, on the pole's side (as numbered below with the photos: the same order and numbers), the circle at most W across
@@ -4874,7 +4882,7 @@
         const at2 = (c.ha === 0 ? 1 : c.ha === 2 ? 3 : 2), rowY = []; { let y = c.y; for (const r of c.G.rows) { rowY.push(y); y -= r.h * 1.45; } }
         const ri = (k) => c.G.rows.findIndex((r) => r.k === k), iN = ri('name'), iP = ri('pla'), iL = ri('lat');
         if (!c.G.onT) attrs = { BTS_NAME: iN >= 0 ? { v: nm, x: c.x, y: rowY[iN] - c.G.rows[iN].h * 0.725, h: c.G.rows[iN].h, ha: c.ha, va: 2 } : '', PLA_ID: iP >= 0 ? { v: pla, x: c.x, y: rowY[iP] - c.G.rows[iP].h * 0.725, h: c.G.rows[iP].h, ha: c.ha, va: 2 } : '' };
-        owning(...llPart(p0, `site:${p0.id}`, 'sitedetails', `sitelbl:${p0.id}`), () => o.mtext(lay('LATLONG'), c.x, rowY[iL], c.G.rows[iL].h, `{\\fSimSun|b0|i0|c134|p2;${(+p0.lat).toFixed(6)}%%D\\P${(+p0.lon).toFixed(6)}%%D}`, { style: '样式 1', att: at2, ls: 0.87, color: +(job.poleStyle || {}).llColor || null }));
+        owning(...llPart(p0, `site:${p0.id}`, 'sitedetails', `sitelbl:${p0.id}`), () => o.mtext(lay('LATLONG'), c.x, rowY[iL], c.G.rows[iL].h, llMt(p0), { style: '样式 1', att: at2, ls: 0.87, color: +(job.poleStyle || {}).llColor || null }));
         (rep.siteGroups || (rep.siteGroups = [])).push({ id: String(p0.id), place: c.fm, x: +c.x.toFixed(2), top: +c.y.toFixed(2), h: c.G.rows.map((r) => +r.h.toFixed(2)), tower: [+p.E.toFixed(2), +p.N.toFixed(2), +K.toFixed(4)], over: c.n || 0 });
       }
       owning(`site:${p0.id}`, 'site', p0, { status: { now: (p0.status === 'Proposed' || p0.status === 'New') ? 'proposed' : 'existing', field: 'status' } }, () => o.insert(lay('X-BTS'), bn, p.E, p.N, { scale: 2.4 * K, attrs, attrColor: pinColor(p) })); retag(`site:${p0.id}`, `sitelbl:${p0.id}`, 'sitedetails', p0, visAtt); if (onTower) owning(`sitename:${p0.id}`, 'sitename', p0, null, onTower); // (beta 3.8: the name on it, after it) ((beta 7.11, Drawing tools) the tower, its details (its name and PLA ID beside it, its lat / long) and its name on it: three elements)
@@ -5348,12 +5356,12 @@
       if (p.el === 'Pole' || p.onPole) continue;
       if (JNW[p.el] || (p.el === 'Site' && !/olt/i.test(p.siteKind || '')) || (p.el === 'Closure' && BUB(p))) continue; // beta 7.4 / 2.45.6: none for a pull-off or cross-over (the drafter took it off); a tower's is under its name (see its name group) ((beta 7.11, Drawing tools) a closure with a bubble callout: in it)
       if (llDone.has(p) || !llOk(p)) continue; // ((beta 7.16, Fixes) in its ID's Tidy label; none known: none (it read the toFixed of none))
-      const q0 = inl.has(p) ? inl.get(p).at : [p.E, p.N], ext = inl.has(p) ? Math.max(inl.get(p).hl, inl.get(p).hh) : 3, hL = TIDY ? TS.sm / kAt(q0[0], q0[1]) : +(job.poleStyle || {}).llH > 0 ? +job.poleStyle.llH : 1.2, w = 10 * hL * CHW, h = 2 * 1.67 * hL; // (beta 4.3: the lat/long height of the drawing style)
-      const A = llAt.get(p); if (A) { owning(...A.own, () => o.mtext(lay('LATLONG'), A.at[0], A.at[1], hL, `{\\fSimSun|b0|i0|c134|p2;${(+p.lat).toFixed(6)}%%D\\P${(+p.lon).toFixed(6)}%%D}`, { style: '样式 1', att: A.att, ...(A.dir ? { dir: A.dir } : {}), color: +(job.poleStyle || {}).llColor || null })); continue; } // ((beta 7.16, Fixes) right under its ID, with it: the place taken with the ID's)
+      const q0 = inl.has(p) ? inl.get(p).at : [p.E, p.N], ext = inl.has(p) ? Math.max(inl.get(p).hl, inl.get(p).hh) : 3, hL = TIDY ? TS.sm / kAt(q0[0], q0[1]) : +(job.poleStyle || {}).llH > 0 ? +job.poleStyle.llH : 1.2, w = (llOne(p) ? 20 : 10) * hL * CHW, h = (llOne(p) ? 1 : 2) * 1.67 * hL; // (beta 4.3: the lat/long height of the drawing style) ((beta 7.23, fixes) on one line: twice as wide, one line high)
+      const A = llAt.get(p); if (A) { owning(...A.own, () => o.mtext(lay('LATLONG'), A.at[0], A.at[1], hL, llMt(p), { style: '样式 1', att: A.att, ...(A.dir ? { dir: A.dir } : {}), color: +(job.poleStyle || {}).llColor || null })); continue; } // ((beta 7.16, Fixes) right under its ID, with it: the place taken with the ID's)
       // v2.41: where every place is taken, over a road edge line or the cable rather than over an ID, a number or a photo
       const kq = TIDY ? kAt(q0[0], q0[1]) : 1, cs = []; for (const r of [ext + 1.5 / kq, ext + 5 / kq, ext + 9 / kq, ext + 13 / kq, ext + 18 / kq]) for (const a of [-45, 45, -135, 135, -90, 90, 0, 180]) { /* (beta 4.8: on a finer grid, as much nearer) */ const u = rotv([1, 0], a), c = add2(q0, u, r + w / 2 * Math.abs(u[0]) + h / 2 * Math.abs(u[1])); cs.push({ q: [c[0] - w / 2, c[1] + h / 2], boxes: [Spots.box(c[0], c[1], w * 1.1, h, 0)] }); }
       const csIn = TIDY ? [...cs.filter((x) => inCellBox(x.boxes[0], q0[0], q0[1])), ...cs.filter((x) => !inCellBox(x.boxes[0], q0[0], q0[1]))] : cs, c = lkPick(`ll:${p.id}`, csIn, () => pickW(spots, csIn, LL_W)); spots.add(c.boxes); // (beta 4.8: Tidy: a free place wholly on its sheet first) ((beta 7.21, fast edits) its place kept)
-      owning(...llOwn2(p), () => o.mtext(lay('LATLONG'), c.q[0], c.q[1], hL, `{\\fSimSun|b0|i0|c134|p2;${(+p.lat).toFixed(6)}%%D\\P${(+p.lon).toFixed(6)}%%D}`, { style: '样式 1', color: +(job.poleStyle || {}).llColor || null })); // ((beta 7.11, Drawing tools) with its element: a site's details, a NAP, a closure's label, a box)
+      owning(...llOwn2(p), () => o.mtext(lay('LATLONG'), c.q[0], c.q[1], hL, llMt(p), { style: '样式 1', color: +(job.poleStyle || {}).llColor || null })); // ((beta 7.11, Drawing tools) with its element: a site's details, a NAP, a closure's label, a box)
     }
     // 12. v2.34: the name of every named road on every GEO sheet it crosses (once per sheet), on the road where it covers no label;
     //     then buildings and places nearby (named in OpenStreetMap), turned along their road, wholly inside a sheet
