@@ -12163,7 +12163,7 @@ AcDbText
  40
 1.5
   1
-Project details' Project Name
+The CEF plan's Project name (its Site details: the project's Project Name until one is typed there)
  11
 248.0
  21
@@ -12253,7 +12253,7 @@ AcDbText
  40
 1.5
   1
-The same: Project details' Project Name (as the as-plan's field)
+The same: the CEF plan's Project name (as the as-plan's field)
  11
 248.0
  21
@@ -12613,7 +12613,7 @@ AcDbText
  40
 1.5
   1
-Project details' Serial Number
+The CEF plan's Serial / reference (its Site details), blank unless typed there
  11
 248.0
  21

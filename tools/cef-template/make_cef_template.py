@@ -13,7 +13,9 @@ What is in it (AutoCAD 2018 DXF, millimetres):
 - sheet STYLE KEY: each text style, layer and symbol of the CEF's style kit by name with a sample, and each field with what fills it.
 - the style kit (vendor/cef/50_export.js CEF_KIT): text styles (annotative: their height is the printed height in mm), the CEF's layers (their
   colour, line type, line weight as the CEF's PDF prints them), the line type CEF-DASHED, the block CEF NORTH ARROW.
-Every name is made up for G-eSAA (our own generic design); nothing of any client's."""
+Every name is made up for G-eSAA (our own generic design); nothing of any client's.
+(beta 7.21, CEF site details) the STYLE KEY's lines of @@LINK@@, @@PROJECT_TYPE@@ and @@SERIAL@@ say what fills them now (the CEF plan's own
+Project name and Serial / reference); the committed DXF had those three lines changed in place, the rest as this script made it."""
 import sys, os, json, subprocess, ezdxf
 from ezdxf.enums import TextEntityAlignment, MTextEntityAlignment
 
@@ -159,8 +161,8 @@ for name, what in rows:
 y -= 5; tx('FIELDS (WHAT THE APP WRITES IN THEM)', X0, y, 2.8, style='CEF HEADING'); y -= 3; hline(X0, X1, y)
 FIELDS = [('@@SHEET_NO@@', 'The sheet\'s number: 3 OF 7'), ('@@SHEET_TITLE@@', 'The sheet\'s title: TOP VIEW, ISOMETRIC DETAIL, LEGEND AND NOTES...'), ('@@DATE@@', 'The date the plan was exported: 2026-11-25'),
           ('@@SCALE@@', 'The sheet\'s scale: 1:100, 1:150 ALONG AXES, AS SHOWN, N T S (blank on the cover, contents and legend)'), ('@@DWG_NO@@', 'Project details\' DWG or Drawing no. (blank when none)'),
-          ('@@ISSUE_NO@@', 'Project details\' Issue or Revision (blank when none)'), ('@@LINK@@', 'Project details\' Project Name'), ('@@PROJECT_TYPE@@', 'The same: Project details\' Project Name (as the as-plan\'s field)'),
-          ('@@SITE_ID@@', 'The site\'s ID (PLA ID)'), ('@@SITE_NAME@@', 'The site\'s name'), ('@@LOCATION@@', 'SITENAME_SITEID, as the as-plan\'s title blocks have it'), ('@@SERIAL@@', 'Project details\' Serial Number'),
+          ('@@ISSUE_NO@@', 'Project details\' Issue or Revision (blank when none)'), ('@@LINK@@', 'The CEF plan\'s Project name (its Site details: the project\'s Project Name until one is typed there)'), ('@@PROJECT_TYPE@@', 'The same: the CEF plan\'s Project name (as the as-plan\'s field)'),
+          ('@@SITE_ID@@', 'The site\'s ID (PLA ID)'), ('@@SITE_NAME@@', 'The site\'s name'), ('@@LOCATION@@', 'SITENAME_SITEID, as the as-plan\'s title blocks have it'), ('@@SERIAL@@', 'The CEF plan\'s Serial / reference (its Site details), blank unless typed there'),
           ('@@PLAN_KIND@@', 'The plan\'s kind: AS-PLAN'), ('@@COORDINATES@@', 'The site\'s latitude and longitude: 7%%d06\'36.00"N 125%%d36\'00.00"E'), ('@@PREPARED_BY@@', 'PREPARED BY on the CEF plan (else who exports it)'),
           ('@@CHECKED_BY@@', 'CHECKED BY on the CEF plan (else who accepted the task)'), ('@@APPROVED_BY@@', 'APPROVED BY on the CEF plan'), ('@@COMPANY_NAME@@', 'The company (contractor) of the project'),
           ('@@CLIENT@@', 'Project details\' Client or Customer'), ('@@EXPORTED_BY@@', 'Who exported the plan, the date and the app')]

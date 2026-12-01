@@ -7,7 +7,8 @@
    when the files are made):
    - the editor's files (the Save ZIP files, planFiles): the DXF on the template, a sheet for each page of the DXF (its Pages of the DXF: the
      cover, contents, legend, isometric and top view), each with the client's frame and its fields filled; the PDF every page on the client's
-     sheet (A3 landscape, the client's labels and logo, "n OF N", the project and site); the README says so
+     sheet (A3 landscape, the client's labels and logo, "n OF N", the project and site); the README says so; (beta 7.21, CEF site details) the
+     project's serial number (Project details) on no sheet: the CEF's SERIAL field is its own Serial / reference, blank unless typed
    - the editor's buttons: Both (ZIP) says the files are on the client's template; a template the CEF cannot be printed on (no CEF sheet): the
      app's own frame, and the note says why
    - the Drawing export's CEF plans (made out of sight, one plan after the other): on the template too; (stage 11, templates) the admin's testing CEF
@@ -121,7 +122,8 @@ test('the editor\'s files on the project\'s CEF template: the DXF a sheet for ea
   assert.deepEqual(sh.map((s) => s.name), ['COVER PAGE', 'CONTENTS', 'LEGEND', 'ISOMETRIC', 'TOP VIEW'], 'the DXF\'s pages (its Pages of the DXF: no details, no photos)');
   sh.forEach((s, i) => {
     assert.ok(s.layers.includes('DEMO-BORDER') && s.layers.includes('DEMO-TITLE'), `${s.name}: the client's frame and title block`);
-    for (const t of [`${i + 1} OF 5`, today, PROJ, SERIAL, 'JUAN DELA CRUZ', 'DEMO CONTRACTOR']) assert.ok(s.texts.some((x) => x.includes(t)), `${s.name}: ${t} in its title block`);
+    for (const t of [`${i + 1} OF 5`, today, PROJ, 'JUAN DELA CRUZ', 'DEMO CONTRACTOR']) assert.ok(s.texts.some((x) => x.includes(t)), `${s.name}: ${t} in its title block`);
+    assert.ok(!s.texts.some((x) => x.includes(SERIAL)), `${s.name}: not the project's serial number (beta 7.21)`);
   });
   assert.ok(!/@@\w+@@/.test(dxf), 'no field left');
   assert.ok(/\r\nIMAGEDEF\r\n[\s\S]*?\r\n {2}1\r\nlogos\/client_logo\.png\r\n/.test(dxf), 'the cover\'s logo: a linked picture, as on the app\'s frame (the title block\'s are the client\'s)');
