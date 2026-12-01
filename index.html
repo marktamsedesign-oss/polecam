@@ -364,6 +364,14 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwauto button{flex:none;min-height:28px;padding:0 10px;border:0;border-radius:999px;background:#e8590c;color:#fff;font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer}.drwauto button[hidden]{display:none}
 #drawWrap.tbtop > .drwauto{top:calc(var(--tbh, 64px) + 8px)}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwauto{top:40px}
 @media (max-width:699px){.drwauto{top:52px;max-width:calc(100% - 150px)}.drwauto span{white-space:normal}} /* (a phone: under the legend's and the chips' row, between them) */
+/* (beta 7.24, RTA strategy) the plan shown (RTA plan / Proposed poles) over the plan, at its top; a pole's proposed pole on the information line; the proposed poles' size */
+.drwplansw{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;display:inline-flex;padding:2px;gap:2px;border-radius:999px;background:var(--float,rgba(255,255,255,.95));border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.drwplansw[hidden]{display:none}.drwplansw button{min-height:30px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--float-ink,#1b1b1b);font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.drwplansw button[aria-checked="true"]{background:#1b3a6b;color:#fff}
+#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:48px}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwplansw{top:40px}
+@media (max-width:699px){#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:88px}.drwplansw button{padding:0 9px}}
+.rhinfo{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}.rhinfo .btn{min-height:28px;padding:0 9px}
+.rhsz{display:grid;grid-template-columns:1fr;gap:6px}.rhsz select{min-height:36px;width:100%}@media (min-width:700px){.rhsz{grid-template-columns:repeat(3,1fr)}}
 .drwico button.hidb{color:#e8590c}.drwico button.hidb[aria-pressed=true]{background:#e8590c;color:#fff} /* (beta 7.20, Drawing) Show hidden: orange, as the CEF drawing's eye; how many: its badge */
 .drwico button .hidn{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8590c;color:#fff;font:700 10px/15px var(--sans);text-align:center}.drwico button.hidb[aria-pressed=true] .hidn{background:#fff;color:#e8590c}
 @media (max-width:699px){.drwico.hid6{padding:3px 0}.drwico.hid6 i{margin:6px 1px}.drwico.hid6 button{min-width:44px;padding:3px 1px}.drwico.hid6 .drwmode button{min-width:44px}} /* (beta 7.20, Drawing) with Show hidden: the row still fits a 360 px phone, finger-sized */
@@ -2263,6 +2271,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="drawWrap"><canvas id="drawCanvas" aria-label="Drawing of the project: poles, route and spans"></canvas>
     <!-- (beta 7.12, Drawing edit) the tray of Add photo (the camera, the gallery) and of More, over the plan by the row -->
     <div class="drwicopop" id="drawIcoPop" role="group" aria-label="Drawing tools" hidden></div>
+    <!-- (beta 7.24, RTA strategy) the plan shown, with Plan style › Hard to acquire RTA on: the RTA plan or the proposed poles plan -->
+    <div class="drwplansw" id="drawPlanSw" role="radiogroup" aria-label="The plan shown" hidden><button type="button" role="radio" data-v="a" aria-checked="true">RTA plan</button><button type="button" role="radio" data-v="b" aria-checked="false">Proposed poles</button></div>
     <p class="drwtest" id="drawTestBan" role="status" hidden>Testing template: not published</p><!-- (stage 11, templates) while this admin phone uses a testing template -->
     <!-- (beta 7.22, automatic) Automatic Off said plainly on the plan; while the values (lengths, tables, BOQ) wait for the plan made with the survey's change: Update now -->
     <p class="drwauto" id="drawAuto" role="status" aria-live="polite" hidden><svg class="dpi" aria-hidden="true"><use href="#ce-autooff"/></svg><span>Automatic: Off</span><button type="button" data-a="upd" hidden>Update now</button></p>
@@ -2541,6 +2551,16 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="strow" data-findx="Sheet name: size"><label class="lbl" for="stGridH">Sheet name: size <output id="stGridHO"></output></label><div class="stauto"><button type="button" class="chip small" id="stGridHAuto">Auto</button><input type="range" id="stGridH" min="4" max="30" step="1"></div></div>
           <div class="strow" data-findx="Sheet name: colour"><span class="lbl">Sheet name: colour <output id="stGridColO"></output></span><div class="sws" id="stGridCol" role="radiogroup" aria-label="Sheet name colour"></div></div>
         </details></div></details>
+      <!-- (beta 7.24, RTA strategy) the owner: "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each side of their poles
+           (ELectrical + other Telco if user specified)…": a planning choice of this project (As-Plan only; off: as before): two plans from the same survey, the RTA plan and the
+           proposed poles plan (a proposed pole beside each of the other owners' poles on the cable, carrying the cable instead) -->
+      <details class="stgrp stsec plcard" id="stHard" data-scene="street" data-find="Hard to acquire RTA" data-tut="planstyle"><summary><span class="plci" aria-hidden="true"><svg><use href="#i-shield"/></svg></span><span class="t"><b>Hard to acquire RTA</b><small class="secsum"></small></span></summary><div class="secbody">
+        <label class="psrow plb" for="rhOn" id="rhOnRow" data-find="A proposed pole beside their poles too"><span class="t"><b>A proposed pole beside their poles too</b><small>Two plans from the same survey, for the two permits: the RTA plan (the cable on the other owners' poles) and the proposed poles plan (a proposed pole beside each, carrying the cable). This project only.</small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="rhOn"><i aria-hidden="true"></i></span></label>
+        <div class="strow" id="rhOwnRow" data-find="Whose poles"><span class="lbl">Whose poles</span><div class="seg" id="rhOwners" role="group" aria-label="Whose poles get a proposed pole beside them"></div><small class="sthint">Electric poles always. Tap another owner to add its poles; one pole on its own: tap it on the Drawing.</small></div>
+        <div class="strow" id="rhDRow" data-find="Distance from their pole"><span class="lbl">Distance from their pole <output id="rhDO"></output></span><div class="seg" id="rhD" role="radiogroup" aria-label="Distance from their pole"><button type="button" class="chip small" data-v="0.5">0.5 m</button><button type="button" class="chip small" data-v="1">1 m</button><button type="button" class="chip small" data-v="1.5">1.5 m</button><button type="button" class="chip small" data-v="2">2 m</button><button type="button" class="chip small" data-v="3">3 m</button></div><small class="sthint">Along the cable, on the same side of the road. One pole's own distance or side: tap it on the Drawing.</small></div>
+        <div class="strow" id="rhSzRow" data-find="Size of the proposed poles"><span class="lbl">Size of the proposed poles</span><div class="rhsz"><select id="rhH" aria-label="Height of the proposed poles"></select><select id="rhCls" aria-label="Class of the proposed poles"></select><select id="rhClamp" aria-label="Clamp size on the proposed poles"></select></div></div>
+        <p class="hint" id="rhSay" style="margin:0"></p>
+      </div></details>
     </div>
     <!-- (beta 7.8, Plan style cards): More settings: the other sections as they were, folded (Box names, Clamp types, Cables, Crowded places, Tower
          site and ODF, Plan file), the legend colours and the list for support -->
@@ -2795,6 +2815,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         </div>
         <div class="xone" id="xOneBox" hidden><p class="xonehint" id="xOneHint">Only the drawing shown on the Drawing.</p><div class="xparts" id="xOneParts" role="list"></div></div>
         <p class="xonehint" id="dxfOutNote" hidden></p>
+      </div>
+      <!-- (beta 7.24, RTA strategy) Plan style › Hard to acquire RTA on: both plans made; in one PDF (the RTA plan first) or each in its own (and its AutoCAD file in its own folder) -->
+      <div class="xmake" id="dxfPlansRow" hidden><span class="k" id="dxfPlansL">Both plans (hard to acquire RTA)</span>
+        <div class="xmakeseg" id="dxfPlans" role="radiogroup" aria-labelledby="dxfPlansL"><button type="button" class="chip" role="radio" data-v="one" aria-checked="true">One PDF, RTA plan first</button><button type="button" class="chip" role="radio" data-v="two" aria-checked="false" tabindex="-1">Each plan its own PDF</button></div>
+        <p class="xonehint" id="dxfPlansHint"></p>
       </div>
       <details class="xmore"><summary>More options</summary><div class="opts">
         <div class="field" id="dxfFilesBox"><span class="lbl" id="dxfFilesLbl">FILES IN THE ZIP</span><div class="dxffiles" id="dxfFiles"></div></div>

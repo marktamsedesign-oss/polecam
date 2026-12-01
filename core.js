@@ -1960,6 +1960,63 @@
     return results;
   }
 
+  /* ---------------- (beta 7.24, RTA strategy) the proposed poles' plan ----------------
+     The owner (1 Dec, on beta 7.22): "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each
+     side of their poles (ELectrical + other Telco if user specified); this is done so that the Contractor will process the Request to attach (RTA)
+     and Proposed Pole permits separately all using the same plan pdf or a separate plan pdf. Separate BOQ per planned attachments and BOQ
+     accounting all items." One survey, two plans: (a) the RTA plan, the records as they are (the cable on the other owners' poles); (b) the
+     proposed poles' plan: each of those poles (the targets) left off it, a proposed pole d metres beside it, along the cable (so on the same side
+     of the road), carrying the cable instead. rtaPlanB makes (b)'s records, links and RUNs from (a)'s; everything after it (the route, the plan's
+     job, the builder, the PMI, the BOQ) runs the same code for both plans. */
+  const RTA_PP = '~PP'; // a proposed pole's id: its existing pole's id and this
+  /** recs: the project's records; links: [a, b, cable, more, allowance]; fibers: the RUNs ({ n, cab, path, ex }); targets: Map (or object) of an
+      existing pole's id → { d: metres (default 1), back: true for the other way along the cable }; o.make(p, { id, lat, lon, d }): the proposed
+      pole's record (default: p's, Proposed, at its place). Its place: d metres from p along the cable there (from the pole before it to the pole
+      after it on its lowest-numbered new RUN, else on its spans; at an end, toward its only neighbour), at most 0.45 of the span it moves into.
+      Returns { recs (each target's place in the list taken by its proposed pole; a record pointing at a target (a pull-off's poles, a
+      pole-to-pole guy) copied with the new id), links, fibers (every id of a target changed for its proposed pole's), pairs: [{ of, id, d,
+      back, lat, lon, short }], made: the records made or copied }. Nothing given is changed. */
+  function rtaPlanB(recs, links, fibers, targets, o) {
+    const T = targets instanceof Map ? targets : new Map(Object.entries(targets || {})), R0 = 6371008.8, rad = Math.PI / 180, S = (v) => String(v);
+    const all = Array.isArray(recs) ? recs : [], L = Array.isArray(links) ? links : [], F = Array.isArray(fibers) ? fibers : [], by = new Map(all.map((r) => [S(r.id), r]));
+    const idOf = (o && o.idOf) || ((p) => `${p.id}${RTA_PP}`), map = new Map(), made = new Map(), pairs = [];
+    for (const [k, t0] of T) {
+      const p = by.get(S(k)), t = t0 || {}; if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon) || map.has(S(k))) continue;
+      let prev = null, next = null;
+      const f = F.filter((x) => x && !x.ex && Array.isArray(x.path) && x.path.some((id) => S(id) === S(p.id))).sort((a, b) => (a.n || 0) - (b.n || 0))[0];
+      if (f) { const i = f.path.findIndex((id) => S(id) === S(p.id)); prev = by.get(S(f.path[i - 1])) || null; next = by.get(S(f.path[i + 1])) || null; }
+      if (!prev && !next) { const nb = L.filter((l) => l && (S(l[0]) === S(p.id) || S(l[1]) === S(p.id))).map((l) => by.get(S(S(l[0]) === S(p.id) ? l[1] : l[0]))).filter((q) => q && q !== p); if (nb.length > 1) [prev, next] = nb; else next = nb[0] || null; }
+      const cs = Math.cos(+p.lat * rad), xy = (q) => [(+q.lon - +p.lon) * rad * R0 * cs, (+q.lat - +p.lat) * rad * R0];
+      let v = [1, 0], lim = Infinity;
+      if (prev && next) { const a = xy(prev), b = xy(next); v = [b[0] - a[0], b[1] - a[1]]; lim = t.back ? Math.hypot(a[0], a[1]) : Math.hypot(b[0], b[1]); }
+      else if (prev || next) { const a = xy(prev || next); v = a; lim = t.back ? Infinity : Math.hypot(a[0], a[1]); }
+      const n = Math.hypot(v[0], v[1]); if (!(n > 1e-9)) v = [1, 0];
+      const s = t.back ? -1 : 1, u = [s * v[0] / (n || 1), s * v[1] / (n || 1)], d0 = Number.isFinite(+t.d) && +t.d > 0 ? +t.d : 1, d = Math.min(d0, lim * 0.45);
+      const lat = +p.lat + (u[1] * d) / R0 / rad, lon = +p.lon + (u[0] * d) / (R0 * cs) / rad, id = idOf(p);
+      const q = o && o.make ? o.make(p, { id, lat, lon, d }) : { ...p, id, lat, lon, status: 'Proposed', rtaOf: p.id };
+      map.set(S(p.id), q.id); made.set(S(p.id), q); pairs.push({ of: p.id, id: q.id, d, back: !!t.back, lat, lon, short: d < d0 - 1e-9 });
+    }
+    const m = (id) => (map.has(S(id)) ? map.get(S(id)) : id), has = (id) => map.has(S(id)), copies = [];
+    const out = all.map((r0) => {
+      const mk = made.has(S(r0.id)), r = mk ? made.get(S(r0.id)) : r0; let x = r;
+      if (Array.isArray(r.att) && r.att.some(has)) x = { ...x, att: r.att.map(m) };
+      if (r.boq && r.boq.p2p != null && has(r.boq.p2p)) x = { ...x, boq: { ...r.boq, p2p: m(r.boq.p2p) } };
+      if (mk) made.set(S(r0.id), x); else if (x !== r) copies.push(x); return x;
+    });
+    const links2 = L.map((l) => (Array.isArray(l) && (has(l[0]) || has(l[1])) ? [m(l[0]), m(l[1]), ...l.slice(2)] : l));
+    const fibers2 = F.map((f) => (f && Array.isArray(f.path) && f.path.some(has) ? { ...f, path: f.path.map(m) } : f));
+    return { recs: out, links: links2, fibers: fibers2, pairs, made: [...made.values(), ...copies] };
+  }
+  /** The BOQ of all items of the two plans: A and B, [[key, qty]…] (the RTA plan's, the proposed poles' plan's); each item at the larger of its
+      two quantities (what either plan needs: the cable and the items on both once, the RTA attachments from (a), the proposed poles from (b)).
+      → [[key, qtyA, qtyB, all]…], A's order, then B's new items. A quantity not a number (a text) is A's, else B's. */
+  function rtaAll(A, B) {
+    const a = new Map(), b = new Map(), keys = [];
+    (A || []).forEach(([k, q]) => { if (!a.has(k)) { a.set(k, q); keys.push(k); } }); (B || []).forEach(([k, q]) => { if (!b.has(k)) { b.set(k, q); if (!a.has(k)) keys.push(k); } });
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    return keys.map((k) => { const x = a.has(k) ? a.get(k) : 0, y = b.has(k) ? b.get(k) : 0; return [k, x, y, num(x) && num(y) ? Math.max(x, y) : a.has(k) ? x : y]; });
+  }
+
   const api = { CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
     buildKml, buildDxf, buildCsv, roadsFromOverpass, overpassQuery, nextPoleId, safeName, xmlEsc, blockName, findIdBox, stackRows, findStack,
     RP_MAGIC, roadPackTiles, roadPackFeatures, inPackArea, packAdminAt, rowCoverage, // v2.35
@@ -1967,5 +2024,6 @@
 
     setGlyphModel, glyphReady, glyphRead, glyphPatch, glyphProbs, GCLASSES, _glyph: { inkMaps, textLines, edgeLines, grayOf, glyphText, readLine } };
   api.xc = { near: xcNear, way: xcWay, offset: xcOffset, onLine: xcOnLine, tapAt: xcTapAt, segment: xcSegment, line: xcLine, REACH: XC_REACH, sides: xcSides, MID: XC_MID }; // (stage 11, existing cable; (beta 7.19, existing cable) sides, MID)
+  api.rta = { planB: rtaPlanB, all: rtaAll, PP: RTA_PP }; // (beta 7.24, RTA strategy)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PoleCore = api;
 })(typeof self !== 'undefined' ? self : this);

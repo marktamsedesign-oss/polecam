@@ -1,0 +1,277 @@
+/* (beta 7.24, RTA strategy) the owner: "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each side of
+   their poles (ELectrical + other Telco if user specified); this is done so that the Contractor will process the Request to attach (RTA) and Proposed Pole
+   permits separately all using the same plan pdf or a separate plan pdf. Separate BOQ per planned attachments and BOQ accounting all items." In the browser.
+   Run: node --test tests/rta-strategy.spec.cjs (or python3 tests/run_all.py --only rta-strategy).
+   A made-up As-Plan project: 6 made-up poles 37–42 m apart on a 12C figure 8 cable: proposed (Globe), electric, PLDT, electric (a coop's), an existing
+   Globe pole, proposed; the made-up template on the phone (its title block's project field made @@PROJECT_TYPE@@, so the title blocks show which plan).
+   - Plan style › Hard to acquire RTA (a card, last): off, its line; on: whose poles (Electric always, a chip for PLDT with its count), the distance, the
+     proposed poles' size; the line says how many poles.
+   - Export › Plan drawing › Both plans: hidden while off; on: One PDF, RTA plan first (default) or Each plan its own PDF, kept. The AutoCAD ZIP: the RTA
+     plan's DXF and the proposed poles plan's (their title blocks RTA PLAN and PROPOSED POLES PLAN), the sheets in one PDF (RTA plan first) or in each
+     plan's folder with its own PDF; the proposed poles plan: a proposed pole 1 m beside each electric pole, along the cable, carrying it (the spans
+     through it), its PMI (no RTA for them, the proposed poles counted); One PDF to print: one PDF with both plans' sheets, or a ZIP of two PDFs.
+   - Export › Material list: three BOQs (the RTA plan's with its RTA rows, the proposed poles plan's, all items: each item at the larger of the two) and
+     each plan's survey quantities and theirs.
+   - The Drawing: the switch (RTA plan / Proposed poles); the proposed poles plan drawn (the proposed poles in place of the electric poles); a proposed
+     pole tapped: its distance and side, further (+0.5 m), the other side, as the plan then has it; Edit goes back to the RTA plan.
+   - Byte for byte: the choice off (never set, or set and taken off, after the Drawing showed the proposed poles plan): the plan's DXF and the Excel BOQ
+     as before; the records and the route untouched by plan (b).
+   Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fsp = require('node:fs/promises');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const C = require(path.join(root, 'core.js'));
+const SEED = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8').replace(/@@PROJECT@@/g, '@@PROJECT_TYPE@@'); // (the made-up template; its project field: the project type)
+let server, browser, base;
+before(async () => {
+  server = http.createServer(async (req, res) => {
+    try {
+      const rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      const file = path.resolve(root, '.' + (rel === '/' ? '/index.html' : rel));
+      if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+      const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
+      res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
+      res.end(await fsp.readFile(file));
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+});
+after(async () => { if (browser) await browser.close(); if (server) await new Promise((resolve) => server.close(resolve)); });
+
+const NAME = 'DEMO RTA PLANS', T0 = '2026-11-01T08:00:00.000Z';
+const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
+const LON = [125.6010, 125.60137, 125.60174, 125.60212, 125.60248, 125.60286];
+const KIND = [['Proposed', 'Globe', '', 'GT-9401'], ['Existing', 'Concrete', 'Electric', 'CC-9402'], ['Existing', 'Concrete', 'PLDT', 'CC-9403'], ['Existing', 'Concrete', 'Electric', 'CC-9404'], ['Existing', 'Globe', '', 'GT-9405'], ['Proposed', 'Globe', '', 'GT-9406']];
+const RECS = LON.map((lon, i) => ({ id: `p${i + 1}`, project: NAME, element: 'Pole', poleId: KIND[i][3], poleType: KIND[i][1], status: KIND[i][0], lat: 7.10465, lon, accuracy: 4.2, created: `2026-11-01T08:0${i}:00.000Z`, updated: T0, takenAt: T0, by: USER.name,
+  boq: { ...(KIND[i][2] ? { owner: KIND[i][2] } : {}), ...(i === 3 ? { ownerName: 'DEMO COOP' } : {}), clamp: '8-10', ...(KIND[i][0] === 'Proposed' ? { height: '9.14m', cls: '7A' } : {}) } }));
+const LINKS = LON.slice(1).map((_, i) => [`p${i + 1}`, `p${i + 2}`, 'F12']);
+
+/** The app with the made-up project (meta: more of its meta, exp: of S.exp) and the made-up template; each plan built kept (its job and DXF), each ZIP's and Excel's parts kept. */
+async function open(o) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: 'block' });
+  await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + 'manifest.json');
+  await page.evaluate(async ({ RECS, NAME, USER, LINKS, o }) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
+      r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    localStorage.setItem('polecam.settings', JSON.stringify({ projects: [NAME], project: NAME, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true, drawMapKind: 'off',
+      exp: { dxfMode: 'tpl', dxfPdf: true, dxfCef: false, planOut: 'files', dxfPhotos: false, ...(o.exp || {}) }, meta: { [NAME]: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: LINKS, cables24: true, ...(o.meta || {}) } } }));
+  }, { RECS, NAME, USER, LINKS, o: o || {} });
+  await page.goto(base + 'index.html');
+  await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+  await page.addStyleTag({ content: '#toast{display:none!important}' });
+  await page.evaluate(async (text) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~dxfseed', text }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
+    if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el })), spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos })), text: out.text }); return out; };
+    const PR = window.PoleReports, xl = PR.buildXlsxParts; window.__xl = []; PR.buildXlsxParts = function (sheets) { window.__xl.push(JSON.parse(JSON.stringify(sheets))); return xl.apply(this, arguments); };
+    const PC = window.PoleCore, zp = PC.makeZipParts; window.__zip = []; PC.makeZipParts = function (files) { window.__zip.push(files.map((f) => ({ name: f.name, n: typeof f.data === 'string' ? f.data.length : f.data.length }))); return zp.apply(this, arguments); };
+  }, SEED);
+  return { ctx, page, errors };
+}
+const closeAll = async (page) => { for (let i = 0; i < 8; i++) { if (!(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length))) return; await page.goBack(); await page.waitForTimeout(500); } };
+/** An export button pressed on the Export screen (id: doDxf, xOnePdf, doBoq), the questions answered; → the result's file name. */
+async function exportGo(page, id) {
+  await closeAll(page); await page.evaluate(() => { window.__exp = []; window.__xl = []; window.__zip = []; document.getElementById('exportBtn').click(); }); await page.waitForTimeout(900);
+  await page.evaluate((id) => { document.getElementById('resultBox').hidden = true; document.getElementById(id).click(); }, id);
+  for (let i = 0; i < 320; i++) {
+    await page.waitForTimeout(250);
+    const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden }));
+    if (st.ask) { await page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => /Export (without|as it is)|Export as they are/i.test(b.textContent)) || document.querySelector('#askBox .row button.primary') || B.pop()).click(); }); continue; }
+    if (st.res) break;
+  }
+  return page.evaluate(() => ({ name: document.getElementById('resultName').textContent.replace(/ · .*$/, ''), exp: window.__exp, xl: window.__xl, zip: window.__zip, inside: [...document.querySelectorAll('#resultInside b')].map((b) => b.textContent) }));
+}
+const setRta = (page, r) => page.evaluate(({ r, NAME }) => { const P = window.__polecam, S = P.S; S.meta[NAME] = { ...S.meta[NAME] }; if (r) S.meta[NAME].rtaHard = r; else delete S.meta[NAME].rtaHard; P.persist(); }, { r, NAME });
+const utm = (lat, lon) => { const u = C.utmForward(lat, lon, 51, false); return [u.E, u.N]; };
+const cellV = (c) => (c && typeof c === 'object' ? c.v : c);
+
+test('Plan style › Hard to acquire RTA: the card (last), off; on: whose poles (Electric always, PLDT with its count), the distance, the size; its line', async () => {
+  const { ctx, page, errors } = await open();
+  try {
+    await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
+    const card = () => page.evaluate(() => { const d = document.getElementById('stHard'); return { hidden: d.hidden, sum: d.querySelector(':scope > summary .secsum').textContent, on: document.getElementById('rhOn').checked,
+      owners: [...document.querySelectorAll('#rhOwners .chip')].map((b) => [b.textContent, b.getAttribute('aria-pressed') === 'true', b.disabled]), rows: ['rhOwnRow', 'rhDRow', 'rhSzRow'].map((id) => !document.getElementById(id).hidden),
+      d: [...document.querySelectorAll('#rhD .chip')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.v), cards: [...document.querySelectorAll('#plCards > details.stsec')].map((x) => x.id) }; });
+    let c = await card();
+    assert.equal(c.cards[c.cards.length - 1], 'stHard', 'the last card'); assert.equal(c.hidden, false);
+    assert.equal(c.sum, 'Off: the RTA plan only'); assert.equal(c.on, false); assert.deepEqual(c.rows, [false, false, false]);
+    await page.tap('#stHard > summary'); await page.waitForTimeout(500);
+    await page.tap('#rhOnRow .swi'); await page.waitForTimeout(500);
+    c = await card();
+    assert.equal(c.on, true); assert.deepEqual(c.rows, [true, true, true]);
+    assert.deepEqual(c.owners, [['Electric (2)', true, true], ['PLDT (1)', false, false]], 'the electric poles always; PLDT to tick');
+    assert.equal(c.sum, 'On · 2 poles (electric 2) · 1 m beside'); assert.deepEqual(c.d, ['1']);
+    await page.tap('#rhOwners .chip[data-k="PLDT"]'); await page.waitForTimeout(400);
+    await page.tap('#rhD .chip[data-v="1.5"]'); await page.waitForTimeout(400);
+    await page.selectOption('#rhH', '10.6m'); await page.waitForTimeout(400);
+    c = await card();
+    assert.equal(c.sum, 'On · 3 poles (electric 2, PLDT 1) · 1.5 m beside');
+    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg()), { d: 1.5, tel: ['PLDT'], size: { height: '10.6m' }, pole: {} });
+    assert.equal(await page.evaluate(() => document.getElementById('rhH').options[0].textContent), 'Height: 9.14m (as your proposed poles)');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('section.sheet:not([hidden]) .body')].some((b) => b.scrollWidth > b.clientWidth + 1)), false, 'nothing sideways');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('Export › Plan drawing › Both plans: hidden while off; One PDF (RTA plan first) or each its own; both plans\' DXFs, title blocks, proposed poles and PMI', async () => {
+  const { ctx, page, errors } = await open();
+  try {
+    await page.evaluate(() => document.getElementById('exportBtn').click()); await page.waitForTimeout(900);
+    assert.equal(await page.evaluate(() => document.getElementById('dxfPlansRow').hidden), true, 'no choice while off');
+    await closeAll(page); await setRta(page, { on: true, d: 1, tel: [] });
+    await page.evaluate(() => document.getElementById('exportBtn').click()); await page.waitForTimeout(900);
+    await page.evaluate(() => { const c = document.getElementById('dxfCard'); if (!c.classList.contains('xopen')) c.querySelector('.head').click(); }); await page.waitForTimeout(500);
+    const ch = () => page.evaluate(() => ({ hidden: document.getElementById('dxfPlansRow').hidden, chips: [...document.querySelectorAll('#dxfPlans .chip')].map((b) => [b.textContent, b.getAttribute('aria-checked') === 'true']), hint: document.getElementById('dxfPlansHint').textContent, v: window.__polecam.S.exp.rtaPlans || '' }));
+    let c = await ch();
+    assert.equal(c.hidden, false); assert.deepEqual(c.chips, [['One PDF, RTA plan first', true], ['Each plan its own PDF', false]]);
+    assert.match(c.hint, /^The RTA plan’s sheets, then the proposed poles plan’s, in one PDF; the AutoCAD files of both side by side/);
+    // one PDF: both DXFs, one PDF of the sheets (the RTA plan first)
+    let r = await exportGo(page, 'doDxf');
+    assert.match(r.name, /_PLAN_UTM51N_DXF\.zip$/);
+    assert.equal(r.exp.length, 2, 'two plans built');
+    const [A, B] = r.exp;
+    assert.equal(A.job.values.PROJECT_TYPE, 'RTA PLAN'); assert.equal(B.job.values.PROJECT_TYPE, 'PROPOSED POLES PLAN');
+    assert.ok(A.text.includes('RTA PLAN') && !A.text.includes('PROPOSED POLES PLAN'), 'the RTA plan\'s title blocks'); assert.ok(B.text.includes('PROPOSED POLES PLAN'), 'the proposed poles plan\'s title blocks');
+    const names = r.zip[0].map((f) => f.name);
+    assert.deepEqual(names.filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/^.*_PLAN_UTM51N/, '…')), ['…_RTA_PLAN.dxf', '…_PROPOSED_POLES_PLAN.dxf', '…_SHEETS.pdf']);
+    assert.ok(names.includes('README.txt'));
+    // the proposed poles plan: p2 and p4 (electric) left off, a proposed pole 1 m beside each along the cable; the cable through them
+    assert.deepEqual(A.job.pts.map((p) => p.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+    assert.deepEqual(B.job.pts.map((p) => p.id), ['p1', 'p2~PP', 'p3', 'p4~PP', 'p5', 'p6']);
+    for (const k of ['p2', 'p4']) {
+      const a = A.job.pts.find((p) => p.id === k), b = B.job.pts.find((p) => p.id === `${k}~PP`), d = Math.hypot(b.E - a.E, b.N - a.N);
+      assert.equal(b.status, 'Proposed'); assert.equal(b.label1, 'PROP.POLE');
+      assert.ok(Math.abs(d - 1) < 0.01, `${k}: 1 m beside (${d.toFixed(3)} m)`);
+      assert.ok(Math.abs(b.N - a.N) < 0.02, `${k}: along the cable (east–west), the same side of the road`);
+    }
+    assert.deepEqual(B.job.spans.map((s) => `${s.ia}-${s.ib}`), ['p1-p2~PP', 'p2~PP-p3', 'p3-p4~PP', 'p4~PP-p5', 'p5-p6']);
+    assert.ok(Math.abs((B.job.spans[0].len - A.job.spans[0].len) - 1) < 0.02 && Math.abs((A.job.spans[1].len - B.job.spans[1].len) - 1) < 0.02, 'the spans each side 1 m longer and shorter');
+    // the PMI: no RTA for the electric poles in the proposed poles plan; the proposed poles counted
+    assert.equal(A.job.values.PMI_RTA_LOCAL_COOP, '2'); assert.equal(B.job.values.PMI_RTA_LOCAL_COOP, '0');
+    assert.equal(A.job.values.PMI_RTA_OTHER_PLDT, '1'); assert.equal(B.job.values.PMI_RTA_OTHER_PLDT, '1', 'PLDT not ticked: RTA in both');
+    assert.equal(A.job.values.PMI_PROPOSED_POLE, '2'); assert.equal(B.job.values.PMI_PROPOSED_POLE, '4');
+    assert.equal(B.job.pmiItems.points.filter((x) => x.v.PMI_PROPOSED_POLE).length, 4, 'each sheet\'s BOQ table: the proposed poles where they are');
+    // the records and the route as they were
+    assert.deepEqual(await page.evaluate(() => [window.__polecam.points.map((p) => p.id).join(','), JSON.stringify(window.__polecam.S.meta['DEMO RTA PLANS'].links)]), ['p1,p2,p3,p4,p5,p6', JSON.stringify(LINKS)]);
+    assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('polecam.settings'))).meta[NAME].links.length, 5, 'saved as they are');
+    // each plan its own PDF: each plan in its folder, with its DXF and its PDF
+    await page.evaluate(() => document.querySelector('#dxfPlans .chip[data-v="two"]').click()); await page.waitForTimeout(300);
+    c = await ch(); assert.equal(c.v, 'two'); assert.deepEqual(c.chips.map((x) => x[1]), [false, true]); assert.match(c.hint, /^Each plan its own PDF, and its AutoCAD file and pictures in its own folder/);
+    r = await exportGo(page, 'doDxf');
+    assert.deepEqual(r.zip[0].map((f) => f.name).filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/[^/]*_PLAN_UTM51N/, '…')), ['RTA_PLAN/…_RTA_PLAN.dxf', 'PROPOSED_POLES_PLAN/…_PROPOSED_POLES_PLAN.dxf', 'RTA_PLAN/…_RTA_PLAN_SHEETS.pdf', 'PROPOSED_POLES_PLAN/…_PROPOSED_POLES_PLAN_SHEETS.pdf']);
+    // One PDF to print: two PDFs in one ZIP (each its own), then one PDF of both
+    await closeAll(page); await page.evaluate(() => { window.__polecam.S.exp.planOut = 'onepdf'; window.__polecam.persist(); });
+    r = await exportGo(page, 'xOnePdf');
+    assert.match(r.name, /_PLANS\.zip$/); assert.deepEqual(r.zip[r.zip.length - 1].map((f) => f.name.replace(/^.*_\d{8}_\d{4}_/, '')), ['RTA_PLAN.pdf', 'PROPOSED_POLES_PLAN.pdf']);
+    await page.evaluate(() => { window.__polecam.S.exp.rtaPlans = 'one'; window.__polecam.persist(); });
+    r = await exportGo(page, 'xOnePdf');
+    assert.match(r.name, /_PLAN\.pdf$/); assert.deepEqual(r.inside, ['RTA plan', 'Proposed poles plan'], 'one PDF: the RTA plan first');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('Export › Material list: three BOQs (the RTA plan\'s, the proposed poles plan\'s, all items) and each plan\'s survey quantities', async () => {
+  const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: ['PLDT'] } } });
+  try {
+    const r = await exportGo(page, 'doBoq');
+    assert.match(r.name, /_BOQ\.xlsx$/);
+    const X = r.xl[0], sh = (n) => X.find((x) => x.name === n), rowsOf = (n) => sh(n).rows.map((q) => q.map(cellV));
+    assert.deepEqual(X.map((x) => x.name), ['BOQ RTA plan', 'BOQ proposed poles', 'BOQ all items', 'Quantities RTA plan', 'Quantities proposed poles', 'Quantities all items', 'Exported by']);
+    const row = (n, item, size) => rowsOf(n).find((q) => q[0] === item && (size == null || q[1] === size));
+    assert.match(rowsOf('BOQ RTA plan')[0][0], /RTA PLAN — DEMO RTA PLANS$/); assert.match(rowsOf('BOQ proposed poles')[0][0], /PROPOSED POLES PLAN — DEMO RTA PLANS$/);
+    assert.deepEqual(row('BOQ RTA plan', 'Attachment (RTA)', 'LOCAL COOP').slice(3), [2, 'CC-9402, CC-9404']);
+    assert.deepEqual(row('BOQ RTA plan', 'Attachment (RTA)', 'PLDT').slice(3), [1, 'CC-9403']);
+    assert.equal(row('BOQ proposed poles', 'Attachment (RTA)'), undefined, 'the proposed poles plan: no RTA (PLDT ticked)');
+    const np = (n) => row(n, 'New Globe pole');
+    assert.equal(np('BOQ RTA plan')[3], 2); assert.equal(np('BOQ proposed poles')[3], 5, 'its 2 and 3 proposed beside the others\' poles (the size of the project\'s proposed poles)');
+    const all = rowsOf('BOQ all items'), H = all.find((q) => q[0] === 'Item');
+    assert.deepEqual(H, ['Item', 'Size / type', 'For / status', 'RTA plan', 'Proposed poles plan', 'All items']);
+    assert.deepEqual(all.find((q) => q[0] === 'New Globe pole').slice(3), [2, 5, 5]);
+    assert.deepEqual(all.find((q) => q[0] === 'Attachment (RTA)' && q[1] === 'LOCAL COOP').slice(3), [2, 0, 2]);
+    assert.ok(all.some((q) => /^All items: each item at the larger of its quantities in the two plans/.test(String(q[0]))), 'said');
+    const Q = (n, code) => rowsOf(n).find((q) => q[0] === code);
+    assert.equal(Q('Quantities RTA plan', 'POLES_NEW')[1], 2); assert.equal(Q('Quantities proposed poles', 'POLES_NEW')[1], 5);
+    const qa = Q('Quantities all items', 'POLES_NEW'); assert.deepEqual(qa.slice(1, 4), [2, 5, 5]);
+    const span = Q('Quantities all items', 'SPAN_TOTAL'); assert.equal(span[3], Math.max(span[1], span[2]), 'the route\'s length: the longer plan\'s');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('The Drawing: the switch (RTA plan / Proposed poles); the proposed poles plan drawn; a proposed pole\'s distance and side; Edit goes back to the RTA plan', async () => {
+  const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: [] } } });
+  try {
+    await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
+    const sw = () => page.evaluate(() => ({ hidden: document.getElementById('drawPlanSw').hidden, on: [...document.querySelectorAll('#drawPlanSw button')].map((b) => [b.textContent, b.getAttribute('aria-checked') === 'true']), shown: window.__polecam.rta.shown(), title: document.getElementById('drawTitle').textContent }));
+    let s = await sw();
+    assert.equal(s.hidden, false); assert.deepEqual(s.on, [['RTA plan', true], ['Proposed poles', false]]); assert.equal(s.shown, 'a');
+    const A = await page.evaluate(() => window.__polecam.rta.drawn());
+    assert.deepEqual(A.map((x) => x.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+    await page.tap('#drawPlanSw button[data-v="b"]'); await page.waitForTimeout(1500);
+    s = await sw(); assert.equal(s.shown, 'b'); assert.deepEqual(s.on.map((x) => x[1]), [false, true]); assert.match(s.title, / · proposed poles$/);
+    let B = await page.evaluate(() => window.__polecam.rta.drawn());
+    assert.deepEqual(B.map((x) => x.id), ['p1', 'p2~PP', 'p3', 'p4~PP', 'p5', 'p6']);
+    const dist = (b, k) => { const a = A.find((x) => x.id === k); return Math.hypot(b.xy[0] - a.xy[0], b.xy[1] - a.xy[1]); };
+    // the plan preview of the proposed poles plan: its proposed poles' details and numbers drawn (not taken for points deleted)
+    await page.waitForFunction(() => { const M = window.__polecam.drwMv(); return !!M && M.items.some((x) => x.id === 'lbl:p2~PP'); }, null, { timeout: 60000 });
+    assert.deepEqual((await page.evaluate(() => window.__polecam.drwMv().lifted)).filter((x) => /~PP/.test(x.id)), [], 'nothing of the proposed poles lifted off the plan');
+    assert.ok(Math.abs(dist(B.find((x) => x.id === 'p2~PP'), 'p2') - 1) < 0.01);
+    // a proposed pole tapped: its distance and side; further; the other side
+    await page.evaluate(() => window.__polecam.rta.tap('p2~PP')); await page.waitForTimeout(300);
+    assert.match(await page.textContent('#drawInfo'), /proposed pole beside CC-9402: 1 m ahead along the cable/);
+    await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo button')].find((b) => b.textContent === '+').click()); await page.waitForTimeout(1200);
+    B = await page.evaluate(() => window.__polecam.rta.drawn());
+    assert.ok(Math.abs(dist(B.find((x) => x.id === 'p2~PP'), 'p2') - 1.5) < 0.01, 'further: 1.5 m');
+    assert.match(await page.textContent('#drawInfo'), /beside CC-9402: 1.5 m ahead/, 'still selected, said');
+    const ahead = B.find((x) => x.id === 'p2~PP').xy[0] - A.find((x) => x.id === 'p2').xy[0];
+    await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo button')].find((b) => b.textContent === 'Other side').click()); await page.waitForTimeout(1200);
+    B = await page.evaluate(() => window.__polecam.rta.drawn());
+    assert.ok(Math.sign(B.find((x) => x.id === 'p2~PP').xy[0] - A.find((x) => x.id === 'p2').xy[0]) === -Math.sign(ahead), 'the other side of its pole');
+    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg().pole), { p2: { d: 1.5, back: true } });
+    // Edit: back to the RTA plan
+    await page.evaluate(() => document.getElementById('drawModeEdit').click()); await page.waitForTimeout(1200);
+    s = await sw(); assert.equal(s.shown, 'a'); assert.deepEqual((await page.evaluate(() => window.__polecam.rta.drawn())).map((x) => x.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+    assert.deepEqual(await page.evaluate(() => window.__polecam.points.map((p) => p.id).join(',')), 'p1,p2,p3,p4,p5,p6');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('Byte for byte without the choice: the plan\'s DXF and the Excel BOQ as before (never set; set, the proposed poles plan shown, then taken off)', async () => {
+  const { ctx, page, errors } = await open();
+  try {
+    const r0 = await exportGo(page, 'doDxf'), b0 = await exportGo(page, 'doBoq');
+    assert.equal(r0.exp.length, 1); assert.equal(r0.exp[0].job.values.PROJECT_TYPE, undefined, 'no plan word');
+    assert.deepEqual(r0.zip[0].map((f) => f.name).filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/^.*_PLAN_UTM51N/, '…')), ['….dxf', '…_SHEETS.pdf']);
+    assert.deepEqual(b0.xl[0].map((x) => x.name), ['BOQ', 'Survey quantities', 'Exported by']);
+    // on: both plans made and the proposed poles plan shown on the Drawing; then off again
+    await setRta(page, { on: true, d: 1, tel: ['PLDT'] }); await exportGo(page, 'doDxf');
+    await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1200); await page.evaluate(() => window.__polecam.rta.show('b')); await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.__polecam.rta.shown()), 'b');
+    await setRta(page, { on: false, d: 1, tel: ['PLDT'] });
+    const r1 = await exportGo(page, 'doDxf'), b1 = await exportGo(page, 'doBoq');
+    assert.equal(r1.exp.length, 1);
+    const strip = (t) => t.replace(/\d{4}-\d{2}-\d{2}/g, 'DATE');
+    assert.ok(strip(r1.exp[0].text) === strip(r0.exp[0].text), 'the DXF byte for byte');
+    assert.deepEqual(r1.zip[0].map((f) => [f.name, /\.dxf$/.test(f.name) ? f.n : 0]), r0.zip[0].map((f) => [f.name, /\.dxf$/.test(f.name) ? f.n : 0]));
+    { const tm = (x) => JSON.stringify(x).replace(/\d{1,2}:\d{2}(:\d{2})? [AP]M/g, 'T'), j0 = tm(b0.xl[0]), j1 = tm(b1.xl[0]); let i = 0; // (the time of the export aside)
+      while (i < j0.length && j0[i] === j1[i]) i++;
+      assert.ok(j0 === j1, `the Excel BOQ as before: from ${i}: ${j0.slice(i - 80, i + 80)} ≠ ${j1.slice(i - 80, i + 80)}`); }
+    assert.deepEqual(await page.evaluate(() => [window.__polecam.points.map((p) => p.id).join(','), JSON.stringify(window.__polecam.S.meta['DEMO RTA PLANS'].links)]), ['p1,p2,p3,p4,p5,p6', JSON.stringify(LINKS)]);
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
