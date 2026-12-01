@@ -15,6 +15,11 @@
    plan's own, shown as the hint; Hide), saved in the record (riserDet.kind, cloDn) and the project (mvText, mvHide of rdl:<pointId>:<key>), the plan drawing them.
    The Drawing: the inset's labels items of their own (carried with it), one edited with the text editor and made again with it, Undo; Proposed riser / Existing
    riser on the riser pole's tools changes its record, Undo.
+   (beta 7.22, entrance post) the owner (1 Dec): "Concrete service entrance post … a replacement to our standard Riser pole that is usually provided by the building
+   owner … with built-in Entrance conduits or … without" ("G.I. Pipe only … multiple pipe side by side"). The riser pole's form: RISER ON Pole / Post, built-in
+   conduits / Post, G.I. pipe, how many side by side, the post's sizes (no U-guard, no encasement; the builder's hints), no pole owner or new pole size for a post;
+   saved in the record, carried by the plan's job; the plan draws the post (its square, its detail) and counts it as itself (not a pole, no RTA; a proposed post
+   its own PMI row), the BOQ the post and its G.I. pipes; back to Pole: as before.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -79,7 +84,7 @@ async function open(o) {
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
     for (const [g, f] of [['GeCefIso', 'vendor/cef/20_isokit.js'], ['GeDxfTpl', 'dxftpl.js']]) if (!window[g]) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = f; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); // ((beta 7.19, riser detail) as the app loads them)
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
-    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ pts: job.pts.filter((p) => p.riserDet || p.riser).map((p) => ({ id: p.id, riser: p.riser, riserDet: p.riserDet || null })), riserDetails: out.report.riserDetails || null, sheets: (out.text.match(/\nAcDbLayout\r?\n  1\r?\n[^\r\n]+/g) || []).map((x) => x.split(/\r?\n/).pop()), inset: (out.text.match(/\nPLAN DETAIL PROPOSED\r?\n/g) || []).length }); return out; };
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ pts: job.pts.filter((p) => p.riserDet || p.riser).map((p) => ({ id: p.id, riser: p.riser, riserDet: p.riserDet || null })), riserDetails: out.report.riserDetails || null, sheets: (out.text.match(/\nAcDbLayout\r?\n  1\r?\n[^\r\n]+/g) || []).map((x) => x.split(/\r?\n/).pop()), inset: (out.text.match(/\nPLAN DETAIL PROPOSED\r?\n/g) || []).length, post: (out.text.match(/\nG-ESAA ENTRANCE POST\r?\n/g) || []).length, /* ((beta 7.22, entrance post)) */ pmi: { rows: job.pmiExtraRows || [], post: (job.values || {}).PMI_ENTRANCE_POST || null, pole: (job.values || {}).PMI_PROPOSED_POLE, coop: (job.values || {}).PMI_RTA_LOCAL_COOP, items: ((job.pmiItems || {}).points || []).filter((q) => q.v && q.v.PMI_ENTRANCE_POST).map((q) => q.id) }, lbl: ((out.report.movable || []).find((m) => m.id === 'lbl:s4') || {}).text || null }); return out; };
   }, SEED);
   return { ctx, page, errors };
 }
@@ -213,5 +218,49 @@ test('the Drawing: a riser pole\'s tools Own sheet / On the plan / No detail (an
   assert.equal((await recOf(page, 's4')).riserDet.show, 'none');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan' }, 'Undo: back');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.equal((await recOf(page, 's4')).riserDet, undefined, 'Undo: as it was');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('(beta 7.22) the riser on a concrete service entrance post: chosen in the pole\'s form (built-in conduits or G.I. pipes, how many), saved, drawn and counted as itself', async () => {
+  const { ctx, page, errors } = await open();
+  const chips = (k) => page.evaluate((x) => { const c = document.querySelector(`#editor .riserdet .chips[data-k="${x}"]`); return c ? [...c.querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-pressed')]) : null; }, k);
+  const tap = async (k, v) => { await page.evaluate(([x, y]) => document.querySelector(`#editor .riserdet .chips[data-k="${x}"] button[data-v="${y}"]`).click(), [k, String(v)]); await page.waitForTimeout(200); };
+  const boqKs = () => page.evaluate(() => [...document.querySelectorAll('#editor .boqrow')].map((r) => r.dataset.k));
+  let e = await exportPlan(page); assert.deepEqual([e.pmi.coop, e.pmi.pole, e.post], ['1', '3', 0], 'before: an existing electric pole in RTA LOCAL COOP');
+  await form(page, 's4');
+  assert.deepEqual(await chips('post'), [['Pole', 'true'], ['Post, built-in conduits', 'false'], ['Post, G.I. pipe', 'false']], 'RISER ON: a pole by default');
+  assert.equal(await chips('pipes'), null); assert.ok((await boqKs()).includes('owner'));
+  await tap('post', 'pipe'); assert.deepEqual((await chips('pipes')).map((q) => q[1]), ['true', 'false', 'false', 'false', 'false', 'false'], 'G.I. PIPES SIDE BY SIDE: 1 by default'); await tap('pipes', 2);
+  const sz = await page.evaluate(() => { const d = document.querySelector('#editor .riserdet details'); d.open = true; return [...document.querySelectorAll('#editor .riserdet .riserszs input')].map((i) => [i.dataset.k, i.placeholder]); });
+  const std = await page.evaluate(() => window.GeDxfTpl.postStd());
+  assert.deepEqual(sz, [['postW', String(std.postW)], ['postH', String(std.postH)], ['pipeD', std.pipeD], ['pipeL', String(std.pipeL)], ['cdD', 'the span’s'], ['cdR', 'the span’s'], ['cdL', 'the plan’s']], 'the post\'s sizes, the builder\'s as the hints; no U-guard, no encasement');
+  const lb = await page.evaluate(() => [...document.querySelectorAll('#editor .riserlbls > label')].map((l) => [l.querySelector('textarea').dataset.k, l.firstChild.textContent]));
+  assert.ok(lb.some(([k, t]) => k === 'pole' && t === 'Post') && lb.some(([k, t]) => k === 'pipe' && t === 'G.I. pipe') && !lb.some(([k]) => k === 'guard' || k === 'enc'), JSON.stringify(lb));
+  assert.ok(!(await boqKs()).includes('owner'), 'a post: no pole owner');
+  if (SHOTS) { await page.evaluate(() => document.querySelector('#editor .riserdet').scrollIntoView({ block: 'start' })); await page.waitForTimeout(300); await page.screenshot({ path: path.join(SHOTS, 'entrance-post-form.png') }); }
+  await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  assert.deepEqual((await recOf(page, 's4')).riserDet, { post: 'pipe', pipes: 2 }, 'in its record');
+  e = await exportPlan(page); const x = e.riserDetails[0];
+  assert.deepEqual(e.pts.map((p) => [p.id, p.riserDet]), [['s4', { post: 'pipe', pipes: 2 }]], 'the job carries it');
+  assert.deepEqual([x.show, x.post, x.texts.pole, x.texts.pipe, x.texts.title], ['page', { kind: 'pipe', n: 2, w: 0.3, h: 6, existing: true }, 'EXISTING CONCRETE SERVICE ENTRANCE POST', 'PROPOSED 2 x %%c50mm G.I. PIPE ON POST, 3.0m, W/ WEATHERHEAD', 'RISER DETAIL – ENTRANCE POST CC-9404']);
+  assert.ok(e.post > 0 && e.sheets.includes('RISER DETAIL'), 'its square on the plan, its detail on its sheet'); assert.deepEqual(e.lbl.slice(0, 2), ['EX. ENTRANCE POST', 'CC-9404'], 'its words on the plan');
+  assert.deepEqual([e.pmi.coop, e.pmi.pole, e.pmi.post, e.pmi.rows], ['0', '3', null, []], 'not a pole: no RTA; an existing post: no row of its own');
+  let T = await page.evaluate(() => window.__polecam.boqTable()), rows = T.rows.map((r) => r.cells.slice(0, 4));
+  assert.deepEqual(rows.filter((r) => /post/i.test(r[0])), [['G.I. pipe on post', 'Ø50 mm, 3 m each', 'New', 2]], 'the BOQ: its new G.I. pipes (an existing post not counted)');
+  // proposed: counted as itself (not a proposed pole), its PMI row, no new pole size asked for
+  await form(page, 's4'); await page.evaluate(() => { const s = document.getElementById('svStatus'); s.value = 'Proposed'; s.dispatchEvent(new Event('change')); }); await page.waitForTimeout(400);
+  const ks = await boqKs(); assert.ok(!ks.includes('height') && !ks.includes('cls') && ks.includes('riser'), `a proposed post: no new pole size or class: ${ks}`);
+  await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  e = await exportPlan(page);
+  assert.deepEqual([e.pmi.pole, e.pmi.post, e.pmi.rows, e.pmi.items], ['3', '1', [['PROPOSED CONCRETE ENTRANCE POST', 'PMI_ENTRANCE_POST']], ['s4']], 'its own PMI row (and the sheet\'s BOQ: its point)');
+  assert.deepEqual([e.riserDetails[0].post.existing, e.riserDetails[0].texts.pole, e.riserDetails[0].show], [false, 'PROPOSED CONCRETE SERVICE ENTRANCE POST', 'none'], 'proposed: no detail by default, as a proposed pole');
+  T = await page.evaluate(() => window.__polecam.boqTable()); rows = T.rows.map((r) => r.cells.slice(0, 4));
+  assert.deepEqual(rows.filter((r) => /post|Globe pole/i.test(r[0])), [['Concrete service entrance post', 'With G.I. pipe on its face', 'New', 1], ['G.I. pipe on post', 'Ø50 mm, 3 m each', 'New', 2]], 'the BOQ: the post and its pipes');
+  // built-in conduits, then back to a pole: as before
+  await form(page, 's4'); await tap('post', 'conduit'); assert.deepEqual((await chips('pipes')).map((q) => q[1]), ['false', 'true', 'false', 'false', 'false', 'false'], 'built-in: how many kept from the pipes');
+  assert.deepEqual((await chips('kind')) || null, null, 'no detail (proposed): no riser chips'); await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  e = await exportPlan(page); assert.deepEqual([e.riserDetails[0].post.kind, e.riserDetails[0].post.n, e.riserDetails[0].kind], ['conduit', 2, 'proposed'], 'built-in conduits, as many as set; a proposed post\'s: proposed');
+  await form(page, 's4'); await tap('post', ''); await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  assert.equal((await recOf(page, 's4')).riserDet, undefined, 'a pole again: nothing of the post kept'); e = await exportPlan(page); assert.deepEqual([e.post, e.pmi.post, e.riserDetails[0].post], [0, null, undefined]);
   assert.deepEqual(errors, []); await ctx.close();
 });

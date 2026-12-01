@@ -35,6 +35,13 @@
      beside the pit is the pit's; a box's own closure, job boxClo) or as set (cloUp, cloDn), the one below with the CEF's dome closure in the pit; the loop always.
    - On the plan each label an item of the Drawing (rdl:<pointId>:<key>, kind riserlbl): its words (job.text), place (job.pins: from the detail's middle, its leader
      drawn again to its part), size and colour (job.style), hidden (job.hide); carried with the detail; the same words, sizes, colours and hides on its own sheet.
+   (beta 7.22, entrance post) the owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement to our
+   standard Riser pole that is usually provided by the building owner … Scenario 1: Concrete service entrance post with built-in Entrance conduits or Concrete service
+   entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by side as per actual"
+   - A riser on a post (riserDet.post 'conduit' | 'pipe', pipes, postW, postH): the detail draws the post with the model's postKit (its built-in conduits; or its G.I.
+     pipes side by side, as many as set), no riser kit, U-guard or encasement; its words (the post existing or proposed as its record; its pipes or conduits as the
+     riser); on the plan its own square symbol (G-ESAA ENTRANCE POST) and words, its symbol and details the Drawing's items as a pole's; the form's post sizes the
+     builder's (postStd); a plan with no post: as before (the tests above).
    Every name, number and place is made up (the made-up templates of tests/fixtures; the synthesizer's made-up plan). */
 'use strict';
 const { test } = require('node:test');
@@ -101,7 +108,7 @@ const texts = (ents) => ents.filter((r) => typ(r) === 'TEXT').map((r) => String(
 /** (beta 7.19, riser detail) the CEF's isometric model as the builder uses it (the same module), its functions watched while fn runs: { calls: { name: [args…] }, out } */
 const ISO = require(path.join(root, 'vendor', 'cef', '20_isokit.js'));
 function watchIso(fn) {
-  const calls = { riserKit: [], elbow2: [], domeClosure: [], pit: [], render: 0 }, keep = { riserKit: ISO.riserKit, elbow2: ISO.elbow2, domeClosure: ISO.domeClosure }, pit = ISO.Scene.prototype.pit, render = ISO.Scene.prototype.render;
+  const calls = { riserKit: [], elbow2: [], domeClosure: [], postKit: [], pit: [], render: 0 }, keep = { riserKit: ISO.riserKit, elbow2: ISO.elbow2, domeClosure: ISO.domeClosure, postKit: ISO.postKit }, pit = ISO.Scene.prototype.pit, render = ISO.Scene.prototype.render; // ((beta 7.22) postKit)
   for (const k of Object.keys(keep)) ISO[k] = function (...a) { calls[k].push(a); return keep[k].apply(this, a); };
   ISO.Scene.prototype.pit = function (...a) { calls.pit.push(a); return pit.apply(this, a); }; ISO.Scene.prototype.render = function () { calls.render++; return render.call(this); };
   try { return { calls, out: fn() }; } finally { Object.assign(ISO, keep); ISO.Scene.prototype.pit = pit; ISO.Scene.prototype.render = render; }
@@ -324,4 +331,53 @@ test('the kit: PLAN DETAIL and its layers in the starting kit and the STYLE KEY;
   // without the kit (the made-up template): its layers added with the kit's look, only when a detail is drawn
   const t0 = read(T.build(SEED, riserJob({ det: { s9: { show: 'none' }, s12: { show: 'none' } } })).text);
   assert.equal(t0.layer('PLAN DETAIL'), undefined, 'none drawn: no layer added');
+});
+
+test('(beta 7.22) a riser on a concrete service entrance post: built-in conduits or G.I. pipes side by side, existing or proposed; its detail, its words, its square on the plan', () => {
+  // CC-9009 (existing record) on a post with 2 G.I. pipes, a new closure; CC-9012 (made proposed) on a post with its conduits built in
+  const job = (o) => { const j = riserJob({ det: { s9: { post: 'pipe', pipes: 2, cloUp: 'new', ...((o || {}).s9 || {}) }, s12: { post: 'conduit', show: 'page', ...((o || {}).s12 || {}) } } }); Object.assign(j.pts.find((p) => p.id === 's12'), { status: 'Proposed' }); return j; };
+  const W = watchIso(() => T.build(SEED_F, job())), R = W.out.report.riserDetails, d9 = R.find((x) => x.pole === 'CC-9009'), d12 = R.find((x) => x.pole === 'CC-9012');
+  assert.deepEqual([d9.post, d12.post], [{ kind: 'pipe', n: 2, w: 0.3, h: 6, existing: true }, { kind: 'conduit', n: 2, w: 0.3, h: 6, existing: false }], 'the post as recorded (built-in: as many conduits as the conduit\'s runs)');
+  assert.deepEqual(['title', 'pole', 'pipe', 'cd', 'clo'].map((k) => d9.texts[k]), ['RISER DETAIL – ENTRANCE POST CC-9009', 'EXISTING CONCRETE SERVICE ENTRANCE POST', 'PROPOSED 2 x %%c50mm G.I. PIPE ON POST, 3.0m, W/ WEATHERHEAD', 'PROPOSED %%c114.3mm PVC CONDUIT, 31m TO MH-0003', 'PROPOSED CLOSURE']);
+  assert.deepEqual(['pole', 'pipe', 'cd'].map((k) => d12.texts[k]), ['PROPOSED CONCRETE SERVICE ENTRANCE POST', 'PROPOSED 2 x %%c114.3mm BUILT-IN ENTRANCE CONDUITS', 'PROPOSED 2 x %%c114.3mm PVC CONDUIT, 21m TO HH-01']);
+  for (const d of [d9, d12]) { assert.ok(!('guard' in d.texts) && !('enc' in d.texts), 'no U-guard, no encasement'); assert.ok(!d.labels.includes('guard') && !d.labels.includes('enc') && d.labels.includes('pipe') && d.labels.includes('pole'), d.labels.join(',')); }
+  assert.deepEqual([d9.sizes.pipeD, d9.sizes.pipeL], ['50', 3], 'a post\'s G.I. pipe: 50 mm, 3 m unless typed');
+  // the model: the post's kit (its kind, how many, its pipes 3 m, drawn at least 80 mm to read), no riser kit; the bend under it
+  assert.equal(W.calls.riserKit.length, 0, 'no riser kit on a post'); assert.equal(W.calls.elbow2.length, 2);
+  const pk = W.calls.postKit.map((a) => ({ kind: a[4].kind, n: a[4].n, top: a[4].top, r: +a[4].r.toFixed(3), bare: a[4].bare, lay: a[5], kl: a[6] }));
+  assert.deepEqual(pk, [{ kind: 'pipe', n: 2, top: 3, r: 0.04, bare: true, lay: 'ex', kl: 'pp' }, { kind: 'conduit', n: 2, top: 6, r: 0.057, bare: true, lay: 'pp', kl: 'pp' }], 'CC-9009 (route order first): the existing post, its new pipes; CC-9012: the proposed post');
+  // drawn on its sheet: the post's lines, its built-in conduits dashed inside it; its words
+  const pg = read(W.out.text).ents('RISER DETAIL'), tx = texts(pg).join(' ');
+  for (const w of ['ENTRANCE POST CC-9009', 'G.I. PIPE ON POST', 'BUILT-IN ENTRANCE', 'CONCRETE SERVICE']) assert.ok(tx.includes(w), `${w}: ${tx}`);
+  assert.ok(!/U-GUARD|ENCASEMENT|RISER PIPE/.test(tx), 'no riser pipe, U-guard or encasement words');
+  // existing riser (set): its pipes existing, the new fiber in them; built-in conduits of an existing post: existing unless set
+  const W2 = watchIso(() => T.build(SEED_F, job({ s9: { kind: 'existing', pipes: 3, pipeD: 80, pipeL: 2.4 } }))), R2 = W2.out.report.riserDetails, e9 = R2.find((x) => x.pole === 'CC-9009');
+  assert.deepEqual([e9.kind, e9.texts.pipe, e9.texts.fib], ['existing', 'EXISTING 3 x %%c80mm G.I. PIPE ON POST, 2.4m, W/ WEATHERHEAD', 'PROPOSED 144C FOC INSIDE EXISTING G.I. PIPE AND CONDUIT']);
+  assert.deepEqual(W2.calls.postKit.map((a) => [a[4].n, a[6]]), [[3, 'ex'], [2, 'pp']]);
+  const j3 = job(); Object.assign(j3.pts.find((p) => p.id === 's12'), { status: 'Existing' }); const e12 = T.build(SEED_F, j3).report.riserDetails.find((x) => x.pole === 'CC-9012');
+  assert.deepEqual([e12.kind, e12.post.existing, e12.texts.pipe], ['existing', true, 'EXISTING 2 x %%c114.3mm BUILT-IN ENTRANCE CONDUITS'], 'an existing post\'s built-in conduits: existing');
+  // on the plan: its own square symbol, the post's words in its details; its symbol and details the Drawing's items as a pole's; with its detail on the plan, its labels items too
+  const B = T.build(SEED, job({ s9: { show: 'plan' }, s12: { show: 'none' } })), M = read(B.text).ents('Model'), ins = M.filter((r) => typ(r) === 'INSERT' && g(r, 2) === 'G-ESAA ENTRANCE POST');
+  assert.equal(ins.length, 2, 'a square for each post'); assert.ok(read(B.text).S.blocks.has('G-ESAA ENTRANCE POST'));
+  const mv = (id) => B.report.movable.find((m) => m.id === id);
+  assert.deepEqual([mv('pole:s9').kind, mv('pole:s9').handles.length, mv('pole:s12').kind], ['pole', 1, 'pole'], 'its symbol an item of the Drawing, as a pole\'s');
+  assert.deepEqual([mv('lbl:s9').text.slice(0, 2), mv('lbl:s12').text.slice(0, 2)], [['EX. ENTRANCE POST', 'CC-9009'], ['PROP. ENTRANCE POST', 'CC-9012']], 'its words');
+  assert.ok(['rdl:s9:pole', 'rdl:s9:pipe', 'rdl:s9:title'].every((id) => mv(id)) && !mv('rdl:s9:guard') && !mv('rdl:s9:enc'), 'its detail\'s labels: items of the Drawing');
+  assert.deepEqual(mv('rdl:s9:pole').text, ['EXISTING CONCRETE', 'SERVICE ENTRANCE POST']);
+  assert.ok(!texts(M).some((t) => /^PROP\.POLE CC-9012/.test(t)), 'not a proposed pole');
+  // Tidy: the post's words first
+  const jt = job({ s9: { show: 'none' }, s12: { show: 'none' } }); jt.labels = 'tidy'; assert.deepEqual(T.build(SEED, jt).report.movable.find((m) => m.id === 'lbl:s9').text.slice(0, 2), ['EX. ENTRANCE POST', 'CC-9009']);
+  // the post's sizes as the form shows them (app.js POST_SZ and the post's pipe hints) are the builder's
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), line = /const POST_SZ = (\[[^\n]*?\]\]);/.exec(app), PS = T.postStd(); assert.ok(line, 'the form\'s post sizes');
+  const SZ = Object.fromEntries(JSON.parse(line[1].replace(/'/g, '"')).map(([k, , v]) => [k, v])); assert.deepEqual([+SZ.postW, +SZ.postH], [PS.postW, PS.postH]);
+  assert.ok(app.includes(`onNow === 'pipe' ? '${PS.pipeD}' : ''`) && app.includes(`[['pipeL', 'G.I. pipe, m', '${PS.pipeL}']]`), 'the G.I. pipe\'s hints');
+  assert.deepEqual([ISO.POST.w, ISO.POST.h, ISO.POST.pipe, ISO.POST.pipeL], [PS.postW, PS.postH, PS.pipeD, PS.pipeL], 'the model\'s usual post');
+  // ezdxf: the plan with the posts' symbols and the detail sheet valid (when Python has ezdxf)
+  const { spawnSync } = require('node:child_process'), os = require('node:os');
+  for (const py of [process.env.GESAA_PY, 'python3'].filter(Boolean)) {
+    if (spawnSync(py, ['-c', 'import ezdxf'], { encoding: 'utf8' }).status !== 0) continue;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-post-')); try { for (const [nm, t] of [['plan', B.text], ['sheet', W.out.text]]) { const f = path.join(dir, `${nm}.dxf`); fs.writeFileSync(f, t);
+      const r = spawnSync(py, ['-I', '-c', 'import sys, ezdxf\nfrom ezdxf import recover\ndoc, a = recover.readfile(sys.argv[1])\nb = doc.audit()\nprint(len(b.errors))', f], { encoding: 'utf8' }); assert.equal((r.stdout || '').trim(), '0', `ezdxf audit ${nm}: ${r.stdout}${r.stderr}`); } } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    break;
+  }
 });
