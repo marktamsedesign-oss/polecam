@@ -3060,7 +3060,7 @@
     for (const p of polesOnly) p.k = kG;
     for (const p of pts) {
       p.dp = [p.E, p.N]; p.td = null; p.near = null; p.keep = !!(p.adjusted || p.status === 'Proposed' || p.status === 'New');
-      if (p.el === 'Pole') { p.sym = S.blocks.has(symOf(p).b) ? symOf(p) : { ...symOf(p), b: null }; if (postKind(p)) p.sym = { ...p.sym, post: true }; p.rp = p.sym.r * p.k; } // ((beta 7.22, entrance post) post: its square else if (INLINE_EL.has(p.el)) p.rp = 0; else continue;
+      if (p.el === 'Pole') { p.sym = S.blocks.has(symOf(p).b) ? symOf(p) : { ...symOf(p), b: null }; if (postKind(p)) p.sym = { ...p.sym, post: true }; p.rp = p.sym.r * p.k; } /* ((beta 7.22, entrance post) post: its square) */ else if (INLINE_EL.has(p.el)) p.rp = 0; else continue; // ((beta 7.22) the comment ends before the else: a line comment there cut off the else and its continue, and a pull-off or cross-over was laid out as a pole)
       // v2.42.27: a pole on the route beside the road its cable runs along (its arm square to the cable), not a nearer cross street
       const Q = p.el === 'Pole' ? (nb.get(p) || []) : [], tq = Q.length >= 2 ? unit([Q[0].E, Q[0].N], [Q[1].E, Q[1].N]) : Q.length === 1 ? unit([p.E, p.N], [Q[0].E, Q[0].N]) : null;
       const near = nearestRoad(R.roads, p.dp, 25, tq && Number.isFinite(tq[0]) && (tq[0] || tq[1]) ? tq : null); if (!near) continue;
@@ -6115,11 +6115,13 @@
         if (m.kind !== 'photo') fontOn(recs, st.bold, st.italic, (FMTS.get(m.id) || {}).font);
         if (st.color && m.kind !== 'photo') colorOn(recs, st.color);
       }
-      /* (beta 7.22, parts) a lat / long split from a label that grows from its middle, neither styled by the user: sized with it as 7.21's one item (UNI: the
-         look's and the kit's sizes, about the middle of the two); a part's own style: about its own middle (a label's kinds) or each text where it is, as the
-         kind it was a text of. A bubble's size (its circle and pointer: clobub's scale; a project of 7.21: its label's) first, its lines following its tip. */
+      /* (beta 7.22, parts) a lat / long split from a label that grows from its middle: the look's and the kit's sizes (the template's, no edit) on the two as 7.21's
+         one item (UNI: about the middle of the two); then each one's own size (the user's, h) about its own middle, so that an edit of one never moves the other;
+         a part's own style otherwise as the kind it was a text of (kit: about its middle, or each text where it is). A bubble's size (its circle and pointer:
+         clobub's scale; a project of 7.21: its label's) first, its lines following its tip. */
       const usr = (E) => !!((STI && STI[E.id] && typeof STI[E.id] === 'object') || (STK && STK[E.kind] && typeof STK[E.kind] === 'object'));
-      const inGrp = new Set(); for (const [E, { W, U }] of UNI) { if (!TXTK.has(W.kind) || usr(W) || usr(E)) continue; inGrp.add(E); inGrp.add(W); const st = stOf(W.id, W.kind); if (st && st.h && Math.abs(st.h - 1) > 1e-9) scaleRecs(U.recs, (r) => LEAD.has(r), [U.box.cx, U.box.cy], st.h, st.h); }
+      const tf = (E) => (KF.size ? KF.get(KIT_OF_KIND.get(E.kit || E.kind)) || null : null) || LKS || null; // (the template's size of an item's texts: the kit's, else the look's)
+      const inGrp = new Set(); for (const [E, { W, U }] of UNI) { if (!TXTK.has(W.kind)) continue; const f0 = tf(W); if (!f0) continue; inGrp.add(E); inGrp.add(W); if (Math.abs(f0 - 1) > 1e-9) { scaleRecs(U.recs, (r) => LEAD.has(r), [U.box.cx, U.box.cy], f0, f0); W.box = boxOf(W); E.box = boxOf(E); } }
       for (const C of EL) {
         if (C.kind !== 'bubble' || !C.cb) continue; const L = ELI.get(`clolbl:${C.p.id}`), sL = L ? stOf(L.id, L.kind) : null, sB = stOf(C.id, C.kind), sc = (sB && sB.scale) || (sL && sL.scale) || null; if (!sc || Math.abs(sc - 1) <= 1e-9) continue;
         const B = C.cb, rb1 = B.rb * sc, G0 = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H), G1 = bubGeo(B.at, rb1, B.th, B.v, B.W, B.H);
@@ -6131,8 +6133,9 @@
         if (E.kind === 'cableline') continue; // ((beta 7.12) its colour and line weight above)
         const st0 = stOf(E.id, E.kind), st = st0 && E.kind === 'note' && st0.scale ? { ...st0, h: (st0.h || 1) * st0.scale, scale: null } : st0; if (!st) continue; const k = E.kind, kk = E.kit || k; // ((beta 7.12, Drawing edit) a text note's size: its height) ((beta 7.22, parts) kk: the kind a part was a text of)
         if (st.scale && SCALEK.has(k) && Math.abs(st.scale - 1) > 1e-9) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'), da = ins ? num(ins, 50, 0) : E.a, c = ATTK.has(k) ? add2(E.about, [Math.cos(da * Math.PI / 180), Math.sin(da * Math.PI / 180)], (E.p && E.p.rp) || 0) : k === 'loopsym' && E.on ? onOf(E) : [E.box.cx, E.box.cy]; /* (a guy's or grounding's block is drawn along its way) ((beta 7.12) a loop's symbol from where it sits on the cable) */ scaleRecs(E.recs, (r) => LEAD.has(r), c, st.scale, 1); // (a guy, grounding, arm: from where it meets its pole, its symbol's edge that way)
-          for (const F2 of KIDS.get(E.id) || []) { if (PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) continue; scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
-        if (st.h && Math.abs(st.h - 1) > 1e-9 && !inGrp.has(E) && k !== 'bubble') { /* ((beta 7.22, parts) a bubble's circle and pointer: no texts (its size is its scale)) */ if (E.bub) { const B = E.bub, G = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H); scaleRecs(E.recs, (r) => LEAD.has(r), G.pv, st.h, st.h); } /* (a bubble's lines grow away from its tip) */ else if (TXTK.has(kk)) { const C = k === 'closurelabel' ? ELI.get(`clobub:${E.p.id}`) : null, wC = C && C.cb && C.plain && !usr(C) ? C.recs : []; scaleRecs([...E.recs, ...wC], (r) => LEAD.has(r), [E.box.cx, E.box.cy], st.h, st.h); } else hEach(E.recs, st.h); } // ((beta 7.22, parts) a plain bubble's (a closure on its own) circle and pointer with its lines, as 7.21 sized them
+          for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble') continue; scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
+        const hh = st.h && inGrp.has(E) ? st.h / tf(E) : st.h; // ((beta 7.22, parts) sized as one with its label by the template already: its own size only)
+        if (hh && Math.abs(hh - 1) > 1e-9 && k !== 'bubble') { /* ((beta 7.22, parts) a bubble's circle and pointer: no texts (its size is its scale)) */ if (E.bub) { const B = E.bub, G = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H); scaleRecs(E.recs, (r) => LEAD.has(r), G.pv, hh, hh); } /* (a bubble's lines grow away from its tip) */ else if (TXTK.has(kk)) { const C = k === 'closurelabel' ? ELI.get(`clobub:${E.p.id}`) : null, wC = C && C.cb && C.plain ? C.recs : [], f0 = tf(E); scaleRecs(E.recs, (r) => LEAD.has(r), [E.box.cx, E.box.cy], hh, hh); if (wC.length && f0 && Math.abs(f0 - 1) > 1e-9) scaleRecs(wC, (r) => LEAD.has(r), [E.box.cx, E.box.cy], f0, f0); } else hEach(E.recs, hh); } // ((beta 7.22, parts) a plain bubble's (a closure on its own) circle and pointer with its lines by the template's size, as 7.21 sized them (the user's size: its lines only)
         fontOn(E.recs, st.bold, st.italic, (FMTS.get(E.id) || {}).font);
         if (st.color) colorOn(E.recs, st.color);
         if (st.lw && k === 'messenger') for (const r of E.recs) { const w = lwSnap(st.lw); if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 + 1, 0, [370, I(w)]); } } // ((beta 7.12) a messenger arm's weight)
@@ -6192,7 +6195,10 @@
         if (!rot && !mv) continue;
         const t = mv ? [E.anchor[0] + pn.at[0] - E.box.cx, E.anchor[1] + pn.at[1] - E.box.cy] : [0, 0];
         if (k === 'bubble') { for (const r of E.recs) xformRec(r, { t }); } else xformEl(E, { c: c0, a: rot, t }); E.a = norm(E.a + rot); E.box = boxOf(E); E.how = 'by hand'; // ((beta 7.22, parts) a bubble's circle and pointer: whole (its pointer turned to its lines below))
-        for (const F2 of KIDS.get(E.id) || []) { if (ownAt(F2)) continue; for (const r of F2.recs) xformRec(r, { c: c0, a: rot, t }); F2.a = norm(F2.a + rot); F2.box = boxOf(F2); } // ((beta 7.22, parts) its parts with it, whole (their lines to it too), turned with it as when they were in it)
+        for (const F2 of KIDS.get(E.id) || []) { if (ownAt(F2)) continue;
+          if (F2.kind === 'bubble') { if (!mv) continue; for (const r of F2.recs) xformRec(r, { t }); F2.box = boxOf(F2); if (F2.cb) F2.cb.at = [F2.cb.at[0] + t[0], F2.cb.at[1] + t[1]]; // ((beta 7.22, parts) a closure's bubble: not turned with it (its pointer faces its lines); moved with it, its lines too, its pointer to them
+            for (const L2 of KIDS.get(F2.id) || []) if (!ownAt(L2)) { for (const r of L2.recs) xformRec(r, { t }); L2.box = boxOf(L2); } const L3 = ELI.get(`clolbl:${F2.p.id}`); if (L3 && L3.bub) bubTurn(L3); continue; }
+          for (const r of F2.recs) xformRec(r, { c: c0, a: rot, t }); F2.a = norm(F2.a + rot); F2.box = boxOf(F2); } // ((beta 7.22, parts) its parts with it, whole (their lines to it too), turned with it as when they were in it)
         if (k === 'bubble' && E.cb) { E.cb.at = [E.cb.at[0] + t[0], E.cb.at[1] + t[1]]; if (E.cb.rep) E.cb.rep.at = E.cb.at.map((x) => +x.toFixed(2)); const L = ELI.get(`clolbl:${E.p.id}`); if (L && L.bub) bubTurn(L); E.box = boxOf(E); } // ((beta 7.22, parts) its circle there, its pointer to its lines)
         if (k === 'closurelabel' && E.bub) { bubTurn(E); const C = ELI.get(`clobub:${E.p.id}`); if (C) C.box = boxOf(C); }
         else if (k === 'closurelabel' && E.at) cloArrow(E);
@@ -6358,7 +6364,7 @@
       for (const E of EL) {
         const B = E.box, cutOn = cutOf(E, B), k = E.kind, p = E.p;
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
-        if (E.par) { o2.par = E.par; if (ownAt(E)) o2.placed = true; const w0 = PART.get(E.id).was; if (w0 && w0 !== E.par) o2.was = w0; } // ((beta 7.22, parts) the element it is a part of: it goes where that one is moved while it has no place of its own (placed: it has one, its pin's at); was: the item it was in until 7.21, when not that one)
+        if (E.par) { o2.par = E.par; o2.kit = E.kit; if (ownAt(E)) o2.placed = true; const w0 = PART.get(E.id).was; if (w0 && w0 !== E.par) o2.was = w0; } // ((beta 7.22, parts) the element it is a part of: it goes where that one is moved while it has no place of its own (placed: it has one, its pin's at); kit: the kind it was a text of (sized as that kind); was: the item it was in until 7.21, when not that one)
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
         if (job.prevEd) { // ((beta 7.21, fast edits) the preview only: what the Drawing needs to draw it moved exactly as the plan will (its lines to what it names, kept at their far end; a span's or loop's thin line; a closure's arrow; a note's line), DT's rules)

@@ -14,7 +14,8 @@
      placed by hand stays where it was put. A closure's bubble: its circle moved, sized, hidden on its own, its lines inside it or out of it, its pointer
      turned to face them; a 7.21 project's bubble size (its label's scale) still sizes the circle.
    - The places kept (job.lock): a plan built with the lock of a build with parts edited is that build. Moves drawn at once on the display list (planMove):
-     a part, and an element with its parts, as the fresh build draws them.
+     a part, and an element with its parts, as the fresh build draws them. Automatic Off (planEdit): an edit of each part and of each element with parts
+     (colour, size, turn, place) drawn at once as the plan made with it draws it (every item's drawn things and box), or left to a plan with a why.
    Every name, number and place is made up (the made-up templates in tests/fixtures; a made-up look put in one as tests/template-look.test.cjs does). */
 'use strict';
 const { test } = require('node:test');
@@ -256,4 +257,39 @@ test('the places kept with parts edited: a plan built with the lock of a build i
     const R2 = T.build(SEED_BL, { ...zoo({ cloStyle: 'bubble' }), prevEd: true }), M3 = R2.report.movable, i3 = M3.findIndex((m) => m.id === 'clobub:s2');
     assert.ok(PDF.planMove(PDF.planList(R2.text, R2.report), M3, [{ i: i3, at: [1, 1] }], { sheets: R2.report.grid.sheets.map((x) => x.box) }).why, 'a bubble\'s circle: made behind');
   }
+});
+
+test('Automatic Off (planEdit): an edit of each part, and of each element with parts, drawn at once exactly as the plan made with it draws it, or left to a plan with a why', () => {
+  // (the comparison of tests/drawing-auto.test.cjs: each item's drawn things, places within 0.011 m, a text's matrix within 2e-3; every item's box within 0.02 m)
+  const items = (pl, M) => { const out = new Map(), IT = pl.items, SB = pl.subs, P = pl.pts;
+    for (let k = 0; k < IT.length / 4; k++) { const kind = IT[4 * k], ix = IT[4 * k + 1], ow = pl.own[k], id = ow >= 0 && M[ow] ? M[ow].id : '-'; let x;
+      if (kind <= 2) { const st = pl.styles[ix], subs = []; for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const pts = []; for (let m = 0; m < SB[3 * q + 1]; m++) pts.push([P[2 * (SB[3 * q] + m)], P[2 * (SB[3 * q] + m) + 1]]); subs.push({ pts, cl: SB[3 * q + 2] }); } x = { kind, st: [st.c, st.w != null ? +st.w.toFixed(5) : null, st.cap, st.join, JSON.stringify(st.dash)], subs }; }
+      else if (kind === 3) { const t = pl.texts[ix]; x = { kind, s: t.s, f: t.f, c: t.c, m: t.m }; } else { const im = pl.images[ix]; x = { kind, s: im.name, m: im.m }; }
+      if (id === '-' && kind === 3 && /^ROADS: /.test(x.s)) continue;
+      (out.get(id) || out.set(id, []).get(id)).push(x); }
+    return out; };
+  const nr = (a, b) => Math.abs(a - b) <= 0.011, same = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => nr(q[0], y.subs[i].pts[j][0]) && nr(q[1], y.subs[i].pts[j][1])));
+    return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
+  const stat = { exact: 0, why: {} };
+  for (const [sn, S] of [['blocks', SEED_BL], ['kit', SEED_KIT], ['look', lookSeed()]]) for (const v of [{}, { cloStyle: 'bubble', crowd: { move: 15, min: 0.75 } }]) {
+    const lock = T.build(S, zoo(v)).report.lock, R0 = T.build(S, { ...zoo(v), lock, prevEd: true }), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box);
+    const parents = new Set(M.filter((m) => m.par).map((m) => m.par)), pick = M.map((m, i) => [m, i]).filter(([m]) => !m.hidden && (m.par || parents.has(m.id)));
+    for (const [m, i] of pick) for (const kind of ['colour', 'size', 'turn', 'move']) {
+      const c = m.can || {}, style = {}, pins = {}; let e = null;
+      if (kind === 'colour' && c.color) { style[m.id] = { color: 3 }; e = { i, col: PDF.peColor(3) }; }
+      if (kind === 'size' && c.scale) { style[m.id] = { scale: 1.5 }; e = { i, sc: 1.5 }; } else if (kind === 'size' && c.text) { style[m.id] = { h: 1.5 }; e = { i, h: 1.5 }; }
+      if (kind === 'turn' && c.rotate) { const r = +((m.box[4] || 0) + 30).toFixed(1); pins[m.id] = { rot: r }; e = { i, rot: r }; }
+      if (kind === 'move' && c.move !== false && !['pole', 'site', 'closure'].includes(m.kind)) { const at = [+(m.box[0] + 4 - m.anchor[0]).toFixed(2), +(m.box[1] - 3 - m.anchor[1]).toFixed(2)]; pins[m.id] = { at }; e = { i, at }; }
+      if (!e) continue;
+      const res = PDF.planEdit(pl, M, { items: [e], order: [] }, { sheets }), tag = `${sn} ${JSON.stringify(v)} ${kind} ${m.id}`;
+      if (res.why) { const k = `${kind} ${m.kind}: ${res.why}`; stat.why[k] = (stat.why[k] || 0) + 1; continue; }
+      const R1 = T.build(S, { ...zoo(v), lock, prevEd: true, style, pins }), pn = PDF.planList(R1.text, R1.report), M1 = R1.report.movable, A = items(res.L, M), B = items(pn, M1);
+      for (const id of new Set([...A.keys(), ...B.keys()])) { const x = A.get(id) || [], y = B.get(id) || []; assert.ok(x.length === y.length && x.every((q, k) => same(q, y[k])), `${tag}: drawn at once: ${id} as the plan draws it`); }
+      for (const x of M1) { const j = M.findIndex((q) => q.id === x.id), b = res.mv[j] ? { ...M[j], ...res.mv[j] }.box : M[j].box; if (!x.hidden) assert.ok(Math.hypot(x.box[0] - b[0], x.box[1] - b[1]) < 0.02, `${tag}: ${x.id}'s box`); }
+      stat.exact++;
+    }
+  }
+  const made = Object.values(stat.why).reduce((a, x) => a + x, 0);
+  console.log(`  ${stat.exact} edits of parts and their elements drawn at once, each the plan's; ${made} made (${Object.entries(stat.why).map(([k, x]) => `${k} ${x}`).join('; ')})`);
+  assert.ok(stat.exact > 3 * made, 'nearly every one drawn at once');
 });

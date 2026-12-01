@@ -814,6 +814,11 @@
     const TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']), SNAPK = new Set(['closure', 'loopsym']);
     const norm = (a) => { let x = ((a % 360) + 360) % 360; if (x > 180) x -= 360; return Math.abs(x) < 1e-9 ? 0 : x; };
     for (const e of items) { const m = M[e.i]; if (!m) return { i: e.i, why: 'no such item' }; if (m.hidden) return { i: e.i, why: 'hidden' }; }
+    /* ((beta 7.22, parts) an element's parts (report.movable par: its ID, its lat / long, a guy's code…) that have no place of their own go with it as the plan
+       moves them (dxftpl.js DT): sized with it, their places from where it is sized, their sizes kept (scaleRecs, as its own texts: 'sym'); turned with it, whole
+       (their lines to it too); moved with it (planMove). A part with an edit of its own (its size, turn or place) while its element is sized or turned: made. */
+    const kidsOf = new Map(); M.forEach((x, j) => { if (x && x.par != null) (kidsOf.get(x.par) || kidsOf.set(x.par, []).get(x.par)).push(j); });
+    const kidsGo = (i) => { const out = []; for (const j of kidsOf.get(M[i].id) || []) { const f = byIx.get(j); if (M[j].hidden || Mx[j].placed || (f && f.at) || M[j].kind === 'bubble') continue; /* (a closure's bubble is neither sized nor turned with it) */ if (f && ((f.h && Math.abs(f.h - 1) > 1e-9) || f.rot != null || (f.sc && Math.abs(f.sc - 1) > 1e-9))) return null; out.push(j); } return out; };
     let L = L0;
     // 1. 7.10's pins: a pole's details (placed and turned), a number, a photo moved (planMove, the builder's own rules)
     const mv1 = items.filter((e) => e.at && ['details', 'number', 'photo'].includes(M[e.i].kind)).map((e) => ({ i: e.i, at: e.at, rot: M[e.i].kind === 'details' ? (e.rot != null ? e.rot : M[e.i].box[4]) : null }));
@@ -843,11 +848,16 @@
       if (e.sc && Math.abs(e.sc - 1) > 1e-9) {
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' }; if (k === 'riserdet' || !SCALEK.has(k)) return { i: e.i, why: `a ${k} sized` };
         const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' ? ed.on || null : [m.box[0], m.box[1]];
-        if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; boxScale(e.i, c, e.sc); }
+        if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) { if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; if (!peWide(x, e.sc)) return { i: e.i, why: 'a wide line made smaller' }; } boxScale(e.i, c, e.sc);
+        const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts' places from where it is sized, their sizes kept)
+        for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
+          const a0 = [tx[0].t.al.x, tx[0].t.al.y]; for (const x of X) if (!peXf(x, A, 'sym', 1) || !peWide(x, e.sc)) return { i: e.i, why: 'a part\'s text or line not known' }; const b = Mx[j].box, d = [tx[0].t.al.x - a0[0], tx[0].t.al.y - a0[1]]; put(j, { box: [b[0] + d[0], b[1] + d[1], b[2], b[3], b[4]] }); } }
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' };
-        if (TXTK.has(k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); }
-        else { for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; } // (hEach: its own texts, each where it stands; its block's own texts as its block)
+        if (TXTK.has(m.kit || k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); } // ((beta 7.22, parts) a part sized as the kind it was a text of (kit))
+        else { for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; // (hEach: its own texts, each where it stands; its block's own texts as its block)
+          if (m.par != null) { const X = ofI(e.i), al = peOneAl(X.filter((x) => x.kind === 3)); // ((beta 7.22, parts) a part of one text (an MTEXT's lines): its box sized from where its text is aligned, as the plan sizes it)
+            if (!al || X.some((x) => x.kind <= 2 && !x.lead)) return { i: e.i, why: 'a part of more than one text' }; const b = Mx[e.i].box, q = [al.x + L.origin[0], al.y + L.origin[1]]; put(e.i, { box: [q[0] + (b[0] - q[0]) * e.h, q[1] + (b[1] - q[1]) * e.h, b[2] * e.h, b[3] * e.h, b[4]] }); } }
       }
       if (e.font) return { i: e.i, why: 'bold or italic' };
       if (e.col) colorOn(e.i, e.col, k === 'note'); // (a note's own colour: its text, not its line to its point)
@@ -858,9 +868,11 @@
     const mv4 = [];
     for (const e of items) { const m = Mx[e.i], k = m.kind; if (MVK.has(k)) continue; const ed = m.ed || {};
       if (e.rot != null) { const da = norm(e.rot - (m.box[4] || 0)); if (Math.abs(da) > 1e-9) {
-        if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' }; if (k === 'riserdet' || k === 'riserlbl' || k === 'cableline') return { i: e.i, why: `a ${k} turned` };
+        if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' }; if (k === 'riserdet' || k === 'riserlbl' || k === 'cableline' || k === 'bubble') return { i: e.i, why: `a ${k} turned` }; // ((beta 7.22, parts) a bubble's circle is not turned)
         const c = ATTK.has(k) ? ed.about : k === 'loopsym' && ed.on ? ed.on : [m.box[0], m.box[1]]; if (!c) return { i: e.i, why: 'where it turns about' };
-        xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] }); } }
+        xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] });
+        const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts turned with it, whole)
+        for (const j of K) { xf(j, rotA(c, da), 'full', 0); const bj = Mx[j].box, qj = peRotPt([bj[0], bj[1]], c, da); put(j, { box: [qj[0], qj[1], bj[2], bj[3], norm((bj[4] || 0) + da)] }); } } }
       const moved = e.at && Math.hypot(m.anchor[0] + e.at[0] - Mx[e.i].box[0], m.anchor[1] + e.at[1] - Mx[e.i].box[1]) > 1e-9, again = (e.h && Math.abs(e.h - 1) > 1e-9) || e.rot != null;
       if (k === 'riserlbl') { // ((beta 7.22, automatic) a riser detail's label moved or sized: there, its leader drawn again straight from the edge of its texts nearest its part to its part (dxftpl.js, after the pins))
         if (!moved && !(e.h && Math.abs(e.h - 1) > 1e-9)) continue; if (!ed.rdl) return { i: e.i, why: 'a riser detail\'s label' };
@@ -904,6 +916,11 @@
   }
   /** an item's drawn thing x through A (see planEdit's xf); how 'sym': a symbol sized (its TEXTs and MTEXTs where they are aligned, at their size; its
       attributes and its block's own texts with it); false: a text whose alignment the list does not know */
+  /** ((beta 7.22, parts) a symbol sized: a wide polyline's width (its own, or in its block: drawn square-ended and mitred, '0 J 0 j') sized with it, as the plan
+      sizes its width (group 43); made smaller, it may draw thinner than its line weight allows: not known here (false) */
+  /** ((beta 7.22, parts) the one place a part's texts are aligned at (one TEXT, or an MTEXT's lines), else null */
+  const peOneAl = (tx) => (tx.length && tx.every((x) => x.t.al && Math.abs(x.t.al.x - tx[0].t.al.x) < 1e-9 && Math.abs(x.t.al.y - tx[0].t.al.y) < 1e-9) ? tx[0].t.al : null);
+  const peWide = (x, s) => { if (x.kind > 2 || !x.st || x.st.cap !== 'butt' || x.st.join !== 'miter' || !(x.st.w > 0) || Math.abs(s - 1) < 1e-9 || (x.lead === 2)) return true; if (s < 1) return false; x.st = { ...x.st, w: x.st.w * s }; return true; };
   function peXf(x, A, how, leadMode) {
     const pt = (q) => [A[0] * q[0] + A[2] * q[1] + A[4], A[1] * q[0] + A[3] * q[1] + A[5]];
     if (x.kind <= 2 && x.et === 1 && x.subs.length === 1 && x.subs[0].pts.length > 12) { if (leadMode && x.lead === 2) return true; // (a circle of the model's own: its middle moved, its size times A's, drawn again from its east as dxfpdf draws one)
