@@ -4,6 +4,53 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.22 / 2.45.24 (on beta 7.21 / 2.45.23)
+
+What changed:
+
+- **Every part on its own:** an element's symbol and each of its texts are separate Drawing items: `idt:<id>` (an ID), `ll:<id>`
+  (a lat / long), `clobub:<id>` (a closure bubble's circle), `gtx:` (a guy's code), `atx:` (an arm's name), `lmtx:` (a landmark's name).
+  Each reports its element (`par`), whether it was placed by hand (`placed`), and `kit`; the element lists them in `with`. 7.21 edits on a
+  now-split element are copied once to its parts. Files: `dxftpl.js`, `dxfpdf.js`, `app.js`.
+- **Automatic On / Off** (`pmeta().autoOff`, per project, kept on this phone): Off draws every placement edit at once (`planEdit` in
+  `dxfpdf.js`); the values come by a locked build when a record moves, the route changes or an element is added, and at export;
+  "Update now". Files: `app.js`, `dxfpdf.js`, `dxftpl.js` (preview-only report fields).
+- **Command line:** a new shared file `vendor/cmd/cmdline.js` (in SHELL; loaded by `index.html` and `vendor/cef/cef.html`), wired to the
+  Drawing and to the CEF editor. W, A, S, D and Q on the Drawing now open it. Files: `app.js`, `vendor/cef/ui.js`, `tutorial.js`.
+- **Concrete service entrance post:** `riserDet.post` ('conduit' / 'pipe'), `pipes` 1–6; a square symbol `G-ESAA ENTRANCE POST`; `postKit`
+  in `vendor/cef/20_isokit.js`; the CEF's `el.post`; PMI / BOQ rows. Files: `dxftpl.js`, `app.js`, `index.html`, `vendor/cef/*.js`.
+- **Found while joining** (fixed, `5be0dd4`): two comments of the entrance post work placed mid-line had commented out code. In
+  `dxftpl.js`, pull-offs and cross-overs were laid out as poles. In `app.js`, the BOQ text dropped its NAP and LCP lines. Every unedited
+  plan is again 7.21's byte for byte.
+
+Run before the push (on the release tree, together): **227 tests, 227 pass**.
+
+| Group | Files |
+|---|---|
+| The Drawing | every `drawing-*.spec.cjs` and `drawing-*.test.cjs` (new: `drawing-parts`, `drawing-auto`) |
+| The command line | `command-line.test.cjs`, `command-line.spec.cjs` |
+| Riser detail and the CEF | `riser-detail.test.cjs` / `.spec.cjs`, `cef-drawing.test.cjs` / `.spec.cjs`, `cef-template.test.cjs` |
+| The plan, BOQ and export | `plan-keep.spec.cjs`, `plan-fixes.test.cjs`, `span-allowance.spec.cjs`, `plan-export.spec.cjs`, `add-pin.spec.cjs`, `tutorial-search.test.cjs` |
+
+Still to run (with what 7.19–7.21 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - `find-setting.spec.cjs` (the riser form's new rows).
+   - The CEF specs `cef-site`, `cef-template`, `cef-company` (the CEF page loads `vendor/cmd/cmdline.js`; posts change the pole's radius).
+   - `user-permissions.spec.cjs` and `theme.spec.cjs` (the Drawing's keys, the header's Command button), `text-format.test.cjs`,
+     `template-look.test.cjs`, `plan-kit.test.cjs`, `client-*.cjs`, `existing-cable.*`.
+   - `tests/regression/v24228/t24227a_v28.py` (the Drawing's keys: W, A, S, D and Q now open the command line).
+3. A phone run of the Drawing with Automatic Off (`s15-work/auto/autoapp.cjs` with THROTTLE=4).
+
+Known by design or not done:
+
+- The command line has no window or crossing selection by dragging, no object snaps, and ROTATE / SCALE do not move poles' records.
+- The survey map shows an entrance post as a pole; the KMZ's BOQ columns do not carry the post (the Excel BOQ does); the CEF's riser part
+  detail has no post version.
+- Automatic Off still makes a build for: a note added, a text edited or reformatted, back to automatic for an older edit, cable labels,
+  closure bubbles, the riser inset, a closure or loop slid along its cable, a run-line's colour, a Tidy block turned, a place off the sheets.
+
 ## Beta 7.21 / 2.45.23 (on beta 7.20 / 2.45.22)
 
 What changed:
