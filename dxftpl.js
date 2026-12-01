@@ -1952,10 +1952,16 @@
   /** (stage 11, riser detail) its texts (Ø written %%c, as AutoCAD reads it): I { no, poleEx, sizes…, cdL (m; null: none known), to: { name, id, ex } | null } */
   function riserTexts(I) {
     const to = I.to, cd = `${I.cdR > 1 ? `${I.cdR} x ` : ''}%%c${I.cdD}mm PVC CONDUIT${I.cdL > 0 ? `, ${mStr(I.cdL)}m` : ''}${to ? ` TO ${to.id || to.name}` : ''}`;
-    return { title: `RISER DETAIL – POLE ${I.no}`, nts: 'NOT TO SCALE', pole: `${I.poleEx ? 'EXISTING' : 'PROPOSED'} POLE ${I.no}`, guard: `PROPOSED U-GUARD, ${mStr(I.guardL)}m`,
-      pipe: `PROPOSED %%c${I.pipeD}mm G.I. RISER PIPE, ${mStr(I.pipeL)}m`, enc: `PROPOSED CONCRETE ENCASEMENT, ${mStr(I.encW)} x ${mStr(I.encW)} x ${mStr(I.encH)}m`, cd: `PROPOSED ${cd}`,
-      to: to ? `${to.ex ? 'EXISTING' : 'PROPOSED'} ${to.name}${to.id ? ` ${to.id}` : ''}` : null, ...(I.clo ? { clo: `${I.clo.ex ? 'EXISTING' : 'PROPOSED'} CLOSURE` } : {}) }; // ((beta 7.19, riser detail) a closure on the pole: drawn and named)
+    const RK = I.kind === 'existing' ? 'EXISTING' : 'PROPOSED', exw = (x) => (x.ex ? 'EXISTING' : 'PROPOSED'); // ((beta 7.20, riser detail) an existing riser: its pipe, U-guard, encasement and conduit EXISTING)
+    return { title: `RISER DETAIL – POLE ${I.no}`, nts: 'NOT TO SCALE', pole: `${I.poleEx ? 'EXISTING' : 'PROPOSED'} POLE ${I.no}`, guard: `${RK} U-GUARD, ${mStr(I.guardL)}m`,
+      pipe: `${RK} %%c${I.pipeD}mm G.I. RISER PIPE, ${mStr(I.pipeL)}m`, enc: `${RK} CONCRETE ENCASEMENT, ${mStr(I.encW)} x ${mStr(I.encW)} x ${mStr(I.encH)}m`, cd: `${RK} ${cd}`,
+      to: to ? `${to.ex ? 'EXISTING' : 'PROPOSED'} ${to.name}${to.id ? ` ${to.id}` : ''}` : null, ...(I.clo ? { clo: `${exw(I.clo)} CLOSURE` } : {}), // ((beta 7.19, riser detail) a closure on the pole: drawn and named)
+      // ((beta 7.20, riser detail) a closure in the pit below, the loops (the new fiber's: PROPOSED, its words as the plan writes the loop there), the new fiber in an existing riser
+      ...(I.cloDn && to ? { cloDn: `${exw(I.cloDn)} CLOSURE INSIDE ${to.id || to.name}` } : {}), ...(I.loop ? { loop: `PROPOSED ${I.loop.s}` } : {}), ...(I.loopDn ? { loopDn: `PROPOSED ${I.loopDn.s}` } : {}),
+      ...(I.kind === 'existing' ? { fib: `PROPOSED ${I.fibC ? `${I.fibC} ` : ''}FOC INSIDE EXISTING RISER AND CONDUIT` } : {}) };
   }
+  /** (beta 7.20, riser detail) the detail's labels, each one an item of the Drawing on the plan (rdl:<pointId>:<key>): its title, NOT TO SCALE, GROUND LINE and each part's name */
+  const RISER_LBL = ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'clo', 'cloDn', 'loop', 'loopDn', 'fib'];
   const RISER_W = 100, RISER_H = 114; // (stage 11, riser detail) its size as printed at its own size (mm), its title and NOT TO SCALE in it
   /** (stage 11, riser detail) the drawing in printed millimetres from its lower left corner, K its texts' size (1: the labels 2 mm, the title 2.8 mm):
       { w, h, P: [{ t: 'l', k, pts, closed } (a line; k 'd' the detail's own, 'p' proposed, 'e' existing), { t: 's', k, pts } (a filled triangle), { t: 'x', s,
@@ -1987,70 +1993,118 @@
       dash }] the visible lines in the drawing's metres (x right, y up), A: the places the labels point at, xr: the right of the pole and its riser, end:
       the end point's box, gnd: the ground's near left edge [from, to] } */
   function riserScene(I, X) {
-    const { Scene, prism, frustum, tube, riserKit, elbow2, domeClosure, breakMark, sqr, rectAt, STD, GIR, CLOZ, bendR, poleR } = X;
+    const { Scene, prism, frustum, tube, riserKit, elbow2, domeClosure, breakMark, sqr, rectAt, clipConvex, STD, GIR, CLOZ, LOOPZ, bendR, poleR } = X;
     const sc = new Scene(0, 0, 0), pk = I.poleEx ? 'ex' : 'pp', ph = I.poleEx ? 'hd' : 'hp', pole = { w: RD.pole, h: STD.poleUp }, r = Math.max(pole.w / 2, 0.1), pr = (z) => poleR(pole, z), u = [1, 0], h = STD.hdpe, one = I.cdR < 2;
+    // ((beta 7.20, riser detail) an existing riser: its riser kit, encasement, bends and conduit drawn existing (kL, and kH below the ground); a proposed one as before)
+    const kL = I.kind === 'existing' ? 'ex' : 'pp', kH = I.kind === 'existing' ? 'hd' : 'hp';
     const eS = STD.encUp + STD.encDn, eUp = Math.abs(I.encH - eS) < 0.006 ? STD.encUp : I.encH * STD.encUp / eS, eDn = I.encH - eUp, // (the standard's 0.406 m up as the CEF has it; a typed height split as it splits its own)
       hw = Math.max(I.encW, pole.w + 0.16) / 2, EP = sqr([0, 0], hw, 0), A = {};
     // the concrete encasement (proposed: 0.406 m above the ground and 1.32 m below, the standard's), the pole's foot under it, the pole (isoEl's 'epole' / 'rpole')
-    prism(sc, EP, 0, eUp, 'pp'); sc.poly(EP.map((q) => [q[0], q[1], -eDn]), 'hp', 1); for (const q of EP) sc.line([q[0], q[1], 0], [q[0], q[1], -eDn], 'hp');
+    prism(sc, EP, 0, eUp, kL); sc.poly(EP.map((q) => [q[0], q[1], -eDn]), kH, 1); for (const q of EP) sc.line([q[0], q[1], 0], [q[0], q[1], -eDn], kH);
     if (eDn < STD.poleIn - 0.05) { const H = sc.hdir(), e = (k) => [H[0] * k * r, H[1] * k * r]; for (const k of [-1, 1]) sc.line([e(k)[0], e(k)[1], -eDn], [e(k)[0], e(k)[1], -STD.poleIn], ph); sc.line([e(-1)[0], e(-1)[1], -STD.poleIn], [e(1)[0], e(1)[1], -STD.poleIn], ph); }
     // the riser kit's heights from the sizes (the straps where the standard puts them, on along a longer pipe or guard); the cable on the pole above it (the standard's
     // 5.5 m, higher above a longer riser typed); the pole cut above the cable, or its closure, with a break mark: the riser drawn larger
+    // ((beta 7.20, riser detail) above the loop when there is no closure: the loop is always there now)
     const K = { e: eUp, giTop: Math.max(eUp + 0.2, I.pipeL), ugTop: 0, gi: [], ug: [] }; K.ugTop = K.giTop + I.guardL;
-    const zMsg = Math.max(STD.msg, K.ugTop + 0.4), cloZ = zMsg + CLOZ, ph0 = Math.max(pole.h, cloZ + STD.cloH + 1.2), zCut = Math.min(ph0, (I.clo ? cloZ + STD.cloH : zMsg) + 0.95);
+    const zMsg = Math.max(STD.msg, K.ugTop + 0.4), cloZ = zMsg + CLOZ, ph0 = Math.max(pole.h, cloZ + STD.cloH + 1.2), top0 = I.clo ? cloZ + STD.cloH : zMsg + STD.gap + STD.loopD, zCut = Math.min(ph0, top0 + 0.95);
     frustum(sc, [0, 0], 0, zCut, r, pr(zCut), pk, 10); if (zCut < ph0 - 0.05) breakMark(sc, [0, 0, zCut - 0.22], sc.hdir(), r * 1.9, pk);
     // the riser kit (riserKit) on the pole, not hiding the cable in it
     for (let z = eUp, i = 0; (z += STD.gi[Math.min(i, STD.gi.length - 1)]) <= K.giTop + 1e-6; i++) K.gi.push(z);
     for (let t = K.giTop, i = 0; (t += STD.ugd[Math.min(i, STD.ugd.length - 1)]) <= K.ugTop - 0.04; i++) K.ug.push(t);
-    { const s0 = sc.sid; riserKit(sc, [0, 0], u, 0, STD.msg, pr, 'pp', K); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); }
+    { const s0 = sc.sid; riserKit(sc, [0, 0], u, 0, STD.msg, pr, kL, K); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); }
     // the bend under the riser (elbow2, as the CEF draws a riser's) and the conduit from it: one pipe, or two one on top of the other; broken in the middle where it is longer than drawn
     const at = [pr(0) + GIR, 0], dp = RD.dp, R = bendR(dp), xa = at[0] + R, xe = xa + RD.run, zs = (one ? [0, 1] : [0, 1, 2]).map((k) => -dp - h / 2 + k * h), zm = (zs[0] + zs[zs.length - 1]) / 2;
-    elbow2(sc, at, 0, dp, R, u, 'hp', 0, one);
-    const run = (x0, x1) => { for (const z of zs) sc.line([x0, 0, z], [x1, 0, z], 'hp'); }, brk = !(I.cdL > 0) || I.cdL > RD.run + R + 1, m = xa + RD.run * 0.42, gp = 0.16;
+    elbow2(sc, at, 0, dp, R, u, kH, 0, one);
+    const run = (x0, x1) => { for (const z of zs) sc.line([x0, 0, z], [x1, 0, z], kH); }, brk = !(I.cdL > 0) || I.cdL > RD.run + R + 1, m = xa + RD.run * 0.42, gp = 0.16;
     if (brk) { run(xa, m - gp); run(m + gp, xe); for (const x of [m - gp, m + gp]) breakMark(sc, [x, 0, zm], [0, 1], 0.22, 'dt'); } else run(xa, xe);
     A.cd = sc.P([xa + RD.run * 0.2, 0, zs[zs.length - 1]]); A.cd2 = sc.P([xa + RD.run * 0.8, 0, zs[zs.length - 1]]);
     // the next underground point, as the CEF models it; the cable's way into it
-    const to = I.to, lay = to && to.ex ? 'ex' : 'pp', hid = to && to.ex ? 'hd' : 'hp'; let x1 = xe + 0.6, fib0 = [xe, 0, -dp], endZ = 0;
-    if (!to) { sc.line([xe, 0, zs[0]], [xe, 0, zs[zs.length - 1]], 'hp'); breakMark(sc, [xe + 0.12, 0, zm], [0, 1], 0.22, 'dt'); }
+    const to = I.to, lay = to && to.ex ? 'ex' : 'pp', hid = to && to.ex ? 'hd' : 'hp'; let x1 = xe + 0.6, fib0 = [xe, 0, -dp], endZ = 0, PIT = null;
+    if (!to) { sc.line([xe, 0, zs[0]], [xe, 0, zs[zs.length - 1]], kH); breakMark(sc, [xe + 0.12, 0, zm], [0, 1], 0.22, 'dt'); }
     else if (to.kind === 'hh' || to.kind === 'mh' || to.kind === 'sb') { // a pit (isoEl's 'hh' / 'sbox'): its frame at the ground, the pit below it seen through its opening; the conduit ends at its wall
       const w = to.kind === 'mh' ? 1.5 : to.kind === 'sb' ? 0.6 : 1, zt = to.kind === 'sb' ? 0.1 : 0.05, t = Math.min(0.1, w * 0.15), c = [xe + w / 2, 0], out = rectAt(c, w, w, 0), inn = rectAt(c, w - 2 * t, w - 2 * t, 0);
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; prism(sc, [out[i], out[j], inn[j], inn[i]], 0, zt, lay); }
-      sc.pit(inn.map((q) => [q[0], q[1], zt]), dp + 0.25 + zt, lay, hid); sc.line([xe, 0, zs[0]], [xe, 0, zs[zs.length - 1]], 'hp');
-      A.to = sc.P([xe + w, 0, zt]); x1 = xe + w; fib0 = [xe + w / 2, 0, -dp]; endZ = zt;
+      const m0 = sc.masks.length; sc.pit(inn.map((q) => [q[0], q[1], zt]), dp + 0.25 + zt, lay, hid); sc.line([xe, 0, zs[0]], [xe, 0, zs[zs.length - 1]], kH);
+      A.to = sc.P([xe + w, 0, zt]); x1 = xe + w; fib0 = I.cloDn ? [xe + t, 0, -dp] : [xe + w / 2, 0, -dp]; endZ = zt; PIT = { c, iw: w - 2 * t, zt, m0, xw: xe + t }; // ((beta 7.20) with a closure in it: the fiber from where it comes in)
     } else { // a pole (its foot, cut) or a pad (a site, ODC, ODF, OLT): the conduit bends up there
       const isP = to.kind === 'pole', c = isP ? [xe + R + pr(0) + GIR, 0] : [xe + R + 0.7, 0], p2 = isP ? [c[0] - pr(0) - GIR, 0] : [xe + R, 0];
-      elbow2(sc, p2, 0, dp, R, [-1, 0], 'hp', 0, one);
-      if (isP) { const zt = 2.4; frustum(sc, c, 0, zt, r, pr(zt), lay, 10); breakMark(sc, [c[0], c[1], zt + 0.05], sc.hdir(), r * 1.6, lay); tube(sc, [p2[0], 0, 0], [p2[0], 0, 0.45], GIR, GIR, 'pp', 8); A.to = sc.P([c[0] + r, -r, 1.4]); x1 = c[0] + r; fib0 = [p2[0], 0, 0.45]; endZ = zt; }
+      elbow2(sc, p2, 0, dp, R, [-1, 0], kH, 0, one);
+      if (isP) { const zt = 2.4; frustum(sc, c, 0, zt, r, pr(zt), lay, 10); breakMark(sc, [c[0], c[1], zt + 0.05], sc.hdir(), r * 1.6, lay); tube(sc, [p2[0], 0, 0], [p2[0], 0, 0.45], GIR, GIR, kL, 8); A.to = sc.P([c[0] + r, -r, 1.4]); x1 = c[0] + r; fib0 = [p2[0], 0, 0.45]; endZ = zt; }
       else { const P = rectAt(c, 1.6, 1.2, 0); prism(sc, P, 0, 0.25, lay); A.to = sc.P([c[0] + 0.8, 0, 0.125]); x1 = c[0] + 0.8; fib0 = [p2[0], 0, 0]; endZ = 0.25; }
     }
     // the closure on the pole (domeClosure: the CEF's), on the riser's side above the cable, when the pole has one
     const cc = [pr(cloZ) + STD.cloR + 0.03, 0];
     if (I.clo) { const s0 = sc.sid; domeClosure(sc, cc, cloZ, I.clo.ex ? 'ex' : 'pp'); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i); A.clo = sc.P([cc[0] + STD.cloR * 1.16, 0, cloZ + STD.cloH * 0.62]); }
+    // ((beta 7.20, riser detail) a closure inside the pit below (the CEF's dome closure, upright, in the pit's far corner, hung just under its lid): seen through
+    // the opening, dashed where the ground covers it, as the pit's own lines are
+    let PC = null;
+    if (I.cloDn && PIT) {
+      const { c, iw, m0 } = PIT, cr = STD.cloR * 1.16, cx = c[0] - iw / 2 + cr + 0.04, cy = c[1] + iw / 2 - cr - 0.04, zb = Math.max(-dp + 0.1, -0.08 - STD.cloH), sg0 = sc.segs.length, s0 = sc.sid;
+      domeClosure(sc, [cx, cy], zb, I.cloDn.ex ? 'ex' : 'pp'); for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i);
+      const hd2 = I.cloDn.ex ? 'hd' : 'hp'; for (const sg of sc.segs.slice(sg0)) { sg.mask = m0; sg.inv = 0; sc.segs.push({ ...sg, lay: hd2, inv: 1 }); }
+      PC = { c: [cx, cy], zb }; A.cloDn = sc.P([cx + STD.cloR, cy, zb + STD.cloH * 0.55]);
+    }
     // the ground round the items: its outline, its two near edges hatched (the CEF's ground, the lot's line)
     const g0 = -RD.gnd, gx0 = -RD.gl, gx1 = x1 + RD.gnd * 0.7, G = [[gx0, g0], [gx1, g0], [gx1, -g0], [gx0, -g0]]; sc.poly(G.map((q) => [q[0], q[1], 0]), 'dt', 1);
     const L = []; for (const q of sc.render()) L.push({ a: q.pts[0], b: q.pts[1], k: { pp: 'p', pt: 'p', ex: 'e', eq: 'e', hp: 'p', hd: 'e', ae: 'p', fh: 'p', ug: 'p' }[q.lay] || 'd', dash: ['hp', 'hd', 'ae', 'fh'].includes(q.lay) });
     // the UG cable: from the end point along the conduit, round the bend, up the riser (leaning with the pole) to the cable on the pole; the AE cable off along its span.
     // As the CEF draws a cable: never hidden; what a solid stands in front of (the pole, the encasement; not the riser kit or the closure it is in) dashed
-    const fib = (Q, aerial) => { for (let i = 0; i + 1 < Q.length; i++) { const a = Q[i], b = Q[i + 1], P = sc.P(a), Qp = sc.P(b), dx = Qp[0] - P[0], dy = Qp[1] - P[1]; if (Math.abs(dx) + Math.abs(dy) < 1e-6) continue; let t = 0; const put = (t0, t1, see) => { if (t1 - t0 > 1e-5) L.push({ a: [P[0] + dx * t0, P[1] + dy * t0], b: [P[0] + dx * t1, P[1] + dy * t1], k: 'p', dash: aerial || !see, w: 1 }); };
-      for (const v of sc.shown(sc.R(a), sc.R(b), 0, sc.thru)) { put(t, v[0], false); put(v[0], v[1], true); t = v[1]; } put(t, 1, false); } };
+    // ((beta 7.20, riser detail) mk: below the ground in a pit, seen through its opening (mask mk): dashed where the ground covers it)
+    const fib = (Q, aerial, mk) => { for (let i = 0; i + 1 < Q.length; i++) { const a = Q[i], b = Q[i + 1], P = sc.P(a), Qp = sc.P(b), dx = Qp[0] - P[0], dy = Qp[1] - P[1]; if (Math.abs(dx) + Math.abs(dy) < 1e-6) continue; let t = 0; const put = (t0, t1, see) => { if (t1 - t0 > 1e-5) L.push({ a: [P[0] + dx * t0, P[1] + dy * t0], b: [P[0] + dx * t1, P[1] + dy * t1], k: 'p', dash: aerial || !see, w: 1 }); };
+      const put2 = mk == null ? put : (t0, t1, see) => { const cl = see ? clipConvex(P, dx, dy, sc.masks[mk]) : null; if (!cl) { put(t0, t1, false); return; } const a0 = Math.max(t0, cl[0]), a1 = Math.min(t1, cl[1]); if (a1 <= a0) { put(t0, t1, false); return; } put(t0, a0, false); put(a0, a1, true); put(a1, t1, false); };
+      for (const v of sc.shown(sc.R(a), sc.R(b), 0, sc.thru)) { put2(t, v[0], false); put2(v[0], v[1], true); t = v[1]; } put2(t, 1, false); } };
+    /** ((beta 7.20, riser detail)) a line of the loop's holder or turns: only what can be seen (what the pole hides left out, as the CEF draws them); mk: in a pit, as fib */
+    const see = (Q, mk, kk) => { kk = kk || 'p'; for (let i = 0; i + 1 < Q.length; i++) { const a = Q[i], b = Q[i + 1], P = sc.P(a), Qp = sc.P(b), dx = Qp[0] - P[0], dy = Qp[1] - P[1]; if (Math.abs(dx) + Math.abs(dy) < 1e-6) continue;
+      for (const v of sc.shown(sc.R(a), sc.R(b), 0, sc.thru)) { let [t0, t1] = v; if (mk != null) { const cl = clipConvex(P, dx, dy, sc.masks[mk]); if (!cl) { L.push({ a: [P[0] + dx * t0, P[1] + dy * t0], b: [P[0] + dx * t1, P[1] + dy * t1], k: kk, dash: true }); continue; } t0 = Math.max(t0, cl[0]); t1 = Math.min(t1, cl[1]); if (t1 <= t0) continue; }
+        L.push({ a: [P[0] + dx * t0, P[1] + dy * t0], b: [P[0] + dx * t1, P[1] + dy * t1], k: kk, dash: false }); } } };
+    const bez = (A0, B0, C0, D0) => { const Q = []; for (let i = 0; i <= 16; i++) { const t = i / 16, mm = 1 - t; Q.push([0, 1, 2].map((j) => mm * mm * mm * A0[j] + 3 * mm * mm * t * B0[j] + 3 * mm * t * t * C0[j] + t * t * t * D0[j])); } return Q; };
+    /* ((beta 7.20, riser detail) the loop (the owner: "it should have a loop whether or not there is a closure"), as the CEF draws it on a pole (40_iso.js, "the
+       loop on its holder, under the closure on the side of the pole, between the wire and the closure"): round, 0.4 m across (STD.loopD), its middle LOOPZ over
+       the cable, three turns round its holder (a square frame inscribed in it, its top and bottom members and an X brace corner to corner, flat on the pole),
+       held by two bands round the pole. Drawn as single lines, the turns further apart and the holder and its bands thin (as the riser's straps), to read
+       at the detail's size. n: out from the pole (the riser's side), across: the pole's face. */
+    const zh = zMsg + LOOPZ, R0 = STD.loopD / 2, F0 = pr(zh) + 0.02, OC = F0 + 0.03, TS = 0.042, W3 = (s, z, o) => [o, s, z], circ = (k, a) => W3((R0 + k * TS) * Math.cos(a), zh + (R0 + k * TS) * Math.sin(a), OC + k * 0.004);
+    const coil = (C3, mk) => { for (let k = 0; k < 3; k++) { const Q = []; for (let i = 0; i <= 64; i++) Q.push(C3(k, i * Math.PI / 32)); see(Q, mk); } };
+    { const hh = R0 * Math.SQRT1_2, e = 0.035, ed = e * Math.SQRT1_2, bar = (a, b) => see([W3(a[0], zh + a[1], F0), W3(b[0], zh + b[1], F0)], null, 'd');
+      bar([-hh - e, hh], [hh + e, hh]); bar([-hh - e, -hh], [hh + e, -hh]); bar([-hh - ed, -hh - ed], [hh + ed, hh + ed]); bar([-hh - ed, hh + ed], [hh + ed, -hh - ed]);
+      for (const zb of [zh - 0.06, zh + 0.06]) { const rr = pr(zb) + 0.003, Q = []; for (let i = 0; i <= 48; i++) { const a = i * Math.PI / 24; Q.push([rr * Math.cos(a), rr * Math.sin(a), zb]); } see(Q, null, 'd'); } }
+    coil(circ); A.loop = sc.P(circ(2, -0.3));
     const ux = (z) => pr(z) + GIR, zb = -dp + R, Q = [fib0];
     if (to && to.kind !== 'hh' && to.kind !== 'mh' && to.kind !== 'sb') { const p2x = fib0[0]; if (fib0[2] > zb) Q.push([p2x, 0, zb]); for (let i = 1; i <= 6; i++) { const a = Math.PI + i * Math.PI / 12; Q.push([p2x - R * (1 + Math.cos(a)), 0, zb + R * Math.sin(a)]); } }
     Q.push([xa, 0, -dp]); for (let i = 1; i <= 6; i++) { const a = Math.PI * 1.5 - i * Math.PI / 12; Q.push([at[0] + R * (1 + Math.cos(a)), 0, zb + R * Math.sin(a)]); }
     for (const z of [0, K.giTop * 0.5, K.giTop]) Q.push([ux(z), 0, z]); Q.push([pr(K.giTop) + 0.06, 0, K.giTop + 0.08], [pr(K.ugTop) + 0.06, 0, K.ugTop]);
-    const top = I.clo ? [cc[0], 0, cloZ] : [pr(zMsg) + 0.06, 0, zMsg]; Q.push(top); fib(Q.filter((q, i) => !i || Math.hypot(q[0] - Q[i - 1][0], q[2] - Q[i - 1][2]) > 1e-6));
-    fib([I.clo ? [cc[0] - STD.cloR * 0.4, 0, cloZ] : top, [pr(zMsg), 0, zMsg - 0.04], [-RD.ae, 0, zMsg]], true);
+    Q.push([OC, 0, zh - R0 - 0.06], circ(0, -Math.PI / 2)); fib(Q.filter((q, i) => !i || Math.hypot(q[0] - Q[i - 1][0], q[2] - Q[i - 1][2]) > 1e-6)); // ((beta 7.20) up the pole into the loop
+    // the closure's cables: from its glands (three, side by side at its bottom) down into the top of the loop, as the CEF draws them; the AE cable from the
+    // strand into the loop through a drip loop (dashed: aerial)
+    if (I.clo) { const Gl = [-1, 0, 1].map((k) => [cc[0], k * 0.034, cloZ]); [[Gl[0], 2], [Gl[1], 0]].forEach(([g, k], j) => { const T = circ(k, Math.PI / 2 + (j ? -0.12 : 0.12)), A0 = [g[0], g[1], g[2] - 0.035]; fib([g, A0, ...bez(A0, [A0[0], A0[1], A0[2] - 0.04], [T[0], T[1] + (j ? -0.05 : 0.05), T[2]], T).slice(1)]); }); }
+    { const A0 = [-0.45, 0, zMsg], D = circ(2, -0.35); fib([[-RD.ae, 0, zMsg], ...bez(A0, [A0[0], A0[1], zMsg - 0.25], [D[0], D[1] + 0.12, D[2] - 0.15], D)], true); }
+    if (I.kind === 'existing') { const zf = Math.min(K.ugTop + 0.3, zh - R0 - 0.12); A.fib = sc.P([pr(zf) + 0.06, 0, zf]); } // ((beta 7.20) the new fiber, named where it comes out of the existing riser
+    // ((beta 7.20, riser detail) in the pit with its closure: the fiber from the conduit's end at the pit's wall up into a loop hung on the pit's far wall beside
+    // the closure (three turns, as on the pole, smaller), then up into the closure; seen through the pit's opening, dashed where the ground covers it
+    if (PC) { const { c, iw, m0, xw } = PIT, Rc = Math.min(0.16, iw * 0.22), cr = STD.cloR * 1.16, Yw = c[1] + iw / 2 - 0.03, xc = Math.min(PC.c[0] + cr + Rc + 0.05, c[0] + iw / 2 - Rc - 0.03), zc = Math.max(-dp + Rc + 0.1, -Rc - 0.1);
+      const cp = (k, a) => [xc + (Rc + k * TS * Rc / R0) * Math.cos(a), Yw - k * 0.004, zc + (Rc + k * TS * Rc / R0) * Math.sin(a)]; coil(cp, m0);
+      fib([[xw, 0, -dp], [xw + 0.03, 0, -dp], [xc, Yw - 0.04, zc - Rc - 0.06], cp(0, -Math.PI / 2)], false, m0);
+      const T = cp(2, Math.PI / 2 + 0.25), g = [PC.c[0] + 0.034, PC.c[1], PC.zb]; fib([g, [g[0], g[1], g[2] - 0.035], ...bez([g[0], g[1], g[2] - 0.035], [g[0], g[1], g[2] - 0.12], [T[0] - 0.05, T[1], T[2] + 0.08], T).slice(1)], false, m0);
+      A.loopDn = sc.P(cp(2, -0.25)); }
     // the places the labels point at, the pole's and its riser's right, the end point's box, the ground's near left edge
-    const zp = Math.min(zCut - 0.45, (I.clo ? cloZ + STD.cloH : zMsg) + 0.45), zg = (K.giTop + K.ugTop) / 2, zq = (eUp + K.giTop) / 2;
+    const zp = Math.min(zCut - 0.45, top0 + 0.45), zg = (K.giTop + K.ugTop) / 2, zq = (eUp + K.giTop) / 2;
     A.pole = [Math.SQRT2 * C30 * pr(zp), zp]; A.guard = sc.P([pr(zg) + 0.125, 0, zg]); A.pipe = sc.P([pr(zq) + 2 * GIR, 0, zq]); A.enc = sc.P([hw, -hw * 0.45, eUp * 0.5]);
-    const xr = Math.max(...[A.guard, A.pipe, A.enc, A.clo].filter(Boolean).map((q) => q[0]), sc.P([hw, -hw, 0])[0]);
+    const xr = Math.max(...[A.guard, A.pipe, A.enc, A.clo, A.loop].filter(Boolean).map((q) => q[0]), sc.P([hw, -hw, 0])[0]);
     const EB = [sc.P([xe, -0.8, 0]), sc.P([x1, -0.8, 0]), sc.P([x1, 0.8, 0]), sc.P([xe, 0.8, endZ]), sc.P([x1, -0.8, endZ]), sc.P([xe, -0.8, -dp - 0.4])];
     return { L, A, xr, end: [Math.min(...EB.map((q) => q[0])), Math.min(...EB.map((q) => q[1])), Math.max(...EB.map((q) => q[0])), Math.max(...EB.map((q) => q[1]))], gnd: [sc.P([gx0, g0, 0]), sc.P([gx1, g0, 0]), sc.P([gx1, -g0, 0])] };
   }
   const C30 = Math.cos(Math.PI / 6);
-  /** (beta 7.19, riser detail) the riser detail with the CEF model (riserScene), else as beta 7.18 drew it (riserDraw718): see riserDraw718 for what it gives */
-  function riserDraw(I, K) {
+  /** (beta 7.19, riser detail) the riser detail with the CEF model (riserScene), else as beta 7.18 drew it (riserDraw718): see riserDraw718 for what it gives.
+      (beta 7.20, riser detail) O: the user's edits of its labels (the owner: "Riser details, allow it to be edited as well the information inside as if it is a
+      part of the plan drawing"; kept as the Drawing keeps an edited text: job.text / job.style of rdl:<pointId>:<key>): { tx: { key: [lines] } (its lines as
+      written, not wrapped again; [] none), h: { key: size } (its own sheet: that label's texts that much larger, laid out so) }. Every text, leader and
+      symbol of a label carries lb: its key (RISER_LBL; ld: its leader, from the arrow's base at its part out to the label, and the arrow); D.lbl[key]:
+      { tip } where its leader points */
+  function riserDraw(I, K, O) {
     const X = cefIso(); if (!X) return riserDraw718(I, K);
-    K = K > 0 ? K : 1; const W = RISER_W, H = RISER_H, P = [], T = riserTexts(I), M = riserScene(I, X), hT = 2 * K, pitch = hT * 1.55, x0 = 56, FW = 1.18;
+    O = O || {}; const TX = O.tx || {}, HK = O.h || {}, LB = {};
+    K = K > 0 ? K : 1; const W = RISER_W, H = RISER_H, P = [], T = riserTexts(I), M = riserScene(I, X), hT = 2 * K, x0 = 56, FW = 1.18;
+    const hk = (key) => hT * (HK[key] > 0 ? HK[key] : 1), own = (key) => Array.isArray(TX[key]), mine = (key) => TX[key].map((t) => txWrite(t == null ? '' : String(t))), one = (key, s) => (own(key) ? mine(key).filter((t) => t.trim()).join(' ') : s); // (a label of one line: its lines as one)
     // the model fitted in the drawing's place: left of the names' column (the pole and its riser), above the title; the end point may go under the names
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity; for (const q of M.L) for (const p of [q.a, q.b]) { bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]); bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]); }
     const k = Math.min((W - 4) / (bx1 - bx0), (H - 15) / (by1 - by0), (x0 - 7) / Math.max(1e-6, M.xr - bx0)), ox = 2 - bx0 * k, oy = 13 - by0 * k + Math.max(0, (H - 15) - (by1 - by0) * k) * 0.5;
@@ -2061,36 +2115,48 @@
       L(q.k, [a, b], q); cur = P[P.length - 1]; }
     // the ground's near edges hatched (earth marks under them), GROUND LINE along the left one
     { const [G0, G1, G2] = M.gnd.map(Xm); for (const [A, B] of [[G0, G1], [G1, G2]]) { const len = dist2(A, B), uu = unit(A, B); for (let s = 1.5; s < len - 0.5; s += 2.6) { const q = add2(A, uu, s); L('d', [q, [q[0] - 1.2, q[1] - 1.5]]); } }
-      const uu = unit(G0, G1), gr = deg(uu), c = Math.cos(gr * Math.PI / 180), sn = Math.sin(gr * Math.PI / 180); P.push({ t: 'x', s: 'GROUND LINE', x: G0[0] + 1.6 * c - 0.9 * sn, y: G0[1] + 1.6 * sn + 0.9 * c, h: 1.5 * K, ha: 0, va: 0, rot: gr }); }
+      const uu = unit(G0, G1), gr = deg(uu), c = Math.cos(gr * Math.PI / 180), sn = Math.sin(gr * Math.PI / 180), gs = one('gl', 'GROUND LINE');
+      if (gs) P.push({ t: 'x', s: gs, x: G0[0] + 1.6 * c - 0.9 * sn, y: G0[1] + 1.6 * sn + 0.9 * c, h: 1.5 * K * (HK.gl > 0 ? HK.gl : 1), ha: 0, va: 0, rot: gr, lb: 'gl' }); }
     // the names, each with its leader (a short level line, then to its part, an arrow at the part): the pole's parts in a column at the right, top to
-    // bottom in the order of their parts; the conduit's at the lower left (beta 7.18's)
-    const tw = (t) => arialW(t.replace(/%%c/g, 'Ø'), hT) * FW, wrapW = (s, w) => wrapLine(s.replace(/%%c/g, 'Ø'), w / FW, hT, false).map((t) => t.replace(/Ø/g, '%%c')), wrap = (s) => wrapW(s, W - x0 - 1.5);
-    const notes = [{ s: T.pole, to: Xm(M.A.pole) }, { s: T.guard, to: Xm(M.A.guard) }, { s: T.pipe, to: Xm(M.A.pipe) }, { s: T.enc, to: Xm(M.A.enc) }];
-    if (T.clo && M.A.clo) notes.push({ s: T.clo, to: Xm(M.A.clo) });
-    if (T.to && M.A.to) notes.push({ s: T.to, to: Xm(M.A.to), sym: I.to.sym || null });
+    // bottom in the order of their parts; the conduit's at the lower left (beta 7.18's). ((beta 7.20, riser detail) the loop, the closure in the pit and
+    // its loop, the new fiber in an existing riser too; each label as the user wrote it, its own size)
+    const tw = (t, h) => arialW(t.replace(/%%c/g, 'Ø'), h || hT) * FW, wrapW = (s, w, h) => wrapLine(s.replace(/%%c/g, 'Ø'), w / FW, h || hT, false).map((t) => t.replace(/Ø/g, '%%c')), wrap = (s, h) => wrapW(s, W - x0 - 1.5, h);
+    const notes = [{ key: 'pole', s: T.pole, to: Xm(M.A.pole) }, { key: 'guard', s: T.guard, to: Xm(M.A.guard) }, { key: 'pipe', s: T.pipe, to: Xm(M.A.pipe) }, { key: 'enc', s: T.enc, to: Xm(M.A.enc) }];
+    for (const key of ['clo', 'loop', 'fib']) if (T[key] && M.A[key]) notes.push({ key, s: T[key], to: Xm(M.A[key]) });
+    if (T.to && M.A.to) notes.push({ key: 'to', s: T.to, to: Xm(M.A.to), sym: I.to.sym || null });
+    for (const key of ['cloDn', 'loopDn']) if (T[key] && M.A[key]) notes.push({ key, s: T[key], to: Xm(M.A[key]) });
     // the conduit's name at the lower left (beta 7.18's place), clear of every line drawn (the ground's edge and its earth marks, the bend, the conduit), above the
     // title: the widest that fits, as high as it fits (30 mm at most); none fits: in the column with the others, its leader to the conduit nearer the end point
     const E0 = Xm([M.end[0], M.end[1]]), E1 = Xm([M.end[2], M.end[3]]), SG = []; for (const q of P) if (q.t === 'l') for (let i = 0; i + 1 < q.pts.length; i++) SG.push([q.pts[i], q.pts[i + 1]]);
     const hitB = (x0b, y0b, x1b, y1b) => SG.some(([a, b]) => { if (Math.max(a[0], b[0]) < x0b || Math.min(a[0], b[0]) > x1b || Math.max(a[1], b[1]) < y0b || Math.min(a[1], b[1]) > y1b) return false; const dx = b[0] - a[0], dy = b[1] - a[1]; let t0 = 0, t1 = 1;
       for (const [p0, d0, lo, hi] of [[a[0], dx, x0b, x1b], [a[1], dy, y0b, y1b]]) { if (Math.abs(d0) < 1e-12) { if (p0 < lo || p0 > hi) return false; continue; } let u0 = (lo - p0) / d0, u1 = (hi - p0) / d0; if (u0 > u1) [u0, u1] = [u1, u0]; t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1) return false; } return true; });
-    let cdL = null; for (const room of [40, 36, 32, 28, 24]) { const Lc2 = wrapW(T.cd, room), w0 = tw(Lc2[0]), n = Lc2.length;
-      for (let yt = 30; yt - (n - 1) * pitch >= 13.5 && !cdL; yt -= 0.5) if (!Lc2.some((t, j) => hitB(1.5, yt - j * pitch - 0.8, 2 + tw(t) + 0.8, yt - j * pitch + hT + 0.8)) && !hitB(2 + w0 + 0.5, yt + hT / 2 - 0.3, 2 + w0 + 3.4, yt + hT / 2 + 0.3)) cdL = { L: Lc2, yt, w0 };
+    const hc = hk('cd'), pc = hc * 1.55, cdOwn = own('cd') ? mine('cd') : null; let cdL = null;
+    const reWrap = (L0, f) => L0.flatMap((t) => (t.trim() ? f(t) : [t])); // (the user's lines, each one wider than its room broken at its spaces, as the plan's own)
+    if (!cdOwn || cdOwn.length) for (const room of [40, 36, 32, 28, 24]) { const Lc2 = cdOwn ? reWrap(cdOwn, (t) => wrapW(t, room, hc)) : wrapW(T.cd, room, hc), w0 = tw(Lc2[0], hc), n = Lc2.length;
+      for (let yt = 30; yt - (n - 1) * pc >= 13.5 && !cdL; yt -= 0.5) if (!Lc2.some((t, j) => hitB(1.5, yt - j * pc - 0.8, 2 + tw(t, hc) + 0.8, yt - j * pc + hc + 0.8)) && !hitB(2 + w0 + 0.5, yt + hc / 2 - 0.3, 2 + w0 + 3.4, yt + hc / 2 + 0.3)) cdL = { L: Lc2, yt, w0 };
       if (cdL) break; }
-    if (!cdL) notes.push({ s: T.cd, to: Xm(M.A.cd2) });
-    const lead = (from, at) => { const uu = unit(from, at), ah = 1.7, aw = 0.45, b = add2(at, uu, -ah); L('d', [from, b]); P.push({ t: 's', k: 'd', pts: [at, [b[0] - uu[1] * aw, b[1] + uu[0] * aw], [b[0] + uu[1] * aw, b[1] - uu[0] * aw]] }); };
-    const N = notes.map((q) => ({ ...q, L: wrap(q.s) })).sort((p, q) => q.to[1] - p.to[1]); let y = H - 2;
-    const Y = N.map((q) => { const hb = q.L.length * pitch; const top2 = Math.min(y, q.to[1] + hb / 2 + 1.2); y = top2 - hb - 1.6; return top2; });
+    if (!cdL && (!cdOwn || cdOwn.some((t) => t.trim()))) notes.push({ key: 'cd', s: T.cd, to: Xm(M.A.cd2) });
+    // the leader: from the arrow's base at its part out to the label (a line whose first point stays at the part when the label is moved), the arrow at the part
+    const lead = (key, from, at, ...rest) => { const uu = unit(from, at), ah = 1.7, aw = 0.45, b = add2(at, uu, -ah); P.push({ t: 'l', k: 'd', pts: [b, from, ...rest], closed: false, lb: key, ld: true }); P.push({ t: 's', k: 'd', pts: [at, [b[0] - uu[1] * aw, b[1] + uu[0] * aw], [b[0] + uu[1] * aw, b[1] - uu[0] * aw]], lb: key, ld: true }); LB[key] = { tip: [at[0], at[1]] }; };
+    const N = notes.map((q) => { const h = hk(q.key); return { ...q, h, pitch: h * 1.55, L: own(q.key) ? reWrap(mine(q.key), (t) => wrap(t, h)) : wrap(q.s, h) }; }).filter((q) => q.L.some((t) => t.trim())).sort((p, q) => q.to[1] - p.to[1]); let y = H - 2;
+    const Y = N.map((q) => { const hb = q.L.length * q.pitch; const top2 = Math.min(y, q.to[1] + hb / 2 + 1.2); y = top2 - hb - 1.6; return top2; });
     const under = E1[0] > x0 - 2 ? E1[1] + 3 : 0; // (the end point reaching under the column: the column above it)
-    for (let i = N.length - 1, floor = under; i >= 0; i--) { const hb = N[i].L.length * pitch; if (Y[i] - hb < floor) Y[i] = floor + hb; floor = Y[i] + 1.6; }
-    N.forEach((q, i) => { const xs0 = x0 + (q.sym ? 5.6 : 0); q.L.forEach((t, j) => P.push({ t: 'x', s: t, x: xs0, y: Y[i] - hT - j * pitch, h: hT, ha: 0, va: 0 }));
-      if (q.sym) P.push({ t: 'b', name: q.sym, x: x0 + 2.4, y: Y[i] - hT / 2, size: 4.4 });
-      if (q.to[0] > x0 - 2) { const yb = Y[i] - q.L.length * pitch - 0.2, xb = Math.min(Math.max(q.to[0], x0 + 1), xs0 + Math.min(...q.L.map(tw))); lead([xb, yb], q.to); return; } // (its part under it: from under its text)
-      const ym = Y[i] - hT / 2; L('d', [[x0 - 0.8, ym], [x0 - 3.2, ym]]); lead([x0 - 3.2, ym], q.to); });
-    if (cdL) { const { L: Lc2, yt, w0: wl } = cdL, at = Xm(M.A.cd); Lc2.forEach((t, j) => P.push({ t: 'x', s: t, x: 2, y: yt - j * pitch, h: hT, ha: 0, va: 0 })); const ym = yt + hT / 2;
-      L('d', [[2 + wl + 0.8, ym], [2 + wl + 3.2, ym]]); lead([2 + wl + 3.2, ym], at); }
-    // its title, underlined (%%u: as wide as the font draws it), and NOT TO SCALE under it
-    P.push({ t: 'x', s: `%%u${T.title}`, x: W / 2, y: 6.2, h: 2.8 * K, ha: 1, va: 0 }); P.push({ t: 'x', s: T.nts, x: W / 2, y: 1.4, h: 2 * K, ha: 1, va: 0 });
-    return { w: W, h: H, P, cef: true };
+    for (let i = N.length - 1, floor = under; i >= 0; i--) { const hb = N[i].L.length * N[i].pitch; if (Y[i] - hb < floor) Y[i] = floor + hb; floor = Y[i] + 1.6; }
+    // ((beta 7.20, riser detail) several names whose parts are under the column (the pit, its closure and loop): the lowest one's leader straight down from under
+    // its text, as before; the others' down the column's left side (the higher one further out), then to their part, so that no leader crosses a name
+    const UC = N.map((q, i) => (q.to[0] > x0 - 2 ? i : -1)).filter((i) => i >= 0), colBot = N.length ? Math.min(...N.map((q, i) => Y[i] - q.L.length * q.pitch)) : 0;
+    N.forEach((q, i) => { const xs0 = x0 + (q.sym ? 5.6 : 0), ku = UC.indexOf(i); q.L.forEach((t, j) => { if (t.trim()) P.push({ t: 'x', s: t, x: xs0, y: Y[i] - q.h - j * q.pitch, h: q.h, ha: 0, va: 0, lb: q.key }); }); // (a blank line: its room kept)
+      if (q.sym) P.push({ t: 'b', name: q.sym, x: x0 + 2.4, y: Y[i] - q.h / 2, size: 4.4, lb: q.key });
+      if (ku >= 0 && ku < UC.length - 1) { const ym = Y[i] - q.h / 2, gx = x0 - 3.2 - (UC.length - 2 - ku) * 1.2, yd = Math.max(q.to[1] + 2.5, colBot - 1.6); lead(q.key, [gx, yd], q.to, [gx, ym], [x0 - 0.8, ym]); return; }
+      if (q.to[0] > x0 - 2) { const yb = Y[i] - q.L.length * q.pitch - 0.2, xb = Math.min(Math.max(q.to[0], x0 + 1), xs0 + Math.min(...q.L.filter((t) => t.trim()).map((t) => tw(t, q.h)))); lead(q.key, [xb, yb], q.to); return; } // (its part under it: from under its text)
+      const ym = Y[i] - q.h / 2; lead(q.key, [x0 - 3.2, ym], q.to, [x0 - 0.8, ym]); });
+    if (cdL) { const { L: Lc2, yt, w0: wl } = cdL, at = Xm(M.A.cd); Lc2.forEach((t, j) => { if (t.trim()) P.push({ t: 'x', s: t, x: 2, y: yt - j * pc, h: hc, ha: 0, va: 0, lb: 'cd' }); }); const ym = yt + hc / 2;
+      lead('cd', [2 + wl + 3.2, ym], at, [2 + wl + 0.8, ym]); }
+    // its title, underlined (%%u: as wide as the font draws it), and NOT TO SCALE under it ((beta 7.20, riser detail) the title's lines as written: upward from there)
+    const tL = own('title') ? mine('title').filter((t) => t.trim()) : [T.title], hti = 2.8 * K * (HK.title > 0 ? HK.title : 1);
+    tL.forEach((t, j) => P.push({ t: 'x', s: j ? t : `%%u${t.replace(/^%%u/i, '')}`, x: W / 2, y: 6.2 + (tL.length - 1 - j) * hti * 1.45, h: hti, ha: 1, va: 0, lb: 'title' }));
+    const nts = one('nts', T.nts); if (nts) P.push({ t: 'x', s: nts, x: W / 2, y: 1.4, h: 2 * K * (HK.nts > 0 ? HK.nts : 1), ha: 1, va: 0, lb: 'nts' });
+    return { w: W, h: H, P, cef: true, lbl: LB };
   }
   /** (stage 11, riser detail) beta 7.18's drawing (riserDraw draws with the CEF model; this one where the model is not loaded) */
   function riserDraw718(I, K) {
@@ -2156,13 +2222,14 @@
   /** (stage 11, riser detail) the drawing D (riserDraw) written by an Out writer (the detail page's paper, the plan's model space), its lower left corner
       at (x0, y0), s drawing units a printed mm. Z: { d, p, e: its layers; st: its texts' options (the kit's style); box(name): a block's box, null: none }.
       → the records written */
-  function riserPut(out, D, x0, y0, s, Z) {
-    const X = (q) => [x0 + q[0] * s, y0 + q[1] * s], recs = [];
+  function riserPut(out, D, x0, y0, s, Z) { // ((beta 7.20, riser detail) → [[its part (D.P), the record written]]; Z.skip: labels left out (hidden), Z.lc: { key: a label's colour })
+    const X = (q) => [x0 + q[0] * s, y0 + q[1] * s], recs = [], col = (q) => (q.lb && Z.lc && Z.lc[q.lb] ? { color: Z.lc[q.lb] } : {});
     for (const q of D.P) {
-      if (q.t === 'l') recs.push(out.lwpoly(Z[q.k], q.pts.map(X), { closed: q.closed, ...(q.dash && Z.lt ? { lt: Z.lt, lts: Z.ltk } : {}) })); // ((beta 7.19, riser detail) what is below the ground and the AE cable dashed, as the CEF draws them)
-      else if (q.t === 's') recs.push(out.solid(Z[q.k], q.pts.map(X)));
-      else if (q.t === 'x') { const p = X([q.x, q.y]); recs.push(out.text(Z.d, p[0], p[1], q.h * s, q.s, { ...Z.st, ha: q.ha, va: q.va, ...(q.rot ? { rot: q.rot } : {}) })); }
-      else if (q.t === 'b') { const bb = Z.box(q.name); if (!bb) continue; const sz = Math.max(bb[2] - bb[0], bb[3] - bb[1]), p = X([q.x, q.y]), r = out.insert(Z.d, q.name, p[0], p[1], { scale: q.size * s / (sz > 1e-9 ? sz : 1), center: true }); if (r) recs.push(r); }
+      if (q.lb && Z.skip && Z.skip.has(q.lb)) continue;
+      if (q.t === 'l') recs.push([q, out.lwpoly(Z[q.k], q.pts.map(X), { closed: q.closed, ...(q.dash && Z.lt ? { lt: Z.lt, lts: Z.ltk } : {}), ...col(q) })]); // ((beta 7.19, riser detail) what is below the ground and the AE cable dashed, as the CEF draws them)
+      else if (q.t === 's') recs.push([q, out.solid(Z[q.k], q.pts.map(X), col(q))]);
+      else if (q.t === 'x') { const p = X([q.x, q.y]); recs.push([q, out.text(Z.d, p[0], p[1], q.h * s, q.s, { ...Z.st, ha: q.ha, va: q.va, ...(q.rot ? { rot: q.rot } : {}), ...col(q) })]); }
+      else if (q.t === 'b') { const bb = Z.box(q.name); if (!bb) continue; const sz = Math.max(bb[2] - bb[0], bb[3] - bb[1]), p = X([q.x, q.y]), r = out.insert(Z.d, q.name, p[0], p[1], { scale: q.size * s / (sz > 1e-9 ? sz : 1), center: true }); if (r) recs.push([q, r]); }
     }
     return recs;
   }
@@ -2671,7 +2738,7 @@
       const byI = new Map(pts.map((p) => [String(p.id), p])), ugS = (s) => (CABLE_STYLE[s.cable] || CABLE_STYLE['']).aerial === false, out = [], isEx = (q) => !(q.status === 'Proposed' || q.status === 'New');
       // ((beta 7.19, riser detail) a closure on the pole, drawn on it in the detail: the pole's own, or a closure recorded as its own pin that stands on it (as the plan puts
       // one: on the nearest pole of the route within 30 m, the first one there))
-      const onR = new Set(spans.flatMap((s) => [String(s.ia), String(s.ib)])), cloAt = new Map();
+      const onR = new Set(spans.flatMap((s) => [String(s.ia), String(s.ib)])), cloAt = new Map(), cloPins = pts.filter((q) => q.el === 'Closure' && !q.handAt && Number.isFinite(+q.E) && Number.isFinite(+q.N)); // ((beta 7.20, riser detail) cloPins: and one beside a pit)
       for (const q of pts) { if (q.el !== 'Closure' || q.handAt) continue; let best = null, bd = 30; for (const p of pts) { if (p.el !== 'Pole' || !onR.has(String(p.id))) continue; const dd = Math.hypot(p.E - q.E, p.N - q.N); if (dd < bd) { bd = dd; best = p; } } if (best && !cloAt.has(best) && !best.closure && !best.closureId) cloAt.set(best, q); }
       for (const p of pts) {
         if (p.el !== 'Pole' || p.onPole) continue;
@@ -2685,10 +2752,29 @@
           : q.el === 'ODF' ? (qEx ? 'X-HOST' : 'P-HOST') : q.el === 'ODC' ? ODC_BLOCK : q.siteKind === 'OLT' ? (qEx ? 'OLT1' : '7') : qEx || !S.blocks.has('G-ESAA P-BTS') ? 'X-BTS' : 'G-ESAA P-BTS';
         const lenP = s0 ? [s0.lenC, s0.lenW].map(Number).find((v) => Number.isFinite(v) && v > 0) || Math.round(+s0.len || 0) || null : null;
         const no = String(p.poleId || p.tag || p.id), id = !q ? '' : String((q.el === 'Site' ? q.siteName || q.poleId : q.poleId || q.tag) || '').trim();
-        const clo = p.closure || p.closureId ? { ex: !!p.closureOld } : cloAt.has(p) ? { ex: cloAt.get(p).status === 'Existing' } : null; // ((beta 7.19, riser detail))
-        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}) } });
+        // ((beta 7.20, riser detail) the owner (1 Dec): "allow also to add a detail Existing Riser (all component is existing) the fiber is the only new going
+        // inside and a closure inside the HH/MH/SB. RIser model Closure has no Loop, it should have a loop whether or not there is a closure. Scenarion 1: Closure
+        // is on the Riser above the pole (As today), Scenario 2: Closure is on the HH below. Scenarion 3: closure is both on the riser above and hh below.
+        // closure is either existing or new". The riser: proposed (as 7.19) or existing (riserDet.kind; no record says a riser is there already). The closures:
+        // from the records (on the pole: its own, or a closure pin on it, as 7.19; below: the handhole's, manhole's or service box's own closure (job boxClo),
+        // or a closure pin beside it, nearer it than the pole: that one is the pit's, not the pole's), each 'none' / 'new' / 'existing' as the user set it
+        // (riserDet.cloUp, cloDn) over them. The loops: always one on the riser (its length the plan's loop at that pole, as the plan writes it), one in the
+        // pit with a closure there (its box loop, 20 m: the app's).
+        const pit = kind === 'hh' || kind === 'mh' || kind === 'sb', pick = (v, rec) => (v === 'none' ? null : v === 'new' ? { ex: false, set: true } : v === 'existing' ? { ex: true, set: true } : rec);
+        let pinUp = cloAt.get(p) || null, pinDn = null, dDn = 10.0001;
+        if (pit) for (const c of cloPins) { const dq = Math.hypot(c.E - q.E, c.N - q.N); if (dq < dDn && dq < Math.hypot(c.E - p.E, c.N - p.N)) { dDn = dq; pinDn = c; } }
+        if (pinDn && pinUp === pinDn) pinUp = null;
+        const recUp = p.closure || p.closureId ? { ex: !!p.closureOld } : pinUp ? { ex: pinUp.status === 'Existing' } : null; // ((beta 7.19, riser detail))
+        const recDn = !pit ? null : q.boxClo ? { ex: q.boxClo === 'Existing' } : pinDn ? { ex: pinDn.status === 'Existing' } : null;
+        const clo = pick(rd.cloUp, recUp), cloDn = pit ? pick(rd.cloDn, recDn) : null, f1 = (v) => +(+v).toFixed(1);
+        const mL = Array.isArray(p.mloopL) && p.mloopL.length > 1 ? p.mloopL : null, lw = !p.mloop ? 'LOOP' : mL ? (mL.every((v) => +v === +mL[0]) ? `${f1(mL[0])}m LOOP x${mL.length}` : `${mL.map((v) => `${f1(v)}m`).join('+')} LOOP`) : `${f1(p.mloopM || job.mloopLen || 15)}m LOOP`; // (as the plan writes the loop at the pole; none there: no length)
+        const fc = s0 ? /(\d+)$/.exec(String(s0.cable || '')) : null;
+        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}),
+          kind: rd.kind === 'existing' ? 'existing' : 'proposed', ...(cloDn ? { cloDn } : {}), loop: { s: lw }, ...(cloDn ? { loopDn: { s: `${f1(+q.boxLoop > 0 ? +q.boxLoop : 20)}m LOOP` } } : {}), fibC: fc ? `${fc[1]}C` : '',
+          cloRec: { up: recUp ? (recUp.ex ? 'existing' : 'new') : 'none', dn: pit ? (recDn ? (recDn.ex ? 'existing' : 'new') : 'none') : null } } });
       }
-      if (!out.length) return out; const ord = riserOrder(pts, spans.filter((s) => !ugS(s)), out.map((x) => x.p.id)); // (along the aerial route from the homing, as the plan numbers its poles) out.sort((a, b) => ord.indexOf(String(a.p.id)) - ord.indexOf(String(b.p.id)));
+      // ((beta 7.20, riser detail) in route order: the sort was written inside the comment before it (7.18), so the details went in the points' order)
+      if (!out.length) return out; const ord = riserOrder(pts, spans.filter((s) => !ugS(s)), out.map((x) => x.p.id)); out.sort((a, b) => ord.indexOf(String(a.p.id)) - ord.indexOf(String(b.p.id))); // (along the aerial route from the homing, as the plan numbers its poles)
       return out;
     })();
     const detPage = RISERS.filter((x) => x.show === 'page'), detNames = [], detAt = new Map(); // (each page detail: its sheet, its place on it in paper units, its scale)
@@ -2723,11 +2809,25 @@
       return (RZ = { d: Lz['PLAN DETAIL'], p: Lz['PLAN DETAIL PROPOSED'], e: Lz['PLAN DETAIL EXISTING'], st: kitT('PLAN DETAIL', { style: 'arial' }), box: (nm) => (S.blocks.has(nm) ? blockBoxA(S, nm, 0) || blockBox(S, nm, 0) : null),
         lt: LT, dash: (pu) => (LT ? { ltk: +(1.8 * pu / ((pl > 0 ? pl : 0.75) * lts0)).toFixed(4) } : {}) }); };
     const riserK = (mm, f) => (mm > 0 ? Math.max(0.5, Math.min(2, mm / (2.8 * f))) : 1);
+    /** (beta 7.20, riser detail) the user's edits of a detail's labels (the owner: "Riser details, allow it to be edited as well the information inside as if it is
+        a part of the plan drawing"), kept as the Drawing keeps its items' (job.text, job.style / job.styleKind.riserlbl, job.hide of rdl:<pointId>:<key>; the
+        pole's form writes the texts and hides of a detail on its own sheet the same way): on the plan its texts here (laid out with them), its place, styles
+        and hiding the Drawing's own way (DT: each label an item); on its own sheet all of them here: its texts, sizes (h) and colours, the hidden ones left
+        out (its place as laid out). → { O: riserDraw's, Z: riserPut's } */
+    const HIDE0 = new Set(Array.isArray(job.hide) ? job.hide.map(String) : []), JT0 = job.text && typeof job.text === 'object' && !Array.isArray(job.text) ? job.text : {};
+    const riserEd = (p, page) => {
+      const tx = {}, h = {}, lc = {}, skip = new Set(), sk = ((job.styleKind || {}).riserlbl) || {};
+      for (const key of RISER_LBL) { const id = `rdl:${p.id}:${key}`; if (Array.isArray(JT0[id])) tx[key] = JT0[id]; if (!page) continue;
+        const st = { ...(sk && typeof sk === 'object' ? sk : {}), ...((((job.style || {})[id]) && typeof job.style[id] === 'object') ? job.style[id] : {}) }, hv = +st.h, c = +st.color;
+        if (hv > 0) h[key] = Math.max(0.2, Math.min(5, hv)); if (Number.isInteger(c) && c >= 1 && c <= 255) lc[key] = c; if (HIDE0.has(id)) skip.add(key); }
+      return page ? { O: { tx, h }, Z: { skip, lc } } : { O: { tx }, Z: {} };
+    };
     for (const x of detPage) { // (stage 11, riser detail) each page detail drawn on its sheet's paper, in a thin frame
-      const at = detAt.get(x), L = S.layouts.find((q) => q.name === at.sheet), po = L && paperOut(d, S, L, Out); if (!po) continue; const Z = rzOf();
-      const hK = kitH('PLAN DETAIL', at.uP, 0), D = riserDraw(x.I, riserK(hK / at.uP, at.f)); // (the kit's height: the title's, printed mm on the page)
+      const at = detAt.get(x), L = S.layouts.find((q) => q.name === at.sheet), po = L && paperOut(d, S, L, Out); if (!po) continue; const Z = rzOf(), ed = riserEd(x.p, true); // ((beta 7.20, riser detail) its labels as the user wrote them)
+      const hK = kitH('PLAN DETAIL', at.uP, 0), D = riserDraw(x.I, riserK(hK / at.uP, at.f), ed.O); // (the kit's height: the title's, printed mm on the page)
       po.lwpoly(Z.d, [[at.x0 - 2 * at.s, at.y0 - 1.5 * at.s], [at.x0 + (RISER_W + 2) * at.s, at.y0 - 1.5 * at.s], [at.x0 + (RISER_W + 2) * at.s, at.y0 + (RISER_H + 1.5) * at.s], [at.x0 - 2 * at.s, at.y0 + (RISER_H + 1.5) * at.s]], { closed: true });
-      riserPut(po, D, at.x0, at.y0, at.s, { ...Z, ...Z.dash(at.s) }); // ((beta 7.19, riser detail) its dashes: paper units a mm of the detail)
+      riserPut(po, D, at.x0, at.y0, at.s, { ...Z, ...Z.dash(at.s), ...ed.Z }); // ((beta 7.19, riser detail) its dashes: paper units a mm of the detail)
+      x.lbl = RISER_LBL.filter((k) => D.P.some((q) => q.lb === k) && !ed.Z.skip.has(k)); // ((beta 7.20) its labels drawn, for the report)
     }
     // tab order: TITLE, TOC, LEGENDS, VICINITY MAP(s), ROW AREA COVERAGE, KEYMAP(s), GEO…, PMI, then anything else ((stage 11, riser detail) the detail sheets after the GEO sheets)
     const want = ['TITLE', 'TOC', 'LEGENDS', ...vicNames, 'ROW AREA COVERAGE', ...kmNames, ...geoNames(N), ...detNames, 'PMI'];
@@ -4953,18 +5053,29 @@
           if (!best || cost < best.cost - 1e-9) best = { q, u, box, lead: ln ? [la, lb] : null, cost, free: !np && hb < 4 }; // (free: over a road or two at most)
         }
         if (!best) { detMiss.push(x.I.no); continue; } // (no printed sheet has room for it near its pole: said in the notes)
-        const D = riserDraw(x.I, riserK(hK * pkm, FI * fz)), x0 = best.q[0] - w / 2, y0 = best.q[1] - h / 2, k0 = o.model.length, fb = [x0 - 1.5 * s, y0 - 1 * s, x0 + (RISER_W + 1.5) * s, y0 + (RISER_H + 1) * s];
+        const D = riserDraw(x.I, riserK(hK * pkm, FI * fz), riserEd(p, false).O), x0 = best.q[0] - w / 2, y0 = best.q[1] - h / 2, k0 = o.model.length, fb = [x0 - 1.5 * s, y0 - 1 * s, x0 + (RISER_W + 1.5) * s, y0 + (RISER_H + 1) * s]; // ((beta 7.20, riser detail) its labels as the user wrote them)
         maskOut(d, o, Z.d, fb); // ((beta 7.19, riser detail) its frame filled white: what is under it does not show (drawn first, then the detail; the whole of it after the plan's own items: DT))
         o.lwpoly(Z.d, [[fb[0], fb[1]], [fb[2], fb[1]], [fb[2], fb[3]], [fb[0], fb[3]]], { closed: true });
-        riserPut(o, D, x0, y0, s, { ...Z, ...Z.dash(1.8 * FI * fz * uPg) }); if (best.lead) o.lwpoly(...ldr(Z.d, best.lead)); // (its line to its pole as a photo's: the kit's PLAN LEADER)
+        const PR = riserPut(o, D, x0, y0, s, { ...Z, ...Z.dash(1.8 * FI * fz * uPg) }); if (best.lead) o.lwpoly(...ldr(Z.d, best.lead)); // (its line to its pole as a photo's: the kit's PLAN LEADER)
+        // ((beta 7.20, riser detail) each of its labels an item of the Drawing, as the plan's other labels (rdl:<pointId>:<key>, kind riserlbl): its texts, its symbol
+        // (the end point's) and its leader (LEAD: the leader's first point stays at its part, the arrow there); moved from the detail's middle (at), so that it
+        // goes with the detail; its texts written here (ownTx: job.text taken above), its place, style and hiding by the Drawing's own way (DT); tip: its part)
+        const lbR = new Set(), lbIds = [];
+        { const byK = new Map(); for (const [q, r] of PR) if (q.lb) { lbR.add(r); (byK.get(q.lb) || byK.set(q.lb, []).get(q.lb)).push([q, r]); }
+          for (const [key, QR] of byK) { const lid = `rdl:${p.id}:${key}`, t0 = D.lbl && D.lbl[key] ? D.lbl[key].tip : null; let g = OWN.get(lid); if (!g) { g = { id: lid, kind: 'riserlbl', p, recs: [] }; OWN.set(lid, g); }
+            Object.assign(g, { at: [best.q[0], best.q[1]], tip: t0 ? [x0 + t0[0] * s, y0 + t0[1] * s] : null, rdS: s, rdKey: key, ownTx: true }); for (const [q, r] of QR) { g.recs.push(r); if (q.ld) LEAD.add(r); } lbIds.push(lid); } }
+        x.lbl = RISER_LBL.filter((k) => lbIds.includes(`rdl:${p.id}:${k}`) && !HIDE0.has(`rdl:${p.id}:${k}`)); // (its labels drawn: not those hidden, as on its own sheet)
         spots.add(best.box, 'photo'); if (best.lead) spots.line(best.lead, 0.3);
         detOn.set(x, { at: [+best.q[0].toFixed(2), +best.q[1].toFixed(2)], w: +w.toFixed(2), h: +h.toFixed(2), line: !!best.lead, free: best.free, ...(best.hand ? { how: 'by hand' } : {}), ...(Math.abs(fz - 1) > 1e-9 ? { scale: +fz.toFixed(3) } : {}), ...(best.moved ? { kept: 'inside its sheet' } : {}) });
-        RDMV.push({ id, p, recs: o.model.slice(k0), box: [+best.q[0].toFixed(3), +best.q[1].toFixed(3), +(fb[2] - fb[0]).toFixed(3), +(fb[3] - fb[1]).toFixed(3), 0], how: best.hand ? 'by hand' : 'auto', fz });
+        RDMV.push({ id, p, recs: o.model.slice(k0), box: [+best.q[0].toFixed(3), +best.q[1].toFixed(3), +(fb[2] - fb[0]).toFixed(3), +(fb[3] - fb[1]).toFixed(3), 0], how: best.hand ? 'by hand' : 'auto', fz, lbR, lbIds }); // ((beta 7.20) lbR, lbIds: its labels, items of their own)
       }
     }
     if (RISERS.length) { // (stage 11, riser detail) where each riser's detail went, for the app and the checks; none: no such key (the report as before)
       rep.riserDetails = RISERS.map((x) => ({ id: String(x.p.id), pole: x.I ? x.I.no : String(x.p.poleId || x.p.id), show: x.show, ...(x.show === 'page' && detAt.has(x) ? { sheet: detAt.get(x).sheet } : {}), ...(detOn.has(x) ? { plan: detOn.get(x) } : {}),
-        ...(x.show !== 'none' && cefIso() ? { model: 'CEF' } : {}), /* ((beta 7.19, riser detail) drawn with the CEF editor's model) */ sizes: { pipeD: x.I.pipeD, pipeL: x.I.pipeL, guardL: x.I.guardL, encW: x.I.encW, encH: x.I.encH, cdD: x.I.cdD, cdR: x.I.cdR, cdL: x.I.cdL, cdFrom: x.I.cdOwn ? 'typed' : x.I.cdL ? 'plan' : null }, to: x.I.to ? { id: x.I.to.id, kind: x.I.to.kind, point: x.I.to.pid, existing: x.I.to.ex } : null, texts: riserTexts(x.I) }));
+        ...(x.show !== 'none' && cefIso() ? { model: 'CEF' } : {}), /* ((beta 7.19, riser detail) drawn with the CEF editor's model) */ sizes: { pipeD: x.I.pipeD, pipeL: x.I.pipeL, guardL: x.I.guardL, encW: x.I.encW, encH: x.I.encH, cdD: x.I.cdD, cdR: x.I.cdR, cdL: x.I.cdL, cdFrom: x.I.cdOwn ? 'typed' : x.I.cdL ? 'plan' : null }, to: x.I.to ? { id: x.I.to.id, kind: x.I.to.kind, point: x.I.to.pid, existing: x.I.to.ex } : null, texts: riserTexts(x.I),
+        // ((beta 7.20, riser detail) the riser proposed or existing; its closures (on the riser, in the pit below: new, existing or none; set by the user, or as the
+        // records have them: rec), its loops' words; its labels drawn (each rdl:<pointId>:<key> on the plan, an item of the Drawing)
+        kind: x.I.kind, closures: { up: x.I.clo ? (x.I.clo.ex ? 'existing' : 'new') : 'none', dn: x.I.cloRec.dn == null ? null : x.I.cloDn ? (x.I.cloDn.ex ? 'existing' : 'new') : 'none', rec: x.I.cloRec }, loops: { up: x.I.loop.s, dn: x.I.loopDn ? x.I.loopDn.s : null }, ...(x.lbl ? { labels: x.lbl } : {}) }));
       const nP = RISERS.filter((x) => x.show === 'page').length, nO = detOn.size, nBad = [...detOn.values()].filter((v) => !v.free).length;
       if (detMiss.length) rep.notes.push(`Riser details left off the plan (no room for them near their pole on a printed sheet): ${detMiss.join(', ')}: give them a sheet of their own`);
       if (nP || nO) rep.notes.push(`Riser details: ${[nP ? `${nP} on ${detNames.length === 1 ? `${nP === 1 ? 'a sheet of its' : 'a sheet of their'} own` : `${detNames.length} sheets of their own`} (${detNames.join(', ')})` : '', nO ? `${nO} on the plan beside ${nO === 1 ? 'its pole' : 'their poles'}` : ''].filter(Boolean).join(', ')}${nBad ? `; ${nBad} on the plan with no free place near ${nBad === 1 ? 'its pole' : 'their poles'} (placed where ${nBad === 1 ? 'it covers' : 'they cover'} least: move ${nBad === 1 ? 'it' : 'them'} to its own sheet if it is in the way)` : ''}`);
@@ -5258,8 +5369,8 @@
       for (const E of EL) {
         const p = E.p, k = E.kind, pl = onPoleOf(p);
         E.anchor = k === 'pole' || (k === 'site' && !(p.el === 'Site' && !/olt/i.test(p.siteKind || ''))) ? (p.handAt || [p.E, p.N]) : k === 'site' || k === 'sitedetails' || k === 'sitename' ? [p.E, p.N]
-          : k === 'span' ? geoOf(E.sp[0], E.sp[1]).m : (k === 'loop' || k === 'landmark' || k === 'road' || k === 'cablename' || k === 'messenger') && E.at ? E.at : k === 'closurelabel' && E.at ? E.at : p && p.dp ? p.dp : p ? [p.E, p.N] : [0, 0]; // ((beta 7.12) a cable's name, a messenger arm: where it is)
-        E.anchor = [E.anchor[0], E.anchor[1]];
+          : k === 'span' ? geoOf(E.sp[0], E.sp[1]).m : (k === 'loop' || k === 'landmark' || k === 'road' || k === 'cablename' || k === 'messenger' || k === 'riserlbl') && E.at ? E.at : k === 'closurelabel' && E.at ? E.at : p && p.dp ? p.dp : p ? [p.E, p.N] : [0, 0]; // ((beta 7.12) a cable's name, a messenger arm: where it is)
+        E.anchor = [E.anchor[0], E.anchor[1]]; // ((beta 7.20, riser detail) a riser detail's label: from the detail's middle (at), so that it goes where the detail goes)
         if (ATTK.has(k)) E.about = [p.dp[0], p.dp[1]];
         if (pl && (k === 'guy' || k === 'ground' || k === 'arm' || k === 'loop' || k === 'loopsym' || k === 'clamp' || k === 'nap' || k === 'closure' || k === 'closurelabel')) E.pole = String(pl.id); // ((beta 7.15, Fixes) only where its point is a pole: a loop written at a handhole, manhole, service box, ODF, site or ODC (Plan style › 20 m loops at boxes: Written) has none (its point carries it); it read the id of no pole: "Export failed: Cannot read properties of null (reading 'id')", and no plan preview)
         if (!E.status && p && (k === 'pole' || k === 'site') && (p.el === 'Pole' || p.el === 'Site' || p.el === 'ODC' || p.el === 'ODF' || INLINE_EL.has(p.el) || JNW[p.el])) E.status = { now: p.status === 'Proposed' || p.status === 'New' ? 'proposed' : 'existing', field: 'status' };
@@ -5410,7 +5521,7 @@
               ks.forEach((k, i) => { if (i === P.length - 1 - j) return; r[k][1] = F(P[i][0] + t[0]); r[k + 1][1] = F(P[i][1] + t[1]); }); if (m.line) m.line = r.map((q, i) => (q[0] === 10 ? [+q[1], +r[i + 1][1]] : null)).filter(Boolean); } // (all but its far end with it: a cable label's shoulder too)
           }
         } else {
-          if (!E.hadText) continue;
+          if (!E.hadText || E.ownTx) continue; // ((beta 7.20, riser detail) a riser detail's label: its lines written as the detail was laid out)
           const R = textSet(E.recs, L); if (!R) continue; const nw = textPut(R); E.recs = [...E.recs.filter((r) => !R.gone.has(r)), ...nw]; E.edited = true;
           if (E.bub) { // (a bubble's lines as written now: laid out again beside its pointer's tip as bubDraw lays them (a label above its circle ends just above the tip), its size for Size and h below)
             const B = E.bub, T1 = linesOf(E.recs), so = B.th * 0.08; B.W = Math.max(0, ...T1.map((x) => arialW(x.s, B.th))); B.H = B.th + Math.max(0, T1.length - 1) * BUB_LS * B.th; if (B.rep) B.rep.lines = T1.map((x) => x.s);
@@ -5498,7 +5609,7 @@
         const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */ };
         if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
         return Object.values(st).some((v) => v != null) ? st : null; };
-      const recOfH = new Map(o.model.map((r) => [r[1][1], r])), TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note']); // ((beta 7.12, Drawing edit) a text note grows from its middle as a label)
+      const recOfH = new Map(o.model.map((r) => [r[1][1], r])), TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']); // ((beta 7.20, riser detail) a riser detail's label grows from its middle) // ((beta 7.12, Drawing edit) a text note grows from its middle as a label)
       const isTxtR = (r) => typ(r) === 'TEXT' || typ(r) === 'MTEXT' || (typ(r) === 'ATTRIB' && !(parseInt(get(r, 70, '0'), 10) & 1));
       /** an MTEXT's text, written again (its 250-letter pieces) */
       const setMt = (r, s2) => { const k = r.findIndex((q, i) => i > 0 && (q[0] === 3 || q[0] === 1)); for (let i = r.length - 1; i > 0; i--) if (r[i][0] === 3 || r[i][0] === 1) r.splice(i, 1); const ch = []; for (let i = 0; i < s2.length; i += 250) ch.push(s2.slice(i, i + 250)); if (!ch.length) ch.push(''); r.splice(k > 0 ? k : r.length, 0, ...ch.slice(0, -1).map((c) => [3, c]), [1, ch[ch.length - 1]]); };
@@ -5813,6 +5924,17 @@
         else if (mv && k === 'span') { const g = geoOf(E.sp[0], E.sp[1]); thinTo(E, [g.a, g.b], Math.max(2.5, 2 * (E.recs.find(isTxt) ? num(E.recs.find(isTxt), 40, 1) : 1))); }
         else if (mv && k === 'loop' && E.at) thinTo(E, E.at, Math.max(3, 2 * (E.recs.find(isTxt) ? num(E.recs.find(isTxt), 40, 1) : 1)));
       }
+      /* (beta 7.20, riser detail) a riser detail's label moved, made larger or smaller or laid out again by the user: its leader drawn again, straight from the edge
+         of its texts nearest its part to its part (its arrow turned that way, the same size); right over its part: none */
+      for (const E of EL) {
+        if (E.kind !== 'riserlbl' || !E.tip || E.hidden) continue; const st = stOf(E.id, E.kind), fm = FMTS.get(E.id);
+        if (!(E.how === 'by hand' || (st && st.h && Math.abs(st.h - 1) > 1e-9) || (fm && fmtLays(fm)))) continue;
+        const ln = E.recs.find((r) => LEAD.has(r) && typ(r) === 'LWPOLYLINE'), hd = E.recs.find((r) => LEAD.has(r) && typ(r) === 'SOLID'); if (!ln || !hd) continue;
+        const k1 = E.rdS || 1, tip = E.tip, e = toEdge({ ...E.box, w: E.box.w + 1.2 * k1, h: E.box.h + 1.2 * k1 }, tip), ah = 1.7 * k1, aw = 0.45 * k1;
+        if (dist2(e, tip) < ah + 0.4 * k1) { const g2 = new Set([ln, hd]); o.model = o.model.filter((r) => !g2.has(r)); E.recs = E.recs.filter((r) => !g2.has(r)); continue; }
+        const uu = unit(e, tip), b = add2(tip, uu, -ah), k0 = ln.findIndex((q, i) => i > 0 && q[0] === 10); ln.length = k0; ln.push([10, F(b[0])], [20, F(b[1])], [10, F(e[0])], [20, F(e[1])]); setFirst(ln, 90, I(2));
+        const Q = [tip, [b[0] - uu[1] * aw, b[1] + uu[0] * aw], [b[0] + uu[1] * aw, b[1] - uu[0] * aw]]; Q.push(Q[2]); [10, 11, 12, 13].forEach((cx, j) => { const kk = hd.findIndex((q, i) => i > 0 && q[0] === cx); if (kk > 0) { hd[kk][1] = F(Q[j][0]); hd[kk + 1][1] = F(Q[j][1]); } });
+      }
       /* (beta 7.12, Drawing edit) a note's thin line to its point (job.notes[].lead), now that it is where it goes: from the edge of its box to the point */
       for (const E of EL) {
         const L = E.nt && E.nt.lead; if (!L) continue; const e = nearBox(E.box, L); if (dist2(e, L) <= 0.5) continue;
@@ -5951,7 +6073,7 @@
         o2.can = { move: !ATTK.has(k), rotate: true, ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || !!E.bub, /* (a bubble callout: its circle and pointer) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
         if (E.nt) o2.can = { move: true, rotate: true, scale: true, text: k === 'note', color: k === 'note', delete: true, ...(E.lead ? { lead: true } : {}) }; // ((beta 7.12, Drawing edit) a note of the user's: moved, turned, sized, edited, coloured, deleted by changing the note itself (or pins and styles))
         if (k === 'cableline' || k === 'messenger') o2.can = { move: false, rotate: false, scale: false, text: false, color: true, lw: true }; // ((beta 7.12) a line: its colour and weight only)
-        if (o2.can.text) { o2.text = (!E.hidden && E.text0) || linesOf(E.recs).map((x) => x.s); o2.src = srcOf(E, o2.text); o2.fmt = E.fmt0 || fmtNow(E.recs, FMTS.get(E.id)); } if (E.empty) o2.empty = true;
+        if (o2.can.text) { o2.text = (!E.hidden && E.text0) || linesOf(E.recs).map((x) => x.s); o2.src = k === 'riserlbl' ? o2.text.map(() => null) : srcOf(E, o2.text); o2.fmt = E.fmt0 || fmtNow(E.recs, FMTS.get(E.id)); } if (E.empty) o2.empty = true; // ((beta 7.20, riser detail) a riser detail's label is the plan's own words: written into no record)
         { const d0 = delOf(E); if (d0) o2.del = d0; } if (E.hidden) o2.hidden = true; // ((beta 7.12, Drawing edit) how the app deletes it; left off by job.hide)
         const w = k === 'pole' && p ? (kidsOf.get(String(p.id)) || []).filter((id) => id !== E.id) : k === 'site' && p ? [`sitelbl:${p.id}`, `sitename:${p.id}`].filter((id) => EL.some((x) => x.id === id)) : null; if (w && w.length) o2.with = w;
         if (cutOn) o2.cut = cutOn;
@@ -5960,7 +6082,8 @@
       rep.movable = [...outE, ...out]; // (the other elements first: a pole before its number, details and photo, which it carries (with) and which may have pins of their own)
       // ((beta 7.19, riser detail) each riser detail on the plan, last: moved (job.pins[riser:<pointId>].at, its middle from its pole as drawn) and sized (job.style scale);
       // its white mask, frame, drawing and line to its pole (handles); its riser's choices on its pole's record (Own sheet, On the plan, None) as the pole's)
-      for (const m of RDMV) rep.movable.push({ id: m.id, kind: 'riserdet', box: m.box, anchor: [m.p.dp[0], m.p.dp[1]], how: m.how, handles: m.recs.filter((r) => o.model.includes(r)).map((r) => r[1][1]), point: String(m.p.id), name: String(m.p.poleId || m.p.id), riser: String(m.p.id), scale: +m.fz.toFixed(3), can: { move: true, rotate: false, scale: true, text: false, color: false } });
+      // ((beta 7.20, riser detail) its labels items of their own (not in its handles), carried with it (with)
+      for (const m of RDMV) rep.movable.push({ id: m.id, kind: 'riserdet', box: m.box, anchor: [m.p.dp[0], m.p.dp[1]], how: m.how, handles: m.recs.filter((r) => o.model.includes(r) && !m.lbR.has(r)).map((r) => r[1][1]), ...(m.lbIds.length ? { with: m.lbIds.filter((id) => rep.movable.some((x) => x.id === id)) } : {}), point: String(m.p.id), name: String(m.p.poleId || m.p.id), riser: String(m.p.id), scale: +m.fz.toFixed(3), can: { move: true, rotate: false, scale: true, text: false, color: false } });
       /* (beta 7.12, Drawing edit) the notes drawn last (over the plan's own items, the lines the end of the build added too), then the draw order the user set:
          job.order [{ id, op: 'front' | 'forward' | 'backward' | 'back' }], in its order (the owner: "allow order on the selected item, say, sent to back,
          backward, sent to front or forward"). An item's entities moved in the model space, whose order IS the draw order (AutoCAD, the PDF and the Drawing

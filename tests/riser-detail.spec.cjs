@@ -9,6 +9,12 @@
      menu; a choice changes its record, the plan made again shows it (the inset on the plan); Undo takes it back; a pole that is not a riser: no such tools.
      (beta 7.19, riser detail) the inset on the plan selected on its own (its pole's choices and Size with it), dragged and sized: kept as the Drawing keeps an
      item placed by hand (mvPin, mvStyle), the plan made again with it there and that size (drawn by the plan's worker with the CEF's model); Undo takes each back.
+   (beta 7.20, riser detail) the owner (1 Dec): "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing. and
+   allow also to add a detail Existing Riser … a closure inside the HH/MH/SB … it should have a loop whether or not there is a closure". The form: RISER Proposed /
+   Existing, CLOSURE ON THE RISER and CLOSURE INSIDE <the handhole> BELOW (None / New / Existing; as the records have them), Labels (each one's words, blank: the
+   plan's own, shown as the hint; Hide), saved in the record (riserDet.kind, cloDn) and the project (mvText, mvHide of rdl:<pointId>:<key>), the plan drawing them.
+   The Drawing: the inset's labels items of their own (carried with it), one edited with the text editor and made again with it, Undo; Proposed riser / Existing
+   riser on the riser pole's tools changes its record, Undo.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -96,7 +102,10 @@ async function exportPlan(page) {
 async function form(page, id) {
   await closeAll(page); await page.evaluate((x) => window.__polecam.openEditorFor(x), id); await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(700);
   await page.evaluate(() => window.__polecam.edShow('#boqRowsUg'));
-  return page.evaluate(() => { const b = document.querySelector('#editor .riserdet'); if (!b) return null; return { label: b.querySelector('.lbl').textContent, chips: [...b.querySelectorAll('.chips button')].map((c) => [c.textContent, c.getAttribute('aria-pressed')]), sizes: [...b.querySelectorAll('input')].map((i) => [i.dataset.k, i.placeholder, i.value]), shown: !!b.offsetParent }; });
+  return page.evaluate(() => { const b = document.querySelector('#editor .riserdet'); if (!b) return null; const ch = (el) => (el ? [...el.querySelectorAll('button')].map((c) => [c.textContent, c.getAttribute('aria-pressed')]) : null);
+    return { label: b.querySelector('.lbl').textContent, chips: ch(b.querySelector('.chips')), sizes: [...b.querySelectorAll('.riserszs input')].map((i) => [i.dataset.k, i.placeholder, i.value]), shown: !!b.offsetParent,
+      // ((beta 7.20, riser detail) the riser proposed or existing, its closures above and below, its labels)
+      kind: ch(b.querySelector('.chips[data-k="kind"]')), cloUp: ch(b.querySelector('.chips[data-k="cloUp"]')), cloDn: ch(b.querySelector('.chips[data-k="cloDn"]')), lbls: [...b.querySelectorAll('.lbl')].map((x) => x.textContent), labels: [...b.querySelectorAll('.riserlbls textarea')].map((i) => [i.dataset.k, i.value]) }; });
 }
 
 test('the pole\'s form: a riser pole\'s detail (Own sheet by default for an existing pole, On the plan, None) and its sizes, saved in its record; the plan draws it where chosen', async () => {
@@ -113,7 +122,7 @@ test('the pole\'s form: a riser pole\'s detail (Own sheet by default for an exis
   // On the plan, the riser pipe 3 m and the conduit 25 m typed: saved in the record, carried by the job, the plan draws it near its pole
   await form(page, 's4');
   await page.evaluate(() => { [...document.querySelectorAll('#editor .riserdet .chips button')].find((b) => b.textContent === 'On the plan').click(); });
-  await page.waitForTimeout(200); f = await page.evaluate(() => [...document.querySelectorAll('#editor .riserdet .chips button')].map((c) => [c.textContent, c.getAttribute('aria-pressed')]));
+  await page.waitForTimeout(200); f = await page.evaluate(() => [...document.querySelector('#editor .riserdet .chips').querySelectorAll('button')].map((c) => [c.textContent, c.getAttribute('aria-pressed')]));
   assert.deepEqual(f, [['Own sheet', 'false'], ['On the plan', 'true'], ['None', 'false']]);
   await page.evaluate(() => { const d = document.querySelector('#editor .riserdet details'); d.open = true; for (const [k, v] of [['pipeL', '3'], ['cdL', '25']]) { const i = document.querySelector(`#editor .riserdet input[data-k="${k}"]`); i.value = v; i.dispatchEvent(new Event('change')); } });
   await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
@@ -122,6 +131,23 @@ test('the pole\'s form: a riser pole\'s detail (Own sheet by default for an exis
   assert.deepEqual(e.pts.map((p) => [p.id, p.riserDet]), [['s4', { show: 'plan', pipeL: 3, cdL: 25 }]], 'the job carries it');
   const x = e.riserDetails[0]; assert.deepEqual([x.show, x.sizes.pipeL, x.sizes.cdL, x.sizes.cdFrom, x.to.id, x.texts.pipe, x.model], ['plan', 3, 25, 'typed', 'HH-9401', 'PROPOSED %%c114.3mm G.I. RISER PIPE, 3m', 'CEF']); // ((beta 7.19) with the CEF's model)
   assert.ok(x.plan && x.plan.w > 0, 'on the plan'); assert.ok(!e.sheets.includes('RISER DETAIL'), 'no sheet of its own');
+  // ((beta 7.20, riser detail) the riser proposed (by default) or existing; its closures above and below (none recorded: None); its labels' words and Hide
+  f = await form(page, 's4');
+  assert.deepEqual([f.kind, f.cloUp, f.cloDn], [[['Proposed', 'true'], ['Existing', 'false']], [['None', 'true'], ['New', 'false'], ['Existing', 'false']], [['None', 'true'], ['New', 'false'], ['Existing', 'false']]], 'as the records have them');
+  assert.ok(f.lbls.includes('RISER') && f.lbls.includes('CLOSURE ON THE RISER') && f.lbls.includes('CLOSURE INSIDE HH-9401 BELOW'), f.lbls.join(' / '));
+  assert.deepEqual(f.labels.map((q) => q[0]), ['title', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'loop', 'gl', 'nts'], 'its labels (blank: the plan\'s own words)');
+  const hint = await page.evaluate(() => document.querySelector('#editor .riserlbls textarea[data-k="pole"]').placeholder); assert.equal(hint, 'EXISTING POLE CC-9404', 'the plan\'s own words as the hint');
+  await page.evaluate(() => { const B = (k, v) => document.querySelector(`#editor .riserdet .chips[data-k="${k}"] button[data-v="${v}"]`).click(); B('kind', 'existing'); });
+  await page.waitForTimeout(150); await page.evaluate(() => document.querySelector('#editor .riserdet .chips[data-k="cloDn"] button[data-v="new"]').click()); await page.waitForTimeout(150);
+  await page.evaluate(() => { const d = [...document.querySelectorAll('#editor .riserdet details')].pop(); d.open = true; const t = document.querySelector('#editor .riserlbls textarea[data-k="pole"]'); t.value = 'EXISTING CONCRETE POLE\nCC-9404'; t.dispatchEvent(new Event('change'));
+    const h = document.querySelector('#editor .riserlbls input[data-k="nts"]'); h.checked = true; h.dispatchEvent(new Event('change')); });
+  await page.evaluate(() => document.getElementById('edSave').click()); await page.waitForTimeout(1500);
+  assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan', pipeL: 3, cdL: 25, kind: 'existing', cloDn: 'new' }, 'in its record');
+  const pm = await page.evaluate(() => { const m = window.__polecam.S.meta['DEMO RISER DETAIL']; return { t: m.mvText || null, h: m.mvHide || null }; });
+  assert.deepEqual([pm.t, pm.h], [{ 'rdl:s4:pole': ['EXISTING CONCRETE POLE', 'CC-9404'] }, { 'rdl:s4:nts': true }], 'its labels: kept for the project as the Drawing keeps its items\' edits');
+  e = await exportPlan(page); const x2 = e.riserDetails[0];
+  assert.deepEqual([x2.kind, x2.closures.up, x2.closures.dn, x2.texts.guard, x2.texts.cloDn, x2.texts.loop], ['existing', 'none', 'new', 'EXISTING U-GUARD, 1.9m', 'PROPOSED CLOSURE INSIDE HH-9401', x2.texts.loop], 'the plan draws it');
+  assert.ok(/^PROPOSED .*LOOP/.test(x2.texts.loop) && !x2.labels.includes('nts') && x2.labels.includes('cloDn') && x2.labels.includes('fib'), JSON.stringify(x2.labels));
   // None: no detail
   await form(page, 's4'); await page.evaluate(() => { [...document.querySelectorAll('#editor .riserdet .chips button')].find((b) => b.textContent === 'None').click(); });
   await page.waitForTimeout(200); assert.equal(await page.evaluate(() => !!document.querySelector('#editor .riserdet details')), false, 'None: no sizes');
@@ -164,6 +190,23 @@ test('the Drawing: a riser pole\'s tools Own sheet / On the plan / No detail (an
   assert.ok(Math.abs(it2.box[2] / b0[2] - 1.25) < 0.01, `the plan made again: 1.25 times as large (${b0[2]} → ${it2.box[2]})`); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'riser-inset-moved.png') });
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.equal(((await mv()).tools.mvStyle || {})['riser:s4'], undefined, 'Undo: its size');
   await page.click('#drawUndo'); await page.waitForTimeout(700); assert.equal(((await mv()).tools.mvPin || {})['riser:s4'], undefined, 'Undo: its place');
+  // ((beta 7.20, riser detail) its labels: items of their own on the plan, carried with it; one edited with the Drawing's text editor (kept per project), Undo takes it back
+  const LBs = (await mv()).items.filter((q) => q.kind === 'riserlbl'), dI = (await mv()).items.find((q) => q.id === 'riser:s4');
+  assert.ok(LBs.length >= 9 && LBs.every((q) => q.id.startsWith('rdl:s4:')), LBs.map((q) => q.id).join(' ')); assert.deepEqual(dI.with.slice().sort(), LBs.map((q) => q.id).sort(), 'carried with the detail');
+  assert.equal(LBs.find((q) => q.id === 'rdl:s4:pole').name, 'Riser detail of CC-9404 · pole');
+  await page.evaluate(() => { const m = window.__polecam.drwMvItem('rdl:s4:pole'); window.__polecam.drwView({ cx: m.box[0], cy: m.box[1], sc: 7 }); window.__polecam.drwRedraw(); }); await page.waitForTimeout(300);
+  await sel('rdl:s4:pole'); assert.equal(((await tb()).tools.find((t) => t.a === 'text') || { hidden: true }).hidden, false, 'Edit text');
+  const n3 = s.n; await page.evaluate(() => document.querySelector('#drawTb [data-a="text"]').click()); await page.waitForTimeout(600);
+  await page.fill('#drawTxtArea', 'EXISTING POLE CC-9404\nDEMO'); await page.click('#drawTxtYes'); await page.waitForTimeout(500);
+  assert.deepEqual((await mv()).tools.mvText['rdl:s4:pole'], ['EXISTING POLE CC-9404', 'DEMO'], 'kept as an edited text');
+  s = await shown((x) => x.n > n3); assert.deepEqual((await page.evaluate(() => window.__polecam.drwMvItem('rdl:s4:pole'))).text, ['EXISTING POLE CC-9404', 'DEMO'], 'the plan made again with it');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'riser-label-edited.png') });
+  await page.click('#drawUndo'); await page.waitForTimeout(700); assert.equal(((await mv()).tools.mvText || {})['rdl:s4:pole'], undefined, 'Undo: its text');
+  // ((beta 7.20, riser detail) the riser proposed or existing, on the pole's tools (and its right-click menu): changes its record; Undo
+  await sel('pole:s4'); let RK = (await tb()).tools.find((t) => t.a === 'riserkind'); assert.equal(RK.hidden, false); assert.deepEqual(RK.seg.map((b) => [b.v, b.pressed]), [['proposed', 'true'], ['existing', 'false']]);
+  await page.evaluate(() => document.querySelector('#drawTb [data-a="riserkind"] button[data-v="existing"]').click()); await page.waitForTimeout(600);
+  assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan', kind: 'existing' }, 'in its record');
+  await page.click('#drawUndo'); await page.waitForTimeout(700); assert.deepEqual((await recOf(page, 's4')).riserDet, { show: 'plan' }, 'Undo: back');
   await sel('pole:s4');
   // the toolbar: No detail; Undo: back to On the plan, then to none set
   await page.evaluate(() => document.querySelector('#drawTb [data-a="riserdet"] button[data-v="none"]').click()); await page.waitForTimeout(600);

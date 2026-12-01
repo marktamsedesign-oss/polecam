@@ -575,8 +575,17 @@
      (GeDxfTpl.build draws the detail). Set in the pole's form (AE to UG, under Riser) and on the Drawing (the pole's tools: Own sheet, On the plan, None). */
   const RISER_SHOW = [['page', 'Own sheet', 'Its riser detail on a sheet of its own, after the plan\u2019s sheets'], ['plan', 'On the plan', 'Its riser detail in a frame near the pole, like a photo'], ['none', 'None', 'No riser detail']];
   const RISER_SZ = [['pipeD', 'Riser pipe \u00d8, mm', '114.3'], ['pipeL', 'Riser pipe, m', '2.7'], ['guardL', 'U-guard, m', '1.9'], ['encW', 'Encasement width, m', '0.47'], ['encH', 'Encasement height, m', '1.73'], ['cdD', 'Conduit \u00d8, mm', ''], ['cdR', 'Conduit runs', ''], ['cdL', 'Conduit, m', '']]; // (the CEF editor's sizes, as GeDxfTpl.riserStd() gives them; the conduit's: its span's, its length the plan's)
+  /* (beta 7.20, riser detail) The owner (1 Dec): "allow also to add a detail Existing Riser (all component is existing) the fiber is the only new going inside and a
+     closure inside the HH/MH/SB ... Scenarion 1: Closure is on the Riser above the pole (As today), Scenario 2: Closure is on the HH below. Scenarion 3: closure is
+     both on the riser above and hh below. closure is either existing or new". riserDet.kind: the riser proposed (as before) or existing (its pipe, U-guard,
+     encasement and conduit; the fiber the only new); cloUp / cloDn: the closure on the riser above the pole / inside the handhole, manhole or service box below:
+     none, new or existing (not set: as the records have them). */
+  const RISER_KIND = [['proposed', 'Proposed', 'Its riser pipe, U-guard, encasement and conduit proposed (red)'], ['existing', 'Existing', 'Its riser pipe, U-guard, encasement and conduit existing: only the fiber is new, inside them']];
+  const RISER_CLO = [['none', 'None', 'No closure there'], ['new', 'New', 'A new closure there'], ['existing', 'Existing', 'An existing closure there']];
   /** (stage 11, riser detail) a riser's detail as kept: only what is set and valid (a size: a number over 0), else null */
-  const riserOk = (rd) => { if (!rd || typeof rd !== 'object') return null; const o = {}; if (RISER_SHOW.some(([k]) => k === rd.show)) o.show = rd.show; for (const [k] of RISER_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 10000) o[k] = k === 'cdR' ? Math.max(1, Math.min(4, Math.round(v))) : +v.toFixed(3); } return Object.keys(o).length ? o : null; };
+  const riserOk = (rd) => { if (!rd || typeof rd !== 'object') return null; const o = {}; if (RISER_SHOW.some(([k]) => k === rd.show)) o.show = rd.show; for (const [k] of RISER_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 10000) o[k] = k === 'cdR' ? Math.max(1, Math.min(4, Math.round(v))) : +v.toFixed(3); }
+    if (RISER_KIND.some(([k]) => k === rd.kind)) o.kind = rd.kind; for (const k of ['cloUp', 'cloDn']) if (RISER_CLO.some(([v]) => v === rd[k])) o[k] = rd[k]; // ((beta 7.20, riser detail))
+    return Object.keys(o).length ? o : null; };
   /** (stage 11, riser detail) where a riser pole's detail goes (rd: its riserDet as it is being set; none given: the record's) */
   const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'page'; };
   /** (stage 11, riser detail) what the plan's job carries of a point's riser detail: { riserDet } on a pole that has one set, else nothing (the job as before) */
@@ -2298,6 +2307,7 @@
     phStopBuild(); const me = { sig }; phBuild = me; drw.phBusy = true; drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown)
     const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
     const rep = res && res.report;
+    if (rep && Array.isArray(rep.riserDetails)) for (const x of rep.riserDetails) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
     if (!rep || !rep.photoAt) { if (drw && drw.project === proj) { drw.phBusy = false; drwPlanUi(); if (res) drwPlanFail(res.fail || 'the plan builder did not say where its photos go'); } return; } // (the plan could not be made: the photos stay as they are; (beta 7.16, Fixes) and it is said, why)
     let plan = null; try { plan = drwPlanMake(res.plan); } catch (e) { LOG.warn('draw.plan', errInfo(e)); drwPlanFail(e, 'drawn'); } // ((beta 7.9, Drawing preview) the plan's model space, ready to draw; none: the Drawing as before ((beta 7.16, Fixes) and said))
     const makeMs = Math.round(performance.now() - tM);
@@ -2875,8 +2885,8 @@
   /** Whether an item's text can be edited (a plan item with texts, report.movable can.text; a text note). */
   const canText = (m) => !!m && (isNote(m) ? m.kind !== 'notephoto' && !(noteNow(m) && noteNow(m).kind === 'photo') : !!canOf(m).text);
   /** (beta 7.11, Drawing tools) An item's kind from its id (the contract's prefixes), and the nouns the counts use. */
-  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline' };
-  const MV_NOUN = { photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'] }; // ((beta 7.12, Drawing edit) every element of the plan) // ((beta 7.12, Drawing edit) the notes; a text edited)
+  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl' }; // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels)
+  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'] }; // ((beta 7.12, Drawing edit) every element of the plan) // ((beta 7.12, Drawing edit) the notes; a text edited)
   const mvKindOf = (id) => { const s = String(id), k = s.indexOf(':'); return MV_PFX[k > 0 ? s.slice(0, k) : s] || 'item'; };
   /** (beta 7.11, Drawing tools) An item moved where the plan draws its point (poleAt: a pole, an OLT, an ODC, an ODF), not a tower (its model moved by its pin, a line
    *  or arrow back to its point, as the plan draws a tower set aside). */
@@ -2909,7 +2919,7 @@
     // ((beta 7.11, Drawing tools) the other kinds: by their point's ID (an attachment, a closure, a NAP: its pole's) or the plan's name for them)
     const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, at = q ? q.p.poleId || elemOf(q.p) : m.name || '';
     return { pole: `Pole ${at}`, site: `${at || 'Site'}`, sitedetails: `Details of ${at}`, sitename: `Site name ${m.name || at}`, nap: `NAP at ${at}`, closure: `Closure at ${at}`, closurelabel: `Closure label at ${at}`, loop: `Loop at ${at}`,
-      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
+      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
   }
   /** (beta 7.11, Drawing tools) What an item can do (report.movable can): the builder's; a builder that does not say (7.10): its four kinds, moved (and turned: the details, a cable label). */
   const CAN_710 = { photo: { move: true }, number: { move: true }, details: { move: true, rotate: true }, cable: { move: true, rotate: true } };
@@ -3460,11 +3470,12 @@
   function drwRiserRec(m) { if (!m || (m.kind !== 'pole' && m.kind !== 'riserdet') || m.point == null) return null; /* ((beta 7.19, riser detail) or its detail on the plan, selected) */ const p = points.find((x) => String(x.id) === String(m.point)); return p && elemOf(p) === 'Pole' && ((p.boq && p.boq.riser) || riserAuto(p)) ? p : null; }
   /** (stage 11, riser detail) The selected riser poles' detail put on a sheet of its own ('page'), on the plan ('plan') or none: in each one's record (riserDet.show), one Undo step, the
       Drawing made again (an inset on the plan shows there; a sheet of its own in the export and the PDF). */
-  async function drwRiserSet(L, to) {
-    if (!RISER_SHOW.some(([k]) => k === to)) return; const recs = new Map(), why = [], stamp = { updated: new Date().toISOString(), updatedBy: byLine() };
-    for (const m of L) { const p0 = drwRiserRec(m); if (!p0 || recs.has(String(p0.id)) || riserShow(p0) === to) continue; const lk = tmHooks.locked ? tmHooks.locked(p0.id, 'edit') : ''; if (lk) { why.push(lk); continue; } recs.set(String(p0.id), { ...p0, riserDet: { ...(riserOk(p0.riserDet) || {}), show: to }, ...stamp }); }
+  async function drwRiserSet(L, to, f) { // ((beta 7.20, riser detail) f 'kind': the riser proposed or existing)
+    const kd = f === 'kind'; if (!(kd ? RISER_KIND : RISER_SHOW).some(([k]) => k === to)) return; const recs = new Map(), why = [], stamp = { updated: new Date().toISOString(), updatedBy: byLine() };
+    for (const m of L) { const p0 = drwRiserRec(m); if (!p0 || recs.has(String(p0.id)) || (kd ? ((riserOk(p0.riserDet) || {}).kind || 'proposed') : riserShow(p0)) === to) continue; const lk = tmHooks.locked ? tmHooks.locked(p0.id, 'edit') : ''; if (lk) { why.push(lk); continue; } recs.set(String(p0.id), { ...p0, riserDet: { ...(riserOk(p0.riserDet) || {}), [kd ? 'kind' : 'show']: to }, ...stamp }); }
     if (!recs.size) { if (why.length) toast(why[0], 6000); return; }
     const prev = [...recs.keys()].map((pid) => JSON.parse(JSON.stringify(points.find((x) => String(x.id) === pid))));
+    if (kd) { drwUndoPush(`riser detail: ${to} riser`, prev); LOG.info('draw.tools.riserkind', { to, n: recs.size }); if (await drwRecsPut([...recs.values()])) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'The pole'}: its` : `${recs.size} poles: their`} riser detail with ${to === 'existing' ? 'an existing riser (only the fiber new)' : 'a proposed riser'} (↶ undoes)`, 3500); return; }
     drwUndoPush(`riser detail: ${RISER_SHOW.find(([k]) => k === to)[1].toLowerCase()}`, prev); LOG.info('draw.tools.riser', { to, n: recs.size });
     if (await drwRecsPut([...recs.values()])) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'The pole'}: its` : `${recs.size} poles: their`} riser detail ${to === 'page' ? 'on a sheet of its own (in the export)' : to === 'plan' ? 'on the plan, near the pole' : 'left out'} (↶ undoes)`, 3500);
   }
@@ -3507,7 +3518,8 @@
       hb.classList.toggle('lo', !sh); if (sh && vis.hide) vis.del = false; // (a phone: Hide under More with the tools used less; on what is hidden, Show in Delete's place, on the bar)
       if (vis.hide && hb.dataset.s !== (sh ? 'show' : 'hide')) { hb.dataset.s = sh ? 'show' : 'hide'; hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); hb.querySelector('span').textContent = sh ? 'Show' : 'Hide';
         const t = sh ? 'Show: on the plan, its DXF and PDF again' : 'Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)'; hb.title = t; hb.setAttribute('aria-label', sh ? 'Show again' : 'Hide'); } }
-    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-']; vis.sep1 = vis['h-'] || vis.color || vis.text || vis['lw-']; vis.sep2 = vis['rot-']; vis.sep3 = vis['s-']; vis.sep4 = vis.status || vis.callout || vis.lead || vis.riserdet; vis.sep5 = true;
+    vis.riserkind = vis.riserdet && RP.every((p) => riserShow(p) !== 'none'); // ((beta 7.20, riser detail) its riser proposed or existing: a detail drawn)
+    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-']; vis.sep1 = vis['h-'] || vis.color || vis.text || vis['lw-']; vis.sep2 = vis['rot-']; vis.sep3 = vis['s-']; vis.sep4 = vis.status || vis.callout || vis.lead || vis.riserdet || vis.riserkind; vis.sep5 = true;
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const xb = tb.querySelector('[data-a="xtra"]'); xb.hidden = ![...tb.querySelectorAll('.lo')].some((b) => !b.hidden); tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX)); // ((beta 7.12) a phone: the tools used less under More)
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
@@ -3519,6 +3531,7 @@
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
     { const rs = vis.riserdet ? [...new Set(RP.map((p) => riserShow(p)))] : []; seg('riserdet', rs.length === 1 ? rs[0] : ''); } // ((stage 11, riser detail) as its record has it, else its default)
+    { const rk = vis.riserkind ? [...new Set(RP.map((p) => (riserOk(p.riserDet) || {}).kind || 'proposed'))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail))
     seg('scope', drw.tbAll ? 'kind' : 'one');
     const ab = tb.querySelector('[data-a="auto"]'); ab.disabled = !L.some((m) => drwHandOf(m, M)) && !(drw.tbAll && L.some((m) => (M.mvKind || {})[m.kind]));
     $('drawTbN').textContent = L.length > 1 ? `${L.length} selected` : ''; $('drawTbN').hidden = L.length < 2;
@@ -3566,6 +3579,7 @@
     if (a === 'auto') { drwMvAuto(null, L.map((m) => m.id), !!drw.tbAll); return; }
     if (a === 'status') { drwStatusSet(L, v === 'existing' ? 'existing' : 'proposed'); return; }
     if (a === 'riserdet') { drwRiserSet(L, v); return; } // ((stage 11, riser detail))
+    if (a === 'riserkind') { drwRiserSet(L, v, 'kind'); return; } // ((beta 7.20, riser detail))
     if (a === 'rot-' || a === 'rot+') { const dd = a === 'rot+' ? 15 : -15; drwRotSet(L, (m) => drwAngNow(m) + dd, `turned ${dd > 0 ? '+' : ''}${dd}°`); return; }
     if (a === 'rot0') { drwRotSet(L, () => null, 'turned back'); return; }
     if (TB_NEED[a]) drwStyleSet(L, a, v);
@@ -10874,8 +10888,45 @@
       for (const [k, nm, def] of RISER_SZ) { const L = document.createElement('label'), i = document.createElement('input'); L.textContent = nm; i.type = 'number'; i.inputMode = 'decimal'; i.min = '0'; i.step = k === 'cdR' ? '1' : 'any'; if (k === 'cdR') i.max = '4'; i.dataset.k = k; i.placeholder = def || (k === 'cdL' ? 'the plan\u2019s' : 'the span\u2019s'); i.value = ed.riserDet && ed.riserDet[k] != null ? String(ed.riserDet[k]) : ''; i.disabled = ro;
         i.addEventListener('change', () => set({ [k]: i.value })); L.appendChild(i); g.appendChild(L); }
       dt.appendChild(g); box.appendChild(dt);
+      // ((beta 7.20, riser detail) the riser proposed or existing; its closures above and below (the default shown chosen: as the records have them); its labels
+      const chipRow = (lbl, list, now, k) => { const t2 = document.createElement('span'); t2.className = 'lbl'; t2.textContent = lbl; box.appendChild(t2); const c2 = document.createElement('div'); c2.className = 'chips'; c2.dataset.k = k;
+        list.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = v; c.textContent = nm; c.title = tip; c.setAttribute('aria-pressed', String(now === v)); c.disabled = ro; c.addEventListener('click', () => { set({ [k]: v }); renderBoq(); foldSum(); }); c2.appendChild(c); }); box.appendChild(c2); };
+      if (ed.riserNx === undefined) ed.riserNx = riserNext(ed.id); // (the route worked out once while the form is open)
+      const rd = ed.riserDet || {}, nx = ed.riserNx, pit = nx && UG_BOXES.has(elemOf(nx)), cloRec = (on, st) => (on ? (st === 'Existing' ? 'existing' : 'new') : 'none');
+      chipRow('RISER', RISER_KIND, rd.kind || 'proposed', 'kind');
+      const upNow = rd.cloUp || cloRec(!!(ed.closure || ($('svClosureId') && $('svClosureId').value.trim())), (ed.boq || {}).cloSt); chipRow('CLOSURE ON THE RISER', RISER_CLO, upNow, 'cloUp');
+      if (pit) chipRow(`CLOSURE INSIDE ${nx.poleId || elemOf(nx).toUpperCase()} BELOW`, RISER_CLO, rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt), 'cloDn');
+      riserLblUi(box, ro, { up: upNow !== 'none', dn: !!pit && (rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt)) !== 'none', ex: rd.kind === 'existing', to: !!nx });
     }
     row.appendChild(box);
+  }
+  /** (beta 7.20, riser detail) The next underground point of a riser pole (the other end of its first underground span, as the plan takes it): its record, or null. */
+  const riserNext = (id) => { try { for (const s0 of routeModel().spans) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; } } catch (e) { /* no route */ } return null; };
+  /* (beta 7.20, riser detail) The owner: "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing". On the plan
+     each label of the detail is an item of the Drawing (rdl:<pointId>:<key>: its text, place, style, hiding, as the plan's other labels); for a detail on its own
+     sheet (which the Drawing does not show) the form writes its labels' words and hides the same way, kept per project as the Drawing keeps them (mvText,
+     mvHide): blank, the plan's own words. The plan's own words shown as the hint once a plan was made with it (RISER_TXT). */
+  const RISER_LBLS = [['title', 'Title'], ['pole', 'Pole'], ['guard', 'U-guard'], ['pipe', 'Riser pipe'], ['enc', 'Encasement'], ['cd', 'Conduit'], ['to', 'End point'], ['clo', 'Closure on the riser'], ['loop', 'Loop on the riser'], ['fib', 'The new fiber'], ['cloDn', 'Closure below'], ['loopDn', 'Loop below'], ['gl', 'Ground line'], ['nts', 'Not to scale']];
+  const RISER_TXT = new Map();
+  /** Its labels' words (one line a line; blank: the plan's own) and Hide, kept as the form's (ed.riserLbl) until it is saved. on: which there are. */
+  function riserLblUi(box, ro, on) {
+    const proj = (points.find((x) => x.id === ed.id) || {}).project || S.project, m0 = pmeta(proj), id = (k) => `rdl:${ed.id}:${k}`;
+    if (!ed.riserLbl) ed.riserLbl = Object.fromEntries(RISER_LBLS.map(([k]) => { const t = (m0.mvText || {})[id(k)]; return [k, { t: Array.isArray(t) ? t.join('\n') : '', hide: !!(m0.mvHide || {})[id(k)] }]; }));
+    const has = (k) => (k === 'clo' ? on.up : k === 'cloDn' || k === 'loopDn' ? on.dn : k === 'fib' ? on.ex : k === 'to' ? on.to : true), auto = RISER_TXT.get(String(ed.id)) || {};
+    const dt = document.createElement('details'), sm = document.createElement('summary'), g = document.createElement('div'); sm.textContent = 'Labels (blank: the plan\u2019s own words; on the plan: the Drawing edits them too)'; dt.appendChild(sm); dt.open = !!ed.riserLblOpen; dt.addEventListener('toggle', () => { ed.riserLblOpen = dt.open; }); g.className = 'riserlbls';
+    for (const [k, nm] of RISER_LBLS) { if (!has(k)) continue; const x = ed.riserLbl[k], L = document.createElement('label'), i = document.createElement('textarea'), hb = document.createElement('label'), cb = document.createElement('input');
+      L.textContent = nm; i.rows = 2; i.dataset.k = k; i.placeholder = auto[k] ? String(auto[k]).replace(/%%c/gi, '\u00d8').replace(/%%[uUoO]/g, '') : 'the plan\u2019s own words'; i.value = x.t; i.disabled = ro;
+      i.addEventListener('change', () => { x.t = i.value; ed.riserLblSet = true; ed.boqTouched = true; }); cb.type = 'checkbox'; cb.checked = x.hide; cb.disabled = ro; cb.dataset.k = k; cb.addEventListener('change', () => { x.hide = cb.checked; ed.riserLblSet = true; ed.boqTouched = true; });
+      hb.className = 'hidechk'; hb.appendChild(cb); hb.appendChild(document.createTextNode(' Hide')); L.appendChild(i); L.appendChild(hb); g.appendChild(L); }
+    dt.appendChild(g); box.appendChild(dt);
+  }
+  /** The form's labels of a riser's detail kept for its project, as the Drawing keeps its items' (mvText: their lines; mvHide). */
+  function riserLblKeep(proj, pid, L) {
+    const m0 = pmeta(proj), T = { ...(m0.mvText || {}) }, H = { ...(m0.mvHide || {}) };
+    for (const [k] of RISER_LBLS) { const x = L[k]; if (!x) continue; const id = `rdl:${pid}:${k}`, lines = String(x.t || '').replace(/\r/g, '').split('\n').map((v) => v.replace(/\s+$/, '')); while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      if (lines.length) T[id] = lines; else delete T[id]; if (x.hide) H[id] = true; else delete H[id]; }
+    const nm = { ...m0, mvText: T, mvHide: H }; if (!Object.keys(T).length) delete nm.mvText; if (!Object.keys(H).length) delete nm.mvHide;
+    S.meta = S.meta || {}; S.meta[proj] = nm; LOG.info('riser.labels', { n: Object.keys(L).length });
   }
   function renderBoq() {
     const box = $('boqBox'), rows = $('boqRows'); if (!ed) return;
@@ -11761,6 +11812,7 @@
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
+      if (ed.riserLblSet && ed.riserLbl && rec.element === 'Pole') { riserLblKeep(rec.project || S.project, rec.id, ed.riserLbl); persist(); } // ((beta 7.20, riser detail) its labels' words and hides: the project's, as the Drawing keeps them
       const photos = [], dropO = []; // ((beta 7.16, Photo marks) dropO: the unmarked photos no longer kept (their photo's marks taken off))
       if (ed.newBlob) {
         busy('Preparing photo…');
@@ -15938,7 +15990,7 @@
         // v2.37: the NAP's kind, a double LCP, the site's kind, grounding, a riser, the pole a pole-to-pole guy goes to
         napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b), riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
         clampType: el === 'Pole' && showCT ? clampOf(p, R, pts).join('+') : '', clampAuto: el === 'Pole' && !b.clampType, hw: el === 'Pole' && showCT && PLS.clamp.hw ? hwShort(p, R) : '', /* v2.42.21: a 12C-only pole's hardware */
-        ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '', ...riserJobOf(p, el) }; /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
+        ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '', ...riserJobOf(p, el), ...(boxClo(p) ? { boxClo: b.cloSt === 'Existing' ? 'Existing' : 'New' } : {}) }; /* ((beta 7.20, riser detail) a handhole's, manhole's or service box's closure, new or existing: the riser detail draws it in the pit below a riser) */ /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
     const FX = fibers(); // (beta 6.7: the RUNs, for each UG span's own way)
     const spans = R.spans.map((s) => { const o = { ia: s.ia, ib: s.ib, a: U(s.a), b: U(s.b), len: s.len, lenW: planWs(s), lenC: civWs(s), /* beta 7.5 / 2.45.7: its length as written (with its allowance) and its UG civil length (ALLOW_CIVIL) ((beta 7.16, Span allowance) its own) */ cable: s.cable, long: s.long, more: (s.runs || []).slice(1), cabLbl: PLS.cab.on ? cabLabelOf(s, PLS.cab.word) : null, runLbls: s.lanes && s.lanes.some((f) => !f.ex) ? null : (s.runs || [s.cable]).map((k, i, all) => runLbl((cabLabelOf({ runs: [k] }, 'a')[0] || {}).t || '', all.length > 1 ? i + 1 : 0)) }; // (v2.42.23: each run's own label) // v2.42.18: + the other runs; v2.42.21: its cable label
       { const g = (s.fibers || []).filter((f) => isUG(f.cab)).sort((x, y) => x.n - y.n)[0], k = g ? null : (s.runs || [s.cable]).find((c) => isUG(c)); if (g || k) { const u = (g && ugSpanOf(s.ia, s.ib, FX)) || ugOf(g || { cab: k }); o.ug = { m: u.m, cd: u.cd, cr: u.cr, n: g ? g.n : 0, ...(u.own ? { own: true } : {}) }; } } // beta 6.7: how a UG span is laid (its own way, else its first new UG cable's method and conduit)
@@ -16163,6 +16215,7 @@
       await sleep(30);
       const job = jobOf(st), out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
       outs.push({ st, out, file: many ? `${name}_${st.tag}.dxf` : `${name}.dxf`, nPh: Object.keys(job.photos).length });
+      for (const x of out.report.riserDetails || []) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
       LOG.info('export.plan', { set: st.id, sheets: out.report.sheets.length, roads: out.report.counts.roads, blanks: out.report.blanks.length, mb: +(out.text.length / 1048576).toFixed(2), notes: (out.report.notes || []).length, far: out.report.frame ? out.report.frame.far : null });
     }
     // v2.42.9: the sheets as a PDF too (drawn by the app from each DXF), when ticked on the DXF card: for printing, or when the DXF
