@@ -181,7 +181,7 @@ function roomsWord(S, both) { const c = S.els.some(e => e.t === 'cabin' && !e.tr
 function pdOn(S, k) { const p = S.site && S.site.pd, d = PART_DETAILS.find(q => q[0] === k); return p && p[k] != null ? !!p[k] : !d || !!d[2]; }
 function partDetails(S, rg) {
   const out = [], mm = PVC_MM + 'mm';
-  const r0 = rg.risers.find(r => r.pole && !pedOf(r.pole)) || rg.risers.find(r => r.pole);      /* (fix 47) a riser pole with a G.I. pipe first; else one with a pedestal box, drawn in place of the pipe */
+  const r0 = rg.risers.find(r => r.pole && !pedOf(r.pole) && !postOf(r.pole)) || rg.risers.find(r => r.pole && !postOf(r.pole));      /* ((beta 7.22, entrance post) a post: not this pole's detail; its isometric shows it) */      /* (fix 47) a riser pole with a G.I. pipe first; else one with a pedestal box, drawn in place of the pipe */
   if (r0) {
     const pole = r0.pole, pl = pole.st === 'P' ? 'pp' : 'ex', lp = rg.loops.find(q => Math.hypot(q.at[0] - pole.x, q.at[1] - pole.y) < 0.8), jn = rg.joins.find(q => q.pole === pole), clo = !!jn && (jn.auto || !jn.none), W = 66, H = 124, pd = pedOf(pole);
     out.push({ key: 'riser', w: W, h: H, at: [r0.at[0], r0.at[1], r0.g + 1.2], draw: G => {
@@ -1203,7 +1203,9 @@ function stdNote(S) {
   if (S.els.some(exitBare)) t.push('EXIT CONDUIT, NO CONCRETE: THE 2 RUNS OF ' + PVC_MM + ' mm PVC CONDUIT COME UP OUT OF THE GROUND, UP THE WALL AS HIGH AS DRAWN, WITH NO CONCRETE BLOCK; THE CABLE LEAVES ITS CONDUIT AT THE MOUTH. THE SPARE IS CLOSED WITH A BLANK DUCT PLUG.');      /* (beta 7.16, CEF drawing) */
   if (g.padx.length) t.push('EXIT PIPE: ' + PVC_MM + ' mm, BUILT INTO THE BASE PAD; THE CABLE COMES UP THROUGH IT.' + (g.padx.some(x => x.n > 1) ? ' THE SPARE PIPE IS CLOSED WITH A BLANK DUCT PLUG.' : ''));      /* (14 Nov 17:00) */
   if (g.risers.length || g.join) t.push(g.join && g.join.none ? 'RISER AND LOOP HOLDER TO THE OSP STANDARD. NO CLOSURE ON THE RISER POLE: THE DESIGN DOES NOT NEED ONE.' : 'RISER, CLOSURE AND LOOP HOLDER TO THE OSP STANDARD.');
-  if (S.els.some(e => pedOf(e))) t.push('PEDESTAL BOX: AT THE FOOT OF THE POLE, IN PLACE OF THE G.I. RISER PIPE. THE CONDUIT COMES UP INTO IT; THE U-GUARD GOES ON UP THE POLE FROM ITS TOP.');      /* (fix 47) */
+  if (S.els.some(e => pedOf(e))) t.push('PEDESTAL BOX: AT THE FOOT OF THE POLE, IN PLACE OF THE G.I. RISER PIPE. THE CONDUIT COMES UP INTO IT; THE U-GUARD GOES ON UP THE POLE FROM ITS TOP.');
+  if (S.els.some(e => postOf(e) === 'C')) t.push('CONCRETE SERVICE ENTRANCE POST WITH BUILT-IN ENTRANCE CONDUITS: PROVIDED BY THE BUILDING OWNER IN PLACE OF THE RISER POLE. THE CABLE GOES UP INSIDE IT AND OUT AT ITS TOP; NO U-GUARD, NO CONCRETE ENCASEMENT.');      /* (beta 7.22, entrance post) */
+  if (S.els.some(e => postOf(e) === 'G')) t.push('CONCRETE SERVICE ENTRANCE POST WITHOUT BUILT-IN CONDUITS: PROVIDED BY THE BUILDING OWNER IN PLACE OF THE RISER POLE. 50 mm G.I. PIPE(S) STRAPPED SIDE BY SIDE UP ITS FACE, A WEATHERHEAD AT THE TOP; NO U-GUARD, NO CONCRETE ENCASEMENT.');      /* (fix 47) */
   return t.join(' ');
 }
 function readme(S, base, g, sheets) {
