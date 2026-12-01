@@ -61,8 +61,13 @@ function signOf() { const g = APP.sign || {}, t = v => String(v == null ? '' : v
 function signSave() { try { if (HOST && HOST.setSign) HOST.setSign(Object.assign({}, APP.sign)); else localStorage.setItem('cef-sign', JSON.stringify(APP.sign)); } catch (e) { } }
 /* beta 7.6 / 2.45.8 (the owner: "PROJECT NAME is missing on the cover page… vs project details"): the Project Name of the app's Project details
    (APP.link) wins over the plan's own Project text, which a plan made in or copied from another project kept; with none there, the plan's own
-   text as before. APP.serial: Project details' Serial Number, on the cover and in the title block when it is known. */
-function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: APP.link || S0.site.link || '', serial: APP.serial || '' }); return X; }
+   text as before. APP.serial: Project details' Serial Number, on the cover and in the title block when it is known (until beta 7.21).
+   (beta 7.21, CEF site details) the owner (1 Dec): "under CEF, can this part of CEF plan information regarding sites be reduce to site details
+   only? remove the serial number of the project since it is not related to the site... allow it do be edit also on the CEF site details if
+   needed including the Project name w/ initial value from the project details." The sheets print the CEF's own site details: its Project
+   name (linkOf: the project's, APP.link, until one is typed in Site details, site.own.link), its site name and ID, and its Serial / reference
+   (site.serial, typed in Site details: blank unless typed). The project's serial number is no longer given to the editor nor printed. */
+function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim() }); return X; }
 /* the sheets of the engine, with the app's own line under the frame instead of the demo's, and CHECKED BY filled in */
 function appSheets(X, opt, sd) {      /* (beta 7.15, CEF template) sd: the project's CEF template read (CefTpl.seed): the sheets laid out for its drawing area */
   const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
@@ -178,6 +183,7 @@ const b64bytes = src => { const s = atob(String(src).slice(String(src).indexOf('
 /* what comes from the project is written into the sketch: the site name, its ID and its coordinates */
 function applyFixed() { const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
+  if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;
   for (const k of ['name', 'id', 'lat', 'lon']) if (f[k] != null && f[k] !== '' && (APP.lock || ROOT.site[k] == null || ROOT.site[k] === '') && !(APP.lock && own[k])) ROOT.site[k] = f[k]; if (APP.lock) ROOT.site.anchor = 'tower'; }
 /* (stage 11, small) the owner: "the CEF plan shows the site details (name and ID) for the CEF project details.. CEF details can be the same as the
@@ -187,11 +193,17 @@ function applyFixed() { const f = APP.fix; if (!f || !ROOT) return; const own = 
    it, as before; one typed here that differs from the project's is marked in site.own ({ name: 1, id: 1 }) and kept when the plan opens again.
    Same as the project (data-a site-same) puts the project's back. The coordinates stay the site pin's. A plan never edited has no site.own. */
 const siteOwn = si => (si && si.own && typeof si.own === 'object' && !Array.isArray(si.own) ? si.own : {});
-/* the site name and ID that differ from the project's: an own one under a site pin; else one the project has (a CEF-Plan project's site details) */
+/* (beta 7.21, CEF site details) the CEF's Project name: site.link, the plan's own, where Site details marks it (site.own.link: typed there and not
+   the project's; under a site pin or in a CEF-Plan project alike); else, as since beta 7.6, the project's Project Name (APP.link), and with none
+   there the plan's own text. A plan never edited prints the project's, as before. */
+const linkOf = si => { const t = v => String(v == null ? '' : v); return siteOwn(si).link ? t(si && si.link) : t(APP.link) || t(si && si.link); };
+/* the site name and ID that differ from the project's: an own one under a site pin; else one the project has (a CEF-Plan project's site details);
+   (beta 7.21, CEF site details) first the project name, an own one where the project has one */
 function siteDiff() { const f = APP.fix, si = ROOT && ROOT.site, own = siteOwn(si), t = v => String(v == null ? '' : v); if (!f || !si) return [];
-  return ['name', 'id'].filter(k => (APP.lock ? !!own[k] : t(f[k]) !== '') && t(si[k]) !== t(f[k])); }
-/* a site name or ID typed in the form (on the plan, not inside a cabin): under a site pin, marked as the plan's own while it differs from the project's */
-function siteOwnSet(k) { if (!APP.lock || !APP.fix || S !== ROOT) return; const f = APP.fix[k], own = Object.assign({}, siteOwn(ROOT.site));
+  return (own.link && t(APP.link) !== '' && t(si.link) !== t(APP.link) ? ['link'] : []).concat(['name', 'id'].filter(k => (APP.lock ? !!own[k] : t(f[k]) !== '') && t(si[k]) !== t(f[k]))); }
+/* a site name or ID typed in the form (on the plan, not inside a cabin): under a site pin, marked as the plan's own while it differs from the project's;
+   (beta 7.21, CEF site details) the project name (k 'link') so in any plan opened from a project */
+function siteOwnSet(k) { if (!APP.fix || S !== ROOT || (k !== 'link' && !APP.lock)) return; const f = k === 'link' ? APP.link : APP.fix[k], own = Object.assign({}, siteOwn(ROOT.site));
   if (String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f == null ? '' : f)) delete own[k]; else own[k] = 1;
   if (Object.keys(own).length) ROOT.site.own = own; else delete ROOT.site.own; }
 /* the next thing to do, for someone new to it */
@@ -250,7 +262,8 @@ function norm(o) {
     for (const e of o.els) if (e.t === 'exit' && was(e.w, 0.3)) { e.w = STD.exitW; e.d = STD.exitW; }
   }
   for (const e of o.els) if (e.t === 'sbox' && e.ty != null && !SBOX[e.ty]) delete e.ty;
-  if (o.site.own != null) { const w = {}; for (const k of ['name', 'id']) if (siteOwn(o.site)[k]) w[k] = 1; if (Object.keys(w).length) o.site.own = w; else delete o.site.own; }      /* (stage 11, small) the plan's own site name and ID */
+  if (o.site.own != null) { const w = {}; for (const k of ['name', 'id', 'link']) if (siteOwn(o.site)[k]) w[k] = 1; if (Object.keys(w).length) o.site.own = w; else delete o.site.own; }      /* (stage 11, small) the plan's own site name and ID ((beta 7.21, CEF site details) and project name) */
+  if (o.site.serial != null && typeof o.site.serial !== 'string') { if (typeof o.site.serial === 'number') o.site.serial = String(o.site.serial); else delete o.site.serial; }      /* (beta 7.21, CEF site details) its Serial / reference: text */
   if (o.site.names && (typeof o.site.names !== 'object' || Array.isArray(o.site.names))) delete o.site.names; if (o.site.pd && (typeof o.site.pd !== 'object' || Array.isArray(o.site.pd))) delete o.site.pd; if (o.site.txt != null && o.site.txt !== 'auto' && !isFinite(+o.site.txt)) delete o.site.txt;
   seatItems(o);
   if (o.site.below !== 'flat') delete o.site.below; if (o.site.clo !== 'none' && o.site.clo !== 'yes') delete o.site.clo;
@@ -498,11 +511,17 @@ function tabSite() {
   if (S.sample) h += '<div class="note">This is the made-up sample site, opened from a sketch file. The sheets say so.</div>';
   else if (!S.els.length) h += '<div class="note">Start here: set the site size, fence and gate. Then go to <b>Elements</b> for the tower and equipment, <b>Route</b> for the fiber, <b>Photos</b>, and <b>Export</b>.</div>';
   const LK = (a, k) => a + (APP.lock && APP.fix && APP.fix[k] != null && APP.fix[k] !== '' ? ' disabled' : '');
-  h += '<h3>Site</h3><div class="row">' + F('Site name', 'site.name', s.name, TXT) + F('Site ID', 'site.id', s.id, TXT) + '</div>';      /* (stage 11, small) the plan's own: editable under a site pin too */
-  { const df = S === ROOT && !VIEW ? siteDiff() : [], t = v => String(v == null ? '' : v).trim();
-    if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">The project\'s ' + (df.length > 1 ? 'name and ID' : df[0] === 'id' ? 'ID' : 'name') + ': ' + esc(df.map(k => t(APP.fix[k]) || '(none)').join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
+  /* (beta 7.21, CEF site details) the CEF's site details together, as its title block and cover print them: the project name, the site name
+     and ID, the serial / reference (only when typed). The project name is the plan's own as the site name and ID are (linkOf, siteOwnSet,
+     Same as the project); the serial / reference is the plan's alone, blank to start with. Inside a cabin only its own name and ID. */
+  h += '<h3>Site</h3>' + (S.room ? '' : '<div class="one">' + F('Project name', 'site.link', S === ROOT ? linkOf(s) : s.link, TXT + ' placeholder="for example MW TO FOC PROJECT"') + '</div>');
+  h += '<div class="row">' + F('Site name', 'site.name', s.name, TXT) + F('Site ID', 'site.id', s.id, TXT) + '</div>';      /* (stage 11, small) the plan's own: editable under a site pin too */
+  { const df = S === ROOT && !VIEW ? siteDiff() : [], t = v => String(v == null ? '' : v).trim(), LB = { link: 'Project name', name: 'Site name', id: 'Site ID' };
+    if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">From the project: ' + esc(df.map(k => LB[k] + ' ' + (t(k === 'link' ? APP.link : APP.fix[k]) || '(none)')).join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
+  if (!S.room) h += '<div class="one">' + F('Serial / reference', 'site.serial', s.serial, TXT + ' placeholder="optional"') + '</div>';      /* (the plan's alone: Same as the project leaves it) */
+  if (!S.room) h += '<p class="hint">' + (APP.lock ? 'The project name, site name and ID are the project\'s to start with: change them here for this CEF plan only. ' : APP.link ? 'The project name is the project\'s to start with: change it here for this CEF plan only. ' : '') + 'These go on the cover and in the title block of every sheet; the serial / reference only when you type one.</p>';
   h += '<div class="row">' + F('Latitude (decimal °)', 'site.lat', s.lat, LK('type="number" step="any" inputmode="decimal" placeholder="6.198889"', 'lat')) + F('Longitude (decimal °)', 'site.lon', s.lon, LK('type="number" step="any" inputmode="decimal" placeholder="125.182306"', 'lon')) + '</div>';
-  if (APP.lock) h += '<p class="hint">The site name and ID are the project\'s to start with: change them here for this CEF plan only. The coordinates come from the site pin of the project. To change them, change the pin.</p>';
+  if (APP.lock) h += '<p class="hint">The coordinates come from the site pin of the project. To change them, change the pin.</p>';
   else if (APP.gps && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="gps">Use this phone\'s GPS position</button></div>';
   h += '<div class="row">' + Sel('Coordinates taken at', 'site.anchor', s.anchor, [['tower', 'Tower centre'], ['sw', 'Bottom-left corner']].concat(s.anchor === 'pt' ? [['pt', 'Site pin, set on the map (' + f1(num(s.ax, 0)) + ', ' + f1(num(s.ay, 0)) + ' m)']] : [])) + F('Top side faces (° from true north)', 'site.bearing', s.bearing, 'type="number" step="1" min="0" max="360" inputmode="decimal"') + '</div>';
   if (HOST && HOST.mapPicture && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="map-place">' + ico('map') + 'Set it on the map…</button></div><p class="hint">The box of the site is laid on the map. Drag it onto the site, turn it by its round handle until its sides lie on the fence (that gives true north without a compass), and pull its sides by the white squares to set its width and depth. Two fingers zoom the map.' + (APP.lock ? ' The site pin stays where the project has it: the box moves round it, and the plan keeps where the pin is in the site.' : '') + '</p>';
@@ -521,8 +540,7 @@ function tabSite() {
   h += '<details class="fold sfold"' + (siteMore ? ' open' : '') + '><summary>' + ico('more') + 'More: drawing, title block, logos, names</summary>';      /* (14 Nov 16:05) Site details shorter */
   h += '<h3>Drawing</h3><div class="row">' + F('Show towers up to (m)', 'site.towerShow', s.towerShow, 'type="number" step="1" min="3" inputmode="decimal" placeholder="lower half"') + '<span></span></div>';
   h += '<p class="hint">Towers are drawn at their real size. One higher than 15 m is drawn from the ground up to half its height, or up to the height you type above, and its label says how much is shown.</p>';
-  h += '<div class="row">' + F('Project (title block and cover)', 'site.link', APP.link || s.link, APP.link ? TXT + ' disabled' : TXT + ' placeholder="for example MW TO FOC PROJECT"') + (APP.org ? '<label class="f"><span>Company (title block)</span><input value="' + esc(APP.org) + '" disabled></label>' : F('Company (title block)', 'site.org', s.org, TXT)) + '</div>';
-  if (APP.link || APP.serial) h += '<p class="hint">' + [APP.link ? 'The project comes from Project details in the app (Site details › Project Name). To change it, change it there.' : '', APP.serial ? 'The serial number ' + esc(APP.serial) + ' (Project details) goes on the cover and in the title block too.' : ''].filter(Boolean).join(' ') + '</p>';      /* beta 7.6 / 2.45.8: as the site pin's name and ID (LK) */
+  h += '<div class="row">' + (APP.org ? '<label class="f"><span>Company (title block)</span><input value="' + esc(APP.org) + '" disabled></label>' : F('Company (title block)', 'site.org', s.org, TXT)) + '<span></span></div>';      /* ((beta 7.21, CEF site details) the project name: with the site's details above) */
   h += signBox();
   if (!S.room) {
     h += '<h3>Logos</h3><div class="row">' + [['vendor', 'Your company'], ['client', 'Client']].map(q => '<div class="f"><span>' + q[1] + '</span><div class="btns">' + (LOGO[q[0]] ? '<img alt="' + q[1] + ' logo" src="' + LOGO[q[0]].src + '" style="height:34px;max-width:96px;object-fit:contain;background:#fff;border-radius:4px;padding:2px">' : '<span class="nologo">none yet</span>') + (q[0] === 'vendor' && APP.canLogo && !VIEW ? '<button class="b s" data-a="logo-set">' + (LOGO.vendor ? 'Change' : 'Add logo') + '</button>' + (LOGO.vendor ? '<button class="b s d" data-a="logo-del">Remove</button>' : '') : '') + '</div></div>').join('') + '</div>';
@@ -1110,7 +1128,7 @@ function applyField(k, t) {
   if (p[0] === 'sign') { if (!['by', 'chk', 'apr'].includes(p[1])) return false; APP.sign = Object.assign({}, APP.sign); APP.sign[p[1]] = String(v == null ? '' : v).slice(0, 80); signSave(); needFit.sheets = true; return true; }      /* (22:24) the names on the sheet: kept by the app, not in the plan */
   if (p[0] === 'site') {
     const f = p[1];
-    if (['name', 'id', 'by', 'org', 'link', 'lat', 'lon', 'kind', 'fence', 'anchor', 'labels', 'cut', 'below', 'clo'].includes(f)) { push('f:' + k); si[f] = v; if (f === 'below' && v !== 'flat') delete si[f]; if (f === 'clo') si.clo = v === 'none' ? 'none' : 'yes';      /* (beta 4.2: the answer is kept, so the app does not ask again) */ if (f === 'name' || f === 'id') { S.sample = false; siteOwnSet(f); } if (f === 'kind' || f === 'labels' || f === 'cut' || f === 'below' || f === 'clo') needFit.iso = needFit.top = needFit.sheets = true; return true; }
+    if (['name', 'id', 'by', 'org', 'link', 'serial', 'lat', 'lon', 'kind', 'fence', 'anchor', 'labels', 'cut', 'below', 'clo'].includes(f)) { push('f:' + k); si[f] = v; if (f === 'below' && v !== 'flat') delete si[f]; if (f === 'clo') si.clo = v === 'none' ? 'none' : 'yes';      /* (beta 4.2: the answer is kept, so the app does not ask again) */ if (f === 'name' || f === 'id') { S.sample = false; siteOwnSet(f); } if (f === 'link') siteOwnSet(f);      /* ((beta 7.21, CEF site details) the project name the plan's own; serial: its Serial / reference) */ if (f === 'kind' || f === 'labels' || f === 'cut' || f === 'below' || f === 'clo') needFit.iso = needFit.top = needFit.sheets = true; return true; }
     if (f === 'txt') { push('f:' + k); if (v === 'auto' || v === '') delete si.txt; else si.txt = clamp(num(v, 100), 50, 250); if (!S.room) for (const e of S.els) if (e.t === 'cabin' && e.inside) txtSync(e.inside); needFit.iso = needFit.top = needFit.sheets = true; return true; }      /* (fix 47: the inside of each cabin too, as the Text button does) */
     if (f === 'nm') { if (!NAMES.some(q => q[0] === p[2])) return false; push('f:' + k); si.names = Object.assign({}, si.names); si.names[p[2]] = String(v) === '1'; needFit.iso = needFit.top = needFit.sheets = true; return true; }
     if (f === 'towerShow') { push('f:' + k); si.towerShow = isFinite(x) && x > 0 ? clamp(x, 3, 300) : ''; needFit.iso = needFit.sheets = true; return true; }
@@ -1442,8 +1460,8 @@ function action(a, b) {
     case 'photo-pick': pickPictures(); return;
     case 'pic-on': if (mode === 'photo') { mode = 'select'; placing = null; } picToggle(d.id, d.v); return;      /* (22:24) put on a drawing by hand: the tap that marks the photo is no longer waited for */
     case 'gps': useGps(); return;
-    case 'site-same': { const df = S === ROOT ? siteDiff() : []; if (!df.length) return; push(); for (const k of df) ROOT.site[k] = APP.fix[k] == null ? '' : APP.fix[k]; delete ROOT.site.own;      /* (stage 11, small) the project's site name and ID again */
-      needFit.iso = needFit.top = needFit.sheets = true; say('The site name and ID are the project\'s again.'); refresh(true); return; }
+    case 'site-same': { const df = S === ROOT ? siteDiff() : []; if (!df.length) return; push(); for (const k of df) ROOT.site[k] = k === 'link' ? (APP.link == null ? '' : APP.link) : APP.fix[k] == null ? '' : APP.fix[k]; delete ROOT.site.own;      /* (stage 11, small) the project's site name and ID again ((beta 7.21, CEF site details) and project name) */
+      needFit.iso = needFit.top = needFit.sheets = true; say(df.includes('link') ? 'The site details are the project\'s again.' : 'The site name and ID are the project\'s again.'); refresh(true); return; }
     case 'map-place': mapPlaceOpen(); return;
     case 'go-tab': if (TABS[d.tab]) { openTab = tab = d.tab; sel = null; if (mode !== 'select') { mode = 'select'; draft = []; } msg = null; refresh(true); panel.scrollTop = 0; } return;
     case 'open-tab': openTab = TABS[d.tab] ? d.tab : null; sel = null; if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } tab = tabSync = openTab || 'home'; msg = null; refresh(true); panel.scrollTop = 0; return;      /* beta 4.2 (19:25): a form from the short menu, or back to it */

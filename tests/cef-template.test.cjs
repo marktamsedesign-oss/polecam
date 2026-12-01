@@ -331,6 +331,33 @@ test('the CEF on the generic template: its pages laid out as today\'s (the table
   assert.ok(Math.abs(num(tables, 45) - 140 * kI) < 1e-6 && Math.abs(num(tables, 22) - 219 * kI) < 1e-6, 'the tables\' viewport looks at the strip of its page');
 });
 
+test('(beta 7.21, CEF site details) no serial / reference: on the generic template the title block\'s lines close up where the app\'s own title block has them; the cover\'s uneven lines, a client\'s fields and a line in a box of its own stay', () => {
+  /* the owner: "can this part of CEF plan information regarding sites be reduce to site details only? remove the serial number of the project" */
+  const sk = JSON.parse(JSON.stringify(SK.named)); sk.site.serial = '';
+  const centred = (s) => s.ents.filter((e) => typ(e) === 'MTEXT' && +get(e, 71) === 8 && Math.abs(num(e, 10) - 366) < 0.5 && num(e, 20) > 24 && num(e, 20) < 66).concat(s.ents.filter((e) => typ(e) === 'TEXT' && +get(e, 72) === 1 && Math.abs(num(e, 11) - 366) < 0.5 && num(e, 21) > 24 && num(e, 21) < 66))
+    .map((e) => [textOf(e), +(typ(e) === 'TEXT' ? num(e, 21) : num(e, 20)).toFixed(3)]).filter((t) => t[0].trim()).sort((a, b) => b[1] - a[1]);
+  const r = onTpl(GENERIC, sk), R = read(r.text), N = r.sheets.length;
+  const own = JSON.parse(vm.runInContext(`JSON.stringify(buildSheets(ARG.sk, {}).map(s => s.prims.filter(p => p.k === 'tx' && p.al === 'c' && Math.abs(p.p[0] - (FR.sx0 + FR.sx1) / 2) < 0.5 && p.p[1] > 24 && p.p[1] < 66).map(p => [p.s, +p.p[1].toFixed(3)]).sort((a, b) => b[1] - a[1])))`, E));
+  for (let i = 1; i < N; i++) {
+    assert.equal(own[i].length, 5, `${r.sheets[i].name}: the app's own title block, the site details only (${own[i].map((t) => t[0]).join(' | ')})`);
+    assert.deepEqual(centred(R.sheets[i]), own[i], `${r.sheets[i].name}: the template's lines where the app's own title block has them`);
+  }
+  assert.equal(r.last.closed, 5 * (N - 1), 'five lines moved on each sheet but the cover');
+  const cov = centred(R.sheets[0]); assert.deepEqual(cov, [], 'the cover\'s lines are not in the strip');
+  { const C = R.sheets[0].ents.filter((e) => typ(e) === 'MTEXT' && textOf(e).trim()).map((e) => [textOf(e), num(e, 20)]), base = read(onTpl(GENERIC, SK.named).text).sheets[0].ents.filter((e) => typ(e) === 'MTEXT').map((e) => [textOf(e), num(e, 20)]);
+    for (const [s, y] of C) if (s !== 'OWO-0000-001') assert.ok(base.some((b) => b[0] === s && b[1] === y), `the cover: ${s} where it stands with a serial (its lines are not evenly spaced)`); }
+  // a client's sheet: its fields stay (the SERIAL field is a line of its own box, beside its label)
+  assert.equal(onTpl(SEED, sk).last.closed, 0, 'a client\'s fields stay');
+  // the serial / reference line in a box of its own (a line of the sheet above and under it): nothing moves
+  const boxed = edited((d, S) => { const ps = S.layouts.find((L) => L.name === 'CEF').brh; for (const y of ['51.0', '45.0']) d.sec('ENTITIES').recs.push([[0, 'LINE'], [5, d.newHandle()], [330, ps], [100, 'AcDbEntity'], [67, '     1'], [8, 'CEF-FRAME'], [100, 'AcDbLine'], [10, '320.0'], [20, y], [30, '0.0'], [11, '412.0'], [21, y], [31, '0.0']]); });
+  const rb = onTpl(boxed, sk); assert.equal(rb.last.closed, 0, 'a line in a box of its own stays');
+  assert.deepEqual(centred(read(rb.text).sheets[1]).map((t) => t[1]), [58.7, 52.4, 40.6, 34.6, 28.7], 'where the template has them');
+  // typed: the six lines as before
+  const r6 = onTpl(GENERIC, SK.named); assert.equal(r6.last.closed, 0);
+  assert.deepEqual(centred(read(r6.text).sheets[1]).map((t) => t[1]), [58.7, 52.4, 46.7, 40.6, 34.6, 28.7]);
+  assert.deepEqual(rules(r.text), [], 'AutoCAD\'s rules');
+});
+
 test('a kit changed in the template changes what the CEF writes: a style\'s font, height and width, a layer\'s weight, the north arrow', () => {
   const text = edited((d, S) => {
     const st = (nm) => S.T.find((r) => typ(r) === 'STYLE' && get(r, 2) === nm), ly = (nm) => S.T.find((r) => typ(r) === 'LAYER' && get(r, 2) === nm);
