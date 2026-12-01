@@ -197,15 +197,15 @@ test('on the plan: in a frame near its pole like a photo, inside its GEO sheet, 
   const tj = riserJob({ det: { s9: { show: 'plan' }, s12: { show: 'none' } }, job: { labels: 'tidy', _grid: 2 } }), td = T.build(SEED, tj).report.riserDetails.find((q) => q.id === 's9');
   assert.ok(Math.abs(td.plan.w * 2 - x.plan.w) < 0.5, `Tidy 1/2: half the metres (${td.plan.w} m)`);
   // ((beta 7.19, riser detail) its frame filled white: a WIPEOUT (its class), the first of its entities, all of them after the plan's own; listed for the Drawing
-  const R = read(on.text), M0 = R.ents('Model'), mvx = on.report.movable.find((m) => m.id === 'riser:s9'), H = new Set(mvx.handles), wo = M0.filter((r) => typ(r) === 'WIPEOUT');
+  const R = read(on.text), M0 = R.ents('Model'), mvx = on.report.movable.find((m) => m.id === 'riser:s9'), LBI = on.report.movable.filter((m) => (mvx.with || []).includes(m.id)), H = new Set([...mvx.handles, ...LBI.flatMap((m) => m.handles)]), wo = M0.filter((r) => typ(r) === 'WIPEOUT'); // ((beta 7.20) its labels items of their own, carried with it
   assert.ok(R.d.sec('CLASSES').raw.some(([c, v]) => c === 1 && v === 'WIPEOUT'), 'the WIPEOUT class');
   assert.equal(wo.length, 1); assert.equal(g(wo[0], 8), 'PLAN DETAIL'); const at0 = M0.indexOf(wo[0]);
   assert.deepEqual([mvx.kind, mvx.how, mvx.point, mvx.can.move, mvx.can.scale, mvx.can.rotate, H.has(g(wo[0], 5))], ['riserdet', 'auto', 's9', true, true, false, true], 'listed: moved, sized; its mask its own');
   assert.ok(M0.slice(at0).every((r) => H.has(g(r, 5))) && M0.slice(0, at0).every((r) => !H.has(g(r, 5))) && H.size === M0.length - at0, 'the mask first, then the detail: after everything it covers');
   const wb = [+g(wo[0], 10), +g(wo[0], 20), +g(wo[0], 10) + +g(wo[0], 11), +g(wo[0], 20) + +g(wo[0], 22)], fr = mvx.box; assert.ok(Math.abs((wb[0] + wb[2]) / 2 - fr[0]) < 0.01 && Math.abs(wb[2] - wb[0] - fr[2]) < 0.01 && Math.abs(wb[3] - wb[1] - fr[3]) < 0.01, `the mask over its frame: ${wb} / ${fr}`);
   const gops = ops('GEO'), iw = gops.indexOf('q 1 1 1 rg'); assert.ok(iw > 0 && gops.indexOf('RISER DETAIL') > iw, 'the PDF: filled white, then the detail over it');
-  { const L = P.planList(on.text, on.report), mi = on.report.movable.indexOf(mvx), n = L.items.length / 4, own = [...L.own], f = own.indexOf(mi); // (the Drawing's preview: the same)
-    assert.ok(f > 0 && own.slice(f).every((v) => v === mi) && L.items[f * 4] === 1 && L.styles[L.items[f * 4 + 1]].c === '#ffffff' && n - f > 50, 'the Drawing\'s preview: its white fill first, its drawing over it, after the plan'); }
+  { const L = P.planList(on.text, on.report), mi = on.report.movable.indexOf(mvx), MI = new Set([mi, ...LBI.map((m) => on.report.movable.indexOf(m))]), n = L.items.length / 4, own = [...L.own], f = own.indexOf(mi); // (the Drawing's preview: the same)
+    assert.ok(f > 0 && own.slice(f).every((v) => MI.has(v)) && L.items[f * 4] === 1 && L.styles[L.items[f * 4 + 1]].c === '#ffffff' && n - f > 50, 'the Drawing\'s preview: its white fill first, its drawing over it, after the plan'); }
   // placed by hand (its middle from its pole as drawn) and sized: kept so (the report, the DXF), the leader to its pole; off its sheet: brought back inside it
   const pj = (o2) => riserJob({ det: { s9: { show: 'plan' }, s12: { show: 'none' } }, job: o2 }), dp = mvx.anchor;
   const b1 = T.build(SEED, pj({ pins: { 'riser:s9': { at: [-45, -40] } }, style: { 'riser:s9': { scale: 1.25 } } })), m1 = b1.report.movable.find((m) => m.id === 'riser:s9'), p1 = b1.report.riserDetails.find((q) => q.id === 's9').plan;
@@ -233,6 +233,69 @@ test('the sizes typed for a riser, the conduit\'s from its span unless typed; th
   assert.equal(by['CC-9012'].texts.title, 'RISER DETAIL – POLE CC-9012');
   assert.deepEqual([by['CC-9002'].texts.clo, by['CC-9012'].texts.clo], ['PROPOSED CLOSURE', undefined], '(beta 7.19) a closure on the riser pole: drawn (the CEF\'s dome closure) and named');
   const W6 = watchIso(() => T.build(SEED, sixJob())); assert.equal(W6.calls.domeClosure.length, 1, 'the closure: on CC-9002 only'); assert.equal(W6.calls.pit.length, 3, 'the pits: the service box, the manhole, the handhole');
+});
+
+test('(beta 7.20) the riser proposed or existing; its closures on the riser above, in the pit below, both or none (the records\' or as set), each new or existing; its loop always', () => {
+  // the records: a closure pin beside HH-01 (nearer it than CC-9012: the pit's, not the pole's); MH-0003 with a closure of its own, existing; CC-9009's loop on the plan 15 m
+  const j0 = () => { const j = riserJob(), h1 = j.pts.find((p) => p.id === 'h1'); j.pts.push({ id: 'c7', el: 'Closure', status: 'Proposed', E: h1.E + 1.5, N: h1.N + 1, ...ll(h1.E + 1.5, h1.N + 1) });
+    j.pts.find((p) => p.id === 'm1').boxClo = 'Existing'; Object.assign(j.pts.find((p) => p.id === 's9'), { mloop: true, mloopM: 15 }); return j; };
+  const W1 = watchIso(() => T.build(SEED_F, j0())), r1 = W1.out.report.riserDetails, by = Object.fromEntries(r1.map((x) => [x.pole, x]));
+  assert.deepEqual([by['CC-9009'].kind, by['CC-9009'].closures, by['CC-9012'].closures], ['proposed', { up: 'none', dn: 'existing', rec: { up: 'none', dn: 'existing' } }, { up: 'none', dn: 'new', rec: { up: 'none', dn: 'new' } }], 'from the records');
+  assert.deepEqual([by['CC-9009'].texts.cloDn, by['CC-9009'].texts.loopDn, by['CC-9009'].texts.loop, by['CC-9012'].texts.cloDn, by['CC-9012'].texts.loop, by['CC-9012'].texts.clo], ['EXISTING CLOSURE INSIDE MH-0003', 'PROPOSED 20m LOOP', 'PROPOSED 15m LOOP', 'PROPOSED CLOSURE INSIDE HH-01', 'PROPOSED LOOP', undefined], 'named; the loop as the plan writes it (none there: no length)');
+  assert.equal(W1.calls.domeClosure.length, 2, 'the CEF\'s dome closure in each pit'); assert.equal(W1.calls.pit.length, 2);
+  const pg1 = read(W1.out.text).ents('RISER DETAIL'), T1 = texts(pg1).join(' ');
+  for (const w of ['EXISTING CLOSURE INSIDE', 'PROPOSED 20m LOOP', 'PROPOSED 15m LOOP', 'PROPOSED LOOP']) assert.ok(T1.includes(w), `${w}: ${T1}`);
+  // as set: CC-9009 an existing riser, a new closure above, none below (scenario 1 on an existing riser); CC-9012 both, existing above and below (scenario 3)
+  const j2 = j0(); j2.pts.find((p) => p.id === 's9').riserDet = { kind: 'existing', cloUp: 'new', cloDn: 'none' }; j2.pts.find((p) => p.id === 's12').riserDet = { cloUp: 'existing', cloDn: 'existing' };
+  const W2 = watchIso(() => T.build(SEED_F, j2)), b2 = Object.fromEntries(W2.out.report.riserDetails.map((x) => [x.pole, x]));
+  assert.deepEqual([b2['CC-9009'].kind, b2['CC-9009'].closures.up, b2['CC-9009'].closures.dn, b2['CC-9012'].closures.up, b2['CC-9012'].closures.dn], ['existing', 'new', 'none', 'existing', 'existing']);
+  assert.deepEqual(['guard', 'pipe', 'enc', 'cd', 'fib', 'clo'].map((k) => b2['CC-9009'].texts[k]), ['EXISTING U-GUARD, 1.9m', 'EXISTING %%c114.3mm G.I. RISER PIPE, 2.7m', 'EXISTING CONCRETE ENCASEMENT, 0.47 x 0.47 x 1.73m', 'EXISTING %%c114.3mm PVC CONDUIT, 31m TO MH-0003', 'PROPOSED 144C FOC INSIDE EXISTING RISER AND CONDUIT', 'PROPOSED CLOSURE'], 'an existing riser: all of it existing, the fiber the only new');
+  assert.deepEqual([b2['CC-9012'].texts.clo, b2['CC-9012'].texts.cloDn, b2['CC-9012'].texts.fib], ['EXISTING CLOSURE', 'EXISTING CLOSURE INSIDE HH-01', undefined]);
+  assert.equal(W2.calls.domeClosure.length, 3, 'CC-9009 above; CC-9012 above and below');
+  assert.deepEqual(W2.calls.domeClosure.map((a) => a[3]).sort(), ['ex', 'ex', 'pp'], 'new red, existing as existing');
+  assert.deepEqual(W2.calls.riserKit.map((a) => a[6]), ['ex', 'pp'], 'the riser kit: existing (CC-9009), proposed (CC-9012)'); assert.deepEqual(W2.calls.elbow2.map((a) => a[6]), ['hd', 'hp'], 'its bend below the ground: existing, proposed');
+  // drawn: an existing riser's parts on the existing layer; its new fiber, loop and new closure red
+  const pg2 = read(W2.out.text).ents('RISER DETAIL'), ly = (k) => pg2.filter((r) => g(r, 8) === k).length, pr1 = pg1.filter((r) => g(r, 8) === 'PLAN DETAIL PROPOSED').length;
+  assert.ok(ly('PLAN DETAIL EXISTING') > pg1.filter((r) => g(r, 8) === 'PLAN DETAIL EXISTING').length + 15 && ly('PLAN DETAIL PROPOSED') < pr1, `existing: ${ly('PLAN DETAIL EXISTING')}, proposed ${ly('PLAN DETAIL PROPOSED')} (was ${pr1})`);
+  // none set and none recorded: no closure; the loop still there (the owner: "it should have a loop whether or not there is a closure")
+  const j3 = riserJob({ det: { s9: { cloUp: 'none', cloDn: 'none' } } }), W3 = watchIso(() => T.build(SEED_F, j3)), c3 = W3.out.report.riserDetails.find((x) => x.pole === 'CC-9009');
+  assert.deepEqual([c3.closures.up, c3.closures.dn, c3.texts.loop, c3.texts.clo, c3.texts.cloDn], ['none', 'none', 'PROPOSED LOOP', undefined, undefined]); assert.equal(W3.calls.domeClosure.length, 0);
+  assert.ok(texts(read(W3.out.text).ents('RISER DETAIL')).filter((t) => t === 'PROPOSED LOOP').length === 2, 'each detail its loop');
+  // a riser to no pit: no closure below whatever is set
+  const six = T.build(SEED, sixJob({ det: { s4: { cloDn: 'new' } } })).report.riserDetails.find((x) => x.pole === 'CC-9004'); assert.deepEqual([six.closures.dn, six.texts.cloDn], [null, undefined]);
+});
+
+test('(beta 7.20) its labels: on the plan each one an item of the Drawing (its words, place, size, colour, hidden), with the detail where it goes; the same words on its own sheet', () => {
+  const pj = (o2, sh) => riserJob({ det: { s9: { show: sh || 'plan' }, s12: { show: 'none' } }, job: o2 }), it = (b, id) => b.report.movable.find((m) => m.id === id);
+  const b0 = T.build(SEED, pj()), det = it(b0, 'riser:s9'), L0 = b0.report.movable.filter((m) => m.kind === 'riserlbl'), ids = L0.map((m) => m.id);
+  for (const k of ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'loop']) assert.ok(ids.includes(`rdl:s9:${k}`), `rdl:s9:${k}: ${ids}`);
+  assert.deepEqual(det.with, ids, 'carried with the detail'); assert.ok(L0.every((m) => m.handles.every((h) => !det.handles.includes(h))), 'each entity one item\'s only');
+  for (const m of L0) { assert.deepEqual([m.point, m.anchor, m.can.move, m.can.text, m.can.color, m.del.how, m.src.every((x) => x === null)], ['s9', [det.box[0], det.box[1]], true, true, true, 'hide', true], `${m.id}: from the detail's middle, edited on the plan only`); }
+  assert.deepEqual(it(b0, 'rdl:s9:pole').text, ['EXISTING POLE CC-9009']); assert.deepEqual(b0.report.riserDetails.find((x) => x.id === 's9').labels, ids.map((x) => x.split(':')[2]).sort((a, b) => ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'clo', 'cloDn', 'loop', 'loopDn', 'fib'].indexOf(a) - ['title', 'nts', 'gl', 'pole', 'guard', 'pipe', 'enc', 'cd', 'to', 'clo', 'cloDn', 'loop', 'loopDn', 'fib'].indexOf(b)));
+  // edited on the Drawing (job.text, pins, style, hide, as the Drawing keeps its items' edits)
+  const lp = it(b0, 'rdl:s9:loop'), at = [lp.box[0] - lp.anchor[0] - 25, lp.box[1] - lp.anchor[1] + 12], gd0 = it(b0, 'rdl:s9:guard');
+  const job = { text: { 'rdl:s9:pole': ['EXISTING CONCRETE POLE', 'CC-9009'] }, pins: { 'rdl:s9:loop': { at } }, style: { 'rdl:s9:guard': { h: 1.5, color: 3 } }, hide: ['rdl:s9:nts'] };
+  const b1 = T.build(SEED, pj(job)), M1 = read(b1.text).ents('Model'), byH = new Map(M1.map((r) => [g(r, 5), r])), ents = (m) => m.handles.map((h) => byH.get(h)).filter(Boolean);
+  assert.deepEqual(it(b1, 'rdl:s9:pole').text, ['EXISTING CONCRETE POLE', 'CC-9009'], 'its words'); assert.ok(texts(M1).includes('EXISTING CONCRETE POLE') && !texts(M1).includes('EXISTING POLE CC-9009'));
+  const lp1 = it(b1, 'rdl:s9:loop'); assert.deepEqual([lp1.how, +(lp1.box[0] - lp1.anchor[0]).toFixed(2), +(lp1.box[1] - lp1.anchor[1]).toFixed(2)], ['by hand', +at[0].toFixed(2), +at[1].toFixed(2)], 'where it was put');
+  const tipOf = (b, m) => { const sd = read(b.text).ents('Model').find((r) => typ(r) === 'SOLID' && m.handles.includes(g(r, 5))); return [+g(sd, 10), +g(sd, 20)]; };
+  { const t0 = tipOf(b0, lp), t1 = tipOf(b1, lp1), ln = ents(lp1).find((r) => typ(r) === 'LWPOLYLINE'), X = ln.filter((q) => q[0] === 10).map((q) => +q[1]), Y = ln.filter((q) => q[0] === 20).map((q) => +q[1]);
+    assert.ok(Math.hypot(t0[0] - t1[0], t0[1] - t1[1]) < 1e-3, 'its arrow still at its part'); assert.equal(X.length, 2, 'its leader drawn again, straight');
+    assert.ok(Math.abs(X[1] - lp1.box[0]) <= lp1.box[2] / 2 + 1.5 && Math.abs(Y[1] - lp1.box[1]) <= lp1.box[3] / 2 + 1.5, 'from its texts\' edge'); }
+  const gd1 = it(b1, 'rdl:s9:guard'); assert.ok(Math.abs(gd1.box[2] / gd0.box[2] - 1.5) < 0.02, `1.5 times as large: ${gd0.box[2]} → ${gd1.box[2]}`); assert.ok(ents(gd1).filter((r) => typ(r) === 'TEXT').every((r) => +g(r, 62) === 3), 'its colour');
+  const nt = it(b1, 'rdl:s9:nts'); assert.deepEqual([nt.hidden, nt.handles.length], [true, 0], 'hidden: listed, nothing drawn'); assert.ok(!texts(M1).includes('NOT TO SCALE'));
+  // the detail moved (its pin): its labels with it, the one placed by hand too
+  const b2 = T.build(SEED, pj({ ...job, pins: { ...job.pins, 'riser:s9': { at: [-45, -40] } } })), d1 = it(b1, 'riser:s9'), d2 = it(b2, 'riser:s9'), dv = [d2.box[0] - d1.box[0], d2.box[1] - d1.box[1]];
+  for (const id of ['rdl:s9:pole', 'rdl:s9:loop', 'rdl:s9:title']) { const a = it(b1, id), b = it(b2, id); assert.ok(Math.abs(b.box[0] - a.box[0] - dv[0]) < 1e-6 && Math.abs(b.box[1] - a.box[1] - dv[1]) < 1e-6, `${id}: with it`); }
+  assert.equal(sha(T.build(SEED, pj(job)).text), sha(b1.text), 'made again: the same');
+  // on its own sheet: its words, its size and colour, the hidden one left out (where it goes: as laid out)
+  const p0 = read(T.build(SEED_F, pj(null, 'page')).text).ents('RISER DETAIL'), p1 = read(T.build(SEED_F, pj(job, 'page')).text).ents('RISER DETAIL'), T0 = texts(p0), T1 = texts(p1);
+  assert.ok(T1.includes('EXISTING CONCRETE POLE') && T1.includes('CC-9009') && !T1.includes('EXISTING POLE CC-9009'), 'its words');
+  assert.deepEqual([T0.filter((t) => t === 'NOT TO SCALE').length, T1.filter((t) => t === 'NOT TO SCALE').length], [2, 1], 'NOT TO SCALE hidden under its title (the sheet\'s scale field keeps its own)');
+  const gt = p1.filter((r) => typ(r) === 'TEXT' && /U-GUARD/.test(g(r, 1, ''))), gt0 = p0.find((r) => typ(r) === 'TEXT' && /U-GUARD/.test(g(r, 1, '')));
+  assert.ok(gt.length && gt.every((r) => +g(r, 62) === 3) && Math.abs(+g(gt[0], 40) / +g(gt0, 40) - 1.5) < 1e-6, 'its colour and size');
+  // a long line typed (the pole's form): broken to the column's width, as the plan's own
+  const b4 = T.build(SEED, pj({ text: { 'rdl:s9:enc': ['EXISTING CONCRETE ENCASEMENT OF THE POLE, 0.47 x 0.47 x 1.73m'] } })); assert.ok(it(b4, 'rdl:s9:enc').text.length >= 2, JSON.stringify(it(b4, 'rdl:s9:enc').text));
 });
 
 test('the kit: PLAN DETAIL and its layers in the starting kit and the STYLE KEY; the detail drawn in them; a drafter\'s change restyles it', () => {
