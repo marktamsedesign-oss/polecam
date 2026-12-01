@@ -77,7 +77,7 @@ function sheetFrame(S, G, o) {
   let b = row(8); cap(s0, b, 8, 'DWG. No.'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SHEET No.'); val(s0 + 50, b, o.n + ' OF ' + o.N, 40);
   b = row(8); cap(s0, b, 8, 'DATE'); val(s0, b, isoDate(), 30); vl(s0 + 30, b, b + 8); cap(s0 + 30, b, 8, 'ISSUE No.'); vl(s0 + 50, b, b + 8); cap(s0 + 50, b, 8, 'SCALE AT A3'); val(s0 + 50, b, o.scale, 40);
   b = row(42);
-  { const L = [[up(si.link), 2.6, 0], [[up(si.id), up(si.name)].filter(Boolean).join(' '), 3.2, 1], [up(si.serial), 2.6, 0] /* beta 7.6 / 2.45.8: the serial number (the app's Project details), when known */, ['CABLE ENTRANCE FACILITY', 2.8, 0], [up(o.sheet), 2.8, 1], [PLAN_KIND, 2.6, 0]].filter(q => q[0]), pitch = 36 / Math.max(1, L.length); L.forEach((q, i) => fitTx(G, [(s0 + s1) / 2, b + 42 - 3 - pitch * (i + 0.5) - q[1] / 2], q[0], q[1], SH.SW - 6, 'tx', 'c', !!q[2])); }
+  { const L = [[up(si.link), 2.6, 0], [[up(si.id), up(si.name)].filter(Boolean).join(' '), 3.2, 1], [up(si.serial), 2.6, 0] /* beta 7.6 / 2.45.8: the serial number, when known; (beta 7.21, CEF site details) the CEF's own Serial / reference (Site details), only when typed: the project's serial number is not printed */, ['CABLE ENTRANCE FACILITY', 2.8, 0], [up(o.sheet), 2.8, 1], [PLAN_KIND, 2.6, 0]].filter(q => q[0]), pitch = 36 / Math.max(1, L.length); L.forEach((q, i) => fitTx(G, [(s0 + s1) / 2, b + 42 - 3 - pitch * (i + 0.5) - q[1] / 2], q[0], q[1], SH.SW - 6, 'tx', 'c', !!q[2])); }
   b = row(10); cap(s0, b, 10, 'COORDINATES (WGS84)'); val(s0, b, coordText(S), SH.SW, 2.4);
   b = row(14); ['PREPARED BY', 'CHECKED BY', 'APPROVED BY'].forEach((s, i) => { if (i) vl(s0 + 30 * i, b, b + 14); cap(s0 + 30 * i, b, 14, s); }); [si.by, si.chk, si.apr].forEach((v, i) => val(s0 + 30 * i, b + 1.6, up(v), 30, 2.3));      /* (22:24) the three names: si.by, si.chk, si.apr */
   b = row(20); logoAt(o.images, 'client', s0 + 3, b + 2, SH.SW - 6, 16);
@@ -356,7 +356,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     if (TPL) G.p.tb = { sheet: 'COVER PAGE', scale: '', n: 1, N: total };      /* (beta 7.15, CEF template) the client's frame, not the app's */
     else for (const k of [0, 1.6]) G.pl([[x0 + k, y0 + k], [x1 - k, y0 + k], [x1 - k, y1 - k], [x0 + k, y1 - k]], 'fr', 1);
     const cim = [], lc = logoAt(cim, 'client', cx - 150, 212, 110, 52), lv = logoAt(cim, 'vendor', cx + 40, 212, 110, 52);      /* beta 4.1: the two logos side by side at the top, the client's on the left, as on the plan drawings */
-    const L = [[lv ? '' : up(si.org), lv || lc ? 5 : 7, 0, lv || lc ? 200 : 232], ['CABLE ENTRANCE FACILITY', 16, 1, lv || lc ? 166 : 176], [up(si.link), 14, 1, lv || lc ? 140 : 150], [[up(si.id), up(si.name)].filter(Boolean).join(' - '), 13, 1, lv || lc ? 100 : 104], [up(si.serial), 9, 1, lv || lc ? 84 : 88] /* beta 7.6 / 2.45.8: the serial number, when known (AS-PLAN lower) */, [PLAN_KIND, 11, 0, (lv || lc ? 70 : 72) - (si.serial ? 10 : 0)]];
+    const L = [[lv ? '' : up(si.org), lv || lc ? 5 : 7, 0, lv || lc ? 200 : 232], ['CABLE ENTRANCE FACILITY', 16, 1, lv || lc ? 166 : 176], [up(si.link), 14, 1, lv || lc ? 140 : 150], [[up(si.id), up(si.name)].filter(Boolean).join(' - '), 13, 1, lv || lc ? 100 : 104], [up(si.serial), 9, 1, lv || lc ? 84 : 88] /* beta 7.6 / 2.45.8: the serial number, when known (AS-PLAN lower); (beta 7.21, CEF site details) the CEF's own Serial / reference, only when typed */, [PLAN_KIND, 11, 0, (lv || lc ? 70 : 72) - (si.serial ? 10 : 0)]];
     for (const q of L) if (q[0]) kd(q[2] ? 'CEF COVER TITLE' : 'CEF COVER TEXT', () => fitTx(G, [cx, q[3]], q[0], q[1], x1 - x0 - 40, 'tx', 'c', !!q[2]));      /* (beta 7.15, CEF template kit: kd) */
     { const ct = coordText(S); if (ct) kd('CEF COVER TEXT', () => fitTx(G, [cx, 38], ct, 3, x1 - x0 - 40, 'tx', 'c')); }      /* (beta 4.2, 22:24: no date and no "prepared by" on the cover; the title block of every sheet has them) */
     if (!TPL) G.tx([x1, y0 - 2.6], 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE', 1, 'dm', 'r');      /* (22:24) very small, under the frame at the lower right; the app writes who exported here (beta 7.15, CEF template: on a client's sheet, tplFit) */ if (S.sample) kd('CEF NOTICE', () => G.tx([cx, 52], 'SAMPLE DATA - NOT A REAL SITE', 4, 'tp', 'c', 0, true));
@@ -777,7 +777,9 @@ function tplFit(out, sd) {
 }
 /* what fills each field of a client's title block (@@NAME@@) on a sheet (tb: what the app's title block says there), as the app's title block
    has it. o.foot: the line of who exported; o.vals: values the app gives for fields of its own (they fill the fields left blank here or not known).
-   A few names the as-plan's fields use stand for the CEF's (TPL_ALIAS); a field nothing fills is left blank. */
+   A few names the as-plan's fields use stand for the CEF's (TPL_ALIAS); a field nothing fills is left blank. (beta 7.21, CEF site details)
+   LINK and PROJECT_TYPE: the CEF's own Project name (its Site details: the project's until one is typed there); SERIAL: its Serial /
+   reference, blank unless typed there (the project's serial number is no longer printed); the sketch as the editor hands it (appSketch). */
 const TPL_ALIAS = { DRAWN_BY: 'PREPARED_BY', DESIGNED_BY: 'PREPARED_BY', REV: 'ISSUE_NO', REVISION: 'ISSUE_NO', TITLE: 'SHEET_TITLE', DRAWING_TITLE: 'SHEET_TITLE', SHEET: 'SHEET_NO', PROJECT: 'LINK', PROJECT_NAME: 'LINK', SITE: 'SITE_NAME', CONTRACTOR: 'COMPANY_NAME', COMPANY: 'COMPANY_NAME', DRAWING_NO: 'DWG_NO', DWG: 'DWG_NO' };
 function cefFields(S, tb, o) {
   o = o || {}; tb = tb || {}; const si = S.site, up = v => String(v == null ? '' : v).trim().toUpperCase(), V = o.vals || {};
@@ -811,6 +813,56 @@ const CefTpl = (() => {
       if (typ(r) === 'INSERT') { const nm = get(r, 2), b = S.blocks.get(nm); if (b && !seen.has(nm)) { seen.add(nm); for (const k of fieldsIn(S, b.ents, seen)) out.add(k); } }
     }
     return out;
+  }
+  /* (beta 7.21, CEF site details) the owner: "can this part of CEF plan information regarding sites be reduce to site details only? remove the
+     serial number of the project since it is not related to the site". A line of the template that is a field alone with nothing to say (the
+     CEF's Serial / reference when none is typed, a blank project name) is left out and the lines it stood among close up, as the CEF's own
+     title block leaves an empty line out and spreads the others over its box (on the generic CEF template, and a company one made from it,
+     the project box kept a gap where the serial number was). Only lines one above the other on the same middle (each a single line centred
+     on it, not turned), at an even pitch, three or more, with no line of the sheet (or of a block it inserts) between them, are spread again
+     over the room they had; any other empty field stays where it is, blank. recs: a sheet's records (or a block's), changed; empty(r): its
+     field says nothing on this sheet; u: mm a unit of its paper. Returns how many lines moved. */
+  const ONE = /^\s*@@(\w+)@@\s*$/;
+  function lineAt(r) {      /* a single line centred on its x: { r, x, c (its middle), ys (the codes of its height on the sheet) }, else null */
+    const t = typ(r), h = fnum(r, 40, 0); if ((t !== 'TEXT' && t !== 'MTEXT') || !(h > 0) || /\\P|\n/.test(textOf(r))) return null;
+    let q = null;
+    if (t === 'MTEXT') { const a = inum(r, 71, 1), y = fnum(r, 20, NaN); if ((a === 2 || a === 5 || a === 8) && !fnum(r, 50, 0) && fnum(r, 11, 1) > 0 && !fnum(r, 21, 0)) q = { r, x: fnum(r, 10, NaN), c: a === 8 ? y + h / 2 : a === 5 ? y : y - h / 2, ys: [20] }; }
+    else { const hj = inum(r, 72, 0), vj = inum(r, 73, 0), y = fnum(r, 21, NaN); if ((hj === 1 || hj === 4) && !(((fnum(r, 50, 0) % 360) + 360) % 360)) q = { r, x: fnum(r, 11, NaN), c: hj === 4 || vj === 2 ? y : vj === 3 ? y - h / 2 : y + h / 2, ys: [20, 21] }; }
+    return q && isFinite(q.x) && isFinite(q.c) ? q : null;
+  }
+  function segsOf(S, recs, M, depth) {      /* the lines of a sheet and of the blocks it inserts, on the sheet: [x1, y1, x2, y2] (M: the insert's place) */
+    const out = [], at = (x, y) => (M ? [M[0] * x + M[1] * y + M[2], M[3] * x + M[4] * y + M[5]] : [x, y]);
+    for (const r of recs) {
+      const t = typ(r);
+      if (t === 'LINE') out.push([...at(fnum(r, 10, 0), fnum(r, 20, 0)), ...at(fnum(r, 11, 0), fnum(r, 21, 0))]);
+      else if (t === 'LWPOLYLINE') { const P = all(r, 10).map((x, i) => at(+x, +all(r, 20)[i])); for (let i = 0; i + 1 < P.length; i++) out.push([...P[i], ...P[i + 1]]); if ((inum(r, 70, 0) & 1) && P.length > 2) out.push([...P[P.length - 1], ...P[0]]); }
+      else if (t === 'INSERT' && depth < 4) {
+        const b = S.blocks.get(get(r, 2)); if (!b) continue;
+        const a = fnum(r, 50, 0) * Math.PI / 180, sx = fnum(r, 41, 1), sy = fnum(r, 42, 1), bx = fnum(b.begin, 10, 0), by = fnum(b.begin, 20, 0), ix = fnum(r, 10, 0), iy = fnum(r, 20, 0), co = Math.cos(a), si = Math.sin(a);
+        const L = [co * sx, -si * sy, ix - co * sx * bx + si * sy * by, si * sx, co * sy, iy - si * sx * bx - co * sy * by];      /* block point to the insert's space */
+        const K = M ? [M[0] * L[0] + M[1] * L[3], M[0] * L[1] + M[1] * L[4], M[0] * L[2] + M[1] * L[5] + M[2], M[3] * L[0] + M[4] * L[3], M[3] * L[1] + M[4] * L[4], M[3] * L[2] + M[4] * L[5] + M[5]] : L;
+        for (const s of segsOf(S, b.ents, K, depth + 1)) out.push(s);
+      }
+    }
+    return out;
+  }
+  function closeUp(S, recs, empty, u) {
+    const tl = 0.3 / (u || 1), A = []; let any = false, moved = 0;
+    for (const r of recs) { const q = lineAt(r); if (!q) continue; q.e = ONE.test(textOf(r)) && !!empty(r); any = any || q.e; A.push(q); }
+    if (!any) return 0;
+    const segs = segsOf(S, recs, null, 0), cut = (X, ya, yb) => segs.some(([x1, y1, x2, y2]) => { if ((x1 - X) * (x2 - X) > 0 || Math.abs(x2 - x1) < 1e-9) return false; const y = y1 + (y2 - y1) * (X - x1) / (x2 - x1); return y > ya && y < yb; });
+    const spread = g => {      /* a column's lines with no line between them: even, three or more, one at least kept */
+      const keep = g.filter(q => !q.e); if (g.length < 3 || !keep.length || keep.length === g.length) return;
+      const gaps = g.slice(1).map((q, i) => g[i].c - q.c), p = gaps.reduce((s, v) => s + v, 0) / gaps.length; if (!(p > 0) || gaps.some(v => Math.abs(v - p) > Math.max(tl, p * 0.04))) return;
+      const top = g[0].c + p / 2, p2 = p * g.length / keep.length;
+      keep.forEach((q, j) => { const dy = top - p2 * (j + 0.5) - q.c; if (Math.abs(dy) < 1e-9) return; for (const c of q.ys) { const i = q.r.findIndex((x, k) => k > 0 && x[0] === c); if (i > 0) q.r[i] = [c, n(parseFloat(q.r[i][1]) + dy)]; } moved++; });
+    };
+    const cols = []; for (const q of A) { const k = cols.find(c => Math.abs(c[0].x - q.x) <= tl); if (k) k.push(q); else cols.push([q]); }
+    for (const col of cols) {
+      if (!col.some(q => q.e)) continue; col.sort((a, b) => b.c - a.c);
+      let g = [col[0]]; for (let i = 1; i < col.length; i++) { if (cut(col[i].x, col[i].c, col[i - 1].c)) { spread(g); g = []; } g.push(col[i]); } spread(g);
+    }
+    return moved;
   }
   /* the look the template was made with (§3): its root dictionary's XRECORD G-ESAA_LOOK, its strings (group 1) joined: a JSON */
   function lookOf(d) {
@@ -983,7 +1035,8 @@ const CefTpl = (() => {
     const remap = (r, map) => r.map(p => [p[0], (p[0] === 5 || PTR(p[0])) && map.has(p[1]) ? map.get(p[1]) : p[1]]);
     const defOf = new Map(); for (const r of OS2) if (typ(r) === 'IMAGEDEF') defOf.set(get(r, 5), r);
     const flds = o.fields || (() => () => '');
-    let tok = 0; const fill = (r, F) => {      /* a record's fields filled: TEXT and attributes as plain text, MTEXT with its own codes escaped */
+    const said = (r, F) => { const m = ONE.exec(textOf(r)); return !!m && String(F(m[1])).trim() === ''; };      /* (beta 7.21, CEF site details) a line that is a field alone and says nothing here */
+    let tok = 0, shut = 0; const fill = (r, F) => {      /* a record's fields filled: TEXT and attributes as plain text, MTEXT with its own codes escaped */
       if (!isText(r)) return; const t = typ(r), s0 = textOf(r); if (s0.indexOf('@@') < 0) return;
       const s1 = s0.replace(TOK, (m, kk) => { tok++; const v = F(kk); return t === 'MTEXT' ? dxfStr(String(v).replace(/\\/g, '\\\\').replace(/[{}]/g, c => '\\' + c)) : dxfStr(v); });
       if (t !== 'MTEXT') { for (const p of r) if (p[0] === 1) { p[1] = s1; break; } return; }
@@ -1002,6 +1055,7 @@ const CefTpl = (() => {
       const map = new Map(); for (const r of [br, b.begin, ...b.ents, b.end]) { const h = get(r, 5); if (h) map.set(h, H()); }
       const cp = r => remap(strip(r), map), nBR = cp(br), nB = cp(b.begin), nE = b.ents.map(cp), nEnd = cp(b.end);
       setIn(nBR, 'AcDbBlockTableRecord', 2, nn); setIn(nB, 'AcDbBlockBegin', 2, nn); setIn(nB, 'AcDbBlockBegin', 3, nn); { const x = strip(nBR, true); nBR.length = 0; nBR.push(...x); }      /* (its groups out: no insert of the template's is its) */
+      shut += closeUp(S, nE, r => said(r, F), sd.u);      /* (beta 7.21, CEF site details) its empty lines closed up */
       for (const r of nE) { fill(r, F); if (typ(r) === 'INSERT' && fieldBlocks.has(get(r, 2))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo)); imageCopy(r); }
       toTable('BLOCK_RECORD', nBR); BS2.push(nB, ...nE, nEnd); return nn;
     };
@@ -1034,6 +1088,7 @@ const CefTpl = (() => {
       const F = flds(q.sh.prims.tb || {}), memo = new Map(), recs = TT.recs.map(r => { let x = remap(strip(r), map); if (first) { if (!x.some(p => p[0] === 67)) { const k1 = x.findIndex(p => p[0] === 100 && p[1] === 'AcDbEntity'); x.splice(k1 + 1, 0, [67, I(1)]); } } else x = x.filter(p => p[0] !== 67); return x; });
       { let ins = null; for (const r of recs) { const t = typ(r); if (t === 'INSERT') ins = get(r, 5); else if (t === 'ATTRIB' && ins) { const k1 = r.findIndex((p, j) => j > 0 && p[0] === 330); if (k1 > 0) r[k1][1] = ins; } else if (t !== 'SEQEND') ins = null; } }      /* (an attribute belongs to the insert before it: some programs name the sheet as its owner) */
       const logos = logoBoxes(recs).filter(q2 => LOGOS[q2.key] && LOGOS[q2.key].px > 0 && LOGOS[q2.key].py > 0), inBox = r => logos.some(q2 => { const x = fnum(r, 10, NaN), y = fnum(r, 20, NaN); return x >= q2.box[0] && x <= q2.box[2] && y >= q2.box[1] && y <= q2.box[3]; });
+      shut += closeUp(S, recs, r => (isText(r) && inBox(r)) || said(r, F), sd.u);      /* (beta 7.21, CEF site details) the lines of the title block with nothing to say left out, the others closed up */
       for (const r of recs) {
         if (isText(r) && inBox(r) && /@@\w+@@/.test(textOf(r))) { fill(r, () => ''); continue; }
         fill(r, F); if (typ(r) === 'INSERT' && fieldBlocks.has(get(r, 2))) setIn(r, 'AcDbBlockReference', 2, copyBlock(get(r, 2), i, F, memo)); imageCopy(r);
@@ -1086,7 +1141,7 @@ const CefTpl = (() => {
     const act = live().find(r => typ(r) === 'VPORT' && /^\*ACTIVE$/i.test(String(get(r, 2, ''))));
     if (act) { const asp = fnum(act, 41, 0) > 0.05 && fnum(act, 41, 0) < 20 ? fnum(act, 41, 0) : 1.6; for (const [c, v] of [[12, n((x0 + x1) / 2)], [22, n(y1 / 2)], [40, n(Math.max(y1, (x1 - x0) / asp, 1) * 1.06)], [16, '0.0'], [26, '0.0'], [36, '1.0'], [17, '0.0'], [27, '0.0'], [37, '0.0'], [51, '0.0']]) { const i = act.findIndex(p => p[0] === c); if (i > 0) act[i] = [c, v]; } }
     d.index(); const log = T.clean(d);
-    write.last = { sheets: place.length, fields: tok, pictures: imgs.length, logos: [...defs.keys()].filter(f => /^logos\//.test(f)).length, groups: groups.size, clean: log };
+    write.last = { sheets: place.length, fields: tok, closed: shut, pictures: imgs.length, logos: [...defs.keys()].filter(f => /^logos\//.test(f)).length, groups: groups.size, clean: log };
     return d.text();
   }
   return { seed, write, sheetRecs, lookOf };
