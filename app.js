@@ -2209,7 +2209,7 @@
   const drwBase = () => { const k = drw ? drw.mapKind : drwMapKind(); return k === 'offline' ? (shownPacks().length ? 'offline' : 'off') : k === 'sat' ? 'satellite' : k === 'street' ? 'street' : 'off'; };
   /* beta 6.2: the Drawing is the plan as exported: the poles hidden from the exports (Hide, at Export) are not on it (their pins, labels,
      numbers, spans on no RUN, counts, legend, What to export); a chip on it says how many, and opens them. */
-  function openDrawing(again, view) { return xNow(() => openDrawing0(again, view)); }
+  function openDrawing(again, view) { return xNow(() => (rhShowK() === 'b' ? inPlanB(() => openDrawing0(again, view)) : openDrawing0(again, view))); } // ((beta 7.24, RTA strategy) the proposed poles plan shown: drawn with plan (b) in place)
   function openDrawing0(again, view) { // again: drawn anew in the open sheet (v2.42.12: another project was chosen); view: where it looks (beta 4.6: kept after the splicing details changed a record)
     const pts = projPoints(); if (!pts.length) { toast(xOmit && xOmit.size ? 'Every point of this project is hidden from the exports: Show in exports, in its record' : 'Nothing recorded in this project yet'); return; }
     const z = S.zone, U = (p) => { const u = C.utmForward(p.lat, p.lon, z, p.lat < 0); return [u.E, u.N]; };
@@ -2222,16 +2222,18 @@
     items.forEach((it) => { if (it.el !== 'NAP' && it.el !== 'Closure') return; let best = null, bd = 30; poles.forEach((q) => { const dd = Math.hypot(q.xy[0] - it.xy[0], q.xy[1] - it.xy[1]); if (dd < bd) { bd = dd; best = q; } }); it.on = best; });
     const was = again && drw && drw.project === S.project ? drw : null; // ((beta 7.14, View / Edit) drawn anew in the same visit (its records changed, Edit route): as it was; else View)
     drw = { project: S.project, items, spans: R.spans.map((sp) => ({ sp, a: U(sp.a), b: U(sp.b) })), /* v2.42.23 */ fibs: drwFibs(R, U), exHops: R.fib ? [...R.fib.hops.values()].filter((h) => !h.s && h.fs.some((f) => f.ex)).map((h) => ({ a: U(R.fib.by.get(h.a)), b: U(R.fib.by.get(h.b)), ia: String(h.a), ib: String(h.b), lbl: h.fs.filter((f) => f.ex).map((f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', R.fib.list.filter((x) => x.path.length > 1).length > 1 ? f.n : 0)).join(' / ') })) : [], /* (v2.42.23: with its run) */ R, LA: autoLoops(pts, R), /* v2.42.20: + exHops, existing cables off the new route */ ref, labels: true, view: null, ptrs: new Map(), sel: null, mapKind: drwMapKind(), under: null, zone: z, south: pts[0].lat < 0, seq: new Map() };
+    drw.plan = rhShowK(); // ((beta 7.24, RTA strategy) the plan shown: 'a' (the RTA plan, as before) or 'b' (the proposed poles plan))
     if (was && was.mapKind === drw.mapKind && was.zone === z) { drw.under = was.under; drw.underKey = was.underKey; drw.underWarned = was.underWarned; } // ((beta 7.21, fast edits) made again (a record moved on it): the map under it kept, not got again (the owner's video: "once the map underneath disappears"))
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
     drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
-    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
+    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
       drw.jns = items.filter((it) => JN[it.el]).map((it) => ({ it, att: jnAtt(it.p).map((q) => byI.get(String(q.id))).filter(Boolean) })); }
     drw.pts = pts; drwXHid(); // beta 6.2: the points as exported (clamps); the hidden ones' chip
-    $('drawTitle').textContent = `Drawing · ${S.project}`;
+    $('drawTitle').textContent = `Drawing · ${S.project}${drw.plan === 'b' ? ' · proposed poles' : ''}`; rhSwRender(); // ((beta 7.24, RTA strategy) the plan shown, and its switch)
     $('drawHint').textContent = `Preview of the DXF (UTM ${z}N metres): ${pts.filter((p) => elemOf(p) === 'Pole').length} poles, ${R.spans.length} spans, ${fmtLen(R.total)}. Drag to pan, pinch or scroll to zoom, tap a point. Zoom in for the numbers or photos and, under each pole, what the plan draws on it: ARM, NAP, LOOP, CL (closure), G (guys), GR (grounding), R (riser).`;
+    if (drw.plan === 'b') $('drawHint').textContent = `Proposed poles plan: a proposed pole beside ${pts.filter((p) => p.rtaOf != null).length} of the other owners' poles, carrying the cable (looked at only: edit the RTA plan, these follow it; tap a proposed pole for its distance and side). ${$('drawHint').textContent}`; // ((beta 7.24, RTA strategy))
     drw.hint0 = $('drawHint').textContent; drwPhHint(); // (beta 7.8, Drawing photos) + a line about dragging them, once the plan's places are there
     $('drawHint').hidden = !!S.drawHintOff; $('drawInfoBtn').setAttribute('aria-pressed', String(!S.drawHintOff));
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
@@ -2251,7 +2253,7 @@
     if (!drw) return;
     drwPhSoon(drwPhNow ? 0 : null); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed) ((beta 7.21, fast edits) a record moved on the Drawing: at once)
     const go = () => { if (!drw) return; const pts = drw.items.map((it) => it.p), MS = dxfMarkSel(pts);
-      const NUM = xNow(() => poleNums(projPoints(), routeModel())), on = new Set(MS.ids.map(String)); // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
+      const NUM = xNow(() => rhDrw(() => poleNums(projPoints(), routeModel()))), on = new Set(MS.ids.map(String)); // ((beta 7.24, RTA strategy) the plan shown's) // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
       drw.seq = new Map([...NUM.entries()].filter(([id]) => on.has(String(id))).map(([id, n]) => [String(id), n])); drawDrawing(); };
     if (window.GeDxfTpl && window.GeDxfTpl.markOrder) go(); else loadScript('dxftpl.js').then(go).catch((e) => LOG.warn('draw.seq', errInfo(e)));
   }
@@ -2515,7 +2517,7 @@
     if (!drw || $('drawing').hidden) return;
     const force = !!force0 || drwPhForce; // ((beta 7.9, Drawing preview) Regenerate plan preview: made again even when a newer call comes first)
     if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drwPlanNone(); return; } // (the Simple drawing: the Drawing as before)
-    const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), live = () => gen === drwPhGen && !!drw && drw.project === proj && !$('drawing').hidden;
+    const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), pk = drw.plan || 'a', live = () => gen === drwPhGen && !!drw && drw.project === proj && (drw.plan || 'a') === pk && !$('drawing').hidden; // ((beta 7.24, RTA strategy) pk: the plan shown)
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
     if (!window.GeDxfPdf) await loadScript('dxfpdf.js').catch((e) => LOG.warn('draw.pdfjs', errInfo(e))); // ((beta 7.21, fast edits) a move drawn on the plan shown: dxfpdf.js planMove)
     const seed = await seedText(proj); if (!live()) return; // ((beta 7.15, Client templates) the project's template)
@@ -2524,12 +2526,12 @@
     if (pmeta(proj).xcPlan == null && xcList(proj).length) { await xcAskPlan(proj); if (!live()) return; } // (stage 11, existing cable) asked once, at the first preview too
     await planLockOf(proj).catch(() => null); if (!live()) return; // ((beta 7.21, fast edits) the places kept with its plan, read (once) before its job is made)
     const tJ = performance.now(), full = drwPhFull || force, recs0 = drwRecSnap(proj); drwPhFull = false; let job = null; // ((beta 7.22, automatic) recs0: the Drawing's records it is made with) // ((beta 7.20, Drawing) only the Drawing's edits changed: the last job with them, not made anew)
-    const key = drwJobKey(proj), C0 = drwJobC; if (!full && C0 && C0.proj === proj && C0.row === row && C0.key === key) job = drwJobQuick(C0);
+    const key = drwJobKey(proj), C0 = drwJobC; if (!full && C0 && C0.proj === proj && C0.row === row && C0.key === key && (C0.plan || 'a') === pk) job = drwJobQuick(C0);
     const quick = !!job;
     if (!job) {
-      const J = await xNow(() => planJob(projPoints(), { preview: true })), st = J.SETS[0]; if (!live()) return; // (the records as an export sees them)
+      const J = await xNow(() => planJob(projPoints(), { preview: true, ...(pk === 'b' ? { plan: 'b' } : {}) })), st = J.SETS[0]; if (!live()) return; // (the records as an export sees them) ((beta 7.24, RTA strategy) the proposed poles plan's)
       if (!st) { drwPlanFail('the export has no plan drawing to make'); return; } // ((beta 7.16, Fixes) said, never a silent stop)
-      job = J.jobOf(st); drwJobC = { proj, row, key: drwJobKey(proj), J, st, bub: drwBubOn(job) }; // (its key as planJob leaves the project: it keeps the roads it got, the numbers; a change meanwhile asks for a full one itself)
+      job = J.jobOf(st); drwJobC = { proj, row, key: drwJobKey(proj), J, st, bub: drwBubOn(job), ...(pk === 'b' ? { plan: 'b' } : {}) }; // (its key as planJob leaves the project: it keeps the roads it got, the numbers; a change meanwhile asks for a full one itself)
     }
     if (job.hide) job.hideKeep = true; // ((beta 7.20, Drawing) the items hidden kept in the preview's drawing, left off by the Drawing itself: shown faded (Show hidden) or again at once; the exports leave them out)
     job.prevEd = true; // ((beta 7.21, fast edits) the preview only: what a move needs to be drawn at once exactly as the plan will (report.movable ed, leads, looks; never an export's))
@@ -2560,9 +2562,9 @@
       base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
     if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
-    drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split);
+    if (pk === 'b') ph.rh = 'b'; drwPhMem.set(proj, ph); if (pk !== 'b') planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
     { const P = pmeta(proj).plLock; // ((beta 7.21, fast edits) its places kept: the first, where an edit waits for them; else those of a plan made with the places kept (a new point's labels placed: kept too)
-      if (ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
+      if (pk !== 'b' && ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
     if (!drw || drw.project !== proj || $('drawing').hidden) return;
     if (drw.mvDrag || drw.hDrag || drw.phDrag) { drw.phNext = { ph, force }; drw.phBusy = false; drwPlanUi(); return; } // ((beta 7.11, Drawing tools) something held: shown once it is let go (the item held is in the plan shown))
     const tS = performance.now(); drw.ph = ph; drw.phBusy = false; if (ph.base && ph.base.full) drw.valWait = false; drwOffAfter(); drwPlanShow(force); ph.perf.show = Math.round(performance.now() - tS); LOG.info('draw.fast', ph.perf); drwAutoUi(); // ((beta 7.22, automatic) Off: the edits made since its job drawn on it at once // ((beta 7.20, Drawing) the plan shown: how long its parts took)
@@ -3293,6 +3295,7 @@
     for (const pid of Object.keys(P.drawnAt || {})) { const d = drwPtShift(pid, M); if (Math.hypot(d[0], d[1]) > 0.02) moved.set(String(pid), d); } // (the poles moved since: by how much ((beta 7.12) on the plan only, or their record))
     const zNow = drwOrderNow(M), zMade = drwOrderNow({ mvOrder: J.order || [] }); // ((beta 7.12, Drawing edit) each item's last draw order op, now and as the plan shown was made)
     const alive = new Set(points.filter((q) => q.project === drw.project).map((q) => String(q.id))); // ((beta 7.12) a point deleted since the plan was made: what is on it not drawn until the plan made without it comes)
+    if (drw.plan === 'b') drw.items.forEach((it) => alive.add(String(it.p.id))); // ((beta 7.24, RTA strategy) the proposed poles plan: its own proposed poles are there)
     P.mv.forEach((m, i) => {
       /* ((beta 7.20, Drawing) hidden (mvHide; the preview's drawing keeps it, job.hideKeep): not drawn, or faded with Show hidden; shown again: drawn at once.
          7.12: deleted from the plan, or its point deleted, since it was made: not drawn until the plan made without it comes) */
@@ -4744,6 +4747,7 @@
   /** View or Edit (why: what asked for it, for the log). Leaving Edit: the selection dropped, adding stopped, the trays, the menu and the list put away. */
   function drwModeSet(mode, why) {
     if (!drw) return; const m = mode === 'edit' ? 'edit' : 'view';
+    if (m === 'edit' && drw.plan === 'b') { toast('Edit the RTA plan: the proposed poles follow it', 3500); drwPlanAB('a'); if (!drw || drw.plan === 'b') return; } // ((beta 7.24, RTA strategy) the proposed poles plan is looked at only)
     if (m === 'edit' && drw.mode !== 'edit' && !permGate('edit', why || 'button')) { drwIcoRender(); return; } // (beta 7.16, Permissions) Edit (the switch, E, the right-click menu's Edit this, a test's hook)
     if (drw.mode === m) { if (m === 'edit' && drw.add) drwAddEnd(); drwIcoRender(); return; } // (Edit pressed again while adding a text or a photo: back to selecting, as Select did)
     drw.mode = m; LOG.info('draw.mode', { mode: m, why: why || 'button' });
@@ -5008,6 +5012,7 @@
     drw.sel = p.id; drw.selPh = null; drw.mvSel = null; drw.selRun = null; if (!(drwSels().length === 1 && drwSels()[0] === itemId)) drw.tbAll = false; drw.mvSels = itemId ? [itemId] : [];
     info.textContent = `${n ? `No. ${n} · ` : ''}${p.poleId || elemOf(p)} · ${svDesc(p)}${isJn(p) ? ` · extended messengers to ${jnAtt(p).map((q) => q.poleId || '(no ID)').join(', ') || 'no pole yet'} (${jnAtt(p).length} of ${JN[elemOf(p)].n})` : ''}${boqText(p) ? ` · ${boqText(p)}` : ''}${tg.length ? ` · on the plan: ${tg.join(', ')}` : ''}${it.on ? ` · on pole ${it.on.p.poleId || '(no ID)'}` : ''} · E ${u[0].toFixed(1)} N ${u[1].toFixed(1)}`;
     const m = itemId ? mvById(itemId) : null, M = pmeta(drw.project); if (m && drwHandOf(m, M)) { info.textContent += (M.poleAt || {})[String(p.id)] ? ' · moved on the plan (its record\'s place stays)' : ' · changed by hand on the plan'; const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(itemId)); info.appendChild(b); }
+    rhInfo(p, info); // ((beta 7.24, RTA strategy) its proposed pole, with the strategy on)
     info.hidden = false; $('drawHint').hidden = true; drwTbRender();
     if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -5566,7 +5571,7 @@
   /* v2.42.28: under the plan, What to export (the drawings of the plan export, in one line) and Export; on the plan, the drawing
      shown (‹ › go through them). The table: mxRender. Clamp types, pole numbers, the template… are in Plan settings (the sliders at the
      top). Before: Photos ▾, CA, All points ▾ and the drawing picker on the bar, the drawings on the DXF card. */
-  function renderDrawBar() { xNow(renderDrawBar0); } // (beta 6.2: its counts as exported)
+  function renderDrawBar() { xNow(() => rhDrw(renderDrawBar0)); } // (beta 6.2: its counts as exported) ((beta 7.24, RTA strategy) of the plan shown)
   function renderDrawBar0() {
     const R0 = dxfRows(), i = rowIdx(), many = R0.length > 1;
     $('drawWhatV').textContent = `${R0.length} · ${R0.slice(0, 2).map(rowShort).join(', ')}${R0.length > 2 ? ` +${R0.length - 2}` : ''}`; // (beta 6.7, UX step 3: Drawings: 1 · Every point · Photo)
@@ -5792,6 +5797,7 @@
     DSP.soon(); drawVicPreview(P); // (beta 3.8: the scene the user works on; beta 6.7, UX step 4: drawn after a 150 ms pause)
     renderPlanSet(); plDims(P); plSums(P); // beta 6.7 (UX step 4): the Basic rows, the company standard, the greyed rows' reasons, each section's summary
     xcStyleRender(); // (stage 11, existing cable) Plan style › Cables › Existing cables you drew (this project's)
+    rhRender(); // ((beta 7.24, RTA strategy) Plan style › Hard to acquire RTA)
     if (drw && !$('drawing').hidden) { drawDrawing(); renderDrawLegend(); }
   }
   [['stNumH', 'num', 'h'], ['stNumD', 'num', 'd'], ['stNumG', 'num', 'g'], ['stIdH', 'id', 'h'], ['stVicW', 'vic', 'circleW'], ['stVicRW', 'vic', 'routeW'], ['stClH', 'clamp', 'h'], ['stCrowdMin', 'crowd', 'min'], ['stCrowdMove', 'crowd', 'move']].forEach(([id, part, key]) => $(id).addEventListener('input', () => setPl(part, key, +$(id).value)));
@@ -8186,6 +8192,7 @@
   function drwEdById(id) { if (!drw) return null; if (!drw.byId) drw.byId = new Map(drw.items.map((it) => [String(it.p.id), it])); return drw.byId.get(String(id)) || null; }
   function drwEditSet(on) {
     if (!!on === drwEd) return;
+    if (on && drw && drw.plan === 'b') { toast('Edit the RTA plan: the proposed poles follow it', 3500); drwPlanAB('a'); } // ((beta 7.24, RTA strategy) the route is edited on the RTA plan)
     if (on && !permGate('edit', 'route')) return; // (beta 7.16, Permissions) ✎ Edit route on the Drawing is Drawing editing (the map's Route is the survey's)
     if (!on) { if (drwEdWas) { drwEdEnd(); routeRefresh(); } else setRouteMode(false); return; } // (Route on the map before: it stays on, back on the map)
     if (!drw || !drawOn()) return;
@@ -14508,6 +14515,240 @@
   function xguard(fn, label) { return guard(xScope(fn), label); }
   /** fn() as an export sees it (a count on the Export screen): at once, the hidden records left out. */
   function xNow(fn) { if (xOmit) return fn(); xOmit = isAcc() ? new Set() : xHiddenIds(); try { return fn(); } finally { xOmit = null; } }
+  /* ---- (beta 7.24, RTA strategy) "Hard to acquire RTA" ----
+     The owner (1 Dec, on beta 7.22): "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each side
+     of their poles (ELectrical + other Telco if user specified); this is done so that the Contractor will process the Request to attach (RTA) and
+     Proposed Pole permits separately all using the same plan pdf or a separate plan pdf. Separate BOQ per planned attachments and BOQ accounting all
+     items." A planning choice of an As-Plan project (Plan style › Hard to acquire RTA; pmeta().rtaHard, off unless set: every plan, BOQ and drawing
+     as before, byte for byte): the route's poles of other owners (the electric poles always; another owner's (PLDT, Converge, DITO…) where its owner
+     is ticked, or the pole on the Drawing) are planned twice from the same survey: (a) the RTA plan, the cable on their poles, as before; (b) the
+     proposed poles' plan: a proposed pole beside each (1 m unless set, along the cable, so on the same side of the road; each pole its own distance
+     and side, on the Drawing) carrying the cable instead, their pole left off it. Plan (b) is the project with those records, links and RUNs made
+     over (C.rta.planB): while it is worked out (planBIn … planBOut, never across a wait) they are plan (b)'s, so that the route, the plan's job, the
+     builder, the PMI, the BOQ and the Drawing run the same code for both plans. */
+  const RH_D = 1, RH_DMAX = 10, RH_WORD = { a: 'RTA PLAN', b: 'PROPOSED POLES PLAN' }, RH_NAME = { a: 'RTA plan', b: 'Proposed poles plan' };
+  /** The project's choice, or null (off; an Audit, PAT, FAT or cleanup project, an As-Built): { d: metres, tel: the other owners ticked (their
+      markKey), size: { height, cls, clamp } chosen, pole: { id: { d, back, on, off } } (on, off: another owner's pole put in or left out) }. */
+  function rhCfg(name) {
+    const r = pmeta(name).rtaHard; if (!r || typeof r !== 'object' || !r.on || isAcc(name) || svPurpose(name) !== 'As-plan') return null;
+    return { d: Number.isFinite(+r.d) && +r.d > 0 ? Math.min(RH_DMAX, +r.d) : RH_D, tel: Array.isArray(r.tel) ? r.tel.map(String).filter(Boolean) : [],
+      size: r.size && typeof r.size === 'object' ? r.size : {}, pole: r.pole && typeof r.pole === 'object' ? r.pole : {} };
+  }
+  /** The choice kept for this project (patch merged; pole: one pole's merged, null: its own taken away), then the screens that show it again. */
+  function rhSave(patch, pole) {
+    const proj = S.project; if (!proj) return; const r0 = pmeta().rtaHard && typeof pmeta().rtaHard === 'object' ? pmeta().rtaHard : {}, r = { ...r0, ...(patch || {}) };
+    if (pole) { const P = { ...(r0.pole || {}) }; Object.entries(pole).forEach(([id, v]) => { const x = v ? { ...(P[id] || {}), ...v } : null; Object.keys(x || {}).forEach((k) => { if (x[k] == null || x[k] === false) delete x[k]; }); if (x && Object.keys(x).length) P[id] = x; else delete P[id]; }); r.pole = P; }
+    S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(), rtaHard: r }; persist(); LOG.info('rta.hard', { on: !!r.on, d: r.d || RH_D, tel: (r.tel || []).length, poles: Object.keys(r.pole || {}).length });
+    try { rhRender(); } catch (e) { /* not ready */ }
+    if (drw && drw.project === proj && !$('drawing').hidden) { drwPlanAB(drw.plan === 'b' && rhCfg() ? 'b' : 'a', true); }
+    try { if (!$('export').hidden) renderDxfTpl(); } catch (e) { /* not ready */ }
+  }
+  /** A pole's kind for the strategy: 'elec' (an electric pole: the power company's, or concrete, wood or steel with no owner), another owner's
+      key (PLDT, CONVERGE…: markKey), or '' (Globe's or Bayantel's, proposed or new, an entrance post, no owner and no type, no place). */
+  function rhKind(p) {
+    if (!p || elemOf(p) !== 'Pole' || ['Proposed', 'New'].includes(p.status) || postOf(p) || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return '';
+    const k = markKey(p); return !k || k === 'GT' || k === '_none' ? '' : k === 'ELEC' || k.startsWith('ELEC:') ? 'elec' : k;
+  }
+  /** The poles plan (b) puts a proposed pole beside (recs: the project's records; L, F: its links and RUNs): those on the cable (a span, a new
+      RUN, a pull-off's or cross-over's messenger) of the kinds chosen. → Map id → { d, back }. */
+  function rhTargets(recs, L, F, c) {
+    const out = new Map(); if (!c) return out; const on = new Set();
+    (L || []).forEach((l) => { if (Array.isArray(l)) { on.add(String(l[0])); on.add(String(l[1])); } });
+    (F || []).forEach((f) => { if (f && !f.ex && Array.isArray(f.path) && f.path.length > 1) f.path.forEach((id) => on.add(String(id))); });
+    recs.forEach((j) => { if (isJn(j) && Array.isArray(j.att)) j.att.forEach((id) => on.add(String(id))); });
+    recs.forEach((p) => { const k = rhKind(p); if (!k || !on.has(String(p.id))) return; const P = c.pole[String(p.id)] || {};
+      if (k !== 'elec' && !(P.on || (c.tel.includes(k) && !P.off))) return;
+      out.set(p.id, { d: Number.isFinite(+P.d) && +P.d > 0 ? Math.min(RH_DMAX, +P.d) : c.d, back: !!P.back }); });
+    return out;
+  }
+  /** The proposed poles' size: the one chosen, else the project's other proposed poles' most used (none: not set). */
+  function rhSize(c, recs) {
+    const S0 = (c && c.size) || {}, mine = (recs || projPoints()).filter((p) => elemOf(p) === 'Pole' && ['Proposed', 'New'].includes(p.status) && !postOf(p) && p.rtaOf == null);
+    const most = (k) => { const m = new Map(); mine.forEach((p) => { const v = p.boq && p.boq[k]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1])[0]; };
+    return Object.fromEntries(['height', 'cls', 'clamp'].map((k) => [k, S0[k] || (most(k) || [])[0] || '']));
+  }
+  /** Plan (b)'s proposed pole beside p (at: { id, lat, lon, d }): a Globe pole, proposed, with p's attachments of the cable (its clamp type, loop,
+      NAP, closure, riser, grounding, guys) and its photo (the place it goes); not what is its owner's (the owner, its details: a transformer, a
+      telco arm) nor a new arm (put on another owner's pole for clearance); the size chosen, else the project's (its clamp: p's when none). */
+  function rhPropRec(p, at, sz) {
+    const b = { ...(p.boq || {}) }; delete b.owner; delete b.ownerName; delete b.arm;
+    if (sz.height) b.height = sz.height; else delete b.height; if (sz.cls) b.cls = sz.cls; else delete b.cls; if (sz.clamp) b.clamp = sz.clamp;
+    return { ...p, id: at.id, lat: at.lat, lon: at.lon, status: 'Proposed', poleType: globeType(), poleId: '', details: [], boq: b, photos: photosOf(p).map((x) => ({ ...x })), rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100 };
+  }
+  const PB_MADE = new WeakSet(); var planB = null; // (the records plan (b) made or copied; plan (b) while it is in place; var: poleNums may ask before this line has run)
+  /** Plan (b) in the project's place (its records in points, its links and RUNs in the project's meta), until planBOut, with no wait between:
+      null when the project has no strategy or plan (b) is in place already. A save of the settings meanwhile writes the project's own links
+      and RUNs (toJSON); a meta written meanwhile gets them back at planBOut. */
+  function planBIn() {
+    const proj = S.project, c = rhCfg(proj); if (!c || planB) return null;
+    const M0 = S.meta && S.meta[proj], P0 = points, mine = P0.filter((p) => p.project === proj), L0 = (M0 && M0.links) || [], F0 = (M0 && M0.fibers) || [];
+    const sz = rhSize(c, mine), B = C.rta.planB(mine, L0, F0, rhTargets(mine, L0, F0, c), { make: (p, at) => rhPropRec(p, at, sz) }); B.made.forEach((r) => PB_MADE.add(r));
+    const alt = { ...(M0 || { mode: 'survey' }), links: B.links, fibers: B.fibers };
+    Object.defineProperty(alt, 'toJSON', { enumerable: false, value() { const o = { ...this }; ['links', 'fibers'].forEach((k) => { if (M0 && k in M0) o[k] = M0[k]; else delete o[k]; }); return o; } });
+    points = P0.filter((p) => p.project !== proj).concat(B.recs); S.meta = S.meta || {}; S.meta[proj] = alt;
+    planB = { proj, P0, M0, alt, B, arr: points, arr0: points.slice(), rA: riserAutoIds, c }; return planB;
+  }
+  /** The project's own records, links and RUNs back (t: what planBIn gave); a record saved meanwhile kept as saved. */
+  function planBOut(t) {
+    if (!t || planB !== t) return; planB = null; riserAutoIds = t.rA;
+    if (points === t.arr && points.length === t.arr0.length && points.every((p, i) => p === t.arr0[i])) points = t.P0;
+    else { const cur = new Map(), seen = new Set(), out = [], rep = new Set([...t.B.pairs.map((x) => String(x.of)), ...t.B.made.map((r) => String(r.id))]);
+      points.forEach((p) => { if (!PB_MADE.has(p)) cur.set(String(p.id), p); });
+      t.P0.forEach((p) => { const k = String(p.id); if (cur.has(k)) { out.push(cur.get(k)); seen.add(k); } else if (rep.has(k)) { out.push(p); seen.add(k); } });
+      cur.forEach((p, k) => { if (!seen.has(k)) out.push(p); }); points = out; }
+    const cur = S.meta && S.meta[t.proj];
+    if (cur === t.alt) { if (t.M0) S.meta[t.proj] = t.M0; else delete S.meta[t.proj]; }
+    else if (cur) { const fix = { ...cur }; let ch = false; ['links', 'fibers'].forEach((k) => { if (cur[k] === t.alt[k]) { ch = true; if (t.M0 && k in t.M0) fix[k] = t.M0[k]; else delete fix[k]; } }); if (ch) { S.meta[t.proj] = fix; persist(); } }
+  }
+  /** fn() with plan (b) in place (fn must not wait), or as it is when the project has no strategy. */
+  function inPlanB(fn) { const t = planBIn(); try { return fn(); } finally { planBOut(t); } }
+  /** The points of an export (pts, the project's records as it sees them) in plan (b), with plan (b) in place: theirs, a target's proposed pole for it. */
+  const planBPts = (pts) => { const keep = new Set(pts.map((p) => String(p.id))); return points.filter((p) => p.project === S.project && (keep.has(String(p.id)) || (p.rtaOf != null && keep.has(String(p.rtaOf))))).sort((a, b) => (a.created < b.created ? -1 : 1)); };
+  /** The proposed poles plan's files (B) beside the RTA plan's (A) in one folder: one already there (the same name and bytes) once; one of the same
+      name and other bytes renamed PP_…. → { add: the files to add, ren: Map of a name → its new one (rhJobRen tells the jobs) }. */
+  function rhFiles(A, B) {
+    const by = new Map(A.map((f) => [f.name, f])), taken = new Set(by.keys()), ren = new Map(), add = [];
+    const same = (x, y) => { if (x === y) return true; if (!x || !y || x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
+    B.forEach((f) => { const a = by.get(f.name); if (a && same(a.data, f.data)) return; if (!a && !taken.has(f.name)) { taken.add(f.name); add.push(f); return; }
+      let n = `PP_${f.name}`, k = 2; while (taken.has(n)) n = `PP${k++}_${f.name}`; taken.add(n); ren.set(f.name, n); add.push({ ...f, name: n }); });
+    return { add, ren };
+  }
+  /** A job of the proposed poles plan with its pictures renamed (ren: rhFiles'): its photos, its notes' photos, its vicinity maps, the logo. */
+  function rhJobRen(job, ren) {
+    const r = (x) => (x && x.file && ren.has(x.file) ? { ...x, file: ren.get(x.file) } : x);
+    if (job.photos) job.photos = Object.fromEntries(Object.entries(job.photos).map(([id, x]) => [id, r(x)]));
+    if (Array.isArray(job.notes)) job.notes = job.notes.map((n) => (n && n.photo ? { ...n, photo: r(n.photo) } : n));
+    if (Array.isArray(job.vicinities)) job.vicinities = job.vicinities.map((v) => (v && v.image ? { ...v, image: r(v.image) } : v));
+    if (job.logo) job.logo = r(job.logo);
+  }
+  /** The README's lines on the two plans (JB: the proposed poles plan's planJob; byA: the RTA plan's points by id). */
+  function rhReadme(JB, byA, RH, name) {
+    const P = JB.rh || [], own = (p) => ownerNameOf(p) || (rhKind(p) === 'elec' ? 'electric' : markShort(markKey(p) || '_none'));
+    return [`Two plans from the same survey (Plan style \u203a Hard to acquire RTA), for the two permits: the RTA plan (${name}_RTA_PLAN: the cable on the other owners' poles, for the request to attach) and the proposed poles plan (${name}_PROPOSED_POLES_PLAN: a proposed pole beside ${P.length === 1 ? 'one' : `each of ${P.length}`} of their poles, carrying the cable instead, for the pole permits; their poles are left off it). Every title block says which plan it is (RTA PLAN, PROPOSED POLES PLAN). ${RH === 'two' ? 'Each plan is in its own folder (RTA_PLAN, PROPOSED_POLES_PLAN) with its pictures and its PDF: unzip each folder as it is.' : 'Both plans side by side in this folder; one PDF of the sheets, the RTA plan first, a bookmark for each.'} The material list (Export \u203a Material list) has the RTA plan's BOQ, the proposed poles plan's and one of all items.`,
+      ...(P.length ? ['Proposed poles (beside: their pole, its owner; along the cable from it; the proposed pole\'s latitude, longitude):', ...P.map((x) => { const p = byA.get(String(x.of)) || {}; return `  beside ${p.poleId || '(no ID)'} (${own(p)}): ${x.d.toFixed(2)} m ${x.back ? 'behind' : 'ahead'}${x.short ? ' (less than set: its span is short)' : ''} \u00b7 ${x.lat.toFixed(6)}, ${x.lon.toFixed(6)}`; }), ''] : [])];
+  }
+  /** One PDF to print, each plan its own: the RTA plan's (with the CEF plans and the splicing details) and the proposed poles plan's, in one ZIP
+      (in the ZIP of Several at once as they are). */
+  async function rhOnePdfTwo(pdfFiles, cefFiles) {
+    const own = !xCollect; if (own) xCollect = [];
+    try {
+      await onePdfFinish(pdfFiles.filter((f) => f.plan === 'a'), cefFiles, { suffix: '_RTA' });
+      await onePdfFinish(pdfFiles.filter((f) => f.plan === 'b'), [], { suffix: '_PROPOSED_POLES', noSpl: true });
+    } finally {
+      if (own) { const got = xCollect; xCollect = null;
+        if (got.length) { const parts = []; for (const g of got) parts.push({ name: g.name, data: new Uint8Array(await g.blob.arrayBuffer()) });
+          resultInside = got.map((g) => ['PDF', g.name, /_PROPOSED_POLES_/.test(g.name) ? 'The proposed poles plan: its sheets on A3, to print' : 'The RTA plan: its sheets on A3 (and the CEF plans, the splicing details), to print']);
+          offerResult(new Blob(C.makeZipParts(parts), { type: 'application/zip' }), `${fileBase()}_PLANS.zip`); } }
+    }
+  }
+  /** The RTA rows of a plan's BOQ (the PMI's rule: an existing pole, not Globe's, with an owner): [[item, size, for, qty, ids]]. */
+  function rhRtaRows(pts) {
+    const m = new Map(); pts.forEach((p) => { if (elemOf(p) !== 'Pole' || ['Proposed', 'New'].includes(p.status) || postOf(p) || isGlobePole(p)) return; const ow = String((p.boq && p.boq.owner) || '').trim().toUpperCase(); if (!ow) return;
+      const k = /CONVERGE/.test(ow) ? 'CONVERGE' : /ELECTRIC|COOP|POWER/.test(ow) ? 'LOCAL COOP' : /PLDT/.test(ow) ? 'PLDT' : ow.slice(0, 24); (m.get(k) || m.set(k, []).get(k)).push(p.poleId || '(no ID)'); });
+    return [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([k, ids]) => ['Attachment (RTA)', k, 'Existing pole', ids.length, ids.join(', ')]);
+  }
+  /** The material list with the strategy: three BOQs (the RTA plan's, the proposed poles plan's, all items: each item at the larger of its two
+      quantities) and each plan's survey quantities and theirs, in one Excel. */
+  function rhBoq(ptsA, PR, st) {
+    const one = (pts) => { const T = boqTable(pts, null); return { pts, T, rows: [...rhRtaRows(pts), ...T.rows.map((r) => r.cells)], qs: qtySheet(pts, st), Q: surveyQty(pts) }; };
+    const A = one(ptsA), B = inPlanB(() => one(planBPts(ptsA))), when = fmtTime(new Date().toISOString());
+    const head = (t, n) => [[{ v: `${t.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, when], [{ v: 'Records', s: st.label }, n], []];
+    const sheet = (X, nm, w) => { const rows = head(`${X.T.title} \u00b7 ${w}`, X.pts.length).concat([['Item', 'Size / type', 'For / status', 'Quantity', 'IDs'].map((v) => ({ v, s: st.header }))]);
+      X.rows.forEach((c) => rows.push(c.map((v, ci) => (ci === 3 ? { v, s: st.center } : v)))); X.T.notes.forEach((n, k) => { if (!k || n.tone === 'bad') rows.push([]); rows.push([{ v: n.t, s: n.tone === 'bad' ? st.bad : st.info }]); });
+      return { name: nm, cols: [18, 16, 22, 10, 70], rows, freezeRow: 5 }; };
+    const key = (c) => `${c[0]}\u0001${c[1]}\u0001${c[2]}`, cellOf = new Map([...A.rows, ...B.rows].map((c) => [key(c), c]));
+    const ALL = C.rta.all(A.rows.map((c) => [key(c), c[3]]), B.rows.map((c) => [key(c), c[3]]));
+    const allRows = head(`${A.T.title} \u00b7 all items`, A.pts.length).concat([['Item', 'Size / type', 'For / status', 'RTA plan', 'Proposed poles plan', 'All items'].map((v) => ({ v, s: st.header }))],
+      ALL.map(([k, a, b, x]) => { const c = cellOf.get(k); return [c[0], c[1], c[2], { v: a, s: st.center }, { v: b, s: st.center }, { v: x, s: st.center }]; }), [[]],
+      [[{ v: 'All items: each item at the larger of its quantities in the two plans: what either plan needs (the cable and the items on both plans once, the RTA attachments from the RTA plan, the proposed poles from the proposed poles plan). Plan style \u203a Hard to acquire RTA.', s: st.info }]]);
+    const QA = C.rta.all(A.Q.rows.map((r) => [r[0], r[1]]), B.Q.rows.map((r) => [r[0], r[1]])), qOf = new Map([...B.Q.rows, ...A.Q.rows].map((r) => [r[0], r]));
+    const qAll = [[{ v: `SURVEY QUANTITIES \u00b7 ALL ITEMS \u2014 ${S.project}`, s: st.title }], [{ v: 'Each code at the larger of its two plans\u2019 quantities (a text: the RTA plan\u2019s).', s: st.info }], [], ['Code', 'RTA plan', 'Proposed poles plan', 'All items', 'Unit', 'What it counts'].map((v) => ({ v, s: st.header })),
+      ...QA.map(([c, a, b, x]) => { const r = qOf.get(c) || []; const n = (v) => (typeof v === 'number' ? { v, s: st.center } : v); return [{ v: c, s: st.label }, n(a), n(b), n(x), r[2] || '', r[3] || '']; })];
+    const parts = PR.buildXlsxParts([sheet(A, 'BOQ RTA plan', 'RTA plan'), sheet(B, 'BOQ proposed poles', 'proposed poles plan'), { name: 'BOQ all items', cols: [18, 16, 22, 12, 14, 12], rows: allRows, freezeRow: 5 },
+      { ...A.qs, name: 'Quantities RTA plan' }, { ...B.qs, name: 'Quantities proposed poles' }, { name: 'Quantities all items', cols: [24, 12, 14, 12, 10, 70], rows: qAll, freezeRow: 4 }, exporterSheet(st)]);
+    LOG.info('export.boq', { records: ptsA.length, plan: -1, rta: 3 });
+    offerResult(new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileBase() + '_BOQ.xlsx');
+  }
+  /** A plan's title blocks say which plan it is (k: 'a' the RTA plan, 'b' the proposed poles' plan): its project type (every title block and the
+      title sheet), and on a client's template its sheet title and plan kind too. */
+  function rhTitles(v, k, client) {
+    const w = RH_WORD[k]; if (!w) return; const j = (x) => [typeof x === 'string' ? x : '', w].filter(Boolean).join(' - ');
+    v.PROJECT_TYPE = j(v.PROJECT_TYPE); if (!client) return; v.LINK = j(v.LINK); v.PLAN_KIND = j(v.PLAN_KIND || 'AFI PLAN');
+    if (v.SHEET_TITLE && typeof v.SHEET_TITLE === 'object') v.SHEET_TITLE = { ...v.SHEET_TITLE, '*': j(v.SHEET_TITLE['*'] || 'ROUTE PLAN') };
+  }  /** The poles on the cable (recs: the project's records; L, F: its links and RUNs): a span, a new RUN, a pull-off's or cross-over's messenger. */
+  function rhOnCable(recs, L, F) {
+    const on = new Set(); (L || []).forEach((l) => { if (Array.isArray(l)) { on.add(String(l[0])); on.add(String(l[1])); } });
+    (F || []).forEach((f) => { if (f && !f.ex && Array.isArray(f.path) && f.path.length > 1) f.path.forEach((id) => on.add(String(id))); });
+    recs.forEach((j) => { if (isJn(j) && Array.isArray(j.att)) j.att.forEach((id) => on.add(String(id))); }); return on;
+  }
+  /** Plan style › Hard to acquire RTA (an As-Plan project's; hidden otherwise): on or off; whose poles (the electric poles always; a chip for each
+      other owner with poles on the cable, its count); the distance; the proposed poles' size; the card's line. */
+  function rhRender() {
+    const box = $('stHard'); if (!box) return; const ok = !!S.project && !isAcc() && svPurpose() === 'As-plan'; box.hidden = !ok; if (!ok) return;
+    const c = rhCfg(), recs = projPoints(), on = rhOnCable(recs, links(), fibers()), cnt = new Map(), set = (t) => { const x = box.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
+    recs.forEach((p) => { const k = rhKind(p); if (k && on.has(String(p.id))) cnt.set(k, (cnt.get(k) || 0) + 1); });
+    $('rhOn').checked = !!c; ['rhOwnRow', 'rhDRow', 'rhSzRow'].forEach((id) => { $(id).hidden = !c; });
+    if (!c) { set('Off: the RTA plan only'); $('rhSay').textContent = 'On: the Drawing shows either plan (its switch), Export makes both (one PDF or each its own) and the material list three BOQs: the RTA plan\u2019s, the proposed poles plan\u2019s and all items.'; return; }
+    const ow = $('rhOwners'); ow.textContent = '';
+    const chip = (k, t, pressed, fixed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.k = k; b.setAttribute('aria-pressed', String(pressed)); if (fixed) { b.disabled = true; b.title = 'Electric poles: always'; } b.textContent = t; ow.appendChild(b); };
+    chip('elec', `Electric (${cnt.get('elec') || 0})`, true, true);
+    [...cnt.keys()].filter((k) => k !== 'elec').sort().forEach((k) => chip(k, `${chipName(k).replace(/ poles$/, '')} (${cnt.get(k)})`, c.tel.includes(k), false));
+    $('rhD').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === c.d))); $('rhDO').textContent = `${c.d} m`;
+    const auto = rhSize({ size: {} }, recs), fill = (id, k, nm) => { const el = $(id), L = boqList(k) || []; el.textContent = ''; el.add(new Option(auto[k] ? `${nm}: ${auto[k]} (as your proposed poles)` : `${nm}: not set`, '')); L.forEach((x) => el.add(new Option(`${nm}: ${x}`, x))); if (c.size[k] && !L.includes(c.size[k])) el.add(new Option(`${nm}: ${c.size[k]}`, c.size[k])); el.value = c.size[k] || ''; };
+    fill('rhH', 'height', 'Height'); fill('rhCls', 'cls', 'Class'); fill('rhClamp', 'clamp', 'Clamp');
+    const T = rhTargets(recs, links(), fibers(), c), by = new Map(); recs.forEach((p) => { if (T.has(p.id)) { const k = rhKind(p); by.set(k, (by.get(k) || 0) + 1); } });
+    const parts = [...by].map(([k, n]) => `${k === 'elec' ? 'electric' : markShort(k)} ${n}`).join(', ');
+    set(T.size ? `On \u00b7 ${T.size} pole${T.size === 1 ? '' : 's'} (${parts}) \u00b7 ${c.d} m beside` : 'On \u00b7 no other owner\u2019s pole on the cable yet');
+    $('rhSay').textContent = `The Drawing shows either plan (its switch at the top). Export \u203a Plan drawing makes both (Both plans: one PDF, the RTA plan first, or each its own); the material list has three BOQs: the RTA plan\u2019s, the proposed poles plan\u2019s and all items.`;
+  }
+  $('rhOn').addEventListener('change', () => rhSave({ on: $('rhOn').checked }));
+  $('rhOwners').addEventListener('click', (e) => { const b = e.target.closest('.chip'); const c = rhCfg(); if (!b || b.disabled || !c) return; const t = new Set(c.tel); if (t.has(b.dataset.k)) t.delete(b.dataset.k); else t.add(b.dataset.k); rhSave({ tel: [...t] }); });
+  $('rhD').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) rhSave({ d: +b.dataset.v }); });
+  [['rhH', 'height'], ['rhCls', 'cls'], ['rhClamp', 'clamp']].forEach(([id, k]) => $(id).addEventListener('change', () => { const r = pmeta().rtaHard || {}, sz = { ...(r.size || {}) }; if ($(id).value) sz[k] = $(id).value; else delete sz[k]; rhSave({ size: sz }); }));
+  /** Export › Plan drawing › Both plans (the strategy on): one PDF (the RTA plan first) or each plan its own; kept on this phone (S.exp.rtaPlans). */
+  function rhXRender() {
+    const row = $('dxfPlansRow'); if (!row) return; const on = !!rhCfg() && dxfMode() === 'tpl' && drawOn() && !isAcc(); row.hidden = !on; if (!on) return;
+    const v = S.exp.rtaPlans === 'two' ? 'two' : 'one';
+    $('dxfPlans').querySelectorAll('.chip').forEach((b) => { const k = b.dataset.v === v; b.setAttribute('aria-checked', String(k)); b.tabIndex = k ? 0 : -1; });
+    $('dxfPlansHint').textContent = v === 'one' ? 'The RTA plan\u2019s sheets, then the proposed poles plan\u2019s, in one PDF; the AutoCAD files of both side by side. Each title block says which plan.' : 'Each plan its own PDF, and its AutoCAD file and pictures in its own folder: one for the request to attach, one for the pole permits.';
+  }
+  $('dxfPlans').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; S.exp.rtaPlans = b.dataset.v === 'two' ? 'two' : 'one'; persist(); rhXRender(); LOG.info('export.rta.choice', { v: S.exp.rtaPlans }); });
+  /* The Drawing: the plan shown (its switch at the top: RTA plan, Proposed poles), drawn with plan (b) in place when it is the proposed poles' (openDrawing,
+     its numbers, the plan preview); the proposed poles plan is looked at only: Edit and Edit route go back to the RTA plan (the proposed poles follow
+     it). A pole's proposed pole (its distance, its side, put in or left out) on the information line, when the pole is tapped (either plan). */
+  const rhShow = new Map(); // project → 'b' while the Drawing shows the proposed poles plan
+  const rhShowK = () => (rhCfg() && rhShow.get(S.project) === 'b' ? 'b' : 'a');
+  const rhDrw = (fn) => (drw && drw.plan === 'b' ? inPlanB(fn) : fn());
+  function rhSwRender() {
+    const sw = $('drawPlanSw'); if (!sw) return; sw.hidden = !drw || !rhCfg(); if (sw.hidden) return;
+    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === (drw.plan || 'a'))));
+  }
+  function drwPlanAB(k, again) {
+    if (!drw) return; const k2 = k === 'b' && rhCfg() ? 'b' : 'a'; if (!again && (drw.plan || 'a') === k2) return;
+    const sel = drw.sel; rhShow.set(S.project, k2);
+    if (k2 === 'b') { if (drwEd) drwEditSet(false); if (drw && drw.mode === 'edit') drwModeSet('view', 'plan'); }
+    drwPhStop(); openDrawing(true, drw && drw.view); if (sel != null && drw && drwEdById(sel)) drwPtTap(sel, null);
+    LOG.info('draw.rta', { plan: k2, again: !!again });
+  }
+  $('drawPlanSw').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) drwPlanAB(b.dataset.v); });
+  /** A pole tapped on the Drawing, with the strategy: its proposed pole (plan (b)'s) on the information line: its distance and side, closer, further,
+      the other side; another owner's pole: put in or left out. */
+  function rhInfo(p, info) {
+    const c = rhCfg(); if (!c || !drw || !p) return;
+    const own = p.rtaOf != null ? points.find((x) => String(x.id) === String(p.rtaOf)) : p, k = rhKind(own); if (!own || !k) return;
+    const id0 = String(own.id), P = c.pole[id0] || {}, on = k === 'elec' || P.on || (c.tel.includes(k) && !P.off) ? rhOnCable(projPoints(), links(), fibers()).has(id0) : false;
+    const box = document.createElement('span'); box.className = 'rhinfo';
+    const btn = (t, f, lbl) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = t; if (lbl) { b.setAttribute('aria-label', lbl); b.title = lbl; } b.addEventListener('click', (e) => { e.stopPropagation(); f(); }); box.appendChild(b); };
+    if (on) {
+      const d = Number.isFinite(+P.d) && +P.d > 0 ? Math.min(RH_DMAX, +P.d) : c.d;
+      info.append(` \u00b7 ${p.rtaOf != null ? `proposed pole beside ${own.poleId || '(no ID)'}` : 'its proposed pole (Proposed poles plan)'}: ${d} m ${P.back ? 'behind' : 'ahead'} along the cable`);
+      btn('\u2212', () => rhSave(null, { [id0]: { d: Math.max(0.5, d - 0.5) } }), 'Closer to its pole (0.5 m)'); btn('+', () => rhSave(null, { [id0]: { d: Math.min(RH_DMAX, d + 0.5) } }), 'Further from its pole (0.5 m)');
+      btn('Other side', () => rhSave(null, { [id0]: { back: !P.back } }), 'The other way along the cable');
+      if (k !== 'elec') btn('No proposed pole', () => rhSave(null, { [id0]: { on: null, off: c.tel.includes(k) || null } }), 'Its RTA only');
+    } else if (rhOnCable(projPoints(), links(), fibers()).has(id0)) btn('Proposed pole beside it', () => rhSave(null, { [id0]: { on: true, off: null } }), 'Plan a proposed pole beside this pole too');
+    if (box.childNodes.length) info.appendChild(box);
+  }
+
   /** Hide (on) or show again (off) records: saved at once (Show in exports, in the record, takes a Hide back). Returns how many changed. */
   async function xHideSet(ids, on) {
     let n = 0; const now = new Date().toISOString();
@@ -14724,7 +14965,7 @@
   function uniqueNames(pts) {
     const used = {}, out = {};
     for (const p of pts) {
-      let base = C.safeName(p.poleId), n = base, k = 2;
+      let base = C.safeName(p.rtaName || p.poleId), n = base, k = 2; // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       while (used[n.toLowerCase()]) n = `${base}_${k++}`;
       used[n.toLowerCase()] = 1; out[p.id] = n;
     }
@@ -15029,6 +15270,7 @@
     renderDxfMarks(); // v2.40 (v2.42.28: the card in both kinds of DXF)
     if (!$('drwStyle').hidden) renderPlanSet(); // (beta 6.7, UX step 4: Plan style)
     dxfOutRender(); // beta 6.7 (UX step 3 fixes): You get follows What to make (the AutoCAD ZIP or the One PDF)
+    rhXRender(); // ((beta 7.24, RTA strategy) Both plans: one PDF or each its own)
   }
   $('dxfMode').addEventListener('change', () => { S.exp.dxfMode = $('dxfMode').value; persist(); renderDxfTpl(); });
   /* v2.40: which points of the plan get their photo or number. v2.41: by group: the electric poles together (concrete, wood, steel),
@@ -15152,12 +15394,13 @@
     const cfg = numCfg(), n0 = pmeta().nums || {}, key = cfg.mode, store = cfg.keep ? { ...(n0[key] || {}) } : {};
     const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? markKey(p) || '_' : '*'), top = new Map(), out = new Map();
     Object.values(store).forEach((e) => { if (e && e.g != null) top.set(e.g, Math.max(top.get(e.g) || 0, +e.n || 0)); });
+    if (planB) pts.forEach((p) => { const e = p.rtaOf != null && store[p.rtaOf]; if (e && e.g === grp(p) && !store[p.id]) store[p.id] = { ...e }; }); // ((beta 7.24, RTA strategy) the proposed poles plan: a proposed pole its pole's number (its group's); kept with nothing)
     numOrder(pts, R).forEach((id) => {
       const g = grp(by.get(id)), e = store[id];
       if (e && e.g === g) { out.set(id, +e.n); return; } // given before (a point now another owner's takes the next number of its new group)
       const n = (top.get(g) || 0) + 1; top.set(g, n); store[id] = { n, g }; out.set(id, n);
     });
-    if (S.project && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
+    if (S.project && !planB && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
     return out;
   }
   function renderNums() {
@@ -16758,7 +17001,10 @@
     const one = !!(o && o.one), prev = !!(o && o.preview), say = prev ? () => {} : busy; // (beta 4.6: One PDF: only the plan's sheets are made, of the drawing the Drawing shows)
     const TPLK = await tplLookOf(), CELL = TPLK && TPLK.sheet && +TPLK.sheet.cell > 0 ? +TPLK.sheet.cell : 440; // ((beta 7.15, Client templates) a client's plan sheet: its cell at 1:1100 on its paper; (stage 11, templates) the template's look: the testing one's, else the published one's)
     const proj = S.project, m = pmeta(), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
-    const LOCK = await planLockOf(proj).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows)
+    const LOCK = o && o.plan === 'b' ? null : await planLockOf(proj).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows) ((beta 7.24, RTA strategy) the proposed poles' plan laid out by itself: the places kept are the RTA plan's)
+    // ((beta 7.24, RTA strategy) o.plan 'b': the proposed poles' plan: plan (b) in place for everything below that reads the records and the route,
+    // up to the first wait (planBOut there; queued too, should anything stop it before)
+    const PB = o && o.plan === 'b' ? planBIn() : null; if (PB) { queueMicrotask(() => planBOut(PB)); pts = planBPts(pts); }
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
@@ -16803,6 +17049,7 @@
     const south = rows.some((r) => r.lat < 0), locs = window.GeDxfTpl.locations(rows, spans), nLoc = locs.length;
     const llBox = (b, m) => { const c = [[b[0] - m, b[1] - m], [b[2] + m, b[1] - m], [b[0] - m, b[3] + m], [b[2] + m, b[3] + m]].map(([E, N]) => C.utmInverse(E, N, zone, south)); return [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]; };
     const XJ = xcJob(proj, zone), xFar = locs.map((l, k) => (XJ ? xcFarBox(locs, k, XJ) : null)); // ((stage 11, existing cable) the existing cables on this plan (Plan style › Cables): job.xcab; the roads got too where they run far out of a place, apart)
+    if (PB && o && o.areas) planBOut(PB); // ((beta 7.24, RTA strategy))
     if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]).concat(xFar.filter(Boolean).map((b) => [llBox(b, 300), llBox(b, 0)])); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
     const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p) && !postOf(p)); // ((beta 7.22, entrance post) a post is not a pole: no RTA, no GT pole, not a proposed pole)
     const own = (p) => String((p.boq && p.boq.owner) || '').toUpperCase(), gt = isGlobePole; // (beta 6.6: Globe's own poles, as the numbers' colours: its type, or Globe as owner)
@@ -16863,6 +17110,7 @@
         CLIENT: sfGet(SF, /client|customer/i) || tplClientNow() || '', SHEET_TITLE: { ...Object.fromEntries(Object.keys(km).map((n) => [n, 'KEY MAP'])), '*': 'ROUTE PLAN' }, PLAN_KIND: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN',
         COORDINATES: at ? `${dms(at.lat, 'N', 'S')} ${dms(at.lon, 'E', 'W')}` : '', ...(S.exp.dxfLabels !== 'tidy' ? { SCALE: { ...km, ...vm, '*': '1 : 1,100 METERS' } } : {}) }); // (the key map's scale: dxftpl's; Tidy's finer sheets: dxftpl's)
     }
+    if (o && RH_WORD[o.plan]) rhTitles(values, o.plan, !!TPLK); // ((beta 7.24, RTA strategy) the title blocks say which plan)
     /* beta 6.0: the PMI's quantities item by item, each where it is, for the BOQ table of each GEO sheet (dxftpl adds them up by grid
        cell): a span's length where its length is written on the plan (each run when the PMI counts the runs), a loop at its point, a
        pole by its kind, a new ODF's fibers, a new closure; the same rules as the PMI table above, so the sheets add up to it. */
@@ -16906,6 +17154,7 @@
     if (tools.cloStyle === 'bubble' || Object.values(tools.style || {}).some((x) => x && x.callout === 'bubble') || ((tools.styleKind || {}).closurelabel || {}).callout === 'bubble')
       pts.forEach((p, i) => { if (!(p.closure || p.closureId || elemOf(p) === 'Closure' || boxClo(p)) || !rows[i] || String(rows[i].id) !== String(p.id)) return; const c = String((p.boq || {}).clo || '').split('+').map((x) => x.trim().toUpperCase()).filter((x) => /^\d+C$/.test(x)).sort((x, y) => parseInt(y, 10) - parseInt(x, 10))[0]; if (c) rows[i].cloSize = c; });
     // (what follows waits for the phone: the roads, the photos, the vicinity pictures, the logo)
+    if (PB) planBOut(PB); // ((beta 7.24, RTA strategy) the project's own records and route back: what follows reads what was worked out above)
     let roads = [], pois = [], roadsNote = 'roads not added (Options: untick to leave them out)'; const keptAt = [];
     if ($('dxfRoads').checked) {
       const notes = [], seenR = new Set(), seenP = new Set();
@@ -16994,7 +17243,7 @@
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols(PS.pole), spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
-    return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };
+    return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -17004,30 +17253,37 @@
     await xcAskPlan(S.project); // (stage 11, existing cable) a project with existing cables drawn: on the plan or not, asked once
     busy('Preparing the plan drawing…');
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
-    const { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many, rtaC, rtaN, boxLoopN, jobOf } = await planJob(pts, { one }), outs = [];
+    const RH = rhCfg() ? (S.exp.rtaPlans === 'two' ? 'two' : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans))
+    const { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf } = await planJob(pts, { one, ...(RH ? { plan: 'a' } : {}) }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
-    for (let k = 0; k < SETS.length; k++) { // v2.41: one DXF for each drawing of the export
-      const st = SETS[k];
-      busy(many ? `Drawing the plan on the template (${k + 1} of ${SETS.length})…` : 'Drawing the plan on the template…', k / SETS.length);
+    // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
+    // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
+    if (RH) busy('Preparing the proposed poles plan…');
+    const JB = RH ? await planJob(pts, { one, plan: 'b' }) : null, RHF = JB ? (RH === 'two' ? { add: JB.files, ren: new Map() } : rhFiles(files, JB.files)) : null, RHD = { a: RH === 'two' ? 'RTA_PLAN/' : '', b: RH === 'two' ? 'PROPOSED_POLES_PLAN/' : '' };
+    const PLANS = [{ k: RH ? 'a' : '', SETS, jobOf, many: many0, tag: RH ? '_RTA_PLAN' : '' }, ...(JB ? [{ k: 'b', SETS: JB.SETS, jobOf: JB.jobOf, many: JB.many, tag: '_PROPOSED_POLES_PLAN', ren: RHF.ren }] : [])];
+    for (const PL of PLANS) for (let k = 0; k < PL.SETS.length; k++) { // v2.41: one DXF for each drawing of the export ((beta 7.24, RTA strategy) of each plan)
+      const st = PL.SETS[k], mn = PL.many;
+      busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}${mn ? `Drawing the plan on the template (${k + 1} of ${PL.SETS.length})…` : 'Drawing the plan on the template…'}`, k / PL.SETS.length);
       await sleep(30);
-      const job = jobOf(st), out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
-      outs.push({ st, out, file: many ? `${name}_${st.tag}.dxf` : `${name}.dxf`, nPh: Object.keys(job.photos).length });
+      const job = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); const out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
+      outs.push({ st, out, file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
       for (const x of out.report.riserDetails || []) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
       LOG.info('export.plan', { set: st.id, sheets: out.report.sheets.length, roads: out.report.counts.roads, blanks: out.report.blanks.length, mb: +(out.text.length / 1048576).toFixed(2), notes: (out.report.notes || []).length, far: out.report.frame ? out.report.frame.far : null });
     }
+    const many = outs.length > 1; // ((beta 7.24, RTA strategy) the DXFs of both plans: as several drawings)
     // v2.42.9: the sheets as a PDF too (drawn by the app from each DXF), when ticked on the DXF card: for printing, or when the DXF
     // does not open as it should
     const pdfFiles = [];
     if (S.exp.dxfPdf || one) {
       try {
         if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
-        const images = {};
-        for (const f of files) { if (/\.jpe?g$/i.test(f.name)) images[f.name] = f.data; else if (/\.png$/i.test(f.name)) { const j = await pngToJpeg(f.data); if (j) images[f.name] = j; } }
+        const imgOf = async (list) => { const images = {}; for (const f of list) { if (/\.jpe?g$/i.test(f.name)) images[f.name] = f.data; else if (/\.png$/i.test(f.name)) { const j = await pngToJpeg(f.data); if (j) images[f.name] = j; } } return images; };
+        const images = await imgOf(RHF && RH === 'one' ? files.concat(RHF.add) : files), imagesB = RH === 'two' ? await imgOf(JB.files) : images; // ((beta 7.24, RTA strategy) each plan's pictures)
         const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
         for (let k = 0; k < outs.length; k++) {
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
-          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
-          pdfFiles.push({ name: outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf'), data: pdf });
+          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images: outs[k].plan === 'b' ? imagesB : images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
+          pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
           LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
         }
       } catch (e) { LOG.warn('export.planpdf', errInfo(e)); pdfFiles.length = 0; toast(one ? 'The plan’s sheets could not be made as a PDF: the One PDF has the other plans only' : 'The PDF of the sheets could not be made: the DXF is in the ZIP', 5000); }
@@ -17040,10 +17296,14 @@
       try { busy('The CEF plans…'); (await cefHooks.planFiles(S.project, one ? (n) => /_CEF\.pdf$/i.test(n) : null)).forEach((f) => cefFiles.push(f)); LOG.info('export.plancef', { files: cefFiles.length, one }); } // (the One PDF: each plan's PDF only)
       catch (e) { LOG.warn('export.plancef', errInfo(e)); cefFiles.length = 0; toast(one ? 'The CEF plans could not be made: the One PDF has the other plans only' : 'The CEF plans could not be added: the plan is in the ZIP', 5000); }
     }
-    if (one) { if (splHooks.onePdf) await splHooks.onePdf(pdfFiles, cefFiles); return; } // beta 4.6: the plan's sheets, the CEF plans, the splicing details in one PDF (no DXF, no ZIP)
+    if (one) { if (splHooks.onePdf) { if (RH === 'two') await rhOnePdfTwo(pdfFiles, cefFiles); else await splHooks.onePdf(pdfFiles, cefFiles); } return; } // beta 4.6: the plan's sheets, the CEF plans, the splicing details in one PDF (no DXF, no ZIP) ((beta 7.24, RTA strategy) both plans' sheets, the RTA plan's first; or each plan its own PDF)
+    if (RH === 'one' && pdfFiles.length > 1) { // ((beta 7.24, RTA strategy) both plans' sheets in one PDF, the RTA plan's first, a bookmark for each
+      try { const { bytes } = await onePdfMerge(pdfFiles.map((f) => ({ kind: 'plan', label: f.label || 'Plan', data: f.data }))); pdfFiles.splice(0, pdfFiles.length, { name: `${name}_SHEETS.pdf`, data: bytes, both: true }); }
+      catch (e) { LOG.warn('export.rta.pdf', errInfo(e)); toast('Both plans could not be put in one PDF: each plan has its own in the ZIP', 5000); }
+    }
     const rp = outs[0].out.report;
     // v2.40: the numbers on the plan, for the README (and an RTA application): number, ID, pole type, position
-    const markLinesOf = (MK) => MK.map(([n, id]) => { const p = byPt.get(id) || {}; return `  ${n}  ${p.poleId || '(no ID)'}  ${elemOf(p) === 'Pole' ? p.poleType || 'pole' : elemOf(p)}  ${(+p.lat).toFixed(6)}, ${(+p.lon).toFixed(6)}`; });
+    const markLinesOf = (MK, BP) => MK.map(([n, id]) => { const p = (BP || byPt).get(id) || {}; /* ((beta 7.24, RTA strategy) BP: the proposed poles plan's points) */ return `  ${n}  ${p.poleId || '(no ID)'}  ${elemOf(p) === 'Pole' ? p.poleType || 'pole' : elemOf(p)}  ${(+p.lat).toFixed(6)}, ${(+p.lon).toFixed(6)}`; });
     const besideOf = (o) => { const MK = o.out.report.marks || [], n = MK.length; return `${o.st.mode === 'num' ? 'their number only (no photos)' : o.st.mode === 'both' ? `their number beside the point and their photo near it (${o.out.report.marks.filter((x) => x[2] === 'photo+number').length} of ${n} with a photo; a photo with no free place on the plan is left out)` : `their photo (${o.nPh} of ${n}; a point without a photo shows its number)`}${o.st.mode !== 'num' && o.nPh && o.out.report.photoSize ? `; the photos ${o.out.report.photoSize} m on their long side on this plan (${mmOf(o.out.report.photoSize)} mm)${GEO ? `, each stamped at its foot with the geotag photo stamp (Export › Photos with their locations: ${S.exp.stampFields.length ? S.exp.stampFields.map((f) => STAMP_FIELD[f] || f).join(', ') : 'no field picked: no stamp'})` : PST === 'off' ? '' : `, each stamped at its foot with its lat, long${PST === 'addr' ? ` and the road pack's address (road, barangay, city; ${LOC.size ? `found for ${LOC.size} of ${withPh.length}` : 'no road pack covers them: the lat, long only'})` : ''}`}` : ''}, for ${o.st.what}: ${n} numbered ${n ? Math.min(...MK.map((m) => +m[0] || 0)) : 1} to ${n ? Math.max(...MK.map((m) => +m[0] || 0)) : n} along the route${MK.length && Math.max(...MK.map((m) => +m[0] || 0)) - Math.min(...MK.map((m) => +m[0] || 0)) + 1 > n ? ' (a tower or site has no number circle on the GEO sheets: beta 7.3)' : ''}`; };
     const setFirst = files.length ? 'UNZIP EVERYTHING INTO ONE FOLDER, then open the plan by double-clicking the DXF in that folder: the pictures (pole photos, vicinity map) are linked by file name and must stay next to the DXF. Do not drag the DXF into an open drawing (it becomes a block there and its pictures are looked for next to that other drawing).'
         + ' If the photos still show as empty frames (AutoCAD 2021 or 2022): type -IMAGE, press Enter, type R, press Enter, then press Enter again; every picture is loaded from the DXF\'s folder. Save the plan as a DWG (File > Save As) to keep them.'
@@ -17054,6 +17314,7 @@
     if (pdfFiles.length) head.push(`${pdfFiles.map((f) => f.name).join(', ')}: the sheets as a PDF (A3), drawn by G-eSAA from the DXF for printing (texts in Helvetica, pattern hatches left out; AutoCAD's own plot is the reference).`); // v2.42.9
     { const N = notesOf(m), nt = N.filter((n) => n.kind !== 'photo').length, np = N.length - nt; if (N.length) head.push(`Added on the Drawing: ${[nt ? `${nt} text${nt === 1 ? '' : 's'} (layer G-ESAA NOTES)` : '', np ? `${np} photo${np === 1 ? '' : 's'} (NOTE_….jpg next to the DXF)` : ''].filter(Boolean).join(' and ')}, not from a record.`); } // ((beta 7.12, Drawing edit) the notes)
     if (cefFiles.length) { const D = [...new Set(cefFiles.map((f) => f.name.split('/')[0]))]; head.push(`${D.join(', ')}: the CEF plan of ${D.length === 1 ? 'the tower site' : 'each tower site'} (its sheets as a PDF on A3 and as a DXF, the map DXF, the KML, its photos and its sketch), as the CEF plan's own Export makes ${D.length === 1 ? 'it' : 'them'}.`); } // beta 4.1
+    if (JB) head.push(...rhReadme(JB, byPt, RH, name)); // ((beta 7.24, RTA strategy) the two plans, and where each proposed pole goes)
     head.splice(0, head.length, ...head.filter(Boolean));
     const readme = [...head,
       `Clamp types: ${showCT ? 'on the plan, before the clamp size (e.g. CA 8-10, 2A 10-12)' : 'left off the plan (the clamp size only); they are in the BOQ, the KMZ and the CSV'}.`,
@@ -17110,12 +17371,12 @@
           ...(cnt('existingArms') ? [`Existing extension arms and 10-pin alley arms on the poles (${cnt('existingArms')}): the template's model of that arm, as a new one, in blue, with its name.`] : []),
           ...(cl ? [`Proposed closures (${cl}): PROPOSED CLOSURE and the closure's ID in red, with a red arrow to the pentagon.`] : []),
           `Landmarks (Plan style \u203a Landmarks): icons ${PS.crowd.icons ? 'on' : 'off'}, names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[PS.crowd.marks]}.`]; })(),
-      ...outs.flatMap((o) => { const MK = o.out.report.marks || []; return MK.length ? [`Numbers on the plan${many ? ` in ${o.file}` : ''} (${MK.length}${o.st.no.size ? `: ${o.st.what}` : ''}): number, ID, type, latitude, longitude`, ...markLinesOf(MK), ''] : []; }), exporterText()].join('\r\n');
+      ...outs.flatMap((o) => { const MK = o.out.report.marks || []; return MK.length ? [`Numbers on the plan${many ? ` in ${o.file}` : ''} (${MK.length}${o.st.no.size ? `: ${o.st.what}` : ''}): number, ID, type, latitude, longitude`, ...markLinesOf(MK, o.plan === 'b' ? JB.byPt : null), ''] : []; }), exporterText()].join('\r\n');
     busy(false);
     { const RR = dxfRows(), rowOf = (o) => RR[(+String(o.st.id).replace(/\D/g, '') || 1) - 1]; // v2.42.28: the ZIP in plain words
-      resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', o.file, `${many && r ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, 'The sheets on A3, to print']), ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
-        ...(files.length ? [['JPG', `${files.length} picture${files.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
-    offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: o.file, data: o.out.text })), ...files, ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), `${name}${!/_TEST$/.test(name) && cefFiles.length ? tplTestTag('cef') : ''}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) its CEF plans on the testing CEF template: _TEST too)
+      resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', `${o.dir || ''}${o.file}`, `${o.plan ? `${RH_NAME[o.plan]}. ` : ''}${many && r && PLANS.find((x) => x.k === (o.plan || '')).many ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, f.both ? 'Both plans\u2019 sheets on A3, the RTA plan first, to print' : f.plan ? `${f.label}: its sheets on A3, to print` : 'The sheets on A3, to print']), /* ((beta 7.24, RTA strategy) each plan's) */ ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
+        ...(files.length ? [['JPG', `${files.length + (RHF ? RHF.add.length : 0)} picture${files.length === 1 && !(RHF && RHF.add.length) ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
+    offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: `${o.dir || ''}${o.file}`, data: o.out.text })), ...(RH ? files.map((f) => ({ ...f, name: `${RHD.a}${f.name}` })).concat(RHF.add.map((f) => ({ ...f, name: `${RHD.b}${f.name}` }))) : files), ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), /* ((beta 7.24, RTA strategy) both plans: each in its folder, or side by side) */ `${name}${!/_TEST$/.test(name) && cefFiles.length ? tplTestTag('cef') : ''}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) its CEF plans on the testing CEF template: _TEST too)
     { const A = routeAdvice(R), o0 = outs[0], MK0 = o0.out.report.marks || [];
       toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}`, noPack.length ? 9000 : 5000); }
   }
@@ -17249,7 +17510,7 @@
     const groups = new Map(), missing = { pole: 0, ODF: 0, closure: 0 }, fb = fill || ((p) => p.boq), L0 = pts.some(isJn) ? effLinks() : null;
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     pts.forEach((p) => {
-      const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : '', stn = boqStNorm(p.status);
+      const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
         /* (beta 7.22, entrance post) a riser on a concrete service entrance post: not a new Globe pole; the post itself when proposed, the G.I. pipes on it when proposed
            (each pipe its length: as the riser's G.I. pipe and U-guard are counted in the CEF table; a post with built-in conduits has none of its own to count) */
@@ -17443,7 +17704,9 @@
   }
   async function exportBoq() {
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
-    const R = window.PoleReports, st = R.STYLES, plan = await planFor(), T = boqTable(pts, plan);
+    const R = window.PoleReports, st = R.STYLES, plan = await planFor();
+    if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
+    const T = boqTable(pts, plan);
     const head = [[{ v: `${T.title.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, fmtTime(new Date().toISOString())], [{ v: 'Records', s: st.label }, pts.length], []];
     const sh = boqSheet(pts, st, plan);
     const parts = R.buildXlsxParts([{ ...sh, rows: head.concat(sh.rows), freezeRow: head.length + 1 }, qtySheet(pts, st), exporterSheet(st)]); // v2.29: + the survey quantities
@@ -25631,13 +25894,13 @@
     return { bytes: await out.save(), said };
   }
   /** The One PDF from the parts exportPlanDxf made (the plan's sheets, the CEF plans' PDFs) and the splicing details, offered in the result box. */
-  async function onePdfFinish(pdfFiles, cefFiles) {
+  async function onePdfFinish(pdfFiles, cefFiles, o) { // ((beta 7.24, RTA strategy) o: { suffix: after the project's name in the file's, noSpl: no splicing details })
     const name = S.project, parts = [], skip = oneSkip || {}, PL = cefPlans(name);
-    pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: 'Plan', data: f.data }));
+    pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: f.label || 'Plan', data: f.data })); // ((beta 7.24, RTA strategy) a plan's own: RTA plan, Proposed poles plan)
     cefFiles.forEach((f, i) => { const p = cefFiles.length === PL.length && points.find((x) => x.id === PL[i].pin), dir = f.name.split('/')[0].replace(/^CEF_PLAN_/, '').replace(/_+/g, ' ');
       parts.push({ kind: 'cef', label: `CEF plan · ${(p && recName(p)) || dir}`, data: f.data }); });
     let sp = null;
-    if (splCables(name) && spliceStarted(name)) {
+    if (splCables(name) && spliceStarted(name) && !(o && o.noSpl)) {
       try { busy('The splicing details…'); await sleep(20); sp = await splicePdf(name, true); parts.push({ kind: 'spl', label: 'Splicing details', data: sp.bytes }); }
       catch (e) { LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
     }
@@ -25652,7 +25915,7 @@
       ...(skip.cef && skip.cef.length ? [[splIcon('i-cef'), 'CEF plan', `Not made yet for ${andList(skip.cef)}: not in this PDF`, true]] : []), // (also when another site's plan is in it)
       ...(skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
     LOG.info('export.one', { parts: said.map((x) => `${x.kind}:${x.pages}`).join(','), mb: +(bytes.length / 1048576).toFixed(2) });
-    offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}_${tag}${has('plan') || has('cef') ? tplTestTag(...(has('plan') ? ['geo'] : []), ...(has('cef') ? ['cef'] : [])) : ''}.pdf`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) on a testing template: _TEST)
+    offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}${(o && o.suffix) || ''}_${tag}${has('plan') || has('cef') ? tplTestTag(...(has('plan') ? ['geo'] : []), ...(has('cef') ? ['cef'] : [])) : ''}.pdf`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) on a testing template: _TEST)
     toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}`, 5000);
   }
   splHooks.onePdf = (pdfFiles, cefFiles) => onePdfFinish(pdfFiles, cefFiles);
@@ -25849,6 +26112,10 @@
   window.__polecam.drwJobTools = () => (drw && drw.ph ? JSON.parse(JSON.stringify(drw.ph.tools || null)) : null);
   /** ((beta 7.20, Drawing) tests) The preview's quick job (the last job with the Drawing's edits now, drwJobQuick) against the job planJob makes now: the same? (and whether the
    *  records and settings are as the last job's: key). The lifted items' look now (each: hidden, faded, its text drawn at once). */
+  /* (beta 7.24, RTA strategy) for the tests: the choice, plan (b) as the app makes it (its points, links, RUNs, its route's spans), the Drawing's plan shown */
+  window.__polecam.rta = { cfg: () => rhCfg(), save: (patch, pole) => rhSave(patch, pole), show: (k) => drwPlanAB(k), shown: () => (drw ? drw.plan || 'a' : null),
+    planB: () => inPlanB(() => { const R = routeModel(); return JSON.parse(JSON.stringify({ points: projPoints(), links: links(), fibers: fibers(), spans: R.spans.map((x) => ({ ia: x.ia, ib: x.ib, len: x.len, cable: x.cable })), nums: Object.fromEntries([...poleNums(projPoints(), R).entries()]), inB: !!planB })); }),
+    drawn: () => (drw ? drw.items.map((it) => ({ id: String(it.p.id), poleId: it.p.poleId || '', status: it.p.status || '', rtaOf: it.p.rtaOf != null ? String(it.p.rtaOf) : null, xy: it.xy })) : null), tap: (id) => drwPtTap(id, null) };
   window.__polecam.drwJobCheck = async () => { const C = drwJobC; if (!C || !drw) return null; const q = drwJobQuick(C), J = await planJob(projPoints(), { preview: true }), f = J.jobOf(J.SETS[0]), js = (x) => JSON.stringify({ ...x, date: 0 });
     return { quick: !!q, same: !!q && js(q) === js(f), key: C.key === drwJobKey(C.proj), diff: q ? Object.keys({ ...q, ...f }).filter((k) => JSON.stringify(q[k]) !== JSON.stringify(f[k])) : null }; };
   window.__polecam.drwLift = () => { const P = drw && drw.ph, PL = P && P.plan; if (!PL || !PL.lifted) return {}; return Object.fromEntries([...PL.lifted].map(([i, L]) => [P.mv[i] ? P.mv[i].id : i, { hide: !!(L.xf && L.xf.hide), ghost: !!(L.xf && L.xf.ghost), lines: L.xf && L.xf.lines ? L.xf.lines.slice() : null, off: L.off.slice() }])); };
