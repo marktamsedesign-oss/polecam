@@ -1,5 +1,5 @@
 /* ---------- isometric view (30 degree axes): one 3D scene, hidden lines removed ---------- */
-const { VD, proj, dot3, k3, v3, newell, Scene, clipConvex, prismFaces, prism, tube, frustum, breakMark, elbow2, CLO, domeClosure, loft, riserKit } = GeCefIso;      /* (beta 7.19, riser detail) the 3D scene, its building blocks, the riser kit, the bend under it and the closure: in 20_isokit.js, shared with the As-plan's riser detail */
+const { VD, proj, dot3, k3, v3, newell, Scene, clipConvex, prismFaces, prism, tube, frustum, breakMark, elbow2, CLO, domeClosure, loft, riserKit, postKit } = GeCefIso;      /* (beta 7.19, riser detail) the 3D scene, its building blocks, the riser kit, the bend under it and the closure: in 20_isokit.js, shared with the As-plan's riser detail */
 /* a flat bar on a tower face, drawn as its two edges */
 function bar(sc, a, b, nrm, w, lay) { const o = v3.mul(v3.unit(v3.cross(v3.sub(b, a), nrm)), w / 2); sc.line(v3.add(a, o), v3.add(b, o), lay); sc.line(v3.sub(a, o), v3.sub(b, o), lay); }
 /* points and outlines on the side of a box-shaped element: F front (its own -y), B back, R right (+x), L left */
@@ -522,6 +522,14 @@ function isoEl(S, el, sc, A, rg, X) {
     case 'exit': { const x = rg.exits.find(q => q.el === el.id); const er = x ? null : exitRun(S, el), at = x ? x.at : c, uu = x ? x.u : er ? er.u : rot2(1, 0, rot), nc = exitBare(el); fp = rectAt(exitMid(at, uu), w, d, rot); exitStub(sc, at, z0, h, fp, lay, hid, uu, x ? x.dp : er ? er.dp : depthAt(S, c) - STD.hdpe / 2, x ? x.R : 0, x || er ? 0 : 0.35, nc);
       if (nc) fp = rectAt(exitMid(at, uu), 2 * STD.hdpe + 0.04, STD.hdpe + 0.04, Math.atan2(uu[1], uu[0]) / D2R); break; }      /* (beta 7.16, CEF drawing) conduits only: its name goes to the two pipes */
     case 'epole': case 'rpole': {
+      if (postOf(el)) {      /* (beta 7.22, entrance post) a concrete service entrance post: square, its own size; its G.I. pipes or built-in conduits' mouths (postKit; with a new
+        riser they are drawn with it, below); its foot 1 m in the ground, dashed */
+        const rr = rg.risers.find(q => q.pole === el), u = rr ? rr.s || rr.u : pipeSide(S, el), pw = postW(el), k = postOf(el), ang = Math.atan2(u[1], u[0]) / D2R, PQ = rectAt(c, pw, pw, ang);
+        const ph = Math.max(postH(el), rr ? rr.z1 - z0 + 1.15 : 0);      /* (as tall as the closure on it, at least) */
+        if (rr) prism(sc, PQ, z0, z0 + ph, lay); else postKit(sc, c, u, z0, { w: pw, h: ph, kind: k === 'C' ? 'conduit' : 'pipe', n: postN(el), r: PGR, top: postParts(z0, z0 + Math.max(1.5, num(S.route.aerialH, STD.msg)) - CLOZ, el).giTop - z0 }, lay, lay);
+        if (z0 < 0.01 && !FLAT) { const zb = z0 - POST.dn; sc.poly(PQ.map(q => [q[0], q[1], zb]), hid, 1); for (const q of PQ) sc.line([q[0], q[1], z0], [q[0], q[1], zb], hid); }
+        fp = PQ; top = z0 + ph; az = z0 + Math.min(ph * 0.45, 4); hp = [el.x, el.y, z0 + ph]; break;
+      }
       const r = Math.max(w / 2, 0.1), pr = z => poleR(el, z - z0), onG = z0 < 0.01, enc = encOf(rg, el), ep = enc === 'P' ? (X && X.ref ? 'dt' : 'pp') : lay, eh = enc === 'P' ? (X && X.ref ? 'dt' : 'hp') : hid;      /* (beta 7.16, CEF drawing) the encasement of a new riser is proposed, the pole existing or not */
       if (enc) {
         const EP = sqr(c, Math.max(STD.encW, w + 0.16) / 2, rot);
@@ -580,7 +588,7 @@ function isoEl(S, el, sc, A, rg, X) {
   /* what the label needs: where the element stands, and the space it fills */
   const pts = fp.map(q => [q[0], q[1], z0]).concat(extra.length ? extra : fp.map(q => [q[0], q[1], top]));
   if (isPole(el) && (rg.risers.some(q => q.pole === el) || rg.loops.some(q => Math.hypot(q.at[0] - el.x, q.at[1] - el.y) < 0.45))) for (let i = sid0 + 1; i <= sc.sid; i++) sc.thru.add(i);
-  const axis = el.t === 'epole' || el.t === 'rpole' ? [[el.x, el.y, z0 + 0.4], [el.x, el.y, z0 + h]] : null;
+  const axis = el.t === 'epole' || el.t === 'rpole' ? [[el.x, el.y, z0 + 0.4], [el.x, el.y, postOf(el) ? top : z0 + h]] : null;      /* ((beta 7.22, entrance post) up to its top) */
   A.push({ k: 'el', grp: nameGrp(el), title: titleTower(S) === el && !el.name, id: el.id, key: el.id, kind: bx ? 'box' : axis ? 'axis' : flat || isT ? 'ground' : 'lead', box: bx, ladP, cx: el.x, cy: el.y, rot, p: [el.x, el.y, az], s: elLabel(S, el), st: el.st, fp, z: el.t === 'clo' ? zg : z0, pts, flat, axis, r: el.t === 'rpole' ? 0.5 : Math.max(el.w, 0.2) * 0.75, edit, hp });
 }
 
@@ -782,7 +790,9 @@ function buildIso0(S, o) {
   });
   for (const r of rg.risers) {
     const s0 = sc.sid, pl = r.pole, zp = baseZ(S, pl);
-    r.K = pedOf(pl) ? pedKit(sc, pl, r.s || r.u, r.g, r.z1 - (r.nap ? 0 : CLOZ), z => poleR(pl, z - zp), pedOf(pl), A3, S) : riserKit(sc, [pl.x, pl.y], r.s || r.u, r.g, r.z1 - (r.nap ? 0 : CLOZ), z => poleR(pl, z - zp), 'pp');      /* (fix 47) a pedestal box in place of the G.I. pipe */
+    if (postOf(pl)) { const k = postOf(pl), ph = Math.max(postH(pl), r.z1 - zp + 1.15); r.K = postParts(r.g, r.z1 - (r.nap ? 0 : CLOZ), pl);      /* (beta 7.22, entrance post) its pipes, new */
+      postKit(sc, [pl.x, pl.y], r.s || r.u, r.g, { w: postW(pl), h: zp + ph - r.g, kind: k === 'C' ? 'conduit' : 'pipe', n: postN(pl), r: PGR, top: r.K.giTop - r.g, bare: true }, 'pp', 'pp'); }
+    else r.K = pedOf(pl) ? pedKit(sc, pl, r.s || r.u, r.g, r.z1 - (r.nap ? 0 : CLOZ), z => poleR(pl, z - zp), pedOf(pl), A3, S) : riserKit(sc, [pl.x, pl.y], r.s || r.u, r.g, r.z1 - (r.nap ? 0 : CLOZ), z => poleR(pl, z - zp), 'pp');      /* (fix 47) a pedestal box in place of the G.I. pipe */
     if (r.dp > 0.2 && r.R > 0.05) elbow2(sc, r.at, r.g, r.dp, r.R, r.u, 'hp', 0);
     for (let i = s0 + 1; i <= sc.sid; i++) sc.thru.add(i);
   }
@@ -864,7 +874,7 @@ function buildIso0(S, o) {
   for (const v of rg.verts) {
     const zb = v.z0 + (v.R || 0), t2 = v.at2 || v.at, gz = Math.max(zb, Math.min(v.g, v.z1)); if (v.z1 - gz > 0.01) seg3([t2[0], t2[1], v.z1], [v.at[0], v.at[1], gz], 'ug', v.inside); if (gz - zb > 0.01) seg3([v.at[0], v.at[1], gz], [v.at[0], v.at[1], zb], 'ug', v.inside);      /* on a pole the cable leans with the pipe, down to the ground */
     if (v.R) { let prev = [v.at[0], v.at[1], zb]; for (let i = 1; i <= 6; i++) { const a = Math.PI + i * Math.PI / 12, q = [v.at[0] + v.u[0] * v.R * (1 + Math.cos(a)), v.at[1] + v.u[1] * v.R * (1 + Math.cos(a)), zb + v.R * Math.sin(a)]; seg3(prev, q, 'ug'); prev = q; } }
-    if (v.kind === 'riser' && v.z1 - v.g > 1.5) { const pd = v.rec ? pedOf(v.rec.pole) : null, K = riserParts(v.g, v.z1 - (v.nap ? 0 : CLOZ), pd), t2 = v.at2 || v.at, q = z => { const f = clamp((z - v.g) / Math.max(0.1, v.z1 - v.g), 0, 1); return P3([v.at[0] + (t2[0] - v.at[0]) * f, v.at[1] + (t2[1] - v.at[1]) * f, z]); }; risers.push({ v, ped: pd, a: q(K.e), b: q(K.giTop), c: q(K.giTop), d: q(K.ugTop), ug: K.ugTop - K.giTop > 0.6 }); }
+    if (v.kind === 'riser' && v.z1 - v.g > 1.5) { const pd = v.rec ? pedOf(v.rec.pole) : null, po = v.rec ? postOf(v.rec.pole) : null, K = po ? postParts(v.g, v.z1 - (v.nap ? 0 : CLOZ), v.rec.pole) : riserParts(v.g, v.z1 - (v.nap ? 0 : CLOZ), pd), t2 = v.at2 || v.at, q = z => { const f = clamp((z - v.g) / Math.max(0.1, v.z1 - v.g), 0, 1); return P3([v.at[0] + (t2[0] - v.at[0]) * f, v.at[1] + (t2[1] - v.at[1]) * f, z]); }; risers.push({ v, ped: pd, a: q(K.e), b: q(K.giTop), c: q(K.giTop), d: q(K.ugTop), ug: K.ugTop - K.giTop > 0.6, ...(po ? { post: po, n: postN(v.rec.pole) } : {}) }); }      /* ((beta 7.22, entrance post) on a post) */
   }
   for (const k of rg.links) seg3(k.a, k.b, 'ug');
   { const f0 = fgrp; fgrp = gk('FOC_AE'); for (const q of rg.drops) for (let i = 0; i + 1 < q.pts.length; i++) seg3(q.pts[i], q.pts[i + 1], 'ae'); fgrp = f0; }      /* (14 Nov 17:00) down the pole into a Dummy NAP */
@@ -990,7 +1000,7 @@ function buildIso0(S, o) {
       const a = r.pts[bi], b = r.pts[bi + 1], m = [a[0] + (b[0] - a[0]) * 0.72, a[1] + (b[1] - a[1]) * 0.72], dp = runDepth(r), key = 'dep' + r.id;
       jobs.push({ o: 3.2, key, s: labText(S, key, 'TRENCH ' + f1(dp) + ' m DEEP'), st: 'P', ap: P3([m[0], m[1], groundZ(S, m) - dp * 0.6]), alt: [0.5, 0.3, 0.12].map(t => { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return P3([q[0], q[1], groundZ(S, q) - dp * 0.6]); }), kind: 'lead', opt: 0 });
     }
-    risers.forEach((q, i) => { if (!q.ped) jobs.push({ o: 3, key: 'riser' + i, s: labText(S, 'riser' + i, 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: 'ugd' + i, s: labText(S, 'ugd' + i, 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
+    risers.forEach((q, i) => { if (!q.ped && q.post !== 'C') jobs.push({ o: 3, key: 'riser' + i, s: labText(S, 'riser' + i, q.post ? 'PROPOSED ' + (q.n > 1 ? q.n + ' x ' : '') + 'G.I. PIPE ON POST' : 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: 'ugd' + i, s: labText(S, 'ugd' + i, 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
     for (const k of inLab) jobs.push({ o: 4, key: k.q.key, s: labText(S, k.q.key, k.q.s), st: k.q.st, ap: k.ap, kind: 'lead' });
     for (const q of loops) jobs.push({ o: 5, key: 'loop' + q.lp.i + (q.lp.ck || ''), s: labText(S, 'loop' + q.lp.i + (q.lp.ck || ''), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });
     for (const q of loops) if (q.b) { const kb = 'loopb' + q.lp.i + (q.lp.ck || ''); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
