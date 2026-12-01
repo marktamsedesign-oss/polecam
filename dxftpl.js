@@ -2456,7 +2456,7 @@
   const copyJob = (v) => (v instanceof Date ? new Date(v.getTime()) : Array.isArray(v) ? v.map(copyJob) : v && typeof v === 'object' && !ArrayBuffer.isView(v) ? Object.keys(v).reduce((o2, k) => { o2[k] = copyJob(v[k]); return o2; }, {}) : v);
   /** (beta 7.10, Plan kept) job.gridKeep { origin: [E, N], n }: the grid of a plan edited on the Drawing, kept with the project (its GEO cells' origin and, Tidy,
       its split n), so its sheets and their names stay; null when not given. */
-  const gridKeepOf = (job) => { const K = job && job.gridKeep; return K && Array.isArray(K.origin) && K.origin.length === 2 && K.origin.every((v) => Number.isFinite(+v)) ? { origin: [+K.origin[0], +K.origin[1]], n: Math.max(1, Math.min(GRID_FIX_MAX, Math.round(+K.n) || 1)) } : null; };
+  const gridKeepOf = (job) => { const K = job && (job.gridKeep || (job.lock && job.lock.at && job.lock.grid)); return K && Array.isArray(K.origin) && K.origin.length === 2 && K.origin.every((v) => Number.isFinite(+v)) ? { origin: [+K.origin[0], +K.origin[1]], n: Math.max(1, Math.min(GRID_FIX_MAX, Math.round(+K.n) || 1)) } : null; };
   /** (beta 7.10, Plan kept) The plan, then again while a photo (one placed by hand, or one the plan put beside its sheet as its last resort), the line of a
       photo placed by hand or a point's symbol (a pole drawn beside its road over its cell's edge) is partly in a cell no GEO sheet prints: that
       cell becomes a GEO sheet (job._addCells), the grid as made (its origin, and Tidy's split), so nothing drawn is left off the printed sheets.
@@ -2528,6 +2528,30 @@
     const cell0 = job.cell || 440, viewH0 = job.viewH || cell0, pts = job.pts || [], spans = job.spans || [], runs = job.runs || [];
     const rep = { sheets: [], cells: [], blanks: [], counts: {}, notes: [] };
     rep.fonts = FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })); // ((beta 7.14, Text format) what the text editor offers)
+    /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
+       recalculation or redrawing the plan so much and eating time?"; asked, "Yes, keep everything in place": once the plan is edited on the Drawing, everything the
+       plan placed stays where it is. job.lock { v: 1, at: { [key]: place } } (the app keeps it per project, from the plan shown when the first edit was made): each
+       place the plan worked out (a pole's details, its number and photo, a span's length, a cable's label, a closure's label, a loop's text, a street's name, the
+       tower, the riser detail…, key: the item's id, or what was looked for) is taken as it was instead of being looked for again: either which of the places
+       tried it took (i: its index of `of` tried; n: how much it covered) or where it went (an: the point it is measured from as drawn then; drawn elsewhere now,
+       it goes as far), so an edit moves nothing else and the plan is made sooner. One with no place kept (a new point's) is placed as before, round what is
+       there. report.lock: this plan's places (the kept ones as taken, the others as found), for the next. Without job.lock: as before, byte for byte. */
+    const LKI = job.lock && typeof job.lock === 'object' && job.lock.at && typeof job.lock.at === 'object' ? job.lock.at : null;
+    const LKO = LKI ? { ...LKI } : {}; rep.lock = { v: 1, at: LKO };
+    /** (beta 7.21) a place kept for key: { v (as kept), d (how far its anchor moved since: an, the anchor now; [0, 0] when it has not) }, or null */
+    const lkGet = (key, an) => { const v = LKI ? LKI[key] : null; if (!v || typeof v !== 'object') return null; const a0 = v.an; return { v, d: an && Array.isArray(a0) ? [an[0] - a0[0], an[1] - a0[1]] : [0, 0] }; };
+    const lkPut = (key, v) => { LKO[key] = v; return v; };
+    /** (beta 7.21) a point kept, moved by d (unmoved: itself, so the plan is the same to the last digit) */
+    const lkSh = (q, d) => (q && (d[0] || d[1]) ? [q[0] + d[0], q[1] + d[1]] : q);
+    /** (beta 7.21) one of the places cands tried for an item, as kept (the same index of as many tried; with n, how much it covered, as found), else
+        found (f: one of cands, or a copy of one with n) and kept; key: the item's id (and what it is) */
+    const lkPick = (key, cands, f) => {
+      const L = LKI ? LKI[key] : null;
+      if (L && Number.isInteger(L.i) && L.of === cands.length && L.i < cands.length) { LKO[key] = L; if (L.i < 0) return null; const c = cands[L.i]; return L.n != null ? { ...c, n: L.n } : c; }
+      const c = f(); if (!c) { LKO[key] = { i: -1, of: cands.length }; return c; }
+      let i = cands.indexOf(c); if (i < 0) i = cands.findIndex((x) => x.boxes === c.boxes);
+      if (i < 0) delete LKO[key]; else LKO[key] = { i, of: cands.length, ...(c.n != null ? { n: c.n } : {}) }; return c; // (one not of cands: looked for again next time)
+    };
     /* beta 4.8: Tidy: the grid's cell, the template's or 1/2, 1/3, 1/4 of it (NU), the same for the whole plan: every GEO sheet shows one cell
        at NU times the template's scale, and the texts, symbols, numbers and photos drawn in metres are NU times smaller, so they print the
        same (the first line of a pole's block 1.8 mm high on the A3 PDF, the other lines 1.3 mm). job._grid: the one to use (see build);
@@ -2560,7 +2584,7 @@
     //           below its point, with a thin line to the point and a small mark there; at 3/4 or 1/2 size only when no full-size place
     //           is free. The cable still ends at the point; the tower's name and its ODF follow the tower (job.towerPlace 'site' keeps
     //           every tower at its point, as before).
-    const towerAt = new Map(), arrowOf = new Map(); let towerFit = null; // (beta 3.8: placed again inside its point's sheet once the grid is known; the towers' arrows)
+    const towerAt = new Map(), arrowOf = new Map(); let towerFit = null, lkTw = null; // ((beta 7.21, fast edits) lkTw: the towers' places kept, once fitted) // (beta 3.8: placed again inside its point's sheet once the grid is known; the towers' arrows)
     { const TW = 12.4, TH = 48, list = pts.filter((p) => p.el === 'Site' && !/olt/i.test(p.siteKind || '')), done0 = [], keep = job.towerPlace === 'site';
       const segs = spans.filter((sp) => sp.a && sp.b).map((sp) => ({ a: sp.a, b: sp.b, ia: String(sp.ia), ib: String(sp.ib) }));
       const roadsL = (job.roads || []).filter((r) => r && r.pts && r.pts.length > 1);
@@ -2621,22 +2645,29 @@
         if (best.c === Infinity) best = { ax: T.E, ay: T.N, k: k1, moved: false, ...cost(T.E, T.N, k1, true) }; // (nothing inside: at its point)
         return { best, at0 };
       };
+      const twLk = new Map(); // ((beta 7.21, fast edits) the towers whose place is kept: where they were drawn (after being fitted into their sheet), with their point)
       for (const T of list) {
+        const L = lkGet(`tower:${T.id}`, [T.E, T.N]), v = L && L.v;
+        if (v && Number.isFinite(v.ax) && Array.isArray(v.box)) { const d0 = L.d, best = { ax: v.ax + d0[0], ay: v.ay + d0[1], k: v.k, moved: v.moved, c: v.c, hard: v.hard, box: [v.box[0] + d0[0], v.box[1] + d0[1], v.box[2] + d0[0], v.box[3] + d0[1]] };
+          done0.push(best.box); towerAt.set(T, best); twLk.set(T, v); (rep.towers = rep.towers || []).push({ id: String(T.id), at: [+best.ax.toFixed(2), +best.ay.toFixed(2)], scale: best.k, moved: best.moved, covered: +v.at0.toFixed(1), box: best.box.map((x) => +x.toFixed(2)), ...(v.into ? { intoSheet: true } : {}) }); continue; }
         const { best, at0 } = placeT(T, null, false, done0);
-        done0.push(best.box); towerAt.set(T, best);
+        done0.push(best.box); towerAt.set(T, best); best.at0 = at0;
         (rep.towers = rep.towers || []).push({ id: String(T.id), at: [+best.ax.toFixed(2), +best.ay.toFixed(2)], scale: best.k, moved: best.moved, covered: +at0.toFixed(1), box: best.box.map((v) => +v.toFixed(2)) });
       }
+      lkTw = () => { for (const T of list) { const b = towerAt.get(T); if (!b || b.byHand) continue; const v = twLk.get(T), R0 = (rep.towers || []).find((x) => x.id === String(T.id));
+        lkPut(`tower:${T.id}`, { an: [T.E, T.N], ax: b.ax, ay: b.ay, k: b.k, moved: b.moved, c: b.c, hard: b.hard, box: b.box, at0: v ? v.at0 : b.at0 != null ? b.at0 : 0, into: !!(R0 && R0.intoSheet) }); } };
       /* beta 3.8: once the grid is known, each tower inside the GEO sheet of its point (2 m in): one placed past the sheet's edge (the
          next sheet may not be made, and its name went with it) is placed again inside it; the others stay where they are */
       towerFit = (Wof) => {
         const ins = (T) => { const b = towerAt.get(T).box, W = Wof(T.E, T.N); return b[0] >= W[0] - 1e-6 && b[1] >= W[1] - 1e-6 && b[2] <= W[2] + 1e-6 && b[3] <= W[3] + 1e-6; };
-        const out = list.filter((T) => !ins(T) && !towerAt.get(T).byHand), done = list.filter((T) => !out.includes(T)).map((T) => towerAt.get(T).box); // ((beta 7.11, Drawing tools) one placed by hand: where it was put)
+        const out = list.filter((T) => !ins(T) && !towerAt.get(T).byHand && !twLk.has(T)), done = list.filter((T) => !out.includes(T)).map((T) => towerAt.get(T).box); // ((beta 7.11, Drawing tools) one placed by hand: where it was put) ((beta 7.21, fast edits) one kept: where it was)
         for (const T of out) {
           const b0 = towerAt.get(T), { best } = placeT(T, Wof(T.E, T.N), !b0.moved, done);
           done.push(best.box); towerAt.set(T, best);
           const R0 = (rep.towers || []).find((x) => x.id === String(T.id)); if (R0) Object.assign(R0, { at: [+best.ax.toFixed(2), +best.ay.toFixed(2)], scale: best.k, moved: best.moved, box: best.box.map((v) => +v.toFixed(2)), intoSheet: true });
+          best.at0 = b0.at0;
         }
-        return out.length;
+        return out.length + [...twLk.values()].filter((v) => v.into).length; // ((beta 7.21) the kept ones fitted then, counted as then)
       };
     }
     const tw = (T) => { const w = towerAt.get(T) || { ax: T.E, ay: T.N, k: 1 / NU, moved: false }; if (NU > 1) w.nu = NU; return w; }; // (beta 4.8: nu: Tidy's finer grid, for the name on the tower)
@@ -2697,8 +2728,10 @@
       }
       gox = best.ox; goy = best.oy;
     }
+    rep.lock.grid = { origin: [gox, goy], n: NU }; // ((beta 7.21, fast edits) the grid the places were found on: kept with them (job.gridKeep's, when the job has none))
     const ci = (E) => Math.floor((E - gox) / cell), cj = (N) => Math.floor((N - goy) / cell), key = (i, j) => `${i},${j}`;
     if (towerFit) rep.towersIntoSheet = towerFit((E, N) => { const i = ci(E), j = cj(N); return [gox + i * cell + 2, goy + j * cell + 2, gox + (i + 1) * cell - 2, goy + (j + 1) * cell - 2]; }); // beta 3.8
+    if (lkTw) lkTw();
     const used = new Map(), order = [];
     const visit = (E, N, lk) => { const k = key(ci(E), cj(N)); if (!used.has(k)) { used.set(k, { i: ci(E), j: cj(N), loc: lk }); order.push(k); } };
     samp.forEach((q) => visit(q[0], q[1], q[2]));
@@ -2964,8 +2997,10 @@
     const JNW = { 'Pull-off': { w: 'PULL-OFF', b: 'G-ESAA PULL-OFF' }, 'Cross-over': { w: 'CROSS-OVER', b: 'G-ESAA CROSS-OVER' } }, jnDone = [];
     const jnSpans = new Set(spans.map((s) => (String(s.ia) < String(s.ib) ? `${s.ia}|${s.ib}` : `${s.ib}|${s.ia}`))); // (beta 7.1: an arm on a span carries the FOC)
     const polesOnly = pts.filter((p) => p.el === 'Pole');
-    const nns = polesOnly.map((p) => { let nn = 1e9; for (const q of polesOnly) if (q !== p) nn = Math.min(nn, Math.hypot(q.E - p.E, q.N - p.N)); return nn; }).filter((v) => v < 1e8).sort((a, b) => a - b);
-    const kG = Math.max(0.6, Math.min(1, (nns.length ? nns[Math.floor(nns.length * 0.2)] : 25) / 25)) / NU; // (beta 4.8: Tidy: on a finer grid, as much smaller)
+    const kG0 = LKI && Number.isFinite(+job.lock.kG) && +job.lock.kG > 0 ? +job.lock.kG : null; // ((beta 7.21, fast edits) the size kept with the places: a pole moved or added does not make everything larger or smaller)
+    const nns = kG0 ? [] : polesOnly.map((p) => { let nn = 1e9; for (const q of polesOnly) if (q !== p) nn = Math.min(nn, Math.hypot(q.E - p.E, q.N - p.N)); return nn; }).filter((v) => v < 1e8).sort((a, b) => a - b);
+    const kG = kG0 || Math.max(0.6, Math.min(1, (nns.length ? nns[Math.floor(nns.length * 0.2)] : 25) / 25)) / NU; // (beta 4.8: Tidy: on a finer grid, as much smaller)
+    rep.lock.kG = kG;
     for (const p of polesOnly) p.k = kG;
     for (const p of pts) {
       p.dp = [p.E, p.N]; p.td = null; p.near = null; p.keep = !!(p.adjusted || p.status === 'Proposed' || p.status === 'New');
@@ -3365,7 +3400,7 @@
           const e = c[w] || {}, txt = String(e.text || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60); if (!txt || (e.odf != null && ptById.has(String(e.odf)))) continue;
           const u = unit(nx, at), h = 2.2 * kG, Ld = 3.5 * kG + 1;
           const cands = [0, 25, -25, 50, -50, 80, -80, 120, -120].map((a, i) => { const v = rotv(u, a), T = add2(at, v, Ld), ha = v[0] >= 0 ? 0 : 2, q = add2(T, [ha ? -1 : 1, 0], 0.5 * h); return { T, q, ha, cost: i, boxes: [textBoxA(q[0], q[1], h, txt, 0, ha, 2)] }; });
-          const cb = pick(spots, cands); spots.add(cb.boxes);
+          const cb = lkPick(`xcab:${nX}:${w}`, cands, () => pick(spots, cands)); spots.add(cb.boxes); // ((beta 7.21, fast edits) its place kept with the plan's)
           o.lwpoly(...ldr(kl, [add2(at, unit(at, cb.T), 0.4), cb.T])); spots.line([at, cb.T], 0.3);
           o.text(kl, cb.q[0], cb.q[1], h, txt, kitT('PLAN CABLE LABEL', { ha: cb.ha, va: 2, style: 'arial', color: 5 }));
         }
@@ -3622,7 +3657,7 @@
           if (p.arm.ex || p.arm2) { // (beta 6.7: its name along it, as before, blue)
             const txt = p.armText, h = 0.8 * Math.min(1, p.k || 1), side = rotv(p.td, 90), rr = readable(deg(p.td)), from = add2(p.dp, p.td, -p.rp), span = p.rp * 2 + reach, cands = [];
             for (const sd of [1, -1]) for (const g of [0, 0.6, 1.4, 2.4]) for (const a of [0, -0.6, 0.6]) { const q = add2(add2(from, p.td, span / 2 + a), side, sd * (p.rp * 1.05 + (p.arm2 ? 1.2 : 0.6) + h / 2 + 0.25 + g)); cands.push({ q, rr, cost: g * 0.6 + Math.abs(a) * 0.3, boxes: [textBox(q[0], q[1], h, txt, rr, 1, 2)] }); }
-            const c = pickC(spots, cands, ROADLINE_W), ly = (p.arm2 || p.arm).layer.replace(/^PROPOSED/, 'EXISTING');
+            const c = lkPick(`armtx:${p.id}`, cands, () => pickC(spots, cands, ROADLINE_W)), ly = (p.arm2 || p.arm).layer.replace(/^PROPOSED/, 'EXISTING'); // ((beta 7.21, fast edits) its place kept)
             owning(p.arm2 && arm2Id ? arm2Id : armId, 'arm', p, null, () => o.text(S.layers.has(ly) ? ly : lay(p.arm.layer), c.q[0], c.q[1], h, txt, { rot: c.rr, ha: 1, va: 2, style: 'arial', color: 5 })); spots.add(c.boxes, 'telco'); nExArm++; }
         }
         if (p.telcoArm && !(p.arm && p.arm.ex) && !p.arm2) { // (beta 6.7: an existing extension / alley arm: its model, above) v2.42.1: the telco arm (from above): from the pole's face to the cable, the clamp where the cable passes; TELCO ARM beside it (v2.42.2: design H1, along the pole and the arm)
@@ -3638,7 +3673,7 @@
             const q = add2(add2(from, p.td, span / 2 + a), side, sd * (Math.max(p.rp * 1.05, 0.78 * sc) + h / 2 + 0.25 + g));
             cands.push({ q, rr, cost: (sd < 0 ? 0.4 : 0) + g * 0.6 + Math.abs(a) * 0.3, boxes: [textBox(q[0], q[1], h, txt, rr, 1, 2)] });
           }
-          const c = pickC(spots, cands, ROADLINE_W);
+          const c = lkPick(`tatx:${p.id}`, cands, () => pickC(spots, cands, ROADLINE_W)); // ((beta 7.21, fast edits) its place kept)
           owning(taId, 'arm', p, null, () => o.text(lay('G-ESAA TELCO ARM'), c.q[0], c.q[1], h, txt, { rot: c.rr, ha: 1, va: 2, style: 'arial' })); spots.add(c.boxes, 'telco');
         }
       } else if (p.el === 'Site' && /olt/i.test(p.siteKind || '')) { // v2.37: an OLT site: the OLT model (yellow when new, blue existing), its name above
@@ -3647,7 +3682,7 @@
         const nm = p.siteName || p.poleId || ''; if (nm) {
           const LB = llBlk(p), llT = (q) => [q[0], q[1] - 1.5 - LLG * 3]; // ((beta 7.16, Fixes) its lat / long right under its name: llT, the top of its first line; above the site, the two higher)
           const all4 = [[0, 10.5], [0, -10.5], [12, 0], [-12, 0], [-12, 10.5], [12, 10.5], [-12, -10.5], [12, -10.5]].map(([dx, dy]) => { const q = [p.E + dx, p.N + dy + (LB && dy > 0 && !dx ? LLG * 3 + LB.H : 0)], ha = dx > 0 ? 0 : dx < 0 ? 2 : 1; return { q, boxes: [textBox(q[0], q[1], 3, nm, 0, ha, 2), ...(LB ? [llBox(LB, llT(q), ha + 1, [1, 0])] : [])], ha }; });
-          const inC = all4.filter((x) => x.boxes.every((b) => cellHolds(b, p.E, p.N))), c = pick(spots, inC.length ? inC : all4.slice(0, 4)); // v2.42.10: inside its GEO sheet first
+          const inC = all4.filter((x) => x.boxes.every((b) => cellHolds(b, p.E, p.N))), cs4 = inC.length ? inC : all4.slice(0, 4), c = lkPick(`sitename:${p.id}`, cs4, () => pick(spots, cs4)); // v2.42.10: inside its GEO sheet first ((beta 7.21, fast edits) its place kept)
           owning(`sitename:${p.id}`, 'sitename', p, null, () => o.text(lay('X-BTS'), c.q[0], c.q[1], 3, nm, { ha: c.ha, va: 2, style: 'arial', color: pinColor(p) != null ? pinColor(p) : isNew ? 1 : 5 })); spots.add(c.boxes);
           if (LB) llAt.set(p, { at: llT(c.q), att: c.ha + 1, dir: null, own: [`sitename:${p.id}`, 'sitename', p, null] }); }
       } else if (p.el === 'Site') { // v2.36: a pin's name in its colour (a pin placed on the map has one). v2.37: a new tower red
@@ -3705,7 +3740,7 @@
       if (it.kind === 'clo') { it.sbox = spots.add(Spots.box(it.at[0], it.at[1], it.hh * 2, it.hh * 2, 0)); continue; } // v2.42.24: drawn with its texts, below
       for (const x of it.parts || [it]) { owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], { scale: x.sc, rot: x.rot, center: true })); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; } // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's)
     }
-    let nAutoIds = 0; const idLeadOf = new Map(); const placeIds = () => { // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
+    let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
     for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y) => ({ ...y, kind: x.kind })) : [x]))) { // (v2.42: each box's own ID)
       if (!it.label || it.kind === 'clo') continue;
       if (TIDY) { const pl = it.p && it.p.el === 'Pole' && it.p.td ? it.p : null; tidySym.push({ kind: 'id', at: it.at, r: Math.max(it.hl || 0, it.hh || 0), box: it.sbox, ov: pl ? pl.td : [0, -1], lines: [it.label], layer: it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC'), style: idStyle, color: it.col != null ? it.col : IDS.color || null, pole: pl, own: inlOwn(it), ll: it.kind === 'nap' ? null : llBlk(it.p) }); continue; } // beta 4.8: Tidy: a level label beside its block (end of step 8) ((beta 7.16, Fixes) ll: a box's lat / long, its label's smaller lines)
@@ -3716,13 +3751,21 @@
       // ID's size, a size smaller (twice at most) before covering anything
       const pole = it.p && it.p.el === 'Pole' && it.p.dp ? it.p : null, away = pole ? -(Math.sign((pole.dp[0] - it.at[0]) * dn[0] + (pole.dp[1] - it.at[1]) * dn[1]) || -1) : 1;
       const lc = []; for (const th of [th0, th0 * 0.8, th0 * 0.64]) for (const sd of [away, -away]) for (const ex of [0, 1.5, 3]) for (const a of [0, 4, -4, 8, -8]) { const q = add2(add2(it.at, dn, sd * (it.hh + th * 0.9 + ex) - (LB && sd < 0 ? LLG * th + LB.H : 0)), ux, a); lc.push({ q, th, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)] }); } // ((beta 7.16, Fixes) above its block: as much higher as its lat / long under it takes)
-      let c = pickW(spots, lc, ROADLINE_W);
-      if (job.crowd && c.n > 0) { // beta 3.8: Crowded places Auto: the nearest free place up to job.crowd.move metres away, only then smaller (down to job.crowd.min)
+      const crowdXs = () => { // beta 3.8: Crowded places Auto: the nearest free place up to job.crowd.move metres away, only then smaller (down to job.crowd.min)
         const Cr = job.crowd, mv = Math.max(4, +Cr.move || 15), mn = Math.min(1, Math.max(0.5, +Cr.min || 0.75)), xs = [];
         for (let k = 1; k >= mn - 1e-9; k -= 0.05) for (const ex of [4.5, 6, 8, 10, 12.5, 15, 18, 22, 26, 30]) { if (ex > mv + 1e-9) break;
           for (let a = 0; a < 16; a++) { const an = a * Math.PI / 8, v = [Math.cos(an), Math.sin(an)], th = th0 * k, q = add2(it.at, v, (it.hl || it.hh) + th * 0.9 + ex); xs.push({ q, th, far: ex, v, boxes: [textBox(q[0], q[1], th, it.label, rr, 1, 2), ...llB(q, th)], cost: ex + (1 - k) * 40 }); } }
-        xs.sort((x, y) => x.cost - y.cost);
-        const c2 = xs.find((x) => x.boxes.reduce((t, b) => t + spots.hitsW(b, ROADLINE_W), 0) === 0); if (c2) { c = c2; nAutoIds++; }
+        xs.sort((x, y) => x.cost - y.cost); return xs; };
+      // ((beta 7.21, fast edits) its place kept: which of lc it took (and of the crowded places, x), as found)
+      const nId = (idN.get(it.p) || 0) + 1; idN.set(it.p, nId); const kId = `id:${it.p.id}:${nId}`, L0 = LKI ? LKI[kId] : null; let c = null;
+      if (L0 && L0.of === lc.length && Number.isInteger(L0.i) && L0.i >= 0 && L0.i < lc.length) {
+        if (L0.x != null) { const xs = job.crowd ? crowdXs() : []; if (L0.xof === xs.length && xs[L0.x]) { c = xs[L0.x]; nAutoIds++; } } else c = L0.n != null ? { ...lc[L0.i], n: L0.n } : lc[L0.i];
+        if (c) LKO[kId] = L0;
+      }
+      if (!c) {
+        c = pickW(spots, lc, ROADLINE_W); const rec = { i: lc.findIndex((x) => x.boxes === c.boxes), of: lc.length, ...(c.n != null ? { n: c.n } : {}) };
+        if (job.crowd && c.n > 0) { const xs = crowdXs(), c2 = xs.find((x) => x.boxes.reduce((t, b) => t + spots.hitsW(b, ROADLINE_W), 0) === 0); if (c2) { c = c2; nAutoIds++; rec.x = xs.indexOf(c2); rec.xof = xs.length; } }
+        LKO[kId] = rec;
       }
       const ly = it.kind === 'nap' ? lay('Proposed NAP ID', 'MISC') : it.kind === 'ODC' ? it.layer : lay('MISC');
       const IO = inlOwn(it), idR = owning(IO[0], IO[1], IO[2], IO[3], () => idText(ly, c.q[0], c.q[1], c.th, it.label, rr, it.col)); spots.add(c.boxes);
@@ -3808,8 +3851,10 @@
         if (!inl.has(p) && S.blocks.has(rb)) { const w0 = ugq ? unit(p.A, ugq.A) : p.td ? [-p.td[0], -p.td[1]] : [1, 0], o0 = p.dp || p.A, W_R = (tg) => (tg === 'cable' || tg === 'road' ? 0 : 1); let bestR = null;
           const out0 = p.td ? [-p.td[0], -p.td[1]] : null, outw = (w) => !!out0 && w[0] * out0[0] + w[1] * out0[1] > 0.3, angs = [0, 25, -25, 50, -50, 80, -80, 115, -115, 180].map((a) => rotv(w0, a));
           const tries = []; for (const grp of [angs.filter((w) => !outw(w)), angs.filter(outw)]) for (const f of [1, 0.8, 0.65, 0.5]) for (const w of grp) tries.push([w, f]); // (the underground side first, then the road side, smaller as needed; where its labels go last)
-          for (const [w, f] of tries) { const r = rR * f, c = add2(o0, w, (p.rp || 1.2) * 1.1 + r + 0.4), n = spots.hitsW(Spots.box(c[0], c[1], 1.8 * r, 1.8 * r, 0), W_R) + (dist2(c, o0) < r + (p.rp || 1.2) * 1.1 + 0.2 ? 1 : 0);
-            if (!bestR || n < bestR.n - 1e-9) bestR = { c, f, n }; if (!n) break; }
+          const kR = `rsr:${p.id}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place kept: which of the tries it took)
+          if (LR && LR.of === tries.length && Number.isInteger(LR.i) && tries[LR.i]) { const [w, f] = tries[LR.i], r = rR * f; bestR = { c: add2(o0, w, (p.rp || 1.2) * 1.1 + r + 0.4), f, n: LR.n }; LKO[kR] = LR; }
+          else { let bi = -1; tries.forEach(([w, f], ti) => { if (bestR && !bestR.n) return; const r = rR * f, c = add2(o0, w, (p.rp || 1.2) * 1.1 + r + 0.4), n = spots.hitsW(Spots.box(c[0], c[1], 1.8 * r, 1.8 * r, 0), W_R) + (dist2(c, o0) < r + (p.rp || 1.2) * 1.1 + 0.2 ? 1 : 0);
+            if (!bestR || n < bestR.n - 1e-9) { bestR = { c, f, n }; bi = ti; } }); LKO[kR] = { i: bi, of: tries.length, n: bestR.n }; }
           q = bestR.c; rs *= bestR.f; p.riserAt = { c: q, r: rR * bestR.f }; }
         if (S.blocks.has(rb)) { owning(attId('arm', p), 'arm', p, null, () => o.insert(lay('PROPOSED RISER', 'MISC'), rb, q[0], q[1], { scale: rs, center: true })); /* ((beta 7.11, Drawing tools) a riser: an attachment of its pole) */ spots.add(Spots.box(q[0], q[1], inl.has(p) ? 6 * fR : 2 * rR * rs / (0.7803353843555049 * fR), inl.has(p) ? 6 * fR : 2 * rR * rs / (0.7803353843555049 * fR), 0)); nRiser++; }
       }
@@ -3857,14 +3902,17 @@
       }
       if (crowdAt(p) && !inl.has(p)) { // 2.44.12: a crowded pole (a closure or a riser beside a manhole): the loop on one of its spans at the pole, its circle where it covers nothing, smaller as needed
         const W_L = (tg) => (tg === 'cable' ? 0 : tg === 'road' ? 0.1 : 1), o0 = p.A; let bestL = null;
-        if (p.cloAt) { const [a, e] = p.cloAt, u = unit(a, e), L = dist2(a, e), nn = [-u[1], u[0]]; // (its closure drawn away from it: the loop on the way to the closure, between them)
+        const kLS = `loopsym:${p.id}`, LLS = lkGet(kLS, p.dp); // ((beta 7.21, fast edits) its place kept: where it went, with its pole)
+        if (LLS && Array.isArray(LLS.v.Qx)) bestL = { Qx: lkSh(LLS.v.Qx, LLS.d), sd: LLS.v.sd, u: LLS.v.u, ff: LLS.v.ff, n: LLS.v.n };
+        else { if (p.cloAt) { const [a, e] = p.cloAt, u = unit(a, e), L = dist2(a, e), nn = [-u[1], u[0]]; // (its closure drawn away from it: the loop on the way to the closure, between them)
           for (const ff of [1, 0.8, 0.65, 0.5, 0.4]) { if (lw * ff > L) continue; for (const k of [0.5, 0.25, 0.75]) for (const sd of [nn, [-nn[0], -nn[1]]]) { const Qx = add2(a, u, lw * ff / 2 + (L - lw * ff) * k), cx = add2(Qx, sd, lh * ff * 0.58), n = spots.hitsW(Spots.box(cx[0], cx[1], lw * ff, lh * ff * 0.84, deg(u)), W_L);
             if (!bestL || n < bestL.n - 1e-9) bestL = { Qx, sd, u, ff, n }; if (!n) break; } if (bestL && !bestL.n) break; } }
         const qs = (nb.get(p) || []).filter((x) => x.A).sort((x, y) => (x === q1 ? -1 : y === q1 ? 1 : 0));
         if (!bestL || bestL.n) for (const ff of [1, 0.8, 0.6, 0.5]) { for (const qq of qs) { const pq = FOLLOW ? spanPath.get(`${p.id}|${qq.id}`) : null, u = pq ? unit(o0, alongP(pq, lw * ff)) : unit(o0, qq.A), L = dist2(o0, qq.A), nn = [-u[1], u[0]], sd0 = nn[0] * side[0] + nn[1] * side[1] < 0 ? [-nn[0], -nn[1]] : nn;
           for (const sv of [lw * ff / 2 + (p.rp || 1.2) + 0.6, lw * ff / 2, lw * ff / 4, 0, -lw * ff / 4, -lw * ff / 2, -(lw * ff / 2 + (p.rp || 1.2) + 0.6)]) { if (sv + lw * ff / 2 > L - rOfPt(qq) - 0.3) continue; // (its line on the cable, short of the next point; or on from the pole, past it)
             for (const sd of [sd0, [-sd0[0], -sd0[1]]]) { const Qx = add2(o0, u, sv), cx = add2(Qx, sd, lh * ff * 0.58), n = spots.hitsW(Spots.box(cx[0], cx[1], lw * ff, lh * ff * 0.84, deg(u)), W_L); // (its circle: no other symbol under it)
-              if (!bestL || n < bestL.n - 1e-9 || (n < bestL.n + 1e-9 && ff < bestL.ff)) bestL = { Qx, sd, u, ff, n }; if (!n) break; } if (bestL && !bestL.n) break; } if (bestL && !bestL.n) break; } if (bestL && !bestL.n) break; }
+              if (!bestL || n < bestL.n - 1e-9 || (n < bestL.n + 1e-9 && ff < bestL.ff)) bestL = { Qx, sd, u, ff, n }; if (!n) break; } if (bestL && !bestL.n) break; } if (bestL && !bestL.n) break; } if (bestL && !bestL.n) break; } }
+        if (bestL) lkPut(kLS, { an: p.dp, Qx: bestL.Qx, sd: bestL.sd, u: bestL.u, ff: bestL.ff, n: bestL.n });
         if (bestL) { Q0 = bestL.Qx; side = bestL.sd; dir = bestL.u; sc *= bestL.ff; lw *= bestL.ff; lh *= bestL.ff; rd = readable(deg(dir)); } // (its length along it)
       }
       const c0 = add2(Q0, side, lh / 2), rot = deg(side) + 90, TB = crowdAt(p) ? textBoxA : textBox; // (2.44.12: a crowded pole: its texts as wide as drawn)
@@ -3890,11 +3938,11 @@
         const at = (q) => rows.map((r, i) => add2(q, upv, ((rows.length - 1) / 2 - i) * lh2));
         for (const j of [lh + 0.9 + H / 2, -(1.2 + H / 2), lh + 3 + H / 2, -(3.5 + H / 2), lh + 6.5 + H / 2, -(7 + H / 2), lh + 11 + H / 2, -(11 + H / 2)]) for (const k of [0, 4, -4, 8, -8, 13, -13]) {
           const q = add2(add2(Q0, side, j), dir, k), Qs = at(q); cs2.push({ q, Qs, boxes: Qs.map((qi, i) => TB(qi[0], qi[1], th, rows[i], rd, 1, 2)) }); }
-        const c2 = pick(spots, cs2);
+        const c2 = lkPick(`loop:${p.id}`, cs2, () => pick(spots, cs2)); // ((beta 7.21, fast edits) its place kept)
         owning(`loop:${p.id}`, 'loop', p, { at: c0 }, () => c2.Qs.forEach((qi, i) => o.text(lay('PROPOSED LOOP'), qi[0], qi[1], th, rows[i], { rot: rd, ha: 1, va: 2 }))); spots.add(c2.boxes, 'loop'); nLoop++;
         return;
       }
-      const c = pick(spots, cs);
+      const c = lkPick(`loop:${p.id}`, cs, () => pick(spots, cs)); // ((beta 7.21, fast edits) its place kept)
       owning(`loop:${p.id}`, 'loop', p, { at: c0 }, () => o.text(lay('PROPOSED LOOP'), c.q[0], c.q[1], 2.8125, txt, { rot: rd, ha: 1, va: 2 })); spots.add(c.boxes, 'loop'); nLoop++; // ((beta 7.11, Drawing tools) at: the loop's middle, what its text names)
     };
     for (const p of polesOnly) {
@@ -3908,14 +3956,14 @@
         const cands = []; for (const off of [9.5, 14, 19]) for (const k of [0, -6, 6, -12, 12, -18, 18, -24]) for (const side of [1, -1]) { const q = add2(base, back, Math.max(-6, Math.min(6, k))), tq = add2(add2(q, ow, side * off), back, k - Math.max(-6, Math.min(6, k))), lx = tq[0] - tw / 2; // the symbol near its pole, the texts beside it where they cover nothing
           cands.push({ q, lx, ty: tq[1], boxes: [textBox(lx - 1.5, tq[1] + IDS.h * 0.6, IDS.h, 'PROPOSED  ', 0, 0, 2), textBox(lx - 1.5, tq[1] - IDS.h * 0.85, IDS.h, cid + '  ', 0, 0, 2), Spots.box(q[0], q[1], 2 * Rq, 2 * Rq * 0.45, rd)] }); } // (a little room round the texts)
         if (TIDY) { // beta 4.8: Tidy: 0.7 W at most, its texts a level label beside it (end of step 8)
-          const fC = fitW(1.9 * 4.35, base) / kAt(base[0], base[1]), c2 = pick(spots, cands.map((x) => ({ ...x, boxes: [Spots.box(x.q[0], x.q[1], 9 * fC, 4 * fC, rd)] }))), sb = spots.add(c2.boxes[0]), v0 = p.closureOld ? 'EXISTING' : 'PROPOSED';
+          const fC = fitW(1.9 * 4.35, base) / kAt(base[0], base[1]), cT = cands.map((x) => ({ ...x, boxes: [Spots.box(x.q[0], x.q[1], 9 * fC, 4 * fC, rd)] })), c2 = lkPick(`clo:${p.id}`, cT, () => pick(spots, cT)), sb = spots.add(c2.boxes[0]), v0 = p.closureOld ? 'EXISTING' : 'PROPOSED'; // ((beta 7.21, fast edits) its place kept)
           if (!p.closureOld || BUB(p)) { owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(lay('P-JOINT'), 'P-Joint', c2.q[0], c2.q[1], { scale: 4.35 * fC, rot: rd, attrs: { JT_ID: '', JOINT: '' } })); cloLbl.push({ at: c2.q, R: 4.35 * fC * 0.9, cid, p, ...(p.closureOld ? { old: true } : {}) }); continue; } // ((beta 7.11, Drawing tools) an existing one with a bubble callout: as a proposed one, its own texts left off) // (beta 6.7: its red label and arrow after everything else)
           tidySym.push({ kind: 'clo', at: c2.q, r: 4.35 * fC, box: sb, ov: p.td, lines: [v0, cid], layer: lay('P-JOINT'), style: 'arial', color: null, pole: p, own: [`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }],
             write: (P) => o.insert(lay('P-JOINT'), 'P-Joint', c2.q[0], c2.q[1], { scale: 4.35 * fC, rot: rd, attrs: { JT_ID: { v: v0, x: P[0].x, y: P[0].y, h: P[0].h, ha: P[0].ha, va: 3 }, JOINT: { v: cid, x: P[1].x, y: P[1].y, h: P[1].h, ha: P[1].ha, va: 3 } } }) });
           continue;
         }
-        if (!p.closureOld || BUB(p)) { const c = pick(spots, cands.map((x) => ({ ...x, boxes: x.boxes.slice(2) }))); owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(lay('P-JOINT'), 'P-Joint', c.q[0], c.q[1], { scale: Rq, rot: rd, attrs: { JT_ID: '', JOINT: '' } })); spots.add(c.boxes); cloLbl.push({ at: c.q, R: Rq * 0.9, cid, p, ...(p.closureOld ? { old: true } : {}) }); continue; } // ((beta 7.11, Drawing tools) as above) // (beta 6.7: its red label and arrow after everything else)
-        const c = pick(spots, cands);
+        if (!p.closureOld || BUB(p)) { const cB = cands.map((x) => ({ ...x, boxes: x.boxes.slice(2) })), c = lkPick(`clo:${p.id}`, cB, () => pick(spots, cB)); /* ((beta 7.21, fast edits) its place kept) */ owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(lay('P-JOINT'), 'P-Joint', c.q[0], c.q[1], { scale: Rq, rot: rd, attrs: { JT_ID: '', JOINT: '' } })); spots.add(c.boxes); cloLbl.push({ at: c.q, R: Rq * 0.9, cid, p, ...(p.closureOld ? { old: true } : {}) }); continue; } // ((beta 7.11, Drawing tools) as above) // (beta 6.7: its red label and arrow after everything else)
+        const c = lkPick(`clo:${p.id}`, cands, () => pick(spots, cands)); // ((beta 7.21, fast edits) its place kept)
         const jt = { JT_ID: { v: p.closureOld ? 'EXISTING' : 'PROPOSED', x: c.lx, y: c.ty + IDS.h * 0.6, h: IDS.h, ha: 0, va: 2 }, JOINT: { v: cid, x: c.lx, y: c.ty - IDS.h * 0.85, h: IDS.h, ha: 0, va: 2 } }; // v2.41: an existing hybrid closure says so
         owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(lay('P-JOINT'), 'P-Joint', c.q[0], c.q[1], { scale: Rq, rot: rd, attrs: jt })); retag(`clo:${p.id}`, `clolbl:${p.id}`, 'closurelabel', p, visAtt); spots.add(c.boxes); // ((beta 7.11, Drawing tools) its texts its label)
       }
@@ -3936,12 +3984,15 @@
         nInline++; nCloInl++; continue;
       }
       const at = it.at, R = it.hh, lines = it.old ? [it.cid] : ['PROPOSED', it.cid]; let best = null;
-      for (const th of [IDS.h, IDS.h * 0.85, IDS.h * 0.7, IDS.h * 0.6]) { const w = Math.max(...lines.map((s) => arialW(s, th, false))); // (2.44.12: as large as the other IDs)
+      const kCT = `clotx:${it.p.id}`, LCT = lkGet(kCT, at); // ((beta 7.21, fast edits) its texts' place kept, with its closure)
+      if (LCT && Array.isArray(LCT.v.ys) && LCT.v.ys.length === lines.length) { const lx = LCT.v.lx + LCT.d[0], ys = LCT.v.ys.map((y) => y + LCT.d[1]), th = LCT.v.th; best = { lx, ys, th, boxes: lines.map((s, i) => textBox(lx, ys[i], th, s, 0, 0, 2)), n: LCT.v.n }; }
+      else for (const th of [IDS.h, IDS.h * 0.85, IDS.h * 0.7, IDS.h * 0.6]) { const w = Math.max(...lines.map((s) => arialW(s, th, false))); // (2.44.12: as large as the other IDs)
         for (const off of [0.5, 1.6, 3.2]) for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const lx = dx > 0 ? at[0] + R + th * off : dx < 0 ? at[0] - R - th * off - w : at[0] - w / 2, yc = at[1] + dy * (R + th * (lines.length === 2 ? 1.5 : 0.9) + (dx ? 0 : th * off * 0.5));
           const ys = lines.length === 2 ? [yc + th * 0.65, yc - th * 0.65] : [yc], boxes = lines.map((s, i) => textBox(lx, ys[i], th, s, 0, 0, 2)), n = boxes.reduce((t2, b) => t2 + spots.hitsW(b, W_LBL0), 0) + (cellHolds(boxes[0], at[0], at[1]) ? 0 : 5);
           if (!best || n < best.n) best = { lx, ys, th, boxes, n }; if (n < 0.45) break; }
         if (best.n < 0.45) break; }
+      lkPut(kCT, { an: at, lx: best.lx, ys: best.ys, th: best.th, n: best.n });
       if (it.old) { const pts = [...Array(5)].map((_, i) => { const a = (90 + i * 72) * Math.PI / 180; return [at[0] + R * Math.cos(a), at[1] + R * Math.sin(a)]; });
         owning(`clo:${it.p.id}`, 'closure', it.p, { status: { now: it.old ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.lwpoly(it.layer, pts, { closed: true, color: 5, lwt: 35 })); owning(`clolbl:${it.p.id}`, 'closurelabel', it.p, null, () => o.text(it.layer, best.lx, best.ys[0], best.th, it.cid, { ha: 0, va: 2, style: 'arial', color: 5 })); }
       else { owning(`clo:${it.p.id}`, 'closure', it.p, { status: { now: it.old ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(it.layer, 'P-Joint', at[0], at[1], { scale: it.sc, attrs: { JT_ID: { v: 'PROPOSED', x: best.lx, y: best.ys[0], h: best.th, ha: 0, va: 2 }, JOINT: { v: it.cid, x: best.lx, y: best.ys[1], h: best.th, ha: 0, va: 2 } } })); retag(`clo:${it.p.id}`, `clolbl:${it.p.id}`, 'closurelabel', it.p, visAtt); }
@@ -3976,10 +4027,11 @@
       const h = Math.max(1, (+CS.h || 2) * (p.k || 1)), lh = h * 1.4, w = Math.max(...L.map((t) => arialW(t, h, false))) + h * 0.8, ht = L.length * lh + h * 0.3, far = CS.place === 'callout' ? 6 : 1.2;
       const ov = p.ov || p.on || [0, 1], fw = p.fw || [1, 0], POS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
       const dirs = POS[CS.pos] ? [POS[CS.pos]] : [[-ov[0], -ov[1]], fw, [-fw[0], -fw[1]], rotv([-ov[0], -ov[1]], 40), rotv([-ov[0], -ov[1]], -40), rotv(ov, 50), rotv(ov, -50)];
-      const cs = [];
-      dirs.forEach((u0, i) => { const n = Math.hypot(u0[0], u0[1]) || 1, u = [u0[0] / n, u0[1] / n], ext = Math.abs(u[0]) * w / 2 + Math.abs(u[1]) * ht / 2;
+      const cs = [], LCm = lkGet(`clamp:${p.id}`, p.dp); // ((beta 7.21, fast edits) its place kept, with its pole (where, which way out); its neighbours moved: where it is)
+      if (!(LCm && Array.isArray(LCm.v.A))) dirs.forEach((u0, i) => { const n = Math.hypot(u0[0], u0[1]) || 1, u = [u0[0] / n, u0[1] / n], ext = Math.abs(u[0]) * w / 2 + Math.abs(u[1]) * ht / 2;
         [0, 1.6, 3.2].forEach((more, j) => { const dd = p.rp + far + ext + more * h, A = add2(p.dp, u, dd); cs.push({ A, u, ext, boxes: [Spots.box(A[0], A[1], w, ht, 0)], cost: i * 3 + j }); }); });
-      const c = pickC(spots, cs, POLELBL_W); spots.add(c.boxes, 'clamp:' + (p.poleId || ''));
+      const c = LCm && Array.isArray(LCm.v.A) ? (() => { const A = lkSh(LCm.v.A, LCm.d); return { A, u: LCm.v.u, ext: LCm.v.ext, boxes: [Spots.box(A[0], A[1], w, ht, 0)], ...(LCm.v.n != null ? { n: LCm.v.n } : {}) }; })() : pickC(spots, cs, POLELBL_W);
+      lkPut(`clamp:${p.id}`, { an: p.dp, A: c.A, u: c.u, ext: c.ext, ...(c.n != null ? { n: c.n } : {}) }); spots.add(c.boxes, 'clamp:' + (p.poleId || ''));
       if (tidy) { tidyStd.push(...c.boxes); return; } // (beta 4.7: Tidy: the clamp types are the label's second line)
       const col = +CS.color ? +CS.color : null, [x, y] = c.A;
       owning(`clamp:${p.id}`, 'clamp', p, { at: c.A }, () => { // ((beta 7.12, Drawing edit) a pole's clamp tag an element: clamp:<pid>, its callout line to the pole its lead)
@@ -3994,22 +4046,29 @@
       // v2.41: also a little further out before covering anything; a road edge line counts least, the cable more, a label most.
       // v2.41.1: every label in the same direction (straight out from the cable, at right angles to it) where there is room: moved a
       //          little sideways or further out before it is turned (the commonest thing in the way, a side guy, points straight out too)
-      if (!pinL) for (const v of LBL_VAR) {
+      /* (beta 7.21, fast edits) its place kept, with its pole: where its stack starts (base), its angle and the end its lines line up at, the way out it took
+         (ov) and which of the places tried (i: LBL_VAR's); a pole moved: its stack with it, its neighbours' where they are. Placed by hand, the place kept
+         still says where what goes round it goes (its photo, its clamps) */
+      const LL0 = lkGet(`lbl:${p.id}`, p.dp), lkL = !!(LL0 && Array.isArray(LL0.v.base) && LBL_VAR[LL0.v.i]);
+      if (!pinL && !lkL) for (const v of LBL_VAR) {
         const ov = rotv(p.on, v.a), dg = deg(ov), rr = readable(dg), flip = Math.abs(((dg - rr) % 360 + 360) % 360 - 180) < 1, ha = flip ? 2 : 0;
         const base = add2(add2(p.dp, ov, p.rp + 1.2 + v.ex), p.fw, v.sh), { boxes, place, llAt } = stackGeo(K, rr, ha, base);
-        cands.push({ boxes, place, rr, ha, llAt, ov, flip, cost: v.cost, v });
+        cands.push({ boxes, place, rr, ha, llAt, ov, flip, cost: v.cost, v, base, i: cands.length });
       }
       // beta 3.4: inside the pole's own GEO sheet first (the sheet's viewport cuts off anything past the grid line)
-      const inC = cands.filter((x) => x.boxes.every((b) => cellHolds(b, p.E, p.N))), cIn = inC.length ? pickC(spots, inC, POLELBL_W) : null;
-      const cAny = pinL ? null : cIn && !cIn.n ? cIn : pickC(spots, cands, POLELBL_W), c = pinL ? { ...pinL.G, cost: 0, v: { a: 0, ex: 0, sh: 0, cost: 0 } } : cIn && (cIn.n || 0) <= (cAny.n || 0) ? cIn : cAny;
-      if (!pinL) spots.add(c.boxes, 'label:' + p.poleId); p.lblVar = c.v; if (tidy) tidyStd.push(...c.boxes); // (beta 4.7: Tidy: its place kept until the end) ((beta 7.10, Drawing labels) placed by hand: its boxes taken already)
+      const cAuto = lkL ? (() => { const V = LL0.v, base = lkSh(V.base, LL0.d), v = LBL_VAR[V.i], { boxes, place, llAt } = stackGeo(K, V.rr, V.ha, base); return { boxes, place, rr: V.rr, ha: V.ha, llAt, ov: V.ov, flip: V.flip, cost: v.cost, v, base, i: V.i, ...(V.n != null ? { n: V.n } : {}) }; })()
+        : pinL ? null : (() => { const inC = cands.filter((x) => x.boxes.every((b) => cellHolds(b, p.E, p.N))), cIn = inC.length ? pickC(spots, inC, POLELBL_W) : null;
+          const cAny = cIn && !cIn.n ? cIn : pickC(spots, cands, POLELBL_W); return cIn && (cIn.n || 0) <= (cAny.n || 0) ? cIn : cAny; })();
+      if (cAuto) lkPut(`lbl:${p.id}`, { an: p.dp, base: cAuto.base, rr: cAuto.rr, ha: cAuto.ha, flip: cAuto.flip, ov: cAuto.ov, i: cAuto.i, ...(cAuto.n != null ? { n: cAuto.n } : {}) });
+      const c = pinL ? { ...pinL.G, cost: 0, v: { a: 0, ex: 0, sh: 0, cost: 0 } } : cAuto, cx = pinL && lkL ? cAuto : c; // (cx: where what goes round it takes it to be)
+      if (!pinL) spots.add(c.boxes, 'label:' + p.poleId); p.lblVar = cx.v; if (tidy) tidyStd.push(...c.boxes); // (beta 4.7: Tidy: its place kept until the end) ((beta 7.10, Drawing labels) placed by hand: its boxes taken already)
       // beta 3.4: how far out from the pole the label (ID, details and coordinates) reaches, and its middle along the cable: the photo
       //           goes past it (pole, then its ID and details, then the photo), never beside the pole itself
-      { const ov = c.ov, fw = p.fw || [1, 0], pr = (b, d) => (b.cx - p.dp[0]) * d[0] + (b.cy - p.dp[1]) * d[1], ext = (b, d) => b.hw * Math.abs(b.ux * d[0] + b.uy * d[1]) + b.hh * Math.abs(b.vx * d[0] + b.vy * d[1]);
-        p.lblFar = Math.max(...c.boxes.map((b) => pr(b, ov) + ext(b, ov)));
-        const f0 = Math.min(...c.boxes.map((b) => pr(b, fw) - ext(b, fw))), f1 = Math.max(...c.boxes.map((b) => pr(b, fw) + ext(b, fw))); p.lblMid = (f0 + f1) / 2; p.lblDir = ov; }
-      p.lblS = c.v.a === 0 ? [c.v.sh - T / 2 - 0.8, c.v.sh + T / 2 + 0.8] : null; // v2.41.1: where the label is along the cable (its photo goes beside it)
-      if (pinL) { p.lblDir = null; p.lblS = null; } // ((beta 7.10, Drawing labels) placed by hand: its photo by its pole, not past a label that may be anywhere)
+      { const ov = cx.ov, fw = p.fw || [1, 0], pr = (b, d) => (b.cx - p.dp[0]) * d[0] + (b.cy - p.dp[1]) * d[1], ext = (b, d) => b.hw * Math.abs(b.ux * d[0] + b.uy * d[1]) + b.hh * Math.abs(b.vx * d[0] + b.vy * d[1]);
+        p.lblFar = Math.max(...cx.boxes.map((b) => pr(b, ov) + ext(b, ov)));
+        const f0 = Math.min(...cx.boxes.map((b) => pr(b, fw) - ext(b, fw))), f1 = Math.max(...cx.boxes.map((b) => pr(b, fw) + ext(b, fw))); p.lblMid = (f0 + f1) / 2; p.lblDir = ov; }
+      p.lblS = cx.v.a === 0 ? [cx.v.sh - T / 2 - 0.8, cx.v.sh + T / 2 + 0.8] : null; // v2.41.1: where the label is along the cable (its photo goes beside it)
+      if (pinL && !lkL) { p.lblDir = null; p.lblS = null; } // ((beta 7.10, Drawing labels) placed by hand: its photo by its pole, not past a label that may be anywhere)
       // the block keeps the values in its attributes (hidden); the labels are plain texts in one direction (the pole blocks
       // of the template are dynamic blocks, and AutoCAD would put some of their attributes back where the block wants them)
       const attrs = {}; lines.forEach(([t, v]) => { if (t) attrs[t] = { v, x: p.dp[0], y: p.dp[1], rot: c.rr, h: H, ha: 0, va: 0, hidden: true }; });
@@ -4025,8 +4084,8 @@
         o.text(lk.layer && lk.layer !== '0' ? lay(lk.layer) : lay(p.sym.layer), q[0], q[1], hq, v, { rot: c.rr, ha: c.ha, va: 2, style: 'arial', color: isCl && CS.color ? +CS.color : sc ? sc : lk.color != null ? +lk.color : null }); }); // (v2.42.21: the clamp types in the style's colour)
       if (!tidy) o.mtext(lay('LATLONG'), c.llAt[0], c.llAt[1], HL, ll, { style: '样式 1', att: c.flip ? 6 : 4, dir: [Math.cos(c.rr * Math.PI / 180), Math.sin(c.rr * Math.PI / 180)], color: +PST.llColor || null });
       if (!tidy && pinL && c.lead) o.lwpoly(...ldr(lay(p.sym.layer), c.lead)); // ((beta 7.10, Drawing labels) placed by hand away from its pole: a thin line to it)
-      if (!tidy) MV.push({ id: `lbl:${p.id}`, kind: 'details', p, box: frameBox(c.boxes, c.rr), how: pinL ? 'by hand' : 'auto', handles: hsOf(kL), parts: c.boxes, line: pinL && c.lead ? c.lead : null }); // (beta 7.10, Drawing labels)
-      p.ov = c.ov; p._rr = c.rr;
+      if (!tidy) MV.push({ id: `lbl:${p.id}`, kind: 'details', p, box: frameBox(c.boxes, c.rr), how: pinL ? 'by hand' : 'auto', handles: hsOf(kL), parts: c.boxes, line: pinL && c.lead ? c.lead : null, ed: { rp: p.rp, ha: c.ha, rr: c.rr, lk: `det:${p.sym.layer}` } }); // (beta 7.10, Drawing labels) ((beta 7.21, fast edits) ed: how it is laid, for the preview)
+      p.ov = cx.ov; p._rr = cx.rr; // ((beta 7.21, fast edits) cx: its place kept, though placed by hand)
       if (tidy) { // beta 4.7: Tidy: one level label: line 1 tag · type; under it, smaller (one size for all), the attachments, the owner and the lat/long, each in the Standard label's colour and on its layer
         const prop = p.sym.r === POLE_SYM.prop.r, tel = p.sym.b === 'existing telecom pole', [kId, kTy, kCl] = prop ? ['GT-POLE', 'PHEIGHT', 'POLE_CLAMP'] : tel ? ['GT-001', 'OC', ''] : ['NPT', 'CC', 'B'];
         const id = prop ? p.label1 || 'PROP.POLE' : tel ? bare(p.poleId || '') : tag, ty = prop ? p.height || '' : p.mat || '', l2 = String((clIn ? (prop ? stackCl : stackSz) : [clT, p.hw].filter(Boolean).join(' ')) || '').trim();
@@ -4062,7 +4121,10 @@
         for (const [dx, dy] of [[1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [0, -1]]) { const lx = dx > 0 ? c[0] + Rc + 0.6 : dx < 0 ? c[0] - Rc - 0.6 - w : c[0] - w / 2, yc = c[1] + dy * (dx ? Rc * 0.6 : Rc + th * (lines.length === 2 ? 1.5 : 0.9)), ys = lines.length === 2 ? [yc + th * 0.65, yc - th * 0.65] : [yc];
           out.push({ lx, ys, th, tb: lines.map((x, i) => textBoxA(lx, ys[i], th, x, 0, 0, 2)) }); } return out; };
       let best = null;
-      for (const th of TIDY ? [0] : [IDS.h, IDS.h * 0.85, IDS.h * 0.7]) {
+      const kCL = `clo:${p.id}`, LCL = lkGet(kCL, p.dp); // ((beta 7.21, fast edits) its place kept, with its pole: where it went, its line and its texts)
+      if (LCL && Array.isArray(LCL.v.c) && Array.isArray(LCL.v.ys)) { const dd = LCL.d, c = lkSh(LCL.v.c, dd), lx = LCL.v.lx + dd[0], ys = LCL.v.ys.map((y) => y + dd[1]), th = LCL.v.th, tb = TIDY ? [] : lines.map((x, i) => textBoxA(lx, ys[i], th, x, 0, 0, 2));
+        best = { c, ...(LCL.v.lead ? { lead: LCL.v.lead.map((q) => lkSh(q, dd)) } : {}), lx, ys, th, tb, keep: [sym(c), ...tb], n: LCL.v.n }; }
+      else for (const th of TIDY ? [0] : [IDS.h, IDS.h * 0.85, IDS.h * 0.7]) {
         const cands = [];
         for (const q of (nb.get(p) || []).filter((x) => x.A)) { const u = unit(p.A, q.A), L = dist2(p.A, q.A), ug = ugOf(p).includes(q); // on its cable: along each of its spans, past its pole, before the next point
           for (let sv = Rc + rOfPt(p) + (isRiser(p) && ug ? 2 * riserR + 0.6 : 0) + 1.0 + lwq; sv <= L - Rc - rOfPt(q) - 1.0; sv += 1.0) { const c = add2(p.A, u, sv), lr = loopRoom(pastPole(p, u), add2(c, u, -(Rc + 0.4))); if (!lr) continue; for (const tp of txtAt(c, th)) if (!clash(tp.tb, lr)) cands.push({ c, ...tp, boxes: [sym(c)], room: lr, keep: [sym(c), ...tp.tb], cost: sv + (ug ? 4 : 0) }); } }
@@ -4072,6 +4134,7 @@
         let c = null; for (const x of cands) { const n = x.boxes.reduce((t2, b) => t2 + spots.hitsW(b, x.lead ? W_CLO : W_ON), 0) + x.tb.reduce((t2, b) => t2 + spots.hitsW(b, W_CLO), 0) + x.room.reduce((t2, b) => t2 + spots.hitsW(b, W_ON), 0); /* (its loop's room: over a road's edge line or the cable is fine) */ if (n < 0.5) { c = { ...x, n: 0 }; break; } if (!c || n < c.n) c = { ...x, n }; } // (the first that covers nothing: a road's edge line or a cable under it counts little)
         if (c && (!best || c.n < best.n)) best = c; if (best && !best.n) break;
       }
+      if (best) lkPut(kCL, { an: p.dp, c: best.c, lead: best.lead || null, lx: best.lx, ys: best.ys, th: best.th, n: best.n });
       if (best && (!p.closureOld || BUB(p))) { // beta 6.7: a proposed one: its pentagon (and its line to the pole) here, its red label and arrow after everything else ((beta 7.11, Drawing tools) an existing one with a bubble callout too: its blue pentagon)
         const at = best.c; owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => (p.closureOld ? o.lwpoly(lay('P-JOINT'), [...Array(5)].map((_, i) => { const a5 = (90 + i * 72) * Math.PI / 180; return [at[0] + Rc * Math.cos(a5), at[1] + Rc * Math.sin(a5)]; }), { closed: true, color: 5, lwt: 35 }) : o.insert(lay('P-JOINT'), 'P-Joint', at[0], at[1], { scale: Rc, attrs: { JT_ID: '', JOINT: '' } }))); spots.add(sym(at)); cloLbl.push({ at, R: Rc * 0.9, cid, p, ...(p.closureOld ? { old: true } : {}) });
         if (best.lead) { LEAD.add(owning(`clo:${p.id}`, 'closure', p, null, () => o.lwpoly(...ldr(lay('P-JOINT'), best.lead)))); spots.line(best.lead, 0.5); } nCloOff++;
@@ -4340,6 +4403,19 @@
         spots.list.slice(n0).forEach((b) => { b.pw = PIN_W; }); // (covered last, as the others placed by hand)
         return { T, best: { ...c, tot: 0, clr: 1, rx: 0 }, nf: false, bad: false, bx: spots.list.slice(n0), form: T.form };
       };
+      /* (beta 7.21, fast edits) each label's place kept (tb:<pole id>, ts:<its element>[#n]), with its pole or symbol: where its middle went (cx, cy), the
+         place it was of those tried (ph: its photo's; dx), its size, form and photo as written, its photo box or none (pb), and how it fared (nf, bad,
+         smaller, cov…); the size set of the ladder taken and the grid's figures (tidy). The kept ones are put back as they were (no choosing), the others
+         (a new pole's) placed round them as before */
+      const lkKeyT = new Map(); { const cnt = new Map(); for (const T of ALL) { const b = T.Y ? `ts:${T.Y.own ? T.Y.own[0] : T.Y.kind}` : `tb:${T.p.id}`, n = (cnt.get(b) || 0) + 1; cnt.set(b, n); lkKeyT.set(T, n > 1 ? `${b}#${n}` : b); } }
+      const TLK = LKI && LKI.tidy && Number.isInteger(LKI.tidy.li) && TS.ladder[LKI.tidy.li] ? LKI.tidy : null, lkT = new Map();
+      if (TLK) for (const T of AUTO) { const L = lkGet(lkKeyT.get(T), T.p.dp); if (L && Number.isFinite(L.v.cx) && Number.isFinite(L.v.h)) lkT.set(T, L); }
+      const lkPrep = (T) => { const v = lkT.get(T).v; T.h = v.h; T.hs = v.hs; if (T.u && Array.isArray(v.u)) { T.u = v.u; T.ang = v.ang; if (v.vA) T.vA = v.vA; if (v.su) T.su = v.su; } /* (the way it read, kept: a neighbour moved does not turn it) */ if (v.hl != null) T.hl = v.hl; T.far = !!v.far; if (T.forms && v.form && T.form !== v.form) T.form = v.form; if (!v.photo && T.photo) { T.photo = null; tidyCard.delete(T.p); } };
+      const lkReplay = (T) => { const L = lkT.get(T), v = L.v, cx = v.cx + L.d[0], cy = v.cy + L.d[1], c = T.u ? { cx, cy, u: T.u, ang: T.ang, cost: v.cost, ph: v.ph } : { cx, cy, dx: v.dx, cost: v.cost };
+        const PH0 = T.PH; if (!v.pb) T.PH = null; T.fill(c); T.PH = PH0; // (its photo's box as it was found: none where its block was placed before its photo)
+        const best = { ...c, tot: v.tot, clr: v.clr, rx: v.rx, ...(v.phOwn ? { phOwn: true } : {}), ...(v.cov != null ? { cov: v.cov, lt: v.lt, lh: v.lh } : {}) }, ck = 1 / (T.k || 1), n0 = spots.list.length;
+        spots.add(Spots.box(best.cx, best.cy, T.Wt + 0.2 * ck, T.Ht + 0.2 * ck, best.ang || 0), 'label:tidy'); if (best.pb) spots.add(Spots.box(best.pb.cx, best.pb.cy, 2 * best.pb.hw + 0.2 * ck, 2 * best.pb.hh + 0.2 * ck, 0), 'photo'); const n1 = spots.list.length; if (best.lead) { spots.line(best.lead, 0.3); spots.list.slice(n1).forEach((b) => { b.tag = 'lead'; }); } // (as choose0 takes its place)
+        return { T, best, nf: !!v.nf, bad: !!v.bad, ...(v.smaller ? { smaller: true } : {}), form: v.form, bx: spots.list.slice(n0) }; };
       // the labels in the order of the poles; where some found no free place, again with those first (the others have more room to give way)
       const nBad = (R0) => R0.filter((d) => d.bad).length;
       const run = (sz, upTo) => { // beta 4.8: one size set (TS: the first lines, IDs, loop lengths and numbers; the smaller lines), every label placed (null: more than upTo found no free place, given up)
@@ -4347,11 +4423,12 @@
         /* beta 6.4 (the owner, sheet 1D-2: "bring the pole details next to the pole", the photo to the side): every block first, without its
            photo, each at the place nearest its pole (an earlier pole's photo no longer takes it); then each photo at its block's place:
            beside the block or by the pole (smaller, or further, as phVar), on its own near the pole only where none of those is free */
-        const PHS = ALL.filter((T) => T.photo); PHS.forEach((T) => { T.ph0 = T.photo; T.photo = null; });
+        const PHS = ALL.filter((T) => T.photo && !lkT.has(T)); PHS.forEach((T) => { T.ph0 = T.photo; T.photo = null; }); // ((beta 7.21) a kept one: as written, below)
+        for (const T of lkT.keys()) lkPrep(T);
         ALL.forEach(prep);
         const now = new Map(); let nb0 = 0;
         for (const T of PINT) now.set(T, pinBlock(T)); // ((beta 7.10, Drawing labels) the blocks placed by hand first, where they were put)
-        let i0 = 0; for (const T of AUTO) { const d = choose(T); now.set(T, d); i0++; if (d.bad) { badT.add(T); if (++nb0 > upTo) { PHS.forEach((U) => { U.photo = U.ph0; }); return null; } } } // (given up as soon as clearly too many lack a free place; badT: beta 4.8, the cells to split further)
+        let i0 = 0; for (const T of AUTO) { const d = lkT.has(T) ? lkReplay(T) : choose(T); now.set(T, d); i0++; if (d.bad) { badT.add(T); if (++nb0 > upTo) { PHS.forEach((U) => { U.photo = U.ph0; }); return null; } } } // (given up as soon as clearly too many lack a free place; badT: beta 4.8, the cells to split further)
         for (const T of PHS) { T.photo = T.ph0; prep(T); const d0 = now.get(T), at = (c) => Math.abs(c.cx - d0.best.cx) < 1e-6 && Math.abs(c.cy - d0.best.cy) < 1e-6, all0 = T.cands; d0.bx.forEach((b) => { b._k--; });
           T.cands = all0.filter((c) => at(c) && c.ph !== 7); let d1 = T.cands.length ? choose0(T, false, false) : null;
           /* beta 7.3 (the drafter put each photo right beside its pole's block, no line): no room for the photo at the block's place: the
@@ -4360,25 +4437,26 @@
           if (!d1 || d1.nf) { if (d1) d1.bx.forEach((b) => { b._k--; }); T.cands = all0.filter((c) => at(c) && c.ph === 7); d1 = T.cands.length ? choose0(T, false, false) : null; }
           T.cands = all0; if (d1 && !(d1.bad && !d0.bad)) { d1.form = d0.form; now.set(T, d1); } else { if (d1) d1.bx.forEach((b) => { b._k--; }); d0.bx.forEach((b) => { b._k++; }); d0.best = { ...d0.best, phOwn: true }; } } // (its photo then on its own near the pole)
         for (const T of AUTO) { // where one found no free place: it and the labels round it once more, it first (the others have more room to give way); kept where fewer are left without room ((beta 7.10, Drawing labels) not one placed by hand)
-          if (!now.get(T).bad) continue;
-          const q = T.p.dp, grp = AUTO.filter((U) => U === T || (Math.abs(U.p.dp[0] - q[0]) < 45 && Math.abs(U.p.dp[1] - q[1]) < 45)), old = grp.map((U) => now.get(U));
+          if (!now.get(T).bad || lkT.has(T)) continue; // ((beta 7.21) not a kept one, nor one round it)
+          const q = T.p.dp, grp = AUTO.filter((U) => !lkT.has(U) && (U === T || (Math.abs(U.p.dp[0] - q[0]) < 45 && Math.abs(U.p.dp[1] - q[1]) < 45))), old = grp.map((U) => now.get(U));
           old.forEach((d) => d.bx.forEach((b) => { b._k--; }));
           const neu = [T, ...grp.filter((U) => U !== T)].map(choose);
           if (nBad(neu) < nBad(old)) neu.forEach((d) => now.set(d.T, d)); else { neu.forEach((d) => d.bx.forEach((b) => { b._k--; })); old.forEach((d) => d.bx.forEach((b) => { b._k++; })); }
         }
         { let nRp = 0; const onR = (d) => (!d.bad && d.T.u && d.best.rx > 0 ? 1 : 0), nRd = (L) => L.reduce((t, d) => t + onR(d), 0);
           for (const T of AUTO) { /* (beta 4.8: a pole's block over a road: it and the labels round it once more, it first; kept where fewer are over a road and none more without a place) */
-            if (!onR(now.get(T)) || ++nRp > 60) continue;
-            const q = T.p.dp, rr = 30 / (T.k || 1) + T.Wt, grp = AUTO.filter((U) => U !== T && Math.abs(U.p.dp[0] - q[0]) < rr && Math.abs(U.p.dp[1] - q[1]) < rr), old = [T, ...grp].map((U) => now.get(U));
+            if (lkT.has(T) || !onR(now.get(T)) || ++nRp > 60) continue; // ((beta 7.21) not a kept one, nor one round it)
+            const q = T.p.dp, rr = 30 / (T.k || 1) + T.Wt, grp = AUTO.filter((U) => U !== T && !lkT.has(U) && Math.abs(U.p.dp[0] - q[0]) < rr && Math.abs(U.p.dp[1] - q[1]) < rr), old = [T, ...grp].map((U) => now.get(U));
             old.forEach((d) => d.bx.forEach((b) => { b._k--; }));
             const neu = [T, ...grp].map((U) => choose(U));
             if (nBad(neu) <= nBad(old) && nRd(neu) < nRd(old)) neu.forEach((d) => now.set(d.T, d)); else { neu.forEach((d) => d.bx.forEach((b) => { b._k--; })); old.forEach((d) => d.bx.forEach((b) => { b._k++; })); }
           } }
-        for (const T of AUTO) { const d0 = now.get(T); if (!d0.bad) continue; d0.bx.forEach((b) => { b._k--; }); const d1 = choose(T, true); if (!d1.bad || (d1.best.cov || 0) + (d1.best.lt || 0) <= (d0.best.cov || 0) + (d0.best.lt || 0)) now.set(T, d1); else { d1.bx.forEach((b) => { b._k--; }); d0.bx.forEach((b) => { b._k++; }); } } // (beta 4.8: those still without a free place: further, nearer another pole, with their line, rather than over a text)
+        for (const T of AUTO) { const d0 = now.get(T); if (!d0.bad || lkT.has(T)) continue; d0.bx.forEach((b) => { b._k--; }); const d1 = choose(T, true); if (!d1.bad || (d1.best.cov || 0) + (d1.best.lt || 0) <= (d0.best.cov || 0) + (d0.best.lt || 0)) now.set(T, d1); else { d1.bx.forEach((b) => { b._k--; }); d0.bx.forEach((b) => { b._k++; }); } } // (beta 4.8: those still without a free place: further, nearer another pole, with their line, rather than over a text)
         return now;
       };
       // beta 4.8: the sizes as large as the room allows: the largest set of the ladder where (almost) every label has a free place, else the one leaving fewest without
       const LAD = TS.ladder, allow = 0, mark0 = spots.list.length, tried = [], badT = new Set(); let now = null, lastR = null; // (allow: labels with no free place a size set may leave; beta 4.8: none, 0 texts over texts)
+      if (TLK) { now = run(LAD[TLK.li], Infinity); TS.pick(LAD[TLK.li]); tried.push(...(Array.isArray(TLK.tried) ? TLK.tried : [])); } // ((beta 7.21, fast edits) the size set kept: once, the kept labels as they were)
       for (let li = 0; li < LAD.length && !now; li++) {
         const R0 = run(LAD[li], li < LAD.length - 1 ? Math.max(8, Math.round(0.02 * ALL.length)) : Infinity), nb = R0 ? nBad([...R0.values()]) : Infinity; tried.push(R0 ? nb : 'many');
         if (nb <= allow) { now = R0; TS.pick(LAD[li]); break; }
@@ -4389,20 +4467,25 @@
         let bad = 0, over = 0, phF = 0, lead = 0; const bySh = new Map(), phSh = new Map(); for (const [T, dd] of now) { if (T.pin) continue; /* ((beta 7.10, Drawing labels) a block placed by hand: where it was put, whatever the grid) */ if (dd.bad || dd.nf) bad++; else { if (!T.Y && dd.best.lead) lead++; /* (beta 6.0: a pole's block with its line) */ const k = cellName(ci(T.p.E), cj(T.p.N)); if (T.u && dd.best.rx > 0) { over++; bySh.set(k, (bySh.get(k) || 0) + 1); } if ((dd.best.phFar || dd.best.phOwn) && T.photo) { phF++; phSh.set(k, (phSh.get(k) || 0) + 1); } } } // (beta 6.0: and the photos with no place near their pole, by GEO sheet) // (nf: placed only where it covers a little; beta 6.0: the blocks over a road, by GEO sheet)
         if (TS.l1 < LAD[0].l1 - 1e-9) bad = Math.max(bad, badT.size, 1);
         const overMax = Math.max(0, ...bySh.values()), overX = [...bySh.values()].reduce((t, v) => t + Math.max(0, v - OVER_OK), 0) + [...phSh.values()].reduce((t, v) => t + Math.max(0, v - OVER_OK), 0); // (up to 2 of each on a sheet)
-        rep._grid = { n: NU, cell: +cell.toFixed(1), sheets: N, bad, over, overMax, overX, overSheets: Object.fromEntries([...bySh].sort()), phFar: phF, phFarMax: Math.max(0, ...phSh.values()), lead: LEAD_OK ? 0 : lead, leadAll: lead }; }
+        rep._grid = { n: NU, cell: +cell.toFixed(1), sheets: N, bad, over, overMax, overX, overSheets: Object.fromEntries([...bySh].sort()), phFar: phF, phFarMax: Math.max(0, ...phSh.values()), lead: LEAD_OK ? 0 : lead, leadAll: lead };
+        if (TLK && TLK.grid && AUTO.every((T) => lkT.has(T))) rep._grid = JSON.parse(JSON.stringify(TLK.grid)); } // ((beta 7.21) every label kept: the grid's figures as then (they were taken before the last tries))
+      const lkGridOut = JSON.parse(JSON.stringify(rep._grid)), lkLi = LAD.findIndex((z) => z.l1 === TS.l1 && z.sm === TS.sm);
       { const k0 = LAD.findIndex((z) => z.l1 === TS.l1 && z.sm === TS.sm), SMALL = [...LAD.slice(k0 + 1), { l1: Math.max(1.1, LAD[LAD.length - 1].l1 * 0.85), sm: Math.max(0.9, LAD[LAD.length - 1].sm * 0.85) }]; // (a label still with no free place: tried again a size or two smaller, alone; listed all the same)
         const nLeft = [...now.values()].filter((dd) => dd.bad).length;
-        for (const T of AUTO) { let d0 = now.get(T); if (!d0.bad) continue; T.far = nLeft <= 6; // (also 50 and 60 m out; first at its size without its photo (placed on its own near the pole, see the photos), then smaller with it, then smaller without it)
+        for (const T of AUTO) { let d0 = now.get(T); if (!d0.bad || lkT.has(T)) continue; T.far = nLeft <= 6; // ((beta 7.21) a kept one: as it was) // (also 50 and 60 m out; first at its size without its photo (placed on its own near the pole, see the photos), then smaller with it, then smaller without it)
           const tries = [...(T.photo ? [[{ l1: T.h * T.k, sm: T.hs * T.k }, false]] : []), ...SMALL.flatMap((z) => (T.photo ? [[z, true], [z, false]] : [[z, true]]))];
           for (const [z, withPh] of tries) { d0.bx.forEach((b) => { b._k--; }); const h0 = T.h, hs0 = T.hs, hl0 = T.hl, ph0 = T.photo; T.h = z.l1 / T.k; T.hs = T.Y ? T.h : z.sm / T.k; T.hl = z.sm / T.k; if (!withPh) T.photo = null; prep(T); const d1 = choose(T, true);
             if (!d1.bad) { d1.nf = true; d1.smaller = T.h < h0 - 1e-9; if (ph0 && !T.photo) tidyCard.delete(T.p); now.set(T, d1); d0 = d1; break; }
             d1.bx.forEach((b) => { b._k--; }); T.h = h0; T.hs = hs0; T.hl = hl0; T.photo = ph0; prep(T); d0.bx.forEach((b) => { b._k++; }); }
           if (!now.get(T).bad || nLeft > 6) continue; // (still none: the labels round it placed again after it, it the smallest and without its photo; kept where fewer are left without room)
-          const q = T.p.dp, grp = AUTO.filter((U) => U !== T && Math.abs(U.p.dp[0] - q[0]) < 45 && Math.abs(U.p.dp[1] - q[1]) < 45), old = [T, ...grp].map((U) => now.get(U)), z = SMALL[SMALL.length - 1], h0 = T.h, hs0 = T.hs, hl0 = T.hl, ph0 = T.photo;
+          const q = T.p.dp, grp = AUTO.filter((U) => U !== T && !lkT.has(U) && Math.abs(U.p.dp[0] - q[0]) < 45 && Math.abs(U.p.dp[1] - q[1]) < 45), old = [T, ...grp].map((U) => now.get(U)), z = SMALL[SMALL.length - 1], h0 = T.h, hs0 = T.hs, hl0 = T.hl, ph0 = T.photo;
           old.forEach((dd) => dd.bx.forEach((b) => { b._k--; })); T.h = z.l1 / T.k; T.hs = T.Y ? T.h : z.sm / T.k; T.hl = z.sm / T.k; T.photo = null; prep(T);
           const neu = [T, ...grp].map((U) => choose(U, true));
           if (nBad(neu) < nBad(old)) { neu[0].nf = true; neu[0].smaller = true; if (ph0) tidyCard.delete(T.p); neu.forEach((dd) => now.set(dd.T, dd)); }
           else { neu.forEach((dd) => dd.bx.forEach((b) => { b._k--; })); old.forEach((dd) => dd.bx.forEach((b) => { b._k++; })); T.h = h0; T.hs = hs0; T.hl = hl0; T.photo = ph0; prep(T); } } }
+      for (const T of AUTO) { const dd = now.get(T); if (!dd) continue; const b = dd.best; // ((beta 7.21, fast edits) each label's place, as it is now, kept)
+        lkPut(lkKeyT.get(T), { an: T.p.dp, cx: b.cx, cy: b.cy, ...(b.dx !== undefined ? { dx: b.dx } : {}), ...(b.ph != null ? { ph: b.ph } : {}), cost: b.cost, tot: b.tot, clr: b.clr, rx: b.rx, ...(b.phOwn ? { phOwn: true } : {}), ...(b.cov != null ? { cov: b.cov, lt: b.lt, lh: b.lh } : {}), pb: !!b.pb, nf: !!dd.nf, bad: !!dd.bad, ...(dd.smaller ? { smaller: true } : {}), form: dd.form || null, h: T.h, hs: T.hs, ...(T.hl != null ? { hl: T.hl } : {}), far: !!T.far, photo: !!T.photo, ...(T.u ? { u: T.u, ang: T.ang, vA: T.vA, su: T.su } : {}) }); }
+      lkPut('tidy', { li: lkLi, tried: tried.slice(), grid: lkGridOut });
       for (const [r, gk] of TS.guys) setFirst(r, 40, F(TS.sm / gk)); // (the guys' codes, written before: at the size taken)
       T7.sizes = { l1: +TS.l1.toFixed(2), sm: +TS.sm.toFixed(2), mm: [+(TS.l1 * TS.mm).toFixed(2), +(TS.sm * TS.mm).toFixed(2)], tried }; T7.grid = { n: NU, cell: +cell.toFixed(1) }; T7.sheets = N; // (beta 4.8: the grid (the template's cell / n), and the GEO sheets)
       const smaller = [], overRoad = [], phAway = [], withLine = [], phOwnL = [], phSmall = [];
@@ -4488,7 +4571,20 @@
           for (const e of [0, 0.6]) for (const f0 of [0, 0.12, -0.12, 0.25, -0.25, 0.38, -0.38]) { const f = Math.max(-fm, Math.min(fm, f0)), rc = (side < 0 ? ext.pole : ext.road) + side * ((j ? 0.35 * h : CL_CLR - 0.75) + h / 2 + e * h), q = add2(add2(m, t, f * L), nl, rc * sg), bx = TIDY ? realBox(textBox(q[0], q[1], h, x.t, rd, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, rd, 1, 2);
             if (spots.hitsW(bx, TIDY ? W_IN : W_LBL) < 0.45) return { q, h, rc, bx }; } } return null; };
         const keep = (c) => { const k0 = o.model.length; o.text(cbLay, c.q[0], c.q[1], c.h, x.t, { rot: rd, ha: 1, va: 2, style: 'arial', color: col }); mvC(k0, c.bx, rd, false); spots.add([c.bx], 'label'); if (side < 0) ext.pole = Math.min(ext.pole, c.rc - c.h / 2); else ext.road = Math.max(ext.road, c.rc + c.h / 2); };
-        let c = beside(sizesDn(CTH, CMN));
+        /* (beta 7.21, fast edits) its place kept, with its span's middle: beside its line (q, h, rc; small: the last sizes), with its leader (q, h, its arrow's
+           tip, knee and shoulder) or none; else looked for as before */
+        const kC = `cab:${ks[lines.indexOf(x)]}`, LC = lkGet(kC, m), lkC = (k, o2) => lkPut(kC, { k, an: m, ...o2 });
+        const bxAt = (q, h, a) => (TIDY ? realBox(textBox(q[0], q[1], h, x.t, a, 1, 2), x.t, h) : textBox(q[0], q[1], h, x.t, a, 1, 2));
+        const putLead = (best) => { const k0 = o.model.length; o.text(cbLay, best.q[0], best.q[1], best.h, x.t, { ha: 1, va: 2, style: 'arial', color: col }); spots.add([best.bx], 'label'); spots.add(best.segs, 'leader');
+          o.lwpoly(cbLay, [best.tip, best.kn, best.L0], { color: col, lwt: 18 }); const u = unit(best.kn, best.tip), aL = 1.4 * Math.max(0.6, kG), aW = 0.5 * Math.max(0.6, kG), base = add2(best.tip, u, -aL);
+          o.solid(cbLay, [best.tip, add2(base, [-u[1], u[0]], aW), add2(base, [u[1], -u[0]], aW)], { color: col }); leaders.push(best); nLeaders++; mvC(k0, best.bx, 0, true, best.tip);
+          cnt[side]++; if (S0) S0.last = best.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', best.q]); } };
+        if (LC && ['beside', 'small', 'leader', 'none'].includes(LC.v.k)) { const v = LC.v, dd = LC.d;
+          if (v.k === 'none') { lkC('none', {}); return; }
+          if (v.k === 'leader') { const tip = lkSh(v.tip, dd), kn = lkSh(v.kn, dd), L0 = lkSh(v.L0, dd), q = lkSh(v.q, dd); putLead({ tip, kn, L0, q, h: v.h, bx: bxAt(q, v.h, 0), segs: [segB(tip, kn, 0.35), segB(kn, L0, 0.35)] }); lkC('leader', { tip, kn, L0, q, h: v.h }); return; }
+          const q = lkSh(v.q, dd), c = { q, h: v.h, rc: v.rc, bx: bxAt(q, v.h, rd) }; if (v.k === 'small') nSmall++;
+          keep(c); cnt[side]++; if (S0) S0.last = c.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', c.q]); } lkC(v.k, { q, h: v.h, rc: v.rc }); return; }
+        let c = beside(sizesDn(CTH, CMN)), small = false;
         if (!c) { // a leader: the label level, in free space, a shoulder and an arrow to a point on its own line
           let best = null; const sh = 2.2 * Math.max(0.6, kG);
           for (const h of [CTH, (CTH + CMN) / 2, CMN]) { const w = arialW(x.t, h, false);
@@ -4500,15 +4596,12 @@
                 if (!best || cost < best.cost) best = { cost, tip, kn, L0, q: [tx, L0[1]], h, bx, segs: [s1, s2] }; if (best.cost < 1) break; } }
             if (best && best.cost < 1) break; }
           if (best && best.cost >= 1) c = beside(sizesDn(CMN * 0.9, CLS)); // smaller still beside it, before covering anything
-          if (c) nSmall++;
+          if (c) { nSmall++; small = true; }
           else if (best && (!TIDY || best.cost < 1)) { // the label, its leader (on the label's layer, thin) and the arrow (a solid) (beta 4.8: Tidy: only where it covers nothing; else the next span)
-            const k0 = o.model.length; o.text(cbLay, best.q[0], best.q[1], best.h, x.t, { ha: 1, va: 2, style: 'arial', color: col }); spots.add([best.bx], 'label'); spots.add(best.segs, 'leader');
-            o.lwpoly(cbLay, [best.tip, best.kn, best.L0], { color: col, lwt: 18 }); const u = unit(best.kn, best.tip), aL = 1.4 * Math.max(0.6, kG), aW = 0.5 * Math.max(0.6, kG), base = add2(best.tip, u, -aL);
-            o.solid(cbLay, [best.tip, add2(base, [-u[1], u[0]], aW), add2(base, [u[1], -u[0]], aW)], { color: col }); leaders.push(best); nLeaders++; mvC(k0, best.bx, 0, true, best.tip);
-            cnt[side]++; if (S0) S0.last = best.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', best.q]); } return;
+            putLead(best); lkC('leader', { tip: best.tip, kn: best.kn, L0: best.L0, q: best.q, h: best.h }); return;
           }
         }
-        if (c) { keep(c); cnt[side]++; if (S0) S0.last = c.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', c.q]); } }
+        if (c) { keep(c); cnt[side]++; if (S0) S0.last = c.q; if (!x.ex) { cabDone.add(x.cab || ''); cabAt.push([x.cab || '', c.q]); } lkC(small ? 'small' : 'beside', { q: c.q, h: c.h, rc: c.rc }); } else lkC('none', {});
       });
       return ext;
     };
@@ -4546,8 +4639,11 @@
       for (const c of cands) if (c.pin) { cabPinPut(c); const gk = gkOf(c), G = got.get(gk) || []; G.push({ al: c.al, m: c.m }); got.set(gk, G); } // ((beta 7.10, Drawing labels) the labels placed by hand first, each where it was put: its cable's label on its sheet there)
       for (const c of cands) {
         if (c.pin) continue; // ((beta 7.10, Drawing labels) placed by hand, above)
-        const gk = gkOf(c), G = got.get(gk) || []; if (G.length >= PER) continue; // (v2.42.26: as chosen, 3 by default)
-        if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) continue; // (each 500 m or more along the cable from the others)
+        const gk = gkOf(c), G = got.get(gk) || [], kS = `cab:${c.key}`, LS = LKI ? LKI[kS] : null; // ((beta 7.21, fast edits) a label kept: where it was, whatever else is on its sheet; one left off: left off)
+        if (LS && LS.k === 'skip') { LKO[kS] = LS; continue; }
+        if (!(LS && ['beside', 'small', 'leader', 'none'].includes(LS.k))) {
+          if (G.length >= PER) { lkPut(kS, { k: 'skip' }); continue; } // (v2.42.26: as chosen, 3 by default)
+          if (G.some((f0) => (f0.al != null && c.al != null ? Math.abs(c.al - f0.al) : dist2(f0.m, c.m)) < 500)) { lkPut(kS, { k: 'skip' }); continue; } } // (each 500 m or more along the cable from the others)
         c.st.last = null; cableLabels(c.lines, c.P, c.Q, (x) => x === c.x, c.st);
         if (c.st.last) { G.push({ al: c.al, m: c.m }); got.set(gk, G); }
       }
@@ -4559,14 +4655,17 @@
     { const BLp = pts.filter((p) => +p.boxLoop > 0 && Number.isFinite(+p.E) && Number.isFinite(+p.N)); let nBL = 0;
       for (const p of BLp) {
         const at = p.A || [p.E, p.N], txt = `${+(+p.boxLoop).toFixed(1)}m LOOP`, th = TIDY ? TS.id / kAt(at[0], at[1]) : IDS.h, w = arialW(txt, th) * 1.1, r0 = (TIDY ? 4 / kAt(at[0], at[1]) : 5) + th; let best = null;
-        for (const rr of [1, 1.5, 2.2, 3, 4]) { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, ux = Math.cos(a), uy = Math.sin(a), q = [at[0] + ux * (r0 * rr + Math.abs(ux) * w / 2), at[1] + uy * (r0 * rr + Math.abs(uy) * th * 0.65)], bx = Spots.box(q[0], q[1], w + th * 0.3, th * 1.3, 0);
+        const kB = `bloop:${p.id}`, LB0 = lkGet(kB, at); // ((beta 7.21, fast edits) its place kept, with its point)
+        if (LB0 && Array.isArray(LB0.v.q)) { const q = lkSh(LB0.v.q, LB0.d); best = { q, bx: Spots.box(q[0], q[1], w + th * 0.3, th * 1.3, 0), n: LB0.v.n }; }
+        else for (const rr of [1, 1.5, 2.2, 3, 4]) { for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, ux = Math.cos(a), uy = Math.sin(a), q = [at[0] + ux * (r0 * rr + Math.abs(ux) * w / 2), at[1] + uy * (r0 * rr + Math.abs(uy) * th * 0.65)], bx = Spots.box(q[0], q[1], w + th * 0.3, th * 1.3, 0);
             if (TIDY && !cellHolds(bx, p.E, p.N)) continue; const n = spots.hitsW(bx, W_IN) + rr * 0.001; if (!best || n < best.n) best = { q, bx, n }; if (n < 0.45) break; }
           if (best && best.n < 0.45) break; }
-        if (!best) continue; owning(`loop:${p.id}`, 'loop', p, { at }, () => o.text(lay('PROPOSED LOOP'), best.q[0], best.q[1], th, txt, { ha: 1, va: 2, style: 'arial' })); spots.add([best.bx]); nBL++; // ((beta 7.11, Drawing tools) a loop at a box: its point's loop text)
+        if (!best) continue; lkPut(kB, { an: at, q: best.q, n: best.n }); owning(`loop:${p.id}`, 'loop', p, { at }, () => o.text(lay('PROPOSED LOOP'), best.q[0], best.q[1], th, txt, { ha: 1, va: 2, style: 'arial' })); spots.add([best.bx]); nBL++; // ((beta 7.11, Drawing tools) a loop at a box: its point's loop text)
       }
       if (BLp.length) rep.boxLoops = { written: nBL, of: BLp.length }; }
     const tight = (s) => { const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) return 0; const ls = linesOf(s, laneInfo.get(K2(s.ia, s.ib))).filter((x) => x.t); return ls.reduce((t, x) => t + arialW(x.t, CL_TH, false), 0) / Math.max(4, geoOf(P, Q).L); };
-    for (const s of spans.slice().sort((x, y) => tight(y) - tight(x))) { // the most crowded spans first
+    const tightC = new Map(spans.map((s) => [s, tight(s)])); // ((beta 7.21, fast edits) each span's measured once, not at every comparison: the same order, sooner)
+    for (const s of spans.slice().sort((x, y) => tightC.get(y) - tightC.get(x))) { // the most crowded spans first
       const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) continue;
       const { t, nl, sg: sgn, rd, m, L } = geoOf(P, Q);
       const ext = TIDY ? (() => { const rr = linesOf(s, laneInfo.get(K2(s.ia, s.ib))).map((x) => x.r); return { pole: (rr.length ? Math.min(...rr) : 0) - 0.75, road: (rr.length ? Math.max(...rr) : 0) + 0.75 }; })() : stFor(K2(s.ia, s.ib), linesOf(s, laneInfo.get(K2(s.ia, s.ib)))).ext; // (v2.42.25: the labels are placed above; the length beyond them. beta 4.8: Tidy: beside the cable, elsewhere along the span than its label)
@@ -4580,13 +4679,15 @@
       const ownC = TIDY ? (() => { for (const q of [m, P.A, Q.A]) { const k = key(ci(q[0]), cj(q[1])); if (used.has(k)) return [ci(q[0]), cj(q[1])]; } return [ci(m[0]), cj(m[1])]; })() : null;
       const inCellB = (bx, i, j, mg) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].every(([a, b2]) => { const x = bx.cx + bx.ux * bx.hw * a + bx.vx * bx.hh * b2, y = bx.cy + bx.uy * bx.hw * a + bx.vy * bx.hh * b2; return x >= gox + i * cell + mg && x <= gox + (i + 1) * cell - mg && y >= goy + j * cell + mg && y <= goy + (j + 1) * cell - mg; });
       const sheetW = (bx, th) => { if (!ownC) return 0; const mg = th * 0.4; if (inCellB(bx, ownC[0], ownC[1], mg)) return 0; const i = ci(bx.cx), j = cj(bx.cy); return used.has(key(i, j)) && inCellB(bx, i, j, mg) ? 0.5 : 50; }; // (another sheet: never "free"; across a sheet line: the last resort)
-      for (const es of [[0, 1.0, 2.0], [3.2, 4.6, 6.5], ...(crowdAt(P) || crowdAt(Q) ? [[8.5, 11, 14]] : [])]) { /* (v2.42.25: further out where none near the cable is free: a span with no label of its own no longer pushes it out; 2.44.12: at a crowded pole, further still) */
+      const kSp = `span:${K2(s.ia, s.ib)}`, LSp = lkGet(kSp, m); // ((beta 7.21, fast edits) its place kept, with its span's middle)
+      if (LSp && Array.isArray(LSp.v.q)) { const q = lkSh(LSp.v.q, LSp.d); c = { q, th: LSp.v.th, bx: (crowdAt(P) || crowdAt(Q) ? textBoxA : textBox)(q[0], q[1], LSp.v.th, txt, rd, 1, 2), n: LSp.v.n }; }
+      else for (const es of [[0, 1.0, 2.0], [3.2, 4.6, 6.5], ...(crowdAt(P) || crowdAt(Q) ? [[8.5, 11, 14]] : [])]) { /* (v2.42.25: further out where none near the cable is free: a span with no label of its own no longer pushes it out; 2.44.12: at a crowded pole, further still) */
         for (const th of sizesDn(th0, Math.min(th0, TIDY ? th0 : 1.0))) { for (const e of es) for (const [f, side] of [[0, 1], [0, -1], [0.2, 1], [-0.2, 1], [0.2, -1], [-0.2, -1], [0.35, 1], [-0.35, 1], [0.35, -1], [-0.35, -1]]) {
             const rc = side > 0 ? ext.road + 0.6 + th / 2 + e : ext.pole - 0.6 - th / 2 - e, q = add2(add2(m, t, f * L), nl, rc * sgn), bx = (crowdAt(P) || crowdAt(Q) ? textBoxA : textBox)(q[0], q[1], th, txt, rd, 1, 2), n = spots.hitsW(bx, TIDY ? W_IN : W_LBL) + (e > 2 ? 0.01 : 0) + sheetW(bx, th);
             if (!best || n < best.n) best = { q, th, bx, n }; if (n < 0.45) { c = best; break; } }
           if (c) break; }
         if (c) break; }
-      c = c || best; if (ownC) { const w = sheetW(c.bx, c.th), SL = rep.spanLabels || (rep.spanLabels = { ownSheet: 0, otherSheet: 0, acrossLine: 0 }); SL[w === 0 ? 'ownSheet' : w < 1 ? 'otherSheet' : 'acrossLine']++; } // (beta 6.4)
+      c = c || best; lkPut(kSp, { an: m, q: c.q, th: c.th, n: c.n }); if (ownC) { const w = sheetW(c.bx, c.th), SL = rep.spanLabels || (rep.spanLabels = { ownSheet: 0, otherSheet: 0, acrossLine: 0 }); SL[w === 0 ? 'ownSheet' : w < 1 ? 'otherSheet' : 'acrossLine']++; } // (beta 6.4)
       owning(`span:${K2(s.ia, s.ib)}`, 'span', null, { sp: [P, Q], key: K2(s.ia, s.ib) }, () => o.text(lay('Distance Data'), c.q[0], c.q[1], c.th, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: s.long ? 1 : +SST.color || null })); spots.add([c.bx]); spanLblAt.set(K2(s.ia, s.ib), c.q); // ((beta 7.11, Drawing tools) each span's length an element: span:<a>|<b>, its ids sorted)
     }
     /* beta 6.9 (the owner: "pull-off and cross-over labels must be small enough to read.. just a name above the drawing block is ok"):
@@ -4609,14 +4710,14 @@
             for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) { const m = Math.max(s0 + w / 2, Math.min(s1 - w / 2, f * L)); for (const [sd, g] of [[1, 0.35], [-1, 0.35], [1, 0.9], [-1, 0.9]]) {
               const q = add2(add2(at, u, m), nv, sd * (0.3 + ts * (0.5 + g))), bx = Spots.box(q[0], q[1], w + ts * 0.2, ts * 1.2, rr);
               cs.push({ q, ts, rr, boxes: [bx], cost: (1 - k) * 100 + Math.abs(f - 0.5) * 4 + (g > 0.5 ? 2 : 0) + (sd < 0 ? 0.5 : 0) + (cellHolds(bx, at[0], at[1]) ? 0 : 50) }); } } }
-          const c = cs.length ? pickC(spots, cs, W_LBL) : null; if (!c) { ext.push({ id: a.id, none: true }); continue; }
+          const c = cs.length ? lkPick(`msgtext:${p.id}:${a.id}`, cs, () => pickC(spots, cs, W_LBL)) : null; if (!c) { ext.push({ id: a.id, none: true }); continue; } // ((beta 7.21, fast edits) its place kept)
           owning(`msgtext:${p.id}:${a.id}`, 'msgtext', p, { at: c.q }, () => o.text('MESSENGER', c.q[0], c.q[1], c.ts, 'EXTENDED MESSENGER', { rot: c.rr, ha: 1, va: 2, style: 'arial', color: 1 })); spots.add(c.boxes, 'label'); // ((beta 7.12, Drawing edit) an element: msgtext:<its pull-off>:<the pole>)
           ext.push({ id: a.id, at: c.q.map((v) => +v.toFixed(2)), rot: +c.rr.toFixed(2), h: +c.ts.toFixed(3), over: (c.n || 0) >= 1 }); } };
         if (!BUB) { // its name, small, right beside its block
           const txt = J.w, ts = hLL, w = arialW(txt, ts) * 1.08, cands = [];
           [0.3, 0.8, 1.6, 2.8, 4.5].forEach((gg, i) => { const g = gg * ts; [[r0 + g, 0, 0], [-(r0 + g), 0, 2], [r0 + g, r0 + ts * 0.65, 0], [r0 + g, -(r0 + ts * 0.65), 0], [-(r0 + g), r0 + ts * 0.65, 2], [-(r0 + g), -(r0 + ts * 0.65), 2], [0, r0 + g + ts * 0.65, 1], [0, -(r0 + g + ts * 0.65), 1]].forEach(([dx, dy, ha], k) => {
             const x = at[0] + dx, y = at[1] + dy, bx = Spots.box(x + (ha === 0 ? w / 2 : ha === 2 ? -w / 2 : 0), y, w + ts * 0.3, ts * 1.25, 0); cands.push({ x, y, ha, boxes: [bx], cost: i * 10 + k + (cellHolds(bx, at[0], at[1]) ? 0 : 100) }); }); });
-          const c = pickC(spots, cands, W_LBL);
+          const c = lkPick(`jn:${p.id}`, cands, () => pickC(spots, cands, W_LBL)); // ((beta 7.21, fast edits) its place kept)
           owning(`pole:${p.id}`, 'pole', p, null, () => o.text(J.b, c.x, c.y, ts, txt, { ha: c.ha, va: 2, style: 'arial', color: 1 })); spots.add(c.boxes, 'label'); extAll(); // ((beta 7.11, Drawing tools) its name with its block)
           (rep.jn || (rep.jn = [])).push({ id: String(p.id), el: p.el, text: txt, mode: 'text', h: +ts.toFixed(3), hLL: +hLL.toFixed(3), at: [c.x, c.y].map((v) => +v.toFixed(2)), ha: c.ha, poles: (p.att || []).map(String), arms, ext, over: (c.n || 0) >= 1 });
           continue;
@@ -4627,7 +4728,7 @@
           const c = [at[0] + f * ea, at[1] + r0 + up * th + eb], T = tailOf(c), m = [(T.s[0][0] + T.s[1][0]) / 2, (T.s[0][1] + T.s[1][1]) / 2], bx = Spots.box(c[0], c[1], 2 * ea, 2 * eb, 0);
           const tl = dist2(m, T.e) - 1.5 * th, tq = add2(m, unit(m, T.e), Math.max(0, tl)); // (its tail up to near the block: where it meets the block, the cable and the messengers are there anyway)
           cands.push({ c, T, cost: up * 0.02 + Math.abs(f) * 0.01 + (cellHolds(bx, at[0], at[1]) ? 0 : 5), boxes: [bx, ...(tl > 0.2 ? [Spots.box((m[0] + tq[0]) / 2, (m[1] + tq[1]) / 2, tl, 0.3, deg([T.e[0] - m[0], T.e[1] - m[1]]))] : [])] }); }
-        const c = pickC(spots, cands, W_LBL), dash = { color: 1, lwt: 18, ...(JLT ? { lt: JLT, lts: +(th * 1.2).toFixed(3), gen: true } : {}) };
+        const c = lkPick(`jn:${p.id}`, cands, () => pickC(spots, cands, W_LBL)), dash = { color: 1, lwt: 18, ...(JLT ? { lt: JLT, lts: +(th * 1.2).toFixed(3), gen: true } : {}) }; // ((beta 7.21, fast edits) its place kept)
         owning(`pole:${p.id}`, 'pole', p, null, () => { // ((beta 7.11, Drawing tools) its bubble with its block)
           o.lwpoly(J.b, Array.from({ length: 48 }, (_, k) => [c.c[0] + ea * Math.cos(k * Math.PI / 24), c.c[1] + eb * Math.sin(k * Math.PI / 24)]), { ...dash, closed: true }); // the bubble
           o.lwpoly(J.b, [c.T.s[0], c.T.e, c.T.s[1]], dash); // its tail, to the block's edge
@@ -4662,20 +4763,25 @@
            its tower's GEO sheet; smaller where none is free at its size; the place covering least only where none is free at all. */
         const X = 12.4 * K, Y = 48 * K, SN = ['top', 'side', 'bottom', 'on'].includes(job.siteName) ? job.siteName : 'bottom', oSide = [...odfMoved.values()].filter((m) => m.T === p0).map((m) => m.side);
         const wfN = attW(bn, 'BTS_NAME'), wfP = attW(bn, 'PLA_ID'), away = (x) => (oSide.includes('left') ? (x < 0 ? 1 : 0) : oSide.includes('right') ? (x > 0 ? 1 : 0) : 0), all = []; let c = null;
-        for (const f of [1, 0.85, 0.7]) {
+        const grpBoxes = (G, x, y0, ha) => { let y = y0; return G.rows.map((r) => { const w = arialW(r.s, r.h, !!r.bold) * (r.k === 'name' ? wfN : r.k === 'pla' ? wfP : 1) * 1.08 + r.h * 0.3, ym = y - r.h * 0.725; y -= r.h * 1.45; return Spots.box(x + (ha === 0 ? w / 2 : ha === 2 ? -w / 2 : 0), ym, w, r.h * 1.3, 0); }); };
+        const kSG = `sitelbl:${p0.id}`, LSG = lkGet(kSG, [p.E, p.N]); let sgIn = false; // ((beta 7.21, fast edits) its place kept, with its tower: its size (f), where, which way)
+        if (LSG && Number.isFinite(LSG.v.f) && Number.isFinite(LSG.v.x)) { const G = siteGrp(p0, W0, LSG.v.f), x = LSG.v.x + LSG.d[0], y = LSG.v.y + LSG.d[1]; c = { x, y, ha: LSG.v.ha, fm: LSG.v.fm, G, f: LSG.v.f, boxes: LSG.v.none ? [] : grpBoxes(G, x, y, LSG.v.ha), ex: LSG.v.ex, ...(LSG.v.none ? { none: true } : {}), ...(LSG.v.n != null ? { n: LSG.v.n } : {}) }; sgIn = !!LSG.v.inC; }
+        else for (const f of [1, 0.85, 0.7]) {
           const G = siteGrp(p0, W0, f), g = G.g, at = [], dB = oSide.includes('below') ? 9 / NU : 0; // [x (its middle, or its edge toward the tower), y (its top), ha, family]
           [0, 3, 6, 10].forEach((ex) => [0, 0.45, -0.45, 0.8, -0.8].forEach((s) => at.push([s * X, -g - dB - ex / NU, 1, 'bottom', ex])));
           [0, 5, 10].forEach((ex) => [0, 0.45, -0.45].forEach((s) => at.push([s * X, Y + g + G.H + ex / NU, 1, 'top', ex])));
           [0, 6, 12].forEach((ex) => [0.3, 0.5, 0.15, 0.7, 0.9].forEach((fy) => [1, -1].forEach((sd) => at.push([sd * (X + g + ex / NU), fy * Y + G.H / 2, sd > 0 ? 0 : 2, 'side', ex]))));
           const famK = (fm) => (fm === (SN === 'on' ? 'bottom' : SN) ? 0 : fm === 'bottom' ? 15 : fm === 'side' ? 20 : 30); // (its own place first (a little further out too), then under it, beside it, above it)
-          const cs = at.map(([dx, dy, ha, fm, ex], k) => { let y = p.N + dy; const x = p.E + dx, boxes = G.rows.map((r) => { const w = arialW(r.s, r.h, !!r.bold) * (r.k === 'name' ? wfN : r.k === 'pla' ? wfP : 1) * 1.08 + r.h * 0.3, ym = y - r.h * 0.725; y -= r.h * 1.45; return Spots.box(x + (ha === 0 ? w / 2 : ha === 2 ? -w / 2 : 0), ym, w, r.h * 1.3, 0); });
-            return { x, y: p.N + dy, ha, fm, G, boxes, ex, cost: famK(fm) + ex * 2 + (fm === 'side' ? away(dx) * 6 : 0) + k * 0.01 + (1 - f) * 400 }; }).filter((x) => x.boxes.every((bx) => inCellBox(bx, p.E, p.N)));
+          const cs = at.map(([dx, dy, ha, fm, ex], k) => { const x = p.E + dx, boxes = grpBoxes(G, x, p.N + dy, ha);
+            return { x, y: p.N + dy, ha, fm, G, f, boxes, ex, cost: famK(fm) + ex * 2 + (fm === 'side' ? away(dx) * 6 : 0) + k * 0.01 + (1 - f) * 400 }; }).filter((x) => x.boxes.every((bx) => inCellBox(bx, p.E, p.N)));
           cs.sort((u, v) => u.cost - v.cost); all.push(...cs);
           const hits = (x, W) => x.boxes.reduce((t, bx) => t + spots.hitsW(bx, W), 0), ROAD_OK = (t) => (t === 'road' ? 0 : SITE_W(t));
           c = cs.find((x) => !famK(x.fm) && !hits(x, SITE_W)) || cs.find((x) => x.ex <= 6 && !hits(x, SITE_W)) || cs.find((x) => x.ex <= 6 && !hits(x, ROAD_OK)) || cs.find((x) => !hits(x, SITE_W)); // (its own place, a little further out too; else right by the tower, across a road edge line rather than further away)
           if (c) break;
         }
-        if (c) { if (!c.G.onT) nInCell++; } else c = all.length ? pickC(spots, all, SITE_W) : (() => { const G = siteGrp(p0, W0); return { x: p.E, y: p.N - G.g, ha: 1, fm: 'bottom', G, boxes: [] }; })(); // (none free: the place covering least; none inside the sheet: under it)
+        if (LSG && c) { if (sgIn && !c.G.onT) nInCell++; }
+        else if (c) { sgIn = true; if (!c.G.onT) nInCell++; } else c = all.length ? pickC(spots, all, SITE_W) : (() => { const G = siteGrp(p0, W0); return { x: p.E, y: p.N - G.g, ha: 1, fm: 'bottom', G, f: 1, boxes: [], none: true }; })(); // (none free: the place covering least; none inside the sheet: under it)
+        lkPut(kSG, { an: [p.E, p.N], f: c.f, x: c.x, y: c.y, ha: c.ha, fm: c.fm, ex: c.ex, inC: sgIn, ...(c.none ? { none: true } : {}), ...(c.n != null ? { n: c.n } : {}) });
         spots.add(c.boxes, 'label:site');
         const at2 = (c.ha === 0 ? 1 : c.ha === 2 ? 3 : 2), rowY = []; { let y = c.y; for (const r of c.G.rows) { rowY.push(y); y -= r.h * 1.45; } }
         const ri = (k) => c.G.rows.findIndex((r) => r.k === k), iN = ri('name'), iP = ri('pla'), iL = ri('lat');
@@ -4703,7 +4809,7 @@
       if (out) add(p.E + out * (r + 0.8), p.N + (sz ? th * 0.75 : 0), out > 0 ? 0 : 2, 0);
       add(p.E, p.N - r - 0.8 - th * 0.6, 1, 1); add(p.E, p.N + r + 0.8 + (sz ? th * 2.1 : th * 0.6) + (LB ? LLG * th + LB.H : 0), 1, 2); add(p.E + (out || 1) * -1 * (r + 0.8), p.N + (sz ? th * 0.75 : 0), (out || 1) < 0 ? 0 : 2, 3);
       for (const dd of [4, 8]) { add(p.E, p.N - r - 0.8 - th * 0.6 - dd, 1, 4 + dd); if (out) add(p.E + out * (r + 0.8 + dd), p.N + (sz ? th * 0.75 : 0), out > 0 ? 0 : 2, 4 + dd); }
-      const c = id || sz ? pickC(spots, cand, SITE_W) : null; if (c) spots.add(c.boxes, 'label:odf');
+      const c = id || sz ? lkPick(`odf:${p.id}`, cand, () => pickC(spots, cand, SITE_W)) : null; if (c) spots.add(c.boxes, 'label:odf'); // ((beta 7.21, fast edits) its place kept)
       if (c && LB) llAt.set(p, { at: llT(c.q[0], c.q[1]), att: c.ha + 1, dir: null, own: [`sitelbl:${p.id}`, 'sitedetails', p, null] }); // ((beta 7.16, Fixes) written in step 11)
       const attrs = c ? { HST_NAM: { v: id, x: c.q[0], y: c.q[1], h: th, ha: c.ha, va: 2 }, HST_COD: { v: sz, x: c.q[0], y: c.q[1] - th * 1.5, h: th, ha: c.ha, va: 2 }, HST_LET: 'H' } : { HST_NAM: id, HST_COD: '', HST_LET: 'H' };
       owning(`site:${p.id}`, 'site', p, { status: { now: isNew ? 'proposed' : 'existing', field: 'status' } }, () => o.insert(isNew ? lay('P-HOST') : lay('X-HOST'), isNew ? 'P-HOST' : 'X-HOST', p.E, p.N, { scale: 0.28, attrs, attrColor: pinColor(p) }));
@@ -4773,7 +4879,7 @@
         // v2.41.1: a pole's photo or number in the same place at every pole where there is room: in the pole's frame (see step 8), on the
         //          side away from the road, beside its label toward the homing (or straight out, as chosen); a little further out before
         //          it is turned, turned before it goes to the label's other side, never across the road unless nothing else is free
-        const tries = [];
+        const mkTries = () => { const tries = []; // ((beta 7.21, fast edits) made when it is looked for: none for a place kept)
         if (p.on) {
           const phi0 = !ph && NS.place === 'out' ? 0 : ph ? -MARK_PHI : -NUM_PHI, g0 = gaps[0];
           for (const gap of gaps) for (let k = -11; k <= 12; k++) { const f = ((phi0 + k * 15 + 540) % 360) - 180;
@@ -4797,7 +4903,8 @@
           }
           tries.sort((x, y) => x.cost - y.cost);
         } else for (const gap of gaps) for (const a of angs) tries.push({ u: rotv(base, a), gap, cost: 0 });
-        return { p, ph, nd, w, h, tries };
+        return tries; };
+        let T0 = null; return { p, ph, nd, w, h, get tries() { return T0 || (T0 = mkTries()); } };
       };
       const search = ({ p, ph, nd, w, h, tries }, maxCost, LW = LEAD_W) => {
         const rest = [];
@@ -4891,6 +4998,19 @@
       // v2.41.1: first every pole in its usual place (or a little further), so a pole that has no room there does not take its neighbour's
       //          place (one pole on the other side used to send the next ones over too); then the poles left over and the other points
       const ORDER = [...markOrder.filter((x) => x.el === 'Pole'), ...markOrder.filter((x) => x.el !== 'Pole')]; // v2.40: the poles' first
+      /* (beta 7.21, fast edits) each photo's and number's place kept (mk:<round>:<point id>), with its point: where it went (q, u, w, h, its line), how, placed
+         in the first pass (main) or with those left over (later: in their order, as then); left out (drop), or its number instead of its photo (num) */
+      const mkKey = (round, p) => `mk:${round}:${p.id}`;
+      const mkPut = (round, S0, cn, how, phase, extra) => lkPut(mkKey(round, S0.p), { an: S0.p.dp, phase, how, ...(cn ? { ph: !!S0.ph, q: cn.q, u: cn.u, w: cn.w || S0.w, h: cn.h || S0.h, lead: S0.ph ? cn.lead || null : null, nb: !(cn.boxes && cn.boxes.length) } : {}), ...(extra || {}) });
+      const mkCn = (v, d) => { const q = lkSh(v.q, d); return { q, u: v.u, w: v.w, h: v.h, lead: v.lead ? v.lead.map((x) => lkSh(x, d)) : null, boxes: v.nb ? [] : [Spots.box(q[0], q[1], v.w + (v.ph ? 1.0 : 0.6), v.h + (v.ph ? 1.0 : 0.6), 0)] }; };
+      const mkReplay = (round, S0, LM) => { const v = LM.v, p = S0.p;
+        if (v.left) left.push(p);
+        if (v.out === 'drop') { nNoRoom++; drop++; mkPut(round, S0, null, v.how, 'later', { out: 'drop', left: !!v.left }); return; }
+        if (v.out === 'num') { const S1 = setup(p, true), cn = mkCn(v, LM.d); commit(S1, cn, v.how); nNoRoom++; mkPut(round, S1, cn, v.how, 'later', { out: 'num', left: !!v.left }); return; }
+        if (v.shrunk != null) shrunk.push(v.over ? { p, k: v.shrunk, over: true } : { p, k: v.shrunk });
+        if (v.miss) miss++;
+        const S1 = v.shrunk != null ? { ...S0, w: S0.w * v.shrunk, h: S0.h * v.shrunk } : S0, cn = mkCn(v, LM.d); commit(S1, cn, v.how);
+        mkPut(round, S1, cn, v.how, 'later', { out: 'commit', ...(v.shrunk != null ? { shrunk: v.shrunk } : {}), ...(v.over ? { over: true } : {}), ...(v.miss ? { miss: true } : {}), ...(v.left ? { left: true } : {}) }); };
       // beta 4.1 (MarkT): photo + number = two rounds: every number first, beside its pole as for numbers only; then every photo, as for photos only
       for (const round of markMode === 'both' ? (TIDY ? ['photo', 'num'] : ['num', 'photo']) : ['one']) { // (beta 4.8: Tidy: the photos first, each beside its pole; then the numbers, small, in the room left beside the pole)
       const later = [];
@@ -4900,11 +5020,16 @@
         if (TIDY && (S0.ph ? tidyCard.has(p) : tidyBadged.has(p))) continue; // (beta 4.8: Tidy: its photo or number is in its label)
         if (S0.ph && pinPl.has(p)) { const P = pinPl.get(p); out.push({ p, ph: S0.ph, w: P.w, h: P.h, q: P.q, u: P.u, how: 'by hand', lead: P.lead }); continue; } // (beta 7.8, Drawing photos) where it was put (its box and line taken before the labels)
         if (!S0.ph && pinAt.has(`num:${p.id}`) && pinAt.get(`num:${p.id}`).N) { const N = pinAt.get(`num:${p.id}`).N; out.push({ p, ph: null, w: N.nd, h: N.nd, q: N.q, u: N.u, how: 'by hand', lead: null, nLead: N.lead }); continue; } // ((beta 7.10, Drawing labels) a number placed by hand: where it was put, its line where it stands away)
-        if (TIDY && S0.ph) { const f = tidyPh(S0); if (f) commit(S0, f, 'near its pole'); else later.push(S0); continue; } // beta 4.8
-        if (p.on) { const r = search(S0, MARK_USUAL); if (r.free) { commit(S0, r.free, 'usual'); continue; } }
+        const LM = lkGet(mkKey(round, p), p.dp); // ((beta 7.21, fast edits) its place kept: placed as then, now or with those left over)
+        if (LM && LM.v.phase === 'main' && Array.isArray(LM.v.q)) { const cn = mkCn(LM.v, LM.d); commit(S0, cn, LM.v.how); mkPut(round, S0, cn, LM.v.how, 'main'); continue; }
+        if (LM && LM.v.phase === 'later') { later.push(S0); continue; }
+        if (TIDY && S0.ph) { const f = tidyPh(S0); if (f) { commit(S0, f, 'near its pole'); mkPut(round, S0, f, 'near its pole', 'main'); } else later.push(S0); continue; } // beta 4.8
+        if (p.on) { const r = search(S0, MARK_USUAL); if (r.free) { commit(S0, r.free, 'usual'); mkPut(round, S0, r.free, 'usual', 'main'); continue; } }
         later.push(S0);
       }
       for (let S0 of later) { // (beta 6.7: S0 may become the photo drawn smaller, below)
+        { const LM = lkGet(mkKey(round, S0.p), S0.p.dp); if (LM && LM.v.phase === 'later') { mkReplay(round, S0, LM); continue; } } // ((beta 7.21, fast edits) kept: as then)
+        let shK = null, shO = false, lf = false, ms = false; // ((beta 7.21) what happened to it, kept)
         const { p, w, h } = S0; let r = TIDY && S0.ph ? { free: null, rest: [] } : search(S0, Infinity), how = 'other'; if (!r.free && !S0.ph && NS.leader) { r = search(S0, Infinity, LEAD_W2); how = 'leader over a road line'; } let cn = r.free; // (last: its leader across a road line)
         if (!cn && S0.ph) { const f = farPlace(S0) || farPlace(S0, 1) || farPlace(S0, 2); if (f) { cn = f; how = 'further, with a line'; } } // v2.42.26 (beta 3.4: then relaxed) (beta 6.7: Tidy too, rather than leave a photo out: at its size, further, with its line)
         /* beta 6.7 (the owner: "if there are no choice then shrink them but not leave them out.. important hierarchy: pole location, pole
@@ -4912,18 +5037,18 @@
            smaller, a step at a time, as little as it needs, near its pole with its line (the pole and its details keep their places);
            at the smallest step, the place covering least. Listed with its size. Never left out. */
         if (!cn && S0.ph) {
-          for (const k of PH_STEPS) { const S1 = { ...S0, w: S0.w * k, h: S0.h * k }, f = (TIDY ? tidyPh(S1) : search(S1, Infinity).free) || farPlace(S1) || farPlace(S1, 1) || farPlace(S1, 2); if (f) { cn = f; S0 = S1; how = `smaller (${Math.round(k * 100)} %), with a line`; shrunk.push({ p, k }); break; } }
+          for (const k of PH_STEPS) { const S1 = { ...S0, w: S0.w * k, h: S0.h * k }, f = (TIDY ? tidyPh(S1) : search(S1, Infinity).free) || farPlace(S1) || farPlace(S1, 1) || farPlace(S1, 2); if (f) { cn = f; S0 = S1; how = `smaller (${Math.round(k * 100)} %), with a line`; shrunk.push({ p, k }); shK = k; break; } }
           if (!cn) { const f = farPlace(S0, 3); if (f) { cn = f; how = 'further, with a line, on the next sheet'; } } // ((beta 7.10, Plan kept) free, at its size, in a cell next to its sheet that build makes a GEO sheet, rather than over a text or a photo)
-          if (!cn) { const k = PH_STEPS[PH_STEPS.length - 1], S1 = { ...S0, w: S0.w * k, h: S0.h * k }, f = anyPlace(S1); if (f) { cn = f; S0 = S1; how = 'smallest, where it covers least'; shrunk.push({ p, k, over: true }); } }
+          if (!cn) { const k = PH_STEPS[PH_STEPS.length - 1], S1 = { ...S0, w: S0.w * k, h: S0.h * k }, f = anyPlace(S1); if (f) { cn = f; S0 = S1; how = 'smallest, where it covers least'; shrunk.push({ p, k, over: true }); shK = k; shO = true; } }
         }
-        if (!cn && S0.ph && TIDY) left.push(p); // (beta 4.8: Tidy: no free place near its pole: listed in the README)
-        if (!cn && S0.ph && round === 'photo') { nNoRoom++; drop++; if (!TIDY) left.push(p); continue; } // beta 4.1: photo + number: no free place for the photo anywhere: it is left out (its number is on the plan)
-        if (!cn && S0.ph) { const S1 = setup(p, true), r1 = search(S1, Infinity); if (r1.free) { commit(S1, r1.free, 'number: no room for its photo'); nNoRoom++; continue; } } // (v2.42.26: no room for its photo anywhere: its number)
-        if (!cn && S0.ph && TIDY) { nNoRoom++; drop++; continue; } // (beta 6.0: Tidy: not over anything either: left out, listed in the README, as the note says)
+        if (!cn && S0.ph && TIDY) { left.push(p); lf = true; } // (beta 4.8: Tidy: no free place near its pole: listed in the README)
+        if (!cn && S0.ph && round === 'photo') { nNoRoom++; drop++; if (!TIDY) { left.push(p); lf = true; } mkPut(round, S0, null, how, 'later', { out: 'drop', left: lf }); continue; } // beta 4.1: photo + number: no free place for the photo anywhere: it is left out (its number is on the plan)
+        if (!cn && S0.ph) { const S1 = setup(p, true), r1 = search(S1, Infinity); if (r1.free) { commit(S1, r1.free, 'number: no room for its photo'); nNoRoom++; mkPut(round, S1, r1.free, 'number: no room for its photo', 'later', { out: 'num', left: lf }); continue; } } // (v2.42.26: no room for its photo anywhere: its number)
+        if (!cn && S0.ph && TIDY) { nNoRoom++; drop++; mkPut(round, S0, null, how, 'later', { out: 'drop', left: lf }); continue; } // (beta 6.0: Tidy: not over anything either: left out, listed in the README, as the note says)
         // nothing free: the place covering least (v2.41.1: a number's circle over something counts more than its leader line across it)
         const bad = (x) => (S0.ph ? spots.hits(x.boxes[0]) : spots.hitsW(x.boxes[0], NUM_W)) * 10 + (x.lead ? Math.min(1, spots.hitsW(x.lead, LEAD_W2)) * 3 + spots.hitsW(x.lead, LEAD_W2) * 0.2 : 0) + (p.on ? x.cost * 0.5 : x.gap);
-        if (!cn) { how = 'not free'; miss++; cn = r.rest.reduce((b, x) => (!b || bad(x) < bad(b) ? x : b), null) || { q: add2(p.dp, p.ov || [1, 0], rOf(p) + 2 + Math.hypot(w, h) / 2), u: p.ov || [1, 0], boxes: [] }; }
-        commit(S0, cn, how);
+        if (!cn) { how = 'not free'; miss++; ms = true; cn = r.rest.reduce((b, x) => (!b || bad(x) < bad(b) ? x : b), null) || { q: add2(p.dp, p.ov || [1, 0], rOf(p) + 2 + Math.hypot(w, h) / 2), u: p.ov || [1, 0], boxes: [] }; }
+        commit(S0, cn, how); mkPut(round, S0, cn, how, 'later', { out: 'commit', ...(shK != null ? { shrunk: shK } : {}), ...(shO ? { over: true } : {}), ...(ms ? { miss: true } : {}), ...(lf ? { left: true } : {}) });
       }
       }
       return { out, miss, mark, drop, left, shrunk };
@@ -4956,8 +5081,12 @@
       const bubDraw = (at, Rp, cid, cp, old) => {
         const th = TIDY ? TS.id / kAt(at[0], at[1]) : IDS.h, rb = Math.max(2.6 * Rp, BUB_R * th), L = bubLines(cp, old), W = Math.max(...L.map((l) => arialW(l.s.replace(/%%d/g, '°'), th))), H = th + (L.length - 1) * BUB_LS * th;
         let best = null; // (its lines where they cover nothing, the right side first; the circle, a thin dashed line, may cross what is there; the pointer rather not)
-        [0, 25, -25, 50, -50, 180, 155, -155, 130, -130, 90, -90, 75, -75, 105, -105].forEach((a, k) => { const v = rotv([1, 0], a), G = bubGeo(at, rb, th, v, W, H), ca = Math.cos(BUB_A * Math.PI / 180), m = add2(at, v, rb * (ca + BUB_TIP) / 2), tb = Spots.box(m[0], m[1], rb * (BUB_TIP - ca), 2 * rb * Math.sin(BUB_A * Math.PI / 180), a);
-          const n = spots.hitsW(G.bx, W_CL) * 10 + spots.hitsW(tb, W_AR) * 3 + k * 0.05 + (cellHolds(G.bx, at[0], at[1]) ? 0 : 50); if (!best || n < best.n) best = { v, G, tb, n }; });
+        const BA = [0, 25, -25, 50, -50, 180, 155, -155, 130, -130, 90, -90, 75, -75, 105, -105], bAt = (a) => { const v = rotv([1, 0], a), G = bubGeo(at, rb, th, v, W, H), ca = Math.cos(BUB_A * Math.PI / 180), m = add2(at, v, rb * (ca + BUB_TIP) / 2); return { v, G, tb: Spots.box(m[0], m[1], rb * (BUB_TIP - ca), 2 * rb * Math.sin(BUB_A * Math.PI / 180), a) }; };
+        const kBu = `clolbl:${cp.id}`, LBu = LKI ? LKI[kBu] : null; // ((beta 7.21, fast edits) its side kept (which of BA), with its closure)
+        if (LBu && Number.isInteger(LBu.k) && LBu.k >= 0 && LBu.k < BA.length) best = { ...bAt(BA[LBu.k]), n: LBu.n, k: LBu.k };
+        else BA.forEach((a, k) => { const { v, G, tb } = bAt(a);
+          const n = spots.hitsW(G.bx, W_CL) * 10 + spots.hitsW(tb, W_AR) * 3 + k * 0.05 + (cellHolds(G.bx, at[0], at[1]) ? 0 : 50); if (!best || n < best.n) best = { v, G, tb, n, k }; });
+        lkPut(kBu, { k: best.k, n: best.n });
         const B = { at, rb, th, W, H, v: best.v, parts: [], circles: [] }, so = th * 0.08;
         owning(`clolbl:${cp.id}`, 'closurelabel', cp, { at, R: Rp, th, bub: B }, () => {
           for (const [c, w] of [[BUBK, 50], [BUBG, 25]]) { const r = o.circle(CLY, at[0], at[1], rb, { color: c, lwt: w, ...(BLT ? { lt: BLT, lts: +(2 * Math.PI * rb / 24 / LTS0).toFixed(3) } : {}) }); LEAD.add(r); BUBC.add(r); B.circles.push(r); } // (its dark edge, then the yellow-green; about 24 dashes round, as the owner's)
@@ -4971,13 +5100,18 @@
       for (const { at, R: Rp, cid, p: cp, old } of cloLbl) { // (Rp: the pentagon's reach)
         if (BUB(cp)) { bubDraw(at, Rp, cid, cp, old); continue; } // ((beta 7.11, Drawing tools) the bubble callout)
         const own = String((cp && cp.closureId) || (cid !== 'CLOSURE' ? cid : '') || '').trim(), th = TIDY ? TS.id / kAt(at[0], at[1]) : IDS.h, L2 = [own ? `PROPOSED CLOSURE · ${own}` : 'PROPOSED CLOSURE'], w = Math.max(...L2.map((x) => arialW(x, th))) * 1.08, h = th * 1.3; let best = null;
-        for (const g of [2.2, 3.5, 5, 7, 10, 14, 19, 25]) { for (let k = 0; k < 16; k++) { const v = rotv([1, 0], k * 22.5 + (g > 5 ? 11.25 : 0)), ex = Math.abs(v[0]) * w / 2 + Math.abs(v[1]) * h / 2, c = add2(at, v, Rp + g * th + ex), bx = Spots.box(c[0], c[1], w + th * 0.4, h + th * 0.3, 0);
+        const clAt = (g, k) => { const v = rotv([1, 0], k * 22.5 + (g > 5 ? 11.25 : 0)), ex = Math.abs(v[0]) * w / 2 + Math.abs(v[1]) * h / 2, c = add2(at, v, Rp + g * th + ex), bx = Spots.box(c[0], c[1], w + th * 0.4, h + th * 0.3, 0);
+          const a0 = add2(c, v, -(ex + 0.25 * th)), a1 = add2(at, v, Rp + 0.15 * th), La = dist2(a0, a1), ab = La > 0.2 ? Spots.box((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, La, 0.25 * th, deg(v)) : null; return { c, v, bx, a0, a1, ab }; };
+        const kCl = `clolbl:${cp.id}`, LCl = LKI ? LKI[kCl] : null; // ((beta 7.21, fast edits) its place kept (how far out, which way), with its closure; none: none)
+        if (LCl && LCl.none) { lkPut(kCl, LCl); continue; }
+        if (LCl && Number.isFinite(LCl.g) && Number.isInteger(LCl.k)) best = { ...clAt(LCl.g, LCl.k), n: LCl.n, nb: LCl.nb, na: LCl.na, g: LCl.g, k: LCl.k, cost: LCl.cost, ok: LCl.ok };
+        else for (const g of [2.2, 3.5, 5, 7, 10, 14, 19, 25]) { for (let k = 0; k < 16; k++) { const { c, v, bx, a0, a1, ab } = clAt(g, k);
             if (!cellHolds(bx, at[0], at[1])) continue; // (inside the closure's own sheet)
-            const a0 = add2(c, v, -(ex + 0.25 * th)), a1 = add2(at, v, Rp + 0.15 * th), La = dist2(a0, a1), ab = La > 0.2 ? Spots.box((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, La, 0.25 * th, deg(v)) : null;
             const nb = spots.hitsW(bx, W_CL), na = ab ? spots.hitsW(ab, W_AR) : 0, n = nb * 10 + na * 3, cost = n + g * 0.35 + k * 0.001 + (R.idx.inside(c, -1, 0) ? 1.5 : 0);
-            const ok = (nb < 0.35 && na < 0.5 ? 1 : 0) + (nb < 0.35 && na < 0.5 && !spots.hitsW(bx, W_CLR) ? 1 : 0); /* (free: over a road or cable line at most, its arrow across no text or photo; beta 7.3: better, over no line at all) */ if (!best || ok > best.ok || (ok === best.ok && cost < best.cost)) best = { c, v, bx, a0, a1, ab, n, nb, na, g, cost, ok }; }
+            const ok = (nb < 0.35 && na < 0.5 ? 1 : 0) + (nb < 0.35 && na < 0.5 && !spots.hitsW(bx, W_CLR) ? 1 : 0); /* (free: over a road or cable line at most, its arrow across no text or photo; beta 7.3: better, over no line at all) */ if (!best || ok > best.ok || (ok === best.ok && cost < best.cost)) best = { c, v, bx, a0, a1, ab, n, nb, na, g, k, cost, ok }; }
           if (best && best.ok === 2) break; }
-        if (!best) continue;
+        if (!best) { lkPut(kCl, { none: true }); continue; }
+        lkPut(kCl, { g: best.g, k: best.k, n: best.n, nb: best.nb, na: best.na, cost: best.cost, ok: best.ok });
         const { c, v, a0, a1 } = best, ah = 0.9 * th, aw = 0.38 * th, pv = [-v[1], v[0]], b0 = add2(a1, v, ah);
         owning(`clolbl:${cp.id}`, 'closurelabel', cp, { at, R: Rp, th }, () => { // ((beta 7.11, Drawing tools) the label and its arrow, an element; at: the closure it points to)
           L2.forEach((x) => o.text(CLY, c[0], c[1], th, x, { ha: 1, va: 2, style: 'arial', color: 1 }));
@@ -5001,7 +5135,7 @@
         getImgs().image(o, lay(photoLayer), ph.file, ph.px, ph.py, q[0] - w / 2, q[1] - h / 2, w, h);
         o.lwpoly(lay(photoLayer), [[q[0] - w / 2, q[1] - h / 2], [q[0] + w / 2, q[1] - h / 2], [q[0] + w / 2, q[1] + h / 2], [q[0] - w / 2, q[1] + h / 2]], { closed: true, color: 8 }); // its frame
         // (beta 4.1: with photo + number the number is no longer written on the photo: it has its own place beside the pole, drawn below)
-        MV.push({ id: `ph:${p.id}`, kind: 'photo', p, box: { cx: q[0], cy: q[1], w, h, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0) }); // (beta 7.10, Drawing labels)
+        MV.push({ id: `ph:${p.id}`, kind: 'photo', p, box: { cx: q[0], cy: q[1], w, h, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), ed: { r: rOf(p), lk: 'ph' } }); // (beta 7.10, Drawing labels)
       } else {
         const nF = numF(p), D0 = NS.d > 0 ? numD(p) * nF : 0, NL = how === 'by hand' ? !!nLead : NS.leader; // ((beta 7.10, Drawing labels) NL: placed by hand: its line where it stands away from its point)
         const Z = how === 'by hand' ? numBlk(p) : null, hT = Z ? Z.h : NS.h * nF, D = Z ? Z.d : D0, nd = Z ? Z.nd : numD(p) * nF, so1 = how === 'by hand' ? hT * 0.08 : so; // ((beta 7.13, Drawing fixes) placed by hand: Tidy, its block's size; its shadow under it as far off as its own size makes it)
@@ -5012,7 +5146,7 @@
         if (D) o.circle(nLay, q[0], q[1], D / 2, { color: bC });
         o.text(nLay, q[0], q[1], hT, String(p.seq), { ha: 1, va: 2, style: 'arial', color: nC });
         if (lead) o.lwpoly(nLay, [la, lb], { color: bC });
-        MV.push({ id: `num:${p.id}`, kind: 'number', p, box: { cx: q[0], cy: q[1], w: nd, h: nd, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), seq: p.seq, line: how === 'by hand' && lead ? [la, lb] : null }); // (beta 7.10, Drawing labels)
+        MV.push({ id: `num:${p.id}`, kind: 'number', p, box: { cx: q[0], cy: q[1], w: nd, h: nd, a: 0 }, how: how === 'by hand' ? 'by hand' : 'auto', handles: hsOf(k0), seq: p.seq, line: how === 'by hand' && lead ? [la, lb] : null, ed: { r: rOf(p), D, hT, nd, so: so1, sh: !!sB1, lead: !!NS.leader, g: NS.g, tidy: !!TIDY } }); // (beta 7.10, Drawing labels) ((beta 7.21, fast edits) ed: its circle, text and lines, for the preview)
       }
     }
     /* (beta 7.8, Drawing photos) where each photo went, for the app's Drawing (always, not only with debug), in the points' UTM metres: its centre, size
@@ -5045,6 +5179,9 @@
           const la = add2(p.dp, u, rOf(p) + 0.3), lb = add2(q, u, -t), box = Spots.box(q[0], q[1], w + 2, h + 2, 0);
           best = { q, u, box, lead: gap > 0.3 && dist2(la, lb) > 1.2 ? [la, lb] : null, cost: 0, free: !spots.hitsW(box, (tt) => (tt === 'road' ? 0.3 : tt === 'cable' ? 4 : 10)), hand: true, moved: Math.hypot(q[0] - q0[0], q[1] - q0[1]) > 0.05 };
         }
+        const LRd = !best ? lkGet(id, p.dp) : null; // ((beta 7.21, fast edits) its place kept, with its pole: its middle there (larger or smaller: about it), its line as then
+        if (LRd && Array.isArray(LRd.v.q) && Array.isArray(LRd.v.u)) { const q = lkSh(LRd.v.q, LRd.d), u = LRd.v.u, t = Math.min(Math.abs(u[0]) > 1e-9 ? (w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (h / 2) / Math.abs(u[1]) : 1e9), la = add2(p.dp, u, rOf(p) + 0.3), lb = add2(q, u, -t);
+          best = { q, u, box: Spots.box(q[0], q[1], w + 2, h + 2, 0), lead: dist2(la, lb) > 1.2 ? [la, lb] : null, cost: LRd.v.cost, free: LRd.v.free }; }
         if (!best) for (const dd of [1, 4, 8, 13, 19, 27, 37, 50, 66]) for (let a = 0; a < 360; a += 15) {
           const u = rotv([1, 0], a), t = Math.min(Math.abs(u[0]) > 1e-9 ? (w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (h / 2) / Math.abs(u[1]) : 1e9), q = add2(p.dp, u, rOf(p) + dd + t);
           const own = cellHoldsQ(q, w / 2, h / 2, p.E, p.N); if (!own && !(cellHoldsQ(q, w / 2, h / 2, q[0], q[1]) && used.has(key(ci(q[0]), cj(q[1]))))) continue;
@@ -5053,6 +5190,7 @@
           if (!best || cost < best.cost - 1e-9) best = { q, u, box, lead: ln ? [la, lb] : null, cost, free: !np && hb < 4 }; // (free: over a road or two at most)
         }
         if (!best) { detMiss.push(x.I.no); continue; } // (no printed sheet has room for it near its pole: said in the notes)
+        if (!best.hand) lkPut(id, { an: p.dp, q: best.q, u: best.u, cost: best.cost, free: best.free });
         const D = riserDraw(x.I, riserK(hK * pkm, FI * fz), riserEd(p, false).O), x0 = best.q[0] - w / 2, y0 = best.q[1] - h / 2, k0 = o.model.length, fb = [x0 - 1.5 * s, y0 - 1 * s, x0 + (RISER_W + 1.5) * s, y0 + (RISER_H + 1) * s]; // ((beta 7.20, riser detail) its labels as the user wrote them)
         maskOut(d, o, Z.d, fb); // ((beta 7.19, riser detail) its frame filled white: what is under it does not show (drawn first, then the detail; the whole of it after the plan's own items: DT))
         o.lwpoly(Z.d, [[fb[0], fb[1]], [fb[2], fb[1]], [fb[2], fb[3]], [fb[0], fb[3]]], { closed: true });
@@ -5121,7 +5259,7 @@
       const A = llAt.get(p); if (A) { owning(...A.own, () => o.mtext(lay('LATLONG'), A.at[0], A.at[1], hL, `{\\fSimSun|b0|i0|c134|p2;${(+p.lat).toFixed(6)}%%D\\P${(+p.lon).toFixed(6)}%%D}`, { style: '样式 1', att: A.att, ...(A.dir ? { dir: A.dir } : {}), color: +(job.poleStyle || {}).llColor || null })); continue; } // ((beta 7.16, Fixes) right under its ID, with it: the place taken with the ID's)
       // v2.41: where every place is taken, over a road edge line or the cable rather than over an ID, a number or a photo
       const kq = TIDY ? kAt(q0[0], q0[1]) : 1, cs = []; for (const r of [ext + 1.5 / kq, ext + 5 / kq, ext + 9 / kq, ext + 13 / kq, ext + 18 / kq]) for (const a of [-45, 45, -135, 135, -90, 90, 0, 180]) { /* (beta 4.8: on a finer grid, as much nearer) */ const u = rotv([1, 0], a), c = add2(q0, u, r + w / 2 * Math.abs(u[0]) + h / 2 * Math.abs(u[1])); cs.push({ q: [c[0] - w / 2, c[1] + h / 2], boxes: [Spots.box(c[0], c[1], w * 1.1, h, 0)] }); }
-      const csIn = TIDY ? [...cs.filter((x) => inCellBox(x.boxes[0], q0[0], q0[1])), ...cs.filter((x) => !inCellBox(x.boxes[0], q0[0], q0[1]))] : cs, c = pickW(spots, csIn, LL_W); spots.add(c.boxes); // (beta 4.8: Tidy: a free place wholly on its sheet first)
+      const csIn = TIDY ? [...cs.filter((x) => inCellBox(x.boxes[0], q0[0], q0[1])), ...cs.filter((x) => !inCellBox(x.boxes[0], q0[0], q0[1]))] : cs, c = lkPick(`ll:${p.id}`, csIn, () => pickW(spots, csIn, LL_W)); spots.add(c.boxes); // (beta 4.8: Tidy: a free place wholly on its sheet first) ((beta 7.21, fast edits) its place kept)
       owning(...llOwn(p), () => o.mtext(lay('LATLONG'), c.q[0], c.q[1], hL, `{\\fSimSun|b0|i0|c134|p2;${(+p.lat).toFixed(6)}%%D\\P${(+p.lon).toFixed(6)}%%D}`, { style: '样式 1', color: +(job.poleStyle || {}).llColor || null })); // ((beta 7.11, Drawing tools) with its element: a site's details, a NAP, a closure's label, a box)
     }
     // 12. v2.34: the name of every named road on every GEO sheet it crosses (once per sheet), on the road where it covers no label;
@@ -5138,6 +5276,10 @@
         if (!segs.length) continue;
         segs.sort((x, y) => y.L - x.L);
         let done = false;
+        { const rn = wins.indexOf(W) + 1, kR = `road:${txt}#${rn}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none)
+          if (LR && LR.none) { lkPut(kR, LR); continue; }
+          if (LR && Array.isArray(LR.q) && Number.isFinite(LR.h)) { const q = LR.q, h = LR.h, rd = LR.rd, b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 };
+            owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; lkPut(kR, LR); continue; } }
         // v2.39.1: on the middle of the road, else across it from the cable (the cable runs inside the road), smaller on a narrow road
         // v2.41: a size smaller again (2 m, 1.6 m) before giving up, and a little more room round it so it does not run into a span
         //        length or a label beside it
@@ -5148,9 +5290,10 @@
             const q = add2(add2(sg.a, u, f * sg.L), nv, dd * sg.hw), b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 }; // room at its ends and sides
             if (!inside(b0, W, 1) || spots.hits(b)) continue;
             const rn = wins.indexOf(W) + 1; // ((beta 7.11, Drawing tools) road:<its name>#<n>: n the number of the GEO sheet it is written on (a name once a sheet), so its id stays when another of its labels finds no room; measured from its sheet's middle)
-            owning(`road:${txt}#${rn}`, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
+            owning(`road:${txt}#${rn}`, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(`road:${txt}#${rn}`, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
           }
         }
+        if (!done) lkPut(`road:${txt}#${wins.indexOf(W) + 1}`, { none: true });
       }
     }
     for (const p of polesOnly) if (p.near && !p.near.r.name) unnamedNear++;
@@ -5185,11 +5328,16 @@
         const full = cands.filter((x) => x.h >= thW - 1e-9), small = cands.filter((x) => x.h < thW - 1e-9);
         let c = W && !relaxed ? pick(spots, cands) : full.length ? pickW(spots, full, wf) : pickW(spots, small, wf); if (W && !relaxed && c.n > 0) return false;
         if ((!W || relaxed) && nOf(c) >= 1 && small.length && full.length) { const s2 = pickW(spots, small, wf); if (s2 && nOf(s2) < nOf(c)) c = s2; } // smaller only when the full size would cover a label
-        nameN++; owning(`cabname:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
-        return true;
+        putName(c, thW); lkPut(kN, { r: 'ok', q: c.q, rd: c.rd, h: c.h || thW }); return true;
       };
-      let n = 0; for (const W of sheetWins) if (own(W) || place(W) || place(W, true)) n++; // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
-      if (!n && !(job.cabLabels && cabDone.has(ch.cable || ''))) place(null);
+      /* (beta 7.21, fast edits) on each sheet (and the run's one fallback, x) what was done kept: its name where it was (q, rd, h), none, or its cable's own
+         label there (own): as then, whatever moved since */
+      const putName = (c, thW) => { nameN++; owning(`cabname:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}#${nameN}`, 'cablename', null, { at: c.q, name: txt }, () => o.text(lay('MISC'), c.q[0], c.q[1], c.h || thW, txt, { rot: c.rd, ha: 1, va: 2, style: 'arial', color: (CABLE_STYLE[ch.cable] || {}).color || null })); spots.add(c.boxes); nCableNames++; }; // ((beta 7.12, Drawing edit) an element: cabname:<its run's first point>|<last point>#<n>, n from 1 in the order written)
+      let kN = '';
+      const kept = (k) => { kN = k; const L = LKI ? LKI[k] : null; if (!L || !['own', 'no', 'ok'].includes(L.r)) return null; lkPut(k, L); if (L.r !== 'ok') return L.r === 'own'; putName({ q: L.q, rd: L.rd, h: L.h, boxes: [textBox(L.q[0], L.q[1], L.h, txt, L.rd, 1, 2)] }, L.h); return true; };
+      const kBase = `cn:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
+      let n = 0; for (const [wi, W] of sheetWins.entries()) { const K = kept(`${kBase}:${wi}`); if (K != null) { if (K) n++; continue; } if (own(W)) { lkPut(kN, { r: 'own' }); n++; } else if (place(W) || place(W, true)) n++; else lkPut(kN, { r: 'no' }); } // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
+      if (!n && !(job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
     }
     let nPois = 0, nIcons = 0; const placed = [], poiSkip = { outside: 0, dup: 0, noRoom: 0 }; // v2.39.1: why a place was not written
     // v2.35.6: the landmark's icon (OpenStreetMap Carto / Maki, CC0) as a block of solid fills, on its own layer
@@ -5216,9 +5364,10 @@
       const q0 = [poi.E, poi.N], W = wins.find((w) => q0[0] >= w[0] && q0[0] <= w[2] && q0[1] >= w[1] && q0[1] <= w[3]);
       if (!W) { poiSkip.outside++; continue; } if (placed.some((x) => x.name === name && dist2(x.q, q0) < 60)) { poiSkip.dup++; continue; }
       const ic = job.lmIcons !== false && Number.isInteger(poi.icon) && poi.icon >= 0 && S.blocks.has(iconName(poi.icon)) ? iconName(poi.icon) : null; // (beta 6.7: Drawing style › Landmarks › Icons: Off, none)
-      const ib = ic ? Spots.box(q0[0], q0[1], ICON * 1.1, ICON * 1.1, 0) : null, useIcon = !!(ib && !spots.hits(ib) && !R.idx.inside(q0, -1, -1));
       const lmId = `lm:${name}@${Math.round(poi.E)},${Math.round(poi.N)}`, lmIn = { at: q0 }; // ((beta 7.11, Drawing tools) a landmark, its icon and its name: lm:<its name>@<E>,<N> (whole metres); measured from its place)
-      if (lmMode === 'hide') { if (useIcon) { owning(lmId, 'landmark', null, lmIn, () => o.insert(LMLAY, ic, q0[0], q0[1], { scale: ICON })); spots.add(ib); nIcons++; } poiSkip.hidden++; placed.push({ name, q: q0 }); continue; } // (beta 3.8: hidden names: their icons only)
+      const LLm = LKI ? LKI[lmId] : null, lkLm = !!(LLm && ['ok', 'none', 'hid'].includes(LLm.r)); // ((beta 7.21, fast edits) kept: its icon or not, its name where it was (which wording, size, place), or none)
+      const ib = ic ? Spots.box(q0[0], q0[1], ICON * 1.1, ICON * 1.1, 0) : null, useIcon = lkLm ? !!(ib && LLm.icon) : !!(ib && !spots.hits(ib) && !R.idx.inside(q0, -1, -1));
+      if (lmMode === 'hide') { if (useIcon) { owning(lmId, 'landmark', null, lmIn, () => o.insert(LMLAY, ic, q0[0], q0[1], { scale: ICON })); spots.add(ib); nIcons++; } poiSkip.hidden++; placed.push({ name, q: q0 }); lkPut(lmId, { r: 'hid', icon: useIcon }); continue; } // (beta 3.8: hidden names: their icons only)
       // beta 6.1 (the owner: "wrap the text so that we can squeeze even more space or we can shorten the name example from elementary to
       // elem only"): Tidy: a name with no room even at 1.3 mm is tried again wrapped onto two, then three lines, then shortened with
       // standard abbreviations (whole words), then both, each from 1.6 mm down to 1.3 mm; the least change that fits wins and a name is
@@ -5231,20 +5380,23 @@
       // v2.39.1: the whole text off the roads; when nothing is free close by, a little further (to 20 m), then smaller (2.0)
       // v2.42.10: a size smaller (2 m, else 1.6 m: they crowded the plan), and their boxes as wide as AutoCAD draws the capitals, two
       // lines as tall as AutoCAD spaces them (the names overlapped one another in AutoCAD)
-      let c = null, used = lmVars[0]; const allC = []; // (beta 3.8: every place tried, for Always)
+      let c = null, used = lmVars[0]; const allC = []; let lmAlw = false; // (beta 3.8: every place tried, for Always)
       const B1 = [0, 4, -4, 8, -8, 12, -12], A1 = [0, 5, -5, 10, -10], B2 = [16, -16, 20, -20], A2 = [0, 5, -5, 10, -10, 15, -15], B3 = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 17.5, -17.5], A3 = [0, 4, -4, 8, -8, 12, -12], sv = (L) => L.map((v) => v * LS);
       const B4 = [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25], A4 = [0, 6, -6, 12, -12, 18, -18]; // (beta 6.0: Tidy: the smallest sizes a little further too)
       const LAD = TIDY ? [[LM_MM(1.6), sv(B1), sv(A1)], [LM_MM(1.6), sv(B2), sv(A2)], [LM_MM(1.6), sv(B3), sv(A3)], [LM_MM(1.45), sv(B4), sv(A4)], [LM_MM(1.3), sv(B4), sv(A4)]] : [[2.0, B1, A1], [2.0, B2, A2], [1.6, B3, A3]];
-      for (const [vi, vr] of lmVars.entries()) {
+      const lmBox = (q, th, vr) => { const wide = vr.lines.reduce((a, b) => (b.length > a.length ? b : a), ''), tall = vr.lines.length, bx = textBox(q[0], q[1], th, wide, rd, 1, 2); bx.hw *= 1.3; bx.hh = th * (1 + (5 / 3) * (tall - 1)) * 0.65; return bx; };
+      if (lkLm && LLm.r === 'ok' && lmVars[LLm.vi]) { used = lmVars[LLm.vi]; c = { q: LLm.q, th: LLm.th, boxes: [lmBox(LLm.q, LLm.th, used)] }; if (LLm.st) lmStat[LLm.st]++; if (LLm.mm != null) lmStat.minMm = lmStat.minMm == null ? LLm.mm : Math.min(lmStat.minMm, LLm.mm); if (used.kind) lmStat[used.kind === 'wrap' ? 'wrapped' : used.kind === 'abbr' ? 'abbreviated' : 'abbrWrapped']++; if (LLm.alw) { poisAlways++; lmAlw = true; } }
+      else if (!lkLm) for (const [vi, vr] of lmVars.entries()) {
         const wide = vr.lines.reduce((a, b) => (b.length > a.length ? b : a), ''), tall = vr.lines.length;
         for (const [li, [th, B, A]] of LAD.entries()) {
           const bs = useIcon && li === 0 ? [ICON * 0.55 + th * (1 + (5 / 3) * (tall - 1)) * 0.65 + 0.4 * LS, -(ICON * 0.55 + th * (1 + (5 / 3) * (tall - 1)) * 0.65 + 0.4 * LS), ...B] : B;
           for (const b of bs) for (const a of A) { const q = add2(add2(q0, ru, a), rv, b), bx = textBox(q[0], q[1], th, wide, rd, 1, 2); bx.hw *= 1.3; bx.hh = th * (1 + (5 / 3) * (tall - 1)) * 0.65; if (!R.idx.inside(q, -1, -1) && !corners(bx).some((cq) => R.idx.inside(cq, -1, -1)) && inside(bx, W, 1)) cands.push({ q, th, boxes: [bx] }); }
-          c = cands.find((x) => !x.boxes.some((bb) => spots.hits(bb) || (useIcon && Spots.hit(bb, ib)))); if (c) { if (TIDY) { if (th < LAD[0][0] - 1e-9) lmStat.shrunk++; else if (li > 0 || dist2(c.q, q0) > 13 * LS) lmStat.moved++; const mm = th * (printK || 0.62) * NU; lmStat.minMm = lmStat.minMm == null ? mm : Math.min(lmStat.minMm, mm); } break; } if (vi === 0) allC.push(...cands); cands.length = 0;
+          c = cands.find((x) => !x.boxes.some((bb) => spots.hits(bb) || (useIcon && Spots.hit(bb, ib)))); if (c) { if (TIDY) { c.st = th < LAD[0][0] - 1e-9 ? 'shrunk' : li > 0 || dist2(c.q, q0) > 13 * LS ? 'moved' : null; if (c.st) lmStat[c.st]++; const mm = th * (printK || 0.62) * NU; c.mm = mm; lmStat.minMm = lmStat.minMm == null ? mm : Math.min(lmStat.minMm, mm); } break; } if (vi === 0) allC.push(...cands); cands.length = 0;
         }
-        if (c) { used = vr; if (vr.kind) lmStat[vr.kind === 'wrap' ? 'wrapped' : vr.kind === 'abbr' ? 'abbreviated' : 'abbrWrapped']++; break; }
+        if (c) { used = vr; c.vi = vi; if (vr.kind) lmStat[vr.kind === 'wrap' ? 'wrapped' : vr.kind === 'abbr' ? 'abbreviated' : 'abbrWrapped']++; break; }
       }
-      if (!c && lmMode === 'always' && allC.length) { c = allC.map((x) => ({ ...x, n: x.boxes.reduce((t, bb) => t + spots.hits(bb), 0) + (x.th < 2 ? 0.1 : 0) })).sort((a, b) => a.n - b.n)[0]; poisAlways++; } // (beta 3.8: Always: where it covers least)
+      if (!c && !lkLm && lmMode === 'always' && allC.length) { c = allC.map((x) => ({ ...x, n: x.boxes.reduce((t, bb) => t + spots.hits(bb), 0) + (x.th < 2 ? 0.1 : 0) })).sort((a, b) => a.n - b.n)[0]; c.vi = 0; poisAlways++; lmAlw = true; } // (beta 3.8: Always: where it covers least)
+      lkPut(lmId, c ? { r: 'ok', icon: useIcon, vi: c.vi != null ? c.vi : lkLm ? LLm.vi : 0, q: c.q, th: c.th, ...(c.st ? { st: c.st } : lkLm && LLm.st ? { st: LLm.st } : {}), ...(c.mm != null ? { mm: c.mm } : lkLm && LLm.mm != null ? { mm: LLm.mm } : {}), ...(lmAlw ? { alw: true } : {}) } : { r: 'none', icon: useIcon });
       if (!c) { poiSkip.noRoom++; if (TIDY && useIcon) { owning(lmId, 'landmark', null, lmIn, () => o.insert(LMLAY, ic, q0[0], q0[1], { scale: ICON })); spots.add(ib); nIcons++; } continue; } // (beta 6.0: Tidy: its icon kept where it fits)
       if (useIcon) { owning(lmId, 'landmark', null, lmIn, () => o.insert(LMLAY, ic, q0[0], q0[1], { scale: ICON })); spots.add(ib); nIcons++; }
       owning(lmId, 'landmark', null, lmIn, () => o.mtext(lay('House Number', 'MISC'), c.q[0], c.q[1], c.th, used.lines.map(mtextEsc).join('\\P'), { style: 'PDF Arial', att: 5, color: 7, dir: ru })); spots.add(c.boxes); placed.push({ name, q: q0 }); nPois++;
@@ -5257,14 +5409,16 @@
       scanTexts(); const { tx, txR, tRecs, gv } = TX;
       const NUDGE_W = (t) => (t === 'road' ? 0 : 1);
       for (const M of tRecs.slice().reverse()) { // (the later first: the one placed last moves)
-        M.rb._k--; const over = txR.hits(M.rb); M.rb._k++; if (!over) continue; // (only a text that really overlaps another: its real size, not the margin)
+        const kSl = `sl:${gv(M.r, 8, '')}|${gv(M.r, 1, '')}|${M.x0},${M.y0}`, LSl = LKI ? LKI[kSl] : null, slK = !!(LSl && (LSl.s === 'no' || LSl.s === 'stay' || Array.isArray(LSl.s))); // ((beta 7.21, fast edits) slid as then (or not), whatever is round it now
+        if (slK) { lkPut(kSl, LSl); if (!Array.isArray(LSl.s)) continue; } else { M.rb._k--; const over = txR.hits(M.rb); M.rb._k++; if (!over) { lkPut(kSl, { s: 'no' }); continue; } } // (only a text that really overlaps another: its real size, not the margin)
         M.bx._k--;
         const own = spots.list.filter((b) => b._k > 0 && Math.hypot(b.cx - M.bx.cx, b.cy - M.bx.cy) < M.h0 * 0.5 && Math.abs(b.ux * M.u[1] - b.uy * M.u[0]) < 0.05 && Math.abs(b.hh - M.bx.hh) < M.h0 * 0.35 && b.hw < M.bx.hw * 1.6 + M.h0); // (its own place, kept by the step that wrote it: a text's box, not the cable beside it)
         own.forEach((b) => { b._k--; });
-        const v = [-M.u[1], M.u[0]], tries = []; for (const sa of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 8, -8]) for (const sv of [0, 1, -1, 2, -2, 3.5, -3.5, 5, -5, 7, -7]) if ((sa || sv) && Math.hypot(sa, sv) <= 8) tries.push([sa, sv]); // (8 m at most)
+        const v = [-M.u[1], M.u[0]], tries = []; if (!slK) for (const sa of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 8, -8]) for (const sv of [0, 1, -1, 2, -2, 3.5, -3.5, 5, -5, 7, -7]) if ((sa || sv) && Math.hypot(sa, sv) <= 8) tries.push([sa, sv]); // (8 m at most)
         tries.sort((x, y) => Math.abs(x[0]) + 1.5 * Math.abs(x[1]) - Math.abs(y[0]) - 1.5 * Math.abs(y[1]));
-        const ok = tries.find(([sa, sv]) => { const d0 = [M.u[0] * sa + v[0] * sv, M.u[1] * sa + v[1] * sv], nb2 = { ...M.bx, cx: M.bx.cx + d0[0], cy: M.bx.cy + d0[1] }; return !tx.hits(nb2) && !spots.hitsW(nb2, NUDGE_W) && cellHolds({ ...nb2, hw: nb2.hw / 1.3 }, M.x0, M.y0); });
-        if (!ok) { own.forEach((b) => { b._k++; }); M.bx._k++; continue; }
+        const ok = slK ? LSl.s : tries.find(([sa, sv]) => { const d0 = [M.u[0] * sa + v[0] * sv, M.u[1] * sa + v[1] * sv], nb2 = { ...M.bx, cx: M.bx.cx + d0[0], cy: M.bx.cy + d0[1] }; return !tx.hits(nb2) && !spots.hitsW(nb2, NUDGE_W) && cellHolds({ ...nb2, hw: nb2.hw / 1.3 }, M.x0, M.y0); });
+        if (!ok) { own.forEach((b) => { b._k++; }); M.bx._k++; lkPut(kSl, { s: 'stay' }); continue; }
+        if (!slK) lkPut(kSl, { s: ok });
         const d0 = [M.u[0] * ok[0] + v[0] * ok[1], M.u[1] * ok[0] + v[1] * ok[1]], mv = (c, dd) => setFirst(M.r, c, F(+gv(M.r, c, 0) + dd));
         mv(10, d0[0]); mv(20, d0[1]); if (gv(M.r, 11, null) != null) { mv(11, d0[0]); mv(21, d0[1]); }
         { const r = idLeadOf.get(M.r); if (r) { const k = r.map((x, i) => (x[0] === 10 ? i : 0)).filter(Boolean)[1]; if (r[k + 1][0] === 20) { r[k] = [10, F(+r[k][1] + d0[0])]; r[k + 1] = [20, F(+r[k + 1][1] + d0[1])]; } } } // (an ID's own thin line back to its block: its end follows the ID)
@@ -5975,6 +6129,20 @@
          a pull-off's, a cross-over's; its block's INSERT: AutoCAD gives the INSERT's weight to its block's ByBlock lines); symbol, the other symbols (a site, a
          NAP, a closure, a loop's symbol, a guying, a grounding, an arm, a messenger arm, an HDD); leader, the thin lines from a label, a number, a photo or a
          note to what it names (open lines: not an arrow's head, a bubble's circle or its pointer). A class the look does not give: as before. */
+      /* (beta 7.21, fast edits) the Drawing's preview only (job.prevEd): a sample of each thin line the Drawing may draw when it moves an item (a photo's, a pole's
+         details', a span's length's, a loop's, a note's), on the layer and in the look the plan draws it with (its kit, the template's look), so the preview can
+         draw a new one exactly as the plan will: report.looks { key: its handle }; dxfpdf.js planList takes their looks and leaves them out of the drawing */
+      const LKSAMP = [];
+      if (job.prevEd) {
+        const g0 = geoCells[0] || { i: 0, j: 0 }, at0 = [gox + (g0.i + 0.5) * cell, goy + (g0.j + 0.5) * cell], looks = rep.looks = {};
+        const km = new Map([...KMOV].map(([k1, v]) => [k1, new Set(v)])); // (the kit's layers as they were: a sample takes no layer over)
+        const add = (key, A) => { if (looks[key]) return; const prev = o.own; o.own = null; const r = o.lwpoly(A[0], [at0, [at0[0] + 1, at0[1]]], A[2]); o.own = prev; LKSAMP.push(r); looks[key] = r[1][1]; };
+        if (havePhotos) add('ph', ldr(lay(photoLayer), null));
+        for (const p of polesOnly) if (p.sym && p.sym.layer) add(`det:${p.sym.layer}`, ldr(lay(p.sym.layer), null));
+        add('span', ldr(lay('Distance Data'), null)); add('loop', ldr(lay('PROPOSED LOOP'), null)); add('note', ldr(lay(NOTE_LAYER), null));
+        KMOV.clear(); for (const [k1, v] of km) KMOV.set(k1, v);
+      }
+      if (LOOK && LKW('leader') != null) for (const r of LKSAMP) if (!kitLw(r)) { if (!setFirst(r, 370, I(LKW('leader')))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [370, I(LKW('leader'))]); } } // (as the leaders' weight below)
       if (LOOK && (LKW('pole') != null || LKW('symbol') != null || LKW('leader') != null)) {
         const lwOn = (r, w) => { if (w == null || !r || kitLw(r)) return; /* ((templates, As-plan kit) a line on a kit layer with a weight: the layer's) */ if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [370, I(w)]); } };
         const isLine = (r) => ['LWPOLYLINE', 'LINE', 'CIRCLE', 'ARC', 'INSERT', 'POLYLINE', 'ELLIPSE', 'SPLINE'].includes(typ(r)), isOpen = (r) => typ(r) === 'LINE' || (typ(r) === 'LWPOLYLINE' && !(parseInt(get(r, 70, '0'), 10) & 1));
@@ -6058,6 +6226,7 @@
         if (m.kind === 'number' || m.number) o2.seq = m.seq != null ? String(m.seq) : null; if (m.kind === 'details') { o2.number = !!m.number; o2.with = m.with || []; } if (m.block) o2.block = true; if (cutOn) o2.cut = cutOn;
         o2.can = { ...CAN0[m.kind] }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id);
         if (m.kind === 'cable' && m.spanPts) { o2.spanPts = m.spanPts.map((q) => [q[0], q[1]]); if (m.tip) o2.tip = [m.tip[0], m.tip[1]]; }
+        if (job.prevEd && m.ed) o2.ed = m.ed; // ((beta 7.21, fast edits) the preview only)
         if (o2.can.text) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); o2.text = (!m.hidden && m.text0) || linesOf(rs).map((x) => x.s); o2.src = srcOf(m, o2.text); o2.fmt = m.fmt0 || fmtNow(rs, FMTS.get(m.id)); } if (m.empty) o2.empty = true; // ((beta 7.14, Text format) its lines as written before they were wrapped; its format as drawn) // ((beta 7.12, Drawing edit) its lines as they read, what the editor shows, and where each comes from; empty: nothing of it drawn)
         o2.del = { how: 'hide' }; if (m.hidden) o2.hidden = true; // ((beta 7.12) deleted: left off the plan only (job.hide))
         return o2;
@@ -6068,6 +6237,17 @@
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
+        if (job.prevEd) { // ((beta 7.21, fast edits) the preview only: what the Drawing needs to draw it moved exactly as the plan will (its lines to what it names, kept at their far end; a span's or loop's thin line; a closure's arrow; a note's line), DT's rules)
+          const L = E.recs.filter((r) => LEAD.has(r)).map((r) => r[1][1]); if (L.length) o2.leads = L;
+          const tx0 = E.recs.find(isTxt), th0 = tx0 ? num(tx0, 40, 1) : 1;
+          if (k === 'span' && E.sp) { const g = geoOf(E.sp[0], E.sp[1]); o2.ed = { thin: [g.a.slice(), g.b.slice()], gap: Math.max(2.5, 2 * th0), lk: 'span' }; }
+          else if (k === 'loop' && E.at) o2.ed = { thin: E.at.slice(), gap: Math.max(3, 2 * th0), lk: 'loop' };
+          else if (k === 'closurelabel' && E.bub) o2.ed = { bub: { at: E.bub.at.slice(), rb: E.bub.rb, v: E.bub.v.slice() } };
+          else if (k === 'closurelabel' && E.at) o2.ed = { clo: { at: E.at.slice(), R: E.R || 0, th: E.th || IDS.h } };
+          else if (k === 'riserlbl' && E.tip) o2.ed = { rdl: { tip: E.tip.slice(), k1: E.rdS || 1 } };
+          else if (E.nt && E.nt.lead) o2.ed = { lead: E.nt.lead.slice(), lk: 'note' };
+          if (ATTK.has(k)) o2.ed = { ...(o2.ed || {}), about: E.about.slice() };
+        }
         if (E.path) { o2.path = E.path.P.map((q) => [q[0], q[1]]); o2.along = E.along; } // ((beta 7.12, Drawing edit) a closure's or a loop's cable through its pole as drawn, and its place on it)
         if (k === 'cableline') { o2.span = E.key.split('|'); o2.path = E.line.map((q) => [q[0], q[1]]); o2.lines = E.lines.filter((r) => o.model.includes(r)).map((r) => r[1][1]); } // ((beta 7.12) a span's cable: its line as drawn; lines: the plan's lines that draw it with its run's other spans)
         o2.can = { move: !ATTK.has(k), rotate: true, ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || !!E.bub, /* (a bubble callout: its circle and pointer) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
