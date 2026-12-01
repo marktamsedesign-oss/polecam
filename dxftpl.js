@@ -2338,7 +2338,8 @@
    *   look differs, the run line cut at its poles). style lw: a line's weight (1/100 mm). Owned by no item: the roads, their source's line, the grid,
    *   the vicinity map. report.movable[i].del: how the app deletes it ({ how: 'field', point, field, off, also? } a field of its pole's record; { how:
    *   'point', point } the record; { how: 'note' }; { how: 'hide' } left off the plan; none: a span's cable). job.hide [ids]: left off the plan (their
-   *   lines and arrows too; a block's attribute hidden in it), still listed with hidden: true and their box. report.movable[i].src: for each text line,
+   *   lines and arrows too; a block's attribute hidden in it), still listed with hidden: true and their box ((beta 7.20, Drawing) job.hideKeep, the Drawing's
+   *   preview only: listed hidden but kept in the drawing, for the Drawing to show faded or bring back at once). report.movable[i].src: for each text line,
    *   the record field it shows ({ point, field, line?: '{v}m LOOP'…, value?: 'CC-{v}' } or { span: [a, b], field: 'lenW' | 'runLbls', i? }) or null.
    *
    * (beta 7.14, Text format; the contract with the app: the scratchpad's stage6-contract.md §1; the owner: "add text editor (center line, left, or right , wrap
@@ -3004,8 +3005,11 @@
        the pole, where it covers nothing, else beside it with a line to it (below, with the closures not on the cable). */
     const cloR = (q) => { if (TIDY && q) return 4.35 * fitW(1.9 * 4.35, q) / kAt(q[0], q[1]); /* (beta 4.8: Tidy: 0.7 W at most, the grid's size) */ const nr = R.roads.length && q ? nearestRoad(R.roads, q, 25) : null, W = nr && nr.r.hw > 0 ? 2 * nr.r.hw : 7; return Math.max(2.2, Math.min(4.35, W / 3)); };
     const RISER_B = 'proposed riser', riserR = (() => { const b = blockBox(S, RISER_B, 0); return b ? Math.max(b[2] - b[0], b[3] - b[1]) * 0.7803353843555049 / 2 : 3; })();
-    const ugOf = (p) => (nb.get(p) || []).filter((q) => q.A && spans.some((s0) => ((byId.get(String(s0.ia)) === p && byId.get(String(s0.ib)) === q) || (byId.get(String(s0.ib)) === p && byId.get(String(s0.ia)) === q)) && (CABLE_STYLE[s0.cable] || CABLE_STYLE['']).aerial === false));
-    const isRiser = (p) => !!p.riser || (ugOf(p).length > 0 && spans.some((s0) => (byId.get(String(s0.ia)) === p || byId.get(String(s0.ib)) === p) && (CABLE_STYLE[s0.cable] || CABLE_STYLE['']).aerial !== false));
+    /* (beta 7.20, Drawing) the owner: "every edit reloads the drawing and it takes time for a large surveys": a point's spans looked up from its own list
+       (spAt: the spans at each point, made once, the same spans in the same order), not the whole job's every time (on 800 poles a fifth of the build) */
+    const spAt = new Map(); for (const s0 of spans) for (const P0 of new Set([byId.get(String(s0.ia)), byId.get(String(s0.ib))])) if (P0) (spAt.get(P0) || spAt.set(P0, []).get(P0)).push(s0);
+    const ugOf = (p) => (nb.get(p) || []).filter((q) => q.A && (spAt.get(p) || []).some((s0) => ((byId.get(String(s0.ia)) === p && byId.get(String(s0.ib)) === q) || (byId.get(String(s0.ib)) === p && byId.get(String(s0.ia)) === q)) && (CABLE_STYLE[s0.cable] || CABLE_STYLE['']).aerial === false));
+    const isRiser = (p) => !!p.riser || (ugOf(p).length > 0 && (spAt.get(p) || []).some((s0) => (byId.get(String(s0.ia)) === p || byId.get(String(s0.ib)) === p) && (CABLE_STYLE[s0.cable] || CABLE_STYLE['']).aerial !== false));
     const rOfPt = (q) => (q.el === 'Pole' ? q.rp || 1.2 : INLINE_EL.has(q.el) ? 3.2 : q.el === 'Site' ? 8 : 2);
     const cloCrowd = (p, Rc) => pts.some((q) => q !== p && !q.onPole && [q.A, q.dp].some((a) => a && dist2(a, p.A) < Rc + rOfPt(q) + 1.5))
       || (isRiser(p) && ugOf(p).some((q) => dist2(q.A, p.A) < Rc + 2 * riserR + rOfPt(q) + 1.5)); // (another point too near, or no room for the riser toward the underground)
@@ -4620,6 +4624,14 @@
       pts.forEach(take); }
     markOrder.forEach((p, i) => { const g = job.seqOf && job.seqOf[String(p.id)]; p.seq = g != null && g !== '' ? g : i + 1; }); // v2.42.18: the app's pole numbers (as in its CSV)
     const anchors = [...new Set([...poleOrder, ...markOrder])]; // a photo nearer its own point than any pole or other marked point
+    /* (beta 7.20, Drawing) nearer another anchor than its own point p (less 1 m) — anchors.some((x) => x !== p && dist2(x.dp, q) < dist2(p.dp, q) - 1) — with the
+       anchors looked up from the squares round q (ANC: 25 m squares of their places, made at each photo placing) instead of all of them (on 800 poles a
+       sixth of the build); the same answer: only an anchor within that distance of q can be nearer, and its square and the one round it are looked at */
+    let ANC = null; const ancMk = () => { const G = new Map(), C = 25; for (const x of anchors) { const k = `${Math.floor(x.dp[0] / C)},${Math.floor(x.dp[1] / C)}`; (G.get(k) || G.set(k, []).get(k)).push(x); } ANC = { G, C }; };
+    const ancNearer = (p, q) => { const r = dist2(p.dp, q) - 1; if (!(r > 0)) return false; const { G, C } = ANC, i0 = Math.floor((q[0] - r) / C) - 1, i1 = Math.floor((q[0] + r) / C) + 1, j0 = Math.floor((q[1] - r) / C) - 1, j1 = Math.floor((q[1] + r) / C) + 1;
+      if (!((i1 - i0 + 1) * (j1 - j0 + 1) <= 4 * G.size + 16)) return anchors.some((x) => x !== p && dist2(x.dp, q) < r); // (far out: all of them, as before)
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const L = G.get(`${i},${j}`); if (L) for (const x of L) if (x !== p && dist2(x.dp, q) < r) return true; }
+      return false; };
     // v2.41: job.markMode 'photo' (a point without a photo shows its number), 'num' (numbers only) or 'both' (beta 4.1: each point's number
     // beside it as for numbers only, and its photo as for photos only); the number in the user's style (NS: colour, size, circle, distance, leader line, where)
     const markMode = job.markMode || (job.markNum ? 'num' : 'photo');
@@ -4648,7 +4660,7 @@
     const MARK_PHI = 70, NUM_PHI = 80; // v2.41.1: a pole's photo 70° round from straight out toward the homing (beside its label), a number 80° (its leader line under the label)
     let nNoRoom = 0; // v2.42.26: photos with no room anywhere, shown as their number
     const placePhotos = (Lp) => {
-      const mark = spots.list.length, out = [], left = [], shrunk = []; let miss = 0, drop = 0; nNoRoom = 0; /* (beta 6.7: shrunk, the photos drawn smaller) */ // (beta 4.1: drop = photos left out in photo + number; beta 4.8: left, Tidy's photos with no free place)
+      ancMk(); const mark = spots.list.length, out = [], left = [], shrunk = []; let miss = 0, drop = 0; nNoRoom = 0; /* (beta 6.7: shrunk, the photos drawn smaller) */ // (beta 4.1: drop = photos left out in photo + number; beta 4.8: left, Tidy's photos with no free place)
       for (const it of pinAt.values()) if (it.kind === 'number') { // ((beta 7.10, Drawing labels) the numbers placed by hand first, at their size: their places were taken at the start, as large as they could be)
         pinFree(it); const Z = numBlk(it.p), N = numPinGeo(it.p, it.q, Z ? Z.nd : numD(it.p) * numF(it.p)); pinHold(it, N.boxes, 'num'); it.N = N; // ((beta 7.13, Drawing fixes) Tidy: at its block's size)
         if (N.lead) { const n1 = spots.list.length; spots.line(N.lead, 0.4); spots.list.slice(n1).forEach((b) => { b.pw = PIN_W; if (TIDY) b.tag = 'lead'; }); it.res.push(...spots.list.slice(n1)); }
@@ -4696,7 +4708,7 @@
           if (ph ? [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].some(([sx, sy]) => R.idx.inside([q[0] + sx * w / 2, q[1] + sy * h / 2], -1, -2))
             : RING.some(([cx, cy]) => R.idx.inside([q[0] + cx * nd / 2, q[1] + cy * nd / 2], -1, -0.6))) continue; // off the roads (v2.41.1: a number by its circle, 0.6 m from the edge)
           if (!(ph ? cellHoldsQ(q, w / 2, h / 2, p.E, p.N) : cellHoldsQ(q, nd / 2, nd / 2, p.E, p.N))) continue; // beta 3.4: inside its own sheet, never cut by the grid line
-          const mine = !anchors.some((x) => x !== p && dist2(x.dp, q) < dist2(p.dp, q) - 1); // nearer its own point than any other
+          const mine = !ancNearer(p, q); // nearer its own point than any other
           const c = { q, u, gap, boxes: [Spots.box(q[0], q[1], w + (ph ? 1.0 : 0.6), h + (ph ? 1.0 : 0.6), 0)] };
           // v2.41.1: a number's leader line must not cross a label, a symbol or a road edge line either
           let lead = null; if (!ph && NS.leader) { const la = add2(p.dp, u, rOf(p) * 1.6 + 0.3), lb = add2(q, u, -nd / 2 - 0.2), L = dist2(la, lb); if (L > 0.5 && (la[0] - p.dp[0]) * (lb[0] - la[0]) + (la[1] - p.dp[1]) * (lb[1] - la[1]) > 0) { const m = [(la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2]; lead = Spots.box(m[0], m[1], L, 0.4, deg(u)); } }
@@ -4767,7 +4779,7 @@
             if (!cellHoldsQ(q, w / 2, h / 2, p.E, p.N)) continue; // inside its sheet
             const box = Spots.box(q[0], q[1], w + 1.0, h + 1.0, 0); if (spots.hits(box)) continue;
             const d0 = dist2(p.dp, e); let lead = null;
-            if (d0 <= rp + 1.2 && anchors.some((x) => x !== p && dist2(x.dp, q) < dist2(p.dp, q) - 1)) continue; // (with no line: nearer its own pole than any other)
+            if (d0 <= rp + 1.2 && ancNearer(p, q)) continue; // (with no line: nearer its own pole than any other)
             if (d0 > rp + 1.2) { // (its line checked from a little past the pole, where every line of the pole starts)
               const u = unit(p.dp, e), la = add2(p.dp, u, rp + 0.3), lc = add2(p.dp, u, rp * 1.6 + 0.5), lb = Spots.box((lc[0] + e[0]) / 2, (lc[1] + e[1]) / 2, Math.max(0.1, dist2(lc, e)), 0.3, deg(u));
               if (p.symBox) p.symBox._k--; const nh = LW ? spots.hitsW(lb, LW) : spots.hits(lb); if (p.symBox) p.symBox._k++; if (nh) continue; lead = [la, e]; }
@@ -5823,10 +5835,12 @@
       /* (beta 7.12, Drawing edit) job.hide [ids]: those items left off the plan (all their entities, their lines and arrows with them; an attribute of a
          block that stays: hidden in it), the plan only; report.movable keeps each with hidden: true and its box, so the app can show and bring it back.
          A span's cable is not left off (its span is deleted from the record instead). */
-      const HIDE = new Set(Array.isArray(job.hide) ? job.hide.map(String) : []);
+      /* (beta 7.20, Drawing) job.hideKeep (the Drawing's preview only, never an export's): the items of job.hide marked hidden as they are (report.movable hidden,
+         photoAt hidden) but kept in the drawing, so the Drawing leaves them off itself, shows them faded with Show hidden and brings one back at once */
+      const HIDE = new Set(Array.isArray(job.hide) ? job.hide.map(String) : []), keepHid = !!job.hideKeep;
       if (HIDE.size) {
-        const gone = new Set(), mark = (r) => { if (r) gone.add(r); };
-        for (const m of MV) if (HIDE.has(m.id)) { m.handles.forEach((h) => mark(recOfH.get(h))); m.hidden = true; if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], { line: null, hidden: true }); }
+        const gone = new Set(), mark = (r) => { if (r && !keepHid) gone.add(r); };
+        for (const m of MV) if (HIDE.has(m.id)) { m.handles.forEach((h) => mark(recOfH.get(h))); m.hidden = true; if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], keepHid ? { hidden: true } : { line: null, hidden: true }); }
         for (const E of EL) if (HIDE.has(E.id) && E.kind !== 'cableline') { E.recs.forEach(mark); E.hidden = true; }
         if (gone.size) {
           const ix = new Map(o.model.map((r, i) => [r, i]));
@@ -5904,7 +5918,10 @@
             if ((m = /^(\d+(?:\.\d+)?)m LOOP$/.exec(t)) && p.mloopM != null && p.mloopM !== '' && +p.mloopM === +m[1]) return { point: pid, field: 'mloopM', line: '{v}m LOOP' };
             if ((m = /^PROPOSED CLOSURE · (.+)$/.exec(t)) && String(p.closureId || '') === m[1]) return { point: pid, field: 'closureId', line: 'PROPOSED CLOSURE · {v}' };
             if ((m = /^PROPOSE (.+)$/.exec(t)) && p.cloSize && String(p.cloSize) === m[1]) return { point: pid, field: 'cloSize', line: 'PROPOSE {v}' };
-            if ((m = /^FACING (.+)$/.exec(t))) { if (p.cloFacing && String(p.cloFacing) === m[1]) return { point: pid, field: 'cloFacing', line: 'FACING {v}' }; const st = pts.find((q) => (q.el === 'Site' || q.el === 'ODF' || q.el === 'ODC') && String(q.siteName || q.poleId || '') === m[1]); if (st) return { point: String(st.id), field: st.siteName ? 'siteName' : 'poleId', line: 'FACING {v}' }; }
+            /* (beta 7.20, Drawing) the owner: "Closure Label syncs with the Site Name. it should not be.. allow user to edit the Closure label without other
+               dependent Label change": a closure's FACING line is its own (cloFacing), never the site's name it shows (7.19 wrote an edited FACING line into the
+               site's record, renaming the site); a line names a field of the item's own point only (the app keeps a line its record has no field for as the plan's) */
+            if (/^FACING .+$/.test(t)) return { point: pid, field: 'cloFacing', line: 'FACING {v}' };
           }
           if (sr) { const sp = [String(sr.ia), String(sr.ib)]; if (x.kind === 'span' && /^\d+(?:\.\d+)?m$/.test(t)) return { span: sp, field: 'lenW', line: '{v}m' }; const k = (sr.runLbls || []).findIndex((v) => String(v).trim() === t); if (k >= 0) return { span: sp, field: 'runLbls', i: k }; }
           return null; });

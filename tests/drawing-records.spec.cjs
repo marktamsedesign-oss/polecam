@@ -225,7 +225,7 @@ async function exportKml(page) {
 test('keys and Redo: Ctrl + Z / Cmd + Z undo, Ctrl + Y / Cmd + Y / Ctrl + Shift + Z redo every change (a style, a pole moved, Existing / Proposed), one at a time; not while typing', async () => {
   const { ctx, page, errors } = await open({ desk: true });
   await drawing(page); await shown(page);
-  let I = await icoOf(page); assert.deepEqual(I.tools.map((t) => t.a), ['addtext', 'addphoto', 'undo', 'redo', 'more'], 'Redo beside Undo ((beta 7.14, View / Edit) the switch in Select\'s place)'); assert.equal(I.tools.find((t) => t.a === 'redo').disabled, true, 'nothing to redo');
+  let I = await icoOf(page); assert.deepEqual(I.tools.filter((t) => !(t.a === 'showhid' && t.hidden)).map((t) => t.a) /* ((beta 7.20, Drawing) the eye of Show hidden: only while something is hidden) */, ['addtext', 'addphoto', 'undo', 'redo', 'more'], 'Redo beside Undo ((beta 7.14, View / Edit) the switch in Select\'s place)'); assert.equal(I.tools.find((t) => t.a === 'redo').disabled, true, 'nothing to redo');
   // three changes: a label larger (plan only), a pole moved (its record), a pole existing → proposed (its record)
   await select(page, 'lbl:s3'); await tbClick(page, 'h+'); await page.waitForTimeout(150);
   const r7 = await recOf(page, 's7'), p7 = await selectPt(page, 'pole:s7', 's7'); await drag(page, p7[0], p7[1], 0, -30); const r7b = await recWait(page, 's7', (r) => r.lat !== r7.lat);

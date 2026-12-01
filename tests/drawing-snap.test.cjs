@@ -149,6 +149,16 @@ test('delete: report.movable[i].del for each kind (a field of its pole\'s record
     assert.equal(r1.report.photoAt.s5.hidden, true); const all = [...E.values()]; all.forEach((e, i) => { if (e.type === 'ATTRIB' || e.type === 'SEQEND') assert.ok(['INSERT', 'ATTRIB'].includes(all[i - 1].type)); });
     const r2b = T.build(SEED_BL, fullJob({ ...v, hide: ['sitelbl:t1'] })), t = by(r2b.report.movable, 'sitelbl:t1'), E2 = entsOf(r2b.text); assert.equal(t.hidden, true); assert.ok(t.handles.map((h) => E2.get(h)).every((e) => e.type === 'ATTRIB' && (+g1(e, 70) & 1)), 'the tower\'s attributes hidden in its block');
     assert.ok(by(r2b.report.movable, 'site:t1').handles.length > 0, 'the tower stays');
+    // ((beta 7.20, Drawing) job.hideKeep, the Drawing's preview only: the same items listed hidden, all their entities kept (the Drawing leaves them off itself, shows
+    // them faded and brings one back at once); the other items as the plan leaves them (the same DXF but for those entities); the attributes not hidden)
+    const r3 = T.build(SEED_BL, fullJob({ ...v, hide: [...ids, 'sitelbl:t1'], hideKeep: true })), E3 = entsOf(r3.text), r1b = T.build(SEED_BL, fullJob({ ...v, hide: [...ids, 'sitelbl:t1'] }));
+    for (const id of [...ids, 'sitelbl:t1']) { const m = by(r3.report.movable, id), m0 = by(r0.report.movable, id); if (id.startsWith('cableline:')) continue;
+      assert.equal(m.hidden, true, `${id}: listed hidden`); assert.deepEqual(m.box, m0.box); assert.deepEqual(m.handles, m0.handles, `${id}: its entities kept`); for (const h of m.handles) assert.ok(E3.has(h), `${id}: ${h} in the drawing`); }
+    assert.ok(by(r3.report.movable, 'sitelbl:t1').handles.map((h) => E3.get(h)).every((e) => !(+g1(e, 70) & 1)), 'the tower\'s attributes shown');
+    assert.equal(r3.report.photoAt.s5.hidden, true); assert.deepEqual(r3.report.photoAt.s5.line, r0.report.photoAt.s5.line, 'the photo\'s line kept');
+    const kept = new Set([...ids, 'sitelbl:t1'].flatMap((id) => by(r3.report.movable, id).handles)), E1 = entsOf(r1b.text);
+    for (const [h, e] of E3) if (!kept.has(h) && e.type !== 'SEQEND') assert.ok(E1.has(h), `${h} (${e.type}): the plan's other entities as the export has them`);
+    for (const m of r1b.report.movable) if (!m.hidden) assert.deepEqual(by(r3.report.movable, m.id).box, m.box, `${m.id}: placed as the export places it`);
   }
 });
 
@@ -162,7 +172,9 @@ test('text to record: report.movable[i].src per text line ({ point, field } and 
     assert.ok(t9.filter((x) => /°$/.test(x)).every((x) => s9[t9.indexOf(x)] === null), 'its lat / long: none');
     assert.deepEqual(S('loop:s2'), [{ point: 's2', field: 'mloopM', line: '{v}m LOOP' }]); assert.deepEqual(S('span:s1|s2'), [{ span: ['s1', 's2'], field: 'lenW', line: '{v}m' }]);
     assert.deepEqual(S('sitelbl:t1').slice(0, 2), [{ point: 't1', field: 'siteName' }, { point: 't1', field: 'plaId' }]); assert.deepEqual(S('nap:s4'), [{ point: 's4', field: 'napId' }]);
-    const b = S('clolbl:s2'); assert.deepEqual(b[0], { point: 's2', field: 'cloSize', line: 'PROPOSE {v}' }); assert.equal(b[1], null); assert.deepEqual(b[2], { point: 't1', field: 'siteName', line: 'FACING {v}' }); assert.equal(b[3], null);
+    const b = S('clolbl:s2'); assert.deepEqual(b[0], { point: 's2', field: 'cloSize', line: 'PROPOSE {v}' }); assert.equal(b[1], null); assert.match(X('clolbl:s2')[2], /^FACING /);
+    assert.deepEqual(b[2], { point: 's2', field: 'cloFacing', line: 'FACING {v}' }, '(beta 7.20, Drawing) its FACING line: the closure\'s own, never the site\'s name it shows'); assert.equal(b[3], null);
+    for (const m of M) for (const x of m.src || []) if (x && x.point != null) assert.equal(x.point, String(m.point), `${m.id}: a line names a field of its own point only (${JSON.stringify(x)})`); // ((beta 7.20, Drawing) no line written into another point's record)
     assert.deepEqual(S('num:s3'), [null], 'a number: not a record field');
     if (!v.labels) assert.deepEqual(S('clamp:s3'), [{ point: 's3', field: 'clamp' }]);
   }

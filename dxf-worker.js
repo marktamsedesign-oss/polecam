@@ -9,7 +9,7 @@ importScripts('vendor/cef/20_isokit.js', 'dxftpl.js'); // ((beta 7.19, riser det
 self.onmessage = (ev) => {
   const { id, seed, job, only } = ev.data || {};
   try {
-    const out = self.GeDxfTpl.build(seed, job);
+    const tb = Date.now(), out = self.GeDxfTpl.build(seed, job), bms = Date.now() - tb; // ((beta 7.20, Drawing) how long the plan took to make, for the Drawing's timings)
     if (only === 'plan') {
       let plan = null, perr = '';
       try { // (the plan's photo places come back even when its drawing cannot be made: the Drawing as before then)
@@ -17,7 +17,7 @@ self.onmessage = (ev) => {
         const t0 = Date.now(); plan = self.GeDxfPdf.planList(out.text, out.report);
         if (plan) plan.ms = Date.now() - t0;
       } catch (e) { plan = null; perr = String((e && e.message) || e); }
-      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer] : []);
+      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr, bms } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer] : []);
       return;
     }
     self.postMessage({ id, ok: true, out: only === 'report' ? { report: out.report } : out });
