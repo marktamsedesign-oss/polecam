@@ -217,7 +217,7 @@
     quality: 'strict', readId: false, idOrient: 'h', maxSpan: 200, angleDeg: 15, autoGap: 120, user: null, team: null,
     exp: { maxPx: 2048, quality: 0.88, stamp: true, stampFields: ['id', 'coords', 'addr', 'utm', 'time', 'by', 'project'], naming: 'id', /* (beta 6.4: + addr, the address) */ stampOnPlan: false, /* beta 7.6 / 2.45.8: Same stamp on the plan's photos (geoOnPlan) */
       kmzBalloonPx: 800, kmzIconPx: 64, kmzRoute: true, kmzStamp: true, pdfPhotoSize: 'M', pdfAnnexA: true, pdfAnnexB: true, pdfDates: 'blank', xlsTable: true, xlsPhotos: true, kmzData: true,
-      dxfPhotos: true, dxfPhotoW: 6, focPct: 10, pmiLoops: true, dxfClampType: true, dxfMarks: 'photo', dxfNoMarkBy: {}, dxfSets: ['sel'], dxfPdf: false, dxfCef: true, dxfBoqGrid: true, dxfRows: null, dxfRowSel: 0, dxfLabels: 'std', dxfRoads: true }, /* beta 6.7 (UX step 4; critic): dxfRoads kept (Plan style › Plan file), on as before */ // v2.42.14: dxfRows (the drawings of an export); dxfMarks, dxfNoMarkBy, dxfSets: before, read once
+      dxfPhotos: true, dxfPhotoW: 6, focPct: 10, pmiLoops: true, dxfClampType: true, dxfMarks: 'photo', dxfNoMarkBy: {}, dxfSets: ['sel'], dxfPdf: false, dxfCef: true, dxfBoqGrid: true, dxfRows: null, dxfRowSel: 0, dxfLabels: 'std', dxfRoads: true, dxfHouses: false }, /* beta 6.7 (UX step 4; critic): dxfRoads kept (Plan style › Plan file), on as before */ // v2.42.14: dxfRows (the drawings of an export); dxfMarks, dxfNoMarkBy, dxfSets: before, read once
     saveBase: 'DOCUMENTS', saveFolder: 'G-eSAA', saveByProject: true,
     sig: { design: '', project: '', head: '', cse: '', cseAuto: '' }, // v2.42.12: the names in the plan's title blocks (cseAuto: the last CSE Lead the online sheet gave)
   };
@@ -1588,7 +1588,7 @@
   }
   const rpDate = (h) => (h && h.date) || '';
   /** Roads and named places for the plan from the road packs covering the area, or null when no road pack covers it. */
-  async function roadsFromRoadPacks(bb, nb, quiet) { // ((beta 7.8, Drawing photos) quiet: no busy screen, for the Drawing's preview)
+  async function roadsFromRoadPacks(bb, nb, quiet, wantH) { // ((beta 7.8, Drawing photos) quiet: no busy screen, for the Drawing's preview; (beta 7.24, houses and reference) wantH: the houses too)
     const packs = roadPacksFor(bb); if (!packs.length) return null;
     if (!quiet) busy(`Reading the roads from ${packs.map((p) => p.name).join(', ')}…`);
     const chunks = [], used = [];
@@ -1601,7 +1601,15 @@
     if (!used.length) return null;
     const F = C.roadPackFeatures(chunks, bb, nb);
     if (!F.roads.length) return null;
-    return { roads: F.roads, pois: F.pois, note: `${F.roads.length} roads and ${F.pois.length} named places from the road pack ${used.join(' + ')}` };
+    const H = wantH ? await housesFromRoadPacks(bb, packs) : null; // ((beta 7.24, houses and reference) null: no pack here has houses (one made before beta 7.24))
+    return { roads: F.roads, pois: F.pois, note: `${F.roads.length} roads and ${F.pois.length} named places from the road pack ${used.join(' + ')}`, ...(H ? { houses: H } : {}) };
+  }
+  /** (beta 7.24, houses and reference) The houses touching bb from the road packs on this phone that hold houses (made since beta 7.24: core.js
+      housePackTiles): their outlines [[lat, lon], …]; null when none of them has houses. */
+  async function housesFromRoadPacks(bb, packs) {
+    const hc = []; let n = 0;
+    for (const p of packs || roadPacksFor(bb)) { const h = await roadPackHead(p.id); if (!h || !h.htiles) continue; n++; for (const t of C.housePackTiles(h, bb)) hc.push(await roadPackChunk(p.id, h, t)); }
+    return n ? C.housesFromPack(hc, bb) : null;
   }
   /** The province, city / municipality and barangay of each point {lat, lon} from the road packs' boundaries, with what was used. */
   async function adminFromRoadPacks(points) {
@@ -2994,6 +3002,7 @@
     if (said && drw.ph && !drw.plFail) { const b = $('drawRegenT'); b.textContent = `Plan preview made (${Math.max(0.1, (drw.ph.took || drw.ph.ms) / 1000).toFixed(1)} s)`; clearTimeout(drw.plSayT); drw.plSayT = setTimeout(() => { if (b.textContent.startsWith('Plan preview made')) b.textContent = ''; }, 2600); }
   }
   let rkAgainOn = ''; // ((beta 7.14, Roads again) the project whose roads are being got again ('': none), roadsAgain)
+  const housesOn = () => !!S.exp.dxfHouses && $('dxfRoads').checked; // ((beta 7.24, houses and reference) Plan style › Houses on the plan (with the roads: they are kept with them))
   /** (beta 7.16, Fixes) The plan preview could not be made (e: an Error or a reason; how: 'made' or 'drawn'): said plainly where Regenerate says what it does (a toast
    *  when Regenerate is not there), kept 20 s or until the next preview, and logged (draw.plan.fail). Never a silent stop. */
   function drwPlanFail(e, how) {
@@ -6489,6 +6498,7 @@
     const info = refInfo(); if (!info || (S.refHidden || {})[S.project]) return;
     const geo = await refGeoFor(S.project); if (!geo || refFor !== S.project) return;
     addRefShapes(refLayer, refShown(geo), refRenderer, 'refPane');
+    if (refPickOf(S.project)) refPickDraw(refLayer, geo, refRenderer, 'refPane'); // ((beta 7.24, houses and reference) what is picked for the plan, over it)
     if (fit) { const b = L.latLngBounds([...geo.points.map((g) => g.c), ...geo.lines.flatMap((g) => g.c), ...geo.polys.flatMap((g) => g.c)]); if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 18 }); }
     refLabelUpdate();
   }
@@ -6533,6 +6543,7 @@
     set('rmRef', !hid); set('rmRefPins', pt.pins); set('rmRefLines', pt.lines); set('rmPins', !vh.pins); set('rmRoute', !vh.route);
     $('rmRefPins').disabled = $('rmRefLines').disabled = hid;
     $('rmLoad').textContent = info ? 'Replace…' : 'Load KMZ / KML…';
+    { const pk = info ? refPickOf(S.project) : null; $('rmPlanRow').hidden = !info; $('rmPickSum').textContent = !pk ? 'none picked' : pk.all ? 'all picked' : 'some picked'; } // ((beta 7.24, houses and reference) what of it is on the plan)
   }
   const refMenuOpen = (on) => { $('refMenu').hidden = !on; if (on) renderRefBtn(); };
   $('refBtn').addEventListener('click', () => {
@@ -6558,6 +6569,93 @@
     const r = { ...(S.refs || {}) }; delete r[S.project]; S.refs = r; persist(); refGeo = null; refFor = null;
     drawRef(false); renderRefInfo(); toast('Reference removed');
   }, 'Reference not removed'));
+  /* (beta 7.24, houses and reference) The owner (beta 7.22): "also add a way wherein portions of kmz reference (pin, polygon, lines be selectable as needed
+     to be part if the plan)." The reference KMZ (above) stays a guide on the map; what the user picks of it (the map's KMZ button › On the plan…: each pin,
+     line or area one by one, a folder at once, or all; Find by name) is drawn on the plan with its name (dxftpl.js: layer PLAN REFERENCE). The picks are
+     kept with the project (pmeta().refPick: { ref: the reference's name and time, all: true | k: ['f:<folder>', 'p<i>', 'l<i>', 'a<i>'] }, a folder whose
+     every item is picked as its folder, every folder as all), so they go with the project to the team; a reference replaced: none picked (its items are
+     others). None picked: the plan as before. */
+  const refPickRef = (info) => (info ? `${info.name}|${info.at}` : '');
+  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && m.ref === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
+  /** the reference's items: { k: its key, kind: 'pin' | 'line' | 'area', g: the parsed item { n, f, c, … } } */
+  const refItems = (geo) => (geo ? [...geo.points.map((g, i) => ({ k: `p${i}`, kind: 'pin', g })), ...geo.lines.map((g, i) => ({ k: `l${i}`, kind: 'line', g })), ...geo.polys.map((g, i) => ({ k: `a${i}`, kind: 'area', g }))] : []);
+  /** is an item picked (pick: refPickOf's)? */
+  const refPickTest = (pick) => { if (!pick) return () => false; if (pick.all) return () => true; const K = new Set(pick.k || []); return (it) => K.has(it.k) || K.has(`f:${it.g.f || ''}`); };
+  /** the picks kept for a set of picked keys: a folder whose every item is picked as its folder; every one: all; none: null */
+  function refPickPack(items, keys) {
+    if (!keys.size) return null;
+    const byF = new Map(); for (const it of items) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    const k = []; let every = true;
+    for (const [f, L] of byF) { if (L.every((it) => keys.has(it.k))) k.push(`f:${f}`); else { every = false; for (const it of L) if (keys.has(it.k)) k.push(it.k); } }
+    return every ? { all: true } : { k };
+  }
+  function refPickSet(proj, items, keys) {
+    const info = refInfo(proj), P = refPickPack(items, keys), m = { ...pmeta(proj) };
+    if (P && info) m.refPick = { ref: refPickRef(info), ...P }; else delete m.refPick;
+    S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('ref.pick', { n: keys.size, all: !!(P && P.all) });
+  }
+  /** The plan's reference items (planJob: job.refs): [{ kind, name, pts: [[E, N], …] }] in the plan's zone (U: a point { lat, lon } → [E, N]); none picked: null. */
+  async function refPlanItems(proj, U) {
+    const pick = refPickOf(proj); if (!pick) return null;
+    const geo = await refGeoFor(proj); if (!geo) return null;
+    const t = refPickTest(pick), out = refItems(geo).filter(t).map((it) => ({ kind: it.kind, name: it.g.n || '', pts: (it.kind === 'pin' ? [it.g.c] : it.g.c).map(([la, lo]) => U({ lat: la, lon: lo })) }));
+    return out.length ? out : null;
+  }
+  /** The picked items on the map: drawn over the reference, solid and thicker (the reference itself dashed). */
+  function refPickDraw(group, geo, renderer, pane) {
+    const t = refPickTest(refPickOf(S.project)); if (!geo) return;
+    const o = { renderer, pane, interactive: false, color: '#e8590c', opacity: 0.9 };
+    for (const it of refItems(geo)) { if (!t(it)) continue; if (it.kind === 'pin') L.circleMarker(it.g.c, { ...o, radius: 8, weight: 3, fill: false }).addTo(group); else (it.kind === 'area' ? L.polygon : L.polyline)(it.g.c, { ...o, weight: 5, fill: false }).addTo(group); }
+  }
+  /* the sheet: the reference's folders, each with its items (shown when opened, 300 at most; Find shows the matches of every folder) */
+  const RP = { items: [], open: new Set(), find: '' };
+  const refKindIcon = { pin: '●', line: '―', area: '▢' };
+  function refPickCounts(items, t) { const n = { pin: 0, line: 0, area: 0 }; let all = 0; for (const it of items) if (t(it)) { n[it.kind]++; all++; } return { ...n, all }; }
+  function renderRefPick() {
+    const info = refInfo(), items = RP.items, t = refPickTest(refPickOf(S.project)), N = refPickCounts(items, t), list = $('rpList');
+    $('rpSub').textContent = info ? `${info.name}: ${N.all ? `${N.all} of ${items.length} picked for the plan (${[N.pin && `${N.pin} pin${N.pin === 1 ? '' : 's'}`, N.line && `${N.line} line${N.line === 1 ? '' : 's'}`, N.area && `${N.area} area${N.area === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : `none of its ${items.length} pins, lines and areas picked: the plan as before`}.` : 'No reference KMZ loaded.';
+    $('rpAll').setAttribute('aria-pressed', String(!!items.length && N.all === items.length)); $('rpNone').setAttribute('aria-pressed', String(!N.all));
+    list.textContent = '';
+    const row = (it) => { const l = document.createElement('label'); l.className = 'rpi'; const c = document.createElement('input'); c.type = 'checkbox'; c.dataset.k = it.k; c.checked = t(it); const i = document.createElement('span'); i.className = `rpk ${it.kind}`; i.textContent = refKindIcon[it.kind]; i.title = it.kind; const n = document.createElement('span'); n.className = 'rpn'; n.textContent = it.g.n || `(${it.kind} without a name)`; l.append(c, i, n); return l; };
+    const q = RP.find.trim().toLowerCase();
+    if (q) {
+      const hits = items.filter((it) => String(it.g.n || '').toLowerCase().includes(q) || String(it.g.f || '').toLowerCase().includes(q)), box = document.createElement('div'); box.className = 'rpitems';
+      hits.slice(0, 300).forEach((it) => box.appendChild(row(it))); list.appendChild(box);
+      const p = document.createElement('p'); p.className = 'hint'; p.textContent = hits.length ? (hits.length > 300 ? `${hits.length} found: the first 300 shown.` : `${hits.length} found.`) : 'None found.'; list.appendChild(p); return;
+    }
+    const byF = new Map(); for (const it of items) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    for (const [f, L] of [...byF].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b))) { // (the folders by name; the items in no folder last)
+      const d = document.createElement('details'); d.className = 'rpf'; d.dataset.f = f; d.open = RP.open.has(f) || byF.size === 1;
+      const sm = document.createElement('summary'), c = document.createElement('input'), n = L.filter(t).length; c.type = 'checkbox'; c.dataset.f = f; c.checked = n === L.length; c.indeterminate = n > 0 && n < L.length; c.setAttribute('aria-label', `All of ${f || 'the items outside folders'}`);
+      const b = document.createElement('b'); b.textContent = f || '(not in a folder)'; const s2 = document.createElement('small'); s2.textContent = `${n} of ${L.length}`; sm.append(c, b, s2); d.appendChild(sm);
+      const fill = () => { if (d.querySelector('.rpitems')) return; const box = document.createElement('div'); box.className = 'rpitems'; L.slice(0, 300).forEach((it) => box.appendChild(row(it))); if (L.length > 300) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `${L.length - 300} more: use Find, or pick the folder.`; box.appendChild(p); } d.appendChild(box); };
+      if (d.open) fill();
+      d.addEventListener('toggle', () => { if (d.open) { RP.open.add(f); fill(); } else RP.open.delete(f); });
+      list.appendChild(d);
+    }
+  }
+  async function openRefPick() {
+    const info = refInfo(); if (!info) { toast('Load a reference KMZ first'); return; }
+    const geo = await refGeoFor(S.project); if (!geo) { toast('The reference KMZ is not on this phone: load it again', 5000); return; }
+    RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; $('rpFind').value = '';
+    refMenuOpen(false); renderRefPick(); openSheet('refPick');
+  }
+  /** a change of the picks: every picked key now, one changed (on: picked) */
+  function refPickChange(fn) {
+    const items = RP.items, t = refPickTest(refPickOf(S.project)), keys = new Set(items.filter(t).map((it) => it.k)); fn(keys);
+    refPickSet(S.project, items, keys); renderRefPick(); drawRef(false); renderRefBtn();
+  }
+  $('rmPick').addEventListener('click', () => guard(openRefPick, 'Reference not opened'));
+  $('rpFind').addEventListener('input', () => { RP.find = $('rpFind').value; renderRefPick(); });
+  $('rpAll').addEventListener('click', () => refPickChange((K) => RP.items.forEach((it) => K.add(it.k))));
+  $('rpNone').addEventListener('click', () => refPickChange((K) => K.clear()));
+  $('rpDone').addEventListener('click', () => closeSheet());
+  $('rpList').addEventListener('click', (e) => { if (e.target.matches('summary input[type=checkbox]')) e.stopPropagation(); }, true); // (a folder's box picks its folder; it does not open or close it)
+  $('rpList').addEventListener('change', (e) => {
+    const c = e.target; if (!c.matches('input[type=checkbox]')) return;
+    if (c.dataset.k) refPickChange((K) => { if (c.checked) K.add(c.dataset.k); else K.delete(c.dataset.k); });
+    else if (c.dataset.f != null) refPickChange((K) => RP.items.filter((it) => (it.g.f || '') === c.dataset.f).forEach((it) => { if (c.checked) K.add(it.k); else K.delete(it.k); }));
+  });
   /* ================= route and spans (survey projects) ================= */
   let routeMode = false, routeSel = null, routeUndo = [], routeProj = null, spanSel = null; // v2.42.18: spanSel: the span whose runs are shown // v2.42.4: routeProj: the project being linked
   let fibSel = null, fibAdd = null, lastR = null; // v2.42.20: the fiber selected (its whole way lit), the fiber points are being added to, the route last drawn
@@ -15531,7 +15629,7 @@
   $('plBanTplGet').addEventListener('click', () => { if (seedId()) { $('dxfTplGet').click(); return; } plShow('stFile'); setTimeout(() => DSP.toRow($('psTpl')), 0); }); // ((beta 7.8, Plan style cards): More settings › Plan file)
   $('plBanSimpleGo').addEventListener('click', () => { plShow('stFile'); setTimeout(() => DSP.toRow($('psKind')), 0); });
   $('psCA').addEventListener('change', () => { S.exp.dxfClampType = $('psCA').checked; persist(); renderStyle(); if (drw) drawDrawing(); toast(S.exp.dxfClampType ? 'Clamp types on the plan (e.g. CA 8-10)' : 'Clamp sizes only on the plan: the types stay in the BOQ, KMZ and CSV', 3000); });
-  ['pmiLoops', 'dxfMode', 'setZone', 'dxfBoqGrid', 'dxfRoads'].forEach((id) => $(id).addEventListener('change', () => setTimeout(() => { if (!$('drwStyle').hidden) renderStyle(); }, 0)));
+  ['pmiLoops', 'dxfMode', 'setZone', 'dxfBoqGrid', 'dxfRoads', 'dxfHouses'].forEach((id) => $(id).addEventListener('change', () => setTimeout(() => { if (!$('drwStyle').hidden) renderStyle(); }, 0)));
   $('psBoxLoop').addEventListener('change', () => { setPl('cab', 'boxLoops', $('psBoxLoop').checked); toast($('psBoxLoop').checked ? 'The 20 m loops at boxes and ODF entrances are written on the plan' : 'The loops at boxes and ODF entrances: counted, not written', 2500); }); // beta 6.7: one setting (S.plStyle.cab.boxLoops)
   $('goPlanStyle').addEventListener('click', () => openStyle()); // Settings › Exports and files › Plan style ›
   /* the one-time note (critic: never a dialog; only on a phone that had the old screens: a new install has S.plNotice set at start; not
@@ -16349,13 +16447,17 @@
   /** The roads around the plan: OpenStreetMap from the internet (Overpass), else from an offline map pack that covers them. */
   /** The roads and named places around the plan: OpenStreetMap from the internet (Overpass), else from an offline map pack that
       covers them. bb: [south, west, north, east] of the vicinity; nb: the same for the places (round the route only). */
-  async function planRoads(bb, nb, quiet, noNet) { // ((beta 7.8, Drawing photos) quiet: for the Drawing's preview: no busy screen; (beta 7.10, Plan kept) downloaded too, as the export does (noNet: not, after a try that failed); src: where they came from, for planRoadsOf)
+  async function planRoads(bb, nb, quiet, noNet, wantH) { // ((beta 7.8, Drawing photos) quiet: for the Drawing's preview: no busy screen; (beta 7.10, Plan kept) downloaded too, as the export does (noNet: not, after a try that failed); src: where they came from, for planRoadsOf; (beta 7.24, houses and reference) wantH: the houses too (houses, hsrc), as housesFor)
     const U = (la, lo) => { const u = C.utmForward(la, lo, S.zone, la < 0); return [u.E, u.N]; };
     const conv = (list) => list.map((r) => ({ cls: r.cls === 'OSM_ROAD_MAJOR' ? 'major' : r.cls === 'OSM_ROAD_PATH' ? 'path' : 'minor', hw: r.hw || '', lanes: r.lanes || '', width: r.width || '', bridge: !!r.bridge, name: r.name || '', pts: r.coords.map(([la, lo]) => U(la, lo)) }));
     // v2.35: a road pack on the phone first: no internet needed, and the same roads every time
     try {
-      const P = await roadsFromRoadPacks(bb, nb, quiet);
-      if (P) return { roads: conv(P.roads), pois: P.pois.map((q) => { const [E, N] = U(q.lat, q.lon); return { name: q.name, kind: q.kind, E, N }; }), note: P.note, src: 'pack' };
+      const P = await roadsFromRoadPacks(bb, nb, quiet, wantH);
+      if (P) {
+        const out = { roads: conv(P.roads), pois: P.pois.map((q) => { const [E, N] = U(q.lat, q.lon); return { name: q.name, kind: q.kind, E, N }; }), note: P.note, src: 'pack' };
+        if (wantH) { const H = P.houses ? { houses: housesUtm(P.houses), hsrc: 'pack' } : await housesFor(bb, quiet, noNet, true); if (H) Object.assign(out, H); } // ((beta 7.24, houses and reference) a pack made before beta 7.24 has none: OpenStreetMap's)
+        return out;
+      }
     } catch (e) { LOG.warn('plan.roads.roadpack', errInfo(e)); }
     let tried = false;
     if (!noNet && navigator.onLine !== false) { // ((beta 7.10, Plan kept) the preview too, quietly: the roads it gets are kept for the export)
@@ -16364,7 +16466,7 @@
         if (!quiet) busy('Downloading the roads and places from OpenStreetMap…');
         const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000), B = bb.map((v) => v.toFixed(6)).join(','), NB = (nb || bb).map((v) => v.toFixed(6)).join(',');
         const kinds = ['building', 'amenity', 'shop', 'office', 'leisure', 'tourism', 'healthcare', 'craft', 'historic'];
-        const q = `[out:json][timeout:90];way["highway"](${B});out geom;(${kinds.map((k) => `nwr["name"]["${k}"](${NB});`).join('')});out center tags;`;
+        const q = `[out:json][timeout:90];way["highway"](${B});out geom;(${kinds.map((k) => `nwr["name"]["${k}"](${NB});`).join('')});out center tags;${wantH ? `(way["building"](${B});relation["building"]["type"="multipolygon"](${B}););out geom;` : ''}`; // ((beta 7.24, houses and reference) and the houses' outlines, when wanted)
         const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
         clearTimeout(tm);
         if (r.ok) {
@@ -16374,12 +16476,30 @@
             const la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon; if (la == null || lo == null) continue;
             const [E, N] = U(la, lo); pois.push({ name: el.tags.name, kind: kinds.map((k) => el.tags[k]).find(Boolean) || '', E, N });
           }
-          return { roads, pois, note: `${roads.length} roads and ${pois.length} named places from OpenStreetMap (Overpass)`, src: js.remark && /error|time ?out|timed out/i.test(String(js.remark)) ? 'osm-part' : 'osm' }; // ((beta 7.10, Plan kept) an answer cut short by Overpass itself is used, not kept)
+          const H = wantH ? housesUtm(C.housesFromOverpass(js)) : null; // ((beta 7.24, houses and reference) a building with a name is a named place too (its middle, above); its outline here)
+          return { roads, pois, note: `${roads.length} roads and ${pois.length} named places${H ? ` and ${H.length} houses` : ''} from OpenStreetMap (Overpass)`, src: js.remark && /error|time ?out|timed out/i.test(String(js.remark)) ? 'osm-part' : 'osm', ...(H ? { houses: H, hsrc: 'osm' } : {}) }; // ((beta 7.10, Plan kept) an answer cut short by Overpass itself is used, not kept)
         }
       } catch (e) { LOG.warn('plan.roads.online', errInfo(e)); }
     }
     try { const R = await roadsFromPack(bb, nb, quiet); if (R) return { ...R, src: 'map', tried }; } catch (e) { LOG.warn('plan.roads.pack', errInfo(e)); }
     return { roads: [], pois: [], note: navigator.onLine === false ? 'no roads: offline, and no road pack or offline map pack covers the area' : 'no roads: OpenStreetMap did not answer and no road pack or offline map pack covers the area', src: 'none', tried };
+  }
+  /** (beta 7.24, houses and reference) Houses' outlines [[lat, lon], …] as the plan draws them: [[E, N], …] in the project's zone, to the centimetre. */
+  const housesUtm = (list) => (list || []).map((r) => r.map(([la, lo]) => { const u = C.utmForward(la, lo, S.zone, la < 0); return [Math.round(u.E * 100) / 100, Math.round(u.N * 100) / 100]; }));
+  /** (beta 7.24, houses and reference) The houses of the area bb alone (a plan's kept part that has none yet: Houses on the plan turned on after its roads were
+      kept; a road pack made before beta 7.24): a road pack's on this phone (packFirst false: none that holds houses covers it), else OpenStreetMap online
+      (Overpass), unless noNet. { houses, hsrc: 'pack' | 'osm' }, or null when they did not come (offline, no answer, an answer cut short). */
+  async function housesFor(bb, quiet, noNet, packTried) {
+    if (!packTried) try { const H = await housesFromRoadPacks(bb); if (H) return { houses: housesUtm(H), hsrc: 'pack' }; } catch (e) { LOG.warn('plan.houses.roadpack', errInfo(e)); }
+    if (noNet || navigator.onLine === false) return null;
+    try {
+      if (!quiet) busy('Downloading the houses from OpenStreetMap…');
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
+      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(C.housesQuery(bb)) });
+      clearTimeout(tm); if (!r.ok) return null;
+      const js = await r.json(); if (js.remark && /error|time ?out|timed out/i.test(String(js.remark))) return null; // (cut short: not kept, asked again next time)
+      return { houses: housesUtm(C.housesFromOverpass(js)), hsrc: 'osm' };
+    } catch (e) { LOG.warn('plan.houses.online', errInfo(e)); return null; }
   }
   /* (beta 7.10, Plan kept) The roads of each project's plan, one set for the Drawing's preview and every export. The first roads a place of the plan gets (a
      road pack on the phone, else OpenStreetMap downloaded: by an export, or quietly by the preview when the phone is online) are kept with the
@@ -16400,20 +16520,36 @@
   /** Roads for a place of a project's plan (bb, nb as planRoads): the kept ones covering it, else got (planRoads) and kept when they came from a
    *  road pack or OpenStreetMap. One get at a time for the same place (the preview and an export wait for the same); the preview does not try
    *  the internet again for 3 minutes after a try that failed. */
-  async function planRoadsOf(proj, bb, nb, quiet) {
+  async function planRoadsOf(proj, bb, nb, quiet, wantH) {
     const nbb = nb || bb, zone = S.zone, K = await rkGet(proj).catch(() => null);
     const hit = K && K.parts.filter((x) => x.zone === zone && rkBox(bb, x.bb) && rkBox(nbb, x.nb)).sort((x, y) => (x.at < y.at ? 1 : -1))[0];
-    if (hit) return { roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at };
-    const key = `${proj}|${zone}|${JSON.stringify([bb, nbb])}`;
+    if (hit && (!wantH || hit.houses)) return { roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at, ...(wantH ? { houses: hit.houses } : {}) };
+    if (hit) return housesOfKept(proj, hit, quiet); // ((beta 7.24, houses and reference) its roads kept, its houses not yet: got and kept with them)
+    const key = `${proj}|${zone}|${JSON.stringify([bb, nbb])}${wantH ? '|h' : ''}`;
     if (rkBusy.has(key)) { if (!quiet) busy('Downloading the roads and places from OpenStreetMap…'); return rkBusy.get(key); } // (the preview's get, under way: the export waits for it, said)
     const job = (async () => {
-      const r = await planRoads(bb, nb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000);
+      const r = await planRoads(bb, nb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000, wantH);
       if (r.src !== 'pack' && r.src !== 'osm') { if (r.tried) rkFail.set(key, Date.now()); return r; }
       rkFail.delete(key);
-      const part = { bb: bb.slice(), nb: nbb.slice(), zone, src: r.src, at: new Date().toISOString(), note: r.note, roads: r.roads, pois: r.pois };
-      try { const got = await rkPut(proj, part); return { roads: got.roads, pois: got.pois, note: got.note, src: got.src, keptAt: got.at }; } catch (e) { LOG.warn('plan.roads.keep', errInfo(e)); return r; }
+      const part = { bb: bb.slice(), nb: nbb.slice(), zone, src: r.src, at: new Date().toISOString(), note: r.note, roads: r.roads, pois: r.pois, ...(r.houses ? { houses: r.houses, hsrc: r.hsrc } : {}) }; // ((beta 7.24, houses and reference) the houses kept with the roads)
+      try { const got = await rkPut(proj, part); return { roads: got.roads, pois: got.pois, note: got.note, src: got.src, keptAt: got.at, ...(wantH ? { houses: got.houses || [] } : {}) }; } catch (e) { LOG.warn('plan.roads.keep', errInfo(e)); return r; }
     })().finally(() => rkBusy.delete(key));
     rkBusy.set(key, job); return job;
+  }
+  /** (beta 7.24, houses and reference) The houses of a kept part that has none yet (Houses on the plan turned on after its roads were kept): got for its own area
+      (housesFor: a road pack with houses, else OpenStreetMap) and kept with it, its roads as they are; not got: none this time (the plan without houses), asked
+      again next time (the preview: not for 3 minutes after a try that failed). One get at a time for the same part. */
+  function housesOfKept(proj, hit, quiet) {
+    const key = `h|${proj}|${rkKey(hit)}`, ans = (H) => ({ roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at, houses: H || [] });
+    if (rkBusy.has(key)) { if (!quiet) busy('Downloading the houses from OpenStreetMap…'); return rkBusy.get(key).then(ans); }
+    const job = (async () => {
+      const H = await housesFor(hit.bb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000);
+      if (!H) { rkFail.set(key, Date.now()); return null; }
+      rkFail.delete(key);
+      try { await rkSet(proj, (P) => P.map((x) => (rkKey(x) === rkKey(hit) ? { ...x, houses: H.houses, hsrc: H.hsrc } : x))); LOG.info('plan.houses.kept', { src: H.hsrc, houses: H.houses.length }); } catch (e) { LOG.warn('plan.houses.keep', errInfo(e)); }
+      return H.houses;
+    })().finally(() => rkBusy.delete(key));
+    rkBusy.set(key, job); return job.then(ans);
   }
   /** Keep a place's roads with the project (the parts its area holds go: the larger one has them); kept already by another get: that one. One at a time. */
   let rkChain = Promise.resolve();
@@ -16447,15 +16583,16 @@
     rkChain = r.catch(() => {}); return r;
   }
   /** The roads and named places of kept parts as the plan counts them (a road in two places' parts once, as planJob joins them). */
-  function rkCount(parts) {
-    const R = new Set(), P = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`;
+  function rkCount(parts, wantH) {
+    const R = new Set(), P = new Set(), H = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`;
     for (const x of parts) {
       for (const r of x.roads || []) if (r.pts && r.pts.length) R.add(`${r.name}|${r.pts.length}|${at(r.pts[0])}|${at(r.pts[r.pts.length - 1])}`);
       for (const q of x.pois || []) P.add(`${q.name}|${Math.round(q.E)},${Math.round(q.N)}`);
+      if (wantH) for (const h of x.houses || []) if (h && h.length) H.add(`${at(h[0])}|${h.length}`); // ((beta 7.24, houses and reference) the houses, when the plan has them)
     }
-    return { r: R.size, p: P.size };
+    return { r: R.size, p: P.size, ...(wantH ? { h: H.size } : {}) };
   }
-  const rkSay = (n) => `${n.r} road${n.r === 1 ? '' : 's'}${n.p ? ` and ${n.p} named place${n.p === 1 ? '' : 's'}` : ''}`;
+  const rkSay = (n) => `${n.r} road${n.r === 1 ? '' : 's'}${n.p ? ` and ${n.p} named place${n.p === 1 ? '' : 's'}` : ''}${n.h ? ` and ${n.h} house${n.h === 1 ? '' : 's'}` : ''}`;
   const rkFrom = (parts) => { const s = new Set(parts.map((x) => x.src)); return [...(s.has('pack') ? ['a road pack'] : []), ...(s.has('osm') ? ['OpenStreetMap'] : [])].join(' and ') || 'OpenStreetMap'; };
   /** Why the roads did not come (planRoads' answer), in the app's words. */
   const rkWhy = (r) => (r && r.src === 'osm-part' ? 'OpenStreetMap was busy and sent only part of them (try again later)' : navigator.onLine === false ? 'this phone is offline, and no road pack on it covers the area' : 'OpenStreetMap did not answer, and no road pack on this phone covers the area');
@@ -16471,8 +16608,8 @@
   async function roadsAgain(from) {
     const proj = S.project; if (!proj || rkAgainOn) return; // (a second press while it runs: nothing more)
     if (!$('dxfRoads').checked) { toast('Roads are left off this plan: Plan style › More settings › Plan file › Roads from OpenStreetMap around the poles', 6000); return; }
-    const zone = S.zone, K0 = await rkGet(proj).catch(() => null), had = K0 ? K0.parts.filter((x) => x.zone === zone) : [];
-    const keptNow = had.length ? `\nKept now: ${rkSay(rkCount(had))} from ${rkFrom(had)}, since ${dateOnly(had.map((x) => x.at).sort()[0])}.` : '';
+    const zone = S.zone, K0 = await rkGet(proj).catch(() => null), had = K0 ? K0.parts.filter((x) => x.zone === zone) : [], HO = housesOn(); // ((beta 7.24, houses and reference) HO: the houses got again too)
+    const keptNow = had.length ? `\nKept now: ${rkSay(rkCount(had, HO))} from ${rkFrom(had)}, since ${dateOnly(had.map((x) => x.at).sort()[0])}.` : '';
     if (!(await ask(had.length ? 'Get the roads again?' : 'Get the roads?', had.length
       ? `The roads of this project's plan are got again: from a road pack on this phone, else from OpenStreetMap (internet).${keptNow}\nThe plan may change once: poles on a road that moved follow it. The changes made by hand stay.\nUndo (↶) on the Drawing puts the roads back as they were.`
       : 'This project\'s plan has no roads kept yet: they are got now, from a road pack on this phone, else from OpenStreetMap (internet), and kept with the project.\nThe plan may change once: poles follow their road. The changes made by hand stay.',
@@ -16489,19 +16626,19 @@
       let fail = null;
       for (let k = 0; k < mine.length && !fail; k++) {
         busy(mine.length > 1 ? `Getting the roads again: place ${k + 1} of ${mine.length}…` : 'Getting the roads again…');
-        const r = await planRoads(mine[k].bb, mine[k].nb, false, false);
-        if (r.src === 'pack' || r.src === 'osm') got.set(rkKey(mine[k]), { ...mine[k], src: r.src, at, note: r.note, roads: r.roads, pois: r.pois }); else fail = r;
+        const r = await planRoads(mine[k].bb, mine[k].nb, false, false, HO);
+        if (r.src === 'pack' || r.src === 'osm') got.set(rkKey(mine[k]), { ...mine[k], src: r.src, at, note: r.note, roads: r.roads, pois: r.pois, ...(r.houses ? { houses: r.houses, hsrc: r.hsrc } : {}) }); else fail = r; // ((beta 7.24, houses and reference) their houses too (not got: the ones kept stay))
       }
       if (fail) { bad = true; say = `Roads not got again: ${rkWhy(fail)}. The plan keeps the roads it has.`; LOG.warn('plan.roads.again.kept', { src: fail.src, parts: mine.length }); }
       else if (got.size) {
-        const nw = [...got.values()], same = JSON.stringify(mine.map((x) => [x.roads, x.pois])) === JSON.stringify(nw.map((x) => [x.roads, x.pois]));
+        const hv = (x) => (HO ? [x.roads, x.pois, x.houses || null] : [x.roads, x.pois]), nw = [...got.values()], same = JSON.stringify(mine.map(hv)) === JSON.stringify(nw.map(hv));
         const W = await rkSet(proj, (P) => P.map((x) => got.get(rkKey(x)) || x));
         if (W && !same) { // (one Undo step: the roads as they were; a new change: nothing to redo)
           drwUndoStack.push({ project: proj, what: 'roads got again', pins: drwPinsSnap(pmeta(proj)), roads: W.was }); if (drwUndoStack.length > 60) drwUndoStack.shift();
           for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === proj) drwRedoStack.splice(k, 1);
         }
         changed = !same; LOG.info('plan.roads.again.got', { parts: nw.length, same, roads: rkCount(nw).r, was: rkCount(mine).r });
-        say = same ? `Roads got again: the same ${rkSay(rkCount(nw))} from ${rkFrom(nw)}: the plan does not change.` : `Roads got again: ${rkSay(rkCount(nw))} from ${rkFrom(nw)} (before: ${rkSay(rkCount(mine))}).`;
+        say = same ? `Roads got again: the same ${rkSay(rkCount(nw, HO))} from ${rkFrom(nw)}: the plan does not change.` : `Roads got again: ${rkSay(rkCount(nw, HO))} from ${rkFrom(nw)} (before: ${rkSay(rkCount(mine, HO))}).`;
       }
       // the plan's places with no roads kept (none at all: the first time): got and kept as the first preview online gets them
       if (!fail) {
@@ -16510,12 +16647,12 @@
         for (let k = 0; k < miss.length; k++) {
           busy(miss.length > 1 ? `Getting the roads: place ${k + 1} of ${miss.length}…` : 'Getting the roads…');
           const [bb, nb] = miss[k]; rkFail.delete(`${proj}|${zone}|${JSON.stringify([bb, nb])}`); // (the preview's 3 minutes without the internet after a failed try: not for this)
-          let r = await planRoadsOf(proj, bb, nb, false);
-          if ((r.src === 'map' || r.src === 'none') && !r.tried && navigator.onLine !== false) r = await planRoadsOf(proj, bb, nb, false); // (the preview's quiet get, under way, did not try the internet: tried now)
-          if (r.src === 'pack' || r.src === 'osm') firstGot.push({ src: r.src, roads: r.roads || [], pois: r.pois || [] }); else firstBad = firstBad || r;
+          let r = await planRoadsOf(proj, bb, nb, false, HO);
+          if ((r.src === 'map' || r.src === 'none') && !r.tried && navigator.onLine !== false) r = await planRoadsOf(proj, bb, nb, false, HO); // (the preview's quiet get, under way, did not try the internet: tried now)
+          if (r.src === 'pack' || r.src === 'osm') firstGot.push({ src: r.src, roads: r.roads || [], pois: r.pois || [], ...(HO ? { houses: r.houses || [] } : {}) }); else firstBad = firstBad || r;
         }
         if (firstGot.length) changed = true;
-        if (miss.length && !got.size) { bad = !firstGot.length; say = firstGot.length ? `Roads got: ${rkSay(rkCount(firstGot))} from ${rkFrom(firstGot)}, kept with this project${firstBad ? `; ${miss.length - firstGot.length} of ${miss.length} places not (${rkWhy(firstBad)})` : ''}.` : `Roads not got: ${rkWhy(firstBad)}.`; }
+        if (miss.length && !got.size) { bad = !firstGot.length; say = firstGot.length ? `Roads got: ${rkSay(rkCount(firstGot, HO))} from ${rkFrom(firstGot)}, kept with this project${firstBad ? `; ${miss.length - firstGot.length} of ${miss.length} places not (${rkWhy(firstBad)})` : ''}.` : `Roads not got: ${rkWhy(firstBad)}.`; }
         else if (miss.length) say += ` ${miss.length === 1 ? 'A place' : `${miss.length} places`} of the plan with no roads kept yet: ${firstBad ? `${firstGot.length ? 'some ' : ''}not got (${rkWhy(firstBad)})` : 'got and kept too'}.`;
         else if (!got.size) say = 'No roads to get: the plan has no points with a place yet.';
         LOG.info('plan.roads.again.first', { places: miss.length, got: firstGot.length });
@@ -16936,17 +17073,20 @@
       pts.forEach((p, i) => { if (!(p.closure || p.closureId || elemOf(p) === 'Closure' || boxClo(p)) || !rows[i] || String(rows[i].id) !== String(p.id)) return; const c = String((p.boq || {}).clo || '').split('+').map((x) => x.trim().toUpperCase()).filter((x) => /^\d+C$/.test(x)).sort((x, y) => parseInt(y, 10) - parseInt(x, 10))[0]; if (c) rows[i].cloSize = c; });
     // (what follows waits for the phone: the roads, the photos, the vicinity pictures, the logo)
     let roads = [], pois = [], roadsNote = 'roads not added (Options: untick to leave them out)'; const keptAt = [];
+    const HO = housesOn(), houses = [], seenH = new Set(); // ((beta 7.24, houses and reference) Plan style › Houses on the plan: the houses kept with the roads, each once)
     if ($('dxfRoads').checked) {
       const notes = [], seenR = new Set(), seenP = new Set();
       for (let k = 0; k < nLoc; k++) {
         if (nLoc > 1) say(`Roads and places: place ${k + 1} of ${nLoc}…`);
-        const r = await planRoadsOf(proj, llBox(locs[k].box, 500), llBox(locs[k].box, 250), prev); notes.push(r.note); keptAt.push(r.keptAt || ''); // ((beta 7.10, Plan kept) the roads kept with the project: the preview's and the export's the same)
+        const r = await planRoadsOf(proj, llBox(locs[k].box, 500), llBox(locs[k].box, 250), prev, HO); notes.push(r.note); keptAt.push(r.keptAt || ''); // ((beta 7.10, Plan kept) the roads kept with the project: the preview's and the export's the same)
+        if (HO) for (const h of r.houses || []) { const kk = `${Math.round(h[0][0] * 10)},${Math.round(h[0][1] * 10)}|${h.length}`; if (!seenH.has(kk)) { seenH.add(kk); houses.push(h); } }
         if (xFar[k]) { const r2 = await planRoadsOf(proj, llBox(xFar[k], 300), llBox(xFar[k], 0), prev); r.roads = (r.roads || []).concat(r2.roads || []); r.pois = (r.pois || []).concat(r2.pois || []); } // ((stage 11, existing cable) and where its existing cables run far out of it: kept apart, so the place's own roads stay as they are)
         for (const x of r.roads || []) { const a = x.pts[0], b = x.pts[x.pts.length - 1], kk = `${x.name}|${x.pts.length}|${Math.round(a[0])},${Math.round(a[1])}|${Math.round(b[0])},${Math.round(b[1])}`; if (!seenR.has(kk)) { seenR.add(kk); roads.push(x); } }
         for (const q of r.pois || []) { const kk = `${q.name}|${Math.round(q.E)},${Math.round(q.N)}`; if (!seenP.has(kk)) { seenP.add(kk); pois.push(q); } }
       }
       roadsNote = nLoc > 1 ? notes.map((n, k) => `place ${k + 1}: ${n}`).join('; ') : notes[0];
     }
+    const RF = await refPlanItems(proj, U).catch((e) => { LOG.warn('plan.refs', errInfo(e)); return null; }); // ((beta 7.24, houses and reference) what is picked of the reference KMZ for the plan; none: null)
     if (pois && pois.length) pois = pois.slice().sort((a, b) => poiRank(a.kind, a.detail) - poiRank(b.kind, b.detail)); // v2.35.5: public services, churches, health… placed first
     let lmBlocks = null; // v2.35.6: the landmarks' icons as AutoCAD blocks
     if (pois && pois.length && LM) { pois = pois.map((q) => ({ ...q, icon: lmIcon(q.kind, q.detail) })); if (pois.some((q) => q.icon >= 0)) lmBlocks = await loadLandmarkBlocks(); }
@@ -17018,12 +17158,13 @@
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st) => {
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
-      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
+      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
-    return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };
+    const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
+    return { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -17033,7 +17174,7 @@
     await xcAskPlan(S.project); // (stage 11, existing cable) a project with existing cables drawn: on the plan or not, asked once
     busy('Preparing the plan drawing…');
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
-    const { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many, rtaC, rtaN, boxLoopN, jobOf } = await planJob(pts, { one }), outs = [];
+    const { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many, rtaC, rtaN, boxLoopN, jobOf } = await planJob(pts, { one }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
     for (let k = 0; k < SETS.length; k++) { // v2.41: one DXF for each drawing of the export
       const st = SETS[k];
@@ -17096,6 +17237,8 @@
       `Sheets: TITLE, TOC, LEGENDS, ${(rp.vicinities || [{ sheet: 'VICINITY MAP' }]).map((v) => v.sheet).join(', ')}, ROW AREA COVERAGE, ${(rp.vicinities || [0]).map((_, k) => (k ? `KEYMAP (${k + 1})` : 'KEYMAP')).join(', ')}, ${rp.sheets.join(', ')}, PMI.`,
       `Grid: ${rp.grid.cols} × ${rp.grid.rows} cells of ${+(+rp.grid.cell).toFixed(1)} m (1:${Math.round(1100 * rp.grid.cell / 440)} on the GEO sheets${((rp.tidy || {}).grid || {}).mode === 'fixed' ? `; the split chosen in Plan style \u203a Map sheets \u203a Sheet split, 1/${rp.tidy.grid.n}` : ((rp.tidy || {}).grid || {}).mode === 'kept' ? `; split 1/${rp.tidy.grid.n}` : (rp.tidy || {}).grid ? `; Auto split, 1/${rp.tidy.grid.n}` : ''}${gridKeep ? '; kept as the plan was when its photos were placed by hand on the Drawing, so its sheets and their names stay (Back to automatic, for all the photos, works them out again)' : ''}).`, // (beta 6.0: the scale of a finer Tidy grid; which split; (beta 7.10, Plan kept) the grid kept)
       `Roads: ${roadsNote}${roadsKept ? ` (kept with this project since ${roadsKept.slice(0, 10)}: the Drawing's preview and every export of the plan use these roads)` : ''}.`, // ((beta 7.10, Plan kept) planRoadsOf)
+      ...(housesNote ? [`Houses (Plan style \u203a Houses on the plan, for an FTTH plan): ${housesNote}; drawn as thin outlines on layer PLAN HOUSE under everything, on the GEO sheets only.`] : []), // ((beta 7.24, houses and reference))
+      ...(RF ? (() => { const R0 = outs.map((o) => o.out.report.refs).find(Boolean) || {}; return [`Reference KMZ (${(refInfo(S.project) || {}).name || 'reference'}): ${RF.length} picked item${RF.length === 1 ? '' : 's'} for the plan, drawn with their names on layer PLAN REFERENCE: ${R0.pins || 0} pin${R0.pins === 1 ? '' : 's'}, ${R0.lines || 0} line${R0.lines === 1 ? '' : 's'}, ${R0.areas || 0} area${R0.areas === 1 ? '' : 's'}${R0.outside ? `; ${R0.outside} not on the plan's sheets (left out: the sheets are the route's)` : ''}.`]; })() : []),
       `Right of way (ROW AREA COVERAGE): ${rowNote}.`, '',
       `Left blank (not known to the app; fill them in CAD): ${rp.blanks.join(', ') || 'none'}.`,
       ...(() => { const N = [...new Set(outs.flatMap((o) => o.out.report.notes || []))]; return N.length ? [`Drawing checks (${N.length}): ${N.join(' · ')}.`] : []; })(), // v2.42.8: e.g. an object far from the plan
@@ -18720,7 +18863,7 @@
     ['kmzRoute', 'kmzRoute2', 'kmzRoute', 'bool'], ['kmzStamp', 'kmzStamp3', 'kmzStamp', 'bool'], ['kmzStamp2', 'kmzStamp3', 'kmzStamp', 'bool'],
     ['pdfPhotoSize', 'pdfPhotoSize2', 'pdfPhotoSize', 'str'], ['pdfAnnexA', 'pdfAnnexA2', 'pdfAnnexA', 'bool'], ['pdfAnnexB', 'pdfAnnexB2', 'pdfAnnexB', 'bool'],
     ['pdfDates', 'xlsDates', 'pdfDates', 'str'], ['xlsTable', null, 'xlsTable', 'bool'], ['xlsPhotos', null, 'xlsPhotos', 'bool'], ['kmzData', null, 'kmzData', 'bool'],
-    ['dxfPhotos', null, 'dxfPhotos', 'bool'], ['dxfPhotoW', null, 'dxfPhotoW', 'num'], /* (2.45.1 / beta 6.9: focPct: Plan style › Cables, its own handlers) */ ['dxfPdf', null, 'dxfPdf', 'bool'], ['dxfCef', null, 'dxfCef', 'bool'], ['pmiLoops', null, 'pmiLoops', 'bool'], ['dxfBoqGrid', null, 'dxfBoqGrid', 'bool'], ['dxfRoads', null, 'dxfRoads', 'bool']]; // v2.41: the plan's options are on the Drawing screen (v2.42.17: + loops in the PMI; beta 6.7, UX step 4: in Plan style only, its copy under Settings gone; the roads kept)
+    ['dxfPhotos', null, 'dxfPhotos', 'bool'], ['dxfPhotoW', null, 'dxfPhotoW', 'num'], /* (2.45.1 / beta 6.9: focPct: Plan style › Cables, its own handlers) */ ['dxfPdf', null, 'dxfPdf', 'bool'], ['dxfCef', null, 'dxfCef', 'bool'], ['pmiLoops', null, 'pmiLoops', 'bool'], ['dxfBoqGrid', null, 'dxfBoqGrid', 'bool'], ['dxfRoads', null, 'dxfRoads', 'bool'], ['dxfHouses', null, 'dxfHouses', 'bool']]; // ((beta 7.24, houses and reference) Houses on the plan) // v2.41: the plan's options are on the Drawing screen (v2.42.17: + loops in the PMI; beta 6.7, UX step 4: in Plan style only, its copy under Settings gone; the roads kept)
   const expIds = {};
   EXP_PAIRS.forEach(([a, b, key, kind]) => { [a, b].filter(Boolean).forEach((id) => { const l = (expIds[key] = expIds[key] || []); if (!l.some((x) => x[0] === id)) l.push([id, kind]); }); });
   function syncExpUi() {
@@ -26120,7 +26263,7 @@
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
   window.__polecam.planKept = async (n) => { const nm = n || S.project, m = pmeta(nm), K = await rkGet(nm).catch(() => null);
-    return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name) })) : null }; }; // ((beta 7.14, Roads again) and the roads' names)
+    return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
   window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */

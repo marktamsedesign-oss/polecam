@@ -1364,6 +1364,7 @@
       ['PLAN KEY MAP NAME', 'code', 'The sheets\' names on the key map (their font; each fills its cell)', [], null],
       ['PLAN VICINITY MAP', 'arial', 'The vicinity maps\' road and place names and the maps\' credit lines (their font; their sizes follow the map)', [], null],
       ['PLAN DETAIL', 'arial', 'The riser details (stage 11): their labels, title and NOT TO SCALE, on their own page and on the plan (its height: the title\'s, printed mm; the labels in proportion)', [], null],
+      ['PLAN REFERENCE', 'arial', 'The names of the reference KMZ\'s pins, lines and areas picked for the plan (the map\'s KMZ button: On the plan)', [], null], // (beta 7.24, houses and reference)
     ],
     layers: [
       ['PLAN CABLE AE', 1, 'DASHED', -3, 'Proposed aerial FOC cables (each cable\'s weight by its size while this layer\'s weight is Default)', 'cable'],
@@ -1377,6 +1378,9 @@
       ['PLAN DETAIL', 7, 'Continuous', 18, 'The riser details (stage 11): their frame, the ground line, the leaders to the parts'],
       ['PLAN DETAIL PROPOSED', 1, 'Continuous', 35, 'The riser details: what is proposed (the riser pipe, U-guard, concrete encasement and conduit; a proposed pit or pole)'],
       ['PLAN DETAIL EXISTING', 5, 'Continuous', 25, 'The riser details: what is existing (the riser pole; an existing pit, pole or site at the conduit\'s end)'],
+      // (beta 7.24, houses and reference) the houses of an FTTH plan (Plan style: Houses on the plan) and what is picked of the reference KMZ
+      ['PLAN HOUSE', 8, 'Continuous', 9, 'The houses\' outlines (OpenStreetMap buildings, for an FTTH plan: Plan style, Houses on the plan), thin, under everything'],
+      ['PLAN REFERENCE', 190, 'Continuous', 18, 'The reference KMZ\'s pins, lines and areas picked for the plan (the map\'s KMZ button: On the plan), with their names'],
     ],
     sym: [
       ['P-POLE', 'A proposed pole'], ['existing electric pole', 'An existing electric (or other owner\'s) pole'], ['existing telecom pole', 'An existing telecom pole'],
@@ -3016,6 +3020,46 @@
     const R = layoutRoads(job.roads || [], rbox, keepAt);
     const rdW = LKW('road') != null ? { lwt: LKW('road') } : {}; // ((beta 7.15, Template look) the client's road weight)
     const rdK = (layer, o2) => kitLine('PLAN ROAD', layer, o2, true); // ((templates, As-plan kit) the roads on the kit's road layer: its colour for the edges, its weight)
+    /* (beta 7.24, houses and reference) The owner (beta 7.22): "is it possible that using the road packs on the app, we can also draw boxes for the houses?
+       optional (this is for the FTTH build). also add a way wherein portions of kmz reference (pin, polygon, lines be selectable as needed to be part if
+       the plan)." job.houses (Plan style › Houses on the plan; the app sends them only then): each house's outline [[E, N], …], from the road pack or
+       OpenStreetMap, kept with the plan's roads. Drawn first (under the roads and everything after), thin and closed, on the kit's layer PLAN HOUSE (the
+       template's when it has one, else added with the kit's look: grey, 0.09 mm), only where the roads are drawn (the plan's sheets and 60 m round them):
+       the sheets do not grow for a house. job.refs: what the user picked of the project's reference KMZ, [{ kind: 'pin' | 'line' | 'area', name,
+       pts: [[E, N], …] }]: lines and areas cut to the plan's sheets (and 60 m round them), a pin on a sheet as a small circle; on the kit's layer PLAN
+       REFERENCE, their names (in the kit's text style PLAN REFERENCE) placed after the landmarks where they cover least. Neither given: as before, byte
+       for byte. */
+    const kitLay = (nm) => { const L = KIT && KIT.layers[nm]; if (L) return L.name; if (S.layers.has(nm)) return nm; const t = kitToday(d, S, nm, LOOK); addLayer(d, S, nm, t.color); const r = S.layers.get(nm); setFirst(r, 6, t.lt);
+      if (!setFirst(r, 370, I(t.lw))) { const k6 = r.findIndex((p, i) => i > 0 && p[0] === 6); r.splice(k6 > 0 ? k6 + 1 : r.length, 0, [370, I(t.lw)]); } return nm; }; // (the kit's layer, else made as withKit makes it)
+    let HLAY = null, nHouses = 0;
+    if (Array.isArray(job.houses) && job.houses.length) {
+      const fin = (q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1]);
+      for (const h of job.houses) { if (!Array.isArray(h) || h.length < 3 || !h.every(fin) || !h.some((q) => keepAt(+q[0], +q[1]))) continue; o.lwpoly(HLAY || (HLAY = kitLay('PLAN HOUSE')), h.map((q) => [+q[0], +q[1]]), { closed: true }); nHouses++; }
+    }
+    const refDo = Array.isArray(job.refs) && job.refs.length ? { lay: null, names: [], pins: [], n: { pins: 0, lines: 0, areas: 0, outside: 0 } } : null; // (the names: placed after the landmarks, below)
+    if (refDo) {
+      const onSheet = (q) => used.has(key(ci(q[0]), cj(q[1]))), box = [rbox[0], rbox[1], rbox[2], rbox[3]], RL = () => refDo.lay || (refDo.lay = kitLay('PLAN REFERENCE'));
+      /** a ring cut to the box (Sutherland-Hodgman) */
+      const clipRing = (ring) => { let P = ring; for (const [ax, lim, sg] of [[0, box[0], 1], [0, box[2], -1], [1, box[1], 1], [1, box[3], -1]]) { const inn = (q) => sg * (q[ax] - lim) >= 0, out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (inn(a)) out.push(a); if (inn(a) !== inn(b)) { const t = (lim - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } P = out; if (P.length < 3) return []; } return P; };
+      /** where a name goes on a line: the middle of its longest piece on a GEO sheet, along it */
+      const along = (L) => { let best = null; for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len = dist2(a, b); if (len > 0.5 && onSheet(m) && (!best || len > best.len)) best = { q: m, len, u: unit(a, b) }; } return best; };
+      const pr = 0.9 / NU; // (a pin's circle: about 1.8 m across on the plan, as small as the landmarks' icons)
+      for (const x of job.refs) {
+        const P = (Array.isArray(x && x.pts) ? x.pts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]]), nm = String((x && x.name) || '').replace(/[\x00-\x1f]+/g, ' ').trim().toUpperCase().slice(0, 60);
+        if (x && x.kind === 'pin') {
+          const q = P[0]; if (!q || !onSheet(q)) { refDo.n.outside++; continue; }
+          o.circle(RL(), q[0], q[1], pr); refDo.pins.push(Spots.box(q[0], q[1], pr * 2.2, pr * 2.2, 0)); refDo.n.pins++;
+          if (nm) refDo.names.push({ nm, q, kind: 'pin', u: [1, 0] });
+        } else if (x && (x.kind === 'line' || x.kind === 'area')) {
+          if (P.length < 2 || (x.kind === 'area' && P.length < 3)) { refDo.n.outside++; continue; }
+          const parts = x.kind === 'area' ? [clipRing(P)].filter((r) => r.length >= 3) : clipLine(P, box).filter((l) => l.length > 1);
+          const at = parts.map((l) => along(x.kind === 'area' ? [...l, l[0]] : l)).filter(Boolean).sort((a, b) => b.len - a.len)[0];
+          if (!parts.length || !at) { refDo.n.outside++; continue; }
+          parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
+          if (nm) refDo.names.push({ nm, q: at.q, kind: x.kind, u: at.u });
+        } else refDo.n.outside++;
+      }
+    }
     R.edges.forEach((l) => { const [k, x] = rdK(lay('ROAD PAVEMENT'), { closed: l.closed, ...rdW }); o.lwpoly(k, l.pts, x); });
     R.paths.forEach((l) => { const [k, x] = rdK(lay('ROAD PAVEMENT'), { color: 8, ...rdW }); o.lwpoly(k, l, x); });
     R.bridges.forEach((l) => { const [k, x] = rdK(lay('BRIDGE', 'ROAD PAVEMENT'), { color: 5, ...rdW }); o.lwpoly(k, l, x); });
@@ -3042,6 +3086,7 @@
         for (let x = Math.floor(Math.min(a[0], b[0]) / EDGE_C); x <= Math.floor(Math.max(a[0], b[0]) / EDGE_C); x++)
           for (let y = Math.floor(Math.min(a[1], b[1]) / EDGE_C); y <= Math.floor(Math.max(a[1], b[1]) / EDGE_C); y++) { const key = `${x},${y}`; (edgeG.get(key) || edgeG.set(key, []).get(key)).push([a, b]); }
       } }
+    if (refDo && refDo.pins.length) spots.add(refDo.pins, 'ref'); // ((beta 7.24, houses and reference) the picked pins: the labels keep off them)
     const edgesNear = (q) => { const gx = Math.floor(q[0] / EDGE_C), gy = Math.floor(q[1] / EDGE_C), s = new Set(); for (let x = gx - 1; x <= gx + 1; x++) for (let y = gy - 1; y <= gy + 1; y++) for (const e of edgeG.get(`${x},${y}`) || []) s.add(e); return [...s]; };
     // 1. each pole beside the nearest road (within 25 m of its edge), on the side of its pin. v2.34: one size for every pole,
     //    label and photo of the drawing, smaller when poles stand close (k: 1 when most poles are 25 m apart or more, down to
@@ -5502,6 +5547,19 @@
       if (useIcon) { owning(lmId, 'landmark', null, lmIn, () => o.insert(LMLAY, ic, q0[0], q0[1], { scale: ICON })); spots.add(ib); nIcons++; }
       own(`lmtx:${lmId.slice(3)}`, 'lmname', null, lmIn); owning(...partOwn(`lmtx:${lmId.slice(3)}`, 'lmname', null, lmId, 'landmark'), () => o.mtext(lay('House Number', 'MISC'), c.q[0], c.q[1], c.th, used.lines.map(mtextEsc).join('\\P'), { style: 'PDF Arial', att: 5, color: 7, dir: ru })); spots.add(c.boxes); placed.push({ name, q: q0 }); nPois++; // ((beta 7.22, parts) its name an item of its own: lmtx:<its name>@<E>,<N>, as its icon)
     }
+    // (beta 7.24, houses and reference) the names of the picked reference items (see the houses above): after the landmarks, each beside its pin or
+    // along its line or its area's edge (slid along it up to 60 m), where it covers least on its sheet; 2 m high (Tidy: 1.6 mm printed), or the kit's PLAN REFERENCE height
+    if (refDo && refDo.names.length) {
+      const RH = kitH('PLAN REFERENCE', 1, (printK || 0.62) * NU) || (TIDY ? 1.6 / ((printK || 0.62) * NU) : 2.0), pr = 0.9 / NU;
+      for (const it of refDo.names) {
+        const W = wins.find((w) => it.q[0] >= w[0] && it.q[0] <= w[2] && it.q[1] >= w[1] && it.q[1] <= w[3]), rd = it.kind === 'pin' ? 0 : readable(deg(it.u)), ru = [Math.cos(rd * Math.PI / 180), Math.sin(rd * Math.PI / 180)], rv = [-ru[1], ru[0]], C = [];
+        if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [pr + 0.4 * RH * s, 0], ha: 0 }, { d: [-(pr + 0.4 * RH * s), 0], ha: 2 }, { d: [0, pr + 0.9 * RH * s], ha: 1 }, { d: [0, -(pr + 0.9 * RH * s)], ha: 1 });
+        else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
+        const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
+        const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
+        o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' })); spots.add(c.bx);
+      }
+    }
     /* beta 4.7: Tidy: a loop's length, an ID or a span length the steps before left over another text (their place was worked out
        narrower than AutoCAD draws capitals, e.g. a loop's length over a dummy NAP's ID): slid a little along its line or out from it
        (8 m at most), where it covers nothing (Standard keeps them as they are). beta 4.8: the texts as they are now (the Tidy labels
@@ -5602,6 +5660,7 @@
       // v2.42.10: the keymap's own cell names on the keymap only; there, not the small corner names
       if (kmNames.includes(L.name)) vpFreeze(vp, [layerH(lay('GRIDNO.', 'GRIDNO'))].filter(Boolean)); else if (layerH(KMLAY)) vpFreeze(vp, [layerH(KMLAY)]);
       if (kmNames.includes(L.name) && detOn.size && RZ) vpFreeze(vp, [...new Set([RZ.d, RZ.p, RZ.e])].map(layerH).filter(Boolean)); // ((stage 11, riser detail) a detail on the plan: not on the key map)
+      if (kmNames.includes(L.name) && HLAY && layerH(HLAY)) vpFreeze(vp, [layerH(HLAY)]); // ((beta 7.24, houses and reference) the houses on the GEO sheets, not on the key map: it shows the sheets and the roads)
     }
     if (RDMV.length) { const mine = new Set(RDMV.flatMap((m) => m.recs)), rest = o.model.filter((r) => !mine.has(r)); o.model.length = 0; o.model.push(...rest, ...RDMV.flatMap((m) => m.recs)); } // ((beta 7.19, riser detail) drawn after what they cover)
     /* (beta 7.11, Drawing tools) DT, the end of the build: every element the Drawing may select, as written (beta 7.10's photos, numbers, pole details and
@@ -6690,6 +6749,8 @@
     if (TIDY) rep.landmarks = { placed: nPois, shrunk: lmStat.shrunk, moved: lmStat.moved, namesLeftOut: poiSkip.noRoom, wrapped: lmStat.wrapped, abbreviated: lmStat.abbreviated, abbreviatedAndWrapped: lmStat.abbrWrapped, smallestMm: lmStat.minMm == null ? null : +lmStat.minMm.toFixed(2) }; // beta 6.0
     if (WANT_RD) rep.cableRoute = { roads: R.roads.filter((r) => r.hw > 0).length, ...Object.fromEntries(Object.entries(routeLen).map(([k, g]) => [k, { spans: g.spans, following: g.bent, straightM: +g.straight.toFixed(1), drawnM: +g.road.toFixed(1), longerM: +(g.road - g.straight).toFixed(1), longerPct: g.straight ? +(100 * (g.road - g.straight) / g.straight).toFixed(2) : 0, followingSpans: g.list }])) }; // beta 6.1: the drawn lines against the straight ones (the written lengths are the measured ones)
     rep.counts = { ...o.n, ...(nExArm ? { existingArms: nExArm } : {}), /* beta 6.7 */ cableLeaders: nLeaders, cableLabelsSmall: nSmall, closuresOnCable: nCloInl, ...(nCloOff ? { closuresAway: nCloOff } : {}), namesInCell: nInCell, roads: nRoads, roadEdges: R.edges.length, pois: nPois, poisGiven: (job.pois || []).length, poisOutside: poiSkip.outside, poisDuplicate: poiSkip.dup, poisNoRoom: poiSkip.noRoom, poisHidden: poiSkip.hidden || 0, poisAlways: typeof poisAlways === 'number' ? poisAlways : 0, idsMovedAuto: nAutoIds, /* beta 3.8 */ landmarkIcons: nIcons, geoSheets: N, gridCells: cellsI * cellsJ, polesMoved: pts.filter((p) => p.moved > 0.05).length, polesOffRoadLine: nCleared, polesKept: pts.filter((p) => p.kept).length, inlineBlocks: nInline, odc: nOdc, olt: nOlt, poleToPole: nP2P, grounding: nGround, risers: nRiser, loops: nLoop, hdd: nHdd, cableNames: nCableNames, napsOnPoles: pts.filter((p) => p.el === 'NAP' && p.onPole).length, telcoArms: nTelco };
+    if (HLAY) rep.houses = { drawn: nHouses, layer: HLAY }; // ((beta 7.24, houses and reference) the houses drawn (on the plan's sheets and 60 m round them)
+    if (refDo) rep.refs = { ...refDo.n, names: refDo.names.length, layer: refDo.lay }; // ((beta 7.24, houses and reference) the reference items drawn, and those not on the plan's sheets
     /* beta 6.0 (the owner: "the bill of quantities on each grid … a slice per grid of the PMI as the total … only add the span length of
        each foc wherever the span length falls per grid"): on every GEO sheet a BILL OF QUANTITIES table with the PMI table's rows, each
        counting what lies on that sheet's grid cell: a span whole on the sheet where its length is written (else where its middle is), a
@@ -7231,7 +7292,7 @@
   }
   /** (templates, As-plan kit) a line of text cut at its spaces into lines of at most n letters */
   const wrapN = (s, n) => { const out = []; let ln = ''; for (const w of String(s).split(' ')) { if (ln && ln.length + w.length + 1 > n) { out.push(ln); ln = w; } else ln = ln ? `${ln} ${w}` : w; } if (ln) out.push(ln); return out; };
-  const KEY_SAMPLE = { 'PLAN POLE DETAILS': 'CC-9001 · 7.5M', 'PLAN POLE NUMBER': '12', 'PLAN LAT LONG': '7.106531 125.600214', 'PLAN ID': 'NAP-01', 'PLAN SPAN LENGTH': '36m', 'PLAN CABLE LABEL': 'PROP. 12C FOC', 'PLAN LOOP': '20m LOOP', 'PLAN CLOSURE': 'PROPOSED CLOSURE', 'PLAN SITE': 'DEMOSITE', 'PLAN ATTACHMENT': 'SG · HG', 'PLAN STREET': 'DEMO STREET', 'PLAN LANDMARK': 'DEMO SCHOOL', 'PLAN NOTE': 'A NOTE', 'PLAN TABLE': 'QUANTITY 12', 'PLAN LEGEND': 'DEMO RTA', 'PLAN SHEET NAME': 'A-1', 'PLAN KEY MAP NAME': 'B-2', 'PLAN VICINITY MAP': 'DEMO ROAD', 'PLAN DETAIL': 'RISER DETAIL' }; // (made up)
+  const KEY_SAMPLE = { 'PLAN POLE DETAILS': 'CC-9001 · 7.5M', 'PLAN POLE NUMBER': '12', 'PLAN LAT LONG': '7.106531 125.600214', 'PLAN ID': 'NAP-01', 'PLAN SPAN LENGTH': '36m', 'PLAN CABLE LABEL': 'PROP. 12C FOC', 'PLAN LOOP': '20m LOOP', 'PLAN CLOSURE': 'PROPOSED CLOSURE', 'PLAN SITE': 'DEMOSITE', 'PLAN ATTACHMENT': 'SG · HG', 'PLAN STREET': 'DEMO STREET', 'PLAN LANDMARK': 'DEMO SCHOOL', 'PLAN NOTE': 'A NOTE', 'PLAN TABLE': 'QUANTITY 12', 'PLAN LEGEND': 'DEMO RTA', 'PLAN SHEET NAME': 'A-1', 'PLAN KEY MAP NAME': 'B-2', 'PLAN VICINITY MAP': 'DEMO ROAD', 'PLAN DETAIL': 'RISER DETAIL', 'PLAN REFERENCE': 'DEMO FDT-01' }; // (made up)
   /** (templates, As-plan kit) the STYLE KEY sheet (as the CEF template's): a copy of the GEO sheet's paper (its own viewport kept, nothing else of it), the
       last tab, on layer PLAN STYLE KEY: each kit text style by name with a sample in it, its font and height and what it writes; each kit layer with a line
       on it (BYLAYER) and what it draws; each symbol's block with a sample insert and what it is; how the app uses them. → the structure after */

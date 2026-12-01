@@ -1729,6 +1729,10 @@ body.fixing #mapSummary{display:none}
 @keyframes fxpulse{0%{box-shadow:0 0 0 0 rgba(194,65,12,.6)}100%{box-shadow:0 0 0 16px rgba(194,65,12,0)}}
 .chg-was span{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--tn-blue,#fff);color:var(--tn-blue-ink,#1864ab);font:800 11px/1.4 system-ui,sans-serif;border:1px solid #74c0fc;white-space:nowrap}
 .chglist{display:flex;flex-direction:column;gap:8px}
+/* (beta 7.24, houses and reference) the reference KMZ's items picked for the plan */
+.rplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.rpf{border:1px solid var(--line);border-radius:12px;background:var(--surface)}.rpf>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;min-height:var(--tap)}.rpf>summary b{flex:1;min-width:0;overflow-wrap:anywhere}.rpf>summary small{color:var(--muted);white-space:nowrap}
+.rpitems{display:flex;flex-direction:column;padding:0 8px 8px}.rpi{display:flex;align-items:center;gap:10px;padding:6px 4px;min-height:40px;border-top:1px solid var(--line)}.rpi .rpn{flex:1;min-width:0;overflow-wrap:anywhere}.rpk{width:18px;text-align:center;color:#7048e8;font-weight:700}.rplist input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#e8590c}
+#rpFind{width:100%;box-sizing:border-box}#rmPlanRow{align-items:center}#rmPickSum{font-size:calc(12px * var(--fs));color:var(--muted)}
 .duplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.dupg{padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}.dupg>b{display:block;margin-bottom:4px}
 .dupo{display:flex;gap:8px;align-items:flex-start;padding:5px 0;line-height:1.35}.dupo input{margin-top:3px;flex:none} /* beta 3.3 (QA-06) */
 .chg-row{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
@@ -1944,6 +1948,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div id="refMenu" hidden role="dialog" aria-label="Show on the map">
       <b id="rmTitle">Reference KMZ</b><span id="rmName" class="rmname"></span>
       <div class="rmrow" id="rmRefRow"><button type="button" class="chip small" id="rmRef" aria-pressed="true">Reference</button><button type="button" class="chip small" id="rmRefPins" aria-pressed="true">Its pins</button><button type="button" class="chip small" id="rmRefLines" aria-pressed="true">Its lines / route</button></div>
+      <div class="rmrow" id="rmPlanRow" hidden><button type="button" class="btn small" id="rmPick">On the plan…</button><span id="rmPickSum"></span></div><!-- (beta 7.24, houses and reference) its pins, lines and areas picked for the plan -->
       <span class="rmsub">This project</span>
       <div class="rmrow"><button type="button" class="chip small" id="rmPins" aria-pressed="true">Pins</button><button type="button" class="chip small" id="rmRoute" aria-pressed="true">Route</button></div>
       <div class="rmrow"><button type="button" class="btn small" id="rmLoad">Load KMZ / KML…</button><button type="button" class="btn small" id="rmClose">Close</button></div>
@@ -2596,6 +2601,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
             <div class="row dxflogo"><span class="lbl">Company logo</span><img id="dxfLogoImg" alt="Your company logo" hidden><span class="hint" id="dxfLogoInfo"></span><button class="btn small" id="dxfLogoSet" type="button">Add company logo…</button><input type="file" id="dxfLogoFile" accept="image/png,image/jpeg" hidden></div></div></div>
         <label class="psrow" for="pmiLoops" data-find="Count the loops in the cable lengths (PMI)"><span class="t"><b>Count the loops in the cable lengths (PMI)</b><small id="psLoopSum"></small><small>PMI: the plan's table of total quantities.</small></span><span class="swi"><input type="checkbox" id="pmiLoops"><i aria-hidden="true"></i></span></label>
         <label class="psrow" for="dxfRoads" data-find="Roads from OpenStreetMap around the poles"><span class="t"><b>Roads from OpenStreetMap around the poles</b><small>Needs internet where this phone has no road pack.</small></span><span class="swi"><input type="checkbox" id="dxfRoads" checked><i aria-hidden="true"></i></span></label>
+        <label class="psrow" for="dxfHouses" data-find="Houses on the plan"><span class="t"><b>Houses on the plan</b><small>For an FTTH plan: the houses' outlines, thin, from the road pack (else OpenStreetMap, internet), kept with the plan's roads. With the roads on.</small></span><span class="swi"><input type="checkbox" id="dxfHouses"><i aria-hidden="true"></i></span></label><!-- (beta 7.24, houses and reference) -->
         <div class="strow" id="psKind" data-find="Kind of drawing"><label class="lbl" for="dxfMode">Kind of drawing <output id="psKindSum"></output></label><select id="dxfMode"><option value="tpl">Company plan (template)</option><option value="simple">Simple points and photos</option></select></div>
         <div class="opts" id="dxfSimpleOpts" data-findoff="tpl" data-findneed="psKind" data-findwhy="only with the Simple drawing" data-findhow="To use it, choose Simple points and photos here.">
           <label class="check" data-findx="Photo beside each point (Simple drawing)"><input type="checkbox" id="dxfPhotos"><span>Photo beside each point (Simple). Untick for a plain DXF R12, an older AutoCAD file, without photos.</span></label>
@@ -3400,6 +3406,22 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <p class="hint">Back: keep them as they are for now.</p>
   </div>
   <div class="foot"><button class="btn primary grow" id="dupApply" type="button">Apply</button></div>
+</section>
+
+<!-- (beta 7.24, houses and reference) the reference KMZ's pins, lines and areas picked for the plan -->
+<section class="sheet" id="refPick" hidden aria-labelledby="rpT">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="rpT">Reference on the plan</h2>
+  </header>
+  <div class="body">
+    <p class="hint" id="rpSub"></p>
+    <input type="search" id="rpFind" placeholder="Find a name or folder" aria-label="Find a pin, line or area by its name or folder" autocomplete="off">
+    <div class="chips" role="group" aria-label="Pick" style="margin-top:8px"><button type="button" class="chip small" id="rpAll" aria-pressed="false">All</button><button type="button" class="chip small" id="rpNone" aria-pressed="true">None</button></div>
+    <div id="rpList" class="rplist"></div>
+    <p class="hint">What you pick is drawn on the plan with its name (layer PLAN REFERENCE), on the plan's sheets; kept with this project. None picked: the plan as before. The Drawing's plan preview shows it once made again.</p>
+  </div>
+  <div class="foot"><button class="btn primary grow" id="rpDone" type="button">Done</button></div>
 </section>
 
 <!-- offline maps -->

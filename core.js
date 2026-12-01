@@ -889,6 +889,49 @@
     return { values: v, groups };
   }
 
+  /* ---------------- (beta 7.24, houses and reference) the houses of an FTTH plan ----------------
+     The owner (beta 7.22): "is it possible that using the road packs on the app, we can also draw boxes for the houses? optional (this is for the
+     FTTH build)." A road pack made by tools/osm-pack/make_road_packs.py since beta 7.24 (its header's v: 2) also holds the OpenStreetMap buildings:
+     per 0.01° tile (header hcell; htiles: { 'tx,ty': [offset, length] }, offsets as the road tiles') a gzip chunk { h: [[x0, y0, dx1, dy1, …], …] },
+     each house's outline (its outer ring, the closing point left out) in millionths of a degree (x = longitude), each point after the first as the
+     difference from the one before. A house is kept in the tile of its middle only. An older pack (v: 1) has no htiles: the app then asks
+     OpenStreetMap online (Overpass, housesQuery). The app reads a pack's roads exactly as before: the houses are in chunks of their own. */
+  const HOUSE_CELL = 0.01, HOUSE_PAD = 0.002; // (a tile's houses reach out of it by at most half a house: the tiles round bb are read too)
+  /** The house chunks ([offset, length]) of a road pack header that cover bb = [south, west, north, east]; [] for a pack without houses. */
+  function housePackTiles(h, bb) {
+    const T = (h && h.htiles) || {}, c = (h && h.hcell) || HOUSE_CELL, out = [];
+    for (let tx = Math.floor((bb[1] - HOUSE_PAD) / c); tx <= Math.floor((bb[3] + HOUSE_PAD) / c); tx++) for (let ty = Math.floor((bb[0] - HOUSE_PAD) / c); ty <= Math.floor((bb[2] + HOUSE_PAD) / c); ty++) if (T[`${tx},${ty}`]) out.push(T[`${tx},${ty}`]);
+    return out;
+  }
+  /** The houses touching bb from decoded house chunks (several packs at once: each house once): their outlines [[lat, lon], …] (3 points or more). */
+  function housesFromPack(chunks, bb) {
+    const seen = new Set(), out = [];
+    for (const ch of chunks || []) for (const a of ch.h || []) {
+      if (!Array.isArray(a) || a.length < 6) continue;
+      const k = `${a[0]},${a[1]},${a.length}`; if (seen.has(k)) continue;
+      const ring = rpCoords(a, 0); let s = 90, w = 180, n = -90, e = -180;
+      for (const [la, lo] of ring) { if (la < s) s = la; if (la > n) n = la; if (lo < w) w = lo; if (lo > e) e = lo; }
+      if (n < bb[0] || s > bb[2] || e < bb[1] || w > bb[3]) continue;
+      seen.add(k); out.push(ring);
+    }
+    return out;
+  }
+  /** The houses in an Overpass answer (ways tagged building, out geom; a multipolygon building's outer rings): their outlines [[lat, lon], …], the
+      closing point left out. */
+  function housesFromOverpass(json) {
+    const out = [], ring = (g) => { const c = (g || []).filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => [p.lat, p.lon]); if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); return c.length >= 3 ? c : null; };
+    for (const el of (json && json.elements) || []) {
+      if (!el.tags || !el.tags.building || el.tags.building === 'no') continue;
+      if (el.type === 'way') { const r = ring(el.geometry); if (r) out.push(r); } else if (el.type === 'relation') for (const m of el.members || []) if (m.type === 'way' && (m.role || 'outer') === 'outer') { const r = ring(m.geometry); if (r) out.push(r); }
+    }
+    return out;
+  }
+  /** The Overpass query for the houses in bb = [south, west, north, east]. */
+  function housesQuery(bb) {
+    const B = bb.map((v) => v.toFixed(6)).join(',');
+    return `[out:json][timeout:90];(way["building"](${B});relation["building"]["type"="multipolygon"](${B}););out geom;`;
+  }
+
   /* ---------------- Pole ID helper ---------------- */
   function nextPoleId(prev) {
     const m = /^(.*?)(\d+)(\D*)$/.exec(prev || '');
@@ -1920,6 +1963,7 @@
   const api = { CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
     buildKml, buildDxf, buildCsv, roadsFromOverpass, overpassQuery, nextPoleId, safeName, xmlEsc, blockName, findIdBox, stackRows, findStack,
     RP_MAGIC, roadPackTiles, roadPackFeatures, inPackArea, packAdminAt, rowCoverage, // v2.35
+    housePackTiles, housesFromPack, housesFromOverpass, housesQuery, // (beta 7.24, houses and reference)
 
     setGlyphModel, glyphReady, glyphRead, glyphPatch, glyphProbs, GCLASSES, _glyph: { inkMaps, textLines, edgeLines, grayOf, glyphText, readLine } };
   api.xc = { near: xcNear, way: xcWay, offset: xcOffset, onLine: xcOnLine, tapAt: xcTapAt, segment: xcSegment, line: xcLine, REACH: XC_REACH, sides: xcSides, MID: XC_MID }; // (stage 11, existing cable; (beta 7.19, existing cable) sides, MID)
