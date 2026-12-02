@@ -995,6 +995,10 @@ body.kb .sheet{bottom:var(--kb,0px)}
 /* (beta 7.24, team setup) a coordinator's chips (a row the admin set, a feature the admin does not allow: shown, not changed), the companies in Administration */
 /* (beta 7.26, team and QR) a field partner's features icon beside Remove, their chips under the row; the team link's QR bigger */
 .tmrow .iconbtn.tmfeat{width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--chip,transparent);color:var(--accent)}.tmrow .iconbtn.tmfeat svg{width:22px;height:22px}.tmrow .iconbtn.tmfeat[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+/* (beta 7.27, team roles) a field partner's role shown (not changed); Your features */
+.tmrow.in .t .tmst{align-self:flex-start;margin-top:4px}@media (max-width:559px){.tmrow.in{flex-wrap:wrap}.tmrow.in .b{flex-basis:100%;justify-content:flex-end}} /* (a teammate's row: In your team under the name; the features icon, Make coordinator and Remove on their own line on a phone) */
+#tmRole.locked .chip{cursor:not-allowed}#tmRole.locked .chip:not([aria-pressed=true]){opacity:.45}
+.tmrow.myfeat b{font-size:calc(14px * var(--fs))}.tmrow.myfeat.no b{color:var(--muted)}
 .tmfeatbox{padding:2px 10px 10px}.tmfeatbox .hint{margin:6px 0 0}
 #qrShow.big{padding:6px}#qrShow.big .panel{width:min(680px,100%);padding:10px;gap:8px}#qrShow.big #qrText{display:none}#qrShow.big #qrImg{padding:6px}#qrShow.big #qrImg svg{max-width:min(640px,78vh)}#qrShow .qrbtns{display:flex;gap:8px;flex-wrap:wrap}#qrShow .qrbtns .btn{flex:1 1 auto}
 .permf .chip:disabled{opacity:.55;cursor:not-allowed}.permf .capl{width:100%;color:var(--muted);font-size:calc(12px * var(--fs))}.permu > .row{margin-top:6px;gap:6px}
@@ -3260,6 +3264,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="tmTitle">Team</h2>
+    <button class="iconbtn" id="tmRefreshTop" type="button" aria-label="Refresh: your team, roles and features" title="Refresh: your team, roles and features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button><!-- (beta 7.27, team roles) -->
   </header>
   <div class="body">
     <p class="hint" id="tmIntro">A coordinator sends projects to his field partners and gets their surveys back through your company's mailbox. Working alone? Choose Work on my own: nothing changes.</p>
@@ -3274,6 +3279,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <h3>My role</h3>
       <div class="chips" id="tmRole" role="group" aria-label="My role"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="false">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field Partner</button><button type="button" class="chip small" data-v="On my own" aria-pressed="false">Work on my own</button></div>
       <p class="hint" id="tmRoleInfo"></p>
+    </div>
+    <div class="group" id="tmMyFeat" hidden><!-- (beta 7.27, team roles) a field partner: what they may use -->
+      <h3>Your features</h3>
+      <p class="hint" id="tmMyFeatInfo"></p>
+      <div class="bslist" id="tmMyFeatList" role="list" aria-label="Your features"></div>
     </div>
     <div class="group" id="tmFp" hidden>
       <h3>My teams</h3>

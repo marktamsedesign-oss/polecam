@@ -5,7 +5,7 @@
    access/permission to features as deem needed". Beta 7.24's Sign in with Google is taken out again (the owner: "revert back to use code.. the
    googlesheet owner does not allow console.cloud.google.com option. it is more ok"): the email is confirmed with the emailed code, as before.
    Run: node --test tests/team-setup.spec.cjs (or python3 tests/run_all.py --only team-setup).
-   The online sheet is the real sheet script (tests/regression/v243/sheet/PoleCam-online-sheet_v2.43.8.gs) on the in-memory spreadsheet of
+   The online sheet is the real sheet script (tests/regression/v243/sheet/PoleCam-online-sheet_v2.43.9.gs; v2.43.8 for an older sheet) on the in-memory spreadsheet of
    regression/v243/e2e/sheet_env.js, answering the requests to its web-app address (routed here); its emails are kept by the stand-in
    (world.mail), where the test reads the code. Every name, email and key is made up.
    - The admin phone: Team coordinators → the companies: a Coordinator link and a Field partner link of DEMO CONTRACTOR (invites of the sheet
@@ -21,7 +21,12 @@
      field partners) and leaves him KMZ export only: Pedro's phone (Settings → Team → Refresh) follows: 🔒, "ask your coordinator"; Juan, with
      no row, keeps every feature; the admin's cap greys Plan drawing; the switch on: the same row. The QR screen of a link copies it and shows it
      bigger. Settings → the Scan QR icon on a new phone: a Field partner link's QR code read from a picture joins as the link does; a text: Copy.
+   - (beta 7.27, team roles) Pedro, a field partner in Juan's team: My role shown, not changed (a tap says his coordinator sets it); Your
+     features (each feature, who set it). The owner's two phones: KMZ export only, then Juan turns on Drawing editing (Pedro opens Team:
+     read again, the Drawing's Edit works) and Plan drawing (the refresh icon at the top of Team).
    - The admin replaces the coordinator (Administration → Replace): Pedro is the coordinator, Juan a field partner in his team.
+   - Make coordinator (Pedro, the coordinator, for Juan): with a v2.43.8 sheet said, nothing changed; with v2.43.9 asked, then Juan a
+     coordinator with his own team (the main coordinator unchanged), his phone following at its next read.
    - A Client ID typed in the sheet's Settings (v2.43.8's row) changes nothing: the emailed code; the app never asks the sheet for Google's
      sign-in (no gs=1 read, no gcheck).
    No page errors, nothing sideways. Uses isolated browser contexts and a local HTTP server on a free port. */
@@ -34,7 +39,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..');
-process.env.GS_FILE = path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.8.gs');
+process.env.GS_FILE = path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.9.gs'); // ((beta 7.27, team roles) v2.43.9: Make coordinator)
 const env = require('./regression/v243/e2e/sheet_env.js');
 const DEP = 'DEMO-TEAM-SETUP-SHEET-0001', SHEET = `https://script.google.com/macros/s/${DEP}/exec`;
 const ADMIN = { name: 'Ana Reyes', mobile: '09170000009', email: 'ana@demo-telco.example' };
@@ -45,6 +50,8 @@ const SHOTS = process.env.SHOTS || '';
 
 /* the online sheet: the real script on its stand-in */
 const gs = env.load(env.NEW_GS);
+const gs8 = env.load(path.join(__dirname, 'regression', 'v243', 'sheet', 'PoleCam-online-sheet_v2.43.8.gs')); // (the owner's sheet before v2.43.9: the same spreadsheet)
+let sheetGs = gs; // (which script answers the phones)
 const tab = (n) => env.world.ss.getSheetByName(n);
 const header = (n) => tab(n).getRange(1, 1, 1, tab(n).getLastColumn()).getValues()[0];
 const rowsOf = (n) => { const sh = tab(n); if (!sh || sh.getLastRow() < 2) return []; const h = header(n); return sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getValues().map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
@@ -85,7 +92,7 @@ async function open(o) {
     const u = r.request().url(); if (u.startsWith(base)) return r.continue();
     if (u.startsWith(SHEET)) {
       const q = Object.fromEntries(new URL(u).searchParams), post = r.request().method() === 'POST', b = post ? r.request().postData() || '' : '';
-      const out = post ? gs.doPost({ postData: { contents: b } }) : gs.doGet({ parameter: q });
+      const out = post ? sheetGs.doPost({ postData: { contents: b } }) : sheetGs.doGet({ parameter: q });
       sheetLog.push(post ? { post: (() => { try { return JSON.parse(b).action; } catch (e) { return '?'; } })() } : { get: q.email || '', gs: q.gs || '' }); // (gs: what beta 7.24 sent to get the Google sign-in Client ID)
       return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: out.getContent() });
     }
@@ -260,7 +267,8 @@ test('Juan, the coordinator, with the admin\'s switch off: Pedro\'s features fro
   // (beta 7.26) his row: the features icon beside Remove; My team's features holds the company's other users (none: hidden)
   await until(page, () => !!document.querySelector('#tmMemList [data-feat="pedro@demo-contractor.example"]'), null, 20);
   const row = await page.evaluate(() => { const b = document.querySelector('#tmMemList [data-feat]'), r = b.closest('.tmrow'), rm = r.querySelector('[data-remove]');
-    return { label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded'), beside: b.nextElementSibling === rm, box: document.getElementById('tmPermBox').hidden, panel: !!document.querySelector('#tmMemList .tmfeatbox') }; });
+    return { label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded'), beside: b.nextElementSibling.dataset.promote === 'pedro@demo-contractor.example' && b.nextElementSibling.nextElementSibling === rm, // ((beta 7.27) Make coordinator between them)
+      box: document.getElementById('tmPermBox').hidden, panel: !!document.querySelector('#tmMemList .tmfeatbox') }; });
   assert.deepEqual(row, { label: `Features of ${PEDRO.name}`, exp: 'false', beside: true, box: true, panel: false });
   await page.click(`#tmMemList [data-feat="${PEDRO.email}"]`);
   await until(page, () => !!document.querySelector('#tmMemList .tmfeatbox [data-tpf]'), null, 10);
@@ -298,6 +306,70 @@ test('Juan, the coordinator, with the admin\'s switch off: Pedro\'s features fro
   await pedro.page.click('#inviteBtn', { force: true }); await pedro.page.waitForTimeout(300);
   assert.ok((await toasts(pedro.page)).slice(t0).includes('Ask your coordinator to allow Team admin'), 'a locked feature: ask your coordinator');
   await closeAll(pedro.page);
+  // (beta 7.27, team roles) Pedro, a field partner in Juan's team: My role shown, not changed; Your features under it
+  await openTeam(pedro.page);
+  const role = await pedro.page.evaluate(() => ({ dis: [...document.querySelectorAll('#tmRole .chip')].map((b) => b.getAttribute('aria-disabled') === 'true'), on: [...document.querySelectorAll('#tmRole .chip[aria-pressed=true]')].map((b) => b.dataset.v), info: document.getElementById('tmRoleInfo').textContent, feat: !document.getElementById('tmMyFeat').hidden, top: !!document.getElementById('tmRefreshTop') }));
+  assert.deepEqual(role.dis, [true, true, true], 'no role tap'); assert.deepEqual(role.on, ['Field Partner']); assert.ok(role.feat && role.top);
+  assert.match(role.info, /^Your coordinator sets your role: you are a field partner in Juan Dela Cruz’s team\./);
+  const nRole = sheetLog.filter((x) => x.post === 'teamRole').length, t1 = (await toasts(pedro.page)).length;
+  await pedro.page.click('#tmRole [data-v="Coordinator"]', { force: true }); await pedro.page.waitForTimeout(400);
+  assert.ok((await toasts(pedro.page)).slice(t1).includes('Your coordinator sets your role.')); assert.equal(sheetLog.filter((x) => x.post === 'teamRole').length, nRole, 'nothing sent');
+  const myFeat = () => pedro.page.evaluate(() => ({ info: document.getElementById('tmMyFeatInfo').textContent, rows: [...document.querySelectorAll('#tmMyFeatList .myfeat b')].map((b) => b.textContent) }));
+  let mf = await myFeat();
+  assert.equal(mf.info, 'Set by your coordinator. A change reaches this phone at its next sync (Sync, opening the app, or Refresh here).');
+  assert.deepEqual(mf.rows, ['✓ Survey', '✓ KMZ export', '🔒 Plan drawing', '🔒 Other exports', '🔒 CEF plan', '🔒 Drawing editing', '🔒 Team admin']);
+  // the owner's two phones: a survey on Pedro's phone (made-up), then Drawing editing and Plan drawing turned on by Juan
+  {
+    const SEED = require('fs').readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-square.dxf'), 'utf8');
+    const A = 'DEMO PLAN A', LA0 = 7.10465, LO0 = 125.6010, D = 0.00036, PA = []; for (let i = 0; i < 6; i++) PA.push([`a${i + 1}`, `CC-${9101 + i}`, LA0, LO0 + i * D]);
+    const RECS = PA.map(([id, poleId, lat, lon], i) => ({ id, project: A, element: 'Pole', poleId, poleType: 'Concrete', status: i % 3 ? 'Proposed' : 'Existing', lat, lon, accuracy: 4.2, created: `2026-11-01T08:0${i}:00.000Z`, updated: `2026-11-01T08:0${i}:00.000Z`, by: 'Pedro Santos · DEMO CONTRACTOR', photos: [] }));
+    const LINKS = PA.slice(1).map((q, i) => [PA[i][0], q[0], 'F12']);
+    await pedro.page.evaluate(async ({ RECS, A, LINKS, SEED }) => {
+      await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction(['points', 'packs'], 'readwrite'); RECS.forEach((x) => tx.objectStore('points').put(x)); tx.objectStore('packs').put({ k: '~dxfseed', text: SEED }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+      const S = JSON.parse(localStorage.getItem('polecam.settings'));
+      Object.assign(S, { projects: [...new Set([...(S.projects || []), A])], project: A, sampleDone: true, saveCheck: false, zone: 51, drawHintOff: true, drwGuideOff: true, drawMapKind: 'off', dxfSeed: { name: 'plan-seed-made-up-square.dxf', size: SEED.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }, meta: { ...(S.meta || {}), [A]: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: LINKS, linksAt: '2026-11-01T08:00:00.000Z', cables24: true } } });
+      localStorage.setItem('polecam.settings', JSON.stringify(S));
+    }, { RECS, A, LINKS, SEED });
+    await pedro.page.reload(); await pedro.page.waitForFunction(() => !!window.__polecam && !!window.__polecam.team, null, { timeout: 60000 }); await pedro.page.waitForTimeout(2500);
+    await pedro.page.evaluate(() => { window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => { if (t.textContent) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true }); });
+  }
+  const drawEdit = async () => { // the Drawing opened, Edit tapped: the mode it is in
+    await closeAll(pedro.page); await pedro.page.evaluate(() => document.getElementById('drawBtn').click()); await pedro.page.waitForTimeout(1200);
+    await pedro.page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+    await until(pedro.page, () => { const m = window.__polecam.drwMode(); return m && m.on; }, null, 40);
+    await pedro.page.click('#drawModeEdit', { force: true }); await pedro.page.waitForTimeout(400);
+    const m = await pedro.page.evaluate(() => window.__polecam.drwMode().mode); await closeAll(pedro.page); return m;
+  };
+  assert.equal(await drawEdit(), 'view', 'Drawing editing off: the Drawing stays in View');
+  const tap = async (k) => {
+    await openTeam(page); if (!(await page.evaluate(() => !!document.querySelector('#tmMemList .tmfeatbox')))) await page.click(`#tmMemList [data-feat="${PEDRO.email}"]`);
+    await page.click(`#tmMemList .tmfeatbox [data-tpf="${k}"]`);
+    await until(page, (x) => { const c = document.querySelector(`#tmMemList .tmfeatbox [data-tpf="${x}"]`); return c && c.getAttribute('aria-pressed') === 'true'; }, k, 20);
+  };
+  await tap('edit');
+  assert.equal(permRow(PEDRO.email)['Drawing editing'], 'Yes');
+  // Pedro opens Settings → Team a few minutes later (his phone read the sheet 2 minutes ago): read again, the Drawing's Edit works
+  await pedro.page.evaluate(() => { const S = window.__polecam.S; S.cloud = { ...S.cloud, at: new Date(Date.now() - 2 * 60000).toISOString() }; window.__polecam.persist(); });
+  await openTeam(pedro.page); await pedro.page.waitForTimeout(800);
+  assert.equal((await pedro.page.evaluate(() => window.__polecam.perm())).ok.edit, true, 'Drawing editing reached his phone');
+  assert.equal(await drawEdit(), 'edit', 'the Drawing\'s Edit works');
+  await tap('plan');
+  await openTeam(pedro.page); await pedro.page.click('#tmRefreshTop'); await pedro.page.waitForTimeout(1500); // the refresh icon at the top of Team
+  const pp = await pedro.page.evaluate(() => window.__polecam.perm());
+  assert.equal(pp.ok.plan, true, 'Plan drawing, with the refresh icon'); assert.equal(pp.ok.edit, true);
+  mf = await myFeat();
+  assert.deepEqual(mf.rows, ['✓ Survey', '✓ KMZ export', '✓ Plan drawing', '🔒 Other exports', '🔒 CEF plan', '✓ Drawing editing', '🔒 Team admin']);
+  await pedro.page.evaluate(() => document.getElementById('tmRoleBox').scrollIntoView({ block: 'start' })); await pedro.page.waitForTimeout(200);
+  await shot(pedro.page, 'team-roles-1-field-partner-role-and-features.png');
+  assert.equal(await sideways(pedro.page), false);
+  await closeAll(pedro.page);
+  // (back to KMZ export only, as the rest of this test expects)
+  for (const k of ['plan', 'edit']) {
+    await openTeam(page); if (!(await page.evaluate(() => !!document.querySelector('#tmMemList .tmfeatbox')))) await page.click(`#tmMemList [data-feat="${PEDRO.email}"]`);
+    await page.click(`#tmMemList .tmfeatbox [data-tpf="${k}"]`);
+    await until(page, (x) => { const c = document.querySelector(`#tmMemList .tmfeatbox [data-tpf="${x}"]`); return c && c.getAttribute('aria-pressed') === 'false'; }, k, 20);
+  }
+  await openTeam(pedro.page); await pedro.page.click('#tmRefreshTop'); await pedro.page.waitForTimeout(1500); await closeAll(pedro.page);
   const jp = await page.evaluate(() => window.__polecam.perm());
   assert.equal(jp.state.why === 'team', false, 'Juan (no row set for him) keeps every feature'); assert.equal(jp.ok.plan, true);
   // the admin: Juan's company may not be given Plan drawing; Juan gives it back to Pedro: refused there, then within the cap
@@ -349,6 +421,54 @@ test('the admin replaces the coordinator (Administration → Replace): Pedro is 
   await until(juan.page, () => { const t = window.__polecam.team(); return !!(t.snap && t.snap.me && t.snap.me.role === 'Field Partner'); }, null, 20);
   assert.equal(await juan.page.evaluate(() => document.getElementById('tmPermBox').hidden), true, 'no longer a coordinator: no features to set');
   assert.deepEqual(admin.errors, []); assert.deepEqual(juan.errors, []);
+});
+
+test('(beta 7.27) Make coordinator: Pedro, the coordinator, makes Juan (a field partner in his team) a coordinator; a v2.43.8 sheet: said, nothing changed', async () => {
+  assert.ok(pedro && juan);
+  const { page, errors } = pedro;
+  await openTeam(page);
+  await until(page, () => !!document.querySelector('#tmMemList [data-promote="juan@demo-contractor.example"]'), null, 20);
+  const row = await page.evaluate(() => { const b = document.querySelector('#tmMemList [data-promote]'), r = b.closest('.tmrow'); return { text: b.textContent, btns: [...r.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') || x.textContent) }; });
+  assert.deepEqual(row, { text: 'Make coordinator', btns: [`Features of ${JUAN.name}`, 'Make coordinator', 'Remove'] });
+  await page.evaluate(() => document.getElementById('tmCo').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200);
+  await shot(page, 'team-roles-2-make-coordinator.png');
+  assert.equal(await sideways(page), false);
+  const nP = () => sheetLog.filter((x) => x.post === 'teamPromote').length;
+  // the owner's sheet still on v2.43.8: said before anything is sent
+  sheetGs = gs8;
+  try {
+    await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(() => window.__polecam.S.cloud.sv), '2.43.8');
+    const n0 = nP();
+    await page.click(`#tmMemList [data-promote="${JUAN.email}"]`);
+    await until(page, () => !document.getElementById('askBox').hidden, null, 10);
+    assert.equal(await page.textContent('#askTitle'), 'The online sheet needs an update'); assert.match(await page.textContent('#askText'), /runs script v2\.43\.8\. Making a teammate a coordinator needs v2\.43\.9/);
+    await answer(page, 'OK');
+    assert.equal(nP(), n0, 'nothing sent'); assert.equal(teamRow(JUAN.email).Role, 'Field Partner');
+    // its version not known yet (an older read): sent, refused by the sheet (key), said; nothing changed
+    await page.evaluate(() => { const S = window.__polecam.S; S.cloud = { ...S.cloud, sv: '' }; });
+    await page.click(`#tmMemList [data-promote="${JUAN.email}"]`); await answer(page, 'Make coordinator');
+    await until(page, () => !document.getElementById('tmErr').hidden, null, 15);
+    assert.match(await page.textContent('#tmErr'), /making a teammate a coordinator needs its v2\.43\.9 \(ask your admin to install it\)/);
+    assert.equal(nP(), n0 + 1); assert.equal(teamRow(JUAN.email).Role, 'Field Partner', 'nothing half done');
+  } finally { sheetGs = gs; }
+  // v2.43.9: asked, then done
+  await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(600);
+  await page.click(`#tmMemList [data-promote="${JUAN.email}"]`);
+  await until(page, () => !document.getElementById('askBox').hidden, null, 10);
+  assert.equal(await page.textContent('#askTitle'), `Make ${JUAN.name} a coordinator?`);
+  assert.match(await page.textContent('#askText'), /becomes a coordinator of DEMO CONTRACTOR at once, with their own team, and leaves yours/);
+  await answer(page, 'Make coordinator');
+  await until(page, () => !document.querySelector('#tmMemList [data-promote="juan@demo-contractor.example"]'), null, 20);
+  assert.equal(teamRow(JUAN.email).Role, 'Coordinator'); assert.equal(teamRow(JUAN.email)['Approved (Yes / No)'], 'Yes');
+  assert.ok(rowsOf('TeamLinks').some((x) => x['Coordinator email'] === PEDRO.email && x['Member email'] === JUAN.email && x.Status === 'left'), 'Juan left Pedro\'s team');
+  assert.equal(rowsOf('CompanyKeys').find((x) => x.Company === CO_A)['Coordinator (email)'], PEDRO.email, 'the main coordinator unchanged');
+  // Juan's phone: a coordinator (his role chips free again, no Your features)
+  await openTeam(juan.page); await juan.page.click('#tmRefreshTop'); await juan.page.waitForTimeout(1500);
+  const j = await juan.page.evaluate(() => ({ role: window.__polecam.team().snap.me.role, dis: [...document.querySelectorAll('#tmRole .chip')].some((b) => b.disabled || b.getAttribute('aria-disabled') === 'true'), co: !document.getElementById('tmCo').hidden, feat: document.getElementById('tmMyFeat').hidden }));
+  assert.deepEqual(j, { role: 'Coordinator', dis: false, co: true, feat: true });
+  await closeAll(juan.page); await closeAll(page);
+  assert.deepEqual(errors, []); assert.deepEqual(juan.errors, []);
 });
 
 test('Settings → the Scan QR icon (anyone, a new phone): a Field partner link\'s QR code read from a picture joins as the link does; other text: Copy', async () => {
