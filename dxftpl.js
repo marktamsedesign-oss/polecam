@@ -3585,8 +3585,8 @@
       // one stack in the direction of the ID, read from the pole outward: material / tag (/ size), then latitude / longitude
       // smaller under them (v2.33: the coordinates are part of the stack, as in the template's sample)
       const isOwn = ([t, v]) => t === '' && !!p.ownerName && v === p.ownerName, hs = shown.map((x) => (isOwn(x) ? HO : H)), sumH = hs.reduce((s, x) => s + 1.5 * x, 0), topOf = (k) => hs.slice(0, k).reduce((s, x) => s + 1.5 * x, 0); // (beta 4.3: the owner's name may have its own height)
-      const n = shown.length, gap = 0.35 * H, llH = one ? HL : HL * (1 + 5 / 3), T = sumH + gap + llH;
-      return { TBp, PST, H, HO, HL, size, CS, clIn, clT, stackCl, stackSz, bare, tag, lines, shown, lat, lon, ll, isOwn, hs, sumH, topOf, n, gap, llH, T, one };
+      const noLL = !!p.noLL, n = shown.length, gap = noLL ? 0 : 0.35 * H, llH = noLL ? 0 : one ? HL : HL * (1 + 5 / 3), T = sumH + gap + llH; // ((beta 7.26, RTA plans editable) p.noLL: its lat / long left off (a proposed pole beside another owner's, Plan style › Hard to acquire RTA; none: as before)
+      return { TBp, PST, H, HO, HL, size, CS, clIn, clT, stackCl, stackSz, bare, tag, lines, shown, lat, lon, ll, isOwn, hs, sumH, topOf, n, gap, llH, T, one, noLL };
     };
     /** (beta 7.10, Drawing labels) the stack K at the angle rr (readable), its lines aligned at base (ha 0: they start there, 2: they end there), base the middle of
         that end: each line's place and box, and the coordinates' place (llAt), as the pole labels below place them */
@@ -3595,7 +3595,7 @@
       const up = rotv([Math.cos(rr * Math.PI / 180), Math.sin(rr * Math.PI / 180)], 90);
       shown.forEach(([t, v], k) => { const q = add2(base, up, T / 2 - topOf(k) - 0.75 * hs[k]); place.push([t, v, q, hs[k]]); boxes.push(TBp(q[0], q[1], hs[k], v, rr, ha, 2)); });
       const llAt = add2(base, up, T / 2 - sumH - gap - llH / 2);
-      (K.one ? [[`${lat}, ${lon}`, 0]] : [[lat, HL * 5 / 6], [lon, -HL * 5 / 6]]).forEach(([v, dy]) => { const q = add2(llAt, up, dy); boxes.push(TBp(q[0], q[1], HL, v, rr, ha, 2)); }); // ((beta 7.23, fixes) or its one line)
+      (K.noLL ? [] : K.one ? [[`${lat}, ${lon}`, 0]] : [[lat, HL * 5 / 6], [lon, -HL * 5 / 6]]).forEach(([v, dy]) => { const q = add2(llAt, up, dy); boxes.push(TBp(q[0], q[1], HL, v, rr, ha, 2)); }); // ((beta 7.23, fixes) or its one line)
       return { boxes, place, llAt };
     };
     // (beta 7.10, Drawing labels) the cable labels' measures and their spans' lines, defined here (they were with step 5): the cable labels placed by hand
@@ -4249,7 +4249,7 @@
       const look = p.sym.b && !p.sym.post ? attrLook(S, p.sym.b) : new Map(), kL = o.model.length; // ((beta 7.10, Drawing labels) kL: its stack's records from here)
       if (!tidy) c.place.forEach(([t, v, q, hq]) => { const lk = look.get(t) || {}, isCl = clIn && v && (t === 'POLE_CLAMP' || t === 'B' || (t === '' && v === stackSz && v !== p.ownerName)), own = isOwn([t, v]), prop = p.sym.r === POLE_SYM.prop.r, sc = prop ? 0 : own ? +PST.ownColor || +PST.idColor || 0 : isCl ? 0 : +PST.idColor || 0; // (beta 4.3: the ID lines and the owner's name in the style's colour; none set, or a proposed pole: the template's)
         o.text(lk.layer && lk.layer !== '0' ? lay(lk.layer) : lay(p.sym.layer), q[0], q[1], hq, v, { rot: c.rr, ha: c.ha, va: 2, style: 'arial', color: isCl && CS.color ? +CS.color : sc ? sc : lk.color != null ? +lk.color : null }); }); // (v2.42.21: the clamp types in the style's colour)
-      if (!tidy) o.mtext(lay('LATLONG'), c.llAt[0], c.llAt[1], HL, ll, { style: '样式 1', att: c.flip ? 6 : 4, dir: [Math.cos(c.rr * Math.PI / 180), Math.sin(c.rr * Math.PI / 180)], color: +PST.llColor || null });
+      if (!tidy && !p.noLL) o.mtext(lay('LATLONG'), c.llAt[0], c.llAt[1], HL, ll, { style: '样式 1', att: c.flip ? 6 : 4, dir: [Math.cos(c.rr * Math.PI / 180), Math.sin(c.rr * Math.PI / 180)], color: +PST.llColor || null });
       if (!tidy && pinL && c.lead) o.lwpoly(...ldr(lay(p.sym.layer), c.lead)); // ((beta 7.10, Drawing labels) placed by hand away from its pole: a thin line to it)
       if (!tidy) MV.push({ id: `lbl:${p.id}`, kind: 'details', p, box: frameBox(c.boxes, c.rr), how: pinL ? 'by hand' : 'auto', handles: hsOf(kL), parts: c.boxes, line: pinL && c.lead ? c.lead : null, ed: { rp: p.rp, ha: c.ha, rr: c.rr, lk: `det:${p.sym.layer}`, pad: 0.15 * Math.max(0, ...c.boxes.map((b) => 2 * b.hh / 1.25)) } }); // ((beta 7.22, automatic) pad: how far its lines' end stands in from its box's (textBox: 0.15 of the tallest line), to line them up at the other end) // (beta 7.10, Drawing labels) ((beta 7.21, fast edits) ed: how it is laid, for the preview)
       p.ov = cx.ov; p._rr = cx.rr; // ((beta 7.21, fast edits) cx: its place kept, though placed by hand)
@@ -4263,7 +4263,7 @@
         if (l2) sm.push({ s: l2, layer: clIn ? layOf(kCl) : null, color: clIn ? colOf(kCl, true) : +CS.color || null, wrap: true }); // (clamps as a tag or a callout: on their own layer, as Standard's tag: clLay, made by clTag below)
         if (ownL) sm.push({ s: ownL[1], layer: layOf(''), color: +PST.ownColor || +PST.idColor || (lkO.color != null ? +lkO.color : null) });
         const ll2 = job.tidyLL !== 1 && !K.one; // beta 4.8: the latitude above the longitude (a narrower label; job.tidyLL 1: on one line, for tests; (beta 7.23, fixes) or the user's Lat, Long)
-        sm.push({ s: `${lat}, ${lon}`, ll: ll2 ? [lat, lon] : null, mt: ll2 ? `${p.lat.toFixed(6)}%%D\\P${p.lon.toFixed(6)}%%D` : `${p.lat.toFixed(6)}%%D, ${p.lon.toFixed(6)}%%D`, layer: lay('LATLONG'), color: +PST.llColor || null });
+        if (!p.noLL) sm.push({ s: `${lat}, ${lon}`, ll: ll2 ? [lat, lon] : null, mt: ll2 ? `${p.lat.toFixed(6)}%%D\\P${p.lon.toFixed(6)}%%D` : `${p.lat.toFixed(6)}%%D, ${p.lon.toFixed(6)}%%D`, layer: lay('LATLONG'), color: +PST.llColor || null });
         /* beta 6.2 (the owner: "CC-123456 instead? Or CC over 123456 as in previous versions … the later as default and CC-123456 if needs room"):
            the pole's ID stacked as Standard draws it (its type over its number, CC over 123456; a proposed pole: PROP.POLE over its height) or on
            one line (CC-123456; a proposed pole: PROP.POLE · 9.14m, as before); Drawing style › Pole details › Pole ID (Tidy): Auto (stacked,
