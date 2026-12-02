@@ -4,6 +4,40 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.24 / 2.45.26 (on beta 7.23 / 2.45.25)
+
+What changed (shown to the owner as a demo first; "push to beta for my testing"):
+
+- **Team setup:** Sign in with Google (`vendor/signin/signin.html`, sheet script v2.43.8 `gsignin` / `gcheck`; the emailed code stays as a
+  fallback), Coordinator and Field partner links per company, the first user as Coordinator, the admin replacing a coordinator,
+  coordinators managing their team's features. Files: `app.js`, `index.html`, `sw.js`, `tutorial.js`, `vendor/signin/`, the sheet script.
+- **Houses and the KMZ reference:** the road pack maker packs OSM buildings (`tools/osm-pack/make_road_packs.py`); Plan style › Plan file ›
+  Houses on the plan; the KMZ reference's pins (with their icons), lines and areas picked onto the plan (Pins / Lines / Areas filters);
+  kit layers PLAN HOUSE, PLAN REFERENCE. Files: `app.js`, `core.js`, `dxftpl.js`, `index.html`.
+- **Hard to acquire RTA:** the RTA plan, the proposed poles plan (a pole 1 m beside each other owner's pole) and the merged plan
+  (`core.js` `PoleCore.rta.planB` / `planM`); Export › Both plans; three BOQs; the Drawing's switch. Files: `app.js`, `core.js`,
+  `index.html`, `tutorial.js`.
+- **The Drawing travels with the project:** `points.json` gets a `drawing` field in shares, the mailbox, backups and the KMZ data; edits
+  dated (`drwAt`, `drwGone`); merged item by item (`drwMerge`). File: `app.js`.
+
+Run before the push (on the joined tree): `rta-strategy.test` / `.spec`, `houses-reference.test` / `.spec`, `plan-kit.test`,
+`drawing-share.spec` (new), `plan-keep.spec`, `existing-cable.spec`, `team-setup.spec` (new), `plan-export.spec`, `tutorial-search.test`,
+`pole-fixes.spec`: 100 of 100 pass; `sheet_stub_test_v2438.js` 107 / 107; `user-permissions.spec` 9 / 9; each part's own runs as its
+report says (`roads-again`, `span-allowance`, `drawing-parts`, `plan-fixes` …).
+
+Still to run (with what 7.19–7.23 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - The team and mailbox regressions in `tests/regression/v243` (`t2433c`, `t24333a`–`f`, `t243a`, `smoke21`, `mailbox/stub_test.js`):
+     `points.json` carries `drawing`; a company's first Coordinator is approved at once on a v2.43.8 sheet.
+   - The reference KMZ regressions `t2433c.py`, `v24212/t24212b.py`; `find-setting.spec.cjs` (new Plan style rows); `cef-*.spec`;
+     `photo-marks.spec` (backup file names); the drawing specs (the Drawing's switch, view-only plans).
+3. `drawing-fixes.spec` "the stamped photos kept are bounded": flaky under load on this tree (failed 2 of 13 runs, both while another suite
+   ran at the same time; base 11 / 11): look at it with a quiet machine.
+
+Changed by design: none for a project without the new settings (byte for byte checked by each part).
+
 ## Beta 7.23 / 2.45.25 (on beta 7.22 / 2.45.24)
 
 What changed (fixes only; the owner: "push to beta only (no full regression test to save time and usage)"):
