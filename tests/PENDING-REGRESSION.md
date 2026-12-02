@@ -4,6 +4,33 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.27 / 2.45.29 (on beta 7.26 / 2.45.28)
+
+What changed (the owner on beta 7.26; "after all test pass, push to beta"):
+
+- **Team roles:** a field partner in a coordinator's team cannot change their own role (app only; the sheet still accepts a change sent
+  by an older app); **Make coordinator** on each teammate row (sheet script **v2.43.9**, `teamPromote`: the teammate becomes an approved
+  Coordinator with their own team, leaving this one; CompanyKeys → Coordinator unchanged; with a v2.43.8 sheet the app says it needs
+  v2.43.9 and sends nothing); a refresh icon at the top right of Team; **Your features** under a field partner's My role (who set each,
+  and that Edit needs the plan template on the phone). The owner's "Drawing access does not work" was not reproduced; fixed the likely
+  causes: a team user's phone reads the sheet again after 1 minute (was 10), opening Team or coming back to the app reads it, an
+  export's hold on the features ends after 3 minutes. Files: `app.js`, `index.html`, `tutorial.js`, `README.md`, sheet v2.43.9.
+- **Proposed pole drag:** a proposed pole lands exactly where it is let go (was about 5 m off near a road: the builder's KEEP_EDGE moved
+  it beside the road; the drop was measured from the record, not the drawn place; the alignment guides pulled it). `rtaAt` on the
+  record → `job.poleAt` (the builder's handAt, as a surveyed pole moved by hand); no guides for a proposed pole. Files: `app.js`,
+  `core.js`, `README.md`.
+
+Run before the push (on the joined tree): `team-setup.spec`, `user-permissions.spec`, `theme.spec`, `tutorial-search.test`, `rta-strategy.test` / `.spec`, `drawing-records.spec`, `drawing-aids.spec`, `drawing-snap.test`, `plan-export.spec`, `drawing-share.spec`, `drawing-auto.test`, `drawing-fast.test`: 111 of 111; `sheet_stub_test_v2439.js` 26 / 26 (it runs the v2.43.8 suite on v2.43.9).
+
+Still to run (with what 7.19–7.26 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` (sheet_stub_test_v2438 on v2.43.9 is run by its stub
+   test); `find-setting.spec.cjs` (the Team header's refresh icon); the drawing specs that drag poles with the guides
+   (`drawing-modes`, `drawing-labels`).
+
+Known, not changed: a surveyed pole dragged on the Drawing can still be pulled 6–8 px onto an alignment guide (proposed poles are not).
+
 ## Beta 7.26 / 2.45.28 (on beta 7.25 / 2.45.27)
 
 What changed (the owner on beta 7.25; shown first):
