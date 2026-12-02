@@ -4,6 +4,38 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.28 / 2.45.30 and main 2.45.30 (on beta 7.27 / 2.45.29; main was 2.45.18)
+
+The owner, on beta 7.27: "compare this beta vs main and then do full regression test on the changes. If all passed, push to main",
+then "Fix: beta 7.28, main 2.45.30" and "fix all of the failures and error before pushing it to main.. make all necessary fixes without
+asking me anything". Main 2.45.30 is beta 7.28's code (only the VERSION's beta part left out).
+
+The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.27's code as main (2 Dec, 10:55 to
+13:06 UTC): 91 files passed, 13 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's
+files, the owner's surveys, large files, an older build), 2477 of 2481 checks, 131 min. The failures, all fixed in 7.28:
+
+- `find-setting.spec` (1 of 14): Hard to acquire RTA's rows Whose poles, Distance from their pole, Size of the proposed poles (7.24) and
+  Proposed poles' lat / long (7.26), hidden while the proposed poles are off, were outside a data-findneed group: Find a setting
+  opened a row one could not see. Now each marks the switch "A proposed pole beside their poles too" with why and how (`index.html`,
+  `app.js` PL_OFF.rta; `tutorial-search.test` rule (c) takes a switch as the row needed).
+- `text-format.test` (2 of 6): the site's lat / long (its own item since 7.22, an MTEXT with the template's \fSimSun code) reported
+  its font as "SimSun", which the text editor does not list; now as the font it is drawn in, the app's Arial (`dxftpl.js` fmtNow; the
+  report only, the DXF unchanged). And the test aligned a landmark's symbol, which has no text since 7.22: now its name (lmtx:).
+- `plan-templates.spec` (1 of 4): its list of a user's Plan style cards lacked 7.24's Hard to acquire RTA card (the test brought up
+  to date).
+- `t24333a`, `t24333c`, `t24333d`, `t24333e`, `t24333f`, `t24332e`, `t2433d`, `t2433c`, `smoke21`, `t243a` (all the team
+  regressions): stopped at once, "__polecam.team.patchS is not a function": 7.24 replaced the tests' team hooks with a function; it
+  now keeps them as its properties (`app.js`, test hooks only).
+- `team-setup.spec`, run beside the full regression: the Scan QR picture test timed out at 15 s (8 / 8 alone); it waits 45 s now.
+
+Re-run on beta 7.28's code (the 13 files, run_all.py --only): 13 files passed, 0 failed, 276 of 276 checks, 18 min; and `drawing-modes.spec`, `template-look.test`, `team-setup.spec`, `rta-strategy.spec`, `text-format.test`, `plan-templates.spec`, `find-setting.spec`, `tutorial-search.test` (the files touching the fixes): pass (team-setup 8 / 8 alone, see above). The rest of the full regression is beta 7.27's code, the same except these fixes.
+
+Still to run: the files that need the private inputs (38 skipped), with the owner's tests/private folder.
+
+## Done
+
+Beta 7.19 to 7.27 (2.45.21 to 2.45.29): run in full on 2 Dec for main 2.45.30 (the quick suite and the full regression, python3 tests/run_all.py: see Beta 7.28 above; every failure fixed in 7.28, the files needing the private inputs skipped). Their sections as they were written:
+
 ## Beta 7.27 / 2.45.29 (on beta 7.26 / 2.45.28)
 
 What changed (the owner on beta 7.26; "after all test pass, push to beta"):
@@ -331,6 +363,3 @@ Known by design:
   Hashes of such whole plans change.
 - The inset's place and size are kept like a photo's place: per project and in backups, not in team shares.
 
-## Done
-
-(none yet)
