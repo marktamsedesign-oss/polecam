@@ -8,8 +8,9 @@
    - OpenStreetMap online (Overpass): the houses of an answer (ways and multipolygons tagged building, the closing point left out), the query;
    - the plan (dxftpl.js build): job.houses drawn first (under the roads), thin closed outlines on the kit's layer PLAN HOUSE (added with the kit's look:
      grey, Continuous, 0.09 mm; a template's own PLAN HOUSE taken as it is), only on the plan's sheets and 60 m round them: the sheets do not grow; not on
-     the key map; job.refs: picked pins (a circle), lines and areas (cut to the sheets) on PLAN REFERENCE with their names in capitals, what is not on a
-     sheet counted; the kit lists both layers and the text style PLAN REFERENCE (withKit adds them, the STYLE KEY shows them);
+     the key map; job.refs: picked pins (a map pin in their colour, or their icon's picture), lines and areas (cut to the sheets; an area's holes) on
+     PLAN REFERENCE with their names in capitals, what is not on a sheet counted; (beta 7.24, H4) a line whose bends are all off the sheets but which
+     crosses one, and an area round the whole plan, drawn and named; the kit lists both layers and the text style PLAN REFERENCE (withKit adds them, the STYLE KEY shows them);
    - neither houses nor reference: the plans as beta 7.22 made them, byte for byte (their SHA-256).
    Every name, number and place is made up. */
 'use strict';
@@ -125,7 +126,8 @@ test('the plan: houses under everything, on PLAN HOUSE, only on the plan\'s shee
   assert.ok(P.vps('KEYMAP').every((vp) => !fz(vp).includes(g(P.layer('PLAN REFERENCE'), 5))), 'the reference on the key map too');
   // the reference's picks
   const RF = on('PLAN REFERENCE');
-  assert.deepEqual(RF.map(typ).sort(), ['CIRCLE', 'LWPOLYLINE', 'LWPOLYLINE', 'TEXT', 'TEXT', 'TEXT']);
+  assert.deepEqual(RF.map(typ).sort(), ['INSERT', 'LWPOLYLINE', 'LWPOLYLINE', 'TEXT', 'TEXT', 'TEXT']); // ((beta 7.24, H4) the pin: a map pin, the reference's purple)
+  assert.equal(g(RF.find((r) => typ(r) === 'INSERT'), 2), 'G-ESAA REF PIN 7048E8');
   assert.deepEqual(RF.filter((r) => typ(r) === 'TEXT').map((r) => g(r, 1)).sort(), ['DEMO FDT-01', 'DEMO HLD ROUTE', 'DEMO SERVING AREA'], 'their names, in capitals');
   assert.deepEqual(b.report.refs, { pins: 1, lines: 1, areas: 1, outside: 1, names: 3, layer: 'PLAN REFERENCE' }, 'the pin far away: not on a sheet, counted');
   const LR = P.layer('PLAN REFERENCE'); assert.deepEqual([+g(LR, 62), g(LR, 6), +g(LR, 370)], [190, 'Continuous', 18]);
@@ -135,6 +137,31 @@ test('the plan: houses under everything, on PLAN HOUSE, only on the plan\'s shee
   assert.ok(cells && Math.abs(Math.min(...xs) - (x0 - 60)) < 1e-6 && Math.abs(Math.max(...xs) - (x1 + 60)) < 1e-6, `the line cut to the plan's sheets and 60 m round them (${Math.min(...xs)}…${Math.max(...xs)}; ${x0}…${x1})`);
   // the same plan, picks only: no house layer
   const b2 = T.build(seed, { ...G.madeUpJob(), refs: REFS.slice(0, 1) }); assert.equal(b2.report.houses, undefined); assert.ok(!read(b2).layer('PLAN HOUSE'));
+});
+
+test('(H4) the reference on the plan: a pin with its icon\'s picture or a map pin in its colour (tip on its place), a line crossing a sheet with its bends off it, an area round the plan, an area\'s holes', () => {
+  const seed = seedOf('plan-seed-made-up-square.dxf'), b0 = T.build(seed, G.madeUpJob());
+  const refs = [{ kind: 'pin', name: 'Demo FDT-01', col: '#ff0000', pts: [[E0 + 100, N0 + 30]] }, { kind: 'pin', name: 'Demo icon pin', icon: { file: 'REF_ICON_1.png', px: 64, py: 48 }, pts: [[E0 + 60, N0 + 90]] },
+    { kind: 'pin', name: 'Demo pin', pts: [[E0 + 150, N0 + 150]] }, { kind: 'pin', name: 'Demo far pin', col: '#00ff00', pts: [[E0 + 9000, N0]] },
+    { kind: 'line', name: 'Demo long line', pts: [[E0 - 3000, N0 - 2950], [E0 + 3000, N0 + 3050]] }, // (a straight line from far to far: its two points off every sheet)
+    { kind: 'area', name: 'Demo whole area', pts: [[E0 - 3000, N0 - 3000], [E0 + 3000, N0 - 3000], [E0 + 3000, N0 + 3000], [E0 - 3000, N0 + 3000]], h: [[[E0 + 20, N0 + 20], [E0 + 40, N0 + 20], [E0 + 40, N0 + 40]]] }];
+  const b = T.build(seed, { ...G.madeUpJob(), refs }), P = read(b), RF = P.model.filter((r) => g(r, 8) === 'PLAN REFERENCE');
+  assert.deepEqual(b.report.refs, { pins: 3, lines: 1, areas: 1, outside: 1, icons: 1, names: 5, layer: 'PLAN REFERENCE' });
+  assert.deepEqual(b.report.sheets, b0.report.sheets, 'the sheets do not grow for picks');
+  // the icon: the KMZ's picture beside the DXF, 3.6 m wide at most, centred on the pin
+  const im = RF.find((r) => typ(r) === 'IMAGE'); assert.ok(im, 'an IMAGE'); const def = P.d.sec('OBJECTS').recs.find((r) => typ(r) === 'IMAGEDEF' && /REF_ICON_1\.png$/.test(g(r, 1) || ''));
+  assert.ok(def, 'its picture REF_ICON_1.png'); const ux = +g(im, 11) * 64, vy = +g(im, 22) * 48; assert.ok(Math.abs(ux - 3.6) < 1e-6 && Math.abs(vy - 2.7) < 1e-6, `its size (${ux} x ${vy})`);
+  assert.ok(Math.abs(+g(im, 10) + ux / 2 - (E0 + 60)) < 1e-6 && Math.abs(+g(im, 20) + vy / 2 - (N0 + 90)) < 1e-6, 'centred on the pin');
+  // the map pins: one block of fills per colour, its tip on the pin
+  const ins = RF.filter((r) => typ(r) === 'INSERT'); assert.deepEqual(ins.map((r) => g(r, 2)).sort(), ['G-ESAA REF PIN 7048E8', 'G-ESAA REF PIN FF0000']);
+  const red = ins.find((r) => g(r, 2) === 'G-ESAA REF PIN FF0000'); assert.ok(Math.abs(+g(red, 10) - (E0 + 100)) < 1e-6 && Math.abs(+g(red, 20) - 4 / 2 - (N0 + 30)) < 1e-6 && Math.abs(+g(red, 41) - 4) < 1e-6, 'its tip on its place, 4 m tall');
+  const blk = P.S.blocks.get('G-ESAA REF PIN FF0000'); assert.ok(blk && blk.ents.some((e) => typ(e) === 'HATCH' && +g(e, 420) === 0xff0000) && blk.ents.some((e) => typ(e) === 'HATCH' && +g(e, 420) === 0xffffff), 'red with a white dot');
+  // the long line and the area round the plan: drawn and named; the area's hole
+  const T2 = RF.filter((r) => typ(r) === 'TEXT').map((r) => g(r, 1)).sort(); assert.deepEqual(T2, ['DEMO FDT-01', 'DEMO ICON PIN', 'DEMO LONG LINE', 'DEMO PIN', 'DEMO WHOLE AREA']);
+  const closed = RF.filter((r) => typ(r) === 'LWPOLYLINE' && (+g(r, 70) & 1) === 1); assert.equal(closed.length, 2, 'the area and its hole'); assert.ok(closed.some((r) => +g(r, 90) === 3), 'the hole (3 corners)');
+  assert.equal(RF.filter((r) => typ(r) === 'LWPOLYLINE' && !(+g(r, 70) & 1)).length, 1, 'the line');
+  // byte for byte without picks (as before)
+  assert.equal(T.build(seed, G.madeUpJob()).text, b0.text);
 });
 
 test('the kit: PLAN HOUSE, PLAN REFERENCE (layers) and PLAN REFERENCE (text style); a template\'s own taken as it is', () => {

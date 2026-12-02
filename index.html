@@ -1740,7 +1740,7 @@ body.fixing #mapSummary{display:none}
 /* (beta 7.24, houses and reference) the reference KMZ's items picked for the plan */
 .rplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.rpf{border:1px solid var(--line);border-radius:12px;background:var(--surface)}.rpf>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;min-height:var(--tap)}.rpf>summary b{flex:1;min-width:0;overflow-wrap:anywhere}.rpf>summary small{color:var(--muted);white-space:nowrap}
 .rpitems{display:flex;flex-direction:column;padding:0 8px 8px}.rpi{display:flex;align-items:center;gap:10px;padding:6px 4px;min-height:40px;border-top:1px solid var(--line)}.rpi .rpn{flex:1;min-width:0;overflow-wrap:anywhere}.rpk{width:18px;text-align:center;color:#7048e8;font-weight:700}.rplist input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#e8590c}
-#rpFind{width:100%;box-sizing:border-box}#rmPlanRow{align-items:center}#rmPickSum{font-size:calc(12px * var(--fs));color:var(--muted)}
+#rpFind{width:100%;box-sizing:border-box}#rpKinds .chip[aria-checked=true]{background:var(--ink);color:var(--surface)}#rmPlanRow{align-items:center}#rmPickSum{font-size:calc(12px * var(--fs));color:var(--muted)}
 .duplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.dupg{padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}.dupg>b{display:block;margin-bottom:4px}
 .dupo{display:flex;gap:8px;align-items:flex-start;padding:5px 0;line-height:1.35}.dupo input{margin-top:3px;flex:none} /* beta 3.3 (QA-06) */
 .chg-row{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
@@ -3444,6 +3444,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="body">
     <p class="hint" id="rpSub"></p>
     <input type="search" id="rpFind" placeholder="Find a name or folder" aria-label="Find a pin, line or area by its name or folder" autocomplete="off">
+    <div class="chips" id="rpKinds" role="radiogroup" aria-label="Show" style="margin-top:8px"></div><!-- (beta 7.24, houses and reference) All, Pins, Lines, Areas with their counts -->
     <div class="chips" role="group" aria-label="Pick" style="margin-top:8px"><button type="button" class="chip small" id="rpAll" aria-pressed="false">All</button><button type="button" class="chip small" id="rpNone" aria-pressed="true">None</button></div>
     <div id="rpList" class="rplist"></div>
     <p class="hint">What you pick is drawn on the plan with its name (layer PLAN REFERENCE), on the plan's sheets; kept with this project. None picked: the plan as before. The Drawing's plan preview shows it once made again.</p>

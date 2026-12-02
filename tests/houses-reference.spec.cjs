@@ -10,6 +10,11 @@
    - The reference KMZ (a phone): the map's KMZ button › On the plan…: none picked at first (the plan as before); a pin picked one by one, a folder at
      once (its box does not open or close it), Find, All, None; kept with the project (a reload keeps them; another project has none); the picked items
      on the map; the export draws them with their names (layer PLAN REFERENCE); a reference replaced: none picked.
+   - (beta 7.24, H4; the owner: "on the kmz, allow to selection of polygon, pins and others as the user requires. mostly it only capture polygon. allow
+     icon pin, polygon or lines") KMZs made up as Google Earth writes them (StyleMap / styleUrl, an icon image inside the KMZ, MultiGeometry, gx:Track, an
+     area with a hole) and as a GIS tool writes them (each layer a KML of its own linked from doc.kml, inline styles, "lon, lat" with spaces, a standalone
+     LinearRing, gx:CascadingStyle): every pin, line and area found; the picker's Pins / Lines / Areas filters with their counts (All pins, a folder's
+     lines); the export draws a pin with the KMZ's icon (REF_ICON_1.png beside the DXF) or a map pin in its colour, the line and the area with its hole.
    No page errors, no page sideways. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -21,6 +26,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const zlib = require('node:zlib');
+const CORE = require(path.join(__dirname, '..', 'core.js'));
 
 const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
 const SEED_SQ = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-square.dxf'), 'utf8');
@@ -49,6 +56,60 @@ const KML = (title) => `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http:/
 <Folder><name>FDT</name>${pm('DEMO FDT-01', pt(LA0 + 0.0002, LO0 + 2 * D))}${pm('DEMO FDT-02', pt(LA0 + 0.0015, LO0 + 4 * D - 0.0002))}</Folder>
 <Folder><name>HOMES</name>${[0, 1, 2, 3, 4, 5].map((k) => pm(`DEMO HOME ${k + 1}`, pt(LA0 + 0.0001, LO0 + k * 0.0002))).join('')}</Folder>
 ${pm('DEMO LOOSE PIN', pt(LA0 + 0.05, LO0))}</Document></kml>`;
+
+/** (H4) a small PNG (w x h, px(x, y) → [r, g, b, a]), as an icon inside a KMZ */
+function png(w, h, px) {
+  const raw = Buffer.alloc((w * 4 + 1) * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(px(x, y), y * (w * 4 + 1) + 1 + x * 4);
+  const chunk = (t, d) => { const L = Buffer.alloc(4); L.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]), c = Buffer.alloc(4); c.writeUInt32BE(CORE.crc32(td)); return Buffer.concat([L, td, c]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const FDT_PNG = png(32, 32, (x, y) => { const e = x < 3 || y < 3 || x > 28 || y > 28; return e ? [40, 40, 40, 255] : y > 12 && y < 19 ? [255, 255, 255, 255] : [240, 140, 0, 255]; }); // (an orange cabinet, made up)
+const POLE_PNG = png(24, 24, (x, y) => { const r = Math.hypot(x - 11.5, y - 11.5); return r < 10 ? (r > 7 ? [20, 20, 20, 255] : [255, 255, 255, 255]) : [0, 0, 0, 0]; }); // (a ring, transparent round it)
+const kc = (la, lo) => `${lo},${la},0`;
+/** (H4) a KMZ as Google Earth Pro saves one: shared styles and StyleMaps, an icon image in files/, folders, MultiGeometry, gx:Track, a hole */
+const KMZ_GE = () => Buffer.from(CORE.makeZip([{ name: 'doc.kml', data: `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns:atom="http://www.w3.org/2005/Atom">
+<Document><name>DEMO DESIGN.kmz</name>
+<Style id="s_fdt"><IconStyle><scale>1.1</scale><Icon><href>files/fdt.png</href></Icon></IconStyle></Style>
+<Style id="s_fdt_hl"><IconStyle><scale>1.3</scale><Icon><href>files/fdt.png</href></Icon></IconStyle></Style>
+<StyleMap id="m_fdt"><Pair><key>normal</key><styleUrl>#s_fdt</styleUrl></Pair><Pair><key>highlight</key><styleUrl>#s_fdt_hl</styleUrl></Pair></StyleMap>
+<Style id="s_home"><IconStyle><color>ff00a000</color><Icon><href>http://maps.google.com/mapfiles/kml/paddle/grn-circle.png</href></Icon></IconStyle></Style>
+<StyleMap id="m_home"><Pair><key>normal</key><styleUrl>#s_home</styleUrl></Pair><Pair><key>highlight</key><styleUrl>#s_home</styleUrl></Pair></StyleMap>
+<Style id="s_route"><LineStyle><color>ff0000ff</color><width>3</width></LineStyle></Style>
+<Style id="s_area"><LineStyle><color>ffff0000</color></LineStyle><PolyStyle><color>40ff0000</color></PolyStyle></Style>
+<Folder><name>FDT</name><open>1</open>
+<Placemark><name>DEMO FDT-01</name><LookAt><longitude>125.60</longitude><latitude>7.10</latitude></LookAt><styleUrl>#m_fdt</styleUrl><Point><gx:drawOrder>1</gx:drawOrder><coordinates>${kc(LA0 + 0.00022, LO0 + 2 * D)}</coordinates></Point></Placemark>
+</Folder>
+<Folder><name>HOMES</name>
+${[0, 1, 2].map((k) => `<Placemark><name>DEMO HOME ${k + 1}</name><styleUrl>#m_home</styleUrl><Point><coordinates>
+			${kc(LA0 + 0.00012, LO0 + 0.0002 + k * 0.0004)}
+		</coordinates></Point></Placemark>`).join('\n')}
+</Folder>
+<Folder><name>ROUTE</name>
+<Placemark><name>DEMO FEEDER</name><styleUrl>#s_route</styleUrl><LineString><tessellate>1</tessellate><coordinates>
+	${kc(LA0 + 0.00030, LO0 - 0.0008)} ${kc(LA0 + 0.00030, LO0 + 0.0013)} ${kc(LA0 + 0.0009, LO0 + 4 * D + 0.0003)} 
+</coordinates></LineString></Placemark>
+<Placemark><name>DEMO DROP</name><MultiGeometry><LineString><coordinates>${kc(LA0 + 0.0012, LO0 + 4 * D)} ${kc(LA0 + 0.0012, LO0 + 4 * D + 0.0004)}</coordinates></LineString><Point><coordinates>${kc(LA0 + 0.0012, LO0 + 4 * D + 0.0004)}</coordinates></Point></MultiGeometry></Placemark>
+<Placemark><name>DEMO WALK</name><gx:Track><when>2026-11-30T08:00:00Z</when><when>2026-11-30T08:01:00Z</when><when>2026-11-30T08:02:00Z</when><gx:coord>${LO0 - 0.0003} ${LA0 - 0.0004} 0</gx:coord><gx:coord>${LO0 + 0.0008} ${LA0 - 0.0004} 0</gx:coord><gx:coord>${LO0 + 0.0016} ${LA0 - 0.0005} 0</gx:coord></gx:Track></Placemark>
+</Folder>
+<Folder><name>AREAS</name>
+<Placemark><name>DEMO SERVING AREA</name><styleUrl>#s_area</styleUrl><Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${[[LA0 - 0.0007, LO0 - 0.0006], [LA0 - 0.0007, LO0 + 4 * D + 0.0006], [LA0 + 0.0026, LO0 + 4 * D + 0.0006], [LA0 + 0.0026, LO0 - 0.0006], [LA0 - 0.0007, LO0 - 0.0006]].map(([a, b]) => kc(a, b)).join(' ')}</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>${[[LA0 + 0.0014, LO0 + 0.0001], [LA0 + 0.0014, LO0 + 0.0006], [LA0 + 0.0019, LO0 + 0.0006], [LA0 + 0.0019, LO0 + 0.0001], [LA0 + 0.0014, LO0 + 0.0001]].map(([a, b]) => kc(a, b)).join(' ')}</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark>
+</Folder>
+</Document></kml>` }, { name: 'files/fdt.png', data: FDT_PNG }]));
+/** (H4) a KMZ as a GIS tool writes one: doc.kml links each layer's KML (layers/…), inline styles, "lon, lat" with spaces, an icon in icons/, a standalone
+    LinearRing, a gx:CascadingStyle (as Google My Maps writes them) */
+const KMZ_GIS = () => Buffer.from(CORE.makeZip([{ name: 'doc.kml', data: `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2"><Document><name>DEMO GIS</name>
+<gx:CascadingStyle kml:id="__managed_style_1"><Style><LineStyle><color>ff7f00ff</color><width>2</width></LineStyle><PolyStyle><color>3f7f00ff</color></PolyStyle></Style></gx:CascadingStyle>
+<NetworkLink><name>Poles</name><Link><href>layers/poles.kml</href></Link></NetworkLink><NetworkLink><name>Cable</name><Link><href>layers/cable.kml</href></Link></NetworkLink>
+<Folder><name>Boundary</name><Placemark><name>DEMO BOUNDARY</name><styleUrl>#__managed_style_1</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${[[LA0 - 0.0006, LO0 - 0.0005], [LA0 - 0.0006, LO0 + 0.0020], [LA0 + 0.0024, LO0 + 0.0020], [LA0 + 0.0024, LO0 - 0.0005], [LA0 - 0.0006, LO0 - 0.0005]].map(([a, b]) => kc(a, b)).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Folder>
+</Document></kml>` }, { name: 'layers/poles.kml', data: `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>poles</name><Folder><name>poles</name>
+${[0, 1, 2].map((k) => `<Placemark><name>DEMO POLE ${k + 1}</name><Style><IconStyle><color>ff0000ff</color><scale>0.8</scale><Icon><href>../icons/pole.png</href></Icon></IconStyle></Style><ExtendedData><SchemaData schemaUrl="#poles"><SimpleData name="id">${k + 1}</SimpleData></SchemaData></ExtendedData><Point><coordinates>${LO0 + 0.0001 + k * 0.0004}, ${LA0 + 0.0001}, 0</coordinates></Point></Placemark>`).join('')}
+</Folder></Document></kml>` }, { name: 'layers/cable.kml', data: `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>cable</name><Folder><name>cable</name>
+<Placemark><name>DEMO CABLE</name><Style><LineStyle><color>ff00ffff</color><width>2</width></LineStyle></Style><LineString><coordinates>${LO0 - 0.0004}, ${LA0 + 0.0002}, 0 ${LO0 + 0.0014}, ${LA0 + 0.0002}, 0</coordinates></LineString></Placemark>
+<Placemark><name>DEMO PIT OUTLINE</name><LinearRing><coordinates>${[[LA0 + 0.0003, LO0 + 0.0009], [LA0 + 0.0003, LO0 + 0.0010], [LA0 + 0.0004, LO0 + 0.0010], [LA0 + 0.0003, LO0 + 0.0009]].map(([a, b]) => kc(a, b)).join(' ')}</coordinates></LinearRing></Placemark>
+</Folder></Document></kml>` }, { name: 'icons/pole.png', data: POLE_PNG }]));
 
 let server, browser, base, PACK;
 before(async () => {
@@ -115,7 +176,7 @@ async function boot(page) {
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const Tp = window.GeDxfTpl, real = Tp.build; Tp.__w = true; window.__exp = [];
     Tp.build = function (seed, job) { const out = real.call(this, seed, job); const ents = out.text.split(/\r?\n/), on = (nm) => { let n = 0; for (let i = 0; i + 1 < ents.length; i++) if (ents[i].trim() === '8' && ents[i + 1] === nm) n++; return n; };
-      window.__exp.push({ job: { keys: Object.keys(job), houses: job.houses ? job.houses.length : null, refs: job.refs ? job.refs.map((x) => `${x.kind}:${x.name}`) : null, roads: job.roads.map((r) => r.name) }, rep: { houses: out.report.houses || null, refs: out.report.refs || null }, onH: on('PLAN HOUSE'), onR: on('PLAN REFERENCE'), names: new Tp.Doc(out.text).sec('ENTITIES').recs.filter((r) => r[0][1] === 'TEXT' && (r.find((q, i) => i > 0 && q[0] === 8) || [])[1] === 'PLAN REFERENCE').map((r) => r.find((q, i) => i > 0 && q[0] === 1)[1]) }); return out; };
+      window.__exp.push({ job: { keys: Object.keys(job), houses: job.houses ? job.houses.length : null, refs: job.refs ? job.refs.map((x) => `${x.kind}:${x.name}`) : null, roads: job.roads.map((r) => r.name) }, rep: { houses: out.report.houses || null, refs: out.report.refs || null }, onH: on('PLAN HOUSE'), onR: on('PLAN REFERENCE'), pins: (job.refs || []).filter((x) => x.kind === 'pin').map((x) => ({ n: x.name, col: x.col || null, icon: x.icon || null })), imgs: [...out.text.matchAll(/REF_ICON_\d+\.png/g)].map((m) => m[0]), blocks: [...new Set([...out.text.matchAll(/G-ESAA REF PIN [0-9A-F]{6}/g)].map((m) => m[0]))].sort(), names: new Tp.Doc(out.text).sec('ENTITIES').recs.filter((r) => r[0][1] === 'TEXT' && (r.find((q, i) => i > 0 && q[0] === 8) || [])[1] === 'PLAN REFERENCE').map((r) => r.find((q, i) => i > 0 && q[0] === 1)[1]) }); return out; };
     try { const g = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine').get; Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get() { return window.__offline ? false : g.call(this); } }); } catch (e) { /* as it is */ }
   });
   await page.evaluate(async (ids) => { for (const [id, k] of ids) { const c = document.createElement('canvas'); c.width = k % 4 === 3 ? 800 : 600; c.height = k % 4 === 3 ? 600 : 800; const g = c.getContext('2d'); g.fillStyle = '#d8e4ee'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#7a8796'; g.fillRect(c.width / 2 - 15, 60, 30, c.height - 100);
@@ -265,6 +326,55 @@ test('the reference KMZ: its pins, lines and areas picked for the plan (one by o
   await load('DEMO HLD 2'); await until(page, () => window.__toasts.filter((t) => /^Reference loaded/.test(t)).length >= 1, null, 20); await page.waitForTimeout(300);
   const e2 = await exportPlan(page); assert.equal(e2.job.refs, null, 'the new reference: none picked'); assert.equal(e2.onR, 0);
   assert.deepEqual(net.q.filter((x) => x.houses), [], 'no houses asked (off)');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('(H4) KMZs as Google Earth and a GIS tool write them: every pin, line and area found; the picker\'s Pins / Lines / Areas with their counts; a pin drawn with its icon', async () => {
+  const { ctx, page, errors } = await open({ phone: true });
+  const load = async (name, buf) => { const n0 = await page.evaluate(() => window.__toasts.filter((t) => /^Reference loaded/.test(t)).length); await page.setInputFiles('#refInput', { name, mimeType: 'application/vnd.google-earth.kmz', buffer: buf }); await until(page, (k) => window.__toasts.filter((t) => /^Reference loaded/.test(t)).length > k, n0, 20); await page.waitForTimeout(300); };
+  // Google Earth's: 5 pins (one in a MultiGeometry), 3 lines (a path, a MultiGeometry's line, a gx:Track), an area with its hole; the FDT's icon read from the KMZ
+  await load('DEMO DESIGN.kmz', KMZ_GE());
+  const g1 = await page.evaluate(() => window.__polecam.refGeo());
+  assert.deepEqual(g1.points.map((p) => [p.n, p.f, p.col, p.ic]), [['DEMO FDT-01', 'FDT', null, 'files/fdt.png'], ['DEMO HOME 1', 'HOMES', '#00a000', null], ['DEMO HOME 2', 'HOMES', '#00a000', null], ['DEMO HOME 3', 'HOMES', '#00a000', null], ['DEMO DROP', 'ROUTE', null, null]], 'the pins: the StyleMap\'s icon in the KMZ; a pushpin on the internet: its colour');
+  assert.deepEqual(g1.lines.map((l) => [l.n, l.k, l.col]), [['DEMO FEEDER', 3, '#ff0000'], ['DEMO DROP', 2, null], ['DEMO WALK', 3, null]], 'the lines: a path, a MultiGeometry\'s line, a gx:Track');
+  assert.deepEqual(g1.polys.map((a) => [a.n, a.k, a.holes, a.col]), [['DEMO SERVING AREA', 5, 1, '#0000ff']], 'the area with its hole');
+  assert.deepEqual(g1.icons, { 'files/fdt.png': { w: 32, h: 32, type: 'image/png' } });
+  assert.deepEqual(await page.evaluate(() => window.__polecam.S.refs['DEMO PLAN A'].n), { pins: 5, lines: 3, areas: 1, km: (await page.evaluate(() => window.__polecam.S.refs['DEMO PLAN A'].n.km)), plan: 0, sized: 0 });
+  // the picker: All, Pins, Lines, Areas with their counts
+  await closeAll(page); await page.click('#refBtn'); await page.waitForTimeout(300); await page.click('#rmPick'); await until(page, () => !document.getElementById('refPick').hidden);
+  const chips = () => page.evaluate(() => [...document.querySelectorAll('#rpKinds button')].map((b) => `${b.textContent}${b.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
+  assert.deepEqual(await chips(), ['All 9*', 'Pins 5', 'Lines 3', 'Areas 1']);
+  const folders = () => page.evaluate(() => [...document.querySelectorAll('#rpList details.rpf')].map((d) => `${d.querySelector('summary b').textContent} ${d.querySelector('summary small').textContent}`));
+  // Pins: their folders only; All pins picks the five
+  await page.click('#rpKinds button[data-k="pin"]');
+  assert.deepEqual(await folders(), ['FDT 0 of 1', 'HOMES 0 of 3', 'ROUTE 0 of 1']); assert.equal(await page.evaluate(() => document.getElementById('rpAll').textContent), 'All pins');
+  await page.click('#rpAll'); assert.deepEqual(await chips(), ['All 5/9', 'Pins 5/5*', 'Lines 3', 'Areas 1']);
+  // Lines: the ROUTE folder's lines (not its pin, picked already), then the walk taken off; Areas: its folder
+  await page.click('#rpKinds button[data-k="line"]'); assert.deepEqual(await folders(), ['ROUTE 0 of 3']);
+  await page.click('#rpList details[data-f="ROUTE"] summary input'); assert.equal(await page.evaluate(() => document.querySelector('#rpList details[data-f="ROUTE"]').open), true, 'its only folder: open'); await page.click('#rpList input[data-k="l2"]');
+  assert.deepEqual(await chips(), ['All 7/9', 'Pins 5/5', 'Lines 2/3*', 'Areas 1']);
+  await shot(page, 'reference-picker-filters');
+  await page.click('#rpKinds button[data-k="area"]'); await page.click('#rpList details[data-f="AREAS"] summary input');
+  assert.deepEqual(await chips(), ['All 8/9', 'Pins 5/5', 'Lines 2/3', 'Areas 1/1*']);
+  assert.match(await page.evaluate(() => document.getElementById('rpSub').textContent), /: 8 of 9 picked for the plan \(5 pins, 2 lines, 1 area\)\.$/);
+  assert.equal(await sideways(page), false, 'no page sideways (the filters on a small phone)');
+  await page.click('#rpDone'); await page.waitForTimeout(300);
+  // the export: the FDT with its icon (REF_ICON_1.png), the homes and the drop's pin as map pins in their colours, the two lines, the area with its hole
+  const e = await exportPlan(page);
+  assert.deepEqual(e.job.refs, ['pin:DEMO FDT-01', 'pin:DEMO HOME 1', 'pin:DEMO HOME 2', 'pin:DEMO HOME 3', 'pin:DEMO DROP', 'line:DEMO FEEDER', 'line:DEMO DROP', 'area:DEMO SERVING AREA']);
+  assert.deepEqual(e.pins, [{ n: 'DEMO FDT-01', col: null, icon: { file: 'REF_ICON_1.png', px: 32, py: 32 } }, { n: 'DEMO HOME 1', col: '#00a000', icon: null }, { n: 'DEMO HOME 2', col: '#00a000', icon: null }, { n: 'DEMO HOME 3', col: '#00a000', icon: null }, { n: 'DEMO DROP', col: null, icon: null }]);
+  assert.equal(e.rep.refs.icons, 1); assert.equal(e.rep.refs.areas, 1); assert.equal(e.rep.refs.lines, 2); assert.ok(e.imgs.includes('REF_ICON_1.png'), 'the icon\'s picture referenced by the DXF');
+  assert.ok(e.blocks.includes('G-ESAA REF PIN 00A000') && e.blocks.includes('G-ESAA REF PIN 7048E8'), `map pins in their colours (${e.blocks})`);
+  if (SHOTS) { await page.setViewportSize({ width: 1280, height: 900 }); await drawing(page, [LA0 - 0.00018, LO0 + 0.00075, 0.26]); await shown(page); await page.waitForTimeout(500); await shot(page, 'reference-icon-pin-plan'); await closeAll(page); await page.setViewportSize({ width: 360, height: 740 }); }
+  // a GIS tool's: its layers' KMLs read too (3 pins with their icon, 2 lines, the area of a gx:CascadingStyle); none picked (another reference)
+  await load('DEMO GIS.kmz', KMZ_GIS());
+  const g2 = await page.evaluate(() => window.__polecam.refGeo());
+  assert.deepEqual(g2.points.map((p) => [p.n, p.f, p.col, p.ic]), [1, 2, 3].map((k) => [`DEMO POLE ${k}`, 'poles', '#ff0000', 'icons/pole.png']), 'the pins of layers/poles.kml, their icon ../icons/pole.png');
+  assert.deepEqual(g2.lines.map((l) => [l.n, l.k, l.col]), [['DEMO CABLE', 2, '#ffff00'], ['DEMO PIT OUTLINE', 4, null]]);
+  assert.deepEqual(g2.polys.map((a) => [a.n, a.col]), [['DEMO BOUNDARY', '#ff007f']]); assert.deepEqual(Object.keys(g2.icons), ['icons/pole.png']);
+  await closeAll(page); await page.click('#refBtn'); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.getElementById('rmPickSum').textContent), 'none picked', 'a new reference: none picked'); await page.click('#rmClose');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

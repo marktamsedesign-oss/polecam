@@ -3041,22 +3041,36 @@
       const onSheet = (q) => used.has(key(ci(q[0]), cj(q[1]))), box = [rbox[0], rbox[1], rbox[2], rbox[3]], RL = () => refDo.lay || (refDo.lay = kitLay('PLAN REFERENCE'));
       /** a ring cut to the box (Sutherland-Hodgman) */
       const clipRing = (ring) => { let P = ring; for (const [ax, lim, sg] of [[0, box[0], 1], [0, box[2], -1], [1, box[1], 1], [1, box[3], -1]]) { const inn = (q) => sg * (q[ax] - lim) >= 0, out = []; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if (inn(a)) out.push(a); if (inn(a) !== inn(b)) { const t = (lim - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } P = out; if (P.length < 3) return []; } return P; };
-      /** where a name goes on a line: the middle of its longest piece on a GEO sheet, along it */
-      const along = (L) => { let best = null; for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len = dist2(a, b); if (len > 0.5 && onSheet(m) && (!best || len > best.len)) best = { q: m, len, u: unit(a, b) }; } return best; };
-      const pr = 0.9 / NU; // (a pin's circle: about 1.8 m across on the plan, as small as the landmarks' icons)
+      /** (beta 7.24, houses and reference) where a line's name goes: the middle of its longest run over a GEO sheet (looked at every 4 m), along it;
+          any: some of it is over a sheet (a line whose bends are all off the sheets was left out before: the owner's "mostly it only capture polygon") */
+      const runs = (L) => { let best = null, any = false;
+        for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], len = dist2(a, b); if (!(len > 0.01)) continue; const n = Math.max(1, Math.ceil(len / 4)), at = (i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]; let s0 = -1;
+          for (let i = 0; i <= n; i++) { const on = onSheet(at(i)); if (on) { any = true; if (s0 < 0) s0 = i; } if ((!on || i === n) && s0 >= 0) { const e = on ? i : i - 1, rl = (e - s0) * len / n; if (!best || rl > best.len) best = { len: rl, q: at((s0 + e) / 2), u: unit(a, b) }; s0 = -1; } } }
+        return { best, any }; };
+      const inRing = (q, R) => { let c = false; for (let i = 0, j = R.length - 1; i < R.length; j = i++) if ((R[i][1] > q[1]) !== (R[j][1] > q[1]) && q[0] < (R[j][0] - R[i][0]) * (q[1] - R[i][1]) / (R[j][1] - R[i][1]) + R[i][0]) c = !c; return c; };
+      /* (beta 7.24, houses and reference) a pin: its icon's picture (the KMZ's own image: x.icon { file, px, py }, beside the DXF as a photo's, PIN_W (3.6 m) wide at most,
+         centred on its place), else a map pin (PIN_H: 4 m tall) in its colour (x.col; else the reference's purple) with its tip on its place (a block of fills, one per colour:
+         G-ESAA REF PIN <RRGGBB>, made by the app); its name beside it, below. A pin off the plan's sheets is left out (counted). */
+      const PIN_H = 4.0 / NU, PIN_W = 3.6 / NU, pinBlk = (hex) => { const c = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toUpperCase() : '#7048E8', nm = `G-ESAA REF PIN ${c.slice(1)}`;
+        if (!S.blocks.has(nm)) { const ring = []; for (let a = -30; a <= 210; a += 15) { const t = a * Math.PI / 180; ring.push(12 + 10 * Math.cos(t), 11 - 10 * Math.sin(t)); } ring.push(12, 31); const dot = []; for (let a = 0; a < 360; a += 30) { const t = a * Math.PI / 180; dot.push(12 + 3.6 * Math.cos(t), 11 - 3.6 * Math.sin(t)); }
+          fillBlocks(d, S, [{ name: nm, icon: { w: 24, h: 32, f: [{ c, l: [ring] }, { c: '#FFFFFF', l: [dot] }] } }]); } return S.blocks.has(nm) ? nm : null; };
       for (const x of job.refs) {
         const P = (Array.isArray(x && x.pts) ? x.pts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]]), nm = String((x && x.name) || '').replace(/[\x00-\x1f]+/g, ' ').trim().toUpperCase().slice(0, 60);
         if (x && x.kind === 'pin') {
           const q = P[0]; if (!q || !onSheet(q)) { refDo.n.outside++; continue; }
-          o.circle(RL(), q[0], q[1], pr); refDo.pins.push(Spots.box(q[0], q[1], pr * 2.2, pr * 2.2, 0)); refDo.n.pins++;
-          if (nm) refDo.names.push({ nm, q, kind: 'pin', u: [1, 0] });
+          const ic = x.icon && x.icon.file && +x.icon.px > 0 && +x.icon.py > 0 ? x.icon : null;
+          if (ic) { const k = PIN_W / Math.max(+ic.px, +ic.py), w = +ic.px * k, h = +ic.py * k; getImgs().image(o, RL(), String(ic.file), +ic.px, +ic.py, q[0] - w / 2, q[1] - h / 2, w, h); refDo.pins.push(Spots.box(q[0], q[1], w * 1.1, h * 1.1, 0)); refDo.n.icons = (refDo.n.icons || 0) + 1; if (nm) refDo.names.push({ nm, q, kind: 'pin', u: [1, 0], rw: w / 2, rh: h / 2 }); }
+          else { const B = pinBlk(x.col); if (B) o.insert(RL(), B, q[0], q[1] + PIN_H / 2, { scale: PIN_H }); else o.circle(RL(), q[0], q[1], 0.9 / NU); const hc = [q[0], q[1] + PIN_H * 0.656]; refDo.pins.push(Spots.box(q[0], q[1] + PIN_H / 2, PIN_H * 0.8, PIN_H * 1.05, 0)); if (nm) refDo.names.push({ nm, q: hc, kind: 'pin', u: [1, 0], rw: PIN_H * 0.4, rh: PIN_H * 0.35, dn: PIN_H * 0.66 }); }
+          refDo.n.pins++;
         } else if (x && (x.kind === 'line' || x.kind === 'area')) {
           if (P.length < 2 || (x.kind === 'area' && P.length < 3)) { refDo.n.outside++; continue; }
           const parts = x.kind === 'area' ? [clipRing(P)].filter((r) => r.length >= 3) : clipLine(P, box).filter((l) => l.length > 1);
-          const at = parts.map((l) => along(x.kind === 'area' ? [...l, l[0]] : l)).filter(Boolean).sort((a, b) => b.len - a.len)[0];
-          if (!parts.length || !at) { refDo.n.outside++; continue; }
+          const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
+          let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
+          if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
           parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
-          if (nm) refDo.names.push({ nm, q: at.q, kind: x.kind, u: at.u });
+          if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } // (its holes)
+          if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? x.kind : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0 });
         } else refDo.n.outside++;
       }
     }
@@ -5553,7 +5567,8 @@
       const RH = kitH('PLAN REFERENCE', 1, (printK || 0.62) * NU) || (TIDY ? 1.6 / ((printK || 0.62) * NU) : 2.0), pr = 0.9 / NU;
       for (const it of refDo.names) {
         const W = wins.find((w) => it.q[0] >= w[0] && it.q[0] <= w[2] && it.q[1] >= w[1] && it.q[1] <= w[3]), rd = it.kind === 'pin' ? 0 : readable(deg(it.u)), ru = [Math.cos(rd * Math.PI / 180), Math.sin(rd * Math.PI / 180)], rv = [-ru[1], ru[0]], C = [];
-        if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [pr + 0.4 * RH * s, 0], ha: 0 }, { d: [-(pr + 0.4 * RH * s), 0], ha: 2 }, { d: [0, pr + 0.9 * RH * s], ha: 1 }, { d: [0, -(pr + 0.9 * RH * s)], ha: 1 });
+        const rw = it.rw != null ? it.rw : pr, rh = it.rh != null ? it.rh : pr; // ((beta 7.24) the pin's symbol or icon: half its width and height)
+        if (it.kind === 'pin') for (const s of [1, 2, 3]) C.push({ d: [rw + 0.4 * RH * s, 0], ha: 0 }, { d: [-(rw + 0.4 * RH * s), 0], ha: 2 }, { d: [0, rh + 0.9 * RH * s], ha: 1 }, { d: [0, -(rh + 0.9 * RH * s) - (it.dn || 0)], ha: 1 }); // (below a map pin: below its tip)
         else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
         const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
         const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
