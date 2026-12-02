@@ -293,3 +293,91 @@ test('Automatic Off (planEdit): an edit of each part, and of each element with p
   console.log(`  ${stat.exact} edits of parts and their elements drawn at once, each the plan's; ${made} made (${Object.entries(stat.why).map(([k, x]) => `${k} ${x}`).join('; ')})`);
   assert.ok(stat.exact > 3 * made, 'nearly every one drawn at once');
 });
+
+/* (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved planning arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it
+   blocks data and cannot be edit..". A tower drawn away from its point (made-up places): its arrow (job.towerArrow) or its thin line an item of its own, tarr:<siteId>. */
+const twr = (v, at) => { const j = zoo(v), t = j.pts.find((p) => p.id === 't1'), q = at || [E0 + 100, N0 - 4]; Object.assign(t, { E: q[0], N: q[1], ...ll(q[0], q[1]) }); j.spans[0].a = q; j.runs[0].pts[0] = q; return j; };
+const solids = (r, id) => entsFor(r, id).filter((e) => e.type === 'SOLID'), pts4 = (e) => [10, 11, 12, 13].map((c) => [+g1(e, c), +g1(e, c + 10)]);
+
+test('a tower\'s arrow (beta 7.25): an item of its own, the part of its tower; a plan never edited is beta 7.24\'s byte for byte (its SHA-256 as 7.24 made it)', () => {
+  const WANT = { 'arrow blocks': 'b622be840b2cfbeb', 'arrow kit': 'f489c49d5cb37ef8', 'arrow look': '75dd4908d47c0225', 'arrow 2 blocks': 'ce05e907d804a636', 'line blocks': '3b3c3da5cc189868', 'line kit': '1c025f5b6840a726', 'arrow on blocks': 'b9581b17d241b58a', 'arrow on look': '9e3eb834b2d8f936' };
+  const V = { arrow: [{ towerArrow: true }], 'arrow 2': [{ towerArrow: true }, [E0 + 50, N0 + 6]], line: [{}], 'arrow on': [{ towerArrow: true, siteName: 'on', towerArrowColor: 0 }] }, SEEDS = { blocks: SEED_BL, kit: SEED_KIT, look: lookSeed() }, got = {};
+  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '), [v, at] = V[k.slice(0, i)]; got[k] = sha(T.build(SEEDS[k.slice(i + 1)], twr(v, at)).text); }
+  assert.deepEqual(got, WANT);
+  for (const [v, line] of [[{ towerArrow: true }, false], [{}, true]]) {
+    const r = T.build(SEED_BL, twr(v)), M = r.report.movable, a = by(M, 'tarr:t1'), s = by(M, 'site:t1'), tag = line ? 'its line' : 'its arrow';
+    assert.ok(a, `${tag}: an item of its own`); assert.equal(a.kind, 'towerarrow'); assert.equal(a.par, 'site:t1', 'the part of its tower'); assert.ok(!(s.with || []).includes('tarr:t1'), 'not carried with it: drawn again from where it goes');
+    assert.deepEqual(a.anchor, s.anchor); assert.deepEqual(a.can, { move: false, rotate: false, scale: !line, text: false, color: true, lw: line, arrow: true }, `${tag}: what it can do`);
+    const E = entsFor(r, 'tarr:t1'); assert.equal(E.length, line ? 1 : 25, `${tag}: its entities`); assert.ok(E.every((e) => e.type === (line ? 'LWPOLYLINE' : 'SOLID')));
+    assert.ok(!entsFor(r, 'site:t1').some((e) => e.type === 'SOLID' || e.type === 'LWPOLYLINE'), 'none left in its tower (its mark at the point stays the tower\'s)');
+    const A = a.arrow; assert.deepEqual(A.pt, [E0 + 100, N0 - 4]); assert.deepEqual(A.to, A.pt, 'its tip at its point'); assert.deepEqual(A.from, A.auto.from); assert.deepEqual(A.set, { from: false, to: false, bend: false });
+    if (!line) { assert.equal(Math.abs(A.bend), 0.5, 'bent as the plan bends it'); const f0 = r.report.towerArrows[0].from; near(Math.hypot(f0[0] - A.from[0], f0[1] - A.from[1]), 0, 0.006, 'its tail where the plan starts it'); }
+    else assert.deepEqual(A.path[1], A.from, 'a line: from its point to its tail');
+  }
+});
+
+test('a tower\'s arrow edited (beta 7.25): its tail, tip and bend dragged, its width, colour, weight; hidden; only its own entities change; it follows its tower unless placed', () => {
+  for (const v of [{ towerArrow: true }, {}]) {
+    const line = !v.towerArrow, j0 = twr(v), r0 = T.build(SEED_BL, j0), L = r0.report.lock, lk = (o) => ({ ...twr(v), lock: JSON.parse(JSON.stringify(L)), ...o }), a0 = by(r0.report.movable, 'tarr:t1').arrow, tag = line ? 'its line' : 'its arrow';
+    const cases = [{ pins: { 'tarr:t1': { from: [15, -25] } } }, { pins: { 'tarr:t1': { to: [4, -2] } } }, { style: { 'tarr:t1': { color: 3 } } }, { hide: ['tarr:t1'] }, ...(line ? [{ style: { 'tarr:t1': { lw: 50 } } }] : [{ pins: { 'tarr:t1': { bend: -1.2 } } }, { style: { 'tarr:t1': { scale: 0.5 } } }, { styleKind: { towerarrow: { scale: 0.5 } } }])];
+    for (const o of cases) { const r = T.build(SEED_BL, lk(o)); assert.deepEqual(diffItems(r0.text, r0.report, r.text, r.report).filter((x) => x !== '-'), ['tarr:t1'], `${tag}: ${JSON.stringify(o)}: only it changes`); }
+    const pt = a0.pt, r1 = T.build(SEED_BL, lk({ pins: { 'tarr:t1': { from: [15, -25], to: [4, -2], ...(line ? {} : { bend: -1.2 }) } } })), a1 = by(r1.report.movable, 'tarr:t1').arrow;
+    assert.deepEqual(a1.from, [pt[0] + 15, pt[1] - 25], `${tag}: its tail where it was put`); assert.deepEqual(a1.to, [pt[0] + 4, pt[1] - 2], 'its tip where it was put'); assert.deepEqual(a1.set, { from: true, to: true, bend: !line });
+    if (line) { const p = gAll(entsFor(r1, 'tarr:t1')[0], 10), q = gAll(entsFor(r1, 'tarr:t1')[0], 20); near(p[1], pt[0] + 15, 1e-6, 'its tail'); near(Math.hypot(p[0] - pt[0] - 4, q[0] - pt[1] + 2), 0.9, 1e-6, 'from 0.9 m out of its tip'); }
+    else {
+      assert.equal(a1.bend, -1.2); const S = solids(r1, 'tarr:t1'), first = pts4(S[0]), head = pts4(S[24]), tail = [(first[0][0] + first[1][0]) / 2, (first[0][1] + first[1][1]) / 2];
+      near(Math.hypot(tail[0] - pt[0] - 15, tail[1] - pt[1] + 25), 0, 1e-4, 'its shaft from its tail'); const d = Math.hypot(head[0][0] - pt[0] - 4, head[0][1] - pt[1] + 2); assert.ok(d > 0.9 && d < 1.2, `its head's tip 1.1 m (along its curve) short of its tip: ${d}`);
+      const C = [(a1.from[0] + a1.to[0]) / 2 + (a1.to[1] - a1.from[1]) * 1.2, (a1.from[1] + a1.to[1]) / 2 - (a1.to[0] - a1.from[0]) * 1.2], mid = a1.path[10]; // (bend −1.2: C to the right of its tail → tip)
+      near(mid[0], 0.25 * a1.from[0] + 0.5 * C[0] + 0.25 * a1.to[0], 2e-3, 'its curve through C (E)'); near(mid[1], 0.25 * a1.from[1] + 0.5 * C[1] + 0.25 * a1.to[1], 2e-3, '(N)');
+      const w = (r) => { const q = pts4(solids(r, 'tarr:t1')[0]); return Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]); }, rW = T.build(SEED_BL, lk({ style: { 'tarr:t1': { scale: 0.5 } } }));
+      near(w(r0), 0.3, 1e-6, 'its tail 0.3 m wide'); near(w(rW), 0.15, 1e-6, 'thinner: half as wide'); assert.deepEqual(by(rW.report.movable, 'tarr:t1').arrow.from, a0.from, 'where it was');
+    }
+    // coloured; hidden on its own, or with its tower; its tower's colour as 7.24 drew it, unless its own
+    const col = (r) => solids(r, 'tarr:t1').concat(entsFor(r, 'tarr:t1').filter((e) => e.type === 'LWPOLYLINE')).map((e) => g1(e, 62)), r2 = T.build(SEED_BL, lk({ style: { 'tarr:t1': { color: 3 } } })); assert.ok(col(r2).every((c) => c === '3'), `${tag}: its colour`);
+    const r3 = T.build(SEED_BL, lk({ style: { 'site:t1': { color: 1 } } })), r4 = T.build(SEED_BL, lk({ style: { 'site:t1': { color: 1 }, 'tarr:t1': { color: 3 } } })); assert.ok(col(r3).every((c) => c === '1'), 'its tower\'s colour'); assert.ok(col(r4).every((c) => c === '3'), 'its own');
+    const r5 = T.build(SEED_BL, lk({ hide: ['tarr:t1'] })), r6 = T.build(SEED_BL, lk({ hide: ['site:t1'] })); for (const r of [r5, r6]) { const m = by(r.report.movable, 'tarr:t1'); assert.equal(m.hidden, true); assert.equal(m.handles.length, 0); }
+    assert.ok(by(r5.report.movable, 'site:t1').handles.length > 0, 'its tower stays'); if (line) { const r7 = T.build(SEED_BL, lk({ style: { 'tarr:t1': { lw: 50 } } })); assert.equal(g1(entsFor(r7, 'tarr:t1')[0], 370), '50', 'its weight'); }
+    // Back to automatic (its pins and styles gone): as the plan draws it
+    assert.equal(T.build(SEED_BL, lk({ pins: {}, style: {} })).text, T.build(SEED_BL, lk({})).text);
+    // its tower moved by hand: its tail by the tower (where the plan starts it), its tip at its point; its tail placed by hand stays where it was put
+    const mvT = { 'site:t1': { at: [10, -70] } }, r8 = T.build(SEED_BL, lk({ pins: mvT })), a8 = by(r8.report.movable, 'tarr:t1').arrow;
+    assert.notDeepEqual(a8.from, a0.from, `${tag}: its tail with its tower`); assert.deepEqual(a8.from, a8.auto.from); assert.deepEqual(a8.to, pt, 'its tip at its point');
+    const r9 = T.build(SEED_BL, lk({ pins: { ...mvT, 'tarr:t1': { from: [15, -25] } } })); assert.deepEqual(by(r9.report.movable, 'tarr:t1').arrow.from, [pt[0] + 15, pt[1] - 25], 'placed by hand: where it was put');
+    // the places kept (job.lock): a plan built with the lock of a build with its arrow edited is that build
+    const o = { pins: { 'tarr:t1': { from: [15, -25], ...(line ? {} : { bend: 0.9 }) } }, style: { 'tarr:t1': { color: 2, ...(line ? { lw: 35 } : { scale: 0.6 }) } } }, rA = T.build(SEED_BL, { ...twr(v), ...o }), rB = T.build(SEED_BL, { ...twr(v), ...o, lock: rA.report.lock });
+    assert.equal(rB.text, rA.text, `${tag}: kept`);
+  }
+});
+
+test('a tower\'s arrow with Automatic Off (planEdit, beta 7.25): its tail, tip, bend, width, colour, weight, its tower\'s colour, size and turn drawn at once exactly as the plan made with them draws them', () => {
+  const items = (pl, M) => { const out = new Map(), IT = pl.items, SB = pl.subs, P = pl.pts;
+    for (let k = 0; k < IT.length / 4; k++) { const kind = IT[4 * k], ix = IT[4 * k + 1], ow = pl.own[k], id = ow >= 0 && M[ow] ? M[ow].id : '-'; let x;
+      if (kind <= 2) { const st = pl.styles[ix], subs = []; for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const pts = []; for (let m = 0; m < SB[3 * q + 1]; m++) pts.push([P[2 * (SB[3 * q] + m)], P[2 * (SB[3 * q] + m) + 1]]); subs.push({ pts, cl: SB[3 * q + 2] }); } x = { kind, st: [st.c, st.w != null ? +st.w.toFixed(5) : null, st.cap, st.join, JSON.stringify(st.dash)], subs }; }
+      else if (kind === 3) { const t = pl.texts[ix]; x = { kind, s: t.s, f: t.f, c: t.c, m: t.m }; } else { const im = pl.images[ix]; x = { kind, s: im.name, m: im.m }; }
+      if (id === '-' && kind === 3 && /^ROADS: /.test(x.s)) continue; (out.get(id) || out.set(id, []).get(id)).push(x); }
+    return out; };
+  const nr = (a, b) => Math.abs(a - b) <= 0.011, same = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => nr(q[0], y.subs[i].pts[j][0]) && nr(q[1], y.subs[i].pts[j][1])));
+    return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
+  const CLW = [5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211], lwSnap = (v) => CLW.reduce((b, w) => (Math.abs(w - v) < Math.abs(b - v) ? w : b), CLW[0]);
+  let exact = 0; const why = {};
+  for (const [sn, S] of [['blocks', SEED_BL], ['kit', SEED_KIT]]) for (const v of [{ towerArrow: true }, {}, { towerArrow: true, siteName: 'on' }]) for (const pre of [{}, { from: [12, -30], bend: -0.4 }, { to: [2, 3] }]) {
+    const line = !v.towerArrow, bp = Object.keys(pre).length ? { 'tarr:t1': pre } : null, jb = () => ({ ...twr(v), ...(bp ? { pins: JSON.parse(JSON.stringify(bp)) } : {}) }), lock = T.build(S, jb()).report.lock;
+    const R0 = T.build(S, { ...jb(), lock, prevEd: true }), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box), ia = M.findIndex((m) => m.id === 'tarr:t1'), is = M.findIndex((m) => m.id === 'site:t1');
+    const P = (o) => ({ 'tarr:t1': { ...pre, ...o } }), A = (o) => ({ arw: { from: pre.from || null, to: pre.to || null, bend: pre.bend != null ? pre.bend : null, ...o } });
+    const E = [[[{ i: ia, ...A({ from: [15, -25] }) }], { pins: P({ from: [15, -25] }) }], [[{ i: ia, ...A({ to: [4, -2] }) }], { pins: P({ to: [4, -2] }) }], [[{ i: ia, arw: { from: null, to: null, bend: null } }], { pins: {} }],
+      [[{ i: ia, col: PDF.peColor(3) }], { style: { 'tarr:t1': { color: 3 } } }], [[{ i: is, col: PDF.peColor(1) }], { style: { 'site:t1': { color: 1 } } }], [[{ i: is, sc: 1.5 }], { style: { 'site:t1': { scale: 1.5 } } }], [[{ i: is, rot: 30 }], { pins: { ...(bp || {}), 'site:t1': { rot: 30 } } }],
+      ...(line ? [[[{ i: ia, lw: PDF.peLw(lwSnap(50), pl.K || 1) }], { style: { 'tarr:t1': { lw: 50 } } }], [[{ i: ia, ...A({ to: [4, -2] }) }, { i: is, rot: 30 }], { pins: { ...P({ to: [4, -2] }), 'site:t1': { rot: 30 } } }]]
+        : [[[{ i: ia, ...A({ bend: 1.2 }) }], { pins: P({ bend: 1.2 }) }], [[{ i: ia, ...A({ bend: -0.5 }) }], { pins: P({ bend: -0.5 }) }], [[{ i: ia, sc: 0.5 }], { style: { 'tarr:t1': { scale: 0.5 } } }], [[{ i: ia, ...A({ from: [8, -40], bend: 0 }), sc: 0.6, col: PDF.peColor(5) }], { pins: P({ from: [8, -40], bend: 0 }), style: { 'tarr:t1': { scale: 0.6, color: 5 } } }]])];
+    for (const [es, ch] of E) {
+      const res = PDF.planEdit(pl, M, { items: es, order: [] }, { sheets }), tag = `${sn} ${JSON.stringify(v)} ${JSON.stringify(pre)} ${JSON.stringify(es.map((e) => ({ ...e, i: M[e.i].id })))}`;
+      if (res.why) { why[res.why] = (why[res.why] || 0) + 1; continue; }
+      const pins = ch.pins ? ch.pins : bp || undefined, R1 = T.build(S, { ...twr(v), lock, prevEd: true, ...(pins && Object.keys(pins).length ? { pins } : {}), ...(ch.style ? { style: ch.style } : {}) }), pn = PDF.planList(R1.text, R1.report), M1 = R1.report.movable, X = items(res.L, M), Y = items(pn, M1);
+      for (const id of new Set([...X.keys(), ...Y.keys()])) { const x = X.get(id) || [], y = Y.get(id) || []; assert.ok(x.length === y.length && x.every((q, k) => same(q, y[k])), `${tag}: drawn at once: ${id} as the plan draws it`); }
+      for (const x of M1) { const j = M.findIndex((q) => q.id === x.id), b = res.mv[j] ? { ...M[j], ...res.mv[j] }.box : M[j].box; if (!x.hidden) assert.ok(Math.hypot(x.box[0] - b[0], x.box[1] - b[1]) < 0.02, `${tag}: ${x.id}'s box`); }
+      const a1 = by(M1, 'tarr:t1').arrow, a2 = { ...M[ia], ...(res.mv[ia] || {}) }.arrow; for (const k of ['from', 'to']) near(Math.hypot(a1[k][0] - a2[k][0], a1[k][1] - a2[k][1]), 0, 0.011, `${tag}: its ${k}`); assert.deepEqual(a2.set, a1.set, `${tag}: what is placed`); near(a2.bend, a1.bend, 1e-4, `${tag}: its bend`);
+      exact++;
+    }
+  }
+  console.log(`  ${exact} edits of a tower's arrow drawn at once, each the plan's; made: ${JSON.stringify(why)}`);
+  assert.ok(exact >= 100 && Object.values(why).reduce((a, x) => a + x, 0) <= 4, 'nearly every one drawn at once');
+});
