@@ -2272,7 +2272,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <!-- (beta 7.12, Drawing edit) the tray of Add photo (the camera, the gallery) and of More, over the plan by the row -->
     <div class="drwicopop" id="drawIcoPop" role="group" aria-label="Drawing tools" hidden></div>
     <!-- (beta 7.24, RTA strategy) the plan shown, with Plan style › Hard to acquire RTA on: the RTA plan or the proposed poles plan -->
-    <div class="drwplansw" id="drawPlanSw" role="radiogroup" aria-label="The plan shown" hidden><button type="button" role="radio" data-v="a" aria-checked="true">RTA plan</button><button type="button" role="radio" data-v="b" aria-checked="false">Proposed poles</button></div>
+    <div class="drwplansw" id="drawPlanSw" role="radiogroup" aria-label="The plan shown" hidden><button type="button" role="radio" data-v="a" aria-checked="true">RTA plan</button><button type="button" role="radio" data-v="b" aria-checked="false">Proposed poles</button><button type="button" role="radio" data-v="m" aria-checked="false" title="Merged: their poles and the proposed poles on one plan">Merged</button></div>
     <p class="drwtest" id="drawTestBan" role="status" hidden>Testing template: not published</p><!-- (stage 11, templates) while this admin phone uses a testing template -->
     <!-- (beta 7.22, automatic) Automatic Off said plainly on the plan; while the values (lengths, tables, BOQ) wait for the plan made with the survey's change: Update now -->
     <p class="drwauto" id="drawAuto" role="status" aria-live="polite" hidden><svg class="dpi" aria-hidden="true"><use href="#ce-autooff"/></svg><span>Automatic: Off</span><button type="button" data-a="upd" hidden>Update now</button></p>
@@ -2818,7 +2818,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       </div>
       <!-- (beta 7.24, RTA strategy) Plan style › Hard to acquire RTA on: both plans made; in one PDF (the RTA plan first) or each in its own (and its AutoCAD file in its own folder) -->
       <div class="xmake" id="dxfPlansRow" hidden><span class="k" id="dxfPlansL">Both plans (hard to acquire RTA)</span>
-        <div class="xmakeseg" id="dxfPlans" role="radiogroup" aria-labelledby="dxfPlansL"><button type="button" class="chip" role="radio" data-v="one" aria-checked="true">One PDF, RTA plan first</button><button type="button" class="chip" role="radio" data-v="two" aria-checked="false" tabindex="-1">Each plan its own PDF</button></div>
+        <div class="xmakeseg" id="dxfPlans" role="radiogroup" aria-labelledby="dxfPlansL"><button type="button" class="chip" role="radio" data-v="one" aria-checked="true">One PDF, RTA plan first</button><button type="button" class="chip" role="radio" data-v="two" aria-checked="false" tabindex="-1">Each plan its own PDF</button><button type="button" class="chip" role="radio" data-v="merged" aria-checked="false" tabindex="-1">Merged plan only</button></div>
+        <!-- (beta 7.24, RTA strategy) the merged plan (the owner, 2 Dec: "a 3rd plan that merge electrical/other telco attachment and this propose poles on the same pdf"): alone (above) or with the two plans -->
+        <label class="swrow" for="dxfPlansM" id="dxfPlansMRow"><span class="t"><b>Also the merged plan</b><small>Their poles and the proposed poles on one plan, the cable drawn once</small></span><span class="swi"><input type="checkbox" id="dxfPlansM"><i aria-hidden="true"></i></span></label>
         <p class="xonehint" id="dxfPlansHint"></p>
       </div>
       <details class="xmore"><summary>More options</summary><div class="opts">
