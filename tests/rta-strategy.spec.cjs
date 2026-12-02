@@ -62,9 +62,9 @@ const LINKS = LON.slice(1).map((_, i) => [`p${i + 1}`, `p${i + 2}`, 'F12']);
 
 /** The app with the made-up project (meta: more of its meta, exp: of S.exp) and the made-up template; each plan built kept (its job and DXF), each ZIP's and Excel's parts kept. */
 async function open(o) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ ...((o || {}).desk ? { viewport: { width: 1280, height: 900 } } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: 'block' }); // ((beta 7.26) o.desk: a laptop, a mouse)
   await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-  const page = await ctx.newPage(), errors = [];
+  const page = await ctx.newPage(), errors = []; page.__touch = !(o || {}).desk;
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + 'manifest.json');
   await page.evaluate(async ({ RECS, NAME, USER, LINKS, o }) => {
@@ -374,6 +374,48 @@ test('(beta 7.26, RTA plans editable) R2, R3: a proposed pole\'s details (size, 
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
+
+/** (beta 7.26) A drag on the Drawing as a person makes it: a laptop's mouse (down, moves, up), or a phone's finger (touch events, as the other drag specs send them). */
+async function dragBy(page, x, y, dx, dy) {
+  if (!page.__touch) { await page.mouse.move(x, y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(x + dx * k / 12, y + dy * k / 12); await page.waitForTimeout(16); } await page.mouse.up(); return; }
+  const c = await page.context().newCDPSession(page);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let k = 1; k <= 12; k++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * k / 12, y: y + dy * k / 12 }] }); await page.waitForTimeout(16); }
+  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await c.detach();
+}
+
+for (const dev of ['laptop', 'phone']) {
+  test(`(beta 7.26, RTA plans editable) ${dev}: a proposed pole dragged on the merged plan and on the proposed poles plan (Edit): placed by hand on its pole's record, one Undo step, the exports draw it there`, async () => {
+    const { ctx, page, errors } = await open({ desk: dev === 'laptop', meta: { rtaHard: { on: true, d: 1, tel: [] } }, exp: { rtaPlans: 'two', rtaMerge: true, dxfPdf: false } });
+    const tap = (x, y) => (page.__touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    try {
+      await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
+      const rec = (id) => page.evaluate((id) => window.__polecam.points.find((p) => p.id === id).rtaPP || null, id);
+      for (const [k, id] of [['m', 'p2'], ['b', 'p4']]) {
+        await page.evaluate((k) => window.__polecam.rta.show(k), k); await page.waitForTimeout(1200); if (k === 'm') await editOn(page);
+        assert.equal(await page.evaluate(() => window.__polecam.drwMode().mode), 'edit');
+        await page.waitForFunction((id) => { const M = window.__polecam.drwMv(); return !!M && M.items.some((x) => x.id === `pole:${id}~PP`); }, id, { timeout: 60000 });
+        const q = await page.evaluate((id) => window.__polecam.drwPt(`${id}~PP`), id); let ok = false;
+        for (let n = 0; n < 6 && !ok; n++) { await tap(q[0], q[1]); await page.waitForTimeout(360); ok = (await page.evaluate(() => window.__polecam.drwMv().sels.join())) === `pole:${id}~PP`; } // (a tap selects it, again the next item under it)
+        assert.ok(ok, `${k}: its proposed pole selected`);
+        const u0 = (await page.evaluate(() => window.__polecam.drwMv().undo)).length;
+        await dragBy(page, q[0], q[1], 0, -40);
+        let at = null; for (let n = 0; n < 60 && !at; n++) { await page.waitForTimeout(100); at = (await rec(id) || {}).at || null; }
+        assert.ok(Array.isArray(at) && at.length === 2, `${k}: dragged: its place by hand on ${id}'s record (${JSON.stringify(await rec(id))})`);
+        const u1 = await page.evaluate(() => window.__polecam.drwMv().undo); assert.equal(u1.length, u0 + 1, `${k}: one Undo step: ${JSON.stringify(u1)}`); assert.equal(u1[u1.length - 1], 'proposed pole moved');
+        const P0 = await page.evaluate((id) => window.__polecam.points.find((p) => p.id === id), id); assert.ok(at[0] > P0.lat, `${k}: up the screen: north of its pole`);
+        const D = await page.evaluate((id) => window.__polecam.rta.drawn().find((x) => x.id === `${id}~PP`), id), U = utm(at[0], at[1]); assert.ok(Math.hypot(D.xy[0] - U[0], D.xy[1] - U[1]) < 0.05, `${k}: drawn where it was let go`);
+      }
+      // the exports: each plan draws it there; Undo takes the last one back (its record as before)
+      const r = await exportGo(page, 'doDxf'), J = Object.fromEntries(r.exp.map((x) => [x.job.values.PROJECT_TYPE, x.job])), A2 = (await rec('p2')).at, A4 = (await rec('p4')).at;
+      for (const [plan, id, at] of [['MERGED PLAN', 'p2', A2], ['PROPOSED POLES PLAN', 'p2', A2], ['PROPOSED POLES PLAN', 'p4', A4], ['MERGED PLAN', 'p4', A4]]) { const w = J[plan].pts.find((p) => p.id === `${id}~PP`), U = utm(at[0], at[1]); assert.ok(Math.hypot(w.E - U[0], w.N - U[1]) < 0.05, `${plan}: ${id}'s proposed pole where it was let go`); }
+      await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500); await page.evaluate(() => window.__polecam.rta.show('b')); await page.waitForTimeout(1200);
+      await page.evaluate(() => document.getElementById('drawUndo').click()); await page.waitForTimeout(1500);
+      assert.equal(await rec('p4'), null, 'Undo: its place by hand taken back'); assert.ok(Array.isArray((await rec('p2')).at), 'the other one kept');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+}
 
 test('Byte for byte without the choice: the plan\'s DXF and the Excel BOQ as before (never set; set, the proposed poles plan shown, then taken off)', async () => {
   const { ctx, page, errors } = await open();
