@@ -4,6 +4,33 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.25 / 2.45.27 (on beta 7.24 / 2.45.26)
+
+What changed:
+
+- **Team setup: the emailed code again.** The owner: "revert back to use code.. the googlesheet owner does not allow
+  console.cloud.google.com option. it is more ok". Sign in with Google is taken out (the button, the "Waiting for Google" box, the Admin
+  Client ID field, `vendor/signin/signin.html` and its `SHELL` entry, the `gsignin` / `gcheck` requests); the email is confirmed with the
+  emailed code as before 7.24. Kept: the Coordinator and Field partner links, the first user as Coordinator, the admin replacing a
+  coordinator, coordinators managing their team's features. Sheet script v2.43.8 unchanged (its Client ID row is unused). Files: `app.js`,
+  `index.html`, `sw.js`, `tutorial.js`, `README.md`.
+- **The tower's arrow is a part of its own on the Drawing.** The owner: "add a way to allow user to edit this arrow as well. sometimes it
+  blocks data and cannot be edit..". Item `tarr:<siteId>` (kind towerarrow), kept as `mvPin['tarr:<id>'] = { from, to, bend }`: its tail,
+  tip and bend handles, Width (0.2–5×), colour, Hide, Back to automatic; the tail follows the tower; edited with Automatic Off too
+  (`planEdit`). Its own draw order now (it no longer moves with the tower's front / back). Files: `app.js`, `dxftpl.js`, `dxfpdf.js`.
+
+Run before the push (on the joined tree): `drawing-parts.test` / `.spec`, `drawing-auto.test` / `.spec`, `drawing-fast.test` / `.spec`,
+`drawing-hide.spec`, `drawing-share.spec`, `team-setup.spec`, `user-permissions.spec`, `tutorial-search.test`: 89 of 89 pass. Unedited plans
+byte for byte as 7.24 (132 cases, the arrow part's own check).
+
+Still to run (with what 7.19–7.24 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` (the code path again); `find-setting.spec.cjs` (Settings rows
+   without the Client ID); every drawing spec and the plan-kit / template-look checks (the tower's arrow in its own item).
+
+Changed by design: the tower's arrow keeps its own draw order.
+
 ## Beta 7.24 / 2.45.26 (on beta 7.23 / 2.45.25)
 
 What changed (shown to the owner as a demo first; "push to beta for my testing"):
