@@ -17,6 +17,10 @@
    - Juan's team page (a coordinator): Pedro asks to join his team: Accept; his company's users with a chip per feature; Plan drawing for
      Pedro: written to the sheet (Set by Juan); Pedro's phone follows at its next sync. The admin's "Coordinators may give" without Plan drawing:
      Pedro's Yes counts as No at his next sync. His own Field partner link.
+   - (beta 7.26, team and QR) With the admin's switch off (as the owner had it), Juan opens Pedro's features from the icon in his row (My
+     field partners) and leaves him KMZ export only: Pedro's phone (Settings → Team → Refresh) follows: 🔒, "ask your coordinator"; Juan, with
+     no row, keeps every feature; the admin's cap greys Plan drawing; the switch on: the same row. The QR screen of a link copies it and shows it
+     bigger. Settings → the Scan QR icon on a new phone: a Field partner link's QR code read from a picture joins as the link does; a text: Copy.
    - The admin replaces the coordinator (Administration → Replace): Pedro is the coordinator, Juan a field partner in his team.
    - A Client ID typed in the sheet's Settings (v2.43.8's row) changes nothing: the emailed code; the app never asks the sheet for Google's
      sign-in (no gs=1 read, no gcheck).
@@ -75,7 +79,7 @@ after(async () => { for (const p of [admin, juan, pedro]) if (p) await p.ctx.clo
  *  stand-in; every other host refused. The website's address (for the links) is a made-up https one. */
 async function open(o) {
   o = o || {};
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.addInitScript(() => { window.POLECAM_SITE = 'https://demo-site.example/polecam/'; });
   await ctx.route('**/*', async (r) => {
     const u = r.request().url(); if (u.startsWith(base)) return r.continue();
@@ -167,6 +171,15 @@ test('the admin phone: the list, a Coordinator link and a Field partner link of 
   assert.equal(qr.title, `Coordinator link · ${CO_A}`); assert.match(qr.text, /chooses Coordinator \(approved at once\) or Field partner/);
   assert.match(coordLink, /^https:\/\/demo-site\.example\/polecam\/#i=DEMO-TEAM-SETUP-SHEET-0001\.[A-Z0-9]{14}\./, coordLink);
   await shot(page, 'team-setup-1a-coordinator-link.png');
+  // (beta 7.26) Copy the link, Bigger QR code
+  assert.equal(await page.evaluate(() => document.getElementById('qrMore').hidden), false);
+  await page.click('#qrCopyBtn'); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), coordLink, 'the link copied');
+  const w0 = await page.evaluate(() => document.querySelector('#qrImg svg').getBoundingClientRect().width);
+  await page.click('#qrBigBtn'); await page.waitForTimeout(200);
+  const big = await page.evaluate(() => ({ big: document.getElementById('qrShow').classList.contains('big'), pressed: document.getElementById('qrBigBtn').getAttribute('aria-pressed'), w: document.querySelector('#qrImg svg').getBoundingClientRect().width, sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }));
+  assert.equal(big.big, true); assert.equal(big.pressed, 'true'); assert.ok(big.w > w0 + 20 && !big.sideways, JSON.stringify({ w0, ...big }));
+  await shot(page, 'team-and-qr-3-link-qr-code.png');
   await closeAll(page); await openAdmin(page); await section(page, 'admTeamBox'); await page.click('#admTeamLoad'); await until(page, () => !document.getElementById('admTeamCos').hidden, null, 20);
   await page.click(`#admTeamCos [data-co="${CO_A}"] [data-lk="fp"]`);
   await until(page, (c) => !document.getElementById('qrShow').hidden && /Field partner link/.test(document.getElementById('qrTitle').textContent) && !!window.__polecam.lastQrLink && window.__polecam.lastQrLink !== c, coordLink, 20); // (the screen opens at the tap: the link once the sheet made it)
@@ -235,52 +248,85 @@ test('Pedro opens the Field partner link: no choice; his emailed code: a field p
   assert.deepEqual(errors, []);
 });
 
-test('Juan, the coordinator: his company\'s users and their features; within what the admin allows; Pedro\'s phone follows', async () => {
+test('Juan, the coordinator, with the admin\'s switch off: Pedro\'s features from the icon in his row apply on Pedro\'s phone; the admin\'s cap; the switch on', async () => {
   assert.ok(juan && pedro);
-  setSetting('User permissions', 'Yes');
+  assert.notEqual(setting('User permissions'), 'Yes', 'the admin\'s switch off (blank), as the owner had it');
   const { page, errors } = juan;
   await openTeam(page);
   // Pedro (the Field partner link) asks to join the team of the company's coordinator: Juan accepts
   await until(page, () => !!document.querySelector('#tmMemList [data-accept="pedro@demo-contractor.example"]'), null, 20);
   await page.click(`#tmMemList [data-accept="${PEDRO.email}"]`);
   await until(page, () => { const t = window.__polecam.team(); return !!(t.snap && t.snap.members.some((m) => m.email === 'pedro@demo-contractor.example' && m.status === 'in')); }, null, 20);
-  await until(page, () => !document.getElementById('tmPermBox').hidden && !!document.querySelector(`#tmPermList [data-e="pedro@demo-contractor.example"]`), null, 20);
-  const card = (e) => page.evaluate((x) => { const c = document.querySelector(`#tmPermList [data-e="${x}"]`); return c ? { line: c.querySelector('small').textContent, on: [...c.querySelectorAll('[data-tpf]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.tpf), off: [...c.querySelectorAll('[data-tpf]:disabled')].map((b) => b.dataset.tpf), n: c.querySelectorAll('[data-tpf]').length } : null; }, e);
-  const c0 = await card(PEDRO.email);
-  assert.deepEqual({ on: c0.on, off: c0.off, n: c0.n }, { on: ['kmz'], off: [], n: 6 }, JSON.stringify(c0));
-  assert.match(c0.line, /^Field Partner/);
-  assert.equal(await page.evaluate(() => !!document.querySelector('#tmPermList [data-e="juan@demo-contractor.example"]')), false, 'not his own row');
-  assert.match(await page.textContent('#tmPermInfo'), /^Each phone follows what you set here at its next sync\. Survey is always allowed\.$/);
-  await page.click(`#tmPermList [data-e="${PEDRO.email}"] [data-tpf="plan"]`);
-  await until(page, () => { const c = document.querySelector('#tmPermList [data-e="pedro@demo-contractor.example"] [data-tpf="plan"]'); return c && c.getAttribute('aria-pressed') === 'true'; }, null, 20);
-  const P = permRow(PEDRO.email);
-  assert.equal(P['Plan drawing'], 'Yes'); assert.equal(P['KMZ export'], 'Yes'); assert.equal(P['Other exports'], 'No'); assert.equal(P['Set by'], JUAN.email); assert.equal(P.Company, CO_A);
-  if (SHOTS) { await page.evaluate(() => document.getElementById('tmPermBox').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); await shot(page, 'team-setup-4-coordinator-features.png'); }
-  assert.equal(await sideways(page), false);
-  // Pedro's phone at its next sync
-  await pedro.page.evaluate(() => window.__polecam.cloudSync(true)); await pedro.page.waitForTimeout(600);
+  // (beta 7.26) his row: the features icon beside Remove; My team's features holds the company's other users (none: hidden)
+  await until(page, () => !!document.querySelector('#tmMemList [data-feat="pedro@demo-contractor.example"]'), null, 20);
+  const row = await page.evaluate(() => { const b = document.querySelector('#tmMemList [data-feat]'), r = b.closest('.tmrow'), rm = r.querySelector('[data-remove]');
+    return { label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded'), beside: b.nextElementSibling === rm, box: document.getElementById('tmPermBox').hidden, panel: !!document.querySelector('#tmMemList .tmfeatbox') }; });
+  assert.deepEqual(row, { label: `Features of ${PEDRO.name}`, exp: 'false', beside: true, box: true, panel: false });
+  await page.click(`#tmMemList [data-feat="${PEDRO.email}"]`);
+  await until(page, () => !!document.querySelector('#tmMemList .tmfeatbox [data-tpf]'), null, 10);
+  const panel = () => page.evaluate(() => { const c = document.querySelector('#tmMemList .tmfeatbox'); return c ? { on: [...c.querySelectorAll('[data-tpf]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.tpf), off: [...c.querySelectorAll('[data-tpf]:disabled')].map((b) => b.dataset.tpf), n: c.querySelectorAll('[data-tpf]').length, info: c.querySelector('.hint').textContent, exp: document.querySelector('#tmMemList [data-feat]').getAttribute('aria-expanded') } : null; });
+  const p0 = await panel();
+  assert.deepEqual({ on: p0.on, off: p0.off, n: p0.n, exp: p0.exp }, { on: ['kmz', 'plan', 'exp', 'cef', 'edit', 'admin'], off: [], n: 6, exp: 'true' }, 'the switch off: nobody set anything, he has every feature (as his phone does)');
+  assert.match(p0.info, /^Each phone of your team follows what you set here at its next sync/);
   let p = await pedro.page.evaluate(() => window.__polecam.perm());
-  assert.equal(p.state.why, 'sheet'); assert.equal(p.ok.plan, true, 'Plan drawing allowed by his coordinator'); assert.equal(p.ok.exp, false);
-  // the admin: Juan's company may not be given Plan drawing
+  assert.equal(p.state.on, false); assert.equal(p.ok.plan, true, 'before: every feature (nothing set, the switch off)');
+  // the owner's case: KMZ export only (each other chip turned off)
+  for (const k of ['plan', 'exp', 'cef', 'edit', 'admin']) {
+    await page.click(`#tmMemList .tmfeatbox [data-tpf="${k}"]`);
+    await until(page, (x) => { const c = document.querySelector(`#tmMemList .tmfeatbox [data-tpf="${x}"]`); return c && c.getAttribute('aria-pressed') === 'false'; }, k, 20);
+  }
+  const P = permRow(PEDRO.email);
+  assert.deepEqual([P['KMZ export'], P['Plan drawing'], P['Other exports'], P['CEF plan'], P['Drawing editing'], P['Team admin']], ['Yes', 'No', 'No', 'No', 'No', 'No']);
+  assert.equal(P['Set by'], JUAN.email); assert.equal(P.Company, CO_A);
+  await page.evaluate(() => document.getElementById('tmMemList').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200);
+  await shot(page, 'team-and-qr-1-field-partner-features.png');
+  assert.equal(await sideways(page), false);
+  for (const [w, h] of [[360, 740], [1280, 900]]) { // a small phone and a laptop: the icon beside Remove, the chips inside the row, nothing sideways
+    await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(300);
+    const lay = await page.evaluate(() => { const b = document.querySelector('#tmMemList [data-feat]'), rm = document.querySelector('#tmMemList [data-remove]'), box = document.querySelector('#tmMemList .tmfeatbox'), L = document.getElementById('tmMemList').getBoundingClientRect(), r = (e) => e.getBoundingClientRect();
+      return { iconIn: r(b).right <= L.right + 1 && r(b).left >= L.left - 1, near: Math.abs(r(b).top - r(rm).top) < 60, chipsIn: [...box.querySelectorAll('.chip')].every((c) => r(c).right <= L.right + 1), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; });
+    assert.deepEqual(lay, { iconIn: true, near: true, chipsIn: true, sideways: false }, `${w} px`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+  // Pedro's phone: Refresh in Settings → Team reads his features too (the owner: "the other features still able to access by the field partners")
+  await openTeam(pedro.page); await pedro.page.click('#tmRefresh'); await pedro.page.waitForTimeout(1500);
+  p = await pedro.page.evaluate(() => window.__polecam.perm());
+  assert.equal(p.state.why, 'team', 'the switch off: he follows his coordinator'); assert.deepEqual(Object.entries(p.ok).filter(([, v]) => v).map(([k]) => k).sort(), ['kmz', 'survey', 'tpl'].sort(), JSON.stringify(p.ok));
+  await closeAll(pedro.page); await pedro.page.evaluate(() => document.getElementById('settingsBtn').click()); await pedro.page.waitForTimeout(400);
+  assert.match(await pedro.page.textContent('#permMe'), /^Your features: Survey, KMZ export\. 🔒 Plan drawing, Other exports, CEF plan, Drawing editing, Team admin: ask your coordinator\.$/);
+  const t0 = (await toasts(pedro.page)).length;
+  await pedro.page.click('#inviteBtn', { force: true }); await pedro.page.waitForTimeout(300);
+  assert.ok((await toasts(pedro.page)).slice(t0).includes('Ask your coordinator to allow Team admin'), 'a locked feature: ask your coordinator');
+  await closeAll(pedro.page);
+  const jp = await page.evaluate(() => window.__polecam.perm());
+  assert.equal(jp.state.why === 'team', false, 'Juan (no row set for him) keeps every feature'); assert.equal(jp.ok.plan, true);
+  // the admin: Juan's company may not be given Plan drawing; Juan gives it back to Pedro: refused there, then within the cap
   const ap = admin.page;
   await openAdmin(ap); await section(ap, 'admTeamBox'); await ap.click('#admTeamLoad');
   await until(ap, () => /coordinator: Juan Dela Cruz · 2 in the Team tab/.test((document.querySelector('#admTeamCos small') || {}).textContent || ''), null, 20); // (read again: Juan the coordinator, Pedro joined)
   await ap.click(`#admTeamCos [data-co="${CO_A}"] [data-cap="plan"]`);
   await until(ap, () => { const b = document.querySelector('#admTeamCos [data-cap="plan"]'); return b && b.getAttribute('aria-pressed') === 'false'; }, null, 20);
   assert.ok(rowsOf('User permissions').some((x) => x.Email === '*' && x.Company === CO_A && x['Plan drawing'] === 'No'), 'the company\'s row "*" in the sheet');
-  if (SHOTS) { await ap.evaluate(() => document.getElementById('admTeamCos').scrollIntoView({ block: 'start' })); await ap.waitForTimeout(200); await shot(ap, 'team-setup-5-admin-companies.png'); }
+  await page.click('#tmRefresh'); await page.waitForTimeout(1200);
+  const p1 = await panel();
+  assert.deepEqual(p1.off, ['plan'], 'Plan drawing: the admin does not allow the company (greyed)'); assert.match(p1.info, /Your admin does not allow your company: Plan drawing\./);
+  await page.click(`#tmMemList .tmfeatbox [data-tpf="exp"]`);
+  await until(page, () => { const c = document.querySelector('#tmMemList .tmfeatbox [data-tpf="exp"]'); return c && c.getAttribute('aria-pressed') === 'true'; }, null, 20);
   await pedro.page.evaluate(() => window.__polecam.cloudSync(true)); await pedro.page.waitForTimeout(600);
   p = await pedro.page.evaluate(() => window.__polecam.perm());
-  assert.equal(p.ok.plan, false, 'the coordinator\'s Yes counts as No once the admin does not allow it');
+  assert.equal(p.ok.exp, true, 'Other exports given back'); assert.equal(p.ok.plan, false);
+  // the admin's switch on: the same row (the sheet's Yes / No as before)
+  setSetting('User permissions', 'Yes');
+  await pedro.page.evaluate(() => window.__polecam.cloudSync(true)); await pedro.page.waitForTimeout(600);
+  p = await pedro.page.evaluate(() => window.__polecam.perm());
+  assert.equal(p.state.why, 'sheet'); assert.equal(p.ok.exp, true); assert.equal(p.ok.plan, false); assert.equal(p.ok.cef, false);
   await page.click('#tmRefresh'); await page.waitForTimeout(1200);
-  const c1 = await card(PEDRO.email);
-  assert.deepEqual(c1.on, ['kmz', 'plan'], 'shown as he set it'); assert.deepEqual(c1.off, [], 'his Plan drawing may still be taken away');
-  assert.match(await page.textContent('#tmPermInfo'), /Your admin does not allow your company: Plan drawing\./);
-  // his own Field partner link: who joins with it is in his team at once
+  assert.match((await panel()).info, /^Each phone follows what you set here at its next sync/);
+  // his own Field partner link: who joins with it is in his team at once; its QR code, the link copied, bigger
   await page.click('#tmInviteFp');
   await until(page, () => !document.getElementById('qrShow').hidden && /Field partner link/.test(document.getElementById('qrTitle').textContent) && /in your team at once/.test(document.getElementById('qrText').textContent), null, 20);
   assert.ok(rowsOf('Invites').some((x) => x['Role (Coordinator / Field partner)'] === `Field partner (team of ${JUAN.email})` && /· key:/.test(x['Made by'])), 'the sheet\'s invite: Field partner (team of Juan)');
-  await shot(page, 'team-setup-4b-coordinator-field-partner-link.png');
+  assert.equal(await page.evaluate(() => document.getElementById('qrMore').hidden), false, 'Copy the link, Bigger QR code');
   await closeAll(page);
   assert.deepEqual(errors, []); assert.deepEqual(pedro.errors, []); assert.deepEqual(admin.errors, []);
 });
@@ -303,6 +349,48 @@ test('the admin replaces the coordinator (Administration → Replace): Pedro is 
   await until(juan.page, () => { const t = window.__polecam.team(); return !!(t.snap && t.snap.me && t.snap.me.role === 'Field Partner'); }, null, 20);
   assert.equal(await juan.page.evaluate(() => document.getElementById('tmPermBox').hidden), true, 'no longer a coordinator: no features to set');
   assert.deepEqual(admin.errors, []); assert.deepEqual(juan.errors, []);
+});
+
+test('Settings → the Scan QR icon (anyone, a new phone): a Field partner link\'s QR code read from a picture joins as the link does; other text: Copy', async () => {
+  assert.ok(fpLink);
+  const rosa = await open({ state: null });
+  try {
+    const { page, errors } = rosa;
+    // the QR code of the Field partner link, as a picture (made with the app's own QR maker)
+    const png = Buffer.from(await page.evaluate((t) => { const q = window.qrcode(0, 'L'); q.addData(t); q.make(); const n = q.getModuleCount(), c = 8, m = 4, cv = document.createElement('canvas'); cv.width = cv.height = (n + 2 * m) * c; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * c, (r + m) * c, c, c); return cv.toDataURL('image/png').split(',')[1]; }, fpLink), 'base64');
+    await page.evaluate(() => { const p = document.getElementById('profile'); if (p && !p.hidden) window.history.back(); }); await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(500);
+    const ic = await page.evaluate(() => { const b = document.getElementById('setScanQr'), r = b.getBoundingClientRect(), h = b.closest('header').getBoundingClientRect(); return { label: b.getAttribute('aria-label'), right: Math.round(h.right - r.right), top: r.top >= h.top && r.bottom <= h.bottom + 1, shown: !!(b.offsetWidth && b.offsetHeight) }; });
+    assert.equal(ic.label, 'Scan a QR code'); assert.ok(ic.shown && ic.top && ic.right <= 16, JSON.stringify(ic));
+    await shot(page, 'team-and-qr-2-settings-scan-icon.png');
+    await page.click('#setScanQr'); await until(page, () => !document.getElementById('qrScan').hidden, null, 10);
+    await page.setInputFiles('#qrPickInput', { name: 'field-partner-link.png', mimeType: 'image/png', buffer: png });
+    await answer(page, 'Join'); // (the company list the link names: taken)
+    await until(page, () => !document.getElementById('profile').hidden && !document.getElementById('pfRoleBox').hidden && (window.__polecam.S.joinRole || {}).role === 'fp', null, 30);
+    assert.match(await page.textContent('#pfRoleInfo'), /field partner link: you join as a field partner\./);
+    assert.ok(await page.evaluate(() => window.__polecam.LOG.all().some((x) => x.e === 'qr.any' && x.d.kind === 'team')));
+    // any other text: shown, with Copy
+    await closeAll(page);
+    const txt = await page.evaluate(() => { const q = window.qrcode(0, 'L'); q.addData('DEMO-TEXT 12345'); q.make(); const n = q.getModuleCount(), c = 8, m = 4, cv = document.createElement('canvas'); cv.width = cv.height = (n + 2 * m) * c; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * c, (r + m) * c, c, c); return cv.toDataURL('image/png').split(',')[1]; });
+    await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(400);
+    await page.click('#setScanQr'); await until(page, () => !document.getElementById('qrScan').hidden, null, 10);
+    await page.setInputFiles('#qrPickInput', { name: 'text.png', mimeType: 'image/png', buffer: Buffer.from(txt, 'base64') });
+    await until(page, () => !document.getElementById('askBox').hidden, null, 15);
+    assert.deepEqual(await page.evaluate(() => ({ t: document.getElementById('askTitle').textContent, x: document.getElementById('askText').textContent, b: [...document.querySelectorAll('#askBox .row button')].map((b) => b.textContent) })), { t: 'QR code', x: 'DEMO-TEXT 12345', b: ['Close', 'Copy'] });
+    await answer(page, 'Copy');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'DEMO-TEXT 12345');
+    // an inspector's approval QR code with no completed task on this phone: said (it is recorded on a completed task)
+    const ap = await page.evaluate(() => { const q = window.qrcode(0, 'L'); q.addData('G-eSAA approval:ZGVtbw.ZGVtbw'); q.make(); const n = q.getModuleCount(), c = 8, m = 4, cv = document.createElement('canvas'); cv.width = cv.height = (n + 2 * m) * c; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect((k + m) * c, (r + m) * c, c, c); return cv.toDataURL('image/png').split(',')[1]; });
+    await closeAll(page); await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(400);
+    await page.click('#setScanQr'); await until(page, () => !document.getElementById('qrScan').hidden, null, 10);
+    await page.setInputFiles('#qrPickInput', { name: 'approval.png', mimeType: 'image/png', buffer: Buffer.from(ap, 'base64') });
+    await until(page, () => !document.getElementById('askBox').hidden, null, 15);
+    assert.match(await page.textContent('#askText'), /recorded on a completed task: complete the task first/);
+    await answer(page, 'OK');
+    assert.ok(await page.evaluate(() => window.__polecam.LOG.all().some((x) => x.e === 'qr.any' && x.d.kind === 'approval')));
+    assert.deepEqual(errors, []);
+  } finally { await rosa.ctx.close(); }
 });
 
 test('a Client ID typed in the sheet\'s Settings changes nothing: the emailed code; the app never asks the sheet for Google\'s sign-in', async () => {
