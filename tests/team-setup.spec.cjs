@@ -110,8 +110,8 @@ async function open(o) {
 }
 async function until(page, fn, arg, s) { for (let i = 0; i < (s || 30) * 5; i++) { if (await page.evaluate(fn, arg)) return; await page.waitForTimeout(200); } throw new Error(`not so after ${s || 30} s: ${fn}`); }
 const closeAll = async (page) => { for (let i = 0; i < 8; i++) { if (!(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length))) return; await page.goBack(); await page.waitForTimeout(400); } };
-async function answer(page, label) {
-  await until(page, () => !document.getElementById('askBox').hidden, null, 15);
+async function answer(page, label, s) {
+  await until(page, () => !document.getElementById('askBox').hidden, null, s || 15);
   await page.evaluate((l) => { const b = [...document.querySelectorAll('#askBox .row button')].find((x) => x.textContent.trim() === l) || document.querySelector('#askBox .row button.primary'); b.click(); }, label); await page.waitForTimeout(300);
 }
 const toasts = (page) => page.evaluate(() => window.__toasts.slice());
@@ -486,7 +486,7 @@ test('Settings → the Scan QR icon (anyone, a new phone): a Field partner link\
     await shot(page, 'team-and-qr-2-settings-scan-icon.png');
     await page.click('#setScanQr'); await until(page, () => !document.getElementById('qrScan').hidden, null, 10);
     await page.setInputFiles('#qrPickInput', { name: 'field-partner-link.png', mimeType: 'image/png', buffer: png });
-    await answer(page, 'Join'); // (the company list the link names: taken)
+    await answer(page, 'Join', 45); // (the company list the link names: taken) ((beta 7.28) up to 45 s: the picture's QR code read with jsQR, slow on a busy machine; the full regression's run timed out at 15 s)
     await until(page, () => !document.getElementById('profile').hidden && !document.getElementById('pfRoleBox').hidden && (window.__polecam.S.joinRole || {}).role === 'fp', null, 30);
     assert.match(await page.textContent('#pfRoleInfo'), /field partner link: you join as a field partner\./);
     assert.ok(await page.evaluate(() => window.__polecam.LOG.all().some((x) => x.e === 'qr.any' && x.d.kind === 'team')));
