@@ -29,6 +29,7 @@ const fsp = require('node:fs/promises');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { editOn } = require('./drawing-edit.cjs');
 
 const root = path.resolve(__dirname, '..');
 const C = require(path.join(root, 'core.js'));
@@ -82,7 +83,7 @@ async function open(o) {
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
-    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el })), spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos, seqOf: job.seqOf })), text: out.text }); return out; };
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el, height: p.height, noLL: !!p.noLL })), hide: job.hide || [], style: job.style || {}, spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos, seqOf: job.seqOf })), text: out.text }); return out; };
     const PR = window.PoleReports, xl = PR.buildXlsxParts; window.__xl = []; PR.buildXlsxParts = function (sheets) { window.__xl.push(JSON.parse(JSON.stringify(sheets))); return xl.apply(this, arguments); };
     const PC = window.PoleCore, zp = PC.makeZipParts; window.__zip = []; PC.makeZipParts = function (files) { window.__zip.push(files.map((f) => ({ name: f.name, n: typeof f.data === 'string' ? f.data.length : f.data.length }))); return zp.apply(this, arguments); };
   }, SEED);
@@ -126,7 +127,8 @@ test('Plan style › Hard to acquire RTA: the card (last), off; on: whose poles 
     await page.selectOption('#rhH', '10.6m'); await page.waitForTimeout(400);
     c = await card();
     assert.equal(c.sum, 'On · 3 poles (electric 2, PLDT 1) · 1.5 m beside');
-    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg()), { d: 1.5, tel: ['PLDT'], size: { height: '10.6m' }, pole: {} });
+    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg()), { d: 1.5, tel: ['PLDT'], size: { height: '10.6m' }, pole: {}, ll: true }); // ((beta 7.26) ll: the proposed poles' lat / long shown)
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#rhLL .chip')].map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['Show', 'true'], ['Hide', 'false']], '(beta 7.26) their lat / long: Show');
     assert.equal(await page.evaluate(() => document.getElementById('rhH').options[0].textContent), 'Height: 9.14m (as your proposed poles)');
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('section.sheet:not([hidden]) .body')].some((b) => b.scrollWidth > b.clientWidth + 1)), false, 'nothing sideways');
     assert.deepEqual(errors, []);
@@ -251,7 +253,7 @@ test('Export › Material list: three BOQs (the RTA plan\'s, the proposed poles 
   } finally { await ctx.close(); }
 });
 
-test('The Drawing: the switch (RTA plan / Proposed poles); the proposed poles plan drawn; a proposed pole\'s distance and side; Edit goes back to the RTA plan', async () => {
+test('The Drawing: the switch (RTA plan / Proposed poles / Merged); the proposed poles plan drawn; a proposed pole\'s distance and side (on its pole\'s record); Edit stays on the plan shown', async () => {
   const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: [] } } });
   try {
     await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
@@ -280,17 +282,95 @@ test('The Drawing: the switch (RTA plan / Proposed poles); the proposed poles pl
     await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo button')].find((b) => b.textContent === 'Other side').click()); await page.waitForTimeout(1200);
     B = await page.evaluate(() => window.__polecam.rta.drawn());
     assert.ok(Math.sign(B.find((x) => x.id === 'p2~PP').xy[0] - A.find((x) => x.id === 'p2').xy[0]) === -Math.sign(ahead), 'the other side of its pole');
-    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg().pole), { p2: { d: 1.5, back: true } });
+    assert.deepEqual(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'p2').rtaPP), { d: 1.5, back: true }, '(beta 7.26, RTA plans editable) kept on its pole\'s record');
     // (the merged plan) Merged: their poles and the proposed poles
     await page.tap('#drawPlanSw button[data-v="m"]'); await page.waitForTimeout(1500);
     s = await sw(); assert.equal(s.shown, 'm'); assert.match(s.title, / · merged$/);
     assert.deepEqual((await page.evaluate(() => window.__polecam.rta.drawn())).map((x) => x.id), ['p1', 'p2', 'p2~PP', 'p3', 'p4', 'p4~PP', 'p5', 'p6']);
     await page.waitForFunction(() => { const M = window.__polecam.drwMv(); return !!M && M.items.some((x) => x.id === 'lbl:p4~PP') && M.items.some((x) => x.id === 'lbl:p4'); }, null, { timeout: 60000 });
     assert.deepEqual((await page.evaluate(() => window.__polecam.drwMv().lifted)).filter((x) => /p[24]/.test(x.id)), [], 'their poles\' and the proposed poles\' labels drawn');
-    // Edit: back to the RTA plan
+    // (beta 7.26, RTA plans editable) Edit stays on the plan shown
     await page.evaluate(() => document.getElementById('drawModeEdit').click()); await page.waitForTimeout(1200);
-    s = await sw(); assert.equal(s.shown, 'a'); assert.deepEqual((await page.evaluate(() => window.__polecam.rta.drawn())).map((x) => x.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+    s = await sw(); assert.equal(s.shown, 'm', 'Edit on the merged plan'); assert.equal(await page.evaluate(() => window.__polecam.drwMode().mode), 'edit');
     assert.deepEqual(await page.evaluate(() => window.__polecam.points.map((p) => p.id).join(',')), 'p1,p2,p3,p4,p5,p6');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(beta 7.26, RTA plans editable) R1: each plan its own Drawing edits over the RTA plan\'s; Edit, the exports and the share keep them apart', async () => {
+  const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: [] } }, exp: { rtaPlans: 'two', rtaMerge: true, dxfPdf: false } });
+  try {
+    const edit = (patch) => page.evaluate((patch) => { const P = window.__polecam, S = P.S, n = S.project, m = S.meta[n]; S.meta[n] = { ...m, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, { ...(m[k] || {}), ...v }])) }; P.persist(); }, patch); // (as the Drawing's tools keep an edit)
+    await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
+    // on the RTA plan: a colour of pole 1's number
+    await edit({ mvStyle: { 'num:p1': { color: 3 } } });
+    // the merged plan: Edit stays; its own: pole 3's proposed pole's details hidden, pole 1's number another colour
+    await page.tap('#drawPlanSw button[data-v="m"]'); await page.waitForTimeout(1500);
+    await editOn(page); assert.equal(await page.evaluate(() => window.__polecam.rta.shown()), 'm', 'Edit on the merged plan');
+    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.seen('mvStyle')), { 'num:p1': { color: 3 } }, 'the RTA plan\'s edit shows on it');
+    await edit({ mvHide: { 'lbl:p3~PP': true } });
+    await edit({ mvStyle: { 'num:p1': { color: 5 } } });
+    assert.deepEqual((await page.evaluate(() => window.__polecam.rta.ed())).m.set, { mvStyle: { 'num:p1': { color: 5 } }, mvHide: { 'lbl:p3~PP': true } }, 'kept as the merged plan\'s own (and its grid kept with its places by hand, as the RTA plan\'s)');
+    assert.deepEqual(await page.evaluate(() => [window.__polecam.rta.own('mvStyle'), window.__polecam.rta.own('mvHide')]), [{ 'num:p1': { color: 3 } }, null], 'the RTA plan\'s as they were');
+    const sv = await page.evaluate(() => window.__polecam.rta.saved()); assert.deepEqual([sv.mvStyle, sv.mvHide || null, !!sv.rtaEd], [{ 'num:p1': { color: 3 } }, null, true], 'saved so: the RTA plan\'s and the plans\' own apart');
+    // the proposed poles plan: the RTA plan's edit, none of the merged plan's
+    await page.tap('#drawPlanSw button[data-v="b"]'); await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.__polecam.drwMode().mode), 'edit');
+    assert.deepEqual(await page.evaluate(() => [window.__polecam.rta.seen('mvStyle'), window.__polecam.rta.seen('mvHide')]), [{ 'num:p1': { color: 3 } }, null]);
+    // the exports: each plan with its own
+    const r = await exportGo(page, 'doDxf'), J = Object.fromEntries(r.exp.map((x) => [x.job.values.PROJECT_TYPE, x.job]));
+    assert.deepEqual(J['RTA PLAN'].style['num:p1'], { color: 3 }); assert.deepEqual(J['PROPOSED POLES PLAN'].style['num:p1'], { color: 3 }); assert.deepEqual(J['MERGED PLAN'].style['num:p1'], { color: 5 });
+    assert.deepEqual([J['RTA PLAN'].hide, J['PROPOSED POLES PLAN'].hide, J['MERGED PLAN'].hide], [[], [], ['lbl:p3~PP']]);
+    // the share: the plans' own ride with the Drawing's edits (rtaEd); the RTA plan's stores as they are
+    const D = await page.evaluate(() => window.__polecam.drwShare.pack());
+    assert.deepEqual(D.stores.rtaEd.m.set, { mvStyle: { 'num:p1': { color: 5 } }, mvHide: { 'lbl:p3~PP': true } }); assert.deepEqual(D.stores.mvStyle, { 'num:p1': { color: 3 } }); assert.equal(D.stores.mvHide, undefined);
+    assert.equal((await page.evaluate(() => window.__polecam.shareMeta())).rtaEd, undefined, 'not in the meta shared (in the Drawing\'s)');
+    // Back from the Drawing: the project's own meta again
+    await closeAll(page); assert.equal(await page.evaluate(() => window.__polecam.rta.view()), null);
+    assert.deepEqual(await page.evaluate(() => window.__polecam.rta.seen('mvStyle')), { 'num:p1': { color: 3 } });
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(beta 7.26, RTA plans editable) R2, R3: a proposed pole\'s details (size, lat / long) on its pole\'s record, both plans; Plan style: their lat / long hidden; the switch clear of the drawing shown', async () => {
+  const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: [] } }, exp: { rtaPlans: 'two', rtaMerge: true, dxfPdf: false } });
+  try {
+    await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
+    // R4: the switch under the drawing shown, at 390 px (this phone) and on a laptop
+    const clear = () => page.evaluate(() => { const a = document.getElementById('drawPlanSw').getBoundingClientRect(), L = ['drawPv', 'drawXHid', 'drawLegend'].map((id) => document.getElementById(id)).filter((e) => e && !e.hidden && e.getClientRects().length).map((e) => [e.id, e.getBoundingClientRect()]);
+      return L.filter(([, b]) => b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom).map(([id]) => id).concat(a.left < 0 || a.right > innerWidth ? ['off the screen'] : []); });
+    assert.deepEqual(await clear(), [], 'nothing under the switch (phone)');
+    await page.setViewportSize({ width: 1366, height: 768 }); await page.waitForTimeout(600); assert.deepEqual(await clear(), [], 'nothing under the switch (laptop)'); await page.setViewportSize({ width: 360, height: 740 }); await page.waitForTimeout(600); assert.deepEqual(await clear(), [], 'nothing under the switch (360 px)'); await page.setViewportSize({ width: 390, height: 844 });
+    // R2: the merged plan, pole 4's proposed pole tapped: its height and its lat / long hidden, from the information line
+    await page.tap('#drawPlanSw button[data-v="m"]'); await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__polecam.rta.tap('p4~PP')); await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo select')].map((x) => x.getAttribute('aria-label'))), ['Height of the proposed pole', 'Class of the proposed pole', 'Clamp of the proposed pole']);
+    await page.selectOption('#drawInfo .rhinfo select[aria-label="Height of the proposed pole"]', '10.6m'); await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__polecam.rta.tap('p4~PP')); await page.waitForTimeout(300);
+    await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo button')].find((b) => /^Lat \/ long: shown$/.test(b.textContent)).click()); await page.waitForTimeout(1500);
+    assert.deepEqual(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'p4').rtaPP), { height: '10.6m', ll: false }, 'kept on its pole\'s record');
+    assert.match(await page.textContent('#drawInfo'), /New pole 10\.6m/);
+    // moved on the Drawing (Edit, as a drag: the arrow keys): placed by hand, on its pole's record; Back to its distance
+    await editOn(page); await page.waitForFunction(() => { const M = window.__polecam.drwMv(); return !!M && M.items.some((x) => x.id === 'pole:p2~PP'); }, null, { timeout: 60000 });
+    { const q = await page.evaluate(() => window.__polecam.drwPt('p2~PP')); let ok = false; for (let k = 0; k < 6 && !ok; k++) { await page.mouse.click(q[0], q[1]); await page.waitForTimeout(360); ok = (await page.evaluate(() => window.__polecam.drwMv().sels.join())) === 'pole:p2~PP'; } // (selected first, as a person does: a tap, again for the next item under it)
+      assert.ok(ok, 'its proposed pole selected'); for (let k = 0; k < 3; k++) { await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(60); } await page.waitForTimeout(2500); } // (moved as a drag is: the arrow keys nudge what is selected, a burst one move)
+    const at2 = await page.evaluate(() => (window.__polecam.points.find((p) => p.id === 'p2').rtaPP || {}).at);
+    assert.ok(Array.isArray(at2) && at2.length === 2, `dragged: its place by hand on its pole's record: ${JSON.stringify(at2)}`);
+    await page.evaluate(() => window.__polecam.rta.tap('p2~PP')); await page.waitForTimeout(300); assert.match(await page.textContent('#drawInfo'), /placed by hand/);
+    await page.evaluate(() => [...document.querySelectorAll('#drawInfo .rhinfo button')].find((b) => b.textContent === 'Back to its distance').click()); await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => (window.__polecam.points.find((p) => p.id === 'p2').rtaPP || {}).at), undefined, 'back to its distance');
+    let r = await exportGo(page, 'doDxf'); const row = (j, id) => r.exp[j].job.pts.find((p) => p.id === id);
+    assert.deepEqual([1, 2].map((j) => [row(j, 'p4~PP').height, row(j, 'p4~PP').noLL, row(j, 'p2~PP').height, row(j, 'p2~PP').noLL]), [['10.6m', true, '9.14m', false], ['10.6m', true, '9.14m', false]], 'both plans: its size, its lat / long off; the other one as set');
+    assert.equal(row(0, 'p4').noLL, false, 'their pole keeps its lat / long');
+    const B = await exportGo(page, 'doBoq'); const nb = B.xl[0].find((x) => x.name === 'BOQ proposed poles').rows.map((q) => q.map(cellV)).filter((q) => q[0] === 'New Globe pole').map((q) => [q[1], q[3]]);
+    assert.deepEqual(nb.sort(), [['10.6m 7A', 1], ['9.14m 7A', 3]], 'the BOQ: its own size');
+    // R3: Plan style, the proposed poles' lat / long hidden: all of them, their poles keep theirs
+    await closeAll(page); await page.evaluate(() => document.getElementById('goPlanStyle').click()); await page.waitForTimeout(900);
+    await page.tap('#stHard > summary'); await page.waitForTimeout(400); await page.tap('#rhLL .chip[data-v="0"]'); await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(() => window.__polecam.rta.cfg().ll), false); assert.match(await page.evaluate(() => document.querySelector('#stHard .secsum').textContent), /their lat \/ long hidden$/);
+    r = await exportGo(page, 'doDxf');
+    assert.deepEqual(r.exp.map((x) => x.job.pts.filter((p) => p.noLL).map((p) => p.id)), [[], ['p2~PP', 'p4~PP'], ['p2~PP', 'p4~PP']]);
+    const lat2 = (7.10465).toFixed(6); assert.ok(r.exp[0].text.includes(lat2), 'the RTA plan: the lat / long written');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

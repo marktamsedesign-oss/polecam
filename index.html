@@ -370,7 +370,13 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwplansw button[aria-checked="true"]{background:#1b3a6b;color:#fff}
 #drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:48px}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwplansw{top:40px}
 @media (max-width:699px){#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:88px}.drwplansw button{padding:0 9px}}
-.rhinfo{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}.rhinfo .btn{min-height:28px;padding:0 9px}
+@media (max-width:699px){#drawWrap:has(> #drawPv:not([hidden])) > .drwplansw{top:calc(20px + 30px * var(--fs))}#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwxhid{top:calc(66px + 30px * var(--fs))}.drwplansw{max-width:calc(100% - 20px)}.drwplansw button{padding:0 8px;font-size:calc(11.5px * var(--fs))}} /* ((beta 7.26) a 360 px phone: under the Legend and the drawing shown; the hidden-points chip under it) */
+.rhinfo{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}.rhinfo .btn{min-height:28px;padding:0 9px}.rhinfo select.rhsel{width:auto;min-width:0;max-width:13em;min-height:28px;padding:0 6px;font-size:calc(12px * var(--fs))}.rhinfo .btn[aria-pressed="false"]{opacity:.85}
+/* (beta 7.26, RTA plans editable) the switch under the drawing shown (‹ 1/2 Electric poles · both ›, the chip at the top), never over it (the owner's laptop:
+   "Ele…th" behind the pills); the Automatic Off line and the notes under both */
+#drawWrap:has(> #drawPv:not([hidden])) > .drwplansw{top:calc(20px + 30px * var(--fs))}
+#drawWrap:has(> #drawPv:not([hidden])):has(> #drawPlanSw:not([hidden])) > .drwauto{top:calc(64px + 30px * var(--fs))}
+#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwnote{top:calc(104px + 30px * var(--fs))}
 .rhsz{display:grid;grid-template-columns:1fr;gap:6px}.rhsz select{min-height:36px;width:100%}@media (min-width:700px){.rhsz{grid-template-columns:repeat(3,1fr)}}
 .drwico button.hidb{color:#e8590c}.drwico button.hidb[aria-pressed=true]{background:#e8590c;color:#fff} /* (beta 7.20, Drawing) Show hidden: orange, as the CEF drawing's eye; how many: its badge */
 .drwico button .hidn{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8590c;color:#fff;font:700 10px/15px var(--sans);text-align:center}.drwico button.hidb[aria-pressed=true] .hidn{background:#fff;color:#e8590c}
@@ -2558,6 +2564,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="strow" id="rhOwnRow" data-find="Whose poles"><span class="lbl">Whose poles</span><div class="seg" id="rhOwners" role="group" aria-label="Whose poles get a proposed pole beside them"></div><small class="sthint">Electric poles always. Tap another owner to add its poles; one pole on its own: tap it on the Drawing.</small></div>
         <div class="strow" id="rhDRow" data-find="Distance from their pole"><span class="lbl">Distance from their pole <output id="rhDO"></output></span><div class="seg" id="rhD" role="radiogroup" aria-label="Distance from their pole"><button type="button" class="chip small" data-v="0.5">0.5 m</button><button type="button" class="chip small" data-v="1">1 m</button><button type="button" class="chip small" data-v="1.5">1.5 m</button><button type="button" class="chip small" data-v="2">2 m</button><button type="button" class="chip small" data-v="3">3 m</button></div><small class="sthint">Along the cable, on the same side of the road. One pole's own distance or side: tap it on the Drawing.</small></div>
         <div class="strow" id="rhSzRow" data-find="Size of the proposed poles"><span class="lbl">Size of the proposed poles</span><div class="rhsz"><select id="rhH" aria-label="Height of the proposed poles"></select><select id="rhCls" aria-label="Class of the proposed poles"></select><select id="rhClamp" aria-label="Clamp size on the proposed poles"></select></div></div>
+        <!-- (beta 7.26, RTA plans editable) the owner: "allow to hide the latlong of these new propose poles on this hard to acquire plan additionals" -->
+        <div class="strow" id="rhLLRow" data-find="Proposed poles' lat / long"><span class="lbl">Proposed poles' lat / long</span><div class="seg" id="rhLL" role="radiogroup" aria-label="Proposed poles' lat / long"><button type="button" class="chip small" data-v="1">Show</button><button type="button" class="chip small" data-v="0">Hide</button></div><small class="sthint">On the proposed poles plan and the merged plan; their poles keep theirs. One pole's own: tap it on the Drawing.</small></div>
         <p class="hint" id="rhSay" style="margin:0"></p>
       </div></details>
     </div>

@@ -66,6 +66,9 @@ test('the proposed poles plan from the survey: each target off, its proposed pol
   const M = C.rta.planB(S.recs, S.links, S.fibers, { q3: { d: 1 } }, { idOf: (p) => `pp-${p.id}`, make: (p, at) => ({ id: at.id, project: p.project, element: 'Pole', status: 'Proposed', lat: at.lat, lon: at.lon, rtaOf: p.id, boq: {} }) });
   assert.deepEqual(M.recs[2], { id: 'pp-q3', project: 'DEMO', element: 'Pole', status: 'Proposed', lat: M.pairs[0].lat, lon: M.pairs[0].lon, rtaOf: 'q3', boq: {} });
   assert.deepEqual(M.fibers[1].path, ['q2', 'pp-q3']);
+  // (beta 7.26, RTA plans editable) placed by hand on the Drawing (at): there, its distance from its pole as it is
+  const H = C.rta.planB(S.recs, S.links, S.fibers, new Map([['q3', { d: 1, at: [by.q3.lat + 2 / R0 / rad, by.q3.lon] }]])), h = H.pairs[0];
+  assert.ok(near(h.d, 2, 0.002) && h.at === true && h.short === false, `placed by hand 2 m north: ${JSON.stringify(h)}`); assert.equal(H.recs[2].lat, by.q3.lat + 2 / R0 / rad);
   // no target: the same records, links and RUNs
   const N = C.rta.planB(S.recs, S.links, S.fibers, new Map());
   assert.ok(N.recs.every((r, i) => r === S.recs[i]) && N.links.every((l, i) => l === S.links[i]) && N.fibers.every((f, i) => f === S.fibers[i]));
