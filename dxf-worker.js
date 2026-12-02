@@ -5,11 +5,11 @@
    same drawing code as the PDF), for the Drawing to draw; what is on or near its GEO sheets, their grid left out (the Drawing draws the
    sheets itself); its arrays sent, not copied. plan null (perr: why) when it cannot be made: the report still comes. (beta 7.10, Drawing labels) plan.own:
    each item's index in report.movable (the label, number, pole details or photo it draws), sent too. */
-importScripts('dxftpl.js');
+importScripts('vendor/cef/20_isokit.js', 'dxftpl.js'); // ((beta 7.19, riser detail) the CEF's isometric model first: the riser detail is drawn with it)
 self.onmessage = (ev) => {
   const { id, seed, job, only } = ev.data || {};
   try {
-    const out = self.GeDxfTpl.build(seed, job);
+    const tb = Date.now(), out = self.GeDxfTpl.build(seed, job), bms = Date.now() - tb; // ((beta 7.20, Drawing) how long the plan took to make, for the Drawing's timings)
     if (only === 'plan') {
       let plan = null, perr = '';
       try { // (the plan's photo places come back even when its drawing cannot be made: the Drawing as before then)
@@ -17,7 +17,7 @@ self.onmessage = (ev) => {
         const t0 = Date.now(); plan = self.GeDxfPdf.planList(out.text, out.report);
         if (plan) plan.ms = Date.now() - t0;
       } catch (e) { plan = null; perr = String((e && e.message) || e); }
-      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer] : []);
+      self.postMessage({ id, ok: true, out: { report: out.report, plan, perr, bms } }, plan ? [plan.pts.buffer, plan.subs.buffer, plan.items.buffer, plan.boxes.buffer, plan.own.buffer, ...(plan.lead ? [plan.lead.buffer] : []), ...(plan.et ? [plan.et.buffer] : [])] : []); // ((beta 7.21, fast edits) plan.lead too)
       return;
     }
     self.postMessage({ id, ok: true, out: only === 'report' ? { report: out.report } : out });

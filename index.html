@@ -244,6 +244,8 @@ details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-s
 .keystate{margin:2px 0 4px;font-weight:700;font-size:calc(14px * var(--fs))}
 /* v2.25 tutorial */
 .boq .chips.often{margin-bottom:6px}.boq .chips.often .chip{border-style:dashed}
+.boq .riserdet{margin:10px 0 0}.boq .riserdet summary{cursor:pointer;margin:8px 0 4px;font-size:calc(12.5px * var(--fs))}.boq .riserszs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}.boq .riserszs label{display:flex;flex-direction:column;gap:2px;font-size:calc(11.5px * var(--fs));color:var(--muted,#667)}.boq .riserszs input{width:100%;min-height:36px;box-sizing:border-box} /* (stage 11, riser detail) a riser pole's detail on the plan */
+.boq .riserlbls{display:flex;flex-direction:column;gap:8px}.boq .riserlbls>label{display:flex;flex-direction:column;gap:2px;font-size:calc(11.5px * var(--fs));color:var(--muted,#667)}.boq .riserlbls textarea{width:100%;box-sizing:border-box;font:inherit;font-size:calc(13px * var(--fs));color:var(--fg,inherit);resize:vertical}.boq .riserlbls .hidechk{flex-direction:row;align-items:center;display:flex;gap:4px} /* (beta 7.20, riser detail) its labels' words and Hide */
 .boq .boqrow{margin:6px 0 2px}.boq .boqrow .lbl{display:block;margin-bottom:4px}.boq .boqrow.need .lbl{color:var(--tx-red,#c92a2a)}.boq .boqrow.need .chips{outline:2px dashed #e03131;outline-offset:3px;border-radius:12px}.boq .chips{gap:6px}.boq .chip{min-height:36px;padding:0 12px}
 .boq .chip[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
 .msel{position:relative}.msel>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;cursor:pointer}
@@ -255,6 +257,7 @@ details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-s
 #drawInfo{position:absolute;left:12px;right:calc(var(--tap) + 24px);bottom:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:calc(13px * var(--fs));box-shadow:0 4px 14px rgba(0,0,0,.15)}
 /* v2.41: the Drawing screen: tools on the drawing (as on the map), legend, information line, the plan's options at the bottom */
 .drwtools{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:10px;z-index:5}
+#drawWrap.gecmd-run #drawTb,#drawWrap.gecmd-run #drawTbPal{display:none!important}#drawWrap.gecmd-on #drawInfo{visibility:hidden} /* (beta 7.22, command line) while a command runs, its line at the foot of the plan instead of the selection's bar and line */
 .drwtools .round{position:relative}.drwtools .round[aria-pressed=false]{opacity:.62}
 /* beta 4.6: the two plans made from the Drawing (CEF plan, Splicing details): round icon buttons, each with a dot: green made, amber still to make (its name in aria-label and title) */
 .drwtools .pdot{position:absolute;right:-2px;top:-2px;width:14px;height:14px;border-radius:50%;border:2px solid var(--surface);display:none;pointer-events:none}
@@ -284,7 +287,7 @@ details.help{margin:0}details.help>summary{list-style:none;cursor:pointer;font-s
    wrapping on a phone; its colour palette under it (above it at the bottom) */
 .drwtb{position:absolute;left:8px;right:14px;top:14px;z-index:7;display:flex;flex-wrap:wrap;align-items:stretch;gap:2px;padding:4px 6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .drwtb[hidden],.drwtb [hidden]{display:none!important}
-.drwtb.bot{right:calc(var(--tap) + 24px)}
+.drwtb.bot{right:calc(var(--tap) + 24px)}@media (max-width:699px){.drwtb,.drwtb.bot{left:8px;right:8px}} /* ((beta 7.21, editing aids) a phone: the bar as wide as the plan, at its bottom by the thumb (over the round tools while something is selected), at its top while the selection is under it) */
 @media (min-width:900px){.drwtb,.drwtb.bot{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px)}}
 /* (beta 7.12, Drawing edit) the owner: "Use editing icons the as what you have done on the CEF plan drawing and edit": every tool of the Drawing as the CEF
    plan editor draws its tools over its drawing (vendor/cef/cef.html .tb): an icon (svg.dpi, the editor's path data) over a short caption, 54 x 50, the one
@@ -296,11 +299,31 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwtbb[aria-pressed=true],.drwico button[aria-pressed=true],.drwicopop button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
 .drwtbb[disabled],.drwico button[disabled],.drwicopop button[disabled]{opacity:.35;cursor:default}.drwtbb[disabled]:hover,.drwico button[disabled]:hover,.drwicopop button[disabled]:hover{background:none}
 .drwtbb .sw{width:23px;height:23px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--muted);flex:none}
-.drwtbsep{width:1px;align-self:stretch;margin:6px 3px;background:var(--line);flex:none}
 .drwtbseg{display:inline-flex;align-self:center;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none}
 .drwtbseg button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:54px;min-height:48px;border:0;background:transparent;color:inherit;padding:3px 7px;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);cursor:pointer;white-space:nowrap}
 .drwtbseg button+button{border-left:1px solid var(--line)}.drwtbseg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
-.drwtbn{align-self:center;font:800 calc(12px * var(--fs)) system-ui,sans-serif;color:var(--muted);padding:0 6px;white-space:nowrap}
+/* (beta 7.21, editing aids) the bar: what is selected in plain words (its name: bold, then what of it), its main tools (a pair such as Text size: two icons over one
+   caption, each half a finger wide), More and Done; More opens the rest in plain-worded groups (a panel under the bar on a computer, a sheet over the plan on a phone,
+   each tool an icon beside its words); a phone puts the name on a line of its own over the tools */
+.drwtbn{align-self:center;display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:230px;padding:0 10px 0 6px;margin-right:2px;border-right:1px solid var(--line);line-height:1.2}
+.drwtbn b{font:700 calc(12.5px * var(--fs)) var(--sans);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drwtbn small{font:600 calc(11.5px * var(--fs)) var(--sans);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.drwtbn small:empty{display:none}
+.drwtbmain{display:flex;align-items:stretch;gap:2px;flex:none;min-width:0}
+.drwtbpair{position:relative;display:inline-flex;flex:none;border-radius:9px}
+.drwtbpair .drwtbb{min-width:44px;justify-content:flex-start;padding:6px 2px 18px}.drwtbpair .drwtbb>span:last-child{display:none}
+.drwtbpair .drwtbb+.drwtbb::before{content:'';position:absolute;left:0;top:9px;height:18px;border-left:1px solid var(--line)}
+.drwtbpair>i{position:absolute;left:0;right:0;bottom:6px;text-align:center;font:600 calc(10.5px * var(--fs))/1.1 var(--sans);font-style:normal;white-space:nowrap;pointer-events:none}
+.drwtbb[data-a="xtra"] span:last-child::after{content:' \25BE'}
+.drwtbmore{position:absolute;right:0;top:calc(100% + 6px);z-index:1;display:none;flex-direction:column;width:max-content;min-width:250px;max-width:min(440px,calc(100vw - 24px));max-height:var(--tbmh,60vh);overflow:auto;overscroll-behavior:contain;padding:4px 6px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 26px rgba(0,0,0,.24)}
+.drwtb.xopen .drwtbmore{display:flex}.drwtb.bot .drwtbmore{top:auto;bottom:calc(100% + 6px)}
+.drwtbg{display:flex;flex-direction:column;gap:3px;padding:6px 2px 7px}.drwtbg:not([hidden]) ~ .drwtbg:not([hidden]){border-top:1px solid var(--line2,var(--line))}
+.drwtbg>b{font:700 calc(11px * var(--fs)) var(--sans);color:var(--muted);letter-spacing:.02em;padding:0 4px}
+.drwtbgb{display:flex;flex-wrap:wrap;gap:4px}
+.drwtbgb .drwtbb{flex-direction:row;justify-content:flex-start;min-width:0;min-height:40px;padding:4px 11px 4px 8px;gap:7px;border-color:var(--line);font-size:calc(12.5px * var(--fs))}
+.drwtbgb .drwtbseg{align-self:auto}.drwtbgb .drwtbseg button{flex-direction:row;min-height:40px;gap:6px;padding:4px 11px 4px 8px;font-size:calc(12.5px * var(--fs))}
+.drwtbgb svg.dpi,.drwtbgb .sw{width:20px;height:20px}
+@media (max-width:699px){.drwtbn{flex-basis:100%;flex-direction:row;justify-content:flex-start;align-items:baseline;gap:6px;max-width:none;margin:0;padding:1px 6px 0;border-right:0}.drwtbn small::before{content:'· '}
+  .drwtbmore{left:-1px;right:-1px;width:auto;min-width:0;max-width:none}.drwtbgb .drwtbb,.drwtbgb .drwtbseg button{min-height:44px}}
 .drwtbpal{position:absolute;left:6px;top:calc(100% + 6px);display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:calc(100vw - 40px)}
 .drwtb.bot .drwtbpal{top:auto;bottom:calc(100% + 6px)}
 .drwtbpal button{width:36px;height:36px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
@@ -321,10 +344,8 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwctx .pal button{width:28px;height:28px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);cursor:pointer;padding:0}
 .drwctx .pal button[aria-checked=true]{box-shadow:0 0 0 3px var(--accent)}.drwctx .pal button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .drwctx .pal button.asplan{background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);position:relative}.drwctx .pal button.asplan::after{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--surface)}
-/* (beta 7.12, Drawing edit) on a phone the tools used less (bold, italic, turn back, the line, existing / proposed, arrow / bubble, the draw order, this one / all
-   like it, automatic, several) wait under More (xtra), as the CEF editor's strip keeps its few; a laptop has the room for all of them */
-.drwtbb[data-a="xtra"]{display:none}
-@media (max-width:699px){.drwtb:not(.xopen) .lo{display:none!important}.drwtbb[data-a="xtra"]{display:inline-flex}.drwtbb,.drwtbseg button{min-width:42px;padding:3px 2px;font-size:calc(10px * var(--fs))}.drwtb{gap:0;padding:3px 4px}.drwtb .drwtbsep{display:none}} /* (a phone: no lines between the groups, so that a label's tools fit one row; (beta 7.12) 42 px each: with Delete too, on a phone 412 px wide) */
+/* (beta 7.12, Drawing edit) on a phone the tools are finger-sized and close together; ((beta 7.21, editing aids) More holds the rest everywhere, in its groups) */
+@media (max-width:699px){.drwtb>.drwtbb,.drwtbmain>.drwtbb,.drwtbmain .drwtbseg button{min-width:44px;padding:3px 2px;font-size:calc(10px * var(--fs))}.drwtbpair .drwtbb{min-width:40px}.drwtbpair>i{font-size:calc(10px * var(--fs))}.drwtb,.drwtbmain{gap:0}.drwtb{padding:3px 4px}}
 #drawWrap.tbtop > .drwxhid{top:calc(var(--tbh, 64px) + 8px)}#drawWrap.tbtop:has(> #drawXHid:not([hidden])) > #drawChg{top:calc(var(--tbh, 64px) + 52px)} /* (the chips at the upper right, below the toolbar at the top) */
 @media (max-width:699px){#drawWrap.tbtop > .drwxhid{right:calc(var(--tap) + 24px)}} /* (a phone: below a tall toolbar, clear of the round tools) */
 /* (beta 7.12, Drawing edit) the Drawing's own tools in a row over the plan, as the CEF editor's strip: Select, Add text, Add photo, Undo, More (its tray); on a
@@ -336,6 +357,30 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 /* (beta 7.14, View / Edit) the switch at the head of the row: two halves, the one in use dark (Edit: blue, and a thin blue frame round the plan while editing);
    in View the editing tools put away (Undo and Redo stay); a phone 360 px wide keeps the row on one line (the halves 46 px, the tools 48 px) */
 .drwico [hidden]{display:none!important}
+@media (max-width:699px){.drwico button.autob{display:none!important}} /* (beta 7.22, automatic) a phone: the row is full (it fits 360 px with Show hidden); Automatic under More, said on the plan when Off */
+.drwico button.autob.off{color:#e8590c}.drwico button.autob.off[aria-pressed=true]{background:none;color:#e8590c;border-color:#e8590c} /* (beta 7.22, automatic) Auto Off: orange, as Show hidden */
+.drwauto{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;margin:0;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:2px 4px 2px 9px;border-radius:999px;max-width:calc(100% - 24px);background:var(--float,rgba(255,255,255,.95));color:var(--tx-amber,#5c3c00);border:1.5px solid #e8590c;font:700 calc(12px * var(--fs))/1.25 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.drwauto[hidden]{display:none}.drwauto svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.drwauto span{padding-right:5px}.drwauto.wait{background:var(--tn-amber,#fff4e6)}
+.drwauto button{flex:none;min-height:28px;padding:0 10px;border:0;border-radius:999px;background:#e8590c;color:#fff;font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer}.drwauto button[hidden]{display:none}
+#drawWrap.tbtop > .drwauto{top:calc(var(--tbh, 64px) + 8px)}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwauto{top:40px}
+@media (max-width:699px){.drwauto{top:52px;max-width:calc(100% - 150px)}.drwauto span{white-space:normal}} /* (a phone: under the legend's and the chips' row, between them) */
+/* (beta 7.24, RTA strategy) the plan shown (RTA plan / Proposed poles) over the plan, at its top; a pole's proposed pole on the information line; the proposed poles' size */
+.drwplansw{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;display:inline-flex;padding:2px;gap:2px;border-radius:999px;background:var(--float,rgba(255,255,255,.95));border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.drwplansw[hidden]{display:none}.drwplansw button{min-height:30px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--float-ink,#1b1b1b);font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.drwplansw button[aria-checked="true"]{background:#1b3a6b;color:#fff}
+#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:48px}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwplansw{top:40px}
+@media (max-width:699px){#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwauto{top:88px}.drwplansw button{padding:0 9px}}
+@media (max-width:699px){#drawWrap:has(> #drawPv:not([hidden])) > .drwplansw{top:calc(20px + 30px * var(--fs))}#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwxhid{top:calc(66px + 30px * var(--fs))}.drwplansw{max-width:calc(100% - 20px)}.drwplansw button{padding:0 8px;font-size:calc(11.5px * var(--fs))}} /* ((beta 7.26) a 360 px phone: under the Legend and the drawing shown; the hidden-points chip under it) */
+.rhinfo{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}.rhinfo .btn{min-height:28px;padding:0 9px}.rhinfo select.rhsel{width:auto;min-width:0;max-width:13em;min-height:28px;padding:0 6px;font-size:calc(12px * var(--fs))}.rhinfo .btn[aria-pressed="false"]{opacity:.85}
+/* (beta 7.26, RTA plans editable) the switch under the drawing shown (‹ 1/2 Electric poles · both ›, the chip at the top), never over it (the owner's laptop:
+   "Ele…th" behind the pills); the Automatic Off line and the notes under both */
+#drawWrap:has(> #drawPv:not([hidden])) > .drwplansw{top:calc(20px + 30px * var(--fs))}
+#drawWrap:has(> #drawPv:not([hidden])):has(> #drawPlanSw:not([hidden])) > .drwauto{top:calc(64px + 30px * var(--fs))}
+#drawWrap:has(> #drawPlanSw:not([hidden])) > .drwnote{top:calc(104px + 30px * var(--fs))}
+.rhsz{display:grid;grid-template-columns:1fr;gap:6px}.rhsz select{min-height:36px;width:100%}@media (min-width:700px){.rhsz{grid-template-columns:repeat(3,1fr)}}
+.drwico button.hidb{color:#e8590c}.drwico button.hidb[aria-pressed=true]{background:#e8590c;color:#fff} /* (beta 7.20, Drawing) Show hidden: orange, as the CEF drawing's eye; how many: its badge */
+.drwico button .hidn{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#e8590c;color:#fff;font:700 10px/15px var(--sans);text-align:center}.drwico button.hidb[aria-pressed=true] .hidn{background:#fff;color:#e8590c}
+@media (max-width:699px){.drwico.hid6{padding:3px 0}.drwico.hid6 i{margin:6px 1px}.drwico.hid6 button{min-width:44px;padding:3px 1px}.drwico.hid6 .drwmode button{min-width:44px}} /* (beta 7.20, Drawing) with Show hidden: the row still fits a 360 px phone, finger-sized */
 .drwmode{display:inline-flex;align-self:center;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .drwico .drwmode button{min-width:52px;border:0;border-radius:0}.drwico .drwmode button+button{border-left:1px solid var(--line)}
 .drwico .drwmode button[aria-pressed=true]{background:var(--ink);color:var(--surface)}.drwico .drwmode #drawModeEdit[aria-pressed=true]{background:var(--edit-on,#1c7ed6);color:#fff}
@@ -356,6 +401,13 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwchgbox .chgr button,.drwchgbox .chgf button{flex:none;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:inherit;font:600 calc(12px * var(--fs)) var(--sans);cursor:pointer}
 .drwchgbox .chgr button:hover,.drwchgbox .chgf button:hover{background:var(--soft)}.drwchgbox button[disabled]{opacity:.4;cursor:default}
 .drwchgbox .chgf{display:flex;justify-content:flex-end;gap:8px}.drwchgbox .chgf button{border-color:#1c7ed6;color:var(--tx-blue,#0b3d70)}
+/* (beta 7.21, editing aids) the list of changes in plain-worded groups; a row's name and what was done is one button (it selects and shows it); its foot keeps a place for
+   the layout lock's Re-arrange automatically */
+.drwchgbox .chgg h4{margin:8px 4px 2px;font:700 calc(11.5px * var(--fs)) var(--sans);color:var(--muted);letter-spacing:.02em}.drwchgbox .chgg:first-child h4{margin-top:2px}
+.drwchgbox .chgg h4 span{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--soft);color:var(--ink);text-align:center;font-size:calc(11px * var(--fs))}
+.drwchgbox .chgr .chgn{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:3px 6px;border:0;background:none;text-align:left;font:inherit;overflow-wrap:anywhere}
+.drwchgbox .chgr .chgn:hover{background:var(--soft)}.drwchgbox .chgr .chgn b{font-weight:700}.drwchgbox .chgr .chgn[disabled]{opacity:.6}
+.drwchgbox .chgslot{display:contents}
 .drwchgbox .hint{margin:0;font-size:calc(11.5px * var(--fs))}.drwchgbox .none{margin:4px 2px;color:var(--muted);font-size:calc(13px * var(--fs))}
 @media (max-width:699px){.drwchgbox{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:62%}#drawWrap:has(> #drawXHid:not([hidden])) > #drawChgBox,#drawWrap.tbtop > #drawChgBox{top:auto}}
 .drwicopop{position:absolute;z-index:9;left:8px;top:8px;display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2);max-width:calc(100% - 16px)}
@@ -381,8 +433,15 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwfmt .fpal button[aria-pressed=true]{box-shadow:0 0 0 3px var(--accent)}.drwfmt .fpal button.asplan{background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);position:relative}.drwfmt .fpal button.asplan::after{content:'';position:absolute;inset:8px;border-radius:50%;background:var(--surface)}
 .drwfmt .fscope button{padding:0 10px}
 #drawTxtBox .panel{width:min(520px,100%)}
+/* (beta 7.21, editing aids) the first-time guide of editing the plan: a card over the screen, a picture of the step, its words, the step's dots */
+.drwguide .panel{position:relative;width:min(380px,100%);gap:8px;padding:18px 18px 14px}.drwguide h3{margin:0}.drwguide p{margin:0}
+.drwguide .gx{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}.drwguide .gx:hover{background:var(--soft)}
+.drwguide .gpic{display:grid;place-items:center;height:132px;margin:0 30px;border-radius:12px;background:#fbfbf8;border:1px solid var(--line)}.drwguide .gpic svg{width:100%;height:100%}
+.drwguide .gn{font:700 calc(12px * var(--fs)) var(--sans);color:var(--muted);letter-spacing:.03em}
+.drwguide #drawGuideX{font-size:calc(14.5px * var(--fs));line-height:1.45}
+.drwguide .gdots{display:flex;gap:6px;justify-content:center;padding:2px 0}.drwguide .gdots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.drwguide .gdots i.on{background:#1c7ed6}
+.drwguide .gbtn{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.drwguide .gbtn .grow{flex:1}.drwguide .gbtn .btn{min-height:44px}.drwguide .gbtn [data-g="off"]{border-color:transparent;background:none;color:var(--muted);padding:0 6px}
 .fwprev{border:1px dashed var(--line);border-radius:10px;padding:6px 10px;max-height:9.5em;overflow:auto}.fwprev[hidden]{display:none}.fwprev small{display:block;color:var(--muted);font:600 calc(11.5px * var(--fs)) var(--sans);margin-bottom:3px}#drawTxtWrapLines{width:max-content;max-width:100%;font-size:calc(14px * var(--fs))}#drawTxtWrapLines>div{white-space:pre;min-height:1.2em}
-@media (max-width:400px){.drwtb:not(.xopen) .ov{display:none!important}} /* (beta 7.14, View / Edit) a phone 360-400 px wide: what does not fit on one line waits under More */
 .strow.sthl,.stgrp.sthl,.psrow.sthl{outline:2px solid #f08c00;outline-offset:3px;border-radius:8px;background:rgba(240,140,0,.09)}#stPrev [data-st]{cursor:pointer}.dscap .dspk{color:var(--tx-orange,#e8590c);font-weight:600}
 .drwbar{align-items:center;gap:8px;flex-wrap:nowrap;position:relative}.drwbar select{min-height:44px;flex:0 1 128px;min-width:84px;padding:0 6px}
 .drwicon{flex:none;width:52px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--muted);display:grid;place-items:center;padding:0}.drwicon svg{width:34px;height:26px}
@@ -407,6 +466,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwsetbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:inherit;font:inherit;font-weight:700;font-size:calc(14px * var(--fs));flex:none;cursor:pointer;white-space:nowrap}
 .drwsetbtn svg{width:20px;height:20px;flex:none}.drwsetbtn .sm{display:none}
 @media (max-width:374px){.drwsetbtn{padding:0 9px}.drwsetbtn .lg{display:none}.drwsetbtn .sm{display:inline}} /* (a 360 px phone: Style, the title keeps its room) */
+.drwcmdbtn[hidden]{display:none}.drwcmdbtn svg{width:22px;height:22px}@media (max-width:699px){.drwcmdbtn{min-width:44px;min-height:44px;padding:0;justify-content:center}.drwcmdbtn .lg{display:none}} /* (beta 7.22, command line) Command: its icon alone on a phone, finger-sized */
 .drwnote{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:max-content;max-width:min(560px,calc(100% - 24px));padding:8px 10px;border-radius:12px;background:var(--float,rgba(255,255,255,.97));color:var(--float-ink,#1b1b1b);border:1.5px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:calc(13px * var(--fs))}.drwnote[hidden]{display:none}.drwnote span{flex:1 1 200px}
 .drwnote{top:calc(44px * var(--fs) + 14px)}#drawWrap:has(> #drawXHid:not([hidden])) > .drwnote{top:calc(116px + 6px * var(--fs))} /* beta 6.8 (UX step 6; reviewer): under the top chips (Legend, the drawing shown, N hidden), never over them; a touch on the plan puts it away */
 @media (max-width:899px){.drwnote{left:12px;right:calc(var(--tap) + 24px);transform:none;width:auto;max-width:none}} /* (a phone: clear of the round tools at the right) */
@@ -437,6 +497,53 @@ details.plmore > summary .t{flex:1;min-width:0;display:flex;flex-direction:colum
 details.plmore > summary b{font-size:calc(15px * var(--fs))}
 details.plmore > summary small{color:var(--muted);font-size:calc(12.5px * var(--fs));line-height:1.35}
 .plmorebody{border-top:1px solid var(--line2);padding:0 0 6px}
+/* (beta 7.15, Client templates) Plan style › Template: the project's template, the client templates on this phone; the review of a client's template */
+.tpllist{display:flex;flex-direction:column;gap:6px;margin:4px 0 6px}
+.tplit{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface)}
+.tplit b{display:block;font-size:calc(14px * var(--fs));overflow-wrap:anywhere}
+.tplit small{display:block;color:var(--muted);font-size:calc(12px * var(--fs));line-height:1.35}
+.tplit .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tplit.on{border-color:var(--accent)}
+/* (stage 11, templates) Administration › Plan templates: a kind (Geo, CEF), its Published and Testing slots; the Drawing's banner while a testing template is used */
+.tplkind{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:8px 0;display:flex;flex-direction:column;gap:8px}
+.tplkh{font:700 calc(12px * var(--fs)) system-ui,sans-serif;letter-spacing:.02em;color:var(--muted)}
+.tplslot{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line2, var(--line))}
+.tplslot.test{border-style:dashed;border-color:#f08c00}
+.tplst{font-weight:700;font-size:calc(13px * var(--fs))}.tplst.pub{color:var(--accent)}
+.tplsum{display:block;color:var(--muted);font-size:calc(12px * var(--fs));line-height:1.35;overflow-wrap:anywhere}
+.tplslot .row{gap:6px}.tplslot .field{margin:0}
+.drwtest{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:5;margin:0;padding:4px 10px;border-radius:999px;pointer-events:none;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;background:var(--tn-amber,#fff4e6);color:var(--tn-amber-ink,#5c3c00);border:1px solid #f08c00;font:600 calc(12px * var(--fs))/1.3 system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+#tplReview .body{max-width:980px;margin:0 auto;width:100%}
+.tprsec{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:10px 12px;margin:0 0 10px}
+.tprsec > h3{margin:0 0 6px;font-size:calc(15px * var(--fs))}
+.tprsec .hint{margin:2px 0 6px}
+.tprgrid{display:grid;grid-template-columns:1fr;gap:8px}
+.tprrow{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 0;border-top:1px solid var(--line2)}
+.tprrow:first-child{border-top:0}
+.tprrow > label,.tprrow > .lbl{font-size:calc(13px * var(--fs));color:var(--ink)}
+.tprrow small{color:var(--muted);font-size:calc(12px * var(--fs))}
+.tprrow select,.tprrow input[type=text]{width:100%;max-width:100%}
+.tprf{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2)}
+.tprf .n{min-width:22px;height:22px;border-radius:6px;background:#1565c0;color:#fff;font:700 12px/22px sans-serif;text-align:center}
+.tprf .n.none{background:#d32f2f}
+.tprf .w{min-width:0;overflow-wrap:anywhere;font-size:calc(13px * var(--fs))}
+.tprf .w small{display:block}
+.tprf select{grid-column:2}
+.tprpic{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:#fff;touch-action:pan-y}
+.tprres{border-left:4px solid var(--ok,#2e7d32);padding:6px 10px;margin:6px 0}
+.tprres.bad{border-left-color:#d32f2f}
+.tprres li{margin:2px 0}
+/* (templates, Digester) a finished plan: what was learned of each kind; (templates, Round trip) the admin's download / load back */
+.tprkinds{display:grid;grid-template-columns:1fr;gap:0}
+.tprkinds > div{padding:5px 0;border-top:1px solid var(--line2);font-size:calc(13px * var(--fs));overflow-wrap:anywhere}
+.tprkinds > div:first-child{border-top:0}
+.tprkinds small{display:block;color:var(--muted);font-size:calc(12px * var(--fs))}
+.tprkinds small.kit{color:var(--ink);font-weight:600}
+#tplRound{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#tplRound[hidden]{display:none}
+.tprsplit{display:flex;flex-direction:column}
+.tprsplit > .tprpicw{order:-1} /* (a phone: the sheet's picture first, its fields numbered, then the choices) */
+@media (min-width:760px){ .tprgrid{grid-template-columns:1fr 1fr} .tprkinds{grid-template-columns:1fr 1fr;column-gap:16px} .tprkinds > div:nth-child(2){border-top:0} .tprsplit{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start} .tprsplit > .tprpicw{order:0;position:sticky;top:0} }
 /* beta 6.7 (UX step 5): Find a setting (Plan style); the ? of each Export row and Plan style section; a setting found in the Tutorial */
 .plfind{margin:2px 0 6px}
 .plfindbox{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
@@ -554,7 +661,7 @@ body.deskpane #projPane,body.deskpane #topbar{transition:opacity .2s}body.deskpa
 .tutsteps li.tutbest:focus{outline:none}.tutsteps li.tutbest:focus-visible{outline:3px solid var(--hi);outline-offset:2px}/* beta 6.8 (UX step 6): focused when the topic opens */
 .tutsteps li::before{content:counter(st);position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:calc(12px * var(--fs));font-weight:800}
 .tutsteps li.cur{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-.tutsteps .show{margin-top:8px}
+.tutsteps .show,.tutsteps .tutguide{margin-top:8px} /* ((beta 7.21, editing aids) Show the guide: the Drawing's first-time guide again; not a tour step's Show me) */
 .tutnav{display:flex;gap:8px;margin-top:6px}.tutnav .btn{flex:1}
 #tutSpot{position:fixed;z-index:4000;border:3px solid #ffd43b;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none;animation:tutPulse 1.2s ease-in-out infinite;transition:left .2s,top .2s,width .2s,height .2s}
 @keyframes tutPulse{50%{border-color:#fff;transform:scale(1.03)}}
@@ -885,6 +992,16 @@ body.kb .sheet{bottom:var(--kb,0px)}
 .permx{margin-left:auto;flex:none;width:36px;height:36px;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--ink);font-size:18px;line-height:1}
 .permf{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.permf .chip{min-height:36px}
 .permf .chip[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}.permf .chip[aria-pressed=false]{color:var(--muted);text-decoration:line-through}
+/* (beta 7.24, team setup) a coordinator's chips (a row the admin set, a feature the admin does not allow: shown, not changed), the companies in Administration */
+/* (beta 7.26, team and QR) a field partner's features icon beside Remove, their chips under the row; the team link's QR bigger */
+.tmrow .iconbtn.tmfeat{width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--chip,transparent);color:var(--accent)}.tmrow .iconbtn.tmfeat svg{width:22px;height:22px}.tmrow .iconbtn.tmfeat[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+/* (beta 7.27, team roles) a field partner's role shown (not changed); Your features */
+.tmrow.in .t .tmst{align-self:flex-start;margin-top:4px}@media (max-width:559px){.tmrow.in{flex-wrap:wrap}.tmrow.in .b{flex-basis:100%;justify-content:flex-end}} /* (a teammate's row: In your team under the name; the features icon, Make coordinator and Remove on their own line on a phone) */
+#tmRole.locked .chip{cursor:not-allowed}#tmRole.locked .chip:not([aria-pressed=true]){opacity:.45}
+.tmrow.myfeat b{font-size:calc(14px * var(--fs))}.tmrow.myfeat.no b{color:var(--muted)}
+.tmfeatbox{padding:2px 10px 10px}.tmfeatbox .hint{margin:6px 0 0}
+#qrShow.big{padding:6px}#qrShow.big .panel{width:min(680px,100%);padding:10px;gap:8px}#qrShow.big #qrText{display:none}#qrShow.big #qrImg{padding:6px}#qrShow.big #qrImg svg{max-width:min(640px,78vh)}#qrShow .qrbtns{display:flex;gap:8px;flex-wrap:wrap}#qrShow .qrbtns .btn{flex:1 1 auto}
+.permf .chip:disabled{opacity:.55;cursor:not-allowed}.permf .capl{width:100%;color:var(--muted);font-size:calc(12px * var(--fs))}.permu > .row{margin-top:6px;gap:6px}
 .admusers{display:flex;flex-direction:column;gap:4px}.admusers div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)}.admusers b{font-size:calc(14px * var(--fs))}.admusers span{font-size:calc(12.5px * var(--fs));color:var(--muted)}
 #admin .group.shut>:not(h3){display:none!important}#admin .group>h3.afold{cursor:pointer;display:flex;align-items:center;gap:8px}#admin .group>h3.afold::after{content:'▾';margin-left:auto;color:var(--muted)}#admin .group.shut>h3.afold::after{content:'▸'}
 .xmulti{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}.xmulti>.lbl{font-size:calc(12px * var(--fs));font-weight:700;color:var(--muted);letter-spacing:.04em}
@@ -1162,6 +1279,24 @@ body.routing #routeBar{z-index:525}
 .span-icon .rt-tgt{position:absolute;display:block;width:48px;height:48px;border-radius:50%;border:3px solid var(--accent);color:var(--accent);transform:translate(-50%,-50%);animation:rtpulse 1.4s ease-out infinite}
 .span-icon .rt-tgtlab{position:absolute;transform:translate(-50%,30px);background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 10px;font:700 calc(12px * var(--fs)) system-ui,sans-serif;white-space:nowrap;box-shadow:var(--shadow)}
 @media (prefers-reduced-motion:reduce){.span-icon .rt-tgt{animation:none}}
+/* (stage 11, existing cable) its bar (drawing, its ends, a cable's card), its taps' handles, its notes on the map */
+#xcBar{position:absolute;left:max(8px,env(safe-area-inset-left,0px));right:max(8px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:521;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:7px;display:grid;gap:6px;max-height:calc(100% - 160px);overflow-y:auto}
+#xcBar[hidden]{display:none}
+body.xcbar #mapSummary{display:none}body.xcbar .mapbtns{bottom:calc(env(safe-area-inset-bottom,0px) + 96px + var(--xcbh,96px))}
+body.xcbar #toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 100px);border-radius:14px}
+body.xcdraw #pinAddBtn,body.xcdraw #routeBtn,body.xcdraw #routeFitBtn,body.xcend .mapbtns{display:none}
+body.xcdraw #map .leaflet-tooltip-pane{pointer-events:none!important}
+body.xcdraw #map{cursor:crosshair}
+.xc-side button{width:auto;padding:0 12px;font:700 calc(13px * var(--fs)) system-ui,sans-serif}
+.xc-more{display:grid;gap:6px;padding:0 1px 7px;border-bottom:1px solid var(--line)}.xc-endbox{display:grid;gap:6px}
+.xc-more .lbl,.xc-endbox .lbl{font-size:calc(11px * var(--fs));font-weight:700;color:var(--muted);letter-spacing:.04em}
+.xc-in{height:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:600 calc(15px * var(--fs)) system-ui,sans-serif;padding:0 10px;min-width:0;width:100%;box-sizing:border-box}
+.rt-meta.xc-ends{white-space:normal}.xc-lh{margin-top:8px}.xc-pinsay{color:#1864ab;font-weight:700}
+.leaflet-marker-icon.xc-h{display:grid;place-items:center}
+.xc-h i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #1864ab;color:#1864ab;font:800 12px/1 system-ui,sans-serif;font-style:normal;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.xc-h.pole i{background:#1864ab;color:#fff}.xc-h.x i{border-color:#e8590c;color:#e8590c}.xc-h.sel i{box-shadow:0 0 0 5px rgba(250,176,5,.85)}
+.xc-tag{position:absolute;transform:translate(9px,-50%);background:#e7f1fb;color:#1864ab;border:1px solid #1864ab;border-radius:5px;padding:1px 5px;font:700 calc(11px * var(--fs))/1.4 system-ui,sans-serif;white-space:nowrap}
+body.deskpane #xcBar{left:calc(var(--pw, 0px) + 8px);right:auto;width:min(440px,calc(100% - var(--pw, 0px) - 90px))}
 #rtHint.tip{pointer-events:auto;display:flex;gap:10px;align-items:center}
 #rtHint.tip button{border:0;border-radius:10px;background:#fff;color:#0f2547;font:800 calc(12.5px * var(--fs)) system-ui,sans-serif;padding:4px 12px;min-height:30px;cursor:pointer}
 .rb-advbox{margin:4px 0 0}.rb-advbox summary{cursor:pointer;color:var(--tx-amber,#b35c00);font-size:calc(12.5px * var(--fs));font-weight:700}
@@ -1615,6 +1750,10 @@ body.fixing #mapSummary{display:none}
 @keyframes fxpulse{0%{box-shadow:0 0 0 0 rgba(194,65,12,.6)}100%{box-shadow:0 0 0 16px rgba(194,65,12,0)}}
 .chg-was span{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--tn-blue,#fff);color:var(--tn-blue-ink,#1864ab);font:800 11px/1.4 system-ui,sans-serif;border:1px solid #74c0fc;white-space:nowrap}
 .chglist{display:flex;flex-direction:column;gap:8px}
+/* (beta 7.24, houses and reference) the reference KMZ's items picked for the plan */
+.rplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.rpf{border:1px solid var(--line);border-radius:12px;background:var(--surface)}.rpf>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;min-height:var(--tap)}.rpf>summary b{flex:1;min-width:0;overflow-wrap:anywhere}.rpf>summary small{color:var(--muted);white-space:nowrap}
+.rpitems{display:flex;flex-direction:column;padding:0 8px 8px}.rpi{display:flex;align-items:center;gap:10px;padding:6px 4px;min-height:40px;border-top:1px solid var(--line)}.rpi .rpn{flex:1;min-width:0;overflow-wrap:anywhere}.rpk{width:18px;text-align:center;color:#7048e8;font-weight:700}.rplist input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#e8590c}
+#rpFind{width:100%;box-sizing:border-box}#rpKinds .chip[aria-checked=true]{background:var(--ink);color:var(--surface)}#rmPlanRow{align-items:center}#rmPickSum{font-size:calc(12px * var(--fs));color:var(--muted)}
 .duplist{display:flex;flex-direction:column;gap:8px;margin-top:8px}.dupg{padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}.dupg>b{display:block;margin-bottom:4px}
 .dupo{display:flex;gap:8px;align-items:flex-start;padding:5px 0;line-height:1.35}.dupo input{margin-top:3px;flex:none} /* beta 3.3 (QA-06) */
 .chg-row{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
@@ -1753,6 +1892,10 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/><circle cx="12" cy="12" r="3"/></g></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <!-- (beta 7.8, Plan style cards): the cards' icons -->
+  <symbol id="i-tpl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M14 13h7M14 13v7M17.5 13v7M14 16.5h7"/></g></symbol><!-- (beta 7.15, Client templates) a sheet and its title block -->
+  <!-- (beta 7.26, team and QR) a field partner's features (sliders); Scan a QR code (Settings) -->
+  <symbol id="i-feat" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.5" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 7h4v4H7zM13 7h4v4h-4zM7 13h4v4H7z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.5 13.5h1.6v1.6h-1.6zM16 16h1.5v1.5H16zM13.5 16h1.6v1.5h-1.6z" fill="currentColor"/></symbol>
   <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol><symbol id="i-pdet" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7h9M12 12h6M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12l9-9h8v8l-9 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.5" cy="8.5" r="1.5" fill="currentColor"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <!-- (beta 7.12, Drawing edit) the owner: "Use editing icons the as what you have done on the CEF plan drawing and edit": the Drawing's tools drawn as the CEF
        plan editor's (vendor/cef/ui.js ICON: the same path data on its 20 x 20 grid, a line 1.5 wide, round ends: svg.dpi); the cef page keeps its own. ce-ptr,
@@ -1767,7 +1910,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-ok" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
   <symbol id="ce-more" viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3"/></symbol>
   <symbol id="ce-cam" viewBox="0 0 20 20"><path d="M2 6h4l1.5-2h5L14 6h4v10H2zM10 14a3 3 0 100-6 3 3 0 000 6z"/></symbol>
-  <symbol id="ce-img" viewBox="0 0 20 20"><path d="M2 4h16v12H2zM2 13l4-4 4 4 3-3 5 5M13.5 8a1 1 0 100-2 1 1 0 000 2z"/></symbol>
+  <symbol id="ce-img" viewBox="0 0 20 20"><path d="M2 4h16v12H2zM2 13l4-4 4 4 3-3 5 5M13.5 8a1 1 0 100-2 1 1 0 000 2z"/></symbol><symbol id="ce-sheet" viewBox="0 0 20 20"><path d="M4 2h9l3 3v13H4zM13 2v3h3M7 9h6M7 12h6M7 15h4"/></symbol>
   <symbol id="ce-pen" viewBox="0 0 20 20"><path d="M3.5 16.5l1-4 9-9 3 3-9 9zM11.5 5.5l3 3"/></symbol>
   <symbol id="ce-turn" viewBox="0 0 20 20"><path d="M15.6 6.4A6.4 6.4 0 1 0 16.4 12M16.6 2.8v4.1h-4.1"/></symbol>
   <symbol id="ce-turnl" viewBox="0 0 20 20"><path d="M4.4 6.4A6.4 6.4 0 1 1 3.6 12M3.4 2.8v4.1h4.1"/></symbol>
@@ -1788,6 +1931,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-fwd" viewBox="0 0 20 20"><path d="M3 9h8v8H3z" fill="currentColor"/><path d="M15.5 16V3.5M12.5 6.5l3-3 3 3"/></symbol>
   <symbol id="ce-bwd" viewBox="0 0 20 20"><path d="M3 3h8v8H3z" fill="currentColor"/><path d="M15.5 4v12.5M12.5 13.5l3 3 3-3"/></symbol>
   <symbol id="ce-auto" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4"/></symbol>
+  <symbol id="ce-autooff" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4M4.7 4.7l10.6 10.6"/></symbol><!-- (beta 7.22, automatic) Automatic Off -->
   <symbol id="ce-sel2" viewBox="0 0 20 20"><path d="M3 2.5l8.5 5.5-3.6.9 2 4.2-1.6.8-2-4.2L3 12.5zM15.5 11.5v6M12.5 14.5h6"/></symbol>
   <symbol id="ce-arrow" viewBox="0 0 20 20"><path d="M3 17L15.5 4.5M9 4.5h6.5V11"/></symbol>
   <symbol id="ce-bubble" viewBox="0 0 20 20"><path d="M8.5 2.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM13 13l4.5 4.5M14.5 17.5h3v-3"/></symbol>
@@ -1803,6 +1947,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-uline" viewBox="0 0 20 20"><path d="M6 3.5v6a4 4 0 0 0 8 0v-6M4.5 17h11" stroke-width="1.8"/></symbol>
   <symbol id="ce-wrap" viewBox="0 0 20 20"><path d="M2.5 4.5h15M2.5 9.5h12.5a2.5 2.5 0 0 1 0 5H10M12 12.5l-2 2 2 2M2.5 14.5h4.5"/></symbol>
   <symbol id="ce-lsp" viewBox="0 0 20 20"><path d="M8 4.5h9.5M8 10h9.5M8 15.5h9.5M4 3v14M2.2 5L4 3l1.8 2M2.2 15L4 17l1.8-2"/></symbol>
+<symbol id="ce-ll2" viewBox="0 0 20 20"><path d="M2.5 7h11M2.5 13.5h13M16.5 4.2a1.3 1.3 0 1 0 0.01 0z"/></symbol><!-- (beta 7.23, fixes) the lat over the long -->
+<symbol id="ce-ll1" viewBox="0 0 20 20"><path d="M1.5 10.5h7M11 10.5h7.5M9.6 10.8l-.7 2.4"/></symbol><!-- (beta 7.23, fixes) the lat, the long on one line -->
 </svg>
 <div id="photoView" hidden role="dialog" aria-label="Photo"><button type="button" id="pvClose" aria-label="Close photo">×</button><div id="pvScroll"><img id="pvImg" alt=""></div><p id="pvCap"></p><div id="pvTools" hidden><button type="button" class="btn" id="pvBox">✎ Box · FOC · Text</button><button type="button" class="btn" id="pvPole">⊥ Model</button><button type="button" class="btn" id="pvRead">🔍 Read ID</button></div><i id="pvMark" hidden></i><p id="pvHint" style="opacity:.7">Tap the photo to zoom in or out · × or Back to close</p></div>
 <div id="app">
@@ -1826,6 +1972,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div id="refMenu" hidden role="dialog" aria-label="Show on the map">
       <b id="rmTitle">Reference KMZ</b><span id="rmName" class="rmname"></span>
       <div class="rmrow" id="rmRefRow"><button type="button" class="chip small" id="rmRef" aria-pressed="true">Reference</button><button type="button" class="chip small" id="rmRefPins" aria-pressed="true">Its pins</button><button type="button" class="chip small" id="rmRefLines" aria-pressed="true">Its lines / route</button></div>
+      <div class="rmrow" id="rmPlanRow" hidden><button type="button" class="btn small" id="rmPick">On the plan…</button><span id="rmPickSum"></span></div><!-- (beta 7.24, houses and reference) its pins, lines and areas picked for the plan -->
       <span class="rmsub">This project</span>
       <div class="rmrow"><button type="button" class="chip small" id="rmPins" aria-pressed="true">Pins</button><button type="button" class="chip small" id="rmRoute" aria-pressed="true">Route</button></div>
       <div class="rmrow"><button type="button" class="btn small" id="rmLoad">Load KMZ / KML…</button><button type="button" class="btn small" id="rmClose">Close</button></div>
@@ -1873,6 +2020,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div id="rtPop" hidden></div>
   <div id="rtBar" hidden aria-label="Cable route"></div>
   <div id="rtHint" hidden aria-live="polite"></div>
+  <div id="xcBar" hidden role="region" aria-label="Existing cable"></div><!-- (stage 11, existing cable) drawing an existing cable along the road; a cable's card -->
   <div id="jnBar" hidden role="group" aria-label="Pull-off or cross-over: tap its poles"><span id="jnBarT" aria-live="polite"></span><button type="button" id="jnBarCancel">Cancel</button><button type="button" id="jnBarDone" class="primary">Done</button></div><!-- beta 6.9 -->
   <div id="xfBar" hidden role="group" aria-label="Poles on no cable: put each on a cable" tabindex="-1">
     <button type="button" id="xfPrev" aria-label="Previous pole" title="Previous pole">◀</button>
@@ -2107,6 +2255,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="drawTitle">Drawing</h2>
     <span class="crpill" id="drawCredit" hidden></span>
+    <!-- (beta 7.22, command line) Command: the list of the commands to search or scroll (a phone needs no typing; on a computer they are typed on the plan too). In the
+         header beside Plan style: the round tools at the plan's right already reach its top on a short phone -->
+    <button class="drwsetbtn drwcmdbtn" id="drawCmd" type="button" hidden aria-haspopup="dialog" aria-label="Command: the list of commands (COPY, MOVE, ROTATE, SCALE…); on a computer, type one on the plan" title="Command (type on the plan: COPY, MOVE…)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span class="lg">Command</span></button>
     <button class="drwsetbtn" id="drawSetBtn" type="button" title="Plan style: how the printed plan looks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg><span class="lg">Plan style</span><span class="sm" aria-hidden="true">Style</span></button><!-- beta 6.7 (UX step 4): the sliders and the word (an icon alone before) -->
   </header>
   <!-- v2.42.28: the plan and, beside it on a computer (below it on a phone), What to export -->
@@ -2126,11 +2277,21 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button type="button" id="drawUndo" data-a="undo" disabled aria-label="Undo: put back where things were on the plan before the last change (Ctrl + Z)" title="Undo (Ctrl + Z)"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Undo</span></button>
     <button type="button" id="drawRedo" data-a="redo" disabled aria-label="Redo: make the change taken back again (Ctrl + Y)" title="Redo (Ctrl + Y)"><svg class="dpi" aria-hidden="true"><use href="#ce-redo"/></svg><span>Redo</span></button>
     <button type="button" data-a="more" aria-haspopup="true" aria-expanded="false" title="More tools" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
+    <!-- (beta 7.22, automatic) the owner: "allow also to put automatic/recalculation On or Off": Automatic On (as beta 7.21: every edit makes the plan again behind it)
+         or Off (edits drawn at once, no plan made; the values when the survey changes, at export, or Update now), per project -->
+    <button type="button" data-a="auto" class="autob" aria-pressed="false" hidden title="Automatic: On" aria-label="Automatic: On"><svg class="dpi" aria-hidden="true"><use href="#ce-auto"/></svg><span>Auto On</span></button>
+    <!-- (beta 7.20, Drawing) Show hidden: there while something is hidden (as the CEF drawing's eye): pressed, what you hid drawn faded on the plan, to select and Show again -->
+    <button type="button" data-a="showhid" class="hidb" aria-pressed="false" hidden title="Show hidden: what you hid, faded on the plan, to select and show again" aria-label="Show hidden"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><b class="hidn" aria-hidden="true"></b><span>Hidden</span></button>
     <span class="drwicosay" id="drawIcoSay" aria-live="polite"></span>
   </div>
   <div id="drawWrap"><canvas id="drawCanvas" aria-label="Drawing of the project: poles, route and spans"></canvas>
     <!-- (beta 7.12, Drawing edit) the tray of Add photo (the camera, the gallery) and of More, over the plan by the row -->
     <div class="drwicopop" id="drawIcoPop" role="group" aria-label="Drawing tools" hidden></div>
+    <!-- (beta 7.24, RTA strategy) the plan shown, with Plan style › Hard to acquire RTA on: the RTA plan or the proposed poles plan -->
+    <div class="drwplansw" id="drawPlanSw" role="radiogroup" aria-label="The plan shown" hidden><button type="button" role="radio" data-v="a" aria-checked="true">RTA plan</button><button type="button" role="radio" data-v="b" aria-checked="false">Proposed poles</button><button type="button" role="radio" data-v="m" aria-checked="false" title="Merged: their poles and the proposed poles on one plan">Merged</button></div>
+    <p class="drwtest" id="drawTestBan" role="status" hidden>Testing template: not published</p><!-- (stage 11, templates) while this admin phone uses a testing template -->
+    <!-- (beta 7.22, automatic) Automatic Off said plainly on the plan; while the values (lengths, tables, BOQ) wait for the plan made with the survey's change: Update now -->
+    <p class="drwauto" id="drawAuto" role="status" aria-live="polite" hidden><svg class="dpi" aria-hidden="true"><use href="#ce-autooff"/></svg><span>Automatic: Off</span><button type="button" data-a="upd" hidden>Update now</button></p>
     <input type="file" id="drawNoteCam" accept="image/*" capture="environment" hidden><input type="file" id="drawNotePick" accept="image/*" hidden>
     <!-- v2.41: the legend (top left), the tools on the drawing (lower right, as on the map), the information line -->
     <details class="drwlegend" id="drawLegend" open><summary>Legend</summary><div id="drawLegendBody"></div><label class="drwgrid" id="drawGridRow" hidden><input type="checkbox" id="drawGrid" checked><span>Sheet grid: the plan's GEO sheets and their names</span></label></details>
@@ -2164,39 +2325,73 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
          that only appears when something is selected. Either it will edit all related or just the specific selections." Shown only while something on the plan is
          selected; the tools it can't take are hidden; at the top of the plan, or at its bottom while the selection is under it. -->
     <div class="drwtb" id="drawTb" role="toolbar" aria-label="Tools for what is selected on the plan" hidden>
-      <!-- (beta 7.12, Drawing edit) as icons, the CEF plan editor's look: each with its caption, its name (aria-label) and a tip (title); class lo: under More on a phone -->
-      <span class="drwtbn" id="drawTbN" hidden></span>
-      <button type="button" class="drwtbb" data-a="h-" title="Smaller text" aria-label="Font size: smaller"><svg class="dpi" aria-hidden="true"><use href="#ce-txtm"/></svg><span>Text −</span></button>
-      <button type="button" class="drwtbb" data-a="h+" title="Larger text" aria-label="Font size: larger"><svg class="dpi" aria-hidden="true"><use href="#ce-txtp"/></svg><span>Text +</span></button>
-      <button type="button" class="drwtbb lo" data-a="bold" aria-pressed="false" title="Bold" aria-label="Bold"><svg class="dpi" aria-hidden="true"><use href="#ce-bold"/></svg><span>Bold</span></button>
-      <button type="button" class="drwtbb lo" data-a="italic" aria-pressed="false" title="Italic" aria-label="Italic"><svg class="dpi" aria-hidden="true"><use href="#ce-ital"/></svg><span>Italic</span></button>
-      <button type="button" class="drwtbb" data-a="color" aria-haspopup="true" aria-expanded="false" title="Colour" aria-label="Colour"><span class="sw" id="drawTbSw"></span><span>Colour</span></button>
-      <button type="button" class="drwtbb" data-a="text" title="Edit its text, one line per line (or double-tap it)" aria-label="Edit text"><svg class="dpi" aria-hidden="true"><use href="#ce-pen"/></svg><span>Edit text</span></button>
-      <button type="button" class="drwtbb" data-a="lw-" title="Thinner line" aria-label="Line weight: thinner"><svg class="dpi" aria-hidden="true"><use href="#ce-lwm"/></svg><span>Thinner</span></button>
-      <button type="button" class="drwtbb" data-a="lw+" title="Thicker line" aria-label="Line weight: thicker"><svg class="dpi" aria-hidden="true"><use href="#ce-lwp"/></svg><span>Thicker</span></button>
-      <span class="drwtbsep" data-a="sep1" aria-hidden="true"></span>
-      <button type="button" class="drwtbb" data-a="rot+" title="Turn 15° anticlockwise (or drag its round handle)" aria-label="Turn 15 degrees anticlockwise"><svg class="dpi" aria-hidden="true"><use href="#ce-turnl"/></svg><span>Turn ↺</span></button>
-      <button type="button" class="drwtbb" data-a="rot-" title="Turn 15° clockwise (or drag its round handle)" aria-label="Turn 15 degrees clockwise"><svg class="dpi" aria-hidden="true"><use href="#ce-turn"/></svg><span>Turn ↻</span></button>
-      <button type="button" class="drwtbb lo" data-a="rot0" title="Turn back as the plan puts it" aria-label="Turn back as the plan puts it"><svg class="dpi" aria-hidden="true"><use href="#ce-turn0"/></svg><span>Turn back</span></button>
-      <span class="drwtbsep" data-a="sep2" aria-hidden="true"></span>
-      <button type="button" class="drwtbb" data-a="s-" title="Smaller symbol" aria-label="Size: smaller"><svg class="dpi" aria-hidden="true"><use href="#ce-sizem"/></svg><span>Size −</span></button>
-      <button type="button" class="drwtbb" data-a="s+" title="Larger symbol" aria-label="Size: larger"><svg class="dpi" aria-hidden="true"><use href="#ce-sizep"/></svg><span>Size +</span></button>
-      <span class="drwtbsep" data-a="sep3" aria-hidden="true"></span>
-      <div class="drwtbseg lo" data-a="status" role="group" aria-label="Existing or proposed: changes its record"><button type="button" data-v="existing" aria-pressed="false" title="Existing: changes its record"><svg class="dpi" aria-hidden="true"><use href="#ce-exist"/></svg><span>Existing</span></button><button type="button" data-v="proposed" aria-pressed="false" title="Proposed: changes its record"><svg class="dpi" aria-hidden="true"><use href="#ce-prop"/></svg><span>Proposed</span></button></div>
-      <div class="drwtbseg lo" data-a="callout" role="group" aria-label="Closure label: arrow or bubble"><button type="button" data-v="arrow" aria-pressed="false" title="The closure's label with an arrow"><svg class="dpi" aria-hidden="true"><use href="#ce-arrow"/></svg><span>Arrow</span></button><button type="button" data-v="bubble" aria-pressed="false" title="The closure's label in a bubble"><svg class="dpi" aria-hidden="true"><use href="#ce-bubble"/></svg><span>Bubble</span></button></div>
-      <button type="button" class="drwtbb lo" data-a="lead" aria-pressed="true" title="Line to its pole: on or off" aria-label="Line to its pole"><svg class="dpi" aria-hidden="true"><use href="#ce-lead"/></svg><span>Line</span></button>
-      <span class="drwtbsep lo" data-a="sep4" aria-hidden="true"></span>
-      <button type="button" class="drwtbb lo" data-a="front" title="Bring to front: drawn over everything" aria-label="Bring to front"><svg class="dpi" aria-hidden="true"><use href="#ce-front"/></svg><span>To front</span></button>
-      <button type="button" class="drwtbb lo" data-a="forward" title="Bring forward: over the next thing it overlaps" aria-label="Bring forward"><svg class="dpi" aria-hidden="true"><use href="#ce-fwd"/></svg><span>Forward</span></button>
-      <button type="button" class="drwtbb lo" data-a="backward" title="Send backward: under the thing it overlaps" aria-label="Send backward"><svg class="dpi" aria-hidden="true"><use href="#ce-bwd"/></svg><span>Backward</span></button>
-      <button type="button" class="drwtbb lo" data-a="back" title="Send to back: drawn under everything" aria-label="Send to back"><svg class="dpi" aria-hidden="true"><use href="#ce-back"/></svg><span>To back</span></button>
-      <span class="drwtbsep lo" data-a="sep5" aria-hidden="true"></span>
-      <div class="drwtbseg lo" data-a="scope" role="group" aria-label="Style this one or all like it"><button type="button" data-v="one" aria-pressed="true" title="The style for this one only"><svg class="dpi" aria-hidden="true"><use href="#ce-one"/></svg><span>This one</span></button><button type="button" data-v="kind" aria-pressed="false" title="The style for every item like it"><svg class="dpi" aria-hidden="true"><use href="#ce-copy"/></svg><span>All like it</span></button></div>
-      <button type="button" class="drwtbb lo" data-a="auto" title="Back to automatic: where and how the plan puts it" aria-label="Back to automatic"><svg class="dpi" aria-hidden="true"><use href="#ce-auto"/></svg><span>Automatic</span></button>
-      <button type="button" class="drwtbb" data-a="del" title="Delete this note (↶ Undo brings it back)" aria-label="Delete"><svg class="dpi" aria-hidden="true"><use href="#ce-bin"/></svg><span>Delete</span></button>
-      <button type="button" class="drwtbb lo" data-a="more" aria-pressed="false" title="Select more: each tap adds an item or takes it off (on a computer: Shift or Ctrl + click)" aria-label="Select more"><svg class="dpi" aria-hidden="true"><use href="#ce-sel2"/></svg><span>Several</span></button>
-      <button type="button" class="drwtbb" data-a="xtra" aria-expanded="false" title="More tools" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
+      <!-- (beta 7.12, Drawing edit) as icons, the CEF plan editor's look: each with its caption, its name (aria-label) and a tip (title) -->
+      <!-- (beta 7.21, editing aids) the owner: "make it more dynamic and intuitive editing like a professional way.. helping non technical people understand it even better"
+           (beta 7.20 showed up to 20 buttons in one row): what is selected named in plain words (drawTbN), its main tools chosen by its kind, as many as fit
+           (drawTbMain: app.js TB_MAIN moves them there, a pair such as Text size as one), More (the rest, in the plain-worded groups below: a panel under the bar on
+           a computer, a sheet over the plan on a phone) and Done. Every tool keeps its data-a and what it does, and the right-click menu offers them all. -->
+      <span class="drwtbn" id="drawTbN"><b></b><small></small></span>
+      <div class="drwtbmain" id="drawTbMain"></div>
+      <button type="button" class="drwtbb" data-a="xtra" aria-haspopup="true" aria-expanded="false" aria-controls="drawTbMore" title="More tools: draw order, all like it, back to automatic and the rest" aria-label="More tools"><svg class="dpi" aria-hidden="true"><use href="#ce-more"/></svg><span>More</span></button>
       <button type="button" class="drwtbb" data-a="done" title="Done (Esc)" aria-label="Done: nothing selected"><svg class="dpi" aria-hidden="true"><use href="#ce-ok"/></svg><span>Done</span></button>
+      <div class="drwtbmore" id="drawTbMore" role="group" aria-label="More tools for what is selected">
+        <div class="drwtbg" data-g="scope" role="group" aria-label="Apply to"><b aria-hidden="true">Apply to</b><div class="drwtbgb">
+          <div class="drwtbseg" data-a="scope" role="group" aria-label="Style this one or all like it"><button type="button" data-v="one" aria-pressed="true" title="The style for this one only"><svg class="dpi" aria-hidden="true"><use href="#ce-one"/></svg><span>This one</span></button><button type="button" data-v="kind" aria-pressed="false" title="The style for every item like it"><svg class="dpi" aria-hidden="true"><use href="#ce-copy"/></svg><span>All like it</span></button></div>
+        </div></div>
+        <div class="drwtbg" data-g="text" role="group" aria-label="Text"><b aria-hidden="true">Text</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="text" title="Edit its text, one line per line (or double-tap it)" aria-label="Edit text"><svg class="dpi" aria-hidden="true"><use href="#ce-pen"/></svg><span>Edit text</span></button>
+          <button type="button" class="drwtbb" data-a="h-" title="Smaller text" aria-label="Font size: smaller"><svg class="dpi" aria-hidden="true"><use href="#ce-txtm"/></svg><span>Text −</span></button>
+          <button type="button" class="drwtbb" data-a="h+" title="Larger text" aria-label="Font size: larger"><svg class="dpi" aria-hidden="true"><use href="#ce-txtp"/></svg><span>Text +</span></button>
+          <button type="button" class="drwtbb" data-a="bold" aria-pressed="false" title="Bold" aria-label="Bold"><svg class="dpi" aria-hidden="true"><use href="#ce-bold"/></svg><span>Bold</span></button>
+          <button type="button" class="drwtbb" data-a="italic" aria-pressed="false" title="Italic" aria-label="Italic"><svg class="dpi" aria-hidden="true"><use href="#ce-ital"/></svg><span>Italic</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="size" role="group" aria-label="Size and line"><b aria-hidden="true">Size and line</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="s-" title="Smaller symbol" aria-label="Size: smaller"><svg class="dpi" aria-hidden="true"><use href="#ce-sizem"/></svg><span>Size −</span></button>
+          <button type="button" class="drwtbb" data-a="s+" title="Larger symbol" aria-label="Size: larger"><svg class="dpi" aria-hidden="true"><use href="#ce-sizep"/></svg><span>Size +</span></button>
+          <button type="button" class="drwtbb" data-a="lw-" title="Thinner line" aria-label="Line weight: thinner"><svg class="dpi" aria-hidden="true"><use href="#ce-lwm"/></svg><span>Thinner</span></button>
+          <button type="button" class="drwtbb" data-a="lw+" title="Thicker line" aria-label="Line weight: thicker"><svg class="dpi" aria-hidden="true"><use href="#ce-lwp"/></svg><span>Thicker</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="colour" role="group" aria-label="Colour"><b aria-hidden="true">Colour</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="color" aria-haspopup="true" aria-expanded="false" title="Colour" aria-label="Colour"><span class="sw" id="drawTbSw"></span><span>Colour</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="turn" role="group" aria-label="Turn"><b aria-hidden="true">Turn</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="rot+" title="Turn 15° anticlockwise (or drag its round handle)" aria-label="Turn 15 degrees anticlockwise"><svg class="dpi" aria-hidden="true"><use href="#ce-turnl"/></svg><span>Turn ↺</span></button>
+          <button type="button" class="drwtbb" data-a="rot-" title="Turn 15° clockwise (or drag its round handle)" aria-label="Turn 15 degrees clockwise"><svg class="dpi" aria-hidden="true"><use href="#ce-turn"/></svg><span>Turn ↻</span></button>
+          <button type="button" class="drwtbb" data-a="rot0" title="Turn back as the plan puts it" aria-label="Turn back as the plan puts it"><svg class="dpi" aria-hidden="true"><use href="#ce-turn0"/></svg><span>Turn back</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="label" role="group" aria-label="Label"><b aria-hidden="true">Label</b><div class="drwtbgb">
+          <div class="drwtbseg" data-a="callout" role="group" aria-label="Closure label: arrow or bubble"><button type="button" data-v="arrow" aria-pressed="false" title="The closure's label with an arrow"><svg class="dpi" aria-hidden="true"><use href="#ce-arrow"/></svg><span>Arrow</span></button><button type="button" data-v="bubble" aria-pressed="false" title="The closure's label in a bubble"><svg class="dpi" aria-hidden="true"><use href="#ce-bubble"/></svg><span>Bubble</span></button></div>
+          <button type="button" class="drwtbb" data-a="lead" aria-pressed="true" title="Line to its pole: on or off" aria-label="Line to its pole"><svg class="dpi" aria-hidden="true"><use href="#ce-lead"/></svg><span>Line</span></button>
+          <div class="drwtbseg" data-a="llform" role="group" aria-label="Lat / long: the latitude over the longitude, or on one line" hidden><button type="button" data-v="over" aria-pressed="false" title="Lat / long: the latitude over the longitude"><svg class="dpi" aria-hidden="true"><use href="#ce-ll2"/></svg><span>Lat over long</span></button><button type="button" data-v="one" aria-pressed="false" title="Lat / long: on one line (lat, long)"><svg class="dpi" aria-hidden="true"><use href="#ce-ll1"/></svg><span>Lat, Long</span></button></div><!-- (beta 7.23, fixes) -->
+        </div></div>
+        <div class="drwtbg" data-g="order" role="group" aria-label="Draw order"><b aria-hidden="true">Draw order</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="front" title="Bring to front: drawn over everything" aria-label="Bring to front"><svg class="dpi" aria-hidden="true"><use href="#ce-front"/></svg><span>To front</span></button>
+          <button type="button" class="drwtbb" data-a="forward" title="Bring forward: over the next thing it overlaps" aria-label="Bring forward"><svg class="dpi" aria-hidden="true"><use href="#ce-fwd"/></svg><span>Forward</span></button>
+          <button type="button" class="drwtbb" data-a="backward" title="Send backward: under the thing it overlaps" aria-label="Send backward"><svg class="dpi" aria-hidden="true"><use href="#ce-bwd"/></svg><span>Backward</span></button>
+          <button type="button" class="drwtbb" data-a="back" title="Send to back: drawn under everything" aria-label="Send to back"><svg class="dpi" aria-hidden="true"><use href="#ce-back"/></svg><span>To back</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="status" role="group" aria-label="Existing or proposed (changes its record)"><b aria-hidden="true">Existing or proposed (changes its record)</b><div class="drwtbgb">
+          <div class="drwtbseg" data-a="status" role="group" aria-label="Existing or proposed: changes its record"><button type="button" data-v="existing" aria-pressed="false" title="Existing: changes its record"><svg class="dpi" aria-hidden="true"><use href="#ce-exist"/></svg><span>Existing</span></button><button type="button" data-v="proposed" aria-pressed="false" title="Proposed: changes its record"><svg class="dpi" aria-hidden="true"><use href="#ce-prop"/></svg><span>Proposed</span></button></div>
+        </div></div>
+        <div class="drwtbg" data-g="riserdet" role="group" aria-label="Riser detail (changes its record)"><b aria-hidden="true">Riser detail (changes its record)</b><div class="drwtbgb">
+          <div class="drwtbseg" data-a="riserdet" role="group" aria-label="Riser detail: its own sheet, on the plan, or none (changes its record)" hidden><button type="button" data-v="page" aria-pressed="false" title="Riser detail on a sheet of its own (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-sheet"/></svg><span>Own sheet</span></button><button type="button" data-v="plan" aria-pressed="false" title="Riser detail on the plan, near the pole (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-img"/></svg><span>On the plan</span></button><button type="button" data-v="none" aria-pressed="false" title="No riser detail (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><span>No detail</span></button></div>
+        </div></div>
+        <div class="drwtbg" data-g="riserkind" role="group" aria-label="Riser (changes its record)"><b aria-hidden="true">Riser (changes its record)</b><div class="drwtbgb">
+          <div class="drwtbseg" data-a="riserkind" role="group" aria-label="Riser detail: the riser proposed, or existing with only the fiber new (changes its record)" hidden><button type="button" data-v="proposed" aria-pressed="false" title="Proposed riser: its pipe, U-guard, encasement and conduit proposed (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-prop"/></svg><span>Proposed riser</span></button><button type="button" data-v="existing" aria-pressed="false" title="Existing riser: only the fiber new, inside it (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-exist"/></svg><span>Existing riser</span></button></div>
+        </div></div>
+        <div class="drwtbg" data-g="show" role="group" aria-label="Hide or delete"><b aria-hidden="true">Hide or delete</b><div class="drwtbgb">
+          <!-- (beta 7.20, Drawing) the owner: "Add also on the editing tool the hide or unhide label/element icon so that the user can hide or unhide the same way as the CEF plan
+               drawing does": Hide (eye-off) leaves it off the plan, its DXF and PDF, its record as it is; on what is hidden (Show hidden): Show (eye) brings it back -->
+          <button type="button" class="drwtbb" data-a="hide" title="Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)" aria-label="Hide"><svg class="dpi" aria-hidden="true"><use href="#ce-eyeoff"/></svg><span>Hide</span></button>
+          <button type="button" class="drwtbb" data-a="del" title="Delete this note (↶ Undo brings it back)" aria-label="Delete"><svg class="dpi" aria-hidden="true"><use href="#ce-bin"/></svg><span>Delete</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="auto" role="group" aria-label="Automatic"><b aria-hidden="true">Automatic</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="auto" title="Back to automatic: where and how the plan puts it" aria-label="Back to automatic"><svg class="dpi" aria-hidden="true"><use href="#ce-auto"/></svg><span>Back to automatic</span></button>
+        </div></div>
+        <div class="drwtbg" data-g="sel" role="group" aria-label="Select"><b aria-hidden="true">Select</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="more" aria-pressed="false" title="Select more: each tap adds an item or takes it off (on a computer: Shift or Ctrl + click)" aria-label="Select more"><svg class="dpi" aria-hidden="true"><use href="#ce-sel2"/></svg><span>Select several</span></button>
+        </div></div>
+      </div>
       <div class="drwtbpal" id="drawTbPal" data-a="pal" role="group" aria-label="Colour" hidden></div>
     </div>
     <!-- (beta 7.13, Drawing fixes) a right-click on the plan (a computer): the toolbar's tools for what is under the pointer, as a menu there (drwCtxOpen) -->
@@ -2261,10 +2456,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <!-- the company standard (PL_STD in app.js): ✓, or what differs and Use company standard (the main look choices only) -->
     <div class="psstd" id="psStd" role="status"><div class="psstdt" id="psStdT"></div><button class="btn small" id="psStdUse" type="button" hidden>Use company standard</button></div>
     <p class="plban" id="plBanTpl" hidden><span>No company template on this phone</span><button type="button" class="btn sm" id="plBanTplGet">Get it</button></p>
+    <p class="plban" id="plBanTest" role="status" hidden><span>Testing template: not published</span></p><!-- (stage 11, templates) while this admin phone uses a testing template -->
     <p class="plban" id="plBanSimple" hidden><span>You make the Simple drawing: these settings are for the company plan</span><button type="button" class="btn sm" id="plBanSimpleGo">Change ›</button></p>
     <!-- (beta 7.8, Plan style cards): the plan's main choices in cards, one open at a time, each saying in one line what it is set to; a card
          opened shows its part of the plan in the preview. Every row kept its id, its label and its stored key: nobody's setting changes. -->
     <div class="plcards" id="plCards">
+      <!-- (stage 11, templates) the Template card (beta 7.15: the project's template, the client templates, the CEF template) moved to Administration ›
+           Plan templates: the owner: "do not put it on drawing settings but rather put it on the admin settings only". Users have no template choices. -->
       <details class="stgrp stsec plcard" id="stNum" data-scene="street" data-find="Pole numbers" data-tut="planstyle"><summary><span class="plci" aria-hidden="true"><svg><use href="#i-hash"/></svg></span><span class="t"><b>Pole numbers</b><small class="secsum"></small></span></summary><div class="secbody">
         <div class="strow plb" id="psNum" data-find="Pole numbers in this project"><span class="lbl">Pole numbers in this project</span>
           <div class="seg segr" id="numBox" role="radiogroup" aria-label="Pole numbers in this project"><label class="chip small"><input type="radio" name="numMode" id="numProject"><span>1, 2, 3… for the whole project</span></label><label class="chip small"><input type="radio" name="numMode" id="numOwner"><span>Each owner from 1</span></label></div>
@@ -2300,6 +2498,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <small class="sthint" id="dxfLblSub"></small></div>
         <label class="psrow plb" for="psCA" id="plCaRow" data-find="Clamp types beside each pole"><span class="t"><b>Clamp types beside each pole</b><small id="psCASum"></small></span><span class="swi"><input type="checkbox" id="psCA"><i aria-hidden="true"></i></span></label>
         <div class="strow" data-dim="tidy" id="plPidRow" data-find="Pole ID (Tidy)"><span class="lbl">Pole ID (Tidy)</span><div class="seg" id="stPoleIdForm" role="radiogroup" aria-label="Pole ID in the Tidy block"><button type="button" class="chip small" data-v="auto">Auto</button><button type="button" class="chip small" data-v="stack">CC over 123456</button><button type="button" class="chip small" data-v="line">CC-123456</button></div><details class="help"><summary>Help</summary><p class="hint" id="stPoleIdFormHint" style="margin:0"></p></details></div>
+        <!-- (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the user to select a default format" -->
+        <div class="strow" id="plLlRow" data-find="Lat / long"><span class="lbl">Lat / long</span><div class="seg" id="stPoleLlForm" role="radiogroup" aria-label="Lat / long of the poles and points"><button type="button" class="chip small" data-v="over">Lat over long</button><button type="button" class="chip small" data-v="one">Lat, Long</button></div><small class="sthint">Each pole's and point's lat / long on the plan: the latitude over the longitude (as before), or both on one line. On the Drawing, one of them can be set the other way (its tools › Label) or edited as text (Edit text).</small></div>
         <!-- (beta 7.11, Drawing tools) the owner: "Allow the user to hide or unhide the line pointing photo to its pole or pole details to its pole. some users does not want it." (Numbers: the same setting as Pole numbers › Line from the number to its pole) -->
         <div class="strow" id="plLeadRow" data-find="Lines to the pole"><span class="lbl">Lines to the pole</span><div class="seg" id="stLead" role="group" aria-label="Lines to the pole: from the photos, the pole details and the numbers"><button type="button" class="chip small" data-k="photo">Photos</button><button type="button" class="chip small" data-k="details">Pole details</button><button type="button" class="chip small" data-k="number">Numbers</button></div><small class="sthint">The thin line from a photo, a pole's details or a number to its pole, where it stands away from it. Off: no line. One item: select it on the Drawing, then <b>Line</b>.</small></div>
         <p class="hint sthint" style="margin:0">Auto: the template's sizes and colours. A span over the limit stays red.</p>
@@ -2367,6 +2567,20 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="strow" data-findx="Sheet name: size"><label class="lbl" for="stGridH">Sheet name: size <output id="stGridHO"></output></label><div class="stauto"><button type="button" class="chip small" id="stGridHAuto">Auto</button><input type="range" id="stGridH" min="4" max="30" step="1"></div></div>
           <div class="strow" data-findx="Sheet name: colour"><span class="lbl">Sheet name: colour <output id="stGridColO"></output></span><div class="sws" id="stGridCol" role="radiogroup" aria-label="Sheet name colour"></div></div>
         </details></div></details>
+      <!-- (beta 7.24, RTA strategy) the owner: "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each side of their poles
+           (ELectrical + other Telco if user specified)…": a planning choice of this project (As-Plan only; off: as before): two plans from the same survey, the RTA plan and the
+           proposed poles plan (a proposed pole beside each of the other owners' poles on the cable, carrying the cable instead) -->
+      <details class="stgrp stsec plcard" id="stHard" data-scene="street" data-find="Hard to acquire RTA" data-tut="planstyle"><summary><span class="plci" aria-hidden="true"><svg><use href="#i-shield"/></svg></span><span class="t"><b>Hard to acquire RTA</b><small class="secsum"></small></span></summary><div class="secbody">
+        <!-- (beta 7.28, find the RTA rows) Find a setting: a row of this card hidden while the proposed poles are off marks this switch with
+             why and how (data-findneed / -findoff / -findwhy / -findhow on each row, as the Simple drawing's rows; the full regression of 2.45.29) -->
+        <label class="psrow plb" for="rhOn" id="rhOnRow" data-find="A proposed pole beside their poles too"><span class="t"><b>A proposed pole beside their poles too</b><small>Two plans from the same survey, for the two permits: the RTA plan (the cable on the other owners' poles) and the proposed poles plan (a proposed pole beside each, carrying the cable). This project only.</small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="rhOn"><i aria-hidden="true"></i></span></label>
+        <div class="strow" id="rhOwnRow" data-find="Whose poles" data-findneed="rhOnRow" data-findoff="rta" data-findwhy="only with the proposed poles on" data-findhow="To use it, turn on A proposed pole beside their poles too here."><span class="lbl">Whose poles</span><div class="seg" id="rhOwners" role="group" aria-label="Whose poles get a proposed pole beside them"></div><small class="sthint">Electric poles always. Tap another owner to add its poles; one pole on its own: tap it on the Drawing.</small></div>
+        <div class="strow" id="rhDRow" data-find="Distance from their pole" data-findneed="rhOnRow" data-findoff="rta" data-findwhy="only with the proposed poles on" data-findhow="To use it, turn on A proposed pole beside their poles too here."><span class="lbl">Distance from their pole <output id="rhDO"></output></span><div class="seg" id="rhD" role="radiogroup" aria-label="Distance from their pole"><button type="button" class="chip small" data-v="0.5">0.5 m</button><button type="button" class="chip small" data-v="1">1 m</button><button type="button" class="chip small" data-v="1.5">1.5 m</button><button type="button" class="chip small" data-v="2">2 m</button><button type="button" class="chip small" data-v="3">3 m</button></div><small class="sthint">Along the cable, on the same side of the road. One pole's own distance or side: tap it on the Drawing.</small></div>
+        <div class="strow" id="rhSzRow" data-find="Size of the proposed poles" data-findneed="rhOnRow" data-findoff="rta" data-findwhy="only with the proposed poles on" data-findhow="To use it, turn on A proposed pole beside their poles too here."><span class="lbl">Size of the proposed poles</span><div class="rhsz"><select id="rhH" aria-label="Height of the proposed poles"></select><select id="rhCls" aria-label="Class of the proposed poles"></select><select id="rhClamp" aria-label="Clamp size on the proposed poles"></select></div></div>
+        <!-- (beta 7.26, RTA plans editable) the owner: "allow to hide the latlong of these new propose poles on this hard to acquire plan additionals" -->
+        <div class="strow" id="rhLLRow" data-find="Proposed poles' lat / long" data-findneed="rhOnRow" data-findoff="rta" data-findwhy="only with the proposed poles on" data-findhow="To use it, turn on A proposed pole beside their poles too here."><span class="lbl">Proposed poles' lat / long</span><div class="seg" id="rhLL" role="radiogroup" aria-label="Proposed poles' lat / long"><button type="button" class="chip small" data-v="1">Show</button><button type="button" class="chip small" data-v="0">Hide</button></div><small class="sthint">On the proposed poles plan and the merged plan; their poles keep theirs. One pole's own: tap it on the Drawing.</small></div>
+        <p class="hint" id="rhSay" style="margin:0"></p>
+      </div></details>
     </div>
     <!-- (beta 7.8, Plan style cards): More settings: the other sections as they were, folded (Box names, Clamp types, Cables, Crowded places, Tower
          site and ODF, Plan file), the legend colours and the list for support -->
@@ -2399,6 +2613,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <!-- (beta 7.16, Span allowance) the owner: "Span length allowance: per span allowance in terms of % or meters": in % (S.exp.focPct, as before) or
              in metres a span (S.exp.focMode 'm', S.exp.focM); a span's own in the route's span details -->
         <div class="strow" id="stAllowRow" data-find="Span length allowance: extra cable for sag and wastage, FOC %"><label class="lbl" for="focPct">Span length allowance <output id="focPctO"></output></label><div class="seg" id="stAllowUnit" role="radiogroup" aria-label="Span length allowance in"><button type="button" class="chip small" data-v="pct">%</button><button type="button" class="chip small" data-v="m">m a span</button></div><span class="stunit"><input type="number" id="focPct" min="0" max="50" step="1" inputmode="numeric" enterkeyhint="done" aria-describedby="focPctHint"><span aria-hidden="true" id="focUnit">%</span></span><small class="sthint" id="focPctHint">Extra cable on each span (sag, wastage): added to the cable lengths in the PMI and BOQ, and written on the plan's span lengths too, so the plan, the PMI and the BOQ show the same lengths.</small></div>
+        <!-- (stage 11, existing cable) the owner: "in terms of Grid, ask the user if it wants to include these existing fiber drawing on the plan. default it
+             will not be part but let the user choose": this project's (pmeta().xcPlan), asked once at its first plan -->
+        <div class="strow" id="stXcRow" data-find="Existing cables you drew"><span class="lbl">Existing cables you drew</span><div class="seg" id="stXc" role="radiogroup" aria-label="Existing cables you drew"><button type="button" class="chip small" data-v="1">On the plan</button><button type="button" class="chip small" data-v="0">Not on the plan</button></div><small class="sthint" id="stXcHint"></small></div>
       </div></details>
       <details class="stgrp stsec" id="stCrowd" data-scene="crowd" data-find="Crowded places" data-tut="planstyle"><summary><span class="t"><b>Crowded places</b><small class="secsum"></small></span></summary><div class="secbody">
         <div class="strow" data-find="Labels in crowded places"><span class="lbl">Labels in crowded places</span><div class="seg" id="stCrowdAuto" role="radiogroup" aria-label="Labels in crowded places"><button type="button" class="chip small" data-v="1">Fit automatically</button><button type="button" class="chip small" data-v="0">Leave as they are</button></div><small class="sthint">Pole numbers and labels keep their place; other texts move or shrink to make room.</small></div>
@@ -2424,6 +2641,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
             <div class="row dxflogo"><span class="lbl">Company logo</span><img id="dxfLogoImg" alt="Your company logo" hidden><span class="hint" id="dxfLogoInfo"></span><button class="btn small" id="dxfLogoSet" type="button">Add company logo…</button><input type="file" id="dxfLogoFile" accept="image/png,image/jpeg" hidden></div></div></div>
         <label class="psrow" for="pmiLoops" data-find="Count the loops in the cable lengths (PMI)"><span class="t"><b>Count the loops in the cable lengths (PMI)</b><small id="psLoopSum"></small><small>PMI: the plan's table of total quantities.</small></span><span class="swi"><input type="checkbox" id="pmiLoops"><i aria-hidden="true"></i></span></label>
         <label class="psrow" for="dxfRoads" data-find="Roads from OpenStreetMap around the poles"><span class="t"><b>Roads from OpenStreetMap around the poles</b><small>Needs internet where this phone has no road pack.</small></span><span class="swi"><input type="checkbox" id="dxfRoads" checked><i aria-hidden="true"></i></span></label>
+        <label class="psrow" for="dxfHouses" data-find="Houses on the plan"><span class="t"><b>Houses on the plan</b><small>For an FTTH plan: the houses' outlines, thin, from the road pack (else OpenStreetMap, internet), kept with the plan's roads. With the roads on.</small></span><span class="swi"><input type="checkbox" id="dxfHouses"><i aria-hidden="true"></i></span></label><!-- (beta 7.24, houses and reference) -->
         <div class="strow" id="psKind" data-find="Kind of drawing"><label class="lbl" for="dxfMode">Kind of drawing <output id="psKindSum"></output></label><select id="dxfMode"><option value="tpl">Company plan (template)</option><option value="simple">Simple points and photos</option></select></div>
         <div class="opts" id="dxfSimpleOpts" data-findoff="tpl" data-findneed="psKind" data-findwhy="only with the Simple drawing" data-findhow="To use it, choose Simple points and photos here.">
           <label class="check" data-findx="Photo beside each point (Simple drawing)"><input type="checkbox" id="dxfPhotos"><span>Photo beside each point (Simple). Untick for a plain DXF R12, an older AutoCAD file, without photos.</span></label>
@@ -2438,6 +2656,48 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
    </div>
   </div></div>
   <div class="foot"><button class="btn" id="stReset" type="button">Reset to recommended</button><button class="btn primary grow" id="stDone" type="button">Done</button></div>
+</section>
+<!-- (beta 7.15, Client templates) the review of a client's template: its sheets, the fields of its title block, its symbols, its look and what its model space
+     holds, each chosen for the user (they only correct); Make and check draws a made-up plan on it before it is saved -->
+<section class="sheet" id="tplReview" hidden aria-labelledby="tplRevTitle">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="tplRevTitle">Client template</h2>
+  </header>
+  <div class="body">
+    <p class="hint" id="tplRevFrom"></p>
+    <div class="tprsec"><div class="tprrow"><label for="tplName">Name of the template</label><input type="text" id="tplName" maxlength="60" autocomplete="off"></div>
+      <div class="tprrow"><label for="tplClient">The client's name (for a CLIENT field)</label><input type="text" id="tplClient" maxlength="60" autocomplete="off"></div></div>
+    <div class="tprsplit">
+      <div>
+        <div class="tprsec" id="tprSheets"><h3>1. Sheets</h3>
+          <!-- (templates, Digester) a client's finished plan: each sheet's role, the plan itself removed -->
+          <div id="tplFinRow" hidden><label class="check"><input type="checkbox" id="tplFin"><span>A finished plan of theirs: learn from it (its plan removed; its sheets, tables and look kept)</span></label><p class="hint" id="tplFinSum"></p></div>
+          <p class="hint" id="tplSheetHint">The plan is drawn on the plan sheet (one sheet for each part of the route, at 1:1100), the key map on its own sheet or a copy of the plan sheet; the CEF plan on the CEF sheet.</p>
+          <div class="tprgrid" id="tplRoles" hidden></div>
+          <div class="tprgrid" id="tplSheetSel"><div class="tprrow"><label for="tplPlan">Plan sheet</label><select id="tplPlan"></select></div>
+            <div class="tprrow"><label for="tplKey">Key map sheet</label><select id="tplKey"></select></div>
+            <div class="tprrow"><label for="tplCef">CEF sheet</label><select id="tplCef"></select></div></div>
+          <div id="tplKeep"></div></div>
+        <div class="tprsec" id="tprFields"><h3>2. Fields of the title block</h3><p class="hint">What fills each field the template has (numbered on the picture). Blue: found; red: not known to the app.</p><div id="tplFields"></div>
+          <label class="check"><input type="checkbox" id="tplExported" checked><span>Exported by line under the frame (who made it, the app, the date)</span></label></div>
+      </div>
+      <div class="tprpicw"><div class="tprsec"><h3 id="tplPicT">The plan sheet</h3><canvas class="tprpic" id="tplPic" width="900" height="636" role="img" aria-label="The client's sheet with its fields numbered"></canvas><p class="hint" id="tplPicSum"></p><label class="check"><input type="checkbox" id="tplPicAll"><span>Whole sheet (else its title block)</span></label></div></div>
+    </div>
+    <div class="tprsec" id="tprSyms"><h3>3. Symbols</h3><p class="hint">The client's own block for each of the plan's symbols, or the app's own plain one. They are drawn at the size the plan uses.</p><div class="tprgrid" id="tplSyms"></div>
+      <details><summary>More symbols (guys, arms, hosts)</summary><div class="tprgrid" id="tplSymsMore"></div></details></div>
+    <div class="tprsec" id="tprLook"><h3>4. Look</h3><p class="hint">The plan's texts in the client's font and size, its lines as thick as the client's.</p>
+      <div id="tplKindsBox" hidden><h3 style="margin-top:6px">Learned from their plan</h3><p class="hint" id="tplKindsSum"></p><div class="tprkinds" id="tplKinds"></div></div>
+      <div class="tprgrid"><div class="tprrow"><label for="tplFont">Font of the plan's texts</label><select id="tplFont"></select></div>
+        <div class="tprrow"><label for="tplBold">Bold font</label><select id="tplBold"></select></div>
+        <div class="tprrow"><label for="tplScale">Text size <output id="tplScaleO"></output></label><input type="range" id="tplScale" min="0.6" max="1.6" step="0.05"><small id="tplScaleSum"></small></div></div>
+      <h3 style="margin-top:10px">Line weights</h3><div class="tprgrid" id="tplLw"></div>
+      <h3 style="margin-top:10px">Layers</h3><p class="hint">The client's layer for each kind of thing the plan draws (or the plan's own layers, made to look like the client's).</p><div class="tprgrid" id="tplLayers"></div></div>
+    <div class="tprsec" id="tprTables" hidden><h3>Tables the app fills</h3><p class="hint">Their values become the app's figures for each project; the rows and lines stay as the client drew them.</p><div id="tplTables"></div></div>
+    <div class="tprsec" id="tprModel"><h3>5. The template's model space</h3><p class="hint">Its sample drawing is removed; tables or legends shown on a sheet can stay.</p><div id="tplModel"></div></div>
+    <div class="tprsec" id="tprCheck" hidden><h3>Check: a made-up plan on this template</h3><div id="tplCheckRes"></div><canvas class="tprpic" id="tplCheckPic" width="900" height="636" role="img" aria-label="A made-up plan drawn on the client's sheet"></canvas></div>
+  </div>
+  <div class="foot"><button class="btn grow" id="tplMake" type="button">Make and check</button><button class="btn primary grow" id="tplSave" type="button" disabled>Save as testing</button></div>
 </section>
 <!-- v2.28: find a pin -->
 <section class="sheet" id="find" hidden aria-labelledby="findTitle">
@@ -2576,6 +2836,13 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <div class="xone" id="xOneBox" hidden><p class="xonehint" id="xOneHint">Only the drawing shown on the Drawing.</p><div class="xparts" id="xOneParts" role="list"></div></div>
         <p class="xonehint" id="dxfOutNote" hidden></p>
       </div>
+      <!-- (beta 7.24, RTA strategy) Plan style › Hard to acquire RTA on: both plans made; in one PDF (the RTA plan first) or each in its own (and its AutoCAD file in its own folder) -->
+      <div class="xmake" id="dxfPlansRow" hidden><span class="k" id="dxfPlansL">Both plans (hard to acquire RTA)</span>
+        <div class="xmakeseg" id="dxfPlans" role="radiogroup" aria-labelledby="dxfPlansL"><button type="button" class="chip" role="radio" data-v="one" aria-checked="true">One PDF, RTA plan first</button><button type="button" class="chip" role="radio" data-v="two" aria-checked="false" tabindex="-1">Each plan its own PDF</button><button type="button" class="chip" role="radio" data-v="merged" aria-checked="false" tabindex="-1">Merged plan only</button></div>
+        <!-- (beta 7.24, RTA strategy) the merged plan (the owner, 2 Dec: "a 3rd plan that merge electrical/other telco attachment and this propose poles on the same pdf"): alone (above) or with the two plans -->
+        <label class="swrow" for="dxfPlansM" id="dxfPlansMRow"><span class="t"><b>Also the merged plan</b><small>Their poles and the proposed poles on one plan, the cable drawn once</small></span><span class="swi"><input type="checkbox" id="dxfPlansM"><i aria-hidden="true"></i></span></label>
+        <p class="xonehint" id="dxfPlansHint"></p>
+      </div>
       <details class="xmore"><summary>More options</summary><div class="opts">
         <div class="field" id="dxfFilesBox"><span class="lbl" id="dxfFilesLbl">FILES IN THE ZIP</span><div class="dxffiles" id="dxfFiles"></div></div>
       </div></details>
@@ -2685,6 +2952,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="settingsTitle">Settings</h2>
+    <button class="iconbtn" id="setScanQr" type="button" aria-label="Scan a QR code" title="Scan a QR code: an invite or team link, the company list, Move to another phone, an inspector's approval"><svg aria-hidden="true"><use href="#i-qr"/></svg></button><!-- (beta 7.26, team and QR) -->
   </header>
   <div class="body">
     <div class="group" id="betaBox" hidden>
@@ -2998,6 +3266,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <header>
     <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
     <h2 id="tmTitle">Team</h2>
+    <button class="iconbtn" id="tmRefreshTop" type="button" aria-label="Refresh: your team, roles and features" title="Refresh: your team, roles and features"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></button><!-- (beta 7.27, team roles) -->
   </header>
   <div class="body">
     <p class="hint" id="tmIntro">A coordinator sends projects to his field partners and gets their surveys back through your company's mailbox. Working alone? Choose Work on my own: nothing changes.</p>
@@ -3013,6 +3282,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="chips" id="tmRole" role="group" aria-label="My role"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="false">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field Partner</button><button type="button" class="chip small" data-v="On my own" aria-pressed="false">Work on my own</button></div>
       <p class="hint" id="tmRoleInfo"></p>
     </div>
+    <div class="group" id="tmMyFeat" hidden><!-- (beta 7.27, team roles) a field partner: what they may use -->
+      <h3>Your features</h3>
+      <p class="hint" id="tmMyFeatInfo"></p>
+      <div class="bslist" id="tmMyFeatList" role="list" aria-label="Your features"></div>
+    </div>
     <div class="group" id="tmFp" hidden>
       <h3>My teams</h3>
       <p class="hint">Ask to join the team of each coordinator who sends you work (for example one for surveys, another for PAT and FAT).</p>
@@ -3021,7 +3295,14 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="group" id="tmCo" hidden>
       <h3>My field partners</h3>
       <div class="bslist" id="tmMemList"></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="tmInviteFp" type="button">Field partner link</button></div>
+      <p class="hint">Send it to a new field partner of your company: they join as a field partner in your team at once (no asking, no accepting).</p>
       <div id="tmAskBox" hidden><h3 style="margin-top:12px">Asking to be coordinators</h3><p class="hint">People of your company who picked Coordinator. Approve only those who should hand out projects and get the mailbox's key.</p><div class="bslist" id="tmAskList"></div></div>
+    </div>
+    <div class="group" id="tmPermBox" hidden>
+      <h3>My team's features</h3>
+      <p class="hint" id="tmPermInfo"></p>
+      <div id="tmPermList" class="permlist" role="list" aria-label="Your company's users and what they may do"></div>
     </div>
     <div class="group" id="tmMbxPtr">
       <h3>Company mailbox</h3>
@@ -3180,6 +3461,23 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <div class="foot"><button class="btn primary grow" id="dupApply" type="button">Apply</button></div>
 </section>
 
+<!-- (beta 7.24, houses and reference) the reference KMZ's pins, lines and areas picked for the plan -->
+<section class="sheet" id="refPick" hidden aria-labelledby="rpT">
+  <header>
+    <button class="iconbtn" data-close aria-label="Back"><svg><use href="#i-back"/></svg></button>
+    <h2 id="rpT">Reference on the plan</h2>
+  </header>
+  <div class="body">
+    <p class="hint" id="rpSub"></p>
+    <input type="search" id="rpFind" placeholder="Find a name or folder" aria-label="Find a pin, line or area by its name or folder" autocomplete="off">
+    <div class="chips" id="rpKinds" role="radiogroup" aria-label="Show" style="margin-top:8px"></div><!-- (beta 7.24, houses and reference) All, Pins, Lines, Areas with their counts -->
+    <div class="chips" role="group" aria-label="Pick" style="margin-top:8px"><button type="button" class="chip small" id="rpAll" aria-pressed="false">All</button><button type="button" class="chip small" id="rpNone" aria-pressed="true">None</button></div>
+    <div id="rpList" class="rplist"></div>
+    <p class="hint">What you pick is drawn on the plan with its name (layer PLAN REFERENCE), on the plan's sheets; kept with this project. None picked: the plan as before. The Drawing's plan preview shows it once made again.</p>
+  </div>
+  <div class="foot"><button class="btn primary grow" id="rpDone" type="button">Done</button></div>
+</section>
+
 <!-- offline maps -->
 <section class="sheet" id="offline" hidden aria-labelledby="offTitle">
   <header>
@@ -3241,6 +3539,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="pfKeyInfo">Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.</p>
     </div>
     <div class="field" id="pfCoBox"><span class="lbl">COMPANY</span><select id="pfCompany"></select><p class="hint" id="pfTeam"></p></div>
+    <div class="field" id="pfRoleBox" hidden><span class="lbl">JOIN AS</span><div class="chips" id="pfRole" role="group" aria-label="Join as"><button type="button" class="chip small" data-v="Coordinator" aria-pressed="true">Coordinator</button><button type="button" class="chip small" data-v="Field Partner" aria-pressed="false">Field partner</button></div><p class="hint" id="pfRoleInfo"></p></div>
     <div class="field" id="pfAreaBox">
       <div class="pair">
         <div class="field"><span class="lbl">REGION</span><details class="msel" id="pfRegionsBox"><summary id="pfRegionsSum">Choose…</summary><div class="mopts" id="pfRegions" role="group" aria-label="Region"></div></details></div>
@@ -3392,8 +3691,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <p class="hint" id="admKmzInfo" style="margin:0"></p>
       </div>
       <div class="group">
-        <h3>Approve a delete</h3>
-        <p class="hint" style="margin:0">A user deleting a completed project gets a request code. Type it here and give them the 6-digit approval code; it works only for that request.</p>
+        <h3>Approve a request</h3>
+        <p class="hint" style="margin:0">A user reopening a completed project (Undo complete) gets a request code. Type it here and give them the 6-digit approval code; it works only for that request. Deleting a completed project needs no approval any more; a phone on an older version still asks for one, and this code works for it too.</p>
         <div class="row"><input type="text" id="admReq" placeholder="Request code, e.g. K7Q-2M9" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1" aria-label="Request code"><button class="btn" id="admReqGo" type="button">Get code</button></div>
         <p class="okline" id="admReqOut" hidden></p>
       </div>
@@ -3403,9 +3702,35 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         <textarea id="admPacks" style="min-height:80px" placeholder="Mindanao | https://drive.google.com/file/d/…/view | 200" aria-label="Offline map packs, one per line"></textarea>
         <label class="field">AREA DOWNLOAD SOURCE (optional): a .pmtiles file on your own storage that allows range requests, e.g. a copy of a Protomaps build on Cloudflare R2. Blank = the Protomaps daily build.<input type="url" id="admAreaSrc" placeholder="https://…/planet.pmtiles" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label class="field">GOOGLE DRIVE API KEY (optional): lets the website and iPhones download the Drive packs above with one tap (Download), like the Android app. Make it once in Google Cloud (Google Drive API, key restricted to this website); the packs must be shared <i>Anyone with the link</i>. Blank = website users open the pack in Drive and import the file.<input type="text" id="admDriveKey" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60"></label>
-        <label class="field">DRAWING TEMPLATE (DXF seed): a Google Drive link to the prepared plan template. Phones download it for Export → Plan drawing on the template; it is company property and is not inside the app. Sharing *Anyone with the link*: the Android app downloads it by itself (and anyone given the link can open it). Restricted to company accounts: users download it signed in and load the file.<input type="url" id="admDxfSeed" placeholder="https://drive.google.com/file/d/…" autocomplete="off"></label>
-        <label class="check"><input type="checkbox" id="admUserTpl"><span>Users may load a plan template file of their own (off: everyone uses the template above).</span></label>
         <p class="hint" id="admPacksInfo"></p>
+      </div>
+      <!-- (stage 11, templates) the owner: "for the Asplan/Asbuilt and CEF templates, do not put it on drawing settings but rather put it on the admin settings
+           only ... this should make that template sync in on each user to be use by them. allow admin user to use a new template for testing and calibration
+           without making an erroneous plan because of new template. there will be 4 dxf template. 2 for testing (Geo and CEF) to be use by admin user only and 2
+           for published template to be use by all user (Geo and CEF)". Published: what every phone uses (Publish sends it through the online sheet, v2.43.7);
+           Testing: on this phone only. The 7.17 template links (#admDxfSeed, #admCefSeed) are the Published slots' fallback, stored as before. -->
+      <div class="group" id="admTplBox">
+        <h3>Plan templates</h3>
+        <p class="hint" style="margin:0">The AutoCAD templates (DXF) every plan is printed on. <b>Published</b>: the one every phone of this list uses; it comes to them by itself through the online sheet. <b>Testing</b>: kept on this phone only, never sent to users, to check a new template (from a DXF, or made from a client's template or finished plan) before you <b>Publish</b> it. Users have no template choices.</p>
+        <label class="check"><input type="checkbox" id="admTplTest"><span>Use the testing templates on this phone (its plans then say TEST: <i>Testing template: not published</i>, and _TEST in every file name)</span></label>
+      <div class="tplkind" data-kind="geo"><b class="tplkh">AS-PLAN / AS-BUILT (GEO)</b>
+        <div class="tplslot" id="admTplGeoPubBox"><span class="tplst pub">Published</span><small class="tplsum" id="admTplGeoPubSum"></small>
+          <div class="row"><button class="btn sm" id="admTplGeoPubGet" type="button" hidden>Get it</button><button class="btn sm" id="admTplGeoPubDown" type="button">Download</button></div>
+          <label class="field">or paste a Google Drive link (the prepared plan template, shared: Anyone with the link; phones get it with the list)<input type="url" id="admDxfSeed" placeholder="https://drive.google.com/file/d/…" autocomplete="off"></label></div>
+        <div class="tplslot test" id="admTplGeoTestBox"><span class="tplst">Testing</span><small class="tplsum" id="admTplGeoTestSum"></small>
+          <div class="row"><button class="btn sm" id="admTplGeoLoad" type="button">Load a DXF…</button><button class="btn sm" id="admTplGeoMake" type="button">Make from a client's file…</button><button class="btn sm" id="admTplGeoDown" type="button">Download</button><button class="btn sm" id="admTplGeoBack" type="button">Load it back…</button><button class="btn sm" id="admTplGeoClear" type="button">Clear</button><button class="btn sm primary" id="admTplGeoPublish" type="button">Publish</button></div>
+          <input type="file" id="admTplGeoLoadFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden><input type="file" id="admTplGeoMakeFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden><input type="file" id="admTplGeoBackFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden></div>
+      </div>
+      <div class="tplkind" data-kind="cef"><b class="tplkh">CEF PLAN</b>
+        <div class="tplslot" id="admTplCefPubBox"><span class="tplst pub">Published</span><small class="tplsum" id="admTplCefPubSum"></small>
+          <div class="row"><button class="btn sm" id="admTplCefPubGet" type="button" hidden>Get it</button><button class="btn sm" id="admTplCefPubDown" type="button">Download</button></div>
+          <label class="field">or paste a Google Drive link (blank: the app's generic CEF template)<input type="url" id="admCefSeed" placeholder="https://drive.google.com/file/d/…/view" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
+        <div class="tplslot test" id="admTplCefTestBox"><span class="tplst">Testing</span><small class="tplsum" id="admTplCefTestSum"></small>
+          <div class="row"><button class="btn sm" id="admTplCefLoad" type="button">Load a DXF…</button><button class="btn sm" id="admTplCefMake" type="button">Make from a client's file…</button><button class="btn sm" id="admTplCefDown" type="button">Download</button><button class="btn sm" id="admTplCefBack" type="button">Load it back…</button><button class="btn sm" id="admTplCefClear" type="button">Clear</button><button class="btn sm primary" id="admTplCefPublish" type="button">Publish</button></div>
+          <input type="file" id="admTplCefLoadFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden><input type="file" id="admTplCefMakeFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden><input type="file" id="admTplCefBackFile" accept=".dxf,application/dxf,image/vnd.dxf,image/x-dxf,text/plain,application/octet-stream" hidden></div>
+      </div>
+        <div class="field" id="admTplOld" hidden><span class="lbl">CLIENT TEMPLATES ON THIS PHONE (BETA 7.17)</span><small class="sthint">Projects no longer choose one. Use one as the testing template(s), then publish it to give it to everyone.</small><div class="tpllist" id="admTplOldList"></div></div>
+        <p class="hint help">Publish needs the online sheet's script v2.43.7 (run its setup once: it asks to allow Google Drive) and its Admin key on this phone: the template is kept in the sheet owner's Google Drive (folder <i>G-eSAA templates</i>; the one before it kept, renamed), and the list is saved with its link. Download gives the template with its style kit and STYLE KEY sheet, to edit in AutoCAD; Load it back… checks it (a made-up plan drawn on it).</p>
       </div>
       <div class="group">
         <h3>Online Google Sheet (optional)</h3>
@@ -3419,8 +3744,10 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <div class="group" id="admTeamBox">
         <h3>Team coordinators</h3>
         <p class="hint">Who picked Coordinator, in every company (the online sheet's Team tab, script v2.43.2). Approve the first coordinator of a company here, or type Yes in their row of the Team tab. Remove or Decline: they work on their own from their next sync.</p>
+        <p class="hint">Each company (script v2.43.8): a <b>Coordinator link</b> (who joins with it chooses Coordinator or Field partner) and a <b>Field partner link</b>; the first user who confirms their email becomes the coordinator; <b>Replace</b> names another (or type the email in the sheet's CompanyKeys → Coordinator); and what its coordinators may give their users.</p>
         <button class="btn" id="admTeamLoad" type="button">Show the coordinators</button>
         <div class="bslist" id="admTeamList"></div>
+        <div class="permlist" id="admTeamCos" role="list" aria-label="Each company's team" hidden style="margin-top:10px"></div>
       </div>
       <div class="group" id="admOrgBox" hidden>
         <h3>Tie the app to this list</h3>
@@ -3448,6 +3775,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <p class="qrstate" id="qrState" hidden></p>
   <button class="btn sm" id="qrFull" type="button" hidden>Show the full code (joins without internet)</button>
   <button class="btn primary" id="qrLinkBtn" type="button" hidden>Send the join link</button>
+  <div class="qrbtns" id="qrMore" hidden><button class="btn sm" id="qrCopyBtn" type="button">Copy the link</button><button class="btn sm" id="qrBigBtn" type="button" aria-pressed="false">Bigger QR code</button></div><!-- (beta 7.26, team and QR) -->
   <div class="row"><button class="btn grow" id="qrClose" type="button">Done</button></div>
 </div></div>
 <div id="qrScan" hidden>
@@ -3465,6 +3793,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
      (beta 7.14, Text editor) the owner: "add text editor (center line, left, or right , wrap text and so on) . Add also a font style selection": its format bar:
      align left / centre / right, wrap at a width in metres, line spacing, the font (the template's, then the app's), bold, italic, underline, size, colour; This one /
      All like it (a plan item's format: job.style or job.styleKind; a note's own). The box shows the look as near as a browser can. -->
+<!-- (beta 7.21, editing aids) the first time Edit is turned on: three steps of how to edit the plan (app.js DRW_GUIDE), Next / Back, Got it, Don't show again; the Tutorial's
+     Drawing topic opens it again -->
+<div class="overlay drwguide" id="drawGuide" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="drawGuideT" aria-describedby="drawGuideX"><button type="button" class="gx" data-g="close" aria-label="Close the guide (Esc)" title="Close (Esc)">&times;</button><div class="gpic" id="drawGuidePic" aria-hidden="true"></div><p class="gn" id="drawGuideN"></p><h3 id="drawGuideT"></h3><p id="drawGuideX"></p><div class="gdots" id="drawGuideDots" aria-hidden="true"></div><div class="row gbtn"><button type="button" class="btn" data-g="off">Don&rsquo;t show again</button><span class="grow"></span><button type="button" class="btn" data-g="back">Back</button><button type="button" class="btn primary" data-g="next">Next</button></div></div></div>
 <div class="overlay" id="drawTxtBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="drawTxtTitle" aria-describedby="drawTxtSub"><h3 id="drawTxtTitle">Edit text</h3><p class="hint" id="drawTxtSub" style="margin:0"></p><div class="drwfmt" id="drawTxtFmt" role="group" aria-label="Format of the text on the plan" hidden><div class="fg" role="group" aria-label="Align"><button type="button" data-f="align" data-v="left" aria-pressed="false" title="Align left: the lines' left edges in line" aria-label="Align left: the lines' left edges in line"><svg class="dpi" aria-hidden="true"><use href="#ce-al"/></svg></button><button type="button" data-f="align" data-v="center" aria-pressed="false" title="Centre: the lines' middles in line" aria-label="Centre: the lines' middles in line"><svg class="dpi" aria-hidden="true"><use href="#ce-ac"/></svg></button><button type="button" data-f="align" data-v="right" aria-pressed="false" title="Align right: the lines' right edges in line" aria-label="Align right: the lines' right edges in line"><svg class="dpi" aria-hidden="true"><use href="#ce-ar"/></svg></button></div><div class="fg fwrap" role="group" aria-label="Wrap"><button type="button" data-f="wrap" aria-pressed="false" title="Wrap: lines wider than the width broken at spaces" aria-label="Wrap: lines wider than the width broken at spaces"><svg class="dpi" aria-hidden="true"><use href="#ce-wrap"/></svg></button><input type="number" id="drawTxtWrapM" min="0.5" max="999" step="0.5" inputmode="decimal" aria-label="Wrap width in metres on the plan" title="Wrap width in metres on the plan" disabled><span aria-hidden="true">m</span></div><div class="fg" role="group" aria-label="Line spacing"><span class="fi" title="Line spacing" aria-hidden="true"><svg class="dpi"><use href="#ce-lsp"/></svg></span><button type="button" data-f="spc-" title="Line spacing: closer" aria-label="Line spacing: closer">−</button><output id="drawTxtSpc" title="Line spacing (1×: as the plan spaces them)">1×</output><button type="button" data-f="spc+" title="Line spacing: wider" aria-label="Line spacing: wider">+</button></div><select id="drawTxtFont" aria-label="Font" title="Font: the template's first, then the app's"></select><div class="fg" role="group" aria-label="Bold, italic, underline"><button type="button" data-f="bold" aria-pressed="false" title="Bold" aria-label="Bold"><svg class="dpi" aria-hidden="true"><use href="#ce-bold"/></svg></button><button type="button" data-f="italic" aria-pressed="false" title="Italic" aria-label="Italic"><svg class="dpi" aria-hidden="true"><use href="#ce-ital"/></svg></button><button type="button" data-f="underline" aria-pressed="false" title="Underline" aria-label="Underline"><svg class="dpi" aria-hidden="true"><use href="#ce-uline"/></svg></button></div><div class="fg" role="group" aria-label="Size"><button type="button" data-f="h-" title="Smaller text" aria-label="Smaller text"><svg class="dpi" aria-hidden="true"><use href="#ce-txtm"/></svg></button><output id="drawTxtH" title="Text size (1×: as the plan)">1×</output><button type="button" data-f="h+" title="Larger text" aria-label="Larger text"><svg class="dpi" aria-hidden="true"><use href="#ce-txtp"/></svg></button></div><button type="button" class="fcol" data-f="color" aria-haspopup="true" aria-expanded="false" title="Colour" aria-label="Colour"><span class="sw" id="drawTxtSw"></span></button><div class="fpal" id="drawTxtPal" role="group" aria-label="Colour" hidden></div><div class="fg fscope" role="group" aria-label="The format for this one or for all like it"><button type="button" data-f="scope" data-v="one" aria-pressed="true" title="The format for this one only">This one</button><button type="button" data-f="scope" data-v="kind" aria-pressed="false" title="The format for every item like it (its text stays this one's)">All like it</button></div></div><textarea id="drawTxtArea" rows="4" spellcheck="false" autocomplete="off" aria-label="The text, one line per line"></textarea><div class="fwprev" id="drawTxtWrapPrev" hidden><small id="drawTxtWrapSay">As the plan wraps it</small><div id="drawTxtWrapLines"></div></div><div class="row"><button class="btn" id="drawTxtAuto" type="button" hidden>Automatic</button><button class="btn" id="drawTxtNo" type="button">Cancel</button><button class="btn primary" id="drawTxtYes" type="button">Save</button></div></div></div>
 <div class="overlay" id="sendBox" hidden><div class="panel"><h3 id="sendTitle">Ready to send</h3><p id="sendName" style="margin:0;overflow-wrap:anywhere;font-weight:600"></p><p class="hint" id="sendNote" style="margin:0;white-space:pre-line"></p>
   <ol class="sendsteps" id="sendSteps" hidden>
@@ -3489,7 +3820,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="reports.js"></script>
 <script src="forms.js"></script>
 <script src="tutorial.js"></script>
+<script src="vendor/synth/dxfsynth.js"></script><!-- (beta 7.15, Client templates) the DXF synthesizer: a client's own drawing template digested on the phone -->
 <script src="vendor/icons/landmarks.js"></script>
+<script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
 <script src="app.js"></script>
 </body>
 </html>

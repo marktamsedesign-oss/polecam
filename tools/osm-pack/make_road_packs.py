@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""G-eSAA road packs: OpenStreetMap roads, landmarks and boundaries for the plan DXF, one file per region.
+"""G-eSAA road packs: OpenStreetMap roads, landmarks, boundaries and houses for the plan DXF, one file per region.
 
 Source: the Geofabrik "free" shapefile of the Philippines (philippines-YYMMDD-free.shp.zip, or the folder it was
-unzipped into): gis_osm_roads_free_1, gis_osm_pois(_a), gis_osm_pofw(_a), gis_osm_transport(_a), gis_osm_adminareas_a.
+unzipped into): gis_osm_roads_free_1, gis_osm_pois(_a), gis_osm_pofw(_a), gis_osm_transport(_a), gis_osm_adminareas_a,
+and (beta 7.24) gis_osm_buildings_a_free_1: the houses an FTTH plan draws (Plan style -> Houses on the plan).
 Optional: a barangay boundary shapefile (e.g. PSA/NAMRIA from HDX) with barangay, city/municipality and province names,
 which replaces the OpenStreetMap barangays (OpenStreetMap has only part of them).
 
-    python3 make_road_packs.py SOURCE [--out FOLDER] [--barangays FILE.shp|FILE.zip] [--regions "Davao Region,..."]
+    python3 make_road_packs.py SOURCE [--out FOLDER] [--barangays FILE.shp|FILE.zip] [--regions "Davao Region,..."] [--no-houses]
 
 Only the Python standard library is needed (Python 3.8 or newer). A whole-country run takes a few minutes. The packs are
 written to --out (default: a folder "G-eSAA road packs" beside SOURCE) with packs.txt, the lines to paste in G-eSAA:
@@ -21,6 +22,8 @@ import argparse, gzip, json, math, os, re, struct, sys, time, zipfile
 MAGIC = b'GESAARP1'
 CELL = 0.05      # degrees: road and landmark tiles (about 5.5 km)
 ACELL = 0.25     # degrees: barangay tiles
+HCELL = 0.01     # degrees: house tiles (about 1.1 km; beta 7.24: a plan reads only the houses round its route)
+HTOL = 0.000002  # degrees: a house's outline simplified to about 0.2 m
 GRID = 0.02      # degrees: the region lookup grid
 GX0, GY0, GX1, GY1 = 112.0, 4.4, 127.2, 21.4   # the Philippines, with sea round it
 LEVELS = {4: 'province', 6: 'city/municipality', 10: 'barangay'}
@@ -171,6 +174,18 @@ def enc_line(pts):
 
 def jstr(s): return json.dumps(s, ensure_ascii=False)
 
+def house_rings(parts):
+    """(beta 7.24, houses and reference) a building's outer rings (a shapefile's outer rings run clockwise; its holes are left out), each without its
+    closing point and simplified to about 0.2 m, 3 points or more."""
+    def area2(r): return sum(r[k][0] * r[(k + 1) % len(r)][1] - r[(k + 1) % len(r)][0] * r[k][1] for k in range(len(r)))
+    rings = [r for r in parts if len(r) >= 4 and area2(r) <= 0] or [r for r in parts[:1] if len(r) >= 4]
+    out = []
+    for r in rings:
+        if r[0] == r[-1]: r = r[:-1]
+        r = dp(r, HTOL)
+        if len(r) >= 3: out.append(r)
+    return out
+
 # ---------------------------------------------------------------- the run
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -180,6 +195,7 @@ def main():
     ap.add_argument('--regions', help='only these regions (comma separated names as in the boundaries)')
     ap.add_argument('--date', help='data date YYYY-MM-DD (read from the Geofabrik README otherwise)')
     ap.add_argument('--time-limit', type=float, default=0, help='stop after this many seconds and save the progress (run again to go on)')
+    ap.add_argument('--no-houses', action='store_true', help='leave the houses (OpenStreetMap buildings) out: smaller packs, as before beta 7.24')
     a = ap.parse_args()
     T0 = time.time(); src = Source(a.source)
     if not src.has('gis_osm_roads_free_1.shp'): sys.exit('No gis_osm_roads_free_1.shp in %s: give the Geofabrik .shp.zip or the folder it was unzipped into.' % a.source)
@@ -193,9 +209,10 @@ def main():
     date = date or time.strftime('%Y-%m-%d')
     stf = os.path.join(work, 'state.json')
     state = json.load(open(stf)) if os.path.exists(stf) else {}
-    if state.get('source') not in (None, os.path.abspath(a.source)) or state.get('barangays', '') != (a.barangays or '') or state.get('regions', '') != (a.regions or ''):
-        state = {}
-    state.update(source=os.path.abspath(a.source), barangays=a.barangays or '', regions=a.regions or '', date=date)
+    houses = not a.no_houses and src.has('gis_osm_buildings_a_free_1.shp')  # (beta 7.24) the houses, when the source has its buildings
+    if state.get('source') not in (None, os.path.abspath(a.source)) or state.get('barangays', '') != (a.barangays or '') or state.get('regions', '') != (a.regions or '') or state.get('houses', False) != houses:
+        state = {}  # (a work folder of a run before beta 7.24 has no 'houses': its packs are made again, with the houses)
+    state.update(source=os.path.abspath(a.source), barangays=a.barangays or '', regions=a.regions or '', date=date, houses=houses)
     def save():
         json.dump(state, open(stf + '.tmp', 'w')); os.replace(stf + '.tmp', stf)
     def out_of_time():
@@ -239,7 +256,7 @@ def main():
             if os.path.exists(p) and os.path.getsize(p) > size:
                 with open(p, 'r+b') as f: f.truncate(size)
         for n in os.listdir(work):
-            if re.match(r'^\d+\.[rpa]$', n) and n not in (state.get('sizes') or {}): os.remove(os.path.join(work, n))
+            if re.match(r'^\d+\.[rpah]$', n) and n not in (state.get('sizes') or {}): os.remove(os.path.join(work, n))
     restore()
 
     # 2. roads: every road goes to each region and tile it passes through
@@ -276,6 +293,20 @@ def main():
             k = reg_of(x, y)
             if k in wanted: tmp(k, 'p').write('%d,%d\t[%s,%s,%d,%d]\n' % (math.floor(x / CELL), math.floor(y / CELL), jstr(at['fclass']), jstr(at['name']), round(x * 1e6), round(y * 1e6)))
         done[l] = 'done'; checkpoint(); log('%s (%.0f s)' % (l, time.time() - T0))
+
+    # 3b. (beta 7.24) houses: each building's outline (its outer ring) in the region and the 0.01-degree tile of its middle, for an FTTH plan.
+    #     The owner: "is it possible that using the road packs on the app, we can also draw boxes for the houses? optional (this is for the FTTH build)."
+    if houses:
+        hl = Layer(src, 'gis_osm_buildings_a_free_1'); hpos = state.get('hpos', 0)
+        while hpos < hl.n:
+            if out_of_time(): checkpoint(); log('stopped at house %d of %d: run the same command again to go on' % (hpos, hl.n)); return
+            end = min(hl.n, hpos + BATCH)
+            for i, st, parts, at in hl.records(set(), hpos, end):
+                for ring in house_rings(parts):
+                    x = sum(p[0] for p in ring) / len(ring); y = sum(p[1] for p in ring) / len(ring); k = reg_of(x, y)
+                    if k in wanted: tmp(k, 'h').write('%d,%d\t[%s]\n' % (math.floor(x / HCELL), math.floor(y / HCELL), ','.join(map(str, enc_line(ring)))))
+            hpos = end; state['hpos'] = hpos; checkpoint()
+            log('houses %d of %d (%.0f s)' % (hpos, hl.n, time.time() - T0))
 
     # 4. boundaries: provinces and cities / municipalities from OpenStreetMap; barangays from OpenStreetMap or the given file
     if state.get('admin') != 'done':
@@ -329,7 +360,7 @@ def main():
         R = regions[k]; fn = 'G-eSAA roads - %s - %s.roadpack' % (re.sub(r'[^\w .-]+', '', R['name']).strip(), date)
         if made.get(R['name']) == fn and os.path.exists(os.path.join(out, fn)): continue
         if out_of_time(): log('stopped before %s: run the same command again to go on' % R['name']); return
-        chunks = {}; counts = {'roads': 0, 'landmarks': 0}; seen = set(); bb = [999, 999, -999, -999]
+        chunks = {}; counts = {'roads': 0, 'landmarks': 0}; seen = set(); bb = [999, 999, -999, -999]; hch = {}
         def lines(kind):
             p = os.path.join(work, '%d.%s' % (k, kind))
             if os.path.exists(p):
@@ -342,6 +373,9 @@ def main():
                 seen.add(rid); counts['roads'] += 1
         for t, fr in lines('p'):
             chunks.setdefault(('t', t), [[], []])[1].append(fr); counts['landmarks'] += 1
+        if houses:  # (beta 7.24) the houses: chunks of their own, so the app reads the roads as before and a phone before beta 7.24 reads the pack too
+            for t, fr in lines('h'): hch.setdefault(t, []).append(fr)
+            counts['houses'] = sum(len(v) for v in hch.values())
         adm_big, adm_t = [], {}
         lvl = {4: 0, 6: 0, 10: 0}; aseen = set()
         for t, fr in lines('a'):
@@ -357,6 +391,7 @@ def main():
             tx, ty = map(int, t.split(',')); bb = [min(bb[0], tx * CELL), min(bb[1], ty * CELL), max(bb[2], (tx + 1) * CELL), max(bb[3], (ty + 1) * CELL)]
         big = add('{"a":[%s]}' % ','.join(adm_big))
         for t, frs in sorted(adm_t.items()): aidx[t] = add('{"a":[%s]}' % ','.join(frs))
+        hidx = {t: add('{"h":[%s]}' % ','.join(frs)) for t, frs in sorted(hch.items())}
         rb = R['bbox']
         head = {'format': 'gesaa-roadpack', 'v': 1, 'name': 'Roads · %s' % R['name'], 'region': R['name'], 'date': date,
                 'source': '© OpenStreetMap contributors, ODbL 1.0 (Geofabrik extract of %s)' % date,
@@ -364,6 +399,7 @@ def main():
                 'bbox': [round(max(bb[0], rb[0] - 0.1), 6), round(max(bb[1], rb[1] - 0.1), 6), round(min(bb[2], rb[2] + 0.1), 6), round(min(bb[3], rb[3] + 0.1), 6)],
                 'cell': CELL, 'acell': ACELL, 'counts': {**counts, 'provinces': lvl[4], 'municipalities': lvl[6], 'barangays': lvl[10]},
                 'tiles': idx, 'abig': big, 'atiles': aidx}
+        if houses: head.update(v=2, hcell=HCELL, htiles=hidx)  # (beta 7.24) v 2: with the houses (hcell, htiles); without: v 1, as before
         # chunk offsets are relative to the end of the header; the app adds the header's size
         hj = json.dumps(head, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         tmpf = os.path.join(out, fn + '.part')
@@ -372,8 +408,8 @@ def main():
             for z in body: f.write(z)
         os.replace(tmpf, os.path.join(out, fn))
         made[R['name']] = fn; save()
-        log('%s: %d roads, %d landmarks, %d provinces, %d cities/municipalities, %d barangays, %.1f MB (%.0f s)' % (
-            fn, counts['roads'], counts['landmarks'], lvl[4], lvl[6], lvl[10], os.path.getsize(os.path.join(out, fn)) / 1048576, time.time() - T0))
+        log('%s: %d roads, %d landmarks, %d provinces, %d cities/municipalities, %d barangays%s, %.1f MB (%.0f s)' % (
+            fn, counts['roads'], counts['landmarks'], lvl[4], lvl[6], lvl[10], ', %d houses' % counts['houses'] if houses else '', os.path.getsize(os.path.join(out, fn)) / 1048576, time.time() - T0))
 
     # 6. the list for the admin
     with open(os.path.join(out, 'packs.txt'), 'w', encoding='utf-8') as f:

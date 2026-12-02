@@ -160,7 +160,7 @@
     { k: 'exp', n: 'Other exports', d: 'material list (BOQ), photo ZIP, photo report, route and spans, pole list (RTA), completion report, deficiency lists, punchlist, progress of the fixes, photos for training', on: false, c: 'X' },
     { k: 'cef', n: 'CEF plan', d: 'the CEF plan: its editor and its files', on: false, c: 'C' },
     { k: 'edit', n: 'Drawing editing', d: 'Edit on the Drawing (and Edit route there); View stays', on: false, c: 'E' },
-    { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T' },
+    { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
     { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Administration (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
@@ -216,7 +216,7 @@
     quality: 'strict', readId: false, idOrient: 'h', maxSpan: 200, angleDeg: 15, autoGap: 120, user: null, team: null,
     exp: { maxPx: 2048, quality: 0.88, stamp: true, stampFields: ['id', 'coords', 'addr', 'utm', 'time', 'by', 'project'], naming: 'id', /* (beta 6.4: + addr, the address) */ stampOnPlan: false, /* beta 7.6 / 2.45.8: Same stamp on the plan's photos (geoOnPlan) */
       kmzBalloonPx: 800, kmzIconPx: 64, kmzRoute: true, kmzStamp: true, pdfPhotoSize: 'M', pdfAnnexA: true, pdfAnnexB: true, pdfDates: 'blank', xlsTable: true, xlsPhotos: true, kmzData: true,
-      dxfPhotos: true, dxfPhotoW: 6, focPct: 10, pmiLoops: true, dxfClampType: true, dxfMarks: 'photo', dxfNoMarkBy: {}, dxfSets: ['sel'], dxfPdf: false, dxfCef: true, dxfBoqGrid: true, dxfRows: null, dxfRowSel: 0, dxfLabels: 'std', dxfRoads: true }, /* beta 6.7 (UX step 4; critic): dxfRoads kept (Plan style › Plan file), on as before */ // v2.42.14: dxfRows (the drawings of an export); dxfMarks, dxfNoMarkBy, dxfSets: before, read once
+      dxfPhotos: true, dxfPhotoW: 6, focPct: 10, pmiLoops: true, dxfClampType: true, dxfMarks: 'photo', dxfNoMarkBy: {}, dxfSets: ['sel'], dxfPdf: false, dxfCef: true, dxfBoqGrid: true, dxfRows: null, dxfRowSel: 0, dxfLabels: 'std', dxfRoads: true, dxfHouses: false }, /* beta 6.7 (UX step 4; critic): dxfRoads kept (Plan style › Plan file), on as before */ // v2.42.14: dxfRows (the drawings of an export); dxfMarks, dxfNoMarkBy, dxfSets: before, read once
     saveBase: 'DOCUMENTS', saveFolder: 'G-eSAA', saveByProject: true,
     sig: { design: '', project: '', head: '', cse: '', cseAuto: '' }, // v2.42.12: the names in the plan's title blocks (cseAuto: the last CSE Lead the online sheet gave)
   };
@@ -276,7 +276,9 @@
   let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
+  let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
   const persist = () => {
+    if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
     try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
       if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast('The phone did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.', 8000); }, 0); }
     }
@@ -567,6 +569,44 @@
   const BOQ_MULTI = new Set(['guy', 'clampType']); // several at once: "Head guy + Side guy", "DEG + GCA" (v2.39)
   const loopYes = (b) => !!b && !!b.mloop && b.mloop !== 'No'; // v2.42.16: an As-Built record answers Yes or No
   const groundYes = (b) => !!b && !!b.ground && b.ground !== 'No'; // v2.42.26: grounding answered Yes or No (No: none on the pole)
+  /* (stage 11, riser detail) The owner (27 Nov): "a detailed drawing of Riser pole (not CEF) using an existing pole but the Uguard, concrete encase+conduit are
+     all proposed(Red) … this may be a detailed isometric view being added on the plan as attachent (more like photo that is to be put to the plan or another page
+     specific to this one as part of asplan"; decided: the user chooses per riser. A riser pole's record keeps its choice and sizes in riserDet { show: 'page' |
+     'plan' | 'none', pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL } (only what the user set; none: its own sheet for an existing pole, none for a proposed one;
+     the CEF editor's sizes; the conduit's size the span's, its length the plan's), saved, backed up and shared with the record; the plan's job carries it
+     (GeDxfTpl.build draws the detail). Set in the pole's form (AE to UG, under Riser) and on the Drawing (the pole's tools: Own sheet, On the plan, None). */
+  const RISER_SHOW = [['page', 'Own sheet', 'Its riser detail on a sheet of its own, after the plan\u2019s sheets'], ['plan', 'On the plan', 'Its riser detail in a frame near the pole, like a photo'], ['none', 'None', 'No riser detail']];
+  const RISER_SZ = [['pipeD', 'Riser pipe \u00d8, mm', '114.3'], ['pipeL', 'Riser pipe, m', '2.7'], ['guardL', 'U-guard, m', '1.9'], ['encW', 'Encasement width, m', '0.47'], ['encH', 'Encasement height, m', '1.73'], ['cdD', 'Conduit \u00d8, mm', ''], ['cdR', 'Conduit runs', ''], ['cdL', 'Conduit, m', '']]; // (the CEF editor's sizes, as GeDxfTpl.riserStd() gives them; the conduit's: its span's, its length the plan's)
+  /* (beta 7.20, riser detail) The owner (1 Dec): "allow also to add a detail Existing Riser (all component is existing) the fiber is the only new going inside and a
+     closure inside the HH/MH/SB ... Scenarion 1: Closure is on the Riser above the pole (As today), Scenario 2: Closure is on the HH below. Scenarion 3: closure is
+     both on the riser above and hh below. closure is either existing or new". riserDet.kind: the riser proposed (as before) or existing (its pipe, U-guard,
+     encasement and conduit; the fiber the only new); cloUp / cloDn: the closure on the riser above the pole / inside the handhole, manhole or service box below:
+     none, new or existing (not set: as the records have them). */
+  const RISER_KIND = [['proposed', 'Proposed', 'Its riser pipe, U-guard, encasement and conduit proposed (red)'], ['existing', 'Existing', 'Its riser pipe, U-guard, encasement and conduit existing: only the fiber is new, inside them']];
+  const RISER_CLO = [['none', 'None', 'No closure there'], ['new', 'New', 'A new closure there'], ['existing', 'Existing', 'An existing closure there']];
+  /* (beta 7.22, entrance post) The owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement to
+     our standard Riser pole that is usually provided by the building owner. Allow this option to be part of CEF and other plans. Scenario 1: Concrete service entrance
+     post with built-in Entrance conduits or Concrete service entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by side as per
+     actual". Decided: chosen where the riser is (the riser pole's record, under Riser: what the riser is on), not a record kind of its own: the post stands where the
+     riser pole would, the aerial cable ends on it and the underground one starts there, so the route, the spans, the numbers, the photos and the riser's detail all work
+     as for a riser pole. riserDet.post 'conduit' (its entrance conduits built in) or 'pipe' (G.I. pipes on its face), riserDet.pipes how many (1 to 6, side by side),
+     riserDet.postW / postH its size (blank: 0.3 m, 6 m); the post existing or proposed as the record's status; its pipes or conduits existing or proposed as the riser
+     (riserDet.kind; not set: built-in conduits as the post, G.I. pipes proposed). Not a pole: no new Globe pole, no RTA; its own square on the plan; counted as itself. */
+  const RISER_ON = [['', 'Pole', 'The riser on a pole: its G.I. riser pipe, U-guard and concrete encasement'], ['conduit', 'Post, built-in conduits', 'A concrete service entrance post (provided by the building owner) in place of the riser pole, its entrance conduits built in: they come out at its top and its foot'], ['pipe', 'Post, G.I. pipe', 'A concrete service entrance post (provided by the building owner) in place of the riser pole, without built-in conduits: G.I. pipe(s) strapped up its face, side by side, a weatherhead at the top']];
+  const POST_SZ = [['postW', 'Post width, m', '0.3'], ['postH', 'Post height, m', '6']]; // (the plan's own: GeDxfTpl.postStd())
+  /** (beta 7.22, entrance post) the kind of post a riser pole's record stands for ('conduit' | 'pipe'), or null: a pole (or no riser) */
+  const postOf = (p) => { if (!p || elemOf(p) !== 'Pole' || !((p.boq && p.boq.riser) || riserAuto(p))) return null; const o = riserOk(p.riserDet); return o && o.post ? o.post : null; };
+  /** (beta 7.22, entrance post) a riser's kind as the plan takes it: as set, else existing for a post's built-in conduits in an existing post, else proposed (as 7.20) */
+  const riserKindOf = (rd, status) => { const o = riserOk(rd) || {}; return o.kind || (o.post === 'conduit' && status && !['Proposed', 'New'].includes(status) ? 'existing' : 'proposed'); };
+  /** (stage 11, riser detail) a riser's detail as kept: only what is set and valid (a size: a number over 0), else null */
+  const riserOk = (rd) => { if (!rd || typeof rd !== 'object') return null; const o = {}; if (RISER_SHOW.some(([k]) => k === rd.show)) o.show = rd.show; for (const [k] of RISER_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 10000) o[k] = k === 'cdR' ? Math.max(1, Math.min(4, Math.round(v))) : +v.toFixed(3); }
+    if (RISER_KIND.some(([k]) => k === rd.kind)) o.kind = rd.kind; for (const k of ['cloUp', 'cloDn']) if (RISER_CLO.some(([v]) => v === rd[k])) o[k] = rd[k]; // ((beta 7.20, riser detail))
+    if (rd.post === 'conduit' || rd.post === 'pipe') o.post = rd.post; { const n = Math.round(+rd.pipes); if (n >= 1 && n <= 6) o.pipes = n; } for (const [k] of POST_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 100) o[k] = +v.toFixed(3); } // ((beta 7.22, entrance post))
+    return Object.keys(o).length ? o : null; };
+  /** (stage 11, riser detail) where a riser pole's detail goes (rd: its riserDet as it is being set; none given: the record's) */
+  const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'page'; };
+  /** (stage 11, riser detail) what the plan's job carries of a point's riser detail: { riserDet } on a pole that has one set, else nothing (the job as before) */
+  const riserJobOf = (p, el) => { let o = el === 'Pole' ? riserOk(p.riserDet) : null; if (o && o.post && !postOf(p)) { o = { ...o }; for (const k of ['post', 'pipes', 'postW', 'postH']) delete o[k]; if (!Object.keys(o).length) o = null; } return o ? { riserDet: o } : {}; }; // ((beta 7.22, entrance post) its post only on a riser
   const BOX_LOOP_M = 20; // v2.42.16: a handhole, manhole or service box has its own maintenance loop, 20 m (counted, not drawn)
   const mloopLen = () => (Number.isFinite(+pol().mloopLen) && +pol().mloopLen > 0 ? +pol().mloopLen : 15); // v2.29: MLoop = 15 m unless the admin sets another
   /* v2.42.18: each loop has its own length, chosen on the record (10, 12, 15 or 20 m); by default it follows the cable at the pole:
@@ -598,6 +638,10 @@
   const armOnPole = (p) => { for (const d of (p && p.details) || []) { const t = String((d && d.item) || '').trim(), a = ARMS_ON_POLE.find(([re]) => re.test(t)); if (a) return a; } return null; };
   const hasTelcoArm = (p) => !!armOnPole(p); // (beta 6.3: a telco arm, an extension arm 26" / 44.5" or a 10-pin alley arm)
   const armName = (p) => (armOnPole(p) || [])[3] || 'telco arm';
+  /** (beta 7.23, fixes) how many arms that hold the cable are on a pole (each telco arm, extension arm or 10-pin alley arm in what is on it, with its
+      count: "Telco arm: 2 pcs" is two): each gets its 2 J-hooks (the owner: "add a 2pcs of J-Hook on each telco arm on top of the existing attachments
+      suspension clamp"). */
+  const armsOnPole = (p) => ((p && p.details) || []).reduce((t, d) => t + (ARMS_ON_POLE.some(([re]) => re.test(String((d && d.item) || '').trim())) ? Math.min(99, Math.max(1, parseInt(d.qty, 10) || 1)) : 0), 0);
   const boqOwners = () => [...new Set([...boqList('owner'), ...(S.myOwners || [])].map((x) => String(x || '').trim()).filter(Boolean))];
   /* v2.43.0: the owner lists in each user's own order. The pole owners and the coops he sets most on his poles come first, counted at
      each save on this phone (and once from the poles he made or changed before this version); the others keep their order. A coop he
@@ -758,7 +802,7 @@
     if (b.odf || b.conn) parts.push(`ODF ${[b.odf, b.conn].filter(Boolean).join(' ')}`);
     if (b.clo || b.cloSt) parts.push(`Closure ${[b.clo, b.cloSt].filter(Boolean).join(' ')}`);
     if (b.arm) parts.push(`Arm ${b.arm}`); if (b.guy) parts.push(`Guying ${b.guy}`); if (loopYes(b)) parts.push(`MLoop${+b.mloopM > 0 ? ` ${b.mloopM} m` : ''}`); else if (b.mloop === 'No') parts.push('No loop'); // v2.29 (v2.42.16: an As-Built answers No loop)
-    if (b.p2p) { const t = points.find((x) => x.id === b.p2p); parts.push(`Pole-to-pole guy to ${t ? t.poleId || '(no ID)' : '(deleted pole)'}`); } if (groundYes(b)) parts.push('Grounding'); else if (b.ground === 'No') parts.push('No grounding'); if (b.riser) parts.push('Riser'); if (b.napType) parts.push([b.napType, b.napSz, b.napSt].filter(Boolean).join(' ')); if (b.nap2Type) parts.push([b.nap2Type, b.nap2Sz, b.nap2St].filter(Boolean).join(' ')); if (b.lcp) parts.push(b.lcp); // v2.37 (v2.41: a dummy NAP's size, New / Existing)
+    if (b.p2p) { const t = points.find((x) => x.id === b.p2p); parts.push(`Pole-to-pole guy to ${t ? t.poleId || '(no ID)' : '(deleted pole)'}`); } if (groundYes(b)) parts.push('Grounding'); else if (b.ground === 'No') parts.push('No grounding'); if (b.riser) parts.push(postOf(r) ? `Riser on an entrance post (${postOf(r) === 'pipe' ? 'G.I. pipe' : 'built-in conduits'})` : 'Riser'); /* ((beta 7.22, entrance post)) */ if (b.napType) parts.push([b.napType, b.napSz, b.napSt].filter(Boolean).join(' ')); if (b.nap2Type) parts.push([b.nap2Type, b.nap2Sz, b.nap2St].filter(Boolean).join(' ')); if (b.lcp) parts.push(b.lcp); // v2.37 (v2.41: a dummy NAP's size, New / Existing)
     return parts.join(' · ');
   }
   /** Only the fields that apply to the element as saved. */
@@ -840,7 +884,8 @@
   const taskCat = (name) => (isAcc(name) ? (pmeta(name).stage || 'PAT') : 'Survey');
   /* v2.16: a completed PAT is a closed record. Nothing in it is added, changed or removed; its items are tagged as fixed in
      the defect cleanup and the FAT, where what came from the PAT keeps its ID, place and items. Only the company list's
-     admin (or a phone without a company list) can reopen or delete a completed PAT. Surveys stay editable after completion. */
+     admin (or a phone without a company list) can reopen a completed PAT; (stage 11, small) any user can delete it, as any completed project.
+     Surveys stay editable after completion. */
   const patClosed = (name) => taskCat(name) === 'PAT' && !!pmeta(name).completedAt;
   const canReopenPat = () => !S.team || isAdmin();
   /** Remember who worked on the current project (printed on the reports). */
@@ -961,8 +1006,9 @@
     closeSheet();
   }));
   function onSheetClosed(id) {
+    if (id === 'tplReview') TPR = null; // (beta 7.15, Client templates) Back from the review: nothing saved
     if (id === 'drawing' && drwEd) drwEditSet(false); // beta 6.7: Back from the Drawing ends its Edit route
-    if (id === 'drawing') { drwPhStop(); drwThumbsFree(); } // (beta 7.8, Drawing photos) where the plan puts the photos: no longer worked out ((beta 7.9, Drawing preview) the photos' pictures let go)
+    if (id === 'drawing') { drwPhStop(); drwThumbsFree(); rhViewOut(); } // ((beta 7.26, RTA plans editable) the Drawing on another plan: the project's own Drawing edits again) // (beta 7.8, Drawing photos) where the plan puts the photos: no longer worked out ((beta 7.9, Drawing preview) the photos' pictures let go)
     if (id === 'drawing' && jnPick && jnPick.surf === 'drawing') jnPickEnd(); // beta 6.9: its poles were being tapped there
     if (id === 'editor' && drwEd) drwEdSoon(); // beta 6.7: a tower placed on the Drawing: its record saved (or not)
     if (id === 'editor') { document.body.classList.remove('edopen'); if (typeof ppxRefresh === 'function') ppxRefresh(); } // beta 4.1
@@ -1044,10 +1090,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.18';
+  const APP_VER = '2.45.30';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.16'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.28'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1543,7 +1589,7 @@
   }
   const rpDate = (h) => (h && h.date) || '';
   /** Roads and named places for the plan from the road packs covering the area, or null when no road pack covers it. */
-  async function roadsFromRoadPacks(bb, nb, quiet) { // ((beta 7.8, Drawing photos) quiet: no busy screen, for the Drawing's preview)
+  async function roadsFromRoadPacks(bb, nb, quiet, wantH) { // ((beta 7.8, Drawing photos) quiet: no busy screen, for the Drawing's preview; (beta 7.24, houses and reference) wantH: the houses too)
     const packs = roadPacksFor(bb); if (!packs.length) return null;
     if (!quiet) busy(`Reading the roads from ${packs.map((p) => p.name).join(', ')}…`);
     const chunks = [], used = [];
@@ -1556,7 +1602,15 @@
     if (!used.length) return null;
     const F = C.roadPackFeatures(chunks, bb, nb);
     if (!F.roads.length) return null;
-    return { roads: F.roads, pois: F.pois, note: `${F.roads.length} roads and ${F.pois.length} named places from the road pack ${used.join(' + ')}` };
+    const H = wantH ? await housesFromRoadPacks(bb, packs) : null; // ((beta 7.24, houses and reference) null: no pack here has houses (one made before beta 7.24))
+    return { roads: F.roads, pois: F.pois, note: `${F.roads.length} roads and ${F.pois.length} named places from the road pack ${used.join(' + ')}`, ...(H ? { houses: H } : {}) };
+  }
+  /** (beta 7.24, houses and reference) The houses touching bb from the road packs on this phone that hold houses (made since beta 7.24: core.js
+      housePackTiles): their outlines [[lat, lon], …]; null when none of them has houses. */
+  async function housesFromRoadPacks(bb, packs) {
+    const hc = []; let n = 0;
+    for (const p of packs || roadPacksFor(bb)) { const h = await roadPackHead(p.id); if (!h || !h.htiles) continue; n++; for (const t of C.housePackTiles(h, bb)) hc.push(await roadPackChunk(p.id, h, t)); }
+    return n ? C.housesFromPack(hc, bb) : null;
   }
   /** The province, city / municipality and barangay of each point {lat, lon} from the road packs' boundaries, with what was used. */
   async function adminFromRoadPacks(points) {
@@ -1776,7 +1830,7 @@
         ? L.marker([p.lat, p.lon], { keyboard: false, icon: L.divIcon({ className: 'svpin-wrap', html: `<span class="svpin${sel ? ' sel' : ''}${p.status === 'Proposed' || p.status === 'New' ? ' new' : ''}" style="--c:${pinCol(p) || SV_COLORS[el]}">${SV_SHORT[el]}</span>`, iconSize: [30, 24], iconAnchor: [15, 12] }) })
         : L.circleMarker([p.lat, p.lon], pinLook(p, sel)); // (v2.42.19: its look in pinLook)
       m._tipO = { permanent: true, direction: 'right', offset: [sy ? 16 : !acc && el !== 'Pole' ? 14 : 8, 0], className: 'pole-label' }; m._tipP = p; // v2.42.26: its label bound near the screen only (labelCull)
-      m.on('click', () => { if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
+      m.on('click', () => { if (XC) { if (XC.step === 'draw' && !m.options.bubblingMouseEvents) xcTap(m.getLatLng()); return; } /* (stage 11, existing cable) drawing one: a pin tapped is a place on it (a round pin's tap reaches the map's) */ if (!routeMode && jnPick && jnPick.surf === 'map') { jnPickTap(p.id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (!routeMode && tmHooks.pinTap && tmHooks.pinTap(p.id)) return; /* v2.43 beta 3: the fix list */ if (hlId && hlId !== p.id && !routeMode) hlClear(); /* v2.42.27: the ring goes when another pole is tapped */ return routeMode ? (Date.now() - rtGestAt < 700 ? null : rtTapAny(p.id)) : visitMode() ? openVisit(p.id) : openEditorFor(p.id); }); // (v2.42.21: a tap the drawing gesture took)
       m.addTo(poleLayer); pinMarkers.set(p.id, m);
     }
     pinShownSel = routeMode ? routeSel : null;
@@ -2169,7 +2223,7 @@
   const drwBase = () => { const k = drw ? drw.mapKind : drwMapKind(); return k === 'offline' ? (shownPacks().length ? 'offline' : 'off') : k === 'sat' ? 'satellite' : k === 'street' ? 'street' : 'off'; };
   /* beta 6.2: the Drawing is the plan as exported: the poles hidden from the exports (Hide, at Export) are not on it (their pins, labels,
      numbers, spans on no RUN, counts, legend, What to export); a chip on it says how many, and opens them. */
-  function openDrawing(again, view) { return xNow(() => openDrawing0(again, view)); }
+  function openDrawing(again, view) { const k = rhShowK(); if (k !== 'a') rhViewIn(k); else rhViewOut(); return xNow(() => (k !== 'a' ? inPlanB(() => openDrawing0(again, view), k) : openDrawing0(again, view))); } // ((beta 7.26, RTA plans editable) the plan shown's own Drawing edits in place while it is shown) // ((beta 7.24, RTA strategy) the proposed poles plan shown: drawn with plan (b) in place)
   function openDrawing0(again, view) { // again: drawn anew in the open sheet (v2.42.12: another project was chosen); view: where it looks (beta 4.6: kept after the splicing details changed a record)
     const pts = projPoints(); if (!pts.length) { toast(xOmit && xOmit.size ? 'Every point of this project is hidden from the exports: Show in exports, in its record' : 'Nothing recorded in this project yet'); return; }
     const z = S.zone, U = (p) => { const u = C.utmForward(p.lat, p.lon, z, p.lat < 0); return [u.E, u.N]; };
@@ -2182,15 +2236,19 @@
     items.forEach((it) => { if (it.el !== 'NAP' && it.el !== 'Closure') return; let best = null, bd = 30; poles.forEach((q) => { const dd = Math.hypot(q.xy[0] - it.xy[0], q.xy[1] - it.xy[1]); if (dd < bd) { bd = dd; best = q; } }); it.on = best; });
     const was = again && drw && drw.project === S.project ? drw : null; // ((beta 7.14, View / Edit) drawn anew in the same visit (its records changed, Edit route): as it was; else View)
     drw = { project: S.project, items, spans: R.spans.map((sp) => ({ sp, a: U(sp.a), b: U(sp.b) })), /* v2.42.23 */ fibs: drwFibs(R, U), exHops: R.fib ? [...R.fib.hops.values()].filter((h) => !h.s && h.fs.some((f) => f.ex)).map((h) => ({ a: U(R.fib.by.get(h.a)), b: U(R.fib.by.get(h.b)), ia: String(h.a), ib: String(h.b), lbl: h.fs.filter((f) => f.ex).map((f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', R.fib.list.filter((x) => x.path.length > 1).length > 1 ? f.n : 0)).join(' / ') })) : [], /* (v2.42.23: with its run) */ R, LA: autoLoops(pts, R), /* v2.42.20: + exHops, existing cables off the new route */ ref, labels: true, view: null, ptrs: new Map(), sel: null, mapKind: drwMapKind(), under: null, zone: z, south: pts[0].lat < 0, seq: new Map() };
+    drw.plan = rhShowK(); // ((beta 7.24, RTA strategy) the plan shown: 'a' (the RTA plan, as before) or 'b' (the proposed poles plan))
+    if (was && was.mapKind === drw.mapKind && was.zone === z) { drw.under = was.under; drw.underKey = was.underKey; drw.underWarned = was.underWarned; } // ((beta 7.21, fast edits) made again (a record moved on it): the map under it kept, not got again (the owner's video: "once the map underneath disappears"))
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
-    drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
+    drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
-    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
+    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
       drw.jns = items.filter((it) => JN[it.el]).map((it) => ({ it, att: jnAtt(it.p).map((q) => byI.get(String(q.id))).filter(Boolean) })); }
     drw.pts = pts; drwXHid(); // beta 6.2: the points as exported (clamps); the hidden ones' chip
-    $('drawTitle').textContent = `Drawing · ${S.project}`;
+    $('drawTitle').textContent = `Drawing · ${S.project}${drw.plan === 'b' ? ' · proposed poles' : drw.plan === 'm' ? ' · merged' : ''}`; rhSwRender(); // ((beta 7.24, RTA strategy) the plan shown, and its switch)
     $('drawHint').textContent = `Preview of the DXF (UTM ${z}N metres): ${pts.filter((p) => elemOf(p) === 'Pole').length} poles, ${R.spans.length} spans, ${fmtLen(R.total)}. Drag to pan, pinch or scroll to zoom, tap a point. Zoom in for the numbers or photos and, under each pole, what the plan draws on it: ARM, NAP, LOOP, CL (closure), G (guys), GR (grounding), R (riser).`;
+    if (drw.plan === 'm') $('drawHint').textContent = `Merged plan: their poles with the cable and, beside ${pts.filter((p) => p.rtaOf != null).length} of them, a proposed pole (looked at only: edit the RTA plan, these follow it; tap a proposed pole for its distance and side). ${$('drawHint').textContent}`; // ((beta 7.24, RTA strategy) the merged plan)
+    else if (drw.plan === 'b') $('drawHint').textContent = `Proposed poles plan: a proposed pole beside ${pts.filter((p) => p.rtaOf != null).length} of the other owners' poles, carrying the cable (looked at only: edit the RTA plan, these follow it; tap a proposed pole for its distance and side). ${$('drawHint').textContent}`; // ((beta 7.24, RTA strategy))
     drw.hint0 = $('drawHint').textContent; drwPhHint(); // (beta 7.8, Drawing photos) + a line about dragging them, once the plan's places are there
     $('drawHint').hidden = !!S.drawHintOff; $('drawInfoBtn').setAttribute('aria-pressed', String(!S.drawHintOff));
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
@@ -2201,15 +2259,16 @@
     if (cefHooks.drawSync) cefHooks.drawSync(); // beta 4.3: the CEF plans of the tower sites
     if (splHooks.drawSync) splHooks.drawSync(); // beta 4.6: the splicing details
     try { renderCredit(); } catch (e) { /* not ready */ } // v2.42.7: the balance at the upper right
+    try { tplTestBanners(); } catch (e) { /* not ready */ } // ((stage 11, templates) Testing template: not published, over the plan)
     if (!again) openSheet('drawing');
     requestAnimationFrame(() => { sizeDrawing(); if (view && drw && view.sc > 0) drw.view = { ...drw.view, cx: view.cx, cy: view.cy, sc: view.sc }; else fitDrawing(); drawDrawing(); drawSeqSoon(); });
   }
   /** v2.41: the numbers of the plan in the preview: the same order as the DXF (along the route from the homing). */
   function drawSeqSoon() {
     if (!drw) return;
-    drwPhSoon(); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed)
+    drwPhSoon(drwPhNow ? 0 : null); // (beta 7.8, Drawing photos) where the plan puts the photos, anew (the drawing, its points or the plan style changed) ((beta 7.21, fast edits) a record moved on the Drawing: at once)
     const go = () => { if (!drw) return; const pts = drw.items.map((it) => it.p), MS = dxfMarkSel(pts);
-      const NUM = xNow(() => poleNums(projPoints(), routeModel())), on = new Set(MS.ids.map(String)); // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
+      const NUM = xNow(() => rhDrw(() => poleNums(projPoints(), routeModel()))), on = new Set(MS.ids.map(String)); // ((beta 7.24, RTA strategy) the plan shown's) // v2.42.18: the pole numbers (the same in the DXF and the CSV; beta 6.2: as the export numbers them, without the hidden poles)
       drw.seq = new Map([...NUM.entries()].filter(([id]) => on.has(String(id))).map(([id, n]) => [String(id), n])); drawDrawing(); };
     if (window.GeDxfTpl && window.GeDxfTpl.markOrder) go(); else loadScript('dxftpl.js').then(go).catch((e) => LOG.warn('draw.seq', errInfo(e)));
   }
@@ -2222,51 +2281,410 @@
      export's job carries (GeDxfTpl.build puts it there first: the labels and the other photos keep off it). A photo tapped: the information
      line says whether it was placed by hand, with Back to automatic. Without a template, the Drawing as before. (Kept on this phone: the
      team does not get them yet.) */
-  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null; // (phBuild: the plan being made, its signature)
+  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false; // (phBuild: the plan being made, its signature)
   const drwPhMem = new Map(), phDimC = new Map(); // (each project's last preview; each photo's size)
   const strHash = (s) => { let h = 2166136261, k = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619); k = (Math.imul(k, 33) + c) | 0; } return `${s.length}:${(h >>> 0).toString(36)}:${(k >>> 0).toString(36)}`; };
-  function drwPhSoon(ms) { clearTimeout(drwPhT); drwPhT = setTimeout(() => { drwPhGo(false); }, ms == null ? 300 : ms); }
+  function drwPhSoon(ms, how) { if (how === 'tools' && drwOffTry()) return; if (how !== 'tools' && drw && drw.ph && drw.ph.base && !drwAutoOn()) { drw.valWait = true; setTimeout(drwAutoUi, 0); } if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); /* ((beta 7.22, automatic) Off: an edit drawn at once, no plan made (drwOffTry); the survey changed: its values wait for the plan made with the places kept) */ drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 300 : ms); } // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
+  /* (beta 7.20, Drawing) The owner: "under drawing, every edit reloads the drawing and it takes time for a large surveys.. is there a more faster way to do it? lets say,
+     process only on what was moved or includes what surrounds it and leave anything as is". An edit shows at once on the plan shown (drwMvShowPins: moved, turned,
+     sized, coloured, its text, hidden or shown again), and the plan is made again behind it, replacing it when it comes (the selection kept). That plan's job: when
+     only the Drawing's edits changed since the last one (drwPhSoon 'tools', and the records, the project's other settings and the export's options as they were:
+     drwJobKey), the last job with the edits as they are now (drwJobQuick: the same job planJob makes, without making it again on the screen's thread); else made
+     anew. drwPhFull: a preview asked for since the last one that needs the job made anew. */
+  let drwPhFull = true, drwJobC = null;
+  const JOB_TOOLS = ['pins', 'poleAt', 'style', 'styleKind', 'leaders', 'cloStyle', 'text', 'notes', 'order', 'hide', 'llForm']; // (toolJob's fields) ((beta 7.23, fixes) llForm)
+  const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
+  /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
+  function drwJobKey(proj) {
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone', 'rtaEd'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
+    return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
+  }
+  /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
+  function drwJobQuick(C) {
+    const m = pmeta(C.proj), tools = toolJob(m, C.J.PS); if (drwBubOn(tools) !== C.bub) return null;
+    const job = C.J.jobOf(C.st); for (const k of [...JOB_TOOLS, 'gridKeep', 'date', 'lock']) delete job[k];
+    const LK = planLockNow(C.proj); if (LK) job.lock = LK; // ((beta 7.21, fast edits) the places kept, as they are now)
+    Object.assign(job, { phPin: mvOk(m.phPin, isEN), numPin: mvOk(m.numPin, isEN), lblPin: mvOk(m.lblPin, isEN), cabPin: mvOk(m.cabPin, (v) => isObj(v) && isEN(v.at)) }); // (where jobOf puts them: as planJob reads them)
+    const gk = pinsAny(m) ? planGridOf(m) : null; if (gk) job.gridKeep = gk;
+    return Object.assign(job, tools, { date: new Date() });
+  }
+  /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
+     recalculation or redrawing the plan so much and eating time? make it more dynamic and intuitive editing like a professional way.."; asked, "Yes, keep
+     everything in place". The layout lock: from the first edit made on the Drawing (a project edited before 7.21: from its next one), every place the plan
+     worked out for its items (dxftpl.js job.lock: each pole's details, number and photo, each span's length and cable label, closures, loops, names… as the
+     plan shown has them, report.lock) is kept with the project and taken by every plan made after (the preview and every export): an edit moves only
+     what was edited, a point moved takes its own labels with it, and nothing else is looked for again (the plan is made sooner). Kept in the phone's
+     IndexedDB (packs store, ~planlock:<id>; pmeta().plLock { id, at, n } names it, wait: true until a plan shown gives it), not the user's own changes: the
+     changes count and Back to automatic leave it (an item put back goes where the lock has it); Re-arrange automatically lets it go (asked first; Undo). A
+     plan made with it gives back its places (new points' labels placed round the rest): kept, so they stay too. Not in backups or team shares (as the
+     other Drawing edits): a project without it is laid out as before and kept again at its next edit. */
+  const LK_PRE = '~planlock:', lkMem = new Map(); // (each lock read or kept: id → its places)
+  let lkChain = Promise.resolve();
+  /** The places kept for a project's plan (job.lock), read once from the phone; null: none (not edited, or let go). */
+  async function planLockOf(proj, M) { // ((beta 7.26, RTA plans editable) M: the meta of the plan asked for (its own places); none: the project's as it is)
+    const P = (M || pmeta(proj)).plLock, id = P && P.id; if (!id) return null; if (lkMem.has(id)) return lkMem.get(id);
+    const r = await dbGet('packs', LK_PRE + id).catch(() => null), L = r && r.lock && r.lock.at && typeof r.lock.at === 'object' ? r.lock : null;
+    if (lkMem.size > 4) lkMem.clear(); lkMem.set(id, L); return L;
+  }
+  /** The same, as read already (a quick job made on the screen's thread); undefined: not read yet. */
+  const planLockNow = (proj) => { const P = pmeta(proj).plLock, id = P && P.id; return id ? (lkMem.has(id) ? lkMem.get(id) : undefined) : null; };
+  /** Keep a plan's places (lock: report.lock of the plan shown) for a project, at once in memory, written to the phone after (one at a time); why: logged. */
+  function planLockPut(proj, lock, why) {
+    if (!lock || !lock.at) return; const m0 = pmeta(proj), id = (m0.plLock && m0.plLock.id) || uid(), n = Object.keys(lock.at).length;
+    lkMem.set(id, lock); S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), plLock: { id, at: new Date().toISOString(), n } }; persist();
+    lkChain = lkChain.then(() => dbPut('packs', { k: LK_PRE + id, project: proj, lock })).catch((e) => LOG.warn('plan.lock.keep', errInfo(e)));
+    LOG.info('plan.lock', { why, n, kb: Math.round(JSON.stringify(lock).length / 1024) });
+  }
+  /** Let a project's kept places go (wait: kept again from the next plan shown); returns the places let go (for Undo). */
+  function planLockDrop(proj, wait) {
+    const P = pmeta(proj).plLock, id = P && P.id, was = id && lkMem.has(id) ? lkMem.get(id) : null, m = { ...pmeta(proj) };
+    if (wait) m.plLock = { wait: true, at: new Date().toISOString() }; else delete m.plLock; S.meta = S.meta || {}; S.meta[proj] = m; persist();
+    if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
+    return was;
+  }
+  /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
+     drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
+     it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
+     as drawing { kind: 'drawing', v: 1, stores, at, gone, lock, roads } (an app before 7.24 reads meta and points only: it ignores it). The edits (DRW_SH):
+     the places (phPin, numPin, lblPin, cabPin, mvPin, poleAt), the styles and sizes (mvStyle, mvKind), the texts (mvText), what is hidden (mvHide), the
+     user's own texts and photos (drwNotes, their pictures in the file), the draw order (mvOrder), the grid kept with them (planGrid), the changes list's
+     notes (mvTurn, mvRec), Automatic On / Off (autoOff), the parts carried once (parts), the riser insets (their places and sizes are mvPin / mvStyle);
+     with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
+     Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
+     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
+  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['mvOrder', 'planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', ...DRW_ONE];
+  /** A store's items: item → value (a note by its id; a store kept whole: '*'). */
+  const drwItems = (k, v) => { const out = new Map(); if (v == null || v === false) return out; if (k === 'drwNotes') { if (Array.isArray(v)) v.forEach((n) => { if (n && typeof n === 'object' && n.id != null) out.set(String(n.id), n); }); return out; }
+    if (DRW_ONE.includes(k)) { out.set('*', v); return out; } if (typeof v === 'object' && !Array.isArray(v)) for (const [it, x] of Object.entries(v)) out.set(it, x); return out; };
+  const drwRef = new Map(); // (project → each store as last seen: a store changed is a new object, so only those are looked into)
+  /** Each project's Drawing items changed since they were last seen dated now (taken back: in drwGone); at persist, so every way an edit is kept is dated. */
+  function drwStamp() {
+    if (!S.meta || typeof S.meta !== 'object') return; let now = null;
+    for (const proj of Object.keys(S.meta)) {
+      const m0 = S.meta[proj], m = rhV && rhV.proj === proj && m0 === rhV.view ? rhV.real : m0; if (!m || typeof m !== 'object' || (planB && planB.proj === proj)) continue; // (plan (b) in place: looked at when it is back) ((beta 7.26, RTA plans editable) the Drawing on another plan: the project's own)
+      const R = drwRef.get(proj); if (!R) { drwRef.set(proj, Object.fromEntries(DRW_SH.map((k) => [k, m[k]]))); continue; } // (first seen: as it was kept)
+      let A = null, G = null;
+      for (const k of DRW_SH) {
+        const v = m[k]; if (R[k] === v) continue; const a = drwItems(k, R[k]), b = drwItems(k, v); R[k] = v; const js = (x) => JSON.stringify(x);
+        for (const [it, x] of b) { if (a.has(it) && js(a.get(it)) === js(x)) continue; now = now || new Date().toISOString(); A = A || { ...(m.drwAt || {}) }; A[k] = { ...(A[k] || {}), [it]: now };
+          if (m.drwGone && m.drwGone[k] && it in m.drwGone[k]) { G = G || { ...m.drwGone }; G[k] = { ...(G[k] || {}) }; delete G[k][it]; if (!Object.keys(G[k]).length) delete G[k]; } }
+        for (const it of a.keys()) { if (b.has(it)) continue; now = now || new Date().toISOString(); G = G || { ...(m.drwGone || {}) }; G[k] = { ...(G[k] || {}), [it]: now };
+          if (m.drwAt && m.drwAt[k] && it in m.drwAt[k]) { A = A || { ...m.drwAt }; A[k] = { ...(A[k] || {}) }; delete A[k][it]; if (!Object.keys(A[k]).length) delete A[k]; } }
+      }
+      if (A) m.drwAt = A; if (G) m.drwGone = G; // (in place: the stores themselves are not changed)
+    }
+  }
+  persistHook = drwStamp; drwStamp(); // (every project as it is at start: seen)
+  /** The stores as they are now taken as seen (what a merge wrote keeps the dates it came with). */
+  const drwRefSync = (proj) => { const m = pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_SH.map((k) => [k, m[k]]))); };
+  /** A project's Drawing edits to send (U: a share's update; only the changes: the items dated after U.since, the places kept when newer, no roads), or
+   *  null when it has none. */
+  async function drwPack(name, U) {
+    if (!planB) rhViewSync(); drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
+    for (const k of DRW_SH) {
+      for (const [it, x] of drwItems(k, m[k])) { const t = String((A[k] || {})[it] || ''); if (since && !(t > since)) continue; n++;
+        if (k === 'drwNotes') (stores[k] = stores[k] || []).push(x); else if (DRW_ONE.includes(k)) stores[k] = x; else (stores[k] = stores[k] || {})[it] = x; if (t) (at[k] = at[k] || {})[it] = t; }
+      for (const [it, t] of Object.entries(G[k] || {})) { if (since && !(String(t) > since)) continue; (gone[k] = gone[k] || {})[it] = String(t); n++; }
+    }
+    let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
+    const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
+    let roads = null; if (!since && m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null); if (K && K.parts.length) roads = { parts: K.parts }; }
+    return n || lock || roads || Object.keys(plocks).length ? { kind: 'drawing', v: 1, full: !since, stores, at, gone, ...(lock ? { lock } : {}), ...(roads ? { roads } : {}), ...(Object.keys(plocks).length ? { plocks } : {}) } : null;
+  }
+  /** How many of a project's Drawing items were changed or taken back after since (Share's only the changes says so). */
+  const drwSince = (name, since) => { drwStamp(); const m = pmeta(name); return [m.drwAt, m.drwGone].reduce((t, X) => t + Object.values(X || {}).reduce((u, o) => u + Object.values(o || {}).filter((v) => String(v) > since).length, 0), 0); };
+  /** The pictures of the notes in a Drawing pack (their photo ids). */
+  const drwCount = (D) => (D && D.kind === 'drawing' ? Object.entries(D.stores || {}).reduce((t, [k, v]) => t + (DRW_ONE.includes(k) ? 1 : Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0), 0) + Object.values(D.gone || {}).reduce((t, v) => t + Object.keys(v || {}).length, 0) : 0); // (the items it carries)
+  const drwPackPids = (D) => (D && D.stores && Array.isArray(D.stores.drwNotes) ? D.stores.drwNotes.map((n) => n && n.photo && n.photo.pid).filter(Boolean) : []);
+  /** A Drawing pack (D, from a share, the mailbox or a backup) merged into a project here, item by item: the newer wins (an item with no date is older than
+   *  any dated one; the same date: this phone's stays), a deletion as one, what D has no word of stays. Its notes' pictures from the file (z, pre); the
+   *  places kept when this phone has none or older ones; the roads kept added to this phone's. Returns what it did. */
+  async function drwMerge(z, pre, proj, D, fresh) {
+    if (!D || D.kind !== 'drawing' || !S.meta || !S.meta[proj]) return null;
+    const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut(); // ((beta 7.26, RTA plans editable) merged into the project's own; the Drawing's plan again after)
+    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0 };
+    if (fresh && m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
+    for (const k of DRW_SH) {
+      const mine = drwItems(k, m[k]), theirs = drwItems(k, ST[k]), ids = new Set([...theirs.keys(), ...Object.keys(TG[k] || {})]); if (!ids.size) continue;
+      const ma = { ...(A[k] || {}) }, mg = { ...(G[k] || {}) }, val = new Map(mine);
+      for (const it of ids) {
+        const tA = theirs.has(it) ? String((TA[k] || {})[it] || '') : null, tG = TG[k] && it in TG[k] ? String(TG[k][it]) : null, tDel = tA == null || (tG != null && tG > tA), tT = tDel ? tG : tA;
+        const mT = mine.has(it) ? String(ma[it] || '') : it in mg ? String(mg[it]) : null;
+        if (mT != null && !(tT > mT)) { out.kept++; continue; }
+        if (tDel) { if (val.delete(it)) out.gone++; mg[it] = tT; delete ma[it]; continue; }
+        val.set(it, theirs.get(it)); out.took++; if (tT) ma[it] = tT; else delete ma[it]; delete mg[it];
+        if (k === 'drwNotes') { const pid = theirs.get(it).photo && theirs.get(it).photo.pid; if (pid) pids.push(pid); }
+      }
+      if (k === 'drwNotes') { const L = [...mine.keys()].filter((it) => val.has(it)).map((it) => val.get(it)).concat([...val.keys()].filter((it) => !mine.has(it)).map((it) => val.get(it))); if (L.length) m[k] = L; else delete m[k]; }
+      else if (DRW_ONE.includes(k)) { if (val.has('*')) m[k] = val.get('*'); else delete m[k]; }
+      else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
+      if (Object.keys(ma).length) A[k] = ma; else delete A[k]; if (Object.keys(mg).length) G[k] = mg; else delete G[k];
+    }
+    if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
+    for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
+    const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
+    if (TL) { const P = m.plLock, mine = P && P.id ? await planLockOf(proj).catch(() => null) : null;
+      if (!mine || String(TL.at || '') > String(P.at || '')) { const id = uid(), old = P && P.id; lkMem.set(id, TL.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TL.lock });
+        if (old) { lkMem.delete(old); await dbDel('packs', LK_PRE + old).catch(() => {}); } m.plLock = { id, at: String(TL.at || new Date().toISOString()), n: Object.keys(TL.lock.at).length }; out.lock = true; } }
+    for (const [k, TQ] of Object.entries(D.plocks || {})) { // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places, as the plan's
+      if (!['b', 'm'].includes(k) || !TQ || !TQ.lock || !TQ.lock.at || typeof TQ.lock.at !== 'object') continue; const E = (m.rtaEd && m.rtaEd[k]) || {}, Q = (E.one || {}).plLock, mine = Q && Q.id && lkMem.has(Q.id) ? lkMem.get(Q.id) : Q && Q.id ? await planLockOf(proj, { plLock: Q }).catch(() => null) : null;
+      if (mine && !(String(TQ.at || '') > String(Q.at || ''))) continue; const id = uid(); lkMem.set(id, TQ.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TQ.lock });
+      m.rtaEd = { ...(m.rtaEd || {}), [k]: { ...E, one: { ...(E.one || {}), plLock: { id, at: String(TQ.at || new Date().toISOString()), n: Object.keys(TQ.lock.at).length } } } }; out.lock = true; }
+    S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
+    if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK); // ((beta 7.26) the Drawing's plan as it was)
+    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { await rkPut(proj, { ...part, nb: part.nb || part.bb, pois: part.pois || [] }).catch(() => null); out.roads = true; }
+    drwPhMem.delete(proj); // (the preview kept for it: made again with them)
+    LOG.info('drw.share.merge', { ...out, fresh: !!fresh, pics: pids.length });
+    return out;
+  }
+  /** At an edit on the Drawing: the places of the plan shown kept, when the project has none yet (none shown: from the next one, wait). */
+  function drwLockTake() {
+    if (!drw) return; const proj = drw.project, P = pmeta(proj).plLock; if (P && (P.wait || (P.id && planLockNow(proj) !== null))) return; // ((beta 7.24, Drawing edits shared) a pointer with no places on this phone (a backup of 7.21 to 7.23 restored): kept again)
+    const L = drw.ph && drw.ph.lock && drw.ph.row === rowIdx() ? drw.ph.lock : null;
+    if (L) planLockPut(proj, L, 'first edit'); else { S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), plLock: { wait: true, at: new Date().toISOString() } }; persist(); }
+  }
+  /* (beta 7.21, fast edits) Items just moved on the plan (L: their report entries), drawn there at once on the plan shown exactly as the plan made with the move
+     will draw them (dxfpdf.js planMove on the shown plan's display list, with the places kept: nothing else moves), so no plan is made for the move: the plan
+     shown is the one the export makes. Only on a plan shown that is up to date (none being made or asked for, the records and settings as it was made with,
+     its places kept or taken from it). False: not drawn so (a cable's label, a Tidy block, a tower, a riser detail, a point; see planMove's why): the plan is
+     made behind it as before (drawn moved until it comes). */
+  function drwMoveNow(L) {
+    const P = drw && drw.ph, PD = window.GeDxfPdf, proj = drw && drw.project; if (!P || !P.list || !P.mv || !PD || !PD.planMove || P.row !== rowIdx()) return false;
+    if (!drwAutoOn(proj) && P.base) return false; // ((beta 7.22, automatic) Off: drawn with every other edit since the plan was made (drwOffNow))
+    if (drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false; // (the plan shown: the latest, of the records as they are)
+    const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    const M = pmeta(proj), moves = [];
+    for (const m of L) { const i = mvIx(m.id), pin = drwPinOf(m, M); if (i == null || !pin) return false; moves.push({ i, at: [+pin[0], +pin[1]], rot: m.kind === 'details' ? drwRotOf(m, M) : null }); }
+    const t0 = performance.now(), R = PD.planMove(P.list, P.mv, moves, { sheets: ((P.grid && P.grid.sheets) || []).map((x) => x.box) });
+    if (!R || R.why) { LOG.info('draw.move.plan', { why: R ? R.why : 'none', n: L.length }); return false; }
+    let plan = null; try { plan = drwPlanMake(R.L); } catch (e) { LOG.warn('draw.move', errInfo(e)); return false; }
+    const mv = P.mv.map((m, i) => (R.mv[i] ? { ...m, ...R.mv[i] } : m)); let at = P.at;
+    for (const [i, x] of Object.entries(R.mv)) { const m = mv[+i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; at = { ...at, [m.point]: { ...at[m.point], x: x.box[0], y: x.box[1], how: 'by hand', line: x.line ? x.line.map((q) => [q[0], q[1]]) : null, cut: null } }; } // (its frame where the plan has it)
+    drw.ph = { ...P, list: R.L, plan, mv, at, planAt: at, sig: '', made: Date.now(), n: ++drwPlanN, local: (P.local || 0) + 1 }; drwPhMem.set(proj, drw.ph); // (n: a plan shown, as one made would be)
+    LOG.info('draw.move.now', { n: L.length, ms: Math.round(performance.now() - t0) }); return true;
+  }
+  /* (beta 7.21, fast edits) Points moved on the Drawing (their records' places; SH: id → how far, E / N metres, from where the plan shown has them): the plan shown
+     moved with them at once (dxfpdf.js planNudge: what is measured from the point with it, a span's length and cable label with the middle of its span, the ends
+     of its cable's lines at it), until the plan made with the move comes (drwRecsShow makes it behind, with the places kept) and takes its place: the pole no
+     longer jumps back while it is made. Not exact (a span's length says what it said): not a plan made (n), never the export's. */
+  function drwRecNow(SH) {
+    const P = drw && drw.ph, PD = window.GeDxfPdf; if (!P || !P.list || !P.mv || !PD || !PD.planNudge || P.row !== rowIdx() || !SH || !SH.size) return false;
+    const shift = new Map(), ends = [], runs = [], mv = P.mv.slice(), ptsAt = { ...(P.ptsAt || {}) }, drawnAt = { ...(P.drawnAt || {}) }; let at = P.at || null;
+    const near = (a, q) => !!(a && q) && Math.hypot(a[0] - q[0], a[1] - q[1]) < 0.05, ends2 = (id) => id.slice(id.indexOf(':') + 1).split('|'), M0 = pmeta(drw.project);
+    for (const [pid, d] of SH) {
+      const s0 = ptsAt[pid], w0 = drawnAt[pid]; if (!s0 && !w0) continue; const hf = [d[0] / 2, d[1] / 2];
+      mv.forEach((m, i) => { if (shift.has(i) || drwStays(m, M0)) return; const a = m.anchor; // ((beta 7.22, parts) a text placed by hand stays where it was put)
+        if (near(a, s0) || near(a, w0)) { shift.set(i, d); mv[i] = { ...m, box: [m.box[0] + d[0], m.box[1] + d[1], ...m.box.slice(2)], anchor: [a[0] + d[0], a[1] + d[1]] }; return; }
+        if (!ends2(m.id).includes(pid)) return;
+        const o2 = ends2(m.id).find((x) => x !== pid), b0 = o2 != null ? (P.drawnAt || {})[o2] || (P.ptsAt || {})[o2] : null; // (where the plan shown has its other end)
+        if (m.kind === 'cableline') { if (b0) ends.push({ i, a: w0 || s0, b: b0, d }); } else if (m.kind === 'span' || m.kind === 'cable') { shift.set(i, hf); mv[i] = { ...m, box: [m.box[0] + hf[0], m.box[1] + hf[1], ...m.box.slice(2)], anchor: [a[0] + hf[0], a[1] + hf[1]] }; } });
+      const nb = [...new Set(mv.filter((m) => m.kind === 'cableline' && ends2(m.id).includes(pid)).flatMap((m) => ends2(m.id)).filter((x) => x !== pid))].map((x) => (P.drawnAt || {})[x] || (P.ptsAt || {})[x]).filter(Boolean);
+      if (nb.length) runs.push({ a: w0 || s0, nb, r: 6, d }); // (the cable's run through it: its corner there)
+      if (s0) ptsAt[pid] = [s0[0] + d[0], s0[1] + d[1]]; if (w0) drawnAt[pid] = [w0[0] + d[0], w0[1] + d[1]];
+      if (at && at[pid]) { const A = at[pid]; at = { ...at, [pid]: { ...A, x: A.x + d[0], y: A.y + d[1], ...(Array.isArray(A.dp) ? { dp: [A.dp[0] + d[0], A.dp[1] + d[1]] } : {}), line: null } }; }
+    }
+    if (!shift.size) return false; const t0 = performance.now();
+    let plan = null, L2 = null; try { L2 = PD.planNudge(P.list, { shift: [...shift], ends, runs }); plan = drwPlanMake(L2); } catch (e) { LOG.warn('draw.rec.now', errInfo(e)); return false; }
+    drw.ph = { ...P, list: L2, plan, mv, at, planAt: at, ptsAt, drawnAt, sig: '' }; drwPhMem.set(drw.project, drw.ph); // (n as it was: a stand-in until the plan comes)
+    LOG.info('draw.rec.now', { n: SH.size, items: shift.size, ends: ends.length, runs: runs.length, ms: Math.round(performance.now() - t0) }); return true;
+  }
+  /** Whether the open project's plan has its places kept (Re-arrange automatically can let them go). */
+  const drwLockOn = () => !!(drw && (pmeta(drw.project).plLock || {}).id);
+  /* (beta 7.21, fast edits) Re-arrange automatically (the changes list's foot, data-c="rearrange"; the row's More, data-a="rearr"): asked first, saying what stays (what the user placed,
+     turned, sized, styled, edited or added); the places kept let go, the plan made anew finding every other place again (round the user's own), which it then
+     keeps as before; one Undo step brings the places back. */
+  async function drwRearrange() {
+    if (!drw || !drwLockOn() || !permGate('edit', 'rearrange')) return; const proj = drw.project;
+    if (!(await ask('Re-arrange automatically?', 'The plan places again every label, number, photo and name you have not placed yourself, as a new plan would (it can move many of them). What you moved, turned, sized, styled, edited, hid or added stays as you made it. Undo (↶) puts the plan back as it is now.', [{ label: 'Cancel', value: false }, { label: 'Re-arrange', value: true, primary: true }]))) return;
+    if (!drw || drw.project !== proj) return;
+    const was = planLockNow(proj) || (await planLockOf(proj).catch(() => null)); drwUndoPush('re-arranged automatically', null, { lk: was }); planLockDrop(proj, true);
+    LOG.info('plan.lock.rearrange', { n: was ? Object.keys(was.at || {}).length : 0 }); drwPlanUi(); drwPhSoon(0);
+  }
+  /* (beta 7.22, automatic) The owner (1 Dec, on beta 7.21): "allow also to put automatic/recalculation On or Off. allowing user to edit with great detail and
+     freedom as they want it to be"; asked: "No rebuild at all while the user edit. Lengths, tables and BOQ update only if the PIN or MAP or any newly added
+     elements is present … off is pointing to editing of elements and its placement". Automatic, per project (pmeta().autoOff: true = Off; On, the default, is
+     7.21): Off, no plan is made for an edit of the plan's items on the Drawing (moved, sized, turned, coloured, a line's weight, hidden or shown, the draw
+     order, a note moved or deleted): each is drawn at once on the plan shown (drwOffNow: dxfpdf.js planEdit, the builder's own rules, from the plan last made
+     and every edit since it), so the export (the plan made with the edits and the places kept) is what is shown. The values (span lengths, the tables, BOQ,
+     PMI) follow the survey as they are needed: a record moved (its pin on the map or on the Drawing), the route or the map changed, an element added: the
+     plan made in the background with the places kept (nothing placed moves: drwPhSoon as before, said "Values update at export · Update now" until it
+     comes), and at export; Update now (drwUpdateNow, the command REGEN) makes it now. What cannot be drawn exactly at once (drwOffDiff / planEdit say why: a
+     Tidy block or a cable label moved, a closure's bubble, a riser detail, a note added, a text edited or its format, Back to automatic …) is made as with
+     Automatic On (logged draw.off.made, with why). */
+  /** Whether Automatic is On for a project (the open one; true by default). */
+  const drwAutoOn = (proj) => { const p = proj || (drw && drw.project) || S.project; return !(p && pmeta(p).autoOff); };
+  let drwOffMade = 0, drwOffLocal = 0, drwBuildN = 0, drwOffMs = null; // ((beta 7.22, automatic) plans made for an edit with Automatic Off (what could not be drawn at once), edits drawn at once: for the tests and the log)
+  /** Automatic On or Off for the open project (why: logged; 'button', 'command' …): Off, nothing is made now; On again, the plan made with every edit since. */
+  function drwAutoSet(on, why) {
+    if (!drw) return false; const proj = drw.project, was = drwAutoOn(proj); if (!!on === was) { drwAutoUi(); return true; }
+    if (!permGate('edit', 'automatic')) return false; // ((beta 7.16, Permissions) a change to how the plan is made: Drawing editing
+    const m = { ...pmeta(proj) }; if (on) delete m.autoOff; else m.autoOff = true; S.meta = S.meta || {}; S.meta[proj] = m; persist();
+    LOG.info('draw.auto', { on: !!on, why: why || '', local: drw.ph ? drw.ph.local || 0 : 0, wait: !!drw.valWait });
+    if (on && drw.ph && (drw.ph.offEd || drw.valWait)) drwPhSoon(0, drw.valWait ? null : 'tools'); // (On again: the plan made with every edit drawn at once since, as 7.21 makes it)
+    toast(on ? 'Automatic: On. Every edit makes the plan again behind it, with the places kept.' : 'Automatic: Off. Edits are drawn at once, no plan is made; values (lengths, tables, BOQ) update when a record, the route or the map changes, at export, or with Update now.', 4200);
+    drwAutoUi(); drwPlanUi(); return true;
+  }
+  /** Update now (the command REGEN): Off, the values brought up to date now (the plan made in the background with the places kept: nothing placed moves);
+   *  On, the plan preview made again now (Regenerate plan preview). */
+  function drwUpdateNow(why) {
+    if (!drw || $('drawing').hidden) return false; LOG.info('draw.update.now', { auto: drwAutoOn(), why: why || '' });
+    if (drwAutoOn()) { drwPhForce = true; drwPhGo(true); return true; }
+    drw.valWait = true; drwPhSoon(0); drwAutoUi(); return true;
+  }
+  /** The Drawing's records (pmeta's Drawing keys) as they are now, a copy: what a plan's job is made from (drwPinsSnap's). */
+  const drwRecSnap = (proj) => drwPinsSnap(pmeta(proj));
+  /** An item's pin as the builder reads it from records R (job.pins: its 7.10 pin with its mvPin over it; a note: its own place and turn): { at, rot, tip, along }. */
+  const drwPinEff = (m, R) => { if (isNote(m)) { const n = noteNow(m, R); return n ? { at: [+n.at[0], +n.at[1]], rot: +n.rot || null } : null; } const a = pin710(R, m.id) || {}, b = isObj((R.mvPin || {})[m.id]) ? R.mvPin[m.id] : {}; const o = { ...a, ...b }; return Object.keys(o).length ? o : null; };
+  /** (beta 7.22, automatic) What changed on the Drawing since the plan B was made (its records B.recs; R: now), as dxfpdf.js planEdit takes it: { items, order,
+   *  hide: ids hidden now, gone: note ids deleted } or { why, id } (an edit that cannot be drawn exactly at once). */
+  function drwOffDiff(B, R) {
+    const R0 = B.recs || {}, PD = window.GeDxfPdf, K = (B.list && B.list.K) || 1, items = [], gone = [], eq = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+    const f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null), col = (v) => (Number.isInteger(+v) && +v >= 1 && +v <= 255 ? +v : null);
+    const CLW = [5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211], lwSnap = (v) => CLW.reduce((b, w) => (Math.abs(w - v) < Math.abs(b - v) ? w : b), CLW[0]); // (as dxftpl.js snaps a line's weight)
+    if (!eq(mvOk(R0.poleAt, isEN), mvOk(R.poleAt, isEN))) return { why: 'a point placed on the plan only' };
+    const ids0 = new Set(notesOf(R0).map((n) => String(n.id))); for (const n of notesOf(R)) if (!ids0.has(String(n.id))) return { why: 'a note added', id: `note:${n.id}` };
+    // the items whose records differ (a key of the Drawing's stores, a kind's style: all of that kind), looked at one by one below
+    const dk = (a0, b0) => { const a = isObj(a0) ? a0 : {}, b = isObj(b0) ? b0 : {}, out = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!eq(a[k], b[k])) out.push(k); return out; };
+    const cand = new Set([...dk(R0.mvPin, R.mvPin), ...dk(R0.mvStyle, R.mvStyle), ...dk(R0.mvText, R.mvText), ...dk(R0.phPin, R.phPin).map((x) => `ph:${x}`), ...dk(R0.numPin, R.numPin).map((x) => `num:${x}`), ...dk(R0.lblPin, R.lblPin).map((x) => `lbl:${x}`)]);
+    const cabK = new Set(dk(R0.cabPin, R.cabPin)), kinds = new Set(dk(R0.mvKind, R.mvKind)), n0 = new Map(notesOf(R0).map((n) => [`note:${n.id}`, n])), n1 = new Map(notesOf(R).map((n) => [`note:${n.id}`, n])); for (const [id, n] of n0) if (!eq(n, n1.get(id))) cand.add(id);
+    for (let i = 0; i < B.mv.length; i++) {
+      const m = B.mv[i], e = { i }; let any = false; if (!cand.has(m.id) && !kinds.has(m.kind) && !(m.kind === 'cable' && cabK.has(m.key))) continue;
+      if (isNote(m)) {
+        const n0 = noteNow(m, R0), n1 = noteNow(m, R); if (!n0) continue; if (!n1) { gone.push(m.id); continue; }
+        if (eq(noteJob(n0), noteJob(n1))) continue; const J0 = noteJob(n0), J1 = noteJob(n1);
+        for (const k of ['lines', 'bold', 'italic', 'align', 'wrap', 'spacing', 'font', 'underline', 'photo']) if (!eq(J0[k], J1[k])) return { why: k === 'lines' ? 'a text edited' : 'a text\'s format', id: m.id };
+        if (!eq(J0.at, J1.at)) { e.at = [J1.at[0] - J0.at[0], J1.at[1] - J0.at[1]]; any = true; }
+        if ((+J1.rot || 0) !== (+J0.rot || 0)) { e.rot = +J1.rot || 0; any = true; }
+        if (m.kind === 'note' && (+J1.h || 1) !== (+J0.h || 1)) { e.h = (f(J1.h, 0.2, 5) || 1) / (f(J0.h, 0.2, 5) || 1); any = true; }
+        if (m.kind === 'notephoto' && (+J1.size || 0) !== (+J0.size || 0)) { if (!(+J1.size > 0 && +J0.size > 0)) return { why: 'a photo note back to its own size', id: m.id }; e.sc = +J1.size / +J0.size; any = true; }
+        if (!eq(J0.color, J1.color)) { if (col(J1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(J1.color); any = true; }
+        if (any) items.push(e); continue;
+      }
+      // its pin: moved, turned (an arrow's tip, a slide along its cable: made)
+      const p0 = drwPinEff(m, R0) || {}, p1 = drwPinEff(m, R) || {}, isAt = (v) => Array.isArray(v) && v.length >= 2;
+      if (!eq(p0.tip, p1.tip)) return { why: 'an arrow\'s tip moved', id: m.id };
+      if (!eq(p0.along, p1.along)) return { why: 'slid along its cable', id: m.id };
+      if (!eq(isAt(p0.at) ? [+p0.at[0], +p0.at[1]] : null, isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : null)) { if (!isAt(p1.at)) return { why: 'back to automatic', id: m.id }; e.at = [+p1.at[0], +p1.at[1]]; any = true; }
+      if ((p0.rot == null ? null : +p0.rot) !== (p1.rot == null ? null : +p1.rot)) { if (p1.rot == null) return { why: 'turned back to automatic', id: m.id }; e.rot = +p1.rot; if (!e.at && m.kind === 'details') e.at = isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : [m.box[0] - m.anchor[0], m.box[1] - m.anchor[1]]; any = true; }
+      if (any && !e.at && isAt(p1.at)) e.at = [+p1.at[0], +p1.at[1]]; // (placed by hand before: its thin line or arrow drawn again from where it is)
+      if (m.kind === 'towerarrow') { const ap = (Rx) => { const t = isObj((Rx.mvPin || {})[m.id]) ? Rx.mvPin[m.id] : {}; return { from: isEN(t.from) ? [+t.from[0], +t.from[1]] : null, to: isEN(t.to) ? [+t.to[0], +t.to[1]] : null, bend: t.bend != null && t.bend !== '' && Number.isFinite(+t.bend) ? +t.bend : null }; };
+        const a0 = ap(R0), a1 = ap(R); if (!eq(a0, a1)) { e.arw = a1; any = true; } } // ((beta 7.25, tower arrow) its tail, tip and bend as they are now (null: the plan's), drawn again by planEdit
+      // its styles (This one, All like it)
+      const s0 = styOf(m, R0.mvStyle, R0.mvKind), s1 = styOf(m, R.mvStyle, R.mvKind);
+      if (!eq(s0, s1)) {
+        for (const k of ['bold', 'italic', 'lead', 'callout', 'align', 'wrap', 'spacing', 'font', 'underline']) if (!eq(s0[k], s1[k])) return { why: k === 'lead' ? 'its line on or off' : k === 'callout' ? 'a closure bubble' : 'a text\'s format', id: m.id };
+        const h = (f(s1.h, 0.2, 5) || 1) / (f(s0.h, 0.2, 5) || 1), sc = (f(s1.scale, 0.2, 5) || 1) / (f(s0.scale, 0.2, 5) || 1);
+        if (Math.abs(h - 1) > 1e-9) { e.h = h; any = true; } if (Math.abs(sc - 1) > 1e-9) { e.sc = sc; any = true; }
+        if (col(s0.color) !== col(s1.color)) { if (col(s1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(s1.color); any = true; }
+        const w0 = f(s0.lw, 1, 211), w1 = f(s1.lw, 1, 211); if (w0 !== w1) { if (w1 == null) return { why: 'a line weight back to automatic', id: m.id }; e.lw = PD.peLw(lwSnap(w1), K); any = true; }
+      }
+      if (!eq(((R0.mvText || {})[m.id]) || null, ((R.mvText || {})[m.id]) || null)) return { why: 'a text edited', id: m.id };
+      if (any) items.push(e);
+    }
+    const o0 = orderOk(R0), o1 = orderOk(R), ix = new Map(B.mv.map((m, i) => [m.id, i]));
+    if (o1.length < o0.length || o0.some((x, k) => !eq(x, o1[k]))) return { why: 'the draw order taken back' };
+    const order = o1.slice(o0.length).filter((x) => ix.has(String(x.id))).map((x) => ({ i: ix.get(String(x.id)), op: x.op }));
+    return { items, order, gone, hide: new Set(Object.keys(mvOk(R.mvHide, (v) => !!v))) };
+  }
+  /** (beta 7.22, automatic) With Automatic Off: every edit made on the Drawing since the plan shown was made, drawn on it at once (dxfpdf.js planEdit, from that
+   *  plan's own display list each time, so an edit taken back is as it was), the points moved since drawn moved (drwRecNow); true when drawn so (no plan made). */
+  function drwOffNow() {
+    const P = drw && drw.ph, B = P && P.base, PD = window.GeDxfPdf, proj = drw && drw.project; if (!B || !B.list || !PD || !PD.planEdit || P.row !== rowIdx() || P.row !== B.row) return false;
+    const t0 = performance.now(), R = pmeta(proj), D = drwOffDiff(B, R), t1 = performance.now(); if (D.why) { LOG.info('draw.off.made', { why: D.why, id: D.id || '' }); return false; }
+    let res = null; try { res = PD.planEdit(B.list, B.mv, { items: D.items, order: D.order }, { sheets: ((P.grid && P.grid.sheets) || []).map((x) => x.box) }); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; }
+    if (!res || res.why) { LOG.info('draw.off.made', { why: res ? res.why : 'none', id: res && res.i != null && B.mv[res.i] ? B.mv[res.i].id : '' }); return false; }
+    let L = res.L; const gone = new Set(D.gone); if (gone.size) { const own = new Set(B.mv.map((m, i) => (gone.has(m.id) ? i : -1)).filter((i) => i >= 0)); L = PD.planDrop ? PD.planDrop(L, own) : L; } // (a note deleted: off the plan)
+    const t2 = performance.now(); let plan = null; try { plan = drwPlanMake(L); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; } const t3 = performance.now();
+    const mv = B.mv.map((m, i) => { let x = res.mv[i] ? { ...m, ...res.mv[i] } : m; const hid = drwHidOf(m, D.hide) || gone.has(m.id); if (!!x.hidden !== hid) { x = { ...x }; if (hid) x.hidden = true; else delete x.hidden; } return x; });
+    let at = B.at; for (let i = 0; i < mv.length; i++) { const m = mv[i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; const A0 = at[m.point], x = res.mv[i], hid = !!m.hidden;
+      if (x || hid !== !!A0.hidden) at = { ...at, [m.point]: { ...A0, ...(x && x.box ? { x: x.box[0], y: x.box[1], rot: x.box[4] || 0, how: 'by hand', cut: null, ...('line' in x ? { line: x.line ? x.line.map((q) => [q[0], q[1]]) : null } : {}) } : {}), ...(hid ? { hidden: true } : { hidden: undefined }) } }; }
+    const tools = JSON.parse(JSON.stringify((() => { const j = toolJob(R, plStyle()); return { pins: j.pins || null, style: j.style || null, styleKind: j.styleKind || null, poleAt: j.poleAt || null, text: j.text || null, notes: j.notes || null, order: j.order || null, hide: j.hide || null }; })()));
+    drw.ph = { ...P, list: L, plan, mv, at, planAt: at, ptsAt: B.ptsAt, drawnAt: B.drawnAt, tools, keepHid: true, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1, offEd: (D.items.length + D.order.length + gone.size) > 0 || !!D.hide.size }; drwPhMem.set(proj, drw.ph);
+    const SH = new Map(); for (const pid of Object.keys(B.ptsAt || {})) { const it = drwEdById(pid), s0 = B.ptsAt[pid]; if (it && s0 && Math.hypot(it.xy[0] - s0[0], it.xy[1] - s0[1]) > 0.02) SH.set(String(pid), [it.xy[0] - s0[0], it.xy[1] - s0[1]]); }
+    if (SH.size) drwRecNow(SH); // (a point moved since the plan was made: drawn moved until the plan made with it comes)
+    drwOffLocal++; drwOffMs = { diff: Math.round(t1 - t0), edit: Math.round(t2 - t1), make: Math.round(t3 - t2), all: Math.round(performance.now() - t0) }; LOG.info('draw.off.now', { items: D.items.length, order: D.order.length, gone: gone.size, ...drwOffMs }); return true;
+  }
+  /** (beta 7.22, automatic) With Automatic Off, an edit made: drawn at once (true), else (false) made as Automatic On makes it. */
+  function drwOffTry() {
+    if (!drw || drwAutoOn() || !drw.ph || !drw.ph.base) return false; if (!drwOffNow()) { drwOffMade++; return false; }
+    if (drw.ph.plan) { drwMvShowPins(); drwPlanUi(); drawDrawing(); } return true;
+  }
+  /** (beta 7.22, automatic) The Drawing's Automatic: its button in the row of tools ("Auto On" / "Auto Off"), and with Off, the line on the plan saying so, and
+   *  whether the values wait ("Values update at export · Update now"). */
+  function drwAutoUi() {
+    const b = $('drawIcons') && $('drawIcons').querySelector('[data-a="auto"]'), ln = $('drawAuto'); if (!b || !ln || !drw) return;
+    const on = drwAutoOn(), pl = drwPlanOn(), wait = !on && (!!drw.valWait || drwPhWait || !!phBuild), busy = wait && (!!drw.phBusy || !!phBuild);
+    b.hidden = !drw.plWant; b.setAttribute('aria-pressed', String(!on)); b.classList.toggle('off', !on); { const u = b.querySelector('use'), hr = on ? '#ce-auto' : '#ce-autooff'; if (u.getAttribute('href') !== hr) u.setAttribute('href', hr); } const cap = on ? 'Auto On' : 'Auto Off', t = on ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made; values update when a record, the route or the map changes, at export, or with Update now (tap: On)';
+    if (b.querySelector('span').textContent !== cap) b.querySelector('span').textContent = cap; b.title = t; b.setAttribute('aria-label', t);
+    ln.hidden = on || !pl || !drw.plWant; if (ln.hidden) return;
+    const st = wait ? (busy ? 'Updating values…' : 'Values update at export') : 'Automatic: Off'; if (ln.querySelector('span').textContent !== st) ln.querySelector('span').textContent = st;
+    const u = ln.querySelector('button'); u.hidden = !wait || busy; ln.classList.toggle('wait', wait);
+  }
   /** (beta 7.9, Drawing preview) The preview made now (force: again, even when nothing changed: Regenerate plan preview). */
   function drwPhGo(force) { return drwPhRun(force).catch((e) => { LOG.warn('draw.photos', errInfo(e)); if (drw) { drw.phBusy = false; drwPlanUi(); drwPlanFail(e); } }); } // ((beta 7.16, Fixes) the app's own preview code stopped: said, never silent)
   /** The preview being made stops (an export, Back). */
-  function drwPhStop() { clearTimeout(drwPhT); drwPhGen++; drwPhForce = false; if (drw) drw.phBusy = false; phStopBuild(); }
+  function drwPhStop() { clearTimeout(drwPhT); drwPhWait = false; drwPhGen++; drwPhForce = false; if (drw) drw.phBusy = false; phStopBuild(); }
   function phStopBuild() { phBuild = null; if (phWorkerEnd) { const f = phWorkerEnd; phWorkerEnd = null; try { phWorker.terminate(); } catch (e) { /* gone */ } phWorker = null; f(); } }
   async function drwPhRun(force0) {
     if (!drw || $('drawing').hidden) return;
     const force = !!force0 || drwPhForce; // ((beta 7.9, Drawing preview) Regenerate plan preview: made again even when a newer call comes first)
     if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drwPlanNone(); return; } // (the Simple drawing: the Drawing as before)
-    const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), live = () => gen === drwPhGen && !!drw && drw.project === proj && !$('drawing').hidden;
+    const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), pk = drw.plan || 'a', live = () => gen === drwPhGen && !!drw && drw.project === proj && (drw.plan || 'a') === pk && !$('drawing').hidden; // ((beta 7.24, RTA strategy) pk: the plan shown)
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
-    const seed = await seedText(); if (!live()) return;
+    if (!window.GeDxfPdf) await loadScript('dxfpdf.js').catch((e) => LOG.warn('draw.pdfjs', errInfo(e))); // ((beta 7.21, fast edits) a move drawn on the plan shown: dxfpdf.js planMove)
+    const seed = await seedText(proj); if (!live()) return; // ((beta 7.15, Client templates) the project's template)
     if (!seed || !seedOk(seed)) { drwPlanNone(); return; } // (no template on the phone: the Drawing as before)
     if (!drw.plWant) { drw.plWant = true; drwPlanUi(); } // ((beta 7.9, Drawing preview) a plan to preview: Regenerate plan preview on the Drawing)
-    const J = await xNow(() => planJob(projPoints(), { preview: true })), st = J.SETS[0]; if (!live()) return; // (the records as an export sees them)
-    if (!st) { drwPlanFail('the export has no plan drawing to make'); return; } // ((beta 7.16, Fixes) said, never a silent stop)
+    if (pmeta(proj).xcPlan == null && xcList(proj).length) { await xcAskPlan(proj); if (!live()) return; } // (stage 11, existing cable) asked once, at the first preview too
+    await planLockOf(proj).catch(() => null); if (!live()) return; // ((beta 7.21, fast edits) the places kept with its plan, read (once) before its job is made)
+    const tJ = performance.now(), full = drwPhFull || force, recs0 = drwRecSnap(proj); drwPhFull = false; let job = null; // ((beta 7.22, automatic) recs0: the Drawing's records it is made with) // ((beta 7.20, Drawing) only the Drawing's edits changed: the last job with them, not made anew)
+    const key = drwJobKey(proj), C0 = drwJobC; if (!full && C0 && C0.proj === proj && C0.row === row && C0.key === key && (C0.plan || 'a') === pk) job = drwJobQuick(C0);
+    const quick = !!job;
+    if (!job) {
+      const J = await xNow(() => planJob(projPoints(), { preview: true, ...(pk !== 'a' ? { plan: pk } : {}) })), st = J.SETS[0]; if (!live()) return; // (the records as an export sees them) ((beta 7.24, RTA strategy) the proposed poles plan's)
+      if (!st) { drwPlanFail('the export has no plan drawing to make'); return; } // ((beta 7.16, Fixes) said, never a silent stop)
+      job = J.jobOf(st); drwJobC = { proj, row, key: drwJobKey(proj), J, st, bub: drwBubOn(job), ...(pk !== 'a' ? { plan: pk } : {}) }; // (its key as planJob leaves the project: it keeps the roads it got, the numbers; a change meanwhile asks for a full one itself)
+    }
+    if (job.hide) job.hideKeep = true; // ((beta 7.20, Drawing) the items hidden kept in the preview's drawing, left off by the Drawing itself: shown faded (Show hidden) or again at once; the exports leave them out)
+    job.prevEd = true; // ((beta 7.21, fast edits) the preview only: what a move needs to be drawn at once exactly as the plan will (report.movable ed, leads, looks; never an export's))
+    const prepMs = Math.round(performance.now() - tJ);
     // ((beta 7.9, Drawing preview) the plan is made with numbers only or no photo too: the Drawing shows it; no photo to place then)
-    const sk = `${seed.length}|${(S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once)
-    const job = J.jobOf(st), sig = strHash(`${seedSigC.h}|${JSON.stringify({ ...job, date: 0 })}`), M = drwPhMem.get(proj);
+    const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
+    const lkP = pmeta(proj).plLock, lkSig = job.lock && lkP ? `${lkP.id}|${lkP.at}|${lkP.n}` : ''; // ((beta 7.21, fast edits) the places kept: by when they were kept, not read through)
+    const sig = strHash(`${seedSigC.h}|${lkSig}|${JSON.stringify({ ...job, date: 0, lock: undefined })}`), M = drwPhMem.get(proj);
     if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwPlanShow(); return; } // (nothing changed: as made last time)
     if (!force && phBuild && phBuild.sig === sig) return; // (this very plan is being made: it is shown when it comes)
     phStopBuild(); const me = { sig }; phBuild = me; drw.phBusy = true; drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown)
-    const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; phBuild = null;
+    drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
     const rep = res && res.report;
+    if (rep && Array.isArray(rep.riserDetails)) for (const x of rep.riserDetails) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
     if (!rep || !rep.photoAt) { if (drw && drw.project === proj) { drw.phBusy = false; drwPlanUi(); if (res) drwPlanFail(res.fail || 'the plan builder did not say where its photos go'); } return; } // (the plan could not be made: the photos stay as they are; (beta 7.16, Fixes) and it is said, why)
     let plan = null; try { plan = drwPlanMake(res.plan); } catch (e) { LOG.warn('draw.plan', errInfo(e)); drwPlanFail(e, 'drawn'); } // ((beta 7.9, Drawing preview) the plan's model space, ready to draw; none: the Drawing as before ((beta 7.16, Fixes) and said))
+    const makeMs = Math.round(performance.now() - tM);
     if (res.perr) { LOG.warn('draw.plan.worker', { msg: String(res.perr).slice(0, 160) }); if (!plan) drwPlanFail(res.perr, 'drawn'); } // ((beta 7.16, Fixes) the plan made but not its drawing (dxfpdf.js): said, the photos placed as before)
     const ph = { at: rep.photoAt, sig, row, ms: Date.now() - t0, took: Date.now() - tA, notes: (rep.notes || []).filter((t) => /^Photos placed by hand/.test(t)), plan, grid: drwGridOf(rep), drawnAt: rep.drawnAt || null, n: ++drwPlanN, made: Date.now(),
       planAt: rep.photoAt, fileId: Object.fromEntries([...Object.entries(job.photos || {}).map(([id, x]) => [x.file, id]), ...(job.notes || []).filter((n) => n.photo && n.photo.file).map((n) => [n.photo.file, `note:${n.id}`])]), /* ((beta 7.12, Drawing edit) and each photo note's) */ lab: job.labels === 'tidy' ? 'tidy' : 'std', split: +((job.gridStyle || {}).split) || 0, // (the places the plan's pictures are drawn at; each picture's point; (beta 7.10, Plan kept) the labels and split it was made with)
       mv: Array.isArray(rep.movable) ? rep.movable : null, mvIdx: new Map((rep.movable || []).map((m, i) => [m.id, i])), // ((beta 7.10, Drawing labels) the items the Drawing may move, and each one's place in that list)
       fonts: Array.isArray(rep.fonts) && rep.fonts.length ? rep.fonts : null, // ((beta 7.14, Text editor) the fonts a text may take: the template's, then the app's)
       ptsAt: Object.fromEntries((job.pts || []).filter((q) => Number.isFinite(+q.E) && Number.isFinite(+q.N)).map((q) => [String(q.id), [+q.E, +q.N]])), // ((beta 7.12, Drawing edit) each point's record place it was made with: a point moved since is drawn moved as much)
-      tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })) }; // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
+      keepHid: !!job.hideKeep, // ((beta 7.20, Drawing) the items hidden are in its drawing (the Drawing leaves them off itself))
+      perf: { quick, prep: prepMs, wait: waitMs, make: makeMs, build: res.bms != null ? res.bms : null, list: res.plan && res.plan.ms != null ? res.plan.ms : null }, // ((beta 7.20, Drawing) where its time went: its job (quick: the last one with the edits), its worker (made and sent), its display list; show: drawn)
+      tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })), // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
+      lock: rep.lock && rep.lock.at ? rep.lock : null, locked: !!job.lock, list: plan ? res.plan : null,
+      base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
+    if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
-    drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split); /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
+    if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
+    { const P = pmeta(proj).plLock; // ((beta 7.21, fast edits) its places kept: the first, where an edit waits for them; else those of a plan made with the places kept (a new point's labels placed: kept too)
+      if ((pk === 'a' || (rhV && rhV.k === pk)) && ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
     if (!drw || drw.project !== proj || $('drawing').hidden) return;
     if (drw.mvDrag || drw.hDrag || drw.phDrag) { drw.phNext = { ph, force }; drw.phBusy = false; drwPlanUi(); return; } // ((beta 7.11, Drawing tools) something held: shown once it is let go (the item held is in the plan shown))
-    drw.ph = ph; drw.phBusy = false; drwPlanShow(force);
+    const tS = performance.now(); drw.ph = ph; drw.phBusy = false; if (ph.base && ph.base.full) drw.valWait = false; drwOffAfter(); drwPlanShow(force); ph.perf.show = Math.round(performance.now() - tS); LOG.info('draw.fast', ph.perf); drwAutoUi(); // ((beta 7.22, automatic) Off: the edits made since its job drawn on it at once // ((beta 7.20, Drawing) the plan shown: how long its parts took)
   }
   /** (beta 7.11, Drawing tools) A preview that came while something was held: shown now (let go). */
-  function drwPhNextShow() { const N = drw && drw.phNext; if (!N || drw.mvDrag || drw.hDrag || drw.phDrag) return; drw.phNext = null; if (drw.ph && drw.ph.n > N.ph.n) return; drw.ph = N.ph; drwPlanShow(N.force); }
+  function drwPhNextShow() { const N = drw && drw.phNext; if (!N || drw.mvDrag || drw.hDrag || drw.phDrag) return; drw.phNext = null; if (drw.ph && drw.ph.n > N.ph.n) return; drw.ph = N.ph; if (N.ph.base && N.ph.base.full) drw.valWait = false; drwOffAfter(); drwPlanShow(N.force); drwAutoUi(); }
+  /** (beta 7.22, automatic) A plan made comes with Automatic Off: the edits made on the Drawing since its job was made drawn on it at once (else made again). */
+  function drwOffAfter() { const P = drw && drw.ph; if (!P || !P.base || drwAutoOn()) return; if (JSON.stringify(P.base.recs) === JSON.stringify(drwRecSnap(drw.project))) return; if (!drwOffNow()) { drwOffMade++; drwPhSoon(0, 'tools'); } }
   /** The plan made for the preview in a worker of its own (an export never waits for it): its report and ((beta 7.9, Drawing preview) dxf-worker.js
    *  only: 'plan') its model space as the PDF prints it, { report, plan }, sent back; null when it fails. */
   /* (beta 7.16, Fixes) The owner's video: Regenerate plan preview, "Making the plan preview…", then nothing. The plan's worker answers, crashes, or does not answer:
@@ -2378,7 +2796,7 @@
     planGridKeep(proj, drw.ph.grid, drw.ph.lab, drw.ph.split); // ((beta 7.10, Plan kept) the first photo placed by hand: the plan keeps the grid it shows)
     drw.ph = { ...drw.ph, sig: '', at: { ...drw.ph.at, [id]: { ...A, x: A.dp[0] + off[0], y: A.dp[1] + off[1], how: 'by hand', line: null, cut: null } } }; // (where it was let go, until the plan's own comes: its line, the others moved aside, whether it is across a sheet's edge; the one kept stays as it was made)
     LOG.info('draw.photo.pin', { n: Object.keys(S.meta[proj].phPin).length });
-    drwPlanUi(); drwPhTap(id); drwPhSoon(250); // ((beta 7.9, Drawing preview) the chip of the photos placed by hand at once)
+    drwPlanUi(); drwPhTap(id); drwPhSoon(250, 'tools'); // ((beta 7.9, Drawing preview) the chip of the photos placed by hand at once)
   }
   /** Back to automatic: the photo placed by hand goes back where the plan puts it. */
   function drwPhAuto(id) {
@@ -2387,7 +2805,7 @@
     const P = { ...m0.phPin }; delete P[id]; const m = { ...m0, phPin: P }; if (!Object.keys(P).length) delete m.phPin; if (!pinsAny(m)) delete m.planGrid; // ((Plan kept; (beta 7.10, Drawing labels)) nothing placed by hand left: the grid is worked out again)
     S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('draw.photo.auto', { n: Object.keys(P).length });
     if (drw.ph && drw.ph.at[id]) drw.ph = { ...drw.ph, sig: '', at: { ...drw.ph.at, [id]: { ...drw.ph.at[id], how: 'auto' } } }; // (where it is until the plan's place comes)
-    drwPlanUi(); drwPhTap(id); drwPhSoon(0);
+    drwPlanUi(); drwPhTap(id); drwPhSoon(0, 'tools');
   }
   /* (beta 7.9, Drawing preview) The plan on the Drawing as its PDF prints it (the owner, beta 7.8: "I want the drawing to be the preview of pdf export
      plan that is editable and can be rearranged… a button to regenerate the plan preview"). With the company template on the phone (the
@@ -2441,6 +2859,13 @@
     for (const k of PL.byOwn.get(i)) { const kind = IT[4 * k]; if (kind <= 2) { const p = new Path2D(); drwPlanSub(p, P, SB, IT[4 * k + 2], IT[4 * k + 3]); own.push({ kind, style: IT[4 * k + 1], p }); } else own.push({ kind, ix: IT[4 * k + 1] }); }
     PL.lifted.set(i, { off: off || [0, 0], xf: xf || null, own }); drwPlanRetile(PL, i);
   }
+  /** (beta 7.20, Drawing) An item's text edited since its plan was made, drawn at once where its lines are (T: its texts in the plan, in order; L: its lines now): each
+   *  line in the place of the one it replaces, more lines under the last as far apart as its lines are (one line: 1.4 of its height), its font and colour; the plan
+   *  made with it then puts it exactly (wrapped, aligned) as it prints. A text { s, f, c, m, w: 0 (as the canvas measures it) }; null: nothing to draw it from. */
+  function drwLinesNow(T, L) {
+    if (!T.length || !Array.isArray(L)) return null; const n = T.length, a = T[n - 1].m, b = n > 1 ? T[n - 2].m : null, st = b ? [a[4] - b[4], a[5] - b[5]] : [-a[2] * 1.4, -a[3] * 1.4];
+    return L.map((s0, k) => { const t = T[Math.min(k, n - 1)], m = t.m.slice(), j = Math.max(0, k - n + 1); m[4] += st[0] * j; m[5] += st[1] * j; return { s: String(s0 == null ? '' : s0), f: t.f, c: t.c, m, w: 0, ...(t.ff ? { ff: t.ff } : {}), sc: t.sc || null, lw: t.lw || 0 }; });
+  }
   /** (beta 7.11, Drawing tools) Two matrices [a b c d e f] ((x, y) -> (a x + c y + e, b x + d y + f)) multiplied: A after B. */
   const affMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
   /** (beta 7.10, Drawing labels) The plan's tiles that hold item i's lines and fills made again, without the items lifted off them. */
@@ -2487,7 +2912,8 @@
     const pic = (im, A) => {
       const m = im.m, id = drw.ph.fileId ? drw.ph.fileId[im.name] : null, nt = id != null && /^note:/.test(id) ? noteNow(id) : null, it = id != null && !nt ? drwEdById(id) : null; // ((beta 7.12, Drawing edit) a photo note's picture: its note's)
       if (it && drwPhMoved(id)) return;
-      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bm = !big ? null : nt ? (nt.photo && nt.photo.pid ? drwThumbPid(nt.photo.pid) : null) : it ? drwStampPic(it, STP) || drwThumb(it) : null, Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
+      const ri = id == null && /^REF_ICON_\d+\.png$/.test(im.name) ? refIconBm(im.name) : null; // ((beta 7.24, houses and reference) a reference pin's icon: its picture at any size)
+      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bm = ri || (!big ? null : nt ? (nt.photo && nt.photo.pid ? drwThumbPid(nt.photo.pid) : null) : it ? drwStampPic(it, STP) || drwThumb(it) : null), Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
       setM(affMul(S0, A ? affMul(A, Mi) : Mi));
       if (bm) g.drawImage(bm, 0, 0, 1, 1); else { g.fillStyle = '#e9ecef'; g.fillRect(0, 0, 1, 1); } // (until it is read, or none: a grey square)
       nT++;
@@ -2498,22 +2924,26 @@
       g.font = PL_FONT[f4 + (X && X.font != null ? X.font : t.f)] || PL_FONT[0]; const Mt = [m[0] * t.k / 64, m[1] * t.k / 64, -m[2] / 64, -m[3] / 64, m[4], m[5]];
       setM(affMul(S0, A ? affMul(A, Mt) : Mt));
       g.fillStyle = (X && X.col) || t.c;
-      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { g.globalAlpha = 0.5; g.fillRect(0, -42, t.w * 64 / t.k, 34); g.globalAlpha = 1; nT++; return; } // (while zooming: a bar where it is)
+      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillRect(0, -42, (t.w > 0 ? t.w : g.measureText(t.s).width / 64) * 64 / t.k, 34); g.globalAlpha = ga; nT++; return; } // (while zooming: a bar where it is; (beta 7.20, Drawing) as faded as it is)
       g.fillText(t.s, 0, 0);
       if (t.sc && t.lw > 0) { g.strokeStyle = (X && X.col) || t.sc; g.lineWidth = t.lw * 64; g.lineJoin = 'round'; g.setLineDash([]); g.strokeText(t.s, 0, 0); } // (an SHX font's strokes as thick as its line weight)
       nT++;
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LF) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
+    const LFo = LF && LF.size > 1 ? [...LF].sort((a, b) => ((PL.byOwn.get(a[0]) || [0])[0]) - ((PL.byOwn.get(b[0]) || [0])[0])) : LF; // ((beta 7.21, fast edits) the items lifted in the plan's own order: a riser detail's white frame under its labels, not over them (the owner's video: the inset went blank))
+    const liftDraw = (under) => { if (LF && LF.size) for (const [i, L] of LFo) { // ((beta 7.10, Drawing labels) a label, number or pole details moved: its own lines, texts and pictures where it is now, over the rest)
       const X = L.xf; if ((X && X.hide) || (!!(X && X.z < 0)) !== under) continue; // ((beta 7.12, Drawing edit) a note deleted: not drawn; sent back: under the rest, until the plan made with it comes)
       const A = drwMvAff(i, L, PL), SA = affMul(S0, A), k = Math.hypot(A[0], A[1]) || 1; setM(SA); // ((beta 7.11, Drawing tools) turned, sized, in its colour and font as changed since the plan was made)
+      if (X && X.ghost) g.globalAlpha = 0.3; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
+      const TL = X && X.lines ? drwLinesNow(L.own.filter((x) => x.kind === 3).map((x) => PL.texts[x.ix]), X.lines) : null; let tl = false; // ((beta 7.20, Drawing) its text edited since: its new lines where its lines are)
       for (const x of L.own) {
-        if (x.kind === 3) { const t = PL.texts[x.ix]; if (labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) txt(t, A, X); setM(SA); continue; }
+        if (x.kind === 3) { if (TL) { if (!tl) { tl = true; for (const t of TL) if (t.s && labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) { txt(t, A, X); setM(SA); } } continue; } const t = PL.texts[x.ix]; if (labels && Math.hypot(t.m[2], t.m[3]) * k >= minT) txt(t, A, X); setM(SA); continue; }
         if (x.kind === 4) { pic(PL.images[x.ix], A); setM(SA); continue; }
         const st = PL.styles[x.style], col = (X && X.col) || st.c;
         if (x.kind === 0) { g.strokeStyle = col; g.lineWidth = Math.max(st.w, minW / k); g.lineCap = st.cap; g.lineJoin = st.join; g.setLineDash(st.dash || []); g.stroke(x.p); } else { g.fillStyle = col; g.fill(x.p, x.kind === 2 ? 'evenodd' : 'nonzero'); }
         nP++;
       }
+      g.globalAlpha = 1;
     } g.setTransform(sc, 0, 0, -sc, e, f); };
     liftDraw(true);
     for (const r of PL.runs) {
@@ -2541,10 +2971,11 @@
     for (const s of G.sheets) {
       const [x0, y1] = drwPx([s.box[0], s.box[1]]), [x1, y0] = drwPx([s.box[2], s.box[3]]); if (x1 < 0 || x0 > cv.width || y1 < 0 || y0 > cv.height) continue;
       g.strokeStyle = 'rgba(174,62,201,.85)'; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
-      const w = g.measureText(s.name).width + 12 * d; let lx = Math.min(x1, cv.width - 64 * d) - m - w, ly = Math.max(y0, 0) + m; // (left of the round tools)
+      const gi = drw.ph.mvIdx ? drw.ph.mvIdx.get(`grid:${s.name}`) : null, gm = gi != null && drw.ph.mv ? drw.ph.mv[gi] : null, onR = !!gm && !gm.hidden && gm.box[0] > (s.box[0] + s.box[2]) / 2 && gm.box[1] > (s.box[1] + s.box[3]) / 2; // ((beta 7.26, grid and reference items) the plan's own name, an item, in its top right corner: this one at the left, not over it
+      const w = g.measureText(s.name).width + 12 * d; let lx = onR ? Math.max(x0, 0) + m : Math.min(x1, cv.width - 64 * d) - m - w, ly = Math.max(y0, 0) + m; // (left of the round tools)
       if (lx + w > cv.width - 120 * d && ly < 78 * d) ly = Math.max(ly, 78 * d); // (under the north arrow and the scale bar)
       for (const c of chips) if (lx < c[2] && lx + w > c[0] && ly < c[3] && ly + h > c[1]) ly = c[3] + m;
-      if (lx < x0 + m || ly + h > y1 - m) continue; // (the box too small on the screen for its name)
+      if (lx < x0 + m - 0.5 || lx + w > x1 - m + 0.5 || ly + h > y1 - m) continue; // (the box too small on the screen for its name)
       g.fillStyle = 'rgba(174,62,201,.9)'; g.fillRect(lx, ly, w, h); g.fillStyle = '#ffffff'; g.fillText(s.name, lx + w / 2, ly + h / 2 + 0.5 * d);
       drw.gridDrawn.push({ name: s.name, sheet: s.sheet, x: lx + w / 2, y: ly + h / 2 });
     }
@@ -2563,7 +2994,8 @@
     const sel = drw.sel != null ? drwEdById(drw.sel) : null; if (sel) { const [px, py] = drwPx(drwAt(sel)); g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 4 * d; g.beginPath(); g.arc(px, py, 13 * d, 0, 2 * Math.PI); g.stroke(); }
     g.restore();
     const A0 = drw.ph.at || {}, dg = drw.phDrag; // the photos: each frame over the plan's own, big enough to take (zoomed out: the plan's)
-    drw.items.forEach((it) => { const id = String(it.p.id), A = A0[id]; if (A && !(dg && dg.id === id) && (Math.max(A.w, A.h) * v.sc >= 6 * d || drwPhMoved(id) || drwPhCut(A))) drwPhFrame(g, d, it, A, [], true); }); // ((beta 7.10, Plan kept) one across a sheet's edge always, outlined)
+    const HP = pmeta(drw.project).mvHide || {}; // ((beta 7.20, Drawing) a photo hidden: its frame not drawn, or faded with Show hidden)
+    drw.items.forEach((it) => { const id = String(it.p.id), A = A0[id], hd = !!HP[`ph:${id}`]; if (hd && !drw.showHid) return; if (A && !(dg && dg.id === id) && (Math.max(A.w, A.h) * v.sc >= 6 * d || drwPhMoved(id) || drwPhCut(A))) { if (hd) g.globalAlpha = 0.3; drwPhFrame(g, d, it, A, [], true); g.globalAlpha = 1; } }); // ((beta 7.10, Plan kept) one across a sheet's edge always, outlined)
     if (dg) { const it = drwEdById(dg.id), A = it && drwPhOf(it); if (A) drwPhFrame(g, d, it, A, [], true); } // (the one dragged: over everything)
     drwNotesPend(g, d); // ((beta 7.12, Drawing edit) a note added since the plan shown was made: drawn here until the plan has it)
     drwMvDraw(g, d); // ((beta 7.10, Drawing labels) the item tapped, the ones placed by hand across a sheet's edge, the one dragged)
@@ -2653,13 +3085,27 @@
   /** No plan to preview (the Simple drawing, no template on the phone): the Drawing as before. */
   function drwPlanNone() { if (!drw) return; const had = !!drw.ph || drw.plWant; drw.ph = null; drw.phBusy = false; drw.plWant = false; drwPhForce = false; drwPlanUi(); if (had) { drwPhHint(); renderDrawLegend(); drawDrawing(); } }
   /** The preview made (or as made last time): shown. said: made again by Regenerate plan preview: said beside it, a moment. */
+  /* (beta 7.22, parts) A project edited on the Drawing before 7.22: what it hid or styled on an element that is now apart from its texts (a handhole with its ID and
+     lat / long, a site's details with its lat / long, a closure's bubble, a guy with its code…: report.movable par / was, the item each part was in) is carried over
+     to those parts once, each part that has none of its own (its colour, bold, italic, text size, font; hidden), so the plan looks as it did. pmeta().parts = 1 once
+     looked at (a project opened by 7.22 first: nothing to carry over), so an element styled since stays alone. */
+  function drwPartsOnce() {
+    const P = drw && drw.ph; if (!P || !Array.isArray(P.mv) || P.row !== rowIdx()) return; const proj = drw.project, m0 = pmeta(proj); if (m0.parts || !P.mv.some((x) => x.par)) return;
+    const H = { ...(m0.mvHide || {}) }, St = { ...(m0.mvStyle || {}) }; let n = 0;
+    for (const x of P.mv) { const src = x.was || x.par; if (!src) continue;
+      if (m0.mvHide && m0.mvHide[src] && !H[x.id]) { H[x.id] = true; n++; }
+      const s0 = m0.mvStyle && m0.mvStyle[src]; if (s0 && typeof s0 === 'object' && !St[x.id]) { const t = {}; for (const k of ['color', 'bold', 'italic', 'h', 'font', 'underline']) if (s0[k] != null) t[k] = s0[k]; if (Object.keys(t).length) { St[x.id] = t; n++; } } }
+    const nm = { ...m0, parts: 1 }; if (n) { if (Object.keys(H).length) nm.mvHide = H; if (Object.keys(St).length) nm.mvStyle = St; }
+    S.meta = S.meta || {}; S.meta[proj] = nm; persist(); if (n) { LOG.info('draw.parts.once', { n }); drwMvShowPins(); drwPhSoon(0, 'tools'); } // (only the Drawing's edits changed: the plan made again with them)
+  }
   function drwPlanShow(said) {
-    if (!drw) return; drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
+    if (!drw) return; drwPartsOnce(); drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
     if (drw.selWant && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.selWant) && !drw.add && !drwSels().length) { const w = drw.selWant; drw.selWant = null; drwMvTap(w); } // ((beta 7.12, Drawing edit) a note just added: selected once the plan has it)
     if (drw.plFail && drw.ph && drw.ph.plan && (drw.ph.made || 0) >= drw.plFail.at) { drw.plFail = null; const b = $('drawRegenT'); if (b.classList.contains('fail')) { b.classList.remove('fail'); b.textContent = ''; } } // ((beta 7.16, Fixes) a plan made after it: its failure said no more (the photos shown without the plan, or the one made before: still said))
     if (said && drw.ph && !drw.plFail) { const b = $('drawRegenT'); b.textContent = `Plan preview made (${Math.max(0.1, (drw.ph.took || drw.ph.ms) / 1000).toFixed(1)} s)`; clearTimeout(drw.plSayT); drw.plSayT = setTimeout(() => { if (b.textContent.startsWith('Plan preview made')) b.textContent = ''; }, 2600); }
   }
   let rkAgainOn = ''; // ((beta 7.14, Roads again) the project whose roads are being got again ('': none), roadsAgain)
+  const housesOn = () => !!S.exp.dxfHouses && $('dxfRoads').checked; // ((beta 7.24, houses and reference) Plan style › Houses on the plan (with the roads: they are kept with them))
   /** (beta 7.16, Fixes) The plan preview could not be made (e: an Error or a reason; how: 'made' or 'drawn'): said plainly where Regenerate says what it does (a toast
    *  when Regenerate is not there), kept 20 s or until the next preview, and logged (draw.plan.fail). Never a silent stop. */
   function drwPlanFail(e, how) {
@@ -2679,6 +3125,7 @@
     $('drawGridRow').hidden = !pl; $('drawGrid').checked = S.drawGrid !== false;
     drwChgRender(pl); // ((beta 7.14, Changed by hand) in Edit: how many moved and changed by hand, its list (7.9–7.13's chip "placed by hand · Back to automatic": its Put all back))
     drwIcoRender(); // ((beta 7.10, Drawing labels) Undo, while there is a change to take back; (beta 7.12, Drawing edit) in the row of the Drawing's tools)
+    drwAutoUi(); // ((beta 7.22, automatic) Automatic On / Off, and whether the values wait)
   }
   /** Back to automatic for every photo placed by hand on this project's plan, asked first. */
   async function drwPhAutoAll() {
@@ -2765,6 +3212,7 @@
     const sk = mvOk(m && m.mvKind, isObj); if (Object.keys(sk).length) o.styleKind = cp(sk);
     if (P && P.lead && (!P.lead.photo || !P.lead.details || !P.num.leader)) o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader };
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
+    if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
     const N = notesOf(m); if (N.length) o.notes = N.map(noteJob);
     const od = orderOk(m); if (od.length) o.order = cp(od);
@@ -2813,12 +3261,23 @@
   /** Whether an item's text can be edited (a plan item with texts, report.movable can.text; a text note). */
   const canText = (m) => !!m && (isNote(m) ? m.kind !== 'notephoto' && !(noteNow(m) && noteNow(m).kind === 'photo') : !!canOf(m).text);
   /** (beta 7.11, Drawing tools) An item's kind from its id (the contract's prefixes), and the nouns the counts use. */
-  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline' };
-  const MV_NOUN = { photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'] }; // ((beta 7.12, Drawing edit) every element of the plan) // ((beta 7.12, Drawing edit) the notes; a text edited)
+  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname', tarr: 'towerarrow', grid: 'gridname', refpin: 'refpin', refline: 'refline', refarea: 'refarea', reftx: 'refname' }; // ((beta 7.26, grid and reference items)) // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
+  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'], towerarrow: ['tower\'s arrow', 'towers\' arrows'], gridname: ['grid name', 'grid names'], refpin: ['reference pin', 'reference pins'], refline: ['reference line', 'reference lines'], refarea: ['reference area', 'reference areas'], refname: ['reference name', 'reference names'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
   const mvKindOf = (id) => { const s = String(id), k = s.indexOf(':'); return MV_PFX[k > 0 ? s.slice(0, k) : s] || 'item'; };
   /** (beta 7.11, Drawing tools) An item moved where the plan draws its point (poleAt: a pole, an OLT, an ODC, an ODF), not a tower (its model moved by its pin, a line
    *  or arrow back to its point, as the plan draws a tower set aside). */
   const ptMoves = (m) => { if (m.kind === 'pole') return true; if (m.kind !== 'site') return false; const p = points.find((x) => String(x.id) === String(pidOf(m))); return !(p && elemOf(p) === 'Site' && !/olt/i.test(p.siteKind || '')); };
+  /* (beta 7.22, parts) The owner (1 Dec, on beta 7.21): "can the HH block and Label be click separately enabling it to be edit independently? do this to all
+     elements as well". Each part of an element is an item of its own (dxftpl.js: idt: its ID, ll: its lat / long, clobub: a closure's bubble circle, gtx: a
+     guy's code, atx: an arm's name, lmtx: a landmark's name; report.movable par: the element it is a part of). Moving a symbol moves its record (its point) as
+     before and its texts with it, unless the user placed them by hand: those stay where they were put. A text of a point measured from the point's surveyed
+     place (its ID, its lat / long, a site's details or name: anchored where the plan shown has the record), placed by hand (its pin's at): not carried while
+     the point is dragged, not drawn moved with it, its pin taken back as far as the point moves. */
+  const STAY_K = new Set(['idtext', 'latlong', 'sitedetails', 'sitename']);
+  /** Whether an item is such a text (whether or not placed by hand). */
+  const drwStayK = (m) => { if (!m || !STAY_K.has(m.kind) || !Array.isArray(m.anchor)) return false; const pid = pidOf(m), P = drw && drw.ph, s0 = pid != null && P && P.ptsAt ? P.ptsAt[pid] : null; return !!s0 && Math.hypot(m.anchor[0] - s0[0], m.anchor[1] - s0[1]) < 0.05; };
+  /** Whether it stays where it is when its point moves: such a text placed by hand (M: pmeta()). */
+  const drwStays = (m, M) => drwStayK(m) && !!drwPinOf(m, M);
   /** A pole or a site moved on the plan: its noun ('site' when the plan shown has it as a site). */
   const ptNoun = (pid) => (drw && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(`site:${pid}`) ? 'site' : 'pole');
   /** The pins kept for a project, by kind, and all ((beta 7.11, Drawing tools) and every other item placed, turned or styled by hand, each once; the poles moved; the styles for all of a kind). */
@@ -2830,7 +3289,7 @@
     for (const id of Object.keys(m.mvText || {})) { if (seen.has(id)) continue; seen.add(id); r.more.text = (r.more.text || 0) + 1; } // ((beta 7.12, Drawing edit) a text edited: "1 text changed by hand"; its item placed too: counted once)
     for (const id of Object.keys(m.mvHide || {})) { if (seen.has(id)) continue; seen.add(id); const k = mvKindOf(id); r.more[k] = (r.more[k] || 0) + 1; } // ((beta 7.12) an item left off the plan)
     r.kind = r.kinds.length; r.n = r.ph + r.num + r.lbl + r.cab + Object.values(r.more).reduce((a, b) => a + b, 0) + r.kind;
-    r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null))); return r; }; // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
+    r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null || t.from != null || t.to != null || t.bend != null))); return r; }; /* ((beta 7.25, tower arrow) a tower's arrow's tail, tip or bend) */ // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
   /** They in words: "2 photos", "1 cable label"; of several kinds "5 items" (long: "2 photos, 1 number and 2 cable labels"; (beta 7.11, Drawing tools) "1 pole", "the style of all cable labels"). */
   const drwPinsSay = (C, long) => { const L = [[C.ph, 'photo', 'photos'], [C.num, 'number', 'numbers'], [C.lbl, 'pole\'s details', 'poles\' details'], [C.cab, 'cable label', 'cable labels'], ...Object.entries(C.more || {}).map(([k, n]) => [n, ...(MV_NOUN[k] || ['item', 'items'])])].filter((x) => x[0]).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
     const K = (C.kinds || []).map((k) => `the style of all ${(MV_NOUN[k] || ['item', 'items'])[1]}`);
@@ -2847,7 +3306,7 @@
     // ((beta 7.11, Drawing tools) the other kinds: by their point's ID (an attachment, a closure, a NAP: its pole's) or the plan's name for them)
     const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, at = q ? q.p.poleId || elemOf(q.p) : m.name || '';
     return { pole: `Pole ${at}`, site: `${at || 'Site'}`, sitedetails: `Details of ${at}`, sitename: `Site name ${m.name || at}`, nap: `NAP at ${at}`, closure: `Closure at ${at}`, closurelabel: `Closure label at ${at}`, loop: `Loop at ${at}`,
-      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
+      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`, towerarrow: `${m.arrow && m.arrow.line ? 'Line' : 'Arrow'} from the tower to ${at || 'its site'}`, gridname: `Grid name ${m.name || ''}`.trim(), refpin: `Reference pin ${m.name || ''}`.trim(), refline: `Reference line ${m.name || ''}`.trim(), refarea: `Reference area ${m.name || ''}`.trim(), refname: `Name of the reference ${m.name || ''}`.trim().trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
   }
   /** (beta 7.11, Drawing tools) What an item can do (report.movable can): the builder's; a builder that does not say (7.10): its four kinds, moved (and turned: the details, a cable label). */
   const CAN_710 = { photo: { move: true }, number: { move: true }, details: { move: true, rotate: true }, cable: { move: true, rotate: true } };
@@ -2880,9 +3339,9 @@
   /** (beta 7.11, Drawing tools) The matrix [a b c d e f] that draws lifted item i where it is now, in the plan's metres from its origin: moved (drwMvOff), turned
    *  and sized about its pivot (L.xf: rot degrees, sc, piv [E, N]) and, while its turn handle is held, turned by the finger. */
   function drwMvAff(i, L, PL) {
-    const [ox, oy] = drwMvOff(i, L), X = L.xf, H = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.i === i ? drw.hDrag : null;
-    const rot = ((X && X.rot) || 0) + (H ? H.da : 0), s = (X && X.sc) || 1; if (!rot && s === 1) return [1, 0, 0, 1, ox, oy];
-    const P0 = H ? H.piv : X && X.piv ? X.piv : null, o = PL ? PL.origin : [0, 0], pv = P0 ? [P0[0] - o[0], P0[1] - o[1]] : [0, 0], a = rot * Math.PI / 180, c = Math.cos(a) * s, sn = Math.sin(a) * s;
+    const [ox, oy] = drwMvOff(i, L), X = L.xf, H = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.i === i ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.i === i ? drw.hDrag : null; // ((beta 7.21, editing aids) Z: sized by a corner, live)
+    const rot = ((X && X.rot) || 0) + (H ? H.da : 0), s = ((X && X.sc) || 1) * (Z ? Z.f : 1); if (!rot && s === 1) return [1, 0, 0, 1, ox, oy];
+    const P0 = H ? H.piv : Z ? Z.piv : X && X.piv ? X.piv : null, o = PL ? PL.origin : [0, 0], pv = P0 ? [P0[0] - o[0], P0[1] - o[1]] : [0, 0], a = rot * Math.PI / 180, c = Math.cos(a) * s, sn = Math.sin(a) * s;
     return [c, sn, -sn, c, pv[0] - c * pv[0] + sn * pv[1] + ox, pv[1] - sn * pv[0] - c * pv[1] + oy];
   }
   /** A pole photo carried by its block being moved: how far it is moved now (metres). */
@@ -2907,7 +3366,10 @@
       const M = drwMvs(), v = drw.view, sc = v.sc, E = v.cx + (x - cv.width / 2) / sc, N = v.cy - (y - cv.height / 2) / sc, mg = (e.pointerType === 'mouse' ? 5 : 9) * d / sc, hit = [], hid = new Set(Object.keys(pmeta(drw.project).mvHide || {}));
       M.forEach((m, i) => {
         const line = m.kind === 'cableline' || m.kind === 'messenger'; // ((beta 7.12, Drawing edit) a line (a span's cable, a messenger arm): taken within a finger of it; after what is on it)
-        if (m.kind === 'photo' || (!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d) || (pt && pt.id === m.id) || (isNote(m) && !noteNow(m)) || hid.has(m.id) || m.hidden) return; // ((beta 7.12, Drawing edit) a note deleted since the plan shown was made, an item deleted from the plan: not there)
+        if (m.kind === 'refline' || m.kind === 'refarea') { if (hid.has(m.id) ? !drw.showHid : m.hidden && !P.keepHid) return; let dd = Infinity, l = 0; for (const Q0 of m.paths || []) { const Q = m.kind === 'refarea' && Q0.length > 2 ? [...Q0, Q0[0]] : Q0; dd = Math.min(dd, drwPolyDist(Q, [E, N])); for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); }
+          if (dd <= mg + 0.5) hit.push({ id: m.id, i, ar: l * 2 * mg * 4 }); return; } // ((beta 7.26, grid and reference items) a reference line or area: taken within a finger of its line (inside an area: what is there, or the plan panned)
+        if (m.kind === 'towerarrow') { if (drwHidOf(m, hid) ? !drw.showHid : m.hidden && !P.keepHid) return; const Q = drwArwPath(m), dd = drwPolyDist(Q, [E, N]); if (dd <= mg + (m.arrow && m.arrow.line ? 0.3 : 1.2)) { let l = 0; for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); hit.push({ id: m.id, i, ar: l * 2 * mg * 4 }); } return; } // ((beta 7.25, tower arrow) taken within a finger of its curve (or its line), after what is under it, as a line is
+        if (m.kind === 'photo' || (!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d) || (pt && pt.id === m.id) || (isNote(m) && !noteNow(m)) || (hid.has(m.id) ? !drw.showHid : m.hidden && !P.keepHid)) return; // ((beta 7.12, Drawing edit) a note deleted since the plan shown was made, an item deleted from the plan: not there; (beta 7.20, Drawing) hidden: there with Show hidden)
         const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, dx = E - B[0], dy = N - B[1], u = dx * Math.cos(a) + dy * Math.sin(a), w = -dx * Math.sin(a) + dy * Math.cos(a);
         if (Math.abs(u) <= B[2] / 2 + mg && Math.abs(w) <= B[3] / 2 + mg) hit.push({ id: m.id, i, ar: line ? B[2] * Math.max(B[3], 2 * mg) * 4 : B[2] * B[3] });
       });
@@ -2916,6 +3378,24 @@
     if (pt && !pt.near) out.push(pt);
     return out;
   }
+  /** (beta 7.25, tower arrow) The shortest distance from q to a polyline Q (model metres; none: Infinity). */
+  const drwPolyDist = (Q, q) => { let b = Infinity; for (let k = 1; k < (Q || []).length; k++) { const a = Q[k - 1], c = Q[k], vx = c[0] - a[0], vy = c[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)); b = Math.min(b, Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1])); } return b; };
+  /** (beta 7.25, tower arrow) Hidden: a tower's arrow with its tower too (as the plan leaves it off). H: the ids hidden (a Set or an mvHide map). */
+  const drwHidOf = (m, H) => { const has = (id) => (H instanceof Set ? H.has(id) : !!(H || {})[id]); return has(m.id) || (m.kind === 'towerarrow' && m.par != null && has(m.par)); };
+  /* (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it blocks
+     data and cannot be edit..". A tower's arrow (or its line to its point) is an item of its own (tarr:<siteId>, the part of its site): selected alone (taken near its
+     curve), hidden or shown, coloured, its width (Size − / +: an arrow) or its weight (a line), Back to automatic; three handles: its tail (where it starts: else by the
+     tower, wherever the tower goes), its tip (else at its point) and its bend (the round one at its middle: more or less curved, straight, to the other side). Kept in
+     mvPin { from, to: [dE, dN] from its point, bend } (dxftpl.js reads them as job.pins), one Undo step each; with Automatic Off drawn at once (dxfpdf.js planEdit). */
+  /** Its state now: the report's (the plan shown), else as dragged (hD: a handle held): { pt, A (its tail), B (its tip), bend, line } */
+  const drwArwNow = (m, hD) => { const a = m.arrow || {}, au = a.auto || {}, pt = a.pt || m.anchor, t = drw && drw.project ? (pmeta(drw.project).mvPin || {})[m.id] : null, T = isObj(t) ? t : {}, at = (v) => (isEN(v) ? [pt[0] + +v[0], pt[1] + +v[1]] : null);
+    const o = { pt, A: at(T.from) || au.from || a.from, B: at(T.to) || au.to || a.to, bend: a.line ? 0 : T.bend != null && Number.isFinite(+T.bend) ? Math.max(-3, Math.min(3, +T.bend)) : au.bend != null ? +au.bend : +a.bend || 0, line: !!a.line, auto: au };
+    if (a.line && !isEN(T.from) && a.set && !a.set.from && a.from) o.A = a.from; // (a line's tail as drawn: turned or sized with its tower)
+    if (hD && hD.id === m.id) { if (hD.A) o.A = hD.A; if (hD.B) o.B = hD.B; if (hD.bend != null) o.bend = hD.bend; } return o; };
+  /** Its curve (as dxftpl.js arwPts / arwC draw it, every 4th point; a line: its tail to its tip) */
+  const drwArwCurve = (S) => { if (S.line || !S.A || !S.B) return S.A && S.B ? [S.B, S.A] : []; const A = S.A, B = S.B, dx = B[0] - A[0], dy = B[1] - A[1], C = [(A[0] + B[0]) / 2 - dy * S.bend, (A[1] + B[1]) / 2 + dx * S.bend], P = [];
+    for (let k = 0; k <= 20; k++) { const t = k / 20; P.push([(1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]]); } return P; };
+  const drwArwPath = (m) => (m.arrow && Array.isArray(m.arrow.path) && m.arrow.path.length > 1 ? m.arrow.path : drwArwCurve(drwArwNow(m)));
   /** (beta 7.11, Drawing tools) What a finger pressed there drags: a selected item under it (the selection with it), else a photo frame or an item that moves
    *  without being selected (a label, a number, the details, a symbol: never a pole or a site, which are selected first so that a pan over them moves nothing),
    *  null: the drawing is panned. A point's centre pressed: only its pole (or site) when selected. */
@@ -2952,11 +3432,15 @@
     for (const pid of Object.keys(P.drawnAt || {})) { const d = drwPtShift(pid, M); if (Math.hypot(d[0], d[1]) > 0.02) moved.set(String(pid), d); } // (the poles moved since: by how much ((beta 7.12) on the plan only, or their record))
     const zNow = drwOrderNow(M), zMade = drwOrderNow({ mvOrder: J.order || [] }); // ((beta 7.12, Drawing edit) each item's last draw order op, now and as the plan shown was made)
     const alive = new Set(points.filter((q) => q.project === drw.project).map((q) => String(q.id))); // ((beta 7.12) a point deleted since the plan was made: what is on it not drawn until the plan made without it comes)
+    if (drw.plan === 'b' || drw.plan === 'm') drw.items.forEach((it) => alive.add(String(it.p.id))); // ((beta 7.24, RTA strategy) the proposed poles plan: its own proposed poles are there)
     P.mv.forEach((m, i) => {
-      if (isNote(m)) { want.set(i, drwNoteLift(m, M)); return; } // ((beta 7.12, Drawing edit) a note: where, how turned and sized it is now, from the note itself; deleted: hidden)
-      if (((M.mvHide || {})[m.id] && !(J.hide || []).includes(m.id)) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; } // ((beta 7.12) deleted from the plan, or its point deleted, since it was made: not drawn until the plan made without it comes)
+      /* ((beta 7.20, Drawing) hidden (mvHide; the preview's drawing keeps it, job.hideKeep): not drawn, or faded with Show hidden; shown again: drawn at once.
+         7.12: deleted from the plan, or its point deleted, since it was made: not drawn until the plan made without it comes) */
+      const hidNow = drwHidOf(m, M.mvHide), gh = (w) => (hidNow ? { off: w ? w.off : [0, 0], xf: { ...((w && w.xf) || {}), ghost: true } } : w);
+      if ((hidNow && !drw.showHid) || (((J.hide || []).includes(m.id) || (m.kind === 'towerarrow' && (J.hide || []).includes(m.par))) && !P.keepHid) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext|idt|ll|clobub|gtx|atx|tarr):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; }
+      if (isNote(m)) { want.set(i, gh(drwNoteLift(m, M))); return; } // ((beta 7.12, Drawing edit) a note: where, how turned and sized it is now, from the note itself; deleted: hidden)
       const z = zNow.get(m.id) !== zMade.get(m.id) ? (/^(front|forward)$/.test(zNow.get(m.id) || '') ? 1 : /^(back|backward)$/.test(zNow.get(m.id) || '') ? -1 : 0) : 0; // ((beta 7.12) over or under the rest until the plan made with it comes)
-      if (m.kind === 'photo') { if (!want.has(i)) want.set(i, z ? { off: [0, 0], xf: { z } } : null); return; }
+      if (m.kind === 'photo') { if (!want.has(i)) want.set(i, gh(z ? { off: [0, 0], xf: { z } } : null)); return; }
       const pin = drwPinOf(m, M), pid = pidOf(m); let off = null;
       if (isSnap(m)) { const al = drwAlongNow(m, M); if (Math.abs(al - (+m.along || 0)) > 0.02) { const A = pathNear(m.path, [m.box[0], m.box[1]]); if (A) { const q = pathAt(m.path, A.s + al - (+m.along || 0)); off = [q[0] - A.q[0], q[1] - A.q[1]]; } } else if (pid != null && moved.has(pid)) off = moved.get(pid); } // ((beta 7.12, Drawing edit) slid along its cable: there until the plan made with it comes)
       else if (ptMoves(m) && pid != null) { if (moved.has(pid)) off = moved.get(pid); }
@@ -2968,13 +3452,15 @@
       const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = drwRotOf(m, M), X = {};
       if (rw != null && Math.abs(((rw - m.box[4] + 540) % 360) - 180) > 0.05) { X.rot = ((rw - m.box[4] + 540) % 360) - 180; X.piv = C.about ? C.about.slice() : [m.box[0], m.box[1]]; }
       const fs = (+sw.scale || 1) / (+sm.scale || 1), fh = (+sw.h || 1) / (+sm.h || 1), f = C.scale && C.text ? fs * fh : C.scale ? fs : C.text ? fh : 1;
-      if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : m.kind === 'closurelabel' && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
+      if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } /* ((beta 7.22, parts) a bubble's circle: about its closure) */ // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
       if (sw.color && sw.color !== sm.color) X.col = drwAciCss(sw.color);
       if ((sw.bold != null || sw.italic != null) && (!!sw.bold !== !!sm.bold || !!sw.italic !== !!sm.italic)) X.font = (sw.bold ? 1 : 0) + (sw.italic ? 2 : 0);
       if (z) X.z = z;
+      { const tw = (M.mvText || {})[m.id]; if (Array.isArray(tw) && canOf(m).text && JSON.stringify(tw) !== JSON.stringify((J.text || {})[m.id] || null)) X.lines = tw.map((x) => (x == null ? '' : String(x))); } // ((beta 7.20, Drawing) its text as edited since, until the plan made with it comes)
+      if (hidNow) X.ghost = true; // ((beta 7.20, Drawing) hidden, Show hidden on: faded)
       const xf = Object.keys(X).length ? X : null;
-      const par = want.get(i); want.set(i, off || xf ? { off: off || (par ? par.off : [0, 0]), xf } : par || null); // ((beta 7.11) carried by a parent set before (a pole moved, a block placed by hand): with it, unless placed by hand itself)
-      for (const w of m.with || []) { const j = P.mvIdx.get(w); if (j != null && !want.get(j)) want.set(j, off ? { off, xf: null } : null); }
+      const par = drwStays(m, M) ? null : want.get(i); want.set(i, off || xf ? { off: off || (par ? par.off : [0, 0]), xf } : par || null); // ((beta 7.11) carried by a parent set before (a pole moved, a block placed by hand): with it, unless placed by hand itself) ((beta 7.22, parts) a text placed by hand: where it was put)
+      for (const w of m.with || []) { const j = P.mvIdx.get(w); if (j != null && !want.get(j) && !drwStays(P.mv[j], M)) want.set(j, off ? { off, xf: null } : null); }
     });
     for (const [i, w] of want) drwPlanLift(PL, i, w ? w.off : null, w ? w.xf : null);
   }
@@ -2989,6 +3475,7 @@
     const f = n.kind === 'photo' ? (+n.size || +m.box[2] || 1) / (+n0.size || +m.box[2] || 1) : (+n.h || 1) / (+n0.h || 1); if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = [+n0.at[0], +n0.at[1]]; }
     if (n.color && n.color !== n0.color) X.col = drwAciCss(n.color);
     if (!!n.bold !== !!n0.bold || !!n.italic !== !!n0.italic) X.font = (n.bold ? 1 : 0) + (n.italic ? 2 : 0);
+    if (Array.isArray(n.lines) && JSON.stringify(n.lines) !== JSON.stringify(n0.lines || null)) X.lines = n.lines.map((x) => (x == null ? '' : String(x))); // ((beta 7.20, Drawing) its text as edited since)
     const moved = Math.hypot(off[0], off[1]) > 0.02; return moved || Object.keys(X).length ? { off: moved ? off : [0, 0], xf: Object.keys(X).length ? X : null } : null;
   }
   /** (beta 7.11, Drawing tools) An AutoCAD colour as the plan's PDF prints it (7: black on the paper). */
@@ -2997,7 +3484,7 @@
   const drwSels = () => { if (!drw || !Array.isArray(drw.mvSels)) return []; const P = drw.ph; return P && P.mvIdx ? drw.mvSels.filter((id) => P.mvIdx.has(id)) : []; };
   /** (beta 7.11, Drawing tools) Nothing selected any more (Esc, a tap on the empty plan, ✕): true when something was. */
   function drwSelClear(quiet) {
-    if (!drw) return false; const had = drwSels().length > 0 || drw.mvSel != null || drw.selPh != null; drw.mvSels = []; drw.mvSel = null; drw.selPh = null; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.tapC = null;
+    if (!drw) return false; drwNudgeEnd(); const had = drwSels().length > 0 || drw.mvSel != null || drw.selPh != null; drw.mvSels = []; drw.mvSel = null; drw.selPh = null; drw.tbMore = false; drw.tbAll = false; drw.tbX = false; drw.tapC = null;
     if (had && !quiet) { $('drawInfo').hidden = true; $('drawHint').hidden = !!S.drawHintOff; drwTbRender(); drawDrawing(); } return had;
   }
   /** The information line for what is selected: one item as 7.10 says it (placed by hand: Back to automatic); several: how many and what. */
@@ -3017,7 +3504,7 @@
   function drwMvSay(m) {
     if (isNote(m)) { const info = $('drawInfo'); info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · your own, not from a record: drag it to move it${canText(m) ? ', double-tap to edit it' : ''}; Delete takes it off (↶ brings it back)`; info.hidden = false; $('drawHint').hidden = true; return; } // ((beta 7.12, Drawing edit) a note)
     const i = mvIx(m.id), M = pmeta(drw.project), pin = drwPinOf(m), hand = !!pin || drwHandOf(m, M), info = $('drawInfo'), cut = pin ? drwMvCut(m, i) : null; // ((beta 7.10, Plan kept) across a sheet's edge: said, as a photo's)
-    const pole = ptMoves(m), how = hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : 'drag it to place it by hand'}`;
+    const pole = ptMoves(m), how = hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
     info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
     if (hand) { const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(m.id)); info.appendChild(b); }
     info.hidden = false; $('drawHint').hidden = true;
@@ -3054,16 +3541,24 @@
     // the poles and sites first ((beta 7.12, Drawing edit) the point itself, as its pin moved on the map: its record's place moved as far as it was dragged from where
     // the plan draws it, adjusted, updated by this user; its plan-only place (7.11's poleAt) let go. SH: how far each is drawn from where the plan shown has it, now:
     // the items on it are measured from there. The other items as before; one step of Undo for all of it)
-    const recs = [], prev = [], SH = new Map(), now = new Date().toISOString(), lock = [], recIds = []; // ((beta 7.14, Changed by hand) recIds: the elements whose record moved)
+    const recs = [], prev = [], SH = new Map(), now = new Date().toISOString(), lock = [], recIds = [], rhAt = []; // ((beta 7.14, Changed by hand) recIds: the elements whose record moved) ((beta 7.26) rhAt: proposed poles placed by hand)
     for (const q of grp) {
-      if (!ptMoves(q)) continue; const pid = pidOf(q), p = points.find((x) => String(x.id) === String(pid)), it = drwEdById(pid); if (!p || !it) continue;
+      if (!ptMoves(q)) continue; const pid = pidOf(q), p = points.find((x) => String(x.id) === String(pid)), it = drwEdById(pid);
+      if (!p && it && it.p.rtaOf != null) { const w = drwAt(it), E = w[0] + dE, N = w[1] + dN, ll = C.utmInverse(E, N, drw.zone, !!drw.south); rhAt.push([it.p.rtaOf, [+(+ll[0]).toFixed(7), +(+ll[1]).toFixed(7)], String(pid), [E, N]]); continue; } // ((beta 7.26, RTA plans editable) a plan's proposed pole dragged: its place by hand, kept on its pole's record) ((beta 7.27, proposed pole drag) where it was let go: from where the Drawing draws it (the plan's place, drwAt), not its record's (the plan may draw it beside the road))
+      if (!p || !it) continue;
       const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) { lock.push(lk); continue; }
       const o = offOf(q), s0 = P.ptsAt && P.ptsAt[pid], E = (s0 ? s0[0] + o[0] : it.xy[0]) + dE, N = (s0 ? s0[1] + o[1] : it.xy[1]) + dN, ll = C.utmInverse(E, N, drw.zone, !!drw.south);
       prev.push(JSON.parse(JSON.stringify(p))); recs.push({ ...p, lat: +(+ll[0]).toFixed(7), lon: +(+ll[1]).toFixed(7), adjusted: true, updated: now, updatedBy: byLine() }); SH.set(String(pid), [o[0] + dE, o[1] + dN]); recIds.push([q.id, [String(pid)]]);
     }
+    if (rhAt.length && grp.every(ptMoves) && !recs.length) { // ((beta 7.26) only proposed poles dragged: their places) ((beta 7.27, proposed pole drag) drawn there at once: the plan shown moved with them, exactly to where each was let go)
+      { const W = P.drawnAt || {}, SH0 = new Map(rhAt.filter(([, , pid]) => W[pid]).map(([, , pid, e]) => [pid, [e[0] - W[pid][0], e[1] - W[pid][1]]])); if (SH0.size && drwRecNow(SH0) && drw.ph) { drw.ph.ptsAt = { ...(drw.ph.ptsAt || {}), ...Object.fromEntries(rhAt.map(([, , pid, e]) => [pid, e])) }; drwPhMem.set(drw.project, drw.ph); } }
+      (async () => { for (const [id, at] of rhAt) await rhPoleSet(id, { at }, 'proposed pole moved'); })(); return; }
     if (lock.length && !recs.length && grp.every(ptMoves)) { toast(lock[0], 6500); drwMvShowPins(); drawDrawing(); return; }
     drwUndoPush(grp.length > 1 ? `${grp.length} items moved` : `${m.kind} moved`, prev.length ? prev : null); const m0 = pmeta(proj), nm = drwRecLog({ ...m0 }, recIds, 'moved');
     if (recs.length && nm.poleAt) { const Q = { ...nm.poleAt }; for (const pid of SH.keys()) delete Q[pid]; if (Object.keys(Q).length) nm.poleAt = Q; else delete nm.poleAt; }
+    // ((beta 7.22, parts) a text of a point moved placed by hand (its ID, its lat / long, a site's details or name): its pin taken back as far as its point moves now, so it stays where it was put)
+    for (const [pid, d1] of SH) { const d0 = drwPtShift(pid, m0), dd = [d1[0] - d0[0], d1[1] - d0[1]]; if (Math.hypot(dd[0], dd[1]) < 1e-6) continue;
+      for (const x of P.mv) { if (pidOf(x) !== String(pid) || grp.includes(x) || !drwStays(x, m0)) continue; const t = (nm.mvPin || {})[x.id]; if (!t || !Array.isArray(t.at)) continue; nm.mvPin = { ...nm.mvPin, [x.id]: { ...t, at: [+(+t.at[0] - dd[0]).toFixed(2), +(+t.at[1] - dd[1]).toFixed(2)] } }; } }
     let NT = null; // ((beta 7.12, Drawing edit) the notes moved: the note itself)
     for (const q of grp) {
       if (ptMoves(q)) continue;
@@ -3081,8 +3576,9 @@
     if (at) drw.ph = { ...drw.ph, sig: '', at }; // (the photos where they were let go, until the plan's own places come)
     LOG.info('draw.label.pin', { kind: m.kind, n: grp.length, recs: recs.length, ...(PIN_OF[m.kind] ? { kept: Object.keys(nm[PIN_OF[m.kind]] || {}).length } : {}) });
     planGridKeep(proj, P.grid, P.lab, P.split); // ((beta 7.10, Plan kept) the first item placed by hand: the plan keeps the grid it shows)
-    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; drwRecsPut(recs).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); return; } // ((beta 7.12) the Drawing made again with the record moved)
-    drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); drwPhSoon(250);
+    if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; return drwRecsPut(recs, SH).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); } // ((beta 7.12) the Drawing made again with the record moved; (beta 7.21, editing aids) its promise: Undo after a nudge waits for it)
+    const now0 = !NT && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it)
+    drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); if (!now0) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
   }
   /** Back to automatic: the item placed by hand goes back where the plan puts it ((beta 7.11, Drawing tools) its place, its turn, its arrow's tip, its style, a pole's
    *  place on the plan; ids: several (the toolbar's), withKind: their kinds' styles (All like it) too). */
@@ -3101,7 +3597,7 @@
     if (!pinsAny(nm)) delete nm.planGrid; // ((beta 7.10, Plan kept) nothing placed by hand left: the grid is worked out again)
     S.meta[proj] = nm; persist(); LOG.info('draw.label.auto', { kind: L[0].kind, n: L.length });
     for (const m of L) if (m.kind === 'photo' && drw.ph && drw.ph.at && drw.ph.at[m.point]) drw.ph = { ...drw.ph, sig: '', at: { ...drw.ph.at, [m.point]: { ...drw.ph.at[m.point], how: 'auto' } } }; // (where it is until the plan's place comes)
-    drwMvShowPins(); drwPlanUi(); if (L.length === 1 && !ids) drwMvTap(id); else { drwSelSay(); drwTbRender(); drawDrawing(); } drwPhSoon(0);
+    drwMvShowPins(); drwPlanUi(); if (L.length === 1 && !ids) drwMvTap(id); else { drwSelSay(); drwTbRender(); drawDrawing(); } drwPhSoon(0, 'tools');
   }
   /** Undo: the pins as they were before the last change of where things are on this project's plan (kept: a drag, Back to automatic, all of them back)
    *  ((beta 7.11, Drawing tools) and the turns, tips, styles and poles moved; recs: the records as they were before Existing ↔ Proposed).
@@ -3113,8 +3609,8 @@
   const SNAP_KEYS = [...MV_KEYS, 'mvTurn', 'mvRec']; // ((beta 7.14, Changed by hand) and what tells a label turned from one moved, the records the Drawing changed)
   const drwPinsSnap = (M) => Object.fromEntries([...SNAP_KEYS, 'planGrid'].map((k) => [k, M[k] ? JSON.parse(JSON.stringify(M[k])) : null])); // ((beta 7.10, Plan kept) the grid kept with them, as it was)
   function drwUndoPush(what, recs, more) {
-    if (!drw) return; const M = pmeta(drw.project);
-    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}) });
+    if (!drw) return; drwLockTake(); const M = pmeta(drw.project); // ((beta 7.21, fast edits) every edit: the places of the plan shown kept first, when none are)
+    drwUndoStack.push({ project: drw.project, what, pins: drwPinsSnap(M), ...(recs ? { recs } : {}), ...(more && more.ph && more.ph.length ? { ph: more.ph } : {}), ...(more && more.route ? { route: more.route } : {}), ...(more && 'lk' in more ? { lk: more.lk } : {}) }); // ((beta 7.21, fast edits) lk: the places kept before (Re-arrange automatically))
     if (drwUndoStack.length > 60) drwUndoStack.shift();
     for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === drw.project) drwRedoStack.splice(k, 1); // ((beta 7.12) a new change: nothing to redo)
   }
@@ -3128,11 +3624,13 @@
     }
     if (U.route) o.route = routeSnap();
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
+    if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
     return o;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
   async function drwStepApply(proj, U) {
     if (U.roads) await rkSet(proj, () => U.roads.slice()).catch((e) => LOG.warn('plan.roads.undo', errInfo(e))); // ((beta 7.14, Roads again) the roads kept as they were then: the preview made next uses them)
+    if ('lk' in U) { if (U.lk) planLockPut(proj, U.lk, 'undo'); else planLockDrop(proj, true); } // ((beta 7.21, fast edits) the places kept as they were then (none: kept again from the next plan shown))
     const m = { ...pmeta(proj) };
     for (const k of SNAP_KEYS) { if (U.pins[k] && Object.keys(U.pins[k]).length) m[k] = U.pins[k]; else delete m[k]; }
     if (!pinsAny(m)) delete m.planGrid; else if (U.pins.planGrid) m.planGrid = U.pins.planGrid; // ((beta 7.10, Plan kept) the grid as it was kept then (none kept then: the one kept now); none placed by hand: worked out again)
@@ -3153,6 +3651,7 @@
   /** Undo (dir 1: Redo): the last step of this project's Drawing taken back (made again), its other side kept for Redo (Undo). */
   async function drwUndo(dir) {
     if (!drw || !permGate('edit', dir === 1 ? 'redo' : 'undo')) return; // (beta 7.16, Permissions) Undo and Redo change the plan: Drawing editing
+    await drwNudgeEnd(); // ((beta 7.21, editing aids) a burst of nudges kept first (a pole's record saved): Undo takes it back
     const proj = drw.project, A = dir === 1 ? drwRedoStack : drwUndoStack, B = dir === 1 ? drwUndoStack : drwRedoStack;
     let j = A.length - 1; while (j >= 0 && A[j].project !== proj) j--; if (j < 0) return;
     const U = A.splice(j, 1)[0]; B.push(await drwStepNow(proj, U)); if (B.length > 60) B.shift();
@@ -3168,7 +3667,7 @@
       }
       drw.ph = { ...drw.ph, sig: '', at };
     }
-    drwMvShowPins(); drwPlanUi(); if (drw.selPh) drwPhTap(drw.selPh); else if (drw.mvSel && drwSels().length <= 1) drwMvTap(drw.mvSel); else { if (drwSels().length) { drwSelSay(); drwTbRender(); } drawDrawing(); } drwPhSoon(0);
+    drwMvShowPins(); drwPlanUi(); if (drw.selPh) drwPhTap(drw.selPh); else if (drw.mvSel && drwSels().length <= 1) drwMvTap(drw.mvSel); else { if (drwSels().length) { drwSelSay(); drwTbRender(); } drawDrawing(); } drwPhSoon(0, U.roads || U.route ? null : 'tools'); // ((beta 7.20, Drawing) the roads or the route back: made anew)
   }
   const drwRedo = () => drwUndo(1);
   $('drawUndo').addEventListener('click', () => { drwUndo(); });
@@ -3187,9 +3686,14 @@
     const P = drw.ph, sc = drw.view.sc, out = (B, col, w, dash) => { const [cx, cy] = drwPx([B[0], B[1]]), a = -B[4] * Math.PI / 180; g.save(); g.translate(cx, cy); g.rotate(a); g.strokeStyle = col; g.lineWidth = w * d; g.setLineDash(dash ? dash.map((x) => x * d) : []); g.strokeRect(-B[2] * sc / 2 - 2 * d, -B[3] * sc / 2 - 2 * d, B[2] * sc + 4 * d, B[3] * sc + 4 * d); g.restore(); };
     const SL1 = new Set(drwSels()), HD = pmeta(drw.project).mvHide || {}; M.forEach((m, i) => { if (!m.empty || SL1.has(m.id) || HD[m.id]) return; const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); if (Math.max(B[2], B[3]) * sc < 6 * d) return; g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = 'rgba(134,142,150,.75)'; g.lineWidth = 1.2 * d; g.setLineDash([3 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2, -B[3] * sc / 2, B[2] * sc, B[3] * sc); g.restore(); }); // ((beta 7.12, Drawing edit) an item whose texts were all left off: where it was, dashed, to take it again)
     M.forEach((m, i) => { if (m.kind !== 'photo' && drwMvCut(m, i)) { const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = '#f08c00'; g.lineWidth = 2.4 * d; g.setLineDash([5 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2 - 3 * d, -B[3] * sc / 2 - 3 * d, B[2] * sc + 6 * d, B[3] * sc + 6 * d); g.restore(); } }); // ((beta 7.10, Plan kept) as a photo across a sheet's edge (drwPhFrame): orange, dashed)
-    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.95)', 4); } // (a photo alone: its frame outlined, drwPhFrame)
-    const D = drw.mvDrag; if (D && M[D.i]) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
-    if (SL.length === 1 && !D) drwHandlesDraw(g, d, mvById(SL[0]), P.mvIdx.get(SL[0]));
+    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && M[s].paths) drwPathsDraw(g, d, M[s], 'glow'); else if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.55)', 4); } // ((beta 7.26) a reference line or area: along its own line // (a photo alone: its frame outlined, drwPhFrame) ((beta 7.21, editing aids) a softer glow under the blue box)
+    const D = drw.mvDrag; if (D && M[D.i] && !D.kbd) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
+    // ((beta 7.21, editing aids) one selected: its box and handles (while dragged, its box only); several: each one's box dashed and a box round them all; the guides)
+    if (SL.length === 1) { const m1 = mvById(SL[0]), i1 = P.mvIdx.get(SL[0]); if (!D) drwHandlesDraw(g, d, m1, i1); else { const F = drwHandles(m1, i1).frame; if (F && m1.kind !== 'photo') drwFrameDraw(g, d, F, false); } }
+    else if (SL.length > 1) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of SL) { const s = P.mvIdx.get(id); if (s == null) continue; const F = drwHandles(M[s], s).frame; if (!F) continue; drwFrameDraw(g, d, F, true);
+        for (const [u, v] of HDL_SZ) { const x = F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, y = F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+      if (x1 > x0) drwFrameDraw(g, d, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2 + 5 * d, hh: (y1 - y0) / 2 + 5 * d, ax: [1, 0], ay: [0, -1] }, true); }
+    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null);
     drwTbPlace();
   }
   /** An item across a sheet's edge as the plan shown has it (report.movable cut: the sheets it prints cut on, as a photo's photoAt[id].cut), still where
@@ -3200,12 +3704,86 @@
   function drwMvGrab(id) {
     const P = drw && drw.ph, i = P && P.mvIdx ? P.mvIdx.get(id) : null, m = i != null ? P.mv[i] : null, PL = P && P.plan; if (!m || !PL) return null;
     const S0 = drwSels(), grp = S0.includes(id) && S0.length > 1 ? S0.filter((x) => { const q = mvById(x); return q && canOf(q).move !== false; }) : [id], W = new Set();
-    for (const x of grp) { const j = P.mvIdx.get(x); if (j == null) continue; W.add(j); for (const w of P.mv[j].with || []) { const k = P.mvIdx.get(w); if (k != null) W.add(k); }
-      const q = P.mv[j]; if (q.kind === 'pole' || q.kind === 'site') { const pid = pidOf(q); P.mv.forEach((r, k) => { if (k !== j && pidOf(r) === pid && r.kind !== 'pole' && r.kind !== 'site') W.add(k); }); } } // (what is on a pole goes with it)
+    const M0 = pmeta(drw.project), gs = new Set(grp); // ((beta 7.22, parts) its texts placed by hand stay where they were put: not carried)
+    for (const x of grp) { const j = P.mvIdx.get(x); if (j == null) continue; W.add(j); for (const w of P.mv[j].with || []) { const k = P.mvIdx.get(w); if (k != null && (gs.has(w) || !drwStays(P.mv[k], M0))) W.add(k); }
+      const q = P.mv[j]; if (q.kind === 'pole' || q.kind === 'site') { const pid = pidOf(q); P.mv.forEach((r, k) => { if (k !== j && pidOf(r) === pid && r.kind !== 'pole' && r.kind !== 'site' && (gs.has(r.id) || !drwStays(r, M0))) W.add(k); }); } } // (what is on a pole goes with it)
     W.delete(i); const w = [...W];
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
-    return { id, i, with: w, grp, dx: 0, dy: 0, ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+    const rhPP = grp.some((x) => { const q = mvById(x), pid = q && (q.kind === 'pole' || q.kind === 'site') ? pidOf(q) : null, it = pid != null ? drwEdById(pid) : null; return !!(it && it.p.rtaOf != null); }); // ((beta 7.27, proposed pole drag) a proposed pole: no alignment guides (gd null), it lands exactly where it is let go
+    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP ? { gd: null } : {}), ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+  }
+  /* (beta 7.21, editing aids) Alignment guides: while an item (or what is selected, or a photo) is dragged, a line shows where its left, middle or right, or its top,
+     middle or bottom, lines up with another item's in view: the drag is snapped to it within 6 px (a finger: 8) once the finger rests there a moment (GUIDE_MS; so a
+     quick drag across a busy plan is not caught on every line it passes; it stays snapped while the finger stays within the 6 px), the line shown only while snapped:
+     what is shown is where it is let go. Alt held: dragged free. Measured on the screen at the grab (nothing else moves meanwhile): the items in view, not those
+     dragged or carried with them, nor a line (a span's cable) or anything as large as the view. */
+  const GUIDE_MS = 130;
+  /** A box's extent on the screen (canvas pixels): [left, top, right, bottom]. */
+  const drwScrBox = (B) => { const [cx, cy] = drwPx([B[0], B[1]]), a = B[4] * Math.PI / 180, sc = drw.view.sc, ex = (Math.abs(Math.cos(a)) * B[2] + Math.abs(Math.sin(a)) * B[3]) / 2 * sc, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2 * sc; return [cx - ex, cy - ey, cx + ex, cy + ey]; };
+  /** The lines to line up with (mine: the indexes of the items moving; box: theirs on the screen): every other item's left, middle and right (xs), top, middle and bottom (ys). */
+  function drwGuideSet(mine, box) {
+    const M = drwMvs(), cv = $('drawCanvas'), W = cv.width, Hc = cv.height, HM = pmeta(drw.project).mvHide || {}, xs = [], ys = [];
+    M.forEach((m, j) => { if (mine.has(j) || m.empty || HM[m.id] || m.hidden || m.kind === 'cableline' || m.kind === 'messenger' || (isNote(m) && !noteNow(m))) return;
+      const e = drwScrBox(drwMvBox(m, j)); if (e[2] < 0 || e[0] > W || e[3] < 0 || e[1] > Hc || e[2] - e[0] > 0.8 * W || e[3] - e[1] > 0.8 * Hc) return;
+      xs.push([e[0], e], [(e[0] + e[2]) / 2, e], [e[2], e]); ys.push([e[1], e], [(e[1] + e[3]) / 2, e], [e[3], e]); });
+    return { box, xs, ys };
+  }
+  /** The guides of a drag begun (D: drwMvGrab's), from what it moves as it is now. */
+  const drwGuideFor = (D) => { const P = drw.ph, mine = new Set([D.i, ...(D.with || [])]); let b = null; for (const id of D.grp || [D.id]) { const j = P.mvIdx.get(id); if (j == null) continue; mine.add(j); const e = drwScrBox(drwMvBox(P.mv[j], j)); b = b ? [Math.min(b[0], e[0]), Math.min(b[1], e[1]), Math.max(b[2], e[2]), Math.max(b[3], e[3])] : e; } return b ? drwGuideSet(mine, b) : null; };
+  /** A pole's photo dragged: its guides (none without the plan shown). */
+  const drwGuidePh = (pid) => { const j = mvIx(`ph:${pid}`), m = j != null ? drwMvs()[j] : null; return m ? drwGuideSet(new Set([j]), drwScrBox(drwMvBox(m, j))) : null; };
+  /** The drag (dx, dy canvas pixels) snapped on each axis to the nearest line within tol that the finger has rested by for GUIDE_MS (St: the drag's own state: the
+   *  line each axis is held to, the one it waits on and since when; at: now), and the lines it lines up with now ([axis, at, from, to]); wait: ms until one takes hold. */
+  function drwGuideSnap(G, dx, dy, tol, St, at) {
+    const B = G.box, best = (C, V) => { let o = null; for (const c of C) for (const v of V) { const dd = c[0] - v; if (Math.abs(dd) <= tol && (!o || Math.abs(dd) < Math.abs(o.dd))) o = { dd, k: Math.round(c[0] * 2) }; } return o; };
+    const mx = [B[0] + dx, (B[0] + B[2]) / 2 + dx, B[2] + dx], my = [B[1] + dy, (B[1] + B[3]) / 2 + dy, B[3] + dy]; let wait = 0;
+    const axis = (A, C, V) => { const b = best(C, V); if (!b) { St[A] = null; St[`w${A}`] = null; return null; } if (St[A] === b.k) return b.dd; // (held: it stays while within tol)
+      const W = St[`w${A}`]; if (!W || W.k !== b.k) { St[`w${A}`] = { k: b.k, t: at }; wait = Math.max(wait, GUIDE_MS); return null; } if (at - W.t >= GUIDE_MS) { St[A] = b.k; St[`w${A}`] = null; return b.dd; } wait = Math.max(wait, GUIDE_MS - (at - W.t)); return null; };
+    const sx = axis('x', G.xs, mx), sy = axis('y', G.ys, my);
+    const X = sx != null ? mx.map((v) => v + sx) : null, Y = sy != null ? my.map((v) => v + sy) : null, nx = X || mx, ny = Y || my, lines = new Map();
+    const add = (k, at2, a0, a1) => { const q = lines.get(k); if (q) { q[2] = Math.min(q[2], a0); q[3] = Math.max(q[3], a1); } else lines.set(k, [k[0], at2, a0, a1]); };
+    if (X) for (const c of G.xs) if (X.some((v) => Math.abs(c[0] - v) < 0.5)) add(`x${Math.round(c[0] * 2)}`, c[0], Math.min(c[1][1], ny[0]), Math.max(c[1][3], ny[2]));
+    if (Y) for (const c of G.ys) if (Y.some((v) => Math.abs(c[0] - v) < 0.5)) add(`y${Math.round(c[0] * 2)}`, c[0], Math.min(c[1][0], nx[0]), Math.max(c[1][2], nx[2]));
+    return { dx: dx + (sx || 0), dy: dy + (sy || 0), lines: [...lines.values()], wait };
+  }
+  /** A drag followed with its guides (o: the drag: { gd, gs, raw }; dx, dy: where the finger has it; free: Alt held; tol): where it is drawn, its lines; a moment later,
+   *  with the finger still, the line it rests by takes hold (redraw: the drag redrawn then). */
+  function drwGuideStep(o, dx, dy, free, tol, redraw) {
+    clearTimeout(o.gt); o.raw = [dx, dy, free, tol]; if (free || !o.gd) { o.gs = { x: null, y: null }; return { dx, dy, lines: null }; }
+    o.gs = o.gs || { x: null, y: null }; const r = drwGuideSnap(o.gd, dx, dy, tol, o.gs, performance.now());
+    if (r.wait > 0) o.gt = setTimeout(() => { if (o.raw) redraw(drwGuideStep(o, o.raw[0], o.raw[1], o.raw[2], o.raw[3], redraw)); }, r.wait + 5);
+    return r;
+  }
+  /** The guides drawn: a thin magenta line each, a little beyond what lines up. */
+  function drwGuidesDraw(g, d, L) {
+    if (!L || !L.length) return; g.save(); g.setLineDash([]); g.strokeStyle = '#e64980'; g.lineWidth = 1.2 * d;
+    for (const [k, at, a0, a1] of L) { g.beginPath(); if (k === 'x') { g.moveTo(at, a0 - 8 * d); g.lineTo(at, a1 + 8 * d); } else { g.moveTo(a0 - 8 * d, at); g.lineTo(a1 + 8 * d, at); } g.stroke(); }
+    g.restore();
+  }
+  /* (beta 7.21, editing aids) The arrow keys nudge what is selected on a computer (in Edit, not while typing, nor in ✎ Edit route): a pixel of the screen a press, Shift
+     ten, drawn at once as a drag; the presses of one burst (until the keys rest NUDGE_MS, or anything else is done: a click, a tool, Undo, Esc, View) one move, one Undo
+     step, kept as a drag let go there keeps it (a pole's record moves with it; a closure or a loop along its cable). With nothing selected the arrows pan, as before. */
+  const NUDGE_MS = 700; let drwNudgeT = 0;
+  /** Nudged by (kx, ky) pixels of the screen (big: Shift, ten); false: nothing to nudge (the arrows pan). */
+  function drwNudge(kx, ky, big) {
+    if (!drw || !drwEditing() || drwEd || drw.add || !drwPlanOn() || drw.labels === false) return false; const L = drwSels(); if (!L.length) return false;
+    const d = window.devicePixelRatio || 1, st = (big ? 10 : 1) * d; let K = drw.nudge;
+    if (!K) {
+      if (drw.mvDrag || drw.hDrag || drw.phDrag) return false; const one = L.length === 1 ? mvById(L[0]) : null;
+      if (one && one.kind === 'photo') { K = { photo: String(one.point) }; drw.phDrag = { id: K.photo, dx: 0, dy: 0 }; }
+      else { const id = drw.mvSel && L.includes(drw.mvSel) ? drw.mvSel : L[L.length - 1], m = mvById(id); if (!m || canOf(m).move === false) return false; const D = drwMvGrab(id); if (!D) return false; D.kbd = true; drw.mvDrag = D; K = { id }; }
+      drw.nudge = K; LOG.info('draw.nudge', { n: L.length, big: !!big });
+    }
+    const G = K.photo ? drw.phDrag : drw.mvDrag; if (!G) { drw.nudge = null; return false; } G.dx += kx * st; G.dy += ky * st;
+    clearTimeout(drwNudgeT); drwNudgeT = setTimeout(drwNudgeEnd, NUDGE_MS); drawDrawing(); return true;
+  }
+  /** A burst of nudges kept now (one Undo step), as a drag let go there; a pole's record being saved: its promise (Undo waits for it). */
+  function drwNudgeEnd() {
+    clearTimeout(drwNudgeT); const K = drw && drw.nudge; if (!K) return null; drw.nudge = null; let p = null;
+    if (K.photo) { const G = drw.phDrag; drw.phDrag = null; if (G && (G.dx || G.dy)) drwPhDrop(K.photo, G.dx, G.dy); else drawDrawing(); }
+    else { const G = drw.mvDrag; drw.mvDrag = null; if (G && (G.dx || G.dy)) p = drwMvDrop(K.id, G.dx, G.dy, G) || null; else drawDrawing(); }
+    drwPhNextShow(); return p; // (a pole's record being saved: its promise)
   }
   /* (beta 7.11, Drawing tools) An item's pivot: where it turns about (its middle; a guying, grounding or arm: its pole's drawn centre, can.about) as the plan shown
      made it (drwPivMade: the lifted item's matrix turns it there, then moves it), and where that is now (moved with it, or with its pole). */
@@ -3228,30 +3806,59 @@
     let s = Math.max(0, Math.min(1, t)) * tot; for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= l || k === P.length - 1) { const u = l ? Math.min(1, s / l) : 0; return [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * u, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * u]; } s -= l; } return null; };
   /** Where a cable label's arrow points now: where it was let go since the plan shown was made (pins[id].tip), else where the plan has it (report tip). */
   const drwTipNow = (m) => { const t = ((pmeta(drw.project).mvPin || {})[m.id] || {}).tip, t0 = (((drw.ph.tools || {}).pins || {})[m.id] || {}).tip; if (t != null && t !== t0) { const q = drwSpanAt(m, +t); if (q) return { at: q, moved: true }; } return Array.isArray(m.tip) ? { at: m.tip, moved: false } : null; };
-  /** The handles of one item selected (canvas pixels): its turn (a round handle beyond its box: about its pole, along the line from the pole) and a cable label's arrow tip. */
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way": one item selected has a box round it (blue over white, at
+     its own angle; drag inside it to move it, as before), a square handle at each corner that sizes it (its size as Size − / + and Text − / + keep it: a symbol's
+     scale, else its text's height; a text or photo of your own, its own size) and the round handle above it that turns it (snapped to 0°, 45°, 90°… within 5°, whole
+     degrees between; Shift on a computer: free); live while dragged, one Undo step when let go, the edit kept as the toolbar's (job.style, the note; the pins). A
+     finger takes a handle from 22 px (44 across), a mouse from 9 (the round one 13); on a touch screen a small item's box is at least 52 px across, so that its middle
+     still drags it. The size and the angle are said by the handle while it is held. */
+  const HDL_SZ = [[-1, 1], [1, 1], [1, -1], [-1, -1]]; // (the corners: left top, right top, right bottom, left bottom, along the box's own axes)
+  /** The handles of one item selected (canvas pixels): its corners (kind sz), its turn (a round handle beyond its box: about its pole, along the line from the pole), a
+   *  cable label's arrow tip; and its box (frame: its middle, half its width and height on the screen, its axes). */
   function drwHandles(m, i) {
-    const out = []; if (!m || i == null || !drwPlanOn()) return out; const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
+    const out = []; if (!m || i == null || !drwPlanOn()) return { list: out, frame: null };
+    if (m.paths) return { list: out, frame: null, paths: true }; // ((beta 7.26, grid and reference items) a reference line or area: its own line lit (drwPathsDraw), no box
+    if (m.kind === 'towerarrow') { const S = drwArwNow(m, drw.hDrag); if (!S.A || !S.B) return { list: out, frame: null }; const [ax0, ay0] = drwPx(S.A), [bx0, by0] = drwPx(S.B); // ((beta 7.25, tower arrow) its tail, its tip and (an arrow) its bend at its middle
+      out.push({ kind: 'atail', x: ax0, y: ay0, id: m.id, i }, { kind: 'atip', x: bx0, y: by0, id: m.id, i }); if (!S.line) { const [mx, my] = drwPx(drwArwCurve(S)[10]); out.push({ kind: 'abend', x: mx, y: my, id: m.id, i }); }
+      return { list: out, frame: null, arw: S }; }
+    const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
+    const a = B[4] * Math.PI / 180, ax = [Math.cos(a), -Math.sin(a)], ay = [-Math.sin(a), -Math.cos(a)], mn = (drw.lastPtr && drw.lastPtr !== 'mouse' ? 26 : 0) * d; // (the box's axes on the screen: along it, up it)
+    const hw = Math.max(B[2] * sc / 2 + 4 * d, mn), hh = Math.max(B[3] * sc / 2 + 4 * d, mn), frame = { cx, cy, hw, hh, ax, ay };
+    if (drwSzOf(m)) HDL_SZ.forEach(([u, v], k) => out.push({ kind: 'sz', k, x: cx + ax[0] * u * hw + ay[0] * v * hh, y: cy + ax[1] * u * hw + ay[1] * v * hh, id: m.id, i }));
     if (C.rotate) {
-      const a = B[4] * Math.PI / 180, ax = [Math.cos(a), -Math.sin(a)], ay = [-Math.sin(a), -Math.cos(a)]; let u = null; // (the box's axes on the screen)
+      let u = null;
       if (C.about) { const [px, py] = drwPx(drwPivNow(m, i)), l = Math.hypot(cx - px, cy - py); if (l > 4 * d) u = [(cx - px) / l, (cy - py) / l]; }
-      if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * B[2] * sc / 2 + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * B[3] * sc / 2, r = ext + 4 * d + 24 * d;
-      out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * (ext + 4 * d), ey: cy + u[1] * (ext + 4 * d), id: m.id, i });
+      if (!u) u = ay; const ext = Math.abs(u[0] * ax[0] + u[1] * ax[1]) * hw + Math.abs(u[0] * ay[0] + u[1] * ay[1]) * hh, r = ext + 26 * d;
+      out.push({ kind: 'rot', x: cx + u[0] * r, y: cy + u[1] * r, ex: cx + u[0] * ext, ey: cy + u[1] * ext, id: m.id, i });
     }
     if (m.kind === 'cable' && Array.isArray(m.spanPts) && m.spanPts.length > 1) { const T = drwTipNow(m); if (T) { const [tx, ty] = drwPx(T.at); out.push({ kind: 'tip', x: tx, y: ty, id: m.id, i, moved: T.moved }); } }
-    return out;
+    return { list: out, frame };
   }
-  /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the turn's round arrow on its stalk; the tip's diamond; while the tip is held,
-   *  the span lit and a dashed line from the label to where its arrow would point. */
+  /** A box drawn round what is selected (F: its middle, half sizes and axes; dash: several selected), white under blue so that it shows on any plan. */
+  function drwFrameDraw(g, d, F, dash) {
+    const P = HDL_SZ.map(([u, v]) => [F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh]), path = () => { g.beginPath(); P.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
+    g.save(); g.lineJoin = 'miter'; g.setLineDash(dash ? [5 * d, 4 * d] : []); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3.5 * d; path(); g.stroke(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; path(); g.stroke(); g.restore();
+  }
+  /** A small label by a handle while it is held (the angle, the size). */
+  function drwHdlSay(g, d, x, y, t) {
+    g.save(); g.font = `700 ${12 * d}px system-ui, sans-serif`; const w = g.measureText(t).width + 12 * d, h = 20 * d, cv = $('drawCanvas'), X = Math.max(4 * d, Math.min(cv.width - w - 4 * d, x + 16 * d)), Y = Math.max(4 * d, Math.min(cv.height - h - 4 * d, y - 30 * d));
+    g.fillStyle = '#1c7ed6'; g.beginPath(); if (g.roundRect) g.roundRect(X, Y, w, h, 10 * d); else g.rect(X, Y, w, h); g.fill(); g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, X + 6 * d, Y + h / 2 + 0.5 * d); g.restore();
+  }
+  /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the box, its corners (the one held filled), the turn's round arrow on its stalk, the
+   *  tip's diamond; while the tip is held, the span lit and a dashed line from the label to where its arrow would point; the angle or the size while held. */
   function drwHandlesDraw(g, d, m, i) {
-    const H = drwHandles(m, i); drw.hdl = H; if (!H.length) return; const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null;
+    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (HH.arw) { drwArwDraw(g, d, m, HH); return; } if (HH.paths) { drwPathsDraw(g, d, m, 'sel'); return; } if (!H.length) return;
+    const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.id === m.id ? drw.hDrag : null;
     g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
     for (const h of H) {
+      if (h.kind === 'sz') { const s = (Z && Z.k === h.k ? 6 : 5) * d; g.fillStyle = Z && Z.k === h.k ? '#1c7ed6' : '#ffffff'; g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.8 * d; g.beginPath(); g.rect(h.x - s, h.y - s, 2 * s, 2 * s); g.fill(); g.stroke(); }
       if (h.kind === 'rot') {
         const R = drw.hDrag && drw.hDrag.kind === 'rot' && drw.hDrag.id === m.id; if (R && canOf(m).about) { const [px, py] = drwPx(drwPivNow(m, i)), rr = Math.hypot(bx - px, by - py); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 1.2 * d; g.setLineDash([4 * d, 4 * d]); g.beginPath(); g.arc(px, py, rr, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); g.fillStyle = '#1c7ed6'; g.beginPath(); g.arc(px, py, 3 * d, 0, 2 * Math.PI); g.fill(); } // (an attachment swings round its pole)
         g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; g.beginPath(); g.moveTo(h.ex, h.ey); g.lineTo(h.x, h.y); g.stroke();
-        g.fillStyle = '#ffffff'; g.lineWidth = 2 * d; g.beginPath(); g.arc(h.x, h.y, 11 * d, 0, 2 * Math.PI); g.fill(); g.stroke();
+        g.fillStyle = R ? '#1c7ed6' : '#ffffff'; g.lineWidth = 2 * d; g.beginPath(); g.arc(h.x, h.y, 11 * d, 0, 2 * Math.PI); g.fill(); g.stroke(); const ic = R ? '#ffffff' : '#1c7ed6'; g.strokeStyle = ic;
         g.lineWidth = 1.8 * d; g.beginPath(); g.arc(h.x, h.y, 5.5 * d, -0.15 * Math.PI, 1.35 * Math.PI); g.stroke(); // (a turning arrow)
-        const ea = -0.15 * Math.PI, ex = h.x + 5.5 * d * Math.cos(ea), ey = h.y + 5.5 * d * Math.sin(ea); g.fillStyle = '#1c7ed6'; g.beginPath(); g.moveTo(ex + 3.2 * d, ey - 1.2 * d); g.lineTo(ex - 1.8 * d, ey - 3.6 * d); g.lineTo(ex - 0.6 * d, ey + 2.6 * d); g.closePath(); g.fill();
+        const ea = -0.15 * Math.PI, ex = h.x + 5.5 * d * Math.cos(ea), ey = h.y + 5.5 * d * Math.sin(ea); g.fillStyle = ic; g.beginPath(); g.moveTo(ex + 3.2 * d, ey - 1.2 * d); g.lineTo(ex - 1.8 * d, ey - 3.6 * d); g.lineTo(ex - 0.6 * d, ey + 2.6 * d); g.closePath(); g.fill();
+        if (R && drw.hDrag.ang != null) { const A = ((Math.round(drw.hDrag.ang * 10) / 10) % 360 + 540) % 360 - 180; drwHdlSay(g, d, h.x, h.y, `${Number.isInteger(A) ? A : A.toFixed(1)}°`); } // (the angle it is turned to: 0 level, 90 upright)
       }
       if (h.kind === 'tip') {
         if (T && T.at) { const L = (m.spanPts || []).map((q) => drwPx(q)); g.strokeStyle = 'rgba(28,126,214,.35)'; g.lineWidth = 9 * d; g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); } // (it slides along its span only)
@@ -3259,39 +3866,127 @@
         g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; const s = 8 * d; g.beginPath(); g.moveTo(at[0], at[1] - s); g.lineTo(at[0] + s, at[1]); g.lineTo(at[0], at[1] + s); g.lineTo(at[0] - s, at[1]); g.closePath(); g.fill(); g.stroke();
       }
     }
+    if (Z) { const h = H.find((x) => x.kind === 'sz' && x.k === Z.k); if (h) drwHdlSay(g, d, h.x, h.y, Math.abs(Z.v - 1) < 1e-3 && Z.S.f !== 'size' ? 'As the plan' : Z.S.f === 'size' ? `${(+Z.v).toFixed(1)} m wide` : `${Math.round(Z.v * 100)}%`); } // (its size now: of the plan's, or a photo's width)
+    g.restore();
+  }
+  /** (beta 7.26, grid and reference items) A reference line or area selected: its own line lit, as a selected cable is (how 'glow': a soft yellow band along it, its
+   *  colour still seen through; 'sel': its corners marked, blue in white, up to 300), an area closed, each of its parts (its holes too) */
+  function drwPathsDraw(g, d, m, how) {
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+    if (how === 'glow') { g.beginPath(); for (const Q of m.paths || []) { Q.forEach((q, k) => { const [x, y] = drwPx(q); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); if (m.kind === 'refarea' && Q.length > 2) g.closePath(); } g.strokeStyle = 'rgba(255,212,59,.45)'; g.lineWidth = 12 * d; g.stroke(); }
+    else { let n = 0; for (const Q of m.paths || []) for (const q of Q) { if (n++ >= 300) break; const [x, y] = drwPx(q); g.beginPath(); g.arc(x, y, 4 * d, 0, 2 * Math.PI); g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; g.fill(); g.stroke(); } }
+    g.restore();
+  }
+  /** (beta 7.25, tower arrow) A tower's arrow selected: its curve lit (white under blue, dashed), as it will be drawn while a handle is held or until the plan made
+   *  with it comes (its shaft and head in light blue), its tail (a round handle), its tip (a diamond) and its bend (a round handle with a bar across the curve);
+   *  what is held said by it. */
+  function drwArwDraw(g, d, m, HH) {
+    const S = HH.arw, P = drwArwCurve(S).map((q) => drwPx(q)), H = HH.list, hd = drw.hDrag && drw.hDrag.id === m.id ? drw.hDrag : null, a = m.arrow || {}, sc = drw.view.sc, path = () => { g.beginPath(); P.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
+    const was = drwArwCurve({ ...S, A: a.from, B: a.to, bend: +a.bend || 0 }), moved = was.length !== P.length || was.some((q, k) => Math.hypot(drwPx(q)[0] - P[k][0], drwPx(q)[1] - P[k][1]) > 1.5 * d);
+    g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (moved && P.length > 1) { const ws = +((drwStyNow(m) || {}).scale) || 1; g.strokeStyle = 'rgba(28,126,214,.45)'; g.lineWidth = Math.max(2 * d, (S.line ? 0.25 : 0.9 * ws) * sc); path(); g.stroke(); // (where it will be: its shaft, its head)
+      if (!S.line) { const q1 = P[P.length - 1], q0 = P[P.length - 3] || P[0], ux = q1[0] - q0[0], uy = q1[1] - q0[1], l = Math.hypot(ux, uy) || 1, hl = Math.max(10 * d, 3.2 * sc), hw = hl * 0.6 * ws; g.fillStyle = 'rgba(28,126,214,.55)'; g.beginPath(); g.moveTo(q1[0], q1[1]); g.lineTo(q1[0] - ux / l * hl - uy / l * hw, q1[1] - uy / l * hl + ux / l * hw); g.lineTo(q1[0] - ux / l * hl + uy / l * hw, q1[1] - uy / l * hl - ux / l * hw); g.closePath(); g.fill(); } }
+    g.setLineDash([6 * d, 4 * d]); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4 * d; path(); g.stroke(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.8 * d; path(); g.stroke(); g.setLineDash([]);
+    for (const h of H) { const on = hd && hd.kind === h.kind; g.fillStyle = on ? '#1c7ed6' : '#ffffff'; g.strokeStyle = '#1c7ed6'; g.lineWidth = 2 * d; g.beginPath();
+      if (h.kind === 'atip') { const s = 8 * d; g.moveTo(h.x, h.y - s); g.lineTo(h.x + s, h.y); g.lineTo(h.x, h.y + s); g.lineTo(h.x - s, h.y); g.closePath(); } else g.arc(h.x, h.y, (h.kind === 'abend' ? 8 : 7) * d, 0, 2 * Math.PI);
+      g.fill(); g.stroke();
+      if (h.kind === 'abend' && P.length > 11) { const q0 = P[9], q1 = P[11], ux = q1[0] - q0[0], uy = q1[1] - q0[1], l = Math.hypot(ux, uy) || 1, nx = -uy / l, ny = ux / l; g.strokeStyle = on ? '#ffffff' : '#1c7ed6'; g.lineWidth = 1.8 * d; g.beginPath(); g.moveTo(h.x - nx * 5 * d, h.y - ny * 5 * d); g.lineTo(h.x + nx * 5 * d, h.y + ny * 5 * d); g.stroke(); } // (a bar across: dragged that way)
+      if (on) drwHdlSay(g, d, h.x, h.y, h.kind === 'atail' ? 'Its tail' : h.kind === 'atip' ? (hd.tipAuto ? 'At its point' : 'Its tip') : Math.abs(hd.bend) < 1e-9 ? 'Straight' : `Bend ${Math.round(Math.abs(hd.bend) * 100)}%${hd.bend < 0 ? ' (other side)' : ''}`); }
     g.restore();
   }
   /** The handle under a finger (canvas pixels: a finger takes it from further), or null. */
   function drwHandleAt(e) {
-    const H = drw && drw.hdl; if (!H || !H.length) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d, R = (e.pointerType === 'mouse' ? 13 : 22) * d;
-    let best = null; for (const h of H) { const dd = Math.hypot(h.x - x, h.y - y); if (dd < R && (!best || dd < best.dd)) best = { ...h, dd }; } return best;
+    const H = drw && drw.hdl; if (!H || !H.length) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d, mouse = e.pointerType === 'mouse';
+    let best = null; for (const h of H) { const R = (mouse ? (h.kind === 'sz' ? 9 : 13) : 22) * d, dd = Math.hypot(h.x - x, h.y - y); if (dd < R && (!best || dd < best.dd)) best = { ...h, dd }; } return best;
   }
-  /** A handle pressed: its item lifted off the plan (drawn turned while the handle is held). */
+  /* (beta 7.21, editing aids) On a computer the pointer says what a press there does (in Edit): a corner's resize arrows, the round handle's grab, a move cross over what is
+     selected or over an item a press drags, a hand over a point; else the plan's own (a press pans; Add text's cross while adding). */
+  let drwHoverQ = 0;
+  function drwHover(e) {
+    if (!drw) return; drw.hov = { clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' }; if (drwHoverQ) return;
+    drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
+      if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
+        const h = drwHandleAt(E); if (h) { if (h.kind === 'sz') { const F = drw.hdlF, vx = F ? h.x - F.cx : 1, vy = F ? h.y - F.cy : 1; c = vx * vy > 0 ? 'nwse-resize' : 'nesw-resize'; } else c = 'grab'; }
+        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; }
+      }
+      if (cv.style.cursor !== c) cv.style.cursor = c; });
+  }
+  /** (beta 7.21, editing aids) What an item's corners size, and its size now: a note's own (a photo's width in metres, a text's height), else a symbol's scale, else its text's
+   *  height (as Size − / + and Text − / + keep them); null: none (a line, a pole's photo). */
+  const drwSzOf = (m) => {
+    if (!m || m.kind === 'cableline' || m.kind === 'messenger' || m.kind === 'photo' || m.kind === 'towerarrow') return null; // ((beta 7.25) a tower's arrow: its handles are its own; its width, Size − / +
+    if (isNote(m)) { const n = noteNow(m); if (!n) return null; return n.kind === 'photo' ? { f: 'size', v: +n.size || +m.box[2] || +plStyle().photo.size || 18, lo: 1, hi: 200, steps: [] } : { f: 'h', v: +n.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; }
+    const C = canOf(m), st = drwStyNow(m); if (C.scale) return { f: 'scale', v: +st.scale || 1, lo: S_STEPS[0], hi: S_STEPS[S_STEPS.length - 1], steps: S_STEPS }; if (C.text) return { f: 'h', v: +st.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; return null; };
+  /** Where an item is sized about, as the plan shown made it (as drwMvShowPins and drwNoteLift size it, so that letting go does not move it): its turn's pivot, else a note's
+   *  place, an attachment's pole, a closure's bubble's closure, else its middle. */
+  const drwSzPiv = (m, i) => { const PL = drw.ph && drw.ph.plan, L = PL && PL.lifted ? PL.lifted.get(i) : null; if (L && L.xf && L.xf.piv) return L.xf.piv.slice();
+    if (isNote(m)) { const n0 = noteMade(m); return n0 ? [+n0.at[0], +n0.at[1]] : [m.box[0], m.box[1]]; } const C = canOf(m); return C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && C.scale ? m.anchor.slice() : [m.box[0], m.box[1]]; }; // ((beta 7.22, parts) a bubble's circle: about its closure
+  /** A handle pressed: its item lifted off the plan (drawn turned or sized while the handle is held). */
   function drwHandleGrab(h, e) {
     const m = mvById(h.id), i = mvIx(h.id), PL = drw.ph && drw.ph.plan; if (!m || i == null || !PL) return null;
+    if (/^a(tail|tip|bend)$/.test(h.kind)) return { kind: h.kind, id: h.id, i, S0: drwArwNow(m), x0: e.clientX, y0: e.clientY }; // ((beta 7.25, tower arrow) not lifted: drawn as it will be over the plan)
     const L = PL.lifted.get(i); drwPlanLift(PL, i, L ? L.off : [0, 0], L ? L.xf : null);
     if (h.kind === 'rot') { const pn = drwPivNow(m, i), f = drwEN(e); return { kind: 'rot', id: h.id, i, piv: drwPivMade(m), pn, a0: Math.atan2(f[1] - pn[1], f[0] - pn[0]) * 180 / Math.PI, base: drwAngNow(m), x0: e.clientX, y0: e.clientY }; }
+    if (h.kind === 'sz') { const S = drwSzOf(m); if (!S) return null; const p = drwSzPiv(m, i), L2 = PL.lifted.get(i), o = L2 ? drwMvOff(i, L2) : [0, 0], pv = [p[0] + o[0], p[1] + o[1]], f = drwEN(e), d0 = Math.hypot(f[0] - pv[0], f[1] - pv[1]); if (!(d0 > 1e-6)) return null;
+      return { kind: 'sz', id: h.id, i, k: h.k, piv: p, pv, d0, S, x0: e.clientX, y0: e.clientY }; } // ((beta 7.21, editing aids) a corner: how far from where it is sized about)
     return { kind: 'tip', id: h.id, i, x0: e.clientX, y0: e.clientY };
   }
-  /** A handle dragged: the item turned by the finger about its pivot (snapped to 15° within 3°), or its arrow's tip slid along its span. */
+  /** A handle dragged: the item turned by the finger about its pivot ((beta 7.21, editing aids) snapped to 0°, 45°, 90°… within 5°, whole degrees between; Shift: free),
+   *  sized by its corner (as far from where it is sized about as the corner now is; snapped to the toolbar's steps within 4%), or its arrow's tip slid along its span. */
   function drwHandleMove(hD, e) {
     const f = drwEN(e), m = mvById(hD.id); if (!m) return;
-    if (hD.kind === 'rot') { let da = ((Math.atan2(f[1] - hD.pn[1], f[0] - hD.pn[0]) * 180 / Math.PI - hD.a0 + 540) % 360) - 180, ang = hD.base + da; const s = Math.round(ang / 15) * 15; if (Math.abs(ang - s) < 3) ang = s; da = ang - hD.base;
+    if (/^a(tail|tip|bend)$/.test(hD.kind)) { const S = hD.S0, near = (q) => q && Math.hypot(q[0] - f[0], q[1] - f[1]) * drw.view.sc < 10 * (window.devicePixelRatio || 1), o = { kind: hD.kind, id: hD.id, i: hD.i }; // ((beta 7.25, tower arrow) its tail or tip where the finger is (by where the plan starts it, at its point: back there), its bend through the finger
+      if (hD.kind === 'atail') { o.tailAuto = !e.shiftKey && near(S.auto.from); o.A = o.tailAuto ? S.auto.from.slice() : f; }
+      else if (hD.kind === 'atip') { o.tipAuto = !e.shiftKey && near(S.pt); o.B = o.tipAuto ? S.pt.slice() : f; }
+      else { const A = S.A, B = S.B, dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1; let b = 2 * ((f[0] - (A[0] + B[0]) / 2) * -dy + (f[1] - (A[1] + B[1]) / 2) * dx) / L2; b = Math.max(-3, Math.min(3, b)); if (!e.shiftKey) for (const s of [0, 0.5, -0.5]) if (Math.abs(b - s) < 0.04) b = s; o.bend = +b.toFixed(3); }
+      drw.hDrag = o; return; }
+    if (hD.kind === 'rot') { let da = ((Math.atan2(f[1] - hD.pn[1], f[0] - hD.pn[0]) * 180 / Math.PI - hD.a0 + 540) % 360) - 180, ang = hD.base + da;
+      if (!e.shiftKey) { const s = Math.round(ang / 45) * 45; ang = Math.abs(ang - s) <= 5 ? s : Math.round(ang); } da = ang - hD.base;
       const X = (drw.ph.plan.lifted.get(hD.i) || {}).xf; drw.hDrag = { kind: 'rot', id: hD.id, i: hD.i, piv: X && X.piv ? X.piv : hD.piv, da, ang }; return; }
+    if (hD.kind === 'sz') { const S = hD.S, dd = Math.hypot(f[0] - hD.pv[0], f[1] - hD.pv[1]); let v = Math.max(S.lo, Math.min(S.hi, S.v * dd / hD.d0)); const st = S.steps.find((x) => Math.abs(v / x - 1) < 0.04);
+      v = st != null ? st : S.f === 'size' ? +v.toFixed(1) : +v.toFixed(2); drw.hDrag = { kind: 'sz', id: hD.id, i: hD.i, k: hD.k, piv: hD.piv, v, f: v / S.v, S }; return; }
     const Q = drwSpanProj(m, f); if (Q) drw.hDrag = { kind: 'tip', id: hD.id, i: hD.i, t: Q.t, at: Q.p };
   }
-  /** A handle let go: the turn kept (as Turn on the toolbar), or the arrow's tip (pins[id].tip). */
+  /** A handle let go: the turn kept (as Turn on the toolbar), the size ((beta 7.21) as Size − / + keeps it), or the arrow's tip (pins[id].tip). */
   function drwHandleDrop(hD) {
     const H = drw.hDrag, m = mvById(hD.id); drw.hDrag = null; if (!m || !H) { drawDrawing(); return; }
     if (hD.kind === 'rot') { drwRotSet([m], () => H.ang, 'turned'); return; }
+    if (hD.kind === 'sz') { drwSizeSet(m, H.v); return; }
+    if (/^a(tail|tip|bend)$/.test(hD.kind)) { drwArwSet(m, H); return; }
     if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else drawDrawing();
+  }
+  /** (beta 7.21, editing aids) An item's size set by its corners (v: its size as drwSzOf says it): kept as the toolbar keeps it (Size − / +: job.style scale; Text − / +:
+   *  its h; This one or All like it; a note: its own h or size), one Undo step. */
+  function drwSizeSet(m, v) {
+    const S = drwSzOf(m); if (!drw || !S || !(v > 0) || Math.abs(v - S.v) < 1e-3) { if (drw) drawDrawing(); return; }
+    const proj = drw.project, m0 = pmeta(proj), all = !!drw.tbAll;
+    if (isNote(m)) { const NT = notesOf(m0).map((x) => ({ ...x })), n = NT.find((x) => `note:${x.id}` === m.id); if (!n) { drawDrawing(); return; } if (S.f === 'size') n.size = +(+v).toFixed(2); else if (Math.abs(v - 1) < 1e-3) delete n.h; else n.h = v;
+      drwUndoPush('resized'); LOG.info('draw.tools.size', { f: S.f, v, note: true }); drwKeep({ ...m0, drwNotes: NT }); return; }
+    const St = { ...(m0.mvStyle || {}) }, Sk = { ...(m0.mvKind || {}) }, key = all ? m.kind : m.id, B = all ? Sk : St, o = { ...(B[key] || {}) }, inh = all ? {} : (m0.mvKind || {})[m.kind] || {};
+    if (Math.abs(v - 1) < 1e-3 && inh[S.f] == null) delete o[S.f]; else o[S.f] = v; if (Object.keys(o).length) B[key] = o; else delete B[key];
+    drwUndoPush('resized'); LOG.info('draw.tools.size', { f: S.f, v, all }); drwKeep({ ...m0, mvStyle: St, mvKind: Sk });
   }
   /** (beta 7.11, Drawing tools) The project's tools kept anew (nm: its pmeta() with them): saved, the grid kept from the first change by hand, the items drawn as
    *  changed until the plan made with them comes (made again in 250 ms), the information line, the toolbar and the chip. */
-  function drwKeep(nm) {
+  function drwKeep(nm, now) {
     const proj = drw.project; for (const k of [...TOOL_KEYS, 'mvTurn', 'mvRec']) if (nm[k] && !Object.keys(nm[k]).length) delete nm[k];
     S.meta = S.meta || {}; S.meta[proj] = nm; persist(); const P = drw.ph; if (P) planGridKeep(proj, P.grid, P.lab, P.split);
-    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); drwPhSoon(250);
+    const local = !!(now && now()); // ((beta 7.21, fast edits) drawn on the plan shown exactly as the plan made with it would be: no plan made for it)
+    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); if (!local) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) only the Drawing's edits changed)
+  }
+  /* (beta 7.21, fast edits) Items hidden or shown again (ids): the preview's plan keeps them drawn (job.hideKeep, the Drawing leaves them off itself), so the plan
+     made with the change is the plan shown, but for their report entries (hidden): marked here, and no plan made for it. Not where an item placed by hand off
+     the printed sheets would add or drop a sheet, nor on a plan shown that is not up to date (drwMoveNow's conditions). */
+  function drwHideNow(ids, hide) {
+    const P = drw && drw.ph, proj = drw && drw.project; if (P && P.base && !drwAutoOn(proj)) return false; // ((beta 7.22, automatic) Off: drawn with every other edit since the plan was made (drwOffNow))
+    if (!P || !P.mv || P.row !== rowIdx() || drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false;
+    const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    const S0 = ((P.grid && P.grid.sheets) || []).map((x) => x.box), inS = (q) => S0.some((b) => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]);
+    const set = new Set(ids.map(String)); if (P.mv.some((m) => set.has(m.id) && m.how === 'by hand' && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inS([m.box[0] + a * m.box[2] / 2, m.box[1] + b * m.box[3] / 2])))) return false;
+    const HM0 = pmeta(proj).mvHide || {}, hOf = (m, h) => (h ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })());
+    const mv = P.mv.map((m) => (set.has(m.id) ? hOf(m, hide || drwHidOf(m, HM0)) : m.kind === 'towerarrow' && set.has(m.par) ? hOf(m, drwHidOf(m, HM0)) : m)), H = Object.keys(HM0); // ((beta 7.25, tower arrow) a tower's arrow hidden with its tower)
+    let at = P.at; for (const m of mv) if (set.has(m.id) && m.kind === 'photo' && at && at[m.point]) { const A = { ...at[m.point] }; if (hide) A.hidden = true; else delete A.hidden; at = { ...at, [m.point]: A }; }
+    drw.ph = { ...P, mv, at, planAt: at, keepHid: true, tools: { ...(P.tools || {}), hide: H.length ? H : null }, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1 }; /* (keepHid: drawn, as job.hideKeep keeps them) */ drwPhMem.set(proj, drw.ph); LOG.info('draw.hide.now', { n: set.size, hide: !!hide }); return true;
   }
   /** Turned (fn(item): its new angle in degrees, counter-clockwise; null: as the plan): a pole's details and a cable label as 7.10 keeps them (their place with
    *  their angle), the rest in mvPin rot (an attachment turns about its pole). */
@@ -3315,6 +4010,17 @@
     }
     LOG.info('draw.tools.turn', { n, what }); drwKeep(nm);
   }
+  /** (beta 7.25, tower arrow) A tower's arrow's handle let go (H: drwHandleMove's): its tail or tip kept as [dE, dN] from its point (mvPin from / to; by where the plan
+   *  starts it or at its point: none, the plan's again), its bend (bend); one Undo step; the plan made with it (Automatic Off: drawn at once, dxfpdf.js planEdit). */
+  function drwArwSet(m, H) {
+    const proj = drw.project, nm = { ...pmeta(proj) }, pt = (m.arrow && m.arrow.pt) || m.anchor, t0 = isObj((nm.mvPin || {})[m.id]) ? nm.mvPin[m.id] : {}, t = { ...t0 }, rel = (q) => [+(q[0] - pt[0]).toFixed(2), +(q[1] - pt[1]).toFixed(2)];
+    if (H.kind === 'atail' && H.A) { if (H.tailAuto) delete t.from; else t.from = rel(H.A); }
+    else if (H.kind === 'atip' && H.B) { if (H.tipAuto) delete t.to; else t.to = rel(H.B); }
+    else if (H.kind === 'abend' && H.bend != null) t.bend = H.bend; else { drawDrawing(); return; }
+    if (JSON.stringify(t) === JSON.stringify(t0)) { drawDrawing(); return; }
+    drwUndoPush(H.kind === 'atail' ? 'arrow\'s tail moved' : H.kind === 'atip' ? 'arrow\'s tip moved' : 'arrow bent'); const P2 = { ...(nm.mvPin || {}) }; if (Object.keys(t).length) P2[m.id] = t; else delete P2[m.id]; nm.mvPin = P2;
+    LOG.info('draw.tools.arrow', { h: H.kind, from: t.from || null, to: t.to || null, bend: t.bend != null ? t.bend : null }); drwKeep(nm);
+  }
   /** A cable label's arrow tip let go: t along its span (0..1 from its point a to b), kept as pins[id].tip. */
   function drwTipSet(m, t) {
     const proj = drw.project, nm = { ...pmeta(proj) }, tt = +Math.max(0, Math.min(1, t)).toFixed(4); if (((nm.mvPin || {})[m.id] || {}).tip === tt) { drawDrawing(); return; }
@@ -3323,9 +4029,14 @@
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
-  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw' };
+  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text' };
+  /* (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the
+     user to select a default format": a pole's details (lbl:<id>) or another point's lat / long (ll:<id>) in the other format than Plan style's, its style ll
+     ('one' or 'over'; the job's style, as a closure label's Arrow / Bubble), with This one / All like it, Undo and Automatic; Edit text edits it as text. */
+  const LL_KINDS = new Set(['details', 'latlong']), llTakes = (m) => !!m && LL_KINDS.has(m.kind) && !!canOf(m).text;
+  const drwLlNow = (m, M) => styOf(m, M.mvStyle, M.mvKind).ll || plStyle().pole.llForm;
   /** (beta 7.12, Drawing edit) A line's weight (a span's cable, a messenger arm: style lw, 1/100 mm as AutoCAD's), its steps, and what the plan draws without one. */
-  const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18 };
+  const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18, towerarrow: 18, refline: 18, refarea: 18 }; // ((beta 7.25) a tower's line to its point: a thin line)
   /** An item's own texts on the plan shown (display list texts), for its bold / italic now. */
   const drwOwnTexts = (m) => { const P = drw.ph, PL = P && P.plan, i = mvIx(m.id); if (!PL || !PL.byOwn || i == null || !PL.byOwn.has(i)) return []; const IT = PL.raw.items; return PL.byOwn.get(i).filter((k) => IT[4 * k] === 3).map((k) => PL.texts[IT[4 * k + 1]]).filter(Boolean); };
   const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
@@ -3360,6 +4071,7 @@
       else if (a === 'bold' || a === 'italic') o[a] = tgt;
       else if (a === 'color') { if (+v > 0) o.color = +v; else if (inh.color != null) o.color = 0; else delete o.color; } // (0 with a kind's colour: this one as the plan)
       else if (a === 'callout') put('callout', v === 'bubble' ? 'bubble' : 'arrow', plStyle().clo.style);
+      else if (a === 'llform') put('ll', v === 'one' ? 'one' : 'over', plStyle().pole.llForm); // ((beta 7.23, fixes) its lat / long's format; Plan style's: none of its own)
       else if (a === 'lead') put('lead', !!tgt, true);
       else if (a === 'lw-' || a === 'lw+') { const w0 = +eff.lw || LW_BASE[m.kind] || 35, w = stepOf(LW_STEPS, w0, a === 'lw+' ? 1 : -1); if (w !== w0) o.lw = w; } // ((beta 7.12) thinner, thicker)
       if (JSON.stringify(o) !== js) n++; if (Object.keys(o).length) B[key] = o; else delete B[key];
@@ -3388,6 +4100,19 @@
     const k = ST_BOQ[field]; if (!k) return null; const b = { ...(p.boq || {}) }, st = ex ? 'Existing' : 'New'; if (b[k] === st) return null; b[k] = st; return { ...p, boq: b, ...stamp };
   }
   /** The items selected made existing or proposed: their records changed (one Undo step), the Drawing and its plan made again with them (the BOQ follows). */
+  /** (stage 11, riser detail) The record of a pole the plan draws a riser on, for an item of the Drawing (the pole itself), or null. */
+  function drwRiserRec(m) { if (!m || (m.kind !== 'pole' && m.kind !== 'riserdet') || m.point == null) return null; /* ((beta 7.19, riser detail) or its detail on the plan, selected) */ const p = points.find((x) => String(x.id) === String(m.point)); return p && elemOf(p) === 'Pole' && ((p.boq && p.boq.riser) || riserAuto(p)) ? p : null; }
+  /** (stage 11, riser detail) The selected riser poles' detail put on a sheet of its own ('page'), on the plan ('plan') or none: in each one's record (riserDet.show), one Undo step, the
+      Drawing made again (an inset on the plan shows there; a sheet of its own in the export and the PDF). */
+  async function drwRiserSet(L, to, f) { // ((beta 7.20, riser detail) f 'kind': the riser proposed or existing)
+    const kd = f === 'kind'; if (!(kd ? RISER_KIND : RISER_SHOW).some(([k]) => k === to)) return; const recs = new Map(), why = [], stamp = { updated: new Date().toISOString(), updatedBy: byLine() };
+    for (const m of L) { const p0 = drwRiserRec(m); if (!p0 || recs.has(String(p0.id)) || (kd ? riserKindOf(p0.riserDet, p0.status) : riserShow(p0)) === to) continue; const lk = tmHooks.locked ? tmHooks.locked(p0.id, 'edit') : ''; if (lk) { why.push(lk); continue; } recs.set(String(p0.id), { ...p0, riserDet: { ...(riserOk(p0.riserDet) || {}), [kd ? 'kind' : 'show']: to }, ...stamp }); }
+    if (!recs.size) { if (why.length) toast(why[0], 6000); return; }
+    const prev = [...recs.keys()].map((pid) => JSON.parse(JSON.stringify(points.find((x) => String(x.id) === pid))));
+    if (kd) { drwUndoPush(`riser detail: ${to} riser`, prev); LOG.info('draw.tools.riserkind', { to, n: recs.size }); if (await drwRecsPut([...recs.values()])) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'The pole'}: its` : `${recs.size} poles: their`} riser detail with ${to === 'existing' ? 'an existing riser (only the fiber new)' : 'a proposed riser'} (↶ undoes)`, 3500); return; }
+    drwUndoPush(`riser detail: ${RISER_SHOW.find(([k]) => k === to)[1].toLowerCase()}`, prev); LOG.info('draw.tools.riser', { to, n: recs.size });
+    if (await drwRecsPut([...recs.values()])) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'The pole'}: its` : `${recs.size} poles: their`} riser detail ${to === 'page' ? 'on a sheet of its own (in the export)' : to === 'plan' ? 'on the plan, near the pole' : 'left out'} (↶ undoes)`, 3500);
+  }
   async function drwStatusSet(L, to) {
     const T = L.filter((m) => { const s = canOf(m).status; return stOk(s) && drwStatusNow(s) !== to; }); if (!T.length) return;
     const recs = new Map(), why = [];
@@ -3404,27 +4129,34 @@
   }
   /** Records saved (as the record editor saves one: the approval of a task after the change cancelled), the map, and the Drawing made again with them (its view and
    *  its selection kept). */
-  async function drwRecsPut(recs) {
+  async function drwRecsPut(recs, SH) {
+    recs = recs.filter((r) => r && r.rtaOf == null); // ((beta 7.26, RTA plans editable) a proposed pole of the proposed poles plan or the merged plan has no record: its pole's (rtaPP)
     for (const r of recs) { try { await dbPut('points', r); } catch (e) { toast('Could not save: try again', 3500); return false; } const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; changedAfterApproval(r.project, 'record'); }
     try { renderPoles(); } catch (e) { /* not ready */ }
+    if (SH) drwRecNow(SH); // ((beta 7.21, fast edits) points moved on the Drawing (SH): the plan shown moved with them at once, until the plan made with them comes)
     drwRecsShow(); return true;
   }
   /** The Drawing made again with the records as they are now (its view and its selection kept; an item no longer on it: off the selection). */
-  function drwRecsShow() { if (drw && !$('drawing').hidden) { const v = drw.view ? { ...drw.view } : null, sel = drwSels(), all = !!drw.tbAll, more = !!drw.tbMore; openDrawing(true, v); if (drw) { drw.mvSels = sel; drw.mvSel = sel.length ? sel[sel.length - 1] : null; drw.tbAll = all; drw.tbMore = more; drwSelSay(); drwTbRender(); drawDrawing(); } } }
+  function drwRecsShow() { if (drw && !$('drawing').hidden) { const v = drw.view ? { ...drw.view } : null, sel = drwSels(), all = !!drw.tbAll, more = !!drw.tbMore; drwPhNow = true; openDrawing(true, v); drwPhNow = false; /* ((beta 7.21, fast edits) its plan asked for at once, not after the usual pause) */ if (drw) { drw.mvSels = sel; drw.mvSel = sel.length ? sel[sel.length - 1] : null; drw.tbAll = all; drw.tbMore = more; drwSelSay(); drwTbRender(); drawDrawing(); } } }
   /* (beta 7.11, Drawing tools) The toolbar of what is selected: shown only while something on the plan is (the plan shown, Labels on), its tools those the selection
      can take (report.movable can), over the plan at its top, or at its bottom while the selection is under it. */
   const TB_COLS = [[0, 'As the plan'], [1, 'Red'], [2, 'Yellow'], [3, 'Green'], [4, 'Cyan'], [5, 'Blue'], [6, 'Magenta'], [7, 'Black (white in CAD)'], [8, 'Grey']];
   function drwTbRender() {
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
-    if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } $('drawWrap').classList.remove('tbtop'); return; }
+    if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead') };
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes) };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     Object.assign(vis, { text: L.length === 1 && canText(L[0]), front: true, forward: true, backward: true, back: true, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
     { const db = tb.querySelector('[data-a="del"]'), t = vis.del ? delSay(L) : 'Delete'; if (db.title !== t) { db.title = t; db.setAttribute('aria-label', t); } }
-    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-']; vis.sep1 = vis['h-'] || vis.color || vis.text || vis['lw-']; vis.sep2 = vis['rot-']; vis.sep3 = vis['s-']; vis.sep4 = vis.status || vis.callout || vis.lead; vis.sep5 = true;
+    const RP = L.map(drwRiserRec); vis.riserdet = RP.length > 0 && RP.every(Boolean); // ((stage 11, riser detail) riser poles only: where each one's detail goes)
+    { const HM = M.mvHide || {}, sh = L.every((m) => HM[m.id]), hb = tb.querySelector('[data-a="hide"]'); vis.hide = L.every(canHide); // ((beta 7.20, Drawing) Hide, or Show on what is hidden (Show hidden)
+      if (sh && vis.hide) vis.del = false; // (on what is hidden, Show in Delete's place, on the bar)
+      if (vis.hide && hb.dataset.s !== (sh ? 'show' : 'hide')) { hb.dataset.s = sh ? 'show' : 'hide'; hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); hb.querySelector('span').textContent = sh ? 'Show' : 'Hide';
+        const t = sh ? 'Show: on the plan, its DXF and PDF again' : 'Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)'; hb.title = t; hb.setAttribute('aria-label', sh ? 'Show again' : 'Hide'); } }
+    vis.riserkind = vis.riserdet && RP.every((p) => riserShow(p) !== 'none'); // ((beta 7.20, riser detail) its riser proposed or existing: a detail drawn)
+    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
-    const xb = tb.querySelector('[data-a="xtra"]'); xb.hidden = ![...tb.querySelectorAll('.lo')].some((b) => !b.hidden); tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX)); // ((beta 7.12) a phone: the tools used less under More)
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore);
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
@@ -3433,31 +4165,109 @@
     $('drawTbPal').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === c1)));
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
+    { const lf = vis.llform ? [...new Set(L.map((m) => drwLlNow(m, M)))] : []; seg('llform', lf.length === 1 ? lf[0] : ''); } // ((beta 7.23, fixes) its lat / long's format now)
+    { const rs = vis.riserdet ? [...new Set(RP.map((p) => riserShow(p)))] : []; seg('riserdet', rs.length === 1 ? rs[0] : ''); } // ((stage 11, riser detail) as its record has it, else its default)
+    { const rk = vis.riserkind ? [...new Set(RP.map((p) => riserKindOf(p.riserDet, p.status)))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail)) ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set)
     seg('scope', drw.tbAll ? 'kind' : 'one');
     const ab = tb.querySelector('[data-a="auto"]'); ab.disabled = !L.some((m) => drwHandOf(m, M)) && !(drw.tbAll && L.some((m) => (M.mvKind || {})[m.kind]));
-    $('drawTbN').textContent = L.length > 1 ? `${L.length} selected` : ''; $('drawTbN').hidden = L.length < 2;
-    tb.hidden = false; drwTbOv(); drwTbPlace();
+    drwTbName(L); tb.hidden = false; drwTbArrange(L, vis); drwTbPlace(); // ((beta 7.21, editing aids) named in plain words; its main tools on the bar, the rest under More)
   }
-  /* (beta 7.14, View / Edit) A phone 360-400 px wide: the toolbar on one line (the owner's phones; 7.12 fitted a label's at 412 px, wider phones as before):
-     what does not fit waits under More too (class ov), the least used first: the line weight, the turn (its round handle turns it too), the size, the font
-     size, Delete, Edit text, Colour; More shows them all, as it shows the tools used less. */
-  const TB_OV = [['lw-', 'lw+'], ['rot+', 'rot-'], ['s-', 's+'], ['h-', 'h+'], ['del'], ['text'], ['color']];
-  function drwTbOv() {
-    const tb = $('drawTb'); if (!tb || tb.hidden) return; tb.querySelectorAll('.ov').forEach((b) => b.classList.remove('ov')); if (!matchMedia('(max-width:400px)').matches || tb.classList.contains('xopen')) return;
-    const xb = tb.querySelector('[data-a="xtra"]'), one = () => { const B = [...tb.children].filter((c) => c.offsetWidth && c.offsetHeight && c.id !== 'drawTbPal'); return B.length < 2 || Math.max(...B.map((c) => c.offsetTop)) - Math.min(...B.map((c) => c.offsetTop)) < 8; };
-    for (const G of TB_OV) { if (one()) break; const L = G.map((a) => tb.querySelector(`[data-a="${a}"]`)).filter((b) => b && !b.hidden && b.offsetWidth); if (!L.length) continue; L.forEach((b) => b.classList.add('ov')); if (xb.hidden) xb.hidden = false; }
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way.. helping non technical people understand it even better"
+     (beta 7.20's bar: up to 20 buttons in one row). The bar names what is selected in plain words ("Pole CC-9003 · its details", "Cable label · PROPOSED 12C …",
+     "Riser detail · pole CC-9009", "Your text"), then its main tools, chosen by its kind, most used first (TB_ORDER: Edit text, its one size (a symbol's Size, else
+     Text size, else a line's weight), Colour, Turn, Hide, Delete; on what is hidden Show first), as many as fit the bar (a computer: 6), a pair (Text − / Text +) as one
+     tool with one caption; More ▾ holds the rest in plain-worded groups (index.html #drawTbMore: Apply to, Text, Size and line, Colour, Turn, Label, Draw order,
+     Existing or proposed, Riser detail, Riser, Hide or delete, Automatic, Select), Done ends it. Each tool is the same button as before (its data-a, its state, what
+     it does), moved between the bar and its group of More; the right-click menu lists them in the bar's order, then More's groups. */
+  const TB_MAIN = { text: ['text'], hsz: ['h-', 'h+'], ssz: ['s-', 's+'], lw: ['lw-', 'lw+'], color: ['color'], turn: ['rot+', 'rot-'], hide: ['hide'], del: ['del'] };
+  const TB_PAIR = { hsz: 'Text size', ssz: 'Size', lw: 'Line', turn: 'Turn' };
+  let tbHome = null; // (each tool's place in its group of More: its box and its order there)
+  /** The tools the bar shows for what is selected (vis: the tools it can take), most used first; at most n of them (one size: a text's when all of it is text, else a
+   *  symbol's, else a line's weight). */
+  function drwTbMainOf(L, vis, n) {
+    const HM = pmeta(drw.project).mvHide || {}, sh = vis.hide && L.every((m) => HM[m.id]), own = L.every(isNote); // (a text of your own: its text's size, and Delete before Hide)
+    const sz = vis['h-'] && L.every((m) => (isNote(m) ? canText(m) : !canOf(m).scale)) ? 'hsz' : vis['s-'] ? 'ssz' : vis['h-'] ? 'hsz' : vis['lw-'] ? 'lw' : null;
+    return (sh ? ['hide', 'text', sz, 'color', 'turn', 'del'] : own ? ['text', sz, 'color', 'turn', 'del', 'hide'] : ['text', sz, 'color', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
   }
-  window.addEventListener('resize', () => { if (drw && !$('drawTb').hidden) { drwTbOv(); drwTbPlace(); } }); // (a phone turned: as wide as it is now)
-  /** Where the toolbar goes: at the top of the plan, at its bottom (above the information line, clear of the round tools) while the selection is under it. */
+  /** Each tool to the bar (K: the keys of TB_MAIN shown there, in order) or back to its group of More; a pair in its box with its one caption. */
+  function drwTbPut(K) {
+    const tb = $('drawTb'), main = $('drawTbMain'), el = (a) => tb.querySelector(`[data-a="${a}"]`);
+    if (!tbHome) { tbHome = new Map(); tb.querySelectorAll('#drawTbMore .drwtbgb').forEach((box) => [...box.children].forEach((c, k) => tbHome.set(c, { box, k }))); }
+    const want = []; for (const k of K) { const B = TB_MAIN[k].map(el); if (B.length === 1) want.push(B[0]); else { let p = main.querySelector(`.drwtbpair[data-k="${k}"]`); if (!p) { p = document.createElement('span'); p.className = 'drwtbpair'; p.dataset.k = k; const i = document.createElement('i'); i.setAttribute('aria-hidden', 'true'); i.textContent = TB_PAIR[k]; p.appendChild(i); } B.forEach((b) => { if (b.parentElement !== p) p.insertBefore(b, p.querySelector('i')); }); want.push(p); } }
+    for (const c of [...main.children]) if (!want.includes(c)) { if (c.classList.contains('drwtbpair')) { [...c.querySelectorAll('[data-a]')].forEach((b) => drwTbHome(b)); c.remove(); } else drwTbHome(c); }
+    want.forEach((c, k) => { if (main.children[k] !== c) main.insertBefore(c, main.children[k] || null); });
+  }
+  /** A tool back in its group of More, in its place there. */
+  function drwTbHome(b) { const H = tbHome && tbHome.get(b); if (!H || b.parentElement === H.box) return; const after = [...H.box.children].find((c) => (tbHome.get(c) || { k: -1 }).k > H.k); H.box.insertBefore(b, after || null); }
+  /** The bar arranged for what is selected: its main tools (as many as fit on one line), More shown while it holds a tool, its groups with nothing to offer put away. */
+  function drwTbArrange(L, vis) {
+    const tb = $('drawTb'), xb = tb.querySelector('[data-a="xtra"]'), dn = tb.querySelector('[data-a="done"]'), main = $('drawTbMain');
+    const more = () => { $('drawTbMore').querySelectorAll('.drwtbg').forEach((g) => { g.hidden = ![...g.querySelectorAll('.drwtbgb > [data-a]')].some((b) => !b.hidden); }); xb.hidden = !$('drawTbMore').querySelector('.drwtbgb > [data-a]:not([hidden])'); };
+    const one = () => { const T = [main, xb.hidden ? null : xb, dn].filter(Boolean).map((e) => e.getBoundingClientRect()); return Math.max(...T.map((r) => r.top)) - Math.min(...T.map((r) => r.top)) < 8 && Math.max(...T.map((r) => r.right)) <= tb.getBoundingClientRect().right + 1; };
+    let K = drwTbMainOf(L, vis, 6); drwTbPut(K); more();
+    { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
+    { const cap = main.querySelector('.drwtbpair[data-k="lw"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'refline' || m.kind === 'refarea') ? 'Width' : TB_PAIR.lw; } // ((beta 7.26, grid and reference items) a reference line's or area's weight: its width
+    while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
+    if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
+    tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
+  }
+  /** What is selected, named in plain words: [what it is, of what] ("Pole CC-9003", "its details"; "Cable label", its words; "Riser detail", "pole CC-9009"). */
+  function drwPlainName(m) {
+    if (isNote(m)) { const n = noteNow(m); return n && n.kind === 'photo' ? ['Your photo', 'added on the plan'] : ['Your text', ((n && n.lines) || []).map((x) => String(x == null ? '' : x)).find((x) => x.trim()) || '']; }
+    const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, id = q ? q.p.poleId || elemOf(q.p) : '', pt = q ? (q.el === 'Pole' ? `Pole ${id}` : `${q.el || elemOf(q.p)} ${id}`.trim()) : '', low = pt.replace(/^Pole /, 'pole ');
+    const T0 = (pmeta(drw.project).mvText || {})[m.id] || m.text, t1 = Array.isArray(T0) ? String(T0.map((x) => String(x == null ? '' : x)).find((x) => x.trim()) || '').trim() : '';
+    const ends = (L) => (Array.isArray(L) ? L.map((x) => { const r = drwEdById(String(x)); return r ? r.p.poleId || elemOf(r.p) : String(x); }).join(' – ') : '');
+    switch (m.kind) {
+      case 'pole': case 'site': return [pt || (m.kind === 'site' ? 'Site' : 'Pole'), ''];
+      case 'number': return [pt || 'Pole number', pt ? 'its number' : m.seq || ''];
+      case 'details': return [pt || 'Pole details', pt ? 'its details' : ''];
+      case 'photo': return [pt || 'Photo', pt ? 'its photo' : ''];
+      case 'sitedetails': return [pt || 'Site', 'its details'];
+      case 'sitename': return [pt || 'Site', 'its name'];
+      case 'cable': return ['Cable label', t1 || m.name || ''];
+      case 'span': return ['Span length', [t1, ends(m.span)].filter(Boolean).join(' · ')];
+      case 'cablename': return ['Cable name', t1 || m.name || ''];
+      case 'cableline': return ['Cable', ends(String(m.id).replace(/^cableline:/, '').split('|'))];
+      case 'landmark': return ['Landmark', m.name || t1];
+      case 'road': return ['Street name', m.name || t1];
+      case 'riserlbl': return ['Riser detail label', [low, ((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || '').toLowerCase()].filter(Boolean).join(' · ')];
+      // ((beta 7.22, parts) an element's parts: "Handhole HH-0003 · its ID", "… · its lat / long", "Closure CL-01 · its bubble", a guy's code, an arm's name, a landmark's name)
+      case 'idtext': return [pt || 'ID', q && JN[q.el] ? 'its name' : q && q.el === 'Pole' ? 'its NAP\'s ID' : 'its ID'];
+      case 'latlong': return [pt || 'Lat / long', 'its lat / long'];
+      case 'bubble': return [pt || 'Closure', q && q.el === 'Pole' ? 'its closure\'s bubble' : 'its bubble'];
+      case 'guytext': return [pt || 'Guy', 'its guy\'s code'];
+      case 'armtext': return [pt || 'Arm', 'its arm\'s name'];
+      case 'lmname': return ['Landmark', [String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, ''), 'its name'].filter(Boolean).join(' · ')];
+      case 'towerarrow': return [pt || 'Site', m.arrow && m.arrow.line ? 'its line to its point' : 'its arrow']; // ((beta 7.25, tower arrow) "Site DEMO-TWR · its arrow")
+      case 'gridname': return ['Grid name', m.name || t1]; // ((beta 7.26, grid and reference items) "Grid name · B-2", "Reference area · DEMO SERVING AREA", "Reference · … · its name")
+      case 'refpin': return ['Reference pin', m.name || '']; case 'refline': return ['Reference line', m.name || '']; case 'refarea': return ['Reference area', m.name || ''];
+      case 'refname': return ['Reference', [m.name || t1, 'its name'].filter(Boolean).join(' · ')];
+      default: { const nm = (MV_NOUN[m.kind] || [m.kind || 'item'])[0]; return [nm.charAt(0).toUpperCase() + nm.slice(1), low || m.name || t1]; }
+    }
+  }
+  /** The bar's name of what is selected (several: how many and of what). */
+  function drwTbName(L) {
+    const N = $('drawTbN'); if (!N) return; let t = '', u = '';
+    if (L.length === 1) [t, u] = drwPlainName(L[0]);
+    else { const C = new Map(); for (const m of L) { const k = isNote(m) ? (canText(m) ? 'note' : 'notephoto') : m.kind; C.set(k, (C.get(k) || 0) + 1); } t = `${L.length} selected`; u = `${[...C].slice(0, 3).map(([k, n]) => `${n} ${(MV_NOUN[k] || ['item', 'items'])[n === 1 ? 0 : 1]}`).join(', ')}${C.size > 3 ? '…' : ''}`; }
+    const b = N.querySelector('b'), sm = N.querySelector('small'), all = u ? `${t} · ${u}` : t; if (b.textContent !== t) b.textContent = t; if (sm.textContent !== u) sm.textContent = u; if (N.title !== all) N.title = all;
+  }
+  window.addEventListener('resize', () => { if (drw && !$('drawTb').hidden) drwTbRender(); }); // (a phone turned: the bar's tools as many as fit now)
+  /** Where the toolbar goes: at the top of the plan, at its bottom (above the information line, clear of the round tools) while the selection is under it.
+   *  ((beta 7.21, editing aids) a phone: at the bottom by the thumb, at the top while the selection is under it; it does not jump while something is dragged; More
+   *  opens toward the middle of the plan, as tall as the room there.) */
   function drwTbPlace() {
     const tb = $('drawTb'); if (!tb || tb.hidden || !drw || !drw.view) return; const wr = $('drawWrap').getBoundingClientRect(), cr = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = drw.view.sc;
     let y0 = Infinity, y1 = -Infinity; for (const id of drwSels()) { const m = mvById(id), i = mvIx(id); if (!m) continue; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2, [, py] = drwPx([B[0], B[1]]), c = cr.top - wr.top + py / d; y0 = Math.min(y0, c - ey * sc / d - 6); y1 = Math.max(y1, c + ey * sc / d + 6); }
     const place = (at) => { if (tb.classList.contains('bot') !== (at === 'bot')) tb.classList.toggle('bot', at === 'bot'); const h = tb.offsetHeight, info = $('drawInfo'), ih = info.hidden ? 0 : info.offsetHeight + 8, top = 14, bot = Math.max(top, wr.height - h - 12 - ih); return { at, y: at === 'bot' ? bot : top, h }; }; // (top 14 px: its ✕ badge on its corner, inside the plan)
-    let at = drw.tbAt === 'bot' ? 'bot' : 'top', p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
-    if (over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
+    const pref = matchMedia('(max-width:699px)').matches ? 'bot' : 'top', held = !!(drw.mvDrag || drw.hDrag || drw.phDrag); // ((beta 7.21, editing aids) a phone: by the thumb)
+    let at = held && drw.tbAt ? drw.tbAt : pref, p = place(at); const over = (q) => y1 > q.y && y0 < q.y + q.h;
+    if (!held && over(p)) { const q = place(at === 'top' ? 'bot' : 'top'); if (!over(q)) p = q; else p = place(at); }
     drw.tbAt = p.at; const T = `${Math.round(p.y)}px`, Hh = `${Math.round(p.y + p.h)}px`, wr2 = $('drawWrap'); if (tb.style.top !== T) tb.style.top = T; // (written only when it changes: drawn at every move of a pan)
     if (wr2.classList.contains('tbtop') !== (p.at === 'top')) wr2.classList.toggle('tbtop', p.at === 'top'); if (wr2.style.getPropertyValue('--tbh') !== Hh) wr2.style.setProperty('--tbh', Hh); // (the chips at the upper right below it)
+    { const mh = `${Math.max(120, Math.round(p.at === 'top' ? wr.height - p.y - p.h - 18 : p.y - 18))}px`; if (tb.style.getPropertyValue('--tbmh') !== mh) tb.style.setProperty('--tbmh', mh); } // ((beta 7.21) More as tall as the room toward the middle)
   }
+
   /** The colour palette (the plan's colours as the PDF prints them; As the plan: its own), opened under the toolbar (above it at the bottom). */
   function drwTbPal(open) {
     const P = $('drawTbPal'), b = $('drawTb').querySelector('[data-a="color"]'); if (!P) return;
@@ -3467,17 +4277,23 @@
   /** A tool of the toolbar used (a: its data-a; v: a choice's data-v). */
   function drwTbAct(a, v) {
     const L = drw ? drwSels().map(mvById).filter(Boolean) : []; if (!L.length) return;
+    drwNudgeEnd(); // ((beta 7.21, editing aids) the arrow keys' nudge kept first, its own Undo step)
     if (a === 'done') { drwSelClear(); return; }
+    if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbPal(false); drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away; (beta 7.21, editing aids) More, everywhere)
+    if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
-    if (a === 'xtra') { drw.tbX = !drw.tbX; drwTbRender(); return; } // ((beta 7.12, Drawing edit) a phone: the tools used less, shown or put away)
     if (a === 'text') { drwTxtEdit(L[0]); return; }
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
+    if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
     if (a === 'front' || a === 'forward' || a === 'backward' || a === 'back') { drwOrderSet(L, a); return; }
     if (a === 'scope') { drw.tbAll = v === 'kind'; drwSelSay(); drwTbRender(); return; }
     if (a === 'color') { drwTbPal($('drawTbPal').hidden); return; }
     if (a === 'pal') { drwTbPal(false); drwStyleSet(L, 'color', v); return; }
     if (a === 'auto') { drwMvAuto(null, L.map((m) => m.id), !!drw.tbAll); return; }
     if (a === 'status') { drwStatusSet(L, v === 'existing' ? 'existing' : 'proposed'); return; }
+    if (a === 'riserdet') { drwRiserSet(L, v); return; } // ((stage 11, riser detail))
+    if (a === 'llform') { drwStyleSet(L.filter(llTakes), a, v); return; } // ((beta 7.23, fixes) a pole's details or a point's lat / long only)
+    if (a === 'riserkind') { drwRiserSet(L, v, 'kind'); return; } // ((beta 7.20, riser detail))
     if (a === 'rot-' || a === 'rot+') { const dd = a === 'rot+' ? 15 : -15; drwRotSet(L, (m) => drwAngNow(m) + dd, `turned ${dd > 0 ? '+' : ''}${dd}°`); return; }
     if (a === 'rot0') { drwRotSet(L, () => null, 'turned back'); return; }
     if (TB_NEED[a]) drwStyleSet(L, a, v);
@@ -3501,13 +4317,13 @@
     const hr = () => { if (M.lastElementChild && M.lastElementChild.tagName !== 'HR') M.appendChild(document.createElement('hr')); };
     if (!at) {
       if (tb.hidden) return false;
-      for (const el of tb.children) {
+      const secs = [[...$('drawTbMain').querySelectorAll('[data-a]')], ...[...$('drawTbMore').querySelectorAll('.drwtbg')].map((g) => [...g.querySelectorAll('.drwtbgb > [data-a]')])]; // ((beta 7.21, editing aids) the bar's tools, then each group of More, a line between)
+      for (const sec of secs) { hr(); for (const el of sec) {
         const a = el.dataset.a; if (!a || CTX_SKIP.has(a) || el.hidden) continue;
-        if (el.classList.contains('drwtbsep')) { hr(); continue; }
         if (el.classList.contains('drwtbseg')) { el.querySelectorAll('button').forEach((b) => item({ a, v: b.dataset.v, role: 'menuitemradio', checked: b.getAttribute('aria-pressed') === 'true', title: b.title, ico: b.querySelector('svg.dpi'), cap: cap(b), go: () => drwCtxDo(a, b.dataset.v) })); continue; } // (Existing / Proposed, Arrow / Bubble)
         if (a === 'color') { const b = item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: $('drawTbSw'), cap: cap(el), go: (bb) => drwCtxPal(bb) }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); continue; } // (its colours under it)
         const pr = el.getAttribute('aria-pressed'); item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), disabled: el.disabled, role: pr != null ? 'menuitemcheckbox' : 'menuitem', checked: pr != null ? pr === 'true' : null, go: () => drwCtxDo(a) });
-      }
+      } }
     } else { const t = $('drawIcons').querySelector('[data-a="addtext"]'); item({ a: 'addtext', title: 'Add text here: type it, it goes where you clicked', label: 'Add text here', ico: t.querySelector('svg.dpi'), cap: 'Add text here', go: () => { drwCtxClose(); if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); if (drw.add) drwAddAt(at); } }); }
     while (M.lastElementChild && M.lastElementChild.tagName === 'HR') M.lastElementChild.remove();
     if (!M.childElementCount) return false;
@@ -3857,14 +4673,34 @@
       if (links().some(([a, b]) => a === p.id || b === p.id) || fibers().some((f) => f.path.includes(p.id))) { const q = routeDrop(new Set([p.id]), links(), fibers()); setRoute(q.l, q.f); } // (as its record's Delete: off its spans and cables, a cable through it stays joined)
       const mm = { ...(S.meta[proj] || {}) }; mm.gone = { ...(mm.gone || {}), [p.id]: now }; S.meta[proj] = mm; persist(); changedAfterApproval(proj, 'delete');
     }
-    if (recs.size) await drwRecsPut([...recs.values()].map((r) => ({ ...r, updated: now, updatedBy: byLine() }))); else if (pts.length) { try { renderPoles(); } catch (e) { /* not ready */ } drwRecsShow(); } else { drwMvShowPins(); drwPlanUi(); drwTbRender(); drawDrawing(); drwPhSoon(250); }
+    if (recs.size) await drwRecsPut([...recs.values()].map((r) => ({ ...r, updated: now, updatedBy: byLine() }))); else if (pts.length) { try { renderPoles(); } catch (e) { /* not ready */ } drwRecsShow(); } else { drwMvShowPins(); drwPlanUi(); drwTbRender(); drawDrawing(); drwPhSoon(250, 'tools'); } // ((beta 7.20, Drawing) the plan only: the last job with it)
     const w0 = why[0], rule = w0 ? ` ${drwMvName(w0.m)}: ${DEL_WHY[w0.d.field] || 'not a field its record keeps'}, so it is left off the plan only (More › Hidden brings it back).` : '';
     toast(`${T.length === 1 ? 'Deleted' : `${T.length} items deleted`}${recs.size || pts.length ? ': the record, the KMZ, the BOQ and the plan follow' : ' from the plan'} (↶ Undo brings ${T.length === 1 ? 'it' : 'them'} back).${rule}`, rule ? 6000 : 3500);
+  }
+  /* (beta 7.20, Drawing) Hide / Show, as the CEF drawing's eye: what is selected left off the plan (pmeta mvHide; the export's job.hide: not in its DXF, its PDF or the
+     One PDF; its record as it is), at once (the preview keeps it in its drawing, job.hideKeep, and the Drawing leaves it off), one Undo step, kept with the project
+     (its backups) as the Drawing's other edits; Show hidden (the row's orange eye, there while something is hidden) draws them faded to select one and Show it. */
+  /** Whether an item can be hidden: what the plan's job.hide leaves out (a span's cable is its span's record; a riser detail has its own None). */
+  const canHide = (m) => !!m && m.kind !== 'cableline' && m.kind !== 'riserdet';
+  /** Items hidden (hide) or shown again (L: the items). */
+  function drwHideSet(L, hide) {
+    if (!drw) return; const T = L.filter(canHide), m0 = pmeta(drw.project), H = { ...(m0.mvHide || {}) }, ch = T.filter((m) => !!H[m.id] !== !!hide); if (!ch.length) return;
+    drwUndoPush(ch.length > 1 ? `${ch.length} items ${hide ? 'hidden' : 'shown again'}` : hide ? `${ch[0].kind} hidden` : 'shown again'); for (const m of ch) { if (hide) H[m.id] = true; else delete H[m.id]; }
+    LOG.info('draw.hide', { n: ch.length, hide: !!hide, kinds: [...new Set(ch.map((m) => m.kind))] });
+    if (hide && !drw.showHid) { drwSelClear(true); $('drawInfo').hidden = true; $('drawHint').hidden = !!S.drawHintOff; } // (gone from the plan: off the selection, its line too)
+    drwKeep({ ...m0, mvHide: H }, () => drwHideNow(ch.map((m) => m.id), hide)); drwIcoRender();
+    toast(hide ? `${ch.length === 1 ? 'Hidden' : `${ch.length} hidden`}: left off the plan, its DXF and PDF (↶ Undo, or Hidden in the row to show ${ch.length === 1 ? 'it' : 'them'} again)` : `Shown again${ch.length > 1 ? `: ${ch.length} items` : ''}`, 3500);
+  }
+  /** Show hidden on or off: what is hidden drawn faded (to select and Show), or not drawn; off: off the selection too. */
+  function drwShowHid(on) {
+    if (!drw) return; drw.showHid = !!on; LOG.info('draw.showhid', { on: !!on, n: Object.keys(pmeta(drw.project).mvHide || {}).length });
+    if (!on) { const HM = pmeta(drw.project).mvHide || {}, keep = drwSels().filter((id) => !HM[id]); if (keep.length !== drwSels().length) { drw.mvSels = keep; drw.mvSel = keep.length ? keep[keep.length - 1] : null; if (!keep.length) $('drawInfo').hidden = true; } }
+    drwMvShowPins(); drwIcoRender(); drwSelSay(); drwTbRender(); drawDrawing();
   }
   /** (beta 7.12, Drawing edit) Items left off the plan shown again (ids; none: all of them). */
   function drwUnhide(ids) {
     if (!drw) return; const m0 = pmeta(drw.project), H = { ...(m0.mvHide || {}) }, L = ids || Object.keys(H); if (!L.some((id) => H[id])) return;
-    drwUndoPush(L.length > 1 ? `${L.length} items shown again` : 'shown again'); for (const id of L) delete H[id]; LOG.info('draw.unhide', { n: L.length }); drwKeep({ ...m0, mvHide: H });
+    drwUndoPush(L.length > 1 ? `${L.length} items shown again` : 'shown again'); for (const id of L) delete H[id]; LOG.info('draw.unhide', { n: L.length }); drwKeep({ ...m0, mvHide: H }, () => drwHideNow(L, false));
   }
   /** (beta 7.12, Drawing edit) The photos of notes no project keeps any more (deleted, and no Undo step of this session left to bring them back), let go from the photo store. */
   let drwNotePrep = 0;
@@ -3886,6 +4722,221 @@
     drwUndoPush({ front: 'brought to front', forward: 'brought forward', backward: 'sent backward', back: 'sent to back' }[op]); LOG.info('draw.tools.order', { op, n: L.length, ops: O.length });
     drwKeep({ ...m0, mvOrder: O });
   }
+  /* (beta 7.22, command line) The owner: "allow to use a commands by typing the command and appear the text on cursor+selectables list of function related to what
+     was typed,. same as any cad does its work ... this is for advanced user that is an engineer. example of common commands: Copy, Move, Scale, Rotate, and other
+     helping commands. this is for the all plans includes Asplan, asbuilt and CEF." The Drawing's commands (the line, its list and its steps: vendor/cmd/cmdline.js),
+     each done by the Drawing's own operations: a drag's drop (drwMvDrop, drwPhDrop: the pins, a pole's record), Turn (drwRotSet), a corner's size (drwSizeSet),
+     Hide / Show, Delete, the colours, the draw order, Back to automatic, the notes, Undo / Redo, Regenerate, Re-arrange, Export, Plan style; each command one Undo
+     step (drwUndoFold folds the steps it made into one, as CAD's). A typed letter (no field being typed in) opens the line, but E in View (Edit) and V in Edit (View):
+     the keys of 7.14; W A S D Q no longer pan or zoom the Drawing (the arrows, + and - still do; the map keeps them all).
+     COPY, the owner (asked): "Copy only the details that is not survey related. for example, those elements that do not require photos line the add pin (must be
+     added to BOQ if it is new). Labels can be copied but will now be a text copy and not related to the survey..": a text of yours (a note) → another one; a label or
+     any text of the plan → a text of yours with its words (drawing-only: no record changes); an element Add Pin places with no photo needed (a hybrid closure, a dummy
+     NAP box or an LCP, a handhole, manhole or service box, a pull-off, a cross-over, a pole placed by hand) → a new record of its kind and sizes at the second point,
+     numbered as Save numbers one, in the BOQ as any pin added (its labels come with it: its own texts are not copied as well); a surveyed point (a pole from the
+     camera, a site, an ODC, an ODF), or a NAP or closure in a surveyed pole's record → not copied, said why. */
+  let drwCmd = null;
+  /** The Undo steps of this project made after step `after` (the last step when the command began; null: none) folded into one (what): the plan's tools as they were
+   *  before the first, each record as it was before it was first changed (one the command made: gone again), the photos, route, roads and kept places of the first
+   *  that had them. */
+  function drwUndoFold(after, what) {
+    if (!drw) return; const proj = drw.project, k0 = after ? drwUndoStack.indexOf(after) + 1 : 0, I = []; for (let k = k0; k < drwUndoStack.length; k++) if (drwUndoStack[k].project === proj) I.push(k);
+    if (!I.length) return; if (I.length === 1) { if (what) drwUndoStack[I[0]].what = what; return; }
+    const S0 = I.map((k) => drwUndoStack[k]), U = { ...S0[0], what: what || S0[0].what }, seen = new Map();
+    for (const u of S0) for (const r of u.recs || []) if (!seen.has(String(r.id))) seen.set(String(r.id), r);
+    if (seen.size) U.recs = [...seen.values()]; else delete U.recs;
+    const ph = S0.flatMap((u) => u.ph || []); if (ph.length) U.ph = ph; else delete U.ph;
+    for (const k of ['route', 'roads', 'lk']) { const f = S0.find((u) => k in u && u[k] != null); if (f) U[k] = f[k]; }
+    for (let j = I.length - 1; j >= 1; j--) drwUndoStack.splice(I[j], 1); drwUndoStack[I[0]] = U; LOG.info('draw.cmd.fold', { n: I.length, what: U.what }); drwIcoRender();
+  }
+  /** The line can work on the Drawing now: the plan shown with its tools (the template plan), not in ✎ Edit route, the Drawing on top. */
+  const drwCmdOn = () => !!drw && !!drw.view && !$('drawing').hidden && stack[stack.length - 1] === 'drawing' && drwModeOn() && drwPlanOn();
+  /** A command waits for a click on the plan (the Drawing's own clicks are then the command's; a drag still pans, two fingers still zoom). */
+  const drwCmdWants = () => !!(drwCmd && drwCmd.wants());
+  /** Items selected for a command (ids of report.movable), shown as a tap selects them. */
+  function drwCmdSel(ids) {
+    if (!drw) return; const P = drw.ph; drw.mvSels = [...new Set((ids || []).filter((id) => P && P.mvIdx && P.mvIdx.has(id)))]; drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null;
+    const one = drw.mvSels.length === 1 ? mvById(drw.mvSels[0]) : null; drw.selPh = one && one.kind === 'photo' ? String(one.point) : null;
+    if (drw.mvSels.length) drwSelSay(); else { $('drawInfo').hidden = true; $('drawHint').hidden = !!S.drawHintOff; } drwTbRender(); drawDrawing();
+  }
+  /** An item's box now as a closed outline (plan metres). */
+  const drwCmdOut = (id) => { const m = mvById(id), i = mvIx(id); if (!m || i == null) return null; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = B[2] / 2 + 0.15, h = B[3] / 2 + 0.15;
+    return { pts: [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [B[0] + u * c - v * s, B[1] + u * s + v * c]), closed: true }; };
+  const drwCmdN = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const cmdM = (v) => String(Math.round(v * 100) / 100);
+  /** Its record, for an item that is a point's symbol (a pole, a site, a box, a NAP, a closure), else null. */
+  const DRW_SYMK = new Set(['pole', 'site', 'nap', 'closure']);
+  const drwCmdRec = (m) => { if (!m || isNote(m) || !DRW_SYMK.has(m.kind)) return null; const d = m.del && typeof m.del === 'object' && m.del.how === 'point' && m.del.point != null ? String(m.del.point) : null, pid = d || pidOf(m); if (pid == null) return null;
+    const p = points.find((q) => String(q.id) === String(pid)) || null;
+    if ((m.kind === 'nap' || m.kind === 'closure') && p && elemOf(p) === 'Pole' && !(m.kind === 'nap' ? p.nap || p.napId : p.closure || p.closureId)) { const el = m.kind === 'nap' ? 'NAP' : 'Closure', pin = (drw.items || []).find((x) => x.el === el && x.on && String(x.on.p.id) === String(pid)); if (pin) return pin.p; } // (a NAP or closure pin: drawn on its pole, the nearest within 30 m)
+    return p; };
+  /** Why a record is not copied ('' : it is: an element Add Pin places with no photo needed). */
+  function drwCopyWhy(r, m) {
+    const el = elemOf(r), nm = recName(r) || r.poleId || el;
+    if (m && (m.kind === 'nap' || m.kind === 'closure') && el === 'Pole') return `${m.kind === 'nap' ? 'The NAP' : 'The closure'} at ${nm} is in that pole's survey record: add one with Add Pin, or copy its label as a text`;
+    if (el === 'Closure' || el === 'NAP' || UG_BOXES.has(el) || JN[el]) return '';
+    if (el === 'Pole' && r.source === 'map' && /^(Proposed|New)$/.test(r.status || '')) return '';
+    if (el === 'Pole') return `${nm} is a surveyed pole (its photos and GPS are the survey): add a new one with Add Pin, or copy its label as a text`;
+    return `${nm} is a ${el === 'Site' ? (r.siteKind === 'OLT' ? 'OLT site' : 'tower site') : el} of the survey: add another with Add Pin`;
+  }
+  /** The next free number of a prefix in the project (its records' IDs, closure, NAP IDs), as Save gives one to a record saved without its ID. */
+  function drwNextNo(pre, proj) { const re = new RegExp(`^${pre}-(\\d+)$`); let n = 0; for (const p of points) { if (p.project !== proj) continue; for (const v of [p.poleId, p.closureId, p.napId, p.nap2Id]) { const x = re.exec(String(v || '').toUpperCase()); if (x) n = Math.max(n, +x[1]); } } return `${pre}-${String(n + 1).padStart(4, '0')}`; }
+  /** A new record copied from r, d (E, N metres) from where the Drawing shows r: its element, status, kind and sizes (its BOQ), its own new number; not its photos,
+   *  marks, remarks, GPS, the route, a riser, a pull-off's or cross-over's chosen poles (its poles: its record, or the route). */
+  function drwCopyRec(r, d, proj) {
+    const it = drwEdById(r.id); if (!it) return null; const at = drwAt(it), E = at[0] + d[0], N = at[1] + d[1], ll = C.utmInverse(E, N, drw.zone, !!drw.south), now = new Date().toISOString(), el = elemOf(r);
+    const b = JSON.parse(JSON.stringify(r.boq || {})); delete b.riser; delete b.p2p;
+    const id = JN[el] ? jnNextId(el, points.filter((p) => p.project === proj)) : drwNextNo(GEN_PRE[el] || 'X', proj);
+    const n = { id: uid(), project: proj, created: now, takenAt: now, source: 'map', poleId: id, poleType: el === 'Pole' ? r.poleType || '' : '', lat: +(+ll[0]).toFixed(7), lon: +(+ll[1]).toFixed(7), updated: now, by: byLine(),
+      element: el, status: r.status || '', details: [], boq: b, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [],
+      gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true, ...(r.color ? { color: r.color } : {}) };
+    if (r.closure && (el === 'Pole' || UG_BOXES.has(el))) { n.closure = true; n.closureId = drwNextNo('CL', proj); } // (its closure with it, a number of its own)
+    if (r.nap && el === 'Pole') { n.nap = true; n.napId = drwNextNo('NAP', proj); if (r.nap2) { n.nap2 = true; n.nap2Id = drwNextNo('NAP', proj).replace(/\d+$/, (x) => String(+x + 1).padStart(x.length, '0')); } }
+    if (!Object.keys(n.boq).length) delete n.boq;
+    return n;
+  }
+  /** COPY's first look at what is selected: what can be copied (ids), the rest said with why. */
+  function drwCopyPlan(ids) {
+    const L = ids.map(mvById).filter(Boolean), recs = new Map(), txt = [], notes = [], why = [];
+    for (const m of L) { const r = drwCmdRec(m); if (!r) continue; const w = drwCopyWhy(r, m); if (w) why.push(w); else recs.set(String(r.id), { r, m }); }
+    for (const m of L) {
+      if (DRW_SYMK.has(m.kind) && drwCmdRec(m)) continue;
+      if (isNote(m)) { if (noteNow(m)) notes.push(m); continue; }
+      const own = /^clo/.test(m.kind) ? drwCmdRec({ ...m, kind: 'closure' }) : /^nap/.test(m.kind) ? drwCmdRec({ ...m, kind: 'nap' }) : null, pid = own ? own.id : pidOf(m); if (pid != null && recs.has(String(pid))) continue; // (its labels come with the new one)
+      const lines = ((pmeta(drw.project).mvText || {})[m.id] || drwTextOf(m)).map((x) => (x == null ? '' : String(x))); if (canOf(m).text && lines.some((x) => x.trim())) txt.push({ m, lines }); else why.push(`${drwMvName(m)}: not a text nor an Add Pin element`);
+    }
+    return { recs: [...recs.values()], txt, notes, why, ids: [...recs.values()].map((x) => x.m.id).concat(txt.map((x) => x.m.id), notes.map((m) => m.id)) };
+  }
+  /** The height of an item's texts (its first), for a text copy as high as it is. */
+  const drwTxtH = (m) => { const T = drwOwnTexts(m); return T.length && T[0].m ? Math.hypot(T[0].m[2], T[0].m[3]) : 0; };
+  /** COPY: what is selected copied d (E, N metres) away (one placement: one Undo step; the command folds its placements into one). */
+  async function drwCmdCopy(ids, d) {
+    const K = drwCopyPlan(ids), proj = drw.project; if (!K.ids.length) return { say: K.why[0] || 'Nothing to copy' };
+    const lk = K.recs.length && tmHooks.locked ? tmHooks.locked() : ''; if (lk) return { say: lk };
+    const m0 = pmeta(proj), N = notesOf(m0).map((x) => ({ ...x })), add = []; let k = Date.now(); const nid = () => { while (N.some((x) => String(x.id) === `n${k}`) || add.some((x) => x.id === `n${k}`)) k++; return `n${k++}`; };
+    for (const m of K.notes) { const n = noteNow(m, m0); if (n) add.push({ ...JSON.parse(JSON.stringify(n)), id: nid(), at: [+(+n.at[0] + d[0]).toFixed(2), +(+n.at[1] + d[1]).toFixed(2)] }); }
+    const base = (() => { const q = drwMvs().find((x) => x.kind === 'details'); return q ? drwTxtH(q) : 0; })();
+    for (const { m, lines } of K.txt) {
+      const i = mvIx(m.id), B = drwMvBox(m, i), st = drwStyNow(m), n = { id: nid(), kind: 'text', at: [+(B[0] + d[0]).toFixed(2), +(B[1] + d[1]).toFixed(2)], lines }, a = drwAngNow(m), th = drwTxtH(m);
+      if (Math.abs(((a + 540) % 360) - 180) > 0.05) n.rot = +(((a + 540) % 360) - 180).toFixed(2);
+      const h = base > 0 && th > 0 ? Math.max(0.2, Math.min(5, th / base)) : +st.h || 1; if (Math.abs(h - 1) > 0.02) n.h = +h.toFixed(2);
+      if (+st.color > 0) n.color = +st.color; if (drwBoldNow(m)) n.bold = true; if (drwItalNow(m)) n.italic = true;
+      add.push(n);
+    }
+    const recs = K.recs.map(({ r }) => { const n = drwCopyRec(r, d, proj); if (n) points.push(n); return n; }).filter(Boolean); // (in points at once: the next one's number follows it)
+    drwUndoPush(recs.length ? (add.length ? 'copied (texts and elements)' : `copied (${drwCmdN(recs.length, 'element', 'elements')})`) : `copied (${drwCmdN(add.length, 'text', 'texts')})`, recs.length ? recs.map((r) => ({ id: r.id, gone: true, project: proj })) : null);
+    LOG.info('draw.cmd.copy', { texts: K.txt.length, notes: K.notes.length, recs: recs.length, why: K.why.length });
+    const nm = { ...m0, ...(add.length ? { drwNotes: [...N, ...add] } : {}) }; S.meta = S.meta || {}; S.meta[proj] = nm; persist();
+    const say = [K.txt.length ? `${drwCmdN(K.txt.length, 'label', 'labels')} copied as ${K.txt.length === 1 ? 'a text' : 'texts'} of yours` : '', K.notes.length ? drwCmdN(K.notes.length, 'text of yours copied', 'texts of yours copied') : '',
+      recs.length ? `${recs.map((r) => `${r.poleId} (a new ${String(elemOf(r)).toLowerCase()})`).join(', ')}: ${recs.length === 1 ? 'a record' : 'records'} of the survey, counted in the BOQ as any pin added` : ''].filter(Boolean).join('; ');
+    if (recs.length) { for (const r of recs) { try { await dbPut('points', r); } catch (e) { points.splice(points.indexOf(r), 1); toast('Could not save: try again', 3500); return null; } } changedAfterApproval(proj, 'record'); try { renderPoles(); } catch (e) { /* not ready */ } drwRecsShow(); }
+    else drwKeep(nm);
+    return { say: `${say}${K.why.length ? `. Not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''} (↶ undoes)` };
+  }
+  /** MOVE: what is selected moved d (E, N metres), as a drag let go there (a pole's or a site's record moves with it, as when dragged). */
+  async function drwCmdMove(ids, d, quiet) {
+    const L = ids.map(mvById).filter((m) => m && canOf(m).move !== false); if (!L.length) return { say: 'Nothing selected can be moved' };
+    drwNudgeEnd(); drw.mvDrag = null; const sc = drw.view.sc, dx = d[0] * sc, dy = -d[1] * sc;
+    if (L.length === 1 && L[0].kind === 'photo') drwPhDrop(String(L[0].point), dx, dy); else await drwMvDrop(L[0].id, dx, dy, { grp: L.map((m) => m.id) });
+    return quiet ? null : { say: `${L.length === 1 ? drwMvName(L[0]) : drwCmdN(L.length, 'item', 'items')} moved ${cmdM(Math.hypot(d[0], d[1]))} m (↶ undoes)` };
+  }
+  /** ROTATE and SCALE about a base point: each plan item's middle swung round it (f: 1) or taken from it (f: the factor), as a drag would move it; a pole's or a site's
+   *  place is its record's and stays. */
+  async function drwCmdAbout(ids, base, deg, f) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); let n = 0;
+    for (const id of ids) { const m = mvById(id), i = mvIx(id); if (!m || i == null || canOf(m).move === false || m.kind === 'pole' || m.kind === 'site') continue;
+      const B = drwMvBox(m, i), x = (B[0] - base[0]) * f, y = (B[1] - base[1]) * f, nx = base[0] + x * c - y * s, ny = base[1] + x * s + y * c; if (Math.hypot(nx - B[0], ny - B[1]) < 0.01) continue;
+      await drwCmdMove([id], [nx - B[0], ny - B[1]], true); n++; }
+    return n;
+  }
+  async function drwCmdTurn(ids, deg, base) {
+    const all = drw.tbAll; drw.tbAll = false; let sw = 0;
+    try { if (base) sw = await drwCmdAbout(ids, base, deg, 1); const L = ids.map(mvById).filter(Boolean), T = L.filter((m) => canOf(m).rotate); if (T.length) drwRotSet(T, (m) => drwAngNow(m) + deg, `turned ${deg > 0 ? '+' : ''}${cmdM(deg)}°`);
+      drwCmdSel(ids); return { say: `${T.length || sw ? `${drwCmdN(T.length, 'item', 'items')} turned ${cmdM(deg)}°${sw ? `, ${sw} swung round the base point` : ''}` : 'Nothing selected can be turned'}${L.length > T.length && T.length ? ` (${L.length - T.length} cannot turn)` : ''}` };
+    } finally { drw.tbAll = all; }
+  }
+  async function drwCmdSize(ids, f, base) {
+    const all = drw.tbAll; drw.tbAll = false; let sw = 0, n = 0, held = 0;
+    try { if (base) sw = await drwCmdAbout(ids, base, 0, f);
+      for (const id of ids) { const m = mvById(id), Z = m && drwSzOf(m); if (!Z) continue; let v = Z.v * f; if (v < Z.lo || v > Z.hi) { v = Math.max(Z.lo, Math.min(Z.hi, v)); held++; } v = Z.f === 'size' ? +v.toFixed(1) : +v.toFixed(2); if (Math.abs(v - Z.v) < 1e-3) continue; drwSizeSet(m, v); n++; }
+      drwCmdSel(ids); return { say: n || sw ? `${drwCmdN(n, 'item', 'items')} sized ×${cmdM(f)}${held ? ` (${held} held to the sizes the plan takes: 50% to 300%)` : ''}${sw ? `, ${sw} moved from the base point` : ''}` : 'Nothing selected has a size to change' };
+    } finally { drw.tbAll = all; }
+  }
+  /** ERASE: each as the bar's Delete does it (a note, a field of its record, a point: asked first; left off the plan); what Delete does not take: hidden. */
+  async function drwCmdErase(ids) {
+    const L = ids.map(mvById).filter(Boolean), D = L.filter((m) => !!delOf(m)), H2 = L.filter((m) => !delOf(m) && canHide(m)); if (!D.length && !H2.length) return { say: 'Nothing selected can be erased' };
+    if (D.length) await drwDelete(D); const h = H2.map((m) => mvById(m.id)).filter(Boolean); if (h.length) drwHideSet(h, true); return null;
+  }
+  /** MATCHPROP: the source's style (text size, bold, italic, format, colour, symbol size, line weight) onto each destination that takes it; one Undo step. */
+  function drwCmdMatch(srcId, ids) {
+    const s = mvById(srcId), T = ids.map(mvById).filter((m) => m && m.id !== srcId); if (!s) return { say: 'No source' }; if (!T.length) return { say: 'Nothing to match' };
+    const sty = drwStyNow(s), proj = drw.project, m0 = pmeta(proj), St = { ...(m0.mvStyle || {}) }; let NT = null, n = 0;
+    const TXT = ['h', 'bold', 'italic', ...FMT_KEYS.filter((k) => k !== 'color' && k !== 'h' && k !== 'bold' && k !== 'italic')], put = (o, k) => { if (sty[k] != null) o[k] = sty[k]; else delete o[k]; };
+    for (const m of T) {
+      if (isNote(m)) { NT = NT || notesOf(m0).map((x) => ({ ...x })); const x = NT.find((q) => `note:${q.id}` === m.id); if (!x || x.kind === 'photo') continue; const js = JSON.stringify(x); for (const k of ['h', 'bold', 'italic', 'color']) put(x, k); if (JSON.stringify(x) !== js) n++; continue; }
+      const C2 = canOf(m), o = { ...(St[m.id] || {}) }, js = JSON.stringify(o);
+      if (C2.text) TXT.forEach((k) => put(o, k)); if (C2.color) put(o, 'color'); if (C2.scale) put(o, 'scale'); if (C2.lw) put(o, 'lw');
+      if (JSON.stringify(o) !== js) { n++; if (Object.keys(o).length) St[m.id] = o; else delete St[m.id]; }
+    }
+    if (!n) return { say: 'Nothing changed: they already look like it' };
+    drwUndoPush('properties matched'); LOG.info('draw.cmd.match', { n }); drwKeep({ ...m0, mvStyle: St, ...(NT ? { drwNotes: NT } : {}) }); return { say: `${drwCmdN(n, 'item', 'items')} now look like ${drwMvName(s)} (↶ undoes)` };
+  }
+  /** SELECTSIMILAR: every item of the plan of the kinds selected (those left off the plan only with Show hidden). */
+  function drwCmdSimilar(ids) {
+    const K = new Set(ids.map(mvById).filter(Boolean).map((m) => m.kind)), HM = pmeta(drw.project).mvHide || {}, L = drwMvs().filter((m) => K.has(m.kind) && !(HM[m.id] && !drw.showHid) && !(m.hidden && !HM[m.id]) && !(isNote(m) && !noteNow(m))).map((m) => m.id);
+    drwCmdSel(L); return { say: `${L.length} selected: ${[...K].map((k) => (MV_NOUN[k] || ['item', 'items'])[1]).join(', ')}` };
+  }
+  /** ZOOM: k 'e' (the whole drawing, as Fit), 'in', 'out', 'f' (a factor a), 'w' (a window: corners a, b), 's' (what is selected: ids a). */
+  function drwCmdZoom(k, a, b) {
+    const cv = $('drawCanvas'), v = drw.view, box = (P) => { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+    if (k === 'e') fitDrawing(); else if (k === 'in' || k === 'out') v.sc *= k === 'in' ? 1.25 : 0.8; else if (k === 'f') v.sc *= +a > 0 ? +a : 1;
+    else { const B = k === 'w' ? box([a, b]) : box(a.map(drwCmdOut).filter(Boolean).flatMap((o) => o.pts)); if (!B.every(Number.isFinite)) return { say: 'Nothing to zoom to' }; const w = Math.max(1, B[2] - B[0]), h = Math.max(1, B[3] - B[1]); drw.view = { ...v, cx: (B[0] + B[2]) / 2, cy: (B[1] + B[3]) / 2, sc: Math.min(cv.width / (w * 1.15), cv.height / (h * 1.15)) }; }
+    drawDrawing(); return null;
+  }
+  /** The Drawing's part of the command line: what it shows, picks and does. */
+  function drwCmdAttach() {
+    if (!window.GeCmd || drwCmd) return;
+    const keep = (k) => (k === 'e' && !drwEditing()) || (k === 'v' && drwEditing()); // (7.14's E: Edit, V: View)
+    drwCmd = window.GeCmd.attach({
+      name: 'drawing', bar: $('drawWrap'), ov: $('drawWrap'), on: drwCmdOn, keep, alive: () => !!drw && !$('drawing').hidden && stack[stack.length - 1] === 'drawing' && !drwEd, // (a plan being made again after a record changed: the command goes on) phone: () => !!(window.matchMedia && window.matchMedia('(max-width: 699px), (hover: none) and (pointer: coarse)').matches),
+      keyOk: (e, how) => { const t = e.target; if (typingIn(t) || !$('askBox').hidden || boxOpen() || !$('drawTxtBox').hidden || !$('drawCtx').hidden || !$('drawGuide').hidden) return false;
+        if (t && t.closest && t.closest('#drawChgBox, #drawWhatBox, #drawIcoPop, #drawMapMenu, #drawCefMenu, .gecmd-sheet')) return false;
+        if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=menuitem]'));
+        return true; },
+      toWorld: (x, y) => drwEN({ clientX: x, clientY: y }), toScreen: (p) => { const q = drwPx(p), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + q[0] / d, r.top + q[1] / d]; },
+      sel: () => drwSels(), selSet: (ids) => drwCmdSel(ids), selDraw: true, has: (id) => !!mvById(id),
+      pick: (p, e) => { let ev = e; if (!ev || ev.clientX == null) { const q = drwPx(p), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; ev = { clientX: r.left + q[0] / d, clientY: r.top + q[1] / d, pointerType: 'mouse' }; } for (const c of drwCands(ev)) if (c.id) return c.id; return null; },
+      all: () => { const HM = pmeta(drw.project).mvHide || {}; return drwMvs().filter((m) => !(HM[m.id] && !drw.showHid) && !(m.hidden && !HM[m.id]) && !(isNote(m) && !noteNow(m))).map((m) => m.id); },
+      outline: drwCmdOut,
+      edit: () => { drwCtxClose(); if (!drwEditing()) drwModeSet('edit', 'cmd'); if (drw && drw.add) drwAddEnd(); return drwEditing(); },
+      mark: () => (drwUndoStack.length ? drwUndoStack[drwUndoStack.length - 1] : null), merge: (mk, name) => drwUndoFold(mk, `${String(name).toLowerCase()} (command)`),
+      say: (t) => toast(t, 4500), log: (w, o) => LOG.info(`draw.${w}`, o || {}),
+      words: { COPY: 'Copy: a label as a text of yours, an Add Pin element as a new one', ERASE: 'Erase: as Delete (the plan only, or its record)', HIDE: 'Hide: leave off the plan', RESET: 'Back to automatic', ID: 'ID point: its E / N and latitude, longitude' },
+      ops: {
+        copyCheck: (ids) => { const K = drwCopyPlan(ids); return { ids: K.ids, say: K.ids.length ? `${drwCmdN(K.ids.length, 'item', 'items')} to copy${K.why.length ? `; not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''}` : `Not copied: ${K.why[0] || 'nothing selected'}` }; },
+        copy: drwCmdCopy, move: (ids, d) => drwCmdMove(ids, d), rotate: drwCmdTurn, scale: drwCmdSize, erase: drwCmdErase,
+        hide: (ids) => { const L = ids.map(mvById).filter((m) => m && canHide(m)); if (!L.length) return { say: 'Nothing selected can be hidden' }; drwHideSet(L, true); return null; },
+        show: (ids) => { const HM = pmeta(drw.project).mvHide || {}; if (!Object.keys(HM).length) return { say: 'Nothing is hidden' }; if (ids) { const L = ids.map(mvById).filter((m) => m && HM[m.id]); if (!L.length) return { say: 'None of these is hidden' }; drwHideSet(L, false); return null; } drwUnhide(); return { say: 'Everything hidden is shown again (↶ undoes)' }; },
+        text: (at) => new Promise((res) => { const p = at.map((v) => +(+v).toFixed(2)); drwTxtOpen({ title: 'Add text', sub: 'One line per line, its format over it. It goes where you clicked; drag it to move it, the toolbar turns, sizes and colours it.', lines: [], need: true, ok: 'Add', fmt: { m: null }, onSave: (L, F) => { drwNoteAdd({ kind: 'text', at: p, lines: L, ...noteFmt(F, true) }); res(null); }, onCancel: () => res({ say: 'No text added' }) }); }),
+        color: (ids, v) => { const L = ids.map(mvById).filter((m) => m && canOf(m).color); if (!L.length) return { say: 'Nothing selected takes a colour' }; const all = drw.tbAll; drw.tbAll = false; try { drwStyleSet(L, 'color', String(v)); } finally { drw.tbAll = all; } return null; },
+        order: (ids, op) => { const L = ids.map(mvById).filter(Boolean); if (L.length) drwOrderSet(L, op); return null; },
+        match: drwCmdMatch, similar: drwCmdSimilar,
+        reset: (ids) => { if (!ids) { drwChgAllBack(); return null; } const L = ids.map(mvById).filter((m) => m && drwHandOf(m)); if (!L.length) return { say: 'Nothing selected was changed by hand' }; drwMvAuto(null, L.map((m) => m.id)); return null; },
+        undo: () => drwUndo(), redo: () => drwRedo(),
+        zoom: drwCmdZoom, pan: (d) => { drw.view.cx -= d[0]; drw.view.cy -= d[1]; drawDrawing(); return null; },
+        regen: () => { if (typeof drwUpdateNow === 'function') return drwUpdateNow(); $('drawRegen').click(); return { say: 'Making the plan preview again' }; }, // ((beta 7.22, automatic) Update now, when the Drawing has it)
+        autoNow: () => (typeof drwAutoOn === 'function' ? !!drwAutoOn() : null),
+        auto: (on) => { if (typeof drwAutoSet === 'function') return drwAutoSet(!!on); return { say: 'Automatic On / Off: not in this version of the Drawing' }; }, // ((beta 7.22, automatic) its switch, when the Drawing has it)
+        rearrange: () => { if (!drwLockOn()) return { say: 'Nothing to re-arrange yet: the plan keeps its places from your first edit' }; return drwRearrange(); },
+        exportPlan: () => { openPlanExport(); return null; }, planStyle: () => { openStyle(); return null; },
+        idSay: (p) => { const ll = C.utmInverse(p[0], p[1], drw.zone, !!drw.south); return `E = ${cmdM(p[0])} m, N = ${cmdM(p[1])} m (UTM ${drw.zone}${drw.south ? 'S' : 'N'}); ${(+ll[0]).toFixed(6)}°, ${(+ll[1]).toFixed(6)}°`; },
+      },
+      more: [{ name: 'EDIT', alias: ['ED'], words: 'Edit: select and change the plan', group: 'Look', run: () => { drwModeSet('edit', 'cmd'); } },
+        { name: 'VIEW', alias: ['VI'], words: 'View: nothing on the plan moves', group: 'Look', run: () => { drwModeSet('view', 'cmd'); } }],
+    });
+    $('drawCmd').addEventListener('click', () => { if (drwCmd) drwCmd.list(); });
+  }
+  drwCmdAttach();
   /* (beta 7.14, View / Edit) The owner: "add view and edit button on drawing. The user need to click edit mode before going to select and do some editing. This is so
      that the user cannot accidentally move or edit the element while dragging." The switch View | Edit heads the row of the Drawing's tools (Edit took Select's place).
      The Drawing opens in View, every time (another project, another visit; drawn anew in the same visit, as after a record changed, it stays as it was): a drag pans,
@@ -3906,10 +4957,52 @@
     if (m === 'edit' && drw.mode !== 'edit' && !permGate('edit', why || 'button')) { drwIcoRender(); return; } // (beta 7.16, Permissions) Edit (the switch, E, the right-click menu's Edit this, a test's hook)
     if (drw.mode === m) { if (m === 'edit' && drw.add) drwAddEnd(); drwIcoRender(); return; } // (Edit pressed again while adding a text or a photo: back to selecting, as Select did)
     drw.mode = m; LOG.info('draw.mode', { mode: m, why: why || 'button' });
-    if (m === 'view') { drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; }
+    if (m === 'edit' && !S.drwGuideOff && !drw.guideSaid && (why || 'button') === 'button') { drw.guideSaid = true; drwGuideOpen(0, 'edit'); } // ((beta 7.21, editing aids) the first time: how to edit the plan, in three steps
+    if (m === 'view') { if (drwCmd && drwCmd.busy()) drwCmd.cancel(); drwNudgeEnd(); drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
     else drwModeSay(null);
     drwIcoRender(); drwPlanUi(); drwPhHint(); drwTbRender(); drawDrawing();
   }
+  /* (beta 7.21, editing aids) The owner: "make it more dynamic and intuitive editing like a professional way.. helping non technical people understand it even better".
+     The first time Edit is turned on (on this phone or computer), a guide of three steps over the screen (DRW_GUIDE, a picture each): select; drag, size by a corner,
+     turn by the round handle; Undo and the list of changes. Next / Back (the arrow keys too), Got it at the end (seen: not shown again), Don't show again at any step
+     (S.drwGuideOff), ✕ or Esc (shown again the next time Edit is turned on, on another visit). On the switch's Edit (the way a person new to it turns it on; not E, the
+     right-click menu's Edit this, ✎ Edit route or a test's hook, which go straight to work); the Tutorial's Drawing topic opens it again (Show the guide). */
+  const GPIC = (b) => `<svg viewBox="0 0 300 132" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, sans-serif">${b}</svg>`;
+  const GBOX = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#fff" stroke-width="4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#1c7ed6" stroke-width="1.8"/>${[[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([a, b]) => `<rect x="${a - 4.5}" y="${b - 4.5}" width="9" height="9" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/>`).join('')}`;
+  const GLBL = (x, y) => `<text x="${x}" y="${y}" font-weight="700" font-size="13" fill="#111">CC-9003</text><text x="${x}" y="${y + 15}" font-size="11" fill="#111">CA 8-10</text>`;
+  const GPOLE = '<path d="M14 108H286" stroke="#e03131" stroke-width="2" stroke-dasharray="9 6"/><circle cx="74" cy="108" r="6" fill="#fbfbf8" stroke="#111" stroke-width="1.6"/><path d="M68 108h12M74 102v12" stroke="#111" stroke-width="1.4"/><circle cx="226" cy="108" r="6" fill="#fbfbf8" stroke="#111" stroke-width="1.6"/><path d="M220 108h12M226 102v12" stroke="#111" stroke-width="1.4"/>';
+  const DRW_GUIDE = [
+    { t: 'Tap to select', x: 'Tap anything on the plan (a label, a number, a pole, a photo) to select it. A blue box goes round it, and the bar names it with its main tools; More ▾ has the rest.',
+      pic: GPIC(`${GPOLE}${GLBL(96, 56)}${GBOX(90, 40, 74, 38)}<circle cx="140" cy="62" r="15" fill="#1c7ed6" opacity=".18"/><path d="M136 56l13 8.5-5.6 1.4 3.1 6.4-2.5 1.2-3.1-6.4-4.9 4z" fill="#132033" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><path d="M90 30h-4M168 30h4" stroke="none"/>`) },
+    { t: 'Drag it, size it, turn it', x: 'Drag it to move it: a pink line shows when it lines up with what is near (rest a moment and it snaps to it; Alt on a computer drags it free). Pull a corner to make it bigger or smaller. Turn it with the round handle above it: it stops at level, upright and 45°.',
+      pic: GPIC(`${GPOLE}<rect x="36" y="30" width="62" height="32" fill="none" stroke="#868e96" stroke-width="1.2" stroke-dasharray="4 3"/><path d="M102 50h34m-6-5 6 5-6 5" fill="none" stroke="#1c7ed6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M146 22V96" stroke="#e64980" stroke-width="1.3"/>${GLBL(152, 54)}${GBOX(146, 38, 74, 38)}<path d="M226 82l10 10m0-7v7h-7" fill="none" stroke="#1c7ed6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M183 38V24" stroke="#1c7ed6" stroke-width="1.6"/><circle cx="183" cy="16" r="9" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/><path d="M187.4 14.2a4.6 4.6 0 1 0 .3 3.6" fill="none" stroke="#1c7ed6" stroke-width="1.6" stroke-linecap="round"/><path d="M188.5 10.8v3.6h-3.6" fill="none" stroke="#1c7ed6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="200" y="20" font-size="11" font-weight="700" fill="#1c7ed6">45°</text>`) },
+    { t: 'Undo, and your changes', x: '↶ Undo takes back the last change, one step at a time (Ctrl + Z on a computer). The chip at the top lists every change you made, in plain words: tap one to see it, or put it back to automatic.',
+      pic: GPIC(`<rect x="34" y="34" width="74" height="64" rx="14" fill="#fff" stroke="#d2d9e4" stroke-width="1.5"/><path d="M56 60h20a11 11 0 0 1 0 22H65M56 60l8-8M56 60l8 8" fill="none" stroke="#132033" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><text x="71" y="94" font-size="11" font-weight="700" fill="#132033" text-anchor="middle">Undo</text><rect x="128" y="48" width="146" height="34" rx="17" fill="#fff" stroke="#1c7ed6" stroke-width="1.8"/><path d="M146 57v16M138 65h16M146 57l-2.6 2.6M146 57l2.6 2.6M146 73l-2.6-2.6M146 73l2.6-2.6M138 65l2.6-2.6M138 65l2.6 2.6M154 65l-2.6-2.6M154 65l-2.6 2.6" fill="none" stroke="#0b3d70" stroke-width="1.5" stroke-linecap="round"/><text x="162" y="70" font-size="13" font-weight="700" fill="#0b3d70">2 moved · 3 changed</text>`) },
+  ];
+  let drwGuideK = 0, drwGuideFrom = null;
+  /** The guide opened at step k (from: what opened it, for the log: edit, tutorial). */
+  function drwGuideOpen(k, from) {
+    const B = $('drawGuide'); if (!B) return; drwGuideK = Math.max(0, Math.min(DRW_GUIDE.length - 1, k || 0)); drwGuideFrom = from || 'edit'; drwCtxClose();
+    B.hidden = false; drwGuideRender(); LOG.info('draw.guide', { from: drwGuideFrom }); const n = B.querySelector('[data-g="next"]'); if (n) n.focus({ preventScroll: true });
+  }
+  /** Its step shown: the picture, "1 of 3", the words, the dots, Back while not the first, Got it on the last. */
+  function drwGuideRender() {
+    const G = DRW_GUIDE[drwGuideK], n = DRW_GUIDE.length; $('drawGuidePic').innerHTML = G.pic; $('drawGuideN').textContent = `${drwGuideK + 1} of ${n}`; $('drawGuideT').textContent = G.t; $('drawGuideX').textContent = G.x;
+    $('drawGuideDots').innerHTML = DRW_GUIDE.map((x, k) => `<i${k === drwGuideK ? ' class="on"' : ''}></i>`).join('');
+    const B = $('drawGuide'), bk = B.querySelector('[data-g="back"]'), nx = B.querySelector('[data-g="next"]'); bk.hidden = drwGuideK === 0; nx.textContent = drwGuideK === n - 1 ? 'Got it' : 'Next';
+    if (!B.contains(document.activeElement) || document.activeElement.hidden) nx.focus({ preventScroll: true }); // (the keys stay with it when Back goes)
+  }
+  /** The guide put away (how: done, off, close): done (Got it) or off (Don't show again): not shown by itself again. */
+  function drwGuideClose(how) {
+    const B = $('drawGuide'); if (!B || B.hidden) return false; B.hidden = true; $('drawGuidePic').innerHTML = '';
+    if (how === 'done' || how === 'off') { S.drwGuideOff = true; persist(); } LOG.info('draw.guide.end', { how, step: drwGuideK + 1, from: drwGuideFrom }); return true;
+  }
+  $('drawGuide').addEventListener('click', (e) => { const b = e.target.closest('button[data-g]'); if (!b) { if (e.target === $('drawGuide')) drwGuideClose('close'); return; } e.preventDefault(); const g = b.dataset.g;
+    if (g === 'close') drwGuideClose('close'); else if (g === 'off') drwGuideClose('off'); else if (g === 'back') { drwGuideK = Math.max(0, drwGuideK - 1); drwGuideRender(); }
+    else if (g === 'next') { if (drwGuideK >= DRW_GUIDE.length - 1) drwGuideClose('done'); else { drwGuideK++; drwGuideRender(); } } });
+  document.addEventListener('keydown', (e) => { // (while it is open: Esc puts it away; ← →: Back, Next; before the plan's keys)
+    if ($('drawGuide').hidden) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drwGuideClose('close'); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); drwGuideK = Math.max(0, Math.min(DRW_GUIDE.length - 1, drwGuideK + (e.key === 'ArrowRight' ? 1 : -1))); drwGuideRender(); } }, true);
   /** Said by the switch, a moment, once a visit (Edit nudged with it); null: put away now. */
   function drwModeSay(t) {
     const P = $('drawModeSay'), E = $('drawModeEdit'); if (!P) return; clearTimeout(drwModeSayT);
@@ -3961,7 +5054,7 @@
     for (const pid of Object.keys(mvOk(m.numPin, isEN))) row(`num:${pid}`).did.add('moved');
     for (const [pid, v] of Object.entries(mvOk(m.lblPin, isEN))) { const id = `lbl:${pid}`, t = T[id], r = row(id); if (!(Array.isArray(t) && near(t, v))) r.did.add('moved'); if (t && v.length > 2 && v[2] != null) r.did.add('turned'); } // (turned where the plan put it: turned, not moved)
     for (const [k, v] of Object.entries(mvOk(m.cabPin, (x) => isObj(x) && isEN(x.at)))) { const id = `cab:${k}`, t = T[id], r = row(id); if (!(Array.isArray(t) && near(t, v.at))) r.did.add('moved'); if (t && v.rot != null) r.did.add('turned'); }
-    for (const [id, t] of Object.entries(mvOk(m.mvPin, isObj))) { const r = row(id); if (Array.isArray(t.at) || t.along != null || t.tip != null) r.did.add('moved'); if (t.rot != null) r.did.add('turned'); } // (placed, slid along its cable, its arrow's tip; turned)
+    for (const [id, t] of Object.entries(mvOk(m.mvPin, isObj))) { const r = row(id); if (Array.isArray(t.at) || t.along != null || t.tip != null || Array.isArray(t.from) || Array.isArray(t.to) || t.bend != null) r.did.add('moved'); if (t.rot != null) r.did.add('turned'); } // (placed, slid along its cable, its arrow's tip; turned) ((beta 7.25) a tower's arrow: its tail, tip or bend)
     for (const pid of Object.keys(mvOk(m.poleAt, isEN))) row(`${ptNoun(pid)}:${pid}`).did.add('moved');
     for (const id of Object.keys(mvOk(m.mvStyle, (v) => isObj(v) && Object.keys(v).length))) row(id).did.add('style');
     for (const id of Object.keys(mvOk(m.mvText, Array.isArray))) row(id).did.add('text');
@@ -3994,7 +5087,7 @@
   /** The chip (pl: the plan shown): in Edit, how many moved and changed. */
   function drwChgRender(pl) {
     const ch = $('drawChg'); if (!ch || !drw) return; const on = !!pl && drwEditing() && drwModeOn(); if (ch.hidden !== !on) ch.hidden = !on; if (!on) { drwChgOpen(false); return; }
-    const C = drwChgCount(drw.project), say = `Changed by hand on this plan: ${C.moved} moved, ${C.all} changed in all${C.all ? ' (the list: Show, Put back)' : ''}`;
+    const C = drwChgCount(drw.project), say = `Changed by hand on this plan: ${C.moved} moved, ${C.all} changed in all${C.all ? ' (the list of changes: show each, back to automatic)' : ''}`;
     $('drawChgN').textContent = String(C.moved); $('drawChgT').textContent = `moved · ${C.all} changed`; if (ch.title !== say) { ch.title = say; ch.setAttribute('aria-label', say); } ch.classList.toggle('none', !C.all);
     if (!$('drawChgBox').hidden) drwChgList();
   }
@@ -4005,16 +5098,29 @@
     if (!drw || !drwEditing()) return false; drwCtxClose(); drwIcoPop(null); drwTbPal(false); B.hidden = false; ch.setAttribute('aria-expanded', 'true'); drwChgList();
     LOG.info('draw.chg.list', { n: drwChgRows(drw.project).length }); const f = B.querySelector('.chgl button:not([disabled]), .chgf button, button'); if (f) f.focus({ preventScroll: true }); return true;
   }
+  /* (beta 7.21, editing aids) The chip's list, "Changes on this plan": its rows grouped in plain words (Moved, Turned, Resized, Colour and style, Text changed, Hidden,
+     Drawn over or under, Added by you, Changed in its record), each element once (in the first group it is in; what else was done said under its name); a row tapped
+     selects its element and shows it (as Show did); Back to automatic on each (one Undo step; a text or photo of yours: Remove), All back to automatic at its foot
+     (asked first). The foot keeps a place for what re-arranges the plan (drwChgSlotHtml: the layout lock's Re-arrange automatically, beta 7.21 fast edits). */
+  const CHG_GRP = [['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and style'], ['text', 'Text changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under'], ['added', 'Added by you'], ['rec', 'Changed in its record']];
+  /** The group a row goes in (m: the project's pmeta): its first change, a style split into its size (h, scale) and the rest. */
+  const drwChgGrp = (r, m) => { const sty = r.did.has('style') ? (r.of ? (m.mvKind || {})[r.of] : (m.mvStyle || {})[r.id]) || {} : {}, sz = 'h' in sty || 'scale' in sty;
+    if (r.did.has('moved') || r.rec.has('moved')) return 'moved'; if (r.did.has('turned')) return 'turned'; if (r.did.has('style')) return sz ? 'size' : 'style'; if (r.did.has('text') || r.rec.has('text')) return 'text';
+    if (r.did.has('hide')) return 'hide'; if (r.did.has('order')) return 'order'; if (r.did.has('added')) return 'added'; return 'rec'; };
+  /** What the foot of the list offers besides All back to automatic (a place kept for the layout lock's Re-arrange automatically: its buttons' HTML, data-c of its own). */
+  const drwChgSlotHtml = () => drwLockOn() ? `<button type="button" data-c="rearrange" title="Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)" aria-label="Re-arrange automatically">Re-arrange automatically</button>` : ''; // (beta 7.21, fast edits) the layout lock's Re-arrange automatically, in the slot the editing aids keep for it
   /** Its rows, as the plan's edits are now. */
   function drwChgList() {
-    const B = $('drawChgBox'); if (!B || B.hidden || !drw) return; const C = drwChgCount(drw.project), back = C.rows.some((r) => r.did.size && !r.note);
-    const btn = (c, id, t, lab, dis) => `<button type="button" data-c="${c}"${id ? ` data-id="${hEsc(id)}"` : ''} title="${hEsc(lab)}" aria-label="${hEsc(lab)}"${dis ? ' disabled' : ''}>${t}</button>`;
-    const rowH = (r) => { const nm = drwChgName(r), sh = r.of ? drwMvs().some((m) => m.kind === r.of && !m.hidden) : !!mvById(r.id);
-      return `<div class="chgr" data-id="${hEsc(r.id)}"><span><b>${hEsc(nm)}</b><small>${hEsc(drwChgWhat(r))}</small></span>${btn('show', r.id, 'Show', `Show ${nm}: selected, in view`, !sh)}${r.note ? btn('back', r.id, 'Remove', `Remove ${nm} (↶ Undo brings it back)`) : r.did.size ? btn('back', r.id, 'Put back', `Put back ${nm}: where and as the plan puts it (↶ Undo takes it back)`) : ''}</div>`; };
-    B.innerHTML = `<div class="chgh"><b id="drawChgH">Changed by hand</b><small>${C.moved} moved · ${C.all} changed</small><button type="button" data-c="close" aria-label="Close the list (Esc)" title="Close (Esc)">×</button></div>`
-      + (C.rows.length ? `<div class="chgl">${C.rows.map(rowH).join('')}</div>` : '<p class="none">Nothing changed by hand on this plan yet: what you move, turn, size, style, edit, leave off or add on it is listed here.</p>')
-      + (back ? `<div class="chgf">${btn('all', null, 'Put all back', 'Put all back: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)')}</div>` : '')
-      + (C.rows.some((r) => r.rec.size) ? '<p class="hint">In the record: the Drawing changed its record; ↶ Undo takes it back (while the app is open), Put back leaves it.</p>' : '');
+    const B = $('drawChgBox'); if (!B || B.hidden || !drw) return; const C = drwChgCount(drw.project), back = C.rows.some((r) => r.did.size && !r.note), m = pmeta(drw.project);
+    const btn = (c, id, t, lab, dis, cls) => `<button type="button"${cls ? ` class="${cls}"` : ''} data-c="${c}"${id ? ` data-id="${hEsc(id)}"` : ''} title="${hEsc(lab)}" aria-label="${hEsc(lab)}"${dis ? ' disabled' : ''}>${t}</button>`;
+    const rowH = (r) => { const nm = drwChgName(r), sh = r.of ? drwMvs().some((q) => q.kind === r.of && !q.hidden) : !!mvById(r.id), what = drwChgWhat(r);
+      return `<div class="chgr" data-id="${hEsc(r.id)}"><button type="button" class="chgn" data-c="show" data-id="${hEsc(r.id)}" title="${hEsc(sh ? `Show ${nm}: selected, in view` : `${nm}: not on the plan shown`)}"${sh ? '' : ' disabled'}><b>${hEsc(nm)}</b><small>${hEsc(what)}</small></button>${r.note ? btn('back', r.id, 'Remove', `Remove ${nm} (↶ Undo brings it back)`) : r.did.size ? btn('back', r.id, 'Back to automatic', `Back to automatic: ${nm} where and as the plan puts it (↶ Undo takes it back)`) : ''}</div>`; };
+    const G = new Map(CHG_GRP.map(([k]) => [k, []])); for (const r of C.rows) G.get(drwChgGrp(r, m)).push(r);
+    const groups = CHG_GRP.filter(([k]) => G.get(k).length).map(([k, t]) => `<div class="chgg" data-g="${k}" role="group" aria-label="${hEsc(t)}"><h4>${hEsc(t)} <span>${G.get(k).length}</span></h4>${G.get(k).map(rowH).join('')}</div>`).join('');
+    B.innerHTML = `<div class="chgh"><b id="drawChgH">Changes on this plan</b><small>${C.moved} moved · ${C.all} changed</small><button type="button" data-c="close" aria-label="Close the list (Esc)" title="Close (Esc)">×</button></div>`
+      + (C.rows.length ? `<div class="chgl">${groups}</div>` : '<p class="none">Nothing changed on this plan yet: what you move, turn, size, colour, edit, hide or add on it is listed here.</p>')
+      + `<div class="chgf">${back ? btn('all', null, 'All back to automatic', 'All back to automatic: every element changed by hand where and as the plan puts it (asked first; your own texts and photos stay)') : ''}<span class="chgslot" data-slot="rearrange">${drwChgSlotHtml()}</span></div>`
+      + (C.rows.some((r) => r.rec.size) ? '<p class="hint">Changed in its record: the Drawing changed its record; ↶ Undo takes it back (while the app is open), Back to automatic leaves it.</p>' : '');
   }
   /** Show: the element selected and brought into view (All like it: every one of its kind on the plan, the style for all of them). */
   function drwChgShow(id) {
@@ -4049,22 +5155,26 @@
   /** Put all back: asked first (what stays: your own texts and photos, the changes in records); then every plan-only change undone, one Undo step. */
   async function drwChgAllBack() {
     if (!drw) return; const proj = drw.project, R = drwChgRows(proj), n = R.filter((r) => r.did.size && !r.note).length, nN = R.filter((r) => r.note).length, nR = R.filter((r) => r.rec.size).length; if (!n) return;
-    if (!(await ask(`Put all back: ${n} ${n === 1 ? 'element' : 'elements'}?`, `Every element changed by hand on this plan goes back where and as the plan puts it: its place, its turn, its size and style, its text and its draw order; one left off the plan comes back. The plan's sheets are worked out again.${nN ? ` Your ${nN === 1 ? 'text or photo added stays' : `${nN} texts and photos added stay`} (Remove takes one off).` : ''}${nR ? ` What the Drawing changed in ${nR === 1 ? 'a record stays' : 'records stays'} (↶ Undo takes it back).` : ''} ↶ Undo brings them all back.`, [{ label: 'Cancel', value: false }, { label: 'Put all back', value: true, primary: true }]))) return;
+    if (!(await ask(`All back to automatic: ${n} ${n === 1 ? 'element' : 'elements'}?`, `Every element changed by hand on this plan goes back where and as the plan puts it: its place, its turn, its size and style, its text and its draw order; one left off the plan comes back. The plan's sheets are worked out again.${nN ? ` Your ${nN === 1 ? 'text or photo added stays' : `${nN} texts and photos added stay`} (Remove takes one off).` : ''}${nR ? ` What the Drawing changed in ${nR === 1 ? 'a record stays' : 'records stays'} (↶ Undo takes it back).` : ''} ↶ Undo brings them all back.`, [{ label: 'Cancel', value: false }, { label: 'All back to automatic', value: true, primary: true }]))) return; // ((beta 7.21, editing aids) the list's words: Back to automatic)
     if (!drw || drw.project !== proj) return; drwAllBack(proj, 'all put back', { n, from: 'changed by hand' });
   }
   $('drawChg').addEventListener('click', () => { if (drw) drwChgOpen($('drawChgBox').hidden); });
   $('drawChgBox').addEventListener('click', (e) => { const b = e.target.closest('button[data-c]'); if (!b || b.disabled || !drw) return; e.preventDefault(); const c = b.dataset.c, id = b.dataset.id;
-    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); });
+    if (c === 'close') drwChgOpen(false); else if (c === 'show') drwChgShow(id); else if (c === 'back') drwChgBack(id); else if (c === 'all') drwChgAllBack(); else if (c === 'rearrange') { drwChgOpen(false); drwRearrange(); } }); // ((beta 7.21, fast edits) Re-arrange automatically)
   /* (beta 7.12, Drawing edit) The Drawing's own tools in a row (the CEF editor's look): Select (pressed while nothing is being added), Add text, Add photo (its tray: the
      camera, the gallery), Undo (while there is a change to take back), More (its tray: select several, the photos' lines, everything back to automatic).
      ((beta 7.14, View / Edit) the switch in Select's place; in View only Undo and Redo) */
   function drwIcoRender() {
     const R = $('drawIcons'); if (!R) return; const on = !!drw && !!drw.plWant && !drwEd && !$('drawing').hidden;
+    { const cb = $('drawCmd'); if (cb && cb.hidden !== !on) cb.hidden = !on; } // ((beta 7.22, command line) Command: with the row of tools)
     if (R.hidden !== !on) R.hidden = !on; if (!on) { drwIcoPop(null); if (drw && drw.add) drwAddEnd(); $('drawWrap').classList.remove('editing'); return; } // (Edit route, the Drawing closed: adding stops)
     const pl = drwPlanOn() && drw.labels !== false, ad = drw.add ? drw.add.kind : '', b = (a) => R.querySelector(`[data-a="${a}"]`), ed = drwEditing();
     $('drawModeView').setAttribute('aria-pressed', String(!ed)); $('drawModeEdit').setAttribute('aria-pressed', String(ed)); $('drawWrap').classList.toggle('editing', ed); // ((beta 7.14, View / Edit))
     b('addtext').setAttribute('aria-pressed', String(ad === 'text')); b('addphoto').setAttribute('aria-pressed', String(ad === 'photo' || drw.icoPop === 'photo'));
     for (const a of ['addtext', 'addphoto', 'more']) { b(a).disabled = !pl; b(a).hidden = !ed; } R.querySelectorAll('i[data-e]').forEach((i) => { i.hidden = !ed; }); // ((beta 7.14) View: the editing tools put away)
+    { const nh = Object.keys(pmeta(drw.project).mvHide || {}).length, hb = b('showhid'), sh = !!drw.showHid && nh > 0; if (!nh && drw.showHid) drw.showHid = false; // ((beta 7.20, Drawing) Show hidden: while something is hidden, in Edit
+      hb.hidden = !ed || !nh; hb.disabled = !pl; R.classList.toggle('hid6', !hb.hidden); hb.setAttribute('aria-pressed', String(sh)); const t = `Show hidden (${nh}): ${sh ? 'drawn faded; tap again to leave them off the screen' : 'what you hid drawn faded on the plan, to select and show again'}`;
+      if (hb.querySelector('.hidn').textContent !== String(nh)) hb.querySelector('.hidn').textContent = String(nh); hb.title = t; hb.setAttribute('aria-label', t); hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); }
     b('addphoto').setAttribute('aria-expanded', String(drw.icoPop === 'photo')); b('more').setAttribute('aria-expanded', String(drw.icoPop === 'more')); b('more').setAttribute('aria-pressed', String(drw.icoPop === 'more'));
     const nu = drwUndoStack.filter((u) => u.project === drw.project).length, ub = $('drawUndo'); ub.disabled = !nu; ub.title = nu ? `Undo (Ctrl + Z): where things were before the last change (${nu})` : 'Undo (Ctrl + Z): nothing to take back yet';
     const nr = drwRedoStack.filter((u) => u.project === drw.project).length, rb = $('drawRedo'); rb.disabled = !nr; rb.title = nr ? `Redo (Ctrl + Y): the change taken back, made again (${nr})` : 'Redo (Ctrl + Y): nothing to make again'; // ((beta 7.12, Drawing edit) Redo)
@@ -4078,21 +5188,26 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-a]'); if (!b || b.disabled || !drw) return; const a = b.dataset.a; e.preventDefault();
     if (a === 'undo' || a === 'redo') { drwIcoPop(null); return; } // (Undo, Redo: their own listeners)
+    if (a === 'auto') { drwIcoPop(null); drwAutoSet(!drwAutoOn(), 'button'); return; } // ((beta 7.22, automatic) Automatic On / Off
+    if (a === 'showhid') { drwIcoPop(null); drwShowHid(!drw.showHid); return; } // ((beta 7.20, Drawing) Show hidden
     if (a === 'addtext') { drwIcoPop(null); if (drw.add && drw.add.kind === 'text') drwAddEnd(); else { if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); } return; }
     if (a === 'addphoto' || a === 'more') { const k = a === 'addphoto' ? 'photo' : 'more'; drwIcoPop(drw.icoPop === k ? null : k); drwIcoRender(); }
   });
+  $('drawAuto').addEventListener('click', (e) => { const b = e.target.closest('button[data-a="upd"]'); if (!b || !drw) return; e.preventDefault(); drwUpdateNow('button'); }); // ((beta 7.22, automatic) Update now: the values now
   $('drawIcoPop').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-a]'); if (!b || b.disabled || !drw) return; const a = b.dataset.a; e.preventDefault();
     if (a === 'cam' || a === 'gal') { drwIcoPop(null); if (drw.add) drwAddEnd(); const inp = $(a === 'cam' ? 'drawNoteCam' : 'drawNotePick'); inp.value = ''; inp.click(); return; } // (the click itself: the phone opens its camera or gallery only from a tap)
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
     if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
+    if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
+    if (a === 'rearr') { drwIcoPop(null); drwRearrange(); return; } // ((beta 7.21, fast edits) Re-arrange automatically, shown while the plan's places are kept)
     if (a === 'hidden') { drwIcoPop('hidden'); return; } // ((beta 7.12, Drawing edit) the items deleted from the plan only)
     if (a === 'unhide' || a === 'unhideall') { drwUnhide(a === 'unhide' ? [b.dataset.id] : null); const n = Object.keys(pmeta(drw.project).mvHide || {}).length; drwIcoPop(n ? 'hidden' : null); }
   });
@@ -4103,6 +5218,7 @@
     drw.sel = p.id; drw.selPh = null; drw.mvSel = null; drw.selRun = null; if (!(drwSels().length === 1 && drwSels()[0] === itemId)) drw.tbAll = false; drw.mvSels = itemId ? [itemId] : [];
     info.textContent = `${n ? `No. ${n} · ` : ''}${p.poleId || elemOf(p)} · ${svDesc(p)}${isJn(p) ? ` · extended messengers to ${jnAtt(p).map((q) => q.poleId || '(no ID)').join(', ') || 'no pole yet'} (${jnAtt(p).length} of ${JN[elemOf(p)].n})` : ''}${boqText(p) ? ` · ${boqText(p)}` : ''}${tg.length ? ` · on the plan: ${tg.join(', ')}` : ''}${it.on ? ` · on pole ${it.on.p.poleId || '(no ID)'}` : ''} · E ${u[0].toFixed(1)} N ${u[1].toFixed(1)}`;
     const m = itemId ? mvById(itemId) : null, M = pmeta(drw.project); if (m && drwHandOf(m, M)) { info.textContent += (M.poleAt || {})[String(p.id)] ? ' · moved on the plan (its record\'s place stays)' : ' · changed by hand on the plan'; const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(itemId)); info.appendChild(b); }
+    rhInfo(p, info); // ((beta 7.24, RTA strategy) its proposed pole, with the strategy on)
     info.hidden = false; $('drawHint').hidden = true; drwTbRender();
     if (cefHooks.drawSync) cefHooks.drawSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
@@ -4519,13 +5635,15 @@
     const cv = $('drawCanvas'), d = () => window.devicePixelRatio || 1;
     let ctxHere = false; // ((beta 7.13, Drawing fixes) this press opened the right-click menu (a Mac's Ctrl + click too): its release is not a tap)
     let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false; // (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
-    cv.addEventListener('pointerdown', (e) => { if (!drw) return; ctxHere = false; $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
-      if (drw.ptrs.size === 1) { const ok = !drwEd && !jnPick && !drw.add && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans)
+    cv.addEventListener('pointerdown', (e) => { if (!drw) return; drwNudgeEnd(); if (drw.tbX) { drw.tbX = false; drwTbRender(); } ctxHere = false; // ((beta 7.21, editing aids) a burst of nudges kept; More put away
+      $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
+      if (drw.ptrs.size === 1) { const ok = !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
         const Hd = ok && drwPlanOn() ? drwHandleAt(e) : null; if (Hd) hD = drwHandleGrab(Hd, e); // ((beta 7.11, Drawing tools) a handle first)
         else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
       if (drw.ptrs.size === 2) { if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
         if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
+      if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
       if (!drw || !drw.ptrs.has(e.pointerId)) return; drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       if (drw.ptrs.size === 2 && pinch) { const [a, b] = [...drw.ptrs.values()]; drw.view.sc = Math.max(0.01, pinch.sc * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.dist); moved = 99;
         if (pinch.w) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; drw.view.cx = pinch.w[0] - (m[0] * d() - cv.width / 2) / drw.view.sc; drw.view.cy = pinch.w[1] + (m[1] * d() - cv.height / 2) / drw.view.sc; }
@@ -4533,9 +5651,14 @@
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
       if (hD) { if (moved >= 8) { drwHandleMove(hD, e); drawDrawing(); } return; } // ((beta 7.11, Drawing tools) turned by the finger, or its arrow's tip slid along its span; the drawing stays)
-      if (phD) { if (moved >= 8) { drw.phDrag = { id: phD.id, dx: (e.clientX - phD.x0) * d(), dy: (e.clientY - phD.y0) * d() }; drawDrawing(); } return; } // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
+      if (phD) { if (moved >= 8) { let dx = (e.clientX - phD.x0) * d(), dy = (e.clientY - phD.y0) * d(), lines = null; // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
+          if (phD.gd === undefined) phD.gd = drwGuidePh(phD.id); const show = (r) => { if (!drw || !phD || !drw.phDrag) return; drw.phDrag = { id: phD.id, dx: r.dx, dy: r.dy, lines: r.lines }; drawDrawing(); }; // ((beta 7.21, editing aids) lined up with what is near; Alt: free)
+          const r = drwGuideStep(phD, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), show); dx = r.dx; dy = r.dy; lines = r.lines;
+          drw.phDrag = { id: phD.id, dx, dy, lines }; drawDrawing(); } return; }
       if (mvD && moved >= 8 && !drw.mvDrag && !(drw.mvDrag = drwMvGrab(mvD.id))) mvD = null; // ((beta 7.10, Drawing labels) lifted off the plan at the first move)
-      if (mvD) { if (drw.mvDrag) { drw.mvDrag.dx = (e.clientX - mvD.x0) * d(); drw.mvDrag.dy = (e.clientY - mvD.y0) * d(); drawDrawing(); } return; } // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
+      if (mvD) { if (drw.mvDrag) { const D = drw.mvDrag; let dx = (e.clientX - mvD.x0) * d(), dy = (e.clientY - mvD.y0) * d(); D.lines = null; // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
+          if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
+          D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
     });
@@ -4548,6 +5671,7 @@
       if (mvD) { const D = mvD, G = drw.mvDrag; mvD = null; drw.mvDrag = null; // ((beta 7.10, Drawing labels) a label, number or pole's details let go where it was dragged, or tapped
         if (e.type === 'pointerup' && moved >= 8 && G) drwMvDrop(D.id, G.dx, G.dy, G); else if (e.type === 'pointerup' && moved < 8) drwTapAt(e, add); else drawDrawing(); return; }
       if (moved < 8 && e.type === 'pointerup' && !drwEd) { // a tap: the nearest point (beta 6.7: in Edit route, Route's tap)
+        if (drwCmdWants()) { drwCmd.tap(drwEN(e), e); return; } // ((beta 7.22, command line) a point, or what is under it, for the command waiting
         if (drw.add) { drwAddAt(e); return; } // ((beta 7.12, Drawing edit) a text or a photo added where the plan is tapped)
         if (jnPick && jnPick.surf === 'drawing') { const r = cv.getBoundingClientRect(), tx = (e.clientX - r.left) * d(), ty = (e.clientY - r.top) * d(); let best = null; drw.items.forEach((it) => { const [px, py] = drwPx(drwAt(it)), dd = Math.hypot(px - tx, py - ty); if (dd < 24 * d() && (!best || dd < best.dd)) best = { it, dd }; }); if (best) jnPickTap(best.it.p.id); return; } // beta 6.9: a pull-off's or cross-over's pole
         drwTapAt(e, add); // ((beta 7.11, Drawing tools) a point, a photo, an item (tapped again on the same spot: the next under it), a cable, or nothing: the selection cleared)
@@ -4555,7 +5679,7 @@
     };
     cv.addEventListener('pointerup', (e) => { up(e); drwPhNextShow(); }); cv.addEventListener('pointercancel', (e) => { up(e); drwPhNextShow(); }); // ((beta 7.11, Drawing tools) a preview kept while something was held: shown)
     cv.addEventListener('dblclick', (e) => { // ((beta 7.12, Drawing edit) a double-click on an item with texts: its text editor (the first click selected it; the second, which went on to the next one under it, is taken back). A finger: drwTapAt's double-tap)
-      if (!drw || drwEd || drw.add || !drwEditing() || drw.lastPtr !== 'mouse' || !drwPlanOn() || !$('drawTxtBox').hidden) return; const A = drw.tapPrev; if (!A || Date.now() - A.t > 900 || Math.hypot(A.x - e.clientX, A.y - e.clientY) > 12) return; // ((beta 7.14, View / Edit) View: no editor)
+      if (!drw || drwEd || drw.add || drwCmdWants() || !drwEditing() || drw.lastPtr !== 'mouse' || !drwPlanOn() || !$('drawTxtBox').hidden) return; const A = drw.tapPrev; if (!A || Date.now() - A.t > 900 || Math.hypot(A.x - e.clientX, A.y - e.clientY) > 12) return; // ((beta 7.14, View / Edit) View: no editor)
       if (drwDblText(A)) e.preventDefault();
     });
     cv.addEventListener('contextmenu', (e) => { // ((beta 7.13, Drawing fixes) a right-click on the plan (a computer): the menu of what is under the pointer, never the browser's
@@ -4653,7 +5777,7 @@
   /* v2.42.28: under the plan, What to export (the drawings of the plan export, in one line) and Export; on the plan, the drawing
      shown (‹ › go through them). The table: mxRender. Clamp types, pole numbers, the template… are in Plan settings (the sliders at the
      top). Before: Photos ▾, CA, All points ▾ and the drawing picker on the bar, the drawings on the DXF card. */
-  function renderDrawBar() { xNow(renderDrawBar0); } // (beta 6.2: its counts as exported)
+  function renderDrawBar() { xNow(() => rhDrw(renderDrawBar0)); } // (beta 6.2: its counts as exported) ((beta 7.24, RTA strategy) of the plan shown)
   function renderDrawBar0() {
     const R0 = dxfRows(), i = rowIdx(), many = R0.length > 1;
     $('drawWhatV').textContent = `${R0.length} · ${R0.slice(0, 2).map(rowShort).join(', ')}${R0.length > 2 ? ` +${R0.length - 2}` : ''}`; // (beta 6.7, UX step 3: Drawings: 1 · Every point · Photo)
@@ -4731,7 +5855,7 @@
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' } }; /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' } }; /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -4769,7 +5893,7 @@
       site: { name: St.name === 'on' && !St.onKeep ? 'bottom' : ['on', 'top', 'side', 'bottom'].includes(St.name) ? St.name : 'bottom', onKeep: St.name === 'on' && !!St.onKeep, move: St.move === 'point' ? 'point' : 'auto', arrow: St.arrow !== false, acol: c(St.acol, 7, true) }, /* (beta 3.8: Auto is now On the tower) (beta 7.4 / 2.45.6: On the tower, the old default, is now Bottom, the name and lat / long under the tower, unless picked again since: onKeep) */
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
-      pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
+      pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
       grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
@@ -4842,6 +5966,7 @@
     o('stNumHO', `${mmOf(N.h)} mm`); o('stNumDO', N.d > 0 ? `${mmOf(N.d)} mm` : 'no circle'); o('stNumGO', `${mmOf(N.g)} mm`); o('stIdHO', `${mmOf(I.h)} mm`); // (beta 6.7, UX step 4: mm on the printed sheet) o('stVicWO', `${V.circleW} m`); o('stVicRWO', `${V.routeW} m`);
     const seg = (id, v) => $(id).querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     renderRta(P, seg, o); // beta 6.5: Numbers › Colour by RTA/JPA category
+    seg('stPoleLlForm', P.pole.llForm); // ((beta 7.23, fixes) Lat / long: Lat over long, or Lat, Long)
     seg('stPoleIdForm', P.pole.idForm); o('stPoleIdFormHint', { auto: 'Tidy: its type over its number (CC over 123456, as the Standard labels and earlier versions draw it); on one line, CC-123456, only where the stacked block finds no room.', stack: 'Tidy: always its type over its number (CC over 123456), as the Standard labels.', line: 'Tidy: always on one line, CC-123456 (a proposed pole: PROP.POLE \u00b7 its height).' }[P.pole.idForm] + ' No tag: NPT. Standard labels always stack them.'); // beta 6.2
     { const G = P.grid; // beta 6.0: Drawing style › Grid
       sw('stGridCol', G.color, 'Auto', 'grid', 'color'); o('stGridColO', G.color ? colName(G.color) : S.exp.dxfLabels === 'tidy' ? 'auto: light grey (Tidy)' : 'auto: the template\u2019s layer colour');
@@ -4878,6 +6003,8 @@
     o('stSum', plSummary());
     DSP.soon(); drawVicPreview(P); // (beta 3.8: the scene the user works on; beta 6.7, UX step 4: drawn after a 150 ms pause)
     renderPlanSet(); plDims(P); plSums(P); // beta 6.7 (UX step 4): the Basic rows, the company standard, the greyed rows' reasons, each section's summary
+    xcStyleRender(); // (stage 11, existing cable) Plan style › Cables › Existing cables you drew (this project's)
+    rhRender(); // ((beta 7.24, RTA strategy) Plan style › Hard to acquire RTA)
     if (drw && !$('drawing').hidden) { drawDrawing(); renderDrawLegend(); }
   }
   [['stNumH', 'num', 'h'], ['stNumD', 'num', 'd'], ['stNumG', 'num', 'g'], ['stIdH', 'id', 'h'], ['stVicW', 'vic', 'circleW'], ['stVicRW', 'vic', 'routeW'], ['stClH', 'clamp', 'h'], ['stCrowdMin', 'crowd', 'min'], ['stCrowdMove', 'crowd', 'move']].forEach(([id, part, key]) => $(id).addEventListener('input', () => setPl(part, key, +$(id).value)));
@@ -4906,6 +6033,7 @@
     ['stSiteMove', 'site', 'move', (v) => v], ['stSiteArrow', 'site', 'arrow', (v) => v === '1']]
     .forEach(([id, part, key, val]) => $(id).addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl(part, key, val(b.dataset.v)); }));
   $('stPoleIdForm').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('pole', 'idForm', b.dataset.v); }); // beta 6.2: the pole's ID in the Tidy block
+  $('stPoleLlForm').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setPl('pole', 'llForm', b.dataset.v === 'one' ? 'one' : 'over'); }); // ((beta 7.23, fixes) the lat / long's default format)
   $('stSiteName').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const cur = plStyle(); S.plStyle = { ...cur, site: { ...cur.site, name: b.dataset.v, onKeep: b.dataset.v === 'on' } }; persist(); renderStyle(); }); // v2.42.26 (beta 7.4 / 2.45.6: On the tower picked again: kept)
   [['stPoleIdH', 'pole', 'idH'], ['stPoleOwnH', 'pole', 'ownH'], ['stPoleLlH', 'pole', 'llH'], ['stSpanH', 'span', 'h']].forEach(([id, part, key]) => { $(id).addEventListener('input', () => setPl(part, key, +$(id).value)); $(id + 'Auto').addEventListener('click', () => setPl(part, key, 0)); }); // beta 4.3
   $('stCabH').addEventListener('input', () => setPl('cab', 'h', +$('stCabH').value)); $('stCabHAuto').addEventListener('click', () => setPl('cab', 'h', 0));
@@ -5307,7 +6435,7 @@
     /* beta 4.3 (MarkT): a label of the preview is tapped: the settings that are its own come into view and are marked, and the label is framed.
        ST: the label's kind -> its rows. beta 6.7 (UX step 4; critic): the rows' one home: Basic (the photos: size and stamp) or the Advanced
        section (opened, with its Colours and sizes); Clamp types on/off is Basic's switch, the rest of the clamp boxes Advanced's. */
-    const ST = { num: ['stNumCol', 'stNumBCol', 'stNumH', 'stNumD', 'stNumG', 'stNumLeader', 'stNumPlace'], pid: ['stPoleIdForm', 'stPoleIdH', 'stPoleIdCol'], pown: ['stPoleOwnH', 'stPoleOwnCol'], pll: ['stPoleLlH', 'stPoleLlCol'], span: ['stSpanH', 'stSpanCol'], clamp: ['stClPlace', 'stClPos', 'stClCol', 'stClH', 'stClBox', 'stClHw'], id: ['stIdBold', 'stIdCol', 'stIdH'],
+    const ST = { num: ['stNumCol', 'stNumBCol', 'stNumH', 'stNumD', 'stNumG', 'stNumLeader', 'stNumPlace'], pid: ['stPoleIdForm', 'stPoleIdH', 'stPoleIdCol'], pown: ['stPoleOwnH', 'stPoleOwnCol'], pll: ['stPoleLlForm', 'stPoleLlH', 'stPoleLlCol'], span: ['stSpanH', 'stSpanCol'], clamp: ['stClPlace', 'stClPos', 'stClCol', 'stClH', 'stClBox', 'stClHw'], id: ['stIdBold', 'stIdCol', 'stIdH'],
       cab: ['stCabOn', 'stCabW', 'stCabPer', 'stCabH'], street: ['stCrowdStreets'], mark: ['stLmIcons', 'stCrowdMarks'], photo: ['stPhSize', 'stPhStamp', 'stPhLead'], route: ['stCabRoute', 'stCabOn', 'stCabW', 'stCabPer', 'stCabH'] }; // (beta 6.7: route, the cable itself)
     const ST_NAME = { num: 'the numbers beside the points', pid: 'the pole ID', pown: 'the owner’s name', pll: 'the lat/long', span: 'the span lengths', clamp: 'the clamp types', id: 'the box names (NAPs, closures, boxes)', cab: 'the cable names', street: 'the street names', mark: 'the landmarks', photo: 'the photos', route: 'the fiber cable: how it runs between points, and its name' };
     let picked = null, pickT = 0;
@@ -5475,22 +6603,38 @@
     const one = (el, tag) => kids(el, tag)[0] || null;
     const txt = (el, tag) => { const c = el && one(el, tag); return c ? c.textContent.trim() : ''; };
     const all = (el, tag) => [...el.getElementsByTagName('*')].filter((c) => c.localName === tag);
+    /* (beta 7.24, houses and reference) The owner (2 Dec): "on the kmz, allow to selection of polygon, pins and others as the user requires. mostly it only
+       capture polygon. allow icon pin, polygon or lines." Every kind a KMZ of Google Earth, Google My Maps or a GIS tool carries is read: a placemark's
+       geometry (its own, or each one inside a MultiGeometry, nested too): Point (a pin: its IconStyle's colour and icon image, href), LineString,
+       LinearRing and gx:Track / gx:MultiTrack (lines), Polygon (an area: its outer ring, its inner rings kept as h). Styles: shared (Style id, styleUrl
+       #id or file.kml#id), a StyleMap's normal pair (its styleUrl or its own Style, maps of maps), gx:CascadingStyle (Google Earth's and My Maps'
+       newer files), inline over shared. Coordinates written "lon, lat" with spaces after the commas are read too. */
     const styles = {}, maps = {};
-    const readStyle = (st) => { const ls = all(st, 'LineStyle')[0], is = all(st, 'IconStyle')[0], ps = all(st, 'PolyStyle')[0];
-      return { line: ls && kmlColor(txt(ls, 'color')), w: ls ? +txt(ls, 'width') || null : null, icon: is && kmlColor(txt(is, 'color')), poly: ps && kmlColor(txt(ps, 'color')) }; };
+    const readStyle = (st) => { const ls = all(st, 'LineStyle')[0], is = all(st, 'IconStyle')[0], ps = all(st, 'PolyStyle')[0], ic = is && all(is, 'Icon')[0];
+      return { line: ls && kmlColor(txt(ls, 'color')), w: ls ? +txt(ls, 'width') || null : null, icon: is && kmlColor(txt(is, 'color')), poly: ps && kmlColor(txt(ps, 'color')), href: ic ? txt(ic, 'href') : '' }; };
     all(doc, 'Style').forEach((st) => { const id = st.getAttribute('id'); if (id) styles[id] = readStyle(st); });
-    all(doc, 'StyleMap').forEach((sm) => { const id = sm.getAttribute('id'); const pr = all(sm, 'Pair').find((x) => txt(x, 'key') === 'normal'); if (id && pr) maps[id] = txt(pr, 'styleUrl').replace(/^.*#/, ''); });
-    const styleOf = (pm) => { const inl = one(pm, 'Style'); if (inl) return readStyle(inl); let u = txt(pm, 'styleUrl').replace(/^.*#/, ''); if (maps[u]) u = maps[u]; return styles[u] || {}; };
-    const coords = (el) => txt(el, 'coordinates').split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]);
+    all(doc, 'CascadingStyle').forEach((cs) => { const id = cs.getAttribute('kml:id') || cs.getAttribute('id'), st = all(cs, 'Style')[0]; if (id && st) styles[id] = readStyle(st); }); // (beta 7.24, houses and reference)
+    all(doc, 'StyleMap').forEach((sm) => { const id = sm.getAttribute('id') || sm.getAttribute('kml:id'), P = all(sm, 'Pair'), pr = P.find((x) => txt(x, 'key') === 'normal') || P[0]; if (!id || !pr) return;
+      const u = txt(pr, 'styleUrl').replace(/^.*#/, ''); if (u) maps[id] = u; else { const inl = one(pr, 'Style'); if (inl) { styles[`~map:${id}`] = readStyle(inl); maps[id] = `~map:${id}`; } } }); // ((beta 7.24) its pair's own Style too)
+    const styleOf = (pm) => { let u = txt(pm, 'styleUrl').replace(/^.*#/, ''); for (let k = 0; k < 4 && maps[u]; k++) u = maps[u]; const sh = styles[u] || {}, inl = one(pm, 'Style'); if (!inl) return sh;
+      const own = readStyle(inl); return Object.fromEntries(['line', 'w', 'icon', 'poly', 'href'].map((k) => [k, own[k] || sh[k] || (k === 'href' ? '' : null)])); }; // (its own style over the shared one)
+    const pairs = (s) => s.replace(/\s*,\s*/g, ',').trim().split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90 && Math.abs(c[0]) <= 180).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]);
+    const coords = (el) => (el ? pairs(txt(el, 'coordinates')) : []);
+    const track = (el) => all(el, 'coord').map((c) => c.textContent.trim().split(/\s+/).map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]); // (gx:coord: "lon lat alt")
+    const ringOf = (b) => { const r = b && (one(b, 'LinearRing') || all(b, 'LinearRing')[0]); return r ? coords(r) : []; };
+    const geoms = (el, acc) => { for (const c of el.children) { const t = c.localName; if (t === 'MultiGeometry' || t === 'MultiTrack') geoms(c, acc); else if (t === 'Point' || t === 'LineString' || t === 'LinearRing' || t === 'Polygon' || t === 'Track') acc.push(c); } return acc; };
     const folderOf = (pm) => { for (let el = pm.parentElement; el; el = el.parentElement) if (el.localName === 'Folder') return txt(el, 'name'); return ''; };
     const out = { points: [], lines: [], polys: [] };
     /* v2.26.1: a G-eSAA survey KMZ (the As-Plan) carries each element's ID, status and sizes as data: kept for the As-Built */
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
     for (const pm of all(doc, 'Placemark')) {
       const n = txt(pm, 'name').slice(0, 80), f = folderOf(pm).slice(0, 60), st = styleOf(pm);
-      for (const g of all(pm, 'Point')) { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(x ? { x } : {}) }); }
-      for (const g of all(pm, 'LineString')) { const c = coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
-      for (const g of all(pm, 'Polygon')) { const ob = all(g, 'outerBoundaryIs')[0], ring = ob && all(ob, 'LinearRing')[0], c = ring ? coords(ring) : []; if (c.length > 2 && out.lines.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null }); }
+      for (const g of geoms(pm, [])) {
+        const t = g.localName;
+        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); } // ((beta 7.24) ic: its icon's image, as the file names it)
+        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); } // ((beta 7.24) its own count, its holes)
+        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
+      }
     }
     return out;
   }
@@ -5519,13 +6663,9 @@
   async function loadRefFile(f) {
     busy('Reading the reference KMZ…');
     const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
-    let text;
-    if (head[0] === 0x50 && head[1] === 0x4b) { // a KMZ is a ZIP
-      const z = await zipReader(f), name = z.names.find((n) => /(^|\/)doc\.kml$/i.test(n)) || z.names.find((n) => /\.kml$/i.test(n));
-      if (!name) throw new Error('There is no KML inside this KMZ');
-      text = kmlText(await z.get(name));
-    } else text = kmlText(new Uint8Array(await f.arrayBuffer()));
-    const geo = parseKml(text);
+    let geo;
+    if (head[0] === 0x50 && head[1] === 0x4b) geo = await kmzGeo(await zipReader(f)); // a KMZ is a ZIP ((beta 7.24, houses and reference) every KML in it, and its icons)
+    else geo = parseKml(kmlText(new Uint8Array(await f.arrayBuffer())));
     const pr = planRecsOf(geo); // v2.26.1: a G-eSAA As-Plan KMZ: its elements and their sizes
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
     if (!n.pins && !n.lines && !n.areas) throw new Error('No pins, lines or areas found in this file');
@@ -5540,6 +6680,40 @@
     if (tmHooks.refAdded) tmHooks.refAdded(S.project).catch((e) => { busy(false); toast(`The KMZ is loaded, but not sent: ${e.message || e}`, 6000); }); // v2.43 beta 2
     toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}`, 5000);
   }
+  /** (beta 7.24, houses and reference) A KMZ's pins, lines and areas: its doc.kml first, then every other KML in it (a GIS tool may put each layer in a KML
+      of its own, linked from doc.kml), each read once; and the icons its pins use that are inside it (files/…png), each made a small PNG (96 px at most,
+      its transparency kept) for the plan: geo.icons { the pin's ic: { type, b64, w, h } }, each pin's ic its path in the KMZ. An icon on the internet
+      (Google's pushpins) is not fetched: the plan draws a pin in its colour. */
+  async function kmzGeo(z) {
+    const kmls = z.names.filter((n) => /\.kml$/i.test(n)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b) - /(^|\/)doc\.kml$/i.test(a)) || a.localeCompare(b));
+    if (!kmls.length) throw new Error('There is no KML inside this KMZ');
+    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n]));
+    const resolve = (dir, href) => { const h = String(href || '').trim().replace(/\\/g, '/'); if (!h || /^(https?:|data:|\/\/)/i.test(h)) return null; const parts = (dir + h).split('/'), outP = []; for (const x of parts) { if (x === '..') outP.pop(); else if (x && x !== '.') outP.push(x); }
+      const p = outP.join('/'); if (low.has(p.toLowerCase())) return low.get(p.toLowerCase()); const b = p.split('/').pop().toLowerCase(), hit = z.names.filter((n) => n.split('/').pop().toLowerCase() === b); return hit.length === 1 ? hit[0] : null; };
+    for (const name of kmls) {
+      const g = parseKml(kmlText(await z.get(name))), dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
+      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); }
+      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l);
+      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a);
+    }
+    const icons = {};
+    for (const ic of [...new Set(geo.points.map((p) => p.ic).filter(Boolean))].slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; } catch (e) { LOG.warn('ref.icon', errInfo(e)); } }
+    for (const p of geo.points) if (p.ic && !icons[p.ic]) delete p.ic;
+    if (Object.keys(icons).length) geo.icons = icons;
+    return geo;
+  }
+  /** (beta 7.24, houses and reference) an icon's image (PNG, JPEG, GIF…) as a small PNG: { type, b64, w, h }; null when it cannot be read */
+  async function refIconOf(bytes, name) {
+    if (!bytes || !bytes.length || bytes.length > 4194304) return null;
+    const type = /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : /\.gif$/i.test(name) ? 'image/gif' : /\.bmp$/i.test(name) ? 'image/bmp' : /\.svg$/i.test(name) ? 'image/svg+xml' : '';
+    const url = URL.createObjectURL(new Blob([bytes], type ? { type } : {}));
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not a picture')); i.src = url; });
+      const w0 = im.naturalWidth || 32, h0 = im.naturalHeight || 32, k = Math.min(1, 96 / Math.max(w0, h0)), w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      const d = cv.toDataURL('image/png'); return { type: 'image/png', b64: d.slice(d.indexOf(',') + 1), w, h };
+    } finally { URL.revokeObjectURL(url); }
+  }
   async function refGeoFor(name) {
     const info = refInfo(name); if (!info) return null;
     if (refFor === name && refGeo) return refGeo;
@@ -5549,7 +6723,7 @@
   const refRenderer = L.canvas({ pane: 'refPane', padding: 0.3 });
   function addRefShapes(group, geo, renderer, pane) {
     const o = { renderer, pane, interactive: false };
-    geo.polys.forEach((g) => L.polygon(g.c, { ...o, color: g.col || REF_COL, weight: 2, opacity: 0.8, dashArray: '4 6', fill: false }).addTo(group));
+    geo.polys.forEach((g) => L.polygon(g.h ? [g.c, ...g.h] : g.c, { ...o, color: g.col || REF_COL, weight: 2, opacity: 0.8, dashArray: '4 6', fill: false }).addTo(group)); // ((beta 7.24) with its holes)
     geo.lines.forEach((g) => L.polyline(g.c, { ...o, color: g.col || REF_COL, weight: Math.min(5, Math.max(2, g.w || 3)), opacity: 0.85, dashArray: '8 6' }).addTo(group));
     geo.points.forEach((g) => L.circleMarker(g.c, { ...o, radius: 4, color: '#fff', weight: 1, fillColor: g.col || REF_COL, fillOpacity: 0.95 }).addTo(group));
   }
@@ -5559,6 +6733,7 @@
     const info = refInfo(); if (!info || (S.refHidden || {})[S.project]) return;
     const geo = await refGeoFor(S.project); if (!geo || refFor !== S.project) return;
     addRefShapes(refLayer, refShown(geo), refRenderer, 'refPane');
+    if (refPickOf(S.project)) refPickDraw(refLayer, geo, refRenderer, 'refPane'); // ((beta 7.24, houses and reference) what is picked for the plan, over it)
     if (fit) { const b = L.latLngBounds([...geo.points.map((g) => g.c), ...geo.lines.flatMap((g) => g.c), ...geo.polys.flatMap((g) => g.c)]); if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 18 }); }
     refLabelUpdate();
   }
@@ -5603,6 +6778,7 @@
     set('rmRef', !hid); set('rmRefPins', pt.pins); set('rmRefLines', pt.lines); set('rmPins', !vh.pins); set('rmRoute', !vh.route);
     $('rmRefPins').disabled = $('rmRefLines').disabled = hid;
     $('rmLoad').textContent = info ? 'Replace…' : 'Load KMZ / KML…';
+    { const pk = info ? refPickOf(S.project) : null; $('rmPlanRow').hidden = !info; $('rmPickSum').textContent = !pk ? 'none picked' : pk.all ? 'all picked' : 'some picked'; } // ((beta 7.24, houses and reference) what of it is on the plan)
   }
   const refMenuOpen = (on) => { $('refMenu').hidden = !on; if (on) renderRefBtn(); };
   $('refBtn').addEventListener('click', () => {
@@ -5628,6 +6804,119 @@
     const r = { ...(S.refs || {}) }; delete r[S.project]; S.refs = r; persist(); refGeo = null; refFor = null;
     drawRef(false); renderRefInfo(); toast('Reference removed');
   }, 'Reference not removed'));
+  /* (beta 7.24, houses and reference) The owner (beta 7.22): "also add a way wherein portions of kmz reference (pin, polygon, lines be selectable as needed
+     to be part if the plan)." The reference KMZ (above) stays a guide on the map; what the user picks of it (the map's KMZ button › On the plan…: each pin,
+     line or area one by one, a folder at once, or all; Find by name) is drawn on the plan with its name (dxftpl.js: layer PLAN REFERENCE). The picks are
+     kept with the project (pmeta().refPick: { ref: the reference's name and time, all: true | k: ['f:<folder>', 'p<i>', 'l<i>', 'a<i>'] }, a folder whose
+     every item is picked as its folder, every folder as all), so they go with the project to the team; a reference replaced: none picked (its items are
+     others). None picked: the plan as before. */
+  const refPickRef = (info) => (info ? `${info.name}|${info.at}` : '');
+  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && m.ref === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
+  /** the reference's items: { k: its key, kind: 'pin' | 'line' | 'area', g: the parsed item { n, f, c, … } } */
+  const refItems = (geo) => (geo ? [...geo.points.map((g, i) => ({ k: `p${i}`, kind: 'pin', g })), ...geo.lines.map((g, i) => ({ k: `l${i}`, kind: 'line', g })), ...geo.polys.map((g, i) => ({ k: `a${i}`, kind: 'area', g }))] : []);
+  /** is an item picked (pick: refPickOf's)? */
+  const refPickTest = (pick) => { if (!pick) return () => false; if (pick.all) return () => true; const K = new Set(pick.k || []); return (it) => K.has(it.k) || K.has(`f:${it.g.f || ''}`); };
+  /** the picks kept for a set of picked keys: a folder whose every item is picked as its folder; every one: all; none: null */
+  function refPickPack(items, keys) {
+    if (!keys.size) return null;
+    const byF = new Map(); for (const it of items) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    const k = []; let every = true;
+    for (const [f, L] of byF) { if (L.every((it) => keys.has(it.k))) k.push(`f:${f}`); else { every = false; for (const it of L) if (keys.has(it.k)) k.push(it.k); } }
+    return every ? { all: true } : { k };
+  }
+  function refPickSet(proj, items, keys) {
+    const info = refInfo(proj), P = refPickPack(items, keys), m = { ...pmeta(proj) };
+    if (P && info) m.refPick = { ref: refPickRef(info), ...P }; else delete m.refPick;
+    S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('ref.pick', { n: keys.size, all: !!(P && P.all) });
+  }
+  /** The plan's reference items (planJob: job.refs): [{ kind, name, pts: [[E, N], …] }] in the plan's zone (U: a point { lat, lon } → [E, N]); none picked: null.
+      (beta 7.24, houses and reference) a pin with its colour (col '#rrggbb') and, when the KMZ carried its icon's image, the icon (icon: { file, px, py }:
+      REF_ICON_<n>.png beside the DXF, as a photo's picture; out.files: those files for the export, out.icons: file → its picture); an area with its holes (h). */
+  const refIconFile = new Map(), refIconIm = new Map(); // (beta 7.24, houses and reference) REF_ICON_<n>.png → its picture { type, b64 } (the Drawing draws it where the plan puts it), and as an image read
+  /** a reference pin's icon for the Drawing: its image once read (the Drawing drawn again then); null until then */
+  function refIconBm(file) {
+    const x = refIconFile.get(file); if (!x) return null;
+    let im = refIconIm.get(file); if (!im || im.b64 !== x.b64) { im = new Image(); im.b64 = x.b64; im.onload = () => { try { if (drw && !$('drawing').hidden) drawDrawing(); } catch (e) { /* not shown */ } }; im.src = `data:${x.type || 'image/png'};base64,${x.b64}`; refIconIm.set(file, im); }
+    return im.complete && im.naturalWidth ? im : null;
+  }
+  async function refPlanItems(proj, U) {
+    const pick = refPickOf(proj); if (!pick) return null;
+    const geo = await refGeoFor(proj); if (!geo) return null;
+    const IC = geo.icons || {}, fileOf = new Map(), files = [], conv = (c) => c.map(([la, lo]) => U({ lat: la, lon: lo }));
+    const t = refPickTest(pick), out = refItems(geo).filter(t).map((it) => {
+      const o = { kind: it.kind, name: it.g.n || '', pts: conv(it.kind === 'pin' ? [it.g.c] : it.g.c), k: it.k }; // ((beta 7.26, grid and reference items) k: its key, the Drawing's id of it (refpin:p3, refline:l0, refarea:a2; its name reftx:<k>))
+      if (it.kind === 'pin') { if (it.g.col) o.col = it.g.col; const im = it.g.ic && IC[it.g.ic]; if (im) { if (!fileOf.has(it.g.ic)) { const file = `REF_ICON_${fileOf.size + 1}.png`; fileOf.set(it.g.ic, file); files.push({ name: file, data: b64ToBytes(im.b64) }); refIconFile.set(file, im); } o.icon = { file: fileOf.get(it.g.ic), px: im.w, py: im.h }; } }
+      if (it.kind === 'area' && Array.isArray(it.g.h) && it.g.h.length) o.h = it.g.h.map(conv);
+      return o;
+    });
+    if (!out.length) return null;
+    Object.defineProperty(out, 'files', { value: files }); return out; // (not a part of the job: the export writes them)
+  }
+  /** The picked items on the map: drawn over the reference, solid and thicker (the reference itself dashed). */
+  function refPickDraw(group, geo, renderer, pane) {
+    const t = refPickTest(refPickOf(S.project)); if (!geo) return;
+    const o = { renderer, pane, interactive: false, color: '#e8590c', opacity: 0.9 };
+    for (const it of refItems(geo)) { if (!t(it)) continue; if (it.kind === 'pin') L.circleMarker(it.g.c, { ...o, radius: 8, weight: 3, fill: false }).addTo(group); else (it.kind === 'area' ? L.polygon : L.polyline)(it.g.c, { ...o, weight: 5, fill: false }).addTo(group); }
+  }
+  /* the sheet: the reference's folders, each with its items (shown when opened, 300 at most; Find shows the matches of every folder). (beta 7.24, houses and
+     reference) Show: All, Pins, Lines, Areas (each with its count): the folders, Find, All and None then for that kind only (e.g. every pin of a folder) */
+  const RP = { items: [], open: new Set(), find: '', kind: '' };
+  const REF_KIND = { pin: ['pin', 'pins', 'Pins'], line: ['line', 'lines', 'Lines'], area: ['area', 'areas', 'Areas'] };
+  const rpShown = (it) => !RP.kind || it.kind === RP.kind;
+  const refKindIcon = { pin: '●', line: '―', area: '▢' };
+  function refPickCounts(items, t) { const n = { pin: 0, line: 0, area: 0 }; let all = 0; for (const it of items) if (t(it)) { n[it.kind]++; all++; } return { ...n, all }; }
+  function renderRefPick() {
+    const info = refInfo(), items = RP.items, t = refPickTest(refPickOf(S.project)), N = refPickCounts(items, t), list = $('rpList');
+    $('rpSub').textContent = info ? `${info.name}: ${N.all ? `${N.all} of ${items.length} picked for the plan (${[N.pin && `${N.pin} pin${N.pin === 1 ? '' : 's'}`, N.line && `${N.line} line${N.line === 1 ? '' : 's'}`, N.area && `${N.area} area${N.area === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : `none of its ${items.length} pins, lines and areas picked: the plan as before`}.` : 'No reference KMZ loaded.';
+    const VI = items.filter(rpShown), nV = VI.filter(t).length, K0 = RP.kind ? REF_KIND[RP.kind][1] : ''; // ((beta 7.24) the kind shown)
+    $('rpAll').setAttribute('aria-pressed', String(!!VI.length && nV === VI.length)); $('rpNone').setAttribute('aria-pressed', String(!nV));
+    $('rpAll').textContent = K0 ? `All ${K0}` : 'All'; $('rpNone').textContent = K0 ? `No ${K0}` : 'None';
+    { const box = $('rpKinds'), tot = { pin: 0, line: 0, area: 0 }; items.forEach((it) => { tot[it.kind]++; }); box.textContent = '';
+      for (const [k, lb] of [['', 'All'], ['pin', 'Pins'], ['line', 'Lines'], ['area', 'Areas']]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.k = k; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(RP.kind === k));
+        const n0 = k ? tot[k] : items.length, np = k ? N[k] : N.all; b.textContent = `${lb} ${np ? `${np}/` : ''}${n0}`; b.title = `${lb}: ${n0}${np ? `, ${np} picked` : ''}`; b.disabled = !!k && !n0; box.appendChild(b); } }
+    list.textContent = '';
+    const row = (it) => { const l = document.createElement('label'); l.className = 'rpi'; const c = document.createElement('input'); c.type = 'checkbox'; c.dataset.k = it.k; c.checked = t(it); const i = document.createElement('span'); i.className = `rpk ${it.kind}`; i.textContent = refKindIcon[it.kind]; i.title = it.kind; const n = document.createElement('span'); n.className = 'rpn'; n.textContent = it.g.n || `(${it.kind} without a name)`; l.append(c, i, n); return l; };
+    const q = RP.find.trim().toLowerCase();
+    if (q) {
+      const hits = VI.filter((it) => String(it.g.n || '').toLowerCase().includes(q) || String(it.g.f || '').toLowerCase().includes(q)), box = document.createElement('div'); box.className = 'rpitems';
+      hits.slice(0, 300).forEach((it) => box.appendChild(row(it))); list.appendChild(box);
+      const p = document.createElement('p'); p.className = 'hint'; p.textContent = hits.length ? (hits.length > 300 ? `${hits.length} found: the first 300 shown.` : `${hits.length} found.`) : 'None found.'; list.appendChild(p); return;
+    }
+    const byF = new Map(); for (const it of VI) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    if (!byF.size) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = K0 ? `No ${K0} in this KMZ.` : 'Nothing in this KMZ.'; list.appendChild(p); }
+    for (const [f, L] of [...byF].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b))) { // (the folders by name; the items in no folder last)
+      const d = document.createElement('details'); d.className = 'rpf'; d.dataset.f = f; d.open = RP.open.has(f) || byF.size === 1;
+      const sm = document.createElement('summary'), c = document.createElement('input'), n = L.filter(t).length; c.type = 'checkbox'; c.dataset.f = f; c.checked = n === L.length; c.indeterminate = n > 0 && n < L.length; c.setAttribute('aria-label', `All of ${f || 'the items outside folders'}`);
+      const b = document.createElement('b'); b.textContent = f || '(not in a folder)'; const s2 = document.createElement('small'); s2.textContent = `${n} of ${L.length}`; sm.append(c, b, s2); d.appendChild(sm);
+      const fill = () => { if (d.querySelector('.rpitems')) return; const box = document.createElement('div'); box.className = 'rpitems'; L.slice(0, 300).forEach((it) => box.appendChild(row(it))); if (L.length > 300) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = `${L.length - 300} more: use Find, or pick the folder.`; box.appendChild(p); } d.appendChild(box); };
+      if (d.open) fill();
+      d.addEventListener('toggle', () => { if (d.open) { RP.open.add(f); fill(); } else RP.open.delete(f); });
+      list.appendChild(d);
+    }
+  }
+  async function openRefPick() {
+    const info = refInfo(); if (!info) { toast('Load a reference KMZ first'); return; }
+    const geo = await refGeoFor(S.project); if (!geo) { toast('The reference KMZ is not on this phone: load it again', 5000); return; }
+    RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; RP.kind = ''; $('rpFind').value = '';
+    refMenuOpen(false); renderRefPick(); openSheet('refPick');
+  }
+  /** a change of the picks: every picked key now, one changed (on: picked) */
+  function refPickChange(fn) {
+    const items = RP.items, t = refPickTest(refPickOf(S.project)), keys = new Set(items.filter(t).map((it) => it.k)); fn(keys);
+    refPickSet(S.project, items, keys); renderRefPick(); drawRef(false); renderRefBtn();
+  }
+  $('rmPick').addEventListener('click', () => guard(openRefPick, 'Reference not opened'));
+  $('rpFind').addEventListener('input', () => { RP.find = $('rpFind').value; renderRefPick(); });
+  $('rpAll').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.add(it.k)))); // ((beta 7.24) of the kind shown)
+  $('rpNone').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.delete(it.k))));
+  $('rpKinds').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (!b || b.disabled) return; RP.kind = b.dataset.k; renderRefPick(); }); // (beta 7.24, houses and reference)
+  $('rpDone').addEventListener('click', () => closeSheet());
+  $('rpList').addEventListener('click', (e) => { if (e.target.matches('summary input[type=checkbox]')) e.stopPropagation(); }, true); // (a folder's box picks its folder; it does not open or close it)
+  $('rpList').addEventListener('change', (e) => {
+    const c = e.target; if (!c.matches('input[type=checkbox]')) return;
+    if (c.dataset.k) refPickChange((K) => { if (c.checked) K.add(c.dataset.k); else K.delete(c.dataset.k); });
+    else if (c.dataset.f != null) refPickChange((K) => RP.items.filter((it) => rpShown(it) && (it.g.f || '') === c.dataset.f).forEach((it) => { if (c.checked) K.add(it.k); else K.delete(it.k); })); // ((beta 7.24) its items of the kind shown)
+  });
   /* ================= route and spans (survey projects) ================= */
   let routeMode = false, routeSel = null, routeUndo = [], routeProj = null, spanSel = null; // v2.42.18: spanSel: the span whose runs are shown // v2.42.4: routeProj: the project being linked
   let fibSel = null, fibAdd = null, lastR = null; // v2.42.20: the fiber selected (its whole way lit), the fiber points are being added to, the route last drawn
@@ -5929,6 +7218,7 @@
   const fmtLen = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`);
   function drawRoute() {
     routeLayer.clearLayers(); fibLayer.clearLayers(); lastR = null; spanLbls = [];
+    xcDraw(); // (stage 11, existing cable) the existing cables drawn along the road: on the map with the route (hidden with it)
     if (xOmit) xOmitDraw = true; // (drawn during an export: drawn again after it, with the hidden poles)
     xHid = isAcc() ? null : xHiddenIds(); if (xf) xfSoon(); // (Hide: those pins faded; Fix: a pole put on a cable moves the bar on)
     if (isAcc()) return null;
@@ -6104,8 +7394,9 @@
     const old12 = at.filter((s) => !onF(s) && isLight(s.cable)).length, o72 = at.find((s) => !onF(s) && isFig8(s.cable)), old72 = o72 ? 1 : 0;
     const sz8 = [...new Set(f72.map((f) => f.cab).concat(o72 ? [o72.cable] : []))].map((k) => `${CAB[k].cores}C`).join('/') || '72C';
     if (hasTelcoArm(p)) {
-      if (n12) items.push(['J-hook', 2, `12C · ${armName(p)}`], ['Span clamp', 2 * f12.length + (old12 ? 2 : 0), `12C · ${armName(p)}`]);
-      if (f72.length + old72) items.push(['Suspension clamp', f72.length + old72, `${sz8} · ${armName(p)}`]);
+      const jh = 2 * armsOnPole(p); // (beta 7.23, fixes) 2 J-hooks on each arm, with the 12C or (none there) with the 72C's suspension clamps: "telco arm j-Hook is not reflecting correctly"
+      if (n12) items.push(['J-hook', jh, `12C · ${armName(p)}`], ['Span clamp', 2 * f12.length + (old12 ? 2 : 0), `12C · ${armName(p)}`]);
+      if (f72.length + old72) { if (!n12) items.push(['J-hook', jh, `${sz8} · ${armName(p)}`]); items.push(['Suspension clamp', f72.length + old72, `${sz8} · ${armName(p)}`]); }
       return { items, noClamp: true };
     }
     if (n12) items.push(['Retractor', n12 >= 2 ? 2 : 1, '12C'], ['Span clamp', f12.reduce((t, f) => t + ends(f), 0) + Math.min(old12, 2), '12C']);
@@ -6117,15 +7408,17 @@
     if (at.some((s) => s.fibers && s.fibers.length)) return hwFib(p, R, at, aer); // v2.42.20: per fiber
     const n12 = at.filter((s) => isLight(s.cable)).length, s72 = at.filter((s) => isFig8(s.cable)), n72 = s72.length, nOther = at.filter((s) => !isLight(s.cable) && aer(s)).length, items = [];
     if (hasTelcoArm(p)) {
-      if (n12) items.push(['J-hook', 2, `12C · ${armName(p)}`], ['Span clamp', 2, `12C · ${armName(p)}`]);
-      if (n72) items.push(['Suspension clamp', 1, `${[...new Set(s72.map((s) => `${CAB[s.cable].cores}C`))].join('/')} · ${armName(p)}`]);
+      const jh = 2 * armsOnPole(p), sz8 = [...new Set(s72.map((s) => `${CAB[s.cable].cores}C`))].join('/'); // (beta 7.23, fixes) 2 J-hooks on each arm (as hwFib)
+      if (n12) items.push(['J-hook', jh, `12C · ${armName(p)}`], ['Span clamp', 2, `12C · ${armName(p)}`]);
+      if (n72) { if (!n12) items.push(['J-hook', jh, `${sz8} · ${armName(p)}`]); items.push(['Suspension clamp', 1, `${sz8} · ${armName(p)}`]); }
       return { items, noClamp: true };
     }
     if (n12) { const k = n12 >= 2 ? 2 : 1; items.push(['Retractor', k, '12C'], ['Span clamp', k, '12C']); }
     return { items, noClamp: n12 > 0 && !nOther };
   }
   const hwText = (items) => (items || []).map(([i, n, sz]) => `${i} ${sz.split(' · ')[0]} ×${n}`).join(' + ');
-  /** v2.42.21: on the plan, a pole with no pole clamps (only 12C, or a telco arm): its hardware, short (RET×2 SC×4; a telco arm JH×2 SC×4). */
+  /** v2.42.21: on the plan, a pole with no pole clamps (only 12C, or a telco arm): its hardware, short (RET×2 SC×4; a telco arm JH×2 SC×4; (beta 7.23, fixes) a
+      telco arm with the 72C JH×2 SUSP×1). */
   const HW_AB = { Retractor: 'RET', 'Span clamp': 'SC', 'J-hook': 'JH', 'Suspension clamp': 'SUSP' };
   function hwShort(p, R) { if (!p || elemOf(p) !== 'Pole' || !R) return ''; const h = hwOf(p, R); return h.noClamp && h.items.length ? h.items.map(([i, n]) => `${HW_AB[i] || i}×${n}`).join(' ') : ''; }
   /** v2.42.21: a span's cable label: the new cables on it (PROPOSED 12C, PROPOSED 2×12C, PROPOSED 72C + 12C) and the existing ones by
@@ -6436,6 +7729,7 @@
         return `<div class="ccard${fibAdd === f.n ? ' on' : ''}${fibSel === f.n ? ' sel' : ''}" data-n="${f.n}"><div class="cc-t"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i><b>RUN ${f.n}</b><span>${hEsc(fibCabName(f))}${!f.ex && isUG(f.cab) ? ` · ${hEsc(UG_METHODS.find(([k]) => k === ugOf(f).m)[1])}` : ''}</span></div>`
           + `<div class="cc-m">${fmtLen(fi.len || 0)} · ${a0 ? `${hEsc(a0)} → ${hEsc(z0 || '…')}` : 'no points yet'}${fibAdd === f.n ? ' · <b>in the bar</b>' : ''}</div>`
           + `<div class="cc-a">${busy ? '' : `<button class="btn sm primary" type="button" data-cc="cont" data-n="${f.n}">Continue</button>${cabSel(f)}`}<button class="btn sm" type="button" data-cc="det" data-n="${f.n}" aria-pressed="${fibSel === f.n}">Details</button>${busy ? '' : `<button class="btn sm danger" type="button" data-cc="del" data-n="${f.n}">${rtDelArm === f.n ? 'Tap again to delete' : 'Delete'}</button>`}</div></div>`; }).join('');
+    if (!busy && !drwEd) box.insertAdjacentHTML('beforeend', xcListHtml()); // (stage 11, existing cable) the existing cables drawn along the road, ＋ Existing
     box.hidden = false;
     const f = fibSel != null ? all.find((x) => x.n === fibSel) : null;
     if (!f) { card.hidden = true; card.innerHTML = ''; return; }
@@ -7270,6 +8564,7 @@
   function drwEdById(id) { if (!drw) return null; if (!drw.byId) drw.byId = new Map(drw.items.map((it) => [String(it.p.id), it])); return drw.byId.get(String(id)) || null; }
   function drwEditSet(on) {
     if (!!on === drwEd) return;
+    if (on && drw && (drw.plan === 'b' || drw.plan === 'm')) { toast('Edit the RTA plan: the proposed poles follow it', 3500); drwPlanAB('a'); } // ((beta 7.24, RTA strategy) the route is edited on the RTA plan)
     if (on && !permGate('edit', 'route')) return; // (beta 7.16, Permissions) ✎ Edit route on the Drawing is Drawing editing (the map's Route is the survey's)
     if (!on) { if (drwEdWas) { drwEdEnd(); routeRefresh(); } else setRouteMode(false); return; } // (Route on the map before: it stays on, back on the map)
     if (!drw || !drawOn()) return;
@@ -7489,7 +8784,7 @@
           + `<div class="rt-row"><div class="rt-meta grow" id="rtLive">${f.path.length} point${f.path.length === 1 ? '' : 's'}${info ? ` · ${fmtLen(info.len || 0)}` : ''}</div>${snapB}<button class="ib" type="button" data-rt="tools" aria-label="RUN ${f.n}: details (ends, side, Reverse) and the list of cables">⋯</button></div>`;
       } else {
         const stats = R ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : '';
-        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button><span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
+        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? '' : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
           + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : all.length ? stats : 'Tap ＋ New cable, or a pole, to start'}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables
         if (drwEd && !rtPairs) { h += `<div class="rt-row"><button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map's Add Pin), then tap the Drawing where it goes" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button><div class="rt-meta grow">Hold a site, ODC, pull-off or cross-over to move it</div></div>`; } // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list)
       }
@@ -7552,6 +8847,7 @@
     if (a === 'finish') { rtFinish(); return; }
     if (a === 'cancel') { rtCancel(); return; } // v2.42.24
     if (a === 'newcab') { rtOpenSheet({}); return; }
+    if (a === 'xc') { xcStart(null); return; } // (stage 11, existing cable) Draw an existing cable
     if (a === 'site') { drwSiteAsk(); return; } // beta 6.7: on the Drawing
     if (a === 'tools') { rtTools = !rtTools; if (rtTools && fibAdd != null) fibSel = fibAdd; const w = routeSel; if (!rtTools && rtPenOn()) routeSel = null; routeRefresh([w]); return; } // (v2.42.22: the route check's rings with it)
     if (a === 'fib' && g) { rtActivate(g.n, 'end'); routeRefresh(); return; }
@@ -7588,6 +8884,436 @@
   $('rbToolsClose').addEventListener('click', () => { rtTools = false; const w = routeSel; if (rtPenOn()) routeSel = null; routeRefresh([w]); }); // (✎: back to drawing, no pole's options)
   $('rbUndo').addEventListener('click', () => rtUndo()); $('rbDone').addEventListener('click', () => setRouteMode(false)); // (Route tools: as before)
   $('rbPairs').addEventListener('change', () => { rtPairs = $('rbPairs').checked; if (rtPairs) rtFinish(true); fibStartAt = null; fibNew = false; routeSel = null; routeRefresh(); toast(rtPairs ? 'Tap a pole, then the next pole, to link a span without a cable. Untick to draw again.' : 'Drawing again (✎)', 2500); });
+
+  /* ================= (stage 11, existing cable) an existing cable drawn along the road =================
+     The owner (27 Nov): "on the AsPlan or asbuilt, can you allow a drawing of cable route without a requirement of poles snapping, just a fiber
+     drawn in parallel only to its road that is being taken. allow right or left side route as the user require to route it on the left side of
+     the road or on the right side or do a traverse. If the user has the pole it will attach, then allow user to snap it on that pole as needed.
+     And also, it does[n't] need to have a end of cable fiber to be on ODF, it can left hanging with a info text where it will go. It can also be
+     terminated to the ODF on the site it will home to if the user requires or want. this will be use for reference only during implementation."
+     Decided: it is always EXISTING and for reference only: kept apart from the route (pmeta().excab, which the route analysis, the BOQ, the PMI,
+     the cable lengths and the route's KMZ never read). New items can be dropped on it (Add Pin: xcPinSnap) and count as usual.
+     On the route map, ＋ Existing (the Route bar, or the list of cables) starts "Draw an existing cable": each tap along the road adds a place;
+     between two places the line follows the project's roads (the plan's kept roads, else a road pack, else OpenStreetMap: planRoads, as Get the
+     roads again gets them; kept here for the drawing only) at a few metres from the road's centre line on the side chosen (Left / Right of the
+     way it runs), C.xc.segment; ⇄ Cross here: the road crossed at the last tap (a traverse), the other side from there on. No road under a tap:
+     straight. A tap near a pole (Snap to poles: on by default) is on the pole. Each tap can be dragged; ↶ undoes; ✓ Finish asks its ends (its
+     end hanging with a note, "TO <where>", the default; or at an ODF or site of the project, drawn on to it; its start the same, hanging by
+     default); ✕ Cancel. Aerial (default) or underground. A cable tapped on the map: Edit, Its ends, Delete.
+     A cable: { id, n, kind 'ae' | 'ug', off (m from the road's centre line), side 'L' | 'R' (its first stretch's), taps: [{ lat, lon, pole (the
+     point it is on), x (the road crossed here: the other side from here on), g (the line from here to the next tap, [[lat, lon], …], as worked out
+     when drawn: kept, so the roads are needed only while drawing), gs (what g was worked out from) }], start / end: { at: 'hang' | 'odf', text,
+     odf (the ODF or site id) }, o (who drew it), t (its time) }. pmeta().xcgone: the cables deleted ({ id: { o, by, t } }); xcAt: the last change
+     (Share: the route is sent with it); xcPlan: on the plan or not (Plan style › Cables; asked once, xcAskPlan; unset: not on it). */
+  const XC_COL = '#1864ab', XC_OFFS = [2, 3, 4, 5, 6, 8], XC_ON_ELS = new Set(['Pole', 'Closure', 'NAP', 'Handhole', 'Manhole', 'Service box', 'Pull-off', 'Cross-over']);
+  var XC = null, xcView = null, xcGen = 0, xcLayer = null, xcHLayer = null; // the cable being drawn or edited ({ proj, c: the draft, was: the cable before (Edit), undo, redo, step: 'draw' | 'more' | 'end', sel: a tap, busy, back: 'route' }); the cable tapped on the map (its card)
+  /* (beta 7.19, existing cable) While drawing, the draft has two marks that are never kept with the cable (xcClean): c.hand (Left / Right pressed:
+     the side chosen by hand, so the taps no longer give the cable its side) and a tap's chk (its side of the road still to be checked, xcSettle:
+     1 a tap just added; { lat, lon } a tap just dragged, from there). They are in Undo's copies, so ↶ and Redo bring them back with the rest. */
+  const xcClean = (c) => { const d = JSON.parse(JSON.stringify(c)); delete d.hand; delete d.sel; (d.taps || []).forEach((t) => { delete t.chk; }); return d; };
+  map.createPane('xcHPane'); map.getPane('xcHPane').style.zIndex = 615; // (the taps' handles over the pins: dragged with a finger)
+  xcLayer = L.layerGroup().addTo(map); xcHLayer = L.layerGroup().addTo(map);
+  const xcPref = () => ({ side: 'L', kind: 'ae', snap: true, off: 4, ...(S.xcPref || {}) });
+  const xcSetPref = (o) => { S.xcPref = { ...(S.xcPref || {}), ...o }; persist(); };
+  /** The project's existing cables (whole ones). */
+  function xcList(proj) { const L0 = pmeta(proj).excab; return Array.isArray(L0) ? L0.filter((c) => c && c.id && Array.isArray(c.taps) && c.taps.length > 1 && c.taps.every((t) => t && Number.isFinite(+t.lat) && Number.isFinite(+t.lon))) : []; }
+  const xcU = (q) => { const u = C.utmForward(+q.lat, +q.lon, S.zone, +q.lat < 0); return [u.E, u.N]; };
+  const xcCopy = (c) => JSON.parse(JSON.stringify(c));
+  const xcPt = (id) => (id == null ? null : points.find((p) => p.id === id && p.project === (XC ? XC.proj : S.project)) || null);
+  const xcSideAt = (c) => { const out = []; let s = c.side === 'R' ? 'R' : 'L'; for (let k = 0; k < c.taps.length - 1; k++) { if (k > 0 && c.taps[k].x) s = s === 'L' ? 'R' : 'L'; out.push(s); } return out; };
+  /** ((beta 7.19, existing cable) The side the cable leaves tap k on: its stretch's; the last tap's, the one it comes in on, turned when the road is crossed there
+      (7.18 said "the right side" for a crossing at the last tap whatever the side.) */
+  const xcSideFrom = (c, k) => { const s = xcSideAt(c); if (k < s.length) return s[k]; const a = s.length ? s[s.length - 1] : (c.side === 'R' ? 'R' : 'L'); return k > 0 && c.taps[k] && c.taps[k].x ? (a === 'L' ? 'R' : 'L') : a; };
+  const xcSig = (a, b, side, off) => `${(+a.lat).toFixed(7)},${(+a.lon).toFixed(7)},${a.pole || ''}|${(+b.lat).toFixed(7)},${(+b.lon).toFixed(7)},${b.pole || ''}|${side}|${off}|${S.zone}`;
+  /** A cable's line [[lat, lon], …]: its stretches as drawn (one not worked out yet: straight), on to its ODF at an end there. */
+  function xcLL(c, ends) {
+    const out = [], push = (q) => { const l = out[out.length - 1]; if (!l || Math.abs(l[0] - q[0]) > 1e-8 || Math.abs(l[1] - q[1]) > 1e-8) out.push([+q[0], +q[1]]); };
+    const at = (e) => { const p = e && e.at === 'odf' ? xcPt(e.odf) : null; return p ? [p.lat, p.lon] : null; };
+    if (ends !== false && at(c.start)) push(at(c.start));
+    c.taps.forEach((t, k) => { const g = Array.isArray(t.g) && t.g.length > 1 ? t.g : null, pg = k ? c.taps[k - 1].g : null; if (k === c.taps.length - 1) { if (!(Array.isArray(pg) && pg.length > 1)) push([t.lat, t.lon]); return; } if (g) g.forEach(push); else push([t.lat, t.lon]); }); // (a stretch not worked out yet: straight from its tap)
+    if (ends !== false && at(c.end)) push(at(c.end));
+    return out;
+  }
+  const xcLen = (c) => { const P = xcLL(c); let m = 0; for (let k = 1; k < P.length; k++) m += haversine({ lat: P[k - 1][0], lon: P[k - 1][1] }, { lat: P[k][0], lon: P[k][1] }); return m; };
+  const xcName = (c) => `Existing cable ${c.n || 1}`;
+  const xcKind = (c) => (c.kind === 'ug' ? 'Underground' : 'Aerial');
+  /** An end in words: its note (hanging), or the ODF or site it is on. */
+  const xcEndSay = (c, w) => { const e = c[w] || {}; if (e.at === 'odf') { const p = xcPt(e.odf); return p ? `at ${recName(p) || p.poleId || elemOf(p)}` : 'at an ODF (not found)'; } const t = String(e.text || '').trim(); return /^(to|from)$/i.test(t) ? 'hanging' : t || 'hanging'; };
+  const xcHomes = () => projPoints().filter((p) => ['ODF', 'Site'].includes(elemOf(p)));
+  /** Keep a cable (new or changed) in its project: its maker, its time; the project's last change (Share). */
+  function xcPut(proj, c) {
+    const now = new Date().toISOString(), L0 = xcList(proj).filter((x) => x.id !== c.id), n = c.n || Math.max(0, ...xcList(proj).map((x) => +x.n || 0)) + 1;
+    const keep = { ...xcClean(c), n, o: c.o || routeWho(), t: now }; // ((beta 7.19, existing cable) the drawing's own marks left out)
+    const G = { ...(pmeta(proj).xcgone || {}) }; delete G[c.id];
+    S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), excab: [...L0, keep].sort((a, b) => a.n - b.n), xcgone: G, xcAt: now }; persist(); xcStyleRender();
+    LOG.info('xc.save', { taps: keep.taps.length, kind: keep.kind, end: (keep.end || {}).at || 'hang', start: (keep.start || {}).at || 'hang' });
+    return keep;
+  }
+  function xcDel(proj, id) {
+    const c = xcList(proj).find((x) => x.id === id); if (!c) return false; const now = new Date().toISOString();
+    S.meta[proj] = { ...pmeta(proj), excab: xcList(proj).filter((x) => x.id !== id), xcgone: { ...(pmeta(proj).xcgone || {}), [id]: { o: c.o || '', by: routeWho(), t: now } }, xcAt: now }; persist(); xcStyleRender();
+    LOG.info('xc.delete', {}); return true;
+  }
+  /** An update's existing cables (Share, the team mailbox, a backup into a project this phone has): each cable whole, the newer wins; one deleted
+      there goes here unless changed here after that. Returns how many changed. */
+  function xcMerge(proj, mm) {
+    const m = S.meta[proj]; if (!m || !mm) return 0;
+    const here = new Map(xcList(proj).map((c) => [c.id, c])), G = { ...(m.xcgone || {}) }, tS = (v) => String(v || ''); let n = 0;
+    Object.entries(mm.xcgone && typeof mm.xcgone === 'object' ? mm.xcgone : {}).forEach(([id, T]) => { if (!T) return; if (!G[id] || tS(G[id].t) < tS(T.t)) G[id] = { o: T.o || '', by: T.by || '', t: tS(T.t) }; });
+    (Array.isArray(mm.excab) ? mm.excab : []).forEach((c) => { if (!c || !c.id || !Array.isArray(c.taps) || c.taps.length < 2) return; const h = here.get(c.id);
+      if (G[c.id] && tS(G[c.id].t) >= tS(c.t)) return;
+      if (!h || tS(c.t) > tS(h.t)) { here.set(c.id, xcCopy(c)); delete G[c.id]; n++; } });
+    [...here.keys()].forEach((id) => { if (G[id] && tS(G[id].t) >= tS(here.get(id).t)) { here.delete(id); n++; } });
+    const L0 = [...here.values()].sort((a, b) => (a.n || 0) - (b.n || 0)), used = new Set(); L0.forEach((c) => { if (!(c.n > 0) || used.has(c.n)) c.n = Math.max(0, ...used) + 1; used.add(c.n); });
+    if (n || Object.keys(G).length !== Object.keys(m.xcgone || {}).length) S.meta[proj] = { ...m, excab: L0, xcgone: G, ...(n ? { xcAt: new Date().toISOString() } : {}) };
+    return n;
+  }
+
+  /* -- the roads the line follows: the plan's roads kept with the project (rkGet), else got for about 1.2 km round the tap (planRoads: a road pack on
+     this phone, else OpenStreetMap, else an offline map pack), kept while the app is open (not with the plan: its own roads never change by
+     themselves, beta 7.10). Not got: the line drawn straight there (said). */
+  const xcRC = [], xcRBusy = new Map();
+  const xcIn = (b, q) => q.lat >= b[0] && q.lat <= b[2] && q.lon >= b[1] && q.lon <= b[3];
+  async function xcRoadsAt(proj, P) {
+    const zone = S.zone, K = await rkGet(proj).catch(() => null), kept = K ? K.parts.filter((x) => x.zone === zone && Array.isArray(x.bb)) : [], out = new Set(); let none = false;
+    for (const q of P) {
+      const fresh = (x) => x.zone === zone && xcIn(x.bb, q) && !(x.none && Date.now() - x.at > 180000);
+      let H = kept.filter((x) => xcIn(x.bb, q)).concat(xcRC.filter(fresh));
+      if (!H.length) {
+        const cell = `${zone}|${Math.round(q.lat * 200)},${Math.round(q.lon * 200)}`; // (one get at a time for a place)
+        if (!xcRBusy.has(cell)) xcRBusy.set(cell, (async () => {
+          const dLa = 600 / 111320, dLo = 600 / (111320 * Math.cos(q.lat * Math.PI / 180)), bb = [q.lat - dLa, q.lon - dLo, q.lat + dLa, q.lon + dLo];
+          let r = null; try { r = await planRoads(bb, bb, true); } catch (e) { LOG.warn('xc.roads', errInfo(e)); }
+          const got = { bb, zone, roads: r && Array.isArray(r.roads) ? r.roads : [], at: Date.now(), src: r ? r.src : 'none', none: !r || !r.roads || !r.roads.length };
+          xcRC.push(got); if (xcRC.length > 24) xcRC.shift(); LOG.info('xc.roads', { src: got.src, roads: got.roads.length }); return got;
+        })().finally(() => xcRBusy.delete(cell)));
+        H = [await xcRBusy.get(cell)];
+      }
+      H.forEach((x) => { (x.roads || []).forEach((r) => out.add(r)); if (x.none) none = true; });
+    }
+    return { roads: [...out], none };
+  }
+  /** The draft's stretches worked out where they changed (a tap moved, added or removed, the side, the distance), then drawn. */
+  async function xcWork() {
+    const X = XC; if (!X) return; const c = X.c, T = c.taps;
+    if (T.length) { delete T[T.length - 1].g; delete T[T.length - 1].gs; delete T[T.length - 1].gr; }
+    let settled = false;
+    // ((beta 7.19, existing cable) a tap added or dragged: its side of the road first (the cable's side, or the road crossed there), every such tap in
+    // order, with the roads round all of them (a tap added while they came: round again); another work may have done it meanwhile)
+    const nearOf = () => { const n = new Set(); T.forEach((t, k) => { if (!t.chk) return; for (let j = Math.max(0, k - 2); j <= Math.min(T.length - 1, k + 1); j++) n.add(T[j]); if (typeof t.chk === 'object') n.add(t.chk); }); return n; };
+    for (let round = 0; round < 6 && T.some((t) => t.chk); round++) {
+      const near = nearOf(); X.busy = (X.busy || 0) + 1; xcBarRender(); let R = null;
+      try { R = await xcRoadsAt(X.proj, [...near]); } finally { X.busy--; }
+      if (XC !== X || X.c !== c) { if (XC === X) xcBarRender(); return; } // (undone meanwhile: the newer work does it)
+      if ([...nearOf()].every((q) => near.has(q))) { if (T.some((t) => t.chk)) { xcSettle(X, R.roads); settled = true; } break; }
+    }
+    const sides = xcSideAt(c), off = +c.off || 4, todo = [];
+    for (let k = 0; k < T.length - 1; k++) { const sg = xcSig(T[k], T[k + 1], sides[k], off); if (T[k].gs !== sg || !Array.isArray(T[k].g)) todo.push({ k, a: T[k], b: T[k + 1], sg, side: sides[k] }); }
+    if (!todo.length) { if (settled && XC === X) { xcDraw(); xcBarRender(); } return; }
+    const gen = ++xcGen; X.busy = (X.busy || 0) + 1; xcBarRender();
+    try {
+      const R = await xcRoadsAt(X.proj, todo.flatMap((x) => [x.a, x.b])); if (XC !== X) return;
+      const south = T.some((t) => +t.lat < 0), back = ([E, N]) => { const q = C.utmInverse(E, N, S.zone, south); return [+q[0].toFixed(8), +q[1].toFixed(8)]; };
+      for (const x of todo) {
+        const k = T.indexOf(x.a); if (k < 0 || T[k + 1] !== x.b || xcSig(x.a, x.b, xcSideAt(c)[k], +c.off || 4) !== x.sg) continue; // (changed again meanwhile: the newer work does it)
+        const [Ea, Na] = xcU(x.a), [Eb, Nb] = xcU(x.b), s = C.xc.segment(R.roads, { E: Ea, N: Na, pole: !!x.a.pole }, { E: Eb, N: Nb, pole: !!x.b.pole }, { off, side: x.side });
+        x.a.g = s.pts.map(back); x.a.gs = x.sg; x.a.gr = s.road ? 1 : 0;
+      }
+      X.noRoads = R.none && todo.some((x) => !x.a.gr);
+    } finally { X.busy--; }
+    if (XC === X && gen === xcGen) { xcDraw(); xcBarRender(); } else if (XC === X) xcDraw();
+  }
+  /** (beta 7.19, existing cable) The owner (27 Nov): "make it more user friendly by allow user to cross the road by a traversing its route clicked and
+      allow the app to detect which side it click first". The taps marked chk (just added or dragged) settled with the roads R (C.xc.sides: left or
+      right of the road's centre line as the cable runs; within about a metre of it, or no road: neither, the cable keeps the side it had):
+      - the second tap of a new cable: the first tap's side is the cable's (the way it runs known from the second); the first on the centre line: the
+        second's; Left / Right pressed (c.hand): the side chosen stays;
+      - a later tap: where the cable should be as it leaves the tap is the side of the latest tap before it (not one where the road is crossed) that
+        has one, carried over the changes of side since (a crossing, by hand or found, turns it too; Left / Right turns both, so a side chosen by hand
+        against the taps stays); a tap on the other side crosses the road there (x, as ⇄ Cross here), on the same side it goes on along it. None
+        before it with a side: the side the cable comes in on (a new cable with no side found yet: this tap's is the cable's);
+      - a tap dragged across the road's centre line (Edit, or a tap of the cable being drawn): the same, from where it is now (the first tap: the
+        cable's side turns); dragged along its side: nothing changes (a crossing made by hand stays). */
+  function xcSettle(X, roads) {
+    const c = X.c, T = c.taps, side0 = () => (c.side === 'R' ? 'R' : 'L'), flip = (s) => (s === 'L' ? 'R' : 'L');
+    const U = (t) => { const [E, N] = xcU(t); return { E, N }; }, dirOf = (a, b) => { const [Ea, Na] = xcU(a), [Eb, Nb] = xcU(b); return [Eb - Ea, Nb - Na]; };
+    /** tap k's side of its road as the cable runs there (q: at another place, where it was dragged from) */
+    const sideOf = (k, q) => { const at = q || T[k];
+      if (k === 0) return T.length > 1 ? C.xc.sides(roads, U(at), U(T[1]), { dir: T[2] ? dirOf(T[1], T[2]) : null }).a : null;
+      return C.xc.sides(roads, U(T[k - 1]), U(at), { dir: k > 1 ? dirOf(T[k - 2], T[k - 1]) : T[k + 1] ? dirOf(at, T[k + 1]) : null }).b; };
+    let found = null; const crossed = [];
+    for (let k = 0; k < T.length; k++) {
+      const t = T[k], was = t.chk && typeof t.chk === 'object' ? t.chk : null; if (!t.chk) continue; delete t.chk;
+      if (k === 1 && !was && !X.was && !c.hand) { // (the second tap: the cable's side from the first)
+        const p0 = sideOf(0), p1 = sideOf(1), s = p0 || p1;
+        if (s && s !== side0()) { c.side = s; found = s; } else if (s) found = s;
+        if (p0 && p1 && p1 !== p0) { t.x = 1; crossed.push(k); }
+        continue;
+      }
+      const p = sideOf(k); if (!p) continue; // (on the centre line, or no road: the side it had)
+      if (was) { const p0 = sideOf(k, was); if (p0 === p) continue; } // (moved along its side)
+      if (k === 0) { if (!was) continue; const p0 = sideOf(0, was), s = p0 ? flip(side0()) : p; if (s !== side0()) { c.side = s; found = s; } continue; }
+      const S0 = xcSideAt(c); let ref = null;
+      for (let j = k - 1; j >= 0 && !ref; j--) { if (j > 0 && T[j].x) continue; const q = sideOf(j); if (q) ref = S0[j] === S0[k - 1] ? q : flip(q); }
+      if (!ref && !was && !X.was && !c.hand) { if (S0[k - 1] !== p) c.side = flip(side0()); found = p; continue; } // (no side found before: this tap's is the cable's)
+      if (!ref) ref = S0[k - 1];
+      if (p !== ref) { if (!t.x) { t.x = 1; crossed.push(k); } } else delete t.x;
+    }
+    if (found) LOG.info('xc.side', { side: found });
+    if (crossed.length) { LOG.info('xc.cross', { n: crossed.length }); const k = crossed[crossed.length - 1]; toast(`The road is crossed at tap ${k + 1}: the ${xcSideFrom(c, k) === 'L' ? 'left' : 'right'} side from there on (↶ takes it back)`, 2600); }
+    else if (found) toast(`The ${found === 'L' ? 'left' : 'right'} side of the road, from your taps (Left / Right changes it)`, 2600);
+  }
+
+  /* -- the map: every cable of the project (dashed blue when aerial, dotted when underground: the existing style), its hanging end's note; the one
+     being drawn thicker, with its taps' handles; a cable tapped (outside Route): its card */
+  function xcDraw() {
+    if (!xcLayer) return; xcLayer.clearLayers(); xcHLayer.clearLayers();
+    if (XC && XC.proj !== S.project) { XC = null; xcView = null; document.body.classList.remove('xcdraw'); setTimeout(xcBarRender, 0); } // (another project opened: the drawing left)
+    if (xcView != null && (routeMode || !xcList(S.project).some((c) => c.id === xcView))) { xcView = null; setTimeout(xcBarRender, 0); } // (Route opened, another project: the card closes)
+    if (!S.project || isAcc() || (viewHide().route && !routeMode && !XC)) return;
+    const draw = (c, on) => {
+      const P = xcLL(c); if (P.length < 2) return; const sel = xcView === c.id;
+      if (sel || on) L.polyline(P, { pane: 'routePane', color: '#fab005', weight: 13, opacity: 0.45, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(xcLayer);
+      L.polyline(P, { pane: 'routePane', color: XC_COL, weight: on ? 5 : 4, opacity: 0.95, dashArray: c.kind === 'ug' ? '2 7' : '9 7', lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(xcLayer);
+      if (!on && !routeMode && !XC) L.polyline(P, { pane: 'routePane', color: '#000', weight: 22, opacity: 0.01, interactive: true, bubblingMouseEvents: false }).on('click', (e) => { L.DomEvent.stop(e); xcView = c.id; xcDraw(); xcBarRender(); }).addTo(xcLayer);
+      for (const [w, q] of [['end', P[P.length - 1]], ['start', P[0]]]) {
+        const e = c[w] || {}, t0 = String(e.text || '').trim(), t = /^(to|from)$/i.test(t0) ? '' : t0; if (e.at === 'odf' || (!t && !(on && w === 'end'))) continue; // (only "TO" typed so far: no note yet)
+        L.circleMarker(q, { pane: 'routePane', radius: 4.5, color: XC_COL, weight: 2.5, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(xcLayer);
+        if (t) L.marker(q, { pane: 'routePane', interactive: false, keyboard: false, icon: L.divIcon({ className: 'span-icon', html: `<span class="xc-tag">${hEsc(t)}</span>`, iconSize: null }) }).addTo(xcLayer);
+      }
+    };
+    for (const c of xcList(S.project)) if (!(XC && XC.c.id === c.id)) draw(c, false);
+    if (!XC || XC.proj !== S.project) return;
+    draw(XC.c, true);
+    XC.c.taps.forEach((t, i) => {
+      const tip = !XC.was && i === XC.c.taps.length - 1; // (a new cable's last tap: its circle not tappable, so the next tap near it is a tap on the map (a phone moves a tap onto a button near it); ↶ takes it back)
+      const m = L.marker([t.lat, t.lon], { pane: 'xcHPane', draggable: !tip && (XC.step === 'draw' || XC.step === 'more'), interactive: !tip, keyboard: false, icon: L.divIcon({ className: `xc-h${XC.sel === i ? ' sel' : ''}${t.pole ? ' pole' : ''}${t.x ? ' x' : ''}`, html: `<i>${t.x ? '⇄' : i + 1}</i>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
+      m.on('click', (e) => { L.DomEvent.stop(e); if (!XC) return; XC.sel = XC.sel === i ? null : i; xcDraw(); xcBarRender(); });
+      let from = null; // ((beta 7.19, existing cable) where it was: dragged across the road, the road is crossed there)
+      m.on('dragstart', () => { if (!XC) return; xcKeep(); XC.sel = i; from = { lat: t.lat, lon: t.lon }; });
+      m.on('drag', (e) => { if (!XC) return; const q = e.target.getLatLng(); t.lat = q.lat; t.lon = q.lng; delete t.pole; });
+      m.on('dragend', (e) => { if (!XC) return; const q = e.target.getLatLng(), s = xcSnap(q); t.lat = s.lat; t.lon = s.lon; if (s.pole) t.pole = s.pole; else delete t.pole; if (from && haversine(from, t) > 0.3) t.chk = from; from = null; xcDraw(); xcBarRender(); xcWork(); });
+      m.addTo(xcHLayer);
+    });
+  }
+  /** Where a tap goes: on a pole (or another point of the route) near it while Snap to poles is on, else where it was tapped. */
+  function xcSnap(q) {
+    const at = { lat: q.lat, lon: q.lng != null ? q.lng : q.lon }; if (!xcPref().snap) return at;
+    const lim = Math.max(4, Math.min(20, 26 * mPerPx())); let best = null;
+    for (const p of routePts()) { const d = haversine(at, p); if (d <= lim && (!best || d < best.d)) best = { d, p }; }
+    return best ? { lat: best.p.lat, lon: best.p.lon, pole: best.p.id } : at;
+  }
+  function xcTap(q) {
+    if (!XC || XC.step !== 'draw') return;
+    const s = xcSnap(q), T = XC.c.taps, last = T[T.length - 1];
+    if (XC.sel != null) { XC.sel = null; } // (a tap selected: the map tapped puts it down)
+    if (last && haversine(last, s) < 1) { xcDraw(); xcBarRender(); return; } // (the same place again)
+    xcKeep(); T.push({ lat: +s.lat.toFixed(8), lon: +s.lon.toFixed(8), ...(s.pole ? { pole: s.pole } : {}), ...(T.length ? { chk: 1 } : {}) }); // ((beta 7.19, existing cable) chk: its side of the road (xcSettle); the first tap's is settled by the second)
+    xcDraw(); xcBarRender(); xcWork();
+  }
+  map.on('click', (e) => { if (XC && XC.step === 'draw') { xcTap(e.latlng); return; } if (XC && XC.step === 'more') { XC.step = 'draw'; xcBarRender(); return; } if (xcView != null && !XC) { xcView = null; xcDraw(); xcBarRender(); } });
+  /* (beta 7.19, existing cable) Undo and Redo. The owner (27 Nov): "allow also right click or ctrl+z to undo the clicked or action." While drawing or
+     editing one (not its ends): ↶, a right-click on the map (a mouse or a pen; a finger's long press does nothing) and Ctrl+Z (⌘Z) take back the last
+     tap or change (a tap, a crossing, a side, a tap dragged or removed, aerial / underground, the distance); Ctrl+Y or Ctrl+Shift+Z (⌘⇧Z) put it back,
+     until the next change. Outside it the map's right-click and the keys do what they did; typing in a text field keeps its own Ctrl+Z. */
+  function xcKeep() { if (!XC) return; XC.undo.push(xcCopy(XC.c)); XC.redo = []; } // (a change about to be made: Undo's copy; Redo's list starts again)
+  const xcUndoOn = () => !!XC && XC.proj === S.project && (XC.step === 'draw' || XC.step === 'more');
+  function xcUndo() { if (!xcUndoOn() || !XC.undo.length) return false; XC.redo.push(xcCopy(XC.c)); XC.c = XC.undo.pop(); XC.sel = null; xcDraw(); xcBarRender(); xcWork(); return true; }
+  function xcRedo() { if (!xcUndoOn() || !XC.redo.length) return false; XC.undo.push(xcCopy(XC.c)); XC.c = XC.redo.pop(); XC.sel = null; xcDraw(); xcBarRender(); xcWork(); return true; }
+  { const mc = map.getContainer(); let ptr = '';
+    mc.addEventListener('pointerdown', (e) => { ptr = e.pointerType || ''; }, true);
+    mc.addEventListener('contextmenu', (e) => { if (!xcUndoOn() || (e.target.closest && e.target.closest('.leaflet-control-container'))) return; e.preventDefault(); if (ptr !== 'touch') xcUndo(); }); }
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !xcUndoOn() || typingIn(e.target) || !$('askBox').hidden || boxOpen() || stack.length) return;
+    const k = String(e.key || '').toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); xcUndo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); xcRedo(); }
+  });
+
+  /** Start drawing (c: a cable to edit; step: 'end' for its ends only). From Route, back to Route after. */
+  function xcStart(c, step) {
+    if (!S.project || isAcc()) return;
+    { const lk = tmHooks.locked ? tmHooks.locked() : ''; if (lk) { toast(lk, 6500); return; } }
+    const back = routeMode ? 'route' : ''; if (routeMode) setRouteMode(false);
+    const P = xcPref(), d = c ? xcCopy(c) : { id: `xc${uid()}`, kind: P.kind, off: P.off, side: P.side, taps: [], start: { at: 'hang', text: '' }, end: { at: 'hang', text: 'TO ' } };
+    XC = { proj: S.project, c: d, was: c ? xcCopy(c) : null, undo: [], redo: [], step: step || 'draw', sel: null, busy: 0, back }; xcView = null;
+    document.body.classList.add('xcdraw'); $('visitCard').hidden = true;
+    xcDraw(); xcBarRender();
+    if (!c) { const m = map.getCenter(); xcRoadsAt(S.project, [{ lat: m.lat, lon: m.lng }]).catch(() => {}); } // (the roads where the map looks, got ahead)
+    LOG.info('xc.start', { edit: !!c, step: step || 'draw' });
+  }
+  function xcEnd() {
+    const back = XC && XC.back === 'route' && XC.proj === S.project; XC = null; xcView = null;
+    document.body.classList.remove('xcdraw'); xcDraw(); xcBarRender();
+    if (back) setRouteMode(true);
+  }
+  function xcFinish() {
+    if (!XC) return; const T = XC.c.taps;
+    if (T.length < 2) { toast('Tap at least two places along the road', 2500); return; }
+    if (XC.busy) { toast('Getting the roads: a moment…', 2000); return; }
+    XC.step = 'end'; XC.sel = null; xcDraw(); xcBarRender();
+    try { const q = T[T.length - 1], p = map.latLngToContainerPoint([q.lat, q.lon]), top = $('xcBar').getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top; if (p.y > top - 40) map.panBy([0, p.y - (top - 70)], { animate: false }); } catch (e) { /* the map as it is */ } // (its end in sight above its ends' questions)
+  }
+  function xcSave() {
+    if (!XC) return; const c = XC.c;
+    for (const w of ['start', 'end']) { const e = c[w] || (c[w] = { at: 'hang', text: '' }); if (e.at === 'odf' && !xcPt(e.odf)) { toast(`Pick the ODF or site its ${w} is at`, 2500); return; } e.text = String(e.text || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (/^(to|from)$/i.test(e.text)) e.text = ''; if (e.at !== 'odf') delete e.odf; }
+    const kept = xcPut(XC.proj, c), isNew = !XC.was;
+    toast(`${xcName(kept)} saved: ${fmtLen(xcLen(kept))}, for reference only (not in the BOQ, the PMI or the cable lengths)`, 4000);
+    if (isNew && pmeta(XC.proj).xcPlan == null && xcList(XC.proj).length === 1) setTimeout(() => toast('Plan style › Cables: put the existing cables on the plan or not (you are asked at the first plan)', 4500), 4200);
+    xcEnd();
+  }
+  function xcCancel() {
+    if (!XC) return; const ch = XC.was ? JSON.stringify(xcClean(XC.was)) !== JSON.stringify(xcClean(XC.c)) : XC.c.taps.length > 0; // ((beta 7.19, existing cable) its own marks are no change)
+    if (!ch) { xcEnd(); return; }
+    ask(XC.was ? `Stop editing ${xcName(XC.was)}?` : 'Leave this existing cable?', XC.was ? 'The changes made since Edit are not kept.' : 'What you drew is not kept.', [{ label: 'Keep drawing', value: false }, { label: XC.was ? 'Leave the changes' : 'Leave it', value: true, primary: true }]).then((v) => { if (v) xcEnd(); });
+  }
+
+  /* -- the bar (#xcBar): drawing (Left / Right, ⇄ Cross here, ⋯ more, ↶; what it is now, ✕, ✓ Finish), its ends (Save), a cable's card */
+  function xcBarRender() {
+    const bar = $('xcBar'); if (!bar) return; document.body.classList.toggle('xcend', !!(XC && XC.step === 'end')); // (its ends: the map's buttons out of the way)
+    if (!XC && xcView == null) { bar.hidden = true; bar.innerHTML = ''; document.body.classList.remove('xcbar'); document.body.style.removeProperty('--xcbh'); return; }
+    const opt = (k, v, t, on, extra) => `<button class="ib" type="button" data-xc="${k}" data-v="${v}" aria-pressed="${!!on}"${extra || ''}>${hEsc(t)}</button>`;
+    let h = '';
+    if (!XC) {
+      const c = xcList(S.project).find((x) => x.id === xcView); if (!c) { xcView = null; bar.hidden = true; document.body.classList.remove('xcbar'); return; }
+      h = `<div class="rt-row"><div class="rt-meta grow"><b>${hEsc(xcName(c))}</b> · ${xcKind(c)} · ${fmtLen(xcLen(c))}</div><button class="ib" type="button" data-xc="vclose" aria-label="Close">✕</button></div>`
+        + `<div class="rt-meta xc-ends">From ${hEsc(xcEndSay(c, 'start'))} → ${hEsc(xcEndSay(c, 'end'))}</div>`
+        + `<div class="rt-acts"><button class="ib primary" type="button" data-xc="vedit">Edit</button><button class="ib" type="button" data-xc="vends">Its ends</button><button class="ib" type="button" data-xc="vdel">Delete</button></div>`
+        + '<p class="rt-note">Existing, for reference only: not in the BOQ, the PMI or the cable lengths.</p>';
+    } else if (XC.step === 'end') {
+      const c = XC.c, H = xcHomes(), endB = (w) => { const e = c[w] || {}, odf = e.at === 'odf';
+        return `<div class="lbl">ITS ${w === 'end' ? 'END' : 'START'}</div><div class="rt-opts" role="radiogroup" aria-label="Its ${w}">${opt('eat', 'hang', w === 'end' ? 'Hanging, with a note' : 'Hanging', !odf, ` data-w="${w}"`)}${opt('eat', 'odf', 'At an ODF or site', odf, ` data-w="${w}"${H.length ? '' : ' disabled'}`)}</div>`
+          + (odf ? `<div class="rt-opts" role="radiogroup" aria-label="The ODF or site its ${w} is at">${H.map((p) => opt('eodf', p.id, `${recName(p) || p.poleId || elemOf(p)} · ${elemOf(p) === 'ODF' ? 'ODF' : 'site'}`, e.odf === p.id, ` data-w="${w}"`)).join('')}</div>`
+            : `<input class="xc-in" type="text" data-w="${w}" maxlength="60" autocomplete="off" enterkeyhint="done" value="${hEsc(e.text || '')}" placeholder="${w === 'end' ? 'TO DEMO SITE' : 'Its note (optional)'}" aria-label="${w === 'end' ? 'Its end’s note: where it goes (TO …)' : 'Its start’s note (optional)'}">`); };
+      h = `<div class="rt-row"><div class="rt-meta grow"><b>${hEsc(xcName({ n: c.n || Math.max(0, ...xcList(XC.proj).map((x) => +x.n || 0)) + 1 }))}</b> · ${xcKind(c)} · ${fmtLen(xcLen(c))}</div></div><div class="xc-endbox">${endB('end')}${endB('start')}`
+        + `<p class="rt-note">${H.length ? 'At an ODF or site: the line goes on to it.' : 'No ODF or site in this project: its ends hang.'} Existing, for reference only: not in the BOQ, the PMI or the cable lengths.</p></div>`
+        + `<div class="rt-row"><button class="ib" type="button" data-xc="back">‹ Back</button><span class="rt-sp"></span><button class="ib" type="button" data-xc="cancel" aria-label="Cancel">✕</button><button class="ib primary" type="button" data-xc="save" id="xcSaveBtn">Save</button></div>`;
+    } else {
+      const c = XC.c, T = c.taps, tgt = XC.sel != null ? XC.sel : T.length - 1, tx = tgt > 0 && tgt < T.length && !!T[tgt].x, len = T.length > 1 ? xcLen(c) : 0;
+      const live = XC.busy ? 'Getting the roads here…' : !T.length ? 'Tap along the road where the cable runs, on its side' : T.length === 1 ? 'Tap the next place along the road' : `${T.length} taps · ${fmtLen(len)}${XC.noRoads ? ' · <span class="rt-warn">no road here: straight</span>' : ''}`; // ((beta 7.19, existing cable) Left / Right shows the side it is on: the side found)
+      if (XC.step === 'more') h += `<div class="xc-more"><div class="lbl">IT IS</div><div class="rt-opts" role="radiogroup" aria-label="Aerial or underground">${opt('kind', 'ae', 'Aerial', c.kind !== 'ug')}${opt('kind', 'ug', 'Underground', c.kind === 'ug')}</div>`
+        + `<div class="lbl">SNAP TO POLES</div><div class="rt-opts" role="radiogroup" aria-label="Snap to poles">${opt('snap', '1', 'On', xcPref().snap)}${opt('snap', '0', 'Off', !xcPref().snap)}</div>`
+        + `<div class="lbl">FROM THE ROAD’S CENTRE LINE</div><div class="rt-opts" role="radiogroup" aria-label="Distance from the road's centre line">${XC_OFFS.map((m) => opt('off', m, `${m} m`, +c.off === m)).join('')}</div>`
+        + '<p class="rt-note">Existing, for reference only: drawn dashed, never in the BOQ, the PMI or the cable lengths.</p></div>';
+      if (XC.sel != null && T[XC.sel]) { const t = T[XC.sel], p = xcPt(t.pole);
+        h += `<div class="rt-ask xc-tapsel"><div><b>Tap ${XC.sel + 1}</b>${p ? ` · on ${hEsc(recName(p) || p.poleId || '')}` : ''}${t.x ? ' · the road is crossed here' : ''}. Drag it to move it.</div><div class="rt-acts"><button class="ib" type="button" data-xc="tdel">Remove this tap</button><button class="ib" type="button" data-xc="tunsel">Done</button></div></div>`; }
+      h += `<div class="rt-row"><div class="rt-penseg xc-side" role="radiogroup" aria-label="Side of the road (as it runs): found from your taps, or chosen here">${['L', 'R'].map((v) => `<button type="button" data-xc="side" data-v="${v}" aria-pressed="${xcSideFrom(c, Math.max(0, tgt)) === v}">${v === 'L' ? 'Left' : 'Right'}</button>`).join('')}</div>`
+        + `<button class="ib" type="button" data-xc="cross" aria-pressed="${tx}"${tgt > 0 && tgt < T.length ? '' : ' disabled'} aria-label="Cross the road here: the other side from tap ${tgt + 1} on">⇄ Cross here</button><span class="rt-sp"></span>`
+        + `<button class="ib" type="button" data-xc="more" aria-pressed="${XC.step === 'more'}" aria-label="More: aerial or underground, snap to poles, distance from the road">⋯</button><button class="ib" type="button" data-xc="undo" aria-label="Undo" title="Undo the last tap or change (Ctrl+Z, or a right-click on the map)"${XC.undo.length ? '' : ' disabled'}>↶</button></div>`
+        + `<div class="rt-row"><div class="rt-meta grow" id="xcLive" aria-live="polite"><b>${XC.was ? hEsc(xcName(XC.was)) : 'Existing cable'}</b> · ${live}</div><button class="ib" type="button" data-xc="cancel" aria-label="Cancel">✕</button><button class="ib primary" type="button" data-xc="finish" id="xcFinishBtn"${T.length > 1 ? '' : ' disabled'}>✓ Finish</button></div>`;
+    }
+    bar.innerHTML = h; bar.hidden = false; document.body.classList.add('xcbar');
+    document.body.style.setProperty('--xcbh', `${Math.round(bar.getBoundingClientRect().height)}px`);
+  }
+  $('xcBar').addEventListener('input', (e) => { const t = e.target; if (XC && t.matches('.xc-in')) { const w = t.dataset.w; XC.c[w] = { ...(XC.c[w] || {}), at: 'hang', text: t.value }; xcDraw(); } }); // (its note on the map as it is typed)
+  $('xcBar').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.xc-in')) { e.preventDefault(); e.target.blur(); } });
+  $('xcBar').addEventListener('click', (e) => guard(async () => {
+    const b = e.target.closest('button[data-xc]'); if (!b || b.disabled) return; if (e.detail) b.blur(); const a = b.dataset.xc, v = b.dataset.v;
+    if (!XC) { // a cable's card
+      const c = xcList(S.project).find((x) => x.id === xcView);
+      if (a === 'vclose' || !c) { xcView = null; xcDraw(); xcBarRender(); return; }
+      if (a === 'vedit') { xcStart(c); return; }
+      if (a === 'vends') { xcStart(c, 'end'); return; }
+      if (a === 'vdel') { if (await ask(`Delete ${xcName(c)}?`, `${xcKind(c)}, ${fmtLen(xcLen(c))}, from ${xcEndSay(c, 'start')} to ${xcEndSay(c, 'end')}. It is for reference only: nothing else changes.`, [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true }])) { xcDel(S.project, c.id); xcView = null; xcDraw(); xcBarRender(); if (routeMode) routeRefresh(); toast(`${xcName(c)} deleted`, 2500); } return; }
+      return;
+    }
+    const c = XC.c, T = c.taps, snap = xcKeep;
+    if (a === 'cancel') { xcCancel(); return; }
+    if (a === 'finish') { xcFinish(); return; }
+    if (a === 'save') { xcSave(); return; }
+    if (a === 'back') { XC.step = 'draw'; xcDraw(); xcBarRender(); return; }
+    if (a === 'undo') { xcUndo(); return; }
+    if (a === 'more') { XC.step = XC.step === 'more' ? 'draw' : 'more'; xcBarRender(); return; }
+    if (a === 'side') { const k = XC.sel != null ? XC.sel : T.length - 1; if (xcSideFrom(c, Math.max(0, k)) === v) return; snap(); c.side = c.side === 'R' ? 'L' : 'R'; c.hand = 1; xcSetPref({ side: c.side }); /* ((beta 7.19, existing cable) Left / Right shows the side it is on at the tap (the last, or the one selected) and turns the whole cable, crossings and all; by hand: the taps no longer give the cable its side) */ xcBarRender(); xcWork(); toast(`${v === 'L' ? 'Left' : 'Right'} side of the road (as it runs)`, 1800); return; }
+    if (a === 'cross') { const k = XC.sel != null ? XC.sel : T.length - 1; if (k < 1 || k >= T.length) return; snap(); if (T[k].x) delete T[k].x; else T[k].x = 1; xcDraw(); xcBarRender(); xcWork(); if (T[k].x) toast(`The road is crossed at tap ${k + 1}: the ${xcSideFrom(c, k) === 'L' ? 'left' : 'right'} side from there on`, 2500); return; } // ((beta 7.19, existing cable) xcSideFrom: the last tap's too)
+    if (a === 'kind') { if ((c.kind === 'ug' ? 'ug' : 'ae') === v) return; snap(); c.kind = v; xcSetPref({ kind: v }); xcDraw(); xcBarRender(); return; }
+    if (a === 'snap') { xcSetPref({ snap: v === '1' }); xcBarRender(); return; }
+    if (a === 'off') { if (+c.off === +v) return; snap(); c.off = +v; xcSetPref({ off: +v }); xcBarRender(); xcWork(); return; }
+    if (a === 'tdel' && XC.sel != null) { snap(); T.splice(XC.sel, 1); if (T[0]) delete T[0].x; XC.sel = null; xcDraw(); xcBarRender(); xcWork(); return; }
+    if (a === 'tunsel') { XC.sel = null; xcDraw(); xcBarRender(); return; }
+    if (a === 'eat') { const w = b.dataset.w, e0 = c[w] || {}; if (v === 'odf') { const H = xcHomes(); if (!H.length) return; const q = w === 'end' ? T[T.length - 1] : T[0], near = H.slice().sort((x, y) => haversine(q, x) - haversine(q, y))[0]; c[w] = { ...e0, at: 'odf', odf: e0.odf && xcPt(e0.odf) ? e0.odf : near.id }; } else c[w] = { ...e0, at: 'hang' }; xcDraw(); xcBarRender(); return; }
+    if (a === 'eodf') { const w = b.dataset.w; c[w] = { ...(c[w] || {}), at: 'odf', odf: v }; xcDraw(); xcBarRender(); }
+  }, 'Existing cable'));
+
+  /* -- the list of cables (Route › Cables): the existing cables too, ＋ Existing */
+  function xcListHtml() {
+    const L0 = xcList(S.project);
+    return `<div class="cl-head xc-lh"><span class="lbl">EXISTING CABLES (REFERENCE) · ${L0.length}</span><button class="btn sm" type="button" data-xcl="new">＋ Existing</button></div>`
+      + (L0.length ? '' : '<p class="rb-hint">An existing cable along the road, no poles needed: tap where it runs. For reference only (not in the BOQ, the PMI or the cable lengths).</p>')
+      + L0.map((c) => `<div class="ccard" data-xcid="${hEsc(c.id)}"><div class="cc-t"><i class="ex" style="color:${XC_COL};background:${XC_COL}"></i><b>${hEsc(xcName(c))}</b><span>${xcKind(c)} · existing</span></div>`
+        + `<div class="cc-m">${fmtLen(xcLen(c))} · from ${hEsc(xcEndSay(c, 'start'))} → ${hEsc(xcEndSay(c, 'end'))}</div>`
+        + `<div class="cc-a"><button class="btn sm" type="button" data-xcl="edit" data-id="${hEsc(c.id)}">Edit</button><button class="btn sm" type="button" data-xcl="ends" data-id="${hEsc(c.id)}">Its ends</button><button class="btn sm danger" type="button" data-xcl="del" data-id="${hEsc(c.id)}">Delete</button></div></div>`).join('');
+  }
+  $('rbFibers').addEventListener('click', (e) => guard(async () => {
+    const b = e.target.closest('button[data-xcl]'); if (!b) return; const a = b.dataset.xcl, c = xcList(S.project).find((x) => x.id === b.dataset.id);
+    if (a === 'new') { rtTools = false; xcStart(null); return; }
+    if (!c) return;
+    if (a === 'edit' || a === 'ends') { rtTools = false; xcStart(c, a === 'ends' ? 'end' : null); return; }
+    if (a === 'del' && await ask(`Delete ${xcName(c)}?`, `${xcKind(c)}, ${fmtLen(xcLen(c))}. It is for reference only: nothing else changes.`, [{ label: 'Keep', value: false }, { label: 'Delete', value: true, primary: true }])) { xcDel(S.project, c.id); routeRefresh(); xcDraw(); toast(`${xcName(c)} deleted`, 2500); }
+  }, 'Existing cable'));
+
+  /* -- E4: new items dropped on it. A pin placed by hand (Add Pin: a pole, closure, NAP, LCP, handhole, manhole, service box, pull-off or
+     cross-over) within reach of an existing cable is put on its line at Save, and the record remembers it (xcOn: the cable's id). It is a normal
+     record: counted as usual, and a new cable (RUN) can start from it (or from the pole it stands on) as from any point. */
+  function xcNearest(q, lim, proj) {
+    let best = null; const P0 = xcU(q);
+    for (const c of xcList(proj || S.project)) { const L1 = xcLL(c).map((x) => xcU({ lat: x[0], lon: x[1] })); if (L1.length < 2) continue; const h = C.xc.onLine(L1, P0); if (h && h.d <= lim && (!best || h.d < best.d)) best = { d: h.d, c, P: h.P }; }
+    if (!best) return null; const ll = C.utmInverse(best.P[0], best.P[1], S.zone, q.lat < 0); return { id: best.c.id, c: best.c, d: best.d, lat: +(+ll[0]).toFixed(8), lon: +(+ll[1]).toFixed(8) };
+  }
+  const xcPinLim = () => { try { const c = pinMap.getSize().divideBy(2), a = pinMap.containerPointToLatLng(c), b = pinMap.containerPointToLatLng(c.add([100, 0])); return Math.max(1.5, Math.min(8, 24 * (pinMap.distance(a, b) / 100))); } catch (e) { return 5; } };
+  const xcPinMay = () => !!ed && !ed.acc && XC_ON_ELS.has(ed.element || 'Pole') && (ed.mapPin || (ed.mode === 'edit' && ed.dragged && (points.find((x) => x.id === ed.id) || {}).source === 'map'));
+  /** At Save: the pin's place on the cable (and the cable), or null (not by hand, not near one). */
+  function xcPinSnap(pos) { if (!xcPinMay() || !pinMap) return null; return xcNearest(pos, xcPinLim()); }
+  /** The record's map: the existing cables faint (a guide), and while the pin is near one, said under the coordinates. */
+  function xcPinDraw(layer) {
+    if (!pinMap || !layer) return;
+    for (const c of xcList(S.project)) { const P = xcLL(c); if (P.length > 1) L.polyline(P, { pane: 'othPane', color: XC_COL, weight: 3, opacity: 0.7, dashArray: c.kind === 'ug' ? '2 6' : '8 6', interactive: false }).addTo(layer); }
+    xcPinSay();
+  }
+  function xcPinSay() {
+    let el = $('pinXc'); if (!el) { if (!$('coordBox')) return; el = document.createElement('div'); el.id = 'pinXc'; el.className = 'xc-pinsay'; el.setAttribute('role', 'status'); $('coordBox').appendChild(el); }
+    const c = pinMap && xcPinMay() ? pinMap.getCenter() : null, h = c ? xcNearest({ lat: c.lat, lon: c.lng }, xcPinLim()) : null;
+    el.hidden = !h; el.textContent = h ? `On ${xcName(h.c)} (existing): put on its line at Save` : '';
+  }
+
+  /* -- E5: on the plan. Plan style › Cables › "Existing cables you drew": On the plan / Not on the plan (this project's, pmeta().xcPlan); unset: not
+     on it, and the first plan export or preview of a project that has them asks once (the owner: "ask the user if it wants to include these existing
+     fiber drawing on the plan. default it will not be part but let the user choose"). */
+  let xcAsking = null;
+  async function xcAskPlan(proj) {
+    if (!proj || pmeta(proj).xcPlan != null || !xcList(proj).length) return;
+    if (xcAsking) return xcAsking;
+    xcAsking = (async () => {
+      const n = xcList(proj).length;
+      const v = await ask('Existing cables on the plan?', `Include the existing cable${n === 1 ? '' : 's'} you drew (${n}) on the plan? They are drawn as existing cables along their side of the road, with their notes, and the plan's sheets cover them. For reference only: never in the BOQ, the PMI or the cable lengths.\nPlan style › Cables changes it later.`, [{ label: 'No', value: false }, { label: 'Yes', value: true, primary: true }]);
+      S.meta[proj] = { ...pmeta(proj), xcPlan: !!v }; persist(); LOG.info('xc.plan.ask', { on: !!v });
+      xcStyleRender(); // (Plan style's row shows the answer)
+    })().finally(() => { xcAsking = null; });
+    return xcAsking;
+  }
+  /** The plan's job.xcab: the cables in metres (UTM) with their ends, when the project puts them on its plan; else null (the plan as before). */
+  function xcJob(proj, zone) {
+    if (pmeta(proj).xcPlan !== true) return null; const L0 = xcList(proj); if (!L0.length) return null;
+    const U = (q) => { const u = C.utmForward(+q[0], +q[1], zone, +q[0] < 0); return [+u.E.toFixed(3), +u.N.toFixed(3)]; };
+    return L0.map((c) => ({ id: c.id, n: c.n, ug: c.kind === 'ug', pts: xcLL(c, false).map(U), start: { text: (c.start || {}).at === 'odf' ? '' : String((c.start || {}).text || ''), ...((c.start || {}).at === 'odf' && xcPt(c.start.odf) ? { odf: c.start.odf } : {}) }, end: { text: (c.end || {}).at === 'odf' ? '' : String((c.end || {}).text || ''), ...((c.end || {}).at === 'odf' && xcPt(c.end.odf) ? { odf: c.end.odf } : {}) } }));
+  }
+  /** Where the cables put on the plan run further than 400 m out of place k (the place nearest them): the box round those parts [E0, N0, E1, N1]
+      (the roads got for it too, apart from the place's own); null: none (the place's roads cover them). */
+  function xcFarBox(locs, k, XJ) {
+    const dTo = (B, q) => Math.hypot(Math.max(B[0] - q[0], 0, q[0] - B[2]), Math.max(B[1] - q[1], 0, q[1] - B[3])); let b = null;
+    for (const c of XJ) for (const q of c.pts) { let k0 = 0, d0 = Infinity; locs.forEach((L1, i) => { const d = dTo(L1.box, q); if (d < d0) { d0 = d; k0 = i; } }); if (k0 !== k || d0 <= 400) continue; b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])] : [q[0], q[1], q[0], q[1]]; }
+    return b;
+  }
+  /** The points on the project's existing cables: put on one (xcOn) or a tap of one on them (Export's poles on no cable: these are on a cable). */
+  function xcOnIds(proj) { const L0 = xcList(proj), ids = new Set(L0.map((c) => c.id)), out = new Set(); L0.forEach((c) => c.taps.forEach((t) => { if (t.pole) out.add(String(t.pole)); })); points.forEach((p) => { if (p.project === proj && p.xcOn && ids.has(p.xcOn)) out.add(String(p.id)); }); return out; }
+  /** The KMZ's folder "Existing cables (reference)": each cable's line and its ends (core.js buildKml, opts.excab). */
+  const xcKml = () => xcList(S.project).map((c) => ({ name: xcName(c), kind: xcKind(c), len: xcLen(c), from: xcEndSay(c, 'start'), to: xcEndSay(c, 'end'), side: c.side === 'R' ? 'right' : 'left', pts: xcLL(c).map(([lat, lon]) => ({ lat, lon })) }));
+  /** Plan style › Cables › Existing cables you drew: this project's choice shown (none drawn: said). */
+  function xcStyleRender() {
+    const b = $('stXc'); if (!b || !S.project) return; const on = pmeta().xcPlan === true, n = xcList(S.project).length;
+    b.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === (on ? '1' : '0'))));
+    $('stXcHint').textContent = `${n ? `This project has ${n} existing cable${n === 1 ? '' : 's'} drawn along the road (Route › ＋ Existing).` : 'This project has none yet (Route › ＋ Existing draws one).'} On the plan: on its existing cable layers with their notes, the sheets covering them. For reference only: never in the BOQ, the PMI or the cable lengths.${pmeta().xcPlan == null && n ? ' Not asked yet: the first plan asks.' : ''}`;
+  }
+  $('stXc').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b || !S.project) return; S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), xcPlan: b.dataset.v === '1' }; persist(); renderStyle(); });
 
   function fitProject() {
     const pts = projPoints();
@@ -9028,6 +10754,7 @@
     pinMap.setView([12.3, 122.6], 6);
     pinMap.on('move', updateCoordBox); pinMap.on('move', () => movePinOwnLines()); // v2.42.19
     pinMap.on('moveend', clampPin);
+    pinMap.on('moveend', () => { if (ed) xcPinSay(); }); // (stage 11, existing cable) near an existing cable: said (the pin goes on its line at Save)
     pinMap.on('moveend', () => { if (ed && ed.dragged) scheduleDraft(); }); // v2.21
     pinMap.on('moveend', () => { if (ed && ed.plan) applyPlan(); }); // v2.26.1: the planned element nearest the pin
     pinMap.on('moveend', () => { if (ed && pinOthersBox && !pinOthersBox.contains(pinMap.getBounds())) drawPinOthers(); }); // beta 5.9: the other pins of the part now in view
@@ -10215,6 +11942,7 @@
       L.circleMarker([p.lat, p.lon], { pane: 'othPane', radius: 5.5, color: '#fff', weight: 2, fillColor: col, fillOpacity: 0.85, interactive: false })
         .bindTooltip(C.xmlEsc(recName(p) || p.poleId || ''), { permanent: true, direction: 'right', offset: [6, 0], className: 'pole-label oth', interactive: false }).addTo(pinOthers);
     }
+    xcPinDraw(pinOthers); // (stage 11, existing cable) the existing cables too: a pin placed on one goes on its line
   }
   function markToggles() { ['atMloop', 'atNap', 'atClosure', 'atNoClo'].forEach((id) => $(id).closest('.tchip').classList.toggle('on', $(id).checked)); }
   const noCloSync = () => { const b = (ed && ed.boq) || {}; $('atNoClo').checked = !!ed && !ed.closure && b.cloNo === 'Yes'; $('atNoClo').closest('.tchip').hidden = !ed || !!ed.acc || !boqOn(); }; // v2.42.26
@@ -10309,7 +12037,70 @@
   $('nap2Id').addEventListener('input', () => { if (ed && ed.boq.nap2Type === 'Dummy NAP') $('nap2IdSug').hidden = $('nap2Id').value.trim().toUpperCase() === dummyNapId(true); });
   $('napId').addEventListener('input', () => { if (ed && isDummy()) $('napIdSug').hidden = $('napId').value.trim().toUpperCase() === dummyNapId(); });
   /** v2.26: the BOQ sizes of the element in the record: one row of chips per field (tap again to clear). */
-  const edBoqKeys = () => (ed && !ed.acc && boqOn() ? boqKeys(ed.element || 'Pole', ed.status, !!ed.closure, ed.boq) : []); // v2.42.17: a box's closure has its switch
+  const edBoqKeys = () => { const K = ed && !ed.acc && boqOn() ? boqKeys(ed.element || 'Pole', ed.status, !!ed.closure, ed.boq) : []; return K.length && (ed.riserDet || {}).post && (ed.boq.riser || riserAuto({ id: ed.id })) ? K.filter((k) => !['height', 'cls', 'owner', 'ownerName'].includes(k)) : K; }; // v2.42.17: a box's closure has its switch ((beta 7.22, entrance post) a post: no new pole's size or class, no pole owner)
+  /** (stage 11, riser detail) The open riser pole's detail on the plan: where it goes (Own sheet, On the plan, None; the default shown as chosen) and its sizes
+      (blank: the standard's, shown as the field's hint), kept as the form's (ed.riserDet) until it is saved. */
+  function riserDetUi(row, ro) {
+    if (ed.riserDet === undefined) { const p0 = points.find((x) => x.id === ed.id); ed.riserDet = riserOk(p0 && p0.riserDet); }
+    const cur = riserShow({ status: ed.status || svDefaultStatus(ed.element || 'Pole') }, ed.riserDet || null), set = (o) => { ed.riserDet = riserOk({ ...(ed.riserDet || {}), ...o }); ed.riserDetSet = true; ed.boqTouched = true; };
+    const box = document.createElement('div'); box.className = 'riserdet'; box.dataset.k = 'riserDet';
+    // ((beta 7.22, entrance post) what the riser is on: a pole (the standard), or a concrete service entrance post with its entrance conduits built in, or with G.I.
+    // pipe(s) on its face, how many side by side (built-in: none chosen, as many as the conduit's runs); shown whatever the detail (the plan's symbol and counts follow it)
+    const onNow = (ed.riserDet || {}).post || '', row2 = (lbl, k, list, now) => { const t2 = document.createElement('span'); t2.className = 'lbl'; t2.textContent = lbl; box.appendChild(t2); const c2 = document.createElement('div'); c2.className = 'chips'; c2.dataset.k = k;
+      list.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = String(v); c.textContent = nm; if (tip) c.title = tip; c.setAttribute('aria-pressed', String(now === v)); c.disabled = ro; c.addEventListener('click', () => { set(k === 'post' && !v ? { post: '', pipes: '', postW: '', postH: '' } : { [k]: v }); renderBoq(); foldSum(); }); c2.appendChild(c); }); box.appendChild(c2); };
+    const t = document.createElement('span'); t.className = 'lbl'; t.textContent = 'RISER DETAIL ON THE PLAN'; box.appendChild(t);
+    const ch = document.createElement('div'); ch.className = 'chips';
+    RISER_SHOW.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = v; c.textContent = nm; c.title = tip; c.setAttribute('aria-pressed', String(cur === v)); c.disabled = ro;
+      c.addEventListener('click', () => { set({ show: v }); renderBoq(); foldSum(); }); ch.appendChild(c); });
+    box.appendChild(ch);
+    row2('RISER ON', 'post', RISER_ON, onNow); // ((beta 7.22, entrance post))
+    if (onNow) row2(onNow === 'pipe' ? 'G.I. PIPES SIDE BY SIDE' : 'BUILT-IN CONDUITS (none chosen: as the conduit\u2019s runs)', 'pipes', [1, 2, 3, 4, 5, 6].map((n) => [n, String(n), '']), (ed.riserDet || {}).pipes || (onNow === 'pipe' ? 1 : 0));
+    if (cur !== 'none') {
+      const dt = document.createElement('details'), sm = document.createElement('summary'), g = document.createElement('div'); sm.textContent = 'Sizes (blank: the standard\u2019s; the conduit: the plan\u2019s)'; dt.appendChild(sm); dt.open = !!ed.riserSzOpen; dt.addEventListener('toggle', () => { ed.riserSzOpen = dt.open; }); g.className = 'riserszs';
+      const SZ = !onNow ? RISER_SZ : [...POST_SZ, ['pipeD', onNow === 'pipe' ? 'G.I. pipe \u00d8, mm' : 'Built-in conduit \u00d8, mm', onNow === 'pipe' ? '50' : ''], ...(onNow === 'pipe' ? [['pipeL', 'G.I. pipe, m', '3']] : []), ...RISER_SZ.filter(([k]) => /^cd/.test(k))]; // ((beta 7.22, entrance post) a post's sizes: no U-guard, no encasement
+      for (const [k, nm, def] of SZ) { const L = document.createElement('label'), i = document.createElement('input'); L.textContent = nm; i.type = 'number'; i.inputMode = 'decimal'; i.min = '0'; i.step = k === 'cdR' ? '1' : 'any'; if (k === 'cdR') i.max = '4'; i.dataset.k = k; i.placeholder = def || (k === 'cdL' ? 'the plan\u2019s' : 'the span\u2019s'); i.value = ed.riserDet && ed.riserDet[k] != null ? String(ed.riserDet[k]) : ''; i.disabled = ro;
+        i.addEventListener('change', () => set({ [k]: i.value })); L.appendChild(i); g.appendChild(L); }
+      dt.appendChild(g); box.appendChild(dt);
+      // ((beta 7.20, riser detail) the riser proposed or existing; its closures above and below (the default shown chosen: as the records have them); its labels
+      const chipRow = (lbl, list, now, k) => { const t2 = document.createElement('span'); t2.className = 'lbl'; t2.textContent = lbl; box.appendChild(t2); const c2 = document.createElement('div'); c2.className = 'chips'; c2.dataset.k = k;
+        list.forEach(([v, nm, tip]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.dataset.v = v; c.textContent = nm; c.title = tip; c.setAttribute('aria-pressed', String(now === v)); c.disabled = ro; c.addEventListener('click', () => { set({ [k]: v }); renderBoq(); foldSum(); }); c2.appendChild(c); }); box.appendChild(c2); };
+      if (ed.riserNx === undefined) ed.riserNx = riserNext(ed.id); // (the route worked out once while the form is open)
+      const rd = ed.riserDet || {}, nx = ed.riserNx, pit = nx && UG_BOXES.has(elemOf(nx)), cloRec = (on, st) => (on ? (st === 'Existing' ? 'existing' : 'new') : 'none');
+      chipRow('RISER', RISER_KIND, riserKindOf(rd, ed.status || svDefaultStatus(ed.element || 'Pole')), 'kind'); // ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set
+      const upNow = rd.cloUp || cloRec(!!(ed.closure || ($('svClosureId') && $('svClosureId').value.trim())), (ed.boq || {}).cloSt); chipRow('CLOSURE ON THE RISER', RISER_CLO, upNow, 'cloUp');
+      if (pit) chipRow(`CLOSURE INSIDE ${nx.poleId || elemOf(nx).toUpperCase()} BELOW`, RISER_CLO, rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt), 'cloDn');
+      riserLblUi(box, ro, { up: upNow !== 'none', dn: !!pit && (rd.cloDn || cloRec(boxClo(nx), (nx.boq || {}).cloSt)) !== 'none', ex: riserKindOf(rd, ed.status || svDefaultStatus(ed.element || 'Pole')) === 'existing', to: !!nx, post: onNow });
+    }
+    row.appendChild(box);
+  }
+  /** (beta 7.20, riser detail) The next underground point of a riser pole (the other end of its first underground span, as the plan takes it): its record, or null. */
+  const riserNext = (id) => { try { for (const s0 of routeModel().spans) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; } } catch (e) { /* no route */ } return null; };
+  /* (beta 7.20, riser detail) The owner: "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing". On the plan
+     each label of the detail is an item of the Drawing (rdl:<pointId>:<key>: its text, place, style, hiding, as the plan's other labels); for a detail on its own
+     sheet (which the Drawing does not show) the form writes its labels' words and hides the same way, kept per project as the Drawing keeps them (mvText,
+     mvHide): blank, the plan's own words. The plan's own words shown as the hint once a plan was made with it (RISER_TXT). */
+  const RISER_LBLS = [['title', 'Title'], ['pole', 'Pole'], ['guard', 'U-guard'], ['pipe', 'Riser pipe'], ['enc', 'Encasement'], ['cd', 'Conduit'], ['to', 'End point'], ['clo', 'Closure on the riser'], ['loop', 'Loop on the riser'], ['fib', 'The new fiber'], ['cloDn', 'Closure below'], ['loopDn', 'Loop below'], ['gl', 'Ground line'], ['nts', 'Not to scale']];
+  const RISER_TXT = new Map();
+  /** Its labels' words (one line a line; blank: the plan's own) and Hide, kept as the form's (ed.riserLbl) until it is saved. on: which there are. */
+  function riserLblUi(box, ro, on) {
+    const proj = (points.find((x) => x.id === ed.id) || {}).project || S.project, m0 = pmeta(proj), id = (k) => `rdl:${ed.id}:${k}`;
+    if (!ed.riserLbl) ed.riserLbl = Object.fromEntries(RISER_LBLS.map(([k]) => { const t = (m0.mvText || {})[id(k)]; return [k, { t: Array.isArray(t) ? t.join('\n') : '', hide: !!(m0.mvHide || {})[id(k)] }]; }));
+    const has = (k) => (k === 'clo' ? on.up : k === 'cloDn' || k === 'loopDn' ? on.dn : k === 'fib' ? on.ex : k === 'to' ? on.to : on.post && (k === 'guard' || k === 'enc') ? false : true), auto = RISER_TXT.get(String(ed.id)) || {}; // ((beta 7.22, entrance post) a post: no U-guard, no encasement
+    const dt = document.createElement('details'), sm = document.createElement('summary'), g = document.createElement('div'); sm.textContent = 'Labels (blank: the plan\u2019s own words; on the plan: the Drawing edits them too)'; dt.appendChild(sm); dt.open = !!ed.riserLblOpen; dt.addEventListener('toggle', () => { ed.riserLblOpen = dt.open; }); g.className = 'riserlbls';
+    for (const [k, nm] of RISER_LBLS) { if (!has(k)) continue; const x = ed.riserLbl[k], L = document.createElement('label'), i = document.createElement('textarea'), hb = document.createElement('label'), cb = document.createElement('input');
+      L.textContent = on.post && k === 'pole' ? 'Post' : on.post && k === 'pipe' ? (on.post === 'pipe' ? 'G.I. pipe' : 'Built-in conduits') : nm; i.rows = 2; i.dataset.k = k; i.placeholder = auto[k] ? String(auto[k]).replace(/%%c/gi, '\u00d8').replace(/%%[uUoO]/g, '') : 'the plan\u2019s own words'; i.value = x.t; i.disabled = ro;
+      i.addEventListener('change', () => { x.t = i.value; ed.riserLblSet = true; ed.boqTouched = true; }); cb.type = 'checkbox'; cb.checked = x.hide; cb.disabled = ro; cb.dataset.k = k; cb.addEventListener('change', () => { x.hide = cb.checked; ed.riserLblSet = true; ed.boqTouched = true; });
+      hb.className = 'hidechk'; hb.appendChild(cb); hb.appendChild(document.createTextNode(' Hide')); L.appendChild(i); L.appendChild(hb); g.appendChild(L); }
+    dt.appendChild(g); box.appendChild(dt);
+  }
+  /** The form's labels of a riser's detail kept for its project, as the Drawing keeps its items' (mvText: their lines; mvHide). */
+  function riserLblKeep(proj, pid, L) {
+    const m0 = pmeta(proj), T = { ...(m0.mvText || {}) }, H = { ...(m0.mvHide || {}) };
+    for (const [k] of RISER_LBLS) { const x = L[k]; if (!x) continue; const id = `rdl:${pid}:${k}`, lines = String(x.t || '').replace(/\r/g, '').split('\n').map((v) => v.replace(/\s+$/, '')); while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      if (lines.length) T[id] = lines; else delete T[id]; if (x.hide) H[id] = true; else delete H[id]; }
+    const nm = { ...m0, mvText: T, mvHide: H }; if (!Object.keys(T).length) delete nm.mvText; if (!Object.keys(H).length) delete nm.mvHide;
+    S.meta = S.meta || {}; S.meta[proj] = nm; LOG.info('riser.labels', { n: Object.keys(L).length });
+  }
   function renderBoq() {
     const box = $('boqBox'), rows = $('boqRows'); if (!ed) return;
     setTimeout(renderEdSym, 0); // v2.37: an owner, a NAP kind or a double LCP changes the symbol
@@ -10439,7 +12230,7 @@
       if (k === 'mloop' || k === 'ground' || k === 'riser') { // v2.29: one chip, on or off (v2.37: grounding and riser too)
         const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = k === 'mloop' ? `MLoop ${mloopLen()} m` : k === 'ground' ? 'Grounding' : 'Riser'; c.setAttribute('aria-pressed', String(k === 'mloop' ? loopYes(ed.boq) : !!ed.boq[k])); c.disabled = ro;
         c.addEventListener('click', () => { if (k === 'mloop' ? loopYes(ed.boq) : ed.boq[k]) delete ed.boq[k]; else ed.boq[k] = 'Yes'; ed.boqTouched = true; renderBoq(); foldSum(); });
-        chips.appendChild(c); row.appendChild(chips); rows.appendChild(row); return;
+        chips.appendChild(c); row.appendChild(chips); if (k === 'riser' && (ed.boq.riser || riserAuto({ id: ed.id }))) riserDetUi(row, ro); rows.appendChild(row); return; // ((stage 11, riser detail) a riser pole: its detail on the plan)
       }
       if (opts.length > 4) { // v2.28: a long list is a dropdown
         // v2.41: the clamp sizes this user picks most come first (a chip each, and at the top of the list), learnt on this phone
@@ -11160,6 +12951,7 @@
       return;
     }
     const c = pinMap.getCenter(), pos = { lat: c.lat, lon: c.lng };
+    const xcOn = xcPinSnap(pos); if (xcOn) { pos.lat = xcOn.lat; pos.lon = xcOn.lon; } // (stage 11, existing cable) a pin placed by hand on an existing cable: on its line
     const btn = $('edSave'); btn.disabled = true;
     const t0 = Date.now();
     LOG.step('save.survey', { mode: ed.mode, photo: !!ed.newBlob, mem: memMB(), map: S.base });
@@ -11190,7 +12982,10 @@
         color: ed.color || '', // v2.36: the pin's own colour ('' = by its status)
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
+      if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
+      if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
+      if (ed.riserLblSet && ed.riserLbl && rec.element === 'Pole') { riserLblKeep(rec.project || S.project, rec.id, ed.riserLbl); persist(); } // ((beta 7.20, riser detail) its labels' words and hides: the project's, as the Drawing keeps them
       const photos = [], dropO = []; // ((beta 7.16, Photo marks) dropO: the unmarked photos no longer kept (their photo's marks taken off))
       if (ed.newBlob) {
         busy('Preparing photo…');
@@ -11904,7 +13699,7 @@
           : sug ? `Suggested from the GPS: ${regionLabel(sug)}. Approximate near a regional border: choose it above to confirm.` : 'Choose the region: it goes on the BOQ (no record with GPS yet to suggest it).';
       }
     }
-    $('delProjConfirm').hidden = true; $('delProject').hidden = false; // v2.22: a completed project is deleted with an admin's approval
+    $('delProjConfirm').hidden = true; $('delProject').hidden = false; // v2.22: the question closed when the project shows again
     if (tmHooks.projects) tmHooks.projects(); // v2.43 beta 2: the team mailbox (inbox, sent) and this project's team line
   }
   /* v2.22: the projects on this phone as a task list (filter, search, progress); tap one to open it. */
@@ -12021,17 +13816,17 @@
     const m = pmeta(name), sh = m.shares || {}, since = sh.at || '', at = new Date().toISOString(), all = points.filter((p) => p.project === name);
     const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since) : all;
     const gone = since ? Object.values(m.gone || {}).filter((t) => t > since).length : 0;
-    const route = !!(since && m.linksAt && m.linksAt > since), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0;
-    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size;
+    const route = !!(since && ((m.linksAt && m.linksAt > since) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable drawn, changed or deleted since: the route goes)
+    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size, nDrw = since ? drwSince(name, since) : 0; // ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
     const n = (sh.n || 0) + 1, u = S.user || {}, sender = String(u.email || u.mobile || u.name || '').trim().toLowerCase();
     const whole = `The whole project: ${pl(all.length, 'record')} · ${pl(projPhotos(name), 'photo')}. For a new phone, your admin, a backup, or a team leader who missed an update.`;
     const next = 'Next: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA: the newer record wins and deletions carry over.';
     const Wh = { label: 'The whole project', value: 'full' }, X = { label: 'Cancel', value: '' };
     let text, btns;
     if (!since) { text = `The first share of this project is the whole project: after that, Share offers only the changes.\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since))) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
+    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
     else {
-      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
+      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
       text = `Only the changes · for your team leader: ${what}, since your last share (update ${sh.n}, ${fmtTime(since)}). This is update ${n}.\n\n${whole}`;
       btns = [{ label: 'Only the changes · for your team leader', value: 'delta', primary: true }, Wh, X];
     }
@@ -12041,12 +13836,13 @@
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
-  /** Delete a project (any, not only the open one): a completed one needs an admin's approval; always asked first. */
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
+      owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
+      approval code or the admin PIN). */
   async function deleteProject(name) {
     if (pointsLost) throw new Error('The records did not load from the phone\u2019s storage at start: close and reopen G-eSAA first'); // v2.42.4
     const m = pmeta(name), n = points.filter((p) => p.project === name).length, acc = m.mode === 'acceptance';
-    if (m.completedAt && S.team && !m.sample && !(await adminApproves(`Deleting the completed project “${name}”`))) return;
     const ok = await ask(`Delete “${name}”?`, `Its ${n} ${acc ? 'element' : 'record'}${n === 1 ? '' : 's'}, photos and offline maps are removed from this phone. Make a backup or share it first if you still need it. This can't be undone.`,
       [{ label: 'Keep', value: false }, { label: 'Delete project', value: true, primary: true }]);
     if (ok) await deleteProjectNow(name);
@@ -12062,6 +13858,7 @@
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
+    { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
     if (S.meta) delete S.meta[name];
     for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
@@ -12189,8 +13986,9 @@
       k++;
       const pts = (U && U.pts ? U.pts.slice() : points.filter((p) => p.project === name)).sort((a, b) => (a.created < b.created ? -1 : 1));
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
-      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}) }, null, 1) });
-      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
+      const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
+      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
+      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D)))) { // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
         const ph = await dbGet('photos', pid).catch(() => null);
@@ -12252,7 +14050,7 @@
     const newer = meta.points.filter((p) => loc.has(p.id) && String(loc.get(p.id).updated || '') > String(p.updated || '')).length, nNew = meta.points.filter((p) => !loc.has(p.id)).length - delHere;
     const G = (meta.meta && meta.meta.gone) || {}, del = Object.entries(G).filter(([id, t]) => loc.has(id) && String(loc.get(id).updated || '') <= String(t)).length;
     const route = !!(meta.meta && meta.meta.links && meta.meta.linksAt), nph = new Set(meta.points.flatMap(allPids)).size, chg = meta.points.length - nNew - newer - delHere; // (beta 3.3: the route in the file: merged per sender)
-    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details'].filter(Boolean).join(' · ') || 'Nothing new for this phone';
+    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details', drwCount(meta.drawing) && `the Drawing (${pl(drwCount(meta.drawing), 'edit')})`].filter(Boolean).join(' · ') || 'Nothing new for this phone'; // ((beta 7.24, Drawing edits shared) its Drawing's edits)
     const miss = !U.full && here && U.n > last + 1 ? U.n - last - 1 : 0;
     const warn = [
       !U.full && !here && `“${proj}” is not on this phone and this file has only its changes: ask ${first} to share The whole project.`,
@@ -12272,7 +14070,7 @@
     const R2 = o.result || {};
     LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
     await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.drw && `${pl(R2.drw, 'Drawing edit')}`].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
     toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
     if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
   }
@@ -12298,7 +14096,8 @@
     if (!m.completedAt && taskCat() === 'FAT') { try { await completeFat('approved'); } catch (e) { toast(e.message || String(e), 7000); } return; } // v2.42.5: with the inspector's approval QR
     const pat = taskCat() === 'PAT';
     if (m.completedAt && pat && !canReopenPat()) { toast('A completed PAT is locked. Only the admin of the company list can reopen it.', 5000); return; }
-    // v2.22: reopening a completed project on a user's phone needs an admin's approval too (it would otherwise get round the delete approval)
+    // v2.22: reopening a completed project on a user's phone needs an admin's approval (then so that it did not get round the delete approval;
+    // (stage 11, small) the delete no longer asks for one, the reopen still does: the owner asked only about the delete)
     if (m.completedAt && S.team && !isAdmin() && !(await adminApproves(`Reopening the completed project “${S.project}”`))) return;
     const ok = m.completedAt
       ? await ask('Undo complete?', `The task is no longer marked complete${col ? `, and the ${col} is cleared in the online sheet` : ''}.${pat ? ' The PAT is unlocked: its elements and items can be changed and removed again.' : ''}`, [{ label: 'Cancel', value: false }, { label: 'Undo', value: true, primary: true }])
@@ -12540,19 +14339,15 @@
     S.project = name; persist(); renderPoles(); renderProjects(); drawAreas();
     toast(`Renamed to "${name}"`);
   }, 'Rename failed'));
-  let delApproved = '';
   $('delProject').addEventListener('click', () => guard(async () => {
-    delApproved = '';
-    // v2.22: a completed project (any category) is deleted only with an admin's approval: a one-time code or the admin PIN
-    if (pmeta().completedAt && S.team && !pmeta().sample) { if (!(await adminApproves(`Deleting the completed project “${S.project}”`))) return; delApproved = S.project; }
+    // (stage 11, small) a completed project (any category) is deleted as any other: no admin's approval (v2.22 to beta 7.17 asked for one)
     const n = projPoints().length, what = isAcc() ? 'element' : 'pole';
     $('delProjText').textContent = `Delete "${S.project}" with its ${n} ${what}${n === 1 ? '' : 's'}, photos and offline maps? Make a backup first if you still need them. This can't be undone.`;
     $('delProjConfirm').hidden = false; $('delProject').hidden = true;
   }, 'Not deleted'));
   $('delProjNo').addEventListener('click', () => { $('delProjConfirm').hidden = true; $('delProject').hidden = false; });
   $('delProjYes').addEventListener('click', () => guard(async () => {
-    if (pmeta().completedAt && S.team && !pmeta().sample && delApproved !== S.project) { $('delProjConfirm').hidden = true; $('delProject').hidden = false; return; }
-    const name = S.project; delApproved = '';
+    const name = S.project;
     await deleteProjectNow(name); // v2.26: the same as Delete on the project card
   }, 'Delete failed'));
 
@@ -12736,7 +14531,7 @@
         H.push(`<div class="r"><span class="ic" aria-hidden="true">🛣</span><span class="tx"><b>${e(nm)}</b> is not on this phone. Without it ${tpl ? 'the barangay and city / municipality table stays blank, and ' : ''}the roads come from the internet (none without signal).</span><button class="btn sm primary" type="button" data-need="roads" data-region="${e(rg)}">Get the roads</button></div>`);
       });
     }
-    if (tpl && !S.dxfSeed && !seedBusy) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
+    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo')) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
     if (N && N.map && tpl) H.push(`<div class="r"><span class="ic" aria-hidden="true">🗺</span><span class="tx"><b>The offline map of this area</b> is not on this phone. The vicinity map then needs the internet${navigator.onLine === false ? ' (offline now: it is drawn from the roads only)' : '; without signal it is drawn from the roads only'}.</span><button class="btn sm" type="button" data-need="map">Download the map</button></div>`);
     box.innerHTML = H.length ? `<p class="hd">Not downloaded yet for this drawing</p>${H.join('')}` : '';
     box.hidden = !H.length;
@@ -12930,7 +14725,9 @@
       if (hid) L.push(['no', `${hid} left out of the files (on no cable)`, 'Show ›', 'hidden']);
       if (xSel.includes('doDxf') || xSel.includes('xOnePdf')) {
         const tpl = dxfMode() === 'tpl'; let N = null; try { N = planNeeds(S.project); } catch (x) { N = null; }
-        if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', 'No company template on this phone', 'Get it ›', 'tpl']);
+        const ctp = tplTestFor('geo'); // ((stage 11, templates) the testing template on this admin phone)
+        if (tpl && ctp) L.push(['no', `${TPL_TEST_SAY}: on ${ctp.name} (its files say TEST)`]); // (a warning, not a tick: a calibration plan)
+        else if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', 'No company template on this phone', 'Get it ›', 'tpl']);
         else if (tpl && S.dxfSeed) L.push(['ok', 'On your company’s plan template']);
         if (N && N.roads && (tpl || $('dxfRoads').checked)) L.push(['no', `The road pack of ${N.roads.regions.length === 1 && REGION_BY[N.roads.regions[0]] ? REGION_BY[N.roads.regions[0]][2] : 'this area'} is not on this phone`, 'Get it ›', 'roads', N.roads.regions[0] || '']);
         if (N && N.map && tpl) L.push(['no', 'The offline map of this area is not on this phone', 'Get it ›', 'map']);
@@ -13069,6 +14866,7 @@
     const nm = name || S.project; if (!nm || isAcc(nm) || (cefHooks.isCef && cefHooks.isCef(nm))) return [];
     const on = onCableIds(nm); if (!on.size) return [];
     points.filter((q) => q.project === nm && isJn(q)).forEach((q) => jnAtt(q).forEach((x) => on.add(String(x.id)))); // (beta 6.9: a pole holding a pull-off's or cross-over's messenger is on the route)
+    xcOnIds(nm).forEach((id) => on.add(id)); // ((stage 11, existing cable) a pole on an existing cable (put on it, or its line drawn through it) is on a cable)
     return points.filter((p) => p.project === nm && elemOf(p) === 'Pole' && !p.xHide && !on.has(String(p.id)) && Number.isFinite(+p.lat) && Number.isFinite(+p.lon)).sort((a, b) => (a.created < b.created ? -1 : 1));
   }
   /** At Export: the poles on no cable not left as they are before (null: nothing to ask). */
@@ -13090,6 +14888,344 @@
   function xguard(fn, label) { return guard(xScope(fn), label); }
   /** fn() as an export sees it (a count on the Export screen): at once, the hidden records left out. */
   function xNow(fn) { if (xOmit) return fn(); xOmit = isAcc() ? new Set() : xHiddenIds(); try { return fn(); } finally { xOmit = null; } }
+  /* ---- (beta 7.24, RTA strategy) "Hard to acquire RTA" ----
+     The owner (1 Dec, on beta 7.22): "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each side
+     of their poles (ELectrical + other Telco if user specified); this is done so that the Contractor will process the Request to attach (RTA) and
+     Proposed Pole permits separately all using the same plan pdf or a separate plan pdf. Separate BOQ per planned attachments and BOQ accounting all
+     items." A planning choice of an As-Plan project (Plan style › Hard to acquire RTA; pmeta().rtaHard, off unless set: every plan, BOQ and drawing
+     as before, byte for byte): the route's poles of other owners (the electric poles always; another owner's (PLDT, Converge, DITO…) where its owner
+     is ticked, or the pole on the Drawing) are planned twice from the same survey: (a) the RTA plan, the cable on their poles, as before; (b) the
+     proposed poles' plan: a proposed pole beside each (1 m unless set, along the cable, so on the same side of the road; each pole its own distance
+     and side, on the Drawing) carrying the cable instead, their pole left off it. Plan (b) is the project with those records, links and RUNs made
+     over (C.rta.planB): while it is worked out (planBIn … planBOut, never across a wait) they are plan (b)'s, so that the route, the plan's job, the
+     builder, the PMI, the BOQ and the Drawing run the same code for both plans. */
+  const RH_D = 1, RH_DMAX = 10, RH_WORD = { a: 'RTA PLAN', b: 'PROPOSED POLES PLAN', m: 'MERGED PLAN' }, RH_NAME = { a: 'RTA plan', b: 'Proposed poles plan', m: 'Merged plan' }; // (m: the merged plan, below)
+  /* (beta 7.24, RTA strategy) The merged plan, the third: the owner (2 Dec, on the demo): "is there also a 3rd plan that merge electrical/other telco attachment and
+     this propose poles on the same pdf?", with a sample sheet: each electric pole as the RTA plan draws it (its hardware, its lat / long, its number) and right
+     beside it the proposed Globe pole (its symbol, GT- and its size, its own number), the cable drawn once along them. Plan (m): the records, links and RUNs
+     as they are (the RTA plan) and each target's proposed pole beside it (C.rta.planM), not on the cable and carrying nothing of it (rhPropRec bare: its
+     size and clamp only; no photo): so its PMI and each sheet's BOQ table count the RTA attachments and the proposed poles, all items; the cable once. */
+  /** The project's choice, or null (off; an Audit, PAT, FAT or cleanup project, an As-Built): { d: metres, tel: the other owners ticked (their
+      markKey), size: { height, cls, clamp } chosen, pole: { id: { d, back, on, off } } (on, off: another owner's pole put in or left out) }. */
+  function rhCfg(name) {
+    const r = pmeta(name).rtaHard; if (!r || typeof r !== 'object' || !r.on || isAcc(name) || svPurpose(name) !== 'As-plan') return null;
+    return { d: Number.isFinite(+r.d) && +r.d > 0 ? Math.min(RH_DMAX, +r.d) : RH_D, tel: Array.isArray(r.tel) ? r.tel.map(String).filter(Boolean) : [],
+      size: r.size && typeof r.size === 'object' ? r.size : {}, pole: r.pole && typeof r.pole === 'object' ? r.pole : {}, ll: r.ll !== false }; // ((beta 7.26, RTA plans editable) ll: the proposed poles' lat / long shown (Plan style))
+  }
+  /** The choice kept for this project (patch merged; pole: one pole's merged, null: its own taken away), then the screens that show it again. */
+  function rhSave(patch, pole) {
+    const proj = S.project; if (!proj) return; const r0 = pmeta().rtaHard && typeof pmeta().rtaHard === 'object' ? pmeta().rtaHard : {}, r = { ...r0, ...(patch || {}) };
+    if (pole) { const P = { ...(r0.pole || {}) }; Object.entries(pole).forEach(([id, v]) => { const x = v ? { ...(P[id] || {}), ...v } : null; Object.keys(x || {}).forEach((k) => { if (x[k] == null || x[k] === false) delete x[k]; }); if (x && Object.keys(x).length) P[id] = x; else delete P[id]; }); r.pole = P; }
+    S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(), rtaHard: r }; persist(); LOG.info('rta.hard', { on: !!r.on, d: r.d || RH_D, tel: (r.tel || []).length, poles: Object.keys(r.pole || {}).length });
+    try { rhRender(); } catch (e) { /* not ready */ }
+    if (drw && drw.project === proj && !$('drawing').hidden) { drwPlanAB(drw.plan !== 'a' && rhCfg() ? drw.plan : 'a', true); }
+    try { if (!$('export').hidden) renderDxfTpl(); } catch (e) { /* not ready */ }
+  }
+  /** A pole's kind for the strategy: 'elec' (an electric pole: the power company's, or concrete, wood or steel with no owner), another owner's
+      key (PLDT, CONVERGE…: markKey), or '' (Globe's or Bayantel's, proposed or new, an entrance post, no owner and no type, no place). */
+  function rhKind(p) {
+    if (!p || elemOf(p) !== 'Pole' || ['Proposed', 'New'].includes(p.status) || postOf(p) || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return '';
+    const k = markKey(p); return !k || k === 'GT' || k === '_none' ? '' : k === 'ELEC' || k.startsWith('ELEC:') ? 'elec' : k;
+  }
+  /** The poles plan (b) puts a proposed pole beside (recs: the project's records; L, F: its links and RUNs): those on the cable (a span, a new
+      RUN, a pull-off's or cross-over's messenger) of the kinds chosen. → Map id → { d, back }. */
+  function rhTargets(recs, L, F, c) {
+    const out = new Map(); if (!c) return out; const on = new Set();
+    (L || []).forEach((l) => { if (Array.isArray(l)) { on.add(String(l[0])); on.add(String(l[1])); } });
+    (F || []).forEach((f) => { if (f && !f.ex && Array.isArray(f.path) && f.path.length > 1) f.path.forEach((id) => on.add(String(id))); });
+    recs.forEach((j) => { if (isJn(j) && Array.isArray(j.att)) j.att.forEach((id) => on.add(String(id))); });
+    recs.forEach((p) => { const k = rhKind(p); if (!k || !on.has(String(p.id))) return; const P = rhPole(c, p); // ((beta 7.26, RTA plans editable) its record's own over the choice's)
+      if (k !== 'elec' && !(P.on || (c.tel.includes(k) && !P.off))) return;
+      out.set(p.id, { d: Number.isFinite(+P.d) && +P.d > 0 ? Math.min(RH_DMAX, +P.d) : c.d, back: !!P.back, ...(Array.isArray(P.at) ? { at: P.at } : {}) }); });
+    return out;
+  }
+  /** The proposed poles' size: the one chosen, else the project's other proposed poles' most used (none: not set). */
+  function rhSize(c, recs) {
+    const S0 = (c && c.size) || {}, mine = (recs || projPoints()).filter((p) => elemOf(p) === 'Pole' && ['Proposed', 'New'].includes(p.status) && !postOf(p) && p.rtaOf == null);
+    const most = (k) => { const m = new Map(); mine.forEach((p) => { const v = p.boq && p.boq[k]; if (v) m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1])[0]; };
+    return Object.fromEntries(['height', 'cls', 'clamp'].map((k) => [k, S0[k] || (most(k) || [])[0] || '']));
+  }
+  /** Plan (b)'s proposed pole beside p (at: { id, lat, lon, d }): a Globe pole, proposed, with p's attachments of the cable (its clamp type, loop,
+      NAP, closure, riser, grounding, guys) and its photo (the place it goes); not what is its owner's (the owner, its details: a transformer, a
+      telco arm) nor a new arm (put on another owner's pole for clearance); the size chosen, else the project's (its clamp: p's when none). */
+  function rhPropRec(p, at, sz, bare, noLL) { // ((beta 7.26, RTA plans editable) noLL: its lat / long left off (rtaNoLL; the plan's row noLL))
+    if (bare) { const b = {}; if (sz.height) b.height = sz.height; if (sz.cls) b.cls = sz.cls; if (sz.clamp || (p.boq && p.boq.clamp)) b.clamp = sz.clamp || p.boq.clamp; // ((the merged plan) beside their pole, the cable on it: only itself)
+      return { id: at.id, project: p.project, element: 'Pole', status: 'Proposed', poleType: globeType(), poleId: '', lat: at.lat, lon: at.lon, accuracy: p.accuracy, created: p.created, updated: p.updated, takenAt: p.takenAt, by: p.by, details: [], boq: b, photos: [], rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}), ...(at.at ? { rtaAt: true } : {}) }; }
+    const b = { ...(p.boq || {}) }; delete b.owner; delete b.ownerName; delete b.arm;
+    if (sz.height) b.height = sz.height; else delete b.height; if (sz.cls) b.cls = sz.cls; else delete b.cls; if (sz.clamp) b.clamp = sz.clamp;
+    return { ...p, id: at.id, lat: at.lat, lon: at.lon, status: 'Proposed', poleType: globeType(), poleId: '', details: [], boq: b, photos: photosOf(p).map((x) => ({ ...x })), rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}), ...(at.at ? { rtaAt: true } : {}) }; // ((beta 7.27, proposed pole drag) rtaAt: placed by hand
+  }
+  const PB_MADE = new WeakSet(); var planB = null; // (the records plan (b) made or copied; plan (b) while it is in place; var: poleNums may ask before this line has run)
+  /** Plan (b) in the project's place (its records in points, its links and RUNs in the project's meta), until planBOut, with no wait between:
+      null when the project has no strategy or plan (b) is in place already. A save of the settings meanwhile writes the project's own links
+      and RUNs (toJSON); a meta written meanwhile gets them back at planBOut. */
+  function planBIn(kind) { // ((the merged plan) kind 'm': plan (m) in place the same way; else plan (b))
+    const proj = S.project, c = rhCfg(proj), k = kind === 'm' ? 'm' : 'b'; if (!c || planB) return null;
+    const M0 = S.meta && S.meta[proj], P0 = points, mine = P0.filter((p) => p.project === proj), L0 = (M0 && M0.links) || [], F0 = (M0 && M0.fibers) || [];
+    const sz = rhSize(c, mine), B = C.rta[k === 'm' ? 'planM' : 'planB'](mine, L0, F0, rhTargets(mine, L0, F0, c), { make: (p, at) => { const P = rhPole(c, p); return rhPropRec(p, at, { ...sz, ...Object.fromEntries(['height', 'cls', 'clamp'].filter((x) => P[x]).map((x) => [x, P[x]])) }, k === 'm', rhNoLL(c, P)); } }); // ((beta 7.26) each pole's own size and lat / long B.made.forEach((r) => PB_MADE.add(r));
+    const alt = { ...(M0 || { mode: 'survey' }), links: B.links, fibers: B.fibers };
+    Object.defineProperty(alt, 'toJSON', { enumerable: false, value() { if (M0 && typeof M0.toJSON === 'function') return M0.toJSON(); const o = { ...this }; ['links', 'fibers'].forEach((k) => { if (M0 && k in M0) o[k] = M0[k]; else delete o[k]; }); return o; } }); // ((beta 7.26) the Drawing's view of a plan under it: the project's own)
+    points = P0.filter((p) => p.project !== proj).concat(B.recs); S.meta = S.meta || {}; S.meta[proj] = alt;
+    planB = { proj, P0, M0, alt, B, arr: points, arr0: points.slice(), rA: riserAutoIds, c, kind: k }; return planB;
+  }
+  /** The project's own records, links and RUNs back (t: what planBIn gave); a record saved meanwhile kept as saved. */
+  function planBOut(t) {
+    if (!t || planB !== t) return; planB = null; riserAutoIds = t.rA;
+    if (points === t.arr && points.length === t.arr0.length && points.every((p, i) => p === t.arr0[i])) points = t.P0;
+    else { const cur = new Map(), seen = new Set(), out = [], rep = new Set([...(t.kind === 'm' ? [] : t.B.pairs.map((x) => String(x.of))), ...t.B.made.map((r) => String(r.id))]);
+      points.forEach((p) => { if (!PB_MADE.has(p)) cur.set(String(p.id), p); });
+      t.P0.forEach((p) => { const k = String(p.id); if (cur.has(k)) { out.push(cur.get(k)); seen.add(k); } else if (rep.has(k)) { out.push(p); seen.add(k); } });
+      cur.forEach((p, k) => { if (!seen.has(k)) out.push(p); }); points = out; }
+    const cur = S.meta && S.meta[t.proj];
+    if (cur === t.alt) { if (t.M0) S.meta[t.proj] = t.M0; else delete S.meta[t.proj]; }
+    else if (cur) { const fix = { ...cur }; let ch = false; ['links', 'fibers'].forEach((k) => { if (cur[k] === t.alt[k]) { ch = true; if (t.M0 && k in t.M0) fix[k] = t.M0[k]; else delete fix[k]; } }); if (ch) { S.meta[t.proj] = fix; persist(); } }
+  }
+  /** fn() with plan (b) in place (kind 'm': the merged plan) (fn must not wait), or as it is when the project has no strategy. */
+  function inPlanB(fn, kind) { const t = planBIn(kind); try { return fn(); } finally { planBOut(t); } }
+  /* ---- (beta 7.26, RTA plans editable) ----
+     The owner (2 Dec, on beta 7.25, the merged plan): "user cannot edit these propose pole details or the drawings. if clicking the edit, it will go
+     back to orignal RTA plan. all of these plans in drawing must be editable as necessary." Each plan keeps its own Drawing edits, starting from the RTA
+     plan's: pmeta().rtaEd { b | m: { set: { store: { item: value } }, del: { store: { item: 1 } }, one: { store: value | null } } } over the project's own
+     (the RTA plan's): an item edited on the RTA plan shows on the other plans unless that plan has its own edit of it (or took it back: del). The stores
+     (RH_MAP, drwNotes, RH_ONE) are the Drawing's (DRW_SH) but the records it changed (mvRec) and Automatic On / Off (autoOff), the project's; plLock (the
+     places kept, 7.21) is each plan's own, never inherited. While the Drawing shows the proposed poles plan or the merged plan, the project's meta is a
+     view of that plan (rhV: its stores as the plan has them): every Drawing tool edits it as it edits the RTA plan; at each save (persistHook, before
+     the settings are written) what changed in it is kept as that plan's own (rhViewSync) and the project's own stores stay as they were; the view's
+     toJSON is the project's own meta, so nothing of it is ever written as the project's. The plans' exports take each its own (rhEdMeta, planJob); the
+     edits travel with the Drawing's (rtaEd: a store of DRW_ONE, newer wins; the plans' places: drawing.plocks). */
+  const RH_MAP = DRW_MAP.filter((k) => k !== 'mvRec'), RH_ONE = DRW_ONE.filter((k) => !['autoOff', 'rtaEd'].includes(k)), RH_KEYS = [...RH_MAP, 'drwNotes', ...RH_ONE, 'plLock'];
+  var rhV = null; // { proj, k, real (the project's own meta), view, E0 (the view's stores as made) } while the Drawing shows plan k (var: drwStamp asks at start)
+  const rhRealOf = (proj) => (rhV && rhV.proj === proj ? rhV.real : null);
+  /** Plan k's Drawing stores from the project's meta m: the RTA plan's with the plan's own edits over them; none of its own: the very same objects. */
+  function rhEff(m, k) {
+    const O = (m && m.rtaEd && m.rtaEd[k]) || {}, set = O.set || {}, del = O.del || {}, one = O.one || {}, out = {};
+    for (const key of RH_MAP) { const S0 = set[key] || {}, D0 = del[key] || {}; if (!Object.keys(S0).length && !Object.keys(D0).length) { out[key] = m[key]; continue; }
+      const v = { ...(m[key] && typeof m[key] === 'object' ? m[key] : {}) }; Object.keys(D0).forEach((i) => { delete v[i]; }); Object.assign(v, S0); out[key] = Object.keys(v).length ? v : undefined; }
+    { const S0 = set.drwNotes || {}, D0 = del.drwNotes || {}; if (!Object.keys(S0).length && !Object.keys(D0).length) out.drwNotes = m.drwNotes;
+      else { const base = Array.isArray(m.drwNotes) ? m.drwNotes : [], L = base.filter((n) => n && !D0[String(n.id)]).map((n) => S0[String(n.id)] || n); Object.keys(S0).forEach((id) => { if (!base.some((n) => n && String(n.id) === id)) L.push(S0[id]); }); out.drwNotes = L.length ? L : undefined; } }
+    for (const key of RH_ONE) out[key] = key in one ? (one[key] == null ? undefined : one[key]) : m[key];
+    out.plLock = one.plLock || undefined; // (its own places only: never the RTA plan's)
+    return out;
+  }
+  /** The project's meta as plan k (a, b, m; none: the RTA plan) has it: its own Drawing edits over the RTA plan's. */
+  function rhEdMeta(proj, k) {
+    if (!planB) rhViewSync(); const real = rhRealOf(proj) || pmeta(proj); if (!(k === 'b' || k === 'm') || !rhCfg(proj)) return real;
+    const e = rhEff(real, k), o = { ...real }; RH_KEYS.forEach((key) => { if (e[key] === undefined) delete o[key]; else o[key] = e[key]; }); return o;
+  }
+  /** The Drawing on plan k: the project's meta made that plan's view (see above); the same plan already: as it is. */
+  function rhViewIn(k) {
+    const proj = S.project; if (rhV && rhV.proj === proj && rhV.k === k && S.meta && S.meta[proj] === rhV.view) return; rhViewOut();
+    if (!proj || !(k === 'b' || k === 'm') || !rhCfg(proj) || !S.meta || !S.meta[proj] || planB) return;
+    const real = S.meta[proj], view = rhEdMeta(proj, k), E0 = Object.fromEntries(RH_KEYS.map((key) => [key, view[key]]));
+    Object.defineProperty(view, 'toJSON', { enumerable: false, configurable: true, value() { if (!planB) rhViewSync(); return rhV && rhV.proj === proj ? rhV.real : real; } });
+    S.meta[proj] = view; rhV = { proj, k, real, view, E0, R0: { ...real } };
+  }
+  /** The Drawing's view of a plan let go: what was edited in it kept as that plan's own, the project's own meta back. */
+  function rhViewOut() { if (!rhV) return; rhViewSync(); const V = rhV; rhV = null; if (S.meta && S.meta[V.proj] === V.view) S.meta[V.proj] = V.real; }
+  /** What was edited in the view (or in a meta written from it) kept as its plan's own; the project's own meta then the view's again. True when something was kept. */
+  function rhViewSync() {
+    const V = rhV; if (!V || planB) return false; const cur = S.meta && S.meta[V.proj]; if (!cur || cur === V.real) { rhV = null; if (cur) rhViewIn(V.k); return false; }
+    const js = (x) => JSON.stringify(x === undefined ? null : x), E = ((V.real.rtaEd || {})[V.k]) || {}, set = { ...(E.set || {}) }, del = { ...(E.del || {}) }, one = { ...(E.one || {}) }; let ch = false;
+    const diff = (key, a, b) => { const S1 = { ...(set[key] || {}) }, D1 = { ...(del[key] || {}) }; let c1 = false;
+      for (const [it, v] of b) if (!a.has(it) || js(a.get(it)) !== js(v)) { S1[it] = v; delete D1[it]; c1 = true; }
+      for (const it of a.keys()) if (!b.has(it)) { delete S1[it]; D1[it] = 1; c1 = true; }
+      if (!c1) return; ch = true; if (Object.keys(S1).length) set[key] = S1; else delete set[key]; if (Object.keys(D1).length) del[key] = D1; else delete del[key]; };
+    const asMap = (v) => new Map(v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []), notes = (v) => new Map((Array.isArray(v) ? v : []).filter((n) => n && n.id != null).map((n) => [String(n.id), n]));
+    for (const key of RH_MAP) if (cur[key] !== V.E0[key]) diff(key, asMap(V.E0[key]), asMap(cur[key]));
+    if (cur.drwNotes !== V.E0.drwNotes) diff('drwNotes', notes(V.E0.drwNotes), notes(cur.drwNotes));
+    for (const key of [...RH_ONE, 'plLock']) if (cur[key] !== V.E0[key] && js(cur[key]) !== js(V.E0[key])) { one[key] = cur[key] === undefined ? null : cur[key]; ch = true; }
+    if (!ch && cur === V.view) return false;
+    const real = {}; for (const key of new Set([...Object.keys(cur), ...Object.keys(V.real)])) { if (RH_KEYS.includes(key)) continue; const inC = key in cur, in0 = key in V.R0; // (what else was changed in the view meanwhile: as it is now; else the project's own, dated since (drwStamp))
+      if (inC && (!in0 || cur[key] !== V.R0[key])) real[key] = cur[key]; else if (!inC && in0) continue; else if (key in V.real) real[key] = V.real[key]; }
+    for (const key of RH_KEYS) if (key in V.real) real[key] = V.real[key]; // (the project's own Drawing edits: as they were)
+    if (ch) { const own = { ...(Object.keys(set).length ? { set } : {}), ...(Object.keys(del).length ? { del } : {}), ...(Object.keys(one).length ? { one } : {}) }, R = { ...(real.rtaEd || {}) }; if (Object.keys(own).length) R[V.k] = own; else delete R[V.k]; if (Object.keys(R).length) real.rtaEd = R; else delete real.rtaEd; }
+    S.meta[V.proj] = real; rhV = null; rhViewIn(V.k); return ch;
+  }
+  { const ph0 = persistHook; persistHook = () => { try { if (!planB) rhViewSync(); } catch (e) { /* never in the way of keeping the settings */ } if (ph0) ph0(); }; } // (before the settings are written)
+  /** Each plan its own Undo and Redo on the Drawing: the steps of the plan left kept for when it is shown again. */
+  const rhStk = new Map();
+  function rhStackSwap(proj, from, to) {
+    const take = (A) => { const out = []; for (let i = A.length - 1; i >= 0; i--) if (A[i].project === proj) out.unshift(A.splice(i, 1)[0]); return out; };
+    rhStk.set(`${proj}|${from}`, [take(drwUndoStack), take(drwRedoStack)]); const got = rhStk.get(`${proj}|${to}`); if (got) { drwUndoStack.push(...got[0]); drwRedoStack.push(...got[1]); rhStk.delete(`${proj}|${to}`); }
+  }
+  /** One pole's proposed pole as set on the Drawing (R2), kept on that pole's record, rtaPP { on, off, d, back, at, height, cls, clamp, ll }: the patch
+      merged (a value null: taken away), one Undo step, both plans, their numbers and the BOQs made with it. */
+  async function rhPoleSet(id, patch, why) {
+    const p = points.find((x) => String(x.id) === String(id)); if (!p) return false;
+    const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) { toast(lk, 6000); return false; }
+    const x = { ...(p.rtaPP && typeof p.rtaPP === 'object' ? p.rtaPP : {}), ...patch }; Object.keys(x).forEach((k) => { if (x[k] == null || x[k] === '') delete x[k]; });
+    const r = { ...p, updated: new Date().toISOString(), updatedBy: byLine() }; if (Object.keys(x).length) r.rtaPP = x; else delete r.rtaPP;
+    const sel = drw && drw.sel; drwUndoPush(why || 'proposed pole', [JSON.parse(JSON.stringify(p))]); LOG.info('rta.pole', { keys: Object.keys(patch || {}).join(',') });
+    const ok = await drwRecsPut([r]); if (ok && drw && sel != null && drwEdById(sel)) drwPtTap(sel, null); try { rhRender(); } catch (e) { /* not ready */ }
+    return ok;
+  }
+  /** A pole's proposed pole as set: the project's (7.24, kept by pole in the choice) with its record's own (rtaPP) over it. */
+  const rhPole = (c, p) => ({ ...((c && c.pole && c.pole[String(p.id)]) || {}), ...(p && p.rtaPP && typeof p.rtaPP === 'object' ? p.rtaPP : {}) });
+  /** Its lat / long left off the proposed poles plan and the merged plan (R3: Plan style, Hide; a pole's own Shown / Hidden over it). */
+  const rhNoLL = (c, P) => (P && P.ll === false) || (!(P && P.ll === true) && !!c && c.ll === false);
+  /** The points of an export (pts, the project's records as it sees them) in plan (b), with plan (b) in place: theirs, a target's proposed pole for it. */
+  const planBPts = (pts) => { const keep = new Set(pts.map((p) => String(p.id))); return points.filter((p) => p.project === S.project && (keep.has(String(p.id)) || (p.rtaOf != null && keep.has(String(p.rtaOf))))).sort((a, b) => (a.created < b.created ? -1 : 1)); };
+  /** The proposed poles plan's files (B) beside the RTA plan's (A) in one folder: one already there (the same name and bytes) once; one of the same
+      name and other bytes renamed PP_…. → { add: the files to add, ren: Map of a name → its new one (rhJobRen tells the jobs) }. */
+  function rhFiles(A, B) {
+    const by = new Map(A.map((f) => [f.name, f])), taken = new Set(by.keys()), ren = new Map(), add = [];
+    const same = (x, y) => { if (x === y) return true; if (!x || !y || x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
+    B.forEach((f) => { const a = by.get(f.name); if (a && same(a.data, f.data)) return; if (!a && !taken.has(f.name)) { taken.add(f.name); add.push(f); return; }
+      let n = `PP_${f.name}`, k = 2; while (taken.has(n)) n = `PP${k++}_${f.name}`; taken.add(n); ren.set(f.name, n); add.push({ ...f, name: n }); });
+    return { add, ren };
+  }
+  /** A job of the proposed poles plan with its pictures renamed (ren: rhFiles'): its photos, its notes' photos, its vicinity maps, the logo. */
+  function rhJobRen(job, ren) {
+    const r = (x) => (x && x.file && ren.has(x.file) ? { ...x, file: ren.get(x.file) } : x);
+    if (job.photos) job.photos = Object.fromEntries(Object.entries(job.photos).map(([id, x]) => [id, r(x)]));
+    if (Array.isArray(job.notes)) job.notes = job.notes.map((n) => (n && n.photo ? { ...n, photo: r(n.photo) } : n));
+    if (Array.isArray(job.vicinities)) job.vicinities = job.vicinities.map((v) => (v && v.image ? { ...v, image: r(v.image) } : v));
+    if (job.logo) job.logo = r(job.logo);
+  }
+  /** The README's lines on the two plans (JB: the proposed poles plan's planJob; byA: the RTA plan's points by id). */
+  function rhReadme(ks, P0, byA, RH, name) {
+    const P = P0 || [], own = (p) => ownerNameOf(p) || (rhKind(p) === 'elec' ? 'electric' : markShort(markKey(p) || '_none')), has = (k) => ks.includes(k), n = P.length === 1 ? 'one' : `each of ${P.length}`;
+    const what = { a: `the RTA plan (${name}_RTA_PLAN: the cable on the other owners' poles, for the request to attach)`, b: `the proposed poles plan (${name}_PROPOSED_POLES_PLAN: a proposed pole beside ${n} of their poles, carrying the cable instead, for the pole permits; their poles are left off it)`,
+      m: `the merged plan (${name}_MERGED_PLAN: the RTA plan and the proposed poles on the same sheets: each of their poles with its RTA attachment, its proposed pole beside it, the cable drawn once; its PMI and the material list's BOQ of all items count both)` };
+    return [ks.join() === 'a,b' ? `Two plans from the same survey (Plan style \u203a Hard to acquire RTA), for the two permits: the RTA plan (${name}_RTA_PLAN: the cable on the other owners' poles, for the request to attach) and the proposed poles plan (${name}_PROPOSED_POLES_PLAN: a proposed pole beside ${P.length === 1 ? 'one' : `each of ${P.length}`} of their poles, carrying the cable instead, for the pole permits; their poles are left off it). Every title block says which plan it is (RTA PLAN, PROPOSED POLES PLAN). ${RH === 'two' ? 'Each plan is in its own folder (RTA_PLAN, PROPOSED_POLES_PLAN) with its pictures and its PDF: unzip each folder as it is.' : 'Both plans side by side in this folder; one PDF of the sheets, the RTA plan first, a bookmark for each.'} The material list (Export \u203a Material list) has the RTA plan's BOQ, the proposed poles plan's and one of all items.` : `${ks.length > 1 ? `${ks.length === 2 ? 'Two' : 'Three'} plans` : 'One plan'} from the same survey (Plan style \u203a Hard to acquire RTA): ${ks.map((k) => what[k]).join('; ')}. Every title block says which plan it is (${ks.map((k) => RH_WORD[k]).join(', ')}). ${RH === 'two' ? `Each plan is in its own folder (${ks.map((k) => ({ a: 'RTA_PLAN', b: 'PROPOSED_POLES_PLAN', m: 'MERGED_PLAN' })[k]).join(', ')}) with its pictures and its PDF: unzip each folder as it is.` : ks.length > 1 ? `The plans side by side in this folder; one PDF of the sheets, ${ks.map((k) => RH_NAME[k]).join(', then ')}, a bookmark for each.` : ''} The material list (Export \u203a Material list) has the RTA plan's BOQ, the proposed poles plan's and one of all items${has('m') ? ' (the merged plan\'s)' : ''}.`, // (the two plans: as before)
+      ...(P.length ? ['Proposed poles (beside: their pole, its owner; along the cable from it; the proposed pole\'s latitude, longitude):', ...P.map((x) => { const p = byA.get(String(x.of)) || {}; return `  beside ${p.poleId || '(no ID)'} (${own(p)}): ${x.d.toFixed(2)} m ${x.back ? 'behind' : 'ahead'}${x.short ? ' (less than set: its span is short)' : ''} \u00b7 ${x.lat.toFixed(6)}, ${x.lon.toFixed(6)}`; }), ''] : [])];
+  }
+  /** One PDF to print, each plan its own: the RTA plan's (with the CEF plans and the splicing details), the proposed poles plan's and ((the merged
+      plan) when made) the merged plan's, in one ZIP (in the ZIP of Several at once as they are). */
+  async function rhOnePdfTwo(pdfFiles, cefFiles) {
+    const own = !xCollect; if (own) xCollect = [];
+    const SUF = { a: '_RTA', b: '_PROPOSED_POLES', m: '_MERGED' }, SAY = { a: 'The RTA plan: its sheets on A3 (and the CEF plans, the splicing details), to print', b: 'The proposed poles plan: its sheets on A3, to print', m: 'The merged plan: its sheets on A3, to print' };
+    try { let first = true; for (const k of ['a', 'b', 'm']) { const F = pdfFiles.filter((f) => f.plan === k); if (!F.length) continue; await onePdfFinish(F, first ? cefFiles : [], { suffix: SUF[k], ...(first ? {} : { noSpl: true }) }); first = false; } }
+    finally {
+      if (own) { const got = xCollect; xCollect = null;
+        if (got.length) { const parts = []; for (const g of got) parts.push({ name: g.name, data: new Uint8Array(await g.blob.arrayBuffer()) });
+          resultInside = got.map((g) => ['PDF', g.name, SAY[/_MERGED_/.test(g.name) ? 'm' : /_PROPOSED_POLES_/.test(g.name) ? 'b' : 'a']]);
+          offerResult(new Blob(C.makeZipParts(parts), { type: 'application/zip' }), `${fileBase()}_PLANS.zip`); } }
+    }
+  }
+  /** The RTA rows of a plan's BOQ (the PMI's rule: an existing pole, not Globe's, with an owner): [[item, size, for, qty, ids]]. */
+  function rhRtaRows(pts) {
+    const m = new Map(); pts.forEach((p) => { if (elemOf(p) !== 'Pole' || ['Proposed', 'New'].includes(p.status) || postOf(p) || isGlobePole(p)) return; const ow = String((p.boq && p.boq.owner) || '').trim().toUpperCase(); if (!ow) return;
+      const k = /CONVERGE/.test(ow) ? 'CONVERGE' : /ELECTRIC|COOP|POWER/.test(ow) ? 'LOCAL COOP' : /PLDT/.test(ow) ? 'PLDT' : ow.slice(0, 24); (m.get(k) || m.set(k, []).get(k)).push(p.poleId || '(no ID)'); });
+    return [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([k, ids]) => ['Attachment (RTA)', k, 'Existing pole', ids.length, ids.join(', ')]);
+  }
+  /** The material list with the strategy: three BOQs (the RTA plan's, the proposed poles plan's, all items: each item at the larger of its two
+      quantities) and each plan's survey quantities and theirs, in one Excel. */
+  function rhBoq(ptsA, PR, st) {
+    const one = (pts) => { const T = boqTable(pts, null); return { pts, T, rows: [...rhRtaRows(pts), ...T.rows.map((r) => r.cells)], qs: qtySheet(pts, st), Q: surveyQty(pts) }; };
+    const A = one(ptsA), B = inPlanB(() => one(planBPts(ptsA))), when = fmtTime(new Date().toISOString());
+    const head = (t, n) => [[{ v: `${t.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, when], [{ v: 'Records', s: st.label }, n], []];
+    const sheet = (X, nm, w) => { const rows = head(`${X.T.title} \u00b7 ${w}`, X.pts.length).concat([['Item', 'Size / type', 'For / status', 'Quantity', 'IDs'].map((v) => ({ v, s: st.header }))]);
+      X.rows.forEach((c) => rows.push(c.map((v, ci) => (ci === 3 ? { v, s: st.center } : v)))); X.T.notes.forEach((n, k) => { if (!k || n.tone === 'bad') rows.push([]); rows.push([{ v: n.t, s: n.tone === 'bad' ? st.bad : st.info }]); });
+      return { name: nm, cols: [18, 16, 22, 10, 70], rows, freezeRow: 5 }; };
+    const key = (c) => `${c[0]}\u0001${c[1]}\u0001${c[2]}`, cellOf = new Map([...A.rows, ...B.rows].map((c) => [key(c), c]));
+    const ALL = C.rta.all(A.rows.map((c) => [key(c), c[3]]), B.rows.map((c) => [key(c), c[3]]));
+    const allRows = head(`${A.T.title} \u00b7 all items`, A.pts.length).concat([['Item', 'Size / type', 'For / status', 'RTA plan', 'Proposed poles plan', 'All items'].map((v) => ({ v, s: st.header }))],
+      ALL.map(([k, a, b, x]) => { const c = cellOf.get(k); return [c[0], c[1], c[2], { v: a, s: st.center }, { v: b, s: st.center }, { v: x, s: st.center }]; }), [[]],
+      [[{ v: 'All items: each item at the larger of its quantities in the two plans: what either plan needs (the cable and the items on both plans once, the RTA attachments from the RTA plan, the proposed poles from the proposed poles plan). Plan style \u203a Hard to acquire RTA.', s: st.info }]]);
+    const QA = C.rta.all(A.Q.rows.map((r) => [r[0], r[1]]), B.Q.rows.map((r) => [r[0], r[1]])), qOf = new Map([...B.Q.rows, ...A.Q.rows].map((r) => [r[0], r]));
+    const qAll = [[{ v: `SURVEY QUANTITIES \u00b7 ALL ITEMS \u2014 ${S.project}`, s: st.title }], [{ v: 'Each code at the larger of its two plans\u2019 quantities (a text: the RTA plan\u2019s).', s: st.info }], [], ['Code', 'RTA plan', 'Proposed poles plan', 'All items', 'Unit', 'What it counts'].map((v) => ({ v, s: st.header })),
+      ...QA.map(([c, a, b, x]) => { const r = qOf.get(c) || []; const n = (v) => (typeof v === 'number' ? { v, s: st.center } : v); return [{ v: c, s: st.label }, n(a), n(b), n(x), r[2] || '', r[3] || '']; })];
+    const parts = PR.buildXlsxParts([sheet(A, 'BOQ RTA plan', 'RTA plan'), sheet(B, 'BOQ proposed poles', 'proposed poles plan'), { name: 'BOQ all items', cols: [18, 16, 22, 12, 14, 12], rows: allRows, freezeRow: 5 },
+      { ...A.qs, name: 'Quantities RTA plan' }, { ...B.qs, name: 'Quantities proposed poles' }, { name: 'Quantities all items', cols: [24, 12, 14, 12, 10, 70], rows: qAll, freezeRow: 4 }, exporterSheet(st)]);
+    LOG.info('export.boq', { records: ptsA.length, plan: -1, rta: 3 });
+    offerResult(new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileBase() + '_BOQ.xlsx');
+  }
+  /** A plan's title blocks say which plan it is (k: 'a' the RTA plan, 'b' the proposed poles' plan): its project type (every title block and the
+      title sheet), and on a client's template its sheet title and plan kind too. */
+  function rhTitles(v, k, client) {
+    const w = RH_WORD[k]; if (!w) return; const j = (x) => [typeof x === 'string' ? x : '', w].filter(Boolean).join(' - ');
+    v.PROJECT_TYPE = j(v.PROJECT_TYPE); if (!client) return; v.LINK = j(v.LINK); v.PLAN_KIND = j(v.PLAN_KIND || 'AFI PLAN');
+    if (v.SHEET_TITLE && typeof v.SHEET_TITLE === 'object') v.SHEET_TITLE = { ...v.SHEET_TITLE, '*': j(v.SHEET_TITLE['*'] || 'ROUTE PLAN') };
+  }  /** The poles on the cable (recs: the project's records; L, F: its links and RUNs): a span, a new RUN, a pull-off's or cross-over's messenger. */
+  function rhOnCable(recs, L, F) {
+    const on = new Set(); (L || []).forEach((l) => { if (Array.isArray(l)) { on.add(String(l[0])); on.add(String(l[1])); } });
+    (F || []).forEach((f) => { if (f && !f.ex && Array.isArray(f.path) && f.path.length > 1) f.path.forEach((id) => on.add(String(id))); });
+    recs.forEach((j) => { if (isJn(j) && Array.isArray(j.att)) j.att.forEach((id) => on.add(String(id))); }); return on;
+  }
+  /** Plan style › Hard to acquire RTA (an As-Plan project's; hidden otherwise): on or off; whose poles (the electric poles always; a chip for each
+      other owner with poles on the cable, its count); the distance; the proposed poles' size; the card's line. */
+  function rhRender() {
+    const box = $('stHard'); if (!box) return; const ok = !!S.project && !isAcc() && svPurpose() === 'As-plan'; box.hidden = !ok; if (!ok) return;
+    const c = rhCfg(), recs = projPoints(), on = rhOnCable(recs, links(), fibers()), cnt = new Map(), set = (t) => { const x = box.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
+    recs.forEach((p) => { const k = rhKind(p); if (k && on.has(String(p.id))) cnt.set(k, (cnt.get(k) || 0) + 1); });
+    $('rhOn').checked = !!c; ['rhOwnRow', 'rhDRow', 'rhSzRow', 'rhLLRow'].forEach((id) => { $(id).hidden = !c; });
+    if (!c) { set('Off: the RTA plan only'); $('rhSay').textContent = 'On: the Drawing shows each plan (its switch), Export makes both (one PDF or each its own), or the merged plan (both on the same sheets), and the material list three BOQs: the RTA plan\u2019s, the proposed poles plan\u2019s and all items.'; return; }
+    const ow = $('rhOwners'); ow.textContent = '';
+    const chip = (k, t, pressed, fixed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.k = k; b.setAttribute('aria-pressed', String(pressed)); if (fixed) { b.disabled = true; b.title = 'Electric poles: always'; } b.textContent = t; ow.appendChild(b); };
+    chip('elec', `Electric (${cnt.get('elec') || 0})`, true, true);
+    [...cnt.keys()].filter((k) => k !== 'elec').sort().forEach((k) => chip(k, `${chipName(k).replace(/ poles$/, '')} (${cnt.get(k)})`, c.tel.includes(k), false));
+    $('rhD').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === c.d))); $('rhDO').textContent = `${c.d} m`;
+    const auto = rhSize({ size: {} }, recs), fill = (id, k, nm) => { const el = $(id), L = boqList(k) || []; el.textContent = ''; el.add(new Option(auto[k] ? `${nm}: ${auto[k]} (as your proposed poles)` : `${nm}: not set`, '')); L.forEach((x) => el.add(new Option(`${nm}: ${x}`, x))); if (c.size[k] && !L.includes(c.size[k])) el.add(new Option(`${nm}: ${c.size[k]}`, c.size[k])); el.value = c.size[k] || ''; };
+    fill('rhH', 'height', 'Height'); fill('rhCls', 'cls', 'Class'); fill('rhClamp', 'clamp', 'Clamp');
+    const T = rhTargets(recs, links(), fibers(), c), by = new Map(); recs.forEach((p) => { if (T.has(p.id)) { const k = rhKind(p); by.set(k, (by.get(k) || 0) + 1); } });
+    const parts = [...by].map(([k, n]) => `${k === 'elec' ? 'electric' : markShort(k)} ${n}`).join(', ');
+    $('rhLL').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === '1') === c.ll))); // ((beta 7.26, RTA plans editable) R3
+    set(T.size ? `On \u00b7 ${T.size} pole${T.size === 1 ? '' : 's'} (${parts}) \u00b7 ${c.d} m beside${c.ll ? '' : ' \u00b7 their lat / long hidden'}` : 'On \u00b7 no other owner\u2019s pole on the cable yet');
+    $('rhSay').textContent = `The Drawing shows each plan (its switch at the top: RTA plan, Proposed poles, Merged). Export \u203a Plan drawing makes both (one PDF, the RTA plan first, or each its own), and the merged plan if you like (their poles and the proposed poles on the same sheets), or the merged plan only; the material list has three BOQs: the RTA plan\u2019s, the proposed poles plan\u2019s and all items (the merged plan\u2019s).`;
+  }
+  $('rhOn').addEventListener('change', () => rhSave({ on: $('rhOn').checked }));
+  $('rhOwners').addEventListener('click', (e) => { const b = e.target.closest('.chip'); const c = rhCfg(); if (!b || b.disabled || !c) return; const t = new Set(c.tel); if (t.has(b.dataset.k)) t.delete(b.dataset.k); else t.add(b.dataset.k); rhSave({ tel: [...t] }); });
+  $('rhD').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) rhSave({ d: +b.dataset.v }); });
+  $('rhLL').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) rhSave({ ll: b.dataset.v === '1' ? undefined : false }); }); // ((beta 7.26, RTA plans editable) R3: Show (as before) or Hide
+  [['rhH', 'height'], ['rhCls', 'cls'], ['rhClamp', 'clamp']].forEach(([id, k]) => $(id).addEventListener('change', () => { const r = pmeta().rtaHard || {}, sz = { ...(r.size || {}) }; if ($(id).value) sz[k] = $(id).value; else delete sz[k]; rhSave({ size: sz }); }));
+  /** Export › Plan drawing › Both plans (the strategy on): one PDF (the RTA plan first) or each plan its own; kept on this phone (S.exp.rtaPlans). */
+  function rhXRender() {
+    const row = $('dxfPlansRow'); if (!row) return; const on = !!rhCfg() && dxfMode() === 'tpl' && drawOn() && !isAcc(); row.hidden = !on; if (!on) return;
+    const v = ['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one', mg = S.exp.rtaMerge === true; // ((the merged plan) alone, or with the two plans: Also the merged plan)
+    $('dxfPlans').querySelectorAll('.chip').forEach((b) => { const k = b.dataset.v === v; b.setAttribute('aria-checked', String(k)); b.tabIndex = k ? 0 : -1; });
+    $('dxfPlansMRow').hidden = v === 'merged'; $('dxfPlansM').checked = mg;
+    const M = 'the merged plan: their poles with their RTA attachment and a proposed pole beside each, the cable drawn once (its BOQ: all items)';
+    $('dxfPlansHint').textContent = v === 'merged' ? `One plan, ${M}. Each title block says MERGED PLAN.` : v === 'one' ? `The RTA plan\u2019s sheets, then the proposed poles plan\u2019s${mg ? ', then the merged plan\u2019s' : ''}, in one PDF; the AutoCAD files side by side. Each title block says which plan.` : `Each plan its own PDF, and its AutoCAD file and pictures in its own folder: one for the request to attach, one for the pole permits${mg ? `, and ${M}` : ''}.`;
+  }
+  $('dxfPlans').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; S.exp.rtaPlans = ['two', 'merged'].includes(b.dataset.v) ? b.dataset.v : 'one'; persist(); rhXRender(); LOG.info('export.rta.choice', { v: S.exp.rtaPlans }); });
+  $('dxfPlansM').addEventListener('change', () => { S.exp.rtaMerge = $('dxfPlansM').checked; persist(); rhXRender(); LOG.info('export.rta.merge', { on: S.exp.rtaMerge }); }); // ((the merged plan) with the two plans)
+  /* The Drawing: the plan shown (its switch at the top: RTA plan, Proposed poles), drawn with plan (b) in place when it is the proposed poles' (openDrawing,
+     its numbers, the plan preview); the proposed poles plan is looked at only: Edit and Edit route go back to the RTA plan (the proposed poles follow
+     it). A pole's proposed pole (its distance, its side, put in or left out) on the information line, when the pole is tapped (either plan). */
+  const rhShow = new Map(); // project → 'b' while the Drawing shows the proposed poles plan
+  const rhShowK = () => { const k = rhShow.get(S.project); return rhCfg() && (k === 'b' || k === 'm') ? k : 'a'; }; // ((the merged plan) 'm')
+  const rhDrw = (fn) => (drw && (drw.plan === 'b' || drw.plan === 'm') ? inPlanB(fn, drw.plan) : fn());
+  function rhSwRender() {
+    const sw = $('drawPlanSw'); if (!sw) return; sw.hidden = !drw || !rhCfg(); if (sw.hidden) return;
+    sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === (drw.plan || 'a'))));
+  }
+  function drwPlanAB(k, again) {
+    if (!drw) return; const k2 = (k === 'b' || k === 'm') && rhCfg() ? k : 'a'; if (!again && (drw.plan || 'a') === k2) return;
+    const sel = drw.sel, k1 = drw.plan || 'a'; rhShow.set(S.project, k2); if (k1 !== k2) rhStackSwap(S.project, k1, k2); // ((beta 7.26, RTA plans editable) each plan its own Undo; Edit stays on (the plan shown is edited))
+    if (k2 !== 'a' && drwEd) drwEditSet(false); // (Edit route: the survey's route, on the RTA plan)
+    drwPhStop(); openDrawing(true, drw && drw.view); if (sel != null && drw && drwEdById(sel)) drwPtTap(sel, null);
+    LOG.info('draw.rta', { plan: k2, again: !!again });
+  }
+  $('drawPlanSw').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) drwPlanAB(b.dataset.v); });
+  /** A pole tapped on the Drawing, with the strategy: its proposed pole on the information line (either plan): its distance and side, closer,
+      further, the other side; another owner's pole: put in or left out. ((beta 7.26, RTA plans editable) R2: its details too: its height, class and
+      clamp (the lists of a pole's size), its lat / long shown or hidden on the proposed poles plan and the merged plan; kept on its pole's record:
+      rhPoleSet; a place by hand (dragged on the Drawing) back to its distance and side.) */
+  function rhInfo(p, info) {
+    const c = rhCfg(); if (!c || !drw || !p) return;
+    const own = p.rtaOf != null ? points.find((x) => String(x.id) === String(p.rtaOf)) : p, k = rhKind(own); if (!own || !k) return;
+    const id0 = String(own.id), P = rhPole(c, own), on = k === 'elec' || P.on || (c.tel.includes(k) && !P.off) ? rhOnCable(projPoints(), links(), fibers()).has(id0) : false;
+    const box = document.createElement('span'); box.className = 'rhinfo';
+    const btn = (t, f, lbl, pressed) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = t; if (lbl) { b.setAttribute('aria-label', lbl); b.title = lbl; } if (pressed != null) b.setAttribute('aria-pressed', String(pressed)); b.addEventListener('click', (e) => { e.stopPropagation(); f(); }); box.appendChild(b); return b; };
+    if (on) {
+      const d = Number.isFinite(+P.d) && +P.d > 0 ? Math.min(RH_DMAX, +P.d) : c.d, hand = Array.isArray(P.at);
+      info.append(` \u00b7 ${p.rtaOf != null ? `proposed pole beside ${own.poleId || '(no ID)'}` : 'its proposed pole (Proposed poles, Merged)'}: ${hand ? `placed by hand, ${(+p.rtaD || 0).toFixed(1)} m from it` : `${d} m ${P.back ? 'behind' : 'ahead'} along the cable`}`);
+      btn('\u2212', () => rhPoleSet(id0, { d: Math.max(0.5, d - 0.5), at: null }), 'Closer to its pole (0.5 m)'); btn('+', () => rhPoleSet(id0, { d: Math.min(RH_DMAX, d + 0.5), at: null }), 'Further from its pole (0.5 m)');
+      btn('Other side', () => rhPoleSet(id0, { back: P.back ? null : true, at: null }), 'The other way along the cable');
+      // its size, as a pole's size is chosen (the BOQ lists), each its own or as the plan's
+      const sz = rhSize(c), pick = (key, nm) => { const el = document.createElement('select'), L = boqList(key) || []; el.className = 'rhsel'; el.setAttribute('aria-label', `${nm} of the proposed pole`);
+        el.add(new Option(`${nm}: ${sz[key] || 'not set'} (as set)`, '')); L.forEach((x) => el.add(new Option(`${nm}: ${x}`, x))); if (P[key] && !L.includes(P[key])) el.add(new Option(`${nm}: ${P[key]}`, P[key])); el.value = P[key] || '';
+        el.addEventListener('click', (e) => e.stopPropagation()); el.addEventListener('change', () => rhPoleSet(id0, { [key]: el.value || null }, `proposed pole ${nm.toLowerCase()}`)); box.appendChild(el); };
+      pick('height', 'Height'); pick('cls', 'Class'); pick('clamp', 'Clamp');
+      const hid = rhNoLL(c, P); btn(hid ? 'Lat / long: hidden' : 'Lat / long: shown', () => rhPoleSet(id0, { ll: hid ? (c.ll ? null : true) : (c.ll ? false : null) }, 'proposed pole lat / long'), hid ? 'Show its lat / long on the proposed poles plan and the merged plan' : 'Hide its lat / long on the proposed poles plan and the merged plan', !hid);
+      if (hand) btn('Back to its distance', () => rhPoleSet(id0, { at: null }), 'Placed again at its distance along the cable');
+      if (k !== 'elec') btn('No proposed pole', () => rhPoleSet(id0, { on: null, off: c.tel.includes(k) || null }), 'Its RTA only');
+    } else if (rhOnCable(projPoints(), links(), fibers()).has(id0)) btn('Proposed pole beside it', () => rhPoleSet(id0, { on: true, off: null }), 'Plan a proposed pole beside this pole too');
+    if (box.childNodes.length) info.appendChild(box);
+  }
+
+
   /** Hide (on) or show again (off) records: saved at once (Show in exports, in the record, takes a Hide back). Returns how many changed. */
   async function xHideSet(ids, on) {
     let n = 0; const now = new Date().toISOString();
@@ -13306,7 +15442,7 @@
   function uniqueNames(pts) {
     const used = {}, out = {};
     for (const p of pts) {
-      let base = C.safeName(p.poleId), n = base, k = 2;
+      let base = C.safeName(p.rtaName || p.poleId), n = base, k = 2; // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       while (used[n.toLowerCase()]) n = `${base}_${k++}`;
       used[n.toLowerCase()] = 1; out[p.id] = n;
     }
@@ -13484,7 +15620,7 @@
       rows.push(r);
     }
     busy('Building KMZ…', 1);
-    const kml = C.buildKml(rows, { project: `${S.project}${pmeta().purpose ? ` · ${pmeta().purpose}` : ''}`, photoIcons: icons, spans: E.kmzRoute ? routeModel().spans : [], fibers: E.kmzRoute ? kmzFibers() : [], stamped: !!E.kmzStamp, stampFields: E.stampFields, exportedBy: exporterLine() });
+    const kml = C.buildKml(rows, { project: `${S.project}${pmeta().purpose ? ` · ${pmeta().purpose}` : ''}`, photoIcons: icons, spans: E.kmzRoute ? routeModel().spans : [], fibers: E.kmzRoute ? kmzFibers() : [], ...(E.kmzRoute && xcList(S.project).length ? { excab: xcKml() } : {}), /* (stage 11, existing cable) its own folder */ stamped: !!E.kmzStamp, stampFields: E.stampFields, exportedBy: exporterLine() });
     const parts = C.makeZipParts([{ name: 'doc.kml', data: kml }, ...files]);
     return new Blob(parts, { type: 'application/vnd.google-earth.kmz' });
   }
@@ -13567,22 +15703,28 @@
      once (the Android app), or loads the file (Load template file). It is kept on the phone. dxftpl.js fills a copy. */
   const SEED_KEY = '~dxfseed';
   /** v2.32: the Drive id of the admin's template: from the company list, else the one the online sheet names. */
-  const seedId = () => driveId(pol().dxfSeed || '') || (S.cloud && S.team && S.team.src && S.cloud.src === S.team.src.url && S.cloud.dxfSeed) || '';
+  const seedId = () => (S.cloud && S.team && S.team.src && S.cloud.src === S.team.src.url && S.cloud.dxfSeed) || driveId(pol().dxfSeed || '') || ''; // ((stage 11, templates) the online sheet's first, as the CEF template's: sheet v2.43.7 names the newest published one (its Settings row); else the list's link)
   const viaSheet = () => !!(S.team && S.team.src && S.team.src.url);
-  const seedStale = () => { const i = S.dxfSeed, id = seedId(); return !!(i && id && i.from === 'drive' && i.id && i.id !== id); };
+  const seedStale = () => { const i = S.dxfSeed, id = seedId(); return !!(i && id && (i.from !== 'drive' || (i.id && i.id !== id))); }; // ((stage 11, templates) a template loaded from a file on this phone counts as older than the one the admin shares: users have no template of their own)
   let seedBusy = null; // the background download, while it runs
   // v2.31: the company template is the default as soon as the admin shares one (or one is on the phone); Simple only when chosen
-  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId()) ? 'simple' : 'tpl');
+  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId() && !tplTestFor('geo')) ? 'simple' : 'tpl'); // ((stage 11, templates) or the testing template on this admin phone)
   function seedOk(text) { return typeof text === 'string' && /\bSECTION\b/.test(text.slice(0, 4000)) && /@@\w+@@/.test(text) && /\nGEO\r?\n/.test(text); }
-  async function storeSeed(text, name, from, id) {
+  async function storeSeed(text, name, from, id, info) { // ((stage 11, templates) info: the online sheet's answer (who published it, when, its client); info.look: its look, else read from it)
     if (!seedOk(text)) throw new Error('This is not the prepared G-eSAA plan template (no @@ fields or no GEO sheet). Use the seed made from your AutoCAD template, e.g. G-eSAA_seed….dxf, not the template itself.');
+    const look = info && info.look !== undefined ? info.look : await tplLookOfText(text); // ((stage 11, templates) a template made from a client's file carries its look: the plan follows it, as on the testing one)
     await dbPut('packs', { k: SEED_KEY, text });
-    S.dxfSeed = { name: String(name || 'template.dxf').slice(0, 80), size: text.length, at: new Date().toISOString(), from: from || 'file', id: from === 'drive' ? id || seedId() : '' };
+    S.dxfSeed = { name: String(name || 'template.dxf').slice(0, 80), size: text.length, at: new Date().toISOString(), from: from || 'file', id: from === 'drive' ? id || seedId() : '', ...tplPubInfo(info), ...(look ? { look } : {}) };
     if (S.exp.dxfMode !== 'simple') S.exp.dxfMode = 'tpl'; persist();
-    LOG.info('dxf.seed', { kb: Math.round(text.length / 1024), from }); renderDxfTpl();
+    LOG.info('dxf.seed', { kb: Math.round(text.length / 1024), from }); renderDxfTpl(); try { renderAdmTpl(); } catch (e) { /* not shown */ }
     toast('Plan template ready ✓', 3000);
   }
-  async function seedText() { const r = await dbGet('packs', SEED_KEY).catch(() => null); return r && r.text; }
+  /** The plan template the plans are made on (for every caller: the Drawing's preview, the exports, the worker jobs): (stage 11, templates) the testing
+      template on this admin phone while Use the testing templates is on, else the company template (the published one). Projects no longer choose. */
+  async function seedText(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it)
+    if (tplTestFor('geo')) { const t = await tplTestText('geo'); if (t) return t; }
+    const r = await dbGet('packs', SEED_KEY).catch(() => null); return r && r.text;
+  }
   /* v2.32: the card in plain words: a tick when the template is on the phone, "Getting…" while it downloads by itself */
   function renderDxfTpl() {
     const tpl = dxfMode() === 'tpl', info = S.dxfSeed, id = seedId(), stale = seedStale();
@@ -13590,7 +15732,8 @@
     $('dxfDescTpl').hidden = !tpl; $('dxfDescSimple').hidden = tpl;
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
     const el = $('dxfTplInfo'); el.classList.toggle('ok', !!info && !stale && !seedBusy);
-    el.textContent = seedBusy ? 'Getting the plan template from your admin…'
+    const tt = tplTestFor('geo'); // ((stage 11, templates) the testing template, said first)
+    el.textContent = tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
       : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
         : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
@@ -13599,11 +15742,12 @@
     $('dxfTplGet').classList.toggle('primary', true);
     $('dxfTplLoad').textContent = info ? 'Use another template file…' : 'Load template file…';
     $('dxfTplLoad').classList.toggle('link', !!id); // with an admin link, loading a file by hand is the exception
-    $('dxfTplLoad').hidden = !!id && pol().userTpl !== true; // v2.41: the admin's template only, unless the admin lets users load their own
+    $('dxfTplLoad').hidden = !!id; // v2.41: the admin's template only ((stage 11, templates) Administration's "Users may load a plan template file of their own" is gone: a list that still has it on is ignored)
     $('dxfTplBox').querySelector('.dxflogo').hidden = !tpl; if (tpl) renderLogo(); // v2.34
     renderDxfMarks(); // v2.40 (v2.42.28: the card in both kinds of DXF)
     if (!$('drwStyle').hidden) renderPlanSet(); // (beta 6.7, UX step 4: Plan style)
     dxfOutRender(); // beta 6.7 (UX step 3 fixes): You get follows What to make (the AutoCAD ZIP or the One PDF)
+    rhXRender(); // ((beta 7.24, RTA strategy) Both plans: one PDF or each its own)
   }
   $('dxfMode').addEventListener('change', () => { S.exp.dxfMode = $('dxfMode').value; persist(); renderDxfTpl(); });
   /* v2.40: which points of the plan get their photo or number. v2.41: by group: the electric poles together (concrete, wood, steel),
@@ -13713,7 +15857,8 @@
   /** The points that get a number, in order: each run of the cable from its end nearer the homing, the runs nearer the homing first (the
       main run, then its branches), then the points off the route in capture order. Not a NAP or closure pin (its pole has the number). */
   function numOrder(pts, R) {
-    const want = pts.filter((p) => markKey(p)), ids = new Set(want.map((p) => p.id)), out = [], seen = new Set(), take = (id) => { if (ids.has(id) && !seen.has(id)) { seen.add(id); out.push(id); } };
+    const want = pts.filter((p) => markKey(p)), ids = new Set(want.map((p) => p.id)), out = [], seen = new Set(), pp = new Map(), take = (id) => { if (ids.has(id) && !seen.has(id)) { seen.add(id); out.push(id); if (pp.has(String(id))) take(pp.get(String(id))); } };
+    if (planB && planB.kind === 'm') pts.forEach((p) => { if (p.rtaOf != null) pp.set(String(p.rtaOf), p.id); }); // ((beta 7.24, RTA strategy) the merged plan: a proposed pole counted right after its pole)
     if (R && R.spans.length) {
       const hd = homeDist(pts, R), far = (id) => hd.get(id) ?? 1e12;
       C.routeChains(R.spans).map((ch) => { let L = ch.pts.map((p) => p.id); if (far(L[0]) > far(L[L.length - 1])) L = L.slice().reverse(); return { L, d: Math.min(...L.map(far)) }; })
@@ -13722,24 +15867,35 @@
     want.forEach((p) => take(p.id));
     return out;
   }
+  /* (beta 7.23, fixes) the owner: "for the GT only: the Existing GT pole count on pole attchment is not the same with the New proposed. this is so that we
+     can count on the GT new and GT existing pole separately. For electrical and other telco like PLDT and Converge or dito, keep it as is"; "Proposed Globe
+     pole and existing Globe pole must have a different attachment numbering." Each owner from 1: Globe's proposed (and new) poles are a group of their own
+     (GT_NEW), from 1, apart from the existing Globe poles (GT, as before), each counted along the cable; every other owner's and point's as before. Whole
+     project: one count, as before. Numbers kept from before 7.23 with both in one Globe count: the Globe poles are counted again, each group from 1, once. */
+  const GT_NEW = 'GT:new';
+  /** A point's group for its number in Each owner from 1: its owner's (markKey), Globe's proposed and new poles apart. */
+  const numGrp = (p) => { const k = markKey(p) || '_'; return k === 'GT' && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New') ? GT_NEW : k; };
   /** The numbers: Map id -> number (all the project's points that get one). */
   function poleNums(pts, R) {
     const cfg = numCfg(), n0 = pmeta().nums || {}, key = cfg.mode, store = cfg.keep ? { ...(n0[key] || {}) } : {};
-    const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? markKey(p) || '_' : '*'), top = new Map(), out = new Map();
+    const by = new Map(pts.map((p) => [p.id, p])), grp = (p) => (key === 'owner' ? numGrp(p) : '*'), top = new Map(), out = new Map();
+    if (key === 'owner') { const byS = new Map(pts.map((p) => [String(p.id), p])), mixed = Object.entries(store).some(([id, e]) => e && e.g === 'GT' && byS.has(id) && grp(byS.get(id)) === GT_NEW); // ((beta 7.23, fixes) one Globe count from before)
+      if (mixed) Object.keys(store).forEach((id) => { if (store[id] && store[id].g === 'GT') delete store[id]; }); }
     Object.values(store).forEach((e) => { if (e && e.g != null) top.set(e.g, Math.max(top.get(e.g) || 0, +e.n || 0)); });
+    if (planB && planB.kind === 'b') pts.forEach((p) => { const e = p.rtaOf != null && store[p.rtaOf]; if (e && e.g === grp(p) && !store[p.id]) store[p.id] = { ...e }; }); // ((beta 7.24, RTA strategy) the proposed poles plan: a proposed pole its pole's number (its group's); kept with nothing)
     numOrder(pts, R).forEach((id) => {
       const g = grp(by.get(id)), e = store[id];
       if (e && e.g === g) { out.set(id, +e.n); return; } // given before (a point now another owner's takes the next number of its new group)
       const n = (top.get(g) || 0) + 1; top.set(g, n); store[id] = { n, g }; out.set(id, n);
     });
-    if (S.project && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
+    if (S.project && !planB && JSON.stringify(store) !== JSON.stringify(n0[key] || {})) { S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), nums: { ...n0, mode: cfg.mode, keep: cfg.keep, [key]: store } }; persist(); }
     return out;
   }
   function renderNums() {
     if (!$('numBox')) return;
     const c = numCfg(); $('numProject').checked = c.mode === 'project'; $('numOwner').checked = c.mode === 'owner'; $('numKeep').checked = c.keep; $('numRenum').checked = !c.keep;
     const st = (pmeta().nums || {})[c.mode] || {}, n = Object.keys(st).length;
-    $('numInfo').textContent = `${c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1; one drawing per owner is clearest.' : 'One number per point, 1, 2, 3… along the cable.'} ${c.keep ? (n ? `${n} numbers given so far: a point added later takes the next one.` : 'Given at the first export, then kept.') : 'Given again at each export.'} The Pole list for the RTA (CSV) has them in its first column (no).`;
+    $('numInfo').textContent = `${c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1; Globe’s proposed poles and its existing poles each from 1; one drawing per owner is clearest.' : 'One number per point, 1, 2, 3… along the cable.'} ${c.keep ? (n ? `${n} numbers given so far: a point added later takes the next one.` : 'Given at the first export, then kept.') : 'Given again at each export.'} The Pole list for the RTA (CSV) has them in its first column (no).`;
   }
   /* ---- v2.42.28: What to export. A row for every point, each pole owner (and each kind of other point: ODF, sites, handholes…),
      and any put together on one drawing; a column for photos, numbers, both. Each tick is one drawing of the export: S.exp.dxfRows,
@@ -13791,7 +15947,7 @@
     const c = numCfg(), np = projPoints().filter((p) => markKey(p)).length;
     $('mxNumP').setAttribute('aria-pressed', String(c.mode === 'project')); $('mxNumO').setAttribute('aria-pressed', String(c.mode === 'owner'));
     $('mxNumP').textContent = `Whole project${np ? `, 1–${np}` : ''}`;
-    $('mxNumInfo').textContent = c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1, on its drawing and in the Pole list for the RTA (column no).' : 'One count along the cable, the same in the Pole list for the RTA (column no).';
+    $('mxNumInfo').textContent = c.mode === 'owner' ? 'Each pole owner’s poles (and each kind of other point) from 1, Globe’s proposed and existing poles each from 1, on its drawing and in the Pole list for the RTA (column no).' : 'One count along the cable, the same in the Pole list for the RTA (column no).';
   }
   /** The table's place: What to export on the Drawing, or the DXF card for a survey without the Drawing (Audit). */
   function mxHome(inCard) {
@@ -13823,7 +15979,7 @@
   /** Once in a project, the first numbers for a pole owner: each owner's from 1 (one RTA list each), or one count for the project. */
   async function askOwnerNums() {
     setNumCfg({ asked: true });
-    const v = await ask('Number each owner’s poles from 1?', 'For one RTA list per pole owner: each owner’s poles 1, 2, 3… on its drawing and in the Pole list for the RTA (column no). Or one count along the cable for the whole project, as now. You can change it later, under this table or in Plan style.',
+    const v = await ask('Number each owner’s poles from 1?', 'For one RTA list per pole owner: each owner’s poles 1, 2, 3… (Globe’s proposed and existing poles each from 1) on its drawing and in the Pole list for the RTA (column no). Or one count along the cable for the whole project, as now. You can change it later, under this table or in Plan style.',
       [{ label: 'Whole project', value: 'project' }, { label: 'Each owner from 1', value: 'owner', primary: true }]);
     if (v === 'owner') { setNumCfg({ mode: 'owner' }); renderNums(); mxChanged(); toast('Numbers: each pole owner’s from 1', 3000); }
   }
@@ -13852,7 +16008,7 @@
     renderSig(); renderNums();
     if (!$('dxfFiles')) return;
     const tpl = dxfMode() === 'tpl', R = dxfRows(), pts = xNow(projPoints), np = pts.filter((p) => elemOf(p) === 'Pole').length, RM = xNow(routeModel), info = S.dxfSeed, stale = seedStale(); // (what the export makes: not the poles hidden from it)
-    const pu = svPurpose(), st = !tpl ? ['ok', `Simple DXF: points and photos at UTM ${S.zone}N`] : seedBusy ? ['mt', 'Getting the plan template from your admin…'] : info ? ['ok', `✓ On your company’s plan template${stale ? ' (your admin shares a newer one: Plan style › More settings › Plan file)' : ''}`] : seedId() ? ['mt', 'Your admin shares the plan template: Export gets it first (once).'] : ['warn', 'No plan template on this phone yet: ask your admin, or Plan style › More settings › Plan file.'];
+    const pu = svPurpose(), tt = tplTestFor('geo'), st = !tpl ? ['ok', `Simple DXF: points and photos at UTM ${S.zone}N`] : tt ? ['mt', `${TPL_TEST_SAY}: on ${tt.name} (its files say TEST)`] /* (stage 11, templates) */ : seedBusy ? ['mt', 'Getting the plan template from your admin…'] : info ? ['ok', `✓ On your company’s plan template${stale ? ' (your admin shares a newer one: Plan style › More settings › Plan file)' : ''}`] : seedId() ? ['mt', 'Your admin shares the plan template: Export gets it first (once).'] : ['warn', 'No plan template on this phone yet: ask your admin, or Plan style › More settings › Plan file.'];
     $('dxfSum').innerHTML = `<span class="nm">${C.xmlEsc(S.project || '')}</span><span class="mt">${C.xmlEsc([pu === 'As-built' ? 'As-Built' : pu === 'As-plan' ? 'As-Plan' : pu, `${np} pole${np === 1 ? '' : 's'}`, `${RM.spans.length} span${RM.spans.length === 1 ? '' : 's'}`, fmtLen(RM.total)].filter(Boolean).join(' · '))}</span><span class="${st[0]}">${C.xmlEsc(st[1])}</span>`;
     $('dxfFilesBox').hidden = !tpl; $('dxfWhatRow').hidden = !tpl; $('dxfWhat').hidden = !drawOn(); $('sigBox').hidden = !tpl; $('dxfPdfRow').hidden = !tpl; $('dxfCefRow').hidden = !tpl || !(cefHooks.plansN && cefHooks.plansN(S.project)); // (beta 4.1: shown when the project holds a CEF plan)
     // beta 6.7 (UX step 3): Drawings (1 · Every point · Photo) and Look (the company standard, or what differs from it)
@@ -13951,10 +16107,11 @@
     $('psKindSum').textContent = tpl ? 'Company plan' : 'Simple';
     renderDxfLbl(tpl);
     // the banners: no template on this phone (Get it); the Simple drawing (Basic's look is the company plan's: greyed, no company standard card)
-    $('plBanTpl').hidden = !tpl || !!S.dxfSeed; $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
+    $('plBanTpl').hidden = !tpl || !!S.dxfSeed || !!tplTestFor('geo'); $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
     $('plBanSimple').hidden = tpl;
     $('drwStyle').querySelectorAll('.plb:not(#psNum)').forEach((r) => r.classList.toggle('dim', !tpl)); // ((beta 7.8, Plan style cards): the main rows, in their cards)
     planStdRender(tpl);
+    try { tplTestBanners(); } catch (e) { LOG.warn('tpl.ban', errInfo(e)); } // ((stage 11, templates) the Template card is gone: Testing template: not published, while it is used)
   }
   /** The company standard in words, from PL_STD (one place: flipping it there changes this). */
   const plStdText = () => [PL_STD.dxfLabels === 'tidy' ? 'Tidy labels' : 'Standard labels', PL_STD.rtaOn ? 'owner colours' : 'one number colour', `photos ${phName(PL_STD.photoSize)}${PL_STD.photoStamp === 'off' ? '' : `, stamped ${PL_STD.photoStamp === 'addr' ? 'lat-long + address' : 'lat-long'}`}`, PL_STD.dxfClampType ? 'clamp types' : 'clamp sizes only', ...(PL_STD.boxLoops ? ['20 m loops written'] : []), ...(PL_STD.dxfBoqGrid ? ['BOQ table on each sheet'] : [])].join(' · ');
@@ -14010,7 +16167,7 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}`); // ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}`); // ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
@@ -14076,7 +16233,7 @@
   $('plBanTplGet').addEventListener('click', () => { if (seedId()) { $('dxfTplGet').click(); return; } plShow('stFile'); setTimeout(() => DSP.toRow($('psTpl')), 0); }); // ((beta 7.8, Plan style cards): More settings › Plan file)
   $('plBanSimpleGo').addEventListener('click', () => { plShow('stFile'); setTimeout(() => DSP.toRow($('psKind')), 0); });
   $('psCA').addEventListener('change', () => { S.exp.dxfClampType = $('psCA').checked; persist(); renderStyle(); if (drw) drawDrawing(); toast(S.exp.dxfClampType ? 'Clamp types on the plan (e.g. CA 8-10)' : 'Clamp sizes only on the plan: the types stay in the BOQ, KMZ and CSV', 3000); });
-  ['pmiLoops', 'dxfMode', 'setZone', 'dxfBoqGrid', 'dxfRoads'].forEach((id) => $(id).addEventListener('change', () => setTimeout(() => { if (!$('drwStyle').hidden) renderStyle(); }, 0)));
+  ['pmiLoops', 'dxfMode', 'setZone', 'dxfBoqGrid', 'dxfRoads', 'dxfHouses'].forEach((id) => $(id).addEventListener('change', () => setTimeout(() => { if (!$('drwStyle').hidden) renderStyle(); }, 0)));
   $('psBoxLoop').addEventListener('change', () => { setPl('cab', 'boxLoops', $('psBoxLoop').checked); toast($('psBoxLoop').checked ? 'The 20 m loops at boxes and ODF entrances are written on the plan' : 'The loops at boxes and ODF entrances: counted, not written', 2500); }); // beta 6.7: one setting (S.plStyle.cab.boxLoops)
   $('goPlanStyle').addEventListener('click', () => openStyle()); // Settings › Exports and files › Plan style ›
   /* the one-time note (critic: never a dialog; only on a phone that had the old screens: a new install has S.plNotice set at start; not
@@ -14118,7 +16275,8 @@
       reviewer): told by the setting itself (data-findoff: PL_OFF), not by the screen: renderDxfTpl sets the screen only when Plan style
       or Export opens, so right after launch the Tutorial's search read the Simple drawing's rows as shown. The screen still tells for a
       row with no data-findoff. */
-  const PL_OFF = { tpl: () => dxfMode() === 'tpl' }; // (data-findoff="tpl": hidden while Kind of drawing is the company plan)
+  const PL_OFF = { tpl: () => dxfMode() === 'tpl', // (data-findoff="tpl": hidden while Kind of drawing is the company plan)
+    rta: () => { try { return !rhCfg(); } catch (e) { return false; } } }; // ((beta 7.28, find the RTA rows) data-findoff="rta": Hard to acquire RTA's rows, hidden while the proposed poles are off)
   const plOff = (e) => { if (e.offIf && PL_OFF[e.offIf]) return PL_OFF[e.offIf](); for (let x = e.el; x && !x.matches('#plCards, #plMore'); x = x.parentElement) if (x.hidden) return true; return false; };
   /** Where a row is, and when it is used if it is hidden now: Plan style › Plan file · only with the Simple drawing (beta 6.7). */
   const plWhere = (r) => (r.off && r.e.why ? `${r.e.where} · ${r.e.why}` : r.e.where);
@@ -14263,10 +16421,10 @@
       screen and no message (a download in the background). Returns true when the template is on the phone afterwards. */
   /** v2.32: the template through the online sheet (script v2.32): the website cannot read Google Drive itself, the sheet can.
       Null when there is no sheet or its script is older. */
-  async function seedFromSheet() {
+  async function seedFromSheet(which) { // ((templates, company CEF template) which: 'cefseed' for the CEF template, sheet script v2.43.6)
     if (!viaSheet() || navigator.onLine === false) return null;
     const src = S.team.src, u = new URL(src.url);
-    u.searchParams.set('dxfseed', '1'); u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', (S.user && S.user.company) || '');
+    u.searchParams.set(which === 'cefseed' ? 'cefseed' : 'dxfseed', '1'); u.searchParams.set('key', src.key || ''); u.searchParams.set('v', APP_VER); u.searchParams.set('company', (S.user && S.user.company) || '');
     if (S.companyKey) u.searchParams.set('ckey', S.companyKey);
     let j = null;
     try { const r = await withTimeout(fetch(u.href, { cache: 'no-store', redirect: 'follow' }), 120000, 'The online sheet did not answer'); j = await r.json(); }
@@ -14276,15 +16434,15 @@
       j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     }
     if (j && j.ok && typeof j.text === 'string') return j;
-    if (j && !j.ok && j.error && !/^(key|company key|action)$/.test(j.error)) throw new Error(`Online sheet: ${j.error}`);
-    return null; // an older sheet script: it does not send the template
+    if (j && !j.ok && j.error && !/^(key|company key|action|no cef template)$/.test(j.error)) throw new Error(`Online sheet: ${j.error}`);
+    return null; // an older sheet script: it does not send the template (v2.43.5 and older: not the CEF template)
   }
   async function downloadSeed(quiet) {
     const id = seedId(); if (!id && !viaSheet()) throw new Error('Your admin has not shared the plan template');
     if (!quiet) busy('Getting the plan template from your admin…');
     try {
       let text = '', sheetErr = null;
-      try { const j = await seedFromSheet(); if (j) { await storeSeed(j.text, j.name || 'Template from your admin', 'drive', j.id); return true; } } catch (e) { sheetErr = e; LOG.warn('dxf.seed.sheet', errInfo(e)); }
+      try { const j = await seedFromSheet(); if (j) { await storeSeed(j.text, j.name || 'Template from your admin', 'drive', j.id, j); return true; } } catch (e) { sheetErr = e; LOG.warn('dxf.seed.sheet', errInfo(e)); }
       if (!id) { if (quiet) return false; throw sheetErr || new Error('Your admin has not shared the plan template'); }
       if (NATIVE) {
         const r = await withTimeout(nativeGet(driveDownloadUrl(id), {}, 'text'), 90000, 'Google Drive did not answer');
@@ -14310,6 +16468,7 @@
   }
   /** The template ready for an export: on the phone, else downloaded now (and updated when the admin's link changed). */
   async function ensureSeed() {
+    if (tplTestFor('geo')) { const t = await seedText(); if (t) return t; } // ((stage 11, templates) the testing template: on this phone, nothing to get)
     if (seedBusy) await seedBusy.catch(() => {});
     let seed = await seedText(); const id = seedId();
     if ((!seed || seedStale()) && id && navigator.onLine !== false) {
@@ -14327,16 +16486,583 @@
   }
   setTimeout(() => { try { seedInBackground(); } catch (e) { /* not ready */ } }, 8000);
   $('dxfTplGet').addEventListener('click', () => guard(() => downloadSeed(false), 'Template not downloaded'));
+  /* ================= (templates, company CEF template) the CEF plan's template for the company =================
+     The owner: "yes i want the CEF to be a dxf template same as the asplan", "replace the generic one but give me first a generic dxf as a
+     starting point. Iwant this to be the standard for all my clients" and "downloading a template, editing it and loading it back; yes for
+     admin". Every CEF plan is printed on a CEF template (vendor/cef prints it: CefTpl): the company CEF template, else the app's own generic
+     one (vendor/cef/cef-template-generic.dxf, made by tools/cef-template from the frame the CEF drew before). The company CEF template is kept
+     and shared as the plan template is: on the phone (IndexedDB packs '~cefseed', S.cefSeed { name, size, at, from: file | drive, id, kit }),
+     its Google Drive link in Administration (pol().cefSeed) and the online sheet (cefseed=1, sheet script v2.43.6), fetched by the phones by
+     themselves (an older sheet script: the Android app reads Drive itself). (stage 11, templates) Its controls moved to Administration › Plan
+     templates (the CEF plan's Published and Testing slots, below); a client template's CEF sheet is no longer chosen per project. */
+  // (function declarations: Plan style draws before this part of the app has run; its state on cefState(), not in a let)
+  function cefState() { return cefState.s || (cefState.s = { busy: null, generic: null }); }
+  /** The Drive id of the admin's CEF template: the one the list's online sheet names (its Settings → CEF template, else the link the admin
+      phone sent it with the list: what its cefseed=1 sends), else the company list's own link (an older sheet script, or no sheet). */
+  function cefSeedId() { try { return (S.cloud && S.team && S.team.src && S.cloud.src === S.team.src.url && S.cloud.cefSeed) || driveId(pol().cefSeed || '') || ''; } catch (e) { return ''; } }
+  function cefSeedStale() { const i = S.cefSeed, id = cefSeedId(); return !!(i && id && (i.from !== 'drive' || (i.id && i.id !== id))); } // ((stage 11, templates) one loaded from a file: older than the one the admin shares)
+  async function cefSeedText() { const r = await dbGet('packs', '~cefseed').catch(() => null); return r && typeof r.text === 'string' && r.text ? r.text : null; }
+  /** The app's own generic CEF template (its text, read once). */
+  async function cefGeneric() {
+    const st = cefState(); if (st.generic) return st.generic;
+    const r = await fetch('vendor/cef/cef-template-generic.dxf', { cache: 'force-cache' });
+    if (!r.ok) throw new Error(`the generic CEF template could not be read (HTTP ${r.status})`);
+    const t = await r.text(); if (!/\bSECTION\b/.test(t.slice(0, 4000))) throw new Error('the generic CEF template could not be read');
+    return (st.generic = t);
+  }
+  async function cefKit() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeCefKit) await loadScript('vendor/cef/cefkit.js'); return window.GeCefKit; }
+  /** The CEF template checked (the CEF can be printed on it): { ok, problems, notes, kit }. */
+  async function cefCheck(text) { const K = await cefKit(), G = await cefGeneric(), Sy = await synthReady().catch(() => null); return K.check(String(text || ''), window.GeDxfTpl, G, Sy); }
+  const cefKitInfo = (ck) => (ck && ck.kit ? { kit: { styles: ck.kit.styles, layers: ck.kit.layers, north: ck.kit.north, key: ck.kit.key } } : {});
+  /** A CEF template kept on this phone as the company's, when the CEF can be printed on it (else an error in plain words). Returns the check.
+      ((stage 11, templates) info: the online sheet's answer: who published it, when, its client; info.look: its look, else read from it.) */
+  async function storeCefSeed(text, name, from, id, info) {
+    const ck = await cefCheck(text);
+    if (!ck.ok) throw new Error(`This CEF template cannot be used: ${ck.problems.join(' ')}`);
+    const look = info && info.look !== undefined ? info.look : await tplLookOfText(String(text)); // ((stage 11, templates) a template made from a client's file carries its look)
+    await dbPut('packs', { k: '~cefseed', text: String(text) });
+    S.cefSeed = { name: String(name || 'CEF template.dxf').slice(0, 80), size: String(text).length, at: new Date().toISOString(), from: from || 'file', id: from === 'drive' ? id || cefSeedId() : '', ...cefKitInfo(ck), ...tplPubInfo(info), ...(look ? { look } : {}) };
+    persist(); LOG.info('cef.seed', { kb: Math.round(String(text).length / 1024), from: S.cefSeed.from, styles: ck.kit ? ck.kit.styles[0] : null });
+    try { renderAdmTpl(); } catch (e) { /* not shown */ }
+    return ck;
+  }
+  /** The admin's CEF template fetched and kept (as downloadSeed: the online sheet, else Google Drive). quiet: no busy screen, no question. */
+  async function downloadCefSeed(quiet) {
+    const id = cefSeedId(); if (!id && !viaSheet()) throw new Error('Your admin has not shared a CEF template');
+    if (!quiet) busy('Getting the CEF template from your admin…');
+    try {
+      let text = '', sheetErr = null;
+      try { const j = await seedFromSheet('cefseed'); if (j) { await storeCefSeed(j.text, j.name || 'CEF template from your admin', 'drive', j.id, j); return true; } } catch (e) { sheetErr = e; LOG.warn('cef.seed.sheet', errInfo(e)); }
+      if (!id) { if (quiet) return false; throw sheetErr || new Error('Your admin has not shared a CEF template'); }
+      if (NATIVE) {
+        const r = await withTimeout(nativeGet(driveDownloadUrl(id), {}, 'text'), 90000, 'Google Drive did not answer');
+        if (r.status !== 200) throw new Error(`Google Drive answered HTTP ${r.status}`);
+        text = typeof r.data === 'string' ? r.data : new TextDecoder().decode(nativeBytes(r.data));
+      } else {
+        if (quiet) return false; // (the website reads Google Drive through the online sheet only)
+        let r = null;
+        try { r = await withTimeout(fetch(driveDownloadUrl(id), { credentials: 'omit' }), 60000, 'Google Drive did not answer'); } catch (e) { LOG.warn('cef.seed.web', errInfo(e)); r = null; }
+        if (!r || !r.ok) {
+          busy(false);
+          const why = sheetErr ? `\n\n(${sheetErr.message || sheetErr})` : viaSheet() ? '\n\nFor your admin: with the online sheet script v2.43.6 the CEF template comes by itself.' : '';
+          const how = await ask('Get the CEF template', `This browser is not allowed to read the file from Google Drive by itself (the Android app can). Until it comes, CEF plans are printed on the app's generic CEF template.${why}`, [{ label: 'Open in Drive', value: 'drive', primary: true }, { label: 'Cancel', value: false }]); // ((stage 11, templates) users load no template of their own)
+          if (how === 'drive') openExternal(driveViewUrl(id));
+          return false;
+        }
+        text = await r.text();
+      }
+      if (/^\s*<!DOCTYPE html|<html/i.test(text.slice(0, 300))) throw new Error('Google Drive sent a web page instead of the CEF template. Ask your admin to set the file’s sharing to “Anyone with the link”.');
+      await storeCefSeed(text, 'CEF template from your admin (Google Drive)', 'drive', id);
+      return true;
+    } finally { if (!quiet) busy(false); }
+  }
+  /** The admin's CEF template fetched in the background as soon as the phone knows of it, and again when a newer one is shared. */
+  function cefSeedInBackground() {
+    const st = cefState(); if (st.busy || (S.cefSeed && !cefSeedStale()) || !cefSeedId() || navigator.onLine === false) return;
+    if (!NATIVE && !viaSheet()) return;
+    st.busy = downloadCefSeed(true).catch((e) => { LOG.warn('cef.seed.bg', errInfo(e)); return false; }).finally(() => { st.busy = null; try { renderAdmTpl(); } catch (e) { /* not shown */ } });
+    try { renderAdmTpl(); } catch (e) { /* not shown */ }
+  }
+  setTimeout(() => { try { cefSeedInBackground(); } catch (e) { /* not ready */ } }, 9000);
+  /** The CEF template a project's CEF plan is printed on: { kind (company, generic), name, text, look, client, note, test }. (stage 11, templates)
+      The testing CEF template on this admin phone while Use the testing templates is on (test: its files say _TEST); else the company's, got
+      first when the admin shares one this phone does not have yet (or a newer one); when it cannot be got, the generic one and a note. */
+  async function cefTplNow(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it; the templates are the phone's, not a project's)
+    const tt = tplTestFor('cef'); if (tt) { const x = await tplTestText('cef'); if (x) return { kind: 'company', name: `${tt.name} (testing)`, text: x, look: tt.look || null, client: tt.client || '', note: `${TPL_TEST_SAY}.`, test: true }; }
+    let t = await cefSeedText(), note = '';
+    if ((!t || cefSeedStale()) && cefSeedId() && navigator.onLine !== false) {
+      try { const st = cefState(); if (st.busy) await st.busy.catch(() => {}); else await downloadCefSeed(true); t = await cefSeedText(); } catch (e) { LOG.warn('cef.seed.now', errInfo(e)); }
+    }
+    if (t) return { kind: 'company', name: (S.cefSeed && S.cefSeed.name) || 'Company CEF template', text: t, look: (S.cefSeed && S.cefSeed.look) || null, client: (S.cefSeed && S.cefSeed.client) || '', note: cefSeedStale() ? 'A newer company CEF template is shared but could not be got yet: on the one this phone has.' : '' };
+    if (cefSeedId()) note = 'The company CEF template is not on this phone yet (it comes with a signal): on the generic one.';
+    return { kind: 'generic', name: 'G-eSAA generic CEF template', text: await cefGeneric(), look: null, client: '', note };
+  }
+  /** The CEF template as downloaded: its style kit completed (the kit pieces it lacks and the STYLE KEY from the generic one); none: the generic one. */
+  async function cefTplDownText(t, name0) {
+    const K = await cefKit(), G = await cefGeneric(); let text = '', name = '', added = null;
+    if (t) { const r = K.complete(t, G, window.GeDxfTpl); text = r.text; added = r.added; name = `${String(name0 || 'CEF template').replace(/\.dxf$/i, '').replace(/[^\w .()-]+/g, '_').slice(0, 60)}.dxf`; }
+    else { text = G; name = 'G-eSAA_CEF_template_generic.dxf'; }
+    return { text, name, added };
+  }
+  /** Download (the admin, Administration › Plan templates › CEF plan › Published): the CEF template the phones use, the company's else the generic one,
+      its style kit completed and its STYLE KEY. */
+  async function cefTplDownload() {
+    if (!tplAdminOk()) { toast('Ask your admin for the CEF template', 4500); return; }
+    busy('Making the CEF template…'); let o;
+    try { const t = await cefSeedText(); o = await cefTplDownText(t, S.cefSeed && S.cefSeed.name); LOG.info('cef.tpl.down', { kind: t ? 'company' : 'generic', kb: Math.round(o.text.length / 1024), ...(o.added ? { styles: o.added.styles.length, layers: o.added.layers.length, blocks: o.added.blocks.length, key: o.added.key } : {}) }); }
+    finally { busy(false); }
+    await shareFile(new Blob([o.text], { type: 'application/dxf' }), o.name, 'application/dxf');
+    cefKitSaid(o.added);
+  }
+  function cefKitSaid(added) { if (added && (added.styles.length || added.layers.length || added.blocks.length || added.key)) toast(`Its style kit completed: ${[added.styles.length ? `${added.styles.length} text style${added.styles.length === 1 ? '' : 's'}` : '', added.layers.length ? `${added.layers.length} layer${added.layers.length === 1 ? '' : 's'}` : '', added.blocks.length ? 'the north arrow' : '', added.key ? 'the STYLE KEY sheet' : ''].filter(Boolean).join(', ')} added as the app prints them`, 6000); }
+  /* ================= (beta 7.15, Client templates) =================
+     The owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different template with a different text
+     font style, drawing style size and thickness. By changing the template dxf, the app can now accomodate plan creation from different clients
+     using its template." and "add a dxf synthesizer that accepts and digest a dxf from other clients". A client's own DXF is digested on the
+     phone (vendor/synth/dxfsynth.js; nothing is uploaded) and reviewed. (stage 11, templates) The owner: "for the Asplan/Asbuilt and CEF templates,
+     do not put it on drawing settings but rather put it on the admin settings only": what the review makes is now the TESTING template
+     (Administration › Plan templates › Make from a client's file…), and the admin publishes it; projects no longer choose a client template.
+     The 7.17 client templates (S.tpls [{ id, name, at, from, client, look, ok, cef }], their texts in IndexedDB 'packs' '~tpl:<id>': src, plan,
+     cef, map, look, cefLook) are kept, not deleted: on an admin phone Plan templates lists them with Use as testing; elsewhere they are unused.
+     A project's 7.17 choice (pmeta(proj).tpl) is left in its details and no longer read. */
+  function tplKey(id) { return `~tpl:${id}`; }
+  function tplList() { return Array.isArray(S.tpls) ? S.tpls : []; }
+  function tplById(id) { return id ? tplList().find((t) => t.id === id) || null : null; }
+  function tplGet(id) { return dbGet('packs', tplKey(id)).catch(() => null); }
+  async function synthReady() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); if (!window.GeDxfSynth) await loadScript('vendor/synth/dxfsynth.js'); return window.GeDxfSynth; }
+  /* ================= (stage 11, templates) Administration › Plan templates =================
+     The owner: "for the Asplan/Asbuilt and CEF templates, do not put it on drawing settings but rather put it on the admin settings only (globe in
+     this case) to be adjusted as needed. this should make that template sync in on each user to be use by them. allow admin user to use a new
+     template for testing and calibration without making an erroneous plan because of new template. there will be 4 dxf template. 2 for testing
+     (Geo and CEF) to be use by admin user only and 2 for published template to be use by all user (Geo and CEF)."
+     - Published (Geo: the company plan template, S.dxfSeed / packs '~dxfseed'; CEF: the company CEF template, S.cefSeed / '~cefseed'): what every
+       phone of the company list uses, got as before (the online sheet, else the list's Google Drive link). Publish (one tap) sends the testing
+       one to the online sheet (script v2.43.7: publishTemplate, with this phone's Admin key, as list saves): the sheet keeps it in its owner's
+       Google Drive, its Settings row then names it, and every phone gets it (at start, Refresh list, Get it). The list is saved with its link too,
+       because older apps read the list's link first. The fallback, a Google Drive link pasted (the 7.17 fields #admDxfSeed, #admCefSeed), works
+       as before.
+     - Testing (S.tplTest.geo / .cef { name, size, at, by, from: file | back | client | made, client, look, kit }, its text in packs '~tpltest:geo' /
+       '~tpltest:cef'): on this admin phone only, never sent to users. Used for this phone's plans only while "Use the testing templates on this
+       phone" (S.tplTestUse) is on: then the Drawing, Plan style, Export and the CEF export say TPL_TEST_SAY, and every file made on it says _TEST
+       in its name, so a calibration plan is never taken for a real one ("without making an erroneous plan because of new template").
+     Users have no template choices (Plan style's Template card is gone); the plan template still comes by itself (Plan file › Get it). */
+  const TPL_TEST_SAY = 'Testing template: not published';
+  const TPL_KINDS = { geo: { n: 'as-plan / as-built', id: 'Geo', plans: 'as-plans and as-builts' }, cef: { n: 'CEF plan', id: 'Cef', plans: 'CEF plans' } };
+  /** An admin of the company list on this phone (who opens Administration: the admin phone, the admin company's staff with the PIN). */
+  function tplAdminOk() { try { return !!S.team && canManage(); } catch (e) { return false; } }
+  function tplTestOn() { return S.tplTestUse === true && tplAdminOk(); }
+  /** The testing template of a kind this phone's plans use now (an admin phone, Use the testing templates on, one set), else null. */
+  function tplTestFor(kind) { const t = S.tplTest && S.tplTest[kind]; return t && t.name && tplTestOn() ? t : null; }
+  async function tplTestText(kind) { const r = await dbGet('packs', `~tpltest:${kind}`).catch(() => null); return r && typeof r.text === 'string' && r.text ? r.text : null; }
+  /** '_TEST' for the name of a file made with a testing template of one of these kinds, else ''. */
+  function tplTestTag(...kinds) { return kinds.some((k) => tplTestFor(k)) ? '_TEST' : ''; }
+  /** The name of a file made with a testing template: _TEST before its extension (once). */
+  const tplTestName = (n) => (/_TEST(\.[A-Za-z0-9]+)?$/.test(n) ? n : String(n).replace(/(\.[A-Za-z0-9]+)?$/, (x) => `_TEST${x || ''}`));
+  /** Who sets a template on this phone (shown with the slot). */
+  const tplWho = () => [S.user && S.user.name, S.user && S.user.email].filter(Boolean).join(' · ').slice(0, 120);
+  /** What the online sheet says of a published template (sheet v2.43.7: pub, by, at, client), kept with it. */
+  function tplPubInfo(j) { const c = (v, n) => String(v == null ? '' : v).trim().slice(0, n); return j && j.pub ? { by: c(j.by, 120), pub: c(j.at, 30), ...(j.client ? { client: c(j.client, 80) } : {}) } : {}; }
+  /** The look a template carries (the synthesizer's G-ESAA_LOOK: one made from a client's file), else null (a company template: the plan as before). */
+  async function tplLookOfText(text) { if (typeof text !== 'string' || text.indexOf('G-ESAA_LOOK') < 0) return null; try { const G = await synthReady(); return G.lookOf(text) || null; } catch (e) { LOG.warn('tpl.look', errInfo(e)); return null; } }
+  /** The look of the plan template this phone's as-plans use (the testing one while used, else the company's), or null: the plan as before. */
+  async function tplLookOf() { const t = tplTestFor('geo'); if (t) return t.look || null; return (S.dxfSeed && S.dxfSeed.look) || null; }
+  /** The client named with that template (a template made from a client's file), for the title block's Client field. */
+  function tplClientNow() { const t = tplTestFor('geo'); return t ? t.client || '' : (S.dxfSeed && S.dxfSeed.client) || ''; }
+  /** A testing template kept on this phone: a plan template the builder fills (seedOk), a CEF template the CEF prints on (checked, unless meta.checked:
+      made and checked by the review). meta: { name, from, client, look (undefined: read from it) }. */
+  async function tplTestSet(kind, text, meta) {
+    text = String(text || ''); const m = meta || {}; let ck = null;
+    if (kind === 'geo') { if (!seedOk(text)) throw new Error('This is not a G-eSAA plan template (no @@ fields or no GEO sheet). A client\'s own template or finished plan: use Make from a client\'s file….'); }
+    else if (!m.checked) { ck = await cefCheck(text); if (!ck.ok) throw new Error(`This CEF template cannot be used: ${ck.problems.join(' ')}`); }
+    const look = m.look !== undefined ? m.look : await tplLookOfText(text);
+    await dbPut('packs', { k: `~tpltest:${kind}`, text });
+    S.tplTest = { ...(S.tplTest && typeof S.tplTest === 'object' ? S.tplTest : {}), [kind]: { name: String(m.name || 'template.dxf').slice(0, 80), size: text.length, at: new Date().toISOString(), by: tplWho(), from: m.from || 'file', ...(m.client ? { client: String(m.client).slice(0, 80) } : {}), ...(look ? { look } : {}), ...cefKitInfo(ck) } };
+    persist(); LOG.info('tpl.test.set', { kind, kb: Math.round(text.length / 1024), from: m.from || 'file', look: !!look });
+    tplTestChanged();
+    return ck;
+  }
+  /** After the testing templates or Use them changed: Plan templates, the banners, Plan style. */
+  function tplTestChanged() {
+    try { renderAdmTpl(); } catch (e) { /* not shown */ }
+    try { tplTestBanners(); } catch (e) { /* not shown */ }
+    try { if (!$('drwStyle').hidden) renderStyle(); } catch (e) { /* not open */ }
+    try { if (drw && !$('drawing').hidden) drwPhSoon(50); } catch (e) { /* no Drawing */ }
+  }
+  /** The plain banners ("Testing template: not published") where plans are made and shown: Plan style, the Drawing, Export's plan card. */
+  function tplTestBanners() {
+    const on = !!(tplTestFor('geo') || tplTestFor('cef')), g = tplTestFor('geo');
+    const ban = $('plBanTest'); if (ban) { ban.hidden = !on; ban.querySelector('span').textContent = `${TPL_TEST_SAY}${g ? ` (${g.name})` : ''}: this phone's plans say TEST.`; }
+    const dw = $('drawTestBan'); if (dw) dw.hidden = !on;
+  }
+  async function tplTestClear(kind) {
+    const T = (S.tplTest || {})[kind]; if (!T) return;
+    if (!(await ask(`Clear the testing ${TPL_KINDS[kind].n} template?`, `${T.name} is deleted from this phone. ${tplTestFor(kind) ? `This phone's ${TPL_KINDS[kind].plans} go back to the published template.` : ''}`.trim(), [{ label: 'Cancel', value: false }, { label: 'Clear', value: true, primary: true }]))) return;
+    await dbDel('packs', `~tpltest:${kind}`).catch(() => {});
+    const o = { ...(S.tplTest || {}) }; delete o[kind]; S.tplTest = o; persist(); LOG.info('tpl.test.clear', { kind });
+    tplTestChanged(); toast('Testing template cleared', 2500);
+  }
+  /** Load a DXF… (testing): the plan template as Plan file's Load template file takes it (the prepared seed: @@ fields, a GEO sheet), the CEF template
+      checked as before (a sheet CEF the CEF can be printed on). back: Load it back… (a template downloaded here and edited in AutoCAD): the plan
+      template read and checked as 7.17's round trip did (tidied as a client's DXF is, a made-up plan drawn on it). */
+  async function tplTestLoad(kind, f, back) {
+    if (!tplAdminOk()) { toast('Only the admin sets the plan templates (Administration)', 4500); return; }
+    const K = TPL_KINDS[kind];
+    busy('Reading the template…'); let rd = null, ck = null, look, kit = null;
+    try {
+      const G = await synthReady(); await sleep(30); rd = G.read(new Uint8Array(await f.arrayBuffer()));
+      if (rd.ok && kind === 'geo' && back) {
+        try { rd.text = G.tidy(rd.text).text; } catch (e) { rd = { ok: false, error: e.message || String(e) }; } // (tidied as a client's DXF is: what AutoCAD would mend)
+        if (rd.ok) { look = G.lookOf(rd.text); busy('Checking it: a made-up plan drawn on it…'); await sleep(30); ck = G.check({ plan: rd.text, look, cef: null, notes: [] }, {}, { softLayers: true }); try { if (typeof window.GeDxfTpl.kitOf === 'function') kit = window.GeDxfTpl.kitOf(rd.text); } catch (e) { kit = null; } }
+      }
+    } finally { busy(false); }
+    if (!rd.ok) { await ask('This file cannot be used', rd.error, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (ck && !ck.ok) { LOG.info('tpl.back', { ok: false, problems: ck.problems.length }); await ask('This template cannot be used', `${ck.problems.join('\n')}\n\nIn AutoCAD: keep its GEO sheet, its square map viewport and its @@ fields; save it as DXF (2000 or later).`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (kind === 'geo' && !seedOk(rd.text)) { await ask('This is not a G-eSAA plan template', 'It has no @@ fields or no GEO sheet. A client\'s own template or a finished plan of theirs: use Make from a client\'s file… (the app makes the template from it). The company\'s AutoCAD template: the seed made from it by tools/dxf-seed.', [{ label: 'OK', value: true, primary: true }]); return; }
+    const T = (S.tplTest || {})[kind];
+    if (T && !(await ask(`Replace the testing ${K.n} template?`, `${f.name} replaces ${T.name} (the testing template on this phone).`, [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, primary: true }]))) return;
+    busy('Checking the template…'); let c2 = null;
+    try { c2 = await tplTestSet(kind, rd.text, { name: f.name, from: back ? 'back' : 'file', ...(look !== undefined ? { look } : {}) }); } finally { busy(false); }
+    const kitS = kit && Array.isArray(kit.text) ? ` Its style kit: ${kit.text.filter((x) => x.has).length} of ${kit.text.length} text styles, ${(kit.layers || []).filter((x) => x.has).length} of ${(kit.layers || []).length} layers.`
+      : c2 && c2.kit ? ` Its style kit: ${c2.kit.styles[0]} of ${c2.kit.styles[1]} text styles, ${c2.kit.layers[0]} of ${c2.kit.layers[1]} layers${c2.kit.north ? ', the north arrow' : ''}${c2.kit.key ? ', the STYLE KEY' : ''}.` : '';
+    const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : [])];
+    LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)) });
+    await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
+  }
+  /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
+  function tplTestMake(kind, f) { if (!tplAdminOk()) { toast('Only the admin makes the plan templates (Administration)', 4500); return Promise.resolve(); } return tplAddFile(f, kind); }
+  const tplFileName = (name) => `${String(name || 'template').replace(/\.dxf$/i, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'template'}_template.dxf`;
+  /** A plan template as downloaded: with its style kit and STYLE KEY sheet (GeDxfTpl.withKit) and where it came from (GeDxfSynth.tagTemplate). → { name, text, kit } */
+  async function tplDownGeo(text, name) {
+    const G = await synthReady(), T = window.GeDxfTpl; let k = text, kit = false;
+    if (T && typeof T.withKit === 'function') { try { k = T.withKit(text, { name }); kit = true; } catch (e) { LOG.warn('tpl.kit', errInfo(e)); } }
+    return { name: tplFileName(String(name).replace(/\s*\((client|company)\)$/i, '')), text: G.tagTemplate(k, { kind: 'company', name }), kit }; // (the tag: a company template; Load it back puts it in the testing slot)
+  }
+  /** Download (a slot): the published or the testing template of a kind, to edit in AutoCAD (its kit and STYLE KEY, the 7.17 round trip). */
+  async function tplSlotDownload(kind, which) {
+    if (!tplAdminOk()) { toast('Ask your admin: only the admin downloads the templates', 4500); return; }
+    if (kind === 'cef' && which === 'pub') { await cefTplDownload(); return; }
+    busy('Preparing the template…'); let o = null, added = null;
+    try {
+      await sleep(30);
+      if (kind === 'geo') {
+        const P = which === 'test' ? (S.tplTest || {}).geo : S.dxfSeed, t = which === 'test' ? await tplTestText('geo') : ((await dbGet('packs', SEED_KEY).catch(() => null)) || {}).text;
+        if (!t) throw new Error(which === 'test' ? 'No testing template on this phone' : 'No company template on this phone yet');
+        o = await tplDownGeo(t, (P && P.name) || 'Company template');
+      } else { const T = (S.tplTest || {}).cef, t = await tplTestText('cef'); if (!t) throw new Error('No testing CEF template on this phone'); const r = await cefTplDownText(t, T && T.name); o = { name: r.name, text: r.text, kit: true }; added = r.added; }
+    } finally { busy(false); }
+    const blob = new Blob([o.text], { type: 'application/dxf' });
+    if (NATIVE) { const r = await nativeSave({ blob, name: o.name }); toast(`Saved to ${r.where}${o.kit ? '' : ' (its style kit is added when the app has it)'}`, 5000); } else saveBlob(blob, o.name);
+    if (added) cefKitSaid(added);
+    LOG.info('tpl.down', { kind, which, kb: Math.round(o.text.length / 1024), kit: !!o.kit });
+  }
+  /** Publish (testing → published, asked first naming what changes for everyone): sent to the online sheet (v2.43.7), then this phone's published
+      template is it, and the company list is saved with its link (older apps read the list's link first). */
+  async function tplPublish(kind) {
+    const K = TPL_KINDS[kind], T = (S.tplTest || {})[kind];
+    if (!tplAdminOk()) { toast('Only the admin publishes the plan templates', 4500); return; }
+    if (!T) { toast('No testing template to publish', 3000); return; }
+    const url = (admDraft && admDraft.src && admDraft.src.url) || (S.team && S.team.src && S.team.src.url) || '';
+    if (!url || !S.onlineAdminKey) { await ask('Publish needs the online sheet', `Publishing sends the template through the company list's online Google Sheet (its script v2.43.7 or later), with the sheet's Admin key on this phone (Online Google Sheet, below). Without it: Download the testing template, put it on Google Drive (shared: Anyone with the link) and paste its link under Published.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (navigator.onLine === false) { toast('Publishing needs a signal', 4000); return; }
+    const text = await tplTestText(kind); if (!text) throw new Error('The testing template is not on this phone any more');
+    const P = kind === 'geo' ? S.dxfSeed : S.cefSeed, list = (S.team && S.team.name) || 'the company list';
+    const go = await ask(`Publish the ${K.n} template?`, `${T.name} becomes the ${K.n} template of every phone of ${list}: each gets it by itself (at its next start or Refresh list) and prints its ${K.plans} on it from then on.${kind === 'geo' ? ' Phones with an older G-eSAA get it too.' : ''}${P ? `\n\nThe one published now (${P.name}) is kept in the Google Drive folder "G-eSAA templates" of the online sheet's owner, renamed "… (replaced <date>)": you can go back to it.` : ''}\n\nThe company list is then saved and shared with its link (with the changes made on this screen).`, [{ label: 'Cancel', value: false }, { label: 'Publish', value: true, primary: true }]);
+    if (!go) return;
+    busy('Publishing the template…'); let j = null;
+    try { j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'publishTemplate', kind, name: T.name, text, by: tplWho(), client: T.client || '' }) }, null, 300000); }
+    catch (e) { j = { ok: false, error: e.message || String(e) }; }
+    finally { busy(false); }
+    if (!j || !j.ok) { LOG.warn('tpl.publish.fail', { kind, error: String((j && j.error) || '').slice(0, 120) }); await ask('Not published', j && j.error === 'action' ? 'The online sheet\'s script is older: update it to v2.43.7 (paste it, Save, run setup once and allow Google Drive; Deploy → Manage deployments → Edit → New version), then publish again.' : j && j.error === 'key' ? 'The online sheet refused this phone\'s Admin key (Online Google Sheet, below).' : `The online sheet answered: ${(j && j.error) || 'nothing'}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+    const info = { pub: true, at: j.at, by: j.by, client: T.client || '', look: T.look || null };
+    if (kind === 'geo') await storeSeed(text, j.name || T.name, 'drive', j.id, info); else await storeCefSeed(text, j.name || T.name, 'drive', j.id, info);
+    if (S.cloud && S.cloud.src === url) { S.cloud[kind === 'geo' ? 'dxfSeed' : 'cefSeed'] = j.id; persist(); } // (the sheet names it from now on)
+    LOG.info('tpl.publish', { kind, kb: Math.round(text.length / 1024), replaced: !!j.replaced });
+    const link = j.link || `https://drive.google.com/file/d/${j.id}/view`; $(kind === 'geo' ? 'admDxfSeed' : 'admCefSeed').value = link;
+    renderAdmTpl();
+    toast(`${T.name}: published ✓ Saving the company list with its link…`, 4000);
+    $('admSave').click(); // (the list's version with the link: older apps read the list's link before the sheet's)
+  }
+  /** Use as testing: a 7.17 client template kept on this phone (its as-plan, and its CEF sheet when it has one), as the testing template(s). */
+  async function tplOldUse(id) {
+    const t = tplById(id), r = await tplGet(id); if (!t || !r || !r.plan) throw new Error('This template is not on this phone any more');
+    const has = (k) => !!(S.tplTest && S.tplTest[k]), both = !!r.cef;
+    if (!(await ask(`Use ${t.name} as testing?`, `Its as-plan${both ? ' and its CEF sheet become the testing templates' : ' becomes the testing template'} on this phone${has('geo') || (both && has('cef')) ? ', in place of the testing ones there now' : ''}. Projects no longer choose a client template: publish it to give it to everyone.`, [{ label: 'Cancel', value: false }, { label: 'Use as testing', value: true, primary: true }]))) return;
+    const cl = r.client || t.client || '';
+    await tplTestSet('geo', r.plan, { name: t.name, from: 'client', client: cl, look: r.look || t.look || null });
+    if (both) await tplTestSet('cef', r.cef, { name: t.name, from: 'client', client: cl, look: r.cefLook || r.look || null, checked: true });
+    toast(`${t.name}: the testing template${both ? 's' : ''} ✓`, 3000);
+  }
+  async function tplOldRemove(id) {
+    const t = tplById(id); if (!t) return;
+    if (!(await ask(`Remove ${t.name}?`, 'It is deleted from this phone (a client template of beta 7.17: projects no longer use it).', [{ label: 'Cancel', value: false }, { label: 'Remove', value: true, primary: true }]))) return;
+    S.tpls = tplList().filter((x) => x.id !== id); if (S.tplLast === id) S.tplLast = ''; persist();
+    await dbDel('packs', tplKey(id)).catch(() => {});
+    LOG.info('tpl.remove', { old: true }); renderAdmTpl(); toast('Template removed', 2500);
+  }
+  const tplKb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`);
+  /** A slot in words: its name, size, date and who set it. */
+  function tplSlotSay(i, stale) {
+    const who = i.by ? `by ${i.by}` : i.from === 'drive' ? 'from the online sheet' : i.from === 'client' ? 'from a client template of this phone' : 'loaded on this phone';
+    return `${i.name} · ${tplKb(i.size)} · ${String(i.pub || i.at || '').slice(0, 10)} · ${who}${i.client ? ` · client ${i.client}` : ''}${stale ? ' · a newer one is shared' : ''}`;
+  }
+  /** Administration › Plan templates: the four slots, Use the testing templates, the 7.17 client templates of this phone. */
+  function renderAdmTpl() {
+    if (!$('admTplBox')) return;
+    $('admTplTest').checked = S.tplTestUse === true;
+    for (const kind of ['geo', 'cef']) {
+      const K = TPL_KINDS[kind], geo = kind === 'geo', P = geo ? S.dxfSeed : S.cefSeed, T = (S.tplTest || {})[kind], id = geo ? seedId() : cefSeedId(), stale = geo ? seedStale() : cefSeedStale(), getting = geo ? !!seedBusy : !!cefState().busy;
+      $(`admTpl${K.id}PubSum`).textContent = getting ? 'Getting it from the online sheet…' : P ? tplSlotSay(P, stale) : id ? 'Shared: not on this phone yet (Get it).' : geo ? 'None yet: publish a testing template (or paste a Google Drive link below).' : 'None: CEF plans are printed on the app\'s generic CEF template.';
+      $(`admTpl${K.id}PubGet`).hidden = !id || (!!P && !stale); $(`admTpl${K.id}PubGet`).disabled = getting; $(`admTpl${K.id}PubGet`).textContent = stale ? 'Get the newer one' : 'Get it';
+      $(`admTpl${K.id}PubDown`).disabled = geo && !P; $(`admTpl${K.id}PubDown`).textContent = !geo && !P ? 'Download the generic one' : 'Download';
+      $(`admTpl${K.id}TestSum`).textContent = T ? `${tplSlotSay(T)}${tplTestFor(kind) ? ' · this phone\'s plans use it now' : ''}` : 'None: Load a DXF, or make one from a client\'s file.';
+      ['Down', 'Back', 'Publish', 'Clear'].forEach((b) => { $(`admTpl${K.id}${b}`).disabled = !T; });
+    }
+    const L = tplList(), box = $('admTplOldList'); $('admTplOld').hidden = !L.length; box.innerHTML = '';
+    L.forEach((t) => {
+      const d = document.createElement('div'); d.className = 'tplit'; d.dataset.id = t.id; d.innerHTML = '<b></b><small></small><div class="row"></div>';
+      d.querySelector('b').textContent = t.name;
+      d.querySelector('small').textContent = `${t.from && t.from.file ? `From ${t.from.file}` : 'Client template'}${t.fin ? ' (a finished plan)' : ''}${t.edited ? ' · edited in AutoCAD' : ''} · ${String(t.at || '').slice(0, 10)} · ${t.cef ? 'as-plan and CEF' : 'as-plan only'}`;
+      const row = d.querySelector('.row'), btn = (label, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn small${cls ? ` ${cls}` : ''}`; b.textContent = label; b.addEventListener('click', fn); row.appendChild(b); };
+      btn('Use as testing', () => guard(() => tplOldUse(t.id), 'Not used'), 'primary'); btn('Remove', () => guard(() => tplOldRemove(t.id), 'Not removed'));
+      box.appendChild(d);
+    });
+    tplTestBanners();
+  }
+  $('admTplTest').addEventListener('change', () => { S.tplTestUse = $('admTplTest').checked; persist(); LOG.info('tpl.test.use', { on: S.tplTestUse }); tplTestChanged(); });
+  for (const kind of ['geo', 'cef']) {
+    const P = `admTpl${TPL_KINDS[kind].id}`, pick = (id) => { $(id).value = ''; $(id).click(); };
+    $(`${P}Load`).addEventListener('click', () => pick(`${P}LoadFile`));
+    $(`${P}Make`).addEventListener('click', () => pick(`${P}MakeFile`));
+    $(`${P}Back`).addEventListener('click', () => pick(`${P}BackFile`));
+    $(`${P}LoadFile`).addEventListener('change', (e) => guard(async () => { const f = e.target.files[0]; if (f) await tplTestLoad(kind, f, false); }, 'Template not loaded'));
+    $(`${P}MakeFile`).addEventListener('change', (e) => guard(async () => { const f = e.target.files[0]; if (f) await tplTestMake(kind, f); }, 'Template not made'));
+    $(`${P}BackFile`).addEventListener('change', (e) => guard(async () => { const f = e.target.files[0]; if (f) await tplTestLoad(kind, f, true); }, 'Template not loaded'));
+    $(`${P}Down`).addEventListener('click', () => guard(() => tplSlotDownload(kind, 'test'), 'Template not downloaded'));
+    $(`${P}Publish`).addEventListener('click', () => guard(() => tplPublish(kind), 'Template not published'));
+    $(`${P}Clear`).addEventListener('click', () => guard(() => tplTestClear(kind), 'Not cleared'));
+    $(`${P}PubDown`).addEventListener('click', () => guard(() => tplSlotDownload(kind, 'pub'), 'Template not downloaded'));
+    $(`${P}PubGet`).addEventListener('click', () => guard(async () => { if (kind === 'geo') await downloadSeed(false); else await downloadCefSeed(false); renderAdmTpl(); }, 'Template not downloaded'));
+  }
+  /** A client's DXF: read (a DWG, a binary DXF… refused, saying how to save it), digested, the review opened with its choices made.
+      ((stage 11, templates) slot: the testing template it becomes, geo or cef.) */
+  async function tplAddFile(f, slot) {
+    busy('Reading the client\'s template…'); let rd, dg;
+    try {
+      const G = await synthReady(); await sleep(30);
+      rd = G.read(new Uint8Array(await f.arrayBuffer()));
+      if (rd.ok) { busy('Reading its sheets, fields and symbols…'); await sleep(30); dg = G.digest(rd.text, f.name); }
+    } finally { busy(false); }
+    if (!rd.ok) { await ask('This file cannot be used', rd.error, [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!dg.sheets.some((s) => s.vps.length)) { await ask('This template cannot be used', 'None of its sheets (layouts) has a viewport for the map. In AutoCAD, put the title block on a layout with a viewport over the drawing area, then save it as DXF and add that file.', [{ label: 'OK', value: true, primary: true }]); return; }
+    LOG.info('tpl.digest', { kb: Math.round(rd.text.length / 1024), sheets: dg.sheets.length, fields: dg.sheets.reduce((n, s) => n + s.fields.length, 0), blocks: dg.blocks.length });
+    tprOpen({ text: rd.text, dg, map: window.GeDxfSynth.proposal(dg), file: f.name, size: f.size, id: null, slot: slot === 'cef' ? 'cef' : 'geo' });
+  }
+
+  /* ---- the review ---- */
+  let TPR = null; // { text, dg, map, file, size, id, made, check, pics: Map(sheet -> page), pic: the sheet shown }
+  const tprOpt = (sel, list, val) => { sel.innerHTML = ''; list.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; sel.appendChild(o); }); sel.value = val == null ? '' : val; if (sel.value !== String(val == null ? '' : val) && list.length) sel.value = list[0][0]; };
+  const LW_MM = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
+  const LW_NAME = { cable: 'Cables (new)', cableExisting: 'Cables (existing)', pole: 'Poles', symbol: 'Symbols', leader: 'Leaders and thin lines', road: 'Roads' };
+  function tprOpen(st) {
+    TPR = { ...st, made: null, check: null, pics: new Map(), pic: st.map.plan };
+    const { dg, map } = TPR, sheets = dg.sheets.map((s) => [s.name, `${s.name} (${s.units === 'in' ? `${s.paper[0]} × ${s.paper[1]} in` : `${Math.round(s.paper[0])} × ${Math.round(s.paper[1])} mm`}${s.vps.length ? '' : ', no viewport'})`]);
+    $('tplRevTitle').textContent = st.id ? 'Make the template again' : 'Client template';
+    $('tplRevFrom').textContent = `${st.file || 'The client\'s DXF'} · AutoCAD ${dg.release} · model space in ${dg.units} · ${dg.sheets.length} sheet${dg.sheets.length === 1 ? '' : 's'}, ${dg.blocks.length} block${dg.blocks.length === 1 ? '' : 's'}, ${dg.layers.length} layers. Read on this phone; nothing is uploaded.`;
+    $('tplName').value = map.name || ''; $('tplClient').value = map.client || '';
+    tprOpt($('tplPlan'), sheets, map.plan); tprOpt($('tplKey'), [['', 'A copy of the plan sheet'], ...sheets], map.keymap || ''); tprOpt($('tplCef'), [['', 'None: the CEF plan keeps its own frame'], ...sheets], map.cef || '');
+    $('tplExported').checked = map.exported !== false;
+    const blocks = dg.blocks.filter((b) => b.kind !== 'title').sort((a, b) => (a.kind === 'symbol' ? 0 : 1) - (b.kind === 'symbol' ? 0 : 1) || a.name.localeCompare(b.name)).map((b) => [b.name, `${b.name}${b.tags.length ? ` (${b.tags.join(', ')})` : ''}`]);
+    for (const [boxId, more] of [['tplSyms', false], ['tplSymsMore', true]]) {
+      const box = $(boxId); box.innerHTML = '';
+      window.GeDxfSynth.SYMBOLS.filter((s) => !!s.more === more).forEach((s) => { const r = document.createElement('div'); r.className = 'tprrow'; r.innerHTML = '<label></label><select></select>'; const id = `tplSym_${s.name.replace(/\W+/g, '_')}`; r.querySelector('label').textContent = s.label; r.querySelector('label').htmlFor = id; const sel = r.querySelector('select'); sel.id = id; sel.dataset.sym = s.name; tprOpt(sel, [['', 'The app\'s own'], ...blocks], map.symbols[s.name] || ''); box.appendChild(r); });
+    }
+    const styles = dg.styles.map((s) => [s.name, `${s.name} (${s.font || s.face || 'no font'}${s.bold ? ', bold' : ''})`]);
+    tprOpt($('tplFont'), styles, map.look.font); tprOpt($('tplBold'), [['', 'None'], ...styles], map.look.bold || '');
+    $('tplScale').value = String(map.look.scale || 1); $('tplScaleO').textContent = `× ${(+(map.look.scale || 1)).toFixed(2)}`; $('tplScaleSum').textContent = dg.heights.modelMedian ? `The client's sample texts are ${dg.heights.modelMedian} m high (the plan's labels: about 2.5 m at 1:1100).` : 'The plan\'s own sizes × this.';
+    { const K = map.finished && map.look.kinds && map.look.kinds.poleId, sc = dg.plan && dg.plan.planScale; if (K && K.mm) $('tplScaleSum').textContent = `Their pole IDs: ${K.h} m high at 1:${(sc || 0).toLocaleString('en-US')}, ${K.mm} mm printed (the app's: 2.2 m at 1:1,100, 2.0 mm).`; } // ((templates, Digester))
+    const lw = $('tplLw'); lw.innerHTML = '';
+    window.GeDxfSynth.LW_KEYS.forEach((k) => { const r = document.createElement('div'); r.className = 'tprrow'; r.innerHTML = '<label></label><select></select>'; r.querySelector('label').textContent = LW_NAME[k] || k; r.querySelector('label').htmlFor = `tplLw_${k}`; const sel = r.querySelector('select'); sel.id = `tplLw_${k}`; sel.dataset.lw = k; tprOpt(sel, [['', 'As the plan draws them'], ...LW_MM.map((v) => [String(v), `${(v / 100).toFixed(2)} mm`])], map.look.lw && map.look.lw[k] != null ? String(map.look.lw[k]) : ''); lw.appendChild(r); });
+    const ly = $('tplLayers'); ly.innerHTML = ''; const layers = dg.layers.filter((l) => l.name !== '0').map((l) => [l.name, `${l.name}${l.lw > 0 ? ` (${(l.lw / 100).toFixed(2)} mm)` : ''}`]);
+    window.GeDxfSynth.LAYER_CLASSES.forEach((c) => { const r = document.createElement('div'); r.className = 'tprrow'; r.innerHTML = '<label></label><select></select>'; r.querySelector('label').textContent = c.label; r.querySelector('label').htmlFor = `tplLy_${c.k}`; const sel = r.querySelector('select'); sel.id = `tplLy_${c.k}`; sel.dataset.ly = c.k; tprOpt(sel, [['', 'The plan\'s own'], ...layers], map.look.layers[c.k] || ''); ly.appendChild(r); });
+    tprFin(); // ((templates, Digester) a client's finished plan: each sheet's role, what was learned of each kind, its tables)
+    const mo = $('tplModel'); mo.innerHTML = '';
+    if (!dg.model.groups.length) mo.innerHTML = '<p class="hint">Model space is empty.</p>';
+    dg.model.groups.forEach((g) => { const l = document.createElement('label'); l.className = 'check'; l.innerHTML = '<input type="checkbox"><span></span>'; const cb = l.querySelector('input'); cb.dataset.g = g.id; cb.checked = (map.model.keep || []).includes(g.id);
+      l.querySelector('span').textContent = `Keep: ${g.kind === 'legend' ? 'a legend' : g.kind === 'table' ? 'a table' : 'a drawing'} (${g.n} things, ${g.size} m across${g.words ? `: ${g.words.slice(0, 60)}` : ''})${g.shown.length ? `, shown on ${[...new Set(g.shown.map((x) => x.sheet))].join(', ')}` : ', on no sheet'}`; mo.appendChild(l); });
+    tprSheets(); $('tprCheck').hidden = true; $('tplSave').disabled = true;
+    if ($('tplReview').hidden) openSheet('tplReview');
+    setTimeout(() => tprPic(TPR && TPR.pic), 30);
+  }
+  /* (templates, Digester) A client's finished plan in the review: "A finished plan of theirs" (shown when its route is drawn: the digest's own call
+     ticked), each sheet's role (the builder's sheet it becomes, or left out) in place of the three sheets and the ones kept, what was learned of each
+     kind of thing their plan draws, and the tables the app fills. Ticking or unticking it makes the choices again (the name typed kept). */
+  const TPR_HINT = 'The plan is drawn on the plan sheet (one sheet for each part of the route, at 1:1100), the key map on its own sheet or a copy of the plan sheet; the CEF plan on the CEF sheet.';
+  const tprByTab = () => TPR.dg.sheets.slice().sort((a, b) => a.tab - b.tab).map((s) => s.name);
+  /** The finished plan's sheets kept (its first plan sheet, and every other sheet whose role is not Left out or a second plan sheet), tab order. */
+  function tprKept() { const R = TPR.map.roles || {}, byTab = tprByTab(), plan = byTab.find((n) => R[n] === 'plan'); return byTab.filter((n) => R[n] && R[n] !== 'out' && (R[n] !== 'plan' || n === plan)); }
+  /** The table values as the proposal makes them (each value cell's token, '' emptied), by table. */
+  function tprTab0(P) { const o = { pmi: {}, row: {} }; if (P && P.pmi) for (const q of P.pmi.rows) o.pmi[q.handle] = q.how === 'token' ? q.token : ''; if (P && P.row) for (const q of [...P.row.munis, ...P.row.brgys, ...P.row.totals]) o.row[q.handle] = q.token || ''; return o; }
+  /** Under each sheet's role: its map's scale, and what becomes of it (a second plan sheet: left out, the app copies the first). */
+  function tprRoleNotes() {
+    const P = TPR.dg.plan, R = TPR.map.roles || {}, byTab = tprByTab(), plan = byTab.find((n) => R[n] === 'plan');
+    $('tplRoles').querySelectorAll('select[data-role]').forEach((sel) => {
+      const n = sel.dataset.role, sh = TPR.dg.sheets.find((s) => s.name === n), sc = P.scale[n] && sh && sh.vps.length ? `Its map at 1:${P.scale[n].toLocaleString('en-US')}` : '';
+      const what = R[n] === 'plan' && n !== plan ? `left out: the app copies ${plan} for each part of the route` : R[n] === 'vicinity' ? 'its picture removed: the app makes its own' : R[n] === 'out' ? 'not in the template' : '';
+      sel.parentElement.querySelector('small').textContent = [sc, what].filter(Boolean).join(' · ');
+    });
+  }
+  function tprFin() {
+    const { dg, map } = TPR, G = window.GeDxfSynth, P = dg.plan || null, fin = !!map.finished && !!(P && P.drawn);
+    if (map.finished && !fin) map.finished = false; // (a choice kept from before, its plan no longer read as drawn: made as a template)
+    $('tplFinRow').hidden = !(P && P.drawn); $('tplFin').checked = fin;
+    $('tplFinSum').textContent = !P || !P.drawn ? '' : fin ? `Found ${P.poles} poles along ${P.cableM} m of cable${P.signs.length ? `, ${P.signs.join(', ')}` : ''}${P.planScale ? `; their plan sheets at 1:${P.planScale.toLocaleString('en-US')} (the app's at 1:1,100)` : ''}. The template is their plan without the plan itself: the app draws its own on it.`
+      : `It has a drawn route (${P.poles} poles, ${P.cableM} m of cable). Tick this when it is a finished plan of theirs, not a template with a sample drawing.`;
+    $('tplSheetHint').textContent = fin ? 'What each sheet of their plan is. The plan sheet is copied for each part of the route; the key map and the vicinity map are aimed by the app (the vicinity map\'s picture is the app\'s), the PMI and ROW tables filled; the others kept as they are, or left out.' : TPR_HINT;
+    $('tplSheetSel').hidden = fin; $('tplKeep').hidden = fin; $('tplRoles').hidden = !fin; $('tplKindsBox').hidden = !fin; $('tprTables').hidden = !fin || !(P.pmi || P.row);
+    const rb = $('tplRoles'); rb.innerHTML = '';
+    if (!fin) return;
+    const roles = G.ROLES.map((r) => [r.k, r.name ? `${r.label} → ${r.name}` : r.label]);
+    tprByTab().forEach((n) => {
+      const sh = dg.sheets.find((s) => s.name === n), r = document.createElement('div'); r.className = 'tprrow'; r.innerHTML = '<label></label><select></select><small></small>';
+      const id = `tplRole_${n.replace(/\W+/g, '_')}`, sel = r.querySelector('select'); r.querySelector('label').textContent = `${n} (${sh.units === 'in' ? `${sh.paper[0]} × ${sh.paper[1]} in` : `${Math.round(sh.paper[0])} × ${Math.round(sh.paper[1])} mm`}${sh.vps.length ? '' : ', no viewport'})`; r.querySelector('label').htmlFor = id;
+      sel.id = id; sel.dataset.role = n; tprOpt(sel, roles, (map.roles || {})[n] || 'other');
+      sel.addEventListener('change', () => { tprRead(); tprSheets(); tprRoleNotes(); tprDirty(); tprPic(n); }); sel.addEventListener('focus', () => tprPic(n));
+      rb.appendChild(r);
+    });
+    tprRoleNotes();
+    // what was learned of each kind (the look of sections 3 and 4 is set from it)
+    const K = P.kinds || {}, kb = $('tplKinds'); kb.innerHTML = '';
+    const fontOf = (st) => { const x = dg.styles.find((y) => y.name === st); return x ? x.font || x.face || '' : ''; };
+    // (each kind: the kit entries it fills (GeDxfTpl.PLAN_KIT's text styles and layers taught by it; the poles' and symbols' blocks under the plan's names), else the template's look)
+    const PK = window.GeDxfTpl && window.GeDxfTpl.PLAN_KIT, wf = (st) => { const x = dg.styles.find((y) => y.name === st); return x && x.wf && Math.abs(x.wf - 1) > 1e-6 ? x.wf : null; };
+    const into = (k, o) => [...(PK ? [...PK.text, ...PK.layers].filter((e) => e.learn === k).map((e) => e.name) : []),
+      ...((k === 'pole' || k === 'symbol') && o.blocks ? Object.entries(map.symbols || {}).filter(([, b]) => b && o.blocks.some((q) => q.name === b)).map(([sy]) => sy) : [])];
+    G.KINDS.forEach((x) => {
+      const o = K[x.k]; if (!o) return; const d = document.createElement('div'); d.innerHTML = '<b></b><small></small><small class="kit"></small>'; d.querySelector('b').textContent = x.label;
+      const ks = into(x.k, o); d.querySelector('.kit').textContent = ks.length ? `→ ${ks.join(', ')}` : '→ no kit entry: the template\'s look';
+      const lw = o.lw != null && o.lw >= 0 ? `${(o.lw / 100).toFixed(2)} mm thick` : '';
+      d.querySelector('small').textContent = [o.n ? `${o.n} on their plan` : '', `layer ${o.layer}`, o.style ? `${o.style}${fontOf(o.style) ? ` (${fontOf(o.style)}${wf(o.style) ? `, width ${wf(o.style)}` : ''})` : ''}` : '', o.h != null ? `${o.h} m high${o.mm ? `, ${o.mm} mm printed` : ''}${o.k ? `, ×${o.k} the app's` : ''}` : '',
+        o.blocks ? `blocks ${o.blocks.map((b) => `${b.name}${b.n ? ` ×${b.n}` : ''}`).join(', ')}` : o.block ? `block ${o.block}` : '', o.lt && !/^continuous$/i.test(o.lt) ? o.lt.toLowerCase() : '', lw, `colour ${o.color}`].filter(Boolean).join(' · ');
+      kb.appendChild(d);
+    });
+    $('tplKindsSum').textContent = kb.children.length ? `How their plan draws each kind of thing${P.planScale ? ` (its plan sheets at 1:${P.planScale.toLocaleString('en-US')})` : ''}, and the entry of the template's style kit it fills (→): its text style (their font, printed height, width), layer (colour, line type, weight) or block. A kind with no kit entry takes the font, text size, line weights and layers below.` : 'Nothing of their plan\'s drawing was read.';
+    // the tables the app fills (a box unticked: the client's figures kept as they are)
+    const tb = $('tplTables'); tb.innerHTML = ''; const T0 = tprTab0(P);
+    for (const [k, t] of [['pmi', P.pmi], ['row', P.row]]) {
+      if (!t) continue; const l = document.createElement('label'); l.className = 'check'; l.innerHTML = '<input type="checkbox"><span></span>'; const cb = l.querySelector('input'); cb.dataset.tab = k;
+      cb.checked = Object.keys(T0[k]).some((h) => (map.tables || {})[h] !== '-');
+      l.querySelector('span').textContent = k === 'pmi' ? `PMI table${t.space ? ` (on the sheet ${t.space})` : ''}: the app's figures in ${t.rows.length} rows (${t.rows.map((q) => `${q.label} ${q.value}`).slice(0, 6).join(', ')}${t.rows.length > 6 ? '…' : ''})`
+        : `ROW table${t.space ? ` (on the sheet ${t.space})` : ''}: the places along the route (now ${[...t.munis.map((q) => q.value), ...t.brgys.map((q) => q.value)].slice(0, 5).join(', ')}${t.munis.length + t.brgys.length > 5 ? '…' : ''})`;
+      tb.appendChild(l);
+    }
+  }
+  /** The other sheets (kept or not) and the fields of the sheets used, after the sheets are chosen. */
+  function tprSheets() {
+    if (!TPR) return; const { dg, map } = TPR, fin = !!map.finished, used = new Set([map.plan, map.keymap, map.cef].filter(Boolean));
+    const kb = $('tplKeep'); kb.innerHTML = ''; const others = fin ? [] : dg.sheets.filter((s) => !used.has(s.name));
+    if (others.length) { const h = document.createElement('p'); h.className = 'hint'; h.textContent = 'The template\'s other sheets: kept in the as-plan, or left out.'; kb.appendChild(h); }
+    others.forEach((s) => { const l = document.createElement('label'); l.className = 'check'; l.innerHTML = '<input type="checkbox"><span></span>'; const cb = l.querySelector('input'); cb.dataset.keep = s.name; cb.checked = (map.keep || []).includes(s.name); l.querySelector('span').textContent = `Keep the sheet ${s.name}`; kb.appendChild(l); });
+    const FL = window.GeDxfSynth.FIELDS, opts = [['', 'Keep the template\'s text'], ['-', 'Leave it blank'], ...FL.map((f) => [f.key, f.label])];
+    const box = $('tplFields'); box.innerHTML = '';
+    const shown = fin ? tprKept() : [...new Set([map.plan, map.keymap, map.cef, ...(map.keep || [])].filter(Boolean))], RL = new Map(window.GeDxfSynth.ROLES.map((r) => [r.k, r]));
+    shown.forEach((sn) => {
+      const sh = dg.sheets.find((s) => s.name === sn); if (!sh) return; const role = fin ? RL.get((map.roles || {})[sn]) : null;
+      const h = document.createElement('p'); h.className = 'hint'; h.innerHTML = `<b></b>`; h.firstChild.textContent = `Sheet ${sn}${role ? ` (${role.name || role.label.toLowerCase()})` : `${sn === map.plan ? ' (plan)' : ''}${sn === map.keymap ? ' (key map)' : ''}${sn === map.cef ? ' (CEF)' : ''}`}: ${sh.fields.length ? `${sh.fields.length} field${sh.fields.length === 1 ? '' : 's'}` : 'no fields found'}`; box.appendChild(h);
+      sh.fields.forEach((f, i) => {
+        const r = document.createElement('div'); r.className = 'tprf'; r.dataset.fid = f.id; r.dataset.sheet = sn;
+        const sure = f.sure >= 0.9 ? 'sure' : f.sure >= 0.75 ? 'likely' : f.guess ? 'a guess' : 'not known';
+        r.innerHTML = `<span class="n">${i + 1}</span><span class="w"><b></b><small></small></span><select></select>`;
+        r.querySelector('b').textContent = f.label || f.tag || '(no label)';
+        r.querySelector('small').textContent = `${f.kind === 'label' ? 'No value text: one is added beside it' : `Now: ${f.prefix && f.how === 'inline' && f.cross ? `${f.prefix}` : ''}${f.value ? `“${f.value.slice(0, 40)}”` : '(empty)'}`} · ${f.cross ? 'the same as a title block\'s' : sure}`;
+        const sel = r.querySelector('select'); sel.setAttribute('aria-label', `What fills ${f.label || f.tag || 'this field'}`); tprOpt(sel, opts, Object.prototype.hasOwnProperty.call(map.fields, f.id) ? map.fields[f.id] : f.key);
+        const n = r.querySelector('.n'); n.classList.toggle('none', !sel.value || sel.value === '-');
+        sel.addEventListener('change', () => { n.classList.toggle('none', !sel.value || sel.value === '-'); tprDirty(); tprPic(sn); });
+        sel.addEventListener('focus', () => tprPic(sn, f.id));
+        box.appendChild(r);
+      });
+    });
+  }
+  /** The review's choices from the screen. */
+  function tprRead() {
+    if (!TPR) return null; const m = TPR.map;
+    m.name = $('tplName').value.trim().slice(0, 60) || m.name; m.client = $('tplClient').value.trim().slice(0, 60);
+    if (m.finished) { // ((templates, Digester) each sheet's role: the plan, key map and CEF sheets and the ones kept follow from them; the tables ticked)
+      m.roles = { ...(m.roles || {}) }; $('tplRoles').querySelectorAll('select[data-role]').forEach((s) => { m.roles[s.dataset.role] = s.value; });
+      const byTab = tprByTab(), first = (k) => byTab.find((n) => m.roles[n] === k) || '';
+      m.plan = first('plan'); m.keymap = first('keymap'); m.cef = first('cef'); m.keep = byTab.filter((n) => n !== m.plan && n !== m.keymap && !['plan', 'out', 'cef'].includes(m.roles[n]));
+      const T0 = tprTab0(TPR.dg.plan); m.tables = { ...(m.tables || {}) };
+      $('tplTables').querySelectorAll('input[data-tab]').forEach((c) => { for (const [h, tok] of Object.entries(T0[c.dataset.tab] || {})) m.tables[h] = c.checked ? tok : '-'; });
+    } else { m.plan = $('tplPlan').value; m.keymap = $('tplKey').value; m.cef = $('tplCef').value; m.keep = [...$('tplKeep').querySelectorAll('input[data-keep]')].filter((c) => c.checked).map((c) => c.dataset.keep); }
+    m.exported = $('tplExported').checked;
+    $('tplFields').querySelectorAll('.tprf').forEach((r) => { m.fields[r.dataset.fid] = r.querySelector('select').value; });
+    document.querySelectorAll('#tplSyms select, #tplSymsMore select').forEach((s) => { m.symbols[s.dataset.sym] = s.value || null; });
+    m.look.font = $('tplFont').value; m.look.bold = $('tplBold').value; m.look.scale = +$('tplScale').value || 1;
+    m.look.lw = {}; $('tplLw').querySelectorAll('select').forEach((s) => { if (s.value !== '') m.look.lw[s.dataset.lw] = +s.value; });
+    $('tplLayers').querySelectorAll('select').forEach((s) => { m.look.layers[s.dataset.ly] = s.value; });
+    m.model = { keep: [...$('tplModel').querySelectorAll('input[data-g]')].filter((c) => c.checked).map((c) => c.dataset.g) };
+    return m;
+  }
+  function tprDirty() { if (!TPR) return; TPR.made = null; TPR.check = null; $('tplSave').disabled = true; $('tprCheck').hidden = true; }
+  /** The sheet's picture (dxfpdf.js draws it as the PDF prints it), its fields numbered (the one chosen ringed). */
+  function tprPic(sheet, fid) {
+    if (!TPR || !sheet) return; const G = window.GeDxfSynth, P = window.GeDxfPdf; if (!G || !P) return;
+    let page = TPR.pics.get(sheet);
+    try { if (page === undefined) { page = P.layoutPages(TPR.text, { only: [sheet] }).pages[0] || null; TPR.pics.set(sheet, page); } } catch (e) { LOG.warn('tpl.pic', errInfo(e)); page = null; TPR.pics.set(sheet, null); }
+    TPR.pic = sheet; $('tplPicT').textContent = `The sheet ${sheet}`;
+    const cv = $('tplPic'), ctx = cv.getContext('2d'); if (!page) { ctx.clearRect(0, 0, cv.width, cv.height); $('tplPicSum').textContent = 'No picture of this sheet.'; return; }
+    cv.height = Math.round(cv.width * page.h / page.w);
+    const sh = TPR.dg.sheets.find((s) => s.name === sheet), rows = [...$('tplFields').querySelectorAll(`.tprf[data-sheet="${CSS.escape(sheet)}"]`)];
+    const wide = (b) => [b[0], b[1], b[0] + (b[2] - b[0]) * 1.35, b[3]]; // (the PDF's Helvetica is wider than the box worked out from the text)
+    const marks = (sh ? sh.fields : []).map((f, i) => { const r = rows.find((x) => x.dataset.fid === f.id), v = r ? r.querySelector('select').value : f.key; return { box: f.at ? [f.at.x, f.at.y, f.at.x + Math.max(f.at.h * 4, f.at.w * 0.4), f.at.y + f.at.h] : wide(f.box), n: i + 1, color: v && v !== '-' ? '#1565c0' : '#d32f2f', on: f.id === fid }; });
+    let win = null; try { win = G.sheetWindow(TPR.text, sheet); } catch (e) { win = null; }
+    // its title block (the fields and their labels, a margin round them), else the whole sheet
+    let zoom = null; const fb = (sh ? sh.fields : []).map((f) => f.lbox ? [Math.min(f.box[0], f.lbox[0]), Math.min(f.box[1], f.lbox[1]), Math.max(f.box[2], f.lbox[2]), Math.max(f.box[3], f.lbox[3])] : f.box);
+    if (!$('tplPicAll').checked && fb.length && sh) { const b = [Math.min(...fb.map((q) => q[0])), Math.min(...fb.map((q) => q[1])), Math.max(...fb.map((q) => q[2])), Math.max(...fb.map((q) => q[3]))], m = Math.max(b[2] - b[0], b[3] - b[1]) * 0.12 + (sh.units === 'in' ? 0.2 : 5); zoom = [b[0] - m, b[1] - m, b[2] + m, b[3] + m]; }
+    if (zoom) cv.height = Math.round(cv.width * Math.min(1.4, Math.max(0.45, (zoom[3] - zoom[1]) / (zoom[2] - zoom[0]))));
+    G.paint(ctx, page, cv.width, cv.height, { marks, win, zoom, fs: Math.round(12 * cv.width / Math.max(200, cv.clientWidth || cv.width)) }); // (the numbers as large on any screen)
+    $('tplPicSum').textContent = `${marks.length} field${marks.length === 1 ? '' : 's'} numbered as in the list${sh && sh.vps[0] ? ` · the map's viewport ${sh.vps[0].w.toFixed(0)} × ${sh.vps[0].h.toFixed(0)} ${sh.units}` : ''}.`;
+  }
+  ['tplPlan', 'tplKey', 'tplCef'].forEach((id) => $(id).addEventListener('change', () => { tprRead(); tprSheets(); tprDirty(); tprPic($(id).value || TPR.map.plan); }));
+  $('tplPicAll').addEventListener('change', () => { if (TPR) tprPic(TPR.pic); });
+  $('tplScale').addEventListener('input', () => { $('tplScaleO').textContent = `× ${(+$('tplScale').value).toFixed(2)}`; tprDirty(); });
+  $('tplReview').addEventListener('change', (e) => { if (e.target.closest('#tplSyms, #tplSymsMore, #tplLw, #tplLayers, #tplModel, #tplKeep, #tplTables') || ['tplFont', 'tplBold', 'tplExported', 'tplName', 'tplClient'].includes(e.target.id)) tprDirty(); });
+  $('tplFin').addEventListener('change', () => { // ((templates, Digester) a finished plan or a template: the choices made again for it, the names typed kept)
+    if (!TPR) return; const nm = $('tplName').value.trim(), cl = $('tplClient').value.trim(), p = window.GeDxfSynth.proposal(TPR.dg, { finished: $('tplFin').checked });
+    tprOpen({ text: TPR.text, dg: TPR.dg, file: TPR.file, size: TPR.size, id: TPR.id, slot: TPR.slot, map: { ...p, ...(nm ? { name: nm } : {}), ...(cl ? { client: cl } : {}) } });
+    LOG.info('tpl.finished', { on: !!p.finished });
+  });
+  /** Make and check: the seeds made from the choices, a made-up plan drawn on them; the problems in plain words, its first sheet as a picture. */
+  async function tprMake() {
+    const m = tprRead(); if (!m) return; const G = await synthReady();
+    busy('Making the plan template…'); let made, ck;
+    try { await sleep(30); made = G.make(TPR.text, m, TPR.dg); busy('Checking it: a made-up plan drawn on it…'); await sleep(30); ck = G.check(made, m); } finally { busy(false); }
+    TPR.made = made; TPR.check = { ok: ck.ok, problems: ck.problems, notes: ck.notes, tokens: ck.tokens, cef: ck.cef, at: new Date().toISOString() };
+    const res = $('tplCheckRes'); res.innerHTML = '';
+    const d = document.createElement('div'); d.className = `tprres${ck.ok ? '' : ' bad'}`;
+    d.innerHTML = `<b></b><ul></ul>`; d.querySelector('b').textContent = ck.ok ? '✓ The made-up plan was drawn on this template: no problem found.' : `${ck.problems.length} problem${ck.problems.length === 1 ? '' : 's'}:`;
+    const ul = d.querySelector('ul'); [...ck.problems, ...ck.notes, `Fields: ${ck.tokens.join(', ') || 'none'}`, made.cef ? `CEF template: sheet ${m.cef}${ck.cef ? `, fields ${ck.cef.tokens.join(', ')}` : ''}` : m.finished ? 'No CEF sheet in their plan: the CEF plan is made as for the company.' : 'No CEF template: the CEF plan keeps its own frame.'].forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    res.appendChild(d); $('tprCheck').hidden = false;
+    const cv = $('tplCheckPic'), ctx = cv.getContext('2d');
+    try { const page = ck.built ? window.GeDxfPdf.layoutPages(ck.built.text, { only: ['GEO'] }).pages[0] : null; if (page) { cv.height = Math.round(cv.width * page.h / page.w); G.paint(ctx, page, cv.width, cv.height, {}); } else ctx.clearRect(0, 0, cv.width, cv.height); } catch (e) { LOG.warn('tpl.checkpic', errInfo(e)); }
+    $('tplSave').disabled = !(ck.built && G.seedOk(made.plan));
+    LOG.info('tpl.check', { ok: ck.ok, problems: ck.problems.length, tokens: ck.tokens.length, cef: !!made.cef });
+    setTimeout(() => { try { $('tprCheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* old WebView */ } }, 50);
+  }
+  /** Save (stage 11, templates): what the review made becomes the testing template (Administration › Plan templates): its as-plan (Geo), and its CEF
+      sheet when one was chosen (asked: both, or the slot's only). Kept on this phone; published from Plan templates. */
+  async function tprSave() {
+    if (!TPR || !TPR.made) return; const m = TPR.map, made = TPR.made, name = (m.name || 'Client template').slice(0, 60), slot = TPR.slot === 'cef' ? 'cef' : 'geo', client = m.client || '';
+    let kinds = [slot];
+    if (slot === 'cef' && !made.cef) { await ask('No CEF sheet', 'Choose its CEF sheet in the review (Sheets › CEF sheet), then Make and check again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (made.cef) {
+      const c = await ask('Save as the testing template', slot === 'geo' ? `${name}: its as-plan becomes the testing as-plan template. Its CEF sheet (${m.cef}) can be the testing CEF template too.` : `${name}: its CEF sheet (${m.cef}) becomes the testing CEF template. Its as-plan can be the testing as-plan template too.`,
+        [{ label: 'Cancel', value: '' }, { label: slot === 'geo' ? 'As-plan only' : 'CEF only', value: 'one' }, { label: slot === 'geo' ? 'As-plan and CEF' : 'CEF and as-plan', value: 'both', primary: true }]);
+      if (!c) return; if (c === 'both') kinds = ['geo', 'cef'];
+    }
+    const from = 'made'; // (made from a client's file by the review)
+    busy('Saving the testing template…');
+    try {
+      for (const k of kinds) await tplTestSet(k, k === 'geo' ? made.plan : made.cef, { name: `${name}.dxf`, from, client, look: k === 'geo' ? made.look || null : made.cefLook || made.look || null, checked: true });
+    } finally { busy(false); }
+    LOG.info('tpl.save', { kb: Math.round(made.plan.length / 1024), cef: !!made.cef, kinds: kinds.join(','), fin: !!m.finished });
+    TPR = null; await closeSheet(); toast(`${name}: the testing template${kinds.length > 1 ? 's' : ''} ✓`, 3000);
+  }
+  $('tplMake').addEventListener('click', () => guard(tprMake, 'Template not made'));
+  $('tplSave').addEventListener('click', () => guard(tprSave, 'Template not saved'));
   /** The roads around the plan: OpenStreetMap from the internet (Overpass), else from an offline map pack that covers them. */
   /** The roads and named places around the plan: OpenStreetMap from the internet (Overpass), else from an offline map pack that
       covers them. bb: [south, west, north, east] of the vicinity; nb: the same for the places (round the route only). */
-  async function planRoads(bb, nb, quiet, noNet) { // ((beta 7.8, Drawing photos) quiet: for the Drawing's preview: no busy screen; (beta 7.10, Plan kept) downloaded too, as the export does (noNet: not, after a try that failed); src: where they came from, for planRoadsOf)
+  async function planRoads(bb, nb, quiet, noNet, wantH) { // ((beta 7.8, Drawing photos) quiet: for the Drawing's preview: no busy screen; (beta 7.10, Plan kept) downloaded too, as the export does (noNet: not, after a try that failed); src: where they came from, for planRoadsOf; (beta 7.24, houses and reference) wantH: the houses too (houses, hsrc), as housesFor)
     const U = (la, lo) => { const u = C.utmForward(la, lo, S.zone, la < 0); return [u.E, u.N]; };
     const conv = (list) => list.map((r) => ({ cls: r.cls === 'OSM_ROAD_MAJOR' ? 'major' : r.cls === 'OSM_ROAD_PATH' ? 'path' : 'minor', hw: r.hw || '', lanes: r.lanes || '', width: r.width || '', bridge: !!r.bridge, name: r.name || '', pts: r.coords.map(([la, lo]) => U(la, lo)) }));
     // v2.35: a road pack on the phone first: no internet needed, and the same roads every time
     try {
-      const P = await roadsFromRoadPacks(bb, nb, quiet);
-      if (P) return { roads: conv(P.roads), pois: P.pois.map((q) => { const [E, N] = U(q.lat, q.lon); return { name: q.name, kind: q.kind, E, N }; }), note: P.note, src: 'pack' };
+      const P = await roadsFromRoadPacks(bb, nb, quiet, wantH);
+      if (P) {
+        const out = { roads: conv(P.roads), pois: P.pois.map((q) => { const [E, N] = U(q.lat, q.lon); return { name: q.name, kind: q.kind, E, N }; }), note: P.note, src: 'pack' };
+        if (wantH) { const H = P.houses ? { houses: housesUtm(P.houses), hsrc: 'pack' } : await housesFor(bb, quiet, noNet, true); if (H) Object.assign(out, H); } // ((beta 7.24, houses and reference) a pack made before beta 7.24 has none: OpenStreetMap's)
+        return out;
+      }
     } catch (e) { LOG.warn('plan.roads.roadpack', errInfo(e)); }
     let tried = false;
     if (!noNet && navigator.onLine !== false) { // ((beta 7.10, Plan kept) the preview too, quietly: the roads it gets are kept for the export)
@@ -14345,7 +17071,7 @@
         if (!quiet) busy('Downloading the roads and places from OpenStreetMap…');
         const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000), B = bb.map((v) => v.toFixed(6)).join(','), NB = (nb || bb).map((v) => v.toFixed(6)).join(',');
         const kinds = ['building', 'amenity', 'shop', 'office', 'leisure', 'tourism', 'healthcare', 'craft', 'historic'];
-        const q = `[out:json][timeout:90];way["highway"](${B});out geom;(${kinds.map((k) => `nwr["name"]["${k}"](${NB});`).join('')});out center tags;`;
+        const q = `[out:json][timeout:90];way["highway"](${B});out geom;(${kinds.map((k) => `nwr["name"]["${k}"](${NB});`).join('')});out center tags;${wantH ? `(way["building"](${B});relation["building"]["type"="multipolygon"](${B}););out geom;` : ''}`; // ((beta 7.24, houses and reference) and the houses' outlines, when wanted)
         const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) });
         clearTimeout(tm);
         if (r.ok) {
@@ -14355,12 +17081,30 @@
             const la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon; if (la == null || lo == null) continue;
             const [E, N] = U(la, lo); pois.push({ name: el.tags.name, kind: kinds.map((k) => el.tags[k]).find(Boolean) || '', E, N });
           }
-          return { roads, pois, note: `${roads.length} roads and ${pois.length} named places from OpenStreetMap (Overpass)`, src: js.remark && /error|time ?out|timed out/i.test(String(js.remark)) ? 'osm-part' : 'osm' }; // ((beta 7.10, Plan kept) an answer cut short by Overpass itself is used, not kept)
+          const H = wantH ? housesUtm(C.housesFromOverpass(js)) : null; // ((beta 7.24, houses and reference) a building with a name is a named place too (its middle, above); its outline here)
+          return { roads, pois, note: `${roads.length} roads and ${pois.length} named places${H ? ` and ${H.length} houses` : ''} from OpenStreetMap (Overpass)`, src: js.remark && /error|time ?out|timed out/i.test(String(js.remark)) ? 'osm-part' : 'osm', ...(H ? { houses: H, hsrc: 'osm' } : {}) }; // ((beta 7.10, Plan kept) an answer cut short by Overpass itself is used, not kept)
         }
       } catch (e) { LOG.warn('plan.roads.online', errInfo(e)); }
     }
     try { const R = await roadsFromPack(bb, nb, quiet); if (R) return { ...R, src: 'map', tried }; } catch (e) { LOG.warn('plan.roads.pack', errInfo(e)); }
     return { roads: [], pois: [], note: navigator.onLine === false ? 'no roads: offline, and no road pack or offline map pack covers the area' : 'no roads: OpenStreetMap did not answer and no road pack or offline map pack covers the area', src: 'none', tried };
+  }
+  /** (beta 7.24, houses and reference) Houses' outlines [[lat, lon], …] as the plan draws them: [[E, N], …] in the project's zone, to the centimetre. */
+  const housesUtm = (list) => (list || []).map((r) => r.map(([la, lo]) => { const u = C.utmForward(la, lo, S.zone, la < 0); return [Math.round(u.E * 100) / 100, Math.round(u.N * 100) / 100]; }));
+  /** (beta 7.24, houses and reference) The houses of the area bb alone (a plan's kept part that has none yet: Houses on the plan turned on after its roads were
+      kept; a road pack made before beta 7.24): a road pack's on this phone (packFirst false: none that holds houses covers it), else OpenStreetMap online
+      (Overpass), unless noNet. { houses, hsrc: 'pack' | 'osm' }, or null when they did not come (offline, no answer, an answer cut short). */
+  async function housesFor(bb, quiet, noNet, packTried) {
+    if (!packTried) try { const H = await housesFromRoadPacks(bb); if (H) return { houses: housesUtm(H), hsrc: 'pack' }; } catch (e) { LOG.warn('plan.houses.roadpack', errInfo(e)); }
+    if (noNet || navigator.onLine === false) return null;
+    try {
+      if (!quiet) busy('Downloading the houses from OpenStreetMap…');
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
+      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(C.housesQuery(bb)) });
+      clearTimeout(tm); if (!r.ok) return null;
+      const js = await r.json(); if (js.remark && /error|time ?out|timed out/i.test(String(js.remark))) return null; // (cut short: not kept, asked again next time)
+      return { houses: housesUtm(C.housesFromOverpass(js)), hsrc: 'osm' };
+    } catch (e) { LOG.warn('plan.houses.online', errInfo(e)); return null; }
   }
   /* (beta 7.10, Plan kept) The roads of each project's plan, one set for the Drawing's preview and every export. The first roads a place of the plan gets (a
      road pack on the phone, else OpenStreetMap downloaded: by an export, or quietly by the preview when the phone is online) are kept with the
@@ -14381,20 +17125,36 @@
   /** Roads for a place of a project's plan (bb, nb as planRoads): the kept ones covering it, else got (planRoads) and kept when they came from a
    *  road pack or OpenStreetMap. One get at a time for the same place (the preview and an export wait for the same); the preview does not try
    *  the internet again for 3 minutes after a try that failed. */
-  async function planRoadsOf(proj, bb, nb, quiet) {
+  async function planRoadsOf(proj, bb, nb, quiet, wantH) {
     const nbb = nb || bb, zone = S.zone, K = await rkGet(proj).catch(() => null);
     const hit = K && K.parts.filter((x) => x.zone === zone && rkBox(bb, x.bb) && rkBox(nbb, x.nb)).sort((x, y) => (x.at < y.at ? 1 : -1))[0];
-    if (hit) return { roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at };
-    const key = `${proj}|${zone}|${JSON.stringify([bb, nbb])}`;
+    if (hit && (!wantH || hit.houses)) return { roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at, ...(wantH ? { houses: hit.houses } : {}) };
+    if (hit) return housesOfKept(proj, hit, quiet); // ((beta 7.24, houses and reference) its roads kept, its houses not yet: got and kept with them)
+    const key = `${proj}|${zone}|${JSON.stringify([bb, nbb])}${wantH ? '|h' : ''}`;
     if (rkBusy.has(key)) { if (!quiet) busy('Downloading the roads and places from OpenStreetMap…'); return rkBusy.get(key); } // (the preview's get, under way: the export waits for it, said)
     const job = (async () => {
-      const r = await planRoads(bb, nb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000);
+      const r = await planRoads(bb, nb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000, wantH);
       if (r.src !== 'pack' && r.src !== 'osm') { if (r.tried) rkFail.set(key, Date.now()); return r; }
       rkFail.delete(key);
-      const part = { bb: bb.slice(), nb: nbb.slice(), zone, src: r.src, at: new Date().toISOString(), note: r.note, roads: r.roads, pois: r.pois };
-      try { const got = await rkPut(proj, part); return { roads: got.roads, pois: got.pois, note: got.note, src: got.src, keptAt: got.at }; } catch (e) { LOG.warn('plan.roads.keep', errInfo(e)); return r; }
+      const part = { bb: bb.slice(), nb: nbb.slice(), zone, src: r.src, at: new Date().toISOString(), note: r.note, roads: r.roads, pois: r.pois, ...(r.houses ? { houses: r.houses, hsrc: r.hsrc } : {}) }; // ((beta 7.24, houses and reference) the houses kept with the roads)
+      try { const got = await rkPut(proj, part); return { roads: got.roads, pois: got.pois, note: got.note, src: got.src, keptAt: got.at, ...(wantH ? { houses: got.houses || [] } : {}) }; } catch (e) { LOG.warn('plan.roads.keep', errInfo(e)); return r; }
     })().finally(() => rkBusy.delete(key));
     rkBusy.set(key, job); return job;
+  }
+  /** (beta 7.24, houses and reference) The houses of a kept part that has none yet (Houses on the plan turned on after its roads were kept): got for its own area
+      (housesFor: a road pack with houses, else OpenStreetMap) and kept with it, its roads as they are; not got: none this time (the plan without houses), asked
+      again next time (the preview: not for 3 minutes after a try that failed). One get at a time for the same part. */
+  function housesOfKept(proj, hit, quiet) {
+    const key = `h|${proj}|${rkKey(hit)}`, ans = (H) => ({ roads: hit.roads, pois: hit.pois, note: hit.note, src: hit.src, keptAt: hit.at, houses: H || [] });
+    if (rkBusy.has(key)) { if (!quiet) busy('Downloading the houses from OpenStreetMap…'); return rkBusy.get(key).then(ans); }
+    const job = (async () => {
+      const H = await housesFor(hit.bb, quiet, quiet && Date.now() - (rkFail.get(key) || 0) < 180000);
+      if (!H) { rkFail.set(key, Date.now()); return null; }
+      rkFail.delete(key);
+      try { await rkSet(proj, (P) => P.map((x) => (rkKey(x) === rkKey(hit) ? { ...x, houses: H.houses, hsrc: H.hsrc } : x))); LOG.info('plan.houses.kept', { src: H.hsrc, houses: H.houses.length }); } catch (e) { LOG.warn('plan.houses.keep', errInfo(e)); }
+      return H.houses;
+    })().finally(() => rkBusy.delete(key));
+    rkBusy.set(key, job); return job.then(ans);
   }
   /** Keep a place's roads with the project (the parts its area holds go: the larger one has them); kept already by another get: that one. One at a time. */
   let rkChain = Promise.resolve();
@@ -14428,15 +17188,16 @@
     rkChain = r.catch(() => {}); return r;
   }
   /** The roads and named places of kept parts as the plan counts them (a road in two places' parts once, as planJob joins them). */
-  function rkCount(parts) {
-    const R = new Set(), P = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`;
+  function rkCount(parts, wantH) {
+    const R = new Set(), P = new Set(), H = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`;
     for (const x of parts) {
       for (const r of x.roads || []) if (r.pts && r.pts.length) R.add(`${r.name}|${r.pts.length}|${at(r.pts[0])}|${at(r.pts[r.pts.length - 1])}`);
       for (const q of x.pois || []) P.add(`${q.name}|${Math.round(q.E)},${Math.round(q.N)}`);
+      if (wantH) for (const h of x.houses || []) if (h && h.length) H.add(`${at(h[0])}|${h.length}`); // ((beta 7.24, houses and reference) the houses, when the plan has them)
     }
-    return { r: R.size, p: P.size };
+    return { r: R.size, p: P.size, ...(wantH ? { h: H.size } : {}) };
   }
-  const rkSay = (n) => `${n.r} road${n.r === 1 ? '' : 's'}${n.p ? ` and ${n.p} named place${n.p === 1 ? '' : 's'}` : ''}`;
+  const rkSay = (n) => `${n.r} road${n.r === 1 ? '' : 's'}${n.p ? ` and ${n.p} named place${n.p === 1 ? '' : 's'}` : ''}${n.h ? ` and ${n.h} house${n.h === 1 ? '' : 's'}` : ''}`;
   const rkFrom = (parts) => { const s = new Set(parts.map((x) => x.src)); return [...(s.has('pack') ? ['a road pack'] : []), ...(s.has('osm') ? ['OpenStreetMap'] : [])].join(' and ') || 'OpenStreetMap'; };
   /** Why the roads did not come (planRoads' answer), in the app's words. */
   const rkWhy = (r) => (r && r.src === 'osm-part' ? 'OpenStreetMap was busy and sent only part of them (try again later)' : navigator.onLine === false ? 'this phone is offline, and no road pack on it covers the area' : 'OpenStreetMap did not answer, and no road pack on this phone covers the area');
@@ -14452,8 +17213,8 @@
   async function roadsAgain(from) {
     const proj = S.project; if (!proj || rkAgainOn) return; // (a second press while it runs: nothing more)
     if (!$('dxfRoads').checked) { toast('Roads are left off this plan: Plan style › More settings › Plan file › Roads from OpenStreetMap around the poles', 6000); return; }
-    const zone = S.zone, K0 = await rkGet(proj).catch(() => null), had = K0 ? K0.parts.filter((x) => x.zone === zone) : [];
-    const keptNow = had.length ? `\nKept now: ${rkSay(rkCount(had))} from ${rkFrom(had)}, since ${dateOnly(had.map((x) => x.at).sort()[0])}.` : '';
+    const zone = S.zone, K0 = await rkGet(proj).catch(() => null), had = K0 ? K0.parts.filter((x) => x.zone === zone) : [], HO = housesOn(); // ((beta 7.24, houses and reference) HO: the houses got again too)
+    const keptNow = had.length ? `\nKept now: ${rkSay(rkCount(had, HO))} from ${rkFrom(had)}, since ${dateOnly(had.map((x) => x.at).sort()[0])}.` : '';
     if (!(await ask(had.length ? 'Get the roads again?' : 'Get the roads?', had.length
       ? `The roads of this project's plan are got again: from a road pack on this phone, else from OpenStreetMap (internet).${keptNow}\nThe plan may change once: poles on a road that moved follow it. The changes made by hand stay.\nUndo (↶) on the Drawing puts the roads back as they were.`
       : 'This project\'s plan has no roads kept yet: they are got now, from a road pack on this phone, else from OpenStreetMap (internet), and kept with the project.\nThe plan may change once: poles follow their road. The changes made by hand stay.',
@@ -14470,19 +17231,19 @@
       let fail = null;
       for (let k = 0; k < mine.length && !fail; k++) {
         busy(mine.length > 1 ? `Getting the roads again: place ${k + 1} of ${mine.length}…` : 'Getting the roads again…');
-        const r = await planRoads(mine[k].bb, mine[k].nb, false, false);
-        if (r.src === 'pack' || r.src === 'osm') got.set(rkKey(mine[k]), { ...mine[k], src: r.src, at, note: r.note, roads: r.roads, pois: r.pois }); else fail = r;
+        const r = await planRoads(mine[k].bb, mine[k].nb, false, false, HO);
+        if (r.src === 'pack' || r.src === 'osm') got.set(rkKey(mine[k]), { ...mine[k], src: r.src, at, note: r.note, roads: r.roads, pois: r.pois, ...(r.houses ? { houses: r.houses, hsrc: r.hsrc } : {}) }); else fail = r; // ((beta 7.24, houses and reference) their houses too (not got: the ones kept stay))
       }
       if (fail) { bad = true; say = `Roads not got again: ${rkWhy(fail)}. The plan keeps the roads it has.`; LOG.warn('plan.roads.again.kept', { src: fail.src, parts: mine.length }); }
       else if (got.size) {
-        const nw = [...got.values()], same = JSON.stringify(mine.map((x) => [x.roads, x.pois])) === JSON.stringify(nw.map((x) => [x.roads, x.pois]));
+        const hv = (x) => (HO ? [x.roads, x.pois, x.houses || null] : [x.roads, x.pois]), nw = [...got.values()], same = JSON.stringify(mine.map(hv)) === JSON.stringify(nw.map(hv));
         const W = await rkSet(proj, (P) => P.map((x) => got.get(rkKey(x)) || x));
         if (W && !same) { // (one Undo step: the roads as they were; a new change: nothing to redo)
           drwUndoStack.push({ project: proj, what: 'roads got again', pins: drwPinsSnap(pmeta(proj)), roads: W.was }); if (drwUndoStack.length > 60) drwUndoStack.shift();
           for (let k = drwRedoStack.length - 1; k >= 0; k--) if (drwRedoStack[k].project === proj) drwRedoStack.splice(k, 1);
         }
         changed = !same; LOG.info('plan.roads.again.got', { parts: nw.length, same, roads: rkCount(nw).r, was: rkCount(mine).r });
-        say = same ? `Roads got again: the same ${rkSay(rkCount(nw))} from ${rkFrom(nw)}: the plan does not change.` : `Roads got again: ${rkSay(rkCount(nw))} from ${rkFrom(nw)} (before: ${rkSay(rkCount(mine))}).`;
+        say = same ? `Roads got again: the same ${rkSay(rkCount(nw, HO))} from ${rkFrom(nw)}: the plan does not change.` : `Roads got again: ${rkSay(rkCount(nw, HO))} from ${rkFrom(nw)} (before: ${rkSay(rkCount(mine, HO))}).`;
       }
       // the plan's places with no roads kept (none at all: the first time): got and kept as the first preview online gets them
       if (!fail) {
@@ -14491,12 +17252,12 @@
         for (let k = 0; k < miss.length; k++) {
           busy(miss.length > 1 ? `Getting the roads: place ${k + 1} of ${miss.length}…` : 'Getting the roads…');
           const [bb, nb] = miss[k]; rkFail.delete(`${proj}|${zone}|${JSON.stringify([bb, nb])}`); // (the preview's 3 minutes without the internet after a failed try: not for this)
-          let r = await planRoadsOf(proj, bb, nb, false);
-          if ((r.src === 'map' || r.src === 'none') && !r.tried && navigator.onLine !== false) r = await planRoadsOf(proj, bb, nb, false); // (the preview's quiet get, under way, did not try the internet: tried now)
-          if (r.src === 'pack' || r.src === 'osm') firstGot.push({ src: r.src, roads: r.roads || [], pois: r.pois || [] }); else firstBad = firstBad || r;
+          let r = await planRoadsOf(proj, bb, nb, false, HO);
+          if ((r.src === 'map' || r.src === 'none') && !r.tried && navigator.onLine !== false) r = await planRoadsOf(proj, bb, nb, false, HO); // (the preview's quiet get, under way, did not try the internet: tried now)
+          if (r.src === 'pack' || r.src === 'osm') firstGot.push({ src: r.src, roads: r.roads || [], pois: r.pois || [], ...(HO ? { houses: r.houses || [] } : {}) }); else firstBad = firstBad || r;
         }
         if (firstGot.length) changed = true;
-        if (miss.length && !got.size) { bad = !firstGot.length; say = firstGot.length ? `Roads got: ${rkSay(rkCount(firstGot))} from ${rkFrom(firstGot)}, kept with this project${firstBad ? `; ${miss.length - firstGot.length} of ${miss.length} places not (${rkWhy(firstBad)})` : ''}.` : `Roads not got: ${rkWhy(firstBad)}.`; }
+        if (miss.length && !got.size) { bad = !firstGot.length; say = firstGot.length ? `Roads got: ${rkSay(rkCount(firstGot, HO))} from ${rkFrom(firstGot)}, kept with this project${firstBad ? `; ${miss.length - firstGot.length} of ${miss.length} places not (${rkWhy(firstBad)})` : ''}.` : `Roads not got: ${rkWhy(firstBad)}.`; }
         else if (miss.length) say += ` ${miss.length === 1 ? 'A place' : `${miss.length} places`} of the plan with no roads kept yet: ${firstBad ? `${firstGot.length ? 'some ' : ''}not got (${rkWhy(firstBad)})` : 'got and kept too'}.`;
         else if (!got.size) say = 'No roads to get: the plan has no points with a place yet.';
         LOG.info('plan.roads.again.first', { places: miss.length, got: firstGot.length });
@@ -14766,7 +17527,12 @@
      planGridOf). Returns what the export goes on with, and jobOf(st): the job of one drawing of SETS. */
   async function planJob(pts, o) {
     const one = !!(o && o.one), prev = !!(o && o.preview), say = prev ? () => {} : busy; // (beta 4.6: One PDF: only the plan's sheets are made, of the drawing the Drawing shows)
-    const proj = S.project, m = pmeta(), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
+    const TPLK = await tplLookOf(), CELL = TPLK && TPLK.sheet && +TPLK.sheet.cell > 0 ? +TPLK.sheet.cell : 440; // ((beta 7.15, Client templates) a client's plan sheet: its cell at 1:1100 on its paper; (stage 11, templates) the template's look: the testing one's, else the published one's)
+    const proj = S.project, m = rhEdMeta(proj, o && o.plan), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
+    const LOCK = await planLockOf(proj, m).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows) ((beta 7.24, RTA strategy) the proposed poles' plan laid out by itself: the places kept are the RTA plan's)
+    // ((beta 7.24, RTA strategy) o.plan 'b': the proposed poles' plan: plan (b) in place for everything below that reads the records and the route,
+    // up to the first wait (planBOut there; queued too, should anything stop it before)
+    const PB = o && (o.plan === 'b' || o.plan === 'm') ? planBIn(o.plan) : null; if (PB) { queueMicrotask(() => planBOut(PB)); pts = planBPts(pts); }
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
@@ -14794,7 +17560,7 @@
         // v2.37: the NAP's kind, a double LCP, the site's kind, grounding, a riser, the pole a pole-to-pole guy goes to
         napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b), riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
         clampType: el === 'Pole' && showCT ? clampOf(p, R, pts).join('+') : '', clampAuto: el === 'Pole' && !b.clampType, hw: el === 'Pole' && showCT && PLS.clamp.hw ? hwShort(p, R) : '', /* v2.42.21: a 12C-only pole's hardware */
-        ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '' }; /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
+        ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '', ...riserJobOf(p, el), ...(boxClo(p) ? { boxClo: b.cloSt === 'Existing' ? 'Existing' : 'New' } : {}), ...(p.rtaNoLL ? { noLL: true } : {}) }; /* ((beta 7.26, RTA plans editable) a proposed pole beside another owner's: its lat / long hidden) */ /* ((beta 7.20, riser detail) a handhole's, manhole's or service box's closure, new or existing: the riser detail draws it in the pit below a riser) */ /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
     const FX = fibers(); // (beta 6.7: the RUNs, for each UG span's own way)
     const spans = R.spans.map((s) => { const o = { ia: s.ia, ib: s.ib, a: U(s.a), b: U(s.b), len: s.len, lenW: planWs(s), lenC: civWs(s), /* beta 7.5 / 2.45.7: its length as written (with its allowance) and its UG civil length (ALLOW_CIVIL) ((beta 7.16, Span allowance) its own) */ cable: s.cable, long: s.long, more: (s.runs || []).slice(1), cabLbl: PLS.cab.on ? cabLabelOf(s, PLS.cab.word) : null, runLbls: s.lanes && s.lanes.some((f) => !f.ex) ? null : (s.runs || [s.cable]).map((k, i, all) => runLbl((cabLabelOf({ runs: [k] }, 'a')[0] || {}).t || '', all.length > 1 ? i + 1 : 0)) }; // (v2.42.23: each run's own label) // v2.42.18: + the other runs; v2.42.21: its cable label
       { const g = (s.fibers || []).filter((f) => isUG(f.cab)).sort((x, y) => x.n - y.n)[0], k = g ? null : (s.runs || [s.cable]).find((c) => isUG(c)); if (g || k) { const u = (g && ugSpanOf(s.ia, s.ib, FX)) || ugOf(g || { cab: k }); o.ug = { m: u.m, cd: u.cd, cr: u.cr, n: g ? g.n : 0, ...(u.own ? { own: true } : {}) }; } } // beta 6.7: how a UG span is laid (its own way, else its first new UG cable's method and conduit)
@@ -14810,8 +17576,10 @@
     // the whole vicinity area
     const south = rows.some((r) => r.lat < 0), locs = window.GeDxfTpl.locations(rows, spans), nLoc = locs.length;
     const llBox = (b, m) => { const c = [[b[0] - m, b[1] - m], [b[2] + m, b[1] - m], [b[0] - m, b[3] + m], [b[2] + m, b[3] + m]].map(([E, N]) => C.utmInverse(E, N, zone, south)); return [Math.min(...c.map((q) => q[0])), Math.min(...c.map((q) => q[1])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]; };
-    if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
-    const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p));
+    const XJ = xcJob(proj, zone), xFar = locs.map((l, k) => (XJ ? xcFarBox(locs, k, XJ) : null)); // ((stage 11, existing cable) the existing cables on this plan (Plan style › Cables): job.xcab; the roads got too where they run far out of a place, apart)
+    if (PB && o && o.areas) planBOut(PB); // ((beta 7.24, RTA strategy))
+    if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]).concat(xFar.filter(Boolean).map((b) => [llBox(b, 300), llBox(b, 0)])); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
+    const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p) && !postOf(p)); // ((beta 7.22, entrance post) a post is not a pole: no RTA, no GT pole, not a proposed pole)
     const own = (p) => String((p.boq && p.boq.owner) || '').toUpperCase(), gt = isGlobePole; // (beta 6.6: Globe's own poles, as the numbers' colours: its type, or Globe as owner)
     const m1 = (v) => `${(Math.round(v * 10) / 10).toFixed(1)}m`;
     const pmiL = S.exp.pmiLoops !== false; // v2.42.17: the user's choice (beta 6.7: Plan style › Plan file): loops in the PMI cable lengths or not
@@ -14842,6 +17610,7 @@
     const rtaPmiVals = { PMI_RTA_CONVERGE: 0, PMI_RTA_LOCAL_COOP: 0, PMI_RTA_OTHER_PLDT: 0 }, pmiExtraRows = [];
     exist.filter((p) => !gt(p)).forEach((p) => { const k = rtaRowOf(p); if (!k) return; if (!(k in rtaPmiVals)) { rtaPmiVals[k] = 0; pmiExtraRows.push([`RTA ${own(p)}`.slice(0, 40), k]); } rtaPmiVals[k]++; });
     Object.keys(rtaPmiVals).forEach((k) => { rtaPmiVals[k] = String(rtaPmiVals[k]); });
+    { const nPost = poles.filter((p) => postOf(p) && isNew(p)).length; if (nPost) { pmiExtraRows.push(['PROPOSED CONCRETE ENTRANCE POST', 'PMI_ENTRANCE_POST']); rtaPmiVals.PMI_ENTRANCE_POST = String(nPost); } } // ((beta 7.22, entrance post) a proposed post: a row of its own in the PMI and each sheet's BOQ (as the RTA rows are added))
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
@@ -14850,12 +17619,26 @@
       PROJECT_CODE: sfGet(SF, /project\s*code|network\s*code/i) || ((m.siteExtra || []).find(([k]) => /project\s*code|network\s*code/i.test(k)) || [])[1] || '',
       ...(sfGet(SF, /project\s*(name|type)/i) ? { PROJECT_TYPE: sfGet(SF, /project\s*(name|type)/i) } : {}), // v2.41: the sheet's Project Name (e.g. KV, FOC RELOC) as the project type
       PMI_TOTAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.foc : PW.span) : '', PMI_AERIAL_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.AE : PW.sAE) : '', PMI_UG_CABLE_LENGTH: R.spans.length ? m1(pmiL ? PW.UG : PW.sUG) : '', // (beta 6.4: as the plan writes them; see PW)
-      PMI_PROPOSED_POLE: String(poles.filter(isNew).length), PMI_EXISTING_GT_POLE: String(exist.filter(gt).length),
+      PMI_PROPOSED_POLE: String(poles.filter((p) => isNew(p) && !postOf(p)).length), PMI_EXISTING_GT_POLE: String(exist.filter(gt).length),
       ...rtaPmiVals, // beta 6.6: the RTA rows by owner (rtaRowOf): CONVERGE, LOCAL COOP, OTHER (PLDT POLE) and one for each other owner
       // v2.42.12: the names above the signature lines of every title block (the CSE Lead from the online sheet's copy on this phone)
       SIG_DESIGN_ENGINEER: S.sig.design || '', SIG_PROJECT_ENGINEER: S.sig.project || '', SIG_HEAD_CABLE_ENGINEERING: S.sig.head || '', SIG_JUNIOR_ENGINEER: '', SIG_CSE_LEAD: S.sig.cse || '',
       PMI_FIBER_TERMINATION: String(q.ODF_NEW_FIBERS || 0), PMI_HYBRID_CLOSURE: String(Object.entries(q).filter(([k]) => /^CLOSURE_NEW_/.test(k)).reduce((t, [, v]) => t + (+v || 0), 0)),
     };
+    /* (beta 7.15, Client templates) a client's title block (its fields as the review mapped them, on its sheets): every field filled from what the
+       app knows, the same on every sheet (the company template's values by place made plain). The company template: as before. */
+    if (TPLK) {
+      const sg = cefSign(), T0 = tmTeam(proj), chk = sg.chk || (T0 && T0.accepted ? String(T0.accepted.byName || T0.accepted.by || '') : ''), iss = sfGet(SF, /\b(issue|rev(ision)?)\b/i);
+      const pname = values.PROJECT_TYPE || sfGet(SF, /project\s*name/i) || proj, who = e.name || sg.by || '';
+      const at = rows.find((r) => r.el === 'Site') || rows.find((r) => r.el === 'Pole') || rows[0], dms = (v, P, N) => { if (!Number.isFinite(+v)) return ''; const h = v < 0 ? N : P; let a = Math.abs(+v), d = Math.floor(a), mm = Math.floor((a - d) * 60), ss = (a - d - mm / 60) * 3600; if (ss >= 59.995) { ss = 0; mm++; } if (mm >= 60) { mm = 0; d++; } return `${d}%%d${String(mm).padStart(2, '0')}'${ss.toFixed(2).padStart(5, '0')}"${h}`; }; // (%%d: AutoCAD's degree sign, read the same by every DXF version)
+      const km = Object.fromEntries(['KEYMAP', ...Array.from({ length: 8 }, (_, k) => `KEYMAP (${k + 2})`)].map((n) => [n, '']));
+      const vm = Object.fromEntries(['VICINITY MAP', ...Array.from({ length: 8 }, (_, k) => `VICINITY MAP (${k + 2})`)].map((n) => [n, ''])); // ((templates, Digester) a client's vicinity map sheet: its scale the builder's, as the key map's)
+      Object.assign(values, { PROJECT_TYPE: pname, LINK: pname, LOCATION: known ? [sName, sPla].filter(Boolean).join('_') : (m.site || ''), SITE_NAME: sName || m.site || '', SITE_ID: sPla, SERIAL: sSerial,
+        DWG_NO: sfGet(SF, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss, PREPARED_BY: who, DRAWN_BY: who, CHECKED_BY: chk, APPROVED_BY: sg.apr || '',
+        CLIENT: sfGet(SF, /client|customer/i) || tplClientNow() || '', SHEET_TITLE: { ...Object.fromEntries(Object.keys(km).map((n) => [n, 'KEY MAP'])), '*': 'ROUTE PLAN' }, PLAN_KIND: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN',
+        COORDINATES: at ? `${dms(at.lat, 'N', 'S')} ${dms(at.lon, 'E', 'W')}` : '', ...(S.exp.dxfLabels !== 'tidy' ? { SCALE: { ...km, ...vm, '*': '1 : 1,100 METERS' } } : {}) }); // (the key map's scale: dxftpl's; Tidy's finer sheets: dxftpl's)
+    }
+    if (o && RH_WORD[o.plan]) rhTitles(values, o.plan, !!TPLK); // ((beta 7.24, RTA strategy) the title blocks say which plan)
     /* beta 6.0: the PMI's quantities item by item, each where it is, for the BOQ table of each GEO sheet (dxftpl adds them up by grid
        cell): a span's length where its length is written on the plan (each run when the PMI counts the runs), a loop at its point, a
        pole by its kind, a new ODF's fibers, a new closure; the same rules as the PMI table above, so the sheets add up to it. */
@@ -14866,7 +17649,7 @@
           out.spans.push({ ia: sp.ia, ib: sp.ib, v: { PMI_TOTAL_CABLE_LENGTH: pmiL ? runs.length * L : L, PMI_AERIAL_CABLE_LENGTH: ae, PMI_UG_CABLE_LENGTH: ug } }); });
         if (pmiL) QC.loops.forEach(([id, cab, len]) => out.points.push({ id, v: { PMI_TOTAL_CABLE_LENGTH: len, ...(meth(cab) === 'AE' ? { PMI_AERIAL_CABLE_LENGTH: len } : meth(cab) === 'UG' ? { PMI_UG_CABLE_LENGTH: len } : {}) } }));
       }
-      poles.forEach((p) => { const v = {}, ow = own(p); if (isNew(p)) v.PMI_PROPOSED_POLE = 1; else if (gt(p)) v.PMI_EXISTING_GT_POLE = 1; else { const k = rtaRowOf(p); if (k) v[k] = 1; } /* (beta 6.6: rtaRowOf) */ if (Object.keys(v).length) out.points.push({ id: p.id, v }); }); // (each rule of the PMI on its own, as above)
+      poles.forEach((p) => { const v = {}, ow = own(p); if (postOf(p)) { if (isNew(p)) out.points.push({ id: p.id, v: { PMI_ENTRANCE_POST: 1 } }); return; } /* ((beta 7.22, entrance post) itself, not a pole) */ if (isNew(p)) v.PMI_PROPOSED_POLE = 1; else if (gt(p)) v.PMI_EXISTING_GT_POLE = 1; else { const k = rtaRowOf(p); if (k) v[k] = 1; } /* (beta 6.6: rtaRowOf) */ if (Object.keys(v).length) out.points.push({ id: p.id, v }); }); // (each rule of the PMI on its own, as above)
       pts.filter((p) => elemOf(p) === 'ODF' && isNew(p)).forEach((p) => { const n = parseInt(String((p.boq && p.boq.odf) || ''), 10) || 0; if (n) out.points.push({ id: p.id, v: { PMI_FIBER_TERMINATION: n } }); });
       const stOf = (p, k) => ((p.boq || {})[k] === 'Existing' ? 'Existing' : 'New'), nClo = (p) => String((p.boq && p.boq.clo) || 'size not set').split(' + ').length;
       pts.filter((p) => elemOf(p) === 'Closure' || boxClo(p)).filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New')))
@@ -14894,22 +17677,29 @@
     // ((beta 7.10, Drawing labels) the numbers, pole details and cable labels placed by hand: see GeDxfTpl.build)
     const gridKeep = pinsAny(m) ? planGridOf(m) : null; // ((beta 7.10, Plan kept) the plan edited on the Drawing keeps its grid: its sheets and their names; (beta 7.10, Drawing labels) a photo, label, number or pole's details placed by hand)
     const tools = toolJob(m, PS); // ((beta 7.11, Drawing tools) the items turned, styled, their arrow's tip, the poles moved on the Drawing, Lines to the pole, Closure labels: only those set)
+    { const HP = rows.filter((r, i) => pts[i] && pts[i].rtaAt && String(pts[i].id) === String(r.id)); if (HP.length) tools.poleAt = { ...(tools.poleAt || {}), ...Object.fromEntries(HP.map((r) => [String(r.id), [r.E, r.N]])) }; } // ((beta 7.27, proposed pole drag) the owner: "propose poles move but not moving on the spot set by the user correctly": a proposed pole placed by hand drawn exactly there (the builder's handAt), not moved beside the road as a surveyed pin within 6 m of its edge is
     // ((beta 7.11, Drawing tools) a closure's bubble (Plan style › Closure labels: Bubble, or one closure's) says its size as its record has it: PROPOSE 72C (the largest of
     // several); the plan's own guess (its largest cable) without one. Only with a bubble: the job is otherwise as before)
     if (tools.cloStyle === 'bubble' || Object.values(tools.style || {}).some((x) => x && x.callout === 'bubble') || ((tools.styleKind || {}).closurelabel || {}).callout === 'bubble')
       pts.forEach((p, i) => { if (!(p.closure || p.closureId || elemOf(p) === 'Closure' || boxClo(p)) || !rows[i] || String(rows[i].id) !== String(p.id)) return; const c = String((p.boq || {}).clo || '').split('+').map((x) => x.trim().toUpperCase()).filter((x) => /^\d+C$/.test(x)).sort((x, y) => parseInt(y, 10) - parseInt(x, 10))[0]; if (c) rows[i].cloSize = c; });
     // (what follows waits for the phone: the roads, the photos, the vicinity pictures, the logo)
+    if (PB) planBOut(PB); // ((beta 7.24, RTA strategy) the project's own records and route back: what follows reads what was worked out above)
     let roads = [], pois = [], roadsNote = 'roads not added (Options: untick to leave them out)'; const keptAt = [];
+    const HO = housesOn(), houses = [], seenH = new Set(); // ((beta 7.24, houses and reference) Plan style › Houses on the plan: the houses kept with the roads, each once)
     if ($('dxfRoads').checked) {
       const notes = [], seenR = new Set(), seenP = new Set();
       for (let k = 0; k < nLoc; k++) {
         if (nLoc > 1) say(`Roads and places: place ${k + 1} of ${nLoc}…`);
-        const r = await planRoadsOf(proj, llBox(locs[k].box, 500), llBox(locs[k].box, 250), prev); notes.push(r.note); keptAt.push(r.keptAt || ''); // ((beta 7.10, Plan kept) the roads kept with the project: the preview's and the export's the same)
+        const r = await planRoadsOf(proj, llBox(locs[k].box, 500), llBox(locs[k].box, 250), prev, HO); notes.push(r.note); keptAt.push(r.keptAt || ''); // ((beta 7.10, Plan kept) the roads kept with the project: the preview's and the export's the same)
+        if (HO) for (const h of r.houses || []) { const kk = `${Math.round(h[0][0] * 10)},${Math.round(h[0][1] * 10)}|${h.length}`; if (!seenH.has(kk)) { seenH.add(kk); houses.push(h); } }
+        if (xFar[k]) { const r2 = await planRoadsOf(proj, llBox(xFar[k], 300), llBox(xFar[k], 0), prev); r.roads = (r.roads || []).concat(r2.roads || []); r.pois = (r.pois || []).concat(r2.pois || []); } // ((stage 11, existing cable) and where its existing cables run far out of it: kept apart, so the place's own roads stay as they are)
         for (const x of r.roads || []) { const a = x.pts[0], b = x.pts[x.pts.length - 1], kk = `${x.name}|${x.pts.length}|${Math.round(a[0])},${Math.round(a[1])}|${Math.round(b[0])},${Math.round(b[1])}`; if (!seenR.has(kk)) { seenR.add(kk); roads.push(x); } }
         for (const q of r.pois || []) { const kk = `${q.name}|${Math.round(q.E)},${Math.round(q.N)}`; if (!seenP.has(kk)) { seenP.add(kk); pois.push(q); } }
       }
       roadsNote = nLoc > 1 ? notes.map((n, k) => `place ${k + 1}: ${n}`).join('; ') : notes[0];
     }
+    const RF = await refPlanItems(proj, U).catch((e) => { LOG.warn('plan.refs', errInfo(e)); return null; }); // ((beta 7.24, houses and reference) what is picked of the reference KMZ for the plan; none: null)
+    if (RF && !prev && RF.files) for (const f of RF.files) files.push(f); // ((beta 7.24, houses and reference) the pins' icons beside the DXF (REF_ICON_<n>.png), in its ZIP and PDF
     if (pois && pois.length) pois = pois.slice().sort((a, b) => poiRank(a.kind, a.detail) - poiRank(b.kind, b.detail)); // v2.35.5: public services, churches, health… placed first
     let lmBlocks = null; // v2.35.6: the landmarks' icons as AutoCAD blocks
     if (pois && pois.length && LM) { pois = pois.map((q) => ({ ...q, icon: lmIcon(q.kind, q.detail) })); if (pois.some((q) => q.icon >= 0)) lmBlocks = await loadLandmarkBlocks(); }
@@ -14981,42 +17771,56 @@
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st) => {
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
-      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
-        towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: 440, viewH: 440, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
-        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols(PS.pole), spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */ ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ date: new Date() };
+      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
+        towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
+        rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
-    return { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf };
+    const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
+    return { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
     const seed = await ensureSeed();
     if (!seed) { if (!seedId()) toast('No plan template yet: ask your admin to share it, or load the template file they sent you', 6000); renderDxfTpl(); return; }
+    await xcAskPlan(S.project); // (stage 11, existing cable) a project with existing cables drawn: on the plan or not, asked once
     busy('Preparing the plan drawing…');
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
-    const { m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf } = await planJob(pts, { one }), outs = [];
-    for (let k = 0; k < SETS.length; k++) { // v2.41: one DXF for each drawing of the export
-      const st = SETS[k];
-      busy(many ? `Drawing the plan on the template (${k + 1} of ${SETS.length})…` : 'Drawing the plan on the template…', k / SETS.length);
+    const RH = rhCfg() ? (['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans); or the merged plan only
+    const K0 = RH === 'merged' ? 'm' : RH ? 'a' : '', MORE = RH && RH !== 'merged' ? ['b', ...(S.exp.rtaMerge === true ? ['m'] : [])] : []; // (the first plan made; the others: the proposed poles plan, and the merged plan when Also the merged plan)
+    const { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
+    const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
+    // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
+    // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
+    const XJ = {}; for (const k of MORE) { busy(`Preparing the ${RH_NAME[k].toLowerCase()}…`); XJ[k] = await planJob(pts, { one, plan: k }); }
+    const RHF = {}, RHD = { a: RH === 'two' ? 'RTA_PLAN/' : '', b: RH === 'two' ? 'PROPOSED_POLES_PLAN/' : '', m: RH === 'two' ? 'MERGED_PLAN/' : '' }, TAG = { a: '_RTA_PLAN', b: '_PROPOSED_POLES_PLAN', m: '_MERGED_PLAN' };
+    { let have = files; for (const k of MORE) { RHF[k] = RH === 'two' ? { add: XJ[k].files, ren: new Map() } : rhFiles(have, XJ[k].files); if (RH !== 'two') have = have.concat(RHF[k].add); } }
+    const JB = XJ.b || null, ADD = MORE.flatMap((k) => RHF[k].add); // (the further plans' pictures)
+    const PLANS = [{ k: K0, SETS, jobOf, many: many0, tag: K0 ? TAG[K0] : '' }, ...MORE.map((k) => ({ k, SETS: XJ[k].SETS, jobOf: XJ[k].jobOf, many: XJ[k].many, tag: TAG[k], ren: RHF[k].ren }))];
+    for (const PL of PLANS) for (let k = 0; k < PL.SETS.length; k++) { // v2.41: one DXF for each drawing of the export ((beta 7.24, RTA strategy) of each plan)
+      const st = PL.SETS[k], mn = PL.many;
+      busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}${mn ? `Drawing the plan on the template (${k + 1} of ${PL.SETS.length})…` : 'Drawing the plan on the template…'}`, k / PL.SETS.length);
       await sleep(30);
-      const job = jobOf(st), out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
-      outs.push({ st, out, file: many ? `${name}_${st.tag}.dxf` : `${name}.dxf`, nPh: Object.keys(job.photos).length });
+      const job = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); const out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
+      outs.push({ st, out, file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
+      for (const x of out.report.riserDetails || []) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
       LOG.info('export.plan', { set: st.id, sheets: out.report.sheets.length, roads: out.report.counts.roads, blanks: out.report.blanks.length, mb: +(out.text.length / 1048576).toFixed(2), notes: (out.report.notes || []).length, far: out.report.frame ? out.report.frame.far : null });
     }
+    const many = outs.length > 1; // ((beta 7.24, RTA strategy) the DXFs of both plans: as several drawings)
     // v2.42.9: the sheets as a PDF too (drawn by the app from each DXF), when ticked on the DXF card: for printing, or when the DXF
     // does not open as it should
     const pdfFiles = [];
     if (S.exp.dxfPdf || one) {
       try {
         if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
-        const images = {};
-        for (const f of files) { if (/\.jpe?g$/i.test(f.name)) images[f.name] = f.data; else if (/\.png$/i.test(f.name)) { const j = await pngToJpeg(f.data); if (j) images[f.name] = j; } }
+        const imgOf = async (list) => { const images = {}; for (const f of list) { if (/\.jpe?g$/i.test(f.name)) images[f.name] = f.data; else if (/\.png$/i.test(f.name)) { const j = await pngToJpeg(f.data); if (j) images[f.name] = j; } } return images; };
+        const images = await imgOf(RH === 'one' ? files.concat(ADD) : files), IMG = { [K0]: images }; for (const k of MORE) IMG[k] = RH === 'two' ? await imgOf(XJ[k].files) : images; // ((beta 7.24, RTA strategy) each plan's pictures)
         const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
         for (let k = 0; k < outs.length; k++) {
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
-          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
-          pdfFiles.push({ name: outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf'), data: pdf });
+          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
+          pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
           LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
         }
       } catch (e) { LOG.warn('export.planpdf', errInfo(e)); pdfFiles.length = 0; toast(one ? 'The plan’s sheets could not be made as a PDF: the One PDF has the other plans only' : 'The PDF of the sheets could not be made: the DXF is in the ZIP', 5000); }
@@ -15029,10 +17833,14 @@
       try { busy('The CEF plans…'); (await cefHooks.planFiles(S.project, one ? (n) => /_CEF\.pdf$/i.test(n) : null)).forEach((f) => cefFiles.push(f)); LOG.info('export.plancef', { files: cefFiles.length, one }); } // (the One PDF: each plan's PDF only)
       catch (e) { LOG.warn('export.plancef', errInfo(e)); cefFiles.length = 0; toast(one ? 'The CEF plans could not be made: the One PDF has the other plans only' : 'The CEF plans could not be added: the plan is in the ZIP', 5000); }
     }
-    if (one) { if (splHooks.onePdf) await splHooks.onePdf(pdfFiles, cefFiles); return; } // beta 4.6: the plan's sheets, the CEF plans, the splicing details in one PDF (no DXF, no ZIP)
+    if (one) { if (splHooks.onePdf) { if (RH === 'two') await rhOnePdfTwo(pdfFiles, cefFiles); else await splHooks.onePdf(pdfFiles, cefFiles); } return; } // beta 4.6: the plan's sheets, the CEF plans, the splicing details in one PDF (no DXF, no ZIP) ((beta 7.24, RTA strategy) both plans' sheets, the RTA plan's first; or each plan its own PDF)
+    if (RH === 'one' && pdfFiles.length > 1) { // ((beta 7.24, RTA strategy) both plans' sheets in one PDF, the RTA plan's first, a bookmark for each
+      try { const { bytes } = await onePdfMerge(pdfFiles.map((f) => ({ kind: 'plan', label: f.label || 'Plan', data: f.data }))); pdfFiles.splice(0, pdfFiles.length, { name: `${name}_SHEETS.pdf`, data: bytes, both: true }); }
+      catch (e) { LOG.warn('export.rta.pdf', errInfo(e)); toast('Both plans could not be put in one PDF: each plan has its own in the ZIP', 5000); }
+    }
     const rp = outs[0].out.report;
     // v2.40: the numbers on the plan, for the README (and an RTA application): number, ID, pole type, position
-    const markLinesOf = (MK) => MK.map(([n, id]) => { const p = byPt.get(id) || {}; return `  ${n}  ${p.poleId || '(no ID)'}  ${elemOf(p) === 'Pole' ? p.poleType || 'pole' : elemOf(p)}  ${(+p.lat).toFixed(6)}, ${(+p.lon).toFixed(6)}`; });
+    const markLinesOf = (MK, BP) => MK.map(([n, id]) => { const p = (BP || byPt).get(id) || {}; /* ((beta 7.24, RTA strategy) BP: the proposed poles plan's points) */ return `  ${n}  ${p.poleId || '(no ID)'}  ${elemOf(p) === 'Pole' ? p.poleType || 'pole' : elemOf(p)}  ${(+p.lat).toFixed(6)}, ${(+p.lon).toFixed(6)}`; });
     const besideOf = (o) => { const MK = o.out.report.marks || [], n = MK.length; return `${o.st.mode === 'num' ? 'their number only (no photos)' : o.st.mode === 'both' ? `their number beside the point and their photo near it (${o.out.report.marks.filter((x) => x[2] === 'photo+number').length} of ${n} with a photo; a photo with no free place on the plan is left out)` : `their photo (${o.nPh} of ${n}; a point without a photo shows its number)`}${o.st.mode !== 'num' && o.nPh && o.out.report.photoSize ? `; the photos ${o.out.report.photoSize} m on their long side on this plan (${mmOf(o.out.report.photoSize)} mm)${GEO ? `, each stamped at its foot with the geotag photo stamp (Export › Photos with their locations: ${S.exp.stampFields.length ? S.exp.stampFields.map((f) => STAMP_FIELD[f] || f).join(', ') : 'no field picked: no stamp'})` : PST === 'off' ? '' : `, each stamped at its foot with its lat, long${PST === 'addr' ? ` and the road pack's address (road, barangay, city; ${LOC.size ? `found for ${LOC.size} of ${withPh.length}` : 'no road pack covers them: the lat, long only'})` : ''}`}` : ''}, for ${o.st.what}: ${n} numbered ${n ? Math.min(...MK.map((m) => +m[0] || 0)) : 1} to ${n ? Math.max(...MK.map((m) => +m[0] || 0)) : n} along the route${MK.length && Math.max(...MK.map((m) => +m[0] || 0)) - Math.min(...MK.map((m) => +m[0] || 0)) + 1 > n ? ' (a tower or site has no number circle on the GEO sheets: beta 7.3)' : ''}`; };
     const setFirst = files.length ? 'UNZIP EVERYTHING INTO ONE FOLDER, then open the plan by double-clicking the DXF in that folder: the pictures (pole photos, vicinity map) are linked by file name and must stay next to the DXF. Do not drag the DXF into an open drawing (it becomes a block there and its pictures are looked for next to that other drawing).'
         + ' If the photos still show as empty frames (AutoCAD 2021 or 2022): type -IMAGE, press Enter, type R, press Enter, then press Enter again; every picture is loaded from the DXF\'s folder. Save the plan as a DWG (File > Save As) to keep them.'
@@ -15043,6 +17851,7 @@
     if (pdfFiles.length) head.push(`${pdfFiles.map((f) => f.name).join(', ')}: the sheets as a PDF (A3), drawn by G-eSAA from the DXF for printing (texts in Helvetica, pattern hatches left out; AutoCAD's own plot is the reference).`); // v2.42.9
     { const N = notesOf(m), nt = N.filter((n) => n.kind !== 'photo').length, np = N.length - nt; if (N.length) head.push(`Added on the Drawing: ${[nt ? `${nt} text${nt === 1 ? '' : 's'} (layer G-ESAA NOTES)` : '', np ? `${np} photo${np === 1 ? '' : 's'} (NOTE_….jpg next to the DXF)` : ''].filter(Boolean).join(' and ')}, not from a record.`); } // ((beta 7.12, Drawing edit) the notes)
     if (cefFiles.length) { const D = [...new Set(cefFiles.map((f) => f.name.split('/')[0]))]; head.push(`${D.join(', ')}: the CEF plan of ${D.length === 1 ? 'the tower site' : 'each tower site'} (its sheets as a PDF on A3 and as a DXF, the map DXF, the KML, its photos and its sketch), as the CEF plan's own Export makes ${D.length === 1 ? 'it' : 'them'}.`); } // beta 4.1
+    if (RH) head.push(...rhReadme([K0, ...MORE], (JB || XJ.m || { rh: null }).rh || rhPairs, byPt, RH, name)); // ((beta 7.24, RTA strategy) the plans made, and where each proposed pole goes)
     head.splice(0, head.length, ...head.filter(Boolean));
     const readme = [...head,
       `Clamp types: ${showCT ? 'on the plan, before the clamp size (e.g. CA 8-10, 2A 10-12)' : 'left off the plan (the clamp size only); they are in the BOQ, the KMZ and the CSV'}.`,
@@ -15056,6 +17865,8 @@
       `Sheets: TITLE, TOC, LEGENDS, ${(rp.vicinities || [{ sheet: 'VICINITY MAP' }]).map((v) => v.sheet).join(', ')}, ROW AREA COVERAGE, ${(rp.vicinities || [0]).map((_, k) => (k ? `KEYMAP (${k + 1})` : 'KEYMAP')).join(', ')}, ${rp.sheets.join(', ')}, PMI.`,
       `Grid: ${rp.grid.cols} × ${rp.grid.rows} cells of ${+(+rp.grid.cell).toFixed(1)} m (1:${Math.round(1100 * rp.grid.cell / 440)} on the GEO sheets${((rp.tidy || {}).grid || {}).mode === 'fixed' ? `; the split chosen in Plan style \u203a Map sheets \u203a Sheet split, 1/${rp.tidy.grid.n}` : ((rp.tidy || {}).grid || {}).mode === 'kept' ? `; split 1/${rp.tidy.grid.n}` : (rp.tidy || {}).grid ? `; Auto split, 1/${rp.tidy.grid.n}` : ''}${gridKeep ? '; kept as the plan was when its photos were placed by hand on the Drawing, so its sheets and their names stay (Back to automatic, for all the photos, works them out again)' : ''}).`, // (beta 6.0: the scale of a finer Tidy grid; which split; (beta 7.10, Plan kept) the grid kept)
       `Roads: ${roadsNote}${roadsKept ? ` (kept with this project since ${roadsKept.slice(0, 10)}: the Drawing's preview and every export of the plan use these roads)` : ''}.`, // ((beta 7.10, Plan kept) planRoadsOf)
+      ...(housesNote ? [`Houses (Plan style \u203a Houses on the plan, for an FTTH plan): ${housesNote}; drawn as thin outlines on layer PLAN HOUSE under everything, on the GEO sheets only.`] : []), // ((beta 7.24, houses and reference))
+      ...(RF ? (() => { const R0 = outs.map((o) => o.out.report.refs).find(Boolean) || {}; return [`Reference KMZ (${(refInfo(S.project) || {}).name || 'reference'}): ${RF.length} picked item${RF.length === 1 ? '' : 's'} for the plan, drawn with their names on layer PLAN REFERENCE: ${R0.pins || 0} pin${R0.pins === 1 ? '' : 's'}, ${R0.lines || 0} line${R0.lines === 1 ? '' : 's'}, ${R0.areas || 0} area${R0.areas === 1 ? '' : 's'}${R0.outside ? `; ${R0.outside} not on the plan's sheets (left out: the sheets are the route's)` : ''}.`]; })() : []),
       `Right of way (ROW AREA COVERAGE): ${rowNote}.`, '',
       `Left blank (not known to the app; fill them in CAD): ${rp.blanks.join(', ') || 'none'}.`,
       ...(() => { const N = [...new Set(outs.flatMap((o) => o.out.report.notes || []))]; return N.length ? [`Drawing checks (${N.length}): ${N.join(' · ')}.`] : []; })(), // v2.42.8: e.g. an object far from the plan
@@ -15099,12 +17910,12 @@
           ...(cnt('existingArms') ? [`Existing extension arms and 10-pin alley arms on the poles (${cnt('existingArms')}): the template's model of that arm, as a new one, in blue, with its name.`] : []),
           ...(cl ? [`Proposed closures (${cl}): PROPOSED CLOSURE and the closure's ID in red, with a red arrow to the pentagon.`] : []),
           `Landmarks (Plan style \u203a Landmarks): icons ${PS.crowd.icons ? 'on' : 'off'}, names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[PS.crowd.marks]}.`]; })(),
-      ...outs.flatMap((o) => { const MK = o.out.report.marks || []; return MK.length ? [`Numbers on the plan${many ? ` in ${o.file}` : ''} (${MK.length}${o.st.no.size ? `: ${o.st.what}` : ''}): number, ID, type, latitude, longitude`, ...markLinesOf(MK), ''] : []; }), exporterText()].join('\r\n');
+      ...outs.flatMap((o) => { const MK = o.out.report.marks || []; return MK.length ? [`Numbers on the plan${many ? ` in ${o.file}` : ''} (${MK.length}${o.st.no.size ? `: ${o.st.what}` : ''}): number, ID, type, latitude, longitude`, ...markLinesOf(MK, o.plan && XJ[o.plan] ? XJ[o.plan].byPt : null), ''] : []; }), exporterText()].join('\r\n');
     busy(false);
     { const RR = dxfRows(), rowOf = (o) => RR[(+String(o.st.id).replace(/\D/g, '') || 1) - 1]; // v2.42.28: the ZIP in plain words
-      resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', o.file, `${many && r ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, 'The sheets on A3, to print']), ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
-        ...(files.length ? [['JPG', `${files.length} picture${files.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
-    offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: o.file, data: o.out.text })), ...files, ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), `${name}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3)
+      resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', `${o.dir || ''}${o.file}`, `${o.plan ? `${RH_NAME[o.plan]}. ` : ''}${many && r && PLANS.find((x) => x.k === (o.plan || '')).many ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, f.both ? 'Both plans\u2019 sheets on A3, the RTA plan first, to print' : f.plan ? `${f.label}: its sheets on A3, to print` : 'The sheets on A3, to print']), /* ((beta 7.24, RTA strategy) each plan's) */ ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
+        ...(files.length ? [['JPG', `${files.length + ADD.length} picture${files.length + ADD.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
+    offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: `${o.dir || ''}${o.file}`, data: o.out.text })), ...(RH ? files.map((f) => ({ ...f, name: `${RHD[K0]}${f.name}` })).concat(...MORE.map((k) => RHF[k].add.map((f) => ({ ...f, name: `${RHD[k]}${f.name}` })))) : files), ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), /* ((beta 7.24, RTA strategy) both plans: each in its folder, or side by side) */ `${name}${!/_TEST$/.test(name) && cefFiles.length ? tplTestTag('cef') : ''}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) its CEF plans on the testing CEF template: _TEST too)
     { const A = routeAdvice(R), o0 = outs[0], MK0 = o0.out.report.marks || [];
       toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}`, noPack.length ? 9000 : 5000); }
   }
@@ -15238,12 +18049,17 @@
     const groups = new Map(), missing = { pole: 0, ODF: 0, closure: 0 }, fb = fill || ((p) => p.boq), L0 = pts.some(isJn) ? effLinks() : null;
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     pts.forEach((p) => {
-      const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : '', stn = boqStNorm(p.status);
+      const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
       if (el === 'Pole') {
-        if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
-        const ownr = b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
+        /* (beta 7.22, entrance post) a riser on a concrete service entrance post: not a new Globe pole; the post itself when proposed, the G.I. pipes on it when proposed
+           (each pipe its length: as the riser's G.I. pipe and U-guard are counted in the CEF table; a post with built-in conduits has none of its own to count) */
+        const pk = postOf(p), rdp = pk ? riserOk(p.riserDet) || {} : null;
+        if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
+          if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
+        else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
+        const ownr = pk ? '' : b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
-        if (clampOn) add('Pole clamp', b.clamp, ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
+        if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
         // v2.40: each clamp type the pole needs, with its size (the record's types, else the ones the plan picks)
         if (clampOn) String(fbp.clampType || '').split(/\s*\+\s*/).filter(Boolean).forEach((t) => add('Pole clamp type', `${t} ${b.clamp}`, 'Pole', id));
         (fbp.hwItems || []).forEach(([it, n, sz]) => add(it, sz, 'Pole', id, n)); // v2.42.18: retractors, span clamps, J-hooks, suspension clamps
@@ -15281,7 +18097,7 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP']; // (beta 6.9: + pull-off, cross-over, their messenger)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP']; // (beta 6.9: + pull-off, cross-over, their messenger)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
     keys.sort((a, c) => { const x = g(a), y = g(c); return order.indexOf(x.item) - order.indexOf(y.item) || String(x.size).localeCompare(String(y.size), undefined, { numeric: true }) || String(x.forWhat).localeCompare(String(y.forWhat)); });
@@ -15383,8 +18199,12 @@
       add('MESSENGER_EXT_M', M.reduce((t, x) => t + x.m, 0), 'm', `Extended messenger of the pull-offs and cross-overs with no cable on it (${M.reduce((t, x) => t + x.n, 0)} arm${M.reduce((t, x) => t + x.n, 0) === 1 ? '' : 's'}, each in whole metres as the plan writes lengths)`); }
     const poles = pts.filter((p) => elemOf(p) === 'Pole'), cnt = (list, f) => { const m = new Map(); list.forEach((p) => { const v = f(p); if (v) String(v).split(' + ').forEach((x) => m.set(x, (m.get(x) || 0) + 1)); }); return [...m.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true })); };
     const slug = (v) => String(v).toUpperCase().replace(/[^A-Z0-9.]+/g, '_').replace(/^_|_$/g, '');
-    add('POLES_TOTAL', poles.length, 'each', 'Poles recorded'); add('POLES_NEW', poles.filter(isNew).length, 'each', 'Proposed / new poles');
-    cnt(poles.filter(isNew), (p) => [p.boq && p.boq.height, p.boq && p.boq.cls].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`NEWPOLE_${slug(v)}`, n, 'each', `New ${globeType()} pole ${v}`));
+    const posts = poles.filter((p) => postOf(p)), poleOnly = poles.filter((p) => !postOf(p)); // ((beta 7.22, entrance post) a riser's concrete service entrance post is not a pole: counted as itself
+    add('POLES_TOTAL', poleOnly.length, 'each', 'Poles recorded'); add('POLES_NEW', poleOnly.filter(isNew).length, 'each', 'Proposed / new poles');
+    if (posts.length) { const gi = posts.filter((p) => postOf(p) === 'pipe' && riserKindOf(p.riserDet, p.status) === 'proposed').map((p) => riserOk(p.riserDet) || {});
+      add('ENTRANCE_POST', posts.length, 'each', 'Concrete service entrance posts (a riser on each, in place of a riser pole; provided by the building owner)'); add('ENTRANCE_POST_NEW', posts.filter(isNew).length, 'each', 'Proposed concrete service entrance posts');
+      add('GI_PIPE_POST', gi.reduce((t, o) => t + (o.pipes || 1), 0), 'each', 'Proposed G.I. pipes on the entrance posts (side by side, each with its weatherhead)'); add('GI_PIPE_POST_M', r1(gi.reduce((t, o) => t + (o.pipes || 1) * (o.pipeL || 3), 0)), 'm', 'Their length: each pipe its own (3 m unless set)'); }
+    cnt(poleOnly.filter(isNew), (p) => [p.boq && p.boq.height, p.boq && p.boq.cls].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`NEWPOLE_${slug(v)}`, n, 'each', `New ${globeType()} pole ${v}`));
     cnt(poles, (p) => p.boq && p.boq.arm).forEach(([v, n]) => add(`ARM_${slug(v)}`, n, 'each', `New arm: ${v}`));
     cnt(poles, (p) => p.boq && p.boq.guy).forEach(([v, n]) => add(`GUY_${slug(v)}`, n, 'each', `Guying: ${v}`));
     const fbq = boqFilled(pts), clampOk = (p) => p.boq && p.boq.clamp && !(fbq(p) || {}).noClamp; // v2.42.18: none on a 12C-only pole or a telco arm
@@ -15423,7 +18243,9 @@
   }
   async function exportBoq() {
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
-    const R = window.PoleReports, st = R.STYLES, plan = await planFor(), T = boqTable(pts, plan);
+    const R = window.PoleReports, st = R.STYLES, plan = await planFor();
+    if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
+    const T = boqTable(pts, plan);
     const head = [[{ v: `${T.title.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, fmtTime(new Date().toISOString())], [{ v: 'Records', s: st.label }, pts.length], []];
     const sh = boqSheet(pts, st, plan);
     const parts = R.buildXlsxParts([{ ...sh, rows: head.concat(sh.rows), freezeRow: head.length + 1 }, qtySheet(pts, st), exporterSheet(st)]); // v2.29: + the survey quantities
@@ -15583,7 +18405,8 @@
   async function projectFiles(name, prefix) {
     const pre = prefix || '', pts = points.filter((p) => p.project === name).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
-    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts }, null, 1) }];
+    const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
+    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
     const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean)))]; // (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
@@ -15751,6 +18574,7 @@
             S.meta[proj].links = (S.meta[proj].links || []).concat(meta.meta.links.filter(([x, y]) => !have.has([x, y].sort().join('|'))));
           }
         }
+        if ((Array.isArray(meta.meta.excab) || meta.meta.xcgone) && xcMerge(proj, meta.meta) && !routeNew) routeNew = true; // (stage 11, existing cable) each existing cable whole, the newer wins
       }
       // v2.42.18: records deleted on the other phone are deleted here too (unless edited here after that)
       const G = (meta.meta && meta.meta.gone) || {}, delIds = new Set();
@@ -15768,9 +18592,10 @@
       }
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
+      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
@@ -16394,6 +19219,7 @@
       const li = document.createElement('li'), d = document.createElement('div'); tutRich(d, st.t, words || []); li.appendChild(d);
       if (i === at) { li.classList.add('tutbest'); if (words) { li.setAttribute('aria-current', 'step'); li.tabIndex = -1; } } // (beta 6.8, UX step 6: the step found, for a screen reader and the keyboard)
       if (st.go || st.hl) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm show'; b.textContent = 'Show me'; b.addEventListener('click', () => tutStart(t, i)); li.appendChild(b); }
+      if (st.guide === 'drawedit') { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm tutguide'; b.dataset.guide = st.guide; b.textContent = 'Show the guide'; b.addEventListener('click', () => drwGuideOpen(0, 'tutorial')); li.appendChild(b); } // ((beta 7.21, editing aids) the first-time guide of editing the plan, again
       ol.appendChild(li);
     });
     const seq = tutTopics().filter((x) => x.aud === t.aud), k = seq.indexOf(t);
@@ -16417,7 +19243,7 @@
      Advanced section that is the part (opened, its part of the plan in the preview). (beta 7.8, Plan style cards): the part is a card (numbers,
      details, labels, photos, landmarks, vicinity, sheets) or a section of More settings (boxes, clamps, cables, crowded, site, file);
      basic: the cards; advanced: More settings. */
-  const TUT_PLPART = { numbers: 'stNum', details: 'stPole', labels: 'stCab', boxes: 'stId', clamps: 'stCl', cables: 'stRoute', photos: 'stPh', crowded: 'stCrowd', landmarks: 'stLm', site: 'stSite', vicinity: 'stVic', sheets: 'stGrid', file: 'stFile', basic: '', advanced: '' };
+  const TUT_PLPART = { numbers: 'stNum', details: 'stPole', labels: 'stCab', boxes: 'stId', clamps: 'stCl', cables: 'stRoute', photos: 'stPh', crowded: 'stCrowd', landmarks: 'stLm', site: 'stSite', vicinity: 'stVic', sheets: 'stGrid', file: 'stFile', hard: 'stHard', basic: '', advanced: '' }; // ((beta 7.24) hard: Hard to acquire RTA)
   const tutGoBase = (go) => String(go || '').split(':')[0];
   const tutHlEl = (st) => { try { return st && st.hl ? document.querySelector(st.hl) : null; } catch (e) { return null; } };
   /** beta 6.7 (UX step 4): Plan style's card or section of More settings for a step: its part, else where its control is. (Plan style
@@ -16669,7 +19495,7 @@
     ['kmzRoute', 'kmzRoute2', 'kmzRoute', 'bool'], ['kmzStamp', 'kmzStamp3', 'kmzStamp', 'bool'], ['kmzStamp2', 'kmzStamp3', 'kmzStamp', 'bool'],
     ['pdfPhotoSize', 'pdfPhotoSize2', 'pdfPhotoSize', 'str'], ['pdfAnnexA', 'pdfAnnexA2', 'pdfAnnexA', 'bool'], ['pdfAnnexB', 'pdfAnnexB2', 'pdfAnnexB', 'bool'],
     ['pdfDates', 'xlsDates', 'pdfDates', 'str'], ['xlsTable', null, 'xlsTable', 'bool'], ['xlsPhotos', null, 'xlsPhotos', 'bool'], ['kmzData', null, 'kmzData', 'bool'],
-    ['dxfPhotos', null, 'dxfPhotos', 'bool'], ['dxfPhotoW', null, 'dxfPhotoW', 'num'], /* (2.45.1 / beta 6.9: focPct: Plan style › Cables, its own handlers) */ ['dxfPdf', null, 'dxfPdf', 'bool'], ['dxfCef', null, 'dxfCef', 'bool'], ['pmiLoops', null, 'pmiLoops', 'bool'], ['dxfBoqGrid', null, 'dxfBoqGrid', 'bool'], ['dxfRoads', null, 'dxfRoads', 'bool']]; // v2.41: the plan's options are on the Drawing screen (v2.42.17: + loops in the PMI; beta 6.7, UX step 4: in Plan style only, its copy under Settings gone; the roads kept)
+    ['dxfPhotos', null, 'dxfPhotos', 'bool'], ['dxfPhotoW', null, 'dxfPhotoW', 'num'], /* (2.45.1 / beta 6.9: focPct: Plan style › Cables, its own handlers) */ ['dxfPdf', null, 'dxfPdf', 'bool'], ['dxfCef', null, 'dxfCef', 'bool'], ['pmiLoops', null, 'pmiLoops', 'bool'], ['dxfBoqGrid', null, 'dxfBoqGrid', 'bool'], ['dxfRoads', null, 'dxfRoads', 'bool'], ['dxfHouses', null, 'dxfHouses', 'bool']]; // ((beta 7.24, houses and reference) Houses on the plan) // v2.41: the plan's options are on the Drawing screen (v2.42.17: + loops in the PMI; beta 6.7, UX step 4: in Plan style only, its copy under Settings gone; the roads kept)
   const expIds = {};
   EXP_PAIRS.forEach(([a, b, key, kind]) => { [a, b].filter(Boolean).forEach((id) => { const l = (expIds[key] = expIds[key] || []); if (!l.some((x) => x[0] === id)) l.push([id, kind]); }); });
   function syncExpUi() {
@@ -16764,7 +19590,7 @@
     if (p.poleTypes != null && !(Array.isArray(p.poleTypes) && p.poleTypes.length <= 20 && p.poleTypes.every((t) => t && /^[A-Z]{2,6}$/.test(t.p) && str(t.n, 30)))) return false;
     if (p.adminUsers != null && !list(p.adminUsers, 100, 120)) return false;
     if (p.adminJobs != null && !(typeof p.adminJobs === 'object' && Object.keys(p.adminJobs).length <= 100 && Object.entries(p.adminJobs).every(([k, v]) => k.length <= 120 && Array.isArray(v) && v.length <= 4 && v.every((x) => JOB_NAME[x])))) return false; // v2.28
-    if (!num(p.mloopLen, 1, 100) || !str(p.areaSrc, 300) || !str(p.dxfSeed, 300)) return false; // v2.29; v2.30: the plan template link
+    if (!num(p.mloopLen, 1, 100) || !str(p.areaSrc, 300) || !str(p.dxfSeed, 300) || !str(p.cefSeed, 300)) return false; // v2.29; v2.30: the plan template link; ((templates, company CEF template) the CEF template's)
     if (p.driveKey != null && !(typeof p.driveKey === 'string' && /^[A-Za-z0-9_-]{20,60}$/.test(p.driveKey))) return false; // v2.35: Drive API key (website downloads)
     if (p.boqLists != null && !(typeof p.boqLists === 'object' && Object.entries(p.boqLists).every(([k, v]) => BOQ_OPT[k] && list(v, 40, 40)))) return false; // v2.28
     if (!list(p.detailItems, 40, 40)) return false; // v2.28
@@ -16966,7 +19792,20 @@
           : 'Scan the invite QR code, or open or paste the invite link, from your admin or a coworker.';
     }
     $('pfJoin').hidden = keyed || !!teamCos().length;
+    renderJoinRole(); // (beta 7.24, team setup)
   }
+  /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
+      coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
+      a Field partner link says so. The role is set when the email is confirmed in Settings → Team (the emailed code). */
+  function renderJoinRole() {
+    const J = S.joinRole, box = $('pfRoleBox'); if (!box) return;
+    box.hidden = !J; if (!J) return;
+    $('pfRole').hidden = J.role !== 'coord';
+    $('pfRole').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === J.pick)));
+    $('pfRoleInfo').textContent = J.role === 'fp' ? `Your invite is a field partner link: you join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}. After Save, confirm your email in Settings → Team.`
+      : `Your invite is a coordinator link: choose your role. ${J.pick === 'Coordinator' ? 'A coordinator makes projects, sends them to field partners and accepts their surveys.' : 'A field partner gets projects from a coordinator and sends the surveys back.'} After Save, confirm your email in Settings → Team.`;
+  }
+  $('pfRole').addEventListener('click', (ev) => { const b = ev.target.closest('.chip'); if (!b || !S.joinRole) return; S.joinRole = { ...S.joinRole, pick: b.dataset.v }; persist(); renderJoinRole(); });
   let moveFill = null; // details from a move link (v2.15), shown for a check until Save
   function openProfile(first) {
     profileFirst = !!first;
@@ -17139,7 +19978,7 @@
     if (!ok) return;
     LOG.info('user.reset', { keyed: keyMode() });
     S.sig = { ...DEF.sig }; // v2.42.12: the title block's names go with the user
-    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
+    S.user = null; S.adminMe = null; S.companyKey = ''; S.keyCompany = ''; S.adminKey = null; S.onlineAdminKey = ''; S.listKe = null; S.cloud = null; S.inviteCo = ''; S.inviteCos = []; S.inviteCode = ''; S.joinRole = null; inviteNoKey = ''; moveFill = null; S.credit = null; persist(); // v2.42.4: + the sheet's Admin key, a move (v2.42.6: the credits shown; exports owed stay)
     ['pfName', 'pfMobile', 'pfEmail', 'pfIdNo'].forEach((id) => { $(id).value = ''; }); keyIn = ''; renderAreaChips([], []);
     renderWho(); renderTeamInfo(); openProfile(true);
   });
@@ -17268,7 +20107,8 @@
     return ke && L.length && L[0] !== '*' && L.every((c) => adminCoSet().has(normCo(c))) && staffPhone() ? `&ke=${b64u.enc(enc8(JSON.stringify({ salt: ke.salt, iv: ke.iv, data: ke.data })))}` : '';
   }
 
-  /* ---- v2.22: admin approval codes (deleting a completed project) ---- */
+  /* ---- v2.22: admin approval codes (reopening a completed project; (stage 11, small) no longer deleting one. The code's text stays
+     "polecam-delete|…": a phone on an older version still asks for one to delete a completed project, and the admin's code still works) ---- */
   const REQ_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const reqCode = () => { const r = crypto.getRandomValues(new Uint8Array(6)); const c = [...r].map((x) => REQ_ABC[x % REQ_ABC.length]).join(''); return `${c.slice(0, 3)}-${c.slice(3)}`; };
   const normReq = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -17283,7 +20123,7 @@
     const P = pol(), req = reqCode();
     if (isAdmin() && !(S.team && S.team.keyEnc) && !P.otp) return true; // an older list with no PIN key and no approval key: its admin's phone decides
     LOG.info('approve.ask', { what: what.slice(0, 60) });
-    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Administration → Approve a delete) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
+    const v = await askPin('Admin approval needed', `${what} needs an admin's approval. Send this request code to an admin (Settings → Administration → Approve a request) and type the 6-digit code you get back. It works only for this request. An admin who is with you can type the admin PIN instead.`, { code: req, placeholder: 'Approval code or admin PIN' });
     if (!v) return false;
     if (/^\d{6}$/.test(v) && P.otp && v === await approvalCode(P.otp, req)) { LOG.info('approve.ok', { by: 'code' }); return true; }
     if (/^\d{4,8}$/.test(v) && S.team && listKeyEnc() && (await unlockListKey(v).catch(() => null))) { LOG.info('approve.ok', { by: 'pin' }); return true; } // v2.42.5: this phone's copy of the admin key
@@ -17546,6 +20386,7 @@
     if (cosRaw === '*') { S.inviteCos = ['*']; S.inviteCo = ''; persist(); } // v2.42: any vendor on the list
     else if (cosRaw) { let c = cosRaw; try { c = decodeURIComponent(cosRaw); } catch (e) { /* as is */ } S.inviteCos = c.split('|').map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 100)).filter(Boolean).slice(0, 50); S.inviteCo = ''; if (S.inviteCos.length === 1) co = encodeURIComponent(S.inviteCos[0]); persist(); }
     if (iv && !keyMode()) { S.inviteCode = iv; persist(); }
+    if (gi && !keyMode()) { S.joinRole = got.role ? { code: sx[3], role: got.role, pick: got.role === 'fp' ? 'Field Partner' : 'Coordinator', tc: got.tc || '', tcName: got.tcName || '', src: got.url, at: new Date().toISOString() } : null; persist(); try { renderJoinRole(); } catch (e) { /* the profile not built yet */ } } // (beta 7.24, team setup) the role the link gives, applied when the email is confirmed (Settings → Team)
     if (co) { let c = co; try { c = decodeURIComponent(co); } catch (e) { /* as is */ } S.inviteCo = String(c).replace(/\s+/g, ' ').trim().slice(0, 100); if (!cosRaw) S.inviteCos = []; persist(); }
     if (mv) { // moving to this phone (v2.15): the list first, then the user's details for a check and Save
       if (got) { if (got.list) await takeSheetList(got.url, got.list, got.fp, '', sw, false); }
@@ -17624,13 +20465,13 @@
   const vendorCos = () => { const A = adminCoSet(); return teamCos().filter((c) => !A.has(normCo(c))); };
   const adminCos = () => { const A = adminCoSet(), on = teamCos().filter((c) => A.has(normCo(c))); return on.length ? on : pol().owner ? [pol().owner] : []; };
   /** v2.42: an invite kept by the online sheet (script v2.41+): the new phone gets its company's key from the sheet with the code. */
-  async function sheetInvite(cos) {
+  async function sheetInvite(cos, role) { // ((beta 7.24, team setup) role: 'coord' or 'fp', a link for one company)
     if (!sheetUrl()) return { why: 'no online sheet' };
     if (!S.onlineAdminKey) return { why: 'no Admin key on this phone (Administration → Online sheet)', noKey: true };
     if (!navigator.onLine) return { why: 'no internet' };
     try {
-      const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '' }) });
-      if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1 }; // v2.42.6: inv: the sheet answers its short link
+      const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', key: S.onlineAdminKey, cos, days: 14, by: (S.user && S.user.email) || '', ...(role ? { role } : {}) }) });
+      if (j && j.ok && /^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) return { code: j.code, inv: j.inv === 1, role: j.role || '' }; // v2.42.6: inv: the sheet answers its short link
       return { why: j && j.error === 'action' ? 'the online sheet script is older than v2.41: update it' : j && /key/i.test(String(j.error || '')) && j.company ? `${j.company} has no key in the CompanyKeys tab (run makeCompanyKeys)` : `the online sheet answered ${(j && j.error) || 'nothing'}` };
     } catch (e) { return { why: e.message || String(e) }; }
   }
@@ -17779,6 +20620,7 @@
     $('qrTitle').textContent = title; $('qrText').textContent = note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
     $('qrFull').hidden = true; $('qrFull').textContent = 'Show the full code (joins without internet)'; // v2.41: not shown (the short code and the link are enough)
+    $('qrMore').hidden = $('qrLinkBtn').hidden; $('qrShow').classList.remove('big'); $('qrBigBtn').setAttribute('aria-pressed', 'false'); // (beta 7.26, team and QR) the link copied, the QR code bigger
     drawQr(text);
     $('qrImg').classList.remove('drawin'); void $('qrImg').offsetWidth; $('qrImg').classList.add('drawin'); // the code draws in
     $('qrState').hidden = false; $('qrState').className = 'qrstate ok'; $('qrState').textContent = `Ready: scan it with the other phone${$('qrLinkBtn').hidden ? '' : ', or send the link'}.`;
@@ -17790,7 +20632,7 @@
     if (!$('qrShow').hidden) return;
     qrMaking = true; $('qrTitle').textContent = title; $('qrText').textContent = '';
     $('qrImg').classList.remove('drawin'); $('qrImg').innerHTML = '<div class="qrmaking"><span class="mbxspin"></span><span>Making the QR code…</span></div>';
-    $('qrLinkBtn').hidden = true; $('qrFull').hidden = true;
+    $('qrLinkBtn').hidden = true; $('qrFull').hidden = true; $('qrMore').hidden = true;
     $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = navigator.onLine === false ? 'Making the code on this phone…' : 'Asking the online sheet for a code…';
     openSheet('qrShow');
   }
@@ -17824,7 +20666,7 @@
     const j = await shortJoin(), m = /#j=([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]*\.([A-Za-z0-9_-]{12,24})$/.exec(j || '');
     return m && /^[A-Za-z0-9]{8,24}$/.test(String(code || '')) ? `${webBase()}#${kind || 'i'}=${m[1]}.${code}.${m[2]}` : '';
   }
-  async function showTeamQr(note, co, code, why, anyOf, inv) {
+  async function showTeamQr(note, co, code, why, anyOf, inv, role, mine) { // ((beta 7.24, team setup) role: a Coordinator (coord) or Field partner (fp) link; mine: a coordinator's own)
     if (!S.team) { toast('No company list on this phone yet'); return; }
     const cos = Array.isArray(co) ? co : co ? [co] : [];
     let iLink = code && inv ? await shortCodeLink(code) : ''; // v2.42.6: the sheet keeps the invite: the link names only its code
@@ -17835,12 +20677,14 @@
     // v2.28: the invite names the company. v2.41: or several (cos=A|B: the user chooses one), and the sheet's invite code (iv=)
     const tail = keTail(cos) + (cos[0] === '*' ? '&cos=*' : cos.length === 1 ? `&co=${encodeURIComponent(cos[0])}` : cos.length ? `&cos=${encodeURIComponent(cos.join('|'))}` : '') + (code ? `&iv=${code}` : '');
     const text = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k }), link = joinLink(text) && joinLink(text) + tail, short = iLink || ((await shortJoin()) && (await shortJoin()) + tail);
-    const fullNote = note || `Version ${S.team.rev} · ${teamCos().length} companies. Scan it in G-eSAA (Join your team → Scan QR code) or with the phone's camera, or send the join link.`;
-    const shortNote = `Version ${S.team.rev}. Scan it in G-eSAA (Join your team → Scan QR code) or with the phone's camera, or send the link. The new phone needs internet once to download the list.`;
+    const fullNote = note || `Version ${S.team.rev} · ${teamCos().length} companies. Scan it in G-eSAA (Settings → the QR icon at the top) or with the phone's camera, or send the join link.`; // ((beta 7.26, team and QR) the Scan QR icon)
+    const shortNote = `Version ${S.team.rev}. Scan it in G-eSAA (Settings → the QR icon at the top) or with the phone's camera, or send the link. The new phone needs internet once to download the list.`;
     qrLink = short || link; qrAlt = short && link ? { short, full: link, shortNote, fullNote } : null; // v2.42.6: the link sent is the short one too (it was the whole list)
     const coNote = cos[0] === '*' ? ` The new user chooses their company from the ${anyOf ? anyOf.length + ' ' : ''}vendors on the list (not the admin company); it cannot be changed afterwards.` : cos.length > 1 ? ` The new user chooses one of: ${cos.join(', ')} (it cannot be changed afterwards).` : '';
     const keyNote = cos.length ? (code ? ' The phone then gets that company\u2019s key from the online sheet by itself (this invite works for 14 days; the sheet\u2019s Invites tab lists it, set Active to No to stop it, and Invite log shows who joined).' : why ? ` (No company key comes with this invite: ${why}.)` : '') : '';
-    await showQr(cos[0] === '*' ? `Invite a vendor (any) · ${S.team.name}` : cos.length === 1 ? `Invite to ${cos[0]} · ${S.team.name}` : cos.length ? `Invite to ${cos.length} companies · ${S.team.name}` : `Join ${S.team.name}`, (qrAlt ? shortNote : fullNote) + coNote + keyNote, qrAlt ? short : link || text + tail); // no website: the list text, with the company
+    const roleT = role === 'coord' ? `Coordinator link · ${cos[0]}` : role === 'fp' ? `Field partner link · ${cos[0]}` : ''; // (beta 7.24, team setup)
+    const roleNote = role === 'coord' ? ' Who joins with it chooses Coordinator (approved at once) or Field partner.' : role === 'fp' ? (mine ? ' Who joins with it is a field partner in your team at once.' : ' Who joins with it is a field partner.') : '';
+    await showQr(roleT || (cos[0] === '*' ? `Invite a vendor (any) · ${S.team.name}` : cos.length === 1 ? `Invite to ${cos[0]} · ${S.team.name}` : cos.length ? `Invite to ${cos.length} companies · ${S.team.name}` : `Join ${S.team.name}`), (qrAlt ? shortNote : fullNote) + roleNote + coNote + keyNote, qrAlt ? short : link || text + tail); // no website: the list text, with the company
   }
   $('qrClose').addEventListener('click', () => closeSheet());
 
@@ -17942,8 +20786,8 @@
     markComplete(true, how); await recordApproval(r[0], r[1]); renderProjects(); renderPoles();
     return true;
   }
-  async function recordApproval(a, how) {
-    const f = await freshFix(), name = S.project;
+  async function recordApproval(a, how, nm) { // ((beta 7.26, team and QR) nm: the task the Scan QR icon picked)
+    const f = await freshFix(), name = nm || S.project;
     const rec = { ...a, at: new Date().toISOString(), how, by: byLine(), ...(f ? { gps: { lat: +f.lat.toFixed(7), lon: +f.lon.toFixed(7), acc: Math.round(f.acc) } } : {}) };
     S.meta[name] = { ...pmeta(name), approval: rec, ...(pmeta(name).globeRep ? {} : { globeRep: a.n }) }; persist();
     LOG.info('approval.record', { how, job: a.job, gps: !!f });
@@ -17964,6 +20808,35 @@
     if (!(await ask('Approve this task?', `${a.n} · ID ${a.i} · ${a.m}\n${a.c}\nRecorded with the time and the GPS position, and printed on the completion report.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return;
     await recordApproval(a, 'self');
   }, 'Not approved'));
+  /* (beta 7.26, team and QR) Settings → the Scan QR icon at the top, for everyone (the owner: "can you add a QR reader on the app as well? this
+     QR will be use for approval or for Coworker share or team share... Put an icon that can be easily accessible by anyone.. may be we can put
+     it on the upper right side under settings tab"). It reads every QR code G-eSAA makes and does what it is for: an invite, a join link or
+     the company list, a Coordinator or Field partner link, Move to another phone (as opening the link does: handleInvite); the inspector's
+     on-site approval (recorded on a completed task: the one open, or the one picked when there are several); anything else: its text, with
+     Copy (and Open for a web address). */
+  const qrKind = (t) => (String(t).startsWith(APPR_TAG) ? 'approval' : /[#&?](join|j|jq|i|m|mv|ck|ci)=|^PC[TA][01]:/.test(String(t)) ? 'team' : /^https?:\/\/\S+$/i.test(String(t)) ? 'web' : 'text');
+  async function scanAny() {
+    const t = await scanQr('Point the camera at a G-eSAA QR code: an invite or a team link, the company list, Move to another phone, or the inspector\u2019s approval');
+    if (!t) return;
+    const s = String(t).trim(), kind = qrKind(s); LOG.info('qr.any', { kind });
+    if (kind === 'team') { closeSheet(); await handleInvite(s, !!S.team); return; }
+    if (kind === 'approval') { await scanApproval(s); return; }
+    const v = await ask(kind === 'web' ? 'A web address' : 'QR code', s.slice(0, 800), [{ label: 'Close', value: false }, ...(kind === 'web' ? [{ label: 'Open', value: 'open' }] : []), { label: 'Copy', value: 'copy', primary: true }]);
+    if (v === 'open') openExternal(s);
+    else if (v === 'copy') { try { await navigator.clipboard.writeText(s); toast('Copied', 2000); } catch (e) { await promptText('QR code', 'Copy the text:', '', s); } }
+  }
+  /** The inspector's approval QR scanned from Settings: recorded on a completed task (the one open, or picked among them). */
+  async function scanApproval(text) {
+    if (!S.team || !S.team.key) { await ask('An inspector\u2019s approval', 'The on-site approval needs the company list on this phone: join it first (Settings).', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!cryptoOk()) return;
+    const done = allProjects().filter((n) => pmeta(n).completedAt);
+    if (!done.length) { await ask('An inspector\u2019s approval', 'The approval is recorded on a completed task: complete the task first (its completion report), then scan the code again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    const name = done.length === 1 ? done[0] : await pickFrom('Which task is approved?', 'The inspector\u2019s approval QR code is recorded on one completed task and printed on its completion report.', (done.includes(S.project) ? [S.project] : []).concat(done.filter((n) => n !== S.project)).map((n) => [n, `${n}${pmeta(n).approval ? ' (approved: replaces it)' : ''}`]));
+    if (!name) return;
+    await recordApproval(await readApproval(text, name), 'qr', name);
+    try { if (name === S.project) renderAppr(pmeta(name)); } catch (e) { /* not shown */ }
+  }
+  $('setScanQr').addEventListener('click', () => guard(scanAny, 'QR code not read'));
   /** v2.28: the lines of an on-site approval, as printed on the completion report. */
   function apprLines(a) {
     const jobN = a.job === 'acc' ? JOB_NAME.acc : JOB_NAME[a.job] || a.job;
@@ -17982,6 +20855,15 @@
     $('apprHint').textContent = a ? '' : 'The inspector shows the approval QR code (Settings → On-site approval QR); it records their name, company ID no. and contact, with the time and place. A signature on the printed report is still possible.';
   }
   $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
+  /* (beta 7.26, team and QR) the owner: QR codes for the team links: the QR screen of an invite, a Coordinator link or a Field partner link
+     (Administration → Team coordinators, a coordinator's own link in Settings → Team) also copies the link, and shows the code bigger for
+     another phone's camera or G-eSAA's own scanner (Settings → the QR icon at the top). A project itself is far too big for a QR code: it
+     travels by the team mailbox or as a file. */
+  $('qrCopyBtn').addEventListener('click', () => guard(async () => {
+    if (!qrLink) return;
+    try { await navigator.clipboard.writeText(qrLink); toast('Link copied: paste it in Viber, Messenger or email', 3500); } catch (e) { await promptText('The link', 'Copy this link and send it:', '', qrLink); }
+  }, 'Not copied'));
+  $('qrBigBtn').addEventListener('click', () => { const big = !$('qrShow').classList.contains('big'); $('qrShow').classList.toggle('big', big); $('qrBigBtn').setAttribute('aria-pressed', String(big)); $('qrBigBtn').textContent = big ? 'Smaller QR code' : 'Bigger QR code'; });
   /** Send a short text (a join link): the share sheet, else copy it. */
   async function shareText(text, title) {
     if (NATIVE) { try { await nativeCall('Share', 'share', { title, text, dialogTitle: title }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
@@ -17996,7 +20878,8 @@
      as a picture (e.g. a screenshot sent in a chat) can be read from the gallery. */
   let qrStream = null, qrResolve = null, qrTimer = 0, qrDet;
   const scripts = {};
-  const loadScript = (src) => scripts[src] || (scripts[src] = new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); }));
+  // ((beta 7.19, riser detail) the plan builder draws the riser detail with the CEF's isometric model: vendor/cef/20_isokit.js before dxftpl.js (not there: the detail as beta 7.18 drew it))
+  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
   async function qrDetector() {
     if (qrDet !== undefined) return qrDet;
     qrDet = null;
@@ -18099,11 +20982,12 @@
     return { name: s100(j.name), companies, admins, tasks: tasks.slice(0, 500), packs, ...(cseLeads ? { cseLeads } : {}), ...(coops && coops.length ? { coops, ...(j.coopsH ? { coopsH: s100(j.coopsH, 40) } : {}) } : {}),
       ...(j.coopsSame ? { coopsSame: s100(j.coopsSame, 40) } : {}), ...(j.sv ? { sv: s100(j.sv, 20) } : {}), scope: j.scope === 'company' ? 'company' : j.scope === 'all' ? 'all' : '', strict: !!j.strict, you: s100(j.you),
       ...(j.kmzPass ? { kmzPass: s100(j.kmzPass, 100) } : {}), ...(adminUsers ? { adminUsers } : {}), ...(/^[A-Za-z0-9_-]{20,80}$/.test(String(j.dxfSeed || '')) ? { dxfSeed: String(j.dxfSeed) } : {}), // v2.32: the plan template's id
+      ...(/^[A-Za-z0-9_-]{20,80}$/.test(String(j.cefSeed || '')) ? { cefSeed: String(j.cefSeed) } : {}), // ((templates, company CEF template) the CEF template's id, sheet script v2.43.6)
       ...(typeof j.siteRequired === 'boolean' ? { siteRequired: j.siteRequired } : {}), // v2.42.18: the sheet's Settings → Site required
       ...(typeof j.teamOn === 'boolean' ? { teamOn: j.teamOn } : {}), // v2.43 beta 3.2 (QA-17): Team for this company (sheet → CompanyKeys → Team)
       ...(j.perm && typeof j.perm === 'object' && (typeof j.perm.on === 'boolean' || j.perm.on === null) ? { perm: { on: j.perm.on, row: permRowClean(j.perm.row), ...(j.perm.at ? { at: s100(j.perm.at, 30) } : {}) } } : {}), // (beta 7.16, Permissions) this user's row of User permissions (sheet v2.43.5; on null: its switch blank)
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
-        .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120) })) } : {}),
+        .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
       ...(typeof j.permsOn === 'boolean' || (j.permsOn === null && Array.isArray(j.perms)) ? { permsOn: j.permsOn } : {}) }; // (beta 7.16, Permissions) the sheet's Settings → User permissions (null: blank), to the admin phone
   }
   let cloudBusy = null, cloudErr = '';
@@ -18146,12 +21030,15 @@
     }
   }
   /** Reads the online sheet (at most every 10 minutes unless forced). Returns true when this phone has a fresh copy. */
+  /** (beta 7.27, team roles) This phone's user is in their company's team setup (Team on, their email confirmed): what their coordinator sets
+      (features, role) should reach the phone soon, so its reads of the online sheet are kept 1 minute instead of 10. */
+  function tmUserNow() { try { return tmOn() && tmVerified(); } catch (e) { return false; } }
   function cloudSync(force) {
     const src = S.team && S.team.src;
     if (!src || !src.url || !navigator.onLine) return Promise.resolve(false);
     const fresh = S.cloud && S.cloud.src === src.url;
     if (!force && syncMode() === 'manual') return Promise.resolve(!!fresh); // only the Sync button reads the sheet
-    if (!force && fresh && Date.now() - Date.parse(S.cloud.at) < (syncMode() === 'hour' ? 60 : 10) * 60000) return Promise.resolve(true);
+    if (!force && fresh && Date.now() - Date.parse(S.cloud.at) < (syncMode() === 'hour' ? 60 : tmUserNow() ? 1 : 10) * 60000) return Promise.resolve(true); // ((beta 7.27, team roles) a team user: what their coordinator set arrives within a minute)
     if (cloudBusy) return cloudBusy;
     cloudBusy = (async () => {
       try {
@@ -18190,6 +21077,7 @@
         if (moved === 'moved') setTimeout(() => cloudSync(true), 0); // the new list version points to another sheet
         if ((S.syncQ || []).length && (force || syncMode() === 'change')) flushProgress(true);
         try { seedInBackground(); } catch (e) { /* not ready */ } // v2.32: a new plan template from the admin comes by itself
+        try { cefSeedInBackground(); } catch (e) { /* not ready */ } // ((templates, company CEF template) and a new CEF template)
         return true;
       } catch (e) { cloudErr = e.message || String(e); renderCloudInfo(); return false; } finally { cloudBusy = null; }
     })();
@@ -18248,9 +21136,10 @@
      A locked feature is shown with a 🔒 and "Ask your admin to allow <feature>" (not hidden), and its action is refused by every way in: a
      tap, a key, the tutorial's Show me, a click() of the app or of a test (the click gate below), and the functions themselves (the Drawing's
      Edit, Undo and Redo, Edit route; the CEF plan's editor and files; the splicing details; the shares and the team mailbox). An export under
-     way is never left half-made: what was allowed when it started holds until it ends (permHold). Client templates (not in this version
-     yet): permOk('tpl') is the switch their screens and seedText() use when they come. */
-  let permHold = null; // (an export under way: the features as they were when it started)
+     way is never left half-made: what was allowed when it started holds until it ends (permHold). Client templates: (stage 11, templates) no
+     longer a choice of a user (the admin makes and publishes the templates in Administration › Plan templates): not shown, not used; kept in
+     the list and the sheet's tab (PERM_F's gone) so both read as before. */
+  let permHold = null, permHoldAt = 0; // (an export under way: the features as they were when it started) ((beta 7.27, team roles) and when)
   const permMe = () => String((S.user && S.user.email) || '').trim().toLowerCase();
   /** The admin phone, and the admin company's admin users (the admin PIN, or verified by the online sheet's Admin users tab): everything. */
   function permAdmin() { return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
@@ -18265,23 +21154,37 @@
     const sh = permSheetNow(), L = listPerms(); if (!sh && !L) return { on: false, why: 'none', row: null };
     const d = permDecode(L && L.u ? L.u[permMe()] : ''), co = normCo((S.user && S.user.company) || S.keyCompany || ''), lrow = d.c && co && normCo(d.c) !== co ? {} : d.f; // (an entry of another company's user: not theirs)
     const son = sh && typeof sh.on === 'boolean' ? sh.on : null; // (the sheet's Settings → User permissions: Yes, No, or blank: the list's switch)
-    return { on: son != null ? son : !!(L && L.on), why: son != null ? 'sheet' : L ? 'list' : 'none', row: { ...lrow, ...((sh && sh.row) || {}) }, ...(sh && sh.rowAt ? { at: sh.rowAt } : {}) }; // (each feature: the sheet's Yes / No, else the list's, else the default)
+    const on = son != null ? son : !!(L && L.on);
+    if (!on) { const tr = permTeamRow(sh); if (tr) return { on: true, why: 'team', row: tr, ...(sh.rowAt ? { at: sh.rowAt } : {}) }; } // (beta 7.26, team and QR) the switch off: a team user follows their coordinator
+    return { on, why: son != null ? 'sheet' : L ? 'list' : 'none', row: { ...lrow, ...((sh && sh.row) || {}) }, ...(sh && sh.rowAt ? { at: sh.rowAt } : {}) }; // (each feature: the sheet's Yes / No, else the list's, else the default)
+  }
+  /** (beta 7.26, team and QR) The owner (7.25: a coordinator set a field partner to KMZ export only): "not working. the other features still
+      able to access by the field partners": the admin's switch (User permissions) was off, so every phone kept every feature. Now, with the
+      switch off, a user of their company's team (Team on for the company, their email confirmed in Settings → Team, so the Team tab has their
+      row) follows their own row of the online sheet's User permissions tab: what their coordinator set there (the sheet sends it within what
+      the admin allows the company, and the admin's own override of that user as the admin set it); a feature nobody set stays allowed.
+      Everyone else, and a team user with no row: every feature, as before; the admin's list (Administration → User permissions) only with the
+      switch on, as before. The sheet (v2.43.8) sends a user's row whatever the switch: no change to it. Returns that row, or null. */
+  function permTeamRow(sh) {
+    if (!sh || !sh.row || !Object.keys(sh.row).length) return null;
+    try { if (!tmOn()) return null; const t = tmSnap(); return t && t.me ? { ...sh.row } : null; } catch (e) { return null; } // (before the team part of the app has run: as before)
   }
   /** Whether this user may use the feature k now. */
   function permOk(k) {
     const f = PERM_F.find((x) => x.k === k); if (!f || f.always) return true;
+    if (permHold && Date.now() - permHoldAt > 180000) { LOG.warn('perm.hold.old', { s: Math.round((Date.now() - permHoldAt) / 1000) }); permHold = null; } // ((beta 7.27, team roles) an export whose task never ended no longer keeps the features of 3 minutes ago: the owner turned Drawing editing on and the partner's phone kept it off)
     if (permHold && typeof permHold[k] === 'boolean') return permHold[k];
     const st = permState(); if (!st.on) return true;
-    return st.row && typeof st.row[k] === 'boolean' ? st.row[k] : !!f.on;
+    return st.row && typeof st.row[k] === 'boolean' ? st.row[k] : st.why === 'team' ? true : !!f.on; // ((beta 7.26, team and QR) a team user's feature nobody set: allowed, the switch being off)
   }
   const permName = (k) => (PERM_F.find((x) => x.k === k) || { n: k }).n;
-  const permAsk = (k) => `Ask your admin to allow ${permName(k)}`;
+  const permAsk = (k) => `Ask your ${permState().why === 'team' ? 'coordinator' : 'admin'} to allow ${permName(k)}`; // ((beta 7.26, team and QR) set by the coordinator: ask them)
   /** Said when a locked feature is asked for (how: what asked, for the log). */
   function permSay(k, how) { toast(permAsk(k), 4500); LOG.info('perm.refused', { k, how: String(how || '').slice(0, 40), why: permState().why }); }
   /** true when the user may use k; else said, and false. */
   function permGate(k, how) { if (permOk(k)) return true; permSay(k, how); return false; }
   /** An export starts: what is allowed now holds until done() (several at once: the first keeps it). */
-  function permFreeze() { if (permHold) return () => {}; const snap = {}; PERM_F.forEach((f) => { snap[f.k] = permOk(f.k); }); permHold = snap; return () => { if (permHold === snap) permHold = null; }; }
+  function permFreeze() { if (permHold) return () => {}; const snap = {}; PERM_F.forEach((f) => { snap[f.k] = permOk(f.k); }); permHold = snap; permHoldAt = Date.now(); return () => { if (permHold === snap) permHold = null; }; }
   /** The buttons of a feature, by id: the export rows' own buttons (also the tiles and Several at once, which press them), the shares,
       the Drawing's Edit and Export plan, Invite a coworker. */
   const PERM_IDS = { doKmz: 'kmz', doAccKmz: 'kmz', xShare: 'kmz', sendPat: 'kmz', bulkShareBtn: 'kmz', bsGo: 'kmz', bkShare: 'kmz', bkMany: 'kmz', bkMbx: 'kmz', ppShareMany: 'kmz',
@@ -18311,8 +21214,8 @@
   /** Settings → Account: what this user may do (when permissions apply to them). */
   function renderPermMe() {
     const el = $('permMe'); if (!el) return; const st = permState(); el.hidden = !st.on; if (!st.on) return;
-    const no = PERM_F.filter((f) => !permOk(f.k)).map((f) => f.n);
-    el.textContent = `Your features: ${PERM_F.filter((f) => permOk(f.k)).map((f) => f.n).join(', ')}.${no.length ? ` 🔒 ${no.join(', ')}: ask your admin.` : ''}`;
+    const no = PERM_F.filter((f) => !f.gone && !permOk(f.k)).map((f) => f.n); // ((stage 11, templates) not Client templates)
+    el.textContent = `Your features: ${PERM_F.filter((f) => !f.gone && permOk(f.k)).map((f) => f.n).join(', ')}.${no.length ? ` 🔒 ${no.join(', ')}: ask your ${st.why === 'team' ? 'coordinator' : 'admin'}.` : ''}`; // ((beta 7.26, team and QR) set by the coordinator)
   }
   /** The export rows of a locked feature: 🔒 and what to do, under their name (a row is shown only when picked: its tile is locked). */
   function permRows() {
@@ -18331,6 +21234,7 @@
       if (!$('export').hidden) xTilesRender();
       if (!permOk('edit')) { if (drw && drw.mode === 'edit' && $('drawTxtBox').hidden) drwModeSet('view', 'perm'); if (drwEd) drwEditSet(false); }
       try { if (!$('projects').hidden) renderProjects(); } catch (e) { /* not open */ }
+      try { renderStyle(); } catch (e) { LOG.warn('perm.tpl', errInfo(e)); } // ((templates, permissions) Plan style › Template: the company template only, or the client templates again)
     } catch (e) { LOG.warn('perm.ui', errInfo(e)); }
   }
   let permSig = '';
@@ -18359,7 +21263,7 @@
     if (L && L.u) Object.entries(L.u).forEach(([e, v]) => { const d = permDecode(v); f0[e] = d.f; users.set(e, { c: d.c, f: permFull(d.f) }); });
     if (rows) {
       const seen = new Set(rows.map((r) => r.e)); [...users.keys()].forEach((e) => { if (!seen.has(e)) chg.add(e); });
-      rows.forEach((r) => users.set(r.e, { c: r.c || (users.get(r.e) || {}).c || '', f: permFull({ ...(f0[r.e] || {}), ...r.f }), n: r.n || '', at: r.at || '' }));
+      rows.forEach((r) => users.set(r.e, { c: r.c || (users.get(r.e) || {}).c || '', f: permFull({ ...(f0[r.e] || {}), ...r.f }), n: r.n || '', at: r.at || '', b: r.b || '' })); // ((beta 7.24, team setup) b: who set it)
     }
     const son = C && typeof C.permsOn === 'boolean' ? C.permsOn : C && C.perm && typeof C.perm.on === 'boolean' ? C.perm.on : null, on = son != null ? son : !!(L && L.on); // (the sheet's switch blank: the list's)
     return { on, on0: on, sheetOn: son, sheet: !!rows, users, chg, q: '', more: 0, touched: false };
@@ -18369,9 +21273,9 @@
     const e = (x) => C.xmlEsc(String(x == null ? '' : x)), q = D.q.trim().toLowerCase(), all = [...D.users.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const L = q ? all.filter(([m, u]) => `${m} ${u.c || ''}`.toLowerCase().includes(q)) : all, show = L.slice(0, 40 + D.more);
     $('admPermOn').checked = !!D.on; $('admPermQ').hidden = all.length < 8;
-    box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : ''].filter(Boolean).join(' · '))}</small>`
+    box.innerHTML = show.map(([m, u]) => `<div class="permu${D.on ? '' : ' off'}" role="listitem" data-e="${e(m)}"><div class="permh"><b>${e(m)}</b><small>${e([u.c, D.chg.has(m) ? 'changed here' : u.b && u.b !== 'admin' ? `set by the coordinator ${u.b}` : ''].filter(Boolean).join(' · '))}</small>`
       + `<button type="button" class="permx" data-pa="del" aria-label="${e(`Remove ${m}: back to what a user not listed has`)}" title="Remove: back to what a user not listed has">×</button></div>`
-      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
+      + `<div class="permf" role="group" aria-label="${e(`What ${m} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-pf="${x.k}" aria-pressed="${!!u.f[x.k]}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`).join('')
       + (L.length > show.length ? `<button type="button" class="btn sm" data-pa="more">Show ${Math.min(40, L.length - show.length)} more of ${L.length - show.length}</button>` : '')
       + (!all.length ? '<p class="hint" style="margin:0">No user listed yet: every user has what a user not listed has. Add one by their email (as in their Your details).</p>' : q && !L.length ? '<p class="hint" style="margin:0">No user matches the search.</p>' : '');
     const n = D.chg.size, viaSheet = !!(S.team && S.team.src && S.onlineAdminKey);
@@ -18691,7 +21595,7 @@
       npFile = null; npSite = null; await closeAll(); fitProject(); return;
     }
     S.projects.push(name);
-    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm };
+    S.meta[name] = k === 'survey' ? { mode: 'survey', purpose, ...sm } : { mode: 'acceptance', stage: k, ...sm }; // ((stage 11, templates) projects no longer choose a template)
     if (k === 'survey') projKey(name); // v2.42.6: the credits' project key, with the project from the start (it travels with shares and backups)
     S.project = name; persist(); renderPoles(); queueProgress(name, ['surveyStart']); // the survey start date goes to the online sheet
     npFile = null; npSite = null; await closeAll();
@@ -19078,9 +21982,10 @@
     $('admPoleTypes').value = typeLines(polDraft.poleTypes);
     { const L0 = pol(); const was = (k) => { const L = L0.boqLists; return L && Array.isArray(L[k]) && L[k].length ? L[k] : k === 'owner' ? [...BOQ_OPT.owner, ...(L0.poleOwners || [])] : BOQ_OPT[k]; }; // v2.28: the lists as they are now
       ADM_LISTS.forEach(([id, k]) => { $(id).value = (k === 'details' ? (Array.isArray(L0.detailItems) && L0.detailItems.length ? L0.detailItems : POLE_DETAIL_ITEMS) : was(k)).join('\n'); }); }
-    $('admPacks').value = packLines(P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
+    $('admPacks').value = packLines(P.packs || []); $('admPacksInfo').textContent = ''; $('admAreaSrc').value = P.areaSrc || ''; $('admDxfSeed').value = P.dxfSeed || ''; $('admCefSeed').value = P.cefSeed || ''; $('admDriveKey').value = P.driveKey || ''; // v2.29, v2.30, v2.35
     $('admUsers').value = (P.adminUsers || []).map((e) => `${e}${(P.adminJobs || {})[e] ? ` ${P.adminJobs[e].map((k) => JOB_NAME[k]).join(', ')}` : ''}`).join('\n'); $('admVendorRec').checked = P.vendorRecords !== false; // v2.28: with the job
-    $('admSiteReq').checked = P.siteRequired === true; $('admUserTpl').checked = P.userTpl === true; // v2.41
+    $('admSiteReq').checked = P.siteRequired === true; // v2.41 ((stage 11, templates) Users may load a plan template file of their own: gone)
+    try { renderAdmTpl(); } catch (e) { LOG.warn('tpl.adm', errInfo(e)); } // (stage 11, templates) Plan templates
     { const sv = sheetSiteReq(); if (sv != null) $('admSiteReq').checked = sv; $('admSiteReq').disabled = sv != null; // v2.42.18: set in the sheet, shown here
       $('admSiteReqNote').textContent = sv != null ? `Set in the online sheet: Settings tab → Site required = ${sv ? 'Yes' : 'No'}. Every phone follows it at its next refresh.` : 'The online sheet has no “Site required” setting yet (its script is older than v2.42.18): this box decides, with the company list.'; }
     renderOrgBox(create);
@@ -19142,7 +22047,7 @@
       if (P.kmzOld && !P.kmzOld.length) delete P.kmzOld; }
     if ($('admVendorRec').checked) delete P.vendorRecords; else P.vendorRecords = false;
     if (!$('admSiteReq').disabled) { if ($('admSiteReq').checked) P.siteRequired = true; else delete P.siteRequired; } // v2.41: a new Survey / PAT must use a site of the online sheet (v2.42.18: unless the sheet sets it)
-    if ($('admUserTpl').checked) P.userTpl = true; else delete P.userTpl; // v2.41: users may load their own plan template file (off: only the admin's)
+    delete P.userTpl; // ((stage 11, templates) v2.41's "users may load their own plan template file" is gone: the next list version leaves it out)
     P.poleTypes = parseTypeLines($('admPoleTypes').value).filter((t) => !BUILTIN_TYPES.some((b) => b.p === t.p));
     { // v2.28: the BOQ lists and pole details, each kept only when it differs from the built-in one
       const lines = (id) => [...new Set($(id).value.split(/\n/).map((x) => x.trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean))].slice(0, 40);
@@ -19158,6 +22063,7 @@
     { const a = $('admAreaSrc').value.trim(); if (/^https:\/\/\S+$/.test(a) && a.length <= 300) P.areaSrc = a; else delete P.areaSrc; } // v2.29
     { const k = $('admDriveKey').value.trim(); if (/^[A-Za-z0-9_-]{20,60}$/.test(k)) P.driveKey = k; else delete P.driveKey; } // v2.35
     { const a = $('admDxfSeed').value.trim(); if (driveId(a) && a.length <= 300) P.dxfSeed = a; else delete P.dxfSeed; } // v2.30: the plan template (DXF seed) on Google Drive
+    { const a = $('admCefSeed').value.trim(); if (driveId(a) && a.length <= 300) P.cefSeed = a; else delete P.cefSeed; } // ((templates, company CEF template) the CEF template on Google Drive)
     if (!P.poleTypes.length) delete P.poleTypes;
     const types = form.types.length ? form.types : D.types;
     P.inspTypes = (P.inspTypes || []).filter((x) => types.includes(x)); if (!P.inspTypes.length) P.inspTypes = [types[0]];
@@ -19292,7 +22198,7 @@
     if (!url || !S.onlineAdminKey || !S.team) return;
     try {
       const list = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k });
-      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setList', list, id: S.team.id, rev: S.team.rev, ...(listKeyEnc() && keApart(S.team) ? { ke: listKeyEnc() } : {}), /* v2.42.5 */ dxfSeed: driveId(pol().dxfSeed || '') || '' }) }); // v2.32: and its plan template
+      const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, action: 'setList', list, id: S.team.id, rev: S.team.rev, ...(listKeyEnc() && keApart(S.team) ? { ke: listKeyEnc() } : {}), /* v2.42.5 */ dxfSeed: driveId(pol().dxfSeed || '') || '', cefSeed: driveId(pol().cefSeed || '') || '' }) }); // v2.32: and its plan template; ((templates, company CEF template) and its CEF template: sheet script v2.43.6)
       if (!j || !j.ok) throw new Error(j && j.error === 'action' ? 'update the Apps Script in the sheet (v2.9) so phones get the list from it' : j && j.error === 'same version' ? `another admin phone already saved version ${S.team.rev} with other changes: update this phone's list (Settings → Update list), then save your change again` : (j && j.error) || 'no answer'); // v2.42.4: same version
       LOG.info('sheet.list', { rev: S.team.rev }); S.sheetListAt = { url, id: S.team.id, rev: S.team.rev }; persist();
     } catch (e) { LOG.warn('sheet.list.fail', errInfo(e)); toast(`The list was not sent to the online sheet: ${e.message || e}. Phones still get it from the join link or QR code.`, 7000); }
@@ -19354,7 +22260,8 @@
       return null;
     }
     LOG.info('link.short', { kind });
-    return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [] };
+    return { url, fp, list: typeof j.list === 'string' ? j.list : '', mv: mvK ? j.mv : '', any: !!j.any, cos: Array.isArray(j.cos) ? j.cos.map((c) => s100(c)).filter(Boolean).slice(0, 50) : [],
+      ...(j.role === 'coord' || j.role === 'fp' ? { role: j.role, tc: s100(j.tc, 120).toLowerCase(), tcName: s100(j.tcName, 80) } : {}) }; // (beta 7.24, team setup) a Coordinator or Field partner link (sheet v2.43.8)
   }
   /** A newer version of this phone's list, read from the sheet, is taken when it is signed with the admin PIN. */
   async function applySheetList(text) {
@@ -20212,11 +23119,14 @@
   const TM_WHY = { off: 'Team is not switched on for your company in the online sheet (ask your admin)',
     codes: 'your company has used today’s email codes for teams: try again tomorrow, or ask your admin', mailday: 'today’s emails of the online sheet are kept for the admin codes: try again tomorrow',
     key: 'the online sheet did not accept this: it needs the v2.43 sheet script (in G-eSAA Beta, set the beta address in Settings)', tok: 'confirm your email again (Settings → Team)', role: 'only a coordinator can do this', action: 'the online sheet has an older script (it needs v2.43)', email: 'that email is not valid', wait: 'too many codes: wait 10 minutes, then send a new one', mail: 'the online sheet could not send email today', expired: 'the code expired: send a new one', code: 'wrong code', coordinator: 'that person is not a coordinator of your company', url: 'that is not a mailbox web app address', member: 'that person is not in your team', link: 'that request is no longer open (ask to join again)', self: 'you cannot join your own team', busy: 'the online sheet is busy: try again', server: 'the online sheet had a problem: try again', mailbox: 'set up the mailbox first', 'team key': 'the mailbox key was not accepted' };
-  const TM_WHY_ACT = { teamApprove: { self: 'that is you', link: 'that person is not asking to be a coordinator (or is not in your company)' } }; // (beta 4.4) the same answer means another thing for an approval
+  const TM_V9 = 'your company\u2019s online sheet has an older script: making a teammate a coordinator needs its v2.43.9 (ask your admin to install it)'; // (beta 7.27, team roles)
+  const TM_WHY_ACT = { teamApprove: { self: 'that is you', link: 'that person is not asking to be a coordinator (or is not in your company)' }, // (beta 4.4) the same answer means another thing for an approval
+    teamPermSet: { self: 'your own features are set by your admin', link: 'that person is not a user of your company', locked: 'your admin set this person\u2019s features: ask your admin to change them', cap: 'your admin does not allow your company that feature', action: 'the online sheet has an older script (it needs v2.43.8)' }, // (beta 7.24, team setup)
+    teamPromote: { key: TM_V9, action: TM_V9, member: 'that person is no longer in your team', self: 'that is you', link: 'that person is not in your team' } }; // (beta 7.27, team roles)
   async function tmPost(action, body) {
     if (!sheetUrl()) throw new Error('no online sheet: join your company first');
     const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 2, ...(body || {}) }) }); // (beta 3.3: tv 2: coordinator approval)
+      body: JSON.stringify({ action, ckey: S.companyKey || '', email: tmEmail(), tok: tmVerified() ? S.teamMe.tok : '', tv: 3, ...(body || {}) }) }); // (beta 3.3: tv 2: coordinator approval; (beta 7.24, team setup) tv 3: the links, the first user, the coordinator's features)
     if (!j || !j.ok) {
       const code = j && j.error;
       if (code === 'tok') { S.teamMe = null; persist(); }
@@ -20225,16 +23135,156 @@
     }
     return j;
   }
+  /* ================= (beta 7.24, team setup) the links' roles, the coordinator's features =================
+     The owner: "can you make team mailbox setup more simple?": "the app can generate a link for field partner different from the coordinator
+     ... First company user will be the company Coordinator", and "allow coordinator to act as the admin of their team, giving them
+     access/permission to features as deem needed". The online sheet (script v2.43.8) does the checks. The email is confirmed with the emailed
+     code, as before (stage 18: Sign in with Google taken out again; the owner: "revert back to use code.. the googlesheet owner does not allow
+     console.cloud.google.com option"). */
+  /** What the confirmation sends: the name and regions (the first user's row), and the link's role when this phone joined with one. */
+  const joinBody = () => { const J = S.joinRole, b = { name: (S.user && S.user.name) || '', regions: myRegions().join(',') }; return J && J.code ? { ...b, inv: J.code, role: J.role === 'fp' ? 'Field Partner' : J.pick || 'Coordinator' } : b; };
+  const joinRoleNote = () => { const J = S.joinRole; return !J ? '' : J.role === 'fp' ? ` You join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}.` : ` You join as ${J.pick === 'Field Partner' ? 'a field partner' : 'a coordinator'} (your coordinator link).`; };
+  /** After the confirmation: the role the sheet set (the link's, or the first user's Coordinator) is said; the link's role is used once. */
+  function joinDone(j) {
+    const me = j && j.me;
+    if (S.joinRole) { LOG.info('team.join.role', { role: S.joinRole.role, pick: S.joinRole.pick || '', got: (me && me.role) || '' }); S.joinRole = null; }
+    if (me && me.role === 'Coordinator' && !me.ask) setTimeout(() => toast('You are a coordinator of your company.', 4500), 700);
+    else if (me && me.role === 'Field Partner') setTimeout(() => toast('You are a field partner.', 3500), 700);
+  }
+  /** Settings → Team, a coordinator: their company's users, a chip per feature (dark green: allowed), within what the admin allows the
+      company (Administration → Team coordinators); a row the admin set is shown, not changed. Written to the online sheet at once (its User
+      permissions tab, Set by: this coordinator); each phone follows at its next sync. (beta 7.26, team and QR) the owner: "can you make the
+      App feature as an icon inside the field partner details along side the REMOVE button": a field partner in the team has a features icon
+      in their row (My field partners) that opens their chips under it; My team's features lists the company's other users (none: hidden).
+      With the admin's switch off, the chips show what each person really has (a feature nobody set: allowed) and what is set applies. */
+  const tmFeatOpen = new Set(); // (the field partners whose chips are open under their row)
+  const tmPermsNow = () => { const t = tmSnap(), P = t && t.perms; return P && tmVerified() && tmRole() === 'Coordinator' ? P : null; };
+  const tmPermOn = (P) => (P.on != null ? P.on : !!(listPerms() && listPerms().on)); // (the admin's switch: the sheet's, else the list's)
+  /** What the coordinator reads above the chips. */
+  function tmPermInfo(P) {
+    const capNo = PERM_SET.filter((x) => !x.gone && P.cap[x.k] === false).map((x) => x.n);
+    return `${tmPermOn(P) ? 'Each phone follows what you set here at its next sync (Sync, or opening the app).' : 'Each phone of your team follows what you set here at its next sync (Sync, or opening the app). A feature nobody set stays allowed; people of your company who are not in Team keep every feature until your admin turns User permissions on.'}`
+      + `${capNo.length ? ` Your admin does not allow your company: ${capNo.join(', ')}.` : ''} Survey is always allowed.`;
+  }
+  /** A user's chips (u: an entry of the team answer's perms.users). A feature not set shows what the user has now. */
+  function tmPermChips(u, P) {
+    const e = tmEsc, on = tmPermOn(P), who = u.n || u.e, st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true);
+    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
+      return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div>`;
+  }
+  const tmPermUser = (email) => { const P = tmPermsNow(); return P ? P.users.find((x) => x.e === String(email || '').toLowerCase()) || null : null; };
+  /** A field partner's row (in the team): the features icon beside Remove ('' without the sheet's perms, v2.43.8). */
+  function tmFeatBtn(m) {
+    const u = tmPermUser(m.email); if (!u) return '';
+    const open = tmFeatOpen.has(u.e), who = m.name || m.email;
+    return `<button class="iconbtn tmfeat" type="button" data-feat="${tmEsc(u.e)}" aria-expanded="${open}" aria-label="${tmEsc(`Features of ${who}`)}" title="${tmEsc(`Features of ${who}`)}"><svg aria-hidden="true"><use href="#i-feat"/></svg></button>`;
+  }
+  /** Their chips under the row, when opened. */
+  function tmFeatPanel(m) {
+    const P = tmPermsNow(), u = tmPermUser(m.email); if (!P || !u || !tmFeatOpen.has(u.e)) return '';
+    return `<div class="tmfeatbox" data-e="${tmEsc(u.e)}">${tmPermChips(u, P)}<p class="hint">${tmEsc(u.locked ? 'Set by your admin: ask your admin to change it.' : tmPermInfo(P))}</p></div>`;
+  }
+  function renderTmPerms() {
+    const t = tmSnap(), P = tmPermsNow(), box = $('tmPermBox');
+    const me = tmEmail(), inTeam = new Set(((t && t.members) || []).filter((m) => m.status === 'in').map((m) => String(m.email).toLowerCase()));
+    const L = P ? P.users.filter((u) => u.e !== me && !inTeam.has(u.e)) : [];
+    box.hidden = !L.length; if (!L.length) return;
+    const e = tmEsc;
+    $('tmPermInfo').textContent = tmPermInfo(P);
+    $('tmPermList').innerHTML = L.map((u) => `<div class="permu" role="listitem" data-e="${e(u.e)}"><div class="permh"><b>${e(u.n || u.e)}</b><small>${e([u.role, u.n ? u.e : '', u.locked ? 'set by your admin' : u.by && u.by !== me ? `set by ${u.by}` : ''].filter(Boolean).join(' · '))}</small></div>${tmPermChips(u, P)}</div>`).join('');
+  }
+  /** A chip tapped (My team's features, or a field partner's panel): the user's whole row written (what the chips show), this one turned. */
+  function tmPermTap(ev) {
+    const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return false;
+    const card = b.closest('[data-e]'), P = tmPermsNow(), u = card && tmPermUser(card.dataset.e); if (!u || !P) return true;
+    const on = tmPermOn(P), f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
+    f[b.dataset.tpf] = !f[b.dataset.tpf];
+    tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf], switch: on }); });
+    return true;
+  }
+  $('tmPermList').addEventListener('click', tmPermTap);
+  $('tmMemList').addEventListener('click', (ev) => { // (beta 7.26, team and QR) a field partner's features: the icon opens or closes their chips
+    if (tmPermTap(ev)) return;
+    const b = ev.target.closest('[data-feat]'); if (!b) return;
+    const k = b.dataset.feat; if (tmFeatOpen.has(k)) tmFeatOpen.delete(k); else tmFeatOpen.add(k);
+    renderTeam();
+    const nb = $('tmMemList').querySelector(`[data-feat="${CSS.escape(k)}"]`); if (nb) nb.focus({ preventScroll: true });
+  });
+  /* ================= (beta 7.27, team roles) =================
+     The owner (2 Dec, two phones on beta 7.26): "It works but the field operator can change its role. it should not be.. Allow the
+     coordinator to be the only one to change its teammates role from field to coordinator. allow refresh under team or a refresh on the
+     upper right button to do this as well. Issue: Updating the field partner to access drawing as well does not work.. under field partner
+     role: add if what it can access on the features."
+     - A field partner in a coordinator's team: My role shown, not changed (their coordinator sets it).
+     - My field partners: Make coordinator (asked first): the teammate a coordinator of the company at once, with their own team (sheet script
+       v2.43.9, teamPromote; with an older script: said, nothing done).
+     - The Team screen's header: a refresh icon (the same as Refresh: the sheet read, the team, roles and features).
+     - Drawing editing turned on that did not reach the partner: the phone kept its last read of the sheet for 10 minutes (opening the app,
+       Settings, Projects) and only Settings → Team → Refresh read it again; and an export whose task never ended could keep the features of
+       its start. Now a team user's phone reads again after a minute (and when it comes back to the front), the Team screen reads when opened,
+       and an export's hold ends after 3 minutes. No feature needs another (the Drawing opens with any; its Edit needs Drawing editing, its
+       Export plan Plan drawing), and Your features says so.
+     - A field partner's Settings → Team: Your features (each feature allowed or not, and who set it). */
+  /** Whether version a ("2.43.8") is older than b. */
+  const verLess = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q; } return false; };
+  /** The team this field partner is in (an approved coordinator's, status in), or null (not a field partner, or not in a team). */
+  function tmFpIn() {
+    if (!tmVerified() || tmRole() !== 'Field Partner') return null;
+    const t = tmSnap(); return ((t && t.myTeams) || []).find((x) => x.status === 'in' && x.approved) || null;
+  }
+  /** A field partner's Settings → Team → Your features: each feature, allowed or not, and where it is set. */
+  function renderMyFeat() {
+    const box = $('tmMyFeat'); if (!box) return;
+    const show = tmVerified() && tmRole() === 'Field Partner'; box.hidden = !show; if (!show) return;
+    const st = permState(), row = (st && st.row) || {}, e = tmEsc;
+    const who = st.why === 'team' ? 'your coordinator' : st.why === 'sheet' ? 'your coordinator or your admin (the online sheet)' : st.why === 'list' ? 'your admin' : '';
+    const noTpl = !(S.dxfSeed || tplTestFor('geo'));
+    $('tmMyFeatInfo').textContent = !st.on ? 'Every feature is allowed: nobody has limited yours.' : `Set by ${who}. A change reaches this phone at its next sync (Sync, opening the app, or Refresh here).`;
+    $('tmMyFeatList').innerHTML = PERM_F.filter((f) => !f.gone).map((f) => {
+      const ok = permOk(f.k), set = typeof row[f.k] === 'boolean';
+      const note = f.always ? 'always' : !st.on ? 'allowed' : set ? (ok ? 'allowed' : 'not allowed') : ok ? 'allowed (not set)' : 'not allowed (not set)';
+      const extra = f.k === 'edit' && ok && noTpl ? ' · the Drawing’s Edit needs the company plan template on this phone (it comes by itself once your admin publishes it; Sync)' : f.k === 'edit' && ok ? ' · Edit on the Drawing' : f.k === 'plan' && ok ? ' · the plan’s files (Export plan on the Drawing)' : '';
+      return `<div class="tmrow myfeat${ok ? '' : ' no'}" role="listitem"><span class="t"><b>${ok ? '✓' : '🔒'} ${e(f.n)}</b><small>${e(note + extra)}</small></span></div>`;
+    }).join('');
+  }
+  /** Settings → Team → My field partners → Make coordinator (an approved coordinator): asked first; sheet script v2.43.9. */
+  $('tmMemList').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-promote]'); if (!b) return;
+    const m = (((tmSnap() || {}).members) || []).find((x) => x.email === b.dataset.promote), who = (m && m.name) || b.dataset.promote;
+    guard(async () => {
+      const sv = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '', old = /^\d+(\.\d+)*$/.test(sv) && verLess(sv, '2.43.9'); // (the script's version, as the sheet says it at each read)
+      if (old) { await ask('The online sheet needs an update', `Your company’s online sheet runs script v${sv}. Making a teammate a coordinator needs v2.43.9: ask your admin to install it (README: Team roles). Nothing was changed.`, [{ label: 'OK', value: true, primary: true }]); LOG.info('team.promote.old', { sv }); return; }
+      if (!(await ask(`Make ${who} a coordinator?`, `${who} becomes a coordinator of ${S.keyCompany || 'your company'} at once, with their own team, and leaves yours. Their phone follows at its next sync. Your admin can change it back.`, [{ label: 'Cancel', value: false }, { label: 'Make coordinator', value: true, primary: true }]))) return;
+      await tmDo('Saving…', async () => { await tmPost('teamPromote', { who: b.dataset.promote }); LOG.info('team.promote', {}); toast(`${who} is a coordinator now.`, 4000); });
+    }, 'Not changed');
+  });
+  /** The Team screen's header: the refresh icon does what its Refresh button does. */
+  $('tmRefreshTop').addEventListener('click', () => $('tmRefresh').click());
+  /** A team user's phone coming back to the front: the sheet read again when it is more than a minute old (its features, its role). */
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine !== false && tmUserNow()) Promise.resolve(cloudSync(false)).catch(() => {}); });
+  /** A coordinator's own Field partner link: who joins with it is a field partner in this coordinator's team at once (sheet v2.43.8). */
+  $('tmInviteFp').addEventListener('click', () => guard(async () => {
+    if (!tmVerified() || tmRole() !== 'Coordinator' || !sheetUrl()) return;
+    if (navigator.onLine === false) { toast('No internet: try again with signal.'); return; }
+    qrBegin(`Field partner link · ${S.keyCompany || ''}`);
+    let j = null;
+    try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'makeInvite', ckey: S.companyKey || '', by: tmEmail(), role: 'fp', email: tmEmail(), tok: S.teamMe.tok }) }); } catch (e) { j = { error: e.message || String(e) }; }
+    if (!j || !j.ok || !/^[A-Za-z0-9]{8,24}$/.test(String(j.code || ''))) { qrEnd(); throw new Error(j && j.error === 'role' ? 'only an approved coordinator can make it' : (j && j.error) || 'no answer from the online sheet'); }
+    LOG.info('team.link.fp', { role: j.role || '' });
+    await showTeamQr(undefined, [S.keyCompany], j.code, '', null, j.inv === 1, j.role === 'fp' ? 'fp' : '', true);
+  }, 'No link made'));
   /** The team as the online sheet has it for this phone, and the company's mailbox when this phone may use it. */
   async function tmLoad() {
     if (!tmOn() || navigator.onLine === false) return null;
     const j = await tmPost('team', {});
-    S.teamSnap = { me: j.me || null, coordinators: j.coordinators || [], myTeams: j.myTeams || [], members: j.members || [], asking: j.asking || [], mailboxSet: !!j.mailboxSet, scriptLink: j.scriptLink || '', src: sheetUrl(), e: tmEmail(), at: new Date().toISOString() };
+    S.teamSnap = { me: j.me || null, coordinators: j.coordinators || [], myTeams: j.myTeams || [], members: j.members || [], asking: j.asking || [], mailboxSet: !!j.mailboxSet, scriptLink: j.scriptLink || '', src: sheetUrl(), e: tmEmail(), at: new Date().toISOString(),
+      ...(j.main ? { main: s100(j.main, 120) } : {}), ...(j.perms && Array.isArray(j.perms.users) ? { perms: { on: typeof j.perms.on === 'boolean' ? j.perms.on : null, cap: permRowClean(j.perms.cap) || {}, users: j.perms.users.slice(0, 300).map((u) => ({ e: s100(u.e, 120).toLowerCase(), n: s100(u.n, 80), role: s100(u.role, 20), f: permRowClean(u.f) || {}, by: s100(u.by, 120), locked: !!u.locked })).filter((u) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(u.e)) } } : {}) }; // (beta 7.24, team setup) the main coordinator; a coordinator's company users and their features
     if (j.verified === false && S.teamMe) S.teamMe = null; // the sheet no longer knows this phone's confirmation
     const m = j.mailbox;
     if (m && m.url && m.key) S.mbx = { url: m.url, key: m.key, account: m.account || '', setBy: m.setBy || '', checked: (S.mbx && S.mbx.url === m.url && S.mbx.checked) || m.checked || '', src: sheetUrl() };
     else if (S.mbx && S.mbx.src === sheetUrl()) S.mbx = null; // out of the team, or the mailbox was removed: no address or key kept
     persist(); LOG.info('team.load', { role: (j.me && j.me.role) || '', mbx: !!S.mbx, verified: !!j.verified });
+    permAfter(); // ((beta 7.26, team and QR) a team user follows their coordinator with the admin's switch off: the locks shown anew)
     return S.teamSnap;
   }
   function renderTeamRow() { // Settings → Team (and beta 3.4: Settings → Field work → Team Mailbox)
@@ -20252,6 +23302,7 @@
         sub = `Field Partner · ${ins.length ? ins.map((x) => `${x.name || x.coordinator}’s team`).join(', ') : 'not in a team yet'}`;
       } else sub = 'Work on my own';
     }
+    if (!tmVerified() && S.joinRole) sub = `Confirm your email to join as ${S.joinRole.role === 'fp' || S.joinRole.pick === 'Field Partner' ? 'a field partner' : 'a coordinator'}`; // (beta 7.24, team setup) the link's role, set at the confirmation
     $('teamSub').textContent = sub;
   }
   function renderTeam() {
@@ -20260,11 +23311,14 @@
     $('tmMailState').textContent = !em ? 'No email in Your details yet' : ver ? `Confirmed: ${em}` : em;
     $('tmCodeRow').hidden = ver || !em; $('tmVerifyRow').hidden = ver || !em || !tmCodeSent;
     $('tmSend').textContent = tmCodeSent ? 'Send a new code' : 'Send me a code';
-    $('tmMailInfo').textContent = ver ? 'Projects for you are sent to this email.' : !em ? 'Add your email in Your details first (Settings → your name).' : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.` : 'Projects are sent to this email, so it is confirmed once with a code.';
+    $('tmMailInfo').textContent = ver ? 'Projects for you are sent to this email.' : !em ? 'Add your email in Your details first (Settings → your name).' : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.${joinRoleNote()}` : `Projects are sent to this email, so it is confirmed once with a code.${joinRoleNote()}`; // ((beta 7.24, team setup) + the link's role)
     const ask = (t && t.me && t.me.ask) || ''; // beta 3.3 (QA-08): Coordinator asked for (waiting for approval) or declined
-    $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; });
-    $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
+    const fpIn = tmFpIn(); // (beta 7.27, team roles) a field partner in a coordinator's team: their coordinator sets the role
+    $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; if (fpIn) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }); // ((beta 7.27) shown, not changed: a tap says who sets it)
+    $('tmRole').classList.toggle('locked', !!fpIn);
+    $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : fpIn ? `Your coordinator sets your role: you are a field partner in ${fpIn.name || fpIn.coordinator}\u2019s team. Only your coordinator can make you a coordinator.` : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
       : ask === 'declined' ? 'Your request to be a coordinator was declined. Ask your admin, or pick another role.' : role === 'Coordinator' ? 'You make projects and send them to your field partners, and accept their surveys.' : role === 'Field Partner' ? 'You get projects from your coordinators and send your surveys back to them.' : 'You make and share your own projects, as before.';
+    renderMyFeat(); // (beta 7.27, team roles) a field partner: Your features
     $('tmFp').hidden = !(ver && role === 'Field Partner');
     if (!$('tmFp').hidden) {
       const mine = {}; ((t && t.myTeams) || []).forEach((x) => { mine[x.coordinator] = x.status; });
@@ -20272,11 +23326,12 @@
       $('tmCoList').innerHTML = list.length ? list.map((c) => { const st = mine[c.email] || ''; return `<div class="tmrow"><span class="t"><b>${tmEsc(c.name || c.email)}</b><small>${tmEsc([c.regions, c.email].filter(Boolean).join(' · '))}</small></span><span class="b">${st ? `<span class="tmst">${TM_ST[st] || tmEsc(st)}</span>` : ''}${st === 'in' || st === 'asked' ? `<button class="btn sm" type="button" data-leave="${tmEsc(c.email)}">${st === 'asked' ? 'Cancel' : 'Leave'}</button>` : `<button class="btn sm primary" type="button" data-join="${tmEsc(c.email)}">Ask to join</button>`}</span></div>`; }).join('') : '<p class="hint" style="padding:8px 10px">No coordinator in your company yet.</p>';
     }
     $('tmCo').hidden = !(ver && role === 'Coordinator');
+    renderTmPerms(); // (beta 7.24, team setup) the coordinator's features of their company's users
     { const A = (ver && role === 'Coordinator' && t && t.asking) || []; $('tmAskBox').hidden = !A.length; // beta 3.3 (QA-08): who asks to be a coordinator
       $('tmAskList').innerHTML = A.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b"><button class="btn sm primary" type="button" data-appr="${tmEsc(m.email)}">Approve</button><button class="btn sm" type="button" data-decl="${tmEsc(m.email)}">Decline</button></span></div>`).join(''); }
     if (!$('tmCo').hidden) {
       const ms = ((t && t.members) || []).filter((m) => m.status === 'asked' || m.status === 'in');
-      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `<span class="tmst">In your team</span><button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
+      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow${m.status === 'in' ? ' in' : ''}"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small>${m.status === 'in' ? '<span class="tmst">In your team</span>' : ''}</span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `${tmFeatBtn(m)}<button class="btn sm" type="button" data-promote="${tmEsc(m.email)}">Make coordinator</button><button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>${m.status === 'in' ? tmFeatPanel(m) : ''}`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
     }
     renderMbxSet();
     $('tmErr').hidden = true;
@@ -20306,7 +23361,7 @@
   }
   $('goTeam').addEventListener('click', () => {
     openSheet('teamSheet'); renderTeam();
-    if (navigator.onLine !== false) tmLoad().then(renderTeam, (e) => { tmFail(e); });
+    if (navigator.onLine !== false) Promise.resolve(cloudSync(false)).catch(() => {}).then(() => tmLoad()).then(renderTeam, (e) => { tmFail(e); }); // ((beta 7.27, team roles) this phone's features read too)
   });
   const openMbxSet = () => { // beta 3.4: Settings → Field work → Team Mailbox
     openSheet('mbxSetSheet'); renderTeam();
@@ -20320,7 +23375,7 @@
     const t = tmSnap();
     if (tmOn() && navigator.onLine !== false && (!t || Date.now() - Date.parse(t.at) > 10 * 60000)) tmLoad().then(renderTeamRow, () => {});
   });
-  $('tmRefresh').addEventListener('click', () => tmDo('Reading your team…', async () => {}));
+  $('tmRefresh').addEventListener('click', () => tmDo('Reading your team…', async () => { await Promise.resolve(cloudSync(true)).catch(() => {}); })); // ((beta 7.26, team and QR) and this phone's features: what a coordinator set reaches it now)
   $('tmSend').addEventListener('click', () => tmDo('Sending the code…', async () => {
     const j = await tmPost('teamCode', {});
     tmCodeSent = true; toast(j.sent === false ? 'The sheet did not send a code: check your email in Your details.' : `Code sent to ${tmEmail()}. Check your email (and spam).`, 5000);
@@ -20328,18 +23383,19 @@
   $('tmVerify').addEventListener('click', () => tmDo('Checking the code…', async () => {
     const code = /** @type {HTMLInputElement} */ ($('tmCode')).value.replace(/\D/g, '');
     if (code.length !== 6) throw new Error('type the 6 digits from the email');
-    try { const j = await tmPost('teamVerify', { code }); S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; tmCodeSent = false; persist(); toast('Email confirmed.'); }
+    try { const j = await tmPost('teamVerify', { code, ...joinBody() }); S.teamMe = { e: tmEmail(), tok: j.tok, src: sheetUrl(), at: new Date().toISOString() }; tmCodeSent = false; joinDone(j); persist(); toast('Email confirmed.'); } // ((beta 7.24, team setup) + the link's role)
     catch (e) { if (e.code === 'code' && e.left != null) e.message = `wrong code (${e.left} tr${e.left === 1 ? 'y' : 'ies'} left)`; throw e; }
     finally { /** @type {HTMLInputElement} */ ($('tmCode')).value = ''; }
   }));
   $('tmRole').addEventListener('click', (ev) => {
+    const b0 = ev.target.closest('.chip'); if (b0 && tmFpIn()) { toast('Your coordinator sets your role.', 3500); return; } // (beta 7.27, team roles)
     const b = ev.target.closest('.chip'); if (!b || b.disabled) return;
     const want = b.dataset.v, t = tmSnap();
     if (t && t.me && (t.me.ask ? 'Coordinator' : t.me.role) === want) return; // (beta 3.3: a coordinator asked for may go back to another role)
     guard(async () => {
       if (t && t.me && t.me.role === 'Coordinator' && (t.members || []).some((m) => m.status === 'in')
         && !(await ask('Stop being a coordinator?', 'Your field partners stay listed in your team, but you no longer send or accept their work. Another coordinator of your company can take it over.', [{ label: 'Cancel', value: false }, { label: 'Change my role', value: true, primary: true }]))) return;
-      await tmDo('Saving your role…', () => tmPost('teamRole', { name: (S.user && S.user.name) || '', role: want, regions: myRegions().join(',') }));
+      await tmDo('Saving your role…', () => tmPost('teamRole', { name: (S.user && S.user.name) || '', role: want, regions: myRegions().join(','), ...(S.joinRole && S.joinRole.role === 'coord' ? { inv: S.joinRole.code } : {}) })); // ((beta 7.24, team setup) a Coordinator link: approved at once)
     }, 'Role not saved');
   });
   $('tmAskList').addEventListener('click', (ev) => { // beta 3.3 (QA-08): an approved coordinator approves or declines
@@ -20348,19 +23404,62 @@
     else if (d) guard(async () => { if (await ask('Decline?', `${tmNameOf(d.dataset.decl)} will not be a coordinator; your admin can still approve it in the online sheet.`, [{ label: 'Cancel', value: false }, { label: 'Decline', value: true, primary: true }])) await tmDo('Declining…', () => tmPost('teamApprove', { who: d.dataset.decl, approve: false })); }, 'Not declined');
   });
   /* beta 3.3 (QA-08): the admin phone: every company's coordinators (the online sheet's Team tab), Approve or Decline */
-  let admCoords = null;
+  let admCoords = null, admCos = null; // ((beta 7.24, team setup) admCos: each company, sheet v2.43.8)
   async function admTeamCall(body) {
     if (!sheetUrl() || !S.onlineAdminKey) throw new Error('set the online sheet and its Admin key first (above)');
     let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
-    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? 'the online sheet’s script is older than v2.43.2: update it' : (j && j.error) || 'no answer');
+    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
     return j;
   }
   function renderAdmCoords() {
     const L = admCoords || [], st = (c) => (c.approved === 'yes' ? 'Approved' : c.approved === 'no' ? 'Declined' : 'Asking');
     $('admTeamList').innerHTML = !L.length ? '<p class="hint" style="margin:0">No coordinators in the Team tab yet.</p>' : L.slice().sort((a, b) => (a.approved === '' ? 0 : 1) - (b.approved === '' ? 0 : 1) || String(a.company).localeCompare(String(b.company))).map((c) => `<div class="tmrow"><span class="t"><b>${tmEsc(c.name || c.email)}</b><small>${tmEsc([c.company, c.email, c.teamOn ? '' : 'Team off for this company'].filter(Boolean).join(' · '))}</small></span><span class="b"><span class="tmst ${c.approved === 'yes' ? 'in' : c.approved === 'no' ? 'declined' : 'asked'}">${st(c)}</span>${c.approved !== 'yes' ? `<button class="btn sm primary" type="button" data-cset="1" data-co="${tmEsc(c.company)}" data-e="${tmEsc(c.email)}">Approve</button>` : ''}${c.approved !== 'no' ? `<button class="btn sm" type="button" data-cset="0" data-co="${tmEsc(c.company)}" data-e="${tmEsc(c.email)}">${c.approved === 'yes' ? 'Remove' : 'Decline'}</button>` : ''}</span></div>`).join('');
+    renderAdmCos(); // (beta 7.24, team setup)
   }
+  /* (beta 7.24, team setup) Administration → Team coordinators, each company (sheet v2.43.8): its Coordinator link and Field partner link
+     (the owner: "a link from coordinator can select either coordinator or field partner while link for field partner only automatically
+     select field partner"), Replace its coordinator ("Allow the Globe as supper admin, replacing the coordinator as necessary"), and what
+     its coordinators may give their users (a chip per feature: dark green = they may give it). */
+  async function admTeamRead() { const j = await admTeamCall({ action: 'teamCoords', tv: 3 }); admCoords = j.coords || []; admCos = Array.isArray(j.cos) ? j.cos : null; }
+  function renderAdmCos() {
+    const box = $('admTeamCos'); if (!box) return;
+    const L = admCos || [], e = tmEsc;
+    box.hidden = !admCos;
+    box.innerHTML = !L.length ? '<p class="hint" style="margin:0">No vendor company in the CompanyKeys tab yet (run makeCompanyKeys in the sheet).</p>' : L.map((c) => {
+      const coord = c.coord ? ((c.users || []).find((u) => u.email === c.coord) || {}).name || c.coord : '';
+      return `<div class="permu" role="listitem" data-co="${e(c.company)}"><div class="permh"><b>${e(c.company)}</b><small>${e([c.teamOn ? 'Team on' : 'Team off (CompanyKeys → Team)', coord ? `coordinator: ${coord}` : 'no coordinator yet: the first user who confirms their email', `${(c.users || []).length} in the Team tab`].join(' · '))}</small></div>`
+        + `<div class="row wrap"><button class="btn sm" type="button" data-lk="coord">Coordinator link</button><button class="btn sm" type="button" data-lk="fp">Field partner link</button><button class="btn sm" type="button" data-rep="1">${c.coord ? 'Replace the coordinator' : 'Name the coordinator'}</button></div>`
+        + `<div class="permf" role="group" aria-label="${e(`What the coordinators of ${c.company} may give`)}"><small class="capl">Its coordinators may give:</small>${PERM_SET.filter((x) => !x.gone).map((x) => `<button type="button" class="chip small" data-cap="${x.k}" aria-pressed="${(c.cap || {})[x.k] !== false}" title="${e(`${x.n}: ${x.d}`)}">${e(x.n)}</button>`).join('')}</div></div>`;
+    }).join('');
+  }
+  $('admTeamCos').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'), card = b && b.closest('[data-co]'), c = card && (admCos || []).find((x) => x.company === card.dataset.co); if (!c) return;
+    if (b.dataset.lk) guard(async () => { // a Coordinator or Field partner link of this company (an invite the sheet keeps, 14 days)
+      if (!c.teamOn && !(await ask('Team is off', `Team is not switched on for ${c.company} (the sheet's CompanyKeys → Team). Make the link anyway? The role is set once Team is on and the user confirms their email.`, [{ label: 'Cancel', value: false }, { label: 'Make the link', value: true, primary: true }]))) return;
+      qrBegin(`${b.dataset.lk === 'coord' ? 'Coordinator' : 'Field partner'} link · ${c.company}`);
+      const r = await sheetInvite([c.company], b.dataset.lk);
+      if (!r.code) { qrEnd(); await ask('No link made', `The online sheet did not make the link: ${r.why}.`, [{ label: 'OK', value: true, primary: true }]); return; }
+      LOG.info('team.admin.link', { role: b.dataset.lk, kept: r.role || '' });
+      await showTeamQr(undefined, [c.company], r.code, '', null, r.inv, r.role === b.dataset.lk ? b.dataset.lk : '');
+    }, 'No link made');
+    else if (b.dataset.rep) guard(async () => { // the super admin names or replaces the company's coordinator
+      const opts = (c.users || []).filter((u) => u.email !== c.coord).map((u) => [u.email, `${u.name || u.email} · ${u.role}${u.name ? ` · ${u.email}` : ''}`]).concat([['__type', 'Someone else (type their email)…']]);
+      let to = await pickFrom(c.coord ? 'Replace the coordinator' : 'Name the coordinator', `${c.company}: who is its coordinator?${c.coord ? ` ${c.coord} becomes a field partner in the new one's team, and their field partners move to the new one.` : ''} The same as typing the email in the sheet's CompanyKeys → Coordinator.`, opts);
+      if (to == null) return;
+      if (to === '__type') { to = await askPin('The new coordinator', 'Their email, as in their Your details (they confirm it with Google or a code).', { placeholder: 'name@company.com', plain: true }); if (to == null) return; }
+      to = String(to).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) { toast('That is not an email', 3000); return; }
+      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordReplace', company: c.company, from: c.coord || '', to }); await admTeamRead(); } finally { busy(false); }
+      renderAdmCoords(); toast(`${to} is the coordinator of ${c.company}.`, 4000); LOG.info('team.admin.replace', { had: !!c.coord });
+    }, 'Not saved');
+    else if (b.dataset.cap) guard(async () => { // what its coordinators may give: off = No in the company's row of User permissions
+      const k = b.dataset.cap, may = (c.cap || {})[k] !== false;
+      busy('Saving in the online sheet…'); try { const j = await admTeamCall({ action: 'teamCap', company: c.company, f: { [k]: may ? false : null } }); c.cap = j.cap || {}; } finally { busy(false); }
+      renderAdmCos(); LOG.info('team.admin.cap', { k, may: !may });
+    }, 'Not saved');
+  });
   $('admTeamLoad').addEventListener('click', () => guard(async () => {
-    busy('Reading the coordinators…'); try { admCoords = (await admTeamCall({ action: 'teamCoords' })).coords || []; } finally { busy(false); }
+    busy('Reading the coordinators…'); try { const j = await admTeamCall({ action: 'teamCoords', tv: 3 }); admCoords = j.coords || []; admCos = Array.isArray(j.cos) ? j.cos : null; } finally { busy(false); }
     renderAdmCoords(); LOG.info('team.admin.list', { n: admCoords.length, asking: admCoords.filter((c) => c.approved === '').length });
   }, 'Not read'));
   $('admTeamList').addEventListener('click', (ev) => {
@@ -20368,7 +23467,7 @@
     guard(async () => {
       const yes = b.dataset.cset === '1', who = b.dataset.e;
       if (!yes && !(await ask(b.textContent === 'Remove' ? 'Remove this coordinator?' : 'Decline?', `${who} (${b.dataset.co}) ${b.textContent === 'Remove' ? 'stops being a coordinator at the next sync of their phone: no team and no mailbox' : 'will not be a coordinator'}. You can approve again later.`, [{ label: 'Cancel', value: false }, { label: b.textContent, value: true, primary: true }]))) return;
-      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordSet', company: b.dataset.co, email: who, approve: yes }); admCoords = (await admTeamCall({ action: 'teamCoords' })).coords || []; } finally { busy(false); }
+      busy('Saving in the online sheet…'); try { await admTeamCall({ action: 'teamCoordSet', company: b.dataset.co, email: who, approve: yes }); await admTeamRead(); } finally { busy(false); }
       renderAdmCoords(); toast(yes ? `${who} is approved as coordinator.` : `${who} is not a coordinator.`, 4000); LOG.info('team.admin.set', { yes });
     }, 'Not saved');
   });
@@ -20697,8 +23796,8 @@
     const echo = (p) => !!(E && E.p && E.p[p.id] && E.p[p.id] === String(p.updated || p.created || ''));
     const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since && !echo(p)) : all;
     const gone = since ? Object.entries(m.gone || {}).filter(([id, t]) => t > since && !(E && E.g && E.g[id] === t)).length : 0;
-    const route = !!(since && m.linksAt && m.linksAt > since && !(E && E.l && E.l === m.linksAt)), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0;
-    return { all, ch, gone, route, nNew, nph: new Set(ch.flatMap(allPids)).size, cef: since && cefHooks.changed ? cefHooks.changed(name, since) : 0, spl: since && splHooks.changed ? splHooks.changed(name, since) : 0 }; // (v2.44: + the CEF plans saved since; beta 4.6: the splicing details)
+    const route = !!(since && ((m.linksAt && m.linksAt > since && !(E && E.l && E.l === m.linksAt)) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable changed since: the route goes, as Share's)
+    return { all, ch, gone, route, nNew, nph: new Set(ch.flatMap(allPids)).size, cef: since && cefHooks.changed ? cefHooks.changed(name, since) : 0, spl: since && splHooks.changed ? splHooks.changed(name, since) : 0, drw: since ? drwSince(name, since) : 0 }; // (v2.44: + the CEF plans saved since; beta 4.6: the splicing details) ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
   }
   async function mbxBytes(name, U, ref, say) { const blob = await bundleZip([name], { update: U, ref, say }); return new Uint8Array(await blob.arrayBuffer()); }
   /** The coordinator sends the project to each field partner. To one who has not got it (or missed a send): the whole project
@@ -20813,13 +23912,13 @@
     }
     const wb = $('mbxWhat'); wb.innerHTML = '';
     const opt = (v, title, sub, dis) => { const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'mbxWhat'; r.value = v; r.checked = s.what === v; r.disabled = !!dis; r.addEventListener('change', () => { s.what = v; renderMbxSend(); }); const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.className = 's'; sp.textContent = sub; d.append(b, sp); l.append(r, d); wb.appendChild(l); };
-    const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · ');
+    const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.drw && `the Drawing (${pl2(c.drw, 'edit')})`, c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · '); // ((beta 7.24, Drawing edits shared))
     let info = '', whatOn = false;
     if (s.mode === 'fp' && s.to.size) {
       whatOn = true;
       const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to);
       const nAns = fxAnswers(name).length; // beta 3: fix answers count as changes
-      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || nAns);
+      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || nAns);
       if (!s.what) s.what = canDelta ? 'delta' : 'full';
       if (W.since) opt('delta', 'Only the changes', canDelta ? `${[changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ')} · since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})` : `Nothing changed since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})`, !canDelta);
       opt('full', 'The whole project', `${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}`);
@@ -20830,7 +23929,7 @@
       if (has.length) { // beta 2.1: to partners who have it, only the changes by default
         whatOn = true;
         const since = has.map((e) => mbxWhatFor(name, e).since).sort()[0], c = mbxChanges(name, since, has.length === 1 ? has[0] : ''), ref = refInfo(name), refNew = !!(ref && ref.at && ref.at > since);
-        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || refNew);
+        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || refNew);
         if (!s.what) s.what = canDelta ? 'delta' : 'full';
         opt('delta', 'Only the changes', canDelta ? `${[changesText(c), refNew && 'the new KMZ reference'].filter(Boolean).join(' · ')} · since your last send (${fmtTime(since)})` : `Nothing changed since your last send (${fmtTime(since)})`, !canDelta);
         opt('full', 'The whole project', `${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}`);
@@ -20987,7 +24086,7 @@
   function mbxFpHas(name) {
     const T = tmTeam(name) || {}, to = (T.to && T.to[0]) || T.by; if (!to) return null;
     const W = mbxWhatFor(name, to), c = W.since ? W.c : mbxChanges(name, T.got || '', to), ans = fxAnswers(name).length;
-    return c.ch.length || c.gone || c.route || c.cef || c.spl || ans ? { to, recs: c.ch.length, ans } : null;
+    return c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || ans ? { to, recs: c.ch.length, ans } : null;
   }
   /** beta 3.4: Sync sends a field partner's work: for each of his team projects (not accepted, or opened again for fixes), only the
       changes since his last send, with his fix answers. Returns { n, said: [...], err }. */
@@ -22471,6 +25570,7 @@
     if (top === 'drawing' && drwCtxClose()) { e.preventDefault(); return; } // ((beta 7.13, Drawing fixes) Esc: the right-click menu put away first, the selection kept)
     if (top === 'drawing' && drwChgOpen(false)) { e.preventDefault(); return; } // ((beta 7.14, Changed by hand) Esc: its list put away)
     if (top === 'drawing' && drw && drw.icoPop) { e.preventDefault(); drwIcoPop(null); drwIcoRender(); return; } // ((beta 7.12, Drawing edit) Esc: the row's tray put away, adding a text or a photo stopped)
+    if (top === 'drawing' && drw && drw.tbX) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away, the selection kept
     if (top === 'drawing' && drw && drw.add) { e.preventDefault(); drwAddEnd(); return; }
     if (top === 'drawing' && drw && drwSelClear()) { e.preventDefault(); return; } // ((beta 7.11, Drawing tools) Esc: nothing selected on the plan any more)
     if (top === 'drawing' && !$('drawWhatBox').hidden) { e.preventDefault(); setWhat(false, false); return; }
@@ -22482,6 +25582,7 @@
     if (typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if ((k === 'e' || k === 'v') && stack[stack.length - 1] === 'drawing' && drwModeOn()) { e.preventDefault(); drwModeSet(k === 'e' ? 'edit' : 'view', 'key'); return; } // ((beta 7.14, View / Edit) E: Edit, V: View (E zoomed in here before: + and = still do))
+    if (/^Arrow(Up|Down|Left|Right)$/.test(k) && stack[stack.length - 1] === 'drawing' && drwNudge(k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0, k === 'ArrowUp' ? -1 : k === 'ArrowDown' ? 1 : 0, e.shiftKey)) { e.preventDefault(); return; } // ((beta 7.21, editing aids) the arrows nudge what is selected (Shift: ten pixels); nothing selected: they pan)
     const pan = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[k];
     const zin = k === 'e' || k === '+' || k === '=', zout = k === 'q' || k === '-' || k === '_';
     if (!pan && !zin && !zout) return;
@@ -22862,18 +25963,37 @@
     const f = $('cefFrame'); try { f.contentWindow.location.replace(new URL(CEF_PAGE, location.href).href); } catch (e) { f.src = CEF_PAGE; } // (replace: the phone's Back closes the plan, it does not go back inside the frame)
     return true;
   }
+  /** The project's site name and ID (and its site pin's coordinates) for a CEF plan: what its editor is given (APP.fix). pin: the plan's site pin
+      (an As-Plan's plan: the coordinates are always the pin's; (stage 11, small) the name and ID the project's until the plan has its own; '' in a
+      CEF-Plan project). (beta 7.21, CEF site details) link: the project's Project Name (Project details' Site details: Project Name or Type),
+      the CEF's project name until one is typed in its Site details (APP.link). */
+  function cefFixOf(name, pin) {
+    const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
+    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '';
+    return { pinRec, site0: pinRec ? { name: sName || recName(pinRec) || '', id: sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+  }
+  /** (stage 11, small) A CEF plan's site name and ID as its sheets print them, read from one place (the owner: "Soon this CEF will be the homing
+      details required for the splicing details"): the plan's own (sk.site, typed in its editor; under a site pin site.own marks them) where it has
+      them, else the project's, as the editor takes them when it opens (vendor/cef/ui.js applyFixed). own: the names the plan has of its own.
+      (beta 7.21, CEF site details) link: its project name (the plan's own where site.own.link marks it, else the project's Project Name, else the
+      plan's own text: ui.js linkOf); serial: its Serial / reference ('' unless typed in its Site details). */
+  function cefSiteOf(name, plan) {
+    const si = (plan && plan.sk && plan.sk.site) || {}, w = si.own && typeof si.own === 'object' ? si.own : {}, { pinRec, site0, link } = cefFixOf(name, plan && plan.pin), t = (v) => String(v == null ? '' : v);
+    const out = { name: '', id: '', link: '', serial: t(si.serial).trim(), own: [] };
+    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), mine = pinRec ? !!w[k] || !f : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); }
+    { const v = t(si.link), mine = !!w.link || !link; out.link = mine ? v : link; if (mine && v !== link) out.own.push('link'); }
+    return out;
+  }
   /** What the editor starts with. */
   async function cefInit(job) {
     const c = (job && cefJobCtx[job]) || cefNow; if (!c) return null; // (beta 4.1: or the plan of a Drawing export, made out of sight)
     const plan = cefPlans(c.name).find((p) => p.id === c.id) || null, m = pmeta(c.name), u = S.user || {}, e = exporterInfo(), photos = {};
     if (plan) for (const pid of cefPhotoIds(plan)) { try { const ph = await dbGet('photos', pid); if (ph && (ph.clean || ph.thumb)) photos[pid] = (await cefPhotoSrc(ph.clean || ph.thumb)).src; } catch (x) { /* shown as not on this phone */ } }
-    const pinRec = c.pin ? points.find((p) => p.id === c.pin && p.project === c.name) : null, F = siteFieldsOf(c.name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '';
-    const site0 = pinRec ? { name: sName || recName(pinRec) || '', id: sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6) } : { name: sName, id: sId };
+    const { pinRec, site0, link } = cefFixOf(c.name, c.pin);
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
-      app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link: sfGet(F, /project\s*(name|type)/i) || '', serial: siteDetailsOf(c.name).serial || '', /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; its serial number on the cover and title block */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
+      app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
@@ -22999,6 +26119,38 @@
     for (const id of Array.from(ids || []).slice(0, 200)) { try { const ph = await dbGet('photos', String(id)); if (!ph || !ph.clean) continue; const im = await loadImage(ph.clean), { w, h } = dims(im); if (im.close) im.close(); if (w > 0 && h > 0) out[String(id)] = [w, h]; } catch (e) { /* its frame and file name only */ } }
     return out;
   }
+  /* (beta 7.15, CEF template) (the owner: "dxf for asplan and cef must be based from a template dxf. Context: client requires a different
+     template with a different text font style, drawing style size and thickness"): the CEF plan's sheets on the project's CEF template, a
+     client's sheet made in the app from the client's DXF (its "CEF seed": the sheet CEF, its frame, title block and fields; the look). The
+     editor asks for it when it makes its files (cefTpl: one can be megabytes, so not on every open), makes the DXF on it (vendor/cef/50_export.js)
+     with the plan builder's DXF reader (dxfLib: dxftpl.js), and has that DXF printed as its PDF by the As-Plan's printer (cefTplPdf: dxfpdf.js).
+     None: the editor's own frame, as before. */
+  /** The CEF template of the plan being edited or exported (job: a Drawing export's plan made out of sight). window.__gesaaCefTplTest
+      ({ name, text, look }, tests only) stands in for the project's own. fields: what the app knows for the client's fields the editor does
+      not (as the as-plan on a client's template fills them): the client (Project details' Client / Customer, else the template's), the
+      drawing number and the issue (Project details' DWG / Drawing no., Issue / Revision). */
+  async function cefTplOf(job) {
+    const c = (job && cefJobCtx[job]) || cefNow; if (!c) return null;
+    const t = window.__gesaaCefTplTest && typeof window.__gesaaCefTplTest === 'object' ? window.__gesaaCefTplTest : await cefTplNow(c.name); // ((templates, company CEF template) the client's, else the company's, else the generic one)
+    if (!t || typeof t.text !== 'string' || !t.text) return null;
+    const F = siteFieldsOf(c.name), iss = sfGet(F, /\b(issue|rev(ision)?)\b/i);
+    LOG.info('cef.tpl', { kb: Math.round(t.text.length / 1024), look: !!t.look, kind: t.kind || 'client' });
+    return { name: String(t.name || ''), text: t.text, look: t.look || null, kind: t.kind || 'client', note: String(t.note || ''), test: !!t.test, /* (stage 11, templates) its files say _TEST */ fields: { CLIENT: sfGet(F, /client|customer/i) || String(t.client || ''), DWG_NO: sfGet(F, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss } };
+  }
+  async function cefDxfLib() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); return window.GeDxfTpl; }
+  /** A DXF the editor made on the CEF template, printed as the plan's PDF (o.images: the photos and logos by file name, JPEG or PNG). */
+  async function cefTplPdf(text, o) {
+    if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
+    const images = {};
+    for (const [k, v] of Object.entries((o && o.images) || {})) {
+      if (!ArrayBuffer.isView(v)) continue; const u = new Uint8Array(v.buffer, v.byteOffset, v.byteLength); // (the editor's frame's bytes)
+      if (u[0] === 0xFF && u[1] === 0xD8) images[k] = u; else { const j = await pngToJpeg(u); if (j) images[k] = j; } // (the printer takes JPEG pictures)
+    }
+    const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
+    const pdf = await window.GeDxfPdf.toPdf(String(text), { images, title: String((o && o.title) || 'CEF plan').slice(0, 120), deflate });
+    LOG.info('cef.tplpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
+    return pdf;
+  }
   /** The export's ZIP, made by the app: the editor's files, each photo as the photo store keeps it, and who exported it. */
   async function cefZip(files) {
     const out = [];
@@ -23065,6 +26217,8 @@
     close: () => { if (stack[stack.length - 1] === 'cefSheet') closeSheet(); }, exporter: () => exporterInfo(), gps: () => cefGps(), logo: (how) => cefLogo(how),
     mapPicture: (o) => cefMapPicture(o), setSign: (g) => cefSetSign(g), // beta 4.2
     photoDims: (ids) => cefPhotoDims(ids), // beta 4.3
+    cefTpl: (job) => cefTplOf(job), dxfLib: () => cefDxfLib(), cefPdf: (text, o) => cefTplPdf(text, o), // (beta 7.15, CEF template)
+    tplTest: () => (tplTestFor('cef') ? TPL_TEST_SAY : ''), // ((stage 11, templates) the testing CEF template is used on this phone: said in the editor's Export)
     pref: (k, v) => { if (k === 'guide') { S.cefGuide = v !== false; persist(); } else if (k === 'dxf') { const g = v && typeof v === 'object' ? v : {}; S.cefDxf = { det: !!g.det, ph: !!g.ph, old: !!g.old }; persist(); } } }; // (beta 4.3: the pages and the kind of the CEF DXF)
 
   /** A project that came in a file or through the team mailbox: its CEF plans. A plan is taken whole: the one saved later wins, and it
@@ -23546,13 +26700,13 @@
     return { bytes: await out.save(), said };
   }
   /** The One PDF from the parts exportPlanDxf made (the plan's sheets, the CEF plans' PDFs) and the splicing details, offered in the result box. */
-  async function onePdfFinish(pdfFiles, cefFiles) {
+  async function onePdfFinish(pdfFiles, cefFiles, o) { // ((beta 7.24, RTA strategy) o: { suffix: after the project's name in the file's, noSpl: no splicing details })
     const name = S.project, parts = [], skip = oneSkip || {}, PL = cefPlans(name);
-    pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: 'Plan', data: f.data }));
+    pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: f.label || 'Plan', data: f.data })); // ((beta 7.24, RTA strategy) a plan's own: RTA plan, Proposed poles plan)
     cefFiles.forEach((f, i) => { const p = cefFiles.length === PL.length && points.find((x) => x.id === PL[i].pin), dir = f.name.split('/')[0].replace(/^CEF_PLAN_/, '').replace(/_+/g, ' ');
       parts.push({ kind: 'cef', label: `CEF plan · ${(p && recName(p)) || dir}`, data: f.data }); });
     let sp = null;
-    if (splCables(name) && spliceStarted(name)) {
+    if (splCables(name) && spliceStarted(name) && !(o && o.noSpl)) {
       try { busy('The splicing details…'); await sleep(20); sp = await splicePdf(name, true); parts.push({ kind: 'spl', label: 'Splicing details', data: sp.bytes }); }
       catch (e) { LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
     }
@@ -23567,7 +26721,7 @@
       ...(skip.cef && skip.cef.length ? [[splIcon('i-cef'), 'CEF plan', `Not made yet for ${andList(skip.cef)}: not in this PDF`, true]] : []), // (also when another site's plan is in it)
       ...(skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
     LOG.info('export.one', { parts: said.map((x) => `${x.kind}:${x.pages}`).join(','), mb: +(bytes.length / 1048576).toFixed(2) });
-    offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}_${tag}.pdf`); notePlan(); // beta 6.7 (UX step 3)
+    offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}${(o && o.suffix) || ''}_${tag}${has('plan') || has('cef') ? tplTestTag(...(has('plan') ? ['geo'] : []), ...(has('cef') ? ['cef'] : [])) : ''}.pdf`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) on a testing template: _TEST)
     toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}`, 5000);
   }
   splHooks.onePdf = (pdfFiles, cefFiles) => onePdfFinish(pdfFiles, cefFiles);
@@ -23689,6 +26843,13 @@
   window.__polecam.vicinity = async (o) => { const v = await vicinityJpeg(+o.E, +o.N, +o.size, o.zone || S.zone, !!o.south, null, o.street ? null : SAT_SOURCE, o.zCap || 0); if (!v || !v.jpg) return null; let s = ''; for (let i = 0; i < v.jpg.length; i += 0x8000) s += String.fromCharCode.apply(null, v.jpg.subarray(i, i + 0x8000)); return { b64: btoa(s), px: v.px, z: v.z, sat: !!v.sat }; }; // beta 4.3 (tests)
   window.__polecam.newAt = (o) => openEditor({ mode: 'new', element: (o && o.element) || 'Pole', lat: +o.lat, lon: +o.lon, source: 'map', takenAt: new Date().toISOString() }); // beta 4.3 (tests): a new record with no photo
   /* beta 6.7 (tests) */ window.__polecam.drwEdit = (on) => drwEditSet(!!on);
+  window.__polecam.tpl = { list: () => JSON.parse(JSON.stringify(tplList())), seedText: (n) => seedText(n), look: () => tplLookOf(), client: () => tplClientNow(), review: () => (TPR ? JSON.parse(JSON.stringify(TPR.map)) : null), // ((beta 7.15, Client templates) tests)
+    // ((stage 11, templates) tests: the testing templates, Use them, the admin, the published one's details, a download's text, the CEF template a plan gets)
+    test: () => JSON.parse(JSON.stringify(S.tplTest || {})), testText: (k) => tplTestText(k), testFor: (k) => !!tplTestFor(k), use: (on) => { S.tplTestUse = !!on; persist(); tplTestChanged(); }, admin: () => tplAdminOk(), tag: (...k) => tplTestTag(...k),
+    pub: () => ({ geo: S.dxfSeed ? JSON.parse(JSON.stringify(S.dxfSeed)) : null, cef: S.cefSeed ? JSON.parse(JSON.stringify(S.cefSeed)) : null }), seedId: () => seedId(),
+    down: async (k, w) => { if ((k || 'geo') === 'geo') { const P = w === 'test' ? (S.tplTest || {}).geo : S.dxfSeed, t = w === 'test' ? await tplTestText('geo') : ((await dbGet('packs', SEED_KEY).catch(() => null)) || {}).text; return t ? tplDownGeo(t, (P && P.name) || 'Company template') : null; } const t = w === 'test' ? await tplTestText('cef') : await cefSeedText(); return cefTplDownText(t, w === 'test' ? ((S.tplTest || {}).cef || {}).name : (S.cefSeed || {}).name); } };
+  window.__polecam.cefTpl = { now: async (n) => { const t = await cefTplNow(n); return { kind: t.kind, name: t.name, size: t.text.length, note: t.note, ...(t.test ? { test: true } : {}) }; }, seedText: () => cefSeedText(), info: () => (S.cefSeed ? JSON.parse(JSON.stringify(S.cefSeed)) : null), id: () => cefSeedId(),
+    store: (text, name) => storeCefSeed(text, name, 'file'), get: () => downloadCefSeed(true), complete: async (text) => (await cefKit()).complete(text, await cefGeneric(), window.GeDxfTpl), admin: () => tplAdminOk() }; // ((templates, company CEF template) tests; (stage 11, templates) admin: who sets the templates)
   window.__polecam.drwEd = () => ({ on: drwEd, handles: (drw && drw.edH ? drw.edH : []).map((h) => { const r = $('drawCanvas').getBoundingClientRect(); return { x: r.left + h.x, y: r.top + h.y, r: h.r, n: h.n, a: String(h.a), b: String(h.b) }; }), site: drwSiteArm ? drwSiteArm.kind : null, selRun: drw ? drw.selRun : null, n: drw ? drw.items.length : 0 });
   /* (beta 7.8, Drawing photos) for tests: the plan's photo places of the preview (report.photoAt), whether one is being made, and the frames drawn
      (each one's centre and size in page pixels, its turn), the pins kept, and where a point stands as the Drawing draws it (metres) */
@@ -23698,17 +26859,20 @@
   /* (beta 7.10, Drawing labels) for tests: the plan's movable items (report.movable) where they are drawn now (their box in page pixels: centre, size, turn), the
      one tapped, the one dragged, the pins kept, the items lifted off the plan (moved since it was made) and the Undo steps of this project */
   window.__polecam.drwMv = () => { if (!drw) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, M = drw.view ? drwMvs() : [], PL = drw.ph && drw.ph.plan, sc = drw.view ? drw.view.sc : 1; // ((beta 7.12) the Drawing being made again (no view yet): no items)
-    return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length }; }),
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d } : null, pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+    return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length,
+      ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
+      ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)
-      hdl: (drw.hdl || []).map((h) => ({ kind: h.kind, id: h.id, x: r.left + h.x / d, y: r.top + h.y / d })), hDrag: drw.hDrag ? { ...drw.hDrag } : null }; };
+      hdl: (drw.hdl || []).map((h) => ({ kind: h.kind, k: h.k, id: h.id, x: r.left + h.x / d, y: r.top + h.y / d })), hDrag: drw.hDrag ? { ...drw.hDrag, S: undefined } : null, frame: drw.hdlF ? { x: r.left + drw.hdlF.cx / d, y: r.top + drw.hdlF.cy / d, hw: drw.hdlF.hw / d, hh: drw.hdlF.hh / d } : null, cursor: $('drawCanvas').style.cursor || '' }; }; // ((beta 7.21, editing aids) a corner's k; the box round what is selected; the pointer's look
   /* (beta 7.11, Drawing tools) for tests: the toolbar (shown, where, its tools shown with their state and place in page pixels), an item's can, tip, span and
      each lifted item's look (moved, turned, sized, colour, font), the pole a point is drawn at */
   window.__polecam.drwTb = () => { const tb = $('drawTb'), R = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
     return { hidden: tb.hidden, at: drw ? drw.tbAt || 'top' : null, rect: tb.hidden ? null : R(tb), tools: [...tb.querySelectorAll('[data-a]')].filter((b) => !b.classList.contains('drwtbsep') && b.id !== 'drawTbPal').map((b) => ({ a: b.dataset.a, hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, seg: b.classList.contains('drwtbseg') ? [...b.querySelectorAll('button')].map((x) => ({ v: x.dataset.v, pressed: x.getAttribute('aria-pressed'), ...R(x) })) : null, ...(b.hidden || tb.hidden ? {} : R(b)) })),
-      pal: $('drawTbPal').hidden ? null : [...$('drawTbPal').querySelectorAll('button')].map((b) => ({ v: +b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), sw: $('drawTbSw').style.background }; };
+      pal: $('drawTbPal').hidden ? null : [...$('drawTbPal').querySelectorAll('button')].map((b) => ({ v: +b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), sw: $('drawTbSw').style.background,
+      name: $('drawTbN').title, main: tb.dataset.main ? tb.dataset.main.split(' ').filter(Boolean) : [], onBar: [...$('drawTbMain').querySelectorAll('[data-a]')].map((b) => b.dataset.a), xopen: tb.classList.contains('xopen'), more: tb.classList.contains('xopen') ? { ...R($('drawTbMore')), groups: [...$('drawTbMore').querySelectorAll('.drwtbg')].filter((g) => !g.hidden).map((g) => ({ g: g.dataset.g, title: g.querySelector('b').textContent, tools: [...g.querySelectorAll('.drwtbgb > [data-a]')].filter((b) => !b.hidden).map((b) => b.dataset.a) })) } : null }; }; // ((beta 7.21, editing aids) the bar's name, its main tools, More open and its groups
   /* (beta 7.12, Drawing edit) for tests: the row of the Drawing's tools (shown, each tool: its name, caption, tip, pressed, greyed, place in page pixels; what it says; its tray),
      the text editor (open, its title, text, Automatic offered, Save greyed), a text or photo being added, the notes kept and those the plan shown has not drawn yet */
   window.__polecam.drwIco = () => { const R = $('drawIcons'), at = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
@@ -23727,16 +26891,22 @@
      what waits to be written to the sheet, an export under way; the admin's editor (its switch, users and what was changed there). */
   window.__polecam.perm = () => ({ state: permState(), ok: Object.fromEntries(PERM_F.map((f) => [f.k, permOk(f.k)])), sheet: S.permSheet ? JSON.parse(JSON.stringify(S.permSheet)) : null,
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
+  // ((beta 7.28, the full regression of 2.45.30) a function that keeps the team hooks of v2.43 (patchS, sync, load, render, on, ver, state, beta,
+  // sendFile) as its own properties: beta 7.24's one replaced them, and every team regression (t2433c, t24333a–f, smoke21, t243a…) stopped at patchS)
+  window.__polecam.team = Object.assign(() => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })), window.__polecam.team); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
     return { shown: !ch.hidden && !!(ch.offsetWidth || ch.offsetHeight), moved: C ? C.moved : null, all: C ? C.all : null, n: $('drawChgN').textContent, text: ch.textContent.trim(), label: ch.getAttribute('aria-label'), rect: ch.hidden ? null : { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, top: b.top, bottom: b.bottom }, none: ch.classList.contains('none'),
       rows: C ? C.rows.map((r) => ({ id: r.id, kind: r.kind, name: drwChgName(r), what: drwChgWhat(r), moved: r.moved, did: [...r.did], rec: [...r.rec] })) : [], open: !B.hidden,
-      list: B.hidden ? null : [...B.querySelectorAll('.chgr')].map((x) => ({ id: x.dataset.id, name: (x.querySelector('b') || {}).textContent, what: (x.querySelector('small') || {}).textContent, show: (() => { const q = x.querySelector('[data-c="show"]'); return q ? !q.disabled : null; })(), back: (() => { const q = x.querySelector('[data-c="back"]'); return q ? q.textContent : null; })() })), allBack: B.hidden ? null : !!B.querySelector('[data-c="all"]') }; };
+      list: B.hidden ? null : [...B.querySelectorAll('.chgr')].map((x) => ({ id: x.dataset.id, name: (x.querySelector('b') || {}).textContent, what: (x.querySelector('small') || {}).textContent, show: (() => { const q = x.querySelector('[data-c="show"]'); return q ? !q.disabled : null; })(), back: (() => { const q = x.querySelector('[data-c="back"]'); return q ? q.textContent : null; })() })), allBack: B.hidden ? null : !!B.querySelector('[data-c="all"]'),
+      groups: B.hidden ? null : [...B.querySelectorAll('.chgg')].map((g) => ({ g: g.dataset.g, title: g.querySelector('h4').firstChild.textContent.trim(), ids: [...g.querySelectorAll('.chgr')].map((x) => x.dataset.id) })), slot: B.hidden ? null : !!B.querySelector('.chgf .chgslot[data-slot="rearrange"]') }; }; // ((beta 7.21, editing aids) its groups, the place kept at its foot
+  window.__polecam.drwGuide = (k) => { if (k != null) drwGuideOpen(k, 'test'); const B = $('drawGuide'); return { open: !B.hidden, step: drwGuideK + 1, title: $('drawGuideT').textContent, text: $('drawGuideX').textContent, next: B.querySelector('[data-g="next"]').textContent, back: !B.querySelector('[data-g="back"]').hidden, off: !!S.drwGuideOff, pic: !!$('drawGuidePic').querySelector('svg') }; }; // ((beta 7.21, editing aids) for tests: the first-time guide
   window.__polecam.drwTxt = () => ({ open: !$('drawTxtBox').hidden, title: $('drawTxtTitle').textContent, sub: $('drawTxtSub').textContent, text: $('drawTxtArea').value, auto: !$('drawTxtAuto').hidden, saveOff: !!$('drawTxtYes').disabled, ok: $('drawTxtYes').textContent,
     fmt: drwFmt ? { shown: !$('drawTxtFmt').hidden, v: { ...drwFmt.v }, v0: { ...drwFmt.v0 }, scope: drwFmt.scope, scopeOk: drwFmt.scopeOk, pal: !$('drawTxtPal').hidden, wrapPrev: $('drawTxtWrapPrev').hidden ? null : [...$('drawTxtWrapLines').children].map((d) => d.textContent), fonts: [...$('drawTxtFont').options].map((o) => ({ v: o.value, t: o.textContent, g: (o.parentElement && o.parentElement.label) || '' })), // ((beta 7.14, Text editor) for tests: the format bar (as now, as opened), the fonts offered, the text box's look
       look: (() => { const t = $('drawTxtArea'), c = getComputedStyle(t); return { family: c.fontFamily, align: c.textAlign, weight: c.fontWeight, style: c.fontStyle, deco: c.textDecorationLine, lh: c.lineHeight, ws: c.whiteSpace, w: t.getBoundingClientRect().width, color: c.color }; })(), btn: Object.fromEntries([...$('drawTxtFmt').querySelectorAll('button[data-f]')].filter((b) => b.dataset.f !== 'pal').map((b) => [`${b.dataset.f}${b.dataset.v ? `:${b.dataset.v}` : ''}`, { pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, hidden: !(b.offsetWidth || b.offsetHeight) }])) } : null });
   window.__polecam.drwNotes = () => ({ notes: drw ? JSON.parse(JSON.stringify(notesOf(pmeta(drw.project)))) : [], pend: drw ? (drw.notePend || []).slice() : [], made: drw && drw.ph && drw.ph.tools ? JSON.parse(JSON.stringify(drw.ph.tools.notes || null)) : null });
   window.__polecam.drwNotesSweep = () => drwNotesSweep();
+  window.__polecam.drwCmd = () => (drwCmd ? drwCmd.state() : null); // ((beta 7.22, command line) tests: the line as it is now)
   /* (beta 7.12, Drawing edit) for tests: what the plan shown draws of an item (its own items of the display list): its lines (each subpath's points in metres), how many texts and pictures */
   window.__polecam.drwOwn = (id) => { const P = drw && drw.ph, PL = P && P.plan, i = P && P.mvIdx ? P.mvIdx.get(id) : null; if (!PL || i == null || !PL.byOwn || !PL.byOwn.has(i)) return null;
     const { items: IT, subs: SB, pts: Pp } = PL.raw, o = PL.origin, out = { lines: [], texts: 0, images: 0 };
@@ -23751,22 +26921,63 @@
   window.__polecam.backupNames = async (n) => { try { return (await zipReader(await projectZip(n || S.project))).names; } finally { busy(false); } }; // ((beta 7.16, Photo marks) tests: the files of a project's backup)
   window.__polecam.drwPreviewWait = (ms) => { if (ms > 0) PH_WAIT = +ms; return PH_WAIT; }; // ((beta 7.16, Fixes) tests: how long the preview's worker is waited for)
   window.__polecam.drwJobTools = () => (drw && drw.ph ? JSON.parse(JSON.stringify(drw.ph.tools || null)) : null);
+  /** ((beta 7.20, Drawing) tests) The preview's quick job (the last job with the Drawing's edits now, drwJobQuick) against the job planJob makes now: the same? (and whether the
+   *  records and settings are as the last job's: key). The lifted items' look now (each: hidden, faded, its text drawn at once). */
+  /* (beta 7.24, RTA strategy) for the tests: the choice, plan (b) as the app makes it (its points, links, RUNs, its route's spans), the Drawing's plan shown */
+  window.__polecam.rta = { cfg: () => rhCfg(), save: (patch, pole) => rhSave(patch, pole), show: (k) => drwPlanAB(k), shown: () => (drw ? drw.plan || 'a' : null),
+    planB: (kind) => inPlanB(() => { const R = routeModel(); return JSON.parse(JSON.stringify({ points: projPoints(), links: links(), fibers: fibers(), spans: R.spans.map((x) => ({ ia: x.ia, ib: x.ib, len: x.len, cable: x.cable })), nums: Object.fromEntries([...poleNums(projPoints(), R).entries()]), inB: !!planB })); }, kind),
+    drawn: () => (drw ? drw.items.map((it) => ({ id: String(it.p.id), poleId: it.p.poleId || '', status: it.p.status || '', rtaOf: it.p.rtaOf != null ? String(it.p.rtaOf) : null, xy: it.xy })) : null), tap: (id) => drwPtTap(id, null),
+    /* (beta 7.26, RTA plans editable) the plans' own Drawing edits (the project's own meta), the view in place (its plan), a store as the Drawing sees it now and as the project has it, a pole's proposed pole set */
+    ed: () => JSON.parse(JSON.stringify((rhRealOf(S.project) || pmeta()).rtaEd || null)), view: () => (rhV ? rhV.k : null), seen: (k) => JSON.parse(JSON.stringify(pmeta()[k] === undefined ? null : pmeta()[k])),
+    own: (k) => JSON.parse(JSON.stringify((rhRealOf(S.project) || pmeta())[k] === undefined ? null : (rhRealOf(S.project) || pmeta())[k])),
+    /* (beta 7.27, proposed pole drag) where the Drawing draws a point now (plan metres: drwAt), whether the plan shown is the plan made (not a stand-in after a move) */
+    at: (id) => { const it = drw && drwEdById(id); return it ? drwAt(it).slice() : null; }, made: () => !!(drw && drw.ph && drw.ph.sig && drw.ph.plan && !drw.phBusy), sc: () => (drw && drw.view ? drw.view.sc / (window.devicePixelRatio || 1) : null), poleSet: (id, patch) => rhPoleSet(id, patch), saved: () => JSON.parse(localStorage.getItem('polecam.settings')).meta[S.project] };
+  window.__polecam.drwJobCheck = async () => { const C = drwJobC; if (!C || !drw) return null; const q = drwJobQuick(C), J = await planJob(projPoints(), { preview: true }), f = J.jobOf(J.SETS[0]), js = (x) => JSON.stringify({ ...x, date: 0 });
+    return { quick: !!q, same: !!q && js(q) === js(f), key: C.key === drwJobKey(C.proj), diff: q ? Object.keys({ ...q, ...f }).filter((k) => JSON.stringify(q[k]) !== JSON.stringify(f[k])) : null }; };
+  window.__polecam.drwLift = () => { const P = drw && drw.ph, PL = P && P.plan; if (!PL || !PL.lifted) return {}; return Object.fromEntries([...PL.lifted].map(([i, L]) => [P.mv[i] ? P.mv[i].id : i, { hide: !!(L.xf && L.xf.hide), ghost: !!(L.xf && L.xf.ghost), lines: L.xf && L.xf.lines ? L.xf.lines.slice() : null, off: L.off.slice() }])); };
   window.__polecam.drwCands = (x, y, mouse) => (drw ? drwCands({ clientX: x, clientY: y, pointerType: mouse ? 'mouse' : 'touch' }).map((c) => ({ ...c })) : null); // ((beta 7.11, Drawing tools) tests: what a tap there goes through)
   window.__polecam.shareMeta = (n) => JSON.parse(JSON.stringify(shareMeta(n || S.project))); // ((beta 7.11, Drawing tools) tests: what a project shares with the team)
+  /** ((beta 7.24, Drawing edits shared)) tests: a project's share file (U: an update { n, full, since, sender, pts }) or backup as base64, its Drawing pack, its dates. */
+  const b64Of = async (blob) => { const u = new Uint8Array(await blob.arrayBuffer()); let x = ''; for (let i = 0; i < u.length; i += 32768) x += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(x); };
+  window.__polecam.drwShare = { zip: async (n, U) => { try { return await b64Of(await bundleZip([n || S.project], U ? { update: U } : undefined)); } finally { busy(false); } },
+    backup: async (n) => { try { return await b64Of(await projectZip(n || S.project)); } finally { busy(false); } },
+    pack: async (n, U) => JSON.parse(JSON.stringify(await drwPack(n || S.project, U || null))), dates: (n) => { drwStamp(); const m = pmeta(n || S.project); return JSON.parse(JSON.stringify({ at: m.drwAt || {}, gone: m.drwGone || {} })); } };
   window.__polecam.drwLL = (lat, lon) => { if (!drw || !drw.view) return null; const p = RT_DRW.pt([lat, lon]), r = $('drawCanvas').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; };
   window.__polecam.drwLook = (lat, lon, mpp, ox, oy) => { if (!drw || !drw.view) return; const d = window.devicePixelRatio || 1, cv = $('drawCanvas'), u = C.utmForward(lat, lon, drw.zone, lat < 0), sc = d / mpp; drw.view = { ...drw.view, sc, cx: u.E - ((ox == null ? cv.width / 2 / d : ox) * d - cv.width / 2) / sc, cy: u.N + ((oy == null ? cv.height / 2 / d : oy) * d - cv.height / 2) / sc }; drawDrawing(); };
   window.__polecam.drwPt = (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(drwAt(it)), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; }; // ((beta 7.9, Drawing preview) where the Drawing shows it: where the plan draws it, while the plan is shown)
   /* (beta 7.9, Drawing preview) for tests: the plan shown or not, being made, the previews made (n: this one's), its display list's counts, the GEO sheets
      (report.grid.sheets) and the names drawn (in page pixels), what the last frame drew; px(E, N): a point in metres in page pixels;
      redraw(): the Drawing drawn again now (ms) */
+  /** ((beta 7.21, fast edits)) The places kept with the open project's plan: its pointer (pmeta plLock), how many, whether the plan shown was made with them,
+   *  how many moves were drawn on it at once (local), the shown plan's display list hash. */
+  window.__polecam.planLock = (name) => { const proj = name || (drw && drw.project) || S.project, P = pmeta(proj).plLock || null, L = planLockNow(proj); return { meta: P ? { ...P } : null, n: L && L.at ? Object.keys(L.at).length : 0, mem: L === undefined ? 'not read' : !!L, locked: !!(drw && drw.ph && drw.ph.locked), local: drw && drw.ph ? drw.ph.local || 0 : 0, perf: drw && drw.ph ? drw.ph.perf || null : null }; };
+  window.__polecam.planLockRead = async (name) => { const L = await planLockOf(name || S.project); return L ? JSON.parse(JSON.stringify(L)) : null; };
+  window.__polecam.drwMvAt = (i) => { const m = drw && drw.ph && drw.ph.mv ? drw.ph.mv[i] : null; return m ? { id: m.id, kind: m.kind, hidden: !!m.hidden } : null; }; // ((beta 7.22, automatic) tests: an item by its index
+  window.__polecam.drwAuto = (on) => (on == null ? drwAutoOn() : drwAutoSet(!!on, 'test')); window.__polecam.drwUpdateNow = () => drwUpdateNow('test'); // ((beta 7.22, automatic) tests
   window.__polecam.drwPlan = () => { if (!drw) return null; const P = drw.ph && drw.ph.plan, r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
+    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
-      regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim() }; }; // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
+      regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim(),
+      perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
+  window.__polecam.refGeo = async (n) => { const g = await refGeoFor(n || S.project); return g ? { points: g.points.map((p) => ({ n: p.n, f: p.f, col: p.col || null, ic: p.ic || null })), lines: g.lines.map((l) => ({ n: l.n, f: l.f, k: l.c.length, col: l.col || null })), polys: g.polys.map((a) => ({ n: a.n, f: a.f, k: a.c.length, holes: (a.h || []).length, col: a.col || null })), icons: Object.fromEntries(Object.entries(g.icons || {}).map(([k, v]) => [k, { w: v.w, h: v.h, type: v.type }])) } : null; }; // ((beta 7.24, houses and reference) tests: the reference as read)
   window.__polecam.planKept = async (n) => { const nm = n || S.project, m = pmeta(nm), K = await rkGet(nm).catch(() => null);
-    return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name) })) : null }; }; // ((beta 7.14, Roads again) and the roads' names)
+    return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
+  /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
+     there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
+  window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */
+    tap: (lat, lon) => xcTap(L.latLng(lat, lon)), start: (id, step) => xcStart(id ? xcList(S.project).find((c) => c.id === id) : null, step), ll: (id) => { const c = (XC && XC.c.id === id ? XC.c : null) || xcList(S.project).find((x) => x.id === id); return c ? xcLL(c) : null; }, // (the one being drawn or edited, else as kept)
+    len: (id) => { const c = xcList(S.project).find((x) => x.id === id); return c ? xcLen(c) : null; }, job: (n) => JSON.parse(JSON.stringify(xcJob(n || S.project, S.zone))), merge: (mm) => xcMerge(S.project, mm), nearest: (lat, lon, m) => { const h = xcNearest({ lat, lon }, m || 5); return h ? { id: h.id, d: h.d, lat: h.lat, lon: h.lon } : null; },
+    lines: () => (xcLayer ? xcLayer.getLayers().filter((l) => l.getLatLngs && l.options.opacity > 0.5 && l.options.color === XC_COL).map((l) => ({ ll: l.getLatLngs().map((q) => [q.lat, q.lng]), dash: l.options.dashArray || '', w: l.options.weight })) : []), roadsGot: () => xcRC.map((x) => ({ src: x.src, roads: x.roads.length, none: !!x.none })), work: () => xcWork(),
+    counts: () => { const R = routeModel(), Q = surveyQty(projPoints(), { loops: [] }); return JSON.parse(JSON.stringify({ spans: R.spans.length, total: R.total, cable: R.cableTotal, fib: R.fib ? R.fib.list.map((f) => [f.n, f.len]) : [], qty: Q.rows, links: pmeta().links || [], fibers: pmeta().fibers || [] })); },
+    kmz: async () => { try { const z = await zipReader(await surveyKmzBlob(projPoints())); return new TextDecoder().decode(await z.get('doc.kml')); } finally { busy(false); } },
+    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true })); } finally { busy(false); } },
+    shareDelta: (since) => JSON.parse(JSON.stringify(shareMeta(S.project, { full: false, route: false, since }))), del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
+    px: (lat, lon) => { const p = map.latLngToContainerPoint([lat, lon]), r = map.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }, look: (lat, lon, z) => map.setView([lat, lon], z || 19, { animate: false }) };
+  /** ((beta 7.21, fast edits)) The plan shown's display list as plain arrays (or, given a DXF and its report, the one an export's makes), to compare item by item. */
+  const planListPlain = (pl) => { if (!pl) return null; const raw = pl.raw || pl; return { pts: Array.from(raw.pts), subs: Array.from(raw.subs), items: Array.from(raw.items), own: raw.own || pl.own ? Array.from(raw.own || pl.own) : null, texts: (pl.texts || []).map((t) => [t.s, t.f, t.c, Array.from(t.m)]), images: (pl.images || []).map((im) => [im.name, Array.from(im.m)]), styles: pl.styles, origin: pl.origin, K: pl.K }; };
+  window.__polecam.drwPlanList = (text, report) => planListPlain(text ? window.GeDxfPdf.planList(text, report) : drw && drw.ph && drw.ph.plan);
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
@@ -23787,7 +26998,9 @@
   window.__polecam.cef = { open: (n, o) => cefOpen(n, o), plans: (n) => JSON.parse(JSON.stringify(cefPlans(n || S.project))), of: (n) => JSON.parse(JSON.stringify(cefOf(n || S.project))), isCef: (n) => isCefProj(n), lock: () => cefLockText(S.project), now: () => (cefNow ? { ...cefNow } : null),
     frame: () => $('cefFrame').contentWindow, logos: () => cefLogos(), canLogo: () => cefCanLogo(), logoSet: (f) => cefLogoSet(f), logoRemove: () => cefLogoRemove(), changed: (n, t) => cefChanged(n || S.project, t), pids: (n, t) => cefPids(n || S.project, t), summary: (n) => projSummary(n || S.project),
     put: (n, id, sk, o) => { const G = cefOf(n), x = o || {}, i = G.plans.findIndex((p) => p.id === id), rec = { id, pin: x.pin || '', sk, at: x.at || new Date().toISOString(), by: x.by || (S.user && S.user.name) || '', o: x.o != null ? x.o : cefMe(), made: x.at || new Date().toISOString() }; if (i >= 0) G.plans[i] = rec; else G.plans.push(rec); cefPut(n, G); },
-    keep: async (id, blob) => { const im = await makeStoredImages(blob); await dbPut('photos', { id, clean: im.clean, thumb: im.thumb }); return (await cefPhotoSrc(im.clean)); }, has: async (id) => { const ph = await dbGet('photos', id).catch(() => null); return !!(ph && ph.clean); } };
+    keep: async (id, blob) => { const im = await makeStoredImages(blob); await dbPut('photos', { id, clean: im.clean, thumb: im.thumb }); return (await cefPhotoSrc(im.clean)); }, has: async (id) => { const ph = await dbGet('photos', id).catch(() => null); return !!(ph && ph.clean); },
+    planFiles: (n, only) => cefPlanFiles(n || S.project, only), // (beta 7.15, CEF template: the Drawing export's CEF files, for the tests)
+    site: (n, id) => { const p = cefPlans(n || S.project).find((x) => x.id === id) || null; return p ? cefSiteOf(n || S.project, p) : null; } }; // ((stage 11, small) a plan's own site name and ID)
   window.__polecam.jn = { att: (id) => { const j = points.find((p) => p.id === id); return j ? jnAtt(j).map((p) => p.id) : null; }, fit: (id) => { const j = points.find((p) => p.id === id); return j ? jnFit(j, jnAtt(j)) : null; }, msg: (id) => { const j = points.find((p) => p.id === id); return j ? jnMsgM(j) : null; }, // beta 6.9: a pull-off's or cross-over's poles, where it fits, its messenger
       pick: () => (jnPick ? { id: jnPick.id, need: jnPick.need, ch: jnPick.ch.slice(), fix: [...jnPick.fix], surf: jnPick.surf, bar: $('jnBarT').textContent, done: !$('jnBarDone').disabled } : null), tap: (id) => jnPickTap(id), done: () => jnPickDone(), start: (id, surf) => jnPickStart(id, surf), bar: () => ($('jnBar').hidden ? null : $('jnBarT').textContent), lbl: () => (drw && drw.jnLbl ? drw.jnLbl : null) };
   /* beta 4.6 (tests): the splicing details. frame(): the page's window; drwPt(id): where a record is on the Drawing (screen pixels) */

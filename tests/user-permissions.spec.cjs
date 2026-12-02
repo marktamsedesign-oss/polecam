@@ -229,7 +229,7 @@ test('Administration → User permissions (a phone): on, users by email, a chip 
   assert.ok((await toasts(pg)).some((t) => /Type the user.s email/.test(t)), 'a wrong email refused');
   for (const e of [JUAN.email, PEDRO.email.toUpperCase()]) { await pg.fill('#admPermEmail', e); await pg.click('#admPermAdd'); await pg.waitForTimeout(150); }
   const cards = await pg.evaluate(() => [...document.querySelectorAll('#admPermList [data-e]')].map((c) => ({ e: c.dataset.e, on: [...c.querySelectorAll('[data-pf]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.pf), chips: c.querySelectorAll('[data-pf]').length })));
-  assert.deepEqual(cards, [{ e: JUAN.email, on: ['kmz'], chips: 7 }, { e: PEDRO.email, on: ['kmz'], chips: 7 }], 'a new user: what a user not listed has (KMZ export), a chip for each of the 7 features');
+  assert.deepEqual(cards, [{ e: JUAN.email, on: ['kmz'], chips: 6 }, { e: PEDRO.email, on: ['kmz'], chips: 6 }], 'a new user: what a user not listed has (KMZ export), a chip for each of the 6 features ((stage 11, templates) Client templates no longer one)');
   await pg.click(`#admPermList [data-e="${JUAN.email}"] [data-pf="plan"]`); await pg.click(`#admPermList [data-e="${JUAN.email}"] [data-pf="admin"]`);
   const d = await pg.evaluate(() => window.__polecam.permDraft());
   assert.equal(d.on, true); assert.deepEqual(d.users[JUAN.email].f, { kmz: true, plan: true, exp: false, cef: false, edit: false, tpl: false, admin: true }); assert.deepEqual(d.chg.sort(), [JUAN.email, PEDRO.email].sort());
@@ -321,13 +321,43 @@ test('a user not listed (the default): Survey and KMZ export only; locked, refus
     assert.deepEqual(await refused(page, r2), ['cef:open', 'plan:splice', 'admin:inviteBtn'], 'the CEF plan, the splicing details, Invite a coworker: each refused');
     const said3 = (await toasts(page)).slice(t2);
     assert.ok(said3.includes('Ask your admin to allow Team admin'), JSON.stringify(said3));
-    assert.equal(await page.evaluate(() => document.getElementById('permMe').textContent), 'Your features: Survey, KMZ export. 🔒 Plan drawing, Other exports, CEF plan, Drawing editing, Client templates, Team admin: ask your admin.');
+    assert.equal(await page.evaluate(() => document.getElementById('permMe').textContent), 'Your features: Survey, KMZ export. 🔒 Plan drawing, Other exports, CEF plan, Drawing editing, Team admin: ask your admin.'); // ((stage 11, templates) Client templates no longer said)
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'user-permissions-settings-phone.png') });
     await closeAll(page);
     const t3 = (await toasts(page)).length;
     await page.evaluate(() => { window.__polecam.shareProject('DEMO PLAN A'); }); await page.waitForTimeout(500);
     assert.ok(!(await toasts(page)).slice(t3).some((t) => /^Ask your admin/.test(t)), 'project share allowed (KMZ export)');
     await page.evaluate(() => { const d = document.querySelector('#askBox:not([hidden]) .row button'); if (d) d.click(); }); await page.waitForTimeout(300);
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(stage 11, templates) a user\'s phone, Client templates blocked or not: no template choices: no Template card in Plan style, a 7.17 client template choice not used, Client templates not among the features', async () => {
+  assert.ok(adminTeam && adminTeam.perms, 'the admin saved permissions');
+  const { ctx, page, errors } = await open({ state: userState({ ...PEDRO, email: 'rosa@demo-contractor.example', name: 'Rosa Cruz' }, team1) }); // (the user not listed above)
+  try {
+    await page.evaluate(() => window.__polecam.cloudSync(true)); await page.waitForTimeout(600);
+    await until(page, () => window.__polecam.S.team.rev === 2, null, 20);
+    // a client template on this phone and the project on it, as 7.17's Plan style › Template saved them (made up)
+    await page.evaluate(async ({ A, text }) => {
+      const P = window.__polecam, S = P.S;
+      await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~tpl:tplA', id: 'tplA', name: 'DEMO CLIENT A', plan: `999\r\nDEMO CLIENT A\r\n${text}`, cef: null, look: null }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+      S.tpls = [{ id: 'tplA', name: 'DEMO CLIENT A', at: '2026-11-01T08:00:00.000Z', from: { file: 'demo-client-a.dxf', size: 1000 }, client: 'DEMO CLIENT', look: null, ok: true, cef: false }];
+      S.meta[A] = { ...S.meta[A], tpl: 'tplA' }; P.persist();
+    }, { A, text: SEED_SQ });
+    assert.equal(await page.evaluate((n) => window.__polecam.tpl.seedText(n), A), SEED_SQ, 'its plan made on the company template (the 7.17 choice not used)');
+    assert.equal(await page.evaluate((n) => window.__polecam.S.meta[n].tpl, A), 'tplA', 'its 7.17 choice left in its details');
+    // Plan style (from the Drawing): no Template card
+    await closeAll(page);
+    await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(700);
+    await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+    await page.evaluate(() => document.getElementById('drawSetBtn').click()); await page.waitForTimeout(700);
+    assert.deepEqual(await page.evaluate(() => ['stTpl', 'tplSel', 'tplAdd', 'tplList', 'tplCefRow'].filter((id) => document.getElementById(id))), [], 'no template choice in Plan style');
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'user-permissions-template-phone.png') });
+    // Client templates: not among the features said (Settings → Your features), whatever the list says of it
+    await closeAll(page); await page.evaluate(() => document.getElementById('settingsBtn').click()); await page.waitForTimeout(400);
+    const me = await page.evaluate(() => document.getElementById('permMe').textContent);
+    assert.match(me, /^Your features: /); assert.doesNotMatch(me, /Client templates/);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

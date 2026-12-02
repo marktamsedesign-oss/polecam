@@ -177,7 +177,7 @@ test('(beta 7.16) the project\'s remarks and the Drawing\'s own texts and photos
   await drawing(page, 0.4); await shown(page); await editOn(page);
   await page.click('#drawUndo'); await page.waitForTimeout(300); M = await metaOf(page); assert.deepEqual(M.drwNotes.map((n) => n.kind), ['text'], 'Undo: the photo taken back'); assert.equal(M.notes, 'DEMO REMARK TWO', 'Undo: the remarks as typed since');
   await page.click('#drawRedo'); await page.waitForTimeout(300); M = await metaOf(page); assert.deepEqual(M.drwNotes, N2, 'Redo'); assert.equal(M.notes, 'DEMO REMARK TWO');
-  const t = await putAllBack(page, true); assert.match(t, /^Put all back/); M = await metaOf(page); assert.ok(!M.mvStyle, 'Put all back: the size by hand gone'); assert.deepEqual(M.drwNotes, N2, 'Put all back: the notes stay (the user\'s own)'); assert.equal(M.notes, 'DEMO REMARK TWO', 'Put all back: the remarks stay');
+  const t = await putAllBack(page, true); assert.match(t, /^All back to automatic/); // ((beta 7.21, editing aids) the list's Put all back, in its words now) M = await metaOf(page); assert.ok(!M.mvStyle, 'Put all back: the size by hand gone'); assert.deepEqual(M.drwNotes, N2, 'Put all back: the notes stay (the user\'s own)'); assert.equal(M.notes, 'DEMO REMARK TWO', 'Put all back: the remarks stay');
   // shared with the team: the remarks, not the Drawing's notes
   const sh = await page.evaluate(() => window.__polecam.shareMeta()); assert.equal(sh.notes, 'DEMO REMARK TWO', 'shareMeta: the remarks'); assert.ok(!('drwNotes' in sh), 'shareMeta: no Drawing notes');
   // the export: the notes drawn (the text, the photo's NOTE_<id>.jpg)

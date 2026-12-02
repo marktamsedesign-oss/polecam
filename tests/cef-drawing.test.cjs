@@ -22,6 +22,11 @@
      takes in the porthole it goes through the wall by.
    - Without the new choice and away from what the fixes change, every output (the DXF with its layout tabs and of the older kind, the sheets,
      the PDF, the KML, the table and its notes) byte for byte as beta 7.15 (6e2bd49) made them: SHA-256 of that engine's output on the same plans.
+   - (beta 7.22, entrance post) the owner (1 Dec): "Concrete service entrance post … a replacement to our standard Riser pole that is usually provided by the
+     building owner … with built-in Entrance conduits or … without" ("G.I. Pipe only. allow the user to put multiple pipe side by side as per actual"): a riser
+     pole as a post (el.post 'C' built-in conduits, 'G' G.I. pipes; el.pipes how many): square in the top view with its pipes side by side (or its conduits),
+     square in the isometric with the model's postKit, no concrete encasement, no U-guard, no G.I. riser pipe; named CONCRETE SERVICE ENTRANCE POST; the table
+     counts it (ENTRANCE POST, proposed or existing) and its G.I. pipes apart from the riser poles; a note says what it is; no riser pole detail for it; its DXF valid.
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -43,7 +48,7 @@ function engine() {
   ctx.self = ctx; ctx.window = ctx;
   let seed = 7; ctx.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'pdf-lib', 'pdf-lib.min.js'), 'utf8'), ctx, { filename: 'pdf-lib.min.js' });
-  for (const f of ['30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['20_isokit.js', '30_core.js', '40_iso.js', '50_export.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f });
   vm.runInContext(SKETCHES, ctx, { filename: 'sketches' });
   return ctx;
 }
@@ -111,6 +116,9 @@ const SKETCHES = String.raw`var MK = {};
   MK.namedBare = () => { const S = MK.named(); for (const e of S.els) if (e.t === 'exit') e.conc = false; return S; };
   MK.cabin1Bare = () => { const S = MK.cabin1(); S.els.find(e => e.t === 'exit').conc = false; return S; };
   /* (3) the riser pole marked existing (the pole is there, its riser is new); an existing pole that takes the riser; one with no cable up it */
+  /* (beta 7.22, entrance post) the sample's riser pole a post: proposed with 2 G.I. pipes on its face; existing with its conduits built in */
+  MK.postG = () => { const S = MK.noexit(); Object.assign(S.els.find(e => e.t === 'rpole'), { post: 'G', pipes: 2 }); return S; };
+  MK.postC = () => { const S = MK.noexit(); Object.assign(S.els.find(e => e.t === 'rpole'), { post: 'C', pipes: 2, st: 'E' }); return S; };
   MK.rpoleE = () => { const S = MK.noexit(); S.els.find(e => e.t === 'rpole').st = 'E'; return S; };
   MK.epoleR = () => { const S = MK.noexit(); const p = S.els.find(e => e.t === 'rpole'); p.t = 'epole'; p.st = 'E'; return S; };
   MK.rpoleEidle = () => { const S = MK.rpoleE(); S.route.ug.pts = []; S.route.ug.legs = []; S.route.ae.pts = []; return S; };
@@ -280,4 +288,35 @@ test('without the new choices, and away from what the fixes change, the CEF plan
   const got = []; vm.runInContext('var S1, S2;', X);
   for (const [pn, what] of WANT) { if (what === 'dxf all') X.SK = vm.runInContext(`MK.${pn}()`, X); got.push([pn, what, sha(await vm.runInContext(JOBS[what], X))]); }
   assert.deepEqual(got, WANT, 'as beta 7.15 made them');
+});
+
+test('(beta 7.22) a riser on a concrete service entrance post: built-in conduits or G.I. pipes side by side; square in every view, no encasement or U-guard, named and counted as itself', () => {
+  const G = mk('postG'), C = mk('postC'), N = mk('noexit');
+  assert.deepEqual(run(`SK.els.filter((e) => postOf(e)).map((e) => [e.t, e.post, elLabel(SK, e)])`, G), [['rpole', 'G', 'PROPOSED CONCRETE SERVICE ENTRANCE POST']], 'its name');
+  assert.deepEqual(run(`SK.els.filter((e) => postOf(e)).map((e) => [e.t, e.post, elLabel(SK, e)])`, C), [['rpole', 'C', 'CONCRETE SERVICE ENTRANCE POST']], 'existing: as an existing item is named');
+  /* the top view: its square (0.3 m), its two G.I. pipes side by side (50 mm), or its two built-in conduits inside it; no encasement round it, no riser pipe */
+  const side = (p) => Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]), top = (sk) => own(run(`buildTop(SK, { labels: true }).prims`, sk), 'RPOLE_1');
+  for (const [sk, r] of [[G, 0.025], [C, 0.03]]) { const P = top(sk), sq = P.filter((p) => p.k === 'pl' && p.close && p.pts.length === 4);
+    assert.deepEqual(sq.map((p) => +side(p).toFixed(3)), [0.3], 'its square, no encasement'); assert.equal(P.filter((p) => p.k === 'ci' && Math.abs(p.r - r) < 1e-6).length, 2, 'its two pipes or conduits'); }
+  assert.equal(top(N).filter((p) => p.k === 'pl' && p.close && Math.abs(side(p) - 0.47) < 0.01).length, 1, 'a riser pole: its encasement, as before');
+  /* the isometric: drawn with the model's postKit (its kind, how many); named; no encasement, U-guard or riser pipe */
+  const W = (() => { const ctx = vm.createContext({ console, Date: FDate, Math: Object.create(Math), TextEncoder, TextDecoder, Uint8Array, setTimeout, clearTimeout, Promise, atob, btoa }); ctx.self = ctx; ctx.window = ctx;      /* (the engine, the model's postKit watched) */
+    vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', '20_isokit.js'), 'utf8'), ctx); vm.runInContext('var POSTCALLS = []; { const k0 = GeCefIso.postKit; GeCefIso.postKit = function (...a) { POSTCALLS.push([a[4].kind, a[4].n, !!a[4].bare]); return k0.apply(this, a); }; }', ctx);
+    for (const f of ['30_core.js', '40_iso.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), ctx, { filename: f }); return ctx; })();
+  const iso = (sk) => { W.SK = sk; return JSON.parse(vm.runInContext(`(() => { POSTCALLS.length = 0; const R = buildIso(SK, { labels: true }); return JSON.stringify({ calls: POSTCALLS.slice(), tx: R.prims.filter((p) => p.k === 'tx').map((p) => p.s).join(' | ') }); })()`, W)); };
+  const iG = iso(G), iC = iso(C);
+  assert.deepEqual([iG.calls, iC.calls], [[['pipe', 2, true]], [['conduit', 2, true]]], 'the post (square, drawn with it), its pipes (or its conduits\' mouths) with the new riser');
+  assert.match(iG.tx, /ENTRANCE POST/); assert.match(iG.tx, /PIPE ON POST/); assert.doesNotMatch(iG.tx, /U-GUARD|RISER PIPE|CONCRETE ENCASEMENT/); assert.doesNotMatch(iC.tx, /U-GUARD|RISER PIPE|PIPE ON POST|CONCRETE ENCASEMENT/);
+  assert.match(iso(N).tx, /U-GUARD/, 'a riser pole: its U-guard, as before');
+  /* the table: the post (proposed / existing) and its G.I. pipes, not a riser pole; no encasement, riser pipe or U-guard for it; the note */
+  const T = (sk) => JSON.parse(run(`JSON.stringify([cefTable(SK), stdNote(SK)])`, sk)), [rG, nG] = T(G), [rC, nC] = T(C), row = (R, k) => (R.find((r) => r[0] === k) || null);
+  const per = run(`(() => { const r = routeGeom(SK).risers[0]; return postParts(r.g, r.z1 - CLOZ, r.pole).giTop - r.g; })()`, G);
+  assert.deepEqual([row(rG, 'ENTRANCE POST'), row(rG, 'G.I. PIPE ON POST')], [['ENTRANCE POST', 'CONCRETE', '1', ''], ['G.I. PIPE ON POST', '50mm', '2', (Math.round(2 * per * 10) / 10).toFixed(1) + 'm']]);
+  for (const k of ['PROP. RISER POLE', 'CONCRETE ENCASEMENT', 'G.I. RISER PIPE', 'U-GUARD', 'RISER POLE (EXISTING)']) assert.deepEqual(row(rG, k).slice(1), ['', '', ''], `${k}: none`);
+  assert.deepEqual([row(rC, 'ENTRANCE POST (EXISTING)'), row(rC, 'ENTRANCE POST'), row(rC, 'G.I. PIPE ON POST'), row(rC, 'RISER POLE (EXISTING)')[2]], [['ENTRANCE POST (EXISTING)', 'CONCRETE', '1', ''], null, null, '']);
+  assert.match(nG, /CONCRETE SERVICE ENTRANCE POST WITHOUT BUILT-IN CONDUITS/); assert.match(nC, /CONCRETE SERVICE ENTRANCE POST WITH BUILT-IN ENTRANCE CONDUITS/);
+  assert.ok(!T(N)[0].some((r) => /ENTRANCE POST|ON POST/.test(r[0])) && !/ENTRANCE POST/.test(T(N)[1]), 'none without a post');
+  /* its isometric sheet: no riser pole detail for a post; the DXF valid */
+  assert.deepEqual(run(`(() => { SK.site.pd = { riser: true }; return partDetails(SK, routeGeom(SK)).map((d) => d.key); })()`, G), [], 'no riser pole detail of it');
+  for (const sk of [G, C]) { const dxf = run(`sheetsDXF(buildSheets(SK, {}), { dims: {} })`, sk); assert.match(dxf, /ENTRANCE POST/); const a = audit(dxf); if (a != null) assert.match(a, /^0 0 \d+/, `ezdxf: ${a}`); }
 });

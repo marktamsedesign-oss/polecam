@@ -123,8 +123,9 @@ async function ctxClick(page, a, v) {
   await page.mouse.click(it.x, it.y); await page.waitForTimeout(250);
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
-/** The toolbar's tools shown (as the menu lists them: a choice as its tool:its value), each one's words and icon. */
-const tbTools = (page) => page.evaluate(() => [...document.getElementById('drawTb').children].filter((el) => el.dataset.a && !el.hidden && !el.classList.contains('drwtbsep') && !['done', 'more', 'xtra', 'scope', 'pal'].includes(el.dataset.a))
+/** The toolbar's tools shown (as the menu lists them: a choice as its tool:its value), each one's words and icon ((beta 7.21, editing aids) the bar's own first, then
+ *  More's groups, in their order). */
+const tbTools = (page) => page.evaluate(() => [...document.querySelectorAll('#drawTb [data-a]')].filter((el) => !el.hidden && !el.classList.contains('drwtbsep') && !['done', 'more', 'xtra', 'scope', 'pal'].includes(el.dataset.a))
   .flatMap((el) => (el.classList.contains('drwtbseg') ? [...el.querySelectorAll('button')] : [el]).map((b) => ({ k: b.dataset.v ? `${el.dataset.a}:${b.dataset.v}` : el.dataset.a, cap: (b.querySelector('span:last-child') || {}).textContent, icon: b.querySelector('svg use') ? b.querySelector('svg use').getAttribute('href') : b.querySelector('.sw') ? 'swatch' : null }))));
 const keyOf = (x) => (x.v ? `${x.a}:${x.v}` : x.a);
 
@@ -142,7 +143,7 @@ test('a right-click on the plan: the tools of what is under the pointer as a men
   assert.equal(C.items.find((x) => x.a === 'lead').checked, 'true', 'Line: on, ticked'); assert.equal(C.items.find((x) => x.a === 'bold').checked, 'false', 'Bold: off');
   assert.equal(C.items.find((x) => x.a === 'auto').disabled, true, 'Automatic greyed: where the plan puts it');
   assert.ok(C.rect.left >= 0 && C.rect.top >= 0 && C.rect.right <= 1280 && C.rect.bottom <= 900, `inside the window: ${JSON.stringify(C.rect)}`);
-  assert.ok(Math.abs(C.rect.left - m.x) <= 4 || Math.abs(C.rect.right - m.x) <= 4, 'at the pointer'); assert.equal(C.focus, 'h-', 'its first tool ready for the keys');
+  assert.ok(Math.abs(C.rect.left - m.x) <= 4 || Math.abs(C.rect.right - m.x) <= 4, 'at the pointer'); assert.equal(C.focus, T[0].k, 'its first tool ready for the keys'); // ((beta 7.21, editing aids) the bar's first: Edit text)
   await shot(page, 'menu-computer.png');
   let cm = await page.evaluate(() => window.__cm); assert.equal(cm.length, 1); assert.equal(cm[0].on, 'drawCanvas'); assert.equal(cm[0].prevented, true, 'over the plan: not the browser\'s menu');
   // Text + in the menu: as the toolbar's Text + does (one Undo step), the menu put away
@@ -163,7 +164,7 @@ test('a right-click on the plan: the tools of what is under the pointer as a men
   const a0 = (await page.evaluate(() => window.__polecam.drwMvItem('lbl:s3'))).boxNow[4]; C = await rightClick(page, m.x, m.y); await ctxClick(page, 'rot+');
   near((((await mvOf(page)).pins.lblPin.s3[2] - a0 + 540) % 360) - 180, 15, 0.05, 'Turn ↺: 15° anticlockwise, as the toolbar turns it');
   // the keys: ↓ to the next, Enter chooses it; Esc puts it away, the selection kept
-  C = await rightClick(page, m.x, m.y); await page.keyboard.press('ArrowDown'); assert.equal((await ctxOf(page)).focus, 'h+'); const hb = (await styles(page))['lbl:s3'].h || 1;
+  C = await rightClick(page, m.x, m.y); for (let k = C.items.findIndex((x) => x.a === 'h+'); k > 0; k--) await page.keyboard.press('ArrowDown'); assert.equal((await ctxOf(page)).focus, 'h+'); /* ((beta 7.21, editing aids) Edit text and Text − before it now) */ const hb = (await styles(page))['lbl:s3'].h || 1;
   await page.keyboard.press('Enter'); await page.waitForTimeout(200); assert.ok(!(await ctxOf(page)).open); assert.ok((await styles(page))['lbl:s3'].h > hb, 'Enter: Text +');
   C = await rightClick(page, m.x, m.y); assert.ok(C.open); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   assert.ok(!(await ctxOf(page)).open, 'Esc: put away'); assert.deepEqual((await mvOf(page)).sels, ['lbl:s3'], 'the selection kept');
@@ -222,7 +223,7 @@ test('a pole\'s number dragged on the Drawing (Standard, Tidy): nothing left whe
     let gOld = await greenAt(page, m.x, m.y, r * 0.9), gNew = await greenAt(page, m.x + dx, m.y + dy, r); assert.ok(gOld <= 0.02 * g0, `${lab}: dragged, nothing left where it was: ${gOld} of ${g0}`); assert.ok(gNew > 0.7 * g0 && gNew < 1.3 * g0, `${lab}: there, once: ${gNew} vs ${g0}`);
     await shot(page, `number-${lab}-1-dragged.png`);
     await page.mouse.up(); await page.waitForTimeout(80);
-    gOld = await greenAt(page, m.x, m.y, r * 0.9); assert.ok(gOld <= 0.02 * g0, `${lab}: let go, nothing left where it was: ${gOld}`); assert.deepEqual((await mvOf(page)).lifted.map((x) => x.id), [id], 'only it drawn apart from the plan');
+    gOld = await greenAt(page, m.x, m.y, r * 0.9); assert.ok(gOld <= 0.02 * g0, `${lab}: let go, nothing left where it was: ${gOld}`); { const lf = (await mvOf(page)).lifted.map((x) => x.id), at1 = await page.evaluate(() => window.__polecam.planLock().local); assert.ok(lf.length ? JSON.stringify(lf) === JSON.stringify([id]) : at1 > 0, `only it drawn apart from the plan, or (beta 7.21, fast edits) drawn on the plan at once: ${lf} / ${at1}`); }
     await shot(page, `number-${lab}-2-let-go.png`);
     // the plan made again with it placed by hand: drawn once, there; its circle as large as before, its shadow under it in proportion
     await shown(page, (s) => s.n > n0); const it1 = await page.evaluate((x) => window.__polecam.drwMvItem(x), id), C1 = circles(await page.evaluate((x) => window.__polecam.drwOwn(x), id));

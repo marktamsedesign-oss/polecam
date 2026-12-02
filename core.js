@@ -374,6 +374,14 @@
     { // beta 6.9: each pull-off's and cross-over's extended messengers, a thin red line to each of its poles
       const ms = points.filter((p) => Array.isArray(p.attPts) && p.attPts.length).flatMap((p) => p.attPts.map((q) => `<Placemark><name>${xmlEsc(`${p.poleId || p.element} → ${q.poleId || ''}: extended messenger · ${distM(p, q).toFixed(0)} m`)}</name><styleUrl>#messenger</styleUrl><LineString><tessellate>1</tessellate><coordinates>${p.lon.toFixed(8)},${p.lat.toFixed(8)},0 ${(+q.lon).toFixed(8)},${(+q.lat).toFixed(8)},0</coordinates></LineString></Placemark>`));
       if (ms.length) { styles.push('<Style id="messenger"><LineStyle><color>ff3131e0</color><width>1.5</width></LineStyle></Style>'); route += `<Folder><name>Extended messengers (${ms.length})</name>\n${ms.join('\n')}\n</Folder>\n`; } }
+    if (Array.isArray(o.excab) && o.excab.length) { // (stage 11, existing cable) the existing cables drawn along the road: a folder of their own, for reference (never in the route's lengths)
+      const ll2 = (q) => `${(+q.lon).toFixed(8)},${(+q.lat).toFixed(8)},0`, xs = o.excab.filter((c) => c && Array.isArray(c.pts) && c.pts.length > 1);
+      styles.push('<Style id="excable"><LineStyle><color>ffab6418</color><width>2.5</width></LineStyle></Style>');
+      route += `<Folder><name>Existing cables (reference)</name>\n${xs.map((c) => `<Placemark><name>${xmlEsc(`${c.name}: ${c.from} → ${c.to} · ${Math.round(+c.len || 0)} m · ${String(c.kind || '').toLowerCase()}`)}</name><styleUrl>#excable</styleUrl>`
+        + `<description>${xmlEsc(`Existing cable, for reference only: not in the BOQ, the PMI or the cable lengths. ${c.kind}, ${(+c.len || 0).toFixed(1)} m, on the ${c.side} side of the road. Its start: ${c.from}; its end: ${c.to}.`)}</description>`
+        + `<ExtendedData><Data name="status"><value>Existing</value></Data><Data name="reference_only"><value>yes</value></Data><Data name="kind"><value>${xmlEsc(c.kind)}</value></Data><Data name="length_m"><value>${(+c.len || 0).toFixed(1)}</value></Data><Data name="from"><value>${xmlEsc(c.from)}</value></Data><Data name="to"><value>${xmlEsc(c.to)}</value></Data><Data name="side"><value>${xmlEsc(c.side)}</value></Data></ExtendedData>`
+        + `<LineString><tessellate>1</tessellate><coordinates>${c.pts.map(ll2).join(' ')}</coordinates></LineString></Placemark>`).join('\n')}\n</Folder>\n`;
+    }
     const by = o.exportedBy ? `<description>${xmlEsc(o.exportedBy)}</description><ExtendedData><Data name="exported_by"><value>${xmlEsc(o.exportedBy)}</value></Data></ExtendedData>\n` : '';
     const folders = Object.keys(KML_EL).filter((k) => marks[k]).map((k) => `<Folder><name>${KML_EL[k][0]}</name>\n${marks[k].join('\n')}\n</Folder>`).join('\n') || '<Folder><name>Poles</name>\n</Folder>';
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(o.project || 'G-eSAA')}</name>\n${by}${styles.join('\n')}\n${route}${folders}</Document></kml>\n`;
@@ -648,6 +656,135 @@
     return `[out:json][timeout:60];way["highway"](${(s - dLat).toFixed(6)},${(w - dLon).toFixed(6)},${(n + dLat).toFixed(6)},${(e + dLon).toFixed(6)});out geom;`;
   }
 
+  /* ---------------- (stage 11, existing cable) an existing cable drawn along the road ----------------
+     The owner: "allow a drawing of cable route without a requirement of poles snapping, just a fiber drawn in parallel only to its road that
+     is being taken. allow right or left side route as the user require to route it on the left side of the road or on the right side or do
+     a traverse." The user taps along the road; between two taps the line follows the roads (the plan's roads, as planRoads gives them:
+     [{ pts: [[E, N], …], cls }], UTM metres) at off metres from the road's centre line, on the side s of the way it runs ('L' / 'R'). A tap
+     on a pole (A.pole) has the line through the pole; a tap with no road within reach, or two taps the roads do not join without a long
+     way round, are joined straight. Pure geometry (no app state): the app (the route map) and the tests call it. */
+  const XC_REACH = 25; // (a tap further than this from every road's centre line has no road under it: drawn straight)
+  const xcSub = (a, b) => [a[0] - b[0], a[1] - b[1]], xcLen = (v) => Math.hypot(v[0], v[1]), xcD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const xcRoadsOf = (roads) => (roads || []).filter((r) => r && Array.isArray(r.pts) && r.pts.length > 1 && r.cls !== 'path'); // (footpaths: not a road a cable runs along)
+  /** The nearest point of the roads to q within reach: { r, i (its segment), t, P, d }, or null. */
+  function xcNear(roads, q, reach) {
+    let best = null; const R = reach == null ? XC_REACH : reach;
+    roads.forEach((rd, r) => { for (let i = 1; i < rd.pts.length; i++) {
+      const a = rd.pts[i - 1], b = rd.pts[i], v = xcSub(b, a), L2 = v[0] * v[0] + v[1] * v[1]; if (L2 < 1e-9) continue;
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1]) / L2)), P = [a[0] + v[0] * t, a[1] + v[1] * t], d = xcD(P, q);
+      if (d <= R && (!best || d < best.d - 1e-9)) best = { r, i, t, P, d };
+    } });
+    return best;
+  }
+  /** The shortest way along the roads from the road point na to nb (xcNear's): its centre line [[E, N], …] and length, or null. */
+  function xcWay(roads, na, nb) {
+    if (na.r === nb.r && na.i === nb.i) return { pts: [na.P, nb.P], len: xcD(na.P, nb.P) };
+    const K = (p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`, id = new Map(), xy = [], adj = [];
+    const node = (p) => { const k = K(p); if (!id.has(k)) { id.set(k, xy.length); xy.push(p); adj.push([]); } return id.get(k); };
+    const edge = (a, b) => { if (a === b) return; const w = xcD(xy[a], xy[b]); adj[a].push([b, w]); adj[b].push([a, w]); };
+    const lo = [Math.min(na.P[0], nb.P[0]), Math.min(na.P[1], nb.P[1])], hi = [Math.max(na.P[0], nb.P[0]), Math.max(na.P[1], nb.P[1])], m = 300 + xcD(na.P, nb.P); // (only the roads round the two taps)
+    roads.forEach((rd, r) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of rd.pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+      if (x1 < lo[0] - m || x0 > hi[0] + m || y1 < lo[1] - m || y0 > hi[1] + m) return;
+      for (let i = 1; i < rd.pts.length; i++) {
+        const a = node(rd.pts[i - 1]), b = node(rd.pts[i]), on = [na, nb].filter((n) => n.r === r && n.i === i).sort((u, v) => u.t - v.t); // (a tap's road point splits its segment)
+        let prev = a; for (const n of on) { const k = node(n.P); edge(prev, k); prev = k; } edge(prev, b);
+      }
+    });
+    const s = id.get(K(na.P)), g = id.get(K(nb.P)); if (s == null || g == null) return null;
+    const dist = new Array(xy.length).fill(Infinity), from = new Array(xy.length).fill(-1), done = new Uint8Array(xy.length); dist[s] = 0;
+    for (;;) { let u = -1; for (let k = 0; k < xy.length; k++) if (!done[k] && dist[k] < Infinity && (u < 0 || dist[k] < dist[u])) u = k; if (u < 0 || u === g) break; done[u] = 1; for (const [v, w] of adj[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; from[v] = u; } }
+    if (!(dist[g] < Infinity)) return null;
+    const pts = []; for (let k = g; k >= 0; k = from[k]) pts.unshift(xy[k]);
+    return { pts, len: dist[g] };
+  }
+  /** A line moved off sideways by off metres: sg 1 to its left, -1 to its right (as it runs); mitred at its corners (a sharp one: cut). */
+  function xcOffset(line, off, sg) {
+    const L = []; for (const p of line) if (!L.length || xcD(L[L.length - 1], p) > 0.05) L.push(p);
+    if (L.length < 2) return L.slice();
+    const nrm = []; for (let i = 1; i < L.length; i++) { const v = xcSub(L[i], L[i - 1]), l = xcLen(v); nrm.push([-v[1] / l * sg, v[0] / l * sg]); }
+    const out = [[L[0][0] + nrm[0][0] * off, L[0][1] + nrm[0][1] * off]];
+    for (let i = 1; i < L.length - 1; i++) {
+      const a = nrm[i - 1], b = nrm[i], m = [a[0] + b[0], a[1] + b[1]], ml = xcLen(m);
+      if (ml < 0.6) { out.push([L[i][0] + a[0] * off, L[i][1] + a[1] * off], [L[i][0] + b[0] * off, L[i][1] + b[1] * off]); continue; } // (a corner sharper than ~145°)
+      const u = [m[0] / ml, m[1] / ml], c = u[0] * b[0] + u[1] * b[1]; out.push([L[i][0] + u[0] * off / c, L[i][1] + u[1] * off / c]);
+    }
+    const z = nrm[nrm.length - 1], e = L[L.length - 1]; out.push([e[0] + z[0] * off, e[1] + z[1] * off]);
+    return out;
+  }
+  /** The nearest point of a line to q: { k (its segment), t, P, s (how far along) }. */
+  function xcOnLine(line, q) {
+    let best = null, s0 = 0;
+    for (let k = 1; k < line.length; k++) { const a = line[k - 1], v = xcSub(line[k], a), L2 = v[0] * v[0] + v[1] * v[1], l = Math.sqrt(L2);
+      const t = L2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * v[0] + (q[1] - a[1]) * v[1]) / L2)), P = [a[0] + v[0] * t, a[1] + v[1] * t], d = xcD(P, q);
+      if (!best || d < best.d - 1e-9) best = { k, t, P, d, s: s0 + l * t }; s0 += l; }
+    return best;
+  }
+  /** Where a tap puts the line on side sg (1 left, -1 right) of its road, going along dir: a pole itself; on a road, beside its centre line;
+      else the tap. */
+  function xcTapAt(roads, tap, off, sg, dir, reach) {
+    const q = [tap.E, tap.N]; if (tap.pole) return q;
+    const n = xcNear(roads, q, reach); if (!n) return q;
+    const rd = roads[n.r], a = rd.pts[n.i - 1], b = rd.pts[n.i]; let v = xcSub(b, a); const l = xcLen(v) || 1; v = [v[0] / l, v[1] / l];
+    if (dir && v[0] * dir[0] + v[1] * dir[1] < 0) v = [-v[0], -v[1]]; // (the road's way as the cable runs)
+    return [n.P[0] - v[1] * sg * off, n.P[1] + v[0] * sg * off];
+  }
+  /** The line from tap A to tap B ({ E, N, pole }), o: { off (m, 3), side 'L' | 'R', reach }: { pts: [[E, N], …], road: followed a road }. */
+  function xcSegment(roads0, A, B, o) {
+    o = o || {}; const roads = xcRoadsOf(roads0), off = +o.off > 0 ? +o.off : 3, sg = o.side === 'R' ? -1 : 1, reach = o.reach == null ? XC_REACH : +o.reach;
+    const qa = [A.E, A.N], qb = [B.E, B.N], dir = xcSub(qb, qa), dl = xcLen(dir) || 1, u = [dir[0] / dl, dir[1] / dl];
+    const pa = xcTapAt(roads, A, off, sg, u, reach), pb = xcTapAt(roads, B, off, sg, u, reach), straight = { pts: [pa, pb], road: false };
+    const na = xcNear(roads, qa, reach), nb = xcNear(roads, qb, reach); if (!na || !nb) return straight;
+    const w = xcWay(roads, na, nb); if (!w || w.pts.length < 2 || w.len > Math.max(2 * xcD(na.P, nb.P) + 60, 1)) return straight; // (no way along the roads, or a long way round: straight)
+    let line = xcOffset(w.pts, off, sg); if (line.length < 2) return straight;
+    if (A.pole) { const c = xcOnLine(line, qa); line = [qa, ...line.slice(c.k)]; } // (through the pole: the line from it to its side of the road ahead, the part behind it left out)
+    if (B.pole) { const c = xcOnLine(line, qb); line = [...line.slice(0, c.k), qb]; }
+    const pts = []; for (const p of line) if (!pts.length || xcD(pts[pts.length - 1], p) > 0.05) pts.push(p);
+    return { pts: pts.length > 1 ? pts : [pa, pb], road: true };
+  }
+  /** The whole line of taps T ([{ E, N, pole, x: the road crossed here (the side switches from this tap on) }]), side0: the first stretch's side:
+      { pts, segs: [each stretch's points], road: [each stretch followed a road] }. */
+  function xcLine(roads, T, o) {
+    o = o || {}; const segs = [], road = []; let side = o.side === 'R' ? 'R' : 'L';
+    for (let k = 1; k < T.length; k++) { if (k > 1 && T[k - 1].x) side = side === 'L' ? 'R' : 'L'; const s = xcSegment(roads, T[k - 1], T[k], { ...o, side }); segs.push(s.pts); road.push(s.road); }
+    const pts = []; segs.forEach((s) => s.forEach((p) => { if (!pts.length || xcD(pts[pts.length - 1], p) > 0.05) pts.push(p); }));
+    return { pts, segs, road };
+  }
+  /* (beta 7.19, existing cable) The owner (27 Nov): "allow the app to detect which side it click first" and "allow user to cross the road by a
+     traversing its route clicked". The side of the road a tap is on: left or right of its road's centre line as the cable runs, so the app can
+     take the cable's side from the first tap and cross the road by itself where a tap is on the other side. */
+  const XC_MID = 1; // (a tap within about a metre of its road's centre line is on neither side: it keeps the side the cable had)
+  /** The side of its road each tap of the stretch A → B ({ E, N }) is on, as the cable runs from A to B: { a, b } 'L' | 'R', or null (no road within
+      reach, within o.mid (1 m) of the centre line, or the way it runs not known), da / db: how far from the centre line (null: no road). The way it
+      runs at a tap: the way along the roads between the two (as xcSegment takes it), else the tap's road turned the way from A to B, else (A and B
+      straight across the road from each other) the way o.dir ([dE, dN]: the way the cable came, the stretch before). */
+  function xcSides(roads0, A, B, o) {
+    o = o || {}; const roads = xcRoadsOf(roads0), reach = o.reach == null ? XC_REACH : +o.reach, mid = o.mid == null ? XC_MID : +o.mid;
+    const qa = [A.E, A.N], qb = [B.E, B.N], na = xcNear(roads, qa, reach), nb = xcNear(roads, qb, reach), dl = xcD(qa, qb), u = dl > 1e-6 ? [(qb[0] - qa[0]) / dl, (qb[1] - qa[1]) / dl] : null;
+    let wa = null, wb = null;
+    if (na && nb) {
+      const w = xcWay(roads, na, nb);
+      if (w && w.pts.length > 1 && w.len >= 2 && w.len <= Math.max(2 * xcD(na.P, nb.P) + 60, 1)) { // (the way along the roads, as the line is drawn)
+        const dirOf = (p, q) => { const l = xcD(p, q); return l > 0.05 ? [(q[0] - p[0]) / l, (q[1] - p[1]) / l] : null; };
+        for (let i = 1; i < w.pts.length && !wa; i++) wa = dirOf(w.pts[i - 1], w.pts[i]);
+        for (let i = w.pts.length - 1; i > 0 && !wb; i--) wb = dirOf(w.pts[i - 1], w.pts[i]);
+      }
+    }
+    const side = (n, q, w) => {
+      if (!n || n.d < mid) return null;
+      let v = w;
+      if (!v) {
+        const rd = roads[n.r], a = rd.pts[n.i - 1], b = rd.pts[n.i], l = xcD(a, b) || 1; v = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        const by = (d) => { const L = d ? Math.hypot(d[0], d[1]) : 0; return L > 1e-9 ? (v[0] * d[0] + v[1] * d[1]) / L : 0; };
+        let k = by(u); if (Math.abs(k) < 0.3) k = by(o.dir); // (across the road: the way it came)
+        if (Math.abs(k) < 0.05) return null;
+        if (k < 0) v = [-v[0], -v[1]];
+      }
+      return v[0] * (q[1] - n.P[1]) - v[1] * (q[0] - n.P[0]) > 0 ? 'L' : 'R';
+    };
+    return { a: side(na, qa, wa), b: side(nb, qb, wb), da: na ? na.d : null, db: nb ? nb.d : null };
+  }
+
   /* ---------------- v2.35: G-eSAA road packs (made by tools/osm-pack/make_road_packs.py) ----------------
      A file: "GESAARP1", the header size (4 bytes), the header (JSON: region, date, bbox, the gzip chunks of each tile), then
      the chunks. A tile chunk: { r: [[id, class, name, flags, x0, y0, dx1, dy1, …]], p: [[kind, name, x, y]] }; an area chunk:
@@ -750,6 +887,49 @@
     v.ROW_MUNICIPALITIES = nM ? String(nM) : ''; v.ROW_BARANGAYS = nB ? String(nB) : '';
     if (groups.length) v.ROW_TABLE = JSON.stringify(groups.map((g) => ({ muni: U(g.muni), brgys: g.brgys.map(U) }))); // (beta 7.11, ROW table)
     return { values: v, groups };
+  }
+
+  /* ---------------- (beta 7.24, houses and reference) the houses of an FTTH plan ----------------
+     The owner (beta 7.22): "is it possible that using the road packs on the app, we can also draw boxes for the houses? optional (this is for the
+     FTTH build)." A road pack made by tools/osm-pack/make_road_packs.py since beta 7.24 (its header's v: 2) also holds the OpenStreetMap buildings:
+     per 0.01° tile (header hcell; htiles: { 'tx,ty': [offset, length] }, offsets as the road tiles') a gzip chunk { h: [[x0, y0, dx1, dy1, …], …] },
+     each house's outline (its outer ring, the closing point left out) in millionths of a degree (x = longitude), each point after the first as the
+     difference from the one before. A house is kept in the tile of its middle only. An older pack (v: 1) has no htiles: the app then asks
+     OpenStreetMap online (Overpass, housesQuery). The app reads a pack's roads exactly as before: the houses are in chunks of their own. */
+  const HOUSE_CELL = 0.01, HOUSE_PAD = 0.002; // (a tile's houses reach out of it by at most half a house: the tiles round bb are read too)
+  /** The house chunks ([offset, length]) of a road pack header that cover bb = [south, west, north, east]; [] for a pack without houses. */
+  function housePackTiles(h, bb) {
+    const T = (h && h.htiles) || {}, c = (h && h.hcell) || HOUSE_CELL, out = [];
+    for (let tx = Math.floor((bb[1] - HOUSE_PAD) / c); tx <= Math.floor((bb[3] + HOUSE_PAD) / c); tx++) for (let ty = Math.floor((bb[0] - HOUSE_PAD) / c); ty <= Math.floor((bb[2] + HOUSE_PAD) / c); ty++) if (T[`${tx},${ty}`]) out.push(T[`${tx},${ty}`]);
+    return out;
+  }
+  /** The houses touching bb from decoded house chunks (several packs at once: each house once): their outlines [[lat, lon], …] (3 points or more). */
+  function housesFromPack(chunks, bb) {
+    const seen = new Set(), out = [];
+    for (const ch of chunks || []) for (const a of ch.h || []) {
+      if (!Array.isArray(a) || a.length < 6) continue;
+      const k = `${a[0]},${a[1]},${a.length}`; if (seen.has(k)) continue;
+      const ring = rpCoords(a, 0); let s = 90, w = 180, n = -90, e = -180;
+      for (const [la, lo] of ring) { if (la < s) s = la; if (la > n) n = la; if (lo < w) w = lo; if (lo > e) e = lo; }
+      if (n < bb[0] || s > bb[2] || e < bb[1] || w > bb[3]) continue;
+      seen.add(k); out.push(ring);
+    }
+    return out;
+  }
+  /** The houses in an Overpass answer (ways tagged building, out geom; a multipolygon building's outer rings): their outlines [[lat, lon], …], the
+      closing point left out. */
+  function housesFromOverpass(json) {
+    const out = [], ring = (g) => { const c = (g || []).filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => [p.lat, p.lon]); if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); return c.length >= 3 ? c : null; };
+    for (const el of (json && json.elements) || []) {
+      if (!el.tags || !el.tags.building || el.tags.building === 'no') continue;
+      if (el.type === 'way') { const r = ring(el.geometry); if (r) out.push(r); } else if (el.type === 'relation') for (const m of el.members || []) if (m.type === 'way' && (m.role || 'outer') === 'outer') { const r = ring(m.geometry); if (r) out.push(r); }
+    }
+    return out;
+  }
+  /** The Overpass query for the houses in bb = [south, west, north, east]. */
+  function housesQuery(bb) {
+    const B = bb.map((v) => v.toFixed(6)).join(',');
+    return `[out:json][timeout:90];(way["building"](${B});relation["building"]["type"="multipolygon"](${B}););out geom;`;
   }
 
   /* ---------------- Pole ID helper ---------------- */
@@ -1780,10 +1960,82 @@
     return results;
   }
 
+  /* ---------------- (beta 7.24, RTA strategy) the proposed poles' plan ----------------
+     The owner (1 Dec, on beta 7.22): "Planning Scenario: Hard to acquire RTA Strategy: Apply RTA (electical or other Telco) + Propose pole on each
+     side of their poles (ELectrical + other Telco if user specified); this is done so that the Contractor will process the Request to attach (RTA)
+     and Proposed Pole permits separately all using the same plan pdf or a separate plan pdf. Separate BOQ per planned attachments and BOQ
+     accounting all items." One survey, two plans: (a) the RTA plan, the records as they are (the cable on the other owners' poles); (b) the
+     proposed poles' plan: each of those poles (the targets) left off it, a proposed pole d metres beside it, along the cable (so on the same side
+     of the road), carrying the cable instead. rtaPlanB makes (b)'s records, links and RUNs from (a)'s; everything after it (the route, the plan's
+     job, the builder, the PMI, the BOQ) runs the same code for both plans. */
+  const RTA_PP = '~PP'; // a proposed pole's id: its existing pole's id and this
+  /** recs: the project's records; links: [a, b, cable, more, allowance]; fibers: the RUNs ({ n, cab, path, ex }); targets: Map (or object) of an
+      existing pole's id → { d: metres (default 1), back: true for the other way along the cable }; o.make(p, { id, lat, lon, d }): the proposed
+      pole's record (default: p's, Proposed, at its place). Its place: d metres from p along the cable there (from the pole before it to the pole
+      after it on its lowest-numbered new RUN, else on its spans; at an end, toward its only neighbour), at most 0.45 of the span it moves into.
+      Returns { recs (each target's place in the list taken by its proposed pole; a record pointing at a target (a pull-off's poles, a
+      pole-to-pole guy) copied with the new id), links, fibers (every id of a target changed for its proposed pole's), pairs: [{ of, id, d,
+      back, lat, lon, short }], made: the records made or copied }. Nothing given is changed. */
+  function rtaPlanB(recs, links, fibers, targets, o) {
+    const T = targets instanceof Map ? targets : new Map(Object.entries(targets || {})), R0 = 6371008.8, rad = Math.PI / 180, S = (v) => String(v);
+    const all = Array.isArray(recs) ? recs : [], L = Array.isArray(links) ? links : [], F = Array.isArray(fibers) ? fibers : [], by = new Map(all.map((r) => [S(r.id), r]));
+    const idOf = (o && o.idOf) || ((p) => `${p.id}${RTA_PP}`), map = new Map(), made = new Map(), pairs = [];
+    for (const [k, t0] of T) {
+      const p = by.get(S(k)), t = t0 || {}; if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon) || map.has(S(k))) continue;
+      let prev = null, next = null;
+      const f = F.filter((x) => x && !x.ex && Array.isArray(x.path) && x.path.some((id) => S(id) === S(p.id))).sort((a, b) => (a.n || 0) - (b.n || 0))[0];
+      if (f) { const i = f.path.findIndex((id) => S(id) === S(p.id)); prev = by.get(S(f.path[i - 1])) || null; next = by.get(S(f.path[i + 1])) || null; }
+      if (!prev && !next) { const nb = L.filter((l) => l && (S(l[0]) === S(p.id) || S(l[1]) === S(p.id))).map((l) => by.get(S(S(l[0]) === S(p.id) ? l[1] : l[0]))).filter((q) => q && q !== p); if (nb.length > 1) [prev, next] = nb; else next = nb[0] || null; }
+      const cs = Math.cos(+p.lat * rad), xy = (q) => [(+q.lon - +p.lon) * rad * R0 * cs, (+q.lat - +p.lat) * rad * R0];
+      let v = [1, 0], lim = Infinity;
+      if (prev && next) { const a = xy(prev), b = xy(next); v = [b[0] - a[0], b[1] - a[1]]; lim = t.back ? Math.hypot(a[0], a[1]) : Math.hypot(b[0], b[1]); }
+      else if (prev || next) { const a = xy(prev || next); v = a; lim = t.back ? Infinity : Math.hypot(a[0], a[1]); }
+      const n = Math.hypot(v[0], v[1]); if (!(n > 1e-9)) v = [1, 0];
+      const s = t.back ? -1 : 1, u = [s * v[0] / (n || 1), s * v[1] / (n || 1)], d0 = Number.isFinite(+t.d) && +t.d > 0 ? +t.d : 1, d = Math.min(d0, lim * 0.45);
+      // ((beta 7.26, RTA plans editable) t.at [lat, lon]: placed by hand on the Drawing: there, whatever its distance)
+      const AT = Array.isArray(t.at) && Number.isFinite(+t.at[0]) && Number.isFinite(+t.at[1]) ? [+t.at[0], +t.at[1]] : null;
+      const lat = AT ? AT[0] : +p.lat + (u[1] * d) / R0 / rad, lon = AT ? AT[1] : +p.lon + (u[0] * d) / (R0 * cs) / rad, id = idOf(p), dd = AT ? distM(p, { lat, lon }) : d;
+      const q = o && o.make ? o.make(p, { id, lat, lon, d: dd, ...(AT ? { at: true } : {}) }) : { ...p, id, lat, lon, status: 'Proposed', rtaOf: p.id }; // ((beta 7.27, proposed pole drag) at: placed by hand)
+      map.set(S(p.id), q.id); made.set(S(p.id), q); pairs.push({ of: p.id, id: q.id, d: dd, back: !!t.back, lat, lon, short: !AT && d < d0 - 1e-9, ...(AT ? { at: true } : {}) });
+    }
+    const m = (id) => (map.has(S(id)) ? map.get(S(id)) : id), has = (id) => map.has(S(id)), copies = [];
+    const out = all.map((r0) => {
+      const mk = made.has(S(r0.id)), r = mk ? made.get(S(r0.id)) : r0; let x = r;
+      if (Array.isArray(r.att) && r.att.some(has)) x = { ...x, att: r.att.map(m) };
+      if (r.boq && r.boq.p2p != null && has(r.boq.p2p)) x = { ...x, boq: { ...r.boq, p2p: m(r.boq.p2p) } };
+      if (mk) made.set(S(r0.id), x); else if (x !== r) copies.push(x); return x;
+    });
+    const links2 = L.map((l) => (Array.isArray(l) && (has(l[0]) || has(l[1])) ? [m(l[0]), m(l[1]), ...l.slice(2)] : l));
+    const fibers2 = F.map((f) => (f && Array.isArray(f.path) && f.path.some(has) ? { ...f, path: f.path.map(m) } : f));
+    return { recs: out, links: links2, fibers: fibers2, pairs, made: [...made.values(), ...copies] };
+  }
+  /** (beta 7.24, RTA strategy) The merged plan (the owner: "is there also a 3rd plan that merge electrical/other telco attachment and this propose poles
+      on the same pdf?"): the RTA plan and the proposed poles on the same sheets: the records as they are (their poles with the cable and its
+      attachments), each target's proposed pole after it (made and placed as rtaPlanB makes it; o.make: the app's own), not on the cable; the
+      links and RUNs as they are (the cable drawn once, on their poles). → { recs, links, fibers, pairs, made: the proposed poles }. */
+  function rtaPlanM(recs, links, fibers, targets, o) {
+    const B = rtaPlanB(recs, links, fibers, targets, o), S = (v) => String(v), pp = new Map(), byId = new Map(B.recs.map((r) => [S(r.id), r]));
+    B.pairs.forEach((x) => { const q = byId.get(S(x.id)); if (q) pp.set(S(x.of), q); });
+    const out = []; (Array.isArray(recs) ? recs : []).forEach((r) => { out.push(r); if (pp.has(S(r.id))) out.push(pp.get(S(r.id))); });
+    return { recs: out, links: Array.isArray(links) ? links : [], fibers: Array.isArray(fibers) ? fibers : [], pairs: B.pairs, made: [...pp.values()] };
+  }
+  /** The BOQ of all items of the two plans: A and B, [[key, qty]…] (the RTA plan's, the proposed poles' plan's); each item at the larger of its
+      two quantities (what either plan needs: the cable and the items on both once, the RTA attachments from (a), the proposed poles from (b)).
+      → [[key, qtyA, qtyB, all]…], A's order, then B's new items. A quantity not a number (a text) is A's, else B's. */
+  function rtaAll(A, B) {
+    const a = new Map(), b = new Map(), keys = [];
+    (A || []).forEach(([k, q]) => { if (!a.has(k)) { a.set(k, q); keys.push(k); } }); (B || []).forEach(([k, q]) => { if (!b.has(k)) { b.set(k, q); if (!a.has(k)) keys.push(k); } });
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    return keys.map((k) => { const x = a.has(k) ? a.get(k) : 0, y = b.has(k) ? b.get(k) : 0; return [k, x, y, num(x) && num(y) ? Math.max(x, y) : a.has(k) ? x : y]; });
+  }
+
   const api = { CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
     buildKml, buildDxf, buildCsv, roadsFromOverpass, overpassQuery, nextPoleId, safeName, xmlEsc, blockName, findIdBox, stackRows, findStack,
     RP_MAGIC, roadPackTiles, roadPackFeatures, inPackArea, packAdminAt, rowCoverage, // v2.35
+    housePackTiles, housesFromPack, housesFromOverpass, housesQuery, // (beta 7.24, houses and reference)
 
     setGlyphModel, glyphReady, glyphRead, glyphPatch, glyphProbs, GCLASSES, _glyph: { inkMaps, textLines, edgeLines, grayOf, glyphText, readLine } };
+  api.xc = { near: xcNear, way: xcWay, offset: xcOffset, onLine: xcOnLine, tapAt: xcTapAt, segment: xcSegment, line: xcLine, REACH: XC_REACH, sides: xcSides, MID: XC_MID }; // (stage 11, existing cable; (beta 7.19, existing cable) sides, MID)
+  api.rta = { planB: rtaPlanB, planM: rtaPlanM, all: rtaAll, PP: RTA_PP }; // (beta 7.24, RTA strategy; planM: the merged plan)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PoleCore = api;
 })(typeof self !== 'undefined' ? self : this);

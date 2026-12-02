@@ -135,6 +135,16 @@ const LINES = [
   // (beta 7.16, Permissions): what each user may do: a locked feature says "Ask your admin to allow …"; the admin's User permissions
   ['7.16', '!ask your admin to allow · !locked feature · my features · feature blocked · what may i use', 'perms'],
   ['7.16', '!user permissions · !allow features per user · block a feature for a user · limit what users may do', 'adm-perms', true],
+  // (stage 11, small): a completed project is deleted with no admin's approval; the admin's Approve a request (the reopen); the CEF plan's own site name and ID
+  ['Stage 11', '!delete a completed project · delete project · remove a project', 'delete'],
+  ['Stage 11', '!approve a request · !request code · approval code · undo complete approval', 'adm-approve', true],
+  ['Stage 11', '!cef site name · cef site id · !same as the project', 'cef'],
+  ['7.19', '!draw an existing cable · !existing cable side · which side first tap · cross the road existing cable · !undo the last tap · right-click undo existing cable', 'excable'], // ((beta 7.19, existing cable) the side from the first tap, the road crossed by itself, a right-click / Ctrl+Z undo)
+  // (beta 7.21, editing aids): handles on what is selected (corners size it, the round handle turns it), alignment guides, the arrow keys' nudge, the bar's More, the list of changes, the first-time guide
+  ['Editing aids', '!resize handles · !alignment guides · !nudge · line up labels · snap to align · !editing guide · !changes on this plan · all back to automatic · more menu on the drawing · turn handle', 'drawing'],
+  // (beta 7.22, command line): a CAD-style command line on the Drawing and the CEF plan (type a command on the plan; a phone: Command lists them)
+  ['Command line', '!command line · !type a command · !cad commands · autocad commands · copy command · repeat the last command · match properties · select similar · zoom window · base point', 'cmdline'],
+  ['Command line', 'command line on the cef plan · cef copy command', 'cmdline cef'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
@@ -320,13 +330,14 @@ test('(c) every Plan style row (.strow, .psrow, .swrow) and section carries its 
   const cs = styleHtml.split('<details class="stcs">').slice(1).map((x) => x.slice(0, x.indexOf('</details>')));
   assert.deepEqual(cs.flatMap((x) => [...x.matchAll(/\bdata-find="([^"]+)"/g)].map((m) => m[1])), [], 'Colours and sizes rows: data-findx');
   // (beta 7.8, Plan style cards): 7 cards (Pole numbers, Pole details and span lengths, Cable labels (FOC), Photos, Landmarks, Location map, Map
-  // sheets) and 6 sections in More settings; the main choices (.plb, the rows of Basic before) in their cards
+  // sheets) and 6 sections in More settings; the main choices (.plb, the rows of Basic before) in their cards. (beta 7.15, Client templates) + the
+  // Template card first (the project's template: the company's or a client's); (stage 11, templates) that card moved to Administration › Plan templates
   const secs = [...styleHtml.matchAll(/<details class="stgrp stsec(?: plcard)?"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(secs.length, 13, secs.join(', '));
+  assert.equal(secs.length, 14, secs.join(', ')); // (beta 7.24: Hard to acquire RTA)
   const cards = [...styleHtml.slice(styleHtml.indexOf('id="plCards"'), styleHtml.indexOf('id="plMore"')).matchAll(/<details class="stgrp stsec plcard"[^>]*data-find="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets']);
+  assert.deepEqual(cards, ['Pole numbers', 'Pole details and span lengths', 'Cable labels (FOC)', 'Photos', 'Landmarks', 'Location map (vicinity map)', 'Map sheets', 'Hard to acquire RTA']); // (beta 7.24, RTA strategy: its card last)
   const bl = [...styleHtml.matchAll(/<(?:div|label)\b[^>]*\bclass="(?:[^"]*\s)?plb(?:\s[^"]*)?"[^>]*\bdata-find="([^"]+)"/g)].map((m) => m[1].replace(/&#39;/g, "'"));
-  assert.deepEqual(bl, ['Pole numbers in this project', 'Pole number colours', 'Pole labels', 'Clamp types beside each pole', '20 m loops at boxes', 'Photos on the plan', 'Stamp on the plan\'s photos', 'BOQ table on each map sheet']);
+  assert.deepEqual(bl, ['Pole numbers in this project', 'Pole number colours', 'Pole labels', 'Clamp types beside each pole', '20 m loops at boxes', 'Photos on the plan', 'Stamp on the plan\'s photos', 'BOQ table on each map sheet', 'A proposed pole beside their poles too']); // (beta 7.24: the Hard to acquire RTA card's main choice)
 });
 test('(d) every #id a tutorial step rings is in index.html', () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), have = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
@@ -521,11 +532,12 @@ test('(c) the rows the other choices hide (the Simple drawing\'s own rows): grou
   const groups = all(STYLE, (n) => !!n.a['data-findneed']), bad = [];
   assert.ok(groups.length >= 1);
   groups.forEach((g) => {
-    const need = byId(STYLE, g.a['data-findneed']), opts = need ? all(need, (n) => n.tag === 'option').map((o) => textOf(o, () => false).trim()) : [];
+    const need = byId(STYLE, g.a['data-findneed']), sel = need ? all(need, (n) => n.tag === 'option').map((o) => textOf(o, () => false).trim()) : [];
+    const opts = sel.length ? sel : need && need.a['data-find'] ? [need.a['data-find']] : []; // ((beta 7.28) a switch: its how names the switch)
     if (!need || !need.a['data-find'] || closest(need, (x) => x === g)) bad.push(`${g.a.id}: data-findneed ${g.a['data-findneed']} is not a labelled row outside it`);
     if (!g.a['data-findwhy'] || !g.a['data-findhow']) bad.push(`${g.a.id}: no data-findwhy or data-findhow`);
     if (!opts.some((o) => o && (g.a['data-findhow'] || '').includes(o))) bad.push(`${g.a.id}: data-findhow names none of ${g.a['data-findneed']}'s choices (${opts.join(', ')})`);
-    if (!all(g, (n) => !!labelOf(n)).length) bad.push(`${g.a.id}: no labelled row in it`);
+    if (!labelOf(g) && !all(g, (n) => !!labelOf(n)).length) bad.push(`${g.a.id}: no labelled row in it`); // ((beta 7.28) or a labelled row itself)
   });
   // the rows renderDxfTpl hides while the company plan is made are all in such a group
   const m = APP.match(/\[([^\]]+)\]\.forEach\(\(k\) => \{ const el = \$\(k\); const row = el && \(el\.closest\('\.opt2'\) \|\| el\.closest\('label'\)\); if \(row\) row\.hidden = tpl; \}\)/);

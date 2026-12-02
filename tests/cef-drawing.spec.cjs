@@ -8,6 +8,9 @@
      each tap snaps to its element, in the chain's order (the exit conduit before the porthole at its foot; a ladder inside a cabin where it is tapped,
      also near its bend), and the cable is laid through both cabins, nothing to check. Two taps (riser pole, ODF) and one stroke dragged along the way
      lay the same chain. The inside of the first cabin shows the cable from one porthole to the other.
+   - (beta 7.22, entrance post) a riser pole's form has **Riser on: The pole (standard) | Concrete service entrance post, built-in conduits | … G.I. pipe on
+     its face**, and for a post how many side by side: the choice reaches the plan (el.post, el.pipes; no pedestal box with it), its name, its hint, the table
+     and the drawing follow, Undo takes it back, The pole again keeps nothing of it; a phone and a computer.
    The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -22,7 +25,7 @@ const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
 /* the made-up plans, made by the engine in Node */
 const E = vm.createContext({ console, Math: Object.create(Math), JSON }); E.self = E; E.window = E;
 { let seed = 11; E.Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-for (const f of ['30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), E, { filename: f });
+for (const f of ['20_isokit.js', '30_core.js']) vm.runInContext(fs.readFileSync(path.join(root, 'vendor', 'cef', f), 'utf8'), E, { filename: f });
 const plan = (code) => JSON.parse(vm.runInContext(`JSON.stringify((() => { ${code} })())`, E));
 const NAMED = `const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: 'DEMO SITE', id: 'DEMO-0001', link: 'DEMO PROJECT' }); return S;`;
 /* a stand-in for the app: what cef.html asks of window.parent.__cefHost */
@@ -77,6 +80,35 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915 }], ['computer', { 
     await fr.evaluate((id) => { sel = { k: 'el', id }; refresh(true); }, id);
     await fr.selectOption('select[data-k="el.conc"]', '0'); await page.waitForTimeout(200); await fr.selectOption('select[data-k="el.conc"]', '1'); await page.waitForTimeout(200);
     assert.equal(await fr.evaluate((id) => 'conc' in ROOT.els.find((q) => q.id === id), id), false, 'Concrete encasement: nothing kept, as a plan before');
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+
+for (const [dev, vp] of [['phone', { width: 412, height: 915 }], ['computer', { width: 1280, height: 900 }]]) {
+  test(`(beta 7.22) ${dev}: a riser pole's form offers a concrete service entrance post (built-in conduits, or G.I. pipes side by side); the plan, its name, the table and the drawing follow; Undo`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(NAMED), vp);
+    const id = await fr.evaluate(() => { const e = ROOT.els.find((q) => q.t === 'rpole'); sel = { k: 'el', id: e.id }; tab = 'home'; refresh(true); return e.id; });
+    const opts = await fr.$$eval('select[data-k="el.post"] option', (o) => o.map((q) => [q.value, q.textContent, q.selected]));
+    assert.deepEqual(opts, [['', 'The pole (standard)', true], ['C', 'Concrete service entrance post, built-in conduits', false], ['G', 'Concrete service entrance post, G.I. pipe on its face', false]], 'the choice, the pole as before');
+    assert.ok(await fr.$('select[data-k="el.ped"]'), 'a pole: its pedestal box choice'); assert.equal(await fr.$('select[data-k="el.pipes"]'), null);
+    await fr.selectOption('select[data-k="el.post"]', 'G'); await page.waitForTimeout(300);
+    assert.equal(await fr.$('select[data-k="el.ped"]'), null, 'a post: no pedestal box'); assert.equal(await fr.$('button[data-o="ped"]'), null, 'nor its button');
+    assert.deepEqual(await fr.evaluate((id) => { const e = ROOT.els.find((q) => q.id === id); return [e.w, e.h, document.getElementById(fid('el.w')).closest('label').querySelector('span').textContent.trim()]; }, id), [0.3, 6, 'Post width (m)'], 'the post\'s usual size in place of the pole\'s');
+    await fr.selectOption('select[data-k="el.pipes"]', '2'); await page.waitForTimeout(300);
+    const a1 = await fr.evaluate((id) => { const e = ROOT.els.find((q) => q.id === id), sv = JSON.parse(CEF.sketch()).els.find((q) => q.id === id); return { post: e.post, pipes: e.pipes, name: elLabel(ROOT, e), hint: document.querySelector('.insp').textContent, ph: document.getElementById(fid('el.name')).placeholder, saved: [sv.post, sv.pipes],
+      rows: cefTable(ROOT).filter((r) => /POST|RISER POLE|U-GUARD|G\.I\./.test(r[0])) }; }, id);
+    assert.deepEqual([a1.post, a1.pipes, a1.saved], ['G', 2, ['G', 2]], 'kept with the plan'); assert.equal(a1.name, 'PROPOSED CONCRETE SERVICE ENTRANCE POST'); assert.equal(a1.ph, a1.name);
+    assert.match(a1.hint, /provided by the building owner in place of the riser pole: 50 mm G\.I\. pipe strapped up its face/);
+    assert.deepEqual(a1.rows.map((r) => [r[0], r[2]]), [['RISER POLE (EXISTING)', ''], ['PROP. RISER POLE', ''], ['ENTRANCE POST', '1'], ['G.I. PIPE ON POST', '2'], ['G.I. RISER PIPE', ''], ['U-GUARD', '']], 'the table');
+    await fr.evaluate(() => setView('iso')); await page.waitForTimeout(400); await shot(page, `cef-entrance-post-${dev}`);
+    assert.ok(await fr.evaluate(() => document.getElementById('svgIso').innerHTML.length > 20000), 'the isometric is drawn');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(200); assert.equal(await fr.evaluate((id) => ROOT.els.find((q) => q.id === id).pipes, id), undefined, 'Undo: one pipe again');
+    await fr.evaluate((id) => { setView('top'); sel = { k: 'el', id }; refresh(true); }, id);
+    await fr.selectOption('select[data-k="el.post"]', 'C'); await page.waitForTimeout(200);
+    assert.match(await fr.evaluate(() => document.querySelector('.insp').textContent), /the cable goes up inside it and out at its top/);
+    assert.deepEqual(await fr.evaluate((id) => { const e = ROOT.els.find((q) => q.id === id); return [e.post, elLabel(ROOT, e)]; }, id), ['C', 'PROPOSED CONCRETE SERVICE ENTRANCE POST']);
+    await fr.selectOption('select[data-k="el.post"]', ''); await page.waitForTimeout(200);
+    assert.deepEqual(await fr.evaluate((id) => { const e = ROOT.els.find((q) => q.id === id); return [['post', 'pipes', 'ped'].filter((k) => k in e), e.w, e.h]; }, id), [[], 0.27, 7.64], 'The pole again: nothing of the post kept, the pole\'s size, as a plan before');
     assert.deepEqual(errors, []); await ctx.close();
   });
 }

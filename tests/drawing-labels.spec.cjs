@@ -255,7 +255,7 @@ async function open(o) {
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = []; window.__outs = [];
     T.build = function (seed, job) { // ((beta 7.10, Plan kept)) and its grid kept, its roads, its sheets; with window.__alt, the same job without its grid kept (the grid the plan would find)
-      const alt = window.__alt && job.gridKeep ? (() => { const j = structuredClone(job); delete j.gridKeep; const G = real.call(this, seed, j).report.grid || {}; return { cell: G.cell, n: G.n, names: (G.sheets || []).map((x) => x.name) }; })() : null;
+      const alt = window.__alt && job.gridKeep ? (() => { const j = structuredClone(job); delete j.gridKeep; delete j.lock; /* ((beta 7.21, fast edits) the places kept carry the grid too) */ const G = real.call(this, seed, j).report.grid || {}; return { cell: G.cell, n: G.n, names: (G.sheets || []).map((x) => x.name) }; })() : null;
       const out = real.call(this, seed, job), G = out.report.grid || {}; window.__outs.push(out);
       window.__exp.push({ pins: JSON.parse(JSON.stringify({ phPin: job.phPin, numPin: job.numPin, lblPin: job.lblPin, cabPin: job.cabPin })), movable: JSON.parse(JSON.stringify(out.report.movable)), notes: out.report.notes.slice(), text: out.text,
         gridKeep: job.gridKeep || null, roads: (job.roads || []).length, sheets: out.report.sheets.slice(), grid: { cell: G.cell, n: G.n, kept: !!G.kept, sheets: JSON.parse(JSON.stringify(G.sheets || [])) }, alt });
@@ -491,6 +491,7 @@ test('the owner\'s sequence with a number, a pole\'s details and a cable label p
   const cab = s0.mv.items.find((m) => m.kind === 'cable' && onScreen(m, 880));
   for (const [id, dx, dy] of [['num:s3', 40, -45], ['lbl:s3', -30, -70], [cab && cab.id, -60, 70]]) {
     const m = (await mvOf(page)).items.find((x) => x.id === id); assert.ok(m && onScreen(m, 880), `${id} on the screen: ${JSON.stringify(m)}`);
+    if (id !== 'num:s3') { await page.keyboard.press('Escape'); await page.waitForTimeout(100); } // ((beta 7.21, editing aids) the item placed before put down first: its handles (drawn round it, its corners) would take a press next to it)
     const n0 = (await pl(page)).n; await drag(page, m.x, m.y, dx, dy); await shown(page, (x) => x.n > n0);
     for (let i = 0; i < 3 && (await mvOf(page)).items.find((x) => x.id === id).how !== 'by hand'; i++) { const n1 = (await pl(page)).n; await shown(page, (x) => x.n > n1); }
     assert.equal((await mvOf(page)).items.find((x) => x.id === id).how, 'by hand', id);

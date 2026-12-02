@@ -1,0 +1,365 @@
+# Pending regression tests
+
+Releases pushed with only their own tests run, to save usage (the owner, 27 Nov: "push update with minimal test to save usage and for
+later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
+the release to **Done** with the results.
+
+## Beta 7.28 / 2.45.30 and main 2.45.30 (on beta 7.27 / 2.45.29; main was 2.45.18)
+
+The owner, on beta 7.27: "compare this beta vs main and then do full regression test on the changes. If all passed, push to main",
+then "Fix: beta 7.28, main 2.45.30" and "fix all of the failures and error before pushing it to main.. make all necessary fixes without
+asking me anything". Main 2.45.30 is beta 7.28's code (only the VERSION's beta part left out).
+
+The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.27's code as main (2 Dec, 10:55 to
+13:06 UTC): 91 files passed, 13 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's
+files, the owner's surveys, large files, an older build), 2477 of 2481 checks, 131 min. The failures, all fixed in 7.28:
+
+- `find-setting.spec` (1 of 14): Hard to acquire RTA's rows Whose poles, Distance from their pole, Size of the proposed poles (7.24) and
+  Proposed poles' lat / long (7.26), hidden while the proposed poles are off, were outside a data-findneed group: Find a setting
+  opened a row one could not see. Now each marks the switch "A proposed pole beside their poles too" with why and how (`index.html`,
+  `app.js` PL_OFF.rta; `tutorial-search.test` rule (c) takes a switch as the row needed).
+- `text-format.test` (2 of 6): the site's lat / long (its own item since 7.22, an MTEXT with the template's \fSimSun code) reported
+  its font as "SimSun", which the text editor does not list; now as the font it is drawn in, the app's Arial (`dxftpl.js` fmtNow; the
+  report only, the DXF unchanged). And the test aligned a landmark's symbol, which has no text since 7.22: now its name (lmtx:).
+- `plan-templates.spec` (1 of 4): its list of a user's Plan style cards lacked 7.24's Hard to acquire RTA card (the test brought up
+  to date).
+- `t24333a`, `t24333c`, `t24333d`, `t24333e`, `t24333f`, `t24332e`, `t2433d`, `t2433c`, `smoke21`, `t243a` (all the team
+  regressions): stopped at once, "__polecam.team.patchS is not a function": 7.24 replaced the tests' team hooks with a function; it
+  now keeps them as its properties (`app.js`, test hooks only).
+- `team-setup.spec`, run beside the full regression: the Scan QR picture test timed out at 15 s (8 / 8 alone); it waits 45 s now.
+
+Re-run on beta 7.28's code (the 13 files, run_all.py --only): 13 files passed, 0 failed, 276 of 276 checks, 18 min; and `drawing-modes.spec`, `template-look.test`, `team-setup.spec`, `rta-strategy.spec`, `text-format.test`, `plan-templates.spec`, `find-setting.spec`, `tutorial-search.test` (the files touching the fixes): pass (team-setup 8 / 8 alone, see above). The rest of the full regression is beta 7.27's code, the same except these fixes.
+
+Still to run: the files that need the private inputs (38 skipped), with the owner's tests/private folder.
+
+## Done
+
+Beta 7.19 to 7.27 (2.45.21 to 2.45.29): run in full on 2 Dec for main 2.45.30 (the quick suite and the full regression, python3 tests/run_all.py: see Beta 7.28 above; every failure fixed in 7.28, the files needing the private inputs skipped). Their sections as they were written:
+
+## Beta 7.27 / 2.45.29 (on beta 7.26 / 2.45.28)
+
+What changed (the owner on beta 7.26; "after all test pass, push to beta"):
+
+- **Team roles:** a field partner in a coordinator's team cannot change their own role (app only; the sheet still accepts a change sent
+  by an older app); **Make coordinator** on each teammate row (sheet script **v2.43.9**, `teamPromote`: the teammate becomes an approved
+  Coordinator with their own team, leaving this one; CompanyKeys → Coordinator unchanged; with a v2.43.8 sheet the app says it needs
+  v2.43.9 and sends nothing); a refresh icon at the top right of Team; **Your features** under a field partner's My role (who set each,
+  and that Edit needs the plan template on the phone). The owner's "Drawing access does not work" was not reproduced; fixed the likely
+  causes: a team user's phone reads the sheet again after 1 minute (was 10), opening Team or coming back to the app reads it, an
+  export's hold on the features ends after 3 minutes. Files: `app.js`, `index.html`, `tutorial.js`, `README.md`, sheet v2.43.9.
+- **Proposed pole drag:** a proposed pole lands exactly where it is let go (was about 5 m off near a road: the builder's KEEP_EDGE moved
+  it beside the road; the drop was measured from the record, not the drawn place; the alignment guides pulled it). `rtaAt` on the
+  record → `job.poleAt` (the builder's handAt, as a surveyed pole moved by hand); no guides for a proposed pole. Files: `app.js`,
+  `core.js`, `README.md`.
+
+Run before the push (on the joined tree): `team-setup.spec`, `user-permissions.spec`, `theme.spec`, `tutorial-search.test`, `rta-strategy.test` / `.spec`, `drawing-records.spec`, `drawing-aids.spec`, `drawing-snap.test`, `plan-export.spec`, `drawing-share.spec`, `drawing-auto.test`, `drawing-fast.test`: 111 of 111; `sheet_stub_test_v2439.js` 26 / 26 (it runs the v2.43.8 suite on v2.43.9).
+
+Still to run (with what 7.19–7.26 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` (sheet_stub_test_v2438 on v2.43.9 is run by its stub
+   test); `find-setting.spec.cjs` (the Team header's refresh icon); the drawing specs that drag poles with the guides
+   (`drawing-modes`, `drawing-labels`).
+
+Known, not changed: a surveyed pole dragged on the Drawing can still be pulled 6–8 px onto an alignment guide (proposed poles are not).
+
+## Beta 7.26 / 2.45.28 (on beta 7.25 / 2.45.27)
+
+What changed (the owner on beta 7.25; shown first):
+
+- **Team and QR:** a coordinator's choices apply with the admin's User permissions switch off (team users who confirmed their email follow
+  their row from the sheet; a feature nobody set stays allowed; the admin's cap and override still win; no sheet-script change: v2.43.8
+  sends no "Set by", so with the switch off an admin-written row of a team user applies too); Settings → Team → Refresh also syncs; a
+  features icon on each My field partners row; a Scan QR icon at the top right of Settings (invites, join links, the company list,
+  Coordinator / Field partner links, Move to another phone, the inspector's approval, web links, any text); the links' QR screen with
+  Copy the link and a bigger code. Files: `app.js`, `index.html`, `tutorial.js`, `README.md`.
+- **The RTA plans editable:** the Proposed poles and Merged plans edited on the Drawing (each plan's own edits over the RTA plan's,
+  `pmeta().rtaEd`; its own kept places, Undo, exports; in shares and backups as `rtaEd` and `drawing.plocks`); a proposed pole's details
+  on its record (`rtaPP`: −/+, Other side, Height / Class / Clamp, lat / long, a place by hand); Plan style › Hard to acquire RTA ›
+  Proposed poles' lat / long Show / Hide; the plan switch moved under the Drawing's chip. Files: `app.js`, `core.js`, `dxftpl.js`,
+  `index.html`, `README.md`.
+- **Grid names and the KMZ reference as Drawing items:** `grid:<name>` (gridname), `refpin:` / `refline:` / `refarea:<k>` and their
+  names `reftx:<k>`; Width on lines and areas is the line weight; the boxes of these names measured as drawn; a selected area or line
+  shown along its outline; the Drawing now shows the plan's own sheet names. Files: `app.js`, `dxftpl.js`, `dxfpdf.js`.
+
+Run before the push (on the joined tree): `team-setup.spec`, `user-permissions.spec`, `theme.spec`, `tutorial-search.test`, `rta-strategy.test` / `.spec`, `plan-export.spec`, `drawing-records.spec`, `drawing-share.spec`, `drawing-parts.test` / `.spec`, `houses-reference.test` / `.spec`, `plan-kit.test`, `drawing-auto.test` / `.spec`, `drawing-fast.test` / `.spec`, `drawing-hide.spec`, `drawing-preview.spec`: 146 of 147; the one failure (`tutorial-search` (b): the new row Proposed poles' lat / long in no tutorial step) fixed in the tutorial, then `tutorial-search.test` 42 / 42. Byte for byte (each part's own checks): a project without the new settings or edits is
+beta 7.25's (R: DXF, ZIP, Excel BOQ, CSV in 7 cases; P: 162 builds).
+
+Still to run (with what 7.19–7.25 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` and `find-setting.spec.cjs` (Settings header, Team rows);
+   `drawing-modes`, `drawing-aids`, `drawing-labels`, `drawing-select` and `cef-*` specs (new item kinds, the sheet names now drawn on the
+   Drawing, the switch's place); `t2433c.py`, `v24212/t24212b.py` (the reference).
+3. `drawing-share.spec` failed once under parallel load in R's runs ("Regenerate: disabled"); 2 / 2 alone.
+
+Known, not changed: a pole details label in an SHX text style has a selection box about a fifth narrower than it is drawn (changing it
+would move labels users placed by hand); with Automatic On, a grid name moved off its sheet is built behind, not drawn at once.
+
+Changed by design: the Drawing shows the plan's sheet names (they were left off it before).
+
+## Beta 7.25 / 2.45.27 (on beta 7.24 / 2.45.26)
+
+What changed:
+
+- **Team setup: the emailed code again.** The owner: "revert back to use code.. the googlesheet owner does not allow
+  console.cloud.google.com option. it is more ok". Sign in with Google is taken out (the button, the "Waiting for Google" box, the Admin
+  Client ID field, `vendor/signin/signin.html` and its `SHELL` entry, the `gsignin` / `gcheck` requests); the email is confirmed with the
+  emailed code as before 7.24. Kept: the Coordinator and Field partner links, the first user as Coordinator, the admin replacing a
+  coordinator, coordinators managing their team's features. Sheet script v2.43.8 unchanged (its Client ID row is unused). Files: `app.js`,
+  `index.html`, `sw.js`, `tutorial.js`, `README.md`.
+- **The tower's arrow is a part of its own on the Drawing.** The owner: "add a way to allow user to edit this arrow as well. sometimes it
+  blocks data and cannot be edit..". Item `tarr:<siteId>` (kind towerarrow), kept as `mvPin['tarr:<id>'] = { from, to, bend }`: its tail,
+  tip and bend handles, Width (0.2–5×), colour, Hide, Back to automatic; the tail follows the tower; edited with Automatic Off too
+  (`planEdit`). Its own draw order now (it no longer moves with the tower's front / back). Files: `app.js`, `dxftpl.js`, `dxfpdf.js`.
+
+Run before the push (on the joined tree): `drawing-parts.test` / `.spec`, `drawing-auto.test` / `.spec`, `drawing-fast.test` / `.spec`,
+`drawing-hide.spec`, `drawing-share.spec`, `team-setup.spec`, `user-permissions.spec`, `tutorial-search.test`: 89 of 89 pass. Unedited plans
+byte for byte as 7.24 (132 cases, the arrow part's own check).
+
+Still to run (with what 7.19–7.24 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` (the code path again); `find-setting.spec.cjs` (Settings rows
+   without the Client ID); every drawing spec and the plan-kit / template-look checks (the tower's arrow in its own item).
+
+Changed by design: the tower's arrow keeps its own draw order.
+
+## Beta 7.24 / 2.45.26 (on beta 7.23 / 2.45.25)
+
+What changed (shown to the owner as a demo first; "push to beta for my testing"):
+
+- **Team setup:** Sign in with Google (`vendor/signin/signin.html`, sheet script v2.43.8 `gsignin` / `gcheck`; the emailed code stays as a
+  fallback), Coordinator and Field partner links per company, the first user as Coordinator, the admin replacing a coordinator,
+  coordinators managing their team's features. Files: `app.js`, `index.html`, `sw.js`, `tutorial.js`, `vendor/signin/`, the sheet script.
+- **Houses and the KMZ reference:** the road pack maker packs OSM buildings (`tools/osm-pack/make_road_packs.py`); Plan style › Plan file ›
+  Houses on the plan; the KMZ reference's pins (with their icons), lines and areas picked onto the plan (Pins / Lines / Areas filters);
+  kit layers PLAN HOUSE, PLAN REFERENCE. Files: `app.js`, `core.js`, `dxftpl.js`, `index.html`.
+- **Hard to acquire RTA:** the RTA plan, the proposed poles plan (a pole 1 m beside each other owner's pole) and the merged plan
+  (`core.js` `PoleCore.rta.planB` / `planM`); Export › Both plans; three BOQs; the Drawing's switch. Files: `app.js`, `core.js`,
+  `index.html`, `tutorial.js`.
+- **The Drawing travels with the project:** `points.json` gets a `drawing` field in shares, the mailbox, backups and the KMZ data; edits
+  dated (`drwAt`, `drwGone`); merged item by item (`drwMerge`). File: `app.js`.
+
+Run before the push (on the joined tree): `rta-strategy.test` / `.spec`, `houses-reference.test` / `.spec`, `plan-kit.test`,
+`drawing-share.spec` (new), `plan-keep.spec`, `existing-cable.spec`, `team-setup.spec` (new), `plan-export.spec`, `tutorial-search.test`,
+`pole-fixes.spec`: 100 of 100 pass; `sheet_stub_test_v2438.js` 107 / 107; `user-permissions.spec` 9 / 9; each part's own runs as its
+report says (`roads-again`, `span-allowance`, `drawing-parts`, `plan-fixes` …).
+
+Still to run (with what 7.19–7.23 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - The team and mailbox regressions in `tests/regression/v243` (`t2433c`, `t24333a`–`f`, `t243a`, `smoke21`, `mailbox/stub_test.js`):
+     `points.json` carries `drawing`; a company's first Coordinator is approved at once on a v2.43.8 sheet.
+   - The reference KMZ regressions `t2433c.py`, `v24212/t24212b.py`; `find-setting.spec.cjs` (new Plan style rows); `cef-*.spec`;
+     `photo-marks.spec` (backup file names); the drawing specs (the Drawing's switch, view-only plans).
+3. `drawing-fixes.spec` "the stamped photos kept are bounded": flaky under load on this tree (failed 2 of 13 runs, both while another suite
+   ran at the same time; base 11 / 11): look at it with a quiet machine.
+
+Changed by design: none for a project without the new settings (byte for byte checked by each part).
+
+## Beta 7.23 / 2.45.25 (on beta 7.22 / 2.45.24)
+
+What changed (fixes only; the owner: "push to beta only (no full regression test to save time and usage)"):
+
+- **Pole numbers**, Each owner from 1: Globe's proposed (new) poles and its existing poles (Globe, Bayantel) are numbered apart, each
+  from 1; electrical, PLDT, Converge, DITO and the others as before. "Whole project" stays one count. Numbers kept by 7.22 with both Globe
+  kinds in one count are renumbered once. Files: `app.js`, `dxftpl.js`.
+- **Lat / long format:** Plan style › Lat / long: "Lat over long" (default, as before) or "Lat, Long" on one line; per item on the
+  Drawing (More › Label, the right-click menu). Files: `dxftpl.js`, `app.js`, `index.html`.
+- **J-hooks:** every telco arm (extension / 10-pin alley arm too) gets 2 J-hooks per arm on top of its suspension clamp(s), on the plan's
+  short text, the BOQ, the Excel BOQ, the survey quantities and the record's hardware row. File: `app.js`.
+
+Run before the push (on the branch the release is): `pole-fixes.spec.cjs` (new) 4/4, `latlong-format.test.cjs` (new) 4/4, `plan-fixes.test`
+5/5, `drawing-parts.test` 7/7, `dxf-digest-plan.test` 8/8, `client-plan-template.spec` 3/3, `drawing-aids.spec` 6/6, `drawing-parts.spec`
+3/3, `tutorial-search.test` 42/42, `regression/v24225/t24220a_v25.py` 20/20. With the new settings at their defaults 65 of 65 made-up
+plans are byte for byte 7.22's.
+
+Still to run (with what 7.19–7.22 left below):
+
+1. `regression/v24228/t24218a_v28.py` with the private template (its J-hook expectations updated: checks A1, A1b).
+2. `find-setting.spec.cjs` (the new Plan style row), `drawing-menu.spec`, `drawing-tools.spec`, `t24221b_v28`, `t24214a_v28`, `t241a_v28`
+   (owner numbering), the quick suite and the full regression.
+
+Changed by design: a telco-arm pole on a 72C gains J-hook ×2 (two arms: ×4); in Each owner from 1, Globe poles' numbers change where a
+project has both proposed and existing Globe poles.
+
+## Beta 7.22 / 2.45.24 (on beta 7.21 / 2.45.23)
+
+What changed:
+
+- **Every part on its own:** an element's symbol and each of its texts are separate Drawing items: `idt:<id>` (an ID), `ll:<id>`
+  (a lat / long), `clobub:<id>` (a closure bubble's circle), `gtx:` (a guy's code), `atx:` (an arm's name), `lmtx:` (a landmark's name).
+  Each reports its element (`par`), whether it was placed by hand (`placed`), and `kit`; the element lists them in `with`. 7.21 edits on a
+  now-split element are copied once to its parts. Files: `dxftpl.js`, `dxfpdf.js`, `app.js`.
+- **Automatic On / Off** (`pmeta().autoOff`, per project, kept on this phone): Off draws every placement edit at once (`planEdit` in
+  `dxfpdf.js`); the values come by a locked build when a record moves, the route changes or an element is added, and at export;
+  "Update now". Files: `app.js`, `dxfpdf.js`, `dxftpl.js` (preview-only report fields).
+- **Command line:** a new shared file `vendor/cmd/cmdline.js` (in SHELL; loaded by `index.html` and `vendor/cef/cef.html`), wired to the
+  Drawing and to the CEF editor. W, A, S, D and Q on the Drawing now open it. Files: `app.js`, `vendor/cef/ui.js`, `tutorial.js`.
+- **Concrete service entrance post:** `riserDet.post` ('conduit' / 'pipe'), `pipes` 1–6; a square symbol `G-ESAA ENTRANCE POST`; `postKit`
+  in `vendor/cef/20_isokit.js`; the CEF's `el.post`; PMI / BOQ rows. Files: `dxftpl.js`, `app.js`, `index.html`, `vendor/cef/*.js`.
+- **Found while joining** (fixed, `5be0dd4`): two comments of the entrance post work placed mid-line had commented out code. In
+  `dxftpl.js`, pull-offs and cross-overs were laid out as poles. In `app.js`, the BOQ text dropped its NAP and LCP lines. Every unedited
+  plan is again 7.21's byte for byte.
+
+Run before the push (on the release tree, together): **227 tests, 227 pass**.
+
+| Group | Files |
+|---|---|
+| The Drawing | every `drawing-*.spec.cjs` and `drawing-*.test.cjs` (new: `drawing-parts`, `drawing-auto`) |
+| The command line | `command-line.test.cjs`, `command-line.spec.cjs` |
+| Riser detail and the CEF | `riser-detail.test.cjs` / `.spec.cjs`, `cef-drawing.test.cjs` / `.spec.cjs`, `cef-template.test.cjs` |
+| The plan, BOQ and export | `plan-keep.spec.cjs`, `plan-fixes.test.cjs`, `span-allowance.spec.cjs`, `plan-export.spec.cjs`, `add-pin.spec.cjs`, `tutorial-search.test.cjs` |
+
+Still to run (with what 7.19–7.21 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - `find-setting.spec.cjs` (the riser form's new rows).
+   - The CEF specs `cef-site`, `cef-template`, `cef-company` (the CEF page loads `vendor/cmd/cmdline.js`; posts change the pole's radius).
+   - `user-permissions.spec.cjs` and `theme.spec.cjs` (the Drawing's keys, the header's Command button), `text-format.test.cjs`,
+     `template-look.test.cjs`, `plan-kit.test.cjs`, `client-*.cjs`, `existing-cable.*`.
+   - `tests/regression/v24228/t24227a_v28.py` (the Drawing's keys: W, A, S, D and Q now open the command line).
+3. A phone run of the Drawing with Automatic Off (`s15-work/auto/autoapp.cjs` with THROTTLE=4).
+
+Known by design or not done:
+
+- The command line has no window or crossing selection by dragging, no object snaps, and ROTATE / SCALE do not move poles' records.
+- The survey map shows an entrance post as a pole; the KMZ's BOQ columns do not carry the post (the Excel BOQ does); the CEF's riser part
+  detail has no post version.
+- Automatic Off still makes a build for: a note added, a text edited or reformatted, back to automatic for an older edit, cable labels,
+  closure bubbles, the riser inset, a closure or loop slid along its cable, a run-line's colour, a Tidy block turned, a place off the sheets.
+
+## Beta 7.21 / 2.45.23 (on beta 7.20 / 2.45.22)
+
+What changed:
+
+- **CEF site details:** the title block and cover show the site details only: the project's serial number is no longer printed unless a
+  "Serial / reference" is typed in the CEF's Site details (new, optional, blank). The Project name is the CEF's own (the project's to begin
+  with, "Same as the project" puts it back). A CEF template's line with nothing to say is left out and the lines around it close up
+  (`closeUp` in `vendor/cef/50_export.js`). Files: `vendor/cef/ui.js`, `vendor/cef/50_export.js`, `vendor/cef/cef-template-generic.dxf`
+  (STYLE KEY descriptions only), `tools/cef-template/make_cef_template.py`, `app.js`, `tutorial.js`.
+- **Edits drawn at once, the plan's places kept:** a layout lock (`job.lock`, the builder's own decisions replayed; kept per project in
+  IndexedDB `~planlock:<id>`, `pmeta().plLock`; not in backups or shares), taken at the first Drawing edit. Moves and Hide / Show are
+  drawn on the preview's display list (`GeDxfPdf.planMove`, `planNudge`) with no plan made; a point (record) moved is drawn at once and
+  the locked plan follows; "Re-arrange automatically" drops the lock. Files: `dxftpl.js`, `dxfpdf.js`, `app.js`.
+- **Editing aids:** a bar naming the selection with 5–6 tools and More ▾; handles (corners size, round handle turns); alignment guides
+  (after a 130 ms rest) and arrow-key nudge; a first-time guide; "Changes on this plan" from the chip. Files: `app.js`, `index.html`,
+  `tutorial.js`, `README.md`.
+
+Run before the push (on the release tree, together; all pass after one test fix):
+
+| Test | Result |
+|---|---|
+| every `drawing-*.spec.cjs` (including the new `drawing-aids.spec.cjs` and `drawing-fast.spec.cjs`), `drawing-fast.test.cjs`, `drawing-snap.test.cjs` | pass |
+| `riser-detail.test.cjs` / `.spec.cjs`, `plan-keep.spec.cjs`, `plan-fixes.test.cjs` | pass |
+| `cef-site.spec.cjs`, `cef-template.spec.cjs`, `cef-template.test.cjs`, `cef-drawing.test.cjs`, `tutorial-search.test.cjs` | pass |
+| Together: 169 tests, 168 pass at first; `drawing-labels.spec.cjs` (the owner's sequence): its second drag started on the first item's new corner handle; the test now puts the item down (Esc) before the next drag; the file 10/10 | pass |
+| Each part on its own: CEF (`cef-site` 6/6, `cef-template` 19/19 and 4/4, `project-name-title` CEF 2/2), aids (107/107), fast edits (75/75) | pass |
+
+Still to run (with what 7.19 and 7.20 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk:
+   - The CEF: `cef-company.spec.cjs`, `cef-drawing.spec.cjs`, `plan-templates.spec.cjs`, `client-*.cjs`, `project-name-title.spec.cjs` (the
+     as-plan tests).
+   - The Drawing: `plan-keep.spec.cjs` (export hash after drags: drawn at once now), `roads-again.spec.cjs`, `theme.spec.cjs`,
+     `user-permissions.spec.cjs` (Edit by a hook), `plan-export.spec.cjs` (the tutorial's "Show me" buttons counted; the guide's button has
+     another class), `tests/regression/v24228/t24227a_v28.py` (the Drawing's keys).
+   - Any spec that drags two items next to each other: the first one's handles take a press next to it (put it down first).
+3. A throttled phone run of `s14-work`'s timing script (800 poles), and the owner's 10 km survey.
+
+Known by design:
+
+- A project with a Serial Number prints its CEF sheets without it; the generic CEF template's title block lines are spread again.
+- A move drawn at once can differ from the export by the PDF's rounding (0.01 pt) on the moved item only.
+
+## Beta 7.20 / 2.45.22 (on beta 7.19 / 2.45.21)
+
+What changed:
+
+- **The closure label:** an edited "FACING …" line of a closure stays the closure's own. Before, a closure with no facing name of its own
+  wrote it into the site's name. File: `dxftpl.js` (the Drawing's label-to-field mapping). `drawing-snap.test.cjs` now checks that no label
+  line writes another point's field.
+- **Faster Drawing edits:** the plan builder looks a point's spans and the photos' nearest poles up instead of searching (800 poles: 4.7 s
+  to 3.0 s in Node, the same DXF byte for byte on 45 made-up job / template pairs). After an edit made on the Drawing, the preview reuses
+  the last plan job with the edits applied (`drwJobQuick`, falling back to a full job when anything else changed). A text edit, Hide and
+  Show appear at once and the exact plan follows. Files: `dxftpl.js`, `app.js`.
+- **Hide / Show on the Drawing:** the eye on the toolbar and in the right-click menu; "Show hidden" (an orange eye with a count) shows
+  them faded to select and Show. They are kept in the project's `mvHide` and left out of the DXF and PDF. Files: `app.js`, `index.html`,
+  `tutorial.js`.
+- **Riser detail:**
+  - **Riser kind:** Proposed or Existing (all its parts existing; only the new fiber red, inside).
+  - **Closures:** on the riser above and inside the handhole / manhole / service box below, each None / New / Existing. The job carries
+    `boxClo`, and a closure pin within 10 m of the box (and nearer it than the pole) is now the pit's closure.
+  - **Loop:** always drawn, in the CEF's way, with the plan's own words.
+  - **Labels:** on the plan they are Drawing items `rdl:<pointId>:<key>` (text, move, size, colour, hide, Undo); on the own sheet they are
+    changed in the pole form's Labels section.
+  - **Order:** the details on their own sheets are now in route order.
+  - Files: `dxftpl.js`, `app.js`, `index.html`, `dxf-worker.js`.
+
+Run before the push (all pass), together on the release tree, 84 tests:
+
+| Test | Result |
+|---|---|
+| `riser-detail.test.cjs`, `riser-detail.spec.cjs` | pass |
+| `drawing-hide.spec.cjs` (new), `drawing-snap.test.cjs`, `drawing-records.spec.cjs`, `drawing-menu.spec.cjs`, `drawing-notes.spec.cjs` | pass |
+| `drawing-preview.spec.cjs` (the DXF byte for byte: covers the builder's speed-up) | pass |
+| `plan-fixes.test.cjs`, `tutorial-search.test.cjs` | pass |
+
+Still to run (with what beta 7.19 left below):
+
+1. The quick suite and the full regression, as below.
+2. Most at risk: all `drawing-*.spec.cjs` (a new toolbar tool, the new preview path, items drawn at once), `plan-export.spec.cjs`,
+   `plan-keep.spec.cjs`, `cef-drawing.spec.cjs`, `find-setting.spec.cjs` (the pole form's new rows), `plan-kit.test.cjs`, `client-*.cjs`,
+   and any spec that checks the plan job's points (the new `boxClo`).
+
+Known by design:
+
+- A plan that shows a riser detail differs from 7.19: loops, leaders, closures, and the own sheets' details now in route order.
+
+## Beta 7.19 / 2.45.21 (on beta 7.18 / 2.45.20)
+
+What changed:
+
+- **Existing cable along the road:** the side comes from the first tap; a tap on the other side of the road crosses it there; a tap
+  dragged across in Edit crosses it too. Right-click on the map and Ctrl+Z (⌘Z) undo, Ctrl+Y / Ctrl+Shift+Z redo, while drawing or editing
+  one. Files: `core.js` (`PoleCore.xc.sides`), `app.js`, `tutorial.js`, `README.md`.
+- **Riser detail:** drawn with the CEF editor's own isometric model, moved unchanged into the new shared file `vendor/cef/20_isokit.js`.
+  The CEF page, the plan worker and the app load it, and it is in SHELL. On the plan, the inset can be moved and sized (Size − / Size +) on
+  the Drawing with Undo, and its frame is filled white (WIPEOUT). Files: `dxftpl.js`, `dxfpdf.js`, `dxf-worker.js`, `app.js`,
+  `index.html`, `sw.js`, `vendor/cef/20_isokit.js`, `30_core.js`, `40_iso.js`, `cef.html`, `tools/cef-template/frame.cjs`.
+
+Run before the push (all pass):
+
+| Test | Result |
+|---|---|
+| `existing-cable.test.cjs`, `existing-cable.spec.cjs` | pass |
+| `riser-detail.test.cjs`, `riser-detail.spec.cjs` | pass |
+| `cef-drawing.test.cjs`, `cef-template.test.cjs` (the CEF byte-for-byte checks) | pass |
+| `tutorial-search.test.cjs` | pass |
+| Together on the release tree | 79 tests, 79 pass |
+| Also run by the helpers alone | `cef-drawing.spec.cjs` 4/4; 112 CEF outputs of 14 made-up plans identical before and after the shared file |
+
+Still to run:
+
+1. The quick suite: `node --test tests/*.test.cjs tests/*.spec.cjs` (beta 7.18: 322 tests, 321 pass, 1 skipped).
+2. Most at risk, if the quick suite is too long:
+   - The CEF page now loads a new file first: `cef-site.spec.cjs`, `cef-template.spec.cjs`, `cef-company.spec.cjs`.
+   - New right-click and Ctrl+Z listeners on the map, and a new kind of item on the Drawing: `drawing-fixes.spec.cjs`,
+     `drawing-menu.spec.cjs`, `drawing-modes.spec.cjs`, `drawing-records.spec.cjs`, `drawing-tools.spec.cjs`, `user-permissions.spec.cjs`,
+     `plan-export.spec.cjs`.
+   - The template kit and client templates: `plan-kit.test.cjs`, `client-templates.spec.cjs`, `client-plan-template.spec.cjs`.
+3. The full regression: `python3 tests/run_all.py` (beta 7.18: 84 passed, 38 skipped for private inputs, 0 failed; over 2 hours: run it
+   in two parts with `--only` if a session limits a run to 2 hours).
+4. With the private inputs (on the owner's computer): `t24210a_v23` (it counts 32 sheets / pages; a sample with an existing riser pole
+   gains a RISER DETAIL page since 7.18), and the plans with an existing riser pole: `t24220a`, `t24220a_v25`, `t24217a_v18`, `t237e`.
+
+Known by design:
+
+- A plan with an existing riser pole whose detail is on its own sheet or on the plan draws it differently from 7.18 (the CEF model).
+  Hashes of such whole plans change.
+- The inset's place and size are kept like a photo's place: per project and in backups, not in team shares.
+

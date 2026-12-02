@@ -51,7 +51,7 @@ const near = (x, y, eps, msg) => assert.ok(Math.abs(x - y) <= eps, `${msg}: ${x}
 const pageTexts = (ops) => { const out = []; for (const op of ops) for (const m of op.matchAll(/\(((?:[^\\)]|\\.)*)\) Tj/g)) out.push(m[1].replace(/\\(.)/g, '$1')); return out; };
 
 /* ---------- the plan's drawing and report, in Node ---------- */
-test('planList: the plan\'s model space drawn by the PDF\'s own code (its lines, cable, texts, photo places), the grid\'s own left out', () => {
+test('planList: the plan\'s model space drawn by the PDF\'s own code (its lines, cable, texts, photo places), the grid\'s own left out (its sheets\' names: items, beta 7.26)', () => {
   const out = T.build(SEED_SQ, madeUpJob()), G = out.report.grid, L = PDF.planList(out.text, out.report);
   assert.ok(L && L.items.length > 0 && L.pts.length > 0, 'a display list');
   const kinds = [0, 0, 0, 0, 0]; for (let k = 0; k < L.items.length; k += 4) kinds[L.items[k]]++;
@@ -62,7 +62,10 @@ test('planList: the plan\'s model space drawn by the PDF\'s own code (its lines,
   const red = L.styles.filter((s) => s.c === '#ff0000' && s.dash && s.dash.length === 2); assert.ok(red.length >= 1, `the cable red, dashed: ${JSON.stringify(L.styles)}`);
   const TX = L.texts.map((t) => t.s);
   assert.ok(TX.includes('PROP.POLE CC-9001') && TX.includes('36m') && TX.includes('MADE-UP ST'), `the labels, span lengths, street name: ${TX.slice(0, 12)}`);
-  for (const s of G.sheets) assert.ok(!TX.includes(s.name), `the grid's name ${s.name} left out (the Drawing draws the sheets)`);
+  // ((beta 7.26, grid and reference items) a printed sheet's name: drawn once, as its own item (grid:<name>) to be edited; the grid's lines and the names of the
+  // cells round the sheets left out (the Drawing draws the sheets)
+  for (const s of G.sheets) { const i = out.report.movable.findIndex((m) => m.id === `grid:${s.name}`), own = []; for (let k = 0; k < L.items.length / 4; k++) if (L.items[4 * k] === 3 && L.texts[L.items[4 * k + 1]].s === s.name) own.push(L.own[k]);
+    assert.ok(i >= 0, `${s.name}: an item`); assert.deepEqual(own, [i], `the grid's name ${s.name}: drawn once, as its item`); }
   // each text of the GEO sheet's PDF that is in the plan's model space is in the display list (the same drawing)
   const pages = PDF.layoutPages(out.text, { images: IMAGES }).pages, geo = pages.find((pg) => pg.name === 'GEO'), onGeo = new Set(pageTexts(geo.ops));
   const modelTexts = TX.filter((s) => /^(PROP\.POLE|CA |2A |\d+m$|MADE-UP|\d+\.\d+°$)/.test(s));

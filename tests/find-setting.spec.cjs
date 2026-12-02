@@ -183,7 +183,8 @@ test('small: every row of Plan style, found by its label and tapped, is marked, 
       return { i, label: el.dataset.find || el.dataset.findx, off };
     }));
     assert.ok(rows.length >= 85, `${rows.length} rows`);
-    assert.deepEqual(rows.filter((r) => r.off).map((r) => r.label), ['Photo beside each point (Simple drawing)', 'Photo width (Simple drawing)',
+    const RTA_OFF = ['Whose poles', 'Distance from their pole', 'Size of the proposed poles', "Proposed poles' lat / long"]; // ((beta 7.28) Hard to acquire RTA's rows: hidden while the proposed poles are off)
+    assert.deepEqual(rows.filter((r) => r.off).map((r) => r.label), [...RTA_OFF, 'Photo beside each point (Simple drawing)', 'Photo width (Simple drawing)',
       'Pole circle size (Simple drawing)', 'Label size (Simple drawing)']); // (2.45.1 / beta 6.9: Extra cable on each span, FOC % is Cables › Span length allowance, shown with the company plan too)
     const bad = [], seen = {};
     for (const r of rows) {
@@ -199,9 +200,10 @@ test('small: every row of Plan style, found by its label and tapped, is marked, 
         const onTop = r.width > 0 && r.top >= 0 && r.top + 10 < foot.top && [[r.left + 16, r.top + Math.min(10, r.height / 2)], [r.left + r.width / 2, r.top + Math.min(r.height / 2, 24)]]
           .every(([a, c]) => { const h = document.elementFromPoint(a, c); return !!h && (h === x || x.contains(h)); });
         const why = document.getElementById('plFindWhy');
-        return { me: x.dataset.tfa === String(i), kind: x.id === 'psKind', onTop, focus: x.contains(document.activeElement), why: why && x.contains(why) ? why.textContent : '' };
+        return { me: x.dataset.tfa === String(i), kind: x.id === 'psKind', rta: x.id === 'rhOnRow', onTop, focus: x.contains(document.activeElement), why: why && x.contains(why) ? why.textContent : '' };
       }, r.i);
-      const good = r.off ? m.kind && m.onTop && m.focus && / only with the Simple drawing\. To use it, choose Simple points and photos here\.$/.test(m.why) : m.me && m.onTop && m.focus && !m.why;
+      const good = r.off ? (RTA_OFF.includes(r.label) ? m.rta && m.onTop && m.focus && / only with the proposed poles on\. To use it, turn on A proposed pole beside their poles too here\.$/.test(m.why)
+        : m.kind && m.onTop && m.focus && / only with the Simple drawing\. To use it, choose Simple points and photos here\.$/.test(m.why)) : m.me && m.onTop && m.focus && !m.why;
       if (!good) bad.push(`${r.label}${r.off ? ' (hidden now)' : ''}: ${JSON.stringify(m)}`);
     }
     assert.deepEqual(bad, []);

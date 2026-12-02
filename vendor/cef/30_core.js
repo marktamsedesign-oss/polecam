@@ -1,6 +1,9 @@
 'use strict';
 /* ---------- basics ---------- */
-const D2R = Math.PI / 180, C30 = Math.cos(Math.PI / 6);
+const { D2R, C30, clamp, num, STD, LOOPZ, CLOZ, bendR, PED, riserParts, rot2, rectAt, sqr, polyBox, hull, poleR: poleR0, GIR, POST } = GeCefIso;
+/* (beta 7.22, entrance post) how far a pole's side is from its middle at a height (the model's poleR: it tapers); a concrete service entrance post's: half its width, all
+   the way up (what is fastened to it, its closure, loop holder and bands, lies against it) */
+const poleR = (pole, dz) => postOf(pole) ? postW(pole) / 2 : poleR0(pole, dz);      /* (beta 7.19, riser detail) the basics, the standard and the plan geometry the isometric model uses: in 20_isokit.js, shared with the As-plan's riser detail */
 const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
 const r1w = v => Math.round((+v || 0) * 10) / 10;      /* beta 6.6 (the owner: "yes always same with the CEF"): a length as the plan writes it, to 0.1 m */
 const f0 = v => String(Math.round(v));
@@ -18,17 +21,18 @@ function setLoopM(v) { const n = v == null || v === '' ? NaN : +v; LOOP_M = Numb
 const cloLoopLen = R => /LIGHT/i.test(String(((R || {}).ae || {}).cable || '')) ? 10 : LOOP_M;
 const loopName = len => 'PROPOSED ' + f2(len) + 'm LOOP ON LOOP HOLDER', LOOPBAND = 'SS BAND & BUCKLE (2)';      /* (beta 7.2: PROPOSED 15m LOOP W/ HOLDER; before: LOOP HOLDER W/ 15m LOOP) beta 7.3 / 2.45.5: the loop holder is a snowshoe, strapped with two stainless steel bands */
 const allowOf = L => Math.round(Math.round((+L || 0) * 10) * ALLOW_PCT / 100) / 10;      /* (in tenths, whole numbers: 28.5 m at 10 % is 2.9 m) */
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const snap = v => Math.round(v * 10) / 10;
 const uid = () => 'e' + Math.random().toString(36).slice(2, 8);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = v => String(Math.round(v * 100) / 100);
 const r3 = v => Math.round(v * 1000) / 1000;
-const num = (v, d) => { const n = parseFloat(v); return isFinite(n) ? n : d; };
 const HELV = [278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,222,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
 const CAP = 0.718;
+/* (beta 7.15, CEF template) the client's text size factor (its template's look, text.scale) while the sheets are laid out on its sheet
+   (50_export.js, tplSheets): every text is drawn that much larger and measured so, so that a text fitted to its room still fits. 1 otherwise. */
+let TXK = 1;
 /* width of a text whose capital letters are h high */
-function textW(s, h) { let w = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); w += (c >= 32 && c <= 126) ? HELV[c - 32] : 600; } return w / 1000 * h / CAP; }
+function textW(s, h) { let w = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); w += (c >= 32 && c <= 126) ? HELV[c - 32] : 600; } return TXK === 1 ? w / 1000 * h / CAP : w / 1000 * h / CAP * TXK; }
 function wrap(s, n) { const out = []; for (const para of String(s).split('\n')) { let cur = ''; for (const w of para.split(' ')) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } out.push(cur); } return out; }
 
 /* ---------- layers: [DXF name, AutoCAD colour, dashed, screen colour variable, PDF rgb, line weight mm] ---------- */
@@ -62,23 +66,8 @@ const SLAY = { gh: ['', 8, 1, '--d-ghost', [0.6, 0.65, 0.71], 0.16] };
 
 /* ---------- what can be placed ---------- */
 const UGD = 1.5, EXH = 0.4;                    /* the usual depth of anything buried; how far an exit conduit stands out of the ground */
-/* Dimensions read from the OSP standard drawings, in metres.
-   Closure on a pole: the messenger wire is 5.5 m above ground on a 9.14 m pole that stands 1.5 m in the ground. The loop, 0.4 m across at most, sits in its holder 0.1 m above the wire; the closure, 0.45 m high, stands 0.1 m above the loop.
-   Riser: concrete encasement 0.406 m above ground and 1.32 m below, 100 mm of concrete on each side of the 270 mm pole; G.I. pipe held by stainless straps 0.585, 0.838 and 0.838 m apart; above it a U-guard with a strap pipe every 0.6 m; the bend below ground has a 1 m radius.
-   Conduit, as on the hand-made CEF plans (2022 to 2026): two runs of 114.3 mm PVC, concrete encased, each with four 32 mm HDPE sub-ducts; the G.I. riser pipe is 114.3 mm too.
-   Where the conduit comes out of the ground: a concrete block with the pipe the cable is in and the spare pipe, which is closed with a blank duct plug. */
-const STD = { msg: 5.5, poleUp: 7.64, poleIn: 1.5, loopD: 0.4, gap: 0.1, cloH: 0.45, cloR: 0.095, encUp: 0.406, encDn: 1.32, encW: 0.47, gi: [0.585, 0.838, 0.838], ugd: [0.6, 0.6, 0.6, 0.6], bendR: 1, hdpe: 0.1143, sub: 0.032, sleeve: 0.114, exitW: 0.42 };
-const LOOPZ = STD.gap + STD.loopD / 2, CLOZ = 2 * STD.gap + STD.loopD, bendR = d => Math.min(STD.bendR, Math.max(0.05, d - 0.03));      /* the bend below a riser or an exit conduit: 1 m radius where the depth allows it */      /* above the wire: the middle of the loop, and the bottom of the closure */
 /* service boxes of the standard: the frame as it shows at ground level, how deep the box goes, its inside size in mm, and how deep its conduit comes in */
 const SBOX = { A1: { w: 0.8, d: 0.8, dp: 0.85, inn: '500x500x700', cd: 0.1 }, A2: { w: 0.8, d: 0.8, dp: 0.85, inn: '500x500x700', cd: 0.2 }, B1: { w: 1, d: 0.75, dp: 0.65, inn: '700x500x500', cd: 0.1 }, B2: { w: 1, d: 0.75, dp: 0.65, inn: '700x500x500', cd: 0.2 } };
-/* the riser on a pole whose cable is zc above the datum and whose ground is at g: where the encasement ends, where the G.I. pipe ends and the U-guard ends, and the heights of their straps */
-function riserParts(g, zc, ped) {
-  if (ped) { const giTop = g + PED.h, R = riserParts(g, zc), ugTop = Math.max(giTop + 0.3, R.ugTop), ug = []; for (let t = giTop + 0.3; t < ugTop - 0.04; t += 0.6) ug.push(t); return { e: g, giTop, ugTop, gi: [], ug, ped: 1 }; }      /* (fix 47) a pedestal box at the foot: no encasement of its own and no G.I. pipe; the U-guard goes from the top of the box to where it ends on a riser */
-  const e = g + STD.encUp, gi = [], ug = []; let z = e; for (const q of STD.gi) { z += q; gi.push(z); }
-  const giTop = Math.max(e + 0.2, Math.min(z, zc - 1)); let t = giTop; for (const q of STD.ugd) { t += q; ug.push(t); }
-  const ugTop = Math.max(giTop, Math.min(t + 0.1, zc - 0.3));
-  return { e, giTop, ugTop, gi: gi.filter(q => q <= giTop + 1e-6), ug: ug.filter(q => q <= ugTop - 0.04) };
-}
 const TYPES = {
   t3: { n: '3-legged tower', s: 'Tower', g: 'tower', w: 5, d: 5, th: 45 },
   t4: { n: '4-legged tower', s: 'Tower', g: 'tower', w: 6, d: 6, th: 50 },
@@ -190,9 +179,26 @@ function odf2P(h, e) { const K = twoPost(h), hw = rackOf(h).hw, dp = dp2P(h, e);
 const roomWord = e => isTR(e) ? 'telco room' : 'cabin';
 /* (fix 47) the ground pedestal box at the foot of a pole, where the UG cable comes up, in place of the G.I. riser pipe: el.ped 'P' (proposed) or 'E' (existing) on the pole.
    PED: its size (w along the side of the pole, d out from it, h above the ground). It stands on the side of the riser, against the pole (against its concrete encasement on a riser pole). */
-const PED = { w: 0.36, d: 0.3, h: 1 };
 const pedOf = pole => !!pole && (pole.t === 'rpole' || pole.t === 'epole') && (pole.ped === 'P' || pole.ped === 'E') ? pole.ped : null;
 const pedName = st => (st === 'E' ? 'EXISTING' : 'PROPOSED') + ' PEDESTAL BOX';
+/* (beta 7.22, entrance post) The owner (1 Dec): "Concrete service entrance post for the CEF plan or AsPlan/Asbuilt as per actual requires. this is a replacement to
+   our standard Riser pole that is usually provided by the building owner. Allow this option to be part of CEF and other plans. Scenario 1: Concrete service entrance
+   post with built-in Entrance conduits or Concrete service entrance post without"; without: "G.I. Pipe only. allow the user to put multiple pipe side by side as per
+   actual". A riser pole (or an existing pole the cable goes up) can be a concrete service entrance post: el.post 'C' (its entrance conduits built in: the cable goes
+   up inside it and comes out at its top) or 'G' (el.pipes G.I. pipes, 50 mm, side by side up its face on the riser's side, a weatherhead at the top; el.pl their
+   length, else to 0.3 m under where the cable's closure sits); proposed or existing as the pole (el.st). Its own width and height (the pole's left as they were: the
+   post's 0.3 m, 6 m). No concrete encasement and no U-guard; drawn square in every view; counted as itself in the table. Drawn with the model's postKit. */
+const postOf = pole => !!pole && (pole.t === 'rpole' || pole.t === 'epole') && (pole.post === 'C' || pole.post === 'G') ? pole.post : null;
+const postName = st => (st === 'E' ? '' : 'PROPOSED ') + 'CONCRETE SERVICE ENTRANCE POST';
+const postN = pole => Math.max(1, Math.min(6, Math.round(num(pole.pipes, 1)) || 1));
+const postW = pole => Math.abs(num(pole.w, 0.27) - 0.27) < 1e-6 ? POST.w : Math.max(0.15, num(pole.w, POST.w));
+const postH = pole => Math.abs(num(pole.h, STD.poleUp) - STD.poleUp) < 1e-6 ? POST.h : Math.max(1.5, num(pole.h, POST.h));
+const PGR = 0.025;      /* (beta 7.22, entrance post) half a 50 mm G.I. pipe */
+/* (beta 7.22, entrance post) how far from the middle of a pole the cable goes up it: against the pole, in its G.I. riser pipe (as before); on a post, in its first
+   G.I. pipe on its face, or up its middle (built-in conduits) */
+const riserOff = (pole, dz) => { const k = postOf(pole); return !k ? poleR(pole, dz) + GIR : k === 'C' ? 0 : postW(pole) / 2 + PGR + 0.002; };
+/* (beta 7.22, entrance post) a post's riser as riserParts gives a pole's: its G.I. pipes from the ground to their weatherheads (none: built-in conduits, to the top) */
+function postParts(g, zc, pole) { const L = num(pole && pole.pl, 0), top = L > 0.3 ? g + L : Math.max(g + 0.6, zc - 0.3); return { e: g, giTop: top, ugTop: top, gi: [], ug: [], post: 1 }; }
 function pedAt(pole, u) { const off = (pole.t === 'rpole' ? Math.max(STD.encW, pole.w + 0.16) / 2 : Math.max(pole.w / 2, 0.1)) + 0.03 + PED.d / 2, c = [pole.x + u[0] * off, pole.y + u[1] * off]; return { c, rot: Math.atan2(u[1], u[0]) / D2R + 90, poly: rectAt(c, PED.w, PED.d, Math.atan2(u[1], u[0]) / D2R + 90), u }; }
 function sampleSite() {
   const S = blank(); S.sample = true;
@@ -219,16 +225,12 @@ function sampleSite() {
 }
 
 /* ---------- plan geometry ---------- */
-const rot2 = (x, y, a) => { const c = Math.cos(a * D2R), s = Math.sin(a * D2R); return [x * c - y * s, x * s + y * c]; };
 function loc(el, lx, ly) { const q = rot2(lx, ly, el.rot || 0); return [el.x + q[0], el.y + q[1]]; }
-function rectAt(c, w, d, rot) { return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(p => { const q = rot2(p[0], p[1], rot || 0); return [c[0] + q[0], c[1] + q[1]]; }); }
-const sqr = (c, half, rot) => rectAt(c, half * 2, half * 2, rot);
 function elPoly(el) {
   const hull = towerHull(el); if (hull && hull.length === 3) return hull;   /* three-legged footprints are triangles */
   if (TYPES[el.t].rd) { const r = Math.max(el.w / 2, 0.12), o = []; for (let i = 0; i < 16; i++) { const a = i * 22.5 * D2R; o.push([el.x + r * Math.cos(a), el.y + r * Math.sin(a)]); } return o; }
   return rectAt([el.x, el.y], el.w, el.d, el.rot);
 }
-function polyBox(P) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of P) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return [x0, y0, x1, y1]; }
 function inPoly(p, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
 function segSeg(a, b, c, d) { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b); return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)); }
 function segPoly(a, b, P) { if (inPoly([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], P)) return true; for (let i = 0; i < P.length; i++) if (segSeg(a, b, P[i], P[(i + 1) % P.length])) return true; return false; }
@@ -487,7 +489,7 @@ const isPole = e => e.t === 'rpole' || e.t === 'epole';
    'E' existing, or '' none. A riser pole has one; it is new with a new riser (the UG cable goes up the pole) even where the pole is existing. An
    existing pole that takes a new riser gets one too (as the riser pole detail always drew it), unless a pedestal box stands there in its place. */
 function encOf(rg, el) {
-  if (!el || !isPole(el)) return ''; const nr = !!rg && rg.risers.some(q => q.pole === el);
+  if (!el || !isPole(el) || postOf(el)) return ''; const nr = !!rg && rg.risers.some(q => q.pole === el);      /* ((beta 7.22, entrance post) a post: none) */
   return el.t === 'rpole' ? (el.st !== 'E' || nr ? 'P' : 'E') : nr && !pedOf(el) ? 'P' : '';
 }
 const encName = 'PROPOSED CONCRETE ENCASEMENT';
@@ -505,9 +507,6 @@ const nameGrp = el => el.t === 'cabin' ? (el.tr ? 'troom' : 'cabin') : el.t === 
 const txAuto = S => !(S.site && S.site.txt != null && S.site.txt !== '' && S.site.txt !== 'auto');
 const txK = S => txAuto(S) ? 1 : clamp(num(S.site.txt, 100), 50, 250) / 100;
 const TXS = [1, 0.91, 0.83];                       /* the steps a name is tried at when the size is automatic: 2.2, 2.0 and 1.8 mm on the sheet. 1.8 mm is the usual least height of text on a drawing. */
-/* a pole tapers to 0.7 of its foot at the top: its radius dz above its foot. What is fastened to it lies against it at that height. */
-const poleR = (pole, dz) => Math.max(pole.w / 2, 0.1) * (1 - 0.3 * clamp(dz / Math.max(0.02, num(pole.h, 0.02)), 0, 1));
-const GIR = 0.057;                                  /* half the width of the G.I. riser pipe */
 /* the side of a pole that takes the loop holder and the closure: square to the aerial cable, and the riser's side when the pole has a riser */
 function poleSide(rg, pole, u) { let n = [-u[1], u[0]]; const r = pole ? rg.risers.find(q => q.pole === pole) : null, rs = r ? r.s || r.u : null; if (rs && n[0] * rs[0] + n[1] * rs[1] < -0.01) n = [-n[0], -n[1]]; return n; }
 /* (beta 7.16, CEF drawing) the owner: "Exit Conduit: extend conduits only without concrete scenarios". An exit conduit is the concrete block with the two
@@ -578,6 +577,7 @@ function elLabel(S, el) {
 }
 function elLabel0(S, el) {
   const T = tyOf(el); if (el.name) return String(el.name).toUpperCase();
+  if (postOf(el)) return 'CONCRETE SERVICE ENTRANCE POST';      /* (beta 7.22, entrance post) (PROPOSED in front of it when proposed, as every item) */
   const nm = (T.cn || T.s).toUpperCase();
   if (T.g === 'tower') return nm + (nameOn(S, 'th') ? ' ' + f2(Math.round(num(el.th, 0) * 10) / 10) + ' m' : '');      /* its height only when the user asks for it */
   if (el.t === 'sbox' && SBOX[el.ty]) return nm + ' ' + el.ty;                 /* a box of the standard: its type says its size and depth */
@@ -1115,16 +1115,16 @@ function routeGeom1(S, R, cno, holes) {
       const v = { f: 'ug', at: at0, z0, z1, g, kind: pole ? 'riser' : below && z1 > g + 0.05 && !pitAt(S, at0) ? 'exit' : 'drop', R: 0, u: null };
       if (adj) {
         const atA = adj === nx; v.u = atA ? un2(adj.b[0] - adj.a[0], adj.b[1] - adj.a[1]) : un2(adj.a[0] - adj.b[0], adj.a[1] - adj.b[1]);
-        let off = pole ? poleR(pole, 0) + GIR : 0, Rb = bp && below ? Math.min(bendR(g - z0), z1 - z0) : 0; if (Rb < 0.3) Rb = 0;      /* a bend needs the height to turn in: a small step up, as into a closure in a pit, has none */      /* on a pole the pipe lies against it, no gap */
+        let off = pole ? riserOff(pole, 0) : 0, Rb = bp && below ? Math.min(bendR(g - z0), z1 - z0) : 0; if (Rb < 0.3) Rb = 0;      /* a bend needs the height to turn in: a small step up, as into a closure in a pit, has none */      /* on a pole the pipe lies against it, no gap */
         if (adj.plan < off + Rb + 0.1) { const room = adj.plan - off - 0.1; if (room > 0.25) Rb = room; else { off = 0; Rb = Math.min(Rb, adj.plan * 0.4); } }
         if (pole && pipeSet(pole) && off > 0) {      /* (14 Nov) the user moved the pipe round the pole: the piece that comes to the pole ends at the foot of the pipe, on that side */
           const us = pipeSide(S, pole), pc = [pole.x, pole.y], P1 = [pc[0] + us[0] * off, pc[1] + us[1] * off], far = atA ? adj.b : adj.a;
           if (atA) adj.a = P1; else adj.b = P1; adj.plan = d2(adj.a, adj.b); v.u = un2(far[0] - P1[0], far[1] - P1[1]); if (adj.plan < Rb + 0.1) Rb = Math.max(0, Math.min(Rb, adj.plan * 0.4));
-          v.at = P1; v.R = Rb; v.s = us; { const o2 = poleR(pole, z1 - baseZ(S, pole)) + GIR; v.at2 = [pc[0] + us[0] * o2, pc[1] + us[1] * o2]; }
+          v.at = P1; v.R = Rb; v.s = us; { const o2 = riserOff(pole, z1 - baseZ(S, pole)); v.at2 = [pc[0] + us[0] * o2, pc[1] + us[1] * o2]; }
           if (atA) adj.ta = Rb; else adj.tb = Rb; off = 0; Rb = 0;
         } else {
         v.at = [at0[0] + v.u[0] * off, at0[1] + v.u[1] * off]; v.R = Rb;
-        if (pole && off > 0) { const o2 = poleR(pole, z1 - baseZ(S, pole)) + GIR; v.at2 = [at0[0] + v.u[0] * o2, at0[1] + v.u[1] * o2]; }
+        if (pole && off > 0) { const o2 = riserOff(pole, z1 - baseZ(S, pole)); v.at2 = [at0[0] + v.u[0] * o2, at0[1] + v.u[1] * o2]; }
         }      /* the pole tapers and the pipe follows it: where it is at the top */
         if (off + Rb > 0) { if (atA) adj.ta = off + Rb; else adj.tb = off + Rb; }
         nonEnum(v, 'leg', adj); nonEnum(v, 'end', atA ? 'a' : 'b'); nonEnum(v, 'off', Math.max(0, (atA ? adj.ta : adj.tb) - v.R));
@@ -1285,10 +1285,14 @@ function routeGeom(S) {
 }
 function cefTable(S) {
   const rg = routeGeom(S), g = rg.sum, cnt = t => S.els.filter(e => e.t === t).length, odf = S.els.filter(e => e.t === 'odf').concat([].concat.apply([], S.els.filter(e => e.t === 'cabin' && e.inside && Array.isArray(e.inside.els)).map(e => e.inside.els.filter(q => q.t === 'odf'))));
-  const RP = rg.risers.map(r => riserParts(r.g, r.z1 - (r.nap ? 0 : CLOZ), pedOf(r.pole))), trench = g.ug + extraTrench(S, rg), pipe = rg.risers.reduce((s, r, i) => s + (pedOf(r.pole) ? 0 : Math.max(0, RP[i].giTop - r.g)), 0), guard = RP.reduce((s, k) => s + Math.max(0, k.ugTop - k.giTop), 0);
+  const RP = rg.risers.map(r => postOf(r.pole) ? postParts(r.g, r.z1 - (r.nap ? 0 : CLOZ), r.pole) : riserParts(r.g, r.z1 - (r.nap ? 0 : CLOZ), pedOf(r.pole))), trench = g.ug + extraTrench(S, rg), pipe = rg.risers.reduce((s, r, i) => s + (pedOf(r.pole) || postOf(r.pole) ? 0 : Math.max(0, RP[i].giTop - r.g)), 0), guard = RP.reduce((s, k) => s + Math.max(0, k.ugTop - k.giTop), 0);
+  /* (beta 7.22, entrance post) the posts (proposed, existing: not riser poles), the G.I. pipes on them (each pipe its length; new with a new riser): rows of their own, only when there is one */
+  const PS = S.els.filter(e => postOf(e)), pst = st => PS.filter(e => (e.t === 'epole' ? e.st !== 'P' : e.st === 'E') === (st === 'E')).length, PG = rg.risers.map((r, i) => postOf(r.pole) === 'G' ? { n: postN(r.pole), L: Math.max(0, RP[i].giTop - r.g) } : null).filter(Boolean);
   const ped = st => S.els.filter(e => pedOf(e) === st).length;      /* (fix 47) the pedestal boxes at the foot of the poles */
   const sbt = Array.from(new Set(S.els.filter(e => e.t === 'sbox' && SBOX[e.ty]).map(e => e.ty))).join(', ');
   const Lm = v => v > 0.05 ? f1(v) + 'm' : '', Q = v => v > 0 ? String(v) : '';
+  const postRows = PS.length ? [...(pst('P') ? [['ENTRANCE POST', 'CONCRETE', Q(pst('P')), '']] : []), ...(pst('E') ? [['ENTRANCE POST (EXISTING)', 'CONCRETE', Q(pst('E')), '']] : []),      /* (short, as the table's other rows: its name in full on the drawing) */
+    ...(PG.length ? [['G.I. PIPE ON POST', '50mm', Q(PG.reduce((t, q) => t + q.n, 0)), Lm(PG.reduce((t, q) => t + q.n * q.L, 0))]] : [])] : [];
   const cab = c => { c = String(c || ''); const sp = c.indexOf(' '); return sp > 0 ? [c.slice(0, sp), c.slice(sp + 1)] : [c, '']; }, CB = cables(S), drawn = CB.map((R, k) => k).filter(k => !k || cableDrawn(CB[k])), focRows = [];
   /* beta 6.7 (the owner: "the AE fiber is also written which should [not] because it will be counted from the asplan itself"): the UG fiber
      only, one row for each cable, its whole length as the plan writes it in the cable's name (PROPOSED … FOC UG: 28.4m); the AE fiber is
@@ -1302,12 +1306,12 @@ function cefTable(S) {
     ['ODF', odf.length ? Array.from(new Set(odf.map(e => e.size || ''))).join(', ') : '', Q(odf.length), ''],
     ...(cnt('dnap') ? [['DUMMY NAP', Array.from(new Set(S.els.filter(e => e.t === 'dnap').map(e => String(e.size || '').trim().toUpperCase()).filter(Boolean))).join(', '), Q(cnt('dnap')), '']] : []),      /* (14 Nov 17:00) */
     ['CLOSURE', nclo ? 'HYBRID' : '', Q(nclo), ''],
-    ['RISER POLE (EXISTING)', '', Q(cnt('epole') + S.els.filter(e => e.t === 'rpole' && e.st === 'E').length), ''],      /* (beta 7.16, CEF drawing) a riser pole marked existing is an existing pole */
+    ['RISER POLE (EXISTING)', '', Q(cnt('epole') + S.els.filter(e => e.t === 'rpole' && e.st === 'E').length - PS.filter(e => e.t === 'epole' || e.st === 'E').length), ''],      /* ((beta 7.22, entrance post) a post is not a pole) */      /* (beta 7.16, CEF drawing) a riser pole marked existing is an existing pole */
     ['WALL STRAP', '', '', Lm(g.wall)],
     [(TR.length && TR.every(runShallow) ? 'SHALLOW' : 'OPEN') + ' TRENCH CONDUIT' + (deep ? ' (' + deep + ')' : ''), trench > 0.05 ? (TT.length > 1 ? 'SEE PLAN' : (TT[0] || '2-' + PVC_MM + 'mm') + ' PVC') : '', '', Lm(trench)],
-    ['PROP. RISER POLE', '', Q(S.els.filter(e => e.t === 'rpole' && e.st !== 'E').length), ''],
+    ['PROP. RISER POLE', '', Q(S.els.filter(e => e.t === 'rpole' && e.st !== 'E' && !postOf(e)).length), ''],
     ['CONCRETE ENCASEMENT', '', Q(cnt('enc') + S.els.filter(e => encOf(rg, e) === 'P').length), ''],      /* (beta 7.16, CEF drawing) the new ones: of a proposed riser pole, and of an existing pole that takes a new riser */
-    ...(ped('P') ? [['PEDESTAL BOX', '', Q(ped('P')), '']] : []), ...(ped('E') ? [['PEDESTAL BOX (EXISTING)', '', Q(ped('E')), '']] : []),
+    ...(ped('P') ? [['PEDESTAL BOX', '', Q(ped('P')), '']] : []), ...(ped('E') ? [['PEDESTAL BOX (EXISTING)', '', Q(ped('E')), '']] : []), ...postRows,
     ...focRows,
     ['LOOP HOLDER', '', Q(g.nloop), ''],
     ['SERVICE BOX', sbt, Q(cnt('sbox')), ''],
@@ -1338,7 +1342,7 @@ Gfx.prototype.pl = function (pts, lay, close) { if (pts.length > 1) this.put({ k
 Gfx.prototype.ci = function (c, r, lay) { this.put({ k: 'ci', c, r, lay }); };
 Gfx.prototype.ar = function (c, r, a0, a1, lay) { this.put({ k: 'ar', c, r, a0, a1, lay }); };
 /* m: text lying on a face of the model. [ux, uy, vx, vy]: where one metre along the line of text, and one metre up from it, land on the drawing. */
-Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; this.put(t); };
+Gfx.prototype.tx = function (p, s, h, lay, al, a, b, m) { const kd = typeof TPL !== 'undefined' && TPL ? tplKind(lay, b) : null, t = { k: 'tx', p, s: String(s).replace(/\u00A0/g, ' '), h: kd ? h * TXK * tplK(kd) : TXK === 1 ? h : h * TXK, lay, al: al || 'l', a: a || 0, b: !!b }; if (m) t.m = m; if (kd) t.kd = kd; this.put(t); };      /* (beta 7.15, CEF template: TXK; CEF template kit: on a template, its kind (kd: its style in the template's kit) and the kit's size for it) */
 Gfx.prototype.fl = function (pts, lay) { this.put({ k: 'fl', pts, lay }); };
 /* the name of the block of every item and line of a plan: its kind and its number among that kind (ODC_2, RPOLE_1, TRENCH_1). GSEQ: one number for each drawing made,
    so that the same item on two drawings of one sheet is two blocks. */
@@ -1421,8 +1425,8 @@ function topEl(S, el, G, rg) {
     case 'gen': G.pl(P, lay, 1); G.pl(rectAt(c, Math.max(0.2, el.w - 0.5), Math.max(0.2, el.d - 0.35), el.rot), lay, 1); break;
     case 'tank': G.pl(P, lay, 1); G.pl([lp(-el.w / 2 + 0.12, -el.d / 2), lp(-el.w / 2 + 0.12, el.d / 2)], lay); G.pl([lp(el.w / 2 - 0.12, -el.d / 2), lp(el.w / 2 - 0.12, el.d / 2)], lay); break;
     case 'hh': case 'enc': G.pl(P, lay, 1); G.pl([P[0], P[2]], lay); G.pl([P[1], P[3]], lay); break;
-    case 'epole': G.ci(c, Math.max(el.w / 2, 0.15), lay); cross(c, 0.35, lay); if (pedOf(el)) topPed(S, el, G, rg); if (encOf(rg || routeGeom(S), el) === 'P') G.pl(sqr(c, Math.max(STD.encW, el.w + 0.16) / 2, el.rot), 'pp', 1); break;      /* (beta 7.16, CEF drawing) the new encasement of a new riser */
-    case 'rpole': G.ci(c, Math.max(el.w / 2, 0.1), lay); G.pl(sqr(c, Math.max(STD.encW, el.w + 0.16) / 2, el.rot), encOf(rg || routeGeom(S), el) === 'P' ? 'pp' : lay, 1);      /* (beta 7.16, CEF drawing: proposed with a new riser, the pole existing or not) */
+    case 'epole': if (postOf(el)) { topPost(S, el, G, rg, lay); break; } G.ci(c, Math.max(el.w / 2, 0.15), lay); cross(c, 0.35, lay); if (pedOf(el)) topPed(S, el, G, rg); if (encOf(rg || routeGeom(S), el) === 'P') G.pl(sqr(c, Math.max(STD.encW, el.w + 0.16) / 2, el.rot), 'pp', 1); break;      /* (beta 7.16, CEF drawing) the new encasement of a new riser */
+    case 'rpole': if (postOf(el)) { topPost(S, el, G, rg, lay); break; } G.ci(c, Math.max(el.w / 2, 0.1), lay); G.pl(sqr(c, Math.max(STD.encW, el.w + 0.16) / 2, el.rot), encOf(rg || routeGeom(S), el) === 'P' ? 'pp' : lay, 1);      /* (beta 7.16, CEF drawing: proposed with a new riser, the pole existing or not) */
       if (pedOf(el)) topPed(S, el, G, rg);      /* (fix 47) the pedestal box in place of the G.I. pipe */
       else if (!(rg || routeGeom(S)).risers.some(q => q.pole === el)) { const us = pipeSide(S, el), o = poleR(el, 0) + GIR; G.ci([c[0] + us[0] * o, c[1] + us[1] * o], GIR, lay); }      /* (14 Nov) its G.I. pipe, on its side of the pole */
       break;      /* the pole in its concrete encasement */
@@ -1465,15 +1469,16 @@ function topPed(S, pole, G, rg) {
   G.pl(P.poly, lay, 1); const a = f(PED.d / 2 - 0.05); G.pl([[a[0] - n[0] * (PED.w / 2 - 0.03), a[1] - n[1] * (PED.w / 2 - 0.03)], [a[0] + n[0] * (PED.w / 2 - 0.03), a[1] + n[1] * (PED.w / 2 - 0.03)]], lay);
   G.ci(f(-0.03), STD.hdpe / 2, lay);
 }
+/* (beta 7.22, entrance post) a concrete service entrance post seen from above: its square, turned to the riser's side; on that side its G.I. pipes side by side (red:
+   new with a new riser, as the riser pipe), or inside it its built-in conduits */
+function topPost(S, pole, G, rg, lay) {
+  const r = (rg || routeGeom(S)).risers.find(q => q.pole === pole), u = r ? r.s || r.u : pipeSide(S, pole), a = Math.atan2(u[1], u[0]) / D2R, hw = postW(pole) / 2, n = postN(pole), v = [-u[1], u[0]], c = [pole.x, pole.y];
+  G.pl(sqr(c, hw, a), lay, 1);
+  if (postOf(pole) === 'G') { const f = hw + PGR + 0.002, gp = 2 * PGR + 0.012; for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * gp; G.ci([c[0] + u[0] * f + v[0] * o, c[1] + u[1] * f + v[1] * o], PGR, r ? 'pp' : lay); } }
+  else { const sp = n > 1 ? Math.min(0.08, (2 * hw - 0.1) / (n - 1)) : 0; for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * sp; G.ci([c[0] + v[0] * o, c[1] + v[1] * o], 0.03, lay); } }
+}
 /* ---------- labels that sit beside what they name, parallel to it, and never on top of anything ---------- */
 const readable = a => { a = ((a + 180) % 360 + 360) % 360 - 180; if (a > 90) a -= 180; if (a <= -90) a += 180; return a; };
-function hull(P) {
-  const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
-  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
-  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
-  lo.pop(); up.pop(); return lo.concat(up);
-}
 /* do two convex outlines overlap? (separating axis test) */
 function polysHit(A, B) {
   for (const P of [A, B]) for (let i = 0; i < P.length; i++) {
@@ -1987,9 +1992,10 @@ function buildTop(S, o) {
   return { prims: G.p, th, G, far, labs: LB.out, leads: LB.leads, skipped, pics };
 }
 function northArrow(G, base, n, th) {
-  const len = 3.2 * th, d = Math.hypot(n[0], n[1]) || 1, ux = n[0] / d, uy = n[1] / d, tip = [base[0] + ux * len, base[1] + uy * len], s = 0.9 * th;
+  const at = G.p.length, len = 3.2 * th, d = Math.hypot(n[0], n[1]) || 1, ux = n[0] / d, uy = n[1] / d, tip = [base[0] + ux * len, base[1] + uy * len], s = 0.9 * th;
   G.pl([base, tip], 'tx'); G.fl([tip, [tip[0] - ux * s - uy * s * 0.38, tip[1] - uy * s + ux * s * 0.38], [tip[0] - ux * s + uy * s * 0.38, tip[1] - uy * s - ux * s * 0.38]], 'tx');
   G.tx([tip[0] + ux * 0.9 * th, tip[1] + uy * 0.9 * th - 0.45 * th], 'N', th, 'tx', 'c', 0, 1);
+  if (typeof TPL !== 'undefined' && TPL && TPL.sym && TPL.sym['CEF NORTH ARROW']) tplNorth(G, at, base, n, th);      /* (beta 7.15, CEF template kit) the template's own north arrow in its place */
 }
 
 /* ---------- drawn runs: outlines, what the fiber follows, what counts as new trench ---------- */

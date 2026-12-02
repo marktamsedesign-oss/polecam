@@ -101,7 +101,7 @@ test('report.fonts: the template\'s text styles, one per font file, then the app
 
 test('align: TEXT 72 and its point, MTEXT attachment column, the lines\' ends in line, the box\'s middle where it was; Standard and Tidy', () => {
   for (const v of [{}, { labels: 'tidy' }]) {
-    const style = { 'lbl:s3': { align: 'right' }, 'lbl:s5': { align: 'center' }, 'span:s1|s2': { align: 'left' }, 'note:n1': { align: 'right' }, 'clolbl:s2': { align: 'center' }, 'lm:MADE-UP CHAPEL OF THE DEMO PARISH@787400,786160': { align: 'left' } };
+    const style = { 'lbl:s3': { align: 'right' }, 'lbl:s5': { align: 'center' }, 'span:s1|s2': { align: 'left' }, 'note:n1': { align: 'right' }, 'clolbl:s2': { align: 'center' }, 'lmtx:MADE-UP CHAPEL OF THE DEMO PARISH@787400,786160': { align: 'left' } }; // ((beta 7.28) since beta 7.22 a landmark's name is its own item, lmtx:)
     const r0 = T.build(SEED_BL, fullJob({ ...v, cloStyle: 'bubble' })), r = T.build(SEED_BL, fullJob({ ...v, cloStyle: 'bubble', style, styleKind: { sitedetails: { align: 'left' } } })), M0 = r0.report.movable, M = r.report.movable;
     for (const [id, a] of [...Object.entries(style).map(([k, x]) => [k, x.align]), ['sitelbl:t1', 'left']]) {
       const m = by(M, id), m0 = by(M0, id); assert.ok(m, `${JSON.stringify(v)} ${id}`); assert.equal(m.fmt.align, a, `${id}: fmt`); assert.deepEqual(m.text, m0.text, `${id}: its words`);

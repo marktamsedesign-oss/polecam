@@ -9,6 +9,9 @@
      away from each other": a handhole's, manhole's, service box's, ODC's, ODF's, OLT site's, a NAP's and a closure's (on its own) lat / long right
      under its ID (as a pole's details: turned with it; Tidy: its label's smaller lines), its place found with the ID's; one item, its lines the ID
      then lat and long (an OLT site's: its name's item); placed by hand, both move. Crowded places Auto: the ID's thin line to the block's edge.
+     ((beta 7.22, parts) the owner: "can the HH block and Label be click separately enabling it to be edit independently? do this to all elements as well":
+     the ID and its lat / long two items again (ll:<id> the lat / long, the part of its symbol), in the same places (the DXF as 7.21's); placed by hand, each
+     moves on its own; a box's with: its parts.)
    - (beta 7.16, Fixes) byte for byte: a plan without them (poles, a tower, a pull-off and a cross-over, a NAP and a closure on a pole, a closure with a bubble callout,
      boxes the template has no symbol for, a NAP and an ODC with no ID) as beta 7.14 made it (its SHA-256).
    Every name, number and place is made up; tests/fixtures/plan-seed-made-up-blocks.dxf is the made-up template with plain made-up symbols (its
@@ -74,8 +77,10 @@ function llJob(over) {
 }
 const LLS = (p) => [`${(+p.lat).toFixed(6)}°`, `${(+p.lon).toFixed(6)}°`];
 /** each kind's item: [its point, its item, its seed, its lines before the lat / long] */
-const LLK = [['h1', 'pole:h1', 'blocks', ['HH-0001']], ['m1', 'pole:m1', 'manhole', ['MH-0003']], ['b1', 'pole:b1', 'service box', ['SB-0007']], ['c1', 'sitelbl:c1', 'blocks', ['ODC-0002']], ['f1', 'sitelbl:f1', 'blocks', ['ODF-0001', '48 ODF']],
-  ['l1', 'sitename:l1', 'blocks', ['MADE-UP OLT']], ['n1', 'nap:n1', 'blocks', ['NAP-0009']], ['k1', 'clolbl:k1', 'blocks', ['CL-0009', 'JT']]];
+const LLK = [['h1', 'idt:h1', 'blocks', ['HH-0001'], 'pole:h1'], ['m1', 'idt:m1', 'manhole', ['MH-0003'], 'pole:m1'], ['b1', 'idt:b1', 'service box', ['SB-0007'], 'pole:b1'], ['c1', 'sitelbl:c1', 'blocks', ['ODC-0002'], 'site:c1'], ['f1', 'sitelbl:f1', 'blocks', ['ODF-0001', '48 ODF'], 'site:f1'],
+  ['l1', 'sitename:l1', 'blocks', ['MADE-UP OLT'], 'site:l1'], ['n1', 'idt:n1', 'blocks', ['NAP-0009'], 'nap:n1'], ['k1', 'clolbl:k1', 'blocks', ['CL-0009', 'JT'], 'clo:k1']]; // ((beta 7.22, parts) the ID's item; its lat / long ll:<point>, the part of the symbol after it)
+/** (beta 7.22, parts) an ID's item and its lat / long's (ll:<point>) as one, for llPlace */
+const both = (M, id, pid) => ({ handles: [...by(M, id).handles, ...by(M, `ll:${pid}`).handles] });
 /** an item's ID (its first text, or the block's ID attribute) and its lat / long (the MTEXT with its degrees): the lat / long's top in the ID's frame
     (x along the ID, y up it, from the ID's middle), the ID's height and half width, both turned alike */
 function llPlace(out, m) {
@@ -99,7 +104,7 @@ test('a loop written at every kind of box (Plan style › 20 m loops at boxes: W
       assert.equal(m.kind, 'loop'); assert.equal(m.point, id, `${tag}: loop:${id} its box's`); assert.equal(m.pole, undefined, `${tag}: loop:${id} on no pole`);
       assert.deepEqual(m.text, ['20m LOOP']); assert.equal(m.can.lead, true);
     }
-    if (sn === 'blocks') assert.ok(!(by(M, 'pole:h1').with || []).length, 'a box carries nothing by its with (its loop goes with it by its point)');
+    if (sn === 'blocks') { const w = by(M, 'pole:h1').with || []; assert.ok(!w.includes('loop:h1') && w.every((x) => by(M, x) && by(M, x).par === 'pole:h1'), `a box carries nothing by its with (its loop goes with it by its point) but its parts ((beta 7.22, parts) its ID and lat / long: ${w})`); }
     const pl = PDF.planList(r.text, r.report); assert.ok(pl && pl.items && pl.items.length > 0, `${tag}: the Drawing's display list made (the plan preview)`);
   }
 });
@@ -116,33 +121,36 @@ test('a box\'s loop placed by hand, turned, sized, edited, hidden; its box moved
   }
 });
 
-test('the lat / long right under the ID, as one block, one item (the ID, then lat and long): every kind of point that is not a pole, Standard, Tidy and Crowded places Auto', () => {
+test('the lat / long right under the ID, as one block ((beta 7.22, parts) two items: the ID, its lat / long): every kind of point that is not a pole, Standard, Tidy and Crowded places Auto', () => {
   const S = { blocks: SEED_BL, manhole: SEEDS.manhole, 'service box': SEEDS['service box'] };
   for (const v of [{}, { labels: 'tidy' }, { crowd: { move: 15, min: 0.75 } }, { poleStyle: { llH: 2, llColor: 3 } }]) for (const [sn, seed] of Object.entries(S)) {
     const j = llJob(v), r = T.build(seed, j), M = r.report.movable;
-    for (const [pid, id, s0, lines] of LLK) {
-      if (s0 !== sn) continue; const tag = `${JSON.stringify(v)} ${id}`, m = by(M, id), p = j.pts.find((x) => x.id === pid);
-      assert.ok(m, `${tag}: an item`); assert.deepEqual(m.text, [...lines, ...LLS(p)], `${tag}: its lines, the ID then lat and long`);
+    for (const [pid, id, s0, lines, sym] of LLK) {
+      if (s0 !== sn) continue; const tag = `${JSON.stringify(v)} ${id}`, m = by(M, id), p = j.pts.find((x) => x.id === pid), L = by(M, `ll:${pid}`);
+      assert.ok(m, `${tag}: an item`); assert.deepEqual(m.text, lines, `${tag}: its lines, the ID`); assert.ok(L, `${tag}: its lat / long an item of its own`); assert.deepEqual(L.text, LLS(p), `${tag}: lat and long`);
+      assert.equal(L.par, sym, `${tag}: the lat / long the part of its symbol`); assert.ok((by(M, sym).with || []).includes(L.id), `${tag}: carried with it`);
       assert.equal(M.filter((x) => x.point === pid && (x.text || []).includes(LLS(p)[0])).length, 1, `${tag}: the lat / long in one item only`);
-      const P = llPlace(r, m);
+      const P = llPlace(r, both(M, id, pid));
       assert.ok(P.turn < 0.01, `${tag}: turned as its ID (${P.turn})`);
       assert.ok(P.y < -0.5 * P.h && P.y > -(0.5 + 0.4 + (v.labels ? 0.2 : 0.05)) * P.h - 0.6 * lines.length * P.h * 1.5, `${tag}: right under the ID (${P.y.toFixed(2)}, its height ${P.h.toFixed(2)})`);
       assert.ok(Math.abs(P.x) <= P.w / 2 + 0.6 * P.h, `${tag}: under it, not beside it (${P.x.toFixed(2)})`);
       if (v.poleStyle) { near(+g1(P.mt, 40), 2, 1e-9, `${tag}: Plan style's lat / long height`); assert.equal(g1(P.mt, 62, '').trim(), '3', `${tag}: and colour`); }
     }
-    assert.ok(!by(M, 'sitelbl:l1'), 'an OLT site\'s lat / long its name\'s item');
-    assert.ok(by(M, 'sitelbl:t1'), 'a tower\'s in its group, as before');
+    assert.ok(!by(M, 'sitelbl:l1'), 'an OLT site\'s lat / long under its name (ll:l1)');
+    assert.ok(by(M, 'sitelbl:t1') && by(M, 'll:t1'), 'a tower\'s in its group, as before (its lat / long ll:t1)');
     assert.ok(PDF.planList(r.text, r.report), 'the display list made');
   }
 });
 
-test('the ID and its lat / long placed by hand: both move, together; a manhole\'s ID out with its thin line (Crowded places Auto): to the block\'s edge', () => {
+test('the ID and its lat / long placed by hand: ((beta 7.22, parts) each moves on its own); a manhole\'s ID out with its thin line (Crowded places Auto): to the block\'s edge', () => {
   for (const v of [{}, { labels: 'tidy' }]) {
-    const r0 = T.build(SEED_BL, llJob(v)), pins = { 'sitelbl:c1': { at: [14, -9] }, 'sitename:l1': { at: [-6, 18] }, 'clolbl:k1': { at: [8, 7] }, 'sitelbl:f1': { at: [12, 3] } }, r1 = T.build(SEED_BL, llJob({ ...v, pins }));
-    for (const id of Object.keys(pins)) {
-      const a = llPlace(r0, by(r0.report.movable, id)), b = llPlace(r1, by(r1.report.movable, id)), mv = (e0, e1) => [+g1(e1, 10) - +g1(e0, 10), +g1(e1, 20) - +g1(e0, 20)], dI = mv(a.id, b.id), dL = mv(a.mt, b.mt);
-      assert.equal(by(r1.report.movable, id).how, 'by hand'); assert.ok(Math.hypot(dI[0], dI[1]) > 3, `${JSON.stringify(v)} ${id}: moved`);
-      near(dI[0], dL[0], 1e-6, `${id}: its lat / long with it (E)`); near(dI[1], dL[1], 1e-6, `${id}: (N)`);
+    const P0 = { c1: 'sitelbl:c1', l1: 'sitename:l1', k1: 'clolbl:k1', f1: 'sitelbl:f1', h1: 'idt:h1', n1: 'idt:n1' }, at = { c1: [14, -9], l1: [-6, 18], k1: [8, 7], f1: [12, 3], h1: [-10, 6], n1: [9, -12] }, r0 = T.build(SEED_BL, llJob(v)), M0 = r0.report.movable;
+    const mv = (e0, e1) => [+g1(e1, 10) - +g1(e0, 10), +g1(e1, 20) - +g1(e0, 20)];
+    for (const [pid, id] of Object.entries(P0)) for (const which of ['id', 'll']) { // (the ID placed by hand: its lat / long where the plan puts it; the lat / long placed by hand: its ID where it was)
+      const it = which === 'id' ? id : `ll:${pid}`, m0 = by(M0, it), r1 = T.build(SEED_BL, llJob({ ...v, pins: { [it]: { at: [m0.box[0] - m0.anchor[0] + at[pid][0], m0.box[1] - m0.anchor[1] + at[pid][1]] } } }));
+      const a = llPlace(r0, both(M0, id, pid)), b = llPlace(r1, both(r1.report.movable, id, pid)), dI = mv(a.id, b.id), dL = mv(a.mt, b.mt), tag = `${JSON.stringify(v)} ${it}`;
+      assert.equal(by(r1.report.movable, it).how, 'by hand', tag); const [dm, ds] = which === 'id' ? [dI, dL] : [dL, dI];
+      near(dm[0], at[pid][0], 1e-6, `${tag}: moved (E)`); near(dm[1], at[pid][1], 1e-6, `${tag}: (N)`); near(Math.hypot(ds[0], ds[1]), 0, 1e-6, `${tag}: the other where it was`);
     }
   }
   // a manhole in the route between two poles with their labels round it, at a cross street: its ID and lat / long further out, its thin line to the block's edge
@@ -150,9 +158,9 @@ test('the ID and its lat / long placed by hand: both move, together; a manhole\'
     const at = [E0 + 72 + 36 * f, N0], j = (() => { const x = madeUpJob({ crowd: { move: 15, min: 0.75 } }), k = x.spans.findIndex((q) => q.ia === 's3' && q.ib === 's4'), q = x.spans[k]; x.pts.push({ id: 'm2', poleId: 'MH-0003', el: 'Manhole', status: 'Proposed', E: at[0], N: at[1], ...ll(at[0], at[1]) });
       x.spans.splice(k, 1, { ...q, ib: 'm2', b: at, len: 18, lenW: 18 }, { ...q, ia: 'm2', a: at, len: 18, lenW: 18 }); x.pts.find((p) => p.id === 's3').guy = 'side guy'; Object.assign(x.pts.find((p) => p.id === 's4'), { nap: true, napId: 'NAP-01' });
       x.roads.push({ cls: 'minor', hw: 'residential', name: 'SAMPLE AVE', pts: [[E0 + 90, N0 - 120], [E0 + 90, N0 + 200]] }); return x; })();
-    const r = T.build(SEEDS.manhole, j), m = by(r.report.movable, 'pole:m2'), E = entsOf(r.text), es = m.handles.map((h) => E.get(h)), ln = es.find((e) => e.type === 'LWPOLYLINE');
-    assert.deepEqual(m.text, ['MH-0003', ...LLS(j.pts.find((p) => p.id === 'm2'))]); assert.ok(ln, `${f}: its thin line`);
-    const P = llPlace(r, m), hl = +g1(P.mt, 40), X = ln.g.filter((x) => x[0] === 10).map((x) => +x[1]), Y = ln.g.filter((x) => x[0] === 20).map((x) => +x[1]), a = P.fr([X[0], Y[0]]), e = P.fr([X[X.length - 1], Y[Y.length - 1]]);
+    const r = T.build(SEEDS.manhole, j), M = r.report.movable, m = by(M, 'idt:m2'), E = entsOf(r.text), es = m.handles.map((h) => E.get(h)), ln = es.find((e) => e.type === 'LWPOLYLINE'); // ((beta 7.22, parts) its ID's item has its thin line)
+    assert.deepEqual(m.text, ['MH-0003']); assert.deepEqual(by(M, 'll:m2').text, LLS(j.pts.find((p) => p.id === 'm2'))); assert.ok(ln, `${f}: its thin line`);
+    const P = llPlace(r, both(M, 'idt:m2', 'm2')), hl = +g1(P.mt, 40), X = ln.g.filter((x) => x[0] === 10).map((x) => +x[1]), Y = ln.g.filter((x) => x[0] === 20).map((x) => +x[1]), a = P.fr([X[0], Y[0]]), e = P.fr([X[X.length - 1], Y[Y.length - 1]]);
     const W = Math.max(('MH-0003'.length * 0.72 + 0.3) * P.h, 10 * 0.72 * 1.1 * hl) / 2, top = 0.625 * P.h, bot = P.y - 2 * 1.67 * hl, dx = Math.max(0, Math.abs(e[0]) - W), dy = Math.max(0, e[1] - top, bot - e[1]); // (the block as the plan measures it: the ID over its lat / long, in the ID's frame)
     const c = [0, (top + bot) / 2], L0 = Math.hypot(e[0] - a[0], e[1] - a[1]), off = Math.abs((e[0] - a[0]) * (c[1] - a[1]) - (e[1] - a[1]) * (c[0] - a[0])) / L0; // (how far the block's middle is from the line, carried on)
     assert.ok(Math.abs(P.x) < 1e-6, `${f}: the lat / long in the middle under the ID`); assert.ok(dx > 0.2 || dy > 0.2, `${f}: the line ends outside the block, its lat / long too (${e.map((x) => x.toFixed(2))})`);

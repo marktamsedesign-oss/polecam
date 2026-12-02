@@ -10,8 +10,11 @@
      the Project Name where the template had its field, no @@ field left; every page of the plan PDF that shows the serial number shows
      the Project Name too (with pdftotext).
    - The CEF plan whose own Project text is OLD PROJECT (made in another project): Project details' Project Name wins on the cover and
-     every sheet's title strip, in the PDF and the DXF; the editor shows it filled and greyed, with a hint that it comes from Project
-     details. The serial number on the cover and in every strip, the strip's lines inside it and apart, the cover's lines apart.
+     every sheet's title strip, in the PDF and the DXF, the strip's lines inside it and apart. (beta 7.21, CEF site details) The owner: "remove
+     the serial number of the project since it is not related to the site... allow it do be edit also on the CEF site details if needed
+     including the Project name w/ initial value from the project details": the editor shows the Project name filled from Project details and
+     editable (the plan's own once typed: tests/cef-site.spec.cjs); the project's serial number is on no CEF sheet (the cover's AS-PLAN where
+     it stands without one).
    - No Project Name and no serial number in Project details: the CEF plan's own text, editable, and the sheets as before (no serial line).
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
@@ -152,41 +155,38 @@ async function cef(page, link) {
     const X = appSketch(ROOT), sheets = appSheets(X), txt = (sh) => sh.prims.filter((p) => p.k === 'tx').map((p) => ({ s: p.s, x: p.p[0], y: p.p[1], h: p.h, b: p.b, al: p.al, w: textW(p.s, p.h) * (p.b ? 1.08 : 1) }));
     const F = await planFiles(), data = (re) => F.files.find((f) => re.test(f.name)).data, pdf = data(/_CEF\.pdf$/);
     let bin = ''; for (let i = 0; i < pdf.length; i += 0x8000) bin += String.fromCharCode.apply(null, pdf.subarray(i, i + 0x8000));
-    const el = document.getElementById(fid('site.link')), hint = [...document.querySelectorAll('.hint')].map((x) => x.textContent).find((t) => /comes from Project details|\(Project details\) goes on the cover/.test(t)) || '';
+    const el = document.getElementById(fid('site.link')), hint = [...document.querySelectorAll('.hint')].map((x) => x.textContent).find((t) => /comes from Project details|\(Project details\) goes on the cover|to start with: change/.test(t)) || '';      /* ((beta 7.21, CEF site details) the Site details' hint) */
     return { pages: sheets.map((s) => ({ name: s.name, t: txt(s) })), strip: { x0: FR.sx0, x1: FR.sx1, w: SH.SW }, dxf: data(/_CEF_sheets\.dxf$/), pdf: btoa(bin), field: el ? { value: el.value, disabled: el.disabled } : null, hint };
   });
 }
 /** The texts of a sheet's title strip (the box of the project, site, title, sheet and plan kind), top to bottom. */
 const stripOf = (pg, S) => pg.t.filter((t) => t.al === 'c' && Math.abs(t.x - (S.x0 + S.x1) / 2) < 1 && t.y > 24 && t.y < 66).sort((a, b) => b.y - a.y); // (its 42 mm box, 24 to 66 mm up the sheet)
 const pdfPages = (b64) => { if (!PDFTOTEXT) return null; const f = path.join(TMP, `cef-${Date.now()}.pdf`); fs.writeFileSync(f, Buffer.from(b64, 'base64')); const n = +String(execFileSync('pdfinfo', [f])).match(/Pages:\s+(\d+)/)[1]; return Array.from({ length: n }, (_, i) => String(execFileSync('pdftotext', ['-f', String(i + 1), '-l', String(i + 1), f, '-'])).replace(/\s+/g, ' ')); };
-test('the CEF plan: Project details\' Project Name wins over the plan\'s own text, on the cover and every title strip; the serial number too', async () => {
+test('the CEF plan: Project details\' Project Name wins over the plan\'s own text, on the cover and every title strip; (beta 7.21) editable, and the project\'s serial number on no sheet', async () => {
   const { ctx, page, errors } = await open(), r = await cef(page, 'OLD PROJECT');
-  assert.deepEqual(r.field, { value: PROJ, disabled: true }, 'the editor: the Project field filled from Project details, greyed');
-  assert.match(r.hint, /comes from Project details in the app \(Site details › Project Name\)/);
-  assert.match(r.hint, new RegExp(`serial number ${SERIAL} \\(Project details\\)`));
+  assert.deepEqual(r.field, { value: PROJ, disabled: false }, 'the editor: the Project name filled from Project details, editable (beta 7.21)');
+  assert.match(r.hint, /The project name, site name and ID are the project's to start with: change them here for this CEF plan only/);
+  assert.ok(!r.hint.includes(SERIAL), 'no word of the project\'s serial number');
   const cover = r.pages[0].t.map((t) => t.s);
-  assert.ok(cover.includes(PROJ) && cover.includes(SERIAL) && !cover.includes('OLD PROJECT'), `the cover: ${cover.join(' | ')}`);
+  assert.ok(cover.includes(PROJ) && !cover.includes(SERIAL) && !cover.includes('OLD PROJECT'), `the cover: ${cover.join(' | ')}`);
   const framed = r.pages.slice(1), bad = []; // (every sheet but the cover has the title strip)
   for (const pg of framed) {
     const L = stripOf(pg, r.strip), s = L.map((t) => t.s);
-    if (s[0] !== PROJ || s[1] !== 'TBD SAMPLE_RELOC' || s[2] !== SERIAL || s[3] !== 'CABLE ENTRANCE FACILITY' || s.length !== 6) bad.push(`${pg.name}: ${s.join(' | ')}`);
+    if (s[0] !== PROJ || s[1] !== 'TBD SAMPLE_RELOC' || s[2] !== 'CABLE ENTRANCE FACILITY' || s[4] !== 'AS-PLAN' || s.length !== 5) bad.push(`${pg.name}: ${s.join(' | ')}`);
     L.forEach((t, i) => { if (t.w > r.strip.w - 6 + 1e-6) bad.push(`${pg.name}: ${t.s} wider than the strip`); if (i && L[i - 1].y - t.y < Math.max(L[i - 1].h, t.h) * 1.3) bad.push(`${pg.name}: ${L[i - 1].s} and ${t.s} too close`); });
   }
   assert.ok(framed.length >= 3); assert.deepEqual(bad, []);
-  // the cover's lines apart: the site, the serial number, AS-PLAN (each from its baseline to its cap height)
-  const C = r.pages[0].t.filter((t) => t.al === 'c' && t.h >= 9).sort((a, b) => b.y - a.y), i = C.findIndex((t) => t.s === SERIAL);
-  assert.ok(i > 0 && i < C.length - 1, C.map((t) => t.s).join(' | '));
-  assert.ok(C[i - 1].y - (C[i].y + C[i].h) >= 3 && C[i].y - (C[i + 1].y + C[i + 1].h) >= 3, `${C[i - 1].s} / ${C[i].s} / ${C[i + 1].s}`);
-  assert.ok(!r.dxf.includes('OLD PROJECT') && (r.dxf.match(new RegExp(PROJ, 'g')) || []).length >= 3 && (r.dxf.match(new RegExp(SERIAL, 'g')) || []).length >= 3, 'the DXF: the cover and the title strips');
+  assert.equal(r.pages[0].t.find((t) => t.s === 'AS-PLAN').y, 70, 'the cover: AS-PLAN where it stands without a serial number');
+  assert.ok(!r.dxf.includes('OLD PROJECT') && (r.dxf.match(new RegExp(PROJ, 'g')) || []).length >= 3 && !r.dxf.includes(SERIAL), 'the DXF: the cover and the title strips; no serial number');
   const P = pdfPages(r.pdf);
-  if (P) assert.deepEqual(P.map((t, k) => (t.includes(PROJ) && t.includes(SERIAL) && !t.includes('OLD PROJECT') ? 0 : k + 1)).filter(Boolean), [], 'PDF pages without the Project Name and serial number');
+  if (P) assert.deepEqual(P.map((t, k) => (t.includes(PROJ) && !t.includes(SERIAL) && !t.includes('OLD PROJECT') ? 0 : k + 1)).filter(Boolean), [], 'PDF pages without the Project Name, or with the serial number');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 test('the CEF plan with no Project Name and no serial number in Project details: its own text, editable, and the sheets as before', async () => {
   const { ctx, page, errors } = await open({ proj: '', serial: '' }), r = await cef(page, 'OLD PROJECT');
   assert.deepEqual(r.field, { value: 'OLD PROJECT', disabled: false });
-  assert.equal(r.hint, '');
+  assert.ok(!/Project details/.test(r.hint), r.hint);
   for (const pg of r.pages.slice(1)) assert.deepEqual(stripOf(pg, r.strip).map((t) => t.s).slice(0, 3), ['OLD PROJECT', 'TBD SAMPLE_RELOC', 'CABLE ENTRANCE FACILITY'], pg.name);
   assert.ok(r.pages[0].t.some((t) => t.s === 'OLD PROJECT') && !r.pages.some((pg) => pg.t.some((t) => t.s === '')));
   assert.equal(r.pages[0].t.find((t) => t.s === 'AS-PLAN').y, 70, 'AS-PLAN where it was');

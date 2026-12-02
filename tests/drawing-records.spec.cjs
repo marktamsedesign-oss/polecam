@@ -225,7 +225,7 @@ async function exportKml(page) {
 test('keys and Redo: Ctrl + Z / Cmd + Z undo, Ctrl + Y / Cmd + Y / Ctrl + Shift + Z redo every change (a style, a pole moved, Existing / Proposed), one at a time; not while typing', async () => {
   const { ctx, page, errors } = await open({ desk: true });
   await drawing(page); await shown(page);
-  let I = await icoOf(page); assert.deepEqual(I.tools.map((t) => t.a), ['addtext', 'addphoto', 'undo', 'redo', 'more'], 'Redo beside Undo ((beta 7.14, View / Edit) the switch in Select\'s place)'); assert.equal(I.tools.find((t) => t.a === 'redo').disabled, true, 'nothing to redo');
+  let I = await icoOf(page); assert.deepEqual(I.tools.filter((t) => !(t.a === 'showhid' && t.hidden)).map((t) => t.a) /* ((beta 7.20, Drawing) the eye of Show hidden: only while something is hidden) */, ['addtext', 'addphoto', 'undo', 'redo', 'more', 'auto'], 'Redo beside Undo ((beta 7.14, View / Edit) the switch in Select\'s place; (beta 7.22, automatic) Auto On / Off last on a computer)'); assert.equal(I.tools.find((t) => t.a === 'redo').disabled, true, 'nothing to redo');
   // three changes: a label larger (plan only), a pole moved (its record), a pole existing → proposed (its record)
   await select(page, 'lbl:s3'); await tbClick(page, 'h+'); await page.waitForTimeout(150);
   const r7 = await recOf(page, 's7'), p7 = await selectPt(page, 'pole:s7', 's7'); await drag(page, p7[0], p7[1], 0, -30); const r7b = await recWait(page, 's7', (r) => r.lat !== r7.lat);
@@ -372,10 +372,10 @@ test('Edit text writes the lines that show a record\'s field into the record (a 
   assert.deepEqual((await keptAll(page)).mvText['lbl:s3'], ['PROP.POLE CC-9103', t3[1], 'BESIDE MADE-UP ST', t3[3]], 'the line from no record: the plan\'s (job.text)');
   await again(page, n0); assert.deepEqual((await full(page, 'lbl:s3')).text, ['PROP.POLE CC-9103', t3[1], 'BESIDE MADE-UP ST', t3[3]], 'the plan shows it');
   // a NAP's ID (typed small: in capitals, as its form writes it); a loop's length ('{v}m LOOP'): its record's
-  await select(page, 'nap:s6'); await tbClick(page, 'text'); n0 = (await pl(page)).n; await txtSave(page, 'nap-9002'); await recWait(page, 's6', (r) => r.napId === 'NAP-9002');
+  await select(page, 'idt:s6'); await tbClick(page, 'text'); n0 = (await pl(page)).n; await txtSave(page, 'nap-9002'); await recWait(page, 's6', (r) => r.napId === 'NAP-9002'); // ((beta 7.22, parts) the NAP's ID an item of its own)
   await again(page, n0); await select(page, 'loop:s6'); await tbClick(page, 'text'); n0 = (await pl(page)).n; await txtSave(page, '20m LOOP'); await recWait(page, 's6', (r) => r.boq.mloopM === '20');
   await again(page, n0); assert.deepEqual((await full(page, 'loop:s6')).text, ['20m LOOP'], 'the plan writes the record\'s length');
-  assert.ok(!((await keptAll(page)).mvText || {})['loop:s6'] && !((await keptAll(page)).mvText || {})['nap:s6'], 'nothing kept for the plan: the record says it');
+  assert.ok(!((await keptAll(page)).mvText || {})['loop:s6'] && !((await keptAll(page)).mvText || {})['idt:s6'], 'nothing kept for the plan: the record says it');
   // not in its form: the plan's only, its record as it was
   const r2 = await recOf(page, 's2'); await select(page, 'loop:s2'); await tbClick(page, 'text'); await txtSave(page, 'MAINTENANCE LOOP'); await page.waitForTimeout(300);
   assert.deepEqual((await keptAll(page)).mvText['loop:s2'], ['MAINTENANCE LOOP']); assert.deepEqual(await recOf(page, 's2'), r2, 'its record as it was');

@@ -176,20 +176,20 @@ async def main():
         hw = {kof[i]: v for i, v in (await pg.evaluate("__polecam.hw()")).items()}
         cl = {kof[i]: v for i, v in (await pg.evaluate("__polecam.clamps()")).items()}
         H = lambda k: [tuple(x) for x in hw[k]['items']]
-        check('A1. hardware: 12C pole Retractor 2 + Span clamp 2 and no pole clamp; 12C end 1 + 1; 72C -> 12C pole 1 + 1 with its 72C clamps; the 72C pole a 12C crosses 2 + 2 with clamps; telco arm on 72C: Suspension clamp 1, no pole clamp',
+        check('A1. hardware: 12C pole Retractor 2 + Span clamp 2 and no pole clamp; 12C end 1 + 1; 72C -> 12C pole 1 + 1 with its 72C clamps; the 72C pole a 12C crosses 2 + 2 with clamps; telco arm on 72C: J-hook 2 (beta 7.23, fixes) + Suspension clamp 1, no pole clamp',
               H('P520') == [('Retractor', 2, '12C'), ('Span clamp', 2, '12C')] and hw['P520']['noClamp'] and cl['P520'] == ''
               and H('P1960') == [('Retractor', 1, '12C'), ('Span clamp', 1, '12C')] and hw['P1960']['noClamp'] and H('Q1') == [('Retractor', 1, '12C'), ('Span clamp', 1, '12C')]
               and H('P400') == [('Retractor', 1, '12C'), ('Span clamp', 1, '12C')] and not hw['P400']['noClamp'] and cl['P400'] != ''
               and H('P300') == [('Retractor', 2, '12C'), ('Span clamp', 2, '12C')] and not hw['P300']['noClamp'] and cl['P300'] != ''
-              and H('P200') == [('Suspension clamp', 1, '72C · telco arm')] and hw['P200']['noClamp'] and cl['P200'] == '' and H('P250') == [] and cl['P250'] != '',
+              and H('P200') == [('J-hook', 2, '72C · telco arm'), ('Suspension clamp', 1, '72C · telco arm')] and hw['P200']['noClamp'] and cl['P200'] == '' and H('P250') == [] and cl['P250'] != '',
               {k: (H(k), hw[k]['noClamp'], cl[k]) for k in ('P520', 'P1960', 'Q1', 'P400', 'P300', 'P200', 'P250')})
         bt = await pg.evaluate("__polecam.boqTable()")
         hs = {}
         for r in bt['rows']:
             if r['cells'][0] in ('Retractor', 'Span clamp', 'J-hook', 'Suspension clamp'): hs[r['cells'][0]] = hs.get(r['cells'][0], 0) + (r['cells'][3] or 0)
         qh = {k: v for k, v in qty(await pg.evaluate("__polecam.surveyQty(__polecam.points.filter((x) => x.project === 'RUNS_PLAN')).rows")).items() if k.startswith('HW_')}
-        check('A1b. the BOQ counts the hardware: Retractor 32, Span clamp 32 (13 x 2 on the 12C line, 2 at the crossing, 1 at each 12C end and at the 72C -> 12C pole), Suspension clamp 1 (telco arm); the survey quantities too (HW_ rows)',
-              hs == {'Retractor': 32, 'Span clamp': 32, 'Suspension clamp': 1} and sum(v for k, v in qh.items() if 'RETRACTOR' in k) == 32, (hs, qh))
+        check('A1b. the BOQ counts the hardware: Retractor 32, Span clamp 32 (13 x 2 on the 12C line, 2 at the crossing, 1 at each 12C end and at the 72C -> 12C pole), J-hook 2 and Suspension clamp 1 (telco arm; beta 7.23, fixes: its 2 J-hooks); the survey quantities too (HW_ rows)',
+              hs == {'Retractor': 32, 'Span clamp': 32, 'J-hook': 2, 'Suspension clamp': 1} and sum(v for k, v in qh.items() if 'RETRACTOR' in k) == 32, (hs, qh))
         # the editor of a 12C pole: no clamp size asked, the hardware shown
         async def ed_info(k):
             await pg.evaluate("(id) => __polecam.openEditorFor(id)", ids[k]); await pg.wait_for_selector('#editor:not([hidden])'); await W(pg, 700)
