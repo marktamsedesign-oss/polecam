@@ -1755,16 +1755,16 @@
   const mtPlain = (s) => String(s).replace(/\\\\|\\[LlOoKk]/g, (m) => (m[1] === '\\' ? m : '')).replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;\\{}]*;/g, '').replace(/[{}]/g, '').replace(/%%[dD]/g, '°'); // ((beta 7.14, Text format) an underline's \L … \l, an overline's, a strike's: not letters)
   /** (beta 7.11, Drawing tools) the outline of a model record as drawn, [[x, y], …]: a text's four corners (its alignment, its width in Arial), an INSERT its
       block's box (arcs too) as inserted, an IMAGE its frame, a circle 8 points round it; nothing for an attribute that is hidden, an empty text or an end of block. */
-  function recOutline(S, r) {
+  function recOutline(S, r, wOf) { // ((beta 7.26, grid and reference items) wOf(line, h, r): a text's width as the Drawing draws it (none: Arial's, as before))
     const t = typ(r), out = [], P = (x, y) => { if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]); };
     const frame = (x, y, a, x0, y0, w, h) => { const c = Math.cos(a), s = Math.sin(a); for (const [u, v] of [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]]) P(x + u * c - v * s, y + u * s + v * c); };
     if (t === 'TEXT' || t === 'ATTRIB') {
       if (t === 'ATTRIB' && (parseInt(get(r, 70, '0'), 10) & 1)) return out;
       const s = String(get(r, 1, '')); if (!s.trim()) return out;
-      const h = num(r, 40, 0), w = arialW(s.replace(/%%[uUoOkK]/g, ''), h) * (num(r, 41, 1) || 1), /* ((beta 7.14, Text format) %%u, an underline's switch: not a letter) */ ha = parseInt(get(r, 72, '0'), 10) || 0, va = parseInt(get(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, al = ha || va;
+      const h = num(r, 40, 0), w = (wOf ? wOf(s.replace(/%%[uUoOkK]/g, ''), h, r) : arialW(s.replace(/%%[uUoOkK]/g, ''), h)) * (num(r, 41, 1) || 1), /* ((beta 7.14, Text format) %%u, an underline's switch: not a letter) */ ha = parseInt(get(r, 72, '0'), 10) || 0, va = parseInt(get(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, al = ha || va;
       frame(num(r, al ? 11 : 10, 0), num(r, al ? 21 : 20, 0), num(r, 50, 0) * Math.PI / 180, ha === 1 || ha === 4 ? -w / 2 : ha === 2 ? -w : 0, va === 2 || ha === 4 ? -h / 2 : va === 3 ? -h : 0, w, h);
     } else if (t === 'MTEXT') {
-      const h = num(r, 40, 0), L = mtPlain(all(r, 3).join('') + (get(r, 1) || '')).split('\n'), w = Math.max(0, ...L.map((x) => arialW(x, h))), H = h + (L.length - 1) * h * 5 / 3 * (num(r, 44, 1) || 1);
+      const h = num(r, 40, 0), L = mtPlain(all(r, 3).join('') + (get(r, 1) || '')).split('\n'), w = Math.max(0, ...L.map((x) => (wOf ? wOf(x, h, r) : arialW(x, h)))), H = h + (L.length - 1) * h * 5 / 3 * (num(r, 44, 1) || 1);
       const at = parseInt(get(r, 71, '1'), 10) || 1, cl = (at - 1) % 3, rw = Math.floor((at - 1) / 3), k = r.findIndex((q) => q[0] === 11), a = k > 0 ? Math.atan2(num(r, 21, 0), num(r, 11, 1)) : num(r, 50, 0) * Math.PI / 180;
       if (w > 0) frame(num(r, 10, 0), num(r, 20, 0), a, cl === 0 ? 0 : cl === 1 ? -w / 2 : -w, rw === 0 ? -H : rw === 1 ? -H / 2 : 0, w, H);
     } else if (t === 'INSERT') {
@@ -3003,14 +3003,22 @@
     const ghS = +GS.h > 0 ? Math.min(cell * 0.2, +GS.h / ((printK || 0.62) * NU)) : gh, gSet = gPos !== 'tr' || +GS.h > 0 || gCol != null;
     const shH = Math.min(cell * 0.2, kitH('PLAN SHEET NAME', 1, (printK || 0.62) * NU)); // ((templates, As-plan kit) the kit's height for the sheets' names (0: none), at most a fifth of the cell, as the Grid style's)
     const gridM0 = o.model.length; // ((beta 7.9, Drawing preview) the grid's lines and names, report.grid.ents: the Drawing draws the plan's sheets itself)
+    /* (beta 7.26, grid and reference items) The owner (on beta 7.25): "Allow the Placement of the ff to be editable and just like any other elements of the
+       drawing. 1. Grid Name 2. kmz reference added to the plan. for example a polygon or area is added, allow the user to change color, change polygon width
+       increase or decrease and same with text edit under darwing." Drawn before the elements' lists (OWN, below) are made: their records gathered here
+       (preOwn: id, kind, info, the records f writes) and made items of their own there. Nothing written changes. */
+    const PRE_OWN = [], preOwn = (id, kind, info, f) => { const recs = [], prev = o.own; o.own = recs; try { f(); } finally { o.own = prev; } PRE_OWN.push({ id, kind, info, recs }); };
+    /** (beta 7.26, grid and reference items) a sheet's name in its corner, an item of its own (grid:<its name>, kind gridname) on the sheets the route uses: moved,
+        sized, coloured, turned, its text edited, hidden on the Drawing (the names of the cells round them, which no sheet prints, as before) */
+    const gOwn = (i, j, at, f) => (used.has(key(i, j)) ? preOwn(`grid:${cellName(i, j)}`, 'gridname', { label: cellName(i, j), at }, f) : f());
     for (let i = I0; i <= I1; i++) for (let j = J0; j <= J1; j++) {
       if (!gridAll && ![-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => used.has(key(i + di, j + dj))))) continue;
       const x0 = gox + i * cell, y0 = goy + j * cell;
       { const [kl, ko] = kitLine('PLAN GRID', lay('GRIDS'), { closed: true, color: 6 }); o.lwpoly(kl, [[x0, y0], [x0 + cell, y0], [x0 + cell, y0 + cell], [x0, y0 + cell]], ko); } // ((templates, As-plan kit) on the kit's grid layer)
       if ((job.labels === 'tidy' && used.has(key(i, j))) || gSet) { // beta 6.0: the sheet's name in the corner chosen (top right unless set), its size and colour as set; under the details, nothing keeps off it (see-through: drawn first, the details over it)
-        const [sx, sy, att] = GPOS[gPos], mx = cell * 0.04, my = cell * 0.03;
-        o.mtext(lay('GRIDNO.', 'GRIDNO'), sx > 0 ? x0 + cell - mx : x0 + mx, sy > 0 ? y0 + cell - my : y0 + my, shH || ghS, cellName(i, j), kitT('PLAN SHEET NAME', { att, color: gCol }));
-      } else o.mtext(lay('GRIDNO.', 'GRIDNO'), x0 + cell - cell * 0.04, y0 + cell - cell * 0.03, shH || gh, cellName(i, j), kitT('PLAN SHEET NAME', { att: 3 })); // ((templates, As-plan kit) the kit's sheet name style and height)
+        const [sx, sy, att] = GPOS[gPos], mx = cell * 0.04, my = cell * 0.03, gx = sx > 0 ? x0 + cell - mx : x0 + mx, gy = sy > 0 ? y0 + cell - my : y0 + my;
+        gOwn(i, j, [gx, gy], () => o.mtext(lay('GRIDNO.', 'GRIDNO'), gx, gy, shH || ghS, cellName(i, j), kitT('PLAN SHEET NAME', { att, color: gCol })));
+      } else gOwn(i, j, [x0 + cell - cell * 0.04, y0 + cell - cell * 0.03], () => o.mtext(lay('GRIDNO.', 'GRIDNO'), x0 + cell - cell * 0.04, y0 + cell - cell * 0.03, shH || gh, cellName(i, j), kitT('PLAN SHEET NAME', { att: 3 }))); // ((templates, As-plan kit) the kit's sheet name style and height)
       if (kmNames.length) { // v2.42.10: for the KEYMAP sheet only (its layer frozen on the others): the cell's name large in the cell's
         // centre, yellow over a dark shadow (the small yellow name at the corner could not be read at the keymap's scale)
         const kh = cell * 0.17, sh = kh * 0.07, nm = `{\\fArial|b1|i0|c0|p34;${cellName(i, j)}}`, cx = x0 + cell / 2, cy = y0 + cell / 2;
@@ -3065,13 +3073,16 @@
       const PIN_H = 4.0 / NU, PIN_W = 3.6 / NU, pinBlk = (hex) => { const c = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toUpperCase() : '#7048E8', nm = `G-ESAA REF PIN ${c.slice(1)}`;
         if (!S.blocks.has(nm)) { const ring = []; for (let a = -30; a <= 210; a += 15) { const t = a * Math.PI / 180; ring.push(12 + 10 * Math.cos(t), 11 - 10 * Math.sin(t)); } ring.push(12, 31); const dot = []; for (let a = 0; a < 360; a += 30) { const t = a * Math.PI / 180; dot.push(12 + 3.6 * Math.cos(t), 11 - 3.6 * Math.sin(t)); }
           fillBlocks(d, S, [{ name: nm, icon: { w: 24, h: 32, f: [{ c, l: [ring] }, { c: '#FFFFFF', l: [dot] }] } }]); } return S.blocks.has(nm) ? nm : null; };
-      for (const x of job.refs) {
+      for (const [xi, x] of job.refs.entries()) {
         const P = (Array.isArray(x && x.pts) ? x.pts : []).filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]]), nm = String((x && x.name) || '').replace(/[\x00-\x1f]+/g, ' ').trim().toUpperCase().slice(0, 60);
+        /* (beta 7.26, grid and reference items) each one an item of its own (refpin: / refline: / refarea:<its key in the reference: x.k, as the app picks it
+           (p3, l0, a2); else its place in the list>), its name another (reftx:<key>, its part, below) */
+        const rk = x && x.k != null && String(x.k).trim() ? String(x.k).trim() : String(xi), rid = `${x && x.kind === 'pin' ? 'refpin' : x && x.kind === 'line' ? 'refline' : 'refarea'}:${rk}`;
         if (x && x.kind === 'pin') {
           const q = P[0]; if (!q || !onSheet(q)) { refDo.n.outside++; continue; }
           const ic = x.icon && x.icon.file && +x.icon.px > 0 && +x.icon.py > 0 ? x.icon : null;
-          if (ic) { const k = PIN_W / Math.max(+ic.px, +ic.py), w = +ic.px * k, h = +ic.py * k; getImgs().image(o, RL(), String(ic.file), +ic.px, +ic.py, q[0] - w / 2, q[1] - h / 2, w, h); refDo.pins.push(Spots.box(q[0], q[1], w * 1.1, h * 1.1, 0)); refDo.n.icons = (refDo.n.icons || 0) + 1; if (nm) refDo.names.push({ nm, q, kind: 'pin', u: [1, 0], rw: w / 2, rh: h / 2 }); }
-          else { const B = pinBlk(x.col); if (B) o.insert(RL(), B, q[0], q[1] + PIN_H / 2, { scale: PIN_H }); else o.circle(RL(), q[0], q[1], 0.9 / NU); const hc = [q[0], q[1] + PIN_H * 0.656]; refDo.pins.push(Spots.box(q[0], q[1] + PIN_H / 2, PIN_H * 0.8, PIN_H * 1.05, 0)); if (nm) refDo.names.push({ nm, q: hc, kind: 'pin', u: [1, 0], rw: PIN_H * 0.4, rh: PIN_H * 0.35, dn: PIN_H * 0.66 }); }
+          if (ic) { const k = PIN_W / Math.max(+ic.px, +ic.py), w = +ic.px * k, h = +ic.py * k; preOwn(rid, 'refpin', { label: nm, at: q, icon: true }, () => getImgs().image(o, RL(), String(ic.file), +ic.px, +ic.py, q[0] - w / 2, q[1] - h / 2, w, h)); refDo.pins.push(Spots.box(q[0], q[1], w * 1.1, h * 1.1, 0)); refDo.n.icons = (refDo.n.icons || 0) + 1; if (nm) refDo.names.push({ nm, q, kind: 'pin', u: [1, 0], rw: w / 2, rh: h / 2, rid }); }
+          else { const B = pinBlk(x.col); preOwn(rid, 'refpin', { label: nm, at: q }, () => { if (B) o.insert(RL(), B, q[0], q[1] + PIN_H / 2, { scale: PIN_H }); else o.circle(RL(), q[0], q[1], 0.9 / NU); }); const hc = [q[0], q[1] + PIN_H * 0.656]; refDo.pins.push(Spots.box(q[0], q[1] + PIN_H / 2, PIN_H * 0.8, PIN_H * 1.05, 0)); if (nm) refDo.names.push({ nm, q: hc, kind: 'pin', u: [1, 0], rw: PIN_H * 0.4, rh: PIN_H * 0.35, dn: PIN_H * 0.66, rid }); }
           refDo.n.pins++;
         } else if (x && (x.kind === 'line' || x.kind === 'area')) {
           if (P.length < 2 || (x.kind === 'area' && P.length < 3)) { refDo.n.outside++; continue; }
@@ -3079,9 +3090,10 @@
           const R0 = parts.map((l) => runs(x.kind === 'area' ? [...l, l[0]] : l)), at = R0.map((r) => r.best).filter(Boolean).sort((a, b) => b.len - a.len)[0];
           let inside0 = null; if (x.kind === 'area' && !at) for (const c of used.values()) { const m = [gox + (c.i + 0.5) * cell, goy + (c.j + 0.5) * cell]; if (inRing(m, P)) { inside0 = m; break; } } // (an area round the whole plan: its name on the first sheet it holds)
           if (!parts.length || (!R0.some((r) => r.any) && !inside0)) { refDo.n.outside++; continue; }
-          parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
-          if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } // (its holes)
-          if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? x.kind : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0 });
+          preOwn(rid, x.kind === 'area' ? 'refarea' : 'refline', { label: nm, at: parts[0][0].slice() }, () => { // ((beta 7.26) the item: its parts on the sheets and its holes)
+            parts.forEach((l) => o.lwpoly(RL(), l, x.kind === 'area' ? { closed: true } : {})); refDo.n[x.kind === 'area' ? 'areas' : 'lines']++;
+            if (x.kind === 'area' && Array.isArray(x.h)) for (const H of x.h) { const hr = Array.isArray(H) ? clipRing(H.filter((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).map((q) => [+q[0], +q[1]])) : []; if (hr.length >= 3) o.lwpoly(RL(), hr, { closed: true }); } }); // (its holes)
+          if (nm && (at || inside0)) refDo.names.push({ nm, q: at ? at.q : inside0, kind: at ? x.kind : 'pin', u: at ? at.u : [1, 0], rw: 0, rh: 0, rid });
         } else refDo.n.outside++;
       }
     }
@@ -3652,6 +3664,7 @@
       return { tip, xa, ha, y1, pv, bx: Spots.box(x0 + W / 2, cy, W + th * 0.4, H + th * 0.3, 0) }; };
     const own = (id, kind, p, info) => { let g = OWN.get(id); if (!g) { g = { id, kind, p: p || null, recs: [], ...(info || {}) }; OWN.set(id, g); } return g; };
     const owning = (id, kind, p, info, f) => { const g = own(id, kind, p, info), prev = o.own; o.own = g.recs; try { return f(); } finally { o.own = prev; } };
+    for (const x of PRE_OWN) own(x.id, x.kind, null, x.info).recs.push(...x.recs); // ((beta 7.26, grid and reference items) the sheets' names and the reference's pins, lines and areas, drawn before)
     const attId = (k, p) => { const key = `${k}:${p.id}`, n = (attN.get(key) || 0) + 1; attN.set(key, n); return n > 1 ? `${key}:${n}` : key; }; // (guy:s3, then guy:s3:2 …: in the order drawn)
     const retag = (id, toId, kind, p, pred, info) => { const g0 = OWN.get(id); if (!g0) return; const g = own(toId, kind, p, info); for (let i = 0; i < g0.recs.length; i++) if (pred(g0.recs[i])) { g.recs.push(g0.recs[i]); g0.recs.splice(i--, 1); } };
     /* (beta 7.22, parts) The owner (1 Dec, on beta 7.21): "can the HH block and Label be click separately enabling it to be edit independently? do this to all
@@ -5597,7 +5610,8 @@
         else for (const a of [0, 4, -4, 8, -8, 14, -14, 20, -20, 30, -30]) for (const b of [0.9, -0.9, 1.8, -1.8]) C.push({ d: [ru[0] * a * RH + rv[0] * b * RH, ru[1] * a * RH + rv[1] * b * RH], ha: 1 });
         const cs = C.map((c, i) => { const x = it.q[0] + c.d[0], y = it.q[1] + c.d[1], bx = textBoxA(x, y, RH, it.nm, rd, c.ha, 2); return { x, y, ha: c.ha, bx, i, n: spots.hitsW(bx, LL_W) + (W && !inside(bx, W, 1) ? 100 : 0) }; });
         const c = cs.find((z) => !z.n) || cs.slice().sort((a, b) => a.n - b.n || a.i - b.i)[0];
-        o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' })); spots.add(c.bx);
+        const tid = `reftx:${it.rid.slice(it.rid.indexOf(':') + 1)}`; own(tid, 'refname', null, { label: it.nm, at: [c.x, c.y] }); // ((beta 7.26, grid and reference items) its name an item of its own, the part of its pin, line or area
+        owning(...partOwn(tid, 'refname', null, it.rid, 'refname'), () => o.text(refDo.lay, c.x, c.y, RH, it.nm, kitT('PLAN REFERENCE', { ...(rd ? { rot: rd } : {}), ha: c.ha, va: 2, style: 'arial' }))); spots.add(c.bx);
       }
     }
     /* beta 4.7: Tidy: a loop's length, an ID or a span length the steps before left over another text (their place was worked out
@@ -5716,14 +5730,30 @@
       const isTxt = (r) => typ(r) === 'TEXT' || typ(r) === 'MTEXT' || visAtt(r);
       const angOf = (r) => (typ(r) === 'MTEXT' ? (r.some((q, i) => i > 0 && q[0] === 11) ? deg([num(r, 11, 1), num(r, 21, 0)]) : num(r, 50, 0)) : num(r, 50, 0));
       const norm = (a) => { let x = ((a % 360) + 360) % 360; if (x > 180) x -= 360; return Math.abs(x) < 1e-9 ? 0 : +x.toFixed(9); };
-      const ATTK = new Set(['guy', 'ground', 'arm']), SYMK = new Set(['pole', 'site', 'nap', 'closure', 'loopsym']), SCALEK = new Set(['pole', 'site', 'nap', 'closure', 'guy', 'ground', 'arm', 'landmark', 'notephoto', 'loopsym']); // ((beta 7.12, Drawing edit) a photo note, a loop's symbol sized as symbols)
-      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r)), outl = (recs) => recs.flatMap((r) => recOutline(S, r));
+      const ATTK = new Set(['guy', 'ground', 'arm']), SYMK = new Set(['pole', 'site', 'nap', 'closure', 'loopsym']), SCALEK = new Set(['pole', 'site', 'nap', 'closure', 'guy', 'ground', 'arm', 'landmark', 'notephoto', 'loopsym', 'refpin']);
+      /* (beta 7.26, grid and reference items) a sheet's name (gridname), a reference pin (refpin: sized from its place), line (refline), area (refarea; a line's and an
+         area's colour and line weight) and the name of one (refname): measured from where they are drawn (at); the template look's and the kit's text sizes are theirs
+         already (drawn in the kit's styles: not sized again) */
+      const GRK = new Set(['gridname', 'refpin', 'refline', 'refarea', 'refname']), REFG = new Set(['refpin', 'refline', 'refarea']); // ((beta 7.12, Drawing edit) a photo note, a loop's symbol sized as symbols)
+      /* (beta 7.26, grid and reference items) a sheet's name and a reference's name: their box as the Drawing draws them (dxfpdf.js mtextOps / textOps: an SHX
+         font's letters as the Hershey simplex's, SHXW; a TrueType font's as Helvetica's, HVW / HBW (reports.js textWidth's, ASCII), at the capitals' height 0.718
+         of the size; an MTEXT times its style's width factor), so that their box holds all of them (the others as before: Arial's estimate) */
+      const HVW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584], HBW = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+      const SHXW = [16, 10, 16, 21, 20, 24, 26, 10, 14, 14, 16, 26, 10, 26, 10, 22, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 10, 10, 24, 26, 24, 18, 27, 18, 21, 21, 21, 19, 18, 21, 22, 8, 16, 21, 17, 24, 22, 22, 21, 22, 21, 20, 16, 22, 18, 24, 20, 18, 20, 14, 14, 14, 16, 16, 10,
+        19, 19, 18, 19, 18, 12, 19, 19, 8, 10, 17, 8, 30, 19, 19, 19, 19, 13, 17, 12, 19, 16, 22, 17, 16, 17, 14, 8, 14, 24];
+      const stRecs = new Map(), stRec = (nm) => { const k = String(nm == null ? 'Standard' : nm).toUpperCase(); if (!stRecs.has(k)) stRecs.set(k, d.sec('TABLES').recs.find((x) => typ(x) === 'STYLE' && String(get(x, 2, '')).toUpperCase() === k) || null); return stRecs.get(k); };
+      const drawnW = (s, h, r) => { const sr = stRec(get(r, 7)), raw = typ(r) === 'MTEXT' ? all(r, 3).join('') + (get(r, 1) || '') : '', fc = /\\([fF])([^|;]*)((?:\|[^;]*)?);/.exec(raw), wf = typ(r) === 'MTEXT' && sr ? num(sr, 41, 1) || 1 : 1;
+        const sf = sr ? styleFont(sr) : { shx: false, bold: false }, shx = fc ? /\.shx\s*$/i.test(fc[2]) || (fc[1] === 'F' && !fc[3] && !/\.\w+\s*$/.test(fc[2])) : sf.shx;
+        if (!shx) { const T = (fc ? /\|b1/.test(fc[3]) : sf.bold) ? HBW : HVW; let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? T[c - 32] : 556; } return w / 1000 * h / 0.718 * wf; }
+        let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? SHXW[c - 32] / 21 : 1; } return w * h * wf; };
+      const DRWN = new Set(['gridname', 'refname']);
+      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r)), outl = (recs, E) => recs.flatMap((r) => recOutline(S, r, E && DRWN.has(E.kind) ? drawnW : null));
       const onPoleOf = (p) => (p && p.el === 'Pole' ? p : null);
-      const boxOf = (E) => { const P = outl(bodyOf(E).length ? bodyOf(E) : E.recs); if (ATTK.has(E.kind)) { const B0 = ptsBox(P, 0); E.a = B0 ? norm(deg([B0.cx - E.about[0], B0.cy - E.about[1]])) : 0; } return ptsBox(P, E.a) || { cx: E.anchor[0], cy: E.anchor[1], w: 0, h: 0, a: E.a }; };
+      const boxOf = (E) => { const P = outl(bodyOf(E).length ? bodyOf(E) : E.recs, E); if (ATTK.has(E.kind)) { const B0 = ptsBox(P, 0); E.a = B0 ? norm(deg([B0.cx - E.about[0], B0.cy - E.about[1]])) : 0; } return ptsBox(P, E.a) || { cx: E.anchor[0], cy: E.anchor[1], w: 0, h: 0, a: E.a }; };
       for (const E of EL) {
         const p = E.p, k = E.kind, pl = onPoleOf(p);
         E.anchor = k === 'pole' || (k === 'site' && !(p.el === 'Site' && !/olt/i.test(p.siteKind || ''))) ? (p.handAt || [p.E, p.N]) : k === 'site' || k === 'sitedetails' || k === 'sitename' ? [p.E, p.N]
-          : k === 'span' ? geoOf(E.sp[0], E.sp[1]).m : (k === 'loop' || k === 'landmark' || k === 'lmname' || k === 'road' || k === 'cablename' || k === 'messenger' || k === 'riserlbl') && E.at ? E.at : k === 'closurelabel' && E.at ? E.at : k === 'bubble' && E.cb ? E.cb.at : p && p.dp ? p.dp : p ? [p.E, p.N] : [0, 0]; // ((beta 7.12) a cable's name, a messenger arm: where it is) ((beta 7.22, parts) a closure's bubble: from its closure's middle)
+          : k === 'span' ? geoOf(E.sp[0], E.sp[1]).m : (k === 'loop' || k === 'landmark' || k === 'lmname' || k === 'road' || k === 'cablename' || k === 'messenger' || k === 'riserlbl' || GRK.has(k)) && E.at ? E.at : k === 'closurelabel' && E.at ? E.at : k === 'bubble' && E.cb ? E.cb.at : p && p.dp ? p.dp : p ? [p.E, p.N] : [0, 0]; // ((beta 7.12) a cable's name, a messenger arm: where it is) ((beta 7.22, parts) a closure's bubble: from its closure's middle)
         E.anchor = [E.anchor[0], E.anchor[1]]; // ((beta 7.20, riser detail) a riser detail's label: from the detail's middle (at), so that it goes where the detail goes)
         if (ATTK.has(k)) E.about = [p.dp[0], p.dp[1]];
         if (pl && (k === 'guy' || k === 'ground' || k === 'arm' || k === 'loop' || k === 'loopsym' || k === 'clamp' || k === 'nap' || k === 'closure' || k === 'closurelabel')) E.pole = String(pl.id); // ((beta 7.15, Fixes) only where its point is a pole: a loop written at a handhole, manhole, service box, ODF, site or ODC (Plan style › 20 m loops at boxes: Written) has none (its point carries it); it read the id of no pole: "Export failed: Cannot read properties of null (reading 'id')", and no plan preview)
@@ -5972,9 +6002,9 @@
       const STK = job.styleKind && typeof job.styleKind === 'object' ? job.styleKind : null, STI = job.style && typeof job.style === 'object' ? job.style : null, LDS = job.leaders && typeof job.leaders === 'object' ? job.leaders : null;
       const LKS = LOOK && Math.abs(LOOK.scale - 1) > 1e-9 ? LOOK.scale : null; // ((beta 7.15, Template look) the client's text size: every item's texts that much larger or smaller, as its own h (times it), after placement)
       const KF = new Map(), KREC = new Map(); // ((templates, As-plan kit) each kit text kind's size: its texts that much larger or smaller (set below, before the sizes are applied), over the look's; KREC: each text given a kit style, its kit style)
-      const stOf = (id, kind) => { const a = STK && STK[kind] && typeof STK[kind] === 'object' ? STK[kind] : null, b = STI && STI[id] && typeof STI[id] === 'object' ? STI[id] : null, kf = KF.size ? KF.get(KIT_OF_KIND.get((PART.get(id) || {}).kit || kind)) || null : null; /* ((beta 7.22, parts) a part: the kit's size of the kind it was a text of) */ if (!a && !b) return kf || LKS ? { h: kf || LKS, scale: null, bold: null, italic: null, color: null, lead: null, callout: null, lw: null } : null; const o3 = { ...(a || {}), ...(b || {}) }, f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null);
+      const stOf = (id, kind) => { const a = STK && STK[kind] && typeof STK[kind] === 'object' ? STK[kind] : null, b = STI && STI[id] && typeof STI[id] === 'object' ? STI[id] : null, kf = KF.size ? KF.get(KIT_OF_KIND.get((PART.get(id) || {}).kit || kind)) || null : null; /* ((beta 7.22, parts) a part: the kit's size of the kind it was a text of) */ if (!a && !b) return (kf || LKS) && !GRK.has(kind) ? { h: kf || LKS, scale: null, bold: null, italic: null, color: null, lead: null, callout: null, lw: null } : null; /* ((beta 7.26) GRK: not sized by the look) */ const o3 = { ...(a || {}), ...(b || {}) }, f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null);
         const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */ };
-        if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
+        if (GRK.has(kind)) { /* ((beta 7.26) as drawn) */ } else if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
         return Object.values(st).some((v) => v != null) ? st : null; };
       const recOfH = new Map(o.model.map((r) => [r[1][1], r])), TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']); // ((beta 7.20, riser detail) a riser detail's label grows from its middle) // ((beta 7.12, Drawing edit) a text note grows from its middle as a label)
       const isTxtR = (r) => typ(r) === 'TEXT' || typ(r) === 'MTEXT' || (typ(r) === 'ATTRIB' && !(parseInt(get(r, 70, '0'), 10) & 1));
@@ -5998,6 +6028,11 @@
         const k = r.findIndex((q, j) => j > 0 && q[0] === 7), cur = k > 0 ? r[k][1] : 'Standard', nb = b == null ? boldSt(cur) : b, ni = i == null ? italSt(cur) : i; if (nb === boldSt(cur) && ni === italSt(cur)) continue;
         const nm = LOOK && LOOK.style ? lookStyle(d, nb, ni) : addFontStyle(d, S, nb, ni); if (nm && k > 0) r[k][1] = nm; } }; // ((beta 7.15, Template look) the look's bold / italic)
       /** the whole item in an AutoCAD colour: each record's own colour (a block: a copy of it in that colour; an MTEXT: its own colour codes out); its dark shadows (250) kept */
+      /** (beta 7.26, grid and reference items) a reference pin's block in colour c but for its white dot */
+      const pinTint = (src, c) => { const name = `${src} P${c}`; if (S.blocks.has(name)) return name; if (!copyBlock(d, S, src, name, () => true)) return null;
+        for (const e of (S.blocks.get(name) || { ents: [] }).ents) { const w = e.find((q, i) => i > 0 && q[0] === 420); if (w && +w[1] === 0xFFFFFF) continue; for (let i = e.length - 1; i > 0; i--) if (e[i][0] === 420) e.splice(i, 1);
+          const k = e.findIndex(([cc], i) => i > 0 && cc === 62); if (k > 0) e[k][1] = I(c); else { const l8 = e.findIndex(([cc], i) => i > 0 && cc === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [62, I(c)]); } }
+        return name; };
       const colorOn = (recs, c) => { for (const r of recs) { const t = typ(r); if (t === 'SEQEND' || t === 'IMAGE' || get(r, 62) === I(250)) continue;
         for (let i = r.length - 1; i > 0; i--) if (r[i][0] === 420) r.splice(i, 1);
         const k = r.findIndex((q, i) => i > 0 && q[0] === 62); if (k > 0) r[k][1] = I(c); else { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [62, I(c)]); }
@@ -6241,13 +6276,13 @@
       for (const E of EL) {
         if (E.kind === 'cableline') continue; // ((beta 7.12) its colour and line weight above)
         const st0 = taSt(E, stOf(E.id, E.kind)), st = st0 && E.kind === 'note' && st0.scale ? { ...st0, h: (st0.h || 1) * st0.scale, scale: null } : st0; if (!st) continue; const k = E.kind, kk = E.kit || k; // ((beta 7.12, Drawing edit) a text note's size: its height) ((beta 7.22, parts) kk: the kind a part was a text of)
-        if (st.scale && SCALEK.has(k) && Math.abs(st.scale - 1) > 1e-9) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'), da = ins ? num(ins, 50, 0) : E.a, c = ATTK.has(k) ? add2(E.about, [Math.cos(da * Math.PI / 180), Math.sin(da * Math.PI / 180)], (E.p && E.p.rp) || 0) : k === 'loopsym' && E.on ? onOf(E) : [E.box.cx, E.box.cy]; /* (a guy's or grounding's block is drawn along its way) ((beta 7.12) a loop's symbol from where it sits on the cable) */ scaleRecs(E.recs, (r) => LEAD.has(r), c, st.scale, 1); // (a guy, grounding, arm: from where it meets its pole, its symbol's edge that way)
+        if (st.scale && SCALEK.has(k) && Math.abs(st.scale - 1) > 1e-9) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'), da = ins ? num(ins, 50, 0) : E.a, c = ATTK.has(k) ? add2(E.about, [Math.cos(da * Math.PI / 180), Math.sin(da * Math.PI / 180)], (E.p && E.p.rp) || 0) : k === 'loopsym' && E.on ? onOf(E) : k === 'refpin' && E.at ? E.at : [E.box.cx, E.box.cy]; /* (a guy's or grounding's block is drawn along its way) ((beta 7.12) a loop's symbol from where it sits on the cable) ((beta 7.26) a reference pin from its place) */ scaleRecs(E.recs, (r) => LEAD.has(r), c, st.scale, 1); // (a guy, grounding, arm: from where it meets its pole, its symbol's edge that way)
           for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble' || (F2.kind === 'towerarrow' && F2.arw.set.from)) continue; /* ((beta 7.25, tower arrow) its arrow as 7.24 sized it with its tower (its line's tail with it), unless the user placed its tail */ scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
         const hh = st.h && inGrp.has(E) ? st.h / tf(E) : st.h; // ((beta 7.22, parts) sized as one with its label by the template already: its own size only)
         if (hh && Math.abs(hh - 1) > 1e-9 && k !== 'bubble') { /* ((beta 7.22, parts) a bubble's circle and pointer: no texts (its size is its scale)) */ if (E.bub) { const B = E.bub, G = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H); scaleRecs(E.recs, (r) => LEAD.has(r), G.pv, hh, hh); } /* (a bubble's lines grow away from its tip) */ else if (TXTK.has(kk)) { const C = k === 'closurelabel' ? ELI.get(`clobub:${E.p.id}`) : null, wC = C && C.cb && C.plain ? C.recs : [], f0 = tf(E); scaleRecs(E.recs, (r) => LEAD.has(r), [E.box.cx, E.box.cy], hh, hh); if (wC.length && f0 && Math.abs(f0 - 1) > 1e-9) scaleRecs(wC, (r) => LEAD.has(r), [E.box.cx, E.box.cy], f0, f0); } else hEach(E.recs, hh); } // ((beta 7.22, parts) a plain bubble's (a closure on its own) circle and pointer with its lines by the template's size, as 7.21 sized them (the user's size: its lines only)
         fontOn(E.recs, st.bold, st.italic, (FMTS.get(E.id) || {}).font);
-        if (st.color) colorOn(E.recs, st.color);
-        if (st.lw && (k === 'messenger' || (k === 'towerarrow' && E.arw && E.arw.line))) for (const r of E.recs) { /* ((beta 7.25, tower arrow) a tower's line to its point: its weight too) */ const w = lwSnap(st.lw); if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 + 1, 0, [370, I(w)]); } } // ((beta 7.12) a messenger arm's weight)
+        if (st.color) { for (const r of E.recs) { const bn = k === 'refpin' && typ(r) === 'INSERT' ? get(r, 2) : null, nb = bn && /^G-ESAA REF PIN [0-9A-F]{6}$/.test(bn) ? pinTint(bn, st.color) : null; if (nb) setFirst(r, 2, nb); else colorOn([r], st.color); } } // ((beta 7.26) a reference pin's block: in that colour, its white dot kept)
+        if (st.lw && (k === 'messenger' || k === 'refline' || k === 'refarea' || (k === 'towerarrow' && E.arw && E.arw.line))) for (const r of E.recs) { /* ((beta 7.26) a reference line's or area's weight too) */ /* ((beta 7.25, tower arrow) a tower's line to its point: its weight too) */ const w = lwSnap(st.lw); if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 + 1, 0, [370, I(w)]); } } // ((beta 7.12) a messenger arm's weight)
         E.box = boxOf(E); E.styled = true;
         if (k === 'closurelabel' && E.bub && (E.how === 'by hand' || st.h || st.scale)) bubTurn(E);
         else if (k === 'closurelabel' && E.at && (E.how === 'by hand' || st.h)) cloArrow(E);
@@ -6398,7 +6433,7 @@
         C.forEach(([i, j]) => offAt(i, j, lk)); m.cells = C; lineCells(m.line, lk);
       }
       for (const E of EL) {
-        if (E.how !== 'by hand' || E.empty || E.hidden) continue;
+        if (E.how !== 'by hand' || E.empty || E.hidden || E.kind === 'gridname') continue; // ((beta 7.26, grid and reference items) a sheet's name: its sheet's, no sheet added for it
         const lk = E.lk != null ? E.lk : (E.p && locOfPt.get(E.p)) || (E.sp ? locOfPt.get(E.sp[0]) || 0 : 0), C = frameCells({ x: E.box.cx, y: E.box.cy, w: E.box.w, h: E.box.h, rot: E.box.a }); // ((beta 7.12, Drawing edit) a note: the place of the point nearest it)
         C.forEach(([i, j]) => offAt(i, j, lk)); E.cells = C; for (const r of E.recs) if (LEAD.has(r) && typ(r) === 'LWPOLYLINE') { const X = all(r, 10).map(Number), Y = all(r, 20).map(Number); lineCells(X.map((x, i) => [x, Y[i]]), lk); }
       }
@@ -6409,7 +6444,7 @@
          on (as a photo's photoAt[id].cut; the notes say so); a cell it is in that no sheet printed is a GEO sheet (build, _offCells, as a photo's).
          (beta 7.11) Tidy: a pole's number in its block is an item of its own (num:…, block: true), carried with its block (with), as its photo beside it. */
       const cut = [], off = [], NAME = { pole: 'symbol', site: 'symbol', sitedetails: 'details', sitename: 'name', nap: 'NAP', closure: 'closure', closurelabel: 'closure label', loop: 'loop', guy: 'guy', ground: 'grounding', arm: 'arm', idtext: 'ID', latlong: 'lat / long', bubble: 'closure bubble', guytext: 'guy code', armtext: 'arm name' }; // ((beta 7.22, parts) the parts' names in the notes)
-      const nm = (m) => (m.kind === 'cableline' ? `cable ${m.key}` : m.kind === 'cablename' ? `cable name ${m.name || ''}`.trim() : m.kind === 'note' ? `note "${String(m.nt.lines[0] || '').trim().slice(0, 40)}"` : m.kind === 'notephoto' ? `photo note ${m.nt.photo.file}` : m.kind === 'cable' ? `${m.name} label` : m.kind === 'number' ? `No. ${m.seq}` : m.kind === 'details' ? `${m.p.poleId || m.p.id} details` : m.kind === 'span' ? `${m.recs.find(isTxt) ? get(m.recs.find(isTxt), 1, '') : ''} span length` : m.kind === 'road' || m.kind === 'landmark' || m.kind === 'lmname' ? String(m.id.slice(m.id.indexOf(':') + 1)) : `${m.p ? m.p.poleId || m.p.id : m.id} ${NAME[m.kind] || m.kind}`);
+      const nm = (m) => (GRK.has(m.kind) ? String(m.label || m.id) : m.kind === 'cableline' ? `cable ${m.key}` : m.kind === 'cablename' ? `cable name ${m.name || ''}`.trim() : m.kind === 'note' ? `note "${String(m.nt.lines[0] || '').trim().slice(0, 40)}"` : m.kind === 'notephoto' ? `photo note ${m.nt.photo.file}` : m.kind === 'cable' ? `${m.name} label` : m.kind === 'number' ? `No. ${m.seq}` : m.kind === 'details' ? `${m.p.poleId || m.p.id} details` : m.kind === 'span' ? `${m.recs.find(isTxt) ? get(m.recs.find(isTxt), 1, '') : ''} span length` : m.kind === 'road' || m.kind === 'landmark' || m.kind === 'lmname' ? String(m.id.slice(m.id.indexOf(':') + 1)) : `${m.p ? m.p.poleId || m.p.id : m.id} ${NAME[m.kind] || m.kind}`);
       /** (beta 7.12, Drawing edit) how an element is deleted (report.movable[i].del): a field of its pole's record set to off ({ how: 'field', point, field, off,
           also? }: what the record editor changes), the record itself ({ how: 'point' }: a pole, pull-off, cross-over, site, a NAP or closure pin), a note
           of the user's ({ how: 'note' }), else left off the plan only ({ how: 'hide' }: job.hide); a span's cable: none (its span is the record's) */
@@ -6494,6 +6529,13 @@
         o2.can = { move: !ATTK.has(k), rotate: k !== 'bubble', ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || k === 'bubble', /* (a bubble callout: its circle and pointer, (beta 7.22, parts) its own item: clobub) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
         if (E.nt) o2.can = { move: true, rotate: true, scale: true, text: k === 'note', color: k === 'note', delete: true, ...(E.lead ? { lead: true } : {}) }; // ((beta 7.12, Drawing edit) a note of the user's: moved, turned, sized, edited, coloured, deleted by changing the note itself (or pins and styles))
         if (k === 'cableline' || k === 'messenger') o2.can = { move: false, rotate: false, scale: false, text: false, color: true, lw: true }; // ((beta 7.12) a line: its colour and weight only)
+        if (REFG.has(k)) { /* ((beta 7.26, grid and reference items) a reference pin: sized, coloured (an icon's picture: sized only), hidden; a line or an area: its colour and
+            weight (lw: Width on the Drawing), hidden; none moved or turned (they are where the reference puts them). paths: a line's or an area's parts as drawn (the
+            Drawing takes it near them); on: a pin's place (sized from there) */
+          o2.can = k === 'refpin' ? { move: false, rotate: false, scale: true, text: false, color: !E.icon } : { move: false, rotate: false, scale: false, text: false, color: true, lw: true };
+          if (k !== 'refpin') o2.paths = E.recs.filter((r) => typ(r) === 'LWPOLYLINE').map((r) => { const X = r.filter((q) => q[0] === 10), Y = r.filter((q) => q[0] === 20); return X.map((q, j) => [+(+q[1]).toFixed(3), +(+Y[j][1]).toFixed(3)]); });
+          else if (job.prevEd && E.at) o2.ed = { ...(o2.ed || {}), on: [E.at[0], E.at[1]] };
+          o2.closed = k === 'refarea'; }
         if (k === 'towerarrow') { /* ((beta 7.25, tower arrow) a tower's arrow (or its line): its tail, tip and bend dragged (arrow), its colour, its width (an arrow: scale) or weight (a line: lw);
             arrow: { pt (its point), from (its tail), to (its tip: an arrow's head ends 1.1 m short of it), bend (arwC), line, set (what the user placed: from, to, bend), auto (as the plan
             draws it: from, to, bend), path (its curve, for the Drawing to pick it) }, the places in model metres; a line as drawn (its tail turned or sized with its tower) */

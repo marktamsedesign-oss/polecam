@@ -381,3 +381,52 @@ test('a tower\'s arrow with Automatic Off (planEdit, beta 7.25): its tail, tip, 
   console.log(`  ${exact} edits of a tower's arrow drawn at once, each the plan's; made: ${JSON.stringify(why)}`);
   assert.ok(exact >= 100 && Object.values(why).reduce((a, x) => a + x, 0) <= 4, 'nearly every one drawn at once');
 });
+
+/* (beta 7.26, grid and reference items) The owner (on beta 7.25): "Allow the Placement of the ff to be editable and just like any other elements of the drawing.
+   1. Grid Name 2. kmz reference added to the plan. ..." Each printed sheet's name in its corner (grid:<its name>, kind gridname) an item of its own. */
+const peItems = (pl, M) => { const out = new Map(), IT = pl.items, SB = pl.subs, P = pl.pts;
+  for (let k = 0; k < IT.length / 4; k++) { const kind = IT[4 * k], ix = IT[4 * k + 1], ow = pl.own[k], id = ow >= 0 && M[ow] ? M[ow].id : '-'; let x;
+    if (kind <= 2) { const st = pl.styles[ix], subs = []; for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const pts = []; for (let m = 0; m < SB[3 * q + 1]; m++) pts.push([P[2 * (SB[3 * q] + m)], P[2 * (SB[3 * q] + m) + 1]]); subs.push({ pts, cl: SB[3 * q + 2] }); } x = { kind, st: [st.c, st.w != null ? +st.w.toFixed(5) : null, st.cap, st.join, JSON.stringify(st.dash)], subs }; }
+    else if (kind === 3) { const t = pl.texts[ix]; x = { kind, s: t.s, f: t.f, c: t.c, m: t.m }; } else { const im = pl.images[ix]; x = { kind, s: im.name, m: im.m }; }
+    if (id === '-' && kind === 3 && /^ROADS: /.test(x.s)) continue; (out.get(id) || out.set(id, []).get(id)).push(x); }
+  return out; };
+const peNr = (a, b) => Math.abs(a - b) <= 0.011, peSame = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => peNr(q[0], y.subs[i].pts[j][0]) && peNr(q[1], y.subs[i].pts[j][1])));
+  return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
+/** the items drawn otherwise in two display lists */
+/** (beta 7.26) an item's texts as the Drawing draws them (the display list's: its matrix, its width in ems, the capitals' height 0.718), in its box's frame:
+    [their middle's offset from its box's middle along it, across it, their width, their height] */
+const drawnOf = (L, M, i) => { const m = M[i], a = (m.box[4] || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), O = L.origin; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let k = 0; k < L.items.length / 4; k++) { if (L.own[k] !== i || L.items[4 * k] !== 3) continue; const t = L.texts[L.items[4 * k + 1]], q = t.m;
+    for (const [x, y] of [[0, 0], [t.w, 0], [t.w, 0.718], [0, 0.718]]) { const dx = q[0] * x + q[2] * y + q[4] + O[0] - m.box[0], dy = q[1] * x + q[3] * y + q[5] + O[1] - m.box[1], u = dx * c + dy * s, v = -dx * s + dy * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } }
+  return [(u0 + u1) / 2, (v0 + v1) / 2, u1 - u0, v1 - v0]; };
+const peDiff = (A, MA, B, MB) => { const a = peItems(A, MA), b = peItems(B, MB), out = []; for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id) || [], y = b.get(id) || []; if (!(x.length === y.length && x.every((q, k) => peSame(q, y[k])))) out.push(id); } return out.sort(); };
+
+test('a sheet\'s name (beta 7.26): an item of its own, moved, sized, coloured, turned, its text edited, hidden on its own; no sheet added for it; a plan never edited is beta 7.25\'s', () => {
+  const WANT = { 'grid bl blocks': '7be14ea8fb8e62cd', 'grid bl kit': '456648f1e1448474', 'grid tl tidy blocks': '2e08b338dfc5b621' }, V = { 'grid bl': { gridStyle: { pos: 'bl', h: 4, color: 3 } }, 'grid tl tidy': { labels: 'tidy', gridStyle: { pos: 'tl' } } }, got = {};
+  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '); got[k] = sha(T.build(k.slice(i + 1) === 'kit' ? SEED_KIT : SEED_BL, { ...zoo({}), ...V[k.slice(0, i)] }).text); }
+  assert.deepEqual(got, WANT, 'the grid\'s styles: as beta 7.25');
+  for (const v of [{}, { labels: 'tidy' }, { gridStyle: { pos: 'bl', h: 4, color: 3 } }]) {
+    const r0 = T.build(SEED_BL, zoo(v)), M0 = r0.report.movable, L = r0.report.lock, lk = (o) => ({ ...zoo(v), lock: JSON.parse(JSON.stringify(L)), ...o }), tag = JSON.stringify(v), sheets = r0.report.grid.sheets.map((x) => x.name);
+    for (const nm of sheets) { const m = by(M0, `grid:${nm}`); assert.ok(m, `${tag}: ${nm}: an item of its own`); assert.equal(m.kind, 'gridname'); assert.deepEqual(m.text, [nm]); assert.equal(m.name, nm);
+      assert.deepEqual(m.can, { move: true, rotate: true, scale: false, text: true, color: true }, `${tag}: what it can do`); assert.ok(entsFor(r0, m.id).every((e) => e.type === 'MTEXT') && m.handles.length === 1, 'its name only'); }
+    const id = `grid:${sheets[0]}`, m0 = by(M0, id), cases = [{ pins: { [id]: { at: [m0.box[0] - m0.anchor[0] - 30, m0.box[1] - m0.anchor[1] - 20] } } }, { style: { [id]: { h: 0.6, color: 5 } } }, { pins: { [id]: { rot: 30 } } }, { text: { [id]: ['DEMO SHEET'] } }, { hide: [id] }];
+    for (const o of cases) { const r = T.build(SEED_BL, lk(o)); assert.deepEqual(diffItems(r0.text, r0.report, r.text, r.report).filter((x) => x !== '-'), [id], `${tag}: ${JSON.stringify(o)}: only it changes`); assert.deepEqual(r.report.grid.sheets.map((x) => x.name), sheets, `${tag}: ${JSON.stringify(o)}: the same sheets`); }
+    const r1 = T.build(SEED_BL, lk(cases[0])), m1 = by(r1.report.movable, id); near(m1.box[0], m0.box[0] - 30, 1e-3, `${tag}: moved (E)`); near(m1.box[1], m0.box[1] - 20, 1e-3, '(N)'); assert.equal(m1.how, 'by hand');
+    const r2 = T.build(SEED_BL, lk({ pins: { [id]: { at: [m0.box[0] - m0.anchor[0] + 300, m0.box[1] - m0.anchor[1]] } } })); assert.deepEqual(r2.report.grid.sheets.map((x) => x.name), sheets, `${tag}: put off its sheet: no sheet added for it`);
+    assert.ok(r2.text.length > 0 && T.build(SEED_BL, lk({ text: { [id]: ['DEMO SHEET'] } })).text.includes('DEMO SHEET'), 'its text edited');
+    assert.equal(T.build(SEED_BL, lk({ pins: {}, style: {} })).text, T.build(SEED_BL, lk({})).text, 'Back to automatic: as the plan draws it');
+  }
+  // Automatic Off: drawn at once exactly as the plan made with the edit draws it (its corner, its colour, its size from its corner, turned)
+  let exact = 0; for (const [S, v] of [[SEED_BL, {}], [SEED_KIT, { gridStyle: { pos: 'bl', h: 4, color: 3 } }], [SEED_BL, { labels: 'tidy' }]]) {
+    const lock = T.build(S, zoo(v)).report.lock, R0 = T.build(S, { ...zoo(v), lock, prevEd: true }), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box);
+    for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => m.kind === 'gridname')) {
+      assert.ok(peItems(pl, M).get(m.id), `${m.id}: drawn on the Drawing's plan (no longer left to the Drawing's own sheets)`);
+      { const q = drawnOf(pl, M, i); assert.ok(Math.abs(q[0]) < 0.02 && Math.abs(q[1]) < 0.02 && Math.abs(q[2] - m.box[2]) < 0.02 && Math.abs(q[3] - m.box[3]) < 0.02, `${m.id}: its box holds the whole of it, as drawn (${q.map((v) => v.toFixed(2))} vs ${m.box.slice(2, 4).map((v) => v.toFixed(2))})`); }
+      for (const [e, o] of [[{ i, col: PDF.peColor(1) }, { style: { [m.id]: { color: 1 } } }], [{ i, h: 0.6 }, { style: { [m.id]: { h: 0.6 } } }], [{ i, rot: 30 }, { pins: { [m.id]: { rot: 30 } } }], [{ i, at: [m.box[0] - m.anchor[0] - 30, m.box[1] - m.anchor[1] - 20] }, { pins: { [m.id]: { at: [m.box[0] - m.anchor[0] - 30, m.box[1] - m.anchor[1] - 20] } } }]]) {
+        const res = PDF.planEdit(pl, M, { items: [e], order: [] }, { sheets }); assert.ok(!res.why, `${m.id} ${JSON.stringify(o)}: drawn at once (${res.why})`);
+        const R1 = T.build(S, { ...zoo(v), lock, prevEd: true, ...o }), M1 = R1.report.movable; assert.deepEqual(peDiff(res.L, M, PDF.planList(R1.text, R1.report), M1), [], `${m.id} ${JSON.stringify(o)}: as the plan draws it`);
+        const b = { ...M[i], ...(res.mv[i] || {}) }.box, b1 = by(M1, m.id).box; assert.ok(Math.hypot(b[0] - b1[0], b[1] - b1[1]) < 0.02, `${m.id} ${JSON.stringify(o)}: its box`); exact++; }
+    }
+  }
+  assert.ok(exact >= 12, `${exact} drawn at once`);
+});

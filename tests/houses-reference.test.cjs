@@ -12,6 +12,12 @@
      PLAN REFERENCE with their names in capitals, what is not on a sheet counted; (beta 7.24, H4) a line whose bends are all off the sheets but which
      crosses one, and an area round the whole plan, drawn and named; the kit lists both layers and the text style PLAN REFERENCE (withKit adds them, the STYLE KEY shows them);
    - neither houses nor reference: the plans as beta 7.22 made them, byte for byte (their SHA-256).
+   - (beta 7.26, grid and reference items) the owner (on beta 7.25): "Allow the Placement of the ff to be editable and just like any other elements of the
+     drawing. ... 2. kmz reference added to the plan. for example a polygon or area is added, allow the user to change color, change polygon width increase or
+     decrease and same with text edit under darwing." Each picked pin, line and area an item of the Drawing's (refpin: / refline: / refarea:<its key>), its name
+     another (reftx:<key>, its part): a pin sized and coloured (its white dot kept; an icon's picture sized only), a line's or area's colour and weight, a name
+     moved, sized, coloured, turned, its text edited, each hidden; only its own entities change; Automatic Off draws each at once as the plan made with it
+     (dxfpdf.js planEdit); picked and never edited: the plans as beta 7.25 made them (their SHA-256).
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -187,4 +193,69 @@ test('neither houses nor reference: the plans as beta 7.22 made them, byte for b
     assert.equal(sha(T.build(seedOf(f), job).text), h, k);
     assert.equal(sha(T.build(seedOf(f), { ...job, houses: [], refs: [] }).text), h, `${k}: none of them`);
   }
+});
+
+test('(beta 7.26) the reference on the plan as Drawing items: each pin, line and area an item of its own, its name its part; edited on its own; Automatic Off at once; never edited: beta 7.25\'s bytes', () => {
+  const PDF = require(path.join(root, 'dxfpdf.js'));
+  const R7 = [{ kind: 'pin', name: 'Demo FDT-01', col: '#ff0000', pts: [[E0 + 100, N0 + 30]], k: 'p0' }, { kind: 'pin', name: 'Demo icon pin', icon: { file: 'REF_ICON_1.png', px: 64, py: 48 }, pts: [[E0 + 60, N0 + 90]], k: 'p1' },
+    { kind: 'line', name: 'Demo HLD route', pts: [[E0 - 2000, N0 + 60], [E0 + 3000, N0 + 60]], k: 'l0' }, { kind: 'area', name: 'Demo serving area', pts: [[E0 - 30, N0 - 40], [E0 + 230, N0 - 40], [E0 + 230, N0 + 120], [E0 - 30, N0 + 120]], h: [[[E0 + 20, N0 + 20], [E0 + 40, N0 + 20], [E0 + 40, N0 + 40]]], k: 'a0' }];
+  const SQ = seedOf('plan-seed-made-up-square.dxf'), KIT = seedOf('plan-seed-made-up-kit.dxf'), job = (o) => ({ ...G.madeUpJob(), refs: JSON.parse(JSON.stringify(R7)), ...o });
+  // never edited: as beta 7.25 drew them
+  const WANT = { square: '9597718782e01e1b', kit: 'fd44a69da1ecbedb', 'tidy square': '3438f6efd74318cb' };
+  assert.deepEqual({ square: sha(T.build(SQ, job({})).text).slice(0, 16), kit: sha(T.build(KIT, job({})).text).slice(0, 16), 'tidy square': sha(T.build(SQ, job({ labels: 'tidy' })).text).slice(0, 16) }, WANT);
+  // the items
+  const r0 = T.build(SQ, job({})), M0 = r0.report.movable, by = (M, id) => M.find((m) => m.id === id), L = r0.report.lock, lk = (o) => ({ ...job({}), lock: JSON.parse(JSON.stringify(L)), ...o });
+  const KIND = { 'refpin:p0': 'refpin', 'refpin:p1': 'refpin', 'refline:l0': 'refline', 'refarea:a0': 'refarea' };
+  for (const [id, k] of Object.entries(KIND)) { const m = by(M0, id), t = by(M0, `reftx:${id.split(':')[1]}`); assert.ok(m && m.kind === k && m.handles.length > 0, `${id}: an item of its own`); assert.ok(t && t.kind === 'refname' && t.par === id, `${id}: its name its part`);
+    assert.equal(t.can.text && t.can.move && t.can.color && t.can.rotate, true, `${id}: its name moved, edited, coloured, turned`); }
+  assert.deepEqual(by(M0, 'refpin:p0').can, { move: false, rotate: false, scale: true, text: false, color: true }); assert.equal(by(M0, 'refpin:p1').can.color, false, 'an icon\'s picture: sized only');
+  assert.deepEqual(by(M0, 'refarea:a0').can, { move: false, rotate: false, scale: false, text: false, color: true, lw: true }); assert.equal(by(M0, 'refarea:a0').paths.length, 2, 'an area: its outline and its hole'); assert.equal(by(M0, 'refline:l0').paths.length, 1);
+  assert.equal(by(M0, 'refarea:a0').name, 'DEMO SERVING AREA'); assert.deepEqual(by(M0, 'reftx:a0').text, ['DEMO SERVING AREA']);
+  const ents = (r, id) => { const P = read(r), H = new Set(by(r.report.movable, id).handles); return P.model.filter((x) => H.has(g(x, 5))); };
+  // each edited on its own: only its own entities change (a pin sized: its name out with it)
+  const D = (o) => { const a = read(r0), r = T.build(SQ, lk(o)), b = read(r), key = (M) => { const h = new Map(); M.forEach((m) => m.handles.forEach((x) => h.set(x, m.id))); return h; }, ha = key(r0.report.movable), hb = key(r.report.movable);
+    const grp = (P, h) => { const out = new Map(); for (const x of P.model) { const id = h.get(g(x, 5)) || '-'; (out.get(id) || out.set(id, []).get(id)).push(x.filter((q) => q[0] !== 5 && q[0] !== 330).map((q) => q.join(':')).join('|')); } return out; };
+    const A = grp(a, ha), B = grp(b, hb); return [...new Set([...A.keys(), ...B.keys()])].filter((id) => JSON.stringify(A.get(id)) !== JSON.stringify(B.get(id))).filter((x) => x !== '-').sort(); };
+  assert.deepEqual(D({ style: { 'refarea:a0': { color: 3, lw: 50 } } }), ['refarea:a0'], 'an area\'s colour and weight'); assert.deepEqual(D({ style: { 'refline:l0': { color: 5 } } }), ['refline:l0']);
+  assert.deepEqual(D({ style: { 'refpin:p0': { color: 5 } } }), ['refpin:p0'], 'a pin coloured'); assert.deepEqual(D({ style: { 'refpin:p1': { scale: 1.5 } } }), ['refpin:p1', 'reftx:p1'], 'an icon pin sized: its name out with it');
+  assert.deepEqual(D({ pins: { 'reftx:a0': { at: [0, 6], rot: 15 } }, style: { 'reftx:a0': { h: 1.5, color: 2 } }, text: { 'reftx:a0': ['DEMO EDITED AREA'] } }), ['reftx:a0'], 'its name moved, turned, sized, coloured, edited'); assert.deepEqual(D({ hide: ['refarea:a0'] }), ['refarea:a0']);
+  { const r = T.build(SQ, lk({ style: { 'refarea:a0': { color: 3, lw: 50 } } })), E = ents(r, 'refarea:a0'); assert.ok(E.length === 2 && E.every((x) => g(x, 62) === '     3' || +g(x, 62) === 3), 'its colour'); assert.ok(E.every((x) => +g(x, 370) === 50), 'its weight (Width)'); }
+  { const r = T.build(SQ, lk({ style: { 'refpin:p0': { color: 5 } } })), P = read(r), ins = ents(r, 'refpin:p0')[0], B = T.structure(P.d).blocks.get(g(ins, 2));
+    assert.match(g(ins, 2), /^G-ESAA REF PIN FF0000 P5$/, 'a copy of its block'); const cols = B.ents.map((x) => (g(x, 420) != null ? `t${+g(x, 420)}` : `c${+g(x, 62)}`)); assert.ok(cols.includes('c5') && cols.includes(`t${0xFFFFFF}`) && !cols.includes(`t${0xFF0000}`), `in its colour, its white dot kept: ${cols}`); }
+  { const r = T.build(SQ, lk({ text: { 'reftx:a0': ['DEMO EDITED AREA'] }, hide: ['reftx:l0'] })); assert.ok(r.text.includes('DEMO EDITED AREA') && !r.text.includes('DEMO HLD ROUTE'), 'its name edited; another hidden'); assert.equal(by(r.report.movable, 'reftx:l0').hidden, true); }
+  assert.equal(T.build(SQ, lk({ style: {}, pins: {} })).text, T.build(SQ, lk({})).text, 'Back to automatic');
+  // Automatic Off: each drawn at once as the plan made with it draws it
+  const peItems = (pl, M) => { const out = new Map(), IT = pl.items, SB = pl.subs, P = pl.pts;
+    for (let k = 0; k < IT.length / 4; k++) { const kind = IT[4 * k], ix = IT[4 * k + 1], ow = pl.own[k], id = ow >= 0 && M[ow] ? M[ow].id : '-'; let x;
+      if (kind <= 2) { const st = pl.styles[ix], subs = []; for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const pts = []; for (let m = 0; m < SB[3 * q + 1]; m++) pts.push([P[2 * (SB[3 * q] + m)], P[2 * (SB[3 * q] + m) + 1]]); subs.push({ pts, cl: SB[3 * q + 2] }); } x = { kind, st: [st.c, st.w != null ? +st.w.toFixed(5) : null, st.cap, st.join, JSON.stringify(st.dash)], subs }; }
+      else if (kind === 3) { const t = pl.texts[ix]; x = { kind, s: t.s, f: t.f, c: t.c, m: t.m }; } else { const im = pl.images[ix]; x = { kind, s: im.name, m: im.m }; }
+      if (id === '-' && kind === 3 && /^ROADS: /.test(x.s)) continue; (out.get(id) || out.set(id, []).get(id)).push(x); }
+    return out; };
+  const nr = (a, b) => Math.abs(a - b) <= 0.011, same = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => nr(q[0], y.subs[i].pts[j][0]) && nr(q[1], y.subs[i].pts[j][1])));
+    return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
+  const CLW = [5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211], lwSnap = (v) => CLW.reduce((b, w) => (Math.abs(w - v) < Math.abs(b - v) ? w : b), CLW[0]);
+  let exact = 0;
+  for (const S of [SQ, KIT]) {
+    const lock = T.build(S, job({})).report.lock, R0 = T.build(S, job({ lock, prevEd: true })), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box);
+    for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => m.kind === 'refname')) { // (its box: the whole of its name, as the Drawing draws it: an SHX font's or a TrueType one's)
+      const a = (m.box[4] || 0) * Math.PI / 180, c = Math.cos(a), s2 = Math.sin(a), O = pl.origin; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (let k = 0; k < pl.items.length / 4; k++) { if (pl.own[k] !== i || pl.items[4 * k] !== 3) continue; const t = pl.texts[pl.items[4 * k + 1]], q = t.m;
+        for (const [x, y] of [[0, 0], [t.w, 0], [t.w, 0.718], [0, 0.718]]) { const dx = q[0] * x + q[2] * y + q[4] + O[0] - m.box[0], dy = q[1] * x + q[3] * y + q[5] + O[1] - m.box[1], u = dx * c + dy * s2, v = -dx * s2 + dy * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } }
+      assert.ok(Math.abs((u0 + u1) / 2) < 0.02 && Math.abs((v0 + v1) / 2) < 0.02 && Math.abs(u1 - u0 - m.box[2]) < 0.02 && Math.abs(v1 - v0 - m.box[3]) < 0.02, `${m.id}: its box as drawn (${(u1 - u0).toFixed(2)} vs ${m.box[2].toFixed(2)})`); }
+    for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => /^ref/.test(m.kind) && !m.hidden)) for (const kind of ['colour', 'size', 'lw', 'turn', 'move']) {
+      const c = m.can, st = {}, pins = {}; let e = null;
+      if (kind === 'colour' && c.color) { st[m.id] = { color: 5 }; e = { i, col: PDF.peColor(5) }; }
+      if (kind === 'size' && c.scale) { st[m.id] = { scale: 1.5 }; e = { i, sc: 1.5 }; } else if (kind === 'size' && c.text) { st[m.id] = { h: 1.5 }; e = { i, h: 1.5 }; }
+      if (kind === 'lw' && c.lw) { st[m.id] = { lw: 50 }; e = { i, lw: PDF.peLw(lwSnap(50), pl.K || 1) }; }
+      if (kind === 'turn' && c.rotate) { pins[m.id] = { rot: 20 }; e = { i, rot: 20 }; }
+      if (kind === 'move' && c.move !== false) { const at = [+(m.box[0] + 4 - m.anchor[0]).toFixed(2), +(m.box[1] - 3 - m.anchor[1]).toFixed(2)]; pins[m.id] = { at }; e = { i, at }; }
+      if (!e) continue; const tag = `${kind} ${m.id}`;
+      const res = PDF.planEdit(pl, M, { items: [e], order: [] }, { sheets }); assert.ok(!res.why, `${tag}: drawn at once (${res.why})`);
+      const R1 = T.build(S, job({ lock, prevEd: true, style: st, pins })), M1 = R1.report.movable, A = peItems(res.L, M), B = peItems(PDF.planList(R1.text, R1.report), M1);
+      for (const id of new Set([...A.keys(), ...B.keys()])) { const x = A.get(id) || [], y = B.get(id) || []; assert.ok(x.length === y.length && x.every((q, k) => same(q, y[k])), `${tag}: ${id} as the plan draws it`); }
+      for (const x of M1) { const j = M.findIndex((q) => q.id === x.id), b = res.mv[j] ? { ...M[j], ...res.mv[j] }.box : M[j].box; if (!x.hidden) assert.ok(Math.hypot(x.box[0] - b[0], x.box[1] - b[1]) < 0.02, `${tag}: ${x.id}'s box`); }
+      exact++;
+    }
+  }
+  assert.ok(exact >= 30, `${exact} drawn at once`);
 });
