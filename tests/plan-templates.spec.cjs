@@ -105,7 +105,7 @@ test('a user\'s phone: no template choices: no Template card, a 7.17 client temp
   try {
     const ps = await planStyle(page);
     assert.equal(ps.tpl, false, 'no Template card, no template choice');
-    assert.deepEqual(ps.cards, ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid'], 'Plan style\'s cards from Pole numbers on');
+    assert.deepEqual(ps.cards, ['stNum', 'stPole', 'stCab', 'stPh', 'stLm', 'stVic', 'stGrid', 'stHard'], 'Plan style\'s cards from Pole numbers on'); // ((beta 7.28) + Hard to acquire RTA, beta 7.24's card of an As-Plan project)
     assert.equal(ps.ban, false, 'no testing banner'); assert.equal(ps.noTpl, false, 'the company template on the phone');
     const t = await page.evaluate((n) => Promise.all([window.__polecam.tpl.seedText(n), window.__polecam.tpl.admin(), window.__polecam.tpl.testFor('geo'), window.__polecam.cefTpl.now(n)]), NAME);
     assert.equal(t[0], SEED_SQ, 'the plan on the company template (the 7.17 choice of a client template ignored; a testing one not used)');
