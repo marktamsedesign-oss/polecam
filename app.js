@@ -20496,6 +20496,7 @@
     $('qrTitle').textContent = title; $('qrText').textContent = note || '';
     $('qrLinkBtn').hidden = !(qrLink && (text === qrLink || (qrAlt && text === qrAlt.short))); $('qrLinkBtn').textContent = /[#&](c[ki]|co|cos|iv|i)=/.test(text) ? 'Send the invite link' : 'Send the join link';
     $('qrFull').hidden = true; $('qrFull').textContent = 'Show the full code (joins without internet)'; // v2.41: not shown (the short code and the link are enough)
+    $('qrMore').hidden = $('qrLinkBtn').hidden; $('qrShow').classList.remove('big'); $('qrBigBtn').setAttribute('aria-pressed', 'false'); // (beta 7.26, team and QR) the link copied, the QR code bigger
     drawQr(text);
     $('qrImg').classList.remove('drawin'); void $('qrImg').offsetWidth; $('qrImg').classList.add('drawin'); // the code draws in
     $('qrState').hidden = false; $('qrState').className = 'qrstate ok'; $('qrState').textContent = `Ready: scan it with the other phone${$('qrLinkBtn').hidden ? '' : ', or send the link'}.`;
@@ -20507,7 +20508,7 @@
     if (!$('qrShow').hidden) return;
     qrMaking = true; $('qrTitle').textContent = title; $('qrText').textContent = '';
     $('qrImg').classList.remove('drawin'); $('qrImg').innerHTML = '<div class="qrmaking"><span class="mbxspin"></span><span>Making the QR code…</span></div>';
-    $('qrLinkBtn').hidden = true; $('qrFull').hidden = true;
+    $('qrLinkBtn').hidden = true; $('qrFull').hidden = true; $('qrMore').hidden = true;
     $('qrState').hidden = false; $('qrState').className = 'qrstate'; $('qrState').textContent = navigator.onLine === false ? 'Making the code on this phone…' : 'Asking the online sheet for a code…';
     openSheet('qrShow');
   }
@@ -20552,8 +20553,8 @@
     // v2.28: the invite names the company. v2.41: or several (cos=A|B: the user chooses one), and the sheet's invite code (iv=)
     const tail = keTail(cos) + (cos[0] === '*' ? '&cos=*' : cos.length === 1 ? `&co=${encodeURIComponent(cos[0])}` : cos.length ? `&cos=${encodeURIComponent(cos.join('|'))}` : '') + (code ? `&iv=${code}` : '');
     const text = await packShare('PCT', { b: S.team.b, s: S.team.s, k: S.team.k }), link = joinLink(text) && joinLink(text) + tail, short = iLink || ((await shortJoin()) && (await shortJoin()) + tail);
-    const fullNote = note || `Version ${S.team.rev} · ${teamCos().length} companies. Scan it in G-eSAA (Join your team → Scan QR code) or with the phone's camera, or send the join link.`;
-    const shortNote = `Version ${S.team.rev}. Scan it in G-eSAA (Join your team → Scan QR code) or with the phone's camera, or send the link. The new phone needs internet once to download the list.`;
+    const fullNote = note || `Version ${S.team.rev} · ${teamCos().length} companies. Scan it in G-eSAA (Settings → the QR icon at the top) or with the phone's camera, or send the join link.`; // ((beta 7.26, team and QR) the Scan QR icon)
+    const shortNote = `Version ${S.team.rev}. Scan it in G-eSAA (Settings → the QR icon at the top) or with the phone's camera, or send the link. The new phone needs internet once to download the list.`;
     qrLink = short || link; qrAlt = short && link ? { short, full: link, shortNote, fullNote } : null; // v2.42.6: the link sent is the short one too (it was the whole list)
     const coNote = cos[0] === '*' ? ` The new user chooses their company from the ${anyOf ? anyOf.length + ' ' : ''}vendors on the list (not the admin company); it cannot be changed afterwards.` : cos.length > 1 ? ` The new user chooses one of: ${cos.join(', ')} (it cannot be changed afterwards).` : '';
     const keyNote = cos.length ? (code ? ' The phone then gets that company\u2019s key from the online sheet by itself (this invite works for 14 days; the sheet\u2019s Invites tab lists it, set Active to No to stop it, and Invite log shows who joined).' : why ? ` (No company key comes with this invite: ${why}.)` : '') : '';
@@ -20661,8 +20662,8 @@
     markComplete(true, how); await recordApproval(r[0], r[1]); renderProjects(); renderPoles();
     return true;
   }
-  async function recordApproval(a, how) {
-    const f = await freshFix(), name = S.project;
+  async function recordApproval(a, how, nm) { // ((beta 7.26, team and QR) nm: the task the Scan QR icon picked)
+    const f = await freshFix(), name = nm || S.project;
     const rec = { ...a, at: new Date().toISOString(), how, by: byLine(), ...(f ? { gps: { lat: +f.lat.toFixed(7), lon: +f.lon.toFixed(7), acc: Math.round(f.acc) } } : {}) };
     S.meta[name] = { ...pmeta(name), approval: rec, ...(pmeta(name).globeRep ? {} : { globeRep: a.n }) }; persist();
     LOG.info('approval.record', { how, job: a.job, gps: !!f });
@@ -20683,6 +20684,35 @@
     if (!(await ask('Approve this task?', `${a.n} · ID ${a.i} · ${a.m}\n${a.c}\nRecorded with the time and the GPS position, and printed on the completion report.`, [{ label: 'Cancel', value: false }, { label: 'Approve', value: true, primary: true }]))) return;
     await recordApproval(a, 'self');
   }, 'Not approved'));
+  /* (beta 7.26, team and QR) Settings → the Scan QR icon at the top, for everyone (the owner: "can you add a QR reader on the app as well? this
+     QR will be use for approval or for Coworker share or team share... Put an icon that can be easily accessible by anyone.. may be we can put
+     it on the upper right side under settings tab"). It reads every QR code G-eSAA makes and does what it is for: an invite, a join link or
+     the company list, a Coordinator or Field partner link, Move to another phone (as opening the link does: handleInvite); the inspector's
+     on-site approval (recorded on a completed task: the one open, or the one picked when there are several); anything else: its text, with
+     Copy (and Open for a web address). */
+  const qrKind = (t) => (String(t).startsWith(APPR_TAG) ? 'approval' : /[#&?](join|j|jq|i|m|mv|ck|ci)=|^PC[TA][01]:/.test(String(t)) ? 'team' : /^https?:\/\/\S+$/i.test(String(t)) ? 'web' : 'text');
+  async function scanAny() {
+    const t = await scanQr('Point the camera at a G-eSAA QR code: an invite or a team link, the company list, Move to another phone, or the inspector\u2019s approval');
+    if (!t) return;
+    const s = String(t).trim(), kind = qrKind(s); LOG.info('qr.any', { kind });
+    if (kind === 'team') { closeSheet(); await handleInvite(s, !!S.team); return; }
+    if (kind === 'approval') { await scanApproval(s); return; }
+    const v = await ask(kind === 'web' ? 'A web address' : 'QR code', s.slice(0, 800), [{ label: 'Close', value: false }, ...(kind === 'web' ? [{ label: 'Open', value: 'open' }] : []), { label: 'Copy', value: 'copy', primary: true }]);
+    if (v === 'open') openExternal(s);
+    else if (v === 'copy') { try { await navigator.clipboard.writeText(s); toast('Copied', 2000); } catch (e) { await promptText('QR code', 'Copy the text:', '', s); } }
+  }
+  /** The inspector's approval QR scanned from Settings: recorded on a completed task (the one open, or picked among them). */
+  async function scanApproval(text) {
+    if (!S.team || !S.team.key) { await ask('An inspector\u2019s approval', 'The on-site approval needs the company list on this phone: join it first (Settings).', [{ label: 'OK', value: true, primary: true }]); return; }
+    if (!cryptoOk()) return;
+    const done = allProjects().filter((n) => pmeta(n).completedAt);
+    if (!done.length) { await ask('An inspector\u2019s approval', 'The approval is recorded on a completed task: complete the task first (its completion report), then scan the code again.', [{ label: 'OK', value: true, primary: true }]); return; }
+    const name = done.length === 1 ? done[0] : await pickFrom('Which task is approved?', 'The inspector\u2019s approval QR code is recorded on one completed task and printed on its completion report.', (done.includes(S.project) ? [S.project] : []).concat(done.filter((n) => n !== S.project)).map((n) => [n, `${n}${pmeta(n).approval ? ' (approved: replaces it)' : ''}`]));
+    if (!name) return;
+    await recordApproval(await readApproval(text, name), 'qr', name);
+    try { if (name === S.project) renderAppr(pmeta(name)); } catch (e) { /* not shown */ }
+  }
+  $('setScanQr').addEventListener('click', () => guard(scanAny, 'QR code not read'));
   /** v2.28: the lines of an on-site approval, as printed on the completion report. */
   function apprLines(a) {
     const jobN = a.job === 'acc' ? JOB_NAME.acc : JOB_NAME[a.job] || a.job;
@@ -20701,6 +20731,15 @@
     $('apprHint').textContent = a ? '' : 'The inspector shows the approval QR code (Settings → On-site approval QR); it records their name, company ID no. and contact, with the time and place. A signature on the printed report is still possible.';
   }
   $('qrLinkBtn').addEventListener('click', () => guard(async () => { if (qrLink) await shareText(qrLink, `Join ${S.team ? S.team.name : 'G-eSAA'}`); }, 'Not sent'));
+  /* (beta 7.26, team and QR) the owner: QR codes for the team links: the QR screen of an invite, a Coordinator link or a Field partner link
+     (Administration → Team coordinators, a coordinator's own link in Settings → Team) also copies the link, and shows the code bigger for
+     another phone's camera or G-eSAA's own scanner (Settings → the QR icon at the top). A project itself is far too big for a QR code: it
+     travels by the team mailbox or as a file. */
+  $('qrCopyBtn').addEventListener('click', () => guard(async () => {
+    if (!qrLink) return;
+    try { await navigator.clipboard.writeText(qrLink); toast('Link copied: paste it in Viber, Messenger or email', 3500); } catch (e) { await promptText('The link', 'Copy this link and send it:', '', qrLink); }
+  }, 'Not copied'));
+  $('qrBigBtn').addEventListener('click', () => { const big = !$('qrShow').classList.contains('big'); $('qrShow').classList.toggle('big', big); $('qrBigBtn').setAttribute('aria-pressed', String(big)); $('qrBigBtn').textContent = big ? 'Smaller QR code' : 'Bigger QR code'; });
   /** Send a short text (a join link): the share sheet, else copy it. */
   async function shareText(text, title) {
     if (NATIVE) { try { await nativeCall('Share', 'share', { title, text, dialogTitle: title }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
@@ -20988,17 +21027,30 @@
     const sh = permSheetNow(), L = listPerms(); if (!sh && !L) return { on: false, why: 'none', row: null };
     const d = permDecode(L && L.u ? L.u[permMe()] : ''), co = normCo((S.user && S.user.company) || S.keyCompany || ''), lrow = d.c && co && normCo(d.c) !== co ? {} : d.f; // (an entry of another company's user: not theirs)
     const son = sh && typeof sh.on === 'boolean' ? sh.on : null; // (the sheet's Settings → User permissions: Yes, No, or blank: the list's switch)
-    return { on: son != null ? son : !!(L && L.on), why: son != null ? 'sheet' : L ? 'list' : 'none', row: { ...lrow, ...((sh && sh.row) || {}) }, ...(sh && sh.rowAt ? { at: sh.rowAt } : {}) }; // (each feature: the sheet's Yes / No, else the list's, else the default)
+    const on = son != null ? son : !!(L && L.on);
+    if (!on) { const tr = permTeamRow(sh); if (tr) return { on: true, why: 'team', row: tr, ...(sh.rowAt ? { at: sh.rowAt } : {}) }; } // (beta 7.26, team and QR) the switch off: a team user follows their coordinator
+    return { on, why: son != null ? 'sheet' : L ? 'list' : 'none', row: { ...lrow, ...((sh && sh.row) || {}) }, ...(sh && sh.rowAt ? { at: sh.rowAt } : {}) }; // (each feature: the sheet's Yes / No, else the list's, else the default)
+  }
+  /** (beta 7.26, team and QR) The owner (7.25: a coordinator set a field partner to KMZ export only): "not working. the other features still
+      able to access by the field partners": the admin's switch (User permissions) was off, so every phone kept every feature. Now, with the
+      switch off, a user of their company's team (Team on for the company, their email confirmed in Settings → Team, so the Team tab has their
+      row) follows their own row of the online sheet's User permissions tab: what their coordinator set there (the sheet sends it within what
+      the admin allows the company, and the admin's own override of that user as the admin set it); a feature nobody set stays allowed.
+      Everyone else, and a team user with no row: every feature, as before; the admin's list (Administration → User permissions) only with the
+      switch on, as before. The sheet (v2.43.8) sends a user's row whatever the switch: no change to it. Returns that row, or null. */
+  function permTeamRow(sh) {
+    if (!sh || !sh.row || !Object.keys(sh.row).length) return null;
+    try { if (!tmOn()) return null; const t = tmSnap(); return t && t.me ? { ...sh.row } : null; } catch (e) { return null; } // (before the team part of the app has run: as before)
   }
   /** Whether this user may use the feature k now. */
   function permOk(k) {
     const f = PERM_F.find((x) => x.k === k); if (!f || f.always) return true;
     if (permHold && typeof permHold[k] === 'boolean') return permHold[k];
     const st = permState(); if (!st.on) return true;
-    return st.row && typeof st.row[k] === 'boolean' ? st.row[k] : !!f.on;
+    return st.row && typeof st.row[k] === 'boolean' ? st.row[k] : st.why === 'team' ? true : !!f.on; // ((beta 7.26, team and QR) a team user's feature nobody set: allowed, the switch being off)
   }
   const permName = (k) => (PERM_F.find((x) => x.k === k) || { n: k }).n;
-  const permAsk = (k) => `Ask your admin to allow ${permName(k)}`;
+  const permAsk = (k) => `Ask your ${permState().why === 'team' ? 'coordinator' : 'admin'} to allow ${permName(k)}`; // ((beta 7.26, team and QR) set by the coordinator: ask them)
   /** Said when a locked feature is asked for (how: what asked, for the log). */
   function permSay(k, how) { toast(permAsk(k), 4500); LOG.info('perm.refused', { k, how: String(how || '').slice(0, 40), why: permState().why }); }
   /** true when the user may use k; else said, and false. */
@@ -21035,7 +21087,7 @@
   function renderPermMe() {
     const el = $('permMe'); if (!el) return; const st = permState(); el.hidden = !st.on; if (!st.on) return;
     const no = PERM_F.filter((f) => !f.gone && !permOk(f.k)).map((f) => f.n); // ((stage 11, templates) not Client templates)
-    el.textContent = `Your features: ${PERM_F.filter((f) => !f.gone && permOk(f.k)).map((f) => f.n).join(', ')}.${no.length ? ` 🔒 ${no.join(', ')}: ask your admin.` : ''}`;
+    el.textContent = `Your features: ${PERM_F.filter((f) => !f.gone && permOk(f.k)).map((f) => f.n).join(', ')}.${no.length ? ` 🔒 ${no.join(', ')}: ask your ${st.why === 'team' ? 'coordinator' : 'admin'}.` : ''}`; // ((beta 7.26, team and QR) set by the coordinator)
   }
   /** The export rows of a locked feature: 🔒 and what to do, under their name (a row is shown only when picked: its tile is locked). */
   function permRows() {
@@ -22971,27 +23023,62 @@
   }
   /** Settings → Team, a coordinator: their company's users, a chip per feature (dark green: allowed), within what the admin allows the
       company (Administration → Team coordinators); a row the admin set is shown, not changed. Written to the online sheet at once (its User
-      permissions tab, Set by: this coordinator); each phone follows at its next sync. */
-  function renderTmPerms() {
-    const t = tmSnap(), P = t && t.perms, box = $('tmPermBox'), show = !!(P && tmVerified() && tmRole() === 'Coordinator');
-    box.hidden = !show; if (!show) return;
-    const e = tmEsc, me = tmEmail(), L = P.users.filter((u) => u.e !== me), on = P.on != null ? P.on : !!(listPerms() && listPerms().on);
+      permissions tab, Set by: this coordinator); each phone follows at its next sync. (beta 7.26, team and QR) the owner: "can you make the
+      App feature as an icon inside the field partner details along side the REMOVE button": a field partner in the team has a features icon
+      in their row (My field partners) that opens their chips under it; My team's features lists the company's other users (none: hidden).
+      With the admin's switch off, the chips show what each person really has (a feature nobody set: allowed) and what is set applies. */
+  const tmFeatOpen = new Set(); // (the field partners whose chips are open under their row)
+  const tmPermsNow = () => { const t = tmSnap(), P = t && t.perms; return P && tmVerified() && tmRole() === 'Coordinator' ? P : null; };
+  const tmPermOn = (P) => (P.on != null ? P.on : !!(listPerms() && listPerms().on)); // (the admin's switch: the sheet's, else the list's)
+  /** What the coordinator reads above the chips. */
+  function tmPermInfo(P) {
     const capNo = PERM_SET.filter((x) => !x.gone && P.cap[x.k] === false).map((x) => x.n);
-    $('tmPermInfo').textContent = `${on ? 'Each phone follows what you set here at its next sync.' : 'User permissions are off for now: everyone has every feature until your admin turns them on. What you set here is kept for then.'}`
+    return `${tmPermOn(P) ? 'Each phone follows what you set here at its next sync (Sync, or opening the app).' : 'Each phone of your team follows what you set here at its next sync (Sync, or opening the app). A feature nobody set stays allowed; people of your company who are not in Team keep every feature until your admin turns User permissions on.'}`
       + `${capNo.length ? ` Your admin does not allow your company: ${capNo.join(', ')}.` : ''} Survey is always allowed.`;
-    $('tmPermList').innerHTML = L.length ? L.map((u) => {
-      const st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : !!x.on), who = u.n || u.e;
-      return `<div class="permu" role="listitem" data-e="${e(u.e)}"><div class="permh"><b>${e(who)}</b><small>${e([u.role, u.n ? u.e : '', u.locked ? 'set by your admin' : u.by && u.by !== me ? `set by ${u.by}` : ''].filter(Boolean).join(' · '))}</small></div>`
-        + `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
-          return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div></div>`;
-    }).join('') : '<p class="hint" style="margin:0">Nobody else of your company yet. People are listed here once they confirm their email in Settings → Team.</p>';
   }
-  $('tmPermList').addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return;
-    const card = b.closest('[data-e]'), t = tmSnap(), u = card && t && t.perms && t.perms.users.find((x) => x.e === card.dataset.e); if (!u) return;
-    const f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : !!x.on; });
+  /** A user's chips (u: an entry of the team answer's perms.users). A feature not set shows what the user has now. */
+  function tmPermChips(u, P) {
+    const e = tmEsc, on = tmPermOn(P), who = u.n || u.e, st = (x) => (typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true);
+    return `<div class="permf" role="group" aria-label="${e(`What ${who} may do`)}">${PERM_SET.filter((x) => !x.gone).map((x) => { const v = st(x), no = P.cap[x.k] === false && !v;
+      return `<button type="button" class="chip small" data-tpf="${x.k}" aria-pressed="${v}"${u.locked || no ? ' disabled' : ''} title="${e(no ? `${x.n}: your admin does not allow your company` : u.locked ? `${x.n}: set by your admin` : `${x.n}: ${x.d}`)}">${e(x.n)}</button>`; }).join('')}</div>`;
+  }
+  const tmPermUser = (email) => { const P = tmPermsNow(); return P ? P.users.find((x) => x.e === String(email || '').toLowerCase()) || null : null; };
+  /** A field partner's row (in the team): the features icon beside Remove ('' without the sheet's perms, v2.43.8). */
+  function tmFeatBtn(m) {
+    const u = tmPermUser(m.email); if (!u) return '';
+    const open = tmFeatOpen.has(u.e), who = m.name || m.email;
+    return `<button class="iconbtn tmfeat" type="button" data-feat="${tmEsc(u.e)}" aria-expanded="${open}" aria-label="${tmEsc(`Features of ${who}`)}" title="${tmEsc(`Features of ${who}`)}"><svg aria-hidden="true"><use href="#i-feat"/></svg></button>`;
+  }
+  /** Their chips under the row, when opened. */
+  function tmFeatPanel(m) {
+    const P = tmPermsNow(), u = tmPermUser(m.email); if (!P || !u || !tmFeatOpen.has(u.e)) return '';
+    return `<div class="tmfeatbox" data-e="${tmEsc(u.e)}">${tmPermChips(u, P)}<p class="hint">${tmEsc(u.locked ? 'Set by your admin: ask your admin to change it.' : tmPermInfo(P))}</p></div>`;
+  }
+  function renderTmPerms() {
+    const t = tmSnap(), P = tmPermsNow(), box = $('tmPermBox');
+    const me = tmEmail(), inTeam = new Set(((t && t.members) || []).filter((m) => m.status === 'in').map((m) => String(m.email).toLowerCase()));
+    const L = P ? P.users.filter((u) => u.e !== me && !inTeam.has(u.e)) : [];
+    box.hidden = !L.length; if (!L.length) return;
+    const e = tmEsc;
+    $('tmPermInfo').textContent = tmPermInfo(P);
+    $('tmPermList').innerHTML = L.map((u) => `<div class="permu" role="listitem" data-e="${e(u.e)}"><div class="permh"><b>${e(u.n || u.e)}</b><small>${e([u.role, u.n ? u.e : '', u.locked ? 'set by your admin' : u.by && u.by !== me ? `set by ${u.by}` : ''].filter(Boolean).join(' · '))}</small></div>${tmPermChips(u, P)}</div>`).join('');
+  }
+  /** A chip tapped (My team's features, or a field partner's panel): the user's whole row written (what the chips show), this one turned. */
+  function tmPermTap(ev) {
+    const b = ev.target.closest('[data-tpf]'); if (!b || b.disabled) return false;
+    const card = b.closest('[data-e]'), P = tmPermsNow(), u = card && tmPermUser(card.dataset.e); if (!u || !P) return true;
+    const on = tmPermOn(P), f = {}; PERM_SET.filter((x) => !x.gone).forEach((x) => { f[x.k] = typeof u.f[x.k] === 'boolean' ? u.f[x.k] : on ? !!x.on : true; });
     f[b.dataset.tpf] = !f[b.dataset.tpf];
-    tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf] }); });
+    tmDo('Saving…', async () => { await tmPost('teamPermSet', { who: u.e, f }); LOG.info('team.perm.set', { k: b.dataset.tpf, on: f[b.dataset.tpf], switch: on }); });
+    return true;
+  }
+  $('tmPermList').addEventListener('click', tmPermTap);
+  $('tmMemList').addEventListener('click', (ev) => { // (beta 7.26, team and QR) a field partner's features: the icon opens or closes their chips
+    if (tmPermTap(ev)) return;
+    const b = ev.target.closest('[data-feat]'); if (!b) return;
+    const k = b.dataset.feat; if (tmFeatOpen.has(k)) tmFeatOpen.delete(k); else tmFeatOpen.add(k);
+    renderTeam();
+    const nb = $('tmMemList').querySelector(`[data-feat="${CSS.escape(k)}"]`); if (nb) nb.focus({ preventScroll: true });
   });
   /** A coordinator's own Field partner link: who joins with it is a field partner in this coordinator's team at once (sheet v2.43.8). */
   $('tmInviteFp').addEventListener('click', () => guard(async () => {
@@ -23015,6 +23102,7 @@
     if (m && m.url && m.key) S.mbx = { url: m.url, key: m.key, account: m.account || '', setBy: m.setBy || '', checked: (S.mbx && S.mbx.url === m.url && S.mbx.checked) || m.checked || '', src: sheetUrl() };
     else if (S.mbx && S.mbx.src === sheetUrl()) S.mbx = null; // out of the team, or the mailbox was removed: no address or key kept
     persist(); LOG.info('team.load', { role: (j.me && j.me.role) || '', mbx: !!S.mbx, verified: !!j.verified });
+    permAfter(); // ((beta 7.26, team and QR) a team user follows their coordinator with the admin's switch off: the locks shown anew)
     return S.teamSnap;
   }
   function renderTeamRow() { // Settings → Team (and beta 3.4: Settings → Field work → Team Mailbox)
@@ -23058,7 +23146,7 @@
       $('tmAskList').innerHTML = A.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b"><button class="btn sm primary" type="button" data-appr="${tmEsc(m.email)}">Approve</button><button class="btn sm" type="button" data-decl="${tmEsc(m.email)}">Decline</button></span></div>`).join(''); }
     if (!$('tmCo').hidden) {
       const ms = ((t && t.members) || []).filter((m) => m.status === 'asked' || m.status === 'in');
-      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `<span class="tmst">In your team</span><button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
+      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `<span class="tmst">In your team</span>${tmFeatBtn(m)}<button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>${m.status === 'in' ? tmFeatPanel(m) : ''}`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
     }
     renderMbxSet();
     $('tmErr').hidden = true;
@@ -23102,7 +23190,7 @@
     const t = tmSnap();
     if (tmOn() && navigator.onLine !== false && (!t || Date.now() - Date.parse(t.at) > 10 * 60000)) tmLoad().then(renderTeamRow, () => {});
   });
-  $('tmRefresh').addEventListener('click', () => tmDo('Reading your team…', async () => {}));
+  $('tmRefresh').addEventListener('click', () => tmDo('Reading your team…', async () => { await Promise.resolve(cloudSync(true)).catch(() => {}); })); // ((beta 7.26, team and QR) and this phone's features: what a coordinator set reaches it now)
   $('tmSend').addEventListener('click', () => tmDo('Sending the code…', async () => {
     const j = await tmPost('teamCode', {});
     tmCodeSent = true; toast(j.sent === false ? 'The sheet did not send a code: check your email in Your details.' : `Code sent to ${tmEmail()}. Check your email (and spam).`, 5000);
