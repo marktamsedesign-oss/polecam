@@ -1755,16 +1755,16 @@
   const mtPlain = (s) => String(s).replace(/\\\\|\\[LlOoKk]/g, (m) => (m[1] === '\\' ? m : '')).replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;\\{}]*;/g, '').replace(/[{}]/g, '').replace(/%%[dD]/g, '°'); // ((beta 7.14, Text format) an underline's \L … \l, an overline's, a strike's: not letters)
   /** (beta 7.11, Drawing tools) the outline of a model record as drawn, [[x, y], …]: a text's four corners (its alignment, its width in Arial), an INSERT its
       block's box (arcs too) as inserted, an IMAGE its frame, a circle 8 points round it; nothing for an attribute that is hidden, an empty text or an end of block. */
-  function recOutline(S, r) {
+  function recOutline(S, r, wOf) { // ((beta 7.26, grid and reference items) wOf(line, h, r): a text's width as the Drawing draws it (none: Arial's, as before))
     const t = typ(r), out = [], P = (x, y) => { if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]); };
     const frame = (x, y, a, x0, y0, w, h) => { const c = Math.cos(a), s = Math.sin(a); for (const [u, v] of [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]]) P(x + u * c - v * s, y + u * s + v * c); };
     if (t === 'TEXT' || t === 'ATTRIB') {
       if (t === 'ATTRIB' && (parseInt(get(r, 70, '0'), 10) & 1)) return out;
       const s = String(get(r, 1, '')); if (!s.trim()) return out;
-      const h = num(r, 40, 0), w = arialW(s.replace(/%%[uUoOkK]/g, ''), h) * (num(r, 41, 1) || 1), /* ((beta 7.14, Text format) %%u, an underline's switch: not a letter) */ ha = parseInt(get(r, 72, '0'), 10) || 0, va = parseInt(get(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, al = ha || va;
+      const h = num(r, 40, 0), w = (wOf ? wOf(s.replace(/%%[uUoOkK]/g, ''), h, r) : arialW(s.replace(/%%[uUoOkK]/g, ''), h)) * (num(r, 41, 1) || 1), /* ((beta 7.14, Text format) %%u, an underline's switch: not a letter) */ ha = parseInt(get(r, 72, '0'), 10) || 0, va = parseInt(get(r, t === 'ATTRIB' ? 74 : 73, '0'), 10) || 0, al = ha || va;
       frame(num(r, al ? 11 : 10, 0), num(r, al ? 21 : 20, 0), num(r, 50, 0) * Math.PI / 180, ha === 1 || ha === 4 ? -w / 2 : ha === 2 ? -w : 0, va === 2 || ha === 4 ? -h / 2 : va === 3 ? -h : 0, w, h);
     } else if (t === 'MTEXT') {
-      const h = num(r, 40, 0), L = mtPlain(all(r, 3).join('') + (get(r, 1) || '')).split('\n'), w = Math.max(0, ...L.map((x) => arialW(x, h))), H = h + (L.length - 1) * h * 5 / 3 * (num(r, 44, 1) || 1);
+      const h = num(r, 40, 0), L = mtPlain(all(r, 3).join('') + (get(r, 1) || '')).split('\n'), w = Math.max(0, ...L.map((x) => (wOf ? wOf(x, h, r) : arialW(x, h)))), H = h + (L.length - 1) * h * 5 / 3 * (num(r, 44, 1) || 1);
       const at = parseInt(get(r, 71, '1'), 10) || 1, cl = (at - 1) % 3, rw = Math.floor((at - 1) / 3), k = r.findIndex((q) => q[0] === 11), a = k > 0 ? Math.atan2(num(r, 21, 0), num(r, 11, 1)) : num(r, 50, 0) * Math.PI / 180;
       if (w > 0) frame(num(r, 10, 0), num(r, 20, 0), a, cl === 0 ? 0 : cl === 1 ? -w / 2 : -w, rw === 0 ? -H : rw === 1 ? -H / 2 : 0, w, H);
     } else if (t === 'INSERT') {
@@ -5735,9 +5735,21 @@
          area's colour and line weight) and the name of one (refname): measured from where they are drawn (at); the template look's and the kit's text sizes are theirs
          already (drawn in the kit's styles: not sized again) */
       const GRK = new Set(['gridname', 'refpin', 'refline', 'refarea', 'refname']), REFG = new Set(['refpin', 'refline', 'refarea']); // ((beta 7.12, Drawing edit) a photo note, a loop's symbol sized as symbols)
-      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r)), outl = (recs) => recs.flatMap((r) => recOutline(S, r));
+      /* (beta 7.26, grid and reference items) a sheet's name and a reference's name: their box as the Drawing draws them (dxfpdf.js mtextOps / textOps: an SHX
+         font's letters as the Hershey simplex's, SHXW; a TrueType font's as Helvetica's, HVW / HBW (reports.js textWidth's, ASCII), at the capitals' height 0.718
+         of the size; an MTEXT times its style's width factor), so that their box holds all of them (the others as before: Arial's estimate) */
+      const HVW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584], HBW = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+      const SHXW = [16, 10, 16, 21, 20, 24, 26, 10, 14, 14, 16, 26, 10, 26, 10, 22, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 10, 10, 24, 26, 24, 18, 27, 18, 21, 21, 21, 19, 18, 21, 22, 8, 16, 21, 17, 24, 22, 22, 21, 22, 21, 20, 16, 22, 18, 24, 20, 18, 20, 14, 14, 14, 16, 16, 10,
+        19, 19, 18, 19, 18, 12, 19, 19, 8, 10, 17, 8, 30, 19, 19, 19, 19, 13, 17, 12, 19, 16, 22, 17, 16, 17, 14, 8, 14, 24];
+      const stRecs = new Map(), stRec = (nm) => { const k = String(nm == null ? 'Standard' : nm).toUpperCase(); if (!stRecs.has(k)) stRecs.set(k, d.sec('TABLES').recs.find((x) => typ(x) === 'STYLE' && String(get(x, 2, '')).toUpperCase() === k) || null); return stRecs.get(k); };
+      const drawnW = (s, h, r) => { const sr = stRec(get(r, 7)), raw = typ(r) === 'MTEXT' ? all(r, 3).join('') + (get(r, 1) || '') : '', fc = /\\([fF])([^|;]*)((?:\|[^;]*)?);/.exec(raw), wf = typ(r) === 'MTEXT' && sr ? num(sr, 41, 1) || 1 : 1;
+        const sf = sr ? styleFont(sr) : { shx: false, bold: false }, shx = fc ? /\.shx\s*$/i.test(fc[2]) || (fc[1] === 'F' && !fc[3] && !/\.\w+\s*$/.test(fc[2])) : sf.shx;
+        if (!shx) { const T = (fc ? /\|b1/.test(fc[3]) : sf.bold) ? HBW : HVW; let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? T[c - 32] : 556; } return w / 1000 * h / 0.718 * wf; }
+        let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? SHXW[c - 32] / 21 : 1; } return w * h * wf; };
+      const DRWN = new Set(['gridname', 'refname']);
+      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r)), outl = (recs, E) => recs.flatMap((r) => recOutline(S, r, E && DRWN.has(E.kind) ? drawnW : null));
       const onPoleOf = (p) => (p && p.el === 'Pole' ? p : null);
-      const boxOf = (E) => { const P = outl(bodyOf(E).length ? bodyOf(E) : E.recs); if (ATTK.has(E.kind)) { const B0 = ptsBox(P, 0); E.a = B0 ? norm(deg([B0.cx - E.about[0], B0.cy - E.about[1]])) : 0; } return ptsBox(P, E.a) || { cx: E.anchor[0], cy: E.anchor[1], w: 0, h: 0, a: E.a }; };
+      const boxOf = (E) => { const P = outl(bodyOf(E).length ? bodyOf(E) : E.recs, E); if (ATTK.has(E.kind)) { const B0 = ptsBox(P, 0); E.a = B0 ? norm(deg([B0.cx - E.about[0], B0.cy - E.about[1]])) : 0; } return ptsBox(P, E.a) || { cx: E.anchor[0], cy: E.anchor[1], w: 0, h: 0, a: E.a }; };
       for (const E of EL) {
         const p = E.p, k = E.kind, pl = onPoleOf(p);
         E.anchor = k === 'pole' || (k === 'site' && !(p.el === 'Site' && !/olt/i.test(p.siteKind || ''))) ? (p.handAt || [p.E, p.N]) : k === 'site' || k === 'sitedetails' || k === 'sitename' ? [p.E, p.N]

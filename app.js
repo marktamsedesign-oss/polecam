@@ -3674,7 +3674,7 @@
     const P = drw.ph, sc = drw.view.sc, out = (B, col, w, dash) => { const [cx, cy] = drwPx([B[0], B[1]]), a = -B[4] * Math.PI / 180; g.save(); g.translate(cx, cy); g.rotate(a); g.strokeStyle = col; g.lineWidth = w * d; g.setLineDash(dash ? dash.map((x) => x * d) : []); g.strokeRect(-B[2] * sc / 2 - 2 * d, -B[3] * sc / 2 - 2 * d, B[2] * sc + 4 * d, B[3] * sc + 4 * d); g.restore(); };
     const SL1 = new Set(drwSels()), HD = pmeta(drw.project).mvHide || {}; M.forEach((m, i) => { if (!m.empty || SL1.has(m.id) || HD[m.id]) return; const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); if (Math.max(B[2], B[3]) * sc < 6 * d) return; g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = 'rgba(134,142,150,.75)'; g.lineWidth = 1.2 * d; g.setLineDash([3 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2, -B[3] * sc / 2, B[2] * sc, B[3] * sc); g.restore(); }); // ((beta 7.12, Drawing edit) an item whose texts were all left off: where it was, dashed, to take it again)
     M.forEach((m, i) => { if (m.kind !== 'photo' && drwMvCut(m, i)) { const B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]); g.save(); g.translate(cx, cy); g.rotate(-B[4] * Math.PI / 180); g.strokeStyle = '#f08c00'; g.lineWidth = 2.4 * d; g.setLineDash([5 * d, 3 * d]); g.strokeRect(-B[2] * sc / 2 - 3 * d, -B[3] * sc / 2 - 3 * d, B[2] * sc + 6 * d, B[3] * sc + 6 * d); g.restore(); } }); // ((beta 7.10, Plan kept) as a photo across a sheet's edge (drwPhFrame): orange, dashed)
-    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.55)', 4); } // (a photo alone: its frame outlined, drwPhFrame) ((beta 7.21, editing aids) a softer glow under the blue box)
+    const SL = drwSels(); if (SL.length && $('drawTb').hidden) drwTbRender(); for (const id of SL) { const s = P.mvIdx.get(id); if (s != null && M[s].paths) drwPathsDraw(g, d, M[s], 'glow'); else if (s != null && !(M[s].kind === 'photo' && SL.length === 1)) out(drwMvBox(M[s], s), 'rgba(255,212,59,.55)', 4); } // ((beta 7.26) a reference line or area: along its own line // (a photo alone: its frame outlined, drwPhFrame) ((beta 7.21, editing aids) a softer glow under the blue box)
     const D = drw.mvDrag; if (D && M[D.i] && !D.kbd) { const B = drwMvBox(M[D.i], D.i), an = drwAnchorNow(M[D.i], pmeta(drw.project)), [ax, ay] = drwPx(an), [bx, by] = drwPx([B[0], B[1]]); g.save(); g.strokeStyle = 'rgba(28,126,214,.8)'; g.lineWidth = 1.4 * d; g.setLineDash([5 * d, 4 * d]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.restore(); }
     // ((beta 7.21, editing aids) one selected: its box and handles (while dragged, its box only); several: each one's box dashed and a box round them all; the guides)
     if (SL.length === 1) { const m1 = mvById(SL[0]), i1 = P.mvIdx.get(SL[0]); if (!D) drwHandlesDraw(g, d, m1, i1); else { const F = drwHandles(m1, i1).frame; if (F && m1.kind !== 'photo') drwFrameDraw(g, d, F, false); } }
@@ -3804,6 +3804,7 @@
    *  cable label's arrow tip; and its box (frame: its middle, half its width and height on the screen, its axes). */
   function drwHandles(m, i) {
     const out = []; if (!m || i == null || !drwPlanOn()) return { list: out, frame: null };
+    if (m.paths) return { list: out, frame: null, paths: true }; // ((beta 7.26, grid and reference items) a reference line or area: its own line lit (drwPathsDraw), no box
     if (m.kind === 'towerarrow') { const S = drwArwNow(m, drw.hDrag); if (!S.A || !S.B) return { list: out, frame: null }; const [ax0, ay0] = drwPx(S.A), [bx0, by0] = drwPx(S.B); // ((beta 7.25, tower arrow) its tail, its tip and (an arrow) its bend at its middle
       out.push({ kind: 'atail', x: ax0, y: ay0, id: m.id, i }, { kind: 'atip', x: bx0, y: by0, id: m.id, i }); if (!S.line) { const [mx, my] = drwPx(drwArwCurve(S)[10]); out.push({ kind: 'abend', x: mx, y: my, id: m.id, i }); }
       return { list: out, frame: null, arw: S }; }
@@ -3833,7 +3834,7 @@
   /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the box, its corners (the one held filled), the turn's round arrow on its stalk, the
    *  tip's diamond; while the tip is held, the span lit and a dashed line from the label to where its arrow would point; the angle or the size while held. */
   function drwHandlesDraw(g, d, m, i) {
-    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (HH.arw) { drwArwDraw(g, d, m, HH); return; } if (!H.length) return;
+    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (HH.arw) { drwArwDraw(g, d, m, HH); return; } if (HH.paths) { drwPathsDraw(g, d, m, 'sel'); return; } if (!H.length) return;
     const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.id === m.id ? drw.hDrag : null;
     g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
     for (const h of H) {
@@ -3853,6 +3854,14 @@
       }
     }
     if (Z) { const h = H.find((x) => x.kind === 'sz' && x.k === Z.k); if (h) drwHdlSay(g, d, h.x, h.y, Math.abs(Z.v - 1) < 1e-3 && Z.S.f !== 'size' ? 'As the plan' : Z.S.f === 'size' ? `${(+Z.v).toFixed(1)} m wide` : `${Math.round(Z.v * 100)}%`); } // (its size now: of the plan's, or a photo's width)
+    g.restore();
+  }
+  /** (beta 7.26, grid and reference items) A reference line or area selected: its own line lit, as a selected cable is (how 'glow': a soft yellow band along it, its
+   *  colour still seen through; 'sel': its corners marked, blue in white, up to 300), an area closed, each of its parts (its holes too) */
+  function drwPathsDraw(g, d, m, how) {
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+    if (how === 'glow') { g.beginPath(); for (const Q of m.paths || []) { Q.forEach((q, k) => { const [x, y] = drwPx(q); if (k) g.lineTo(x, y); else g.moveTo(x, y); }); if (m.kind === 'refarea' && Q.length > 2) g.closePath(); } g.strokeStyle = 'rgba(255,212,59,.45)'; g.lineWidth = 12 * d; g.stroke(); }
+    else { let n = 0; for (const Q of m.paths || []) for (const q of Q) { if (n++ >= 300) break; const [x, y] = drwPx(q); g.beginPath(); g.arc(x, y, 4 * d, 0, 2 * Math.PI); g.fillStyle = '#1c7ed6'; g.strokeStyle = '#ffffff'; g.lineWidth = 2 * d; g.fill(); g.stroke(); } }
     g.restore();
   }
   /** (beta 7.25, tower arrow) A tower's arrow selected: its curve lit (white under blue, dashed), as it will be drawn while a handle is held or until the plan made

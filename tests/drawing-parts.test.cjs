@@ -393,6 +393,12 @@ const peItems = (pl, M) => { const out = new Map(), IT = pl.items, SB = pl.subs,
 const peNr = (a, b) => Math.abs(a - b) <= 0.011, peSame = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => peNr(q[0], y.subs[i].pts[j][0]) && peNr(q[1], y.subs[i].pts[j][1])));
   return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
 /** the items drawn otherwise in two display lists */
+/** (beta 7.26) an item's texts as the Drawing draws them (the display list's: its matrix, its width in ems, the capitals' height 0.718), in its box's frame:
+    [their middle's offset from its box's middle along it, across it, their width, their height] */
+const drawnOf = (L, M, i) => { const m = M[i], a = (m.box[4] || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), O = L.origin; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let k = 0; k < L.items.length / 4; k++) { if (L.own[k] !== i || L.items[4 * k] !== 3) continue; const t = L.texts[L.items[4 * k + 1]], q = t.m;
+    for (const [x, y] of [[0, 0], [t.w, 0], [t.w, 0.718], [0, 0.718]]) { const dx = q[0] * x + q[2] * y + q[4] + O[0] - m.box[0], dy = q[1] * x + q[3] * y + q[5] + O[1] - m.box[1], u = dx * c + dy * s, v = -dx * s + dy * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } }
+  return [(u0 + u1) / 2, (v0 + v1) / 2, u1 - u0, v1 - v0]; };
 const peDiff = (A, MA, B, MB) => { const a = peItems(A, MA), b = peItems(B, MB), out = []; for (const id of new Set([...a.keys(), ...b.keys()])) { const x = a.get(id) || [], y = b.get(id) || []; if (!(x.length === y.length && x.every((q, k) => peSame(q, y[k])))) out.push(id); } return out.sort(); };
 
 test('a sheet\'s name (beta 7.26): an item of its own, moved, sized, coloured, turned, its text edited, hidden on its own; no sheet added for it; a plan never edited is beta 7.25\'s', () => {
@@ -415,6 +421,7 @@ test('a sheet\'s name (beta 7.26): an item of its own, moved, sized, coloured, t
     const lock = T.build(S, zoo(v)).report.lock, R0 = T.build(S, { ...zoo(v), lock, prevEd: true }), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box);
     for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => m.kind === 'gridname')) {
       assert.ok(peItems(pl, M).get(m.id), `${m.id}: drawn on the Drawing's plan (no longer left to the Drawing's own sheets)`);
+      { const q = drawnOf(pl, M, i); assert.ok(Math.abs(q[0]) < 0.02 && Math.abs(q[1]) < 0.02 && Math.abs(q[2] - m.box[2]) < 0.02 && Math.abs(q[3] - m.box[3]) < 0.02, `${m.id}: its box holds the whole of it, as drawn (${q.map((v) => v.toFixed(2))} vs ${m.box.slice(2, 4).map((v) => v.toFixed(2))})`); }
       for (const [e, o] of [[{ i, col: PDF.peColor(1) }, { style: { [m.id]: { color: 1 } } }], [{ i, h: 0.6 }, { style: { [m.id]: { h: 0.6 } } }], [{ i, rot: 30 }, { pins: { [m.id]: { rot: 30 } } }], [{ i, at: [m.box[0] - m.anchor[0] - 30, m.box[1] - m.anchor[1] - 20] }, { pins: { [m.id]: { at: [m.box[0] - m.anchor[0] - 30, m.box[1] - m.anchor[1] - 20] } } }]]) {
         const res = PDF.planEdit(pl, M, { items: [e], order: [] }, { sheets }); assert.ok(!res.why, `${m.id} ${JSON.stringify(o)}: drawn at once (${res.why})`);
         const R1 = T.build(S, { ...zoo(v), lock, prevEd: true, ...o }), M1 = R1.report.movable; assert.deepEqual(peDiff(res.L, M, PDF.planList(R1.text, R1.report), M1), [], `${m.id} ${JSON.stringify(o)}: as the plan draws it`);

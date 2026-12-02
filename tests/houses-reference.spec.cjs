@@ -393,7 +393,11 @@ test('(beta 7.26) on the Drawing: the picked area coloured and thicker (Automati
   const mv = () => page.evaluate(() => window.__polecam.drwMv()), item = async (id) => (await mv()).items.find((m) => m.id === id), stK = () => page.evaluate((n) => { const m = JSON.parse(localStorage.getItem('polecam.settings')).meta[n]; return { st: m.mvStyle || {}, pin: m.mvPin || {}, tx: m.mvText || {}, hide: m.mvHide || {} }; }, A);
   const barName = () => page.evaluate(() => { const N = document.getElementById('drawTbN'); return N ? [N.querySelector('b').textContent, N.querySelector('small').textContent] : null; });
   const tb = (a, v) => page.evaluate(([a0, v0]) => { const g = document.querySelector(`#drawTb [data-a="${a0}"]`); const b = v0 != null ? g.querySelector(`button[data-v="${v0}"]`) : g; if (!b || b.hidden || b.closest('[hidden]')) throw new Error(`${a0}: not on the toolbar`); b.click(); }, [a, v == null ? null : String(v)]);
-  const see = async (id) => { const m = await item(id); await page.evaluate(([X, Y]) => { window.__polecam.drwView({ cx: X, cy: Y }); window.__polecam.drwRedraw(); }, [m.box[0], m.box[1]]); await page.waitForTimeout(120); return item(id); }; // (the Drawing looking at it: clear of the bar)
+  /** (for the owner's pictures) the app on a phone's screen (390 x 844), looking at q (metres) at mpp metres a pixel, f(): then the computer's again */
+  const onPhone = async (q, mpp, f) => { if (!SHOTS) return; await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500);
+    await page.evaluate(([E, N, k]) => { window.__polecam.drwView({ cx: E, cy: N, sc: (window.devicePixelRatio || 1) / k }); window.__polecam.drwRedraw(); }, [q[0], q[1], mpp]); await page.waitForTimeout(300); await f();
+    await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(600); }; // (then see() looks again, at 0.3 m a pixel)
+  const see = async (id) => { const m = await item(id); await page.evaluate(([X, Y]) => { window.__polecam.drwView({ cx: X, cy: Y, sc: (window.devicePixelRatio || 1) / 0.3 }); window.__polecam.drwRedraw(); }, [m.box[0], m.box[1]]); await page.waitForTimeout(120); return item(id); }; // (the Drawing looking at it: clear of the bar)
   const sel = async (id, at) => { for (let k = 0; k < 6; k++) { await page.mouse.click(at[0], at[1]); await page.waitForTimeout(350); if (JSON.stringify((await mv()).sels) === JSON.stringify([id])) return; } throw new Error(`${id} not selected: ${JSON.stringify((await mv()).sels)}`); };
   const M0 = (await mv()).items, area = M0.find((m) => m.kind === 'refarea'), sheet = M0.find((m) => m.kind === 'gridname');
   assert.ok(area && M0.find((m) => m.kind === 'refline') && M0.find((m) => m.id === 'refpin:p0') && sheet, `the area, the line, the pin and the sheet's name: items (${M0.filter((m) => /^(ref|grid)/.test(m.kind)).map((m) => m.id)})`);
@@ -405,9 +409,9 @@ test('(beta 7.26) on the Drawing: the picked area coloured and thicker (Automati
   assert.equal(await page.evaluate(() => (document.querySelector('#drawTbMain .drwtbpair[data-k="lw"] > i') || {}).textContent || null), 'Width', 'its weight: Width');
   // Automatic Off: coloured and thicker at once
   await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250); assert.equal((await pl(page)).auto, false);
-  const b0 = (await pl(page)).builds, o0 = (await pl(page)).offLocal; await tb('color'); await page.waitForTimeout(100); await tb('pal', 3); await page.waitForTimeout(250); await tb('lw+'); await page.waitForTimeout(250); await tb('lw+'); await page.waitForTimeout(300);
+  const b0 = (await pl(page)).builds, o0 = (await pl(page)).offLocal; await tb('color'); await page.waitForTimeout(100); await tb('pal', 3); await page.waitForTimeout(250); for (let k = 0; k < 4; k++) { await tb('lw+'); await page.waitForTimeout(250); }
   let K = await stK();
-  assert.deepEqual(K.st[area.id], { color: 3, lw: 35 }, 'its colour and width kept'); P = await pl(page); assert.ok(P.offLocal >= o0 + 3 && P.offMade === 0, `drawn at once (${P.offLocal - o0}, made ${P.offMade})`);
+  assert.deepEqual(K.st[area.id], { color: 3, lw: 70 }, 'its colour and width kept (0.18 → 0.25, 0.35, 0.50, 0.70 mm)'); P = await pl(page); assert.ok(P.offLocal >= o0 + 5 && P.offMade === 0, `drawn at once (${P.offLocal - o0}, made ${P.offMade})`);
   await page.waitForTimeout(800); assert.equal((await pl(page)).builds, b0, 'no plan made for them');
   await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250);
   // its name's text edited
@@ -415,18 +419,23 @@ test('(beta 7.26) on the Drawing: the picked area coloured and thicker (Automati
   await tb('text'); await page.waitForTimeout(500); await page.fill('#drawTxtArea', 'DEMO AREA 7 EDITED'); let n0 = (await pl(page)).n; await page.click('#drawTxtYes'); await page.waitForTimeout(300);
   K = await stK(); assert.deepEqual(K.tx[nmId], ['DEMO AREA 7 EDITED']);
   for (let k = 0; k < 120 && (await pl(page)).n <= n0; k++) await page.waitForTimeout(250); await page.waitForTimeout(500);
-  if (SHOTS) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.evaluate(([la, lo]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.62, r.width / 2, r.height / 2); window.__polecam.drwRedraw(); }, [LA0 + 0.0011, LO0 + 2.6 * D]); await page.waitForTimeout(300); await shot(page, 'reference-area-edited'); }
+  { const t = await item(nmId), Qa = (await item(area.id)).paths[0], xE = Math.max(...Qa.map((q) => q[0])); // (its name beside its east side: the side and the name in the picture, the area selected by a tap on its side)
+    await onPhone([t.box[0] + 3, t.box[1] + 2], 0.15, async () => { const at2 = await page.evaluate(([E, N]) => window.__polecam.drwPx(E, N), [xE, t.box[1] - 12]); await sel(area.id, at2); await shot(page, 'reference-area-selected'); }); }
   // the sheet's name: the plan's own on the Drawing, selected and moved
-  const g0 = await see(sheet.id); await sel(sheet.id, [g0.x, g0.y]); assert.deepEqual(await barName(), ['Grid name', sheet.id.slice(5)]); assert.equal(sheet.name, `Grid name ${sheet.id.slice(5)}`);
+  const g0 = await see(sheet.id); { const a0 = (g0.deg || 0) * Math.PI / 180; await sel(sheet.id, [g0.x - Math.cos(a0) * g0.w * 0.42, g0.y + Math.sin(a0) * g0.w * 0.42]); } // (its first letter, at its left end: its box holds all of it, as drawn) assert.deepEqual(await barName(), ['Grid name', sheet.id.slice(5)]); assert.equal(sheet.name, `Grid name ${sheet.id.slice(5)}`);
   n0 = (await pl(page)).n; await page.mouse.move(g0.x, g0.y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(g0.x - 140 * k / 12, g0.y + 60 * k / 12); await page.waitForTimeout(16); } await page.mouse.up(); await page.waitForTimeout(400);
   K = await stK(); assert.ok(K.pin[sheet.id] && Array.isArray(K.pin[sheet.id].at), `its place kept: ${JSON.stringify(K.pin)}`);
   for (let k = 0; k < 120 && (await pl(page)).n <= n0; k++) await page.waitForTimeout(250); await page.waitForTimeout(500);
   const g1 = await item(sheet.id); assert.ok(g1.x < g0.x - 100 && g1.y > g0.y + 40, `drawn where it was put: ${g0.x},${g0.y} → ${g1.x},${g1.y}`);
-  await shot(page, 'grid-name-moved');
+  { const g2 = await item(sheet.id); await onPhone([g2.box[0], g2.box[1]], 0.45, async () => { const g3 = await item(sheet.id); await sel(sheet.id, [g3.x - g3.w * 0.4, g3.y]); await shot(page, 'grid-name-selected'); }); }
   // Undo: back where the plan puts it; Redo
   await page.click('#drawUndo'); await page.waitForTimeout(300); assert.ok(!(await stK()).pin[sheet.id], 'Undo: its place let go'); await page.click('#drawRedo'); await page.waitForTimeout(300); assert.ok((await stK()).pin[sheet.id], 'Redo');
   // a pin hidden on its own; its name stays
-  const pin = await see('refpin:p0'); await sel('refpin:p0', [pin.x, pin.y]); assert.deepEqual(await barName(), ['Reference pin', 'DEMO FDT-01']); await tb('hide'); await page.waitForTimeout(300);
+  const pin = await see('refpin:p0'); await sel('refpin:p0', [pin.x, pin.y]); assert.deepEqual(await barName(), ['Reference pin', 'DEMO FDT-01']);
+  n0 = (await pl(page)).n; await tb('color'); await page.waitForTimeout(100); await tb('pal', 1); await page.waitForTimeout(300); assert.deepEqual((await stK()).st['refpin:p0'], { color: 1 }, 'the pin coloured');
+  for (let k = 0; k < 120 && (await pl(page)).n <= n0; k++) await page.waitForTimeout(250); await page.waitForTimeout(400);
+  { const p2 = await item('refpin:p0'); await onPhone([p2.box[0] + 13, p2.box[1] - 3], 0.085, async () => { const p3 = await item('refpin:p0'); await sel('refpin:p0', [p3.x, p3.y]); await shot(page, 'reference-pin-coloured'); }); }
+  { const p4 = await see('refpin:p0'); await sel('refpin:p0', [p4.x, p4.y]); } await tb('hide'); await page.waitForTimeout(300);
   assert.deepEqual(Object.keys((await stK()).hide), ['refpin:p0'], 'only the pin hidden');
   // the export: the plan made with them
   const e = await exportPlan(page); assert.ok(e.names.includes('DEMO AREA 7 EDITED') && !e.names.includes('DEMO SERVING AREA'), `its name edited on the plan: ${e.names}`);

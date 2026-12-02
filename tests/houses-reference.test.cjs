@@ -237,6 +237,11 @@ test('(beta 7.26) the reference on the plan as Drawing items: each pin, line and
   let exact = 0;
   for (const S of [SQ, KIT]) {
     const lock = T.build(S, job({})).report.lock, R0 = T.build(S, job({ lock, prevEd: true })), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box);
+    for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => m.kind === 'refname')) { // (its box: the whole of its name, as the Drawing draws it: an SHX font's or a TrueType one's)
+      const a = (m.box[4] || 0) * Math.PI / 180, c = Math.cos(a), s2 = Math.sin(a), O = pl.origin; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (let k = 0; k < pl.items.length / 4; k++) { if (pl.own[k] !== i || pl.items[4 * k] !== 3) continue; const t = pl.texts[pl.items[4 * k + 1]], q = t.m;
+        for (const [x, y] of [[0, 0], [t.w, 0], [t.w, 0.718], [0, 0.718]]) { const dx = q[0] * x + q[2] * y + q[4] + O[0] - m.box[0], dy = q[1] * x + q[3] * y + q[5] + O[1] - m.box[1], u = dx * c + dy * s2, v = -dx * s2 + dy * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } }
+      assert.ok(Math.abs((u0 + u1) / 2) < 0.02 && Math.abs((v0 + v1) / 2) < 0.02 && Math.abs(u1 - u0 - m.box[2]) < 0.02 && Math.abs(v1 - v0 - m.box[3]) < 0.02, `${m.id}: its box as drawn (${(u1 - u0).toFixed(2)} vs ${m.box[2].toFixed(2)})`); }
     for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => /^ref/.test(m.kind) && !m.hidden)) for (const kind of ['colour', 'size', 'lw', 'turn', 'move']) {
       const c = m.can, st = {}, pins = {}; let e = null;
       if (kind === 'colour' && c.color) { st[m.id] = { color: 5 }; e = { i, col: PDF.peColor(5) }; }
