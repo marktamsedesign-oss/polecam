@@ -59,11 +59,13 @@ const KIND = [['Proposed', 'Globe', '', 'GT-9401'], ['Existing', 'Concrete', 'El
 const RECS = LON.map((lon, i) => ({ id: `p${i + 1}`, project: NAME, element: 'Pole', poleId: KIND[i][3], poleType: KIND[i][1], status: KIND[i][0], lat: 7.10465, lon, accuracy: 4.2, created: `2026-11-01T08:0${i}:00.000Z`, updated: T0, takenAt: T0, by: USER.name,
   boq: { ...(KIND[i][2] ? { owner: KIND[i][2] } : {}), ...(i === 3 ? { ownerName: 'DEMO COOP' } : {}), clamp: '8-10', ...(KIND[i][0] === 'Proposed' ? { height: '9.14m', cls: '7A' } : {}) } }));
 const LINKS = LON.slice(1).map((_, i) => [`p${i + 1}`, `p${i + 2}`, 'F12']);
+/** (beta 7.27, proposed pole drag) a made-up street along the poles, 4 m south of them (OpenStreetMap's answer, made up): the plan draws poles beside it */
+const OVERPASS = { version: 0.6, elements: [{ type: 'way', id: 1, tags: { highway: 'residential', name: 'MADE-UP ST' }, geometry: [[7.10461, 125.6004], [7.10461, 125.6036]].map(([lat, lon]) => ({ lat, lon })) }] };
 
 /** The app with the made-up project (meta: more of its meta, exp: of S.exp) and the made-up template; each plan built kept (its job and DXF), each ZIP's and Excel's parts kept. */
 async function open(o) {
   const ctx = await browser.newContext({ ...((o || {}).desk ? { viewport: { width: 1280, height: 900 } } : { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), deviceScaleFactor: 1, acceptDownloads: true, serviceWorkers: 'block' }); // ((beta 7.26) o.desk: a laptop, a mouse)
-  await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith(base)) return r.continue(); if ((o || {}).roads && u.startsWith('https://overpass-api.de/')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OVERPASS) }); return r.abort(); }); // ((beta 7.27) o.roads: the made-up street)
   const page = await ctx.newPage(), errors = []; page.__touch = !(o || {}).desk;
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + 'manifest.json');
@@ -83,7 +85,7 @@ async function open(o) {
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
-    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el, height: p.height, noLL: !!p.noLL })), hide: job.hide || [], style: job.style || {}, spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos, seqOf: job.seqOf })), text: out.text }); return out; };
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el, height: p.height, noLL: !!p.noLL })), hide: job.hide || [], style: job.style || {}, spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos, seqOf: job.seqOf })), text: out.text, drawnAt: JSON.parse(JSON.stringify(out.report.drawnAt || {})) }); return out; };
     const PR = window.PoleReports, xl = PR.buildXlsxParts; window.__xl = []; PR.buildXlsxParts = function (sheets) { window.__xl.push(JSON.parse(JSON.stringify(sheets))); return xl.apply(this, arguments); };
     const PC = window.PoleCore, zp = PC.makeZipParts; window.__zip = []; PC.makeZipParts = function (files) { window.__zip.push(files.map((f) => ({ name: f.name, n: typeof f.data === 'string' ? f.data.length : f.data.length }))); return zp.apply(this, arguments); };
   }, SEED);
@@ -412,6 +414,52 @@ for (const dev of ['laptop', 'phone']) {
       await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500); await page.evaluate(() => window.__polecam.rta.show('b')); await page.waitForTimeout(1200);
       await page.evaluate(() => document.getElementById('drawUndo').click()); await page.waitForTimeout(1500);
       assert.equal(await rec('p4'), null, 'Undo: its place by hand taken back'); assert.ok(Array.isArray((await rec('p2')).at), 'the other one kept');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
+}
+
+/* (beta 7.27, proposed pole drag) the owner (2 Dec, on beta 7.26): "propose poles move but not moving on the spot set by the user correctly". A proposed pole
+   dragged by a finger or a mouse lands where it is let go, within 10 cm in plan metres: 2 m, 8 m and 20 m in different directions, beside a made-up street (the
+   plan draws poles beside it): on the Drawing at once, once the plan is made again, after the Drawing is opened again, on the other plan, and in the DXF (the PDF is
+   drawn from it); its details and its number move with it, the cable's lines on the proposed poles plan end by it. */
+for (const [dev, k0, k1, moves] of [['laptop', 'm', 'b', [[2, 0], [0, 8], [-14.14, -14.14]]], ['phone', 'b', 'm', [[-1.41, 1.41], [0, -8], [20, 0]]]]) {
+  test(`(beta 7.27, proposed pole drag) ${dev}: a proposed pole lands where it is let go (2 m, 8 m, 20 m), on the Drawing at once and when the plan is made again, after the Drawing opens again, on the other plan and in the DXF`, async () => {
+    const { ctx, page, errors } = await open({ desk: dev === 'laptop', roads: true, meta: { rtaHard: { on: true, d: 1, tel: [] } }, exp: { rtaPlans: 'two', rtaMerge: true, dxfPdf: false } });
+    const tap = (x, y) => (page.__touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)), id = 'p4~PP';
+    const atOf = () => page.evaluate((id) => window.__polecam.rta.at(id), id), made = async () => { for (let n = 0; n < 300; n++) { if (await page.evaluate(() => window.__polecam.rta.made())) return; await page.waitForTimeout(100); } assert.fail('the plan made again'); };
+    const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const near = () => page.evaluate((id) => Object.fromEntries(window.__polecam.drwMv().items.filter((m) => m.id === `lbl:${id}` || m.id === `num:${id}` || (m.kind === 'cableline' && m.id.split(/[:|]/).includes(id))).map((m) => [m.id, m.box.slice(0, 5)])), id); // (its details, its number, the cable's lines to it: plan metres; a line: its centre, length, angle)
+    try {
+      await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1200);
+      await page.evaluate((k) => window.__polecam.rta.show(k), k0); await page.waitForTimeout(800); await editOn(page); await made();
+      const P4 = RECS.find((r) => r.id === 'p4'); await page.evaluate(([lat, lon, mpp]) => window.__polecam.drwLook(lat, lon, mpp), [P4.lat, P4.lon, dev === 'laptop' ? 0.1 : 0.15]); await page.waitForTimeout(400);
+      const sc = await page.evaluate(() => window.__polecam.rta.sc()); assert.ok(sc > 4, `zoomed in: ${sc} px a metre`);
+      let want = null;
+      for (const [mE, mN] of moves) {
+        const a0 = await atOf(), b0 = await near(), q = await page.evaluate((id) => window.__polecam.drwPt(id), id); let ok = false;
+        for (let n = 0; n < 6 && !ok; n++) { await tap(q[0], q[1]); await page.waitForTimeout(360); ok = (await page.evaluate(() => window.__polecam.drwMv().sels.join())) === `pole:${id}`; }
+        assert.ok(ok, 'its proposed pole selected');
+        const dx = Math.round(mE * sc), dy = Math.round(-mN * sc); want = [a0[0] + dx / sc, a0[1] - dy / sc]; // (where it is let go, in plan metres: as many pixels as moved)
+        await dragBy(page, q[0], q[1], dx, dy);
+        let a1 = null; for (let n = 0; n < 40; n++) { await page.waitForTimeout(100); a1 = await atOf(); if (off(a1, want) < 0.1) break; }
+        assert.ok(off(a1, want) < 0.1, `${dev} ${mE},${mN} m: at once where it was let go: ${off(a1, want).toFixed(3)} m off (${a1} vs ${want})`);
+        await made(); const a2 = await atOf();
+        assert.ok(off(a2, want) < 0.1, `${dev} ${mE},${mN} m: the plan made again: ${off(a2, want).toFixed(3)} m off`);
+        const b1 = await near(), dd = [a2[0] - a0[0], a2[1] - a0[1]];
+        for (const k of [`lbl:${id}`, `num:${id}`]) assert.ok(b0[k] && b1[k] && off([b1[k][0] - b0[k][0], b1[k][1] - b0[k][1]], dd) < 0.1, `${dev} ${mE},${mN} m: ${k} moved with it: ${b0[k] && b1[k] && off([b1[k][0] - b0[k][0], b1[k][1] - b0[k][1]], dd).toFixed(3)} m apart`);
+        const L = Object.keys(b1).filter((k) => k.startsWith('cableline:')); assert.equal(L.length, k0 === 'b' ? 2 : 0, `the cable's lines to it: ${L}`); // (the proposed poles plan: the cable on it, along the street; the merged plan: on its pole)
+        for (const k of L) { const [cx, cy, len, , deg] = b1[k], u = [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180)], t = (a2[0] - cx) * u[0] + (a2[1] - cy) * u[1];
+          assert.ok(Math.abs(Math.abs(t) - len / 2) < 0.25, `${dev} ${mE},${mN} m: ${k} ends by it (along the street): ${(Math.abs(t) - len / 2).toFixed(3)} m`); }
+      }
+      // the Drawing opened again; the other plan; the DXF of both
+      await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1200); await made();
+      assert.ok(off(await atOf(), want) < 0.1, `opened again: ${off(await atOf(), want).toFixed(3)} m off`);
+      await page.evaluate((k) => window.__polecam.rta.show(k), k1); await page.waitForTimeout(1000); await made();
+      assert.ok(off(await atOf(), want) < 0.1, `on the other plan: ${off(await atOf(), want).toFixed(3)} m off`);
+      const r = await exportGo(page, 'doDxf');
+      for (const x of r.exp.filter((e) => e.job.pts.some((p) => p.id === id))) assert.ok(off(x.drawnAt[id], want) < 0.1, `${x.job.values.PROJECT_TYPE}: in the DXF ${off(x.drawnAt[id], want).toFixed(3)} m off`);
+      assert.equal(r.exp.filter((e) => e.job.pts.some((p) => p.id === id)).length, 2, 'both plans with it');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });

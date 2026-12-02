@@ -69,6 +69,9 @@ test('the proposed poles plan from the survey: each target off, its proposed pol
   // (beta 7.26, RTA plans editable) placed by hand on the Drawing (at): there, its distance from its pole as it is
   const H = C.rta.planB(S.recs, S.links, S.fibers, new Map([['q3', { d: 1, at: [by.q3.lat + 2 / R0 / rad, by.q3.lon] }]])), h = H.pairs[0];
   assert.ok(near(h.d, 2, 0.002) && h.at === true && h.short === false, `placed by hand 2 m north: ${JSON.stringify(h)}`); assert.equal(H.recs[2].lat, by.q3.lat + 2 / R0 / rad);
+  // (beta 7.27, proposed pole drag) the app's own proposed pole told it was placed by hand (at: true; the app draws it exactly there); not when at its distance
+  const seen = []; C.rta.planB(S.recs, S.links, S.fibers, new Map([['q3', { d: 1, at: [by.q3.lat + 2 / R0 / rad, by.q3.lon] }], ['q4', { d: 1 }]]), { make: (p, at) => { seen.push([p.id, at.at === true]); return { id: at.id, lat: at.lat, lon: at.lon, status: 'Proposed', rtaOf: p.id }; } });
+  assert.deepEqual(seen.filter(([id]) => id === 'q3' || id === 'q4'), [['q3', true], ['q4', false]]);
   // no target: the same records, links and RUNs
   const N = C.rta.planB(S.recs, S.links, S.fibers, new Map());
   assert.ok(N.recs.every((r, i) => r === S.recs[i]) && N.links.every((l, i) => l === S.links[i]) && N.fibers.every((f, i) => f === S.fibers[i]));

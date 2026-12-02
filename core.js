@@ -1995,7 +1995,7 @@
       // ((beta 7.26, RTA plans editable) t.at [lat, lon]: placed by hand on the Drawing: there, whatever its distance)
       const AT = Array.isArray(t.at) && Number.isFinite(+t.at[0]) && Number.isFinite(+t.at[1]) ? [+t.at[0], +t.at[1]] : null;
       const lat = AT ? AT[0] : +p.lat + (u[1] * d) / R0 / rad, lon = AT ? AT[1] : +p.lon + (u[0] * d) / (R0 * cs) / rad, id = idOf(p), dd = AT ? distM(p, { lat, lon }) : d;
-      const q = o && o.make ? o.make(p, { id, lat, lon, d: dd }) : { ...p, id, lat, lon, status: 'Proposed', rtaOf: p.id };
+      const q = o && o.make ? o.make(p, { id, lat, lon, d: dd, ...(AT ? { at: true } : {}) }) : { ...p, id, lat, lon, status: 'Proposed', rtaOf: p.id }; // ((beta 7.27, proposed pole drag) at: placed by hand)
       map.set(S(p.id), q.id); made.set(S(p.id), q); pairs.push({ of: p.id, id: q.id, d: dd, back: !!t.back, lat, lon, short: !AT && d < d0 - 1e-9, ...(AT ? { at: true } : {}) });
     }
     const m = (id) => (map.has(S(id)) ? map.get(S(id)) : id), has = (id) => map.has(S(id)), copies = [];
