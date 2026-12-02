@@ -8,6 +8,8 @@
      pointing at it; nothing given changed; the route of both plans (C.analyzeRoute): the same spans, each beside a proposed pole longer or shorter by d.
    - The builder runs the same code for both plans: the made-up plan's survey (the synthesizer's made-up job) with two electric poles, each plan's job
      made the same way from its records, both drawn on the made-up template, each title block saying which plan.
+   - (the merged plan) C.rta.planM: the records as they are and each target's proposed pole after it (placed as planB places it), the links and
+     RUNs as they are (the cable once, on their poles); drawn by the builder with MERGED PLAN in its title block.
    - C.rta.all: the BOQ of all items: each item at the larger of the two plans' quantities, A's order then B's new items, a text as A's.
    Every name, number and drawing is made up. */
 'use strict';
@@ -95,6 +97,24 @@ test('the builder runs the same code for both plans: the made-up plan\'s survey,
   const n = (t) => (t.match(/PROP\.POLE/g) || []).length;
   assert.equal(n(b.text) - n(a.text), 2, 'two proposed poles more, in place of the electric poles');
   assert.equal(b.report.blanks.join(), a.report.blanks.join(), 'the same fields left blank');
+});
+
+test('(the merged plan) C.rta.planM: their poles as they are, each one\'s proposed pole after it, the cable once on their poles; drawn on the made-up template with MERGED PLAN', () => {
+  const S = STREET(), copy = JSON.parse(JSON.stringify(S));
+  const M = C.rta.planM(S.recs, S.links, S.fibers, new Map([['q2', { d: 1 }], ['q5', { d: 1.5, back: true }]]));
+  assert.deepEqual(S, copy, 'the survey as it was');
+  assert.deepEqual(M.recs.map((r) => r.id), ['q1', 'q2', 'q2~PP', 'q3', 'q4', 'q5', 'q5~PP', 'q6', 'q7', 'j1']);
+  assert.ok(M.recs.filter((r) => !/~PP$/.test(r.id)).every((r) => S.recs.includes(r)), 'their poles, the pull-off and the guy the same records');
+  assert.equal(M.links, S.links); assert.equal(M.fibers, S.fibers);
+  assert.deepEqual(M.made.map((r) => [r.id, r.status, r.rtaOf]), [['q2~PP', 'Proposed', 'q2'], ['q5~PP', 'Proposed', 'q5']]);
+  const B = C.rta.planB(S.recs, S.links, S.fibers, new Map([['q2', { d: 1 }], ['q5', { d: 1.5, back: true }]]));
+  assert.deepEqual(M.pairs, B.pairs, 'placed as in the proposed poles plan');
+  // the made-up plan's survey: the merged plan's job from its records and links, as each plan's
+  const V = SURVEY(), MM = C.rta.planM(V.recs, V.links, [], new Map([['s3', { d: 1 }], ['s5', { d: 1 }]]));
+  const a = T.build(SEED, jobOf(V.recs, V.links, 'RTA PLAN')), m = T.build(SEED, jobOf(MM.recs, MM.links, 'MERGED PLAN'));
+  assert.ok(m.text.includes('MERGED PLAN') && !m.text.includes('RTA PLAN'), 'its title blocks');
+  const n = (x) => (x.match(/PROP\.POLE/g) || []).length; assert.equal(n(m.text) - n(a.text), 2, 'the two proposed poles beside their poles');
+  assert.deepEqual(m.report.sheets, a.report.sheets);
 });
 
 test('the BOQ of all items: each item at the larger of its two plans\' quantities; A\'s order, then B\'s new items; a text as A\'s', () => {

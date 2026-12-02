@@ -2007,6 +2007,16 @@
     const fibers2 = F.map((f) => (f && Array.isArray(f.path) && f.path.some(has) ? { ...f, path: f.path.map(m) } : f));
     return { recs: out, links: links2, fibers: fibers2, pairs, made: [...made.values(), ...copies] };
   }
+  /** (beta 7.24, RTA strategy) The merged plan (the owner: "is there also a 3rd plan that merge electrical/other telco attachment and this propose poles
+      on the same pdf?"): the RTA plan and the proposed poles on the same sheets: the records as they are (their poles with the cable and its
+      attachments), each target's proposed pole after it (made and placed as rtaPlanB makes it; o.make: the app's own), not on the cable; the
+      links and RUNs as they are (the cable drawn once, on their poles). → { recs, links, fibers, pairs, made: the proposed poles }. */
+  function rtaPlanM(recs, links, fibers, targets, o) {
+    const B = rtaPlanB(recs, links, fibers, targets, o), S = (v) => String(v), pp = new Map(), byId = new Map(B.recs.map((r) => [S(r.id), r]));
+    B.pairs.forEach((x) => { const q = byId.get(S(x.id)); if (q) pp.set(S(x.of), q); });
+    const out = []; (Array.isArray(recs) ? recs : []).forEach((r) => { out.push(r); if (pp.has(S(r.id))) out.push(pp.get(S(r.id))); });
+    return { recs: out, links: Array.isArray(links) ? links : [], fibers: Array.isArray(fibers) ? fibers : [], pairs: B.pairs, made: [...pp.values()] };
+  }
   /** The BOQ of all items of the two plans: A and B, [[key, qty]…] (the RTA plan's, the proposed poles' plan's); each item at the larger of its
       two quantities (what either plan needs: the cable and the items on both once, the RTA attachments from (a), the proposed poles from (b)).
       → [[key, qtyA, qtyB, all]…], A's order, then B's new items. A quantity not a number (a text) is A's, else B's. */
@@ -2024,6 +2034,6 @@
 
     setGlyphModel, glyphReady, glyphRead, glyphPatch, glyphProbs, GCLASSES, _glyph: { inkMaps, textLines, edgeLines, grayOf, glyphText, readLine } };
   api.xc = { near: xcNear, way: xcWay, offset: xcOffset, onLine: xcOnLine, tapAt: xcTapAt, segment: xcSegment, line: xcLine, REACH: XC_REACH, sides: xcSides, MID: XC_MID }; // (stage 11, existing cable; (beta 7.19, existing cable) sides, MID)
-  api.rta = { planB: rtaPlanB, all: rtaAll, PP: RTA_PP }; // (beta 7.24, RTA strategy)
+  api.rta = { planB: rtaPlanB, planM: rtaPlanM, all: rtaAll, PP: RTA_PP }; // (beta 7.24, RTA strategy; planM: the merged plan)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PoleCore = api;
 })(typeof self !== 'undefined' ? self : this);

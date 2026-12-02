@@ -10,6 +10,10 @@
      plan's DXF and the proposed poles plan's (their title blocks RTA PLAN and PROPOSED POLES PLAN), the sheets in one PDF (RTA plan first) or in each
      plan's folder with its own PDF; the proposed poles plan: a proposed pole 1 m beside each electric pole, along the cable, carrying it (the spans
      through it), its PMI (no RTA for them, the proposed poles counted); One PDF to print: one PDF with both plans' sheets, or a ZIP of two PDFs.
+   - (the merged plan; the owner, 2 Dec: "is there also a 3rd plan that merge electrical/other telco attachment and this propose poles on the same pdf?")
+     Export › Plan drawing › Merged plan only, or Also the merged plan with the two plans: their poles as the RTA plan draws them (the cable on them, their
+     RTA rows) and each one's proposed pole beside it (not on the cable, its own number, its size), MERGED PLAN in the title blocks; in one PDF after the
+     two plans, or in its own folder; One PDF to print alone. The Drawing's switch: Merged.
    - Export › Material list: three BOQs (the RTA plan's with its RTA rows, the proposed poles plan's, all items: each item at the larger of the two) and
      each plan's survey quantities and theirs.
    - The Drawing: the switch (RTA plan / Proposed poles); the proposed poles plan drawn (the proposed poles in place of the electric poles); a proposed
@@ -78,7 +82,7 @@ async function open(o) {
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
-    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el })), spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos })), text: out.text }); return out; };
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ job: JSON.parse(JSON.stringify({ pts: job.pts.map((p) => ({ id: p.id, status: p.status, E: p.E, N: p.N, label1: p.label1, el: p.el })), spans: job.spans.map((s) => ({ ia: s.ia, ib: s.ib, len: s.len })), values: job.values, pmiItems: job.pmiItems, photos: job.photos, seqOf: job.seqOf })), text: out.text }); return out; };
     const PR = window.PoleReports, xl = PR.buildXlsxParts; window.__xl = []; PR.buildXlsxParts = function (sheets) { window.__xl.push(JSON.parse(JSON.stringify(sheets))); return xl.apply(this, arguments); };
     const PC = window.PoleCore, zp = PC.makeZipParts; window.__zip = []; PC.makeZipParts = function (files) { window.__zip.push(files.map((f) => ({ name: f.name, n: typeof f.data === 'string' ? f.data.length : f.data.length }))); return zp.apply(this, arguments); };
   }, SEED);
@@ -139,8 +143,9 @@ test('Export › Plan drawing › Both plans: hidden while off; One PDF (RTA pla
     await page.evaluate(() => { const c = document.getElementById('dxfCard'); if (!c.classList.contains('xopen')) c.querySelector('.head').click(); }); await page.waitForTimeout(500);
     const ch = () => page.evaluate(() => ({ hidden: document.getElementById('dxfPlansRow').hidden, chips: [...document.querySelectorAll('#dxfPlans .chip')].map((b) => [b.textContent, b.getAttribute('aria-checked') === 'true']), hint: document.getElementById('dxfPlansHint').textContent, v: window.__polecam.S.exp.rtaPlans || '' }));
     let c = await ch();
-    assert.equal(c.hidden, false); assert.deepEqual(c.chips, [['One PDF, RTA plan first', true], ['Each plan its own PDF', false]]);
-    assert.match(c.hint, /^The RTA plan’s sheets, then the proposed poles plan’s, in one PDF; the AutoCAD files of both side by side/);
+    assert.equal(c.hidden, false); assert.deepEqual(c.chips, [['One PDF, RTA plan first', true], ['Each plan its own PDF', false], ['Merged plan only', false]]);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('dxfPlansMRow').hidden, document.getElementById('dxfPlansM').checked]), [false, false], '(the merged plan) Also the merged plan: off');
+    assert.match(c.hint, /^The RTA plan’s sheets, then the proposed poles plan’s, in one PDF; the AutoCAD files side by side/);
     // one PDF: both DXFs, one PDF of the sheets (the RTA plan first)
     let r = await exportGo(page, 'doDxf');
     assert.match(r.name, /_PLAN_UTM51N_DXF\.zip$/);
@@ -172,7 +177,7 @@ test('Export › Plan drawing › Both plans: hidden while off; One PDF (RTA pla
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('polecam.settings'))).meta[NAME].links.length, 5, 'saved as they are');
     // each plan its own PDF: each plan in its folder, with its DXF and its PDF
     await page.evaluate(() => document.querySelector('#dxfPlans .chip[data-v="two"]').click()); await page.waitForTimeout(300);
-    c = await ch(); assert.equal(c.v, 'two'); assert.deepEqual(c.chips.map((x) => x[1]), [false, true]); assert.match(c.hint, /^Each plan its own PDF, and its AutoCAD file and pictures in its own folder/);
+    c = await ch(); assert.equal(c.v, 'two'); assert.deepEqual(c.chips.map((x) => x[1]), [false, true, false]); assert.match(c.hint, /^Each plan its own PDF, and its AutoCAD file and pictures in its own folder/);
     r = await exportGo(page, 'doDxf');
     assert.deepEqual(r.zip[0].map((f) => f.name).filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/[^/]*_PLAN_UTM51N/, '…')), ['RTA_PLAN/…_RTA_PLAN.dxf', 'PROPOSED_POLES_PLAN/…_PROPOSED_POLES_PLAN.dxf', 'RTA_PLAN/…_RTA_PLAN_SHEETS.pdf', 'PROPOSED_POLES_PLAN/…_PROPOSED_POLES_PLAN_SHEETS.pdf']);
     // One PDF to print: two PDFs in one ZIP (each its own), then one PDF of both
@@ -182,6 +187,39 @@ test('Export › Plan drawing › Both plans: hidden while off; One PDF (RTA pla
     await page.evaluate(() => { window.__polecam.S.exp.rtaPlans = 'one'; window.__polecam.persist(); });
     r = await exportGo(page, 'xOnePdf');
     assert.match(r.name, /_PLAN\.pdf$/); assert.deepEqual(r.inside, ['RTA plan', 'Proposed poles plan'], 'one PDF: the RTA plan first');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(the merged plan) Merged plan only, and Also the merged plan with the two plans: their poles with the cable and their RTA, the proposed poles beside them, MERGED PLAN', async () => {
+  const { ctx, page, errors } = await open({ meta: { rtaHard: { on: true, d: 1, tel: [] } }, exp: { rtaPlans: 'merged' } });
+  try {
+    let r = await exportGo(page, 'doDxf');
+    assert.equal(r.exp.length, 1, 'one plan: the merged plan');
+    const M = r.exp[0].job;
+    assert.equal(M.values.PROJECT_TYPE, 'MERGED PLAN'); assert.ok(r.exp[0].text.includes('MERGED PLAN'));
+    assert.deepEqual(M.pts.map((p) => p.id), ['p1', 'p2', 'p2~PP', 'p3', 'p4', 'p4~PP', 'p5', 'p6'], 'their poles kept, each one\'s proposed pole after it');
+    assert.deepEqual(M.spans.map((s) => `${s.ia}-${s.ib}`), ['p1-p2', 'p2-p3', 'p3-p4', 'p4-p5', 'p5-p6'], 'the cable once, on their poles (as the RTA plan)');
+    for (const k of ['p2', 'p4']) { const a = M.pts.find((p) => p.id === k), b = M.pts.find((p) => p.id === `${k}~PP`); assert.equal(b.status, 'Proposed'); assert.equal(b.label1, 'PROP.POLE'); assert.ok(Math.abs(Math.hypot(b.E - a.E, b.N - a.N) - 1) < 0.01, `${k}: its proposed pole 1 m beside it`); }
+    assert.equal(M.values.PMI_RTA_LOCAL_COOP, '2', 'the RTA of their poles'); assert.equal(M.values.PMI_PROPOSED_POLE, '4', 'and the proposed poles: all items');
+    const nums = Object.values(M.seqOf); assert.equal(new Set(nums).size, nums.length, `every point its own number: ${JSON.stringify(M.seqOf)}`); assert.ok(M.seqOf['p2~PP'] && M.seqOf['p2'], 'their pole and its proposed pole each numbered');
+    assert.deepEqual(r.zip[0].map((f) => f.name).filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/^.*_PLAN_UTM51N/, '…')), ['…_MERGED_PLAN.dxf', '…_MERGED_PLAN_SHEETS.pdf']);
+    // with the two plans: each in its folder; in one PDF after them
+    await page.evaluate(() => { const S = window.__polecam.S; S.exp.rtaPlans = 'two'; S.exp.rtaMerge = true; window.__polecam.persist(); });
+    r = await exportGo(page, 'doDxf');
+    assert.deepEqual(r.exp.map((x) => x.job.values.PROJECT_TYPE), ['RTA PLAN', 'PROPOSED POLES PLAN', 'MERGED PLAN']);
+    assert.deepEqual(r.zip[0].map((f) => f.name).filter((n) => /\.dxf$/.test(n)).map((n) => n.replace(/[^/]*_PLAN_UTM51N/, '…')), ['RTA_PLAN/…_RTA_PLAN.dxf', 'PROPOSED_POLES_PLAN/…_PROPOSED_POLES_PLAN.dxf', 'MERGED_PLAN/…_MERGED_PLAN.dxf']);
+    await page.evaluate(() => { window.__polecam.S.exp.rtaPlans = 'one'; window.__polecam.persist(); });
+    r = await exportGo(page, 'doDxf');
+    assert.deepEqual(r.zip[0].map((f) => f.name).filter((n) => /\.(dxf|pdf)$/.test(n)).map((n) => n.replace(/^.*_PLAN_UTM51N/, '…')), ['…_RTA_PLAN.dxf', '…_PROPOSED_POLES_PLAN.dxf', '…_MERGED_PLAN.dxf', '…_SHEETS.pdf']);
+    assert.ok(r.inside.includes('README.txt'));
+    // the two plans as before with it: the same RTA and proposed poles plans
+    assert.deepEqual(r.exp[1].job.pts.map((p) => p.id), ['p1', 'p2~PP', 'p3', 'p4~PP', 'p5', 'p6']);
+    // One PDF to print: the merged plan alone
+    await closeAll(page); await page.evaluate(() => { const S = window.__polecam.S; S.exp.planOut = 'onepdf'; S.exp.rtaPlans = 'merged'; window.__polecam.persist(); });
+    r = await exportGo(page, 'xOnePdf');
+    assert.match(r.name, /_PLAN\.pdf$/); assert.deepEqual(r.inside, ['Merged plan']);
+    assert.deepEqual(await page.evaluate(() => [window.__polecam.points.map((p) => p.id).join(','), JSON.stringify(window.__polecam.S.meta['DEMO RTA PLANS'].links)]), ['p1,p2,p3,p4,p5,p6', JSON.stringify(LINKS)], 'the records and the route as they were');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
@@ -219,11 +257,11 @@ test('The Drawing: the switch (RTA plan / Proposed poles); the proposed poles pl
     await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500);
     const sw = () => page.evaluate(() => ({ hidden: document.getElementById('drawPlanSw').hidden, on: [...document.querySelectorAll('#drawPlanSw button')].map((b) => [b.textContent, b.getAttribute('aria-checked') === 'true']), shown: window.__polecam.rta.shown(), title: document.getElementById('drawTitle').textContent }));
     let s = await sw();
-    assert.equal(s.hidden, false); assert.deepEqual(s.on, [['RTA plan', true], ['Proposed poles', false]]); assert.equal(s.shown, 'a');
+    assert.equal(s.hidden, false); assert.deepEqual(s.on, [['RTA plan', true], ['Proposed poles', false], ['Merged', false]]); assert.equal(s.shown, 'a');
     const A = await page.evaluate(() => window.__polecam.rta.drawn());
     assert.deepEqual(A.map((x) => x.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
     await page.tap('#drawPlanSw button[data-v="b"]'); await page.waitForTimeout(1500);
-    s = await sw(); assert.equal(s.shown, 'b'); assert.deepEqual(s.on.map((x) => x[1]), [false, true]); assert.match(s.title, / · proposed poles$/);
+    s = await sw(); assert.equal(s.shown, 'b'); assert.deepEqual(s.on.map((x) => x[1]), [false, true, false]); assert.match(s.title, / · proposed poles$/);
     let B = await page.evaluate(() => window.__polecam.rta.drawn());
     assert.deepEqual(B.map((x) => x.id), ['p1', 'p2~PP', 'p3', 'p4~PP', 'p5', 'p6']);
     const dist = (b, k) => { const a = A.find((x) => x.id === k); return Math.hypot(b.xy[0] - a.xy[0], b.xy[1] - a.xy[1]); };
@@ -243,6 +281,12 @@ test('The Drawing: the switch (RTA plan / Proposed poles); the proposed poles pl
     B = await page.evaluate(() => window.__polecam.rta.drawn());
     assert.ok(Math.sign(B.find((x) => x.id === 'p2~PP').xy[0] - A.find((x) => x.id === 'p2').xy[0]) === -Math.sign(ahead), 'the other side of its pole');
     assert.deepEqual(await page.evaluate(() => window.__polecam.rta.cfg().pole), { p2: { d: 1.5, back: true } });
+    // (the merged plan) Merged: their poles and the proposed poles
+    await page.tap('#drawPlanSw button[data-v="m"]'); await page.waitForTimeout(1500);
+    s = await sw(); assert.equal(s.shown, 'm'); assert.match(s.title, / · merged$/);
+    assert.deepEqual((await page.evaluate(() => window.__polecam.rta.drawn())).map((x) => x.id), ['p1', 'p2', 'p2~PP', 'p3', 'p4', 'p4~PP', 'p5', 'p6']);
+    await page.waitForFunction(() => { const M = window.__polecam.drwMv(); return !!M && M.items.some((x) => x.id === 'lbl:p4~PP') && M.items.some((x) => x.id === 'lbl:p4'); }, null, { timeout: 60000 });
+    assert.deepEqual((await page.evaluate(() => window.__polecam.drwMv().lifted)).filter((x) => /p[24]/.test(x.id)), [], 'their poles\' and the proposed poles\' labels drawn');
     // Edit: back to the RTA plan
     await page.evaluate(() => document.getElementById('drawModeEdit').click()); await page.waitForTimeout(1200);
     s = await sw(); assert.equal(s.shown, 'a'); assert.deepEqual((await page.evaluate(() => window.__polecam.rta.drawn())).map((x) => x.id), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
@@ -267,7 +311,8 @@ test('Byte for byte without the choice: the plan\'s DXF and the Excel BOQ as bef
     assert.equal(r1.exp.length, 1);
     const strip = (t) => t.replace(/\d{4}-\d{2}-\d{2}/g, 'DATE');
     assert.ok(strip(r1.exp[0].text) === strip(r0.exp[0].text), 'the DXF byte for byte');
-    assert.deepEqual(r1.zip[0].map((f) => [f.name, /\.dxf$/.test(f.name) ? f.n : 0]), r0.zip[0].map((f) => [f.name, /\.dxf$/.test(f.name) ? f.n : 0]));
+    const zn = (z) => z.map((f) => [f.name.replace(/_\d{8}_\d{4}/, '_D'), /\.dxf$/.test(f.name) ? f.n : 0]); // (the time of the export in the names aside)
+    assert.deepEqual(zn(r1.zip[0]), zn(r0.zip[0]));
     { const tm = (x) => JSON.stringify(x).replace(/\d{1,2}:\d{2}(:\d{2})? [AP]M/g, 'T'), j0 = tm(b0.xl[0]), j1 = tm(b1.xl[0]); let i = 0; // (the time of the export aside)
       while (i < j0.length && j0[i] === j1[i]) i++;
       assert.ok(j0 === j1, `the Excel BOQ as before: from ${i}: ${j0.slice(i - 80, i + 80)} ≠ ${j1.slice(i - 80, i + 80)}`); }
