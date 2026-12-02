@@ -4,6 +4,41 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.26 / 2.45.28 (on beta 7.25 / 2.45.27)
+
+What changed (the owner on beta 7.25; shown first):
+
+- **Team and QR:** a coordinator's choices apply with the admin's User permissions switch off (team users who confirmed their email follow
+  their row from the sheet; a feature nobody set stays allowed; the admin's cap and override still win; no sheet-script change: v2.43.8
+  sends no "Set by", so with the switch off an admin-written row of a team user applies too); Settings → Team → Refresh also syncs; a
+  features icon on each My field partners row; a Scan QR icon at the top right of Settings (invites, join links, the company list,
+  Coordinator / Field partner links, Move to another phone, the inspector's approval, web links, any text); the links' QR screen with
+  Copy the link and a bigger code. Files: `app.js`, `index.html`, `tutorial.js`, `README.md`.
+- **The RTA plans editable:** the Proposed poles and Merged plans edited on the Drawing (each plan's own edits over the RTA plan's,
+  `pmeta().rtaEd`; its own kept places, Undo, exports; in shares and backups as `rtaEd` and `drawing.plocks`); a proposed pole's details
+  on its record (`rtaPP`: −/+, Other side, Height / Class / Clamp, lat / long, a place by hand); Plan style › Hard to acquire RTA ›
+  Proposed poles' lat / long Show / Hide; the plan switch moved under the Drawing's chip. Files: `app.js`, `core.js`, `dxftpl.js`,
+  `index.html`, `README.md`.
+- **Grid names and the KMZ reference as Drawing items:** `grid:<name>` (gridname), `refpin:` / `refline:` / `refarea:<k>` and their
+  names `reftx:<k>`; Width on lines and areas is the line weight; the boxes of these names measured as drawn; a selected area or line
+  shown along its outline; the Drawing now shows the plan's own sheet names. Files: `app.js`, `dxftpl.js`, `dxfpdf.js`.
+
+Run before the push (on the joined tree): `team-setup.spec`, `user-permissions.spec`, `theme.spec`, `tutorial-search.test`, `rta-strategy.test` / `.spec`, `plan-export.spec`, `drawing-records.spec`, `drawing-share.spec`, `drawing-parts.test` / `.spec`, `houses-reference.test` / `.spec`, `plan-kit.test`, `drawing-auto.test` / `.spec`, `drawing-fast.test` / `.spec`, `drawing-hide.spec`, `drawing-preview.spec`: 146 of 147; the one failure (`tutorial-search` (b): the new row Proposed poles' lat / long in no tutorial step) fixed in the tutorial, then `tutorial-search.test` 42 / 42. Byte for byte (each part's own checks): a project without the new settings or edits is
+beta 7.25's (R: DXF, ZIP, Excel BOQ, CSV in 7 cases; P: 162 builds).
+
+Still to run (with what 7.19–7.25 left below):
+
+1. The quick suite and the full regression.
+2. Most at risk: the team and mailbox regressions in `tests/regression/v243` and `find-setting.spec.cjs` (Settings header, Team rows);
+   `drawing-modes`, `drawing-aids`, `drawing-labels`, `drawing-select` and `cef-*` specs (new item kinds, the sheet names now drawn on the
+   Drawing, the switch's place); `t2433c.py`, `v24212/t24212b.py` (the reference).
+3. `drawing-share.spec` failed once under parallel load in R's runs ("Regenerate: disabled"); 2 / 2 alone.
+
+Known, not changed: a pole details label in an SHX text style has a selection box about a fifth narrower than it is drawn (changing it
+would move labels users placed by hand); with Automatic On, a grid name moved off its sheet is built behind, not drawn at once.
+
+Changed by design: the Drawing shows the plan's sheet names (they were left off it before).
+
 ## Beta 7.25 / 2.45.27 (on beta 7.24 / 2.45.26)
 
 What changed:
