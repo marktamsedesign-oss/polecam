@@ -3544,13 +3544,15 @@
     const recs = [], prev = [], SH = new Map(), now = new Date().toISOString(), lock = [], recIds = [], rhAt = []; // ((beta 7.14, Changed by hand) recIds: the elements whose record moved) ((beta 7.26) rhAt: proposed poles placed by hand)
     for (const q of grp) {
       if (!ptMoves(q)) continue; const pid = pidOf(q), p = points.find((x) => String(x.id) === String(pid)), it = drwEdById(pid);
-      if (!p && it && it.p.rtaOf != null) { const o = offOf(q), s0 = P.ptsAt && P.ptsAt[pid], ll = C.utmInverse((s0 ? s0[0] + o[0] : it.xy[0]) + dE, (s0 ? s0[1] + o[1] : it.xy[1]) + dN, drw.zone, !!drw.south); rhAt.push([it.p.rtaOf, [+(+ll[0]).toFixed(7), +(+ll[1]).toFixed(7)]]); continue; } // ((beta 7.26, RTA plans editable) a plan's proposed pole dragged: its place by hand, kept on its pole's record)
+      if (!p && it && it.p.rtaOf != null) { const w = drwAt(it), E = w[0] + dE, N = w[1] + dN, ll = C.utmInverse(E, N, drw.zone, !!drw.south); rhAt.push([it.p.rtaOf, [+(+ll[0]).toFixed(7), +(+ll[1]).toFixed(7)], String(pid), [E, N]]); continue; } // ((beta 7.26, RTA plans editable) a plan's proposed pole dragged: its place by hand, kept on its pole's record) ((beta 7.27, proposed pole drag) where it was let go: from where the Drawing draws it (the plan's place, drwAt), not its record's (the plan may draw it beside the road))
       if (!p || !it) continue;
       const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) { lock.push(lk); continue; }
       const o = offOf(q), s0 = P.ptsAt && P.ptsAt[pid], E = (s0 ? s0[0] + o[0] : it.xy[0]) + dE, N = (s0 ? s0[1] + o[1] : it.xy[1]) + dN, ll = C.utmInverse(E, N, drw.zone, !!drw.south);
       prev.push(JSON.parse(JSON.stringify(p))); recs.push({ ...p, lat: +(+ll[0]).toFixed(7), lon: +(+ll[1]).toFixed(7), adjusted: true, updated: now, updatedBy: byLine() }); SH.set(String(pid), [o[0] + dE, o[1] + dN]); recIds.push([q.id, [String(pid)]]);
     }
-    if (rhAt.length && grp.every(ptMoves) && !recs.length) { (async () => { for (const [id, at] of rhAt) await rhPoleSet(id, { at }, 'proposed pole moved'); })(); return; } // ((beta 7.26) only proposed poles dragged: their places)
+    if (rhAt.length && grp.every(ptMoves) && !recs.length) { // ((beta 7.26) only proposed poles dragged: their places) ((beta 7.27, proposed pole drag) drawn there at once: the plan shown moved with them, exactly to where each was let go)
+      { const W = P.drawnAt || {}, SH0 = new Map(rhAt.filter(([, , pid]) => W[pid]).map(([, , pid, e]) => [pid, [e[0] - W[pid][0], e[1] - W[pid][1]]])); if (SH0.size && drwRecNow(SH0) && drw.ph) { drw.ph.ptsAt = { ...(drw.ph.ptsAt || {}), ...Object.fromEntries(rhAt.map(([, , pid, e]) => [pid, e])) }; drwPhMem.set(drw.project, drw.ph); } }
+      (async () => { for (const [id, at] of rhAt) await rhPoleSet(id, { at }, 'proposed pole moved'); })(); return; }
     if (lock.length && !recs.length && grp.every(ptMoves)) { toast(lock[0], 6500); drwMvShowPins(); drawDrawing(); return; }
     drwUndoPush(grp.length > 1 ? `${grp.length} items moved` : `${m.kind} moved`, prev.length ? prev : null); const m0 = pmeta(proj), nm = drwRecLog({ ...m0 }, recIds, 'moved');
     if (recs.length && nm.poleAt) { const Q = { ...nm.poleAt }; for (const pid of SH.keys()) delete Q[pid]; if (Object.keys(Q).length) nm.poleAt = Q; else delete nm.poleAt; }
@@ -3708,7 +3710,8 @@
     W.delete(i); const w = [...W];
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
-    return { id, i, with: w, grp, dx: 0, dy: 0, ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+    const rhPP = grp.some((x) => { const q = mvById(x), pid = q && (q.kind === 'pole' || q.kind === 'site') ? pidOf(q) : null, it = pid != null ? drwEdById(pid) : null; return !!(it && it.p.rtaOf != null); }); // ((beta 7.27, proposed pole drag) a proposed pole: no alignment guides (gd null), it lands exactly where it is let go
+    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP ? { gd: null } : {}), ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
   }
   /* (beta 7.21, editing aids) Alignment guides: while an item (or what is selected, or a photo) is dragged, a line shows where its left, middle or right, or its top,
      middle or bottom, lines up with another item's in view: the drag is snapped to it within 6 px (a finger: 8) once the finger rests there a moment (GUIDE_MS; so a
@@ -14947,10 +14950,10 @@
       telco arm) nor a new arm (put on another owner's pole for clearance); the size chosen, else the project's (its clamp: p's when none). */
   function rhPropRec(p, at, sz, bare, noLL) { // ((beta 7.26, RTA plans editable) noLL: its lat / long left off (rtaNoLL; the plan's row noLL))
     if (bare) { const b = {}; if (sz.height) b.height = sz.height; if (sz.cls) b.cls = sz.cls; if (sz.clamp || (p.boq && p.boq.clamp)) b.clamp = sz.clamp || p.boq.clamp; // ((the merged plan) beside their pole, the cable on it: only itself)
-      return { id: at.id, project: p.project, element: 'Pole', status: 'Proposed', poleType: globeType(), poleId: '', lat: at.lat, lon: at.lon, accuracy: p.accuracy, created: p.created, updated: p.updated, takenAt: p.takenAt, by: p.by, details: [], boq: b, photos: [], rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}) }; }
+      return { id: at.id, project: p.project, element: 'Pole', status: 'Proposed', poleType: globeType(), poleId: '', lat: at.lat, lon: at.lon, accuracy: p.accuracy, created: p.created, updated: p.updated, takenAt: p.takenAt, by: p.by, details: [], boq: b, photos: [], rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}), ...(at.at ? { rtaAt: true } : {}) }; }
     const b = { ...(p.boq || {}) }; delete b.owner; delete b.ownerName; delete b.arm;
     if (sz.height) b.height = sz.height; else delete b.height; if (sz.cls) b.cls = sz.cls; else delete b.cls; if (sz.clamp) b.clamp = sz.clamp;
-    return { ...p, id: at.id, lat: at.lat, lon: at.lon, status: 'Proposed', poleType: globeType(), poleId: '', details: [], boq: b, photos: photosOf(p).map((x) => ({ ...x })), rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}) };
+    return { ...p, id: at.id, lat: at.lat, lon: at.lon, status: 'Proposed', poleType: globeType(), poleId: '', details: [], boq: b, photos: photosOf(p).map((x) => ({ ...x })), rtaOf: p.id, rtaName: `PP_${p.poleId || 'POLE'}`, rtaD: Math.round(at.d * 100) / 100, ...(noLL ? { rtaNoLL: true } : {}), ...(at.at ? { rtaAt: true } : {}) }; // ((beta 7.27, proposed pole drag) rtaAt: placed by hand
   }
   const PB_MADE = new WeakSet(); var planB = null; // (the records plan (b) made or copied; plan (b) while it is in place; var: poleNums may ask before this line has run)
   /** Plan (b) in the project's place (its records in points, its links and RUNs in the project's meta), until planBOut, with no wait between:
@@ -17673,6 +17676,7 @@
     // ((beta 7.10, Drawing labels) the numbers, pole details and cable labels placed by hand: see GeDxfTpl.build)
     const gridKeep = pinsAny(m) ? planGridOf(m) : null; // ((beta 7.10, Plan kept) the plan edited on the Drawing keeps its grid: its sheets and their names; (beta 7.10, Drawing labels) a photo, label, number or pole's details placed by hand)
     const tools = toolJob(m, PS); // ((beta 7.11, Drawing tools) the items turned, styled, their arrow's tip, the poles moved on the Drawing, Lines to the pole, Closure labels: only those set)
+    { const HP = rows.filter((r, i) => pts[i] && pts[i].rtaAt && String(pts[i].id) === String(r.id)); if (HP.length) tools.poleAt = { ...(tools.poleAt || {}), ...Object.fromEntries(HP.map((r) => [String(r.id), [r.E, r.N]])) }; } // ((beta 7.27, proposed pole drag) the owner: "propose poles move but not moving on the spot set by the user correctly": a proposed pole placed by hand drawn exactly there (the builder's handAt), not moved beside the road as a surveyed pin within 6 m of its edge is
     // ((beta 7.11, Drawing tools) a closure's bubble (Plan style › Closure labels: Bubble, or one closure's) says its size as its record has it: PROPOSE 72C (the largest of
     // several); the plan's own guess (its largest cable) without one. Only with a bubble: the job is otherwise as before)
     if (tools.cloStyle === 'bubble' || Object.values(tools.style || {}).some((x) => x && x.callout === 'bubble') || ((tools.styleKind || {}).closurelabel || {}).callout === 'bubble')
@@ -26860,7 +26864,9 @@
     drawn: () => (drw ? drw.items.map((it) => ({ id: String(it.p.id), poleId: it.p.poleId || '', status: it.p.status || '', rtaOf: it.p.rtaOf != null ? String(it.p.rtaOf) : null, xy: it.xy })) : null), tap: (id) => drwPtTap(id, null),
     /* (beta 7.26, RTA plans editable) the plans' own Drawing edits (the project's own meta), the view in place (its plan), a store as the Drawing sees it now and as the project has it, a pole's proposed pole set */
     ed: () => JSON.parse(JSON.stringify((rhRealOf(S.project) || pmeta()).rtaEd || null)), view: () => (rhV ? rhV.k : null), seen: (k) => JSON.parse(JSON.stringify(pmeta()[k] === undefined ? null : pmeta()[k])),
-    own: (k) => JSON.parse(JSON.stringify((rhRealOf(S.project) || pmeta())[k] === undefined ? null : (rhRealOf(S.project) || pmeta())[k])), poleSet: (id, patch) => rhPoleSet(id, patch), saved: () => JSON.parse(localStorage.getItem('polecam.settings')).meta[S.project] };
+    own: (k) => JSON.parse(JSON.stringify((rhRealOf(S.project) || pmeta())[k] === undefined ? null : (rhRealOf(S.project) || pmeta())[k])),
+    /* (beta 7.27, proposed pole drag) where the Drawing draws a point now (plan metres: drwAt), whether the plan shown is the plan made (not a stand-in after a move) */
+    at: (id) => { const it = drw && drwEdById(id); return it ? drwAt(it).slice() : null; }, made: () => !!(drw && drw.ph && drw.ph.sig && drw.ph.plan && !drw.phBusy), sc: () => (drw && drw.view ? drw.view.sc / (window.devicePixelRatio || 1) : null), poleSet: (id, patch) => rhPoleSet(id, patch), saved: () => JSON.parse(localStorage.getItem('polecam.settings')).meta[S.project] };
   window.__polecam.drwJobCheck = async () => { const C = drwJobC; if (!C || !drw) return null; const q = drwJobQuick(C), J = await planJob(projPoints(), { preview: true }), f = J.jobOf(J.SETS[0]), js = (x) => JSON.stringify({ ...x, date: 0 });
     return { quick: !!q, same: !!q && js(q) === js(f), key: C.key === drwJobKey(C.proj), diff: q ? Object.keys({ ...q, ...f }).filter((k) => JSON.stringify(q[k]) !== JSON.stringify(f[k])) : null }; };
   window.__polecam.drwLift = () => { const P = drw && drw.ph, PL = P && P.plan; if (!PL || !PL.lifted) return {}; return Object.fromEntries([...PL.lifted].map(([i, L]) => [P.mv[i] ? P.mv[i].id : i, { hide: !!(L.xf && L.xf.hide), ghost: !!(L.xf && L.xf.ghost), lines: L.xf && L.xf.lines ? L.xf.lines.slice() : null, off: L.off.slice() }])); };
