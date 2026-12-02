@@ -16275,7 +16275,8 @@
       reviewer): told by the setting itself (data-findoff: PL_OFF), not by the screen: renderDxfTpl sets the screen only when Plan style
       or Export opens, so right after launch the Tutorial's search read the Simple drawing's rows as shown. The screen still tells for a
       row with no data-findoff. */
-  const PL_OFF = { tpl: () => dxfMode() === 'tpl' }; // (data-findoff="tpl": hidden while Kind of drawing is the company plan)
+  const PL_OFF = { tpl: () => dxfMode() === 'tpl', // (data-findoff="tpl": hidden while Kind of drawing is the company plan)
+    rta: () => { try { return !rhCfg(); } catch (e) { return false; } } }; // ((beta 7.28, find the RTA rows) data-findoff="rta": Hard to acquire RTA's rows, hidden while the proposed poles are off)
   const plOff = (e) => { if (e.offIf && PL_OFF[e.offIf]) return PL_OFF[e.offIf](); for (let x = e.el; x && !x.matches('#plCards, #plMore'); x = x.parentElement) if (x.hidden) return true; return false; };
   /** Where a row is, and when it is used if it is hidden now: Plan style › Plan file · only with the Simple drawing (beta 6.7). */
   const plWhere = (r) => (r.off && r.e.why ? `${r.e.where} · ${r.e.why}` : r.e.where);

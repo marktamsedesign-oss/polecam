@@ -532,11 +532,12 @@ test('(c) the rows the other choices hide (the Simple drawing\'s own rows): grou
   const groups = all(STYLE, (n) => !!n.a['data-findneed']), bad = [];
   assert.ok(groups.length >= 1);
   groups.forEach((g) => {
-    const need = byId(STYLE, g.a['data-findneed']), opts = need ? all(need, (n) => n.tag === 'option').map((o) => textOf(o, () => false).trim()) : [];
+    const need = byId(STYLE, g.a['data-findneed']), sel = need ? all(need, (n) => n.tag === 'option').map((o) => textOf(o, () => false).trim()) : [];
+    const opts = sel.length ? sel : need && need.a['data-find'] ? [need.a['data-find']] : []; // ((beta 7.28) a switch: its how names the switch)
     if (!need || !need.a['data-find'] || closest(need, (x) => x === g)) bad.push(`${g.a.id}: data-findneed ${g.a['data-findneed']} is not a labelled row outside it`);
     if (!g.a['data-findwhy'] || !g.a['data-findhow']) bad.push(`${g.a.id}: no data-findwhy or data-findhow`);
     if (!opts.some((o) => o && (g.a['data-findhow'] || '').includes(o))) bad.push(`${g.a.id}: data-findhow names none of ${g.a['data-findneed']}'s choices (${opts.join(', ')})`);
-    if (!all(g, (n) => !!labelOf(n)).length) bad.push(`${g.a.id}: no labelled row in it`);
+    if (!labelOf(g) && !all(g, (n) => !!labelOf(n)).length) bad.push(`${g.a.id}: no labelled row in it`); // ((beta 7.28) or a labelled row itself)
   });
   // the rows renderDxfTpl hides while the company plan is made are all in such a group
   const m = APP.match(/\[([^\]]+)\]\.forEach\(\(k\) => \{ const el = \$\(k\); const row = el && \(el\.closest\('\.opt2'\) \|\| el\.closest\('label'\)\); if \(row\) row\.hidden = tpl; \}\)/);
