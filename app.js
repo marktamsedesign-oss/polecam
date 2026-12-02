@@ -277,7 +277,9 @@
   let S = (() => { try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(`${STORE}.settings`) || '{}')); } catch (e) { return { ...DEF }; } })();
   applyHand();
   let persistWarned = 0, pointsLost = false; // v2.42.4: pointsLost: the records did not load at start
+  let persistHook = null; // ((beta 7.24, Drawing edits shared) drwStamp: each Drawing edit dated as it is kept)
   const persist = () => {
+    if (persistHook) try { persistHook(); } catch (e) { /* (never in the way of keeping the settings) */ }
     try { localStorage.setItem(`${STORE}.settings`, JSON.stringify(S)); } catch (e) { // storage full or blocked (v2.42.4: said, at most once a minute; it was silent)
       if (Date.now() - persistWarned > 60000) { persistWarned = Date.now(); setTimeout(() => { try { LOG.error('persist.fail', errInfo(e)); } catch (x) { /* early */ } toast('The phone did not keep the app\u2019s settings and project details (storage full or blocked): free some space, or the last changes may be lost when the app closes.', 8000); }, 0); }
     }
@@ -2294,7 +2296,7 @@
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
-    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff'].includes(k)) o[k] = m[k]; /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
     return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
   }
   /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
@@ -2340,9 +2342,97 @@
     if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
     return was;
   }
+  /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
+     drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
+     it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
+     as drawing { kind: 'drawing', v: 1, stores, at, gone, lock, roads } (an app before 7.24 reads meta and points only: it ignores it). The edits (DRW_SH):
+     the places (phPin, numPin, lblPin, cabPin, mvPin, poleAt), the styles and sizes (mvStyle, mvKind), the texts (mvText), what is hidden (mvHide), the
+     user's own texts and photos (drwNotes, their pictures in the file), the draw order (mvOrder), the grid kept with them (planGrid), the changes list's
+     notes (mvTurn, mvRec), Automatic On / Off (autoOff), the parts carried once (parts), the riser insets (their places and sizes are mvPin / mvStyle);
+     with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
+     Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
+     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
+  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['mvOrder', 'planGrid', 'autoOff', 'parts'], DRW_SH = [...DRW_MAP, 'drwNotes', ...DRW_ONE];
+  /** A store's items: item → value (a note by its id; a store kept whole: '*'). */
+  const drwItems = (k, v) => { const out = new Map(); if (v == null || v === false) return out; if (k === 'drwNotes') { if (Array.isArray(v)) v.forEach((n) => { if (n && typeof n === 'object' && n.id != null) out.set(String(n.id), n); }); return out; }
+    if (DRW_ONE.includes(k)) { out.set('*', v); return out; } if (typeof v === 'object' && !Array.isArray(v)) for (const [it, x] of Object.entries(v)) out.set(it, x); return out; };
+  const drwRef = new Map(); // (project → each store as last seen: a store changed is a new object, so only those are looked into)
+  /** Each project's Drawing items changed since they were last seen dated now (taken back: in drwGone); at persist, so every way an edit is kept is dated. */
+  function drwStamp() {
+    if (!S.meta || typeof S.meta !== 'object') return; let now = null;
+    for (const proj of Object.keys(S.meta)) {
+      const m = S.meta[proj]; if (!m || typeof m !== 'object' || (planB && planB.proj === proj)) continue; // (plan (b) in place: looked at when it is back)
+      const R = drwRef.get(proj); if (!R) { drwRef.set(proj, Object.fromEntries(DRW_SH.map((k) => [k, m[k]]))); continue; } // (first seen: as it was kept)
+      let A = null, G = null;
+      for (const k of DRW_SH) {
+        const v = m[k]; if (R[k] === v) continue; const a = drwItems(k, R[k]), b = drwItems(k, v); R[k] = v; const js = (x) => JSON.stringify(x);
+        for (const [it, x] of b) { if (a.has(it) && js(a.get(it)) === js(x)) continue; now = now || new Date().toISOString(); A = A || { ...(m.drwAt || {}) }; A[k] = { ...(A[k] || {}), [it]: now };
+          if (m.drwGone && m.drwGone[k] && it in m.drwGone[k]) { G = G || { ...m.drwGone }; G[k] = { ...(G[k] || {}) }; delete G[k][it]; if (!Object.keys(G[k]).length) delete G[k]; } }
+        for (const it of a.keys()) { if (b.has(it)) continue; now = now || new Date().toISOString(); G = G || { ...(m.drwGone || {}) }; G[k] = { ...(G[k] || {}), [it]: now };
+          if (m.drwAt && m.drwAt[k] && it in m.drwAt[k]) { A = A || { ...m.drwAt }; A[k] = { ...(A[k] || {}) }; delete A[k][it]; if (!Object.keys(A[k]).length) delete A[k]; } }
+      }
+      if (A) m.drwAt = A; if (G) m.drwGone = G; // (in place: the stores themselves are not changed)
+    }
+  }
+  persistHook = drwStamp; drwStamp(); // (every project as it is at start: seen)
+  /** The stores as they are now taken as seen (what a merge wrote keeps the dates it came with). */
+  const drwRefSync = (proj) => { const m = pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_SH.map((k) => [k, m[k]]))); };
+  /** A project's Drawing edits to send (U: a share's update; only the changes: the items dated after U.since, the places kept when newer, no roads), or
+   *  null when it has none. */
+  async function drwPack(name, U) {
+    drwStamp(); const m = pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}; let n = 0;
+    for (const k of DRW_SH) {
+      for (const [it, x] of drwItems(k, m[k])) { const t = String((A[k] || {})[it] || ''); if (since && !(t > since)) continue; n++;
+        if (k === 'drwNotes') (stores[k] = stores[k] || []).push(x); else if (DRW_ONE.includes(k)) stores[k] = x; else (stores[k] = stores[k] || {})[it] = x; if (t) (at[k] = at[k] || {})[it] = t; }
+      for (const [it, t] of Object.entries(G[k] || {})) { if (since && !(String(t) > since)) continue; (gone[k] = gone[k] || {})[it] = String(t); n++; }
+    }
+    let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
+    let roads = null; if (!since && m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null); if (K && K.parts.length) roads = { parts: K.parts }; }
+    return n || lock || roads ? { kind: 'drawing', v: 1, full: !since, stores, at, gone, ...(lock ? { lock } : {}), ...(roads ? { roads } : {}) } : null;
+  }
+  /** How many of a project's Drawing items were changed or taken back after since (Share's only the changes says so). */
+  const drwSince = (name, since) => { drwStamp(); const m = pmeta(name); return [m.drwAt, m.drwGone].reduce((t, X) => t + Object.values(X || {}).reduce((u, o) => u + Object.values(o || {}).filter((v) => String(v) > since).length, 0), 0); };
+  /** The pictures of the notes in a Drawing pack (their photo ids). */
+  const drwCount = (D) => (D && D.kind === 'drawing' ? Object.entries(D.stores || {}).reduce((t, [k, v]) => t + (DRW_ONE.includes(k) ? 1 : Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0), 0) + Object.values(D.gone || {}).reduce((t, v) => t + Object.keys(v || {}).length, 0) : 0); // (the items it carries)
+  const drwPackPids = (D) => (D && D.stores && Array.isArray(D.stores.drwNotes) ? D.stores.drwNotes.map((n) => n && n.photo && n.photo.pid).filter(Boolean) : []);
+  /** A Drawing pack (D, from a share, the mailbox or a backup) merged into a project here, item by item: the newer wins (an item with no date is older than
+   *  any dated one; the same date: this phone's stays), a deletion as one, what D has no word of stays. Its notes' pictures from the file (z, pre); the
+   *  places kept when this phone has none or older ones; the roads kept added to this phone's. Returns what it did. */
+  async function drwMerge(z, pre, proj, D, fresh) {
+    if (!D || D.kind !== 'drawing' || !S.meta || !S.meta[proj]) return null;
+    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0 };
+    if (fresh && m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
+    for (const k of DRW_SH) {
+      const mine = drwItems(k, m[k]), theirs = drwItems(k, ST[k]), ids = new Set([...theirs.keys(), ...Object.keys(TG[k] || {})]); if (!ids.size) continue;
+      const ma = { ...(A[k] || {}) }, mg = { ...(G[k] || {}) }, val = new Map(mine);
+      for (const it of ids) {
+        const tA = theirs.has(it) ? String((TA[k] || {})[it] || '') : null, tG = TG[k] && it in TG[k] ? String(TG[k][it]) : null, tDel = tA == null || (tG != null && tG > tA), tT = tDel ? tG : tA;
+        const mT = mine.has(it) ? String(ma[it] || '') : it in mg ? String(mg[it]) : null;
+        if (mT != null && !(tT > mT)) { out.kept++; continue; }
+        if (tDel) { if (val.delete(it)) out.gone++; mg[it] = tT; delete ma[it]; continue; }
+        val.set(it, theirs.get(it)); out.took++; if (tT) ma[it] = tT; else delete ma[it]; delete mg[it];
+        if (k === 'drwNotes') { const pid = theirs.get(it).photo && theirs.get(it).photo.pid; if (pid) pids.push(pid); }
+      }
+      if (k === 'drwNotes') { const L = [...mine.keys()].filter((it) => val.has(it)).map((it) => val.get(it)).concat([...val.keys()].filter((it) => !mine.has(it)).map((it) => val.get(it))); if (L.length) m[k] = L; else delete m[k]; }
+      else if (DRW_ONE.includes(k)) { if (val.has('*')) m[k] = val.get('*'); else delete m[k]; }
+      else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
+      if (Object.keys(ma).length) A[k] = ma; else delete A[k]; if (Object.keys(mg).length) G[k] = mg; else delete G[k];
+    }
+    if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
+    for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
+    const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
+    if (TL) { const P = m.plLock, mine = P && P.id ? await planLockOf(proj).catch(() => null) : null;
+      if (!mine || String(TL.at || '') > String(P.at || '')) { const id = uid(), old = P && P.id; lkMem.set(id, TL.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TL.lock });
+        if (old) { lkMem.delete(old); await dbDel('packs', LK_PRE + old).catch(() => {}); } m.plLock = { id, at: String(TL.at || new Date().toISOString()), n: Object.keys(TL.lock.at).length }; out.lock = true; } }
+    S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
+    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { await rkPut(proj, { ...part, nb: part.nb || part.bb, pois: part.pois || [] }).catch(() => null); out.roads = true; }
+    drwPhMem.delete(proj); // (the preview kept for it: made again with them)
+    LOG.info('drw.share.merge', { ...out, fresh: !!fresh, pics: pids.length });
+    return out;
+  }
   /** At an edit on the Drawing: the places of the plan shown kept, when the project has none yet (none shown: from the next one, wait). */
   function drwLockTake() {
-    if (!drw) return; const proj = drw.project, P = pmeta(proj).plLock; if (P && (P.id || P.wait)) return;
+    if (!drw) return; const proj = drw.project, P = pmeta(proj).plLock; if (P && (P.wait || (P.id && planLockNow(proj) !== null))) return; // ((beta 7.24, Drawing edits shared) a pointer with no places on this phone (a backup of 7.21 to 7.23 restored): kept again)
     const L = drw.ph && drw.ph.lock && drw.ph.row === rowIdx() ? drw.ph.lock : null;
     if (L) planLockPut(proj, L, 'first edit'); else { S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), plLock: { wait: true, at: new Date().toISOString() } }; persist(); }
   }
@@ -13562,16 +13652,16 @@
     const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since) : all;
     const gone = since ? Object.values(m.gone || {}).filter((t) => t > since).length : 0;
     const route = !!(since && ((m.linksAt && m.linksAt > since) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable drawn, changed or deleted since: the route goes)
-    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size;
+    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size, nDrw = since ? drwSince(name, since) : 0; // ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
     const n = (sh.n || 0) + 1, u = S.user || {}, sender = String(u.email || u.mobile || u.name || '').trim().toLowerCase();
     const whole = `The whole project: ${pl(all.length, 'record')} · ${pl(projPhotos(name), 'photo')}. For a new phone, your admin, a backup, or a team leader who missed an update.`;
     const next = 'Next: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA: the newer record wins and deletions carry over.';
     const Wh = { label: 'The whole project', value: 'full' }, X = { label: 'Cancel', value: '' };
     let text, btns;
     if (!since) { text = `The first share of this project is the whole project: after that, Share offers only the changes.\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since))) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
+    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
     else {
-      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
+      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
       text = `Only the changes · for your team leader: ${what}, since your last share (update ${sh.n}, ${fmtTime(since)}). This is update ${n}.\n\n${whole}`;
       btns = [{ label: 'Only the changes · for your team leader', value: 'delta', primary: true }, Wh, X];
     }
@@ -13581,7 +13671,7 @@
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -13731,8 +13821,9 @@
       k++;
       const pts = (U && U.pts ? U.pts.slice() : points.filter((p) => p.project === name)).sort((a, b) => (a.created < b.created ? -1 : 1));
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
-      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}) }, null, 1) });
-      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
+      const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
+      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
+      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D)))) { // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
         const ph = await dbGet('photos', pid).catch(() => null);
@@ -13794,7 +13885,7 @@
     const newer = meta.points.filter((p) => loc.has(p.id) && String(loc.get(p.id).updated || '') > String(p.updated || '')).length, nNew = meta.points.filter((p) => !loc.has(p.id)).length - delHere;
     const G = (meta.meta && meta.meta.gone) || {}, del = Object.entries(G).filter(([id, t]) => loc.has(id) && String(loc.get(id).updated || '') <= String(t)).length;
     const route = !!(meta.meta && meta.meta.links && meta.meta.linksAt), nph = new Set(meta.points.flatMap(allPids)).size, chg = meta.points.length - nNew - newer - delHere; // (beta 3.3: the route in the file: merged per sender)
-    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details'].filter(Boolean).join(' · ') || 'Nothing new for this phone';
+    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details', drwCount(meta.drawing) && `the Drawing (${pl(drwCount(meta.drawing), 'edit')})`].filter(Boolean).join(' · ') || 'Nothing new for this phone'; // ((beta 7.24, Drawing edits shared) its Drawing's edits)
     const miss = !U.full && here && U.n > last + 1 ? U.n - last - 1 : 0;
     const warn = [
       !U.full && !here && `“${proj}” is not on this phone and this file has only its changes: ask ${first} to share The whole project.`,
@@ -13814,7 +13905,7 @@
     const R2 = o.result || {};
     LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
     await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.drw && `${pl(R2.drw, 'Drawing edit')}`].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
     toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
     if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
   }
@@ -18038,7 +18129,8 @@
   async function projectFiles(name, prefix) {
     const pre = prefix || '', pts = points.filter((p) => p.project === name).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
-    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts }, null, 1) }];
+    const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
+    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
     const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean)))]; // (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
@@ -18224,9 +18316,10 @@
       }
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
+      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
@@ -23379,7 +23472,7 @@
     const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since && !echo(p)) : all;
     const gone = since ? Object.entries(m.gone || {}).filter(([id, t]) => t > since && !(E && E.g && E.g[id] === t)).length : 0;
     const route = !!(since && ((m.linksAt && m.linksAt > since && !(E && E.l && E.l === m.linksAt)) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable changed since: the route goes, as Share's)
-    return { all, ch, gone, route, nNew, nph: new Set(ch.flatMap(allPids)).size, cef: since && cefHooks.changed ? cefHooks.changed(name, since) : 0, spl: since && splHooks.changed ? splHooks.changed(name, since) : 0 }; // (v2.44: + the CEF plans saved since; beta 4.6: the splicing details)
+    return { all, ch, gone, route, nNew, nph: new Set(ch.flatMap(allPids)).size, cef: since && cefHooks.changed ? cefHooks.changed(name, since) : 0, spl: since && splHooks.changed ? splHooks.changed(name, since) : 0, drw: since ? drwSince(name, since) : 0 }; // (v2.44: + the CEF plans saved since; beta 4.6: the splicing details) ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
   }
   async function mbxBytes(name, U, ref, say) { const blob = await bundleZip([name], { update: U, ref, say }); return new Uint8Array(await blob.arrayBuffer()); }
   /** The coordinator sends the project to each field partner. To one who has not got it (or missed a send): the whole project
@@ -23494,13 +23587,13 @@
     }
     const wb = $('mbxWhat'); wb.innerHTML = '';
     const opt = (v, title, sub, dis) => { const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'mbxWhat'; r.value = v; r.checked = s.what === v; r.disabled = !!dis; r.addEventListener('change', () => { s.what = v; renderMbxSend(); }); const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.className = 's'; sp.textContent = sub; d.append(b, sp); l.append(r, d); wb.appendChild(l); };
-    const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · ');
+    const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.drw && `the Drawing (${pl2(c.drw, 'edit')})`, c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · '); // ((beta 7.24, Drawing edits shared))
     let info = '', whatOn = false;
     if (s.mode === 'fp' && s.to.size) {
       whatOn = true;
       const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to);
       const nAns = fxAnswers(name).length; // beta 3: fix answers count as changes
-      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || nAns);
+      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || nAns);
       if (!s.what) s.what = canDelta ? 'delta' : 'full';
       if (W.since) opt('delta', 'Only the changes', canDelta ? `${[changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ')} · since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})` : `Nothing changed since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})`, !canDelta);
       opt('full', 'The whole project', `${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}`);
@@ -23511,7 +23604,7 @@
       if (has.length) { // beta 2.1: to partners who have it, only the changes by default
         whatOn = true;
         const since = has.map((e) => mbxWhatFor(name, e).since).sort()[0], c = mbxChanges(name, since, has.length === 1 ? has[0] : ''), ref = refInfo(name), refNew = !!(ref && ref.at && ref.at > since);
-        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || refNew);
+        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || refNew);
         if (!s.what) s.what = canDelta ? 'delta' : 'full';
         opt('delta', 'Only the changes', canDelta ? `${[changesText(c), refNew && 'the new KMZ reference'].filter(Boolean).join(' · ')} · since your last send (${fmtTime(since)})` : `Nothing changed since your last send (${fmtTime(since)})`, !canDelta);
         opt('full', 'The whole project', `${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}`);
@@ -23668,7 +23761,7 @@
   function mbxFpHas(name) {
     const T = tmTeam(name) || {}, to = (T.to && T.to[0]) || T.by; if (!to) return null;
     const W = mbxWhatFor(name, to), c = W.since ? W.c : mbxChanges(name, T.got || '', to), ans = fxAnswers(name).length;
-    return c.ch.length || c.gone || c.route || c.cef || c.spl || ans ? { to, recs: c.ch.length, ans } : null;
+    return c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || ans ? { to, recs: c.ch.length, ans } : null;
   }
   /** beta 3.4: Sync sends a field partner's work: for each of his team projects (not accepted, or opened again for fixes), only the
       changes since his last send, with his fix answers. Returns { n, said: [...], err }. */
@@ -26510,6 +26603,11 @@
   window.__polecam.drwLift = () => { const P = drw && drw.ph, PL = P && P.plan; if (!PL || !PL.lifted) return {}; return Object.fromEntries([...PL.lifted].map(([i, L]) => [P.mv[i] ? P.mv[i].id : i, { hide: !!(L.xf && L.xf.hide), ghost: !!(L.xf && L.xf.ghost), lines: L.xf && L.xf.lines ? L.xf.lines.slice() : null, off: L.off.slice() }])); };
   window.__polecam.drwCands = (x, y, mouse) => (drw ? drwCands({ clientX: x, clientY: y, pointerType: mouse ? 'mouse' : 'touch' }).map((c) => ({ ...c })) : null); // ((beta 7.11, Drawing tools) tests: what a tap there goes through)
   window.__polecam.shareMeta = (n) => JSON.parse(JSON.stringify(shareMeta(n || S.project))); // ((beta 7.11, Drawing tools) tests: what a project shares with the team)
+  /** ((beta 7.24, Drawing edits shared)) tests: a project's share file (U: an update { n, full, since, sender, pts }) or backup as base64, its Drawing pack, its dates. */
+  const b64Of = async (blob) => { const u = new Uint8Array(await blob.arrayBuffer()); let x = ''; for (let i = 0; i < u.length; i += 32768) x += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(x); };
+  window.__polecam.drwShare = { zip: async (n, U) => { try { return await b64Of(await bundleZip([n || S.project], U ? { update: U } : undefined)); } finally { busy(false); } },
+    backup: async (n) => { try { return await b64Of(await projectZip(n || S.project)); } finally { busy(false); } },
+    pack: async (n, U) => JSON.parse(JSON.stringify(await drwPack(n || S.project, U || null))), dates: (n) => { drwStamp(); const m = pmeta(n || S.project); return JSON.parse(JSON.stringify({ at: m.drwAt || {}, gone: m.drwGone || {} })); } };
   window.__polecam.drwLL = (lat, lon) => { if (!drw || !drw.view) return null; const p = RT_DRW.pt([lat, lon]), r = $('drawCanvas').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; };
   window.__polecam.drwLook = (lat, lon, mpp, ox, oy) => { if (!drw || !drw.view) return; const d = window.devicePixelRatio || 1, cv = $('drawCanvas'), u = C.utmForward(lat, lon, drw.zone, lat < 0), sc = d / mpp; drw.view = { ...drw.view, sc, cx: u.E - ((ox == null ? cv.width / 2 / d : ox) * d - cv.width / 2) / sc, cy: u.N + ((oy == null ? cv.height / 2 / d : oy) * d - cv.height / 2) / sc }; drawDrawing(); };
   window.__polecam.drwPt = (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(drwAt(it)), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; }; // ((beta 7.9, Drawing preview) where the Drawing shows it: where the plan draws it, while the plan is shown)
