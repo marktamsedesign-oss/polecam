@@ -163,7 +163,6 @@
     { k: 'tpl', n: 'Client templates', d: 'a client\u2019s own plan template', on: false, c: 'T', gone: true }, // ((stage 11, templates) no longer a choice: the admin makes and publishes the templates; kept so the list and the sheet's column read as before, not shown)
     { k: 'admin', n: 'Team admin', d: 'invite coworkers; the company list\u2019s Administration (with the admin PIN)', on: false, c: 'A' }];
   const PERM_SET = PERM_F.filter((f) => !f.always); // (the features the admin sets)
-  const GSI_RE = /^[A-Za-z0-9._-]{6,120}\.apps\.googleusercontent\.com$/; // (beta 7.24, team setup) a Google sign-in OAuth Client ID (the online sheet's, v2.43.8)
   /** A user's entry in the list ("PxK|DEMO CONTRACTOR": Plan drawing allowed, Other exports blocked, KMZ export allowed; their company):
       { f: { plan: true, exp: false, kmz: true }, c }. Anything else: nothing set. */
   function permDecode(v) {
@@ -19610,7 +19609,7 @@
   }
   /** (beta 7.24, team setup) Your details with a Coordinator link: the joiner chooses Coordinator or Field partner (the owner: "a link from
       coordinator can select either coordinator or field partner while link for field partner only automatically select field partner");
-      a Field partner link says so. The role is set when the email is confirmed in Settings → Team (Sign in with Google, or the code). */
+      a Field partner link says so. The role is set when the email is confirmed in Settings → Team (the emailed code). */
   function renderJoinRole() {
     const J = S.joinRole, box = $('pfRoleBox'); if (!box) return;
     box.hidden = !J; if (!J) return;
@@ -19647,19 +19646,6 @@
     const src = S.team && S.team.src, e = String(email || '').trim().toLowerCase(), own = pol().owner, err = (t) => { $('pfErr').textContent = t; $('pfErr').hidden = false; return false; };
     if (!src || !src.url || !navigator.onLine) return false;
     const post = (body) => cloudRequest(src, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, key: src.key || '', ckey: S.companyKey || '', v: APP_VER }) });
-    if (gsiClient()) { // (beta 7.24, team setup) Sign in with Google instead of the emailed code (the owner: "allow the app to verify the email without the code being sent")
-      const how = await ask(`Confirm ${e}`, `${own} users confirm their email once. Sign in with your Google account (no code is emailed), or get a 6-digit code by email.`, [{ label: 'Cancel', value: false }, { label: 'Email me a code', value: 'code' }, { label: 'Sign in with Google', value: 'g', primary: true }]);
-      if (!how) return err(`Not verified: ${own} needs your email confirmed. Tap Save to try again.`);
-      if (how === 'g') {
-        let j; try { j = await gsiSignIn(e, 'admin'); } catch (x) { return err(`Not confirmed with Google: ${x.message || x}.`); }
-        if (!j) return err(`Not verified: ${own} needs your email confirmed. Tap Save to try again.`);
-        if (j.email !== e) return err(`You signed in with Google as ${j.email}, not ${e}. Sign in with the Google account of ${e}, or type ${j.email} as your email above.`);
-        if (!j.admin || !j.admin.token || !j.admin.user) return err(`${e} is not on the Admin users tab of the online sheet. Ask your admin to add a row for you (email, name, job), then tap Save again. Contractors choose their own company.`);
-        S.adminMe = { e, tok: String(j.admin.token).slice(0, 120), src: src.url, at: new Date().toISOString(), ...adminRow(j.admin.user), via: 'google' }; persist();
-        LOG.info('admin.email.ok', { jobs: S.adminMe.jobs.length, via: 'google' }); toast(`Email verified with Google: you are a ${own} user${S.adminMe.jobs.length ? ` (${S.adminMe.jobs.map((k) => JOB_NAME[k]).join(', ')})` : ''}`, 4000);
-        return true;
-      }
-    }
     err('Asking the online sheet for a code…'); $('pfSave').disabled = true;
     let j; try { j = await post({ action: 'adminCode', email: e }); } catch (x) { return err(`The online sheet did not answer (${x.message || x}). Try again with internet.`); } finally { $('pfSave').disabled = false; }
     if (j && (j.error === 'action' || j.error === 'key')) return err(`The online sheet cannot send codes (its script is older than v2.42.18, or its read key changed): ask your admin to update it, or to add ${e} to the company list.`);
@@ -20773,7 +20759,6 @@
       ...(/^[A-Za-z0-9_-]{20,80}$/.test(String(j.cefSeed || '')) ? { cefSeed: String(j.cefSeed) } : {}), // ((templates, company CEF template) the CEF template's id, sheet script v2.43.6)
       ...(typeof j.siteRequired === 'boolean' ? { siteRequired: j.siteRequired } : {}), // v2.42.18: the sheet's Settings → Site required
       ...(typeof j.teamOn === 'boolean' ? { teamOn: j.teamOn } : {}), // v2.43 beta 3.2 (QA-17): Team for this company (sheet → CompanyKeys → Team)
-      ...(GSI_RE.test(String(j.gcid || '')) ? { gcid: String(j.gcid) } : {}), // (beta 7.24, team setup) the sheet's Google sign-in Client ID (sheet v2.43.8)
       ...(j.perm && typeof j.perm === 'object' && (typeof j.perm.on === 'boolean' || j.perm.on === null) ? { perm: { on: j.perm.on, row: permRowClean(j.perm.row), ...(j.perm.at ? { at: s100(j.perm.at, 30) } : {}) } } : {}), // (beta 7.16, Permissions) this user's row of User permissions (sheet v2.43.5; on null: its switch blank)
       ...(Array.isArray(j.perms) ? { perms: j.perms.filter((r) => r && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(r.e || '')) && String(r.e).length <= 120).slice(0, 2000) // (beta 7.16, Permissions) the whole tab, to the admin phone
         .map((r) => ({ e: String(r.e).trim().toLowerCase(), c: s100(r.c), f: permRowClean(r.f) || {}, at: s100(r.at, 30), n: s100(r.n, 120), ...(r.b ? { b: s100(r.b, 120) } : {}) })) } : {}), // ((beta 7.24, team setup) b: who set it, admin or a coordinator)
@@ -20801,7 +20786,6 @@
       if (isAdmin() && S.onlineAdminKey) u.searchParams.set('akey', S.onlineAdminKey);
       if (S.user && S.user.email) u.searchParams.set('email', S.user.email); // v2.42.6: the user's credits (the sheet's Credits tab)
       u.searchParams.set('pv', '1'); // (beta 7.16, Permissions) this G-eSAA knows User permissions: the sheet (v2.43.5) sends this user's row (the admin phone: the whole tab)
-      u.searchParams.set('gs', '1'); // (beta 7.24, team setup) this G-eSAA signs in with Google: the sheet (v2.43.8) sends its Client ID when one is set
       if (S.adminMe && S.adminMe.tok && S.adminMe.src === src.url) { u.searchParams.set('aem', S.adminMe.e); u.searchParams.set('atok', S.adminMe.tok); } // v2.42.18: the verified admin user: its row only
       if (S.cloud && S.cloud.src === src.url && S.cloud.coopsH && S.cloud.coops) u.searchParams.set('ch', S.cloud.coopsH); // beta 3.8: the coops list this phone has (sent again only when it changed)
       u.searchParams.set('area', '1'); // v2.27: with no region or territory ticked, the sheet (v2.27 script) sends no site
@@ -21772,7 +21756,6 @@
     renderAdmSheet();
     $('admUrl').value = (admDraft.src && admDraft.src.url) || ''; $('admReadKey').value = (admDraft.src && admDraft.src.key) || '';
     $('admWriteKey').value = S.onlineAdminKey || ''; $('admTestOut').textContent = '';
-    $('admGsi').value = (S.cloud && S.cloud.gcid) || ''; $('admGsiOut').textContent = ''; // (beta 7.24, team setup)
     $('admName').value = admDraft.name; $('admCoInfo').textContent = admDraft.co.length ? `${admDraft.co.length} companies on the saved list. Tap Refresh from the sheet to update them.` : '';
     if ($('admUrl').value.trim() && $('admReadKey').value.trim()) admReadCompanies(true); // the sheet's current companies
     // form wording
@@ -22907,76 +22890,12 @@
     }
     return j;
   }
-  /* ================= (beta 7.24, team setup) Sign in with Google, the links' roles, the coordinator's features =================
-     The owner: "can you make team mailbox setup more simple?": "allow the app to verify the email without the code being sent", "the app can
-     generate a link for field partner different from the coordinator ... First company user will be the company Coordinator", and "allow
-     coordinator to act as the admin of their team, giving them access/permission to features as deem needed". The online sheet (script
-     v2.43.8) does the checks; with no Google sign-in Client ID in it (Settings → Google sign-in Client ID), the emailed code as before.
-     Sign in with Google: Google does not allow signing in inside an app's WebView, so the app opens the sign-in page of its website
-     (vendor/signin/signin.html) in the phone's own browser with a one-time nonce; the page sends Google's ID token and the nonce to the online
-     sheet, which checks the token with Google and keeps nonce → email for 10 minutes; the app asks the sheet with its nonce (every 3 s, and at
-     once when it comes back to the front) and is confirmed: the team's email (Settings → Team), or an admin company user (Your details). */
-  let tmCodeAlt = false; // (the emailed code asked for instead of Google: "Email me a code instead")
-  /** The online sheet's Client ID, as this phone last read its sheet ('' = none: the emailed code). */
-  const gsiClient = () => { const c = S.cloud && S.cloud.src === sheetUrl() ? String(S.cloud.gcid || '') : ''; return GSI_RE.test(c) ? c : ''; };
-  /** The sign-in page: on the website its own copy (beside this page, so the beta website opens the beta's); in the APK its website's
-      (G-eSAA Beta: the beta website's, …/beta/). */
-  const signinPage = () => {
-    if (!NATIVE && /^https?:$/.test(location.protocol)) return new URL('vendor/signin/signin.html', location.href).href;
-    let b = webBase(); if (!b) return '';
-    if (!/\/$/.test(b)) b += '/';
-    if (BETA && !/\/beta\/$/.test(b)) b += 'beta/';
-    return `${b}vendor/signin/signin.html`;
-  };
-  const gsiNonce = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return b64u.enc(a); }; // (32 characters, used once)
-  const GSI_WHY = { key: 'the online sheet did not accept this phone (its script is older than v2.43.8, or its key changed): ask your admin', action: 'the online sheet has an older script (it needs v2.43.8)',
-    nonce: 'start again', expired: 'it took more than 10 minutes: start again', busy: 'the online sheet is busy: try again' };
-  /** Opens the sign-in page in the phone's browser and waits for Google's answer through the online sheet (gcheck). body: what else the
-      sheet gets (the link's role, the name). Resolves with the sheet's answer ({ email, tok, admin, me }), or null when the user cancels. */
-  async function gsiSignIn(email, why, body) {
-    const url = sheetUrl(), cid = gsiClient(), page = signinPage(), dep = depOf(url);
-    if (!url || !cid) throw new Error('Sign in with Google is not set up in your company’s online sheet');
-    if (!page || !dep) throw new Error('this app does not know its website, or the online sheet’s address is not a Google one: use the emailed code');
-    if (navigator.onLine === false) throw new Error('no internet: try again with signal');
-    const nonce = gsiNonce(), until = Date.now() + 10 * 60000;
-    const link = `${page}#n=${nonce}&s=${dep}&c=${encodeURIComponent(cid)}&e=${encodeURIComponent(email || '')}&a=${encodeURIComponent(APP_NAME)}`;
-    S.gsign = { src: url, why, at: new Date().toISOString() }; persist(); LOG.info('gsi.open', { why });
-    let got = null, err = '', live = true, asking = false;
-    const close = () => { const b = $('askBox').querySelector('.row button'); if (b && !$('askBox').hidden) b.click(); }; // (the waiting question: its first button)
-    const check = async () => {
-      if (!live || got || err || asking) return;
-      if (Date.now() > until) { err = 'expired'; close(); return; }
-      asking = true;
-      try {
-        const j = await cloudRequest({ url }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'gcheck', nonce, key: (S.team && S.team.src && S.team.src.key) || '', ckey: S.companyKey || '', email: email || '', tv: 3, v: APP_VER, ...(body || {}) }) });
-        if (j && j.ok && j.email) { got = j; close(); } else if (j && j.error && j.error !== 'wait') { err = j.error; close(); }
-      } catch (e) { /* no answer this time: the next one */ } finally { asking = false; }
-    };
-    const timer = setInterval(check, 3000), vis = () => { if (document.visibilityState === 'visible') check(); };
-    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', vis);
-    try {
-      openExternal(link);
-      for (;;) {
-        if (got || err) break;
-        const v = await ask('Waiting for Google', `Sign in with Google in the browser that opened${email ? ` (the account of ${email})` : ''}, then come back here: G-eSAA finishes by itself.`,
-          [{ label: 'Cancel', value: false }, { label: 'Open it again', value: 'again', primary: true }]);
-        if (got || err || v !== 'again') break;
-        openExternal(link);
-      }
-    } finally { live = false; clearInterval(timer); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', vis); S.gsign = null; persist(); }
-    if (got) { LOG.info('gsi.ok', { why, same: !email || got.email === String(email).toLowerCase(), tok: !!got.tok, admin: !!got.admin, role: (got.me && got.me.role) || '' }); return got; }
-    if (err) { LOG.warn('gsi.fail', { why, err: String(err).slice(0, 40) }); throw new Error(GSI_WHY[err] || err); }
-    LOG.info('gsi.cancel', { why }); return null;
-  }
-  /** Google confirmed another email than the one in Your details: the user chooses (projects are sent to the confirmed email). */
-  async function gsiEmail(e) {
-    const mine = tmEmail(); if (!mine || e === mine) return true;
-    if (!(await ask(`Use ${e}?`, `You signed in with Google as ${e}; your details have ${mine}. Projects for you are sent to the confirmed email, and it becomes the email in your details.`,
-      [{ label: 'Cancel', value: false }, { label: `Use ${e}`, value: true, primary: true }]))) return false;
-    S.user = { ...S.user, email: e }; persist(); LOG.info('gsi.email.changed', {});
-    return true;
-  }
+  /* ================= (beta 7.24, team setup) the links' roles, the coordinator's features =================
+     The owner: "can you make team mailbox setup more simple?": "the app can generate a link for field partner different from the coordinator
+     ... First company user will be the company Coordinator", and "allow coordinator to act as the admin of their team, giving them
+     access/permission to features as deem needed". The online sheet (script v2.43.8) does the checks. The email is confirmed with the emailed
+     code, as before (stage 18: Sign in with Google taken out again; the owner: "revert back to use code.. the googlesheet owner does not allow
+     console.cloud.google.com option"). */
   /** What the confirmation sends: the name and regions (the first user's row), and the link's role when this phone joined with one. */
   const joinBody = () => { const J = S.joinRole, b = { name: (S.user && S.user.name) || '', regions: myRegions().join(',') }; return J && J.code ? { ...b, inv: J.code, role: J.role === 'fp' ? 'Field Partner' : J.pick || 'Coordinator' } : b; };
   const joinRoleNote = () => { const J = S.joinRole; return !J ? '' : J.role === 'fp' ? ` You join as a field partner${J.tc ? ` in ${J.tcName || J.tc}’s team` : ''}.` : ` You join as ${J.pick === 'Field Partner' ? 'a field partner' : 'a coordinator'} (your coordinator link).`; };
@@ -22987,15 +22906,6 @@
     if (me && me.role === 'Coordinator' && !me.ask) setTimeout(() => toast('You are a coordinator of your company.', 4500), 700);
     else if (me && me.role === 'Field Partner') setTimeout(() => toast('You are a field partner.', 3500), 700);
   }
-  $('tmGoogle').addEventListener('click', () => guard(async () => {
-    const j = await gsiSignIn(tmEmail(), 'team', joinBody()); if (!j) return;
-    if (!(await gsiEmail(j.email))) return;
-    if (!j.tok) throw new Error('the online sheet confirmed your email but not for a team (is Team switched on for your company?)');
-    S.teamMe = { e: j.email, tok: j.tok, src: sheetUrl(), at: new Date().toISOString(), via: 'google' }; tmCodeSent = false; tmCodeAlt = false; joinDone(j); persist();
-    toast(`Email confirmed with Google: ${j.email}`, 3500);
-    await tmDo('Reading your team…', async () => {});
-  }, 'Not confirmed'));
-  $('tmUseCode').addEventListener('click', () => { tmCodeAlt = true; renderTeam(); }); // (beta 7.24, team setup) no Google account: the emailed code
   /** Settings → Team, a coordinator: their company's users, a chip per feature (dark green: allowed), within what the admin allows the
       company (Administration → Team coordinators); a row the admin set is shown, not changed. Written to the online sheet at once (its User
       permissions tab, Set by: this coordinator); each phone follows at its next sync. */
@@ -23066,12 +22976,9 @@
     renderTeamRow();
     const t = tmSnap(), em = tmEmail(), ver = tmVerified(), role = tmRole();
     $('tmMailState').textContent = !em ? 'No email in Your details yet' : ver ? `Confirmed: ${em}` : em;
-    const gsi = !!gsiClient(); // (beta 7.24, team setup) the sheet has a Google sign-in Client ID: Sign in with Google; the emailed code on request
-    $('tmGsiRow').hidden = ver || !em || !gsi; $('tmUseCode').hidden = tmCodeAlt || tmCodeSent;
-    $('tmCodeRow').hidden = ver || !em || (gsi && !tmCodeAlt && !tmCodeSent); $('tmVerifyRow').hidden = ver || !em || !tmCodeSent;
+    $('tmCodeRow').hidden = ver || !em; $('tmVerifyRow').hidden = ver || !em || !tmCodeSent;
     $('tmSend').textContent = tmCodeSent ? 'Send a new code' : 'Send me a code';
-    $('tmMailInfo').textContent = ver ? `Projects for you are sent to this email.${S.teamMe && S.teamMe.via === 'google' ? ' Confirmed with Google.' : ''}` : !em ? 'Add your email in Your details first (Settings → your name).'
-      : gsi && !tmCodeAlt && !tmCodeSent ? `Projects are sent to this email, so it is confirmed once: sign in with your Google account (no code is emailed). Google opens in your phone’s browser; then come back here.${joinRoleNote()}` : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.` : 'Projects are sent to this email, so it is confirmed once with a code.';
+    $('tmMailInfo').textContent = ver ? 'Projects for you are sent to this email.' : !em ? 'Add your email in Your details first (Settings → your name).' : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.${joinRoleNote()}` : `Projects are sent to this email, so it is confirmed once with a code.${joinRoleNote()}`; // ((beta 7.24, team setup) + the link's role)
     const ask = (t && t.me && t.me.ask) || ''; // beta 3.3 (QA-08): Coordinator asked for (waiting for approval) or declined
     $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; });
     $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
@@ -23164,7 +23071,7 @@
   async function admTeamCall(body) {
     if (!sheetUrl() || !S.onlineAdminKey) throw new Error('set the online sheet and its Admin key first (above)');
     let j; try { j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: S.onlineAdminKey, ...body }) }); } catch (e) { throw new Error(`the online sheet did not answer (${e.message || e})`); }
-    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap|setGsi)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
+    if (!j || !j.ok) throw new Error(j && j.error === 'key' ? 'the online sheet did not accept the Admin key' : j && j.error === 'action' ? `the online sheet’s script is older than ${/^(teamCoordReplace|teamCap)$/.test(body.action) ? 'v2.43.8' : 'v2.43.2'}: update it` : (j && j.error) || 'no answer');
     return j;
   }
   function renderAdmCoords() {
@@ -23214,15 +23121,6 @@
       renderAdmCos(); LOG.info('team.admin.cap', { k, may: !may });
     }, 'Not saved');
   });
-  /** Administration → Online Google Sheet: the Google sign-in Client ID, written to the sheet's Settings (it reaches the phones at their sync). */
-  $('admGsiSave').addEventListener('click', () => guard(async () => {
-    const v = $('admGsi').value.trim();
-    if (v && !GSI_RE.test(v)) { $('admGsiOut').textContent = 'That is not a Client ID: it ends with .apps.googleusercontent.com (Google Cloud → Credentials).'; return; }
-    busy('Saving in the online sheet…'); let j; try { j = await admTeamCall({ action: 'setGsi', cid: v }); } finally { busy(false); }
-    if (S.cloud && S.cloud.src === sheetUrl()) { S.cloud = { ...S.cloud, gcid: j.gcid || '' }; if (!j.gcid) delete S.cloud.gcid; persist(); }
-    $('admGsiOut').textContent = j.gcid ? 'Saved: users confirm their email with Google from their next sync (the emailed code stays for those without a Google account).' : 'Cleared: users confirm their email with the emailed code.';
-    LOG.info('admin.gsi', { on: !!j.gcid });
-  }, 'Not saved'));
   $('admTeamLoad').addEventListener('click', () => guard(async () => {
     busy('Reading the coordinators…'); try { const j = await admTeamCall({ action: 'teamCoords', tv: 3 }); admCoords = j.coords || []; admCos = Array.isArray(j.cos) ? j.cos : null; } finally { busy(false); }
     renderAdmCoords(); LOG.info('team.admin.list', { n: admCoords.length, asking: admCoords.filter((c) => c.approved === '').length });
@@ -26654,7 +26552,7 @@
      what waits to be written to the sheet, an export under way; the admin's editor (its switch, users and what was changed there). */
   window.__polecam.perm = () => ({ state: permState(), ok: Object.fromEntries(PERM_F.map((f) => [f.k, permOk(f.k)])), sheet: S.permSheet ? JSON.parse(JSON.stringify(S.permSheet)) : null,
     list: listPerms() ? JSON.parse(JSON.stringify(listPerms())) : null, pend: S.permPend ? JSON.parse(JSON.stringify(S.permPend)) : null, hold: !!permHold, admin: (() => { try { return permAdmin(); } catch (e) { return null; } })() });
-  window.__polecam.team = () => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, gsi: gsiClient(), page: signinPage(), wait: S.gsign || null, adminMe: S.adminMe || null })); // (beta 7.24, team setup) for the tests
+  window.__polecam.team = () => JSON.parse(JSON.stringify({ snap: S.teamSnap || null, me: S.teamMe || null, join: S.joinRole || null, adminMe: S.adminMe || null })); // (beta 7.24, team setup) for the tests
   window.__polecam.permDraft = () => { const D = admDraft && admDraft.perm; return D ? { on: D.on, sheet: D.sheet, sheetOn: D.sheetOn, users: Object.fromEntries([...D.users.entries()].map(([e, u]) => [e, { ...u, f: { ...u.f } }])), chg: [...D.chg] } : null; };
   window.__polecam.drwChg = () => { const ch = $('drawChg'), B = $('drawChgBox'), b = ch.getBoundingClientRect(), C = drw ? drwChgCount(drw.project) : null;
     return { shown: !ch.hidden && !!(ch.offsetWidth || ch.offsetHeight), moved: C ? C.moved : null, all: C ? C.all : null, n: $('drawChgN').textContent, text: ch.textContent.trim(), label: ch.getAttribute('aria-label'), rect: ch.hidden ? null : { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, top: b.top, bottom: b.bottom }, none: ch.classList.contains('none'),
