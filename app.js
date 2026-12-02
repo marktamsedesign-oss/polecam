@@ -2813,7 +2813,8 @@
     const pic = (im, A) => {
       const m = im.m, id = drw.ph.fileId ? drw.ph.fileId[im.name] : null, nt = id != null && /^note:/.test(id) ? noteNow(id) : null, it = id != null && !nt ? drwEdById(id) : null; // ((beta 7.12, Drawing edit) a photo note's picture: its note's)
       if (it && drwPhMoved(id)) return;
-      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bm = !big ? null : nt ? (nt.photo && nt.photo.pid ? drwThumbPid(nt.photo.pid) : null) : it ? drwStampPic(it, STP) || drwThumb(it) : null, Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
+      const ri = id == null && /^REF_ICON_\d+\.png$/.test(im.name) ? refIconBm(im.name) : null; // ((beta 7.24, houses and reference) a reference pin's icon: its picture at any size)
+      const big = Math.min(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])) * sc >= 20 * d, bm = ri || (!big ? null : nt ? (nt.photo && nt.photo.pid ? drwThumbPid(nt.photo.pid) : null) : it ? drwStampPic(it, STP) || drwThumb(it) : null), Mi = [m[0], m[1], -m[2], -m[3], m[2] + m[4], m[3] + m[5]]; // ((beta 7.16, Fixes) stamped as the export stamps it)
       setM(affMul(S0, A ? affMul(A, Mi) : Mi));
       if (bm) g.drawImage(bm, 0, 0, 1, 1); else { g.fillStyle = '#e9ecef'; g.fillRect(0, 0, 1, 1); } // (until it is read, or none: a grey square)
       nT++;
@@ -6420,22 +6421,38 @@
     const one = (el, tag) => kids(el, tag)[0] || null;
     const txt = (el, tag) => { const c = el && one(el, tag); return c ? c.textContent.trim() : ''; };
     const all = (el, tag) => [...el.getElementsByTagName('*')].filter((c) => c.localName === tag);
+    /* (beta 7.24, houses and reference) The owner (2 Dec): "on the kmz, allow to selection of polygon, pins and others as the user requires. mostly it only
+       capture polygon. allow icon pin, polygon or lines." Every kind a KMZ of Google Earth, Google My Maps or a GIS tool carries is read: a placemark's
+       geometry (its own, or each one inside a MultiGeometry, nested too): Point (a pin: its IconStyle's colour and icon image, href), LineString,
+       LinearRing and gx:Track / gx:MultiTrack (lines), Polygon (an area: its outer ring, its inner rings kept as h). Styles: shared (Style id, styleUrl
+       #id or file.kml#id), a StyleMap's normal pair (its styleUrl or its own Style, maps of maps), gx:CascadingStyle (Google Earth's and My Maps'
+       newer files), inline over shared. Coordinates written "lon, lat" with spaces after the commas are read too. */
     const styles = {}, maps = {};
-    const readStyle = (st) => { const ls = all(st, 'LineStyle')[0], is = all(st, 'IconStyle')[0], ps = all(st, 'PolyStyle')[0];
-      return { line: ls && kmlColor(txt(ls, 'color')), w: ls ? +txt(ls, 'width') || null : null, icon: is && kmlColor(txt(is, 'color')), poly: ps && kmlColor(txt(ps, 'color')) }; };
+    const readStyle = (st) => { const ls = all(st, 'LineStyle')[0], is = all(st, 'IconStyle')[0], ps = all(st, 'PolyStyle')[0], ic = is && all(is, 'Icon')[0];
+      return { line: ls && kmlColor(txt(ls, 'color')), w: ls ? +txt(ls, 'width') || null : null, icon: is && kmlColor(txt(is, 'color')), poly: ps && kmlColor(txt(ps, 'color')), href: ic ? txt(ic, 'href') : '' }; };
     all(doc, 'Style').forEach((st) => { const id = st.getAttribute('id'); if (id) styles[id] = readStyle(st); });
-    all(doc, 'StyleMap').forEach((sm) => { const id = sm.getAttribute('id'); const pr = all(sm, 'Pair').find((x) => txt(x, 'key') === 'normal'); if (id && pr) maps[id] = txt(pr, 'styleUrl').replace(/^.*#/, ''); });
-    const styleOf = (pm) => { const inl = one(pm, 'Style'); if (inl) return readStyle(inl); let u = txt(pm, 'styleUrl').replace(/^.*#/, ''); if (maps[u]) u = maps[u]; return styles[u] || {}; };
-    const coords = (el) => txt(el, 'coordinates').split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]);
+    all(doc, 'CascadingStyle').forEach((cs) => { const id = cs.getAttribute('kml:id') || cs.getAttribute('id'), st = all(cs, 'Style')[0]; if (id && st) styles[id] = readStyle(st); }); // (beta 7.24, houses and reference)
+    all(doc, 'StyleMap').forEach((sm) => { const id = sm.getAttribute('id') || sm.getAttribute('kml:id'), P = all(sm, 'Pair'), pr = P.find((x) => txt(x, 'key') === 'normal') || P[0]; if (!id || !pr) return;
+      const u = txt(pr, 'styleUrl').replace(/^.*#/, ''); if (u) maps[id] = u; else { const inl = one(pr, 'Style'); if (inl) { styles[`~map:${id}`] = readStyle(inl); maps[id] = `~map:${id}`; } } }); // ((beta 7.24) its pair's own Style too)
+    const styleOf = (pm) => { let u = txt(pm, 'styleUrl').replace(/^.*#/, ''); for (let k = 0; k < 4 && maps[u]; k++) u = maps[u]; const sh = styles[u] || {}, inl = one(pm, 'Style'); if (!inl) return sh;
+      const own = readStyle(inl); return Object.fromEntries(['line', 'w', 'icon', 'poly', 'href'].map((k) => [k, own[k] || sh[k] || (k === 'href' ? '' : null)])); }; // (its own style over the shared one)
+    const pairs = (s) => s.replace(/\s*,\s*/g, ',').trim().split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90 && Math.abs(c[0]) <= 180).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]);
+    const coords = (el) => (el ? pairs(txt(el, 'coordinates')) : []);
+    const track = (el) => all(el, 'coord').map((c) => c.textContent.trim().split(/\s+/).map(Number)).filter((c) => c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[1]) <= 90).map((c) => [+c[1].toFixed(7), +c[0].toFixed(7)]); // (gx:coord: "lon lat alt")
+    const ringOf = (b) => { const r = b && (one(b, 'LinearRing') || all(b, 'LinearRing')[0]); return r ? coords(r) : []; };
+    const geoms = (el, acc) => { for (const c of el.children) { const t = c.localName; if (t === 'MultiGeometry' || t === 'MultiTrack') geoms(c, acc); else if (t === 'Point' || t === 'LineString' || t === 'LinearRing' || t === 'Polygon' || t === 'Track') acc.push(c); } return acc; };
     const folderOf = (pm) => { for (let el = pm.parentElement; el; el = el.parentElement) if (el.localName === 'Folder') return txt(el, 'name'); return ''; };
     const out = { points: [], lines: [], polys: [] };
     /* v2.26.1: a G-eSAA survey KMZ (the As-Plan) carries each element's ID, status and sizes as data: kept for the As-Built */
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
     for (const pm of all(doc, 'Placemark')) {
       const n = txt(pm, 'name').slice(0, 80), f = folderOf(pm).slice(0, 60), st = styleOf(pm);
-      for (const g of all(pm, 'Point')) { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(x ? { x } : {}) }); }
-      for (const g of all(pm, 'LineString')) { const c = coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
-      for (const g of all(pm, 'Polygon')) { const ob = all(g, 'outerBoundaryIs')[0], ring = ob && all(ob, 'LinearRing')[0], c = ring ? coords(ring) : []; if (c.length > 2 && out.lines.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null }); }
+      for (const g of geoms(pm, [])) {
+        const t = g.localName;
+        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); } // ((beta 7.24) ic: its icon's image, as the file names it)
+        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); } // ((beta 7.24) its own count, its holes)
+        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
+      }
     }
     return out;
   }
@@ -6464,13 +6481,9 @@
   async function loadRefFile(f) {
     busy('Reading the reference KMZ…');
     const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
-    let text;
-    if (head[0] === 0x50 && head[1] === 0x4b) { // a KMZ is a ZIP
-      const z = await zipReader(f), name = z.names.find((n) => /(^|\/)doc\.kml$/i.test(n)) || z.names.find((n) => /\.kml$/i.test(n));
-      if (!name) throw new Error('There is no KML inside this KMZ');
-      text = kmlText(await z.get(name));
-    } else text = kmlText(new Uint8Array(await f.arrayBuffer()));
-    const geo = parseKml(text);
+    let geo;
+    if (head[0] === 0x50 && head[1] === 0x4b) geo = await kmzGeo(await zipReader(f)); // a KMZ is a ZIP ((beta 7.24, houses and reference) every KML in it, and its icons)
+    else geo = parseKml(kmlText(new Uint8Array(await f.arrayBuffer())));
     const pr = planRecsOf(geo); // v2.26.1: a G-eSAA As-Plan KMZ: its elements and their sizes
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
     if (!n.pins && !n.lines && !n.areas) throw new Error('No pins, lines or areas found in this file');
@@ -6485,6 +6498,40 @@
     if (tmHooks.refAdded) tmHooks.refAdded(S.project).catch((e) => { busy(false); toast(`The KMZ is loaded, but not sent: ${e.message || e}`, 6000); }); // v2.43 beta 2
     toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}`, 5000);
   }
+  /** (beta 7.24, houses and reference) A KMZ's pins, lines and areas: its doc.kml first, then every other KML in it (a GIS tool may put each layer in a KML
+      of its own, linked from doc.kml), each read once; and the icons its pins use that are inside it (files/…png), each made a small PNG (96 px at most,
+      its transparency kept) for the plan: geo.icons { the pin's ic: { type, b64, w, h } }, each pin's ic its path in the KMZ. An icon on the internet
+      (Google's pushpins) is not fetched: the plan draws a pin in its colour. */
+  async function kmzGeo(z) {
+    const kmls = z.names.filter((n) => /\.kml$/i.test(n)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b) - /(^|\/)doc\.kml$/i.test(a)) || a.localeCompare(b));
+    if (!kmls.length) throw new Error('There is no KML inside this KMZ');
+    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n]));
+    const resolve = (dir, href) => { const h = String(href || '').trim().replace(/\\/g, '/'); if (!h || /^(https?:|data:|\/\/)/i.test(h)) return null; const parts = (dir + h).split('/'), outP = []; for (const x of parts) { if (x === '..') outP.pop(); else if (x && x !== '.') outP.push(x); }
+      const p = outP.join('/'); if (low.has(p.toLowerCase())) return low.get(p.toLowerCase()); const b = p.split('/').pop().toLowerCase(), hit = z.names.filter((n) => n.split('/').pop().toLowerCase() === b); return hit.length === 1 ? hit[0] : null; };
+    for (const name of kmls) {
+      const g = parseKml(kmlText(await z.get(name))), dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
+      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); }
+      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l);
+      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a);
+    }
+    const icons = {};
+    for (const ic of [...new Set(geo.points.map((p) => p.ic).filter(Boolean))].slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; } catch (e) { LOG.warn('ref.icon', errInfo(e)); } }
+    for (const p of geo.points) if (p.ic && !icons[p.ic]) delete p.ic;
+    if (Object.keys(icons).length) geo.icons = icons;
+    return geo;
+  }
+  /** (beta 7.24, houses and reference) an icon's image (PNG, JPEG, GIF…) as a small PNG: { type, b64, w, h }; null when it cannot be read */
+  async function refIconOf(bytes, name) {
+    if (!bytes || !bytes.length || bytes.length > 4194304) return null;
+    const type = /\.png$/i.test(name) ? 'image/png' : /\.jpe?g$/i.test(name) ? 'image/jpeg' : /\.gif$/i.test(name) ? 'image/gif' : /\.bmp$/i.test(name) ? 'image/bmp' : /\.svg$/i.test(name) ? 'image/svg+xml' : '';
+    const url = URL.createObjectURL(new Blob([bytes], type ? { type } : {}));
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not a picture')); i.src = url; });
+      const w0 = im.naturalWidth || 32, h0 = im.naturalHeight || 32, k = Math.min(1, 96 / Math.max(w0, h0)), w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      const d = cv.toDataURL('image/png'); return { type: 'image/png', b64: d.slice(d.indexOf(',') + 1), w, h };
+    } finally { URL.revokeObjectURL(url); }
+  }
   async function refGeoFor(name) {
     const info = refInfo(name); if (!info) return null;
     if (refFor === name && refGeo) return refGeo;
@@ -6494,7 +6541,7 @@
   const refRenderer = L.canvas({ pane: 'refPane', padding: 0.3 });
   function addRefShapes(group, geo, renderer, pane) {
     const o = { renderer, pane, interactive: false };
-    geo.polys.forEach((g) => L.polygon(g.c, { ...o, color: g.col || REF_COL, weight: 2, opacity: 0.8, dashArray: '4 6', fill: false }).addTo(group));
+    geo.polys.forEach((g) => L.polygon(g.h ? [g.c, ...g.h] : g.c, { ...o, color: g.col || REF_COL, weight: 2, opacity: 0.8, dashArray: '4 6', fill: false }).addTo(group)); // ((beta 7.24) with its holes)
     geo.lines.forEach((g) => L.polyline(g.c, { ...o, color: g.col || REF_COL, weight: Math.min(5, Math.max(2, g.w || 3)), opacity: 0.85, dashArray: '8 6' }).addTo(group));
     geo.points.forEach((g) => L.circleMarker(g.c, { ...o, radius: 4, color: '#fff', weight: 1, fillColor: g.col || REF_COL, fillOpacity: 0.95 }).addTo(group));
   }
@@ -6600,12 +6647,28 @@
     if (P && info) m.refPick = { ref: refPickRef(info), ...P }; else delete m.refPick;
     S.meta = S.meta || {}; S.meta[proj] = m; persist(); LOG.info('ref.pick', { n: keys.size, all: !!(P && P.all) });
   }
-  /** The plan's reference items (planJob: job.refs): [{ kind, name, pts: [[E, N], …] }] in the plan's zone (U: a point { lat, lon } → [E, N]); none picked: null. */
+  /** The plan's reference items (planJob: job.refs): [{ kind, name, pts: [[E, N], …] }] in the plan's zone (U: a point { lat, lon } → [E, N]); none picked: null.
+      (beta 7.24, houses and reference) a pin with its colour (col '#rrggbb') and, when the KMZ carried its icon's image, the icon (icon: { file, px, py }:
+      REF_ICON_<n>.png beside the DXF, as a photo's picture; out.files: those files for the export, out.icons: file → its picture); an area with its holes (h). */
+  const refIconFile = new Map(), refIconIm = new Map(); // (beta 7.24, houses and reference) REF_ICON_<n>.png → its picture { type, b64 } (the Drawing draws it where the plan puts it), and as an image read
+  /** a reference pin's icon for the Drawing: its image once read (the Drawing drawn again then); null until then */
+  function refIconBm(file) {
+    const x = refIconFile.get(file); if (!x) return null;
+    let im = refIconIm.get(file); if (!im || im.b64 !== x.b64) { im = new Image(); im.b64 = x.b64; im.onload = () => { try { if (drw && !$('drawing').hidden) drawDrawing(); } catch (e) { /* not shown */ } }; im.src = `data:${x.type || 'image/png'};base64,${x.b64}`; refIconIm.set(file, im); }
+    return im.complete && im.naturalWidth ? im : null;
+  }
   async function refPlanItems(proj, U) {
     const pick = refPickOf(proj); if (!pick) return null;
     const geo = await refGeoFor(proj); if (!geo) return null;
-    const t = refPickTest(pick), out = refItems(geo).filter(t).map((it) => ({ kind: it.kind, name: it.g.n || '', pts: (it.kind === 'pin' ? [it.g.c] : it.g.c).map(([la, lo]) => U({ lat: la, lon: lo })) }));
-    return out.length ? out : null;
+    const IC = geo.icons || {}, fileOf = new Map(), files = [], conv = (c) => c.map(([la, lo]) => U({ lat: la, lon: lo }));
+    const t = refPickTest(pick), out = refItems(geo).filter(t).map((it) => {
+      const o = { kind: it.kind, name: it.g.n || '', pts: conv(it.kind === 'pin' ? [it.g.c] : it.g.c) };
+      if (it.kind === 'pin') { if (it.g.col) o.col = it.g.col; const im = it.g.ic && IC[it.g.ic]; if (im) { if (!fileOf.has(it.g.ic)) { const file = `REF_ICON_${fileOf.size + 1}.png`; fileOf.set(it.g.ic, file); files.push({ name: file, data: b64ToBytes(im.b64) }); refIconFile.set(file, im); } o.icon = { file: fileOf.get(it.g.ic), px: im.w, py: im.h }; } }
+      if (it.kind === 'area' && Array.isArray(it.g.h) && it.g.h.length) o.h = it.g.h.map(conv);
+      return o;
+    });
+    if (!out.length) return null;
+    Object.defineProperty(out, 'files', { value: files }); return out; // (not a part of the job: the export writes them)
   }
   /** The picked items on the map: drawn over the reference, solid and thicker (the reference itself dashed). */
   function refPickDraw(group, geo, renderer, pane) {
@@ -6613,23 +6676,32 @@
     const o = { renderer, pane, interactive: false, color: '#e8590c', opacity: 0.9 };
     for (const it of refItems(geo)) { if (!t(it)) continue; if (it.kind === 'pin') L.circleMarker(it.g.c, { ...o, radius: 8, weight: 3, fill: false }).addTo(group); else (it.kind === 'area' ? L.polygon : L.polyline)(it.g.c, { ...o, weight: 5, fill: false }).addTo(group); }
   }
-  /* the sheet: the reference's folders, each with its items (shown when opened, 300 at most; Find shows the matches of every folder) */
-  const RP = { items: [], open: new Set(), find: '' };
+  /* the sheet: the reference's folders, each with its items (shown when opened, 300 at most; Find shows the matches of every folder). (beta 7.24, houses and
+     reference) Show: All, Pins, Lines, Areas (each with its count): the folders, Find, All and None then for that kind only (e.g. every pin of a folder) */
+  const RP = { items: [], open: new Set(), find: '', kind: '' };
+  const REF_KIND = { pin: ['pin', 'pins', 'Pins'], line: ['line', 'lines', 'Lines'], area: ['area', 'areas', 'Areas'] };
+  const rpShown = (it) => !RP.kind || it.kind === RP.kind;
   const refKindIcon = { pin: '●', line: '―', area: '▢' };
   function refPickCounts(items, t) { const n = { pin: 0, line: 0, area: 0 }; let all = 0; for (const it of items) if (t(it)) { n[it.kind]++; all++; } return { ...n, all }; }
   function renderRefPick() {
     const info = refInfo(), items = RP.items, t = refPickTest(refPickOf(S.project)), N = refPickCounts(items, t), list = $('rpList');
     $('rpSub').textContent = info ? `${info.name}: ${N.all ? `${N.all} of ${items.length} picked for the plan (${[N.pin && `${N.pin} pin${N.pin === 1 ? '' : 's'}`, N.line && `${N.line} line${N.line === 1 ? '' : 's'}`, N.area && `${N.area} area${N.area === 1 ? '' : 's'}`].filter(Boolean).join(', ')})` : `none of its ${items.length} pins, lines and areas picked: the plan as before`}.` : 'No reference KMZ loaded.';
-    $('rpAll').setAttribute('aria-pressed', String(!!items.length && N.all === items.length)); $('rpNone').setAttribute('aria-pressed', String(!N.all));
+    const VI = items.filter(rpShown), nV = VI.filter(t).length, K0 = RP.kind ? REF_KIND[RP.kind][1] : ''; // ((beta 7.24) the kind shown)
+    $('rpAll').setAttribute('aria-pressed', String(!!VI.length && nV === VI.length)); $('rpNone').setAttribute('aria-pressed', String(!nV));
+    $('rpAll').textContent = K0 ? `All ${K0}` : 'All'; $('rpNone').textContent = K0 ? `No ${K0}` : 'None';
+    { const box = $('rpKinds'), tot = { pin: 0, line: 0, area: 0 }; items.forEach((it) => { tot[it.kind]++; }); box.textContent = '';
+      for (const [k, lb] of [['', 'All'], ['pin', 'Pins'], ['line', 'Lines'], ['area', 'Areas']]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip small'; b.dataset.k = k; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(RP.kind === k));
+        const n0 = k ? tot[k] : items.length, np = k ? N[k] : N.all; b.textContent = `${lb} ${np ? `${np}/` : ''}${n0}`; b.title = `${lb}: ${n0}${np ? `, ${np} picked` : ''}`; b.disabled = !!k && !n0; box.appendChild(b); } }
     list.textContent = '';
     const row = (it) => { const l = document.createElement('label'); l.className = 'rpi'; const c = document.createElement('input'); c.type = 'checkbox'; c.dataset.k = it.k; c.checked = t(it); const i = document.createElement('span'); i.className = `rpk ${it.kind}`; i.textContent = refKindIcon[it.kind]; i.title = it.kind; const n = document.createElement('span'); n.className = 'rpn'; n.textContent = it.g.n || `(${it.kind} without a name)`; l.append(c, i, n); return l; };
     const q = RP.find.trim().toLowerCase();
     if (q) {
-      const hits = items.filter((it) => String(it.g.n || '').toLowerCase().includes(q) || String(it.g.f || '').toLowerCase().includes(q)), box = document.createElement('div'); box.className = 'rpitems';
+      const hits = VI.filter((it) => String(it.g.n || '').toLowerCase().includes(q) || String(it.g.f || '').toLowerCase().includes(q)), box = document.createElement('div'); box.className = 'rpitems';
       hits.slice(0, 300).forEach((it) => box.appendChild(row(it))); list.appendChild(box);
       const p = document.createElement('p'); p.className = 'hint'; p.textContent = hits.length ? (hits.length > 300 ? `${hits.length} found: the first 300 shown.` : `${hits.length} found.`) : 'None found.'; list.appendChild(p); return;
     }
-    const byF = new Map(); for (const it of items) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    const byF = new Map(); for (const it of VI) { const f = it.g.f || ''; (byF.get(f) || byF.set(f, []).get(f)).push(it); }
+    if (!byF.size) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = K0 ? `No ${K0} in this KMZ.` : 'Nothing in this KMZ.'; list.appendChild(p); }
     for (const [f, L] of [...byF].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b))) { // (the folders by name; the items in no folder last)
       const d = document.createElement('details'); d.className = 'rpf'; d.dataset.f = f; d.open = RP.open.has(f) || byF.size === 1;
       const sm = document.createElement('summary'), c = document.createElement('input'), n = L.filter(t).length; c.type = 'checkbox'; c.dataset.f = f; c.checked = n === L.length; c.indeterminate = n > 0 && n < L.length; c.setAttribute('aria-label', `All of ${f || 'the items outside folders'}`);
@@ -6643,7 +6715,7 @@
   async function openRefPick() {
     const info = refInfo(); if (!info) { toast('Load a reference KMZ first'); return; }
     const geo = await refGeoFor(S.project); if (!geo) { toast('The reference KMZ is not on this phone: load it again', 5000); return; }
-    RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; $('rpFind').value = '';
+    RP.items = refItems(geo); RP.open = new Set(); RP.find = ''; RP.kind = ''; $('rpFind').value = '';
     refMenuOpen(false); renderRefPick(); openSheet('refPick');
   }
   /** a change of the picks: every picked key now, one changed (on: picked) */
@@ -6653,14 +6725,15 @@
   }
   $('rmPick').addEventListener('click', () => guard(openRefPick, 'Reference not opened'));
   $('rpFind').addEventListener('input', () => { RP.find = $('rpFind').value; renderRefPick(); });
-  $('rpAll').addEventListener('click', () => refPickChange((K) => RP.items.forEach((it) => K.add(it.k))));
-  $('rpNone').addEventListener('click', () => refPickChange((K) => K.clear()));
+  $('rpAll').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.add(it.k)))); // ((beta 7.24) of the kind shown)
+  $('rpNone').addEventListener('click', () => refPickChange((K) => RP.items.filter(rpShown).forEach((it) => K.delete(it.k))));
+  $('rpKinds').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (!b || b.disabled) return; RP.kind = b.dataset.k; renderRefPick(); }); // (beta 7.24, houses and reference)
   $('rpDone').addEventListener('click', () => closeSheet());
   $('rpList').addEventListener('click', (e) => { if (e.target.matches('summary input[type=checkbox]')) e.stopPropagation(); }, true); // (a folder's box picks its folder; it does not open or close it)
   $('rpList').addEventListener('change', (e) => {
     const c = e.target; if (!c.matches('input[type=checkbox]')) return;
     if (c.dataset.k) refPickChange((K) => { if (c.checked) K.add(c.dataset.k); else K.delete(c.dataset.k); });
-    else if (c.dataset.f != null) refPickChange((K) => RP.items.filter((it) => (it.g.f || '') === c.dataset.f).forEach((it) => { if (c.checked) K.add(it.k); else K.delete(it.k); }));
+    else if (c.dataset.f != null) refPickChange((K) => RP.items.filter((it) => rpShown(it) && (it.g.f || '') === c.dataset.f).forEach((it) => { if (c.checked) K.add(it.k); else K.delete(it.k); })); // ((beta 7.24) its items of the kind shown)
   });
   /* ================= route and spans (survey projects) ================= */
   let routeMode = false, routeSel = null, routeUndo = [], routeProj = null, spanSel = null; // v2.42.18: spanSel: the span whose runs are shown // v2.42.4: routeProj: the project being linked
@@ -17336,6 +17409,7 @@
       roadsNote = nLoc > 1 ? notes.map((n, k) => `place ${k + 1}: ${n}`).join('; ') : notes[0];
     }
     const RF = await refPlanItems(proj, U).catch((e) => { LOG.warn('plan.refs', errInfo(e)); return null; }); // ((beta 7.24, houses and reference) what is picked of the reference KMZ for the plan; none: null)
+    if (RF && !prev && RF.files) for (const f of RF.files) files.push(f); // ((beta 7.24, houses and reference) the pins' icons beside the DXF (REF_ICON_<n>.png), in its ZIP and PDF
     if (pois && pois.length) pois = pois.slice().sort((a, b) => poiRank(a.kind, a.detail) - poiRank(b.kind, b.detail)); // v2.35.5: public services, churches, health… placed first
     let lmBlocks = null; // v2.35.6: the landmarks' icons as AutoCAD blocks
     if (pois && pois.length && LM) { pois = pois.map((q) => ({ ...q, icon: lmIcon(q.kind, q.detail) })); if (pois.some((q) => q.icon >= 0)) lmBlocks = await loadLandmarkBlocks(); }
@@ -26529,6 +26603,7 @@
       perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
+  window.__polecam.refGeo = async (n) => { const g = await refGeoFor(n || S.project); return g ? { points: g.points.map((p) => ({ n: p.n, f: p.f, col: p.col || null, ic: p.ic || null })), lines: g.lines.map((l) => ({ n: l.n, f: l.f, k: l.c.length, col: l.col || null })), polys: g.polys.map((a) => ({ n: a.n, f: a.f, k: a.c.length, holes: (a.h || []).length, col: a.col || null })), icons: Object.fromEntries(Object.entries(g.icons || {}).map(([k, v]) => [k, { w: v.w, h: v.h, type: v.type }])) } : null; }; // ((beta 7.24, houses and reference) tests: the reference as read)
   window.__polecam.planKept = async (n) => { const nm = n || S.project, m = pmeta(nm), K = await rkGet(nm).catch(() => null);
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
