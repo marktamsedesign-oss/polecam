@@ -21025,12 +21025,15 @@
     }
   }
   /** Reads the online sheet (at most every 10 minutes unless forced). Returns true when this phone has a fresh copy. */
+  /** (beta 7.27, team roles) This phone's user is in their company's team setup (Team on, their email confirmed): what their coordinator sets
+      (features, role) should reach the phone soon, so its reads of the online sheet are kept 1 minute instead of 10. */
+  function tmUserNow() { try { return tmOn() && tmVerified(); } catch (e) { return false; } }
   function cloudSync(force) {
     const src = S.team && S.team.src;
     if (!src || !src.url || !navigator.onLine) return Promise.resolve(false);
     const fresh = S.cloud && S.cloud.src === src.url;
     if (!force && syncMode() === 'manual') return Promise.resolve(!!fresh); // only the Sync button reads the sheet
-    if (!force && fresh && Date.now() - Date.parse(S.cloud.at) < (syncMode() === 'hour' ? 60 : 10) * 60000) return Promise.resolve(true);
+    if (!force && fresh && Date.now() - Date.parse(S.cloud.at) < (syncMode() === 'hour' ? 60 : tmUserNow() ? 1 : 10) * 60000) return Promise.resolve(true); // ((beta 7.27, team roles) a team user: what their coordinator set arrives within a minute)
     if (cloudBusy) return cloudBusy;
     cloudBusy = (async () => {
       try {
@@ -21131,7 +21134,7 @@
      way is never left half-made: what was allowed when it started holds until it ends (permHold). Client templates: (stage 11, templates) no
      longer a choice of a user (the admin makes and publishes the templates in Administration › Plan templates): not shown, not used; kept in
      the list and the sheet's tab (PERM_F's gone) so both read as before. */
-  let permHold = null; // (an export under way: the features as they were when it started)
+  let permHold = null, permHoldAt = 0; // (an export under way: the features as they were when it started) ((beta 7.27, team roles) and when)
   const permMe = () => String((S.user && S.user.email) || '').trim().toLowerCase();
   /** The admin phone, and the admin company's admin users (the admin PIN, or verified by the online sheet's Admin users tab): everything. */
   function permAdmin() { return isAdmin() || (!!pol().owner && isAdminCo() && adminUserOk()); }
@@ -21164,6 +21167,7 @@
   /** Whether this user may use the feature k now. */
   function permOk(k) {
     const f = PERM_F.find((x) => x.k === k); if (!f || f.always) return true;
+    if (permHold && Date.now() - permHoldAt > 180000) { LOG.warn('perm.hold.old', { s: Math.round((Date.now() - permHoldAt) / 1000) }); permHold = null; } // ((beta 7.27, team roles) an export whose task never ended no longer keeps the features of 3 minutes ago: the owner turned Drawing editing on and the partner's phone kept it off)
     if (permHold && typeof permHold[k] === 'boolean') return permHold[k];
     const st = permState(); if (!st.on) return true;
     return st.row && typeof st.row[k] === 'boolean' ? st.row[k] : st.why === 'team' ? true : !!f.on; // ((beta 7.26, team and QR) a team user's feature nobody set: allowed, the switch being off)
@@ -21175,7 +21179,7 @@
   /** true when the user may use k; else said, and false. */
   function permGate(k, how) { if (permOk(k)) return true; permSay(k, how); return false; }
   /** An export starts: what is allowed now holds until done() (several at once: the first keeps it). */
-  function permFreeze() { if (permHold) return () => {}; const snap = {}; PERM_F.forEach((f) => { snap[f.k] = permOk(f.k); }); permHold = snap; return () => { if (permHold === snap) permHold = null; }; }
+  function permFreeze() { if (permHold) return () => {}; const snap = {}; PERM_F.forEach((f) => { snap[f.k] = permOk(f.k); }); permHold = snap; permHoldAt = Date.now(); return () => { if (permHold === snap) permHold = null; }; }
   /** The buttons of a feature, by id: the export rows' own buttons (also the tiles and Several at once, which press them), the shares,
       the Drawing's Edit and Export plan, Invite a coworker. */
   const PERM_IDS = { doKmz: 'kmz', doAccKmz: 'kmz', xShare: 'kmz', sendPat: 'kmz', bulkShareBtn: 'kmz', bsGo: 'kmz', bkShare: 'kmz', bkMany: 'kmz', bkMbx: 'kmz', ppShareMany: 'kmz',
@@ -23110,8 +23114,10 @@
   const TM_WHY = { off: 'Team is not switched on for your company in the online sheet (ask your admin)',
     codes: 'your company has used today’s email codes for teams: try again tomorrow, or ask your admin', mailday: 'today’s emails of the online sheet are kept for the admin codes: try again tomorrow',
     key: 'the online sheet did not accept this: it needs the v2.43 sheet script (in G-eSAA Beta, set the beta address in Settings)', tok: 'confirm your email again (Settings → Team)', role: 'only a coordinator can do this', action: 'the online sheet has an older script (it needs v2.43)', email: 'that email is not valid', wait: 'too many codes: wait 10 minutes, then send a new one', mail: 'the online sheet could not send email today', expired: 'the code expired: send a new one', code: 'wrong code', coordinator: 'that person is not a coordinator of your company', url: 'that is not a mailbox web app address', member: 'that person is not in your team', link: 'that request is no longer open (ask to join again)', self: 'you cannot join your own team', busy: 'the online sheet is busy: try again', server: 'the online sheet had a problem: try again', mailbox: 'set up the mailbox first', 'team key': 'the mailbox key was not accepted' };
+  const TM_V9 = 'your company\u2019s online sheet has an older script: making a teammate a coordinator needs its v2.43.9 (ask your admin to install it)'; // (beta 7.27, team roles)
   const TM_WHY_ACT = { teamApprove: { self: 'that is you', link: 'that person is not asking to be a coordinator (or is not in your company)' }, // (beta 4.4) the same answer means another thing for an approval
-    teamPermSet: { self: 'your own features are set by your admin', link: 'that person is not a user of your company', locked: 'your admin set this person\u2019s features: ask your admin to change them', cap: 'your admin does not allow your company that feature', action: 'the online sheet has an older script (it needs v2.43.8)' } }; // (beta 7.24, team setup)
+    teamPermSet: { self: 'your own features are set by your admin', link: 'that person is not a user of your company', locked: 'your admin set this person\u2019s features: ask your admin to change them', cap: 'your admin does not allow your company that feature', action: 'the online sheet has an older script (it needs v2.43.8)' }, // (beta 7.24, team setup)
+    teamPromote: { key: TM_V9, action: TM_V9, member: 'that person is no longer in your team', self: 'that is you', link: 'that person is not in your team' } }; // (beta 7.27, team roles)
   async function tmPost(action, body) {
     if (!sheetUrl()) throw new Error('no online sheet: join your company first');
     const j = await cloudRequest({ url: sheetUrl() }, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -23199,6 +23205,58 @@
     renderTeam();
     const nb = $('tmMemList').querySelector(`[data-feat="${CSS.escape(k)}"]`); if (nb) nb.focus({ preventScroll: true });
   });
+  /* ================= (beta 7.27, team roles) =================
+     The owner (2 Dec, two phones on beta 7.26): "It works but the field operator can change its role. it should not be.. Allow the
+     coordinator to be the only one to change its teammates role from field to coordinator. allow refresh under team or a refresh on the
+     upper right button to do this as well. Issue: Updating the field partner to access drawing as well does not work.. under field partner
+     role: add if what it can access on the features."
+     - A field partner in a coordinator's team: My role shown, not changed (their coordinator sets it).
+     - My field partners: Make coordinator (asked first): the teammate a coordinator of the company at once, with their own team (sheet script
+       v2.43.9, teamPromote; with an older script: said, nothing done).
+     - The Team screen's header: a refresh icon (the same as Refresh: the sheet read, the team, roles and features).
+     - Drawing editing turned on that did not reach the partner: the phone kept its last read of the sheet for 10 minutes (opening the app,
+       Settings, Projects) and only Settings → Team → Refresh read it again; and an export whose task never ended could keep the features of
+       its start. Now a team user's phone reads again after a minute (and when it comes back to the front), the Team screen reads when opened,
+       and an export's hold ends after 3 minutes. No feature needs another (the Drawing opens with any; its Edit needs Drawing editing, its
+       Export plan Plan drawing), and Your features says so.
+     - A field partner's Settings → Team: Your features (each feature allowed or not, and who set it). */
+  /** Whether version a ("2.43.8") is older than b. */
+  const verLess = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p < q; } return false; };
+  /** The team this field partner is in (an approved coordinator's, status in), or null (not a field partner, or not in a team). */
+  function tmFpIn() {
+    if (!tmVerified() || tmRole() !== 'Field Partner') return null;
+    const t = tmSnap(); return ((t && t.myTeams) || []).find((x) => x.status === 'in' && x.approved) || null;
+  }
+  /** A field partner's Settings → Team → Your features: each feature, allowed or not, and where it is set. */
+  function renderMyFeat() {
+    const box = $('tmMyFeat'); if (!box) return;
+    const show = tmVerified() && tmRole() === 'Field Partner'; box.hidden = !show; if (!show) return;
+    const st = permState(), row = (st && st.row) || {}, e = tmEsc;
+    const who = st.why === 'team' ? 'your coordinator' : st.why === 'sheet' ? 'your coordinator or your admin (the online sheet)' : st.why === 'list' ? 'your admin' : '';
+    const noTpl = !(S.dxfSeed || tplTestFor('geo'));
+    $('tmMyFeatInfo').textContent = !st.on ? 'Every feature is allowed: nobody has limited yours.' : `Set by ${who}. A change reaches this phone at its next sync (Sync, opening the app, or Refresh here).`;
+    $('tmMyFeatList').innerHTML = PERM_F.filter((f) => !f.gone).map((f) => {
+      const ok = permOk(f.k), set = typeof row[f.k] === 'boolean';
+      const note = f.always ? 'always' : !st.on ? 'allowed' : set ? (ok ? 'allowed' : 'not allowed') : ok ? 'allowed (not set)' : 'not allowed (not set)';
+      const extra = f.k === 'edit' && ok && noTpl ? ' · the Drawing’s Edit needs the company plan template on this phone (it comes by itself once your admin publishes it; Sync)' : f.k === 'edit' && ok ? ' · Edit on the Drawing' : f.k === 'plan' && ok ? ' · the plan’s files (Export plan on the Drawing)' : '';
+      return `<div class="tmrow myfeat${ok ? '' : ' no'}" role="listitem"><span class="t"><b>${ok ? '✓' : '🔒'} ${e(f.n)}</b><small>${e(note + extra)}</small></span></div>`;
+    }).join('');
+  }
+  /** Settings → Team → My field partners → Make coordinator (an approved coordinator): asked first; sheet script v2.43.9. */
+  $('tmMemList').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-promote]'); if (!b) return;
+    const m = (((tmSnap() || {}).members) || []).find((x) => x.email === b.dataset.promote), who = (m && m.name) || b.dataset.promote;
+    guard(async () => {
+      const sv = (S.cloud && S.cloud.src === sheetUrl() && S.cloud.sv) || '', old = /^\d+(\.\d+)*$/.test(sv) && verLess(sv, '2.43.9'); // (the script's version, as the sheet says it at each read)
+      if (old) { await ask('The online sheet needs an update', `Your company’s online sheet runs script v${sv}. Making a teammate a coordinator needs v2.43.9: ask your admin to install it (README: Team roles). Nothing was changed.`, [{ label: 'OK', value: true, primary: true }]); LOG.info('team.promote.old', { sv }); return; }
+      if (!(await ask(`Make ${who} a coordinator?`, `${who} becomes a coordinator of ${S.keyCompany || 'your company'} at once, with their own team, and leaves yours. Their phone follows at its next sync. Your admin can change it back.`, [{ label: 'Cancel', value: false }, { label: 'Make coordinator', value: true, primary: true }]))) return;
+      await tmDo('Saving…', async () => { await tmPost('teamPromote', { who: b.dataset.promote }); LOG.info('team.promote', {}); toast(`${who} is a coordinator now.`, 4000); });
+    }, 'Not changed');
+  });
+  /** The Team screen's header: the refresh icon does what its Refresh button does. */
+  $('tmRefreshTop').addEventListener('click', () => $('tmRefresh').click());
+  /** A team user's phone coming back to the front: the sheet read again when it is more than a minute old (its features, its role). */
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine !== false && tmUserNow()) Promise.resolve(cloudSync(false)).catch(() => {}); });
   /** A coordinator's own Field partner link: who joins with it is a field partner in this coordinator's team at once (sheet v2.43.8). */
   $('tmInviteFp').addEventListener('click', () => guard(async () => {
     if (!tmVerified() || tmRole() !== 'Coordinator' || !sheetUrl()) return;
@@ -23250,9 +23308,12 @@
     $('tmSend').textContent = tmCodeSent ? 'Send a new code' : 'Send me a code';
     $('tmMailInfo').textContent = ver ? 'Projects for you are sent to this email.' : !em ? 'Add your email in Your details first (Settings → your name).' : tmCodeSent ? `Type the 6-digit code emailed to ${em}. It works for 10 minutes.${joinRoleNote()}` : `Projects are sent to this email, so it is confirmed once with a code.${joinRoleNote()}`; // ((beta 7.24, team setup) + the link's role)
     const ask = (t && t.me && t.me.ask) || ''; // beta 3.3 (QA-08): Coordinator asked for (waiting for approval) or declined
-    $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; });
-    $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
+    const fpIn = tmFpIn(); // (beta 7.27, team roles) a field partner in a coordinator's team: their coordinator sets the role
+    $('tmRole').querySelectorAll('.chip').forEach((b) => { b.setAttribute('aria-pressed', String(!!t && !!t.me && b.dataset.v === (ask ? 'Coordinator' : role))); b.classList.toggle('wait', !!ask && b.dataset.v === 'Coordinator'); b.disabled = !ver; if (fpIn) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }); // ((beta 7.27) shown, not changed: a tap says who sets it)
+    $('tmRole').classList.toggle('locked', !!fpIn);
+    $('tmRoleInfo').textContent = !ver ? 'Confirm your email first.' : fpIn ? `Your coordinator sets your role: you are a field partner in ${fpIn.name || fpIn.coordinator}\u2019s team. Only your coordinator can make you a coordinator.` : ask === 'asked' ? 'Coordinator: asked for. Your admin, or an approved coordinator of your company, approves it. Until then you work on your own: no team and no mailbox.'
       : ask === 'declined' ? 'Your request to be a coordinator was declined. Ask your admin, or pick another role.' : role === 'Coordinator' ? 'You make projects and send them to your field partners, and accept their surveys.' : role === 'Field Partner' ? 'You get projects from your coordinators and send your surveys back to them.' : 'You make and share your own projects, as before.';
+    renderMyFeat(); // (beta 7.27, team roles) a field partner: Your features
     $('tmFp').hidden = !(ver && role === 'Field Partner');
     if (!$('tmFp').hidden) {
       const mine = {}; ((t && t.myTeams) || []).forEach((x) => { mine[x.coordinator] = x.status; });
@@ -23265,7 +23326,7 @@
       $('tmAskList').innerHTML = A.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b"><button class="btn sm primary" type="button" data-appr="${tmEsc(m.email)}">Approve</button><button class="btn sm" type="button" data-decl="${tmEsc(m.email)}">Decline</button></span></div>`).join(''); }
     if (!$('tmCo').hidden) {
       const ms = ((t && t.members) || []).filter((m) => m.status === 'asked' || m.status === 'in');
-      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small></span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `<span class="tmst">In your team</span>${tmFeatBtn(m)}<button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>${m.status === 'in' ? tmFeatPanel(m) : ''}`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
+      $('tmMemList').innerHTML = ms.length ? ms.map((m) => `<div class="tmrow${m.status === 'in' ? ' in' : ''}"><span class="t"><b>${tmEsc(m.name || m.email)}</b><small>${tmEsc([m.regions, m.email].filter(Boolean).join(' · '))}</small>${m.status === 'in' ? '<span class="tmst">In your team</span>' : ''}</span><span class="b">${m.status === 'asked' ? `<button class="btn sm" type="button" data-decline="${tmEsc(m.email)}">Decline</button><button class="btn sm primary" type="button" data-accept="${tmEsc(m.email)}">Accept</button>` : `${tmFeatBtn(m)}<button class="btn sm" type="button" data-promote="${tmEsc(m.email)}">Make coordinator</button><button class="btn sm" type="button" data-remove="${tmEsc(m.email)}">Remove</button>`}</span></div>${m.status === 'in' ? tmFeatPanel(m) : ''}`).join('') : '<p class="hint" style="padding:8px 10px">No field partner yet. They ask to join from their phones (Settings → Team → Field Partner).</p>';
     }
     renderMbxSet();
     $('tmErr').hidden = true;
@@ -23295,7 +23356,7 @@
   }
   $('goTeam').addEventListener('click', () => {
     openSheet('teamSheet'); renderTeam();
-    if (navigator.onLine !== false) tmLoad().then(renderTeam, (e) => { tmFail(e); });
+    if (navigator.onLine !== false) Promise.resolve(cloudSync(false)).catch(() => {}).then(() => tmLoad()).then(renderTeam, (e) => { tmFail(e); }); // ((beta 7.27, team roles) this phone's features read too)
   });
   const openMbxSet = () => { // beta 3.4: Settings → Field work → Team Mailbox
     openSheet('mbxSetSheet'); renderTeam();
@@ -23322,6 +23383,7 @@
     finally { /** @type {HTMLInputElement} */ ($('tmCode')).value = ''; }
   }));
   $('tmRole').addEventListener('click', (ev) => {
+    const b0 = ev.target.closest('.chip'); if (b0 && tmFpIn()) { toast('Your coordinator sets your role.', 3500); return; } // (beta 7.27, team roles)
     const b = ev.target.closest('.chip'); if (!b || b.disabled) return;
     const want = b.dataset.v, t = tmSnap();
     if (t && t.me && (t.me.ask ? 'Coordinator' : t.me.role) === want) return; // (beta 3.3: a coordinator asked for may go back to another role)
