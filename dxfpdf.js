@@ -540,7 +540,7 @@
        leads); looks, the look (styles index) of each thin line the Drawing may draw (report.looks: its samples, drawn here, then left out of the list) */
     const LK = report && report.looks && typeof report.looks === 'object' ? Object.entries(report.looks) : [];
     tag.lead = new Set(((report && report.movable) || []).flatMap((it) => it.leads || [])); LK.forEach(([, h], k) => tag.set(h, -2 - k));
-    const L = modelList(text, { origin: G.origin || [0, 0], cull, skip: G.ents || [], tag }); if (!L || !LK.length) return L;
+    const L = modelList(text, { origin: G.origin || [0, 0], cull, skip: (G.ents || []).filter((h) => !tag.has(h)), tag }); if (!L || !LK.length) return L; // ((beta 7.26, grid and reference items) the sheets' names that are items (report.movable): drawn, to be edited
     const looks = {}, keep = [], n = L.items.length / 4; for (let k = 0; k < n; k++) { const ow = L.own[k]; if (ow <= -2) { if (L.items[4 * k] === 0) looks[LK[-2 - ow][0]] = { ...L.styles[L.items[4 * k + 1]] }; } else keep.push(k); }
     if (keep.length === n) return { ...L, looks };
     const P = [], SB = [], IT = [], BX = [], OW = [], LD = [], ET = [], ST = [], sMap = new Map(); // (the samples' items, their subpaths, points and looks out: the list as the plan without them makes it, its looks numbered as first drawn)
@@ -657,7 +657,7 @@
       const i = mvx.i, m = M[i]; if (!m || !Array.isArray(mvx.at)) return { i, why: 'no such item' }; const K = byI.get(i) || [], ed = m.ed || {}, kind = m.kind; // ((beta 7.22, automatic) i: which move could not be drawn)
       if (m.hidden) return { i, why: 'hidden' };
       const an = m.anchor, T = [an[0] + mvx.at[0], an[1] + mvx.at[1]], C = [m.box[0], m.box[1]], d = [T[0] - C[0], T[1] - C[1]], B = { cx: T[0], cy: T[1], w: m.box[2], h: m.box[3], a: m.box[4] || 0 };
-      if (!boxIn(B)) return { i, why: 'off the printed sheets' };
+      if (!boxIn(B) && kind !== 'gridname') return { i, why: 'off the printed sheets' }; // ((beta 7.26, grid and reference items) a sheet's name: no sheet added for it (dxftpl.js))
       if (kind === 'photo') { // as a photo placed by hand (dxftpl.js pinPl): its picture and frame there, its thin line to its point where it does not touch it
         if (m.block || !ed.r) return { i, why: 'a photo in a Tidy block' }; if (ed.wh && (Math.abs(ed.wh[0] - B.w) > 1e-6 || Math.abs(ed.wh[1] - B.h) > 1e-6)) return { i, why: 'a photo made smaller' };
         const dp = an, q = T, u = pmUnit(dp, q), r = ed.r, t = Math.min(Math.abs(u[0]) > 1e-9 ? (B.w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (B.h / 2) / Math.abs(u[1]) : 1e9);
@@ -810,7 +810,7 @@
   function planEdit(L0, M, E, o) {
     const opts = { sheets: (o && o.sheets) || [], turn: true }, items = (E && E.items) || [], byIx = new Map(items.map((e) => [e.i, e])), mv = {}, Mx = M.slice();
     const put = (i, x) => { mv[i] = { ...(mv[i] || {}), ...x }; Mx[i] = { ...Mx[i], ...x }; };
-    const MVK = new Set(['details', 'number', 'photo', 'cable']), ATTK = new Set(['guy', 'ground', 'arm']), SCALEK = new Set(['pole', 'site', 'nap', 'closure', 'guy', 'ground', 'arm', 'landmark', 'notephoto', 'loopsym']);
+    const MVK = new Set(['details', 'number', 'photo', 'cable']), ATTK = new Set(['guy', 'ground', 'arm']), SCALEK = new Set(['pole', 'site', 'nap', 'closure', 'guy', 'ground', 'arm', 'landmark', 'notephoto', 'loopsym', 'refpin']); // ((beta 7.26) a reference pin: from its place, ed.on)
     const TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']), SNAPK = new Set(['closure', 'loopsym']);
     const norm = (a) => { let x = ((a % 360) + 360) % 360; if (x > 180) x -= 360; return Math.abs(x) < 1e-9 ? 0 : x; };
     for (const e of items) { const m = M[e.i]; if (!m) return { i: e.i, why: 'no such item' }; if (m.hidden) return { i: e.i, why: 'hidden' }; }
@@ -833,7 +833,7 @@
     const scl = (c, s) => [s, 0, 0, s, c[0] - L.origin[0] - s * (c[0] - L.origin[0]), c[1] - L.origin[1] - s * (c[1] - L.origin[1])];
     const rotA = (c, a) => { const A = a * Math.PI / 180, ca = Math.cos(A), sa = Math.sin(A), x = c[0] - L.origin[0], y = c[1] - L.origin[1]; return [ca, sa, -sa, ca, x - ca * x + sa * y, y - sa * x - ca * y]; };
     const boxScale = (i, c, s) => { const b = Mx[i].box; put(i, { box: [c[0] + (b[0] - c[0]) * s, c[1] + (b[1] - c[1]) * s, b[2] * s, b[3] * s, b[4]] }); };
-    const colorOn = (i, hex, noLead) => { for (const x of ofI(i)) { if (x.kind === 4 || (noLead && x.lead)) continue; if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
+    const colorOn = (i, hex, noLead, keepW) => { for (const x of ofI(i)) { if (x.kind === 4 || (noLead && x.lead) || (keepW && x.kind <= 2 && x.st && /^#f{6}$/i.test(x.st.c))) continue; if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
     const SHD = peHexOf(ACI[250]);
     // 2. 7.10's items' styles: their texts' size from their middle (a Tidy block's number with its details), their lines to what they name kept at their far end
     for (const e of items) { const m = Mx[e.i]; if (!MVK.has(m.kind)) continue;
@@ -870,7 +870,7 @@
       if (k === 'cableline' && (e.col || e.lw != null) && !D.byI.has(e.i)) return { i: e.i, why: 'a span\'s cable drawn with its run' }; // (its own part cut from its run's line: the plan cuts it)
       if (e.sc && Math.abs(e.sc - 1) > 1e-9 && k !== 'towerarrow') { // ((beta 7.25) a tower's arrow: its width, above)
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' }; if (k === 'riserdet' || !SCALEK.has(k)) return { i: e.i, why: `a ${k} sized` };
-        const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' ? ed.on || null : [m.box[0], m.box[1]];
+        const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' || k === 'refpin' ? ed.on || null : [m.box[0], m.box[1]];
         if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) { if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; if (!peWide(x, e.sc)) return { i: e.i, why: 'a wide line made smaller' }; } boxScale(e.i, c, e.sc);
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts' places from where it is sized, their sizes kept)
         for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
@@ -880,14 +880,14 @@
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' };
         if (TXTK.has(m.kit || k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); } // ((beta 7.22, parts) a part sized as the kind it was a text of (kit))
         else { for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; // (hEach: its own texts, each where it stands; its block's own texts as its block)
-          if (m.par != null) { const X = ofI(e.i), al = peOneAl(X.filter((x) => x.kind === 3)); // ((beta 7.22, parts) a part of one text (an MTEXT's lines): its box sized from where its text is aligned, as the plan sizes it)
+          if (m.par != null || k === 'gridname') { const X = ofI(e.i), al = peOneAl(X.filter((x) => x.kind === 3)); // ((beta 7.22, parts) a part of one text (an MTEXT's lines): its box sized from where its text is aligned, as the plan sizes it) ((beta 7.26) a sheet's name too: from its corner)
             if (!al || X.some((x) => x.kind <= 2 && !x.lead)) return { i: e.i, why: 'a part of more than one text' }; const b = Mx[e.i].box, q = [al.x + L.origin[0], al.y + L.origin[1]]; put(e.i, { box: [q[0] + (b[0] - q[0]) * e.h, q[1] + (b[1] - q[1]) * e.h, b[2] * e.h, b[3] * e.h, b[4]] }); } }
       }
       if (e.font) return { i: e.i, why: 'bold or italic' };
-      if (e.col) colorOn(e.i, e.col, k === 'note'); // (a note's own colour: its text, not its line to its point)
+      if (e.col) colorOn(e.i, e.col, k === 'note', k === 'refpin'); // (a note's own colour: its text, not its line to its point) ((beta 7.26) a reference pin's: its white dot kept)
       if (e.col && k === 'towerarrow') put(e.i, { arrow: { ...Mx[e.i].arrow, own: true } });
       if (e.col && k === 'site') for (const j of taOf(e.i)) if (!M[j].arrow.own && !(byIx.get(j) || {}).col) colorOn(j, e.col); // ((beta 7.25, tower arrow) its arrow with no colour of its own: its tower's
-      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
+      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && k !== 'refline' && k !== 'refarea' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; /* ((beta 7.26) a reference line's or area's too) */ for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
     }
     // 4. the other items' pins: turned about their middle (a guy, grounding or arm about its pole; a loop's symbol where it sits), their lines' far end kept;
     //    then moved, and their thin lines and arrows drawn again from where they are (planMove)

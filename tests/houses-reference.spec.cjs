@@ -15,6 +15,11 @@
      area with a hole) and as a GIS tool writes them (each layer a KML of its own linked from doc.kml, inline styles, "lon, lat" with spaces, a standalone
      LinearRing, gx:CascadingStyle): every pin, line and area found; the picker's Pins / Lines / Areas filters with their counts (All pins, a folder's
      lines); the export draws a pin with the KMZ's icon (REF_ICON_1.png beside the DXF) or a map pin in its colour, the line and the area with its hole.
+   - (beta 7.26, grid and reference items) the owner (on beta 7.25): "Allow the Placement of the ff to be editable and just like any other elements of the
+     drawing. 1. Grid Name 2. kmz reference added to the plan. for example a polygon or area is added, allow the user to change color, change polygon width
+     increase or decrease and same with text edit under darwing." On the Drawing (a computer): the picked area selected alone by a tap on its outline, named,
+     coloured and made thicker (Width) with Automatic Off (drawn at once, no plan made), its name's text edited; the sheet's name (the plan's own, drawn on the
+     Drawing) selected and moved; Undo; the export with them; a pin hidden on its own.
    No page errors, no page sideways. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -375,6 +380,57 @@ test('(H4) KMZs as Google Earth and a GIS tool write them: every pin, line and a
   assert.deepEqual(g2.polys.map((a) => [a.n, a.col]), [['DEMO BOUNDARY', '#ff007f']]); assert.deepEqual(Object.keys(g2.icons), ['icons/pole.png']);
   await closeAll(page); await page.click('#refBtn'); await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.getElementById('rmPickSum').textContent), 'none picked', 'a new reference: none picked'); await page.click('#rmClose');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('(beta 7.26) on the Drawing: the picked area coloured and thicker (Automatic Off: at once), its name edited, the sheet\'s name moved, a pin hidden; Undo; the export with them', async () => {
+  const { editOn } = require('./drawing-edit.cjs');
+  const { ctx, page, errors } = await open({});
+  await page.setInputFiles('#refInput', { name: 'DEMO HLD.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(KML('DEMO HLD')) }); await until(page, () => window.__toasts.some((t) => /^Reference loaded/.test(t)), null, 20);
+  await page.evaluate((n) => { const P = window.__polecam, r = P.S.refs[n]; P.S.meta[n] = { ...P.S.meta[n], refPick: { ref: `${r.name}|${r.at}`, k: ['p0', 'f:HLD'] } }; P.persist(); }, A); // (picked: DEMO FDT-01 and the HLD folder, as the picker keeps them)
+  await drawing(page, [LA0 + 0.0002, LO0 + 2 * D, 0.3]); let P = await shown(page); await editOn(page);
+  const mv = () => page.evaluate(() => window.__polecam.drwMv()), item = async (id) => (await mv()).items.find((m) => m.id === id), stK = () => page.evaluate((n) => { const m = JSON.parse(localStorage.getItem('polecam.settings')).meta[n]; return { st: m.mvStyle || {}, pin: m.mvPin || {}, tx: m.mvText || {}, hide: m.mvHide || {} }; }, A);
+  const barName = () => page.evaluate(() => { const N = document.getElementById('drawTbN'); return N ? [N.querySelector('b').textContent, N.querySelector('small').textContent] : null; });
+  const tb = (a, v) => page.evaluate(([a0, v0]) => { const g = document.querySelector(`#drawTb [data-a="${a0}"]`); const b = v0 != null ? g.querySelector(`button[data-v="${v0}"]`) : g; if (!b || b.hidden || b.closest('[hidden]')) throw new Error(`${a0}: not on the toolbar`); b.click(); }, [a, v == null ? null : String(v)]);
+  const see = async (id) => { const m = await item(id); await page.evaluate(([X, Y]) => { window.__polecam.drwView({ cx: X, cy: Y }); window.__polecam.drwRedraw(); }, [m.box[0], m.box[1]]); await page.waitForTimeout(120); return item(id); }; // (the Drawing looking at it: clear of the bar)
+  const sel = async (id, at) => { for (let k = 0; k < 6; k++) { await page.mouse.click(at[0], at[1]); await page.waitForTimeout(350); if (JSON.stringify((await mv()).sels) === JSON.stringify([id])) return; } throw new Error(`${id} not selected: ${JSON.stringify((await mv()).sels)}`); };
+  const M0 = (await mv()).items, area = M0.find((m) => m.kind === 'refarea'), sheet = M0.find((m) => m.kind === 'gridname');
+  assert.ok(area && M0.find((m) => m.kind === 'refline') && M0.find((m) => m.id === 'refpin:p0') && sheet, `the area, the line, the pin and the sheet's name: items (${M0.filter((m) => /^(ref|grid)/.test(m.kind)).map((m) => m.id)})`);
+  assert.ok(M0.find((m) => m.id === `reftx:${area.id.split(':')[1]}`), 'the area\'s name: an item of its own');
+  // the area: a tap on its outline (its bottom edge, under the street) selects it alone, named
+  const Q = area.paths[0], e0 = [(Q[0][0] + Q[1][0]) / 2, (Q[0][1] + Q[1][1]) / 2], at = await page.evaluate(([E, N]) => window.__polecam.drwPx(E, N), e0); // (the middle of its first side: its south side)
+  await sel(area.id, at); assert.deepEqual(await barName(), ['Reference area', 'DEMO SERVING AREA']);
+  const T0 = await page.evaluate(() => window.__polecam.drwTb()), vis = (k) => T0.tools.some((t) => t.a === k && !t.hidden); assert.ok(vis('color') && vis('lw+') && vis('hide') && !vis('rot+') && !vis('s+'), 'its colour, its width, Hide');
+  assert.equal(await page.evaluate(() => (document.querySelector('#drawTbMain .drwtbpair[data-k="lw"] > i') || {}).textContent || null), 'Width', 'its weight: Width');
+  // Automatic Off: coloured and thicker at once
+  await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250); assert.equal((await pl(page)).auto, false);
+  const b0 = (await pl(page)).builds, o0 = (await pl(page)).offLocal; await tb('color'); await page.waitForTimeout(100); await tb('pal', 3); await page.waitForTimeout(250); await tb('lw+'); await page.waitForTimeout(250); await tb('lw+'); await page.waitForTimeout(300);
+  let K = await stK();
+  assert.deepEqual(K.st[area.id], { color: 3, lw: 35 }, 'its colour and width kept'); P = await pl(page); assert.ok(P.offLocal >= o0 + 3 && P.offMade === 0, `drawn at once (${P.offLocal - o0}, made ${P.offMade})`);
+  await page.waitForTimeout(800); assert.equal((await pl(page)).builds, b0, 'no plan made for them');
+  await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250);
+  // its name's text edited
+  const nmId = `reftx:${area.id.split(':')[1]}`, nm = await see(nmId); await sel(nmId, [nm.x, nm.y]); assert.deepEqual(await barName(), ['Reference', 'DEMO SERVING AREA · its name']);
+  await tb('text'); await page.waitForTimeout(500); await page.fill('#drawTxtArea', 'DEMO AREA 7 EDITED'); let n0 = (await pl(page)).n; await page.click('#drawTxtYes'); await page.waitForTimeout(300);
+  K = await stK(); assert.deepEqual(K.tx[nmId], ['DEMO AREA 7 EDITED']);
+  for (let k = 0; k < 120 && (await pl(page)).n <= n0; k++) await page.waitForTimeout(250); await page.waitForTimeout(500);
+  if (SHOTS) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.evaluate(([la, lo]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.62, r.width / 2, r.height / 2); window.__polecam.drwRedraw(); }, [LA0 + 0.0011, LO0 + 2.6 * D]); await page.waitForTimeout(300); await shot(page, 'reference-area-edited'); }
+  // the sheet's name: the plan's own on the Drawing, selected and moved
+  const g0 = await see(sheet.id); await sel(sheet.id, [g0.x, g0.y]); assert.deepEqual(await barName(), ['Grid name', sheet.id.slice(5)]); assert.equal(sheet.name, `Grid name ${sheet.id.slice(5)}`);
+  n0 = (await pl(page)).n; await page.mouse.move(g0.x, g0.y); await page.mouse.down(); for (let k = 1; k <= 12; k++) { await page.mouse.move(g0.x - 140 * k / 12, g0.y + 60 * k / 12); await page.waitForTimeout(16); } await page.mouse.up(); await page.waitForTimeout(400);
+  K = await stK(); assert.ok(K.pin[sheet.id] && Array.isArray(K.pin[sheet.id].at), `its place kept: ${JSON.stringify(K.pin)}`);
+  for (let k = 0; k < 120 && (await pl(page)).n <= n0; k++) await page.waitForTimeout(250); await page.waitForTimeout(500);
+  const g1 = await item(sheet.id); assert.ok(g1.x < g0.x - 100 && g1.y > g0.y + 40, `drawn where it was put: ${g0.x},${g0.y} → ${g1.x},${g1.y}`);
+  await shot(page, 'grid-name-moved');
+  // Undo: back where the plan puts it; Redo
+  await page.click('#drawUndo'); await page.waitForTimeout(300); assert.ok(!(await stK()).pin[sheet.id], 'Undo: its place let go'); await page.click('#drawRedo'); await page.waitForTimeout(300); assert.ok((await stK()).pin[sheet.id], 'Redo');
+  // a pin hidden on its own; its name stays
+  const pin = await see('refpin:p0'); await sel('refpin:p0', [pin.x, pin.y]); assert.deepEqual(await barName(), ['Reference pin', 'DEMO FDT-01']); await tb('hide'); await page.waitForTimeout(300);
+  assert.deepEqual(Object.keys((await stK()).hide), ['refpin:p0'], 'only the pin hidden');
+  // the export: the plan made with them
+  const e = await exportPlan(page); assert.ok(e.names.includes('DEMO AREA 7 EDITED') && !e.names.includes('DEMO SERVING AREA'), `its name edited on the plan: ${e.names}`);
+  assert.equal(e.job.refs.length, 3); assert.deepEqual(e.rep.refs, { pins: 1, lines: 1, areas: 1, outside: 0, names: 3, layer: 'PLAN REFERENCE' });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
