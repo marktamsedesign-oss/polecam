@@ -10,6 +10,10 @@
    - A closure's bubble: its lines dragged into the circle (the circle stays, its pointer facing them); the circle selected on its own (a tap on its ring),
      made larger (Size) and hidden on its own, its lines staying; the list of changes names each part.
    - A project edited before 7.22: what it hid or coloured on the handhole (its symbol, ID and lat / long one item then) goes to its ID and lat / long too, once.
+   - (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it
+     blocks data and cannot be edit..". The tower placed by hand away from its point, its arrow over a pole's details: the arrow selected alone (a tap on its
+     curve), named, three handles (its tail, its tip, its bend), its tail dragged off the labels (the plan made with it: there; one Undo step), with Automatic
+     Off made straight and thinner (drawn at once, no plan made), Undo; the export with them; Back to automatic; hidden on its own, its tower staying.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -225,6 +229,53 @@ test('a project edited before 7.22: what it hid or coloured on the handhole (one
   for (let k = 0; k < 6; k++) { await tap(page, px, py); await page.waitForTimeout(360); if (JSON.stringify((await mvOf(page)).sels) === '["pole:h1"]') break; }
   await tbClick(page, 'color'); await page.waitForTimeout(100); await tbClick(page, 'pal', 5); await page.waitForTimeout(300);
   const K2 = await kept(page); assert.deepEqual([K2.mvStyle['pole:h1'].color, K2.mvStyle['idt:h1'], K2.mvStyle['ll:h1']], [5, { color: 3 }, { color: 3 }], 'its symbol alone');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a tower\'s arrow (beta 7.25): selected alone, its tail dragged off the labels, made straight and thinner (Automatic Off: at once), Undo, the export, Back to automatic, hidden', async () => {
+  const { ctx, page, errors } = await open({ desk: true, meta: { mvPin: { 'site:t1': { at: [60, 40] } } } }); // (the tower placed by hand up the street: its arrow back to its point over a pole's details)
+  await drawing(page, [LA0, LO0, 0.35]); await page.evaluate(() => { const b = document.getElementById('mxClose'); if (b && !document.getElementById('drawWhatBox').hidden) b.click(); }); let P = await shown(page);
+  let a = await itemOf(page, 'tarr:t1'); assert.ok(a, 'its arrow: an item of its own'); assert.equal(a.kind, 'towerarrow'); assert.ok(!(await itemOf(page, 'site:t1')).with.includes('tarr:t1'), 'not carried with its tower');
+  assert.match(a.name, /^Arrow from the tower to DEMO SITE MIN9001/); assert.deepEqual(a.arrow.set, { from: false, to: false, bend: false });
+  // selected alone by a tap on its curve (not where a label is over it)
+  let at = null; for (const k of [4, 5, 3, 6, 7, 2, 8]) { const [x, y] = a.arrow.page[k], C = await page.evaluate(([X, Y]) => window.__polecam.drwCands(X, Y, true), [x, y]); if (C && C.length && C[0].id === 'tarr:t1') { at = [x, y]; break; } }
+  assert.ok(at, 'taken on its curve'); for (let k = 0; k < 6; k++) { await tap(page, at[0], at[1]); await page.waitForTimeout(360); if (JSON.stringify((await mvOf(page)).sels) === '["tarr:t1"]') break; }
+  assert.deepEqual((await mvOf(page)).sels, ['tarr:t1'], 'selected'); assert.deepEqual(await barName(page), ['Site DEMO SITE MIN9001', 'its arrow']);
+  let M = await mvOf(page); assert.deepEqual(M.hdl.map((h) => h.kind), ['atail', 'atip', 'abend'], 'its tail, its tip, its bend'); assert.equal(M.frame, null, 'no box round it: its curve lit');
+  const T = await page.evaluate(() => window.__polecam.drwTb()), vis = (k) => T.tools.some((t) => t.a === k && !t.hidden);
+  assert.ok(vis('color') && vis('s-') && vis('hide') && !vis('rot+') && !vis('h-'), `its colour, its width, Hide (${T.tools.filter((t) => !t.hidden).map((t) => t.a)})`);
+  assert.equal(await page.evaluate(() => (document.querySelector('#drawTbMain .drwtbpair[data-k="ssz"] > i') || {}).textContent || null), 'Width', 'its Size: its width');
+  await shot(page, 'arrow-selected-handles.png');
+  // its tail dragged up above its point, off the pole's details (Automatic On: the plan made with it)
+  const H = (k) => M.hdl.find((h) => h.kind === k), tip = H('atip'), sc = (await page.evaluate(() => window.__polecam.drwPh().sc)), n0 = P.n, to = [tip.x - 14, tip.y - 150];
+  await drag(page, H('atail').x, H('atail').y, to[0] - H('atail').x, to[1] - H('atail').y); await page.waitForTimeout(300);
+  let K = await kept(page); assert.ok(K.mvPin['tarr:t1'] && Array.isArray(K.mvPin['tarr:t1'].from), `its tail kept: ${JSON.stringify(K.mvPin)}`); assert.deepEqual(Object.keys(K.mvPin['tarr:t1']), ['from']);
+  near(K.mvPin['tarr:t1'].from[0], -14 / sc, 0.5, 'from its point (E)'); near(K.mvPin['tarr:t1'].from[1], 150 / sc, 0.5, '(N)'); assert.deepEqual(K.mvPin['site:t1'], { at: [60, 40] }, 'its tower where it was');
+  assert.equal((await mvOf(page)).undo.slice(-1)[0], 'arrow\'s tail moved', 'one Undo step');
+  P = await again(page, n0); a = await itemOf(page, 'tarr:t1'); assert.deepEqual(a.arrow.set, { from: true, to: false, bend: false }); near(a.arrow.from[0] - a.arrow.pt[0], K.mvPin['tarr:t1'].from[0], 0.01, 'drawn from there (E)'); near(a.arrow.from[1] - a.arrow.pt[1], K.mvPin['tarr:t1'].from[1], 0.01, '(N)');
+  assert.deepEqual(a.arrow.to, a.arrow.pt, 'its tip at its point');
+  // Automatic Off: its bend dragged onto the line from its tail to its tip (straight), then thinner: drawn at once, no plan made
+  await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250); assert.equal((await pl(page)).auto, false, 'Off');
+  M = await mvOf(page); if (!M.hdl.length) { for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["tarr:t1"]'; k++) { const q = (await itemOf(page, 'tarr:t1')).arrow.page[5]; await tap(page, q[0], q[1]); await page.waitForTimeout(360); } M = await mvOf(page); }
+  const b0 = (await pl(page)).builds, o0 = (await pl(page)).offLocal, bh = H('abend') ? M.hdl.find((h) => h.kind === 'abend') : null, ta = M.hdl.find((h) => h.kind === 'atail'), tp = M.hdl.find((h) => h.kind === 'atip');
+  await drag(page, bh.x, bh.y, (ta.x + tp.x) / 2 - bh.x, (ta.y + tp.y) / 2 - bh.y); await page.waitForTimeout(300);
+  K = await kept(page); assert.equal(K.mvPin['tarr:t1'].bend, 0, `straight: ${JSON.stringify(K.mvPin['tarr:t1'])}`); P = await pl(page); assert.ok(P.offLocal > o0 && P.offMade === 0, `drawn at once (${P.offLocal - o0}, made ${P.offMade})`);
+  a = await itemOf(page, 'tarr:t1'); assert.equal(a.arrow.bend, 0); assert.ok(a.arrow.page.every((q) => Math.abs((q[0] - a.arrow.page[0][0]) * (a.arrow.page[20][1] - a.arrow.page[0][1]) - (q[1] - a.arrow.page[0][1]) * (a.arrow.page[20][0] - a.arrow.page[0][0])) / Math.hypot(a.arrow.page[20][0] - a.arrow.page[0][0], a.arrow.page[20][1] - a.arrow.page[0][1]) < 1), 'a straight arrow');
+  const o1 = (await pl(page)).offLocal; await tbClick(page, 's-'); await page.waitForTimeout(300); K = await kept(page); assert.deepEqual(K.mvStyle['tarr:t1'], { scale: 0.9 }, 'thinner'); P = await pl(page); assert.ok(P.offLocal > o1 && P.offMade === 0, 'drawn at once');
+  await page.waitForTimeout(1000); assert.equal((await pl(page)).builds, b0, 'no plan made for them');
+  await tap(page, 120, 300); await page.waitForTimeout(400); await shot(page, 'arrow-moved-off-labels.png');
+  await page.click('#drawUndo'); await page.waitForTimeout(400); assert.ok(!(await kept(page)).mvStyle['tarr:t1'], 'Undo: its width as the plan draws it');
+  // the export: its tail and its bend; the plan made with them is the plan shown
+  const e = await exportPlan(page), x = e.movable.find((m) => m.id === 'tarr:t1'); assert.deepEqual(e.job.pins['tarr:t1'], { from: K.mvPin['tarr:t1'].from, bend: 0 }); assert.deepEqual(x.arrow.set, { from: true, to: false, bend: true });
+  near(x.arrow.from[0], a.arrow.from[0], 0.01, 'the export draws it where the preview did (E)'); near(x.arrow.from[1], a.arrow.from[1], 0.01, '(N)');
+  // Back to automatic: where the plan puts it; then hidden on its own (its tower stays)
+  await drawing(page, [LA0, LO0, 0.35]); P = await shown(page); a = await itemOf(page, 'tarr:t1');
+  for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["tarr:t1"]'; k++) { const q = a.arrow.page[10]; await tap(page, q[0], q[1]); await page.waitForTimeout(360); }
+  assert.deepEqual((await mvOf(page)).sels, ['tarr:t1']); await tbClick(page, 'auto'); await page.waitForTimeout(300); assert.ok(!(await kept(page)).mvPin['tarr:t1'], 'its tail and bend let go');
+  for (let k = 0; k < 120; k++) { a = await itemOf(page, 'tarr:t1'); if (a && !a.arrow.set.from && !a.arrow.set.bend) break; await page.waitForTimeout(250); } assert.deepEqual(a.arrow.from, a.arrow.auto.from, 'by its tower again');
+  for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["tarr:t1"]'; k++) { const q = a.arrow.page[10]; await tap(page, q[0], q[1]); await page.waitForTimeout(360); }
+  await tbClick(page, 'hide'); await page.waitForTimeout(300); assert.deepEqual(Object.keys((await kept(page)).mvHide), ['tarr:t1'], 'only its arrow hidden'); assert.ok((await itemOf(page, 'site:t1')).handles > 0, 'its tower stays');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

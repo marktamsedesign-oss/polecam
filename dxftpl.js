@@ -2340,15 +2340,25 @@
       let lx = W0.ax + side * (X * (1 - f) + 1.6 * K * f + 0.8); if (nb) lx = side < 0 ? Math.min(lx, nb.box[0] - 0.8) : Math.max(lx, nb.box[2] + 0.8); // (clear of the name on the tower)
       const A = beside ? [lx, W0.ay + 48 * K * f] : p.N < W0.ay ? [W0.ax, W0.ay - 0.8] : [W0.ax, W0.ay + 48 * K + 0.8], B = [p.E, p.N];
       const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, TB = [W0.ax - X - 0.5, W0.ay - 0.5, W0.ax + X + 0.5, W0.ay + 48 * K + 0.5], inB = (q, b) => !!b && q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3];
-      const curve = (sg) => { const nx = -dy / L * sg, ny = dx / L * sg, C = [(A[0] + B[0]) / 2 + nx * L * 0.5, (A[1] + B[1]) / 2 + ny * L * 0.5]; const P = []; for (let i = 0; i <= 80; i++) { const t = i / 80; P.push([(1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]]); } return { P, ny, n: P.filter((q) => inB(q, TB) || inB(q, nb && nb.box)).length }; };
+      const curve = (sg) => { const nx = -dy / L * sg, ny = dx / L * sg, C = [(A[0] + B[0]) / 2 + nx * L * 0.5, (A[1] + B[1]) / 2 + ny * L * 0.5], P = arwPts(A, B, C); return { P, C, ny, n: P.filter((q) => inB(q, TB) || inB(q, nb && nb.box)).length }; };
       const c1 = curve(1), c2 = curve(-1), pickC2 = c2.n < c1.n || (c2.n === c1.n && c2.ny > c1.ny); // (the bulge that keeps off the tower and its name; else upward)
-      const N = 80, P = (pickC2 ? c2 : c1).P, cum = [0]; for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-      const S0 = cum[N], at = (sv) => { let i = 1; while (i < N && cum[i] < sv) i++; const t = (sv - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), tx = P[i][0] - P[i - 1][0], ty = P[i][1] - P[i - 1][1], tl = Math.hypot(tx, ty) || 1; return { x: P[i - 1][0] + tx * t, y: P[i - 1][1] + ty * t, ux: tx / tl, uy: ty / tl }; };
-      const hl = Math.min(4, Math.max(2.8, S0 * 0.26)) * Math.max(0.6, Math.min(1, K + 0.25)), hw = hl * 0.6, w0 = 0.3, w1 = hl * 0.42, sTip = S0 - 1.1, sBase = Math.max(0.5, sTip - hl), Lp = [], Rp = [];
-      for (let i = 0; i <= 24; i++) { const q = at(sBase * i / 24), w = (w0 + (w1 - w0) * Math.pow(i / 24, 1.4)) / 2; Lp.push([q.x - q.uy * w, q.y + q.ux * w]); Rp.push([q.x + q.uy * w, q.y - q.ux * w]); }
-      const b = at(sBase), t = at(sTip), quads = []; for (let i = 0; i < 24; i++) quads.push([Lp[i], Rp[i], Lp[i + 1], Rp[i + 1]]);
-      return { quads, head: [[t.x, t.y], [b.x - b.uy * hw, b.y + b.ux * hw], [b.x + b.uy * hw, b.y - b.ux * hw]], mid: P.filter((q, i) => i % 4 === 0 && i <= N * 0.97), from: A };
+      const cc = pickC2 ? c2 : c1; return { ...arwShape(cc.P, K, 1), from: A, A, B, C: cc.C, P: cc.P, bend: pickC2 ? -0.5 : 0.5 }; // ((beta 7.25, tower arrow) A, B, C, its curve (P) and how far it bends (C from the middle of A–B, of its length, to the left of A → B): for the user's edits)
     };
+  /* (beta 7.25, tower arrow) The owner (on beta 7.24): "add a way to allow user to edit this arrow as well. sometimes it blocks data and cannot be edit..". The
+     arrow's curve: a quadratic Bézier from A (its tail) to B (the point) by C, 81 points; its shape (arwShape): the shaft tapered from 0.3 m to 0.42 of its head's
+     length, as 24 filled pieces (SOLID: 1, 2, 3, 4 = left, right, next left, next right), its head a solid triangle whose tip stops 1.1 m short of B; ws, the user's
+     width (job.style scale: the shaft's and the head's widths times it). C from how far it bends (arwC: of the length of A–B, to the left of A → B; 0.5 as the plan
+     bends it, 0 straight, the sign its side). The Drawing draws the same (dxfpdf.js planEdit, its own copy of these). */
+  const arwPts = (A, B, C) => { const P = []; for (let i = 0; i <= 80; i++) { const t = i / 80; P.push([(1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]]); } return P; };
+  const arwC = (A, B, bend) => { const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; return [(A[0] + B[0]) / 2 - dy / L * L * bend, (A[1] + B[1]) / 2 + dx / L * L * bend]; };
+  const arwShape = (P, K, ws) => {
+    const N = 80, cum = [0]; for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const S0 = cum[N], at = (sv) => { let i = 1; while (i < N && cum[i] < sv) i++; const t = (sv - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), tx = P[i][0] - P[i - 1][0], ty = P[i][1] - P[i - 1][1], tl = Math.hypot(tx, ty) || 1; return { x: P[i - 1][0] + tx * t, y: P[i - 1][1] + ty * t, ux: tx / tl, uy: ty / tl }; };
+    const hl = Math.min(4, Math.max(2.8, S0 * 0.26)) * Math.max(0.6, Math.min(1, K + 0.25)), hw = hl * 0.6 * ws, w0 = 0.3 * ws, w1 = hl * 0.42 * ws, sTip = S0 - 1.1, sBase = Math.max(0.5, sTip - hl), Lp = [], Rp = [];
+    for (let i = 0; i <= 24; i++) { const q = at(sBase * i / 24), w = (w0 + (w1 - w0) * Math.pow(i / 24, 1.4)) / 2; Lp.push([q.x - q.uy * w, q.y + q.ux * w]); Rp.push([q.x + q.uy * w, q.y - q.ux * w]); }
+    const b = at(sBase), t = at(sTip), quads = []; for (let i = 0; i < 24; i++) quads.push([Lp[i], Rp[i], Lp[i + 1], Rp[i + 1]]);
+    return { quads, head: [[t.x, t.y], [b.x - b.uy * hw, b.y + b.ux * hw], [b.x + b.uy * hw, b.y - b.ux * hw]], mid: P.filter((q, i) => i % 4 === 0 && i <= N * 0.97) };
+  };
   const CABLE_LWT = 70; // v2.36: 0.70 mm, about the template's 0.78 m wide cable at 1 : 1200 (v2.42.24: the most; each cable its size's, cabLw)
   const exLw = (c) => (c <= 12 ? 30 : c <= 24 ? 35 : c <= 48 ? 40 : c <= 72 ? 50 : c <= 144 ? 60 : 70); // an existing cable: by its size
   const cabLw = (cable, existing, cores) => (existing ? exLw(+cores || 12) : (CABLE_STYLE[cable] || CABLE_STYLE['']).lw || CABLE_LWT);
@@ -2379,7 +2389,7 @@
    * (beta 7.11, Drawing tools; the contract with the app: the scratchpad's stage4-contract.md) every element of the plan, not only 7.10's four kinds:
    *   report.movable lists (always) the other elements first, in the order drawn, then 7.10's items (a parent before what it carries): pole:<pid> (a
    *   point's symbol: a pole, a pull-off or cross-over with its name, a handhole / manhole / service box with its ID and lat / long), site:<pid> (a
-   *   tower and its line or arrow to its point, an OLT, the ODC, an ODF), sitelbl:<pid> (sitedetails: a tower's name and PLA ID beside it and its
+   *   tower and its mark at its point, an OLT, the ODC, an ODF; (beta 7.25) a tower's line or arrow to its point: tarr:<pid>, towerarrow, its part), sitelbl:<pid> (sitedetails: a tower's name and PLA ID beside it and its
    *   lat / long; the ODC's ID and lat / long; an ODF's label; an OLT's lat / long), sitename:<pid> (an OLT's name; a tower's name on the tower),
    *   nap:<pid> (its box or boxes and its ID), clo:<pid> (closure: its pentagon, crowded its line to its pole), clolbl:<pid> (closurelabel: PROPOSED
    *   CLOSURE and its arrow, an existing closure's ID), loop:<pid> (its "15m LOOP" text), span:<a>|<b> (a span's length; a, b its point ids sorted as
@@ -2399,7 +2409,8 @@
    * job.pins { [id]: { at: [dE, dN], rot: deg, tip: 0..1 } }: tip (a cable label placed by hand, away from its line): its arrow's point that far along
    *   spanPts by length; at, the item's box middle at anchor + at (a pole, OLT, ODC, ODF: the point drawn there,
    *   as poleAt; a tower: its model there, the point kept, with its line or arrow to it; a guy, grounding, arm: no at); rot, its box's angle after
-   *   (a guy, grounding, arm turned about its pole's drawn centre to point that way); 7.10's kinds: ph / num / lbl / cab pins with at go where
+   *   (a guy, grounding, arm turned about its pole's drawn centre to point that way); (beta 7.25) a tower's arrow (tarr:<pid>): { from, to: [dE, dN] from
+   *   its point (its tail, its tip), bend } (see arwPin; its width: job.style scale); 7.10's kinds: ph / num / lbl / cab pins with at go where
    *   phPin / numPin / lblPin / cabPin go (pins win; details and cable labels take rot there; none: level, as 7.10); rot alone, or a photo's or
    *   number's: turned where it is. Moved away from what it names: a span's length and a loop's text keep a thin line to it, a closure's label its
    *   arrow (drawn again). job.poleAt { [pointId]: [E, N] }: the point drawn exactly there (a pole within 6 m of a road edge: its cable in that
@@ -3665,6 +3676,12 @@
     const visAtt = (r) => typ(r) === 'ATTRIB' && !(parseInt(get(r, 70, '0'), 10) & 1) && String(get(r, 1, '')).trim() !== ''; // (an attribute that shows)
     const pinHs = () => new Set([...MV.filter((m) => m.how === 'by hand').flatMap((m) => m.handles), ...[...OWN.values()].filter((g) => PINS.has(g.id) || (PART.has(g.id) && PINS.has(PART.get(g.id).was))).flatMap((g) => g.recs.map((r) => r[1][1]))]); /* ((beta 7.22, parts) a part of one placed by hand (the item it was in until 7.21): with it */ // (the records of the items placed by hand, written so far; (beta 7.11, Drawing tools) and of the other elements with a pin)
     const pinXY = (v) => (Array.isArray(v) && Number.isFinite(+v[0]) && Number.isFinite(+v[1]) ? [+v[0], +v[1]] : null);
+    /** (beta 7.25, tower arrow) a tower's arrow as the user edited it (job.pins[tarr:<siteId>]): { from (its tail), to (its tip), both [dE, dN] from the point, bend
+        (−3 … 3, see arwC) }, each null when not set; null: none set */
+    const arwPin = (id) => { const v = job.pins && typeof job.pins === 'object' ? job.pins[id] : null; if (!v || typeof v !== 'object') return null; const from = pinXY(v.from), to = pinXY(v.to), b = v.bend != null && v.bend !== '' && Number.isFinite(+v.bend) ? Math.max(-3, Math.min(3, +v.bend)) : null;
+      return from || to || b != null ? { from, to, bend: b } : null; };
+    /** (beta 7.25, tower arrow) its width times (job.style[id].scale, else its kind's: 0.2–5, as the styles read; none: 1) */
+    const arwWidth = (id) => { const a = job.styleKind && typeof job.styleKind === 'object' ? job.styleKind.towerarrow : null, b = job.style && typeof job.style === 'object' ? job.style[id] : null, v = { ...(a && typeof a === 'object' ? a : {}), ...(b && typeof b === 'object' ? b : {}) }.scale; return v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(0.2, Math.min(5, +v)) : 1; }; // (as the styles read: This one over All like it)
     const PIN_W = 5; // (where nothing is free, an automatic label covers a road line, the cable or another label before one placed by hand: its boxes count 5 times)
     const pinHold = (it, boxes, tag) => { spots.add(boxes, tag); for (const b of boxes) b.pw = PIN_W; it.res.push(...boxes); }, pinFree = (it) => { for (const b of it.res) b._k--; it.res = []; };
     /** (beta 7.10, Drawing labels) boxes (Spots) as one box in the frame turned a degrees: { cx, cy, w, h, a } */
@@ -4947,9 +4964,17 @@
       owning(`site:${p0.id}`, 'site', p0, { status: { now: (p0.status === 'Proposed' || p0.status === 'New') ? 'proposed' : 'existing', field: 'status' } }, () => o.insert(lay('X-BTS'), bn, p.E, p.N, { scale: 2.4 * K, attrs, attrColor: pinColor(p) })); retag(`site:${p0.id}`, `sitelbl:${p0.id}`, 'sitedetails', p0, visAtt); if (onTower) owning(`sitename:${p0.id}`, 'sitename', p0, null, onTower); // (beta 3.8: the name on it, after it) ((beta 7.11, Drawing tools) the tower, its details (its name and PLA ID beside it, its lat / long) and its name on it: three elements)
       const kTL = o.model.length; if (W0.moved) owning(`site:${p0.id}`, 'site', p0, null, () => { // beta 3.7: a thin line from the site's point to its tower, and a small mark at the point (in the tower's colour)
         const col = pinColor(p0) != null ? pinColor(p0) : (p0.status === 'Proposed' || p0.status === 'New') ? 1 : 5, AG = arrowOf.get(p0);
+        /* ((beta 7.25, tower arrow) its arrow (or its line) an item of its own, tarr:<siteId>, the part of its tower: its tail where the plan starts it by the tower
+           (it goes with the tower), else where the user put it (pins from: from the point); its tip at the point, else where the user put it (to); its bend the plan's,
+           else the user's (bend); its width times the user's (style scale; a line: its weight, style lw, below). Its mark at the point stays the tower's. */
+        const aid = `tarr:${p0.id}`, AP = arwPin(aid), ws = arwWidth(aid), an = [p0.E, p0.N], AA = AP && AP.from ? [an[0] + AP.from[0], an[1] + AP.from[1]] : null, AB = AP && AP.to ? [an[0] + AP.to[0], an[1] + AP.to[1]] : null;
         if (AG) { const ac = job.towerArrowColor === 0 ? col : Number.isInteger(job.towerArrowColor) && job.towerArrowColor > 0 && (job.towerArrowColor < 256 || job.towerArrowColor >= TC0) ? job.towerArrowColor : 7; // beta 3.8: the curved arrow, filled (7: white in CAD, black on the PDF)
-          AG.quads.forEach((q) => o.solid(lay('X-BTS'), q, { color: ac })); o.solid(lay('X-BTS'), AG.head, { color: ac }); (rep.towerArrows = rep.towerArrows || []).push({ id: String(p0.id), color: ac, pieces: AG.quads.length + 1, from: AG.from.map((v) => +v.toFixed(2)) }); }
-        else o.lwpoly(...ldr(lay('X-BTS'), towerLead(p0, W0)));
+          const A = AA || AG.A, B = AB || AG.B, bend = AP && AP.bend != null ? AP.bend : AG.bend, C = AA || AB || (AP && AP.bend != null) ? arwC(A, B, bend) : AG.C, G = AA || AB || (AP && AP.bend != null) || ws !== 1 ? arwShape(C === AG.C ? AG.P : arwPts(A, B, C), W0.k, ws) : AG;
+          own(aid, 'towerarrow', p0, { arw: { A, B, C, bend, line: false, K: W0.k, ws, set: { from: !!AA, to: !!AB, bend: !!(AP && AP.bend != null) }, auto: { A: AG.A, B: AG.B, C: AG.C, bend: AG.bend } } });
+          owning(...partOwn(aid, 'towerarrow', p0, `site:${p0.id}`, 'site'), () => { G.quads.forEach((q) => o.solid(lay('X-BTS'), q, { color: ac })); o.solid(lay('X-BTS'), G.head, { color: ac }); });
+          (rep.towerArrows = rep.towerArrows || []).push({ id: String(p0.id), color: ac, pieces: G.quads.length + 1, from: AG.from.map((v) => +v.toFixed(2)) }); }
+        else { const L0 = towerLead(p0, W0), q = AA || L0[1], tp = AB || an, dd = Math.hypot(q[0] - tp[0], q[1] - tp[1]), e = dd > 1.8 ? 0.9 / dd : 0, L1 = AA || AB ? [[tp[0] + (q[0] - tp[0]) * e, tp[1] + (q[1] - tp[1]) * e], q] : L0; // (the line: from 0.9 m out of its tip to its tail, as towerLead)
+          own(aid, 'towerarrow', p0, { arw: { A: q, B: tp, line: true, L: L1, set: { from: !!AA, to: !!AB, bend: false }, auto: { A: L0[1], B: an, L: L0 } } }); owning(...partOwn(aid, 'towerarrow', p0, `site:${p0.id}`, 'site'), () => o.lwpoly(...ldr(lay('X-BTS'), L1))); }
         o.circle(lay('X-BTS'), p0.E, p0.N, 0.9, { color: col });
       });
       o.model.slice(kTL).forEach((r) => LEAD.add(r)); // ((beta 7.11, Drawing tools) its line or arrow to its point: stays at the point)
@@ -6211,16 +6236,18 @@
         if (L) for (const r of L.recs) if (!LEAD.has(r)) xformRec(r, { t: [G1.xa - G0.xa, G1.y1 - G0.y1] }); B.rb = rb1; if (B.rep) B.rep.r = +rb1.toFixed(2); // (report.closureLabels.bubbles: as drawn)
         if (L) { L.box = boxOf(L); if (L.bub) bubTurn(L); } C.box = boxOf(C); C.styled = true;
       }
+      /** (beta 7.25, tower arrow) a tower's arrow with no colour of its own: its tower's (as 7.24 drew it, in the tower's item) */
+      const taSt = (E, s0) => { if (E.kind !== 'towerarrow' || (s0 && s0.color)) return s0; const sP = stOf(E.par, 'site'); return sP && sP.color ? { ...(s0 || { h: null, scale: null, bold: null, italic: null, lead: null, callout: null, lw: null }), color: sP.color } : s0; };
       for (const E of EL) {
         if (E.kind === 'cableline') continue; // ((beta 7.12) its colour and line weight above)
-        const st0 = stOf(E.id, E.kind), st = st0 && E.kind === 'note' && st0.scale ? { ...st0, h: (st0.h || 1) * st0.scale, scale: null } : st0; if (!st) continue; const k = E.kind, kk = E.kit || k; // ((beta 7.12, Drawing edit) a text note's size: its height) ((beta 7.22, parts) kk: the kind a part was a text of)
+        const st0 = taSt(E, stOf(E.id, E.kind)), st = st0 && E.kind === 'note' && st0.scale ? { ...st0, h: (st0.h || 1) * st0.scale, scale: null } : st0; if (!st) continue; const k = E.kind, kk = E.kit || k; // ((beta 7.12, Drawing edit) a text note's size: its height) ((beta 7.22, parts) kk: the kind a part was a text of)
         if (st.scale && SCALEK.has(k) && Math.abs(st.scale - 1) > 1e-9) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'), da = ins ? num(ins, 50, 0) : E.a, c = ATTK.has(k) ? add2(E.about, [Math.cos(da * Math.PI / 180), Math.sin(da * Math.PI / 180)], (E.p && E.p.rp) || 0) : k === 'loopsym' && E.on ? onOf(E) : [E.box.cx, E.box.cy]; /* (a guy's or grounding's block is drawn along its way) ((beta 7.12) a loop's symbol from where it sits on the cable) */ scaleRecs(E.recs, (r) => LEAD.has(r), c, st.scale, 1); // (a guy, grounding, arm: from where it meets its pole, its symbol's edge that way)
-          for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble') continue; scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
+          for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble' || (F2.kind === 'towerarrow' && F2.arw.set.from)) continue; /* ((beta 7.25, tower arrow) its arrow as 7.24 sized it with its tower (its line's tail with it), unless the user placed its tail */ scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
         const hh = st.h && inGrp.has(E) ? st.h / tf(E) : st.h; // ((beta 7.22, parts) sized as one with its label by the template already: its own size only)
         if (hh && Math.abs(hh - 1) > 1e-9 && k !== 'bubble') { /* ((beta 7.22, parts) a bubble's circle and pointer: no texts (its size is its scale)) */ if (E.bub) { const B = E.bub, G = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H); scaleRecs(E.recs, (r) => LEAD.has(r), G.pv, hh, hh); } /* (a bubble's lines grow away from its tip) */ else if (TXTK.has(kk)) { const C = k === 'closurelabel' ? ELI.get(`clobub:${E.p.id}`) : null, wC = C && C.cb && C.plain ? C.recs : [], f0 = tf(E); scaleRecs(E.recs, (r) => LEAD.has(r), [E.box.cx, E.box.cy], hh, hh); if (wC.length && f0 && Math.abs(f0 - 1) > 1e-9) scaleRecs(wC, (r) => LEAD.has(r), [E.box.cx, E.box.cy], f0, f0); } else hEach(E.recs, hh); } // ((beta 7.22, parts) a plain bubble's (a closure on its own) circle and pointer with its lines by the template's size, as 7.21 sized them (the user's size: its lines only)
         fontOn(E.recs, st.bold, st.italic, (FMTS.get(E.id) || {}).font);
         if (st.color) colorOn(E.recs, st.color);
-        if (st.lw && k === 'messenger') for (const r of E.recs) { const w = lwSnap(st.lw); if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 + 1, 0, [370, I(w)]); } } // ((beta 7.12) a messenger arm's weight)
+        if (st.lw && (k === 'messenger' || (k === 'towerarrow' && E.arw && E.arw.line))) for (const r of E.recs) { /* ((beta 7.25, tower arrow) a tower's line to its point: its weight too) */ const w = lwSnap(st.lw); if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 + 1, 0, [370, I(w)]); } } // ((beta 7.12) a messenger arm's weight)
         E.box = boxOf(E); E.styled = true;
         if (k === 'closurelabel' && E.bub && (E.how === 'by hand' || st.h || st.scale)) bubTurn(E);
         else if (k === 'closurelabel' && E.at && (E.how === 'by hand' || st.h)) cloArrow(E);
@@ -6272,12 +6299,13 @@
          moved: its pointer turned to face its lines where they are */
       const ownAt = (F2) => { const q = PINS.get(F2.id); return !!(q && pinXY(q.at)); };
       for (const E of [...EL.filter((x) => !PART.has(x.id) && !x.bub), ...EL.filter((x) => PART.has(x.id)), ...EL.filter((x) => x.bub && !PART.has(x.id))]) {
-        const pn = PINS.get(E.id); if (!pn || E.kind === 'cableline') continue; // ((beta 7.12) a span's cable is not moved)
+        const pn = PINS.get(E.id); if (!pn || E.kind === 'cableline' || E.kind === 'towerarrow') continue; // ((beta 7.12) a span's cable is not moved) ((beta 7.25) a tower's arrow: its own pins, from / to / bend, above)
         const k = E.kind, rot = pn.rot != null && k !== 'bubble' ? norm(pn.rot - E.a) : 0, mv = pn.at && !ATTK.has(k) && k !== 'pole' && k !== 'site' && !(SNAPK.has(k) && E.path), c0 = ATTK.has(k) ? E.about : k === 'loopsym' && E.on ? E.on : [E.box.cx, E.box.cy]; // ((beta 7.12) a closure or loop on its cable: its at taken above, along it)
         if (!rot && !mv) continue;
         const t = mv ? [E.anchor[0] + pn.at[0] - E.box.cx, E.anchor[1] + pn.at[1] - E.box.cy] : [0, 0];
         if (k === 'bubble') { for (const r of E.recs) xformRec(r, { t }); } else xformEl(E, { c: c0, a: rot, t }); E.a = norm(E.a + rot); E.box = boxOf(E); E.how = 'by hand'; // ((beta 7.22, parts) a bubble's circle and pointer: whole (its pointer turned to its lines below))
         for (const F2 of KIDS.get(E.id) || []) { if (ownAt(F2)) continue;
+          if (F2.kind === 'towerarrow') { if (!F2.arw.set.from) { xformEl(F2, { c: c0, a: rot, t }); F2.box = boxOf(F2); } continue; } // ((beta 7.25, tower arrow) its arrow as 7.24 turned it with its tower (its arrow stays, its line's tail with it), unless the user placed its tail
           if (F2.kind === 'bubble') { if (!mv) continue; for (const r of F2.recs) xformRec(r, { t }); F2.box = boxOf(F2); if (F2.cb) F2.cb.at = [F2.cb.at[0] + t[0], F2.cb.at[1] + t[1]]; // ((beta 7.22, parts) a closure's bubble: not turned with it (its pointer faces its lines); moved with it, its lines too, its pointer to them
             for (const L2 of KIDS.get(F2.id) || []) if (!ownAt(L2)) { for (const r of L2.recs) xformRec(r, { t }); L2.box = boxOf(L2); } const L3 = ELI.get(`clolbl:${F2.p.id}`); if (L3 && L3.bub) bubTurn(L3); continue; }
           for (const r of F2.recs) xformRec(r, { c: c0, a: rot, t }); F2.a = norm(F2.a + rot); F2.box = boxOf(F2); } // ((beta 7.22, parts) its parts with it, whole (their lines to it too), turned with it as when they were in it)
@@ -6326,7 +6354,7 @@
       if (HIDE.size) {
         const gone = new Set(), mark = (r) => { if (r && !keepHid) gone.add(r); };
         for (const m of MV) if (HIDE.has(m.id)) { m.handles.forEach((h) => mark(recOfH.get(h))); m.hidden = true; if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], keepHid ? { hidden: true } : { line: null, hidden: true }); }
-        for (const E of EL) if (HIDE.has(E.id) && E.kind !== 'cableline') { E.recs.forEach(mark); E.hidden = true; }
+        for (const E of EL) if ((HIDE.has(E.id) || (E.kind === 'towerarrow' && HIDE.has(E.par))) && E.kind !== 'cableline') { E.recs.forEach(mark); E.hidden = true; } // ((beta 7.25, tower arrow) a tower's arrow left off with its tower, as 7.24 did)
         if (gone.size) {
           const ix = new Map(o.model.map((r, i) => [r, i]));
           for (const r of [...gone]) { if (typ(r) === 'INSERT') { for (let i = ix.get(r) + 1; i < o.model.length && (typ(o.model[i]) === 'ATTRIB' || typ(o.model[i]) === 'SEQEND'); i++) gone.add(o.model[i]); } } // (a block: its attributes and end with it)
@@ -6466,10 +6494,18 @@
         o2.can = { move: !ATTK.has(k), rotate: k !== 'bubble', ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || k === 'bubble', /* (a bubble callout: its circle and pointer, (beta 7.22, parts) its own item: clobub) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
         if (E.nt) o2.can = { move: true, rotate: true, scale: true, text: k === 'note', color: k === 'note', delete: true, ...(E.lead ? { lead: true } : {}) }; // ((beta 7.12, Drawing edit) a note of the user's: moved, turned, sized, edited, coloured, deleted by changing the note itself (or pins and styles))
         if (k === 'cableline' || k === 'messenger') o2.can = { move: false, rotate: false, scale: false, text: false, color: true, lw: true }; // ((beta 7.12) a line: its colour and weight only)
+        if (k === 'towerarrow') { /* ((beta 7.25, tower arrow) a tower's arrow (or its line): its tail, tip and bend dragged (arrow), its colour, its width (an arrow: scale) or weight (a line: lw);
+            arrow: { pt (its point), from (its tail), to (its tip: an arrow's head ends 1.1 m short of it), bend (arwC), line, set (what the user placed: from, to, bend), auto (as the plan
+            draws it: from, to, bend), path (its curve, for the Drawing to pick it) }, the places in model metres; a line as drawn (its tail turned or sized with its tower) */
+          const R = E.arw, an = [E.p.E, E.p.N], ln = R.line ? E.recs.find((r) => typ(r) === 'LWPOLYLINE') : null, LP = ln ? ln.filter((q) => q[0] === 10).map((q, j) => [+q[1], +ln.filter((u) => u[0] === 20)[j][1]]) : null, r3 = (q) => [+q[0].toFixed(3), +q[1].toFixed(3)];
+          const A = LP && LP.length > 1 ? LP[LP.length - 1] : R.A, aA = LP && LP.length > 1 && !R.set.from ? A : R.auto.A;
+          o2.can = { move: false, rotate: false, scale: !R.line, text: false, color: true, lw: !!R.line, arrow: true };
+          const sO = stOf(E.id, k); o2.arrow = { pt: r3(an), from: r3(A), to: r3(R.B), bend: R.line ? 0 : +R.bend.toFixed(4), line: !!R.line, set: { ...R.set }, own: !!(sO && sO.color), /* (own: a colour of its own; else its tower's) */ auto: { from: r3(aA), to: r3(R.auto.B), bend: R.line ? 0 : +R.auto.bend.toFixed(4) }, path: R.line ? (LP || R.L).map(r3) : arwPts(R.A, R.B, R.C).filter((q, j) => j % 4 === 0).map(r3) };
+          if (job.prevEd) o2.ed = { arw: R.line ? { line: true, pt: an, A, B: R.B.slice(), L: (LP || R.L).map((q) => q.slice()), autoA: aA, A0: R.auto.A.slice() } : { line: false, pt: an, A: R.A.slice(), B: R.B.slice(), C: R.C.slice(), bend: R.bend, K: R.K, ws: R.ws, auto: { A: R.auto.A.slice(), B: R.auto.B.slice(), C: R.auto.C.slice(), bend: R.auto.bend } } }; } // (the Drawing draws it again as the plan does: dxfpdf.js planEdit)
         if (o2.can.text) { o2.text = (!E.hidden && E.text0) || linesOf(E.recs).map((x) => x.s); o2.src = k === 'riserlbl' ? o2.text.map(() => null) : srcOf(E, o2.text); o2.fmt = E.fmt0 || fmtNow(E.recs, FMTS.get(E.id)); } if (E.empty) o2.empty = true; // ((beta 7.20, riser detail) a riser detail's label is the plan's own words: written into no record)
         { const d0 = delOf(E); if (d0) o2.del = d0; } if (E.hidden) o2.hidden = true; // ((beta 7.12, Drawing edit) how the app deletes it; left off by job.hide)
         const w0 = k === 'pole' && p ? (kidsOf.get(String(p.id)) || []).filter((id) => id !== E.id) : k === 'site' && p ? [`sitelbl:${p.id}`, `sitename:${p.id}`].filter((id) => EL.some((x) => x.id === id)) : null;
-        const w = [...new Set([...(w0 || []), ...(KIDS.get(E.id) || []).map((x) => x.id)])]; if (w.length) o2.with = w; // ((beta 7.22, parts) and its parts (a bubble's circle: its lines): carried with it where they have no place of their own)
+        const w = [...new Set([...(w0 || []), ...(KIDS.get(E.id) || []).filter((x) => x.kind !== 'towerarrow').map((x) => x.id)])]; if (w.length) o2.with = w; /* ((beta 7.25, tower arrow) not its arrow: drawn again from where the tower goes) */ // ((beta 7.22, parts) and its parts (a bubble's circle: its lines): carried with it where they have no place of their own)
         if (cutOn) o2.cut = cutOn;
         outE.push(o2);
       }

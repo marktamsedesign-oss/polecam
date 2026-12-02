@@ -818,7 +818,7 @@
        moves them (dxftpl.js DT): sized with it, their places from where it is sized, their sizes kept (scaleRecs, as its own texts: 'sym'); turned with it, whole
        (their lines to it too); moved with it (planMove). A part with an edit of its own (its size, turn or place) while its element is sized or turned: made. */
     const kidsOf = new Map(); M.forEach((x, j) => { if (x && x.par != null) (kidsOf.get(x.par) || kidsOf.set(x.par, []).get(x.par)).push(j); });
-    const kidsGo = (i) => { const out = []; for (const j of kidsOf.get(M[i].id) || []) { const f = byIx.get(j); if (M[j].hidden || Mx[j].placed || (f && f.at) || M[j].kind === 'bubble') continue; /* (a closure's bubble is neither sized nor turned with it) */ if (f && ((f.h && Math.abs(f.h - 1) > 1e-9) || f.rot != null || (f.sc && Math.abs(f.sc - 1) > 1e-9))) return null; out.push(j); } return out; };
+    const kidsGo = (i) => { const out = []; for (const j of kidsOf.get(M[i].id) || []) { const f = byIx.get(j); if (M[j].hidden || Mx[j].placed || (f && f.at) || M[j].kind === 'bubble' || M[j].kind === 'towerarrow') continue; /* (a closure's bubble is neither sized nor turned with it; (beta 7.25) a tower's arrow: taOf below) */ if (f && ((f.h && Math.abs(f.h - 1) > 1e-9) || f.rot != null || (f.sc && Math.abs(f.sc - 1) > 1e-9))) return null; out.push(j); } return out; };
     let L = L0;
     // 1. 7.10's pins: a pole's details (placed and turned), a number, a photo moved (planMove, the builder's own rules)
     const mv1 = items.filter((e) => e.at && ['details', 'number', 'photo'].includes(M[e.i].kind)).map((e) => ({ i: e.i, at: e.at, rot: M[e.i].kind === 'details' ? (e.rot != null ? e.rot : M[e.i].box[4]) : null }));
@@ -841,17 +841,41 @@
         if (m.kind === 'details' && m.number) for (const w of m.with || []) { const j = M.findIndex((x) => x.id === w && x.kind === 'number'); if (j >= 0) { xf(j, A, 'full', 1); boxScale(j, c, e.h); } } }
       if (e.font) return { i: e.i, why: 'bold or italic' };
       if (e.col && m.kind !== 'photo') colorOn(e.i, e.col); }
+    /* 2b. ((beta 7.25, tower arrow) a tower's arrow (or its line, report.movable kind towerarrow) drawn again as the plan draws it (dxftpl.js, its own copy of the arrow:
+       peArw*): its tail (e.arw.from), tip (to: [dE, dN] from its point; null: the plan's) and bend (bend; null: the plan's), at its width (e.sc: times); the user's
+       places as the build reads them, its 25 filled pieces (a line: its two points) in place, its box their box. A line's tail back to its tower: made. */
+    const at3 = (pt, v) => (Array.isArray(v) && v.length >= 2 && Number.isFinite(+v[0]) && Number.isFinite(+v[1]) ? [pt[0] + +v[0], pt[1] + +v[1]] : null);
+    const tailSet = (j) => { const f = byIx.get(j); return f && f.arw ? !!at3([0, 0], f.arw.from) : !!(M[j].arrow && M[j].arrow.set && M[j].arrow.set.from); };
+    const drawnBox = (j) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const x of ofI(j)) if (x.kind <= 2) for (const sp of x.subs) for (const q of sp.pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+      return x0 <= x1 ? [(x0 + x1) / 2 + L.origin[0], (y0 + y1) / 2 + L.origin[1], x1 - x0, y1 - y0, 0] : null; };
+    const taNow = (j) => { const b = drawnBox(j), ln = Mx[j].arrow && Mx[j].arrow.line ? ofI(j).find((x) => x.kind === 0) : null, Q = ln ? ln.subs[0].pts.map((q) => r3([q[0] + L.origin[0], q[1] + L.origin[1]])) : null; put(j, { ...(b ? { box: b } : {}), ...(Q ? { arrow: { ...Mx[j].arrow, from: Q[Q.length - 1], path: Q } } : {}) }); }; // (its box, a line's tail, as drawn now)
+    const r3 = (q) => [+q[0].toFixed(3), +q[1].toFixed(3)], taOf = (i) => (kidsOf.get(M[i].id) || []).filter((j) => M[j].kind === 'towerarrow' && !M[j].hidden);
+    for (const e of items) { const m = Mx[e.i]; if (m.kind !== 'towerarrow' || (!e.arw && !(e.sc && Math.abs(e.sc - 1) > 1e-9))) continue;
+      const R = (M[e.i].ed || {}).arw, S0 = (M[e.i].arrow || {}).set; if (!R || !S0) return { i: e.i, why: 'a tower\'s arrow' };
+      const nw = e.arw || null, pt = R.pt, fP = nw ? at3(pt, nw.from) : S0.from ? R.A : null, tP = nw ? at3(pt, nw.to) : S0.to ? R.B : null, X = ofI(e.i), O = L.origin, rel = (q) => [q[0] - O[0], q[1] - O[1]];
+      if (R.line) { if (!fP && S0.from) return { i: e.i, why: 'a tower\'s line back to its tower' }; // (its tail where its tower, turned or sized, now puts it: the plan)
+        const ln = X.filter((x) => x.kind === 0); if (ln.length !== 1 || X.length !== 1 || ln[0].subs.length !== 1 || ln[0].subs[0].pts.length !== 2) return { i: e.i, why: 'a tower\'s line' };
+        const q0 = fP || R.A0, tail = fP || R.autoA, tp = tP || pt, d = Math.hypot(q0[0] - tp[0], q0[1] - tp[1]), k = d > 1.8 ? 0.9 / d : 0;
+        ln[0].subs = [{ pts: [rel([tp[0] + (q0[0] - tp[0]) * k, tp[1] + (q0[1] - tp[1]) * k]), rel(tail)], cl: ln[0].subs[0].cl }];
+        put(e.i, { box: drawnBox(e.i), arrow: { ...m.arrow, from: r3(tail), to: r3(tp), set: { from: !!fP, to: !!tP, bend: false }, path: ln[0].subs[0].pts.map((q) => r3([q[0] + O[0], q[1] + O[1]])) } }); continue; }
+      const bv = nw ? (nw.bend != null && nw.bend !== '' && Number.isFinite(+nw.bend) ? Math.max(-3, Math.min(3, +nw.bend)) : null) : S0.bend ? R.bend : null, ws = e.sc && Math.abs(e.sc - 1) > 1e-9 ? Math.max(0.2, Math.min(5, R.ws * e.sc)) : R.ws;
+      const ed = !!(fP || tP || bv != null), A = fP || R.auto.A, B = tP || R.auto.B, bend = bv != null ? bv : R.auto.bend, C = ed ? peArwC(A, B, bend) : R.auto.C, P = ed ? peArwPts(A, B, C) : peArwPts(R.auto.A, R.auto.B, R.auto.C), G = peArwShape(P, R.K, ws);
+      const F = X.filter((x) => x.kind === 1 || x.kind === 2); if (F.length !== 25 || X.length !== 25 || F.some((x) => x.subs.length !== 1)) return { i: e.i, why: 'a tower\'s arrow' };
+      G.quads.forEach((q, j) => { F[j].subs = [{ pts: [rel(q[0]), rel(q[1]), rel(q[3]), rel(q[2])], cl: F[j].subs[0].cl }]; }); F[24].subs = [{ pts: [rel(G.head[0]), rel(G.head[1]), rel(G.head[2]), rel(G.head[2])], cl: F[24].subs[0].cl }]; // (as a SOLID draws: 1, 2, 4, 3; its head's 4th corner its 3rd)
+      put(e.i, { box: drawnBox(e.i), arrow: { ...m.arrow, from: r3(A), to: r3(B), bend: +bend.toFixed(4), set: { from: !!fP, to: !!tP, bend: bv != null }, path: P.filter((q, j) => j % 4 === 0).map(r3) } });
+    }
     // 3. the other items' styles: a symbol's size (from its middle; a guy, grounding or arm from where it meets its pole; a loop's symbol from its cable), a label's
     //    texts' size (from its middle; others each from where it is aligned), colour, a messenger arm's weight
     for (const e of items) { const m = Mx[e.i], k = m.kind; if (MVK.has(k)) continue; const ed = m.ed || {};
       if (k === 'cableline' && (e.col || e.lw != null) && !D.byI.has(e.i)) return { i: e.i, why: 'a span\'s cable drawn with its run' }; // (its own part cut from its run's line: the plan cuts it)
-      if (e.sc && Math.abs(e.sc - 1) > 1e-9) {
+      if (e.sc && Math.abs(e.sc - 1) > 1e-9 && k !== 'towerarrow') { // ((beta 7.25) a tower's arrow: its width, above)
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' }; if (k === 'riserdet' || !SCALEK.has(k)) return { i: e.i, why: `a ${k} sized` };
         const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' ? ed.on || null : [m.box[0], m.box[1]];
         if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) { if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; if (!peWide(x, e.sc)) return { i: e.i, why: 'a wide line made smaller' }; } boxScale(e.i, c, e.sc);
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts' places from where it is sized, their sizes kept)
         for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
-          const a0 = [tx[0].t.al.x, tx[0].t.al.y]; for (const x of X) if (!peXf(x, A, 'sym', 1) || !peWide(x, e.sc)) return { i: e.i, why: 'a part\'s text or line not known' }; const b = Mx[j].box, d = [tx[0].t.al.x - a0[0], tx[0].t.al.y - a0[1]]; put(j, { box: [b[0] + d[0], b[1] + d[1], b[2], b[3], b[4]] }); } }
+          const a0 = [tx[0].t.al.x, tx[0].t.al.y]; for (const x of X) if (!peXf(x, A, 'sym', 1) || !peWide(x, e.sc)) return { i: e.i, why: 'a part\'s text or line not known' }; const b = Mx[j].box, d = [tx[0].t.al.x - a0[0], tx[0].t.al.y - a0[1]]; put(j, { box: [b[0] + d[0], b[1] + d[1], b[2], b[3], b[4]] }); }
+        for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, A, 'sym', 1); taNow(j); } } // ((beta 7.25, tower arrow) as 7.24 sized it with its tower: its arrow stays, its line's tail with it (none placed by hand))
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' };
         if (TXTK.has(m.kit || k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); } // ((beta 7.22, parts) a part sized as the kind it was a text of (kit))
@@ -861,7 +885,9 @@
       }
       if (e.font) return { i: e.i, why: 'bold or italic' };
       if (e.col) colorOn(e.i, e.col, k === 'note'); // (a note's own colour: its text, not its line to its point)
-      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline') return { i: e.i, why: `a ${k}'s line weight` }; for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
+      if (e.col && k === 'towerarrow') put(e.i, { arrow: { ...Mx[e.i].arrow, own: true } });
+      if (e.col && k === 'site') for (const j of taOf(e.i)) if (!M[j].arrow.own && !(byIx.get(j) || {}).col) colorOn(j, e.col); // ((beta 7.25, tower arrow) its arrow with no colour of its own: its tower's
+      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
     }
     // 4. the other items' pins: turned about their middle (a guy, grounding or arm about its pole; a loop's symbol where it sits), their lines' far end kept;
     //    then moved, and their thin lines and arrows drawn again from where they are (planMove)
@@ -872,7 +898,8 @@
         const c = ATTK.has(k) ? ed.about : k === 'loopsym' && ed.on ? ed.on : [m.box[0], m.box[1]]; if (!c) return { i: e.i, why: 'where it turns about' };
         xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] });
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts turned with it, whole)
-        for (const j of K) { xf(j, rotA(c, da), 'full', 0); const bj = Mx[j].box, qj = peRotPt([bj[0], bj[1]], c, da); put(j, { box: [qj[0], qj[1], bj[2], bj[3], norm((bj[4] || 0) + da)] }); } } }
+        for (const j of K) { xf(j, rotA(c, da), 'full', 0); const bj = Mx[j].box, qj = peRotPt([bj[0], bj[1]], c, da); put(j, { box: [qj[0], qj[1], bj[2], bj[3], norm((bj[4] || 0) + da)] }); }
+        for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, rotA(c, da), 'full', 1); taNow(j); } } } // ((beta 7.25, tower arrow) as 7.24 turned it with its tower: its arrow stays, its line's tail with it
       const moved = e.at && Math.hypot(m.anchor[0] + e.at[0] - Mx[e.i].box[0], m.anchor[1] + e.at[1] - Mx[e.i].box[1]) > 1e-9, again = (e.h && Math.abs(e.h - 1) > 1e-9) || e.rot != null;
       if (k === 'riserlbl') { // ((beta 7.22, automatic) a riser detail's label moved or sized: there, its leader drawn again straight from the edge of its texts nearest its part to its part (dxftpl.js, after the pins))
         if (!moved && !(e.h && Math.abs(e.h - 1) > 1e-9)) continue; if (!ed.rdl) return { i: e.i, why: 'a riser detail\'s label' };
@@ -897,6 +924,18 @@
     if (E && Array.isArray(E.order) && E.order.length) { const R = peOrder(L, Mx, E.order); if (R.why) return R; L = R; }
     return { L, mv };
   }
+  /** (beta 7.25, tower arrow) dxftpl.js's arwPts, arwC and arwShape (a tower's arrow: its curve from A to B by C, 81 points; C from how far it bends; its 24 filled
+      pieces and its head, ws its width times), the same arithmetic */
+  const peArwPts = (A, B, C) => { const P = []; for (let i = 0; i <= 80; i++) { const t = i / 80; P.push([(1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]]); } return P; };
+  const peArwC = (A, B, bend) => { const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; return [(A[0] + B[0]) / 2 - dy / L * L * bend, (A[1] + B[1]) / 2 + dx / L * L * bend]; };
+  const peArwShape = (P, K, ws) => {
+    const N = 80, cum = [0]; for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const S0 = cum[N], at = (sv) => { let i = 1; while (i < N && cum[i] < sv) i++; const t = (sv - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1), tx = P[i][0] - P[i - 1][0], ty = P[i][1] - P[i - 1][1], tl = Math.hypot(tx, ty) || 1; return { x: P[i - 1][0] + tx * t, y: P[i - 1][1] + ty * t, ux: tx / tl, uy: ty / tl }; };
+    const hl = Math.min(4, Math.max(2.8, S0 * 0.26)) * Math.max(0.6, Math.min(1, K + 0.25)), hw = hl * 0.6 * ws, w0 = 0.3 * ws, w1 = hl * 0.42 * ws, sTip = S0 - 1.1, sBase = Math.max(0.5, sTip - hl), Lp = [], Rp = [];
+    for (let i = 0; i <= 24; i++) { const q = at(sBase * i / 24), w = (w0 + (w1 - w0) * Math.pow(i / 24, 1.4)) / 2; Lp.push([q.x - q.uy * w, q.y + q.ux * w]); Rp.push([q.x + q.uy * w, q.y - q.ux * w]); }
+    const b = at(sBase), t = at(sTip), quads = []; for (let i = 0; i < 24; i++) quads.push([Lp[i], Rp[i], Lp[i + 1], Rp[i + 1]]);
+    return { quads, head: [[t.x, t.y], [b.x - b.uy * hw, b.y + b.ux * hw], [b.x + b.uy * hw, b.y - b.ux * hw]] };
+  };
   /** (beta 7.22, automatic) a list without the drawn things of some items (own: a Set of report.movable indexes): a note deleted, as the plan leaves it out */
   function planDrop(L, own) { const D = peDoc(L), keep = []; for (let k = 0; k < D.n; k++) if (!own.has(L.own[k])) keep.push(k); return keep.length === D.n ? L : peEmit(D, keep); }
   /** (dxftpl.js toEdge) the point of a box's edge nearest q (inside it: its nearest side) */

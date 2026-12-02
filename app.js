@@ -2561,6 +2561,8 @@
       if (!eq(isAt(p0.at) ? [+p0.at[0], +p0.at[1]] : null, isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : null)) { if (!isAt(p1.at)) return { why: 'back to automatic', id: m.id }; e.at = [+p1.at[0], +p1.at[1]]; any = true; }
       if ((p0.rot == null ? null : +p0.rot) !== (p1.rot == null ? null : +p1.rot)) { if (p1.rot == null) return { why: 'turned back to automatic', id: m.id }; e.rot = +p1.rot; if (!e.at && m.kind === 'details') e.at = isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : [m.box[0] - m.anchor[0], m.box[1] - m.anchor[1]]; any = true; }
       if (any && !e.at && isAt(p1.at)) e.at = [+p1.at[0], +p1.at[1]]; // (placed by hand before: its thin line or arrow drawn again from where it is)
+      if (m.kind === 'towerarrow') { const ap = (Rx) => { const t = isObj((Rx.mvPin || {})[m.id]) ? Rx.mvPin[m.id] : {}; return { from: isEN(t.from) ? [+t.from[0], +t.from[1]] : null, to: isEN(t.to) ? [+t.to[0], +t.to[1]] : null, bend: t.bend != null && t.bend !== '' && Number.isFinite(+t.bend) ? +t.bend : null }; };
+        const a0 = ap(R0), a1 = ap(R); if (!eq(a0, a1)) { e.arw = a1; any = true; } } // ((beta 7.25, tower arrow) its tail, tip and bend as they are now (null: the plan's), drawn again by planEdit
       // its styles (This one, All like it)
       const s0 = styOf(m, R0.mvStyle, R0.mvKind), s1 = styOf(m, R.mvStyle, R.mvKind);
       if (!eq(s0, s1)) {
@@ -2587,7 +2589,7 @@
     if (!res || res.why) { LOG.info('draw.off.made', { why: res ? res.why : 'none', id: res && res.i != null && B.mv[res.i] ? B.mv[res.i].id : '' }); return false; }
     let L = res.L; const gone = new Set(D.gone); if (gone.size) { const own = new Set(B.mv.map((m, i) => (gone.has(m.id) ? i : -1)).filter((i) => i >= 0)); L = PD.planDrop ? PD.planDrop(L, own) : L; } // (a note deleted: off the plan)
     const t2 = performance.now(); let plan = null; try { plan = drwPlanMake(L); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; } const t3 = performance.now();
-    const mv = B.mv.map((m, i) => { let x = res.mv[i] ? { ...m, ...res.mv[i] } : m; const hid = D.hide.has(m.id) || gone.has(m.id); if (!!x.hidden !== hid) { x = { ...x }; if (hid) x.hidden = true; else delete x.hidden; } return x; });
+    const mv = B.mv.map((m, i) => { let x = res.mv[i] ? { ...m, ...res.mv[i] } : m; const hid = drwHidOf(m, D.hide) || gone.has(m.id); if (!!x.hidden !== hid) { x = { ...x }; if (hid) x.hidden = true; else delete x.hidden; } return x; });
     let at = B.at; for (let i = 0; i < mv.length; i++) { const m = mv[i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; const A0 = at[m.point], x = res.mv[i], hid = !!m.hidden;
       if (x || hid !== !!A0.hidden) at = { ...at, [m.point]: { ...A0, ...(x && x.box ? { x: x.box[0], y: x.box[1], rot: x.box[4] || 0, how: 'by hand', cut: null, ...('line' in x ? { line: x.line ? x.line.map((q) => [q[0], q[1]]) : null } : {}) } : {}), ...(hid ? { hidden: true } : { hidden: undefined }) } }; }
     const tools = JSON.parse(JSON.stringify((() => { const j = toolJob(R, plStyle()); return { pins: j.pins || null, style: j.style || null, styleKind: j.styleKind || null, poleAt: j.poleAt || null, text: j.text || null, notes: j.notes || null, order: j.order || null, hide: j.hide || null }; })()));
@@ -3252,8 +3254,8 @@
   /** Whether an item's text can be edited (a plan item with texts, report.movable can.text; a text note). */
   const canText = (m) => !!m && (isNote(m) ? m.kind !== 'notephoto' && !(noteNow(m) && noteNow(m).kind === 'photo') : !!canOf(m).text);
   /** (beta 7.11, Drawing tools) An item's kind from its id (the contract's prefixes), and the nouns the counts use. */
-  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname' }; // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
-  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
+  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname', tarr: 'towerarrow' }; // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
+  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'], towerarrow: ['tower\'s arrow', 'towers\' arrows'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
   const mvKindOf = (id) => { const s = String(id), k = s.indexOf(':'); return MV_PFX[k > 0 ? s.slice(0, k) : s] || 'item'; };
   /** (beta 7.11, Drawing tools) An item moved where the plan draws its point (poleAt: a pole, an OLT, an ODC, an ODF), not a tower (its model moved by its pin, a line
    *  or arrow back to its point, as the plan draws a tower set aside). */
@@ -3280,7 +3282,7 @@
     for (const id of Object.keys(m.mvText || {})) { if (seen.has(id)) continue; seen.add(id); r.more.text = (r.more.text || 0) + 1; } // ((beta 7.12, Drawing edit) a text edited: "1 text changed by hand"; its item placed too: counted once)
     for (const id of Object.keys(m.mvHide || {})) { if (seen.has(id)) continue; seen.add(id); const k = mvKindOf(id); r.more[k] = (r.more[k] || 0) + 1; } // ((beta 7.12) an item left off the plan)
     r.kind = r.kinds.length; r.n = r.ph + r.num + r.lbl + r.cab + Object.values(r.more).reduce((a, b) => a + b, 0) + r.kind;
-    r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null))); return r; }; // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
+    r.chg = !!(Object.keys(m.mvStyle || {}).length || r.kind || Object.keys(m.mvText || {}).length || (m.mvOrder || []).length || Object.keys(m.mvHide || {}).length || Object.values(m.mvPin || {}).some((t) => t && (t.rot != null || t.tip != null || t.from != null || t.to != null || t.bend != null))); return r; }; /* ((beta 7.25, tower arrow) a tower's arrow's tail, tip or bend) */ // (chg: styled, turned, an arrow's tip ((beta 7.12) its text, its draw order): "changed by hand"; only placed: 7.10's words. The notes are not counted: they are the user's own, not the plan's put elsewhere)
   /** They in words: "2 photos", "1 cable label"; of several kinds "5 items" (long: "2 photos, 1 number and 2 cable labels"; (beta 7.11, Drawing tools) "1 pole", "the style of all cable labels"). */
   const drwPinsSay = (C, long) => { const L = [[C.ph, 'photo', 'photos'], [C.num, 'number', 'numbers'], [C.lbl, 'pole\'s details', 'poles\' details'], [C.cab, 'cable label', 'cable labels'], ...Object.entries(C.more || {}).map(([k, n]) => [n, ...(MV_NOUN[k] || ['item', 'items'])])].filter((x) => x[0]).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
     const K = (C.kinds || []).map((k) => `the style of all ${(MV_NOUN[k] || ['item', 'items'])[1]}`);
@@ -3297,7 +3299,7 @@
     // ((beta 7.11, Drawing tools) the other kinds: by their point's ID (an attachment, a closure, a NAP: its pole's) or the plan's name for them)
     const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, at = q ? q.p.poleId || elemOf(q.p) : m.name || '';
     return { pole: `Pole ${at}`, site: `${at || 'Site'}`, sitedetails: `Details of ${at}`, sitename: `Site name ${m.name || at}`, nap: `NAP at ${at}`, closure: `Closure at ${at}`, closurelabel: `Closure label at ${at}`, loop: `Loop at ${at}`,
-      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`.trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
+      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`, towerarrow: `${m.arrow && m.arrow.line ? 'Line' : 'Arrow'} from the tower to ${at || 'its site'}`.trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
   }
   /** (beta 7.11, Drawing tools) What an item can do (report.movable can): the builder's; a builder that does not say (7.10): its four kinds, moved (and turned: the details, a cable label). */
   const CAN_710 = { photo: { move: true }, number: { move: true }, details: { move: true, rotate: true }, cable: { move: true, rotate: true } };
@@ -3357,6 +3359,7 @@
       const M = drwMvs(), v = drw.view, sc = v.sc, E = v.cx + (x - cv.width / 2) / sc, N = v.cy - (y - cv.height / 2) / sc, mg = (e.pointerType === 'mouse' ? 5 : 9) * d / sc, hit = [], hid = new Set(Object.keys(pmeta(drw.project).mvHide || {}));
       M.forEach((m, i) => {
         const line = m.kind === 'cableline' || m.kind === 'messenger'; // ((beta 7.12, Drawing edit) a line (a span's cable, a messenger arm): taken within a finger of it; after what is on it)
+        if (m.kind === 'towerarrow') { if (drwHidOf(m, hid) ? !drw.showHid : m.hidden && !P.keepHid) return; const Q = drwArwPath(m), dd = drwPolyDist(Q, [E, N]); if (dd <= mg + (m.arrow && m.arrow.line ? 0.3 : 1.2)) { let l = 0; for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); hit.push({ id: m.id, i, ar: l * 2 * mg * 4 }); } return; } // ((beta 7.25, tower arrow) taken within a finger of its curve (or its line), after what is under it, as a line is
         if (m.kind === 'photo' || (!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d) || (pt && pt.id === m.id) || (isNote(m) && !noteNow(m)) || (hid.has(m.id) ? !drw.showHid : m.hidden && !P.keepHid)) return; // ((beta 7.12, Drawing edit) a note deleted since the plan shown was made, an item deleted from the plan: not there; (beta 7.20, Drawing) hidden: there with Show hidden)
         const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, dx = E - B[0], dy = N - B[1], u = dx * Math.cos(a) + dy * Math.sin(a), w = -dx * Math.sin(a) + dy * Math.cos(a);
         if (Math.abs(u) <= B[2] / 2 + mg && Math.abs(w) <= B[3] / 2 + mg) hit.push({ id: m.id, i, ar: line ? B[2] * Math.max(B[3], 2 * mg) * 4 : B[2] * B[3] });
@@ -3366,6 +3369,24 @@
     if (pt && !pt.near) out.push(pt);
     return out;
   }
+  /** (beta 7.25, tower arrow) The shortest distance from q to a polyline Q (model metres; none: Infinity). */
+  const drwPolyDist = (Q, q) => { let b = Infinity; for (let k = 1; k < (Q || []).length; k++) { const a = Q[k - 1], c = Q[k], vx = c[0] - a[0], vy = c[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)); b = Math.min(b, Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1])); } return b; };
+  /** (beta 7.25, tower arrow) Hidden: a tower's arrow with its tower too (as the plan leaves it off). H: the ids hidden (a Set or an mvHide map). */
+  const drwHidOf = (m, H) => { const has = (id) => (H instanceof Set ? H.has(id) : !!(H || {})[id]); return has(m.id) || (m.kind === 'towerarrow' && m.par != null && has(m.par)); };
+  /* (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it blocks
+     data and cannot be edit..". A tower's arrow (or its line to its point) is an item of its own (tarr:<siteId>, the part of its site): selected alone (taken near its
+     curve), hidden or shown, coloured, its width (Size − / +: an arrow) or its weight (a line), Back to automatic; three handles: its tail (where it starts: else by the
+     tower, wherever the tower goes), its tip (else at its point) and its bend (the round one at its middle: more or less curved, straight, to the other side). Kept in
+     mvPin { from, to: [dE, dN] from its point, bend } (dxftpl.js reads them as job.pins), one Undo step each; with Automatic Off drawn at once (dxfpdf.js planEdit). */
+  /** Its state now: the report's (the plan shown), else as dragged (hD: a handle held): { pt, A (its tail), B (its tip), bend, line } */
+  const drwArwNow = (m, hD) => { const a = m.arrow || {}, au = a.auto || {}, pt = a.pt || m.anchor, t = drw && drw.project ? (pmeta(drw.project).mvPin || {})[m.id] : null, T = isObj(t) ? t : {}, at = (v) => (isEN(v) ? [pt[0] + +v[0], pt[1] + +v[1]] : null);
+    const o = { pt, A: at(T.from) || au.from || a.from, B: at(T.to) || au.to || a.to, bend: a.line ? 0 : T.bend != null && Number.isFinite(+T.bend) ? Math.max(-3, Math.min(3, +T.bend)) : au.bend != null ? +au.bend : +a.bend || 0, line: !!a.line, auto: au };
+    if (a.line && !isEN(T.from) && a.set && !a.set.from && a.from) o.A = a.from; // (a line's tail as drawn: turned or sized with its tower)
+    if (hD && hD.id === m.id) { if (hD.A) o.A = hD.A; if (hD.B) o.B = hD.B; if (hD.bend != null) o.bend = hD.bend; } return o; };
+  /** Its curve (as dxftpl.js arwPts / arwC draw it, every 4th point; a line: its tail to its tip) */
+  const drwArwCurve = (S) => { if (S.line || !S.A || !S.B) return S.A && S.B ? [S.B, S.A] : []; const A = S.A, B = S.B, dx = B[0] - A[0], dy = B[1] - A[1], C = [(A[0] + B[0]) / 2 - dy * S.bend, (A[1] + B[1]) / 2 + dx * S.bend], P = [];
+    for (let k = 0; k <= 20; k++) { const t = k / 20; P.push([(1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0], (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1]]); } return P; };
+  const drwArwPath = (m) => (m.arrow && Array.isArray(m.arrow.path) && m.arrow.path.length > 1 ? m.arrow.path : drwArwCurve(drwArwNow(m)));
   /** (beta 7.11, Drawing tools) What a finger pressed there drags: a selected item under it (the selection with it), else a photo frame or an item that moves
    *  without being selected (a label, a number, the details, a symbol: never a pole or a site, which are selected first so that a pan over them moves nothing),
    *  null: the drawing is panned. A point's centre pressed: only its pole (or site) when selected. */
@@ -3406,8 +3427,8 @@
     P.mv.forEach((m, i) => {
       /* ((beta 7.20, Drawing) hidden (mvHide; the preview's drawing keeps it, job.hideKeep): not drawn, or faded with Show hidden; shown again: drawn at once.
          7.12: deleted from the plan, or its point deleted, since it was made: not drawn until the plan made without it comes) */
-      const hidNow = !!(M.mvHide || {})[m.id], gh = (w) => (hidNow ? { off: w ? w.off : [0, 0], xf: { ...((w && w.xf) || {}), ghost: true } } : w);
-      if ((hidNow && !drw.showHid) || ((J.hide || []).includes(m.id) && !P.keepHid) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext|idt|ll|clobub|gtx|atx):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; }
+      const hidNow = drwHidOf(m, M.mvHide), gh = (w) => (hidNow ? { off: w ? w.off : [0, 0], xf: { ...((w && w.xf) || {}), ghost: true } } : w);
+      if ((hidNow && !drw.showHid) || (((J.hide || []).includes(m.id) || (m.kind === 'towerarrow' && (J.hide || []).includes(m.par))) && !P.keepHid) || (pidOf(m) != null && /^(pole|site|sitelbl|sitename|nap|clo|clolbl|loop|loopsym|guy|gnd|arm|lbl|num|ph|clamp|msg|msgtext|idt|ll|clobub|gtx|atx|tarr):/.test(m.id) && !alive.has(String(pidOf(m))))) { want.set(i, { off: [0, 0], xf: { hide: true } }); return; }
       if (isNote(m)) { want.set(i, gh(drwNoteLift(m, M))); return; } // ((beta 7.12, Drawing edit) a note: where, how turned and sized it is now, from the note itself; deleted: hidden)
       const z = zNow.get(m.id) !== zMade.get(m.id) ? (/^(front|forward)$/.test(zNow.get(m.id) || '') ? 1 : /^(back|backward)$/.test(zNow.get(m.id) || '') ? -1 : 0) : 0; // ((beta 7.12) over or under the rest until the plan made with it comes)
       if (m.kind === 'photo') { if (!want.has(i)) want.set(i, gh(z ? { off: [0, 0], xf: { z } } : null)); return; }
@@ -3474,7 +3495,7 @@
   function drwMvSay(m) {
     if (isNote(m)) { const info = $('drawInfo'); info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · your own, not from a record: drag it to move it${canText(m) ? ', double-tap to edit it' : ''}; Delete takes it off (↶ brings it back)`; info.hidden = false; $('drawHint').hidden = true; return; } // ((beta 7.12, Drawing edit) a note)
     const i = mvIx(m.id), M = pmeta(drw.project), pin = drwPinOf(m), hand = !!pin || drwHandOf(m, M), info = $('drawInfo'), cut = pin ? drwMvCut(m, i) : null; // ((beta 7.10, Plan kept) across a sheet's edge: said, as a photo's)
-    const pole = ptMoves(m), how = hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : 'drag it to place it by hand'}`;
+    const pole = ptMoves(m), how = hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
     info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
     if (hand) { const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(m.id)); info.appendChild(b); }
     info.hidden = false; $('drawHint').hidden = true;
@@ -3780,7 +3801,11 @@
   /** The handles of one item selected (canvas pixels): its corners (kind sz), its turn (a round handle beyond its box: about its pole, along the line from the pole), a
    *  cable label's arrow tip; and its box (frame: its middle, half its width and height on the screen, its axes). */
   function drwHandles(m, i) {
-    const out = []; if (!m || i == null || !drwPlanOn()) return { list: out, frame: null }; const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
+    const out = []; if (!m || i == null || !drwPlanOn()) return { list: out, frame: null };
+    if (m.kind === 'towerarrow') { const S = drwArwNow(m, drw.hDrag); if (!S.A || !S.B) return { list: out, frame: null }; const [ax0, ay0] = drwPx(S.A), [bx0, by0] = drwPx(S.B); // ((beta 7.25, tower arrow) its tail, its tip and (an arrow) its bend at its middle
+      out.push({ kind: 'atail', x: ax0, y: ay0, id: m.id, i }, { kind: 'atip', x: bx0, y: by0, id: m.id, i }); if (!S.line) { const [mx, my] = drwPx(drwArwCurve(S)[10]); out.push({ kind: 'abend', x: mx, y: my, id: m.id, i }); }
+      return { list: out, frame: null, arw: S }; }
+    const C = canOf(m), d = window.devicePixelRatio || 1, sc = drw.view.sc, B = drwMvBox(m, i), [cx, cy] = drwPx([B[0], B[1]]);
     const a = B[4] * Math.PI / 180, ax = [Math.cos(a), -Math.sin(a)], ay = [-Math.sin(a), -Math.cos(a)], mn = (drw.lastPtr && drw.lastPtr !== 'mouse' ? 26 : 0) * d; // (the box's axes on the screen: along it, up it)
     const hw = Math.max(B[2] * sc / 2 + 4 * d, mn), hh = Math.max(B[3] * sc / 2 + 4 * d, mn), frame = { cx, cy, hw, hh, ax, ay };
     if (drwSzOf(m)) HDL_SZ.forEach(([u, v], k) => out.push({ kind: 'sz', k, x: cx + ax[0] * u * hw + ay[0] * v * hh, y: cy + ax[1] * u * hw + ay[1] * v * hh, id: m.id, i }));
@@ -3806,7 +3831,7 @@
   /** The handles drawn (blue on white, as the plan's other marks of the Drawing): the box, its corners (the one held filled), the turn's round arrow on its stalk, the
    *  tip's diamond; while the tip is held, the span lit and a dashed line from the label to where its arrow would point; the angle or the size while held. */
   function drwHandlesDraw(g, d, m, i) {
-    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (!H.length) return;
+    const HH = drwHandles(m, i), H = HH.list; drw.hdl = H; drw.hdlF = HH.frame; if (HH.frame && !(m.kind === 'photo')) drwFrameDraw(g, d, HH.frame, false); if (HH.arw) { drwArwDraw(g, d, m, HH); return; } if (!H.length) return;
     const B = drwMvBox(m, i), [bx, by] = drwPx([B[0], B[1]]), T = drw.hDrag && drw.hDrag.kind === 'tip' && drw.hDrag.id === m.id ? drw.hDrag : null, Z = drw.hDrag && drw.hDrag.kind === 'sz' && drw.hDrag.id === m.id ? drw.hDrag : null;
     g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
     for (const h of H) {
@@ -3826,6 +3851,23 @@
       }
     }
     if (Z) { const h = H.find((x) => x.kind === 'sz' && x.k === Z.k); if (h) drwHdlSay(g, d, h.x, h.y, Math.abs(Z.v - 1) < 1e-3 && Z.S.f !== 'size' ? 'As the plan' : Z.S.f === 'size' ? `${(+Z.v).toFixed(1)} m wide` : `${Math.round(Z.v * 100)}%`); } // (its size now: of the plan's, or a photo's width)
+    g.restore();
+  }
+  /** (beta 7.25, tower arrow) A tower's arrow selected: its curve lit (white under blue, dashed), as it will be drawn while a handle is held or until the plan made
+   *  with it comes (its shaft and head in light blue), its tail (a round handle), its tip (a diamond) and its bend (a round handle with a bar across the curve);
+   *  what is held said by it. */
+  function drwArwDraw(g, d, m, HH) {
+    const S = HH.arw, P = drwArwCurve(S).map((q) => drwPx(q)), H = HH.list, hd = drw.hDrag && drw.hDrag.id === m.id ? drw.hDrag : null, a = m.arrow || {}, sc = drw.view.sc, path = () => { g.beginPath(); P.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
+    const was = drwArwCurve({ ...S, A: a.from, B: a.to, bend: +a.bend || 0 }), moved = was.length !== P.length || was.some((q, k) => Math.hypot(drwPx(q)[0] - P[k][0], drwPx(q)[1] - P[k][1]) > 1.5 * d);
+    g.save(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (moved && P.length > 1) { const ws = +((drwStyNow(m) || {}).scale) || 1; g.strokeStyle = 'rgba(28,126,214,.45)'; g.lineWidth = Math.max(2 * d, (S.line ? 0.25 : 0.9 * ws) * sc); path(); g.stroke(); // (where it will be: its shaft, its head)
+      if (!S.line) { const q1 = P[P.length - 1], q0 = P[P.length - 3] || P[0], ux = q1[0] - q0[0], uy = q1[1] - q0[1], l = Math.hypot(ux, uy) || 1, hl = Math.max(10 * d, 3.2 * sc), hw = hl * 0.6 * ws; g.fillStyle = 'rgba(28,126,214,.55)'; g.beginPath(); g.moveTo(q1[0], q1[1]); g.lineTo(q1[0] - ux / l * hl - uy / l * hw, q1[1] - uy / l * hl + ux / l * hw); g.lineTo(q1[0] - ux / l * hl + uy / l * hw, q1[1] - uy / l * hl - ux / l * hw); g.closePath(); g.fill(); } }
+    g.setLineDash([6 * d, 4 * d]); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4 * d; path(); g.stroke(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.8 * d; path(); g.stroke(); g.setLineDash([]);
+    for (const h of H) { const on = hd && hd.kind === h.kind; g.fillStyle = on ? '#1c7ed6' : '#ffffff'; g.strokeStyle = '#1c7ed6'; g.lineWidth = 2 * d; g.beginPath();
+      if (h.kind === 'atip') { const s = 8 * d; g.moveTo(h.x, h.y - s); g.lineTo(h.x + s, h.y); g.lineTo(h.x, h.y + s); g.lineTo(h.x - s, h.y); g.closePath(); } else g.arc(h.x, h.y, (h.kind === 'abend' ? 8 : 7) * d, 0, 2 * Math.PI);
+      g.fill(); g.stroke();
+      if (h.kind === 'abend' && P.length > 11) { const q0 = P[9], q1 = P[11], ux = q1[0] - q0[0], uy = q1[1] - q0[1], l = Math.hypot(ux, uy) || 1, nx = -uy / l, ny = ux / l; g.strokeStyle = on ? '#ffffff' : '#1c7ed6'; g.lineWidth = 1.8 * d; g.beginPath(); g.moveTo(h.x - nx * 5 * d, h.y - ny * 5 * d); g.lineTo(h.x + nx * 5 * d, h.y + ny * 5 * d); g.stroke(); } // (a bar across: dragged that way)
+      if (on) drwHdlSay(g, d, h.x, h.y, h.kind === 'atail' ? 'Its tail' : h.kind === 'atip' ? (hd.tipAuto ? 'At its point' : 'Its tip') : Math.abs(hd.bend) < 1e-9 ? 'Straight' : `Bend ${Math.round(Math.abs(hd.bend) * 100)}%${hd.bend < 0 ? ' (other side)' : ''}`); }
     g.restore();
   }
   /** The handle under a finger (canvas pixels: a finger takes it from further), or null. */
@@ -3848,7 +3890,7 @@
   /** (beta 7.21, editing aids) What an item's corners size, and its size now: a note's own (a photo's width in metres, a text's height), else a symbol's scale, else its text's
    *  height (as Size − / + and Text − / + keep them); null: none (a line, a pole's photo). */
   const drwSzOf = (m) => {
-    if (!m || m.kind === 'cableline' || m.kind === 'messenger' || m.kind === 'photo') return null;
+    if (!m || m.kind === 'cableline' || m.kind === 'messenger' || m.kind === 'photo' || m.kind === 'towerarrow') return null; // ((beta 7.25) a tower's arrow: its handles are its own; its width, Size − / +
     if (isNote(m)) { const n = noteNow(m); if (!n) return null; return n.kind === 'photo' ? { f: 'size', v: +n.size || +m.box[2] || +plStyle().photo.size || 18, lo: 1, hi: 200, steps: [] } : { f: 'h', v: +n.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; }
     const C = canOf(m), st = drwStyNow(m); if (C.scale) return { f: 'scale', v: +st.scale || 1, lo: S_STEPS[0], hi: S_STEPS[S_STEPS.length - 1], steps: S_STEPS }; if (C.text) return { f: 'h', v: +st.h || 1, lo: H_STEPS[0], hi: H_STEPS[H_STEPS.length - 1], steps: H_STEPS }; return null; };
   /** Where an item is sized about, as the plan shown made it (as drwMvShowPins and drwNoteLift size it, so that letting go does not move it): its turn's pivot, else a note's
@@ -3858,6 +3900,7 @@
   /** A handle pressed: its item lifted off the plan (drawn turned or sized while the handle is held). */
   function drwHandleGrab(h, e) {
     const m = mvById(h.id), i = mvIx(h.id), PL = drw.ph && drw.ph.plan; if (!m || i == null || !PL) return null;
+    if (/^a(tail|tip|bend)$/.test(h.kind)) return { kind: h.kind, id: h.id, i, S0: drwArwNow(m), x0: e.clientX, y0: e.clientY }; // ((beta 7.25, tower arrow) not lifted: drawn as it will be over the plan)
     const L = PL.lifted.get(i); drwPlanLift(PL, i, L ? L.off : [0, 0], L ? L.xf : null);
     if (h.kind === 'rot') { const pn = drwPivNow(m, i), f = drwEN(e); return { kind: 'rot', id: h.id, i, piv: drwPivMade(m), pn, a0: Math.atan2(f[1] - pn[1], f[0] - pn[0]) * 180 / Math.PI, base: drwAngNow(m), x0: e.clientX, y0: e.clientY }; }
     if (h.kind === 'sz') { const S = drwSzOf(m); if (!S) return null; const p = drwSzPiv(m, i), L2 = PL.lifted.get(i), o = L2 ? drwMvOff(i, L2) : [0, 0], pv = [p[0] + o[0], p[1] + o[1]], f = drwEN(e), d0 = Math.hypot(f[0] - pv[0], f[1] - pv[1]); if (!(d0 > 1e-6)) return null;
@@ -3868,6 +3911,11 @@
    *  sized by its corner (as far from where it is sized about as the corner now is; snapped to the toolbar's steps within 4%), or its arrow's tip slid along its span. */
   function drwHandleMove(hD, e) {
     const f = drwEN(e), m = mvById(hD.id); if (!m) return;
+    if (/^a(tail|tip|bend)$/.test(hD.kind)) { const S = hD.S0, near = (q) => q && Math.hypot(q[0] - f[0], q[1] - f[1]) * drw.view.sc < 10 * (window.devicePixelRatio || 1), o = { kind: hD.kind, id: hD.id, i: hD.i }; // ((beta 7.25, tower arrow) its tail or tip where the finger is (by where the plan starts it, at its point: back there), its bend through the finger
+      if (hD.kind === 'atail') { o.tailAuto = !e.shiftKey && near(S.auto.from); o.A = o.tailAuto ? S.auto.from.slice() : f; }
+      else if (hD.kind === 'atip') { o.tipAuto = !e.shiftKey && near(S.pt); o.B = o.tipAuto ? S.pt.slice() : f; }
+      else { const A = S.A, B = S.B, dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1; let b = 2 * ((f[0] - (A[0] + B[0]) / 2) * -dy + (f[1] - (A[1] + B[1]) / 2) * dx) / L2; b = Math.max(-3, Math.min(3, b)); if (!e.shiftKey) for (const s of [0, 0.5, -0.5]) if (Math.abs(b - s) < 0.04) b = s; o.bend = +b.toFixed(3); }
+      drw.hDrag = o; return; }
     if (hD.kind === 'rot') { let da = ((Math.atan2(f[1] - hD.pn[1], f[0] - hD.pn[0]) * 180 / Math.PI - hD.a0 + 540) % 360) - 180, ang = hD.base + da;
       if (!e.shiftKey) { const s = Math.round(ang / 45) * 45; ang = Math.abs(ang - s) <= 5 ? s : Math.round(ang); } da = ang - hD.base;
       const X = (drw.ph.plan.lifted.get(hD.i) || {}).xf; drw.hDrag = { kind: 'rot', id: hD.id, i: hD.i, piv: X && X.piv ? X.piv : hD.piv, da, ang }; return; }
@@ -3880,6 +3928,7 @@
     const H = drw.hDrag, m = mvById(hD.id); drw.hDrag = null; if (!m || !H) { drawDrawing(); return; }
     if (hD.kind === 'rot') { drwRotSet([m], () => H.ang, 'turned'); return; }
     if (hD.kind === 'sz') { drwSizeSet(m, H.v); return; }
+    if (/^a(tail|tip|bend)$/.test(hD.kind)) { drwArwSet(m, H); return; }
     if (hD.kind === 'tip' && H.t != null) drwTipSet(m, H.t); else drawDrawing();
   }
   /** (beta 7.21, editing aids) An item's size set by its corners (v: its size as drwSzOf says it): kept as the toolbar keeps it (Size − / +: job.style scale; Text − / +:
@@ -3910,7 +3959,8 @@
     const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
     const S0 = ((P.grid && P.grid.sheets) || []).map((x) => x.box), inS = (q) => S0.some((b) => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]);
     const set = new Set(ids.map(String)); if (P.mv.some((m) => set.has(m.id) && m.how === 'by hand' && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inS([m.box[0] + a * m.box[2] / 2, m.box[1] + b * m.box[3] / 2])))) return false;
-    const mv = P.mv.map((m) => (set.has(m.id) ? (hide ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })()) : m)), H = Object.keys(pmeta(proj).mvHide || {});
+    const HM0 = pmeta(proj).mvHide || {}, hOf = (m, h) => (h ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })());
+    const mv = P.mv.map((m) => (set.has(m.id) ? hOf(m, hide || drwHidOf(m, HM0)) : m.kind === 'towerarrow' && set.has(m.par) ? hOf(m, drwHidOf(m, HM0)) : m)), H = Object.keys(HM0); // ((beta 7.25, tower arrow) a tower's arrow hidden with its tower)
     let at = P.at; for (const m of mv) if (set.has(m.id) && m.kind === 'photo' && at && at[m.point]) { const A = { ...at[m.point] }; if (hide) A.hidden = true; else delete A.hidden; at = { ...at, [m.point]: A }; }
     drw.ph = { ...P, mv, at, planAt: at, keepHid: true, tools: { ...(P.tools || {}), hide: H.length ? H : null }, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1 }; /* (keepHid: drawn, as job.hideKeep keeps them) */ drwPhMem.set(proj, drw.ph); LOG.info('draw.hide.now', { n: set.size, hide: !!hide }); return true;
   }
@@ -3936,6 +3986,17 @@
     }
     LOG.info('draw.tools.turn', { n, what }); drwKeep(nm);
   }
+  /** (beta 7.25, tower arrow) A tower's arrow's handle let go (H: drwHandleMove's): its tail or tip kept as [dE, dN] from its point (mvPin from / to; by where the plan
+   *  starts it or at its point: none, the plan's again), its bend (bend); one Undo step; the plan made with it (Automatic Off: drawn at once, dxfpdf.js planEdit). */
+  function drwArwSet(m, H) {
+    const proj = drw.project, nm = { ...pmeta(proj) }, pt = (m.arrow && m.arrow.pt) || m.anchor, t0 = isObj((nm.mvPin || {})[m.id]) ? nm.mvPin[m.id] : {}, t = { ...t0 }, rel = (q) => [+(q[0] - pt[0]).toFixed(2), +(q[1] - pt[1]).toFixed(2)];
+    if (H.kind === 'atail' && H.A) { if (H.tailAuto) delete t.from; else t.from = rel(H.A); }
+    else if (H.kind === 'atip' && H.B) { if (H.tipAuto) delete t.to; else t.to = rel(H.B); }
+    else if (H.kind === 'abend' && H.bend != null) t.bend = H.bend; else { drawDrawing(); return; }
+    if (JSON.stringify(t) === JSON.stringify(t0)) { drawDrawing(); return; }
+    drwUndoPush(H.kind === 'atail' ? 'arrow\'s tail moved' : H.kind === 'atip' ? 'arrow\'s tip moved' : 'arrow bent'); const P2 = { ...(nm.mvPin || {}) }; if (Object.keys(t).length) P2[m.id] = t; else delete P2[m.id]; nm.mvPin = P2;
+    LOG.info('draw.tools.arrow', { h: H.kind, from: t.from || null, to: t.to || null, bend: t.bend != null ? t.bend : null }); drwKeep(nm);
+  }
   /** A cable label's arrow tip let go: t along its span (0..1 from its point a to b), kept as pins[id].tip. */
   function drwTipSet(m, t) {
     const proj = drw.project, nm = { ...pmeta(proj) }, tt = +Math.max(0, Math.min(1, t)).toFixed(4); if (((nm.mvPin || {})[m.id] || {}).tip === tt) { drawDrawing(); return; }
@@ -3951,7 +4012,7 @@
   const LL_KINDS = new Set(['details', 'latlong']), llTakes = (m) => !!m && LL_KINDS.has(m.kind) && !!canOf(m).text;
   const drwLlNow = (m, M) => styOf(m, M.mvStyle, M.mvKind).ll || plStyle().pole.llForm;
   /** (beta 7.12, Drawing edit) A line's weight (a span's cable, a messenger arm: style lw, 1/100 mm as AutoCAD's), its steps, and what the plan draws without one. */
-  const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18 };
+  const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18, towerarrow: 18 }; // ((beta 7.25) a tower's line to its point: a thin line)
   /** An item's own texts on the plan shown (display list texts), for its bold / italic now. */
   const drwOwnTexts = (m) => { const P = drw.ph, PL = P && P.plan, i = mvIx(m.id); if (!PL || !PL.byOwn || i == null || !PL.byOwn.has(i)) return []; const IT = PL.raw.items; return PL.byOwn.get(i).filter((k) => IT[4 * k] === 3).map((k) => PL.texts[IT[4 * k + 1]]).filter(Boolean); };
   const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
@@ -4119,6 +4180,7 @@
     const more = () => { $('drawTbMore').querySelectorAll('.drwtbg').forEach((g) => { g.hidden = ![...g.querySelectorAll('.drwtbgb > [data-a]')].some((b) => !b.hidden); }); xb.hidden = !$('drawTbMore').querySelector('.drwtbgb > [data-a]:not([hidden])'); };
     const one = () => { const T = [main, xb.hidden ? null : xb, dn].filter(Boolean).map((e) => e.getBoundingClientRect()); return Math.max(...T.map((r) => r.top)) - Math.min(...T.map((r) => r.top)) < 8 && Math.max(...T.map((r) => r.right)) <= tb.getBoundingClientRect().right + 1; };
     let K = drwTbMainOf(L, vis, 6); drwTbPut(K); more();
+    { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
     while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
     if (xb.hidden) drw.tbX = false; tb.classList.toggle('xopen', !!drw.tbX); xb.setAttribute('aria-expanded', String(!!drw.tbX)); xb.setAttribute('aria-pressed', String(!!drw.tbX));
     tb.dataset.main = K.join(' '); // (for a check: the bar's tools)
@@ -4150,6 +4212,7 @@
       case 'guytext': return [pt || 'Guy', 'its guy\'s code'];
       case 'armtext': return [pt || 'Arm', 'its arm\'s name'];
       case 'lmname': return ['Landmark', [String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, ''), 'its name'].filter(Boolean).join(' · ')];
+      case 'towerarrow': return [pt || 'Site', m.arrow && m.arrow.line ? 'its line to its point' : 'its arrow']; // ((beta 7.25, tower arrow) "Site DEMO-TWR · its arrow")
       default: { const nm = (MV_NOUN[m.kind] || [m.kind || 'item'])[0]; return [nm.charAt(0).toUpperCase() + nm.slice(1), low || m.name || t1]; }
     }
   }
@@ -4963,7 +5026,7 @@
     for (const pid of Object.keys(mvOk(m.numPin, isEN))) row(`num:${pid}`).did.add('moved');
     for (const [pid, v] of Object.entries(mvOk(m.lblPin, isEN))) { const id = `lbl:${pid}`, t = T[id], r = row(id); if (!(Array.isArray(t) && near(t, v))) r.did.add('moved'); if (t && v.length > 2 && v[2] != null) r.did.add('turned'); } // (turned where the plan put it: turned, not moved)
     for (const [k, v] of Object.entries(mvOk(m.cabPin, (x) => isObj(x) && isEN(x.at)))) { const id = `cab:${k}`, t = T[id], r = row(id); if (!(Array.isArray(t) && near(t, v.at))) r.did.add('moved'); if (t && v.rot != null) r.did.add('turned'); }
-    for (const [id, t] of Object.entries(mvOk(m.mvPin, isObj))) { const r = row(id); if (Array.isArray(t.at) || t.along != null || t.tip != null) r.did.add('moved'); if (t.rot != null) r.did.add('turned'); } // (placed, slid along its cable, its arrow's tip; turned)
+    for (const [id, t] of Object.entries(mvOk(m.mvPin, isObj))) { const r = row(id); if (Array.isArray(t.at) || t.along != null || t.tip != null || Array.isArray(t.from) || Array.isArray(t.to) || t.bend != null) r.did.add('moved'); if (t.rot != null) r.did.add('turned'); } // (placed, slid along its cable, its arrow's tip; turned) ((beta 7.25) a tower's arrow: its tail, tip or bend)
     for (const pid of Object.keys(mvOk(m.poleAt, isEN))) row(`${ptNoun(pid)}:${pid}`).did.add('moved');
     for (const id of Object.keys(mvOk(m.mvStyle, (v) => isObj(v) && Object.keys(v).length))) row(id).did.add('style');
     for (const id of Object.keys(mvOk(m.mvText, Array.isArray))) row(id).did.add('text');
@@ -26624,7 +26687,8 @@
   /* (beta 7.10, Drawing labels) for tests: the plan's movable items (report.movable) where they are drawn now (their box in page pixels: centre, size, turn), the
      one tapped, the one dragged, the pins kept, the items lifted off the plan (moved since it was made) and the Undo steps of this project */
   window.__polecam.drwMv = () => { if (!drw) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, M = drw.view ? drwMvs() : [], PL = drw.ph && drw.ph.plan, sc = drw.view ? drw.view.sc : 1; // ((beta 7.12) the Drawing being made again (no view yet): no items)
-    return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length }; }),
+    return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length,
+      ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
       sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
