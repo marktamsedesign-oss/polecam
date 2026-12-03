@@ -235,7 +235,8 @@
         } else if (t === 'SPLINE') stroke(splinePts(r), (int(r, 70, 0) & 1) === 1);
         else if (t === 'SOLID' || t === 'TRACE' || t === '3DFACE') {
           const P = [[num(r, 10, 0), num(r, 20, 0)], [num(r, 11, 0), num(r, 21, 0)], [num(r, 13, num(r, 12, 0)), num(r, 23, num(r, 22, 0))], [num(r, 12, 0), num(r, 22, 0)]];
-          if (t === '3DFACE') stroke([P[0], P[1], [num(r, 12, 0), num(r, 22, 0)], [num(r, 13, 0), num(r, 23, 0)]], true); else fill([P]);
+          const hl = t === 'SOLID' && ops.wantAl && !ctx.depth && ctx.tag && ctx.tag.hl && ctx.tag.hl.has(get(r, 5)); if (hl) ops.al = { k: 'H' }; // ((beta 7.30, text highlight) the Drawing's list: a fill behind a text (et 2)
+          if (t === '3DFACE') stroke([P[0], P[1], [num(r, 12, 0), num(r, 22, 0)], [num(r, 13, 0), num(r, 23, 0)]], true); else fill([P]); if (hl) ops.al = null;
         } else if (t === 'HATCH') { const H = hatchLoops(r); if (H.solid) fill(H.loops); }
         else if (t === 'WIPEOUT') { // ((beta 7.19, riser detail) a mask (AutoCAD's WIPEOUT): its boundary filled white, what is drawn before it hidden, as on paper)
           const x = num(r, 10, 0), y = num(r, 20, 0), U = [num(r, 11, 0) * num(r, 13, 1), num(r, 21, 0) * num(r, 13, 1)], V = [num(r, 12, 0) * num(r, 23, 1), num(r, 22, 0) * num(r, 23, 1)], X = all(r, 14).map(Number), Y = all(r, 24).map(Number);
@@ -540,6 +541,7 @@
        leads); looks, the look (styles index) of each thin line the Drawing may draw (report.looks: its samples, drawn here, then left out of the list) */
     const LK = report && report.looks && typeof report.looks === 'object' ? Object.entries(report.looks) : [];
     tag.lead = new Set(((report && report.movable) || []).flatMap((it) => it.leads || [])); LK.forEach(([, h], k) => tag.set(h, -2 - k));
+    tag.hl = new Set(((report && report.movable) || []).filter((it) => it && it.hl && it.hl.h).map((it) => it.hl.h)); // ((beta 7.30, text highlight) each fill behind a text
     const L = modelList(text, { origin: G.origin || [0, 0], cull, skip: (G.ents || []).filter((h) => !tag.has(h)), tag }); if (!L || !LK.length) return L; // ((beta 7.26, grid and reference items) the sheets' names that are items (report.movable): drawn, to be edited
     const looks = {}, keep = [], n = L.items.length / 4; for (let k = 0; k < n; k++) { const ow = L.own[k]; if (ow <= -2) { if (L.items[4 * k] === 0) looks[LK[-2 - ow][0]] = { ...L.styles[L.items[4 * k + 1]] }; } else keep.push(k); }
     if (keep.length === n) return { ...L, looks };
@@ -558,7 +560,7 @@
     const grow = (x, y) => { if (!b) b = [x, y, x, y]; else { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } };
     const pt = (x, y) => { const X = x / K, Y = y / K; P.push(X, Y); grow(X, Y); if (cur >= 0) SUB[cur + 1]++; };
     const move = (x, y) => { cur = SUB.length; SUB.push(P.length / 2, 0, 0); pt(x, y); };
-    const paint = (kind, style) => { const n = SUB.length / 3 - sub0; if (n > 0 && b) { IT.push(kind, style, sub0, n); BX.push(b[0], b[1], b[2], b[3]); OWN.push(ow); LDF.push(ld); ETA.push(al0 && al0.k === 'C' ? 1 : 0); } sub0 = SUB.length / 3; cur = -1; b = null; };
+    const paint = (kind, style) => { const n = SUB.length / 3 - sub0; if (n > 0 && b) { IT.push(kind, style, sub0, n); BX.push(b[0], b[1], b[2], b[3]); OWN.push(ow); LDF.push(ld); ETA.push(al0 && al0.k === 'C' ? 1 : al0 && al0.k === 'H' ? 2 : 0); } sub0 = SUB.length / 3; cur = -1; b = null; }; // ((beta 7.30, text highlight) 2: a fill behind a text
     const boxOf = (m, x0, y0, x1, y1) => { let q = null; for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { const x = m[0] * u + m[2] * v + m[4], y = m[1] * u + m[3] * v + m[5]; if (!q) q = [x, y, x, y]; else { q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); } } return q; };
     const str = (s) => { let o2 = ''; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); o2 += c >= 0x80 && c < 0xA0 ? String.fromCharCode(W1252[c - 0x80] || 63) : s[i]; } return o2; };
     for (let oi = 0; oi < ops.length; oi++) {
@@ -673,11 +675,11 @@
         const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0;
         if (edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { i, why: 'at the edge of a line' };
         const la = far ? la0 : null, lb = far ? pmAdd(q, u, -(ed.D || ed.hT) / 2 - 0.2) : null, lead = !!(la && pmDist(la, lb) > 0.5), so = ed.so; if (la && edge([pmDist(la, lb), 0.5])) return { i, why: 'at the edge of a line' };
-        const circ = K.filter((k) => IT[4 * k] === 0 && !isOpen(k)), tx = K.filter((k) => IT[4 * k] === 3), sc = ed.sh && ed.D ? circ[0] : null, mc = ed.D ? circ[circ.length - 1] : null;
+        const circ = K.filter((k) => IT[4 * k] === 0 && !isOpen(k)), tx = K.filter((k) => IT[4 * k] === 3), sc = ed.sh && ed.D ? circ[0] : null, mc = ed.D ? circ[circ.length - 1] : null, hf = K.filter((k) => L.et && L.et[k] === 2); // ((beta 7.30) hf: the fill behind its number
         if (lead && (mc == null || (ed.sh && sc == null))) return { i, why: 'the look of its line' }; if (lead && !lineIn([la, lb])) return { i, why: 'its line off the printed sheets' };
-        [...circ, ...tx].forEach((k) => shift(k, d)); const sh = [la, lb].map((v) => (v ? [v[0] + so, v[1] - so] : v));
+        [...circ, ...tx, ...hf].forEach((k) => shift(k, d)); const sh = [la, lb].map((v) => (v ? [v[0] + so, v[1] - so] : v));
         const shT = tx.length > 1 ? tx[0] : null, mT = tx[tx.length - 1];
-        const G = [...(sc != null ? [{ k: sc }] : []), ...(lead && ed.sh ? [lineOf(sh, IT[4 * sc + 1], i, 1)] : []), ...(shT != null ? [{ k: shT }] : []), ...(mc != null && mc !== sc ? [{ k: mc }] : []), { k: mT }, ...(lead ? [lineOf([la, lb], IT[4 * mc + 1], i, 1)] : [])];
+        const G = [...(sc != null ? [{ k: sc }] : []), ...(lead && ed.sh ? [lineOf(sh, IT[4 * sc + 1], i, 1)] : []), ...hf.map((k) => ({ k })), ...(shT != null ? [{ k: shT }] : []), ...(mc != null && mc !== sc ? [{ k: mc }] : []), { k: mT }, ...(lead ? [lineOf([la, lb], IT[4 * mc + 1], i, 1)] : [])];
         K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], G);
         mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', line: lead ? [la, lb] : null }; continue;
       }
@@ -820,6 +822,19 @@
     const kidsOf = new Map(); M.forEach((x, j) => { if (x && x.par != null) (kidsOf.get(x.par) || kidsOf.set(x.par, []).get(x.par)).push(j); });
     const kidsGo = (i) => { const out = []; for (const j of kidsOf.get(M[i].id) || []) { const f = byIx.get(j); if (M[j].hidden || Mx[j].placed || (f && f.at) || M[j].kind === 'bubble' || M[j].kind === 'towerarrow') continue; /* (a closure's bubble is neither sized nor turned with it; (beta 7.25) a tower's arrow: taOf below) */ if (f && ((f.h && Math.abs(f.h - 1) > 1e-9) || f.rot != null || (f.sc && Math.abs(f.sc - 1) > 1e-9))) return null; out.push(j); } return out; };
     let L = L0;
+    /* 0. ((beta 7.30, text highlight) the fill behind an item's texts first (e.hl '#rrggbb'; null: none), so that its other edits move, turn and size it with its texts as
+       the plan does (dxftpl.js works it out last, from its texts as they end up): a new one from the box of its texts as the plan measures them (report ed.tb: middle,
+       width, height, angle, its margin), put just before its first text (a block's attribute first: made); one there: its colour; none: taken off */
+    if (items.some((e) => e.hl !== undefined)) { const D0 = peDoc(L), ins = new Map(), of0 = (i) => (D0.byI.get(i) || []).map(D0.mat);
+      for (const e of items) { if (e.hl === undefined) continue; const i = e.i, X = of0(i), F = X.filter((x) => x.et === 2);
+        if (!e.hl) { F.forEach((x) => { x.gone = true; }); put(i, { hl: null }); continue; }
+        const hex = peHexOf([1, 3, 5].map((k) => parseInt(String(e.hl).slice(k, k + 2), 16))); if (!/^#[0-9a-f]{6}$/.test(hex)) return { i, why: 'a highlight\'s colour' };
+        if (F.length) { F.forEach((x) => { x.st = { ...x.st, c: hex }; }); put(i, { hl: { ...(M[i].hl || {}), c: hex.toUpperCase() } }); continue; }
+        const tb = M[i].ed && M[i].ed.tb, TX = X.filter((x) => x.kind === 3 && !(x.t.al && x.t.al.k === 'B')); if (!tb || !TX.length) return { i, why: 'the box of its texts' }; if (TX[0].t.al && TX[0].t.al.k === 'A') return { i, why: 'a highlight behind a block\'s text' };
+        const a = tb[4] * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), hw = tb[2] / 2 + tb[5], hh = tb[3] / 2 + tb[5], O = L.origin, at = (u, v) => [tb[0] + u * c - v * sn - O[0], tb[1] + u * sn + v * c - O[1]];
+        (ins.get(TX[0].k) || ins.set(TX[0].k, []).get(TX[0].k)).push({ kind: 2, st: { c: hex }, subs: [{ pts: [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], cl: 1 }], own: i, lead: 0, et: 2 }); put(i, { hl: { c: hex.toUpperCase(), h: null } }); } // (as a SOLID fills: its corners 1, 2, 4, 3)
+      D0.ins = ins; L = peEmit(D0); }
+    const hlHas = (i) => !!(Mx[i] && Mx[i].hl && Mx[i].hl.c); // ((beta 7.30) an item with a fill behind its texts, now
     // 1. 7.10's pins: a pole's details (placed and turned), a number, a photo moved (planMove, the builder's own rules)
     const mv1 = items.filter((e) => e.at && ['details', 'number', 'photo'].includes(M[e.i].kind)).map((e) => ({ i: e.i, at: e.at, rot: M[e.i].kind === 'details' ? (e.rot != null ? e.rot : M[e.i].box[4]) : null }));
     if (items.some((e) => M[e.i].kind === 'cable' && (e.at || e.rot != null))) { const e = items.find((x) => M[x.i].kind === 'cable' && (x.at || x.rot != null)); return { i: e.i, why: 'a cable label moved' }; }
@@ -833,7 +848,7 @@
     const scl = (c, s) => [s, 0, 0, s, c[0] - L.origin[0] - s * (c[0] - L.origin[0]), c[1] - L.origin[1] - s * (c[1] - L.origin[1])];
     const rotA = (c, a) => { const A = a * Math.PI / 180, ca = Math.cos(A), sa = Math.sin(A), x = c[0] - L.origin[0], y = c[1] - L.origin[1]; return [ca, sa, -sa, ca, x - ca * x + sa * y, y - sa * x - ca * y]; };
     const boxScale = (i, c, s) => { const b = Mx[i].box; put(i, { box: [c[0] + (b[0] - c[0]) * s, c[1] + (b[1] - c[1]) * s, b[2] * s, b[3] * s, b[4]] }); };
-    const colorOn = (i, hex, noLead, keepW) => { for (const x of ofI(i)) { if (x.kind === 4 || (noLead && x.lead) || (keepW && x.kind <= 2 && x.st && /^#f{6}$/i.test(x.st.c))) continue; if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
+    const colorOn = (i, hex, noLead, keepW) => { for (const x of ofI(i)) { if (x.kind === 4 || x.et === 2 || (noLead && x.lead) || (keepW && x.kind <= 2 && x.st && /^#f{6}$/i.test(x.st.c))) continue; /* ((beta 7.30) its highlight keeps its own colour) */ if (x.kind === 3) { if (x.t.c === SHD && x.t.al && x.t.al.k !== 'B') continue; x.t = { ...x.t, c: hex, ...(x.t.sc ? { sc: hex } : {}) }; } else { if (x.st.c === SHD) continue; x.st = { ...x.st, c: hex }; } } };
     const SHD = peHexOf(ACI[250]);
     // 2. 7.10's items' styles: their texts' size from their middle (a Tidy block's number with its details), their lines to what they name kept at their far end
     for (const e of items) { const m = Mx[e.i]; if (!MVK.has(m.kind)) continue;
@@ -879,7 +894,7 @@
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
         if (k === 'closurelabel' && ed.bub) return { i: e.i, why: 'a closure bubble' };
         if (TXTK.has(m.kit || k)) { const c = [m.box[0], m.box[1]]; xf(e.i, scl(c, e.h), 'full', 1); boxScale(e.i, c, e.h); } // ((beta 7.22, parts) a part sized as the kind it was a text of (kit))
-        else { for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; // (hEach: its own texts, each where it stands; its block's own texts as its block)
+        else { if (hlHas(e.i)) return { i: e.i, why: 'a highlighted text sized' }; /* ((beta 7.30) its fill worked out again from its texts each sized where it stands: the plan) */ for (const x of ofI(e.i)) if (x.kind === 3 && !(x.t.al && x.t.al.k === 'B') && !peXf(x, [e.h, 0, 0, e.h, 0, 0], 'each', 1)) return { i: e.i, why: 'a text not known' }; // (hEach: its own texts, each where it stands; its block's own texts as its block)
           if (m.par != null || k === 'gridname') { const X = ofI(e.i), al = peOneAl(X.filter((x) => x.kind === 3)); // ((beta 7.22, parts) a part of one text (an MTEXT's lines): its box sized from where its text is aligned, as the plan sizes it) ((beta 7.26) a sheet's name too: from its corner)
             if (!al || X.some((x) => x.kind <= 2 && !x.lead)) return { i: e.i, why: 'a part of more than one text' }; const b = Mx[e.i].box, q = [al.x + L.origin[0], al.y + L.origin[1]]; put(e.i, { box: [q[0] + (b[0] - q[0]) * e.h, q[1] + (b[1] - q[1]) * e.h, b[2] * e.h, b[3] * e.h, b[4]] }); } }
       }
@@ -977,15 +992,17 @@
   /** the list again from a peDoc: the items made objects in their places (their looks found or added), the rest as they were; order: the items' order (indexes) */
   function peEmit(D, order) {
     const L = D.L, IT = L.items, SB = L.subs, P = L.pts, BX = L.boxes, n = D.n, texts = L.texts.slice(), images = L.images.slice(), styles = L.styles.slice(), OWN = L.own, LD = L.lead, ET = L.et;
-    if (!order && !D.ent.size) return L; // (nothing changed)
+    if (!order && !D.ent.size && !(D.ins && D.ins.size)) return L; // (nothing changed)
+    // ((beta 7.30, text highlight) D.ins: new drawn things put just before drawn thing k (k → [{ kind, st, subs, own, lead, et }]): a fill behind a text)
+    const SEQ = []; { const cnt0 = order ? order.length : n; for (let j = 0; j < cnt0; j++) { const k = order ? order[j] : j, add = D.ins && D.ins.get(k); if (add) for (const x of add) SEQ.push(x); SEQ.push(k); } }
     const sKey = (st) => `${st.c}|${st.w}|${st.cap}|${st.join}|${JSON.stringify(st.dash)}`, sIx = new Map(); styles.forEach((st, i) => { const k2 = sKey(st); if (!sIx.has(k2)) sIx.set(k2, i); });
     const styleOf = (st) => { const k2 = sKey(st); let i = sIx.get(k2); if (i == null) { i = styles.length; styles.push({ ...st }); sIx.set(k2, i); } return i; };
     const boxOfM = (m, x0, y0, x1, y1) => { let q = null; for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) { const x = m[0] * u + m[2] * v + m[4], y = m[1] * u + m[3] * v + m[5]; if (!q) q = [x, y, x, y]; else { q[0] = Math.min(q[0], x); q[1] = Math.min(q[1], y); q[2] = Math.max(q[2], x); q[3] = Math.max(q[3], y); } } return q; };
-    const cnt = order ? order.length : n; let ni = 0, ns = 0, np = 0; // (its sizes first: typed arrays filled once)
-    for (let j = 0; j < cnt; j++) { const k = order ? order[j] : j, x = D.ent.get(k); if (x && x.gone) continue; ni++; if (x) { if (x.kind <= 2) { ns += x.subs.length; for (const sp of x.subs) np += sp.pts.length; } continue; }
+    const cnt = SEQ.length; let ni = 0, ns = 0, np = 0; // (its sizes first: typed arrays filled once)
+    for (let j = 0; j < cnt; j++) { const k = typeof SEQ[j] === 'number' ? SEQ[j] : -1, x = k < 0 ? SEQ[j] : D.ent.get(k); if (x && x.gone) continue; ni++; if (x) { if (x.kind <= 2) { ns += x.subs.length; for (const sp of x.subs) np += sp.pts.length; } continue; }
       if (IT[4 * k] <= 2) { const s0 = IT[4 * k + 2], c = IT[4 * k + 3]; ns += c; for (let q = s0; q < s0 + c; q++) np += SB[3 * q + 1]; } }
     const NP = new Float32Array(2 * np), NS = new Int32Array(3 * ns), NI = new Int32Array(4 * ni), NB = new Float32Array(4 * ni), NO = new Int32Array(ni), NL = new Uint8Array(ni), NE = new Uint8Array(ni); let a = 0, b = 0, c2 = 0;
-    for (let j = 0; j < cnt; j++) { const k = order ? order[j] : j, x = D.ent.get(k), kind = IT[4 * k];
+    for (let j = 0; j < cnt; j++) { const k = typeof SEQ[j] === 'number' ? SEQ[j] : -1, x = k < 0 ? SEQ[j] : D.ent.get(k), kind = k < 0 ? x.kind : IT[4 * k];
       if (!x) { const f0 = b; if (kind <= 2) for (let q = IT[4 * k + 2]; q < IT[4 * k + 2] + IT[4 * k + 3]; q++) { const f = SB[3 * q], cc = SB[3 * q + 1]; NS[3 * b] = a; NS[3 * b + 1] = cc; NS[3 * b + 2] = SB[3 * q + 2]; b++; NP.set(P.subarray(2 * f, 2 * (f + cc)), 2 * a); a += cc; }
         NI[4 * c2] = kind; NI[4 * c2 + 1] = IT[4 * k + 1]; NI[4 * c2 + 2] = kind <= 2 ? f0 : 0; NI[4 * c2 + 3] = kind <= 2 ? IT[4 * k + 3] : 0; NB.set(BX.subarray(4 * k, 4 * k + 4), 4 * c2); NO[c2] = OWN[k]; NL[c2] = LD ? LD[k] : 0; NE[c2] = ET ? ET[k] : 0; c2++; continue; }
       if (x.gone) continue; // (taken off: a riser detail's leader over its part)

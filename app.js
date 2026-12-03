@@ -1090,10 +1090,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.31';
+  const APP_VER = '2.45.32';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.29'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.30'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2240,7 +2240,7 @@
     if (was && was.mapKind === drw.mapKind && was.zone === z) { drw.under = was.under; drw.underKey = was.underKey; drw.underWarned = was.underWarned; } // ((beta 7.21, fast edits) made again (a record moved on it): the map under it kept, not got again (the owner's video: "once the map underneath disappears"))
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
     drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
-    $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
+    $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
     { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
       drw.jns = items.filter((it) => JN[it.el]).map((it) => ({ it, att: jnAtt(it.p).map((q) => byI.get(String(q.id))).filter(Boolean) })); }
@@ -2646,6 +2646,7 @@
         if (m.kind === 'note' && (+J1.h || 1) !== (+J0.h || 1)) { e.h = (f(J1.h, 0.2, 5) || 1) / (f(J0.h, 0.2, 5) || 1); any = true; }
         if (m.kind === 'notephoto' && (+J1.size || 0) !== (+J0.size || 0)) { if (!(+J1.size > 0 && +J0.size > 0)) return { why: 'a photo note back to its own size', id: m.id }; e.sc = +J1.size / +J0.size; any = true; }
         if (!eq(J0.color, J1.color)) { if (col(J1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(J1.color); any = true; }
+        if (canOf(m).hl && hlHex(J0.hl) !== hlHex(J1.hl)) { e.hl = hlHex(J1.hl) || null; any = true; } // ((beta 7.30, text highlight) its fill: on, its colour, off
         if (any) items.push(e); continue;
       }
       // its pin: moved, turned (an arrow's tip, a slide along its cable: made)
@@ -2664,6 +2665,7 @@
         const h = (f(s1.h, 0.2, 5) || 1) / (f(s0.h, 0.2, 5) || 1), sc = (f(s1.scale, 0.2, 5) || 1) / (f(s0.scale, 0.2, 5) || 1);
         if (Math.abs(h - 1) > 1e-9) { e.h = h; any = true; } if (Math.abs(sc - 1) > 1e-9) { e.sc = sc; any = true; }
         if (col(s0.color) !== col(s1.color)) { if (col(s1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(s1.color); any = true; }
+        if (canOf(m).hl && hlHex(s0.hl) !== hlHex(s1.hl)) { e.hl = hlHex(s1.hl) || null; any = true; } // ((beta 7.30, text highlight) its fill: on, its colour, off
         const w0 = f(s0.lw, 1, 211), w1 = f(s1.lw, 1, 211); if (w0 !== w1) { if (w1 == null) return { why: 'a line weight back to automatic', id: m.id }; e.lw = PD.peLw(lwSnap(w1), K); any = true; }
       }
       if (!eq(((R0.mvText || {})[m.id]) || null, ((R.mvText || {})[m.id]) || null)) return { why: 'a text edited', id: m.id };
@@ -3363,7 +3365,7 @@
   function notesMoveAll() { let n = 0; for (const k of Object.keys((S && S.meta) || {})) if (notesMove(k, true) >= 0) n++; if (n) persist(); return n; }
   /** A note as the plan's job has it (job.notes): its photo by the file the export writes next to the DXF (NOTE_<id>.jpg; its bytes made from the photo store). */
   const noteJob = (n) => { const o = { id: String(n.id), kind: n.kind === 'photo' ? 'photo' : 'text', at: [+n.at[0], +n.at[1]] }; if (+n.rot) o.rot = +n.rot;
-    if (o.kind === 'text') { o.lines = (Array.isArray(n.lines) ? n.lines : []).map((x) => (x == null ? '' : String(x))); /* ((beta 7.16, Fixes) a line left empty: empty, not "null") */ for (const k of ['h', 'bold', 'italic', 'color', 'align', 'wrap', 'spacing', 'font', 'underline']) if (n[k] != null) o[k] = n[k]; } // ((beta 7.14, Text editor) its format: align, wrap, spacing, font, underline)
+    if (o.kind === 'text') { o.lines = (Array.isArray(n.lines) ? n.lines : []).map((x) => (x == null ? '' : String(x))); /* ((beta 7.16, Fixes) a line left empty: empty, not "null") */ for (const k of ['h', 'bold', 'italic', 'color', 'align', 'wrap', 'spacing', 'font', 'underline', 'hl']) if (n[k] != null) o[k] = n[k]; } // ((beta 7.14, Text editor) its format: align, wrap, spacing, font, underline) ((beta 7.30) its highlight
     else { o.photo = { file: `NOTE_${n.id}.jpg`, px: +((n.photo || {}).px) || 800, py: +((n.photo || {}).py) || 600 }; if (+n.size > 0) o.size = +n.size; }
     return o; };
   /** (beta 7.12, Drawing edit) A note's item on the plan (report.movable id note:<id>, kind note or notephoto). */
@@ -4151,7 +4153,7 @@
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
-  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text' };
+  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text', hl: 'hl', hlpal: 'hl' }; // ((beta 7.30, text highlight) Highlight: an item with texts (report.movable can.hl))
   /* (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the
      user to select a default format": a pole's details (lbl:<id>) or another point's lat / long (ll:<id>) in the other format than Plan style's, its style ll
      ('one' or 'over'; the job's style, as a closure label's Arrow / Bubble), with This one / All like it, Undo and Automatic; Edit text edits it as text. */
@@ -4161,7 +4163,7 @@
   const LW_STEPS = [13, 18, 25, 35, 50, 70, 100, 140, 200], LW_BASE = { cableline: 70, messenger: 18, towerarrow: 18, refline: 18, refarea: 18 }; // ((beta 7.25) a tower's line to its point: a thin line)
   /** An item's own texts on the plan shown (display list texts), for its bold / italic now. */
   const drwOwnTexts = (m) => { const P = drw.ph, PL = P && P.plan, i = mvIx(m.id); if (!PL || !PL.byOwn || i == null || !PL.byOwn.has(i)) return []; const IT = PL.raw.items; return PL.byOwn.get(i).filter((k) => IT[4 * k] === 3).map((k) => PL.texts[IT[4 * k + 1]]).filter(Boolean); };
-  const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
+  const drwStyNow = (m) => { if (isNote(m)) { const n = noteNow(m) || {}; return { h: n.h, bold: n.bold, italic: n.italic, color: n.color, hl: n.hl }; } const M = pmeta(drw.project); return styOf(m, M.mvStyle, M.mvKind); }; // ((beta 7.12, Drawing edit) a note: its own)
   const drwBoldNow = (m) => { const s = drwStyNow(m); if (s.bold != null) return !!s.bold; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 1) === 1); };
   const drwItalNow = (m) => { const s = drwStyNow(m); if (s.italic != null) return !!s.italic; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 2) === 2); };
   const drwLeadNow = (m) => { const s = drwStyNow(m), P = plStyle(); if (s.lead === false) return false; return m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : true; };
@@ -4180,6 +4182,7 @@
         else if (a === 'h-' || a === 'h+' || a === 's-' || a === 's+') { const h = stepOf(H_STEPS, x.h || 1, up ? 1 : -1); if (h === 1) delete x.h; else x.h = h; }
         else if (a === 'bold' || a === 'italic') { if (tgt) x[a] = true; else delete x[a]; }
         else if (a === 'color') { if (+v > 0) x.color = +v; else delete x.color; }
+        else if (a === 'hlpal') { const hx = hlHex(v); if (hx) x.hl = hx; else delete x.hl; } // ((beta 7.30, text highlight) its fill's colour, or none
         if (JSON.stringify(x) !== js) n++;
       }
     }
@@ -4192,6 +4195,7 @@
       else if (a === 's-' || a === 's+') put('scale', stepOf(S_STEPS, eff.scale, a === 's+' ? 1 : -1), 1);
       else if (a === 'bold' || a === 'italic') o[a] = tgt;
       else if (a === 'color') { if (+v > 0) o.color = +v; else if (inh.color != null) o.color = 0; else delete o.color; } // (0 with a kind's colour: this one as the plan)
+      else if (a === 'hlpal') { const hx = hlHex(v); if (hx) o.hl = hx; else if (inh.hl) o.hl = ''; else delete o.hl; } // ((beta 7.30, text highlight) '': none, with its kind's
       else if (a === 'callout') put('callout', v === 'bubble' ? 'bubble' : 'arrow', plStyle().clo.style);
       else if (a === 'llform') put('ll', v === 'one' ? 'one' : 'over', plStyle().pole.llForm); // ((beta 7.23, fixes) its lat / long's format; Plan style's: none of its own)
       else if (a === 'lead') put('lead', !!tgt, true);
@@ -4263,11 +4267,21 @@
   /* (beta 7.11, Drawing tools) The toolbar of what is selected: shown only while something on the plan is (the plan shown, Labels on), its tools those the selection
      can take (report.movable can), over the plan at its top, or at its bottom while the selection is under it. */
   const TB_COLS = [[0, 'As the plan'], [1, 'Red'], [2, 'Yellow'], [3, 'Green'], [4, 'Cyan'], [5, 'Blue'], [6, 'Magenta'], [7, 'Black (white in CAD)'], [8, 'Grey']];
+  /* (beta 7.30, text highlight) the owner: "on the drawing, can you add a color fill background or highlight text color that can be user by the user on certain
+     scenarios?": Highlight (a marker), for any item with texts: a fill behind its texts, a box a little larger than their lines, turned with them, under them and over
+     what is under it; Off, yellow first, light colours, white, or any colour (the browser's picker). Its style hl ('#RRGGBB'; '': none, with its kind's), a note's own hl,
+     kept as Colour is (Undo, the list of changes, Back to automatic, shares); its text keeps its own Colour. dxftpl.js draws it (a SOLID just behind the text, on its
+     layer), planEdit at once with Automatic Off. */
+  const TB_HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
+  const hlHex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toUpperCase() : ''), drwHlNow = (m) => hlHex(drwStyNow(m).hl);
+  const hlName = (h) => (!h ? 'off' : ((TB_HLS.find((x) => x[0] === h) || [h, h])[1]).toLowerCase());
+  /** The highlights of the items selected (L) that take one (hs: each one's, '' none), h1: theirs when all the same (else null); its palette's choice marked. */
+  const drwTbHlMark = (L) => { const hs = [...new Set(L.filter((m) => canOf(m).hl).map(drwHlNow))], h1 = hs.length === 1 ? hs[0] : null; $('drawTbHl').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(h1 != null && (b.dataset.v === '0' ? h1 === '' : b.dataset.v === h1)))); return { hs, h1 }; };
   function drwTbRender() {
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes) };
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl') };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
     Object.assign(vis, { text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
@@ -4278,7 +4292,7 @@
       if (vis.hide && hb.dataset.s !== (sh ? 'show' : 'hide')) { hb.dataset.s = sh ? 'show' : 'hide'; hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); hb.querySelector('span').textContent = sh ? 'Show' : 'Hide';
         const t = sh ? 'Show: on the plan, its DXF and PDF again' : 'Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)'; hb.title = t; hb.setAttribute('aria-label', sh ? 'Show again' : 'Hide'); } }
     vis.riserkind = vis.riserdet && RP.every((p) => riserShow(p) !== 'none'); // ((beta 7.20, riser detail) its riser proposed or existing: a detail drawn)
-    vis.scope = vis['h-'] || vis.color || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
+    vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
     const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore);
@@ -4286,6 +4300,8 @@
     sw.style.background = c1 > 0 ? drwAciCss(c1) : 'conic-gradient(#e03131, #f59f00, #2f9e44, #1098ad, #1c7ed6, #ae3ec9, #e03131)'; sw.classList.toggle('mix', c1 <= 0);
     tb.querySelector('[data-a="color"]').title = `Colour: ${c1 > 0 ? TB_COLS.find((x) => x[0] === c1)[1].toLowerCase() : c1 === 0 ? 'as the plan' : 'mixed'}`;
     $('drawTbPal').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === c1)));
+    { const { hs, h1 } = drwTbHlMark(L), hb = tb.querySelector('[data-a="hl"]'); // ((beta 7.30, text highlight) its colour on the marker; Off: an empty box
+      hb.style.setProperty('--hlc', h1 || (h1 == null && hs.length ? 'var(--muted)' : 'transparent')); const t = `Highlight: ${h1 == null ? 'mixed' : hlName(h1)} (a fill behind the text; the text keeps its colour)`; if (hb.title !== t) hb.title = t; }
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
     { const lf = vis.llform ? [...new Set(L.map((m) => drwLlNow(m, M)))] : []; seg('llform', lf.length === 1 ? lf[0] : ''); } // ((beta 7.23, fixes) its lat / long's format now)
@@ -4302,7 +4318,7 @@
      tool with one caption; More ▾ holds the rest in plain-worded groups (index.html #drawTbMore: Apply to, Text, Size and line, Colour, Turn, Label, Draw order,
      Existing or proposed, Riser detail, Riser, Hide or delete, Automatic, Select), Done ends it. Each tool is the same button as before (its data-a, its state, what
      it does), moved between the bar and its group of More; the right-click menu lists them in the bar's order, then More's groups. */
-  const TB_MAIN = { text: ['text'], hsz: ['h-', 'h+'], ssz: ['s-', 's+'], lw: ['lw-', 'lw+'], color: ['color'], turn: ['rot+', 'rot-'], hide: ['hide'], del: ['del'] };
+  const TB_MAIN = { text: ['text'], hsz: ['h-', 'h+'], ssz: ['s-', 's+'], lw: ['lw-', 'lw+'], color: ['color'], hl: ['hl'], turn: ['rot+', 'rot-'], hide: ['hide'], del: ['del'] }; // ((beta 7.30) Highlight beside Colour
   const TB_PAIR = { hsz: 'Text size', ssz: 'Size', lw: 'Line', turn: 'Turn' };
   let tbHome = null; // (each tool's place in its group of More: its box and its order there)
   /** The tools the bar shows for what is selected (vis: the tools it can take), most used first; at most n of them (one size: a text's when all of it is text, else a
@@ -4310,7 +4326,7 @@
   function drwTbMainOf(L, vis, n) {
     const HM = pmeta(drw.project).mvHide || {}, sh = vis.hide && L.every((m) => HM[m.id]), own = L.every(isNote); // (a text of your own: its text's size, and Delete before Hide)
     const sz = vis['h-'] && L.every((m) => (isNote(m) ? canText(m) : !canOf(m).scale)) ? 'hsz' : vis['s-'] ? 'ssz' : vis['h-'] ? 'hsz' : vis['lw-'] ? 'lw' : null;
-    return (sh ? ['hide', 'text', sz, 'color', 'turn', 'del'] : own ? ['text', sz, 'color', 'turn', 'del', 'hide'] : ['text', sz, 'color', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
+    return (sh ? ['hide', 'text', sz, 'color', 'hl', 'turn', 'del'] : own ? ['text', sz, 'color', 'hl', 'turn', 'del', 'hide'] : ['text', sz, 'color', 'hl', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
   }
   /** Each tool to the bar (K: the keys of TB_MAIN shown there, in order) or back to its group of More; a pair in its box with its one caption. */
   function drwTbPut(K) {
@@ -4327,7 +4343,7 @@
     const tb = $('drawTb'), xb = tb.querySelector('[data-a="xtra"]'), dn = tb.querySelector('[data-a="done"]'), main = $('drawTbMain');
     const more = () => { $('drawTbMore').querySelectorAll('.drwtbg').forEach((g) => { g.hidden = ![...g.querySelectorAll('.drwtbgb > [data-a]')].some((b) => !b.hidden); }); xb.hidden = !$('drawTbMore').querySelector('.drwtbgb > [data-a]:not([hidden])'); };
     const one = () => { const T = [main, xb.hidden ? null : xb, dn].filter(Boolean).map((e) => e.getBoundingClientRect()); return Math.max(...T.map((r) => r.top)) - Math.min(...T.map((r) => r.top)) < 8 && Math.max(...T.map((r) => r.right)) <= tb.getBoundingClientRect().right + 1; };
-    let K = drwTbMainOf(L, vis, 6); drwTbPut(K); more();
+    let K = drwTbMainOf(L, vis, 7); drwTbPut(K); more(); // ((beta 7.30) Highlight too: as many as fit
     { const cap = main.querySelector('.drwtbpair[data-k="ssz"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'towerarrow') ? 'Width' : TB_PAIR.ssz; } // ((beta 7.25, tower arrow) its Size: its width
     { const cap = main.querySelector('.drwtbpair[data-k="lw"] > i'); if (cap) cap.textContent = L.length && L.every((m) => m.kind === 'refline' || m.kind === 'refarea') ? 'Width' : TB_PAIR.lw; } // ((beta 7.26, grid and reference items) a reference line's or area's weight: its width
     while (K.length && !one()) { K = K.slice(0, -1); drwTbPut(K); more(); } // (what does not fit waits under More, the least used first)
@@ -4394,9 +4410,22 @@
 
   /** The colour palette (the plan's colours as the PDF prints them; As the plan: its own), opened under the toolbar (above it at the bottom). */
   function drwTbPal(open) {
-    const P = $('drawTbPal'), b = $('drawTb').querySelector('[data-a="color"]'); if (!P) return;
+    const P = $('drawTbPal'), b = $('drawTb').querySelector('[data-a="color"]'); if (!P) return; drwTbHl(false, true); // ((beta 7.30) one palette open at a time
     if (open && !P.childElementCount) TB_COLS.forEach(([c, nm]) => { const s = document.createElement('button'); s.type = 'button'; s.dataset.v = String(c); s.title = nm; s.setAttribute('aria-label', nm); if (c) s.style.background = drwAciCss(c); else s.classList.add('asplan'); P.appendChild(s); });
     P.hidden = !open; if (b) b.setAttribute('aria-expanded', String(!!open));
+  }
+  /** (beta 7.30, text highlight) Highlight's palette, where Colour's opens: Off, yellow first, the light colours, white, any colour (the browser's picker); under
+   *  them how it goes with Colour. only: this one put away, Colour's left as it is. */
+  function drwTbHl(open, only) {
+    const P = $('drawTbHl'), b = $('drawTb').querySelector('[data-a="hl"]'); if (!P) return; if (open && !only) drwTbPal(false);
+    if (open && !P.childElementCount) {
+      const sw = (v, nm, cls) => { const s = document.createElement('button'); s.type = 'button'; s.dataset.v = v; s.title = nm; s.setAttribute('aria-label', `Highlight: ${nm.toLowerCase()}`); if (cls) s.className = cls; else s.style.background = v; P.appendChild(s); };
+      sw('0', 'Off', 'hloff'); TB_HLS.forEach(([h, nm]) => sw(h, nm));
+      const lb = document.createElement('label'), inp = document.createElement('input'); lb.className = 'hlpick'; lb.title = 'Another colour'; inp.type = 'color'; inp.value = '#ffff00'; inp.setAttribute('aria-label', 'Highlight: another colour');
+      inp.addEventListener('change', () => drwTbAct('hlpal', inp.value)); lb.appendChild(inp); P.appendChild(lb);
+      const say = document.createElement('small'); say.textContent = 'A fill behind the text, over what is under it. The text keeps its own colour (Colour).'; P.appendChild(say);
+    }
+    if (open) drwTbHlMark(drwSels().map(mvById).filter(Boolean)); P.hidden = !open; if (b) b.setAttribute('aria-expanded', String(!!open));
   }
   /** A tool of the toolbar used (a: its data-a; v: a choice's data-v). */
   function drwTbAct(a, v) {
@@ -4413,6 +4442,8 @@
     if (a === 'scope') { drw.tbAll = v === 'kind'; drwSelSay(); drwTbRender(); return; }
     if (a === 'color') { drwTbPal($('drawTbPal').hidden); return; }
     if (a === 'pal') { drwTbPal(false); drwStyleSet(L, 'color', v); return; }
+    if (a === 'hl') { drwTbHl($('drawTbHl').hidden); return; } // ((beta 7.30, text highlight) its palette
+    if (a === 'hlpal') { drwTbHl(false); drwStyleSet(L, 'hlpal', v); return; }
     if (a === 'auto') { drwMvAuto(null, L.map((m) => m.id), !!drw.tbAll); return; }
     if (a === 'status') { drwStatusSet(L, v === 'existing' ? 'existing' : 'proposed'); return; }
     if (a === 'riserdet') { drwRiserSet(L, v); return; } // ((stage 11, riser detail))
@@ -4428,7 +4459,7 @@
      pointer: the toolbar's tools it can take (as drwTbRender shows them), each with the toolbar's icon and words, doing what its button does (drwTbAct: one
      Undo step); on the empty plan: Add text here (a text of yours there, as the row's Text). Kept inside the window; Esc, a click elsewhere or a choice closes it. The
      browser's own menu does not open over the plan (it still does elsewhere in the app); a phone: as before (a long press is not taken). */
-  const CTX_SKIP = new Set(['done', 'more', 'xtra', 'scope', 'pal']); // (the toolbar's own: Done, Several, More, This one / All like it, its palette)
+  const CTX_SKIP = new Set(['done', 'more', 'xtra', 'scope', 'pal', 'hlpal']); // (the toolbar's own: Done, Several, More, This one / All like it, its palette)
   /** The right-click menu put away: true when it was open. */
   function drwCtxClose() { const M = $('drawCtx'); if (!M || M.hidden) return false; M.hidden = true; M.textContent = ''; return true; }
   /** The menu opened at (x, y) (page pixels): the toolbar's tools for what is selected; at: the empty plan there ({ clientX, clientY }): Add text here. False: nothing to offer. */
@@ -4446,6 +4477,7 @@
         const a = el.dataset.a; if (!a || CTX_SKIP.has(a) || el.hidden) continue;
         if (el.classList.contains('drwtbseg')) { el.querySelectorAll('button').forEach((b) => item({ a, v: b.dataset.v, role: 'menuitemradio', checked: b.getAttribute('aria-pressed') === 'true', title: b.title, ico: b.querySelector('svg.dpi'), cap: cap(b), go: () => drwCtxDo(a, b.dataset.v) })); continue; } // (Existing / Proposed, Arrow / Bubble)
         if (a === 'color') { const b = item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: $('drawTbSw'), cap: cap(el), go: (bb) => drwCtxPal(bb) }); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); continue; } // (its colours under it)
+        if (a === 'hl') { const b = item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), go: (bb) => drwCtxHl(bb) }); b.style.setProperty('--hlc', el.style.getPropertyValue('--hlc')); b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); continue; } // ((beta 7.30) its colours under it
         const pr = el.getAttribute('aria-pressed'); item({ a, title: el.title, label: el.getAttribute('aria-label'), ico: el.querySelector('svg.dpi'), cap: cap(el), disabled: el.disabled, role: pr != null ? 'menuitemcheckbox' : 'menuitem', checked: pr != null ? pr === 'true' : null, go: () => drwCtxDo(a) });
       } }
     } else { const t = $('drawIcons').querySelector('[data-a="addtext"]'); item({ a: 'addtext', title: 'Add text here: type it, it goes where you clicked', label: 'Add text here', ico: t.querySelector('svg.dpi'), cap: 'Add text here', go: () => { drwCtxClose(); if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); if (drw.add) drwAddAt(at); } }); }
@@ -4460,9 +4492,16 @@
   function drwCtxDo(a, v) { drwCtxClose(); if (drw) drwTbAct(a, v); }
   /** Colour in the menu: the colours under it (as the toolbar's palette), the one of the selection ticked; again: put away. */
   function drwCtxPal(b) {
-    const M = $('drawCtx'), was = M.querySelector('.pal'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    const M = $('drawCtx'); M.querySelectorAll('.pal.hl').forEach((x) => x.remove()); const was = M.querySelector('.pal'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; } // ((beta 7.30) Highlight's put away
     const L = drwSels().map(mvById).filter(Boolean), cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], c1 = cs.length === 1 ? cs[0] : -1, P = document.createElement('div'); P.className = 'pal'; P.setAttribute('role', 'group'); P.setAttribute('aria-label', 'Colour');
     TB_COLS.forEach(([c, nm]) => { const s0 = document.createElement('button'); s0.type = 'button'; s0.setAttribute('role', 'menuitemradio'); s0.setAttribute('aria-checked', String(c === c1)); s0.dataset.a = 'pal'; s0.dataset.v = String(c); s0.title = nm; s0.setAttribute('aria-label', nm); if (c) s0.style.background = drwAciCss(c); else s0.classList.add('asplan'); s0.addEventListener('click', () => drwCtxDo('pal', String(c))); P.appendChild(s0); });
+    b.after(P); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (P.querySelector('[aria-checked="true"]') || P.querySelector('button')).focus({ preventScroll: true });
+  }
+  /** (beta 7.30, text highlight) Highlight in the menu: Off and its colours under it (the toolbar's palette has the picker too), the selection's ticked; again: put away. */
+  function drwCtxHl(b) {
+    const M = $('drawCtx'); M.querySelectorAll('.pal:not(.hl)').forEach((x) => x.remove()); const was = M.querySelector('.pal.hl'); if (was) { was.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    const L = drwSels().map(mvById).filter(Boolean), hs = [...new Set(L.filter((m) => canOf(m).hl).map(drwHlNow))], h1 = hs.length === 1 ? hs[0] : null, P = document.createElement('div'); P.className = 'pal hl'; P.setAttribute('role', 'group'); P.setAttribute('aria-label', 'Highlight');
+    [['0', 'Off'], ...TB_HLS].forEach(([v, nm]) => { const s0 = document.createElement('button'); s0.type = 'button'; s0.setAttribute('role', 'menuitemradio'); s0.setAttribute('aria-checked', String(h1 != null && (v === '0' ? h1 === '' : v === h1))); s0.dataset.a = 'hlpal'; s0.dataset.v = v; s0.title = nm; s0.setAttribute('aria-label', `Highlight: ${nm.toLowerCase()}`); if (v === '0') s0.classList.add('hloff'); else s0.style.background = v; s0.addEventListener('click', () => drwCtxDo('hlpal', v)); P.appendChild(s0); });
     b.after(P); b.setAttribute('aria-expanded', 'true'); drwCtxPlace(+M.dataset.x || 0, +M.dataset.y || 0); (P.querySelector('[aria-checked="true"]') || P.querySelector('button')).focus({ preventScroll: true });
   }
   $('drawCtx').addEventListener('keydown', (e) => { // (the keys of a menu: ↑ ↓ (← → among the colours) to go through it, Home / End, Enter to choose, Esc or Tab to put it away)
@@ -4991,15 +5030,15 @@
     const L = ids.map(mvById).filter(Boolean), D = L.filter((m) => !!delOf(m)), H2 = L.filter((m) => !delOf(m) && canHide(m)); if (!D.length && !H2.length) return { say: 'Nothing selected can be erased' };
     if (D.length) await drwDelete(D); const h = H2.map((m) => mvById(m.id)).filter(Boolean); if (h.length) drwHideSet(h, true); return null;
   }
-  /** MATCHPROP: the source's style (text size, bold, italic, format, colour, symbol size, line weight) onto each destination that takes it; one Undo step. */
+  /** MATCHPROP: the source's style (text size, bold, italic, format, colour, highlight, symbol size, line weight) onto each destination that takes it; one Undo step. */
   function drwCmdMatch(srcId, ids) {
     const s = mvById(srcId), T = ids.map(mvById).filter((m) => m && m.id !== srcId); if (!s) return { say: 'No source' }; if (!T.length) return { say: 'Nothing to match' };
     const sty = drwStyNow(s), proj = drw.project, m0 = pmeta(proj), St = { ...(m0.mvStyle || {}) }; let NT = null, n = 0;
     const TXT = ['h', 'bold', 'italic', ...FMT_KEYS.filter((k) => k !== 'color' && k !== 'h' && k !== 'bold' && k !== 'italic')], put = (o, k) => { if (sty[k] != null) o[k] = sty[k]; else delete o[k]; };
     for (const m of T) {
-      if (isNote(m)) { NT = NT || notesOf(m0).map((x) => ({ ...x })); const x = NT.find((q) => `note:${q.id}` === m.id); if (!x || x.kind === 'photo') continue; const js = JSON.stringify(x); for (const k of ['h', 'bold', 'italic', 'color']) put(x, k); if (JSON.stringify(x) !== js) n++; continue; }
+      if (isNote(m)) { NT = NT || notesOf(m0).map((x) => ({ ...x })); const x = NT.find((q) => `note:${q.id}` === m.id); if (!x || x.kind === 'photo') continue; const js = JSON.stringify(x); for (const k of ['h', 'bold', 'italic', 'color', 'hl']) put(x, k); if (JSON.stringify(x) !== js) n++; continue; }
       const C2 = canOf(m), o = { ...(St[m.id] || {}) }, js = JSON.stringify(o);
-      if (C2.text) TXT.forEach((k) => put(o, k)); if (C2.color) put(o, 'color'); if (C2.scale) put(o, 'scale'); if (C2.lw) put(o, 'lw');
+      if (C2.text) TXT.forEach((k) => put(o, k)); if (C2.color) put(o, 'color'); if (C2.hl) put(o, 'hl'); /* ((beta 7.30) its highlight */ if (C2.scale) put(o, 'scale'); if (C2.lw) put(o, 'lw');
       if (JSON.stringify(o) !== js) { n++; if (Object.keys(o).length) St[m.id] = o; else delete St[m.id]; }
     }
     if (!n) return { say: 'Nothing changed: they already look like it' };
@@ -5423,7 +5462,7 @@
     if (drwDark() && drwBase() === 'off' && drwPlanOn()) drwPaper(g, d); // ((beta 7.16, Theme) Dark: the plan a white sheet on a dark surround)
     if (drwBase() !== 'off') { drawUnderlay(g); underlaySoon(); } // v2.36: the map under the drawing
     if (drwPlanOn()) { drwPlanDraw(g, d, cv, v); return; } // (beta 7.9, Drawing preview) the plan as its PDF prints it
-    if (!$('drawTb').hidden) { $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawWrap').classList.remove('tbtop'); } // ((beta 7.11, Drawing tools) the Drawing as before (Edit route, a pull-off's poles, no plan): no toolbar)
+    if (!$('drawTb').hidden) { $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); } // ((beta 7.11, Drawing tools) the Drawing as before (Edit route, a pull-off's poles, no plan): no toolbar)
     // grid every 10 / 50 / 100 m, by zoom
     const step = [5, 10, 20, 50, 100, 200, 500, 1000].find((m) => m * v.sc > 60 * d) || 1000;
     g.strokeStyle = 'rgba(28,63,148,0.08)'; g.lineWidth = 1;
@@ -26985,7 +27024,9 @@
   /* (beta 7.10, Drawing labels) for tests: the plan's movable items (report.movable) where they are drawn now (their box in page pixels: centre, size, turn), the
      one tapped, the one dragged, the pins kept, the items lifted off the plan (moved since it was made) and the Undo steps of this project */
   window.__polecam.drwMv = () => { if (!drw) return null; const r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1, M = drw.view ? drwMvs() : [], PL = drw.ph && drw.ph.plan, sc = drw.view ? drw.view.sc : 1; // ((beta 7.12) the Drawing being made again (no view yet): no items)
+    const LS = drw.ph && drw.ph.list, HF = new Map(); if (LS && LS.et) for (let k = 0; k < LS.et.length; k++) if (LS.et[k] === 2) (HF.get(LS.own[k]) || HF.set(LS.own[k], []).get(LS.own[k])).push({ c: String(LS.styles[LS.items[4 * k + 1]].c).toUpperCase(), b: [...LS.boxes.subarray(4 * k, 4 * k + 4)] }); // ((beta 7.30, text highlight) the fills behind texts in the list shown: each one's colour and box
     return { items: M.map((m, i) => { const B = drwMvBox(m, i), [x, y] = drwPx([B[0], B[1]]); return { id: m.id, kind: m.kind, how: m.how, x: r.left + x / d, y: r.top + y / d, w: B[2] * sc / d, h: B[3] * sc / d, deg: B[4], box: B, anchor: m.anchor, cut: drwMvCut(m, i), name: drwMvName(m), with: m.with || [], handles: m.handles.length,
+      ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
       sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
@@ -26996,8 +27037,9 @@
   /* (beta 7.11, Drawing tools) for tests: the toolbar (shown, where, its tools shown with their state and place in page pixels), an item's can, tip, span and
      each lifted item's look (moved, turned, sized, colour, font), the pole a point is drawn at */
   window.__polecam.drwTb = () => { const tb = $('drawTb'), R = (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
-    return { hidden: tb.hidden, at: drw ? drw.tbAt || 'top' : null, rect: tb.hidden ? null : R(tb), tools: [...tb.querySelectorAll('[data-a]')].filter((b) => !b.classList.contains('drwtbsep') && b.id !== 'drawTbPal').map((b) => ({ a: b.dataset.a, hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, seg: b.classList.contains('drwtbseg') ? [...b.querySelectorAll('button')].map((x) => ({ v: x.dataset.v, pressed: x.getAttribute('aria-pressed'), ...R(x) })) : null, ...(b.hidden || tb.hidden ? {} : R(b)) })),
+    return { hidden: tb.hidden, at: drw ? drw.tbAt || 'top' : null, rect: tb.hidden ? null : R(tb), tools: [...tb.querySelectorAll('[data-a]')].filter((b) => !b.classList.contains('drwtbsep') && b.id !== 'drawTbPal' && b.id !== 'drawTbHl').map((b) => ({ a: b.dataset.a, hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), disabled: !!b.disabled, seg: b.classList.contains('drwtbseg') ? [...b.querySelectorAll('button')].map((x) => ({ v: x.dataset.v, pressed: x.getAttribute('aria-pressed'), ...R(x) })) : null, ...(b.hidden || tb.hidden ? {} : R(b)) })),
       pal: $('drawTbPal').hidden ? null : [...$('drawTbPal').querySelectorAll('button')].map((b) => ({ v: +b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), sw: $('drawTbSw').style.background,
+      hl: $('drawTbHl').hidden ? null : [...$('drawTbHl').querySelectorAll('button')].map((b) => ({ v: b.dataset.v, pressed: b.getAttribute('aria-pressed'), ...R(b) })), hlc: tb.querySelector('[data-a="hl"]').style.getPropertyValue('--hlc'), // ((beta 7.30) Highlight's palette, its colour now
       name: $('drawTbN').title, main: tb.dataset.main ? tb.dataset.main.split(' ').filter(Boolean) : [], onBar: [...$('drawTbMain').querySelectorAll('[data-a]')].map((b) => b.dataset.a), xopen: tb.classList.contains('xopen'), more: tb.classList.contains('xopen') ? { ...R($('drawTbMore')), groups: [...$('drawTbMore').querySelectorAll('.drwtbg')].filter((g) => !g.hidden).map((g) => ({ g: g.dataset.g, title: g.querySelector('b').textContent, tools: [...g.querySelectorAll('.drwtbgb > [data-a]')].filter((b) => !b.hidden).map((b) => b.dataset.a) })) } : null }; }; // ((beta 7.21, editing aids) the bar's name, its main tools, More open and its groups
   /* (beta 7.12, Drawing edit) for tests: the row of the Drawing's tools (shown, each tool: its name, caption, tip, pressed, greyed, place in page pixels; what it says; its tray),
      the text editor (open, its title, text, Automatic offered, Save greyed), a text or photo being added, the notes kept and those the plan shown has not drawn yet */
