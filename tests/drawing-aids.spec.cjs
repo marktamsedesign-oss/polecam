@@ -138,8 +138,8 @@ test('a computer: the bar names what is selected in plain words, shows its main 
   await drawing(page); await shown(page);
   // a pole's details: named, its main tools on the bar (a pair as Text size: A− and A+), More closed
   await select(page, 'lbl:s3'); let T = await tbOf(page);
-  assert.equal(T.name, 'Pole CC-9003 · its details'); assert.deepEqual(T.main, ['text', 'hsz', 'color', 'turn', 'hide', 'del']);
-  assert.deepEqual(T.onBar, ['text', 'h-', 'h+', 'color', 'rot+', 'rot-', 'hide', 'del']); assert.equal(T.xopen, false); assert.equal(T.more, null);
+  assert.equal(T.name, 'Pole CC-9003 · its details'); assert.deepEqual(T.main, ['text', 'hsz', 'color', 'hl', 'turn', 'hide', 'del']); // ((beta 7.30, text highlight) Highlight beside Colour
+  assert.deepEqual(T.onBar, ['text', 'h-', 'h+', 'color', 'hl', 'rot+', 'rot-', 'hide', 'del']); assert.equal(T.xopen, false); assert.equal(T.more, null);
   for (const a of [...T.onBar, 'xtra', 'done']) { const t = T.tools.find((x) => x.a === a); assert.ok(t && !t.hidden && t.w >= 40 && t.h >= 44, `${a} on the bar, a finger's size: ${JSON.stringify(t)}`); }
   const bar = T.tools.filter((t) => T.onBar.includes(t.a) || t.a === 'xtra' || t.a === 'done'); assert.ok(Math.max(...bar.map((t) => t.top)) - Math.min(...bar.map((t) => t.top)) < 8, 'on one line');
   await shot(page, 'aids-laptop-bar.png');
@@ -156,7 +156,7 @@ test('a computer: the bar names what is selected in plain words, shows its main 
   assert.equal((await tbOf(page)).xopen, false); assert.deepEqual((await mvOf(page)).sels, ['lbl:s3'], 'Esc: More put away, the selection kept');
   // the right-click menu: the bar's tools, then More's, each the same button's work
   const m3 = await see(page, 'lbl:s3'); await page.mouse.click(m3.x, m3.y, { button: 'right' }); await page.waitForTimeout(250); let C = await ctxOf(page);
-  assert.ok(C.open); const keys = C.items.map((x) => (x.v ? `${x.a}:${x.v}` : x.a)); assert.deepEqual(keys.slice(0, 8), T.onBar, 'the bar\'s first');
+  assert.ok(C.open); const keys = C.items.map((x) => (x.v ? `${x.a}:${x.v}` : x.a)); assert.deepEqual(keys.slice(0, T.onBar.length), T.onBar, 'the bar\'s first');
   for (const k of ['bold', 'italic', 'lead', 'front', 'forward', 'backward', 'back', 'auto']) assert.ok(keys.includes(k), `${k} in the menu`); assert.ok(keys.indexOf('bold') > keys.indexOf('del'), 'then More\'s');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
   // a pole: its size first; Existing / Proposed (its record) under More

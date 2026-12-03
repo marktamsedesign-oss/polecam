@@ -1877,7 +1877,7 @@
       else {
         const L = (Array.isArray(n.lines) ? n.lines : n.text != null ? String(n.text).split('\n') : []).map((x) => (x == null ? '' : String(x))); if (!L.some((x) => x.trim())) continue;
         const fm = {}; for (const k of ['align', 'wrap', 'spacing', 'font', 'underline']) if (n[k] != null && n[k] !== '') fm[k] = n[k]; // ((beta 7.14, Text format) its own format, checked with the styles' (DT))
-        out.push({ ...base, lines: L, h: n.h != null && n.h !== '' && Number.isFinite(+n.h) && +n.h > 0 ? Math.max(0.2, Math.min(5, +n.h)) : 1, bold: n.bold === true, italic: n.italic === true, color: Number.isInteger(+n.color) && +n.color >= 1 && +n.color <= 255 ? +n.color : null, fmt: fm });
+        out.push({ ...base, lines: L, h: n.h != null && n.h !== '' && Number.isFinite(+n.h) && +n.h > 0 ? Math.max(0.2, Math.min(5, +n.h)) : 1, bold: n.bold === true, italic: n.italic === true, color: Number.isInteger(+n.color) && +n.color >= 1 && +n.color <= 255 ? +n.color : null, fmt: fm, ...(typeof n.hl === 'string' && /^#[0-9a-f]{6}$/i.test(n.hl) ? { hl: n.hl.toUpperCase() } : {}) }); // ((beta 7.30, text highlight) its fill behind it
       }
       seen.add(String(n.id));
     }
@@ -3656,7 +3656,7 @@
        closurelabel, loop, span, guy, ground, arm, landmark, road): the records each one writes, gathered while it is drawn (o.own: its id's list), each
        record one element's only (some taken over by another after, e.g. a tower's name attributes by its details: retag); placed, turned and styled
        at the end of the build (DT, below). Nothing written changes: a job without pins, styles or the rest is drawn as before. */
-    const OWN = new Map(), attN = new Map(), LEAD = new Set(), BUBC = new Set(); // (LEAD: the records of an element that go to what it names: a line or arrow whose far end stays there; BUBC: a closure's bubble circle)
+    const OWN = new Map(), attN = new Map(), LEAD = new Set(), BUBC = new Set(), HLR = new Set(); /* ((beta 7.30, text highlight) HLR: the fills behind texts, not in their item's box) */ // (LEAD: the records of an element that go to what it names: a line or arrow whose far end stays there; BUBC: a closure's bubble circle)
     /* (beta 7.11, Drawing tools) the bubble callout as the owner's CAD drawing measures (owner-shots/latest-3: its circle 210 px round, the pointer's tip 50 px
        out from the circle, 1.24 times its radius from its middle, its corners on the circle 27° each side, a chord 0.91 of the radius; the lines' capitals
        18.5 px high, 28 px apart, starting 16 px past the tip, the first one level with it); the circle 6 times the text's height round (the owner's is
@@ -5755,7 +5755,7 @@
         if (!shx) { const T = (fc ? /\|b1/.test(fc[3]) : sf.bold) ? HBW : HVW; let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? T[c - 32] : 556; } return w / 1000 * h / 0.718 * wf; }
         let w = 0; for (const ch of String(s)) { const c = ch.charCodeAt(0); w += c >= 32 && c < 127 ? SHXW[c - 32] / 21 : 1; } return w * h * wf; };
       const DRWN = new Set(['gridname', 'refname']);
-      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r)), outl = (recs, E) => recs.flatMap((r) => recOutline(S, r, E && DRWN.has(E.kind) ? drawnW : null));
+      const bodyOf = (E) => E.recs.filter((r) => !LEAD.has(r) && !HLR.has(r)), outl = (recs, E) => recs.flatMap((r) => recOutline(S, r, E && DRWN.has(E.kind) ? drawnW : null));
       const onPoleOf = (p) => (p && p.el === 'Pole' ? p : null);
       const boxOf = (E) => { const P = outl(bodyOf(E).length ? bodyOf(E) : E.recs, E); if (ATTK.has(E.kind)) { const B0 = ptsBox(P, 0); E.a = B0 ? norm(deg([B0.cx - E.about[0], B0.cy - E.about[1]])) : 0; } return ptsBox(P, E.a) || { cx: E.anchor[0], cy: E.anchor[1], w: 0, h: 0, a: E.a }; };
       for (const E of EL) {
@@ -6008,10 +6008,11 @@
          bold / italic, an MTEXT's own font codes); color: the whole item in that AutoCAD colour (its blocks drawn in it: a copy of each); lead false: no
          line or arrow from it to what it names. With none of them the plan is as before, byte for byte. */
       const STK = job.styleKind && typeof job.styleKind === 'object' ? job.styleKind : null, STI = job.style && typeof job.style === 'object' ? job.style : null, LDS = job.leaders && typeof job.leaders === 'object' ? job.leaders : null;
+      const hlHex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toUpperCase() : null); // ((beta 7.30, text highlight))
       const LKS = LOOK && Math.abs(LOOK.scale - 1) > 1e-9 ? LOOK.scale : null; // ((beta 7.15, Template look) the client's text size: every item's texts that much larger or smaller, as its own h (times it), after placement)
       const KF = new Map(), KREC = new Map(); // ((templates, As-plan kit) each kit text kind's size: its texts that much larger or smaller (set below, before the sizes are applied), over the look's; KREC: each text given a kit style, its kit style)
       const stOf = (id, kind) => { const a = STK && STK[kind] && typeof STK[kind] === 'object' ? STK[kind] : null, b = STI && STI[id] && typeof STI[id] === 'object' ? STI[id] : null, kf = KF.size ? KF.get(KIT_OF_KIND.get((PART.get(id) || {}).kit || kind)) || null : null; /* ((beta 7.22, parts) a part: the kit's size of the kind it was a text of) */ if (!a && !b) return (kf || LKS) && !GRK.has(kind) ? { h: kf || LKS, scale: null, bold: null, italic: null, color: null, lead: null, callout: null, lw: null } : null; /* ((beta 7.26) GRK: not sized by the look) */ const o3 = { ...(a || {}), ...(b || {}) }, f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null);
-        const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */ };
+        const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */, hl: hlHex(o3.hl) /* ((beta 7.30, text highlight) a fill behind its text: '#RRGGBB'; none, '' or anything else: none) */ };
         if (GRK.has(kind)) { /* ((beta 7.26) as drawn) */ } else if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
         return Object.values(st).some((v) => v != null) ? st : null; };
       const recOfH = new Map(o.model.map((r) => [r[1][1], r])), TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']); // ((beta 7.20, riser detail) a riser detail's label grows from its middle) // ((beta 7.12, Drawing edit) a text note grows from its middle as a label)
@@ -6051,7 +6052,7 @@
       /** each text's height times h where it stands (its own alignment point) */
       const hEach = (recs, h) => { for (const r of recs) { if (!isTxtR(r)) continue; const al = typ(r) !== 'MTEXT' && (+get(r, 72, '0') || +get(r, typ(r) === 'ATTRIB' ? 74 : 73, '0')); xformRec(r, { c: [num(r, al ? 11 : 10, 0), num(r, al ? 21 : 20, 0)], s: 1, hs: h }); } };
       const drop = new Set(); // (lines taken off: lead false)
-      const ld7 = (r) => typ(r) === 'SOLID' || (typ(r) === 'LWPOLYLINE' && !(parseInt(get(r, 70, '0'), 10) & 1)); // (7.10's items: their open lines and arrowheads go to what they name)
+      const ld7 = (r) => (typ(r) === 'SOLID' && !HLR.has(r)) || (typ(r) === 'LWPOLYLINE' && !(parseInt(get(r, 70, '0'), 10) & 1)); // ((beta 7.30) a fill behind its texts: not an arrowhead) // (7.10's items: their open lines and arrowheads go to what they name)
       const LEADK = { photo: 'photo', details: 'details', number: 'number' };
       /* (beta 7.12, Drawing edit) a span's cable in its own colour or line weight (job.style['cableline:<a>|<b>'], styleKind.cableline): a line it shares with
          other spans cut at the spans' poles where their looks differ (the first part keeps the line's handle, the others new ones, drawn just after it) */
@@ -6390,6 +6391,28 @@
       for (const m of MV) { const st = stOf(m.id, m.kind), lp = LDS && LEADK[m.kind] && LDS[LEADK[m.kind]] === false; if ((st && st.lead === false) || (lp && !(st && st.lead === true))) { m.handles.forEach((h) => { const r = recOfH.get(h); if (r && ld7(r)) drop.add(r); }); if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) rep.photoAt[String(m.p.id)].line = null; } } // (a photo's line in photoAt too)
       for (const E of EL) { const st = stOf(E.id, E.kind), k = E.kind; if (st && st.lead === false && (k === 'span' || k === 'loop' || k === 'closurelabel' || k === 'note' || k === 'notephoto')) { E.recs.forEach((r) => { if (LEAD.has(r) && !BUBC.has(r)) drop.add(r); }); const B2 = E.bub || (k === 'closurelabel' && E.p ? (ELI.get(`clobub:${E.p.id}`) || {}).cb : null); if (B2) [...B2.parts, B2.edge].forEach((r) => { if (r) drop.add(r); }); } } // (a bubble keeps its circle: its pointer goes) ((beta 7.22, parts) the pointer its circle's item's)
       if (drop.size) { o.model = o.model.filter((r) => !drop.has(r)); for (const m of MV) m.handles = m.handles.filter((h) => !drop.has(recOfH.get(h))); for (const E of EL) E.recs = E.recs.filter((r) => !drop.has(r)); for (const m of MV) if (m.line && m.handles.every((h) => !ld7(recOfH.get(h)))) m.line = null; }
+      /* (beta 7.30, text highlight) The owner (3 Dec): "on the drawing, can you add a color fill background or highlight text color that can be user by the user on
+         certain scenarios?". An item with text whose style has hl '#RRGGBB' (job.style / job.styleKind; a note of yours: its own hl) gets a filled box behind its
+         text: a SOLID (four corners; AutoCAD, the PDF and the Drawing draw it alike; a TEXT or an attribute has no background of its own, and an MTEXT's
+         background mask is MTEXT's only and not drawn by the PDF or the Drawing), in that true colour (and its nearest AutoCAD colour), on the layer of its first text, just before its first text in the draw order
+         (before the block whose attribute it is), so it is behind its text and over what is drawn before it. Its box: its texts' lines as the Drawing draws them
+         (drawnW), turned with the item, 0.3 of its first text's height larger all round; worked out last (after its place, turn and sizes). Its text keeps its
+         own colour. The fill is the item's (moved, hidden, in its draw order with it), not coloured with it, not in its box. None: nothing written, as before. */
+      const HLH = new Map(); // (each item's fill: its handle and colour)
+      /** (beta 7.30, text highlight) the box of an item's texts as the Drawing draws them, turned a degrees: { B (ptsBox), mg (its margin), T (its texts, in the draw order) } or null */
+      const textBoxOf = (recs, a) => { const ixm = new Map(o.model.map((r, i) => [r, i])), T = recs.filter((r) => isTxtR(r) && ixm.has(r)).sort((x, y) => ixm.get(x) - ixm.get(y)); if (!T.length) return null;
+        const B = ptsBox(T.flatMap((r) => recOutline(S, r, drawnW)), a || 0); return B && B.w > 0 ? { B, mg: 0.3 * num(T[0], 40, 1), T } : null; };
+      {
+        const hlOff = job.hideKeep ? new Set() : new Set(Array.isArray(job.hide) ? job.hide.map(String) : []); // (an item left off the plan: no fill made for it (the Drawing's preview keeps it, faded))
+        const hlFor = (recs, hex, a, id) => {
+          const tb = textBoxOf(recs, a), T = tb && tb.T; if (!tb) return null; const B = tb.B;
+          const mg = tb.mg, c = Math.cos((a || 0) * Math.PI / 180), sn = Math.sin((a || 0) * Math.PI / 180), at = (u, v) => [B.cx + u * c - v * sn, B.cy + u * sn + v * c], hw = B.w / 2 + mg, hh = B.h / 2 + mg;
+          const rgb = parseInt(hex.slice(1), 16), sol = o.solid(get(T[0], 8, '0'), [at(-hw, -hh), at(hw, -hh), at(-hw, hh), at(hw, hh)], { color: TC0 + rgb }); o.model.pop();
+          let before = T[0]; if (typ(before) === 'ATTRIB') { const oh = owner(before), ins = o.model.find((r) => typ(r) === 'INSERT' && r[1][1] === oh); if (ins) before = ins; }
+          o.model.splice(o.model.indexOf(before), 0, sol); HLR.add(sol); HLH.set(id, { c: hex, h: sol[1][1] }); return sol; };
+        for (const m of MV) { if (m.kind === 'photo' || m.hidden || hlOff.has(m.id)) continue; const st = stOf(m.id, m.kind); if (!st || !st.hl) continue; const sol = hlFor(m.handles.map((h) => recOfH.get(h)).filter(Boolean), st.hl, (m.box && m.box.a) || 0, m.id); if (sol) { m.handles.push(sol[1][1]); recOfH.set(sol[1][1], sol); } }
+        for (const E of EL) { const hx = E.nt ? hlHex(E.nt.hl) : (() => { const st = stOf(E.id, E.kind); return st && st.hl; })(); if (!hx || !E.hadText || hlOff.has(E.id)) continue; const sol = hlFor(E.recs, hx, E.a || 0, E.id); if (sol) E.recs.push(sol); }
+      }
       /* (beta 7.12, Drawing edit) job.hide [ids]: those items left off the plan (all their entities, their lines and arrows with them; an attribute of a
          block that stays: hidden in it), the plan only; report.movable keeps each with hidden: true and its box, so the app can show and bring it back.
          A span's cable is not left off (its span is deleted from the record instead). */
@@ -6507,9 +6530,10 @@
         if (job.debug) o2.parts = (m.parts || []).map((b) => [b.cx, b.cy, 2 * b.hw, 2 * b.hh, Math.atan2(b.uy, b.ux) * 180 / Math.PI]); // (with debug: the boxes a Standard stack is made of, its lines')
         if (m.p) Object.assign(o2, { point: String(m.p.id), name: String(m.p.poleId || m.p.id) }); else Object.assign(o2, { key: m.key, name: m.name, span: m.span, lead: !!m.lead });
         if (m.kind === 'number' || m.number) o2.seq = m.seq != null ? String(m.seq) : null; if (m.kind === 'details') { o2.number = !!m.number; o2.with = m.with || []; } if (m.block) o2.block = true; if (cutOn) o2.cut = cutOn;
-        o2.can = { ...CAN0[m.kind] }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id);
+        o2.can = { ...CAN0[m.kind], hl: m.kind !== 'photo' }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id); if (HLH.has(m.id)) o2.hl = HLH.get(m.id); // ((beta 7.30, text highlight) its fill: { c, h }
+        if (job.prevEd && o2.can.hl && !m.hidden) { const tb = textBoxOf(m.handles.map((h) => recOfH.get(h)).filter(Boolean), (m.box && m.box.a) || 0); if (tb) o2.ed = { ...(o2.ed || {}), tb: [tb.B.cx, tb.B.cy, tb.B.w, tb.B.h, (m.box && m.box.a) || 0, tb.mg] }; } // ((beta 7.30) the box of its texts
         if (m.kind === 'cable' && m.spanPts) { o2.spanPts = m.spanPts.map((q) => [q[0], q[1]]); if (m.tip) o2.tip = [m.tip[0], m.tip[1]]; }
-        if (job.prevEd && m.ed) o2.ed = m.ed; // ((beta 7.21, fast edits) the preview only)
+        if (job.prevEd && m.ed) o2.ed = { ...m.ed, ...(o2.ed && o2.ed.tb ? { tb: o2.ed.tb } : {}) }; // ((beta 7.21, fast edits) the preview only) ((beta 7.30) the box of its texts kept)
         if (job.prevEd) { const L = m.handles.filter((h) => { const r = recOfH.get(h); return r && ld7(r); }); if (L.length) o2.leads = L; } // ((beta 7.22, automatic) the preview only: its open lines and arrowheads to what it names (ld7), which a size or turn keeps at their far end, as styles and pins do)
         if (o2.can.text) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); o2.text = (!m.hidden && m.text0) || linesOf(rs).map((x) => x.s); o2.src = srcOf(m, o2.text); o2.fmt = m.fmt0 || fmtNow(rs, FMTS.get(m.id)); } if (m.empty) o2.empty = true; // ((beta 7.14, Text format) its lines as written before they were wrapped; its format as drawn) // ((beta 7.12, Drawing edit) its lines as they read, what the editor shows, and where each comes from; empty: nothing of it drawn)
         o2.del = { how: 'hide' }; if (m.hidden) o2.hidden = true; // ((beta 7.12) deleted: left off the plan only (job.hide))
@@ -6538,6 +6562,8 @@
         if (k === 'cableline') { o2.span = E.key.split('|'); o2.path = E.line.map((q) => [q[0], q[1]]); o2.lines = E.lines.filter((r) => o.model.includes(r)).map((r) => r[1][1]); } // ((beta 7.12) a span's cable: its line as drawn; lines: the plan's lines that draw it with its run's other spans)
         o2.can = { move: !ATTK.has(k), rotate: k !== 'bubble', ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || k === 'bubble', /* (a bubble callout: its circle and pointer, (beta 7.22, parts) its own item: clobub) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
         if (E.nt) o2.can = { move: true, rotate: true, scale: true, text: k === 'note', color: k === 'note', delete: true, ...(E.lead ? { lead: true } : {}) }; // ((beta 7.12, Drawing edit) a note of the user's: moved, turned, sized, edited, coloured, deleted by changing the note itself (or pins and styles))
+        if (o2.can.text) o2.can.hl = true; if (HLH.has(E.id)) o2.hl = HLH.get(E.id); // ((beta 7.30, text highlight) any item with text: a fill behind it ({ c, h }: its colour, its handle)
+        if (job.prevEd && o2.can.hl && !E.hidden) { const tb = textBoxOf(E.recs, E.a || 0); if (tb) o2.ed = { ...(o2.ed || {}), tb: [tb.B.cx, tb.B.cy, tb.B.w, tb.B.h, E.a || 0, tb.mg] }; } // ((beta 7.30) the box of its texts: a fill put behind them at once (dxfpdf.js planEdit)
         if (k === 'cableline' || k === 'messenger') o2.can = { move: false, rotate: false, scale: false, text: false, color: true, lw: true }; // ((beta 7.12) a line: its colour and weight only)
         if (REFG.has(k)) { /* ((beta 7.26, grid and reference items) a reference pin: sized, coloured (an icon's picture: sized only), hidden; a line or an area: its colour and
             weight (lw: Width on the Drawing), hidden; none moved or turned (they are where the reference puts them). paths: a line's or an area's parts as drawn (the
