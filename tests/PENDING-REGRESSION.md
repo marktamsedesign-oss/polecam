@@ -4,6 +4,33 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.29 / 2.45.31 and main 2.45.31 (on beta 7.28 / main 2.45.30)
+
+The owner, on 2.45.30, with two photos (the Merged plan as one phone edited it, and the project loaded on a second phone): "allow also
+the grid to be moved by the user, the grids will adjust if one box is moved" and "the edits, the grids and the settings of other users
+edit on the drawing is not being pass through even if the whole project is shared … can you make a correction on this one and have it
+push to main and beta."
+
+- **The map sheets moved by hand:** a sheet's frame selected on the Drawing and dragged (or nudged): the whole grid moves
+  (pmeta().gridOff { e, n }, within one sheet), the plan made again on it; on a phone a finger on a frame among labels takes the grid
+  (drwCands). Files: `app.js`, `dxftpl.js` (job.gridOff; without it byte for byte 7.28's, 162 builds).
+- **A whole shared project brings its Drawing:** five causes fixed: Plan style was the phone's, not the project's (now a project that
+  arrives with one keeps it and uses it while open); each plan's own edits (rtaEd) merged as one block whose layout refresh looked newer
+  (now item by item, the refresh not an edit); the project's settings never merged into an older copy (now dated items, the newer wins;
+  a whole share or a backup: the sender's on equal dates); the KMZ reference only in mailbox tasks (now in whole shares and backups);
+  the kept layout from whoever opened the plan last (now from whoever edited last, a grid move counting). One grid for the project on
+  every plan. Older apps (7.26–7.28) open a 7.29 share as before. File: `app.js`.
+
+Run before the push (on the joined tree): the quick suite (node --test tests/*.test.cjs tests/*.spec.cjs): 429 tests, 428 pass, 0 fail,
+1 skipped (the private template); the team and mailbox regressions (run_all.py --only t24333a–f t24332e t2433d t2433c smoke21 t243a
+mailbox/stub_test t2351d): 12 files passed, 0 failed, 1 skipped (t24333b: an older build), 469 of 469 checks; after the last commit, drawing-share.spec (the owner's flow on three phones: no copy, an older copy, a
+backup; each plan's sheets, Drawing and DXF equal), drawing-parts.spec / .test, rta-strategy.spec: 33 / 33; tutorial-search.test 42 / 42.
+
+Still to run: the full regression (python3 tests/run_all.py) and the files that need the private inputs.
+
+Changed by design: a received whole project's Plan style is used while it is open (the receiving phone's own stays for its other
+projects).
+
 ## Beta 7.28 / 2.45.30 and main 2.45.30 (on beta 7.27 / 2.45.29; main was 2.45.18)
 
 The owner, on beta 7.27: "compare this beta vs main and then do full regression test on the changes. If all passed, push to main",

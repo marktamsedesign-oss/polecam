@@ -8,6 +8,12 @@
      app before 7.24 reads it (no Drawing edits in it: they ride in points.json's drawing).
    - Two people's edits: only the changes since the first share; per item the newer wins (both ways), a Back to automatic travels as a deletion, an item the
      sender has no word of stays; a share with no Drawing edits changes nothing of the receiver's.
+   - (beta 7.29, the Drawing shared whole) the owner's flow (3 Dec): a Hard to acquire RTA project, Plan style and plan settings of the phone, edits on the RTA
+     plan, the merged plan and the proposed poles plan (drags: their places kept; colours, a hide, photos placed, a sheet's name moved), a KMZ reference
+     picked, Automatic Off, the project's details and RTA distance, the map sheets' grid moved by hand on the RTA plan and again on the merged plan (one grid
+     for the project: gridOff, every plan's sheets on it); the whole project to a phone without it and to one with an
+     older copy it had looked at (its places kept again, so each plan's newer), and its backup to a third: each of the three plans' Drawing and DXF is A's;
+     the project's Plan style used while it is open there (told once), the phone's own back on its own project.
    Uses isolated browser profiles and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -201,7 +207,7 @@ test('the whole project shared and its backup carry the Drawing: places, colour,
   const B = await open({ other: true }), b = B.page;
   const q = await receive(b, zip, 'G-eSAA_DEMO_1_projects.zip'); assert.match(q.t, /Projects from a colleague/);
   const MB = await metaOf(b, NAME); assert.deepEqual(edOf(MB), edOf(MA), 'its Drawing edits, as they are on the first phone');
-  assert.deepEqual(MB.drwAt, DA.at, 'each with its date');
+  { const { look, ...rest } = MB.drwAt; assert.deepEqual(rest, DA.at, 'each with its date'); assert.ok(MB.look && MB.look.plStyle, '(beta 7.29) and the Plan style it was made with'); }
   assert.ok(await b.evaluate(() => window.__polecam.cef.has('drwnSHARE1')), 'the photo note\'s picture');
   await drawing(b); const sB = await shown(b); assert.equal((await lockOf(b)).locked, true, 'the plan made with the places kept');
   assert.equal(await hashOf(b), PA.hash, 'the plan on the other phone: the first phone\'s, item for item');
@@ -242,4 +248,136 @@ test('two people\'s Drawing edits merged item by item: the newer wins, a deletio
   const MB1 = await metaOf(b, NAME), none = await a.evaluate(([n, s]) => window.__polecam.drwShare.zip(n, { n: 3, full: false, since: s, sender: 'demo-phone-a', pts: [] }), [NAME, new Date(Date.now() + 60000).toISOString()]);
   await receive(b, none, 'G-eSAA_DEMO_update_3.zip'); assert.deepEqual(edOf(await metaOf(b, NAME)), edOf(MB1), 'B\'s Drawing as it was');
   for (const X of [A, B]) { assert.deepEqual(X.errors, []); await X.ctx.close(); }
+});
+
+/* ---------- (beta 7.29, the Drawing shared whole) the owner's flow (3 Dec): "the edits, the grids and the settings of other users edit on the drawing is not
+   being pass through even if the whole project is shared" ---------- */
+const crypto = require('node:crypto');
+const RN = 'DEMO RTA SHARE', RLA = 7.10465, RLON = [125.6010, 125.60137, 125.60174, 125.60212, 125.60248, 125.60286, 125.60322, 125.60358];
+const RKIND = [['Proposed', 'Globe', '', 'GT-9401'], ['Existing', 'Concrete', 'Electric', 'CC-9402'], ['Existing', 'Concrete', 'PLDT', 'CC-9403'], ['Existing', 'Concrete', 'Electric', 'CC-9404'], ['Existing', 'Globe', '', 'GT-9405'], ['Proposed', 'Globe', '', 'GT-9406'], ['Existing', 'Concrete', 'Electric', 'CC-9407'], ['Proposed', 'Globe', '', 'GT-9408']];
+const RRECS = RLON.map((lon, i) => ({ id: `p${i + 1}`, project: RN, element: 'Pole', poleId: RKIND[i][3], poleType: RKIND[i][1], status: RKIND[i][0], lat: RLA, lon, accuracy: 4.2, created: `2026-11-01T08:0${i}:00.000Z`, updated: T0, takenAt: T0, by: USER.name,
+  boq: { ...(RKIND[i][2] ? { owner: RKIND[i][2] } : {}), clamp: '8-10', ...(RKIND[i][0] === 'Proposed' ? { height: '9.14m', cls: '7A' } : {}) } }))
+  .concat([{ id: 't1', project: RN, element: 'Site', siteKind: 'Tower', poleId: 'DEMO SITE MIN9001', status: 'Existing', lat: RLA + 0.0003, lon: RLON[0] - 0.0003, accuracy: 4.2, created: '2026-11-01T08:30:00.000Z', updated: T0, takenAt: T0, by: USER.name, boq: {} }]);
+const RLINKS = [['t1', 'p1', 'F12'], ...RLON.slice(1).map((_, i) => [`p${i + 1}`, `p${i + 2}`, 'F12'])];
+const ROVERPASS = { version: 0.6, elements: [way(1, 'MADE-UP ST', 'residential', [[RLA - 0.00004, 125.6004], [RLA - 0.00004, 125.6040]])] };
+const REXP = { dxfMode: 'tpl', dxfPdf: false, dxfCef: false, planOut: 'files', dxfPhotos: false, rtaPlans: 'two', rtaMerge: true, dxfMarks: 'both', dxfLabels: 'std' };
+const rll = (la, lo) => `${lo},${la},0`, rpm = (n, g) => `<Placemark><name>${n}</name>${g}</Placemark>`;
+const RKML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO HLD</name><Folder><name>HLD</name>${rpm('DEMO HLD ROUTE', `<LineString><coordinates>${rll(RLA + 0.0002, 125.6005)} ${rll(RLA + 0.0002, 125.6038)}</coordinates></LineString>`)}${rpm('DEMO FDT-01', `<Point><coordinates>${rll(RLA + 0.00015, 125.6020)}</coordinates></Point>`)}</Folder></Document></kml>`;
+const USER_B = { name: 'Maria Santos', mobile: '09170000002', email: 'maria@demo-contractor.example', company: 'DEMO CONTRACTOR' };
+/** A phone with the made-up Hard to acquire RTA project (mine) or with a project of its own only (o.other), the made-up template; each plan built kept (its type, DXF, display list's hash). */
+async function openR(o) {
+  o = o || {}; const mine = !o.other;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith(base)) return r.continue(); if (u.startsWith('https://overpass-api.de/')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROVERPASS) }); return r.abort(); });
+  const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + 'manifest.json');
+  await page.evaluate(async ({ recs, name, user, links, exp, mine }) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
+      r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); recs.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    localStorage.setItem('polecam.settings', JSON.stringify({ projects: [name], project: name, sampleDone: true, saveCheck: false, zone: 51, user, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true, drawMapKind: 'off', drawLegendOpen: false,
+      exp, meta: { [name]: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: mine ? links : [], cables24: true, ...(mine ? { rtaHard: { on: true, d: 1, tel: [] } } : {}) } } }));
+  }, { recs: mine ? RRECS : [{ ...RRECS[0], id: 'q1', project: OTHER, poleId: 'CC-9901' }], name: mine ? RN : OTHER, user: o.user || USER, links: RLINKS, exp: REXP, mine });
+  await page.goto(base + 'index.html');
+  await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1200); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); await page.addStyleTag({ content: '#toast{display:none!important}' });
+  await page.evaluate(async (text) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~dxfseed', text }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
+    for (const f of ['dxftpl.js', 'dxfpdf.js']) if (!(f === 'dxftpl.js' ? window.GeDxfTpl : window.GeDxfPdf)) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = f; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
+    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ type: (job.values || {}).PROJECT_TYPE || '', text: out.text, hash: window.__polecam.planListHash(out.text, out.report) }); return out; };
+  }, SEED_BL);
+  if (mine) await page.evaluate(async (ids) => { for (const [id, k] of ids) { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d'); g.fillStyle = `hsl(${k * 40},40%,80%)`; g.fillRect(0, 0, 600, 800); g.fillStyle = '#7a8796'; g.fillRect(285, 60, 30, 700); const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); await window.__polecam.cef.keep(id, b); } }, RRECS.filter((r) => r.element === 'Pole').map((r, k) => [r.id, k]));
+  return { ctx, page, errors };
+}
+async function drawingR(page) { await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(800); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); }
+async function showR(page, k) { if (await page.evaluate(() => window.__polecam.rta.shown()) === k) return pl(page); const n0 = (await pl(page)).made; await page.evaluate((x) => window.__polecam.rta.show(x), k); return shown(page, (s) => s.made > n0); }
+const editR = (page, patch) => page.evaluate((p) => { const P = window.__polecam, S = P.S, n = S.project, m = S.meta[n]; S.meta[n] = { ...m, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { ...(m[k] || {}), ...v }])) }; P.persist(); }, patch); // (as the Drawing's tools keep an edit)
+/** Each of the three plans on the Drawing made again from nothing (the places kept) and its display list's hash; the export's three DXFs (SHA-256) and their lists' hashes. */
+async function threePlans(page, shotName) {
+  const out = {}; await drawingR(page); await shown(page);
+  out.sheets = {}; for (const k of ['a', 'b', 'm']) { await showR(page, k); await regen(page); out[k] = await hashOf(page); out.sheets[k] = (await pl(page)).sheets.map((x) => [x.sheet, x.name, x.box.map((v) => +(+v).toFixed(3))]); if (k === 'm' && shotName) await shot(page, shotName); } // ((beta 7.29, grid moved) each plan's map sheets: their names and boxes)
+  await closeAll(page); await page.evaluate(() => { window.__exp = []; document.getElementById('exportBtn').click(); }); await page.waitForTimeout(900);
+  await page.evaluate(() => { document.getElementById('resultBox').hidden = true; document.getElementById('doDxf').click(); });
+  for (let i = 0; i < 320; i++) { await page.waitForTimeout(250); const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden }));
+    if (st.ask) { await page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => /Export (without|as it is)|Export as they are/i.test(b.textContent)) || document.querySelector('#askBox .row button.primary') || B.pop()).click(); }); continue; } if (st.res) break; }
+  const ex = await page.evaluate(() => window.__exp.map((x) => ({ type: x.type, hash: x.hash, text: x.text })));
+  out.dxf = Object.fromEntries(ex.map((x) => [x.type, { list: x.hash, sha: crypto.createHash('sha256').update(x.text).digest('hex').slice(0, 16) }])); return out;
+}
+/** A share file opened on page (Projects › Open shared), its question answered as a person going on would; until the project's details are written. */
+async function receiveR(page, b64, file) {
+  await closeAll(page); const p = path.join(TMP, file); fs.writeFileSync(p, Buffer.from(b64, 'base64')); const was = JSON.stringify(await metaOf(page, RN));
+  await page.setInputFiles('#sharedInput', p); let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : document.getElementById('askBox').textContent)); }
+  assert.ok(asked, 'asked what to do with it'); await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
+  for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page, RN)) !== was) break; } await page.waitForTimeout(1200); return asked;
+}
+/** (beta 7.29, grid moved) The map sheets' grid moved by hand on the plan shown: a side of a sheet's frame tapped (the grid selected), dragged by (dx, dy) px; until the plan is made again on it. */
+async function moveGridR(page, dx, dy) {
+  const it = async () => (await mvOf(page)).items.find((m) => m.id === 'sheetgrid'); let g = await it(); assert.ok(g && g.paths && g.paths.length, 'the map sheets: an item');
+  const Q = g.paths[0]; await page.evaluate(([X, Y]) => { window.__polecam.drwView({ cx: X, cy: Y }); window.__polecam.drwRedraw(); }, [(Q[0][0] + Q[1][0]) / 2, (Q[0][1] + Q[1][1]) / 2]); await page.waitForTimeout(250);
+  const R = await page.evaluate(() => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }); let xy = null; g = await it();
+  for (const P of g.paths) for (let k = 0; k < 4 && !xy; k++) for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { if (xy) break; const a = P[k], b = P[(k + 1) % 4], q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], p = await page.evaluate(([E, N]) => window.__polecam.drwPx(E, N), q);
+    if (!p || p[0] < R[0] + 60 || p[0] > R[2] - 110 || p[1] < R[1] + 220 || p[1] > R[3] - 200) continue; const C = await page.evaluate(([X, Y]) => window.__polecam.drwCands(X, Y, true), p); if (C && C.length && C[0].id === 'sheetgrid') xy = p; }
+  assert.ok(xy, 'a side of a sheet\'s frame to take'); for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["sheetgrid"]'; k++) { await page.mouse.click(xy[0], xy[1]); await page.waitForTimeout(350); }
+  assert.deepEqual((await mvOf(page)).sels, ['sheetgrid'], 'the grid selected'); const n0 = (await pl(page)).made; await drag(page, xy[0], xy[1], dx, dy); return shown(page, (x) => x.made > n0);
+}
+const goOf = (page) => page.evaluate((n) => { const P = window.__polecam, m = P.S.meta[n]; return JSON.parse(JSON.stringify({ own: (P.rta.own('gridOff')), seen: m.gridOff || null, ed: JSON.stringify(P.rta.ed() || {}).includes('gridOff') })); }, RN);
+const looks = (page) => page.evaluate(() => { const S = window.__polecam.S; return JSON.parse(JSON.stringify({ plStyle: S.plStyle || {}, focPct: S.exp.focPct, clamp: S.exp.dxfClampType, on: S.lookOn || null, mine: !!S.lookMine })); });
+
+test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on the three plans, a grid name moved, a KMZ reference, Automatic Off; the whole project shared to a phone without it and to one with an older copy it looked at, and its backup: each plan the same, Drawing and DXF', async () => {
+  const A = await openR(), a = A.page, X = [A];
+  try {
+    await a.evaluate(() => { const S = window.__polecam.S; S.plStyle = { ...(S.plStyle || {}), photo: { size: 24, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'bl', h: 9, color: 0, leaders: 'auto' }, num: { h: 4, d: 7, g: 2, color: 2 } }; window.__polecam.persist(); }); // (Plan style: the photos' size, the sheet's name corner and size, the numbers' size)
+    await drawingR(a); await shown(a);
+    const grid = (await mvOf(a)).items.find((m) => m.kind === 'gridname'); assert.ok(grid, 'a sheet\'s name on the plan');
+    // edits on the RTA plan and the merged plan (a drag on each: their places kept), a KMZ reference picked for the plan
+    await dragBy(a, 'lbl:p5', 40, -50); await editR(a, { mvStyle: { 'num:p1': { color: 3 } } });
+    await showR(a, 'm'); await dragBy(a, 'lbl:p7', -40, -60); await editR(a, { mvHide: { 'lbl:p3~PP': true } }); await editR(a, { mvStyle: { 'num:p1': { color: 5 } } });
+    await showR(a, 'a'); await closeAll(a);
+    await a.setInputFiles('#refInput', { name: 'DEMO HLD.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(RKML) }); for (let i = 0; i < 80 && !(await a.evaluate((n) => !!(window.__polecam.S.refs || {})[n], RN)); i++) await a.waitForTimeout(200);
+    await a.evaluate((n) => { const P = window.__polecam, r = P.S.refs[n]; P.S.meta[n] = { ...P.S.meta[n], refPick: { ref: `${r.name}|${r.at}`, all: true } }; P.persist(); }, RN);
+    const zip0 = await a.evaluate((n) => window.__polecam.drwShare.zip(n), RN);
+    // phone C: that copy, each plan looked at (made, its places kept again)
+    const C = await openR({ other: true, user: USER_B }), c = C.page; X.push(C); await receiveR(c, zip0, 'G-eSAA_DEMO_RTA_1.zip');
+    // more on each plan: colours, a photo placed, the grid's name moved, a drag on the merged plan; Automatic Off; the project's details, its RTA distance; Plan style and plan settings
+    await drawingR(a); await shown(a); await showR(a, 'a');
+    await editR(a, { mvStyle: { 'num:p1': { color: 4 } }, phPin: { p2: [12, 18] }, mvPin: { [grid.id]: { at: [5, -4] } } });
+    // (beta 7.29, grid moved) the map sheets' grid moved on the RTA plan, and again (another amount) on the merged plan: one grid for the project (each plan's sheets on it)
+    await moveGridR(a, 90, -40); const g1 = await goOf(a); assert.ok(g1.own && (g1.own.e || g1.own.n) && !g1.ed, `moved on the RTA plan: the project's gridOff ${JSON.stringify(g1)}`);
+    await showR(a, 'm'); await editR(a, { mvStyle: { 'num:p1': { color: 6 } } }); await editR(a, { phPin: { p4: [-14, 20] } }); await dragBy(a, 'lbl:p2', 30, -40);
+    await moveGridR(a, -50, 70); const g2 = await goOf(a); assert.ok(g2.own && JSON.stringify(g2.own) !== JSON.stringify(g1.own) && !g2.ed, `moved on the merged plan: the project's grid again, no plan's own ${JSON.stringify(g2)}`);
+    assert.deepEqual(g2.seen, g2.own, 'the merged plan on the project\'s grid');
+    await showR(a, 'b'); await editR(a, { mvStyle: { 'num:p6': { color: 1 } } });
+    await a.evaluate(() => window.__polecam.drwAuto(false));
+    await closeAll(a); await a.evaluate((n) => { const P = window.__polecam, S = P.S; S.meta[n] = { ...S.meta[n], site: 'DEMO SITE NAME 2', rtaHard: { ...S.meta[n].rtaHard, d: 2 } }; S.exp = { ...S.exp, focPct: 15, dxfClampType: false }; S.plStyle = { ...S.plStyle, photo: { ...S.plStyle.photo, size: 30 } }; P.persist(); }, RN);
+    const PA = await threePlans(a, 'share-rta-merged-A.png'), LA = await looks(a);
+    assert.ok(PA.a && PA.b && PA.m && PA.dxf['MERGED PLAN'] && PA.dxf['RTA PLAN'] && PA.dxf['PROPOSED POLES PLAN'], `three plans: ${JSON.stringify(PA)}`);
+    assert.deepEqual([PA.dxf['RTA PLAN'].list, PA.dxf['PROPOSED POLES PLAN'].list, PA.dxf['MERGED PLAN'].list], [PA.a, PA.b, PA.m], 'A: each export as its Drawing');
+    { const GO = (await metaOf(a, RN)).gridOff, cell = PA.sheets.a[0][2][2] - PA.sheets.a[0][2][0], mod = (v) => +((((v % cell) + cell) % cell).toFixed(2)); // (one grid: every plan's sheets on the moved grid)
+      for (const k of ['a', 'b', 'm']) for (const x of PA.sheets[k]) assert.deepEqual([mod(x[2][0] - GO.e), mod(x[2][1] - GO.n)], [mod(PA.sheets.a[0][2][0] - GO.e), mod(PA.sheets.a[0][2][1] - GO.n)], `${k} ${x[1]}: on the project's grid`); }
+    // phone C looks at its older copy again (after A's last plan), then the whole project comes
+    const pre = await threePlans(c); assert.notEqual(pre.m, PA.m, 'the older copy: not yet A\'s');
+    for (const k of ['a', 'b', 'm']) assert.notDeepEqual(pre.sheets[k].map((x) => x[2]), PA.sheets[k].map((x) => x[2]), `${k}: A's sheets on the grid moved, the older copy's where the plan puts them`);
+    const zip1 = await a.evaluate((n) => window.__polecam.drwShare.zip(n), RN);
+    const pk = await a.evaluate((n) => window.__polecam.drwShare.pack(n), RN);
+    assert.ok(pk.rta && Object.keys(pk.rta.items).some((k) => k.includes('"m"')), 'the plans\' own edits item by item'); assert.ok(pk.ref && pk.ref.geo, 'the KMZ reference'); assert.ok(pk.stores.look && pk.stores.look.plStyle.photo.size === 30, 'Plan style'); assert.deepEqual(pk.stores.gridOff, (await metaOf(a, RN)).gridOff, 'the grid moved (gridOff)');
+    assert.ok(pk.stores.site === 'DEMO SITE NAME 2' && pk.stores.rtaHard.d === 2, 'the project\'s settings');
+    // phone B: no copy
+    const B = await openR({ other: true, user: USER_B }), b = B.page; X.push(B); const L0 = await looks(b);
+    await receiveR(b, zip1, 'G-eSAA_DEMO_RTA_2.zip'); const PB = await threePlans(b, 'share-rta-merged-B.png');
+    assert.deepEqual(PB, PA, 'B: each of the three plans as A\'s, its Drawing and its DXF');
+    const LB = await looks(b); assert.deepEqual([LB.plStyle, LB.focPct, LB.clamp, LB.on], [LA.plStyle, 15, false, RN], 'B: the project\'s Plan style while it is open');
+    assert.equal((await metaOf(b, RN)).lookSaid, 1, 'told once'); assert.deepEqual((await metaOf(b, RN)).gridOff, (await metaOf(a, RN)).gridOff, 'the grid moved');
+    await b.evaluate((o) => { window.__polecam.S.project = o; window.__polecam.persist(); }, OTHER); const LB2 = await looks(b);
+    assert.deepEqual([LB2.plStyle, LB2.focPct, LB2.clamp, LB2.on, LB2.mine], [L0.plStyle, L0.focPct, L0.clamp, null, false], 'B\'s own project: B\'s own Plan style back');
+    // phone C: its older copy brought up to A's
+    await receiveR(c, zip1, 'G-eSAA_DEMO_RTA_3.zip'); const PC = await threePlans(c);
+    assert.deepEqual(PC, PA, 'C (an older copy it had looked at): each plan as A\'s');
+    // A's backup restored on phone D
+    const bk = await a.evaluate((n) => window.__polecam.drwShare.backup(n), RN), D = await openR({ other: true, user: USER_B }), d = D.page; X.push(D);
+    await closeAll(d); const f = path.join(TMP, 'DEMO_RTA_SHARE_BACKUP.zip'); fs.writeFileSync(f, Buffer.from(bk, 'base64')); await d.setInputFiles('#restoreInput', f);
+    for (let i = 0; i < 120; i++) { await d.waitForTimeout(150); if (await d.evaluate((n) => window.__polecam.S.project === n && window.__polecam.points.filter((q) => q.project === n).length > 8, RN)) break; } await d.waitForTimeout(1200);
+    assert.deepEqual(await threePlans(d), PA, 'the backup restored: each plan as A\'s');
+    for (const Y of X) assert.deepEqual(Y.errors, []);
+  } finally { for (const Y of X) await Y.ctx.close(); }
 });
