@@ -6400,7 +6400,9 @@
          own colour. The fill is the item's (moved, hidden, in its draw order with it), not coloured with it, not in its box. None: nothing written, as before. */
       const HLH = new Map(); // (each item's fill: its handle and colour)
       /** (beta 7.30, text highlight) the box of an item's texts as the Drawing draws them, turned a degrees: { B (ptsBox), mg (its margin), T (its texts, in the draw order) } or null */
-      const textBoxOf = (recs, a) => { const ixm = new Map(o.model.map((r, i) => [r, i])), T = recs.filter((r) => isTxtR(r) && ixm.has(r)).sort((x, y) => ixm.get(x) - ixm.get(y)); if (!T.length) return null;
+      let ixmC = null; // ((beta 7.31, instant edits) each entity's place in the drawing order, worked out once (7.30 made it again for every item: most of a preview's time on a large plan), again when the entities change
+      const ixmOf = () => (ixmC && ixmC.arr === o.model && ixmC.n === o.model.length ? ixmC.m : (ixmC = { arr: o.model, n: o.model.length, m: new Map(o.model.map((r, i) => [r, i])) }).m);
+      const textBoxOf = (recs, a) => { const ixm = ixmOf(), T = recs.filter((r) => isTxtR(r) && ixm.has(r)).sort((x, y) => ixm.get(x) - ixm.get(y)); if (!T.length) return null;
         const B = ptsBox(T.flatMap((r) => recOutline(S, r, drawnW)), a || 0); return B && B.w > 0 ? { B, mg: 0.3 * num(T[0], 40, 1), T } : null; };
       {
         const hlOff = job.hideKeep ? new Set() : new Set(Array.isArray(job.hide) ? job.hide.map(String) : []); // (an item left off the plan: no fill made for it (the Drawing's preview keeps it, faded))
@@ -6409,7 +6411,7 @@
           const mg = tb.mg, c = Math.cos((a || 0) * Math.PI / 180), sn = Math.sin((a || 0) * Math.PI / 180), at = (u, v) => [B.cx + u * c - v * sn, B.cy + u * sn + v * c], hw = B.w / 2 + mg, hh = B.h / 2 + mg;
           const rgb = parseInt(hex.slice(1), 16), sol = o.solid(get(T[0], 8, '0'), [at(-hw, -hh), at(hw, -hh), at(-hw, hh), at(hw, hh)], { color: TC0 + rgb }); o.model.pop();
           let before = T[0]; if (typ(before) === 'ATTRIB') { const oh = owner(before), ins = o.model.find((r) => typ(r) === 'INSERT' && r[1][1] === oh); if (ins) before = ins; }
-          o.model.splice(o.model.indexOf(before), 0, sol); HLR.add(sol); HLH.set(id, { c: hex, h: sol[1][1] }); return sol; };
+          o.model.splice(o.model.indexOf(before), 0, sol); ixmC = null; HLR.add(sol); HLH.set(id, { c: hex, h: sol[1][1] }); return sol; };
         for (const m of MV) { if (m.kind === 'photo' || m.hidden || hlOff.has(m.id)) continue; const st = stOf(m.id, m.kind); if (!st || !st.hl) continue; const sol = hlFor(m.handles.map((h) => recOfH.get(h)).filter(Boolean), st.hl, (m.box && m.box.a) || 0, m.id); if (sol) { m.handles.push(sol[1][1]); recOfH.set(sol[1][1], sol); } }
         for (const E of EL) { const hx = E.nt ? hlHex(E.nt.hl) : (() => { const st = stOf(E.id, E.kind); return st && st.hl; })(); if (!hx || !E.hadText || hlOff.has(E.id)) continue; const sol = hlFor(E.recs, hx, E.a || 0, E.id); if (sol) E.recs.push(sol); }
       }
