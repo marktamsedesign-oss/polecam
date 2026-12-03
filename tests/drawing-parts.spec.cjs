@@ -328,3 +328,55 @@ test('the map sheets\' grid moved (beta 7.29): a sheet\'s frame selected and dra
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/** A finger's drag (the screen's touch events, as tests/drawing-aids.spec.cjs drags) from (x, y) by (dx, dy). */
+async function fingerDrag(page, x, y, dx, dy) {
+  const c = await page.context().newCDPSession(page);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let k = 1; k <= 12; k++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * k / 12, y: y + dy * k / 12 }] }); await page.waitForTimeout(16); }
+  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await c.detach(); await page.waitForTimeout(250);
+}
+/** a finger's tap (touch events) at (x, y) */
+async function fingerTap(page, x, y) { const c = await page.context().newCDPSession(page); await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await page.waitForTimeout(40); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await c.detach(); await page.waitForTimeout(350); }
+
+test('the map sheets\' grid on a phone (beta 7.29): a finger on a sheet\'s frame selects it, between the labels and the cable over it too; a label tapped is the label\'s; a finger drags the grid', async () => {
+  const { ctx, page, errors } = await open({});
+  const look = [LA0 - 0.00022, LO0 + 2.5 * DD, 0.18]; await drawing(page, look); let P = await shown(page);
+  // the grid moved so that a sheet's side runs across the street, its cable and the poles' details (between the 3rd and 4th poles)
+  const ph = await page.evaluate(() => window.__polecam.drwPh()), G0 = (await page.evaluate(() => window.__polecam.drwPlan().sheets))[0].box, L3 = (await mvOf(page)).items.find((m) => m.id === 'lbl:s3'), xE = +(L3.box[0] - L3.box[2] * 0.15).toFixed(2); // (through the 3rd pole's details)
+  await page.evaluate(([n, e]) => { const S0 = window.__polecam.S; S0.meta[n] = { ...S0.meta[n], gridOff: { e, n: 0 } }; window.__polecam.persist(); }, [NAME, +(xE - G0[0]).toFixed(2)]);
+  await drawing(page, look); P = await shown(page, (x) => x.n >= 1);
+  for (let k = 0; k < 40 && !(await mvOf(page)).items.some((m) => m.id === 'sheetgrid' && m.paths.some((Q) => Q.some((q) => Math.abs(q[0] - xE) < 0.05))); k++) await page.waitForTimeout(250);
+  const M = (await mvOf(page)).items, g = M.find((m) => m.id === 'sheetgrid'); assert.ok(g, 'the grid: an item');
+  const Q = g.paths.find((q) => q.some((p) => Math.abs(p[0] - xE) < 0.05)), ys = Q.filter((p) => Math.abs(p[0] - xE) < 0.05).map((p) => p[1]); assert.ok(ys.length === 2, 'a sheet\'s side at the place asked');
+  // along that side, where the street, its cable, an arm and the poles' details are: a place on it in no item's box but with items within a finger (between them),
+  // and a label within a finger of the side, tapped on itself
+  const R = await page.evaluate(() => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), scP = (await page.evaluate(() => window.__polecam.drwPh().sc));
+  const onScr = (xy) => xy[0] >= R[0] + 20 && xy[0] <= R[2] - 80 && xy[1] >= R[1] + 150 && xy[1] <= R[3] - 200;
+  const inBox = (m, q) => { const B = m.box, a = (B[4] || 0) * Math.PI / 180, dx = q[0] - B[0], dy = q[1] - B[1], u = dx * Math.cos(a) + dy * Math.sin(a), v = -dx * Math.sin(a) + dy * Math.cos(a); return Math.abs(u) <= B[2] / 2 && Math.abs(v) <= B[3] / 2; };
+  let between = null;
+  for (let N = Math.max(Math.min(...ys), ph.xy.s3[1] - 40); N <= Math.min(Math.max(...ys), ph.xy.s3[1] + 40) && !between; N += 0.2) {
+    const xy = await page.evaluate(([E, N0]) => window.__polecam.drwPx(E, N0), [xE, N]); if (!onScr(xy)) continue;
+    const C = await page.evaluate(([X, Y]) => window.__polecam.drwCands(X, Y, false), xy), ids = C.map((c) => c.id).filter(Boolean); if (!ids.includes('sheetgrid')) continue;
+    const others = ids.filter((id) => id !== 'sheetgrid'); if (others.length && !M.filter((m) => others.includes(m.id) && m.kind !== 'cableline' && !m.paths).some((m) => inBox(m, [xE, N]))) between = { xy, others, first: C[0].id };
+  }
+  const LBK = new Set(['details', 'number', 'span', 'loop', 'closurelabel', 'idtext', 'latlong', 'cable', 'sitedetails']), aabb = (B) => { const a = (B[4] || 0) * Math.PI / 180, ex = (Math.abs(Math.cos(a)) * B[2] + Math.abs(Math.sin(a)) * B[3]) / 2, ey = (Math.abs(Math.sin(a)) * B[2] + Math.abs(Math.cos(a)) * B[3]) / 2; return [B[0] - ex, B[1] - ey, B[0] + ex, B[1] + ey]; };
+  let onLabel = null; for (const m of M.filter((x) => LBK.has(x.kind))) { const b = aabb(m.box), gap = Math.max(b[0] - xE, xE - b[2], 0); if (gap * scP > 9 || m.box[1] < Math.min(...ys) || m.box[1] > Math.max(...ys)) continue;
+    const q = [Math.max(b[0] + 2 / scP, Math.min(b[2] - 2 / scP, xE)), m.box[1]]; if (!inBox(m, q)) continue; const xy = await page.evaluate(([E, N0]) => window.__polecam.drwPx(E, N0), q); if (!onScr(xy)) continue; onLabel = { id: m.id, xy }; break; }
+  assert.ok(between, 'a place on the side between the items over it'); assert.ok(onLabel, 'a label within a finger of the side');
+  // a finger there: the grid; a finger on the label (its side nearest the frame): the label
+  assert.equal(between.first, 'sheetgrid', `the grid first there (with ${between.others} within a finger)`);
+  await fingerTap(page, between.xy[0], between.xy[1]); assert.deepEqual((await mvOf(page)).sels, ['sheetgrid'], 'a finger on the frame: the grid selected');
+  await shot(page, 'grid-phone-selected.png');
+  await fingerTap(page, onLabel.xy[0], onLabel.xy[1]); assert.deepEqual((await mvOf(page)).sels, [onLabel.id], `a finger on ${onLabel.id}, by the frame: the label`);
+  console.log(`  on the frame between ${between.others.join(', ')}: the grid; on ${onLabel.id} beside it: the label`);
+  // the grid selected again, a finger drags it: moved, the plan made again on it
+  await fingerTap(page, between.xy[0], between.xy[1]); assert.deepEqual((await mvOf(page)).sels, ['sheetgrid']);
+  const go0 = await page.evaluate((n) => JSON.parse(localStorage.getItem('polecam.settings')).meta[n].gridOff, NAME), sc = (await page.evaluate(() => window.__polecam.drwPh().sc)), n0 = (await pl(page)).n;
+  await fingerDrag(page, between.xy[0], between.xy[1], -60, 0); await page.waitForTimeout(300);
+  const go1 = await page.evaluate((n) => JSON.parse(localStorage.getItem('polecam.settings')).meta[n].gridOff, NAME); near(go1.e - go0.e, -60 / sc, 0.8, 'a finger moved it west (m)'); near(go1.n, go0.n, 0.8, 'not north');
+  P = await again(page, n0); const g2 = (await mvOf(page)).items.find((m) => m.id === 'sheetgrid'); assert.ok(g2.paths.some((q) => q.some((p) => Math.abs(p[0] - (xE - 60 / sc)) < 1)), 'its side where the finger left it');
+  await shot(page, 'grid-phone-moved.png');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

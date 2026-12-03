@@ -3395,13 +3395,17 @@
       M.forEach((m, i) => {
         const line = m.kind === 'cableline' || m.kind === 'messenger'; // ((beta 7.12, Drawing edit) a line (a span's cable, a messenger arm): taken within a finger of it; after what is on it)
         if (m.kind === 'refline' || m.kind === 'refarea' || m.kind === 'sheetgrid') { if (m.kind === 'sheetgrid' && S.drawGrid === false) return; if (hid.has(m.id) ? !drw.showHid : m.hidden && !P.keepHid) return; let dd = Infinity, l = 0; for (const Q0 of m.paths || []) { const Q = (m.kind === 'refarea' || m.closed) && Q0.length > 2 ? [...Q0, Q0[0]] : Q0; /* ((beta 7.29, grid moved) the map sheets: taken on a sheet's frame, shown with the sheets) */ dd = Math.min(dd, drwPolyDist(Q, [E, N])); for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); }
-          if (dd <= mg + 0.5) hit.push({ id: m.id, i, ar: l * 2 * mg * 4 }); return; } // ((beta 7.26, grid and reference items) a reference line or area: taken within a finger of its line (inside an area: what is there, or the plan panned)
-        if (m.kind === 'towerarrow') { if (drwHidOf(m, hid) ? !drw.showHid : m.hidden && !P.keepHid) return; const Q = drwArwPath(m), dd = drwPolyDist(Q, [E, N]); if (dd <= mg + (m.arrow && m.arrow.line ? 0.3 : 1.2)) { let l = 0; for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); hit.push({ id: m.id, i, ar: l * 2 * mg * 4 }); } return; } // ((beta 7.25, tower arrow) taken within a finger of its curve (or its line), after what is under it, as a line is
+          if (dd <= mg + 0.5) hit.push({ id: m.id, i, ar: l * 2 * mg * 4, dd, direct: dd <= 2 * d / sc }); return; } // ((beta 7.26, grid and reference items) a reference line or area: taken within a finger of its line (inside an area: what is there, or the plan panned)
+        if (m.kind === 'towerarrow') { if (drwHidOf(m, hid) ? !drw.showHid : m.hidden && !P.keepHid) return; const Q = drwArwPath(m), dd = drwPolyDist(Q, [E, N]); if (dd <= mg + (m.arrow && m.arrow.line ? 0.3 : 1.2)) { let l = 0; for (let k = 1; k < Q.length; k++) l += Math.hypot(Q[k][0] - Q[k - 1][0], Q[k][1] - Q[k - 1][1]); hit.push({ id: m.id, i, ar: l * 2 * mg * 4, direct: dd <= (m.arrow && m.arrow.line ? 0.3 : 1.2) }); } return; } // ((beta 7.25, tower arrow) taken within a finger of its curve (or its line), after what is under it, as a line is
         if (m.kind === 'photo' || (!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d) || (pt && pt.id === m.id) || (isNote(m) && !noteNow(m)) || (hid.has(m.id) ? !drw.showHid : m.hidden && !P.keepHid)) return; // ((beta 7.12, Drawing edit) a note deleted since the plan shown was made, an item deleted from the plan: not there; (beta 7.20, Drawing) hidden: there with Show hidden)
         const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, dx = E - B[0], dy = N - B[1], u = dx * Math.cos(a) + dy * Math.sin(a), w = -dx * Math.sin(a) + dy * Math.cos(a);
-        if (Math.abs(u) <= B[2] / 2 + mg && Math.abs(w) <= B[3] / 2 + mg) hit.push({ id: m.id, i, ar: line ? B[2] * Math.max(B[3], 2 * mg) * 4 : B[2] * B[3] });
+        if (Math.abs(u) <= B[2] / 2 + mg && Math.abs(w) <= B[3] / 2 + mg) hit.push({ id: m.id, i, ar: line ? B[2] * Math.max(B[3], 2 * mg) * 4 : B[2] * B[3], direct: Math.abs(u) <= B[2] / 2 && Math.abs(w) <= Math.max(B[3] / 2, line ? 2 * d / sc : 0) });
       });
-      hit.sort((p, q) => p.ar - q.ar).forEach((h) => out.push({ id: h.id, i: h.i }));
+      hit.sort((p, q) => p.ar - q.ar);
+      /* ((beta 7.29, grid moved) a sheet's frame tapped (within 4 px of it) where nothing else is under the finger itself (only near it, within a finger: a label,
+         the cable, an arm beside the frame): the grid first, so that a frame that runs among them is still taken; a label, the cable … tapped on: theirs) */
+      { const k = hit.findIndex((h) => h.id === 'sheetgrid'); if (k > 0 && hit[k].dd <= 4 * d / sc && !hit.some((h) => h.id !== 'sheetgrid' && h.direct)) hit.unshift(...hit.splice(k, 1)); }
+      hit.forEach((h) => out.push({ id: h.id, i: h.i }));
     }
     if (pt && !pt.near) out.push(pt);
     return out;
