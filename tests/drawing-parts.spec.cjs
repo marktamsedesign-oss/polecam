@@ -14,6 +14,10 @@
      blocks data and cannot be edit..". The tower placed by hand away from its point, its arrow over a pole's details: the arrow selected alone (a tap on its
      curve), named, three handles (its tail, its tip, its bend), its tail dragged off the labels (the plan made with it: there; one Undo step), with Automatic
      Off made straight and thinner (drawn at once, no plan made), Undo; the export with them; Back to automatic; hidden on its own, its tower staying.
+   - (beta 7.29, grid moved) The owner (3 Dec, on beta 7.28): "allow also the grid to be moved by the user, the grids will adjust if one box is moved". The
+     map sheets' grid selected by a tap on a sheet's frame, dragged: the whole grid moved (pmeta().gridOff), the plan made again on it (its sheets, their
+     names); the arrow keys nudge it; Undo / Redo; the list of changes; the export with it; with Automatic Off the plan made all the same (said);
+     Back to automatic.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -60,7 +64,7 @@ const LINKS = [['t1', 's1', 'F12'], ...POLES.slice(1).map((p, i) => [POLES[i][0]
 const way = (id, name, hw, pts) => ({ type: 'way', id, tags: { highway: hw, name }, geometry: pts.map(([lat, lon]) => ({ lat, lon })) });
 const OVERPASS = { version: 0.6, elements: [way(1, 'MADE-UP ST', 'residential', [[LA0 - 0.00008, LO0 - 0.0006], [LA0 - 0.00008, LO0 + 4 * DD + 0.00008]]),
   way(2, 'SAMPLE AVE', 'tertiary', [[LA0 - 0.00008, LO0 + 4 * DD + 0.00008], [LA0 + 3 * DD + 0.0006, LO0 + 4 * DD + 0.00008]])] };
-const KEYS = ['pins', 'style', 'hide'];
+const KEYS = ['pins', 'style', 'hide', 'gridOff']; // ((beta 7.29, grid moved) and the map sheets' grid moved
 /** The app with the made-up project and the made-up template (o.desk: a computer, else a 390 px phone; o.pl: Plan style); each export's job (pins, style, hide),
  *  report and DXF kept. */
 async function open(o) {
@@ -276,6 +280,51 @@ test('a tower\'s arrow (beta 7.25): selected alone, its tail dragged off the lab
   for (let k = 0; k < 120; k++) { a = await itemOf(page, 'tarr:t1'); if (a && !a.arrow.set.from && !a.arrow.set.bend) break; await page.waitForTimeout(250); } assert.deepEqual(a.arrow.from, a.arrow.auto.from, 'by its tower again');
   for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["tarr:t1"]'; k++) { const q = a.arrow.page[10]; await tap(page, q[0], q[1]); await page.waitForTimeout(360); }
   await tbClick(page, 'hide'); await page.waitForTimeout(300); assert.deepEqual(Object.keys((await kept(page)).mvHide), ['tarr:t1'], 'only its arrow hidden'); assert.ok((await itemOf(page, 'site:t1')).handles > 0, 'its tower stays');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the map sheets\' grid moved (beta 7.29): a sheet\'s frame selected and dragged, the whole grid moved, the sheets made again; nudged, Undo, the list of changes, the export, Automatic Off, Back to automatic', async () => {
+  const { ctx, page, errors } = await open({ desk: true });
+  await drawing(page, [LA0 + 0.0004, LO0 + 1.6 * DD, 0.9]); await page.evaluate(() => { const b = document.getElementById('mxClose'); if (b && !document.getElementById('drawWhatBox').hidden) b.click(); }); let P = await shown(page);
+  const goOf = () => page.evaluate((n) => JSON.parse(localStorage.getItem('polecam.settings')).meta[n].gridOff || null, NAME), gridOf = () => page.evaluate(() => window.__polecam.drwPlan().sheets);
+  const G0 = await gridOf(), cell = (G0[0].box[2] - G0[0].box[0]), grid = async () => (await mvOf(page)).items.find((m) => m.id === 'sheetgrid');
+  let g = await grid(); assert.ok(g && g.kind === 'sheetgrid' && g.paths.length === G0.length, `the map sheets: an item (${G0.length} sheets)`);
+  // a tap on a sheet's frame (a side on the screen, nothing else first there) selects the grid
+  const R = await page.evaluate(() => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+  const frameAt = async () => { const g1 = await grid(); for (const Q of g1.paths) for (let k = 0; k < 4; k++) for (const f of [0.5, 0.3, 0.7]) { const a = Q[k], b = Q[(k + 1) % 4], q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], xy = await page.evaluate(([E, N]) => window.__polecam.drwPx(E, N), q);
+    if (xy[0] < R[0] + 60 || xy[0] > R[2] - 110 || xy[1] < R[1] + 220 || xy[1] > R[3] - 200) continue; const C = await page.evaluate(([X, Y]) => window.__polecam.drwCands(X, Y, true), xy); if (C && C.length && C[0].id === 'sheetgrid') return xy; } return null; };
+  const selGrid = async () => { const xy = await frameAt(); assert.ok(xy, 'a frame to tap'); for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["sheetgrid"]'; k++) { await tap(page, xy[0], xy[1]); await page.waitForTimeout(350); } assert.deepEqual((await mvOf(page)).sels, ['sheetgrid'], 'selected'); return xy; };
+  const at = await selGrid(); assert.deepEqual(await barName(page), ['Map sheets', 'their grid']);
+  { const T0 = await page.evaluate(() => window.__polecam.drwTb()), on = (a) => T0.tools.some((t) => t.a === a && !t.hidden); assert.ok(!on('hide') && !on('front') && !on('del') && !on('rot+'), 'moved only: no Hide, draw order, Delete or Turn'); }
+  await shot(page, 'grid-before.png');
+  // dragged by its frame: the whole grid moves, kept as gridOff, the plan made again on it
+  const sc = (await page.evaluate(() => window.__polecam.drwPh().sc)), n0 = P.n, d = [Math.round(cell * 0.3 * sc), -Math.round(cell * 0.2 * sc)];
+  await drag(page, at[0], at[1], d[0], d[1]); await page.waitForTimeout(300);
+  let go = await goOf(); assert.ok(go, 'kept'); near(go.e, d[0] / sc, 0.6, 'east (m)'); near(go.n, -d[1] / sc, 0.6, 'north (m)'); assert.equal((await mvOf(page)).undo.slice(-1)[0], 'map sheets moved', 'one Undo step');
+  P = await again(page, n0); const G1 = await gridOf(); near(G1[0].box[0] - G0[0].box[0] - Math.round((G1[0].box[0] - G0[0].box[0] - go.e) / cell) * cell, go.e, 0.05, 'the sheets on the moved grid (E)');
+  assert.notDeepEqual(G1.map((x) => x.box), G0.map((x) => x.box), 'the sheets made again'); for (const s of G1) near(s.box[2] - s.box[0], cell, 1e-6, `${s.name}: its size`);
+  g = await grid(); assert.equal(g.paths.length, G1.length, 'the item: the new sheets'); assert.equal(g.how, 'by hand');
+  if (SHOTS) await selGrid();
+  await shot(page, 'grid-after.png');
+  // the arrow keys nudge it (as other items: 1 px a press); Undo, Redo
+  const go1 = await goOf(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(1500);
+  go = await goOf(); near(go.e - go1.e, 2 / sc, 0.05, 'nudged east'); near(go.n, go1.n, 1e-6, 'not north');
+  await page.click('#drawUndo'); await page.waitForTimeout(300); assert.deepEqual(await goOf(), go1, 'Undo: as dragged'); await page.click('#drawRedo'); await page.waitForTimeout(300); assert.deepEqual(await goOf(), go, 'Redo');
+  // the list of changes names it
+  await page.click('#drawChg'); await page.waitForTimeout(300); const L = JSON.stringify(await chgOf(page)); assert.match(L, /Map sheets/, `in the list of changes: ${L.slice(0, 300)}`); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  // the export: with the grid moved
+  const e1 = await exportPlan(page); assert.deepEqual(e1.job.gridOff, [go.e, go.n], 'the export\'s job: the grid moved');
+  // Automatic Off: moved again, the plan made for it (said)
+  await drawing(page, [LA0 + 0.0004, LO0 + 1.6 * DD, 0.9]); P = await shown(page); await page.click('#drawIcons [data-a="auto"]'); await page.waitForTimeout(250); assert.equal((await pl(page)).auto, false);
+  const at2 = await selGrid();
+  const n1 = (await pl(page)).n; await page.evaluate(() => { window.__toasts = []; const t = document.getElementById('toast'); new MutationObserver(() => { if (t.textContent) window.__toasts.push(t.textContent); }).observe(t, { childList: true, characterData: true, subtree: true }); });
+  await drag(page, at2[0], at2[1], -40, 0); await page.waitForTimeout(300); assert.ok((await page.evaluate(() => window.__toasts)).some((t) => /Map sheets moved: the plan is made again/.test(t)), 'said');
+  P = await again(page, n1); assert.ok(P.n > n1, 'the plan made again on it');
+  // Back to automatic: the grid where the plan puts it
+  await selGrid();
+  const n2 = (await pl(page)).n; await page.click('#drawMvAuto'); await page.waitForTimeout(300); assert.equal(await goOf(), null, 'let go'); P = await again(page, n2);
+  assert.deepEqual((await gridOf()).map((x) => x.box), G0.map((x) => x.box), 'the sheets as the plan puts them');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
