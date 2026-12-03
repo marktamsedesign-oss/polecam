@@ -2524,6 +2524,8 @@
   const copyJob = (v) => (v instanceof Date ? new Date(v.getTime()) : Array.isArray(v) ? v.map(copyJob) : v && typeof v === 'object' && !ArrayBuffer.isView(v) ? Object.keys(v).reduce((o2, k) => { o2[k] = copyJob(v[k]); return o2; }, {}) : v);
   /** (beta 7.10, Plan kept) job.gridKeep { origin: [E, N], n }: the grid of a plan edited on the Drawing, kept with the project (its GEO cells' origin and, Tidy,
       its split n), so its sheets and their names stay; null when not given. */
+  /** (beta 7.29, grid moved) job.gridOff [dE, dN] (metres) taken within one cell of size cell (-cell/2 … cell/2); none, or none to move: null */
+  const gridOffOf = (job, cell) => { const g = job && job.gridOff; if (!Array.isArray(g) || g.length < 2 || !(cell > 0)) return null; const w = (v) => { const x = +v; if (!Number.isFinite(x)) return 0; let r = ((x % cell) + cell) % cell; if (r >= cell / 2) r -= cell; return Math.abs(r) < 1e-6 ? 0 : r; }, o = [w(g[0]), w(g[1])]; return o[0] || o[1] ? o : null; };
   const gridKeepOf = (job) => { const K = job && (job.gridKeep || (job.lock && job.lock.at && job.lock.grid)); return K && Array.isArray(K.origin) && K.origin.length === 2 && K.origin.every((v) => Number.isFinite(+v)) ? { origin: [+K.origin[0], +K.origin[1]], n: Math.max(1, Math.min(GRID_FIX_MAX, Math.round(+K.n) || 1)) } : null; };
   /** (beta 7.10, Plan kept) The plan, then again while a photo (one placed by hand, or one the plan put beside its sheet as its last resort), the line of a
       photo placed by hand or a point's symbol (a pole drawn beside its road over its cell's edge) is partly in a cell no GEO sheet prints: that
@@ -2533,8 +2535,9 @@
     if (!job) return buildOne(seedText, job);
     const j0 = copyJob(job); let r = buildGrid(seedText, job, j0), add = Array.isArray(j0._addCells) ? j0._addCells.slice() : [];
     for (let k = 0; k < 3 && r.report._offCells && r.report._offCells.length; k++) {
-      add = add.concat(r.report._offCells); const nj = copyJob(j0); nj.gridOrigin = r.report.grid.geo.slice(); nj._addCells = add; if (nj.labels === 'tidy') nj._grid = r.report.grid.n;
+      add = add.concat(r.report._offCells); const nj = copyJob(j0); nj.gridOrigin = r.report.grid.geo.slice(); delete nj.gridOff; /* ((beta 7.29, grid moved) the grid as made: moved already) */ nj._addCells = add; if (nj.labels === 'tidy') nj._grid = r.report.grid.n;
       const r2 = buildOne(seedText, nj), T0 = r.report.tidy && r.report.tidy.grid; if (T0 && r2.report.tidy) r2.report.tidy.grid = { ...r2.report.tidy.grid, mode: T0.mode, overMax: T0.overMax, overSheets: T0.overSheets, tried: T0.tried };
+      if (r.report.grid && r.report.grid.base) { Object.assign(r2.report.grid, { base: r.report.grid.base, off: r.report.grid.off }); if (r.report.lock && r2.report.lock) r2.report.lock.grid = r.report.lock.grid; } // ((beta 7.29, grid moved) the grid as the plan puts it, kept: the offset added once
       if (!job._grid) delete r2.report._grid; r = r2;
     }
     if (r.report._offCells && r.report._offCells.length) r.report.notes.push(`Photos, poles or items placed by hand drawn partly where no GEO sheet prints (${r.report._offCells.length} cell${r.report._offCells.length === 1 ? '' : 's'}): check them on the Drawing`); // (not seen: a sheet added each time puts what is drawn there on it)
@@ -2804,6 +2807,11 @@
       gox = best.ox; goy = best.oy;
     }
     rep.lock.grid = { origin: [gox, goy], n: NU }; // ((beta 7.21, fast edits) the grid the places were found on: kept with them (job.gridKeep's, when the job has none))
+    /* (beta 7.29, grid moved) The owner (3 Dec, on beta 7.28): "allow also the grid to be moved by the user, the grids will adjust if one box is moved". job.gridOff
+       [dE, dN] (the project's pmeta().gridOff): the whole grid moved that far from where the plan puts it (above: kept, fixed, or found best), within one cell
+       (a whole cell more is the same grid); its cells, the sheets the route uses and their names worked out on it as ever. The grid as the plan puts it stays
+       what is kept (the places' lock, the grid kept with the plan: report.grid.base), so that the offset is added once. None: as before, byte for byte. */
+    const GOFF = gridOffOf(job, cell), gBase = GOFF ? [gox, goy] : null; if (GOFF) { gox += GOFF[0]; goy += GOFF[1]; }
     const ci = (E) => Math.floor((E - gox) / cell), cj = (N) => Math.floor((N - goy) / cell), key = (i, j) => `${i},${j}`;
     if (towerFit) rep.towersIntoSheet = towerFit((E, N) => { const i = ci(E), j = cj(N); return [gox + i * cell + 2, goy + j * cell + 2, gox + (i + 1) * cell - 2, goy + (j + 1) * cell - 2]; }); // beta 3.8
     if (lkTw) lkTw();
@@ -7056,7 +7064,7 @@
       if (!done) rep.notes.push(`RTA/JPA legend not drawn: ${tried.length ? `no free room for it on the ${tried.join(' or the ')} sheet` : 'the template has no LEGENDS or KEYMAP sheet'} (Plan style › Pole numbers › Owner colour key on the plan: Under each sheet's BOQ table instead)`); // (beta 6.8, UX step 6: the README note names Plan style's row; nothing drawn changes)
       rep.rtaLegend = { at: 'sheet', sheet: done ? LL.name : null, tried, rows: cats.map((x) => `${x.text} (${x.n || 0})`) };
     }
-    rep.grid = { cell, cols: cellsI, rows: cellsJ, origin: [gx0, gy0], geo: [gox, goy], n: NU, ...(gridKeepOf(job) ? { kept: true } : {}), // (v2.42.25: + the GEO cells' origin; (beta 7.10, Plan kept) + Tidy's split, 1 in Standard, and whether the grid was the one kept)
+    rep.grid = { cell, cols: cellsI, rows: cellsJ, origin: [gx0, gy0], geo: [gox, goy], n: NU, ...(gridKeepOf(job) ? { kept: true } : {}), ...(gBase ? { base: gBase, off: [+GOFF[0].toFixed(3), +GOFF[1].toFixed(3)] } : {}), /* ((beta 7.29, grid moved) the grid as the plan puts it, and how far it is moved) */ // (v2.42.25: + the GEO cells' origin; (beta 7.10, Plan kept) + Tidy's split, 1 in Standard, and whether the grid was the one kept)
       /* (beta 7.9, Drawing preview) the GEO sheets, each its cell: the sheet's tab, the cell's name as the plan writes it (report.sheets) and its square
          in model metres; ents: the handles of the grid's lines and names in model space (the Drawing draws the sheets itself). The DXF the same. */
       sheets: geoCells.map((c, k) => ({ sheet: geoNames(N)[k], name: cellName(c.i, c.j), box: [gox + c.i * cell, goy + c.j * cell, gox + (c.i + 1) * cell, goy + (c.j + 1) * cell], ...(c.x ? { forPhoto: true } : {}) })), ents: gridEnts }; // ((beta 7.10, Plan kept) forPhoto: a sheet for a photo, see build)

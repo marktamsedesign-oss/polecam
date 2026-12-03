@@ -430,3 +430,28 @@ test('a sheet\'s name (beta 7.26): an item of its own, moved, sized, coloured, t
   }
   assert.ok(exact >= 12, `${exact} drawn at once`);
 });
+
+/* (beta 7.29, grid moved) The owner (3 Dec, on beta 7.28): "allow also the grid to be moved by the user, the grids will adjust if one box is moved". job.gridOff
+   [dE, dN]: the whole grid of the map sheets moved that far (within one cell) from where the plan puts it; the sheets made again on it. */
+test('the map sheets\' grid moved (beta 7.29): one offset for the whole grid, the sheets and their names made again on it; the lock keeps the grid as the plan puts it; none: as before', () => {
+  for (const [S, v] of [[SEED_BL, {}], [SEED_KIT, { labels: 'tidy' }]]) {
+    const tag = JSON.stringify(v), r0 = T.build(S, zoo(v)), G0 = r0.report.grid, cell = G0.cell;
+    assert.equal(T.build(S, { ...zoo(v), gridOff: [0, 0] }).text, r0.text, `${tag}: no move: as before`); assert.equal(G0.base, undefined);
+    const off = [cell * 0.3, -cell * 0.2], r1 = T.build(S, { ...zoo(v), gridOff: off }), G1 = r1.report.grid;
+    assert.deepEqual(G1.base.map((x) => +x.toFixed(6)), G0.geo.map((x) => +x.toFixed(6)), `${tag}: the grid as the plan puts it (kept)`); near(G1.geo[0] - G0.geo[0], off[0], 1e-6, `${tag}: moved east`); near(G1.geo[1] - G0.geo[1], off[1], 1e-6, 'north');
+    assert.deepEqual(G1.off, off.map((x) => +x.toFixed(3)));
+    for (const s of G1.sheets) { near((s.box[0] - G1.geo[0]) / cell - Math.round((s.box[0] - G1.geo[0]) / cell), 0, 1e-6, `${s.name}: on the moved grid (E)`); near((s.box[1] - G1.geo[1]) / cell - Math.round((s.box[1] - G1.geo[1]) / cell), 0, 1e-6, '(N)'); near(s.box[2] - s.box[0], cell, 1e-6, 'its size'); }
+    assert.notDeepEqual(G1.sheets.map((s) => s.box), G0.sheets.map((s) => s.box), `${tag}: the sheets made again`);
+    assert.deepEqual(r1.report.sheets.length, G1.sheets.length, `${tag}: as many GEO sheets`);
+    const names = G1.sheets.map((s) => s.name); for (const n of names) assert.ok(by(r1.report.movable, `grid:${n}`), `${tag}: ${n}'s name drawn on its sheet`);
+    // the places kept (job.lock) keep the grid as the plan puts it: the move added once; a whole cell more is the same grid
+    assert.deepEqual(r1.report.lock.grid.origin.map((x) => +x.toFixed(6)), G0.geo.map((x) => +x.toFixed(6)), `${tag}: the lock's grid: the plan's`);
+    assert.equal(T.build(S, { ...zoo(v), gridOff: off, lock: r1.report.lock }).text, r1.text, `${tag}: with its lock: the same plan`);
+    assert.equal(T.build(S, { ...zoo(v), gridOff: [off[0] + cell, off[1] - 2 * cell] }).text, r1.text, `${tag}: a whole cell more: the same grid`);
+    assert.equal(T.build(S, { ...zoo(v), gridOff: off, gridKeep: { origin: G0.geo, n: G0.n } }).text, r1.text, `${tag}: with the grid kept: the same plan`);
+  }
+  // a photo placed where no sheet prints: a sheet added, the grid as moved (the move not added twice)
+  const r0 = T.build(SEED_BL, zoo({})), cell = r0.report.grid.cell, off = [cell * 0.25, cell * 0.1], s1 = zoo({}).pts.find((p) => p.id === 's1');
+  const r2 = T.build(SEED_BL, { ...zoo({}), gridOff: off, phPin: { s1: [-cell * 1.2, 0] } }); near(r2.report.grid.geo[0] - r0.report.grid.geo[0], off[0], 1e-6, 'a sheet added for a photo: the grid as moved'); assert.deepEqual(r2.report.grid.base.map((x) => +x.toFixed(6)), r0.report.grid.geo.map((x) => +x.toFixed(6)));
+  assert.ok(r2.report.grid.sheets.some((s) => s.forPhoto && s1.E - cell * 1.2 >= s.box[0] - 10 && s1.E - cell * 1.2 <= s.box[2] + 10), 'its sheet added on the moved grid');
+});
