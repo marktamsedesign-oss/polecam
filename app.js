@@ -2387,7 +2387,7 @@
   /** (beta 7.29) Whether an item is the layout's (the grid kept with the places: the project's planGrid, a plan's own one). */
   const drwLay = (k, it) => k === 'planGrid' || (k === 'rtaEd' && (() => { try { const a = JSON.parse(it); return a[1] === 'o' && a[2] === 'planGrid'; } catch (e) { return false; } })());
   /** (beta 7.29) The newest Drawing edit of a project (A, G: its drwAt, drwGone), the layout and the once-only flags left out: who edited it last. */
-  const drwLastEd = (A, G) => { let t = ''; for (const X of [A, G]) for (const [k, o] of Object.entries(X || {})) { if (!DRW_SH.includes(k) || k === 'parts') continue; for (const [it, v] of Object.entries(o || {})) if (!drwLay(k, it) && String(v) > t) t = String(v); } return t; };
+  const drwLastEd = (A, G) => { let t = ''; for (const X of [A, G]) for (const [k, o] of Object.entries(X || {})) { if (!(DRW_SH.includes(k) || k === 'gridOff') || k === 'parts') continue; /* ((beta 7.29) the map sheets' grid moved: a Drawing edit too) */ for (const [it, v] of Object.entries(o || {})) if (!drwLay(k, it) && String(v) > t) t = String(v); } return t; };
   const drwRef = new Map(); // (project → each store as last seen: a store changed is a new object, so only those are looked into)
   /** Each project's Drawing items changed since they were last seen dated now (taken back: in drwGone); at persist, so every way an edit is kept is dated. */
   function drwStamp() {

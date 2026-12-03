@@ -10,7 +10,8 @@
      sender has no word of stays; a share with no Drawing edits changes nothing of the receiver's.
    - (beta 7.29, the Drawing shared whole) the owner's flow (3 Dec): a Hard to acquire RTA project, Plan style and plan settings of the phone, edits on the RTA
      plan, the merged plan and the proposed poles plan (drags: their places kept; colours, a hide, photos placed, a sheet's name moved), a KMZ reference
-     picked, Automatic Off, the project's details and RTA distance, the grid moved (gridOff); the whole project to a phone without it and to one with an
+     picked, Automatic Off, the project's details and RTA distance, the map sheets' grid moved by hand on the RTA plan and again on the merged plan (one grid
+     for the project: gridOff, every plan's sheets on it); the whole project to a phone without it and to one with an
      older copy it had looked at (its places kept again, so each plan's newer), and its backup to a third: each of the three plans' Drawing and DXF is A's;
      the project's Plan style used while it is open there (told once), the phone's own back on its own project.
    Uses isolated browser profiles and a local HTTP server; every name, number and place is made up. */
@@ -295,7 +296,7 @@ const editR = (page, patch) => page.evaluate((p) => { const P = window.__polecam
 /** Each of the three plans on the Drawing made again from nothing (the places kept) and its display list's hash; the export's three DXFs (SHA-256) and their lists' hashes. */
 async function threePlans(page, shotName) {
   const out = {}; await drawingR(page); await shown(page);
-  for (const k of ['a', 'b', 'm']) { await showR(page, k); await regen(page); out[k] = await hashOf(page); if (k === 'm' && shotName) await shot(page, shotName); }
+  out.sheets = {}; for (const k of ['a', 'b', 'm']) { await showR(page, k); await regen(page); out[k] = await hashOf(page); out.sheets[k] = (await pl(page)).sheets.map((x) => [x.sheet, x.name, x.box.map((v) => +(+v).toFixed(3))]); if (k === 'm' && shotName) await shot(page, shotName); } // ((beta 7.29, grid moved) each plan's map sheets: their names and boxes)
   await closeAll(page); await page.evaluate(() => { window.__exp = []; document.getElementById('exportBtn').click(); }); await page.waitForTimeout(900);
   await page.evaluate(() => { document.getElementById('resultBox').hidden = true; document.getElementById('doDxf').click(); });
   for (let i = 0; i < 320; i++) { await page.waitForTimeout(250); const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden }));
@@ -310,6 +311,17 @@ async function receiveR(page, b64, file) {
   assert.ok(asked, 'asked what to do with it'); await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
   for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page, RN)) !== was) break; } await page.waitForTimeout(1200); return asked;
 }
+/** (beta 7.29, grid moved) The map sheets' grid moved by hand on the plan shown: a side of a sheet's frame tapped (the grid selected), dragged by (dx, dy) px; until the plan is made again on it. */
+async function moveGridR(page, dx, dy) {
+  const it = async () => (await mvOf(page)).items.find((m) => m.id === 'sheetgrid'); let g = await it(); assert.ok(g && g.paths && g.paths.length, 'the map sheets: an item');
+  const Q = g.paths[0]; await page.evaluate(([X, Y]) => { window.__polecam.drwView({ cx: X, cy: Y }); window.__polecam.drwRedraw(); }, [(Q[0][0] + Q[1][0]) / 2, (Q[0][1] + Q[1][1]) / 2]); await page.waitForTimeout(250);
+  const R = await page.evaluate(() => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }); let xy = null; g = await it();
+  for (const P of g.paths) for (let k = 0; k < 4 && !xy; k++) for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { if (xy) break; const a = P[k], b = P[(k + 1) % 4], q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], p = await page.evaluate(([E, N]) => window.__polecam.drwPx(E, N), q);
+    if (!p || p[0] < R[0] + 60 || p[0] > R[2] - 110 || p[1] < R[1] + 220 || p[1] > R[3] - 200) continue; const C = await page.evaluate(([X, Y]) => window.__polecam.drwCands(X, Y, true), p); if (C && C.length && C[0].id === 'sheetgrid') xy = p; }
+  assert.ok(xy, 'a side of a sheet\'s frame to take'); for (let k = 0; k < 6 && JSON.stringify((await mvOf(page)).sels) !== '["sheetgrid"]'; k++) { await page.mouse.click(xy[0], xy[1]); await page.waitForTimeout(350); }
+  assert.deepEqual((await mvOf(page)).sels, ['sheetgrid'], 'the grid selected'); const n0 = (await pl(page)).made; await drag(page, xy[0], xy[1], dx, dy); return shown(page, (x) => x.made > n0);
+}
+const goOf = (page) => page.evaluate((n) => { const P = window.__polecam, m = P.S.meta[n]; return JSON.parse(JSON.stringify({ own: (P.rta.own('gridOff')), seen: m.gridOff || null, ed: JSON.stringify(P.rta.ed() || {}).includes('gridOff') })); }, RN);
 const looks = (page) => page.evaluate(() => { const S = window.__polecam.S; return JSON.parse(JSON.stringify({ plStyle: S.plStyle || {}, focPct: S.exp.focPct, clamp: S.exp.dxfClampType, on: S.lookOn || null, mine: !!S.lookMine })); });
 
 test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on the three plans, a grid name moved, a KMZ reference, Automatic Off; the whole project shared to a phone without it and to one with an older copy it looked at, and its backup: each plan the same, Drawing and DXF', async () => {
@@ -330,25 +342,32 @@ test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on t
     // more on each plan: colours, a photo placed, the grid's name moved, a drag on the merged plan; Automatic Off; the project's details, its RTA distance; Plan style and plan settings
     await drawingR(a); await shown(a); await showR(a, 'a');
     await editR(a, { mvStyle: { 'num:p1': { color: 4 } }, phPin: { p2: [12, 18] }, mvPin: { [grid.id]: { at: [5, -4] } } });
+    // (beta 7.29, grid moved) the map sheets' grid moved on the RTA plan, and again (another amount) on the merged plan: one grid for the project (each plan's sheets on it)
+    await moveGridR(a, 90, -40); const g1 = await goOf(a); assert.ok(g1.own && (g1.own.e || g1.own.n) && !g1.ed, `moved on the RTA plan: the project's gridOff ${JSON.stringify(g1)}`);
     await showR(a, 'm'); await editR(a, { mvStyle: { 'num:p1': { color: 6 } } }); await editR(a, { phPin: { p4: [-14, 20] } }); await dragBy(a, 'lbl:p2', 30, -40);
+    await moveGridR(a, -50, 70); const g2 = await goOf(a); assert.ok(g2.own && JSON.stringify(g2.own) !== JSON.stringify(g1.own) && !g2.ed, `moved on the merged plan: the project's grid again, no plan's own ${JSON.stringify(g2)}`);
+    assert.deepEqual(g2.seen, g2.own, 'the merged plan on the project\'s grid');
     await showR(a, 'b'); await editR(a, { mvStyle: { 'num:p6': { color: 1 } } });
     await a.evaluate(() => window.__polecam.drwAuto(false));
-    await closeAll(a); await a.evaluate((n) => { const P = window.__polecam, S = P.S; S.meta[n] = { ...S.meta[n], site: 'DEMO SITE NAME 2', rtaHard: { ...S.meta[n].rtaHard, d: 2 }, gridOff: { e: 12.5, n: -7.25 } }; S.exp = { ...S.exp, focPct: 15, dxfClampType: false }; S.plStyle = { ...S.plStyle, photo: { ...S.plStyle.photo, size: 30 } }; P.persist(); }, RN);
+    await closeAll(a); await a.evaluate((n) => { const P = window.__polecam, S = P.S; S.meta[n] = { ...S.meta[n], site: 'DEMO SITE NAME 2', rtaHard: { ...S.meta[n].rtaHard, d: 2 } }; S.exp = { ...S.exp, focPct: 15, dxfClampType: false }; S.plStyle = { ...S.plStyle, photo: { ...S.plStyle.photo, size: 30 } }; P.persist(); }, RN);
     const PA = await threePlans(a, 'share-rta-merged-A.png'), LA = await looks(a);
     assert.ok(PA.a && PA.b && PA.m && PA.dxf['MERGED PLAN'] && PA.dxf['RTA PLAN'] && PA.dxf['PROPOSED POLES PLAN'], `three plans: ${JSON.stringify(PA)}`);
     assert.deepEqual([PA.dxf['RTA PLAN'].list, PA.dxf['PROPOSED POLES PLAN'].list, PA.dxf['MERGED PLAN'].list], [PA.a, PA.b, PA.m], 'A: each export as its Drawing');
+    { const GO = (await metaOf(a, RN)).gridOff, cell = PA.sheets.a[0][2][2] - PA.sheets.a[0][2][0], mod = (v) => +((((v % cell) + cell) % cell).toFixed(2)); // (one grid: every plan's sheets on the moved grid)
+      for (const k of ['a', 'b', 'm']) for (const x of PA.sheets[k]) assert.deepEqual([mod(x[2][0] - GO.e), mod(x[2][1] - GO.n)], [mod(PA.sheets.a[0][2][0] - GO.e), mod(PA.sheets.a[0][2][1] - GO.n)], `${k} ${x[1]}: on the project's grid`); }
     // phone C looks at its older copy again (after A's last plan), then the whole project comes
     const pre = await threePlans(c); assert.notEqual(pre.m, PA.m, 'the older copy: not yet A\'s');
+    for (const k of ['a', 'b', 'm']) assert.notDeepEqual(pre.sheets[k].map((x) => x[2]), PA.sheets[k].map((x) => x[2]), `${k}: A's sheets on the grid moved, the older copy's where the plan puts them`);
     const zip1 = await a.evaluate((n) => window.__polecam.drwShare.zip(n), RN);
     const pk = await a.evaluate((n) => window.__polecam.drwShare.pack(n), RN);
-    assert.ok(pk.rta && Object.keys(pk.rta.items).some((k) => k.includes('"m"')), 'the plans\' own edits item by item'); assert.ok(pk.ref && pk.ref.geo, 'the KMZ reference'); assert.ok(pk.stores.look && pk.stores.look.plStyle.photo.size === 30, 'Plan style'); assert.deepEqual(pk.stores.gridOff, { e: 12.5, n: -7.25 }, 'the grid moved (gridOff)');
+    assert.ok(pk.rta && Object.keys(pk.rta.items).some((k) => k.includes('"m"')), 'the plans\' own edits item by item'); assert.ok(pk.ref && pk.ref.geo, 'the KMZ reference'); assert.ok(pk.stores.look && pk.stores.look.plStyle.photo.size === 30, 'Plan style'); assert.deepEqual(pk.stores.gridOff, (await metaOf(a, RN)).gridOff, 'the grid moved (gridOff)');
     assert.ok(pk.stores.site === 'DEMO SITE NAME 2' && pk.stores.rtaHard.d === 2, 'the project\'s settings');
     // phone B: no copy
     const B = await openR({ other: true, user: USER_B }), b = B.page; X.push(B); const L0 = await looks(b);
     await receiveR(b, zip1, 'G-eSAA_DEMO_RTA_2.zip'); const PB = await threePlans(b, 'share-rta-merged-B.png');
     assert.deepEqual(PB, PA, 'B: each of the three plans as A\'s, its Drawing and its DXF');
     const LB = await looks(b); assert.deepEqual([LB.plStyle, LB.focPct, LB.clamp, LB.on], [LA.plStyle, 15, false, RN], 'B: the project\'s Plan style while it is open');
-    assert.equal((await metaOf(b, RN)).lookSaid, 1, 'told once'); assert.deepEqual((await metaOf(b, RN)).gridOff, { e: 12.5, n: -7.25 });
+    assert.equal((await metaOf(b, RN)).lookSaid, 1, 'told once'); assert.deepEqual((await metaOf(b, RN)).gridOff, (await metaOf(a, RN)).gridOff, 'the grid moved');
     await b.evaluate((o) => { window.__polecam.S.project = o; window.__polecam.persist(); }, OTHER); const LB2 = await looks(b);
     assert.deepEqual([LB2.plStyle, LB2.focPct, LB2.clamp, LB2.on, LB2.mine], [L0.plStyle, L0.focPct, L0.clamp, null, false], 'B\'s own project: B\'s own Plan style back');
     // phone C: its older copy brought up to A's
