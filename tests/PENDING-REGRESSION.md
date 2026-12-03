@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.31 / 2.45.33 and main 2.45.33 (on beta 7.30 / main 2.45.32)
+
+The owner: why Drawing edits wait for "Making plan preview", and "the reloads done in background but the changes must be seen as instant"; then "Push to main and beta".
+
+- **Instant edits with Automatic On:** planEdit draws size, colour, turn, line weight, highlight, hide, draw order, notes and their Undo / Redo exactly at once; text, a new note, a grid or pole move drawn near at once; the plan made behind them ("Updating…" beside Regenerate, queued, the newest lands, the view and selection kept). The 7.30 highlight's index made once per plan (plans with kept places 35–50 % faster); the first edit kept the places; the wait before a plan 80 / 120 ms; the worker kept warm. Files: `app.js`, `dxftpl.js`, `index.html`, `README.md`.
+
+Run before the push (on the joined tree): `drawing-instant.spec` (new), `plan-keep.spec`, `drawing-fast.test` / `.spec`, `drawing-auto.spec`, `text-highlight.test`, `tutorial-search.test`: 66 of 66; the part's own runs: drawing-auto, drawing-parts, drawing-modes, drawing-aids, text-highlight, drawing-preview pass; 162 export builds byte for byte 7.30's, 90 preview builds the same.
+
+Still to run: the quick suite and the full regression. Known: opening the Drawing of a large project still makes its first plan from scratch (about 4 s on a laptop, 200 poles Tidy).
+
 ## Beta 7.30 / 2.45.32 and main 2.45.32 (on beta 7.29 / main 2.45.31)
 
 The owner: "on the drawing, can you add a color fill background or highlight text color that can be user by the user on certain scenarios? push to main and beta with this changes test only. not full regression since i think this is a very minimal changes".

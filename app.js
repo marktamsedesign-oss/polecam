@@ -1090,10 +1090,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.32';
+  const APP_VER = '2.45.33';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.30'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.31'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2281,10 +2281,10 @@
      export's job carries (GeDxfTpl.build puts it there first: the labels and the other photos keep off it). A photo tapped: the information
      line says whether it was placed by hand, with Back to automatic. Without a template, the Drawing as before. (Kept on this phone: the
      team does not get them yet.) */
-  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false; // (phBuild: the plan being made, its signature)
+  let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false, phAgain = false; // (phBuild: the plan being made, its signature) ((beta 7.31, instant edits) phAgain: a newer one asked for while it is made)
   const drwPhMem = new Map(), phDimC = new Map(); // (each project's last preview; each photo's size)
   const strHash = (s) => { let h = 2166136261, k = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619); k = (Math.imul(k, 33) + c) | 0; } return `${s.length}:${(h >>> 0).toString(36)}:${(k >>> 0).toString(36)}`; };
-  function drwPhSoon(ms, how) { if (how === 'tools' && drwOffTry()) return; if (how !== 'tools' && drw && drw.ph && drw.ph.base && !drwAutoOn()) { drw.valWait = true; setTimeout(drwAutoUi, 0); } if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); /* ((beta 7.22, automatic) Off: an edit drawn at once, no plan made (drwOffTry); the survey changed: its values wait for the plan made with the places kept) */ drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 300 : ms); } // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
+  function drwPhSoon(ms, how, make) { if (how === 'tools' && drwOffTry()) return; if (how === 'tools' && !make) drwOnTry(); /* ((beta 7.31, instant edits) Automatic On: drawn at once (drwOnTry), the plan made behind it all the same, quietly: the plan shown is then the export's to the last digit */ if (how !== 'tools' && drw && drw.ph && drw.ph.base && !drwAutoOn()) { drw.valWait = true; setTimeout(drwAutoUi, 0); } if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); /* ((beta 7.22, automatic) Off: an edit drawn at once, no plan made (drwOffTry); the survey changed: its values wait for the plan made with the places kept) */ drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 120 : ms); } /* ((beta 7.31, instant edits) 120 ms, not 300: the plans queue (drwPhRun) */ // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
   /* (beta 7.20, Drawing) The owner: "under drawing, every edit reloads the drawing and it takes time for a large surveys.. is there a more faster way to do it? lets say,
      process only on what was moved or includes what surrounds it and leave anything as is". An edit shows at once on the plan shown (drwMvShowPins: moved, turned,
      sized, coloured, its text, hidden or shown again), and the plan is made again behind it, replacing it when it comes (the selection kept). That plan's job: when
@@ -2524,6 +2524,10 @@
     if (differs && !m.lookSaid) { m.lookSaid = 1; LOG.info('plan.look.project'); setTimeout(() => { try { toast(`“${cur}” came with its own Plan style: it is used while this project is open. Your Plan style stays for your other projects.`, 7000); } catch (e) { /* not ready */ } }, 0); }
   }
   persistHook = () => { try { lookSync(); } catch (e) { LOG.warn('plan.look', errInfo(e)); } drwStamp(); }; drwStamp(); // ((beta 7.29) the open project's Plan style first, dated with the rest) (every project as it is at start: seen)
+  /** (beta 7.31, instant edits) An edit's records (nm, read before its Undo step) with the places kept as they are now: the first edit's Undo step keeps them
+   *  (drwLockTake), and the edit kept after it must not drop them (7.21 to 7.30 lost them at a first edit of a style, the map sheets, a text: the plan made then
+   *  without them, its labels placed anew, so the plan jumped after a first edit). */
+  const lkKeep = (proj, nm) => { const L = pmeta(proj).plLock; if (L) nm.plLock = L; else delete nm.plLock; return nm; };
   /** At an edit on the Drawing: the places of the plan shown kept, when the project has none yet (none shown: from the next one, wait). */
   function drwLockTake() {
     if (!drw) return; const proj = drw.project, P = pmeta(proj).plLock; if (P && (P.wait || (P.id && planLockNow(proj) !== null))) return; // ((beta 7.24, Drawing edits shared) a pointer with no places on this phone (a backup of 7.21 to 7.23 restored): kept again)
@@ -2546,7 +2550,7 @@
     if (!R || R.why) { LOG.info('draw.move.plan', { why: R ? R.why : 'none', n: L.length }); return false; }
     let plan = null; try { plan = drwPlanMake(R.L); } catch (e) { LOG.warn('draw.move', errInfo(e)); return false; }
     const mv = P.mv.map((m, i) => (R.mv[i] ? { ...m, ...R.mv[i] } : m)); let at = P.at;
-    for (const [i, x] of Object.entries(R.mv)) { const m = mv[+i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; at = { ...at, [m.point]: { ...at[m.point], x: x.box[0], y: x.box[1], how: 'by hand', line: x.line ? x.line.map((q) => [q[0], q[1]]) : null, cut: null } }; } // (its frame where the plan has it)
+    for (const [i, x] of Object.entries(R.mv)) { const m = mv[+i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; { const A = { ...at[m.point], x: x.box[0], y: x.box[1], how: 'by hand', line: x.line ? x.line.map((q) => [q[0], q[1]]) : null }; delete A.cut; at = { ...at, [m.point]: A }; } } // (its frame where the plan has it)
     drw.ph = { ...P, list: R.L, plan, mv, at, planAt: at, sig: '', made: Date.now(), n: ++drwPlanN, local: (P.local || 0) + 1 }; drwPhMem.set(proj, drw.ph); // (n: a plan shown, as one made would be)
     LOG.info('draw.move.now', { n: L.length, ms: Math.round(performance.now() - t0) }); return true;
   }
@@ -2607,7 +2611,7 @@
     if (!permGate('edit', 'automatic')) return false; // ((beta 7.16, Permissions) a change to how the plan is made: Drawing editing
     const m = { ...pmeta(proj) }; if (on) delete m.autoOff; else m.autoOff = true; S.meta = S.meta || {}; S.meta[proj] = m; persist();
     LOG.info('draw.auto', { on: !!on, why: why || '', local: drw.ph ? drw.ph.local || 0 : 0, wait: !!drw.valWait });
-    if (on && drw.ph && (drw.ph.offEd || drw.valWait)) drwPhSoon(0, drw.valWait ? null : 'tools'); // (On again: the plan made with every edit drawn at once since, as 7.21 makes it)
+    if (on && drw.ph && (drw.ph.offEd || drw.valWait)) drwPhSoon(0, drw.valWait ? null : 'tools', true); // (On again: the plan made with every edit drawn at once since, as 7.21 makes it)
     toast(on ? 'Automatic: On. Every edit makes the plan again behind it, with the places kept.' : 'Automatic: Off. Edits are drawn at once, no plan is made; values (lengths, tables, BOQ) update when a record, the route or the map changes, at export, or with Update now.', 4200);
     drwAutoUi(); drwPlanUi(); return true;
   }
@@ -2640,7 +2644,7 @@
       if (isNote(m)) {
         const n0 = noteNow(m, R0), n1 = noteNow(m, R); if (!n0) continue; if (!n1) { gone.push(m.id); continue; }
         if (eq(noteJob(n0), noteJob(n1))) continue; const J0 = noteJob(n0), J1 = noteJob(n1);
-        for (const k of ['lines', 'bold', 'italic', 'align', 'wrap', 'spacing', 'font', 'underline', 'photo']) if (!eq(J0[k], J1[k])) return { why: k === 'lines' ? 'a text edited' : 'a text\'s format', id: m.id };
+        for (const k of new Set([...Object.keys(J0), ...Object.keys(J1)])) if (!['id', 'kind', 'at', 'rot', 'h', 'size', 'color', 'hl'].includes(k) && !eq(J0[k], J1[k])) return { why: k === 'lines' ? 'a text edited' : k === 'photo' ? 'a photo note\'s picture' : 'a text\'s format', id: m.id }; // ((beta 7.31) any other field of it: made (its lines, format, picture)
         if (!eq(J0.at, J1.at)) { e.at = [J1.at[0] - J0.at[0], J1.at[1] - J0.at[1]]; any = true; }
         if ((+J1.rot || 0) !== (+J0.rot || 0)) { e.rot = +J1.rot || 0; any = true; }
         if (m.kind === 'note' && (+J1.h || 1) !== (+J0.h || 1)) { e.h = (f(J1.h, 0.2, 5) || 1) / (f(J0.h, 0.2, 5) || 1); any = true; }
@@ -2661,7 +2665,7 @@
       // its styles (This one, All like it)
       const s0 = styOf(m, R0.mvStyle, R0.mvKind), s1 = styOf(m, R.mvStyle, R.mvKind);
       if (!eq(s0, s1)) {
-        for (const k of ['bold', 'italic', 'lead', 'callout', 'align', 'wrap', 'spacing', 'font', 'underline']) if (!eq(s0[k], s1[k])) return { why: k === 'lead' ? 'its line on or off' : k === 'callout' ? 'a closure bubble' : 'a text\'s format', id: m.id };
+        for (const k of new Set([...Object.keys(s0), ...Object.keys(s1)])) if (!['h', 'scale', 'color', 'lw', 'hl'].includes(k) && !eq(s0[k], s1[k])) return { why: k === 'lead' ? 'its line on or off' : k === 'callout' ? 'a closure bubble' : 'a text\'s format', id: m.id }; // ((beta 7.31) any style it does not draw (bold, italic, format, its line, a bubble, a lat / long's form): made
         const h = (f(s1.h, 0.2, 5) || 1) / (f(s0.h, 0.2, 5) || 1), sc = (f(s1.scale, 0.2, 5) || 1) / (f(s0.scale, 0.2, 5) || 1);
         if (Math.abs(h - 1) > 1e-9) { e.h = h; any = true; } if (Math.abs(sc - 1) > 1e-9) { e.sc = sc; any = true; }
         if (col(s0.color) !== col(s1.color)) { if (col(s1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(s1.color); any = true; }
@@ -2680,19 +2684,33 @@
    *  plan's own display list each time, so an edit taken back is as it was), the points moved since drawn moved (drwRecNow); true when drawn so (no plan made). */
   function drwOffNow() {
     const P = drw && drw.ph, B = P && P.base, PD = window.GeDxfPdf, proj = drw && drw.project; if (!B || !B.list || !PD || !PD.planEdit || P.row !== rowIdx() || P.row !== B.row) return false;
-    const t0 = performance.now(), R = pmeta(proj), D = drwOffDiff(B, R), t1 = performance.now(); if (D.why) { LOG.info('draw.off.made', { why: D.why, id: D.id || '' }); return false; }
+    const t0 = performance.now(), R = pmeta(proj), D = drwOffDiff(B, R), t1 = performance.now(), tg = drwAutoOn(proj) ? 'on' : 'off'; if (D.why) { LOG.info(`draw.${tg}.made`, { why: D.why, id: D.id || '' }); return false; } // ((beta 7.31) Automatic On's too: draw.on.*
     let res = null; try { res = PD.planEdit(B.list, B.mv, { items: D.items, order: D.order }, { sheets: ((P.grid && P.grid.sheets) || []).map((x) => x.box) }); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; }
-    if (!res || res.why) { LOG.info('draw.off.made', { why: res ? res.why : 'none', id: res && res.i != null && B.mv[res.i] ? B.mv[res.i].id : '' }); return false; }
+    if (!res || res.why) { LOG.info(`draw.${tg}.made`, { why: res ? res.why : 'none', id: res && res.i != null && B.mv[res.i] ? B.mv[res.i].id : '' }); return false; }
     let L = res.L; const gone = new Set(D.gone); if (gone.size) { const own = new Set(B.mv.map((m, i) => (gone.has(m.id) ? i : -1)).filter((i) => i >= 0)); L = PD.planDrop ? PD.planDrop(L, own) : L; } // (a note deleted: off the plan)
     const t2 = performance.now(); let plan = null; try { plan = drwPlanMake(L); } catch (e) { LOG.warn('draw.off', errInfo(e)); return false; } const t3 = performance.now();
     const mv = B.mv.map((m, i) => { let x = res.mv[i] ? { ...m, ...res.mv[i] } : m; const hid = drwHidOf(m, D.hide) || gone.has(m.id); if (!!x.hidden !== hid) { x = { ...x }; if (hid) x.hidden = true; else delete x.hidden; } return x; });
     let at = B.at; for (let i = 0; i < mv.length; i++) { const m = mv[i]; if (m.kind !== 'photo' || !at || !at[m.point]) continue; const A0 = at[m.point], x = res.mv[i], hid = !!m.hidden;
-      if (x || hid !== !!A0.hidden) at = { ...at, [m.point]: { ...A0, ...(x && x.box ? { x: x.box[0], y: x.box[1], rot: x.box[4] || 0, how: 'by hand', cut: null, ...('line' in x ? { line: x.line ? x.line.map((q) => [q[0], q[1]]) : null } : {}) } : {}), ...(hid ? { hidden: true } : { hidden: undefined }) } }; }
+      if (x || hid !== !!A0.hidden) { const A = { ...A0, ...(x && x.box ? { x: x.box[0], y: x.box[1], how: 'by hand', ...('line' in x ? { line: x.line ? x.line.map((q) => [q[0], q[1]]) : null } : {}) } : {}) }; if (x && x.box) { if (x.box[4]) A.rot = x.box[4]; else delete A.rot; delete A.cut; } if (hid) A.hidden = true; else delete A.hidden; at = { ...at, [m.point]: A }; } } // ((beta 7.31) as the plan's report has it: no turn, no cut, not hidden: none said
     const tools = JSON.parse(JSON.stringify((() => { const j = toolJob(R, plStyle()); return { pins: j.pins || null, style: j.style || null, styleKind: j.styleKind || null, poleAt: j.poleAt || null, text: j.text || null, notes: j.notes || null, order: j.order || null, hide: j.hide || null }; })()));
     drw.ph = { ...P, list: L, plan, mv, at, planAt: at, ptsAt: B.ptsAt, drawnAt: B.drawnAt, tools, keepHid: true, sig: '', n: ++drwPlanN, local: (P.local || 0) + 1, offEd: (D.items.length + D.order.length + gone.size) > 0 || !!D.hide.size }; drwPhMem.set(proj, drw.ph);
     const SH = new Map(); for (const pid of Object.keys(B.ptsAt || {})) { const it = drwEdById(pid), s0 = B.ptsAt[pid]; if (it && s0 && Math.hypot(it.xy[0] - s0[0], it.xy[1] - s0[1]) > 0.02) SH.set(String(pid), [it.xy[0] - s0[0], it.xy[1] - s0[1]]); }
     if (SH.size) drwRecNow(SH); // (a point moved since the plan was made: drawn moved until the plan made with it comes)
-    drwOffLocal++; drwOffMs = { diff: Math.round(t1 - t0), edit: Math.round(t2 - t1), make: Math.round(t3 - t2), all: Math.round(performance.now() - t0) }; LOG.info('draw.off.now', { items: D.items.length, order: D.order.length, gone: gone.size, ...drwOffMs }); return true;
+    if (tg === 'on') drwOnLocal++; else drwOffLocal++; drwOffMs = { diff: Math.round(t1 - t0), edit: Math.round(t2 - t1), make: Math.round(t3 - t2), all: Math.round(performance.now() - t0) }; LOG.info(`draw.${tg}.now`, { items: D.items.length, order: D.order.length, gone: gone.size, ...drwOffMs }); return true;
+  }
+  /* (beta 7.31, instant edits) The owner (3 Dec, on beta 7.30): "why if i edit on the drawing there are some delay due to "making plan preview" reloads? can this be
+     fix by making it instant without reloading? or the reloads done in background but the changes must be seen as instant by the user". With Automatic On too, an
+     edit of the Drawing's items is drawn at once on the plan shown exactly as the plan made with it draws it (dxfpdf.js planEdit from the plan made last, with every
+     edit since: what Automatic Off draws), and the plan is made behind it quietly all the same (the plan shown is then the export's to the last digit; planEdit's is
+     within 1 cm), nothing on the plan moving when it comes. Only with the places kept, those the plan shown was made with (drwMoveNow's rule). What it cannot draw exactly (a note added, its text or format, the map sheets moved, a record, the route, Plan style)
+     is drawn as best it can be at once (drwMvShowPins, drwRecNow, the sheets shifted) and the plan is made behind it quietly ("Updating…" beside Regenerate, the
+     plan shown kept, nothing greyed): only the newest plan asked for lands, the edits made meanwhile drawn on it at once (drwOffAfter). */
+  let drwOnLocal = 0, drwOnMade = 0; // (edits drawn at once with Automatic On, edits it could not draw so: a plan made for them; for the tests and the log)
+  /** (beta 7.31, instant edits) With Automatic On, an edit of the items made: drawn at once exactly (true; false: drawn as best it can be); the plan made behind it either way. */
+  function drwOnTry() {
+    if (!drw || !drwAutoOn() || !drw.ph || !drw.ph.base) return false; const P = drw.ph, lk = planLockNow(drw.project); if (!lk || !(P.locked || lk === P.lock)) return false;
+    if (!drwOffNow()) { drwOnMade++; return false; }
+    if (drw.ph.plan) { drwMvShowPins(); drwPlanUi(); drawDrawing(); } return true;
   }
   /** (beta 7.22, automatic) With Automatic Off, an edit made: drawn at once (true), else (false) made as Automatic On makes it. */
   function drwOffTry() {
@@ -2713,12 +2731,16 @@
   /** (beta 7.9, Drawing preview) The preview made now (force: again, even when nothing changed: Regenerate plan preview). */
   function drwPhGo(force) { return drwPhRun(force).catch((e) => { LOG.warn('draw.photos', errInfo(e)); if (drw) { drw.phBusy = false; drwPlanUi(); drwPlanFail(e); } }); } // ((beta 7.16, Fixes) the app's own preview code stopped: said, never silent)
   /** The preview being made stops (an export, Back). */
-  function drwPhStop() { clearTimeout(drwPhT); drwPhWait = false; drwPhGen++; drwPhForce = false; if (drw) drw.phBusy = false; phStopBuild(); }
+  function drwPhStop() { clearTimeout(drwPhT); drwPhWait = false; drwPhGen++; drwPhForce = false; phAgain = false; if (drw) drw.phBusy = false; phStopBuild(); }
+  /** (beta 7.31, instant edits) The plan's worker started ahead (its scripts loaded while the first job is made); one that fails to start is let go (planPreview says why). */
+  function phWarm() { if (phWorker || typeof Worker === 'undefined') return; try { const w = new Worker('dxf-worker.js'); w.addEventListener('error', () => { if (phWorker === w && !phWorkerEnd) { phWorker = null; try { w.terminate(); } catch (e) { /* gone */ } } }); phWorker = w; } catch (e) { /* made when a plan is asked for */ } }
   function phStopBuild() { phBuild = null; if (phWorkerEnd) { const f = phWorkerEnd; phWorkerEnd = null; try { phWorker.terminate(); } catch (e) { /* gone */ } phWorker = null; f(); } }
   async function drwPhRun(force0) {
     if (!drw || $('drawing').hidden) return;
     const force = !!force0 || drwPhForce; // ((beta 7.9, Drawing preview) Regenerate plan preview: made again even when a newer call comes first)
+    if (!force && phBuild && phBuild.proj === drw.project && phBuild.row === rowIdx()) { phAgain = true; return; } // ((beta 7.31, instant edits) one being made: this one made when it comes, from the newest (its worker kept, not stopped and started again); only the newest shown
     if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drwPlanNone(); return; } // (the Simple drawing: the Drawing as before)
+    phWarm(); // ((beta 7.31, instant edits) its worker started now, its scripts loaded while the job is made here
     const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), pk = drw.plan || 'a', live = () => gen === drwPhGen && !!drw && drw.project === proj && (drw.plan || 'a') === pk && !$('drawing').hidden; // ((beta 7.24, RTA strategy) pk: the plan shown)
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
     if (!window.GeDxfPdf) await loadScript('dxfpdf.js').catch((e) => LOG.warn('draw.pdfjs', errInfo(e))); // ((beta 7.21, fast edits) a move drawn on the plan shown: dxfpdf.js planMove)
@@ -2742,10 +2764,11 @@
     const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
     const lkP = pmeta(proj).plLock, lkSig = job.lock && lkP ? `${lkP.id}|${lkP.at}|${lkP.n}` : ''; // ((beta 7.21, fast edits) the places kept: by when they were kept, not read through)
     const sig = strHash(`${seedSigC.h}|${lkSig}|${JSON.stringify({ ...job, date: 0, lock: undefined })}`), M = drwPhMem.get(proj);
-    if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwPlanShow(); return; } // (nothing changed: as made last time)
+    if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwOffAfter(); drwPlanShow(); return; } // (nothing changed: as made last time) ((beta 7.31) the edits made since drawn on it)
     if (!force && phBuild && phBuild.sig === sig) return; // (this very plan is being made: it is shown when it comes)
-    phStopBuild(); const me = { sig }; phBuild = me; drw.phBusy = true; drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown)
+    phStopBuild(); phAgain = false; const me = { sig, proj, row }; phBuild = me; drw.phBusy = true; drw.phLoud = force || !(drw.ph && drw.ph.plan && drw.ph.row === row); drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown) ((beta 7.31, instant edits) loud: Regenerate asked for, or no plan shown yet: "Making the plan preview…"; else quietly, "Updating…")
     drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
+    if (phAgain) { phAgain = false; LOG.info('draw.plan.again', { ms: waitMs }); if (live()) drwPhGo(false); return; } // ((beta 7.31, instant edits) asked for again while it was made: not shown, the newest made now (the worker warm))
     const rep = res && res.report; if (rep) drwGridItem(rep); // ((beta 7.29, grid moved) the map sheets' grid: an item of the Drawing
     if (rep && Array.isArray(rep.riserDetails)) for (const x of rep.riserDetails) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
     if (!rep || !rep.photoAt) { if (drw && drw.project === proj) { drw.phBusy = false; drwPlanUi(); if (res) drwPlanFail(res.fail || 'the plan builder did not say where its photos go'); } return; } // (the plan could not be made: the photos stay as they are; (beta 7.16, Fixes) and it is said, why)
@@ -2774,7 +2797,7 @@
   /** (beta 7.11, Drawing tools) A preview that came while something was held: shown now (let go). */
   function drwPhNextShow() { const N = drw && drw.phNext; if (!N || drw.mvDrag || drw.hDrag || drw.phDrag) return; drw.phNext = null; if (drw.ph && drw.ph.n > N.ph.n) return; drw.ph = N.ph; if (N.ph.base && N.ph.base.full) drw.valWait = false; drwOffAfter(); drwPlanShow(N.force); drwAutoUi(); }
   /** (beta 7.22, automatic) A plan made comes with Automatic Off: the edits made on the Drawing since its job was made drawn on it at once (else made again). */
-  function drwOffAfter() { const P = drw && drw.ph; if (!P || !P.base || drwAutoOn()) return; if (JSON.stringify(P.base.recs) === JSON.stringify(drwRecSnap(drw.project))) return; if (!drwOffNow()) { drwOffMade++; drwPhSoon(0, 'tools'); } }
+  function drwOffAfter() { const P = drw && drw.ph; if (!P || !P.base) return; if (JSON.stringify(P.base.recs) === JSON.stringify(drwRecSnap(drw.project))) return; const on = drwAutoOn(); if (!drwOffNow()) { if (on) drwOnMade++; else drwOffMade++; drwPhSoon(0, 'tools', true); } } // ((beta 7.31, instant edits) Automatic On too: the edits made while it was made drawn on it at once
   /** The plan made for the preview in a worker of its own (an export never waits for it): its report and ((beta 7.9, Drawing preview) dxf-worker.js
    *  only: 'plan') its model space as the PDF prints it, { report, plan }, sent back; null when it fails. */
   /* (beta 7.16, Fixes) The owner's video: Regenerate plan preview, "Making the plan preview…", then nothing. The plan's worker answers, crashes, or does not answer:
@@ -2936,7 +2959,7 @@
   function drwGridMove(dE, dN) {
     const P = drw && drw.ph, cell = P && P.grid ? +P.grid.cell : 0; if (!(cell > 0) || (Math.abs(dE) < 0.01 && Math.abs(dN) < 0.01)) { drawDrawing(); return; }
     const proj = drw.project, m0 = pmeta(proj), g0 = isObj(m0.gridOff) ? m0.gridOff : { e: 0, n: 0 }, w = (v) => { let r = ((v % cell) + cell) % cell; if (r >= cell / 2) r -= cell; return +(Math.abs(r) < 0.005 ? 0 : r).toFixed(2); };
-    const e = w((+g0.e || 0) + dE), n = w((+g0.n || 0) + dN); drwUndoPush('map sheets moved'); const nm = { ...m0 }; if (e || n) nm.gridOff = { e, n }; else delete nm.gridOff;
+    const e = w((+g0.e || 0) + dE), n = w((+g0.n || 0) + dN); drwUndoPush('map sheets moved'); const nm = lkKeep(proj, { ...m0 }); if (e || n) nm.gridOff = { e, n }; else delete nm.gridOff;
     S.meta = S.meta || {}; S.meta[proj] = nm; persist(); LOG.info('draw.grid.move', { e, n, cell }); planGridKeep(proj, P.grid, P.lab, P.split); // (the grid as the plan put it kept: the move added to it)
     if (!drwAutoOn(proj)) toast('Map sheets moved: the plan is made again on them (their sheets change)', 3500);
     drwMvShowPins(); drwPlanUi(); drwMvTap('sheetgrid'); drwPhSoon(250, 'tools');
@@ -3233,10 +3256,11 @@
   /** The Drawing's plan tools: Regenerate plan preview (busy while it is made), Sheet grid, the photos placed by hand. */
   function drwPlanUi() {
     if (!drw) return;
-    const busy = !!drw.phBusy, pl = drwPlanOn(), rg = $('drawRegen');
-    rg.hidden = !drw.plWant; rg.disabled = busy; rg.setAttribute('aria-busy', String(busy)); rg.classList.toggle('busy', busy);
+    const busy = !!drw.phBusy, pl = drwPlanOn(), rg = $('drawRegen'), loud = busy && (!!drw.phLoud || !(drw.ph && drw.ph.plan)); // ((beta 7.31, instant edits) loud: Regenerate asked for, or no plan shown yet; else made quietly behind the plan shown
+    rg.hidden = !drw.plWant; rg.disabled = loud; rg.setAttribute('aria-busy', String(busy)); rg.classList.toggle('busy', busy);
     { const rd = $('drawRoads'), on = !!rkAgainOn; rd.hidden = rg.hidden || !$('dxfRoads').checked; rd.disabled = on; rd.setAttribute('aria-busy', String(on)); rg.classList.toggle('withrd', !rd.hidden); } // ((beta 7.14, Roads again) Get the roads again beside it, while the plan has roads (Plan style); not while they are being got)
-    if (busy) { $('drawRegenT').textContent = drw.ph && drw.ph.plan ? 'Making the plan preview again…' : 'Making the plan preview…'; $('drawRegenT').classList.remove('fail'); } else if (/^Making/.test($('drawRegenT').textContent)) $('drawRegenT').textContent = ''; // ((beta 7.16, Fixes) a failure said: Making… in its place)
+    { const t = $('drawRegenT'); t.classList.toggle('quiet', busy && !loud); // ((beta 7.31, instant edits) behind the plan shown: a quiet "Updating…" beside Regenerate, nothing greyed, the plan shown kept and edited on
+      if (loud) { t.textContent = drw.ph && drw.ph.plan ? 'Making the plan preview again…' : 'Making the plan preview…'; t.classList.remove('fail'); } else if (busy) { if (!t.classList.contains('fail')) t.textContent = 'Updating…'; } else if (/^(Making|Updating)/.test(t.textContent)) t.textContent = ''; } // ((beta 7.16, Fixes) a failure said: Making… in its place)
     $('drawGridRow').hidden = !pl; $('drawGrid').checked = S.drawGrid !== false;
     drwChgRender(pl); // ((beta 7.14, Changed by hand) in Edit: how many moved and changed by hand, its list (7.9–7.13's chip "placed by hand · Back to automatic": its Put all back))
     drwIcoRender(); // ((beta 7.10, Drawing labels) Undo, while there is a change to take back; (beta 7.12, Drawing edit) in the row of the Drawing's tools)
@@ -3258,7 +3282,7 @@
     if (drw.ph) drw.ph = { ...drw.ph, sig: '', at: Object.fromEntries(Object.entries(drw.ph.at).map(([k, a]) => [k, a.how === 'by hand' ? { ...a, how: 'auto' } : a])) }; // (where they are until the plan's places come)
     drwMvShowPins(); if (drw.selPh) drwPhTap(drw.selPh); else if (drw.mvSel && drwSels().length <= 1) drwMvTap(drw.mvSel); else if (drwSels().length) { drwSelSay(); drwTbRender(); } drwPlanUi(); drawDrawing(); drwPhSoon(0);
   }
-  $('drawRegen').addEventListener('click', () => { if (!drw || drw.phBusy) return; LOG.info('draw.plan.regen', {}); clearTimeout(drwPhT); drwPhForce = true; drw.phBusy = true; drwPlanUi(); drwPhGo(true); });
+  $('drawRegen').addEventListener('click', () => { if (!drw || (drw.phBusy && drw.phLoud)) return; LOG.info('draw.plan.regen', { quiet: !!drw.phBusy }); clearTimeout(drwPhT); drwPhForce = true; drw.phBusy = true; drw.phLoud = true; drwPlanUi(); drwPhGo(true); }); // ((beta 7.31) during a quiet one too: made again now, said
   $('drawRoads').addEventListener('click', () => { if (drw && !rkAgainOn) guardRun(() => roadsAgain('drawing'), 'Roads not got again'); }); // ((beta 7.14, Roads again) asked first; the preview being made is made again after)
   $('drawGrid').addEventListener('change', () => { S.drawGrid = !!$('drawGrid').checked; persist(); LOG.info('draw.plan.grid', { on: S.drawGrid }); drwPlanUi(); drawDrawing(); });
   /* (beta 7.10, Drawing labels) Labels, numbers and pole details placed by hand on the Drawing (the owner: "I want the drawing to be the preview of pdf export plan
@@ -3569,6 +3593,7 @@
       else if (m.how === 'by hand') { const L = PL.lifted.get(i); off = L ? L.off : null; }
       else if (pid != null && moved.has(pid)) off = moved.get(pid); // (on a pole moved: with it until the plan made with it comes)
       else if ((m.kind === 'cable' || m.kind === 'span') && moved.size) { const an = drwAnchorNow(m, M); if (Math.hypot(an[0] - m.anchor[0], an[1] - m.anchor[1]) > 0.02) off = [an[0] - m.anchor[0], an[1] - m.anchor[1]]; }
+      if (m.kind === 'gridname' && !pin) { const gs = drwGridShift(); if (gs[0] || gs[1]) off = off ? [off[0] + gs[0], off[1] + gs[1]] : gs; } // ((beta 7.31, instant edits) a sheet's name with its sheet, as the grid is dragged or moved, until the plan made on it comes
       // ((beta 7.11, Drawing tools) turned, sized, its colour or font changed since the plan shown was made)
       const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = drwRotOf(m, M), X = {};
       if (rw != null && Math.abs(((rw - m.box[4] + 540) % 360) - 180) > 0.05) { X.rot = ((rw - m.box[4] + 540) % 360) - 180; X.piv = C.about ? C.about.slice() : [m.box[0], m.box[1]]; }
@@ -4093,10 +4118,10 @@
   /** (beta 7.11, Drawing tools) The project's tools kept anew (nm: its pmeta() with them): saved, the grid kept from the first change by hand, the items drawn as
    *  changed until the plan made with them comes (made again in 250 ms), the information line, the toolbar and the chip. */
   function drwKeep(nm, now) {
-    const proj = drw.project; for (const k of [...TOOL_KEYS, 'mvTurn', 'mvRec']) if (nm[k] && !Object.keys(nm[k]).length) delete nm[k];
+    const proj = drw.project; for (const k of [...TOOL_KEYS, 'mvTurn', 'mvRec']) if (nm[k] && !Object.keys(nm[k]).length) delete nm[k]; lkKeep(proj, nm);
     S.meta = S.meta || {}; S.meta[proj] = nm; persist(); const P = drw.ph; if (P) planGridKeep(proj, P.grid, P.lab, P.split);
     const local = !!(now && now()); // ((beta 7.21, fast edits) drawn on the plan shown exactly as the plan made with it would be: no plan made for it)
-    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); if (!local) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) only the Drawing's edits changed)
+    drwMvShowPins(); drwPlanUi(); drwSelSay(); drwTbRender(); drawDrawing(); if (!local) drwPhSoon(80, 'tools'); // ((beta 7.20, Drawing) only the Drawing's edits changed) ((beta 7.31, instant edits) 80 ms, not 250: the plans queue (drwPhRun), a burst of edits makes one more at most
   }
   /* (beta 7.21, fast edits) Items hidden or shown again (ids): the preview's plan keeps them drawn (job.hideKeep, the Drawing leaves them off itself), so the plan
      made with the change is the plan shown, but for their report entries (hidden): marked here, and no plan made for it. Not where an item placed by hand off
@@ -4691,7 +4716,7 @@
     const proj = drw.project, m0 = pmeta(proj), T = { ...(m0.mvText || {}) }, now = new Date().toISOString(), before = [...recs.keys()].map((pid) => JSON.parse(JSON.stringify(points.find((p) => String(p.id) === pid))));
     for (const b of before) { const lk = tmHooks.locked ? tmHooks.locked(b.id, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
     const dup = [...recs.values()].filter((r) => r.poleId && r.poleId !== (before.find((b) => b.id === r.id) || {}).poleId && points.some((q) => q.project === r.project && q.id !== r.id && String(q.poleId || '').toUpperCase() === r.poleId)).map((r) => r.poleId); // (as its form warns: the ID already used in this project)
-    drwUndoPush('text written into its record', before); if (plan) T[m.id] = L2.slice(); else delete T[m.id]; S.meta = S.meta || {}; const nm = { ...m0, mvText: T }; if (!Object.keys(T).length) delete nm.mvText;
+    drwUndoPush('text written into its record', before); if (plan) T[m.id] = L2.slice(); else delete T[m.id]; S.meta = S.meta || {}; const nm = lkKeep(proj, { ...m0, mvText: T }); if (!Object.keys(T).length) delete nm.mvText;
     drwFmtPut(nm, m, F); drwRecLog(nm, [[m.id, [...recs.keys()]]], 'text'); S.meta[proj] = nm; persist(); // ((beta 7.14, Text editor; Changed by hand) its format in the same step; the record's lines: in the record)
     LOG.info('draw.text.rec', { kind: m.kind, recs: recs.size, plan });
     if (await drwRecsPut([...recs.values()].map((r) => ({ ...r, updated: now, updatedBy: byLine() })))) toast(`${recs.size === 1 ? `${recName([...recs.values()][0]) || 'Its record'}` : `${recs.size} records`}: written, the KMZ, the BOQ and the plan follow (↶ undoes)${dup.length ? `. ${dup[0]} is already used in this project.` : ''}`, dup.length ? 6000 : 3500);
@@ -5313,7 +5338,7 @@
     }
     if (!n) return; const kd = /^kind:/.test(s0) ? `style of all ${(MV_NOUN[s0.slice(5)] || ['', 'items'])[1]}` : mvKindOf(s0); drwUndoPush(`${kd} put back`);
     if (!pinsAny(nm)) delete nm.planGrid; // ((beta 7.10, Plan kept) nothing placed by hand left: the grid is worked out again)
-    S.meta = S.meta || {}; S.meta[proj] = nm; persist(); LOG.info('draw.chg.back', { kind: kd });
+    S.meta = S.meta || {}; S.meta[proj] = lkKeep(proj, nm); persist(); LOG.info('draw.chg.back', { kind: kd });
     const pid = s0.startsWith('ph:') ? s0.slice(3) : null; if (pid && drw.ph && drw.ph.at && drw.ph.at[pid]) drw.ph = { ...drw.ph, sig: '', at: { ...drw.ph.at, [pid]: { ...drw.ph.at[pid], how: 'auto' } } }; // (a photo: where it is until the plan's place comes)
     drwMvShowPins(); drwPlanUi(); if (drw.selPh) drwPhTap(drw.selPh); else if (drw.mvSel && drwSels().length <= 1) drwMvTap(drw.mvSel); else if (drwSels().length) { drwSelSay(); drwTbRender(); } drawDrawing(); drwPhSoon(0);
   }
@@ -17428,7 +17453,7 @@
         LOG.info('plan.roads.again.first', { places: miss.length, got: firstGot.length });
       }
     } finally { rkAgainOn = ''; busy(false); }
-    if (changed && drw && drw.project === proj && !$('drawing').hidden && drw.plWant) { clearTimeout(drwPhT); drwPhForce = true; drw.phBusy = true; drwPlanUi(); drwPhGo(true); } // (the preview made again now with them; one being made stops)
+    if (changed && drw && drw.project === proj && !$('drawing').hidden && drw.plWant) { clearTimeout(drwPhT); drwPhForce = true; drw.phBusy = true; drw.phLoud = true; drwPlanUi(); drwPhGo(true); } // (the preview made again now with them; one being made stops)
     else if (drw) drwPlanUi();
     if (!$('export').hidden) xChecksRender();
     if (say) toast(S.project !== proj ? `${proj}: ${say}` : say, bad ? 8000 : 6500);
@@ -27121,9 +27146,10 @@
   window.__polecam.planLock = (name) => { const proj = name || (drw && drw.project) || S.project, P = pmeta(proj).plLock || null, L = planLockNow(proj); return { meta: P ? { ...P } : null, n: L && L.at ? Object.keys(L.at).length : 0, mem: L === undefined ? 'not read' : !!L, locked: !!(drw && drw.ph && drw.ph.locked), local: drw && drw.ph ? drw.ph.local || 0 : 0, perf: drw && drw.ph ? drw.ph.perf || null : null }; };
   window.__polecam.planLockRead = async (name) => { const L = await planLockOf(name || S.project); return L ? JSON.parse(JSON.stringify(L)) : null; };
   window.__polecam.drwMvAt = (i) => { const m = drw && drw.ph && drw.ph.mv ? drw.ph.mv[i] : null; return m ? { id: m.id, kind: m.kind, hidden: !!m.hidden } : null; }; // ((beta 7.22, automatic) tests: an item by its index
+  window.__polecam.drwTest = { sel: (ids) => { drwCmdSel(ids); return drwSels(); }, act: (a, v) => drwTbAct(a, v == null ? undefined : String(v)), move: (ids, d) => drwCmdMove(ids, d, true), seq: () => drawSeqSoon(), again: () => drwRecsShow() }; // ((beta 7.31, instant edits) tests: items selected by id, a toolbar tool used on them, moved as a drop moves them
   window.__polecam.drwAuto = (on) => (on == null ? drwAutoOn() : drwAutoSet(!!on, 'test')); window.__polecam.drwUpdateNow = () => drwUpdateNow('test'); // ((beta 7.22, automatic) tests
   window.__polecam.drwPlan = () => { if (!drw) return null; const P = drw.ph && drw.ph.plan, r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1;
-    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
+    return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, onLocal: drwOnLocal, onMade: drwOnMade, loud: !!(drw.phBusy && drw.phLoud), again: !!phAgain, pending: !!(drwPhWait || phBuild || phAgain), say: $('drawRegenT').textContent, quiet: $('drawRegenT').classList.contains('quiet'), regenGrey: !!$('drawRegen').disabled, /* ((beta 7.31, instant edits) edits drawn at once with Automatic On, plans made for them; Making… (loud) or Updating… (quiet); one asked for while one is made */ valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
       regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim(),
       perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
