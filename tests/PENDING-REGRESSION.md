@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.30 / 2.45.32 and main 2.45.32 (on beta 7.29 / main 2.45.31)
+
+The owner: "on the drawing, can you add a color fill background or highlight text color that can be user by the user on certain scenarios? push to main and beta with this changes test only. not full regression since i think this is a very minimal changes".
+
+- **Highlight a text:** Highlight beside Colour on any item with text (style `hl: '#RRGGBB'`; a note's own `hl`); on the plan a SOLID (420 and 62) on the text's layer just before it, 0.3 × the text height round its lines, turned with it; the PDF and the Drawing the same; planEdit draws it at once (a site's details, a block attribute, and resizing a text sized line by line are built behind). Files: `app.js`, `dxftpl.js`, `dxfpdf.js`, `index.html`, `tutorial.js`, `README.md`.
+
+Run before the push (on the joined tree): `text-highlight.test` / `.spec` (new), `text-format.test`, `drawing-aids.spec`, `drawing-parts.test` / `.spec`, `drawing-modes.spec`, `drawing-share.spec`, `plan-kit.test`, `drawing-auto.test` / `.spec`, `drawing-fast.test`, `drawing-hide.spec`, `tutorial-search.test`: 106 of 106. Byte for byte without a highlight: 162 builds the same as 7.29 (the part's own check).
+
+Still to run: the quick suite and the full regression; a highlight shared between two phones (it travels in mvStyle / drwNotes, not tested end to end).
+
 ## Beta 7.29 / 2.45.31 and main 2.45.31 (on beta 7.28 / main 2.45.30)
 
 The owner, on 2.45.30, with two photos (the Merged plan as one phone edited it, and the project loaded on a second phone): "allow also
