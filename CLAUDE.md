@@ -37,3 +37,4 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.
+- ODN (FTTH) planning, a second planning model beside the app as it is (Non-ODN): not built yet. `ODN.md` holds the owner's rules, what was learned from the owner's reference files, what is still open, and the plan.
