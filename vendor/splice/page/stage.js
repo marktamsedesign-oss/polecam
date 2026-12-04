@@ -99,7 +99,13 @@
     var set = {}, ps = []; parts.forEach(function (k2) { set[k2] = 1; });
     C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && set[p.part] && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
-    var cs = chainPl(ps, ST.view === 'det' ? { near: 0.5, dy: 0.3, dx: 20 } : 14), kk = k(), PER = 15, DUR = 0.9, L = 0, at = null, out = [];
+    /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
+       units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
+       over the computer's 3.5 / 4.5 px. Fixed screen pixels (vector-effect: non-scaling-stroke) made them 5 to 7 mm of sheet at a phone's fit
+       zoom, wider than the fibers they follow, and leaned on non-scaling-stroke, which browsers draw differently */
+    var cs = chainPl(ps, ST.view === 'det' ? { near: 0.5, dy: 0.3, dx: 20 } : 14), kk = k(), DUR = 0.9, L = 0, at = null, out = [];
+    var px = function (mm, lo, hi) { return Math.max(lo, Math.min(hi, mm * kk)); }, wU = (cls === 'path' ? px(2.1, 2, 4.5) : px(1.7, 1.6, 3.5)) / kk, dU = px(3.8, 4, 8) / kk, gU = px(3.3, 3.5, 7) / kk, PER = dU + gU;
+    flowKf(PER);
     /* the rest that could not be chained: one dash phase along them all, from the left (a chain starts where the one before it left off) */
     var dd = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }, len = function (c) { var t = 0; for (var i = 1; i < c.length; i++) t += dd(c[i], c[i - 1]); return t; };
     while (cs.length) {
@@ -107,12 +113,19 @@
       cs.forEach(function (c, i) { [[c[0], false], [c[c.length - 1], true]].forEach(function (e) { var v = at ? dd(at, e[0]) : e[0][0]; if (v < bd) { bd = v; bi = i; br = e[1]; } }); });
       var c = cs.splice(bi, 1)[0]; if (br) c = c.slice().reverse();
       if (at) L += dd(at, c[0]);
-      var ph = ((L * kk) % PER + PER) % PER;
+      var ph = (L % PER + PER) % PER;
       out.push('<polyline style="animation-delay:' + (ph / PER * DUR - DUR).toFixed(3) + 's" points="' + c.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '"/>');
       L += len(c); at = c[c.length - 1];
     }
     var pl = out;
-    return '<g class="flow' + (cls ? ' ' + cls : '') + '" ' + attr + ' style="--fc:' + (color || '#d71920') + '">' + pl.join('') + '</g>';
+    return '<g class="flow' + (cls ? ' ' + cls : '') + '" ' + attr + ' style="--fc:' + (color || '#d71920') + ';stroke-width:' + f2(wU) + 'px;stroke-dasharray:' + f2(dU) + 'px ' + f2(gU) + 'px">' + pl.join('') + '</g>';
+  }
+  /* the dash's one period (sheet units) for the moving dash: the keyframes rewritten when the zoom changes it (no jump when it loops) */
+  var kfPer = null;
+  function flowKf(per) {
+    var v = f2(per); if (v === kfPer) return; kfPer = v;
+    var st = $('flowKf'); if (!st) { st = document.createElement('style'); st.id = 'flowKf'; document.head.appendChild(st); }
+    st.textContent = '@keyframes flowdashU{from{stroke-dashoffset:0}to{stroke-dashoffset:-' + v + 'px}}';
   }
   function drawSel() {
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;

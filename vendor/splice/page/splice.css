@@ -252,8 +252,9 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* (demo 4) what is worked on: the enclosure's halo, the connection being set (a moving dash; still for reduced motion) */
 #selL .workbox{fill:#f59f00;fill-opacity:.07;stroke:#f59f00;stroke-width:3px;vector-effect:non-scaling-stroke;animation:workpulse 1.6s ease-in-out infinite}
 @keyframes workpulse{0%,100%{stroke-opacity:.35}50%{stroke-opacity:1}}
-#selL .flow polyline{fill:none;stroke:var(--fc,#d71920);stroke-width:6px;stroke-opacity:.5;vector-effect:non-scaling-stroke;stroke-linecap:butt;stroke-linejoin:round;stroke-dasharray:8 7;animation:flowdash .9s linear infinite}
-@keyframes flowdash{to{stroke-dashoffset:-15}} /* (demo 7, item 52: one dash period, 8 + 7: no jump when it loops) */
+/* the moving dash: its width and dashes set by the page in the sheet's units for the zoom (on the .flow group), its keyframes too (#flowKf:
+   one dash period, no jump when it loops; demo 7, item 52) */
+#selL .flow polyline{fill:none;stroke:var(--fc,#d71920);stroke-opacity:.5;stroke-linecap:butt;stroke-linejoin:round;animation:flowdashU .9s linear infinite}
 @media (prefers-reduced-motion:reduce){#selL .workbox,#selL .flow polyline{animation:none}#selL .flow polyline{stroke-dasharray:none;stroke-opacity:.4}}
 /* (demo 4) the simpler panel: one short line per item */
 .compact .item{min-height:44px;padding-top:6px;padding-bottom:6px}.compact .item .tx b,.compact .item .tx small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.compact .item .tx{min-width:0}
@@ -280,7 +281,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 @media (max-width:899px){.stage.edit #info{top:48px;bottom:auto}}
 /* item 17/18: the highlight on the drawing translucent and thinner (the amber halo stays) */
 #selL .flow{opacity:.48}
-#selL .flow polyline{stroke-width:3.5px;stroke-opacity:1;stroke-dasharray:8 7}
+#selL .flow polyline{stroke-opacity:1}
 @media (prefers-reduced-motion:reduce){#selL .flow polyline{stroke-dasharray:none;stroke-opacity:1}}
 /* item 18: the splices to the other cable ends, faded; a tap brings that end in on the right; the highlight in the panel translucent */
 #splSvg .xjoin{fill:none;stroke-width:2;cursor:pointer}
@@ -435,7 +436,7 @@ small.mut{color:var(--muted);align-self:center}
 .rdf{display:grid;grid-template-columns:1fr 90px 90px;gap:6px;align-items:center;margin:3px 0}.rdf.hd{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase}
 .rdf input{min-height:34px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink);width:100%}
 .crow .crd{display:block;color:var(--muted);font-size:calc(11px * var(--fs));font-weight:500}
-#selL .flow.path{opacity:.6}#selL .flow.path polyline{stroke-width:4.5px}
+#selL .flow.path{opacity:.6}
 #selL .snap{fill:none;stroke:#f59f00;stroke-width:2.5px;vector-effect:non-scaling-stroke;stroke-dasharray:4 3}#selL .snap.last{stroke:#e8590c}
 .idrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 6px}.idrow .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase}.idrow .mut{color:var(--muted);font-size:calc(11px * var(--fs))}.idrow input{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;text-transform:uppercase;min-width:0;flex:1 1 120px}.idrow .ren{margin:0}
 
