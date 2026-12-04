@@ -26708,6 +26708,75 @@
     changedAfterApproval(name, 'record'); if (splNow) splNow.wrote = true; renderPoles(); LOG.info('splice.odf', { n });
     return { ok: true, project: spliceData(name) };
   }
+  /** (stage 26) A record written from the page, as the survey form writes it (the Drawing drawn anew at Done): '' or why not. */
+  async function splWriteRec(p, rec, what) {
+    try { await dbPut('points', rec); } catch (e) { LOG.warn(`splice.${what}`, errInfo(e)); return 'The record could not be saved: try again'; }
+    const i = points.indexOf(p); if (i >= 0) points[i] = rec; else { const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = rec; }
+    changedAfterApproval(rec.project, 'record'); if (splNow) splNow.wrote = true; renderPoles(); return '';
+  }
+  /** (stage 26) A closure or a dummy NAP changed on the page: ch = { type: 'closure' | 'dnap', size: '24C'…, name, pig }. Written where the
+      survey record holds it (the ID comes from the record and a rename writes it): a pole holds a closure (closure, closureId, boq.clo, cloSt)
+      and a dummy NAP (nap, napId, boq.napType 'Dummy NAP', napSz, napSt), one made the other with its ID, size and New / Existing carried
+      over; a handhole, manhole or service box holds a closure only. The rest is overlay, kept by the page in its answers: a dummy NAP in a
+      box, a closure made a dummy NAP on a pole that has a NAP already, a dummy NAP made a closure on a pole with a second box, a size not in
+      the list, an ID or size with no closure or dummy NAP there, the pigtails (the record has no field for them).
+      { ok, msg, written: [fields], overlay: [fields], project }. */
+  async function spliceSetEnc(recId, ch) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no, written: [], overlay: [] };
+    const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name), el = p ? elemOf(p) : '', pole = el === 'Pole';
+    if (!p) return { ok: false, msg: 'That record is not in the project any more', written: [], overlay: [] };
+    if (!pole && !UG_BOXES.has(el)) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box', written: [], overlay: [] };
+    const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk), written: [], overlay: [] };
+    const b = { ...(p.boq || {}) }, rec = { ...p, boq: b }, written = [], overlay = [], has = (k) => Object.prototype.hasOwnProperty.call(ch, k);
+    const dnOf = (r) => pole && !!(r.nap || r.napId) && /dummy/i.test((r.boq || {}).napType || '');
+    let kind = p.closure || p.closureId ? 'closure' : dnOf(p) ? 'dnap' : ''; // (as the page reads a record: a closure first)
+    Object.keys(ch).filter((k) => !['type', 'size', 'name', 'pig'].includes(k)).forEach((k) => overlay.push(k));
+    if (has('type') && ch.type !== kind) {
+      if (ch.type === 'closure' && !dnOf(p)) { rec.closure = true; if (!b.cloSt) b.cloSt = 'New'; kind = 'closure'; written.push('type'); } // (a box, or a pole with no dummy NAP: a closure added)
+      else if (ch.type === 'closure' && !(p.nap2 || p.nap2Id)) { // a dummy NAP made a closure
+        rec.closure = true; rec.closureId = p.napId || ''; if (b.napSz) b.clo = b.napSz; b.cloSt = b.napSt || 'New';
+        rec.nap = false; rec.napId = ''; delete b.napType; delete b.napSz; delete b.napSt; kind = 'closure'; written.push('type');
+      } else if (ch.type === 'dnap' && pole && !(p.nap || p.napId)) { // a closure (or a plain pole) made a dummy NAP
+        rec.nap = true; rec.napId = p.closureId || ''; b.napType = 'Dummy NAP'; b.napSz = b.clo || '12C'; b.napSt = b.cloSt || 'New';
+        rec.closure = false; rec.closureId = ''; delete b.clo; delete b.cloSt; delete b.cloAuto; kind = 'dnap'; written.push('type');
+      } else overlay.push('type');
+    }
+    if (has('size')) {
+      const v = String(ch.size == null ? '' : ch.size).trim().toUpperCase(), sz = /^\d+$/.test(v) ? `${v}C` : v;
+      if (!kind || !(boqList('clo') || BOQ_OPT.clo).includes(sz)) overlay.push('size');
+      else if (kind === 'closure') { if (b.clo !== sz || b.cloAuto) { b.clo = sz; delete b.cloAuto; written.push('size'); } } // (chosen: no longer the app's)
+      else if (b.napSz !== sz) { b.napSz = sz; written.push('size'); }
+    }
+    if (written.includes('type') && kind === 'closure' && !b.clo && b.cloSt !== 'Existing') { const a = cloAutoSize(p.id); if (a) { b.clo = a; b.cloAuto = true; } } // (a new closure with no size: its largest cable's, as Route adds one)
+    if (has('name')) {
+      const v = String(ch.name == null ? '' : ch.name).trim().toUpperCase().slice(0, 40), k = kind === 'closure' ? 'closureId' : 'napId';
+      if (!kind) overlay.push('name'); else if ((rec[k] || '') !== v) { rec[k] = v; written.push('name'); }
+    }
+    if (has('pig')) overlay.push('pig');
+    if (written.length) {
+      const err = await splWriteRec(p, { ...rec, updated: new Date().toISOString(), updatedBy: byLine() }, 'enc'); if (err) return { ok: false, msg: err, written: [], overlay };
+      LOG.info('splice.enc', { written: written.join(','), overlay: overlay.join(',') });
+    }
+    return { ok: true, msg: '', written, overlay, project: spliceData(name) };
+  }
+  /** (stage 26) An FDU's ID on the page: the ODF record's own ID (poleId; the plan, the BOQ and the record form show it). id: the whole FDU
+      ID (DMX01_FDU_002) or the ODF's part (FDU_002): the page puts its site's code before it, so the code of a site within 45 m (as the page
+      pairs them) is taken off its front. { ok, msg, poleId, project }. */
+  async function spliceSetFdu(recId, id) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no };
+    const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
+    if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
+    const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
+    let v = String(id == null ? '' : id).trim().toUpperCase();
+    const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = String(x.poleId || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); });
+    const cut = codes.filter(Boolean).sort((a, c) => c.length - a.length).find((c) => v.startsWith(`${c}_`) && v.length > c.length + 1); if (cut) v = v.slice(cut.length + 1);
+    v = v.slice(0, 40); if (!v) return { ok: false, msg: 'An FDU needs an ID (e.g. FDU_002)' };
+    if ((p.poleId || '') !== v) {
+      const err = await splWriteRec(p, { ...p, poleId: v, updated: new Date().toISOString(), updatedBy: byLine() }, 'fdu'); if (err) return { ok: false, msg: err };
+      LOG.info('splice.fdu', { cut: !!cut });
+    }
+    return { ok: true, msg: '', poleId: v, project: spliceData(name) };
+  }
   /** A new cable of n fibers: the cable type of that size, in the RUN's own family first, then the project's, figure 8, UG, light. */
   const splCab = (f, n) => { const pc = pmeta().cable, fams = [CAB[f.cab] && CAB[f.cab].fam, CAB[pc] && CAB[pc].fam, 'fig8', 'conv', 'ug', 'convug', 'light'].filter(Boolean);
     for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n); if (k) return k; } return ''; };
@@ -26748,7 +26817,7 @@
   }
   /** Save or send an export of the page: the app's own save and share, with who exported it. No credits. */
   async function spliceDeliver(name, data, kind) {
-    const c = splNow, type = /\.pdf$/i.test(name) ? 'application/pdf' : /\.dxf$/i.test(name) ? 'application/dxf' : 'application/zip';
+    const c = splNow, type = /\.pdf$/i.test(name) ? 'application/pdf' : /\.dxf$/i.test(name) ? 'application/dxf' : /\.csv$/i.test(name) ? 'text/csv' : 'application/zip'; // (stage 26: + a CSV, the fiber termination plan's table)
     const blob = new Blob([typeof data === 'string' ? data : new Uint8Array(data)], { type }); // (a copy made here: the page's bytes are of its own window)
     if (c) noteExport('splice', c.name);
     LOG.info('splice.export', { kind: kind || '', mb: +(blob.size / 1048576).toFixed(2) });
@@ -26779,6 +26848,7 @@
   }
   window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
+    setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id) => spliceShowOnMap(String(id || '')) };
   /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
