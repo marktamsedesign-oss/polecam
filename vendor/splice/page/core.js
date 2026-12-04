@@ -175,9 +175,9 @@
   function ptType(id) { if (String(id).indexOf('off:') === 0) return 'site'; var p = B().ptBy[id]; return p ? p.type : ''; }
   function ptSt(id) { var p = B().ptBy[id]; return p ? p.status : 'existing'; }
   function encWord(id) { var t = ptType(id), n = ptName(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'Bypass site ' + n; return t === 'closure' ? 'Closure ' + n : t === 'dnap' ? (dnUse(id) === 'closure' ? 'Dummy NAP ' : 'Small cell ') + n : n; }
-  /* a dummy NAP no fiber ends on and with no ODF ports given splices only, like a closure */
+  /* a dummy NAP no fiber ends on and with no ODF ports given splices, like a closure (Beta 7.33, the owner: "just remove splicing only") */
   function dnUse(id) { return ST.ctx ? PIPE.enc.dnUse({ A: ST.A, ctx: ST.ctx }, id) : ''; }
-  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') + (dnUse(id) === 'closure' ? ' · splicing only' : '') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
+  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
   function cabOf(key) { return (ST.ctx.cab || {})[key] || null; }
   function shortCab(key) { var c = cabOf(key); return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + ' ' + ptName(c.from) + '–' + ptName(c.to) : key; }
   function cabTitle(key) { var c = cabOf(key); return c ? (c.name || 'TBF') + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') : 'Cable'; }

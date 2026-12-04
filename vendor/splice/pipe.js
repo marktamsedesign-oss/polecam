@@ -340,7 +340,7 @@
     var traced = c.J.conns.filter(function (cn) { return cn.st !== 'future' && (cn.start === id || cn.end === id); }).reduce(function (a, cn) { return a + cn.n; }, 0);
     return Math.max(asked, traced);
   }
-  /* its ODF ports (pigtails): A.pig[id] when given (0: splicing only), else the ports its connections use; each pigtail takes one of its 24 splices */
+  /* its ODF ports (pigtails): A.pig[id] when given (0: none), else the ports its connections use; each pigtail takes one of its 24 splices */
   function pigOf(K, id) { var v = (K.A.pig || {})[id]; return v == null || v === '' ? null : Math.max(0, Math.min(DNAP_MAX, +v || 0)); }
   function pigN(K, id) { var g = pigOf(K, id), t = dnapCount(K, id); return g == null ? t : Math.max(g, t); }
   /* a dummy NAP used as a closure only (no fiber ends on it, no ODF ports given): 'closure'; with ports: 'odf' */
@@ -363,7 +363,7 @@
         if (m && n > m) out.push({ kind: 'size', at: id, title: 'Closure too small: ' + nm(K, id), text: n + ' splices in a ' + m + 'C closure: it takes ' + m + ' at most (fibers passing through uncut not counted). Change its size, or splice fewer here' }); }
       if (t === 'dnap') { var k = pigN(K, id), g = pigOf(K, id), tu = dnapCount(K, id);
         k += (c.J.C(id) || { joins: [] }).joins.length;
-        if (g != null && tu > g) out.push({ kind: 'pig', at: id, dnap: true, title: 'More fibers end than its ODF ports: ' + nm(K, id), text: tu + ' fibers end on its ports, but it has ' + (g ? g + ' ODF port' + (g > 1 ? 's' : '') + ' (pigtails)' : 'no ODF ports (splicing only)') + '. Give it ' + tu + ' or more ODF ports, or end fewer fibers there' });
+        if (g != null && tu > g) out.push({ kind: 'pig', at: id, dnap: true, title: 'More fibers end than its ODF ports: ' + nm(K, id), text: tu + ' fibers end on its ports, but it has ' + (g ? g + ' ODF port' + (g > 1 ? 's' : '') + ' (pigtails)' : 'no ODF ports') + '. Give it ' + tu + ' or more ODF ports, or end fewer fibers there' });
         if (k > DNAP_MAX) out.push({ kind: 'size', at: id, dnap: true, title: 'Over a dummy NAP\'s 24 splices: ' + nm(K, id), text: k + ' fibers spliced at the dummy NAP: it takes ' + DNAP_MAX + ' at most (fibers passing through uncut not counted). Use fewer fibers, or a hybrid closure there' });
         portsOf(K, id).extra.forEach(function (pc) { if (pc.size > LIGHT) out.push({ kind: 'light', at: id, dnap: true, title: 'A heavy cable at a dummy NAP: ' + nm(K, id), text: 'A ' + pc.size + 'C at an extra port of the dummy NAP: its 2 extra ports take light cables (' + LIGHT + 'C at most). Bring it through the pair port as the main, or use a hybrid closure' }); }); }
     });
@@ -446,16 +446,21 @@
   }
   /* the BOQ counts: closures by size, dummy NAPs, splices (a straight splice is a splice), terminations, patch cords (a bypass's) */
   function boqOf(K) {
-    var c = K.ctx, J = c.J, pts = c.model.points || [], o = { clo: {}, cloEx: [], dnap: 0, dnapEx: 0, spl: [], splN: 0, str: [], strN: 0, term: [], termN: 0, cord: [], cordN: 0 };
+    var c = K.ctx, J = c.J, pts = c.model.points || [], o = { clo: {}, cloEx: [], dnap: 0, dnapEx: 0, spl: [], splN: 0, str: [], strN: 0, term: [], termN: 0, cord: [], cordN: 0 }, dnBy = {};
+    (c.plan.fdus || []).forEach(function (f) { if (f.type === 'dnap') dnBy[f.id] = f; });
     pts.forEach(function (p) {
       var t = ptType(K, p.id), st = ptSt(K, p.id), S = J.C(p.id), n = S ? S.joins.length : 0;
       if (t === 'closure' && !p.bypass) { if (st === 'existing') o.cloEx.push(p.id); else { var k = (sizeOf(K, p.id) || '?') + 'C'; o.clo[k] = (o.clo[k] || 0) + 1; } }
       if (t === 'dnap') { if (st === 'existing') o.dnapEx++; else o.dnap++; }
       /* a bypass: patch cords, not splices; each cord two terminations (a port on ODF1, one on ODF2) */
       if (p.bypass) { if (n) { o.cord.push({ id: p.id, n: n }); o.cordN += n; o.term.push({ id: p.id, n: 2 * n }); o.termN += 2 * n; } return; }
-      if ((t === 'closure' || t === 'dnap') && n) { o.spl.push({ id: p.id, n: n }); o.splN += n; var ns = S.strF.length; if (ns) { o.str.push({ id: p.id, n: ns }); o.strN += ns; } }
+      /* (Beta 7.33: a new dummy NAP: its splices as its page counts them, each pigtail one, and its terminations its pigtails, the spare ones
+         too; one outside the job none; an existing one as before: its joins, and the ports its connections end on) */
+      if (t === 'dnap' && st !== 'existing') { var nd = dnBy[p.id] && !dnBy[p.id].beyond ? count(K, p.id) : 0; if (nd) { o.spl.push({ id: p.id, n: nd }); o.splN += nd; } }
+      else if ((t === 'closure' || t === 'dnap') && n) { o.spl.push({ id: p.id, n: n }); o.splN += n; }
+      if ((t === 'closure' || t === 'dnap') && n) { var ns = S.strF.length; if (ns) { o.str.push({ id: p.id, n: ns }); o.strN += ns; } }
     });
-    (c.plan.fdus || []).forEach(function (f) { var n = f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); if (n) { o.term.push({ id: f.id, n: n }); o.termN += n; } });
+    (c.plan.fdus || []).forEach(function (f) { var n = f.type === 'dnap' && ptSt(K, f.id) !== 'existing' ? (f.beyond ? 0 : pigN(K, f.id)) : f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); if (n) { o.term.push({ id: f.id, n: n }); o.termN += n; } });
     return o;
   }
 
@@ -506,6 +511,10 @@
     J.model.points = (J.model.points || []).concat(looseOf(A, J.model));
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });
+    /* (Beta 7.33, the owner: "dummy nap was set to have 8 pigtails but details says P1-P24") a dummy NAP's pigtails and splices on the drawings
+       as its page counts them: its ODF ports as set (A.pig) or as used, the more (pigN); its splices, its pigtails and its joins (count) */
+    var K0 = { A: A, ctx: { B: B, basePlan: base.plan, plan: base.plan, J: J } };
+    (J.model.points || []).forEach(function (p) { if (p.type !== 'dnap') return; p.pig = pigN(K0, p.id); p.splN = count(K0, p.id); });
     var plan = SP.assign(J.model); J.conf = J.conf.concat(JC.checkPlan(J, plan));
     ctx.basePlan = base.plan; ctx.baseInfo = base.infoBy; ctx.plan = plan; ctx.model = J.model; ctx.J = J; ctx.cids = ids;
     ctx.cab = {}; J.model.cables.forEach(function (c) { ctx.cab[c.id] = c; });

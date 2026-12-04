@@ -60,17 +60,47 @@ test('answered: nothing left; the A3 set; no fiber lines crossing; the BOQ and t
   assert.deepEqual(r.boq.closures.map((c) => `${c.n} x ${c.size} ${c.st}`).sort(), ['1 x 24C New', '1 x 72C Existing', '1 x 72C New']);
   assert.equal(r.boq.dnaps, 1);
   assert.deepEqual(r.boq.odfs.map((o) => `${o.name} ${o.size} ${o.st}`), ['PINEWOOD EXCHANGE 72 Existing', 'RIVERSIDE EXCHANGE 72 Existing']);
-  assert.deepEqual(r.boq.splices.map((s) => `${s.name} ${s.n}`), ['CL-0720 2'], 'the 2 fibers spliced at the tap closure; the main passes CL-0820 uncut');
+  assert.deepEqual(r.boq.splices.map((s) => `${s.name} ${s.n}`), ['CL-0720 2', 'SC-PINEWOOD-01 2'], 'the 2 fibers spliced at the tap closure (the main passes CL-0820 uncut); the dummy NAP\'s 2 pigtails, as its page counts them');
   assert.deepEqual(r.boq.terminations.map((t) => `${t.name} ${t.n}`), ['PINEWOOD EXCHANGE 2', 'SC-PINEWOOD-01 2']);
   assert.equal(r.boq.patchCords, 0);
   const mine = r.ftp.filter((x) => x.far && (/SC-PINEWOOD/.test(x.far) || x.site === 'SC-PINEWOOD-01'));
-  assert.equal(r.ftp.filter((x) => x.site === 'SC-PINEWOOD-01' && x.state === 'SPARE').length, 22, 'the dummy NAP\'s other 22 of 24: spare');
+  assert.equal(r.ftp.filter((x) => x.site === 'SC-PINEWOOD-01').length, 2, 'the dummy NAP\'s ports are its pigtails only (as used: P1-2), not its 24');
   assert.deepEqual(mine.map((x) => `${x.fdu} P${x.port} F${x.fiber} ${x.cable} -> ${x.far} ${x.state}`), [
     'DMO701_FDU_001 P13 F13 72E-0701 -> SC-PINEWOOD-01 P1 PLANNED', 'DMO701_FDU_001 P14 F14 72E-0701 -> SC-PINEWOOD-01 P2 PLANNED',
     'SCPINEWOOD01_DNAP P1 F1 TBF -> PINEWOOD EXCH. P13 PLANNED', 'SCPINEWOOD01_DNAP P2 F2 TBF -> PINEWOOD EXCH. P14 PLANNED']);
   for (const x of r.ftp) for (const k of ['port', 'fdu', 'fiber', 'cable', 'far', 'state', 'otdr', 'opm', 'date']) assert.ok(k in x, k);
   const csv = PIPE.ftpCsv(r.ftp).trim().split('\r\n');
   assert.equal(csv.length, r.ftp.length + 1); assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date');
+});
+
+/** The text on a set of sheets. */
+const words = (m, views) => SP.build(m, views || ['sld', 'detailed']).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
+
+test('a dummy NAP\'s pigtails (Beta 7.33): CAPACITY · ODF PORTS P1-Pn · SPLICES as the page counts; its ports only its pigtails; the spare ones SPARE', () => {
+  const P = proj(), E = PIPE.enc;
+  for (const [pig, used] of [[null, 2], [8, 2], [2, 2]]) {
+    const A = answered(P, pig == null ? {} : { pig: { d7pp20: pig } }), r = PIPE.recompute(P, { v: 2, A, set: { tube: 'lowest' } }, { stage: 'plan' }), n = pig == null ? used : pig;
+    const K = { A: r.A, ctx: r.ctx }, pt = r.model.points.find((p) => p.id === 'd7pp20');
+    assert.equal(E.pigN(K, 'd7pp20'), n, 'the page\'s pigtails'); assert.equal(pt.pig, n, 'the model\'s (the One PDF\'s) pigtails are the page\'s');
+    assert.equal(pt.splN, E.count(K, 'd7pp20'), 'its splices as the page counts them');
+    const T = words(r.model), lab = `CAPACITY: ${n} · ODF PORTS: P1-P${n} · SPLICES: ${E.count(K, 'd7pp20')}`;
+    assert.equal(T.filter((t) => t === lab).length, 2, `${lab}: on the single line and the detailed drawing`);
+    assert.ok(!T.some((t) => /PIGTAILS\)|P1-24|SPLICING ONLY/.test(t)), 'no 24 ports, no SPLICING ONLY');
+    assert.ok(!T.some((t) => new RegExp('^P' + (n + 1) + '\\b').test(t)), 'no port past its pigtails');
+    const sp = n > used ? SP.fmtRanges(Array.from({ length: n - used }, (_, i) => used + 1 + i), 'P') + ' SPARE' : null;
+    if (sp) assert.equal(T.filter((t) => t === sp).length, 2, `${sp}: its unused pigtails, on both drawings`); else assert.ok(!T.some((t) => /^P\d+(-\d+)? SPARE$/.test(t)), 'no spare pigtail');
+    const ftp = r.ftp.filter((x) => x.at === 'd7pp20');
+    assert.deepEqual(ftp.map((x) => x.port), Array.from({ length: n }, (_, i) => i + 1), 'the FTP: a row per pigtail');
+    assert.equal(ftp.filter((x) => x.state === 'SPARE').length, n - used, 'the FTP: the unused ones SPARE');
+    assert.equal(r.boq.terminations.find((t) => t.at === 'd7pp20').n, n, 'the BOQ: its pigtails terminated');
+    assert.equal(r.boq.splices.find((t) => t.enc === 'd7pp20').n, E.count(K, 'd7pp20'), 'the BOQ: its splices as the page counts them');
+  }
+  /* one no fiber ends on, no pigtails: a splice point, its title DUMMY NAP (Beta 7.33, the owner: "just remove splicing only") */
+  const r0 = PIPE.recompute(P, { v: 2, A: answered(P, { pig: { d7pp20: 0 } }), set: { tube: 'lowest' } }, { stage: 'plan' });
+  assert.ok(!words(r0.model).some((t) => /SPLICING ONLY/.test(t)), 'no SPLICING ONLY');
+  const m1 = clone(r0.model); m1.points.find((p) => p.id === 'd7pp20').pig = 0; m1.links = []; m1.spares = [];
+  const T1 = words(m1, ['sld']);
+  assert.ok(T1.includes('DUMMY NAP') && !T1.some((t) => /SPLICING ONLY|ODF PORTS/.test(t)), 'a dummy NAP as a closure: DUMMY NAP');
 });
 
 test('what the app keeps: v2 and a v1 upgraded give the same drawing; the page\'s own answers kept; the project given never changed', () => {

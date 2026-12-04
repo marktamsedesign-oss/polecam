@@ -9,7 +9,7 @@
    and patch cords (model.noBypass), [E20] lane labels (model.noLaneLabels), [E21] where each port goes (model.noPortDest), [E22] the compact
    detailed layout (model.noCompact), [E12] model.ctbf (model.noCtbf), [E23] the detailed drawing's words (model.noLabelWords), [E24] leaders to
    the cable ovals (model.noLeaders), [E25] POLE: / HANDHOLE: under an enclosure's title, from point.mount (model.noMount), [E26] where each
-   port and fiber ends (model.noEndOf), [E27] a dummy NAP's pigtails, DUMMY NAP · SPLICING ONLY (model.noPigtails), [E28] a long single line
+   port and fiber ends (model.noEndOf), [E27] a dummy NAP's pigtails (CAPACITY · ODF PORTS · SPLICES; one no fiber ends on: DUMMY NAP) (model.noPigtails), [E28] a long single line
    folds into rows (model.noFold), [E29] OTDR / OPM readings (model.readings) and the fiber termination plan: Splice.ftp(plan) and the 'ftp'
    sheet kind (not in the default set), [E30] ODF for FDU in the words, [E31] Splice.orient (model.noOrient), [E32] a point no cable reaches
    yet: NO CABLE YET (model.noLoose), [E33] a folded single line still too small split onto sheets (model.sldText, 1.5 mm by default;
@@ -658,7 +658,17 @@
         const asks = E.length > 0 || adj.get(p.id).some(e => e.c.status === 'existing' && physOf(e.c).some(x => x.links.length));
         sites.get(p.id).asks = asks;
         if (tbc && asks && !isTbf(p.active)) warn.push(label(p.id) + ': its live ports are not confirmed yet. Check them on site before cutting.');
-      } else sites.set(p.id, { cap, existing: false, term: T, split: W.split, termPorts: T.reduce((a, t) => a.concat(t.ports), []), working, reserved, ends: es, future: futures.filter(x => x.from === p.id || x.to === p.id).map(x => x.name) });
+      } else {
+        /* [E27] (Beta 7.33, the owner: "dummy nap was set to have 8 pigtails but details says P1-P24. It should say, CAPACITY: 8, ODF PORTS:
+           P1-P8") a dummy NAP's ports are only its pigtails, P1 to its pig (point.pig, else the highest port its connections end on); the rest of
+           its fibers are not ports (spliced, passed or left), so they leave its window here (the assignment above kept them) */
+        let Tn = T, pig = null;
+        if (p.type === 'dnap' && !m.noPigtails) {
+          pig = Math.min(cap, Math.max(+p.pig > 0 ? Math.round(+p.pig) : 0, 0, ...es.reduce((a, e) => a.concat(e.ports.filter(x => x != null)), [])));
+          Tn = T.map(t => { const k = t.ports.map((q, i) => q <= pig ? i : -1).filter(i => i >= 0); return Object.assign({}, t, { ports: k.map(i => t.ports[i]), fibers: k.map(i => t.fibers[i]) }); }).filter(t => t.ports.length);
+        }
+        sites.set(p.id, { cap, existing: false, term: Tn, split: W.split, termPorts: Tn.reduce((a, t) => a.concat(t.ports), []), working, reserved, ends: es, pig, future: futures.filter(x => x.from === p.id || x.to === p.id).map(x => x.name) });
+      }
     });
     const futEnd = new Set(); futures.forEach(x => { futEnd.add(x.from); futEnd.add(x.to); });
     pts.forEach(p => { if (!adj.get(p.id).length && !futEnd.has(p.id)) warn.push(label(p.id) + ' has no cable yet.'); });
@@ -798,8 +808,10 @@
   const mountTxt = (P, p) => !P.m.noMount && p && p.mount && String(p.mount.id || '').trim() ? mountKind(p.mount.kind) + ': ' + up(p.mount.id) : '';
   /* [E27] (demo 7, the owner: "if dummy NAP is used as a closure, please do no show these ODF details" and "Sometimes dummy NAP can be used as
      ODF and at the same time as Closure splice point ... set how many pigtail it as to act as ODF ports and then the rest is used for splicing
-     only") a dummy NAP no fiber ends on (and no pigtails given: point.pig) is a splice point, labelled as a closure; else its ODF ports are its
-     pigtails (point.pig, else the ports in use), the rest of its 24 (point.max) for splicing. model.noPigtails: as before */
+     only") a dummy NAP no fiber ends on (and no pigtails given: point.pig) is a splice point, labelled DUMMY NAP (Beta 7.33, the owner: "just
+     remove splicing only"); else its ODF ports are its pigtails (point.pig, else the ports in use), the rest of its 24 for splicing. Its label
+     (Beta 7.33, the owner: "It should say, CAPACITY: 8, ODF PORTS: P1-P8"): CAPACITY: <pigtails> · ODF PORTS: P1-P<pigtails> · SPLICES: <its
+     splices, as the page counts them: point.splN, else its pigtails>; its pigtails no connection uses: SPARE. model.noPigtails: as before */
   const dnUse = (P, p) => { if (P.m.noPigtails || !p || p.type !== 'dnap') return ''; const s = P.sites.get(p.id), tp = (s && s.termPorts) || []; return !tp.length && !(+p.pig > 0) ? 'closure' : 'odf'; };
   function siteLines(P, p) {
     const s = P.sites.get(p.id); if (!s) return [];
@@ -807,12 +819,14 @@
     if (use) {
       if (P.beyond && P.beyond.has(p.id)) return [(p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)'].concat(mt ? [mt] : [], ['NOT SPLICED']);
       const sk = spliceKind(P, p.id), stx = strTxt(P, p.id);
-      if (use === 'closure') return ['DUMMY NAP · SPLICING ONLY'].concat(mt ? [mt] : [], [sk], stx && stx !== sk ? [stx] : []);
-      const tp = s.termPorts || [], n = +p.pig > 0 ? +p.pig : Math.max(0, ...tp), mx = +p.max || 24, L = [(p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)'].concat(mt ? [mt] : []);
-      L.push('ODF PORTS: ' + (fmtRanges(seq(1, n), 'P') || 'NONE') + ' (' + n + ' PIGTAIL' + (n === 1 ? '' : 'S') + ') · SPLICES: ' + Math.max(0, mx - n));
+      if (use === 'closure') return ['DUMMY NAP'].concat(mt ? [mt] : [], [sk], stx && stx !== sk ? [stx] : []);
+      const tp = s.termPorts || [], n = s.pig != null ? s.pig : +p.pig > 0 ? Math.round(+p.pig) : Math.max(0, ...tp), L = [(p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)'].concat(mt ? [mt] : []);
+      const nS = p.splN != null && p.splN !== '' && +p.splN >= 0 ? Math.round(+p.splN) : n, used = new Set((s.ends || []).reduce((a, e) => a.concat(e.ports.filter(x => x != null)), []));
+      L.push('CAPACITY: ' + n + ' · ODF PORTS: ' + (n > 1 ? 'P1-P' + n : n ? 'P1' : 'NONE') + ' · SPLICES: ' + nS);
       if (P.m.noVacRule || tp.length < n) s.future.forEach(nm => L.push('     xx-xx' + (nm ? ' (' + nm + ')' : '')));
       if (stx) L.push(stx);
       if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED' }); });
+      const sp = seq(1, n).filter(q => !used.has(q)); if (sp.length && !s.existing) L.push(fmtRanges(sp, 'P') + ' SPARE');
       return L;
     }
     const L = [p.type === 'dnap' ? (p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)' : (p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), 'Capacity: ' + s.cap + ' Ports'];

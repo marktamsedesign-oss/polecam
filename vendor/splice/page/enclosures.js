@@ -17,15 +17,19 @@
   function limit(id) { return E.limit(K(), id); }
   /* a dummy NAP's splices: the fibers its connections end on there (each spliced to a port's pigtail), as asked or as traced, the more */
   function dnapCount(id) { return E.dnapCount(K(), id); }
-  /* (demo 7, item 48: "a dummy NAP as closure, ODF or both") its ODF ports (pigtails): A.pig[id] when given (0: splicing only), else the ports its
+  /* (demo 7, item 48: "a dummy NAP as closure, ODF or both") its ODF ports (pigtails): A.pig[id] when given (0: none), else the ports its
      connections use (a small cell's), or none (one placed on a route only). Each pigtail takes one of its 24 splices; the rest are for splicing */
   function pigOf(id) { return E.pigOf(K(), id); }
   function pigN(id) { return E.pigN(K(), id); }
+  /* (Beta 7.33) the ports of an FDU in the plan (plan.fdus): a new dummy NAP's are its pigtails only, P1 to its ODF ports (or past them where a
+     connection ends higher), as its drawings label them; any other its size */
+  function portsN(f) { if (!f) return 0; if (f.type !== 'dnap' || C.ptSt(f.id) === 'existing') return f.cap;
+    return Math.max(pigN(f.id), Math.max.apply(null, [0].concat(f.legs.reduce(function (a, l) { return a.concat(l.ports || []); }, [])))); }
   /* (the app: offered to its record too (setEnclosure pig); a record has no field for them, so they stay in the answers, A.pig, which the drawings read) */
   function setPig(id, v) { var n = v === 'auto' ? null : Math.max(0, Math.min(DNAP_MAX, Math.round(+v || 0))), was = pigOf(id), rid = C.encRec(id, 'dnap');
     var host = C.appRec(id) && C.canHost('setEnclosure') && n !== was ? [C.op('enc', rid, { pig: n }, { pig: was })] : null;
     C.change(nm(id) + ': ODF ports ' + (n == null ? 'as used' : n), function () { ST.A.pig = Object.assign({}, ST.A.pig); if (n == null) delete ST.A.pig[id]; else ST.A.pig[id] = n; },
-      { host: host, say: nm(id) + (n == null ? ': its ODF ports are the ports its connections use (' + dnapCount(id) + ')' : n ? ': ' + n + ' ODF port' + (n > 1 ? 's' : '') + ' (pigtails) P1-' + n + ', ' + (DNAP_MAX - n) + ' for splicing' : ': no ODF ports: splicing only (as a hybrid closure)') }); }
+      { host: host, say: nm(id) + (n == null ? ': its ODF ports are the ports its connections use (' + dnapCount(id) + ')' : n ? ': ' + n + ' ODF port' + (n > 1 ? 's' : '') + ' (pigtails) P1-' + n + ', ' + (DNAP_MAX - n) + ' for splicing' : ': no ODF ports (it splices, as a hybrid closure)') }); }
   /* (demo 4: a dummy NAP splices like a closure: its splices between cables count too) */
   function count(id) { return E.count(K(), id); }
   function countTxt(id) { var m = limit(id); return count(id) + ' of ' + (m || '?') + ' splices'; }
@@ -38,11 +42,11 @@
     var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, W = 360, H = 190, o = ['<svg id="dnFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The dummy NAP seen from below: its pair port and 2 extra ports">'];
     /* the box seen from below (the owner's photo): its drop ports at the left, the 2 extra round holes, the oval pair port at the right */
     o.push('<rect x="20" y="34" width="320" height="118" rx="14" class="fbase"/><rect x="30" y="44" width="300" height="98" rx="9" class="fring"/>');
-    /* (demo 7, item 48) its 24: the first n are its ODF ports (pigtails, lit), the rest splicing only */
+    /* (demo 7, item 48) its 24: the first n are its ODF ports (pigtails, lit), the rest for splicing */
     /* as set (A.pig), else as used; fibers ending beyond them in red (the conflict, said in Limits) */
     var g0 = pigOf(id), tu0 = dnapCount(id), pg = g0 == null ? tu0 : g0, ov = g0 != null && tu0 > g0 ? tu0 - g0 : 0;
-    for (var r = 0; r < 4; r++) for (var q = 0; q < 6; q++) { var k0 = r * 6 + q + 1, bad0 = k0 > pg && k0 <= pg + ov; o.push('<circle cx="' + (44 + q * 14) + '" cy="' + (60 + r * 15) + '" r="5" class="fdrop' + (k0 <= pg ? ' on' : bad0 ? ' over' : '') + '"><title>' + (k0 <= pg ? 'P' + k0 + ': an ODF port (pigtail)' : bad0 ? 'A fiber ends here with no ODF port' : 'splicing only') + '</title></circle>'); }
-    o.push('<text x="79" y="' + (ov ? 126 : 132) + '" class="flab3" text-anchor="middle">' + (pg ? 'ODF ports P1-' + pg + ' (' + pg + ' pigtail' + (pg > 1 ? 's' : '') + ')' : 'no ODF ports: splicing only') + '</text>' + (ov ? '<text x="79" y="137" class="flab3 bad" text-anchor="middle">' + ov + ' more fiber' + (ov > 1 ? 's' : '') + ' end here</text>' : ''));
+    for (var r = 0; r < 4; r++) for (var q = 0; q < 6; q++) { var k0 = r * 6 + q + 1, bad0 = k0 > pg && k0 <= pg + ov; o.push('<circle cx="' + (44 + q * 14) + '" cy="' + (60 + r * 15) + '" r="5" class="fdrop' + (k0 <= pg ? ' on' : bad0 ? ' over' : '') + '"><title>' + (k0 <= pg ? 'P' + k0 + ': an ODF port (pigtail)' : bad0 ? 'A fiber ends here with no ODF port' : 'for splicing') + '</title></circle>'); }
+    o.push('<text x="79" y="' + (ov ? 126 : 132) + '" class="flab3" text-anchor="middle">' + (pg ? 'ODF ports P1-' + pg + ' (' + pg + ' pigtail' + (pg > 1 ? 's' : '') + ')' : 'no ODF ports') + '</text>' + (ov ? '<text x="79" y="137" class="flab3 bad" text-anchor="middle">' + ov + ' more fiber' + (ov > 1 ? 's' : '') + ' end here</text>' : ''));
     var ox = 262, oy = 92; o.push('<ellipse cx="' + ox + '" cy="' + oy + '" rx="44" ry="24" class="foval"/>');
     var mn = P2.main.slice(); if (mn.length === 2 && ((window.UIspl.orient(id).by[mn[1].key]) || {}).role === 'A') mn.reverse(); /* (demo 7, item 37) A in, on the left */
     [[-20, mn[0]], [20, mn[1]]].forEach(function (h, i) { o.push(h[1] ? port(h[1], ox + h[0], oy, 13, i ? 'out' : 'in') : '<g class="fport free" data-cx="dnfree" data-v="main" role="button" aria-label="The pair port\'s free hole"><circle cx="' + (ox + h[0]) + '" cy="' + oy + '" r="13"/><text x="' + (ox + h[0]) + '" y="' + (oy + 4) + '">+</text></g>'); });
@@ -70,15 +74,17 @@
     h += pigHtml(id);
     return h;
   }
-  /* (demo 7, item 48) "ODF ports (pigtails): n of 24": n ports are ODF ports, the rest splicing only */
+  /* (demo 7, item 48) "ODF ports (pigtails): n of 24": n ports are ODF ports, the rest for splicing; its label on the drawings (Beta 7.33):
+     CAPACITY: n · ODF PORTS: P1-Pn · SPLICES: its count (pigtails and joins) */
   function pigHtml(id) {
     var g = pigOf(id), tu = dnapCount(id), pg = pigN(id), j = (Jn().C(id) || { joins: [] }).joins.length, bad = g != null && tu > g;
-    var chips = [['auto', 'As used (' + tu + ')']].concat([0, 2, 4, 6, 8, 12, 16, 24].map(function (v) { return [String(v), v ? String(v) : '0 · splicing only']; }));
+    var pd = Math.max(pg, portsN((K().ctx.plan.fdus || []).filter(function (x) { return x.id === id; })[0])); /* (as its drawings label it) */
+    var chips = [['auto', 'As used (' + tu + ')']].concat([0, 2, 4, 6, 8, 12, 16, 24].map(function (v) { return [String(v), v ? String(v) : '0 · none']; }));
     var body = '<div class="chips ddrow" data-dd="ODF ports (pigtails)">' + chips.map(function (c) { var on = c[0] === 'auto' ? g == null : g === +c[0]; return '<button type="button" class="chip sm" data-xf="pig" data-v="' + c[0] + '" aria-pressed="' + on + '"' + (c[0] !== 'auto' && +c[0] < tu ? ' title="Fewer than the ' + tu + ' fibers ending here"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') +
       '<span class="nother"><input type="number" id="pigN" min="0" max="' + DNAP_MAX + '" value="' + pg + '" aria-label="ODF ports (pigtails)"><button type="button" class="btn sm" data-xf="pign" data-ok title="OK (Enter)">OK</button></span></div>' +
-      '<div class="msg ' + (bad ? 'bad' : 'info') + '"><small>' + (pg ? 'ODF PORTS: P1-' + pg + ' (' + pg + ' PIGTAILS) · SPLICES: ' + (DNAP_MAX - pg) : 'No ODF ports: it splices only, like a hybrid closure (its title on the drawings: DUMMY NAP · SPLICING ONLY)') +
+      '<div class="msg ' + (bad ? 'bad' : 'info') + '"><small>' + (pg ? 'On the drawings: CAPACITY: ' + pd + ' · ODF PORTS: ' + (pd > 1 ? 'P1-P' + pd : 'P1') + ' · SPLICES: ' + (pg + j) : 'No ODF ports: it splices, as a hybrid closure (its title on the drawings: DUMMY NAP)') +
       '. ' + pg + ' pigtail' + (pg === 1 ? '' : 's') + ' + ' + j + ' splice' + (j === 1 ? '' : 's') + ' = ' + (pg + j) + ' of ' + DNAP_MAX + '.' + (bad ? ' <b>' + tu + ' fibers end on its ports: more than its ' + g + '.</b>' : '') + '</small></div>';
-    return C.fold('d.pig', 'ODF ports (pigtails)', (pg ? pg : 0) + ' of ' + DNAP_MAX + (g == null ? ' · as used' : '') + (pg ? '' : ' · splicing only'), body, bad, { side: C.info('A dummy NAP can be a closure, an ODF, or both: its first n ports are ODF ports (pigtails, each spliced to a fiber), the rest of its 24 are for splicing. A small cell\'s dummy NAP: the ports in use by default; one placed on a route only: 0 (splicing only).', 'About its ODF ports') });
+    return C.fold('d.pig', 'ODF ports (pigtails)', (pg ? pg : 0) + ' of ' + DNAP_MAX + (g == null ? ' · as used' : ''), body, bad, { side: C.info('A dummy NAP can be a closure, an ODF, or both: its first n ports are ODF ports (pigtails, each spliced to a fiber), the rest of its 24 are for splicing. A small cell\'s dummy NAP: the ports in use by default; one placed on a route only: 0. Unused ODF ports read SPARE on the drawings and the FTP.', 'About its ODF ports') });
   }
 
   /* ---------- a closure's size: its row on its panel (Change size), the count on its face ---------- */
@@ -629,6 +635,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

@@ -90,7 +90,7 @@
     if (i.enc && (i.kind === 'sym' || i.kind === 'lbl' || i.kind === 'tag')) {
       if (window.UIbyp && window.UIbyp.isByp(i.enc)) { var nb = window.UIenc.count(i.enc); bits.push(nb + ' patch cord' + (nb === 1 ? '' : 's')); sh.push(nb + ' cord' + (nb === 1 ? '' : 's')); } /* (demo 6, item 25) */
       else if (t === 'closure' || t === 'dnap') { var cn = window.UIenc.count(i.enc), lm = window.UIenc.limit(i.enc); bits.push(C.ptSt(i.enc) === 'existing' ? 'existing' : 'proposed'); if (t === 'dnap') bits.push('dummy NAP'); bits.push(window.UIenc.countTxt(i.enc)); sh.push(cn + '/' + (lm || '?')); }
-      else { bits.push(C.encKind(i.enc)); var f = (ST.ctx.plan.fdus || []).filter(function (x) { return x.id === i.enc; })[0]; if (f && f.cap) { var used = f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); bits.push(used + ' of ' + f.cap + ' ports'); sh.push(used + '/' + f.cap + ' P'); } }
+      else { bits.push(C.encKind(i.enc)); var f = (ST.ctx.plan.fdus || []).filter(function (x) { return x.id === i.enc; })[0]; var fc = f ? window.UIenc.portsN(f) : 0; if (fc) { var used = f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); bits.push(used + ' of ' + fc + ' ports'); sh.push(used + '/' + fc + ' P'); } }
       if (i.kind !== 'sym') bits.push(i.sub);
     } else if (i.cab && (i.kind === 'cab' || i.kind === 'clbl' || i.kind === 'len')) { bits.push(C.shortCab(i.cab)); if (i.kind !== 'cab') bits.push(i.sub); sh.push((C.cabOf(i.cab) || {}).size ? C.cabOf(i.cab).size + 'C' : ''); }
     else bits.push(i.sub);

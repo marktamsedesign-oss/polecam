@@ -157,7 +157,7 @@
   function encRow(id) {
     var t = C.ptType(id), sum = '';
     if (t === 'closure') { var S = Jn().C(id); sum = S.ends.length + ' cable ends · ' + window.UIenc.countTxt(id) + (S.express.length ? ' · ' + S.express.length + ' express' : '') + (S.user ? ' · changed by you' : ''); }
-    else { var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0]; sum = (t === 'dnap' ? window.UIenc.countTxt(id) + ' · ' : '') + (f ? f.cap + ' ports' + (f.legs.length ? ' · ' + f.legs.map(function (l) { return 'P' + fr(l.ports); }).join(', ') : '') : ''); }
+    else { var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0]; sum = (t === 'dnap' ? window.UIenc.countTxt(id) + ' · ' : '') + (f ? window.UIenc.portsN(f) + ' ports' + (f.legs.length ? ' · ' + f.legs.map(function (l) { return 'P' + fr(l.ports); }).join(', ') : '') : ''); }
     return '<button type="button" class="item" data-go="' + (t === 'closure' ? 'enc:' : 'fdu:') + esc(id) + '"><span class="ic" style="background:' + (C.ptSt(id) === 'existing' ? 'var(--exist-bg)' : 'var(--new-bg)') + ';color:' + (C.ptSt(id) === 'existing' ? 'var(--exist)' : 'var(--new)') + '">' + (t === 'closure' ? '⬠' : t === 'dnap' ? 'N' : '▤') + '</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id) + (sum ? ' · ' + sum : '')) + '</small></span><span class="go">›</span></button>';
   }
   function cablesHtml(big, list) {
@@ -281,8 +281,8 @@
       var jat = cn.joins.filter(function (j) { return j.at === at; }).length ? at : (cn.joins[a1 ? 0 : cn.joins.length - 1] || {}).at;
       return '<div class="item" style="cursor:default;--lc:' + cn.color + '"><span class="legdot"></span><span class="tx"><b class="mono">P' + esc(fr(ports || [])) + ' ← F' + esc(fr(p.list)) + '</b><small>' + esc(cn.label + ' → ' + nm(a1 ? cn.end : cn.start) + ' · ' + C.shortCab(p.k)) + '</small></span>' + (jat ? '<button type="button" class="btn sm" data-go="enc:' + esc(jat) + '" title="Its ports follow its fibers: change the splice there">At ' + esc(nm(jat)) + ' ›</button>' : '') + '</div>'; }).join('') : '<div class="msg info">No connection ends here.</div>') + '<p class="lead"><small>Its ports follow the splices.</small></p>', false);
     var asksLive = f && (ex || c.qs.some(function (q) { return q.key === 'live:' + id; }));
-    /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: splicing only */
-    var pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null, fcap = !f ? 0 : dnN < 0 ? f.cap : pgv != null ? Math.max(pgv, Math.max.apply(null, [0].concat(f.legs.reduce(function (a, l) { return a.concat(l.ports || []); }, [])))) : dnN > 0 ? f.cap : 0;
+    /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: no ports */
+    var pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null, fcap = !f ? 0 : dnN < 0 || pgv != null || dnN > 0 ? window.UIenc.portsN(f) : 0; /* (Beta 7.33: its pigtails, as drawn) */
     if (f && fcap) {
       var v = asksLive ? liveOf(id) : '', on = v === '?' || !v ? [] : SP.parseRanges(v), legP = {}, fpt = 12;
       f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) l.ports.forEach(function (pp) { legP[pp] = L; }); });
