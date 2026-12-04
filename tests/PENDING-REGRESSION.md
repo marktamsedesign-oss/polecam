@@ -4,6 +4,21 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.34 / 2.45.36 (on beta 7.33; main not changed)
+
+The owner's feedback on Beta 7.33 (four photos and the answers to six questions), then: "push to beta after all passed". Beta only.
+
+- **The splicing page (`vendor/splice/`):**
+  - the moving dash of a connection shown in View, sized in the sheet's units for the zoom (`page/stage.js`, `page/splice.css`);
+  - **Add** on the toolbar: a palette of icon tiles as the CEF editor's (Closure, Dummy NAP, ODF, Homing ODF, Cable, Bypass, Text), the hint in the banner once picked, with ✕ (`page/main.js`, `page/splice.css`, `splice.html`);
+  - a new dummy NAP's ports are its pigtails: CAPACITY · ODF PORTS P1-Pn · SPLICES as the page counts them, the unused ones SPARE, the title DUMMY NAP (`splice.js`, `pipe.js`, `page/enclosures.js`, `page/panel.js`, `page/core.js`, `page/toolbar.js`).
+- **The BOQ's splicing group changes for a new dummy NAP:** its terminations are its pigtails (the spare ones too) and its splices its pigtails plus its joins. An existing dummy NAP is counted as before.
+- **Tests:** `splice-page.spec` (the Add palette on a phone, the dash, the dummy NAP's label) and `splice-pipe.test` (the pigtails, SPARE, the BOQ).
+
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 460 tests, 459 pass, 1 skip (the private company template, as before), 0 fail. Also a made-up project on the app's Davao sample (kept outside the repository), loaded as a user does (Open shared projects → Open it → Drawing → Splicing details), the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a computer (1366 × 768); 3 sheets (Single line, A-01, B-01), the same in the One PDF.
+
+Still to run: the full regression. Not checked here: Safari / WebKit. Known: on a phone the panel pulled up to full covers the toolbar, as before.
+
 ## Beta 7.33 / 2.45.35 (on beta 7.32; main not changed)
 
 The owner, after splicing demo 7: "now text the changes and push to beta for the in app testing". Beta only.
