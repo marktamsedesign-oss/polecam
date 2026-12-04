@@ -73,14 +73,22 @@ test('a highlight on every item with texts: a SOLID just behind its first text o
     assert.deepEqual(diffItems(r0.text, r0.report, r1.text, r1.report), [...want.keys()].sort(), `${sn}: only the items highlighted change`);
     for (const m0 of M0) { const m1 = by(M1, m0.id); assert.deepEqual(m1.box, m0.box, `${sn}: ${m0.id}'s box as without`); assert.equal(!!m1.hidden, !!m0.hidden); }
     for (const [id, c] of want) {
-      const m = by(M1, id), m0 = by(M0, id); assert.ok(m.hl && m.hl.c === c && m.hl.h, `${sn}: ${id}: reported ${JSON.stringify(m.hl)}`); assert.deepEqual(m.handles, [...m0.handles, m.hl.h], `${sn}: ${id}: its fill one of its own`);
+      const m = by(M1, id), m0 = by(M0, id); assert.ok(m.hl && m.hl.c === c && m.hl.h, `${sn}: ${id}: reported ${JSON.stringify(m.hl)}`);
+      const E0 = ents(r0.text), att0 = E0.filter((e) => m0.handles.includes(e.h) && e.type === 'ATTRIB' && !(+g1(e, 70) & 1)), cps = m.handles.filter((h) => !m0.handles.includes(h) && h !== m.hl.h);
+      assert.deepEqual(m.handles, [...m0.handles, ...cps, m.hl.h], `${sn}: ${id}: its fill one of its own (and its attributes' copies)`); assert.equal(cps.length, att0.length, `${sn}: ${id}: a copy of each of its attributes`);
       const k = ix.get(m.hl.h), s = E[k]; assert.equal(s.type, 'SOLID', `${sn}: ${id}: a SOLID`); assert.equal(+g1(s, 420), parseInt(c.slice(1), 16), `${sn}: ${id}: its colour`);
       const aci = +g1(s, 62); assert.ok(aci >= 1 && aci <= 255, `${sn}: ${id}: and AutoCAD's nearest (${aci})`);
-      // just behind its first text (a block's attribute: its block), on that text's layer
-      const own = new Set(m0.handles), first = E.findIndex((e) => own.has(e.h) && (e.type === 'TEXT' || e.type === 'MTEXT' || e.type === 'ATTRIB')), fe = E[first];
-      let at = first; if (fe.type === 'ATTRIB') { while (at > 0 && E[at].type !== 'INSERT') at--; }
-      assert.equal(k, at - 1, `${sn}: ${id}: just before its first text (${E[k + 1].type}), its block's for an attribute`);
-      assert.equal(s.layer, fe.layer, `${sn}: ${id}: on its text's layer`);
+      // ((beta 7.32, highlight order) an attribute drawn as a TEXT of its own (the attribute kept, invisible), just as the attribute was drawn
+      for (const a of att0) { const a1 = E.find((e) => e.h === a.h), cp = E.find((e) => cps.includes(e.h) && g1(e, 1) === g1(a, 1) && g1(e, 10) === g1(a, 10) && g1(e, 20) === g1(a, 20));
+        assert.ok(+g1(a1, 70) & 1, `${sn}: ${id}: its attribute ${g1(a, 2)} kept, invisible`); assert.ok(cp && cp.type === 'TEXT', `${sn}: ${id}: ${g1(a, 2)} drawn as a TEXT`);
+        for (const q of [40, 7, 50, 41, 72, 11, 21]) assert.equal(g1(cp, q), g1(a, q), `${sn}: ${id}: ${g1(a, 2)}'s copy: its ${q}`); assert.equal(g1(cp, 73), g1(a, 74), `${sn}: ${id}: its vertical alignment`); }
+      // ((beta 7.32) just under its texts (they come after it; between: its own, or what is highlighted over the same element), on its first text's layer, over its block
+      const mine = new Set(m.handles), TX = E.map((e, q) => [e, q]).filter(([e]) => mine.has(e.h) && (e.type === 'TEXT' || e.type === 'MTEXT')).map(([, q]) => q), t0 = Math.min(...TX);
+      const fam = new Set(M1.filter((x) => m.hl.over && x.hl && x.hl.over === m.hl.over).flatMap((x) => x.handles)); assert.ok(TX.length && t0 > k, `${sn}: ${id}: its texts after its fill`);
+      for (let q = k + 1; q < t0; q++) assert.ok(mine.has(E[q].h) || fam.has(E[q].h), `${sn}: ${id}: nothing else between its fill and its texts (${E[q].type} ${E[q].h})`);
+      assert.equal(s.layer, E[t0].layer, `${sn}: ${id}: on its text's layer`);
+      if (m.hl.over) { const X = by(M1, m.hl.over), xs = X.handles.map((h) => ix.get(h)).filter((q) => q != null); assert.ok(k > Math.max(...xs), `${sn}: ${id}: over ${m.hl.over}, its block`); }
+      if (att0.length) { const ins = E.findIndex((e) => e.h === g1(att0[0], 330)); let end = ins; while (E[end + 1] && (E[end + 1].type === 'ATTRIB' || E[end + 1].type === 'SEQEND')) end++; assert.ok(k > end, `${sn}: ${id}: over its block (after its INSERT, its attributes and end)`); }
     }
     // the box: round its texts as drawn (the display list's), a margin of its own all round; turned with them
     let worst = Infinity; const L = PDF.planList(r1.text, r1.report), byOwn = new Map(); for (let k = 0; k < L.items.length / 4; k++) (byOwn.get(L.own[k]) || byOwn.set(L.own[k], []).get(L.own[k])).push(k);
@@ -98,6 +106,73 @@ test('a highlight on every item with texts: a SOLID just behind its first text o
     }
     console.log(`  ${sn}: ${want.size} items highlighted; their texts at least ${worst.toFixed(3)} m inside their fills`);
   }
+});
+
+/* (beta 7.32, highlight order) The owner (4 Dec, 7.31): "text highlight covers the text it highlighted. Scenario: i just highlighted the site details, bringing in to
+   front, the text was put to front but the highlight covers the text and only the site name. if i do click the tower block and sent it to back, the same problem
+   occurs." A tower site's name is an attribute of its block; its lat / long a part of it (report par). */
+/** the display list in its order: each drawn thing's item, kind, fill flag and text */
+const seqOf = (L, M) => { const out = []; for (let k = 0; k < L.items.length / 4; k++) { const kind = L.items[4 * k], ow = L.own[k]; out.push({ id: ow >= 0 && M[ow] ? M[ow].id : '-', kind, et: L.et ? L.et[k] : 0, s: kind === 3 ? L.texts[L.items[4 * k + 1]].s : '' }); } return out; };
+const seqKey = (q) => `${q.id}|${q.kind}|${q.et}|${q.s}`;
+/** item id's fill just under its texts in a plan (its texts after its fill; between them only its own entities or those highlighted over the same element) */
+function underIts(E, M, id, tag) {
+  const m = by(M, id), ix = new Map(E.map((e, q) => [e.h, q])), k = ix.get(m.hl.h), mine = new Set(m.handles), fam = new Set(M.filter((x) => m.hl.over && x.hl && x.hl.over === m.hl.over).flatMap((x) => x.handles));
+  const TX = E.map((e, q) => [e, q]).filter(([e]) => mine.has(e.h) && (e.type === 'TEXT' || e.type === 'MTEXT')).map(([, q]) => q);
+  assert.ok(TX.length && Math.min(...TX) > k, `${tag}: ${id}: its texts after its fill`);
+  for (let q = k + 1; q < Math.max(...TX); q++) assert.ok(mine.has(E[q].h) || fam.has(E[q].h), `${tag}: ${id}: nothing else between its fill and its texts (${E[q].type} ${E[q].h})`);
+  return { k, TX };
+}
+
+test('the owner\'s scenario (beta 7.32): a tower site\'s name (its block\'s attribute) and lat / long highlighted, To front, the tower To back and To front: their texts over the fills, the tower\'s lines under them, in the DXF, the display list, the PDF and Automatic Off', async () => {
+  const ST = { 'sitelbl:t1': { hl: '#FFFFFF' }, 'll:t1': { hl: '#FFFFFF' } }, F = (id, op) => ({ id, op }), D = [F('sitelbl:t1', 'front'), F('ll:t1', 'front')];
+  const SC = { highlighted: [], 'the details To front': D, 'the details To front, the other way round': [F('ll:t1', 'front'), F('sitelbl:t1', 'front')], 'the details To front, then the tower To back': [...D, F('site:t1', 'back')],
+    'the details To front, the tower To back, then To front': [...D, F('site:t1', 'back'), F('site:t1', 'front')], 'the tower To back': [F('site:t1', 'back')], 'the tower To front': [F('site:t1', 'front')],
+    'the tower Forward': [F('site:t1', 'forward')], 'the tower Backward': [F('site:t1', 'backward')], 'the name Forward': [F('sitelbl:t1', 'forward')], 'the name To back (asked: under the tower)': [F('sitelbl:t1', 'back')], 'the lat / long Backward (asked)': [F('ll:t1', 'backward')] };
+  for (const [sn, S, v] of [['blocks', SEED_BL, {}], ['kit, Tidy', SEED_KIT, { labels: 'tidy' }]]) {
+    const j0 = () => { const j = job({ ...v, style: JSON.parse(JSON.stringify(ST)) }); j.pts[0].siteKind = 'Tower'; return j; }, lock = T.build(S, j0()).report.lock;
+    const B0 = T.build(S, { ...j0(), lock, prevEd: true }), pl0 = PDF.planList(B0.text, B0.report), M0 = B0.report.movable, sheets = B0.report.grid.sheets.map((x) => x.box);
+    assert.equal(by(M0, 'sitelbl:t1').hl.over, 'site:t1', `${sn}: the name drawn over its tower`); assert.equal(by(M0, 'll:t1').hl.over, 'site:t1', `${sn}: the lat / long too`);
+    for (const [nm, order] of Object.entries(SC)) {
+      const tag = `${sn}, ${nm}`, r = T.build(S, { ...j0(), lock, prevEd: true, order }), M = r.report.movable, E = ents(r.text), ix = new Map(E.map((e, q) => [e.h, q]));
+      const asked = /asked/.test(nm), sl = underIts(E, M, 'sitelbl:t1', tag), lt = underIts(E, M, 'll:t1', tag);
+      // the DXF: the name a TEXT (its attribute kept, invisible); the fills before the texts of both; the tower's block (INSERT, attributes, end) under the fills
+      const att = E.filter((e) => e.type === 'ATTRIB' && g1(e, 2) === 'BTS_NAME'); assert.equal(att.length, 1, `${tag}: one name attribute`); assert.ok(+g1(att[0], 70) & 1, `${tag}: kept, invisible`);
+      assert.equal(E.filter((e) => e.type === 'TEXT' && g1(e, 1) === 'DEMOSITE MIN9001').length, 1, `${tag}: the name drawn once, a TEXT`);
+      if (!asked) { assert.ok(Math.max(sl.k, lt.k) < Math.min(...sl.TX, ...lt.TX), `${tag}: both fills under both texts`);
+        const ins = E.findIndex((e) => e.type === 'INSERT' && e.h === g1(att[0], 330)); let end = ins; while (E[end + 1] && (E[end + 1].type === 'ATTRIB' || E[end + 1].type === 'SEQEND')) end++;
+        assert.ok(end < Math.min(sl.k, lt.k), `${tag}: the tower's lines (its INSERT ${ins}…${end}) under the fills (${sl.k}, ${lt.k})`); }
+      // the display list (the Drawing): the same order; the name once
+      const L = PDF.planList(r.text, r.report), Q = seqOf(L, M), at = (id, f) => Q.map((q, k) => [q, k]).filter(([q]) => q.id === id && f(q)).map(([, k]) => k);
+      const fS = at('sitelbl:t1', (q) => q.et === 2), fL = at('ll:t1', (q) => q.et === 2), tS = at('sitelbl:t1', (q) => q.kind === 3), tL = at('ll:t1', (q) => q.kind === 3), tw = at('site:t1', () => true);
+      assert.equal(fS.length, 1); assert.equal(fL.length, 1); assert.ok(Math.min(...tS) > fS[0] && Math.min(...tL) > fL[0], `${tag}: the list: each text over its fill`);
+      assert.equal(Q.filter((q) => q.kind === 3 && q.s === 'DEMOSITE MIN9001').length, 1, `${tag}: the list: the name drawn once`);
+      if (!asked) { assert.ok(Math.max(fS[0], fL[0]) < Math.min(...tS, ...tL), `${tag}: the list: both fills under both texts`); assert.ok(Math.max(...tw) < Math.min(fS[0], fL[0]), `${tag}: the list: the tower under the fills`); }
+      // Automatic Off: the draw order steps on the plan shown (dxfpdf.js planEdit) give the plan's own list
+      if (order.length) { const ixM = new Map(M0.map((x, i) => [x.id, i])), res = PDF.planEdit(pl0, M0, { items: [], order: order.map((o) => ({ i: ixM.get(o.id), op: o.op })) }, { sheets });
+        assert.ok(!res.why, `${tag}: drawn at once (${res.why})`); assert.deepEqual(seqOf(res.L, M0).map(seqKey), Q.map(seqKey), `${tag}: Automatic Off: the plan's order`); }
+      // the PDF: the name on each sheet it is on (an attribute is written on every page, even off it; its copy, a TEXT, only where it is), each after a white fill on its page
+      if (nm === 'the details To front' || nm === 'the tower To back') { const pdfOf = async (st) => { const j = j0(); if (!st) delete j.style; return Buffer.from(await PDF.toPdf(T.build(S, { ...j, order }).text, { images: {} })).toString('latin1'); };
+        const pdf = await pdfOf(true), x0 = await pdfOf(false), at0 = [], at1 = []; for (const [x, A] of [[x0, at0], [pdf, at1]]) { let n = -1; while ((n = x.indexOf('(DEMOSITE MIN9001)', n + 1)) >= 0) A.push(n); }
+        const onPg = (x, n) => { const q = /([-\d.]+) ([-\d.]+) Tm \(DEMOSITE/.exec(x.slice(n - 40, n + 12)); return q && +q[1] >= 0 && +q[2] >= 0; };
+        assert.ok(at1.length >= 1 && at1.filter((n) => onPg(pdf, n)).length === at1.length && at1.length === at0.filter((n) => onPg(x0, n)).length, `${tag}: the PDF: the name where it was (${at1.length}, ${at0.length})`);
+        for (const n of at1) assert.ok(pdf.lastIndexOf('1 1 1 rg', n) > pdf.lastIndexOf('stream', n), `${tag}: the PDF: the name after a white fill on its page`); }
+    }
+  }
+});
+
+test('every kind of text highlighted (beta 7.32): To front, Forward, Backward, To back move its fill with its texts (just under them); Automatic Off draws each as the plan', () => {
+  const stat = { n: 0 };
+  for (const [sn, S, v] of [['blocks', SEED_BL, {}], ['kit, Tidy', SEED_KIT, { labels: 'tidy' }]]) {
+    const jb = job(v); jb.pts[0].siteKind = 'Tower'; const M00 = T.build(S, jb).report.movable, { style, notes, want } = allLit(M00, jb);
+    const j0 = () => { const j = job({ ...v, style: JSON.parse(JSON.stringify(style)), notes: JSON.parse(JSON.stringify(notes)) }); j.pts[0].siteKind = 'Tower'; return j; }, lock = T.build(S, j0()).report.lock;
+    const B0 = T.build(S, { ...j0(), lock, prevEd: true }), pl0 = PDF.planList(B0.text, B0.report), M0 = B0.report.movable, sheets = B0.report.grid.sheets.map((x) => x.box), ixM = new Map(M0.map((x, i) => [x.id, i])), seen = new Set();
+    for (const id of want.keys()) { const kd = by(M0, id).kind; if (seen.has(kd) && !/t1$/.test(id)) continue; seen.add(kd);
+      for (const op of ['front', 'forward', 'backward', 'back']) { const tag = `${sn}: ${id} ${op}`, order = [{ id, op }], r = T.build(S, { ...j0(), lock, prevEd: true, order }), M = r.report.movable, E = ents(r.text);
+        for (const x of M) if (x.hl) underIts(E, M, x.id, tag);
+        const res = PDF.planEdit(pl0, M0, { items: [], order: [{ i: ixM.get(id), op }] }, { sheets }); assert.ok(!res.why, `${tag}: drawn at once (${res.why})`);
+        assert.deepEqual(seqOf(res.L, M0).map(seqKey), seqOf(PDF.planList(r.text, r.report), M).map(seqKey), `${tag}: Automatic Off: the plan's order`); stat.n++; } }
+  }
+  console.log(`  ${stat.n} draw-order steps on highlighted items: each fill just under its texts, each drawn at once as the plan`);
 });
 
 test('byte for byte: a plan without a highlight is beta 7.29\'s (its SHA-256 as 7.29 made it); none, \'\' over a kind\'s, a colour not #RRGGBB, one on an item without texts, one left off the plan', () => {
@@ -133,7 +208,7 @@ test('Automatic Off (planEdit): a highlight added, recoloured, taken off, and a 
   const nr = (a, b) => Math.abs(a - b) <= 0.011, same = (x, y) => { if (x.kind !== y.kind) return false; if (x.kind <= 2) return JSON.stringify(x.st) === JSON.stringify(y.st) && x.et === y.et && x.subs.length === y.subs.length && x.subs.every((s, i) => s.cl === y.subs[i].cl && s.pts.length === y.subs[i].pts.length && s.pts.every((q, j) => nr(q[0], y.subs[i].pts[j][0]) && nr(q[1], y.subs[i].pts[j][1])));
     return x.s === y.s && (x.kind === 4 || (x.f === y.f && x.c === y.c)) && x.m.every((v, i) => Math.abs(v - y.m[i]) <= (i < 4 ? 2e-3 : 0.011)); };
   const stat = { exact: 0, why: {} }, S = SEED_BL;
-  for (const pre of [{}, { 'lbl:s3': { hl: '#FFFF00' }, 'span:s3|s4': { hl: '#C8F7C5' }, 'num:s5': { hl: '#FFFFFF' } }]) {
+  for (const pre of [{}, { 'lbl:s3': { hl: '#FFFF00' }, 'span:s3|s4': { hl: '#C8F7C5' }, 'num:s5': { hl: '#FFFFFF' } }, { 'sitelbl:t1': { hl: '#FFFFFF' }, 'll:t1': { hl: '#FFFF00' } }]) { // ((beta 7.32) and a site's name and lat / long, drawn over its block
     const j0 = () => ({ ...job(), ...(Object.keys(pre).length ? { style: JSON.parse(JSON.stringify(pre)) } : {}) }), lock = T.build(S, j0()).report.lock;
     const R0 = T.build(S, { ...j0(), lock, prevEd: true }), M = R0.report.movable, pl = PDF.planList(R0.text, R0.report), sheets = R0.report.grid.sheets.map((x) => x.box), seen = new Set();
     for (const [m, i] of M.map((m, i) => [m, i]).filter(([m]) => m.can && m.can.hl && !m.hidden)) { const kk = `${m.kind}|${!!pre[m.id]}`; if (seen.has(kk) && !pre[m.id]) continue; seen.add(kk); // (each kind once, each one lit before)
