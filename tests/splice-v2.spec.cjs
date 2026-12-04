@@ -83,7 +83,7 @@ async function open(o) {
   const net = { pipe: 0 };
   await ctx.route('**/*', async (r) => {
     const u = r.request().url(); if (!u.startsWith(base)) return r.abort();
-    if (/\/vendor\/splice\/pipe\.js(\?|$)/.test(u)) { net.pipe++; return o.pipe ? r.fulfill({ status: 200, contentType: 'application/javascript', body: PIPE(o.pipe === 'fail') }) : r.fulfill({ status: 404, body: '' }); }
+    if (/\/vendor\/splice\/pipe\.js(\?|$)/.test(u)) { if (!r.request().frame().parentFrame()) net.pipe++; /* (the app's window: the page loads its own) */ return o.pipe ? r.fulfill({ status: 200, contentType: 'application/javascript', body: PIPE(o.pipe === 'fail') }) : r.fulfill({ status: 404, body: '' }); }
     return r.continue();
   });
   const page = await ctx.newPage(), errors = [];
