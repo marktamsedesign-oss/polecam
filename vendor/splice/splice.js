@@ -1,4 +1,19 @@
-/* G-eSAA · Splicing details (demo engine).
+/* G-eSAA · Splicing details: the engine (beta 7.33). Ported from the splicing demos (demo 7, approved); the [E…] marks in the code say which
+   change each part is, and each has a model flag that turns it off (as before):
+   [E1] part tags on the detailed drawing (fib:, spl:, port:), [E2] model.edits: the Drawing's edits (move, size, turn, colour, highlight, hide,
+   text, draw order) on the single line diagram and the detailed drawing before they are placed on sheets, [E3] build(...).place, [E4]
+   Splice.partOf / applyEdits / partBoxes for the page, [E5] model.spares, [E6] terminated fibers in the ODF / dummy NAP box, F / P on the single
+   line (model.noTerm), [E7] each cable's fiber order on the detailed drawing (model.noLanes), [E8] a fiber that goes on in the same fiber of the
+   same cable is no splice (model.noThru), [E10]-[E15] dummy NAP splicing, colours, TBF, text boxes, [E16] model.straight (model.noStraight),
+   [E17] the xx-xx line only where a port is vacant (model.noVacRule), [E18] slimmer fiber lines (model.noSlim), [E19] a bypass site: two ODFs
+   and patch cords (model.noBypass), [E20] lane labels (model.noLaneLabels), [E21] where each port goes (model.noPortDest), [E22] the compact
+   detailed layout (model.noCompact), [E12] model.ctbf (model.noCtbf), [E23] the detailed drawing's words (model.noLabelWords), [E24] leaders to
+   the cable ovals (model.noLeaders), [E25] POLE: / HANDHOLE: under an enclosure's title, from point.mount (model.noMount), [E26] where each
+   port and fiber ends (model.noEndOf), [E27] a dummy NAP's pigtails, DUMMY NAP · SPLICING ONLY (model.noPigtails), [E28] a long single line
+   folds into rows (model.noFold), [E29] OTDR / OPM readings (model.readings) and the fiber termination plan: Splice.ftp(plan) and the 'ftp'
+   sheet kind (not in the default set), [E30] ODF for FDU in the words, [E31] Splice.orient (model.noOrient), [E32] a point no cable reaches
+   yet: NO CABLE YET (model.noLoose), [E33] a folded single line still too small split onto sheets (model.sldText, 1.5 mm by default;
+   model.noSldSplit), and a bypass's FDU ID on each side (model.noBypIds).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -42,13 +57,19 @@
     FRAME: [7, '#111111', 0.5], TITLE: [7, '#111111', 0.25], TEXT: [7, '#111111', 0.2], NOTE: [8, '#6b6f76', 0.18],
     FOC_NEW: [1, '#d71920', 0.45, 1], FOC_EXIST: [5, '#1f5fd6', 0.45, 1], SITE_NEW: [1, '#d71920', 0.55], SITE_EXIST: [5, '#1f5fd6', 0.55],
     CLOSURE_NEW: [1, '#d71920', 0.25], CLOSURE_EXIST: [5, '#6f9bd8', 0.25], DNAP_NEW: [1, '#d71920', 0.4], DNAP_EXIST: [5, '#1f5fd6', 0.4],
-    LENGTH: [3, '#3ddc5f', 0.1], FIBER: [7, '#111111', 0.2], FIBER_USED: [1, '#d71920', 0.32], SPLICE: [7, '#111111', 0.2],
+    LENGTH: [3, '#3ddc5f', 0.1], FIBER: [7, '#111111', 0.13], FIBER_USED: [1, '#d71920', 0.18], SPLICE: [7, '#111111', 0.2], /* [E18] (demo 5) fibers slimmer: 0.2 / 0.32 before */
     SPLITTER: [7, '#111111', 0.28], NAP: [7, '#111111', 0.3], NAP_SYM: [3, '#16a34a', 0.3], CABLE: [4, '#0aa5c8', 0.45], CLOSURE_BOX: [4, '#0aa5c8', 0.25, 1],
     HILITE: [2, '#ffe100', 0.1], TABLE: [7, '#111111', 0.2], LEGEND: [7, '#111111', 0.2], GRID: [9, '#c9cdd3', 0.18, 1],
-    FOC_FUTURE: [8, '#8a8f98', 0.3, 1], FIBER_RESERVED: [1, '#d71920', 0.32, 1],
+    FOC_FUTURE: [8, '#8a8f98', 0.3, 1], FIBER_RESERVED: [1, '#d71920', 0.18, 1], FIBER_ACTIVE: [7, '#111111', 0.15], /* [E6] (demo 3) a live fiber of other services; [E11] (demo 4, the owner: "black for active") */
+    FIBER_SPARE: [5, '#1f5fd6', 0.12], FIBER_NEW: [1, '#d71920', 0.12], /* [E11] (demo 4, the owner: "blue if existing spare, red for proposed") */
     /* a splice made by this work (filled; hollow for a leg spliced only), and the match line of a grid sheet */
-    SPLICE_NEW: [1, '#d71920', 0.2], MATCH: [7, '#3b4250', 0.35, 1]
+    SPLICE_NEW: [1, '#d71920', 0.12], MATCH: [7, '#3b4250', 0.35, 1],
+    PATCH: [1, '#d71920', 0.3] /* [E19] (demo 6) a bypass's patch cords */
   };
+  /* [E18] (demo 5, the owner: "make the fiber line a little slimmer so that the fiber number can be seen or fit beside it") the fiber layers'
+     weights before (model.noSlim draws them so), and scaled with the drawing where it is placed smaller (the lanes' gap shrinks: so do the lines) */
+  const LW_OLD = { FIBER: 0.2, FIBER_USED: 0.32, FIBER_RESERVED: 0.32, FIBER_ACTIVE: 0.25, FIBER_SPARE: 0.2, FIBER_NEW: 0.2, SPLICE_NEW: 0.2 };
+  let slimOff = false;
   const layerRGB = l => (LAYERS[l] || LAYERS.TEXT)[1];
 
   /* ---------- text widths (Helvetica; h is the capital height, as in a DXF) ---------- */
@@ -57,7 +78,7 @@
   const CAP = 0.718; /* Helvetica's capital height, of the font size */
   /* (a sign outside ASCII as wide as the widest way an output draws it: the PDF and the DXF write → as ->, › as >; an accented letter
      as its letter, Ñ as N) */
-  const chW = (T, ch) => { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) return T[c - 32]; if (c === 0x2192) return T[13] + T[30]; if (c === 0x203a) return T[30];
+  const chW = (T, ch) => { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) return T[c - 32]; if (c === 0x2192) return T[13] + T[30]; if (c === 0x2194) return T[28] + T[13] + T[30]; if (c === 0x203a) return T[30];
     if (c >= 0xc0 && c <= 0x17f && ch.normalize) { const b = ch.normalize('NFD').charCodeAt(0); if (b >= 65 && b <= 122) return T[b - 32]; } return 556; };
   function textW(s, h, bold) { const T = bold ? HVB : HV; let w = 0; for (const ch of String(s)) w += chW(T, ch); return w / 1000 * h / CAP; }
   /* a label cut to a width, ending in ... */
@@ -80,7 +101,7 @@
   class Gfx {
     constructor() { this.p = []; this.ref = null; this.g = null; this.u = null; this.ow = null; this.pt = null; }
     /* (ow: whose a primitive is, 'n:<point>' or 'c:<cable>', and pt: a symbol and the words drawn in it, for the single line diagram's room check) */
-    put(o) { if (this.ref) o.ref = this.ref; if (this.g) o.g = this.g; if (this.u) o.u = this.u; if (this.ow) o.ow = this.ow; if (this.pt) o.pt = this.pt; this.p.push(o); return this; }
+    put(o) { if (this.lnk && o.k === 'tx') o.lnk = this.lnk; if (this.ref) o.ref = this.ref; if (this.g) o.g = this.g; if (this.u) o.u = this.u; if (this.ow) o.ow = this.ow; if (this.pt) o.pt = this.pt; this.p.push(o); return this; }
     /* the texts drawn in f() are one label */
     group(f) { const g0 = this.g; if (!g0) this.g = 'g' + ++GID; f(); this.g = g0; return this; }
     pl(pts, lay, o) { o = o || {}; if (pts.length > 1) this.put({ k: 'pl', pts: pts.map(q => [q[0], q[1]]), close: !!o.close, lay, col: o.col || null, lw: o.lw || 0 }); return this; }
@@ -117,6 +138,7 @@
       const o = Object.assign({}, p);
       if (p.pts) o.pts = p.pts.map(P); if (p.c) { o.c = P(p.c); o.r = p.r * k; } if (p.k === 'tx') { o.p = P(p.p); o.h = p.h * k; }
       if (p.lw) o.lw = Math.max(0.1, p.lw * Math.min(1, k * 1.25));
+      else if (!slimOff && k < 1 && LW_OLD[p.lay] != null && p.k !== 'tx') o.lw = Math.max(0.03, LAYERS[p.lay][2] * k); /* [E18] */
       return o;
     });
   }
@@ -162,6 +184,7 @@
       if (yTop - h < A.y0 - 0.01 && cur.length) newPage();
       /* band: a drawing low enough for the top row of the reference grid goes in the middle of that row, clear of the grid's line */
       const band = opt.band && h <= 0.8 * ah / opt.band, px = opt.center ? A.x0 + (aw - w) / 2 : x, py = band ? A.y1 - (ah / opt.band - h) / 2 : opt.center ? A.y1 - (ah - h) / 2 : yTop;
+      b.place = { s, px, py, page: pages.length - 1 }; /* [E3] (demo) where it went: sheet = block * s + (px, py) */
       cur.push(...xf(b.prims, s, px, py)); x += w + gap; rowH = Math.max(rowH, h);
     }
     return pages;
@@ -170,7 +193,8 @@
   function finishSheets(list, title) {
     const N = list.length;
     return list.map((sh, i) => {
-      const G = new Gfx(); frame(G, title || {}, sh.head, i + 1, N); const n = G.p.length, out = { name: sh.head + ' ' + (i + 1), head: sh.head, prims: G.p.concat(sh.prims) };
+      const G = new Gfx(); frame(G, title || {}, sh.head, i + 1, N); G.p.forEach(q => { q.part = 'title'; }); /* (demo) the frame and title block: one part */
+      const n = G.p.length, out = { name: sh.head + ' ' + (i + 1), head: sh.head, prims: G.p.concat(sh.prims) }; if (sh.vw) out.vw = sh.vw;
       /* label: a short name for a list of sheets; cells: tap targets ({name, box} in sheet mm) that open the sheet of that grid cell;
          the key map and a grid sheet (cell: its name) also have area (the drawing area), view (model to sheet: x * k + dx, y * k + dy)
          and body (where its drawing is in prims, [from, to)) */
@@ -208,9 +232,16 @@
     const cols = Math.max(4, Math.round((w - 5) / 2.2)), rows = Math.max(2, Math.round((h - 4.5) / 2.9)), dx = (w - 5) / cols, dy = (h - 4.5) / rows;
     for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) G.rect(x - w / 2 + 2.5 + k * dx + dx * 0.15, y - h / 2 + 2.3 + r * dy + dy * 0.2, dx * 0.6, dy * 0.55, 'NOTE');
   }
+  /* [E19] (demo 6) a bypass: a box, a port each side and the patch cord between (red: this work's) */
+  function bypassIcon(G, x, y, lay, k) {
+    k = k || 1; const w = 10 * k, h = 5.2 * k, q = 0.9 * k, a = 3.5 * k, yb = y - 0.7 * k, yt = y + 1.1 * k;
+    G.frect(x - w / 2, y - h / 2, w, h, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); G.rect(x - w / 2, y - h / 2, w, h, lay, { lw: 0.5 });
+    G.rect(x - a - q / 2, yb - q / 2, q, q, lay, { lw: 0.2 }); G.rect(x + a - q / 2, yb - q / 2, q, q, lay, { lw: 0.2 });
+    G.pl([[x - a + q / 2, yb], [x - 1.7 * k, yb], [x - 0.6 * k, yt], [x + 0.6 * k, yt], [x + 1.7 * k, yb], [x + a - q / 2, yb]], 'PATCH');
+  }
   function dnapIcon(G, x, y, lay, k) { k = k || 1; G.frect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); G.rect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, lay, { lw: 0.5 }); G.tx(x, y, 'DNAP', 2 * Math.min(1, k * 1.1), lay, { al: 'c', va: 'm', bold: true }); }
   function ellipse(G, cx, cy, rx, ry, lay, o) { G.pl(seq(0, 40).map(i => [cx + rx * Math.cos(i * Math.PI / 20), cy + ry * Math.sin(i * Math.PI / 20)]), lay, Object.assign({}, o, { close: true })); }
-  const cap = (G, x, y) => G.ln(x, y - 0.45, x, y + 0.45, 'FIBER');
+  const cap = (G, x, y, lay) => G.ln(x, y - 0.45, x, y + 0.45, lay || 'FIBER');
   /* a fiber's number, just above its line where the line meets an enclosure, a NAP or a dummy NAP */
   const fnum = (G, x, y, s, al, lay) => G.tx(x, y + 0.2, String(s), 0.62, lay || 'TEXT', { al: al || 'l' });
   /* a line parallel to an orthogonal path, d to its left (mitred corners, so a bundle of fibers turns as one) */
@@ -248,7 +279,11 @@
   const rulesOf = m => { const r = Object.assign({}, RULES, m && m.rules); return { tube: r.tube === 'fresh' ? 'fresh' : 'lowest', future: r.future === 'blank' ? 'blank' : 'cable', split: r.split === 'need' ? 'need' : 'half' }; };
   /* 'tbc': the As-Built has not been told yet whether the leg is tested now (it takes its fibers like a tested leg, and prints TEST STATUS TO BE CONFIRMED) */
   const STATES = ['tested', 'spliced', 'future', 'tbc'];
-  const isTbc = v => /^\s*(\?|TBC|TO BE CONFIRMED|NOT SURE( YET)?)\s*$/i.test(String(v == null ? '' : v));
+  const isTbc = v => /^\s*(\?|TBC|TO BE CONFIRMED|NOT SURE( YET)?)\s*$/i.test(String(v == null ? '' : v)) || isTbf(v);
+  /* [E12] (demo 4, the owner: "if fibers or ODF ports is not known, then allow user to add TBF (Active) or TBF (# of Spare to be use and splice to
+     the new fiber)"): 'TBF' or 'TBF:n' (n spare ports to be used, spliced to the new fiber); like not confirmed, but printed TBF and never warned */
+  const isTbf = v => /^\s*TBF\b/i.test(String(v == null ? '' : v));
+  const tbfN = v => { const m = /^\s*TBF\s*:\s*(\d+)/i.exec(String(v == null ? '' : v)); return m ? +m[1] : 0; };
   const dateTxt = d => { const s = String(d == null ? '' : d).trim(), m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); return m ? pad(+m[3], 2) + '-' + pad(+m[2], 2) + '-' + m[1] : s; };
   const lossTxt = v => { const s = String(v == null ? '' : v).trim(); return !s ? '' : /db$/i.test(s) ? s.replace(/\s*db$/i, ' dB') : s + ' dB'; };
   const up = s => String(s == null ? '' : s).toUpperCase();
@@ -257,6 +292,8 @@
   /* two pieces of one physical existing cable, cut at a closure: the same fid (RUN), or without fids the same ID before its -L<n> */
   const samePhys = (a, b) => a !== b && a.status === 'existing' && b.status === 'existing' && a.size === b.size &&
     (hasFid(a) || hasFid(b) ? String(a.fid) === String(b.fid) : a.named && stem(a.name) !== a.name && stem(a.name) === stem(b.name));
+  /* [E8] (demo 3) two pieces of one cable at a closure: an existing cable's, or a new RUN's that passes the closure (the same RUN, Route's fid) */
+  const oneCable = (a, b) => samePhys(a, b) || (a !== b && a.status !== 'existing' && b.status !== 'existing' && hasFid(a) && hasFid(b) && String(a.fid) === String(b.fid) && a.size === b.size);
   /* how a leg is drawn: plain (As-Plan), tested or spliced (As-Built), future (both) */
   const lookOf = (st, stage) => st === 'future' ? 'future' : stage === 'built' ? st : 'plain';
   /* a leg's words: [main, details] */
@@ -265,7 +302,7 @@
     if (stage !== 'built') return ['PLANNED', ''];
     if (leg.state === 'spliced') return ['SPLICED ONLY', 'FOR FUTURE TESTING'];
     if (leg.state === 'tbc') return ['TEST STATUS', 'TO BE CONFIRMED'];
-    const t = leg.test || {}; return ['TESTED END TO END', [dateTxt(t.date), lossTxt(t.loss), t.otdr ? 'OTDR' : ''].filter(Boolean).join(' · ')];
+    const t = leg.test || {}; return ['TESTED END TO END', [dateTxt(t.date), t.opm ? 'OPM ' + up(t.opm).replace(/DB/g, 'dB').replace(/DBM/gi, 'dBm') : lossTxt(t.loss), t.otdr ? (typeof t.otdr === 'string' ? 'OTDR ' + up(t.otdr).replace(/KM$/, 'km').replace(/M$/, 'm') : 'OTDR') : ''].filter(Boolean).join(' · ')]; /* [E29] the readings when given */
   }
 
   function accessPlan(m) {
@@ -301,7 +338,7 @@
       const prev = new Map([[a, null]]), q = [a];
       while (q.length) {
         const u = q.shift(); if (u === b) break;
-        if (u !== a && typ(u) !== 'closure') continue;
+        if (u !== a && typ(u) !== 'closure' && (m.dnapEnd || typ(u) !== 'dnap')) continue; /* [E10] (demo 4) a dummy NAP splices like a closure: a way may go through it */
         for (const e of adj.get(u).slice().sort((x, y) => x.c.k - y.c.k)) if (!prev.has(e.o) && !(block && block.has(e.o))) { prev.set(e.o, { u, c: e.c }); q.push(e.o); }
       }
       if (!prev.has(b)) return null; const out = []; let v = b; while (prev.get(v)) { const s = prev.get(v); out.unshift({ c: s.c, from: s.u, to: v }); v = s.u; } return out;
@@ -309,7 +346,7 @@
     const routeOf = leg => {
       const via = [].concat(leg.L.via || []).filter(v => v !== leg.a && v !== leg.b);
       if (!via.length) return bfsPath(leg.a, leg.b);
-      if (via.some(v => typ(v) !== 'closure')) { say(leg, 'its chosen way names a point that is not a closure, so it goes the shortest way.'); return bfsPath(leg.a, leg.b); }
+      if (via.some(v => typ(v) !== 'closure' && (m.dnapEnd || typ(v) !== 'dnap'))) { say(leg, 'its chosen way names a point that is not a closure, so it goes the shortest way.'); return bfsPath(leg.a, leg.b); }
       const way = [leg.a].concat(via, [leg.b]), seen = new Set([leg.a]); let path = [];
       for (let w = 0; w + 1 < way.length && path; w++) {
         const pp = bfsPath(way[w], way[w + 1], new Set([...seen].filter(x => x !== way[w]).concat(way.slice(w + 2))));
@@ -391,14 +428,15 @@
             for (let i = 0; i + k - 1 < vac.length && !pick; i++) if (vac[i + k - 1] - vac[i] === k - 1) pick = vac.slice(i, i + k);
             if (!pick) pick = vac.slice(0, k);
             pick.forEach(q => { const t = T.find(x => x.c.status === 'existing' && x.ports.indexOf(q) >= 0), i = t.ports.indexOf(q); t.ports.splice(i, 1); t.fibers.splice(i, 1); got.push(q); });
-            if (got.length < want) warn.push(label(p.id) + ': its FDU has only ' + got.length + ' vacant port' + (got.length === 1 ? '' : 's') + ' for ' + cdesc(c) + ', which needs ' + want + '.');
+            if (got.length < want) warn.push(label(p.id) + ': its ODF has only ' + got.length + ' vacant port' + (got.length === 1 ? '' : 's') + ' for ' + cdesc(c) + ', which needs ' + want + '.');
           }
           got.sort((x, y) => x - y); T.push({ c, ports: got, fibers: seq(1, got.length) });
         });
         T.forEach(t => { const on = new Set(t.fibers); for (let f = 1; f <= t.c.size; f++) if (!on.has(f)) t.c.avoid.add(f); });
       } else {
         /* a dummy NAP is the end of the job: it terminates only the cable its legs come in on; a cable that goes on beyond it is not spliced here */
-        const order = adj.get(p.id).map(e => e.c).filter(c => p.type !== 'dnap' || (M.size ? M.has(c) : !c.onward)).sort((x, y) => (first(x) - first(y)) || x.k - y.k);
+        /* ([E17] demo 5: a dummy NAP no connection ends on, once connections are routed, terminates nothing: its fibers pass or are spliced) */
+        const order = p.type === 'dnap' && !M.size && routed.length && !m.noVacRule ? [] : adj.get(p.id).map(e => e.c).filter(c => p.type !== 'dnap' || (M.size ? M.has(c) : !c.onward)).sort((x, y) => (first(x) - first(y)) || x.k - y.k);
         const split = p.split === 'need' || p.split === 'half' ? p.split : rules.split, need = order.length > 1 && split === 'need';
         let port = 1;
         const halves = need ? null : halfParts(order, cap), plainOf = x => Math.min((M.get(x) || { n: 0 }).n, x.size - t0 + 1);
@@ -447,7 +485,7 @@
     const shortWhy = (c, n, k) => {
       let all = 0; for (let f = 1; f <= c.size; f++) if (!c.taken.has(f)) all++;
       const w = all >= n && c.win.length ? c.win.slice().sort((x, y) => x.n - y.n)[0] : null;
-      return { fdu: w, text: w ? 'the ' + w.cap + '-port FDU at ' + label(w.id) + ' ends only ' + w.n + ' fibers of ' + cdesc(c) + ', so only ' + k + ' of the ' + n + ' fibers are free.'
+      return { fdu: w, text: w ? 'the ' + w.cap + '-port ODF at ' + label(w.id) + ' ends only ' + w.n + ' fibers of ' + cdesc(c) + ', so only ' + k + ' of the ' + n + ' fibers are free.'
         : cwho(c) + ' has only ' + k + ' of the ' + n + ' fibers free.' };
     };
     /* rules 1-2: a run of n free fibers in a row inside one buffer (n <= fpt), or starting at a buffer's first fiber (n > fpt) */
@@ -467,7 +505,7 @@
       if (!c.win.length) return '';
       const r = inBuffer(c, n, f => !c.taken.has(f)); if (!r) return '';
       const w = c.win.find(x => r.some(f => x.fib.indexOf(f) < 0)) || c.win[0];
-      return 'the ' + w.cap + '-port FDU at ' + label(w.id) + ' ends only ' + fmtRanges(w.fib, 'F') + ' of ' + cdesc(c);
+      return 'the ' + w.cap + '-port ODF at ' + label(w.id) + ' ends only ' + fmtRanges(w.fib, 'F') + ' of ' + cdesc(c);
     };
     const takeBlock = (c, n, leg) => {
       const any = f => free(c, f); let r;
@@ -498,7 +536,7 @@
       return /[-,]/.test(String(v)) ? { start: list[0], list, hand: false } : { start: list[0], hand: true };
     };
     /* fibers that are free on the cable but not terminated on an FDU at its end (a smaller FDU, a narrower window): past that FDU, not taken */
-    const pastWin = (c, fs) => { if (!fs.length || fs.some(f => c.taken.has(f))) return ''; const w = c.win.find(x => fs.some(f => x.fib.indexOf(f) < 0)); return w ? 'past the ' + w.cap + '-port FDU at ' + label(w.id) + ' (it ends only ' + fmtRanges(w.fib, 'F') + ')' : ''; };
+    const pastWin = (c, fs) => { if (!fs.length || fs.some(f => c.taken.has(f))) return ''; const w = c.win.find(x => fs.some(f => x.fib.indexOf(f) < 0)); return w ? 'past the ' + w.cap + '-port ODF at ' + label(w.id) + ' (it ends only ' + fmtRanges(w.fib, 'F') + ')' : ''; };
     const owner = (c, r) => { const ls = []; r.forEach(f => { const o = c.owner.get(f); if (o && ls.indexOf(o) < 0) ls.push(o); }); return ls.length ? ' (' + ls.map(o => 'Leg ' + (o.li + 1)).join(', ') + ')' : ''; };
     /* first every fixed run holds its own fibers (a locked run at the size it was issued, a hand-moved run its first fiber), so a leg that grows
        never pushes another leg off fibers already issued to it; then each grows to its size where the next fibers are free, or is moved */
@@ -535,6 +573,39 @@
       for (let i = 0; i < z; i++) push(nodeSp, segs[i].to, { a: { c: segs[i].c, f: segs[i].f }, b: { c: segs[i + 1].c, f: segs[i + 1].f }, li, st, id, leg });
       push(ends, leg.a, { c: segs[0].c, f: segs[0].f, li, other: leg.b, st, id }); push(ends, leg.b, { c: segs[z].c, f: segs[z].f, li, other: leg.a, st, id });
       paths.push({ li, a: leg.a, b: leg.b, n: leg.n, segs, st, id });
+    });
+    /* [E5] (demo 2) splices given by hand that no connection uses yet (a spare, kept for later, joined for the future: the owner, 4 Dec, "the user should
+       have the freedom to connect and disconnect fiber as necessary both for the current build as well as for the future"): model.spares [{ at: closure,
+       a: { k: cable id, f: [fibers] }, b: { k, f }, st }], drawn as joined at that closure (its fibers working fibers of both cables, its look its state's),
+       said toward the far ends of the two cables; no FDU end, no connection row */
+    (m.spares || []).forEach((sp, si) => {
+      if (!sp || !byId.has(sp.at) || typ(sp.at) === 'site') return; const ca = cables.find(c => c.key === String(sp.a && sp.a.k)), cb = cables.find(c => c.key === String(sp.b && sp.b.k)); if (!ca || !cb) return;
+      const n = Math.min((sp.a.f || []).length, (sp.b.f || []).length), fa = (sp.a.f || []).slice(0, n).map(Number), fb = (sp.b.f || []).slice(0, n).map(Number); if (!n || fa.some(f => !(f >= 1 && f <= ca.size)) || fb.some(f => !(f >= 1 && f <= cb.size))) return;
+      const st = STATES.indexOf(sp.st) >= 0 ? sp.st : 'tested', far = c => c.from === sp.at ? c.to : c.from, id = 'spare' + (si + 1), leg = { li: -1, id, a: far(ca), b: far(cb), state: st, spare: true };
+      ca.links.push({ li: -1, f: fa, st, id }); cb.links.push({ li: -1, f: fb, st, id }); fa.forEach(f => ca.taken.add(f)); fb.forEach(f => cb.taken.add(f));
+      push(nodeSp, sp.at, { a: { c: ca, f: fa }, b: { c: cb, f: fb }, li: -1, st, id, leg });
+    });
+    /* [E8] (demo 3) a fiber that goes on in the same fiber of the same cable at a closure is not cut there, so it is no splice: P.thru, drawn straight
+       through the closure with no splice dot, and the closure says what it splices without it (demo 2: a splice F1 to F1) */
+    const thru = new Map();
+    /* [E16] (demo 5, the owner: "dummy NAP or hybrid closures needs straight splicing every 2km and 4km respectively ... there will be splicing but
+       straight splicings") the main cut at a closure or a dummy NAP and spliced fiber to fiber in order: its fibers no connection uses are no link
+       (model.straight, not model.spares: a 72C would be 72 lanes); the same fiber going on is drawn through with a splice dot, said STRAIGHT SPLICED */
+    const strM = new Map();
+    if (!m.noStraight) (m.straight || []).forEach(sx => {
+      const ca = cables.find(c => c.key === String(sx.a)), cb = cables.find(c => c.key === String(sx.b)); if (!ca || !cb || !byId.has(sx.at)) return;
+      strM.set(sx.at, { A: ca, B: cb, f: (sx.f || []).map(Number), all: (sx.all || sx.f || []).map(Number).sort((x, y) => x - y) });
+    });
+    const strOn = (id, a, b) => { const q = strM.get(id); return !!q && ((q.A === a && q.B === b) || (q.A === b && q.B === a)); };
+    if (!m.noThru) nodeSp.forEach((L, id) => {
+      const keep = [];
+      L.forEach(sp => {
+        if (!oneCable(sp.a.c, sp.b.c)) { keep.push(sp); return; }
+        const pick = I => Object.assign({}, sp, { a: { c: sp.a.c, f: I.map(i => sp.a.f[i]) }, b: { c: sp.b.c, f: I.map(i => sp.b.f[i]) } });
+        const cutI = [], thrI = []; sp.a.f.forEach((fa, i) => (fa === sp.b.f[i] ? thrI : cutI).push(i));
+        if (thrI.length) push(thru, id, Object.assign(pick(thrI), strOn(id, sp.a.c, sp.b.c) ? { str: true } : {})); if (cutI.length) keep.push(pick(cutI));
+      });
+      nodeSp.set(id, keep);
     });
     /* a dummy NAP is the end of the job (the owner, 16 Nov): the cables that go on from it with no leg on them are not spliced in this work,
        and what they reach (a site, an ODF, the end of the map) is drawn plainly, by its name, not as a homing. A new cable no leg uses is not
@@ -582,11 +653,11 @@
       const working = portsOf('tested'), reserved = portsOf('spliced');
       if (p.status === 'existing') {
         const tbc = isTbc(p.active), before = tbc ? [] : parseRanges(p.active).filter(q => q <= cap), after = new Set(before.concat(working, reserved));
-        sites.set(p.id, { cap, existing: true, tbc, before, active: before, vacant: tbc ? [] : seq(1, cap).filter(q => before.indexOf(q) < 0), spare: seq(1, cap).filter(q => !after.has(q)), term: T, split: '', working, reserved, ends: es, future: [] });
+        sites.set(p.id, { cap, existing: true, tbc, tbf: isTbf(p.active), tbfN: tbfN(p.active), before, active: before, vacant: tbc ? [] : seq(1, cap).filter(q => before.indexOf(q) < 0), spare: seq(1, cap).filter(q => !after.has(q)), term: T, split: '', working, reserved, ends: es, future: [] });
         /* only where this work cuts or ends: a leg ends here, or a leg uses the physical cable that ends here */
         const asks = E.length > 0 || adj.get(p.id).some(e => e.c.status === 'existing' && physOf(e.c).some(x => x.links.length));
         sites.get(p.id).asks = asks;
-        if (tbc && asks) warn.push(label(p.id) + ': its live ports are not confirmed yet. Check them on site before cutting.');
+        if (tbc && asks && !isTbf(p.active)) warn.push(label(p.id) + ': its live ports are not confirmed yet. Check them on site before cutting.');
       } else sites.set(p.id, { cap, existing: false, term: T, split: W.split, termPorts: T.reduce((a, t) => a.concat(t.ports), []), working, reserved, ends: es, future: futures.filter(x => x.from === p.id || x.to === p.id).map(x => x.name) });
     });
     const futEnd = new Set(); futures.forEach(x => { futEnd.add(x.from); futEnd.add(x.to); });
@@ -596,7 +667,11 @@
       if (leg.state === 'tbc' && leg.path) say(leg, 'its test status is to be confirmed: tested end to end now, or spliced only.');
     });
 
-    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, ends, sites, fpt, futures, beyond, onward, spare };
+    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, thru, ends, sites, fpt, futures, beyond, onward, spare, str: strM };
+    /* [E12] (demo 6, the owner: "TBF is on the closure splicing details in replacement to the fiber shown") model.ctbf: [{ at: a closure or dummy
+       NAP, key: a cable piece there, kind: 'active' | 'spare', n }]: the fibers a connection uses there not known yet: TBF printed in their place
+       on that side (model.noCtbf: as before). The fibers are still given out (the splice count and the BOQ know how many, not which) */
+    P.ctbf = new Map((m.noCtbf ? [] : m.ctbf || []).map(t => [t.at + '|' + t.key, t]));
     /* for a page: the legs, the closures, the FDUs and the cables in plain data */
     P.legs = legs.map(leg => {
       const path = leg.path || [], w = legWords(leg, stage), via = path.slice(0, -1).map(s => s.to);
@@ -608,11 +683,11 @@
           existing: s.c.status === 'existing', fpt: s.c.fpt, buffers: [...new Set(s.f.map(f => tubeOf(s.c, f)))].sort((x, y) => x - y), fixed: !!s.fixed, locked: !!s.locked, hand: !!(s.fixed && s.fx && s.fx.hand), moved: s.moved ? fmtRanges(s.moved, 'F') : '', free: s.free, ok,
           tbc: tb, tbcNames: tb.map(label), limit: lim ? { id: lim.id, name: label(lim.id), cap: lim.cap, n: lim.n } : null,
           say: ok ? (tb.length ? 'Not confirmed: ' + r + ' assumes nothing is live at ' + tb.map(label).join(' and ') : 'Enough free fibers: ' + r)
-            : lim ? 'Not enough free fibers: the ' + lim.cap + '-port FDU at ' + label(lim.id) + ' ends only ' + lim.n + ' fibers of ' + cdesc(s.c) : 'Not enough free fibers on ' + cdesc(s.c) + ': only ' + s.free + ' free' };
+            : lim ? 'Not enough free fibers: the ' + lim.cap + '-port ODF at ' + label(lim.id) + ' ends only ' + lim.n + ' fibers of ' + cdesc(s.c) : 'Not enough free fibers on ' + cdesc(s.c) + ': only ' + s.free + ' free' };
       });
       const live = !leg.bad && leg.state !== 'future' && !!leg.path, short = live && fibers.some(f => !f.ok) ? { have: Math.min.apply(null, fibers.map(f => f.list.length)), need: leg.n } : null;
       const confirm = []; fibers.forEach(f => f.tbcNames.forEach(x => { if (confirm.indexOf(x) < 0) confirm.push(x); }));
-      const status = (leg.state === 'future' ? w[0] + (w[1] ? ' · ' + w[1] : '') : w[0] + (w[1] ? ' · ' + w[1] : '') + (short ? ' · NOT ENOUGH FREE FIBERS (' + short.have + ' OF ' + short.need + ')' : '') + (confirm.length ? ' · LIVE PORTS TBC' : ''));
+      const status = (leg.state === 'future' ? w[0] + (w[1] ? ' · ' + w[1] : '') : w[0] + (w[1] ? ' · ' + w[1] : '') + (short ? ' · NOT ENOUGH FREE FIBERS (' + short.have + ' OF ' + short.need + ')' : '') + (confirm.length ? (fibers.every(f => f.tbc.every(id => (sites.get(id) || {}).tbf)) ? ' · PORTS TBF' : ' · LIVE PORTS TBC') : ''));
       return { short, confirm, status, id: leg.id, index: leg.li, label: 'LEG ' + (leg.li + 1), a: leg.a, b: leg.b, aName: label(leg.a), bName: label(leg.b), n: leg.n, state: leg.state, look: lookOf(leg.state, stage),
         home: leg.future ? leg.future.to : isNew(leg.b) && !isNew(leg.a) ? leg.a : leg.b, routed: !!leg.path, bad: !!leg.bad, ok: !leg.bad && (leg.state === 'future' || !!leg.path && fibers.every(f => f.ok)),
         fibers, portA: fmtRanges(pA), portB: fmtRanges(pB), portsA: pA, portsB: pB, via, viaNames: via.map(label), words: w[0] + (w[1] ? ' · ' + w[1] : ''), tag: w,
@@ -644,7 +719,7 @@
   /* a cable's fibers at a closure, one group per direction (the leg's end beyond the closure) and per look */
   function labelsAt(P, id, c) {
     const L = [], out = [];
-    (P.nodeSp.get(id) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id }); });
+    (P.nodeSp.get(id) || []).concat((P.thru && P.thru.get(id)) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id }); });
     (P.ends.get(id) || []).forEach(e => { if (e.c === c) L.push({ f: e.f, dir: e.other, st: e.st, id: e.id }); });
     L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) g.f = g.f.concat(x.f); else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id }); });
     return out.sort((x, y) => Math.min.apply(null, x.f) - Math.min.apply(null, y.f));
@@ -652,26 +727,112 @@
   /* pieces of one physical existing cable at a closure: the fibers not cut there pass straight through */
   function passThrough(P, id) {
     const inc = (P.adj.get(id) || []).map(e => e.c), out = [], used = new Set();
-    if ((P.byId.get(id) || {}).type !== 'closure') return out;
+    const ty = (P.byId.get(id) || {}).type; if (ty !== 'closure' && (P.m.dnapEnd || ty !== 'dnap')) return out;
     for (let i = 0; i < inc.length; i++) for (let j = i + 1; j < inc.length; j++) {
-      const A = inc[i], B = inc[j]; if (used.has(A) || used.has(B) || !samePhys(A, B)) continue;
+      const A = inc[i], B = inc[j]; if (used.has(A) || used.has(B) || !(P.m.noThru ? samePhys(A, B) : oneCable(A, B))) continue;
       used.add(A); used.add(B); const cut = new Set(fibersAt(P, id, A).concat(fibersAt(P, id, B)));
-      out.push({ A, B, fibers: seq(1, A.size).filter(f => !cut.has(f)) });
+      /* ([E10] demo 4: at a dummy NAP the fibers on its ports' window end there, terminated: cut) */
+      const st = ty === 'dnap' && P.sites && P.sites.get(id); if (st) st.term.forEach(t => { if (t.c === A || t.c === B) t.fibers.forEach(f => cut.add(f)); });
+      const sq = P.str && P.str.get(id); /* [E16] the main straight spliced here: its fibers go on, cut and spliced */
+      out.push({ A, B, fibers: seq(1, A.size).filter(f => !cut.has(f)), str: !!sq && ((sq.A === A && sq.B === B) || (sq.A === B && sq.B === A)) });
     }
     return out;
   }
-  const spliceKind = (P, id) => { const cs = new Set(); (P.nodeSp.get(id) || []).forEach(s => { cs.add(s.a.c); cs.add(s.b.c); }); return Math.max(cs.size, P.adj.get(id).length) > 2 ? 'BRANCH SPLICING' : 'STRAIGHT SPLICING'; };
+  const strTxt = (P, id) => { const q = P.str && P.str.get(id); return q && q.all.length ? 'STRAIGHT SPLICING ' + fmtRanges(q.all, 'F') : ''; };
+  const spliceKind = (P, id) => { if (isByp(P, id)) return 'BYPASS (PATCH CORDS, NO SPLICING)'; const cs = new Set(); (P.nodeSp.get(id) || []).forEach(s => { cs.add(s.a.c); cs.add(s.b.c); }); if (!cs.size && strTxt(P, id)) return strTxt(P, id); if (!cs.size && P.thru && (P.thru.get(id) || []).length) return 'NO SPLICES · THE CABLE PASSES UNCUT'; return Math.max(cs.size, P.adj.get(id).length) > 2 ? 'BRANCH SPLICING' : 'STRAIGHT SPLICING'; };
+  /* [E19] (demo 6) a bypass site's cables (ODF1 the first's), the ports each takes in this work's cords, and the cords of a leg */
+  const isByp = (P, id) => !P.m.noBypass && !!(P.byId.get(id) || {}).bypass;
+  const bypCabs = (P, id) => (P.adj.get(id) || []).map(e => e.c).filter((c, i, A) => A.indexOf(c) === i).sort((u, v) => P.cables.indexOf(u) - P.cables.indexOf(v));
+  const bypOdf = (P, id, c) => { const i = bypCabs(P, id).indexOf(c), o = ((P.byId.get(id) || {}).odfs || [])[i]; return o && o.name ? String(o.name).toUpperCase() : 'ODF' + (i + 1); };
+  const bypFdu = (P, id, c) => { if (P.m.noBypIds) return ''; const i = bypCabs(P, id).indexOf(c), o = ((P.byId.get(id) || {}).odfs || [])[i]; return o && o.fdu ? up(o.fdu) : ''; }; /* (demo 7, the owner: "add also the FDU ID on each side") */
+  const bypPorts = (P, id, c) => { const o = new Set(); (P.nodeSp.get(id) || []).forEach(s => { if (s.a.c === c) s.a.f.forEach(f => o.add(f)); if (s.b.c === c) s.b.f.forEach(f => o.add(f)); }); return [...o].sort((u, v) => u - v); };
+  const bypCord = (P, id, legId) => (P.nodeSp.get(id) || []).filter(s => !legId || s.id === legId).map(s => fmtRanges(s.a.f, 'P') + ' → ' + fmtRanges(s.b.f, 'P')).join(', ');
+  /* [E21] (demo 6, the owner: "at the end (ODF / dummy NAP), can you specify if where this ports is going to?") each working port of an ODF or
+     a dummy NAP traced fiber by fiber to the far end of its connection: through splices, straight splices, fibers not cut and a bypass's cords,
+     from the connection's own data (nothing guessed: a far port not known is PORT TBF). destOf(P).at: '<id>|<port>' → { id, port, txt } */
+  const shortName = (P, id) => up(P.label(id)).replace(/\bEXCHANGE\b/g, 'EXCH.').replace(/\s+/g, ' ').trim();
+  function destOf(P) {
+    if (P._dest) return P._dest;
+    const at = new Map(), byLeg = new Map();
+    const endAt = (id, c, f) => { const s = P.sites.get(id); if (!s) return null; const e = s.ends.find(x => x.c === c && x.f.indexOf(f) >= 0); return e ? { e, port: e.ports[e.f.indexOf(f)] } : null; };
+    const step = (Y, c, f) => { for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [])) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) return { c: sp.b.c, f: sp.b.f[i] }; i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) return { c: sp.a.c, f: sp.a.f[i] }; } return null; };
+    const trace = (X, c, f) => { let tb = P.ctbf.has(X + '|' + c.key); for (let k = 0; k < 64; k++) { const Y = c.from === X ? c.to : c.from, nx = step(Y, c, f); if (P.ctbf.has(Y + '|' + c.key)) tb = true; if (nx) { if (P.ctbf.has(Y + '|' + nx.c.key)) tb = true; X = Y; c = nx.c; f = nx.f; continue; } const en = endAt(Y, c, f); return { id: Y, port: en ? en.port : null, tb }; } return null; };
+    P.sites.forEach((s, id) => s.ends.forEach(e => e.f.forEach((f, i) => {
+      const port = e.ports[i]; if (port == null) return; const far = trace(id, e.c, f); if (!far) return;
+      const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id };
+      d.txt = '→ ' + shortName(P, far.id) + (known ? ' P' + far.port : ' (PORT TBF)') + (far.tb ? ' (FIBERS TBF)' : ''); at.set(id + '|' + port, d);
+      const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
+    })));
+    return (P._dest = { at, byLeg });
+  }
+  /* [E26] (demo 7, the owner: "can you also add details where these active and spare is home to or where the end is located? it can be site,
+     closure ID, or NAP ID. if it ends in NAP or closure then it means it is left hanging there waiting to be use") a fiber of a cable followed
+     away from X (through splices, straight splices, fibers not cut and a bypass's cords) to where it ends: a site's port; an enclosure where it is
+     not spliced (left hanging: NOT SPLICED, at a bypass NOT PATCHED); off the plan (BEYOND THIS PLAN). model.noEndOf: as before */
+  function endOf(P, X, c, f) {
+    let tb = P.ctbf.has(X + '|' + c.key);
+    for (let k = 0; k < 64; k++) {
+      const Y = c.from === X ? c.to : c.from, py = P.byId.get(Y); if (P.ctbf.has(Y + '|' + c.key)) tb = true;
+      if (!py || /^off:/.test(Y)) return { id: Y, beyond: true, tb };
+      let nx = null;
+      for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [])) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.b.c, f: sp.b.f[i] }; break; } i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.a.c, f: sp.a.f[i] }; break; } }
+      if (!nx) { const pr = passThrough(P, Y).find(q => (q.A === c || q.B === c) && q.fibers.indexOf(f) >= 0); if (pr) nx = { c: pr.A === c ? pr.B : pr.A, f }; }
+      if (nx) { X = Y; c = nx.c; f = nx.f; continue; }
+      const s = P.sites.get(Y), t = s && s.term.find(x => x.c === c), i = t ? t.fibers.indexOf(f) : -1;
+      if (i >= 0) return { id: Y, port: s.existing && s.tbc ? null : t.ports[i], tb: tb || !!(s.existing && s.tbf) };
+      if (py.type === 'site') return { id: Y, tb };
+      return { id: Y, hang: true, byp: isByp(P, Y), tb };
+    }
+    return null;
+  }
+  /* (a live fiber at a bypass site not patched there ends at the site, on its ODF: the site's name; a spare one is NOT PATCHED) */
+  const endWords = (P, e, ports, kind) => !e ? '' : e.tb ? 'TBF' : e.beyond ? 'BEYOND THIS PLAN' : shortName(P, e.id) + (e.hang ? (e.byp ? (kind === 'ACTIVE' ? '' : ' (NOT PATCHED)') : ' (NOT SPLICED)') : ports && ports.length ? ' ' + fmtRanges(ports, 'P') : '');
+  /* the ends of some fibers of a cable, away from X: one end's words (with its ports), else each end's joined by " / " */
+  function endsOf(P, X, c, fs, noPorts, kind) {
+    const G = new Map(); fs.forEach(f => { const e = endOf(P, X, c, f); if (!e) return; const k = e.tb ? '?' : e.beyond ? '~' : e.id + (e.hang ? '!' : ''); if (!G.has(k)) G.set(k, { e, ports: [] }); if (e.port != null) G.get(k).ports.push(e.port); });
+    return [...G.values()].map(g => endWords(P, g.e, noPorts ? null : g.ports, kind)).join(' / ');
+  }
+  /* [E25] (demo 7, the owner: "on the existing and propose closure details, can you put where it is attached to? example: pole: CC-0000 or
+     Handhole: HH-0001") an enclosure's pole or handhole, from its record (point.mount { kind: 'POLE' | 'HANDHOLE', id }); model.noMount: none */
+  const mountKind = k => { k = String(k || '').trim(); return /hand/i.test(k) ? 'HANDHOLE' : k && !/^pole$/i.test(k) ? up(k) : 'POLE'; }; /* the record's own element: Pole, Handhole, Manhole … */
+  const mountTxt = (P, p) => !P.m.noMount && p && p.mount && String(p.mount.id || '').trim() ? mountKind(p.mount.kind) + ': ' + up(p.mount.id) : '';
+  /* [E27] (demo 7, the owner: "if dummy NAP is used as a closure, please do no show these ODF details" and "Sometimes dummy NAP can be used as
+     ODF and at the same time as Closure splice point ... set how many pigtail it as to act as ODF ports and then the rest is used for splicing
+     only") a dummy NAP no fiber ends on (and no pigtails given: point.pig) is a splice point, labelled as a closure; else its ODF ports are its
+     pigtails (point.pig, else the ports in use), the rest of its 24 (point.max) for splicing. model.noPigtails: as before */
+  const dnUse = (P, p) => { if (P.m.noPigtails || !p || p.type !== 'dnap') return ''; const s = P.sites.get(p.id), tp = (s && s.termPorts) || []; return !tp.length && !(+p.pig > 0) ? 'closure' : 'odf'; };
   function siteLines(P, p) {
     const s = P.sites.get(p.id); if (!s) return [];
+    const mt = mountTxt(P, p), use = dnUse(P, p);
+    if (use) {
+      if (P.beyond && P.beyond.has(p.id)) return [(p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)'].concat(mt ? [mt] : [], ['NOT SPLICED']);
+      const sk = spliceKind(P, p.id), stx = strTxt(P, p.id);
+      if (use === 'closure') return ['DUMMY NAP · SPLICING ONLY'].concat(mt ? [mt] : [], [sk], stx && stx !== sk ? [stx] : []);
+      const tp = s.termPorts || [], n = +p.pig > 0 ? +p.pig : Math.max(0, ...tp), mx = +p.max || 24, L = [(p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)'].concat(mt ? [mt] : []);
+      L.push('ODF PORTS: ' + (fmtRanges(seq(1, n), 'P') || 'NONE') + ' (' + n + ' PIGTAIL' + (n === 1 ? '' : 'S') + ') · SPLICES: ' + Math.max(0, mx - n));
+      if (P.m.noVacRule || tp.length < n) s.future.forEach(nm => L.push('     xx-xx' + (nm ? ' (' + nm + ')' : '')));
+      if (stx) L.push(stx);
+      if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED' }); });
+      return L;
+    }
     const L = [p.type === 'dnap' ? (p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)' : (p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), 'Capacity: ' + s.cap + ' Ports'];
+    if (mt) L.splice(1, 0, mt);
     if (p.type === 'dnap' && P.beyond && P.beyond.has(p.id)) return L.concat(['NOT SPLICED']); /* (outside the job: nothing terminated here now) */
     /* an existing FDU as it was before the work; the new legs show in the fiber labels, the leg tags and the CONNECTIONS box */
-    if (s.existing) { L.push('Active: ' + (s.tbc ? 'TO BE CONFIRMED' : fmtRanges(s.active) || 'none')); L.push('Vacant: ' + (s.tbc ? 'TO BE CONFIRMED' : fmtRanges(s.vacant) || 'none')); }
+    /* [E6] (demo 3, the owner: F for fibers, P for ports) */
+    const pP = P.m.noTerm ? '' : 'P', pF = P.m.noTerm ? '' : 'F';
+    /* ([E11] demo 4: the active line in black, as the active fibers; [E12] TBF as given) */
+    if (s.existing) { const un = s.tbf ? 'TBF' : 'TO BE CONFIRMED'; L.push({ s: 'Active: ' + (s.tbc ? un + (s.tbf && !s.tbfN ? ' (ACTIVE)' : '') : fmtRanges(s.active, pP) || 'none'), lay: P.m.noColours ? null : 'TEXT' });
+      L.push('Vacant: ' + (s.tbc ? (s.tbfN ? 'TBF (' + s.tbfN + ' SPARE TO BE USED, SPLICED TO THE NEW FIBER)' : un) : fmtRanges(s.vacant, pP) || 'none')); }
     else {
-      L.push('Terminated Ports: ' + (fmtRanges(s.termPorts) || 'none')); L.push('Terminated Fibers:');
-      s.term.forEach(t => L.push('     ' + (fmtRanges(t.fibers) || '-') + ' (' + t.c.name + ')'));
-      s.future.forEach(nm => L.push('     xx-xx' + (nm ? ' (' + nm + ')' : '')));
+      L.push('Terminated Ports: ' + (fmtRanges(s.termPorts, pP) || 'none')); L.push('Terminated Fibers:' + (s.term.some(t => t.fibers.length) || P.m.noVacRule ? '' : ' none'));
+      s.term.forEach(t => { if (t.fibers.length || P.m.noVacRule) L.push('     ' + (fmtRanges(t.fibers, pF) || '-') + ' (' + t.c.name + ')'); });
+      /* [E17] (demo 5, the owner: "only add xx-xx (the cable ID) if fiber as vacant port pigtail that is not terminated to any fibers") */
+      if (P.m.noVacRule || s.termPorts.length < s.cap) s.future.forEach(nm => L.push('     xx-xx' + (nm ? ' (' + nm + ')' : '')));
     }
+    if (p.type === 'dnap' && strTxt(P, p.id)) L.push(strTxt(P, p.id)); /* [E16] */
+    /* [E21] a line per connection: its ports here and where they go */
+    if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED' }); });
     return L;
   }
   /* a box around a rotated label (its middle at x, y) */
@@ -698,6 +859,30 @@
     const T = [], TC = new Set();
     if (best) { let v = best.v; T.unshift(v); while (v !== best.u) { const s = best.pr.get(v); TC.add(s.c); v = s.u; T.unshift(v); } } else T.push(cand[0].id);
     return T;
+  }
+  /* [E31] (demo 7, item 37: "the default splicing view follows the single line") how a point's cable ends lie on the single line: A toward its
+     left (the trunk's start), B onward to the right, C… the branches below; each with the points on its way and the end it reaches (a site, an
+     ODF, a dummy NAP used as an ODF, or past the plan). model.noOrient: none */
+  function orientOf(P, id) {
+    if (P.m.noOrient || !P.adj.has(id)) return [];
+    const T = trunkOf(P), ti = new Map(T.map((u, i) => [u, i])), par = new Map(), kids = new Map(), seen = new Set(T), q = T.slice();
+    T.forEach(u => kids.set(u, []));
+    while (q.length) { const u = q.shift(); P.adj.get(u).slice().sort((a, b) => a.c.k - b.c.k).forEach(e => { if (seen.has(e.o)) return; seen.add(e.o); par.set(e.o, u); kids.get(u).push(e.o); kids.set(e.o, []); q.push(e.o); }); }
+    const stop = u => { const p = P.byId.get(u); return !p || p.type === 'site' || (p.type === 'dnap' && dnUse(P, p) !== 'closure') || !!(P.beyond && P.beyond.has(u)); };
+    const walk = (u, next) => { const path = [u]; let v = u; for (let g = 0; g < 400 && !stop(v); g++) { const w = next(v); if (w == null || path.indexOf(w) >= 0) break; path.push(w); v = w; } return path; };
+    const up = v => ti.has(v) ? (ti.get(v) > 0 ? T[ti.get(v) - 1] : null) : par.get(v), dn = v => ti.has(v) ? (ti.get(v) < T.length - 1 ? T[ti.get(v) + 1] : null) : null, kid = v => { const k = kids.get(v) || []; return k.length === 1 ? k[0] : null; };
+    const onT = ti.has(id), i = ti.get(id), out = [];
+    P.adj.get(id).forEach(e => {
+      const o = e.o; let role, path;
+      if (onT && ti.get(o) === i - 1) { role = 'A'; path = walk(o, up); }
+      else if (onT && ti.get(o) === i + 1) { role = 'B'; path = walk(o, dn); }
+      else if (!onT && par.get(id) === o) { role = 'A'; path = walk(o, up); }
+      else { role = 'C'; path = walk(o, v => ti.has(v) ? null : kid(v)); }
+      out.push({ key: e.c.key, fid: e.c.fid, name: e.c.name, o, role, path, to: path[path.length - 1], names: path.map(P.label) });
+    });
+    if (!onT) { const cs = out.filter(x => x.role === 'C'); if (cs.length === 1) cs[0].role = 'B'; }
+    const nC = out.filter(x => x.role === 'C').length; let n = 0; out.forEach(x => { if (x.role === 'C') x.tag = nC > 1 ? 'C' + (++n) : 'C'; else x.tag = x.role; });
+    return out;
   }
   /* ---------- room for every word: what a primitive covers, and what meets what ---------- */
   /* a text's box as four corners (primBox's box); sh shrinks it on every side (mm); core: its capitals only, inside its ends (a line through
@@ -783,9 +968,19 @@
      cables between the same two points run side by side, each with its own words. The drawing is laid out, then every word is checked
      against every other word, symbol and line; where two meet, the points move apart (a trunk gap grows, a branch hangs lower or further
      right) and it is drawn again, until nothing meets. P.sldClash: what still meets (0). */
+  function looseSyms(P, G) {
+    const loose = P.m.noLoose ? [] : P.pts.filter(p => p.loose && !P.adj.get(p.id).length);
+    if (loose.length) { const bb = G.p.length ? primBox(G.p) : [0, 0, 0, 0]; let lx = bb[0] + 8;
+      loose.forEach(p => { const y = bb[3] + 14, isNew = p.status !== 'existing', lay = p.type === 'dnap' ? (isNew ? 'DNAP_NEW' : 'DNAP_EXIST') : (isNew ? 'SITE_NEW' : 'SITE_EXIST');
+        G.ref = 'pt:' + p.id; G.ow = 'n:' + p.id; G.pt = 'pt:' + p.id;
+        if (isByp(P, p.id)) bypassIcon(G, lx, y, lay); else if (p.type === 'closure') pentagon(G, lx, y, 2.8, isNew ? 'CLOSURE_NEW' : 'CLOSURE_EXIST'); else if (p.type === 'dnap') dnapIcon(G, lx, y, lay); else fduIcon(G, lx, y, lay);
+        G.ref = null; G.pt = null; const w = Math.max(textW(up(p.name || p.id), 2), textW('NO CABLE YET', 1.6));
+        G.pt = 'lbl:' + p.id; G.txs(lx, y - 8.5, [{ s: up(p.name || p.id), o: { bold: true } }, { s: 'NO CABLE YET', lay: 'NOTE' }], 2, 'TEXT', { al: 'c', gap: 2.6 }); G.pt = null; G.ow = null;
+        lx += Math.max(26, w + 10); }); }
+  }
   function accessSLD(P) {
     const T = trunkOf(P);
-    if (!T.length) { const G = new Gfx(); G.tx(0, 0, 'ADD THE POINTS AND THE CABLES TO DRAW THE SINGLE LINE DIAGRAM.', 3, 'NOTE'); return block(G); }
+    if (!T.length) { const G = new Gfx(); G.tx(0, 0, 'ADD THE POINTS AND THE CABLES TO DRAW THE SINGLE LINE DIAGRAM.', 3, 'NOTE'); looseSyms(P, G); return block(G); }
     const n = T.length, col = new Map(), par = new Map(), kids = new Map();
     T.forEach((id, i) => { col.set(id, i); kids.set(id, []); });
     const q0 = T.slice();
@@ -803,7 +998,7 @@
       pairOf.set(c, g); g.cs.push(c);
     });
     const beyond = id => !!(P.beyond && P.beyond.has(id)), plainEnd = id => beyond(id) && P.byId.get(id).type === 'site', spare = c => !!(P.spare && P.spare.has(c));
-    const half = id => { const p = P.byId.get(id); return plainEnd(id) ? [7, 4.5] : p.type === 'site' ? [11, 6.5] : p.type === 'dnap' ? [6, 4] : [2.8, 2.8]; };
+    const half = id => { const p = P.byId.get(id); return plainEnd(id) ? [7, 4.5] : p.type === 'site' ? [11, 6.5] : p.type === 'dnap' ? [6, 4] : isByp(P, id) ? [5, 2.6] : [2.8, 2.8]; };
     const trim = (id, ux, uy) => { const [hw, hh] = half(id); return Math.min(Math.abs(ux) > 1e-9 ? hw / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-9 ? hh / Math.abs(uy) : 1e9) + 0.6; };
     const angOf = (ux, uy) => { let a = Math.atan2(uy, ux) * 180 / Math.PI; if (a > 90.01) a -= 180; if (a <= -89.99) a += 180; return a; };
     /* a cable's words, under it: its ID (TBF until given), EXISTING or its length (green box) and size, its leg, NOT SPLICED for a spare */
@@ -813,6 +1008,7 @@
       else { const t = lenTxt(c.length); if (t) R.push({ d: 6.4, s: t, h: 1.8, lay: 'TEXT', box: true }); R.push({ d: 10, s: c.size + 'C FOC' + perBuf, h: 1.6, lay: 'NOTE' }); }
       if (c.leg) R.push({ d: c.status === 'existing' ? 9.5 : 13.5, s: up(c.leg), h: 1.8, lay: tl });
       if (spare(c)) R.push({ d: R[R.length - 1].d + 3.4, s: 'NOT SPLICED · FOR FUTURE', h: 1.6, lay: 'NOTE', bold: true });
+      if (c.tbf) R.push({ d: R[R.length - 1].d + 3.4, s: String(c.tbf).toUpperCase(), h: 1.6, lay: 'TEXT' }); /* [E12] (demo 4) its fibers in use: TBF */
       return R;
     };
     /* its fibers at a closure end (one label per direction at a branch, F1-6 → BALIWAG; a dashed box for a leg spliced only); the cable
@@ -820,14 +1016,20 @@
     const endLabels = (c, id) => {
       const p = P.byId.get(id);
       if (spare(c)) return p.type === 'dnap' && !beyond(id) && P.onward && P.onward.has(c) ? [{ s: fmtRanges(seq(1, c.size), 'F') + ' CAPPED', lay: 'NOTE' }] : [];
-      if (p.type !== 'closure') return [];
+      const dnSide = p.type === 'dnap' && dnUse(P, p) === 'odf' && P.adj.get(id).length > 1; /* [E27] */
+      if (p.type !== 'closure' && !dnSide && !(p.type === 'dnap' && !P.m.dnapEnd && ((P.nodeSp.get(id) || []).length || (P.thru.get(id) || []).length))) return [];
       const gs = labelsAt(P, id, c);
-      return gs.map(g => ({ s: (g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (gs.length > 1 ? ' → ' + up(P.label(g.dir)) : ''), lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }));
+      if (isByp(P, id)) { const pr = bypPorts(P, id, c); return gs.map(g => ({ s: g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS', lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }))
+        .concat(bypFdu(P, id, c) ? [{ s: bypFdu(P, id, c), lay: 'TEXT', ref: 'pt:' + id }] : []).concat(pr.length ? [{ s: 'PORT ' + fmtRanges(pr), lay: 'TEXT', ref: 'pt:' + id }] : []); }
+      const tb = P.ctbf.has(id + '|' + c.key);
+      return gs.map(g => ({ s: (tb ? 'TBF' : g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (gs.length > 1 ? ' → ' + up(P.label(g.dir)) : ''), lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }));
     };
     const cloLines = p => {
+      if (isByp(P, p.id)) return [{ s: up(p.name) + (p.code ? ' (' + up(p.code) + ')' : ''), o: { bold: true } }, { s: 'BYPASS', o: { bold: true }, lay: 'FIBER_USED' }].concat(p.later ? ['LOOP IN LATER'] : []);
       const isNew = p.status !== 'existing', nm = up(p.name), coord = coordTxt(p.coords), L = [isNew ? 'PROPOSED CLOSURE' : 'EXISTING CLOSURE'];
       if (nm && !/^C\d*$/.test(nm)) L.push(nm);
-      if (beyond(p.id)) L.push('NOT SPLICED'); else if (isNew) L.push(spliceKind(P, p.id));
+      if (mountTxt(P, p)) L.push(mountTxt(P, p)); /* [E25] */
+      if (beyond(p.id)) L.push('NOT SPLICED'); else if (isNew) { L.push(spliceKind(P, p.id)); if (strTxt(P, p.id) && spliceKind(P, p.id) !== strTxt(P, p.id)) L.push(strTxt(P, p.id)); } /* [E16] */
       if (coord) L.push('Coordinates:', coord); else L.push({ s: 'Coordinates: "TBF"', o: { bold: true }, lay: 'FIBER_USED' });
       return L;
     };
@@ -841,18 +1043,29 @@
     T.forEach((id, i) => {
       const p = P.byId.get(id);
       if (p.type === 'closure') stackHalf.set(id, Math.max(...cloLines(p).map(t => textW(typeof t === 'string' ? t : t.s, 1.9, typeof t !== 'string'))) / 2);
-      else if (n === 1 || (i > 0 && i < n - 1)) { const nm = up(p.name), L = [nm || 'SITE'].concat(p.code ? ['(' + up(p.code) + ')'] : []).map(t => textW(t, 2.4, true)).concat((plainEnd(id) ? [] : siteLines(P, p)).map(t => textW(t, 1.9))); stackHalf.set(id, Math.max(...L) / 2); }
+      else if (n === 1 || (i > 0 && i < n - 1)) { const nm = up(p.name), L = [nm || 'SITE'].concat(p.code ? ['(' + up(p.code) + ')'] : []).map(t => textW(t, 2.4, true)).concat((plainEnd(id) ? [] : siteLines(P, p)).map(t => textW(typeof t === 'string' ? t : t.s, 1.9))); stackHalf.set(id, Math.max(...L) / 2); }
       else stackHalf.set(id, half(id)[0]);
     });
     const DX0 = n > 1 ? Math.max(36, Math.min(92, 300 / (n - 1))) : 0, DY0 = 60, KX = 40;
     const gap = T.slice(1).map(() => DX0), dy = new Map(), sx = new Map(), lens = new Map();
+    /* [E28] (demo 7, the owner: "for a long cable, do not let the details to cramp on a space, we can utilize the whole canvas by allowing the SLD
+       to turn down, side or up just to fit or divide it in a multple sheet") a trunk too long for one row at readable words folds: FOLD, its rows
+       of trunk points [i0, i1], the first left to right, the next right to left under it (the cable between two rows turns down), and so on;
+       rowGap: the room under each row, grown where words of two rows meet (model.noFold: one row, as before) */
+    let FOLD = null; const rowGap = [], ROWH = 34;
     const place = () => {
       const pos = new Map(); let x = 0;
-      T.forEach((id, i) => { if (i) x += gap[i - 1]; pos.set(id, { x, y: 0, trunk: true, i }); });
+      T.forEach((id, i) => { if (i) x += gap[i - 1]; pos.set(id, { x, y: 0, trunk: true, i, row: 0 }); });
+      if (FOLD) { let X = 0; FOLD.forEach(([i0, i1], r) => { const xa = pos.get(T[i0]).x; for (let i = i0; i <= i1; i++) { const q = pos.get(T[i]); q.x = r % 2 ? X - (q.x - xa) : X + (q.x - xa); q.row = r; } X = pos.get(T[i1]).x; }); }
       const q = T.slice();
       while (q.length) {
         const u = q.shift(), pu = pos.get(u); let x0 = pu.x;
-        kids.get(u).forEach((v, j) => { x0 += (j ? KX : 0) + (sx.get(v) || 0); pos.set(v, { x: x0, y: pu.y - (dy.get(u) || DY0), trunk: false }); q.push(v); });
+        kids.get(u).forEach((v, j) => { x0 += (j ? KX : 0) + (sx.get(v) || 0); pos.set(v, { x: x0, y: pu.y - (dy.get(u) || DY0), trunk: false, row: pu.row }); q.push(v); });
+      }
+      if (FOLD) {
+        const low = FOLD.map(() => 0); for (const [, p] of pos) low[p.row] = Math.min(low[p.row], p.y);
+        let Y = 0; const off = FOLD.map((_, r) => { const o = Y; Y += -low[r] + ROWH + (rowGap[r] || 0); return o; });
+        for (const [, p] of pos) p.y -= off[p.row];
       }
       return pos;
     };
@@ -918,7 +1131,8 @@
       for (const [id, ps] of pos) {
         const p = P.byId.get(id), isNew = p.status !== 'existing', lay = p.type === 'dnap' ? (isNew ? 'DNAP_NEW' : 'DNAP_EXIST') : (isNew ? 'SITE_NEW' : 'SITE_EXIST'), [hw, hh] = half(id);
         G.ref = 'pt:' + id; G.ow = 'n:' + id; G.pt = 'pt:' + id;
-        if (p.type === 'closure') pentagon(G, ps.x, ps.y, 2.8, isNew ? 'CLOSURE_NEW' : 'CLOSURE_EXIST');
+        if (isByp(P, id)) bypassIcon(G, ps.x, ps.y, isNew ? 'SITE_NEW' : 'SITE_EXIST');
+        else if (p.type === 'closure') pentagon(G, ps.x, ps.y, 2.8, isNew ? 'CLOSURE_NEW' : 'CLOSURE_EXIST');
         else if (plainEnd(id)) fduIcon(G, ps.x, ps.y, lay, 2 * hw, 2 * hh); else if (p.type === 'dnap') dnapIcon(G, ps.x, ps.y, lay); else fduIcon(G, ps.x, ps.y, lay);
         G.ref = null; G.ow = null; G.pt = null;
       }
@@ -980,14 +1194,14 @@
         /* a point past a dummy NAP is not a homing of this work: its name (and its FDU's ID when it has one), nothing else */
         const name = [nm || 'SITE'].concat(p.code ? ['(' + up(p.code) + ')'] : []), fdu = up(p.fdu || '');
         const info = plain ? (fdu && fdu !== nm && !/TBF/.test(fdu) ? [fdu] : []) : siteLines(P, p);
-        const hN = 2.4, sN = hN * 1.55, hI = 1.9, sI = hI * 1.5, wI = info.length ? Math.max(...info.map(t => textW(t, hI))) : 0, wN = Math.max(...name.map(t => textW(t, hN, true))), wB = Math.max(wN, wI);
+        const hN = 2.4, sN = hN * 1.55, hI = 1.9, sI = hI * 1.5, wI = info.length ? Math.max(...info.map(t => textW(typeof t === 'string' ? t : t.s, hI))) : 0, wN = Math.max(...name.map(t => textW(t, hN, true))), wB = Math.max(wN, wI);
         const hBlk = (name.length - 1) * sN + 1.05 * hN + (info.length ? 0.25 * hN + 1.2 + 1.05 * hI + (info.length - 1) * sI : 0) + 0.25 * hI;
         /* a block of name then FDU lines, its top left corner at x, yTop */
         const blk = (T, x, yTop, al) => { const yN = yTop - 1.05 * hN, ax = al === 'r' ? x + wB : x; T.txs(ax, yN, name, hN, 'TEXT', { bold: true, al: al || 'l' }); if (info.length) T.txs(ax, yN - (name.length - 1) * sN - 0.25 * hN - 1.2 - 1.05 * hI, info, hI, lay, { gap: 1.5, al: al || 'l' }); };
         const tg = tags.get(id) || [];
         if (ps.trunk && n > 1 && (ps.i === 0 || ps.i === n - 1)) {
           /* an end of the trunk: the name beside it, outside; the FDU block under it (kept out of the trunk's gap), or above it */
-          const lft = ps.i === 0;
+          const lft = ps.i === 0 || !!(FOLD && FOLD.length % 2 === 0); /* ([E28] the last row of a folded trunk runs right to left when it is an even one) */
           put([T => T.txs(lft ? ps.x - hw - 3 : ps.x + hw + 3, ps.y + 1.6, name, hN, 'TEXT', { al: lft ? 'r' : 'l', bold: true }), T => T.txs(ps.x, ps.y + hh + 2.6 + 0.25 * hN + (name.length - 1) * sN, name, hN, 'TEXT', { al: 'c', bold: true })], set);
           const ib = (T, x, yTop) => T.txs(x, yTop - 1.05 * hI, info, hI, lay, { gap: 1.5 }), hInf = 1.05 * hI + (info.length - 1) * sI + 0.25 * hI;
           if (info.length) put([T => ib(T, lft ? Math.min(ps.x - hw, ps.x + hw - wI) : ps.x - hw, ps.y - hh - 2.6), T => ib(T, ps.x - wI / 2, ps.y + hh + 2.6 + hInf), T => ib(T, lft ? ps.x - hw - 3 - wI : ps.x + hw + 3, ps.y - 2.6 - 2.4 * 1.55)], set);
@@ -1038,16 +1252,21 @@
     };
     const chain = id => { const L = [id]; while (par.has(id)) { id = par.get(id); L.push(id); } return L; };
     let pos = null, G = null, left = [];
-    const tries = new Map(), sig = x => x.p.k + '|' + (x.p.k === 'tx' ? x.p.s : x.p.lay) + '|' + (x.p.ow || '');
-    for (let it = 0; it < 40; it++) {
+    const sig = x => x.p.k + '|' + (x.p.k === 'tx' ? x.p.s : x.p.lay) + '|' + (x.p.ow || '');
+    const rowOfT = t => { if (!FOLD) return 0; const k = Math.max(0, Math.min(n - 1, Math.floor(t + 1e-9))); return FOLD.findIndex(([i0, i1]) => k >= i0 && k <= i1); };
+    const turnRow = k => FOLD ? FOLD.findIndex(([, i1], r) => r < FOLD.length - 1 && i1 === k) : -1;
+    const lay = NIT => { const tries = new Map();
+    for (let it = 0; it < NIT; it++) {
       pos = place(); G = draw(pos); left = clashes(G.p);
       if (!left.length) break;
+      const RG2 = new Map();
       const G2 = new Map(), DY2 = new Map(), SX2 = new Map(), LS2 = new Map(), bump = (M, k, v) => { if (v > (M.get(k) || 0)) M.set(k, v); };
       const seen = new Set();
       left.forEach(({ a, b }) => {
         const key = sig(a) + '#' + sig(b); if (!seen.has(key)) { seen.add(key); tries.set(key, (tries.get(key) || 0) + 1); } if (tries.get(key) > 16) return;
         const wa = whereOf(a.p.ow), wb = whereOf(b.p.ow); if (!wa || !wb) return;
         const ox = Math.min(a.b[2], b.b[2]) - Math.max(a.b[0], b.b[0]) + 1.2, oy = Math.min(a.b[3], b.b[3]) - Math.max(a.b[1], b.b[1]) + 1.2;
+        if (FOLD) { const ra = rowOfT(wa.t), rb = rowOfT(wb.t); if (ra !== rb) { bump(RG2, Math.min(ra, rb), Math.max(oy, 2)); return; } } /* [E28] words of two rows: the rows further apart */
         const kick = v => (tries.get(key) > 8 ? Math.max(v, 3) : v); /* (a slanting word over a thin line measures little: after eight tries, 3 mm at least) */
         /* (wider gaps that did not part them, eight times: the words of what hangs below meet a line that runs across, the trunk or a cable
            back to the route; what hangs there hangs lower too, its cable longer, its words further from that line) */
@@ -1077,20 +1296,49 @@
         const kA = ca[ca.indexOf(lca) - 1], kB = cb[cb.indexOf(lca) - 1], K = kids.get(lca);
         bump(SX2, K.indexOf(kA) > K.indexOf(kB) ? kA : kB, kick(ox));
       });
-      if (!G2.size && !DY2.size && !SX2.size && !LS2.size) break;
+      G2.forEach((v, k) => { const r = turnRow(k); if (r >= 0) { bump(RG2, r, v); G2.delete(k); } }); /* (the cable between two rows: its room is the row gap) */
+      if (!G2.size && !DY2.size && !SX2.size && !LS2.size && !RG2.size) break;
+      RG2.forEach((v, r) => { rowGap[r] = (rowGap[r] || 0) + v; });
       G2.forEach((v, k) => { gap[k] += v; }); DY2.forEach((v, k) => dy.set(k, (dy.get(k) || DY0) + v)); SX2.forEach((v, k) => sx.set(k, (sx.get(k) || 0) + v)); LS2.forEach((v, k) => lens.set(k, (lens.get(k) || 0) + v));
       if (gap.reduce((s, v) => s + v, 0) > 6000) break;
+    } };
+    lay(40);
+    /* [E28] folded when the drawing would print its smallest words under the target (P.sldArea: the room the sheet leaves it, given by build) */
+    const minTx = () => Math.min(...G.p.filter(q => q.k === 'tx').map(q => q.h)), scaleOf = () => { const b = primBox(G.p), A = P.sldArea || { w: 388, h: 150 }; return Math.min(1.45, A.w / Math.max(1, b[2] - b[0]), A.h / Math.max(1, b[3] - b[1])); };
+    const TGT = +P.m.sldText || 1.5;
+    if (!P.m.noFold && n >= 4 && scaleOf() * minTx() < TGT * 0.97) {
+      const xs = T.map((id, i) => i ? gap.slice(0, i).reduce((a, v) => a + v, 0) : 0), L = xs[n - 1];
+      const split = nr => { const R = []; let i0 = 0;
+        for (let r = 1; r < nr; r++) { const tg = L * r / nr; let k = xs.findIndex(x => x > tg) - 1; if (k < 0) k = n - 2;
+          const ok = j => j >= i0 + 1 && j <= n - 2 - (nr - 1 - r) * 2; let best = null; [k, k + 1, k - 1, k + 2, k - 2].forEach(j => { if (best == null && ok(j) && !kids.get(T[j]).length) best = j; }); if (best == null) best = [k, k + 1, k - 1].find(ok); if (best == null) return null;
+          R.push([i0, best]); i0 = best + 1; }
+        R.push([i0, n - 1]); return R.every(([a, b]) => b > a) ? R : null; };
+      const save = { gap: gap.slice(), pos, G, left }; let done = false;
+      for (let nr = 2; nr <= Math.min(6, Math.floor(n / 2)) && !done; nr++) {
+        const R = split(nr); if (!R) continue; FOLD = R; rowGap.length = 0; lay(40);
+        if (scaleOf() * minTx() >= TGT * 0.97 || nr === Math.min(6, Math.floor(n / 2))) done = true;
+      }
+      if (!FOLD || !done) { FOLD = null; gap.splice(0, gap.length, ...save.gap); pos = save.pos; G = save.G; left = save.left; }
+      P.sldFold = FOLD ? FOLD.length : 0;
+      P.sldShort = scaleOf() * minTx() < TGT * 0.97; /* [E33] folded and still too small: the sheets split it (a key map, match lines) */
     }
     P.sldClash = left.length;
+    /* [E32] (demo 7, item 50: "Add ODF appears where clicked, with its ID and no cable yet") a point no cable reaches yet: its symbol and
+       name above the drawing, NO CABLE YET under it (moved where it was placed by the user's edit, as any symbol). model.noLoose: left off */
+    looseSyms(P, G);
+    /* [E15] (demo 4, the owner: "add text box") the user's text boxes: above the drawing at first, each a part of its own (moved, edited) */
+    const tbs = (P.m.texts || []).filter(t => t && String(t.s || '').trim());
+    if (tbs.length) { const bb = primBox(G.p); tbs.forEach((t, i) => { G.tx(bb[0], bb[3] + 7 + (tbs.length - 1 - i) * 5, String(t.s).toUpperCase(), 2.2, 'TEXT', { bold: !!t.bold }); G.p[G.p.length - 1].part = 'note:' + t.id; }); }
     return block(G, 'SINGLE LINE DIAGRAM');
   }
   /* rows: lay the items in columns of that many rows (beside the CONNECTIONS box); without, one row as before */
   function accessLegend(P, rows) {
     const G = new Gfx(), has = t => P.pts.some(p => p.type === t), look = k => P.legs.some(l => !l.bad && l.look === k && (k === 'future' || l.routed));
-    const items = [['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['nf', 'NEW FOC'], ['ef', 'EXISTING FOC'], ['nd', 'NEW FDU PANEL'], ['ed', 'EXISTING FDU PANEL']].concat(has('dnap') ? [['dn', 'DUMMY NAP']] : [])
+    const items = [['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['nf', 'NEW FOC'], ['ef', 'EXISTING FOC'], ['nd', 'NEW ODF'], ['ed', 'EXISTING ODF']].concat(has('dnap') ? [['dn', 'DUMMY NAP']] : [])
+      .concat(P.pts.some(p => isByp(P, p.id)) ? [['by', 'BYPASS (PATCH CORD)']] : [])
       .concat(look('spliced') ? [['sp', 'SPLICED ONLY, FOR FUTURE TESTING']] : []).concat(look('future') ? [['fu', 'FUTURE FOC (' + (P.stage === 'built' ? 'NOT YET BUILT' : 'SECOND CABLE, LATER') + ')']] : []);
     G.tx(0, 6, 'LEGEND:', 2.2, 'LEGEND', { bold: true });
-    const txOf = k => k === 'pc' || k === 'ec' ? 9 : 15, cw = [];
+    const txOf = k => k === 'pc' || k === 'ec' ? 9 : k === 'by' ? 12 : 15, cw = [];
     if (rows) items.forEach(([k, t], i) => { const ci = Math.floor(i / rows); cw[ci] = Math.max(cw[ci] || 0, txOf(k) + textW(t, 2) + 7); });
     items.forEach(([k, t], i) => {
       const x = rows ? cw.slice(0, Math.floor(i / rows)).reduce((s, v) => s + v, 0) : i * 54, y = rows ? -(i % rows) * 6 : 0, tx = txOf(k);
@@ -1098,6 +1346,7 @@
       if (k === 'pc' || k === 'ec') pentagon(G, x + 4, y, 2.4, k === 'pc' ? 'CLOSURE_NEW' : 'CLOSURE_EXIST');
       else if (k === 'nf' || k === 'ef') G.ln(x, y, x + 12, y, k === 'nf' ? 'FOC_NEW' : 'FOC_EXIST');
       else if (k === 'dn') dnapIcon(G, x + 6, y, 'DNAP_NEW', 0.66);
+      else if (k === 'by') bypassIcon(G, x + 4.6, y, 'SITE_EXIST', 0.8);
       else if (k === 'sp') { G.rect(x, y - 1.7, 12, 3.4, 'FIBER_RESERVED'); G.tx(x + 6, y, 'F7-12', 1.5, 'FIBER_USED', { al: 'c', va: 'm' }); }
       else if (k === 'fu') G.ln(x, y, x + 12, y, 'FOC_FUTURE');
       else fduIcon(G, x + 6, y, k === 'nd' ? 'SITE_NEW' : 'SITE_EXIST', 12, 5.2);
@@ -1111,12 +1360,45 @@
     const G = new Gfx(); G.tx(0, 6, 'CONNECTIONS:', 2.2, 'LEGEND', { bold: true });
     const fr = [0.04, 0.17, 0.17, 0.22, 0.12, 0.28], heads = ['#', 'FROM', 'TO', 'FIBERS', 'VIA', 'STATUS'];
     const rows = legs.map(l => {
-      const fib = l.n + 'F · ' + (l.state === 'future' ? 'xx-xx' + (l.futureCable ? ' (' + l.futureCable + ')' : '') : l.fibers.length ? l.fibers.map(f => f.text || '-').join(' > ') : 'NO CABLE YET');
-      const r = [String(l.index + 1), up(l.aName) + (l.portA ? ' P' + l.portA : ''), up(l.bName) + (l.portB ? ' P' + l.portB : ''), fib, l.viaNames.map(up).join(', ') || '-', l.status || l.words];
+      const fib = l.n + 'F · ' + (l.state === 'future' ? 'xx-xx' + (l.futureCable ? ' (' + l.futureCable + ')' : '') : l.fibers.length ? l.fibers.map(f => (f.ends || []).some(X => P.ctbf.has(X + '|' + f.key)) ? 'TBF' : f.text || '-').join(' > ') : 'NO CABLE YET');
+      const r = [String(l.index + 1), up(l.aName) + (l.portA ? ' ' + fmtRanges(l.portsA, 'P') : ''), up(l.bName) + (l.portB ? ' ' + fmtRanges(l.portsB, 'P') : ''), fib, l.via.map((v, i) => up(l.viaNames[i]) + (isByp(P, v) ? ' BYPASS ' + bypCord(P, v, l.id) : '')).join(', ') || '-', l.status || l.words];
       r.ref = 'leg:' + l.id; return r;
     });
     table(G, 0, 3, fr.map((f, i) => ({ t: heads[i], w: W * f, al: i ? 'l' : 'c' })), rows, { th: 1.6 });
     return block(G);
+  }
+
+  /* [E29] (demo 7, the owner: "if tested it should put the OTDR reading (distance in meter or kilometer) and OPM reading (in dB or dBm). this
+     way we can generate a update FTP (fiber termination plan) details to be use as a documents") the fiber termination plan: a row per port of
+     each ODF and dummy NAP this work terminates on (its connections' ports; at a new one its spare ports too): the site and its FDU ID, the port,
+     the fiber and its cable (ID and leg), where it goes (site and port), its state, and the readings given (model.readings: '<point>|<port>' →
+     { otdr, opm, date }; a reading given at either end of a connection fills both). Splice.ftp(plan) gives the rows (for the CSV). */
+  const ST_WORDS = { tested: 'TESTED', spliced: 'SPLICED, TEST LATER', planned: 'PLANNED', future: 'FUTURE' };
+  function ftpRows(P) {
+    const R = [], rd = P.m.readings || {}, D = destOf(P);
+    P.pts.forEach(p => {
+      const s = P.sites.get(p.id); if (!s || (P.beyond && P.beyond.has(p.id)) || /^off:/.test(p.id)) return;
+      const fdu = up(p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), seen = new Set();
+      s.ends.forEach(e => e.f.forEach((f, i) => {
+        const port = e.ports[i]; if (port == null || seen.has(port)) return; seen.add(port);
+        const d = D.at.get(p.id + '|' + port), r = rd[p.id + '|' + port] || (d && d.port != null && rd[d.id + '|' + d.port]) || {}, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
+        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
+      }));
+      if (!s.existing) s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port)) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', far: '', state: 'SPARE', otdr: '', opm: '', date: '' }); }));
+    });
+    const ord = new Map(P.pts.map((p, i) => [p.id, i])); R.sort((a, b) => ord.get(a.at) - ord.get(b.at) || a.port - b.port);
+    return R;
+  }
+  function accessFTP(P) {
+    const rows = ftpRows(P); if (!rows.length) return [];
+    const W = AREA.x1 - AREA.x0, fr = [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'];
+    const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
+    for (let k = 0; k < rows.length; k += per) {
+      const G = new Gfx(); G.tx(AREA.x0, AREA.y1 - 4, 'FIBER TERMINATION PLAN', 2.4, 'LEGEND', { bold: true }); G.tx(AREA.x0, AREA.y1 - 8.5, 'ONE ROW PER PORT · READINGS AS TESTED (OTDR: DISTANCE · OPM: LOSS)', 1.6, 'NOTE');
+      table(G, AREA.x0, AREA.y1 - 11, cols, rows.slice(k, k + per).map(r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date]; if (r.leg) o.ref = 'leg:' + r.leg; return o; }), { th: 1.6 });
+      pages.push(G.p);
+    }
+    return pages;
   }
 
   /* detailed, drawn like the ODN's: the homing ODF at the left, every cable a bundle of fibers (working red, spare black), every closure an ellipse
@@ -1124,7 +1406,22 @@
      As-Built: a leg spliced only is dashed (layer FIBER_RESERVED) with hollow splice dots. A future leg is a grey stub, xx-xx, no splices.
      The pieces of one existing cable at a closure: the fibers not cut there pass straight through (NOT CUT). */
   function accessDetailed(P) {
-    const GAP = 1.1, T = trunkOf(P), BW = P.legs.some(l => l.look === 'spliced' && l.routed) ? 26 : 18;
+    /* ([E22] demo 6: compact: the fiber numbers a little larger (0.7, as the ports' words), so the drawing prints its smallest words at the
+       target size at a smaller scale: fewer sheets) */
+    const FH = P.m.noCompact ? 0.62 : 0.7, fnum = (G, x, y, s, al, lay) => G.tx(x, y + 0.2, String(s), FH, lay || 'TEXT', { al: al || 'l' });
+    const GAP = 1.1, T = trunkOf(P), BW0 = P.legs.some(l => l.look === 'spliced' && l.routed) ? 26 : 18;
+    /* [E21] a working port's far end beside it (the box wide enough for the longest); a spare port spliced on to a closure where it ends: NOT SPLICED */
+    const PD = !P.m.noPortDest, portDest = (id, port) => { const d = PD && destOf(P).at.get(id + '|' + port); return d ? ' ' + d.txt : ''; };
+    const restDest = (id, r) => { if (!PD) return '';
+      if (!P.m.noEndOf && r.fs && (r.kind === 'ACTIVE' || r.kind === 'SPARE')) { const t = endsOf(P, id, r.c, r.fs, false, r.kind); return t ? ' → ' + t : ''; } /* [E26] */
+      if (r.kind !== 'SPARE') return ''; let c = r.c, X = id;
+      for (let k = 0; k < 32; k++) { const o = c.from === X ? c.to : c.from, t = P.byId.get(o) && P.byId.get(o).type; if (t !== 'closure' && t !== 'dnap') return '';
+        const pr = passThrough(P, o).find(q => q.A === c || q.B === c); if (!pr) return ' → ' + shortName(P, o) + ' (NOT SPLICED)'; c = pr.A === c ? pr.B : pr.A; X = o; }
+      return ''; };
+    /* ([E22] demo 6: compact: the box as wide as its longest row's words (a port's far end, FOR FUTURE TESTING only where it is so, a spare
+       range's NOT SPLICED), worked out once the lanes are known, below; else as wide as the longest far end could need) */
+    let BWw = PD ? Math.max(BW0, ...[...destOf(P).at.entries()].map(([k, d]) => 7 + textW('P' + k.split('|').pop() + ' FOR FUTURE TESTING ' + d.txt, 0.7))) : BW0;
+    let BW = P.m.noCompact ? BWw : BW0;
     if (!T.length) { const G = new Gfx(); G.tx(0, 0, 'ADD THE POINTS AND THE CABLES TO DRAW THE SPLICING DETAILS.', 3, 'NOTE'); return [block(G)]; }
     const root = T[0], typ = id => P.byId.get(id).type, isEnd = id => typ(id) === 'site' || typ(id) === 'dnap';
     const par = new Map([[root, null]]), kids = new Map(), depth = new Map([[root, 0]]), q = [root], treeC = new Set();
@@ -1137,15 +1434,73 @@
     const W = new Map(P.cables.map(c => [c, [...new Set(c.links.flatMap(l => l.f))].sort((a, b) => a - b)]));
     const LK = new Map(P.cables.map(c => { const M = new Map(); c.links.forEach(l => l.f.forEach(f => M.set(f, lookOf(l.st, P.stage)))); return [c, M]; }));
     const lkOf = (c, f) => LK.get(c).get(f) || 'plain', FL = lk => lk === 'spliced' ? 'FIBER_RESERVED' : 'FIBER_USED';
-    const lines = c => { const w = W.get(c), L = w.map(f => ({ f })); if (c.size > w.length) L.push({ rest: 1 }, { rest: 2 }); return L; };
+    /* [E6] (demo 3, the owner: "spare fibers that are terminated must look terminated, not cut") the rest of a cable in lanes of its own. Where it
+       ends at an ODF or a dummy NAP, every fiber of it on the FDU's window is terminated on a port: those in no connection are SPARE (ACTIVE: live
+       before the work, other services; TBC where the live ports are not confirmed), each lane drawn into the box to its ports (a few fibers one by
+       one, more by range); the fibers past the window are not terminated and stay capped. Between closures only: two lines for the rest, as before */
+    const termAt = (id, c) => { if (!isEnd(id) || plain(id) || (P.beyond && P.beyond.has(id))) return null; const s = P.sites.get(id), t = s && s.term.find(x => x.c === c); return t ? { s, t } : null; };
+    const RL = new Map(P.cables.map(c => {
+      const w = W.get(c), R = seq(1, c.size).filter(f => w.indexOf(f) < 0); if (!R.length) return [c, []];
+      const E = [c.from, c.to].filter((id, i, a) => a.indexOf(id) === i).map(id => ({ id, T: termAt(id, c) })).filter(e => e.T);
+      /* ([E11] demo 4: an existing cable's fibers in use before the work, live with other services, in a lane of their own: black, the rest blue) */
+      const act = c.status === 'existing' && !P.m.noColours ? R.filter(f => c.live.indexOf(f) >= 0) : [], spr = R.filter(f => act.indexOf(f) < 0);
+      if ((!E.length || P.m.noTerm) && act.length) return [c, [{ rest: 1, f: act, act: true }].concat(spr.length ? [{ rest: 2, f: spr }] : [])];
+      /* ([E20] demo 6: the rest between closures one line, its label its fibers (two lines for the same fibers read as two groups)) */
+      if ((!E.length || P.m.noTerm) && !P.m.noLaneLabels) return [c, [{ rest: 1, f: R }]];
+      if (!E.length || P.m.noTerm) return [c, [{ rest: 1, f: R }, { rest: 2, f: R }]];
+      /* (a dummy NAP the cable passes: its fibers not terminated there go on uncut in the other piece) */
+      const thruAt = id => typ(id) === 'dnap' && P.adj.get(id).some(e => e.c !== c && oneCable(e.c, c));
+      const kindAt = (e, f) => { const i = e.T.t.fibers.indexOf(f); if (i < 0) return { k: thruAt(e.id) ? 'THRU' : 'CUT' }; const port = e.T.t.ports[i], st = e.T.s; return { k: st.existing && st.tbc ? (st.tbf ? 'TBF' : 'TBC') : st.existing && (st.before.indexOf(port) >= 0 || (!P.m.noColours && c.live.indexOf(f) >= 0)) ? 'ACTIVE' : 'SPARE', port }; };
+      /* ([E26] demo 7: fibers that end in different places are lanes of their own, each saying where it goes) */
+      const dk = f => P.m.noEndOf || !PD ? '' : E.map(e => { const x = endOf(P, e.id, c, f); return x ? (x.tb ? '?' : x.beyond ? '~' : x.id + (x.hang ? '!' : '')) : ''; }).join(',');
+      const gs = []; R.forEach(f => { const ks = E.map(e => kindAt(e, f).k).join('/'), d = dk(f); let g = gs.find(x => x.ks === ks && x.dk === d); if (!g) gs.push(g = { ks, dk: d, f: [] }); g.f.push(f); });
+      const L = [];
+      gs.forEach(g => {
+        if (g.ks.split('/').every(k => k === 'CUT' || k === 'THRU')) { L.push({ f: g.f }); return; }
+        if (g.f.length <= 4) g.f.forEach(f => L.push({ f: [f] }));
+        else { const rs = runs(g.f); if (rs.length <= 3) rs.forEach(r => L.push({ f: seq(r[0], r[1] - r[0] + 1) })); else L.push({ f: g.f }); }
+      });
+      L.sort((a, b) => a.f[0] - b.f[0]);
+      L.forEach((l, i) => { l.rest = i + 1; l.at = new Map(E.map(e => { const ks = l.f.map(f => kindAt(e, f)); return [e.id, { kind: ks[0].k, ports: ks.map(x => x.port).filter(x => x != null) }]; })); });
+      return [c, L];
+    }));
+    const lines = c => W.get(c).map(f => ({ f })).concat(RL.get(c));
+    if (PD && !P.m.noCompact) {
+      const lkPort = (id, port) => { const s = P.sites.get(id); if (!s) return ''; for (const x of s.ends) { const i = x.f.findIndex((f, j) => (x.ports[j] != null ? x.ports[j] : f) === port); if (i >= 0) return lookOf(x.st, P.stage); } return ''; };
+      const ws = [...destOf(P).at.entries()].map(([k, d]) => { const id = k.split('|')[0], port = +k.split('|').pop(); return 7 + textW('P' + port + (lkPort(id, port) === 'spliced' ? ' FOR FUTURE TESTING' : '') + ' ' + d.txt, 0.7); });
+      P.cables.forEach(c => RL.get(c).forEach(ln => [c.from, c.to].forEach(id => { const a = ln.at && ln.at.get(id); if (!a || a.kind === 'CUT' || a.kind === 'THRU' || !isEnd(id)) return; ws.push(7 + textW(fmtRanges(a.ports, 'P') + ' ' + a.kind + restDest(id, { kind: a.kind, c, fs: ln.f }), 0.7)); })));
+      BW = Math.min(BWw = Math.max(BWw, ...ws), Math.max(BW0, ...ws));
+    }
+    /* [E14] the rest of two pieces of one cable going on uncut: lane to lane by their fibers (F1-24 to F1-24, F31-72 to F31-72), so the order can
+       match end to end; the old two lines for the rest (between closures only): by place, as before. gen: by place */
+    const genL = L => L.length === 2 && L[0].f.length === L[1].f.length && L[0].f.every((f, i) => f === L[1].f[i]);
+    const passPairs = pr => {
+      const LA = RL.get(pr.A), LB = RL.get(pr.B), nA = LA.length, nB = LB.length, out = []; if (!nA || !nB) return out;
+      if (P.m.noLanes || genL(LA) || genL(LB)) { seq(1, Math.max(nA, nB)).forEach(k => out.push([LA[Math.min(k, nA) - 1], LB[Math.min(k, nB) - 1], true])); return out; }
+      const ov = (x, y) => x.f.filter(f => y.f.indexOf(f) >= 0).length, hasB = new Set(), hasA = new Set();
+      LA.forEach((a, i) => { let best = null, bo = 0; LB.forEach(b => { const o = ov(a, b); if (o > bo) { bo = o; best = b; } }); if (best) { out.push([a, best]); hasB.add(best); hasA.add(a); } });
+      LB.forEach(b => { if (hasB.has(b)) return; let best = null, bo = 0; LA.forEach(a => { const o = ov(a, b); if (o > bo) { bo = o; best = a; } }); if (best) { out.push([best, b]); hasA.add(best); } else out.push([LA[Math.min(LB.indexOf(b), nA - 1)], b]); });
+      LA.forEach((a, i) => { if (!hasA.has(a) && !out.some(x => x[0] === a)) out.push([a, LB[Math.min(i, nB - 1)]]); });
+      return out;
+    };
+    /* [E11] (demo 4, the owner: "blue if existing spare, black for active and red for proposed") a lane of the rest: active black, an existing
+       cable's spare blue, a new cable's spare red (thin; its working fibers red and thick) */
+    const restLay = (c, ln) => (ln && (ln.act || ln.at && [...ln.at.values()].some(a => a.kind === 'ACTIVE'))) ? 'FIBER_ACTIVE' : P.m.noColours ? 'FIBER' : c.status === 'existing' ? 'FIBER_SPARE' : 'FIBER_NEW';
+    const termHere = (ln, id) => !!(ln.at && ln.at.get(id) && ln.at.get(id).kind !== 'CUT' && ln.at.get(id).kind !== 'THRU');
     const bw = c => (lines(c).length - 1) * GAP, restTxt = c => c.size > W.get(c).length ? fmtRanges(seq(1, c.size).filter(f => !W.get(c).includes(f)), 'F') : '';
     /* an end's rows: the working ports of each of its cables, then the other ports in a row or two */
     const groups = id => { const s = P.sites.get(id) || { ends: [] }; return P.adj.get(id).map(e => ({ c: e.c, o: e.o, rows: s.ends.filter(x => x.c === e.c).flatMap(x => x.f.map((f, i) => ({ f, port: x.ports[i] != null ? x.ports[i] : f, lk: lookOf(x.st, P.stage) }))).sort((a, b) => a.port - b.port) })); };
     const extra = id => {
       const s = P.sites.get(id); if (!s || plain(id) || P.beyond && P.beyond.has(id)) return [];
-      if (s.existing) return s.tbc ? ['ACTIVE TBC'] : [s.before.length ? 'ACTIVE ' + fmtRanges(s.before) : '', s.spare.length ? 'SPARE ' + fmtRanges(s.spare) : ''].filter(Boolean);
-      const sp = s.termPorts.filter(p => s.working.indexOf(p) < 0 && s.reserved.indexOf(p) < 0); return sp.length ? ['SPARE ' + fmtRanges(sp)] : [];
+      if (P.m.noTerm) { if (s.existing) return s.tbc ? ['ACTIVE TBC'] : [s.before.length ? 'ACTIVE ' + fmtRanges(s.before) : '', s.spare.length ? 'SPARE ' + fmtRanges(s.spare) : ''].filter(Boolean);
+        const sp = s.termPorts.filter(p => s.working.indexOf(p) < 0 && s.reserved.indexOf(p) < 0); return sp.length ? ['SPARE ' + fmtRanges(sp)] : []; }
+      /* [E6] (demo 3) the fibers on the box are drawn to their ports; in words only: live ports no cable drawn here holds */
+      if (!s.existing) return [];
+      const on = new Set(); s.term.forEach(t => { if (P.adj.get(id).some(e => e.c === t.c)) t.ports.forEach(q => on.add(q)); });
+      const a = s.before.filter(q => !on.has(q)); return a.length ? wrapRow(fmtRanges(a, 'P') + ' ACTIVE (OTHER CABLES)') : [];
     };
+    /* (demo 5) words too long to leave the box's title a column of its own: two rows, broken before the bracket */
+    const wrapRow = t => { const i = t.indexOf(' ('); return i > 0 && textW(t, 0.7) > BW - 7 ? [t.slice(0, i), t.slice(i + 1)] : [t]; };
     /* (each cable has a slot of its own on the box, as tall as its bundle: its working fibers' rows, then its other fibers capped) */
     const slot = (id, g) => Math.max(g.rows.length, lines(g.c).length, 1);
     /* (between two cables' slots on a box: as many rows as the gap between bundles at a closure, room for a label) */
@@ -1155,12 +1510,43 @@
     /* which way each cable runs: from its parent, or from the point further left (the positions come from the layout below) */
     const nameOf = (id, pt) => {
       if (plain(id)) { const nm = up(pt.name), f = up(pt.fdu || ''); return [{ s: nm + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true } }].concat(f && f !== nm && !/TBF/.test(f) ? [f] : []); }
-      return [{ s: up(pt.name) + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true } }].concat(typ(id) === 'dnap' ? ['POLE-MOUNTED SMALL CELL'] : []).concat(siteLines(P, pt));
+      return [{ s: up(pt.name) + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true } }].concat(typ(id) === 'dnap' && dnUse(P, pt) !== 'closure' ? ['POLE-MOUNTED SMALL CELL'] : []).concat(siteLines(P, pt));
     };
 
     /* the drawing for a column width DX and a gap between rows LEAF: the lines, the boxes and the fiber numbers first; then every label in
        the first of its places that meets nothing drawn; DX and LEAF grow while words still meet a line, a box or other words */
-    const drawAll = (DX, LEAF, SG) => {
+    /* [E14] (demo 4, the owner: "always be in order if possible might be a good default") a cable that ends on an ODF or a dummy NAP keeps its
+       fibers in port order (= fiber order on its window), unless that crosses: then (free) its rows follow the fibers, and P.rowsFollow says so */
+    const fduC = P.cables.filter(c => [c.from, c.to].some(id => termAt(id, c))), portOrd = c => lines(c).slice().sort((a, b) => (a.rest != null ? a.f[0] : a.f) - (b.rest != null ? b.f[0] : b.f));
+    const ordMemo = new Map();
+    /* a cable's label: what it is; what its fibers do. [E22] compact: in short lines (its ID; the rest; its fibers' words packed no wider) */
+    const CP = !P.m.noCompact;
+    /* [E22] a closure's ellipse narrower (its fibers end nearer the middle, its fan the same): RX its half width, XE where its fibers end, the
+       words outside it from RX + 1 */
+    const RX = CP ? 11 : 14, XE = CP ? 5 : 6;
+    const cabT = c => {
+      const before = parseRanges(c.used), wk = W.get(c).filter(f => lkOf(c, f) !== 'spliced'), rs = W.get(c).filter(f => lkOf(c, f) === 'spliced');
+      const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
+      /* [E23] (demo 7, the owner: "replace in use before with Active"; "replace working ... no need to say it for it redundant the info") */
+      if (!P.m.noLabelWords) {
+        const ends = before.length && !P.m.noEndOf ? [endsOf(P, c.to, c, before, true, 'ACTIVE'), endsOf(P, c.from, c, before, true, 'ACTIVE')].filter(Boolean) : [];
+        const t3 = [rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : '', !W.get(c).length ? (spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') : '',
+          before.length ? 'ACTIVE ' + fmtRanges(before, 'F') : '', ends.length ? (ends.length > 1 && ends[0] !== ends[1] ? ends.join(' ↔ ') : ends[0]) : '', c.tbf ? String(c.tbf).toUpperCase() : ''].filter(Boolean);
+        const i3 = c.name ? t1.indexOf(' · ') : -1, M1 = !CP ? [t1] : i3 > 0 ? [t1.slice(0, i3), t1.slice(i3 + 3)] : [t1], lm = Math.max(16, ...M1.map(t => textW(t, 1.15, true)));
+        if (!CP) return { L1: M1, L2: t3.length ? [t3.join(' · ')] : [] };
+        const M2 = []; t3.forEach(pt => { const k = M2.length - 1; if (k >= 0 && textW(M2[k] + ' · ' + pt, 1.0) <= lm && !/^ACTIVE /.test(pt)) M2[k] += ' · ' + pt; else M2.push(pt); });
+        return { L1: M1, L2: M2 };
+      }
+      const t2 = (W.get(c).length ? [wk.length ? 'WORKING ' + fmtRanges(wk, 'F') : '', rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : ''].filter(Boolean).join(' · ') : spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') + (before.length ? ' · IN USE BEFORE ' + fmtRanges(before, 'F') : '') + (c.tbf ? ' · ' + String(c.tbf).toUpperCase() : '');
+      if (!CP) return { L1: [t1], L2: [t2] };
+      const i1 = c.name ? t1.indexOf(' · ') : -1, L1 = i1 > 0 ? [t1.slice(0, i1), t1.slice(i1 + 3)] : [t1], lim = Math.max(16, ...L1.map(t => textW(t, 1.15, true)));
+      const L2 = []; t2.split(' · ').forEach(pt => { const k = L2.length - 1; if (k >= 0 && textW(L2[k] + ' · ' + pt, 1.0) <= lim) L2[k] += ' · ' + pt; else L2.push(pt); });
+      return { L1, L2 };
+    };
+    const cabW = c => { const T = cabT(c); return Math.max(...T.L1.map(t => textW(t, 1.15, true)), ...T.L2.map(t => textW(t, 1.0))); };
+    const b2 = n2 => n2 ? 1.55 * (n2 - 1) + 2 : 0, cabH = c => { const T = cabT(c); return b2(T.L2.length) + 1.8 * (T.L1.length - 1) + 1.15; };
+    const drawAll = (DX, LEAF, SG, free) => {
+      if (CP) { LEAF = 9 + (LEAF - 18) / 2; SG = SG + Math.max(0, ...P.cables.map(cabH)) - 3.15; }
       const G = new Gfx(), labels = []; GR = Math.ceil(SG / GAP);
       const xOf = id => isEnd(id) && id !== root && !kids.get(id).length ? Dmax * DX : depth.get(id) * DX;
       const pos = new Map(); let yc = 0;
@@ -1170,6 +1556,26 @@
         const ys = ks.map(k => place(k.id)), y = (Math.max(...ys) + Math.min(...ys)) / 2; pos.set(id, { x: xOf(id), y }); return y;
       };
       place(root);
+      /* [E22] each point after its parent by what the stretch between them needs: the bundle's turn after the words at its start, the cable's
+         label, the words and the cable's mark at its end (DX / 96: wider when words still meet) */
+      if (CP) {
+        const k = DX / 96, ordr = [root], lt0 = ln => ln.rest != null ? fmtRanges(ln.f, 'F') : 'F' + ln.f;
+        const ncE = (X, c) => { if (!par.get(X) || par.get(X).c !== c || !P.m.noLeaders) return 0; /* (the not-cut words: on the side the cable arrives) */ const th = (P.thru.get(X) || []).filter(sp => sp.a.c === c || sp.b.c === c), ps = passThrough(P, X).filter(pr => pr.A === c || pr.B === c), sq = th.some(sp => sp.str) || ps.some(pr => pr.str); return th.length || ps.length ? 0.6 + textW((restTxt(c) || fmtRanges(W.get(c), 'F')) + (sq ? ' STRAIGHT SPLICED' : ' NOT CUT'), FH) : 0; };
+        const tw = (X, c) => Math.max(0, ...lines(c).map(ln => textW(isEnd(X) && ln.rest != null && ln.at && ln.at.has(X) ? fmtRanges(ln.f, 'F') + ' NOT CUT' : lt0(ln), FH))) + ncE(X, c);
+        const need = (a, b, c) => {
+          const w = bw(c), so = isEnd(a) ? BW + 7 : XE, eo = isEnd(b) ? 7 : XE;
+          /* (the cables leaving a before this one on its side: up, the higher first; down, the lower first; one nearly level counts on both) */
+          const dy = x => pos.get(x.id).y - pos.get(a).y, upC = dy({ id: b }) > -3, dnC = dy({ id: b }) < 3, yb = pos.get(b).y;
+          const others = kids.get(a).filter(x => x.c !== c && ((upC && dy(x) > -3 && pos.get(x.id).y >= yb) || (dnC && dy(x) < 3 && pos.get(x.id).y <= yb))).reduce((s2, x) => s2 + bw(x.c) + 5, 0);
+          const straight = !isEnd(a) && !isEnd(b) && kids.get(a).length === 1 && Math.abs(pos.get(a).y - pos.get(b).y) < 0.01, twA = tw(a, c), twB = tw(b, c);
+          /* (from where its fibers start: the words at its start, the turn, the label over it, the words and the cable's mark at its end) */
+          const aEnd = isEnd(a) ? Math.max(0, twA - 6.5) + 1 : RX + 1 - XE + twA + 1, turn = (isEnd(a) ? Math.max(9, 4.8 + twA) : Math.max(9, RX + 1 - XE + 2.4 + twA)) + others;
+          const lab0 = straight ? (isEnd(a) ? 4 : RX + 2 - XE) : turn + w + 2, from = straight ? aEnd : turn + w + 1, bZone = isEnd(b) ? Math.max(9, twB - 6.5 + 5) : RX + 0.6 - XE + twB + 8;
+          return so + Math.max(lab0 + cabW(c) + 4, from + bZone, 14) + eo;
+        };
+        for (let i = 0; i < ordr.length; i++) kids.get(ordr[i]).forEach(ch => ordr.push(ch.id));
+        ordr.forEach(id => { const pr = par.get(id); pos.get(id).x = pr ? pos.get(pr.u).x + k * need(pr.u, id, pr.c) : 0; });
+      }
       const dirs = P.cables.filter(c => pos.has(c.from) && pos.has(c.to)).map(c => {
         if (treeC.has(c)) { const ch = par.get(c.to) && par.get(c.to).c === c ? c.to : c.from; return { c, a: par.get(ch).u, b: ch }; }
         const xa = pos.get(c.from).x, xb = pos.get(c.to).x; return xa <= xb ? { c, a: c.from, b: c.to } : { c, a: c.to, b: c.from };
@@ -1180,7 +1586,7 @@
       const pass = new Map();
       nodes.forEach(id => passThrough(P, id).forEach(pr => { if (!pr.fibers.length || pr.A.size <= W.get(pr.A).length || pr.B.size <= W.get(pr.B).length) return; pass.set(K(id, pr.A), pr); pass.set(K(id, pr.B), pr); }));
       /* where each cable leaves or reaches a point: a stack beside a closure, its own rows on an end's box */
-      const at = new Map(), rowsAt = new Map(), boxes = new Map();
+      const at = new Map(), rowsAt = new Map(), boxes = new Map(), slotAt = new Map();
       nodes.forEach(id => {
         const p = pos.get(id), O = outOf(id), I = inTo(id);
         if (isEnd(id)) {
@@ -1188,7 +1594,7 @@
           boxes.set(id, { x0, top, h }); const rows = [];
           order.forEach((c, gi) => {
             const g = gs.find(x => x.c === c) || { c, rows: [] }; if (gi) r += GR; const r0 = r, n = slot(id, g);
-            g.rows.forEach((row, k) => rows.push(Object.assign({ y: top - 4 - (r0 + k) * GAP, c }, row)));
+            slotAt.set(K(id, c), { y0: top - 4 - r0 * GAP, g }); /* (its rows follow its lanes: placed once the lanes are in order, below) */
             at.set(K(id, c), { y: top - 4 - (r0 + (n - 1) / 2) * GAP, side: I.some(d => d.c === c) ? 'L' : 'R' }); r = r0 + n;
           });
           extra(id).forEach(t => { rows.push({ y: top - 4 - r * GAP, t }); r++; });
@@ -1197,16 +1603,130 @@
           /* (SG, 6 mm at first, between two bundles: room for a cable's two-line label) */
           const stack = (L, side) => { const H = L.reduce((a, d) => a + bw(d.c), 0) + SG * Math.max(0, L.length - 1); let y = p.y + H / 2; L.forEach(d => { const w = bw(d.c); at.set(K(id, d.c), { y: y - w / 2, side }); y -= w + SG; }); return H; };
           /* (tall enough that the bundles at the top and the foot of a tall stack, and their fiber numbers, stay inside the ellipse) */
-          const h = Math.max(stack(I, 'L'), stack(O, 'R')); boxes.set(id, { ry: Math.max(h / 2 + 7, h / 2 / 0.8 + 1) });
+          const h = Math.max(stack(I, 'L'), stack(O, 'R')); boxes.set(id, { ry: CP ? Math.max(h / 2 + 6, h / 2 / 0.7 + 1) : Math.max(h / 2 + 7, h / 2 / 0.8 + 1) });
         }
       });
+      /* [E7] (demo 3, the owner: fewer crossings on the detailed drawing) each cable's lanes in an order of its own, kept end to end: a fiber
+         spliced at a closure on the side of its bundle toward the fiber it meets (toward it across the closure; mirrored where both cables are
+         on the same side, so their splices nest); the fibers passing uncut toward the piece they go on in; the others keep their place. A few
+         rounds, each cable sorted by where its lanes' partners are. At an ODF or a dummy NAP the rows follow the lanes. model.noLanes: demo 2's
+         order (working fibers by number, then the rest) */
+      const fixed = c => !P.m.noLanes && !P.m.noPortOrder && fduC.indexOf(c) >= 0 && !(free && free.has(c));
+      const ORD = new Map(P.cables.map(c => [c, fixed(c) ? portOrd(c) : lines(c)])), dirOf = new Map(dirs.map(d => [d.c, d]));
+      const lkey = ln => ln.rest != null ? 'r' + ln.rest : 'f' + ln.f, laneOf = (c, k) => (ORD.get(c) || []).find(ln => lkey(ln) === k);
+      const yAt = (X, c, ln) => { const a = at.get(K(X, c)), L = ORD.get(c); return a ? a.y + ((L.length - 1) / 2 - L.indexOf(ln)) * GAP : null; };
+      const sideAt = (X, c) => { const d = dirOf.get(c); return d ? (d.b === X ? 'L' : 'R') : null; };
+      const PT = new Map(P.cables.map(c => [c, new Map()]));
+      const addP = (c, k, X, c2, k2) => { if (!dirOf.has(c) || !dirOf.has(c2) || !at.has(K(X, c)) || !at.has(K(X, c2))) return; const m = PT.get(c); if (!m.has(k)) m.set(k, []); m.get(k).push({ X, c2, k2 }); };
+      const nRest = c => RL.get(c).length;
+      nodes.forEach(X => {
+        if (isEnd(X) && typ(X) !== 'dnap') return;
+        (P.nodeSp.get(X) || []).concat(P.thru.get(X) || []).forEach(sp => sp.a.f.forEach((fa, i) => { const fb = sp.b.f[i]; addP(sp.a.c, 'f' + fa, X, sp.b.c, 'f' + fb); addP(sp.b.c, 'f' + fb, X, sp.a.c, 'f' + fa); }));
+        const seen = new Set();
+        /* (the fibers passing uncut: the rest of each piece as one block, toward the other piece's rest, in its own order) */
+        P.adj.get(X).forEach(e => { const pr = pass.get(K(X, e.c)); if (!pr || seen.has(pr)) return; seen.add(pr);
+          passPairs(pr).forEach(([a, b, gen]) => { if (termHere(a, X) || termHere(b, X)) return; addP(pr.A, lkey(a), X, pr.B, gen ? '*' : lkey(b)); addP(pr.B, lkey(b), X, pr.A, gen ? '*' : lkey(a)); }); });
+      });
+      if (!P.m.noLanes) for (let round = 0; round < 10; round++) {
+        let moved = false;
+        P.cables.forEach(c => {
+          const L = ORD.get(c), N = L.length; if (N < 2 || !dirOf.has(c) || fixed(c)) return;
+          const sc = L.map((ln, j) => {
+            const ps = PT.get(c).get(lkey(ln)) || [], own = ((N - 1) / 2 - j) * GAP; let sum = 0, n = 0;
+            ps.forEach(q => { const L2 = q.k2 === '*' ? ORD.get(q.c2).filter(x => x.rest != null) : [laneOf(q.c2, q.k2)].filter(Boolean); if (!L2.length) return;
+              const py = L2.reduce((a, x) => a + yAt(q.X, q.c2, x), 0) / L2.length, co = at.get(K(q.X, c)).y, cp = at.get(K(q.X, q.c2)).y;
+              /* (across the closure: toward the partner's height; on the same side: at the end of the bundle toward the partner's, mirrored so the
+                 two cables' splices nest, and kept clear of the lines that cross the closure) */
+              sum += sideAt(q.X, c) === sideAt(q.X, q.c2) ? (cp > co ? 1000 : -1000) + (cp - py) : py - co; n++; });
+            return { ln, j, s: n ? sum / n : own };
+          });
+          sc.sort((a, b) => b.s - a.s || a.j - b.j);
+          if (sc.some((x, j) => x.j !== j)) { moved = true; ORD.set(c, sc.map(x => x.ln)); }
+        });
+        if (!moved) break;
+      }
+      /* ([E20] demo 6) then each cable's order against its partners' across a closure: the current one, or one that copies a partner's, whichever
+         makes fewer pairs of its lines swap places there (the rest of a cable is one line between closures now, so the heights alone can settle
+         halfway between two neighbours) */
+      if (!P.m.noLanes && !P.m.noLaneLabels) {
+        const inv = (c, L) => { let n = 0; const ps = L.map(ln => (PT.get(c).get(lkey(ln)) || []).filter(q => q.k2 !== '*' && sideAt(q.X, c) !== sideAt(q.X, q.c2)).map(q => ({ X: q.X, y: yAt(q.X, q.c2, laneOf(q.c2, q.k2)) })).filter(q => q.y != null));
+          for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) ps[i].forEach(qa => ps[j].forEach(qb => { if (qa.X === qb.X && qa.y < qb.y - 1e-6) n++; }));
+          return n; };
+        /* (a cable whose order its FDU's ports set: only its rest that ends short of the box can move) */
+        const freeRest = c => ORD.get(c).filter(ln => ln.rest != null && ![c.from, c.to].some(X => termHere(ln, X)));
+        const acrossOf = c => { const m = new Map(); [...PT.get(c).values()].flat().forEach(q => { if (q.k2 !== '*' && sideAt(q.X, c) !== sideAt(q.X, q.c2)) m.set(q.X + '\u0001' + q.c2.k, [q.X, q.c2]); }); return [...m.values()]; };
+        /* c's lanes in the order of their partners on c2 at X (lanes with none there keep their places) */
+        const copyOrd = (c, X, c2) => { const L = ORD.get(c), rank = ln => { const q = (PT.get(c).get(lkey(ln)) || []).find(z => z.X === X && z.c2 === c2 && z.k2 !== '*'); const l2 = q && laneOf(c2, q.k2); return l2 ? ORD.get(c2).indexOf(l2) : null; };
+          const k = L.map(ln => ({ ln, r: rank(ln) })), withR = k.filter(x => x.r != null).sort((u, v) => u.r - v.r), M = []; let w = 0; k.forEach(x => M.push(x.r == null ? x.ln : withR[w++].ln)); return M; };
+        const sweep = () => { for (let it = 0; it < 6; it++) {
+          let better = false;
+          P.cables.forEach(c => {
+            const L = ORD.get(c); if (L.length < 2 || !dirOf.has(c)) return;
+            let best = L, bv = inv(c, L); if (!bv) return;
+            const cands = [], fx = fixed(c), mov = fx ? freeRest(c) : L.length <= 16 ? L : [];
+            if (!fx) acrossOf(c).forEach(([X, c2]) => cands.push(copyOrd(c, X, c2)));
+            mov.forEach(ln => { const rest = L.filter(x => x !== ln); for (let k = 0; k <= rest.length; k++) cands.push(rest.slice(0, k).concat([ln], rest.slice(k))); });
+            cands.forEach(M => { ORD.set(c, M); const v = inv(c, M); if (v < bv) { bv = v; best = M; } });
+            ORD.set(c, best); if (best !== L) better = true;
+          });
+          if (!better) break;
+        } };
+        /* (a chain of pieces passing lane to lane can only all turn together: each piece's order tried along its whole chain) */
+        const total = () => P.cables.reduce((a, c) => a + (dirOf.has(c) ? inv(c, ORD.get(c)) : 0), 0);
+        sweep();
+        let tot = total();
+        if (tot) P.cables.forEach(c0 => {
+          if (!dirOf.has(c0) || ORD.get(c0).length < 2) return;
+          const snap = new Map(ORD), seen = new Set([c0]), queue = [c0];
+          while (queue.length) { const c = queue.shift(); acrossOf(c).forEach(([X, c2]) => { if (seen.has(c2) || fixed(c2) || ORD.get(c2).length !== ORD.get(c).length) return; seen.add(c2); ORD.set(c2, copyOrd(c2, X, c)); queue.push(c2); }); }
+          sweep(); const t = total(); if (t < tot) tot = t; else snap.forEach((L, c) => ORD.set(c, L));
+        });
+      }
+      /* (demo 5) a wider spacing, tried when labels meet, keeps the lanes' order found first: the rounds weigh heights, and a wider spacing could
+         swing a long chain of straight splices into crossing */
+      if (!P.m.noLanes) { const sig = free ? [...free].map(c => c.k).sort((u, v) => u - v).join(',') : '';
+        if (ordMemo.has(sig)) ordMemo.get(sig).forEach((ks, c) => { const L = ORD.get(c), M = ks.map(k => L.find(ln => lkey(ln) === k)).filter(Boolean); if (M.length === L.length) ORD.set(c, M); });
+        else ordMemo.set(sig, new Map([...ORD].map(([c, L]) => [c, L.map(lkey)]))); }
+      /* the rows on each end's box, in its lanes' order: a working fiber to its port, the rest terminated there to theirs */
+      nodes.forEach(id => {
+        if (!isEnd(id)) return; const rows = rowsAt.get(id);
+        P.adj.get(id).forEach(e => {
+          const sl = slotAt.get(K(id, e.c)); if (!sl) return;
+          ORD.get(e.c).forEach((ln, j) => {
+            const y = sl.y0 - j * GAP;
+            if (ln.rest == null) { const row = sl.g.rows.find(x => x.f === ln.f); if (row) rows.push(Object.assign({ y, c: e.c }, row)); }
+            else if (termHere(ln, id)) { const a = ln.at.get(id); rows.push({ y, c: e.c, rest: ln.rest, kind: a.kind, ports: a.ports, fs: ln.f }); }
+          });
+        });
+      });
+      /* [E13] (demo 4, the owner: "put the F3-4, F9-72 not cut on its designated fiber line") the fibers not cut at a closure or a dummy NAP, said
+         on their own lines: on the side they arrive, beside the top one of them (demo 3: one note at the foot of the closure) */
+      const NC = new Map(), arr = (X, a, b) => (dirOf.get(a) && dirOf.get(a).b === X) || !(dirOf.get(b) && dirOf.get(b).b === X) ? a : b;
+      const addNC = (X, c, keys, fibers, sq) => { if (!fibers.length || !keys.length || !P.m.noLeaders) return; /* [E24] (demo 7) no group notes */ const L = ORD.get(c), ix = k => L.findIndex(x => lkey(x) === k); NC.set(K(X, c) + '#' + keys.slice().sort((a, b) => ix(a) - ix(b))[0], fmtRanges(fibers, 'F') + (sq ? ' STRAIGHT SPLICED' : ' NOT CUT')); };
+      nodes.forEach(X => {
+        if (typ(X) !== 'closure' && typ(X) !== 'dnap') return; const seen = new Set();
+        P.adj.get(X).forEach(e => { const pr = pass.get(K(X, e.c)); if (!pr || seen.has(pr)) return; seen.add(pr); const cl = arr(X, pr.A, pr.B), on = RL.get(cl).filter(l => !termHere(l, X)); addNC(X, cl, on.map(lkey), pr.fibers.filter(f => W.get(cl).indexOf(f) < 0 && on.some(l => l.f.indexOf(f) >= 0)), pr.str); });
+        const byC = new Map(); (P.thru.get(X) || []).forEach(sp => { const cl = arr(X, sp.a.c, sp.b.c), fs = cl === sp.a.c ? sp.a.f : sp.b.f; byC.set(cl, (byC.get(cl) || []).concat(fs)); if (sp.str) byC.get(cl).str = true; });
+        byC.forEach((fs, cl) => addNC(X, cl, fs.map(f => 'f' + f), fs, fs.str));
+      });
+      const ncW = (X, c) => Math.max(0, ...[...NC.keys()].filter(k => k.indexOf(K(X, c) + '#') === 0).map(k => textW(NC.get(k), FH)));
+      /* [E20] (demo 6, the owner: "on each line on detailed splicing, can you specify each line if what fiber it is or what range of fiber it
+         is?") every lane its own label (F5, F13-72) beside its own line at each enclosure side it enters or leaves; the group notes (NOT CUT,
+         STRAIGHT SPLICED) after it. LE: each lane end; a label drawn for a lane end carries its key (prim.ln), the ends still without one get
+         theirs at the end (model.noLaneLabels: as before) */
+      const LL = !P.m.noLaneLabels, LE = [], laneTx = ln => ln.rest != null ? fmtRanges(ln.f, 'F') : 'F' + ln.f;
+      /* ([E12] demo 6: a working fiber at a closure side whose fibers are TBF: TBF) */
+      const tbAt = (X, c) => P.ctbf.has(X + '|' + c.key), fTx = (X, c, f) => tbAt(X, c) ? 'TBF' : 'F' + f, laneTxAt = (X, c, ln) => ln.rest == null && tbAt(X, c) ? 'TBF' : laneTx(ln);
+      const ownT = (X, ln) => isEnd(X) && ln.rest != null && ln.at && ln.at.has(X) ? fmtRanges(ln.f, 'F') + (ln.at.get(X).kind === 'THRU' && P.m.noLeaders ? ' NOT CUT' : '') : laneTx(ln);
+      const labW = (X, c) => Math.max(0, ...lines(c).map(ln => { const nc = NC.get(K(X, c) + '#' + lkey(ln)); return textW(ownT(X, ln), FH) + (nc ? 0.6 + textW(nc, FH) : 0); }));
+      const tagged = (key, f) => { G.lnk = key; f(); G.lnk = null; };
       /* the cables, as bundles of fibers */
       const endPt = new Map();
       /* the bundles turn after the range of their capped fibers (written just outside a closure's ellipse) */
-      const baseOf = id => { const O = outOf(id), p = pos.get(id), xs = isEnd(id) ? p.x + BW + 7 : p.x + 6, xa0 = isEnd(id) ? xs + 3.4 : Math.max(xs + 3.4, p.x + 15);
-        return Math.max(xs + 9, xa0 + Math.max(0, ...O.map(d => pass.has(K(id, d.c)) ? 0 : textW(restTxt(d.c), 0.62))) + 1.4); };
+      const baseOf = id => { const O = outOf(id), p = pos.get(id), xs = isEnd(id) ? p.x + BW + 7 : p.x + XE, xa0 = isEnd(id) ? xs + 3.4 : Math.max(xs + 3.4, p.x + RX + 1);
+        return Math.max(xs + 9, xa0 + Math.max(0, ...O.map(d => LL ? labW(id, d.c) + (isEnd(id) ? 0 : 1) : Math.max(pass.has(K(id, d.c)) ? 0 : textW(restTxt(d.c), FH), ncW(id, d.c) + (isEnd(id) ? 0 : 1)))) + 1.4); };
       nodes.forEach(id => {
-        const O = outOf(id); if (!O.length) return; const p = pos.get(id), xs = isEnd(id) ? p.x + BW + 7 : p.x + 6, base = baseOf(id);
+        const O = outOf(id); if (!O.length) return; const p = pos.get(id), xs = isEnd(id) ? p.x + BW + 7 : p.x + XE, base = baseOf(id);
         const ups = O.filter(d => pos.get(d.b) && at.get(K(d.b, d.c)).y > at.get(K(id, d.c)).y + 0.01), downs = O.filter(d => !ups.includes(d)).reverse();
         /* (a cable that runs up or down past another point of this column, or to one, turns after that point's capped fibers' range too) */
         const turn = new Map(), col = nodes.filter(q => q !== id && Math.abs(pos.get(q).x - p.x) < 1e-6 && outOf(q).length); let acc = 0;
@@ -1216,77 +1736,142 @@
         ups.forEach(tn); acc = 0; downs.forEach(tn);
         O.forEach(d => {
           G.u = 'cab:' + d.c.k;
-          const c = d.c, ys = at.get(K(id, c)).y, B = pos.get(d.b), yt = at.get(K(d.b, c)).y, xt = isEnd(d.b) ? B.x - 7 : B.x - 6, xT = turn.get(d), L = lines(c), N = L.length, w = bw(c);
+          const c = d.c, ys = at.get(K(id, c)).y, B = pos.get(d.b), yt = at.get(K(d.b, c)).y, xt = isEnd(d.b) ? B.x - 7 : B.x - XE, xT = turn.get(d), L = ORD.get(c), N = L.length, w = bw(c);
           const pts = Math.abs(yt - ys) < 0.01 ? [[xs, ys], [xt, yt]] : [[xs, ys], [xT, ys], [xT, yt], [xt, yt]];
-          let restW = 0;
+          let restW = 0, saidA = false, saidB = false;
           L.forEach((ln, j) => {
             const pp = offsetPath(pts, ((N - 1) / 2 - j) * GAP);
+            /* [E13] the not-cut words on this line, at either end */
+            const ncA = NC.get(K(id, c) + '#' + lkey(ln)), ncB = NC.get(K(d.b, c) + '#' + lkey(ln)), zz = pp.length - 1, lt = laneTxAt(id, c, ln), ltB = laneTxAt(d.b, c, ln), kA = K(id, c) + '|' + lkey(ln), kB = K(d.b, c) + '|' + lkey(ln), wl = LL ? textW(lt, FH) + 0.6 : 0;
+            if (LL) { LE.push({ X: id, c, ln, key: kA, pt: pp[0], side: 'A' }); LE.push({ X: d.b, c, ln, key: kB, pt: pp[zz], side: 'B' }); }
+            if (ncA) { const xa = isEnd(id) ? p.x + BW + 0.5 : p.x + RX + 1; if (LL) tagged(kA, () => fnum(G, xa, pp[0][1], lt)); fnum(G, xa + wl, pp[0][1], ncA); }
+            if (ncB) { const xb = isEnd(d.b) ? B.x - 0.5 : B.x - RX - 0.6, wlB = LL ? textW(ltB, FH) + 0.6 : 0; /* (its own end's label: TBF there may be wider) */ if (LL) tagged(kB, () => fnum(G, xb, pp[zz][1], ltB, 'r')); fnum(G, xb - wlB, pp[zz][1], ncB, 'r'); restW = Math.max(restW, textW(ncB, FH) + wlB + 0.4 + (pp[zz][0] - xb)); }
+            else if (LL && !isEnd(d.b)) restW = Math.max(restW, textW(lt, FH) + 0.4 + (pp[zz][0] - (B.x - RX - 0.6)));
             if (ln.rest) {
-              const z = pp.length - 1, pa = pass.has(K(id, c)), pb = pass.has(K(d.b, c));
-              if (!pa) pp[0] = [pp[0][0] + 3, pp[0][1]]; if (!pb) pp[z] = [pp[z][0] - 3, pp[z][1]];
-              G.pl(pp, 'FIBER');
-              if (pa) endPt.set(K(id, c) + '|r' + ln.rest, pp[0]); else cap(G, pp[0][0], pp[0][1]);
-              if (pb) endPt.set(K(d.b, c) + '|r' + ln.rest, pp[z]); else cap(G, pp[z][0], pp[z][1]);
-              if (ln.rest === 1) {
-                const r = restTxt(c), xa = isEnd(id) ? pp[0][0] + 0.4 : Math.max(pp[0][0] + 0.4, p.x + 15), xb = isEnd(d.b) ? pp[z][0] - 0.4 : Math.min(pp[z][0] - 0.4, B.x - 15);
-                if (!pa) fnum(G, xa, pp[0][1], r); if (!pb) fnum(G, xb, pp[z][1], r, 'r'); restW = textW(r, 0.62) + 0.4 + (pp[z][0] - 0.4 - xb);
-              }
+              /* [E6] (demo 3) capped short of a closure or of a box it is not terminated in (the cable's other fibers written there: at a box this lane's
+                 own, at a closure the whole rest once); into the box where it is terminated; straight on where the cable goes on uncut */
+              const z = pp.length - 1, pa = pass.has(K(id, c)), pb = pass.has(K(d.b, c)), ta = termHere(ln, id), tb = termHere(ln, d.b);
+              if (!pa && !ta) pp[0] = [pp[0][0] + 3, pp[0][1]]; if (!pb && !tb) pp[z] = [pp[z][0] - 3, pp[z][1]];
+              const rl = restLay(c, ln); G.pl(pp, rl);
+              if (pa || ta) endPt.set(K(id, c) + '|r' + ln.rest, pp[0]); else cap(G, pp[0][0], pp[0][1], rl);
+              if (pb || tb) endPt.set(K(d.b, c) + '|r' + ln.rest, pp[z]); else cap(G, pp[z][0], pp[z][1], rl);
+              const own = X => isEnd(X) && ln.at && ln.at.has(X), ownTx = X => fmtRanges(ln.f, 'F') + (ln.at.get(X).kind === 'THRU' && P.m.noLeaders ? ' NOT CUT' : '');
+              const ra = pa || ta ? '' : own(id) ? ownTx(id) : LL ? lt : saidA ? '' : (saidA = true, restTxt(c)), rb = pb || tb ? '' : own(d.b) ? ownTx(d.b) : LL ? lt : saidB ? '' : (saidB = true, restTxt(c));
+              const xa = isEnd(id) ? pp[0][0] + 0.4 : Math.max(pp[0][0] + 0.4, isByp(P, id) ? p.x + RX - 1 : p.x + RX + 1), xb = isEnd(d.b) ? pp[z][0] - 0.4 : Math.min(pp[z][0] - 0.4, isByp(P, d.b) ? B.x - RX + 1 : B.x - RX - 1);
+              if (ra) tagged(LL ? kA : null, () => fnum(G, xa, pp[0][1], ra)); if (rb) { tagged(LL ? kB : null, () => fnum(G, xb, pp[z][1], rb, 'r')); restW = Math.max(restW, textW(rb, FH) + 0.4 + (pp[z][0] - 0.4 - xb)); }
               return;
             }
-            G.pl(pp, FL(lkOf(c, ln.f))); endPt.set(K(id, c) + '|' + ln.f, pp[0]); endPt.set(K(d.b, c) + '|' + ln.f, pp[pp.length - 1]);
+            G.pt = 'fib:' + c.k + ':' + ln.f; G.pl(pp, FL(lkOf(c, ln.f))); G.pt = null; /* [E1] (demo) each working fiber a part */ endPt.set(K(id, c) + '|' + ln.f, pp[0]); endPt.set(K(d.b, c) + '|' + ln.f, pp[pp.length - 1]);
           });
-          ellipse(G, Math.min(xt - 18, xt - 3 - restW - 2.6), yt, 1.1, w / 2 + 1.5, c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW'); G.u = null;
+          const ovX = Math.min(CP ? xt - 8 : xt - 18, xt - 3 - restW - 2.6), ovR = w / 2 + 1.5;
+          ellipse(G, ovX, yt, 1.1, ovR, c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW'); G.u = null;
           /* its label (two lines: what it is; what its fibers do), placed later: over the end of the bundle after the turn, else along it or under it */
-          const tl = c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW', before = parseRanges(c.used);
-          const wk = W.get(c).filter(f => lkOf(c, f) !== 'spliced'), rs = W.get(c).filter(f => lkOf(c, f) === 'spliced');
-          const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
-          const t2 = (W.get(c).length ? [wk.length ? 'WORKING ' + fmtRanges(wk, 'F') : '', rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : ''].filter(Boolean).join(' · ') : spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') + (before.length ? ' · IN USE BEFORE ' + fmtRanges(before, 'F') : '');
-          const lw = Math.max(textW(t1, 1.15, true), textW(t2, 1.0)), lab = (T, x, y, al) => T.group(() => { T.tx(x, y + 2, t1, 1.15, tl, { bold: true, nm: true, al }); T.tx(x, y, t2, 1.0, 'FIBER_USED', { al }); });
-          const x0 = pts.length > 2 ? xT + w / 2 + 2 : isEnd(id) ? xs + 4 : p.x + 16, xe = xt - 20, up1 = yt + w / 2 + 1.6, dn1 = yt - w / 2 - 1.6 - 3.2, cands = [];
+          const tl = c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW', CT = cabT(c);
+          const lw = cabW(c), n2 = CT.L2.length, lab = (T, x, y, al) => T.group(() => { CT.L2.forEach((t, i) => T.tx(x, y + 1.55 * (n2 - 1 - i), t, 1.0, 'FIBER_USED', { al })); CT.L1.forEach((t, i) => T.tx(x, y + b2(n2) + 1.8 * (CT.L1.length - 1 - i), t, 1.15, tl, { bold: true, nm: !i, al })); });
+          /* [E24] (demo 7, the owner: "please put an arrow where this 72C existing circle is so that it we can tell") its words point at its oval:
+             a thin leader from the edge of the words nearest it, an arrowhead on the oval (model.noLeaders: none) */
+          const labL = P.m.noLeaders ? lab : (T, x, y, al) => { lab(T, x, y, al);
+            const bx0 = al === 'r' ? x - lw : x, bx1 = al === 'r' ? x : x + lw, by0 = y - 0.45, by1 = y + cabH(c) + 0.45, above = by0 > yt;
+            const sx = Math.max(bx0 + 0.3, Math.min(bx1 - 0.3, ovX)), sy = above ? by0 : by1, ex = ovX + (sx > ovX + 1 ? 0.9 : sx < ovX - 1 ? -0.9 : 0), ey = above ? yt + ovR - 0.1 : yt - ovR + 0.1;
+            const d = Math.hypot(ex - sx, ey - sy); if (d < 1.2) return;
+            const ux = (ex - sx) / d, uy = (ey - sy) / d; T.ln(sx, sy, ex - ux * 0.8, ey - uy * 0.8, tl, { lw: 0.13 }); T.fl([[ex, ey], [ex - ux * 1.0 - uy * 0.38, ey - uy * 1.0 + ux * 0.38], [ex - ux * 1.0 + uy * 0.38, ey - uy * 1.0 - ux * 0.38]], tl); };
+          const x0 = pts.length > 2 ? xT + w / 2 + 2 : isEnd(id) ? xs + 4 : p.x + RX + 2, xe = CP ? xt - 4 : xt - 20, up1 = P.m.noLeaders ? yt + w / 2 + 1.6 : yt + ovR + 2.1, dn1 = P.m.noLeaders ? yt - w / 2 - 1.65 - cabH(c) : yt - ovR - 2.15 - cabH(c), cands = []; /* ([E24] room for the arrow) */
           const xsAlong = [x0]; for (let k = 1; k <= 6; k++) { const x = x0 + k * Math.max(6, (xe - lw - x0) / 6); if (x + lw <= xe + 0.01) xsAlong.push(x); }
-          xsAlong.forEach(x => cands.push(T => lab(T, x, up1)));
-          xsAlong.forEach(x => cands.push(T => lab(T, x, dn1)));
-          if (pts.length > 2) { const sx0 = isEnd(id) ? xs + 4 : p.x + 16, yu = ys + w / 2 + 1.6, yd = ys - w / 2 - 1.6 - 3.2; if (xT - w / 2 - 2 - lw > sx0) { cands.push(T => lab(T, xT - w / 2 - 2, yu, 'r'), T => lab(T, xT - w / 2 - 2, yd, 'r')); } }
+          xsAlong.forEach(x => cands.push(T => labL(T, x, up1)));
+          xsAlong.forEach(x => cands.push(T => labL(T, x, dn1)));
+          if (pts.length > 2) { const sx0 = isEnd(id) ? xs + 4 : p.x + RX + 2, yu = ys + w / 2 + 1.6, yd = ys - w / 2 - 1.6 - 3.2; if (xT - w / 2 - 2 - lw > sx0) { cands.push(T => labL(T, xT - w / 2 - 2, yu, 'r'), T => labL(T, xT - w / 2 - 2, yd, 'r')); } }
           /* (else a little further from its bundle, or ending where the bundle reaches the far end, rather than over a line) */
-          [3.5, 7, 10.5].forEach(dd => xsAlong.slice(0, 3).forEach(x => cands.push(T => lab(T, x, up1 + dd), T => lab(T, x, dn1 - dd))));
-          const xr = isEnd(d.b) ? xt - 3 : B.x - 15.2; /* (outside a closure's ellipse, 14 wide each side) */
-          [0, 3.5, 7].forEach(dd => cands.push(T => lab(T, xr, up1 + dd, 'r'), T => lab(T, xr, dn1 - dd, 'r')));
+          [3.5, 7, 10.5].forEach(dd => xsAlong.slice(0, 3).forEach(x => cands.push(T => labL(T, x, up1 + dd), T => labL(T, x, dn1 - dd))));
+          const xr = isEnd(d.b) ? xt - 3 : B.x - RX - 1.2; /* (outside a closure's ellipse, 14 wide each side) */
+          [0, 3.5, 7].forEach(dd => cands.push(T => labL(T, xr, up1 + dd, 'r'), T => labL(T, xr, dn1 - dd, 'r')));
           labels.push({ cands, set: { u: 'cab:' + c.k, ow: 'c:' + c.k } });
         });
       });
       /* the points */
       nodes.forEach(id => {
         const p = pos.get(id), pt = P.byId.get(id), isNew = pt.status !== 'existing', lay = typ(id) === 'dnap' ? (isNew ? 'DNAP_NEW' : 'DNAP_EXIST') : (isNew ? 'SITE_NEW' : 'SITE_EXIST');
+        if (isByp(P, id)) {
+          /* [E19] (demo 6) a bypass site: ODF1 and ODF2 side by side, this work's patch cords between their ports; no splice dots */
+          const ry = Math.max(8, boxes.get(id).ry), pw = RX - XE - 0.8, xL = p.x - RX + 1.4, xR = p.x + XE - 0.6, side = c => { const o = c.from === id ? c.to : c.from; return pos.get(o) && pos.get(o).x < p.x ? 'L' : 'R'; };
+          const cabs = bypCabs(P, id), nmOf = sd => { const cs = cabs.filter(c => side(c) === sd); return cs.length ? cs.map(c => bypOdf(P, id, c)).join(' / ') : ''; };
+          G.u = 'pt:' + id;
+          [[xL, 'L'], [xR, 'R']].forEach(([x0, sd]) => { G.frect(x0, p.y - ry, pw, 2 * ry, 'HILITE', { col: WHITE }); G.rect(x0, p.y - ry, pw, 2 * ry, lay, { lw: 0.4 }); const t = nmOf(sd); if (t) G.tx(x0 + pw / 2, p.y + ry + 0.7, t, 1.1, lay, { al: 'c', bold: true }); });
+          G.u = null;
+          const cw = [], L = [{ s: 'BYPASS SITE ' + String(pt.name || '').toUpperCase() + (pt.code ? ' (' + String(pt.code).toUpperCase() + ')' : ''), o: { bold: true, nm: true } }, 'PATCH CORDS · NO SPLICING'];
+          (P.nodeSp.get(id) || []).forEach(s => { const t = bypOdf(P, id, s.a.c) + ' ' + fmtRanges(s.a.f, 'P') + ' → ' + bypOdf(P, id, s.b.c) + ' ' + fmtRanges(s.b.f, 'P'); if (cw.indexOf(t) < 0) cw.push(t); });
+          L.push(...cw); cabs.forEach(c => { const f = bypFdu(P, id, c); if (f) L.push(bypOdf(P, id, c) + ': ' + f); }); if (pt.later) L.push('LOOP IN LATER');
+          const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5, rx = RX - 1;
+          labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 3.4 + dd + (L.length - 1) * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
+            .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });
+          (P.nodeSp.get(id) || []).forEach(s => {
+            const lk = lookOf(s.st, P.stage), cl = lk === 'spliced' ? FL(lk) : 'PATCH';
+            s.a.f.forEach((fa, i) => {
+              const fb = s.b.f[i], A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + fb); if (!A || !B) return;
+              G.pt = 'spl:' + id + ':' + s.a.c.k + ':' + fa;
+              const la = A[0] < p.x, lb = B[0] < p.x, ea = la ? xL + pw : xR, eb = lb ? xL + pw : xR;
+              let cord;
+              if (la !== lb) { const n = 10; cord = seq(0, n + 1).map(k => { const t = k / n, u = (1 - Math.cos(Math.PI * t)) / 2; return [ea + (eb - ea) * t, A[1] + (B[1] - A[1]) * u]; }); }
+              else { const xm = la ? xL + pw + 2.4 : xR - 2.4; cord = [[ea, A[1]], [xm, A[1]], [xm, B[1]], [eb, B[1]]]; }
+              G.pl(cord, cl);
+              for (const [Q, f, l, e, cc] of [[A, fa, la, ea, s.a.c], [B, fb, lb, eb, s.b.c]]) {
+                G.rect(e - (l ? 0.8 : 0), Q[1] - 0.4, 0.8, 0.8, lay, { lw: 0.15 });
+                fnum(G, l ? xL + pw - 1.0 : xR + 1.0, Q[1], 'P' + f, l ? 'r' : 'l', lay);
+                tagged(LL ? K(id, cc) + '|f' + f : null, () => fnum(G, l ? xL - 0.4 : xR + pw + 0.4, Q[1], 'F' + f, l ? 'r' : 'l'));
+              }
+              G.pt = null;
+            });
+          });
+          return;
+        }
         if (!isEnd(id)) {
-          const rx = 14, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, lay, { lw: 0.35 }); G.u = null;
-          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true } }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id), 'COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')];
+          const rx = RX, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, lay, { lw: 0.35 }); G.u = null;
+          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true } }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5;
           labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 2 + dd + 2 * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });
-          const spl = P.nodeSp.get(id) || [], side = { L: 0, R: 0 }, nSide = { L: 0, R: 0 };
-          spl.forEach(s => s.a.f.forEach((fa, i) => { const A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + s.b.f[i]); if (A && B && (A[0] < p.x) === (B[0] < p.x)) nSide[A[0] < p.x ? 'L' : 'R']++; }));
+          const spl = P.nodeSp.get(id) || [], nSide = { L: 0, R: 0 }, kOf = new Map(), same = [];
+          spl.forEach(s => s.a.f.forEach((fa, i) => { const A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + s.b.f[i]); if (A && B && (A[0] < p.x) === (B[0] < p.x)) { nSide[A[0] < p.x ? 'L' : 'R']++; same.push({ s, i, sd: A[0] < p.x ? 'L' : 'R', span: Math.abs(A[1] - B[1]) }); } }));
+          /* [E7] (demo 3) splices between two cables on the same side nest: the widest turns nearest the middle (demo 2: in the order made) */
+          if (!P.m.noLanes) same.sort((a, b) => b.span - a.span);
+          const kc = { L: 0, R: 0 }; same.forEach(x => kOf.set(x.s, (kOf.get(x.s) || new Map()).set(x.i, kc[x.sd]++)));
           spl.forEach(s => {
             const lk = lookOf(s.st, P.stage), fl = FL(lk), fill = lk !== 'spliced';
             s.a.f.forEach((fa, i) => {
               const fb = s.b.f[i], A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + fb); if (!A || !B) return;
+              G.pt = 'spl:' + id + ':' + s.a.c.k + ':' + fa; /* [E1] (demo) each splice a part: its fibers, its dot, its numbers */
               const la = A[0] < p.x, lb = B[0] < p.x;
               if (la !== lb) { const [L1, R1] = la ? [A, B] : [B, A]; G.pl([L1, [L1[0] + 3, L1[1]], [R1[0] - 3, R1[1]], R1], fl); G.ci(p.x, (L1[1] + R1[1]) / 2, 0.3, 'SPLICE_NEW', { fill }); }
-              else { const sd = la ? 'L' : 'R', k = side[sd]++, stp = nSide[sd] > 1 ? Math.min(0.6, 3 / (nSide[sd] - 1)) : 0, xi = la ? p.x - 1.5 - k * stp : p.x + 1.5 + k * stp, top = Math.max(A[1], B[1]);
+              else { const sd = la ? 'L' : 'R', k = kOf.get(s).get(i), x0 = P.m.noLanes ? 1.5 : 3.4, stp = nSide[sd] > 1 ? Math.min(0.6, (P.m.noLanes ? 3 : 2.2) / (nSide[sd] - 1)) : 0, xi = la ? p.x - x0 - k * stp : p.x + x0 + k * stp, top = Math.max(A[1], B[1]);
                 G.pl([A, [xi, A[1]], [xi, B[1]], B], fl); G.ci(xi, top - Math.min(0.8, Math.abs(A[1] - B[1]) / 2), 0.3, 'SPLICE_NEW', { fill }); }
-              for (const [Q, f] of [[A, fa], [B, fb]]) fnum(G, Q[0] + (Q[0] < p.x ? -0.4 : 0.4), Q[1], 'F' + f, Q[0] < p.x ? 'r' : 'l');
+              for (const [Q, f, cc] of [[A, fa, s.a.c], [B, fb, s.b.c]]) tagged(LL ? K(id, cc) + '|f' + f : null, () => fnum(G, Q[0] + (Q[0] < p.x ? -0.4 : 0.4), Q[1], fTx(id, cc, f), Q[0] < p.x ? 'r' : 'l'));
+              G.pt = null;
+            });
+          });
+          /* [E8] (demo 3) a working fiber not cut here: straight through, no splice dot */
+          (P.thru.get(id) || []).forEach(s => {
+            const fl = FL(lookOf(s.st, P.stage));
+            s.a.f.forEach((fa, i) => {
+              const A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + s.b.f[i]); if (!A || !B) return;
+              G.pt = 'spl:' + id + ':' + s.a.c.k + ':' + fa;
+              if ((A[0] < p.x) !== (B[0] < p.x)) { const [L1, R1] = A[0] < p.x ? [A, B] : [B, A]; G.pl([L1, [L1[0] + 3, L1[1]], [R1[0] - 3, R1[1]], R1], fl); if (s.str) G.ci(p.x, (L1[1] + R1[1]) / 2, 0.3, 'SPLICE_NEW', { fill: lookOf(s.st, P.stage) !== 'spliced' }); }
+              else { const xi = A[0] < p.x ? p.x - 3.4 : p.x + 3.4; G.pl([A, [xi, A[1]], [xi, B[1]], B], fl); if (s.str) G.ci(xi, (A[1] + B[1]) / 2, 0.3, 'SPLICE_NEW', { fill: lookOf(s.st, P.stage) !== 'spliced' }); }
+              G.pt = null;
             });
           });
           /* the fibers not cut here pass straight through; their numbers in the clear band at the foot of the ellipse */
           const done = new Set();
           P.adj.get(id).forEach(e => {
             const pr = pass.get(K(id, e.c)); if (!pr || done.has(pr)) return; done.add(pr); const ys = [], k = done.size - 1;
-            [1, 2].forEach(r => {
-              const A = endPt.get(K(id, pr.A) + '|r' + r), B = endPt.get(K(id, pr.B) + '|r' + r); if (!A || !B) return; ys.push(A[1], B[1]);
-              if ((A[0] < p.x) !== (B[0] < p.x)) { const [L1, R1] = A[0] < p.x ? [A, B] : [B, A]; G.pl([L1, [L1[0] + 3, L1[1]], [R1[0] - 3, R1[1]], R1], 'FIBER'); }
-              else { const xi = A[0] < p.x ? p.x - 1.5 : p.x + 1.5; G.pl([A, [xi, A[1]], [xi, B[1]], B], 'FIBER'); }
+            /* (demo 5: where one lane of the rest meets two of the other piece's, each line's splice dot nearer the two, clear of the other's) */
+            const prs = passPairs(pr), nA = new Map(), nB = new Map(); prs.forEach(([la, lb]) => { nA.set(la, (nA.get(la) || 0) + 1); nB.set(lb, (nB.get(lb) || 0) + 1); });
+            prs.forEach(([la, lb]) => {
+              const A = endPt.get(K(id, pr.A) + '|r' + la.rest), B = endPt.get(K(id, pr.B) + '|r' + lb.rest); if (!A || !B) return; ys.push(A[1], B[1]);
+              const rl = restLay(pr.A, la), tB = nA.get(la) > 1 && nB.get(lb) === 1 ? 0.85 : nB.get(lb) > 1 && nA.get(la) === 1 ? 0.15 : 0.5;
+              if ((A[0] < p.x) !== (B[0] < p.x)) { const [L1, R1] = A[0] < p.x ? [A, B] : [B, A], u = A === L1 ? tB : 1 - tB, xa = L1[0] + 3, xb = R1[0] - 3;
+                G.pl([L1, [xa, L1[1]], [xb, R1[1]], R1], rl); if (pr.str) G.ci(xa + (xb - xa) * u, L1[1] + (R1[1] - L1[1]) * u, 0.3, 'SPLICE_NEW', { fill: true }); }
+              else { const xi = (A[0] < p.x ? -1 : 1) * (P.m.noLanes ? 1.5 : 3.4) + p.x; G.pl([A, [xi, A[1]], [xi, B[1]], B], rl); if (pr.str) G.ci(xi, A[1] + (B[1] - A[1]) * tB, 0.3, 'SPLICE_NEW', { fill: true }); }
             });
-            /* (high enough in the foot of the ellipse that the words fit inside it) */
-            if (ys.length) { const s = fmtRanges(pr.fibers, 'F') + ' NOT CUT', q = Math.min(0.999, (textW(s, 0.7) / 2 + 0.6) / rx); G.tx(p.x, p.y - ry + Math.max(2.6, ry * (1 - Math.sqrt(1 - q * q)) + 0.5) + k * 1.3, s, 0.7, 'TEXT', { al: 'c', va: 'm' }); }
+            void ys; void k; /* ([E13] demo 4: the not-cut words on the fibers themselves, drawn with the bundles) */
           });
           return;
         }
@@ -1294,27 +1879,71 @@
         G.u = 'pt:' + id; G.frect(x0, b.top - b.h, BW, b.h, 'HILITE', { col: WHITE }); G.rect(x0, b.top - b.h, BW, b.h, lay, { lw: 0.5 });
         /* its title, upright: beside the side its rows come in on, else where no row's words are (rows on both sides, or long ones) */
         const ttl = typ(id) === 'dnap' ? 'DUMMY NAP' : (isNew ? 'PROP. ODF' : 'EXIST. ODF'), tw = textW(ttl, 1.5, true), rws = rowsAt.get(id) || [];
-        const rowL = r => (r.c ? I.some(d => d.c === r.c) : !left), rowTx = r => r.t || 'P' + r.port + ' F' + r.f + (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '');
+        /* [E6] (demo 3, the owner: "F on the fiber side, P inside the box") the port inside the box, the fiber's number on the fiber just outside it */
+        const rowL = r => (r.c ? I.some(d => d.c === r.c) : !left), rowTx = r => r.t || (r.rest != null ? fmtRanges(r.ports, 'P') + ' ' + r.kind + restDest(id, r) : 'P' + r.port + (P.m.noTerm ? ' F' + r.f : '') + (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '') + portDest(id, r.port));
         const ext = rws.map(r => { const w = textW(rowTx(r), 0.7); return rowL(r) ? [x0 + 0.6, x0 + 0.6 + w, r.y] : [x0 + BW - 0.6 - w, x0 + BW - 0.6, r.y]; });
+        /* [E10] (demo 4, the owner: "dummy NAP and hybrid closure act the same thing") a dummy NAP's splices between two cables, its fibers going on
+           uncut, and the rest of a cable passing through: inside its box, from the side each fiber comes in on to a turn, then out to its other side */
+        const inner = [];
+        if (typ(id) === 'dnap') {
+          (P.nodeSp.get(id) || []).forEach(sp => { const lk = lookOf(sp.st, P.stage); sp.a.f.forEach((fa, i) => { const fb = sp.b.f[i], A = endPt.get(K(id, sp.a.c) + '|' + fa), Bq = endPt.get(K(id, sp.b.c) + '|' + fb); if (A && Bq) inner.push({ A, B: Bq, lay: FL(lk), dot: true, fill: lk !== 'spliced', fa, fb, ca: sp.a.c, cb: sp.b.c, pt: 'spl:' + id + ':' + sp.a.c.k + ':' + fa }); }); });
+          (P.thru.get(id) || []).forEach(sp => { const lk = lookOf(sp.st, P.stage); sp.a.f.forEach((fa, i) => { const A = endPt.get(K(id, sp.a.c) + '|' + fa), Bq = endPt.get(K(id, sp.b.c) + '|' + sp.b.f[i]); if (A && Bq) inner.push({ A, B: Bq, lay: FL(lk), pt: 'spl:' + id + ':' + sp.a.c.k + ':' + fa, dot: !!sp.str, nofn: true, fill: lk !== 'spliced', fa, fb: sp.b.f[i] }); }); });
+          const sn = new Set(); P.adj.get(id).forEach(e => { const pr = pass.get(K(id, e.c)); if (!pr || sn.has(pr)) return; sn.add(pr);
+            passPairs(pr).forEach(([la, lb]) => { if (termHere(la, id) || termHere(lb, id)) return; const A = endPt.get(K(id, pr.A) + '|r' + la.rest), Bq = endPt.get(K(id, pr.B) + '|r' + lb.rest); if (A && Bq) inner.push(Object.assign({ A, B: Bq, lay: restLay(pr.A, la) }, pr.str ? { dot: true, nofn: true, fill: true } : {})); }); });
+          const xL = x0 + 2.5, xR = x0 + BW - 2.5, sideOf = q => (q.A[0] < x0) === (q.B[0] < x0) ? (q.A[0] < x0 ? 'L' : 'R') : 'X';
+          /* (demo 5) a fiber across the box from its left end: nested turns, none crossing (a pass's ends came either way round) */
+          inner.forEach(q => { if (sideOf(q) === 'X' && q.A[0] > q.B[0]) { const t = q.A; q.A = q.B; q.B = t; const tf = q.fa; q.fa = q.fb; q.fb = tf; const tc = q.ca; q.ca = q.cb; q.cb = tc; } });
+          const across = inner.filter(q => sideOf(q) === 'X').sort((u, v) => v.A[1] - u.A[1] || v.B[1] - u.B[1]), span = q => Math.abs(q.A[1] - q.B[1]);
+          const stp = across.length > 1 ? Math.min(1.1, (xR - xL) / (across.length - 1)) : 0, mid = (xL + xR) / 2;
+          across.forEach((q, k) => { q.xm = across.length > 1 ? Math.max(xL, mid + (across.length - 1) * stp / 2 - k * stp) : mid; });
+          ['L', 'R'].forEach(sd => inner.filter(q => sideOf(q) === sd).sort((u, v) => span(u) - span(v)).forEach((q, k) => { q.xm = sd === 'R' ? Math.max(xL, xR - k * 1.1) : Math.min(xR, xL + k * 1.1); }));
+          inner.forEach(q => {
+            const ea = q.A[0] < x0 ? x0 : x0 + BW, eb = q.B[0] < x0 ? x0 : x0 + BW;
+            q.pts = [q.A, [ea, q.A[1]], [q.xm, q.A[1]], [q.xm, q.B[1]], [eb, q.B[1]], q.B];
+            ext.push([Math.min(ea, q.xm), Math.max(ea, q.xm), q.A[1]], [Math.min(eb, q.xm), Math.max(eb, q.xm), q.B[1]]);
+            for (let y = Math.min(q.A[1], q.B[1]); y <= Math.max(q.A[1], q.B[1]); y += 1) ext.push([q.xm - 0.2, q.xm + 0.2, y]);
+          });
+        }
         const tFree = (tx, ty) => ext.every(e => e[1] < tx - 1.1 || e[0] > tx + 1.1 || Math.abs(e[2] - ty) > tw / 2 + 0.7);
         const tx0 = left ? x0 + 5 : x0 + BW - 5, txs = [tx0].concat(seq(0, Math.floor((BW - 4) / 0.5)).map(i => x0 + 2 + i * 0.5).sort((m, n) => Math.abs(m - tx0) - Math.abs(n - tx0)));
         const ylo = b.top - b.h + tw / 2 + 1, yhi = b.top - tw / 2 - 1, tys = [p.y].concat(yhi > ylo ? seq(0, Math.floor((yhi - ylo) / 0.5)).map(i => ylo + i * 0.5).sort((m, n) => Math.abs(m - p.y) - Math.abs(n - p.y)) : []);
         let tP = null; for (const ty of tys) { for (const tx of txs) if (tFree(tx, ty)) { tP = [tx, ty]; break; } if (tP) break; }
         if (!tP) tP = [tx0, p.y];
         G.tx(tP[0], tP[1], ttl, 1.5, lay, { al: 'c', va: 'm', rot: 90, bold: true }); G.u = null;
+        /* [E20] (demo 6) where one lane meets several (a range of the rest straight spliced to fibers one by one), each splice's dot on its own
+           line: on the end that is its own, not all on the shared one */
+        const ek = Q => Q[0].toFixed(2) + ',' + Q[1].toFixed(2), nAq = new Map(), nBq = new Map();
+        inner.forEach(q => { if (!q.dot) return; nAq.set(ek(q.A), (nAq.get(ek(q.A)) || 0) + 1); nBq.set(ek(q.B), (nBq.get(ek(q.B)) || 0) + 1); });
+        inner.forEach(q => {
+          if (q.pt) G.pt = q.pt; G.pl(q.pts, q.lay);
+          if (q.dot) {
+            const shA = LL && nAq.get(ek(q.A)) > 1, shB = LL && nBq.get(ek(q.B)) > 1, yd = shA && !shB ? q.B[1] : shA && shB ? (q.A[1] + q.B[1]) / 2 : q.A[1];
+            G.ci(q.xm, yd, 0.3, 'SPLICE_NEW', { fill: q.fill });
+            if (!q.nofn) { tagged(LL && q.ca ? K(id, q.ca) + '|f' + q.fa : null, () => fnum(G, q.A[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.A[1], q.ca ? fTx(id, q.ca, q.fa) : 'F' + q.fa, q.A[0] < x0 ? 'r' : 'l')); tagged(LL && q.cb ? K(id, q.cb) + '|f' + q.fb : null, () => fnum(G, q.B[0] < x0 ? x0 - 0.5 : x0 + BW + 0.5, q.B[1], q.cb ? fTx(id, q.cb, q.fb) : 'F' + q.fb, q.B[0] < x0 ? 'r' : 'l')); }
+          }
+          G.pt = null;
+        });
         rws.forEach(r => {
           const fromLeft = rowL(r), xe = fromLeft ? x0 : x0 + BW;
-          if (r.t) { G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); return; }
+          const conn = (e, lay) => G.pl(fromLeft ? [e, [e[0] + 2, e[1]], [xe - 2, r.y], [xe, r.y]] : [[xe, r.y], [xe + 2, r.y], [e[0] - 2, e[1]], e], lay);
+          const fOut = t => !P.m.noTerm && fnum(G, fromLeft ? xe - 0.5 : xe + 0.5, r.y, t, fromLeft ? 'r' : 'l');
+          if (r.t) { G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, r.t, 0.7, 'TEXT', { al: fromLeft ? 'l' : 'r', va: 'm' }); if (P.m.noTerm) { const xs2 = fromLeft ? xe - 4 : xe + 4; G.ln(xe, r.y, xs2, r.y, 'FIBER'); cap(G, xs2, r.y); } return; }
+          if (r.rest != null) {
+            const lay = restLay(r.c, RL.get(r.c)[r.rest - 1]);
+            G.pt = 'port:' + id + ':' + r.ports[0]; G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, lay === 'FIBER' || lay === 'FIBER_ACTIVE' ? 'TEXT' : lay, { al: fromLeft ? 'l' : 'r', va: 'm' });
+            const e = endPt.get(K(id, r.c) + '|r' + r.rest); if (e) { conn(e, lay); tagged(LL ? K(id, r.c) + '|r' + r.rest : null, () => fOut(fmtRanges(r.fs, 'F'))); } G.pt = null; return;
+          }
+          G.pt = 'port:' + id + ':' + r.port; /* [E1] (demo) each port row a part */
           G.tx(fromLeft ? x0 + 0.6 : x0 + BW - 0.6, r.y, rowTx(r), 0.7, 'FIBER_USED', { al: fromLeft ? 'l' : 'r', va: 'm' });
-          const e = endPt.get(K(id, r.c) + '|' + r.f); if (!e) return;
-          G.pl(fromLeft ? [e, [e[0] + 2, e[1]], [xe - 2, r.y], [xe, r.y]] : [[xe, r.y], [xe + 2, r.y], [e[0] - 2, e[1]], e], FL(r.lk));
+          const e = endPt.get(K(id, r.c) + '|' + r.f); if (!e) { G.pt = null; return; }
+          conn(e, FL(r.lk)); tagged(LL ? K(id, r.c) + '|f' + r.f : null, () => fOut('F' + r.f)); G.pt = null;
         });
         /* its name and FDU block: above the box at the start of the work; beside it at a far end; above or under it where a cable goes on
            from it (a dummy NAP the route goes on from), never over that cable */
         const name = nameOf(id, pt), st = 1.25 * 1.5, hB = (name.length - 1) * st, wN = Math.max(...name.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string')));
         const above = (T, dd) => T.txs(x0, b.top + 2 + dd + hB, name, 1.25, lay, { gap: 1.5 }), below = (T, dd) => T.txs(x0, b.top - b.h - 2.6 - dd, name, 1.25, lay, { gap: 1.5 });
         const right = T => T.txs(x0 + BW + 3, b.top - 1.2, name, 1.25, lay, { gap: 1.5 }), leftOf = T => T.txs(x0 - 3 - wN, b.top - 1.2, name, 1.25, lay, { gap: 1.5 });
-        const cands = left ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), leftOf] : O.length ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), T => above(T, 14), T => below(T, 14)] : [right, T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6)];
+        const cands = left ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), leftOf] : O.length ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), T => above(T, 14), T => below(T, 14)] : CP ? [T => above(T, 0), T => below(T, 0), right, T => above(T, 6), T => below(T, 6)] : [right, T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6)];
         labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands });
       });
       /* future legs: a short grey bundle from the new FDU, xx-xx, no splices */
@@ -1326,14 +1955,48 @@
         labels.push({ set: { ow: 'n:' + id }, cands: [0, 4, 8, 14].map(dd => T => T.txs(xs + 3 * GAP + 1, yb - L + 1.4 - dd, t, 1.0, 'NOTE', { gap: 1.5 })).concat([T => T.txs(xs - 1, yb - L - 1.6, t, 1.0, 'NOTE', { gap: 1.5, al: 'r' })]) });
       });
       /* the labels, each where it meets nothing drawn so far */
+      /* [E20] the lane ends still without a label: theirs beside the line, just outside the closure's ellipse, the bypass's panel or the box */
+      if (LL) {
+        const have = new Set(G.p.filter(q => q.k === 'tx' && q.lnk).map(q => q.lnk));
+        LE.forEach(e => {
+          if (have.has(e.key)) return; have.add(e.key);
+          const q = pos.get(e.X), A = e.side === 'A', x = isByp(P, e.X) ? q.x + (A ? RX - 1 : -RX + 1) : !isEnd(e.X) ? q.x + (A ? RX + 1 : -RX - 0.6) : A ? q.x + BW + 0.5 : q.x - 0.5;
+          tagged(e.key, () => fnum(G, x, e.pt[1], e.ln.rest == null ? laneTxAt(e.X, e.c, e.ln) : ownT(e.X, e.ln), A ? 'l' : 'r'));
+        });
+        G.laneEnds = LE.map(e => ({ key: e.key, tx: laneTxAt(e.X, e.c, e.ln), X: e.X }));
+      }
       const pl = placer(G, true);
       labels.forEach(l => pl.put(l.cands, l.set));
       return G;
     };
     let G = null, left = [];
-    for (let it = 0; it < 6; it++) { G = drawAll(96 * (1 + 0.2 * it), 18 + 12 * it, 6 + 2.5 * it); left = clashes(G.p, true); if (!left.length) break; }
-    P.detClash = left.length;
+    /* ([E14] which cables' rows follow their fibers: none if port order crosses no more; else, one by one, those that cross less when freed) */
+    let free = null; P.rowsFollow = [];
+    const pick = (a, b, c) => {
+      if (P.m.noLanes || P.m.noPortOrder || P.m.forcePort || !fduC.length) return new Set();
+      const nx = f => fiberCrossings(drawAll(a, b, c, f).p).length, x0 = nx(new Set()); if (!x0) return new Set();
+      /* (demo 5: one by one even when freeing all of them would not help: one end's rows may be enough, e.g. a long main straight spliced) */
+      const all = new Set(fduC), xa = nx(all);
+      const cur = new Set(); let best = x0; fduC.forEach(cb => { const t = new Set(cur); t.add(cb); const x = nx(t); if (x < best) { best = x; cur.add(cb); } }); return xa < best ? all : cur;
+    };
+    /* ([E22] the tight boxes first; where words still meet, the boxes as wide as before (a dummy NAP's turns inside need the room), then wider) */
+    for (let it = 0; it < 6; it++) { const a = 96 * (1 + 0.2 * it), b = 18 + 12 * it, c = 6 + 2.5 * it; if (!free) free = pick(a, b, c); G = drawAll(a, b, c, free); left = clashes(G.p, true); P.detIt = it; if (!left.length) break;
+      if (!it && BW < BWw) { BW = BWw; free = null; ordMemo.clear(); it--; } }
+    P.rowsFollow = [...free].map(c => ({ key: c.key, name: c.name, at: [c.from, c.to].filter(id => termAt(id, c)), other: [c.from, c.to].filter(id => !termAt(id, c)) }));
+    P.detClash = left.length; P.laneEnds = (G && G.laneEnds) || []; { const bb = primBox(G.p); P.detSize = [Math.round(bb[2] - bb[0]), Math.round(bb[3] - bb[1])]; P.detMinH = Math.min(...G.p.filter(q => q.k === 'tx').map(q => q.h)); } if (!P.m.noPortDest) P.portDest = [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt })); P.detClashOf = left.slice(0, 12).map(c => [c.a.p.k + ':' + (c.a.p.s || c.a.p.lay), c.b.p.k + ':' + (c.b.p.s || c.b.p.lay)]); /* (demo: what still meets) */
     return [block(G, 'SPLICING DETAILS')];
+  }
+  /* the fiber lines that cross each other (two lines of one polyline never count) */
+  function fiberCrossings(prims) {
+    const FB = new Set(['FIBER', 'FIBER_USED', 'FIBER_RESERVED', 'FIBER_ACTIVE', 'FIBER_SPARE', 'FIBER_NEW']), segs = [], X = [];
+    prims.forEach((p, pi) => { if (p.k !== 'pl' || !FB.has(p.lay)) return; for (let i = 1; i < p.pts.length; i++) segs.push({ a: p.pts[i - 1], b: p.pts[i], pi }); });
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+      const s = segs[i], t = segs[j]; if (s.pi === t.pi) continue;
+      const r0 = s.b[0] - s.a[0], r1 = s.b[1] - s.a[1], q0 = t.b[0] - t.a[0], q1 = t.b[1] - t.a[1], den = r0 * q1 - r1 * q0; if (Math.abs(den) < 1e-9) continue;
+      const w0 = t.a[0] - s.a[0], w1 = t.a[1] - s.a[1], u = (w0 * q1 - w1 * q0) / den, v = (w0 * r1 - w1 * r0) / den;
+      if (u > 1e-6 && u < 1 - 1e-6 && v > 1e-6 && v < 1 - 1e-6) { const x = s.a[0] + u * r0, y = s.a[1] + u * r1; if (!X.some(o => Math.abs(o[0] - x) < 0.05 && Math.abs(o[1] - y) < 0.05)) X.push([x, y]); }
+    }
+    return X;
   }
   /* a legend in rows: each item a 12 mm symbol and its words; a row ends before maxW (mm). Returns a block with .rows */
   function flowLegend(items, maxW) {
@@ -1351,13 +2014,16 @@
     const has = t => P.pts.some(p => p.type === t), look = k => P.legs.some(l => !l.bad && l.look === k && (k === 'future' || l.routed));
     const spliced = [...P.nodeSp.values()].some(a => a.length);
     const sym = {
-      wf: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER_USED'), sf: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER'), ns: newSplice,
+      wf: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER_USED'), sf: (G, x, y) => G.ln(x, y, x + 12, y, P.m.noColours ? 'FIBER' : 'FIBER_SPARE'), af: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER_ACTIVE'),
+      nf: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER_NEW'), ns: newSplice,
       rf: (G, x, y) => { G.ln(x, y, x + 12, y, 'FIBER_RESERVED'); G.ci(x + 6, y, 0.7, 'SPLICE_NEW'); }, fu: (G, x, y) => G.ln(x, y, x + 12, y, 'FOC_FUTURE'),
       pc: (G, x, y) => ellipse(G, x + 6, y, 5, 2.6, 'SITE_NEW'), ec: (G, x, y) => ellipse(G, x + 6, y, 5, 2.6, 'SITE_EXIST'),
       no: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_NEW', { lw: 0.5 }), eo: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_EXIST', { lw: 0.5 }), dn: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'DNAP_NEW', { lw: 0.5 })
     };
-    const items = [['wf', 'WORKING FIBER'], ['sf', 'SPARE FIBER']].concat(spliced ? [['ns', 'NEW SPLICE']] : []).concat(look('spliced') ? [['rf', 'SPLICED ONLY, FOR FUTURE TESTING']] : [])
-      .concat([['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['no', 'NEW ODF (FDU PANEL)'], ['eo', 'EXISTING ODF']]).concat(has('dnap') ? [['dn', 'DUMMY NAP (SMALL CELL)']] : [])
+    const live = !P.m.noTerm && ([...P.sites.values()].some(s => s.existing && !s.tbc && s.before.length && s.term.some(t => t.ports.some(q => s.before.indexOf(q) >= 0))) || (!P.m.noColours && P.cables.some(c => c.status === 'existing' && c.live.length)));
+    const used = c => new Set(c.links.flatMap(l => l.f)).size, newSpare = !P.m.noColours && P.cables.some(c => c.status !== 'existing' && c.size > used(c)), exSpare = P.m.noColours || P.cables.some(c => c.status === 'existing');
+    const items = [['wf', P.m.noColours ? 'WORKING FIBER' : 'WORKING FIBER (PROPOSED)']].concat(newSpare ? [['nf', 'NEW CABLE, SPARE FIBER (PROPOSED)']] : []).concat(exSpare ? [['sf', P.m.noColours ? 'SPARE FIBER' : 'EXISTING SPARE FIBER']] : []).concat(live ? [['af', 'ACTIVE FIBER (LIVE, OTHER SERVICES)']] : []).concat(spliced ? [['ns', 'NEW SPLICE']] : []).concat(look('spliced') ? [['rf', 'SPLICED ONLY, FOR FUTURE TESTING']] : [])
+      .concat([['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['no', 'NEW ODF'], ['eo', 'EXISTING ODF']]).concat(has('dnap') ? [['dn', 'DUMMY NAP (SMALL CELL)']] : [])
       .concat(look('future') ? [['fu', P.stage === 'built' ? 'FUTURE FOC (NOT BUILT)' : 'FUTURE FOC (LATER)']] : []);
     return flowLegend(items.map(([k, t]) => [sym[k], t]), maxW || AREA.x1 - AREA.x0);
   }
@@ -1621,7 +2287,7 @@
      the fewest sheets without a word on them. A closure, NAP or ODF that a sheet shows without its name gets its name again on that sheet;
      a line that leaves a sheet where no neighbour has a sheet says where it goes on (CONTINUES ON D-01). A drawing that reads at that size
      on one sheet is not split. model.grid = false draws one sheet, as before. */
-  const GRID = { text: 1.8, overlap: 0.04, absorb: 0.9 };
+  const GRID = { text: 1.5, overlap: 0.04, absorb: 0.9 }; /* (demo 7, the owner: "readable but not too large that eats spaces on the plan": the smallest words 1.5 mm on paper; demo 6: 1.8) */
   const MAXCELLS = 400;
   const colName = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : '') + String.fromCharCode(65 + i % 26);
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -1809,7 +2475,9 @@
   function gridPlan(b, A, opt, parts, probe) {
     const aw = A.x1 - A.x0, ah = A.y1 - A.y0, ar = ah / aw, ov = opt.overlap, txt = b.prims.filter(p => p.k === 'tx');
     const minH = txt.length ? Math.min(...txt.map(p => p.h)) : 0; let target = +opt.text;
-    const one = () => minH * Math.min(aw / b.w, ah / b.h) >= 0.95 * target - 1e-9;
+    /* ([E22] demo 6, compact: a drawing whose smallest words print at 93 % of the target or more (1.67 mm for 1.8) stays on one sheet
+       rather than going on two for a few hundredths of a millimetre) */
+    const one = () => minH * Math.min(aw / b.w, ah / b.h) >= (opt.key2 ? 0.95 : 0.93) * target - 1e-9;
     if (!(target > 0) || !(minH > 0) || one()) return null;
     if (probe) { const cw = aw * minH / target / (1 + 2 * ov); return { cols: Math.max(1, Math.ceil(b.w / cw - 1e-6)), rows: Math.max(1, Math.ceil(b.h / (cw * ar) - 1e-6)) }; }
     const sizeAt = (t, q) => { const cw = aw * minH / t / (1 + 2 * ov) * q, ch = cw * ar; return { cw, ch, cols: Math.max(1, Math.ceil(b.w / cw - 1e-6)), rows: Math.max(1, Math.ceil(b.h / ch - 1e-6)) }; };
@@ -1995,8 +2663,9 @@
     if (g.kept.length < 2) return single();
     L = locSize(g, A);
     const aw = A.x1 - A.x0, ah = A.y1 - A.y0, legPrims = () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 7 + 6 * (leg.rows - 1)), sheets = [];
-    /* the key map: the whole drawing and its grid fitted to the drawing area */
-    {
+    /* the key map: the whole drawing and its grid fitted to the drawing area. ([E22] demo 6, compact: only for three grid sheets or more; two
+       sheets side by side each have the locator and the match line, a key map would be one page more) */
+    if (g.kept.length > 2 || opt.key2) {
       /* (with the cells that have no sheet of their own but are drawn, SEE B-02: they may lie outside the sheets' columns and rows) */
       const others = g.cells.filter(c => c.absorbed && c.to[0].keep);
       const GE = [Math.min(g.x0, 0, ...others.map(c => c.box[0])), Math.min(g.y1 - g.rows * g.ch, -b.h, ...others.map(c => c.box[1])), Math.max(g.x0 + g.cols * g.cw, b.w, ...others.map(c => c.box[2])), Math.max(g.y1, 0, ...others.map(c => c.box[3]))], k = Math.min(aw / (GE[2] - GE[0]), ah / (GE[3] - GE[1]));
@@ -2080,22 +2749,43 @@
   }
 
   /* ---------- build: the sheets of a drawing ---------- */
-  const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
+  const HEADS = { access: { sld: 'SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS', ftp: 'FIBER TERMINATION PLAN' }, broadband: { sld: 'SPLICING SINGLE LINE DIAGRAM', detailed: 'SPLICING DETAILS' } };
   function build(model, views) {
+    slimOff = !!model.noSlim; /* [E18] */
     views = [].concat(views || 'sld'); const kind = model.kind === 'broadband' ? 'broadband' : 'access', list = [], grids = [];
-    const gopt = Object.assign({}, GRID, model.grid === false ? { text: 0 } : model.grid);
+    const gopt = Object.assign({}, GRID, model.grid === false ? { text: 0 } : model.grid, model.noCompact ? { key2: true } : {});
     const plan = kind === 'access' ? accessPlan(model) : bbPlan(model);
+    /* [E2] (demo) the Drawing's edits (model.edits: { sld: { part: edit }, det: { part: edit } }) on each drawing before it is placed */
+    const ED = model.edits || {}, placed = {};
+    const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); placed.sld = b; return b; };
+    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, ED.det, 'det'); placed.det = b; return b; };
+    const tagged = (o, part) => { if (o && o.prims) o.prims.forEach(q => { q.part = part; }); return o; };
     for (const v of views) {
       const head = HEADS[kind][v === 'detailed' ? 'detailed' : 'sld'];
       if (kind === 'access') {
+        if (v === 'ftp') { const pg = accessFTP(plan); pg.forEach((prims, i) => list.push({ head, prims, vw: 'ftp', label: 'FTP' + (pg.length > 1 ? ' ' + (i + 1) : '') })); continue; } /* [E29] */
         if (v === 'detailed') {
-          const r = detailedSheets(accessDetailed(plan)[0], head, w => accessDetLegend(plan, w), gopt);
+          const r = detailedSheets(edDet(), head, w => tagged(accessDetLegend(plan, w), 'legend'), gopt);
+          r.sheets.forEach(sh => { sh.vw = 'det'; });
           if (r.grid) grids.push(Object.assign(r.grid, { first: list.length })); list.push(...r.sheets);
         } else {
           /* the legend in columns at the left, the CONNECTIONS box (one row per leg) at the right, the diagram above them */
-          const any = plan.legs.some(l => !l.bad), leg = accessLegend(plan, any ? 3 : 0), con = any ? accessConnections(plan, Math.max(150, Math.min(250, AREA.x1 - AREA.x0 - leg.w - 14))) : null;
-          if (!con) list.push(...sheetsOf(paginate([accessSLD(plan)], { area: { x0: AREA.x0, y0: AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
-          else { const top = AREA.y0 + 1 + Math.max(leg.h, con.h); list.push(...sheetsOf(paginate([accessSLD(plan)], { area: { x0: AREA.x0, y0: top + 7, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top)))); }
+          const any = plan.legs.some(l => !l.bad), leg = tagged(accessLegend(plan, any ? 3 : 0), 'legend'), con = tagged(any ? accessConnections(plan, Math.max(150, Math.min(250, AREA.x1 - AREA.x0 - leg.w - 14))) : null, 'conn');
+          const n0 = list.length, top0 = con ? AREA.y0 + 1 + Math.max(leg.h, con.h) + 7 : AREA.y0 + 20;
+          plan.sldArea = { w: AREA.x1 - AREA.x0, h: AREA.y1 - top0 }; /* [E28] the room the sheet leaves the diagram */
+          /* [E33] (demo 7, item 51: "a long single line folds or splits into several sheets with match lines and a key; labels never cramp") folded
+             and still too small to read: split as the detailed drawing is (a key map, then each part on its sheet, match lines between them), the
+             CONNECTIONS box on a sheet of its own after them. model.noSldSplit: one sheet, smaller */
+          const sb = edSLD();
+          if (plan.sldShort && gopt.text && !model.noSldSplit) {
+            const r = detailedSheets(sb, head, w => tagged(accessDetLegend(plan, w), 'legend'), Object.assign({}, gopt, { text: plan.m.sldText || gopt.text }));
+            r.sheets.forEach(sh => { sh.vw = 'sld'; sh.label = sh.keymap ? 'Single line: key map' : 'Single line ' + (sh.cell || ''); }); if (r.grid) grids.push(Object.assign(r.grid, { first: list.length })); list.push(...r.sheets);
+            if (con) list.push({ head, prims: xf(con.prims, 1, AREA.x0, AREA.y1 - 6), vw: 'sld', label: 'Single line: connections' });
+            continue;
+          }
+          if (!con) list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
+          else { const top = AREA.y0 + 1 + Math.max(leg.h, con.h); list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: top + 7, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top)))); }
+          list.slice(n0).forEach(sh => { sh.vw = 'sld'; });
         }
       } else {
         const leg = bbLegend();
@@ -2107,10 +2797,117 @@
     /* the SLD sheets' names for a sheet list (the detailed ones are named where they are made) */
     const nSld = list.filter(sh => !sh.label).length; let k = 0;
     list.forEach(sh => { if (!sh.label) sh.label = 'Single line' + (nSld > 1 ? ' ' + ++k : ''); });
-    return { sheets: finishSheets(list, model.title), plan, warnings: plan.warnings, grids };
+    const sheets = finishSheets(list, model.title);
+    sheets.forEach(sh => { const E2 = sh.vw === 'det' ? ED.det : ED.sld; if (E2) sh.prims = applyEdits(sh.prims, E2, 'sheet'); }); /* [E2] the legend, the connections, the title block */
+    if (slimOff) sheets.forEach(sh => sh.prims.forEach(p => { if (!p.lw && LW_OLD[p.lay] != null && p.k !== 'tx') p.lw = LW_OLD[p.lay]; })); /* [E18] the weights as before */
+    slimOff = false;
+    return { sheets, plan, warnings: plan.warnings, grids, place: { sld: placed.sld && placed.sld.place, det: placed.det && placed.det.place } };
   }
   /* the assignment alone, without drawing (fast: for live answers such as "This gives F25-30"): plan.legs, plan.fdus, plan.cableInfo, plan.warnings */
   function assign(model) { model = model || {}; return model.kind === 'broadband' ? bbPlan(model) : accessPlan(model); }
+  const ftp = plan => plan && plan.sites ? ftpRows(plan) : []; /* [E29] the fiber termination plan's rows (a plan from assign or build) */
+  const orient = (plan, id) => plan && plan.adj ? orientOf(plan, id) : []; /* [E31] a point's cable ends as the single line lays them out */
+
+  /* ---------- [E2, E4] (demo) the Drawing's edits on the splicing drawings ----------
+     A part is what a tap selects: on the single line diagram a site, closure or dummy NAP's symbol (sym:<id>), its words (lbl:<id>), a cable's
+     line (cab:<key>), its words (clbl:<key>), its length box (len:<k>), its fibers at an enclosure (fib:<k>:<id>), an As-Built tag
+     (tag:<id>:<n>); on the detailed drawing an enclosure (sym:<id>), its name (lbl:<id>), a cable's bundle (cab:<k>) and words (clbl:<k>),
+     each working fiber (fib:<k>:<f>), each splice (spl:<id>:<k>:<f>) and each port row (port:<id>:<p>); on every sheet the legend, the
+     CONNECTIONS box (conn) and the title block (title). An edit: { dx, dy (drawing units), s (size), rot (degrees), col: { rgb, aci },
+     hl ('#RRGGBB': a fill behind it), hide, text: [lines], z: 'front' | 'back' }. A symbol moved takes its words, fibers, splices and ports with
+     it and its cables' or fibers' ends stretch to it, so nothing comes apart. */
+  const SHEET_PARTS = { legend: 1, conn: 1, title: 1 };
+  function partOf(p, view) {
+    if (p.part) return p.part;
+    const pt = String(p.pt || ''), ref = String(p.ref || ''), ow = String(p.ow || ''), u = String(p.u || '');
+    if (view === 'det') {
+      if (/^(fib|spl|port):/.test(pt)) return pt;
+      if (ow.indexOf('n:') === 0) return 'lbl:' + ow.slice(2);
+      if (ow.indexOf('c:') === 0) return 'clbl:' + ow.slice(2);
+      if (u.indexOf('pt:') === 0) return 'sym:' + u.slice(3);
+      if (u.indexOf('cab:') === 0) return 'cab:' + u.slice(4);
+      return '';
+    }
+    if (pt.indexOf('pt:') === 0) return 'sym:' + pt.slice(3);
+    if (pt.indexOf('tag:') === 0) return pt;
+    if (pt.indexOf('len:') === 0) return pt;
+    if (pt.indexOf('fb:') === 0) { const a = pt.split(':'); return 'fib:' + a[1] + ':' + a[2]; }
+    if (pt.indexOf('leg:') === 0) return 'legend';
+    if (ow.indexOf('e:') === 0) return 'fib:' + ow.slice(2);
+    if (ref.indexOf('pt:') === 0) return 'lbl:' + ref.slice(3);
+    if (ref.indexOf('cab:') === 0) return (p.k === 'tx' ? 'clbl:' : 'cab:') + ref.slice(4);
+    if (ref.indexOf('leg:') === 0) return 'conn';
+    return '';
+  }
+  function tagParts(prims, view) { prims.forEach(q => { if (!q.part) { const k = partOf(q, view); if (k) q.part = k; } }); return prims; }
+  /* each part's box (and its prims' indexes), in the prims' own units */
+  function partBoxes(prims) {
+    const by = new Map();
+    prims.forEach((q, i) => { if (!q.part) return; let e = by.get(q.part); if (!e) { e = { key: q.part, idx: [], box: null }; by.set(q.part, e); } e.idx.push(i); });
+    by.forEach(e => { e.box = primBox(e.idx.map(i => prims[i])); });
+    return by;
+  }
+  /* the parts a symbol takes with it when it is moved: its words, its fibers at it, its As-Built tags, its splices and port rows */
+  const follows = (k, id, view) => { if (k === 'lbl:' + id) return true; const a = k.split(':'); if ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) return true; return view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id; };
+  const isLink = (q, view) => q.k === 'pl' && (view === 'det' ? /^FIBER/.test(q.lay) : /^FOC_/.test(q.lay));
+  function applyEdits(prims, E, mode) {
+    if (!E) return prims; const keys = Object.keys(E).filter(k => E[k] && Object.keys(E[k]).length); if (!keys.length) return prims;
+    const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', want = k => !!E[k] && (sheet ? !!SHEET_PARTS[k] : !SHEET_PARTS[k]);
+    if (!keys.some(want)) return prims;
+    const B = partBoxes(prims), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    /* each part's move (its own, plus the symbol it follows) */
+    const mv = new Map(), add = (k, d) => { const m = mv.get(k) || [0, 0]; mv.set(k, [m[0] + d[0], m[1] + d[1]]); };
+    const syms = [];
+    keys.filter(want).forEach(k => { const e = E[k]; if ((+e.dx || 0) || (+e.dy || 0)) { add(k, [+e.dx || 0, +e.dy || 0]); if (k.indexOf('sym:') === 0 && B.has(k)) syms.push({ id: k.slice(4), d: [+e.dx || 0, +e.dy || 0], box: B.get(k).box }); } });
+    syms.forEach(S => B.forEach((e, k) => { if (k !== 'sym:' + S.id && follows(k, S.id, view)) add(k, S.d); }));
+    const out = [], hl = new Map();
+    prims.forEach((q0, i) => {
+      const k = q0.part, e = k && want(k) ? E[k] : null, m = k ? mv.get(k) : null;
+      if (e && e.hide) return;
+      let q = q0;
+      if (e || m) {
+        q = Object.assign({}, q0); const b = B.get(k).box, c = mid(b), sc = e && +e.s > 0 ? +e.s : 1, rot = e && +e.rot ? +e.rot : 0, d = m || [0, 0];
+        const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+        const T = pt => { let x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; };
+        if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; }
+        if (e && e.col && e.col.rgb) q.col = { rgb: e.col.rgb, aci: e.col.aci };
+      } else if (syms.length && isLink(q0, view)) {
+        /* a cable's line (or a fiber) whose end is at a symbol moved: that end goes with it */
+        let moved = false; const pts = q0.pts.map(pt => { for (const S of syms) { const b = S.box, g = view === 'det' ? 0.8 : 1.6; if (pt[0] >= b[0] - g && pt[0] <= b[2] + g && pt[1] >= b[1] - g && pt[1] <= b[3] + g) { moved = true; return [pt[0] + S.d[0], pt[1] + S.d[1]]; } } return pt; });
+        if (moved) q = Object.assign({}, q0, { pts });
+      } else if (syms.length && view === 'det' && q0.k === 'tx' && !q0.part) {
+        /* (a word with no part of its own in an enclosure moved, such as F25-72 NOT CUT: with it) */
+        for (const S of syms) { const b = S.box; if (q0.p[0] >= b[0] && q0.p[0] <= b[2] && q0.p[1] >= b[1] && q0.p[1] <= b[3]) { q = Object.assign({}, q0, { p: [q0.p[0] + S.d[0], q0.p[1] + S.d[1]] }); break; } }
+      }
+      out.push(q);
+    });
+    /* its words written anew: one line per line (more lines: more texts under the last one; fewer: the rest left out) */
+    keys.filter(want).forEach(k => {
+      const e = E[k]; if (!Array.isArray(e.text)) return;
+      const T = []; out.forEach((q, i) => { if (q.part === k && q.k === 'tx') T.push(i); }); if (!T.length) return;
+      T.sort((a, b) => out[b].p[1] - out[a].p[1] || out[a].p[0] - out[b].p[0]);
+      const L = e.text.map(x => String(x == null ? '' : x)), last = out[T[T.length - 1]], prev = T.length > 1 ? out[T[T.length - 2]] : null;
+      const step = prev ? [last.p[0] - prev.p[0], last.p[1] - prev.p[1]] : [0, -last.h * 1.55];
+      T.forEach((i, j) => { if (j < L.length) out[i] = Object.assign({}, out[i], { s: L[j] }); else out[i] = null; });
+      const extra = []; for (let j = T.length; j < L.length; j++) { const n = j - T.length + 1; extra.push(Object.assign({}, last, { s: L[j], p: [last.p[0] + step[0] * n, last.p[1] + step[1] * n] })); }
+      if (extra.length) { const at = out.indexOf(out[T[T.length - 1]]); out.splice(at + 1, 0, ...extra); }
+    });
+    let res = out.filter(Boolean);
+    /* a highlight: a fill behind it, a little larger than it */
+    keys.filter(want).forEach(k => {
+      const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if (q.part === k) idx.push(i); }); if (!idx.length) return;
+      const b = primBox(idx.map(i => res[i])), g = 0.6, hex = String(e.hl).toUpperCase(), v = parseInt(hex.slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+      let best = 7, bd = Infinity; ACI_RGB.forEach((c, a) => { if (!c) return; const dd = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; if (dd < bd) { bd = dd; best = a; } });
+      const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts: [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]], part: k, hlf: 1 };
+      hl.set(k, f); res.splice(idx[0], 0, f);
+    });
+    /* the draw order: to the front (drawn last) or to the back (drawn first) */
+    const fr = keys.filter(k => want(k) && E[k].z === 'front'), bk = keys.filter(k => want(k) && E[k].z === 'back');
+    if (fr.length || bk.length) { const front = res.filter(q => fr.indexOf(q.part) >= 0), back = res.filter(q => bk.indexOf(q.part) >= 0); res = back.concat(res.filter(q => fr.indexOf(q.part) < 0 && bk.indexOf(q.part) < 0), front); }
+    return res;
+  }
+  /* the AutoCAD colour index's own colours (1-9), for a highlight's nearest */
+  const ACI_RGB = [null, [255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 255, 255], [128, 128, 128], [192, 192, 192]];
 
   /* ---------- writers ---------- */
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -2128,7 +2925,7 @@
         if (p.k === 'pl') o.push(`<${p.close ? 'polygon' : 'polyline'} points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="none" stroke="transparent" stroke-width="${f(hit)}" stroke-linejoin="round" stroke-linecap="round"/>`);
         else if (p.k === 'tx') { const b = primBox([p]); o.push(`<rect x="${f(b[0] - 0.5)}" y="${f(H - b[3] - 0.5)}" width="${f(b[2] - b[0] + 1)}" height="${f(b[3] - b[1] + 1)}" fill="transparent"/>`); }
       }
-      if (p.k === 'pl') o.push(`<${p.close ? 'polygon' : 'polyline'} points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${f(Math.max(0.12, lwOf(p)))}"${dashOf(p) ? ' stroke-dasharray="2.6 1.3"' : ''} stroke-linejoin="round"/>`);
+      if (p.k === 'pl') o.push(`<${p.close ? 'polygon' : 'polyline'} points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${f(Math.max(LW_OLD[p.lay] != null ? 0.03 : 0.12, lwOf(p)))}"${dashOf(p) ? ' stroke-dasharray="2.6 1.3"' : ''} stroke-linejoin="round"/>`);
       else if (p.k === 'fl') o.push(`<polygon points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="${c}"/>`);
       else if (p.k === 'ci') o.push(`<circle cx="${f(p.c[0])}" cy="${f(H - p.c[1])}" r="${f(p.r)}" fill="${p.fill ? c : 'none'}" stroke="${c}" stroke-width="${f(Math.max(0.12, lwOf(p)))}"/>`);
       else if (p.k === 'tx') { const x = f(p.p[0]), y = f(H - p.p[1]); o.push(`<text x="${x}" y="${y}" font-size="${f(p.h / CAP)}"${p.bold ? ' font-weight="bold"' : ''} fill="${c === '#ffffff' ? '#111111' : c}" text-anchor="${p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start'}"${p.rot ? ` transform="rotate(${f(-p.rot)} ${x} ${y})"` : ''}>${esc(p.s)}</text>`); }
@@ -2138,7 +2935,7 @@
     (sheet.cells || []).forEach(c => o.push(`<rect data-ref="grid:${esc(c.name)}" x="${f(c.box[0])}" y="${f(H - c.box[3])}" width="${f(c.box[2] - c.box[0])}" height="${f(c.box[3] - c.box[1])}" fill="transparent" style="cursor:pointer"/>`));
     o.push('</svg>'); return o.join('');
   }
-  const plain = s => String(s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/·/g, '-').replace(/→/g, '->').replace(/›/g, '>');
+  const plain = s => String(s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/·/g, '-').replace(/→/g, '->').replace(/↔/g, '<->').replace(/›/g, '>');
   const ascii = s => plain(s).replace(/[^\x20-\x7e]/g, '?');
   /* PDF (WinAnsi): a Latin-1 letter such as Ñ is written as its own byte; DXF R12 (ASCII): as \U+00D1, which CAD programs read back */
   const winAnsi = s => plain(s).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
@@ -2152,7 +2949,7 @@
       const c = [`${n(K)} 0 0 ${n(K)} 0 0 cm 1 J 1 j`];
       for (const p of sh.prims) {
         const col = rgbOf(p);
-        if (p.k === 'pl') { c.push(`${rgb(col)} RG ${n(Math.max(0.1, lwOf(p)))} w ${dashOf(p) ? '[2.6 1.3] 0 d' : '[] 0 d'} ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} ${p.close ? 's' : 'S'}`); }
+        if (p.k === 'pl') { c.push(`${rgb(col)} RG ${n(Math.max(LW_OLD[p.lay] != null ? 0.03 : 0.1, lwOf(p)))} w ${dashOf(p) ? '[2.6 1.3] 0 d' : '[] 0 d'} ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} ${p.close ? 's' : 'S'}`); }
         else if (p.k === 'fl') c.push(`${rgb(col)} rg ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} h f`);
         else if (p.k === 'ci') { const [x, y] = p.c, r = p.r, k = 0.5523 * r; c.push(`${rgb(col)} ${p.fill ? 'rg' : 'RG'} ${n(Math.max(0.1, lwOf(p)))} w [] 0 d ${n(x + r)} ${n(y)} m ${n(x + r)} ${n(y + k)} ${n(x + k)} ${n(y + r)} ${n(x)} ${n(y + r)} c ${n(x - k)} ${n(y + r)} ${n(x - r)} ${n(y + k)} ${n(x - r)} ${n(y)} c ${n(x - r)} ${n(y - k)} ${n(x - k)} ${n(y - r)} ${n(x)} ${n(y - r)} c ${n(x + k)} ${n(y - r)} ${n(x + r)} ${n(y - k)} ${n(x + r)} ${n(y)} c ${p.fill ? 'f' : 'S'}`); }
         else if (p.k === 'tx') {
@@ -2177,7 +2974,7 @@
     const o = [], w = (...a) => { for (let i = 0; i < a.length; i += 2) o.push(String(a[i]).padStart(3, ' '), String(a[i + 1])); }, n = v => { const r = Math.round(v * 1e4) / 1e4; return Number.isInteger(r) ? r + '.0' : String(r); };
     const GAP = 30, all = []; sheets.forEach((sh, i) => all.push(...xf(sh.prims, 1, i * (SH.W + GAP), 0)));
     /* the layers added for the leg states are declared only when a drawing uses them */
-    const bb = primBox(all), later = ['FOC_FUTURE', 'FIBER_RESERVED', 'SPLICE_NEW', 'MATCH'], names = Object.keys(LAYERS).filter(k => later.indexOf(k) < 0 || all.some(p => p.lay === k));
+    const bb = primBox(all), later = ['FOC_FUTURE', 'FIBER_RESERVED', 'SPLICE_NEW', 'MATCH', 'FIBER_ACTIVE', 'FIBER_SPARE', 'FIBER_NEW'], names = Object.keys(LAYERS).filter(k => later.indexOf(k) < 0 || all.some(p => p.lay === k));
     w(0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1009', 9, '$INSBASE', 10, '0.0', 20, '0.0', 30, '0.0', 9, '$EXTMIN', 10, n(bb[0]), 20, n(bb[1]), 30, '0.0', 9, '$EXTMAX', 10, n(bb[2]), 20, n(bb[3]), 30, '0.0', 9, '$LTSCALE', 40, '1.0', 0, 'ENDSEC');
     w(0, 'SECTION', 2, 'TABLES');
     w(0, 'TABLE', 2, 'LTYPE', 70, 2, 0, 'LTYPE', 2, 'CONTINUOUS', 70, 0, 3, 'Solid line', 72, 65, 73, 0, 40, '0.0', 0, 'LTYPE', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __', 72, 65, 73, 2, 40, '3.9', 49, '2.6', 49, '-1.3', 0, 'ENDTAB');
@@ -2276,5 +3073,8 @@
         .map(([main, line, ports, pole, poleType]) => ({ main, line, ports, pole, poleType })) } }
   };
 
-  root.Splice = { build, assign, toSVG, toPDF, toDXF, zip, parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'demo-4' };
+  /* ([E21] demo 6) where each port goes, for a page's port chips: [{ at: 'id|port', id, port, leg, txt }] */
+  const portDest = P => P.m && P.m.noPortDest ? [] : [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt }));
+  root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
+    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP }; /* [E4] (demo) */
 })(typeof window !== 'undefined' ? window : globalThis);
