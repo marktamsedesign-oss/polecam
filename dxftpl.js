@@ -6399,21 +6399,76 @@
          (drawnW), turned with the item, 0.3 of its first text's height larger all round; worked out last (after its place, turn and sizes). Its text keeps its
          own colour. The fill is the item's (moved, hidden, in its draw order with it), not coloured with it, not in its box. None: nothing written, as before. */
       const HLH = new Map(); // (each item's fill: its handle and colour)
-      /** (beta 7.30, text highlight) the box of an item's texts as the Drawing draws them, turned a degrees: { B (ptsBox), mg (its margin), T (its texts, in the draw order) } or null */
+      /* (beta 7.32, highlight order) The owner (4 Dec, 7.31): "text highlight covers the text it highlighted. Scenario: i just highlighted the site details,
+         bringing in to front, the text was put to front but the highlight covers the text and only the site name. if i do click the tower block and sent it
+         to back, the same problem occurs." The site's name is an attribute of the tower's block: 7.30 put its fill before the block (the tower's lines over the
+         fill and the name), and a draw-order step moved the fill (an entity of its own) while the attribute stayed in its block (the fill then over the name).
+         Now a fill is always just under its item's texts, and those are drawn over the block they belong to:
+         - an attribute highlighted: drawn as a TEXT of its own just after its block (its INSERT, its attributes, its end), the fill just under it, the attribute
+           kept (its tag and value, for AutoCAD's attribute tools) but made invisible (70 bit 1) so that it is not drawn twice. Why this form: an attribute is
+           drawn inside its INSERT, and nothing can go between a block's lines and its attributes (a fill in the block's definition would be on every copy of
+           the block); a TEXT after the INSERT is drawn alike by AutoCAD, the PDF writer and the Drawing; the copy has the attribute's place, size, style,
+           alignment and colour as drawn (layer 0 and BYBLOCK resolved to its INSERT's, as AutoCAD and dxfpdf.js draw an attribute); with ATTDISP On (every
+           attribute shown) the invisible one is drawn with its INSERT, under the fill, and the copy over it, so the plan looks the same;
+         - a part of an element (report par: the site's lat / long) drawn before its element: its entities moved just after that element (and the other texts
+           highlighted over it), the fill just under its texts;
+         - any other item: the fill just before its first text, as 7.30.
+         report.movable hl.over: the element it is drawn over (bound); job.order moves it with that element (below). No highlight: nothing of this, as 7.31. */
+      const HLG = []; // ((beta 7.32, highlight order) each fill with its texts and the attributes copied
       let ixmC = null; // ((beta 7.31, instant edits) each entity's place in the drawing order, worked out once (7.30 made it again for every item: most of a preview's time on a large plan), again when the entities change
       const ixmOf = () => (ixmC && ixmC.arr === o.model && ixmC.n === o.model.length ? ixmC.m : (ixmC = { arr: o.model, n: o.model.length, m: new Map(o.model.map((r, i) => [r, i])) }).m);
       const textBoxOf = (recs, a) => { const ixm = ixmOf(), T = recs.filter((r) => isTxtR(r) && ixm.has(r)).sort((x, y) => ixm.get(x) - ixm.get(y)); if (!T.length) return null;
         const B = ptsBox(T.flatMap((r) => recOutline(S, r, drawnW)), a || 0); return B && B.w > 0 ? { B, mg: 0.3 * num(T[0], 40, 1), T } : null; };
       {
         const hlOff = job.hideKeep ? new Set() : new Set(Array.isArray(job.hide) ? job.hide.map(String) : []); // (an item left off the plan: no fill made for it (the Drawing's preview keeps it, faded))
-        const hlFor = (recs, hex, a, id) => {
+        const g1 = (r, c) => { for (let i = 1; i < r.length; i++) if (r[i][0] === c) return r[i][1]; return null; }, isSub = (r) => typ(r) === 'ATTRIB' || typ(r) === 'SEQEND';
+        const INSID = new Map(), recsById = new Map(); // ((beta 7.32) the item each INSERT is drawn by; each item's records
+        for (const m of MV) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); recsById.set(m.id, rs); for (const r of rs) if (typ(r) === 'INSERT') INSID.set(r[1][1], m.id); }
+        for (const E of EL) { recsById.set(E.id, E.recs); for (const r of E.recs) if (typ(r) === 'INSERT' && !INSID.has(r[1][1])) INSID.set(r[1][1], E.id); }
+        const insOf = (a) => { const oh = owner(a); return o.model.find((r) => typ(r) === 'INSERT' && r[1][1] === oh) || null; };
+        /** (beta 7.32) where an item's records end in the draw order: its last one (an INSERT: with its attributes and end), and the groups moved over it (not skip's) */
+        const HLM = new Map(), ANC = new Map(), endOf = (id, ins, skip) => { const ixm = ixmOf(); let e = -1; const at = (r) => { if (skip && skip.has(r)) return; let i = ixm.get(r); if (i == null) return; if (typ(r) === 'INSERT') while (i + 1 < o.model.length && isSub(o.model[i + 1])) i++; if (i > e) e = i; };
+          for (const r of (id != null && recsById.get(id)) || []) at(r); if (ins) at(ins); for (const g of (id != null && HLM.get(id)) || []) g.forEach(at); return e; };
+        /** (beta 7.32) an attribute as a TEXT of its own, drawn as AutoCAD and dxfpdf.js draw the attribute in its block reference (layer 0, BYBLOCK: the INSERT's) */
+        const attCopy = (a, ins) => {
+          const iL = String(g1(ins, 8) || '0'), aL = String(g1(a, 8) || '0'), L = aL === '0' ? iL : aL, ent = [], txt = []; let ph = 0, va = null;
+          for (let i = 1; i < a.length; i++) { const [c, v] = a[i]; if (c === 100) { ph = v === 'AcDbEntity' ? 1 : v === 'AcDbText' ? 2 : v === 'AcDbAttribute' ? 3 : 4; continue; }
+            if (ph === 1) { if (![5, 330, 8, 6, 62, 420, 370, 102, 360].includes(c)) ent.push([c, v]); } else if (ph === 2) txt.push([c, v]); else if (ph === 3 && c === 74) va = v; }
+          const col = [], a420 = g1(a, 420), a62 = g1(a, 62);
+          if (a420 != null) { if (a62 != null) col.push([62, a62]); col.push([420, a420]); }
+          else { const c = a62 == null ? 256 : parseInt(a62, 10);
+            if (c === 0) { const i420 = g1(ins, 420), i62 = g1(ins, 62), ci = i62 == null ? 256 : parseInt(i62, 10);
+              if (i420 != null) { if (i62 != null) col.push([62, i62]); col.push([420, i420]); } else if (ci >= 1 && ci <= 255) col.push([62, I(ci)]); else if (ci === 0) col.push([62, I(7)]);
+              else if (L !== iL) { const Ly = S.layers.get(iL); col.push([62, I(Ly ? Math.abs(parseInt(get(Ly, 62, '7'), 10) || 7) : 7)]); if (Ly && get(Ly, 420) != null) col.push([420, get(Ly, 420)]); } }
+            else if (a62 != null) col.push([62, a62]); }
+          const lw = [], a370 = g1(a, 370); if (a370 != null) { if (parseInt(a370, 10) === -2) { const i370 = g1(ins, 370); if (i370 != null && parseInt(i370, 10) !== -2) lw.push([370, i370]); } else lw.push([370, a370]); }
+          const r = [[0, 'TEXT'], [5, o.d.newHandle()], [330, S.modelH], [100, 'AcDbEntity'], [8, L], ...ent, ...col, ...lw, [100, 'AcDbText'], ...txt, [100, 'AcDbText']]; if (va != null && parseInt(va, 10)) r.push([73, va]);
+          (o.used || (o.used = new Set())).add(L); o.n.TEXT = (o.n.TEXT || 0) + 1;
+          const f = a.findIndex((q, i) => i > 0 && q[0] === 70); if (f > 0) a[f][1] = I((parseInt(a[f][1], 10) || 0) | 1); else { const t2 = a.findIndex((q, i) => i > 0 && q[0] === 2); a.splice(t2 > 0 ? t2 + 1 : a.length, 0, [70, I(1)]); }
+          return r; };
+        const hlFor = (recs, hex, a, id, par) => {
           const tb = textBoxOf(recs, a), T = tb && tb.T; if (!tb) return null; const B = tb.B;
           const mg = tb.mg, c = Math.cos((a || 0) * Math.PI / 180), sn = Math.sin((a || 0) * Math.PI / 180), at = (u, v) => [B.cx + u * c - v * sn, B.cy + u * sn + v * c], hw = B.w / 2 + mg, hh = B.h / 2 + mg;
           const rgb = parseInt(hex.slice(1), 16), sol = o.solid(get(T[0], 8, '0'), [at(-hw, -hh), at(hw, -hh), at(-hw, hh), at(hw, hh)], { color: TC0 + rgb }); o.model.pop();
-          let before = T[0]; if (typ(before) === 'ATTRIB') { const oh = owner(before), ins = o.model.find((r) => typ(r) === 'INSERT' && r[1][1] === oh); if (ins) before = ins; }
-          o.model.splice(o.model.indexOf(before), 0, sol); ixmC = null; HLR.add(sol); HLH.set(id, { c: hex, h: sol[1][1] }); return sol; };
-        for (const m of MV) { if (m.kind === 'photo' || m.hidden || hlOff.has(m.id)) continue; const st = stOf(m.id, m.kind); if (!st || !st.hl) continue; const sol = hlFor(m.handles.map((h) => recOfH.get(h)).filter(Boolean), st.hl, (m.box && m.box.a) || 0, m.id); if (sol) { m.handles.push(sol[1][1]); recOfH.set(sol[1][1], sol); } }
-        for (const E of EL) { const hx = E.nt ? hlHex(E.nt.hl) : (() => { const st = stOf(E.id, E.kind); return st && st.hl; })(); if (!hx || !E.hadText || hlOff.has(E.id)) continue; const sol = hlFor(E.recs, hx, E.a || 0, E.id); if (sol) E.recs.push(sol); }
+          const AT = T.filter((r) => typ(r) === 'ATTRIB'), ins = AT.length ? insOf(AT[0]) : null, ixm = ixmOf(), top = recs.filter((r) => !isSub(r) && ixm.has(r)).sort((x, y) => ixm.get(x) - ixm.get(y));
+          /* ((beta 7.32, highlight order) the block it is drawn over: its attributes' (all of one INSERT; its item: X, maybe itself), or the element it is a part of */
+          const one = !!ins && AT.every((r) => owner(r) === ins[1][1]), X = AT.length ? (one ? INSID.get(ins[1][1]) || null : null) : par != null && recsById.has(par) && par !== id ? par : null;
+          const bound = X != null && X !== id ? X : null; // (carried with it up the draw order: report hl.over)
+          const TS = new Set(T), grp = [], cp = [];
+          if (one) { for (const r of top) if (!TS.has(r)) grp.push(r); grp.push(sol); for (const r of T) { if (typ(r) === 'ATTRIB') { const k2 = attCopy(r, ins); cp.push([k2, r]); grp.push(k2); } else grp.push(r); } } // (its other lines first, under the fill)
+          else if (bound && top.length) { const gs0 = new Set(top); if (ixm.get(top[0]) < endOf(bound, null, gs0)) { for (const r of top) if (!TS.has(r)) grp.push(r); grp.push(sol); for (const r of T) grp.push(r); } } // (a part drawn before its element: moved over it)
+          if (!grp.length) { // (as 7.30: just before its first text (a block's attributes not all of one block: before the first's block))
+            let before = T[0]; if (typ(before) === 'ATTRIB') { const ins0 = insOf(before); if (ins0) before = ins0; }
+            o.model.splice(o.model.indexOf(before), 0, sol); ixmC = null; HLR.add(sol); HLG.push({ sol, T: T.slice() }); return { sol, add: [], over: bound }; }
+          /* (several over one block: their fills first, then their texts, so that one's fill is never over another's text: [block] fills… texts…) */
+          const key = X != null ? X : `i:${ins[1][1]}`, A0 = ANC.get(key), gs = new Set(grp), si = grp.indexOf(sol), under = grp.slice(0, si + 1), above = grp.slice(si + 1);
+          if (A0) { o.model = o.model.filter((r) => !gs.has(r)); o.model.splice(o.model.indexOf(A0.sol) + 1, 0, ...under); o.model.splice(o.model.indexOf(A0.end) + 1, 0, ...above); A0.sol = sol; A0.end = above.length ? above[above.length - 1] : A0.end; }
+          else { const e = endOf(X, ins, gs), anchor = e >= 0 ? o.model[e] : null; o.model = o.model.filter((r) => !gs.has(r)); o.model.splice(anchor ? o.model.indexOf(anchor) + 1 : o.model.length, 0, ...grp); ANC.set(key, { sol, end: grp[grp.length - 1] }); }
+          ixmC = null; if (X != null) (HLM.get(X) || HLM.set(X, []).get(X)).push(grp);
+          HLR.add(sol); HLG.push({ sol, T: T.map((r) => (typ(r) === 'ATTRIB' ? cp.find((q) => q[1] === r)[0] : r)), cp });
+          return { sol, add: cp.map((q) => q[0]), over: bound }; };
+        for (const m of MV) { if (m.kind === 'photo' || m.hidden || hlOff.has(m.id)) continue; const st = stOf(m.id, m.kind); if (!st || !st.hl) continue; const R2 = hlFor(m.handles.map((h) => recOfH.get(h)).filter(Boolean), st.hl, (m.box && m.box.a) || 0, m.id, null); if (R2) { for (const r of [...R2.add, R2.sol]) { m.handles.push(r[1][1]); recOfH.set(r[1][1], r); } HLH.set(m.id, { c: st.hl, h: R2.sol[1][1], ...(R2.over ? { over: R2.over } : {}) }); } }
+        for (const E of EL) { const hx = E.nt ? hlHex(E.nt.hl) : (() => { const st = stOf(E.id, E.kind); return st && st.hl; })(); if (!hx || !E.hadText || hlOff.has(E.id)) continue; const R2 = hlFor(E.recs, hx, E.a || 0, E.id, E.par != null ? E.par : null); if (R2) { E.recs.push(...R2.add, R2.sol); HLH.set(E.id, { c: hx, h: R2.sol[1][1], ...(R2.over ? { over: R2.over } : {}) }); } }
       }
       /* (beta 7.12, Drawing edit) job.hide [ids]: those items left off the plan (all their entities, their lines and arrows with them; an attribute of a
          block that stays: hidden in it), the plan only; report.movable keeps each with hidden: true and its box, so the app can show and bring it back.
@@ -6429,6 +6484,7 @@
           const ix = new Map(o.model.map((r, i) => [r, i]));
           for (const r of [...gone]) { if (typ(r) === 'INSERT') { for (let i = ix.get(r) + 1; i < o.model.length && (typ(o.model[i]) === 'ATTRIB' || typ(o.model[i]) === 'SEQEND'); i++) gone.add(o.model[i]); } } // (a block: its attributes and end with it)
           for (const r of [...gone]) { if (typ(r) !== 'ATTRIB' && typ(r) !== 'SEQEND') continue; const ins = o.model.find((x) => typ(x) === 'INSERT' && x[1][1] === owner(r)); if (ins && !gone.has(ins)) { gone.delete(r); if (typ(r) === 'ATTRIB') { const f = r.findIndex((q, i) => i > 0 && q[0] === 70); if (f > 0) r[f][1] = I((parseInt(r[f][1], 10) || 0) | 1); } } } // (its block stays: hidden in it)
+          for (const G of HLG) { for (const [k2, a] of G.cp || []) if (gone.has(a)) gone.add(k2); if (G.T.length && G.T.every((r) => gone.has(r))) gone.add(G.sol); } // ((beta 7.32, highlight order) an attribute's copy goes with its attribute (its block left off), a fill with all its texts
           o.model = o.model.filter((r) => !gone.has(r)); for (const m of MV) m.handles = m.handles.filter((h) => !gone.has(recOfH.get(h))); for (const E of EL) { E.recs = E.recs.filter((r) => !gone.has(r)); if (E.lines) E.lines = E.lines.filter((r) => !gone.has(r)); }
         }
       }
@@ -6611,16 +6667,37 @@
           const ix = new Map(o.model.map((r, i) => [r, i])), mvS = new Set();
           for (const r of recsOf(it)) { if (sub(r) || !ix.has(r)) continue; mvS.add(r); if (typ(r) === 'INSERT') for (let i = ix.get(r) + 1; i < o.model.length && sub(o.model[i]); i++) mvS.add(o.model[i]); } // (an INSERT with its attributes and end; an attribute of another's INSERT stays with it)
           if (!mvS.size) continue;
-          const first = (x) => { let a = Infinity; for (const r of recsOf(x)) { const i = ix.get(r); if (i != null && i < a) a = i; } return a; }, me = first(it), rest = o.model.filter((r) => !mvS.has(r)), mv = o.model.filter((r) => mvS.has(r));
+          /* ((beta 7.32, highlight order) an item highlighted: its place, its first entity drawn (an attribute copied: its copy, not the attribute made invisible), as
+             the Drawing's list has it; the texts highlighted over an element (hl.over) moved up the order with it when they would end up under it, so they stay over it) */
+          const first0 = (x) => { let a = Infinity; for (const r of recsOf(x)) { const i = ix.get(r); if (i != null && i < a) a = i; } return a; }, firstD = (x) => { let a = Infinity; for (const r of recsOf(x)) { if (sub(r)) continue; const i = ix.get(r); if (i != null && i < a) a = i; } return a; };
+          const first = (x) => (x.hl ? firstD(x) : first0(x)), me = first(it);
+          const fam = it.hl && it.hl.over ? rep.movable.filter((y) => y !== it && y.hl && y.hl.over === it.hl.over) : []; // (texts highlighted over one element (a site's name and lat / long): moved as one, so that one's fill is never over another's text)
+          for (const y of fam) for (const r of recsOf(y)) if (!sub(r) && ix.has(r)) mvS.add(r);
+          const Yc = (op.op === 'front' || op.op === 'forward') ? rep.movable.filter((y) => y !== it && y.hl && y.hl.over === it.id && firstD(y) > me) : [];
+          if (Yc.length) { let car = Yc;
+            if (op.op === 'forward') { const Ys = new Set([...Yc, ...fam]), nx = rep.movable.filter((x) => x !== it && !Ys.has(x) && !(x.hl && x.hl.over === it.id) && boxesHit(x.box, it.box) && recsOf(x).some((r) => ix.has(r) && !mvS.has(r))).map((x) => ({ x, f: first(x) })).filter((q) => Number.isFinite(q.f) && q.f > me).sort((a, b) => a.f - b.f)[0];
+              let ln = -1; if (nx) for (const r of recsOf(nx.x)) { const i = ix.get(r); if (i != null && i > ln) ln = i; } car = nx ? Yc.filter((y) => firstD(y) < ln) : []; }
+            for (const y of car) for (const r of recsOf(y)) if (!sub(r) && ix.has(r)) mvS.add(r); }
+          const rest = o.model.filter((r) => !mvS.has(r)), mv = o.model.filter((r) => mvS.has(r));
           let k = null;
           if (op.op === 'front') k = rest.length; else if (op.op === 'back') k = 0;
           else {
-            const ix2 = new Map(rest.map((r, i) => [r, i])), C = rep.movable.filter((x) => x !== it && boxesHit(x.box, it.box) && recsOf(x).some((r) => ix2.has(r))).map((x) => ({ x, f: first(x) })).filter((q) => Number.isFinite(q.f));
+            const ix2 = new Map(rest.map((r, i) => [r, i])), C = rep.movable.filter((x) => x !== it && !fam.includes(x) && !(x.hl && x.hl.over === it.id) && boxesHit(x.box, it.box) && recsOf(x).some((r) => ix2.has(r))).map((x) => ({ x, f: first(x) })).filter((q) => Number.isFinite(q.f));
             if (op.op === 'forward') { const nx = C.filter((q) => q.f > me).sort((a, b) => a.f - b.f)[0]; if (!nx) continue; k = -1; for (const r of recsOf(nx.x)) if (ix2.has(r)) k = Math.max(k, ix2.get(r)); k++; while (k < rest.length && sub(rest[k])) k++; } // (just over it: after its last entity)
             else { const pv = C.filter((q) => q.f < me).sort((a, b) => b.f - a.f)[0]; if (!pv) continue; k = Infinity; for (const r of recsOf(pv.x)) if (ix2.has(r)) k = Math.min(k, ix2.get(r)); while (k > 0 && sub(rest[k])) k--; } // (just under it: before its first one)
           }
           const nm2 = [...rest.slice(0, k), ...mv, ...rest.slice(k)]; if (nm2.some((r, i) => r !== o.model[i])) { o.model = nm2; moved = true; }
         }
+        /* ((beta 7.32, highlight order) the texts highlighted over one element (its site's name and lat / long) back to back in the draw order: their fills first,
+           then what is drawn over them (each item's own lines under its fill stay), so that one's fill never covers the other's text, whichever was moved first */
+        { const FAM = new Map(); for (const x of rep.movable) if (x.hl && x.hl.over) (FAM.get(x.hl.over) || FAM.set(x.hl.over, []).get(x.hl.over)).push(x);
+          for (const F of FAM.values()) { if (F.length < 2) continue; const RH2 = new Map(o.model.map((r) => [r[1][1], r])), whose = new Map(), fill = new Map();
+            for (const x of F) { for (const h of x.handles) { const r = RH2.get(h); if (r && !sub(r)) whose.set(r, x); } const fr = RH2.get(x.hl.h); if (fr) fill.set(x, fr); }
+            for (let i = 0; i < o.model.length;) { if (!whose.has(o.model[i])) { i++; continue; } let j = i; while (j < o.model.length && whose.has(o.model[j])) j++;
+              const R = o.model.slice(i, j), pos = new Map(R.map((r, k) => [r, k])), isF = (r) => fill.get(whose.get(r)) === r, above = (r) => { const f = fill.get(whose.get(r)); return !!f && f !== r && pos.has(f) && pos.get(f) < pos.get(r); };
+              const t = new Set(R.map((r) => whose.get(r))).size > 1 ? R.findIndex(above) : -1, late = t >= 0 ? R.filter((r, k) => k > t && isF(r)) : [];
+              if (late.length) { const L2 = new Set(late), R2 = [...R.slice(0, t), ...late, ...R.slice(t).filter((r) => !L2.has(r))]; o.model.splice(i, R.length, ...R2); moved = true; }
+              i = j; } } }
         if (moved) { // (AutoCAD draws by a model space's SORTENTSTABLE where the template has one: the plan's entities' sort handles in their order now)
           const br = d.byHandle.get(S.modelH), xi = br ? br.findIndex((q, i) => i > 0 && q[0] === 102 && q[1] === '{ACAD_XDICTIONARY') : -1, dict = xi > 0 && br[xi + 1] ? d.byHandle.get(br[xi + 1][1]) : null;
           const sk = dict ? dict.findIndex((q, i) => i > 0 && q[0] === 3 && q[1] === 'ACAD_SORTENTS') : -1, st = sk > 0 && dict[sk + 1] ? d.byHandle.get(dict[sk + 1][1]) : null;
@@ -6631,7 +6708,7 @@
             rep.sortents = true;
           }
         }
-        const ix = new Map(o.model.map((r, i) => [r, i])), Z = rep.movable.map((x, i) => { let a = Infinity; for (const r of recsOf(x)) { const j = ix.get(r); if (j != null && j < a) a = j; } return [a, i]; }).filter((q) => Number.isFinite(q[0])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const ix = new Map(o.model.map((r, i) => [r, i])), Z = rep.movable.map((x, i) => { let a = Infinity; for (const r of recsOf(x)) { if (x.hl && sub(r)) continue; /* ((beta 7.32) highlighted: where it is drawn (an attribute copied: its copy)) */ const j = ix.get(r); if (j != null && j < a) a = j; } return [a, i]; }).filter((q) => Number.isFinite(q[0])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
         for (const x of rep.movable) x.z = null; Z.forEach(([, i], z) => { rep.movable[i].z = z; });
       }
       const nts = []; if (cut.length) nts.push(`Labels, numbers or pole details placed by hand across a sheet's edge (each sheet shows only its part; move them on the Drawing): ${cut.join(', ')}`);

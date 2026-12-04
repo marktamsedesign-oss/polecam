@@ -827,10 +827,12 @@
        width, height, angle, its margin), put just before its first text (a block's attribute first: made); one there: its colour; none: taken off */
     if (items.some((e) => e.hl !== undefined)) { const D0 = peDoc(L), ins = new Map(), of0 = (i) => (D0.byI.get(i) || []).map(D0.mat);
       for (const e of items) { if (e.hl === undefined) continue; const i = e.i, X = of0(i), F = X.filter((x) => x.et === 2);
+        if (!e.hl && M[i].hl && M[i].hl.over) return { i, why: 'a highlight over its block taken off' }; // ((beta 7.32, highlight order) its texts go back under its block: the plan
         if (!e.hl) { F.forEach((x) => { x.gone = true; }); put(i, { hl: null }); continue; }
         const hex = peHexOf([1, 3, 5].map((k) => parseInt(String(e.hl).slice(k, k + 2), 16))); if (!/^#[0-9a-f]{6}$/.test(hex)) return { i, why: 'a highlight\'s colour' };
         if (F.length) { F.forEach((x) => { x.st = { ...x.st, c: hex }; }); put(i, { hl: { ...(M[i].hl || {}), c: hex.toUpperCase() } }); continue; }
         const tb = M[i].ed && M[i].ed.tb, TX = X.filter((x) => x.kind === 3 && !(x.t.al && x.t.al.k === 'B')); if (!tb || !TX.length) return { i, why: 'the box of its texts' }; if (TX[0].t.al && TX[0].t.al.k === 'A') return { i, why: 'a highlight behind a block\'s text' };
+        if (M[i].par != null) { const w = M.findIndex((x) => x && x.id === M[i].par), K = w >= 0 ? D0.byI.get(w) || [] : []; if (K.length && Math.max(...K) > Math.min(...(D0.byI.get(i) || [Infinity]))) return { i, why: 'a highlight over its element' }; } // ((beta 7.32) a part drawn before its element: drawn over it (the plan)
         const a = tb[4] * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), hw = tb[2] / 2 + tb[5], hh = tb[3] / 2 + tb[5], O = L.origin, at = (u, v) => [tb[0] + u * c - v * sn - O[0], tb[1] + u * sn + v * c - O[1]];
         (ins.get(TX[0].k) || ins.set(TX[0].k, []).get(TX[0].k)).push({ kind: 2, st: { c: hex }, subs: [{ pts: [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], cl: 1 }], own: i, lead: 0, et: 2 }); put(i, { hl: { c: hex.toUpperCase(), h: null } }); } // (as a SOLID fills: its corners 1, 2, 4, 3)
       D0.ins = ins; L = peEmit(D0); }
@@ -1023,15 +1025,33 @@
       const isAtt = (k) => IT[4 * k] === 3 && L.texts[IT[4 * k + 1]].al && L.texts[IT[4 * k + 1]].al.k === 'A'; // (an attribute stays with its block's INSERT, as dxftpl.js keeps it)
       const it = M[i]; if (!it) continue; const pos = new Map(ord.map((k, j) => [k, j])), mine0 = ord.filter((k) => L.own[k] === i && !isAtt(k)), mine = []; if (!mine0.length) continue;
       for (const k of mine0) { if (!mine.includes(k)) mine.push(k); if (IT[4 * k] === 3) continue; let j = pos.get(k) + 1; while (j < ord.length && isAtt(ord[j])) { if (!mine.includes(ord[j])) mine.push(ord[j]); j++; } } // (its INSERT's attributes, its own or another item's: with it)
-      const fst = new Map(); for (let j = ord.length - 1; j >= 0; j--) { const w = L.own[ord[j]]; if (w >= 0) fst.set(w, j); } const firstOf = (w) => (fst.has(w) ? fst.get(w) : Infinity), me = firstOf(i), mset = new Set(mine), rest = ord.filter((k) => !mset.has(k));
+      const fst = new Map(); for (let j = ord.length - 1; j >= 0; j--) { const w = L.own[ord[j]]; if (w >= 0) fst.set(w, j); } const firstOf = (w) => (fst.has(w) ? fst.get(w) : Infinity), me = firstOf(i);
+      /* ((beta 7.32, highlight order) dxftpl.js's: the texts highlighted over this element (hl.over) drawn after it go up the order with it when they would end up
+         under it (front: all; forward: those before the end of the next item it goes over) */
+      const fam = new Set(it.hl && it.hl.over ? M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && x && x.hl && x.hl.over === it.hl.over).map(([, w]) => w) : []); // (dxftpl.js's: texts highlighted over one element moved as one)
+      if (fam.size) { for (const k of ord) if (fam.has(L.own[k]) && !mine.includes(k)) mine.push(k); mine.sort((a, b) => pos.get(a) - pos.get(b)); }
+      const Yc = op === 'front' || op === 'forward' ? M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && x && x.hl && x.hl.over === it.id && firstOf(w) > me).map(([, w]) => w) : [], car = new Set(fam);
+      if (Yc.length) { let cw = Yc;
+        if (op === 'forward') { const Ys = new Set([...Yc, ...fam]), mset0 = new Set(mine), nx = M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && !Ys.has(w) && x && !(x.hl && x.hl.over === it.id) && x.box && it.box && hit(x.box, it.box) && ord.some((k) => L.own[k] === w && !mset0.has(k))).map(([, w]) => ({ w, f: firstOf(w) })).filter((q) => Number.isFinite(q.f) && q.f > me).sort((a, b) => a.f - b.f)[0];
+          let ln = -1; if (nx) ord.forEach((k, j) => { if (L.own[k] === nx.w) ln = j; }); cw = nx ? Yc.filter((w) => firstOf(w) < ln) : []; }
+        for (const w of cw) car.add(w); for (const k of ord) if (car.has(L.own[k]) && !mine.includes(k)) mine.push(k); mine.sort((a, b) => pos.get(a) - pos.get(b)); }
+      const mset = new Set(mine), rest = ord.filter((k) => !mset.has(k));
       let at = null;
       if (op === 'front') at = rest.length; else if (op === 'back') at = 0;
-      else { const C = M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && x && x.box && it.box && hit(x.box, it.box)).map(([, w]) => ({ w, f: firstOf(w) })).filter((q) => Number.isFinite(q.f));
+      else { const C = M.map((x, w) => [x, w]).filter(([x, w]) => w !== i && !car.has(w) && x && !(x.hl && x.hl.over === it.id) && x.box && it.box && hit(x.box, it.box)).map(([, w]) => ({ w, f: firstOf(w) })).filter((q) => Number.isFinite(q.f));
         if (op === 'forward') { const nx = C.filter((q) => q.f > me).sort((a, b) => a.f - b.f)[0]; if (!nx) continue; let last = -1; rest.forEach((k, j) => { if (L.own[k] === nx.w) last = j; }); at = last + 1; }
         else if (op === 'backward') { const pv = C.filter((q) => q.f < me).sort((a, b) => b.f - a.f)[0]; if (!pv) continue; at = rest.findIndex((k) => L.own[k] === pv.w); if (at < 0) continue; }
         else continue; }
       ord = [...rest.slice(0, at), ...mine, ...rest.slice(at)];
     }
+    /* ((beta 7.32, highlight order) as dxftpl.js: the texts highlighted over one element back to back: their fills first, then what is drawn over them */
+    { const FAM = new Map(); M.forEach((x, w) => { if (x && x.hl && x.hl.over) (FAM.get(x.hl.over) || FAM.set(x.hl.over, []).get(x.hl.over)).push(w); });
+      for (const F of FAM.values()) { if (F.length < 2) continue; const fs = new Set(F), ET = L.et;
+        for (let i = 0; i < ord.length;) { if (!fs.has(L.own[ord[i]])) { i++; continue; } let j = i; while (j < ord.length && fs.has(L.own[ord[j]])) j++;
+          const R = ord.slice(i, j), fil = new Map(); R.forEach((k, q) => { const w = L.own[k]; if (ET && ET[k] === 2 && !fil.has(w)) fil.set(w, q); });
+          const above = (k, q) => fil.has(L.own[k]) && fil.get(L.own[k]) < q, t = new Set(R.map((k) => L.own[k])).size > 1 ? R.findIndex(above) : -1, late = t >= 0 ? R.filter((k, q) => q > t && fil.get(L.own[k]) === q) : [];
+          if (late.length) { const L2 = new Set(late), R2 = [...R.slice(0, t), ...late, ...R.slice(t).filter((k) => !L2.has(k))]; ord.splice(i, R.length, ...R2); }
+          i = j; } } }
     if (ord.every((k, j) => k === j)) return L;
     return peEmit(peDoc(L), ord);
   }
