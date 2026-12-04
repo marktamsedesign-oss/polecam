@@ -4,6 +4,16 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.32 / 2.45.34 and main 2.45.34 (on beta 7.31 / main 2.45.33)
+
+The owner (three photos): the highlight covered the site's name after To front, and the tower's lines crossed it; "push to main and beta after all passed".
+
+- **Highlight order:** a highlighted ATTRIB drawn as a TEXT copy after its INSERT…SEQEND with the fill under it (the ATTRIB kept, invisible); a highlighted part drawn before its element moved after it; fills before texts over a block; the draw-order steps move a fill with its texts; dxfpdf.js peOrder the same for Automatic Off. Files: `dxftpl.js`, `dxfpdf.js`, `README.md`.
+
+Run before the push (on the joined tree): `text-highlight.test` / `.spec`, `text-format.test`, `drawing-parts.test` / `.spec`, `drawing-aids.spec`, `drawing-instant.spec`, `plan-keep.spec`, `drawing-auto.test` / `.spec`, `plan-kit.test`, `plan-export.spec`, `tutorial-search.test`: 109 of 109. Byte for byte without a highlight: 864 plans the same as 7.31 (the part's own check).
+
+Still to run: the quick suite and the full regression. Known: after an ATTEDIT in AutoCAD of a highlighted attribute, its visible copy keeps the old words until the plan is exported again.
+
 ## Beta 7.31 / 2.45.33 and main 2.45.33 (on beta 7.30 / main 2.45.32)
 
 The owner: why Drawing edits wait for "Making plan preview", and "the reloads done in background but the changes must be seen as instant"; then "Push to main and beta".
