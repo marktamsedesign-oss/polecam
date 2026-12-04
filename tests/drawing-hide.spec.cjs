@@ -140,8 +140,8 @@ test('Hide and Show (the eye): left off the plan at once, its record as it was; 
   assert.equal((await eyeOf(page)).shown, false, 'nothing hidden: no eye in the row');
   // Hide a pole's details: the toolbar's eye-off, gone at once (before the plan is made again), off the selection; the row's eye says 1 hidden
   await select(page, 'lbl:s3'); let H = await hideTool(page); assert.deepEqual([H.cap, H.icon], ['Hide', '#ce-eyeoff'], `the toolbar's Hide: ${JSON.stringify(H)}`);
-  let n0 = P.n; await tbClick(page, 'hide');
-  assert.equal((await liftOf(page, 'lbl:s3') || {}).hide, true, 'left off the plan shown at once'); assert.equal((await pl(page)).n, n0, '(before the plan is made again)');
+  let n0 = P.n, b0 = P.builds; await tbClick(page, 'hide'); // ((stage 26) no plan made for it: builds, not n, which the plan shown, edited at once (drwHideNow), takes too)
+  assert.equal((await liftOf(page, 'lbl:s3') || {}).hide, true, 'left off the plan shown at once'); assert.equal((await pl(page)).builds, b0, '(before the plan is made again)');
   assert.deepEqual(await keptHide(page), ['lbl:s3'], 'kept with the project'); assert.deepEqual((await mvOf(page)).sels, [], 'off the selection');
   let E = await eyeOf(page); assert.ok(E.shown && E.cap === '1 hidden' && E.pressed === 'false', `the row's eye: ${JSON.stringify(E)}`);
   P = await again(page, n0); assert.equal(P.keepHid, true, 'the preview keeps it in its drawing (hideKeep)'); assert.equal((await liftOf(page, 'lbl:s3') || {}).hide, true, 'and leaves it off itself');
@@ -157,7 +157,7 @@ test('Hide and Show (the eye): left off the plan at once, its record as it was; 
   const m3 = await see(page, 'lbl:s3'); await page.mouse.click(m3.x, m3.y, { button: 'right' }); await page.waitForTimeout(250);
   const C = await page.evaluate(() => window.__polecam.drwCtx()); assert.ok(C.open && C.items.some((x) => x.a === 'hide' && x.cap === 'Show'), `the right-click menu: Show (${JSON.stringify(C.items.map((x) => [x.a, x.cap]))})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-  n0 = (await pl(page)).n; await tbClick(page, 'hide'); assert.equal(await liftOf(page, 'lbl:s3'), null, 'Show: drawn as the plan has it, at once'); assert.equal((await pl(page)).n, n0);
+  b0 = (await pl(page)).builds; await tbClick(page, 'hide'); assert.equal(await liftOf(page, 'lbl:s3'), null, 'Show: drawn as the plan has it, at once'); assert.equal((await pl(page)).builds, b0);
   assert.deepEqual(await keptHide(page), ['nap:s6']); assert.equal((await eyeOf(page)).cap, '1 hidden');
   // Undo: hidden again; Redo: shown
   await page.click('#drawUndo'); await page.waitForTimeout(200); assert.deepEqual((await keptHide(page)).sort(), ['lbl:s3', 'nap:s6'], 'Undo: hidden again'); assert.ok((await liftOf(page, 'lbl:s3')).ghost, '(faded: Show hidden is on)');
