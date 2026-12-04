@@ -26586,17 +26586,18 @@
   /* (stage 26) meta.splice2: the redesigned page's work, beside meta.splice (v1), never in place of it. An older phone keeps only the
      answers it knows and saves them back as the later copy: written to meta.splice2 it never overwrites the new work. It keeps meta.splice2
      as it came (a project new to it takes the meta whole) and sends it back unchanged; its own copy never gets newer, so it never wins.
-     meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), E: the drawing's edits, title: the title block's edits,
+     meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), D: the page's data overrides (D.rec renames, D.odf / D.run
+     sizes as the page last knew them: kept as given, not read here), E: the drawing's edits, title: the title block's edits,
      set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
      (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
   const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   /** A project's splicing work (v2), well formed (null: none, or not readable). */
   function spliceClean2(s) {
     if (!splObj(s) || s.v !== 2 || !splObj(s.A)) return null;
-    const E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
-    let n = 0; try { n = JSON.stringify({ A: s.A, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
+    const D = splObj(s.D) || {}, E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
+    let n = 0; try { n = JSON.stringify({ A: s.A, D, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
-    return { v: 2, A: s.A, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
+    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
   }
   /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
       replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
@@ -26660,19 +26661,19 @@
   async function spliceInit() {
     const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
     return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, ver: `${APP_NAME} ${VER_LABEL}`,
-      saved2: s2 ? { v: 2, A: s2.A, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
+      saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
-  /** (stage 26) The redesigned page's save: { v: 2, A, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
+  /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
       its own). The same rules as v1: not when view-only, at most SPL_MAX, nothing written when nothing changed or nothing was started yet,
       fibers locked by an export alone cancel no approval. { ok, msg }. */
   function spliceSave2(o) {
     const c = splNow; if (!c) return { ok: false, msg: 'The splicing details are not open' };
     const lk = cefLockText(c.name); if (lk) return { ok: false, msg: String(lk) };
     if (!splObj(o.A)) return { ok: false, msg: 'Nothing to save' };
-    const nw = { A: o.A, E: splObj(o.E) || {}, title: splObj(o.title) || {}, set: { ...(splObj(o.set) || {}), tube: o.set && o.set.tube === 'fresh' ? 'fresh' : 'lowest' } };
+    const nw = { A: o.A, D: splObj(o.D) || {}, E: splObj(o.E) || {}, title: splObj(o.title) || {}, set: { ...(splObj(o.set) || {}), tube: o.set && o.set.tube === 'fresh' ? 'fresh' : 'lowest' } };
     let txt; try { txt = JSON.stringify(nw); } catch (e) { return { ok: false, msg: 'The splicing details could not be read' }; }
     if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
-    const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, E: old.E, title: old.title, set: old.set }) : '';
+    const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
     if (!old && !nw.A.started) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge)
     const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
@@ -26829,11 +26830,13 @@
   }
   /** Save or send an export of the page: the app's own save and share, with who exported it. No credits. */
   async function spliceDeliver(name, data, kind) {
-    const c = splNow, type = /\.pdf$/i.test(name) ? 'application/pdf' : /\.dxf$/i.test(name) ? 'application/dxf' : /\.csv$/i.test(name) ? 'text/csv' : 'application/zip'; // (stage 26: + a CSV, the fiber termination plan's table)
+    const TY = { pdf: 'application/pdf', dxf: 'application/dxf', csv: 'text/csv', zip: 'application/zip' }; // (stage 26: + a CSV, the fiber termination plan's table (FTP), kind 'csv')
+    let fn = String(name || 'SPLICING'); const ext = ((fn.match(/\.(pdf|dxf|csv|zip)$/i) || [])[1] || '').toLowerCase(), k = String(kind || '').toLowerCase(), e = ext || (TY[k] ? k : 'zip'); if (!ext) fn += `.${e}`;
+    const c = splNow, type = TY[e]; // (by its name, else by its kind: a name with no extension gets the kind's)
     const blob = new Blob([typeof data === 'string' ? data : new Uint8Array(data)], { type }); // (a copy made here: the page's bytes are of its own window)
     if (c) noteExport('splice', c.name);
     LOG.info('splice.export', { kind: kind || '', mb: +(blob.size / 1048576).toFixed(2) });
-    await shareFile(blob, String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120), type);
+    await shareFile(blob, `${fn.slice(0, -(e.length + 1)).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 115)}.${e}`, type);
   }
   /** The page closed (Done, or the phone's Back): its last change is saved, the frame is emptied, the Drawing drawn anew when a record changed. */
   function spliceClosed() {
@@ -26990,11 +26993,11 @@
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
     if (!window.SplicePipe && !splPipeTried) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } }
   }
-  /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, E, title, set },
+  /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
      opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
      work, else the v1 answers as the page upgrades them. A failure is logged and the old path draws (the One PDF never breaks for it). */
   const splPipe = () => (window.SplicePipe && typeof window.SplicePipe.recompute === 'function' ? window.SplicePipe : null);
-  function splSaved2(name) { const s2 = spliceOf2(name); if (s2) return { A: s2.A, E: s2.E, title: s2.title, set: s2.set }; const s = spliceOf(name); return s ? { A: s.A, E: {}, title: {}, set: { tube: s.tube } } : null; }
+  function splSaved2(name) { const s2 = spliceOf2(name); if (s2) return { A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set }; const s = spliceOf(name); return s ? { A: s.A, D: {}, E: {}, title: {}, set: { tube: s.tube } } : null; }
   let splPipeMemo = { k: '', r: null };
   /** The pipeline's result for a project (null: no pipeline, nothing saved, or it failed). Kept until the work, route or records change;
       o.fresh: worked out again (a model to draw: the engine may change it); o.A: these answers in place of the saved ones (fibers locked). */

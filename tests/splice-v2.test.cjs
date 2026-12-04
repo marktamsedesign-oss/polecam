@@ -24,15 +24,16 @@ const A1 = { v: 1, started: true, legs: { L1: { from: 'o1', to: 'p4' } } };
 test('spliceClean2: a v2 copy well formed, else none', () => {
   const { spliceClean2: c } = lib;
   for (const bad of [null, undefined, 0, 'x', [], { v: 1, A: A1 }, { v: '2', A: A1 }, { v: 2 }, { v: 2, A: null }, { v: 2, A: [1] }, { v: 2, A: 'x' }]) assert.equal(c(bad), null, JSON.stringify(bad));
-  const s = J(c({ v: 2, A: A1, E: { t3: { size: '72C' } }, title: { project: 'DEMO' }, set: { tube: 'fresh', compact: true }, at: '2026-12-04T10:00:00.000Z', by: 'Demo Tester', o: 'phone-1', extra: 1 }));
-  assert.deepEqual(s, { v: 2, A: A1, E: { t3: { size: '72C' } }, title: { project: 'DEMO' }, set: { tube: 'fresh', compact: true }, at: '2026-12-04T10:00:00.000Z', by: 'Demo Tester', o: 'phone-1', made: '2026-12-04T10:00:00.000Z' }, 'kept as it is, its own keys only; made: when first saved, else its time');
-  const d = J(c({ v: 2, A: {}, E: [], title: 'x', set: { tube: 'odd' } }));
-  assert.deepEqual([d.E, d.title, d.set, d.at, d.by, d.o, d.made], [{}, {}, { tube: 'lowest' }, '', '', '', ''], 'the parts missing or not objects: empty; the tube: lowest unless fresh');
+  const D = { rec: { t6: { name: 'DEMO-RENAMED' } }, odf: { o1: 72 }, run: {} }; // (the page's data overrides: kept as given)
+  const s = J(c({ v: 2, A: A1, D, E: { t3: { size: '72C' } }, title: { project: 'DEMO' }, set: { tube: 'fresh', compact: true }, at: '2026-12-04T10:00:00.000Z', by: 'Demo Tester', o: 'phone-1', extra: 1 }));
+  assert.deepEqual(s, { v: 2, A: A1, D, E: { t3: { size: '72C' } }, title: { project: 'DEMO' }, set: { tube: 'fresh', compact: true }, at: '2026-12-04T10:00:00.000Z', by: 'Demo Tester', o: 'phone-1', made: '2026-12-04T10:00:00.000Z' }, 'kept as it is, its own keys only; made: when first saved, else its time');
+  const d = J(c({ v: 2, A: {}, D: [1], E: [], title: 'x', set: { tube: 'odd' } }));
+  assert.deepEqual([d.D, d.E, d.title, d.set, d.at, d.by, d.o, d.made], [{}, {}, {}, { tube: 'lowest' }, '', '', '', ''], 'the parts missing or not objects: empty; the tube: lowest unless fresh');
   assert.equal(J(c({ v: 2, A: {}, at: 'b', made: 'a' })).made, 'a', 'made kept');
   const L = J(c({ v: 2, A: {}, at: 'x'.repeat(99), by: 'y'.repeat(300), o: 'z'.repeat(300) }));
   assert.deepEqual([L.at.length, L.by.length, L.o.length], [40, 100, 120], 'its stamps clipped');
   assert.equal(c({ v: 2, A: { big: 'x'.repeat(SPL_MAX) } }), null, 'too large to keep: none');
-  const half = 'x'.repeat(SPL_MAX / 2); assert.ok(c({ v: 2, A: { half } }) && c({ v: 2, A: {}, E: { half } }), '(each alone fits)'); assert.equal(c({ v: 2, A: { half }, E: { half } }), null, 'the size counts A, E, title and set together');
+  const half = 'x'.repeat(SPL_MAX / 2); assert.ok(c({ v: 2, A: { half } }) && c({ v: 2, A: {}, E: { half } }), '(each alone fits)'); assert.equal(c({ v: 2, A: { half }, E: { half } }), null, 'the size counts A, D, E, title and set together'); assert.equal(c({ v: 2, A: {}, D: { half, more: half } }), null, '(D too)');
   const loop = { v: 2, A: {} }; loop.A.self = loop.A; assert.equal(c(loop), null, 'not readable (a loop): none');
 });
 

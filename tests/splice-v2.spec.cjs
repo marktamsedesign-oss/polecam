@@ -1,12 +1,13 @@
 /* (stage 26) The redesigned splicing details, the app's side: meta.splice2 (v2) beside meta.splice (v1); the host's new calls (setEnclosure,
    setFdu, saved2 in init, save v2); the One PDF, the Drawing's dot and the BOQ through the splicing pipeline (vendor/splice/pipe.js,
    window.SplicePipe) when it is there, the old path when it is not. Run: node --test tests/splice-v2.spec.cjs (or python3 tests/run_all.py --only splice-v2).
-   - Storage: the page's v2 save is kept in meta.splice2 (v1 untouched), init() gives it back as saved2 (with saved, v1), nothing is written
-     when nothing changed, too large is refused; Share (a backup) carries it to another phone; that phone, as an older version, saves its own
+   - Storage: the page's v2 save is kept in meta.splice2 (v1 untouched; D, the page's data overrides, kept as given), init() gives it back
+     as saved2 (with saved, v1), nothing is written when nothing changed, too large is refused; Share (a backup) carries it to another phone; that phone, as an older version, saves its own
      v1 answers later and shares back: the v2 work is not overwritten (the v1 copy is taken, as before); a merge takes a later v2 copy, keeps
      ours when it was saved later here, and never takes a copy that was never started.
    - The host: setEnclosure writes what the record holds (a closure made a dummy NAP on a pole and back, the size, the ID) and lists the rest
-     as overlay (a dummy NAP in a handhole, the pigtails); setFdu writes the ODF's own ID (the site's code taken off).
+     as overlay (a dummy NAP in a handhole, the pigtails); setFdu writes the ODF's own ID (the site's code taken off); deliver takes the
+     FTP's CSV (kind 'csv', text/csv) as well as a PDF.
    - The pipeline: a stand-in for pipe.js (the contract's API, until the page side's own file is merged): the One PDF and the hook draw its
      model, the dot reads its issues, the BOQ has its splicing group (fiber splices, terminations, patch cords) only with v2 work; a pipeline
      that fails, or none at all, leaves the One PDF as it was.
@@ -42,7 +43,8 @@ const LINKS = NEW.slice(1).map((b, i) => [NEW[i], b, 'F24']);
 /* the v2 work the page would save (made up): its answers (with fields the Ask core does not know: the joins, a TBF), its edits, its title */
 const A2 = (o) => ({ v: 1, start: 'p4', started: true, off: {}, to: ['s1'], later: [], toDone: true, count: 2, counts: {}, countDone: true, size: {}, split: {}, testedDone: false,
   live: {}, tubes: {}, draft: { live: {}, tubes: {} }, legs: {}, ids: {}, coords: {}, locked: false, spl: { t3: { joins: [{ a: { k: 'dx1~o1~t3', f: 13 }, b: { k: 'dx2~t3~p4', f: 1 }, st: 'planned' }] } }, ctbf: {}, cleg: {}, ...(o || {}) });
-const SAVE2 = (o) => ({ v: 2, A: A2(o && o.A), E: { sld: { 'cab:dx2': { dx: 4 } }, det: {} }, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false } });
+const D2 = () => ({ rec: { t6: { name: 'DEMO-RENAMED' } }, odf: { o1: 72 }, run: { dx2: { cores: 24 } } }); // (the page's data overrides (after demo 7): kept as given)
+const SAVE2 = (o) => ({ v: 2, A: A2(o && o.A), D: D2(), E: { sld: { 'cab:dx2': { dx: 4 } }, det: {} }, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false } });
 /* a stand-in for vendor/splice/pipe.js, as the contract gives its API: the Ask core's own model (so the sheets are real), the title marked,
    its issues and BOQ made up; window.__pipeCalls: what it was given. ?fail: it throws (a pipeline that fails) */
 const PIPE = (fail) => `window.SplicePipe = { version: 'stub-1', recompute: function (proj, saved2, opts) {
@@ -128,17 +130,19 @@ test('meta.splice2: the page\'s v2 save kept beside v1, given back as saved2; no
   assert.equal(await hook(page, 'of2'), null);
   assert.deepEqual(await host(page, 'save', SAVE2()), { ok: true, msg: '' }, 'saved');
   const k1 = await hook(page, 'of2');
-  assert.equal(k1.v, 2); assert.deepEqual(k1.A, A2()); assert.deepEqual(k1.E, SAVE2().E); assert.deepEqual(k1.title, { note: 'DEMO NOTE' }); assert.deepEqual(k1.set, { tube: 'lowest', detOne: false });
+  assert.equal(k1.v, 2); assert.deepEqual(k1.A, A2()); assert.deepEqual(k1.D, D2(), 'D kept as given'); assert.deepEqual(k1.E, SAVE2().E); assert.deepEqual(k1.title, { note: 'DEMO NOTE' }); assert.deepEqual(k1.set, { tube: 'lowest', detOne: false });
   assert.ok(k1.at && k1.made && k1.by === USER.name && k1.o, `who and when: ${JSON.stringify([k1.at, k1.by, k1.o])}`);
   assert.equal(await hook(page, 'of'), null, 'meta.splice (v1) left as it was');
   const i1 = await host(page, 'init');
-  assert.deepEqual(i1.saved2, { v: 2, A: A2(), E: SAVE2().E, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false }, at: k1.at }, 'init gives it back');
+  assert.deepEqual(i1.saved2, { v: 2, A: A2(), D: D2(), E: SAVE2().E, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false }, at: k1.at }, 'init gives it back');
   await page.waitForTimeout(20);
   assert.deepEqual(await host(page, 'save', SAVE2()), { ok: true, msg: '' }); assert.equal((await hook(page, 'of2')).at, k1.at, 'the same work again: not written (never the later copy for looking)');
   const big = await host(page, 'save', { ...SAVE2(), E: { sld: { big: 'x'.repeat(210000) } } });
   assert.equal(big.ok, false); assert.match(big.msg, /too large/); assert.equal((await hook(page, 'of2')).at, k1.at, 'too large: kept as it was');
   assert.deepEqual(await host(page, 'save', { ...SAVE2(), set: { tube: 'fresh', detOne: true } }), { ok: true, msg: '' });
   const k2 = await hook(page, 'of2'); assert.deepEqual(k2.set, { tube: 'fresh', detOne: true }); assert.ok(k2.at > k1.at, 'changed: written'); assert.equal(k2.made, k1.made, 'made: when it was first saved');
+  await page.waitForTimeout(20); assert.deepEqual(await host(page, 'save', { ...SAVE2(), set: { tube: 'fresh', detOne: true }, D: { rec: {} } }), { ok: true, msg: '' });
+  const k3 = await hook(page, 'of2'); assert.deepEqual(k3.D, { rec: {} }, 'D alone changed (a rename written to its record, dropped): written'); assert.ok(k3.at > k2.at);
   await closePage(page);
   assert.equal(await hook(page, 'started'), true, 'started: the v2 work');
   const r = await hook(page, 'ready'); assert.notEqual(r.st, 'none', `the Drawing's dot: made (${JSON.stringify(r)})`);
@@ -154,7 +158,7 @@ test('Share: the v2 work goes to another phone; that phone, as an older version,
   // the other phone: the backup opened there (a project new to it takes the meta whole)
   const B = await open({ none: true });
   assert.equal(await restore(B.page, zip), true, 'restored');
-  assert.deepEqual(await hook(B.page, 'of2', PROJ), k1, 'the v2 work came with it');
+  assert.deepEqual(await hook(B.page, 'of2', PROJ), k1, 'the v2 work came with it'); assert.deepEqual(k1.D, D2(), '(D with it)');
   // as an older version: it keeps meta.splice2 as it came and saves its own answers (v1) later; then shares back
   const later = new Date(Date.parse(k1.at) + 3600000).toISOString(), V1 = { v: 1, A: { ...A2(), spl: undefined, ctbf: undefined, cleg: undefined, count: 4 }, tube: 'lowest', at: later, by: 'OLDER PHONE', o: 'older-phone', made: later };
   await B.page.evaluate(([p, v]) => { const P = window.__polecam, S = P.S; S.project = p; S.meta[p] = { ...S.meta[p], splice: JSON.parse(JSON.stringify(v)) }; P.persist(); }, [PROJ, V1]);
@@ -213,6 +217,12 @@ test('the host: setEnclosure writes what the record holds (a closure made a dumm
   r = await host(page, 'setFdu', 'o1', 'FDU_003'); assert.equal((await recOf(page, 'o1')).poleId, 'FDU_003');
   for (const [id, v] of [['o1', '  '], ['t3', 'FDU_001']]) assert.equal((await host(page, 'setFdu', id, v)).ok, false, `${id} ${JSON.stringify(v)}: refused`);
   assert.equal((await hook(page, 'now')).wrote, true, 'the Drawing is drawn anew at Done');
+  // deliver: the FTP's CSV (kind 'csv', after demo 7) through the app's save and share, as text/csv; a name with no extension gets its kind's
+  await page.evaluate(() => { const F = window.File; window.__files = []; window.File = class extends F { constructor(b, n, o) { super(b, n, o); window.__files.push({ n, t: (o && o.type) || '', size: this.size }); } }; });
+  const sent = async (...a) => { await host(page, 'deliver', ...a); await page.waitForTimeout(150); const f = await page.evaluate(() => window.__files.pop()); await page.evaluate(() => { const b = document.getElementById('sendNo'); if (b && !document.getElementById('sendBox').hidden) b.click(); }); return f; };
+  assert.deepEqual(await sent('DEMO SPLICE FTP.csv', 'FIBER,PORT\n1,1\n', 'csv'), { n: 'DEMO_SPLICE_FTP.csv', t: 'text/csv', size: 15 }, 'a CSV: text/csv');
+  assert.deepEqual(await sent('DEMO SPLICE FTP', 'FIBER,PORT\n', 'csv'), { n: 'DEMO_SPLICE_FTP.csv', t: 'text/csv', size: 11 }, 'by its kind');
+  assert.deepEqual(await sent('DEMO.pdf', [37, 80, 68, 70], 'pdf'), { n: 'DEMO.pdf', t: 'application/pdf', size: 4 }, 'a PDF as before');
   await closePage(page);
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -228,7 +238,7 @@ test('the splicing pipeline (a stand-in for pipe.js): the One PDF draws its mode
   assert.equal(pdf.pipe, true, 'drawn from the pipeline\'s model'); assert.ok(pdf.sheets >= 2 && /^single line/i.test(pdf.labels[0]), JSON.stringify(pdf.labels));
   assert.ok(Buffer.from(pdf.b64, 'base64').subarray(0, 5).toString() === '%PDF-', 'a PDF');
   let c = (await calls(P1.page)).pop();
-  assert.equal(c.id, PROJ); assert.deepEqual(c.saved2, { A: A2(), E: SAVE2().E, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false } }, 'given the v2 work'); assert.equal(c.opts.stage, 'plan');
+  assert.equal(c.id, PROJ); assert.deepEqual(c.saved2, { A: A2(), D: D2(), E: SAVE2().E, title: { note: 'DEMO NOTE' }, set: { tube: 'lowest', detOne: false } }, 'given the v2 work'); assert.equal(c.opts.stage, 'plan');
   const r = await hook(P1.page, 'ready');
   assert.deepEqual([r.issues, r.fix], [3, 3], `the dot: the pipeline's issues (${JSON.stringify(r)})`); assert.ok(['open', 'fix'].includes(r.st));
   await hook(P1.page, 'ready'); await hook(P1.page, 'pdf');
@@ -242,7 +252,7 @@ test('the splicing pipeline (a stand-in for pipe.js): the One PDF draws its mode
   // v1 work only (as an older phone saved it): upgraded for the pipeline (its answers, no edits)
   await P1.page.evaluate((p) => { const P = window.__polecam, S = P.S, m = { ...S.meta[p] }; delete m.splice2; m.splice = { v: 1, A: { v: 1, start: 'p4', started: true, to: ['s1'] }, tube: 'fresh', at: '2026-11-21T08:00:00.000Z', by: 'OLDER PHONE', o: 'older', made: '2026-11-21T08:00:00.000Z' }; S.meta[p] = m; P.persist(); }, PROJ);
   pdf = await hook(P1.page, 'pdf'); assert.equal(pdf.pipe, true);
-  c = (await calls(P1.page)).pop(); assert.deepEqual(c.saved2, { A: { v: 1, start: 'p4', started: true, to: ['s1'] }, E: {}, title: {}, set: { tube: 'fresh' } }, 'the v1 answers, as the page upgrades them');
+  c = (await calls(P1.page)).pop(); assert.deepEqual(c.saved2, { A: { v: 1, start: 'p4', started: true, to: ['s1'] }, D: {}, E: {}, title: {}, set: { tube: 'fresh' } }, 'the v1 answers, as the page upgrades them');
   rows = await hook(P1.page, 'boq'); assert.deepEqual(splRows(rows), [], 'v1 answers only: the BOQ as before'); assert.deepEqual(rows, own, 'the same rows as with the group, without it');
   assert.deepEqual(P1.errors, []); await P1.ctx.close();
   // a pipeline that fails: the old path (logged), the One PDF as before
