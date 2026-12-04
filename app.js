@@ -14468,6 +14468,7 @@
     const ph = $('complPhotos').checked && pts.length ? await (acc ? defectPhotos(accModel()) : polePhotos(pts)) : null;
     const photoLine = ph ? ph.line + (ph.missing ? ` · ${ph.missing} record photo${ph.missing === 1 ? '' : 's'} missing on this phone` : '') : pts.length ? 'Not included' : '—';
     const npl = pts.filter((p) => elemOf(p) === 'Pole').length;
+    if (!acc && boqOn()) await splBoqLoad(S.project); // (stage 26: the splicing group)
     const boqT = !acc && boqOn() && pts.length ? boqTable(pts, await planFor()) : null; // v2.26.1: the BOQ of the As-Plan / As-Built, on its own page
     const photoAt = (t) => (boqT ? t.replace('(from page 2)', '(after the BOQ / BOM page)') : t);
     const details = [['Records', acc ? `${pts.length} element${pts.length === 1 ? '' : 's'}` : `${npl} pole${npl === 1 ? '' : 's'}${pts.length > npl ? ` · ${svCountText(pts)}` : ''}`], ['Recorded by', peopleText() || byLine()],
@@ -18272,6 +18273,7 @@
       if (UG_BOXES.has(el) && Array.isArray(fL)) fL.forEach((v) => add('Maintenance loop', `${v} m`, el, id));
       else if (UG_BOXES.has(el) && (fill ? (fb(p) || {}).mloopBox : true)) add('Maintenance loop', `${BOX_LOOP_M} m`, el, id); // v2.42.16: the loop each handhole, manhole and service box (on the route) has
     });
+    if (fill) splBoqOf(pts).forEach((x) => add(x.item, x.size, x.forWhat, x.id, x.n)); // (stage 26) the splicing details' count: splices, terminations, patch cords (v2 work only)
     return { groups, missing };
   }
   const BOQ_ELEMS = (p) => ['Pole', 'ODF', 'Closure'].includes(elemOf(p)) || boxClo(p);
@@ -18287,7 +18289,7 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP']; // (beta 6.9: + pull-off, cross-over, their messenger)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
     keys.sort((a, c) => { const x = g(a), y = g(c); return order.indexOf(x.item) - order.indexOf(y.item) || String(x.size).localeCompare(String(y.size), undefined, { numeric: true }) || String(x.forWhat).localeCompare(String(y.forWhat)); });
@@ -18433,7 +18435,7 @@
   }
   async function exportBoq() {
     const pts = projPoints(); if (!pts.length) { toast('Nothing recorded in this project yet'); return; }
-    const R = window.PoleReports, st = R.STYLES, plan = await planFor();
+    const R = window.PoleReports, st = R.STYLES, plan = await planFor(); await splBoqLoad(S.project); // (stage 26: the splicing group)
     if (rhCfg()) { rhBoq(pts, R, st); return; } // ((beta 7.24, RTA strategy) three BOQs: the RTA plan's, the proposed poles plan's, all items)
     const T = boqTable(pts, plan);
     const head = [[{ v: `${T.title.toUpperCase()} \u2014 ${S.project}`, s: st.title }], [{ v: 'Generated', s: st.label }, fmtTime(new Date().toISOString())], [{ v: 'Records', s: st.label }, pts.length], []];
@@ -18444,7 +18446,7 @@
   }
   $('doBoq').addEventListener('click', () => xguard(exportBoq));
   $('doRouteXlsx').addEventListener('click', () => xguard(async () => {
-    const pts = needPoints(); if (!pts) return;
+    const pts = needPoints(); if (!pts) return; await splBoqLoad(S.project); // (stage 26: the BOQ sheet's splicing group)
     const Rt = routeModel();
     if (!Rt.spans.length) { toast('No route yet. Use the route button on the map to link poles.', 4000); return; }
     const R = window.PoleReports, st = R.STYLES, lbl = (v) => ({ v, s: st.label });
@@ -26604,6 +26606,16 @@
     if (!cur || String(inc.at) > String(cur.at)) return 'take';
     return String(cur.at) > String(inc.at) ? 'later' : '';
   }
+  /** The BOQ's splicing group from the splicing pipeline's count (its .boq): the fiber splices by enclosure (straight splices included),
+      the fiber terminations by ODF or dummy NAP, the patch cords (a bypass). nameOf(id): a record's name ('' : the id as given).
+      [{ item, size, forWhat, id, n }], none with a count of 0. (Closures by size stay the records' own, as before.) */
+  function splBoqRows(b, nameOf) {
+    const B = splObj(b) || {}, out = [], num = (v) => Math.max(0, Math.round(+v || 0)), nm = (v) => String((nameOf && nameOf(v)) || (v == null ? '' : v));
+    (Array.isArray(B.splices) ? B.splices : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber splice', size: 'Fusion', forWhat: 'Closure / dummy NAP', id: nm(x.enc), n }); });
+    (Array.isArray(B.terminations) ? B.terminations : []).forEach((x) => { const n = num(x && x.n); if (n) out.push({ item: 'Fiber termination', size: 'Port', forWhat: 'ODF / dummy NAP', id: nm(x.at), n }); });
+    const pc = num(B.patchCords); if (pc) out.push({ item: 'Patch cord', size: 'ODF to ODF', forWhat: 'Bypass', id: '', n: pc });
+    return out;
+  }
   /* (stage 26) the end of the pure part */
   const spliceOf = (name) => spliceClean(pmeta(name).splice);
   const spliceOf2 = (name) => spliceClean2(pmeta(name).splice2);
@@ -26996,6 +27008,15 @@
   }
   /** The questions left: the pipeline's when it says, else the Ask core's (ctx). */
   const splLeftOf = (r, ctx) => [r.left, r.P && r.P.left].find((v) => typeof v === 'number' && Number.isFinite(v)) ?? ctx.left;
+  /** (stage 26) The BOQ's splicing group for a project's records (boqGroups): from the pipeline's count, only with v2 work and the pipeline
+      loaded (splBoqLoad, before an export); a project without splicing, or with v1 answers only, as before. */
+  function splBoqOf(pts) {
+    const name = pts.length ? pts[0].project : ''; if (!name || !spliceOf2(name) || !splPipe() || !pts.every((p) => p.project === name)) return [];
+    const r = splPipeRun(name); if (!r || !r.boq) return [];
+    const by = new Map(points.filter((p) => p.project === name).map((p) => [String(p.id), p]));
+    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
+  }
+  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
     // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
@@ -27371,5 +27392,6 @@
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
     left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
+    boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
 })();
