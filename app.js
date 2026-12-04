@@ -26581,9 +26581,36 @@
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
     return { v: 1, A: s.A, tube: s.tube === 'fresh' ? 'fresh' : 'lowest', at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
   }
+  /* (stage 26) meta.splice2: the redesigned page's work, beside meta.splice (v1), never in place of it. An older phone keeps only the
+     answers it knows and saves them back as the later copy: written to meta.splice2 it never overwrites the new work. It keeps meta.splice2
+     as it came (a project new to it takes the meta whole) and sends it back unchanged; its own copy never gets newer, so it never wins.
+     meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), E: the drawing's edits, title: the title block's edits,
+     set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
+     (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
+  const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  /** A project's splicing work (v2), well formed (null: none, or not readable). */
+  function spliceClean2(s) {
+    if (!splObj(s) || s.v !== 2 || !splObj(s.A)) return null;
+    const E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
+    let n = 0; try { n = JSON.stringify({ A: s.A, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
+    const t = (v, k) => String(v == null ? '' : v).slice(0, k);
+    return { v: 2, A: s.A, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
+  }
+  /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
+      replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
+  function splMergeWhich(cur, inc) {
+    if (!inc) return '';
+    if (cur && cur.A && cur.A.started && !(inc.A && inc.A.started)) return 'started';
+    if (!cur || String(inc.at) > String(cur.at)) return 'take';
+    return String(cur.at) > String(inc.at) ? 'later' : '';
+  }
+  /* (stage 26) the end of the pure part */
   const spliceOf = (name) => spliceClean(pmeta(name).splice);
-  const spliceStarted = (name) => { const s = spliceOf(name); return !!(s && s.A && s.A.started); };
+  const spliceOf2 = (name) => spliceClean2(pmeta(name).splice2);
+  /** Started: the v2 work when there is some (the page writes it only once started), else the v1 answers. */
+  const spliceStarted = (name) => { const s2 = spliceOf2(name); if (s2) return !!s2.A.started; const s = spliceOf(name); return !!(s && s.A && s.A.started); };
   function splicePut(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice: s }; persist(); }
+  function splicePut2(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s }; persist(); }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
   function spliceData(name) {
@@ -26619,12 +26646,33 @@
     return true;
   }
   async function spliceInit() {
-    const c = splNow; if (!c) return null; const s = spliceOf(c.name);
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, ver: `${APP_NAME} ${VER_LABEL}` };
+    const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
+    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, ver: `${APP_NAME} ${VER_LABEL}`,
+      saved2: s2 ? { v: 2, A: s2.A, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
+  }
+  /** (stage 26) The redesigned page's save: { v: 2, A, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
+      its own). The same rules as v1: not when view-only, at most SPL_MAX, nothing written when nothing changed or nothing was started yet,
+      fibers locked by an export alone cancel no approval. { ok, msg }. */
+  function spliceSave2(o) {
+    const c = splNow; if (!c) return { ok: false, msg: 'The splicing details are not open' };
+    const lk = cefLockText(c.name); if (lk) return { ok: false, msg: String(lk) };
+    if (!splObj(o.A)) return { ok: false, msg: 'Nothing to save' };
+    const nw = { A: o.A, E: splObj(o.E) || {}, title: splObj(o.title) || {}, set: { ...(splObj(o.set) || {}), tube: o.set && o.set.tube === 'fresh' ? 'fresh' : 'lowest' } };
+    let txt; try { txt = JSON.stringify(nw); } catch (e) { return { ok: false, msg: 'The splicing details could not be read' }; }
+    if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
+    const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, E: old.E, title: old.title, set: old.set }) : '';
+    if (was === txt) return { ok: true, msg: '' };
+    if (!old && !nw.A.started) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge)
+    const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
+    const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
+    splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
+    if (!lockOnly) changedAfterApproval(c.name, 'splice');
+    return { ok: true, msg: '' };
   }
   /** The page saves as the user works: the answers only. Nothing is written when nothing changed (looking never makes it the later one at
-      a merge); fibers locked by an export alone (it issues the drawing) do not cancel an on-site approval. */
+      a merge); fibers locked by an export alone (it issues the drawing) do not cancel an on-site approval. (stage 26: o.v 2: spliceSave2) */
   function spliceSave(o) {
+    if (o && typeof o === 'object' && o.v === 2) return spliceSave2(o);
     const c = splNow; if (!c || !o || typeof o !== 'object' || cefLockText(c.name)) return false;
     let txt; try { txt = JSON.stringify(o.A); } catch (e) { return false; }
     if (!txt || txt.length > SPL_MAX || !o.A || typeof o.A !== 'object' || Array.isArray(o.A) || o.A.v !== 1) return false;
@@ -26735,18 +26783,21 @@
     showOnMap: (id) => spliceShowOnMap(String(id || '')) };
   /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
   async function spliceMerge(z, pre, proj, fm, o) {
-    const inc = spliceClean(fm && fm.splice); if (!inc || !S.meta || !S.meta[proj]) return;
-    if (o.fresh) { if (inc.A.started) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already)
-    const cur = spliceOf(proj), from = inc.by || (o.update && o.update.from) || 'the sender';
-    if (cur && cur.A.started && !inc.A.started) { o.splSaid = 'Splicing details: kept as on this phone (the other copy was not started)'; } // (a copy never started never replaces real answers, whatever its time)
-    else if (!cur || String(inc.at) > String(cur.at)) { splicePut(proj, inc); o.splSaid = `Splicing details: taken from ${from}`; }
-    else if (String(cur.at) > String(inc.at)) o.splSaid = 'Splicing details: kept as on this phone (saved later here)';
-    if (o.splSaid) LOG.info('splice.merge', { took: /taken/.test(o.splSaid) });
+    const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
+    if (o.fresh) { if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already)
+    // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
+    const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
+    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
+    if (w1 === 'take') splicePut(proj, inc);
+    if (w2 === 'take') splicePut2(proj, inc2);
+    o.splSaid = say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
+    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take', v2: w2 || '-' });
   }
-  /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). */
-  const spliceChanged = (name, since) => { const s = spliceOf(name), me = cefMe(); return s && String(s.at || '') > String(since || '') && (!s.o || s.o === me) ? 1 : 0; };
-  /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). */
-  const spliceIncoming = (fm, proj) => { const inc = spliceClean(fm && fm.splice); if (!inc) return 0; const cur = allProjects().includes(proj) ? spliceOf(proj) : null; return !cur || (String(inc.at) > String(cur.at) && !(cur.A.started && !inc.A.started)) ? 1 : 0; };
+  /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
+  const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
+  /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). (stage 26: the v2 work too) */
+  const spliceIncoming = (fm, proj) => { const here = allProjects().includes(proj), inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2);
+    return (inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
   splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
 
@@ -26769,11 +26820,13 @@
   /** The splicing details' state (the Drawing's dot, the One PDF): '' no cables, 'none' not made yet, 'open' questions left, 'fix' a size or
       fibers to fix, 'ok' ready. Worked out as the page works it out (the engine in this window), kept until the answers, route or records change. */
   let splReadyMemo = { k: '', r: null };
+  /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
+  const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}`; };
   async function splReady(name) {
     if (!splCables(name)) return { st: '' };
-    const s = spliceOf(name); if (!s || !s.A || !s.A.started) return { st: 'none' };
-    const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), '');
-    const k = `${name}|${s.at}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}`; if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
+    if (!spliceStarted(name)) return { st: 'none' }; // (stage 26: the v2 work first)
+    const k = splKey(name); if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
     await splLibs(); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
     const r = { st: c.left ? 'open' : sizes.length || short.length ? 'fix' : 'ok', left: c.left, fix: sizes.length + short.length, notSet: sizes.filter((x) => x.notSet).length, small: sizes.filter((x) => !x.notSet).length, short: short.length };
     splReadyMemo = { k, r }; return r;
@@ -26851,9 +26904,10 @@
   }
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
-    const K = window.Ask, s = spliceOf(name), P = K.fromApp(spliceData(name)), A = K.mergeAnswers(P, s && s.A);
-    const set = { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', tube: s && s.tube === 'fresh' ? 'fresh' : 'lowest' };
-    return { s, P, A, set, ctx: K.compute(P, A, set) };
+    // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
+    const K = window.Ask, s2 = spliceOf2(name), s = s2 ? null : spliceOf(name), P = K.fromApp(spliceData(name)), A = K.mergeAnswers(P, s2 ? { ...s2.A, v: 1 } : s && s.A);
+    const set = { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', tube: (s2 ? s2.set.tube : s && s.tube) === 'fresh' ? 'fresh' : 'lowest' };
+    return { s, s2, P, A, set, ctx: K.compute(P, A, set) };
   }
   /** The splicing details' sheets as a PDF (single line diagram, then the splicing details: key map and grid sheets). lock: drawn with the
       fibers locked as an export locks them; keep() saves that lock (called once the One PDF is made; a view-only project is drawn as it is). */
@@ -27204,5 +27258,7 @@
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left }; }),
-    left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending };
+    left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
+    /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
+    of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
 })();
