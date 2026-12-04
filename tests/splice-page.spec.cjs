@@ -9,7 +9,8 @@
    - A file of the page missing (pipe.js not found): the page says so, nothing is written, Done closes it.
    - On a phone (390 x 844, touch; Beta 7.33's feedback): a port (detailed) and a fiber (single line) tapped in View at the fit zoom: the
      moving dash along its path stays a few px wide on the screen, in the sheet's units (not a fixed screen width); Add on the toolbar row (in
-     its first screen), from View: Edit, its menu (closure, dummy NAP, ODF, cable …), a closure placed on a cable, Undo takes it away; a dummy
+     its first screen), from View: Edit, its palette (as the CEF editor's: a tile each, a drawn symbol and a short name; on the screen whole,
+     under the toolbar; Add again or Esc closes it), a closure picked (the banner says to tap a cable), placed on a cable, Undo takes it away; a dummy
      NAP given 8 pigtails: CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8 in the model and on the drawing, its unused ones P7-8 SPARE, the BOQ's
      terminations 8, the FTP 8 rows; no "splicing only" on the page.
    No page errors. */
@@ -245,11 +246,20 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   await fr.evaluate(() => { window.AskPage.state.path = null; window.UI.setMode('view'); window.UI.setView('sld'); window.UIstage.fit(); window.UI.sheetTo('peek'); }); await wait(page, 450);
   const ab = await fr.evaluate(() => { const b = document.getElementById('addBtn').getBoundingClientRect(); return { r: b.right, w: window.innerWidth, t: document.getElementById('addBtn').innerText.trim() }; });
   assert.ok(ab.r <= ab.w && ab.t === 'Add', `Add in the toolbar row's first screen (${JSON.stringify(ab)})`);
+  const palOpen = () => fr.evaluate(() => !!document.querySelector('.poptx.popover.addpal'));
+  await tapEl('#addBtn'); assert.equal(await palOpen(), true, 'Add opens its palette'); await tapEl('#addBtn'); assert.equal(await palOpen(), false, 'Add again closes it');
+  await tapEl('#addBtn'); await page.keyboard.press('Escape'); await wait(page, 250); assert.equal(await palOpen(), false, 'Esc closes it');
   await tapEl('#addBtn');
-  const m = await fr.evaluate(() => ({ mode: window.AskPage.state.mode, items: [...document.querySelectorAll('.poptx.popover [data-place]')].map((b) => b.getAttribute('data-place')) }));
+  const m = await fr.evaluate(() => { const t = document.querySelector('.poptx.popover.addpal'), r = t.getBoundingClientRect(), bar = document.getElementById('drwRow').getBoundingClientRect(), B = [...t.querySelectorAll('.tile[data-place]')];
+    return { mode: window.AskPage.state.mode, items: B.map((b) => b.getAttribute('data-place')), names: B.map((b) => b.innerText.trim()), icons: B.every((b) => !!b.querySelector('svg use')), hints: B.every((b) => /: (tap|type)/.test(b.getAttribute('aria-label'))),
+      whole: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && t.scrollHeight <= t.clientHeight + 1, under: r.top >= bar.bottom - 1, h: r.height, tall: Math.max(...B.map((b) => b.getBoundingClientRect().height)) }; });
   assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'home', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF, homing, cable, bypass, text');
+  assert.deepEqual(m.names, ['Closure', 'Dummy NAP', 'ODF', 'Homing ODF', 'Cable', 'Bypass', 'Text'], 'short names');
+  assert.ok(m.icons && m.hints, 'each a drawn symbol; what to tap in its label, not on it');
+  assert.ok(m.whole && m.under && m.h < 220 && m.tall < 70, `compact: on the screen whole, under the toolbar (${JSON.stringify(m)})`);
   await tapEl('.poptx.popover [data-place="clo"]');
-  assert.equal(await fr.evaluate(() => (window.AskPage.state.place || {}).kind), 'clo', 'placing a closure');
+  assert.equal(await fr.evaluate(() => (window.AskPage.state.place || {}).kind), 'clo', 'placing a closure'); assert.equal(await palOpen(), false, 'picking closes the palette');
+  assert.match(await fr.evaluate(() => document.getElementById('viewChip').innerText.replace(/\s+/g, ' ')), /Add closure · tap a cable/, 'the banner: what to tap');
   const cab = await fr.evaluate(() => [...window.UIcore.out().boxes.keys()].find((x) => /^cab:d7f1~/.test(x)));
   await tapKey(cab);
   const pl = await fr.evaluate(() => ({ place: window.AskPage.state.place, recs: ((window.AskPage.state.A.canvas || {}).recs || []).filter((r) => r.closure).map((r) => r.closureId), form: !!document.querySelector('#ovl:not([hidden])') }));

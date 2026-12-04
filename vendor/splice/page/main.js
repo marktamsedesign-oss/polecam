@@ -28,11 +28,15 @@
     var dbl = C.phone() ? 'double-tap' : 'double-click';
     $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') +
       C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a part (or Enter) opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+    /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
+    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? 'its next point; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
+    $('viewChip').classList.toggle('placing', !!pk);
     var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det';
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
   function setView(v) { if (v !== 'sld' && v !== 'det') return; ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
+  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['homing ODF', 'tap where it goes'], byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
   function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
@@ -146,7 +150,7 @@
     var w = btn.closest('.ibw'), tx = w && w.querySelector('.poptx'); if (!tx) return;
     pop = { btn: btn, tx: tx, home: w, t: Date.now() }; document.body.appendChild(tx); tx.hidden = false; tx.classList.add('popover'); btn.setAttribute('aria-expanded', 'true');
     tx.setAttribute('role', 'dialog'); tx.setAttribute('aria-label', btn.getAttribute('aria-label') || 'About this');
-    var r = btn.getBoundingClientRect(), W = window.innerWidth, Hh = window.innerHeight, cw = Math.min(320, W - 24); tx.style.width = cw + 'px';
+    var r = btn.getBoundingClientRect(), W = window.innerWidth, Hh = window.innerHeight, cw = Math.min(+tx.getAttribute('data-w') || 320, W - 24); tx.style.width = cw + 'px'; /* (Add's palette: wider, one row on a computer) */
     var ch = tx.offsetHeight, x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)), y = r.bottom + 8 + ch < Hh ? r.bottom + 8 : Math.max(12, r.top - ch - 8);
     tx.style.left = x + 'px'; tx.style.top = y + 'px';
     var f = tx.querySelector('button, [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
@@ -190,6 +194,7 @@
     if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
     if (g('data-map')) { showOnMap(g('data-map')); return; }
     if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }
+    if (g('data-plx')) { if (ST.place) window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
     if (g('data-mode')) { setMode(g('data-mode')); return; }
     if (g('data-view')) { setView(g('data-view')); return; }
     var id = el.id;
