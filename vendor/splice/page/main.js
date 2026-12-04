@@ -12,7 +12,7 @@
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
     var vo = $('viewOnly'); vo.hidden = !ST.viewOnly; if (ST.viewOnly) vo.textContent = 'View only: ' + C.viewWhy() + '. You can look and export; nothing is changed.';
-    $('resetBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
+    $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
     document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
     $('undoBtn').disabled = !ST.undo.length || !!ST.viewOnly; $('redoBtn').disabled = !ST.redo.length || !!ST.viewOnly;
@@ -154,7 +154,11 @@
   function foldAt(key) { var sc = $('pbody').scrollTop, on = C.isOpen(key, false); C.setOpen(key, !on); closePop(); P().renderPanel(); $('pbody').scrollTop = sc; var b = document.querySelector('[data-fold="' + key + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } }
   function onClick(e) {
     if (pop && !(e.target.closest && (e.target.closest('.poptx') || e.target.closest('[data-pop]') === pop.btn))) closePop();
-    var pb = e.target.closest && e.target.closest('[data-pop]'); if (pb) { openPop(pb); return; }
+    var pb = e.target.closest && e.target.closest('[data-pop]');
+    /* (Beta 7.33, the owner: "can you put the add button on the toolbar?") Add: its menu (closure, dummy NAP, ODF, cable …), then the same
+       place-then-edit; from View it goes to Edit first */
+    if (pb && pb.id === 'addBtn' && (!pop || pop.btn !== pb)) { if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is added here.', 'bad'); return; } if (ST.mode !== 'edit') setMode('edit'); }
+    if (pb) { openPop(pb); return; }
     var fb = e.target.closest && e.target.closest('[data-fold]'); if (fb) { foldAt(fb.getAttribute('data-fold')); return; }
     var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-ov], .wf'); var o = $('ovl');
     if (el && pop && el.closest('.poptx') && !el.closest('[data-keep]')) setTimeout(closePop, 0);

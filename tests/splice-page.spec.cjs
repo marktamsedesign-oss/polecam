@@ -7,6 +7,11 @@
    - The records: a closure's size and ID are written on its record through the app (setEnclosure), Undo puts the size back; an ODF's FDU ID
      on the ODF record (setFdu); none of them kept as the page's own overrides (D.rec, A.encSize); Show it on the map closes the page.
    - A file of the page missing (pipe.js not found): the page says so, nothing is written, Done closes it.
+   - On a phone (390 x 844, touch; Beta 7.33's feedback): a port (detailed) and a fiber (single line) tapped in View at the fit zoom: the
+     moving dash along its path stays a few px wide on the screen, in the sheet's units (not a fixed screen width); Add on the toolbar row (in
+     its first screen), from View: Edit, its menu (closure, dummy NAP, ODF, cable …), a closure placed on a cable, Undo takes it away; a dummy
+     NAP given 8 pigtails: CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8 in the model and on the drawing, its unused ones P7-8 SPARE, the BOQ's
+     terminations 8, the FTP 8 rows; no "splicing only" on the page.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -42,7 +47,8 @@ after(async () => { if (browser) await browser.close(); if (server) await new Pr
 /** A computer with the made-up project (o.noPipe: the page's pipe.js not found). */
 async function open(o) {
   o = o || {};
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
+    : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   await ctx.route('**/*', (r) => { const u = r.request().url(); if (!u.startsWith(base)) return r.abort(); if (o.noPipe && /\/vendor\/splice\/pipe\.js(\?|$)/.test(u)) return r.fulfill({ status: 404, body: '' }); return r.continue(); });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -188,6 +194,68 @@ test('a file of the page missing (pipe.js not found): the page says so, nothing 
   await tap(fr, '#nhDone'); await wait(page, 500);
   assert.equal(await sheetOpen(page), false, 'Done closes it');
   assert.equal(await hook(page, 'of2'), null, 'nothing written');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar (a closure placed); a dummy NAP\'s 8 pigtails as its drawings say; no "splicing only"', async () => {
+  const { ctx, page, errors } = await open({ phone: true });
+  assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
+  const fr = await ready(page);
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  /** A finger's tap on a part of the drawing (its key), the sheet lowered first so it is not under it. */
+  const tapKey = async (k) => {
+    await fr.evaluate(() => window.UI.sheetTo('peek')); await wait(page, 450);
+    const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = (b[0] + b[2]) / 2; q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
+    await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
+  };
+  const tapEl = async (sel) => { const p = await fr.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel); await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 400); };
+  // the questions: the start's choices say "new dummy NAP", no "splicing only"
+  await tap(fr, '#pstat .next'); assert.match(await panelText(fr), /Where the work starts/);
+  assert.doesNotMatch(await fr.evaluate(() => document.body.textContent), /splicing only/i, 'no "splicing only" (the start\'s choices, the help)');
+  await fr.evaluate(() => { const U = window.UIpanel; U.qAct('start', 'd7pp20'); U.qAct('to', 'd7site01'); U.qAct('to', 'd7site02'); U.qAct('toDone'); U.qAct('count', '3'); }); await wait(page, 500);
+  // its pigtails: 8, on its panel
+  await fr.evaluate(() => window.UI.openPanel('fdu:d7pp20')); await wait(page, 400);
+  await tap(fr, '[data-fold="d.pig"]'); await fr.fill('#pigN', '8'); await tap(fr, '[data-xf="pign"]');
+  const d = await fr.evaluate(() => {
+    const S = window.AskPage.state, K = { A: S.A, ctx: S.ctx }, pt = S.ctx.model.points.find((p) => p.id === 'd7pp20');
+    const tx = window.Splice.build(S.ctx.model, ['sld', 'detailed']).sheets.flatMap((sh) => sh.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
+    return { pig: S.A.pig, mpig: pt.pig, splN: pt.splN, count: window.SplicePipe.enc.count(K, 'd7pp20'), lab: tx.filter((t) => /CAPACITY|ODF PORTS|SPARE$|PIGTAIL|SPLICING ONLY/.test(t)), svg: document.getElementById('sv').textContent,
+      term: window.SplicePipe.boqOut(K).terminations.find((t) => t.at === 'd7pp20'), ftp: window.SplicePipe.ftpOut(S.ctx).filter((r) => r.at === 'd7pp20').map((r) => 'P' + r.port + ' ' + r.state), page: document.body.textContent };
+  });
+  assert.deepEqual([d.pig, d.mpig, d.splN, d.count], [{ d7pp20: 8 }, 8, 8, 8], 'A.pig 8: the model\'s (the One PDF\'s) pigtails and splices are the page\'s');
+  assert.deepEqual(d.lab, ['CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8', 'P7-8 SPARE', 'CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8', 'P7-8 SPARE'], 'the single line, then the detailed drawing');
+  assert.ok(d.svg.includes('CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8') && d.svg.includes('P7-8 SPARE'), 'on the page\'s drawing');
+  assert.equal(d.term.n, 8, 'the BOQ: 8 terminations at the dummy NAP');
+  assert.deepEqual(d.ftp, ['P1 PLANNED', 'P2 PLANNED', 'P3 PLANNED', 'P4 PLANNED', 'P5 PLANNED', 'P6 PLANNED', 'P7 SPARE', 'P8 SPARE'], 'the FTP: its 8 pigtails, P7-8 spare');
+  assert.match(d.page, /On the drawings: CAPACITY: 8 · ODF PORTS: P1-P8 · SPLICES: 8/); assert.doesNotMatch(d.page, /splicing only/i, 'no "splicing only" on its panel');
+  // the moving dash: a port on the detailed drawing, a fiber on the single line, tapped in View at the fit zoom
+  for (const [v, re] of [['det', /^port:d7pp20:1$/], ['sld', /^fib:/]]) {
+    await fr.evaluate((w) => { window.AskPage.state.path = null; window.UI.setMode('view'); window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 400);
+    const k = await fr.evaluate((r) => [...window.UIcore.out().boxes.keys()].find((x) => new RegExp(r).test(x)), re.source);
+    await tapKey(k);
+    const f = await fr.evaluate(() => { const pl = document.querySelector('#selL .flow polyline'), c = pl && getComputedStyle(pl), kk = window.UIstage.k(), px = (x) => parseFloat(x) * (c.vectorEffect === 'non-scaling-stroke' ? 1 : kk);
+      return pl ? { path: window.AskPage.state.path && window.AskPage.state.path.key, k: kk, w: px(c.strokeWidth), dash: c.strokeDasharray.split(/[ ,]+/).map(px), anim: c.animationName } : null; });
+    assert.ok(f && f.path === k, `${v}: ${k} tapped: its path moves (${JSON.stringify(f)})`);
+    assert.ok(f.k < 1.2, `${v}: the phone's fit zoom (${f.k} px per mm)`);
+    assert.ok(f.w >= 1.5 && f.w <= 3, `${v}: the dash ${f.w} px wide on the screen`);
+    assert.ok(f.dash.every((x) => x >= 3 && x <= 6), `${v}: dashes and gaps a few px (${f.dash})`); assert.notEqual(f.anim, 'none');
+  }
+  // Add on the toolbar: in the row's first screen; from View it goes to Edit and opens its menu; a closure placed on a cable
+  await fr.evaluate(() => { window.AskPage.state.path = null; window.UI.setMode('view'); window.UI.setView('sld'); window.UIstage.fit(); window.UI.sheetTo('peek'); }); await wait(page, 450);
+  const ab = await fr.evaluate(() => { const b = document.getElementById('addBtn').getBoundingClientRect(); return { r: b.right, w: window.innerWidth, t: document.getElementById('addBtn').innerText.trim() }; });
+  assert.ok(ab.r <= ab.w && ab.t === 'Add', `Add in the toolbar row's first screen (${JSON.stringify(ab)})`);
+  await tapEl('#addBtn');
+  const m = await fr.evaluate(() => ({ mode: window.AskPage.state.mode, items: [...document.querySelectorAll('.poptx.popover [data-place]')].map((b) => b.getAttribute('data-place')) }));
+  assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'home', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF, homing, cable, bypass, text');
+  await tapEl('.poptx.popover [data-place="clo"]');
+  assert.equal(await fr.evaluate(() => (window.AskPage.state.place || {}).kind), 'clo', 'placing a closure');
+  const cab = await fr.evaluate(() => [...window.UIcore.out().boxes.keys()].find((x) => /^cab:d7f1~/.test(x)));
+  await tapKey(cab);
+  const pl = await fr.evaluate(() => ({ place: window.AskPage.state.place, recs: ((window.AskPage.state.A.canvas || {}).recs || []).filter((r) => r.closure).map((r) => r.closureId), form: !!document.querySelector('#ovl:not([hidden])') }));
+  assert.deepEqual([pl.place, pl.recs, pl.form], [null, ['C1'], true], 'C1 placed on the cable, its details open (place, then edit)');
+  await fr.evaluate(() => { window.UI.closeOverlay(); window.UI.sheetTo('peek'); }); await wait(page, 450); await tapEl('#undoBtn');
+  assert.deepEqual(await fr.evaluate(() => ((window.AskPage.state.A.canvas || {}).recs || []).length), 0, 'Undo takes it away');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
