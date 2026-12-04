@@ -26896,14 +26896,17 @@
   async function splReady(name) {
     if (!splCables(name)) return { st: '' };
     if (!spliceStarted(name)) return { st: 'none' }; // (stage 26: the v2 work first)
-    const k = splKey(name); if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
+    const k = `${splKey(name)}|${(splPipe() || {}).version || ''}`; if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
     await splLibs(); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
+    // (stage 26) with the splicing pipeline: its questions left and its issues (the joins, the enclosures' limits, the sizes…), as the page counts them
+    const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo = { k, r }; return r; }
     const r = { st: c.left ? 'open' : sizes.length || short.length ? 'fix' : 'ok', left: c.left, fix: sizes.length + short.length, notSet: sizes.filter((x) => x.notSet).length, small: sizes.filter((x) => !x.notSet).length, short: short.length };
     splReadyMemo = { k, r }; return r;
   }
   /** What is still to do on the splicing details, in a few words ('2 questions to answer', 'a cable has no type yet'…). */
   const splTodo = (r) => [r.left ? `${r.left} question${r.left === 1 ? '' : 's'} to answer` : '', r.notSet ? (r.notSet === 1 ? 'a cable has no type yet' : `${r.notSet} cables have no type yet`) : '',
-    r.small ? (r.small === 1 ? 'a size is too small' : `${r.small} sizes are too small`) : '', r.short ? `not enough free fibers on ${r.short === 1 ? 'a leg' : `${r.short} legs`}` : ''].filter(Boolean).join(', ');
+    r.small ? (r.small === 1 ? 'a size is too small' : `${r.small} sizes are too small`) : '', r.short ? `not enough free fibers on ${r.short === 1 ? 'a leg' : `${r.short} legs`}` : '',
+    r.issues ? (r.issues === 1 ? 'one thing to fix' : `${r.issues} things to fix`) : ''].filter(Boolean).join(', ');
   let splDotTok = 0;
   /** The dots on the Drawing's CEF plan and Splicing details buttons: green made, amber still to make (or to finish); said in their names. */
   function splDots() {
@@ -26967,11 +26970,32 @@
   const andList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
   /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
+  let splPipeTried = false;
   async function splLibs() {
     if (!window.Splice) await loadScript('vendor/splice/splice.js');
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
+    // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
+    if (!window.SplicePipe && !splPipeTried) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } }
   }
+  /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, E, title, set },
+     opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
+     work, else the v1 answers as the page upgrades them. A failure is logged and the old path draws (the One PDF never breaks for it). */
+  const splPipe = () => (window.SplicePipe && typeof window.SplicePipe.recompute === 'function' ? window.SplicePipe : null);
+  function splSaved2(name) { const s2 = spliceOf2(name); if (s2) return { A: s2.A, E: s2.E, title: s2.title, set: s2.set }; const s = spliceOf(name); return s ? { A: s.A, E: {}, title: {}, set: { tube: s.tube } } : null; }
+  let splPipeMemo = { k: '', r: null };
+  /** The pipeline's result for a project (null: no pipeline, nothing saved, or it failed). Kept until the work, route or records change;
+      o.fresh: worked out again (a model to draw: the engine may change it); o.A: these answers in place of the saved ones (fibers locked). */
+  function splPipeRun(name, o) {
+    const PP = splPipe(), sv = PP ? splSaved2(name) : null; if (!sv) return null;
+    const own = !!(o && (o.fresh || o.A)), k = `${splKey(name)}|${PP.version || ''}`; if (!own && splPipeMemo.k === k) return splPipeMemo.r;
+    let r = null;
+    try { r = PP.recompute(window.Ask.fromApp(spliceData(name)), JSON.parse(JSON.stringify({ ...sv, ...(o && o.A ? { A: o.A } : {}) })), { stage: svPurpose(name) === 'As-built' ? 'built' : 'plan', app: true }); if (!r || !r.model) r = null; }
+    catch (e) { LOG.warn('splice.pipe.run', errInfo(e)); r = null; }
+    if (!own) splPipeMemo = { k, r }; return r;
+  }
+  /** The questions left: the pipeline's when it says, else the Ask core's (ctx). */
+  const splLeftOf = (r, ctx) => [r.left, r.P && r.P.left].find((v) => typeof v === 'number' && Number.isFinite(v)) ?? ctx.left;
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
     // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
@@ -26985,10 +27009,27 @@
     await splLibs();
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
-    const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
       splicePut(name, { ...st.s, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add, from: 'onepdf' }); } : null; // (fibers locked only: no approval cancelled)
+    const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep) : null; // (stage 26) the page's own sheets, when the pipeline is there
+    if (pp) return { bytes: SP.toPDF(pp.r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: pp.r.sheets.length, labels: pp.r.sheets.map((x) => x.label || ''), left: pp.left, keep: pp.keep, locked: pp.locked, pipe: true };
+    const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
+  }
+  /** (stage 26) The sheets from the pipeline's model (null: none, or it could not be drawn: the old path). v1 work: its fibers locked as
+      before (A, by the Ask core's locks) and drawn with them; v2 work: locked by the pipeline's own lock(result) → { A, add } when it has one
+      (else drawn as saved, not locked). */
+  function splPdfPipe(name, lock, st, A1, keep1) {
+    const PP = splPipe(), s2 = st.s2; let res = splPipeRun(name, { fresh: true, A: keep1 ? A1 : null }), keep = keep1, locked = !!(lock && st.s && !cefLockText(name) && A1.locked);
+    if (!res) return null;
+    if (lock && s2 && !cefLockText(name) && typeof PP.lock === 'function') {
+      try {
+        const L = PP.lock(res), A2 = L && splObj(L.A) ? JSON.parse(JSON.stringify(L.A)) : null;
+        if (A2 && JSON.stringify(A2) !== JSON.stringify(s2.A)) { const r3 = splPipeRun(name, { A: A2 }); if (r3) { res = r3; locked = true; keep = () => { splicePut2(name, { ...s2, A: A2, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add: +L.add || 0, from: 'onepdf', v: 2 }); }; } }
+        else if (A2) locked = true;
+      } catch (e) { LOG.warn('splice.pipe.lock', errInfo(e)); }
+    }
+    try { const r = window.Splice.build(res.model, ['sld', 'detailed']); return { r, left: splLeftOf(res, st.ctx), keep, locked }; } catch (e) { LOG.warn('splice.pipe.build', errInfo(e)); return null; }
   }
   /** Puts PDFs one after the other (parts: [{ kind, label, data }] in order); a part that cannot be read is left out and said. A bookmark per part. */
   async function onePdfMerge(parts) {
@@ -27327,7 +27368,7 @@
     merge: (fm, o) => { const x = o || {}; return spliceMerge(null, '', S.project, fm, x).then(() => x); }, changed: (t) => spliceChanged(S.project, t), count: (fm) => spliceIncoming(fm, S.project), reminded: () => [...splRemindSaid],
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
-    pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left }; }),
+    pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
     left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
