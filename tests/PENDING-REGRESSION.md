@@ -4,6 +4,18 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.33 / 2.45.35 (on beta 7.32; main not changed)
+
+The owner, after splicing demo 7: "now text the changes and push to beta for the in app testing". Beta only.
+
+- **The redesigned splicing page:** `vendor/splice/splice.js` (demo 7 engine), `ask.js` (the Ask core only), new `pipe.js` (`SplicePipe`), new `page/*.js` and `page/splice.css`, new `splice.html`; `ask.css`, `ask-demo.html`, `splice-demo.html` removed. `sw.js` SHELL updated.
+- **App side (`app.js`):** `meta.splice2` (v2) beside `meta.splice`, with its clean / merge (the later `at` wins; an unstarted copy never replaces started work); the host's `setEnclosure` and `setFdu` (written to the records, Undo), `deliver` takes `csv`; the One PDF and the Drawing's dot through `SplicePipe` (else the old path); the BOQ's splicing group (only with splice2); `drwJobQuick`'s key order.
+- **Tests:** new `splice-v2.test`, `splice-v2.spec`, `splice-pipe.test`, `splice-page.spec`, `splice-fixture.cjs` (a made-up project); `theme.spec` on the new page; `drawing-hide.spec` and `drawing-notes.spec` brought up to date (Hide's plan count; on a 360 px phone a text note's Delete is under More).
+
+Run before the push (on the joined tree): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 458 tests, 456 pass, 1 skip (the private company template, as before), 1 fail: `drawing-fixes.spec` "the stamped photos kept are bounded" (124 !== 67 stamps after the redraws). On its own it passed 3 of 3, and it passed in both parts' own runs on the same code: timing under the full suite's load (a plan landing during the redraws), not this change. New: `splice-page.spec` 3/3, `splice-v2.spec` 4/4, `splice-v2.test` 3/3, `splice-pipe.test` 9/9, `theme.spec` 6/6.
+
+Still to run: the full regression. Known: undoing a closure size change on a record that had no size sends `{size: ''}`, which the host keeps as an overlay, so the record keeps the new size while the page shows the old one. Blank canvas placements stay on the page (in splice2), not yet written into RUNs and records.
+
 ## Beta 7.32 / 2.45.34 and main 2.45.34 (on beta 7.31 / main 2.45.33)
 
 The owner (three photos): the highlight covered the site's name after To front, and the tower's lines crossed it; "push to main and beta after all passed".
