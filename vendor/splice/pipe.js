@@ -14,6 +14,7 @@
    - compute(P, A, D, set, o): the answers to the model and the plan (the page's recompute).
    - recompute(proj, saved, opts): the app's call: { P, A, model, issues (left + fix), left, fix, boq, ftp, ctx }; Splice.build(model, ['sld', 'detailed']) gives
      the same sheets as the page's export. opts.stage 'plan' | 'built'; opts.lock: the fibers an export locks (A comes back locked).
+   - lock(result): the fibers an export locks, on a copy of a result's answers: { A, add } (the app's One PDF).
    Also a CommonJS module (node tests). Plain ES2015 for old Android WebViews and iOS Safari. */
 (function (root) {
   'use strict';
@@ -475,9 +476,10 @@
     if (isObj(raw)) Object.keys(raw).forEach(function (k) { if (!(k in A)) A[k] = clone(raw[k]); });
     return A;
   }
-  /* the page's state: saved = meta.splice2 ({ v: 2, A, D, E, title, set }) or a v1 meta.splice ({ A, tube }) upgraded, or none */
+  /* the page's state: saved = meta.splice2 ({ v: 2, A, D, E, title, set }; the app's own call may leave out v) or a v1 meta.splice ({ A, tube })
+     upgraded, or none */
   function open(proj, saved, opts) {
-    opts = opts || {}; var s = isObj(saved) ? saved : null, v2 = !!(s && s.v === 2), set0 = (v2 ? s.set : s) || {};
+    opts = opts || {}; var s = isObj(saved) ? saved : null, v2 = !!(s && (s.v === 2 || isObj(s.set) || isObj(s.D) || isObj(s.E))), set0 = (v2 ? s.set : s) || {};
     var P = Object.assign({}, proj); delete P._B; delete P._dataKey; delete P._base;
     var D = cleanD(v2 ? s.D : null), raw = s && isObj(s.A) ? s.A : null;
     P.records = clone(proj.records || []); P.runs = clone(proj.runs || []);
@@ -550,17 +552,24 @@
     return [['Site', 'ODF (FDU ID)', 'Port', 'Fiber', 'Cable ID / leg', 'Goes to (site, port)', 'State', 'OTDR', 'OPM', 'Date']].concat(rows.map(function (r) { return [r.site, r.fdu, 'P' + r.port, 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date]; }))
       .map(function (a) { return a.map(q).join(','); }).join('\r\n') + '\r\n';
   }
-  /* the app's call: from a project (Ask.fromApp of the host's data) and what it keeps, everything the page would show and print */
+  /* the fibers an export locks, on a copy of a result's answers: { A (the same object when nothing more is locked), add (how many) } */
+  function lock(res) {
+    if (!res || !res.ctx || !isObj(res.A)) return { A: res && res.A, add: 0 };
+    var lk = lockOf(res.ctx, res.A); if (!lk.add && res.A.locked) return { A: res.A, add: 0 };
+    var A = clone(res.A); A.locked = true; lk.apply(A); return { A: A, add: lk.add || 0 };
+  }
+  /* the app's call: from a project (Ask.fromApp of the host's data) and what it keeps, everything the page would show and print.
+     opts: { stage: 'plan' | 'built', lock: the fibers an export locks, app: the app's own call (no difference here) } */
   function recompute(proj, saved, opts) {
     opts = opts || {}; var st = open(proj, saved, opts), o = { E: st.E, title: st.title }, ctx = compute(st.P, st.A, st.D, st.set, o), add = 0;
-    if (opts.lock) { var lk = lockOf(ctx, st.A); if (lk.add || !st.A.locked) { st.A = clone(st.A); st.A.locked = true; lk.apply(st.A); add = lk.add || 0; ctx = compute(st.P, st.A, st.D, st.set, o); } }
+    if (opts.lock) { var L = lock({ ctx: ctx, A: st.A }); if (L.A !== st.A) { st.A = L.A; add = L.add; ctx = compute(st.P, st.A, st.D, st.set, o); } }
     var K = { A: st.A, ctx: ctx };
     return { version: VERSION, P: st.P, A: st.A, D: st.D, E: st.E, title: st.title, set: st.set, ctx: ctx, model: ctx.model, issues: (ctx.left || 0) + fixesOf(ctx, st.A), left: ctx.left || 0, fix: fixesOf(ctx, st.A),
       boq: boqOut(K), ftp: ftpOut(ctx), locked: add };
   }
 
   var VERSION = 'pipe-7.33';
-  var SplicePipe = { version: VERSION, recompute: recompute, open: open, compute: compute, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
+  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
     boqOf: boqOf, boqOut: boqOut, ftpOut: ftpOut, ftpCsv: ftpCsv, fidOfKey: fidOfKey, cidMaps: cidMaps, crossings: crossings, LEGC: LEGC,
     enc: { DNAP_MAX: DNAP_MAX, LIGHT: LIGHT, ptType: ptType, ptSt: ptSt, nm: nm, sizeOf: sizeOf, limit: limit, dnapCount: dnapCount, pigOf: pigOf, pigN: pigN, dnUse: dnUse, count: count,
       portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };

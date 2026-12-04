@@ -35,7 +35,7 @@ test('loads headless (no document) after splice.js and ask.js: SplicePipe and UI
   assert.equal(typeof globalThis.document, 'undefined');
   assert.equal(globalThis.SplicePipe, PIPE);
   assert.match(PIPE.version, /^pipe-/);
-  for (const k of ['recompute', 'open', 'compute', 'lockOf', 'fidOfKey', 'ftpCsv', 'boqOut', 'inject']) assert.equal(typeof PIPE[k], 'function', k);
+  for (const k of ['recompute', 'lock', 'open', 'compute', 'lockOf', 'fidOfKey', 'ftpCsv', 'boqOut', 'inject']) assert.equal(typeof PIPE[k], 'function', k);
   assert.equal(typeof globalThis.UIjoinCore.derive, 'function');
   assert.equal(AK.version, 'ask-4'); assert.equal(SP.version, 'splice-7.33');
 });
@@ -111,6 +111,19 @@ test('an export\'s lock: A locked, each leg\'s fibers fixed; the same drawing af
   assert.ok(Object.values(r.A.legs).some((l) => l.fix && Object.keys(l.fix).length), 'a leg\'s fibers fixed');
   assert.equal(sheetsTxt(r.model), sheetsTxt(r0.model));
   assert.equal(PIPE.recompute(P, { v: 2, A: r.A }, { lock: true }).locked, 0, 'locked once');
+});
+
+test('the app\'s calls: saved2 without v ({ A, D, E, title, set }), opts.app; lock(result) as the One PDF locks', () => {
+  const P = proj(), A = answered(P), E = { sld: { 'sym:d7tp20': { dx: 4 } }, det: {} };
+  const r = PIPE.recompute(P, { A, D: { rec: { d7tn20: { closureId: 'CL-0821' } } }, E, title: { note: 'MADE UP' }, set: { tube: 'fresh', detOne: true } }, { stage: 'built', app: true });
+  assert.equal(r.set.stage, 'built'); assert.equal(r.set.tube, 'fresh'); assert.equal(r.set.detOne, true, 'read as v2: its set');
+  assert.deepEqual(r.E.sld, E.sld, 'its edits'); assert.equal(r.title.note, 'MADE UP'); assert.ok(r.model.points.some((p) => p.name === 'CL-0821'), 'its D');
+  const v1 = PIPE.recompute(P, { A, D: {}, E: {}, title: {}, set: { tube: 'lowest' } }, { stage: 'plan', app: true }); // (the app's v1 copy as it hands it)
+  assert.equal(v1.issues, 0); assert.equal(typeof PIPE.version, 'string');
+  const L = PIPE.lock(r); assert.notEqual(L.A, r.A, 'a copy'); assert.equal(L.A.locked, true); assert.ok(L.add > 0); assert.equal(r.A.locked, false, 'the result unchanged');
+  const r2 = PIPE.recompute(P, { A: L.A, set: { tube: 'fresh' } }, { app: true }), L2 = PIPE.lock(r2);
+  assert.equal(L2.add, 0); assert.equal(L2.A, r2.A, 'nothing more to lock: the same answers');
+  assert.deepEqual(PIPE.lock(null), { A: null, add: 0 });
 });
 
 test('renames the app could not write (D.rec) show on the drawing; D checked', () => {
