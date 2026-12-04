@@ -2303,10 +2303,10 @@
   function drwJobQuick(C) {
     const m = pmeta(C.proj), tools = toolJob(m, C.J.PS); if (drwBubOn(tools) !== C.bub) return null;
     const job = C.J.jobOf(C.st); for (const k of [...JOB_TOOLS, 'gridKeep', 'date', 'lock']) delete job[k];
-    const LK = planLockNow(C.proj); if (LK) job.lock = LK; // ((beta 7.21, fast edits) the places kept, as they are now)
+    const LK = planLockNow(C.proj); // ((beta 7.21, fast edits) the places kept, as they are now) ((stage 26) put after the tools, where jobOf puts it: the same job, key for key)
     Object.assign(job, { phPin: mvOk(m.phPin, isEN), numPin: mvOk(m.numPin, isEN), lblPin: mvOk(m.lblPin, isEN), cabPin: mvOk(m.cabPin, (v) => isObj(v) && isEN(v.at)) }); // (where jobOf puts them: as planJob reads them)
     const gk = pinsAny(m) ? planGridOf(m) : null; if (gk) job.gridKeep = gk;
-    return Object.assign(job, tools, { date: new Date() });
+    return Object.assign(job, tools, LK ? { lock: LK } : {}, { date: new Date() });
   }
   /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
      recalculation or redrawing the plan so much and eating time? make it more dynamic and intuitive editing like a professional way.."; asked, "Yes, keep
