@@ -95,16 +95,16 @@ test('a bypass\'s two FDUs: FDU ID, label, capacity, active and vacant on the mo
   assert.deepEqual(pt.odfs.map((o) => [o.fdu, o.label, o.ports, o.status, o.active]), [['DMOBY_FDU_011', 'RACK 1', 48, 'existing', '1-12'], ['DMOBY_FDU_002', '', 24, 'new', undefined]]);
   const sld = txt(r.model, ['sld']), det = txt(r.model, ['detailed']);
   for (const t of [sld, det]) {
-    assert.match(t, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(t, /CAPACITY: 48 PORTS · ACTIVE: P1-12 · VACANT: P13-48/);
-    assert.match(t, /ODF2: DMOBY_FDU_002/); assert.match(t, /CAPACITY: 24 PORTS · ACTIVE: NONE · VACANT: P1-24/, 'a new FDU: none active');
+    assert.match(t, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(t, /CAPACITY: 48 · ACTIVE: P1-12 · VACANT: P13-48/);
+    assert.match(t, /ODF2: DMOBY_FDU_002/); assert.match(t, /CAPACITY: 24 · ACTIVE: NONE · VACANT: P1-24/, 'a new FDU: none active');
   }
   // not given on an existing one: to be confirmed; kept with the splicing (A.odfx) on a record not written here
   const r2 = run({ canvas: { recs: byp(), runs }, odfx: { cb1b: { fdu: 'DMOBY_FDU_099', label: 'SHELF B', size: 72, st: 'Existing' } } });
   const o2 = r2.model.points.find((p) => p.id === 'cb1').odfs;
   assert.deepEqual(o2.map((o) => [o.fdu, o.label, o.ports, o.status]), [['DMOBY_FDU_011', 'RACK 1', 48, 'existing'], ['DMOBY_FDU_099', 'SHELF B', 72, 'existing']]);
-  assert.match(txt(r2.model, ['sld']), /CAPACITY: 48 PORTS · ACTIVE: TO BE CONFIRMED · VACANT: TO BE CONFIRMED/);
+  assert.match(txt(r2.model, ['sld']), /CAPACITY: 48 · ACTIVE: TBC · VACANT: TBC/);
   // model.noBypInfo: as before
-  assert.doesNotMatch(txt(Object.assign({}, r.model, { noBypInfo: true }), ['sld']), /CAPACITY: 48 PORTS/);
+  assert.doesNotMatch(txt(Object.assign({}, r.model, { noBypInfo: true }), ['sld']), /CAPACITY: 48/);
   // placed, no cable yet: drawn as a bypass (its own symbol), not an ODF
   const r3 = run({ canvas: { recs: byp(), runs: [] } }), lp = r3.model.points.find((p) => p.id === 'cb1');
   assert.deepEqual([lp.type, lp.bypass, lp.loose], ['closure', true, true]);

@@ -292,7 +292,7 @@ test('the bypass (item 60): placed, its form asks both FDUs (FDU ID required); d
   const cord = await S(fr, () => (window.AskPage.state.A.spl.cb1.joins || []).map((j) => [j.a.f, j.b.f]));
   assert.deepEqual(cord, [[14, 1]], 'Next free: P14 (P1-13 active)');
   const sld = await S(fr, () => window.UIcore.out('sld').prims.filter((p) => p.k === 'tx').map((p) => p.s).join(' | '));
-  assert.match(sld, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(sld, /CAPACITY: 48 PORTS · ACTIVE: P1-13 · VACANT: P14-48/);
+  assert.match(sld, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(sld, /CAPACITY: 48 · ACTIVE: P1-13 · VACANT: P14-48/);
   // a port with a cord is not made active
   await fr.click('#pbody [data-by="lport"][data-k="cb1a"][data-v="14"]'); await wait(page, 300);
   assert.deepEqual(await S(fr, () => window.AskPage.state.A.blive), { cb1a: '1-13' }, 'P14 has a cord');
@@ -906,6 +906,21 @@ test('show on the Drawing (item 80): centred and ringed on the pole where the Dr
   await page.keyboard.press('Escape');
   let back = null; for (let i = 0; i < 80 && !back; i++) { await wait(page, 250); const f2 = page.frames().find((x) => /splice\.html/.test(x.url())); if (f2 && await f2.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false)) back = f2; }
   assert.ok(back, 'Esc: back to splicing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('short words, never upside down (item 84): TBC for TO BE CONFIRMED, CAPACITY: 48, Capacity: 72; with the closures and a site moved round, every label reads left to right or bottom to top', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  const T = () => S(fr, () => { const o = []; ['sld', 'det'].forEach((v) => window.UIcore.out(v).prims.forEach((q) => { if (q.k === 'tx') o.push({ s: q.s, part: q.part || '', rot: q.rot || 0 }); })); return o; });
+  const t0 = await T();
+  assert.ok(!t0.some((t) => /TO BE CONFIRMED|\bPORTS\b|\bPorts\b|PASSES UNCUT/.test(t.s)), 'short words: ' + t0.filter((t) => /TO BE CONFIRMED|PORTS|Ports|PASSES UNCUT/.test(t.s)).map((t) => t.s).join(' | '));
+  assert.ok(t0.some((t) => /^Capacity: \d+$/.test(t.s)), 'Capacity: 72');
+  await answer(fr); await wait(page, 400);
+  await S(fr, () => { window.UI.setMode('edit'); const s = window.UIcore.out('sld').place.s; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.sld = Object.assign({}, ST.E.sld, { 'sym:d7site02': { dx: 120 / s, dy: 30 / s }, 'sym:d7tn20': { dx: -60 / s, dy: -25 / s } }); }); }); await wait(page, 500);
+  const up = (r) => { let x = ((r % 360) + 360) % 360; if (x > 180) x -= 360; return x > -89.99 && x <= 90.01; };
+  const bad = (await T()).filter((t) => /^(lbl|tag|clbl|len|fib):/.test(t.part) && !up(t.rot));
+  assert.deepEqual(bad.map((t) => t.s + ' ' + t.rot), [], 'none upside down');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
