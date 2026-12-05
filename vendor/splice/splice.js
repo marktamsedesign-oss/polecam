@@ -22,6 +22,9 @@
    [E37] (Beta 7.35, item 63) on the single line a cable whose end's symbol was moved (or whose ends are set: edits['cab:<key>'].at
    { <point>: 'L' | 'R' | 'T' | 'B' }) ends in the middle of a side of each box, the side facing the other end unless set, several ends on one
    side spread along it, and runs square (no slanted line from a corner); its words go with it. Not moved and not set: as the plan draws it.
+   [E38] (Beta 7.35's feedback, item 77) a cable's length in whole metres as the PMI writes it (1,045m; the model's length is the app's PMI
+   figure: its spans as the plan writes them, with their allowance, and its loops); a new cable with none: LENGTH TBF; under it the OTDR
+   distance of the connections it carries when a reading was given (OTDR 1,032 m).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -52,7 +55,9 @@
   function fmtRanges(arr, pre) { pre = pre || ''; return runs(arr).map(([a, b]) => pre + (a === b ? a : a + '-' + b)).join(', '); }
   const seq = (a, n) => Array.from({ length: Math.max(0, n) }, (_, i) => a + i);
   const pad = (n, w) => String(n).padStart(w, '0');
-  const lenTxt = m => { m = +m; if (!(m > 0)) return ''; return m < 1000 ? Math.round(m) + 'm' : (Math.round(m / 100) / 10) + 'km'; };
+  const lenTxt = m => { m = +m; if (!(m > 0)) return ''; return String(Math.round(m)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'm'; }; /* [E38] whole metres, as the PMI writes them (1,045m) */
+  /* [E38] an OTDR reading as a distance in whole metres ('1.032 km', '1032 m', '1.25' km by default): 'OTDR 1,032 m', '' when none */
+  const otdrTxt = v => { if (!v || typeof v !== 'string') return ''; const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(km|m)?/i.exec(v); if (!m) return ''; const x = +m[1] * (/^m$/i.test(m[2] || 'km') ? 1 : 1000); return x > 0 ? 'OTDR ' + lenTxt(x).replace(/m$/, ' m') : ''; };
 
   /* ---------- colours (TIA-598 fiber and tube order) ---------- */
   const FIBER = [['BL', 'BLUE', '#1f5fd6', 5], ['OR', 'ORANGE', '#f28c28', 30], ['GR', 'GREEN', '#159947', 3], ['BR', 'BROWN', '#8b5a2b', 34], ['SL', 'SLATE', '#7a8691', 8], ['WH', 'WHITE', '#ffffff', 7],
@@ -1063,8 +1068,11 @@
     const cableRows = c => {
       const tl = c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW', perBuf = c.fpt && c.fpt !== 12 ? ' · ' + c.fpt + 'F/BUFFER' : '', R = [{ d: 3, s: c.name, h: 1.7, lay: tl }];
       if (c.status === 'existing') R.push({ d: 6, s: 'EXISTING ' + c.size + ' FOC' + perBuf, h: 1.7, lay: tl });
-      else { const t = lenTxt(c.length); if (t) R.push({ d: 6.4, s: t, h: 1.8, lay: 'TEXT', box: true }); R.push({ d: 10, s: c.size + 'C FOC' + perBuf, h: 1.6, lay: 'NOTE' }); }
-      if (c.leg) R.push({ d: c.status === 'existing' ? 9.5 : 13.5, s: up(c.leg), h: 1.8, lay: tl });
+      else { const t = lenTxt(c.length); R.push(t ? { d: 6.4, s: t, h: 1.8, lay: 'TEXT', box: true } : { d: 6.4, s: 'LENGTH TBF', h: 1.6, lay: 'NOTE' }); R.push({ d: 10, s: c.size + 'C FOC' + perBuf, h: 1.6, lay: 'NOTE' });
+        /* [E38] (stage 29, item 77) the end-to-end distance of the connections it carries, when an OTDR reading was given */
+        const od = [...new Set(P.legs.filter(l => l.routed && l.test && (l.fibers || []).some(f => f.key === c.key)).map(l => otdrTxt(l.test.otdr)).filter(Boolean))];
+        if (od.length) R.push({ d: 13.2, s: od.length > 1 ? 'OTDR ' + od.map(x => x.replace(/^OTDR /, '').replace(/ m$/, '')).join(' / ') + ' m' : od[0], h: 1.6, lay: 'NOTE' }); }
+      if (c.leg) R.push({ d: c.status === 'existing' ? 9.5 : R[R.length - 1].d + 3.5, s: up(c.leg), h: 1.8, lay: tl });
       if (spare(c)) R.push({ d: R[R.length - 1].d + 3.4, s: 'NOT SPLICED · FOR FUTURE', h: 1.6, lay: 'NOTE', bold: true });
       if (c.tbf) R.push({ d: R[R.length - 1].d + 3.4, s: String(c.tbf).toUpperCase(), h: 1.6, lay: 'TEXT' }); /* [E12] (demo 4) its fibers in use: TBF */
       return R;

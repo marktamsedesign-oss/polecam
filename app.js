@@ -26627,6 +26627,18 @@
   function splicePut2(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s }; persist(); }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
+  /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
+      PMI counts it: each span on its way as the plan writes it (planWs: whole metres + its span length allowance) and each of its loops
+      (this run's, as fiberLoops gives them). segW[i]: the span from path[i] to path[i + 1] (null: no span of the route there); loopW[i]:
+      its loops at path[i]; len: their sum (lenM: as measured, when no span was found). The page cuts it at its closures with these. */
+  function splRunLen(f, SB, LA) {
+    const segW = [], loopW = [], P = f.path.map(String); let tot = 0, got = 0;
+    P.forEach((id, i) => {
+      const E = LA && LA.fib ? LA.fib.list.get(id) || LA.fib.list.get(+id) || [] : [], lm = E.filter((e) => e.n === f.n).reduce((t, e) => t + (+e.len || 0), 0); loopW.push(lm); tot += lm;
+      if (i) { const sp = SB && SB.get(spanKey(P[i - 1], id)), w = sp ? planWs(sp) : null; segW.push(w); if (w != null) { tot += w; got++; } }
+    });
+    return got ? { len: Math.round(tot), segW, loopW, lenM: Math.round(f.len || 0) } : { len: Math.round(f.len || 0) };
+  }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
@@ -26634,8 +26646,9 @@
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
         boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
+    const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), len: Math.round(f.len || 0), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)

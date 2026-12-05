@@ -672,12 +672,13 @@
       '<div class="xf"><label for="cfSt">Record status</label><select id="cfSt"><option value="new"' + (st === 'new' ? ' selected' : '') + '>New</option><option value="ex"' + (st === 'ex' ? ' selected' : '') + '>Existing</option><option value="main"' + (st === 'main' ? ' selected' : '') + '>Existing main (its fibers pass through its closures)</option></select></div>' +
       '<div class="xf"><label for="cfSize">Size</label><select id="cfSize">' + CAB_SIZES.concat([288]).map(function (n) { return '<option value="' + n + '"' + (n === +R.size ? ' selected' : '') + '>' + n + 'C</option>'; }).join('') + '</select></div>' +
       '<div class="xf"><label for="cfCid">Cable ID <small>new: the app adds -L1, -L2; existing: as recorded</small></label><input id="cfCid" class="mono" value="' + esc((ST.A.cid || {})[fid] || '') + '" autocomplete="off"></div>' +
+      '<div class="xf"><label for="cfLen">Length (m) <small>as written on the drawing; empty: TBF (a cable placed here has no surveyed route)</small></label><input id="cfLen" type="number" min="0" step="1" inputmode="numeric" value="' + (+R.len > 0 ? Math.round(+R.len) : '') + '" placeholder="TBF"></div>' +
       '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Keep as placed</button><button type="button" class="btn primary" data-cf="save" data-v="' + esc(fid) + '">Save</button></div></div>';
     window.UI.overlay(h);
   }
   function cabSave(fid) {
-    var st = val('cfSt') || 'new', size = +val('cfSize') || 12, cid = val('cfCid').toUpperCase(), ex = st !== 'new';
-    C.change('cable: details', function () { var c1 = cv(); c1.runs = c1.runs.map(function (R) { if (R.fid !== fid) return R; R = Object.assign({}, R, { ex: ex, size: size }); if (st === 'main') R.main = true; else delete R.main; return R; }); ST.A.canvas = Object.assign({}, c1);
+    var st = val('cfSt') || 'new', size = +val('cfSize') || 12, cid = val('cfCid').toUpperCase(), ex = st !== 'new', ln = Math.round(+val('cfLen') || 0); /* ((stage 29, item 77) its length as typed) */
+    C.change('cable: details', function () { var c1 = cv(); c1.runs = c1.runs.map(function (R) { if (R.fid !== fid) return R; R = Object.assign({}, R, { ex: ex, size: size }); if (st === 'main') R.main = true; else delete R.main; if (ln > 0) R.len = ln; else delete R.len; return R; }); ST.A.canvas = Object.assign({}, c1);
       ST.A.cid = Object.assign({}, ST.A.cid); if (cid) ST.A.cid[fid] = cid; else delete ST.A.cid[fid];
       if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'The cable: ' + size + 'C ' + (st === 'main' ? 'existing main' : ex ? 'existing' : 'new') + (cid ? ' · ' + cid : '') });
     window.UI.closeOverlay();

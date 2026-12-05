@@ -649,3 +649,35 @@ test('photos (item 68): on an element and a cable, added from the files (Camera 
   assert.deepEqual(errors, []);
   await ctx.close(); fs.rmSync(TMP, { recursive: true, force: true });
 });
+
+/* (stage 29, Beta 7.35's feedback) */
+const answer = (fr) => S(fr, () => { const U = window.UIpanel; U.qAct('start', 'd7pp20'); U.qAct('to', 'd7site01'); U.qAct('to', 'd7site02'); U.qAct('toDone'); U.qAct('count', '3'); });
+const sldTexts = (fr, re) => S(fr, (src) => { const R = new RegExp(src); return window.UIcore.out('sld').prims.filter((q) => q.k === 'tx' && R.test(q.s)).map((q) => q.s + ' @' + String(q.ref || '').split('~')[0]); }, re.source);
+test('the length on a cable (item 77): the PMI\'s figure (the spans as the plan writes them, with their allowance, and the loops) in whole metres; a cable placed here: LENGTH TBF or as typed (never from coordinates); the OTDR distance when read', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  const R = await page.evaluate(async () => (await window.__spliceHost.data()).runs.find((x) => x.fid === 'd7f2'));
+  assert.ok(R.segW && R.segW.every((v) => v != null) && R.segW.length === R.path.length - 1, 'each span as the plan writes it');
+  assert.equal(R.len, R.segW.reduce((a, b) => a + b, 0) + R.loopW.reduce((a, b) => a + b, 0), 'the spans and the loops');
+  assert.ok(R.len > R.lenM, 'more than measured: the allowance and the loops (' + R.len + ' / ' + R.lenM + ')');
+  const pcs = await S(fr, () => window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === 'd7f2').map((p) => p.len));
+  assert.equal(pcs.reduce((a, b) => a + b, 0), R.len, 'its stretches add up to it');
+  const fmt = (m) => String(m).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'm';
+  const lens = await sldTexts(fr, /^[0-9,]+m$/); pcs.forEach((m) => assert.ok(lens.includes(fmt(m) + ' @cab:d7f2'), fmt(m) + ' on the single line: ' + lens));
+  // a cable placed here, from an ODF placed here: no length from the points' coordinates (LENGTH TBF), then as typed
+  const nid = await S(fr, () => { window.UI.setMode('edit'); window.UIenc.placeStart('site'); const id = window.UIenc.placeTap(null, [330, 240], { quiet: true }); window.UI.closeOverlay(); return id; });
+  assert.ok(nid, 'an ODF placed');
+  const fid = await S(fr, (id) => { const C = window.UIcore, ST = C.ST; C.change('cable added', () => { const c1 = Object.assign({}, ST.A.canvas); c1.runs = (c1.runs || []).concat([{ fid: 'cvx77', n: 77, size: 12, ex: false, path: [id, 'd7pp20'], len: 0 }]); ST.A.canvas = c1; }); return 'cvx77'; }, nid);
+  await wait(page, 200);
+  const t1 = await sldTexts(fr, /m$|TBF$/); assert.ok(t1.includes('LENGTH TBF @cab:' + fid), 'LENGTH TBF: ' + t1); assert.ok(!t1.some((t) => /km|[0-9]{4,},?[0-9]*m @cab:cvx77/.test(t)), 'no length from coordinates');
+  await S(fr, (f) => window.UIenc.cabForm(f), fid); await wait(page, 150);
+  await fr.fill('#cfLen', '120'); await S(fr, () => document.querySelector('[data-cf="save"]').click()); await wait(page, 200);
+  assert.ok((await sldTexts(fr, /m$/)).includes('120m @cab:' + fid), 'as typed');
+  await S(fr, () => window.AskPage.undo()); assert.ok((await sldTexts(fr, /TBF$/)).includes('LENGTH TBF @cab:' + fid), 'Undo');
+  // an OTDR reading of a connection it carries: its distance under the length
+  await S(fr, () => { const C = window.UIcore, ST = C.ST, cn = Object.values(ST.connBy).find((c) => c.pieces.some((p) => /^d7f2/.test(p.k))); C.change('readings', () => { ST.A.ctest = Object.assign({}, ST.A.ctest, { [cn.key]: { date: '2026-12-01', loss: null, otdr: '1.032 km', opm: '' } }); }); });
+  await wait(page, 200);
+  assert.ok((await sldTexts(fr, /^OTDR/)).some((t) => /^OTDR 1,032 m @cab:d7f2/.test(t)), 'OTDR 1,032 m on the cable');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

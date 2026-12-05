@@ -428,6 +428,7 @@
     });
   }
   /* the page's own changes on its copy of the project (P, after Ask.applyData): never on the app's records */
+  function hav(a, b) { var t = Math.PI / 180, dLa = (b.lat - a.lat) * t, dLo = (b.lon - a.lon) * t, s = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLo / 2) * Math.sin(dLo / 2); return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(s))); }
   function inject(P, A, D) {
     A = A || {}; injectByp(P, A);
     /* a record's field renamed here and not written by the app (D.rec: a point of the blank canvas, or the app could not write it) */
@@ -437,14 +438,17 @@
     /* the blank canvas: the points and cables the user added by hand (A.canvas), as the survey and Route would have them */
     var cv = A.canvas || {};
     (cv.recs || []).forEach(function (r) { if (by[r.id]) return; var c = clone(r); P.records.push(c); by[c.id] = c; });
-    (cv.runs || []).forEach(function (R) { var d = (D && D.run || {})[R.fid] || {}; P.runs.push(Object.assign({}, R, +d.size ? { size: +d.size } : {}, +d.fpt ? { fpt: +d.fpt } : {})); });
+    (cv.runs || []).forEach(function (R) { var d = (D && D.run || {})[R.fid] || {}; P.runs.push(Object.assign({}, R, { hand: true }, +d.size ? { size: +d.size } : {}, +d.fpt ? { fpt: +d.fpt } : {})); }); /* ((stage 29, item 77) hand: no length from the points' coordinates) */
     /* a closure or a dummy NAP placed on a cable: in its RUN's path (the cable is cut there into two stretches, same ID and leg) */
     rw();
     /* (Beta 7.34, item 60) a bypass's FDU details kept with the splicing (A.odfx: { odfRecId: { fdu, label, size, st } }): where the app did not
        write them (an ODF of the survey, or the second ODF a site made a bypass gets) */
     Object.keys(A.odfx || {}).forEach(function (id) { var r = by[id], x = A.odfx[id]; if (!r || !x) return;
       if (x.fdu) r.fduId = String(x.fdu); if (x.label != null) r.fduLabel = String(x.label); if (x.size != null) r.boq = Object.assign({}, r.boq, { odf: +x.size ? Math.round(+x.size) + 'F' : '' }); if (x.st) r.status = /exist/i.test(x.st) ? 'Existing' : 'New'; });
-    (cv.ins || []).forEach(function (q) { P.runs.forEach(function (R, i) { if (R.fid !== q.fid || R.path.indexOf(q.id) >= 0) return; var k = R.path.indexOf(q.after); if (k < 0 || !by[q.id]) return; var p2 = R.path.slice(); p2.splice(k + 1, 0, q.id); P.runs[i] = Object.assign({}, R, { path: p2 }); }); });
+    (cv.ins || []).forEach(function (q) { P.runs.forEach(function (R, i) { if (R.fid !== q.fid || R.path.indexOf(q.id) >= 0) return; var k = R.path.indexOf(q.after); if (k < 0 || !by[q.id]) return; var p2 = R.path.slice(); p2.splice(k + 1, 0, q.id); var o = { path: p2 };
+      /* ((stage 29, item 77) the span it stands on shared by the two stretches as their measured lengths share it; no loop there) */
+      if (Array.isArray(R.segW) && R.segW.length === R.path.length - 1 && by[q.after] && by[R.path[k + 1]]) { var a = hav(by[q.after], by[q.id]), b = hav(by[q.id], by[R.path[k + 1]]), w = R.segW[k], s2 = R.segW.slice(), l2 = (R.loopW || []).slice(); s2.splice(k, 1, w == null ? null : Math.round(w * (a + b > 0 ? a / (a + b) : 0.5)), w == null ? null : w - Math.round(w * (a + b > 0 ? a / (a + b) : 0.5))); l2.splice(k + 1, 0, 0); o.segW = s2; o.loopW = l2; }
+      P.runs[i] = Object.assign({}, R, o); }); });
     /* a closure made a dummy NAP, or back, and a closure's size, where the app could not write its record (kept here) */
     Object.keys(A.encType || {}).forEach(function (id) {
       var r = by[id], t = A.encType[id]; if (!r || !t) return; var st = /exist/i.test((r.boq || {}).cloSt || (r.boq || {}).napSt || '') ? 'Existing' : 'New';

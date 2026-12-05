@@ -120,12 +120,15 @@
     /* each RUN cut at the closures, sites and dummy NAPs on its way; a plain pole at either end means the cable leaves the map there */
     var pieces = [], pieceBy = {}, offEnds = [], offBy = {};
     runs.forEach(function (R) {
-      var path = R.path.filter(function (id) { return by[id]; }); if (path.length < 2) return;
+      var W = planW(R.path, function (id) { return !!by[id]; }, R.segW, R.loopW), path = W.path; if (path.length < 2) return;
       var cut = [], seg = [], total = 0;
-      path.forEach(function (id, i) { if (i === 0 || i === path.length - 1 || ptBy[id]) cut.push(i); if (i) { var d = hav(by[path[i - 1]], by[id]); seg.push(d); total += d; } });
+      path.forEach(function (id, i) { if (i === 0 || i === path.length - 1 || ptBy[id]) cut.push(i); if (i) { var d = R.hand ? 0 : hav(by[path[i - 1]], by[id]); seg.push(d); total += d; } });
+      /* (stage 29, item 77) the PMI's figure: each stretch as the plan writes its spans, with its loops (a loop at a closure: the stretch
+         that ends there); a span the route has not: as measured. A cable placed by hand has no length from coordinates: as typed, or none (TBF). */
+      var pl = W.segW ? function (i0, i1) { var t = 0; for (var s = i0; s < i1; s++) t += W.segW[s] != null ? +W.segW[s] : Math.round(seg[s]); for (var k = i0 === 0 ? 0 : i0 + 1; k <= i1; k++) t += +W.loopW[k] || 0; return t; } : null;
       for (var j = 0; j + 1 < cut.length; j++) {
         var i0 = cut[j], i1 = cut[j + 1], g = 0; for (var s = i0; s < i1; s++) g += seg[s];
-        var rl = +R.len > 0 ? +R.len : total, len = total > 0 ? rl * g / total : rl / (cut.length - 1);
+        var rl = +R.len > 0 ? +R.len : total, len = pl ? pl(i0, i1) : R.hand ? (cut.length === 2 ? +R.len || 0 : 0) : total > 0 ? rl * g / total : rl / (cut.length - 1);
         var ends = [path[i0], path[i1]].map(function (id) {
           if (ptBy[id]) return id;
           var oid = 'off:' + id;
@@ -183,6 +186,17 @@
      site, or is a homing itself when no site is near (an exchange's FDU); an OLT site is Broadband (later): a plain point for now.
      ===================================================================================================== */
   var dummyT = function (t) { return /dummy/i.test(t || ''); };
+  /* (stage 29, item 77) a run's lengths as the PMI counts them (the app's segW: each span as the plan writes it, loopW: its loops at each
+     point), kept in step with its path when points are left out (a left-out point's spans and loops go to the next stretch) */
+  function planW(p0, keep, segW, loopW) {
+    var ok = Array.isArray(segW) && segW.length === p0.length - 1, P = [], S = [], L = [], acc = 0, accOK = true;
+    p0.forEach(function (id, i) {
+      if (i && ok) { var w = segW[i - 1]; if (w == null) accOK = false; else acc += +w || 0; }
+      if (!keep(id)) { if (ok && Array.isArray(loopW)) acc += +loopW[i] || 0; return; }
+      if (P.length) S.push(accOK ? acc : null); acc = 0; accOK = true; P.push(id); L.push(ok && Array.isArray(loopW) ? +loopW[i] || 0 : 0);
+    });
+    return ok ? { path: P, segW: S, loopW: L } : { path: P, segW: null, loopW: null };
+  }
   function fromApp(d) {
     d = d || {};
     /* the sites first (a new tower site is where the splicing starts, before a small cell), then as the app lists them */
@@ -192,8 +206,9 @@
     recs.forEach(function (r) { delete r._i; });
     recs.forEach(function (r) { by[r.id] = r; });
     var runs = (d.runs || []).map(function (R) {
+      var W = planW((R.path || []).map(String), function (id) { return !!by[id]; }, R.segW, R.loopW);
       return { fid: String(R.fid), n: +R.n || 0, size: +R.size || 0, ex: !!R.ex, cab: String(R.cab || ''), fpt: +R.fpt === 6 ? 6 : 12, cid: String(R.cid || ''), len: +R.len || 0, notSet: !!R.notSet,
-        sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: (R.path || []).map(String).filter(function (id) { return by[id]; }) };
+        sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: W.path, segW: W.segW, loopW: W.loopW };
     });
     var onPath = {}, notes = [], folded = {}, pins = {}; /* folded: a pin (closure, dummy NAP, ODF) shown as the pole or site it stands for; pins: the pins on a pole */
     runs.forEach(function (R) { R.path.forEach(function (id) { onPath[id] = 1; }); });
