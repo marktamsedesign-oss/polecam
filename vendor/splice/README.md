@@ -108,3 +108,45 @@ What the owner asked after Beta 7.34, and what the page does now. Each item has 
   - **Clean-up:** a photo deleted on the page is swept from the store when the page closes, and a deleted project's photos go with it.
   - **Not started:** photos added before the splicing is started are kept anyway. Such a copy never wins a merge over a started one.
   - **Printing:** they are not printed on the sheets (a question for the owner).
+
+## The owner's next list (items 71-79)
+
+Each item has its own test in `tests/splice-edit.spec.cjs` (on the made-up project of `tests/splice-fixture.cjs`).
+
+- **A cable's length (77):** the PMI's figure: its spans as the plan writes them, with their allowance and loops, in whole metres (1,045m) ([E38]). A cable placed on the page: LENGTH TBF, or as typed. The OTDR distance is printed under it when it has been read.
+- **This build in red (75):** the fibers this build uses on an existing cable that passes a closure uncut read "this build" in red: on the closure's page, in its buffers and Main through here, and as red numbers on the detailed drawing ([E39]).
+- **Existing joins drawn like the splices (72):**
+  - The fibers passing a closure uncut are curves from dot to dot: in use solid blue and ringed, express light blue, this build red.
+  - A folded buffer is one curved band that says how many.
+  - A join found as it is is drawn in the existing blue, with a splice mark when it is straight.
+- **Where does it end (73):** "Where does F5 end?" (on a fiber of an existing cable, or on a port's label on the detailed drawing) follows the fiber through express and the existing joins (and an ODF's fiber to fiber joins) to its two ends.
+  - It says them: "F5 ends at … P5 (live) and at …", "…, cut, free".
+  - The moving dash runs along its cables in the existing blue, with a halo on each end.
+- **Terminations (74):** an ODF's or a dummy NAP's page has a Terminations section (new `page/term.js`, in `sw.js` SHELL). Its cables' fibers are on the left and its pigtails on the right, laid out as the closure's two sides.
+  - Layouts: Straight, Halves (two cables) or Free, and "As the app sets".
+  - A tap or a drag terminates a fiber on a pigtail, or joins two fibers.
+  - Per port: Reserve, Broken, or "Take its fiber off" (unterminated).
+  - Saved as `A.term[id] = { mode, map: [{ k, f, p }], ff, pst }`, which reaches the engine as `termMap`, `hold` and `broken` ([E40]).
+  - Printed on the ODF's box and the FTP as RESERVE, BROKEN and UNTERMINATED.
+  - Today's live ports are terminated on their fibers.
+- **Back to splicing (71):** Show on the map and the new Show on the Drawing (centred and picked) leave a "‹ Back to splicing" button. It brings the page back as it was: the view, the zoom and pan, the panel and the closure's sides, the selection, and View or Edit.
+- **Model space (78):** the detailed drawing is never laid out again either.
+  - Its place and boxes are kept as the single line's are (`E.det['@pin']`, [E41]).
+  - More › Sheet › **Add a sheet** lays one more A3 frame over the drawing (`E[view]['@sheets']`; `frm:<i>` is its move or Hide, as the legend's is). Each frame prints what is inside it on a sheet of its own, clipped to the drawing area; the first sheet is clipped too when there are more.
+  - A drawing that reaches past every sheet gets a warning.
+  - **Fit to the sheet** works on both drawings.
+  - The legend and the CONNECTIONS box were already placed items (moved on the sheet).
+  - The places are fixed by the first change, not when the page is opened.
+- **Labels never overlap (79):** after the user's edits ([E42] `declutter`), a label that meets other words, a symbol or a line moves to the nearest free place. Nothing else moves.
+  - Labels on the single line: names, tags, a cable's words and its length, the fibers at a closure. On the detailed drawing: a box's or a cable's words.
+  - A cable's words go along their cable first.
+  - A thin leader is drawn when the label moved further than its height.
+  - When two labels meet, the lower one moves (length < cable words < fibers < tag < name). A label moved by hand stays.
+  - A cable's words and its length lie along the stretch they sit by.
+  - A hand move starts where the label is drawn (`plan.auto`).
+  - `model.noDeclutter` turns the pass off.
+
+Questions for the owner:
+- Should the first open fix the places, or the first change (as now)?
+- Should a sheet's frame also be sized or turned (A3 landscape only now)?
+- Should the leaders have an arrowhead or a dot?

@@ -4,6 +4,17 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Splicing items 71-79 (on beta 7.35; not pushed, no version yet)
+
+The owner's next list for the splicing page. Beta only: `vendor/splice/` (the engine's [E38]-[E42]; new `page/term.js`, in `sw.js`
+SHELL), the splicing host in `app.js` (Show on the Drawing, "‹ Back to splicing"), the splice topic in `tutorial.js`.
+
+- **Tests:** `splice-edit.spec` has one test per item (71-79); `splice-edit.test` and the engine's `splice*.test` are unchanged and pass.
+- **Run here:** the quick suite and the made-up Davao project, as for 7.35 (see the stage report for the counts).
+- **Still to run:** the full regression. Safari / WebKit is not checked.
+- **For the owner:** a sheet's frame is A3 landscape only; places are fixed by the first change, not on opening; leaders are plain
+  lines.
+
 ## Beta 7.35 / 2.45.37 (on beta 7.34 = main 2.45.36)
 
 The owner's list after Beta 7.34 (five photos, items 59-70 of the splicing work). Beta only.
