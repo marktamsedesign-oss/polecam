@@ -56,8 +56,10 @@
       (ph && cE ? '<b>Cable ends</b><div class="grp">' + btn('ends', 'ce-ends', 'Ends', { title: 'Where it ends on each box: left, right, top or bottom side' }) + '</div>' : '') +
       (ph && nAl >= 2 ? '<b>Align</b><div class="grp">' + ALG.map(function (x) { return btn('alg', '', x[1], { v: x[0], title: x[2], raw: '<span class="algtx">' + esc(x[1]) + '</span>' }); }).join('') + '</div>' : '') +
       /* (item 78, model space) the sheets laid over the drawing: one more (its frame moved and hidden as the legend is) */
-      ('<b>Sheet</b><div class="grp">' + btn('sheet+', 'ce-sheet', 'Add a sheet', { title: 'One more sheet laid over the drawing, at the right of the last: move its frame over what it prints (tap its edge or its name); Hide takes it off' }) +
-        ((ST.E[ST.view] || {})['@pin'] ? btn('fit', 'ce-sheet', 'Fit to the sheet', { title: (ST.view === 'det' ? 'The detailed drawing' : 'The single line') + ' fitted to its sheet again: larger or smaller to fill it (what you moved by hand stays where you put it on the drawing)' }) : '') + '</div>') +
+      /* (item 85) the grid of sheets: one more frame; the drawing fitted to 1 sheet, 2 × 1, 2 × 2 or as many as it takes to read */
+      ('<b>Sheets</b><div class="grp">' + btn('sheet+', 'ce-sheet', 'Add a sheet', { title: 'One more sheet laid over the drawing, at the right of the last: move its frame over what it prints (tap its edge or its name); Hide takes it off' }) +
+        btn('fit', 'ce-sheet', '1 sheet', { v: '1x1', title: 'Fit: the drawing on one sheet' }) + btn('fit', 'ce-sheet', '2 × 1', { v: '2x1', title: 'Fit: the drawing across two sheets side by side' }) +
+        btn('fit', 'ce-sheet', '2 × 2', { v: '2x2', title: 'Fit: the drawing across four sheets' }) + btn('fit', 'ce-sheet', 'Auto (readable)', { v: 'auto', title: 'Fit: as few sheets as it takes for its smallest words to print readable' }) + '</div>') +
       (can('order').length ? '<b>Draw order</b><div class="grp">' + btn('front', 'ce-front', 'To front', { title: 'Drawn over everything' }) + btn('back', 'ce-back', 'To back', { title: 'Drawn under everything' }) + '</div>' : '') +
       '<b>Automatic</b><div class="grp">' + btn('auto', 'ce-auto', 'Back to automatic', { title: 'Where and as the plan puts it', dis: !ST.sel.some(function (k) { return E()[k]; }) }) + '</div>' +
       '<b>Select</b><div class="grp">' + btn('multi', 'ce-sel2', 'Select more', { pressed: ST.multi, title: 'Each tap adds an item or takes it off (on a computer: Shift + click)' }) + '</div></div>';
@@ -121,13 +123,21 @@
     if (a === 'endat') { var pv = String(v || '').split('|'); if (ST.sel[0]) setEnd(ST.sel[0], pv[0], pv[1]); return; }
     if (a === 'col' || a === 'hl' || a === 'align' || a === 'ends') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
     if (a === 'alg') { ST.pal = ''; ST.more = false; align(v); return; }
-    if (a === 'fit') { var fv = ST.view; ST.more = false; C.change('fitted to the sheet', function () { ST.E[fv] = Object.assign({}, ST.E[fv]); delete ST.E[fv]['@pin']; }, { keep: false, say: (fv === 'det' ? 'The detailed drawing' : 'The single line') + ' fitted to its sheet again' }); return; }
+    /* (item 85, [E44]) Fit: the drawing (as arranged) scaled onto a grid of sheets; the frames laid again, the legend and CONNECTIONS box at its foot */
+    if (a === 'fit') {
+      var fv = ST.view, g = /^(\d)x(\d)$/.exec(String(v || '')), nm = fv === 'det' ? 'The detailed drawing' : 'The single line'; ST.more = false;
+      C.change('fitted to ' + (g ? g[1] + ' × ' + g[2] + ' sheets' : 'readable sheets'), function () {
+        var E = ST.E[fv] = Object.assign({}, ST.E[fv]); delete E['@pin']; delete E['@sheets']; Object.keys(E).forEach(function (k) { if (/^frm:/.test(k)) delete E[k]; });
+        if (g) E['@fit'] = [+g[1], +g[2]]; else delete E['@fit'];
+      }, { keep: false, say: nm + ' fitted: ' + (g ? (g[1] * g[2] === 1 ? 'one sheet' : g[1] + ' × ' + g[2] + ' sheets') : 'as few sheets as it takes to read') });
+      return;
+    }
     /* (item 78) a sheet laid over the drawing at the right of the last one ([E41]: '@sheets' how many, 'frm:<i>' its move in sheet mm) */
     if (a === 'sheet+') {
       var sv = ST.view, ms = C.out(sv).ms; if (!ms) return; ST.more = false;
-      var W = ms.A.x1 - ms.A.x0, nx = Math.max(0, Math.floor(+(ST.E[sv] || {})['@sheets'] || 0)) + 1, right = ms.frames.reduce(function (m, f) { return Math.max(m, f.x); }, 0) + W;
-      C.change('a sheet added', function () { var E = ST.E[sv] = Object.assign({}, ST.E[sv]); E['@sheets'] = nx; var dx = +(right - nx * W).toFixed(3); E['frm:' + nx] = dx ? { dx: dx } : {}; },
-        { keep: true, say: 'Sheet ' + (nx + 1) + ' laid over the drawing at the right: move its frame over what it prints' });
+      var W = ms.fw, right = ms.frames.reduce(function (m, f) { return Math.max(m, f.x); }, -W) + W, top = ms.frames.reduce(function (m, f) { return Math.max(m, f.y); }, -1e9), nx = 0;
+      C.change('a sheet added', function () { var E = ST.E[sv] = Object.assign({}, ST.E[sv]); nx = Math.max(0, Math.floor(+E['@sheets'] || 0)) + 1; E['@sheets'] = nx; var dx = +(right - nx * W).toFixed(3), dy = +(top > -1e9 ? top : 0).toFixed(3); E['frm:' + nx] = dx || dy ? { dx: dx, dy: dy } : {}; },
+        { keep: true, quiet: true }); window.UI.toast('Sheet ' + (nx + 1) + ' laid over the drawing at the right: move its frame over what it prints');
       return;
     }
     if (a === 'multi') { ST.multi = !ST.multi; renderTb(); C.ST.more = false; window.UI.toast(ST.multi ? 'Select more: each tap adds an item or takes it off' : 'One at a time'); return; }

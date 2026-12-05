@@ -581,3 +581,6 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}.tmpgs{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.tmpgs .tmpg{flex-wrap:wrap}
 :root[data-theme="dark"] #tmSvg .tp.work .fn{fill:#ff8787}
 .tmpgs .tmpg{gap:4px;margin:4px 0}.tmpgs .tmpg .chip{padding:3px 8px;min-height:0;font-size:calc(11.5px * var(--fs))}.tmpgs>div{flex:1 1 45%}.tmpgs>div.r .tmpg{justify-content:flex-end}
+
+/* (item 85) how many sheets the PDF takes, in the view chip */
+.viewchip .shcount{display:inline-block;margin-left:2px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700}

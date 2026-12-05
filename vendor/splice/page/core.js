@@ -54,8 +54,8 @@
   }
   function out(v) {
     v = v || ST.view; if (ST.out[v]) return ST.out[v];
-    var m = Object.assign({}, ST.model, { modelSpace: true }, v === 'det' ? { grid: false } : {}), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']); /* (item 78: the sheets laid over it drawn, [E41]) */
-    var sh = r.sheets[0], pl = (r.place && r.place[v]) || { s: 1, px: 0, py: 0 }, prims = sh.prims.filter(function (p) { return p.lay !== 'GRID'; });
+    var m = Object.assign({}, ST.model, { modelSpace: true }), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']); /* (items 78, 85: model space, its sheets' frames drawn over it, [E41] [E44]) */
+    var sh = r.sheets[0], pl = (r.place && r.place[v]) || { s: 1, px: 0, py: 0 }, prims = sh.prims.filter(function (p) { return p.lay !== 'GRID' && p.part !== 'title'; }); /* (item 85: no border or title block on the canvas: the A3 view and the export have them) */
     ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null, auto: (r.plan && r.plan.auto && r.plan.auto[v]) || {} };
     return ST.out[v];
   }
@@ -137,18 +137,27 @@
       if (!(opt.keep || arranged(v))) return;
       var O = out(v); if (!O || O.n > 1 || !O.place) return;
       var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || (/^lbl:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-      var k1 = { c: c, was: {}, added: false };
+      var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0) };
       Object.keys(c).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
-      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; }
+      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
       K.v[v] = k1;
     });
     return Object.keys(K.v).length ? K : null;
   }
+  /* (item 85, [E44]) placed by hand from now on: the frames the fit gave and its moves of the legend and the CONNECTIONS box written down */
+  function bake(v, ms) {
+    var E = ST.E[v]; if (!ms || !ms.fit) { delete E['@fit']; return; }
+    var r2 = function (x) { return +(+x).toFixed(3); };
+    Object.keys(E).forEach(function (k) { if (/^frm:/.test(k)) delete E[k]; }); delete E['@fit'];
+    E['@sheets'] = ms.frames.length - 1;
+    ms.frames.forEach(function (f) { var dx = r2(f.x - f.i * ms.fw), dy = r2(f.y); if (dx || dy) E['frm:' + f.i] = { dx: dx, dy: dy }; });
+    ['legend', 'conn'].forEach(function (k) { var o = ms.off && ms.off[k]; if (o && (o[0] || o[1])) { var e = Object.assign({}, E[k]); e.dx = r2((e.dx || 0) + o[0]); e.dy = r2((e.dy || 0) + o[1]); E[k] = e; } });
+  }
   /* the pins keepStart added, taken off (a change that did nothing, or failed) */
-  function unpin(K) { if (K) Object.keys(K.v).forEach(function (v) { if (K.v[v].added && ST.E[v]) delete ST.E[v]['@pin']; }); }
+  function unpin(K) { if (K) Object.keys(K.v).forEach(function (v) { if (K.v[v].added && ST.E[v]) { ST.E[v] = JSON.parse(K.v[v].E0); } }); }
   function keepEnd(K, before) {
     var vs = Object.keys(K.v), add = vs.filter(function (v) { return K.v[v].added; });
-    if (add.length) { var pins = {}; add.forEach(function (v) { pins[v] = ST.E[v]['@pin']; delete ST.E[v]['@pin']; }); var same = snap() === before; add.forEach(function (v) { ST.E[v]['@pin'] = pins[v]; }); if (same) { unpin(K); return; } }
+    if (add.length) { var cur = {}; add.forEach(function (v) { cur[v] = ST.E[v]; if (JSON.stringify(ST.E[v]) === K.v[v].Eb) ST.E[v] = JSON.parse(K.v[v].E0); }); var same = snap() === before; add.forEach(function (v) { ST.E[v] = cur[v]; }); if (same) { unpin(K); return; } } /* (the pin and the frames written down only: no change) */
     var pass = function (re) {
       recompute();
       vs.forEach(function (v) {

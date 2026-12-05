@@ -24,15 +24,19 @@
   }
   function renderStage() {
     var O = C.out(), sv = $('sv');
-    sv.innerHTML = '<g class="sheet"><rect width="' + C.W0 + '" height="' + H + '" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
+    /* (item 85) model space: an open canvas (no border, no title block), the sheets' frames drawn on it */
+    sv.innerHTML = '<g class="sheet"><rect x="-6000" y="-6000" width="12000" height="12000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
     if (!ST.vb[ST.view]) fit(); else applyVB(); drawSel();
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
   function stageRect() { return $('stage').getBoundingClientRect(); }
   function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), h = pn ? pn.getBoundingClientRect().height : 132; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(132, h) : 132)) + 4; }
   function fit() {
-    var r = stageRect(), top = 64, bot = padBottom() + 8, w = Math.max(100, r.width - 16), h = Math.max(100, r.height - top - bot), k = Math.min(w / C.W0, h / H);
-    var vw = r.width / k, vh = r.height / k, cx = C.W0 / 2, cy = H / 2 - ((top - bot) / 2) / k;
+    /* (item 85) the drawing and its sheets' frames, all of them */
+    var U = null; C.out().boxes.forEach(function (e) { var b = e.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    if (!U) U = [0, 0, C.W0, H]; U = [U[0] - 6, U[1] - 6, U[2] + 6, U[3] + 6];
+    var bw = U[2] - U[0], bh = U[3] - U[1], r = stageRect(), top = 64, bot = padBottom() + 8, w = Math.max(100, r.width - 16), h = Math.max(100, r.height - top - bot), k = Math.min(w / bw, h / bh);
+    var vw = r.width / k, vh = r.height / k, cx = (U[0] + U[2]) / 2, cy = H - (U[1] + U[3]) / 2 - ((top - bot) / 2) / k;
     ST.vb[ST.view] = { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh }; applyVB();
   }
   function applyVB() { var v = ST.vb[ST.view], sv = $('sv'); if (!v) return; sv.setAttribute('viewBox', [v.x, v.y, v.w, v.h].map(f2).join(' ')); }

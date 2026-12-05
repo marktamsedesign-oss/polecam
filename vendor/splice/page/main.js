@@ -26,7 +26,7 @@
     S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
     var dbl = C.phone() ? 'double-tap' : 'double-click';
-    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') +
+    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
       C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? 'its next point; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
@@ -39,6 +39,11 @@
   var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
   function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
+  /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
+  function shCount() {
+    try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
+      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>'; } catch (e) { return ''; }
+  }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }

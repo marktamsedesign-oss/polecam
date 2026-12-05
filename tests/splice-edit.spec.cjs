@@ -12,6 +12,7 @@
    - No automatic re-layout (item 62): see its test's name.
    - Model space (item 78): see its test's name.
    - Labels never overlap (item 79): see its test's name.
+   - Model space canvas and the grid of sheets (items 85, 83): see its test's name.
    - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
      bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
      the list of changes says it; view only changes nothing.
@@ -841,30 +842,33 @@ test('model space (item 78): the detailed drawing never laid out again either (a
   await S(fr, () => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:cs1'); window.UIenc.placeTap('sym:cs1'); window.UI.closeOverlay(); }); await wait(page, 500);
   const c2 = await cen(); assert.deepEqual(moved(c1, c2), [], 'a cable added: nothing moved');
   // a sheet laid over the detailed drawing: its frame drawn on the page (not a sheet of its own there), a sheet of its own when printed
+  const n0 = await S(fr, () => window.UIcore.out('det').ms.n);
   await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
-  assert.equal(await S(fr, () => window.AskPage.state.E.det['@sheets']), 1);
-  assert.ok(await S(fr, () => window.UIcore.out('det').boxes.has('frm:1') && window.UIcore.out('det').n === 1), 'its frame drawn over the drawing');
-  assert.equal(await S(fr, () => window.UIcore.partInfo('frm:1', 'det').name), 'Sheet 2');
+  const nx = await S(fr, () => window.AskPage.state.E.det['@sheets']); assert.equal(nx, n0, 'one more frame');
+  assert.ok(await S(fr, (k) => window.UIcore.out('det').boxes.has('frm:' + k) && window.UIcore.out('det').n === 1, nx), 'its frame drawn over the drawing');
+  assert.equal(await S(fr, (k) => window.UIcore.partInfo('frm:' + k, 'det').name, nx), 'Sheet ' + (nx + 1));
   const labs = () => S(fr, () => window.UIcore.sheetsAll().map((sh) => sh.label));
-  assert.ok((await labs()).includes('Splicing details 2'), 'printed as a sheet of its own');
-  // moved half a sheet left (over the drawing): what is inside it prints, every line inside the drawing area
-  await S(fr, () => { const ms = window.UIcore.out('det').ms, W = ms.A.x1 - ms.A.x0; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.det = Object.assign({}, ST.E.det, { 'frm:1': { dx: -W / 2, dy: 0 } }); }); }); await wait(page, 400);
-  const chk = await S(fr, () => { const ms = window.UIcore.out('det').ms, A = ms.A, all = window.UIcore.sheetsAll(), sh = all.filter((s) => s.label === 'Splicing details 2')[0], one = all.filter((s) => s.label === 'Splicing details 1')[0];
+  const L2 = 'Splicing details ' + (nx + 1);
+  assert.ok((await labs()).includes(L2), 'printed as a sheet of its own');
+  // moved over the drawing (half a sheet in): what is inside it prints, every line inside the sheet's drawing area
+  await S(fr, (k) => { const ms = window.UIcore.out('det').ms, W = ms.fw; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.det = Object.assign({}, ST.E.det, { ['frm:' + k]: { dx: -k * W + W / 2, dy: 0 } }); }); }, nx); await wait(page, 400);
+  const chk = await S(fr, (L) => { const ms = window.UIcore.out('det').ms, A = ms.area, all = window.UIcore.sheetsAll(), sh = all.filter((s) => s.label === L)[0], one = all.filter((s) => s.label === 'Splicing details 1')[0];
     const draw = (s) => s.prims.filter((q) => /^FIBER|^CLOSURE|^SITE/.test(q.lay) && q.pts && !/^(legend|title|conn)$/.test(q.part || '')), inA = (q) => q.pts.every((p) => p[0] >= A.x0 - 0.02 && p[0] <= A.x1 + 0.02 && p[1] >= A.y0 - 0.02 && p[1] <= A.y1 + 0.02);
-    return { n: draw(sh).length, all: draw(sh).every(inA), one: !!one && draw(one).every(inA), frames: ms.frames.length }; });
-  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, 1);
+    return { n: draw(sh).length, all: draw(sh).every(inA), one: !!one && draw(one).every(inA), frames: ms.frames.length }; }, L2);
+  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, nx + 1);
   // hidden: no sheet for it; Undo brings it back
-  await S(fr, () => { window.AskPage.state.sel = ['frm:1']; window.UI.render(); window.UItb.tbAct('hide'); }); await wait(page, 400);
-  assert.ok(!(await labs()).includes('Splicing details 2'), 'a hidden sheet prints nothing');
+  await S(fr, (k) => { window.AskPage.state.sel = ['frm:' + k]; window.UI.render(); window.UItb.tbAct('hide'); }, nx); await wait(page, 400);
+  assert.ok(!(await labs()).includes(L2), 'a hidden sheet prints nothing');
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
-  assert.ok((await labs()).includes('Splicing details 2'));
+  assert.ok((await labs()).includes(L2));
   // the single line has its own
   await S(fr, () => { window.UI.setView('sld'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
   assert.ok((await labs()).includes('Single line 2'));
-  // Fit to the sheet (the detailed drawing): the pin let go, its sheets stay; Undo
-  await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('fit'); }); await wait(page, 400);
+  // Fit 2 × 1 (item 85): the pin let go, the frames laid again as two sheets; Undo
+  await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('fit', '2x1'); }); await wait(page, 400);
   assert.equal(await S(fr, () => window.AskPage.state.E.det['@pin']), undefined);
-  assert.equal(await S(fr, () => window.AskPage.state.E.det['@sheets']), 1);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.E.det['@fit']), [2, 1]);
+  assert.equal(await S(fr, () => window.UIcore.out('det').ms.n), 2);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.ok(await S(fr, () => !!window.AskPage.state.E.det['@pin']));
   assert.deepEqual(errors, []);
@@ -921,6 +925,28 @@ test('short words, never upside down (item 84): TBC for TO BE CONFIRMED, CAPACIT
   const up = (r) => { let x = ((r % 360) + 360) % 360; if (x > 180) x -= 360; return x > -89.99 && x <= 90.01; };
   const bad = (await T()).filter((t) => /^(lbl|tag|clbl|len|fib):/.test(t.part) && !up(t.rot));
   assert.deepEqual(bad.map((t) => t.s + ' ' + t.rot), [], 'none upside down');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('model space canvas (items 85, 83): no border or title block on the canvas, the sheets\' frames on it named Sheet 1…; "PDF: n sheets" always in sight, the same as the A3 sheets; Fit 1 sheet / 2 × 2 / Auto; no grid names on a sheet', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 400);
+  const st = () => S(fr, () => { const C = window.UIcore, all = C.sheetsAll(), det = all.filter((s) => s.vw === 'det'), O = C.out('det');
+    return { title: ['sld', 'det'].some((v) => C.out(v).prims.some((q) => q.part === 'title')), frm0: O.boxes.has('frm:0') && C.partInfo('frm:0', 'det').name, n: O.ms.n, nDet: det.length, all: all.length,
+      grid: det.some((s) => s.prims.some((q) => q.lay === 'GRID')), chip: (document.querySelector('#viewChip .shcount') || {}).textContent || '' }; });
+  const a = await st();
+  assert.equal(a.title, false, 'no title block or border on the canvas');
+  assert.equal(a.frm0, 'Sheet 1');
+  assert.equal(a.nDet, a.n, 'the A3 sheets: one per frame');
+  assert.equal(a.chip, 'PDF: ' + a.all + ' sheet' + (a.all > 1 ? 's' : ''));
+  assert.equal(a.grid, false, 'no grid names');
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UItb.tbAct('fit', '1x1'); }); await wait(page, 400);
+  let b = await st(); assert.equal(b.n, 1); assert.equal(b.nDet, 1);
+  await S(fr, () => window.UItb.tbAct('fit', '2x2')); await wait(page, 400);
+  b = await st(); assert.equal(b.n, 4); assert.equal(b.nDet, 4); assert.equal(b.chip, 'PDF: ' + b.all + ' sheets');
+  await S(fr, () => window.UItb.tbAct('fit', 'auto')); await wait(page, 400);
+  b = await st(); assert.equal(b.nDet, b.n); assert.equal(b.n, a.n, 'auto: as at first');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
