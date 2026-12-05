@@ -148,3 +148,43 @@ test('New or Existing (items 64, 65): on a survey closure (kept with the splicin
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('Delete (item 66): a closure placed here deleted (the Delete key), a survey closure and a survey cable removed from the splicing details (its record unchanged, Bring back); Undo; view only changes nothing', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  const key = (k) => S(fr, (x) => document.dispatchEvent(new KeyboardEvent('keydown', { key: x, bubbles: true })), k);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIenc.placeStart('clo'); const k = [...window.UIcore.out().boxes.keys()].find((x) => /^cab:d7f1~/.test(x)); window.UIenc.placeTap(k, [0, 0]); window.UI.closeOverlay(); });
+  await wait(page, 300);
+  const id = await S(fr, () => window.AskPage.state.A.canvas.recs[0].id);
+  await S(fr, (i) => { window.AskPage.state.sel = ['sym:' + i]; window.UI.render(); }, id); await wait(page, 200);
+  assert.equal(await S(fr, () => (document.querySelector('[data-a="del"]') || {}).textContent), 'Delete', 'the bar: Delete');
+  await key('Delete'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => [(window.AskPage.state.A.canvas.recs || []).length, (window.AskPage.state.A.canvas.ins || []).length, window.AskPage.state.sel.length]), [0, 0, 0], 'deleted (it was on the cable: the cable as before)');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.equal(await S(fr, (i) => !!window.AskPage.state.ctx.B.ptBy[i], id), true, 'Undo brings it back');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 200);
+  // a survey closure: Remove (from the splicing details), asked first
+  await S(fr, () => { window.AskPage.state.sel = ['sym:d7tp20']; window.UI.render(); }); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelector('[data-a="del"]').textContent), 'Remove');
+  await fr.click('[data-a="del"]'); await wait(page, 250);
+  assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove CL-0720 from the splicing details\? The survey's record stays as it is/);
+  await fr.click('[data-askyes]'); await wait(page, 400);
+  const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, pt: !!window.AskPage.state.ctx.B.ptBy.d7tp20, drawn: [...window.UIcore.out().boxes.keys()].includes('sym:d7tp20') }));
+  assert.deepEqual(h, { hide: { d7tp20: true }, pt: false, drawn: false }, 'left out of the splicing details');
+  assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0720', 'its survey record unchanged');
+  await S(fr, () => window.UI.openPanel('home')); await wait(page, 300);
+  assert.match(await S(fr, () => document.getElementById('pbody').innerText.replace(/\s+/g, ' ')), /REMOVED FROM THE SPLICING DETAILS 1 .*CL-0720 its survey record is unchanged Bring back/i);
+  await fr.click('[data-cv="unhide"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => [window.AskPage.state.A.hide, !!window.AskPage.state.ctx.B.ptBy.d7tp20]), [{}, true], 'Bring back');
+  // a survey cable from its page
+  await S(fr, () => window.UI.openPanel('cab:d7f2')); await wait(page, 300);
+  await fr.click('#pbody [data-xf="delcab"]'); await wait(page, 250); await fr.click('[data-askyes]'); await wait(page, 400);
+  assert.deepEqual(await S(fr, () => [window.AskPage.state.A.hide, window.AskPage.state.ctx.B.pieces.some((p) => p.fid === 'd7f2'), window.AskPage.state.panel.at]), [{ d7f2: true }, false, 'home'], 'the 24C left out');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.hide), {}, 'Undo');
+  // view only: nothing changes
+  const a0 = await S(fr, () => JSON.stringify(window.AskPage.state.A));
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UIenc.delItems({ pts: ['d7tp20'], cabs: [], notes: [] }, { now: true }); });
+  assert.equal(await S(fr, () => JSON.stringify(window.AskPage.state.A)), a0, 'view only: nothing removed');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

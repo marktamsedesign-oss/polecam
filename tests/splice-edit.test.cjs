@@ -4,6 +4,8 @@
      record unchanged; a survey cable set Existing (A.cst) is existing; a point and a cable placed on the page keep their own.
    - The existing main (item 65): two cables set as the existing main (a homing's to an existing closure, and on to the other homing) are the
      main at that closure (its fibers pass through it), and one cable on the drawings there.
+   - Removed from the splicing details (item 66): a survey closure (A.hide) leaves a plain pole the cable passes, an ODF's site goes (its cable
+     ends at the pole before it), a survey cable goes; the BOQ follows; nothing fails; the project given unchanged.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -56,4 +58,19 @@ test('the existing main: two cables set as the existing main are the main at the
   // the drawings: the closure is drawn, the two cables meet there (one existing cable: NOT CUT words, no new splice of their own fibers)
   const txt = AK && globalThis.Splice.build(marked.model, ['sld']).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s))).join(' | ');
   assert.match(txt, /CL-DEMO-1/);
+});
+
+test('removed from the splicing details: a survey closure, an ODF\'s site, a survey cable (A.hide); the BOQ follows; the project given unchanged', () => {
+  const before = clone(F.hostData()), r0 = run({});
+  const r1 = run({ hide: { d7tn20: true } });
+  assert.ok(r0.ctx.B.ptBy.d7tn20 && !r1.ctx.B.ptBy.d7tn20, 'CL-0820 is not a point any more');
+  assert.ok(r1.ctx.B.pieces.some((p) => p.fid === 'd7f2' && p.path.includes('d7tn20')), 'its cable passes its pole');
+  const n24 = (r) => r.boq.closures.filter((c) => c.size === '24C').reduce((a, c) => a + c.n, 0);
+  assert.equal(n24(r0) - n24(r1), 1, 'one 24C closure fewer in the BOQ');
+  const r2 = run({ hide: { d7site02: true } });
+  assert.ok(!r2.ctx.B.ptBy.d7site02, 'RIVERSIDE gone'); assert.ok(r2.ctx.B.pieces.filter((p) => p.fid === 'd7f1').every((p) => p.from !== 'd7site02' && p.to !== 'd7site02'), 'the 72C ends before it');
+  const r3 = run({ hide: { d7f2: true } });
+  assert.ok(!r3.ctx.B.pieces.some((p) => p.fid === 'd7f2'), 'the 24C gone'); assert.ok(r3.model, 'drawn');
+  assert.deepEqual(F.hostData(), before, 'the project given is not changed');
+  assert.deepEqual(run({ hide: { d7tn20: false } }).ctx.B.ptBy.d7tn20.type, 'closure', 'brought back');
 });

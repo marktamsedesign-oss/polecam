@@ -198,10 +198,72 @@
     else go();
     return true;
   }
+  /* ---------- (Beta 7.34, item 66, the owner: "allow users to delete elements as needed") Delete (the bar's button, the Delete key, the right-click
+     menu): an element or a cable placed on the page is deleted (its splices with it); one of the survey is removed from the splicing details
+     (A.hide), its record unchanged, said on the Splicing page with Bring back; a text box is deleted. One step to Undo ---------- */
+  function cvRec(id) { return (cv().recs || []).filter(function (r) { return r.id === id; })[0] || null; }
+  function delOf(keys) {
+    var o = { pts: [], cabs: [], notes: [] }, add = function (L, v) { if (v && L.indexOf(v) < 0) L.push(v); };
+    keys.forEach(function (k) { var a = String(k).split(':'), p = C.partInfo(k);
+      if (a[0] === 'note') add(o.notes, a.slice(1).join(':'));
+      else if ((a[0] === 'sym' || a[0] === 'lbl') && a[1] && !/^off$/.test(a[1]) && B().ptBy[a[1]]) add(o.pts, a[1]);
+      else if (p.cab && /^(cab|clbl|len)$/.test(p.kind)) { var c = C.cabOf(p.cab); if (c) add(o.cabs, c.fid); } });
+    return o;
+  }
+  /* what a point or a cable is to Delete: placed here (deleted) or the survey's (removed from the splicing details) */
+  var placedPt = function (id) { return !!cvRec(id); }, placedCab = function (fid) { return isX(fid) || isCv(fid); };
+  function delItems(keys, o) {
+    o = o || {}; var d = Array.isArray(keys) ? delOf(keys) : keys, n = d.pts.length + d.cabs.length + d.notes.length;
+    if (!n) { window.UI.toast('Nothing to delete here: select an element, a cable or a text box', 'bad'); return false; }
+    var pp = d.pts.filter(placedPt), sp = d.pts.filter(function (id) { return !placedPt(id); }), pc = d.cabs.filter(placedCab), sc = d.cabs.filter(function (f) { return !placedCab(f); });
+    /* the cables placed here that end on a point deleted go with it */
+    var gone = {}; pp.forEach(function (id) { gone[id] = 1; var r = cvRec(id) || {}; [r._odf].concat(r._odfs || [], [id + 'o', id + 'a', id + 'b']).forEach(function (x) { if (x) gone[x] = 1; }); });
+    var runsLeft = (cv().runs || []).map(function (R) { return Object.assign({}, R, { path: R.path.filter(function (x) { return !gone[x]; }) }); }), dropR = runsLeft.filter(function (R) { return R.path.length < 2; }).map(function (R) { return R.fid; });
+    var fids = pc.concat(dropR.filter(function (f) { return pc.indexOf(f) < 0; })), mine = function (k) { var f = C.PIPE.fidOfKey(k); if (fids.indexOf(f) >= 0) return true; return String(k).split('~').slice(1).some(function (x) { return gone[x]; }); };
+    var nSpl = 0; Object.keys(ST.A.spl || {}).forEach(function (at) { (ST.A.spl[at].joins || []).forEach(function (j) { if (gone[at] || mine(j.a.k) || mine(j.b.k)) nSpl++; }); });
+    var names = pp.concat(sp).map(nm).concat(pc.concat(sc).map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []);
+    var say = (pp.length + pc.length + d.notes.length ? 'Deleted: ' + pp.map(nm).concat(pc.map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []).join(', ') + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + (dropR.length ? ' (with ' + dropR.length + ' cable' + (dropR.length > 1 ? 's' : '') + ' to it)' : '') : '') +
+      (sp.length + sc.length ? (pp.length + pc.length + d.notes.length ? ' · ' : '') + 'Removed from the splicing details: ' + sp.map(nm).concat(sc.map(cabName)).join(', ') + ' (the survey\'s records are unchanged; Bring back on the Splicing page)' : '') + ' · Undo brings ' + (n > 1 ? 'them' : 'it') + ' back';
+    var go = function () {
+      C.change(n > 1 ? n + ' items deleted' : (sp.length + sc.length ? 'removed from the splicing details: ' : 'deleted: ') + names[0], function () {
+        var A = ST.A, c1 = Object.assign({}, cv());
+        if (pp.length || fids.length) {
+          c1.recs = (c1.recs || []).filter(function (r) { return !gone[r.id]; }); c1.runs = runsLeft.filter(function (R) { return fids.indexOf(R.fid) < 0; }); c1.ins = (c1.ins || []).filter(function (q) { return !gone[q.id]; });
+          if (A.xcab) A.xcab = A.xcab.filter(function (x) { return fids.indexOf(x.id) < 0 && !gone[x.at]; });
+          A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (at) { if (gone[at]) { delete A.spl[at]; return; } var s0 = A.spl[at]; A.spl[at] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); });
+          ['cid', 'cleg', 'tubes', 'tbf', 'cst'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); fids.forEach(function (f) { delete A[k][f]; }); } });
+          ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
+          ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; }); });
+          A.canvas = c1;
+        }
+        if (sp.length || sc.length) { A.hide = Object.assign({}, A.hide); sp.forEach(function (id) { A.hide[id] = true; }); sc.forEach(function (f) { A.hide[f] = true; }); }
+        if (d.notes.length) A.texts = (A.texts || []).filter(function (t) { return d.notes.indexOf(t.id) < 0; });
+      }, { say: say });
+      ST.sel = []; if (/^(enc|fdu|cab):/.test(ST.panel.at || '') && d.pts.concat(d.cabs).indexOf(String(ST.panel.at).slice(4)) >= 0) window.UIpanel.openPanel('home'); else window.UI.render();
+    };
+    if ((sp.length || sc.length || nSpl) && !o.now) window.UIdd.ask((sp.length + sc.length ? 'Remove <b>' + esc(sp.map(nm).concat(sc.map(cabName)).join(', ')) + '</b> from the splicing details? The survey\'s record' + (sp.length + sc.length > 1 ? 's stay' : ' stays') + ' as ' + (sp.length + sc.length > 1 ? 'they are' : 'it is') + ' (the map is not changed). ' : '') +
+      (pp.length + pc.length + d.notes.length ? 'Delete <b>' + esc(pp.map(nm).concat(pc.map(cabName)).join(', ') || 'the text') + '</b>' + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + '? ' : nSpl ? 'Its ' + nSpl + ' splice' + (nSpl > 1 ? 's go' : ' goes') + ' with it. ' : '') + 'Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.', sp.length + sc.length && !(pp.length + pc.length) ? 'Remove from the splicing details' : 'Delete', go, { bad: true, title: 'Delete?' });
+    else go();
+    return true;
+  }
+  /* the survey's items removed from the splicing details: listed on the Splicing page, each with Bring back */
+  function hiddenHtml() {
+    var H = ST.A.hide || {}, ids = Object.keys(H).filter(function (k) { return H[k]; }); if (!ids.length) return '';
+    var nameOf = function (id) { var R = C.runOfApp(id); if (R) return 'Cable ' + (R.cid || ('RUN ' + R.n)) + ' · ' + R.size + 'C'; var r = C.recOfApp(id) || {}; return String(r.closureId || r.napId || String(r.poleId || id).split(' / ')[0]); };
+    return '<div class="sec">Removed from the splicing details <small>' + ids.length + '</small>' + C.info('Left out of the splicing details only: the survey\'s records and the map are not changed. Bring one back here, or Undo.', 'About removed items') + '</div>' +
+      ids.map(function (id) { return '<div class="item cvrow"><span class="tx"><b>' + esc(nameOf(id)) + '</b><small>its survey record is unchanged</small></span><button type="button" class="btn sm ghost" data-cv="unhide" data-v="' + esc(id) + '">Bring back</button></div>'; }).join('');
+  }
+  function unhide(id) { C.change('brought back', function () { ST.A.hide = Object.assign({}, ST.A.hide); delete ST.A.hide[id]; }, { say: 'Back in the splicing details' }); }
+  /* a page's Delete button: what it does for this one */
+  function delRow(id, isCab) {
+    if (ST.viewOnly) return ''; var placed = isCab ? placedCab(id) : placedPt(id);
+    return '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="' + (isCab ? 'delcab' : 'del') + '" data-v="' + esc(id) + '" title="' + (placed ? 'Delete it (Delete)' : 'Leave it out of the splicing details; its survey record stays as it is (Delete)') + '"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>' + (placed ? 'Delete' : 'Remove from the splicing details') + '</button></div>';
+  }
+
   /* (demo 6, item 20) your text boxes deleted (Delete in Edit) */
   function delNotes(ids) { var L = (ST.A.texts || []).filter(function (t) { return ids.indexOf(t.id) < 0; }); if (L.length === (ST.A.texts || []).length) return; C.change('text box deleted', function () { ST.A.texts = L; }, { say: (ids.length > 1 ? ids.length + ' text boxes' : 'Text box') + ' deleted · Undo brings it back' }); }
   function removeHtml(fid) {
-    if (!isX(fid) && !isCv(fid)) return '<div class="sec">Remove <small>a cable of the As-Plan</small></div><p class="lead"><small>This cable is the project\'s (drawn in Route): it is not removed here. Only cables you added (at a free port, or on the canvas) are.</small></p>';
+    if (!isX(fid) && !isCv(fid)) return '<div class="sec">Remove <small>a cable of the As-Plan</small></div><p class="lead"><small>This cable is the project\'s (drawn in Route): removed here, it is only left out of the splicing details; the route keeps it.</small></p>' + delRow(fid, true);
     var n0 = splOf(fid);
     return '<div class="sec">Added by hand <small>' + (isX(fid) ? 'an existing cable drawn by you' : 'a cable you added on the canvas') + '</small></div><div class="btnrow"><button type="button" class="btn sm bad-o" data-xf="rmcab" data-v="' + esc(fid) + '" title="Remove this cable (Delete)"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>Remove this cable</button>' + (n0 ? '<small class="mut">and its ' + n0 + ' splice' + (n0 > 1 ? 's' : '') + '</small>' : '') + '</div>';
   }
@@ -228,6 +290,8 @@
     if (a === 'rmcab') return removeCab(v);
     if (a === 'type') return setType([String(ST.panel.at || '').slice(4)], v);
     if (a === 'st') return setSt(String(ST.panel.at || '').slice(4), v);
+    if (a === 'del') return delItems({ pts: [v], cabs: [], notes: [] });
+    if (a === 'delcab') return delItems({ pts: [], cabs: [v], notes: [] });
     if (a === 'pig') return setPig(String(ST.panel.at || '').slice(4), v);
     if (a === 'pign') { var e = $('pigN'), n = e ? Math.round(+e.value) : NaN; if (!(n >= 0 && n <= DNAP_MAX)) { window.UI.toast('Type 0 to ' + DNAP_MAX, 'bad'); return; } return setPig(String(ST.panel.at || '').slice(4), n); }
     if (a === 'size' || a === 'tube' || a === 'add' || a === 'to') return formAct(a, v);
@@ -496,6 +560,7 @@
   var val = function (i) { var e = $(i); return e ? String(e.value || '').trim() : ''; };
   function cvAct(a, v) {
     if (a === 'rm') return cvRemove(v);
+    if (a === 'unhide') return unhide(v);
     if (a === 'home' || a === 'site' || a === 'dnap' || a === 'clo' || a === 'byp' || a === 'cab' || a === 'text') return cvForm(a);
   }
   function cvFormAct(a, v) {
@@ -703,6 +768,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

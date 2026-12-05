@@ -256,7 +256,8 @@
       var spl = ST.sel.filter(function (k) { return /^spl:/.test(k); }), notes = ST.sel.filter(function (k) { return /^note:/.test(k); }), cabs = [];
       ST.sel.forEach(function (k) { var p = C.partInfo(k); if (p.cab && (p.kind === 'cab' || p.kind === 'clbl' || p.kind === 'len')) { var c = C.cabOf(p.cab); if (c && cabs.indexOf(c.fid) < 0) cabs.push(c.fid); } });
       if (spl.length) { window.UIspl.discParts(spl); return true; }
-      if (notes.length) { if (ST.mode !== 'edit') { toast('Text boxes are deleted in Edit (Delete there)'); return true; } window.UIenc.delNotes(notes.map(function (k) { return k.slice(5); })); ST.sel = []; render(); return true; }
+      /* (Beta 7.34, item 66) elements, cables, text boxes: Delete (placed here) or removed from the splicing details (the survey's) */
+      var dl = window.UIenc.delOf(ST.sel); if (dl.pts.length || dl.cabs.length || dl.notes.length) { if (ST.mode !== 'edit') { toast('Delete in Edit: switch to Edit, then Delete'); return true; } window.UIenc.delItems(dl); return true; }
       if (cabs.length) { window.UIenc.removeCab(cabs[0]); return true; }
       return false;
     }

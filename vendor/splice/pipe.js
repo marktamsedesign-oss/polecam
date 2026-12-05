@@ -403,6 +403,7 @@
     A = A || {}; injectByp(P, A);
     /* a record's field renamed here and not written by the app (D.rec: a point of the blank canvas, or the app could not write it) */
     var RW = (D && D.rec) || {}, rw = function () { P.records.forEach(function (r) { if (RW[r.id]) Object.assign(r, RW[r.id]); }); }; rw();
+    hideOver(P, A);
     var X = A.xcab || [], by = {}; P.records.forEach(function (r) { by[r.id] = r; });
     /* the blank canvas: the points and cables the user added by hand (A.canvas), as the survey and Route would have them */
     var cv = A.canvas || {};
@@ -438,6 +439,21 @@
      to set as Existing main fiber") New or Existing set here on a record of the survey (A.st: { recId: 'New' | 'Existing' }) and New, Existing or
      the existing main on a cable (A.cst: { fid: { ex, main } }), kept with the splicing (the survey's record unchanged); a point or a cable
      placed here keeps its own (its record in A.canvas) */
+  /* (Beta 7.34, item 66: "allow users to delete elements as needed") a survey's closure, dummy NAP, ODF or cable removed from the splicing details
+     (A.hide: { id: true }): left out here only, its record unchanged; a closure or a dummy NAP leaves a plain pole the cable passes, an ODF's site
+     and its ODF go (its cable ends at the pole before it), a cable goes */
+  function hideOver(P, A) {
+    var H = (A && A.hide) || {}, ids = Object.keys(H).filter(function (k) { return H[k]; }); if (!ids.length) return;
+    var gone = {}, by = {}; P.records.forEach(function (r) { by[r.id] = r; });
+    ids.forEach(function (id) {
+      var r = by[id]; if (!r) return; var b = r.boq = Object.assign({}, r.boq);
+      if (r.closure || r.closureId || r.nap || r.napId) { delete r.closure; delete r.nap; r.closureId = ''; r.napId = ''; ['clo', 'cloSt', 'cloAuto', 'napType', 'napSt', 'napSz'].forEach(function (k) { delete b[k]; }); delete r.bypass; return; }
+      gone[id] = 1; [r._odf].concat(r._odfs || []).forEach(function (o) { if (o) gone[o] = 1; });
+      if (r.element === 'Site') P.records.forEach(function (q) { if (q.element === 'ODF' && Math.abs(q.lat - r.lat) < 0.0005 && Math.abs(q.lon - r.lon) < 0.0005) gone[q.id] = 1; });
+    });
+    P.records = P.records.filter(function (r) { return !gone[r.id]; });
+    P.runs = P.runs.filter(function (R) { return !H[R.fid]; }).map(function (R) { return R.path.some(function (x) { return gone[x]; }) ? Object.assign({}, R, { path: R.path.filter(function (x) { return !gone[x]; }) }) : R; }).filter(function (R) { return R.path.length > 1; });
+  }
   function setStOf(r, st, by) {
     var b = r.boq = Object.assign({}, r.boq);
     if (r.bypass || r.element === 'Site' || r.element === 'ODF') { r.status = st; (r._odfs || []).concat(r._odf ? [r._odf] : []).forEach(function (o) { if (by[o]) by[o].status = st; }); return; }

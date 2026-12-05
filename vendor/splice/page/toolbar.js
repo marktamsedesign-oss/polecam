@@ -40,8 +40,9 @@
     var spls = ST.sel.filter(function (k) { return /^spl:/.test(k); }), notes = ST.sel.filter(function (k) { return /^note:/.test(k); }), mycab = '';
     info.forEach(function (i) { var c = i.cab && C.cabOf(i.cab); if (c && (window.UIenc.isX(c.fid) || window.UIenc.isCv(c.fid))) mycab = c.fid; });
     if (spls.length) main.push(btn('disc', 'ce-cut', 'Disconnect', { title: 'Disconnect the selected splice' + (spls.length > 1 ? 's' : '') + ' (Delete)' }));
-    if (notes.length) main.push(btn('rmnote', 'ce-bin', 'Delete', { title: 'Delete this text box (Delete)' }));
-    if (mycab) main.push(btn('rmcab', 'ce-bin', 'Remove cable', { title: 'Remove this cable you added (Delete); it asks first when it carries splices', v: mycab }));
+    /* (Beta 7.34, item 66) Delete: what is placed here is deleted, the survey's is removed from the splicing details (its record unchanged) */
+    var dl = window.UIenc.delOf(ST.sel), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !window.UIenc.placed(id); }).length + dl.cabs.filter(function (f) { return !window.UIenc.placed(f, true); }).length;
+    if (dn && !ST.viewOnly) main.push(btn('del', 'ce-bin', svy === dn ? 'Remove' : 'Delete', { title: svy === dn ? 'Remove from the splicing details: the survey\'s record stays as it is (Delete)' : 'Delete ' + (dn > 1 ? 'them' : 'it') + (svy ? '; the survey\'s are removed from the splicing details only' : '') + ' (Delete)' }));
     if (route && route !== 'home') main.push(btn('splice', 'ce-splice', route === 'title' ? 'Title' : 'Splicing ›', { cls: 'go', title: route === 'title' ? 'The title block\'s words' : 'Its splicing: ' + (route.indexOf('enc:') === 0 ? 'the splice panel' : route.indexOf('fdu:') === 0 ? 'its ports' : 'the cable') }));
     var more = '<div class="drwtbmore" role="group" aria-label="More tools">' +
       (ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot+', 'ce-turnl', 'Turn ↺') + btn('rot-', 'ce-turn', 'Turn ↻') + btn('rot0', 'ce-turn0', 'Turn back') + '</div>' : !ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot0', 'ce-turn0', 'Turn back', { title: 'Turn back as the plan puts it' }) + '</div>' : '') +
@@ -67,6 +68,7 @@
     if (a === 'disc') { window.UIspl.discParts(ST.sel.filter(function (k) { return /^spl:/.test(k); })); return; }
     if (a === 'rmnote') { window.UIenc.delNotes(ST.sel.filter(function (k) { return /^note:/.test(k); }).map(function (k) { return k.slice(5); })); ST.sel = []; render(); return; }
     if (a === 'rmcab') { window.UIenc.removeCab(v); return; }
+    if (a === 'del') { window.UIenc.delItems(ST.sel.slice()); return; }
     if (a === 'more') { ST.more = !ST.more; ST.pal = ''; renderTb(); return; }
     if (a === 'col' || a === 'hl') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
     if (a === 'multi') { ST.multi = !ST.multi; renderTb(); C.ST.more = false; window.UI.toast(ST.multi ? 'Select more: each tap adds an item or takes it off' : 'One at a time'); return; }

@@ -90,7 +90,7 @@
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
-    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)));
+    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)));
     if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)));
     $('pbody').innerHTML = h;
     var dn = at.indexOf('fdu:') === 0 && C.ptType(at.slice(4)) === 'dnap';
@@ -122,6 +122,7 @@
     var k = counts(), c = ctx(), h = '';
     if (ST.viewOnly) h += '<div class="msg warn vonlymsg">View only: ' + esc(C.viewWhy()) + '. You can look and export; nothing is changed here.</div>';
     if (window.UIenc.hasCanvas()) h += window.UIenc.canvasHtml(); /* (what was added by hand: the blank canvas, kept with the splicing) */
+    h += window.UIenc.hiddenHtml(); /* (Beta 7.34, item 66: the survey's items left out, each with Bring back) */
     h += '<div class="compact">';
     var cs = Jn().conns;
     h += '<div class="sec">Connections <small>' + cs.length + '</small>' + C.info('A site-to-homing path, as the sheet\'s CONNECTIONS table lists it. Tap one for its page: its way cable by cable, its state, its test result.', 'About the connections') + '</div>';

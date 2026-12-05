@@ -488,3 +488,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 [data-theme="dark"] .stl.bad .stw{color:#ff8787}
 [data-theme="dark"] .tube.leg .st{color:var(--new)}
 .ib.map{font-style:normal;padding:0 4px}.ib.map svg.i{width:18px;height:18px}
+/* (Beta 7.34, item 66) an element's or a cable's Delete (or Remove from the splicing details) on its page */
+.delrow{margin:-2px 0 8px}
+[data-theme="dark"] .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}}
