@@ -27,6 +27,9 @@
     /* (Beta 7.35, item 62) Align two or more: their centres level or one above the other, or equal spacing */
     var nAl = alignable().length;
     if (!ph && nAl >= 2) main.push(btn('align', 'ce-align', 'Align ▾', { pressed: ST.pal === 'align', title: 'Align the ' + nAl + ' selected: same row, same column, equal spacing' }));
+    /* (Beta 7.35, item 63) a cable's ends: on which side of each box (Auto: the side facing the other end) */
+    var cE = cabEnds();
+    if (!ph && cE) main.push(btn('ends', 'ce-ends', 'Ends ▾', { pressed: ST.pal === 'ends', title: 'Where it ends on each box: the middle of its left, right, top or bottom side (Auto: the side facing the other end)' }));
     if (!ph && can('hide').length) main.push(btn('hide', hid ? 'ce-eye' : 'ce-eyeoff', hid ? 'Show' : 'Hide', { title: hid ? 'Show it again' : 'Hide: left off the sheets, the PDF and the DXF' }));
     /* (demo 4, the owner: several new closures / dummy NAPs at once: straight splice, or change to a dummy NAP / to a closure) */
     var encs = ST.sel.filter(function (k) { return /^sym:/.test(k); }).map(function (k) { return k.slice(4); }).filter(function (id) { var t = C.ptType(id); return (t === 'closure' || t === 'dnap') && C.ptSt(id) !== 'existing'; });
@@ -50,6 +53,7 @@
     var more = '<div class="drwtbmore" role="group" aria-label="More tools">' +
       (ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot+', 'ce-turnl', 'Turn ↺') + btn('rot-', 'ce-turn', 'Turn ↻') + btn('rot0', 'ce-turn0', 'Turn back') + '</div>' : !ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot0', 'ce-turn0', 'Turn back', { title: 'Turn back as the plan puts it' }) + '</div>' : '') +
       (ph && can('hide').length ? '<b>Hide</b><div class="grp">' + btn('hide', hid ? 'ce-eye' : 'ce-eyeoff', hid ? 'Show' : 'Hide') + '</div>' : '') +
+      (ph && cE ? '<b>Cable ends</b><div class="grp">' + btn('ends', 'ce-ends', 'Ends', { title: 'Where it ends on each box: left, right, top or bottom side' }) + '</div>' : '') +
       (ph && nAl >= 2 ? '<b>Align</b><div class="grp">' + ALG.map(function (x) { return btn('alg', '', x[1], { v: x[0], title: x[2], raw: '<span class="algtx">' + esc(x[1]) + '</span>' }); }).join('') + '</div>' : '') +
       (ST.view === 'sld' && (ST.E.sld || {})['@pin'] ? '<b>Sheet</b><div class="grp">' + btn('fit', 'ce-sheet', 'Fit to the sheet', { title: 'The single line fitted to its sheet again: larger or smaller to fill it (what you moved by hand stays where you put it on the drawing)' }) + '</div>' : '') +
       (can('order').length ? '<b>Draw order</b><div class="grp">' + btn('front', 'ce-front', 'To front', { title: 'Drawn over everything' }) + btn('back', 'ce-back', 'To back', { title: 'Drawn under everything' }) + '</div>' : '') +
@@ -74,7 +78,28 @@
     C.change(keys.length + ' aligned: ' + w, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var t = d[k]; if (!t || Math.abs(t[0]) + Math.abs(t[1]) < 0.01) return;
       var u = window.UIstage.unitOf(k), o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w });
   }
+  /** (item 63) the one cable line selected on the single line: its two ends (the boxes it ends on), the side each is set to, and the side
+      Auto took ('' while the plan's line is as drawn) */
+  var SDN = { L: 'left', R: 'right', T: 'top', B: 'bottom' }, SDS = [['', 'Auto'], ['L', 'Left'], ['R', 'Right'], ['T', 'Top'], ['B', 'Bottom']];
+  function cabEnds() {
+    if (ST.view !== 'sld' || ST.mode !== 'edit' || ST.sel.length !== 1 || !/^cab:/.test(ST.sel[0])) return null;
+    var key = ST.sel[0], a = key.slice(4).split('~'), O = C.out(); if (a.length < 3) return null;
+    var ln = O.prims.filter(function (p) { return p.part === key && p.k === 'pl'; })[0]; if (!ln) return null;
+    var at = edOf(key).at || {}, sd = ln.sides || {}, L = [a[1], a[2]].filter(function (id) { return O.boxes.has('sym:' + id); });
+    return L.length === 2 ? L.map(function (id) { return { id: id, name: C.partInfo('sym:' + id).name || id, set: /^[LRTB]$/.test(at[id]) ? at[id] : '', now: sd[id] || '' }; }) : null;
+  }
+  function setEnd(key, id, sd) {
+    sd = /^[LRTB]$/.test(sd) ? sd : ''; var nm = C.partInfo('sym:' + id).name || id;
+    return C.change('cable end at ' + nm + ': ' + (sd ? SDN[sd] : 'auto'), function () {
+      var E = ST.E.sld = Object.assign({}, ST.E.sld), o = Object.assign({}, E[key]), at = Object.assign({}, o.at); if (sd) at[id] = sd; else delete at[id];
+      if (Object.keys(at).length) o.at = at; else delete o.at; if (Object.keys(o).length) E[key] = o; else delete E[key];
+    }, { say: 'The cable ends at ' + nm + (sd ? ' on its ' + SDN[sd] + ' side' : ': Auto, the side facing the other end') });
+  }
   function palHtml() {
+    if (ST.pal === 'ends') { var cE = cabEnds(); if (!cE) return '';
+      return '<div class="pal ends" role="group" aria-label="Cable ends">' + cE.map(function (x) { return '<div class="endrow"><b>End at ' + esc(x.name) + '</b><span>' + SDS.map(function (s2) {
+        var lab = s2[0] ? s2[1] : 'Auto' + (!x.set && x.now ? ' (' + SDN[x.now] + ')' : ''); return '<button type="button" data-a="endat" data-v="' + esc(x.id + '|' + s2[0]) + '" aria-pressed="' + (x.set === s2[0]) + '" title="' + esc(s2[0] ? 'The middle of its ' + SDN[s2[0]] + ' side' : 'The side facing the other end') + '">' + esc(lab) + '</button>'; }).join('') + '</span></div>'; }).join('') +
+        '<small>The middle of that side of its box; several ends on one side are spread along it, and the line runs square. Or drag a round end on the drawing to another side.</small></div>'; }
     if (ST.pal === 'align') return '<div class="pal alg" role="group" aria-label="Align">' + ALG.map(function (x) { return '<button type="button" data-a="alg" data-v="' + x[0] + '" title="' + esc(x[2]) + '">' + esc(x[1]) + '</button>'; }).join('') + '<small>Lines up the centres; while you drag, guides snap to the other elements (hold Alt: no snapping).</small></div>';
     if (ST.pal === 'col') return '<div class="pal" role="group" aria-label="Colour">' + C.COLS.map(function (c) { return '<button type="button" data-a="colpick" data-v="' + c[0] + '" title="' + esc(c[1]) + '" aria-label="' + esc(c[1]) + '"' + (c[0] ? ' style="background:' + c[2] + '"' : ' class="asplan"') + '></button>'; }).join('') + '<small>As the plan: its own colour (red new, blue existing).</small></div>';
     if (ST.pal === 'hl') return '<div class="pal" role="group" aria-label="Highlight"><button type="button" class="off" data-a="hlpick" data-v="0" title="Off" aria-label="Highlight off"></button>' + C.HLS.map(function (h) { return '<button type="button" data-a="hlpick" data-v="' + h[0] + '" title="' + esc(h[1]) + '" aria-label="Highlight ' + esc(h[1].toLowerCase()) + '" style="background:' + h[0] + '"></button>'; }).join('') + '<small>A fill behind it, over what is under it. Its words keep their own colour (Colour).</small></div>';
@@ -91,7 +116,8 @@
     if (a === 'rmcab') { window.UIenc.removeCab(v); return; }
     if (a === 'del') { window.UIenc.delItems(ST.sel.slice()); return; }
     if (a === 'more') { ST.more = !ST.more; ST.pal = ''; renderTb(); return; }
-    if (a === 'col' || a === 'hl' || a === 'align') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
+    if (a === 'endat') { var pv = String(v || '').split('|'); if (ST.sel[0]) setEnd(ST.sel[0], pv[0], pv[1]); return; }
+    if (a === 'col' || a === 'hl' || a === 'align' || a === 'ends') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
     if (a === 'alg') { ST.pal = ''; ST.more = false; align(v); return; }
     if (a === 'fit') { ST.more = false; C.change('fitted to the sheet', function () { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['@pin']; }, { keep: false, say: 'The single line fitted to its sheet again' }); return; }
     if (a === 'multi') { ST.multi = !ST.multi; renderTb(); C.ST.more = false; window.UI.toast(ST.multi ? 'Select more: each tap adds an item or takes it off' : 'One at a time'); return; }
@@ -133,15 +159,15 @@
     el.setAttribute('data-key', key); el.classList.toggle('ph', ph); el.hidden = false;
   }
   /* ---------- the chip of what was changed by hand, and its list (the Drawing's) ---------- */
-  var GRP = [['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
-  function grpOf(e) { return e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
+  var GRP = [['ends', 'Cable ends'], ['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
+  function grpOf(e) { return e.at && !(e.dx || e.dy) ? 'ends' : e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
   function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
   function renderChg() {
     var rows = chgRows(), b = $('chgBtn'); if (!rows.length) { b.hidden = true; return; }
     var mv = rows.filter(function (r) { return r.g === 'moved'; }).length; $('chgN').textContent = rows.length; $('chgT').textContent = mv && mv < rows.length ? 'changed by hand · ' + mv + ' moved' : mv ? 'moved by hand' : 'changed by hand'; b.hidden = false;
   }
   function openChanges() {
-    var rows = chgRows(), say = function (e) { var w = []; if (e.dx || e.dy) w.push('moved'); if (e.rot) w.push('turned ' + Math.round(e.rot) + '°'); if (e.s) w.push('size ×' + (+e.s).toFixed(2)); if (e.col) w.push('colour'); if (e.hl) w.push('highlight'); if (e.text) w.push('words'); if (e.hide) w.push('hidden'); if (e.z) w.push(e.z === 'front' ? 'to front' : 'to back'); return w.join(' · '); };
+    var rows = chgRows(), say = function (e) { var w = []; if (e.dx || e.dy) w.push('moved'); if (e.rot) w.push('turned ' + Math.round(e.rot) + '°'); if (e.s) w.push('size ×' + (+e.s).toFixed(2)); if (e.col) w.push('colour'); if (e.hl) w.push('highlight'); if (e.text) w.push('words'); if (e.hide) w.push('hidden'); if (e.z) w.push(e.z === 'front' ? 'to front' : 'to back'); if (e.at) w.push('ends: ' + Object.keys(e.at).map(function (id) { return C.partInfo('sym:' + id).name + ' ' + (SDN[e.at[id]] || 'auto'); }).join(', ')); return w.join(' · '); };
     var html = '<div class="dlg" role="dialog" aria-label="Changed by hand"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Changed by hand</h2><p class="lead">What you changed on the drawings, as the Drawing lists it. A row: Show selects it; Back to automatic puts it where and as the plan does. The splicing answers are not here: they are in the panel.</p>';
     if (!rows.length) html += '<div class="msg info">Nothing changed by hand yet. Switch to <b>Edit</b>, tap something on the drawing and use the bar.</div>';
     GRP.forEach(function (g) { var R = rows.filter(function (r) { return r.g === g[0]; }); if (!R.length) return; html += '<div class="sec">' + esc(g[1]) + ' <small>' + R.length + '</small></div>';
@@ -185,5 +211,5 @@
   }
   function render() { window.UI.render(); }
 
-  window.UItb = { align: align, setWords: setWords, linesOf: linesOf, infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
+  window.UItb = { align: align, setEnd: setEnd, cabEnds: cabEnds, setWords: setWords, linesOf: linesOf, infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
 })();

@@ -12,6 +12,9 @@
    - Joined as found (item 59): live fibers of the existing main re-spliced crossing at an existing closure (A.asf): existing joins, not this
      work's (no splice in its count nor the BOQ), their fibers cut there and given to no leg, said AS FOUND on both drawings; a splice of this
      work on one of their fibers is left out and said; a leg on a fiber they take moves to free fibers; older work (no A.asf) as before.
+   - Cable ends on a side (item 63): on the single line a cable whose end's symbol was moved (or whose ends are set, edits['cab:<key>'].at)
+     ends in the middle of a side of each box (the side facing the other end unless set; several on one side spread along it) and runs
+     square; its words go with it; the DXF draws the same; not moved and not set (older work): as the plan draws it.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -138,4 +141,47 @@ test('joined as found: live fibers re-spliced crossing at an existing closure (A
   // a join between a new cable and an existing one is not one found (ignored); the same fiber end twice: the first kept
   const r4 = run({ asf: { d7tp20: [{ a: { k: e13.k, f: 30 }, b: { k: R20.ends.find((k) => /d7f2/.test(k)), f: 3 } }], d7tp12: [{ a: { k: L, f: 2 }, b: { k: R, f: 3 } }, { a: { k: L, f: 2 }, b: { k: R, f: 7 } }] } });
   assert.equal(r4.ctx.J.C('d7tp20').found.length, 0); assert.equal(r4.ctx.J.C('d7tp12').found.length, 1);
+});
+
+test('cable ends on a side: a moved symbol\'s cables end in the middle of a side and run square; an end set to a side; several on one side spread; older work as before', () => {
+  const SP = globalThis.Splice, r = run({});
+  const sld = (ed) => { const m = Object.assign({}, r.model, { edits: ed ? { sld: ed } : undefined }); return SP.build(m, ['sld']).sheets[0]; };
+  const lines = (sh) => { const o = {}; sh.prims.forEach((p) => { if (p.k === 'pl' && /^cab:/.test(p.part || '') && /^FOC_/.test(p.lay)) o[p.part] = p; }); return o; };
+  const boxes = (sh) => SP.partBoxes(sh.prims);
+  const square = (p) => p.pts.every((q, i) => !i || Math.abs(q[0] - p.pts[i - 1][0]) < 1e-6 || Math.abs(q[1] - p.pts[i - 1][1]) < 1e-6);
+  /* the side a point is on, with how far along it (0..1) */
+  const sideOf = (q, b) => { const e = 0.02; if (Math.abs(q[0] - b[0]) < e) return ['L', (q[1] - b[1]) / (b[3] - b[1])]; if (Math.abs(q[0] - b[2]) < e) return ['R', (q[1] - b[1]) / (b[3] - b[1])];
+    if (Math.abs(q[1] - b[3]) < e) return ['T', (q[0] - b[0]) / (b[2] - b[0])]; if (Math.abs(q[1] - b[1]) < e) return ['B', (q[0] - b[0]) / (b[2] - b[0])]; return null; };
+  const s0 = sld(null), L0 = lines(s0), K = Object.keys(L0), kA = K.find((k) => /~d7tp12~d7tp20$/.test(k)), kB = K.find((k) => /~d7site02~d7tp20$/.test(k)), kC = K.find((k) => /~d7site01~d7tp12$/.test(k));
+  assert.ok(kA && kB && kC, 'the cables at CL-0720: ' + K.join(', '));
+  // older work (no edits) and a symbol moved by nothing: each line as the plan draws it (two points)
+  K.forEach((k) => assert.equal(L0[k].pts.length, 2, k));
+  // the closure at d7tp20 moved well down: its three cables end in the middle of a side of each box, square; the cable away from it as before
+  const s1 = sld({ 'sym:d7tp20': { dx: 6, dy: -40 } }), L1 = lines(s1), B1 = boxes(s1), t20 = B1.get('sym:d7tp20').box;
+  K.filter((k) => /d7tp20/.test(k)).forEach((k) => {
+    const p = L1[k]; assert.ok(square(p), k + ' runs square: ' + JSON.stringify(p.pts));
+    const ends = [p.pts[0], p.pts[p.pts.length - 1]].map((q) => sideOf(q, t20)).filter(Boolean); assert.equal(ends.length, 1, k + ' ends once on a side of the moved box');
+    assert.ok(Math.abs(ends[0][1] - 0.5) < 0.01, k + ' in the middle of its side: ' + ends[0]); assert.ok(p.sides && p.sides.d7tp20 === ends[0][0], 'the side said on the line');
+  });
+  assert.equal(L1[kA].sides.d7tp20, 'L', 'facing the other end (CL-0712 to its left)'); assert.equal(L1[kB].sides.d7tp20, 'B', 'the exchange below it');
+  assert.deepEqual(L1[kC].pts, L0[kC].pts, 'a cable whose ends did not move: as before');
+  // its words with it: near the new line, not where the plan put them
+  const wd = (sh, k) => sh.prims.filter((p) => p.part === 'clbl:' + k.slice(4) && p.k === 'tx').map((p) => p.p);
+  const w0 = wd(s0, kA)[0], w1 = wd(s1, kA)[0]; assert.ok(Math.hypot(w1[0] - w0[0], w1[1] - w0[1]) > 1, 'the words moved');
+  const dSeg = (q, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l)) : 0; return Math.hypot(q[0] - a[0] - t * vx, q[1] - a[1] - t * vy); };
+  const near = (q, p) => Math.min(...p.pts.slice(1).map((b, i) => dSeg(q, p.pts[i], b)));
+  assert.ok(near(w1, L1[kA]) < near(w0, L0[kA]) + 0.5, 'as near its line as before: ' + near(w1, L1[kA]).toFixed(2));
+  // an end set to a side (nothing moved): that side's middle, the other end facing it; the DXF draws the same line
+  const s2 = sld({ ['cab:' + kA.slice(4)]: { at: { d7tp20: 'T' } } }), L2 = lines(s2), B2 = boxes(s2), p2 = L2[kA];
+  const e2 = sideOf(p2.pts[p2.pts.length - 1], B2.get('sym:d7tp20').box) || sideOf(p2.pts[0], B2.get('sym:d7tp20').box); assert.ok(square(p2)); assert.equal(e2[0], 'T'); assert.ok(Math.abs(e2[1] - 0.5) < 0.001);
+  assert.deepEqual(L2[kB].pts, L0[kB].pts, 'the other cables as before');
+  const dxf = SP.toDXF([s2]), n2 = p2.pts.length; assert.ok(n2 >= 3, 'bent'); assert.ok(dxf.indexOf('FOC_EXIST') >= 0);
+  // two ends set on one side: spread along it (a third and two thirds)
+  const s3 = sld({ ['cab:' + kA.slice(4)]: { at: { d7tp20: 'B' } }, ['cab:' + kB.slice(4)]: { at: { d7tp20: 'B' } } }), L3 = lines(s3), b3 = boxes(s3).get('sym:d7tp20').box;
+  const tt = [kA, kB].map((k) => { const p = L3[k]; return [p.pts[0], p.pts[p.pts.length - 1]].map((q) => sideOf(q, b3)).filter(Boolean)[0]; });
+  assert.deepEqual(tt.map((x) => x[0]), ['B', 'B']); assert.deepEqual(tt.map((x) => +x[1].toFixed(2)).sort(), [0.33, 0.67]);
+  // a cable line moved by hand: as moved (not re-routed), unless its ends are set
+  const s4 = sld({ 'sym:d7tp20': { dx: 6, dy: -40 }, ['cab:' + kA.slice(4)]: { dx: 0, dy: 3 } }); assert.equal(lines(s4)[kA].pts.length, 2);
+  // Auto again (the side removed): as the plan draws it
+  assert.deepEqual(lines(sld({ ['cab:' + kA.slice(4)]: { at: {} } }))[kA].pts, L0[kA].pts);
 });

@@ -146,11 +146,25 @@
       if (b) {
         var x0 = b[0] - g, x1 = b[2] + g, y0 = H - b[3] - g, y1 = H - b[1] + g, s = 9 / kk, r = 7 / kk;
         if (info.can.size) [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(function (q, i) { o.push('<rect class="hdl" data-h="sz" data-i="' + i + '" x="' + f2(q[0] - s / 2) + '" y="' + f2(q[1] - s / 2) + '" width="' + f2(s) + '" height="' + f2(s) + '"/>'); });
+        /* (Beta 7.35, item 63) a cable line on the single line: a round handle at each end; dragged to another side of its box, it ends there */
+        var cE = window.UItb && window.UItb.cabEnds(); if (cE && !ST.viewOnly) endsOf(key).forEach(function (q, i) { o.push('<circle class="hdl cend" data-h="end" data-i="' + i + '" cx="' + f2(q.p[0]) + '" cy="' + f2(H - q.p[1]) + '" r="' + f2(r) + '"/>'); });
         if (info.can.turn) { var cx = (x0 + x1) / 2, ry = y0 - 22 / kk; o.push('<line x1="' + f2(cx) + '" y1="' + f2(y0) + '" x2="' + f2(cx) + '" y2="' + f2(ry) + '" stroke="#1c7ed6" stroke-width="1" vector-effect="non-scaling-stroke"/><circle class="hdl rot" data-h="rot" cx="' + f2(cx) + '" cy="' + f2(ry) + '" r="' + f2(r) + '"/>'); }
       }
     }
     L.innerHTML = o.join('');
   }
+  /* (item 63) a cable line's two ends: where each is now and the box (symbol) it ends on */
+  function endsOf(key) {
+    var O = C.out(), ln = O.prims.filter(function (p) { return p.part === key && p.k === 'pl'; })[0], a = key.slice(4).split('~'); if (!ln || a.length < 3) return [];
+    var pts = [ln.pts[0], ln.pts[ln.pts.length - 1]], ids = [a[1], a[2]].filter(function (id) { return boxOf('sym:' + id); }); if (ids.length < 2) return [];
+    var dB = function (p, b) { return Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3])); };
+    var d0 = dB(pts[0], boxOf('sym:' + ids[0])) + dB(pts[1], boxOf('sym:' + ids[1])), d1 = dB(pts[0], boxOf('sym:' + ids[1])) + dB(pts[1], boxOf('sym:' + ids[0]));
+    if (d1 < d0) ids.reverse(); return pts.map(function (p, i) { return { p: p, id: ids[i] }; });
+  }
+  /** the side of a box nearest a point (sheet mm, y up): the middle of its left, right, top or bottom side */
+  function sideAt(b, p) { var c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], M = { L: [b[0], c[1]], R: [b[2], c[1]], T: [c[0], b[3]], B: [c[0], b[1]] }, best = 'L', bd = Infinity;
+    Object.keys(M).forEach(function (s) { var d = Math.hypot(p[0] - M[s][0], p[1] - M[s][1]); if (d < bd) { bd = d; best = s; } }); return best; }
+  var sideLine = function (b, s) { return { seg: s === 'L' ? [b[0], b[1], b[0], b[3]] : s === 'R' ? [b[2], b[1], b[2], b[3]] : s === 'T' ? [b[0], b[3], b[2], b[3]] : [b[0], b[1], b[2], b[1]] }; };
   /* the parts a move takes with it: each selected one, and a symbol's words, fibers, splices and ports */
   function followers(keys) {
     var out = keys.slice(), O = C.out();
@@ -175,7 +189,7 @@
   }
   function guides(L) {
     var g = $('guideL'); if (!g) { var sl = $('selL'); if (!sl) return; sl.insertAdjacentHTML('beforeend', '<g id="guideL"></g>'); g = $('guideL'); }
-    g.innerHTML = (L || []).map(function (q) { return q.x != null ? '<line class="guide" x1="' + f2(q.x) + '" y1="0" x2="' + f2(q.x) + '" y2="' + H + '"/>' : '<line class="guide" x1="0" y1="' + f2(H - q.y) + '" x2="' + C.W0 + '" y2="' + f2(H - q.y) + '"/>'; }).join('');
+    g.innerHTML = (L || []).map(function (q) { return q.seg ? '<line class="guide side" x1="' + f2(q.seg[0]) + '" y1="' + f2(H - q.seg[1]) + '" x2="' + f2(q.seg[2]) + '" y2="' + f2(H - q.seg[3]) + '"/>' : q.x != null ? '<line class="guide" x1="' + f2(q.x) + '" y1="0" x2="' + f2(q.x) + '" y2="' + H + '"/>' : '<line class="guide" x1="0" y1="' + f2(H - q.y) + '" x2="' + C.W0 + '" y2="' + f2(H - q.y) + '"/>'; }).join('');
   }
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
@@ -204,6 +218,7 @@
     lastPT = e.pointerType || 'mouse'; if (e.button === 2) return; if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; var st = $('stage'); st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (P.size === 2) { var pts = [].concat(Array.from(P.values())); act = { kind: 'pinch', d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), vb: Object.assign({}, ST.vb[ST.view]) }; return; }
     var h = e.target && e.target.getAttribute && e.target.getAttribute('data-h');
+    if (h === 'end' && ST.sel.length === 1) { var en = endsOf(ST.sel[0])[+e.target.getAttribute('data-i')]; if (en) act = { kind: 'end', x0: e.clientX, y0: e.clientY, key: ST.sel[0], id: en.id, el: e.target, c0: [+e.target.getAttribute('cx'), +e.target.getAttribute('cy')], moved: false }; return; }
     if (h && ST.sel.length === 1) { var b = boxOf(ST.sel[0]); act = { kind: h === 'rot' ? 'turn' : 'size', x0: e.clientX, y0: e.clientY, key: ST.sel[0], c: [(b[0] + b[2]) / 2, H - (b[1] + b[3]) / 2], moved: false }; return; }
     var key = hitAt(e.clientX, e.clientY);
     act = { kind: 'tap', x0: e.clientX, y0: e.clientY, key: key, vb: Object.assign({}, ST.vb[ST.view]), shift: e.shiftKey || e.ctrlKey || e.metaKey || ST.multi, moved: false, t0: Date.now(), mouse: e.pointerType === 'mouse' };
@@ -224,6 +239,7 @@
     if (act.kind === 'pan') { var v = act.vb; ST.vb[ST.view] = { x: v.x - dx / kk, y: v.y - dy / kk, w: v.w, h: v.h }; applyVB(); return; }
     if (act.kind === 'move') { var mx = dx / kk, my = dy / kk, sn = snapOf(act.gd, mx, my, kk, e.altKey); mx = sn.d[0]; my = sn.d[1];
       var tr = 'translate(' + f2(mx) + ' ' + f2(my) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [mx, my]; guides(sn.lines); return; }
+    if (act.kind === 'end') { var mm = toMM(e.clientX, e.clientY), bx = boxOf('sym:' + act.id); act.el.setAttribute('cx', f2(mm[0])); act.el.setAttribute('cy', f2(mm[1])); if (bx) { act.side = sideAt(bx, [mm[0], H - mm[1]]); guides([sideLine(bx, act.side)]); } return; }
     if (act.kind === 'size' || act.kind === 'turn') {
       var m0 = toMM(act.x0, act.y0), m1 = toMM(e.clientX, e.clientY), c = act.c, gs = groupsOf(followers([act.key]));
       if (act.kind === 'size') { var f = Math.max(0.2, Math.min(5, Math.hypot(m1[0] - c[0], m1[1] - c[1]) / Math.max(0.5, Math.hypot(m0[0] - c[0], m0[1] - c[1])))); act.f = f; gs.forEach(function (g) { g.setAttribute('transform', 'translate(' + f2(c[0]) + ' ' + f2(c[1]) + ') scale(' + f2(f) + ') translate(' + f2(-c[0]) + ' ' + f2(-c[1]) + ')'); }); }
@@ -237,6 +253,7 @@
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
     if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = Object.assign({}, E[key]); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); return; }
+    if (a.kind === 'end') { guides([]); if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
     if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'tap' && !a.moved) {

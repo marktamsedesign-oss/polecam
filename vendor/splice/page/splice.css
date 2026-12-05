@@ -49,6 +49,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #sv .hv{fill:rgba(28,126,214,.08);stroke:#1c7ed6;stroke-width:1;vector-effect:non-scaling-stroke}
 #sv .hdl{fill:#fff;stroke:#1c7ed6;stroke-width:1.6;vector-effect:non-scaling-stroke;cursor:nwse-resize}
 #sv .hdl.rot{cursor:grab}
+#sv .hdl.cend{fill:#1c7ed6;stroke:#fff;cursor:move}
 #sv .flash{fill:rgba(255,212,59,.35);stroke:#f08c00;stroke-width:2;vector-effect:non-scaling-stroke;animation:fl 1.2s ease-out 2}
 @keyframes fl{0%{opacity:1}100%{opacity:.25}}
 /* the round tools (lower right), the chip of what was changed by hand, the information line, as on the Drawing */
@@ -519,3 +520,10 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .pal.alg button{width:auto;height:auto;min-height:36px;border-radius:18px;padding:6px 12px;font:600 calc(13px * var(--fs)) var(--sans);color:var(--ink);background:var(--surface)}
 .drwtbmore .algtx{font:600 calc(12.5px * var(--fs)) var(--sans)}
 #selL .guide{stroke:#e64980;stroke-width:1;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}
+#selL .guide.side{stroke-width:4;stroke-dasharray:none;stroke-linecap:round;opacity:.85}
+.pal.ends{flex-direction:column;align-items:stretch;gap:6px}
+.pal.ends .endrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.pal.ends .endrow b{flex:1 0 100%;font-size:12px;font-weight:600;color:var(--ink)}
+.pal.ends .endrow span{display:flex;flex-wrap:wrap;gap:4px}
+.pal.ends button{width:auto;height:auto;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);box-shadow:none;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px}
+.pal.ends button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:none}

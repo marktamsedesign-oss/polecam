@@ -19,6 +19,9 @@
    no splice of this work; their fibers given to no leg, traced through (ports' far ends, ACTIVE → …), said AS FOUND (model.noFound).
    [E36] (Beta 7.35, item 62) the single line kept where it is on its sheet: edits.sld['@pin'] { s, px, py } places it as it was (its scale
    and place), so a cable or an element added moves nothing already there (the page keeps each symbol where it was); none: fitted as before.
+   [E37] (Beta 7.35, item 63) on the single line a cable whose end's symbol was moved (or whose ends are set: edits['cab:<key>'].at
+   { <point>: 'L' | 'R' | 'T' | 'B' }) ends in the middle of a side of each box, the side facing the other end unless set, several ends on one
+   side spread along it, and runs square (no slanted line from a corner); its words go with it. Not moved and not set: as the plan draws it.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -2908,6 +2911,65 @@
   /* the parts a symbol takes with it when it is moved: its words, its fibers at it, its As-Built tags, its splices and port rows */
   const follows = (k, id, view) => { if (k === 'lbl:' + id) return true; const a = k.split(':'); if ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) return true; return view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id; };
   const isLink = (q, view) => q.k === 'pl' && (view === 'det' ? /^FIBER/.test(q.lay) : /^FOC_/.test(q.lay));
+  /* [E37] the single line's cables whose ends moved (or are set) squared to the middle of their boxes' sides: prim index → its points; their
+     words (clbl:, len:) moved to the new line's longest stretch, their fibers' words (fib:) to the new ends */
+  function cableRoutes(prims, E, B, mv, syms, add) {
+    const out = new Map(), symB = [], dirs = { L: [-1, 0], R: [1, 0], T: [0, 1], B: [0, -1] };
+    B.forEach((e, k) => { if (k.indexOf('sym:') === 0) { const d = mv.get(k) || [0, 0], b = e.box; symB.push({ id: k.slice(4), b0: b, b: [b[0] + d[0], b[1] + d[1], b[2] + d[0], b[3] + d[1]], moved: !!mv.get(k) }); } });
+    const at = pt => { let best = null; for (const S of symB) { const b = S.b0, g = 1.6; if (pt[0] >= b[0] - g && pt[0] <= b[2] + g && pt[1] >= b[1] - g && pt[1] <= b[3] + g) { const a = (b[2] - b[0]) * (b[3] - b[1]); if (!best || a < best.a) best = { S, a }; } } return best && best.S; };
+    const C = [];
+    prims.forEach((q, i) => {
+      if (!(q.k === 'pl' && /^FOC_/.test(q.lay) && q.part && q.part.indexOf('cab:') === 0 && q.pts && q.pts.length >= 2)) return;
+      const e = E[q.part] || {}, set = e.at && typeof e.at === 'object' ? e.at : {}, A = at(q.pts[0]), Bs = at(q.pts[q.pts.length - 1]); if (!A || !Bs || A === Bs) return;
+      if (!A.moved && !Bs.moved && !set[A.id] && !set[Bs.id]) return; if (!e.at && ((+e.dx || 0) || (+e.dy || 0) || +e.s > 0 || +e.rot)) return; /* (a line moved by hand: as moved) */
+      const ca = [(A.b[0] + A.b[2]) / 2, (A.b[1] + A.b[3]) / 2], cb = [(Bs.b[0] + Bs.b[2]) / 2, (Bs.b[1] + Bs.b[3]) / 2], dx = cb[0] - ca[0], dy = cb[1] - ca[1], hz = Math.abs(dx) >= Math.abs(dy);
+      const auto = (me) => hz ? ((dx > 0) === me ? 'R' : 'L') : ((dy > 0) === me ? 'T' : 'B');
+      const sa = /^[LRTB]$/.test(set[A.id]) ? set[A.id] : auto(true), sb = /^[LRTB]$/.test(set[Bs.id]) ? set[Bs.id] : auto(false);
+      C.push({ i, q, ends: [{ S: A, s: sa, o: cb }, { S: Bs, s: sb, o: ca }] });
+    });
+    if (!C.length) return out;
+    /* (several ends on one side: spread along it, in the order of where their other ends are) */
+    const bySide = new Map(); C.forEach(c => c.ends.forEach(en => { const k = en.S.id + '|' + en.s; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(en); }));
+    bySide.forEach(L => { const hz = L[0].s === 'L' || L[0].s === 'R'; L.sort((u, v) => hz ? u.o[1] - v.o[1] : u.o[0] - v.o[0]); L.forEach((en, j) => { en.t = (j + 1) / (L.length + 1); }); });
+    const pOf = (b, s, t) => s === 'L' ? [b[0], b[1] + (b[3] - b[1]) * t] : s === 'R' ? [b[2], b[1] + (b[3] - b[1]) * t] : s === 'T' ? [b[0] + (b[2] - b[0]) * t, b[3]] : [b[0] + (b[2] - b[0]) * t, b[1]];
+    const simp = P => { const o = []; P.forEach(p => { const l = o[o.length - 1]; if (l && Math.abs(l[0] - p[0]) < 1e-6 && Math.abs(l[1] - p[1]) < 1e-6) return; o.push(p); });
+      for (let k = o.length - 2; k >= 1; k--) { const a = o[k - 1], b = o[k], c = o[k + 1]; if ((Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(b[0] - c[0]) < 1e-6) || (Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(b[1] - c[1]) < 1e-6)) o.splice(k, 1); } return o; };
+    /* (the longest stretch: one running the same way as the plan's line when it has one 8 mm or longer, so the words do not lie across it) */
+    /* a square route from a side's stub to the other's: the fewest bends and the shortest, never back across its own box or doubling back
+       (a side facing away goes round), across another symbol only when it must */
+    const cross = (a, b, x, e) => { const lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+      return hi[0] > x[0] + e && lo[0] < x[2] - e && hi[1] > x[1] + e && lo[1] < x[3] - e; };
+    const route = (P1, Q1, Q2, P2, ba, bb, st, others) => {
+      const X = [(Q1[0] + Q2[0]) / 2, Q1[0], Q2[0], ba[0] - st, ba[2] + st, bb[0] - st, bb[2] + st], Y = [(Q1[1] + Q2[1]) / 2, Q1[1], Q2[1], ba[1] - st, ba[3] + st, bb[1] - st, bb[3] + st];
+      const C2 = [[]]; /* (first: straight; a Z bent half way; an L; then round) */
+      X.forEach(x => C2.push([[x, Q1[1]], [x, Q2[1]]])); Y.forEach(y => C2.push([[Q1[0], y], [Q2[0], y]])); C2.push([[Q2[0], Q1[1]]], [[Q1[0], Q2[1]]]);
+      X.forEach(x => Y.forEach(y => { C2.push([[Q1[0], y], [x, y], [x, Q2[1]]]); C2.push([[x, Q1[1]], [x, y], [Q2[0], y]]); }));
+      let best = null;
+      C2.forEach(mid => {
+        const R = [P1, Q1, ...mid, Q2, P2].filter((p, j, a) => !j || Math.abs(p[0] - a[j - 1][0]) > 1e-6 || Math.abs(p[1] - a[j - 1][1]) > 1e-6);
+        let cost = 0, len = 0;
+        for (let j = 0; j + 1 < R.length; j++) { const a = R[j], b = R[j + 1]; if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return; len += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+          if (j + 2 < R.length) { const c = R[j + 2], u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]]; if (u[0] * v[0] + u[1] * v[1] < -1e-9) return; }
+          if (j > 0 && j + 2 < R.length && (cross(a, b, ba, 0.01) || cross(a, b, bb, 0.01))) return;
+          if (j > 0 && j + 2 < R.length) others.forEach(o => { if (cross(a, b, o, 0.01)) cost += 60; }); }
+        const S = simp(R); cost += len + (S.length - 2) * 8;
+        if (!best || cost < best.c - 1e-6) best = { c: cost, P: S };
+      });
+      return best ? best.P : simp([P1, Q1, Q2, P2]);
+    };
+    const longest = (P, hz) => { let best = null, same = null; for (let k = 0; k + 1 < P.length; k++) { const l = Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]), h = Math.abs(P[k + 1][1] - P[k][1]) < 1e-6, x = { l, h, m: [(P[k][0] + P[k + 1][0]) / 2, (P[k][1] + P[k + 1][1]) / 2] };
+      if (!best || l > best.l) best = x; if (hz != null && h === hz && l >= 8 && (!same || l > same.l)) same = x; } return (same || best || { m: P[0] }); };
+    C.forEach(c => {
+      const [ea, eb] = c.ends, P1 = pOf(ea.S.b, ea.s, ea.t), P2 = pOf(eb.S.b, eb.s, eb.t), d1 = dirs[ea.s], d2 = dirs[eb.s], st = 2.5;
+      const Q1 = [P1[0] + d1[0] * st, P1[1] + d1[1] * st], Q2 = [P2[0] + d2[0] * st, P2[1] + d2[1] * st];
+      const P = route(P1, Q1, Q2, P2, ea.S.b, eb.S.b, st, symB.filter(S => S !== ea.S && S !== eb.S).map(S => S.b)), sides = {}; sides[ea.S.id] = ea.s; sides[eb.S.id] = eb.s; out.set(c.i, { P, sides });
+      /* its words with it: the line's longest stretch then and now; its fibers' words by the ends (they followed their symbol) */
+      const L0 = longest(c.q.pts), o0 = L0.m, n0 = longest(P, L0.h).m, dl = [n0[0] - o0[0], n0[1] - o0[1]], key = c.q.part.slice(4), ow = String(c.q.ow || '');
+      add('clbl:' + key, dl); if (ow.indexOf('c:') === 0) { add('len:' + ow.slice(2), dl);
+        [[c.q.pts[0], P1, ea.S], [c.q.pts[c.q.pts.length - 1], P2, eb.S]].forEach(([old, nw, S]) => { const sd = mv.get('sym:' + S.id) || [0, 0]; add('fib:' + ow.slice(2) + ':' + S.id, [nw[0] - old[0] - sd[0], nw[1] - old[1] - sd[1]]); }); }
+    });
+    return out;
+  }
   function applyEdits(prims, E, mode) {
     if (!E) return prims; const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
     const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', want = k => !!E[k] && (sheet ? !!SHEET_PARTS[k] : !SHEET_PARTS[k]);
@@ -2918,10 +2980,12 @@
     const syms = [];
     keys.filter(want).forEach(k => { const e = E[k]; if ((+e.dx || 0) || (+e.dy || 0)) { add(k, [+e.dx || 0, +e.dy || 0]); if (k.indexOf('sym:') === 0 && B.has(k)) syms.push({ id: k.slice(4), d: [+e.dx || 0, +e.dy || 0], box: B.get(k).box }); } });
     syms.forEach(S => B.forEach((e, k) => { if (k !== 'sym:' + S.id && follows(k, S.id, view)) add(k, S.d); }));
+    const RT = view === 'sld' ? cableRoutes(prims, E, B, mv, syms, add) : new Map(); /* [E37] */
     const out = [], hl = new Map();
     prims.forEach((q0, i) => {
       const k = q0.part, e = k && want(k) ? E[k] : null, m = k ? mv.get(k) : null;
       if (e && e.hide) return;
+      if (RT.has(i)) { const r = RT.get(i); out.push(Object.assign({}, q0, { pts: r.P, sides: r.sides }, e && e.col && e.col.rgb ? { col: { rgb: e.col.rgb, aci: e.col.aci } } : {})); return; }
       let q = q0;
       if (e || m) {
         q = Object.assign({}, q0); const b = B.get(k).box, c = mid(b), sc = e && +e.s > 0 ? +e.s : 1, rot = e && +e.rot ? +e.rot : 0, d = m || [0, 0];

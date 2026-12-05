@@ -9,6 +9,10 @@
      size, New or Existing, its words), one Undo step.
    - The bypass (item 60): placed, one form asks both FDUs (FDU ID required, label, size, New or Existing); drawn as a bypass; its page shows
      both FDUs with their active ports (tap a port), the patch cords take the vacant ones; Undo; view only changes nothing.
+   - No automatic re-layout (item 62): see its test's name.
+   - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
+     bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
+     the list of changes says it; view only changes nothing.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -376,6 +380,53 @@ test('no automatic re-layout (item 62): an ODF and a cable added move nothing al
   assert.equal(await S(fr, () => window.AskPage.state.E.sld['@pin']), undefined);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.ok(await S(fr, () => !!window.AskPage.state.E.sld['@pin']));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('cable ends on a side (item 63): a closure moved, its cables square from the middle of a side; Ends ▾ sets an end\'s side; a round end dragged to another side; Undo; view only', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const line = (k) => S(fr, (key) => { const p = window.UIcore.out('sld').prims.filter((q) => q.part === key && q.k === 'pl')[0]; return p ? { pts: p.pts, sides: p.sides || null } : null; }, k);
+  const key = await S(fr, () => (window.UIcore.out('sld').prims.filter((q) => q.k === 'pl' && /^cab:.*~d7tp12~d7tp20$/.test(q.part || ''))[0] || {}).part);
+  assert.ok(key, 'the cable between CL-0712 and CL-0720');
+  const l0 = await line(key); assert.equal(l0.pts.length, 2);
+  // CL-0720 moved down: the cable ends in the middle of a side of its box, square
+  await S(fr, () => { const C = window.UIcore, S0 = C.ST; C.change('moved', () => { S0.E.sld = Object.assign({}, S0.E.sld); S0.E.sld['sym:d7tp20'] = { dx: 6, dy: -40 }; }, { quiet: true }); }); await wait(page, 300);
+  const l1 = await line(key); assert.ok(l1.pts.length >= 3, 'bent: ' + JSON.stringify(l1.pts)); assert.equal(l1.sides.d7tp20, 'L');
+  assert.ok(l1.pts.every((q, i) => !i || Math.abs(q[0] - l1.pts[i - 1][0]) < 1e-6 || Math.abs(q[1] - l1.pts[i - 1][1]) < 1e-6), 'square');
+  // selected: Ends ▾ in its bar, Auto (left) pressed for CL-0720; Top chosen
+  await S(fr, (k) => { const S0 = window.AskPage.state; S0.sel = [k]; window.UI.render(); }, key); await wait(page, 200);
+  assert.ok(await S(fr, () => !!document.querySelector('#tb [data-a="ends"]')), 'Ends ▾ in the bar');
+  await S(fr, () => document.querySelector('#tb [data-a="ends"]').click()); await wait(page, 200);
+  const pal = await S(fr, () => [].map.call(document.querySelectorAll('#tb .pal.ends .endrow'), (r) => r.querySelector('b').textContent + ': ' + r.querySelector('[aria-pressed="true"]').textContent));
+  assert.deepEqual(pal, ['End at Closure CL-0712: Auto (right)', 'End at Closure CL-0720: Auto (left)']);
+  const u0 = await S(fr, () => window.AskPage.state.undo.length);
+  await S(fr, () => document.querySelector('#tb .pal.ends [data-v="d7tp20|T"]').click()); await wait(page, 300);
+  assert.deepEqual(await S(fr, (k) => window.AskPage.state.E.sld[k], key), { at: { d7tp20: 'T' } });
+  assert.equal((await line(key)).sides.d7tp20, 'T'); assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 1, 'one step');
+  assert.ok(await S(fr, () => document.querySelector('#tb .pal.ends [data-v="d7tp20|T"]').getAttribute('aria-pressed') === 'true'), 'the palette stays open, Top pressed');
+  // a round end dragged to the right side of CL-0720's box: it ends there
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  await S(fr, () => { window.AskPage.state.pal = ''; window.UI.render(); }); await wait(page, 200);
+  const hs = await S(fr, () => [].map.call(document.querySelectorAll('#selL .hdl.cend'), (e) => { const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }));
+  assert.equal(hs.length, 2, 'a round handle at each end');
+  const tg = await S(fr, () => { const b = window.UIstage.boxOf('sym:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = b[2] + 1.5; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; });
+  const near = await S(fr, () => { const b = window.UIstage.boxOf('sym:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - b[3]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; });
+  const h = hs.slice().sort((p, q) => Math.hypot(p.x - near.x, p.y - near.y) - Math.hypot(q.x - near.x, q.y - near.y))[0];
+  await page.mouse.move(fb.x + h.x, fb.y + h.y); await page.mouse.down(); await page.mouse.move(fb.x + (h.x + tg.x) / 2, fb.y + (h.y + tg.y) / 2, { steps: 3 }); await page.mouse.move(fb.x + tg.x, fb.y + tg.y, { steps: 4 }); await wait(page, 100);
+  assert.ok(await S(fr, () => !!document.querySelector('#guideL .guide.side')), 'the side it will end on, shown while dragging');
+  await page.mouse.up(); await wait(page, 400);
+  assert.deepEqual(await S(fr, (k) => window.AskPage.state.E.sld[k], key), { at: { d7tp20: 'R' } }); assert.equal((await line(key)).sides.d7tp20, 'R');
+  // the list of changes says it; Undo twice: Top, then Auto
+  assert.match(await S(fr, () => { window.UItb.openChanges(); const t = document.querySelector('.dlg').textContent; window.UI.closeOverlay(); return t; }), /Cable ends[\s\S]*ends: Closure CL-0720 right/);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 200); assert.equal((await line(key)).sides.d7tp20, 'T');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 200); assert.equal((await line(key)).sides.d7tp20, 'L');
+  // view only: no handles, setting a side changes nothing
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('#selL .hdl.cend').length), 0);
+  await S(fr, (k) => window.UItb.setEnd(k, 'd7tp20', 'B'), key); await wait(page, 200);
+  assert.equal((await line(key)).sides.d7tp20, 'L');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
