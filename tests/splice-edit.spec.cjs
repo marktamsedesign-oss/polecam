@@ -10,6 +10,7 @@
    - The bypass (item 60): placed, one form asks both FDUs (FDU ID required, label, size, New or Existing); drawn as a bypass; its page shows
      both FDUs with their active ports (tap a port), the patch cords take the vacant ones; Undo; view only changes nothing.
    - No automatic re-layout (item 62): see its test's name.
+   - Model space (item 78): see its test's name.
    - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
      bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
      the list of changes says it; view only changes nothing.
@@ -823,6 +824,48 @@ test('back to splicing (item 71): Show on the Drawing (centred and picked) and S
   assert.equal(await page.evaluate(() => document.getElementById('hlList').textContent), '‹ Back to splicing');
   await page.click('#hlList'); fr = await back();
   assert.deepEqual(await where(fr), w0, 'back as it was, from the map');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('model space (item 78): the detailed drawing never laid out again either (an ODF and a cable added move none of its boxes); sheets laid over the drawing: added, moved, hidden; each prints what is inside its frame, clipped; Fit to the sheet; Undo', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const cen = () => S(fr, () => { const O = window.UIcore.out('det'), r = {}; O.boxes.forEach((e, k) => { if (/^sym:/.test(k)) r[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; }); return r; });
+  const moved = (a, b) => Object.keys(a).filter((k) => b[k] && Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > 0.05);
+  const c0 = await cen();
+  await S(fr, () => { window.UIenc.placeStart('home'); window.UIenc.placeTap(null, [330, 120]); window.UI.closeOverlay(); }); await wait(page, 400);
+  const c1 = await cen(); assert.deepEqual(moved(c0, c1), [], 'an ODF placed: no box of the detailed drawing moved');
+  assert.ok(await S(fr, () => window.AskPage.state.E.det['@pin'].s > 0), 'the detailed drawing kept where it is');
+  await S(fr, () => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:cs1'); window.UIenc.placeTap('sym:cs1'); window.UI.closeOverlay(); }); await wait(page, 500);
+  const c2 = await cen(); assert.deepEqual(moved(c1, c2), [], 'a cable added: nothing moved');
+  // a sheet laid over the detailed drawing: its frame drawn on the page (not a sheet of its own there), a sheet of its own when printed
+  await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.E.det['@sheets']), 1);
+  assert.ok(await S(fr, () => window.UIcore.out('det').boxes.has('frm:1') && window.UIcore.out('det').n === 1), 'its frame drawn over the drawing');
+  assert.equal(await S(fr, () => window.UIcore.partInfo('frm:1', 'det').name), 'Sheet 2');
+  const labs = () => S(fr, () => window.UIcore.sheetsAll().map((sh) => sh.label));
+  assert.ok((await labs()).includes('Splicing details 2'), 'printed as a sheet of its own');
+  // moved half a sheet left (over the drawing): what is inside it prints, every line inside the drawing area
+  await S(fr, () => { const ms = window.UIcore.out('det').ms, W = ms.A.x1 - ms.A.x0; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.det = Object.assign({}, ST.E.det, { 'frm:1': { dx: -W / 2, dy: 0 } }); }); }); await wait(page, 400);
+  const chk = await S(fr, () => { const ms = window.UIcore.out('det').ms, A = ms.A, all = window.UIcore.sheetsAll(), sh = all.filter((s) => s.label === 'Splicing details 2')[0], one = all.filter((s) => s.label === 'Splicing details 1')[0];
+    const draw = (s) => s.prims.filter((q) => /^FIBER|^CLOSURE|^SITE/.test(q.lay) && q.pts && !/^(legend|title|conn)$/.test(q.part || '')), inA = (q) => q.pts.every((p) => p[0] >= A.x0 - 0.02 && p[0] <= A.x1 + 0.02 && p[1] >= A.y0 - 0.02 && p[1] <= A.y1 + 0.02);
+    return { n: draw(sh).length, all: draw(sh).every(inA), one: !!one && draw(one).every(inA), frames: ms.frames.length }; });
+  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, 1);
+  // hidden: no sheet for it; Undo brings it back
+  await S(fr, () => { window.AskPage.state.sel = ['frm:1']; window.UI.render(); window.UItb.tbAct('hide'); }); await wait(page, 400);
+  assert.ok(!(await labs()).includes('Splicing details 2'), 'a hidden sheet prints nothing');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.ok((await labs()).includes('Splicing details 2'));
+  // the single line has its own
+  await S(fr, () => { window.UI.setView('sld'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
+  assert.ok((await labs()).includes('Single line 2'));
+  // Fit to the sheet (the detailed drawing): the pin let go, its sheets stay; Undo
+  await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('fit'); }); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.E.det['@pin']), undefined);
+  assert.equal(await S(fr, () => window.AskPage.state.E.det['@sheets']), 1);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.ok(await S(fr, () => !!window.AskPage.state.E.det['@pin']));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

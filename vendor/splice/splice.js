@@ -30,6 +30,11 @@
          fibers on those pigtails only (a cable not in it: none at a new one; at an existing one this work's new cables take the vacant ports
          left); point.hold / point.broken: reserve and broken ports, never given to this work, printed RESERVE / BROKEN; with a termMap the
          pigtails no fiber reaches print UNTERMINATED (the ODF's box, the FTP).
+   [E41] (item 78, model space: "never re-layout") the detailed drawing kept where it is as the single line is ([E36]: edits.det['@pin'],
+         one sheet, no grid). Sheets laid over the drawing: edits[view]['@sheets'] how many more, 'frm:<i>' each one's move (sheet mm) or
+         hidden; each prints the drawing inside its frame on a sheet of its own (clipped to the drawing area; the first sheet too, when there
+         are more). model.modelSpace (the page): the frames drawn over the drawing (parts frm:<i>, moved and hidden as the legend is) and no
+         sheets for them; plan.mspace[view] { A, frames }. A drawing placed with parts outside every sheet warns.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -207,6 +212,40 @@
       cur.push(...xf(b.prims, s, px, py)); x += w + gap; rowH = Math.max(rowH, h);
     }
     return pages;
+  }
+  /* [E41] the sheets laid over the drawing: their frames (the first sheet's drawing area A moved), visible ones only */
+  function framesOf(E, A) {
+    const n = Math.max(0, Math.min(20, Math.floor(+(E && E['@sheets']) || 0))), W = A.x1 - A.x0, out = [];
+    for (let i = 1; i <= n; i++) {
+      const e = (E && E['frm:' + i]) || {}; if (e.hide) continue;
+      const x = i * W + (+e.dx || 0), y = +e.dy || 0; out.push({ i, x, y, bx: i * W, r: { x0: A.x0 + x, y0: A.y0 + y, x1: A.x1 + x, y1: A.y1 + y } });
+    }
+    return out;
+  }
+  /* [E41] the prims inside R: lines cut at its edges, a filled shape, circle or text kept when its middle is in */
+  function clipTo(prims, R) {
+    const inR = p => p[0] >= R.x0 - 0.01 && p[0] <= R.x1 + 0.01 && p[1] >= R.y0 - 0.01 && p[1] <= R.y1 + 0.01, out = [];
+    const seg = (a, b) => {
+      let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1], P = [-dx, dx, -dy, dy], Q = [a[0] - R.x0, R.x1 - a[0], a[1] - R.y0, R.y1 - a[1]];
+      for (let i = 0; i < 4; i++) {
+        if (P[i] === 0) { if (Q[i] < 0) return null; continue; }
+        const t = Q[i] / P[i]; if (P[i] < 0) { if (t > t1) return null; if (t > t0) t0 = t; } else { if (t < t0) return null; if (t < t1) t1 = t; }
+      }
+      return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+    };
+    prims.forEach(q => {
+      if (q.k === 'pl') {
+        if (q.pts.every(inR)) { out.push(q); return; }
+        const P = q.close ? q.pts.concat([q.pts[0]]) : q.pts; let cur = null;
+        for (let i = 1; i < P.length; i++) {
+          const g = seg(P[i - 1], P[i]); if (!g) { cur = null; continue; }
+          const e = cur && cur[cur.length - 1]; if (e && Math.hypot(e[0] - g[0][0], e[1] - g[0][1]) < 1e-6) cur.push(g[1]); else { cur = [g[0], g[1]]; out.push(Object.assign({}, q, { pts: cur, close: false })); }
+        }
+        return;
+      }
+      const b = primBox([q]); if (inR([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])) out.push(q);
+    });
+    return out;
   }
   function sheetsOf(pages, head, extra) { return pages.map(prims => ({ head, prims: prims.concat(extra ? extra() : []) })); }
   function finishSheets(list, title) {
@@ -2743,10 +2782,10 @@
     const single = () => {
       const t = +opt.text, mh = Math.min(...b.prims.filter(p => p.k === 'tx').map(p => p.h)), grow = t > 0 && mh > 0 ? Math.max(1.6, t / mh) : 1.6;
       leg = legOf(FW); ex = 6 * (leg.rows - 1); A = areaOf2(ex);
-      const pages = paginate([b], { area: A, center: true, grow, band: 2 });
-      return { sheets: sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 7 + ex)).map((sh, i) => Object.assign(sh, { prims: refGrid(A, 3, 2).concat(sh.prims), label: 'Splicing details' + (pages.length > 1 ? ' ' + (i + 1) : '') })) };
+      const pages = paginate([b], { area: A, center: true, grow, band: 2, pin: opt.pin }); /* [E41] */
+      return { draw: pages[0], area: A, sheets: sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 7 + ex)).map((sh, i) => Object.assign(sh, { prims: refGrid(A, 3, 2).concat(sh.prims), label: 'Splicing details' + (pages.length > 1 ? ' ' + (i + 1) : '') })) };
     };
-    if (!g || g.kept.length < 2) return single();
+    if (opt.pin || !g || g.kept.length < 2) return single(); /* [E41] kept where it is: one sheet (and the sheets laid over it) */
     /* the legend leaves room for the locator; a taller legend or locator pushes the drawing up, and the grid is laid again */
     let L = null;
     for (let t = 0; t < 4; t++) {
@@ -2854,13 +2893,33 @@
     const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); placed.sld = b; return b; };
     const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, ED.det, 'det'); placed.det = b; return b; };
     const tagged = (o, part) => { if (o && o.prims) o.prims.forEach(q => { q.part = part; }); return o; };
+    /* [E41] model space: the sheets laid over the drawing (draw: its prims on the first sheet, A: that sheet's drawing area) */
+    plan.mspace = {};
+    const mspace = (list, n0, draw, A, E, head, vw) => {
+      const fr = framesOf(E, A), sh = list[n0]; plan.mspace[vw] = { A, frames: fr };
+      if (!sh || !draw || !(fr.length || (E && E['@pin']))) return;
+      const R = [A].concat(fr.map(f => f.r)), mid = q => { const b = primBox([q]); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
+      const off = draw.filter(q => { const c = mid(q); return !R.some(r => c[0] >= r.x0 - 0.5 && c[0] <= r.x1 + 0.5 && c[1] >= r.y0 - 0.5 && c[1] <= r.y1 + 0.5); }).length;
+      if (off) plan.warn.push((vw === 'det' ? 'The detailed drawing' : 'The single line') + ' reaches past its sheets: add a sheet over it (Sheet › Add a sheet) or move one');
+      if (model.modelSpace) {
+        const G = new Gfx();
+        fr.forEach(f => { const x0 = A.x0 + f.bx, y0 = A.y0, w = A.x1 - A.x0, h = A.y1 - A.y0, n = G.p.length; G.rect(x0, y0, w, h, 'MATCH'); G.tx(x0 + 2, A.y1 - 2, 'SHEET ' + (f.i + 1), 3.2, 'MATCH', { va: 't', bold: true }); G.p.slice(n).forEach(q => { q.part = 'frm:' + f.i; }); });
+        sh.prims = sh.prims.concat(G.p); return;
+      }
+      if (!fr.length) return;
+      const set = new Set(draw); sh.prims = sh.prims.filter(q => !set.has(q)).concat(clipTo(draw, A));
+      if (vw === 'det') sh.label = 'Splicing details 1';
+      fr.forEach((f, j) => list.splice(n0 + 1 + j, 0, { head, prims: clipTo(xf(draw, 1, -f.x, -f.y), A), vw, label: vw === 'det' ? 'Splicing details ' + (j + 2) : '' }));
+    };
     for (const v of views) {
       const head = HEADS[kind][v === 'detailed' ? 'detailed' : 'sld'];
       if (kind === 'access') {
         if (v === 'ftp') { const pg = accessFTP(plan); pg.forEach((prims, i) => list.push({ head, prims, vw: 'ftp', label: 'FTP' + (pg.length > 1 ? ' ' + (i + 1) : '') })); continue; } /* [E29] */
         if (v === 'detailed') {
-          const r = detailedSheets(edDet(), head, w => tagged(accessDetLegend(plan, w), 'legend'), gopt);
+          const pinD = ED.det && ED.det['@pin'], n0 = list.length; /* [E41] */
+          const r = detailedSheets(edDet(), head, w => tagged(accessDetLegend(plan, w), 'legend'), pinD ? Object.assign({}, gopt, { pin: pinD }) : gopt);
           r.sheets.forEach(sh => { sh.vw = 'det'; });
+          if (r.draw) { list.push(...r.sheets); mspace(list, n0, r.draw, r.area, ED.det, head, 'det'); continue; }
           if (r.grid) grids.push(Object.assign(r.grid, { first: list.length })); list.push(...r.sheets);
         } else {
           /* the legend in columns at the left, the CONNECTIONS box (one row per leg) at the right, the diagram above them */
@@ -2871,16 +2930,19 @@
              and still too small to read: split as the detailed drawing is (a key map, then each part on its sheet, match lines between them), the
              CONNECTIONS box on a sheet of its own after them. model.noSldSplit: one sheet, smaller */
           const sb = edSLD();
-          if (plan.sldShort && gopt.text && !model.noSldSplit) {
+          const pin = ED.sld && ED.sld['@pin']; /* [E36] */
+          if (plan.sldShort && gopt.text && !model.noSldSplit && !pin) { /* ([E41] kept where it is: one sheet, and the sheets laid over it) */
             const r = detailedSheets(sb, head, w => tagged(accessDetLegend(plan, w), 'legend'), Object.assign({}, gopt, { text: plan.m.sldText || gopt.text }));
             r.sheets.forEach(sh => { sh.vw = 'sld'; sh.label = sh.keymap ? 'Single line: key map' : 'Single line ' + (sh.cell || ''); }); if (r.grid) grids.push(Object.assign(r.grid, { first: list.length })); list.push(...r.sheets);
             if (con) list.push({ head, prims: xf(con.prims, 1, AREA.x0, AREA.y1 - 6), vw: 'sld', label: 'Single line: connections' });
             continue;
           }
-          const pin = ED.sld && ED.sld['@pin']; /* [E36] */
-          if (!con) list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45, pin }), head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
-          else { const top = AREA.y0 + 1 + Math.max(leg.h, con.h); list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: top + 7, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45, pin }), head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top)))); }
+          const top = con ? AREA.y0 + 1 + Math.max(leg.h, con.h) : 0, SA = { x0: AREA.x0, y0: con ? top + 7 : AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 };
+          const pages = paginate([sb], { area: SA, center: true, grow: 1.45, pin });
+          if (!con) list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
+          else list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top))));
           list.slice(n0).forEach(sh => { sh.vw = 'sld'; });
+          if (pages.length === 1) mspace(list, n0, pages[0], SA, ED.sld, head, 'sld');
         }
       } else {
         const leg = bbLegend();
@@ -3007,7 +3069,7 @@
   }
   function applyEdits(prims, E, mode) {
     if (!E) return prims; const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
-    const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', want = k => !!E[k] && (sheet ? !!SHEET_PARTS[k] : !SHEET_PARTS[k]);
+    const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', sp = k => !!SHEET_PARTS[k] || /^frm:/.test(k), want = k => !!E[k] && (sheet ? sp(k) : !sp(k)); /* ([E41] a sheet's frame: in sheet mm) */
     if (!keys.some(want)) return prims;
     const B = partBoxes(prims), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     /* each part's move (its own, plus the symbol it follows) */

@@ -54,9 +54,9 @@
   }
   function out(v) {
     v = v || ST.view; if (ST.out[v]) return ST.out[v];
-    var m = Object.assign({}, ST.model, v === 'det' ? { grid: false } : {}), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']);
+    var m = Object.assign({}, ST.model, { modelSpace: true }, v === 'det' ? { grid: false } : {}), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']); /* (item 78: the sheets laid over it drawn, [E41]) */
     var sh = r.sheets[0], pl = (r.place && r.place[v]) || { s: 1, px: 0, py: 0 }, prims = sh.prims.filter(function (p) { return p.lay !== 'GRID'; });
-    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [] };
+    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null };
     return ST.out[v];
   }
   /* the A3 sheets as they print: the single line diagram, then the detailed drawing (a key map and grid sheets when it is large); the FTP
@@ -127,24 +127,36 @@
      to re arrange") the single line stays where it is: its place on the sheet kept (E.sld['@pin'], the engine's [E36]) and each symbol (and each
      word moved by hand) put back where it was after a change, unless the change itself moved it. In Edit, or once anything is arranged by hand;
      opt.keep false (Start again, All back to automatic, Fit to the sheet): as the plan puts it */
-  function arranged() { var E = ST.E.sld || {}; return ST.mode === 'edit' || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
+  /* (item 78, model space: "never re-layout") the detailed drawing too: E.det['@pin'] ([E41]), its boxes put back where they were */
+  var VIEWS = ['sld', 'det'];
+  function arranged(v) { var E = ST.E[v] || {}; return ST.mode === 'edit' || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
   function keepStart(opt) {
-    if (opt.keep === false || !(opt.keep || arranged()) || !ST.model) return null;
-    var O = out('sld'); if (!O || O.n > 1 || !O.place) return null;
-    var E0 = ST.E.sld || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || (/^lbl:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
-    var K = { c: c, E0: JSON.stringify(E0), was: {}, added: false };
-    Object.keys(c).forEach(function (k) { K.was[k] = JSON.stringify(E0[k] || null); });
-    if (!E0['@pin']) { ST.E.sld = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); K.added = true; }
-    return K;
+    if (opt.keep === false || !ST.model) return null;
+    var K = { v: {} };
+    VIEWS.forEach(function (v) {
+      if (!(opt.keep || arranged(v))) return;
+      var O = out(v); if (!O || O.n > 1 || !O.place) return;
+      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || (/^lbl:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      var k1 = { c: c, was: {}, added: false };
+      Object.keys(c).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
+      if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; }
+      K.v[v] = k1;
+    });
+    return Object.keys(K.v).length ? K : null;
   }
+  /* the pins keepStart added, taken off (a change that did nothing, or failed) */
+  function unpin(K) { if (K) Object.keys(K.v).forEach(function (v) { if (K.v[v].added && ST.E[v]) delete ST.E[v]['@pin']; }); }
   function keepEnd(K, before) {
-    if (K.added) { var pin = ST.E.sld['@pin']; delete ST.E.sld['@pin']; var same = snap() === before; ST.E.sld['@pin'] = pin; if (same) { delete ST.E.sld['@pin']; return; } }
+    var vs = Object.keys(K.v), add = vs.filter(function (v) { return K.v[v].added; });
+    if (add.length) { var pins = {}; add.forEach(function (v) { pins[v] = ST.E[v]['@pin']; delete ST.E[v]['@pin']; }); var same = snap() === before; add.forEach(function (v) { ST.E[v]['@pin'] = pins[v]; }); if (same) { unpin(K); return; } }
     var pass = function (re) {
-      recompute(); var O = out('sld'), E = ST.E.sld = Object.assign({}, ST.E.sld), s = ((E['@pin'] || {}).s) || O.place.s || 1, n = 0;
-      Object.keys(K.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== K.was[k]) return; var e = O.boxes.get(k); if (!e) return;
-        var dx = K.c[k][0] - (e.box[0] + e.box[2]) / 2, dy = K.c[k][1] - (e.box[1] + e.box[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
-        var o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); E[k] = o; K.was[k] = JSON.stringify(o); n++; });
-      return n;
+      recompute();
+      vs.forEach(function (v) {
+        var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
+        Object.keys(k1.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== k1.was[k]) return; var e = O.boxes.get(k); if (!e) return;
+          var dx = k1.c[k][0] - (e.box[0] + e.box[2]) / 2, dy = k1.c[k][1] - (e.box[1] + e.box[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
+          var o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); E[k] = o; k1.was[k] = JSON.stringify(o); });
+      });
     };
     pass(/^sym:/); pass(/^lbl:/);
   }
@@ -161,9 +173,9 @@
   function hostChange(what, fn, opt) {
     var before = snap(), was = legSnapshot(), ops = opt.host, K = keepStart(opt);
     ST.busy = true; window.UI.render();
-    var fail = function (m) { if (K && K.added && ST.E.sld) delete ST.E.sld['@pin']; ST.busy = false; window.UI.render(); window.UI.toast('Not saved: ' + (m || 'try again'), 'bad'); };
+    var fail = function (m) { unpin(K); ST.busy = false; window.UI.render(); window.UI.toast('Not saved: ' + (m || 'try again'), 'bad'); };
     hostRun(ops).then(function (r) {
-      if (!r.ok) { if (K && K.added && ST.E.sld) delete ST.E.sld['@pin']; ST.busy = false; window.UI.render(); if (!r.cancelled) window.UI.toast(r.msg || 'Not saved. Try again.', 'bad'); return; }
+      if (!r.ok) { unpin(K); ST.busy = false; window.UI.render(); if (!r.cancelled) window.UI.toast(r.msg || 'Not saved. Try again.', 'bad'); return; }
       return fresh(r.project).then(function () {
         ST.busy = false; fn(r.res || []); if (K) keepEnd(K, before);
         ST.undo.push({ s: before, what: what, run: r.undo, back: ops }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
@@ -227,6 +239,7 @@
     else if (kd === 'port') { o.enc = a[1]; o.name = 'Port P' + a[2]; o.sub = encWord(a[1]); o.can.text = 1; }
     else if (kd === 'legend') { o.name = 'Legend'; o.sub = 'the key to the symbols'; o.can.turn = 0; }
     else if (kd === 'conn') { o.name = 'Connections'; o.sub = 'one row per leg'; o.can.turn = 0; }
+    else if (kd === 'frm') { o.name = 'Sheet ' + (+a[1] + 1); o.sub = 'what is inside it prints on a sheet of its own'; o.can = { move: 1, size: 0, turn: 0, color: 0, hl: 0, hide: 1, text: 0, order: 0 }; }
     else if (kd === 'title') { o.name = 'Title block'; o.sub = 'and the frame'; o.can = { move: 0, size: 0, turn: 0, color: 1, hl: 0, hide: 0, text: 1, order: 0 }; }
     else if (kd === 'note') { o.name = 'Text box'; o.sub = 'your words on the drawing'; o.can.text = 1; }
     else { o.name = key; }

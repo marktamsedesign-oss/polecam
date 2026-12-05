@@ -55,7 +55,9 @@
       (ph && can('hide').length ? '<b>Hide</b><div class="grp">' + btn('hide', hid ? 'ce-eye' : 'ce-eyeoff', hid ? 'Show' : 'Hide') + '</div>' : '') +
       (ph && cE ? '<b>Cable ends</b><div class="grp">' + btn('ends', 'ce-ends', 'Ends', { title: 'Where it ends on each box: left, right, top or bottom side' }) + '</div>' : '') +
       (ph && nAl >= 2 ? '<b>Align</b><div class="grp">' + ALG.map(function (x) { return btn('alg', '', x[1], { v: x[0], title: x[2], raw: '<span class="algtx">' + esc(x[1]) + '</span>' }); }).join('') + '</div>' : '') +
-      (ST.view === 'sld' && (ST.E.sld || {})['@pin'] ? '<b>Sheet</b><div class="grp">' + btn('fit', 'ce-sheet', 'Fit to the sheet', { title: 'The single line fitted to its sheet again: larger or smaller to fill it (what you moved by hand stays where you put it on the drawing)' }) + '</div>' : '') +
+      /* (item 78, model space) the sheets laid over the drawing: one more (its frame moved and hidden as the legend is) */
+      ('<b>Sheet</b><div class="grp">' + btn('sheet+', 'ce-sheet', 'Add a sheet', { title: 'One more sheet laid over the drawing, at the right of the last: move its frame over what it prints (tap its edge or its name); Hide takes it off' }) +
+        ((ST.E[ST.view] || {})['@pin'] ? btn('fit', 'ce-sheet', 'Fit to the sheet', { title: (ST.view === 'det' ? 'The detailed drawing' : 'The single line') + ' fitted to its sheet again: larger or smaller to fill it (what you moved by hand stays where you put it on the drawing)' }) : '') + '</div>') +
       (can('order').length ? '<b>Draw order</b><div class="grp">' + btn('front', 'ce-front', 'To front', { title: 'Drawn over everything' }) + btn('back', 'ce-back', 'To back', { title: 'Drawn under everything' }) + '</div>' : '') +
       '<b>Automatic</b><div class="grp">' + btn('auto', 'ce-auto', 'Back to automatic', { title: 'Where and as the plan puts it', dis: !ST.sel.some(function (k) { return E()[k]; }) }) + '</div>' +
       '<b>Select</b><div class="grp">' + btn('multi', 'ce-sel2', 'Select more', { pressed: ST.multi, title: 'Each tap adds an item or takes it off (on a computer: Shift + click)' }) + '</div></div>';
@@ -119,7 +121,15 @@
     if (a === 'endat') { var pv = String(v || '').split('|'); if (ST.sel[0]) setEnd(ST.sel[0], pv[0], pv[1]); return; }
     if (a === 'col' || a === 'hl' || a === 'align' || a === 'ends') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
     if (a === 'alg') { ST.pal = ''; ST.more = false; align(v); return; }
-    if (a === 'fit') { ST.more = false; C.change('fitted to the sheet', function () { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['@pin']; }, { keep: false, say: 'The single line fitted to its sheet again' }); return; }
+    if (a === 'fit') { var fv = ST.view; ST.more = false; C.change('fitted to the sheet', function () { ST.E[fv] = Object.assign({}, ST.E[fv]); delete ST.E[fv]['@pin']; }, { keep: false, say: (fv === 'det' ? 'The detailed drawing' : 'The single line') + ' fitted to its sheet again' }); return; }
+    /* (item 78) a sheet laid over the drawing at the right of the last one ([E41]: '@sheets' how many, 'frm:<i>' its move in sheet mm) */
+    if (a === 'sheet+') {
+      var sv = ST.view, ms = C.out(sv).ms; if (!ms) return; ST.more = false;
+      var W = ms.A.x1 - ms.A.x0, nx = Math.max(0, Math.floor(+(ST.E[sv] || {})['@sheets'] || 0)) + 1, right = ms.frames.reduce(function (m, f) { return Math.max(m, f.x); }, 0) + W;
+      C.change('a sheet added', function () { var E = ST.E[sv] = Object.assign({}, ST.E[sv]); E['@sheets'] = nx; var dx = +(right - nx * W).toFixed(3); E['frm:' + nx] = dx ? { dx: dx } : {}; },
+        { keep: true, say: 'Sheet ' + (nx + 1) + ' laid over the drawing at the right: move its frame over what it prints' });
+      return;
+    }
     if (a === 'multi') { ST.multi = !ST.multi; renderTb(); C.ST.more = false; window.UI.toast(ST.multi ? 'Select more: each tap adds an item or takes it off' : 'One at a time'); return; }
     if (a === 'splice') { var r = C.routeOf(ST.sel[0]); if (r === 'title') openTitle(); else if (r) window.UI.openPanel(r); return; }
     if (a === 'text') { var k0 = ST.sel[0]; if (C.partInfo(k0).kind === 'title') openTitle(); else openText(k0); return; }
@@ -147,7 +157,7 @@
     else bits.push(i.sub);
     return { i: i, t: t, bits: bits.filter(Boolean), sh: sh.filter(Boolean) };
   }
-  var KICO = { sym: 'ce-splice', lbl: 'ce-txtp', tag: 'ce-txtp', cab: 'ce-list', clbl: 'ce-txtp', len: 'ce-txtp', fib: 'ce-one', spl: 'ce-splice', port: 'ce-one', legend: 'ce-list', conn: 'ce-list', title: 'ce-sheet', note: 'ce-txtp' };
+  var KICO = { sym: 'ce-splice', lbl: 'ce-txtp', tag: 'ce-txtp', cab: 'ce-list', clbl: 'ce-txtp', len: 'ce-txtp', fib: 'ce-one', spl: 'ce-splice', port: 'ce-one', legend: 'ce-list', conn: 'ce-list', title: 'ce-sheet', note: 'ce-txtp', frm: 'ce-sheet' };
   function renderInfo() {
     var el = $('info'); if (!ST.sel.length || (ST.mode === 'edit' && ST.sel.length > 1)) { el.hidden = true; el.innerHTML = ''; return; }
     var key = ST.sel[0], o = infoOf(key), i = o.i, r = C.routeOf(key), e = edOf(key), ph = C.phone(), canOpen = r && r !== 'home', hb = Object.keys(e).length;
