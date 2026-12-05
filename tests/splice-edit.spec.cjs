@@ -3,6 +3,10 @@
    - One ODF (item 61): Add's palette has one ODF tile (no Homing ODF); placed, its dialog asks the site's name, the FDU ID, New or Existing and
      the size from a drop-down (12 · 24 · 48 · 72 · 144 · 288); the drawing's FDU ID, status and capacity follow; Undo; an old Homing ODF placed
      before (kind 'home') places an ODF and loads as one.
+   - New or Existing (items 64, 65), Delete (item 66): see each test's name.
+   - Edit everything (item 70): a double-click on a text in Edit edits its words where they are (Ctrl+Enter or a click away saves, Esc cancels);
+     a text box's own words; in View a double-click opens it as before; an element's details in one form (its ID to its record, its pole, its
+     size, New or Existing, its words), one Undo step.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -185,6 +189,51 @@ test('Delete (item 66): a closure placed here deleted (the Delete key), a survey
   const a0 = await S(fr, () => JSON.stringify(window.AskPage.state.A));
   await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UIenc.delItems({ pts: ['d7tp20'], cabs: [], notes: [] }, { now: true }); });
   assert.equal(await S(fr, () => JSON.stringify(window.AskPage.state.A)), a0, 'view only: nothing removed');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Edit everything (item 70): a text edited where it is (double-click in Edit), a text box, View opens as before; the details form, one Undo step', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const scr = async (xy) => { const p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy); return { x: fb.x + p.x, y: fb.y + p.y }; };
+  const dbl = async (key) => { const m = await midOf(fr, key); assert.ok(m, key + ' drawn'); const p = await scr(m); await page.mouse.dblclick(p.x, p.y); await wait(page, 350); };
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIstage.zoomAt(2.2, ...(() => { const b = window.UIstage.boxOf('lbl:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return [r.x, r.y]; })()); });
+  await wait(page, 200);
+  await dbl('lbl:d7tp20');
+  const box = await S(fr, () => { const t = document.querySelector('.intx textarea'); return t ? t.value : null; });
+  assert.ok(box && /CL-0720/.test(box), 'the box opens on its words: ' + box);
+  await fr.fill('.intx textarea', 'CL-0720\ndemo words'); await fr.press('.intx textarea', 'Control+Enter'); await wait(page, 350);
+  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20' && p.k === 'tx').map((p) => p.s), open: !!document.querySelector('.intx') }));
+  assert.deepEqual(said.e.text, ['CL-0720', 'DEMO WORDS']); assert.ok(said.drawn.includes('DEMO WORDS'), 'drawn as typed'); assert.equal(said.open, false);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7tp20'] || {}).text), undefined, 'Undo');
+  // Esc cancels
+  await dbl('lbl:d7tp20'); await fr.fill('.intx textarea', 'NOT KEPT'); await fr.press('.intx textarea', 'Escape'); await wait(page, 250);
+  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), (window.AskPage.state.E.sld['lbl:d7tp20'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
+  // a text box of yours: its words (A.texts), saved by a click away
+  await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
+  await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
+  await fr.fill('.intx textarea', 'demo note two'); await page.mouse.click(fb.x + 700, fb.y + 600); await wait(page, 400);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'a click away saves');
+  // View: a double-click opens what it belongs to (its page), no box
+  await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20', 220); }); await wait(page, 200); await dbl('lbl:d7tp20');
+  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
+  // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
+  await fr.click('#pbody [data-ed="det"]'); await wait(page, 250);
+  const form = await S(fr, () => { const o = document.getElementById('ovl'); return { title: o.querySelector('h2').textContent, id: document.getElementById('dfId').value, pole: document.getElementById('dfPole').value, size: document.getElementById('dfSize').value, st: document.getElementById('dfSt').value, w: !!document.getElementById('dfW') }; });
+  assert.deepEqual(form, { title: 'The closure · CL-0720', id: 'CL-0720', pole: 'TP-0720', size: '72', st: 'New', w: true });
+  const n0 = await S(fr, () => window.AskPage.state.undo.length);
+  await fr.fill('#dfId', 'cl-0799'); await fr.fill('#dfPole', 'tp-0720a'); await fr.selectOption('#dfSize', '144'); await fr.selectOption('#dfSt', 'Existing'); await fr.fill('#dfW', 'CL-0799\nON TP-0720A');
+  await fr.click('[data-df="save"]'); await wait(page, 900);
+  const after1 = await S(fr, () => { const s = window.AskPage.state; return { n: s.undo.length, st: s.A.st, rec: s.D.rec, name: window.UIcore.ptName('d7tp20'), size: window.UIenc.sizeOf('d7tp20'), ex: window.UIcore.ptSt('d7tp20'), w: s.E.sld['lbl:d7tp20'].text }; });
+  assert.equal(after1.n, n0 + 1, 'one Undo step');
+  assert.deepEqual([after1.name, after1.size, after1.ex, after1.st, after1.rec.d7tp20, after1.w], ['CL-0799', 144, 'existing', { d7tp20: 'Existing' }, { poleId: 'TP-0720A' }, ['CL-0799', 'ON TP-0720A']]);
+  assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0799', 'its ID on its record (setEnclosure)');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 900);
+  const back = await S(fr, () => { const s = window.AskPage.state; return [window.UIcore.ptName('d7tp20'), window.UIenc.sizeOf('d7tp20'), window.UIcore.ptSt('d7tp20'), s.A.st || {}, s.D.rec || {}, (s.E.sld['lbl:d7tp20'] || {}).text]; });
+  assert.deepEqual(back, ['CL-0720', 72, 'new', {}, {}, undefined], 'Undo: all of it');
+  assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0720', 'its record back');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -492,3 +492,11 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .delrow{margin:-2px 0 8px}
 [data-theme="dark"] .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}}
+/* (Beta 7.34, item 70) a drawing's words edited where they are (on the white sheet, in both looks); an element's details in one form */
+.intx{position:fixed;z-index:45;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--surface);color:var(--ink);border:2px solid var(--edit-on);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.intx textarea{width:100%;min-height:34px;resize:none;border:1px solid #c9ced6;border-radius:6px;padding:4px 6px;font-family:var(--sans);font-weight:700;line-height:1.25;background:#fff;color:#111;text-transform:uppercase;outline:none}
+.intx textarea:focus{border-color:var(--edit-on)}
+.intxb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.intxb small{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.xform .xf textarea{width:100%;box-sizing:border-box;font:600 14px var(--sans);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111;text-transform:uppercase;resize:vertical}
+[data-theme="dark"] .xform .xf textarea{background:var(--surface);color:var(--ink);border-color:var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .xform .xf textarea,:root:not([data-theme="light"]) .xform .xf input,:root:not([data-theme="light"]) .xform .xf select{background:var(--surface);color:var(--ink);border-color:var(--line)}}

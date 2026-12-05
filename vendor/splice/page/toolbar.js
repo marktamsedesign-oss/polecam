@@ -139,6 +139,8 @@
     window.UI.overlay('<div class="dlg" role="dialog" aria-label="Edit text"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Edit text</h2><p class="lead">' + esc(i.name) + ' · ' + esc(i.sub) + '. One line per line. What the splicing says (fibers, ports) still comes from the answers: change those in the panel; words written here print as written.</p><div class="field"><label for="txtA">Its words</label><textarea id="txtA" rows="' + Math.max(3, L.length + 1) + '">' + esc(L.join('\n')) + '</textarea></div><div class="btnrow">' + (e.text ? '<button type="button" class="btn" data-txt="auto">Automatic: the plan\'s words</button>' : '') + '<span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-txt="ok" data-k="' + esc(key) + '">Save</button></div></div>');
     setTimeout(function () { var t = $('txtA'); if (t) t.focus(); }, 30);
   }
+  /* (Beta 7.34, item 70) a part's words typed in place (page/edit.js): L the lines, null back to the plan's own */
+  function setWords(key, L) { if (L) setAll([key], 'words edited', function (o) { o.text = L; }); else setAll([key], 'words back to automatic', function (o) { delete o.text; }); }
   function txtAct(a, key) {
     key = key || ST.sel[0];
     if (a === 'auto') { setAll([key], 'words back to automatic', function (o) { delete o.text; }); window.UI.closeOverlay(); return; }
@@ -160,5 +162,5 @@
   }
   function render() { window.UI.render(); }
 
-  window.UItb = { infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
+  window.UItb = { setWords: setWords, linesOf: linesOf, infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
 })();

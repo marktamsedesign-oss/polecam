@@ -169,6 +169,8 @@
   var DBL_MS = 300, tapPrev = null, lastPT = 'mouse';
   function openKey(key) {
     if (!key) return; var r = C.routeOf(key); if (ST.sel.length !== 1 || ST.sel[0] !== key) { ST.sel = [key]; drawSel(); window.UI.renderInfo(); }
+    /* (Beta 7.34, item 70) in Edit a text's words open where they are (page/edit.js); in View it opens what it belongs to */
+    if (ST.mode === 'edit' && !ST.place && window.UIedit && window.UIedit.inText(key)) return;
     if (r === 'title') { window.UItb.openTitle(); return; }
     if (r) window.UI.openPanel(r, { from: 'tap', open: true }); else window.UI.toast(C.partInfo(key).name + ': nothing to open (select it in Edit to move it)');
   }

@@ -489,10 +489,13 @@
   function setSt(id, v) {
     v = /exist/i.test(v) ? 'Existing' : 'New'; if ((C.ptSt(id) === 'existing') === (v === 'Existing')) return;
     var rec = stRec(id), app = C.appRec(rec), say = nm(id) + ': ' + v.toLowerCase() + (app ? ' (kept with the splicing; its survey record is unchanged)' : '');
-    C.change(nm(id) + ' ' + v.toLowerCase(), function () {
-      if (app) { ST.A.st = Object.assign({}, ST.A.st); if (surveySt(rec) === v) delete ST.A.st[rec]; else ST.A.st[rec] = v; return; }
-      var c1 = cv(), by = {}; c1.recs = c1.recs.map(function (r) { r = JSON.parse(JSON.stringify(r)); by[r.id] = r; return r; }); if (by[rec]) C.PIPE.enc.setStOf(by[rec], v, by); ST.A.canvas = Object.assign({}, c1);
-    }, { say: say });
+    C.change(nm(id) + ' ' + v.toLowerCase(), function () { stMut(id, v); }, { say: say });
+  }
+  /* the change itself (inside a change: its details form makes it with the others, one Undo step) */
+  function stMut(id, v) {
+    v = /exist/i.test(v) ? 'Existing' : 'New'; var rec = stRec(id);
+    if (C.appRec(rec)) { ST.A.st = Object.assign({}, ST.A.st); if (surveySt(rec) === v) delete ST.A.st[rec]; else ST.A.st[rec] = v; return; }
+    var c1 = cv(), by = {}; c1.recs = c1.recs.map(function (r) { r = JSON.parse(JSON.stringify(r)); by[r.id] = r; return r; }); if (by[rec]) C.PIPE.enc.setStOf(by[rec], v, by); ST.A.canvas = Object.assign({}, c1);
   }
   /* a cable: New, Existing or the existing main (its pieces at a closure the main there, its fibers passing through) */
   function cabSt(fid) { var R = C.runOf(fid) || {}; return R.ex ? (R.main ? 'main' : 'ex') : 'new'; }
@@ -768,6 +771,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

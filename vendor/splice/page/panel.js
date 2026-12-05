@@ -90,8 +90,8 @@
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
-    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)));
-    if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)));
+    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)).replace('<div class="btnrow delrow">', '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4))));
+    if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)) + (window.UIenc.placed(at.slice(4), true) ? '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4), true) + '</div>' : ''));
     $('pbody').innerHTML = h;
     var dn = at.indexOf('fdu:') === 0 && C.ptType(at.slice(4)) === 'dnap';
     if (at.indexOf('enc:') === 0 || dn) bindSpl();
