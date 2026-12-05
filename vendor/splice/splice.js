@@ -15,6 +15,8 @@
    yet: NO CABLE YET (model.noLoose), [E33] a folded single line still too small split onto sheets (model.sldText, 1.5 mm by default;
    model.noSldSplit), and a bypass's FDU ID on each side (model.noBypIds), [E34] (Beta 7.34, item 60) a bypass's two FDUs on both drawings:
    each its FDU ID (and label), capacity, active and vacant ports, from point.odfs[i] { fdu, label, ports, active, status } (model.noBypInfo).
+   [E35] (Beta 7.35, item 59) joins found at a closure as they are (model.found [{ at, a: { k, f: [] }, b: { k, f: [] } }]): existing, in use,
+   no splice of this work; their fibers given to no leg, traced through (ports' far ends, ACTIVE → …), said AS FOUND (model.noFound).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -474,6 +476,18 @@
       g.forEach(c => { tk.forEach(f => { if (f <= c.size) c.taken.add(f); }); lt.forEach(t => c.liveTubes.add(t)); tb.forEach(id => c.tbcAt.add(id)); });
     });
 
+    /* [E35] (item 59) the joins found at a closure, as they are: their fibers in use on each piece and on along the same cable (through the
+       closures it passes), so no leg takes them; P.found, traced through like a splice, drawn as an existing join */
+    const foundM = new Map();
+    if (!m.noFound) (m.found || []).forEach(fd => {
+      const ca = cables.find(c => c.key === String(fd && fd.a && fd.a.k)), cb = cables.find(c => c.key === String(fd && fd.b && fd.b.k)); if (!ca || !cb || !byId.has(fd.at) || ca === cb) return;
+      const n = Math.min((fd.a.f || []).length, (fd.b.f || []).length), fa = (fd.a.f || []).slice(0, n).map(Number), fb = (fd.b.f || []).slice(0, n).map(Number);
+      if (!n || fa.some(f => !(f >= 1 && f <= ca.size)) || fb.some(f => !(f >= 1 && f <= cb.size))) return;
+      const on = (c0, fs) => { let X = fd.at, c = c0; for (let k = 0; k < 64 && c; k++) { fs.forEach(f => { if (f <= c.size) { c.taken.add(f); c.liveTubes.add(Math.ceil(f / c.fpt)); } }); const Y = c.from === X ? c.to : c.from, nx = (adj.get(Y) || []).map(e => e.c).find(c2 => c2 !== c && samePhys(c, c2)); X = Y; c = nx; } };
+      on(ca, fa); on(cb, fb);
+      if (!foundM.has(fd.at)) foundM.set(fd.at, []); foundM.get(fd.at).push({ a: { c: ca, f: fa }, b: { c: cb, f: fb }, li: -1, st: 'tested', id: 'found', found: true, leg: { li: -1, id: 'found', a: ca.from === fd.at ? ca.to : ca.from, b: cb.from === fd.at ? cb.to : cb.from, state: 'tested', spare: true } });
+    });
+
     /* the fibers: a hand-moved run (fix) first, where it is free; then every leg takes, on each cable, buffer first (the cable's fpt fibers per buffer):
        1. n <= fpt: the lowest run of n free fibers in a row inside ONE buffer; 2. n > fpt: the lowest run of n free fibers in a row from a buffer's first fiber;
        3. n <= fpt: n free fibers inside one buffer, not in a row (said in a warning); 4. last: the lowest n free fibers in a row across buffers
@@ -680,7 +694,7 @@
       if (leg.state === 'tbc' && leg.path) say(leg, 'its test status is to be confirmed: tested end to end now, or spliced only.');
     });
 
-    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, thru, ends, sites, fpt, futures, beyond, onward, spare, str: strM };
+    const P = { m, warn, rules, stage, pts, byId, label, cables, adj, paths, nodeSp, thru, ends, sites, fpt, futures, beyond, onward, spare, str: strM, found: foundM };
     /* [E12] (demo 6, the owner: "TBF is on the closure splicing details in replacement to the fiber shown") model.ctbf: [{ at: a closure or dummy
        NAP, key: a cable piece there, kind: 'active' | 'spare', n }]: the fibers a connection uses there not known yet: TBF printed in their place
        on that side (model.noCtbf: as before). The fibers are still given out (the splice count and the BOQ know how many, not which) */
@@ -726,7 +740,7 @@
   }
   /* the fibers a cable uses at a point: its side of the splices there, or its link ends */
   function fibersAt(P, id, c) {
-    const out = []; (P.nodeSp.get(id) || []).forEach(s => { if (s.a.c === c) out.push(...s.a.f); if (s.b.c === c) out.push(...s.b.f); });
+    const out = []; (P.nodeSp.get(id) || []).concat(fdAt(P, id)).forEach(s => { if (s.a.c === c) out.push(...s.a.f); if (s.b.c === c) out.push(...s.b.f); });
     (P.ends.get(id) || []).forEach(e => { if (e.c === c) out.push(...e.f); }); return out;
   }
   /* a cable's fibers at a closure, one group per direction (the leg's end beyond the closure) and per look */
@@ -738,6 +752,15 @@
     return out.sort((x, y) => Math.min.apply(null, x.f) - Math.min.apply(null, y.f));
   }
   /* pieces of one physical existing cable at a closure: the fibers not cut there pass straight through */
+  /* [E35] the joins found at a closure (P.found), and in words: AS FOUND F2→F3, F3→F5 (each piece's fiber; runs in a row as ranges) */
+  const fdAt = (P, id) => (P.found && P.found.get(id)) || [];
+  const foundTxt = (P, id) => {
+    const pr = []; fdAt(P, id).forEach(s => s.a.f.forEach((fa, i) => pr.push([fa, s.b.f[i]]))); if (!pr.length) return '';
+    pr.sort((x, y) => x[0] - y[0]); const g = [];
+    pr.forEach(q => { const l = g[g.length - 1]; if (l && q[0] === l[1] + 1 && q[1] === l[3] + 1) { l[1] = q[0]; l[3] = q[1]; } else g.push([q[0], q[0], q[1], q[1]]); });
+    const t = g.map(x => (x[0] === x[1] ? 'F' + x[0] : 'F' + x[0] + '-' + x[1]) + '→' + (x[2] === x[3] ? 'F' + x[2] : 'F' + x[2] + '-' + x[3]));
+    return 'AS FOUND ' + (t.length > 6 ? t.slice(0, 6).join(', ') + ' …' : t.join(', '));
+  };
   function passThrough(P, id) {
     const inc = (P.adj.get(id) || []).map(e => e.c), out = [], used = new Set();
     const ty = (P.byId.get(id) || {}).type; if (ty !== 'closure' && (P.m.dnapEnd || ty !== 'dnap')) return out;
@@ -781,7 +804,7 @@
     if (P._dest) return P._dest;
     const at = new Map(), byLeg = new Map();
     const endAt = (id, c, f) => { const s = P.sites.get(id); if (!s) return null; const e = s.ends.find(x => x.c === c && x.f.indexOf(f) >= 0); return e ? { e, port: e.ports[e.f.indexOf(f)] } : null; };
-    const step = (Y, c, f) => { for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [])) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) return { c: sp.b.c, f: sp.b.f[i] }; i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) return { c: sp.a.c, f: sp.a.f[i] }; } return null; };
+    const step = (Y, c, f) => { for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [], fdAt(P, Y))) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) return { c: sp.b.c, f: sp.b.f[i] }; i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) return { c: sp.a.c, f: sp.a.f[i] }; } return null; };
     const trace = (X, c, f) => { let tb = P.ctbf.has(X + '|' + c.key); for (let k = 0; k < 64; k++) { const Y = c.from === X ? c.to : c.from, nx = step(Y, c, f); if (P.ctbf.has(Y + '|' + c.key)) tb = true; if (nx) { if (P.ctbf.has(Y + '|' + nx.c.key)) tb = true; X = Y; c = nx.c; f = nx.f; continue; } const en = endAt(Y, c, f); return { id: Y, port: en ? en.port : null, tb }; } return null; };
     P.sites.forEach((s, id) => s.ends.forEach(e => e.f.forEach((f, i) => {
       const port = e.ports[i]; if (port == null) return; const far = trace(id, e.c, f); if (!far) return;
@@ -801,7 +824,7 @@
       const Y = c.from === X ? c.to : c.from, py = P.byId.get(Y); if (P.ctbf.has(Y + '|' + c.key)) tb = true;
       if (!py || /^off:/.test(Y)) return { id: Y, beyond: true, tb };
       let nx = null;
-      for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [])) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.b.c, f: sp.b.f[i] }; break; } i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.a.c, f: sp.a.f[i] }; break; } }
+      for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [], fdAt(P, Y))) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.b.c, f: sp.b.f[i] }; break; } i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.a.c, f: sp.a.f[i] }; break; } }
       if (!nx) { const pr = passThrough(P, Y).find(q => (q.A === c || q.B === c) && q.fibers.indexOf(f) >= 0); if (pr) nx = { c: pr.A === c ? pr.B : pr.A, f }; }
       if (nx) { X = Y; c = nx.c; f = nx.f; continue; }
       const s = P.sites.get(Y), t = s && s.term.find(x => x.c === c), i = t ? t.fibers.indexOf(f) : -1;
@@ -1060,6 +1083,7 @@
       if (nm && !/^C\d*$/.test(nm)) L.push(nm);
       if (mountTxt(P, p)) L.push(mountTxt(P, p)); /* [E25] */
       if (beyond(p.id)) L.push('NOT SPLICED'); else if (isNew) { L.push(spliceKind(P, p.id)); if (strTxt(P, p.id) && spliceKind(P, p.id) !== strTxt(P, p.id)) L.push(strTxt(P, p.id)); } /* [E16] */
+      if (foundTxt(P, p.id)) L.push(foundTxt(P, p.id)); /* [E35] */
       if (coord) L.push('Coordinates:', coord); else L.push({ s: 'Coordinates: "TBF"', o: { bold: true }, lay: 'FIBER_USED' });
       return L;
     };
@@ -1651,7 +1675,7 @@
       const nRest = c => RL.get(c).length;
       nodes.forEach(X => {
         if (isEnd(X) && typ(X) !== 'dnap') return;
-        (P.nodeSp.get(X) || []).concat(P.thru.get(X) || []).forEach(sp => sp.a.f.forEach((fa, i) => { const fb = sp.b.f[i]; addP(sp.a.c, 'f' + fa, X, sp.b.c, 'f' + fb); addP(sp.b.c, 'f' + fb, X, sp.a.c, 'f' + fa); }));
+        (P.nodeSp.get(X) || []).concat(P.thru.get(X) || [], fdAt(P, X)).forEach(sp => sp.a.f.forEach((fa, i) => { const fb = sp.b.f[i]; addP(sp.a.c, 'f' + fa, X, sp.b.c, 'f' + fb); addP(sp.b.c, 'f' + fb, X, sp.a.c, 'f' + fa); }));
         const seen = new Set();
         /* (the fibers passing uncut: the rest of each piece as one block, toward the other piece's rest, in its own order) */
         P.adj.get(X).forEach(e => { const pr = pass.get(K(X, e.c)); if (!pr || seen.has(pr)) return; seen.add(pr);
@@ -1856,7 +1880,7 @@
         }
         if (!isEnd(id)) {
           const rx = RX, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, lay, { lw: 0.35 }); G.u = null;
-          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true } }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
+          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true } }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5;
           labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 2 + dd + 2 * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });

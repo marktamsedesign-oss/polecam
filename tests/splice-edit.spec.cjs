@@ -289,3 +289,56 @@ test('the bypass (item 60): placed, its form asks both FDUs (FDU ID required); d
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('joined as found (item 59): a fiber in use tapped, then the fiber it is joined to: existing joins crossing, no splice counted, said AS FOUND; Straight again (a join, the whole cable); Undo; a leg on it warned; view only', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  // answered (made up): the small cell to PINEWOOD, 2 fibers; the live ports at the two homings: F1-12 in use along the existing main
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { Object.assign(St.A, { start: 'd7pp20', started: true, to: ['d7site01'], toDone: true, count: 2, countDone: true, tubes: { d7f1: [1, 3] } }); St.A.live = Object.assign({}, St.A.live, { d7site01: '1-12,25-30', d7site02: '1-8' }); }); });
+  await S(fr, () => { window.UI.setView('sld'); window.UI.openPanel('enc:d7tp12'); }); await wait(page, 400);
+  const [L, R] = await S(fr, () => [window.AskPage.state.cx.A, window.AskPage.state.cx.B]);
+  assert.deepEqual([L, R].slice().sort(), ['d7f1~d7site01~d7tp12', 'd7f1~d7tp12~d7tp20'], 'the main\'s two ends open');
+  // the Blue buffer (F1-12, all in use) opened on both sides
+  await S(fr, (ks) => { const St = window.AskPage.state; ks.forEach((k) => { St.splOpen['d7tp12|' + k] = { 1: 1, 2: 1 }; }); window.UIpanel.renderPanel(); }, [L, R]); await wait(page, 250);
+  const dot = (k, f) => `#splSvg [data-cx="dot"][data-k="${k}"][data-f="${f}"] circle`;
+  const tapDot = async (k, f) => { await fr.click(dot(k, f), { force: true }); await wait(page, 300); };
+  const n0 = await S(fr, () => window.AskPage.state.undo.length);
+  await tapDot(L, 2); assert.match(await S(fr, () => document.getElementById('toast').textContent), /in use: tap the fiber it is joined to/);
+  await tapDot(R, 3); await tapDot(L, 3); await tapDot(R, 5); await tapDot(L, 4); await tapDot(R, 9);
+  const asf = await S(fr, () => (window.AskPage.state.A.asf || {}).d7tp12.map((j) => [j.a.f, j.b.f]));
+  assert.deepEqual(asf, [[2, 3], [3, 5], [4, 9]]); assert.equal(await S(fr, () => window.AskPage.state.undo.length), n0 + 3, 'a step each');
+  assert.equal(await S(fr, () => document.querySelectorAll('#splSvg .jfound').length), 3, 'three lines, crossing');
+  assert.match(await S(fr, () => document.getElementById('cxCount').textContent), /^0 of /, 'no splice of this work');
+  assert.match(await S(fr, () => document.getElementById('foundBtn').innerText), /Joined as found[^]*3 joins/);
+  await jsClick(fr, '#foundBtn'); await wait(page, 250);
+  assert.match(await S(fr, () => document.querySelector('#pbody .srow.fnd').innerText), /F2→F3, F3→F5, F4→F9/);
+  assert.match(await S(fr, (k) => document.querySelector(`#splSvg [data-cx="dot"][data-k="${k}"][data-f="2"]`).textContent, R), /F2 OR · cut, free/, 'right F2: cut there now');
+  assert.match(await S(fr, () => window.UIcore.out('sld').prims.filter((p) => p.k === 'tx').map((p) => p.s).join(' | ')), /AS FOUND F2→F3, F3→F5, F4→F9/);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.ctx.J.conf.filter((q) => q.at === 'd7tp12').length), 0);
+  // Undo, Redo
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.equal(await S(fr, () => window.AskPage.state.A.asf.d7tp12.length), 2);
+  await S(fr, () => window.UIcore.redo()); await wait(page, 300);
+  assert.equal(await S(fr, () => window.AskPage.state.A.asf.d7tp12.length), 3);
+  // a join tapped: Straight again
+  await fr.click('#splSvg .jfound .jfu', { force: true }); await wait(page, 300);
+  assert.match(await S(fr, () => document.querySelector('.selbar.fnd').innerText), /Joined as found/);
+  await fr.click('.selbar.fnd [data-cx="fstr"]'); await wait(page, 300);
+  assert.equal(await S(fr, () => window.AskPage.state.A.asf.d7tp12.length), 2);
+  // a join found on a fiber this work's connection uses: warned; the connection moves to free fibers
+  const c0 = await S(fr, (k) => window.AskPage.state.ctx.J.conns[0].pieces.find((p) => p.k === k).list, R);
+  assert.deepEqual(c0, [13, 14]);
+  await tapDot(L, 6); await tapDot(R, 13);
+  assert.match(await S(fr, () => document.getElementById('toast').textContent), /Careful: F13 of .+ \(Connection 1\)/);
+  assert.ok(!(await S(fr, (k) => window.AskPage.state.ctx.J.conns[0].pieces.find((p) => p.k === k).list, R)).includes(13), 'moved off F13');
+  // Straight again: the whole cable
+  await jsClick(fr, '#pbody [data-cx="fall"]'); await wait(page, 300);
+  assert.equal(await S(fr, () => (window.AskPage.state.A.asf || {}).d7tp12), undefined);
+  // view only: nothing changes
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  const a0 = await S(fr, () => JSON.stringify(window.AskPage.state.A));
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
+  await tapDot(L, 7); await tapDot(R, 8);
+  assert.equal(await S(fr, () => JSON.stringify(window.AskPage.state.A)), a0, 'view only');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

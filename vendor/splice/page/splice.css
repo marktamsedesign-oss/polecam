@@ -510,3 +510,8 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .xform .xf2{display:flex;gap:10px}.xform .xf2 .xf{flex:1;min-width:0}
 [data-theme="dark"] .stb.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .stb.nw{background:#3a1619;color:#ff8f8f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stb.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .stb.nw{background:#3a1619;color:#ff8f8f}}
+/* (Beta 7.35, item 59) joins found as they are: existing, in use, solid; Straight again */
+#splSvg .join.fnd{stroke:var(--ink);stroke-opacity:.72}#splSvg .jfound{cursor:pointer}#splSvg .jfu{fill:none;stroke:transparent;stroke-width:9}
+#splSvg .jfound.on .join{stroke-width:3;filter:drop-shadow(0 0 2px #ffd43b)}
+.spllg .ln.fdj{border-top:2px solid var(--ink);opacity:.72}
+.selbar.fnd{border-left:3px solid var(--muted)}.srow.fnd .legdot{background:var(--lc)}

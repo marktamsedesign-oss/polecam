@@ -232,7 +232,7 @@
           if (A.xcab) A.xcab = A.xcab.filter(function (x) { return fids.indexOf(x.id) < 0 && !gone[x.at]; });
           A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (at) { if (gone[at]) { delete A.spl[at]; return; } var s0 = A.spl[at]; A.spl[at] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); });
           ['cid', 'cleg', 'tubes', 'tbf', 'cst'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); fids.forEach(function (f) { delete A[k][f]; }); } });
-          ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size', 'blive', 'odfx'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
+          ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size', 'blive', 'odfx', 'asf'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
           ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; }); });
           A.canvas = c1;
         }

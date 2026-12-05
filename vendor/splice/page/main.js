@@ -254,7 +254,7 @@
     var at = ST.panel && ST.panel.at || '', row = tg && tg.closest && tg.closest('.srow');
     if (row && row.querySelector('[data-cx="disc"]')) { row.querySelector('[data-cx="disc"]').click(); return true; }
     if (!(ST.lastIn === 'stage' && ST.sel.length) && window.UIbyp && window.UIbyp.delKey && window.UIbyp.delKey()) return true;
-    if (/^(enc|fdu):/.test(at) && ST.cx && ST.cx.id === at.slice(4) && ST.cx.sel && !(ST.lastIn === 'stage' && ST.sel.length)) { var d = document.querySelector('.selbar [data-cx="disc"]'); if (d) { d.click(); return true; } }
+    if (/^(enc|fdu):/.test(at) && ST.cx && ST.cx.id === at.slice(4) && ST.cx.sel && !(ST.lastIn === 'stage' && ST.sel.length)) { var d = document.querySelector('.selbar [data-cx="disc"], .selbar [data-cx="fstr"]'); if (d) { d.click(); return true; } }
     if (ST.sel.length) {
       var spl = ST.sel.filter(function (k) { return /^spl:/.test(k); }), notes = ST.sel.filter(function (k) { return /^note:/.test(k); }), cabs = [];
       ST.sel.forEach(function (k) { var p = C.partInfo(k); if (p.cab && (p.kind === 'cab' || p.kind === 'clbl' || p.kind === 'len')) { var c = C.cabOf(p.cab); if (c && cabs.indexOf(c.fid) < 0) cabs.push(c.fid); } });

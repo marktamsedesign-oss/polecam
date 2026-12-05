@@ -117,14 +117,31 @@
       out.over = over; return out;
     }
   
+    /* ---------- (Beta 7.35, item 59, the owner: "allow to re arrange fiber splicing on the in use or active fibers ... to correct record vs
+       actual for some fibers are not spliced straight or inorder but sometimes it crosses") the joins found at a closure, as they are: A.asf
+       { closure: [{ a: { k, f }, b: { k, f } }] }, between two existing cable ends there. Existing joins: no splice of this work (not in its
+       count nor the BOQ), each fiber end in one at most (the first kept) ---------- */
+    function foundOf(B, A, id) {
+      var L = (A.asf && A.asf[id]) || [], net = netOf(B), ends = (net.at.get(id) || []).map(function (p) { return p.key; }), seen = {}, out = [];
+      var ok = function (e) { var p = e && net.byK.get(e.k); return !!p && p.status === 'existing' && ends.indexOf(e.k) >= 0 && +e.f >= 1 && +e.f <= p.size; };
+      (Array.isArray(L) ? L : []).forEach(function (j) {
+        if (!j || !ok(j.a) || !ok(j.b) || j.a.k === j.b.k) return; var a = { k: j.a.k, f: +j.a.f }, b = { k: j.b.k, f: +j.b.f }, ka = ekey(a.k, a.f), kb = ekey(b.k, b.f);
+        if (seen[ka] || seen[kb]) return; seen[ka] = seen[kb] = 1; out.push({ a: a, b: b });
+      });
+      return out;
+    }
     /* ---------- each closure now: the user's joins (A.spl) where it was changed, else the app's choice ---------- */
     function closOf(B, A, auto, id, term, strS) {
       var M = mainOf(B, id), ends = (netOf(B).at.get(id) || []).map(function (p) { return p.key; }), user = A.spl && A.spl[id], src = user || auto.get(id) || { joins: [], cut: [] };
       var byK = netOf(B).byK, okE = function (e) { var p = e && byK.get(e.k); return !!p && ends.indexOf(e.k) >= 0 && e.f >= 1 && e.f <= p.size; };
-      var joins = [], idx = new Map(), bad = [];
+      var joins = [], idx = new Map(), bad = [], found = [], hit = [], fcut = new Set();
+      /* (item 59) the joins found here first: a splice of this work on one of their fibers is left out, and said (hit) */
+      foundOf(B, A, id).forEach(function (j) { var o = { at: id, a: j.a, b: j.b, st: 'tested', found: true, auto: false }; o.id = id + ':' + ekey(o.a.k, o.a.f) + '~' + ekey(o.b.k, o.b.f);
+        idx.set(ekey(o.a.k, o.a.f), o); idx.set(ekey(o.b.k, o.b.f), o); found.push(o); if (M && M.ends.length === 2) [o.a, o.b].forEach(function (e) { if (M.ends.indexOf(e.k) >= 0) fcut.add(e.f); }); });
       (src.joins || []).forEach(function (j) {
         if (!okE(j.a) || !okE(j.b)) return; var o = { at: id, a: { k: j.a.k, f: +j.a.f }, b: { k: j.b.k, f: +j.b.f }, st: ST8.indexOf(j.st) >= 0 ? j.st : 'planned', auto: !!j.auto };
         o.id = id + ':' + ekey(o.a.k, o.a.f) + '~' + ekey(o.b.k, o.b.f);
+        var fh = [o.a, o.b].map(function (e) { var q = idx.get(ekey(e.k, e.f)); return q && q.found ? { e: e, j: q } : null; }).filter(Boolean); if (fh.length) { hit.push({ j: o, on: fh }); return; }
         [o.a, o.b].forEach(function (e) { var k2 = ekey(e.k, e.f); if (idx.has(k2)) bad.push({ e: e, j1: idx.get(k2), j2: o }); else idx.set(k2, o); });
         joins.push(o);
       });
@@ -132,6 +149,7 @@
       /* (a dummy NAP: the main's fibers its connections end on are cut there, on its ports) */
       var tm = term && term.get(id), tcut = new Set(); if (tm && M) M.ends.forEach(function (k) { (tm.get(k) || []).forEach(function (f) { cut.add(f); tcut.add(f); }); });
       var cutBase = new Set(cut), str = strS && strS.on && M && M.ends.length === 2 ? strS : null, strF = [];
+      fcut.forEach(function (f) { cut.add(f); }); /* (item 59: the main's fibers a join found here takes are cut here; kept out of A.spl's cut) */
       /* (demo 5) the main straight spliced here: cut, and each fiber free on both sides spliced to the same fiber, in order (the fibers the user
          took out of it, nostr, left cut); its splices count as any other, the leg name stays (one RUN: one leg) */
       if (str) {
@@ -144,7 +162,7 @@
       }
       var express = M && M.ends.length === 2 ? SP.parseRanges('1-' + M.size).filter(function (f) { return !cut.has(f); }) : [];
       return { id: id, main: M, ends: ends, user: !!user, joins: joins, idx: idx, cut: cut, cutBase: cutBase, express: express, twice: bad, dnap: kindOf(B, id) === 'dnap', term: tm || new Map(),
-        str: str, strS: strS || null, strF: strF, nostr: ((user && user.nostr) || []).map(Number) };
+        str: str, strS: strS || null, strF: strF, nostr: ((user && user.nostr) || []).map(Number), found: found, fcut: fcut, hit: hit };
     }
   
     /* ---------- tracing: a fiber from a point, through each closure (its join, else the main's express), to an FDU or a stop ---------- */
@@ -187,7 +205,7 @@
             if (S0 && (S0.idx.get(ekey(p.key, f)) || (S0.main && S0.main.ends.length === 2 && S0.main.ends.indexOf(p.key) >= 0 && !S0.cut.has(f)))) continue;
             var t = tr(p.key, f, s0); t.start = s0;
             /* (demo 5) a fiber carried only by straight splices of the main is a spare fiber, not a connection (nor one that stops) */
-            var own = t.joins.some(function (x) { return !x.j.str; });
+            var own = t.joins.some(function (x) { return !x.j.str && !x.j.found; }); /* (item 59: nor joins found as they are: live fibers, not this work's) */
             if (t.ok && t.end !== s0 && (own || baseUse.has(ekey(p.key, f)))) { var pk = t.steps.map(function (x) { return ekey(x.k, x.f); }).sort().join(','); if (seenPath.has(pk)) continue; seenPath.add(pk); raw.push(t); }
             else if (!t.ok && own) stops.push(t);
           }
@@ -226,6 +244,9 @@
            (to the same fiber number) stays active: no conflict, no warning; it counts as a splice */
         S.joins.forEach(function (j) { if (j.str || j.a.f === j.b.f) return; [j.a, j.b].forEach(function (e) { if (live(e.k).has(e.f)) conf.push({ kind: 'live', at: S.id, text: 'F' + e.f + ' is in use (live) but spliced here', e: e }); }); });
       });
+      /* (item 59) a splice of this work on a fiber a join found here takes (left out), a connection through a join found here (fibers in use) */
+      closures.forEach(function (S) { S.hit.forEach(function (x) { x.on.forEach(function (q) { var o = q.j.a.k === q.e.k && q.j.a.f === q.e.f ? q.j.b : q.j.a; conf.push({ kind: 'found', at: S.id, e: q.e, text: 'F' + q.e.f + ' is joined as found to F' + o.f + ' (in use): a splice of this work on it is left out' }); }); }); });
+      conns.forEach(function (c) { c.joins.filter(function (j) { return j.found; }).forEach(function (j) { conf.push({ kind: 'found', at: j.at, c: c, text: 'a new connection runs on fibers joined as found (in use): F' + j.a.f + ' ⇄ F' + j.b.f }); }); });
       var stopG = {}; stops.forEach(function (t) { var g = t.start + '>' + t.stop + '>' + t.steps[0].k; (stopG[g] = stopG[g] || []).push(t); });
       Object.keys(stopG).forEach(function (g) { var T = stopG[g]; conf.push({ kind: 'stop', at: T[0].stop, start: T[0].start, fibers: T.map(function (t) { return t.steps[0].f; }), text: 'reaches no homing: it stops at the closure', last: T.map(function (t) { return t.steps[t.steps.length - 1]; }) }); });
       var portUse = {}; conns.forEach(function (c) { var p = c.pieces[c.pieces.length - 1]; p.list.forEach(function (f) { var k2 = c.end + '|' + f; if (portUse[k2]) conf.push({ kind: 'port', at: c.end, text: 'port ' + f + ' used twice', c: c }); portUse[k2] = c; }); });
@@ -269,6 +290,7 @@
     function whyNot(ctx, S, k, f) {
       var ci = ctx.infoBy[k], j = S.idx.get(ekey(k, f));
       if (j) { var o = j.a.k === k && j.a.f === f ? j.b : j.a; return { why: 'joined', j: j, o: o }; }
+      if (S.fcut && S.fcut.has(f) && S.main && S.main.ends.indexOf(k) >= 0) return null; /* (item 59: cut by a join found here: no longer passing, free) */
       if (ci && (ci.live.indexOf(f) >= 0 || (ci.liveAtFdu || []).indexOf(f) >= 0)) return { why: 'live' };
       return null;
     }
@@ -306,7 +328,13 @@
       return out;
     }
   
-    return { strKm: strKm, km: km, DNAP_MAX: DNAP_MAX, splicer: splicer, names: names, derive: derive, checkPlan: checkPlan, touch: touch, whyNot: whyNot, mainOf: mainOf, netOf: netOf, kindOf: kindOf, farOf: farOf, ekey: ekey, ST8: ST8, RANK: RANK, tracer: tracer };
+    /** (item 59) every join found, for the engine: model.found [{ at, a: { k, f: [] }, b: { k, f: [] } }] (one per closure and pair of ends) */
+    function foundModel(B, A) {
+      var out = []; Object.keys(A.asf || {}).forEach(function (id) { var g = {}; foundOf(B, A, id).forEach(function (j) { var a = j.a, b = j.b; if (a.k > b.k) { var t = a; a = b; b = t; } var k = a.k + '|' + b.k;
+        var o = g[k] = g[k] || { at: id, a: { k: a.k, f: [] }, b: { k: b.k, f: [] } }; o.a.f.push(a.f); o.b.f.push(b.f); }); Object.keys(g).forEach(function (k) { out.push(g[k]); }); });
+      return out;
+    }
+    return { foundOf: foundOf, foundModel: foundModel, strKm: strKm, km: km, DNAP_MAX: DNAP_MAX, splicer: splicer, names: names, derive: derive, checkPlan: checkPlan, touch: touch, whyNot: whyNot, mainOf: mainOf, netOf: netOf, kindOf: kindOf, farOf: farOf, ekey: ekey, ST8: ST8, RANK: RANK, tracer: tracer };
   })();
   root.UIjoinCore = JC;
 
@@ -541,7 +569,9 @@
     var B = base.B, ids = cidMaps(P.runs, A), NM = JC.names(P.runs, ids, function (id) { var p = B.ptBy[id]; return !!p && p.type === 'closure'; });
     base.model.cables.forEach(function (c) { c.name = NM[c.fid] || ''; });
     patchTbf(A, base);
-    if (patchUsed(A, base)) { base.plan = SP.assign(base.model); base.infoBy = {}; (base.plan.cableInfo || []).forEach(function (c) { base.infoBy[c.key] = c; }); }
+    /* (item 59) the joins found at closures: their fibers in use, so the engine gives them to no leg (model.found) */
+    var fnd = JC.foundModel(B, A); if (fnd.length) base.model.found = fnd;
+    if (patchUsed(A, base) || fnd.length) { base.plan = SP.assign(base.model); base.infoBy = {}; (base.plan.cableInfo || []).forEach(function (c) { base.infoBy[c.key] = c; }); }
     /* the joins at each closure are the data: connections traced through them, drawn by the engine (its links locked to the joined fibers) */
     var J = JC.derive(base, A, set);
     J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff) J.model.noLanes = true; J.model.texts = (A.texts || []).slice();

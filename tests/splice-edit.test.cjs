@@ -9,6 +9,9 @@
    - A bypass's two FDUs (item 60): each its FDU ID (as typed), label, size, status and active ports (A.blive by its ODF record) on the model and
      on both drawings (CAPACITY · ACTIVE · VACANT); kept with the splicing (A.odfx) where the record is not written; one placed with no cable yet
      is drawn as a bypass (not an ODF).
+   - Joined as found (item 59): live fibers of the existing main re-spliced crossing at an existing closure (A.asf): existing joins, not this
+     work's (no splice in its count nor the BOQ), their fibers cut there and given to no leg, said AS FOUND on both drawings; a splice of this
+     work on one of their fibers is left out and said; a leg on a fiber they take moves to free fibers; older work (no A.asf) as before.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -104,4 +107,35 @@ test('a bypass\'s two FDUs: FDU ID, label, capacity, active and vacant on the mo
   assert.deepEqual([lp.type, lp.bypass, lp.loose], ['closure', true, true]);
   const pr = S.build(r3.model, ['sld']).sheets[0].prims.filter((p) => p.part === 'sym:cb1' || (p.ref || '') === 'pt:cb1');
   assert.ok(pr.length && !pr.some((p) => p.lay === 'NOTE'), 'the bypass symbol (no ODF port grid)');
+});
+
+test('joined as found: live fibers re-spliced crossing at an existing closure (A.asf), existing joins, no BOQ splice, traced, said AS FOUND; a leg moves off them; a splice of this work on one is left out and said', () => {
+  const S = globalThis.Splice, txt = (m, kinds) => S.build(m, kinds).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s))).join(' | ');
+  const r0 = run({}), C0 = r0.ctx.J.C('d7tp12'), [L, R] = C0.main.ends;
+  assert.ok(C0.express.includes(2) && C0.express.includes(9) && r0.ctx.baseInfo[L].live.includes(4), 'before: F1-12 live, passing through uncut');
+  // the owner's example: F1-F4 on the left to F1, F3, F5, F9 on the right (F1 stays straight: no join needed)
+  const asf = { d7tp12: [{ a: { k: L, f: 2 }, b: { k: R, f: 3 } }, { a: { k: L, f: 3 }, b: { k: R, f: 5 } }, { a: { k: L, f: 4 }, b: { k: R, f: 9 } }] };
+  const r1 = run({ asf }), C1 = r1.ctx.J.C('d7tp12');
+  assert.equal(C1.found.length, 3); assert.equal(C1.joins.length, 0, 'not splices of this work');
+  assert.deepEqual([...C1.cut].sort((a, b) => a - b), [2, 3, 4, 5, 9], 'their fibers cut there'); assert.ok(C1.express.includes(1) && !C1.express.includes(5));
+  assert.equal(C1.idx.get(L + '|3').b.f, 5, 'traced through: left F3 goes on as right F5');
+  assert.deepEqual(r1.boq, r0.boq, 'the BOQ unchanged'); assert.equal(PIPE.enc.count({ A: r1.A, ctx: r1.ctx }, 'd7tp12'), 0, 'the closure\'s splice count unchanged');
+  assert.deepEqual(r1.model.found, [{ at: 'd7tp12', a: { k: L, f: [2, 3, 4] }, b: { k: R, f: [3, 5, 9] } }]);
+  assert.ok(r1.ctx.baseInfo[R].liveAtFdu.length === 0 && r1.ctx.baseInfo[R].live.includes(9), 'right F9 in use');
+  const t = txt(r1.model, ['sld', 'detailed']); assert.equal((t.match(/AS FOUND F2→F3, F3→F5, F4→F9/g) || []).length, 2, 'said on both drawings');
+  assert.doesNotMatch(txt(Object.assign({}, r1.model, { noFound: true }), ['sld']), /AS FOUND/, 'model.noFound: as before');
+  assert.doesNotMatch(txt(r0.model, ['sld', 'detailed']), /AS FOUND/, 'older work: nothing new');
+  assert.deepEqual(r1.ctx.J.conf, [], 'no conflict');
+  // a join found on a fiber a leg uses: the leg moves to free fibers (the app's choice follows); a splice of this work kept by the user: left out, said
+  const c0 = r0.ctx.J.conns[0], onR = c0.pieces.find((p) => p.k === R).list; assert.deepEqual(onR, [13, 14]);
+  const r2 = run({ asf: { d7tp12: [{ a: { k: L, f: 5 }, b: { k: R, f: 13 } }] } }), c2 = r2.ctx.J.conns[0];
+  assert.ok(!c2.pieces.find((p) => p.k === R).list.includes(13), 'the connection moved off F13'); assert.equal(r2.ctx.J.conf.filter((q) => q.kind === 'found').length, 0);
+  const R20 = r0.ctx.J.C('d7tp20'), j0 = R20.joins.find((j) => j.a.f === 13 || j.b.f === 13), e13 = j0.a.f === 13 ? j0.a : j0.b, far = R20.main.ends.find((k) => k !== e13.k);
+  const spl = { d7tp20: { joins: R20.joins.map((j) => ({ a: j.a, b: j.b, st: 'planned' })), cut: [...R20.cutBase] } };
+  const r3 = run({ spl, asf: { d7tp20: [{ a: { k: e13.k, f: 13 }, b: { k: far, f: 20 } }] } }), C3 = r3.ctx.J.C('d7tp20');
+  assert.equal(C3.hit.length, 1, 'the user\'s splice on F13 left out'); assert.equal(C3.joins.length, R20.joins.length - 1);
+  assert.ok(r3.ctx.J.conf.some((q) => q.kind === 'found' && /F13 is joined as found to F20/.test(q.text)), 'and said');
+  // a join between a new cable and an existing one is not one found (ignored); the same fiber end twice: the first kept
+  const r4 = run({ asf: { d7tp20: [{ a: { k: e13.k, f: 30 }, b: { k: R20.ends.find((k) => /d7f2/.test(k)), f: 3 } }], d7tp12: [{ a: { k: L, f: 2 }, b: { k: R, f: 3 } }, { a: { k: L, f: 2 }, b: { k: R, f: 7 } }] } });
+  assert.equal(r4.ctx.J.C('d7tp20').found.length, 0); assert.equal(r4.ctx.J.C('d7tp12').found.length, 1);
 });
