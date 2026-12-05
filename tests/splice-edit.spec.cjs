@@ -13,6 +13,7 @@
    - Model space (item 78): see its test's name.
    - Labels never overlap (item 79): see its test's name.
    - Model space canvas and the grid of sheets (items 85, 83): see its test's name.
+   - A port picked on the detailed drawing (item 82): see its test's name.
    - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
      bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
      the list of changes says it; view only changes nothing.
@@ -752,7 +753,7 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
   const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts }; });
   assert.equal(p.say, 'F4-20 end at PINEWOOD EXCHANGE P4-20 (live) and at RIVERSIDE EXCHANGE P4-20 (live)');
-  assert.ok(p.parts.includes('cab:0@FIBER_ACTIVE') && p.parts.includes('port:d7site01:4'), 'the in-use bundle and the port line: ' + p.parts);
+  assert.ok(p.parts.includes('lane:0:4') && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -910,6 +911,26 @@ test('show on the Drawing (item 80): centred and ringed on the pole where the Dr
   await page.keyboard.press('Escape');
   let back = null; for (let i = 0; i < 80 && !back; i++) { await wait(page, 250); const f2 = page.frames().find((x) => /splice\.html/.test(x.url())); if (f2 && await f2.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false)) back = f2; }
   assert.ok(back, 'Esc: back to splicing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a port picked on the detailed drawing (item 82): only its own fibers\' lane lit (not the other spare lanes of its cable), the moving dash one line end to end through the closures', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-12,16-20' }); }); }); await wait(page, 300);
+  await S(fr, () => window.UI.setView('det')); await wait(page, 300);
+  const r = await S(fr, () => {
+    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
+    const P = window.UIenc.pathOf('port:d7site01:13', 'det'); ST.path = Object.assign({ view: 'det' }, P); window.UIstage.drawSel();
+    const n = {}; P.parts.forEach((k) => { const m = /^lane:(\d+):(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
+    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
+    return { lanes, lit, fibers: Object.keys(n).map(Number), say: P.say, flow: document.querySelectorAll('#selL g.flow.path polyline').length };
+  });
+  assert.deepEqual(r.lanes.sort((a, b) => a - b), [3, 52], 'two spare lanes on the cable: F13-15 and F21-72');
+  assert.deepEqual(r.fibers, [13, 14, 15]); assert.deepEqual(r.lit, [3], 'only the F13-15 lane lit');
+  assert.match(r.say, /^F13-15 end at PINEWOOD EXCHANGE P13-15/);
+  assert.equal(r.flow, 1, 'the moving dash: one line, through both closures, port to port');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

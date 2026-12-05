@@ -103,8 +103,10 @@
     return out;
   }
   function flowG(parts, color, attr, cls) {
-    var set = {}, ps = []; parts.forEach(function (k2) { set[k2] = 1; });
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && (set[p.part] || set[p.part + '@' + p.lay]) && p.pts && p.pts.length > 1) ps.push(p.pts); }); /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part) */
+    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:([^:]+):(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
+    /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:0:13', the lane of the rest that carries F13 and its passes) */
+    var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay])) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or

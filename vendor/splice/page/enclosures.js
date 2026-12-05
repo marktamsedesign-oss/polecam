@@ -813,12 +813,13 @@
      splices and passes it goes through, its port's line at a site; on the single line its cables (the two ends: a halo, endsOf) */
   function traceParts(T, view) {
     var rev = {}, out = {}, prim = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; });
-    C.out(view).prims.forEach(function (q) { if (q.part) (prim[q.part] = prim[q.part] || {})[q.lay] = 1; });
+    var lanes = {}; C.out(view).prims.forEach(function (q) { if (q.part) (prim[q.part] = prim[q.part] || {})[q.lay] = 1; if (q.lnf && q.lnc) q.lnc.forEach(function (n2) { var L = lanes[n2] = lanes[n2] || {}; q.lnf.forEach(function (f2) { L[f2] = 1; }); }); });
     var add = function (q) { out[q] = 1; }, info = ctx().baseInfo || {};
     T.steps.forEach(function (s0, i) {
       if (view !== 'det') { add('cab:' + s0.k); return; }
       var n = rev[s0.k]; if (n == null) return; var ci = info[s0.k], lv = !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(s0.f) >= 0, lay = lv ? 'FIBER_ACTIVE' : 'FIBER_SPARE';
-      if (prim['fib:' + n + ':' + s0.f]) add('fib:' + n + ':' + s0.f); else if (prim['cab:' + n] && prim['cab:' + n][lay]) add('cab:' + n + '@' + lay); else if (prim['cab:' + n]) add('cab:' + n);
+      /* (stage 30, item 82: "i only click the P13 but 2 fiber lit up") the lane of the rest that carries this fiber, with its passes ([E45]) */
+      if (prim['fib:' + n + ':' + s0.f]) add('fib:' + n + ':' + s0.f); else if (lanes[n] && lanes[n][s0.f]) add('lane:' + n + ':' + s0.f); else if (prim['cab:' + n] && prim['cab:' + n][lay]) add('cab:' + n + '@' + lay); else if (prim['cab:' + n]) add('cab:' + n);
       [s0.from, s0.to].forEach(function (at) { if (prim['spl:' + at + ':' + n + ':' + s0.f]) add('spl:' + at + ':' + n + ':' + s0.f); });
       if (!i || i === T.steps.length - 1) T.ends.forEach(function (e) {
         if (e.kind !== 'site' || e.k !== s0.k) return; var hit = null;
