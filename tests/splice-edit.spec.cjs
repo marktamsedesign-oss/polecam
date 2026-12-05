@@ -895,3 +895,17 @@ test('labels never overlap (item 79): a closure moved beside a vertical existing
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('show on the Drawing (item 80): centred and ringed on the pole where the Drawing draws it (not the closure drawn beside it); Esc on the Drawing goes back to splicing', async () => {
+  const { ctx, page, errors } = await openPage(); let fr = page.frames().find((f) => /splice\.html/.test(f.url()));
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => window.UI.showOnDrawing('d7tp12')); await wait(page, 1200);
+  const f = await page.evaluate(() => { const x = window.__polecam.drwFound(); return { f: x, v: x && { cx: x.cx, cy: x.cy } }; });
+  assert.equal(f.f.id, 'd7tp12'); assert.equal(f.f.sel, 'd7tp12');
+  assert.ok(Math.abs(f.v.cx - f.f.at[0]) < 0.01 && Math.abs(f.v.cy - f.f.at[1]) < 0.01, 'centred where it is drawn');
+  await page.keyboard.press('Escape');
+  let back = null; for (let i = 0; i < 80 && !back; i++) { await wait(page, 250); const f2 = page.frames().find((x) => /splice\.html/.test(x.url())); if (f2 && await f2.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false)) back = f2; }
+  assert.ok(back, 'Esc: back to splicing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
