@@ -458,7 +458,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const pick = (sel) => S(fr, (q) => document.querySelector(q).click(), sel);
   // an element: its menu, it selected; Make existing (one step; Undo)
   await rclick(await mid('sym:d7tp20'));
-  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Make existing', 'Remove', 'Show on the map']);
+  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Remove', 'Show on the map']); // ((item 68) Photos)
   assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7tp20']);
   await pick('#ctxm [data-cm="st"]'); await wait(page, 300);
   assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'existing'); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false, 'closed');
@@ -483,7 +483,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const od = await mid('sym:cs1'); assert.ok(Math.hypot(od[0] - at[0], od[1] - at[1]) < 1.5, 'placed where right-clicked: ' + od + ' / ' + at);
   const lb = await mid('lbl:cs1'); assert.ok(lb && Math.hypot(lb[0] - od[0], lb[1] - od[1]) < 15, 'its name with it');
   // a point placed here: Show on the map greyed with the reason; Delete deletes it
-  await rclick(od); const it2 = await items(); assert.match(it2[5], /^Show on the map \(Placed here: it has no survey record on the map\)/); assert.equal(it2[4], 'Delete');
+  await rclick(od); const it2 = await items(); assert.match(it2.find((x) => /^Show on the map/.test(x)), /^Show on the map \(Placed here: it has no survey record on the map\)/); assert.ok(it2.includes('Delete') && it2.includes('Photos')); // ((item 68) Photos too)
   await pick('#ctxm [data-cm="del"]'); await wait(page, 400); assert.equal(await mid('sym:cs1'), null, 'deleted');
   // a cable: Add here ▸ Closure, on it
   const ck = await S(fr, () => (window.UIcore.out('sld').prims.filter((q) => q.k === 'pl' && /^cab:.*~d7tp12~d7tp20$/.test(q.part || ''))[0] || {}).part);
@@ -500,7 +500,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   // view only: what changes is greyed with the reason, Open is not
   await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
   await rclick(await mid('sym:d7tp20')); const it3 = await items();
-  ['Add here', 'Edit details', 'Make existing', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4][i]], w + ' (View only: nothing is changed here)'));
+  ['Add here', 'Edit details', 'Photos', 'Make existing', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4, 5][i]], w + ' (View only: nothing is changed here)')); // ((item 68) Photos: none yet, none added in view only)
   assert.equal(it3[1], 'Open');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
