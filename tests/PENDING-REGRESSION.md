@@ -4,6 +4,35 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.35 / 2.45.37 (on beta 7.34 = main 2.45.36)
+
+The owner's list after Beta 7.34 (five photos, items 59-70 of the splicing work). Beta only.
+
+- **The splicing page (`vendor/splice/`):** one ODF in Add (New or Existing, size from a list); New or Existing on every element and
+  cable, a cable as the existing main; Delete (a survey element only removed from the splicing details); edit in place and one details
+  form (new `page/edit.js`, in `sw.js` SHELL); the bypass as one element with its two FDUs; fibers in use joined as found; nothing moves
+  when something is added (pinned places, smart guides, Align, Fit to the sheet); cable ends on a side, routed square; the drawing's
+  menu (right-click, long press); the command line (`vendor/cmd/cmdline.js`) on the drawing; photos on an element.
+- **App side (`app.js`):** the host's `addPhoto` and `photo`; the splicing's photos (`splp…` in the photo store) in backups
+  (`projectFiles`), shares (`bundleZip`; with only the changes, when the splicing was saved since) and taken back in `spliceMerge`;
+  swept when the page closes and when the project is deleted; `spliceSave2` keeps unstarted work that has photos (it never wins a merge
+  over started work); the test hook `__polecam.splice.pids`.
+- **Tests:** new `splice-edit.spec` and `splice-edit.test`; `splice-page.spec` (the palette).
+
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 479
+tests, 478 pass, 1 skip (the private company template), 0 fail. The made-up Davao project (kept outside the repository), loaded as a
+user does, the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a
+computer (1366 × 768); 3 sheets, the same in the One PDF.
+
+Still to run: the full regression. Not checked here: Safari / WebKit. Open questions for the owner: photos printed on the sheets (not
+now); joined as found only between existing cables; the detailed drawing still laid out by the page (no pinned places there).
+
+Everything up to Beta 7.34 / main 2.45.36 was run in full on 5 Dec (see Done).
+
+## Done
+
+Beta 7.28 to 7.34 (2.45.30 to 2.45.36): run in full on 5 Dec for main 2.45.36 (the owner: "all good. push to main after all test pass"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.34's code as main 2.45.36 (5 Dec, 00:41 to 03:03 UTC): 107 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2731 of 2731 checks, 142 min. The quick suite `node --test tests/*.test.cjs tests/*.spec.cjs` on the same code (the splicing tests are in it): 460 tests, 459 pass, 1 skip (the private company template), 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
+
 ## Beta 7.34 / 2.45.36 (on beta 7.33; main not changed)
 
 The owner's feedback on Beta 7.33 (four photos and the answers to six questions), then: "push to beta after all passed". Beta only.
@@ -116,7 +145,6 @@ Re-run on beta 7.28's code (the 13 files, run_all.py --only): 13 files passed, 0
 
 Still to run: the files that need the private inputs (38 skipped), with the owner's tests/private folder.
 
-## Done
 
 Beta 7.19 to 7.27 (2.45.21 to 2.45.29): run in full on 2 Dec for main 2.45.30 (the quick suite and the full regression, python3 tests/run_all.py: see Beta 7.28 above; every failure fixed in 7.28, the files needing the private inputs skipped). Their sections as they were written:
 
