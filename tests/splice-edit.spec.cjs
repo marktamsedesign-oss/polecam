@@ -72,6 +72,8 @@ async function clickAt(page, fr, xy, opt) {
 /** The middle of a part of the drawing (sheet mm, y up). */
 const midOf = (fr, key) => fr.evaluate((k) => { const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }, key);
 const S = (fr, fn, arg) => fr.evaluate(fn, arg);
+/** A click on a page's button even when it is an option of a closed drop-down (a row of chips shown as one). */
+const jsClick = (fr, sel) => fr.evaluate((q) => document.querySelector(q).click(), sel);
 
 test('one ODF (item 61): one tile; its dialog: site name, FDU ID, New or Existing, the size drop-down; the drawing follows; Undo; an old Homing ODF is an ODF', async () => {
   const { ctx, page, fr, errors } = await openPage();
@@ -108,6 +110,41 @@ test('an old Homing ODF saved on the canvas (Beta 7.33) loads as an ODF', async 
   const { ctx, fr, errors } = await openPage({ meta: { splice2: Object.assign({ at: '2026-12-01T02:00:00.000Z', by: 'DEMO SURVEYOR', o: 'DEMO SURVEYOR', made: '2026-12-01T02:00:00.000Z' }, old) } });
   const p = await S(fr, () => { const st = window.AskPage.state, q = st.ctx.B.ptBy.cs1, m = (st.model.points || []).find((x) => x.id === 'cs1'); return { type: q && q.type, fdu: q && q.fdu, ports: q && q.ports, status: q && q.status, drawn: !!m }; });
   assert.deepEqual(p, { type: 'site', fdu: 'HOMING1_FDU_001', ports: 72, status: 'existing', drawn: true }, 'an ODF (a site and its FDU), 72 ports, existing');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('New or Existing (items 64, 65): on a survey closure (kept with the splicing, its record unchanged), on a survey cable (Existing main), on a cable placed here (its dialog); Undo', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  const rec = (id) => page.evaluate((i) => JSON.parse(JSON.stringify(window.__polecam.points.find((p) => p.id === i))), id);
+  await S(fr, () => window.UI.openPanel('enc:d7tp20')); await wait(page, 300);
+  const row = () => S(fr, () => { const r = document.querySelector('#pbody .strow'); return r ? { on: [...r.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent), txt: r.innerText.replace(/\s+/g, ' ') } : null; });
+  assert.deepEqual((await row()).on, ['New'], 'CL-0720: New, as its record');
+  await jsClick(fr, '#pbody .strow [data-v="Existing"]'); await wait(page, 400);
+  const r1 = await row(), st1 = await S(fr, () => ({ st: window.AskPage.state.A.st, b: window.AskPage.state.ctx.B.ptBy.d7tp20.status, m: window.AskPage.state.model.points.find((p) => p.id === 'd7tp20').status }));
+  assert.deepEqual(r1.on, ['Existing']); assert.match(r1.txt, /kept with the splicing; its survey record says new/);
+  assert.deepEqual(st1, { st: { d7tp20: 'Existing' }, b: 'existing', m: 'existing' }, 'existing on the drawings (A.st)');
+  assert.equal((await rec('d7tp20')).boq.cloSt, 'New', 'its survey record unchanged');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => [window.AskPage.state.A.st || {}, window.AskPage.state.ctx.B.ptBy.d7tp20.status]), [{}, 'new'], 'Undo');
+  // a survey cable: Existing main
+  await S(fr, () => window.UI.openPanel('cab:d7f2')); await wait(page, 300);
+  assert.deepEqual((await row()).on, ['New']);
+  await jsClick(fr, '#pbody .strow [data-v="main"]'); await wait(page, 400);
+  assert.deepEqual(await S(fr, () => [window.AskPage.state.A.cst, window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === 'd7f2').every((p) => p.status === 'existing' && p.main)]), [{ d7f2: { ex: true, main: true } }, true], 'existing, the main');
+  assert.match((await row()).txt, /kept with the splicing; the route says new/);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.cst || {}), {});
+  // a cable placed here: its dialog (New, Existing, Existing main; its size; its ID)
+  await S(fr, () => { window.UI.setMode('edit'); window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site01'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:d7site02'); }); await wait(page, 400);
+  const dlg = await S(fr, () => ({ title: document.querySelector('#ovl h2').textContent, st: [...document.querySelectorAll('#cfSt option')].map((o) => o.value), at: window.AskPage.state.panel.at }));
+  assert.deepEqual([dlg.title, dlg.st], ['The cable', ['new', 'ex', 'main']]); assert.match(dlg.at, /^cab:cv1$/);
+  await fr.selectOption('#cfSt', 'main'); await fr.selectOption('#cfSize', '144'); await fr.fill('#cfCid', 'demo-x9'); await fr.click('[data-cf="save"]'); await wait(page, 400);
+  const cvr = await S(fr, () => ({ R: window.AskPage.state.A.canvas.runs[0], cid: window.AskPage.state.A.cid.cv1, pc: window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === 'cv1').map((p) => [p.status, p.size, !!p.main]) }));
+  assert.deepEqual([cvr.R.ex, cvr.R.main, cvr.R.size, cvr.cid, cvr.pc], [true, true, 144, 'DEMO-X9', [['existing', 144, true]]], 'its own record: existing main, 144C');
+  assert.deepEqual((await row()).on, ['Existing main'], 'its page says so (editable later)');
+  await jsClick(fr, '#pbody .strow [data-v="new"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => { const R = window.AskPage.state.A.canvas.runs[0]; return [R.ex, !!R.main, window.AskPage.state.A.cst || {}]; }), [false, false, {}], 'set new later: its own record, nothing kept apart');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

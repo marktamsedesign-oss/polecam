@@ -192,6 +192,7 @@
     if (g('data-cx') && g('data-cx') !== 'dot') { X().act(g('data-cx'), g('data-v'), el); return; }
     if (g('data-xf')) { window.UIenc.act(g('data-xf'), g('data-v')); return; }
     if (g('data-pf')) { window.UIenc.ptSave(g('data-v')); return; }
+    if (g('data-cf')) { window.UIenc.cabSave(g('data-v')); return; }
     if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
     if (g('data-map')) { showOnMap(g('data-map')); return; }
     if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }

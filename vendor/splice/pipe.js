@@ -44,7 +44,9 @@
     var farOf = function (p, id) { return p.from === id ? p.to : p.from; };
     /** the main FOC at a closure: a cable passing through (two of its pieces end here; the biggest if several), else its biggest cable (one hole) */
     function mainOf(B, id) {
-      var pcs = netOf(B).at.get(id) || [], byF = {}; pcs.forEach(function (p) { (byF[p.fid] = byF[p.fid] || []).push(p); });
+      var pcs = netOf(B).at.get(id) || [], byF = {};
+      /* (Beta 7.34, item 65) the cables set as the existing main (two of their pieces here): the main, whatever else passes */
+      var mk = pcs.filter(function (p) { return p.main; }); if (mk.length >= 2) return { fid: mk[0].fid, ends: [mk[0].key, mk[1].key], size: Math.min(mk[0].size, mk[1].size), marked: true }; pcs.forEach(function (p) { (byF[p.fid] = byF[p.fid] || []).push(p); });
       var pass = Object.keys(byF).filter(function (f) { return byF[f].length >= 2; }).sort(function (a, b) { return byF[b][0].size - byF[a][0].size; });
       if (pass.length) return { fid: pass[0], ends: byF[pass[0]].slice(0, 2).map(function (p) { return p.key; }), size: Math.min(byF[pass[0]][0].size, byF[pass[0]][1].size) };
       var big = pcs.slice().sort(function (a, b) { return b.size - a.size || (a.status === 'existing' ? -1 : 1); })[0];
@@ -420,7 +422,7 @@
       else { delete r.nap; delete r.napId; r.closure = true; r.closureId = t.name; r.boq = { clo: (+(A.encSize || {})[id] || 24) + 'C', cloSt: st }; }
     });
     Object.keys(A.encSize || {}).forEach(function (id) { var r = by[id]; if (r && (r.closure || r.closureId)) r.boq = Object.assign({}, r.boq, { clo: A.encSize[id] + 'C' }); });
-    if (!X.length) { delete P._B; return; }
+    if (!X.length) { stOver(P, A); delete P._B; return; }
     /* existing cables added by hand at a free port (A.xcab): a RUN each, to a record of its far end (or a stub pole, xb_…) */
     X.forEach(function (x, i) {
       var at = by[x.at]; if (!at) return; var end = x.to && by[x.to] ? x.to : null;
@@ -430,7 +432,21 @@
       var d = (D && D.run || {})[x.id] || {};
       P.runs.push({ fid: x.id, n: 90 + i, size: +d.size || +x.size || 12, fpt: +d.fpt || 12, ex: true, path: [x.at, end], len: +x.len || 0, xcab: true });
     });
-    delete P._B;
+    stOver(P, A); delete P._B;
+  }
+  /* (Beta 7.34, items 64/65: "cable must be set to existing or new.. other elements as well"; "homing 1 and 2 ODF connecting cable should be allow
+     to set as Existing main fiber") New or Existing set here on a record of the survey (A.st: { recId: 'New' | 'Existing' }) and New, Existing or
+     the existing main on a cable (A.cst: { fid: { ex, main } }), kept with the splicing (the survey's record unchanged); a point or a cable
+     placed here keeps its own (its record in A.canvas) */
+  function setStOf(r, st, by) {
+    var b = r.boq = Object.assign({}, r.boq);
+    if (r.bypass || r.element === 'Site' || r.element === 'ODF') { r.status = st; (r._odfs || []).concat(r._odf ? [r._odf] : []).forEach(function (o) { if (by[o]) by[o].status = st; }); return; }
+    if (r.closure || r.closureId) b.cloSt = st; else if (r.nap || r.napId) b.napSt = st; else r.status = st;
+  }
+  function stOver(P, A) {
+    var S = (A && A.st) || {}, CS = (A && A.cst) || {}, by = {}; P.records.forEach(function (r) { by[r.id] = r; });
+    Object.keys(S).forEach(function (id) { if (by[id] && /^(New|Existing)$/.test(S[id])) setStOf(by[id], S[id], by); });
+    P.runs.forEach(function (R) { var o = CS[R.fid]; if (!o || typeof o !== 'object') return; R.ex = !!o.ex; if (o.ex && o.main) R.main = true; else delete R.main; });
   }
   /* fiber lines that cross on a drawing (its primitives): where */
   function crossings(prims) {
@@ -581,7 +597,7 @@
   var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
     boqOf: boqOf, boqOut: boqOut, ftpOut: ftpOut, ftpCsv: ftpCsv, fidOfKey: fidOfKey, cidMaps: cidMaps, crossings: crossings, LEGC: LEGC,
     enc: { DNAP_MAX: DNAP_MAX, LIGHT: LIGHT, ptType: ptType, ptSt: ptSt, nm: nm, sizeOf: sizeOf, limit: limit, dnapCount: dnapCount, pigOf: pigOf, pigN: pigN, dnUse: dnUse, count: count,
-      portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };
+      setStOf: setStOf, portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };
   root.SplicePipe = SplicePipe;
   if (typeof module !== 'undefined' && module.exports) module.exports = SplicePipe;
 })(typeof window !== 'undefined' ? window : globalThis);

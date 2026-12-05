@@ -135,7 +135,7 @@
         /* the app keys a piece by its cable and its two ends (it survives a RUN reversed or continued); the demo by its place on the RUN */
         var key = P.keys === 'ends' ? R.fid + '~' + ends.slice().sort().join('~') : R.fid + '.' + (j + 1);
         if (pieceBy[key]) key += '~' + (j + 1);
-        var pc = { key: key, fid: R.fid, n: R.n, j: j + 1, of: cut.length - 1, from: ends[0], to: ends[1], size: R.size, fpt: +R.fpt > 0 ? +R.fpt : 12, status: R.ex ? 'existing' : 'new', len: Math.round(len), path: path.slice(i0, i1 + 1) };
+        var pc = { key: key, fid: R.fid, n: R.n, j: j + 1, of: cut.length - 1, from: ends[0], to: ends[1], size: R.size, fpt: +R.fpt > 0 ? +R.fpt : 12, status: R.ex ? 'existing' : 'new', len: Math.round(len), path: path.slice(i0, i1 + 1) }; if (R.ex && R.main) pc.main = true; /* (Beta 7.34, items 64/65: set as the existing main) */
         if (P.app) { pc.cid = R.cid || ''; pc.sizes = R.sizes || null; pc.notSet = !!R.notSet; }
         pieces.push(pc); pieceBy[pc.key] = pc;
       }
@@ -372,6 +372,7 @@
     var cables = B.pieces.map(function (c) {
       var o = { id: c.key, fid: c.fid, name: String(A.ids[c.key] || cidOf(c) || '').trim(), from: c.from, to: c.to, size: c.size, fpt: c.fpt, status: c.status, length: c.len,
         used: c.status === 'existing' ? SP.fmtRanges(tubeFibers(c.fid, c.size, c.fpt)) : '' };
+      if (c.main) o.main = true; /* (Beta 7.34, item 65: the existing main: its pieces at a closure are one cable, its fibers pass through) */
       if (B.onward[c.key]) o.onward = true; /* (it goes on beyond a dummy NAP: not spliced in this job, even before the first answer) */
       return o;
     });

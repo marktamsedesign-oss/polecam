@@ -290,8 +290,10 @@
   const stem = s => String(s || '').replace(/-L\d+$/i, '');
   const hasFid = c => c.fid != null && String(c.fid) !== '';
   /* two pieces of one physical existing cable, cut at a closure: the same fid (RUN), or without fids the same ID before its -L<n> */
-  const samePhys = (a, b) => a !== b && a.status === 'existing' && b.status === 'existing' && a.size === b.size &&
-    (hasFid(a) || hasFid(b) ? String(a.fid) === String(b.fid) : a.named && stem(a.name) !== a.name && stem(a.name) === stem(b.name));
+  const samePhys = (a, b) => a !== b && a.status === 'existing' && b.status === 'existing' && ((a.main && b.main) || (a.size === b.size &&
+    (hasFid(a) || hasFid(b) ? String(a.fid) === String(b.fid) : a.named && stem(a.name) !== a.name && stem(a.name) === stem(b.name))));
+  /* ((Beta 7.34, item 65) two cables set as the existing main (cable.main), such as a homing's to a closure and on to the other homing: one
+     cable there, its fibers passing through) */
   /* [E8] (demo 3) two pieces of one cable at a closure: an existing cable's, or a new RUN's that passes the closure (the same RUN, Route's fid) */
   const oneCable = (a, b) => samePhys(a, b) || (a !== b && a.status !== 'existing' && b.status !== 'existing' && hasFid(a) && hasFid(b) && String(a.fid) === String(b.fid) && a.size === b.size);
   /* how a leg is drawn: plain (As-Plan), tested or spliced (As-Built), future (both) */

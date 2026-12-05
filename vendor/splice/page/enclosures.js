@@ -227,6 +227,7 @@
   function act(a, v) {
     if (a === 'rmcab') return removeCab(v);
     if (a === 'type') return setType([String(ST.panel.at || '').slice(4)], v);
+    if (a === 'st') return setSt(String(ST.panel.at || '').slice(4), v);
     if (a === 'pig') return setPig(String(ST.panel.at || '').slice(4), v);
     if (a === 'pign') { var e = $('pigN'), n = e ? Math.round(+e.value) : NaN; if (!(n >= 0 && n <= DNAP_MAX)) { window.UI.toast('Type 0 to ' + DNAP_MAX, 'bad'); return; } return setPig(String(ST.panel.at || '').slice(4), n); }
     if (a === 'size' || a === 'tube' || a === 'add' || a === 'to') return formAct(a, v);
@@ -410,6 +411,41 @@
     return { done: ok, skip: skip };
   }
 
+  /* ---------- (Beta 7.34, item 64, the owner: "cable must be set to existing or new.. other elements as well..") a closure, a dummy NAP, an ODF or a
+     bypass: New or Existing on its page; one placed here: its own record; one of the survey: kept with the splicing (A.st), its record unchanged.
+     The drawings' colours and line styles follow (red new, blue existing), as for the survey's ---------- */
+  function stRec(id) { var t = C.ptType(id), p = B().ptBy[id] || {}; return p.bypass || t === 'site' ? id : C.encRec(id, t); }
+  function surveySt(rec) { var r = C.recOfApp(rec); if (!r) return ''; var b = r.boq || {}; return /exist/i.test((r.closure || r.closureId) ? b.cloSt : (r.nap || r.napId) ? b.napSt : r.status) ? 'Existing' : 'New'; }
+  function stRow(id) {
+    var p = B().ptBy[id]; if (!p || /^off:/.test(id)) return '';
+    var ex = C.ptSt(id) === 'existing', rec = stRec(id), kept = C.appRec(rec) && (ST.A.st || {})[rec];
+    return '<div class="chips ddrow strow" data-dd="Record status" title="New (red on the drawings) or existing (blue)"><span class="lbl">Record</span><button type="button" class="chip sm" data-xf="st" data-v="New" aria-pressed="' + !ex + '">New</button><button type="button" class="chip sm" data-xf="st" data-v="Existing" aria-pressed="' + ex + '">Existing</button>' +
+      (kept ? '<small class="mut">kept with the splicing; its survey record says ' + esc(surveySt(rec).toLowerCase()) + '</small>' : '') + '</div>';
+  }
+  function setSt(id, v) {
+    v = /exist/i.test(v) ? 'Existing' : 'New'; if ((C.ptSt(id) === 'existing') === (v === 'Existing')) return;
+    var rec = stRec(id), app = C.appRec(rec), say = nm(id) + ': ' + v.toLowerCase() + (app ? ' (kept with the splicing; its survey record is unchanged)' : '');
+    C.change(nm(id) + ' ' + v.toLowerCase(), function () {
+      if (app) { ST.A.st = Object.assign({}, ST.A.st); if (surveySt(rec) === v) delete ST.A.st[rec]; else ST.A.st[rec] = v; return; }
+      var c1 = cv(), by = {}; c1.recs = c1.recs.map(function (r) { r = JSON.parse(JSON.stringify(r)); by[r.id] = r; return r; }); if (by[rec]) C.PIPE.enc.setStOf(by[rec], v, by); ST.A.canvas = Object.assign({}, c1);
+    }, { say: say });
+  }
+  /* a cable: New, Existing or the existing main (its pieces at a closure the main there, its fibers passing through) */
+  function cabSt(fid) { var R = C.runOf(fid) || {}; return R.ex ? (R.main ? 'main' : 'ex') : 'new'; }
+  function cabStRow(fid) {
+    var cur = cabSt(fid), kept = C.appRun(fid) && (ST.A.cst || {})[fid];
+    return '<div class="chips ddrow strow" data-dd="Record status" title="New (red), existing (blue), or the existing main"><span class="lbl">Record</span>' + [['new', 'New'], ['ex', 'Existing'], ['main', 'Existing main']].map(function (x) { return '<button type="button" class="chip sm" data-cab="st" data-id="' + esc(fid) + '" data-v="' + x[0] + '" aria-pressed="' + (cur === x[0]) + '"' + (x[0] === 'main' ? ' title="Existing, and the main fiber at its closures: its fibers pass through (live or express) and the other cables there are spliced onto it"' : '') + '>' + x[1] + '</button>'; }).join('') +
+      (kept ? '<small class="mut">kept with the splicing; the route says ' + ((C.runOfApp(fid) || {}).ex ? 'existing' : 'new') + '</small>' : '') + '</div>';
+  }
+  function setCabSt(fid, v) {
+    if (cabSt(fid) === v) return; var o = { ex: v !== 'new', main: v === 'main' }, R0 = C.runOfApp(fid), app = C.appRun(fid);
+    C.change('cable ' + (v === 'main' ? 'existing main' : v === 'ex' ? 'existing' : 'new'), function () {
+      if (app) { ST.A.cst = Object.assign({}, ST.A.cst); if (!!R0.ex === o.ex && !o.main) delete ST.A.cst[fid]; else ST.A.cst[fid] = o; }
+      else { var c1 = cv(); c1.runs = c1.runs.map(function (R) { if (R.fid !== fid) return R; R = Object.assign({}, R, { ex: o.ex }); if (o.main) R.main = true; else delete R.main; return R; }); ST.A.canvas = Object.assign({}, c1); }
+      if (o.ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; }
+    }, { say: 'The cable: ' + (v === 'main' ? 'existing, the main fiber at its closures' : v === 'ex' ? 'existing' : 'new') + (app ? ' (kept with the splicing; the route is unchanged)' : '') });
+  }
+
   /* ---------- (demo 4, the owner: "from a blank canvas, can add the Existing/new fibers, existing/new closures, dummynap, odf and its target
      homings (add text box)") the canvas: points and cables added by hand into A.canvas (later: from the survey and a database), text boxes A.texts ---------- */
   var LAT0 = 12.4, LON0 = 122.3, at = function (r, e, n) { r.lat = +(LAT0 + n / 111320).toFixed(6); r.lon = +(LON0 + e / 108730).toFixed(6); return r; };
@@ -440,7 +476,7 @@
     var h = '<div class="dlg xform" role="dialog" aria-label="' + esc(T) + '"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(T) + '</h2>';
     if (k === 'text') h += '<div class="xf"><label for="cvTxt">Its words</label><input id="cvTxt" value="" placeholder="e.g. TO BE SURVEYED: POLE P-7 ACCESS"></div>';
     else if (k === 'cab') {
-      h += '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="ex" data-v="0" aria-pressed="' + !CF.ex + '">New</button><button type="button" class="chip sm" data-cvf="ex" data-v="1" aria-pressed="' + CF.ex + '">Existing</button></div>' +
+      h += '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="ex" data-v="0" aria-pressed="' + !CF.ex + '">New</button><button type="button" class="chip sm" data-cvf="ex" data-v="1" aria-pressed="' + (CF.ex && !CF.main) + '">Existing</button><button type="button" class="chip sm" data-cvf="ex" data-v="main" aria-pressed="' + !!CF.main + '">Existing main</button></div>' +
         '<div class="xf"><label for="cvFrom">From</label><select id="cvFrom">' + pts.map(function (p) { return '<option value="' + esc(p.id) + '"' + (CF.from === p.id ? ' selected' : '') + '>' + esc(C.encWord(p.id)) + '</option>'; }).join('') + '</select></div>' +
         '<div class="sec">Through <small>tap the closures and dummy NAPs on its way, in order</small></div><div class="chips">' + pts.filter(function (p) { return p.type === 'closure' || p.type === 'dnap'; }).map(function (p) { var i = CF.via.indexOf(p.id); return '<button type="button" class="chip sm" data-cvf="via" data-v="' + esc(p.id) + '" aria-pressed="' + (i >= 0) + '">' + (i >= 0 ? (i + 1) + '. ' : '') + esc(nm(p.id)) + '</button>'; }).join('') + '</div>' +
         '<div class="xf"><label for="cvTo">To</label><select id="cvTo">' + pts.map(function (p, i) { return '<option value="' + esc(p.id) + '"' + ((CF.to ? CF.to === p.id : i === pts.length - 1) ? ' selected' : '') + '>' + esc(C.encWord(p.id)) + '</option>'; }).join('') + '</select></div>' +
@@ -464,15 +500,15 @@
   }
   function cvFormAct(a, v) {
     if (!CF) return; if (CF.kind === 'site' && $('cvOdf')) { CF.size = +val('cvOdf') || 0; CF.fdu = val('cvFdu'); } if (CF.kind === 'cab') { CF.from = val('cvFrom'); CF.to = val('cvTo'); CF.cid = val('cvCid'); CF.leg = val('cvLeg'); }
-    if (a === 'ex') { CF.ex = v === '1'; return cvDraw(); } if (a === 'size') { CF.size = +v; return cvDraw(); } if (a === 'st') { CF.st = v; return cvDraw(); }
+    if (a === 'ex') { CF.ex = v !== '0'; CF.main = v === 'main'; return cvDraw(); } if (a === 'size') { CF.size = +v; return cvDraw(); } if (a === 'st') { CF.st = v; return cvDraw(); }
     if (a === 'via') { var i = CF.via.indexOf(v); if (i >= 0) CF.via.splice(i, 1); else CF.via.push(v); return cvDraw(); }
     if (a !== 'add') return;
     var k = CF.kind, c0 = cv(), xy = spot(), say = '';
     if (k === 'text') { var tx = val('cvTxt'); if (!tx) { CF.err = 'Type its words.'; return cvDraw(); } C.change('text box added', function () { var L = (ST.A.texts || []).slice(); L.push({ id: nextId('t', L), s: tx }); ST.A.texts = L; }, { say: 'A text box on the single line: move it in Edit' }); window.UI.closeOverlay(); CF = null; return; }
     if (k === 'cab') {
       var path = [CF.from].concat(CF.via.filter(function (x) { return x !== CF.from && x !== CF.to; }), [CF.to]); if (!CF.from || !CF.to || CF.from === CF.to) { CF.err = 'Choose two different ends.'; return cvDraw(); }
-      var fid = nextId('cv', c0.runs.concat((ST.P.runs || []))), ex = CF.ex, cid = CF.cid.toUpperCase(), leg = CF.leg.toUpperCase(), size = CF.size;
-      C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([{ fid: fid, n: 50 + c1.runs.length, size: size, ex: ex, path: path, len: 0 }]); ST.A.canvas = Object.assign({}, c1);
+      var fid = nextId('cv', c0.runs.concat((ST.P.runs || []))), ex = CF.ex, main = !!CF.main, cid = CF.cid.toUpperCase(), leg = CF.leg.toUpperCase(), size = CF.size;
+      C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([Object.assign({ fid: fid, n: 50 + c1.runs.length, size: size, ex: ex, path: path, len: 0 }, ex && main ? { main: true } : {})]); ST.A.canvas = Object.assign({}, c1);
         if (cid) { ST.A.cid = Object.assign({}, ST.A.cid); ST.A.cid[fid] = cid; } if (ex && leg) { ST.A.cleg = Object.assign({}, ST.A.cleg); ST.A.cleg[fid] = leg; } if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') });
       window.UI.closeOverlay(); CF = null; return;
     }
@@ -538,7 +574,24 @@
       /* its points join the layout now: a spot they were placed at (no cable yet) is let go */
       path.forEach(function (id) { if (ST.E.sld && ST.E.sld['sym:' + id] && c0.recs.some(function (r) { return r.id === id; })) { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['sym:' + id]; } });
       if (by) { ST.A.byp = Object.assign({}, ST.A.byp); ST.A.byp[by] = true; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') + (by ? ' · ' + nm(by) + ' is a bypass now: tap a port on each side to patch' : ' · its ID, size and record status on its page') });
-    placeEnd(); if (by) { window.UIpanel.openPanel('enc:' + by); return; } var pc = C.piecesOf(fid)[0]; if (pc) window.UIpanel.openPanel('cab:' + fid);
+    placeEnd(); if (by) { window.UIpanel.openPanel('enc:' + by); return; } var pc = C.piecesOf(fid)[0]; if (pc) window.UIpanel.openPanel('cab:' + fid); cabForm(fid);
+  }
+  /* (Beta 7.34, item 64) a cable placed here: its details at once (New, Existing or the existing main, its size, its ID); Keep as placed: new, 12C */
+  function cabForm(fid) {
+    var R = cv().runs.filter(function (q) { return q.fid === fid; })[0]; if (!R) return; var st = R.ex ? (R.main ? 'main' : 'ex') : 'new';
+    var h = '<div class="dlg xform" role="dialog" aria-label="The cable"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>The cable</h2><p class="lead"><small>' + esc(R.path.map(nm).join(' → ')) + '</small></p>' +
+      '<div class="xf"><label for="cfSt">Record status</label><select id="cfSt"><option value="new"' + (st === 'new' ? ' selected' : '') + '>New</option><option value="ex"' + (st === 'ex' ? ' selected' : '') + '>Existing</option><option value="main"' + (st === 'main' ? ' selected' : '') + '>Existing main (its fibers pass through its closures)</option></select></div>' +
+      '<div class="xf"><label for="cfSize">Size</label><select id="cfSize">' + CAB_SIZES.concat([288]).map(function (n) { return '<option value="' + n + '"' + (n === +R.size ? ' selected' : '') + '>' + n + 'C</option>'; }).join('') + '</select></div>' +
+      '<div class="xf"><label for="cfCid">Cable ID <small>new: the app adds -L1, -L2; existing: as recorded</small></label><input id="cfCid" class="mono" value="' + esc((ST.A.cid || {})[fid] || '') + '" autocomplete="off"></div>' +
+      '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Keep as placed</button><button type="button" class="btn primary" data-cf="save" data-v="' + esc(fid) + '">Save</button></div></div>';
+    window.UI.overlay(h);
+  }
+  function cabSave(fid) {
+    var st = val('cfSt') || 'new', size = +val('cfSize') || 12, cid = val('cfCid').toUpperCase(), ex = st !== 'new';
+    C.change('cable: details', function () { var c1 = cv(); c1.runs = c1.runs.map(function (R) { if (R.fid !== fid) return R; R = Object.assign({}, R, { ex: ex, size: size }); if (st === 'main') R.main = true; else delete R.main; return R; }); ST.A.canvas = Object.assign({}, c1);
+      ST.A.cid = Object.assign({}, ST.A.cid); if (cid) ST.A.cid[fid] = cid; else delete ST.A.cid[fid];
+      if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'The cable: ' + size + 'C ' + (st === 'main' ? 'existing main' : ex ? 'existing' : 'new') + (cid ? ' · ' + cid : '') });
+    window.UI.closeOverlay();
   }
   /* a site's FDU ID when none is typed: its code (or its name) and its ODF's ID, as the app's */
   function autoFdu(r) { var a = String(r.poleId || '').split(' / '), code = String(a[1] || '').trim().toUpperCase(), o = cv().recs.filter(function (q) { return q.id === r._odf; })[0]; return (code || String(a[0] || '').toUpperCase().replace(/[^A-Z0-9]+/g, '')) + '_' + String((o && o.poleId) || 'FDU_001').toUpperCase(); }
@@ -650,6 +703,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

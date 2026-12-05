@@ -393,6 +393,8 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .btn.bad-o{border-color:#ffa8a8;color:#c92a2a}.btn .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 small.mut{color:var(--muted);align-self:center}
 .typerow{margin:4px 0 2px}
+/* (Beta 7.34, item 64) New or Existing on an element's or a cable's page */
+.strow{margin:2px 0 6px;align-items:center}.strow .mut{color:var(--muted);font-size:calc(11px * var(--fs));flex-basis:100%}
 /* (demo 6, item 25) the bypass face: two patch panels, the cords between */
 .bysum{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:calc(12.5px * var(--fs));line-height:1.4}
 .spl.byp{position:relative}

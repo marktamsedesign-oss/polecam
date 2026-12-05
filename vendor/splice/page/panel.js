@@ -90,7 +90,8 @@
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
-    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)));
+    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)));
+    if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)));
     $('pbody').innerHTML = h;
     var dn = at.indexOf('fdu:') === 0 && C.ptType(at.slice(4)) === 'dnap';
     if (at.indexOf('enc:') === 0 || dn) bindSpl();
@@ -394,6 +395,7 @@
   }
   function cabAct(a, fid, v) {
     var AA = A();
+    if (a === 'st') return window.UIenc.setCabSt(fid, v); /* (Beta 7.34, item 64) */
     if (a === 'size' || a === 'fpt') {
       var say = a === 'size' ? 'Cable: ' + v + 'C' : v + ' fibers per buffer', R0 = C.runOfApp(fid);
       /* the app: written on its cable (RUN) as Route writes it (a new cable's type of that size; it may ask first); Undo writes back what it was */
