@@ -4,21 +4,17 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-## Splicing items 71-79 (on beta 7.35; not pushed, no version yet)
+## Beta 7.36 / 2.45.38 (on beta 7.35)
 
-The owner's next list for the splicing page. Beta only: `vendor/splice/` (the engine's [E38]-[E42]; new `page/term.js`, in `sw.js`
+The owner's list after Beta 7.35 (items 71-79), and "Push to beta after testing all passed. no full regression is need for beta". Beta only.
+
+**The splicing page (items 71-79).** Beta only: `vendor/splice/` (the engine's [E38]-[E42]; new `page/term.js`, in `sw.js`
 SHELL), the splicing host in `app.js` (Show on the Drawing, "‹ Back to splicing"), the splice topic in `tutorial.js`.
 
 - **Tests:** `splice-edit.spec` has one test per item (71-79); `splice-edit.test` and the engine's `splice*.test` are unchanged and pass.
-- **Run here:** the quick suite and the made-up Davao project, as for 7.35 (see the stage report for the counts).
-- **Still to run:** the full regression. Safari / WebKit is not checked.
-- **For the owner:** a sheet's frame is A3 landscape only; places are fixed by the first change, not on opening; leaders are plain
-  lines.
 
-## Stage 29 (on Beta 7.35)
-
-The owner: "On the printed pdf export plan, allow user to select if it wants to include grid of the existing cable. Default is the new
-fiber scope only and leave existing on keymap or dxf only exports". Not pushed yet; its version is set at release.
+**The plan PDF (item 76).** The owner: "On the printed pdf export plan, allow user to select if it wants to include grid of the existing cable. Default is the new
+fiber scope only and leave existing on keymap or dxf only exports". 
 
 - **Plan style › Map sheets › Sheets for the existing cable** (this project's, `meta.exSheets` 'off' | 'on'; also on Export › Plan
   drawing when the project has an existing cable): **Off: new fiber scope only** (the default) or **On**. A project whose plan was
@@ -36,16 +32,17 @@ fiber scope only and leave existing on keymap or dxf only exports". Not pushed y
 - **Tests:** new `existing-sheets.test` (the builder) and `existing-sheets.spec` (the app: the default, the export's two builds, On,
   the kept On, a phone); `tutorial-search.test` (Stage 29 line).
 
-Run here: the related files one by one (existing-sheets test and spec, existing-cable, plan-keep, plan-export, drawing-preview, drawing-share,
-drawing-auto, drawing-instant, find-setting, tutorial-search, rta-strategy, plan-fixes, plan-kit, plan-templates, client-plan-template,
-template-look, dxf-cleanup, dxf-digest-plan, dxf-synth): 23 files, 163 tests, 163 pass. The quick suite `node --test tests/*.test.cjs
-tests/*.spec.cjs`: 484 tests, 483 pass, 1 skip (the private company template), 0 fail. A made-up project (an existing 72C fiber and a
-new 24C fiber, kept outside the repository), loaded as a user does, on a computer (1366 × 768): Off: the DXF 6 GEO sheets, the PDF
-2 (the same names, on the same grid), the key map with those 2 yellow, the Drawing the same 2, the BOQ check no mismatch; On: 4 sheets
-everywhere, as before. On a phone (390 × 844): Export › Plan drawing and Plan style › Map sheets, the row fits. No page errors.
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 492
+tests, 491 pass, 1 skip (the private company template), 0 fail. Each part's own runs: the splicing page's `splice-edit.spec` (20) and the
+engine's `splice*.test`; the plan's 23 related files (163 tests). The made-up Davao project (kept outside the repository), loaded as a user
+does, the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a
+computer (1366 × 768); the new 24C's length on the single line 1,045m (the PMI's); no label over another on either drawing; 3 sheets, the
+same in the One PDF. `team-setup.spec`'s Scan QR test once timed
+out on a busy machine (it also did on beta 7.35's tree, and passed run again there and in the joined tree's suite).
 
-Still to run: the full regression (`python3 tests/run_all.py`). Not checked here: Safari / WebKit. Open questions for the owner: the
-DXF with Off can have more sheets than with On, since its grid is placed for the new fiber's sheets (so their names match the PDF);
+Still to run: the full regression (`python3 tests/run_all.py`). Not checked here: Safari / WebKit. Open questions for the owner: a sheet's
+frame is A3 landscape only; places are fixed by the first change, not on opening; leaders are plain lines; on the detailed drawing only box
+and cable words are moved clear; UNTERMINATED printed only once a termination map is set; the DXF with Off can have more sheets than with On;
 the PMI still counts the existing cable's poles (the printed sheets' BOQ tables add up to less, said apart).
 
 ## Beta 7.35 / 2.45.37 (on beta 7.34 = main 2.45.36)
