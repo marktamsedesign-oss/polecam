@@ -458,7 +458,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const pick = (sel) => S(fr, (q) => document.querySelector(q).click(), sel);
   // an element: its menu, it selected; Make existing (one step; Undo)
   await rclick(await mid('sym:d7tp20'));
-  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Remove', 'Show on the map']); // ((item 68) Photos)
+  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Remove', 'Show on the map', 'Show on the Drawing']); // ((item 68) Photos; (item 71) the Drawing)
   assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7tp20']);
   await pick('#ctxm [data-cm="st"]'); await wait(page, 300);
   assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'existing'); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false, 'closed');
@@ -799,6 +799,30 @@ test('terminations at an ODF (item 74): the cables\' fibers on its pigtails as t
   assert.ok(!(await T()).map, 'back to the app\'s'); assert.deepEqual((await T()).pst, { 40: 'reserve', 41: 'broken' }, 'the ports\' states kept');
   for (let i = 0; i < 12 && (await S(fr, () => window.AskPage.state.undo.length)) > u0; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 150); }
   assert.equal(await T(), null, 'Undo: as before');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('back to splicing (item 71): Show on the Drawing (centred and picked) and Show on the map leave "‹ Back to splicing", which brings the page back as it was: its view, zoom and pan, the panel open, the selection, View or Edit', async () => {
+  const { ctx, page, errors } = await openPage(); let { fr } = await (async () => ({ fr: page.frames().find((f) => /splice\.html/.test(f.url())) }))();
+  await answer(fr); await wait(page, 300);
+  const setUp = async (f) => { await S(f, () => { const UI = window.UI; UI.setView('det'); UI.setMode('edit'); window.UIpanel.openPanel('enc:d7tp12'); const St = window.AskPage.state; St.sel = ['sym:d7tp12']; St.vb.det = { x: 40, y: 60, w: 120, h: 70 }; window.UIstage.applyVB(); UI.render(); }); await wait(page, 300); };
+  const where = (f) => S(f, () => { const St = window.AskPage.state; return { view: St.view, mode: St.mode, panel: St.panel.at, sel: St.sel.slice(), vb: St.vb.det && [St.vb.det.x, St.vb.det.y, St.vb.det.w, St.vb.det.h].map(Math.round) }; });
+  const back = async () => { let f2 = null; for (let i = 0; i < 80; i++) { await wait(page, 250); f2 = page.frames().find((f) => /splice\.html/.test(f.url())); if (f2 && await f2.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.ctx && window.AskPage.state.panel && window.AskPage.state.panel.at !== 'home')).catch(() => false)) break; } await wait(page, 300); return f2; };
+  await setUp(fr); const w0 = await where(fr);
+  assert.deepEqual(w0, { view: 'det', mode: 'edit', panel: 'enc:d7tp12', sel: ['sym:d7tp12'], vb: [40, 60, 120, 70] });
+  /* Show on the Drawing: the page closes, the Drawing shows the closure's pole centred and picked, ‹ Back to splicing over it */
+  await S(fr, () => window.UI.showOnDrawing('d7tp12')); await wait(page, 1200);
+  const d = await page.evaluate(() => { const b = document.getElementById('drawSplBack'); return { open: !document.getElementById('drawing').hidden, back: !!b && !b.hidden && b.textContent, splice: !!window.__polecam.splice.now() }; });
+  assert.deepEqual(d, { open: true, back: '‹ Back to splicing', splice: false });
+  await page.click('#drawSplBack'); fr = await back();
+  assert.deepEqual(await where(fr), w0, 'back as it was');
+  assert.equal(await page.evaluate(() => { const b = document.getElementById('drawSplBack'); return !b || b.hidden; }), true, 'the button gone');
+  /* Show on the map: the found record's chip, ‹ Back to splicing */
+  await S(fr, () => window.UI.showOnMap('d7tp12')); await wait(page, 1200);
+  assert.equal(await page.evaluate(() => document.getElementById('hlList').textContent), '‹ Back to splicing');
+  await page.click('#hlList'); fr = await back();
+  assert.deepEqual(await where(fr), w0, 'back as it was, from the map');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -200,6 +200,7 @@
     if (g('data-bf')) { window.UIbyp.detSave(g('data-v')); return; }
     if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
     if (g('data-map')) { showOnMap(g('data-map')); return; }
+    if (g('data-drw')) { showOnDrawing(g('data-drw')); return; }
     if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }
     if (g('data-plx')) { if (ST.place) window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
     if (g('data-mode')) { setMode(g('data-mode')); return; }
@@ -282,13 +283,41 @@
   }
 
   window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
-    showOnMap: showOnMap, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
+    showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
 
   /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
   /* a record shown on the app's map: the page closes (its work saved first), the map shows the record, centred and ringed */
-  function showOnMap(id) {
-    var H = C.HOST; if (!H || typeof H.showOnMap !== 'function' || !id) return; C.flush();
-    try { Promise.resolve(H.showOnMap(id)).then(function (ok) { if (ok === false) toast('This point has no place on the map yet.'); }, function () { toast('The map could not be shown. Try again.'); }); } catch (e) { toast('The map could not be shown. Try again.'); }
+  function showOnMap(id) { showIn('showOnMap', id, 'map'); }
+  /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
+     on drawing") the same on the app's Drawing (centred and picked); the app keeps where the page is, and its "‹ Back to splicing" brings it
+     back as it was: its view, zoom and pan, the panel open (and the closure's two sides), the selection, View or Edit */
+  function showOnDrawing(id) { showIn('showOnDrawing', id, 'Drawing'); }
+  function showIn(fn, id, w) {
+    var H = C.HOST; if (!H || typeof H[fn] !== 'function' || !id) return; C.flush();
+    var no = function () { toast('The ' + w + ' could not be shown. Try again.'); };
+    try { Promise.resolve(H[fn](id, placeOf())).then(function (ok) { if (ok === false) toast('This point has no place on the ' + w + ' yet.'); }, no); } catch (e) { no(); }
+  }
+  var cl = function (v) { try { return v == null ? null : JSON.parse(JSON.stringify(v)); } catch (e) { return null; } };
+  function placeOf() {
+    var pb = $('pbody');
+    return { v: 1, view: ST.view, vb: cl(ST.vb) || {}, panel: cl(ST.panel) || { at: 'home' }, sel: (ST.sel || []).slice(), mode: ST.mode, sheetH: ST.sheetH || '', panelOn: !!ST.panelOn, scroll: pb ? pb.scrollTop : 0,
+      cx: cl(ST.cx), splOpen: cl(ST.splOpen), termX: cl(ST.termX), work: ST.work || null };
+  }
+  function placeBack(pl) {
+    if (!pl || pl.v !== 1 || !ST.ctx) return false;
+    try {
+      if (pl.vb && typeof pl.vb === 'object') ST.vb = cl(pl.vb);
+      if (pl.splOpen) ST.splOpen = pl.splOpen; if (pl.termX) ST.termX = pl.termX; if (pl.cx) ST.cx = pl.cx;
+      if (pl.view === 'sld' || pl.view === 'det') ST.view = pl.view;
+      ST.mode = pl.mode === 'edit' && !ST.viewOnly ? 'edit' : 'view';
+      var at = pl.panel && pl.panel.at || 'home'; P().openPanel(at); if (pl.panel) Object.keys(pl.panel).forEach(function (k) { if (k !== 'at') ST.panel[k] = pl.panel[k]; });
+      ST.sel = (pl.sel || []).filter(function (k) { return !!S().boxOf(k); }); ST.work = pl.work || ST.work;
+      if (pl.vb && typeof pl.vb === 'object') ST.vb = cl(pl.vb); /* (after the panel: opening a closure's page pans to it) */
+      if (C.phone() && pl.sheetH) { ST.panelOn = pl.panelOn !== false; sheetTo(pl.sheetH); }
+      render(); S().applyVB(); P().renderPanel();
+      setTimeout(function () { var pb = $('pbody'); if (pb) pb.scrollTop = +pl.scroll || 0; }, 60);
+      return true;
+    } catch (e) { return false; }
   }
   function done() { C.flush(); try { if (C.HOST && C.HOST.close) C.HOST.close(); } catch (e) { /* closed already */ } }
   /* the point the app asked to show first (a pin tapped on the Drawing): a closure or dummy NAP pin is its pole, an ODF its site, or the end
@@ -333,7 +362,7 @@
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
-      P().openPanel('home'); focusOn(d.focus);
+      P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
     }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

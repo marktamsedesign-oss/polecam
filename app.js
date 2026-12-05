@@ -25719,7 +25719,7 @@
     // (from the splicing details' map pin: the record named by its kind, and List becomes the way back to the page, on that record)
     const spl = hlFrom === 'splice' && !!hlSpl, kind = elemOf(p) === 'ODF' ? 'ODF' : spl && (p.closure || p.closureId) ? 'closure' : spl && (p.nap || p.napId) && /dummy/i.test((p.boq || {}).napType || '') ? 'dummy NAP' : elemOf(p).toLowerCase();
     $('hlChip').setAttribute('aria-label', spl ? 'The ' + kind + ' from the splicing details' : 'The ' + kind + ' you found');
-    $('hlList').textContent = spl ? '‹ Splicing' : 'List'; $('hlList').title = spl ? 'Back to the splicing details' : 'The list, with your search';
+    $('hlList').textContent = spl ? '‹ Back to splicing' : 'List'; $('hlList').title = spl ? 'Back to the splicing details' : 'The list, with your search';
   }
   function hlClear() { hlId = null; if (hlLayer) hlLayer.clearLayers(); $('hlChip').hidden = true; if (tmHooks.hlClear) tmHooks.hlClear(); }
   const hlOpen = (p) => (hlFrom === 'find' && visitMode() ? openVisit(p.id) : openEditorFor(p.id));
@@ -25734,7 +25734,7 @@
   $('hlGo').addEventListener('click', () => { const p = hlRec(); if (p) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 18)); });
   $('hlEdit').addEventListener('click', () => { const p = hlRec(); if (p) hlOpen(p); });
   $('hlList').addEventListener('click', () => {
-    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : ''; guard(() => spliceOpen(hlSpl, { focus: id }), 'Splicing details not opened'); return; }
+    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : '', bk = splBack && splBack.name === hlSpl ? splBack.place : null; splBack = null; guard(() => spliceOpen(hlSpl, { focus: id, back: bk }), 'Splicing details not opened'); return; } // ((stage 29, item 71) back where the page was)
     if (hlFrom === 'find') { $('findQ').value = hlQ; renderFind(); openSheet('find'); }
     else { $('listSearch').value = hlQ; renderList(); openSheet('list'); }
   });
@@ -26666,7 +26666,7 @@
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
-    splNow = { name: nm, focus: String(opt.focus || ''), wrote: false, had: splPids(nm), taken: [] }; // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
+    splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
@@ -26674,7 +26674,7 @@
   }
   async function spliceInit() {
     const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, ver: `${APP_NAME} ${VER_LABEL}`,
+    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
@@ -26867,20 +26867,48 @@
   }
   /** Show on the map (a map pin on the page's cards and warnings): the page closes (its answers saved) and the map shows that record,
       centred and ringed as a pick in Records is, so the user can fix it there (add the site, move the pin). false: no such record or position. */
-  async function spliceShowOnMap(id) {
+  async function spliceShowOnMap(id, place) {
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
+    splBack = { name: c.name, place: splPlace(place) }; // (stage 29, item 71) where the page was, for ‹ Back to splicing
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19));
+    return true;
+  }
+  /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
+     on drawing") where the page was when it showed a record on the map or the Drawing (its view, zoom and pan, panel, selection, View / Edit),
+     given back to it by "‹ Back to splicing" (on the map: the found record's chip; on the Drawing: a button over it) */
+  let splBack = null;
+  const splPlace = (o) => { try { const t = JSON.stringify(o); return o && typeof o === 'object' && t.length < 200000 ? JSON.parse(t) : null; } catch (e) { return null; } };
+  function splBackGo() { const b = splBack; if (!b) return; splBack = null; splBackSync(); guard(() => spliceOpen(b.name, { back: b.place }), 'Splicing details not opened'); }
+  function splBackSync() {
+    const w = $('drawWrap'); if (!w) return; let b = $('drawSplBack');
+    const on = !!splBack && !!drw && drw.project === splBack.name && stack[stack.length - 1] === 'drawing';
+    if (!on) { if (b) b.hidden = true; return; }
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplBack'; b.className = 'btn small primary'; b.textContent = '‹ Back to splicing'; b.title = 'Back to the splicing details, where you were';
+      b.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25)'; b.addEventListener('click', splBackGo); w.appendChild(b); }
+    b.hidden = false;
+  }
+  /** Show on the Drawing: the page closes (its work saved), the Drawing opens on that record, centred and picked, with ‹ Back to splicing. */
+  async function spliceShowOnDrawing(id, place) {
+    const c = splNow; if (!c || c.name !== S.project) return false;
+    const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
+    LOG.info('splice.drawing', { el: elemOf(p) });
+    splBack = { name: c.name, place: splPlace(place) };
+    await closeAll(); openDrawing();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
+    const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
+    drawCefShow(it.p.id); splBackSync();
     return true;
   }
   window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
-    showOnMap: (id) => spliceShowOnMap(String(id || '')), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
      as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
      They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */

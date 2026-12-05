@@ -117,6 +117,7 @@
     L.push({ a: 'del', label: dn && svy === dn ? 'Remove' : 'Delete', sub: dn && svy === dn ? 'From the splicing details (its record stays)' : '', why: ro || (dn ? '' : 'Not one to delete: hide it in Edit instead'), bad: true });
     var rec = enc || ''; if (!rec && cf) { var pc = C.piecesOf(cf)[0]; rec = pc && (pc.path || []).filter(function (id) { return C.appRec(id); })[0] || ''; }
     L.push({ a: 'map', v: rec, label: 'Show on the map', sub: cf ? 'Its first pole on the app\'s map' : 'On the app\'s map, ringed', why: !C.canHost('showOnMap') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the map' : 'Not a point on the map') : '' });
+    L.push({ a: 'drw', v: rec, label: 'Show on the Drawing', sub: cf ? 'Its first pole, centred on the app\'s Drawing' : 'Centred and picked on the app\'s Drawing', why: !C.canHost('showOnDrawing') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the Drawing' : 'Not a point on the Drawing') : '' });
     return L;
   }
   function cmHtml(L, title, sub) {
@@ -158,6 +159,7 @@
     if (a === 'cst') { EN.setCabSt((C.cabOf(i.cab) || {}).fid, v); return; }
     if (a === 'del') { EN.delItems([key]); return; }
     if (a === 'map') { window.UI.showOnMap(v); return; }
+    if (a === 'drw') { window.UI.showOnDrawing(v); return; } /* (stage 29, item 71) */
     if (a === 'ph') { if (window.UIph && v) window.UIph.show(v); return; }
     if (a === 'add') {
       if (v === 'text') { EN.cvForm('text', { at: mm }); return; }
