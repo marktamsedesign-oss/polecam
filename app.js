@@ -2940,6 +2940,13 @@
   /** A photo moved since the plan shown was made (let go, back to automatic): the plan's picture is not where it is now. */
   const drwPhMoved = (id) => !!(drw && drw.ph && drw.ph.planAt && drw.ph.at[id] !== drw.ph.planAt[id]);
   /** Where the Drawing shows a point: where the plan draws it while the plan is shown, else where it was surveyed (metres). */
+  /** (stage 30, item 80) where the Drawing draws a record's own symbol beside its pole (the plan's closure pentagon or NAP box, the Drawing's own
+   *  block on the cable): { at: [E, N], box (the plan's, else null) }; null: none of its own (its pole stands for it) */
+  const drwSymOf = (it) => {
+    const id = String(it.p.id);
+    if (drwPlanOn()) { const P = drw.ph; for (const k of [`clo:${id}`, `nap:${id}`]) { const i = P.mvIdx ? P.mvIdx.get(k) : null, m = i != null && P.mv ? P.mv[i] : null; if (m && m.box && !m.empty && !m.hidden) { const B = drwMvBox(m, i); return { at: [B[0], B[1]], box: B, key: k }; } } return null; }
+    const bk = drw.blocks && drw.blocks.get(id); return bk && bk.xy ? { at: [bk.xy[0], bk.xy[1]], box: null, key: null } : null;
+  };
   const drwAt = (it) => { if (!drwPlanOn()) return it.xy; const id = String(it.p.id), a = drw.ph.drawnAt && drw.ph.drawnAt[id]; if (!a) return it.xy; const d = drwPtShift(id, pmeta(drw.project)); return [a[0] + d[0], a[1] + d[1]]; }; // ((beta 7.11, Drawing tools) a pole moved on the plan: where the plan draws it now; (beta 7.12) its record moved: there too)
   /** The plan's GEO sheets from its report: [{ sheet, name, box: [x0, y0, x1, y1] }] (null: a builder that does not say). */
   const drwGridOf = (rep) => (rep && rep.grid && Array.isArray(rep.grid.sheets) ? { cell: rep.grid.cell, sheets: rep.grid.sheets, geo: Array.isArray(rep.grid.base) ? rep.grid.base.slice() : Array.isArray(rep.grid.geo) ? rep.grid.geo.slice() : null, off: Array.isArray(rep.grid.off) ? rep.grid.off.slice() : [0, 0], /* ((beta 7.29, grid moved) geo: the grid as the plan puts it (kept with the plan), off: how far it is moved */ n: +rep.grid.n || ((rep.tidy || {}).grid || {}).n || 1, kept: !!rep.grid.kept } : null); // ((beta 7.10, Plan kept) + the GEO cells' origin, the split, whether it was the grid kept)
@@ -3132,8 +3139,11 @@
     drw.hitL = (drw.fibs || []).map((f) => ({ n: f.n, lines: [f.ids.map((id, k) => { const it = drwEdById(id); return drwPx(it ? drwAt(it) : f.pts[k]); })] })); // (a cable tapped: its run, along the poles as the plan draws them)
     g.save();
     if (drw.selRun != null) { g.strokeStyle = 'rgba(250,176,5,.45)'; g.lineWidth = 12 * d; g.lineJoin = 'round'; g.lineCap = 'round'; drw.hitL.filter((x) => x.n === drw.selRun).forEach((x) => x.lines.forEach((L) => { g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); })); }
-    const sel = drw.sel != null ? drwEdById(drw.sel) : null; if (sel) { const [px, py] = drwPx(drwAt(sel)); g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 4 * d; g.beginPath(); g.arc(px, py, 13 * d, 0, 2 * Math.PI); g.stroke();
-      if (drw.found === String(sel.p.id)) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(px, py, 30 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } } // (stage 30, item 80) the record Show on the Drawing found: a large ring on its pole
+    const sel = drw.sel != null ? drwEdById(drw.sel) : null; if (drw.found && (!sel || String(sel.p.id) !== drw.found)) drw.found = null;
+    if (sel) { const sy = drw.found ? drwSymOf(sel) : null, [px, py] = drwPx(sy ? sy.at : drwAt(sel)); g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 4 * d; g.beginPath();
+      if (sy && sy.box) { const B = sy.box, sc = drw.view.sc, w = Math.max(B[2] * sc, 14 * d) + 8 * d, h = Math.max(B[3] * sc, 14 * d) + 8 * d; g.save(); g.translate(px, py); g.rotate(-B[4] * Math.PI / 180); g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); } else g.arc(px, py, 13 * d, 0, 2 * Math.PI);
+      g.stroke();
+      if (drw.found) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(px, py, 30 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } } // (stage 30, item 80, the owner: "the closure symbol and not the pole") what Show on the Drawing found: picked and ringed large on its own symbol (a closure's pentagon, a dummy NAP's box), its pole when it has none
     g.restore();
     const A0 = drw.ph.at || {}, dg = drw.phDrag; // the photos: each frame over the plan's own, big enough to take (zoomed out: the plan's)
     const HP = pmeta(drw.project).mvHide || {}; // ((beta 7.20, Drawing) a photo hidden: its frame not drawn, or faded with Show hidden)
@@ -5557,6 +5567,7 @@
       const sel = String(drw.sel) === id;
       if (bk.kind === 'dn') { const ang = Math.atan2(bk.ax[1], bk.ax[0]); g.save(); g.translate(bk.c[0], bk.c[1]); g.rotate(ang);
         if (sel) { g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 5 * d; rrect(-bk.hl, -bk.hw, bk.hl * 2, bk.hw * 2, bk.hw * 0.5); g.stroke(); }
+        if (sel && drw.found === id) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(0, 0, bk.hl + 20 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } // (stage 30, item 80)
         g.fillStyle = '#ffffff'; g.strokeStyle = '#14b81e'; g.lineWidth = 1.6 * d; rrect(-bk.hl, -bk.hw, bk.hl * 2, bk.hw * 2, bk.hw * 0.5); g.fill(); g.stroke();
         g.lineWidth = 1.1 * d; rrect(-bk.hl + bk.hw * 0.2, -bk.hw * 0.8, bk.hl * 2 - bk.hw * 0.4, bk.hw * 1.6, bk.hw * 0.4); g.stroke();
         let ra = ang; if (ra > Math.PI / 2) ra -= Math.PI; if (ra < -Math.PI / 2) ra += Math.PI; g.rotate(ra - ang); // (its text upright)
@@ -5564,6 +5575,7 @@
         occ.add(obb(bk.c[0], bk.c[1], bk.hl * 2, bk.hw * 2, ang), 'sym');
       } else {
         if (sel) { g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 5 * d; pent(bk.c, bk.R); g.stroke(); }
+        if (sel && drw.found === id) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(bk.c[0], bk.c[1], bk.R + 22 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } // (stage 30, item 80) found by Show: ringed large
         pent(bk.c, bk.R); if (bk.old) { g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; g.stroke(); } else { g.fillStyle = '#ff0000'; g.fill(); g.strokeStyle = '#ff0000'; g.lineWidth = 1 * d; g.stroke(); }
         occ.add(obb(bk.c[0], bk.c[1], bk.R * 2, bk.R * 2, 0), 'sym');
       }
@@ -26621,8 +26633,9 @@
   /** The site shown on the drawing: in the middle, picked, with its line (and its CEF button). */
   function drawCefShow(id) {
     if (!drw) return; const it = drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return;
-    const at = drwAt(it); drw.sel = it.p.id; drw.selRun = null; drw.view.cx = at[0]; drw.view.cy = at[1]; const info = $('drawInfo'); // (stage 30, item 80) centred where it is drawn (the pole), not its raw place
-    info.textContent = `${it.p.poleId || elemOf(it.p)} · ${svDesc(it.p)} · E ${it.xy[0].toFixed(1)} N ${it.xy[1].toFixed(1)}`; info.hidden = false; $('drawHint').hidden = true; drawCefSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
+    const sy = drw.found === String(it.p.id) ? drwSymOf(it) : null, at = sy ? sy.at : drwAt(it); drw.sel = it.p.id; drw.selRun = null; drw.view.cx = at[0]; drw.view.cy = at[1]; const info = $('drawInfo'); // (stage 30, item 80) centred where it is drawn: its own symbol (a closure's pentagon) when Show found it, else its pole
+    const own = sy ? (it.p.closure || it.p.closureId ? it.p.closureId || 'Closure' : it.p.napId || 'NAP') : '';
+    info.textContent = `${own ? `${own} on ${it.p.poleId || elemOf(it.p)}` : it.p.poleId || elemOf(it.p)} · ${svDesc(it.p)} · E ${it.xy[0].toFixed(1)} N ${it.xy[1].toFixed(1)}`; info.hidden = false; $('drawHint').hidden = true; drawCefSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
   function drawCefSync() {
     const btn = $('drawCef'); if (!btn) return; const on = drawCefOn(); btn.hidden = !on; const old = $('drawCefGo'); if (old) old.remove(); if (!on) { $('drawCefMenu').hidden = true; return; }
@@ -27523,7 +27536,8 @@
   window.__polecam.spanTap = (a, b) => { const s = routeModel().spans.find((x) => spanKey(x.ia, x.ib) === spanKey(a, b)); if (!s) return false; spanSel = [s.ia, s.ib]; routeSel = null; rtTools = true; routeRefresh(); return true; };
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
   window.__polecam.drwRedraw = () => { const t0 = performance.now(); drawDrawing(); return performance.now() - t0; };
-  window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null; return it ? { id: String(it.p.id), at: drwAt(it), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy } : null; }; // (stage 30, item 80)
+  window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
+  window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
   window.__polecam.drwPlanHold = (on) => { drwPlanHold = !!on; if (drw && !$('drawing').hidden) { drwPhHint(); drwPlanUi(); renderDrawLegend(); drawDrawing(); } };
