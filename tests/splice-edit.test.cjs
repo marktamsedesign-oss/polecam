@@ -6,6 +6,9 @@
      main at that closure (its fibers pass through it), and one cable on the drawings there.
    - Removed from the splicing details (item 66): a survey closure (A.hide) leaves a plain pole the cable passes, an ODF's site goes (its cable
      ends at the pole before it), a survey cable goes; the BOQ follows; nothing fails; the project given unchanged.
+   - A bypass's two FDUs (item 60): each its FDU ID (as typed), label, size, status and active ports (A.blive by its ODF record) on the model and
+     on both drawings (CAPACITY · ACTIVE · VACANT); kept with the splicing (A.odfx) where the record is not written; one placed with no cable yet
+     is drawn as a bypass (not an ODF).
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -73,4 +76,32 @@ test('removed from the splicing details: a survey closure, an ODF\'s site, a sur
   assert.ok(!r3.ctx.B.pieces.some((p) => p.fid === 'd7f2'), 'the 24C gone'); assert.ok(r3.model, 'drawn');
   assert.deepEqual(F.hostData(), before, 'the project given is not changed');
   assert.deepEqual(run({ hide: { d7tn20: false } }).ctx.B.ptBy.d7tn20.type, 'closure', 'brought back');
+});
+
+test('a bypass\'s two FDUs: FDU ID, label, capacity, active and vacant on the model and both drawings; A.odfx; a bypass with no cable yet is a bypass', () => {
+  const S = globalThis.Splice, txt = (m, kinds) => S.build(m, kinds).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s))).join(' | ');
+  const byp = (extra) => [Object.assign({ id: 'cb1', element: 'Site', poleId: 'DEMO BYPASS / DMOBY', status: 'Existing', siteKind: 'Tower', bypass: true, _odfs: ['cb1a', 'cb1b'], boq: {} }, ll(900, 300)),
+    Object.assign({ id: 'cb1a', element: 'ODF', poleId: 'FDU_001', status: 'Existing', fduId: 'DMOBY_FDU_011', fduLabel: 'rack 1', boq: { odf: '48F' } }, ll(890, 290)),
+    Object.assign({ id: 'cb1b', element: 'ODF', poleId: 'FDU_002', status: 'New', boq: { odf: '24F' } }, ll(910, 290)), ...(extra || [])];
+  const runs = [{ fid: 'cv1', n: 50, size: 24, ex: false, path: ['d7tp12', 'cb1'], len: 300 }, { fid: 'cv2', n: 51, size: 24, ex: false, path: ['cb1', 'd7site02'], len: 300 }];
+  const r = run({ canvas: { recs: byp(), runs }, blive: { cb1a: '1-12' } });
+  const pt = r.model.points.find((p) => p.id === 'cb1');
+  assert.deepEqual(pt.odfs.map((o) => [o.fdu, o.label, o.ports, o.status, o.active]), [['DMOBY_FDU_011', 'RACK 1', 48, 'existing', '1-12'], ['DMOBY_FDU_002', '', 24, 'new', undefined]]);
+  const sld = txt(r.model, ['sld']), det = txt(r.model, ['detailed']);
+  for (const t of [sld, det]) {
+    assert.match(t, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(t, /CAPACITY: 48 PORTS · ACTIVE: P1-12 · VACANT: P13-48/);
+    assert.match(t, /ODF2: DMOBY_FDU_002/); assert.match(t, /CAPACITY: 24 PORTS · ACTIVE: NONE · VACANT: P1-24/, 'a new FDU: none active');
+  }
+  // not given on an existing one: to be confirmed; kept with the splicing (A.odfx) on a record not written here
+  const r2 = run({ canvas: { recs: byp(), runs }, odfx: { cb1b: { fdu: 'DMOBY_FDU_099', label: 'SHELF B', size: 72, st: 'Existing' } } });
+  const o2 = r2.model.points.find((p) => p.id === 'cb1').odfs;
+  assert.deepEqual(o2.map((o) => [o.fdu, o.label, o.ports, o.status]), [['DMOBY_FDU_011', 'RACK 1', 48, 'existing'], ['DMOBY_FDU_099', 'SHELF B', 72, 'existing']]);
+  assert.match(txt(r2.model, ['sld']), /CAPACITY: 48 PORTS · ACTIVE: TO BE CONFIRMED · VACANT: TO BE CONFIRMED/);
+  // model.noBypInfo: as before
+  assert.doesNotMatch(txt(Object.assign({}, r.model, { noBypInfo: true }), ['sld']), /CAPACITY: 48 PORTS/);
+  // placed, no cable yet: drawn as a bypass (its own symbol), not an ODF
+  const r3 = run({ canvas: { recs: byp(), runs: [] } }), lp = r3.model.points.find((p) => p.id === 'cb1');
+  assert.deepEqual([lp.type, lp.bypass, lp.loose], ['closure', true, true]);
+  const pr = S.build(r3.model, ['sld']).sheets[0].prims.filter((p) => p.part === 'sym:cb1' || (p.ref || '') === 'pt:cb1');
+  assert.ok(pr.length && !pr.some((p) => p.lay === 'NOTE'), 'the bypass symbol (no ODF port grid)');
 });

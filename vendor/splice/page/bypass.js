@@ -20,7 +20,13 @@
   function sides(id) { var S = Jn().C(id), ord = (B().pieces || []).map(function (p) { return p.key; }); return S.ends.slice().sort(function (a, b) { return ord.indexOf(a) - ord.indexOf(b); }).slice(0, 2); }
   function bx(id) { if (!ST.byx || ST.byx.id !== id) ST.byx = { id: id, unit: 'fiber', pick: null, sel: null, fresh: [] }; return ST.byx; }
   var n0 = function (x) { return x.unit === 'pair' ? 2 : 1; };
-  var liveOf = function (k) { var ci = (ctx().baseInfo || {})[k]; return new Set(ci ? ci.live.concat(ci.liveAtFdu || []) : []); };
+  var liveOf = function (k) {
+    var ci = (ctx().baseInfo || {})[k], set = new Set(ci ? ci.live.concat(ci.liveAtFdu || []) : []), id = String(ST.panel.at || '').slice(4);
+    /* (Beta 7.34, item 60) and its FDU's ports active now, as given on its page (A.blive by its ODF record) */
+    if (isByp(id)) { var i = sides(id).indexOf(k), o = i >= 0 ? ((B().ptBy[id] || {}).odfs || [])[i] : null; actOf(o).forEach(function (f) { set.add(f); }); }
+    return set;
+  };
+  var actOf = function (o) { var v = o ? (ST.A.blive || {})[o.id] : null; return v == null || v === '' || v === '?' || /^TBF/i.test(String(v)) ? [] : SP.parseRanges(String(v)); };
   function connOf(j) { return (Jn().conns || []).filter(function (cn) { return cn.joins.indexOf(j) >= 0 || cn.joins.some(function (q) { return q.id === j.id; }); })[0] || null; }
   function odfOf(id, i) { var p = B().ptBy[id] || {}, o = (p.odfs || [])[i] || {}; return { name: o.name || 'ODF' + (i + 1), ports: +o.ports || 0, status: o.status || p.status }; }
   /* a port's state on side i: its cord, in use now (live), free, or no fiber (past the cable's size) */
@@ -86,7 +92,7 @@
     return o.join('');
     }
   function html(id) {
-    var S = Jn().C(id), x = bx(id), two = sides(id), p = B().ptBy[id] || {}, h = '';
+    var S = Jn().C(id), x = bx(id), two = sides(id), p = B().ptBy[id] || {}, h = fduCards(id);
     if (two.length < 2) return h + '<div class="msg info">A bypass joins two cables\' ODFs: one cable reaches ' + esc(nm(id)) + ' so far. Add the other (on the canvas, or in Route).</div>';
     var A = odfOf(id, 0), Bq = odfOf(id, 1), ca = C.cabOf(two[0]) || {}, cb = C.cabOf(two[1]) || {}, pa = pcOf(two[0]) || {}, pb = pcOf(two[1]) || {};
     var nC = S.joins.length, cn = Jn().conns.filter(function (q) { return q.joins.some(function (j) { return j.at === id; }); });
@@ -194,6 +200,102 @@
     C.change(nm(id) + ': a bypass', function () { ST.A.byp = Object.assign({}, ST.A.byp); ST.A.byp[id] = true; }, { say: nm(id) + ' is a bypass now' + (n < 2 ? ' (a second ODF added)' : '') + ': its ODF1 and ODF2 joined by patch cords, no splicing. Tap a port on each side to patch' });
     window.UIpanel.openPanel('enc:' + id);
   }
+  /* ---------- (Beta 7.34, item 60, the owner: "bypass, there will be 2 ODF involve here on the same site ... there must be a 2: FDU ID,
+     Size/Capacity, active and vacant ports ... allow users to further update the 2 FDU as needed"; "FDU_ID as required, FDU Label optional")
+     its two FDUs: asked when it is placed (one form for both), on its page (each its details, its active ports), printed on both drawings.
+     A bypass placed here: its records hold them; one of the survey: its ODF's ID (setFdu) and size (setOdfSize) on its record where the app
+     takes them, the rest kept with the splicing (A.odfx, A.st); the second ODF a site made a bypass gets: kept with the splicing ---------- */
+  var EN = function () { return window.UIenc; }, val = function (i) { var e = $(i); return e ? String(e.value || '').trim() : ''; };
+  var cvRecs0 = function () { return ((ST.A.canvas || {}).recs) || []; };
+  var recAny = function (id) { return cvRecs0().concat(ST.P.records || []).filter(function (r) { return r.id === id; })[0] || null; };
+  var AB = ['A', 'B'];
+  function fdus(id) {
+    var p = B().ptBy[id] || {};
+    return (p.odfs || []).slice(0, 2).map(function (o, i) { var r = recAny(o.id) || {};
+      return { i: i, id: o.id, name: o.name || 'ODF' + (i + 1), fdu: String(o.fdu || ''), label: String(o.label || ''), ports: +o.ports || 0, st: o.status === 'existing' ? 'Existing' : 'New', raw: String(r.poleId || ''),
+        placed: cvRecs0().some(function (q) { return q.id === o.id; }), app: C.appRec(o.id) }; });
+  }
+  function fduCards(id) {
+    var F = fdus(id); if (!F.length) return '';
+    var h = '<div class="sec">Its two FDUs' + C.info('Each FDU: its ID (required), a label (optional), its size, New or Existing, and its ports active now (in use before this work, crossed on its panel below: no cord takes them). Tap a port to mark it active; the others are vacant. Both drawings print them. Edit FDUs changes the details.', 'About its FDUs') + '<span class="sp"></span><button type="button" class="btn sm" data-by="fedit" data-v="' + esc(id) + '" title="Each FDU\'s ID, label, size, New or Existing">Edit FDUs…</button></div>';
+    F.forEach(function (f) {
+      var v = (ST.A.blive || {})[f.id], tbc = v == null ? f.st === 'Existing' : v === '?' || /^TBF/i.test(String(v)), act = tbc ? [] : actOf({ id: f.id }), cap = f.ports, vac = [];
+      for (var q = 1; q <= cap; q++) if (act.indexOf(q) < 0) vac.push(q);
+      h += '<div class="bycard" data-fdu-card="' + esc(f.id) + '"><div class="byhd"><b>FDU ' + AB[f.i] + '</b><small>' + esc(f.name) + '</small><span class="mono byid">' + esc(f.fdu) + '</span>' + (f.label ? '<small class="bylb">' + esc(f.label) + '</small>' : '') + '<span class="sp"></span><span class="stb ' + (f.st === 'Existing' ? 'ex' : 'nw') + '">' + f.st + '</span></div>' +
+        '<div class="mut bysz">' + (cap ? cap + ' ports' : 'size not known yet') + ' · active: ' + (tbc ? 'to be confirmed' : esc(fr(act, 'P')) || 'none') + ' · vacant: ' + (tbc || !cap ? (cap ? 'to be confirmed' : '…') : esc(fr(vac, 'P')) || 'none') + '</div>';
+      if (cap) {
+        h += '<div class="chips ddrow" data-dd="Active ports" data-ph="Tap its active ports below…"><button type="button" class="chip sm" data-by="lnone" data-v="' + esc(f.id) + '" aria-pressed="' + (v === '') + '">None active (all vacant)</button><button type="button" class="chip sm" data-by="ltbc" data-v="' + esc(f.id) + '" aria-pressed="' + (v === '?' || (v == null && f.st === 'Existing')) + '">Not sure yet (TBC)</button></div>';
+        h += '<div class="ports">'; for (var r = 0; r * 12 < cap; r++) { var p0 = r * 12 + 1, p1 = Math.min(cap, r * 12 + 12);
+          h += '<div class="prow"><button type="button" class="ph" data-by="lrow" data-k="' + esc(f.id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + SP.FIBER[r % 12].rgb + '" title="Ports ' + p0 + '-' + p1 + ': all active, or none"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
+          for (q = p0; q <= p1; q++) h += '<span class="pc' + (act.indexOf(q) >= 0 ? ' live' : '') + '" role="button" tabindex="0" data-by="lport" data-k="' + esc(f.id) + '" data-v="' + q + '" aria-label="' + esc('FDU ' + AB[f.i] + ' port ' + q + ': ' + (act.indexOf(q) >= 0 ? 'active' : 'vacant')) + '">' + q + '</span>';
+          h += '</div></div>'; }
+        h += '</div>';
+      } else h += '<div class="msg info">Give its size (Edit FDUs) to mark its active ports.</div>';
+      h += '</div>';
+    });
+    return h;
+  }
+  /* a port (or a buffer's row) marked active, or vacant again; a port with a patch cord is not made active (disconnect it first) */
+  function setLive(id, oid, v, how) {
+    var F = fdus(id).filter(function (f) { return f.id === oid; })[0]; if (!F) return;
+    if (how === 'none' || how === 'tbc') { C.change('FDU ' + AB[F.i] + ': active ports', function () { ST.A.blive = Object.assign({}, ST.A.blive); ST.A.blive[oid] = how === 'none' ? '' : '?'; }, { say: 'FDU ' + AB[F.i] + ' (' + F.fdu + '): ' + (how === 'none' ? 'no port active, all vacant' : 'active ports to be confirmed') }); return; }
+    var cur = actOf({ id: oid }), ps = SP.parseRanges(v).filter(function (q) { return q <= F.ports; }), all = ps.every(function (q) { return cur.indexOf(q) >= 0; });
+    if (!all) { var two = sides(id), k = two[F.i], S = Jn().C(id), cd = k ? ps.filter(function (q) { return S.idx.get(JC.ekey(k, q)); }) : [];
+      if (cd.length) { window.UI.toast('P' + cd[0] + ' on FDU ' + AB[F.i] + ' has a patch cord: disconnect it first, then mark it active', 'bad'); return; } }
+    var next = all ? cur.filter(function (q) { return ps.indexOf(q) < 0; }) : cur.concat(ps.filter(function (q) { return cur.indexOf(q) < 0; })).sort(function (a, b) { return a - b; });
+    C.change('FDU ' + AB[F.i] + ': active ports', function () { ST.A.blive = Object.assign({}, ST.A.blive); ST.A.blive[oid] = fr(next); }, { say: 'FDU ' + AB[F.i] + ' (' + F.fdu + '): active ' + (fr(next, 'P') || 'none') });
+  }
+  /* its form: the site's name, and each FDU's ID (required), label, size, New or Existing */
+  var FE = null;
+  function detForm(id, first) {
+    var F = fdus(id); if (F.length < 2) { window.UI.toast(nm(id) + ': its two ODFs are not there', 'bad'); return; }
+    var r = recAny(id) || {}, o = (ST.D.rec || {})[id] || {}, nm0 = String(o.poleId != null ? o.poleId : r.poleId || '').split(' / ')[0];
+    FE = { id: id, first: !!first };
+    var h = '<div class="dlg xform byform" role="dialog" aria-label="The bypass"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>The bypass</h2>' +
+      '<p class="lead"><small>A site not in the build: its two FDUs joined by patch cords, no splicing. Their active ports: on its page (double-click it).</small></p>' +
+      '<div class="xf"><label for="bfName">Site name</label><input id="bfName" value="' + esc(nm0) + '" autocomplete="off"></div>' +
+      F.map(function (f) { var k = f.i;
+        return '<fieldset class="bff"><legend>FDU ' + AB[k] + ' <small>' + esc(f.name) + '</small></legend>' +
+          '<div class="xf"><label for="bfId' + k + '">FDU ID <small>required</small></label><input id="bfId' + k + '" class="mono" value="' + esc(f.fdu) + '" autocomplete="off" required aria-required="true"></div>' +
+          '<div class="xf"><label for="bfLb' + k + '">FDU label <small>optional</small></label><input id="bfLb' + k + '" value="' + esc(f.label) + '" autocomplete="off" placeholder="e.g. RACK 2"></div>' +
+          '<div class="xf2"><div class="xf"><label for="bfSz' + k + '">Size</label>' + EN().odfSizeSel('bfSz' + k, f.ports) + '</div><div class="xf"><label for="bfSt' + k + '">Record status</label>' + EN().stSel('bfSt' + k, f.st) + '</div></div></fieldset>'; }).join('') +
+      '<div class="msg bad" id="bfErr" hidden></div><div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">' + (first ? 'Keep as placed' : 'Cancel') + '</button><button type="button" class="btn primary" data-bf="save" data-v="' + esc(id) + '">Save</button></div></div>';
+    window.UI.overlay(h); setTimeout(function () { var e = $(first ? 'bfId0' : 'bfName'); if (e) { e.focus(); e.select(); } }, 30);
+  }
+  function detSave(id) {
+    var F = fdus(id), err = function (m, f) { var e = $('bfErr'); if (e) { e.textContent = m; e.hidden = false; } var i = $(f); if (i) i.focus(); };
+    var V = F.map(function (f) { return { fdu: val('bfId' + f.i).toUpperCase(), label: val('bfLb' + f.i).toUpperCase(), size: +val('bfSz' + f.i) || 0, st: val('bfSt' + f.i) === 'Existing' ? 'Existing' : 'New' }; });
+    var name = val('bfName').toUpperCase();
+    if (!name) return err('Give the site its name.', 'bfName');
+    for (var i = 0; i < V.length; i++) if (!V[i].fdu) return err('FDU ' + AB[i] + ' needs its FDU ID.', 'bfId' + i);
+    if (V.length > 1 && V[0].fdu === V[1].fdu) return err('The two FDUs need different IDs.', 'bfId1');
+    var r = recAny(id) || {}, placed = cvRecs0().some(function (q) { return q.id === id; }), o0 = (ST.D.rec || {})[id] || {}, full0 = String(o0.poleId != null ? o0.poleId : r.poleId || ''), a0 = full0.split(' / '), code = a0[1], ops = [], post = [], say = [];
+    var pre = (String(code || '').trim().toUpperCase() || String(a0[0] || '').toUpperCase().replace(/[^A-Z0-9]+/g, '')) + '_';
+    if (name !== String(a0[0] || '').toUpperCase()) { var full = name + (code ? ' / ' + code : '');
+      post.push(function () { if (placed) { var c1 = Object.assign({}, ST.A.canvas); c1.recs = c1.recs.map(function (q) { return q.id === id ? Object.assign({}, q, { poleId: full }) : q; }); ST.A.canvas = c1; return; }
+        ST.D.rec = Object.assign({}, ST.D.rec); var o = Object.assign({}, ST.D.rec[id]); if (full === String(r.poleId || '')) delete o.poleId; else o.poleId = full; if (Object.keys(o).length) ST.D.rec[id] = o; else delete ST.D.rec[id]; });
+      say.push(name); }
+    F.forEach(function (f, k) {
+      var v = V[k], same = v.fdu === f.fdu && v.label === f.label && v.size === f.ports && v.st === f.st; if (same) return;
+      say.push('FDU ' + AB[k] + ' ' + v.fdu + (v.label ? ' (' + v.label + ')' : '') + ' ' + (v.size ? v.size + ' ports' : 'size TBF') + ' ' + v.st.toLowerCase());
+      if (f.placed) { post.push(function () { var c1 = Object.assign({}, ST.A.canvas); c1.recs = c1.recs.map(function (q) { if (q.id !== f.id) return q; q = JSON.parse(JSON.stringify(q)); q.fduId = v.fdu; if (v.label) q.fduLabel = v.label; else delete q.fduLabel; q.boq = q.boq || {}; if (v.size) q.boq.odf = v.size + 'F'; else delete q.boq.odf; q.status = v.st; return q; }); ST.A.canvas = c1; }); return; }
+      /* the survey's ODF: its ID and size on its record where the app takes them; the rest kept with the splicing */
+      var hf = f.app && C.canHost('setFdu') && v.fdu !== f.fdu && v.fdu.indexOf(pre) === 0 && v.fdu.length > pre.length ? ops.push(C.op('fdu', f.id, v.fdu, f.raw)) - 1 : -1;
+      var r0 = f.app ? C.recOfApp(f.id) : null, from = r0 ? parseInt(String((r0.boq || {}).odf || ''), 10) || 0 : 0, hs = f.app && C.canHost('setOdfSize') && v.size !== f.ports ? (v.size !== from ? ops.push(C.op('odf', f.id, v.size, from)) - 1 : -2) : -1;
+      post.push(function (res) {
+        ST.A.odfx = Object.assign({}, ST.A.odfx); var x = Object.assign({}, ST.A.odfx[f.id]);
+        if (v.fdu !== f.fdu) { if (hf >= 0 && res[hf] && res[hf].ok) delete x.fdu; else x.fdu = v.fdu; }
+        if (v.label) x.label = v.label; else delete x.label;
+        if (v.size !== f.ports) { if (hs !== -1) { delete x.size; if (ST.D.odf && f.id in ST.D.odf) { ST.D.odf = Object.assign({}, ST.D.odf); delete ST.D.odf[f.id]; } } else x.size = v.size; }
+        if (v.st !== f.st) { if (f.app) { delete x.st; ST.A.st = Object.assign({}, ST.A.st); var sv = /exist/i.test(String((r0 || {}).status || '')) ? 'Existing' : 'New'; if (sv === v.st) delete ST.A.st[f.id]; else ST.A.st[f.id] = v.st; } else x.st = v.st; }
+        if (Object.keys(x).length) ST.A.odfx[f.id] = x; else delete ST.A.odfx[f.id];
+      });
+    });
+    window.UI.closeOverlay(); FE = null;
+    if (!post.length) { if (!ops.length) window.UI.toast('Nothing changed'); return; }
+    C.change(nm(id) + ': its FDUs', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, say: nm(id) + ': ' + say.join(' · ') });
+  }
+
   /* the canvas: + Bypass site (a site with two ODFs, not in the build) */
   function cvRecs(name, code, xy, at) {
     var all = (((ST.A.canvas || {}).recs) || []).concat(ST.P.records || []), n = 1; while (all.some(function (r) { return r.id === 'cb' + n; })) n++; var id = 'cb' + n;
@@ -205,5 +307,6 @@
   /* the Ask layer's offer: a site between two cables, not in the build (a to-note item) */
   function offers() { return (ctx().model.points || []).filter(function (p) { return C.ptType(p.id) === 'site' && canByp(p.id); }).map(function (p) { return { key: 'byp:' + p.id, kind: 'soft', title: 'A bypass at ' + nm(p.id) + '?', sub: 'Two cables end at a site not in the build: its ODFs can be joined by patch cords, so the connection passes', go: 'fdu:' + p.id }; }); }
 
-  window.UIbyp = { isByp: isByp, html: html, bind: bind, act: function (a, v, el) { if (a === 'make') return make(v); if (a === 'second') return window.UIenc.placeStart('cab', { from: v, thenByp: v }); if (a === 'port') return; return act(a, v, el); }, cord: cord, tap: tap, delKey: delKey, offerHtml: offerHtml, canByp: canByp, make: make, cvRecs: cvRecs, inject: inject, offers: offers, sides: sides, bx: bx };
+  window.UIbyp = { isByp: isByp, html: html, bind: bind, act: function (a, v, el) { if (a === 'make') return make(v); if (a === 'second') return window.UIenc.placeStart('cab', { from: v, thenByp: v }); if (a === 'port') return;
+      if (a === 'fedit') return detForm(v); if (a === 'lport' || a === 'lrow') return setLive(String(ST.panel.at || '').slice(4), el.getAttribute('data-k'), v); if (a === 'lnone' || a === 'ltbc') return setLive(String(ST.panel.at || '').slice(4), v, '', a === 'lnone' ? 'none' : 'tbc'); return act(a, v, el); }, detForm: detForm, detSave: detSave, fdus: fdus, cord: cord, tap: tap, delKey: delKey, offerHtml: offerHtml, canByp: canByp, make: make, cvRecs: cvRecs, inject: inject, offers: offers, sides: sides, bx: bx };
 })();

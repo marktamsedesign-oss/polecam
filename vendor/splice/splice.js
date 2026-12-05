@@ -13,7 +13,8 @@
    folds into rows (model.noFold), [E29] OTDR / OPM readings (model.readings) and the fiber termination plan: Splice.ftp(plan) and the 'ftp'
    sheet kind (not in the default set), [E30] ODF for FDU in the words, [E31] Splice.orient (model.noOrient), [E32] a point no cable reaches
    yet: NO CABLE YET (model.noLoose), [E33] a folded single line still too small split onto sheets (model.sldText, 1.5 mm by default;
-   model.noSldSplit), and a bypass's FDU ID on each side (model.noBypIds).
+   model.noSldSplit), and a bypass's FDU ID on each side (model.noBypIds), [E34] (Beta 7.34, item 60) a bypass's two FDUs on both drawings:
+   each its FDU ID (and label), capacity, active and vacant ports, from point.odfs[i] { fdu, label, ports, active, status } (model.noBypInfo).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -757,6 +758,19 @@
   const bypCabs = (P, id) => (P.adj.get(id) || []).map(e => e.c).filter((c, i, A) => A.indexOf(c) === i).sort((u, v) => P.cables.indexOf(u) - P.cables.indexOf(v));
   const bypOdf = (P, id, c) => { const i = bypCabs(P, id).indexOf(c), o = ((P.byId.get(id) || {}).odfs || [])[i]; return o && o.name ? String(o.name).toUpperCase() : 'ODF' + (i + 1); };
   const bypFdu = (P, id, c) => { if (P.m.noBypIds) return ''; const i = bypCabs(P, id).indexOf(c), o = ((P.byId.get(id) || {}).odfs || [])[i]; return o && o.fdu ? up(o.fdu) : ''; }; /* (demo 7, the owner: "add also the FDU ID on each side") */
+  /* [E34] (Beta 7.34, item 60, the owner: "there must be a 2: FDU ID, Size/Capacity, active and vacant ports") a bypass's FDUs, one pair of lines
+     each: ODF1: <FDU ID> (<label>) and CAPACITY · ACTIVE · VACANT (active: the ports in use before this work, as given; '?' or none given on an
+     existing one: TO BE CONFIRMED; TBF as given) */
+  const bypInfo = (P, id) => {
+    const p = P.byId.get(id) || {}; if (P.m.noBypInfo || !p.bypass) return [];
+    const L = []; (p.odfs || []).forEach((o, i) => {
+      const cap = +o.ports || 0, a = o.active, ex = o.status === 'existing', tbc = a == null ? ex : a === '?' || /^TBF/i.test(String(a)), act = tbc ? [] : parseRanges(String(a || '')).filter(q => !cap || q <= cap);
+      const un = /^TBF/i.test(String(a || '')) ? 'TBF' : 'TO BE CONFIRMED';
+      L.push({ s: up(o.name || 'ODF' + (i + 1)) + ': ' + up(o.fdu || 'FDU ID TBF') + (o.label ? ' (' + up(o.label) + ')' : ''), o: { bold: true } });
+      L.push('CAPACITY: ' + (cap ? cap + ' PORTS' : 'TBF') + ' · ACTIVE: ' + (tbc ? un : fmtRanges(act, 'P') || 'NONE') + ' · VACANT: ' + (tbc || !cap ? (cap ? un : 'TBF') : fmtRanges(seq(1, cap).filter(q => act.indexOf(q) < 0), 'P') || 'NONE'));
+    });
+    return L;
+  };
   const bypPorts = (P, id, c) => { const o = new Set(); (P.nodeSp.get(id) || []).forEach(s => { if (s.a.c === c) s.a.f.forEach(f => o.add(f)); if (s.b.c === c) s.b.f.forEach(f => o.add(f)); }); return [...o].sort((u, v) => u - v); };
   const bypCord = (P, id, legId) => (P.nodeSp.get(id) || []).filter(s => !legId || s.id === legId).map(s => fmtRanges(s.a.f, 'P') + ' → ' + fmtRanges(s.b.f, 'P')).join(', ');
   /* [E21] (demo 6, the owner: "at the end (ODF / dummy NAP), can you specify if where this ports is going to?") each working port of an ODF or
@@ -1041,7 +1055,7 @@
       return gs.map(g => ({ s: (tb ? 'TBF' : g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (gs.length > 1 ? ' → ' + up(P.label(g.dir)) : ''), lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }));
     };
     const cloLines = p => {
-      if (isByp(P, p.id)) return [{ s: up(p.name) + (p.code ? ' (' + up(p.code) + ')' : ''), o: { bold: true } }, { s: 'BYPASS', o: { bold: true }, lay: 'FIBER_USED' }].concat(p.later ? ['LOOP IN LATER'] : []);
+      if (isByp(P, p.id)) return [{ s: up(p.name) + (p.code ? ' (' + up(p.code) + ')' : ''), o: { bold: true } }, { s: 'BYPASS', o: { bold: true }, lay: 'FIBER_USED' }].concat(bypInfo(P, p.id), p.later ? ['LOOP IN LATER'] : []);
       const isNew = p.status !== 'existing', nm = up(p.name), coord = coordTxt(p.coords), L = [isNew ? 'PROPOSED CLOSURE' : 'EXISTING CLOSURE'];
       if (nm && !/^C\d*$/.test(nm)) L.push(nm);
       if (mountTxt(P, p)) L.push(mountTxt(P, p)); /* [E25] */
@@ -1811,11 +1825,12 @@
           const ry = Math.max(8, boxes.get(id).ry), pw = RX - XE - 0.8, xL = p.x - RX + 1.4, xR = p.x + XE - 0.6, side = c => { const o = c.from === id ? c.to : c.from; return pos.get(o) && pos.get(o).x < p.x ? 'L' : 'R'; };
           const cabs = bypCabs(P, id), nmOf = sd => { const cs = cabs.filter(c => side(c) === sd); return cs.length ? cs.map(c => bypOdf(P, id, c)).join(' / ') : ''; };
           G.u = 'pt:' + id;
-          [[xL, 'L'], [xR, 'R']].forEach(([x0, sd]) => { G.frect(x0, p.y - ry, pw, 2 * ry, 'HILITE', { col: WHITE }); G.rect(x0, p.y - ry, pw, 2 * ry, lay, { lw: 0.4 }); const t = nmOf(sd); if (t) G.tx(x0 + pw / 2, p.y + ry + 0.7, t, 1.1, lay, { al: 'c', bold: true }); });
+          const layOf = sd => { if (P.m.noBypInfo) return lay; const os = cabs.filter(c => side(c) === sd).map(c => ((pt.odfs || [])[cabs.indexOf(c)] || {})); return !os.length ? lay : os.some(o => o.status && o.status !== 'existing') ? 'SITE_NEW' : 'SITE_EXIST'; };
+          [[xL, 'L'], [xR, 'R']].forEach(([x0, sd]) => { const lay = layOf(sd); G.frect(x0, p.y - ry, pw, 2 * ry, 'HILITE', { col: WHITE }); G.rect(x0, p.y - ry, pw, 2 * ry, lay, { lw: 0.4 }); const t = nmOf(sd); if (t) G.tx(x0 + pw / 2, p.y + ry + 0.7, t, 1.1, lay, { al: 'c', bold: true }); });
           G.u = null;
           const cw = [], L = [{ s: 'BYPASS SITE ' + String(pt.name || '').toUpperCase() + (pt.code ? ' (' + String(pt.code).toUpperCase() + ')' : ''), o: { bold: true, nm: true } }, 'PATCH CORDS · NO SPLICING'];
           (P.nodeSp.get(id) || []).forEach(s => { const t = bypOdf(P, id, s.a.c) + ' ' + fmtRanges(s.a.f, 'P') + ' → ' + bypOdf(P, id, s.b.c) + ' ' + fmtRanges(s.b.f, 'P'); if (cw.indexOf(t) < 0) cw.push(t); });
-          L.push(...cw); cabs.forEach(c => { const f = bypFdu(P, id, c); if (f) L.push(bypOdf(P, id, c) + ': ' + f); }); if (pt.later) L.push('LOOP IN LATER');
+          L.push(...cw); const bi = bypInfo(P, id); if (bi.length) L.push(...bi); else cabs.forEach(c => { const f = bypFdu(P, id, c); if (f) L.push(bypOdf(P, id, c) + ': ' + f); }); if (pt.later) L.push('LOOP IN LATER');
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5, rx = RX - 1;
           labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 3.4 + dd + (L.length - 1) * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });

@@ -195,6 +195,7 @@
     if (g('data-cf')) { window.UIenc.cabSave(g('data-v')); return; }
     if (g('data-ed')) { window.UIedit.act(g('data-ed'), g('data-v')); return; }
     if (g('data-df')) { window.UIedit.act('save', g('data-v')); return; }
+    if (g('data-bf')) { window.UIbyp.detSave(g('data-v')); return; }
     if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
     if (g('data-map')) { showOnMap(g('data-map')); return; }
     if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }

@@ -232,7 +232,7 @@
           if (A.xcab) A.xcab = A.xcab.filter(function (x) { return fids.indexOf(x.id) < 0 && !gone[x.at]; });
           A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (at) { if (gone[at]) { delete A.spl[at]; return; } var s0 = A.spl[at]; A.spl[at] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); });
           ['cid', 'cleg', 'tubes', 'tbf', 'cst'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); fids.forEach(function (f) { delete A[k][f]; }); } });
-          ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
+          ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size', 'blive', 'odfx'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
           ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; }); });
           A.canvas = c1;
         }
@@ -590,7 +590,7 @@
     else { id = nextId('cc', all); recs.push(at({ id: id, element: 'Pole', poleId: 'P-' + id.toUpperCase(), status: 'Existing', closure: true, closureId: name, boq: { clo: CF.size + 'C', cloSt: CF.st } }, xy[0], xy[1])); }
     say = (k === 'site' ? 'ODF' : k === 'dnap' ? 'Dummy NAP' : k === 'byp' ? 'Bypass site (ODF1, ODF2)' : 'Closure') + ' added' + (name ? ': ' + name : '') + ' · it is on the drawing once a cable reaches it';
     C.change('added to the canvas', function () { var c1 = cv(); c1.recs = c1.recs.concat(recs); ST.A.canvas = Object.assign({}, c1); }, { say: say });
-    window.UI.closeOverlay(); CF = null;
+    window.UI.closeOverlay(); CF = null; if (k === 'byp') window.UIbyp.detForm(id, true); /* (Beta 7.34, item 60) its two FDUs */
   }
   /* ---------- (demo 7, item 50: "the blank canvas, place-then-edit") + ODF / site / bypass: where tapped; + closure / dummy NAP: tap the cable
      (it goes in the middle of that stretch, which becomes two); + cable: tap its points in order. Then its details open. Esc cancels; each is
@@ -632,7 +632,7 @@
       /* where it was tapped: its symbol moved there (an edit of the drawing, as a move by hand) */
       C.recompute(); var bx = window.UIstage.boxOf('sym:' + id2); if (bx && xy) { var u = window.UIstage.unitOf ? window.UIstage.unitOf('sym:' + id2) : 1, E = ST.E.sld = ST.E.sld || {}, o = Object.assign({}, E['sym:' + id2]); o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E['sym:' + id2] = o; } },
       { say: nm2 + ' placed: no cable yet. Add a cable to it (+ Cable), then splice as usual' });
-    placeEnd(); ptForm(id2);
+    placeEnd(); if (k === 'byp') window.UIbyp.detForm(id2, true); /* (Beta 7.34, item 60) its two FDUs */ else ptForm(id2);
   }
   function placeCab() {
     var Q = ST.place, path = Q.pts.slice(); if (path.length < 2) { window.UI.toast('Tap at least two points', 'bad'); return; }

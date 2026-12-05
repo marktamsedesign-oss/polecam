@@ -384,8 +384,9 @@
   function looseOf(A, m) {
     var have = {}; (m.points || []).forEach(function (p) { have[p.id] = 1; });
     return (((A.canvas || {}).recs) || []).filter(function (r) { return !have[r.id] && r.element !== 'ODF' && !r._route && !r._byp2; }).map(function (r) {
-      var t = r.element === 'Site' ? 'site' : r.nap ? 'dnap' : r.closure ? 'closure' : r.bypass ? 'site' : ''; if (!t) return null;
-      return { id: r.id, type: t, name: String(r.element === 'Site' ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId || r.id).toUpperCase(), status: /exist/i.test(r.element === 'Site' ? r.status : (r.boq || {}).cloSt || (r.boq || {}).napSt || r.status) ? 'existing' : 'new', loose: true };
+      var t = r.bypass ? 'closure' : r.element === 'Site' ? 'site' : r.nap ? 'dnap' : r.closure ? 'closure' : ''; if (!t) return null;
+      /* (Beta 7.34, item 60) a bypass placed here: its own symbol (not an ODF's) */
+      var o = { id: r.id, type: t, name: String(r.element === 'Site' ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId || r.id).toUpperCase(), status: /exist/i.test(r.element === 'Site' ? r.status : (r.boq || {}).cloSt || (r.boq || {}).napSt || r.status) ? 'existing' : 'new', loose: true }; if (r.bypass) o.bypass = true; return o;
     }).filter(Boolean);
   }
   /* a site made a bypass (A.byp): its two ODFs (its own, or a second one beside the first) */
@@ -411,6 +412,10 @@
     (cv.runs || []).forEach(function (R) { var d = (D && D.run || {})[R.fid] || {}; P.runs.push(Object.assign({}, R, +d.size ? { size: +d.size } : {}, +d.fpt ? { fpt: +d.fpt } : {})); });
     /* a closure or a dummy NAP placed on a cable: in its RUN's path (the cable is cut there into two stretches, same ID and leg) */
     rw();
+    /* (Beta 7.34, item 60) a bypass's FDU details kept with the splicing (A.odfx: { odfRecId: { fdu, label, size, st } }): where the app did not
+       write them (an ODF of the survey, or the second ODF a site made a bypass gets) */
+    Object.keys(A.odfx || {}).forEach(function (id) { var r = by[id], x = A.odfx[id]; if (!r || !x) return;
+      if (x.fdu) r.fduId = String(x.fdu); if (x.label != null) r.fduLabel = String(x.label); if (x.size != null) r.boq = Object.assign({}, r.boq, { odf: +x.size ? Math.round(+x.size) + 'F' : '' }); if (x.st) r.status = /exist/i.test(x.st) ? 'Existing' : 'New'; });
     (cv.ins || []).forEach(function (q) { P.runs.forEach(function (R, i) { if (R.fid !== q.fid || R.path.indexOf(q.id) >= 0) return; var k = R.path.indexOf(q.after); if (k < 0 || !by[q.id]) return; var p2 = R.path.slice(); p2.splice(k + 1, 0, q.id); P.runs[i] = Object.assign({}, R, { path: p2 }); }); });
     /* a closure made a dummy NAP, or back, and a closure's size, where the app could not write its record (kept here) */
     Object.keys(A.encType || {}).forEach(function (id) {
@@ -500,7 +505,7 @@
      THE PAGE'S STATE AND THE PIPELINE
      ===================================================================================================== */
   /* the page's own data, checked: the sizes it knew (D.odf, D.run) and the record fields renamed here that the app did not write (D.rec) */
-  var REC_FIELDS = ['closureId', 'napId', 'poleId', 'fduId'];
+  var REC_FIELDS = ['closureId', 'napId', 'poleId', 'fduId', 'fduLabel'];
   function cleanD(d) {
     var D = AK.cleanData(d); D.rec = {};
     if (isObj(d) && isObj(d.rec)) Object.keys(d.rec).forEach(function (id) { var r = d.rec[id], o = {}; if (!isObj(r)) return; REC_FIELDS.forEach(function (f) { if (typeof r[f] === 'string' && r[f].trim()) o[f] = r[f].trim().slice(0, 60); }); if (Object.keys(o).length) D.rec[id] = o; });

@@ -7,6 +7,8 @@
    - Edit everything (item 70): a double-click on a text in Edit edits its words where they are (Ctrl+Enter or a click away saves, Esc cancels);
      a text box's own words; in View a double-click opens it as before; an element's details in one form (its ID to its record, its pole, its
      size, New or Existing, its words), one Undo step.
+   - The bypass (item 60): placed, one form asks both FDUs (FDU ID required, label, size, New or Existing); drawn as a bypass; its page shows
+     both FDUs with their active ports (tap a port), the patch cords take the vacant ones; Undo; view only changes nothing.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -234,6 +236,56 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   const back = await S(fr, () => { const s = window.AskPage.state; return [window.UIcore.ptName('d7tp20'), window.UIenc.sizeOf('d7tp20'), window.UIcore.ptSt('d7tp20'), s.A.st || {}, s.D.rec || {}, (s.E.sld['lbl:d7tp20'] || {}).text]; });
   assert.deepEqual(back, ['CL-0720', 72, 'new', {}, {}, undefined], 'Undo: all of it');
   assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0720', 'its record back');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the bypass (item 60): placed, its form asks both FDUs (FDU ID required); drawn as a bypass; its page: both FDUs, their active ports; cords take the vacant ones; Undo', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIenc.placeStart('byp'); window.UIenc.placeTap(null, [300, 120]); });
+  await wait(page, 400);
+  const f0 = await S(fr, () => ({ title: document.querySelector('#ovl h2').textContent, legends: [...document.querySelectorAll('#ovl legend')].map((l) => l.childNodes[0].textContent.trim()), ids: [document.getElementById('bfId0').value, document.getElementById('bfId1').value], sizes: [...document.querySelectorAll('#bfSz0 option')].map((o) => +o.value) }));
+  assert.deepEqual(f0, { title: 'The bypass', legends: ['FDU A', 'FDU B'], ids: ['BYPASS1_FDU_001', 'BYPASS1_FDU_002'], sizes: [0, 12, 24, 48, 72, 144, 288] });
+  await fr.fill('#bfId1', ''); await fr.click('[data-bf="save"]'); await wait(page, 200);
+  assert.deepEqual(await S(fr, () => [document.getElementById('bfErr').hidden, document.getElementById('bfErr').textContent, !document.getElementById('ovl').hidden]), [false, 'FDU B needs its FDU ID.', true], 'FDU ID required');
+  await fr.fill('#bfId0', 'dmoby_fdu_011'); await fr.fill('#bfLb0', 'rack 1'); await fr.selectOption('#bfSz0', '48');
+  await fr.fill('#bfId1', 'DMOBY_FDU_012'); await fr.selectOption('#bfSz1', '24'); await fr.selectOption('#bfSt1', 'New');
+  const n0 = await S(fr, () => window.AskPage.state.undo.length);
+  await fr.click('[data-bf="save"]'); await wait(page, 400);
+  const rec = await S(fr, () => window.AskPage.state.A.canvas.recs.filter((r) => /^cb1/.test(r.id)).map((r) => [r.id, r.fduId || '', r.fduLabel || '', (r.boq || {}).odf || '', r.status]));
+  assert.deepEqual(rec, [['cb1', '', '', '', 'Existing'], ['cb1a', 'DMOBY_FDU_011', 'RACK 1', '48F', 'Existing'], ['cb1b', 'DMOBY_FDU_012', '', '24F', 'New']]);
+  assert.equal(await S(fr, () => window.AskPage.state.undo.length), n0 + 1, 'one step');
+  // drawn as a bypass (no cable yet): the model's point is a bypass, not an ODF
+  assert.deepEqual(await S(fr, () => { const p = window.AskPage.state.model.points.find((q) => q.id === 'cb1'); return [p.type, !!p.bypass]; }), ['closure', true]);
+  // two cables (made up), then its page: both FDUs, active ports by a tap; the cords take the vacant ones
+  await S(fr, () => { const C = window.UIcore, St = window.AskPage.state; C.change('demo cables', () => { const c = Object.assign({}, St.A.canvas); c.runs = (c.runs || []).concat([{ fid: 'cv1', n: 50, size: 24, ex: false, path: ['d7tp12', 'cb1'], len: 300 }, { fid: 'cv2', n: 51, size: 24, ex: false, path: ['cb1', 'd7site02'], len: 300 }]); St.A.canvas = c; }); window.UI.openPanel('enc:cb1'); });
+  await wait(page, 400);
+  const cards = await S(fr, () => [...document.querySelectorAll('#pbody .bycard')].map((c) => c.querySelector('.byhd').innerText.replace(/\s+/g, ' ').trim() + ' | ' + c.querySelector('.bysz').innerText.replace(/\s+/g, ' ').trim()));
+  assert.deepEqual(cards, ['FDU A ODF1 DMOBY_FDU_011 RACK 1 Existing | 48 ports · active: to be confirmed · vacant: to be confirmed', 'FDU B ODF2 DMOBY_FDU_012 New | 24 ports · active: none · vacant: P1-24']);
+  await jsClick(fr, '#pbody [data-by="lrow"][data-k="cb1a"][data-v="1-12"]'); await wait(page, 300);
+  await fr.click('#pbody [data-by="lport"][data-k="cb1a"][data-v="13"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.blive), { cb1a: '1-13' });
+  assert.match(await S(fr, () => document.querySelector('#pbody .bycard .bysz').innerText), /active: P1-13 · vacant: P14-48/);
+  await S(fr, () => window.UIbyp.act('next')); await wait(page, 300);
+  const cord = await S(fr, () => (window.AskPage.state.A.spl.cb1.joins || []).map((j) => [j.a.f, j.b.f]));
+  assert.deepEqual(cord, [[14, 1]], 'Next free: P14 (P1-13 active)');
+  const sld = await S(fr, () => window.UIcore.out('sld').prims.filter((p) => p.k === 'tx').map((p) => p.s).join(' | '));
+  assert.match(sld, /ODF1: DMOBY_FDU_011 \(RACK 1\)/); assert.match(sld, /CAPACITY: 48 PORTS · ACTIVE: P1-13 · VACANT: P14-48/);
+  // a port with a cord is not made active
+  await fr.click('#pbody [data-by="lport"][data-k="cb1a"][data-v="14"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.blive), { cb1a: '1-13' }, 'P14 has a cord');
+  // Edit FDUs from its page, Undo
+  await fr.click('#pbody [data-by="fedit"]'); await wait(page, 250);
+  assert.equal(await S(fr, () => document.getElementById('bfLb0').value), 'RACK 1');
+  await fr.fill('#bfLb0', ''); await fr.click('[data-bf="save"]'); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.A.canvas.recs.find((r) => r.id === 'cb1a').fduLabel), undefined);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.equal(await S(fr, () => window.AskPage.state.A.canvas.recs.find((r) => r.id === 'cb1a').fduLabel), 'RACK 1', 'Undo');
+  // view only: nothing changes
+  const a0 = await S(fr, () => JSON.stringify(window.AskPage.state.A));
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
+  await S(fr, () => document.querySelector('#pbody [data-by="lport"][data-k="cb1a"][data-v="20"]').click()); await wait(page, 200);
+  assert.equal(await S(fr, () => JSON.stringify(window.AskPage.state.A)), a0, 'view only');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

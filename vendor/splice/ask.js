@@ -113,7 +113,7 @@
         var bn = splitName(r.poleId), os = (r._odfs || []).map(function (i) { return by[i]; }).filter(Boolean);
         if (os.length < 2) os = odfs.filter(function (o) { return hav(r, o) <= 60; }).sort(function (u, v) { return hav(r, u) - hav(r, v); }).slice(0, 2);
         add({ id: r.id, type: 'closure', bypass: true, name: cName[r.id], code: bn.code, status: stOf(r.status), coords: llTxt(r), size: '', at: bn.code || '', where: 'Site',
-          odfs: os.map(function (o, i) { return { id: o.id, name: 'ODF' + (i + 1), ports: parseInt(String((o.boq || {}).odf || ''), 10) || 0, status: stOf(o.status), fdu: (bn.code || bn.name.replace(/[^A-Z0-9]+/g, '')) + '_' + String(o.poleId || 'FDU_00' + (i + 1)).trim().toUpperCase() }; }), later: !!r.later }); /* ([A2] demo 7: each ODF's FDU ID, as a site's: <site code>_<its record's ID>) */
+          odfs: os.map(function (o, i) { return { id: o.id, name: 'ODF' + (i + 1), ports: parseInt(String((o.boq || {}).odf || ''), 10) || 0, status: stOf(o.status), fdu: o.fduId ? String(o.fduId).trim().toUpperCase() : (bn.code || bn.name.replace(/[^A-Z0-9]+/g, '')) + '_' + String(o.poleId || 'FDU_00' + (i + 1)).trim().toUpperCase(), label: o.fduLabel ? String(o.fduLabel).trim().toUpperCase() : '' }; }), later: !!r.later }); /* ([A2] demo 7: each ODF's FDU ID, as a site's: <site code>_<its record's ID>; Beta 7.34, item 60: as typed (fduId), its label (fduLabel)) */
       } else if (k === 'closure') add({ id: r.id, type: 'closure', name: cName[r.id], status: stOf(b.cloSt || r.status), coords: llTxt(r.cloPos && llTxt(r.cloPos) ? r.cloPos : r), size: b.clo || '', at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) });
       else if (k === 'dnap') { var nid = String(r.napId || r.poleId || 'DUMMY NAP').trim().toUpperCase(); add({ id: r.id, type: 'dnap', name: nid, code: '', status: stOf(b.napSt || r.status), fdu: nid.replace(/[^A-Z0-9]+/g, '') + '_DNAP', ports: 0, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) }); }
     });
@@ -360,7 +360,7 @@
         o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz;
         if (p.status === 'existing') o.active = liveOf(A, p.id); else if (A.split[p.id]) o.split = A.split[p.id];
       } else o.coords = p.coords || '';
-      if (p.bypass) { o.bypass = true; o.odfs = p.odfs.map(function (d) { return Object.assign({}, d); }); if (p.later) o.later = true; } /* ([A2]) */
+      if (p.bypass) { o.bypass = true; o.odfs = p.odfs.map(function (d) { var x = Object.assign({}, d), bl = A.blive || {}; if (typeof bl[d.id] === 'string') x.active = bl[d.id]; return x; }); if (p.later) o.later = true; } /* ([A2]; Beta 7.34, item 60: each FDU's active ports, A.blive by its ODF record) */
       return o;
     });
     B.offEnds.forEach(function (e) {

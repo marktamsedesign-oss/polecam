@@ -79,9 +79,9 @@
   var recOf = function (id) { return (ST.P.records || []).filter(function (r) { return r.id === id; })[0] || null; };
   var poleNow = function (id) { var o = (ST.D.rec || {})[id] || {}, r = recOf(id) || {}; return String(o.poleId != null ? o.poleId : r.poleId || ''); };
   function detForm(id) {
+    var p = B().ptBy[id]; if (p && p.bypass && window.UIbyp && window.UIbyp.detForm) { window.UIbyp.detForm(id); return; } /* (item 60) its two FDUs */
     if (EN().placed(id)) { EN().ptForm(id); return; }
-    var p = B().ptBy[id]; if (!p) return; var t = C.ptType(id), f = EN().recField(id), r = recOf(id);
-    if (p.bypass && window.UIbyp && window.UIbyp.detForm) { window.UIbyp.detForm(id); return; }
+    if (!p) return; var t = C.ptType(id), f = EN().recField(id), r = recOf(id);
     var site = t === 'site', word = site ? 'The ODF' : t === 'dnap' ? 'The dummy NAP' : 'The closure', pole = poleNow(id), pa = pole.split(' / ');
     var h = '<div class="dlg xform" role="dialog" aria-label="Its details"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(word) + ' · ' + esc(nm(id)) + '</h2>' +
       '<p class="lead"><small>Its ID goes back to its survey record' + (C.canHost('setEnclosure') || C.canHost('setFdu') ? '' : ' when the app takes it') + '; the rest is kept with the splicing (its record is unchanged).</small></p>';

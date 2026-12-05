@@ -500,3 +500,13 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .xform .xf textarea{width:100%;box-sizing:border-box;font:600 14px var(--sans);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111;text-transform:uppercase;resize:vertical}
 [data-theme="dark"] .xform .xf textarea{background:var(--surface);color:var(--ink);border-color:var(--line)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .xform .xf textarea,:root:not([data-theme="light"]) .xform .xf input,:root:not([data-theme="light"]) .xform .xf select{background:var(--surface);color:var(--ink);border-color:var(--line)}}
+/* (Beta 7.34, item 60) a bypass's two FDUs: on its page (a card each: its ID, label, size, status, its active ports) and in its form */
+.bycard{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:var(--surface)}
+.byhd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.byhd small{color:var(--muted)}.byhd .sp,.sec .sp{flex:1}
+.byid{font-weight:700;font-size:calc(13px * var(--fs))}.bylb{font-weight:600}
+.stb{font:700 calc(11px * var(--fs)) var(--sans);padding:2px 8px;border-radius:999px}.stb.ex{background:var(--exist-bg);color:var(--exist)}.stb.nw{background:var(--new-bg);color:var(--new)}
+.bysz{margin:4px 0 2px;font-size:calc(12.5px * var(--fs))}
+.byform fieldset.bff{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:4px 10px 6px}.byform legend{font-weight:700;padding:0 4px}.byform legend small{color:var(--muted);font-weight:500}
+.xform .xf2{display:flex;gap:10px}.xform .xf2 .xf{flex:1;min-width:0}
+[data-theme="dark"] .stb.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .stb.nw{background:#3a1619;color:#ff8f8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stb.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .stb.nw{background:#3a1619;color:#ff8f8f}}
