@@ -681,3 +681,20 @@ test('the length on a cable (item 77): the PMI\'s figure (the spans as the plan 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('this build on an existing cable (item 75): the express fibers its connections use through an existing closure read "this build" in red on the closure\'s page, its buffer and Main through here say it; their numbers red on the detailed drawing', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp12')); await wait(page, 300);
+  const w = await S(fr, () => [...document.querySelectorAll('#splSvg .dot.bld .fn')].map((t) => t.firstChild.textContent.trim() + ' ' + t.querySelector('.tm').textContent));
+  assert.deepEqual(w.slice(0, 3), ['F1 BL · this build', 'F2 OR · this build', 'F3 GR · this build'], 'F1-3 this build: ' + w);
+  assert.equal(await S(fr, () => getComputedStyle(document.querySelector('#splSvg .dot.bld .fn')).fill), 'rgb(215, 25, 32)', 'red');
+  assert.equal(await S(fr, () => document.querySelectorAll('#splSvg .dot.xp:not(.bld)').length > 0), true, 'the others: express');
+  assert.match(await S(fr, () => document.querySelector('#splSvg .th .tm').textContent), /3 this build · 9 express/);
+  assert.match(await S(fr, () => document.body.innerText), /Express F1-72 · this build F1-3/);
+  await S(fr, () => window.UI.setView('det')); await wait(page, 300);
+  const red = await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.lay === 'SITE_NEW' && /^F[123]$/.test(q.s)).length);
+  assert.ok(red >= 3, 'their numbers red at the existing closure (' + red + ')');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

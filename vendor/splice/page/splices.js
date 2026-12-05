@@ -100,9 +100,12 @@
     var j = S.idx.get(JC.ekey(k, f)); if (j) { var o2 = j.a.k === k && j.a.f === f ? j.b : j.a; return { j: j, o: o2 }; }
     var onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fc = onM && S.fcut && S.fcut.has(f);
     if (live.has(f) && !fc) return { live: true }; /* (item 59: a main fiber cut by a join found here no longer passes: cut, free) */
-    if (onM) return S.cut.has(f) ? { cut: true, fc: fc } : { ex: true };
+    if (onM) return S.cut.has(f) ? { cut: true, fc: fc } : { ex: true, bld: bldOf(k, f) };
     return {};
   }
+  /* (stage 29, item 75, the owner: "shows F14-15 is used, can you put red color to signal that it will be used as propose fiber to use by this
+     new build?") the connection of this build that runs on fiber f of a cable end (null: none): an express fiber it uses is this build's */
+  function bldOf(k, f) { var cs = ST.connBy || {}; for (var id in cs) { var c = cs[id]; if (c && (c.pieces || []).some(function (p) { return p.k === k && (p.list || []).indexOf(f) >= 0; })) return c; } return null; }
   var liveOf = function (k) { var ci = (ctx().baseInfo || {})[k]; return new Set(ci ? ci.live.concat(ci.liveAtFdu || []) : []); };
   function layout(S, x, k, sd) {
     var p = pcOf(k), size = p.size, fpt = p.fpt || 12, nT = Math.ceil(size / fpt), key = S.id + '|' + k, op = (ST.splOpen = ST.splOpen || {})[key], y = 2, pos = {}, rows = [], live = liveOf(k), x0 = sd === 'L' ? 0 : G.W - G.col;
@@ -111,8 +114,8 @@
       if (nT <= 1) op[1] = 1; ST.splOpen[key] = op; }
     for (var t = 1; t <= nT; t++) {
       var f0 = (t - 1) * fpt + 1, f1 = Math.min(size, t * fpt), hy = y, nj = 0, nl = 0, ne = 0, nf = 0;
-      for (var f = f0; f <= f1; f++) { var s = fstate(S, k, f, live); if (s.j && s.j.found) nf++; else if (s.j) nj++; else if (s.live) nl++; else if (s.ex) ne++; }
-      rows.push({ t: t, y: hy, f0: f0, f1: f1, open: !!op[t], sum: [nj ? nj + ' spliced' : '', nf ? nf + ' as found' : ''].filter(Boolean).join(' · ') || (nl ? nl + ' in use' : ne ? ne + ' express' : (f1 - f0 + 1) + ' free') });
+      var nb = 0; for (var f = f0; f <= f1; f++) { var s = fstate(S, k, f, live); if (s.j && s.j.found) nf++; else if (s.j) nj++; else if (s.live) nl++; else if (s.ex) { ne++; if (s.bld) nb++; } }
+      rows.push({ t: t, y: hy, f0: f0, f1: f1, open: !!op[t], nb: nb, sum: [nj ? nj + ' spliced' : '', nf ? nf + ' as found' : ''].filter(Boolean).join(' · ') || (nl ? nl + ' in use' : ne ? (nb ? nb + ' this build' + (ne > nb ? ' · ' + (ne - nb) + ' express' : '') : ne + ' express') : (f1 - f0 + 1) + ' free') });
       y += G.hdr;
       if (op[t]) for (f = f0; f <= f1; f++) { pos[f] = y + G.row / 2; y += G.row; } else for (f = f0; f <= f1; f++) pos[f] = hy + G.hdr / 2;
       rows[rows.length - 1].y1 = y; y += 3;
@@ -209,15 +212,16 @@
       if (!r.open) return;
       for (var f = r.f0; f <= r.f1; f++) {
         var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : '#868e96') : null;
-        var word = s.live ? 'in use' : s.ex ? 'express' : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
-        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.j ? ' jd' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
+        var word = s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
+        if (s.bld) ring = '#d71920';
+        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
           '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
           (pk === f ? '<circle cx="' + dx + '" cy="' + y + '" r="9.5" fill="#ffd43b" fill-opacity=".6" stroke="#e8a400" stroke-width="1.5"/>' : '') +
           (fl.indexOf(f) >= 0 ? '<circle class="bad" cx="' + dx + '" cy="' + y + '" r="9.5"/>' : '') +
-          (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none" stroke="' + ring + '" stroke-width="' + (here ? 2.4 : 1.4) + '"' + (here ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
+          (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none" stroke="' + ring + '" stroke-width="' + (here || s.bld ? 2.4 : 1.4) + '"' + (here || s.bld ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
           '<circle cx="' + dx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"' + (s.live ? ' fill-opacity=".28" stroke-dasharray="1.5 1.2"' : s.ex ? ' fill-opacity=".55"' : '') + '/>' +
           (s.live ? '<path d="M' + (dx - 3) + ' ' + (y - 3) + 'l6 6m0 -6l-6 6" stroke="#555" stroke-width="1.1"/>' : '') +
-          '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan></text></g>');
+          '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : '') + '</text></g>');
       }
     });
     return o.join('');
@@ -324,7 +328,7 @@
       : 'Your choice' + (appOn === on ? ' (the app suggests it too' + (reason ? ': ' + reason : '') + ').' : ': the app suggests ' + (appOn ? 'Straight spliced here (' + reason + ').' : 'Express here.'));
     var freeCut = Array.from(S.cut).filter(function (f) { return !S.idx.get(JC.ekey(M.ends[0], f)) && !S.idx.get(JC.ekey(M.ends[1], f)); }).sort(function (a, b) { return a - b; });
     var mine = S.joins.filter(function (j) { return !j.str && M.ends.indexOf(j.a.k) >= 0 && M.ends.indexOf(j.b.k) >= 0; });
-    var sum = on ? 'Straight spliced ' + (S.strF.length ? fr(S.strF, 'F') : '(none free)') + (mine.length || S.nostr.length ? ' · ' + (mine.length + S.nostr.length) + ' changed' : '') : 'Express ' + (S.express.length ? fr(S.express, 'F') : 'none') + (S.cut.size ? ' · cut ' + fr(Array.from(S.cut), 'F') : '');
+    var sum = on ? 'Straight spliced ' + (S.strF.length ? fr(S.strF, 'F') : '(none free)') + (mine.length || S.nostr.length ? ' · ' + (mine.length + S.nostr.length) + ' changed' : '') : 'Express ' + (S.express.length ? fr(S.express, 'F') : 'none') + (function () { var b = S.express.filter(function (f) { return M.ends.some(function (k) { return bldOf(k, f); }); }); return b.length ? ' · this build ' + fr(b, 'F') : ''; })() + (S.cut.size ? ' · cut ' + fr(Array.from(S.cut), 'F') : '');
     var no = ST.strNo && ST.strNo.id === id ? ST.strNo.w : null;
     var b = '<div class="seg2 ddrow" role="group" aria-label="The main through here" data-dd="The main through here"><button type="button" class="chip" data-cx="str" data-v="0" aria-pressed="' + !on + '">Express (uncut)</button><button type="button" class="chip" data-cx="str" data-v="1" aria-pressed="' + on + '">Straight spliced</button></div>' +
       '<p class="why" id="strWhy">' + esc(why) + '</p>' +

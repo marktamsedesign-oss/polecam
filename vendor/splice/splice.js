@@ -25,6 +25,7 @@
    [E38] (Beta 7.35's feedback, item 77) a cable's length in whole metres as the PMI writes it (1,045m; the model's length is the app's PMI
    figure: its spans as the plan writes them, with their allowance, and its loops); a new cable with none: LENGTH TBF; under it the OTDR
    distance of the connections it carries when a reading was given (OTDR 1,032 m).
+   [E39] (item 75) on the detailed drawing the number of a fiber of this build that passes an existing closure uncut is red (SITE_NEW).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -2029,7 +2030,9 @@
         LE.forEach(e => {
           if (have.has(e.key)) return; have.add(e.key);
           const q = pos.get(e.X), A = e.side === 'A', x = isByp(P, e.X) ? q.x + (A ? RX - 1 : -RX + 1) : !isEnd(e.X) ? q.x + (A ? RX + 1 : -RX - 0.6) : A ? q.x + BW + 0.5 : q.x - 0.5;
-          tagged(e.key, () => fnum(G, x, e.pt[1], e.ln.rest == null ? laneTxAt(e.X, e.c, e.ln) : ownT(e.X, e.ln), A ? 'l' : 'r'));
+          /* [E39] (item 75) a fiber of this build passing an existing closure uncut: its number red, as this build's */
+          const bld = e.ln.rest == null && (P.byId.get(e.X) || {}).status === 'existing' && typ(e.X) === 'closure';
+          tagged(e.key, () => fnum(G, x, e.pt[1], e.ln.rest == null ? laneTxAt(e.X, e.c, e.ln) : ownT(e.X, e.ln), A ? 'l' : 'r', bld ? 'SITE_NEW' : undefined));
         });
         G.laneEnds = LE.map(e => ({ key: e.key, tx: laneTxAt(e.X, e.c, e.ln), X: e.X }));
       }

@@ -554,3 +554,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 @media (max-width:899px){.pht{width:56px;height:56px}.phadd{margin-left:0}.phadd .btn{min-height:44px}}
 .phdlg .btnrow{flex-wrap:wrap}
 @media (max-width:599px){.phdlg .btnrow>span{display:none}.phdlg .btnrow .btn{flex:1 1 40%}}
+/* (stage 29, item 75) an express fiber this build uses: red, as this build's on the drawings */
+.spl svg .dot.bld .fn,.spl svg .fn.bld{fill:#d71920;font-weight:700}.spl svg .dot.bld .fn .tm,.spl svg .fn.bld .tm{fill:#d71920}
+:root[data-theme="dark"] .spl svg .dot.bld .fn,:root[data-theme="dark"] .spl svg .fn.bld,:root[data-theme="dark"] .spl svg .fn.bld .tm{fill:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .spl svg .dot.bld .fn,:root:not([data-theme="light"]) .spl svg .fn.bld,:root:not([data-theme="light"]) .spl svg .fn.bld .tm{fill:#ff8787}}
