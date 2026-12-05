@@ -253,8 +253,8 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   const m = await fr.evaluate(() => { const t = document.querySelector('.poptx.popover.addpal'), r = t.getBoundingClientRect(), bar = document.getElementById('drwRow').getBoundingClientRect(), B = [...t.querySelectorAll('.tile[data-place]')];
     return { mode: window.AskPage.state.mode, items: B.map((b) => b.getAttribute('data-place')), names: B.map((b) => b.innerText.trim()), icons: B.every((b) => !!b.querySelector('svg use')), hints: B.every((b) => /: (tap|type)/.test(b.getAttribute('aria-label'))),
       whole: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && t.scrollHeight <= t.clientHeight + 1, under: r.top >= bar.bottom - 1, h: r.height, tall: Math.max(...B.map((b) => b.getBoundingClientRect().height)) }; });
-  assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'home', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF, homing, cable, bypass, text');
-  assert.deepEqual(m.names, ['Closure', 'Dummy NAP', 'ODF', 'Homing ODF', 'Cable', 'Bypass', 'Text'], 'short names');
+  assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF (one: a homing or not follows from the work), cable, bypass, text');
+  assert.deepEqual(m.names, ['Closure', 'Dummy NAP', 'ODF', 'Cable', 'Bypass', 'Text'], 'short names');
   assert.ok(m.icons && m.hints, 'each a drawn symbol; what to tap in its label, not on it');
   assert.ok(m.whole && m.under && m.h < 220 && m.tall < 70, `compact: on the screen whole, under the toolbar (${JSON.stringify(m)})`);
   await tapEl('.poptx.popover [data-place="clo"]');

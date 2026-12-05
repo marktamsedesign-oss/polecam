@@ -468,7 +468,7 @@
      THE PAGE'S STATE AND THE PIPELINE
      ===================================================================================================== */
   /* the page's own data, checked: the sizes it knew (D.odf, D.run) and the record fields renamed here that the app did not write (D.rec) */
-  var REC_FIELDS = ['closureId', 'napId', 'poleId'];
+  var REC_FIELDS = ['closureId', 'napId', 'poleId', 'fduId'];
   function cleanD(d) {
     var D = AK.cleanData(d); D.rec = {};
     if (isObj(d) && isObj(d.rec)) Object.keys(d.rec).forEach(function (id) { var r = d.rec[id], o = {}; if (!isObj(r)) return; REC_FIELDS.forEach(function (f) { if (typeof r[f] === 'string' && r[f].trim()) o[f] = r[f].trim().slice(0, 60); }); if (Object.keys(o).length) D.rec[id] = o; });

@@ -107,7 +107,7 @@
         else odfs.forEach(function (o) { var d = hav(r, o); if (d <= bd) { bd = d; best = o; } });
         var ports = best ? parseInt(String((best.boq || {}).odf || ''), 10) || 0 : 0;
         add({ id: r.id, type: 'site', name: nm.name, code: nm.code, status: stOf(r.status), ports: ports, odf: best ? best.id : '', odfDist: best ? Math.round(bd) : null,
-          fdu: r._home ? String(r.poleId || 'FDU_001').trim().toUpperCase() : (nm.code || nm.name.replace(/[^A-Z0-9]+/g, '')) + '_' + (best && best.poleId ? String(best.poleId).toUpperCase() : 'FDU_001') });
+          fdu: r._home ? String(r.poleId || 'FDU_001').trim().toUpperCase() : r.fduId ? String(r.fduId).trim().toUpperCase() /* (Beta 7.34, item 61: an ODF placed on the page, its FDU ID as typed) */ : (nm.code || nm.name.replace(/[^A-Z0-9]+/g, '')) + '_' + (best && best.poleId ? String(best.poleId).toUpperCase() : 'FDU_001') });
       } else if (k === 'closure' && r.bypass) {
         /* the bypass site's two ODFs: its own (r._odfs) or the two nearest; ODF1 takes the first cable that reaches it, ODF2 the other */
         var bn = splitName(r.poleId), os = (r._odfs || []).map(function (i) { return by[i]; }).filter(Boolean);

@@ -36,7 +36,7 @@
     P().renderPanel();
   }
   function setView(v) { if (v !== 'sld' && v !== 'det') return; ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
-  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['homing ODF', 'tap where it goes'], byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
+  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
   function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
@@ -48,7 +48,8 @@
   /* ---------- toast, overlay ---------- */
   var tT = null;
   function toast(m, kind) { var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
-  function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
+  var ovlAt = 0; /* (a finger's tap that opened it: its click, a moment later, lands on the backdrop and must not close it) */
+  function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; ovlAt = Date.now(); var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
   function closeOverlay() { var o = $('ovl'); o.hidden = true; o.innerHTML = ''; }
 
   /* ---------- the A3 sheets as they print, and the export (the engine's own PDF and DXF writers; saved and shared by the app) ---------- */
@@ -166,7 +167,7 @@
     var fb = e.target.closest && e.target.closest('[data-fold]'); if (fb) { foldAt(fb.getAttribute('data-fold')); return; }
     var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-ov], .wf'); var o = $('ovl');
     if (el && pop && el.closest('.poptx') && !el.closest('[data-keep]')) setTimeout(closePop, 0);
-    if (e.target === o) { closeOverlay(); return; }
+    if (e.target === o) { if (Date.now() - ovlAt > 450) closeOverlay(); return; }
     if (!el) return;
     var g = function (n) { return el.getAttribute(n); };
     if (g('data-ov') === 'close') { closeOverlay(); return; }

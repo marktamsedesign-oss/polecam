@@ -11,6 +11,12 @@
   var E = C.PIPE.enc, K = function () { return { A: ST.A, ctx: ST.ctx }; };
   /* a closure's sizes: the app's BOQ list (a size the record cannot hold would stay with the splicing only) */
   var SIZES = [12, 24, 48, 72, 144, 288], DNAP_MAX = E.DNAP_MAX, LIGHT = E.LIGHT /* (demo 4, the owner: "light cable is 12C") */, CAB_SIZES = [12, 24, 48, 72, 96, 144];
+  /* (Beta 7.34, item 61, the owner: "ODF and Homing ODF must be one and the same, just allow user to add ODF details if it is new or existing
+     sizes (dropdown: 12, 24, 48, 72, 144, 288)") an ODF's size: one drop-down wherever the page asks it; whether it is a homing follows from the
+     work (where the fibers end), as for the app's ODFs */
+  var ODF_SIZES = [12, 24, 48, 72, 144, 288];
+  function odfSizeSel(id, cur, lbl) { cur = +cur || 0; return '<select id="' + id + '"' + (lbl ? ' aria-label="' + esc(lbl) + '"' : '') + '><option value="0"' + (cur ? '' : ' selected') + '>Not known yet</option>' + ODF_SIZES.concat(cur && ODF_SIZES.indexOf(cur) < 0 ? [cur] : []).map(function (n) { return '<option value="' + n + '"' + (n === cur ? ' selected' : '') + '>' + n + ' ports</option>'; }).join('') + '</select>'; }
+  function stSel(id, st, lbl) { var ex = /exist/i.test(st || ''); return '<select id="' + id + '"' + (lbl ? ' aria-label="' + esc(lbl) + '"' : '') + '><option value="New"' + (ex ? '' : ' selected') + '>New</option><option value="Existing"' + (ex ? ' selected' : '') + '>Existing</option></select>'; }
 
   /* ---------- the limits: a hybrid closure takes as many splices as its size; a dummy NAP 24 (fibers passing through uncut not counted) ---------- */
   function sizeOf(id) { return E.sizeOf(K(), id); }
@@ -416,8 +422,8 @@
   function canvasHtml() {
     var c = cv(), pts = c.recs.filter(function (r) { return r.element !== 'ODF' && ctx().B.ptBy[r.id]; }) /* (route poles: not listed) */, h = '<div class="sec">The canvas' + C.info('Add by hand what the project does not have yet: homings, new sites, dummy NAPs, closures, cables (new or existing) and text boxes. Later these come from the survey and a database of existing cables.', 'About the canvas') + '</div>';
     /* (demo 7, items 35, 50) place on the drawing, then edit; the forms stay (… a form) */
-    h += '<div class="chips addbar">' + [['home', '+ Homing ODF'], ['site', '+ New site (ODF)'], ['dnap', '+ Dummy NAP'], ['clo', '+ Closure'], ['byp', '+ Bypass'], ['cab', '+ Cable'], ['text', '+ Text box']].map(function (x) { return '<button type="button" class="chip sm" data-place="' + x[0] + '" title="' + esc(PLW[x[0]] || 'Its words') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="chips addbar"><span class="lbl">Or by a form</span>' + [['home', 'Homing'], ['site', 'Site'], ['dnap', 'Dummy NAP'], ['clo', 'Closure'], ['byp', 'Bypass'], ['cab', 'Cable'], ['text', 'Text box']].map(function (x) { return '<button type="button" class="chip sm ghost" data-cv="' + x[0] + '">' + x[1] + '…</button>'; }).join('') + '</div>';
+    h += '<div class="chips addbar">' + [['site', '+ ODF'], ['dnap', '+ Dummy NAP'], ['clo', '+ Closure'], ['byp', '+ Bypass'], ['cab', '+ Cable'], ['text', '+ Text box']].map(function (x) { return '<button type="button" class="chip sm" data-place="' + x[0] + '" title="' + esc(PLW[x[0]] || 'Its words') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips addbar"><span class="lbl">Or by a form</span>' + [['site', 'ODF'], ['dnap', 'Dummy NAP'], ['clo', 'Closure'], ['byp', 'Bypass'], ['cab', 'Cable'], ['text', 'Text box']].map(function (x) { return '<button type="button" class="chip sm ghost" data-cv="' + x[0] + '">' + x[1] + '…</button>'; }).join('') + '</div>';
     var drawn = {}; (ctx().model.points || []).forEach(function (p) { drawn[p.id] = 1; });
     pts.forEach(function (r) { var id = r.id; h += '<div class="item cvrow"><span class="tx"><b>' + esc(nm(id)) + '</b><small>' + esc(C.encKind(id) + (drawn[id] ? '' : ' · on the drawing once a cable reaches it')) + '</small></span><button type="button" class="btn sm ghost" data-cv="rm" data-v="' + esc(id) + '">Remove</button></div>'; });
     c.runs.forEach(function (R) { var pc = C.piecesOf(R.fid)[0]; h += '<div class="item cvrow"><span class="tx"><b>' + esc(((pc && (C.cabOf(pc.key) || {}).name) || 'TBF') + ' · ' + R.size + 'C ' + (R.ex ? 'existing' : 'new')) + '</b><small>' + esc(R.path.map(nm).join(' → ')) + '</small></span><button type="button" class="btn sm ghost" data-cv="rm" data-v="' + esc(R.fid) + '">Remove</button></div>'; });
@@ -426,10 +432,11 @@
     return h;
   }
   function cvForm(kind) {
-    CF = { kind: kind, st: kind === 'home' ? 'Existing' : 'New', size: kind === 'cab' ? 12 : kind === 'home' ? 72 : 24, ex: false, via: [], err: '' }; cvDraw();
+    if (kind === 'home') kind = 'site'; /* (an old Homing ODF: an ODF) */
+    CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '' }; cvDraw();
   }
   function cvDraw() {
-    var k = CF.kind, pts = (ctx().B.points || []).filter(function (p) { return String(p.id).indexOf('off:') !== 0; }), T = { home: 'Add a homing (site with its ODF)', site: 'Add a new site (its ODF)', dnap: 'Add a dummy NAP', clo: 'Add a closure', byp: 'Add a bypass site (two ODFs, patch cords)', cab: 'Add a cable', text: 'Add a text box' }[k];
+    var k = CF.kind, pts = (ctx().B.points || []).filter(function (p) { return String(p.id).indexOf('off:') !== 0; }), T = { site: 'Add an ODF (its site and FDU)', dnap: 'Add a dummy NAP', clo: 'Add a closure', byp: 'Add a bypass site (two ODFs, patch cords)', cab: 'Add a cable', text: 'Add a text box' }[k];
     var h = '<div class="dlg xform" role="dialog" aria-label="' + esc(T) + '"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(T) + '</h2>';
     if (k === 'text') h += '<div class="xf"><label for="cvTxt">Its words</label><input id="cvTxt" value="" placeholder="e.g. TO BE SURVEYED: POLE P-7 ACCESS"></div>';
     else if (k === 'cab') {
@@ -441,9 +448,11 @@
         '<div class="xf"><label for="cvCid">Cable ID <small>' + (CF.ex ? 'as recorded' : 'the app adds -L1, -L2') + '</small></label><input id="cvCid" class="mono" value="' + esc(CF.cid || '') + '" autocomplete="off"></div>' + (CF.ex ? '<div class="xf"><label for="cvLeg">Leg <small>as recorded</small></label><input id="cvLeg" class="mono" value="' + esc(CF.leg || 'L1') + '" autocomplete="off"></div>' : '');
     } else {
       h += '<div class="xf"><label for="cvName">' + (k === 'clo' ? 'Closure ID <small>empty: C1, C2… in order</small>' : 'Name') + '</label><input id="cvName" value="" autocomplete="off" placeholder="' + (k === 'home' ? 'e.g. NORTHPARK EXCHANGE' : k === 'site' ? 'e.g. PALM GROVE' : k === 'dnap' ? 'e.g. SC-NORTH-01' : '') + '"></div>' +
-        (k === 'byp' ? '<p class="lead"><small>A site not in the build: its two ODFs (ODF1, ODF2) joined by patch cords, no splicing. Add the two cables to it, then patch on its page.</small></p>' : '') + (k === 'home' || k === 'site' || k === 'byp' ? '<div class="xf"><label for="cvCode">Site code</label><input id="cvCode" value="" autocomplete="off" placeholder="e.g. DMO901"></div>' : '') +
-        (k === 'clo' ? '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="st" data-v="New" aria-pressed="' + (CF.st === 'New') + '">New</button><button type="button" class="chip sm" data-cvf="st" data-v="Existing" aria-pressed="' + (CF.st === 'Existing') + '">Existing</button></div>' : '') +
-        (k === 'home' || k === 'clo' ? '<div class="sec">' + (k === 'home' ? 'ODF size (ports)' : 'Size') + '</div><div class="chips ddrow" data-dd="Size">' + (k === 'home' ? [24, 48, 72, 96, 144] : SIZES).map(function (s2) { return '<button type="button" class="chip sm" data-cvf="size" data-v="' + s2 + '" aria-pressed="' + (CF.size === s2) + '">' + s2 + (k === 'clo' ? 'C' : '') + '</button>'; }).join('') + '</div>' : '');
+        (k === 'byp' ? '<p class="lead"><small>A site not in the build: its two ODFs (ODF1, ODF2) joined by patch cords, no splicing. Add the two cables to it, then patch on its page.</small></p>' : '') + (k === 'site' || k === 'byp' ? '<div class="xf"><label for="cvCode">Site code</label><input id="cvCode" value="" autocomplete="off" placeholder="e.g. DMO901"></div>' : '') +
+        (k === 'site' ? '<div class="xf"><label for="cvFdu">FDU ID <small>empty: its site code (or name)_FDU_001</small></label><input id="cvFdu" class="mono" value="" autocomplete="off"></div>' : '') +
+        (k === 'clo' || k === 'site' ? '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="st" data-v="New" aria-pressed="' + (CF.st === 'New') + '">New</button><button type="button" class="chip sm" data-cvf="st" data-v="Existing" aria-pressed="' + (CF.st === 'Existing') + '">Existing</button></div>' : '') +
+        (k === 'site' ? '<div class="xf"><label for="cvOdf">Size</label>' + odfSizeSel('cvOdf', CF.size) + '</div>' : '') +
+        (k === 'clo' ? '<div class="sec">Size</div><div class="chips ddrow" data-dd="Size">' + SIZES.map(function (s2) { return '<button type="button" class="chip sm" data-cvf="size" data-v="' + s2 + '" aria-pressed="' + (CF.size === s2) + '">' + s2 + 'C</button>'; }).join('') + '</div>' : '');
     }
     h += (CF.err ? '<div class="msg bad">' + esc(CF.err) + '</div>' : '') + '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-cvf="add">' + (k === 'import' ? 'Bring them in' : 'Add') + '</button></div></div>';
     window.UI.overlay(h);
@@ -454,7 +463,7 @@
     if (a === 'home' || a === 'site' || a === 'dnap' || a === 'clo' || a === 'byp' || a === 'cab' || a === 'text') return cvForm(a);
   }
   function cvFormAct(a, v) {
-    if (!CF) return; if (CF.kind === 'cab') { CF.from = val('cvFrom'); CF.to = val('cvTo'); CF.cid = val('cvCid'); CF.leg = val('cvLeg'); }
+    if (!CF) return; if (CF.kind === 'site' && $('cvOdf')) { CF.size = +val('cvOdf') || 0; CF.fdu = val('cvFdu'); } if (CF.kind === 'cab') { CF.from = val('cvFrom'); CF.to = val('cvTo'); CF.cid = val('cvCid'); CF.leg = val('cvLeg'); }
     if (a === 'ex') { CF.ex = v === '1'; return cvDraw(); } if (a === 'size') { CF.size = +v; return cvDraw(); } if (a === 'st') { CF.st = v; return cvDraw(); }
     if (a === 'via') { var i = CF.via.indexOf(v); if (i >= 0) CF.via.splice(i, 1); else CF.via.push(v); return cvDraw(); }
     if (a !== 'add') return;
@@ -468,22 +477,22 @@
       window.UI.closeOverlay(); CF = null; return;
     }
     var name = val('cvName').toUpperCase(), code = val('cvCode').toUpperCase(), all = c0.recs.concat(ST.P.records || []);
-    if ((k === 'home' || k === 'site' || k === 'dnap' || k === 'byp') && !name) { CF.err = 'Give it a name.'; return cvDraw(); }
+    if ((k === 'site' || k === 'dnap' || k === 'byp') && !name) { CF.err = 'Give it a name.'; return cvDraw(); }
     var recs = [], id;
-    if (k === 'home' || k === 'site') { id = nextId('cs', all); recs.push(at({ id: id, element: 'Site', poleId: name + (code ? ' / ' + code : ''), status: k === 'home' ? 'Existing' : 'New', siteKind: 'Tower', boq: {} }, xy[0], xy[1]));
-      recs.push(at({ id: id + 'o', element: 'ODF', poleId: 'FDU_001', status: k === 'home' ? 'Existing' : 'New', boq: k === 'home' ? { odf: CF.size + 'F' } : {} }, xy[0] + 12, xy[1] - 18)); recs[0]._odf = id + 'o'; }
+    if (k === 'site') { id = nextId('cs', all); recs.push(at({ id: id, element: 'Site', poleId: name + (code ? ' / ' + code : ''), status: CF.st, siteKind: 'Tower', boq: {} }, xy[0], xy[1])); if (CF.fdu) recs[0].fduId = CF.fdu.toUpperCase();
+      recs.push(at({ id: id + 'o', element: 'ODF', poleId: 'FDU_001', status: CF.st, boq: CF.size ? { odf: CF.size + 'F' } : {} }, xy[0] + 12, xy[1] - 18)); recs[0]._odf = id + 'o'; }
     else if (k === 'byp') { recs = window.UIbyp.cvRecs(name, code, xy, at); id = recs[0].id; }
     else if (k === 'dnap') { id = nextId('cd', all); recs.push(at({ id: id, element: 'Pole', poleId: 'P-' + id.toUpperCase(), status: 'Existing', nap: true, napId: name, boq: { napType: 'Dummy NAP', napSt: 'New' } }, xy[0], xy[1])); }
     else { id = nextId('cc', all); recs.push(at({ id: id, element: 'Pole', poleId: 'P-' + id.toUpperCase(), status: 'Existing', closure: true, closureId: name, boq: { clo: CF.size + 'C', cloSt: CF.st } }, xy[0], xy[1])); }
-    say = (k === 'home' ? 'Homing' : k === 'site' ? 'New site' : k === 'dnap' ? 'Dummy NAP' : k === 'byp' ? 'Bypass site (ODF1, ODF2)' : 'Closure') + ' added' + (name ? ': ' + name : '') + ' · it is on the drawing once a cable reaches it';
+    say = (k === 'site' ? 'ODF' : k === 'dnap' ? 'Dummy NAP' : k === 'byp' ? 'Bypass site (ODF1, ODF2)' : 'Closure') + ' added' + (name ? ': ' + name : '') + ' · it is on the drawing once a cable reaches it';
     C.change('added to the canvas', function () { var c1 = cv(); c1.recs = c1.recs.concat(recs); ST.A.canvas = Object.assign({}, c1); }, { say: say });
     window.UI.closeOverlay(); CF = null;
   }
   /* ---------- (demo 7, item 50: "the blank canvas, place-then-edit") + ODF / site / bypass: where tapped; + closure / dummy NAP: tap the cable
      (it goes in the middle of that stretch, which becomes two); + cable: tap its points in order. Then its details open. Esc cancels; each is
      one step to Undo. The records are the host's (RUN paths, pole records), kept in A.canvas ---------- */
-  var PLW = { home: 'Tap where the homing (its ODF) goes', site: 'Tap where the new site (its ODF) goes', byp: 'Tap where the bypass site goes', clo: 'Tap the cable the closure goes on', dnap: 'Tap the cable the dummy NAP goes on', cab: 'Tap the ODFs, closures or dummy NAPs it joins, in order; tap the last one again (or Enter) to finish' };
-  function placeStart(kind, o) { if (!PLW[kind]) return cvForm(kind); o = o || {}; window.UI.closeOverlay(); if (ST.view !== 'sld') window.UI.setView('sld'); ST.place = { kind: kind, pts: o.from ? [o.from] : [], thenByp: o.thenByp || null }; ST.sel = []; window.UI.render(); window.UI.toast((o.from ? 'A cable from ' + nm(o.from) + ': tap its other points' + (o.thenByp ? ' (then it is made a bypass)' : '') + '; the last one twice (or Enter)' : PLW[kind]) + ' · Esc: cancel'); }
+  var PLW = { home: 'Tap where the ODF goes', site: 'Tap where the ODF goes', byp: 'Tap where the bypass site goes', clo: 'Tap the cable the closure goes on', dnap: 'Tap the cable the dummy NAP goes on', cab: 'Tap the ODFs, closures or dummy NAPs it joins, in order; tap the last one again (or Enter) to finish' };
+  function placeStart(kind, o) { if (kind === 'home') kind = 'site'; /* (Beta 7.34, item 61: one ODF) */ if (!PLW[kind]) return cvForm(kind); o = o || {}; window.UI.closeOverlay(); if (ST.view !== 'sld') window.UI.setView('sld'); ST.place = { kind: kind, pts: o.from ? [o.from] : [], thenByp: o.thenByp || null }; ST.sel = []; window.UI.render(); window.UI.toast((o.from ? 'A cable from ' + nm(o.from) + ': tap its other points' + (o.thenByp ? ' (then it is made a bypass)' : '') + '; the last one twice (or Enter)' : PLW[kind]) + ' · Esc: cancel'); }
   function placeEnd(msg) { ST.place = null; window.UI.render(); if (msg) window.UI.toast(msg); }
   function looseOf(m) { return E.looseOf(ST.A, m); }
   function recAt(e, n) { return at({}, e, n); }
@@ -511,10 +520,10 @@
       placeEnd(); ptForm(nid); return;
     }
     /* an ODF (a homing's, a new site's) or a bypass site: where tapped */
-    var nm2 = nextName(k === 'home' ? 'HOMING ' : k === 'byp' ? 'BYPASS ' : 'NEW SITE ', all), xy0 = spot(), recs = [], id2;
+    if (k === 'home') k = 'site'; var nm2 = nextName(k === 'byp' ? 'BYPASS ' : 'SITE ', all), xy0 = spot(), recs = [], id2;
     if (k === 'byp') { recs = window.UIbyp.cvRecs(nm2, '', xy0, at); id2 = recs[0].id; }
-    else { id2 = nextId('cs', all); recs.push(at({ id: id2, element: 'Site', poleId: nm2, status: k === 'home' ? 'Existing' : 'New', siteKind: 'Tower', boq: {} }, xy0[0], xy0[1]));
-      recs.push(at({ id: id2 + 'o', element: 'ODF', poleId: 'FDU_001', status: k === 'home' ? 'Existing' : 'New', boq: k === 'home' ? { odf: '72F' } : {} }, xy0[0] + 12, xy0[1] - 18)); recs[0]._odf = id2 + 'o'; }
+    else { id2 = nextId('cs', all); recs.push(at({ id: id2, element: 'Site', poleId: nm2, status: 'New', siteKind: 'Tower', boq: {} }, xy0[0], xy0[1]));
+      recs.push(at({ id: id2 + 'o', element: 'ODF', poleId: 'FDU_001', status: 'New', boq: { odf: '48F' } }, xy0[0] + 12, xy0[1] - 18)); recs[0]._odf = id2 + 'o'; }
     C.change('placed: ' + nm2, function () { var c1 = cv(); c1.recs = c1.recs.concat(recs); ST.A.canvas = Object.assign({}, c1);
       /* where it was tapped: its symbol moved there (an edit of the drawing, as a move by hand) */
       C.recompute(); var bx = window.UIstage.boxOf('sym:' + id2); if (bx && xy) { var u = window.UIstage.unitOf ? window.UIstage.unitOf('sym:' + id2) : 1, E = ST.E.sld = ST.E.sld || {}, o = Object.assign({}, E['sym:' + id2]); o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E['sym:' + id2] = o; } },
@@ -531,15 +540,19 @@
       if (by) { ST.A.byp = Object.assign({}, ST.A.byp); ST.A.byp[by] = true; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') + (by ? ' · ' + nm(by) + ' is a bypass now: tap a port on each side to patch' : ' · its ID, size and record status on its page') });
     placeEnd(); if (by) { window.UIpanel.openPanel('enc:' + by); return; } var pc = C.piecesOf(fid)[0]; if (pc) window.UIpanel.openPanel('cab:' + fid);
   }
+  /* a site's FDU ID when none is typed: its code (or its name) and its ODF's ID, as the app's */
+  function autoFdu(r) { var a = String(r.poleId || '').split(' / '), code = String(a[1] || '').trim().toUpperCase(), o = cv().recs.filter(function (q) { return q.id === r._odf; })[0]; return (code || String(a[0] || '').toUpperCase().replace(/[^A-Z0-9]+/g, '')) + '_' + String((o && o.poleId) || 'FDU_001').toUpperCase(); }
   function nextName(pre, all) { var n = 1, has = function (s) { return all.some(function (r) { return [r.poleId, r.closureId, r.napId].some(function (v) { return String(v || '').toUpperCase().split(' / ')[0] === s; }); }); }; while (has(pre + n)) n++; return pre + n; }
   /* its details, right after it is placed: its ID, size, type, its pole or handhole, its record status */
   function ptForm(id) {
     var r = cv().recs.filter(function (q) { return q.id === id; })[0]; if (!r) return; var site = r.element === 'Site', t = site ? 'site' : r.nap ? 'dnap' : 'closure', bq = r.boq || {};
     var o = (cv().recs.filter(function (q) { return q.id === r._odf; })[0] || {}), size = site ? parseInt((o.boq || {}).odf || '0', 10) || '' : parseInt(bq.clo || '24', 10), st = site ? r.status : (bq.cloSt || bq.napSt || 'New');
     var name = site ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId;
-    var h = '<div class="dlg xform" role="dialog" aria-label="Its details"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(site ? 'The site and its ODF' : t === 'dnap' ? 'The dummy NAP' : 'The closure') + '</h2>' +
-      '<div class="xf"><label for="pfName">ID</label><input id="pfName" value="' + esc(name || '') + '"></div>' +
-      (t === 'dnap' ? '' : '<div class="xf"><label for="pfSize">' + (site ? 'ODF size (ports)' : 'Size (C)') + '</label><input id="pfSize" type="number" min="0" value="' + esc(size) + '"></div>') +
+    var h = '<div class="dlg xform" role="dialog" aria-label="Its details"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(site ? 'The ODF' : t === 'dnap' ? 'The dummy NAP' : 'The closure') + '</h2>' +
+      '<div class="xf"><label for="pfName">' + (site ? 'Site name <small>in bold beside it</small>' : 'ID') + '</label><input id="pfName" value="' + esc(name || '') + '"></div>' +
+      (site ? '<div class="xf"><label for="pfFdu">FDU ID <small>empty: ' + esc(autoFdu(r)) + '</small></label><input id="pfFdu" class="mono" value="' + esc(r.fduId || '') + '" placeholder="' + esc(autoFdu(r)) + '" autocomplete="off"></div>' +
+        '<div class="xf"><label for="pfSize">Size</label>' + odfSizeSel('pfSize', size) + '</div>' :
+        t === 'dnap' ? '' : '<div class="xf"><label for="pfSize">Size (C)</label><input id="pfSize" type="number" min="0" value="' + esc(size) + '"></div>') +
       (site ? '' : '<div class="xf"><label for="pfType">Type</label><select id="pfType"><option value="closure"' + (t === 'closure' ? ' selected' : '') + '>Closure</option><option value="dnap"' + (t === 'dnap' ? ' selected' : '') + '>Dummy NAP</option></select></div>' +
         '<div class="xf"><label for="pfMount">On</label><select id="pfMount"><option' + (r.element !== 'Handhole' ? ' selected' : '') + '>Pole</option><option' + (r.element === 'Handhole' ? ' selected' : '') + '>Handhole</option></select><input id="pfPole" aria-label="Its pole or handhole ID" value="' + esc(r.poleId || '') + '"></div>') +
       '<div class="xf"><label for="pfSt">Record status</label><select id="pfSt"><option' + (/new/i.test(st) ? ' selected' : '') + '>New</option><option' + (/exist/i.test(st) ? ' selected' : '') + '>Existing</option></select></div>' +
@@ -547,14 +560,14 @@
     window.UI.overlay(h); setTimeout(function () { var e = $('pfName'); if (e) { e.focus(); e.select(); } }, 30);
   }
   function ptSave(id) {
-    var nmv = val('pfName').toUpperCase(), sz = +val('pfSize') || 0, ty = val('pfType'), mo = val('pfMount'), po = val('pfPole').toUpperCase(), st = val('pfSt') || 'New';
+    var nmv = val('pfName').toUpperCase(), sz = +val('pfSize') || 0, fdu = val('pfFdu').toUpperCase(), ty = val('pfType'), mo = val('pfMount'), po = val('pfPole').toUpperCase(), st = val('pfSt') || 'New';
     if (!nmv) { window.UI.toast('Give it an ID', 'bad'); return; }
     C.change(nmv + ': details', function () { var c1 = cv(); c1.recs = c1.recs.map(function (r) {
       if (r.id === id) { r = JSON.parse(JSON.stringify(r)); var bq = r.boq = r.boq || {};
-        if (r.element === 'Site') { r.poleId = nmv; r.status = st; }
+        if (r.element === 'Site') { var cd = String(r.poleId || '').split(' / ')[1]; r.poleId = nmv + (cd ? ' / ' + cd : ''); r.status = st; if (fdu && fdu !== autoFdu(r)) r.fduId = fdu; else delete r.fduId; }
         else { r.element = mo === 'Handhole' ? 'Handhole' : 'Pole'; if (po) r.poleId = po; if (ty === 'dnap') { delete r.closure; delete bq.clo; delete bq.cloSt; r.nap = true; r.napId = nmv; bq.napType = 'Dummy NAP'; bq.napSt = st; } else { delete r.nap; delete r.napId; delete bq.napType; delete bq.napSt; r.closure = true; r.closureId = nmv; bq.clo = (sz || 24) + 'C'; bq.cloSt = st; } }
         return r; }
-      if (r.id === id + 'o' && sz) { r = JSON.parse(JSON.stringify(r)); r.boq = Object.assign({}, r.boq, { odf: sz + 'F' }); r.status = st; }
+      if (r.id === id + 'o') { r = JSON.parse(JSON.stringify(r)); r.boq = Object.assign({}, r.boq); if (sz) r.boq.odf = sz + 'F'; else delete r.boq.odf; r.status = st; }
       return r; }); ST.A.canvas = Object.assign({}, c1); }, { say: nmv + ': saved' });
     window.UI.closeOverlay();
   }
@@ -565,6 +578,8 @@
     var t = C.ptType(id), r = by[id]; if (!r) return null;
     if (t === 'closure') return { rec: r.id, field: 'closureId', val: String(r.closureId || p.name || ''), raw: String(r.closureId || ''), pre: '', what: 'closure ID', t: t };
     if (t === 'dnap' && r.napId != null) return { rec: r.id, field: 'napId', val: String(r.napId || ''), raw: String(r.napId || ''), pre: '', what: 'dummy NAP ID', t: t };
+    /* (Beta 7.34, item 61) an ODF placed on the page: its FDU ID as typed (kept with the splicing) */
+    if (t === 'site' && !C.appRec(r.id)) return { rec: r.id, field: 'fduId', val: String(p.fdu || ''), raw: String(r.fduId || ''), pre: '', what: 'FDU ID', t: 'odf' };
     if (t === 'site' || t === 'dnap') { var o = by[p.odf || r._odf], full = String(p.fdu || ''); if (!o || !full || /TBF/.test(full)) return null; var suf = String(o.poleId || '').toUpperCase(), pre = full.slice(0, Math.max(0, full.length - suf.length)); return { rec: o.id, field: 'poleId', val: suf, raw: String(o.poleId || ''), pre: full.slice(-suf.length) === suf ? pre : full + ' · ', what: 'FDU ID', t: 'odf' }; }
     return null;
   }
