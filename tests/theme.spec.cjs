@@ -381,7 +381,7 @@ test('Same as the phone follows the phone\'s dark mode as it changes, the CEF pl
   assert.deepEqual(await spl(), { attr: 'light', desk: 'rgb(217, 224, 234)', body: 'rgb(238, 241, 246)' });
   await page.emulateMedia({ colorScheme: 'dark' }); await until(async () => (await spl()).attr === 'dark', 'the splicing details dark');
   assert.deepEqual(await spl(), { attr: 'dark', desk: 'rgb(7, 13, 24)', body: 'rgb(10, 18, 32)' }, 'the splicing details: Dark, its diagram on a dark desk');
-  const sheet = await sp.evaluate(() => { const r = [...document.querySelectorAll('#view svg rect')].map((x) => getComputedStyle(x).fill).filter((f) => /^rgb\(255, 255, 255\)$/.test(f)); return r.length; });
+  const sheet = await sp.evaluate(() => { const r = [...document.querySelectorAll('#sv rect')].map((x) => getComputedStyle(x).fill).filter((f) => /^rgb\(255, 255, 255\)$/.test(f)); return r.length; });
   assert.ok(sheet > 0, 'its sheet white');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'theme-follow-splice-dark.png') });
   assert.deepEqual(errors, []);

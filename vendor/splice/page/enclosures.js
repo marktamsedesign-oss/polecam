@@ -1,0 +1,640 @@
+/* G-eSAA · Splicing details · the page (part 8: the enclosures' types and limits, a dummy NAP's face, an existing cable added by hand).
+   The owner (4 Dec): "for dummy NAP there will only be 24 splicings (pass through is not included).. for the Hybrid closures, the maximum number of
+   splicings determined by the size of closures"; a dummy NAP "has 1 pair hole for main and another 2 for intersecting cables"; "Existing FOC on the
+   other hand will be drawn by the user as needed.. or if possible be captured on the database". */
+(function () {
+  'use strict';
+  var C = window.UIcore, ST = C.ST, $ = C.$, esc = C.esc, SP = C.SP, nm = C.ptName;
+  var ctx = function () { return ST.ctx; }, Jn = function () { return ST.ctx.J; }, B = function () { return ST.ctx.B; };
+  var fr = function (a, p) { return SP.fmtRanges(a, p || ''); };
+  /* the enclosures' pure parts are the pipeline's (pipe.js, SplicePipe.enc), with K = { A, ctx }: the page and the app count the same way */
+  var E = C.PIPE.enc, K = function () { return { A: ST.A, ctx: ST.ctx }; };
+  /* a closure's sizes: the app's BOQ list (a size the record cannot hold would stay with the splicing only) */
+  var SIZES = [12, 24, 48, 72, 144, 288], DNAP_MAX = E.DNAP_MAX, LIGHT = E.LIGHT /* (demo 4, the owner: "light cable is 12C") */, CAB_SIZES = [12, 24, 48, 72, 96, 144];
+
+  /* ---------- the limits: a hybrid closure takes as many splices as its size; a dummy NAP 24 (fibers passing through uncut not counted) ---------- */
+  function sizeOf(id) { return E.sizeOf(K(), id); }
+  function limit(id) { return E.limit(K(), id); }
+  /* a dummy NAP's splices: the fibers its connections end on there (each spliced to a port's pigtail), as asked or as traced, the more */
+  function dnapCount(id) { return E.dnapCount(K(), id); }
+  /* (demo 7, item 48: "a dummy NAP as closure, ODF or both") its ODF ports (pigtails): A.pig[id] when given (0: none), else the ports its
+     connections use (a small cell's), or none (one placed on a route only). Each pigtail takes one of its 24 splices; the rest are for splicing */
+  function pigOf(id) { return E.pigOf(K(), id); }
+  function pigN(id) { return E.pigN(K(), id); }
+  /* (Beta 7.33) the ports of an FDU in the plan (plan.fdus): a new dummy NAP's are its pigtails only, P1 to its ODF ports (or past them where a
+     connection ends higher), as its drawings label them; any other its size */
+  function portsN(f) { if (!f) return 0; if (f.type !== 'dnap' || C.ptSt(f.id) === 'existing') return f.cap;
+    return Math.max(pigN(f.id), Math.max.apply(null, [0].concat(f.legs.reduce(function (a, l) { return a.concat(l.ports || []); }, [])))); }
+  /* (the app: offered to its record too (setEnclosure pig); a record has no field for them, so they stay in the answers, A.pig, which the drawings read) */
+  function setPig(id, v) { var n = v === 'auto' ? null : Math.max(0, Math.min(DNAP_MAX, Math.round(+v || 0))), was = pigOf(id), rid = C.encRec(id, 'dnap');
+    var host = C.appRec(id) && C.canHost('setEnclosure') && n !== was ? [C.op('enc', rid, { pig: n }, { pig: was })] : null;
+    C.change(nm(id) + ': ODF ports ' + (n == null ? 'as used' : n), function () { ST.A.pig = Object.assign({}, ST.A.pig); if (n == null) delete ST.A.pig[id]; else ST.A.pig[id] = n; },
+      { host: host, say: nm(id) + (n == null ? ': its ODF ports are the ports its connections use (' + dnapCount(id) + ')' : n ? ': ' + n + ' ODF port' + (n > 1 ? 's' : '') + ' (pigtails) P1-' + n + ', ' + (DNAP_MAX - n) + ' for splicing' : ': no ODF ports (it splices, as a hybrid closure)') }); }
+  /* (demo 4: a dummy NAP splices like a closure: its splices between cables count too) */
+  function count(id) { return E.count(K(), id); }
+  function countTxt(id) { var m = limit(id); return count(id) + ' of ' + (m || '?') + ' splices'; }
+  /* the red items: a closure too small, a dummy NAP over its 24, a heavy cable at a dummy NAP's extra port */
+  function limits() { return E.limits(K()); }
+
+  /* ---------- a dummy NAP's ports: the main through its pair port (in and out), the other cables at its 2 extra round ports ---------- */
+  function portsOf(id) { return E.portsOf(K(), id); }
+  function dnapFace(id) {
+    var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, W = 360, H = 190, o = ['<svg id="dnFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The dummy NAP seen from below: its pair port and 2 extra ports">'];
+    /* the box seen from below (the owner's photo): its drop ports at the left, the 2 extra round holes, the oval pair port at the right */
+    o.push('<rect x="20" y="34" width="320" height="118" rx="14" class="fbase"/><rect x="30" y="44" width="300" height="98" rx="9" class="fring"/>');
+    /* (demo 7, item 48) its 24: the first n are its ODF ports (pigtails, lit), the rest for splicing */
+    /* as set (A.pig), else as used; fibers ending beyond them in red (the conflict, said in Limits) */
+    var g0 = pigOf(id), tu0 = dnapCount(id), pg = g0 == null ? tu0 : g0, ov = g0 != null && tu0 > g0 ? tu0 - g0 : 0;
+    for (var r = 0; r < 4; r++) for (var q = 0; q < 6; q++) { var k0 = r * 6 + q + 1, bad0 = k0 > pg && k0 <= pg + ov; o.push('<circle cx="' + (44 + q * 14) + '" cy="' + (60 + r * 15) + '" r="5" class="fdrop' + (k0 <= pg ? ' on' : bad0 ? ' over' : '') + '"><title>' + (k0 <= pg ? 'P' + k0 + ': an ODF port (pigtail)' : bad0 ? 'A fiber ends here with no ODF port' : 'for splicing') + '</title></circle>'); }
+    o.push('<text x="79" y="' + (ov ? 126 : 132) + '" class="flab3" text-anchor="middle">' + (pg ? 'ODF ports P1-' + pg + ' (' + pg + ' pigtail' + (pg > 1 ? 's' : '') + ')' : 'no ODF ports') + '</text>' + (ov ? '<text x="79" y="137" class="flab3 bad" text-anchor="middle">' + ov + ' more fiber' + (ov > 1 ? 's' : '') + ' end here</text>' : ''));
+    var ox = 262, oy = 92; o.push('<ellipse cx="' + ox + '" cy="' + oy + '" rx="44" ry="24" class="foval"/>');
+    var mn = P2.main.slice(); if (mn.length === 2 && ((window.UIspl.orient(id).by[mn[1].key]) || {}).role === 'A') mn.reverse(); /* (demo 7, item 37) A in, on the left */
+    [[-20, mn[0]], [20, mn[1]]].forEach(function (h, i) { o.push(h[1] ? port(h[1], ox + h[0], oy, 13, i ? 'out' : 'in') : '<g class="fport free" data-cx="dnfree" data-v="main" role="button" aria-label="The pair port\'s free hole"><circle cx="' + (ox + h[0]) + '" cy="' + oy + '" r="13"/><text x="' + (ox + h[0]) + '" y="' + (oy + 4) + '">+</text></g>'); });
+    [[150, 76], [150, 116]].forEach(function (xy, i) { var pc = P2.extra[i]; o.push(pc ? port(pc, xy[0], xy[1], 12, 'extra') : '<g class="fport free" data-cx="dnfree" data-v="extra" role="button" tabindex="0" aria-label="A free extra port: add an existing light cable"><circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="12"/><text x="' + xy[0] + '" y="' + (xy[1] + 4) + '">+</text></g>'); });
+    if (P2.main.length === 2) o.push('<path d="M' + (ox - 33) + ' ' + (oy - 2) + ' Q' + ox + ' ' + (oy - 34) + ' ' + (ox + 33) + ' ' + (oy - 2) + '" class="fexp"/>');
+    o.push('<text x="180" y="22" text-anchor="middle" class="fcnt' + (over ? ' over' : '') + '" id="dnCount">' + n + ' of ' + DNAP_MAX + ' splices</text>');
+    o.push('<text x="' + ox + '" y="' + (oy + 46) + '" text-anchor="middle" class="flab3">pair port: the main in · out</text><text x="150" y="168" text-anchor="middle" class="flab2">2 extra ports (light cables)</text>');
+    o.push('</svg>'); return o.join('');
+    function port(pc, px, py, rr, role) {
+      var c = C.cabOf(pc.key) || {}, ex = pc.status === 'existing', far = pc.from === id ? pc.to : pc.from;
+      var x = ST.cx && ST.cx.id === id ? ST.cx : null, side = x ? (x.A === pc.key ? 'A' : x.B === pc.key ? 'B' : '') : '';
+      return '<g class="fport' + (ex ? ' ex' : ' nw') + (side ? ' on' : '') + '" data-cx="port" data-v="' + esc(pc.key) + '" role="button" tabindex="0" aria-label="' + esc((c.name || pc.size + 'C') + ' → ' + nm(far)) + '"><circle cx="' + px + '" cy="' + py + '" r="' + rr + '"/><text x="' + px + '" y="' + (py + 4) + '" class="fsz">' + (side || pc.size) + '</text>' +
+        '<text x="' + px + '" y="' + (py + rr + 10) + '" text-anchor="middle" class="flab3">' + esc(role === 'extra' ? '→ ' + cut(nm(far), 14) : role) + '</text></g>';
+    }
+  }
+  var cut = function (t, n) { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  /* the dummy NAP's part of its page (above its FDU block) */
+  function dnapHtml(id) {
+    var P2 = portsOf(id), n = count(id), over = n > DNAP_MAX, h = '';
+    h += '<div class="sec">Its ports' + C.info('A dummy NAP seen from below: one pair port (the main in and out), 2 extra ports for light cables (12C at most), the small cell\'s ports. Tap a cable\'s port: it opens in Its splicing below; + adds an existing light cable.', 'About its ports') + '</div><div class="spl face">' + dnapFace(id) + '</div>';
+    var body = '<div class="msg ' + (n === DNAP_MAX ? 'warn' : 'info') + '"><b>' + n + ' of ' + DNAP_MAX + ' splices</b>' + (n === DNAP_MAX ? ': at its limit (fibers passing through uncut are not counted).' : ' (a dummy NAP takes 24; fibers passing through uncut are not counted; straight splices are).') +
+      '<br><small>The main: ' + (P2.main.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(' in · out ') || 'none') + '. Extra ports: ' + (P2.extra.length ? P2.extra.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(', ') : '2 free') + '.</small></div>';
+    if (over) h += '<div class="msg bad"><b>' + n + ' of ' + DNAP_MAX + ' splices: over its limit.</b> Use fewer fibers, or a hybrid closure here.</div>';
+    h += C.fold('d.size', 'Size', 'dummy NAP · ' + n + ' of ' + DNAP_MAX + ' splices', body, false);
+    h += pigHtml(id);
+    return h;
+  }
+  /* (demo 7, item 48) "ODF ports (pigtails): n of 24": n ports are ODF ports, the rest for splicing; its label on the drawings (Beta 7.33):
+     CAPACITY: n · ODF PORTS: P1-Pn · SPLICES: its count (pigtails and joins) */
+  function pigHtml(id) {
+    var g = pigOf(id), tu = dnapCount(id), pg = pigN(id), j = (Jn().C(id) || { joins: [] }).joins.length, bad = g != null && tu > g;
+    var pd = Math.max(pg, portsN((K().ctx.plan.fdus || []).filter(function (x) { return x.id === id; })[0])); /* (as its drawings label it) */
+    var chips = [['auto', 'As used (' + tu + ')']].concat([0, 2, 4, 6, 8, 12, 16, 24].map(function (v) { return [String(v), v ? String(v) : '0 · none']; }));
+    var body = '<div class="chips ddrow" data-dd="ODF ports (pigtails)">' + chips.map(function (c) { var on = c[0] === 'auto' ? g == null : g === +c[0]; return '<button type="button" class="chip sm" data-xf="pig" data-v="' + c[0] + '" aria-pressed="' + on + '"' + (c[0] !== 'auto' && +c[0] < tu ? ' title="Fewer than the ' + tu + ' fibers ending here"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') +
+      '<span class="nother"><input type="number" id="pigN" min="0" max="' + DNAP_MAX + '" value="' + pg + '" aria-label="ODF ports (pigtails)"><button type="button" class="btn sm" data-xf="pign" data-ok title="OK (Enter)">OK</button></span></div>' +
+      '<div class="msg ' + (bad ? 'bad' : 'info') + '"><small>' + (pg ? 'On the drawings: CAPACITY: ' + pd + ' · ODF PORTS: ' + (pd > 1 ? 'P1-P' + pd : 'P1') + ' · SPLICES: ' + (pg + j) : 'No ODF ports: it splices, as a hybrid closure (its title on the drawings: DUMMY NAP)') +
+      '. ' + pg + ' pigtail' + (pg === 1 ? '' : 's') + ' + ' + j + ' splice' + (j === 1 ? '' : 's') + ' = ' + (pg + j) + ' of ' + DNAP_MAX + '.' + (bad ? ' <b>' + tu + ' fibers end on its ports: more than its ' + g + '.</b>' : '') + '</small></div>';
+    return C.fold('d.pig', 'ODF ports (pigtails)', (pg ? pg : 0) + ' of ' + DNAP_MAX + (g == null ? ' · as used' : ''), body, bad, { side: C.info('A dummy NAP can be a closure, an ODF, or both: its first n ports are ODF ports (pigtails, each spliced to a fiber), the rest of its 24 are for splicing. A small cell\'s dummy NAP: the ports in use by default; one placed on a route only: 0. Unused ODF ports read SPARE on the drawings and the FTP.', 'About its ODF ports') });
+  }
+
+  /* ---------- a closure's size: its row on its panel (Change size), the count on its face ---------- */
+  /* (demo 5, item 19) one line: "Size · 24C · 6 of 24 splices"; Change size behind it (a red line when it is too small) */
+  function sizeHtml(id) {
+    var m = sizeOf(id), n = count(id), over = m && n > m;
+    var body = '<div class="msg ' + (n === m ? 'warn' : 'info') + '"><b>' + n + ' of ' + (m || '?') + ' splices</b> · ' + (m ? m + 'C closure' : 'size not given') + (n === m ? ': full.' : '') + (Jn().C(id).strF.length ? ' (' + Jn().C(id).strF.length + ' of them straight splices of the main)' : '') + '</div>' +
+      '<div class="chips ddrow" id="encSize"><span class="lbl">Change size</span>' + SIZES.map(function (s) { return '<button type="button" class="chip sm" data-cx="esize" data-v="' + s + '" aria-pressed="' + (m === s) + '"' + (s < n ? ' title="Too small for its ' + n + ' splices"' : '') + '>' + s + 'C</button>'; }).join('') + '</div>';
+    return (over ? '<div class="msg bad"><b>' + n + ' of ' + m + ' splices: too small.</b> Change its size (Size, below), or splice fewer here.</div>' : '') +
+      C.fold('e.size', 'Size', (m ? m + 'C' : '?') + ' · <span id="encCount" class="' + (over ? 'over' : '') + '">' + n + ' of ' + (m || '?') + ' splices</span>', body, over || !m, { side: C.info('A hybrid closure takes as many splices as its size: a 24C 24, a 72C 72. Fibers passing through uncut are not counted; straight splices are.', 'About its size') });
+  }
+  /* the app: written on its record (setEnclosure size, boq.clo); kept in the answers (A.encSize) only where the record cannot hold it */
+  function setSize(id, s) {
+    var rid = C.encRec(id, C.ptType(id)), r0 = C.recOfApp(id), old = r0 ? String(((r0.boq || {}).clo) || '') : '';
+    var host = C.appRec(id) && C.canHost('setEnclosure') && C.ptType(id) === 'closure' ? [C.op('enc', rid, { size: s + 'C' }, { size: old })] : null;
+    C.change(nm(id) + ': ' + s + 'C', function (res) { ST.A.encSize = Object.assign({}, ST.A.encSize);
+      var held = host && !C.overlaid(res[0], 'size') && parseInt(String(((C.recOfApp(id) || {}).boq || {}).clo || ''), 10) === +s;
+      if (held) delete ST.A.encSize[id]; else ST.A.encSize[id] = +s; }, { host: host, say: nm(id) + ' is a ' + s + 'C closure now: ' + count(id) + ' of ' + s + ' splices' }); }
+
+  /* ---------- an existing cable drawn by the user at a free port (later: from a database of existing cables) ---------- */
+  /* A.xcab: [{ id: its RUN (x1…), at: the closure or dummy NAP, to: another point of the project or '' (beyond this plan), beyond: that end's name,
+     size, cid, cleg, tubes: [buffers in use], used: 'fibers in use' }]: added to the project's RUNs (as Route would have it) before the Ask core runs */
+  /* the page's own changes on its copy of the project (the pipeline's) */
+  function inject(P, A, D) { return C.PIPE.inject(P, A, D); }
+  /* the fibers typed as in use: on the model's cable (prints IN USE BEFORE, a splice to one is refused as live) */
+  /* (demo 4, the owner: TBF where a cable's fibers in use are not known) A.tbf[fid]: { kind: 'active' | 'spare', n }: printed on the cable */
+  var tbfTxt = E.tbfTxt;
+  function patchTbf(base) { E.patchTbf(ST.A, base); }
+  function patchUsed(base) { return E.patchUsed(ST.A, base); }
+  var isX = function (fid) { return (ST.A.xcab || []).some(function (x) { return x.id === fid; }); };
+  /* the form: its ID and leg as recorded, its size, the fibers or buffers in use, where it goes */
+  var F = null;
+  function addForm(id, port) {
+    var t = C.ptType(id);
+    F = { at: id, dnap: t === 'dnap' && port === 'extra', size: t === 'dnap' ? 12 : 24, cid: '', cleg: 'L1', tubes: [], used: '', to: '', beyond: 'BEYOND THIS PLAN', err: '' };
+    drawForm();
+  }
+  function drawForm() {
+    var id = F.at, pts = (ctx().model.points || []).filter(function (p) { return p.id !== id && String(p.id).indexOf('off:') !== 0; }), nT = Math.ceil(F.size / 12);
+    var h = '<div class="dlg xform" role="dialog" aria-label="Add an existing cable"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Add an existing cable</h2>' +
+      '<p class="lead">At a free ' + (F.dnap ? 'extra port of the dummy NAP ' : C.ptType(id) === 'dnap' ? 'hole of the dummy NAP\'s pair port ' : 'port of ') + '<b>' + esc(C.encWord(id)) + '</b>: an existing cable already there, as recorded. It is added to the project (as if drawn in Route): the panel, the single line, the detailed drawing and the connections take it at once.' + (F.dnap ? ' A dummy NAP\'s extra ports take light cables (' + LIGHT + 'C at most).' : '') + '</p>' +
+      '<div class="xf"><label for="xCid">Cable ID <small>as recorded</small></label><input id="xCid" class="mono" value="' + esc(F.cid) + '" placeholder="e.g. 24A7Y19-099" autocomplete="off"></div>' +
+      '<div class="xf"><label for="xLeg">Leg <small>as recorded (never renumbered)</small></label><input id="xLeg" class="mono" value="' + esc(F.cleg) + '" placeholder="L1" autocomplete="off"></div>' +
+      '<div class="sec">Size</div><div class="chips ddrow" data-dd="Size">' + CAB_SIZES.map(function (s) { return '<button type="button" class="chip sm" data-xf="size" data-v="' + s + '" aria-pressed="' + (F.size === s) + '">' + s + 'C' + (F.dnap && s > LIGHT ? ' ✕' : '') + '</button>'; }).join('') + '</div>' +
+      '<div class="sec">Fibers in use now <small>its buffers, or the fibers</small></div><div class="chips xtubes">';
+    for (var t = 1; t <= nT; t++) { var fc = SP.FIBER[(t - 1) % 12]; h += '<button type="button" class="chip sm" data-xf="tube" data-v="' + t + '" aria-pressed="' + (F.tubes.indexOf(t) >= 0) + '" style="--tc:' + fc.rgb + '"><i class="tdot" style="background:' + fc.rgb + '"></i>' + esc(C.cap1(fc.name)) + (t > 12 ? ' ' + t : '') + '</button>'; }
+    h += '</div><div class="xf"><label for="xUsed">Fibers in use <small>typed, e.g. 1-4, 9</small></label><input id="xUsed" class="mono" value="' + esc(F.used) + '" placeholder="none" autocomplete="off"></div>' +
+      '<div class="xf"><label for="xTo">Where it goes</label><select id="xTo"><option value=""' + (F.to ? '' : ' selected') + '>Beyond this plan</option>' + pts.map(function (p) { return '<option value="' + esc(p.id) + '"' + (F.to === p.id ? ' selected' : '') + '>' + esc(C.encWord(p.id) + ' · ' + C.encKind(p.id)) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="xf" id="xBeyW"' + (F.to ? ' hidden' : '') + '><label for="xBey">Its far end, beyond this plan <small>a name</small></label><input id="xBey" value="' + esc(F.beyond) + '" autocomplete="off"></div>' +
+      (F.err ? '<div class="msg bad" id="xErr">' + esc(F.err) + '</div>' : '') +
+      '<p class="lead" style="margin-top:8px"><small>Later: picked from a database of existing cables when there is one (its ID, leg, size, ends and fibers in use filled in from the record).</small></p>' +
+      '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-xf="add">Add the cable</button></div></div>';
+    window.UI.overlay(h);
+  }
+  function readForm() { var g = function (i) { var e = $(i); return e ? e.value : ''; }; F.cid = g('xCid').trim().toUpperCase(); F.cleg = g('xLeg').trim().toUpperCase(); F.used = g('xUsed').trim(); F.to = g('xTo'); F.beyond = g('xBey').trim() || 'BEYOND THIS PLAN'; }
+  function formAct(a, v) {
+    if (!F) return; readForm();
+    if (a === 'size') { F.size = +v; F.tubes = F.tubes.filter(function (t) { return t <= Math.ceil(F.size / 12); }); F.err = F.dnap && F.size > LIGHT ? 'Refused: a dummy NAP\'s extra port takes a light cable (' + LIGHT + 'C at most). A ' + F.size + 'C goes through its pair port as the main, or into a hybrid closure.' : ''; drawForm(); return; }
+    if (a === 'tube') { var t = +v, i = F.tubes.indexOf(t); if (i >= 0) F.tubes.splice(i, 1); else F.tubes.push(t); F.tubes.sort(function (p, q) { return p - q; }); drawForm(); return; }
+    if (a === 'to') { drawForm(); return; }
+    if (a === 'add') {
+      if (F.dnap && F.size > LIGHT) { F.err = 'Refused: a dummy NAP\'s extra port takes a light cable (' + LIGHT + 'C at most). A ' + F.size + 'C goes through its pair port as the main, or into a hybrid closure.'; drawForm(); window.UI.toast('Not added: ' + F.size + 'C is too heavy for a dummy NAP\'s extra port', 'bad'); return; }
+      var bad = SP.parseRanges(F.used).filter(function (f) { return f > F.size; }); if (bad.length) { F.err = 'F' + bad[0] + ' is past the end of a ' + F.size + 'C.'; drawForm(); return; }
+      var X = ST.A.xcab || [], no = 1; while (X.some(function (x) { return x.id === 'x' + no; })) no++; var fid = 'x' + no, at = F.at, f = F;
+      C.change('existing cable added at ' + nm(at), function () {
+        var A = ST.A; A.xcab = (A.xcab || []).concat([{ id: fid, at: at, to: f.to || '', beyond: f.to ? '' : f.beyond, size: f.size, cid: f.cid, cleg: f.cleg, used: f.used }]);
+        A.cid = Object.assign({}, A.cid); A.cleg = Object.assign({}, A.cleg); if (f.cid) A.cid[fid] = f.cid; if (f.cleg) A.cleg[fid] = f.cleg;
+        A.tubes = Object.assign({}, A.tubes); A.tubes[fid] = f.tubes.slice();
+        if (!f.to) { A.off = Object.assign({}, A.off); A.off['xb_' + fid] = f.beyond; }
+      }, { say: 'Added: ' + (f.cid ? f.cid + (f.cleg ? '-' + f.cleg : '') : 'an existing ' + f.size + 'C') + ' at ' + nm(at) + ' → ' + (f.to ? nm(f.to) : f.beyond) });
+      window.UI.closeOverlay(); F = null;
+      /* its end opened beside the cable already there, ready to splice */
+      var pc = C.piecesOf(fid)[0];
+      if (C.ptType(at) === 'closure' && pc) { window.UIpanel.openPanel('enc:' + at); var x = window.UIspl.cur(at).x; x.B = pc.key; x.lastSide = 'B'; window.UIpanel.renderPanel(); }
+      else window.UIpanel.openPanel('fdu:' + at);
+    }
+  }
+  /* (demo 6, item 24, the owner: "allow delete to remove newly added cable on any elements closure, dummy nap or odfs") a cable you added (at a
+     closure's or a dummy NAP's free port, or on the canvas) removed: the Delete key, Remove this cable on its page, or in Edit; it asks once when
+     it carries splices; its splices and (an added existing cable) its far end go; the connections it was in are said unfinished; Undo brings it back.
+     A cable of the As-Plan (a RUN from Route) is the project's: not removed here, and said why. */
+  function isCv(fid) { return ((ST.A.canvas || {}).runs || []).some(function (R) { return R.fid === fid; }); }
+  function cabName(fid) { var cid = C.cidOf(fid), leg = C.clegOf(fid), pc = C.piecesOf(fid)[0], c = pc && C.cabOf(pc.key);
+    return cid ? cid + (leg ? '-' + leg : '') : (c && c.name) || 'the ' + ((pc && pc.size) || '') + 'C cable'; }
+  function splOf(fid) { var n = 0, mine = function (k) { return C.PIPE.fidOfKey(k) === fid; }; Object.keys(ST.A.spl || {}).forEach(function (id) { (ST.A.spl[id].joins || []).forEach(function (j) { if (mine(j.a.k) || mine(j.b.k)) n++; }); }); return n; }
+  function removeCab(fid) {
+    var nmC = cabName(fid);
+    if (!isX(fid) && !isCv(fid)) { window.UI.toast('Not removed: ' + nmC + ' is a cable of the As-Plan (drawn in Route): the project\'s, not added here. Change it in Route; only the cables you added are removed here.', 'bad'); return false; }
+    var n = splOf(fid), mine = function (k) { return C.PIPE.fidOfKey(k) === fid; };
+    var cs = Jn().conns.filter(function (cn) { return cn.pieces.some(function (p) { return mine(p.k); }); }).map(function (cn) { return cn.label; });
+    var go = function () {
+      var x = (ST.A.xcab || []).filter(function (y) { return y.id === fid; })[0];
+      C.change('cable removed: ' + nmC, function () {
+        var A = ST.A; if (x) A.xcab = A.xcab.filter(function (y) { return y.id !== fid; }); else { var c1 = Object.assign({}, A.canvas); c1.runs = c1.runs.filter(function (R) { return R.fid !== fid; }); A.canvas = c1; }
+        A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (id) { var s0 = A.spl[id]; A.spl[id] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); });
+        ['cid', 'cleg', 'tubes', 'tbf'].forEach(function (k) { if (A[k] && fid in A[k]) { A[k] = Object.assign({}, A[k]); delete A[k][fid]; } });
+        if (A.off) { A.off = Object.assign({}, A.off); delete A.off['xb_' + fid]; } if (A.encType && A.encType['xb_' + fid]) { A.encType = Object.assign({}, A.encType); delete A.encType['xb_' + fid]; }
+        if (A.ctbf) { A.ctbf = Object.assign({}, A.ctbf); Object.keys(A.ctbf).forEach(function (k) { if (mine(k.split('|')[1])) delete A.ctbf[k]; }); }
+      }, { say: 'Removed ' + nmC + (n ? ' and its ' + n + ' splice' + (n > 1 ? 's' : '') : '') + (x ? ', and its far end' : '') + (cs.length ? ' · ' + cs.join(', ') + ' unfinished now (it stops where the cable was): see To fix' : '') + ' · Undo brings it back' });
+      ST.unfin = cs.length ? { at: x ? x.at : '', list: cs } : null;
+      ST.sel = ST.sel.filter(function (k) { return C.out().boxes.has(k); });
+      if (x) window.UIpanel.openPanel(C.ptType(x.at) === 'closure' ? 'enc:' + x.at : 'fdu:' + x.at); else if (/^cab:/.test(ST.panel.at || '')) window.UIpanel.openPanel('home'); else window.UI.render();
+    };
+    if (n) window.UIdd.ask('Remove <b>' + esc(nmC) + '</b> and its ' + n + ' splice' + (n > 1 ? 's' : '') + '?' + (cs.length ? ' ' + esc(cs.join(', ')) + (cs.length > 1 ? ' become' : ' becomes') + ' unfinished (it stops where the cable was).' : '') + ' Undo brings it back.', 'Remove', go, { bad: true, title: 'Remove this cable?' });
+    else go();
+    return true;
+  }
+  /* (demo 6, item 20) your text boxes deleted (Delete in Edit) */
+  function delNotes(ids) { var L = (ST.A.texts || []).filter(function (t) { return ids.indexOf(t.id) < 0; }); if (L.length === (ST.A.texts || []).length) return; C.change('text box deleted', function () { ST.A.texts = L; }, { say: (ids.length > 1 ? ids.length + ' text boxes' : 'Text box') + ' deleted · Undo brings it back' }); }
+  function removeHtml(fid) {
+    if (!isX(fid) && !isCv(fid)) return '<div class="sec">Remove <small>a cable of the As-Plan</small></div><p class="lead"><small>This cable is the project\'s (drawn in Route): it is not removed here. Only cables you added (at a free port, or on the canvas) are.</small></p>';
+    var n0 = splOf(fid);
+    return '<div class="sec">Added by hand <small>' + (isX(fid) ? 'an existing cable drawn by you' : 'a cable you added on the canvas') + '</small></div><div class="btnrow"><button type="button" class="btn sm bad-o" data-xf="rmcab" data-v="' + esc(fid) + '" title="Remove this cable (Delete)"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>Remove this cable</button>' + (n0 ? '<small class="mut">and its ' + n0 + ' splice' + (n0 > 1 ? 's' : '') + '</small>' : '') + '</div>';
+  }
+  function removeHtmlOld(fid) {
+    if (!isX(fid)) return '';
+    var n = 0; Object.keys(ST.A.spl || {}).forEach(function (id) { (ST.A.spl[id].joins || []).forEach(function (j) { if (C.PIPE.fidOfKey(j.a.k) === fid || C.PIPE.fidOfKey(j.b.k) === fid) n++; }); });
+    if (ST.rmAsk === fid) return '<div class="msg bad">Remove this existing cable from the project' + (n ? ', and its ' + n + ' splice' + (n > 1 ? 's' : '') : '') + '? <div class="btnrow"><button type="button" class="btn sm" data-xf="rmno" data-v="' + esc(fid) + '">Keep it</button><button type="button" class="btn sm bad" data-xf="rmyes" data-v="' + esc(fid) + '">Remove</button></div></div>';
+    return '<div class="sec">Added by hand <small>an existing cable drawn by you</small></div><div class="btnrow"><button type="button" class="btn sm ghost" data-xf="rm" data-v="' + esc(fid) + '">Remove this cable…</button></div>';
+  }
+  function removeAct(a, fid) {
+    if (a === 'rm') { ST.rmAsk = fid; window.UIpanel.renderPanel(); return; }
+    if (a === 'rmno') { ST.rmAsk = null; window.UIpanel.renderPanel(); return; }
+    if (a === 'rmyes') {
+      ST.rmAsk = null; var x = (ST.A.xcab || []).filter(function (y) { return y.id === fid; })[0]; if (!x) return; var mine = function (k) { return C.PIPE.fidOfKey(k) === fid; }, n = 0;
+      C.change('existing cable removed', function () {
+        var A = ST.A; A.xcab = A.xcab.filter(function (y) { return y.id !== fid; });
+        A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (id) { var s = A.spl[id], js = (s.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }); n += (s.joins || []).length - js.length; A.spl[id] = Object.assign({}, s, { joins: js }); });
+        ['cid', 'cleg', 'tubes'].forEach(function (k) { if (A[k] && fid in A[k]) { A[k] = Object.assign({}, A[k]); delete A[k][fid]; } }); if (A.off) { A.off = Object.assign({}, A.off); delete A.off['xb_' + fid]; }
+      }, { say: 'Removed the existing cable' + (x.cid ? ' ' + x.cid : '') + ' and its splices' });
+      window.UIpanel.openPanel(C.ptType(x.at) === 'closure' ? 'enc:' + x.at : 'fdu:' + x.at);
+    }
+  }
+  function act(a, v) {
+    if (a === 'rmcab') return removeCab(v);
+    if (a === 'type') return setType([String(ST.panel.at || '').slice(4)], v);
+    if (a === 'pig') return setPig(String(ST.panel.at || '').slice(4), v);
+    if (a === 'pign') { var e = $('pigN'), n = e ? Math.round(+e.value) : NaN; if (!(n >= 0 && n <= DNAP_MAX)) { window.UI.toast('Type 0 to ' + DNAP_MAX, 'bad'); return; } return setPig(String(ST.panel.at || '').slice(4), n); }
+    if (a === 'size' || a === 'tube' || a === 'add' || a === 'to') return formAct(a, v);
+    if (a === 'rm' || a === 'rmno' || a === 'rmyes') return removeAct(a, v);
+  }
+
+  /* ---------- the detailed drawing's fiber crossings (the owner: "arrange it properly as to not to cross each fiber if possible"): every
+     two fiber lines that cross, in all and inside a closure's ellipse ---------- */
+  var crossings = C.PIPE.crossings;
+  /* the crossings now: in all, and at each closure (inside its ellipse) */
+  function crossNow() {
+    var O = C.out('det'), X = crossings(O.prims), at = {};
+    O.prims.forEach(function (p) { if (p.k === 'pl' && p.close && p.u && /^pt:/.test(p.u) && C.ptType(p.u.slice(3)) === 'closure') { var xs = p.pts.map(function (q) { return q[0]; }), ys = p.pts.map(function (q) { return q[1]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      at[p.u.slice(3)] = X.filter(function (c) { return c[0] >= x0 && c[0] <= x1 && c[1] >= y0 && c[1] <= y1; }).length; } });
+    return { total: X.length, at: at };
+  }
+
+  /* ---------- (demo 4, the owner: "as well as splicing and termination count on the BOQ") a small BOQ preview: closures by size, dummy NAPs,
+     splices, terminations. The app writes the closure's size to its record (boq.clo) and counts the rest the same way ---------- */
+  function boq() { var o = C.PIPE.boqOf(K()); o.cloEx = o.cloEx.map(nm); return o; }
+  function boqHtml() {
+    var b = boq(), sizes = Object.keys(b.clo).sort(function (x, y) { return parseInt(x, 10) - parseInt(y, 10); });
+    var rows = [['New closures', sizes.length ? sizes.map(function (k) { return b.clo[k] + ' × ' + k; }).join(', ') : 'none'], ['Existing closures re-entered', b.cloEx.length ? b.cloEx.join(', ') : 'none'],
+      ['Dummy NAPs (new)', String(b.dnap)], ['Fiber splices', b.splN + (b.spl.length ? ' (' + b.spl.map(function (x) { return nm(x.id) + ' ' + x.n; }).join(', ') + ')' : '')],
+      ['of them straight splices of the main', b.strN + (b.str.length ? ' (' + b.str.map(function (x) { return nm(x.id) + ' ' + x.n; }).join(', ') + ')' : '')],
+      ['Fiber terminations', b.termN + (b.term.length ? ' (' + b.term.map(function (x) { return nm(x.id) + ' ' + x.n; }).join(', ') + ')' : '')]].concat(b.cordN ? [['Patch cords (bypass)', b.cordN + ' (' + b.cord.map(function (x) { return nm(x.id) + ' ' + x.n; }).join(', ') + ')']] : []);
+    return C.fold('h.boq', 'BOQ preview', b.splN + ' splices' + (b.strN ? ' (' + b.strN + ' straight)' : '') + ' · ' + b.termN + ' terminations' + (b.cordN ? ' · ' + b.cordN + ' patch cord' + (b.cordN > 1 ? 's' : '') : ''), '<div class="boqt" id="boqBox">' +
+      rows.map(function (r) { return '<div><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') + '<p class="lead"><small>From the closures\' records (their size as Change size sets it) and the splicing: the app\'s BOQ counts the same way. A straight splice is a splice: each one counts.</small></p></div>', false, { id: 'boqBtn' });
+  }
+
+  /* ---------- (demo 4, the owner: "select multiple new closure/Dummy NAP and set it as straight spliced (meaning all fiber splice in order). also
+     allow selected to be changed to a dummynap to closure or closure to dummy nap") ---------- */
+  var JC = window.UIjoinCore;
+  function straight(ids) {
+    var plan = [], skip = [], mains = [];
+    ids.forEach(function (id) {
+      var t = C.ptType(id); if (t !== 'closure' && t !== 'dnap') return; if (C.ptSt(id) === 'existing') { skip.push(nm(id) + ': existing'); return; }
+      var S = Jn().C(id), two = S.main && S.main.ends.length === 2 ? S.main.ends.slice() : S.ends.length === 2 ? S.ends.slice() : null;
+      if (!two) { skip.push(nm(id) + ': ' + S.ends.length + ' cables (choose two in its panel)'); return; }
+      var pa = JC.netOf(ctx().B).byK.get(two[0]), pb = JC.netOf(ctx().B).byK.get(two[1]);
+      if (pa.fid === pb.fid) { var w = strCheck(id); if (w) { skip.push(nm(id) + ': ' + w.short); return; } if (!S.str) mains.push(id); else skip.push(nm(id) + ': straight spliced already'); return; }
+      var ci = function (k) { var x = (ctx().baseInfo || {})[k]; return new Set(x ? x.live.concat(x.liveAtFdu || []) : []); }, la = ci(two[0]), lb = ci(two[1]), fs = [];
+      for (var f = 1; f <= Math.min(pa.size, pb.size); f++) if (!S.idx.get(JC.ekey(two[0], f)) && !S.idx.get(JC.ekey(two[1], f))) fs.push(f); /* (demo 6, item 22: the active ones too: they stay active) */
+      if (!fs.length) { skip.push(nm(id) + ': nothing free to splice'); return; }
+      var lim = limit(id), have = count(id); if (lim && have + fs.length > lim) { skip.push(nm(id) + ': ' + (have + fs.length) + ' splices, it takes ' + lim + ' (change its size)'); return; }
+      plan.push({ id: id, a: two[0], b: two[1], fs: fs, main: !!(S.main && S.main.ends.length === 2) });
+    });
+    if (plan.length || mains.length) C.change('straight spliced: ' + plan.map(function (x) { return x.id; }).concat(mains).map(nm).join(', '), function () {
+      plan.forEach(function (x) { var s = JC.touch(ST.A, Jn(), x.id); x.fs.forEach(function (f) { s.joins.push({ a: { k: x.a, f: f }, b: { k: x.b, f: f }, st: 'planned' }); if (x.main && s.cut.indexOf(f) < 0) s.cut.push(f); }); });
+      /* (demo 5, item 15) the main passing through: cut, every fiber spliced in order (the switch on its page: Straight spliced) */
+      if (mains.length) { ST.A.str = Object.assign({}, ST.A.str); mains.forEach(function (id) { ST.A.str[id] = true; }); }
+    }, { quiet: true });
+    var said = plan.map(function (x) { return nm(x.id) + ' F' + fr(x.fs) + ' in order (' + x.fs.length + ')'; }).concat(mains.map(function (id) { var S2 = Jn().C(id); return nm(id) + ' the main ' + fr(S2.strF, 'F') + ' (' + S2.strF.length + ')'; }));
+    window.UI.toast((said.length ? 'Straight spliced: ' + said.join('; ') : 'Nothing straight spliced') + (skip.length ? ' · Skipped: ' + skip.join('; ') : ''), said.length ? '' : 'bad');
+    return { done: plan.map(function (x) { return x.id; }).concat(mains), skip: skip };
+  }
+  /* (demo 5, item 15) can the main be straight spliced here? null: yes; else why not (a 72C main in a dummy NAP: no, it holds 24 splices) */
+  function strNeed(id) {
+    var S = Jn().C(id), M = S.main; if (!M || M.ends.length !== 2) return null;
+    var own = S.joins.filter(function (j) { return !j.str; }), used = new Set(), no = new Set(S.nostr || []), tm = S.term || new Map(), tc = new Set();
+    own.forEach(function (j) { [j.a, j.b].forEach(function (e) { if (M.ends.indexOf(e.k) >= 0) used.add(e.f); }); }); M.ends.forEach(function (k) { (tm.get(k) || []).forEach(function (f) { tc.add(f); }); });
+    var n = 0; for (var f = 1; f <= M.size; f++) if (!used.has(f) && !no.has(f) && !tc.has(f)) n++;
+    return { str: n, own: own.length + (C.ptType(id) === 'dnap' ? dnapCount(id) : 0), size: M.size };
+  }
+  function strCheck(id) {
+    var q = strNeed(id); if (!q) return { short: 'no main through it', text: 'No main passes through ' + nm(id) + ': nothing to straight splice.' };
+    var lim = limit(id), dn = C.ptType(id) === 'dnap', K = JC.strKm(ST.A);
+    if (dn && q.size > DNAP_MAX) return { dnap: true, short: 'a ' + q.size + 'C main is straight spliced in a hybrid closure', text: 'A ' + q.size + 'C main is straight spliced in a hybrid closure (every ' + K.clo + ' km); a dummy NAP holds ' + DNAP_MAX + ' splices.' };
+    if (lim && q.own + q.str > lim) return { dnap: dn, short: (q.own + q.str) + ' splices, it takes ' + lim, text: 'Straight splicing the ' + q.size + 'C main here makes ' + (q.own + q.str) + ' splices: ' + (dn ? 'a dummy NAP holds ' + DNAP_MAX : 'a ' + lim + 'C closure takes ' + lim) + '. ' + (dn ? 'Use a hybrid closure here.' : 'Change its size.') };
+    return null;
+  }
+  function setStr(id, on) {
+    if (on) { var w = strCheck(id); if (w) { ST.strNo = { id: id, w: w }; C.setOpen('e.main', true); window.UIpanel.renderPanel(); window.UI.toast('Not straight spliced: ' + w.text, 'bad'); return false; } }
+    ST.strNo = null;
+    C.change(nm(id) + ': ' + (on ? 'straight spliced' : 'express'), function () { ST.A.str = Object.assign({}, ST.A.str); ST.A.str[id] = !!on; },
+      { say: nm(id) + (on ? ': the main is cut and straight spliced, F1 to F1, F2 to F2…' : ': the main passes through uncut (express)') });
+    return true;
+  }
+  function strAuto(id) { ST.strNo = null; C.change(nm(id) + ': the app\'s suggestion', function () { ST.A.str = Object.assign({}, ST.A.str); delete ST.A.str[id]; }, { say: nm(id) + ': back to the app\'s suggestion' }); }
+  function toType(ids, to) {
+    var ok = [], skip = [], P0 = ST.P, by = {}; P0.records.forEach(function (r) { by[r.id] = r; });
+    ids.forEach(function (id) {
+      var t = C.ptType(id), r = by[id]; if (t !== 'closure' && t !== 'dnap') return; if (t === to) return;
+      if (C.ptSt(id) === 'existing') { skip.push(nm(id) + ': existing (as recorded)'); return; }
+      if (to === 'dnap' && r && r.element !== 'Pole') { skip.push(nm(id) + ': a dummy NAP goes on a pole (this is a ' + String(r.element || '').toLowerCase() + ')'); return; }
+      if (to === 'closure' && (ST.A.start === id || (ST.A.to || []).indexOf(id) >= 0 || Jn().conns.some(function (cn) { return cn.start === id || cn.end === id; }))) { skip.push(nm(id) + ': it is the small cell\'s ODF (connections end on its ports): it stays a dummy NAP'); return; }
+      ok.push(id);
+    });
+    var hs = C.canHost('setEnclosure') ? ok.filter(function (id) { return C.appRec(id); }) : [];
+    if (ok.length) C.change(ok.length + ' changed to ' + (to === 'dnap' ? 'dummy NAP' : 'closure'), function (res) {
+      ST.A.encType = Object.assign({}, ST.A.encType);
+      ok.forEach(function (id) { var i = hs.indexOf(id), held = i >= 0 && !C.overlaid(res[i], 'type') && C.kindOfRec(C.recOfApp(id)) === to;
+        if (held) delete ST.A.encType[id]; else ST.A.encType[id] = { to: to, name: nm(id) }; });
+    }, { quiet: true, host: hs.length ? hs.map(function (id) { var from = C.ptType(id); return C.op('enc', C.encRec(id, from), { type: to }, { type: from }); }) : null });
+    var say = ok.map(function (id) { return nm(id) + (to === 'dnap' ? ' is a dummy NAP now: 24 splices at most (now ' + count(id) + '), its extra ports take 12C at most, it can be a small cell\'s ODF' : ' is a closure now: ' + (sizeOf(id) || 24) + 'C, ' + (sizeOf(id) || 24) + ' splices at most (now ' + count(id) + ')'); });
+    reroute(ok);
+    window.UI.toast((say.length ? say.join(' · ') : 'Nothing changed') + (skip.length ? ' · Not changed: ' + skip.join('; ') : ''), say.length ? '' : 'bad');
+    return { done: ok, skip: skip };
+  }
+  /* (demo 7, item 38: "a type change must change everything") the page open on a point whose type changed reopens as its new type's page: a
+     closure's (enc:) with its round face, size row and limits, or a dummy NAP's / an ODF's (fdu:) with its face, its 24 and its ports */
+  function reroute(ids) {
+    var at = String(ST.panel.at || ''); if (!/^(enc|fdu):/.test(at)) return;
+    var cur = recOf(at.slice(4)); ids.forEach(function (id) { if (recOf(id) !== cur) return; var nid = B().ptBy[cur] ? cur : 'off:' + cur, r = (C.ptType(nid) === 'closure' ? 'enc:' : 'fdu:') + nid; window.UIpanel.openPanel(r); });
+  }
+
+  /* ---------- (demo 6, item 28, the owner: "TBF is on the closure splicing details in replacement to the fiber shown ... instead of F3-6 it will be
+     TBF") each cable end at a closure or a dummy NAP: Not known? TBF (Active), or TBF (spare to use…, how many). The single line prints TBF in
+     place of its fiber numbers on that side, the detailed its lane labels and splice notes, CONNECTIONS too; its splices still count. Listed to
+     note (no warning); Known (the app's choice) clears it; splicing its fibers there clears it too. ---------- */
+  function ctbfHtml(id) {
+    var S = Jn().C(id); if (!S || S.ends.length < 2 || (B().ptBy[id] || {}).bypass) return '';
+    var T = ST.A.ctbf || {}, set = S.ends.filter(function (k) { return T[id + '|' + k]; }), ex = C.ptSt(id) === 'existing';
+    var body = '<p class="lead"><small>Its fibers here not known yet (an existing closure above all): TBF prints in place of the fiber numbers on that side, on both drawings and in CONNECTIONS. Nothing waits for it; the splices still count.</small></p>' + S.ends.map(function (k) {
+      var t = T[id + '|' + k], c = C.cabOf(k) || {}, pc = (B().pieces || []).filter(function (q) { return q.key === k; })[0], far = '→ ' + (pc ? nm(pc.from === id ? pc.to : pc.from) : window.UIspl.endName(k, id, true));
+      return '<div class="ctrow"><span class="tx"><b>' + esc(c.name || far) + '</b><small>' + esc(far) + '</small></span><span class="chips ddrow" data-dd="Not known?"><button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="off" aria-pressed="' + !t + '" data-ddtx="Known">Known (the app\'s choice)</button><button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="active" aria-pressed="' + !!(t && t.kind === 'active') + '">TBF (Active)</button><button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="spare" aria-pressed="' + !!(t && t.kind === 'spare') + '"' + (t && t.kind === 'spare' ? ' data-ddtx="TBF (' + (t.n || '?') + ' spare)"' : '') + '>TBF (spare to use…)</button></span>' +
+        ((t && t.kind === 'spare') || ST.ctAsk === id + '|' + k ? '<span class="nother"><input type="number" id="ctN" min="1" max="288" value="' + ((t && t.n) || 2) + '" aria-label="Spare fibers to be used"><button type="button" class="btn sm" data-ct="n" data-k="' + esc(k) + '" data-ok title="OK (Enter)">OK</button></span>' : '') + '</div>';
+    }).join('');
+    return C.fold('e.tbf', 'Not known? (TBF)', set.length ? 'TBF on ' + set.length + ' cable end' + (set.length > 1 ? 's' : '') : 'all known', body, ex || set.length > 0, { side: C.info('Per cable end at this closure: TBF (Active) when the fibers in use are not known, TBF (spare to use…) with how many. It prints TBF instead of F3-6 on that side; splicing its fibers here clears it.', 'About TBF here') });
+  }
+  function ctAct(a, k, v) {
+    var id = String(ST.panel.at || '').slice(4), key = id + '|' + k, pc = (B().pieces || []).filter(function (q) { return q.key === k; })[0], nmE = ((C.cabOf(k) || {}).name || 'its cable') + (pc ? ' toward ' + nm(pc.from === id ? pc.to : pc.from) : '');
+    if (a === 'set' && v === 'spare') { ST.ctAsk = key; window.UIpanel.renderPanel(); setTimeout(function () { var e = $('ctN'); if (e) { e.focus(); e.select(); } }, 30); return; }
+    if (a === 'set' && v === 'off') { ST.ctAsk = null; if (!(ST.A.ctbf || {})[key]) return; C.change('TBF cleared at ' + nm(id), function () { ST.A.ctbf = Object.assign({}, ST.A.ctbf); delete ST.A.ctbf[key]; }, { say: nm(id) + ', ' + nmE + ': known again (the app\'s choice): its fiber numbers print' }); return; }
+    if (a === 'set' && v === 'active') { ST.ctAsk = null; C.change('TBF (Active) at ' + nm(id), function () { ST.A.ctbf = Object.assign({}, ST.A.ctbf); ST.A.ctbf[key] = { kind: 'active' }; }, { say: nm(id) + ', ' + nmE + ': TBF (Active): TBF prints in place of its fiber numbers there' }); return; }
+    if (a === 'n') { var n = Math.round(+(($('ctN') || {}).value || 0)); if (!(n >= 1)) { window.UI.toast('Type how many spare fibers', 'bad'); return; } ST.ctAsk = null;
+      C.change('TBF (spare) at ' + nm(id), function () { ST.A.ctbf = Object.assign({}, ST.A.ctbf); ST.A.ctbf[key] = { kind: 'spare', n: n }; }, { say: nm(id) + ', ' + nmE + ': TBF, ' + n + ' spare fibers to be used: TBF prints in place of its fiber numbers there' }); }
+  }
+
+  /* ---------- (demo 6, item 23, the owner: "added sites or fiber to closure, please allow to replace ODF with Dummy NAP as needed") an end's ODF
+     (an exchange's, a new site's, a canvas site's, the far end of a cable added at a closure) made a dummy NAP, and back: from the Type on its page,
+     or To dummy NAP / To ODF on a selection. It keeps its cable and the fibers ending on it, and takes a dummy NAP's limits (24 splices, 12C at its
+     extra ports). An existing exchange ODF with live ports: asked first. Refused only when the dummy NAP cannot hold what ends there (said why). */
+  var recOf = function (id) { return String(id).indexOf('off:') === 0 ? String(id).slice(4) : id; };
+  function fromSite(id) { var t = (ST.A.encType || {})[recOf(id)]; return !!(t && t.from === 'site' && t.to === 'dnap'); }
+  function typeOf(id) { var t = C.ptType(id); return t === 'site' ? 'odf' : t; }
+  function typeChoices(id) {
+    var t = C.ptType(id), p = B().ptBy[id] || {}; if (p.bypass) return null;
+    if (t === 'site' || (t === 'dnap' && fromSite(id))) return [['odf', 'ODF'], ['dnap', 'Dummy NAP']];
+    if ((t === 'closure' || t === 'dnap') && C.ptSt(id) !== 'existing') return [['closure', 'Closure'], ['dnap', 'Dummy NAP']];
+    return null;
+  }
+  function typeHtml(id) {
+    var ch = typeChoices(id), cur = typeOf(id); if (!ch) return '';
+    return '<div class="chips ddrow typerow" data-dd="Type" title="Its type: what it is on the drawings and what it holds"><span class="lbl">Type</span>' + ch.map(function (c) { return '<button type="button" class="chip sm" data-xf="type" data-v="' + c[0] + '" aria-pressed="' + (cur === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>';
+  }
+  /* what ends at an ODF: the cables (the heaviest through the pair port, the others at the 2 extra ports, 12C at most), the ports in use */
+  function holds(id) {
+    var pcs = (B().pieces || []).filter(function (p) { return p.from === id || p.to === id; }).sort(function (a, b) { return b.size - a.size; });
+    var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], used = {};
+    (f ? f.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { used[q] = 1; }); });
+    var lv = String((ST.A.live || {})[id] || ''), live = /^TBF|\?/.test(lv) ? [] : SP.parseRanges(lv); live.forEach(function (q) { used[q] = 1; });
+    var mineN = f ? f.legs.reduce(function (a, l) { return a + (l.ports || []).length; }, 0) : 0;
+    return { pcs: pcs, n: Object.keys(used).length, live: live, mine: mineN };
+  }
+  function setType(ids, to) {
+    var flat = [], ends = [], back = [], skip = [];
+    ids.forEach(function (id) { var t = C.ptType(id); if (to === 'odf') { if (t === 'dnap' && fromSite(id)) back.push(id); return; } if (t === 'site' && to === 'dnap') ends.push(id); else if (t === 'closure' || t === 'dnap') flat.push(id); });
+    if (flat.length && to !== 'odf') toType(flat, to);
+    if (back.length) { C.change(back.length + ' back to ODF', function () { ST.A.encType = Object.assign({}, ST.A.encType); back.forEach(function (id) { delete ST.A.encType[recOf(id)]; }); }, { say: back.map(nm).join(', ') + ': an ODF again, as recorded: its ports as before' });
+      reroute(back); }
+    if (!ends.length) return { done: flat.concat(back), skip: skip };
+    var ok = [], ask = [], why = [];
+    ends.forEach(function (id) {
+      var H = holds(id), heavy = H.pcs.slice(1).filter(function (p) { return p.size > LIGHT; });
+      if (H.n > DNAP_MAX) { skip.push(nm(id) + ': ' + H.n + ' ports are in use there (' + (H.live.length ? H.live.length + ' live, ' : '') + H.mine + ' of this work): a dummy NAP holds ' + DNAP_MAX + ' splices'); return; }
+      if (H.pcs.length > 3) { skip.push(nm(id) + ': ' + H.pcs.length + ' cables end there: a dummy NAP takes one through its pair port and 2 at its extra ports'); return; }
+      if (heavy.length) { skip.push(nm(id) + ': its ' + heavy[0].size + 'C goes to an extra port, which takes 12C at most'); return; }
+      ok.push(id); if (C.ptSt(id) === 'existing' && H.live.length) { ask.push(id); why.push(nm(id) + ' (live now: ' + fr(H.live, 'P') + ')'); }
+    });
+    var go = function () {
+      if (!ok.length) return;
+      C.change(ok.length + ' ODF' + (ok.length > 1 ? 's' : '') + ' to dummy NAP', function () { ST.A.encType = Object.assign({}, ST.A.encType); ok.forEach(function (id) { ST.A.encType[recOf(id)] = { to: 'dnap', name: nm(id), from: 'site' }; }); }, { quiet: true });
+      var said = ok.map(function (id) { var nid = recOf(id), H = B().ptBy[nid] ? holds(nid) : { n: 0, pcs: [] }; return nm(nid) + ' is a dummy NAP now: it keeps its cable' + (H.pcs.length > 1 ? 's' : '') + (H.n ? ' and the ' + H.n + ' fiber' + (H.n === 1 ? '' : 's') + ' ending on it' : ' (no fiber of this work ends on it yet)') + ', 24 splices at most (now ' + count(nid) + '), 12C at its extra ports; both drawings show a dummy NAP'; });
+      window.UI.toast(said.join(' · ') + (skip.length ? ' · Not changed: ' + skip.join('; ') : ''));
+      reroute(ok);
+    };
+    if (!ok.length) { window.UI.toast('Not changed: ' + skip.join('; '), 'bad'); return { done: [], skip: skip }; }
+    if (ask.length) window.UIdd.ask(esc(why.join(', ')) + (ask.length > 1 ? ' are existing exchange ODFs' : ' is an existing exchange ODF') + ' with live ports. Make ' + (ask.length > 1 ? 'them dummy NAPs' : 'it a dummy NAP') + '? ' + (ask.length > 1 ? 'They keep their' : 'It keeps its') + ' cable and the fibers ending on ' + (ask.length > 1 ? 'them' : 'it') + ', and takes a dummy NAP\'s limits (24 splices, 12C at its extra ports). Undo brings it back.', 'Make a dummy NAP', go, { title: 'An existing ODF with live ports' });
+    else go();
+    return { done: ok, skip: skip };
+  }
+
+  /* ---------- (demo 4, the owner: "from a blank canvas, can add the Existing/new fibers, existing/new closures, dummynap, odf and its target
+     homings (add text box)") the canvas: points and cables added by hand into A.canvas (later: from the survey and a database), text boxes A.texts ---------- */
+  var LAT0 = 12.4, LON0 = 122.3, at = function (r, e, n) { r.lat = +(LAT0 + n / 111320).toFixed(6); r.lon = +(LON0 + e / 108730).toFixed(6); return r; };
+  var CF = null;
+  function cv() { ST.A.canvas = ST.A.canvas || { recs: [], runs: [] }; return ST.A.canvas; }
+  function nextId(pre, list) { var n = 1; while (list.some(function (r) { return r.id === pre + n || r.fid === pre + n; })) n++; return pre + n; }
+  /* where a new point goes at first: east of the others (the drawing's layout is the app's; move it on the Drawing) */
+  function spot() { var rs = (ST.P.records || []).filter(function (r) { return r.lat != null; }); if (!rs.length) return [0, 0]; var e = Math.max.apply(null, rs.map(function (r) { return (r.lon - LON0) * 108730; })), n = (rs.length % 3 - 1) * 350; return [Math.round(e + 900), n]; }
+  function hasCanvas() { var c = ST.A.canvas || {}; return !!((c.recs || []).length || (c.runs || []).length || (ST.A.texts || []).length); }
+  function canvasHtml() {
+    var c = cv(), pts = c.recs.filter(function (r) { return r.element !== 'ODF' && ctx().B.ptBy[r.id]; }) /* (route poles: not listed) */, h = '<div class="sec">The canvas' + C.info('Add by hand what the project does not have yet: homings, new sites, dummy NAPs, closures, cables (new or existing) and text boxes. Later these come from the survey and a database of existing cables.', 'About the canvas') + '</div>';
+    /* (demo 7, items 35, 50) place on the drawing, then edit; the forms stay (… a form) */
+    h += '<div class="chips addbar">' + [['home', '+ Homing ODF'], ['site', '+ New site (ODF)'], ['dnap', '+ Dummy NAP'], ['clo', '+ Closure'], ['byp', '+ Bypass'], ['cab', '+ Cable'], ['text', '+ Text box']].map(function (x) { return '<button type="button" class="chip sm" data-place="' + x[0] + '" title="' + esc(PLW[x[0]] || 'Its words') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips addbar"><span class="lbl">Or by a form</span>' + [['home', 'Homing'], ['site', 'Site'], ['dnap', 'Dummy NAP'], ['clo', 'Closure'], ['byp', 'Bypass'], ['cab', 'Cable'], ['text', 'Text box']].map(function (x) { return '<button type="button" class="chip sm ghost" data-cv="' + x[0] + '">' + x[1] + '…</button>'; }).join('') + '</div>';
+    var drawn = {}; (ctx().model.points || []).forEach(function (p) { drawn[p.id] = 1; });
+    pts.forEach(function (r) { var id = r.id; h += '<div class="item cvrow"><span class="tx"><b>' + esc(nm(id)) + '</b><small>' + esc(C.encKind(id) + (drawn[id] ? '' : ' · on the drawing once a cable reaches it')) + '</small></span><button type="button" class="btn sm ghost" data-cv="rm" data-v="' + esc(id) + '">Remove</button></div>'; });
+    c.runs.forEach(function (R) { var pc = C.piecesOf(R.fid)[0]; h += '<div class="item cvrow"><span class="tx"><b>' + esc(((pc && (C.cabOf(pc.key) || {}).name) || 'TBF') + ' · ' + R.size + 'C ' + (R.ex ? 'existing' : 'new')) + '</b><small>' + esc(R.path.map(nm).join(' → ')) + '</small></span><button type="button" class="btn sm ghost" data-cv="rm" data-v="' + esc(R.fid) + '">Remove</button></div>'; });
+    (ST.A.texts || []).forEach(function (t) { h += '<div class="item cvrow"><span class="tx"><b>"' + esc(t.s) + '"</b><small>a text box on the single line (move it in Edit)</small></span><button type="button" class="btn sm ghost" data-cv="rm" data-v="' + esc(t.id) + '">Remove</button></div>'; });
+    if (!pts.length && !c.runs.length) h += '<div class="msg info">Nothing added by hand yet: the homing and the new site, the closures on the way, then the cables between them. Then splice as usual.</div>';
+    return h;
+  }
+  function cvForm(kind) {
+    CF = { kind: kind, st: kind === 'home' ? 'Existing' : 'New', size: kind === 'cab' ? 12 : kind === 'home' ? 72 : 24, ex: false, via: [], err: '' }; cvDraw();
+  }
+  function cvDraw() {
+    var k = CF.kind, pts = (ctx().B.points || []).filter(function (p) { return String(p.id).indexOf('off:') !== 0; }), T = { home: 'Add a homing (site with its ODF)', site: 'Add a new site (its ODF)', dnap: 'Add a dummy NAP', clo: 'Add a closure', byp: 'Add a bypass site (two ODFs, patch cords)', cab: 'Add a cable', text: 'Add a text box' }[k];
+    var h = '<div class="dlg xform" role="dialog" aria-label="' + esc(T) + '"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(T) + '</h2>';
+    if (k === 'text') h += '<div class="xf"><label for="cvTxt">Its words</label><input id="cvTxt" value="" placeholder="e.g. TO BE SURVEYED: POLE P-7 ACCESS"></div>';
+    else if (k === 'cab') {
+      h += '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="ex" data-v="0" aria-pressed="' + !CF.ex + '">New</button><button type="button" class="chip sm" data-cvf="ex" data-v="1" aria-pressed="' + CF.ex + '">Existing</button></div>' +
+        '<div class="xf"><label for="cvFrom">From</label><select id="cvFrom">' + pts.map(function (p) { return '<option value="' + esc(p.id) + '"' + (CF.from === p.id ? ' selected' : '') + '>' + esc(C.encWord(p.id)) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="sec">Through <small>tap the closures and dummy NAPs on its way, in order</small></div><div class="chips">' + pts.filter(function (p) { return p.type === 'closure' || p.type === 'dnap'; }).map(function (p) { var i = CF.via.indexOf(p.id); return '<button type="button" class="chip sm" data-cvf="via" data-v="' + esc(p.id) + '" aria-pressed="' + (i >= 0) + '">' + (i >= 0 ? (i + 1) + '. ' : '') + esc(nm(p.id)) + '</button>'; }).join('') + '</div>' +
+        '<div class="xf"><label for="cvTo">To</label><select id="cvTo">' + pts.map(function (p, i) { return '<option value="' + esc(p.id) + '"' + ((CF.to ? CF.to === p.id : i === pts.length - 1) ? ' selected' : '') + '>' + esc(C.encWord(p.id)) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="sec">Size</div><div class="chips ddrow" data-dd="Size">' + CAB_SIZES.map(function (s2) { return '<button type="button" class="chip sm" data-cvf="size" data-v="' + s2 + '" aria-pressed="' + (CF.size === s2) + '">' + s2 + 'C</button>'; }).join('') + '</div>' +
+        '<div class="xf"><label for="cvCid">Cable ID <small>' + (CF.ex ? 'as recorded' : 'the app adds -L1, -L2') + '</small></label><input id="cvCid" class="mono" value="' + esc(CF.cid || '') + '" autocomplete="off"></div>' + (CF.ex ? '<div class="xf"><label for="cvLeg">Leg <small>as recorded</small></label><input id="cvLeg" class="mono" value="' + esc(CF.leg || 'L1') + '" autocomplete="off"></div>' : '');
+    } else {
+      h += '<div class="xf"><label for="cvName">' + (k === 'clo' ? 'Closure ID <small>empty: C1, C2… in order</small>' : 'Name') + '</label><input id="cvName" value="" autocomplete="off" placeholder="' + (k === 'home' ? 'e.g. NORTHPARK EXCHANGE' : k === 'site' ? 'e.g. PALM GROVE' : k === 'dnap' ? 'e.g. SC-NORTH-01' : '') + '"></div>' +
+        (k === 'byp' ? '<p class="lead"><small>A site not in the build: its two ODFs (ODF1, ODF2) joined by patch cords, no splicing. Add the two cables to it, then patch on its page.</small></p>' : '') + (k === 'home' || k === 'site' || k === 'byp' ? '<div class="xf"><label for="cvCode">Site code</label><input id="cvCode" value="" autocomplete="off" placeholder="e.g. DMO901"></div>' : '') +
+        (k === 'clo' ? '<div class="chips ddrow" data-dd="New or existing"><button type="button" class="chip sm" data-cvf="st" data-v="New" aria-pressed="' + (CF.st === 'New') + '">New</button><button type="button" class="chip sm" data-cvf="st" data-v="Existing" aria-pressed="' + (CF.st === 'Existing') + '">Existing</button></div>' : '') +
+        (k === 'home' || k === 'clo' ? '<div class="sec">' + (k === 'home' ? 'ODF size (ports)' : 'Size') + '</div><div class="chips ddrow" data-dd="Size">' + (k === 'home' ? [24, 48, 72, 96, 144] : SIZES).map(function (s2) { return '<button type="button" class="chip sm" data-cvf="size" data-v="' + s2 + '" aria-pressed="' + (CF.size === s2) + '">' + s2 + (k === 'clo' ? 'C' : '') + '</button>'; }).join('') + '</div>' : '');
+    }
+    h += (CF.err ? '<div class="msg bad">' + esc(CF.err) + '</div>' : '') + '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-cvf="add">' + (k === 'import' ? 'Bring them in' : 'Add') + '</button></div></div>';
+    window.UI.overlay(h);
+  }
+  var val = function (i) { var e = $(i); return e ? String(e.value || '').trim() : ''; };
+  function cvAct(a, v) {
+    if (a === 'rm') return cvRemove(v);
+    if (a === 'home' || a === 'site' || a === 'dnap' || a === 'clo' || a === 'byp' || a === 'cab' || a === 'text') return cvForm(a);
+  }
+  function cvFormAct(a, v) {
+    if (!CF) return; if (CF.kind === 'cab') { CF.from = val('cvFrom'); CF.to = val('cvTo'); CF.cid = val('cvCid'); CF.leg = val('cvLeg'); }
+    if (a === 'ex') { CF.ex = v === '1'; return cvDraw(); } if (a === 'size') { CF.size = +v; return cvDraw(); } if (a === 'st') { CF.st = v; return cvDraw(); }
+    if (a === 'via') { var i = CF.via.indexOf(v); if (i >= 0) CF.via.splice(i, 1); else CF.via.push(v); return cvDraw(); }
+    if (a !== 'add') return;
+    var k = CF.kind, c0 = cv(), xy = spot(), say = '';
+    if (k === 'text') { var tx = val('cvTxt'); if (!tx) { CF.err = 'Type its words.'; return cvDraw(); } C.change('text box added', function () { var L = (ST.A.texts || []).slice(); L.push({ id: nextId('t', L), s: tx }); ST.A.texts = L; }, { say: 'A text box on the single line: move it in Edit' }); window.UI.closeOverlay(); CF = null; return; }
+    if (k === 'cab') {
+      var path = [CF.from].concat(CF.via.filter(function (x) { return x !== CF.from && x !== CF.to; }), [CF.to]); if (!CF.from || !CF.to || CF.from === CF.to) { CF.err = 'Choose two different ends.'; return cvDraw(); }
+      var fid = nextId('cv', c0.runs.concat((ST.P.runs || []))), ex = CF.ex, cid = CF.cid.toUpperCase(), leg = CF.leg.toUpperCase(), size = CF.size;
+      C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([{ fid: fid, n: 50 + c1.runs.length, size: size, ex: ex, path: path, len: 0 }]); ST.A.canvas = Object.assign({}, c1);
+        if (cid) { ST.A.cid = Object.assign({}, ST.A.cid); ST.A.cid[fid] = cid; } if (ex && leg) { ST.A.cleg = Object.assign({}, ST.A.cleg); ST.A.cleg[fid] = leg; } if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') });
+      window.UI.closeOverlay(); CF = null; return;
+    }
+    var name = val('cvName').toUpperCase(), code = val('cvCode').toUpperCase(), all = c0.recs.concat(ST.P.records || []);
+    if ((k === 'home' || k === 'site' || k === 'dnap' || k === 'byp') && !name) { CF.err = 'Give it a name.'; return cvDraw(); }
+    var recs = [], id;
+    if (k === 'home' || k === 'site') { id = nextId('cs', all); recs.push(at({ id: id, element: 'Site', poleId: name + (code ? ' / ' + code : ''), status: k === 'home' ? 'Existing' : 'New', siteKind: 'Tower', boq: {} }, xy[0], xy[1]));
+      recs.push(at({ id: id + 'o', element: 'ODF', poleId: 'FDU_001', status: k === 'home' ? 'Existing' : 'New', boq: k === 'home' ? { odf: CF.size + 'F' } : {} }, xy[0] + 12, xy[1] - 18)); recs[0]._odf = id + 'o'; }
+    else if (k === 'byp') { recs = window.UIbyp.cvRecs(name, code, xy, at); id = recs[0].id; }
+    else if (k === 'dnap') { id = nextId('cd', all); recs.push(at({ id: id, element: 'Pole', poleId: 'P-' + id.toUpperCase(), status: 'Existing', nap: true, napId: name, boq: { napType: 'Dummy NAP', napSt: 'New' } }, xy[0], xy[1])); }
+    else { id = nextId('cc', all); recs.push(at({ id: id, element: 'Pole', poleId: 'P-' + id.toUpperCase(), status: 'Existing', closure: true, closureId: name, boq: { clo: CF.size + 'C', cloSt: CF.st } }, xy[0], xy[1])); }
+    say = (k === 'home' ? 'Homing' : k === 'site' ? 'New site' : k === 'dnap' ? 'Dummy NAP' : k === 'byp' ? 'Bypass site (ODF1, ODF2)' : 'Closure') + ' added' + (name ? ': ' + name : '') + ' · it is on the drawing once a cable reaches it';
+    C.change('added to the canvas', function () { var c1 = cv(); c1.recs = c1.recs.concat(recs); ST.A.canvas = Object.assign({}, c1); }, { say: say });
+    window.UI.closeOverlay(); CF = null;
+  }
+  /* ---------- (demo 7, item 50: "the blank canvas, place-then-edit") + ODF / site / bypass: where tapped; + closure / dummy NAP: tap the cable
+     (it goes in the middle of that stretch, which becomes two); + cable: tap its points in order. Then its details open. Esc cancels; each is
+     one step to Undo. The records are the host's (RUN paths, pole records), kept in A.canvas ---------- */
+  var PLW = { home: 'Tap where the homing (its ODF) goes', site: 'Tap where the new site (its ODF) goes', byp: 'Tap where the bypass site goes', clo: 'Tap the cable the closure goes on', dnap: 'Tap the cable the dummy NAP goes on', cab: 'Tap the ODFs, closures or dummy NAPs it joins, in order; tap the last one again (or Enter) to finish' };
+  function placeStart(kind, o) { if (!PLW[kind]) return cvForm(kind); o = o || {}; window.UI.closeOverlay(); if (ST.view !== 'sld') window.UI.setView('sld'); ST.place = { kind: kind, pts: o.from ? [o.from] : [], thenByp: o.thenByp || null }; ST.sel = []; window.UI.render(); window.UI.toast((o.from ? 'A cable from ' + nm(o.from) + ': tap its other points' + (o.thenByp ? ' (then it is made a bypass)' : '') + '; the last one twice (or Enter)' : PLW[kind]) + ' · Esc: cancel'); }
+  function placeEnd(msg) { ST.place = null; window.UI.render(); if (msg) window.UI.toast(msg); }
+  function looseOf(m) { return E.looseOf(ST.A, m); }
+  function recAt(e, n) { return at({}, e, n); }
+  function placeTap(key, xy) {
+    var Q = ST.place, k = Q.kind, c0 = cv(), all = c0.recs.concat(ST.P.records || []);
+    if (k === 'cab') {
+      var id = key && /^(sym|lbl):/.test(key) ? key.split(':')[1] : null, t = id ? C.ptType(id) : '';
+      if (!id || !(t === 'site' || t === 'closure' || t === 'dnap' || (C.partInfo(key) || {}).enc)) { window.UI.toast('Tap an ODF, a closure or a dummy NAP (it snaps to it)', 'bad'); return; }
+      if (Q.pts[Q.pts.length - 1] === id) return placeCab();
+      Q.pts.push(id); window.UIstage.drawSel(); window.UI.toast('Cable: ' + Q.pts.map(nm).join(' → ') + (Q.pts.length > 1 ? ' · tap ' + nm(id) + ' again (or Enter) to finish' : ' · now its next point'));
+      return;
+    }
+    if (k === 'clo' || k === 'dnap') {
+      var pk = key && /^cab:/.test(key) ? key.slice(4) : null, pc = pk ? (B().pieces || []).filter(function (p) { return p.key === pk; })[0] : null;
+      if (!pc) { window.UI.toast('Tap a cable: the ' + (k === 'clo' ? 'closure' : 'dummy NAP') + ' snaps to the middle of that stretch', 'bad'); return; }
+      var mid = pc.path[Math.floor((pc.path.length - 1) / 2)], nxt = pc.path[Math.floor((pc.path.length - 1) / 2) + 1], by = {}; (ST.P.records || []).concat(c0.recs).forEach(function (r) { by[r.id] = r; });
+      var a = by[mid], b = by[nxt] || a, nid = nextId(k === 'clo' ? 'cc' : 'cd', all), name = nextName(k === 'clo' ? 'C' : 'DN-', all);
+      var rec = { id: nid, element: 'Pole', poleId: 'P-' + nid.toUpperCase(), status: 'Existing', lat: a && b ? +((a.lat + b.lat) / 2).toFixed(6) : LAT0, lon: a && b ? +((a.lon + b.lon) / 2).toFixed(6) : LON0 };
+      if (k === 'clo') Object.assign(rec, { closure: true, closureId: name, boq: { clo: '24C', cloSt: 'New' } }); else Object.assign(rec, { nap: true, napId: name, boq: { napType: 'Dummy NAP', napSt: 'New' } });
+      var isCv = c0.runs.some(function (R) { return R.fid === pc.fid; });
+      C.change((k === 'clo' ? 'closure' : 'dummy NAP') + ' placed on a cable', function () { var c1 = cv(); c1.recs = c1.recs.concat([rec]);
+        if (isCv) c1.runs = c1.runs.map(function (R) { if (R.fid !== pc.fid) return R; var p2 = R.path.slice(); p2.splice(p2.indexOf(mid) + 1, 0, nid); return Object.assign({}, R, { path: p2 }); });
+        else c1.ins = (c1.ins || []).concat([{ fid: pc.fid, after: mid, id: nid }]);
+        ST.A.canvas = Object.assign({}, c1); }, { say: name + ' placed on ' + (((C.cabOf(pc.key) || {}).name) || 'the cable') + ': it is cut there into two stretches (same ID and leg)' });
+      placeEnd(); ptForm(nid); return;
+    }
+    /* an ODF (a homing's, a new site's) or a bypass site: where tapped */
+    var nm2 = nextName(k === 'home' ? 'HOMING ' : k === 'byp' ? 'BYPASS ' : 'NEW SITE ', all), xy0 = spot(), recs = [], id2;
+    if (k === 'byp') { recs = window.UIbyp.cvRecs(nm2, '', xy0, at); id2 = recs[0].id; }
+    else { id2 = nextId('cs', all); recs.push(at({ id: id2, element: 'Site', poleId: nm2, status: k === 'home' ? 'Existing' : 'New', siteKind: 'Tower', boq: {} }, xy0[0], xy0[1]));
+      recs.push(at({ id: id2 + 'o', element: 'ODF', poleId: 'FDU_001', status: k === 'home' ? 'Existing' : 'New', boq: k === 'home' ? { odf: '72F' } : {} }, xy0[0] + 12, xy0[1] - 18)); recs[0]._odf = id2 + 'o'; }
+    C.change('placed: ' + nm2, function () { var c1 = cv(); c1.recs = c1.recs.concat(recs); ST.A.canvas = Object.assign({}, c1);
+      /* where it was tapped: its symbol moved there (an edit of the drawing, as a move by hand) */
+      C.recompute(); var bx = window.UIstage.boxOf('sym:' + id2); if (bx && xy) { var u = window.UIstage.unitOf ? window.UIstage.unitOf('sym:' + id2) : 1, E = ST.E.sld = ST.E.sld || {}, o = Object.assign({}, E['sym:' + id2]); o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E['sym:' + id2] = o; } },
+      { say: nm2 + ' placed: no cable yet. Add a cable to it (+ Cable), then splice as usual' });
+    placeEnd(); ptForm(id2);
+  }
+  function placeCab() {
+    var Q = ST.place, path = Q.pts.slice(); if (path.length < 2) { window.UI.toast('Tap at least two points', 'bad'); return; }
+    var c0 = cv(), fid = nextId('cv', c0.runs.concat(ST.P.runs || []));
+    var by = Q.thenByp;
+    C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([{ fid: fid, n: 50 + c1.runs.length, size: 12, ex: false, path: path, len: 0 }]); ST.A.canvas = Object.assign({}, c1);
+      /* its points join the layout now: a spot they were placed at (no cable yet) is let go */
+      path.forEach(function (id) { if (ST.E.sld && ST.E.sld['sym:' + id] && c0.recs.some(function (r) { return r.id === id; })) { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['sym:' + id]; } });
+      if (by) { ST.A.byp = Object.assign({}, ST.A.byp); ST.A.byp[by] = true; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') + (by ? ' · ' + nm(by) + ' is a bypass now: tap a port on each side to patch' : ' · its ID, size and record status on its page') });
+    placeEnd(); if (by) { window.UIpanel.openPanel('enc:' + by); return; } var pc = C.piecesOf(fid)[0]; if (pc) window.UIpanel.openPanel('cab:' + fid);
+  }
+  function nextName(pre, all) { var n = 1, has = function (s) { return all.some(function (r) { return [r.poleId, r.closureId, r.napId].some(function (v) { return String(v || '').toUpperCase().split(' / ')[0] === s; }); }); }; while (has(pre + n)) n++; return pre + n; }
+  /* its details, right after it is placed: its ID, size, type, its pole or handhole, its record status */
+  function ptForm(id) {
+    var r = cv().recs.filter(function (q) { return q.id === id; })[0]; if (!r) return; var site = r.element === 'Site', t = site ? 'site' : r.nap ? 'dnap' : 'closure', bq = r.boq || {};
+    var o = (cv().recs.filter(function (q) { return q.id === r._odf; })[0] || {}), size = site ? parseInt((o.boq || {}).odf || '0', 10) || '' : parseInt(bq.clo || '24', 10), st = site ? r.status : (bq.cloSt || bq.napSt || 'New');
+    var name = site ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId;
+    var h = '<div class="dlg xform" role="dialog" aria-label="Its details"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>' + esc(site ? 'The site and its ODF' : t === 'dnap' ? 'The dummy NAP' : 'The closure') + '</h2>' +
+      '<div class="xf"><label for="pfName">ID</label><input id="pfName" value="' + esc(name || '') + '"></div>' +
+      (t === 'dnap' ? '' : '<div class="xf"><label for="pfSize">' + (site ? 'ODF size (ports)' : 'Size (C)') + '</label><input id="pfSize" type="number" min="0" value="' + esc(size) + '"></div>') +
+      (site ? '' : '<div class="xf"><label for="pfType">Type</label><select id="pfType"><option value="closure"' + (t === 'closure' ? ' selected' : '') + '>Closure</option><option value="dnap"' + (t === 'dnap' ? ' selected' : '') + '>Dummy NAP</option></select></div>' +
+        '<div class="xf"><label for="pfMount">On</label><select id="pfMount"><option' + (r.element !== 'Handhole' ? ' selected' : '') + '>Pole</option><option' + (r.element === 'Handhole' ? ' selected' : '') + '>Handhole</option></select><input id="pfPole" aria-label="Its pole or handhole ID" value="' + esc(r.poleId || '') + '"></div>') +
+      '<div class="xf"><label for="pfSt">Record status</label><select id="pfSt"><option' + (/new/i.test(st) ? ' selected' : '') + '>New</option><option' + (/exist/i.test(st) ? ' selected' : '') + '>Existing</option></select></div>' +
+      '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Keep as placed</button><button type="button" class="btn primary" data-pf="save" data-v="' + esc(id) + '">Save</button></div></div>';
+    window.UI.overlay(h); setTimeout(function () { var e = $('pfName'); if (e) { e.focus(); e.select(); } }, 30);
+  }
+  function ptSave(id) {
+    var nmv = val('pfName').toUpperCase(), sz = +val('pfSize') || 0, ty = val('pfType'), mo = val('pfMount'), po = val('pfPole').toUpperCase(), st = val('pfSt') || 'New';
+    if (!nmv) { window.UI.toast('Give it an ID', 'bad'); return; }
+    C.change(nmv + ': details', function () { var c1 = cv(); c1.recs = c1.recs.map(function (r) {
+      if (r.id === id) { r = JSON.parse(JSON.stringify(r)); var bq = r.boq = r.boq || {};
+        if (r.element === 'Site') { r.poleId = nmv; r.status = st; }
+        else { r.element = mo === 'Handhole' ? 'Handhole' : 'Pole'; if (po) r.poleId = po; if (ty === 'dnap') { delete r.closure; delete bq.clo; delete bq.cloSt; r.nap = true; r.napId = nmv; bq.napType = 'Dummy NAP'; bq.napSt = st; } else { delete r.nap; delete r.napId; delete bq.napType; delete bq.napSt; r.closure = true; r.closureId = nmv; bq.clo = (sz || 24) + 'C'; bq.cloSt = st; } }
+        return r; }
+      if (r.id === id + 'o' && sz) { r = JSON.parse(JSON.stringify(r)); r.boq = Object.assign({}, r.boq, { odf: sz + 'F' }); r.status = st; }
+      return r; }); ST.A.canvas = Object.assign({}, c1); }, { say: nmv + ': saved' });
+    window.UI.closeOverlay();
+  }
+  /* ---------- (demo 7, item 43: "closure, dummy NAP and ODF/FDU IDs come from the record. The page heading shows the ID with a pencil Rename;
+     the edit writes the record's field") which record and field: a closure's closureId, a dummy NAP's napId, an ODF's poleId (its FDU ID) ---------- */
+  function recField(id) {
+    var p = B().ptBy[id], rs = ST.P.records || [], by = {}; rs.forEach(function (r) { by[r.id] = r; }); if (!p || p.bypass || /^off:/.test(id)) return null;
+    var t = C.ptType(id), r = by[id]; if (!r) return null;
+    if (t === 'closure') return { rec: r.id, field: 'closureId', val: String(r.closureId || p.name || ''), raw: String(r.closureId || ''), pre: '', what: 'closure ID', t: t };
+    if (t === 'dnap' && r.napId != null) return { rec: r.id, field: 'napId', val: String(r.napId || ''), raw: String(r.napId || ''), pre: '', what: 'dummy NAP ID', t: t };
+    if (t === 'site' || t === 'dnap') { var o = by[p.odf || r._odf], full = String(p.fdu || ''); if (!o || !full || /TBF/.test(full)) return null; var suf = String(o.poleId || '').toUpperCase(), pre = full.slice(0, Math.max(0, full.length - suf.length)); return { rec: o.id, field: 'poleId', val: suf, raw: String(o.poleId || ''), pre: full.slice(-suf.length) === suf ? pre : full + ' · ', what: 'FDU ID', t: 'odf' }; }
+    return null;
+  }
+  function idRow(id) {
+    var f = recField(id); if (!f) return '';
+    if (ST.renAsk === id) return '<div class="idrow ask"><span class="lbl">' + esc(f.what) + '</span>' + (f.pre ? '<span class="mono">' + esc(f.pre) + '</span>' : '') + '<input id="renIn" value="' + esc(f.val) + '" aria-label="' + esc(f.what) + '"><button type="button" class="btn sm primary" data-ren="ok" data-ok title="OK (Enter)">OK</button><button type="button" class="btn sm ghost" data-ren="no">Cancel</button></div>';
+    return '<div class="idrow"><span class="lbl">' + esc(f.what) + '</span><b class="mono">' + esc(f.pre + f.val) + '</b><button type="button" class="ib ren" data-ren="ask" title="Rename: writes its record (' + esc(f.field) + ')" aria-label="Rename">✎</button><small class="mut">from its record</small>' + (C.canHost('showOnMap') && C.appRec(f.rec) ? '<button type="button" class="ib map" data-map="' + esc(f.rec) + '" title="Show it on the map (the page closes, your work is kept)" aria-label="Show it on the map"><svg class="i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s5.5-5.1 5.5-9.2A5.5 5.5 0 0 0 4.5 8.3c0 4.1 5.5 9.2 5.5 9.2z"/><circle cx="10" cy="8.3" r="2"/></svg></button>' : '') + '</div>';
+  }
+  function renAct(a) {
+    var id = String(ST.panel.at || '').slice(4), f = recField(id); if (!f) return;
+    if (a === 'ask') { ST.renAsk = id; window.UIpanel.renderPanel(); setTimeout(function () { var e = $('renIn'); if (e) { e.focus(); e.select(); } }, 30); return; }
+    if (a === 'no') { ST.renAsk = null; window.UIpanel.renderPanel(); return; }
+    var v = val('renIn').toUpperCase(); ST.renAsk = null; if (!v || v === f.val.toUpperCase()) { window.UIpanel.renderPanel(); return; }
+    /* the app: the record's own field (a closure's or dummy NAP's ID: setEnclosure name; an ODF's FDU ID: setFdu); kept with the splicing
+       (D.rec, the records' overrides) only for a point added here, or when the record did not take it */
+    var fdu = f.field === 'poleId', host = !C.appRec(f.rec) ? null : fdu ? (C.canHost('setFdu') ? [C.op('fdu', f.rec, v, f.raw)] : null)
+      : (C.canHost('setEnclosure') ? [C.op('enc', C.encRec(id, f.t), { name: v }, { name: f.raw })] : null);
+    C.change(f.what + ' renamed', function (res) { ST.D.rec = Object.assign({}, ST.D.rec); var o = Object.assign({}, ST.D.rec[f.rec]);
+      if (host && (fdu ? !!(res[0] && res[0].ok) : C.written(res[0], 'name'))) delete o[f.field]; else o[f.field] = v;
+      if (Object.keys(o).length) ST.D.rec[f.rec] = o; else delete ST.D.rec[f.rec]; }, { host: host, say: 'Renamed: ' + f.pre + v + ' (its record\'s ' + f.field + '): on both drawings and in the lists' });
+  }
+  function cvRemove(id) {
+    var c0 = cv(), isRun = c0.runs.some(function (R) { return R.fid === id; }), isTxt = (ST.A.texts || []).some(function (t) { return t.id === id; });
+    var used = !isRun && !isTxt && c0.runs.filter(function (R) { return R.path.indexOf(id) >= 0; });
+    if (used && used.length) { window.UI.toast('Remove its cables first (' + used.length + ')', 'bad'); return; }
+    C.change('removed from the canvas', function () { var c1 = Object.assign({}, cv()); if (isTxt) ST.A.texts = ST.A.texts.filter(function (t) { return t.id !== id; }); else if (isRun) c1.runs = c1.runs.filter(function (R) { return R.fid !== id; }); else c1.recs = c1.recs.filter(function (r) { return [id, id + 'o', id + 'a', id + 'b'].indexOf(r.id) < 0; }); ST.A.canvas = c1;
+      if (isRun) { ST.A.spl = Object.assign({}, ST.A.spl); Object.keys(ST.A.spl).forEach(function (k2) { var s0 = ST.A.spl[k2]; ST.A.spl[k2] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return C.PIPE.fidOfKey(j.a.k) !== id && C.PIPE.fidOfKey(j.b.k) !== id; }) }); }); } }, { say: 'Removed' });
+  }
+  /* ---------- (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
+     connectivity we are setting") the parts of a connection on the drawing now: its fibers, splices and ports (detailed), its cables (single line) ---------- */
+  function connParts(cid, view) {
+    var cn = (ST.connBy || {})[cid]; if (!cn) return [];
+    var out = [], rev = {}; Object.keys(ST.kmap || {}).forEach(function (k) { rev[ST.kmap[k]] = k; });
+    if (view === 'det') {
+      cn.pieces.forEach(function (p) { var k = rev[p.k]; if (k == null) return; p.list.forEach(function (f) { out.push('fib:' + k + ':' + f); }); });
+      cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { var k = rev[e.k]; if (k != null) out.push('spl:' + j.at + ':' + k + ':' + e.f); }); });
+      var l = cn.leg || {}; (l.portsA || []).forEach(function (q) { out.push('port:' + cn.start + ':' + q); }); (l.portsB || []).forEach(function (q) { out.push('port:' + cn.end + ':' + q); });
+    } else cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
+    return out;
+  }
+
+  /* (demo 7, item 46: "a click or tap on a port label or fiber label on either drawing highlights that fiber's whole path end to end") one
+     fiber of a connection: its line on each cable (the detailed drawing; the cables on the single line), its splices, its ports at both ends */
+  function fiberParts(cn, i, view, rev) {
+    var out = [], l = cn.leg || {};
+    if (view === 'det') {
+      cn.pieces.forEach(function (p) { var k = rev[p.k], f = p.list[i]; if (k != null && f != null) out.push('fib:' + k + ':' + f); });
+      cn.joins.forEach(function (j) { if (cn.pieces.some(function (p) { return (p.k === j.a.k && p.list[i] === j.a.f) || (p.k === j.b.k && p.list[i] === j.b.f); })) [j.a, j.b].forEach(function (e) { var k = rev[e.k]; if (k != null) out.push('spl:' + j.at + ':' + k + ':' + e.f); }); });
+      /* (where it passes a point between two pieces: what the drawing draws there, a splice or a straight pass, by the same keys) */
+      cn.pieces.forEach(function (p, n) { if (!n) return; var q = cn.pieces[n - 1], at = p.from; [[q, q.list[i]], [p, p.list[i]]].forEach(function (e) { var k = rev[e[0].k]; if (k != null && e[1] != null) out.push('spl:' + at + ':' + k + ':' + e[1]); }); });
+    } else cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
+    if (l.portsA && l.portsA[i] != null) out.push('port:' + cn.start + ':' + l.portsA[i]);
+    if (l.portsB && l.portsB[i] != null) out.push('port:' + cn.end + ':' + l.portsB[i]);
+    return out;
+  }
+  /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
+  function pathOf(key, view) {
+    if (!/^(port|fib|spl):/.test(key || '')) return null;
+    var a = key.split(':'), rev = {}, hits = [], set = {}; Object.keys(ST.kmap || {}).forEach(function (k) { rev[ST.kmap[k]] = k; });
+    (Jn().conns || []).forEach(function (cn) {
+      if (view !== 'det' && a[0] === 'fib') { var pk = ST.kmap && ST.kmap[a[1]] != null ? ST.kmap[a[1]] : a[1]; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
+      for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view, rev); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }
+    });
+    if (!hits.length) return null;
+    hits.forEach(function (h) { h.parts.forEach(function (k) { set[k] = 1; }); });
+    return { key: key, parts: Object.keys(set), color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
+      say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') };
+  }
+
+  window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave,
+    inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
+})();

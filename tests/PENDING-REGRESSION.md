@@ -4,6 +4,39 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+Nothing pending: everything up to Beta 7.34 / main 2.45.36 was run in full on 5 Dec (see Done).
+
+## Done
+
+Beta 7.28 to 7.34 (2.45.30 to 2.45.36): run in full on 5 Dec for main 2.45.36 (the owner: "all good. push to main after all test pass"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.34's code as main 2.45.36 (5 Dec, 00:41 to 03:03 UTC): 107 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2731 of 2731 checks, 142 min. The quick suite `node --test tests/*.test.cjs tests/*.spec.cjs` on the same code (the splicing tests are in it): 460 tests, 459 pass, 1 skip (the private company template), 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
+
+## Beta 7.34 / 2.45.36 (on beta 7.33; main not changed)
+
+The owner's feedback on Beta 7.33 (four photos and the answers to six questions), then: "push to beta after all passed". Beta only.
+
+- **The splicing page (`vendor/splice/`):**
+  - the moving dash of a connection shown in View, sized in the sheet's units for the zoom (`page/stage.js`, `page/splice.css`);
+  - **Add** on the toolbar: a palette of icon tiles as the CEF editor's (Closure, Dummy NAP, ODF, Homing ODF, Cable, Bypass, Text), the hint in the banner once picked, with ✕ (`page/main.js`, `page/splice.css`, `splice.html`);
+  - a new dummy NAP's ports are its pigtails: CAPACITY · ODF PORTS P1-Pn · SPLICES as the page counts them, the unused ones SPARE, the title DUMMY NAP (`splice.js`, `pipe.js`, `page/enclosures.js`, `page/panel.js`, `page/core.js`, `page/toolbar.js`).
+- **The BOQ's splicing group changes for a new dummy NAP:** its terminations are its pigtails (the spare ones too) and its splices its pigtails plus its joins. An existing dummy NAP is counted as before.
+- **Tests:** `splice-page.spec` (the Add palette on a phone, the dash, the dummy NAP's label) and `splice-pipe.test` (the pigtails, SPARE, the BOQ).
+
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 460 tests, 459 pass, 1 skip (the private company template, as before), 0 fail. Also a made-up project on the app's Davao sample (kept outside the repository), loaded as a user does (Open shared projects → Open it → Drawing → Splicing details), the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a computer (1366 × 768); 3 sheets (Single line, A-01, B-01), the same in the One PDF.
+
+Still to run: the full regression. Not checked here: Safari / WebKit. Known: on a phone the panel pulled up to full covers the toolbar, as before.
+
+## Beta 7.33 / 2.45.35 (on beta 7.32; main not changed)
+
+The owner, after splicing demo 7: "now text the changes and push to beta for the in app testing". Beta only.
+
+- **The redesigned splicing page:** `vendor/splice/splice.js` (demo 7 engine), `ask.js` (the Ask core only), new `pipe.js` (`SplicePipe`), new `page/*.js` and `page/splice.css`, new `splice.html`; `ask.css`, `ask-demo.html`, `splice-demo.html` removed. `sw.js` SHELL updated.
+- **App side (`app.js`):** `meta.splice2` (v2) beside `meta.splice`, with its clean / merge (the later `at` wins; an unstarted copy never replaces started work); the host's `setEnclosure` and `setFdu` (written to the records, Undo), `deliver` takes `csv`; the One PDF and the Drawing's dot through `SplicePipe` (else the old path); the BOQ's splicing group (only with splice2); `drwJobQuick`'s key order.
+- **Tests:** new `splice-v2.test`, `splice-v2.spec`, `splice-pipe.test`, `splice-page.spec`, `splice-fixture.cjs` (a made-up project); `theme.spec` on the new page; `drawing-hide.spec` and `drawing-notes.spec` brought up to date (Hide's plan count; on a 360 px phone a text note's Delete is under More).
+
+Run before the push (on the joined tree): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 458 tests, 456 pass, 1 skip (the private company template, as before), 1 fail: `drawing-fixes.spec` "the stamped photos kept are bounded" (124 !== 67 stamps after the redraws). On its own it passed 3 of 3, and it passed in both parts' own runs on the same code: timing under the full suite's load (a plan landing during the redraws), not this change. New: `splice-page.spec` 3/3, `splice-v2.spec` 4/4, `splice-v2.test` 3/3, `splice-pipe.test` 9/9, `theme.spec` 6/6.
+
+Still to run: the full regression. Known: undoing a closure size change on a record that had no size sends `{size: ''}`, which the host keeps as an overlay, so the record keeps the new size while the page shows the old one. Blank canvas placements stay on the page (in splice2), not yet written into RUNs and records.
+
 ## Beta 7.32 / 2.45.34 and main 2.45.34 (on beta 7.31 / main 2.45.33)
 
 The owner (three photos): the highlight covered the site's name after To front, and the tower's lines crossed it; "push to main and beta after all passed".
@@ -89,7 +122,6 @@ Re-run on beta 7.28's code (the 13 files, run_all.py --only): 13 files passed, 0
 
 Still to run: the files that need the private inputs (38 skipped), with the owner's tests/private folder.
 
-## Done
 
 Beta 7.19 to 7.27 (2.45.21 to 2.45.29): run in full on 2 Dec for main 2.45.30 (the quick suite and the full regression, python3 tests/run_all.py: see Beta 7.28 above; every failure fixed in 7.28, the files needing the private inputs skipped). Their sections as they were written:
 

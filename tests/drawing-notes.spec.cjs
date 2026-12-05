@@ -242,7 +242,8 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
       await drawing(page); await shown(page); await rowClick(page, 'addtext'); const P = await freeAt(page, 0.0011, 2.6 * DD), n0 = (await pl(page)).n; assert.equal(await page.evaluate(([x, y]) => (document.elementFromPoint(x, y) || {}).id, P), 'drawCanvas', 'a free place on the plan'); await page.touchscreen.tap(P[0], P[1]); await page.waitForTimeout(150);
       assert.equal((await txtOf(page)).open, true, 'the editor stays open'); await txtSave(page, 'DEMO PHONE NOTE'); const N = (await notesOf(page)).notes; assert.equal(N.length, 1); assert.deepEqual(N[0].lines, ['DEMO PHONE NOTE']);
       await again(page, n0); assert.deepEqual((await mvOf(page)).sels, [`note:${N[0].id}`], 'selected'); await shot(page, 'notes-phone-note.png');
-      const T2 = (await icoOf(page)).tb.filter((t) => !t.hidden).map((t) => t.a); for (const a of ['h-', 'h+', 'color', 'text', 'rot+', 'rot-', 'del', 'done']) assert.ok(T2.includes(a), `a text note: ${a}`);
+      const T2 = (await icoOf(page)).tb.filter((t) => !t.hidden).map((t) => t.a); for (const a of ['h-', 'h+', 'color', 'hl', 'text', 'rot+', 'rot-', 'done']) assert.ok(T2.includes(a), `a text note: ${a}`);
+      if (!T2.includes('del')) { assert.ok(T2.includes('xtra'), 'a text note: More'); await tbClick(page, 'xtra'); await page.waitForTimeout(150); assert.ok((await icoOf(page)).tb.some((t) => t.a === 'del' && !t.hidden), 'a text note: Delete under More'); await tbClick(page, 'xtra'); } // ((stage 26) since beta 7.30 Highlight sits beside Colour: a 360 px bar is full, Delete waits under More (the least used first))
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no page sideways');
     assert.deepEqual(errors, []);

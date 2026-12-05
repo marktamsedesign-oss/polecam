@@ -1,0 +1,332 @@
+/* G-eSAA · Splicing details · the page (part 6: the page itself: render, the A3 sheets and the export through the app, keys, the start from the
+   app's project, the app's calls (AskPage: back, flush)) */
+(function () {
+  'use strict';
+  var C = window.UIcore, ST = C.ST, $ = C.$, esc = C.esc, SP = C.SP;
+  var S = function () { return window.UIstage; }, T = function () { return window.UItb; }, P = function () { return window.UIpanel; }, X = function () { return window.UIspl; };
+
+  /* ---------- the page drawn from the state ---------- */
+  function render() {
+    if (!ST.ctx) return;
+    $('projName').textContent = ST.name || (ST.model.title || {}).project || 'Project';
+    var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
+    sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
+    var vo = $('viewOnly'); vo.hidden = !ST.viewOnly; if (ST.viewOnly) vo.textContent = 'View only: ' + C.viewWhy() + '. You can look and export; nothing is changed.';
+    $('resetBtn').hidden = !!ST.viewOnly; $('addBtn').hidden = !!ST.viewOnly; document.body.classList.toggle('busy', !!ST.busy);
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === ST.mode)); });
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === ST.view)); });
+    $('undoBtn').disabled = !ST.undo.length || !!ST.viewOnly; $('redoBtn').disabled = !ST.redo.length || !!ST.viewOnly;
+    $('undoBtn').title = ST.undo.length ? 'Undo: ' + ST.undo[ST.undo.length - 1].what + ' (Ctrl+Z)' : 'Undo (Ctrl+Z)';
+    $('redoBtn').title = ST.redo.length ? 'Redo: ' + ST.redo[ST.redo.length - 1].what + ' (Ctrl+Y)' : 'Redo (Ctrl+Y)';
+    $('stage').classList.toggle('edit', ST.mode === 'edit');
+    var ph = C.phone(), pn = $('panel');
+    pn.hidden = !ph && !ST.panelOn; $('panelBtn').setAttribute('aria-pressed', String(!!ST.panelOn));
+    if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); }
+    var O = C.out(); ST.sel = ST.sel.filter(function (k) { return O.boxes.has(k); });
+    S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
+    /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
+    var dbl = C.phone() ? 'double-tap' : 'double-click';
+    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') +
+      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a part (or Enter) opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+    /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
+    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? 'its next point; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
+    $('viewChip').classList.toggle('placing', !!pk);
+    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det';
+    lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
+    P().renderPanel();
+  }
+  function setView(v) { if (v !== 'sld' && v !== 'det') return; ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
+  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['homing ODF', 'tap where it goes'], byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
+  function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
+  function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
+  function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
+  function togglePanel() {
+    if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
+    ST.panelOn = !ST.panelOn; render(); S().fit();
+  }
+
+  /* ---------- toast, overlay ---------- */
+  var tT = null;
+  function toast(m, kind) { var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
+  function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
+  function closeOverlay() { var o = $('ovl'); o.hidden = true; o.innerHTML = ''; }
+
+  /* ---------- the A3 sheets as they print, and the export (the engine's own PDF and DXF writers; saved and shared by the app) ---------- */
+  function sheetLabel(sh, i, all) {
+    var sl = all.filter(function (x) { return x.vw === 'sld'; }), dt = all.filter(function (x) { return x.vw === 'det'; });
+    if (sh.vw === 'sld') return 'Single line' + (sl.length > 1 ? ' ' + (sl.indexOf(sh) + 1) : '');
+    if (sh.vw === 'ftp') return sh.label || 'FTP';
+    if (sh.keymap) return 'Key map';
+    if (sh.cell) return 'Grid ' + sh.cell;
+    return 'Detailed' + (dt.length > 1 ? ' ' + (dt.indexOf(sh) + 1) : '');
+  }
+  /* (demo 6, item 29) how many A3 sheets each drawing takes, said before export: "Single line: 1 sheet · Detailed: 1 sheet" */
+  function sheetCount(all) {
+    var nS = all.filter(function (s) { return s.vw === 'sld'; }).length, nF = all.filter(function (s) { return s.vw === 'ftp'; }).length, D = all.filter(function (s) { return s.vw === 'det'; }), km = D.some(function (s) { return s.keymap; }), g = D.length - (km ? 1 : 0);
+    var cells = D.filter(function (s) { return s.cell; }).map(function (s) { return s.cell; });
+    return '<span class="shcount" id="shCount">Single line: <b>' + nS + ' sheet' + (nS === 1 ? '' : 's') + '</b> · Detailed: <b>' + D.length + ' sheet' + (D.length === 1 ? '' : 's') + '</b>' + (km ? ' (a key map and ' + g + ' grid sheet' + (g === 1 ? '' : 's') + ')' : cells.length > 1 ? ' (' + cells.join(' and ') + ', side by side)' : '') + (nF ? ' · FTP: <b>' + nF + ' sheet' + (nF === 1 ? '' : 's') + '</b>' : '') + '</span>' + oneChoice();
+  }
+  /* (demo 6, item 29) the detailed drawing readable (its smallest words 1.8 mm on paper: the sheets it needs) or on one sheet (its words
+     smaller, said in mm); offered only when it takes more than one sheet readable */
+  function oneChoice() {
+    var m = Object.assign({}, ST.model, { grid: undefined }), rd = SP.build(m, ['detailed']), n = rd.sheets.length;
+    if (n < 2) return '';
+    var TXT = (SP.GRID && SP.GRID.text) || 1.5; /* (demo 7, item 30: 1.5 mm smallest printed) */
+    var one = SP.build(Object.assign({}, m, { grid: false }), ['detailed']), pl = one.place && one.place.det, mh = one.plan && one.plan.detMinH, mm = pl && mh ? Math.round(mh * pl.s * 10) / 10 : null, on = !!ST.set.detOne;
+    return '<div class="chips ddrow onechoice" data-dd="Detailed drawing" title="The detailed drawing: readable on paper, or all on one sheet with smaller words">' +
+      '<button type="button" class="chip sm" data-detone="0" aria-pressed="' + !on + '" data-ddtx="Readable: ' + n + ' sheets, smallest words ' + TXT + ' mm">Readable: <b>' + n + ' sheets</b>, smallest words ' + TXT + ' mm</button>' +
+      '<button type="button" class="chip sm" data-detone="1" aria-pressed="' + on + '" data-ddtx="On one sheet: smallest words ' + (mm || '?') + ' mm">On one sheet: smallest words <b>' + (mm || '?') + ' mm</b></button></div>';
+  }
+  /* (demo 6, item 20) the keys, said in the (i) help */
+  var KEYS = '<br><br><b>Keys</b><br><span class="kbd">Delete</span> or <span class="kbd">Backspace</span>: disconnect the splices (or patch cords) selected; remove a cable you added (it asks first when it carries splices); in Edit, delete your text box. <span class="kbd">Enter</span>: OK, Done, Add, Save in a box or a field; on a part, open it. <span class="kbd">Esc</span>: cancel, close. <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> undo, <span class="kbd">Ctrl</span>+<span class="kbd">Y</span> redo. A dropdown: <span class="kbd">↑</span> <span class="kbd">↓</span> and <span class="kbd">Enter</span>.';
+  function openSheets(i) {
+    var all = C.sheetsAll(); ST.shAll = all; i = Math.max(0, Math.min(all.length - 1, i || 0));
+    var h = '<div class="dlg wide" role="dialog" aria-label="The A3 sheets"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>The A3 sheets</h2>' + sheetCount(all) + '<p class="lead">As they print: ' + all.length + ' sheet' + (all.length > 1 ? 's' : '') + ' from the drawings as edited (moved, sized, coloured, hidden), the title block on each. The same sheets go into the PDF and the DXF.</p>' +
+      '<div class="sheets"><div class="shlist" role="group" aria-label="Sheets">' + all.map(function (sh, j) { return '<button type="button" data-sh="' + j + '" aria-pressed="' + (j === i) + '">' + esc(sheetLabel(sh, j, all)) + '</button>'; }).join('') + '</div><div class="shview" id="shView">' + SP.toSVG(all[i]) + '</div></div>' +
+      '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ex="dxf">Export DXF</button><button type="button" class="btn primary" data-ex="pdf">Export PDF</button></div></div>';
+    overlay(h);
+  }
+  function fileBase() { var t = ST.model.title || {}; return String(t.dwgNo || 'SPL').replace(/[^A-Za-z0-9_-]+/g, '_') + '_' + (ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN') + '_splicing_details'; }
+  /* the app's own save and share (the website's Send panel, the phone's share sheet), with who exported it */
+  function deliver(name, data, kind) {
+    var H = C.HOST; if (!H || typeof H.deliver !== 'function') { toast('The app is not there: close this page and open it again from the Drawing.', 'bad'); return Promise.resolve(false); }
+    var n = (data && (data.length || data.byteLength)) || 0, p;
+    try { p = Promise.resolve(H.deliver(name, data, kind)); } catch (e) { p = Promise.reject(e); }
+    return p.then(function () { ST.lastExport = { name: name, bytes: n, kind: kind }; return true; }, function (e) { toast('Not saved: ' + ((e && e.message) || 'try again'), 'bad'); return false; });
+  }
+  /* an export issues the drawing: the fibers it shows are locked (one step, Undo unlocks them); a view-only project is exported as it is */
+  function lockNow() {
+    if (ST.viewOnly || ST.busy || !ST.ctx) return; var lk = C.PIPE.lockOf(ST.ctx, ST.A); if (!lk.add && ST.A.locked) return;
+    C.change('fibers locked by the export', function () { ST.A.locked = true; lk.apply(ST.A); }, { quiet: true });
+  }
+  /* (demo 7, item 47) the FTP (fiber termination plan): one row per ODF / dummy NAP port, as CSV, or as its table sheets in a PDF */
+  function ftpBase() { return fileBase().replace(/_splicing_details$/, '') + '_FTP'; }
+  function exportAs(kind) {
+    if (ST.busy) { toast('Saving…'); return; }
+    lockNow();
+    var all = C.sheetsAll(), base = fileBase(), t = ST.model.title || {}, meta = { title: (t.site || 'Splicing details') + ' · splicing details' }, job = null, nS = all.length + ' A3 sheet' + (all.length > 1 ? 's' : '');
+    try {
+      if (kind === 'pdf') job = [base + '.pdf', SP.toPDF(all, meta), 'pdf', nS];
+      else if (kind === 'dxf') job = [base + '.dxf', SP.toDXF(all), 'dxf', nS];
+      else if (kind === 'ftp') { var rows = C.PIPE.ftpOut(ST.ctx); job = [ftpBase() + '.csv', C.PIPE.ftpCsv(rows), 'csv', 'the FTP, ' + rows.length + ' port' + (rows.length === 1 ? '' : 's')]; }
+      else if (kind === 'ftppdf') { var fs = SP.build(ST.model, ['ftp']).sheets; if (!fs.length) { toast('No ODF or dummy NAP port to list yet', 'bad'); return; } job = [ftpBase() + '.pdf', SP.toPDF(fs, { title: (t.site || 'Splicing details') + ' · fiber termination plan' }), 'pdf', 'the FTP, ' + fs.length + ' A3 sheet' + (fs.length > 1 ? 's' : '')]; }
+      else job = [base + '.zip', SP.zip([{ name: base + '.pdf', data: SP.toPDF(all, meta) }, { name: base + '.dxf', data: SP.toDXF(all) }]), 'zip', nS];
+    } catch (e) { toast('The export did not work here: ' + e.message, 'bad'); return; }
+    deliver(job[0], job[1], job[2]).then(function (ok) { if (ok) toast('Exported ' + job[3] + ': ' + job[0]); });
+  }
+  function openExport() {
+    var all = C.sheetsAll(), un = (ST.ctx.unnamed || []).length, left = P().counts();
+    var h = '<div class="dlg" role="dialog" aria-label="Export"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Export</h2>' + sheetCount(all) + '<p class="lead">' + all.length + ' A3 sheet' + (all.length > 1 ? 's' : '') + ' (single line, detailed' + (all.some(function (s) { return s.keymap; }) ? ', key map and grid' : '') + '), with every change by hand. ' + (ST.viewOnly ? 'View only: exported as it is.' : 'An export locks the fibers it shows (Undo unlocks them).') + '</p>' +
+      (left.bad.length + left.todo.length ? '<div class="msg warn">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
+      '<button type="button" class="item" data-ex="pdf"><span class="ic">PDF</span><span class="tx"><b>PDF</b><small>A3 landscape, one page per sheet</small></span><span class="go">⤓</span></button>' +
+      '<button type="button" class="item" data-ex="dxf"><span class="ic">DXF</span><span class="tx"><b>DXF (R12)</b><small>The sheets side by side, 1 unit = 1 mm, the app\'s layers</small></span><span class="go">⤓</span></button>' +
+      '<button type="button" class="item" data-ex="zip"><span class="ic">ZIP</span><span class="tx"><b>Both, in one ZIP</b><small>PDF and DXF</small></span><span class="go">⤓</span></button>' +
+      '<div class="sec">FTP <small>fiber termination plan</small></div>' +
+      '<button type="button" class="item" data-ex="ftp"><span class="ic">CSV</span><span class="tx"><b>FTP as CSV</b><small>A row per ODF / dummy NAP port: its fiber, cable, far end, state and readings (opens in a spreadsheet)</small></span><span class="go">⤓</span></button>' +
+      '<button type="button" class="item" data-ex="ftppdf"><span class="ic">FTP</span><span class="tx"><b>FTP as PDF</b><small>The same rows as A3 table sheets</small></span><span class="go">⤓</span></button>' +
+      '<div class="btnrow"><button type="button" class="btn" data-ex="sheets">See the A3 sheets first</button></div></div>';
+    overlay(h);
+  }
+  /* (Start again: this project's splicing answers, splices and drawing changes cleared, asked first; one step, Undo brings it all back) */
+  function startAgain() {
+    if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
+    window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
+      C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest' }; },
+        { say: 'Started again · Undo brings your work back' });
+      ST.sel = []; ST.path = null; P().openPanel('home');
+    }, { bad: true, title: 'Start again?' });
+  }
+
+  /* ---------- the events ---------- */
+  /* ---------- (demo 5, item 19) the (i) popovers: a tap opens one, a tap on it again or anywhere else closes it, Esc too; its words are moved to the
+     page's top layer while open (so no panel or chip clips them) and back when it closes ---------- */
+  var pop = null;
+  function closePop() {
+    if (!pop) return; var p = pop; pop = null; p.btn.setAttribute('aria-expanded', 'false'); p.tx.hidden = true; p.tx.classList.remove('popover');
+    if (p.home && p.home.isConnected) p.home.appendChild(p.tx); else if (p.tx.parentNode) p.tx.parentNode.removeChild(p.tx);
+  }
+  function openPop(btn) {
+    var same = pop && pop.btn === btn; closePop(); if (same) return;
+    var w = btn.closest('.ibw'), tx = w && w.querySelector('.poptx'); if (!tx) return;
+    pop = { btn: btn, tx: tx, home: w, t: Date.now() }; document.body.appendChild(tx); tx.hidden = false; tx.classList.add('popover'); btn.setAttribute('aria-expanded', 'true');
+    tx.setAttribute('role', 'dialog'); tx.setAttribute('aria-label', btn.getAttribute('aria-label') || 'About this');
+    var r = btn.getBoundingClientRect(), W = window.innerWidth, Hh = window.innerHeight, cw = Math.min(+tx.getAttribute('data-w') || 320, W - 24); tx.style.width = cw + 'px'; /* (Add's palette: wider, one row on a computer) */
+    var ch = tx.offsetHeight, x = Math.max(12, Math.min(W - cw - 12, r.left + r.width / 2 - cw / 2)), y = r.bottom + 8 + ch < Hh ? r.bottom + 8 : Math.max(12, r.top - ch - 8);
+    tx.style.left = x + 'px'; tx.style.top = y + 'px';
+    var f = tx.querySelector('button, [tabindex], input'); if (f && btn.getAttribute('data-menu')) setTimeout(function () { try { f.focus(); } catch (x2) { /* none */ } }, 0);
+  }
+  function foldAt(key) { var sc = $('pbody').scrollTop, on = C.isOpen(key, false); C.setOpen(key, !on); closePop(); P().renderPanel(); $('pbody').scrollTop = sc; var b = document.querySelector('[data-fold="' + key + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } }
+  function onClick(e) {
+    if (pop && !(e.target.closest && (e.target.closest('.poptx') || e.target.closest('[data-pop]') === pop.btn))) closePop();
+    var pb = e.target.closest && e.target.closest('[data-pop]');
+    /* (Beta 7.33, the owner: "can you put the add button on the toolbar?") Add: its menu (closure, dummy NAP, ODF, cable …), then the same
+       place-then-edit; from View it goes to Edit first */
+    if (pb && pb.id === 'addBtn' && (!pop || pop.btn !== pb)) { if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is added here.', 'bad'); return; } if (ST.mode !== 'edit') setMode('edit'); }
+    if (pb) { openPop(pb); return; }
+    var fb = e.target.closest && e.target.closest('[data-fold]'); if (fb) { foldAt(fb.getAttribute('data-fold')); return; }
+    var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-ov], .wf'); var o = $('ovl');
+    if (el && pop && el.closest('.poptx') && !el.closest('[data-keep]')) setTimeout(closePop, 0);
+    if (e.target === o) { closeOverlay(); return; }
+    if (!el) return;
+    var g = function (n) { return el.getAttribute(n); };
+    if (g('data-ov') === 'close') { closeOverlay(); return; }
+    if (g('data-chg')) { T().chgAct(g('data-chg'), g('data-v'), g('data-k')); return; }
+    if (g('data-txt')) { T().txtAct(g('data-txt'), g('data-k')); return; }
+    if (g('data-ttl')) { T().ttlSave(); return; }
+    if (g('data-info')) { if (g('data-info') === 'edit') setMode('edit'); else S().openKey(ST.sel[0]); return; }
+    if (g('data-a') && el.closest('#tb')) { T().tbAct(g('data-a'), g('data-v')); return; }
+    if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
+    if (g('data-ex')) { if (g('data-ex') === 'sheets') openSheets(0); else exportAs(g('data-ex')); return; }
+    if (g('data-detone')) { var d1 = g('data-detone') === '1', inSh = !!el.closest('[aria-label="The A3 sheets"]'); if (d1 !== !!ST.set.detOne) C.change(d1 ? 'Detailed on one sheet' : 'Detailed readable', function () { ST.set = Object.assign({}, ST.set, { detOne: d1 }); }, { say: d1 ? 'The detailed drawing on one sheet, its words smaller' : 'The detailed drawing readable: its smallest words 1.8 mm on paper' }); if (inSh) openSheets(0); else openExport(); return; }
+    if (g('data-go')) { P().openPanel(g('data-go')); return; }
+    if (g('data-p')) { var p = g('data-p'); if (p === 'next') P().goNext(); else if (p === 'done') { ST.showDone = !ST.showDone; P().renderPanel(); } else if (/^(fold|more):/.test(p) || p === 'miss' || p === 'strkm0') P().toggle(p); else P().openPanel(p); return; }
+    if (g('data-cv')) { window.UIenc.cvAct(g('data-cv'), g('data-v')); return; }
+    if (g('data-cvf')) { window.UIenc.cvFormAct(g('data-cvf'), g('data-v')); return; }
+    if (g('data-q')) { P().qAct(g('data-q'), g('data-v')); return; }
+    if (g('data-leg')) { P().legAct(g('data-leg'), g('data-id'), g('data-v')); return; }
+    if (g('data-fdu')) { P().fduAct(g('data-fdu'), g('data-id'), g('data-v')); return; }
+    if (g('data-cab')) { P().cabAct(g('data-cab'), g('data-id'), g('data-v')); return; }
+    if (g('data-by')) { window.UIbyp.act(g('data-by'), g('data-v'), el); return; }
+    if (g('data-ct')) { window.UIenc.ctAct(g('data-ct'), g('data-k'), g('data-v')); return; }
+    if (g('data-cx') && g('data-cx') !== 'dot') { X().act(g('data-cx'), g('data-v'), el); return; }
+    if (g('data-xf')) { window.UIenc.act(g('data-xf'), g('data-v')); return; }
+    if (g('data-pf')) { window.UIenc.ptSave(g('data-v')); return; }
+    if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
+    if (g('data-map')) { showOnMap(g('data-map')); return; }
+    if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }
+    if (g('data-plx')) { if (ST.place) window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
+    if (g('data-mode')) { setMode(g('data-mode')); return; }
+    if (g('data-view')) { setView(g('data-view')); return; }
+    var id = el.id;
+    if (id === 'doneBtn') { done(); return; }
+    if (id === 'lanesBtn') { if (ST.view !== 'det') return; ST.lanesOff = !ST.lanesOff; C.recompute(); render(); toast(ST.lanesOff ? 'Fiber order by number: working fibers first, then the rest' : 'Fiber order: each fiber on the side it goes to, fewer crossings'); return; }
+    if (id === 'undoBtn') { C.undo(); return; }
+    if (id === 'redoBtn') { C.redo(); return; }
+    if (id === 'sheetsBtn') { openSheets(0); return; }
+    if (id === 'exportBtn') { openExport(); return; }
+    if (id === 'panelBtn') { togglePanel(); return; }
+    if (id === 'chgBtn') { T().openChanges(); return; }
+    if (id === 'resetBtn') { startAgain(); return; }
+  }
+  function onKey(e) {
+    var tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
+    if (e.key === 'Escape' && pop) { var b0 = pop.btn; closePop(); try { b0.focus(); } catch (x) { /* none */ } return; }
+    if (e.key === 'Escape') { if (!$('ovl').hidden) { closeOverlay(); return; }
+      if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); return; } /* (demo 6) Esc in a field: its question goes, or it is left */
+      if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
+      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
+    /* (demo 6, item 20, the owner: "can you allow delete as disconnect? and enter as ok or done") Enter in a field: the OK / Done / Add / Save
+       beside it (a box's own default button); Ctrl+Enter in a text area; Esc in a field: leaves it (an open box closes, above) */
+    if (typing) {
+      if (e.key === 'Enter' && !e.isComposing && (tg.tagName !== 'TEXTAREA' || e.ctrlKey || e.metaKey)) { var ok = okNear(tg); if (ok) { e.preventDefault(); ok.click(); return; } if (tg.id === 'cidIn' || tg.id === 'nOther') tg.blur(); }
+      if (e.key === 'Escape') { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); }
+      return;
+    }
+    if (e.key === 'Enter' && !$('ovl').hidden && !(tg && tg.closest && tg.closest('button, a, [role="button"], select'))) { var ok2 = okNear(document.querySelector('#ovl .dlg') || $('ovl')); if (ok2) { e.preventDefault(); ok2.click(); } return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && $('ovl').hidden && !e.ctrlKey && !e.metaKey && !e.altKey) { if (delKey(tg)) e.preventDefault(); return; }
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); if (e.shiftKey) C.redo(); else C.undo(); return; }
+    if (mod && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); C.redo(); return; }
+    if (!$('ovl').hidden) return;
+    /* (demo 5, item 14) Enter on a selected part opens it (as a double-click does) */
+    if (e.key === 'Enter' && ST.place && ST.place.kind === 'cab' && !typing) { e.preventDefault(); window.UIenc.placeCab(); return; } /* (demo 7, item 50) the cable's last point */
+    if (e.key === 'Enter' && ST.sel.length === 1 && !(tg && tg.closest && tg.closest('button, a, [role="button"], .panel, .poptx'))) { e.preventDefault(); S().openKey(ST.sel[0]); return; }
+    if (ST.mode === 'edit' && ST.sel.length && /^Arrow/.test(e.key)) { e.preventDefault(); var st = e.shiftKey ? 5 : 1; S().nudge(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0); }
+  }
+  /* the default button of the box a field (or a box) is in: [data-ok], else its primary button */
+  function okNear(el) {
+    for (var a = el; a && a !== document.body; a = a.parentElement) {
+      if (a.id === 'pbody') return null;
+      var b = a.querySelector && (a.querySelector('[data-ok]') || (a.classList && (a.classList.contains('dlg') || a.id === 'ovl') ? a.querySelector('.btn.primary') : null));
+      if (b && !b.disabled) return b;
+      if (a.classList && (a.classList.contains('dlg') || a.classList.contains('poptx'))) return null;
+    }
+    return null;
+  }
+  /* (demo 6, item 20) Delete (or Backspace): the splice picked in the splicing (or its row in the table) disconnected, a patch cord too; on the
+     drawing: the splices selected disconnected, a text box of yours deleted (Edit), a cable you added removed (it asks first). Undo brings it back. */
+  function delKey(tg) {
+    var at = ST.panel && ST.panel.at || '', row = tg && tg.closest && tg.closest('.srow');
+    if (row && row.querySelector('[data-cx="disc"]')) { row.querySelector('[data-cx="disc"]').click(); return true; }
+    if (!(ST.lastIn === 'stage' && ST.sel.length) && window.UIbyp && window.UIbyp.delKey && window.UIbyp.delKey()) return true;
+    if (/^(enc|fdu):/.test(at) && ST.cx && ST.cx.id === at.slice(4) && ST.cx.sel && !(ST.lastIn === 'stage' && ST.sel.length)) { var d = document.querySelector('.selbar [data-cx="disc"]'); if (d) { d.click(); return true; } }
+    if (ST.sel.length) {
+      var spl = ST.sel.filter(function (k) { return /^spl:/.test(k); }), notes = ST.sel.filter(function (k) { return /^note:/.test(k); }), cabs = [];
+      ST.sel.forEach(function (k) { var p = C.partInfo(k); if (p.cab && (p.kind === 'cab' || p.kind === 'clbl' || p.kind === 'len')) { var c = C.cabOf(p.cab); if (c && cabs.indexOf(c.fid) < 0) cabs.push(c.fid); } });
+      if (spl.length) { window.UIspl.discParts(spl); return true; }
+      if (notes.length) { if (ST.mode !== 'edit') { toast('Text boxes are deleted in Edit (Delete there)'); return true; } window.UIenc.delNotes(notes.map(function (k) { return k.slice(5); })); ST.sel = []; render(); return true; }
+      if (cabs.length) { window.UIenc.removeCab(cabs[0]); return true; }
+      return false;
+    }
+    if (/^cab:/.test(at)) { window.UIenc.removeCab(at.slice(4)); return true; }
+    return false;
+  }
+  function onChange(e) { var t = e.target; if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
+  /* the phone's bottom sheet: tap its handle, or drag it up and down (peek, half, full) */
+  function bindSheet() {
+    var hd = $('phead'), y0 = null, order = ['peek', 'half', 'full'];
+    hd.addEventListener('pointerdown', function (e) { if (!C.phone() || e.target.closest('button')) return; y0 = e.clientY; });
+    hd.addEventListener('pointerup', function (e) {
+      if (y0 == null) return; var dy = e.clientY - y0, cur = order.indexOf(ST.panelOn ? ST.sheetH || 'half' : 'peek'), nx; y0 = null;
+      nx = Math.abs(dy) < 8 ? (cur + 1) % 3 : Math.max(0, Math.min(2, cur + (dy < 0 ? 1 : -1)));
+      ST.panelOn = order[nx] !== 'peek'; if (ST.panelOn) ST.sheetH = order[nx]; sheetTo(order[nx]);
+    });
+  }
+
+  window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
+    sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
+
+  /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
+  /* a record shown on the app's map: the page closes (its work saved first), the map shows the record, centred and ringed */
+  function showOnMap(id) {
+    var H = C.HOST; if (!H || typeof H.showOnMap !== 'function' || !id) return; C.flush();
+    try { Promise.resolve(H.showOnMap(id)).then(function (ok) { if (ok === false) toast('This point has no place on the map yet.'); }, function () { toast('The map could not be shown. Try again.'); }); } catch (e) { toast('The map could not be shown. Try again.'); }
+  }
+  function done() { C.flush(); try { if (C.HOST && C.HOST.close) C.HOST.close(); } catch (e) { /* closed already */ } }
+  /* the point the app asked to show first (a pin tapped on the Drawing): a closure or dummy NAP pin is its pole, an ODF its site, or the end
+     where a cable leaves the map */
+  function focusOn(f0) {
+    f0 = String(f0 || ''); if (!f0 || !ST.ctx) return; var B0 = ST.ctx.B, f = f0;
+    if (!B0.ptBy[f]) f = (ST.P.folded || {})[f] || '';
+    if (!f) { var oe = (B0.offEnds || []).filter(function (e) { return e.odf === f0 || e.pole === f0; })[0]; if (oe) f = oe.id; }
+    var t = f ? C.ptType(f) : ''; if (t !== 'closure' && t !== 'dnap' && t !== 'site') return;
+    ST.sel = ['sym:' + f]; P().openPanel(t === 'closure' ? 'enc:' + f : 'fdu:' + f);
+  }
+  /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
+  window.AskPage = { app: true, state: ST, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
+    back: function () {
+      if (pop) { closePop(); return true; }
+      if (window.UIdd && window.UIdd.isOpen()) { window.UIdd.close(true); return true; }
+      if (!$('ovl').hidden) { closeOverlay(); return true; }
+      if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return true; }
+      return false;
+    } };
+
+  /* ---------- start: the app's project as it is now, the work it keeps (v2, or a v1 save upgraded), As-Plan or As-Built (its purpose),
+     view-only, the point to show first. Without the app: a short note ---------- */
+  function boot() {
+    var H = C.HOST, none = function () { $('nohost').hidden = false; document.querySelector('.app').hidden = true; };
+    if (!H || typeof H.init !== 'function') { none(); return; }
+    if (!C.READY) { /* a file of the page missing: say so; nothing is changed or written (AskPage.state.A: the work as the app keeps it) */
+      $('nohost').innerHTML = '<p>Part of the splicing details did not load. Close this page and open it again with a signal. Your splicing work is kept as it was.</p><p><button class="btn primary" type="button" id="nhDone">Done</button></p>'; none();
+      $('nhDone').addEventListener('click', function () { try { H.close(); } catch (e) { /* closed already */ } });
+      ST.viewOnly = 'not loaded'; ST.A = {};
+      try { Promise.resolve(H.init()).then(function (d) { var s = d && (d.saved2 || d.saved); if (s && s.A) ST.A = s.A; }, function () { /* kept as it was */ }); } catch (e) { /* kept as it was */ }
+      return;
+    }
+    /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
+    document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
+    document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
+    S().bind(); bindSheet(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
+    if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
+    Promise.resolve(H.init()).then(function (d) {
+      if (!d || !d.project) { none(); return; }
+      var s2 = d.saved2 && typeof d.saved2 === 'object' && d.saved2.A ? d.saved2 : null, s1 = !s2 && d.saved && d.saved.A ? { A: d.saved.A, tube: d.saved.tube } : null, o = { stage: d.stage, viewOnly: d.viewOnly };
+      try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
+      catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
+        C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
+      P().openPanel('home'); focusOn(d.focus);
+    }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
