@@ -515,3 +515,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 #splSvg .jfound.on .join{stroke-width:3;filter:drop-shadow(0 0 2px #ffd43b)}
 .spllg .ln.fdj{border-top:2px solid var(--ink);opacity:.72}
 .selbar.fnd{border-left:3px solid var(--muted)}.srow.fnd .legdot{background:var(--lc)}
+/* (Beta 7.35, item 62) Align: words on its palette; the guides while dragging */
+.pal.alg button{width:auto;height:auto;min-height:36px;border-radius:18px;padding:6px 12px;font:600 calc(13px * var(--fs)) var(--sans);color:var(--ink);background:var(--surface)}
+.drwtbmore .algtx{font:600 calc(12.5px * var(--fs)) var(--sans)}
+#selL .guide{stroke:#e64980;stroke-width:1;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}

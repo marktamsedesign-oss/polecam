@@ -639,8 +639,7 @@
     var c0 = cv(), fid = nextId('cv', c0.runs.concat(ST.P.runs || []));
     var by = Q.thenByp;
     C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([{ fid: fid, n: 50 + c1.runs.length, size: 12, ex: false, path: path, len: 0 }]); ST.A.canvas = Object.assign({}, c1);
-      /* its points join the layout now: a spot they were placed at (no cable yet) is let go */
-      path.forEach(function (id) { if (ST.E.sld && ST.E.sld['sym:' + id] && c0.recs.some(function (r) { return r.id === id; })) { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['sym:' + id]; } });
+      /* (Beta 7.35, item 62: its points stay where they were placed; nothing already there moves) */
       if (by) { ST.A.byp = Object.assign({}, ST.A.byp); ST.A.byp[by] = true; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') + (by ? ' · ' + nm(by) + ' is a bypass now: tap a port on each side to patch' : ' · its ID, size and record status on its page') });
     placeEnd(); if (by) { window.UIpanel.openPanel('enc:' + by); return; } var pc = C.piecesOf(fid)[0]; if (pc) window.UIpanel.openPanel('cab:' + fid); cabForm(fid);
   }

@@ -133,7 +133,7 @@
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
       C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest' }; },
-        { say: 'Started again · Undo brings your work back' });
+        { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
   }

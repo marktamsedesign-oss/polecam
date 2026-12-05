@@ -158,6 +158,25 @@
       if (k2 === 'lbl:' + id || ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); });
     return out;
   }
+  /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
+     selection's left, centre and right (top, middle, bottom) snap to another element's within 6 px, a line across the sheet showing it; Alt: none */
+  function guideData(keys) {
+    var O = C.out(), mine = {}, U = null, xs = [], ys = []; followers(keys).forEach(function (k2) { mine[k2] = 1; });
+    keys.forEach(function (k2) { var b = boxOf(k2); if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    O.boxes.forEach(function (e, k2) { if (mine[k2] || !/^(sym|note):/.test(k2)) return; var b = e.box; xs.push(b[0], (b[0] + b[2]) / 2, b[2]); ys.push(b[1], (b[1] + b[3]) / 2, b[3]); });
+    return U && (xs.length || ys.length) ? { U: U, xs: xs, ys: ys } : null;
+  }
+  function snapOf(G, mx, my, kk, off) {
+    var out = { d: [mx, my], lines: [] }; if (!G || off) return out; var U = G.U, thr = 6 / kk;
+    var near = function (L, cs) { var best = null; L.forEach(function (v) { cs.forEach(function (c) { var d = v - c; if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d: d, v: v }; }); }); return best; };
+    var bx = near(G.xs, [U[0] + mx, (U[0] + U[2]) / 2 + mx, U[2] + mx]), by = near(G.ys, [U[1] - my, (U[1] + U[3]) / 2 - my, U[3] - my]);
+    if (bx) { out.d[0] = mx + bx.d; out.lines.push({ x: bx.v }); } if (by) { out.d[1] = my - by.d; out.lines.push({ y: by.v }); }
+    return out;
+  }
+  function guides(L) {
+    var g = $('guideL'); if (!g) { var sl = $('selL'); if (!sl) return; sl.insertAdjacentHTML('beforeend', '<g id="guideL"></g>'); g = $('guideL'); }
+    g.innerHTML = (L || []).map(function (q) { return q.x != null ? '<line class="guide" x1="' + f2(q.x) + '" y1="0" x2="' + f2(q.x) + '" y2="' + H + '"/>' : '<line class="guide" x1="0" y1="' + f2(H - q.y) + '" x2="' + C.W0 + '" y2="' + f2(H - q.y) + '"/>'; }).join('');
+  }
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
   var unitOf = function (key) { return /^(legend|conn|title)$/.test(key) ? 1 : (C.out().place.s || 1); };
@@ -197,13 +216,14 @@
     if (!act.moved && Math.hypot(dx, dy) < 5) return;
     if (!act.moved) { act.moved = true;
       if (act.kind === 'tap') {
-        if (ST.mode === 'edit' && act.key && act.key !== 'title') { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); act.g = groupsOf(followers(act.keys)).concat([].slice.call(document.querySelectorAll('#selL .selbox'))); }
+        if (ST.mode === 'edit' && act.key && act.key !== 'title') { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); act.g = groupsOf(followers(act.keys)).concat([].slice.call(document.querySelectorAll('#selL .selbox'))); act.gd = guideData(act.keys); }
         else { act.kind = 'pan'; $('stage').classList.add('panning'); }
       }
     }
     var kk = k();
     if (act.kind === 'pan') { var v = act.vb; ST.vb[ST.view] = { x: v.x - dx / kk, y: v.y - dy / kk, w: v.w, h: v.h }; applyVB(); return; }
-    if (act.kind === 'move') { var tr = 'translate(' + f2(dx / kk) + ' ' + f2(dy / kk) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [dx / kk, dy / kk]; return; }
+    if (act.kind === 'move') { var mx = dx / kk, my = dy / kk, sn = snapOf(act.gd, mx, my, kk, e.altKey); mx = sn.d[0]; my = sn.d[1];
+      var tr = 'translate(' + f2(mx) + ' ' + f2(my) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [mx, my]; guides(sn.lines); return; }
     if (act.kind === 'size' || act.kind === 'turn') {
       var m0 = toMM(act.x0, act.y0), m1 = toMM(e.clientX, e.clientY), c = act.c, gs = groupsOf(followers([act.key]));
       if (act.kind === 'size') { var f = Math.max(0.2, Math.min(5, Math.hypot(m1[0] - c[0], m1[1] - c[1]) / Math.max(0.5, Math.hypot(m0[0] - c[0], m0[1] - c[1])))); act.f = f; gs.forEach(function (g) { g.setAttribute('transform', 'translate(' + f2(c[0]) + ' ' + f2(c[1]) + ') scale(' + f2(f) + ') translate(' + f2(-c[0]) + ' ' + f2(-c[1]) + ')'); }); }
@@ -258,5 +278,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

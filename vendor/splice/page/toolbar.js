@@ -24,6 +24,9 @@
     if (can('color').length) main.push(btn('col', '', 'Colour', { raw: '<span class="sw" style="background:' + (c1 ? c1 : 'conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131)') + '"></span>', title: 'Colour: ' + (c1 ? (C.COLS.filter(function (x) { return x[2] === c1; })[0] || [0, 'own'])[1].toLowerCase() : c1 === '' ? 'as the plan' : 'mixed') }));
     if (can('hl').length) main.push(btn('hl', 'ce-hl', 'Highlight', { title: 'Highlight: ' + (h1 ? h1 : h1 === '' ? 'off' : 'mixed') + ' (a fill behind it; its own colour stays)' }));
     if (!ph && can('turn').length) main.push('<span class="drwtbpair">' + btn('rot+', 'ce-turnl', 'Turn ↺', { title: 'Turn 15° anticlockwise (or drag its round handle)' }) + btn('rot-', 'ce-turn', 'Turn ↻', { title: 'Turn 15° clockwise' }) + '<i aria-hidden="true">Turn</i></span>');
+    /* (Beta 7.35, item 62) Align two or more: their centres level or one above the other, or equal spacing */
+    var nAl = alignable().length;
+    if (!ph && nAl >= 2) main.push(btn('align', 'ce-align', 'Align ▾', { pressed: ST.pal === 'align', title: 'Align the ' + nAl + ' selected: same row, same column, equal spacing' }));
     if (!ph && can('hide').length) main.push(btn('hide', hid ? 'ce-eye' : 'ce-eyeoff', hid ? 'Show' : 'Hide', { title: hid ? 'Show it again' : 'Hide: left off the sheets, the PDF and the DXF' }));
     /* (demo 4, the owner: several new closures / dummy NAPs at once: straight splice, or change to a dummy NAP / to a closure) */
     var encs = ST.sel.filter(function (k) { return /^sym:/.test(k); }).map(function (k) { return k.slice(4); }).filter(function (id) { var t = C.ptType(id); return (t === 'closure' || t === 'dnap') && C.ptSt(id) !== 'existing'; });
@@ -47,6 +50,8 @@
     var more = '<div class="drwtbmore" role="group" aria-label="More tools">' +
       (ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot+', 'ce-turnl', 'Turn ↺') + btn('rot-', 'ce-turn', 'Turn ↻') + btn('rot0', 'ce-turn0', 'Turn back') + '</div>' : !ph && can('turn').length ? '<b>Turn</b><div class="grp">' + btn('rot0', 'ce-turn0', 'Turn back', { title: 'Turn back as the plan puts it' }) + '</div>' : '') +
       (ph && can('hide').length ? '<b>Hide</b><div class="grp">' + btn('hide', hid ? 'ce-eye' : 'ce-eyeoff', hid ? 'Show' : 'Hide') + '</div>' : '') +
+      (ph && nAl >= 2 ? '<b>Align</b><div class="grp">' + ALG.map(function (x) { return btn('alg', '', x[1], { v: x[0], title: x[2], raw: '<span class="algtx">' + esc(x[1]) + '</span>' }); }).join('') + '</div>' : '') +
+      (ST.view === 'sld' && (ST.E.sld || {})['@pin'] ? '<b>Sheet</b><div class="grp">' + btn('fit', 'ce-sheet', 'Fit to the sheet', { title: 'The single line fitted to its sheet again: larger or smaller to fill it (what you moved by hand stays where you put it on the drawing)' }) + '</div>' : '') +
       (can('order').length ? '<b>Draw order</b><div class="grp">' + btn('front', 'ce-front', 'To front', { title: 'Drawn over everything' }) + btn('back', 'ce-back', 'To back', { title: 'Drawn under everything' }) + '</div>' : '') +
       '<b>Automatic</b><div class="grp">' + btn('auto', 'ce-auto', 'Back to automatic', { title: 'Where and as the plan puts it', dis: !ST.sel.some(function (k) { return E()[k]; }) }) + '</div>' +
       '<b>Select</b><div class="grp">' + btn('multi', 'ce-sel2', 'Select more', { pressed: ST.multi, title: 'Each tap adds an item or takes it off (on a computer: Shift + click)' }) + '</div></div>';
@@ -54,7 +59,23 @@
     tb.hidden = false; tb.classList.toggle('xopen', !!ST.more);
     var hb = tb.querySelector('[data-a="hl"]'); if (hb) hb.style.setProperty('--hlc', h1 || (h1 == null ? 'var(--muted)' : 'transparent'));
   }
+  var ALG = [['h', 'Same row', 'Their centres level, as the first selected'], ['v', 'Same column', 'Their centres one above the other, as the first selected'], ['sx', 'Space across', 'Equal spacing, left to right (3 or more)'], ['sy', 'Space down', 'Equal spacing, top to bottom (3 or more)']];
+  function alignable() { return ST.mode === 'edit' ? ST.sel.filter(function (k) { return /^(sym|note|lbl):/.test(k) && (C.partInfo(k).can || {}).move && window.UIstage.boxOf(k); }) : []; }
+  /** (item 62) the selected moved so their centres line up (as the first selected) or are equally spaced; one step */
+  function align(how) {
+    var keys = alignable(), B = keys.map(function (k) { return { k: k, b: window.UIstage.boxOf(k) }; }), need = how === 'sx' || how === 'sy' ? 3 : 2;
+    if (B.length < need) { window.UI.toast('Select ' + need + ' or more to ' + (need === 3 ? 'space them equally' : 'align them'), 'bad'); return; }
+    var cx = function (x) { return (x.b[0] + x.b[2]) / 2; }, cy = function (x) { return (x.b[1] + x.b[3]) / 2; }, d = {};
+    if (how === 'h') B.forEach(function (x) { d[x.k] = [0, cy(B[0]) - cy(x)]; });
+    if (how === 'v') B.forEach(function (x) { d[x.k] = [cx(B[0]) - cx(x), 0]; });
+    if (how === 'sx' || how === 'sy') { var f = how === 'sx' ? cx : cy, S2 = B.slice().sort(function (p, q) { return f(p) - f(q); }), a = f(S2[0]), z = f(S2[S2.length - 1]);
+      S2.forEach(function (x, i) { var t = a + (z - a) * i / (S2.length - 1) - f(x); d[x.k] = how === 'sx' ? [t, 0] : [0, t]; }); }
+    var w = ALG.filter(function (x) { return x[0] === how; })[0][1].toLowerCase();
+    C.change(keys.length + ' aligned: ' + w, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var t = d[k]; if (!t || Math.abs(t[0]) + Math.abs(t[1]) < 0.01) return;
+      var u = window.UIstage.unitOf(k), o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w });
+  }
   function palHtml() {
+    if (ST.pal === 'align') return '<div class="pal alg" role="group" aria-label="Align">' + ALG.map(function (x) { return '<button type="button" data-a="alg" data-v="' + x[0] + '" title="' + esc(x[2]) + '">' + esc(x[1]) + '</button>'; }).join('') + '<small>Lines up the centres; while you drag, guides snap to the other elements (hold Alt: no snapping).</small></div>';
     if (ST.pal === 'col') return '<div class="pal" role="group" aria-label="Colour">' + C.COLS.map(function (c) { return '<button type="button" data-a="colpick" data-v="' + c[0] + '" title="' + esc(c[1]) + '" aria-label="' + esc(c[1]) + '"' + (c[0] ? ' style="background:' + c[2] + '"' : ' class="asplan"') + '></button>'; }).join('') + '<small>As the plan: its own colour (red new, blue existing).</small></div>';
     if (ST.pal === 'hl') return '<div class="pal" role="group" aria-label="Highlight"><button type="button" class="off" data-a="hlpick" data-v="0" title="Off" aria-label="Highlight off"></button>' + C.HLS.map(function (h) { return '<button type="button" data-a="hlpick" data-v="' + h[0] + '" title="' + esc(h[1]) + '" aria-label="Highlight ' + esc(h[1].toLowerCase()) + '" style="background:' + h[0] + '"></button>'; }).join('') + '<small>A fill behind it, over what is under it. Its words keep their own colour (Colour).</small></div>';
     return '';
@@ -70,7 +91,9 @@
     if (a === 'rmcab') { window.UIenc.removeCab(v); return; }
     if (a === 'del') { window.UIenc.delItems(ST.sel.slice()); return; }
     if (a === 'more') { ST.more = !ST.more; ST.pal = ''; renderTb(); return; }
-    if (a === 'col' || a === 'hl') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
+    if (a === 'col' || a === 'hl' || a === 'align') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
+    if (a === 'alg') { ST.pal = ''; ST.more = false; align(v); return; }
+    if (a === 'fit') { ST.more = false; C.change('fitted to the sheet', function () { ST.E.sld = Object.assign({}, ST.E.sld); delete ST.E.sld['@pin']; }, { keep: false, say: 'The single line fitted to its sheet again' }); return; }
     if (a === 'multi') { ST.multi = !ST.multi; renderTb(); C.ST.more = false; window.UI.toast(ST.multi ? 'Select more: each tap adds an item or takes it off' : 'One at a time'); return; }
     if (a === 'splice') { var r = C.routeOf(ST.sel[0]); if (r === 'title') openTitle(); else if (r) window.UI.openPanel(r); return; }
     if (a === 'text') { var k0 = ST.sel[0]; if (C.partInfo(k0).kind === 'title') openTitle(); else openText(k0); return; }
@@ -112,7 +135,7 @@
   /* ---------- the chip of what was changed by hand, and its list (the Drawing's) ---------- */
   var GRP = [['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
   function grpOf(e) { return e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
-  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (e && Object.keys(e).length) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
+  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
   function renderChg() {
     var rows = chgRows(), b = $('chgBtn'); if (!rows.length) { b.hidden = true; return; }
     var mv = rows.filter(function (r) { return r.g === 'moved'; }).length; $('chgN').textContent = rows.length; $('chgT').textContent = mv && mv < rows.length ? 'changed by hand · ' + mv + ' moved' : mv ? 'moved by hand' : 'changed by hand'; b.hidden = false;
@@ -127,7 +150,7 @@
     window.UI.overlay(html + '</div>');
   }
   function chgAct(a, v, k) {
-    if (a === 'all') { window.UI.closeOverlay(); window.UIdd.ask('Everything changed by hand on both drawings goes where and as the plan puts it. Undo brings it back.', 'All back to automatic', function () { C.change('all back to automatic', function () { ST.E = { sld: {}, det: {} }; }); }, { title: 'All back to automatic?' }); return; }
+    if (a === 'all') { window.UI.closeOverlay(); window.UIdd.ask('Everything changed by hand on both drawings goes where and as the plan puts it. Undo brings it back.', 'All back to automatic', function () { C.change('all back to automatic', function () { ST.E = { sld: {}, det: {} }; }, { keep: false }); }, { title: 'All back to automatic?' }); return; }
     if (a === 'auto') { C.change('back to automatic', function () { delete ST.E[v][k]; }); openChanges(); return; }
     if (a === 'show') { window.UI.closeOverlay(); window.UI.setView(v); window.UI.setMode('edit'); ST.sel = [k]; render(); S().showPart(k); S().flash(k); }
   }
@@ -162,5 +185,5 @@
   }
   function render() { window.UI.render(); }
 
-  window.UItb = { setWords: setWords, linesOf: linesOf, infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
+  window.UItb = { align: align, setWords: setWords, linesOf: linesOf, infoOf: infoOf, renderTb: renderTb, tbAct: tbAct, renderInfo: renderInfo, renderChg: renderChg, openChanges: openChanges, chgAct: chgAct, txtAct: txtAct, ttlSave: ttlSave, openTitle: openTitle, openText: openText, chgRows: chgRows };
 })();

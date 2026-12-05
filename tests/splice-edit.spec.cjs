@@ -342,3 +342,40 @@ test('joined as found (item 59): a fiber in use tapped, then the fiber it is joi
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('no automatic re-layout (item 62): an ODF and a cable added move nothing already there (the sheet kept); smart guides snap a drag; Align (same row, space across); Fit to the sheet; Undo', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const cen = () => S(fr, () => { const O = window.UIcore.out('sld'), r = {}; O.boxes.forEach((e, k) => { if (/^sym:/.test(k)) r[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; }); return r; });
+  const moved = (a, b) => Object.keys(a).filter((k) => b[k] && Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > 0.05);
+  const c0 = await cen(), u0 = await S(fr, () => window.AskPage.state.undo.length);
+  await S(fr, () => { window.UIenc.placeStart('home'); window.UIenc.placeTap(null, [330, 120]); window.UI.closeOverlay(); }); await wait(page, 400);
+  const c1 = await cen(); assert.deepEqual(moved(c0, c1), [], 'an ODF placed: nothing moved');
+  assert.ok(await S(fr, () => window.AskPage.state.E.sld['@pin'].s > 0), 'the sheet kept as it was');
+  await S(fr, () => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:cs1'); window.UIenc.placeTap('sym:cs1'); window.UI.closeOverlay(); }); await wait(page, 500);
+  const c2 = await cen(); assert.deepEqual(moved(c1, c2), [], 'a cable added: nothing moved, the ODF placed stays where it was placed');
+  assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 2, 'a step each');
+  // smart guides: RIVERSIDE dragged near CL-0712's centre line snaps to it (a guide drawn while dragging)
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const scr = (xy) => S(fr, (q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 200);
+  const a = await scr(c2['sym:d7site02']), t = await scr(c2['sym:d7tp12']);
+  await page.mouse.move(fb.x + a.x, fb.y + a.y); await page.mouse.down(); await page.mouse.move(fb.x + a.x + 10, fb.y + a.y - 10, { steps: 3 });
+  await page.mouse.move(fb.x + t.x + 1, fb.y + a.y - 30, { steps: 6 }); await wait(page, 100);
+  assert.ok(await S(fr, () => document.querySelectorAll('#guideL .guide').length >= 1), 'a guide while dragging');
+  await page.mouse.up(); await wait(page, 500);
+  const c3 = await cen(); assert.ok(Math.abs(c3['sym:d7site02'][0] - c3['sym:d7tp12'][0]) < 0.05, 'snapped: one above the other');
+  // Align: same row (as the first selected), then space across (3)
+  await S(fr, () => { window.AskPage.state.sel = ['sym:d7tp12', 'sym:d7site02']; window.UI.render(); window.UItb.align('h'); }); await wait(page, 400);
+  const c4 = await cen(); assert.ok(Math.abs(c4['sym:d7site02'][1] - c4['sym:d7tp12'][1]) < 0.05, 'same row'); assert.ok(Math.abs(c4['sym:d7tp12'][1] - c3['sym:d7tp12'][1]) < 0.05, 'the first stays');
+  await S(fr, () => { window.AskPage.state.sel = ['sym:d7site01', 'sym:d7tp12', 'sym:d7tp20']; window.UI.render(); window.UItb.align('sx'); }); await wait(page, 400);
+  const c5 = await cen(), xs = ['sym:d7site01', 'sym:d7tp12', 'sym:d7tp20'].map((k) => c5[k][0]).sort((p, q) => p - q);
+  assert.ok(Math.abs((xs[1] - xs[0]) - (xs[2] - xs[1])) < 0.05, 'equal spacing');
+  // Fit to the sheet: fitted again (the pin let go), one step; Undo brings it back
+  await S(fr, () => window.UItb.tbAct('fit')); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.E.sld['@pin']), undefined);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.ok(await S(fr, () => !!window.AskPage.state.E.sld['@pin']));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

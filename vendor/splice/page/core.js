@@ -123,24 +123,49 @@
   }
   /** what: its words (Undo: …); fn(res): the change to the answers (res: the app's answers to opt.host, in order); opt: { say, quiet, only,
       host: [op…] the app's writes, made first } */
+  /* (Beta 7.35, item 62, the owner: "if i add a connections cable ... the canvas automatically re allign everything.. disable this and allow user
+     to re arrange") the single line stays where it is: its place on the sheet kept (E.sld['@pin'], the engine's [E36]) and each symbol (and each
+     word moved by hand) put back where it was after a change, unless the change itself moved it. In Edit, or once anything is arranged by hand;
+     opt.keep false (Start again, All back to automatic, Fit to the sheet): as the plan puts it */
+  function arranged() { var E = ST.E.sld || {}; return ST.mode === 'edit' || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
+  function keepStart(opt) {
+    if (opt.keep === false || !(opt.keep || arranged()) || !ST.model) return null;
+    var O = out('sld'); if (!O || O.n > 1 || !O.place) return null;
+    var E0 = ST.E.sld || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || (/^lbl:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+    var K = { c: c, E0: JSON.stringify(E0), was: {}, added: false };
+    Object.keys(c).forEach(function (k) { K.was[k] = JSON.stringify(E0[k] || null); });
+    if (!E0['@pin']) { ST.E.sld = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); K.added = true; }
+    return K;
+  }
+  function keepEnd(K, before) {
+    if (K.added) { var pin = ST.E.sld['@pin']; delete ST.E.sld['@pin']; var same = snap() === before; ST.E.sld['@pin'] = pin; if (same) { delete ST.E.sld['@pin']; return; } }
+    var pass = function (re) {
+      recompute(); var O = out('sld'), E = ST.E.sld = Object.assign({}, ST.E.sld), s = ((E['@pin'] || {}).s) || O.place.s || 1, n = 0;
+      Object.keys(K.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== K.was[k]) return; var e = O.boxes.get(k); if (!e) return;
+        var dx = K.c[k][0] - (e.box[0] + e.box[2]) / 2, dy = K.c[k][1] - (e.box[1] + e.box[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
+        var o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); E[k] = o; K.was[k] = JSON.stringify(o); n++; });
+      return n;
+    };
+    pass(/^sym:/); pass(/^lbl:/);
+  }
   function change(what, fn, opt) {
     opt = opt || {};
     if (blocked()) { window.UI.render(); return false; }
     if (opt.host && opt.host.length) return hostChange(what, fn, opt);
-    var before = snap(), was = legSnapshot();
-    fn([]); var after = snap(); if (after === before) { window.UI.render(); return false; }
+    var before = snap(), was = legSnapshot(), K = keepStart(opt);
+    fn([]); if (K) keepEnd(K, before); var after = snap(); if (after === before) { window.UI.render(); return false; }
     ST.undo.push({ s: before, what: what }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
     ST.dirty = true; recompute(); keep(); window.UI.render(); said(opt, was);
     return true;
   }
   function hostChange(what, fn, opt) {
-    var before = snap(), was = legSnapshot(), ops = opt.host;
+    var before = snap(), was = legSnapshot(), ops = opt.host, K = keepStart(opt);
     ST.busy = true; window.UI.render();
-    var fail = function (m) { ST.busy = false; window.UI.render(); window.UI.toast('Not saved: ' + (m || 'try again'), 'bad'); };
+    var fail = function (m) { if (K && K.added && ST.E.sld) delete ST.E.sld['@pin']; ST.busy = false; window.UI.render(); window.UI.toast('Not saved: ' + (m || 'try again'), 'bad'); };
     hostRun(ops).then(function (r) {
-      if (!r.ok) { ST.busy = false; window.UI.render(); if (!r.cancelled) window.UI.toast(r.msg || 'Not saved. Try again.', 'bad'); return; }
+      if (!r.ok) { if (K && K.added && ST.E.sld) delete ST.E.sld['@pin']; ST.busy = false; window.UI.render(); if (!r.cancelled) window.UI.toast(r.msg || 'Not saved. Try again.', 'bad'); return; }
       return fresh(r.project).then(function () {
-        ST.busy = false; fn(r.res || []);
+        ST.busy = false; fn(r.res || []); if (K) keepEnd(K, before);
         ST.undo.push({ s: before, what: what, run: r.undo, back: ops }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
         ST.dirty = true; recompute(); keep(); window.UI.render(); said(opt, was);
       });

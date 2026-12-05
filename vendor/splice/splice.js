@@ -17,6 +17,8 @@
    each its FDU ID (and label), capacity, active and vacant ports, from point.odfs[i] { fdu, label, ports, active, status } (model.noBypInfo).
    [E35] (Beta 7.35, item 59) joins found at a closure as they are (model.found [{ at, a: { k, f: [] }, b: { k, f: [] } }]): existing, in use,
    no splice of this work; their fibers given to no leg, traced through (ports' far ends, ACTIVE → …), said AS FOUND (model.noFound).
+   [E36] (Beta 7.35, item 62) the single line kept where it is on its sheet: edits.sld['@pin'] { s, px, py } places it as it was (its scale
+   and place), so a cable or an element added moves nothing already there (the page keeps each symbol where it was); none: fitted as before.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -182,11 +184,11 @@
     const newPage = () => { cur = []; pages.push(cur); x = A.x0; yTop = A.y1; rowH = 0; };
     newPage();
     for (const b of blocks.filter(Boolean)) {
-      const s = Math.min(opt.grow || 1, aw / b.w, ah / b.h), w = b.w * s, h = b.h * s;
+      const pin = opt.pin && +opt.pin.s > 0 ? opt.pin : null, s = pin ? +pin.s : Math.min(opt.grow || 1, aw / b.w, ah / b.h), w = b.w * s, h = b.h * s;
       if (x > A.x0 && x + w > A.x1 + 0.01) { x = A.x0; yTop -= rowH + gap; rowH = 0; }
       if (yTop - h < A.y0 - 0.01 && cur.length) newPage();
       /* band: a drawing low enough for the top row of the reference grid goes in the middle of that row, clear of the grid's line */
-      const band = opt.band && h <= 0.8 * ah / opt.band, px = opt.center ? A.x0 + (aw - w) / 2 : x, py = band ? A.y1 - (ah / opt.band - h) / 2 : opt.center ? A.y1 - (ah - h) / 2 : yTop;
+      const band = opt.band && h <= 0.8 * ah / opt.band, px = pin ? +pin.px || 0 : opt.center ? A.x0 + (aw - w) / 2 : x, py = pin ? +pin.py || 0 : band ? A.y1 - (ah / opt.band - h) / 2 : opt.center ? A.y1 - (ah - h) / 2 : yTop;
       b.place = { s, px, py, page: pages.length - 1 }; /* [E3] (demo) where it went: sheet = block * s + (px, py) */
       cur.push(...xf(b.prims, s, px, py)); x += w + gap; rowH = Math.max(rowH, h);
     }
@@ -2838,8 +2840,9 @@
             if (con) list.push({ head, prims: xf(con.prims, 1, AREA.x0, AREA.y1 - 6), vw: 'sld', label: 'Single line: connections' });
             continue;
           }
-          if (!con) list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
-          else { const top = AREA.y0 + 1 + Math.max(leg.h, con.h); list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: top + 7, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45 }), head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top)))); }
+          const pin = ED.sld && ED.sld['@pin']; /* [E36] */
+          if (!con) list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45, pin }), head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
+          else { const top = AREA.y0 + 1 + Math.max(leg.h, con.h); list.push(...sheetsOf(paginate([sb], { area: { x0: AREA.x0, y0: top + 7, x1: AREA.x1, y1: AREA.y1 }, center: true, grow: 1.45, pin }), head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top)))); }
           list.slice(n0).forEach(sh => { sh.vw = 'sld'; });
         }
       } else {
@@ -2906,7 +2909,7 @@
   const follows = (k, id, view) => { if (k === 'lbl:' + id) return true; const a = k.split(':'); if ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) return true; return view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id; };
   const isLink = (q, view) => q.k === 'pl' && (view === 'det' ? /^FIBER/.test(q.lay) : /^FOC_/.test(q.lay));
   function applyEdits(prims, E, mode) {
-    if (!E) return prims; const keys = Object.keys(E).filter(k => E[k] && Object.keys(E[k]).length); if (!keys.length) return prims;
+    if (!E) return prims; const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
     const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', want = k => !!E[k] && (sheet ? !!SHEET_PARTS[k] : !SHEET_PARTS[k]);
     if (!keys.some(want)) return prims;
     const B = partBoxes(prims), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
