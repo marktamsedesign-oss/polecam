@@ -35,6 +35,12 @@
          hidden; each prints the drawing inside its frame on a sheet of its own (clipped to the drawing area; the first sheet too, when there
          are more). model.modelSpace (the page): the frames drawn over the drawing (parts frm:<i>, moved and hidden as the legend is) and no
          sheets for them; plan.mspace[view] { A, frames }. A drawing placed with parts outside every sheet warns.
+   [E42] (item 79, "labels never overlap labels or elements") after the user's edits, a label (a point's words, its tag, a cable's words and
+         length, the fibers at a closure; on the detailed drawing a box's or a cable's words) that meets other words, a symbol or a line is moved,
+         never what it names, to the nearest place where it meets nothing (a cable's words along their cable first), with a thin leader to what
+         it names when it went further than its height; the lower one moves (a length, a cable's words, fibers, a tag, a name), a label the
+         user moved stays. On the single line a cable's words and length lie along the stretch of the cable they sit on. plan.auto[view]: each
+         label's move (the page starts a hand move from there). model.noDeclutter: as before.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1056,6 +1062,61 @@
   function clashes(prims, outline) {
     const items = clashItems(prims, outline).sort((a, b) => a.b[0] - b.b[0]), out = [];
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length && items[j].b[0] < items[i].b[2] + TXGAP; j++) { const c = clashOf(items[i], items[j]); if (c) out.push({ a: c[0], b: c[1] }); }
+    return out;
+  }
+  /* [E42] labels that meet anything moved to the nearest free place (see the header); returns the prims (moved copies, leaders added) */
+  function declutter(prims, E, view, auto) {
+    const det = view === 'det', LBL = det ? /^(lbl|tag|clbl|len):/ : /^(lbl|tag|clbl|len|fib):/, RANK = { len: 0, clbl: 1, fib: 2, tag: 3, lbl: 4 };
+    const fixed = k => { const e = E && E[k]; return !!(e && ((+e.dx || 0) || (+e.dy || 0) || +e.rot || +e.s > 0)); };
+    const movable = q => !!q && q.k === 'tx' && !!q.part && LBL.test(q.part) && !fixed(q.part);
+    const rotP = (q, c, a) => { const r = a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), T = v => [c[0] + (v[0] - c[0]) * cs - (v[1] - c[1]) * sn, c[1] + (v[0] - c[0]) * sn + (v[1] - c[1]) * cs], o = Object.assign({}, q);
+      if (q.pts) o.pts = q.pts.map(T); if (q.c) o.c = T(q.c); if (q.k === 'tx') { o.p = T(q.p); o.rot = (q.rot || 0) + a; } return o; };
+    const near = (P, x) => { let best = null, bd = Infinity; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x[0] - a[0]) * dx + (x[1] - a[1]) * dy) / L)) : 0, q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(q[0] - x[0], q[1] - x[1]); if (d < bd) { bd = d; best = { q, a, b, d }; } } return best; };
+    let out = prims.slice();
+    /* the single line: a cable's words and its length along the stretch they sit by (a stretch of the other way after a move: turned with it) */
+    if (!det) {
+      const cabs = new Map(); out.forEach(q => { if (q.k === 'pl' && q.part && q.part.indexOf('cab:') === 0) { const k = q.part.slice(4); cabs.set('clbl:' + k, q); if (String(q.ow || '').indexOf('c:') === 0) cabs.set('len:' + String(q.ow).slice(2), q); } });
+      const B = partBoxes(out);
+      cabs.forEach((cq, k) => {
+        const e = B.get(k); if (!e || fixed(k)) return; const t = e.idx.map(i => out[i]).filter(q => q.k === 'tx')[0]; if (!t) return;
+        const c = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2], n = near(cq.pts, c); if (!n) return;
+        let a = Math.atan2(n.b[1] - n.a[1], n.b[0] - n.a[0]) * 180 / Math.PI; while (a <= -90) a += 180; while (a > 90) a -= 180;
+        let d = ((a - (t.rot || 0)) % 180 + 180) % 180; if (d > 90) d -= 180; if (Math.abs(d) < 1) return;
+        e.idx.forEach(i => { out[i] = rotP(out[i], c, d); });
+      });
+    }
+    const pairs = clashes(out, det); if (!pairs.length) return out;
+    const want = new Set();
+    pairs.forEach(cl => { const A = movable(cl.a.p) ? cl.a.p.part : null, Bk = movable(cl.b.p) ? cl.b.p.part : null; if (A && A === Bk) return;
+      const k = A && Bk ? (RANK[A.split(':')[0]] <= RANK[Bk.split(':')[0]] ? A : Bk) : (A || Bk); if (k) want.add(k); });
+    if (!want.size) return out;
+    const B0 = partBoxes(out), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    let items = clashItems(out, det);
+    const mvI = (it, d) => Object.assign({}, it, { P: it.P.map(q => [q[0] + d[0], q[1] + d[1]]), C: it.C && it.C.map(q => [q[0] + d[0], q[1] + d[1]]), b: [it.b[0] + d[0], it.b[1] + d[1], it.b[2] + d[0], it.b[3] + d[1]] });
+    [...want].sort((a, b) => RANK[a.split(':')[0]] - RANK[b.split(':')[0]] || (a < b ? -1 : 1)).forEach(k => {
+      const e = B0.get(k); if (!e) return; const mine = new Set(e.idx.map(i => out[i])), own = items.filter(it => mine.has(it.p)); if (!own.length) return;
+      const txs = e.idx.map(i => out[i]).filter(q => q.k === 'tx'), h = Math.min(...txs.map(q => q.h)), st = Math.max(0.3, 0.4 * h), R = 30, bx = e.box, rr = R * st + 2;
+      const others = items.filter(it => !mine.has(it.p) && it.b[2] >= bx[0] - rr && it.b[0] <= bx[2] + rr && it.b[3] >= bx[1] - rr && it.b[1] <= bx[3] + rr);
+      const free = d => own.every(it => { const m = mvI(it, d); return others.every(o => !clashOf(m, o)); });
+      if (free([0, 0])) return;
+      const r0 = ((txs[0] && txs[0].rot) || 0) * Math.PI / 180, u = [Math.cos(r0), Math.sin(r0)], along = /^(clbl|len|fib):/.test(k), cand = [];
+      for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { if (!i && !j) continue; const d = [i * st, j * st], a = d[0] * u[0] + d[1] * u[1], n = -d[0] * u[1] + d[1] * u[0]; cand.push({ d, c: along ? Math.hypot(0.6 * a, n) : Math.hypot(a, n) }); }
+      cand.sort((p, q) => p.c - q.c);
+      const hit = cand.find(x => free(x.d)); if (!hit) return;
+      const d = hit.d, moved = new Map();
+      e.idx.forEach(i => { const q = out[i], o = Object.assign({}, q); if (q.pts) o.pts = q.pts.map(v => [v[0] + d[0], v[1] + d[1]]); if (q.c) o.c = [q.c[0] + d[0], q.c[1] + d[1]]; if (q.p) o.p = [q.p[0] + d[0], q.p[1] + d[1]]; moved.set(q, o); out[i] = o; });
+      items = items.filter(it => !mine.has(it.p)).concat(own.map(it => Object.assign(mvI(it, d), { p: moved.get(it.p) || it.p })));
+      if (auto) auto[k] = [+d[0].toFixed(3), +d[1].toFixed(3)];
+      /* a leader to what it names, when it went further than its height */
+      if (Math.hypot(d[0], d[1]) <= 1.2 * h) return;
+      const nb = [bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]], c = mid(nb), a = k.split(':');
+      let tgt = null;
+      if (a[0] === 'clbl' || a[0] === 'len') { const cq = out.filter(q => q.k === 'pl' && q.part && q.part.indexOf('cab:') === 0 && (a[0] === 'clbl' ? q.part === 'cab:' + a.slice(1).join(':') : String(q.ow || '') === 'c:' + a[1]))[0]; const n = cq && near(cq.pts, c); tgt = n && n.q; }
+      else { const sb = B0.get('sym:' + (a[0] === 'fib' ? a[2] : a[1])); if (sb) tgt = [Math.max(sb.box[0], Math.min(sb.box[2], c[0])), Math.max(sb.box[1], Math.min(sb.box[3], c[1]))]; }
+      if (!tgt) return;
+      const s0 = [Math.max(nb[0], Math.min(nb[2], tgt[0])), Math.max(nb[1], Math.min(nb[3], tgt[1]))]; if (Math.hypot(tgt[0] - s0[0], tgt[1] - s0[1]) < 0.8 * h) return;
+      out.push({ k: 'pl', pts: [s0, tgt], close: false, lay: 'TEXT', col: null, lw: 0.13, ldr: k });
+    });
     return out;
   }
   /* words put where they meet nothing drawn yet: put(cands, set) draws each candidate (a function of a scratch Gfx that has set's ref, ow, u)
@@ -2890,8 +2951,9 @@
     const plan = kind === 'access' ? accessPlan(model) : bbPlan(model);
     /* [E2] (demo) the Drawing's edits (model.edits: { sld: { part: edit }, det: { part: edit } }) on each drawing before it is placed */
     const ED = model.edits || {}, placed = {};
-    const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); placed.sld = b; return b; };
-    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, ED.det, 'det'); placed.det = b; return b; };
+    plan.auto = { sld: {}, det: {} }; /* [E42] */
+    const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); if (!model.noDeclutter) b.prims = declutter(b.prims, ED.sld, 'sld', plan.auto.sld); placed.sld = b; return b; };
+    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, ED.det, 'det'); if (!model.noDeclutter) b.prims = declutter(b.prims, ED.det, 'det', plan.auto.det); placed.det = b; return b; };
     const tagged = (o, part) => { if (o && o.prims) o.prims.forEach(q => { q.part = part; }); return o; };
     /* [E41] model space: the sheets laid over the drawing (draw: its prims on the first sheet, A: that sheet's drawing area) */
     plan.mspace = {};

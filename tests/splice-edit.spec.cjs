@@ -11,6 +11,7 @@
      both FDUs with their active ports (tap a port), the patch cords take the vacant ones; Undo; view only changes nothing.
    - No automatic re-layout (item 62): see its test's name.
    - Model space (item 78): see its test's name.
+   - Labels never overlap (item 79): see its test's name.
    - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
      bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
      the list of changes says it; view only changes nothing.
@@ -866,6 +867,31 @@ test('model space (item 78): the detailed drawing never laid out again either (a
   assert.equal(await S(fr, () => window.AskPage.state.E.det['@sheets']), 1);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.ok(await S(fr, () => !!window.AskPage.state.E.det['@pin']));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('labels never overlap (item 79): a closure moved beside a vertical existing cable (the words over its "EXISTING 72 FOC"): every label that met words, a symbol or a line moved (never the symbol) to the nearest free place, a leader where it went further; a cable\'s words along their cable; a hand move starts where the label is drawn', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 500);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); const s = window.UIcore.out('sld').place.s; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.sld = Object.assign({}, ST.E.sld, { 'sym:d7tn20': { dx: (196 - 280.5) / s, dy: (182 - 202.5) / s } }); }); }); await wait(page, 500);
+  const look = (ex) => S(fr, (e) => { const r = window.Splice.build(Object.assign({}, window.AskPage.state.model, { modelSpace: true }, e), ['sld']), P = r.sheets[0].prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part));
+    const cl = window.Splice.clashes(P, false).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part), syms = {};
+    P.filter((q) => /^sym:/.test(q.part)).forEach((q) => { syms[q.part] = (syms[q.part] || '') + JSON.stringify(q.pts || q.c || q.p); });
+    const v = P.filter((q) => q.k === 'tx' && q.s === 'EXISTING 72 FOC' && q.part === 'clbl:d7f1~d7site02~d7tp20')[0];
+    return { cl, syms, vrot: v ? Math.abs(v.rot) : null, leaders: r.sheets[0].prims.filter((q) => q.ldr).length }; }, ex || {});
+  const was = await look({ noDeclutter: true }), now = await look();
+  assert.ok(was.cl.some((c) => /lbl:d7tn20/.test(c) && /clbl:d7f1~d7tp12~d7tp20|cab:d7f1~d7site02~d7tp20/.test(c)), 'as reported: the closure\'s words over the existing cable and its words');
+  assert.deepEqual(now.cl, [], 'nothing meets now');
+  assert.deepEqual(now.syms, was.syms, 'no symbol moved');
+  assert.equal(now.vrot, 90, 'the vertical cable\'s words along it');
+  assert.ok(now.leaders >= 1, 'a leader where a label went further than its height');
+  // a hand move of a label the drawing moved: from where it is drawn (no jump)
+  const auto = await S(fr, () => window.UIcore.out('sld').auto['lbl:d7tn20']); assert.ok(auto, 'the closure\'s words moved clear');
+  const b0 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20'));
+  await S(fr, () => { window.AskPage.state.sel = ['lbl:d7tn20']; window.UI.render(); window.UIstage.nudge(1, 0); }); await wait(page, 400);
+  const b1 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20'));
+  assert.ok(Math.abs(b1[0] - b0[0] - 1) < 0.3 && Math.abs(b1[1] - b0[1]) < 0.3, 'nudged 1 mm from where it was drawn');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

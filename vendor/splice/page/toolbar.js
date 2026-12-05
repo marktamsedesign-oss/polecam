@@ -78,7 +78,7 @@
       S2.forEach(function (x, i) { var t = a + (z - a) * i / (S2.length - 1) - f(x); d[x.k] = how === 'sx' ? [t, 0] : [0, t]; }); }
     var w = ALG.filter(function (x) { return x[0] === how; })[0][1].toLowerCase();
     C.change(keys.length + ' aligned: ' + w, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var t = d[k]; if (!t || Math.abs(t[0]) + Math.abs(t[1]) < 0.01) return;
-      var u = window.UIstage.unitOf(k), o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w });
+      var u = window.UIstage.unitOf(k), o = window.UIstage.from(k, Object.assign({}, E[k])); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w });
   }
   /** (item 63) the one cable line selected on the single line: its two ends (the boxes it ends on), the side each is set to, and the side
       Auto took ('' while the plan's line is as drawn) */

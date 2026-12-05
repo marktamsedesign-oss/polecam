@@ -198,6 +198,8 @@
   }
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
+  /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
+  var autoFrom = function (key, o) { if (!o.dx && !o.dy) { var a = (C.out().auto || {})[key]; if (a) { o.dx = a[0]; o.dy = a[1]; } } return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
   /* ---------- the pointer: tap (select or open), drag (move what is selected, or pan), the handles (size, turn), two fingers (zoom) ---------- */
@@ -259,7 +261,7 @@
     if (a.kind === 'pinch' || a.kind === 'pan') { drawSel(); return; }
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
-    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = Object.assign({}, E[key]); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); return; }
+    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); return; }
     if (a.kind === 'end') { guides([]); if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
     if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
@@ -297,7 +299,7 @@
   function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
   function nudge(dx, dy) {
     var keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); if (!keys.length) return;
-    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = Object.assign({}, E[key]); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true });
+    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true });
   }
   function bind() {
     var st = $('stage');
@@ -308,5 +310,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

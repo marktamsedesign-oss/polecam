@@ -56,7 +56,7 @@
     v = v || ST.view; if (ST.out[v]) return ST.out[v];
     var m = Object.assign({}, ST.model, { modelSpace: true }, v === 'det' ? { grid: false } : {}), r = SP.build(m, [v === 'det' ? 'detailed' : 'sld']); /* (item 78: the sheets laid over it drawn, [E41]) */
     var sh = r.sheets[0], pl = (r.place && r.place[v]) || { s: 1, px: 0, py: 0 }, prims = sh.prims.filter(function (p) { return p.lay !== 'GRID'; });
-    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null };
+    ST.out[v] = { sheet: sh, prims: prims, place: pl, boxes: SP.partBoxes(prims), n: r.sheets.length, follow: (r.plan && r.plan.rowsFollow) || [], ms: (r.plan && r.plan.mspace && r.plan.mspace[v]) || null, auto: (r.plan && r.plan.auto && r.plan.auto[v]) || {} };
     return ST.out[v];
   }
   /* the A3 sheets as they print: the single line diagram, then the detailed drawing (a key map and grid sheets when it is large); the FTP
