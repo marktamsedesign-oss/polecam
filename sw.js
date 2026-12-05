@@ -19,7 +19,7 @@ const SHELL = [
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
   'vendor/splice/pipe.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
-  'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
+  'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
   // offline Pole ID reader (about 7 MB)
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];

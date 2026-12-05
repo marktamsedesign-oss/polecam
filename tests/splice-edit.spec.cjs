@@ -753,3 +753,52 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('terminations at an ODF (item 74): the cables\' fibers on its pigtails as the app sets them (live ports terminated), Straight, a fiber moved to another pigtail, reserve and broken ports, a fiber taken off (unterminated), on the detailed drawing and the FTP; Halves with two cables; back to the app\'s; Undo', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-20' }); }); }); await wait(page, 300);
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
+  const tm = (a, v) => S(fr, ([a2, v2]) => { const el = document.querySelector(`[data-tm="${a2}"]${v2 != null ? `[data-v="${v2}"]` : ''}`); if (!el) return false; el.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; }, [a, v]);
+  const rows = () => S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="pig"] .fn')].map((t) => t.textContent));
+  const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
+  const r0 = await rows();
+  assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
+  assert.match(await S(fr, () => document.querySelector('#pbody .tmmode').parentElement.textContent), /As the app sets them.*72 pigtails · 72 terminated/);
+  const u0 = await S(fr, () => window.AskPage.state.undo.length);
+  assert.ok(await tm('straight')); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => { const t = window.AskPage.state.A.term.d7site01; return [t.mode, t.map.length]; }), ['straight', 72]);
+  /* F5 moved to P30 */
+  await tm('fib', 5); await wait(page, 150); await tm('rp', 3); await wait(page, 150); await tm('pig', 30); await wait(page, 300);
+  assert.ok((await T()).map.some((e) => e.k === K && e.f === 5 && e.p === 30), 'F5 on P30');
+  assert.equal(await S(fr, () => { const t = window.AskPage.state.ctx.plan.sites.get('d7site01').term[0]; return t.ports[t.fibers.indexOf(5)]; }), 30, 'the engine terminates it there');
+  assert.equal(await S(fr, () => window.UIterm.portOf('d7site01', 'd7f1~d7site01~d7tp12', 5)), 30);
+  /* P40 reserve, P41 broken */
+  await tm('rp', 4); await wait(page, 150); await tm('pig', 40); await wait(page, 150); await tm('pst', 'reserve'); await wait(page, 300);
+  await tm('pig', 41); await wait(page, 150); await tm('pst', 'broken'); await wait(page, 300);
+  assert.deepEqual((await T()).pst, { 40: 'reserve', 41: 'broken' });
+  assert.deepEqual(await S(fr, () => { const s = window.AskPage.state.ctx.plan.sites.get('d7site01'); return [s.hold, s.broken]; }), [[40], [41]]);
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#tmSvg .tp.reserve, #tmSvg .tp.broken')].map((g) => g.getAttribute('data-v'))), ['40', '41'], 'marked on the panel');
+  /* F5 taken off P30: P30 unterminated */
+  await tm('rp', 3); await wait(page, 150); await tm('pig', 30); await wait(page, 150); await tm('unterm', 30); await wait(page, 300);
+  assert.ok(!(await T()).map.some((e) => e.p === 30));
+  assert.match(await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="pig"] .fn')].map((t) => t.textContent).join('|')), /P30 unterminated/);
+  assert.match(await S(fr, () => window.UIenc.fiberTrace('d7f1~d7site01~d7tp12', 5).say), /PINEWOOD EXCHANGE, unterminated/, 'the trace says it');
+  const det = await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx').map((q) => q.s).join('|'));
+  assert.match(det, /P40 RESERVE/); assert.match(det, /P41 BROKEN/); assert.match(det, /P30 UNTERMINATED/);
+  const ftp = await S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'd7site01').map((r) => r.port + ' ' + r.state));
+  assert.ok(ftp.includes('40 RESERVE') && ftp.includes('41 BROKEN') && ftp.includes('30 UNTERMINATED'), 'on the FTP: ' + ftp);
+  /* Halves: one cable here, refused; a second cable placed, then each on half */
+  await tm('halves'); await wait(page, 200);
+  assert.match(await S(fr, () => document.getElementById('toast').textContent), /Halves needs two cables/);
+  await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('cable added', () => { const c1 = Object.assign({}, ST.A.canvas); c1.runs = (c1.runs || []).concat([{ fid: 'cvx74', n: 74, size: 12, ex: false, path: ['d7site01', 'd7tp12'], len: 0 }]); ST.A.canvas = c1; }); }); await wait(page, 400);
+  await tm('halves'); await wait(page, 300);
+  const hv = await T(); const other = hv.map.filter((e) => e.k !== K);
+  assert.equal(hv.mode, 'halves'); assert.deepEqual([hv.map.filter((e) => e.k === K).length, other.length, other[0].p, other[other.length - 1].p], [36, 12, 37, 48], 'the existing on P1-36, the new 12C on P37-48');
+  await tm('auto'); await wait(page, 300);
+  assert.ok(!(await T()).map, 'back to the app\'s'); assert.deepEqual((await T()).pst, { 40: 'reserve', 41: 'broken' }, 'the ports\' states kept');
+  for (let i = 0; i < 12 && (await S(fr, () => window.AskPage.state.undo.length)) > u0; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 150); }
+  assert.equal(await T(), null, 'Undo: as before');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

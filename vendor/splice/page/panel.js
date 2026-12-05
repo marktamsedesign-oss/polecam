@@ -308,6 +308,8 @@
       h += '</div><div style="display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap"><span><span class="pc live" style="display:inline-block;width:20px;min-height:14px"></span> live now</span><span><span class="pc leg" style="display:inline-block;width:20px;min-height:14px;--lc:#d71920"></span> this work\'s legs</span></div>';
       if (asksLive) h += '<div class="btnrow"><button type="button" class="btn primary wide" data-fdu="done" data-id="' + esc(id) + '">Done</button></div>';
     }
+    /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
+    if (f && window.UIterm) h += window.UIterm.html(id);
     return h;
   }
   function fduAct(a, id, v) {
@@ -437,6 +439,6 @@
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
   window.UIpanel = { setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
-  function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); }
+  function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
 })();

@@ -786,7 +786,13 @@
   function portAt(site, k, f) { var T = window.UIterm && window.UIterm.portOf ? window.UIterm.portOf(site, k, f) : undefined; return T !== undefined ? T : f; }
   function fiberTrace(k, f) {
     var Bx = ctx().B, J = Jn(), byK = JC.netOf(Bx).byK, p = byK.get(k); f = +f; if (!p || !J || !J.C || !(f >= 1 && f <= p.size)) return null;
-    var tr = JC.tracer(Bx, J.C), a = tr(k, f, p.from), b = tr(k, f, p.to), info = ctx().baseInfo || {};
+    var tr = JC.tracer(Bx, J.C), info = ctx().baseInfo || {};
+    /* (item 74) on through a fiber to fiber join in an ODF (its terminations' page) */
+    var run = function (k0, f0, from0) { var t = tr(k0, f0, from0), hops = 0;
+      while (t.ok && hops++ < 6 && window.UIterm) { var at0 = t.end, l0 = t.steps[t.steps.length - 1], o0 = String(at0).indexOf('off:') !== 0 && JC.kindOf(Bx, at0) !== 'dnap' && window.UIterm.ffOf(at0, l0.k, l0.f); if (!o0) break;
+        var t2 = tr(o0.k, +o0.f, at0); t = { ok: t2.ok, end: t2.end, stop: t2.stop, loop: t2.loop, steps: t.steps.concat(t2.steps), joins: t.joins.concat(t2.joins) }; }
+      return t; };
+    var a = run(k, f, p.from), b = run(k, f, p.to);
     var liveOn = function (k2, f2) { var ci = info[k2]; return !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(f2) >= 0; };
     var endOf = function (t) {
       var last = t.steps[t.steps.length - 1], at = t.ok ? t.end : t.stop, kd = JC.kindOf(Bx, at), e = { at: at, k: last.k, f: last.f, kind: t.ok ? (String(at).indexOf('off:') === 0 ? 'end' : kd === 'dnap' ? 'dnap' : 'site') : t.loop ? 'loop' : 'cut' };

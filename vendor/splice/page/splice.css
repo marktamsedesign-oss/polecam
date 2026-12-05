@@ -570,3 +570,14 @@ body.busy .stage,body.busy .panel{cursor:progress}
 @keyframes spltrc{to{stroke-dashoffset:-12}}
 @media (prefers-reduced-motion:reduce){#splSvg .pthru.trc,#splSvg .jfound.trc .join{animation:none;stroke-dasharray:none}}
 #selL .trend{fill:#1f5fd6;fill-opacity:.08;stroke:#1f5fd6;stroke-width:2.4px;stroke-dasharray:6 3;vector-effect:non-scaling-stroke}
+/* (stage 29, item 74) an ODF's or dummy NAP's terminations: fibers on the left, pigtails on the right, the states of the ports */
+#tmSvg{display:block;touch-action:none}#tmSvg .tmd{cursor:pointer}
+#tmSvg .tml{fill:none;stroke-width:2}#tmSvg .tml.on{stroke-width:3.4}#tmSvg .tml.ff{stroke-dasharray:6 3}#tmSvg .tml.stub{stroke-dasharray:3 2}#tmSvg .tmx{font:600 9px var(--mono);fill:var(--muted)}
+#tmSvg .tpk{fill:#ffd43b;fill-opacity:.6;stroke:#e8a400;stroke-width:1.5}
+#tmSvg .pq{fill:var(--surface);stroke:#495057;stroke-width:1.2}#tmSvg .px{stroke:#fff;stroke-width:1.6}
+#tmSvg .tp.live .pq{fill:#adb5bd}#tmSvg .tp.work .pq{fill:#d71920;stroke:#8f1016}#tmSvg .tp.reserve .pq{fill:#f59f00;stroke:#a86400}#tmSvg .tp.broken .pq{fill:#212529;stroke:#000}#tmSvg .tp.unterm .pq{fill:none;stroke-dasharray:2 1.5;stroke:var(--muted)}
+#tmSvg .tp.unterm .fn,#tmSvg .tp.broken .fn{fill:var(--muted)}#tmSvg .tp.work .fn{fill:#d71920}
+.tmkey .tq{display:inline-block;width:11px;height:11px;border-radius:2px;border:1.2px solid #495057;background:var(--surface)}.tmkey .tq.live{background:#adb5bd}.tmkey .tq.work{background:#d71920}.tmkey .tq.reserve{background:#f59f00}.tmkey .tq.broken{background:#212529}.tmkey .tq.unterm{border-style:dashed;background:none}
+.chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}.tmpgs{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.tmpgs .tmpg{flex-wrap:wrap}
+:root[data-theme="dark"] #tmSvg .tp.work .fn{fill:#ff8787}
+.tmpgs .tmpg{gap:4px;margin:4px 0}.tmpgs .tmpg .chip{padding:3px 8px;min-height:0;font-size:calc(11.5px * var(--fs))}.tmpgs>div{flex:1 1 45%}.tmpgs>div.r .tmpg{justify-content:flex-end}

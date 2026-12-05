@@ -165,13 +165,14 @@
     if (pb && pb.id === 'addBtn' && (!pop || pop.btn !== pb)) { if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is added here.', 'bad'); return; } if (ST.mode !== 'edit') setMode('edit'); }
     if (pb) { openPop(pb); return; }
     var fb = e.target.closest && e.target.closest('[data-fold]'); if (fb) { foldAt(fb.getAttribute('data-fold')); return; }
-    var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-ov], .wf'); var o = $('ovl');
+    var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-tm], [data-ov], .wf'); var o = $('ovl');
     if (el && pop && el.closest('.poptx') && !el.closest('[data-keep]')) setTimeout(closePop, 0);
     if (e.target === o) { if (Date.now() - ovlAt > 450) closeOverlay(); return; }
     if (!el) return;
     var g = function (n) { return el.getAttribute(n); };
     if (g('data-ov') === 'close') { closeOverlay(); return; }
     if (g('data-pho')) { window.UIph.act(g('data-pho'), g('data-v')); return; } /* (stage 28, item 68) photos */
+    if (g('data-tm')) { window.UIterm.act(g('data-tm'), g('data-v')); return; } /* (stage 29, item 74) an ODF's terminations */
     if (g('data-chg')) { T().chgAct(g('data-chg'), g('data-v'), g('data-k')); return; }
     if (g('data-txt')) { T().txtAct(g('data-txt'), g('data-k')); return; }
     if (g('data-ttl')) { T().ttlSave(); return; }

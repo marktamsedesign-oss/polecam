@@ -26,6 +26,10 @@
    figure: its spans as the plan writes them, with their allowance, and its loops); a new cable with none: LENGTH TBF; under it the OTDR
    distance of the connections it carries when a reading was given (OTDR 1,032 m).
    [E39] (item 75) on the detailed drawing the number of a fiber of this build that passes an existing closure uncut is red (SITE_NEW).
+   [E40] (item 74) an ODF's or dummy NAP's terminations as the user set them (point.termMap [{ key: its cable end, f, port }]): its cables'
+         fibers on those pigtails only (a cable not in it: none at a new one; at an existing one this work's new cables take the vacant ports
+         left); point.hold / point.broken: reserve and broken ports, never given to this work, printed RESERVE / BROKEN; with a termMap the
+         pigtails no fiber reaches print UNTERMINATED (the ODF's box, the FTP).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -56,6 +60,7 @@
   function fmtRanges(arr, pre) { pre = pre || ''; return runs(arr).map(([a, b]) => pre + (a === b ? a : a + '-' + b)).join(', '); }
   const seq = (a, n) => Array.from({ length: Math.max(0, n) }, (_, i) => a + i);
   const pad = (n, w) => String(n).padStart(w, '0');
+  const holdOf = p => [].concat(p.hold || [], p.broken || []).map(Number).filter(q => q >= 1); /* [E40] the ports kept from this work */
   const lenTxt = m => { m = +m; if (!(m > 0)) return ''; return String(Math.round(m)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'm'; }; /* [E38] whole metres, as the PMI writes them (1,045m) */
   /* [E38] an OTDR reading as a distance in whole metres ('1.032 km', '1032 m', '1.25' km by default): 'OTDR 1,032 m', '' when none */
   const otdrTxt = v => { if (!v || typeof v !== 'string') return ''; const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(km|m)?/i.exec(v); if (!m) return ''; const x = +m[1] * (/^m$/i.test(m[2] || 'km') ? 1 : 1000); return x > 0 ? 'OTDR ' + lenTxt(x).replace(/m$/, ' m') : ''; };
@@ -418,12 +423,16 @@
       if (!isEnd(p.id)) return;
       const ex = p.status === 'existing', cap = capOf(p), M = U.get(p.id) || new Map(), t0 = ex ? 1 : Math.max(1, Math.round(+p.termFrom) || 1);
       const first = c => (M.get(c) || { first: Infinity }).first, T = [];
-      const tbc = ex && isTbc(p.active), live = new Set(ex && !tbc ? parseRanges(p.active) : []);
+      const tbc = ex && isTbc(p.active), live = new Set((ex && !tbc ? parseRanges(p.active) : []).concat(holdOf(p)));
+      /* [E40] the user's terminations: by cable end, in port order */
+      const TM = Array.isArray(p.termMap) && p.termMap.length ? p.termMap : null, tmOf = c => !TM ? null : TM.filter(x => x.key === c.key && +x.f >= 1 && +x.f <= c.size && +x.port >= 1 && +x.port <= cap).sort((a, b) => a.port - b.port);
+      const taken = new Set(); if (TM) TM.forEach(x => { if (+x.port >= 1 && +x.port <= cap) taken.add(+x.port); });
       if (ex) {
         const inc = adj.get(p.id).map(e => e.c), old = inc.filter(c => c.status === 'existing').sort((x, y) => x.k - y.k);
         const nu = inc.filter(c => c.status !== 'existing').sort((x, y) => (first(x) - first(y)) || x.k - y.k);
         let port = 1;
-        old.forEach((c, i) => { const part = Math.floor(cap / old.length) + (i < cap % old.length ? 1 : 0), n = Math.max(0, Math.min(c.size, part, cap - port + 1)); T.push({ c, ports: seq(port, n), fibers: seq(1, n) }); port += n; });
+        if (TM) { old.forEach(c => { const L = tmOf(c); T.push({ c, ports: L.map(x => +x.port), fibers: L.map(x => +x.f) }); }); port = 1; }
+        else old.forEach((c, i) => { const part = Math.floor(cap / old.length) + (i < cap % old.length ? 1 : 0), n = Math.max(0, Math.min(c.size, part, cap - port + 1)); T.push({ c, ports: seq(port, n), fibers: seq(1, n) }); port += n; });
         nu.forEach((c, ni) => {
           const u = M.get(c) || { n: 0, ns: [] }, plain = Math.min(c.size, u.n), al = packNeed(c, 1, u.ns), got = [];
           /* lined up with the buffers when the FDU has the room (vacant ports past the existing cables' own, for this cable and the new ones after it) */
@@ -433,7 +442,7 @@
             const after = nu.slice(ni + 1).reduce((a, x) => a + Math.min(x.size, (M.get(x) || { n: 0 }).n), 0);
             if (room >= al + after) want = al;
           }
-          for (let q = port; q <= cap && got.length < want; q++) if (!live.has(q)) got.push(q);
+          for (let q = port; q <= cap && got.length < want; q++) if (!live.has(q) && !taken.has(q)) got.push(q);
           if (got.length) port = got[got.length - 1] + 1;
           if (got.length < want) {
             /* the lowest run of vacant ports on the existing cables' windows; the existing fibers there are no longer on the FDU */
@@ -446,7 +455,7 @@
             pick.forEach(q => { const t = T.find(x => x.c.status === 'existing' && x.ports.indexOf(q) >= 0), i = t.ports.indexOf(q); t.ports.splice(i, 1); t.fibers.splice(i, 1); got.push(q); });
             if (got.length < want) warn.push(label(p.id) + ': its ODF has only ' + got.length + ' vacant port' + (got.length === 1 ? '' : 's') + ' for ' + cdesc(c) + ', which needs ' + want + '.');
           }
-          got.sort((x, y) => x - y); T.push({ c, ports: got, fibers: seq(1, got.length) });
+          got.sort((x, y) => x - y); got.forEach(q => taken.add(q)); T.push({ c, ports: got, fibers: seq(1, got.length) });
         });
         T.forEach(t => { const on = new Set(t.fibers); for (let f = 1; f <= t.c.size; f++) if (!on.has(f)) t.c.avoid.add(f); });
       } else {
@@ -455,6 +464,8 @@
         const order = p.type === 'dnap' && !M.size && routed.length && !m.noVacRule ? [] : adj.get(p.id).map(e => e.c).filter(c => p.type !== 'dnap' || (M.size ? M.has(c) : !c.onward)).sort((x, y) => (first(x) - first(y)) || x.k - y.k);
         const split = p.split === 'need' || p.split === 'half' ? p.split : rules.split, need = order.length > 1 && split === 'need';
         let port = 1;
+        if (TM) order.length = 0; /* [E40] the user's terminations only */
+        if (TM) adj.get(p.id).forEach(e => { const L = tmOf(e.c); if (!L.length || T.some(t => t.c === e.c)) return; const on = new Set(L.map(x => +x.f)); for (let f = 1; f <= e.c.size; f++) if (!on.has(f)) e.c.avoid.add(f); T.push({ c: e.c, ports: L.map(x => +x.port), fibers: L.map(x => +x.f) }); });
         const halves = need ? null : halfParts(order, cap), plainOf = x => Math.min((M.get(x) || { n: 0 }).n, x.size - t0 + 1);
         order.forEach((c, i) => {
           let want = need ? (M.get(c) || { n: 0 }).n : halves ? halves[i] : Math.floor(cap / order.length) + (i < cap % order.length ? 1 : 0);
@@ -470,6 +481,8 @@
         term.set(p.id, { T, split: order.length > 1 ? split : '' });
       }
       if (ex) term.set(p.id, { T, split: '' });
+      /* [E40] a fiber on a reserve or broken port: not for this work */
+      const HS = new Set(holdOf(p)); if (HS.size) T.forEach(t => t.ports.forEach((q, i) => { if (HS.has(q)) t.c.avoid.add(t.fibers[i]); }));
       /* a window narrower than the cable: the FDU, not the cable, limits what can be used */
       T.forEach(t => { if (t.fibers.length < t.c.size) t.c.win.push({ id: p.id, cap, n: t.fibers.length, fib: t.fibers.slice() }); });
       /* the live ports before the work: their fibers are in use on the existing cable that holds them; not sure yet: noted on its cables */
@@ -680,7 +693,7 @@
       const portsOf = st => es.filter(e => e.st === st).reduce((a, e) => a.concat(e.ports.filter(x => x != null)), []).sort((x, y) => x - y);
       const working = portsOf('tested'), reserved = portsOf('spliced');
       if (p.status === 'existing') {
-        const tbc = isTbc(p.active), before = tbc ? [] : parseRanges(p.active).filter(q => q <= cap), after = new Set(before.concat(working, reserved));
+        const tbc = isTbc(p.active), before = tbc ? [] : parseRanges(p.active).filter(q => q <= cap), after = new Set(before.concat(working, reserved, holdOf(p)));
         sites.set(p.id, { cap, existing: true, tbc, tbf: isTbf(p.active), tbfN: tbfN(p.active), before, active: before, vacant: tbc ? [] : seq(1, cap).filter(q => before.indexOf(q) < 0), spare: seq(1, cap).filter(q => !after.has(q)), term: T, split: '', working, reserved, ends: es, future: [] });
         /* only where this work cuts or ends: a leg ends here, or a leg uses the physical cable that ends here */
         const asks = E.length > 0 || adj.get(p.id).some(e => e.c.status === 'existing' && physOf(e.c).some(x => x.links.length));
@@ -697,6 +710,10 @@
         }
         sites.set(p.id, { cap, existing: false, term: Tn, split: W.split, termPorts: Tn.reduce((a, t) => a.concat(t.ports), []), working, reserved, ends: es, pig, future: futures.filter(x => x.from === p.id || x.to === p.id).map(x => x.name) });
       }
+      /* [E40] reserve and broken ports as the user set them; with terminations set, the pigtails no fiber reaches */
+      { const st = sites.get(p.id); if (st) { const on = new Set(st.term.reduce((a, t) => a.concat(t.ports), [])), n = st.pig != null ? st.pig : cap;
+        st.hold = (p.hold || []).map(Number).filter(q => q >= 1 && q <= n); st.broken = (p.broken || []).map(Number).filter(q => q >= 1 && q <= n);
+        st.unterm = Array.isArray(p.termMap) && p.termMap.length ? seq(1, n).filter(q => !on.has(q) && st.broken.indexOf(q) < 0 && st.hold.indexOf(q) < 0 && (st.before || []).indexOf(q) < 0) : []; } }
     });
     const futEnd = new Set(); futures.forEach(x => { futEnd.add(x.from); futEnd.add(x.to); });
     pts.forEach(p => { if (!adj.get(p.id).length && !futEnd.has(p.id)) warn.push(label(p.id) + ' has no cable yet.'); });
@@ -1452,7 +1469,11 @@
         const d = D.at.get(p.id + '|' + port), r = rd[p.id + '|' + port] || (d && d.port != null && rd[d.id + '|' + d.port]) || {}, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
         R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
       }));
-      if (!s.existing) s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port)) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', far: '', state: 'SPARE', otdr: '', opm: '', date: '' }); }));
+      /* [E40] the reserve and broken ports, the pigtails no fiber reaches */
+      const xst = q => (s.hold || []).indexOf(q) >= 0 ? 'RESERVE' : (s.broken || []).indexOf(q) >= 0 ? 'BROKEN' : '';
+      R.forEach(r => { if (r.at === p.id && xst(r.port)) r.state = xst(r.port) + ' (' + r.state + ')'; });
+      s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port) || (s.existing && !xst(port))) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', far: '', state: xst(port) || 'SPARE', otdr: '', opm: '', date: '' }); }));
+      (s.hold || []).concat(s.broken || [], s.unterm || []).forEach(port => { if (seen.has(port)) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: '', cable: '', far: '', state: xst(port) || 'UNTERMINATED', otdr: '', opm: '', date: '' }); });
     });
     const ord = new Map(P.pts.map((p, i) => [p.id, i])); R.sort((a, b) => ord.get(a.at) - ord.get(b.at) || a.port - b.port);
     return R;
@@ -1518,7 +1539,7 @@
       if (!E.length || P.m.noTerm) return [c, [{ rest: 1, f: R }, { rest: 2, f: R }]];
       /* (a dummy NAP the cable passes: its fibers not terminated there go on uncut in the other piece) */
       const thruAt = id => typ(id) === 'dnap' && P.adj.get(id).some(e => e.c !== c && oneCable(e.c, c));
-      const kindAt = (e, f) => { const i = e.T.t.fibers.indexOf(f); if (i < 0) return { k: thruAt(e.id) ? 'THRU' : 'CUT' }; const port = e.T.t.ports[i], st = e.T.s; return { k: st.existing && st.tbc ? (st.tbf ? 'TBF' : 'TBC') : st.existing && (st.before.indexOf(port) >= 0 || (!P.m.noColours && c.live.indexOf(f) >= 0)) ? 'ACTIVE' : 'SPARE', port }; };
+      const kindAt = (e, f) => { const i = e.T.t.fibers.indexOf(f); if (i < 0) return { k: thruAt(e.id) ? 'THRU' : 'CUT' }; const port = e.T.t.ports[i], st = e.T.s; return { k: (st.hold || []).indexOf(port) >= 0 ? 'RESERVE' : (st.broken || []).indexOf(port) >= 0 ? 'BROKEN' : st.existing && st.tbc ? (st.tbf ? 'TBF' : 'TBC') : st.existing && (st.before.indexOf(port) >= 0 || (!P.m.noColours && c.live.indexOf(f) >= 0)) ? 'ACTIVE' : 'SPARE', port }; };
       /* ([E26] demo 7: fibers that end in different places are lanes of their own, each saying where it goes) */
       const dk = f => P.m.noEndOf || !PD ? '' : E.map(e => { const x = endOf(P, e.id, c, f); return x ? (x.tb ? '?' : x.beyond ? '~' : x.id + (x.hang ? '!' : '')) : ''; }).join(',');
       const gs = []; R.forEach(f => { const ks = E.map(e => kindAt(e, f).k).join('/'), d = dk(f); let g = gs.find(x => x.ks === ks && x.dk === d); if (!g) gs.push(g = { ks, dk: d, f: [] }); g.f.push(f); });
@@ -1563,9 +1584,11 @@
       if (P.m.noTerm) { if (s.existing) return s.tbc ? ['ACTIVE TBC'] : [s.before.length ? 'ACTIVE ' + fmtRanges(s.before) : '', s.spare.length ? 'SPARE ' + fmtRanges(s.spare) : ''].filter(Boolean);
         const sp = s.termPorts.filter(p => s.working.indexOf(p) < 0 && s.reserved.indexOf(p) < 0); return sp.length ? ['SPARE ' + fmtRanges(sp)] : []; }
       /* [E6] (demo 3) the fibers on the box are drawn to their ports; in words only: live ports no cable drawn here holds */
-      if (!s.existing) return [];
       const on = new Set(); s.term.forEach(t => { if (P.adj.get(id).some(e => e.c === t.c)) t.ports.forEach(q => on.add(q)); });
-      const a = s.before.filter(q => !on.has(q)); return a.length ? wrapRow(fmtRanges(a, 'P') + ' ACTIVE (OTHER CABLES)') : [];
+      /* [E40] the reserve and broken ports no drawn fiber holds, and the pigtails no fiber reaches */
+      const xs = [['RESERVE', s.hold], ['BROKEN', s.broken], ['UNTERMINATED', s.unterm]].map(([w, L]) => { const r = (L || []).filter(q => !on.has(q) && (w !== 'UNTERMINATED' || (s.hold || []).indexOf(q) < 0)); return r.length ? fmtRanges(r, 'P') + ' ' + w : ''; }).filter(Boolean);
+      if (!s.existing) return xs;
+      const a = s.before.filter(q => !on.has(q)); return (a.length ? wrapRow(fmtRanges(a, 'P') + ' ACTIVE (OTHER CABLES)') : []).concat(xs);
     };
     /* (demo 5) words too long to leave the box's title a column of its own: two rows, broken before the bracket */
     const wrapRow = t => { const i = t.indexOf(' ('); return i > 0 && textW(t, 0.7) > BW - 7 ? [t.slice(0, i), t.slice(i + 1)] : [t]; };
