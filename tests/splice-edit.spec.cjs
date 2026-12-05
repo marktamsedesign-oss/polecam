@@ -759,7 +759,7 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await ctx.close();
 });
 
-test('terminations at an ODF (item 74): the cables\' fibers on its pigtails as the app sets them (live ports terminated), Straight, a fiber moved to another pigtail, reserve and broken ports, a fiber taken off (unterminated), on the detailed drawing and the FTP; Halves with two cables; back to the app\'s; Undo', async () => {
+test('terminations at an ODF (items 74, 84): the cables\' fibers on its pigtails as the app sets them (live ports terminated), Same numbers applied, a fiber moved to another pigtail, reserve and broken ports, a fiber taken off (unterminated), on the detailed drawing and the FTP; two cables a row each (the first cut to F1-36, the second put on the next free ports, a clash said, Apply); back to the app\'s; Undo', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-20' }); }); }); await wait(page, 300);
@@ -769,10 +769,14 @@ test('terminations at an ODF (item 74): the cables\' fibers on its pigtails as t
   const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
   const r0 = await rows();
   assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
-  assert.match(await S(fr, () => document.querySelector('#pbody .tmmode').parentElement.textContent), /As the app sets them.*72 pigtails · 72 terminated/);
+  assert.match(await S(fr, () => document.querySelector('#pbody .tmset').parentElement.textContent), /As the app sets them.*72 pigtails · 72 terminated/);
   const u0 = await S(fr, () => window.AskPage.state.undo.length);
-  assert.ok(await tm('straight')); await wait(page, 300);
-  assert.deepEqual(await S(fr, () => { const t = window.AskPage.state.A.term.d7site01; return [t.mode, t.map.length]; }), ['straight', 72]);
+  const say = () => S(fr, () => document.getElementById('tmSay').textContent);
+  assert.ok(await tm('same', 0)); await wait(page, 200);
+  assert.equal(await say(), 'Will put 72E-0701 F1-72 on P1-72.');
+  assert.ok(await tm('apply')); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => { const t = window.AskPage.state.A.term.d7site01; return [t.mode, t.map.length]; }), ['set', 72]);
+  assert.equal(await say(), 'As it is now.'); assert.ok(await S(fr, () => !!document.querySelector('#tmSet [data-tm="undo"]')), 'Undo at hand');
   /* F5 moved to P30 */
   await tm('fib', 5); await wait(page, 150); await tm('pg', 3); await wait(page, 150); await tm('pig', 30); await wait(page, 300);
   assert.ok((await T()).map.some((e) => e.k === K && e.f === 5 && e.p === 30), 'F5 on P30');
@@ -793,13 +797,22 @@ test('terminations at an ODF (item 74): the cables\' fibers on its pigtails as t
   assert.match(det, /P40 RESERVE/); assert.match(det, /P41 BROKEN/); assert.match(det, /P30 UNTERMINATED/);
   const ftp = await S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'd7site01').map((r) => r.port + ' ' + r.state));
   assert.ok(ftp.includes('40 RESERVE') && ftp.includes('41 BROKEN') && ftp.includes('30 UNTERMINATED'), 'on the FTP: ' + ftp);
-  /* Halves: one cable here, refused; a second cable placed, then each on half */
-  await tm('halves'); await wait(page, 200);
-  assert.match(await S(fr, () => document.getElementById('toast').textContent), /Halves needs two cables/);
+  /* (item 84) a second cable placed: a row each; the first cut to F1-36, the second put on (the next free ports), a clash said, Apply */
   await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('cable added', () => { const c1 = Object.assign({}, ST.A.canvas); c1.runs = (c1.runs || []).concat([{ fid: 'cvx74', n: 74, size: 12, ex: false, path: ['d7site01', 'd7tp12'], len: 0 }]); ST.A.canvas = c1; }); }); await wait(page, 400);
-  await tm('halves'); await wait(page, 300);
+  assert.equal(await S(fr, () => document.querySelectorAll('#tmSet .tmrow').length), 2, 'a row each');
+  assert.ok(await S(fr, () => !!document.querySelector('#tmSet .tmrow[data-i="1"].off [data-tm="on"]')), 'the new cable: not on the ports yet');
+  await fr.fill('#tmSet .tmrow[data-i="0"] input[data-r="f1"]', '36'); await wait(page, 200);
+  assert.match(await S(fr, () => document.querySelector('#tmSet .tmrow[data-i="0"] .p1').textContent), /to P36/, 'the last port follows');
+  assert.ok(await tm('on', 1)); await wait(page, 300);
+  assert.equal(await say(), 'Will put 72E-0701 F1-36 on P1-36 · 12C new F1-12 on P37-48 · P49-72 without a fiber.');
+  assert.ok(await S(fr, () => document.getElementById('tmBox').classList.contains('pv')), 'shown on the drawing (dashed) before Apply');
+  await fr.fill('#tmSet .tmrow[data-i="1"] input[data-r="p0"]', '30'); await wait(page, 200);
+  assert.match(await say(), /^Not yet: P30-36 taken twice \(72E-0701, 12C new\)/); assert.ok(await S(fr, () => document.getElementById('tmApply').disabled), 'Apply waits');
+  assert.ok(await tm('nextp', 1)); await wait(page, 300);
+  assert.match(await say(), /12C new F1-12 on P37-48/);
+  assert.ok(await tm('apply')); await wait(page, 300);
   const hv = await T(); const other = hv.map.filter((e) => e.k !== K);
-  assert.equal(hv.mode, 'halves'); assert.deepEqual([hv.map.filter((e) => e.k === K).length, other.length, other[0].p, other[other.length - 1].p], [36, 12, 37, 48], 'the existing on P1-36, the new 12C on P37-48');
+  assert.equal(hv.mode, 'set'); assert.deepEqual([hv.map.filter((e) => e.k === K).length, other.length, other[0].p, other[other.length - 1].p], [36, 12, 37, 48], 'the existing on P1-36, the new 12C on P37-48');
   await tm('auto'); await wait(page, 300);
   assert.ok(!(await T()).map, 'back to the app\'s'); assert.deepEqual((await T()).pst, { 40: 'reserve', 41: 'broken' }, 'the ports\' states kept');
   for (let i = 0; i < 12 && (await S(fr, () => window.AskPage.state.undo.length)) > u0; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 150); }
@@ -819,7 +832,7 @@ test('terminations by buffer (item 81): no range chips; a heading block per cabl
   const hd = await q('.tmcols .ch');
   assert.equal(hd.length, 3, 'two cables and the FDU: ' + hd.join(' | '));
   assert.match(hd[0], /^1 72E-0701\s*72C existing · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/);
-  assert.match(hd[1], /^2 12C new\s*12C new · → CL-0712$/);
+  assert.match(hd[1], /^2 12C new\s*→ CL-0712$/);
   assert.match(hd[2], /^DMO701_FDU_001\s*PINEWOOD EXCHANGE · 72 pigtails$/);
   const K2 = await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="tube"]')].map((e) => e.getAttribute('data-k')).filter((k, i, a) => a.indexOf(k) === i)[1]);
   assert.deepEqual([(await q('#tmSvg [data-tm="tube"]')).length, (await q('#tmSvg [data-tm="pg"]')).length], [7, 6], '6 + 1 buffers, 6 groups of 12 pigtails');

@@ -63,10 +63,10 @@
     var net = JC.netOf(ctx().B), p = pcOf(k), cur = id, q = p, path = [], seen = {}; if (!p) return { tag: '', txt: '', what: '' }; seen[k] = 1;
     for (var g = 0; g < 400 && q; g++) { var nx = q.from === cur ? q.to : q.from; path.push(nx); cur = nx; q = p.fid ? (net.at.get(cur) || []).filter(function (o) { return !seen[o.key] && o.fid === p.fid; })[0] : null; if (q) seen[q.key] = 1; }
     var N = path.map(nm), via = N.slice(0, -1), Lc = x ? leftOf(id, x) : [], i = Lc.map(function (o) { return o.key; }).indexOf(k);
-    return { tag: Lc.length > 1 && i >= 0 ? String(i + 1) : '', txt: '→ ' + N[N.length - 1] + (via.length ? ' (via ' + (via.length > 3 ? via.slice(0, 3).join(', ') + ' +' + (via.length - 3) : via.join(', ')) + ')' : ''), what: p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') };
+    return { tag: Lc.length > 1 && i >= 0 ? String(i + 1) : '', txt: '→ ' + N[N.length - 1] + (via.length ? ' (via ' + (via.length > 3 ? via.slice(0, 3).join(', ') + ' +' + (via.length - 3) : via.join(', ')) + ')' : ''), what: cabW(k) === p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') ? '' : p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') };
   }
-  function svg(id, x) {
-    var n = nPig(id), M = curMap(id), R = x.rk ? pcOf(x.rk) : null, Lc = leftOf(id, x); if (!Lc.length) return '';
+  function svg(id, x, Mo) {
+    var n = nPig(id), M = Mo || curMap(id), R = x.rk ? pcOf(x.rk) : null, Lc = leftOf(id, x); if (!Lc.length) return '';
     var lx = G.col - 10, rx = G.W - G.col + 10, mx = (lx + rx) / 2, y = G.top, lp = {}, lo = {}, rows = [], o = [];
     Lc.forEach(function (p, ci) {
       var k = p.key, op = opOf(x, k, !ci), pos = lp[k] = {}, vis = lo[k] = {};
@@ -133,14 +133,73 @@
     });
     return o.join('') + '</svg>';
   }
+  /* ---------- (stage 30, item 84) the cables on the ports, a row each ---------- */
+  /* The owner: "ODF 2 leg cable is confusing to set up especially the straight and halves button... can you make it intuitive and user friendly
+     even for new hire?" Each cable here on a row of its own: its fibers F_ to F_ on the ports from P_ (to P_ worked out); Same numbers (F1 on
+     P1 …) or Next free ports (the first ports no other row takes) with a tap; Take it off / Put it on the ports. What will happen said in one
+     line and shown on the drawing below (dashed) before Apply; Apply is one step (Undo). Straight and Halves are these rows' quick choices now. */
+  var seqTo = function (a, b) { var o = []; for (var i = a; i <= b; i++) o.push(i); return o; };
+  function rowsNow(id) {
+    var M = curMap(id);
+    return endsAt(id).map(function (p) { var L = M.filter(function (e) { return e.k === p.key; }).sort(function (a, b) { return a.f - b.f; });
+      if (!L.length) return { k: p.key, off: true, f0: 1, f1: p.size, p0: 0 };
+      var f0 = L[0].f, f1 = L[L.length - 1].f, p0 = L[0].p;
+      return { k: p.key, f0: f0, f1: f1, p0: p0, mixed: L.length !== f1 - f0 + 1 || L.some(function (e) { return e.p !== p0 + e.f - f0; }) }; });
+  }
+  /* the first port from which len ports are free of the other rows; and how many free ports run on from p */
+  function freeFor(rows, i, n, len) { var tk = {}; rows.forEach(function (o, j) { if (j !== i && !o.off) for (var q = o.p0; q <= o.p0 + o.f1 - o.f0; q++) tk[q] = 1; });
+    var run = function (p) { var c = 0; while (p + c <= n && !tk[p + c]) c++; return c; };
+    for (var p = 1; p <= n; p++) if (!tk[p] && run(p) >= len) return { p: p, run: run(p) };
+    for (p = 1; p <= n; p++) if (!tk[p]) return { p: p, run: run(p) }; return { p: n + 1, run: 0 }; }
+  function rowsOf(id, x) {
+    var E = endsAt(id); if (!x.draft || !x.rows || x.rows.length !== E.length || x.rows.some(function (r, i) { return r.k !== E[i].key; })) { x.rows = rowsNow(id); x.draft = false; }
+    var n = nPig(id); x.rows.forEach(function (r, i) { if (r.off && !r.p0) r.p0 = freeFor(x.rows, i, n, r.f1 - r.f0 + 1).p; }); return x.rows;
+  }
+  /* what the rows do: the terminations, what is wrong, said in one line; ok: Apply can go */
+  function plan(id, rows) {
+    var n = nPig(id), map = [], bad = [], words = [], on = {}, dup = {}, pr = [];
+    rows.forEach(function (r) { if (r.off) return; var p = pcOf(r.k) || { size: 0 }, w = cabW(r.k), p1 = r.p0 + r.f1 - r.f0;
+      if (!(r.f0 >= 1 && r.f1 >= r.f0 && r.f1 <= p.size)) { bad.push(w + ': its fibers are F1 to F' + p.size); return; }
+      if (!(r.p0 >= 1) || p1 > n) { bad.push(w + ': P' + r.p0 + '-' + p1 + ' is past the ' + n + ' ports'); return; }
+      for (var f = r.f0; f <= r.f1; f++) { var q = r.p0 + f - r.f0; if (on[q]) { dup[q] = 1; if (pr.indexOf(on[q]) < 0) pr.push(on[q]); if (pr.indexOf(w) < 0) pr.push(w); } on[q] = w; map.push({ k: r.k, f: f, p: q }); }
+      words.push(w + ' F' + r.f0 + (r.f1 > r.f0 ? '-' + r.f1 : '') + ' on P' + r.p0 + (p1 > r.p0 ? '-' + p1 : '')); });
+    var dl = Object.keys(dup).map(Number); if (dl.length) bad.push(fr(dl, 'P') + ' taken twice (' + pr.join(', ') + '): change one row, or Next free ports');
+    var empty = seqTo(1, n).filter(function (q) { return !on[q]; });
+    var key = function (L) { return L.map(function (e) { return e.k + '|' + e.f + '|' + e.p; }).sort().join(','); }, same = key(map) === key(curMap(id)) && Array.isArray(T0(id).map);
+    var say = bad.length ? 'Not yet: ' + bad.join(' · ') : same ? 'As it is now.' : (words.length ? 'Will put ' + words.join(' · ') : 'Will take every fiber off the ports') + (empty.length && words.length ? ' · ' + fr(empty, 'P') + ' without a fiber' : '') + '.';
+    return { map: map, bad: bad, ok: !bad.length && !same, say: say };
+  }
+  function setHtml(id, x, mode) {
+    var rows = rowsOf(id, x), P = plan(id, rows), multi = rows.length > 1, last = ST.undo && ST.undo[ST.undo.length - 1], mine = last && last.what === 'ports at ' + nm(id);
+    var inp = function (r, w, v, mx, lab) { return '<input type="number" inputmode="numeric" min="1" max="' + mx + '" step="1" data-r="' + w + '" value="' + v + '" aria-label="' + esc(lab) + '">'; };
+    var h = '<div class="tmset" id="tmSet"><div class="tmsh">Put ' + (multi ? 'each cable' : 'the cable') + ' on the ports</div>';
+    rows.forEach(function (r, i) { var p = pcOf(r.k) || { size: 0, status: '' }, Ld = leadOf(id, r.k, x), p1 = r.p0 + r.f1 - r.f0, w = cabW(r.k);
+      h += '<div class="tmrow' + (r.off ? ' off' : '') + '" data-i="' + i + '" style="--cc:' + (p.status === 'existing' ? EXB : NWR) + '"><div class="tmrh">' + (multi ? '<i class="tg">' + (i + 1) + '</i>' : '') + '<b>' + esc(w) + '</b><small>' + esc([Ld.what, Ld.txt].filter(Boolean).join(' · ')) + '</small></div>';
+      if (r.off) h += '<div class="tmrf"><small>Not on the ports.</small><button type="button" class="chip sm" data-tm="on" data-v="' + i + '">Put it on the ports</button></div>';
+      else h += '<div class="tmrf"><span class="w">Fibers</span>F' + inp(r, 'f0', r.f0, p.size, w + ': first fiber') + '<span class="w">to</span>F' + inp(r, 'f1', r.f1, p.size, w + ': last fiber') + '<span class="ar">→</span><span class="w">ports</span>P' + inp(r, 'p0', r.p0, nPig(id), w + ': first port') + '<span class="p1">to P' + p1 + '</span></div>' +
+        '<div class="chips"><button type="button" class="chip sm" data-tm="same" data-v="' + i + '" title="Each fiber on the port of its own number: F1 on P1, F2 on P2 …">Same numbers</button><button type="button" class="chip sm" data-tm="nextp" data-v="' + i + '" title="On the first ports no other cable takes">Next free ports</button><button type="button" class="chip sm" data-tm="off" data-v="' + i + '" title="None of its fibers on the ports">Take it off</button></div>' +
+        (r.mixed && !x.draft ? '<small class="tmmix">Set fiber by fiber now (the drawing below); Apply puts them in this order.</small>' : '');
+      h += '</div>'; });
+    h += '<p class="tmsay' + (P.bad.length ? ' bad' : '') + '" id="tmSay" role="status">' + esc(P.say) + '</p>';
+    h += '<div class="btnrow"><button type="button" class="btn" data-tm="apply" id="tmApply"' + (P.ok ? '' : ' disabled') + '>Apply</button><button type="button" class="btn ghost" data-tm="reset" id="tmReset"' + (x.draft ? '' : ' hidden') + '>Cancel</button>' +
+      (mode ? '<button type="button" class="btn ghost" data-tm="auto" title="Back to the app\'s: each cable on its own ports, today\'s live ports on their fibers">As the app sets</button>' : '') + (mine ? '<button type="button" class="btn ghost" data-tm="undo">Undo</button>' : '') + '</div></div>';
+    return h;
+  }
+  /* (a number typed) the line, the last port and the drawing follow at once, nothing applied yet */
+  function live(id, x) {
+    var P = plan(id, rowsOf(id, x)), $ = function (q) { return document.getElementById(q); }, box = $('tmBox');
+    if ($('tmSay')) { $('tmSay').textContent = P.say; $('tmSay').classList.toggle('bad', !!P.bad.length); } if ($('tmApply')) $('tmApply').disabled = !P.ok; if ($('tmReset')) $('tmReset').hidden = false;
+    document.querySelectorAll('#tmSet .tmrow').forEach(function (el) { var r = x.rows[+el.getAttribute('data-i')], t = el.querySelector('.p1'); if (r && t) t.textContent = 'to P' + (r.p0 + r.f1 - r.f0); });
+    if (box) { box.innerHTML = svg(id, x, P.ok ? P.map : null); box.classList.toggle('pv', P.ok); bind(); }
+  }
   function html(id) {
     var E = endsAt(id), n = nPig(id); if (!E.length || !site(id)) return '';
     var x = xOf(id), L = pcOf(x.k), t = T0(id), M = curMap(id), mode = Array.isArray(t.map) ? t.mode || 'free' : '';
     var un = []; for (var q = 1; q <= n; q++) if (stateOf(id, q, M) === 'unterm') un.push(q);
     var key = '<span class="spllg tmkey"><span><i class="tq live"></i>live</span><span><i class="tq work"></i>this work\'s</span><span><i class="tq reserve"></i>reserve</span><span><i class="tq broken"></i>broken</span><span><i class="tq unterm"></i>unterminated (no fiber)</span><span><i class="tq vacant"></i>vacant</span></span>';
-    var h = '<div class="sec">Terminations' + C.info('Each cable\'s fibers terminated (spliced) on the pigtails, whose ends are the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP\'s' : 'ODF\'s') + ' ports. Tap a fiber on the left, then a pigtail on the right (or drag from one to the other). Tap a pigtail to set it reserve or broken, or to take its fiber off. On the right, another cable instead: a fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '.', 'About the terminations') + C.info(key, 'Key: the pigtails', { txt: 'Key', cls: 'key' }) + '</div>';
-    h += '<div class="chips tmmode" role="group" aria-label="Terminate"><button type="button" class="chip" data-tm="straight" aria-pressed="' + (mode === 'straight') + '" title="One cable: F1 to P1, F2 to P2 …">Straight</button><button type="button" class="chip" data-tm="halves" aria-pressed="' + (mode === 'halves') + '" title="Two cables: the first on P1-' + Math.ceil(n / 2) + ', the second on P' + (Math.ceil(n / 2) + 1) + '-' + n + '">Halves</button><button type="button" class="chip" data-tm="free" aria-pressed="' + (mode === 'free') + '" title="Your own: as found on site">Free</button>' + (mode ? '<button type="button" class="chip sm" data-tm="auto" title="Back to the app\'s: each cable on its own ports, today\'s live ports on their fibers">As the app sets</button>' : '') + '</div>';
-    h += '<p class="lead"><small>' + (mode ? (mode === 'straight' ? 'Straight: ' : mode === 'halves' ? 'Halves: ' : 'Free: ') + 'as you set them.' : 'As the app sets them: each cable on its own ports, today\'s live ports on their fibers.') + ' ' + n + ' pigtails · ' + M.length + ' terminated' + (un.length ? ' · <b>' + fr(un, 'P') + ' unterminated</b>' : '') + '.</small></p>';
+    var h = '<div class="sec">Terminations' + C.info('Each cable\'s fibers terminated (spliced) on the pigtails, whose ends are the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP\'s' : 'ODF\'s') + ' ports. Each cable has a row: its fibers (F_ to F_) on the ports from P_; Same numbers puts F1 on P1, Next free ports on the first ports no other cable takes; the line under the rows says what will happen and the drawing shows it dashed until you Apply (Undo puts it back). One by one: tap a fiber on the left, then a pigtail on the right (or drag from one to the other); a buffer or a group of 12 folds with a tap. Tap a pigtail to set it reserve or broken, or to take its fiber off. On the right, another cable instead: a fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '.', 'About the terminations') + C.info(key, 'Key: the pigtails', { txt: 'Key', cls: 'key' }) + '</div>';
+    h += '<p class="lead"><small>' + (mode ? 'Set by you.' : 'As the app sets them: each cable on its own ports, today\'s live ports on their fibers.') + ' ' + n + ' pigtails · ' + M.length + ' terminated' + (un.length ? ' · <b>' + fr(un, 'P') + ' unterminated</b>' : '') + '.</small></p>';
+    h += setHtml(id, x, mode);
     /* (item 81) the right: the pigtails, or another cable here (a fiber to fiber join in the ODF) */
     if (E.length > 1) h += '<div class="chips tmends"><span class="lbl">On the right</span><button type="button" class="chip sm" data-tm="rk" data-v="" aria-pressed="' + !x.rk + '">Pigtails</button>' + E.map(function (p) { return '<button type="button" class="chip sm" data-tm="rk" data-v="' + esc(p.key) + '" aria-pressed="' + (p.key === x.rk) + '" title="A fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '">' + esc(cabW(p.key)) + '</button>'; }).join('') + '</div>';
     var R = x.rk ? pcOf(x.rk) : null, pt = (ctx().plan && ctx().plan.byId && ctx().plan.byId.get(id)) || {}, fdu = String(pt.fdu || '').trim();
@@ -150,7 +209,8 @@
     h += '<div class="splcols tmcols"><div class="chs">' + leftOf(id, x).map(function (p) { return cabHd(p.key, 'L'); }).join('') + '</div><div class="chs">' + (R ? cabHd(x.rk, 'R') :
       '<div class="ch R" style="--cc:#868e96"><b>' + esc(fdu || (C.ptType(id) === 'dnap' ? nm(id) : 'FDU ID TBF')) + '</b><small>' + esc([fdu || C.ptType(id) !== 'dnap' ? nm(id) : '', n + ' pigtails'].filter(Boolean).join(' · ')) + '</small></div>') + '</div></div>';
     if (x.pick) h += '<p class="spltip">' + (x.pick.side === 'L' ? '<b>F' + x.pick.f + (leftOf(id, x).length > 1 ? ' of ' + esc(cabW(x.k)) : '') + ' picked.</b> Now tap ' + (R ? 'a fiber of ' + esc(cabW(x.rk)) + ' to join them.' : 'a pigtail to terminate it there.') : '<b>P' + x.pick.f + ' picked.</b> Now tap a fiber on the left.') + '</p>';
-    h += '<div class="spl tm" id="tmBox">' + svg(id, x) + '</div>';
+    var PL = x.draft ? plan(id, rowsOf(id, x)) : null;
+    h += '<div class="spl tm' + (PL && PL.ok ? ' pv' : '') + '" id="tmBox">' + svg(id, x, PL && PL.ok ? PL.map : null) + '</div>';
     if (x.sel != null && !R) { var se = M.filter(function (z) { return z.p === x.sel; })[0], st = stateOf(id, x.sel, M), ps = (t.pst || {})[x.sel];
       h += '<div class="selbar"><b>P' + x.sel + ' · ' + esc(WORD[st]) + '</b><small>' + (se ? 'F' + se.f + ' of ' + esc(cabW(se.k)) + ' terminated here' : 'No fiber terminated here') + '</small><div class="chips">' +
         '<button type="button" class="chip sm" data-tm="pst" data-v="reserve" aria-pressed="' + (ps === 'reserve') + '">Reserve</button><button type="button" class="chip sm" data-tm="pst" data-v="broken" aria-pressed="' + (ps === 'broken') + '">Broken</button>' + (ps ? '<button type="button" class="chip sm" data-tm="pst" data-v="">Clear</button>' : '') +
@@ -179,6 +239,15 @@
       if (a === 'pig' && !P) { x.sel = x.sel === q ? null : q; re(); return; }
       x.pick = P && P.side === side && P.f === q && (side === 'R' || P.k === x.k) ? null : { side: side, f: q, k: side === 'L' ? x.k : null }; x.sel = null; re(); return;
     }
+    if (a === 'same' || a === 'nextp' || a === 'on' || a === 'off') {
+      var rows = rowsOf(id, x), r = rows[+v]; if (!r) return; x.draft = true;
+      if (a === 'same') r.p0 = r.f0;
+      else if (a === 'off') r.off = true;
+      else { var sz = (pcOf(r.k) || { size: 1 }).size; if (a === 'on') { r.off = false; r.f0 = 1; r.f1 = sz; } var fp = freeFor(rows, +v, n, r.f1 - r.f0 + 1); r.p0 = fp.p; if (a === 'on' && fp.run && fp.run < r.f1 - r.f0 + 1) r.f1 = r.f0 + fp.run - 1; }
+      re(); return; }
+    if (a === 'apply') { var PL = plan(id, rowsOf(id, x)); if (!PL.ok) return; x.draft = false; edit(id, 'ports', function (t) { t.map = PL.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL.say.replace(/^Will put /, '')); return; }
+    if (a === 'reset') { x.draft = false; re(); return; }
+    if (a === 'undo') { C.undo(); return; }
     if (a === 'pst') { var p0 = x.sel; edit(id, 'port state', function (t) { t.pst = Object.assign({}, t.pst); if (v) t.pst[p0] = v; else delete t.pst[p0]; }, nm(id) + ': P' + p0 + (v ? ' ' + v : ' cleared')); return; }
     if (a === 'unterm') { var p1 = +v; edit(id, 'termination', function (t) { t.map = t.map.filter(function (e) { return +e.p !== p1; }); }, nm(id) + ': P' + p1 + ' unterminated'); x.sel = null; return; }
     if (a === 'straight') { var L = pcOf(x.k); if (!L) return; edit(id, 'Straight', function (t) { t.map = []; for (var f2 = 1; f2 <= Math.min(L.size, n); f2++) t.map.push({ k: L.key, f: f2, p: f2 }); t.mode = 'straight'; }, nm(id) + ': Straight, ' + cabW(L.key) + ' F1-' + Math.min(L.size, n) + ' on P1-' + Math.min(L.size, n)); return; }
@@ -191,6 +260,9 @@
   /* a drag from a fiber to a pigtail (or the other way): the same as the two taps */
   var drag = null;
   function bind() {
+    var st = document.getElementById('tmSet');
+    if (st && !st._b) { st._b = 1; st.addEventListener('input', function (e) { var el = e.target, rw = el && el.closest && el.closest('[data-i]'), w = el && el.getAttribute && el.getAttribute('data-r'); if (!rw || !w) return;
+      var id = String(ST.panel.at).slice(4), x = xOf(id), rows = rowsOf(id, x), r = rows[+rw.getAttribute('data-i')]; if (!r) return; x.draft = true; r[w] = Math.round(+el.value) || 0; live(id, x); }); }
     var sv = document.getElementById('tmSvg'); if (!sv || sv._b) return; sv._b = 1;
     var at = function (el) { var g = el && el.closest && el.closest('[data-tm]'), a = g && g.getAttribute('data-tm'); return a === 'fib' || a === 'pig' || a === 'rfib' ? { a: a, v: g.getAttribute('data-v'), k: g.getAttribute('data-k') } : null; };
     sv.addEventListener('pointerdown', function (e) { var d = at(e.target); if (d) drag = { d: d, x: e.clientX, y: e.clientY }; });

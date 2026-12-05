@@ -94,8 +94,8 @@
     if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)).replace('<div class="btnrow delrow">', '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4))) + PH(at));
     if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)) + (window.UIenc.placed(at.slice(4), true) ? '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4), true) + '</div>' : '') + PH(at));
     $('pbody').innerHTML = h; if (window.UIph) window.UIph.fill();
-    var dn = at.indexOf('fdu:') === 0 && C.ptType(at.slice(4)) === 'dnap';
-    if (at.indexOf('enc:') === 0 || dn) bindSpl();
+    /* (stage 30, item 84) an ODF's page too: its terminations' rows (typed numbers shown at once) and the drag from a fiber to a pigtail */
+    if (at.indexOf('enc:') === 0 || at.indexOf('fdu:') === 0) bindSpl();
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
        connectivity we are setting on") the enclosure whose page is open, and the connection being set (or opened) */
     ST.work = /^(enc|fdu):/.test(at) ? at.slice(4) : null;

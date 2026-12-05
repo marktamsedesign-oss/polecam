@@ -585,3 +585,20 @@ body.busy .stage,body.busy .panel{cursor:progress}
 
 /* (item 85) how many sheets the PDF takes, in the view chip */
 .viewchip .shcount{display:inline-block;margin-left:2px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700}
+/* (stage 30, item 84) the cables on the ports: a row each (its fibers F_ to F_ from port P_), Same numbers / Next free ports, the line saying
+   what will happen, the drawing dashed until Apply */
+.tmset{margin:6px 0 8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.tmset .tmsh{font-weight:700;font-size:calc(12.5px * var(--fs));margin:0 0 6px}
+.tmrow{padding:6px 8px;margin:0 0 6px;border-left:3px solid var(--cc);border-radius:6px;background:var(--surface)}.tmrow.off{opacity:.8}
+.tmrh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}.tmrh b{font-size:calc(12.5px * var(--fs))}.tmrh small{color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmrh .tg{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--cc);color:#fff;font-size:10.5px;padding:0 3px;align-self:center}
+.tmrf{display:flex;align-items:center;flex-wrap:wrap;gap:3px 4px;margin:5px 0 4px;font:700 calc(12.5px * var(--fs)) var(--mono)}
+.tmrf input{width:4.3em;min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+.tmrf .w{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin:0 2px}.tmrf .ar{color:var(--muted);margin:0 2px}.tmrf .p1{margin-left:4px}
+.tmrf small{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin-right:6px}
+.tmset .chips{gap:4px}.tmmix{display:block;color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmsay{margin:6px 2px;font-size:calc(12.5px * var(--fs));line-height:1.35}.tmsay.bad{color:#c92a2a}
+:root[data-theme="dark"] .tmsay.bad{color:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tmsay.bad{color:#ff8787}}
+#tmBox.pv .tml{stroke-dasharray:5 3}
+#tmSet .btn[disabled]{opacity:.45;cursor:not-allowed}#tmSet [hidden]{display:none}
