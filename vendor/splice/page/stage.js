@@ -221,6 +221,8 @@
     if (h === 'end' && ST.sel.length === 1) { var en = endsOf(ST.sel[0])[+e.target.getAttribute('data-i')]; if (en) act = { kind: 'end', x0: e.clientX, y0: e.clientY, key: ST.sel[0], id: en.id, el: e.target, c0: [+e.target.getAttribute('cx'), +e.target.getAttribute('cy')], moved: false }; return; }
     if (h && ST.sel.length === 1) { var b = boxOf(ST.sel[0]); act = { kind: h === 'rot' ? 'turn' : 'size', x0: e.clientX, y0: e.clientY, key: ST.sel[0], c: [(b[0] + b[2]) / 2, H - (b[1] + b[3]) / 2], moved: false }; return; }
     var key = hitAt(e.clientX, e.clientY);
+    /* (Beta 7.35, item 67) a long press (a finger, still, 550 ms): the drawing's menu there */
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') { var lp = { x: e.clientX, y: e.clientY, key: key }; clearTimeout(lpT); lpT = setTimeout(function () { if (!act || act.kind !== 'tap' || act.moved || P.size !== 1 || act.x0 !== lp.x || act.y0 !== lp.y) return; act = null; lpAt = Date.now(); ctxAt(lp.x, lp.y, lp.key); }, 550); }
     act = { kind: 'tap', x0: e.clientX, y0: e.clientY, key: key, vb: Object.assign({}, ST.vb[ST.view]), shift: e.shiftKey || e.ctrlKey || e.metaKey || ST.multi, moved: false, t0: Date.now(), mouse: e.pointerType === 'mouse' };
   }
   function onMove(e) {
@@ -281,6 +283,10 @@
       if (ST.mode !== 'edit') { drawSel(); window.UI.renderInfo(); } else drawSel();
     }
   }
+  var lpT = null, lpAt = 0;
+  function ctxAt(cx, cy, key) { if (!window.UIctx) return; var m = toMM(cx, cy); window.UIctx.open(cx, cy, key, [m[0], H - m[1]]); }
+  /* (item 67) a right-click on the drawing (and a phone's own long press, where it sends one): the drawing's menu there, not the browser's */
+  function onCtx(e) { if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; e.preventDefault(); if (Date.now() - lpAt < 900) return; if (act && act.kind !== 'tap') return; act = null; P.clear(); ctxAt(e.clientX, e.clientY, hitAt(e.clientX, e.clientY)); }
   function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
   function nudge(dx, dy) {
     var keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); if (!keys.length) return;
@@ -290,7 +296,7 @@
     var st = $('stage');
     st.addEventListener('pointerdown', onDown); st.addEventListener('pointermove', onMove); st.addEventListener('pointerup', onUp); st.addEventListener('pointercancel', onUp);
     st.addEventListener('pointerleave', function () { if (ST.hover) { ST.hover = null; drawSel(); } });
-    st.addEventListener('dblclick', onDbl);
+    st.addEventListener('dblclick', onDbl); st.addEventListener('contextmenu', onCtx);
     st.addEventListener('wheel', onWheel, { passive: false });
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });

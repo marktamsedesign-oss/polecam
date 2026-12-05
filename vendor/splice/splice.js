@@ -2891,6 +2891,7 @@
     }
     if (pt.indexOf('pt:') === 0) return 'sym:' + pt.slice(3);
     if (pt.indexOf('tag:') === 0) return pt;
+    if (pt.indexOf('lbl:') === 0) return pt; /* (a point placed with no cable yet: its name and NO CABLE YET, with it) */
     if (pt.indexOf('len:') === 0) return pt;
     if (pt.indexOf('fb:') === 0) { const a = pt.split(':'); return 'fib:' + a[1] + ':' + a[2]; }
     if (pt.indexOf('leg:') === 0) return 'legend';

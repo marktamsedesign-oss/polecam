@@ -534,9 +534,14 @@
     if (!pts.length && !c.runs.length) h += '<div class="msg info">Nothing added by hand yet: the homing and the new site, the closures on the way, then the cables between them. Then splice as usual.</div>';
     return h;
   }
-  function cvForm(kind) {
+  /* (item 67) a part just added moved to where it was asked for (sheet mm, y up): an edit of the drawing, as a move by hand */
+  function putAt(key, xy) {
+    C.recompute(); var bx = window.UIstage.boxOf(key); if (!bx || !xy) return; var u = window.UIstage.unitOf(key), E = ST.E.sld = Object.assign({}, ST.E.sld), o = Object.assign({}, E[key]);
+    o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E[key] = o;
+  }
+  function cvForm(kind, o) {
     if (kind === 'home') kind = 'site'; /* (an old Homing ODF: an ODF) */
-    CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '' }; cvDraw();
+    CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '', at: o && o.at || null /* (item 67: Add here) */ }; cvDraw();
   }
   function cvDraw() {
     var k = CF.kind, pts = (ctx().B.points || []).filter(function (p) { return String(p.id).indexOf('off:') !== 0; }), T = { site: 'Add an ODF (its site and FDU)', dnap: 'Add a dummy NAP', clo: 'Add a closure', byp: 'Add a bypass site (two ODFs, patch cords)', cab: 'Add a cable', text: 'Add a text box' }[k];
@@ -572,7 +577,7 @@
     if (a === 'via') { var i = CF.via.indexOf(v); if (i >= 0) CF.via.splice(i, 1); else CF.via.push(v); return cvDraw(); }
     if (a !== 'add') return;
     var k = CF.kind, c0 = cv(), xy = spot(), say = '';
-    if (k === 'text') { var tx = val('cvTxt'); if (!tx) { CF.err = 'Type its words.'; return cvDraw(); } C.change('text box added', function () { var L = (ST.A.texts || []).slice(); L.push({ id: nextId('t', L), s: tx }); ST.A.texts = L; }, { say: 'A text box on the single line: move it in Edit' }); window.UI.closeOverlay(); CF = null; return; }
+    if (k === 'text') { var tx = val('cvTxt'); if (!tx) { CF.err = 'Type its words.'; return cvDraw(); } var at0 = CF.at; C.change('text box added', function () { var L = (ST.A.texts || []).slice(), tid = nextId('t', L); L.push({ id: tid, s: tx }); ST.A.texts = L; if (at0) putAt('note:' + tid, at0); }, { say: 'A text box on the single line: move it in Edit' }); window.UI.closeOverlay(); CF = null; return; }
     if (k === 'cab') {
       var path = [CF.from].concat(CF.via.filter(function (x) { return x !== CF.from && x !== CF.to; }), [CF.to]); if (!CF.from || !CF.to || CF.from === CF.to) { CF.err = 'Choose two different ends.'; return cvDraw(); }
       var fid = nextId('cv', c0.runs.concat((ST.P.runs || []))), ex = CF.ex, main = !!CF.main, cid = CF.cid.toUpperCase(), leg = CF.leg.toUpperCase(), size = CF.size;
@@ -770,6 +775,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

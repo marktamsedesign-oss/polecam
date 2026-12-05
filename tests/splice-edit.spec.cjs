@@ -13,6 +13,10 @@
    - Cable ends on a side (item 63): a closure moved, its cables end in the middle of a side of each box and run square; a cable selected, its
      bar's Ends ▾ sets each end's side (Auto, Left, Right, Top, Bottom); a round end dragged to another side of its box ends there; Undo;
      the list of changes says it; view only changes nothing.
+   - The drawing's menu (item 67): a right-click on an element: Add here ▸, Open, Edit details, Make new/existing, Delete (Remove), Show on the
+     map; on the paper: Add here ▸ (an ODF or a text box placed at that point, a closure on the cable right-clicked); greyed with the reason
+     (a dummy NAP off a cable, the map for a point placed here, everything that changes in view only); the keyboard (ContextMenu key, arrows,
+     Esc); a long press on a phone.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -427,6 +431,84 @@ test('cable ends on a side (item 63): a closure moved, its cables square from th
   assert.equal(await S(fr, () => document.querySelectorAll('#selL .hdl.cend').length), 0);
   await S(fr, (k) => window.UItb.setEnd(k, 'd7tp20', 'B'), key); await wait(page, 200);
   assert.equal((await line(key)).sides.d7tp20, 'L');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the drawing\'s menu (item 67): right-click an element or the paper; Add here places at that point; Open, Edit details, Make existing, Delete, Show on the map; greyed with the reason; keyboard; view only', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const scr = (xy) => S(fr, (q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
+  const mid = (k) => S(fr, (key) => { const b = window.UIstage.boxOf(key); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }, k);
+  const rclick = async (xy) => { const p = await scr(xy); await page.mouse.click(fb.x + p.x, fb.y + p.y, { button: 'right' }); await wait(page, 250); };
+  const items = (sel) => S(fr, (q) => [].map.call(document.querySelectorAll(q + ' .cmi'), (b) => b.querySelector('.cmt').textContent.replace('▸', '') + (b.getAttribute('aria-disabled') ? ' (' + b.title + ')' : '')), sel || '#ctxm');
+  const pick = (sel) => S(fr, (q) => document.querySelector(q).click(), sel);
+  // an element: its menu, it selected; Make existing (one step; Undo)
+  await rclick(await mid('sym:d7tp20'));
+  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Make existing', 'Remove', 'Show on the map']);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7tp20']);
+  await pick('#ctxm [data-cm="st"]'); await wait(page, 300);
+  assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'existing'); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false, 'closed');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 200); assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'new');
+  // Open: its splicing; Edit details: its form
+  await rclick(await mid('sym:d7tp20')); await pick('#ctxm [data-cm="open"]'); await wait(page, 300);
+  assert.equal(await S(fr, () => window.AskPage.state.panel.at), 'enc:d7tp20');
+  await rclick(await mid('sym:d7tp20')); await pick('#ctxm [data-cm="det"]'); await wait(page, 300);
+  assert.ok(await S(fr, () => !!document.getElementById('dfId') || !!document.getElementById('dfPole')), 'its details form'); await S(fr, () => window.UI.closeOverlay());
+  // the keyboard: the ContextMenu key on what is selected; the arrows; Esc closes
+  await S(fr, () => { window.AskPage.state.sel = ['sym:d7tp12']; window.UI.render(); document.activeElement.blur(); }); await wait(page, 150);
+  await page.keyboard.press('ContextMenu'); await wait(page, 200);
+  assert.match(await S(fr, () => document.querySelector('#ctxm .cmh').textContent), /CL-0712/);
+  const f0 = await S(fr, () => document.activeElement.getAttribute('data-cm')); await page.keyboard.press('ArrowDown'); assert.notEqual(await S(fr, () => document.activeElement.getAttribute('data-cm')), f0, 'the arrows move');
+  await page.keyboard.press('Escape'); await wait(page, 100); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false);
+  // the paper: Add here only; a dummy NAP greyed (off a cable); an ODF placed where right-clicked, its words with it
+  const B = await S(fr, () => window.UIstage.boxOf('sym:d7tp20')), at = [B[0] + 30, B[1] - 30];
+  await rclick(at); assert.deepEqual(await items(), ['Add here']);
+  await pick('#ctxm .cmi.hassub'); await wait(page, 150);
+  const sub = await items('.ctxm.sub'); assert.equal(sub.length, 6); assert.match(sub[1], /^Dummy NAP \(Right-click \(or long-press\) a cable/); assert.equal(sub[0], 'ODF');
+  await pick('.ctxm.sub [data-v="site"]'); await wait(page, 400); await S(fr, () => window.UI.closeOverlay()); await wait(page, 200);
+  const od = await mid('sym:cs1'); assert.ok(Math.hypot(od[0] - at[0], od[1] - at[1]) < 1.5, 'placed where right-clicked: ' + od + ' / ' + at);
+  const lb = await mid('lbl:cs1'); assert.ok(lb && Math.hypot(lb[0] - od[0], lb[1] - od[1]) < 15, 'its name with it');
+  // a point placed here: Show on the map greyed with the reason; Delete deletes it
+  await rclick(od); const it2 = await items(); assert.match(it2[5], /^Show on the map \(Placed here: it has no survey record on the map\)/); assert.equal(it2[4], 'Delete');
+  await pick('#ctxm [data-cm="del"]'); await wait(page, 400); assert.equal(await mid('sym:cs1'), null, 'deleted');
+  // a cable: Add here ▸ Closure, on it
+  const ck = await S(fr, () => (window.UIcore.out('sld').prims.filter((q) => q.k === 'pl' && /^cab:.*~d7tp12~d7tp20$/.test(q.part || ''))[0] || {}).part);
+  const cl = await S(fr, (k) => { const p = window.UIcore.out('sld').prims.filter((q) => q.part === k && q.k === 'pl')[0]; return [(p.pts[0][0] + p.pts[1][0]) / 2, p.pts[0][1]]; }, ck);
+  const n0 = await S(fr, () => window.AskPage.state.ctx.B.points.length);
+  await rclick(cl); assert.match(await S(fr, () => document.querySelector('#ctxm .cmh').textContent), /^Cable/);
+  await pick('#ctxm .cmi.hassub'); await wait(page, 150); assert.equal((await items('.ctxm.sub'))[2], 'Closure');
+  await pick('.ctxm.sub [data-v="clo"]'); await wait(page, 400); await S(fr, () => window.UI.closeOverlay()); await wait(page, 200);
+  assert.equal(await S(fr, () => window.AskPage.state.ctx.B.points.length), n0 + 1, 'a closure on the cable');
+  // a text box here
+  const tAt = [B[0] - 40, B[1] - 45]; await rclick(tAt); await pick('#ctxm .cmi.hassub'); await wait(page, 150); await pick('.ctxm.sub [data-v="text"]'); await wait(page, 200);
+  await S(fr, () => { document.getElementById('cvTxt').value = 'MADE-UP NOTE'; document.querySelector('[data-cvf="add"]').click(); }); await wait(page, 400);
+  const nk = await S(fr, () => 'note:' + (window.AskPage.state.A.texts || []).slice(-1)[0].id), nm = await mid(nk); assert.ok(Math.hypot(nm[0] - tAt[0], nm[1] - tAt[1]) < 1.5, 'the text box where asked');
+  // view only: what changes is greyed with the reason, Open is not
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
+  await rclick(await mid('sym:d7tp20')); const it3 = await items();
+  ['Add here', 'Edit details', 'Make existing', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4][i]], w + ' (View only: nothing is changed here)'));
+  assert.equal(it3[1], 'Open');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the drawing\'s menu on a phone (item 67): a long press on an element opens it there', async () => {
+  const { ctx, page, fr, errors } = await openPage({ phone: true });
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UI.sheetTo('peek'); const S0 = window.AskPage.state, B = window.UIstage.boxOf('sym:d7site02'); S0.vb.sld = { x: B[0] - 40, y: 297 - B[3] - 40, w: 100, h: 300 }; window.UIstage.applyVB(); }); await wait(page, 300);
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const p = await S(fr, () => { const b = window.UIstage.boxOf('sym:d7site02'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; });
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fb.x + p.x, y: fb.y + p.y }] }); await wait(page, 750);
+  assert.ok(await S(fr, () => !!document.getElementById('ctxm')), 'open while still pressed');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(page, 300);
+  assert.match(await S(fr, () => document.querySelector('#ctxm .cmh').textContent), /RIVERSIDE/);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7site02']);
+  // a short tap elsewhere closes it, nothing else happens
+  await page.touchscreen.tap(fb.x + 30, fb.y + 300); await wait(page, 300);
+  assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
