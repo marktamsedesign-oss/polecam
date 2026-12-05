@@ -145,6 +145,8 @@ const LINES = [
   // (beta 7.22, command line): a CAD-style command line on the Drawing and the CEF plan (type a command on the plan; a phone: Command lists them)
   ['Command line', '!command line · !type a command · !cad commands · autocad commands · copy command · repeat the last command · match properties · select similar · zoom window · base point', 'cmdline'],
   ['Command line', 'command line on the cef plan · cef copy command', 'cmdline cef'],
+  // (stage 29, sheets for the existing cable): Plan style › Map sheets › Sheets for the existing cable (the printed plan: the new fiber scope only, or the existing cable's sheets too)
+  ['Stage 29', '!sheets for the existing cable · !new fiber scope only · !grid of the existing cable · existing cable on the key map only · print only the new fiber', 'planstyle excable'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

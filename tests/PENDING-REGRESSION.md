@@ -15,6 +15,39 @@ SHELL), the splicing host in `app.js` (Show on the Drawing, "‹ Back to splicin
 - **For the owner:** a sheet's frame is A3 landscape only; places are fixed by the first change, not on opening; leaders are plain
   lines.
 
+## Stage 29 (on Beta 7.35)
+
+The owner: "On the printed pdf export plan, allow user to select if it wants to include grid of the existing cable. Default is the new
+fiber scope only and leave existing on keymap or dxf only exports". Not pushed yet; its version is set at release.
+
+- **Plan style › Map sheets › Sheets for the existing cable** (this project's, `meta.exSheets` 'off' | 'on'; also on Export › Plan
+  drawing when the project has an existing cable): **Off: new fiber scope only** (the default) or **On**. A project whose plan was
+  edited on the Drawing before the choice came (pins, `plLock`, `planGrid`, an RTA plan's edits) gets On at its first plan, kept
+  (`exSheetsKept`) and said in the hint. Kept with the project at its first plan; not in `DRW_PRJ` (it goes with a new project's share).
+- **`app.js` planJob:** with Off, `job.newScope` { out: the points of an existing fiber or on an existing cable drawn that are not on the
+  new route, xcab: the drawn existing cables when on the plan }; the DXF's job gets `all: true`. **Export:** the DXF has every sheet;
+  its PDF is built a second time from the printed plan's job when sheets were left out; the One PDF and the Drawing use the printed
+  plan's job. The README in the ZIP says which sheets are printed.
+- **`dxftpl.js`:** with `newScope`, the grid is placed for the new fiber scope and only its cells are GEO sheets (`all`: every cell, on
+  the same grid, the same names); the existing points stay drawn; the key map names printed sheets yellow, the others grey; each printed
+  sheet's BOQ table counts what is on it, what is only on the existing cable's sheets is said apart (`report.boqGrid.outScope`), the
+  check has no mismatch. Without `newScope` (or with nothing to leave out) the plan is byte for byte as before.
+- **Texts:** the existing cables' question and Plan style › Cables hint, the tutorial (Plan style, Existing cable), README.
+- **Tests:** new `existing-sheets.test` (the builder) and `existing-sheets.spec` (the app: the default, the export's two builds, On,
+  the kept On, a phone); `tutorial-search.test` (Stage 29 line).
+
+Run here: the related files one by one (existing-sheets test and spec, existing-cable, plan-keep, plan-export, drawing-preview, drawing-share,
+drawing-auto, drawing-instant, find-setting, tutorial-search, rta-strategy, plan-fixes, plan-kit, plan-templates, client-plan-template,
+template-look, dxf-cleanup, dxf-digest-plan, dxf-synth): 23 files, 163 tests, 163 pass. The quick suite `node --test tests/*.test.cjs
+tests/*.spec.cjs`: 484 tests, 483 pass, 1 skip (the private company template), 0 fail. A made-up project (an existing 72C fiber and a
+new 24C fiber, kept outside the repository), loaded as a user does, on a computer (1366 × 768): Off: the DXF 6 GEO sheets, the PDF
+2 (the same names, on the same grid), the key map with those 2 yellow, the Drawing the same 2, the BOQ check no mismatch; On: 4 sheets
+everywhere, as before. On a phone (390 × 844): Export › Plan drawing and Plan style › Map sheets, the row fits. No page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`). Not checked here: Safari / WebKit. Open questions for the owner: the
+DXF with Off can have more sheets than with On, since its grid is placed for the new fiber's sheets (so their names match the PDF);
+the PMI still counts the existing cable's poles (the printed sheets' BOQ tables add up to less, said apart).
+
 ## Beta 7.35 / 2.45.37 (on beta 7.34 = main 2.45.36)
 
 The owner's list after Beta 7.34 (five photos, items 59-70 of the splicing work). Beta only.

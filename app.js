@@ -469,6 +469,9 @@
       try { w.postMessage({ id, seed, job }); } catch (e) { off(); LOG.warn('plan.worker.post', errInfo(e)); try { res(onPage()); } catch (x) { rej(x); } } // (a job the worker cannot take: on the page)
     });
   }
+  /** (stage 29) A plan's job for buildPlan when another plan is made from the same records after it: a whole copy where it is built on the page (the builder
+      moves some of its points); the worker gets its own copy anyway. */
+  const jobCopy = (j) => { if (!(window.GeDxfTpl && window.GeDxfTpl.__w) && typeof Worker !== 'undefined') return j; try { return typeof structuredClone === 'function' ? structuredClone(j) : j; } catch (e) { return j; } };
   let lastAct = 'starting'; // v2.42.26: what the app was doing, for the slow-step recorder (below, after the map)
   function busy(text, frac, cancellable) {
     if (typeof text === 'string' && text) lastAct = text;
@@ -6194,6 +6197,7 @@
     DSP.soon(); drawVicPreview(P); // (beta 3.8: the scene the user works on; beta 6.7, UX step 4: drawn after a 150 ms pause)
     renderPlanSet(); plDims(P); plSums(P); // beta 6.7 (UX step 4): the Basic rows, the company standard, the greyed rows' reasons, each section's summary
     xcStyleRender(); // (stage 11, existing cable) Plan style › Cables › Existing cables you drew (this project's)
+    exShRender(); // ((stage 29) Plan style › Map sheets › Sheets for the existing cable (this project's))
     rhRender(); // ((beta 7.24, RTA strategy) Plan style › Hard to acquire RTA)
     if (drw && !$('drawing').hidden) { drawDrawing(); renderDrawLegend(); }
   }
@@ -9474,7 +9478,7 @@
     if (xcAsking) return xcAsking;
     xcAsking = (async () => {
       const n = xcList(proj).length;
-      const v = await ask('Existing cables on the plan?', `Include the existing cable${n === 1 ? '' : 's'} you drew (${n}) on the plan? They are drawn as existing cables along their side of the road, with their notes, and the plan's sheets cover them. For reference only: never in the BOQ, the PMI or the cable lengths.\nPlan style › Cables changes it later.`, [{ label: 'No', value: false }, { label: 'Yes', value: true, primary: true }]);
+      const v = await ask('Existing cables on the plan?', `Include the existing cable${n === 1 ? '' : 's'} you drew (${n}) on the plan? They are drawn as existing cables along their side of the road, with their notes, on the key map and in the DXF; with Plan style › Map sheets › Sheets for the existing cable On, the printed sheets cover them. For reference only: never in the BOQ, the PMI or the cable lengths.\nPlan style › Cables changes it later.`, [{ label: 'No', value: false }, { label: 'Yes', value: true, primary: true }]);
       S.meta[proj] = { ...pmeta(proj), xcPlan: !!v }; persist(); LOG.info('xc.plan.ask', { on: !!v });
       xcStyleRender(); // (Plan style's row shows the answer)
     })().finally(() => { xcAsking = null; });
@@ -9501,9 +9505,44 @@
   function xcStyleRender() {
     const b = $('stXc'); if (!b || !S.project) return; const on = pmeta().xcPlan === true, n = xcList(S.project).length;
     b.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === (on ? '1' : '0'))));
-    $('stXcHint').textContent = `${n ? `This project has ${n} existing cable${n === 1 ? '' : 's'} drawn along the road (Route › ＋ Existing).` : 'This project has none yet (Route › ＋ Existing draws one).'} On the plan: on its existing cable layers with their notes, the sheets covering them. For reference only: never in the BOQ, the PMI or the cable lengths.${pmeta().xcPlan == null && n ? ' Not asked yet: the first plan asks.' : ''}`;
+    $('stXcHint').textContent = `${n ? `This project has ${n} existing cable${n === 1 ? '' : 's'} drawn along the road (Route › ＋ Existing).` : 'This project has none yet (Route › ＋ Existing draws one).'} On the plan: on its existing cable layers with their notes, on the key map and in the DXF; the printed sheets cover them when Map sheets › Sheets for the existing cable is On (${exSheetsOf(S.project) === 'on' ? 'it is' : 'it is Off'}). For reference only: never in the BOQ, the PMI or the cable lengths.${pmeta().xcPlan == null && n ? ' Not asked yet: the first plan asks.' : ''}`;
   }
   $('stXc').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b || !S.project) return; S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), xcPlan: b.dataset.v === '1' }; persist(); renderStyle(); });
+  /* (stage 29, sheets for the existing cable) The owner (on beta 7.35): "On the printed pdf export plan, allow user to select if it wants to include grid of the
+     existing cable. Default is the new fiber scope only and leave existing on keymap or dxf only exports". This project's choice, Sheets for the existing cable
+     (pmeta().exSheets 'off' | 'on'), in Plan style › Map sheets and on Export › Plan drawing. Off: the GEO sheets of the printed plan (the PDF of the sheets, the
+     One PDF) and of the Drawing cover the new fiber scope only (planJob: job.newScope, dxftpl.js); the existing cable (an existing fiber off the new route, the
+     points on an existing cable you drew, and those cables when they are on the plan) stays drawn and on the key map, and the DXF has every sheet, its too, on the
+     same grid (newScope.all). On: sheets for it too, as before. The BOQ and the PMI are the same either way. Unset: Off; but a plan edited on the Drawing before
+     this choice came (an item placed, moved or styled by hand, the grid moved or kept, its places kept, an RTA plan's own edits) keeps its sheets: On, until the
+     user changes it. Kept at the project's first plan (exSheetsKept: kept On for that reason), so an edit made later does not change it. */
+  function exSheetsOf(proj, save) {
+    if (!proj) return 'off'; const m = rhRealOf(proj) || pmeta(proj), v = m.exSheets; if (v === 'on' || v === 'off') return v;
+    const r = pinsAny(m) || !!m.plLock || !!m.planGrid || !!(m.rtaEd && typeof m.rtaEd === 'object' && Object.keys(m.rtaEd).length) ? 'on' : 'off';
+    if (save) { exSheetsPut(proj, r, r === 'on'); LOG.info('plan.exsheets.first', { v: r }); }
+    return r;
+  }
+  /** (stage 29) This project's Sheets for the existing cable set (kept: kept On for a plan edited before the choice came); the project's own meta (the
+      Drawing's view of another plan too, rhV). */
+  function exSheetsPut(proj, v, kept) {
+    S.meta = S.meta || {}; const R = rhRealOf(proj), put = (o) => { o.exSheets = v; if (kept) o.exSheetsKept = true; else delete o.exSheetsKept; };
+    if (R) { put(R); if (S.meta[proj] && S.meta[proj] !== R) put(S.meta[proj]); } else { const o = { ...pmeta(proj) }; put(o); S.meta[proj] = o; }
+    persist();
+  }
+  /** (stage 29) The existing cable of the open project: its existing fibers (two points or more) and the existing cables drawn (Route › ＋ Existing). */
+  function exCabOf() { return { fib: S.project ? fibers().filter((f) => f.ex && f.path.length > 1).length : 0, xc: S.project ? xcList(S.project).length : 0 }; }
+  /** (stage 29) Plan style › Map sheets › Sheets for the existing cable and Export › Plan drawing's row (shown when the project has an existing cable): the choice, its hint. */
+  function exShRender() {
+    const v = exSheetsOf(S.project), E = exCabOf(), m = S.project ? rhRealOf(S.project) || pmeta() : {}, any = !!(E.fib || E.xc);
+    [['stExSh', 'aria-pressed'], ['dxfExSh', 'aria-checked']].forEach(([id, at]) => { const b = $(id); if (b) b.querySelectorAll('.chip').forEach((x) => { const k = x.dataset.v === v; x.setAttribute(at, String(k)); if (at === 'aria-checked') x.tabIndex = k ? 0 : -1; }); });
+    const has = any ? `This project: ${[E.fib ? `${E.fib} existing fiber${E.fib === 1 ? '' : 's'}` : '', E.xc ? `${E.xc} existing cable${E.xc === 1 ? '' : 's'} drawn along the road${pmeta().xcPlan === true ? ' (on the plan)' : ' (not on the plan: Cables)'}` : ''].filter(Boolean).join(' and ')}.` : 'This project has no existing cable: its sheets are the same either way.';
+    const say = v === 'off' ? 'Off: the printed plan (the PDF of the sheets, the One PDF) and the Drawing have map sheets for the new fiber scope only. The existing cable is still drawn and shown on the key map, and the AutoCAD file (DXF) has its sheets too.'
+      : `On: map sheets for the existing cable too, in the PDF, the One PDF, the Drawing and the DXF.${m.exSheetsKept ? ' Kept On for this project: its plan was edited on the Drawing before this choice came, so its sheets stay as they were.' : ''}`;
+    if ($('stExShHint')) $('stExShHint').textContent = `${say} The BOQ and the PMI are the same either way. ${has}`;
+    const row = $('dxfExShRow'); if (row) { row.hidden = !(S.project && any && dxfMode() === 'tpl' && !isAcc()); if ($('dxfExShHint')) $('dxfExShHint').textContent = v === 'off' ? 'The PDF prints the new fiber’s sheets only; the existing cable stays on the key map and in the DXF (Plan style › Map sheets).' : 'The PDF prints the existing cable’s sheets too (Plan style › Map sheets).'; }
+  }
+  const exShClick = (e) => { const b = e.target.closest('.chip'); if (!b || !S.project || !['on', 'off'].includes(b.dataset.v)) return; exSheetsPut(S.project, b.dataset.v, false); LOG.info('plan.exsheets', { v: b.dataset.v }); renderStyle(); exShRender(); try { if (drw && !$('drawing').hidden) drwPhSoon(50); } catch (x) { /* no Drawing */ } };
+  $('stExSh').addEventListener('click', exShClick); $('dxfExSh').addEventListener('click', exShClick);
 
   function fitProject() {
     const pts = projPoints();
@@ -15940,6 +15979,7 @@
     if (!$('drwStyle').hidden) renderPlanSet(); // (beta 6.7, UX step 4: Plan style)
     dxfOutRender(); // beta 6.7 (UX step 3 fixes): You get follows What to make (the AutoCAD ZIP or the One PDF)
     rhXRender(); // ((beta 7.24, RTA strategy) Both plans: one PDF or each its own)
+    exShRender(); // ((stage 29) Sheets for the existing cable: this project's, when it has one)
   }
   $('dxfMode').addEventListener('change', () => { S.exp.dxfMode = $('dxfMode').value; persist(); renderDxfTpl(); });
   /* v2.40: which points of the plan get their photo or number. v2.41: by group: the electric poles together (concrete, wood, steel),
@@ -16369,7 +16409,7 @@
     set('stLm', `Icons ${on(P.crowd.icons)} · names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[P.crowd.marks]}`);
     set('stSite', `Name ${{ on: 'on the tower', top: 'top', side: 'side', bottom: 'bottom' }[P.site.name]} · ${P.site.move === 'point' ? 'kept at its point' : 'moved aside'} · ODF ${P.odf.place === 'auto' ? 'Auto' : P.odf.place}`);
     set('stVic', `Zoom ${on(P.vic.zoom)} · circle ${P.vic.area ? 'shown' : 'hidden'}`);
-    set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}`);
+    set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}${S.project ? ` · ${exSheetsOf(S.project) === 'on' ? 'existing cable sheets on' : 'new fiber scope only'}` : ''}`); // ((stage 29) Sheets for the existing cable)
     set('stFile', `${dxfMode() === 'tpl' ? (S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
   }
   /** A section of Plan style, a card or one in More settings, by its id (stNum…) or the tutorial's part (numbers, sheets, file…); null for none. */
@@ -17721,6 +17761,7 @@
     const one = !!(o && o.one), prev = !!(o && o.preview), say = prev ? () => {} : busy; // (beta 4.6: One PDF: only the plan's sheets are made, of the drawing the Drawing shows)
     const TPLK = await tplLookOf(), CELL = TPLK && TPLK.sheet && +TPLK.sheet.cell > 0 ? +TPLK.sheet.cell : 440; // ((beta 7.15, Client templates) a client's plan sheet: its cell at 1:1100 on its paper; (stage 11, templates) the template's look: the testing one's, else the published one's)
     const proj = S.project, m = rhEdMeta(proj, o && o.plan), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
+    const EXS = exSheetsOf(proj, true); // ((stage 29) Sheets for the existing cable: this project's (kept at its first plan)
     const LOCK = await planLockOf(proj, m).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows) ((beta 7.24, RTA strategy) the proposed poles' plan laid out by itself: the places kept are the RTA plan's)
     // ((beta 7.24, RTA strategy) o.plan 'b': the proposed poles' plan: plan (b) in place for everything below that reads the records and the route,
     // up to the first wait (planBOut there; queued too, should anything stop it before)
@@ -17771,6 +17812,24 @@
     const XJ = xcJob(proj, zone), xFar = locs.map((l, k) => (XJ ? xcFarBox(locs, k, XJ) : null)); // ((stage 11, existing cable) the existing cables on this plan (Plan style › Cables): job.xcab; the roads got too where they run far out of a place, apart)
     if (PB && o && o.areas) planBOut(PB); // ((beta 7.24, RTA strategy))
     if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]).concat(xFar.filter(Boolean).map((b) => [llBox(b, 300), llBox(b, 0)])); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
+    /* (stage 29, sheets for the existing cable) Off (exSheetsOf): the sheets of the printed plan and of the Drawing cover the new fiber scope only (job.newScope,
+       dxftpl.js). Out of it: the points on an existing fiber (its path) or on an existing cable drawn (xcOnIds) that are not on the new route (a span's end, a
+       new fiber's point, the poles of a pull-off or cross-over on it); a point on neither, unless proposed or new, goes with the nearest point of either within
+       45 m (a site beside the existing cable's ODF); with the existing cables drawn on the plan (Plan style › Cables), their lines too. No new route, or
+       nothing to leave out: null (every sheet, as before). */
+    const NS = (() => {
+      if (EXS !== 'off' || !R.spans.length) return null;
+      const sid = (x) => String(x), inS = new Set(), exS = new Set();
+      R.spans.forEach((s) => { inS.add(sid(s.ia)); inS.add(sid(s.ib)); });
+      if (R.fib) R.fib.list.forEach((f) => { if (f.path.length > 1) f.path.forEach((id) => (f.ex ? exS : inS).add(sid(id))); });
+      xcOnIds(proj).forEach((id) => exS.add(sid(id)));
+      pts.forEach((p) => { if (JN[elemOf(p)] && inS.has(sid(p.id))) jnAtt(p).forEach((q) => inS.add(sid(q.id))); });
+      const out = new Set([...exS].filter((id) => !inS.has(id))), cab = rows.filter((r) => inS.has(sid(r.id)) || out.has(sid(r.id)));
+      pts.forEach((p, i) => { const id = sid(p.id), r = rows[i]; if (inS.has(id) || exS.has(id) || ['Proposed', 'New'].includes(p.status) || !r || sid(r.id) !== id) return;
+        let best = null, bd = 45; for (const c of cab) { const d = Math.hypot(c.E - r.E, c.N - r.N); if (d < bd) { bd = d; best = c; } } if (best && out.has(sid(best.id))) out.add(id); });
+      const ids = rows.map((r) => sid(r.id)).filter((id) => out.has(id));
+      return ids.length || XJ ? { out: ids, xcab: !!XJ } : null;
+    })();
     const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p) && !postOf(p)); // ((beta 7.22, entrance post) a post is not a pole: no RTA, no GT pole, not a proposed pole)
     const own = (p) => String((p.boq && p.boq.owner) || '').toUpperCase(), gt = isGlobePole; // (beta 6.6: Globe's own poles, as the numbers' colours: its type, or Globe as owner)
     const m1 = (v) => `${(Math.round(v * 10) / 10).toFixed(1)}m`;
@@ -17961,15 +18020,15 @@
     let logo = null;
     if (!prev) try { const lg = await logoGet(); if (lg) { const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
-    const jobOf = (st) => {
+    const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
-      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
+      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
-    return { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
+    return { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -17981,7 +18040,7 @@
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
     const RH = rhCfg() ? (['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans); or the merged plan only
     const K0 = RH === 'merged' ? 'm' : RH ? 'a' : '', MORE = RH && RH !== 'merged' ? ['b', ...(S.exp.rtaMerge === true ? ['m'] : [])] : []; // (the first plan made; the others: the proposed poles plan, and the merged plan when Also the merged plan)
-    const { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
+    const { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
     // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
     // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
@@ -17994,8 +18053,13 @@
       const st = PL.SETS[k], mn = PL.many;
       busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}${mn ? `Drawing the plan on the template (${k + 1} of ${PL.SETS.length})…` : 'Drawing the plan on the template…'}`, k / PL.SETS.length);
       await sleep(30);
-      const job = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); const out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
-      outs.push({ st, out, file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
+      const job = PL.jobOf(st, one ? '' : 'dxf'); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); // (Drawing photos: the job made by planJob, as the Drawing's preview has it) ((stage 29) the One PDF: the printed plan's sheets; the DXF: every sheet)
+      const two = !one && !!S.exp.dxfPdf && !!job.newScope, out = await buildPlan(seed, two ? jobCopy(job) : job);
+      /* ((stage 29, sheets for the existing cable) Off, and sheets left to the existing cable: the PDF of the sheets made from the printed plan's own (the new fiber
+         scope's, on the same grid); none left: the DXF's) */
+      let pout = null; const nsr = out.report.newScope;
+      if (two && nsr && nsr.dxf && nsr.scope.length < nsr.sheets) { busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}The printed sheets (the new fiber scope)…`, k / PL.SETS.length); await sleep(30); const j2 = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(j2, PL.ren); pout = await buildPlan(seed, j2); }
+      outs.push({ st, out, ...(pout ? { pout } : {}), file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
       for (const x of out.report.riserDetails || []) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
       LOG.info('export.plan', { set: st.id, sheets: out.report.sheets.length, roads: out.report.counts.roads, blanks: out.report.blanks.length, mb: +(out.text.length / 1048576).toFixed(2), notes: (out.report.notes || []).length, far: out.report.frame ? out.report.frame.far : null });
     }
@@ -18011,7 +18075,7 @@
         const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
         for (let k = 0; k < outs.length; k++) {
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
-          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
+          const pdf = await window.GeDxfPdf.toPdf((outs[k].pout || outs[k].out).text, { /* ((stage 29) the printed plan's sheets: the new fiber scope's when they differ) */ images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
           pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
           LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
         }
@@ -18055,6 +18119,12 @@
       ...(() => { const J = pts.filter(isJn); if (!J.length) return []; const n = (el) => J.filter((p) => elemOf(p) === el).length, mm = J.reduce((t, p) => t + jnMsgM(p).m, 0); // beta 6.9
         return [`Pull-offs (${n('Pull-off')}) and cross-overs (${n('Cross-over')}), at a corner with no pole: a small red square (pull-off, block G-ESAA PULL-OFF) or circle (cross-over, block G-ESAA CROSS-OVER) where the cable turns, a thin continuous red line (layer MESSENGER) for each extended messenger to its poles (3 for a pull-off, 4 for a cross-over), and its name (PULL-OFF / CROSS-OVER) in red ${PLS.jn.name === 'bubble' ? 'in a dashed bubble above it, with a dashed tail to it, as high as the red PROPOSED CLOSURE text (or the pole labels\' lines where those are smaller)' : 'right beside it, as small as the poles\' lat / long lines (Plan style › Cables › Pull-off / cross-over name: Small text beside it)'}; EXTENDED MESSENGER along each extended messenger with no cable on it; no lat / long of it (beta 7.3). The spans to and from it are written as the others (the cable is measured round the corner). Extended messenger with no cable on it: ${mm} m (BOQ, survey quantities; not in the PMI table).`]; })(),
       `Sheets: TITLE, TOC, LEGENDS, ${(rp.vicinities || [{ sheet: 'VICINITY MAP' }]).map((v) => v.sheet).join(', ')}, ROW AREA COVERAGE, ${(rp.vicinities || [0]).map((_, k) => (k ? `KEYMAP (${k + 1})` : 'KEYMAP')).join(', ')}, ${rp.sheets.join(', ')}, PMI.`,
+      ...(() => { // ((stage 29, sheets for the existing cable) Plan style › Map sheets › Sheets for the existing cable, said
+        const E = exCabOf(); if (!NS && !(EXS === 'on' && (E.fib || E.xc))) return [];
+        if (EXS === 'on') return ['Sheets for the existing cable (Plan style \u203a Map sheets): On. The GEO sheets cover the existing cable too (its fibers off the new route and the existing cables drawn on the plan), in this DXF and in its PDF.'];
+        const r0 = rp.newScope || {}, p0 = outs[0].pout ? outs[0].pout.report : null, nIn = p0 ? p0.sheets.length : (r0.scope || []).length, nAll = rp.sheets.length;
+        return [`Sheets for the existing cable (Plan style \u203a Map sheets): Off, the new fiber scope only. ${nIn < nAll ? `This DXF has every GEO sheet (${nAll}), the existing cable's too, on the grid of the new fiber's sheets (the same names); the printed plan (the PDF of the sheets, the One PDF, the Drawing) has the new fiber scope's ${nIn}: ${(r0.scope || []).join(', ')}` : `No GEO sheet is the existing cable's alone here: the printed plan has the same ${nAll} sheets`}. The existing cable (${[NS.out.length ? `${NS.out.length} point${NS.out.length === 1 ? '' : 's'} off the new route` : '', NS.xcab ? 'the existing cables drawn' : ''].filter(Boolean).join(' and ')}) is drawn and shown on the key map (in the printed plan the names of its sheets there are grey, those printed yellow). The PMI counts everything as before; each printed sheet's BOQ table counts what is on it.`];
+      })(),
       `Grid: ${rp.grid.cols} × ${rp.grid.rows} cells of ${+(+rp.grid.cell).toFixed(1)} m (1:${Math.round(1100 * rp.grid.cell / 440)} on the GEO sheets${((rp.tidy || {}).grid || {}).mode === 'fixed' ? `; the split chosen in Plan style \u203a Map sheets \u203a Sheet split, 1/${rp.tidy.grid.n}` : ((rp.tidy || {}).grid || {}).mode === 'kept' ? `; split 1/${rp.tidy.grid.n}` : (rp.tidy || {}).grid ? `; Auto split, 1/${rp.tidy.grid.n}` : ''}${gridKeep ? '; kept as the plan was when its photos were placed by hand on the Drawing, so its sheets and their names stay (Back to automatic, for all the photos, works them out again)' : ''}).`, // (beta 6.0: the scale of a finer Tidy grid; which split; (beta 7.10, Plan kept) the grid kept)
       `Roads: ${roadsNote}${roadsKept ? ` (kept with this project since ${roadsKept.slice(0, 10)}: the Drawing's preview and every export of the plan use these roads)` : ''}.`, // ((beta 7.10, Plan kept) planRoadsOf)
       ...(housesNote ? [`Houses (Plan style \u203a Houses on the plan, for an FTTH plan): ${housesNote}; drawn as thin outlines on layer PLAN HOUSE under everything, on the GEO sheets only.`] : []), // ((beta 7.24, houses and reference))
@@ -27426,6 +27496,7 @@
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
+  window.__polecam.exSheets = { of: (n) => exSheetsOf(n || S.project), scope: async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return { exs: J.EXS, ns: J.NS ? JSON.parse(JSON.stringify(J.NS)) : null }; } }; // ((stage 29) tests: Sheets for the existing cable, and the scope the plan gets
   window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */
     tap: (lat, lon) => xcTap(L.latLng(lat, lon)), start: (id, step) => xcStart(id ? xcList(S.project).find((c) => c.id === id) : null, step), ll: (id) => { const c = (XC && XC.c.id === id ? XC.c : null) || xcList(S.project).find((x) => x.id === id); return c ? xcLL(c) : null; }, // (the one being drawn or edited, else as kept)
     len: (id) => { const c = xcList(S.project).find((x) => x.id === id); return c ? xcLen(c) : null; }, job: (n) => JSON.parse(JSON.stringify(xcJob(n || S.project, S.zone))), merge: (mm) => xcMerge(S.project, mm), nearest: (lat, lon, m) => { const h = xcNearest({ lat, lon }, m || 5); return h ? { id: h.id, d: h.d, lat: h.lat, lon: h.lon } : null; },
