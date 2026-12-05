@@ -698,3 +698,27 @@ test('this build on an existing cable (item 75): the express fibers its connecti
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('existing joins drawn like the splices (item 72): the fibers passing an existing closure uncut are curves (in use solid blue, express light, this build red), a folded buffer a curved band with how many; no straight grey lines', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-20' }); }); }); await wait(page, 300);
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp12')); await wait(page, 300);
+  const g = () => S(fr, () => ({ lines: document.querySelectorAll('#splSvg line.pthru, #splSvg .pband line').length, all: document.querySelectorAll('#splSvg path.pthru').length, live: document.querySelectorAll('#splSvg path.pthru.live').length, bld: document.querySelectorAll('#splSvg path.pthru.bld').length,
+    curve: [...document.querySelectorAll('#splSvg path.pthru')].every((p) => / C/.test(p.getAttribute('d'))), lc: (() => { const p = document.querySelector('#splSvg path.pthru.live'); return p && getComputedStyle(p).stroke; })(), bc: getComputedStyle(document.querySelector('#splSvg path.pthru.bld')).stroke,
+    bands: [...document.querySelectorAll('#splSvg .pband')].map((b) => b.querySelector('title').textContent.replace(/^.*: /, '') + (b.querySelector('path') && / C/.test(b.querySelector('path').getAttribute('d')) ? ' ~' : '')), rings: document.querySelectorAll('#splSvg .dot.us .rgx').length }));
+  const a = await g();
+  assert.equal(a.lines, 0, 'no straight lines');
+  assert.deepEqual([a.all, a.live, a.bld, a.curve], [12, 9, 3, true], JSON.stringify(a));
+  assert.equal(a.lc, 'rgb(31, 95, 214)', 'in use: the existing blue');
+  assert.equal(a.bc, 'rgb(215, 25, 32)', 'this build: red');
+  assert.equal(a.bands[0], '4 express · 8 in use ~', 'a folded buffer: one curved band, how many: ' + a.bands);
+  assert.equal(a.rings, 18, 'the in-use dots ringed in the existing blue on both sides');
+  /* the left Orange opened, the right one folded: its fibers curve to the band's end */
+  await S(fr, () => { const t = [...document.querySelectorAll('#splSvg g.tb')].find((q) => q.getAttribute('data-v') === '2'); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }); await wait(page, 300);
+  const b = await g();
+  assert.equal(b.lines, 0); assert.equal(b.all, 12, 'a fiber is drawn only when both its buffers are open');
+  assert.match(b.bands[0], /4 express · 8 in use ~/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

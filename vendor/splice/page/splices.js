@@ -160,23 +160,24 @@
         g.push('<circle cx="' + rdx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"/><text x="' + (rdx + 10) + '" y="' + (y + 3.6) + '" class="fn">F' + f + ' <tspan class="tm">' + c.ab + ' · ' + esc(cn ? cn.label.replace('Connection ', 'conn ') : '← ' + (q.me.k === x.A ? 'left' : 'right') + ' F' + q.me.f) + '</tspan></text>'); });
       o.push(g.join('') + '</g>');
     });
-    /* (demo 6, item 22, the owner: "pass through or straight must have a straight line connecting each other but must be distinguishable") the
-       main's two ends side by side: a fiber passing uncut a thin grey line, one in use (live) passing grey dashed, a straight splice its fiber's
-       colour with a splice mark (below, with the splices); a folded buffer one thin band and how many */
+    /* (demo 6, item 22; item 72, the owner: "must be the same splicing animation or design vs what is on the new splicing") the main's two
+       ends side by side, each fiber passing uncut drawn as the splices are, a curve from its dot to its dot, in the existing style: in use
+       (live) solid blue, express (unused) light blue, one this build uses red (item 75); a straight splice its fiber's colour with a splice
+       mark (below, with the splices); a folded buffer one curved band and how many */
     var mainPair = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0;
     if (mainPair) {
-      var pt = [], mxp = (L.dx + R.dx) / 2;
+      var pt = [], mxp = (L.dx + R.dx) / 2, cv = function (y1, y2) { return 'M' + L.dx + ' ' + y1 + ' C' + mxp + ' ' + y1 + ' ' + mxp + ' ' + y2 + ' ' + R.dx + ' ' + y2; };
       L.rows.forEach(function (rL, i) {
-        var rR = R.rows[i]; if (!rR) return; var nP = 0, nL = 0, nS = 0, nF = 0;
+        var rR = R.rows[i]; if (!rR) return; var nP = 0, nL = 0, nS = 0, nF = 0, nB = 0;
         for (var f = rL.f0; f <= rL.f1; f++) {
-          var jA = S.idx.get(JC.ekey(x.A, f)), jB = S.idx.get(JC.ekey(x.B, f)), lv = L.live.has(f) || R.live.has(f);
-          if (jA && jA === jB) { nS++; continue; } if (jA && jA.found) nF++; if (jA || jB || S.cut.has(f)) continue; if (lv) nL++; else nP++;
-          if (rL.open && rR.open) pt.push('<line class="pthru' + (lv ? ' live' : '') + '" x1="' + L.dx + '" y1="' + L.pos[f] + '" x2="' + R.dx + '" y2="' + R.pos[f] + '"><title>F' + f + (lv ? ': in use (live), passes through uncut' : ': passes through uncut') + '</title></line>');
+          var jA = S.idx.get(JC.ekey(x.A, f)), jB = S.idx.get(JC.ekey(x.B, f)), lv = L.live.has(f) || R.live.has(f), bd = !lv && (bldOf(x.A, f) || bldOf(x.B, f));
+          if (jA && jA === jB) { nS++; continue; } if (jA && jA.found) nF++; if (jA || jB || S.cut.has(f)) continue; if (lv) nL++; else if (bd) nB++; else nP++;
+          if (rL.open && rR.open) pt.push('<path class="pthru' + (lv ? ' live' : bd ? ' bld' : '') + '" d="' + cv(L.pos[f], R.pos[f]) + '"><title>F' + f + (lv ? ': in use (live), passes through uncut' : bd ? ': passes through uncut, used by this build (' + esc(bd.label || 'a connection') + ')' : ': express, passes through uncut') + '</title></path>');
         }
-        if ((!rL.open || !rR.open) && nP + nL + nS + nF) {
+        if ((!rL.open || !rR.open) && nP + nL + nS + nF + nB) {
           var yl = rL.open ? (L.pos[rL.f0] + L.pos[rL.f1]) / 2 : rL.y + G.hdr / 2, yr = rR.open ? (R.pos[rR.f0] + R.pos[rR.f1]) / 2 : rR.y + G.hdr / 2, tc = TIA(rL.t);
-          var w = [nS ? nS + ' straight' : '', nP ? nP + ' through' : '', nL ? nL + ' live' : '', nF ? nF + ' as found' : ''].filter(Boolean).join(' · ');
-          pt.push('<g class="pband"><line x1="' + L.dx + '" y1="' + yl + '" x2="' + R.dx + '" y2="' + yr + '" stroke="' + tc.rgb + '"/><text x="' + mxp + '" y="' + ((yl + yr) / 2 + (i === 0 ? 12 : -4)) + '" text-anchor="middle">' + esc(w) + '</text><title>' + esc(cap1(tc.name) + ' buffer F' + rL.f0 + '-' + rL.f1 + ': ' + w) + '</title></g>');
+          var wl = [nS ? nS + ' straight' : '', nB ? nB + ' this build' : '', nP ? nP + ' express' : '', nL ? nL + ' in use' : '', nF ? nF + ' as found' : ''].filter(Boolean), w = wl.join(' · '), ty = (yl + yr) / 2 + (i === 0 ? 12 : -4 - (wl.length - 1) * 10);
+          pt.push('<g class="pband' + (nB ? ' bld' : nL && !nP ? ' live' : '') + '"><path d="' + cv(yl, yr) + '" stroke="' + tc.rgb + '"/><path class="pbc" d="' + cv(yl, yr) + '"/><text x="' + mxp + '" y="' + ty + '" text-anchor="middle">' + wl.map(function (q, n) { return '<tspan x="' + mxp + '"' + (n ? ' dy="10"' : '') + '>' + esc(q) + '</tspan>'; }).join('') + '</text><title>' + esc(cap1(tc.name) + ' buffer F' + rL.f0 + '-' + rL.f1 + ': ' + w) + '</title></g>');
         }
       });
       if (pt.length) o.push('<g class="pts">' + pt.join('') + '</g>');
@@ -196,14 +197,14 @@
     (S.found || []).forEach(function (j) {
       var a = j.a.k === x.A && j.b.k === x.B ? j.a : j.b.k === x.A && j.a.k === x.B ? j.b : null; if (!a) return; var b = a === j.a ? j.b : j.a;
       var cn = connOfJoin(j), y1 = L.pos[a.f], y2 = R.pos[b.f], mx = (L.dx + R.dx) / 2, on = x.sel === j.id, d = 'M' + L.dx + ' ' + y1 + ' C' + mx + ' ' + y1 + ' ' + mx + ' ' + y2 + ' ' + R.dx + ' ' + y2;
-      o.push('<g class="jfound' + (on ? ' on' : '') + '" data-cx="jsel" data-v="' + esc(j.id) + '"><path class="jfu" d="' + d + '"/><path class="join' + (cn ? '' : ' fnd') + (on ? ' on' : '') + '" d="' + d + '"' + (cn ? ' stroke="' + cn.color + '"' : '') + ' stroke-width="1.8"/><title>F' + a.f + ' ⇄ F' + b.f + ': joined as found (an existing join, in use; not a splice of this work)' + (cn ? ' · ' + esc(cn.label) : '') + '</title></g>');
+      o.push('<g class="jfound' + (on ? ' on' : '') + '" data-cx="jsel" data-v="' + esc(j.id) + '"><path class="jfu" d="' + d + '"/><path class="join' + (cn ? '' : ' fnd') + (on ? ' on' : '') + '" d="' + d + '"' + (cn ? ' stroke="' + cn.color + '"' : '') + ' stroke-width="1.8"/>' + (y1 === y2 ? '<circle class="fmk" cx="' + mx + '" cy="' + y1 + '" r="3.4"' + (cn ? ' fill="' + cn.color + '"' : '') + '/>' : '') + '<title>F' + a.f + ' ⇄ F' + b.f + ': joined as found (an existing join, in use; not a splice of this work)' + (cn ? ' · ' + esc(cn.label) : '') + '</title></g>');
     });
     [L, R].forEach(function (Ls) { o.push(sideSVG(S, x, Ls)); });
     o.push('<line id="splRub" x1="0" y1="0" x2="0" y2="0" stroke="#1c7ed6" stroke-width="2" stroke-dasharray="4 3" visibility="hidden"/></svg>');
     return o.join('');
   }
   function sideSVG(S, x, Ls) {
-    var o = [], sd = Ls.sd, x0 = Ls.x0, k = Ls.k, R = sd === 'R', fl = ST.flashSpl && ST.flashSpl.k === k ? ST.flashSpl.f : [], pk = x.pick && x.pick.k === k ? x.pick.f : null, other = R ? x.A : x.B;
+    var o = [], sd = Ls.sd, x0 = Ls.x0, k = Ls.k, R = sd === 'R', onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fl = ST.flashSpl && ST.flashSpl.k === k ? ST.flashSpl.f : [], pk = x.pick && x.pick.k === k ? x.pick.f : null, other = R ? x.A : x.B;
     Ls.rows.forEach(function (r) {
       var tc = TIA(r.t), tx = R ? x0 + 8 : x0 + 14, nmT = cap1(tc.name) + (r.t > 12 ? ' ' + r.t : '');
       o.push('<g class="tb" data-cx="tube" data-k="' + esc(k) + '" data-v="' + r.t + '"><rect x="' + x0 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : G.hdr - 2) + '" rx="6" fill="' + tc.rgb + '" fill-opacity=".13" stroke="' + tc.rgb + '" stroke-opacity=".55"/>' +
@@ -211,14 +212,14 @@
         '<text x="' + tx + '" y="' + (r.y + 14) + '" class="th">' + (r.open ? '▾ ' : '▸ ') + esc(nmT) + ' <tspan class="tm">F' + r.f0 + '-' + r.f1 + ' · ' + esc(r.sum) + '</tspan></text></g>');
       if (!r.open) return;
       for (var f = r.f0; f <= r.f1; f++) {
-        var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : '#868e96') : null;
+        var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : s.j.found ? 'ex' : '#868e96') : s.live && onM ? 'ex' : null;
         var word = s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
-        if (s.bld) ring = '#d71920';
+        if (s.bld) ring = '#d71920'; var thick = here || s.bld || (s.live && onM);
         o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
           '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
           (pk === f ? '<circle cx="' + dx + '" cy="' + y + '" r="9.5" fill="#ffd43b" fill-opacity=".6" stroke="#e8a400" stroke-width="1.5"/>' : '') +
           (fl.indexOf(f) >= 0 ? '<circle class="bad" cx="' + dx + '" cy="' + y + '" r="9.5"/>' : '') +
-          (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none" stroke="' + ring + '" stroke-width="' + (here || s.bld ? 2.4 : 1.4) + '"' + (here || s.bld ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
+          (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none"' + (ring === 'ex' ? ' class="rgx"' : ' stroke="' + ring + '"') + ' stroke-width="' + (thick ? (s.live ? 1.6 : 2.4) : 1.4) + '"' + (thick ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
           '<circle cx="' + dx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"' + (s.live ? ' fill-opacity=".28" stroke-dasharray="1.5 1.2"' : s.ex ? ' fill-opacity=".55"' : '') + '/>' +
           (s.live ? '<path d="M' + (dx - 3) + ' ' + (y - 3) + 'l6 6m0 -6l-6 6" stroke="#555" stroke-width="1.1"/>' : '') +
           '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : '') + '</text></g>');
@@ -257,7 +258,7 @@
       '<span class="ibw"><button type="button" class="chip sm cntchip" id="nChip" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="How many at a time: 1, 2, 6, 12 or any number" aria-label="How many at a time: ' + esc(chip) + '">' + esc(chip) + ' ▾</button><span class="poptx menu" hidden>' + menu + '</span></span>' +
       (x.other ? '<span class="nother"><input type="number" id="nOther" min="1" max="144" step="1" inputmode="numeric" value="' + (oth ? x.n : 3) + '" aria-label="How many at a time"><button type="button" class="btn sm" data-cx="nset" data-ok title="OK (Enter)">OK</button></span>' : '') + '<span class="nsum" id="nSum">= ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers') + '</span></div>';
     if (x.pick) h += '<p class="spltip" id="splTip">' + tipOf(S, x) + '</p>';
-    var key = '<span class="spllg"><span><i class="d"></i>free</span><span><i class="d xp"></i>express (main, uncut)</span><span><i class="d lg"></i>spliced</span><span><i class="d us"></i>in use (tap it, then the fiber it is joined to: as found)</span><span><i class="ln fdj"></i>joined as found (existing, in use)</span><span><i class="d pk"></i>picked</span><span><i class="ln"></i>a splice (dashed: planned)</span><span><i class="ln fd"></i>to another cable end (faded): tap it to bring that end in</span>' + (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0 ? '<span><i class="ln pt"></i>passes through uncut (not spliced)</span><span><i class="ln ps"><b></b></i>straight spliced: its fiber\'s colour, a splice mark</span><span><i class="ln pl"></i>in use (live), passing</span><span><i class="ln pb"></i>a folded buffer: one band, how many</span>' : '') + '</span>';
+    var key = '<span class="spllg"><span><i class="d"></i>free</span><span><i class="d xp"></i>express (main, uncut)</span><span><i class="d lg"></i>spliced</span><span><i class="d us"></i>in use (tap it, then the fiber it is joined to: as found)</span><span><i class="ln fdj"></i>joined as found (existing, in use; a splice mark when straight)</span><span><i class="d pk"></i>picked</span><span><i class="ln"></i>a splice (dashed: planned)</span><span><i class="ln fd"></i>to another cable end (faded): tap it to bring that end in</span>' + (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0 ? '<span><i class="ln pl"></i>in use (live), passing uncut</span><span><i class="ln pt"></i>express: passes uncut, unused</span><span><i class="ln pr"></i>passes uncut, used by this build</span><span><i class="ln ps"><b></b></i>straight spliced: its fiber\'s colour, a splice mark</span><span><i class="ln pb"></i>a folded buffer: one curved band, how many</span>' : '') + '</span>';
     h += '<div class="splbar"><span class="lbl">Left ⇄ Right</span><span class="sp"></span>' + (x.pick ? '' : C.info(tipOf(S, x), 'How to splice', { id: 'splTip' })) + C.info(key, 'Key: what the dots and lines mean', { txt: 'Key', cls: 'key' }) + '<button type="button" class="ib sw" data-cx="swap" title="Swap the two sides" aria-label="Swap the two sides">⇆</button></div>' +
       '<div class="splcols">' + colHd(x.A, 'L') + colHd(x.B, 'R') + '</div>';
     h += '<div class="spl" id="splBox">' + pairSVG(S, x) + '</div>';

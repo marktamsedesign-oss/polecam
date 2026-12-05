@@ -386,10 +386,13 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .askdlg{max-width:440px}.btn.bad{background:#c92a2a;color:#fff;border-color:#c92a2a}
 .kbd{display:inline-block;min-width:1.6em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;font:600 .85em/1.5 var(--mono, monospace);text-align:center;background:var(--chip)}
 /* (demo 6, item 22) the main's two ends side by side: through, live, straight spliced, a folded buffer's band */
-#splSvg .pthru{stroke:#adb5bd;stroke-width:1}#splSvg .pthru.live{stroke:#495057;stroke-width:1.6;stroke-dasharray:5 2}
-#splSvg .pband line{stroke-width:5;stroke-opacity:.35;stroke-linecap:round}#splSvg .pband text{font:600 9.5px var(--sans);fill:#495057}
+/* (item 72) the existing fibers passing uncut drawn as the splices are: curves; in use solid blue, express light blue, this build's red */
+#splSvg .pthru{fill:none;stroke:var(--exist);stroke-width:1.2;stroke-opacity:.42}#splSvg .pthru.live{stroke-width:1.8;stroke-opacity:.9}#splSvg .pthru.bld{stroke:var(--new);stroke-width:2;stroke-opacity:1}
+#splSvg .pband path{fill:none;stroke-width:6;stroke-opacity:.32;stroke-linecap:round}#splSvg .pband path.pbc{stroke:var(--exist);stroke-width:1.4;stroke-opacity:.55}#splSvg .pband.live path.pbc{stroke-opacity:.95}#splSvg .pband.bld path.pbc{stroke:var(--new);stroke-width:1.8;stroke-opacity:1}
+#splSvg .pband text{font:600 9.5px var(--sans);fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}#splSvg .pband.bld text{fill:var(--new)}
+#splSvg .rgx{stroke:var(--exist)}#splSvg .fmk{fill:#fff;stroke:var(--exist);stroke-width:1.2}
 #splSvg .jstr .jsu{stroke:#495057;stroke-width:3.6;fill:none}#splSvg .jstr{cursor:pointer}#splSvg .jstr.on .join{stroke-width:3}
-.spllg .ln.pt{border-top:1px solid #adb5bd}.spllg .ln.pl{border-top:1.6px dashed #495057}.spllg .ln.pb{border-top:5px solid rgba(31,95,214,.35);border-radius:3px}
+.spllg .ln.pt{border-top:1.2px solid var(--exist);opacity:.5}.spllg .ln.pl{border-top:2px solid var(--exist)}.spllg .ln.pr{border-top:2px solid var(--new)}.spllg .ln.pb{border-top:5px solid rgba(31,95,214,.35);border-radius:3px}
 .spllg .ln.ps{position:relative;border-top:2px solid #f08c00;box-shadow:0 0 0 .8px #495057}.spllg .ln.ps b{position:absolute;left:7px;top:-5px;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #333}
 .btn.bad-o{border-color:#ffa8a8;color:#c92a2a}.btn .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 small.mut{color:var(--muted);align-self:center}
@@ -512,7 +515,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 [data-theme="dark"] .stb.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .stb.nw{background:#3a1619;color:#ff8f8f}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stb.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .stb.nw{background:#3a1619;color:#ff8f8f}}
 /* (Beta 7.35, item 59) joins found as they are: existing, in use, solid; Straight again */
-#splSvg .join.fnd{stroke:var(--ink);stroke-opacity:.72}#splSvg .jfound{cursor:pointer}#splSvg .jfu{fill:none;stroke:transparent;stroke-width:9}
+#splSvg .join.fnd{stroke:var(--exist);stroke-opacity:.9}#splSvg .jfound{cursor:pointer}#splSvg .jfu{fill:none;stroke:transparent;stroke-width:9}
 #splSvg .jfound.on .join{stroke-width:3;filter:drop-shadow(0 0 2px #ffd43b)}
 .spllg .ln.fdj{border-top:2px solid var(--ink);opacity:.72}
 .selbar.fnd{border-left:3px solid var(--muted)}.srow.fnd .legdot{background:var(--lc)}
