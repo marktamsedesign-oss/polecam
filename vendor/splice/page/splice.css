@@ -561,3 +561,12 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .spl svg .dot.bld .fn,.spl svg .fn.bld{fill:#d71920;font-weight:700}.spl svg .dot.bld .fn .tm,.spl svg .fn.bld .tm{fill:#d71920}
 :root[data-theme="dark"] .spl svg .dot.bld .fn,:root[data-theme="dark"] .spl svg .fn.bld,:root[data-theme="dark"] .spl svg .fn.bld .tm{fill:#ff8787}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .spl svg .dot.bld .fn,:root:not([data-theme="light"]) .spl svg .fn.bld,:root:not([data-theme="light"]) .spl svg .fn.bld .tm{fill:#ff8787}}
+/* (stage 29, item 73) an existing fiber traced to where it ends: its words under the closure's fibers; its line there and its dots move */
+.trcbar{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--exist-bg);border-left:3px solid var(--exist);display:flex;flex-direction:column;gap:3px}
+.trcbar b{font-size:calc(12px * var(--fs));color:var(--exist)}.trcbar span{font-weight:600}.trcbar small{color:var(--muted)}.trcbar .btnrow{margin:4px 0 0}
+.spltip .trbtn{margin-left:4px;vertical-align:baseline}
+#splSvg .pthru.trc,#splSvg .jfound.trc .join{stroke:var(--exist);stroke-opacity:1;stroke-width:3;stroke-dasharray:7 5;animation:spltrc .9s linear infinite}
+#splSvg .dot.trc>circle:last-of-type{stroke:var(--exist);stroke-width:2.2}
+@keyframes spltrc{to{stroke-dashoffset:-12}}
+@media (prefers-reduced-motion:reduce){#splSvg .pthru.trc,#splSvg .jfound.trc .join{animation:none;stroke-dasharray:none}}
+#selL .trend{fill:#1f5fd6;fill-opacity:.08;stroke:#1f5fd6;stroke-width:2.4px;stroke-dasharray:6 3;vector-effect:non-scaling-stroke}

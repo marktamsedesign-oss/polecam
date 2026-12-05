@@ -100,7 +100,7 @@
   }
   function flowG(parts, color, attr, cls) {
     var set = {}, ps = []; parts.forEach(function (k2) { set[k2] = 1; });
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && set[p.part] && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && (set[p.part] || set[p.part + '@' + p.lay]) && p.pts && p.pts.length > 1) ps.push(p.pts); }); /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part) */
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
@@ -139,6 +139,8 @@
     if (ST.focusConn && window.UIenc) { var cn = (ST.connBy || {})[ST.focusConn]; o.push(flowG(window.UIenc.connParts(ST.focusConn, ST.view), cn ? cn.color : '#d71920', 'data-conn="' + esc(ST.focusConn) + '"')); }
     /* (demo 7, item 46) a fiber's whole path, from a tap on its port's or fiber's label: translucent, moving */
     if (ST.path && ST.path.view === ST.view) o.push(flowG(ST.path.parts, ST.path.color, 'data-path="' + esc(ST.path.key) + '"', 'path'));
+    /* (item 73) where a traced existing fiber ends: a blue halo on each end */
+    if (ST.path && ST.path.view === ST.view && ST.path.ends) ST.path.ends.forEach(function (key) { var b = boxOf(key), gh = 5 / kk; if (b) o.push('<rect class="trend" data-end="' + esc(key) + '" x="' + f2(b[0] - gh) + '" y="' + f2(H - b[3] - gh) + '" width="' + f2(b[2] - b[0] + 2 * gh) + '" height="' + f2(b[3] - b[1] + 2 * gh) + '" rx="' + f2(3 / kk) + '"/>'); });
     if (ST.place) (ST.place.pts || []).forEach(function (id, i) { var pb = boxOf('sym:' + id), gp = 6 / kk; if (pb) o.push('<rect class="snap' + (i === ST.place.pts.length - 1 ? ' last' : '') + '" x="' + f2(pb[0] - gp) + '" y="' + f2(H - pb[3] - gp) + '" width="' + f2(pb[2] - pb[0] + 2 * gp) + '" height="' + f2(pb[3] - pb[1] + 2 * gp) + '" rx="' + f2(3 / kk) + '"/>'); });
     if (ST.work) { var wb = boxOf('sym:' + ST.work), gw = 7 / kk; if (wb) o.push('<rect class="workbox" data-work="' + esc(ST.work) + '" x="' + f2(wb[0] - gw) + '" y="' + f2(H - wb[3] - gw) + '" width="' + f2(wb[2] - wb[0] + 2 * gw) + '" height="' + f2(wb[3] - wb[1] + 2 * gw) + '" rx="' + f2(4 / kk) + '"/>'); }
     /* (demo 5) what one tap selected: the amber halo, in View and in Edit (a double-tap, a double-click or Enter opens it) */

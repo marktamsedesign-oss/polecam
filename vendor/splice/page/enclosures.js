@@ -778,6 +778,59 @@
     if (l.portsB && l.portsB[i] != null) out.push('port:' + cn.end + ':' + l.portsB[i]);
     return out;
   }
+  /* (stage 29, item 73, the owner: "Add also animated connection for the existing one. This will be helpful to check where is the fiber ends.
+     Is it on the closure, odf or odf ports? It will answer this question visually") a fiber traced both ways from a cable end, through each
+     closure's join (found as it is, or a splice) or the main's express, to where it ends: a site's port (its fiber's number, or the port the
+     ODF's panel terminates it on), a dummy NAP, a closure where it is cut (free), the cable's own end. { k, f, steps, joins, ends, say } */
+  var LIVE_BLUE = '#1f5fd6';
+  function portAt(site, k, f) { var T = window.UIterm && window.UIterm.portOf ? window.UIterm.portOf(site, k, f) : undefined; return T !== undefined ? T : f; }
+  function fiberTrace(k, f) {
+    var Bx = ctx().B, J = Jn(), byK = JC.netOf(Bx).byK, p = byK.get(k); f = +f; if (!p || !J || !J.C || !(f >= 1 && f <= p.size)) return null;
+    var tr = JC.tracer(Bx, J.C), a = tr(k, f, p.from), b = tr(k, f, p.to), info = ctx().baseInfo || {};
+    var liveOn = function (k2, f2) { var ci = info[k2]; return !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(f2) >= 0; };
+    var endOf = function (t) {
+      var last = t.steps[t.steps.length - 1], at = t.ok ? t.end : t.stop, kd = JC.kindOf(Bx, at), e = { at: at, k: last.k, f: last.f, kind: t.ok ? (String(at).indexOf('off:') === 0 ? 'end' : kd === 'dnap' ? 'dnap' : 'site') : t.loop ? 'loop' : 'cut' };
+      var as = last.f !== f ? ' (as F' + last.f + ')' : '', Sx = !t.ok && J.C(at), onM = Sx && Sx.main && Sx.main.ends.length === 2 && Sx.main.ends.indexOf(last.k) >= 0;
+      /* (a connection of this work ending there: its port; else the ODF's panel, else the fiber's own number at a site) */
+      var cp = null; (J.conns || []).forEach(function (cn) { if (cp != null) return; var l = cn.leg || {}; [[cn.start, cn.pieces[0], l.portsA], [cn.end, cn.pieces[cn.pieces.length - 1], l.portsB]].forEach(function (q) { if (cp != null || q[0] !== at || !q[1] || q[1].k !== last.k) return; var i = q[1].list.indexOf(last.f); if (i >= 0 && q[2] && q[2][i] != null) cp = q[2][i]; }); });
+      if (e.kind === 'site') { e.port = cp != null ? cp : portAt(at, last.k, last.f); e.live = liveOn(last.k, last.f); e.words = nm(at) + (e.port ? ' P' + e.port : ', unterminated') + (e.live ? ' (live)' : '') + as; }
+      else if (e.kind === 'dnap') { e.port = cp != null ? cp : window.UIterm && window.UIterm.portOf ? window.UIterm.portOf(at, last.k, last.f) : null; e.words = nm(at) + (e.port ? ' P' + e.port : ', on no port yet') + as; }
+      else if (e.kind === 'end') e.words = nm(String(at).slice(4)) + as + ', the cable\'s end';
+      else if (e.kind === 'loop') e.words = nm(at) + as + ', in a loop of joins';
+      else { e.free = !onM; e.words = nm(at) + as + (onM ? ', cut, free' : ', free (not spliced)'); }
+      return e;
+    };
+    var ends = [endOf(b), endOf(a)], steps = b.steps.slice(1).reverse().map(function (s0) { return { k: s0.k, f: s0.f, from: s0.to, to: s0.from }; }).concat(a.steps);
+    return { k: k, f: f, steps: steps, joins: b.joins.concat(a.joins), ends: ends, color: LIVE_BLUE, say: 'F' + f + ' ends at ' + ends[0].words + ' and at ' + ends[1].words };
+  }
+  /* what a trace lights on a drawing: on the detailed one each fiber's own line where it is drawn, else its cable's in-use or spare bundle, the
+     splices and passes it goes through, its port's line at a site; on the single line its cables (the two ends: a halo, endsOf) */
+  function traceParts(T, view) {
+    var rev = {}, out = {}, prim = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; });
+    C.out(view).prims.forEach(function (q) { if (q.part) (prim[q.part] = prim[q.part] || {})[q.lay] = 1; });
+    var add = function (q) { out[q] = 1; }, info = ctx().baseInfo || {};
+    T.steps.forEach(function (s0, i) {
+      if (view !== 'det') { add('cab:' + s0.k); return; }
+      var n = rev[s0.k]; if (n == null) return; var ci = info[s0.k], lv = !!ci && ci.live.concat(ci.liveAtFdu || []).indexOf(s0.f) >= 0, lay = lv ? 'FIBER_ACTIVE' : 'FIBER_SPARE';
+      if (prim['fib:' + n + ':' + s0.f]) add('fib:' + n + ':' + s0.f); else if (prim['cab:' + n] && prim['cab:' + n][lay]) add('cab:' + n + '@' + lay); else if (prim['cab:' + n]) add('cab:' + n);
+      [s0.from, s0.to].forEach(function (at) { if (prim['spl:' + at + ':' + n + ':' + s0.f]) add('spl:' + at + ':' + n + ':' + s0.f); });
+      if (!i || i === T.steps.length - 1) T.ends.forEach(function (e) {
+        if (e.kind !== 'site' || e.k !== s0.k) return; var hit = null;
+        C.out(view).prims.forEach(function (q) { if (hit || q.k !== 'tx' || String(q.part || '').indexOf('port:' + e.at + ':') !== 0) return; var m = /^P(\d+)(?:-(\d+))?/.exec(q.s || ''); if (m && +m[1] <= e.port && e.port <= +(m[2] || m[1])) hit = q.part; });
+        if (hit) add(hit);
+      });
+    });
+    return Object.keys(out);
+  }
+  var endsOf = function (Ts) { var o = []; Ts.forEach(function (T) { T.ends.forEach(function (e) { var q = 'sym:' + (String(e.at).indexOf('off:') === 0 ? String(e.at).slice(4) : e.at); if (o.indexOf(q) < 0) o.push(q); }); }); return o; };
+  /* a trace as the drawing's moving dash (ST.path), said; null: nothing to trace */
+  function showTrace(k, f, quiet) {
+    var T = fiberTrace(k, f); if (!T) return null;
+    ST.path = { key: 'trace:' + k + ':' + f, parts: traceParts(T, ST.view), ends: endsOf([T]), color: T.color, view: ST.view, say: T.say, trace: { k: k, f: +f } };
+    if (window.UIstage) window.UIstage.drawSel();
+    if (!quiet) window.UI.toast(T.say + ' (Esc: stop)');
+    return T;
+  }
   /* the path of what a tap picked (a port's label, a fiber's label or line, a splice): every fiber it is part of, end to end; null: none */
   function pathOf(key, view) {
     if (!/^(port|fib|spl):/.test(key || '')) return null;
@@ -786,13 +839,31 @@
       if (view !== 'det' && a[0] === 'fib') { var pk = ST.kmap && ST.kmap[a[1]] != null ? ST.kmap[a[1]] : a[1]; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
       for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view, rev); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }
     });
-    if (!hits.length) return null;
+    if (!hits.length) return exPath(a, view);
     hits.forEach(function (h) { h.parts.forEach(function (k) { set[k] = 1; }); });
     return { key: key, parts: Object.keys(set), color: hits[0].cn.color, conns: hits.map(function (h) { return h.cn.id; }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }),
       say: hits.map(function (h) { return h.cn.label + (h.f != null ? ' F' + h.f : '') + ': ' + nm(h.cn.start) + ' → ' + nm(h.cn.end); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(' · ') };
   }
 
+  /* (item 73) a tap on the detailed drawing that no connection holds: an existing fiber's line or splice traced; a port's label (a range of
+     live or spare ports: each fiber of it) traced from the cable that ends on those ports there */
+  function exPath(a, view) {
+    var rev = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; }); var Ts = [];
+    if (a[0] === 'fib' && view === 'det') { var t1 = fiberTrace(ST.kmap[a[1]], +a[2]); if (t1) Ts.push(t1); }
+    else if (a[0] === 'spl') { var t2 = fiberTrace(ST.kmap[a[2]], +a[3]); if (t2) Ts.push(t2); }
+    else if (a[0] === 'port') {
+      var site = a[1], tx = C.out(view).prims.filter(function (q) { return q.k === 'tx' && q.part === a.join(':') && /^P\d/.test(q.s || ''); })[0], m = tx && /^P(\d+)(?:-(\d+))?/.exec(tx.s), lo = m ? +m[1] : +a[2], hi = m ? +(m[2] || m[1]) : +a[2];
+      var pcs = (JC.netOf(ctx().B).at.get(site) || []).filter(function (p) { return p.status === 'existing'; });
+      if (pcs.length) for (var P = lo; P <= hi && Ts.length < 144; P++) { var tf = window.UIterm && window.UIterm.fiberOf ? window.UIterm.fiberOf(site, P) : null; if (tf === false) continue; var t3 = fiberTrace(tf ? tf.k : pcs[0].key, tf ? tf.f : P); if (t3) Ts.push(t3); }
+    }
+    if (!Ts.length) return null;
+    var set = {}; Ts.forEach(function (T) { traceParts(T, view).forEach(function (q) { set[q] = 1; }); });
+    var ws = {}; Ts.forEach(function (T) { var w = T.ends.map(function (e) { return e.words.replace(/ P\d+/, ' P#').replace(/ \(as F\d+\)/, ''); }).join(' | '); (ws[w] = ws[w] || []).push(T); });
+    var say = Object.keys(ws).map(function (w) { var L = ws[w]; return L.length === 1 ? L[0].say : fr(L.map(function (T) { return T.f; }), 'F') + ' end at ' + [0, 1].map(function (n) { return L[0].ends[n].words.replace(/ P\d+/, ' P' + fr(L.map(function (T) { return T.ends[n].port; }).filter(Boolean), '').replace(/^P/, '')); }).join(' and at '); }).join(' · ');
+    return { key: a.join(':'), parts: Object.keys(set), ends: endsOf(Ts), color: LIVE_BLUE, conns: [], say: say, trace: Ts.length === 1 ? { k: Ts[0].k, f: Ts[0].f } : null };
+  }
+
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

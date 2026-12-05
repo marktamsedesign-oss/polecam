@@ -722,3 +722,34 @@ test('existing joins drawn like the splices (item 72): the fibers passing an exi
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('trace on existing fibers (item 73): an existing fiber traced through express and joins to where it ends, said (a site\'s port, live; a closure, cut, free); from the closure\'s page (its line moving there, the dash and two end halos on the drawing; Stop) and from a port label on the detailed drawing', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-20' }); }); }); await wait(page, 300);
+  const say = (k, f) => S(fr, ([k2, f2]) => { const T = window.UIenc.fiberTrace(k2, f2); return T && T.say; }, [k, f]);
+  assert.equal(await say('d7f1~d7site01~d7tp12', 5), 'F5 ends at PINEWOOD EXCHANGE P5 (live) and at RIVERSIDE EXCHANGE P5 (live)');
+  assert.match(await say('d7f1~d7site02~d7tp20', 2), /F2 ends at SC-PINEWOOD-01 P5 \(as F5\) and at RIVERSIDE EXCHANGE P2$/, 'through the other connection\'s splice');
+  await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('cut F30', () => { const s0 = window.UIjoinCore.touch(St.A, St.ctx.J, 'd7tp12'); s0.cut = (s0.cut || []).concat([30]); }); }); await wait(page, 300);
+  assert.equal(await say('d7f1~d7site01~d7tp12', 30), 'F30 ends at PINEWOOD EXCHANGE P30 and at CL-0712, cut, free');
+  assert.match(await say('d7f2~d7tn20~d7tp20', 9), /at CL-0720, free \(not spliced\)/, 'a branch cable\'s fiber not spliced');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.match(await say('d7f1~d7site01~d7tp12', 1), /F1 ends at PINEWOOD EXCHANGE P1 and at SC-PINEWOOD-01 P1/, 'through this build\'s splice to the small cell\'s port');
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp12')); await wait(page, 300);
+  const A = await S(fr, () => window.AskPage.state.cx.A);
+  await fr.click(`#splSvg [data-cx="dot"][data-k="${A}"][data-f="5"] circle`, { force: true }); await wait(page, 300);
+  assert.match(await S(fr, () => document.getElementById('splTip').textContent), /Where does F5 end\?/);
+  await S(fr, () => document.querySelector('#splTip .trbtn').click()); await wait(page, 300);
+  const st = await S(fr, () => { const St = window.AskPage.state; return { bar: (document.querySelector('.trcbar') || {}).textContent || '', key: St.path && St.path.key, parts: St.path && St.path.parts.slice().sort(), dash: document.querySelectorAll('#selL .flow.path polyline').length, ends: [...document.querySelectorAll('#selL .trend')].map((r) => r.getAttribute('data-end')).sort(), line: document.querySelectorAll('#splSvg .pthru.trc').length }; });
+  assert.match(st.bar, /F5 ends at PINEWOOD EXCHANGE P5 \(live\) and at RIVERSIDE EXCHANGE P5 \(live\)/);
+  assert.equal(st.key, 'trace:' + A + ':5'); assert.deepEqual(st.parts, ['cab:d7f1~d7site01~d7tp12', 'cab:d7f1~d7site02~d7tp20', 'cab:d7f1~d7tp12~d7tp20'], 'its three cables'); assert.ok(st.dash >= 1, 'the moving dash');
+  assert.deepEqual(st.ends, ['sym:d7site01', 'sym:d7site02']); assert.equal(st.line, 1, 'its line moves in the closure\'s page');
+  await S(fr, () => document.querySelector('.trcbar [data-cx="trstop"]').click()); await wait(page, 200);
+  assert.deepEqual(await S(fr, () => [!!window.AskPage.state.path, !!document.querySelector('.trcbar')]), [false, false], 'Stop');
+  await S(fr, () => window.UI.setView('det')); await wait(page, 300);
+  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts }; });
+  assert.equal(p.say, 'F4-20 end at PINEWOOD EXCHANGE P4-20 (live) and at RIVERSIDE EXCHANGE P4-20 (live)');
+  assert.ok(p.parts.includes('cab:0@FIBER_ACTIVE') && p.parts.includes('port:d7site01:4'), 'the in-use bundle and the port line: ' + p.parts);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
