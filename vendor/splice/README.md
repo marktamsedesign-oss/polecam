@@ -150,3 +150,33 @@ Questions for the owner:
 - Should the first open fix the places, or the first change (as now)?
 - Should a sheet's frame also be sized or turned (A3 landscape only now)?
 - Should the leaders have an arrowhead or a dot?
+
+## Beta 7.36's feedback (items 80-85)
+
+Each item has its own test in `tests/splice-edit.spec.cjs` (the made-up project again).
+
+- **Show on the Drawing (80):** for a closure, or a dummy NAP drawn as its own symbol beside its pole, it centres on that symbol, outlines it as the pick and rings it with a large dashed circle; the pole is not picked. The line under says "CL-… on TP-…". Only a record with no symbol of its own on the Drawing falls back to its pole. Esc on the Drawing or on the map then goes back to splicing.
+- **Terminations by buffer (81):** an ODF's or a dummy NAP's Terminations look like the closure's page.
+  - A heading block per cable (its ID, what it is, where the cable goes and the points on the way) and the FDU's block (its ID, the site, its pigtails). These replace the F1-12 … / P1-12 … range chips.
+  - On the left every cable here, each fiber by buffer; on the right the pigtails by 12 (or the other cable's buffers). A tap folds or opens one.
+  - A fiber to a folded buffer or group is one band that says how many.
+  - With several cables each is numbered (1, 2) on its block, its buffers and its pigtails ("1:F4").
+- **A port picked on the detailed drawing (82):** only the lane of the rest that carries its fibers is lit, not the cable's other spare lanes. The moving dash runs on through each closure's pass, one line port to port. The lanes and their passes carry their fibers ([E45] `lnf`, `lnc`).
+- **Model space (85, 83):** each drawing lies on an open canvas (no border or title block; those are only on the A3 sheets and in the export) that pans and zooms freely ([E44]).
+  - The sheets' frames are drawn over it as outlines named Sheet 1, 2 … The view chip always says "PDF: n sheets".
+  - Sheets ▾: **Add a sheet**, and Fit: 1 sheet, 2 × 1, 2 × 2 or Auto (readable: the fewest frames at which the smallest words print at the target size). A frame can be moved or hidden.
+  - Each frame prints exactly what is inside it. The PDF, the A3 sheets and the count agree. No grid names (A-01 …) on the sheets.
+  - The detailed drawing fits itself readably (one sheet when it is readable on one). An existing project keeps its drawing where it is: a fit is fixed by the first change.
+- **Short words, never upside down (84):** TBC for TO BE CONFIRMED, CAPACITY: 48, VACANT: TBC, Capacity: 72, NO SPLICES · PASS-THROUGH ([E43]).
+  - A label never reads upside down: it reads left to right, or bottom to top.
+  - The fibers' words at a closure lie along their cable.
+  - A point's words stay off its own symbol (the bypass's ODF lines).
+- **The cables on the ports (84):** an ODF's or a dummy NAP's page puts each cable on the ports on a row of its own: its fibers F_ to F_ on the ports from P_ (the last port worked out).
+  - Quick choices: Same numbers (F1 on P1), Next free ports (the first ports no other cable takes), Take it off, Put it on the ports.
+  - One line says what will happen (or what clashes, and Apply waits). The drawing below shows it dashed until Apply.
+  - Apply is one step; Undo is at hand. Straight and Halves are these rows' quick choices now.
+
+Questions for the owner:
+- Should frames carry match lines between them?
+- Should a frame be sized or turned (A3 landscape only now)?
+- Keep "ODF PORTS" on the dummy NAP's words, or shorten it too?

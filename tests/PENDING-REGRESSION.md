@@ -4,6 +4,21 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Splicing items 80-85 (on beta 7.36)
+
+The owner's list after Beta 7.36: "minimal test only then push to beta for my testing again". Beta only; the version is not changed here.
+
+**The splicing page (items 80-85).** `vendor/splice/` (the engine's [E43]-[E45]; `page/term.js`, `page/core.js`, `page/stage.js`,
+`page/toolbar.js`, `page/enclosures.js`, `page/panel.js`, `page/main.js`, `page/splice.css`), the splicing host in `app.js` (Show on the
+Drawing centres on, picks and rings the closure's own symbol; Esc goes back to splicing), the splice topic in `tutorial.js`.
+
+- **Run (all pass):** `splice-edit.spec` 26 (one test per item: 80, 81, 82, 84 words, 84 ports rows inside the item 74 test, 85/83),
+  `splice*.test` 19 (with `splice-edit.test`), `splice-page.spec` 4, `splice-v2.spec` 4, `drawing-aids.spec` 6 (the Drawing's pick in
+  `app.js`), and the sample test project's run on a phone and a computer (no page errors; the lengths as the PMI; the A3 sheets, their
+  count and the PDF agree). Not run: the full quick suite; `team-setup.spec` "Scan QR icon" fails on the base too.
+- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing (`drawing-labels.spec`
+  and the rest), for item 80's pick, ring and Esc in `app.js`.
+
 ## Beta 7.36 / 2.45.38 (on beta 7.35)
 
 The owner's list after Beta 7.35 (items 71-79), and "Push to beta after testing all passed. no full regression is need for beta". Beta only.
