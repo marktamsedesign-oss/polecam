@@ -177,7 +177,7 @@
     var g = function (n) { return el.getAttribute(n); };
     if (g('data-ov') === 'close') { closeOverlay(); return; }
     if (g('data-pho')) { window.UIph.act(g('data-pho'), g('data-v')); return; } /* (stage 28, item 68) photos */
-    if (g('data-tm')) { window.UIterm.act(g('data-tm'), g('data-v')); return; } /* (stage 29, item 74) an ODF's terminations */
+    if (g('data-tm')) { window.UIterm.act(g('data-tm'), g('data-v'), g('data-k')); return; } /* (stage 29, item 74) an ODF's terminations */
     if (g('data-chg')) { T().chgAct(g('data-chg'), g('data-v'), g('data-k')); return; }
     if (g('data-txt')) { T().txtAct(g('data-txt'), g('data-k')); return; }
     if (g('data-ttl')) { T().ttlSave(); return; }

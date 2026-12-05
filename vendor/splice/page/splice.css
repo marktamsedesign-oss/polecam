@@ -578,9 +578,10 @@ body.busy .stage,body.busy .panel{cursor:progress}
 #tmSvg .tp.live .pq{fill:#adb5bd}#tmSvg .tp.work .pq{fill:#d71920;stroke:#8f1016}#tmSvg .tp.reserve .pq{fill:#f59f00;stroke:#a86400}#tmSvg .tp.broken .pq{fill:#212529;stroke:#000}#tmSvg .tp.unterm .pq{fill:none;stroke-dasharray:2 1.5;stroke:var(--muted)}
 #tmSvg .tp.unterm .fn,#tmSvg .tp.broken .fn{fill:var(--muted)}#tmSvg .tp.work .fn{fill:#d71920}
 .tmkey .tq{display:inline-block;width:11px;height:11px;border-radius:2px;border:1.2px solid #495057;background:var(--surface)}.tmkey .tq.live{background:#adb5bd}.tmkey .tq.work{background:#d71920}.tmkey .tq.reserve{background:#f59f00}.tmkey .tq.broken{background:#212529}.tmkey .tq.unterm{border-style:dashed;background:none}
-.chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}.tmpgs{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.tmpgs .tmpg{flex-wrap:wrap}
+.chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}
 :root[data-theme="dark"] #tmSvg .tp.work .fn{fill:#ff8787}
-.tmpgs .tmpg{gap:4px;margin:4px 0}.tmpgs .tmpg .chip{padding:3px 8px;min-height:0;font-size:calc(11.5px * var(--fs))}.tmpgs>div{flex:1 1 45%}.tmpgs>div.r .tmpg{justify-content:flex-end}
+/* (stage 30, item 81) the terminations as the closure's page: a heading block per cable, the FDU's on the right; buffers and groups of 12 fold */
+.tmcols .chs{display:flex;flex-direction:column;gap:4px;min-width:0}#tmSvg .tb{cursor:pointer}#tmSvg .tml.band{stroke-opacity:.38;stroke-linecap:round}#tmSvg .tmx.bn{font:700 9.5px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 
 /* (item 85) how many sheets the PDF takes, in the view chip */
 .viewchip .shcount{display:inline-block;margin-left:2px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700}
