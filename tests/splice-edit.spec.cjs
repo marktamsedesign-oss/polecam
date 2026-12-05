@@ -17,6 +17,9 @@
      map; on the paper: Add here ▸ (an ODF or a text box placed at that point, a closure on the cable right-clicked); greyed with the reason
      (a dummy NAP off a cable, the map for a point placed here, everything that changes in view only); the keyboard (ContextMenu key, arrows,
      Esc); a long press on a phone.
+   - Commands (item 69): the command line (vendor/cmd/cmdline.js) on the drawing in Edit: MOVE (typed points), COPY (a new point with a new
+     ID), ROTATE (in steps of 90°), ALIGN, ERASE, UNDO and REDO typed, each one Undo step; the drawing's ⋯ menu lists them; view only changes
+     nothing.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -509,6 +512,52 @@ test('the drawing\'s menu on a phone (item 67): a long press on an element opens
   // a short tap elsewhere closes it, nothing else happens
   await page.touchscreen.tap(fb.x + 30, fb.y + 300); await wait(page, 300);
   assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('commands (item 69): the command line on the drawing in Edit: MOVE, COPY (a new ID), ROTATE (90° steps), ALIGN, ERASE, UNDO, REDO, one Undo step each; the list; view only', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const mid = (k) => S(fr, (key) => { const b = window.UIstage.boxOf(key); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }, k);
+  const sel = (keys) => S(fr, (ks) => { const S0 = window.AskPage.state; S0.sel = ks; window.UI.render(); if (document.activeElement) document.activeElement.blur(); }, keys);
+  const st = () => S(fr, () => window.UIcmd.ctl().state());
+  const type = async (t) => { await page.keyboard.type(t); await page.keyboard.press('Enter'); await wait(page, 150); };
+  const undoN = () => S(fr, () => window.AskPage.state.undo.length);
+  // MOVE: M, a base point and a second point typed: moved 15 mm to the right, one step
+  await fr.click('.ttl'); /* (the keys to the page's frame) */
+  const a0 = await mid('sym:d7site02'), u0 = await undoN(); await sel(['sym:d7site02']); await wait(page, 100);
+  await type('m'); assert.equal((await st()).cmd, 'MOVE'); assert.match((await st()).prompt, /^Base point/);
+  await type('0,0'); assert.match((await st()).prompt, /^Second point/); await type('15,0'); await wait(page, 200);
+  const a1 = await mid('sym:d7site02'); assert.ok(Math.abs(a1[0] - a0[0] - 15) < 0.05 && Math.abs(a1[1] - a0[1]) < 0.05, 'moved 15 mm: ' + a0 + ' → ' + a1);
+  assert.equal(await undoN(), u0 + 1, 'one step'); assert.equal((await st()).open, false, 'the line closed');
+  // COPY: CO, a base point, a second point 40 mm down: a new ODF with a new ID there (Enter ends); one step; the copy selected
+  const ids0 = await S(fr, () => window.AskPage.state.ctx.B.points.map((p) => p.id));
+  await type('co'); assert.equal((await st()).cmd, 'COPY'); await type('0,0'); await type('0,-40'); await page.keyboard.press('Enter'); await wait(page, 300);
+  const ids1 = await S(fr, () => window.AskPage.state.ctx.B.points.map((p) => p.id)), nw = ids1.filter((i) => ids0.indexOf(i) < 0);
+  assert.equal(nw.length, 1, 'a new point: ' + nw); assert.notEqual(nw[0], 'd7site02'); assert.equal(await S(fr, (i) => window.UIcore.ptType(i), nw[0]), 'site');
+  const c1 = await mid('sym:' + nw[0]); assert.ok(Math.abs(c1[0] - a1[0]) < 0.05 && Math.abs(c1[1] - (a1[1] - 40)) < 0.05, 'where asked: ' + c1);
+  assert.equal(await undoN(), u0 + 2, 'one step for the copy'); assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:' + nw[0]]);
+  // ROTATE: RO, Enter (about its own middle), 80: turned 90° (steps of 90°)
+  await sel(['sym:d7site02']); await type('ro'); await page.keyboard.press('Enter'); await wait(page, 100); await type('80'); await wait(page, 200);
+  assert.equal(await S(fr, () => window.AskPage.state.E.sld['sym:d7site02'].rot), 90);
+  // ALIGN: AL on two, Row: their centres level as the first
+  await sel(['sym:d7tp12', 'sym:' + nw[0]]); await type('al'); assert.match((await st()).prompt, /^Align \[Row\/Column\/Across\/Down\]/); await type('r'); await wait(page, 200);
+  const t12 = await mid('sym:d7tp12'), cA = await mid('sym:' + nw[0]); assert.ok(Math.abs(t12[1] - cA[1]) < 0.05, 'same row');
+  // ERASE: the copy deleted
+  const u1 = await undoN(); await sel(['sym:' + nw[0]]); await type('e'); await wait(page, 300);
+  assert.equal(await mid('sym:' + nw[0]), null, 'erased'); assert.equal(await undoN(), u1 + 1);
+  // UNDO and REDO typed
+  await sel([]); await type('u'); await wait(page, 200); assert.ok(await mid('sym:' + nw[0]), 'undone: back');
+  await type('redo'); await wait(page, 200); assert.equal(await mid('sym:' + nw[0]), null, 'redone: gone');
+  // the drawing's ⋯ menu: Commands…, the list with the commands
+  await S(fr, () => document.getElementById('cmdBtn').click()); await wait(page, 200);
+  const L = await S(fr, () => [].map.call(document.querySelectorAll('.gecmd-sheet .gecmd-it b'), (b) => b.textContent));
+  ['COPY', 'MOVE', 'ROTATE', 'ERASE', 'ALIGN', 'UNDO', 'REDO'].forEach((n) => assert.ok(L.indexOf(n) >= 0, n + ' in ' + L.join(' ')));
+  await page.keyboard.press('Escape'); await wait(page, 100);
+  // view only: MOVE changes nothing
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await sel(['sym:d7tp12']); const v0 = await mid('sym:d7tp12');
+  await type('m'); await wait(page, 100); assert.equal((await st()).cmd, null); assert.deepEqual(await mid('sym:d7tp12'), v0);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

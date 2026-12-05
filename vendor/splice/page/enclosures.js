@@ -539,6 +539,22 @@
     C.recompute(); var bx = window.UIstage.boxOf(key); if (!bx || !xy) return; var u = window.UIstage.unitOf(key), E = ST.E.sld = Object.assign({}, ST.E.sld), o = Object.assign({}, E[key]);
     o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E[key] = o;
   }
+  /** (Beta 7.35, item 69: COPY) a copy of a point or a text box where asked (sheet mm, y up): a new one, a new ID and name, New or Existing and
+      its size as the one copied; a closure or a dummy NAP goes on the cable there. { key } of the copy, or { why } */
+  function copyAt(key, xy) {
+    var a = String(key).split(':'), i = C.partInfo(key);
+    if (a[0] === 'note') { var t0 = (ST.A.texts || []).filter(function (x) { return x.id === a.slice(1).join(':'); })[0], nid0 = null; if (!t0) return { why: 'That text box is gone' };
+      C.change('text box copied', function () { var L = (ST.A.texts || []).slice(); nid0 = nextId('t', L); L.push({ id: nid0, s: t0.s }); ST.A.texts = L; putAt('note:' + nid0, xy); }, { quiet: true }); return { key: 'note:' + nid0 }; }
+    var id = i.enc && /^(sym|lbl|tag)$/.test(i.kind) ? i.enc : null; if (!id) return { why: i.name + ' (' + i.sub + '): not one to copy (a point, an ODF, a bypass or a text box is)' };
+    var t = C.ptType(id), byp = window.UIbyp && window.UIbyp.isByp(id), k = byp ? 'byp' : t === 'site' ? 'site' : t === 'closure' ? 'clo' : t === 'dnap' ? 'dnap' : '';
+    if (!k) return { why: nm(id) + ': not one to copy' };
+    var ck = null; if (k === 'clo' || k === 'dnap') { ck = window.UIstage.hitAllMM(xy).filter(function (h) { return /^cab:/.test(h); })[0] || null; if (!ck) return { why: nm(id) + ': a ' + (k === 'clo' ? 'closure' : 'dummy NAP') + ' is copied onto a cable: pick a point on one' }; }
+    ST.place = { kind: k, pts: [] }; var nid = placeTap(ck, xy, { quiet: true }); if (!nid) { ST.place = null; return { why: nm(id) + ': not copied there' }; }
+    var ex = C.ptSt(id) === 'existing', sz = k === 'clo' ? sizeOf(id) : 0, osz = k === 'site' && window.UIedit.odfNow ? window.UIedit.odfNow(id) : 0;
+    if (ex !== (C.ptSt(nid) === 'existing') || sz || osz) C.change('copied as ' + nm(id), function () { if (ex !== (C.ptSt(nid) === 'existing')) stMut(nid, ex ? 'Existing' : 'New'); if (sz) { ST.A.encSize = Object.assign({}, ST.A.encSize); ST.A.encSize[nid] = sz; }
+      if (osz) { var c1 = cv(), r0 = (c1.recs || []).filter(function (r) { return r.id === nid; })[0] || {}, oid = r0._odf || nid + 'o'; c1.recs = c1.recs.map(function (r) { return r.id === oid ? Object.assign({}, r, { boq: Object.assign({}, r.boq, { odf: osz + 'F' }) }) : r; }); ST.A.canvas = Object.assign({}, c1); } }, { quiet: true });
+    return { key: 'sym:' + nid };
+  }
   function cvForm(kind, o) {
     if (kind === 'home') kind = 'site'; /* (an old Homing ODF: an ODF) */
     CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '', at: o && o.at || null /* (item 67: Add here) */ }; cvDraw();
@@ -605,7 +621,7 @@
   function placeEnd(msg) { ST.place = null; window.UI.render(); if (msg) window.UI.toast(msg); }
   function looseOf(m) { return E.looseOf(ST.A, m); }
   function recAt(e, n) { return at({}, e, n); }
-  function placeTap(key, xy) {
+  function placeTap(key, xy, qo) { /* (qo.quiet, item 69's COPY: no form; the new point's id back) */
     var Q = ST.place, k = Q.kind, c0 = cv(), all = c0.recs.concat(ST.P.records || []);
     if (k === 'cab') {
       var id = key && /^(sym|lbl):/.test(key) ? key.split(':')[1] : null, t = id ? C.ptType(id) : '';
@@ -626,7 +642,7 @@
         if (isCv) c1.runs = c1.runs.map(function (R) { if (R.fid !== pc.fid) return R; var p2 = R.path.slice(); p2.splice(p2.indexOf(mid) + 1, 0, nid); return Object.assign({}, R, { path: p2 }); });
         else c1.ins = (c1.ins || []).concat([{ fid: pc.fid, after: mid, id: nid }]);
         ST.A.canvas = Object.assign({}, c1); }, { say: name + ' placed on ' + (((C.cabOf(pc.key) || {}).name) || 'the cable') + ': it is cut there into two stretches (same ID and leg)' });
-      placeEnd(); ptForm(nid); return;
+      placeEnd(); if (qo && qo.quiet) return nid; ptForm(nid); return;
     }
     /* an ODF (a homing's, a new site's) or a bypass site: where tapped */
     if (k === 'home') k = 'site'; var nm2 = nextName(k === 'byp' ? 'BYPASS ' : 'SITE ', all), xy0 = spot(), recs = [], id2;
@@ -637,7 +653,7 @@
       /* where it was tapped: its symbol moved there (an edit of the drawing, as a move by hand) */
       C.recompute(); var bx = window.UIstage.boxOf('sym:' + id2); if (bx && xy) { var u = window.UIstage.unitOf ? window.UIstage.unitOf('sym:' + id2) : 1, E = ST.E.sld = ST.E.sld || {}, o = Object.assign({}, E['sym:' + id2]); o.dx = +(((xy[0] - (bx[0] + bx[2]) / 2) / u) + (o.dx || 0)).toFixed(3); o.dy = +(((xy[1] - (bx[1] + bx[3]) / 2) / u) + (o.dy || 0)).toFixed(3); E['sym:' + id2] = o; } },
       { say: nm2 + ' placed: no cable yet. Add a cable to it (+ Cable), then splice as usual' });
-    placeEnd(); if (k === 'byp') window.UIbyp.detForm(id2, true); /* (Beta 7.34, item 60) its two FDUs */ else ptForm(id2);
+    placeEnd(); if (qo && qo.quiet) return id2; if (k === 'byp') window.UIbyp.detForm(id2, true); /* (Beta 7.34, item 60) its two FDUs */ else ptForm(id2);
   }
   function placeCab() {
     var Q = ST.place, path = Q.pts.slice(); if (path.length < 2) { window.UI.toast('Tap at least two points', 'bad'); return; }
@@ -775,6 +791,6 @@
   }
 
   window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

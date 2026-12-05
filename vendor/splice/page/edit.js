@@ -150,5 +150,75 @@
     if (a === 'save') { detSave(v); return; }
   }
 
-  window.UIedit = { inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act };
+  window.UIedit = { inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act, odfNow: odfNow };
+
+  /* ---------- (Beta 7.35, item 69) the command line (vendor/cmd/cmdline.js, as on the Drawing and the CEF editor) on the splicing drawing, in
+     Edit: a letter typed opens it at the pointer (a phone: the drawing's ⋯ menu, Commands). COPY (CO: a new point, a new ID, where asked; a
+     closure or a dummy NAP onto the cable there; a text box), MOVE (M: as a drag), ROTATE (RO: in steps of 90°, about its middle or a base
+     point), ERASE (E, DELETE: as Delete), ALIGN (AL: same row, same column, equal spacing), HIDE, SHOW, COLOR, DRAWORDER, RESET, TEXT, UNDO,
+     REDO, ZOOM, PAN, DIST, ID. Points are the sheet's millimetres (x right, y up); each command one Undo step. ---------- */
+  var CMD = null;
+  var stg = function () { return window.UIstage; }, movable = function (k) { return !!(C.out().boxes.has(k) && (C.partInfo(k).can || {}).move); };
+  function cmdOn() { var o = $('ovl'); return !!(ST.ctx && ST.mode === 'edit' && (!o || o.hidden) && !ST.place && !IT && !(window.UIctx && window.UIctx.isOpen())); }
+  function cmdEdits(what, keys, fn) {
+    keys = keys.filter(function (k) { return C.out().boxes.has(k); }); if (!keys.length) return 0;
+    var ok = C.change(what, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var o = Object.assign({}, E[k]); fn(o, k);
+      Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || (o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot'))) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E[k] = o; else delete E[k]; }); }, { quiet: true });
+    return ok ? keys.length : 0;
+  }
+  var many = function (n, a, b) { return n + ' ' + (n === 1 ? a : b); };
+  function cmdAttach() {
+    if (CMD || !window.GeCmd || !$('stage')) return;
+    CMD = window.GeCmd.attach({
+      name: 'splice', bar: $('stage'), ov: $('stage'), phone: function () { return C.phone(); }, on: cmdOn,
+      keyOk: function (e, how) { var t = e.target; if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '') || t.isContentEditable)) return false; if (t && t.closest && t.closest('.ovl,.ctxm,.ddlist,.poptx,.gecmd-sheet')) return false;
+        if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]')) && !(e.key === 'Enter' && ST.sel.length === 1);
+        return true; },
+      toWorld: function (x, y) { var m = stg().toMM(x, y); return [m[0], C.H - m[1]]; }, toScreen: function (p) { return stg().scrOf(p); },
+      sel: function () { return ST.sel.slice(); }, selSet: function (ids) { ST.sel = (ids || []).slice(); window.UI.renderTb(); stg().drawSel(); window.UI.renderInfo(); },
+      has: function (k) { return C.out().boxes.has(k); }, pick: function (p, e) { return e && e.clientX != null ? stg().hitAt(e.clientX, e.clientY) : (stg().hitAllMM(p)[0] || null); },
+      all: function () { var L = []; C.out().boxes.forEach(function (e, k) { if (/^(sym|note):/.test(k)) L.push(k); }); return L; },
+      outline: function (k) { var b = stg().boxOf(k); return b ? { pts: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], closed: true } : null; }, selDraw: true,
+      edit: function () { if (ST.viewOnly) { toast('View only: nothing is changed here', 'bad'); return false; } return true; },
+      mark: function () { return ST.undo.length; },
+      merge: function (mk, what) { if (ST.undo.length > mk + 1) { var f = ST.undo[mk]; ST.undo.splice(mk, ST.undo.length - mk, { s: f.s, what: String(what || f.what).toLowerCase() }); window.UI.render(); } },
+      say: function (t) { toast(t); },
+      words: { COPY: 'Copy: a new one (a new ID) at the second point', MOVE: 'Move (as a drag)', ROTATE: 'Rotate: in steps of 90°', ERASE: 'Erase (delete, as Delete)', HIDE: 'Hide: off the sheets, the PDF and the DXF', TEXT: 'Text: a text box of yours, where you click', ID: 'ID point: its place on the sheet (mm)', RESET: 'Back to automatic (as the plan puts it)' },
+      ops: {
+        copy: function (ids, d) { var n = 0, why = '', made = []; ids.forEach(function (k) { var b = stg().boxOf(k); if (!b) return; var r = window.UIenc.copyAt(k, [(b[0] + b[2]) / 2 + d[0], (b[1] + b[3]) / 2 + d[1]]); if (r && r.key) { n++; made.push(r.key); } else if (r && r.why) why = r.why; });
+          if (made.length) { ST.sel = made.filter(function (k) { return C.out().boxes.has(k); }); window.UI.render(); }
+          return { say: n ? many(n, 'copy', 'copies') + ' made, each with a new ID' + (why ? '; ' + why : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' : (why || 'Nothing to copy') }; },
+        move: function (ids, d) { var n = cmdEdits(ids.length > 1 ? ids.length + ' items moved' : 'moved', ids.filter(movable), function (o, k) { var u = stg().unitOf(k); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) + d[1] / u).toFixed(3); });
+          return { say: n ? many(n, 'item', 'items') + ' moved' : 'Nothing selected can be moved' }; },
+        rotate: function (ids, a, base) {
+          var q = Math.round(a / 90) * 90; if (!(((q % 360) + 360) % 360)) return { say: 'Not turned: ROTATE turns in steps of 90° (type 90, 180 or 270, or click a quarter round)' };
+          var r = q * Math.PI / 180, cs = Math.round(Math.cos(r)), sn = Math.round(Math.sin(r)), keys = ids.filter(function (k) { return (C.partInfo(k).can || {}).turn && C.out().boxes.has(k); });
+          var n = cmdEdits('turned ' + q + '°', keys, function (o, k) { o.rot = +((((o.rot || 0) + q) % 360 + 360) % 360).toFixed(1);
+            if (base && movable(k)) { var b = stg().boxOf(k), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], x = c[0] - base[0], y = c[1] - base[1], u = stg().unitOf(k); o.dx = +((o.dx || 0) + (base[0] + x * cs - y * sn - c[0]) / u).toFixed(3); o.dy = +((o.dy || 0) + (base[1] + x * sn + y * cs - c[1]) / u).toFixed(3); } });
+          return { say: n ? many(n, 'item', 'items') + ' turned ' + q + '°' + (q !== Math.round(a) ? ' (in steps of 90°)' : '') : 'Nothing selected can be turned' }; },
+        erase: function (ids) { var dl = window.UIenc.delOf(ids); if (!(dl.pts.length + dl.cabs.length + dl.notes.length)) return { say: 'Nothing selected can be deleted (Hide leaves a part off the drawing)' }; window.UIenc.delItems(ids); ST.sel = ST.sel.filter(function (k) { return C.out().boxes.has(k); }); return null; },
+        hide: function (ids) { var n = cmdEdits('hidden', ids.filter(function (k) { return (C.partInfo(k).can || {}).hide; }), function (o) { o.hide = true; }); ST.sel = []; window.UI.render(); return { say: n ? many(n, 'item', 'items') + ' hidden (SHOW brings them back)' : 'Nothing selected can be hidden' }; },
+        show: function (ids) { var E = ST.E[ST.view] || {}, L = (ids || Object.keys(E)).filter(function (k) { return E[k] && E[k].hide; }); if (!L.length) return { say: 'Nothing is hidden' }; cmdEdits('shown again', L, function (o) { delete o.hide; }); return { say: many(L.length, 'item', 'items') + ' shown again' }; },
+        color: function (ids, v) { var c = C.COLS.filter(function (x) { return x[0] === +v; })[0]; cmdEdits('coloured', ids.filter(function (k) { return (C.partInfo(k).can || {}).color; }), function (o) { if (c && c[0]) o.col = { rgb: c[2], aci: c[0] }; else delete o.col; }); return null; },
+        order: function (ids, v) { cmdEdits(v === 'back' || v === 'backward' ? 'sent to back' : 'brought to front', ids.filter(function (k) { return (C.partInfo(k).can || {}).order; }), function (o) { o.z = v === 'back' || v === 'backward' ? 'back' : 'front'; }); return null; },
+        reset: function (ids) { var E = ST.E[ST.view] || {}, L = (ids || Object.keys(E)).filter(function (k) { return k[0] !== '@' && E[k] && Object.keys(E[k]).length; }); if (!L.length) return { say: 'Nothing changed by hand' + (ids ? ' in what is selected' : '') };
+          cmdEdits('back to automatic', L, function (o) { Object.keys(o).forEach(function (f) { delete o[f]; }); }); return { say: many(L.length, 'item', 'items') + ' back to automatic' }; },
+        text: function (p) { window.UIenc.cvForm('text', { at: p }); return null; },
+        undo: function () { if (!ST.undo.length) return { say: 'Nothing to undo' }; C.undo(); return null; }, redo: function () { if (!ST.redo.length) return { say: 'Nothing to redo' }; C.redo(); return null; },
+        zoom: function (k, a, b) { if (k === 'e') { stg().fit(); return null; } if (k === 'in' || k === 'out') { stg().zoomAt(k === 'in' ? 1.4 : 1 / 1.4); return null; } if (k === 'f') { stg().zoomAt(+a > 0 ? +a : 1); return null; }
+          var P = k === 'w' ? [a, b] : (a || []).map(function (id) { var bx = stg().boxOf(id); return bx ? [[bx[0], bx[1]], [bx[2], bx[3]]] : []; }).reduce(function (x, y) { return x.concat(y); }, []); if (!P.length) return { say: 'Nothing to zoom to' };
+          var xs = P.map(function (q) { return q[0]; }), ys = P.map(function (q) { return q[1]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), g = Math.max(4, 0.1 * Math.max(x1 - x0, y1 - y0));
+          var R = $('stage').getBoundingClientRect(), w = Math.max(x1 - x0 + 2 * g, (y1 - y0 + 2 * g) * R.width / R.height); ST.vb[ST.view] = { x: (x0 + x1) / 2 - w / 2, y: C.H - (y0 + y1) / 2 - w * R.height / R.width / 2, w: w, h: w * R.height / R.width }; stg().applyVB(); stg().drawSel(); return null; },
+        pan: function (d) { var v = ST.vb[ST.view]; if (!v) return null; ST.vb[ST.view] = { x: v.x - d[0], y: v.y + d[1], w: v.w, h: v.h }; stg().applyVB(); stg().drawSel(); return null; },
+        idSay: function (p) { return 'X = ' + p[0].toFixed(1) + ' mm  Y = ' + p[1].toFixed(1) + ' mm on the sheet (from its bottom left)'; }
+      },
+      more: [{ name: 'ALIGN', alias: ['AL'], words: 'Align: same row, same column, or equal spacing', group: 'Edit', need: 'edit', sel: true, run: async function (c) {
+        var ids = await c.sel(); if (!ids.length) { c.say('Nothing selected'); return; }
+        var a = await c.ask({ kind: 'choice', prompt: 'Align [Row/Column/Across/Down] <Row>:', opts: [{ name: 'Row', v: 'h' }, { name: 'Column', v: 'v' }, { name: 'Across', v: 'sx' }, { name: 'Down', v: 'sy' }], enter: true });
+        ST.sel = ids.slice(); window.UItb.align(a.opt ? a.opt.v : 'h'); } }]
+    });
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#cmdBtn'); if (!b) return; e.stopPropagation(); if (window.UI.closePop) window.UI.closePop(); if (ST.viewOnly) { toast('View only: nothing is changed here', 'bad'); return; } if (ST.mode !== 'edit') window.UI.setMode('edit'); if (CMD) CMD.list(); }, true);
+  cmdAttach();
+  window.UIcmd = { wants: function () { return !!(CMD && CMD.wants()); }, tap: function (p, e) { return !!(CMD && CMD.tap(p, e)); }, ctl: function () { return CMD; } };
 })();
