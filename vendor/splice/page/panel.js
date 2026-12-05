@@ -81,6 +81,7 @@
     if (key && !(o && o.from === 'tap')) { ST.sel = [key]; window.UIstage.drawSel(); if (!C.phone() && !inView(key)) window.UIstage.showPart(key, 1); }
   }
   function inView(key) { var b = window.UIstage.boxOf(key), v = ST.vb[ST.view]; if (!b || !v) return true; var y0 = C.H - b[3], y1 = C.H - b[1]; return b[0] >= v.x && b[2] <= v.x + v.w && y0 >= v.y + v.h * 0.12 && y1 <= v.y + v.h; }
+  var PH = function (at) { return window.UIph ? window.UIph.row(at) : ''; }; /* (stage 28, item 68) the element's photos */
   function renderPanel() {
     if (window.UI && window.UI.closePop) window.UI.closePop(); renderHead(); var at = ST.panel.at || 'home', h = '';
     if (at === 'home') h = homeHtml();
@@ -90,9 +91,9 @@
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
-    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)).replace('<div class="btnrow delrow">', '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4))));
-    if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)) + (window.UIenc.placed(at.slice(4), true) ? '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4), true) + '</div>' : ''));
-    $('pbody').innerHTML = h;
+    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)).replace('<div class="btnrow delrow">', '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4))) + PH(at));
+    if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)) + (window.UIenc.placed(at.slice(4), true) ? '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4), true) + '</div>' : '') + PH(at));
+    $('pbody').innerHTML = h; if (window.UIph) window.UIph.fill();
     var dn = at.indexOf('fdu:') === 0 && C.ptType(at.slice(4)) === 'dnap';
     if (at.indexOf('enc:') === 0 || dn) bindSpl();
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end

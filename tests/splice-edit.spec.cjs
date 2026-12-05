@@ -20,6 +20,11 @@
    - Commands (item 69): the command line (vendor/cmd/cmdline.js) on the drawing in Edit: MOVE (typed points), COPY (a new point with a new
      ID), ROTATE (in steps of 90°), ALIGN, ERASE, UNDO and REDO typed, each one Undo step; the drawing's ⋯ menu lists them; view only changes
      nothing.
+   - Photos (item 68): an element's page (a closure, a cable) has a Photos row: Files adds pictures (kept in the app's photo store, the work
+     keeping only references, one Undo step), Camera asks the camera; a tap shows one big (Previous / Next, Delete, Undo brings it back); the
+     drawing's menu has Photos; not a picture: nothing added; the project's backup and its share carry them (only the changes: when the
+     splicing was saved since) and another phone that takes the share has them; one deleted is swept from the store when the page closes;
+     view only shows them and changes nothing. The pictures are made by the test (shapes on a canvas).
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -31,6 +36,7 @@ const { chromium } = require('playwright');
 const F = require('./splice-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');
+const OTHER = 'DEMO OTHER PROJECT';
 const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
 
 let server, browser, base;
@@ -52,7 +58,8 @@ before(async () => {
 });
 after(async () => { if (browser) await browser.close(); if (server) await new Promise((resolve) => server.close(resolve)); });
 
-/** The app with the made-up project (o.phone: 390 x 844, touch; o.meta: more of the project's meta), the splicing page open on it. */
+/** The app with the made-up project (o.phone: 390 x 844, touch; o.meta: more of the project's meta), the splicing page open on it
+    (o.other: another phone with a made-up project of its own, nothing open). */
 async function openPage(o) {
   o = o || {};
   const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
@@ -61,6 +68,7 @@ async function openPage(o) {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const b = F.build(); Object.assign(b.meta, o.meta || {});
+  if (o.other) { b.recs = [{ ...b.recs[0], id: 'q1', project: OTHER }]; b.name = OTHER; b.meta = { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR' }; } // (another phone: a made-up project of its own)
   await page.goto(base + 'manifest.json');
   await page.evaluate(async ({ recs, name, meta, USER }) => {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
@@ -72,6 +80,7 @@ async function openPage(o) {
   await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(1000);
   await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+  if (o.other) return { ctx, page, errors };
   assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
   let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
   assert.ok(fr, 'the page\'s frame');
@@ -560,4 +569,83 @@ test('commands (item 69): the command line on the drawing in Edit: MOVE, COPY (a
   await type('m'); await wait(page, 100); assert.equal((await st()).cmd, null); assert.deepEqual(await mid('sym:d7tp12'), v0);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test('photos (item 68): on an element and a cable, added from the files (Camera asks the camera), seen big, deleted (Undo); in the app\'s photo store; the backup and the share carry them; another phone gets them; swept when deleted; view only', async () => {
+  const os = require('node:os'), fs = require('node:fs');
+  const { ctx, page, fr, errors } = await openPage();
+  const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'splice-photos-'));
+  /* two made-up pictures (shapes on a canvas) and a file that is not a picture */
+  const mk = (w, h, c) => page.evaluate(([W, H, col]) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, W, H); g.fillStyle = '#333'; g.fillRect(W * 0.45, 0, W * 0.1, H); g.fillStyle = '#222'; g.fillRect(W * 0.3, H * 0.3, W * 0.4, H * 0.25); return cv.toDataURL('image/jpeg', 0.85).split(',')[1]; }, [w, h, c]);
+  const f1 = path.join(TMP, 'demo-1.jpg'), f2 = path.join(TMP, 'demo-2.jpg'), fx = path.join(TMP, 'not-a-picture.txt');
+  fs.writeFileSync(f1, Buffer.from(await mk(640, 480, '#9cc1ff'), 'base64')); fs.writeFileSync(f2, Buffer.from(await mk(480, 640, '#d8c8a8'), 'base64')); fs.writeFileSync(fx, 'made-up text\n');
+  const store = (pg) => pg.evaluate(() => new Promise((res) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').getAllKeys(); q.onsuccess = () => { res(q.result.filter((k) => /^splp/.test(String(k)))); r.result.close(); }; }; }));
+  const pick = async (sel, files) => { const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), S(fr, (q) => document.querySelector(q).click(), sel)]); await fc.setFiles(files); return fc; };
+  const phOf = (k) => S(fr, (key) => (window.AskPage.state.A.photos || {})[key] || [], k);
+  // the closure's page: its Photos row (none yet), Camera asks the camera, Files adds two (one Undo step)
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp20')); await wait(page, 300);
+  assert.match(await S(fr, () => document.querySelector('.phrow').textContent), /Photos\s*None yet/);
+  const cam = await pick('.phrow [data-pho="cam"]', []); assert.equal(cam.isMultiple(), false); assert.equal(await S(fr, () => document.getElementById('phCam').getAttribute('capture')), 'environment');
+  const u0 = await S(fr, () => window.AskPage.state.undo.length);
+  await pick('.phrow [data-pho="pick"]', [f1, f2]);
+  for (let i = 0; i < 60 && (await S(fr, () => document.querySelectorAll('.phrow .pht img[src^="data:image/"]').length)) < 2; i++) await wait(page, 200);
+  const L = await phOf('pt:d7tp20'); assert.equal(L.length, 2, 'two photos on the closure'); L.forEach((x) => { assert.match(x.id, /^splp[A-Za-z0-9]+$/); assert.ok(x.w > 0 && x.h > 0 && x.at); });
+  assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 1, 'one Undo step'); assert.match(await S(fr, () => window.AskPage.state.undo.slice(-1)[0].what), /2 photos added/);
+  assert.deepEqual((await store(page)).sort(), L.map((x) => x.id).sort(), 'kept in the app\'s photo store');
+  await S(fr, () => window.AskPage.flush()); await wait(page, 300);
+  const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual(kept.A.photos['pt:d7tp20'].map((x) => x.id), L.map((x) => x.id), 'the work keeps the references');
+  assert.ok(!JSON.stringify(kept).includes('data:image'), 'only references in the work');
+  assert.deepEqual((await page.evaluate(() => window.__polecam.splice.pids())).sort(), L.map((x) => x.id).sort());
+  // the backup and the share carry them; only the changes since later: not
+  const has = (b64, id) => { const t = Buffer.from(b64, 'base64').toString('latin1'); return t.includes(`photos/${id}.jpg`) && t.includes(`thumbs/${id}.jpg`); };
+  const bk = await page.evaluate(() => window.__polecam.drwShare.backup()), zip = await page.evaluate(() => window.__polecam.drwShare.zip());
+  L.forEach((x) => { assert.ok(has(bk, x.id), 'the backup has ' + x.id); assert.ok(has(zip, x.id), 'the share has ' + x.id); });
+  const later = new Date(Date.now() + 3600e3).toISOString(), upd = await page.evaluate((t) => window.__polecam.drwShare.zip(null, { n: 2, full: false, since: t, sender: 'demo-phone-a', pts: [] }), later);
+  assert.ok(!has(upd, L[0].id), 'only the changes since later: not sent again');
+  // the drawing's menu: Photos
+  const items = await S(fr, () => window.UIctx.items('sym:d7tp20'));
+  const it = items.find((x) => x.a === 'ph'); assert.ok(it && !it.why && /^2 photos/.test(it.sub), 'the menu: Photos');
+  assert.ok(items.find((x) => x.a === 'ph') && (await S(fr, () => window.UIctx.items(null))).every((x) => x.a !== 'ph'), 'not on the paper');
+  // one big: Next, Delete (Undo brings it back)
+  await S(fr, () => document.querySelector('.phrow .pht').click()); await wait(page, 400);
+  for (let i = 0; i < 30 && !(await S(fr, () => /^data:image\//.test(document.getElementById('phBig').getAttribute('src') || ''))); i++) await wait(page, 150);
+  assert.match(await S(fr, () => document.querySelector('.phdlg .sub').textContent), /^Photo 1 of 2/);
+  await S(fr, () => document.querySelector('[data-pho="next"]').click()); await wait(page, 200);
+  assert.match(await S(fr, () => document.querySelector('.phdlg .sub').textContent), /^Photo 2 of 2/);
+  await S(fr, () => document.querySelector('[data-pho="del"]').click()); await wait(page, 300);
+  assert.deepEqual((await phOf('pt:d7tp20')).map((x) => x.id), [L[0].id], 'the second deleted');
+  assert.match(await S(fr, () => document.querySelector('.phdlg .sub').textContent), /^Photo 1 of 1/);
+  await S(fr, () => { window.UI.closeOverlay(); window.AskPage.undo(); }); await wait(page, 200);
+  assert.equal((await phOf('pt:d7tp20')).length, 2, 'Undo brings it back');
+  // a cable has photos too; not a picture: nothing added
+  await S(fr, () => window.UIpanel.openPanel('cab:d7f1')); await wait(page, 300);
+  assert.equal(await S(fr, () => document.querySelector('.phrow').getAttribute('data-phk')), 'cab:d7f1');
+  await pick('.phrow [data-pho="pick"]', [fx]); await wait(page, 800);
+  assert.deepEqual(await phOf('cab:d7f1'), [], 'not a picture: nothing added');
+  await pick('.phrow [data-pho="pick"]', [f2]);
+  for (let i = 0; i < 40 && !(await phOf('cab:d7f1')).length; i++) await wait(page, 200);
+  assert.equal((await phOf('cab:d7f1')).length, 1, 'a photo on the cable');
+  // view only: seen, nothing changed
+  await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UIpanel.openPanel('enc:d7tp20'); }); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('.phrow .pht').length), 2); assert.equal(await S(fr, () => document.querySelectorAll('.phrow [data-pho="pick"], .phrow [data-pho="cam"]').length), 0);
+  await S(fr, () => document.querySelector('.phrow .pht').click()); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('.phdlg [data-pho="del"]').length), 0, 'view only: no Delete');
+  await S(fr, () => { window.UI.closeOverlay(); window.UIph.act('pick', 'pt:d7tp20'); }); await wait(page, 200);
+  assert.equal((await phOf('pt:d7tp20')).length, 2);
+  // one deleted, the page closed: swept from the store (the other kept)
+  await S(fr, () => { window.AskPage.state.viewOnly = ''; window.UIph.view('pt:d7tp20', 1); document.querySelector('[data-pho="del"]').click(); window.UI.closeOverlay(); });
+  await page.evaluate(() => window.__spliceHost.close()); await wait(page, 800);
+  const left = await store(page); assert.ok(!left.includes(L[1].id), 'the deleted photo swept'); assert.ok(left.includes(L[0].id), 'the other kept');
+  // another phone takes the share: the project and its splicing photos
+  const B = await openPage({ other: true }), zp = path.join(TMP, 'DEMO_SPLICE_PHOTOS_SHARE.zip'); fs.writeFileSync(zp, Buffer.from(zip, 'base64'));
+  assert.deepEqual(await store(B.page), []);
+  await B.page.setInputFiles('#sharedInput', zp);
+  let asked = false; for (let i = 0; i < 80 && !asked; i++) { await wait(B.page, 150); asked = await B.page.evaluate(() => !document.getElementById('askBox').hidden); }
+  assert.ok(asked, 'asked what to do with it'); await B.page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
+  let got = []; for (let i = 0; i < 120 && got.length < 2; i++) { await wait(B.page, 200); got = await store(B.page); }
+  assert.deepEqual(got.sort(), L.map((x) => x.id).sort(), 'the other phone has the photos');
+  assert.deepEqual((await B.page.evaluate((n) => window.__polecam.splice.pids(n), F.build().name)).sort(), L.map((x) => x.id).sort());
+  assert.deepEqual(B.errors, []); await B.ctx.close();
+  assert.deepEqual(errors, []);
+  await ctx.close(); fs.rmSync(TMP, { recursive: true, force: true });
 });

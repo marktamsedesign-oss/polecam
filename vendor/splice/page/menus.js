@@ -109,6 +109,8 @@
     var r = C.routeOf(key); L.push({ a: 'open', label: 'Open', sub: r === 'title' ? 'The title block' : r && r.indexOf('cab:') === 0 ? 'The cable' : 'Its splicing', why: r && r !== 'home' ? '' : 'Nothing to open here' });
     var det = enc || (i.cab && /^(cab|clbl|len)$/.test(i.kind)) || i.kind === 'title' || (i.can && i.can.text); L.push({ a: 'det', label: 'Edit details', sub: enc ? 'ID, pole, size, New or Existing, its words' : i.cab ? 'ID, size, New or Existing' : 'Its words', why: ro || (det ? '' : 'Nothing to edit here') });
     var cf = i.cab && /^(cab|clbl|len)$/.test(i.kind) ? (C.cabOf(i.cab) || {}).fid : '';
+    var PHm = window.UIph, pk = PHm ? PHm.keyOfPart(key) : '', pn = pk ? PHm.list(pk).length : 0; /* (stage 28, item 68) its photos */
+    L.push({ a: 'ph', v: pk, label: 'Photos', sub: pn ? pn + ' photo' + (pn > 1 ? 's' : '') + ': see them, add more' : 'Add from the camera or the files', why: !pk ? 'Photos go on a closure, an ODF, a dummy NAP, a bypass or a cable' : pn ? '' : PHm.why() });
     if (enc && (t === 'closure' || t === 'dnap' || t === 'site') && !(window.UIbyp && window.UIbyp.isByp(enc))) { var ex = C.ptSt(enc) === 'existing'; L.push({ a: 'st', v: ex ? 'New' : 'Existing', label: ex ? 'Make new' : 'Make existing', sub: ex ? 'It is existing (blue)' : 'It is new (red)', why: ro }); }
     else if (cf) { var cs = EN.cabSt(cf); L.push({ a: 'cst', v: cs === 'new' ? 'ex' : 'new', label: cs === 'new' ? 'Make existing' : 'Make new', sub: cs === 'new' ? 'It is new (red)' : 'It is existing (blue)', why: ro }); }
     var dl = EN.delOf([key]), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !EN.placed(id); }).length + dl.cabs.filter(function (f) { return !EN.placed(f, true); }).length;
@@ -156,6 +158,7 @@
     if (a === 'cst') { EN.setCabSt((C.cabOf(i.cab) || {}).fid, v); return; }
     if (a === 'del') { EN.delItems([key]); return; }
     if (a === 'map') { window.UI.showOnMap(v); return; }
+    if (a === 'ph') { if (window.UIph && v) window.UIph.show(v); return; }
     if (a === 'add') {
       if (v === 'text') { EN.cvForm('text', { at: mm }); return; }
       if (v === 'cab') { var e0 = i && i.enc && /^(sym|lbl|tag)$/.test(i.kind) ? i.enc : null; EN.placeStart('cab', e0 ? { from: e0 } : {}); return; }
@@ -182,4 +185,112 @@
   }, true);
   window.addEventListener('resize', function () { cmClose(); });
   window.UIctx = { open: cmOpen, close: cmClose, isOpen: function () { return !!CM; }, items: cmItems };
+})();
+
+/* (stage 28, item 68, the owner) Photos on an element: a closure, an ODF, a dummy NAP, a bypass site, a cable. Taken with the camera or
+   picked from the files, they are kept by the app in its photo store (as the Drawing's photo notes are: HOST.addPhoto); the work keeps only
+   references (A.photos: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }), so a project's backup and its shares carry them. The element's page
+   shows them (a row under its name), a tap opens one big (Previous / Next, Delete); the drawing's menu has Photos too. Undo takes a photo off
+   or brings it back; view only shows them and changes nothing. They are not printed on the sheets. */
+(function () {
+  'use strict';
+  var SRC = {}, BIG = { id: '', src: '' }, cur = null, want = '';
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var C = function () { return window.UIcore; }, toast = function (m, k) { window.UI.toast(m, k); };
+  var ICAM = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.2l1.8-2.6h6l1.8 2.6H20v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+  var IPIC = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 18l5-5 4 4 2-2 3 3"/></svg>';
+  /* the photos' key of a page (enc:/fdu: an element, cab: a cable) and of a part of the drawing */
+  function keyOfAt(at) { at = String(at || ''); return /^(enc|fdu):/.test(at) ? 'pt:' + at.slice(4) : at.indexOf('cab:') === 0 ? 'cab:' + at.slice(4) : ''; }
+  function keyOfPart(key) {
+    var c = C(), i = key ? c.partInfo(key) : null; if (!i) return '';
+    if (i.enc && /^(sym|lbl|tag)$/.test(i.kind)) return 'pt:' + i.enc;
+    if (i.cab && /^(cab|clbl|len)$/.test(i.kind)) { var cb = c.cabOf(i.cab); return cb ? 'cab:' + cb.fid : ''; }
+    return '';
+  }
+  function list(k) { var P = ((C().ST.A || {}).photos) || {}; return Array.isArray(P[k]) ? P[k].filter(function (x) { return x && typeof x.id === 'string'; }) : []; }
+  function nameOf(k) { var c = C(), id = k.slice(k.indexOf(':') + 1); return k.indexOf('pt:') === 0 ? c.encWord(id) : 'Cable ' + window.UIenc.cabName(id); }
+  /* why photos cannot be added here ('' : they can) */
+  function why() { var c = C(); return c.ST.viewOnly ? 'View only: ' + c.viewWhy() + '. Nothing is changed here.' : !c.canHost('addPhoto') ? 'The app keeps the photos: open this page from the Drawing' : ''; }
+  function when(t) { var d = new Date(t || ''); return isNaN(d) ? '' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function thumb(x, k, j, n) {
+    return '<button type="button" class="pht" data-pho="view" data-v="' + esc(k) + '|' + j + '" aria-label="Photo ' + (j + 1) + ' of ' + n + (x.at ? ', ' + esc(when(x.at)) : '') + ' (open it)" title="Open it">' +
+      '<img alt="" data-phid="' + esc(x.id) + '"' + (SRC[x.id] ? ' src="' + SRC[x.id] + '"' : '') + '></button>';
+  }
+  /** The element's photos on its page (a row under its name). */
+  function row(at) {
+    var k = keyOfAt(at); if (!k) return ''; var L = list(k), w = why(), ro = !!C().ST.viewOnly;
+    var dis = function (t) { return t ? ' aria-disabled="true" title="' + esc(t) + '"' : ''; };
+    return '<div class="phrow" data-phk="' + esc(k) + '"><span class="lbl">Photos</span>' + (L.length ? '<span class="phs">' + L.map(function (x, j) { return thumb(x, k, j, L.length); }).join('') + '</span>' : '<small class="mut">' + (ro ? 'None' : 'None yet: from the camera or the files') + '</small>') +
+      (ro ? '' : '<span class="phadd"><button type="button" class="btn sm" data-pho="cam" data-v="' + esc(k) + '"' + dis(w) + (w ? '' : ' title="Take a photo of it with the camera"') + '>' + ICAM + 'Camera</button>' +
+        '<button type="button" class="btn sm" data-pho="pick" data-v="' + esc(k) + '"' + dis(w) + (w ? '' : ' title="Pick photos from the files"') + '>' + IPIC + 'Files</button></span>') + '</div>';
+  }
+  /** The small copies, from the app (once each). */
+  function fill() {
+    var c = C(); if (!c.canHost('photo')) return;
+    document.querySelectorAll('img[data-phid]:not([src])').forEach(function (im) {
+      var id = im.getAttribute('data-phid'); if (SRC[id] === '') { im.parentNode.classList.add('miss'); return; }
+      Promise.resolve().then(function () { return c.HOST.photo(id, false); }).then(function (s) {
+        SRC[id] = s || ''; document.querySelectorAll('img[data-phid="' + id + '"]').forEach(function (e) { if (s) e.src = s; else { e.parentNode.classList.add('miss'); e.parentNode.title = 'This photo is not on this phone (it did not come with the file)'; } });
+      }, function () { /* tried again on the next page */ });
+    });
+  }
+  function input(cam) {
+    var id = cam ? 'phCam' : 'phPick', e = document.getElementById(id); if (e) return e;
+    e = document.createElement('input'); e.type = 'file'; e.id = id; e.accept = 'image/*'; e.hidden = true; e.tabIndex = -1; e.setAttribute('aria-hidden', 'true');
+    if (cam) e.setAttribute('capture', 'environment'); else e.multiple = true;
+    e.addEventListener('change', function () { var F = [].slice.call(e.files || []); e.value = ''; if (F.length && want) add(want, F); });
+    document.body.appendChild(e); return e;
+  }
+  /** Photos added to an element: each kept by the app first, then one change (one Undo step). */
+  function add(k, F) {
+    var c = C(), w = why(); if (w) { toast(w, 'bad'); return Promise.resolve(false); }
+    var out = [], bad = 0, last = '', i = 0;
+    var next = function () {
+      if (i >= F.length) return Promise.resolve();
+      var f = F[i++]; return Promise.resolve().then(function () { return c.HOST.addPhoto(f); }).then(function (r) { if (r && r.id) out.push({ id: String(r.id), at: new Date().toISOString(), w: +r.w || 0, h: +r.h || 0 }); else bad++; }, function (e) { bad++; last = (e && e.message) || ''; }).then(next);
+    };
+    return next().then(function () {
+      if (!out.length) { toast('Photo not added' + (last ? ': ' + last : ''), 'bad'); return false; }
+      var n = out.length; c.change(n > 1 ? n + ' photos added' : 'photo added', function () { var A = c.ST.A; A.photos = Object.assign({}, A.photos); A.photos[k] = list(k).concat(out); },
+        { say: (n > 1 ? n + ' photos' : 'Photo') + ' added to ' + nameOf(k) + (bad ? ' (' + bad + ' not: ' + (last || 'not a picture') + ')' : '') });
+      return true;
+    });
+  }
+  function view(k, j) {
+    var L = list(k); if (!L.length) { window.UI.closeOverlay(); cur = null; return; } j = Math.max(0, Math.min(L.length - 1, j)); var x = L[j], ro = !!C().ST.viewOnly, c = C();
+    cur = { k: k, j: j, id: x.id }; var src = BIG.id === x.id ? BIG.src : SRC[x.id] || '';
+    window.UI.overlay('<div class="dlg phdlg" role="dialog" aria-modal="true" aria-labelledby="phT"><h2 id="phT">' + esc(nameOf(k)) + '</h2><p class="sub mut">Photo ' + (j + 1) + ' of ' + L.length + (x.at ? ' · ' + esc(when(x.at)) : '') + '</p>' +
+      '<div class="phbig"><img id="phBig" alt="Photo ' + (j + 1) + ' of ' + esc(nameOf(k)) + '"' + (src ? ' src="' + src + '"' : '') + '><span class="phmiss" hidden>This photo is not on this phone (it did not come with the file).</span></div>' +
+      '<div class="btnrow">' + (L.length > 1 ? '<button type="button" class="btn" data-pho="prev" title="Previous (←)">‹ Previous</button><button type="button" class="btn" data-pho="next" title="Next (→)">Next ›</button>' : '') + '<span style="flex:1"></span>' +
+      (ro ? '' : '<button type="button" class="btn bad-o" data-pho="del" title="Delete this photo (Undo brings it back)">Delete</button>') + '<button type="button" class="btn primary" data-ov="close" data-ok title="Esc">Close</button></div></div>');
+    if (BIG.id !== x.id && c.canHost('photo')) Promise.resolve().then(function () { return c.HOST.photo(x.id, true); }).then(function (s) {
+      if (s) BIG = { id: x.id, src: s }; if (!cur || cur.id !== x.id) return; var im = document.getElementById('phBig'), m = document.querySelector('.phmiss'); if (!im) return;
+      if (s) im.src = s; else if (!src) { im.hidden = true; if (m) m.hidden = false; }
+    }, function () { /* the small copy stays */ });
+    else if (!src && !c.canHost('photo')) { var m0 = document.querySelector('.phmiss'); if (m0) m0.hidden = false; }
+  }
+  function del() {
+    if (!cur) return; var c = C(), k = cur.k, id = cur.id, j = cur.j; if (c.ST.viewOnly) return;
+    c.change('photo deleted', function () { var A = c.ST.A, N = list(k).filter(function (y) { return y.id !== id; }); A.photos = Object.assign({}, A.photos); if (N.length) A.photos[k] = N; else delete A.photos[k]; },
+      { say: 'Photo deleted from ' + nameOf(k) + ' (Undo brings it back)' });
+    if (list(k).length) view(k, Math.min(j, list(k).length - 1)); else { window.UI.closeOverlay(); cur = null; }
+  }
+  function act(a, v) {
+    if (a === 'cam' || a === 'pick') { var w = why(); if (w) { toast(w, 'bad'); return; } want = v; input(a === 'cam').click(); return; }
+    if (a === 'view') { var p = String(v).split('|'); view(p[0], +p[1] || 0); return; }
+    if (a === 'prev' || a === 'next') { if (cur) view(cur.k, (cur.j + (a === 'next' ? 1 : -1) + list(cur.k).length) % list(cur.k).length); return; }
+    if (a === 'del') del();
+  }
+  /** Photos from the drawing's menu: the element's page, its photos row in view (its Camera button in focus). */
+  function show(k) {
+    var at = k.indexOf('pt:') === 0 ? C().routeOf('sym:' + k.slice(3)) : 'cab:' + k.slice(4); if (!at) return;
+    window.UI.openPanel(at, { from: 'tap', open: true });
+    var go = function () { var r = document.querySelector('.phrow[data-phk="' + k + '"]'); if (!r || r.contains(document.activeElement)) return; try { r.scrollIntoView({ block: 'nearest' }); } catch (e) { /* none */ } var b = r.querySelector('button:not([aria-disabled="true"])'); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* none */ } };
+    setTimeout(go, 60); setTimeout(go, 450); /* (a phone's sheet may draw the page again as it opens) */
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!cur || !document.querySelector('#ovl .phdlg')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); act(e.key === 'ArrowRight' ? 'next' : 'prev'); }
+  }, true);
+  window.UIph = { row: row, fill: fill, act: act, add: add, list: list, keyOfAt: keyOfAt, keyOfPart: keyOfPart, nameOf: nameOf, why: why, show: show, view: view };
 })();

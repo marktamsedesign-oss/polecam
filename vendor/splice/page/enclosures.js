@@ -234,6 +234,7 @@
           ['cid', 'cleg', 'tubes', 'tbf', 'cst'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); fids.forEach(function (f) { delete A[k][f]; }); } });
           ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size', 'blive', 'odfx', 'asf'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
           ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; }); });
+          if (A.photos) { A.photos = Object.assign({}, A.photos); Object.keys(gone).forEach(function (id) { delete A.photos['pt:' + id]; }); fids.forEach(function (f) { delete A.photos['cab:' + f]; }); } /* (stage 28, item 68) its photos with it (Undo brings them back) */
           A.canvas = c1;
         }
         if (sp.length || sc.length) { A.hide = Object.assign({}, A.hide); sp.forEach(function (id) { A.hide[id] = true; }); sc.forEach(function (f) { A.hide[f] = true; }); }

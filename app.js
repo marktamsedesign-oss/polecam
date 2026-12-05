@@ -14046,6 +14046,7 @@
     await deletePhotosIfUnused(pids, ids); busy(false);
     points = points.filter((p) => p.project !== name);
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
+    if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
@@ -14178,7 +14179,7 @@
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
       const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
       files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
-      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D)))) { // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
+      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D), splHooks.pids && !isAcc(name) ? splHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // ((stage 28) + its splicing's photos; with only the changes, when saved since) // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
         const ph = await dbGet('photos', pid).catch(() => null);
@@ -18599,7 +18600,7 @@
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
     const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
     const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
-    const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean)))]; // (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
+    const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean), splHooks.pids ? splHooks.pids(name) : []))]; // ((stage 28) + the photos of its splicing) (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
       const ph = await dbGet('photos', pids[i]);
@@ -26652,7 +26653,7 @@
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
-    splNow = { name: nm, focus: String(opt.focus || ''), wrote: false };
+    splNow = { name: nm, focus: String(opt.focus || ''), wrote: false, had: splPids(nm), taken: [] }; // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
@@ -26675,7 +26676,7 @@
     if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
     const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
-    if (!old && !nw.A.started) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge)
+    if (!old && !nw.A.started && !splPhotoIds(nw).length) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge) ((stage 28) photos added are kept all the same: not started, the copy never wins over one started)
     const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
@@ -26843,6 +26844,7 @@
     const f = $('spliceFrame'), c = splNow;
     try { if (f.contentWindow && f.contentWindow.AskPage && f.contentWindow.AskPage.flush) f.contentWindow.AskPage.flush(); } catch (e) { /* closed already */ }
     splNow = null;
+    if (c) { const now = new Set(splPids(c.name)), gone = [...c.had, ...c.taken].filter((x) => !now.has(x)); if (gone.length) splSweep(gone, '').catch(() => {}); } // ((stage 28) photos deleted there)
     // a new, empty frame in its place (not the old one sent to about:blank): a frame navigated after the screen's history entry was made
     // is sent back by the phone's Back, so the next time a panel closed by Back (or a question answered by it) would empty the page
     { const nf = document.createElement('iframe'); nf.id = 'spliceFrame'; nf.title = f.title || 'Splicing details'; try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* closed already */ } f.replaceWith(nf); }
@@ -26865,16 +26867,50 @@
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
-    showOnMap: (id) => spliceShowOnMap(String(id || '')) };
+    showOnMap: (id) => spliceShowOnMap(String(id || '')), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+  /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
+     as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
+     They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
+  const splPhotoIds = (s) => { const o = [], P = s && s.A && splObj(s.A.photos); if (P) Object.values(P).forEach((L) => (Array.isArray(L) ? L : []).forEach((x) => { if (x && typeof x.id === 'string' && /^splp[A-Za-z0-9]{4,40}$/.test(x.id)) o.push(x.id); })); return o; };
+  function splPids(name, since) { const s = spliceOf2(name); return s && (!since || String(s.at || '') > since) ? [...new Set(splPhotoIds(s))] : []; }
+  async function splAddPhoto(file) {
+    const c = splNow; if (!c || !file) return null; const lk = cefLockText(c.name); if (lk) throw new Error(String(lk));
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) throw new Error('that file is not a picture');
+    busy('Keeping the photo…');
+    try {
+      const own = file instanceof Blob ? file : new Blob([await file.arrayBuffer()], { type: file.type || 'image/jpeg' }); // (a file picked inside the page's frame: the app takes its own copy)
+      const im = await makeStoredImages(own), id = `splp${uid()}`; await dbPut('photos', { id, clean: im.clean, thumb: im.thumb });
+      const d = await phDims(id); if (!d) { await dbDel('photos', id).catch(() => {}); throw new Error('the picture could not be read'); }
+      c.taken.push(id); LOG.info('splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
+    } finally { busy(false); }
+  }
+  /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
+  async function splPhotoSrc(id, big) {
+    if (!/^splp[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
+    if (!(b instanceof Blob)) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
+  }
+  /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */
+  async function splSweep(pids, except) {
+    const used = new Set(); allProjects().forEach((n) => { if (n !== except) splPids(n).forEach((x) => used.add(x)); });
+    for (const pid of new Set(pids)) if (/^splp/.test(pid) && !used.has(pid)) await dbDel('photos', pid).catch(() => {});
+  }
+  /** The photos of a splicing from the file it came in (a backup, a share), when the file has them. */
+  async function splPhotosIn(z, pre, s) {
+    if (!z || !s) return; for (const pid of new Set(splPhotoIds(s))) {
+      const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
+      if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
+    }
+  }
+  splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
   /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
   async function spliceMerge(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
-    if (o.fresh) { if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already)
+    if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
     // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
     const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
     const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
     if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') splicePut2(proj, inc2);
+    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2); } // ((stage 28) its photos from the file first)
     o.splSaid = say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
     if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take', v2: w2 || '-' });
   }
@@ -27396,5 +27432,5 @@
     left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
-    of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
+    of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
 })();

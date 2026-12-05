@@ -540,3 +540,17 @@ body.busy .stage,body.busy .panel{cursor:progress}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ctxm .cmi.bad .cmt{color:#ff8787}}
 .ctxm .cmi[aria-disabled="true"]{cursor:default}.ctxm .cmi[aria-disabled="true"] .cmt{color:var(--muted);font-weight:500}
 .ctxm.sub{z-index:61}
+/* (stage 28, item 68) photos on an element: a row on its page (small copies, Camera, Files) and one photo big */
+.phrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:6px 0 0;border-top:1px dashed var(--line2)}
+.phrow .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase}.phrow .mut{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.phs{display:flex;gap:6px;flex-wrap:wrap}
+.pht{width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--chip);overflow:hidden;cursor:pointer;display:grid;place-items:center}
+.pht img{width:100%;height:100%;object-fit:cover;display:block}.pht:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.pht.miss{background:repeating-linear-gradient(45deg,var(--chip),var(--chip) 6px,var(--line2) 6px,var(--line2) 12px)}.pht.miss img{visibility:hidden}
+.phadd{display:inline-flex;gap:6px;margin-left:auto}.phadd .btn{gap:4px}.phadd .btn svg.i{width:17px;height:17px}.phadd .btn[aria-disabled="true"]{opacity:.45;cursor:default}
+.phdlg{width:min(900px,100%)}.phdlg h2{margin:0}.phdlg .sub{margin:2px 0 10px;font-size:calc(12px * var(--fs))}
+.phbig{display:grid;place-items:center;min-height:180px;max-height:calc(100vh - 220px);background:#0c1220;border-radius:10px;overflow:hidden;margin-bottom:10px}
+.phbig img{max-width:100%;max-height:calc(100vh - 220px);object-fit:contain;display:block}.phbig .phmiss{color:#e6ebf3;padding:24px;text-align:center}
+@media (max-width:899px){.pht{width:56px;height:56px}.phadd{margin-left:0}.phadd .btn{min-height:44px}}
+.phdlg .btnrow{flex-wrap:wrap}
+@media (max-width:599px){.phdlg .btnrow>span{display:none}.phdlg .btnrow .btn{flex:1 1 40%}}
