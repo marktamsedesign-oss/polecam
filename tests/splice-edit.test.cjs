@@ -180,8 +180,10 @@ test('cable ends on a side: a moved symbol\'s cables end in the middle of a side
   const s3 = sld({ ['cab:' + kA.slice(4)]: { at: { d7tp20: 'B' } }, ['cab:' + kB.slice(4)]: { at: { d7tp20: 'B' } } }), L3 = lines(s3), b3 = boxes(s3).get('sym:d7tp20').box;
   const tt = [kA, kB].map((k) => { const p = L3[k]; return [p.pts[0], p.pts[p.pts.length - 1]].map((q) => sideOf(q, b3)).filter(Boolean)[0]; });
   assert.deepEqual(tt.map((x) => x[0]), ['B', 'B']); assert.deepEqual(tt.map((x) => +x[1].toFixed(2)).sort(), [0.33, 0.67]);
-  // a cable line moved by hand: as moved (not re-routed), unless its ends are set
-  const s4 = sld({ 'sym:d7tp20': { dx: 6, dy: -40 }, ['cab:' + kA.slice(4)]: { dx: 0, dy: 3 } }); assert.equal(lines(s4)[kA].pts.length, 2);
+  // (stage 32, item 92) a cable line moved by hand: never off its boxes; square, both ends on a side of its two boxes, through where it was dropped
+  const s4 = sld({ 'sym:d7tp20': { dx: 6, dy: -40 }, ['cab:' + kA.slice(4)]: { dx: 0, dy: 3 } }), p4 = lines(s4)[kA], B4 = boxes(s4);
+  assert.ok(square(p4), 'square: ' + JSON.stringify(p4.pts)); assert.notDeepEqual(p4.pts, L1[kA].pts, 'not the line it had before the move');
+  [p4.pts[0], p4.pts[p4.pts.length - 1]].forEach((q) => assert.ok(['sym:d7tp12', 'sym:d7tp20'].some((b) => sideOf(q, B4.get(b).box)), 'an end on a side of its box: ' + q));
   // Auto again (the side removed): as the plan draws it
   assert.deepEqual(lines(sld({ ['cab:' + kA.slice(4)]: { at: {} } }))[kA].pts, L0[kA].pts);
 });

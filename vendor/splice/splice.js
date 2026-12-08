@@ -330,6 +330,35 @@
   }
   function dnapIcon(G, x, y, lay, k) { k = k || 1; G.frect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); G.rect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, lay, { lw: 0.5 }); G.tx(x, y, 'DNAP', 2 * Math.min(1, k * 1.1), lay, { al: 'c', va: 'm', bold: true }); }
   function ellipse(G, cx, cy, rx, ry, lay, o) { G.pl(seq(0, 40).map(i => [cx + rx * Math.cos(i * Math.PI / 20), cy + ry * Math.sin(i * Math.PI / 20)]), lay, Object.assign({}, o, { close: true })); }
+  /* [E51] (stage 32, item 93, the owner: "the cable labels arrow is not correctly moving to the circle cable") a thin arrow from words (their box
+     b: x0, y0, x1, y1) to an oval (its middle c, its half widths rx, ry): from the words' side nearest the oval (their foot or top when the oval is
+     more below or above them than beside them, else their left or right side), at the point of that side nearest the oval, so it never runs
+     over the words; its head on the oval's edge. False: the oval under the words, or too near them for an arrow */
+  function leaderTo(G, b, c, rx, ry, lay) {
+    const gx = Math.max(b[0] - c[0], 0, c[0] - b[2]), gy = Math.max(b[1] - c[1], 0, c[1] - b[3]); if (!gx && !gy) return false;
+    const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v));
+    const s = gy >= gx ? [cl(c[0], b[0] + 0.3, b[2] - 0.3), c[1] < b[1] ? b[1] : b[3]] : [c[0] < b[0] ? b[0] : b[2], cl(c[1], b[1] + 0.3, b[3] - 0.3)];
+    const vx = s[0] - c[0], vy = s[1] - c[1], t = 1 / Math.sqrt((vx / rx) ** 2 + (vy / ry) ** 2); if (!(t < 1)) return false;
+    const e = [c[0] + t * vx, c[1] + t * vy], d = Math.hypot(e[0] - s[0], e[1] - s[1]); if (d < 1.2) return false;
+    const ux = (e[0] - s[0]) / d, uy = (e[1] - s[1]) / d;
+    G.ln(s[0], s[1], e[0] - ux * 0.8, e[1] - uy * 0.8, lay, { lw: 0.13 }); G.fl([[e[0], e[1]], [e[0] - ux * 1.0 - uy * 0.38, e[1] - uy * 1.0 + ux * 0.38], [e[0] - ux * 1.0 + uy * 0.38, e[1] - uy * 1.0 - ux * 0.38]], lay);
+    return true;
+  }
+  /* [E51] the detailed drawing's cable words' arrows drawn again where the words and the ovals are now (after the hand moves and the declutter):
+     each cable's words one arrow, to its own oval; none when either is hidden (model.noLeaders: none). The arrow is no part of the words (a tap
+     on the words selects their words alone) */
+  function ovalLeaders(prims, noL) {
+    if (!prims.some(q => q.ov || (q.ldr && /^clbl:/.test(q.ldr)))) return prims;
+    const ov = new Map(), T = new Map();
+    prims.forEach(q => { if (q.ov && q.part && /^cab:/.test(q.part)) ov.set(q.part.slice(4), q); if (q.k === 'tx' && !q.ldr && q.part && /^clbl:/.test(q.part)) { const k = q.part.slice(5); if (!T.has(k)) T.set(k, []); T.get(k).push(q); } });
+    const out = prims.filter(q => !(q.ldr && /^clbl:/.test(q.ldr))); if (noL) return out;
+    T.forEach((L, k) => {
+      const o = ov.get(k); if (!o) return; const b = primBox(L), xs = o.pts.map(q => q[0]), ys = o.pts.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const G = new Gfx(); if (!leaderTo(G, [b[0] - 0.45, b[1] - 0.45, b[2] + 0.45, b[3] + 0.45], [(x0 + x1) / 2, (y0 + y1) / 2], (x1 - x0) / 2, (y1 - y0) / 2, o.lay)) return;
+      const col = L[0].col; G.p.forEach(q => { q.ldr = 'clbl:' + k; if (col) q.col = col; }); out.push(...G.p);
+    });
+    return out;
+  }
   const cap = (G, x, y, lay) => G.ln(x, y - 0.45, x, y + 0.45, lay || 'FIBER');
   /* a fiber's number, just above its line where the line meets an enclosure, a NAP or a dummy NAP */
   const fnum = (G, x, y, s, al, lay) => G.tx(x, y + 0.2, String(s), 0.62, lay || 'TEXT', { al: al || 'l' });
@@ -1200,13 +1229,13 @@
     };
     add(G.p); const nth = new Map();
     return {
-      put: (cands, set) => {
+      put: (cands, set, fix) => {
         let pick = null, best = Infinity, pi = -1, hk = null, h = null;
         const id = H && set && (set.ref || set.u || set.ow); if (id) { const n = nth.get(id) || 0; nth.set(id, n + 1); hk = id + '#' + n; h = H.hint ? H.hint[hk] : null; }
         const draw = i => { const T = new Gfx(); Object.assign(T, set); cands[i](T); return T.p; };
         if (h != null && h >= 0 && h < cands.length) {
           /* (where it was, when that meets nothing; else the free place nearest to it, so a word moves as little as it can) */
-          const P0 = draw(h), k0 = meets(P0); pick = P0; pi = h;
+          const P0 = draw(h), k0 = fix ? 0 : meets(P0); pick = P0; pi = h; /* (fix: kept there whatever it meets) */
           if (k0 && P0.length) { const b0 = primBox(P0), c0 = [(b0[0] + b0[2]) / 2, (b0[1] + b0[3]) / 2]; let bk = k0, bd = 0;
             cands.forEach((f, i) => { if (i === h) return; const Q = draw(i); if (!Q.length) return; const k = meets(Q), b = primBox(Q), d = Math.hypot((b[0] + b[2]) / 2 - c0[0], (b[1] + b[3]) / 2 - c0[1]); if (k < bk || (k === bk && d < bd)) { bk = k; bd = d; pick = Q; pi = i; } }); }
         } else for (let i = 0; i < cands.length; i++) { const Q = draw(i), k = meets(Q); if (k < best) { best = k; pick = Q; pi = i; } if (!k) break; }
@@ -1823,7 +1852,12 @@
        (model.noDetRoute: moved afterwards, as before) */
     const ED0 = (P.m.edits && P.m.edits.det) || {}, MV = new Map();
     if (!P.m.noDetRoute) Object.keys(ED0).forEach(k => { const e = ED0[k]; if (/^sym:/.test(k) && e && !e.hide && ((+e.dx || 0) || (+e.dy || 0))) MV.set(k.slice(4), [+e.dx || 0, +e.dy || 0]); });
-    const drawAll = (DX, LEAF, SG, free, mv) => {
+    /* [E51] (stage 32, item 92, the owner: "allow the users to rearrange the elements on the splicing details.. the fiber line on this drawing must
+       not be broken if it is connected") a cable's bundle moved by hand (edits.det['cab:<k>'] dx, dy) is moved here too: its run goes to the level
+       it was dropped at (square, its two ends where they are on their boxes, round the other boxes) and its oval along that run */
+    const CMV = new Map();
+    if (!P.m.noDetRoute) Object.keys(ED0).forEach(k => { const e = ED0[k]; if (/^cab:/.test(k) && e && !e.hide && !(+e.s > 0) && !+e.rot && ((+e.dx || 0) || (+e.dy || 0))) CMV.set(k.slice(4), [+e.dx || 0, +e.dy || 0]); });
+    const drawAll = (DX, LEAF, SG, free, mv, cmv) => {
       if (CP) { LEAF = 9 + (LEAF - 18) / 2; SG = SG + Math.max(0, ...P.cables.map(cabH)) - 3.15; }
       const G = new Gfx(), labels = []; GR = Math.ceil(SG / GAP);
       const xOf = id => isEnd(id) && id !== root && !kids.get(id).length ? Dmax * DX : depth.get(id) * DX;
@@ -2010,7 +2044,7 @@
       const nbox = id => { const q2 = pos.get(id), b2 = boxes.get(id); if (!q2 || !b2) return null; if (isEnd(id)) return [q2.x, b2.top - b2.h, q2.x + BW, b2.top]; const ry = Math.max(8, b2.ry || 8); return [q2.x - RX, q2.y - ry, q2.x + RX, q2.y + ry + (isByp(P, id) ? 2.2 : 0)]; }; /* (a bypass: its ODF names over its panels) */
       const OB = nodes.map(id => ({ id, b: nbox(id) })).filter(o => o.b);
       const segIn = (u, v, R, g) => { const lo = [Math.min(u[0], v[0]) - g, Math.min(u[1], v[1]) - g], hi = [Math.max(u[0], v[0]) + g, Math.max(u[1], v[1]) + g]; return hi[0] > R[0] && lo[0] < R[2] && hi[1] > R[1] && lo[1] < R[3]; };
-      const routeB = (a, b, xs, ys, xt, yt, xT, w, stubB) => {
+      const routeB = (a, b, xs, ys, xt, yt, xT, w, stubB, via) => {
         const g = w / 2 + 0.6, own = OB.filter(o => o.id === a || o.id === b), oth = OB.filter(o => o.id !== a && o.id !== b);
         const cost = R => { let len = 0, hit = 0;
           for (let j = 0; j + 1 < R.length; j++) { const u = R[j], v = R[j + 1]; if (Math.abs(u[0] - v[0]) > 1e-6 && Math.abs(u[1] - v[1]) > 1e-6) return Infinity; len += Math.abs(u[0] - v[0]) + Math.abs(u[1] - v[1]);
@@ -2019,7 +2053,7 @@
           return len + (R.length - 2) * 8 + hit * 400; };
         const simp = R => R.filter((q2, j) => !j || Math.abs(q2[0] - R[j - 1][0]) > 1e-6 || Math.abs(q2[1] - R[j - 1][1]) > 1e-6);
         const simple = Math.abs(yt - ys) < 0.01 ? (xt > xs ? [[xs, ys], [xt, yt]] : null) : xT > xs + 0.5 && xT < xt - 0.5 ? [[xs, ys], [xT, ys], [xT, yt], [xt, yt]] : null;
-        if (simple && (!mv || xT <= xt - stubB + 1e-6 || Math.abs(yt - ys) < 0.01) && cost(simple) < 400) return simple;
+        if (via == null && simple && (!mv || xT <= xt - stubB + 1e-6 || Math.abs(yt - ys) < 0.01) && cost(simple) < 400) return simple;
         const x2 = xt - stubB, x1s = [xT > xs + 0.5 ? xT : null, xs + g + 2].filter(v => v != null), C2 = [];
         const xsZ = [xT, x2, (Math.max(xs, xT) + x2) / 2].concat(...oth.map(o => [o.b[0] - g - 1, o.b[2] + g + 1])).filter(x => x > xs + 0.5 && x < xt - 0.5);
         xsZ.forEach(x => C2.push({ R: [[xs, ys], [x, ys], [x, yt], [xt, yt]], k: x < xT - 1e-6 ? 60 : 0 }));
@@ -2049,6 +2083,13 @@
           }
           return R;
         };
+        /* [E51] a bundle moved by hand: its run at the level it was dropped at, from the plan's turn (else just past its start) to where its far
+           end's words begin (else just short of its end); taken off a box it would cross, as any way */
+        if (via != null) {
+          const ln = R => { const o = simp(R); for (let k = o.length - 2; k >= 1; k--) { const u = o[k - 1], v = o[k], z = o[k + 1]; if ((Math.abs(u[0] - v[0]) < 1e-6 && Math.abs(v[0] - z[0]) < 1e-6) || (Math.abs(u[1] - v[1]) < 1e-6 && Math.abs(v[1] - z[1]) < 1e-6)) o.splice(k, 1); } return o; };
+          let bv = null; x1s.forEach((x1, i) => [x2, xt - g - 2].forEach((xb, j) => { if (xb < x1 + w + 2) return; const R = ln([[xs, ys], [x1, ys], [x1, via], [xb, via], [xb, yt], [xt, yt]]), v = cost(R) + (i + j) * 30; if (!bv || v < bv.v - 1e-6) bv = { v, R }; }));
+          if (bv) return off(bv.R);
+        }
         let best = null; C2.forEach(o => { const v = cost(o.R) + o.k; if (!best || v < best.v - 1e-6) best = { v, R: o.R }; });
         if (simple && (!best || cost(simple) <= best.v)) return off(simple);
         return off(best && isFinite(best.v) ? best.R : simple || [[xs, ys], [xs + g + 2, ys], [xs + g + 2, yt], [xt, yt]]);
@@ -2065,7 +2106,8 @@
         O.forEach(d => {
           G.u = 'cab:' + d.c.k;
           const c = d.c, ys = at.get(K(id, c)).y, B = pos.get(d.b), yt = at.get(K(d.b, c)).y, xt = isEnd(d.b) ? B.x - 7 : B.x - XE, xT = turn.get(d), L = ORD.get(c), N = L.length, w = bw(c);
-          const pts = routeB(id, d.b, xs, ys, xt, yt, xT, w, Math.max(14, labW(d.b, c) + 10)), xT1 = pts.length > 2 ? pts[1][0] : xT, xTn = pts.length > 2 ? pts[pts.length - 2][0] : xT; /* [E46] */
+          const cv = cmv && cmv.get(String(c.k)), stubB = Math.max(14, labW(d.b, c) + 10), pts0 = routeB(id, d.b, xs, ys, xt, yt, xT, w, stubB); /* [E46] */
+          const pts = cv && Math.abs(cv[1]) > 0.05 ? routeB(id, d.b, xs, ys, xt, yt, xT, w, stubB, yt + cv[1]) : pts0; /* [E51] */
           let restW = 0, saidA = false, saidB = false;
           L.forEach((ln, j) => {
             const pp = offsetPath(pts, ((N - 1) / 2 - j) * GAP);
@@ -2091,28 +2133,37 @@
             }
             G.pt = 'fib:' + c.k + ':' + ln.f; G.pl(pp, FL(lkOf(c, ln.f))); G.pt = null; /* [E1] (demo) each working fiber a part */ endPt.set(K(id, c) + '|' + ln.f, pp[0]); endPt.set(K(d.b, c) + '|' + ln.f, pp[pp.length - 1]);
           });
-          const ovX = Math.min(xt - 1.5, Math.max(pts.length > 2 && mv ? xTn + w / 2 + 1.6 : -Infinity, Math.min(CP ? xt - 8 : xt - 18, xt - 3 - restW - 2.6))), ovR = w / 2 + 1.5; /* ([E46] on its last stretch) */
-          ellipse(G, ovX, yt, 1.1, ovR, c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW'); G.u = null;
+          const xTn0 = pts0.length > 2 ? pts0[pts0.length - 2][0] : xT, ovR = w / 2 + 1.5;
+          let ovX = Math.min(xt - 1.5, Math.max(pts0.length > 2 && mv ? xTn0 + w / 2 + 1.6 : -Infinity, Math.min(CP ? xt - 8 : xt - 18, xt - 3 - restW - 2.6))), ovY = yt, run = null; /* ([E46] on its last stretch) */
+          if (cv) {
+            /* [E51] moved by hand: on the run it was dropped on (the inner level stretch nearest that level), as far along it as it was moved;
+               not moved up or down: along its last stretch, clear of the words at its two ends */
+            const cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)), n = pts.length;
+            if (pts !== pts0) for (let j = 1; j + 2 < n; j++) { const u = pts[j], v = pts[j + 1]; if (Math.abs(u[1] - v[1]) > 1e-6) continue; const dd = Math.abs(u[1] - (yt + cv[1])); if (!run || dd < run.d) run = { d: dd, a: Math.min(u[0], v[0]), b: Math.max(u[0], v[0]), y: u[1] }; }
+            if (run) { ovY = run.y; ovX = cl(ovX + cv[0], run.a + w / 2 + 1.6, run.b - w / 2 - 1.6); }
+            else ovX = cl(ovX + cv[0], (n > 2 ? pts[n - 2][0] : Math.max(xs, baseOf(id))) + w / 2 + 1.6, Math.max(ovX, Math.min(xt - 1.5, xt - 3 - restW - 2.6)));
+          }
+          ellipse(G, ovX, ovY, 1.1, ovR, c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW'); G.p[G.p.length - 1].ov = 1; G.u = null; /* ([E51] the oval its words' arrow ends on) */
           /* its label (two lines: what it is; what its fibers do), placed later: over the end of the bundle after the turn, else along it or under it */
           const tl = c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW', CT = cabT(c);
           const lw = cabW(c), n2 = CT.L2.length, lab = (T, x, y, al) => T.group(() => { CT.L2.forEach((t, i) => T.tx(x, y + 1.55 * (n2 - 1 - i), t, 1.0, 'FIBER_USED', { al })); CT.L1.forEach((t, i) => T.tx(x, y + b2(n2) + 1.8 * (CT.L1.length - 1 - i), t, 1.15, tl, { bold: true, nm: !i, al })); });
           /* [E24] (demo 7, the owner: "please put an arrow where this 72C existing circle is so that it we can tell") its words point at its oval:
              a thin leader from the edge of the words nearest it, an arrowhead on the oval (model.noLeaders: none) */
           const labL = P.m.noLeaders ? lab : (T, x, y, al) => { lab(T, x, y, al);
-            const bx0 = al === 'r' ? x - lw : x, bx1 = al === 'r' ? x : x + lw, by0 = y - 0.45, by1 = y + cabH(c) + 0.45, above = by0 > yt;
-            const sx = Math.max(bx0 + 0.3, Math.min(bx1 - 0.3, ovX)), sy = above ? by0 : by1, ex = ovX + (sx > ovX + 1 ? 0.9 : sx < ovX - 1 ? -0.9 : 0), ey = above ? yt + ovR - 0.1 : yt - ovR + 0.1;
-            const d = Math.hypot(ex - sx, ey - sy); if (d < 1.2) return;
-            const ux = (ex - sx) / d, uy = (ey - sy) / d; T.ln(sx, sy, ex - ux * 0.8, ey - uy * 0.8, tl, { lw: 0.13 }); T.fl([[ex, ey], [ex - ux * 1.0 - uy * 0.38, ey - uy * 1.0 + ux * 0.38], [ex - ux * 1.0 + uy * 0.38, ey - uy * 1.0 - ux * 0.38]], tl); };
-          const x0 = pts.length > 2 ? xTn + w / 2 + 2 : isEnd(id) ? xs + 4 : p.x + RX + 2, xe = CP ? xt - 4 : xt - 20, up1 = P.m.noLeaders ? yt + w / 2 + 1.6 : yt + ovR + 2.1, dn1 = P.m.noLeaders ? yt - w / 2 - 1.65 - cabH(c) : yt - ovR - 2.15 - cabH(c), cands = []; /* ([E24] room for the arrow) */
+            const bx0 = al === 'r' ? x - lw : x, bx1 = al === 'r' ? x : x + lw, by0 = y - 0.45, by1 = y + cabH(c) + 0.45, n0 = T.p.length;
+            leaderTo(T, [bx0, by0, bx1, by1], [ovX, ovY], 1.1, ovR, tl); T.p.slice(n0).forEach(q => { q.ldr = 'clbl:' + c.k; }); }; /* ([E51] the same arrow as drawn again after every move) */
+          /* ([E51] stage 32, Q6, the owner: the words stay where they were when the bundle or its oval is moved; only the arrow follows: their
+             places are the ones the plan gives the bundle as laid) */
+          const xT10 = pts0.length > 2 ? pts0[1][0] : xT, x0 = pts0.length > 2 ? xTn0 + w / 2 + 2 : isEnd(id) ? xs + 4 : p.x + RX + 2, xe = CP ? xt - 4 : xt - 20, up1 = P.m.noLeaders ? yt + w / 2 + 1.6 : yt + ovR + 2.1, dn1 = P.m.noLeaders ? yt - w / 2 - 1.65 - cabH(c) : yt - ovR - 2.15 - cabH(c), cands = []; /* ([E24] room for the arrow) */
           const xsAlong = [x0]; for (let k = 1; k <= 6; k++) { const x = x0 + k * Math.max(6, (xe - lw - x0) / 6); if (x + lw <= xe + 0.01) xsAlong.push(x); }
           xsAlong.forEach(x => cands.push(T => labL(T, x, up1)));
           xsAlong.forEach(x => cands.push(T => labL(T, x, dn1)));
-          if (pts.length > 2) { const sx0 = isEnd(id) ? xs + 4 : p.x + RX + 2, yu = ys + w / 2 + 1.6, yd = ys - w / 2 - 1.6 - 3.2; if (xT1 - w / 2 - 2 - lw > sx0) { cands.push(T => labL(T, xT1 - w / 2 - 2, yu, 'r'), T => labL(T, xT1 - w / 2 - 2, yd, 'r')); } }
+          if (pts0.length > 2) { const sx0 = isEnd(id) ? xs + 4 : p.x + RX + 2, yu = ys + w / 2 + 1.6, yd = ys - w / 2 - 1.6 - 3.2; if (xT10 - w / 2 - 2 - lw > sx0) { cands.push(T => labL(T, xT10 - w / 2 - 2, yu, 'r'), T => labL(T, xT10 - w / 2 - 2, yd, 'r')); } }
           /* (else a little further from its bundle, or ending where the bundle reaches the far end, rather than over a line) */
           [3.5, 7, 10.5].forEach(dd => xsAlong.slice(0, 3).forEach(x => cands.push(T => labL(T, x, up1 + dd), T => labL(T, x, dn1 - dd))));
           const xr = isEnd(d.b) ? xt - 3 : B.x - RX - 1.2; /* (outside a closure's ellipse, 14 wide each side) */
           [0, 3.5, 7].forEach(dd => cands.push(T => labL(T, xr, up1 + dd, 'r'), T => labL(T, xr, dn1 - dd, 'r')));
-          labels.push({ cands, set: { u: 'cab:' + c.k, ow: 'c:' + c.k } });
+          labels.push({ cands, set: { u: 'cab:' + c.k, ow: 'c:' + c.k }, fix: !!cv }); /* ([E51] Q6: its bundle moved by hand: its words where they were) */
         });
       });
       /* the points */
@@ -2301,7 +2352,7 @@
       }
       const LH = { hint: (P.m.edits && P.m.edits.det && P.m.edits.det['@lh']) || null, pick: {} }; (P.lblPick = P.lblPick || {}).det = LH.pick; /* [E48] */
       const pl = placer(G, true, LH);
-      labels.forEach(l => pl.put(l.cands, l.set));
+      labels.forEach(l => pl.put(l.cands, l.set, l.fix));
       return G;
     };
     let G = null, left = [];
@@ -2319,7 +2370,7 @@
     for (let it = 0; it < 6; it++) { const a = 96 * (1 + 0.2 * it), b = 18 + 12 * it, c = 6 + 2.5 * it; if (!free) free = pick(a, b, c); G = drawAll(a, b, c, free); par3 = [a, b, c]; left = clashes(G.p, true); P.detIt = it; if (!left.length) break;
       if (!it && BW < BWw) { BW = BWw; free = null; ordMemo.clear(); it--; } }
     /* [E46] the spacing settled as the plan lays it (so a move never changes where the others are); then drawn with the moves */
-    let G0 = null; P.detMoved = false; if (MV.size && par3) { G0 = G; G = drawAll(par3[0], par3[1], par3[2], free, MV); left = clashes(G.p, true); P.detMoved = true; }
+    let G0 = null; P.detMoved = false; if ((MV.size || CMV.size) && par3) { G0 = G; G = drawAll(par3[0], par3[1], par3[2], free, MV.size ? MV : null, CMV); left = clashes(G.p, true); P.detMoved = true; } /* ([E51] a bundle's move too) */
     P.rowsFollow = [...free].map(c => ({ key: c.key, name: c.name, at: [c.from, c.to].filter(id => termAt(id, c)), other: [c.from, c.to].filter(id => !termAt(id, c)) }));
     P.detClash = left.length; P.laneEnds = (G && G.laneEnds) || []; { const bb = primBox(G.p); P.detSize = [Math.round(bb[2] - bb[0]), Math.round(bb[3] - bb[1])]; P.detMinH = Math.min(...G.p.filter(q => q.k === 'tx').map(q => q.h)); } if (!P.m.noPortDest) P.portDest = [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt })); P.detClashOf = left.slice(0, 12).map(c => [c.a.p.k + ':' + (c.a.p.s || c.a.p.lay), c.b.p.k + ':' + (c.b.p.s || c.b.p.lay)]); /* (demo: what still meets) */
     /* ([E46] kept where it is (edits.det['@pin']): the drawing's origin is the one laid without the moves, so a move moves that box alone) */
@@ -3099,7 +3150,7 @@
     const ED = model.edits || {}, placed = {};
     plan.auto = { sld: {}, det: {} }; /* [E42] */
     const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); if (!model.noDeclutter) b.prims = declutter(b.prims, ED.sld, 'sld', plan.auto.sld); placed.sld = b; return b; };
-    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, plan.detMoved ? noMoves(ED.det) : ED.det, 'det'); /* ([E46] the boxes' moves already in the drawing) */ if (!model.noDeclutter) b.prims = declutter(b.prims, ED.det, 'det', plan.auto.det); placed.det = b; return b; };
+    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, plan.detMoved ? noMoves(ED.det) : ED.det, 'det'); /* ([E46] the boxes' moves already in the drawing) */ if (!model.noDeclutter) b.prims = declutter(b.prims, ED.det, 'det', plan.auto.det); b.prims = ovalLeaders(b.prims, model.noLeaders); /* [E51] */ placed.det = b; return b; };
     const tagged = (o, part) => { if (o && o.prims) o.prims.forEach(q => { q.part = part; }); return o; };
     /* [E41] model space: the sheets laid over the drawing (draw: its prims on the first sheet, A: that sheet's drawing area) */
     plan.mspace = {};
@@ -3281,11 +3332,14 @@
     prims.forEach((q, i) => {
       if (!(q.k === 'pl' && /^FOC_/.test(q.lay) && q.part && q.part.indexOf('cab:') === 0 && q.pts && q.pts.length >= 2)) return;
       const e = E[q.part] || {}, set = e.at && typeof e.at === 'object' ? e.at : {}, A = at(q.pts[0]), Bs = at(q.pts[q.pts.length - 1]); if (!A || !Bs || A === Bs) return;
-      if (!A.moved && !Bs.moved && !set[A.id] && !set[Bs.id]) return; if (!e.at && ((+e.dx || 0) || (+e.dy || 0) || +e.s > 0 || +e.rot)) return; /* (a line moved by hand: as moved) */
+      /* [E51] (stage 32, item 92: "the fiber line … must not be broken if it is connected") a line moved by hand: its longest stretch where it was
+         dropped, its two ends on their boxes, square (it was moved off them before) */
+      const hv = ((+e.dx || 0) || (+e.dy || 0)) && !(+e.s > 0) && !+e.rot;
+      if (!hv && !A.moved && !Bs.moved && !set[A.id] && !set[Bs.id]) return; if (!hv && !e.at && (+e.s > 0 || +e.rot)) return; /* (a line scaled or turned by hand: as it is) */
       const ca = [(A.b[0] + A.b[2]) / 2, (A.b[1] + A.b[3]) / 2], cb = [(Bs.b[0] + Bs.b[2]) / 2, (Bs.b[1] + Bs.b[3]) / 2], dx = cb[0] - ca[0], dy = cb[1] - ca[1], hz = Math.abs(dx) >= Math.abs(dy);
       const auto = (me) => hz ? ((dx > 0) === me ? 'R' : 'L') : ((dy > 0) === me ? 'T' : 'B');
       const sa = /^[LRTB]$/.test(set[A.id]) ? set[A.id] : auto(true), sb = /^[LRTB]$/.test(set[Bs.id]) ? set[Bs.id] : auto(false);
-      C.push({ i, q, ends: [{ S: A, s: sa, o: cb }, { S: Bs, s: sb, o: ca }] });
+      C.push({ i, q, ends: [{ S: A, s: sa, o: cb }, { S: Bs, s: sb, o: ca }], via: hv ? [+e.dx || 0, +e.dy || 0] : null, fix: !!(set[A.id] || set[Bs.id] || A.moved || Bs.moved) });
     });
     if (!C.length) return out;
     /* (several ends on one side: spread along it, in the order of where their other ends are) */
@@ -3319,10 +3373,31 @@
     };
     const longest = (P, hz) => { let best = null, same = null; for (let k = 0; k + 1 < P.length; k++) { const l = Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]), h = Math.abs(P[k + 1][1] - P[k][1]) < 1e-6, x = { l, h, m: [(P[k][0] + P[k + 1][0]) / 2, (P[k][1] + P[k + 1][1]) / 2] };
       if (!best || l > best.l) best = x; if (hz != null && h === hz && l >= 8 && (!same || l > same.l)) same = x; } return (same || best || { m: P[0] }); };
+    /* [E51] a line moved by hand: the plan's longest stretch moved as it was (level: up or down; upright: left or right), reached square from each
+       end's stub; the fewest bends and the shortest, across another symbol only when it must; null: no square way (the plan's way then) */
+    const viaRoute = (c, P1, Q1, Q2, P2, ba, bb, st, others) => {
+      const L0 = longest(c.q.pts), hz = L0.h, v = hz ? L0.m[1] + c.via[1] : L0.m[0] + c.via[0];
+      if (Math.abs(hz ? c.via[1] : c.via[0]) < 0.05) return c.fix ? null : c.q.pts.map(p => p.slice()); /* (moved along itself only: where it is) */
+      const X = [Q1[0], Q2[0], (Q1[0] + Q2[0]) / 2], Y = [Q1[1], Q2[1], (Q1[1] + Q2[1]) / 2];
+      const M = hz ? [[[Q1[0], v], [Q2[0], v]]].concat(X.map(x => [[x, Q1[1]], [x, v], [Q2[0], v]]), X.map(x => [[Q1[0], v], [x, v], [x, Q2[1]]]))
+        : [[[v, Q1[1]], [v, Q2[1]]]].concat(Y.map(y => [[Q1[0], y], [v, y], [v, Q2[1]]]), Y.map(y => [[v, Q1[1]], [v, y], [Q2[0], y]]));
+      let best = null;
+      M.forEach(mid => {
+        const R = simp([P1, Q1, ...mid, Q2, P2]); let cost = 0, len = 0, has = false;
+        for (let j = 0; j + 1 < R.length; j++) { const a = R[j], b = R[j + 1]; if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return; len += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+          if (hz ? Math.abs(a[1] - v) < 1e-6 && Math.abs(b[1] - v) < 1e-6 && Math.abs(a[0] - b[0]) > 1 : Math.abs(a[0] - v) < 1e-6 && Math.abs(b[0] - v) < 1e-6 && Math.abs(a[1] - b[1]) > 1) has = true;
+          if (j + 2 < R.length) { const z = R[j + 2], u = [b[0] - a[0], b[1] - a[1]], w = [z[0] - b[0], z[1] - b[1]]; if (u[0] * w[0] + u[1] * w[1] < -1e-9) return; }
+          if (j > 0 && j + 2 < R.length && (cross(a, b, ba, 0.01) || cross(a, b, bb, 0.01))) return;
+          if (j > 0 && j + 2 < R.length) others.forEach(o => { if (cross(a, b, o, 0.01)) cost += 60; }); }
+        if (!has) return; cost += len + (R.length - 2) * 8; if (!best || cost < best.c - 1e-6) best = { c: cost, P: R };
+      });
+      return best ? best.P : null;
+    };
     C.forEach(c => {
       const [ea, eb] = c.ends, P1 = pOf(ea.S.b, ea.s, ea.t), P2 = pOf(eb.S.b, eb.s, eb.t), d1 = dirs[ea.s], d2 = dirs[eb.s], st = 2.5;
       const Q1 = [P1[0] + d1[0] * st, P1[1] + d1[1] * st], Q2 = [P2[0] + d2[0] * st, P2[1] + d2[1] * st];
-      const P = route(P1, Q1, Q2, P2, ea.S.b, eb.S.b, st, symB.filter(S => S !== ea.S && S !== eb.S).map(S => S.b)), sides = {}; sides[ea.S.id] = ea.s; sides[eb.S.id] = eb.s; out.set(c.i, { P, sides });
+      const oth = symB.filter(S => S !== ea.S && S !== eb.S).map(S => S.b);
+      const P = (c.via && viaRoute(c, P1, Q1, Q2, P2, ea.S.b, eb.S.b, st, oth)) || route(P1, Q1, Q2, P2, ea.S.b, eb.S.b, st, oth), sides = {}; sides[ea.S.id] = ea.s; sides[eb.S.id] = eb.s; out.set(c.i, { P, sides });
       /* its words with it: the line's longest stretch then and now; its fibers' words by the ends (they followed their symbol) */
       const L0 = longest(c.q.pts), o0 = L0.m, n0 = longest(P, L0.h).m, dl = [n0[0] - o0[0], n0[1] - o0[1]], key = c.q.part.slice(4), ow = String(c.q.ow || '');
       add('clbl:' + key, dl); if (ow.indexOf('c:') === 0) { add('len:' + ow.slice(2), dl);
@@ -3330,8 +3405,8 @@
     });
     return out;
   }
-  /* [E46] the detailed drawing's edits less its boxes' moves (drawn where they are already, their cables routed to them) */
-  const noMoves = E => { const o = {}; Object.keys(E).forEach(k => { const e = E[k]; if (/^sym:/.test(k) && e && ((+e.dx || 0) || (+e.dy || 0))) { const e2 = Object.assign({}, e); delete e2.dx; delete e2.dy; if (Object.keys(e2).length) o[k] = e2; } else o[k] = e; }); return o; };
+  /* [E46] the detailed drawing's edits less its boxes' moves (drawn where they are already, their cables routed to them), [E51] and its bundles' */
+  const noMoves = E => { const o = {}; Object.keys(E).forEach(k => { const e = E[k]; if (e && ((+e.dx || 0) || (+e.dy || 0)) && (/^sym:/.test(k) || (/^cab:/.test(k) && !e.hide && !(+e.s > 0) && !+e.rot))) { /* ([E51] a bundle's move too) */ const e2 = Object.assign({}, e); delete e2.dx; delete e2.dy; if (Object.keys(e2).length) o[k] = e2; } else o[k] = e; }); return o; };
   function applyEdits(prims, E, mode) {
     if (!E) return prims; const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
     const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', sp = k => !!SHEET_PARTS[k] || /^frm:/.test(k), want = k => !!E[k] && (sheet ? sp(k) : !sp(k)); /* ([E41] a sheet's frame: in sheet mm) */
@@ -3379,7 +3454,7 @@
     let res = out.filter(Boolean);
     /* a highlight: a fill behind it, a little larger than it */
     keys.filter(want).forEach(k => {
-      const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if (q.part === k) idx.push(i); }); if (!idx.length) return;
+      const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if (q.part === k && !q.ldr) idx.push(i); }); if (!idx.length) return; /* ([E51] behind the words, not their arrow) */
       const b = primBox(idx.map(i => res[i])), g = 0.6, hex = String(e.hl).toUpperCase(), v = parseInt(hex.slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
       let best = 7, bd = Infinity; ACI_RGB.forEach((c, a) => { if (!c) return; const dd = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; if (dd < bd) { bd = dd; best = a; } });
       const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts: [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]], part: k, hlf: 1 };
