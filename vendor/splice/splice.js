@@ -68,6 +68,13 @@
    [E49] (F16: "the PDF has 5 blank detailed sheets") a grid laid by the app keeps only the frames that print something (a line where it
          runs inside the frame, words or a circle by their middle, the legend or the CONNECTIONS box); the frames are named Sheet 1, 2… in
          order, the same in the PDF, the A3 view and "PDF: n sheets".
+   [E50] (stage 31, S3: three bypasses placed close together, a loop drawn by hand) on the detailed drawing a cable's square way that would
+         still cross a box (another's, or its own bypass's other panel) is taken off it: a middle stretch moved to just past the box's edge
+         (and a margin), else an extra pair of bends round it; a bypass's box counts its ODF names. [E42] on both drawings: a label with no
+         free place near it has what it meets moved instead (a point's words before a cable's); else it goes further (a point's words
+         anywhere inside the drawing as it is, under a leader; a cable's words, its length or its fibers' words beside their own cable,
+         read across a stretch they found no place along); at the last it takes a place where it meets no words and no symbol. A label
+         moves once; one moved by hand never.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1122,29 +1129,59 @@
     const B0 = partBoxes(out), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     let items = clashItems(out, det);
     const mvI = (it, d) => Object.assign({}, it, { P: it.P.map(q => [q[0] + d[0], q[1] + d[1]]), C: it.C && it.C.map(q => [q[0] + d[0], q[1] + d[1]]), b: [it.b[0] + d[0], it.b[1] + d[1], it.b[2] + d[0], it.b[3] + d[1]] });
-    [...want].sort((a, b) => RANK[a.split(':')[0]] - RANK[b.split(':')[0]] || (a < b ? -1 : 1)).forEach(k => {
-      const e = B0.get(k); if (!e) return; const mine = new Set(e.idx.map(i => out[i])), own = items.filter(it => mine.has(it.p)); if (!own.length) return;
-      const txs = e.idx.map(i => out[i]).filter(q => q.k === 'tx'), h = Math.min(...txs.map(q => q.h)), st = Math.max(0.3, 0.4 * h), R = 30, bx = e.box, rr = R * st + 2;
+    /* (stage 31, S3: three bypasses close together) a label with no free place near it: what it meets is moved instead, else it goes further
+       (a wider, coarser search; the leader shows what it names); a label moves once */
+    const done = new Set(), C8 = 8, ck = (i, j) => i + ',' + j, DB = [Infinity, Infinity, -Infinity, -Infinity];
+    B0.forEach((e, k) => { if (/^(legend|conn|title|frm:)/.test(k)) return; DB[0] = Math.min(DB[0], e.box[0]); DB[1] = Math.min(DB[1], e.box[1]); DB[2] = Math.max(DB[2], e.box[2]); DB[3] = Math.max(DB[3], e.box[3]); });
+    const moveOne = (k, wide, loose, turn) => {
+      const e = B0.get(k); if (!e || done.has(k)) return false;
+      /* (further: a point's words anywhere in the drawing, the long ones under a leader; a cable's words, its length or its fibers' words only
+         beside their own cable) */
+      const ka = k.split(':'), ofCab = /^(clbl|len|fib)$/.test(ka[0]), cq = ofCab ? out.filter(q => q.k === 'pl' && q.part && q.part.indexOf('cab:') === 0 && (ka[0] === 'clbl' ? q.part === 'cab:' + ka.slice(1).join(':') : String(q.ow || '') === 'c:' + ka[1]))[0] : null;
+      if (wide && ofCab && !cq) return false;
+      const mine = new Set(e.idx.map(i => out[i])); let P0 = e.idx.map(i => out[i]);
+      const txs = P0.filter(q => q.k === 'tx'); if (!txs.length) return false; const h = Math.min(...txs.map(q => q.h));
+      /* (turn: a cable's words or its fibers' words that find no place along their stretch, read across it) */
+      if (turn) { const r = (((txs[0].rot || 0) % 180) + 180) % 180; if (Math.abs(r) < 1) return false; const c0 = mid(e.box); P0 = P0.map(q => rotP(q, c0, -r)); }
+      const own = clashItems(P0, det); if (!own.length) return false;
+      const st = wide ? Math.max(0.8, 0.6 * h) : Math.max(0.3, 0.4 * h), R = wide ? 60 : 30, bx = own.reduce((m, it) => [Math.min(m[0], it.b[0]), Math.min(m[1], it.b[1]), Math.max(m[2], it.b[2]), Math.max(m[3], it.b[3])], [Infinity, Infinity, -Infinity, -Infinity]), rr = R * st + 2;
       const others = items.filter(it => !mine.has(it.p) && it.b[2] >= bx[0] - rr && it.b[0] <= bx[2] + rr && it.b[3] >= bx[1] - rr && it.b[1] <= bx[3] + rr);
-      const free = d => { const M = own.map(it => mvI(it, d)); return M.every(m => others.every(o => !clashOf(m, o))) && !overOwn(M, k); };
-      if (free([0, 0])) return;
-      const r0 = ((txs[0] && txs[0].rot) || 0) * Math.PI / 180, u = [Math.cos(r0), Math.sin(r0)], along = /^(clbl|len|fib):/.test(k), cand = [];
+      const cells = new Map(); others.forEach(o => { for (let i = Math.floor(o.b[0] / C8); i <= Math.floor(o.b[2] / C8); i++) for (let j = Math.floor(o.b[1] / C8); j <= Math.floor(o.b[3] / C8); j++) { const q = ck(i, j); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(o); } });
+      const by = m => { const S2 = new Set(); for (let i = Math.floor((m.b[0] - TXGAP) / C8); i <= Math.floor((m.b[2] + TXGAP) / C8); i++) for (let j = Math.floor((m.b[1] - TXGAP) / C8); j <= Math.floor((m.b[3] + TXGAP) / C8); j++) (cells.get(ck(i, j)) || []).forEach(o => S2.add(o)); return S2; };
+      const bh = Math.min(bx[2] - bx[0], bx[3] - bx[1]) / 2 + (ka[0] === 'fib' ? 2.5 : 20), bc = mid(bx), wl = Math.max(bx[2] - bx[0], bx[3] - bx[1]) / 2 + 2.5;
+      /* (further: inside the drawing as it is, never growing it; turned: its middle by its own cable) */
+      const inD = d => (!wide || (bx[0] + d[0] >= DB[0] && bx[2] + d[0] <= DB[2] && bx[1] + d[1] >= DB[1] && bx[3] + d[1] <= DB[3])) && (!cq || !(wide || turn) || near(cq.pts, [bc[0] + d[0], bc[1] + d[1]]).d <= (turn ? wl : bh));
+      /* (loose: no free place at all: one where it meets no words and no symbol, a line crossing it as before) */
+      const free = d => { if (!inD(d)) return false; const M = own.map(it => mvI(it, d)); for (const m of M) for (const o of by(m)) if ((!loose || o.t) && clashOf(m, o)) return false; return !overOwn(M, k); };
+      if (!turn && free([0, 0])) return !loose;
+      const r0 = turn ? 0 : ((txs[0] && txs[0].rot) || 0) * Math.PI / 180, u = [Math.cos(r0), Math.sin(r0)], along = !turn && ofCab, cand = turn ? [{ d: [0, 0], c: 0 }] : [];
       for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { if (!i && !j) continue; const d = [i * st, j * st], a = d[0] * u[0] + d[1] * u[1], n = -d[0] * u[1] + d[1] * u[0]; cand.push({ d, c: along ? Math.hypot(0.6 * a, n) : Math.hypot(a, n) }); }
       cand.sort((p, q) => p.c - q.c);
-      const hit = cand.find(x => free(x.d)); if (!hit) return;
-      const d = hit.d, moved = new Map();
-      e.idx.forEach(i => { const q = out[i], o = Object.assign({}, q); if (q.pts) o.pts = q.pts.map(v => [v[0] + d[0], v[1] + d[1]]); if (q.c) o.c = [q.c[0] + d[0], q.c[1] + d[1]]; if (q.p) o.p = [q.p[0] + d[0], q.p[1] + d[1]]; moved.set(q, o); out[i] = o; });
+      const hit = cand.find(x => free(x.d)); if (!hit) return false;
+      done.add(k);
+      const d = hit.d, moved = new Map(), mv = q => { const o = Object.assign({}, q); if (q.pts) o.pts = q.pts.map(v => [v[0] + d[0], v[1] + d[1]]); if (q.c) o.c = [q.c[0] + d[0], q.c[1] + d[1]]; if (q.p) o.p = [q.p[0] + d[0], q.p[1] + d[1]]; return o; };
+      e.idx.forEach((i, j) => { const o = mv(P0[j]); moved.set(P0[j], o); out[i] = o; });
       items = items.filter(it => !mine.has(it.p)).concat(own.map(it => Object.assign(mvI(it, d), { p: moved.get(it.p) || it.p })));
       if (auto) auto[k] = [+d[0].toFixed(3), +d[1].toFixed(3)];
       /* a leader to what it names, when it went further than its height */
-      if (Math.hypot(d[0], d[1]) <= 1.2 * h) return;
-      const nb = [bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]], c = mid(nb), a = k.split(':');
+      if (!turn && Math.hypot(d[0], d[1]) <= 1.2 * h) return true;
+      const nb = [bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]], c = mid(nb);
       let tgt = null;
-      if (a[0] === 'clbl' || a[0] === 'len') { const cq = out.filter(q => q.k === 'pl' && q.part && q.part.indexOf('cab:') === 0 && (a[0] === 'clbl' ? q.part === 'cab:' + a.slice(1).join(':') : String(q.ow || '') === 'c:' + a[1]))[0]; const n = cq && near(cq.pts, c); tgt = n && n.q; }
-      else { const sb = B0.get('sym:' + (a[0] === 'fib' ? a[2] : a[1])); if (sb) tgt = [Math.max(sb.box[0], Math.min(sb.box[2], c[0])), Math.max(sb.box[1], Math.min(sb.box[3], c[1]))]; }
-      if (!tgt) return;
-      const s0 = [Math.max(nb[0], Math.min(nb[2], tgt[0])), Math.max(nb[1], Math.min(nb[3], tgt[1]))]; if (Math.hypot(tgt[0] - s0[0], tgt[1] - s0[1]) < 0.8 * h) return;
-      out.push({ k: 'pl', pts: [s0, tgt], close: false, lay: 'TEXT', col: null, lw: 0.13, ldr: k });
+      if (ka[0] === 'clbl' || ka[0] === 'len') { const n = cq && near(cq.pts, c); tgt = n && n.q; }
+      else { const sb = B0.get('sym:' + (ka[0] === 'fib' ? ka[2] : ka[1])); if (sb) tgt = [Math.max(sb.box[0], Math.min(sb.box[2], c[0])), Math.max(sb.box[1], Math.min(sb.box[3], c[1]))]; }
+      if (!tgt || (turn && ka[0] === 'fib' && cq)) { const n = cq && near(cq.pts, c); if (turn && n) tgt = n.q; }
+      if (!tgt) return true;
+      const s0 = [Math.max(nb[0], Math.min(nb[2], tgt[0])), Math.max(nb[1], Math.min(nb[3], tgt[1]))]; if (Math.hypot(tgt[0] - s0[0], tgt[1] - s0[1]) < 0.8 * h) return true;
+      const L = { k: 'pl', pts: [s0, tgt], close: false, lay: 'TEXT', col: null, lw: 0.13, ldr: k }; out.push(L); items = items.concat(clashItems([L], det));
+      return true;
+    };
+    const failed = [];
+    [...want].sort((a, b) => RANK[a.split(':')[0]] - RANK[b.split(':')[0]] || (a < b ? -1 : 1)).forEach(k => { if (!moveOne(k, false)) failed.push(k); });
+    failed.forEach(k => {
+      const e = B0.get(k); if (!e) return; const mine = new Set(e.idx.map(i => out[i])), own = items.filter(it => mine.has(it.p));
+      const pts = new Set(); own.forEach(m => items.forEach(o => { if (!mine.has(o.p) && movable(o.p) && o.p.part !== k && !done.has(o.p.part) && clashOf(m, o)) pts.add(o.p.part); }));
+      [...pts].sort((a, b) => RANK[b.split(':')[0]] - RANK[a.split(':')[0]] || (a < b ? -1 : 1)).forEach(q => { if (!moveOne(q, false)) moveOne(q, true); });
+      moveOne(k, false) || moveOne(k, true) || moveOne(k, false, false, true) || moveOne(k, true, false, true) || moveOne(k, false, true) || moveOne(k, true, true);
     });
     return out;
   }
@@ -1970,7 +2007,7 @@
       /* [E46] every point's box (an ODF's or a dummy NAP's, a closure's ellipse round), and a cable's bundle routed between its ends: as the plan
          lays it (along, turning at its column) when that is clear of the other boxes; else the shortest square way round them (a box moved by
          hand), its end at the far box long enough for its words and its mark */
-      const nbox = id => { const q2 = pos.get(id), b2 = boxes.get(id); if (!q2 || !b2) return null; if (isEnd(id)) return [q2.x, b2.top - b2.h, q2.x + BW, b2.top]; const ry = Math.max(8, b2.ry || 8); return [q2.x - RX, q2.y - ry, q2.x + RX, q2.y + ry]; };
+      const nbox = id => { const q2 = pos.get(id), b2 = boxes.get(id); if (!q2 || !b2) return null; if (isEnd(id)) return [q2.x, b2.top - b2.h, q2.x + BW, b2.top]; const ry = Math.max(8, b2.ry || 8); return [q2.x - RX, q2.y - ry, q2.x + RX, q2.y + ry + (isByp(P, id) ? 2.2 : 0)]; }; /* (a bypass: its ODF names over its panels) */
       const OB = nodes.map(id => ({ id, b: nbox(id) })).filter(o => o.b);
       const segIn = (u, v, R, g) => { const lo = [Math.min(u[0], v[0]) - g, Math.min(u[1], v[1]) - g], hi = [Math.max(u[0], v[0]) + g, Math.max(u[1], v[1]) + g]; return hi[0] > R[0] && lo[0] < R[2] && hi[1] > R[1] && lo[1] < R[3]; };
       const routeB = (a, b, xs, ys, xt, yt, xT, w, stubB) => {
@@ -1988,11 +2025,33 @@
         xsZ.forEach(x => C2.push({ R: [[xs, ys], [x, ys], [x, yt], [xt, yt]], k: x < xT - 1e-6 ? 60 : 0 }));
         const ba = nbox(a), bb = nbox(b), ysU = [Math.max(ba[3], bb[3]) + g + 3, Math.min(ba[1], bb[1]) - g - 3].concat(ba[1] > bb[3] ? [(ba[1] + bb[3]) / 2] : bb[1] > ba[3] ? [(bb[1] + ba[3]) / 2] : []).concat(...oth.map(o => [o.b[3] + g + 1, o.b[1] - g - 1]));
         /* (stage 31, S3: a box just before the far end, on its level: the way comes down past that box, its end shorter than its words) */
-        const x2s = [x2].concat(oth.map(o => o.b[2] + g + 1).filter(x => x > x2 + 0.5 && x < xt - g - 2));
+        const x2s = [x2].concat(oth.map(o => o.b[2] + g + 1).filter(x => x > x2 + 0.5 && x < xt - g - 2), own.map(o => o.b[0] - g - 1).filter(x => x < x2 - 0.5)); /* ([E50] its own box in the way of its end: past it) */
+        own.forEach(o => ysU.push(o.b[3] + g + 1, o.b[1] - g - 1));
         x1s.forEach(x1 => ysU.forEach(y => x2s.forEach((xb, i) => C2.push({ R: simp([[xs, ys], [x1, ys], [x1, y], [xb, y], [xb, yt], [xt, yt]]), k: (x1 < xT - 1e-6 ? 60 : 0) + (i ? 40 : 0) }))));
+        /* [E50] a way that still crosses a box (another's, or its own box's other panel) taken off it: a middle stretch moved to just past the
+           box's edge, else an extra pair of bends round the box, while that crosses fewer */
+        const off = R0 => {
+          let R = R0, v = cost(R);
+          for (let it = 0; it < 6 && v >= 400 && isFinite(v); it++) {
+            let nx = null; const n = R.length, ok = Q => Q[1][0] > xs + 0.5 && Q[Q.length - 2][0] < xt - 0.5, take = Q => { Q = simp(Q); if (Q.length < 2 || !ok(Q)) return; const c = cost(Q); if (c < v - 1e-6 && (!nx || c < nx.c)) nx = { c, R: Q }; };
+            for (let j = 0; j + 1 < n; j++) {
+              const u = R[j], w2 = R[j + 1], vert = Math.abs(u[0] - w2[0]) < 1e-6;
+              OB.forEach(o => {
+                const mine = o.id === a || o.id === b; if (!segIn(u, w2, o.b, mine ? g * 0.5 : g)) return;
+                if (j > 0 && j + 2 < n) (vert ? [o.b[0] - g - 1, o.b[2] + g + 1] : [o.b[1] - g - 1, o.b[3] + g + 1]).forEach(z => { const Q = R.map(q => q.slice()); Q[j][vert ? 0 : 1] = z; Q[j + 1][vert ? 0 : 1] = z; take(Q); });
+                else if (!mine && !vert && Math.min(u[0], w2[0]) < o.b[0] - g - 1 && Math.max(u[0], w2[0]) > o.b[2] + g + 1) {
+                  const r = w2[0] > u[0], xa = r ? o.b[0] - g - 1 : o.b[2] + g + 1, xb = r ? o.b[2] + g + 1 : o.b[0] - g - 1;
+                  [o.b[1] - g - 1, o.b[3] + g + 1].forEach(z => take(R.slice(0, j + 1).concat([[xa, u[1]], [xa, z], [xb, z], [xb, u[1]]], R.slice(j + 1))));
+                }
+              });
+            }
+            if (!nx) break; R = nx.R; v = nx.c;
+          }
+          return R;
+        };
         let best = null; C2.forEach(o => { const v = cost(o.R) + o.k; if (!best || v < best.v - 1e-6) best = { v, R: o.R }; });
-        if (simple && (!best || cost(simple) <= best.v)) return simple;
-        return best && isFinite(best.v) ? best.R : simple || [[xs, ys], [xs + g + 2, ys], [xs + g + 2, yt], [xt, yt]];
+        if (simple && (!best || cost(simple) <= best.v)) return off(simple);
+        return off(best && isFinite(best.v) ? best.R : simple || [[xs, ys], [xs + g + 2, ys], [xs + g + 2, yt], [xt, yt]]);
       };
       nodes.forEach(id => {
         const O = outOf(id); if (!O.length) return; const p = pos.get(id), xs = isEnd(id) ? p.x + BW + 7 : p.x + XE, base = baseOf(id);
