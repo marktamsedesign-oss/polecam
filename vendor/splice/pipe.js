@@ -196,6 +196,8 @@
       var tr = tracer(B, C), at = netOf(B).at, used = new Set(), conns = [], stops = [], seenPath = new Set();
       /* where connections start: the work's start, then the other new sites and dummy NAPs (a path found from both ends: once) */
       var starts = [A.start].concat(B.points.filter(function (p) { return (p.type === 'site' || p.type === 'dnap') && p.status === 'new' && p.id !== A.start; }).map(function (p) { return p.id; })).filter(Boolean);
+      /* (stage 31, F22) and the ends of the ways drawn here through a bypass (an existing exchange's ODF too) */
+      (ctx.model.links || []).forEach(function (l) { if (/^x-/.test(l.id) && starts.indexOf(l.a) < 0) starts.push(l.a); });
       var baseUse = new Set(); (ctx.plan.legs || []).forEach(function (l) { if (l.routed && l.fibers.length) l.fibers[0].list.forEach(function (f) { baseUse.add(ekey(l.fibers[0].key, f)); }); });
       var raw = [];
       starts.forEach(function (s0) {
@@ -249,7 +251,9 @@
       conns.forEach(function (c) { c.joins.filter(function (j) { return j.found; }).forEach(function (j) { conf.push({ kind: 'found', at: j.at, c: c, text: 'a new connection runs on fibers joined as found (in use): F' + j.a.f + ' ⇄ F' + j.b.f }); }); });
       var stopG = {}; stops.forEach(function (t) { var g = t.start + '>' + t.stop + '>' + t.steps[0].k; (stopG[g] = stopG[g] || []).push(t); });
       Object.keys(stopG).forEach(function (g) { var T = stopG[g]; conf.push({ kind: 'stop', at: T[0].stop, start: T[0].start, fibers: T.map(function (t) { return t.steps[0].f; }), text: 'reaches no homing: it stops at the closure', last: T.map(function (t) { return t.steps[t.steps.length - 1]; }) }); });
-      var portUse = {}; conns.forEach(function (c) { var p = c.pieces[c.pieces.length - 1]; p.list.forEach(function (f) { var k2 = c.end + '|' + f; if (portUse[k2]) conf.push({ kind: 'port', at: c.end, text: 'port ' + f + ' used twice', c: c }); portUse[k2] = c; }); });
+      /* (stage 31, F22: two connections at one ODF on two cables: each cable's fibers on its own window of ports, as the plan gives them) */
+      var portAt = function (id, k, f) { var fd = (ctx.plan.fdus || []).filter(function (x) { return x.id === id; })[0], w = fd && (fd.windows || []).filter(function (x) { return x.key === k; })[0], i = w ? w.fibers.indexOf(f) : -1; return i >= 0 && w.ports[i] != null ? w.ports[i] : null; };
+      var portUse = {}; conns.forEach(function (c) { var p = c.pieces[c.pieces.length - 1]; p.list.forEach(function (f) { var pt = portAt(c.end, p.k, f), k2 = c.end + '|' + (pt != null ? pt : p.k + '#' + f); if (portUse[k2]) conf.push({ kind: 'port', at: c.end, text: 'port ' + (pt != null ? pt : f) + ' used twice', c: c }); portUse[k2] = c; }); });
       conns.forEach(function (c) { var p = c.pieces[c.pieces.length - 1], lv = live(p.k), hit = p.list.filter(function (f) { return lv.has(f); }); if (hit.length) conf.push({ kind: 'port', at: c.end, c: c, text: 'arrives on ' + fr(hit, 'P') + ', live now (a port used twice)' }); });
   
       /* the engine's model: the connections as its links (each fiber locked to the one joined), the later legs kept, the spares */
@@ -380,7 +384,9 @@
   function portsOf(K, id) {
     var pcs = (K.ctx.B.pieces || []).filter(function (p) { return p.from === id || p.to === id; }), main = [], extra;
     for (var i = 0; i < pcs.length && !main.length; i++) for (var j = i + 1; j < pcs.length; j++) if (pcs[i].fid === pcs[j].fid) { main = [pcs[i], pcs[j]]; break; }
-    if (!main.length && pcs.length) main = [pcs.slice().sort(function (a, b) { return b.size - a.size; })[0]];
+    /* (stage 31, F21) no cable goes on through it: the biggest in the pair port, and the next one out of it when it is heavier than a light
+       cable (it could not take an extra port): two 24C met at a dummy NAP pass its pair port in and out, nothing to fix */
+    if (!main.length && pcs.length) { var bs = pcs.slice().sort(function (a, b) { return b.size - a.size; }); main = bs[1] && bs[1].size > LIGHT ? bs.slice(0, 2) : [bs[0]]; }
     extra = pcs.filter(function (p) { return main.indexOf(p) < 0; });
     return { main: main, extra: extra };
   }

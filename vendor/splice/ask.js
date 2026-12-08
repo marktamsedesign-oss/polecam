@@ -6,7 +6,9 @@
      export issues), for the page, the app's one PDF and SplicePipe alike.
    - [A1] a dummy NAP the main passes through splices like a closure; [A2] a bypass site (two ODFs joined by patch cords); [A3] an
      enclosure's mount (POLE: / HANDHOLE: …) from its record's own element and poleId, and a dummy NAP's pigtails (A.pig); [A4] the OTDR /
-     OPM readings (A.read) for the FTP and the As-Built; "ODF" in the words ("FDU" only in naming IDs).
+     OPM readings (A.read) for the FTP and the As-Built; "ODF" in the words ("FDU" only in naming IDs); [A5] (stage 31, F22) a way drawn
+     on the page from an ODF through a bypass to another ODF (or a dummy NAP) is a connection of its own (a link 'x-<bypass>', its fibers
+     patched P↔P at the bypass), unless it is a leg of the work.
    - Ask.PROJECTS: made-up sample projects shaped like the app's data (sites, codes, closure and cable IDs, coordinates and names all made up).
    Answers are kept by record id and cable fid, never by RUN number. Plain ES2015 for old Android WebViews and iOS Safari (no ?. or ??, no
    regex lookbehind). */
@@ -293,6 +295,8 @@
     var past = pastOf(B), cab = {};
     B.pieces.forEach(function (c) { cab[c.from] = 1; cab[c.to] = 1; });
     var news = B.points.filter(function (p) { return isEndType(p.type) && p.status === 'new' && !past[p.id]; });
+    /* (stage 31, F6: ODF → closure → ODF, two existing exchanges joined by a new cable: no new site to start from; the ends a cable reaches) */
+    if (!news.length) return B.points.filter(function (p) { return isEndType(p.type) && cab[p.id] && !past[p.id]; });
     return news.filter(function (p) { return cab[p.id]; }).concat(news.filter(function (p) { return !cab[p.id]; }));
   }
 
@@ -328,12 +332,14 @@
       var u = null; Object.keys(dist).forEach(function (k) { if (!done[k] && (u === null || dist[k] < dist[u])) u = k; });
       if (u === null) break; done[u] = true;
       if (u !== s && typeOf(B, u) !== 'closure' && !(typeOf(B, u) === 'dnap' && passDn(u))) continue; /* ([A1] demo 5: on through a dummy NAP the main passes) */
-      (adj[u] || []).forEach(function (e) { if (B.onward[e.key] === u) return; var d = dist[u] + e.len; if (dist[e.o] == null || d < dist[e.o]) dist[e.o] = d; });
+      /* (stage 31, S2b: a dummy NAP the work starts at is not the end of a job fed through a closure: a closure added on one of its cables
+         leaves its other cables in the work) */
+      (adj[u] || []).forEach(function (e) { if (B.onward[e.key] === u && u !== s) return; var d = dist[u] + e.len; if (dist[e.o] == null || d < dist[e.o]) dist[e.o] = d; });
     }
     /* beyond a dummy NAP: what its onward cables reach (and on from there) that the start does not reach otherwise */
     var bey = {};
     Object.keys(B.onward).forEach(function (k) {
-      var pc = B.pieceBy[k], d = B.onward[k], q = [pc.from === d ? pc.to : pc.from];
+      var pc = B.pieceBy[k], d = B.onward[k], q = d === s ? [] : [pc.from === d ? pc.to : pc.from];
       while (q.length) {
         var v = q.shift(); if (bey[v] || v === d || v === s || dist[v] != null) continue; bey[v] = 1;
         if (typeOf(B, v) === 'dnap') continue;
@@ -353,6 +359,39 @@
   var liveOf = function (A, id) { return A.live[id] != null ? A.live[id] : A.draft.live[id] != null ? A.draft.live[id] : '?'; };
   function defaultCount(B, A) { return typeOf(B, A.start) === 'dnap' || (A.to || []).some(function (t) { return typeOf(B, t) === 'dnap'; }) ? 2 : 6; }
   function countOf(B, A, legId) { return +A.counts[legId] || +A.count || defaultCount(B, A); }
+  /* [A5] (stage 31, F22, the tester: "ODF → bypass → ODF made by hand must carry its fibers end to end") each bypass's two cable ends (ODF1's, ODF2's: in
+     the order of the pieces, as its page) followed outward along their own cable through closures, and on through another bypass, to an
+     ODF or a dummy NAP at each side. A way with a cable placed on this page is the user's: one connection from end to end, its fibers patched
+     P↔P at each bypass on it (the app's choice, changed on the bypass's page). A way already a leg of the work is that leg. */
+  function handWays(B, A) {
+    var cvr = {}; (((A.canvas || {}).runs) || []).forEach(function (R) { cvr[R.fid] = 1; }); if (!Object.keys(cvr).length) return [];
+    var at = {}, ord = {}; B.pieces.forEach(function (c, i) { ord[c.key] = i; [c.from, c.to].forEach(function (id) { (at[id] = at[id] || []).push(c); }); });
+    var byp = function (id) { var p = B.ptBy[id]; return !!(p && p.bypass); };
+    var sides = function (id) { return (at[id] || []).slice().sort(function (x, y) { return ord[x.key] - ord[y.key]; }).slice(0, 2); };
+    var walk = function (from, c) {
+      var via = [], hand = !!cvr[c.fid], seen = {};
+      for (var n = 0; n < 64; n++) {
+        var q = c.from === from ? c.to : c.from, p = B.ptBy[q]; if (!p || seen[q]) return null; seen[q] = 1;
+        if (isEndType(p.type)) return { end: q, via: via, hand: hand };
+        var nx = null;
+        if (byp(q)) { var S = sides(q); if (S.length === 2 && S.indexOf(c) >= 0) nx = S[0] === c ? S[1] : S[0]; }
+        else if (p.type === 'closure') nx = (at[q] || []).filter(function (o) { return o !== c && o.fid === c.fid; })[0] || null;
+        if (!nx) return null; via.push(q); from = q; c = nx; hand = hand || !!cvr[c.fid];
+      }
+      return null;
+    };
+    var out = [], seen = {};
+    B.points.forEach(function (p) {
+      if (!p.bypass) return; var S = sides(p.id); if (S.length !== 2) return;
+      var w1 = walk(p.id, S[0]), w2 = walk(p.id, S[1]); if (!w1 || !w2 || w1.end === w2.end || !(w1.hand || w2.hand)) return;
+      var via = w1.via.slice().reverse().concat([p.id], w2.via), a = w1.end, b = w2.end, pa = B.ptBy[a], pb = B.ptBy[b];
+      /* (it starts at the work's start, else at a new end, else at ODF1's side) */
+      if (b === A.start || (a !== A.start && pb.status === 'new' && pa.status !== 'new')) { var t = a; a = b; b = t; via.reverse(); }
+      var k = [a, b].sort().join('|') + '|' + via.slice().sort().join(','); if (seen[k]) return; seen[k] = 1;
+      out.push({ id: 'x-' + via.filter(byp)[0], a: a, b: b, via: via });
+    });
+    return out;
+  }
   function legIdsOf(A) { var seen = {}; return (A.to || []).concat(A.later || []).filter(function (t) { if (seen[t]) return false; seen[t] = true; return true; }); }
 
   /* the app: a RUN's cable ID is typed once and kept on the RUN; each piece prints it with -L1, -L2… (as the reference drawings do) */
@@ -391,17 +430,21 @@
       var o = { id: c.key, fid: c.fid, name: String(A.ids[c.key] || cidOf(c) || '').trim(), from: c.from, to: c.to, size: c.size, fpt: c.fpt, status: c.status, length: c.len,
         used: c.status === 'existing' ? SP.fmtRanges(tubeFibers(c.fid, c.size, c.fpt)) : '' };
       if (c.main) o.main = true; /* (Beta 7.34, item 65: the existing main: its pieces at a closure are one cable, its fibers pass through) */
-      if (B.onward[c.key]) o.onward = true; /* (it goes on beyond a dummy NAP: not spliced in this job, even before the first answer) */
+      if (B.onward[c.key] && !(A.started && B.onward[c.key] === A.start)) o.onward = true; /* (it goes on beyond a dummy NAP: not spliced in this job, even before the first answer) */
       return o;
     });
     var ask3 = set.stage === 'built' && !A.testedDone && legIdsOf(A).filter(function (t) { return R.dist[t] != null && (A.legs['g-' + t] || {}).state !== 'future'; }).length >= 2;
-    var links = A.started && A.start ? legIdsOf(A).map(function (t) {
-      var id = 'g-' + t, L = A.legs[id] || {}, can = R.dist[t] != null, tested = L.test && (L.test.date || (L.test.loss != null && L.test.loss !== ''));
+    var linkOf = function (id, a, b, can) {
+      var L = A.legs[id] || {}, tested = L.test && (L.test.date || (L.test.loss != null && L.test.loss !== ''));
       var st = can ? (L.state === 'spliced' || L.state === 'future' || L.state === 'tested' ? L.state : ask3 && !tested ? 'tbc' : 'tested') : 'future';
-      var o = { id: id, a: A.start, b: t, fibers: countOf(B, A, id), state: st };
+      var o = { id: id, a: a, b: b, fibers: countOf(B, A, id), state: st };
       if (L.test) o.test = L.test; if (L.fix && Object.keys(L.fix).length) o.fix = L.fix; if (L.cable) o.cable = L.cable;
       return o;
-    }) : [];
+    };
+    var links = A.started && A.start ? legIdsOf(A).map(function (t) { return linkOf('g-' + t, A.start, t, R.dist[t] != null); }) : [];
+    /* (stage 31, F22) a way drawn here from an ODF through a bypass to another ODF (or a dummy NAP): its own connection, patched P↔P at the bypass */
+    var pair = {}; links.forEach(function (l) { pair[[l.a, l.b].sort().join('|')] = 1; });
+    handWays(B, A).forEach(function (w) { var k = [w.a, w.b].sort().join('|'); if (pair[k]) return; pair[k] = 1; var o = linkOf(w.id, w.a, w.b, true); o.via = w.via; links.push(o); });
     var model = { kind: 'access', fpt: 12, stage: set.stage === 'built' ? 'built' : 'plan', rules: { tube: set.tube === 'fresh' ? 'fresh' : 'lowest', future: 'cable', split: 'half' },
       title: Object.assign({}, P.title), points: pts, cables: cables, links: links,
       /* [A4] (demo 7, item 47) the readings per port ('site|port': { otdr, opm, date }), as tested: the FTP and As-Built print them */
