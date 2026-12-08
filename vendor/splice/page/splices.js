@@ -64,6 +64,14 @@
     return '<div class="ostrip" role="group" aria-label="' + esc(nm(id)) + ' on the single line: A left, B right, C below">' + As.map(one).join('') + '<span class="onode" aria-hidden="true"><i></i>' + esc(nm(id)) + '</span>' + Bs.map(one).join('') + (Cs.length ? '<span class="ocs">' + Cs.map(one).join('') + '</span>' : '') + '</div>';
   }
 
+  /* (stage 33, item 101) the two sides: each a list of its cable ends (A, B, C …, where each leads), the other's end swaps them */
+  function sidesHtml(id, S, x) {
+    var ks = orient(id).list.map(function (e) { return e.key; }).filter(function (k) { return S.ends.indexOf(k) >= 0; }); S.ends.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); });
+    var one = function (sd, now) { return '<span class="chips ddrow sdsel ' + sd + '" data-dd="' + (sd === 'L' ? 'Left' : 'Right') + ' side">' + ks.map(function (k) { var L = leadOf(id, k), w = (L.tag ? L.tag + ' · ' : '') + endName(k, id, true);
+      return '<button type="button" class="chip sm" data-cx="side' + sd + '" data-v="' + esc(k) + '" aria-pressed="' + (k === now) + '" data-ddtx="' + esc(w + ' ' + L.txt) + '" style="--cc:' + cabCol(k) + '">' + esc(w) + ' <small>' + esc(L.txt) + '</small></button>'; }).join('') + '</span>'; };
+    return '<div class="sides">' + one('L', x.A) + '<button type="button" class="ib sw" data-cx="swap" title="Swap the two sides" aria-label="Swap the two sides">⇆</button>' + one('R', x.B) + '</div>';
+  }
+
   /* ---------- the face: the base of a dome closure (the owner's photo): the main's oval port (two holes, in and out), the round ports ---------- */
   function faceSVG(id, S, x) {
     var W = 360, H = 206, cx = 180, cy = 102, R = 76, o = ['<svg id="cxFace" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="The closure\'s ports">'];
@@ -255,42 +263,46 @@
   function html(id) {
     var P4 = window.UIpanel, cs = cur(id), S = cs.S, x = cs.x, cl = (ctx().plan.closures || []).filter(function (q) { return q.id === id; })[0];
     var h = P4.top(C.encWord(id), esc(C.encKind(id)) + (cl && cl.kind ? ' · ' + esc(cl.kind.toLowerCase()) : '') + ' · ' + S.ends.length + ' cable ends · ' + (S.user ? '<b>changed by you</b>' : 'the app\'s choice'));
-    h += window.UIenc.typeHtml(id) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '');
+    h += window.UIbyp ? window.UIbyp.offerHtml(id) : ''; /* (stage 33, item 101: its type, size and TBF in its details card) */
     Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(confText(q)) + '</div>'; });
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';
     h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right (A, B on its port). + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
-    h += window.UIenc.sizeHtml(id) + window.UIenc.ctbfHtml(id);
     return h + body(id);
   }
   /* (demo 4) the splicing itself: a closure's, and a dummy NAP's (it splices like a closure). (demo 5, item 19) kept as they were: the face, the
      fiber columns with their curves; the rest one line each (a tap opens it), the help behind an (i), the key behind Key */
   function body(id) {
     var cs = cur(id), S = cs.S, x = cs.x, h = '';
-    if (S.ends.length < 2) return '<div class="msg info">One cable ends here: nothing to splice between cables' + (C.ptType(id) === 'dnap' ? ' (its fibers end on its ports). Add a light cable at an extra port (+ above) to splice to it.' : '.') + '</div>';
+    if (S.ends.length < 2) return '<div class="msg info tipx">One cable ends here: nothing to splice between cables' + (C.ptType(id) === 'dnap' ? ' (its fibers end on its ports). Add a light cable at an extra port (+ above) to splice to it.' : '.') + '</div>';
     var isM = function (k) { return S.main && S.main.ends.indexOf(k) >= 0; };
-    /* (demo 7, item 37) the orientation strip; (item 36) the heading row: the two columns' ends and where each leads, (i) and Key at its right */
-    h += stripHtml(id, S, x);
+    /* (stage 33, item 101, as the owner approved in the demo) its heading (its splices, the express), the two sides as two lists (⇆ swaps
+       them), Fibers | Pairs, how many, Auto ▾ (Next free, Same numbers, Back to automatic) and Undo in one row; the diagram as it was */
+    var nS = window.UIenc.count(id), nX = S.main && S.express ? S.express.length : 0;
+    h += '<div class="wh">Splicing <span class="m">' + nS + ' splice' + (nS === 1 ? '' : 's') + (nX ? ' · ' + nX + ' express' : '') + '</span></div>';
+    h += sidesHtml(id, S, x);
     var colHd = function (k, sd) { var L = leadOf(id, k); return '<div class="ch ' + sd + '" style="--cc:' + cabCol(k) + '"><b>' + (L.tag ? '<i class="tg">' + esc(L.tag) + '</i> ' : '') + esc(endName(k, id, true)) + (isM(k) ? ' <small>· main</small>' : '') + '</b><small>' + esc(L.txt) + '</small></div>'; };
     /* (demo 3, the owner: "allow other values as needed.. special case only requires 1 splicing and not in pair") (demo 5: one control, Fibers | Pairs
        and a count chip; its numbers in a menu) */
     var std = [1, 2, 6, 12], oth = std.indexOf(x.n) < 0, pr = x.unit === 'pair', chip = pr ? x.n + (x.n === 1 ? ' pair' : ' pairs') : String(x.n);
     var menu = '<span class="mh">How many at a time</span><span class="menu2">' + std.map(function (n) { return '<button type="button" class="chip sm" data-cx="n" data-v="' + n + '" aria-pressed="' + (x.n === n && !x.other) + '"' + (n === 1 && !pr ? ' title="One splice, not a pair"' : '') + '>' + (n === 1 && !pr ? '1 single' : pr ? n + (n === 1 ? ' pair' : ' pairs') : n) + '</button>'; }).join('') +
       '<button type="button" class="chip sm" data-cx="nother" aria-pressed="' + (oth || !!x.other) + '">' + (oth && !x.other ? 'Other: ' + x.n : 'Other…') + '</button></span>';
-    h += '<div class="chips npair"><span class="lbl">At a time</span><span class="useg" role="group" aria-label="Count in"><button type="button" class="chip sm" data-cx="unit" data-v="fiber" aria-pressed="' + !pr + '">Fibers</button><button type="button" class="chip sm" data-cx="unit" data-v="pair" aria-pressed="' + pr + '">Pairs</button></span>' +
+    var nf = pr ? x.n + (x.n === 1 ? ' pair' : ' pairs') + ' (' + cnt(x) + ')' : cnt(x) > 1 ? cnt(x) + ' fibers' : '1 fiber';
+    var auto = '<span class="ibw"><button type="button" class="chip sm autobtn" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="Splice for you: the next free fibers, the same numbers, or back to the app\'s choice" aria-label="Auto: splice for you">Auto ▾</button><span class="poptx menu" hidden data-w="250"><span class="menu2 col">' +
+      '<button type="button" class="mi" data-cx="next" title="The lowest free fibers on each side, ' + cnt(x) + ' at a time">Next free: ' + nf + '</button><button type="button" class="mi" data-cx="same" title="The picked fiber (or the lowest free) to the same number on the other side">Same numbers</button>' +
+      '<button type="button" class="mi" data-cx="auto"' + (S.user ? '' : ' disabled') + ' title="Its splices as the app sets them">Back to automatic' + (S.user ? '' : ' <small>the app\'s choice now</small>') + '</button></span></span></span>';
+    h += '<div class="chips npair"><span class="lbl tipx">At a time</span><span class="useg" role="group" aria-label="Count in"><button type="button" class="chip sm" data-cx="unit" data-v="fiber" aria-pressed="' + !pr + '">Fibers</button><button type="button" class="chip sm" data-cx="unit" data-v="pair" aria-pressed="' + pr + '">Pairs</button></span>' +
       '<span class="ibw"><button type="button" class="chip sm cntchip" id="nChip" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="How many at a time: 1, 2, 6, 12 or any number" aria-label="How many at a time: ' + esc(chip) + '">' + esc(chip) + ' ▾</button><span class="poptx menu" hidden>' + menu + '</span></span>' +
-      (x.other ? '<span class="nother"><input type="number" id="nOther" min="1" max="144" step="1" inputmode="numeric" value="' + (oth ? x.n : 3) + '" aria-label="How many at a time"><button type="button" class="btn sm" data-cx="nset" data-ok title="OK (Enter)">OK</button></span>' : '') + '<span class="nsum" id="nSum">= ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers') + '</span></div>';
+      (x.other ? '<span class="nother"><input type="number" id="nOther" min="1" max="144" step="1" inputmode="numeric" value="' + (oth ? x.n : 3) + '" aria-label="How many at a time"><button type="button" class="btn sm" data-cx="nset" data-ok title="OK (Enter)">OK</button></span>' : '') + '<span class="nsum tipx" id="nSum">= ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers') + '</span>' + auto + '<button type="button" class="chip sm" data-cx="undo" title="Undo the last change (Ctrl+Z)">Undo</button></div>';
     if (x.pick) h += '<p class="spltip" id="splTip">' + tipOf(S, x) + ((pcOf(x.pick.k) || {}).status === 'existing' ? ' ' + trBtn(x.pick.k, x.pick.f) : '') + '</p>';
     var key = '<span class="spllg"><span><i class="d"></i>free</span><span><i class="d xp"></i>express (main, uncut)</span><span><i class="d lg"></i>spliced</span><span><i class="d us"></i>in use (tap it, then the fiber it is joined to: as found)</span><span><i class="ln fdj"></i>joined as found (existing, in use; a splice mark when straight)</span><span><i class="d pk"></i>picked</span><span><i class="ln"></i>a splice (dashed: planned)</span><span><i class="ln fd"></i>to another cable end (faded): tap it to bring that end in</span>' + (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0 ? '<span><i class="ln pl"></i>in use (live), passing uncut</span><span><i class="ln pt"></i>express: passes uncut, unused</span><span><i class="ln pr"></i>passes uncut, used by this build</span><span><i class="ln ps"><b></b></i>straight spliced: its fiber\'s colour, a splice mark</span><span><i class="ln pb"></i>a folded buffer: one curved band, how many</span>' : '') + '</span>';
-    h += '<div class="splbar"><span class="lbl">Left ⇄ Right</span><span class="sp"></span>' + (x.pick ? '' : C.info(tipOf(S, x), 'How to splice', { id: 'splTip' })) + C.info(key, 'Key: what the dots and lines mean', { txt: 'Key', cls: 'key' }) + '<button type="button" class="ib sw" data-cx="swap" title="Swap the two sides" aria-label="Swap the two sides">⇆</button></div>' +
+    h += '<div class="splbar"><span class="lbl">Left ⇄ Right</span><span class="sp"></span>' + (x.pick ? '' : C.info(tipOf(S, x), 'How to splice', { id: 'splTip' })) + C.info(key, 'Key: what the dots and lines mean', { txt: 'Key', cls: 'key' }) + '</div>' +
       '<div class="splcols">' + colHd(x.A, 'L') + colHd(x.B, 'R') + '</div>';
     h += '<div class="spl" id="splBox">' + pairSVG(S, x) + '</div>';
     if (x.trace) h += '<div class="trcbar" role="status"><b>Where it ends</b><span>' + esc(x.trace.say) + '</span><small>The moving blue dash on the drawing; its line here moves too.</small><div class="btnrow"><button type="button" class="btn sm" data-cx="trstop">Stop</button></div></div>';
     if (x.sel) h += selBar(S, x);
-    h += '<div class="btnrow"><button type="button" class="btn" data-cx="next" title="The lowest free fibers on each side, ' + cnt(x) + ' at a time">Next free: ' + (pr ? x.n + (x.n === 1 ? ' pair' : ' pairs') + ' (' + cnt(x) + ')' : cnt(x) > 1 ? cnt(x) + ' fibers' : '1 fiber') + '</button><button type="button" class="btn" data-cx="same" title="The picked fiber (or the lowest free) to the same number on the other side">Same numbers</button>' +
-      (S.user ? '<button type="button" class="btn ghost" data-cx="auto">Back to automatic</button>' : '') + '</div>';
     h += foundHtml(id, S, x);
-    h += mainHtml(id, S);
+    var mn = mainHtml(id, S, true); if (mn && mn.no) h += mn.no; /* (the main through here: in its details card; its warning here too) */
     h += tableHtml(id, S);
     return h;
   }
@@ -343,8 +355,8 @@
   }
   /* (demo 5, the owner: "dummy NAP or hybrid closures needs straight splicing every 2km and 4km respectively. So express (main uncut) does not mean no
      splicing on these cases ... straight splicings (ordered splicing but also allow the user to specify splicing fibers connections if needed)") */
-  function mainHtml(id, S) {
-    var M = S.main; if (!M || M.ends.length !== 2) return '';
+  function mainHtml(id, S, fld) {
+    var M = S.main; if (!M || M.ends.length !== 2) return fld ? null : '';
     var J = Jn(), app = (J.strApp || J.strS).get(id) || null, on = !!S.str, user = !!(ST.A.str && ST.A.str[id] != null), appOn = !!(app && app.on), K = JC.strKm(ST.A);
     var kw = app && app.k === 'dnap' ? 'dummy NAP' : 'hybrid closure';
     var reason = app && app.auto ? (app.late ? JC.km(app.len) + ' uncut since ' + nm(app.from) + ', and no ' + kw + ' before ' + (app.every / 1000) + ' km: the first one after it straight splices the main'
@@ -361,6 +373,8 @@
       '<div class="msg info" id="expMsg">' + (on ? '<b>Straight spliced:</b> ' + (S.strF.length ? fr(S.strF, 'F') : 'none') + ' <small>(cut, F1 to F1, F2 to F2…; each a splice: in its count and the BOQ)</small>' + (S.nostr.length ? '<br><b>Taken out by you:</b> ' + fr(S.nostr, 'F') : '') + (mine.length ? '<br><b>Spliced by you:</b> ' + mine.map(function (j) { return 'F' + j.a.f + '→F' + j.b.f; }).join(', ') : '') :
         '<b>Express (uncut):</b> ' + (S.express.length ? fr(S.express, 'F') : 'none') + '<br><b>Cut here:</b> ' + (S.cut.size ? fr(Array.from(S.cut), 'F') : 'none') + ' <small>(a fiber of the main is cut when you splice it here)</small>') + '</div>' +
       '<div class="btnrow">' + (!on && freeCut.length ? '<button type="button" class="btn sm" data-cx="uncut">Put back uncut: ' + fr(freeCut, 'F') + '</button>' : '') + (user ? '<button type="button" class="btn sm ghost" data-cx="strauto">Back to the app\'s suggestion</button>' : '') + '</div>';
+    /* (stage 33, item 101) a field of its details card: the choice, what it does (a tip), its buttons; its warning on the page too */
+    if (fld) { var bx = b.split('<p class="why"'); return { l: 'Main cable here', v: sum, need: no ? 'see the warning below' : '', ctl: bx[0], x: '<p class="why tipx"' + bx[1].replace('class="msg info" id="expMsg"', 'class="msg info tipx" id="expMsg"').replace(/<div class="msg bad" id="strNo">[\s\S]*?<\/div><\/div>/, ''), no: no ? (b.match(/<div class="msg bad" id="strNo">[\s\S]*?<\/div><\/div>/) || [''])[0] : '' }; }
     return C.fold('e.main', 'Main through here', sum, b, !!no, { id: 'mainBtn', side: C.info('Express: the main passes uncut. Straight spliced: every fiber of the main cut and spliced in order (F1 to F1…), up to the smaller side; a dummy NAP every ' + K.dnap + ' km, a hybrid closure every ' + K.clo + ' km. Tap a straight splice to disconnect it; splice a fiber to another (F5 to F7): that splice says changed by you.', 'About the main through here') });
   }
   /* (a dummy NAP connections end on stays one: no To closure there) */
@@ -457,11 +471,13 @@
     if (a === 'str') { window.UIenc.setStr(id, v === '1'); return; }
     if (a === 'strauto') { window.UIenc.strAuto(id); return; }
     if (a === 'toclo') { ST.strNo = null; window.UIenc.toType([id], 'closure'); window.UIpanel.openPanel((C.ptType(id) === 'closure' ? 'enc:' : 'fdu:') + id); return; }
-    if (a === 'sizeopen') { ST.strNo = null; C.setOpen('e.size', true); window.UIpanel.renderPanel(); var sb = $('encSize'); if (sb && sb.scrollIntoView) sb.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'sizeopen') { ST.strNo = null; C.setOpen('e.size', true); ST.detOpen = Object.assign({}, ST.detOpen); ST.detOpen[id] = true; window.UIpanel.renderPanel(); var sb = $('encSize'); if (sb && sb.scrollIntoView) sb.scrollIntoView({ block: 'center' }); return; }
     /* (demo 5, item 18) a faded splice (or its column): that cable end brought in on the right */
     if (a === 'ostrip') { if (v === x.A || v === x.B) return; var oe = orient(id).by[v] || {}; if (oe.role === 'A') { x.A = v; x.lastSide = 'A'; } else { x.B = v; x.lastSide = 'B'; } x.pick = null; x.sel = null; window.UIpanel.renderPanel(); window.UI.toast(endName(v, id) + ': open on the ' + (oe.role === 'A' ? 'left' : 'right')); return; }
     if (a === 'bring') { if (v === x.A || v === x.B) return; x.B = v; x.lastSide = 'B'; x.pick = null; x.sel = null; window.UIpanel.renderPanel(); window.UI.toast(endName(v, id) + ': open on the right'); return; }
     if (a === 'port') { if (v === x.A || v === x.B) { window.UI.toast(endName(v, id) + ': open on the ' + (v === x.A ? 'left' : 'right')); return; } if (x.lastSide === 'B') { x.A = v; x.lastSide = 'A'; } else { x.B = v; x.lastSide = 'B'; } x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; }
+    if (a === 'sideL' || a === 'sideR') { var L1 = a === 'sideL'; if (v === (L1 ? x.A : x.B)) return; if (v === (L1 ? x.B : x.A)) { var t0 = x.A; x.A = x.B; x.B = t0; } else if (L1) x.A = v; else x.B = v; x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; }
+    if (a === 'undo') { C.undo(); return; }
     if (a === 'swap') { var t = x.A; x.A = x.B; x.B = t; x.pick = null; window.UIpanel.renderPanel(); return; }
     if (a === 'n') { x.n = +v; x.other = false; window.UIpanel.renderPanel(); return; }
     if (a === 'unit') { x.unit = v === 'pair' ? 'pair' : 'fiber'; window.UIpanel.renderPanel(); window.UI.toast(x.unit === 'pair' ? 'Counted in pairs: ' + x.n + ' = ' + cnt(x) + ' fibers' : 'Counted in fibers: ' + x.n + ' = ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers')); return; }

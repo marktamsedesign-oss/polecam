@@ -158,7 +158,7 @@ test('the records: a closure\'s size and ID written through the app (Undo puts t
   assert.equal((await recOf(page, 'd7tn20')).boq.clo, '24C');
   await fr.evaluate(() => window.UI.openPanel('enc:d7tn20')); await wait(page, 400);
   // the size: 24C → 48C on the record; Undo: 24C again
-  await tap(fr, '[data-fold="e.size"]');
+  await tap(fr, '#pbody .dsum'); /* (stage 33, item 101: its size in its details card) */
   await fr.evaluate(() => document.querySelector('#encSize [data-cx="esize"][data-v="48"]').click());
   await until(async () => (await recOf(page, 'd7tn20')).boq.clo === '48C', 'the record 48C');
   let s = await state(fr); assert.equal((s.A.encSize || {}).d7tn20, undefined, 'held by the record, not the page');
@@ -166,13 +166,13 @@ test('the records: a closure\'s size and ID written through the app (Undo puts t
   await tap(fr, '#undoBtn');
   await until(async () => (await recOf(page, 'd7tn20')).boq.clo === '24C', 'Undo: the record 24C again');
   // its ID: CL-0820 → CL-0821 on the record (closureId)
-  await tap(fr, '[data-ren="ask"]'); await fr.fill('#renIn', 'cl-0821'); await tap(fr, '[data-ren="ok"]');
+  await tap(fr, '#detCard [data-ren="ask"]'); await fr.fill('#renIn', 'cl-0821'); await tap(fr, '[data-ren="ok"]');
   await until(async () => (await recOf(page, 'd7tn20')).closureId === 'CL-0821', 'the record renamed');
   assert.match(await panelText(fr), /Closure CL-0821/);
   // the exchange's ODF: its FDU ID (the ODF record's own part, the site's code kept off it)
   await fr.evaluate(() => window.UI.openPanel('fdu:d7site01')); await wait(page, 400);
   assert.match(await panelText(fr), /DMO701_FDU_001/);
-  await tap(fr, '[data-ren="ask"]'); await fr.fill('#renIn', 'FDU_002'); await tap(fr, '[data-ren="ok"]');
+  await tap(fr, '#elMore'); await tap(fr, '.elmenu [data-ren="ask"]'); await fr.fill('#renIn', 'FDU_002'); await tap(fr, '[data-ren="ok"]'); /* (⋯ › Rename ID) */
   await until(async () => (await recOf(page, 'd7odf01')).poleId === 'FDU_002', 'the ODF record renamed');
   assert.match(await panelText(fr), /DMO701_FDU_002/);
   s = await state(fr); assert.deepEqual(s.D.rec || {}, {}, 'no override kept: the records hold them');
@@ -217,7 +217,7 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   await fr.evaluate(() => { const U = window.UIpanel; U.qAct('start', 'd7pp20'); U.qAct('to', 'd7site01'); U.qAct('to', 'd7site02'); U.qAct('toDone'); U.qAct('count', '3'); }); await wait(page, 500);
   // its pigtails: 8, on its panel
   await fr.evaluate(() => window.UI.openPanel('fdu:d7pp20')); await wait(page, 400);
-  await tap(fr, '[data-fold="d.pig"]'); await fr.fill('#pigN', '8'); await tap(fr, '[data-xf="pign"]');
+  await tap(fr, '#pbody .dsum'); await fr.fill('#pigN', '8'); await tap(fr, '[data-xf="pign"]'); /* (stage 33, item 101: in its details card) */
   const d = await fr.evaluate(() => {
     const S = window.AskPage.state, K = { A: S.A, ctx: S.ctx }, pt = S.ctx.model.points.find((p) => p.id === 'd7pp20');
     const tx = window.Splice.build(S.ctx.model, ['sld', 'detailed']).sheets.flatMap((sh) => sh.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));

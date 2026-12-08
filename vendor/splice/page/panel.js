@@ -104,9 +104,10 @@
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
-    if (/^(enc|fdu):/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.idRow(at.slice(4)) + window.UIenc.stRow(at.slice(4)) + window.UIenc.delRow(at.slice(4)).replace('<div class="btnrow delrow">', '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4))) + PH(at));
+    if (/^(enc|fdu):/.test(at)) h = elPage(at, h); /* (stage 33, item 101) */
     if (/^cab:/.test(at)) h = h.replace('</h3></div>', '</h3></div>' + window.UIenc.cabStRow(at.slice(4)) + (window.UIenc.placed(at.slice(4), true) ? '<div class="btnrow delrow">' + window.UIedit.detBtn(at.slice(4), true) + '</div>' : '') + PH(at));
     $('pbody').innerHTML = h; if (window.UIph) window.UIph.fill();
+    $('pbody').classList.toggle('elp', /^(enc|fdu):/.test(at)); $('pbody').classList.toggle('tips', tipsOn());
     /* (stage 30, item 84) an ODF's page too: its terminations' rows (typed numbers shown at once) and the drag from a fiber to a pigtail */
     if (at.indexOf('enc:') === 0 || at.indexOf('fdu:') === 0) bindSpl();
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
@@ -277,53 +278,135 @@
     else if (a === 'test') saveRead(cn);
   }
 
+  /* ---------- (stage 33, item 101, as the owner approved in the demo) an element's page: its header kept on top (its name, New or Existing,
+     its sub line; the map, the Drawing, its photos and ⋯: Edit all details…, Rename ID, Show tips, Remove), its details in one card (one
+     line once all are set; what still needs a value in orange, "n to do" opening it), then the work: a closure's ports and its splicing, an
+     ODF's or a dummy NAP's ports (a key as a brush), terminations and connections (a tap lights a connection's path). The explanations and
+     (i)s only with ⋯ › Show tips, remembered in this browser. The owner: "do not remove these as this will help the user visualize main
+     fiber and its branch cables also on the ODF": a closure's ports, its splice diagram and the terminations' diagram stay as they were ---------- */
+  var TIPK = 'gesaa-splice-tips';
+  function tipsOn() { if (ST.tips == null) { try { ST.tips = localStorage.getItem(TIPK) === '1'; } catch (e) { ST.tips = false; } } return !!ST.tips; }
+  function setTips(on) { ST.tips = !!on; try { localStorage.setItem(TIPK, on ? '1' : '0'); } catch (e) { /* kept for this visit */ } }
+  var SV = function (d) { return '<svg class="i" viewBox="0 0 20 20" aria-hidden="true">' + d + '</svg>'; };
+  var ICO = { pin: SV('<path d="M10 17.5s5.5-5.1 5.5-9.2A5.5 5.5 0 0 0 4.5 8.3c0 4.1 5.5 9.2 5.5 9.2z"/><circle cx="10" cy="8.3" r="2"/>'), draw: SV('<rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M6 13.5l3-4 2.5 3 1.8-2 1.7 3"/>'),
+    cam: SV('<path d="M3 6.5h3.2L7.7 4.5h4.6l1.5 2H17v9.5H3z"/><circle cx="10" cy="11" r="2.9"/>'), more: SV('<circle cx="4.5" cy="10" r="1.5" class="f"/><circle cx="10" cy="10" r="1.5" class="f"/><circle cx="15.5" cy="10" r="1.5" class="f"/>') };
+  function elPage(at, h) {
+    var m = /^<div class="ptop"><button[^>]*>[^<]*<\/button><h3>([\s\S]*?)<\/h3><\/div>(?:<p class="lead">([\s\S]*?)<\/p>)?/.exec(h); if (!m) return h;
+    var id = at.slice(4), phk = window.UIph ? window.UIph.keyOfAt(at) : '', phn = phk ? window.UIph.list(phk).length : 0;
+    return elHead(at, m[1], m[2] || '', phk, phn) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
+  }
+  function elHead(at, title, sub, phk, phn) {
+    var id = at.slice(4), ex = C.ptSt(id) === 'existing', f = window.UIenc.recField(id), rec = f && f.rec, ro = !!ST.viewOnly, byp = window.UIbyp && window.UIbyp.isByp(id);
+    var b = '';
+    if (rec && C.canHost('showOnMap') && C.appRec(rec)) b += '<button type="button" class="ib" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)" aria-label="Show it on the map">' + ICO.pin + '</button>';
+    if (rec && C.canHost('showOnDrawing') && C.appRec(rec)) b += '<button type="button" class="ib" data-drw="' + esc(rec) + '" title="Show it on the Drawing (the page closes, your work is kept)" aria-label="Show it on the Drawing">' + ICO.draw + '</button>';
+    if (phk) b += '<button type="button" class="ib cam" data-el="cam" aria-expanded="' + !!(phn || ST.phOpen === at) + '" title="Its photos' + (phn ? ': ' + phn : '') + '" aria-label="Its photos: ' + phn + '">' + ICO.cam + (phn ? '<span class="n">' + phn + '</span>' : '') + '</button>';
+    var del = (window.UIenc.delRow(id).match(/<button[\s\S]*<\/button>/) || [''])[0].replace('class="btn sm bad-o"', 'class="mi danger"');
+    var menu = (ro ? '' : '<button type="button" class="mi" data-ed="det" data-v="' + esc(id) + '">Edit all details…</button>') + (byp && !ro ? '<button type="button" class="mi" data-by="fedit" data-v="' + esc(id) + '">Edit FDUs…</button>' : '') + (f && !ro ? '<button type="button" class="mi" data-ren="ask">Rename ID</button>' : '') +
+      '<button type="button" class="mi" data-el="tips" aria-pressed="' + tipsOn() + '">' + (tipsOn() ? 'Hide tips' : 'Show tips') + '</button>' + (byp && !ro && (((ST.A.byp || {})[id] != null) || (B().ptBy[id] || {}).bypass) ? '<button type="button" class="mi" data-by="off" data-v="' + esc(id) + '">Not a bypass: both cables end here</button>' : '') + del;
+    b += '<span class="ibw"><button type="button" class="ib" id="elMore" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="More" aria-label="More">' + ICO.more + '</button><span class="poptx menu elmenu" hidden data-w="250"><span class="menu2 col">' + menu + '</span></span></span>';
+    return '<div class="ehd"><button type="button" class="bk" data-p="home" title="Back to the splicing" aria-label="Back to the splicing">‹</button><div class="et"><h3><span class="tt">' + title + '</span><span class="rch ' + (ex ? 'ex' : 'nw') + '">' + (ex ? 'Existing' : 'New') + '</span></h3>' + (sub ? '<p class="es">' + sub + '</p>' : '') + '</div><div class="eb">' + b + '</div></div>';
+  }
+  /* the card: a field each ({ l, v, ctl, need, x, ro }); folded to one line (its values, "n to do") once nothing is needed, opened by a tap */
+  function detCard(id, F) {
+    if (!F.length) return ''; var need = F.filter(function (f) { return f.need; }).length, D = ST.detOpen || {}, open = ST.renAsk === id || (D[id] != null ? !!D[id] : need > 0);
+    var sum = F.filter(function (f) { return f.v; }).map(function (f) { return String(f.v); }).join(' · ');
+    var rows = F.map(function (f) { return '<div class="fd' + (f.need ? ' need' : '') + (f.ro ? ' ro' : '') + '"><span class="fl">' + esc(f.l) + (f.need ? ' · <span class="hint">' + esc(f.need) + '</span>' : f.h ? ' <small>' + esc(f.h) + '</small>' : '') + '</span><span class="fc">' + f.ctl + '</span>' + (f.x ? '<div class="fx">' + f.x + '</div>' : '') + '</div>'; }).join('');
+    return '<section class="dcard' + (open ? ' open' : '') + (need ? ' needs' : '') + '" id="detCard"><button type="button" class="dsum" data-el="det" data-v="' + esc(id) + '" aria-expanded="' + open + '" aria-controls="detGrid"><b>Details</b><span class="st">' + esc(sum) + '</span>' + (need ? '<span class="nd">' + need + ' to do</span>' : '') + C.CHEV + '</button><div class="dgrid" id="detGrid"' + (open ? '' : ' hidden') + '>' + rows + '</div></section>';
+  }
+  var pressed = function (html) { var m2 = /aria-pressed="true"[^>]*>([^<]*)</.exec(html || ''); return m2 ? m2[1].trim() : ''; };
+  var bare = function (html) { return String(html || '').replace(/<span class="lbl">[^<]*<\/span>/, ''); };
+  function idFld(id, f) {
+    if (ST.renAsk === id) return { l: f.what, v: f.pre + f.val, ctl: '<span class="idask">' + (f.pre ? '<span class="mono">' + esc(f.pre) + '</span>' : '') + '<input id="renIn" class="mono" value="' + esc(f.val) + '" aria-label="' + esc(f.what) + '"><button type="button" class="btn sm primary" data-ren="ok" data-ok title="OK (Enter)">OK</button><button type="button" class="btn sm ghost" data-ren="no">Cancel</button></span>' };
+    return { l: f.what, v: f.pre + f.val, ctl: '<span class="idv"><b class="mono">' + esc(f.pre + f.val) + '</b>' + (ST.viewOnly ? '' : '<button type="button" class="ib ren" data-ren="ask" title="Rename: writes its record (' + esc(f.field) + ')" aria-label="Rename">✎</button>') + '</span>' };
+  }
+  function fieldsOf(id) {
+    var EN = window.UIenc, F = [], f = EN.recField(id), t = C.ptType(id), byp = window.UIbyp && window.UIbyp.isByp(id), a = A();
+    if (f) F.push(idFld(id, f));
+    var sr = EN.stRow(id); if (sr) F.push({ l: 'Record', v: pressed(sr), ctl: bare(sr) });
+    var ty = EN.typeHtml(id); if (ty) F.push({ l: 'Type', v: pressed(ty), ctl: bare(ty) });
+    if (byp) return F.concat(window.UIbyp.flds(id));
+    if (t === 'closure') {
+      F.push(EN.sizeFld(id));
+      var S = Jn().C(id), mn = S && S.ends.length > 1 && SPL() ? SPL().mainHtml(id, S, true) : null; if (mn) F.push(mn);
+      return F.concat(EN.ctbfFlds(id));
+    }
+    var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], p = B().ptBy[id], ex = C.ptSt(id) === 'existing';
+    if (t === 'dnap') { F = F.concat(EN.dnapFlds(id)); var S2 = Jn().C(id), mn2 = S2 && S2.ends.length > 1 && SPL() ? SPL().mainHtml(id, S2, true) : null; if (mn2) F.push(mn2); return F; }
+    /* an ODF: its size (a new one's to choose), its ports shared, its live ports now (an existing one's: on the grid, or a choice) */
+    if (fx && p) {
+      var cur = (p.ports || +a.size[id] || 0);
+      if (!ex) F.push({ l: 'Size', v: cur ? cur + ' ports' : 'size not given', need: cur ? '' : 'choose its size', h: cur ? '' : '', ctl: '<div class="chips ddrow" data-dd="ODF size" data-ph="Choose its size…">' + AK.ODF_SIZES.map(function (n) { return '<button type="button" class="chip sm" aria-pressed="' + (cur === n) + '" data-fdu="size" data-id="' + esc(id) + '" data-v="' + n + '">' + n + ' ports</button>'; }).join('') + '</div>' });
+      else F.push({ l: 'Size', v: (fx.cap || cur) + ' ports', ro: 1, ctl: '<span class="fro">' + (fx.cap || cur) + ' ports · from its record</span>' });
+      if (fx.split !== undefined && fx.windows && fx.windows.length > 1 && !ex) F.push({ l: 'Ports shared', v: a.split[id] === 'half' ? 'half and half' : a.split[id] === 'need' ? 'only what each uses' : '', ctl: '<div class="chips ddrow" data-dd="Ports shared" data-ph="Between its ' + fx.windows.length + ' cables…"><button type="button" class="chip sm" aria-pressed="' + (a.split[id] === 'half') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="half">Half and half</button><button type="button" class="chip sm" aria-pressed="' + (a.split[id] === 'need') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="need">Only what each connection uses</button></div>' });
+      if (ex || ctx().qs.some(function (q) { return q.key === 'live:' + id; })) {
+        var v = a.live[id], others = ctx().qs.filter(function (q) { return q.key.indexOf('live:') === 0 && q.id !== id && a.live[q.id] != null && a.live[q.id] !== '?'; }), lst = typeof v === 'string' && /^\d/.test(v);
+        var vt = v == null ? 'not answered' : v === '?' ? 'TBC' : v === '' ? 'none' : v === 'TBF' ? 'TBF (Active)' : /^TBF:/.test(v) ? 'TBF (' + v.split(':')[1] + ' spare)' : 'P' + v;
+        F.push({ l: 'Live ports now', v: 'live ' + vt, need: v == null ? 'tap the ports in use now on the grid, or choose' : v === '?' ? 'check on site' : '',
+          ctl: '<div class="chips ddrow" data-dd="Live ports now" data-ph="Tap them on the grid below…"><button type="button" class="chip sm" data-fdu="grid" data-id="' + esc(id) + '" aria-pressed="' + lst + '"' + (lst ? ' data-ddtx="P' + esc(v) + ' (on the grid)"' : '') + '>Tapped on the grid</button>' + others.map(function (q) { return '<button type="button" class="chip sm" data-fdu="same" data-id="' + esc(id) + '" data-v="' + esc(q.id) + '">Same as ' + esc(nm(q.id)) + '</button>'; }).join('') +
+            '<button type="button" class="chip sm" aria-pressed="' + (v === '') + '" data-fdu="none" data-id="' + esc(id) + '">None are live</button><button type="button" class="chip sm" aria-pressed="' + (v === '?') + '" data-fdu="tbc" data-id="' + esc(id) + '">Not sure yet (TBC)</button>' +
+            '<button type="button" class="chip sm" aria-pressed="' + (v === 'TBF') + '" data-fdu="tbf" data-id="' + esc(id) + '">TBF (Active)</button><button type="button" class="chip sm" aria-pressed="' + /^TBF:/.test(v || '') + '" data-fdu="tbfn" data-id="' + esc(id) + '">TBF (spare to use…)</button>' +
+            (/^TBF:/.test(v || '') || ST.tbfAsk === id ? '<span class="nother"><input type="number" id="tbfN" min="1" max="288" value="' + (String(v || '').split(':')[1] || 2) + '" aria-label="Spare ports to be used"><button type="button" class="btn sm" data-fdu="tbfset" data-ok title="OK (Enter)">OK</button></span>' : '') + '</div>',
+          x: '<small class="tipx">' + (v === '?' ? 'Not sure yet: prints TO BE CONFIRMED.' : /^TBF/.test(v || '') ? 'TBF: prints TBF on the sheets; it is information, nothing waits for it.' : 'Tap the ports in use now (Live, on the grid); this work\'s legs take the vacant ports.') + '</small>' });
+      }
+    }
+    return F;
+  }
+  /* its ports' brush: Live, Reserve, Broken or Vacant, then a tap on a port (or a row) marks it */
+  var BR = [['live', 'Live'], ['reserve', 'Reserve'], ['broken', 'Broken'], ['vacant', 'Vacant']];
+  function brushOf(id, live) { var b = (ST.brush || {})[id]; return b && (b !== 'live' || live) ? b : live ? 'live' : 'reserve'; }
+  /* the connections at it: a tap lights its path on the drawing (again: unlit); › opens it */
+  function connList(id, here) {
+    return '<div class="wh">Connections <span class="m">' + here.length + '</span></div><div class="cnl">' + here.map(function (cn) { var l = cn.leg || {}, a1 = cn.start === id, mine = a1 ? l.portsA : l.portsB, theirs = a1 ? l.portsB : l.portsA, far = a1 ? cn.end : cn.start, n = (cn.pieces[a1 ? 0 : cn.pieces.length - 1] || { list: [] }).list.length;
+      var w = (mine && mine.length ? 'P' + fr(mine) : 'F' + fr((cn.pieces[a1 ? 0 : cn.pieces.length - 1] || { list: [] }).list)) + ' → ' + short(far) + (theirs && theirs.length ? ' P' + fr(theirs) : ''), on = ST.focusConn === cn.id;
+      return '<div class="cnr"><button type="button" class="cnb" data-el="lite" data-v="' + esc(cn.id) + '" aria-pressed="' + on + '" style="--lc:' + cn.color + '" title="' + esc(cn.label + ': ' + routeTxt(cn) + (on ? ' (lit: tap to unlight)' : ' (tap: light its path)')) + '"><span class="k">' + cn.no + '</span><span class="a">' + esc(w) + '</span><small>' + esc((cn.via.length ? 'via ' + cn.via.map(short).join(', ') + ' · ' : '') + n + 'F · ' + STN8[cn.st].toLowerCase()) + '</small></button><button type="button" class="ib" data-go="con:' + esc(cn.id) + '" title="Open ' + esc(cn.label) + '" aria-label="Open ' + esc(cn.label) + '">›</button></div>'; }).join('') + '</div>';
+  }
   function fduHtml(id) {
     var c = ctx(), f = (c.plan.fdus || []).filter(function (x) { return x.id === id; })[0], p = B().ptBy[id], ex = C.ptSt(id) === 'existing', a = A();
     var dnN = C.ptType(id) === 'dnap' ? window.UIenc.pigN(id) : -1;
-    var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + window.UIenc.typeHtml(id) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '');
-    /* (demo 3) a dummy NAP: its face (the pair port, the 2 extra ports) and its splices, of 24 */
-    if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id);
-      /* (demo 4) it splices like a closure: two cable ends side by side, the splices here */
-      h += '<div class="sec">Its splicing' + C.info('A dummy NAP splices like a closure: tap two ports on its face above, then a fiber on each side (or drag from one to the other). Its splices count toward its 24.', 'About its splicing') + '</div>' + SPL().body(id); }
-    /* (demo 4, the owner on ODF ports: "always be in order if possible might be a good default") said when the rows follow the fibers instead
-       (demo 5, item 19: behind an (i) beside its ports) */
+    var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '');
+    /* (demo 3) a dummy NAP: its face (the pair port, the 2 extra ports) and its splicing, as a closure's (its size and pigtails: its details) */
+    if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id) + SPL().body(id); }
+    /* (demo 4) said when its rows follow the fibers instead of the port order (an "!" beside its ports) */
     var fol = (C.out('det').follow || []).filter(function (x) { return x.at.indexOf(id) >= 0; });
     var note = fol.length ? 'On the detailed drawing its rows follow the fibers of ' + esc(fol.map(function (x) { return x.name; }).join(', ')) + ', not the port order: in port order they would cross at ' + esc(fol.map(function (x) { return x.other.map(nm).join(', '); }).join(', ')) + '.' : '';
     var noteI = note ? C.info(note, 'Its rows follow the fibers: why', { id: 'rowsNote', cls: 'warn', txt: '!' }) : '';
-    if (!ex && p && dnN < 0) { var cur = (p.ports || +a.size[id] || 0); h += C.fold('f.size', 'ODF size', (cur ? cur + ' ports' : 'not given'), '<div class="chips ddrow" data-dd="ODF size" data-ph="Choose its size…">' + AK.ODF_SIZES.map(function (n) { return '<button type="button" class="chip" aria-pressed="' + (cur === n) + '" data-fdu="size" data-id="' + esc(id) + '" data-v="' + n + '">' + n + '</button>'; }).join('') + '</div><p class="lead">' + (p.odf && C.appRec(p.odf) ? 'The size goes on its ODF record (the plan and the BOQ follow).' : 'No ODF record of the project beside it: the size you pick is kept with the splicing.') + '</p>', !cur); }
-    if (f && f.split !== undefined && f.windows && f.windows.length > 1 && !ex) h += C.fold('f.split', 'Ports shared', (a.split[id] === 'half' ? 'half and half' : a.split[id] === 'need' ? 'only what each uses' : 'between its ' + f.windows.length + ' cables'), '<div class="chips ddrow" data-dd="Ports shared" data-ph="Choose…"><button type="button" class="chip" aria-pressed="' + (a.split[id] === 'half') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="half">Half and half</button><button type="button" class="chip" aria-pressed="' + (a.split[id] === 'need') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="need">Only what each connection uses</button></div>', !a.split[id]);
-    var mv = null, here = Jn().conns.filter(function (cn) { return cn.start === id || cn.end === id; });
-    if (f) h += C.fold('f.conns', 'Connections at it', here.length ? here.length + ' · ' + here.map(function (cn) { return 'conn ' + cn.no; }).join(', ') : 'none', (here.length ? here.map(function (cn) { var l = cn.leg || {}, a1 = cn.start === id, ports = a1 ? l.portsA : l.portsB, p = a1 ? cn.pieces[0] : cn.pieces[cn.pieces.length - 1], at = a1 ? (cn.pieces[1] || {}).from : p.from;
-      var jat = cn.joins.filter(function (j) { return j.at === at; }).length ? at : (cn.joins[a1 ? 0 : cn.joins.length - 1] || {}).at;
-      return '<div class="item" style="cursor:default;--lc:' + cn.color + '"><span class="legdot"></span><span class="tx"><b class="mono">P' + esc(fr(ports || [])) + ' ← F' + esc(fr(p.list)) + '</b><small>' + esc(cn.label + ' → ' + nm(a1 ? cn.end : cn.start) + ' · ' + C.shortCab(p.k)) + '</small></span>' + (jat ? '<button type="button" class="btn sm" data-go="enc:' + esc(jat) + '" title="Its ports follow its fibers: change the splice there">At ' + esc(nm(jat)) + ' ›</button>' : '') + '</div>'; }).join('') : '<div class="msg info">No connection ends here.</div>') + '<p class="lead"><small>Its ports follow the splices.</small></p>', false);
+    var here = Jn().conns.filter(function (cn) { return cn.start === id || cn.end === id; });
     var asksLive = f && (ex || c.qs.some(function (q) { return q.key === 'live:' + id; }));
     /* (demo 7, item 48) a dummy NAP's ports here are its ODF ports (pigtails) only; none: no ports */
     var pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null, fcap = !f ? 0 : dnN < 0 || pgv != null || dnN > 0 ? window.UIenc.portsN(f) : 0; /* (Beta 7.33: its pigtails, as drawn) */
     if (f && fcap) {
-      var v = asksLive ? liveOf(id) : '', on = v === '?' || !v ? [] : SP.parseRanges(v), legP = {}, fpt = 12;
-      f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) l.ports.forEach(function (pp) { legP[pp] = L; }); });
-      if (asksLive) {
-        h += '<div class="sec">Live ports now' + C.info('Tap a port in use now (grey); a buffer\'s colour (1-12…) takes all of its ports. This work\'s legs take the vacant ports.', 'About the live ports') + noteI + '</div>';
-        var others = c.qs.filter(function (q) { return q.key.indexOf('live:') === 0 && q.id !== id && a.live[q.id] != null && a.live[q.id] !== '?'; });
-        h += '<div class="chips ddrow" data-dd="Live ports" data-ph="Same as… / none / not sure / TBF">' + others.map(function (q) { return '<button type="button" class="chip sm" data-fdu="same" data-id="' + esc(id) + '" data-v="' + esc(q.id) + '">Same as ' + esc(nm(q.id)) + '</button>'; }).join('') + '<button type="button" class="chip sm" aria-pressed="' + (a.live[id] === '') + '" data-fdu="none" data-id="' + esc(id) + '">None are live</button><button type="button" class="chip sm" aria-pressed="' + (a.live[id] === '?') + '" data-fdu="tbc" data-id="' + esc(id) + '">Not sure yet</button>' +
-          /* (demo 4, the owner: "allow user to add TBF (Active) or TBF (# of Spare to be use and splice to the new fiber)") */
-          '<button type="button" class="chip sm" aria-pressed="' + (a.live[id] === 'TBF') + '" data-fdu="tbf" data-id="' + esc(id) + '">TBF (Active)</button>' +
-          '<button type="button" class="chip sm" aria-pressed="' + /^TBF:/.test(a.live[id] || '') + '" data-fdu="tbfn" data-id="' + esc(id) + '">TBF (spare to use…)</button>' +
-          (/^TBF:/.test(a.live[id] || '') || ST.tbfAsk === id ? '<span class="nother"><input type="number" id="tbfN" min="1" max="288" value="' + (String(a.live[id] || '').split(':')[1] || 2) + '" aria-label="Spare ports to be used"><button type="button" class="btn sm" data-fdu="tbfset" data-ok title="OK (Enter)" data-id="' + esc(id) + '">OK</button></span>' : '') + '</div>';
-        h += '<div class="msg info">' + (mv ? 'Tap the first port for <b>' + esc(C.cap1((ST.legBy[mv] || {}).label)) + '</b>: its ' + ((ST.legBy[mv] || {}).n || '') + ' ports follow in order.' : a.live[id] == null ? 'Not answered yet: tap the ports in use now (grey), then Done.' : a.live[id] === '?' ? 'Not sure yet: prints TO BE CONFIRMED.' : /^TBF/.test(a.live[id]) ? 'TBF: prints TBF on the sheets' + (/:/.test(a.live[id]) ? ' (' + a.live[id].split(':')[1] + ' spare ports to be used, spliced to the new fiber)' : ' (its active ports)') + '; it is information, nothing waits for it.' : v ? 'Live now: <b class="mono">P' + esc(v) + '</b>. This work\'s legs take the vacant ports.' : 'None live.') + '</div>';
-      } else h += '<div class="sec">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <small>' + fcap + '</small>' + noteI + '</div>' + (mv ? '<div class="msg info">Tap the first port for <b>' + esc(C.cap1((ST.legBy[mv] || {}).label)) + '</b>: its ports follow in order.</div>' : '');
+      var v = asksLive ? liveOf(id) : '', on = v === '?' || !v || !/^\d/.test(v) ? [] : SP.parseRanges(v), legP = {}, fpt = 12, T = window.UIterm, ps = T ? T.pstOf(id) : {}, br = brushOf(id, asksLive), cw = [];
+      f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) { l.ports.forEach(function (pp) { legP[pp] = L; }); if (cw.indexOf(L) < 0) cw.push(L); } });
+      /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); this work's
+         legs in their connection's colour */
+      h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span>' + noteI + '</div>';
+      h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') +
+        cw.map(function (L) { return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + '</span>'; }).join('') + '</div>';
       var dest = {}; (ctx().plan.portDest || (ctx().plan.portDest = SP.portDest ? SP.portDest(ctx().plan) : [])).forEach(function (d) { dest[d.at] = d; });
+      var cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 };
       h += '<div class="ports">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
-        h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + '"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
-        /* (demo 6, item 27) where each port goes, as its title only (the chips stay as they are): P5 → HILLTOP EXCH. P3 */
-        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], tt = (dq ? 'P' + q + ' ' + dq.txt : '') + (L ? (dq ? ' · ' : '') + C.cap1(L.label) : ''); h += '<span class="pc' + (on.indexOf(q) >= 0 ? ' live' : '') + (L ? ' leg' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + (tt ? ' title="' + esc(tt) + '"' : '') + '>' + q + '</span>'; }
+        h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
+        /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3 */
+        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant'; cnt[st]++;
+          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (dq ? ' · ' + dq.txt : '');
+          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
         h += '</div></div>'; }
-      h += '</div><div style="display:flex;gap:12px;font-size:12px;color:var(--muted);flex-wrap:wrap"><span><span class="pc live" style="display:inline-block;width:20px;min-height:14px"></span> live now</span><span><span class="pc leg" style="display:inline-block;width:20px;min-height:14px;--lc:#d71920"></span> this work\'s legs</span></div>';
-      if (asksLive) h += '<div class="btnrow"><button type="button" class="btn primary wide" data-fdu="done" data-id="' + esc(id) + '">Done</button></div>';
+      h += '</div><p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
     }
     /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
     if (f && window.UIterm) h += window.UIterm.html(id);
+    if (f && here.length) h += connList(id, here);
     return h;
+  }
+  /* (stage 33, item 101) the element page's own taps: its tips, its details card, its photos, the brush, a connection lit, a port's row */
+  function elAct(a, v) {
+    var at = String(ST.panel.at || ''), id = at.slice(4), sc = $('pbody').scrollTop, keep = function () { renderPanel(); $('pbody').scrollTop = sc; };
+    if (a === 'tips') { setTips(!tipsOn()); keep(); window.UI.toast(tipsOn() ? 'Tips shown: the (i)s and the sentences on how each part works' : 'Tips hidden: ⋯ › Show tips brings them back'); return; }
+    if (a === 'det') { ST.detOpen = Object.assign({}, ST.detOpen); var cd = document.getElementById('detCard'); ST.detOpen[id] = !(cd && cd.classList.contains('open')); keep(); var b = document.querySelector('#pbody .dsum'); if (b) try { b.focus({ preventScroll: true }); } catch (x) { /* none */ } return; }
+    if (a === 'cam') { ST.phOpen = ST.phOpen === at ? null : at; keep(); return; }
+    if (a === 'brush') { ST.brush = Object.assign({}, ST.brush); ST.brush[id] = v; keep(); return; }
+    if (a === 'lite') { ST.focusConn = ST.focusConn === v ? null : v; keep(); var cn = ST.connBy[v]; window.UI.toast(ST.focusConn && cn ? cn.label + ': its path lit on the drawing (tap it again to unlight)' : 'Unlit'); return; }
   }
   function fduAct(a, id, v) {
     var AA = A(), p = B().ptBy[id];
@@ -348,15 +431,28 @@
     if (a === 'done') { if (AA.live[id] == null) C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = liveOf(id) === '?' ? '' : liveOf(id); }); openPanel('home'); return; }
     if (a === 'mv') { ST.portMove = ST.portMove && ST.portMove.id === id && ST.portMove.leg === v ? null : { id: id, leg: v }; renderPanel(); return; }
     if (a === 'port' && ST.portMove && ST.portMove.id === id) { movePorts(id, ST.portMove.leg, +v); return; }
-    var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0];
-    if (!(C.ptSt(id) === 'existing' || ctx().qs.some(function (q) { return q.key === 'live:' + id; }))) { if (a === 'port') toastP('Its ports follow its fibers: change the splice at the closure (At … › beside the connection)'); return; }
+    var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], asks = C.ptSt(id) === 'existing' || ctx().qs.some(function (q) { return q.key === 'live:' + id; });
+    /* (stage 33, item 101) the live ports: the grid's taps (the first one answers it) */
+    if (a === 'grid') { var g0 = AA.live[id]; if (typeof g0 === 'string' && /^\d/.test(g0)) return; C.change('live ports', function () { AA.live = Object.assign({}, AA.live); var d = AA.draft && AA.draft.live ? AA.draft.live[id] : null; AA.live[id] = typeof d === 'string' && /^\d/.test(d) ? d : ''; }, { say: nm(id) + ': tap its ports in use now (Live, on the grid)' }); return; }
+    /* (stage 33, item 101) a port (or a row) tapped with the brush: reserve, broken or vacant (Undo) */
+    var br = (a === 'port' || a === 'row') ? brushOf(id, asks) : 'live';
+    if (br !== 'live') { var T = window.UIterm, ps = T ? T.pstOf(id) : {}, Lp = SP.parseRanges(v), want = br === 'vacant' ? '' : br, L0 = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
+      var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg = Lp.filter(function (q) { return (ps[q] || '') !== want || lv.indexOf(q) >= 0; });
+      if (!chg.length) { if (a === 'port') toastP('P' + v + ' is ' + (want || 'vacant') + ' already'); return; }
+      var work = chg.filter(function (q) { return L0[q]; });
+      T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + (want || 'vacant') + (work.length ? ' (this work\'s legs move to other ports)' : ''),
+        function (A2) { if (lv.length && chg.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return chg.indexOf(q) < 0; })); } });
+      return; }
+    if (!asks) { if (a === 'port') toastP('Its ports follow its fibers: change the splice at the closure (At … › beside the connection)'); return; }
     if (a === 'port' || a === 'row') {
       var cur = liveOf(id) === '?' ? [] : SP.parseRanges(liveOf(id)), ps = SP.parseRanges(v), all = ps.every(function (q) { return cur.indexOf(q) >= 0; });
       var next = all ? cur.filter(function (q) { return ps.indexOf(q) < 0; }) : cur.concat(ps.filter(function (q) { return cur.indexOf(q) < 0; }));
       /* a conflict, at once: a port this work uses marked live (its leg moves to vacant ports: said) */
       var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], hit = null; if (!all && f) f.legs.forEach(function (l) { ps.forEach(function (q) { if (l.ports.indexOf(q) >= 0) hit = { q: q, L: ST.legBy[l.leg] }; }); });
       if (hit) { ST.flash = 'p' + id + ':' + hit.q; setTimeout(function () { ST.flash = null; }, 1600); }
-      C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = fr(next); }, hit ? { say: 'P' + hit.q + ' was ' + C.cap1(hit.L.label) + '\'s port: live now, so ' + C.cap1(hit.L.label) + ' takes other ports' } : { quiet: false });
+      var T2 = window.UIterm, ps2 = T2 ? T2.pstOf(id) : {}, off2 = all ? [] : ps.filter(function (q) { return ps2[q]; });
+      C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = fr(next);
+        if (off2.length) { AA.term = Object.assign({}, AA.term); var t2 = Object.assign({}, AA.term[id]); t2.pst = Object.assign({}, t2.pst); off2.forEach(function (q) { delete t2.pst[q]; }); if (!Object.keys(t2.pst).length) delete t2.pst; AA.term[id] = t2; } }, hit ? { say: 'P' + hit.q + ' was ' + C.cap1(hit.L.label) + '\'s port: live now, so ' + C.cap1(hit.L.label) + ' takes other ports' } : { quiet: false });
     }
   }
 
@@ -451,7 +547,7 @@
   }
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
-  window.UIpanel = { follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
+  window.UIpanel = { elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
 })();

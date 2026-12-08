@@ -76,9 +76,36 @@
     var body = '<div class="msg ' + (n === DNAP_MAX ? 'warn' : 'info') + '"><b>' + n + ' of ' + DNAP_MAX + ' splices</b>' + (n === DNAP_MAX ? ': at its limit (fibers passing through uncut are not counted).' : ' (a dummy NAP takes 24; fibers passing through uncut are not counted; straight splices are).') +
       '<br><small>The main: ' + (P2.main.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(' in · out ') || 'none') + '. Extra ports: ' + (P2.extra.length ? P2.extra.map(function (pc) { return esc(((C.cabOf(pc.key) || {}).name || 'TBF') + ' ' + pc.size + 'C'); }).join(', ') : '2 free') + '.</small></div>';
     if (over) h += '<div class="msg bad"><b>' + n + ' of ' + DNAP_MAX + ' splices: over its limit.</b> Use fewer fibers, or a hybrid closure here.</div>';
-    h += C.fold('d.size', 'Size', 'dummy NAP · ' + n + ' of ' + DNAP_MAX + ' splices', body, false);
-    h += pigHtml(id);
+    /* (stage 33, item 101) its size and its ODF ports: in its details card (dnapFlds) */
     return h;
+  }
+  /* (stage 33, item 101) an element's details card: its fields, each { l: its label, v: its value in the card's one line, ctl: its control,
+     need: what it still needs (orange), x: more under it } */
+  function dnapFlds(id) {
+    var n = count(id), g = pigOf(id), tu = dnapCount(id), pg = pigN(id), j = (Jn().C(id) || { joins: [] }).joins.length, bad = g != null && tu > g;
+    var chips = [['auto', 'As used (' + tu + ')']].concat([0, 2, 4, 6, 8, 12, 16, 24].map(function (v) { return [String(v), v ? String(v) : '0 · none']; }));
+    var pd = Math.max(pg, portsN((K().ctx.plan.fdus || []).filter(function (x) { return x.id === id; })[0])); /* (as its drawings label it) */
+    return [{ l: 'ODF ports (pigtails)', v: pg + ' pigtails' + (g == null ? ' (as used)' : ''), need: bad ? tu + ' fibers end on its ports: more than ' + g : '',
+      x: '<small class="tipx">' + (pg ? 'On the drawings: CAPACITY: ' + pd + ' · ODF PORTS: ' + (pd > 1 ? 'P1-P' + pd : 'P1') + ' · SPLICES: ' + (pg + j) + '.' : 'No ODF ports: it splices, as a hybrid closure (its title on the drawings: DUMMY NAP).') + ' Its first ports are ODF ports (pigtails, each spliced to a fiber), the rest of its 24 for splicing.</small>',
+      ctl: '<div class="chips ddrow" data-dd="ODF ports (pigtails)">' + chips.map(function (c) { var on = c[0] === 'auto' ? g == null : g === +c[0]; return '<button type="button" class="chip sm" data-xf="pig" data-v="' + c[0] + '" aria-pressed="' + on + '"' + (c[0] !== 'auto' && +c[0] < tu ? ' title="Fewer than the ' + tu + ' fibers ending here"' : '') + '>' + esc(c[1]) + '</button>'; }).join('') +
+        '<span class="nother"><input type="number" id="pigN" min="0" max="' + DNAP_MAX + '" value="' + pg + '" aria-label="ODF ports (pigtails)"><button type="button" class="btn sm" data-xf="pign" data-ok title="OK (Enter)">OK</button></span></div>' },
+      { l: 'Splices', v: (pg + j) + ' of ' + DNAP_MAX, ro: 1, need: n > DNAP_MAX ? 'over its limit' : '', ctl: '<span class="fro">' + pg + ' pigtail' + (pg === 1 ? '' : 's') + ' + ' + j + ' splice' + (j === 1 ? '' : 's') + ' = ' + (pg + j) + ' of ' + DNAP_MAX + '</span>' }];
+  }
+  function sizeFld(id) {
+    var m = sizeOf(id), n = count(id), over = m && n > m;
+    return { l: 'Size', v: (m ? m + 'C' : 'size not given') + ' · ' + n + ' of ' + (m || '?'), need: over ? 'too small for its ' + n + ' splices' : !m ? 'choose its size' : '',
+      ctl: '<div class="chips ddrow" id="encSize" data-dd="Size" data-ph="Choose its size…">' + SIZES.map(function (s) { return '<button type="button" class="chip sm" data-cx="esize" data-v="' + s + '" aria-pressed="' + (m === s) + '"' + (s < n ? ' title="Too small for its ' + n + ' splices"' : '') + '>' + s + 'C</button>'; }).join('') + '</div><small id="encCount" class="fsub' + (over ? ' over' : '') + '">' + n + ' of ' + (m || '?') + ' splices</small>' };
+  }
+  /* (per cable end: its fibers here known, or TBF) */
+  function ctbfFlds(id) {
+    var S = Jn().C(id); if (!S || S.ends.length < 2 || (B().ptBy[id] || {}).bypass) return [];
+    var T = ST.A.ctbf || {};
+    return S.ends.map(function (k) {
+      var t = T[id + '|' + k], c = C.cabOf(k) || {}, pc = (B().pieces || []).filter(function (q) { return q.key === k; })[0], far = '→ ' + (pc ? nm(pc.from === id ? pc.to : pc.from) : window.UIspl.endName(k, id, true));
+      return { l: 'Fibers of ' + (c.name || 'the cable ' + far), v: t ? (c.name || 'a cable') + ': TBF' : '', h: c.name ? far : '',
+        ctl: '<span class="chips ddrow" data-dd="Its fibers here">' + '<button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="off" aria-pressed="' + !t + '" data-ddtx="Known">Known (the app\'s choice)</button><button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="active" aria-pressed="' + !!(t && t.kind === 'active') + '">TBF (Active)</button><button type="button" class="chip sm" data-ct="set" data-k="' + esc(k) + '" data-v="spare" aria-pressed="' + !!(t && t.kind === 'spare') + '"' + (t && t.kind === 'spare' ? ' data-ddtx="TBF (' + (t.n || '?') + ' spare)"' : '') + '>TBF (spare to use…)</button></span>' +
+          ((t && t.kind === 'spare') || ST.ctAsk === id + '|' + k ? '<span class="nother"><input type="number" id="ctN" min="1" max="288" value="' + ((t && t.n) || 2) + '" aria-label="Spare fibers to be used"><button type="button" class="btn sm" data-ct="n" data-k="' + esc(k) + '" data-ok title="OK (Enter)">OK</button></span>' : '') };
+    });
   }
   /* (demo 7, item 48) "ODF ports (pigtails): n of 24": n ports are ODF ports, the rest for splicing; its label on the drawings (Beta 7.33):
      CAPACITY: n · ODF PORTS: P1-Pn · SPLICES: its count (pigtails and joins) */
@@ -927,7 +954,7 @@
     return { key: a.join(':'), parts: Object.keys(set), ends: endsOf(Ts), color: LIVE_BLUE, conns: [], say: say, trace: Ts.length === 1 ? { k: Ts[0].k, f: Ts[0].f } : null };
   }
 
-  window.UIenc = { repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
+  window.UIenc = { dnapFlds: dnapFlds, sizeFld: sizeFld, ctbfFlds: ctbfFlds, repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
     pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

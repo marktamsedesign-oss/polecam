@@ -256,7 +256,7 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
   assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
   // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
-  await fr.click('#pbody [data-ed="det"]'); await wait(page, 250);
+  await fr.click('#elMore'); await fr.click('.elmenu [data-ed="det"]'); await wait(page, 250); /* (stage 33, item 101: ⋯ › Edit all details) */
   const form = await S(fr, () => { const o = document.getElementById('ovl'); return { title: o.querySelector('h2').textContent, id: document.getElementById('dfId').value, pole: document.getElementById('dfPole').value, size: document.getElementById('dfSize').value, st: document.getElementById('dfSt').value, w: !!document.getElementById('dfW') }; });
   assert.deepEqual(form, { title: 'The closure · CL-0720', id: 'CL-0720', pole: 'TP-0720', size: '72', st: 'New', w: true });
   const n0 = await S(fr, () => window.AskPage.state.undo.length);
@@ -309,7 +309,7 @@ test('the bypass (item 60): placed, its form asks both FDUs (FDU ID required); d
   await fr.click('#pbody [data-by="lport"][data-k="cb1a"][data-v="14"]'); await wait(page, 300);
   assert.deepEqual(await S(fr, () => window.AskPage.state.A.blive), { cb1a: '1-13' }, 'P14 has a cord');
   // Edit FDUs from its page, Undo
-  await fr.click('#pbody [data-by="fedit"]'); await wait(page, 250);
+  await fr.click('#elMore'); await fr.click('.elmenu [data-by="fedit"]'); await wait(page, 250); /* (⋯ › Edit FDUs) */
   assert.equal(await S(fr, () => document.getElementById('bfLb0').value), 'RACK 1');
   await fr.fill('#bfLb0', ''); await fr.click('[data-bf="save"]'); await wait(page, 400);
   assert.equal(await S(fr, () => window.AskPage.state.A.canvas.recs.find((r) => r.id === 'cb1a').fduLabel), undefined);
@@ -598,6 +598,8 @@ test('photos (item 68): on an element and a cable, added from the files (Camera 
   const phOf = (k) => S(fr, (key) => (window.AskPage.state.A.photos || {})[key] || [], k);
   // the closure's page: its Photos row (none yet), Camera asks the camera, Files adds two (one Undo step)
   await S(fr, () => window.UIpanel.openPanel('enc:d7tp20')); await wait(page, 300);
+  assert.equal(await S(fr, () => document.querySelector('.phrow')), null, 'no photos: no row (stage 33, item 101)');
+  await fr.click('#pbody [data-el="cam"]'); await wait(page, 200); /* (its camera in the page's heading opens the row) */
   assert.match(await S(fr, () => document.querySelector('.phrow').textContent), /Photos\s*None yet/);
   const cam = await pick('.phrow [data-pho="cam"]', []); assert.equal(cam.isMultiple(), false); assert.equal(await S(fr, () => document.getElementById('phCam').getAttribute('capture')), 'environment');
   const u0 = await S(fr, () => window.AskPage.state.undo.length);
@@ -768,7 +770,7 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await ctx.close();
 });
 
-test('terminations at an ODF (items 74, 84): the cables\' fibers on its pigtails as the app sets them (live ports terminated), Same numbers applied, a fiber moved to another pigtail, reserve and broken ports, a fiber taken off (unterminated), on the detailed drawing and the FTP; two cables a row each (the first cut to F1-36, the second put on the next free ports, a clash said, Apply); back to the app\'s; Undo', async () => {
+test('terminations at an ODF (items 74, 84, 101): the cables\' fibers on its pigtails as the app sets them (live ports terminated), Same numbers applied at once, a fiber moved to another pigtail, reserve and broken ports, a fiber taken off (unterminated), on the detailed drawing and the FTP; two cables a row each (the first cut to F1-36 by Custom, the second put on the next free ports, a clash said and not applied); back to the app\'s; Undo', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-20' }); }); }); await wait(page, 300);
@@ -778,14 +780,17 @@ test('terminations at an ODF (items 74, 84): the cables\' fibers on its pigtails
   const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
   const r0 = await rows();
   assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
-  assert.match(await S(fr, () => document.querySelector('#pbody .tmset').parentElement.textContent), /As the app sets them.*72 pigtails · 72 terminated/);
+  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 on ports', 'its heading says how many');
+  assert.ok(await S(fr, () => document.getElementById('tmSay').hidden), 'nothing to say yet');
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#tmSet .tmrow[data-i="0"] [data-tm]')].map((b) => b.getAttribute('data-tm') + ':' + b.getAttribute('aria-pressed'))), ['same:true', 'nextp:false', 'cust:false', 'off:false'], 'Same numbers, Next free ports, Custom, Not on the ports');
   const u0 = await S(fr, () => window.AskPage.state.undo.length);
   const say = () => S(fr, () => document.getElementById('tmSay').textContent);
-  assert.ok(await tm('same', 0)); await wait(page, 200);
-  assert.equal(await say(), 'Will put 72E-0701 F1-72 on P1-72.');
-  assert.ok(await tm('apply')); await wait(page, 300);
+  /* (stage 33, item 101) Same numbers: applied at once, no Apply */
+  assert.ok(await tm('same', 0)); await wait(page, 300);
   assert.deepEqual(await S(fr, () => { const t = window.AskPage.state.A.term.d7site01; return [t.mode, t.map.length]; }), ['set', 72]);
-  assert.equal(await say(), 'As it is now.'); assert.ok(await S(fr, () => !!document.querySelector('#tmSet [data-tm="undo"]')), 'Undo at hand');
+  assert.match(await S(fr, () => window.AskPage.state.undo.slice(-1)[0].what), /^ports at PINEWOOD EXCHANGE/);
+  assert.equal(await S(fr, () => document.getElementById('tmApply')), null, 'no Apply');
+  assert.ok(await S(fr, () => !!document.querySelector('#tmSet [data-tm="undo"]')), 'Undo at hand');
   /* F5 moved to P30 */
   await tm('fib', 5); await wait(page, 150); await tm('pg', 3); await wait(page, 150); await tm('pig', 30); await wait(page, 300);
   assert.ok((await T()).map.some((e) => e.k === K && e.f === 5 && e.p === 30), 'F5 on P30');
@@ -809,23 +814,117 @@ test('terminations at an ODF (items 74, 84): the cables\' fibers on its pigtails
   /* (item 84) a second cable placed: a row each; the first cut to F1-36, the second put on (the next free ports), a clash said, Apply */
   await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('cable added', () => { const c1 = Object.assign({}, ST.A.canvas); c1.runs = (c1.runs || []).concat([{ fid: 'cvx74', n: 74, size: 12, ex: false, path: ['d7site01', 'd7tp12'], len: 0 }]); ST.A.canvas = c1; }); }); await wait(page, 400);
   assert.equal(await S(fr, () => document.querySelectorAll('#tmSet .tmrow').length), 2, 'a row each');
-  assert.ok(await S(fr, () => !!document.querySelector('#tmSet .tmrow[data-i="1"].off [data-tm="on"]')), 'the new cable: not on the ports yet');
-  await fr.fill('#tmSet .tmrow[data-i="0"] input[data-r="f1"]', '36'); await wait(page, 200);
+  assert.ok(await S(fr, () => !!document.querySelector('#tmSet .tmrow[data-i="1"].off [data-tm="off"][aria-pressed="true"]')), 'the new cable: not on the ports yet');
+  const fill = async (i, r, v) => { await fr.fill(`#tmSet .tmrow[data-i="${i}"] input[data-r="${r}"]`, v); await wait(page, 200); };
+  const commit = async (i, r) => { await S(fr, ([i2, r2]) => document.querySelector(`#tmSet .tmrow[data-i="${i2}"] input[data-r="${r2}"]`).dispatchEvent(new Event('change', { bubbles: true })), [i, r]); await wait(page, 300); };
+  assert.ok(await tm('cust', 0)); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('#tmSet .tmrow[data-i="0"] input[data-r]').length), 3, 'Custom: its numbers');
+  await fill(0, 'f1', '36');
   assert.match(await S(fr, () => document.querySelector('#tmSet .tmrow[data-i="0"] .p1').textContent), /to P36/, 'the last port follows');
-  assert.ok(await tm('on', 1)); await wait(page, 300);
-  assert.equal(await say(), 'Will put 72E-0701 F1-36 on P1-36 · 12C new F1-12 on P37-48 · P49-72 without a fiber.');
-  assert.ok(await S(fr, () => document.getElementById('tmBox').classList.contains('pv')), 'shown on the drawing (dashed) before Apply');
-  await fr.fill('#tmSet .tmrow[data-i="1"] input[data-r="p0"]', '30'); await wait(page, 200);
-  assert.match(await say(), /^Not yet: P30-36 taken twice \(72E-0701, 12C new\)/); assert.ok(await S(fr, () => document.getElementById('tmApply').disabled), 'Apply waits');
+  assert.ok(await S(fr, () => document.getElementById('tmBox').classList.contains('pv')), 'shown on the drawing (dashed) while typed');
+  await commit(0, 'f1');
+  assert.deepEqual(await S(fr, (k) => window.AskPage.state.A.term.d7site01.map.filter((e) => e.k === k).length, K), 36, 'applied when the number is done');
   assert.ok(await tm('nextp', 1)); await wait(page, 300);
-  assert.match(await say(), /12C new F1-12 on P37-48/);
-  assert.ok(await tm('apply')); await wait(page, 300);
+  assert.deepEqual(await S(fr, (k) => { const o = window.AskPage.state.A.term.d7site01.map.filter((e) => e.k !== k).map((e) => e.p); return [o.length, Math.min(...o), Math.max(...o)]; }, K), [12, 37, 48], 'Next free ports: the 12C on P37-48 at once');
+  assert.ok(await tm('cust', 1)); await wait(page, 200);
+  const m0 = JSON.stringify(await T());
+  await fill(1, 'p0', '30');
+  assert.match(await say(), /^Not yet: P30-36 taken twice \(72E-0701, 12C new\)/); assert.ok(await S(fr, () => document.getElementById('tmSay').classList.contains('bad')), 'said in red');
+  await commit(1, 'p0'); assert.equal(JSON.stringify(await T()), m0, 'a clash is not applied');
+  assert.ok(await tm('nextp', 1)); await wait(page, 300);
   const hv = await T(); const other = hv.map.filter((e) => e.k !== K);
   assert.equal(hv.mode, 'set'); assert.deepEqual([hv.map.filter((e) => e.k === K).length, other.length, other[0].p, other[other.length - 1].p], [36, 12, 37, 48], 'the existing on P1-36, the new 12C on P37-48');
   await tm('auto'); await wait(page, 300);
   assert.ok(!(await T()).map, 'back to the app\'s'); assert.deepEqual((await T()).pst, { 40: 'reserve', 41: 'broken' }, 'the ports\' states kept');
   for (let i = 0; i < 12 && (await S(fr, () => window.AskPage.state.undo.length)) > u0; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 150); }
   assert.equal(await T(), null, 'Undo: as before');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('an element\'s page (stage 33, item 101): its heading stays at the top (its name, New or Existing, the map, the Drawing, its photos, ⋯), a Details card (what is still needed orange, "n to do"; one line once complete, a tap opens it), no sentences or (i)s until ⋯ › Show tips (remembered); a closure keeps its ports and its splice diagram, Auto ▾ › Next free splices; an ODF: the key a brush (reserve, broken and vacant by a tap, one Undo step each), its connections (a tap lights the path on the drawing, again unlights), a fiber of a second cable dragged to a pigtail; a dummy NAP and a bypass the same', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  const vis = (sel) => S(fr, (q) => [...document.querySelectorAll(q)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }).length, sel);
+  const head = () => S(fr, () => { const h = document.querySelector('#pbody .ehd'); return { pos: getComputedStyle(h).position, t: h.querySelector('.tt').textContent, rec: h.querySelector('.rch').textContent, b: [...h.querySelectorAll('.eb button.ib')].map((b) => b.getAttribute('aria-label')) }; });
+  const card = () => S(fr, () => { const c = document.getElementById('detCard'); return { open: c.classList.contains('open'), grid: !document.getElementById('detGrid').hidden, nd: (c.querySelector('.dsum .nd') || {}).textContent || '', need: c.querySelectorAll('.fd.need').length }; });
+  const undoN = () => S(fr, () => window.AskPage.state.undo.length);
+  // a closure: its heading, its card folded (nothing to do), no tips; its ports and its splice diagram as they were
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp20')); await wait(page, 300);
+  assert.deepEqual(await head(), { pos: 'sticky', t: 'Closure CL-0720', rec: 'New', b: ['Show it on the map', 'Show it on the Drawing', 'Its photos: 0', 'More'] });
+  assert.deepEqual(await card(), { open: false, grid: false, nd: '', need: 0 }, 'complete: one line');
+  assert.match(await S(fr, () => document.querySelector('#detCard .dsum .st').textContent), /^CL-0720 · New · Closure · 72C/);
+  await jsClick(fr, '#detCard .dsum'); await wait(page, 200);
+  assert.equal((await card()).grid, true, 'a tap opens it');
+  assert.deepEqual([await vis('#pbody .tipi'), await vis('#pbody .lead'), await vis('#pbody .tipx')], [0, 0, 0], 'no (i)s or sentences');
+  assert.ok(await S(fr, () => !!document.querySelector('#pbody .spl.face svg') && !!document.getElementById('splSvg')), 'its ports and its splice diagram');
+  // ⋯ › Show tips: the (i)s back, remembered on this device; Hide tips
+  await fr.click('#elMore'); await fr.click('.elmenu [data-el="tips"]'); await wait(page, 200);
+  assert.ok((await vis('#pbody .tipi')) > 0, 'the (i)s shown'); assert.equal(await S(fr, () => localStorage.getItem('gesaa-splice-tips')), '1');
+  await fr.click('#elMore'); assert.equal(await S(fr, () => document.querySelector('.elmenu [data-el="tips"]').textContent), 'Hide tips');
+  await fr.click('.elmenu [data-el="tips"]'); await wait(page, 200);
+  assert.equal(await vis('#pbody .tipi'), 0); assert.equal(await S(fr, () => localStorage.getItem('gesaa-splice-tips')), '0');
+  // Auto ▾ › Next free: spliced at once, one Undo step
+  const nSp = () => S(fr, () => +(/(\d+) splices/.exec([...document.querySelectorAll('#pbody .wh')].map((e) => e.textContent).join(' ')) || [0, -1])[1]);
+  const s0 = await nSp(), u0 = await undoN();
+  await fr.click('#pbody .autobtn'); assert.match(await S(fr, () => document.querySelector('.poptx.menu [data-cx="next"]').textContent), /^Next free/);
+  await fr.click('.poptx.menu [data-cx="next"]'); await wait(page, 300);
+  assert.ok((await nSp()) > s0, 'more splices: ' + s0 + ' → ' + (await nSp())); assert.equal(await undoN(), u0 + 1, 'one step');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.equal(await nSp(), s0);
+  // an existing ODF: its live ports not answered (orange, 1 to do, the card open); the brush
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
+  assert.deepEqual(await head(), { pos: 'sticky', t: 'PINEWOOD EXCHANGE', rec: 'Existing', b: ['Show it on the map', 'Show it on the Drawing', 'Its photos: 0', 'More'] });
+  assert.deepEqual(await card(), { open: true, grid: true, nd: '1 to do', need: 1 }, 'what is needed: orange, said');
+  const brushes = () => S(fr, () => [...document.querySelectorAll('#pbody .brush [data-el="brush"]')].map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')));
+  assert.deepEqual(await brushes(), ['Live:true', 'Reserve:false', 'Broken:false', 'Vacant:false']);
+  const port = (q) => jsClick(fr, `#pbody [data-fdu="port"][data-id="d7site01"][data-v="${q}"]`).then(() => wait(page, 250));
+  const brush = (b) => jsClick(fr, `#pbody [data-el="brush"][data-v="${b}"]`).then(() => wait(page, 200));
+  const pst = () => S(fr, () => ((window.AskPage.state.A.term || {}).d7site01 || {}).pst || {});
+  const u1 = await undoN();
+  await brush('reserve'); await port(40); await brush('broken'); await port(41);
+  assert.deepEqual(await pst(), { 40: 'reserve', 41: 'broken' }); assert.equal(await undoN(), u1 + 2, 'a step each');
+  assert.match(await S(fr, () => document.querySelector('#pbody .tally').textContent), /Reserve 1 · Broken 1/);
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pc.res, #pbody .pc.brk')].map((e) => e.getAttribute('data-v'))), ['40', '41'], 'marked on the grid');
+  await brush('vacant'); await port(41); assert.deepEqual(await pst(), { 40: 'reserve' }, 'vacant again');
+  await jsClick(fr, '#pbody [data-fdu="row"][data-id="d7site01"][data-v="61-72"]'); await wait(page, 250);
+  assert.deepEqual(await pst(), { 40: 'reserve' }, 'a row\'s button: its 12 vacant (already)');
+  await brush('broken'); await jsClick(fr, '#pbody [data-fdu="row"][data-id="d7site01"][data-v="61-72"]'); await wait(page, 250);
+  assert.equal(Object.values(await pst()).filter((v) => v === 'broken').length, 12, 'a row\'s button: its 12 broken');
+  // its connections: a tap lights the path on the drawing; again: unlit
+  const cn = await S(fr, () => [...document.querySelectorAll('#pbody .cnl [data-el="lite"]')].map((b) => b.getAttribute('data-v')));
+  assert.equal(cn.length, 1);
+  await S(fr, () => { window.AskPage.state.focusConn = null; window.UIpanel.renderPanel(); }); await wait(page, 200); /* (the closure's Next free lit it) */
+  await jsClick(fr, '#pbody .cnl [data-el="lite"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, (k) => [window.AskPage.state.focusConn, !!document.querySelector('#selL [data-conn="' + k + '"]'), document.querySelector('#pbody .cnl [data-el="lite"]').getAttribute('aria-pressed')], cn[0]), [cn[0], true, 'true'], 'lit');
+  await jsClick(fr, '#pbody .cnl [data-el="lite"]'); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => [window.AskPage.state.focusConn, !!document.querySelector('#selL [data-conn]')]), [null, false], 'unlit');
+  // a second cable: one of its fibers dragged to a pigtail (the terminations' diagram, as it was)
+  await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('cable added', () => { const c1 = Object.assign({ recs: [] }, ST.A.canvas); c1.runs = (c1.runs || []).concat([{ fid: 'cvx101', n: 101, size: 12, ex: false, path: ['d7site01', 'd7tp12'], len: 0 }]); ST.A.canvas = c1; }); }); await wait(page, 300);
+  const K2 = await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="tube"]')].map((e) => e.getAttribute('data-k')).filter((k, i, a) => a.indexOf(k) === i)[1]);
+  const svgClick = (sel) => S(fr, (q) => document.querySelector(q).dispatchEvent(new MouseEvent('click', { bubbles: true })), sel);
+  await svgClick(`#tmSvg [data-tm="tube"][data-k="${K2}"][data-v="1"]`); await wait(page, 200);
+  await svgClick('#tmSvg [data-tm="pg"][data-v="1"]'); await wait(page, 200); await svgClick('#tmSvg [data-tm="pg"][data-v="3"]'); await wait(page, 200);
+  const a = fr.locator(`#tmSvg [data-tm="fib"][data-k="${K2}"][data-v="2"]`), b = fr.locator('#tmSvg [data-tm="pig"][data-v="30"]');
+  /* (both in sight, the pigtail just under the page's heading, which stays at the top) */
+  await S(fr, () => { const pb = document.getElementById('pbody'), hb = pb.querySelector('.ehd').getBoundingClientRect().bottom, y = document.querySelector('#tmSvg [data-tm="pig"][data-v="30"]').getBoundingClientRect().top; pb.scrollTop += y - hb - 30; }); await wait(page, 200);
+  const ba = await a.boundingBox(), bb = await b.boundingBox(); assert.ok(ba.y + ba.height < 768, 'both in sight');
+  await page.mouse.move(ba.x + ba.width / 2, ba.y + ba.height / 2); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 6 }); await page.mouse.up(); await wait(page, 300);
+  assert.ok(await S(fr, (k) => window.AskPage.state.A.term.d7site01.map.some((e) => e.k === k && e.f === 2 && e.p === 30), K2), 'dragged: F2 of the 12C on P30');
+  // a dummy NAP: complete (one line); Live not offered (new), Reserve to start with; its two connections
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7pp20')); await wait(page, 300);
+  assert.deepEqual(await head(), { pos: 'sticky', t: 'Small cell SC-PINEWOOD-01', rec: 'New', b: ['Show it on the map', 'Show it on the Drawing', 'Its photos: 0', 'More'] });
+  assert.deepEqual(await card(), { open: false, grid: false, nd: '', need: 0 });
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .brush [data-el="brush"]')].map((b) => b.textContent + ':' + b.getAttribute('aria-pressed') + (b.disabled ? ':off' : ''))), ['Live:false:off', 'Reserve:true', 'Broken:false', 'Vacant:false']);
+  assert.equal(await S(fr, () => document.querySelectorAll('#pbody .cnl [data-el="lite"]').length), 2);
+  assert.ok(await S(fr, () => !!document.querySelector('#pbody .spl.face svg') && !!document.getElementById('tmSvg')), 'its face and its terminations\' diagram');
+  // a bypass: the same heading and card (its FDUs' active ports to check: 2 to do); ⋯ › Edit FDUs
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIenc.placeStart('byp'); window.UIenc.placeTap(null, [300, 120]); }); await wait(page, 400);
+  await S(fr, () => document.querySelector('[data-bf="save"]').click()); await wait(page, 400);
+  await S(fr, () => { const C = window.UIcore, St = window.AskPage.state; C.change('demo cables', () => { const c = Object.assign({}, St.A.canvas); c.runs = (c.runs || []).concat([{ fid: 'cv1', n: 50, size: 24, ex: false, path: ['d7tp12', 'cb1'], len: 300 }, { fid: 'cv2', n: 51, size: 24, ex: false, path: ['cb1', 'd7site02'], len: 300 }]); St.A.canvas = c; }); window.UI.openPanel('enc:cb1'); }); await wait(page, 400);
+  assert.deepEqual(await head(), { pos: 'sticky', t: 'Bypass site BYPASS 1', rec: 'Existing', b: ['Its photos: 0', 'More'] });
+  assert.deepEqual(await card(), { open: true, grid: true, nd: '2 to do', need: 2 });
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('.elmenu .mi')].map((b) => b.textContent)).then((L) => L.slice(0, 3)), ['Edit all details…', 'Edit FDUs…', 'Show tips']);
+  assert.deepEqual([await vis('#pbody .tipi'), await vis('#pbody .lead')], [0, 0]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -202,6 +202,7 @@
     if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
     if (g('data-ex')) { if (g('data-ex') === 'sheets') openSheets(0); else exportAs(g('data-ex')); return; }
     if (g('data-detone')) { var d1 = g('data-detone') === '1', inSh = !!el.closest('[aria-label="The A3 sheets"]'); if (d1 !== !!ST.set.detOne) C.change(d1 ? 'Detailed on one sheet' : 'Detailed readable', function () { ST.set = Object.assign({}, ST.set, { detOne: d1 }); }, { say: d1 ? 'The detailed drawing on one sheet, its words smaller' : 'The detailed drawing readable: its smallest words 1.8 mm on paper' }); if (inSh) openSheets(0); else openExport(); return; }
+    if (g('data-el')) { P().elAct(g('data-el'), g('data-v')); return; } /* (stage 33, item 101) an element's page */
     if (g('data-go')) { P().openPanel(g('data-go')); return; }
     if (g('data-p')) { var p = g('data-p'); if (p === 'next') P().goNext(); else if (p === 'done') { ST.showDone = !ST.showDone; P().renderPanel(); } else if (/^(fold|more):/.test(p) || p === 'miss' || p === 'strkm0') P().toggle(p); else P().openPanel(p); return; }
     if (g('data-cv')) { window.UIenc.cvAct(g('data-cv'), g('data-v')); return; }

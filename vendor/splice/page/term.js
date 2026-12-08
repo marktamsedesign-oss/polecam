@@ -37,6 +37,13 @@
     return (M || curMap(id)).some(function (e) { return e.p === p; }) ? 'vacant' : 'unterm';
   }
   var WORD = { live: 'live', work: 'this work\'s', reserve: 'reserve', broken: 'broken', unterm: 'unterminated', vacant: 'vacant' };
+  function pstOf(id) { return T0(id).pst || {}; }
+  /* ports set reserve, broken or '' (neither: live or vacant), one step (Undo); also(t, A): more in the same step (the live ports) */
+  function setPst(id, ports, st, say, also) {
+    return C.change('port state at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pst = Object.assign({}, t.pst);
+      ports.forEach(function (p) { if (st) t.pst[p] = st; else delete t.pst[p]; });
+      if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say });
+  }
   /* (for the trace, item 73) the port a fiber is terminated on at a site (null: none; undefined: not known), and the fiber on a port */
   function portOf(id, k, f) { var s = site(id); if (!s) return undefined; var M = curMap(id), e = M.filter(function (q) { return q.k === k && q.f === +f; })[0]; return e ? e.p : null; }
   function fiberOf(id, p) { var s = site(id); if (!s) return null; var e = curMap(id).filter(function (q) { return q.p === +p; })[0]; return e ? { k: e.k, f: e.f } : false; }
@@ -118,7 +125,9 @@
     var x1 = G.W - G.col, ORD = ['work', 'live', 'vacant', 'reserve', 'broken', 'unterm'];
     rrows.forEach(function (r) {
       var tc = R ? TIA(r.t) : null, col = tc ? tc.rgb : '#868e96', ttl = R ? C.cap1(tc.name) + (r.t > 12 ? ' ' + r.t : '') + ' ' : '', rng = (R ? 'F' : 'P') + r.f0 + '-' + r.f1;
-      var sum = R ? '' : ORD.filter(function (k2) { return r.cnt[k2]; }).map(function (k2) { return r.cnt[k2] + ' ' + (k2 === 'unterm' ? 'unterm.' : WORD[k2]); }).join(' · ');
+      /* (stage 33) a folded group's ports in words (an open one shows each port's), short words where the long ones would not fit its band */
+      var SW = { work: 'work', live: 'live', vacant: 'vac.', reserve: 'res.', broken: 'brk.', unterm: 'unt.' }, sumOf = function (W2) { return ORD.filter(function (k2) { return r.cnt[k2]; }).map(function (k2) { return r.cnt[k2] + ' ' + W2[k2]; }).join(' · '); };
+      var sum = R || r.open ? '' : sumOf(Object.assign({}, WORD, { unterm: 'unterm.' })); if (sum && (2 + ttl.length + rng.length) * 6.4 + (sum.length + 3) * 5.4 > G.col - 12) sum = sumOf(SW);
       o.push('<g class="tb" data-tm="' + (R ? 'rtube' : 'pg') + '" data-v="' + r.t + '" role="button" aria-expanded="' + r.open + '"><rect x="' + x1 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : HD - 2) + '" rx="6" fill="' + col + '" fill-opacity=".1" stroke="' + col + '" stroke-opacity=".55"/>' +
         '<rect x="' + (G.W - 6) + '" y="' + r.y + '" width="6" height="' + (r.open ? r.y1 - r.y : HD - 2) + '" rx="3" fill="' + col + '" stroke="#555" stroke-width=".4"/><text x="' + (x1 + 8) + '" y="' + (r.y + 14) + '" class="th">' + (r.open ? '▾ ' : '▸ ') + esc(ttl) + (R ? '<tspan class="tm">' + rng + '</tspan>' : rng + (sum ? ' <tspan class="tm">· ' + esc(sum) + '</tspan>' : '')) + '</text></g>');
       if (!r.open) return;
@@ -128,7 +137,7 @@
         var st = stateOf(id, q, M), e2 = M.filter(function (z) { return z.p === q; })[0], ow = e2 ? (Lc.length < 2 || !lp[e2.k] ? (lp[e2.k] ? '' : cabW(e2.k) + ' ') + 'F' + e2.f : leadOf(id, e2.k, x).tag + ':F' + e2.f) : '';
         o.push('<g class="tmd tp ' + st + (x.sel === q ? ' on' : '') + '" data-tm="pig" data-v="' + q + '">' + (pk2 || x.sel === q ? '<circle cx="' + rx + '" cy="' + yq + '" r="9.5" class="tpk"/>' : '') + '<rect x="' + (rx - 6) + '" y="' + (yq - G.row / 2 + 1) + '" width="' + (G.col - 10) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
           '<rect class="pq" x="' + (rx - 5.5) + '" y="' + (yq - 5.5) + '" width="11" height="11" rx="2"/>' + (st === 'broken' ? '<path d="M' + (rx - 3.5) + ' ' + (yq - 3.5) + 'l7 7m0 -7l-7 7" class="px"/>' : '') +
-          '<text x="' + (rx + 10) + '" y="' + (yq + 3.6) + '" class="fn">P' + q + ' <tspan class="tm">' + esc(WORD[st]) + (ow ? ' · ' + esc(ow) : '') + '</tspan></text></g>');
+          '<text x="' + (rx + 10) + '" y="' + (yq + 3.6) + '" class="fn">P' + q + ' <tspan class="tm">' + esc(WORD[st]) + (ow ? ' · ' + esc(ow) : '') + '</tspan></text>' + '</g>');
       }
     });
     return o.join('') + '</svg>';
@@ -169,26 +178,31 @@
     var say = bad.length ? 'Not yet: ' + bad.join(' · ') : same ? 'As it is now.' : (words.length ? 'Will put ' + words.join(' · ') : 'Will take every fiber off the ports') + (empty.length && words.length ? ' · ' + fr(empty, 'P') + ' without a fiber' : '') + '.';
     return { map: map, bad: bad, ok: !bad.length && !same, say: say };
   }
+  /* (stage 33, item 101, Q5: "this button is ok but do not remove photo4") each cable's row: its fibers on the ports in one line and how,
+     Same numbers, Next free ports, Custom or not on the ports, done at once (no Apply; Undo puts it back); Custom: its numbers typed (kept once
+     the box is left) or fiber by fiber on the drawing below, which stays */
+  var MDS = [['same', 'Same numbers', 'Each fiber on the port of its own number: F1 on P1, F2 on P2 …'], ['nextp', 'Next free ports', 'On the first ports no other cable takes'], ['cust', 'Custom', 'As you set them: the numbers here, or fiber by fiber on the drawing below'], ['off', 'Not on the ports', 'None of its fibers on the ports']];
+  function mdOf(x, r, i) { return r.off ? 'off' : (x.cm || {})[i] || r.mixed ? 'cust' : r.p0 === r.f0 ? 'same' : 'nextp'; }
   function setHtml(id, x, mode) {
-    var rows = rowsOf(id, x), P = plan(id, rows), multi = rows.length > 1, last = ST.undo && ST.undo[ST.undo.length - 1], mine = last && last.what === 'ports at ' + nm(id);
+    var rows = rowsOf(id, x), P = plan(id, rows), multi = rows.length > 1, last = ST.undo && ST.undo[ST.undo.length - 1], mine = last && /^(ports|termination|join) at /.test(last.what || '') && (last.what || '').slice(-nm(id).length) === nm(id);
     var inp = function (r, w, v, mx, lab) { return '<input type="number" inputmode="numeric" min="1" max="' + mx + '" step="1" data-r="' + w + '" value="' + v + '" aria-label="' + esc(lab) + '">'; };
-    var h = '<div class="tmset" id="tmSet"><div class="tmsh">Put ' + (multi ? 'each cable' : 'the cable') + ' on the ports</div>';
-    rows.forEach(function (r, i) { var p = pcOf(r.k) || { size: 0, status: '' }, Ld = leadOf(id, r.k, x), p1 = r.p0 + r.f1 - r.f0, w = cabW(r.k);
-      h += '<div class="tmrow' + (r.off ? ' off' : '') + '" data-i="' + i + '" style="--cc:' + (p.status === 'existing' ? EXB : NWR) + '"><div class="tmrh">' + (multi ? '<i class="tg">' + (i + 1) + '</i>' : '') + '<b>' + esc(w) + '</b><small>' + esc([Ld.what, Ld.txt].filter(Boolean).join(' · ')) + '</small></div>';
-      if (r.off) h += '<div class="tmrf"><small>Not on the ports.</small><button type="button" class="chip sm" data-tm="on" data-v="' + i + '">Put it on the ports</button></div>';
-      else h += '<div class="tmrf"><span class="w">Fibers</span>F' + inp(r, 'f0', r.f0, p.size, w + ': first fiber') + '<span class="w">to</span>F' + inp(r, 'f1', r.f1, p.size, w + ': last fiber') + '<span class="ar">→</span><span class="w">ports</span>P' + inp(r, 'p0', r.p0, nPig(id), w + ': first port') + '<span class="p1">to P' + p1 + '</span></div>' +
-        '<div class="chips"><button type="button" class="chip sm" data-tm="same" data-v="' + i + '" title="Each fiber on the port of its own number: F1 on P1, F2 on P2 …">Same numbers</button><button type="button" class="chip sm" data-tm="nextp" data-v="' + i + '" title="On the first ports no other cable takes">Next free ports</button><button type="button" class="chip sm" data-tm="off" data-v="' + i + '" title="None of its fibers on the ports">Take it off</button></div>' +
-        (r.mixed && !x.draft ? '<small class="tmmix">Set fiber by fiber now (the drawing below); Apply puts them in this order.</small>' : '');
+    var h = '<div class="tmset" id="tmSet">', cust = false;
+    rows.forEach(function (r, i) { var p = pcOf(r.k) || { size: 0, status: '' }, Ld = leadOf(id, r.k, x), p1 = r.p0 + r.f1 - r.f0, w = cabW(r.k), md = mdOf(x, r, i); if (md === 'cust') cust = true;
+      h += '<div class="tmrow' + (r.off ? ' off' : '') + '" data-i="' + i + '" style="--cc:' + (p.status === 'existing' ? EXB : NWR) + '"><div class="tmrh">' + (multi ? '<i class="tg">' + (i + 1) + '</i>' : '') + '<b>' + esc(w) + '</b><small>' + esc([Ld.what, Ld.txt].filter(Boolean).join(' · ')) + '</small></div>' +
+        '<div class="tmrf"><span class="mono tmfp">' + (r.off ? 'not on the ports' : 'F' + r.f0 + (r.f1 > r.f0 ? '-' + r.f1 : '') + ' → P' + r.p0 + (p1 > r.p0 ? '-' + p1 : '')) + '</span>' +
+        '<span class="chips ddrow tmmd" data-dd="' + esc(w) + ': on the ports">' + MDS.map(function (c) { return '<button type="button" class="chip sm" data-tm="' + c[0] + '" data-v="' + i + '" aria-pressed="' + (md === c[0]) + '" title="' + esc(c[2]) + '">' + c[1] + '</button>'; }).join('') + '</span></div>';
+      if (md === 'cust' && !r.off) h += '<div class="tmrf tmin"><span class="w">Fibers</span>F' + inp(r, 'f0', r.f0, p.size, w + ': first fiber') + '<span class="w">to</span>F' + inp(r, 'f1', r.f1, p.size, w + ': last fiber') + '<span class="ar">→</span><span class="w">ports</span>P' + inp(r, 'p0', r.p0, nPig(id), w + ': first port') + '<span class="p1">to P' + p1 + '</span></div>' +
+        (r.mixed && !x.draft ? '<small class="tmmix">Set fiber by fiber on the drawing below.</small>' : '');
       h += '</div>'; });
-    h += '<p class="tmsay' + (P.bad.length ? ' bad' : '') + '" id="tmSay" role="status">' + esc(P.say) + '</p>';
-    h += '<div class="btnrow"><button type="button" class="btn" data-tm="apply" id="tmApply"' + (P.ok ? '' : ' disabled') + '>Apply</button><button type="button" class="btn ghost" data-tm="reset" id="tmReset"' + (x.draft ? '' : ' hidden') + '>Cancel</button>' +
-      (mode ? '<button type="button" class="btn ghost" data-tm="auto" title="Back to the app\'s: each cable on its own ports, today\'s live ports on their fibers">As the app sets</button>' : '') + (mine ? '<button type="button" class="btn ghost" data-tm="undo">Undo</button>' : '') + '</div></div>';
+    h += '<p class="tmsay' + (P.bad.length ? ' bad' : '') + '" id="tmSay" role="status"' + (P.bad.length || x.draft || cust ? '' : ' hidden') + '>' + esc(P.say) + '</p>';
+    h += '<div class="btnrow' + (x.draft || mode || mine ? '' : ' none') + '"><button type="button" class="btn ghost sm" data-tm="reset" id="tmReset"' + (x.draft ? '' : ' hidden') + '>Cancel</button>' +
+      (mode ? '<button type="button" class="btn ghost sm" data-tm="auto" title="Back to the app\'s: each cable on its own ports, today\'s live ports on their fibers">As the app sets</button>' : '') + (mine ? '<button type="button" class="btn ghost sm" data-tm="undo">Undo</button>' : '') + '</div></div>';
     return h;
   }
   /* (a number typed) the line, the last port and the drawing follow at once, nothing applied yet */
   function live(id, x) {
     var P = plan(id, rowsOf(id, x)), $ = function (q) { return document.getElementById(q); }, box = $('tmBox');
-    if ($('tmSay')) { $('tmSay').textContent = P.say; $('tmSay').classList.toggle('bad', !!P.bad.length); } if ($('tmApply')) $('tmApply').disabled = !P.ok; if ($('tmReset')) $('tmReset').hidden = false;
+    if ($('tmSay')) { $('tmSay').textContent = P.say; $('tmSay').classList.toggle('bad', !!P.bad.length); $('tmSay').hidden = false; } if ($('tmReset')) { $('tmReset').hidden = false; $('tmReset').parentNode.classList.remove('none'); }
     document.querySelectorAll('#tmSet .tmrow').forEach(function (el) { var r = x.rows[+el.getAttribute('data-i')], t = el.querySelector('.p1'); if (r && t) t.textContent = 'to P' + (r.p0 + r.f1 - r.f0); });
     if (box) { box.innerHTML = svg(id, x, P.ok ? P.map : null); box.classList.toggle('pv', P.ok); bind(); }
   }
@@ -197,8 +211,9 @@
     var x = xOf(id), L = pcOf(x.k), t = T0(id), M = curMap(id), mode = Array.isArray(t.map) ? t.mode || 'free' : '';
     var un = []; for (var q = 1; q <= n; q++) if (stateOf(id, q, M) === 'unterm') un.push(q);
     var key = '<span class="spllg tmkey"><span><i class="tq live"></i>live</span><span><i class="tq work"></i>this work\'s</span><span><i class="tq reserve"></i>reserve</span><span><i class="tq broken"></i>broken</span><span><i class="tq unterm"></i>unterminated (no fiber)</span><span><i class="tq vacant"></i>vacant</span></span>';
-    var h = '<div class="sec">Terminations' + C.info('Each cable\'s fibers terminated (spliced) on the pigtails, whose ends are the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP\'s' : 'ODF\'s') + ' ports. Each cable has a row: its fibers (F_ to F_) on the ports from P_; Same numbers puts F1 on P1, Next free ports on the first ports no other cable takes; the line under the rows says what will happen and the drawing shows it dashed until you Apply (Undo puts it back). One by one: tap a fiber on the left, then a pigtail on the right (or drag from one to the other); a buffer or a group of 12 folds with a tap. Tap a pigtail to set it reserve or broken, or to take its fiber off. On the right, another cable instead: a fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '.', 'About the terminations') + C.info(key, 'Key: the pigtails', { txt: 'Key', cls: 'key' }) + '</div>';
-    h += '<p class="lead"><small>' + (mode ? 'Set by you.' : 'As the app sets them: each cable on its own ports, today\'s live ports on their fibers.') + ' ' + n + ' pigtails · ' + M.length + ' terminated' + (un.length ? ' · <b>' + fr(un, 'P') + ' unterminated</b>' : '') + '.</small></p>';
+    /* (stage 33, item 101) its heading says how many are on the ports; the sentence on how it is set: a tip (⋯ › Show tips) */
+    var h = '<div class="wh">Terminations <span class="m">' + n + ' pigtails · ' + M.length + ' on ports' + (un.length ? ' · <b>' + fr(un, 'P') + ' unterminated</b>' : '') + '</span>' + C.info('Each cable\'s fibers terminated (spliced) on the pigtails, whose ends are the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP\'s' : 'ODF\'s') + ' ports. Each cable has a row: its fibers (F_ to F_) on the ports from P_; Same numbers puts F1 on P1, Next free ports on the first ports no other cable takes; the line under the rows says what will happen and the drawing shows it dashed until you Apply (Undo puts it back). One by one: tap a fiber on the left, then a pigtail on the right (or drag from one to the other); a buffer or a group of 12 folds with a tap. Tap a pigtail to set it reserve or broken, or to take its fiber off. On the right, another cable instead: a fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '.', 'About the terminations') + C.info(key, 'Key: the pigtails', { txt: 'Key', cls: 'key' }) + '</div>';
+    h += '<p class="lead tipx"><small>' + (mode ? 'Set by you.' : 'As the app sets them: each cable on its own ports, today\'s live ports on their fibers.') + ' ' + n + ' pigtails · ' + M.length + ' terminated' + (un.length ? ' · <b>' + fr(un, 'P') + ' unterminated</b>' : '') + '.</small></p>';
     h += setHtml(id, x, mode);
     /* (item 81) the right: the pigtails, or another cable here (a fiber to fiber join in the ODF) */
     if (E.length > 1) h += '<div class="chips tmends"><span class="lbl">On the right</span><button type="button" class="chip sm" data-tm="rk" data-v="" aria-pressed="' + !x.rk + '">Pigtails</button>' + E.map(function (p) { return '<button type="button" class="chip sm" data-tm="rk" data-v="' + esc(p.key) + '" aria-pressed="' + (p.key === x.rk) + '" title="A fiber to fiber join in the ' + (C.ptType(id) === 'dnap' ? 'dummy NAP' : 'ODF') + '">' + esc(cabW(p.key)) + '</button>'; }).join('') + '</div>';
@@ -239,16 +254,20 @@
       if (a === 'pig' && !P) { x.sel = x.sel === q ? null : q; re(); return; }
       x.pick = P && P.side === side && P.f === q && (side === 'R' || P.k === x.k) ? null : { side: side, f: q, k: side === 'L' ? x.k : null }; x.sel = null; re(); return;
     }
+    if (a === 'cust') { x.cm = x.cm || {}; x.cm[+v] = 1; re(); return; }
     if (a === 'same' || a === 'nextp' || a === 'on' || a === 'off') {
-      var rows = rowsOf(id, x), r = rows[+v]; if (!r) return; x.draft = true;
+      var rows = rowsOf(id, x), r = rows[+v]; if (!r) return; x.draft = true; x.cm = x.cm || {}; delete x.cm[+v];
+      var sz = (pcOf(r.k) || { size: 1 }).size; if (r.off && a !== 'off') { a = a === 'same' ? 'same' : 'on'; r.off = false; r.f0 = 1; r.f1 = sz; }
       if (a === 'same') r.p0 = r.f0;
       else if (a === 'off') r.off = true;
-      else { var sz = (pcOf(r.k) || { size: 1 }).size; if (a === 'on') { r.off = false; r.f0 = 1; r.f1 = sz; } var fp = freeFor(rows, +v, n, r.f1 - r.f0 + 1); r.p0 = fp.p; if (a === 'on' && fp.run && fp.run < r.f1 - r.f0 + 1) r.f1 = r.f0 + fp.run - 1; }
+      else { if (a === 'on') { r.off = false; r.f0 = 1; r.f1 = sz; } var fp = freeFor(rows, +v, n, r.f1 - r.f0 + 1); r.p0 = fp.p; if (a === 'on' && fp.run && fp.run < r.f1 - r.f0 + 1) r.f1 = r.f0 + fp.run - 1; }
+      /* (stage 33, item 101) done at once: what it does said in the line (Undo puts it back); a row that clashes waits, said in red */
+      var PL0 = plan(id, rows); if (!PL0.bad.length) { x.draft = false; if (PL0.ok) { edit(id, 'ports', function (t) { t.map = PL0.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL0.say.replace(/^Will put /, '')); return; } }
       re(); return; }
     if (a === 'apply') { var PL = plan(id, rowsOf(id, x)); if (!PL.ok) return; x.draft = false; edit(id, 'ports', function (t) { t.map = PL.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL.say.replace(/^Will put /, '')); return; }
     if (a === 'reset') { x.draft = false; re(); return; }
     if (a === 'undo') { C.undo(); return; }
-    if (a === 'pst') { var p0 = x.sel; edit(id, 'port state', function (t) { t.pst = Object.assign({}, t.pst); if (v) t.pst[p0] = v; else delete t.pst[p0]; }, nm(id) + ': P' + p0 + (v ? ' ' + v : ' cleared')); return; }
+    if (a === 'pst') { var p0 = x.sel; setPst(id, [p0], v || '', nm(id) + ': P' + p0 + (v ? ' ' + v : ' cleared')); return; }
     if (a === 'unterm') { var p1 = +v; edit(id, 'termination', function (t) { t.map = t.map.filter(function (e) { return +e.p !== p1; }); }, nm(id) + ': P' + p1 + ' unterminated'); x.sel = null; return; }
     if (a === 'straight') { var L = pcOf(x.k); if (!L) return; edit(id, 'Straight', function (t) { t.map = []; for (var f2 = 1; f2 <= Math.min(L.size, n); f2++) t.map.push({ k: L.key, f: f2, p: f2 }); t.mode = 'straight'; }, nm(id) + ': Straight, ' + cabW(L.key) + ' F1-' + Math.min(L.size, n) + ' on P1-' + Math.min(L.size, n)); return; }
     if (a === 'halves') { var two = [pcOf(x.k)].concat(E.filter(function (p) { return p.key !== x.k; })).filter(Boolean).slice(0, 2);
@@ -262,12 +281,14 @@
   function bind() {
     var st = document.getElementById('tmSet');
     if (st && !st._b) { st._b = 1; st.addEventListener('input', function (e) { var el = e.target, rw = el && el.closest && el.closest('[data-i]'), w = el && el.getAttribute && el.getAttribute('data-r'); if (!rw || !w) return;
-      var id = String(ST.panel.at).slice(4), x = xOf(id), rows = rowsOf(id, x), r = rows[+rw.getAttribute('data-i')]; if (!r) return; x.draft = true; r[w] = Math.round(+el.value) || 0; live(id, x); }); }
+      var id = String(ST.panel.at).slice(4), x = xOf(id), rows = rowsOf(id, x), r = rows[+rw.getAttribute('data-i')]; if (!r) return; x.draft = true; r[w] = Math.round(+el.value) || 0; live(id, x); });
+      st.addEventListener('change', function (e) { var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-r')) return; var id = String(ST.panel.at).slice(4), x = xOf(id), PL = plan(id, rowsOf(id, x));
+        if (PL.ok) { x.draft = false; edit(id, 'ports', function (t) { t.map = PL.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL.say.replace(/^Will put /, '')); } }); }
     var sv = document.getElementById('tmSvg'); if (!sv || sv._b) return; sv._b = 1;
     var at = function (el) { var g = el && el.closest && el.closest('[data-tm]'), a = g && g.getAttribute('data-tm'); return a === 'fib' || a === 'pig' || a === 'rfib' ? { a: a, v: g.getAttribute('data-v'), k: g.getAttribute('data-k') } : null; };
     sv.addEventListener('pointerdown', function (e) { var d = at(e.target); if (d) drag = { d: d, x: e.clientX, y: e.clientY }; });
     sv.addEventListener('pointerup', function (e) { var D = drag; drag = null; if (!D || Math.hypot(e.clientX - D.x, e.clientY - D.y) < 8) return; var t = at(document.elementFromPoint(e.clientX, e.clientY)); if (!t || (t.a === 'fib') === (D.d.a === 'fib')) return;
       var id = String(ST.panel.at).slice(4), x = xOf(id); x.pick = null; act(D.d.a, D.d.v, D.d.k); act(t.a, t.v, t.k); });
   }
-  window.UIterm = { html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig };
+  window.UIterm = { html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, setPst: setPst, WORD: WORD };
 })();
