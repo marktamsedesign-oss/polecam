@@ -65,7 +65,45 @@ const DSCALES = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];          /* 
 function fitView(make, bw, bh, scales, mm) { let r = null; for (const N of scales || SCALES) { const s = 1000 / N, prims = make((mm || 2.4) / s, [bw / s, bh / s]), bb = primBox(prims); r = { prims, N, s, bb }; if ((bb[2] - bb[0]) * s <= bw && (bb[3] - bb[1]) * s <= bh) break; } return r; }
 /* where a view lands in a box: a point of the view (in its own units) goes to [dx + x * s, dy + y * s] on the sheet */
 function viewAt(v, box) { const w = (v.bb[2] - v.bb[0]) * v.s, h = (v.bb[3] - v.bb[1]) * v.s; return { dx: (box[0] + box[2]) / 2 - w / 2 - v.bb[0] * v.s, dy: (box[1] + box[3]) / 2 - h / 2 - v.bb[1] * v.s }; }
-function placeView(G, v, box) { const t = viewAt(v, box), P = xfPrims(v.prims, v.s, 0, t.dx, t.dy); for (const p of P) G.p.push(p); return P; }
+function placeView(G, v, box, z) { const t = viewPos(v, box, z), P = xfPrims(v.prims, v.s, 0, t.dx, t.dy); for (const p of P) G.p.push(p); return P; }
+/* (beta 7.40, CEF view size) the owner (8 Dec): "Add cef isometric and topviews to be adjust based on user preference a close it is to the drawing or how far.
+   Meaning the user can adjust the printed views closeness to the details.. as you can see on the photo there are greater unused space on the printed pdf ...
+   Let the user adjust accordingly to its preferences". The size of the isometric and of the top view on their sheets, kept in the plan (site.vz.iso,
+   site.vz.top: { n, x, y }). n: none (Auto: the first standard scale at which the view fits, as always), a scale (1:n, closer or farther by VZ_STEPS) or
+   'fill' (the largest scale at which the view still fits its room, 1:n for a whole n, e.g. 1:108). A scale closer than fits stops at Fill: nothing is cut
+   off, and nothing runs over the tables, the title block or the frame (on a client's template its own drawing area decides). x, y: where the view stands
+   in the room it leaves, -1 (left, bottom) to 1 (right, top), 0 in the middle. The view's title and the title block print the true scale. */
+const VZ_STEPS = [20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 130, 140, 150, 160, 175, 200, 225, 250, 275, 300, 350, 400, 450, 500, 600, 700, 750, 800, 900, 1000, 1250, 1500, 1750, 2000, 2500, 3000];
+function vzOf(S, k) { const a = S && S.site && S.site.vz, z = a && typeof a === 'object' && a[k] && typeof a[k] === 'object' ? a[k] : {}, n = num(z.n, 0); return { n: z.n === 'fill' ? 'fill' : n >= 10 && n <= 5000 ? Math.round(n) : 0, x: clamp(num(z.x, 0), -1, 1), y: clamp(num(z.y, 0), -1, 1) }; }
+const vzFits = (v, bw, bh) => (v.bb[2] - v.bb[0]) * v.s <= bw + 1e-6 && (v.bb[3] - v.bb[1]) * v.s <= bh + 1e-6;
+const VZ_MEMO = new Map();      /* the Fill of a view already found: its scale, by the plan, the room and the template's text sizes (a nudge or a page laid out again finds it at once) */
+/* a view at the size z (vzOf) asks for, in a room bw x bh mm: Auto as fitView; a scale that fits as it is; Fill, or a scale that does not fit: the smallest whole 1:N
+   that fits, found from where Auto put it (the text keeps its printed size, so the share of the room the drawing takes is nearly in proportion: a few tries).
+   key: what the view is made of (the memo of its Fill). The view returned is the one make() built last. v.fill: it stands at its Fill (closer cannot go). */
+function fitSized(make, bw, bh, z, key) {
+  if (!z || !z.n) return fitView(make, bw, bh);
+  let last = 0; const at = N => { const s = 1000 / N, prims = make(2.4 / s, [bw / s, bh / s]); last = N; return { prims, N, s, bb: primBox(prims) }; }, mk = key ? JSON.stringify([key, Math.round(bw * 100), Math.round(bh * 100), TXK, TPL ? TPL.kit || 0 : 0]) : '';
+  if (z.n !== 'fill') { const v = at(z.n); if (vzFits(v, bw, bh)) return v; }
+  const ratio = v => Math.max((v.bb[2] - v.bb[0]) * v.s / bw, (v.bb[3] - v.bb[1]) * v.s / bh);
+  let best = null; const m = mk && VZ_MEMO.get(mk);
+  if (m) { const v = at(m); if (vzFits(v, bw, bh)) best = v; }
+  if (!best) {
+    best = fitView(make, bw, bh); last = best.N;
+    for (let i = 0; i < 4 && !vzFits(best, bw, bh); i++) best = at(Math.ceil(best.N * ratio(best) * 1.02));      /* (Auto did not fit even at its last scale) */
+    for (let i = 0, lo = 0; i < 8; i++) {
+      const g = lo ? Math.floor((lo + best.N) / 2) : Math.max(10, Math.ceil(best.N * ratio(best) - 1e-9)); if (g >= best.N || g <= lo) break;
+      const v = at(g); if (vzFits(v, bw, bh)) best = v; else { if (best.N - g <= 1) break; lo = g; }
+    }
+    if (mk) { VZ_MEMO.set(mk, best.N); if (VZ_MEMO.size > 24) VZ_MEMO.delete(VZ_MEMO.keys().next().value); }
+  }
+  if (last !== best.N) best = at(best.N);
+  best.fill = true; return best;
+}
+/* where the view stands in its box: in the middle, or moved by z.x, z.y in the room it leaves (never out of the box) */
+function viewPos(v, box, z) { const t = viewAt(v, box); if (!z || (!z.x && !z.y)) return t; const sx = Math.max(0, box[2] - box[0] - (v.bb[2] - v.bb[0]) * v.s) / 2, sy = Math.max(0, box[3] - box[1] - (v.bb[3] - v.bb[1]) * v.s) / 2; return { dx: t.dx + z.x * sx, dy: t.dy + z.y * sy }; }
+/* what the editor shows of a view's size: the scale it prints at, what was asked, whether it stands at its Fill, its room and where it landed on the sheet
+   (kept on the sheet out of sight of JSON, so that the sheets of an Auto plan are what they were) */
+function vzInfo(sheet, k, v, z, box, t) { Object.defineProperty(sheet, 'vz', { value: { k, N: v.N, want: z.n, fill: !!v.fill, x: z.x, y: z.y, box: box.slice(), at: [t.dx + v.bb[0] * v.s, t.dy + v.bb[1] * v.s, t.dx + v.bb[2] * v.s, t.dy + v.bb[3] * v.s] } }); }
 function fitTx(G, p, s, h, maxW, lay, al, b) { const kd = TPL ? tplKind(lay, b) : null, w = textW(s, h) * (b ? 1.08 : 1) * (kd ? tplK(kd) * tplW(kd) : 1); if (w > maxW && w > 0) h *= maxW / w; G.tx(p, s, h, lay, al, 0, b); }      /* (beta 7.15, CEF template kit: kd, on a template measured as its kind's style writes it) */
 const picFile = n => 'photos/photo_' + String(n).padStart(2, '0') + '.jpg';      /* beta 4.1 */
 function sheetFrame(S, G, o) {
@@ -346,12 +384,12 @@ function placeDetails(G, P, D, toSheet, names) {
   }
   return left;
 }
-function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no details pages; opt.photos === false: no photo pages. Left out: every page, as before. */
+function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no details pages; opt.photos === false: no photo pages. Left out: every page, as before. (beta 7.40, CEF view size) opt.only: the names of the pages to lay out (the editor's preview of one sheet), the others counted but not made */
   const out = [], si = S.site, g = geo(S), rg = routeGeom(S), up = v => String(v || '').trim().toUpperCase();
   const ax0 = AREA.x0, ax1 = AREA.x1, ay0 = AREA.y0, ay1 = AREA.y1, top = ay1 - (S.sample ? 8 : 0), vy0 = ay0 + AREA.tz, pw = PAN.w, px = PAN.x;
   const OPT = opt || {}, nPh = OPT.photos === false ? 0 : S.photos.length, DP = OPT.details === false ? [] : detailPages(S), nD = DP.length, nP = Math.ceil(nPh / 6), total = 5 + nD + nP, TS = { rh: 5.4, hh: 6.2, th: 1.8 };      /* the tables in the strip: narrow, so their text is the smallest that still reads well, 1.8 mm */
-  let n = 0; const push = (name, G, v, images) => out.push({ name, s: v ? v.s : 1, N: v ? v.N : 0, prims: G.p, images: images || [] });
-  { /* 1. the cover page */
+  let n = 0; const push = (name, G, v, images) => out.push({ name, s: v ? v.s : 1, N: v ? v.N : 0, prims: G.p, images: images || [] }), want = k => !OPT.only || OPT.only.includes(k);
+  if (want('COVER')) { /* 1. the cover page */
     const G = new Gfx(), x0 = SH.M, x1 = SH.W - SH.M, y0 = SH.M, y1 = SH.H - SH.M, cx = SH.W / 2; n++;
     if (TPL) G.p.tb = { sheet: 'COVER PAGE', scale: '', n: 1, N: total };      /* (beta 7.15, CEF template) the client's frame, not the app's */
     else for (const k of [0, 1.6]) G.pl([[x0 + k, y0 + k], [x1 - k, y0 + k], [x1 - k, y1 - k], [x0 + k, y1 - k]], 'fr', 1);
@@ -361,9 +399,9 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     { const ct = coordText(S); if (ct) kd('CEF COVER TEXT', () => fitTx(G, [cx, 38], ct, 3, x1 - x0 - 40, 'tx', 'c')); }      /* (beta 4.2, 22:24: no date and no "prepared by" on the cover; the title block of every sheet has them) */
     if (!TPL) G.tx([x1, y0 - 2.6], 'G-eSAA CEF-PLAN DEMO - GENERIC FRAME, NOT THE OFFICIAL TEMPLATE', 1, 'dm', 'r');      /* (22:24) very small, under the frame at the lower right; the app writes who exported here (beta 7.15, CEF template: on a client's sheet, tplFit) */ if (S.sample) kd('CEF NOTICE', () => G.tx([cx, 52], 'SAMPLE DATA - NOT A REAL SITE', 4, 'tp', 'c', 0, true));
     push('COVER', G, null, cim);
-  }
+  } else n++;
   const toc = new Gfx(); n++; out.push(null);                                           /* 2. the table of contents: filled in when the other sheets are known */
-  { /* 3. legend, notes and site data */
+  if (want('LEGEND')) { /* 3. legend, notes and site data */
     const G = new Gfx(), images = []; sheetFrame(S, G, { view: 'LEGEND AND NOTES', sheet: 'LEGEND AND NOTES', scale: '', n: ++n, N: total, images });
     const cw = 138, xL = ax0 + 6, xR = ax0 + 156, flat = flatOn(S);
     let y = legend(G, xL, top - 6, S, cw, 2.3);
@@ -382,17 +420,17 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     yn = para(G, xR, yn, N, 2.3, cw, 'tx');
     if (rg.warn.length) para(G, xR, yn - 4, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 2.3, cw, 'tp', true);
     push('LEGEND', G, null, images);
-  }
-  { /* 4. the isometric, with the part details in the room it leaves and the CEF table on the right */
+  } else n++;
+  if (want('ISOMETRIC')) { /* 4. the isometric, with the part details in the room it leaves and the CEF table on the right */
     const G = new Gfx(), box = [ax0, vy0, ax1, top], images = []; let iso = null;
-    const mk = (th, b) => (iso = buildIso(S, { th, box: b })).prims;
-    let v = fitView(mk, box[2] - box[0], box[3] - box[1]), t = viewAt(v, box), P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
+    const mk = (th, b) => (iso = buildIso(S, { th, box: b })).prims, ZI = vzOf(S, 'iso'), ZK = ZI.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '';      /* (beta 7.40, CEF view size) the size the user chose */
+    let v = fitSized(mk, box[2] - box[0], box[3] - box[1], ZI, ZK && 'iso' + ZK), t = viewPos(v, box, ZI), P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
     const D = partDetails(S, rg).filter(d => pdOn(S, d.key)), toSheet = p => { const q = iso.sc.P(p); return [t.dx + q[0] * v.s, t.dy + q[1] * v.s]; };
     sheetFrame(S, G, { view: 'ISOMETRIC DETAIL', sheet: 'ISOMETRIC DETAIL', scale: '1:' + v.N + ' ALONG AXES', n: ++n, N: total, images });
     const names = () => ((iso && iso.labs) || []).map(b => b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]));      /* beta 4.2: where the names of the view stand on the sheet */
     let GD = new Gfx(), left = placeDetails(GD, P, D, toSheet, names());
     if (left.length) {                                   /* no room at the edges: the view moves to the right and the details stand in a column on its left */
-      const Ht = D.reduce((s, d) => s + d.h, 0) + 3 * (D.length - 1), k = Math.min(0.85, (top - vy0) / Ht), colW = Math.max.apply(null, D.map(d => d.w)) * k + 2; box[0] = ax0 + colW + 2; v = fitView(mk, box[2] - box[0], box[3] - box[1]); t = viewAt(v, box); P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
+      const Ht = D.reduce((s, d) => s + d.h, 0) + 3 * (D.length - 1), k = Math.min(0.85, (top - vy0) / Ht), colW = Math.max.apply(null, D.map(d => d.w)) * k + 2; box[0] = ax0 + colW + 2; v = fitSized(mk, box[2] - box[0], box[3] - box[1], ZI, ZK && 'iso' + ZK); t = viewPos(v, box, ZI); P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
       GD = new Gfx(); G.p.length = 0; images.length = 0; sheetFrame(S, G, { view: 'ISOMETRIC DETAIL', sheet: 'ISOMETRIC DETAIL', scale: '1:' + v.N + ' ALONG AXES', n, N: total, images });
       let y = top; const NB = names();
       for (const d of D) { const gg = new Gfx(), A = toSheet(d.at); d.draw(gg); y -= d.h * k; for (const p of xfPrims(gg.p, k, 0, ax0, y)) { p.g = detBlock(d.key); GD.p.push(p); } GD.ci(A, 2.6, 'lot'); for (const q of clipOut([{ k: 'pl', pts: [[ax0 + d.w * k, y + d.h * k / 2], A], lay: 'lot', close: false }], NB)) GD.p.push(q); y -= 3 * k; }
@@ -409,12 +447,13 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     const y = drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', TS);
     para(G, px, y - 1.5, focFormula(S).concat(deepL), 1.8, pw, 'tp', true);
     }
-    push('ISOMETRIC', G, v, images);
-  }
-  { /* 5. the top view, with the lengths of the two cables on the right */
-    let tv = null; const G = new Gfx(), images = [], v = fitView((th, box) => (tv = buildTop(S, { th, box, dims: true, north: true, photos: true, labels: true })).prims, ax1 - ax0, top - vy0);
-    sheetFrame(S, G, { view: 'TOP VIEW', sheet: 'TOP VIEW', scale: '1:' + v.N, n: ++n, N: total, images }); placeView(G, v, [ax0, vy0, ax1, top]);
-    { const t = viewAt(v, [ax0, vy0, ax1, top]); for (const q of (tv && tv.pics) || []) images.push({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) }); }      /* beta 4.1: the photos set on the top view */
+    push('ISOMETRIC', G, v, images); vzInfo(out[out.length - 1], 'iso', v, ZI, box, t);
+  } else n++;
+  if (want('TOP VIEW')) { /* 5. the top view, with the lengths of the two cables on the right */
+    const ZT = vzOf(S, 'top'), ZK = ZT.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '', box = [ax0, vy0, ax1, top];      /* (beta 7.40, CEF view size) */
+    let tv = null; const G = new Gfx(), images = [], v = fitSized((th, box) => (tv = buildTop(S, { th, box, dims: true, north: true, photos: true, labels: true })).prims, ax1 - ax0, top - vy0, ZT, ZK && 'top' + ZK);
+    sheetFrame(S, G, { view: 'TOP VIEW', sheet: 'TOP VIEW', scale: '1:' + v.N, n: ++n, N: total, images }); placeView(G, v, box, ZT);
+    const t = viewPos(v, box, ZT); for (const q of (tv && tv.pics) || []) images.push({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) });      /* beta 4.1: the photos set on the top view */
     /* beta 6.7 (the owner: "the length of the UG fiber has so many on the table … but shows only 1 on the plan"; "the AE fiber is also
        written"): one row for each UG cable, its whole length, the same figure the plan writes in the cable's name (PROPOSED … FOC UG:
        28.4m); under the table how it is made up (the run and the riser, exit and drops), and that the AE fiber is counted in the As-Plan */
@@ -424,10 +463,10 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     if (rows.length) { y = drawTable(G, px, y, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS); y = para(G, px, y - 1.5, focFormula(S), 1.8, pw, 'tp', true); }
     else if (rg.sum.ae > 0.05) y = para(G, px, y, [aeNote()], 1.8, pw, 'tp', true);
     if (rg.warn.length) para(G, px, y - 2, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 1.8, pw, 'tp', true);
-    push('TOP VIEW', G, v, images);
-  }
+    push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t);
+  } else n++;
   /* details: the inside of the cabin and the open cabinets, each enlarged to its own scale */
-  for (let k = 0; k < nD; k++) {
+  for (let k = 0; k < nD; k++) { if (!want('DETAILS')) { n++; continue; }
     const G = new Gfx(), AW = ax1 - ax0, AH = top - vy0, images = [];
     sheetFrame(S, G, { view: 'DETAILS', sheet: 'DETAILS' + (nD > 1 ? ' ' + (k + 1) : ''), scale: 'AS SHOWN', n: ++n, N: total, images });
     for (const d of DP[k]) {
@@ -443,7 +482,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     para(G, px, y, ['1. RACK UNITS (U) ARE COUNTED FROM THE BOTTOM OF THE RACK. 1 U = 44.45 mm.', '2. A ' + RM + ' IS DRAWN FROM INSIDE. THE TWO WALLS NEAREST THE VIEWER ARE CUT DOWN TO A LOW KERB SO THAT THE ROOM SHOWS.', '3. A CABINET IS DRAWN WITH ITS DOOR OPEN. EVERY RACK UNIT IS MARKED ON THE RAILS, EVERY FIFTH ONE IS NUMBERED.', '4. EACH DETAIL HAS ITS OWN SCALE, WRITTEN UNDER ITS TITLE.'].concat(rg.sum.inside > 0.05 ? ['5. THE UG CABLE INSIDE THE ' + RM + ', FROM THE PORTHOLE TO THE ODF, IS ' + f1(rg.sum.inside) + ' m. IT IS PART OF THE UG FOC LENGTH IN THE CEF TABLE.'] : []), 1.7, pw, 'tx');
     push('DETAILS' + (nD > 1 ? ' ' + (k + 1) : ''), G, null, images);
   }
-  for (let k = 0; k < nP; k++) {
+  for (let k = 0; k < nP; k++) { if (!want('PHOTOS')) { n++; continue; }
     const G = new Gfx(), images = []; sheetFrame(S, G, { view: 'SITE PHOTOS', sheet: 'SITE PHOTOS' + (nP > 1 ? ' ' + (k + 1) : ''), scale: 'N T S', n: ++n, N: total, images });
     const cw = (ax1 - ax0) / 3, chh = (top - vy0) / 2;
     S.photos.slice(k * 6, k * 6 + 6).forEach((ph, j) => {
@@ -456,14 +495,14 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     });
     push('PHOTOS ' + (k + 1), G, null, images);
   }
-  { /* the table of contents, now that every sheet is known */
+  if (want('CONTENTS')) { /* the table of contents, now that every sheet is known */
     const G = toc, images = []; sheetFrame(S, G, { view: 'TABLE OF CONTENTS', sheet: 'TABLE OF CONTENTS', scale: '', n: 2, N: total, images });
     const rows = [['COVER PAGE', 1], ['TABLE OF CONTENTS', 1], ['LEGEND AND NOTES', 1], ['ISOMETRIC DETAIL', 1], ['TOP VIEW', 1]].concat(nD ? [['DETAILS (' + roomsWord(S, 'CABIN, TELCO ROOM') + ', CABINETS)', nD]] : [], nP ? [['SITE PHOTOS', nP]] : []), W = 230, x = (ax0 + ax1 - W) / 2;
     const y = drawTable(G, x, top - 30, [{ t: 'ITEM NO.', w: 40, al: 'c' }, { t: 'TYPE OF DRAWINGS', w: 130 }, { t: 'NO. OF SHEETS', w: 60, al: 'c' }], rows.map((r, i) => [i + 1, r[0], r[1]]).concat([['', 'TOTAL', total + ' SHEETS']]), 'TABLE OF CONTENTS', { rh: 11, hh: 13, th: 3.6 });
     para(G, x, y - 6, ['NOT IN THIS SET: THE VICINITY MAP. THE DEMO HAS NO MAP PICTURE TO PUT ON IT.'], 2.2, W, 'dm');
-    out[1] = { name: 'CONTENTS', s: 1, N: 0, prims: G.p, images };
+    out[out.indexOf(null)] = { name: 'CONTENTS', s: 1, N: 0, prims: G.p, images };
   }
-  return out;
+  return OPT.only ? out.filter(Boolean) : out;
 }
 
 /* ---------- DXF (R12, ASCII) ---------- */

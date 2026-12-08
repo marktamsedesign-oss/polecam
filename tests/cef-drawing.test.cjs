@@ -27,6 +27,10 @@
      pole as a post (el.post 'C' built-in conduits, 'G' G.I. pipes; el.pipes how many): square in the top view with its pipes side by side (or its conduits),
      square in the isometric with the model's postKit, no concrete encasement, no U-guard, no G.I. riser pipe; named CONCRETE SERVICE ENTRANCE POST; the table
      counts it (ENTRANCE POST, proposed or existing) and its G.I. pipes apart from the riser poles; a note says what it is; no riser pole detail for it; its DXF valid.
+   - (beta 7.40, CEF view size) the owner (8 Dec): the isometric and the top view closer or farther on their sheets (site.vz): Auto the sheets as before; Fill the
+     largest whole 1:N that fits the view's room (the sample: 1:129 along axes, 1:90), in the same room as Auto, above the title block and left of the CEF table;
+     a scale asked for printed in the view's title and the title block; closer than fits stops at Fill; moved to the edges of its room and no further; the part
+     details placed at Fill, and in their column when there is no room at the edges; the DXF and the PDF at the chosen scale.
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -319,4 +323,67 @@ test('(beta 7.22) a riser on a concrete service entrance post: built-in conduits
   /* its isometric sheet: no riser pole detail for a post; the DXF valid */
   assert.deepEqual(run(`(() => { SK.site.pd = { riser: true }; return partDetails(SK, routeGeom(SK)).map((d) => d.key); })()`, G), [], 'no riser pole detail of it');
   for (const sk of [G, C]) { const dxf = run(`sheetsDXF(buildSheets(SK, {}), { dims: {} })`, sk); assert.match(dxf, /ENTRANCE POST/); const a = audit(dxf); if (a != null) assert.match(a, /^0 0 \d+/, `ezdxf: ${a}`); }
+});
+
+/* (beta 7.40, CEF view size) the owner (8 Dec): "Add cef isometric and topviews to be adjust based on user preference a close it is to the drawing or how far ...
+   there are greater unused space on the printed pdf". The isometric and the top view of a plan (vz: its site.vz; pd: its site.pd) on their sheets: each one's
+   scale, what the editor is told of it (s.vz: the scale, Fill or not, its room, where it landed), its scale texts (where they stand) and the part details on it;
+   json: the sheets, as SHA-256, each block's running number left out (it counts every view the engine has made, so it grows with the tries of a Fill). */
+function views(sk, vz, pd, X) {
+  const C = X || E; C.ARG = { vz: vz || null, pd: pd || null }; C.SK = sk;
+  return JSON.parse(vm.runInContext(`(() => { const X = JSON.parse(JSON.stringify(SK)); if (ARG.vz) X.site.vz = ARG.vz; if (ARG.pd) X.site.pd = ARG.pd; const sh = buildSheets(X, {});
+    return JSON.stringify({ json: JSON.stringify(sh).replace(/("g":"[^"|]*\\|)\\d+"/g, '$1#"'), keys: [...new Set(sh.flatMap(s => Object.keys(s)))], room: [AREA.x0, AREA.y0 + AREA.tz, AREA.x1, AREA.y1], pan: PAN.x, strip: [FR.sx0, FR.sx1], v: sh.filter(s => s.vz).map(s => ({ name: s.name, N: s.N, vz: s.vz,
+      sc: s.prims.filter(p => p.k === 'tx' && /^1:\\d/.test(p.s)).map(p => [p.s, p.p[0]]), det: [...new Set(s.prims.filter(p => p.g && /_DETAIL\\|d$/.test(p.g)).map(p => p.g.split('|')[0]))].sort() })) }); })()`, C), (k, v) => (k === 'json' ? sha(v) : v));
+}
+test('(beta 7.40, CEF view size) the isometric and the top view closer or farther: Auto as before; Fill the largest scale that fits its room; a scale asked for in the view\'s title and the title block; closer than fits stops at Fill; moved, never out of its room; the part details placed; the DXF and the PDF at that scale', async () => {
+  const SM = run('sampleSite()'), A = views(SM), V = (r, n) => r.v.find((q) => q.name === n), scl = (n, N) => '1:' + N + (n === 'ISOMETRIC' ? ' ALONG AXES' : '');
+  const inside = (q) => q.vz.at[0] >= q.vz.box[0] - 1e-6 && q.vz.at[1] >= q.vz.box[1] - 1e-6 && q.vz.at[2] <= q.vz.box[2] + 1e-6 && q.vz.at[3] <= q.vz.box[3] + 1e-6;
+  /* the scale twice, as it is asked for: in the title block (the strip on the right) and under the view, its title */
+  const both = (q, n) => { assert.deepEqual(q.sc.map((t) => t[0]), [scl(n, q.N), scl(n, q.N)], `${n}: its scale texts`); assert.deepEqual(q.sc.map((t) => t[1] >= A.strip[0] && t[1] <= A.strip[1]).sort(), [false, true], `${n}: in the title block and in the view's title`); };
+  /* Auto: as before (the sheets byte for byte as a plan that never chose: the test above pins those to beta 7.15's), 1:150 along axes and 1:100 for the sample */
+  assert.deepEqual(A.v.map((q) => [q.name, q.N, q.vz.want, q.vz.fill]), [['ISOMETRIC', 150, 0, false], ['TOP VIEW', 100, 0, false]]);
+  for (const q of A.v) both(q, q.name);
+  assert.equal(views(SM, { iso: {}, top: { n: 0, x: 0, y: 0 } }).json, A.json, 'Auto in so many words: the sheets as before');
+  assert.deepEqual(A.keys, ['name', 's', 'N', 'prims', 'images'], 'nothing new in the sheets themselves (what the editor is told is out of sight of JSON)');
+  /* the room: above the title block, left of the CEF table, inside the frame */
+  for (const q of A.v) { const b = q.vz.box; assert.ok(b[0] >= A.room[0] && b[1] >= A.room[1] && b[2] <= A.room[2] && b[3] <= A.room[3] && b[2] < A.pan, `${q.name}: its room ${b} inside the drawing area ${A.room}, left of the tables (${A.pan})`); assert.ok(inside(q)); }
+  /* Fill: a larger true scale than Auto (a whole 1:N, not a standard one), in the same room, the drawing inside it */
+  const F = views(SM, { iso: { n: 'fill' }, top: { n: 'fill' } });
+  assert.deepEqual(F.v.map((q) => [q.name, q.N, q.vz.fill]), [['ISOMETRIC', 129, true], ['TOP VIEW', 90, true]]);
+  for (const q of F.v) { const a = V(A, q.name); assert.ok(q.N < a.N, `${q.name}: Fill 1:${q.N} closer than Auto 1:${a.N}`); assert.deepEqual(q.vz.box, a.vz.box, `${q.name}: the same room`); assert.ok(inside(q), `${q.name}: inside its room (${q.vz.at} in ${q.vz.box})`); both(q, q.name);
+    assert.ok((q.vz.at[2] - q.vz.at[0]) / (q.vz.box[2] - q.vz.box[0]) > 0.97 || (q.vz.at[3] - q.vz.at[1]) / (q.vz.box[3] - q.vz.box[1]) > 0.97, `${q.name}: it fills its room across or up`); }
+  /* closer than fits (one step past Fill, or the closest step there is): stops at Fill, the same sheets */
+  for (const vz of [{ iso: { n: 128 }, top: { n: 89 } }, { iso: { n: 20 }, top: { n: 20 } }]) { const C = views(SM, vz); assert.deepEqual(C.v.map((q) => [q.N, q.vz.fill]), [[129, true], [90, true]], JSON.stringify(vz)); assert.equal(C.json, F.json, 'the sheets of Fill'); }
+  /* a scale asked for that fits: printed at it, in both places; farther than Auto too */
+  const S1 = views(SM, { iso: { n: 140 }, top: { n: 125 } });
+  assert.deepEqual(S1.v.map((q) => [q.name, q.N, q.vz.want, q.vz.fill]), [['ISOMETRIC', 140, 140, false], ['TOP VIEW', 125, 125, false]]);
+  for (const q of S1.v) { both(q, q.name); assert.ok(inside(q)); }
+  /* moved: to the edges of its room and no further (a value past them is taken as the edge); in the middle at Auto */
+  const M = views(SM, { iso: { n: 200, x: 1, y: -1 }, top: { n: 150, x: -1, y: 1 } }), M2 = views(SM, { iso: { n: 200, x: 5, y: -9 } }), mi = V(M, 'ISOMETRIC'), mt = V(M, 'TOP VIEW'), near = (a, b) => Math.abs(a - b) < 1e-6;
+  assert.ok(near(mi.vz.at[2], mi.vz.box[2]) && near(mi.vz.at[1], mi.vz.box[1]) && inside(mi), `the isometric to the right and down: ${mi.vz.at} in ${mi.vz.box}`);
+  assert.ok(near(mt.vz.at[0], mt.vz.box[0]) && near(mt.vz.at[3], mt.vz.box[3]) && inside(mt), `the top view to the left and up: ${mt.vz.at} in ${mt.vz.box}`);
+  assert.deepEqual(V(M2, 'ISOMETRIC').vz.at, mi.vz.at, 'past the edge: at the edge');
+  for (const q of A.v) { const c = [(q.vz.at[0] + q.vz.at[2]) / 2 - (q.vz.box[0] + q.vz.box[2]) / 2, (q.vz.at[1] + q.vz.at[3]) / 2 - (q.vz.box[1] + q.vz.box[3]) / 2]; assert.ok(Math.abs(c[0]) < 0.5 && Math.abs(c[1]) < 0.5, `${q.name} at Auto: in the middle (${c})`); }
+  /* the part details (the riser pole and the riser pipe): still placed in the room the isometric leaves at Fill */
+  const PD = { riser: true, exit: true }, DA = V(views(SM, null, PD), 'ISOMETRIC'), DF = V(views(SM, { iso: { n: 'fill' } }, PD), 'ISOMETRIC');
+  assert.deepEqual([DA.det, DF.det], [['RISER_PIPE_DETAIL', 'RISER_POLE_DETAIL'], ['RISER_PIPE_DETAIL', 'RISER_POLE_DETAIL']], 'the two details at Auto and at Fill');
+  assert.ok(DF.N === 129 && DF.vz.fill && inside(DF));
+  /* no room for them at the edges (placeDetails made to find none): the column on the left; Fill then fits the room left beside it */
+  const X = engine(); vm.runInContext('placeDetails = (G, P, D) => D.slice();', X);
+  const CA = V(views(SM, null, PD, X), 'ISOMETRIC'), CF = V(views(SM, { iso: { n: 'fill' } }, PD, X), 'ISOMETRIC'), CS = V(views(SM, { iso: { n: 20 } }, PD, X), 'ISOMETRIC');
+  assert.ok(CA.vz.box[0] > A.room[0] + 20 && CF.vz.box[0] === CA.vz.box[0], `the column: the room starts at ${CA.vz.box[0]} mm`);
+  assert.deepEqual([CA.det, CF.det], [['RISER_PIPE_DETAIL', 'RISER_POLE_DETAIL'], ['RISER_PIPE_DETAIL', 'RISER_POLE_DETAIL']]);
+  assert.ok(CF.vz.fill && CF.N <= CA.N && CF.N >= 129 && inside(CF) && CS.N === CF.N && CS.vz.fill, `the column: Fill 1:${CF.N} (Auto 1:${CA.N}), inside its narrower room; closer stops there`); both(CF, 'ISOMETRIC');
+  /* the DXF (its layout tabs) and the PDF print the chosen scale; the DXF valid */
+  E.ARG = { vz: { iso: { n: 'fill' }, top: { n: 125 } } };
+  const dxf = run('(() => { const X = JSON.parse(JSON.stringify(SK)); X.site.vz = ARG.vz; return sheetsDXF(buildSheets(X, {}), { dims: {} }); })()', SM);
+  assert.ok(dxf.includes('\n1:129 ALONG AXES\r\n') && dxf.includes('\n1:125\r\n') && !dxf.includes('1:150 ALONG AXES'), 'the DXF: 1:129 along axes and 1:125');
+  const a = audit(dxf); if (a != null) assert.match(a, /^0 0 \d+/, `ezdxf: ${a}`);
+  if (!spawnSync('pdftotext', ['-v']).error) {
+    E.ARG = { vz: { iso: { n: 'fill' }, top: { n: 125 } } };
+    const pdf = await vm.runInContext('(() => { const X = JSON.parse(JSON.stringify(SK)); X.site.vz = ARG.vz; return toPDF(buildSheets(X, {}), {}, X); })()', E), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-vz-')), f = path.join(dir, 'vz.pdf');
+    fs.writeFileSync(f, Buffer.from(pdf)); const page = (n) => String(spawnSync('pdftotext', ['-f', String(n), '-l', String(n), f, '-']).stdout).replace(/\s+/g, ' ');
+    assert.equal((page(4).match(/1:129 ALONG AXES/g) || []).length, 2, 'the PDF\'s isometric page: 1:129 along axes, twice'); assert.equal((page(5).match(/1:125(?!\d)/g) || []).length, 2, 'the PDF\'s top view page: 1:125, twice');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

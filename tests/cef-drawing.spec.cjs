@@ -11,6 +11,10 @@
    - (beta 7.22, entrance post) a riser pole's form has **Riser on: The pole (standard) | Concrete service entrance post, built-in conduits | … G.I. pipe on
      its face**, and for a post how many side by side: the choice reaches the plan (el.post, el.pipes; no pedestal box with it), its name, its hint, the table
      and the drawing follow, Undo takes it back, The pole again keeps nothing of it; a phone and a computer.
+   - (beta 7.40, CEF view size) the Size button over the Sheets (a computer) and Site details' "Closer or farther…" (a phone) open the card: the scale shown at
+     once (Auto 1:150 along axes for the sample, nothing kept), the small sheet as exported following each press; Closer 1:140 (the view's title and the title
+     block say so); Fill 1:129, Closer then off; Farther, then Closer past what fits: Fill again, kept as Fill; the top view on its own; moved by the arrow (the
+     orange frame with it), Undo, Auto; saved, opened again: kept, Site details and the card say so.
    The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -157,6 +161,64 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: 1 }], ['com
     const inside = await fr.evaluate(() => { const D = drawS(); return { room: !!S.room, n: D.route.ug.pts.length, z: [D.route.startZ, D.route.endZ], say: viaHere() ? viaSay(viaHere()) : '' }; });
     assert.ok(inside.room && inside.n > 3 && inside.z[0] > 2 && inside.z[1] > 2, JSON.stringify(inside)); assert.match(inside.say, /its other porthole/);
     await shot(page, `cef-chain-inside-${dev}`);
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+
+/* (beta 7.40, CEF view size) the owner (8 Dec): "Add cef isometric and topviews to be adjust based on user preference a close it is to the drawing or how far ...
+   Let the user adjust accordingly to its preferences". The engine's sample site (marked sample: its isometric 1:150 along axes at Auto, 1:129 at Fill). */
+const SAMPLE = 'return sampleSite();';
+/* the card of the Size button: the scale it shows, what the small sheet says it is, the plan's site.vz, Closer's state, where the orange frame stands */
+const vzNow = (fr) => fr.evaluate(() => { const o = document.getElementById('vzOut'), sv = document.querySelector('#vzPv svg'), r = document.querySelector('#vzPv .vzr'), c = document.querySelector('#tbpop [data-a="vz-step"][data-d="1"]');
+  return { out: o ? o.textContent : null, pv: sv ? sv.getAttribute('aria-label') : null, busy: document.getElementById('vzPv').classList.contains('busy'), vz: ROOT.site.vz || null, closer: c ? !c.disabled : null, at: r ? [+r.getAttribute('x'), +r.getAttribute('y')] : null }; });
+/* the small sheet laid out again at 1:N (it follows each press a moment later) */
+const vzAt = (fr, N) => fr.waitForFunction((N) => { const sv = document.querySelector('#vzPv svg'), p = document.getElementById('vzPv'); return !!sv && !p.classList.contains('busy') && / at 1:(\d+)$/.exec(sv.getAttribute('aria-label'))[1] === String(N); }, N, { timeout: 20000 });
+const vzTap = async (fr, sel) => { await fr.click('#tbpop ' + sel); };
+for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['computer', { width: 1280, height: 900 }]]) {
+  test(`(beta 7.40) ${dev}: the isometric and the top view closer or farther on their sheets: the scale shown at once, the small sheet as exported following; Fill; closer than fits stops at Fill; moved; Auto; Undo; kept when the plan is opened again`, async () => {
+    let { ctx, page, fr, errors } = await open(plan(SAMPLE), vp);
+    /* the way in: the Size button over the Sheets (a computer), Site details' "Closer or farther…" (a phone) */
+    if (dev === 'computer') { await fr.evaluate(() => setView('sheets')); await page.waitForTimeout(300); await fr.click('#tb [data-a="tool-vz"]'); }
+    else { await fr.evaluate(() => { openTab = 'site'; tab = tabSync = 'site'; sel = null; refresh(true); }); await page.waitForTimeout(300);
+      await fr.evaluate(() => document.querySelector('.sfold > summary').scrollIntoView()); await fr.click('.sfold > summary'); await page.waitForTimeout(200);      /* (Site details' More) */
+      assert.match(await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').parentElement.textContent), /Isometric\s*Auto\s*Top view\s*Auto/, 'Site details: both views at Auto');
+      await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').scrollIntoView()); await fr.click('[data-a="vz-open"]'); }
+    await vzAt(fr, 150); let s = await vzNow(fr);
+    assert.deepEqual([s.out, s.pv, s.vz, s.closer], ['1:150Auto · along axes', 'Isometric sheet as exported, at 1:150', null, true], 'Auto: the scale as before, nothing kept');
+    assert.equal(await fr.evaluate(() => vzOpen && !document.getElementById('tbpop').hidden), true, 'the card open');
+    /* Closer: 1:140 shown at once, the small sheet follows; the scale in both places on the sheet */
+    await vzTap(fr, '[data-a="vz-step"][data-d="1"]'); s = await vzNow(fr);
+    assert.equal(s.out, '1:140Your scale · along axes', 'shown at once'); assert.deepEqual(s.vz, { iso: { n: 140 } });
+    await vzAt(fr, 140); await shot(page, `cef-vz-closer-${dev}`);
+    assert.deepEqual(await fr.evaluate(() => appSheets(appSketch(ROOT)).find((q) => q.name === 'ISOMETRIC').prims.filter((p) => p.k === 'tx' && /^1:\d/.test(p.s)).map((p) => p.s)), ['1:140 ALONG AXES', '1:140 ALONG AXES'], 'the view\'s title and the title block');
+    /* Fill: as large as fits; Closer cannot go further */
+    await vzTap(fr, '[data-a="vz-fill"]'); await vzAt(fr, 129); s = await vzNow(fr);
+    assert.deepEqual([s.out, s.vz, s.closer], ['1:129Fill · along axes', { iso: { n: 'fill' } }, false], 'Fill');
+    /* Farther from Fill (1:130), then Closer to 1:125, which does not fit: it stops at Fill, and the plan keeps Fill */
+    await vzTap(fr, '[data-a="vz-step"][data-d="-1"]'); await vzAt(fr, 130); assert.deepEqual((await vzNow(fr)).vz, { iso: { n: 130 } });
+    await vzTap(fr, '[data-a="vz-step"][data-d="1"]'); await vzAt(fr, 129); await page.waitForTimeout(200); s = await vzNow(fr);
+    assert.deepEqual([s.out, s.vz, s.closer], ['1:129Fill · along axes', { iso: { n: 'fill' } }, false], 'closer than fits: Fill');
+    /* the top view: its own size; moved to the right by the arrow, the orange frame with it; Auto puts it back */
+    await vzTap(fr, '[data-a="vz-k"][data-k="top"]'); await vzAt(fr, 100); const t0 = await vzNow(fr);
+    assert.equal(t0.pv, 'Top view sheet as exported, at 1:100');
+    await vzTap(fr, '[data-a="vz-step"][data-d="-1"]'); await vzAt(fr, 110); await page.waitForTimeout(1600);      /* (presses within 1.5 s are one step of Undo) */
+    await vzTap(fr, '[data-a="vz-mv"][data-x="1"]'); await page.waitForTimeout(150); await vzAt(fr, 110); s = await vzNow(fr);
+    assert.deepEqual(s.vz, { iso: { n: 'fill' }, top: { n: 110, x: 0.25 } }); assert.ok(s.at[0] > t0.at[0], `the orange frame moved right (${t0.at[0]} > ${s.at[0]})`);
+    /* Undo: the move taken back, the small sheet laid out again */
+    await fr.evaluate(() => undo()); await page.waitForTimeout(150); await vzAt(fr, 110); assert.deepEqual((await vzNow(fr)).vz, { iso: { n: 'fill' }, top: { n: 110 } }, 'Undo');
+    await vzTap(fr, '[data-a="vz-auto"]'); await vzAt(fr, 100); s = await vzNow(fr);
+    assert.deepEqual([s.out, s.vz], ['1:100Auto', { iso: { n: 'fill' } }], 'Auto: the top view as before');
+    await vzTap(fr, '[data-a="vz-close"]'); await page.waitForTimeout(200);
+    /* saved, and opened again: kept; Site details says so; the card shows it */
+    await fr.evaluate(() => CEF.flush()); const saved = JSON.parse(await page.evaluate(() => window.SAVED[window.SAVED.length - 1]));
+    assert.deepEqual(saved.site.vz, { iso: { n: 'fill' } }, 'saved with the plan');
+    assert.deepEqual(errors, []); await ctx.close();
+    ({ ctx, page, fr, errors } = await open(saved, vp));
+    await fr.evaluate(() => { openTab = 'site'; tab = tabSync = 'site'; sel = null; siteMore = true; refresh(true); }); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate(() => ROOT.site.vz), { iso: { n: 'fill' } }, 'opened again: kept');
+    assert.match(await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').parentElement.textContent), /Isometric\s*Fill\s*Top view\s*Auto/, 'Site details: the isometric at Fill');
+    await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').scrollIntoView()); await fr.click('[data-a="vz-open"]'); await vzAt(fr, 129);
+    assert.equal((await vzNow(fr)).out, '1:129Fill · along axes'); await shot(page, `cef-vz-card-${dev}`);
     assert.deepEqual(errors, []); await ctx.close();
   });
 }

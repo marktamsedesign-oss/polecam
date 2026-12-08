@@ -483,6 +483,7 @@ const TXT = 'type="text" autocomplete="off"';
 /* beta 4.1: a small picture beside the words of a button, so that an item is known at a glance */
 const ICON = {"dnap":"M6 2v16M9 5h8v9H9zM11 8h4M11 11h4M6 7h3M6 12h3","map":"M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2zM8 3v12M12 5v12","t3":"M10 2L3 18M10 2l7 16M5.2 13h9.6M7 9h6M5.2 13L13 9M14.8 13L7 9","t4":"M7 2L4 18M13 2l3 16M7 2h6M5.9 8h8.2M5 13h10M5.9 8l9.1 5M14.1 8L5 13","guy":"M10 2v16M10 4L3 18M10 4l7 14M8 18h4","mono":"M9 18l.5-16h1l.5 16zM6 5h8M7 8h6","tad":"M10 18V8M7.5 8V4.5a2.5 2.5 0 015 0V8zM7 18h6","palm":"M10 18V8M10 8C8 4 4 4 3 6M10 8c2-4 6-4 7-2M10 8C7 6 4 8 4 11M10 8c3-2 6 0 6 3","ezm":"M10 18V3M7 3h6M7 6h6M6 18h8","rtp":"M3 18h14M3 14h14v4M10 14V3M8 5h4","rtt":"M3 18h14M3 14h14v4M10 3l-3 11M10 3l3 11M8.4 9h3.2","cow":"M2 14h13v-3H2zM15 13h3M5 17a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM11 17a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM8 11V2M6 4h4","pad":"M2 12l8-4 8 4-8 4zM2 12v2l8 4 8-4v-2","odc":"M5 3h10v14H5zM10 3v14M8.5 9v2M11.5 9v2","cabin":"M3 8l7-5 7 5v9H3zM8 17v-5h4v5","gen":"M3 6h14v10H3zM6 16v2M14 16v2M6 11l2-2 2 4 2-4 2 2","tank":"M6 6h8a4 4 0 010 8H6a4 4 0 010-8zM7 14v3M13 14v3","box":"M3 7l7-3 7 3v7l-7 3-7-3zM3 7l7 3 7-3M10 10v7","epole":"M10 18V2M5 5h10M7 5v2M13 5v2","hh":"M3 3h14v14H3zM7 7v6M7 10h6M13 7v6","rpole":"M8 18V2M8 4h6v9M12 11l2 2 2-2","odf":"M2 6h16v8H2zM5 10h.01M8 10h.01M11 10h.01M14 10h.01","clo":"M7 3h6v10a3 3 0 01-6 0zM7 6h6M9 16v2M11 16v2","sbox":"M3 3h14v14H3zM12.5 7.5c-3-1.5-5 .5-2.5 2.5s.5 4-2.5 2.5","exit":"M4 18V9a5 5 0 015-5h7M13 2l3 2-3 2","enc":"M2 6h16v8H2zM6 10a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0M11 10a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0","rack":"M5 2h10v16H5zM5 6h10M5 10h10M5 14h10","runit":"M2 7h16v6H2zM5 10h4M14 10h.01","port":"M3 3h14v14H3zM10 13a3 3 0 100-6 3 3 0 000 6z","ac":"M2 5h16v7H2zM5 9h10M6 15v2M10 15v2M14 15v2","ladder":"M5 2v16M15 2v16M5 5h10M5 9h10M5 13h10M5 17h10","conduit":"M2 8h16M2 12h16M2 8v4M18 8v4","encase":"M2 5h16v10H2zM2 9h16M2 11h16","trench":"M2 6h4v8h8V6h4M4 3l2 2M9 3l2 2M14 3l2 2","part":"M2 9h16v2H2z","gate":"M3 17V5M17 17V5M3 7h6v9H3zM11 7h6v9h-6z","door":"M5 17V3h10v14M12 10h.01","eye":"M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6S1.5 10 1.5 10zM10 12.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2z","eyeoff":"M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6S1.5 10 1.5 10zM10 12.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2zM3 17L17 3","cam":"M2 6h4l1.5-2h5L14 6h4v10H2zM10 14a3 3 0 100-6 3 3 0 000 6z","img":"M2 4h16v12H2zM2 13l4-4 4 4 3-3 5 5M13.5 8a1 1 0 100-2 1 1 0 000 2z"};
 Object.assign(ICON, { troom: 'M2 18V7l8-5 8 5v11zM7 9h6v9H7zM7 12h6M7 15h6', orack: 'M3 6h10v12H3zM7 2h10v12H7zM3 6l4-4M13 6l4-4M13 18l4-4M3 18l4-4', rack2: 'M6 2v15.5M14 2v15.5M5 2.5h10M6 15h8M3 17.5h6M11 17.5h6M8 6.5h4v3H8z', txt: 'M1.5 16l4.2-11h1.1l4.2 11M3.2 12.2h6.1M15 10.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8M17.4 9.6v6.4', ped: 'M5.5 18V8h9v10M4 18h12M7.5 10.5h5v5h-5zM10 2v6' });      /* (fix 47) telco room, open rack, text size, pedestal box (fix 48: the open rack drawn with its four posts; the 2-post rack) */
+ICON.vz = 'M2 4h16v12H2zM7 8h6v4H7zM4.5 6.5L7 8M15.5 6.5L13 8M4.5 13.5L7 12M15.5 13.5L13 12';      /* (beta 7.40, CEF view size) the Size button: a drawing growing on its sheet */
 const ico = k => ICON[k] ? '<svg class="pi" viewBox="0 0 20 20" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>' : '';
 Object.assign(ICON, { turn: 'M15.6 6.4A6.4 6.4 0 1 0 16.4 12M16.6 2.8v4.1h-4.1', copy: 'M7.5 7.5h9v9h-9zM4 12.5V3.5h9', inside: 'M3 17.5h14M5 17.5V2.5h7.5v15M12.5 3.5l3.5 1.5v11l-3.5 1.5M10 10.2h.01', pen: 'M3.5 16.5l1-4 9-9 3 3-9 9zM11.5 5.5l3 3', fitb: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 8h6v4H7z', exp: 'M10 3v9M6.5 8.5L10 12l3.5-3.5M4 14v3h12v-3', doc: 'M5 2h7l4 4v12H5zM12 2v4h4M7.5 11h5M7.5 14h5', dxfi: 'M3 17L17 3v14zM11 17v-2M14 17v-2M8 17v-2', list: 'M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01', tbl: 'M3 4h14v12H3zM3 8h14M3 12h14M8 4v12', back: 'M12 4l-6 6 6 6' });      /* beta 4.2 (19:25) */
 let expOpen = false;      /* the small menu of the Export button */
@@ -551,6 +552,7 @@ function tabSite() {
     h += '<p class="hint">The conduit is 2 runs of ' + PVC_MM + ' mm PVC, concrete encased, with 4 x 32 mm sub-ducts, and the G.I. riser pipe is ' + PVC_MM + ' mm, as on the hand-made plans. Lengths and tables always use the real depth.</p>';
   }
   if (!S.room) h += '<h3>Part details on the isometric sheet</h3><div class="eyes">' + PART_DETAILS.map(q => '<button class="eye" id="f_site_pd_' + q[0] + '" data-a="pd" data-k="' + q[0] + '" aria-pressed="' + (pdOn(S, q[0]) ? 'true' : 'false') + '">' + ico(pdOn(S, q[0]) ? 'eye' : 'eyeoff') + esc(q[1]) + '</button>').join('') + '</div><p class="hint">An enlarged drawing of the part with the name of each piece, in a dashed frame beside the isometric. The riser pole detail and the riser pipe detail are left out unless you turn them on here. A detail shows only when the plan has that part.</p>';      /* (22:24) */
+  if (!S.room) h += vzSum();      /* (beta 7.40, CEF view size) */
   h += '<h3>Names on the drawing</h3><div class="one">' + Sel('Size of the names', 'site.txt', txAuto(S) ? 'auto' : String(Math.round(txK(S) * 100)), [['auto', 'Automatic'], ['70', 'Small, 1.5 mm on the sheet'], ['85', '1.8 mm'], ['100', 'Standard, 2.2 mm'], ['120', '2.6 mm'], ['140', '3.0 mm'], ['170', 'Large, 3.7 mm']]) + '</div>';
   h += '<p class="hint">Automatic: a name is written at the standard size on its item or beside it. One that finds no room there is written smaller, never under 1.8 mm on the A3 sheet (the usual least size of text on a drawing), If there is still no room it is written right beside the item even across a line of the drawing (the line is broken under the name), and gets a leader with an arrow only when that does not work either. A long name, such as the one of a proposed conduit, goes to clear space in a few lines with a leader and an arrowhead, as on the hand-made plans. A proposed item says PROPOSED; lengths are in green. A size you pick is used for every name.</p>';
   h += '<div class="eyes">' + NAMES.filter(q => q[0] !== 'troom' || S.els.some(isTR)).map(q => '<button class="eye" id="f_site_nm_' + q[0] + '" data-a="nm" data-k="' + q[0] + '" aria-pressed="' + (nameOn(S, q[0]) ? 'true' : 'false') + '">' + ico(nameOn(S, q[0]) ? 'eye' : 'eyeoff') + esc(q[1]) + '</button>').join('') + '</div>';
@@ -1009,6 +1011,79 @@ function txtTray() {
   else h += '<p class="hint">To make one name larger or smaller' + (view === 'iso' || view === 'sheets' ? ': in the Sketch view, tap it twice' : ', tap it twice') + ' to pick it, then A&minus; or A+ over the drawing.</p>';      /* (fix 47) names are picked on the sketch only */
   return h;
 }
+/* (beta 7.40, CEF view size) the owner: "the user can adjust the printed views closeness to the details.. as you can see on the photo there are greater unused
+   space on the printed pdf ... Let the user adjust accordingly to its preferences". The card of the Size button over the Sheets (also opened from Site details):
+   for the isometric and the top view, Farther and Closer by the steps of VZ_STEPS with the scale the sheet prints, Auto (as before: size and place) and Fill
+   (as large as fits); Closer stops at Fill. The drawing is moved by the arrows or by dragging its orange frame on the small sheet. The small sheet is that
+   page as it is made for the export, on the app's frame (the generic template's drawing area); it is laid out a moment after a press, so the buttons answer
+   at once. Kept in the plan (site.vz), so Undo, saving and every export follow. */
+let vzOpen = false, vzK = 'iso', vzPv = null, vzT = 0, vzSheetsT = 0, vzDrag = null, vzWant = false;      /* vzWant: a step was just asked for (only then a scale that does not fit becomes Fill: looking changes nothing) */
+const VZW = { iso: 'Isometric', top: 'Top view' }, vzName = k => k === 'iso' ? 'ISOMETRIC' : 'TOP VIEW';
+const vzKey = () => JSON.stringify(appSketch(ROOT)) + '|' + vzK;
+function vzBuild() {
+  const key = vzKey(); if (vzPv && vzPv.key === key) return vzPv;
+  const sh = appSheets(appSketch(ROOT), { only: [vzName(vzK)] })[0], I = sh && sh.vz; if (!I) return null; const AI = allImg(); let o = '';
+  for (const im of sh.images) if (AI[im.id]) o += '<image href="' + AI[im.id] + '" x="' + r3(im.x) + '" y="' + r3(-im.y - im.h) + '" width="' + r3(im.w) + '" height="' + r3(im.h) + '" preserveAspectRatio="none"/>';
+  const rc = (b, c) => '<rect class="' + c + '" x="' + r3(b[0]) + '" y="' + r3(-b[3]) + '" width="' + r3(b[2] - b[0]) + '" height="' + r3(b[3] - b[1]) + '"/>';
+  const svg = '<svg class="vzs" viewBox="-3 ' + r3(-SH.H - 3) + ' ' + r3(SH.W + 6) + ' ' + r3(SH.H + 6) + '" role="img" aria-label="' + esc(VZW[vzK]) + ' sheet as exported, at 1:' + I.N + '"><rect class="sheetbg" x="0" y="' + r3(-SH.H) + '" width="' + SH.W + '" height="' + SH.H + '"/>' + o + svgPrims(sh.prims) + rc(I.box, 'vzbox') + '<g class="vzat">' + rc(I.at, 'vzr') + '</g></svg>';
+  vzPv = { key, I, svg }; vzStop(); return vzPv;
+}
+/* a scale asked for that does not fit stops at Fill: the plan keeps Fill (as the small sheet showed it) */
+function vzStop() { const z = vzOf(ROOT, vzK), I = vzPv && vzPv.I, w = vzWant; vzWant = false; if (!w || !I || !(z.n > 0) || !I.fill) return; vzSet({ n: 'fill' }); vzPv.key = vzKey(); save(); }
+function vzSet(o) { const si = ROOT.site, a = Object.assign({}, si.vz), z = Object.assign({}, a[vzK], o); for (const k of ['n', 'x', 'y']) if (!z[k]) delete z[k]; if (Object.keys(z).length) a[vzK] = z; else delete a[vzK]; if (Object.keys(a).length) si.vz = a; else delete si.vz; }
+const vzNow = () => (vzPv && vzPv.key === vzKey() ? vzPv.I : null);
+function vzWord(I, z) { return !z.n ? 'Auto' : z.n === 'fill' || (I && I.fill) ? 'Fill' : 'Your scale'; }
+function vzTray() {
+  const z = vzOf(ROOT, vzK), I = vzNow(), N = I ? I.N : z.n > 0 ? z.n : 0, fill = I ? I.fill : z.n === 'fill', far = N && N >= VZ_STEPS[VZ_STEPS.length - 1];
+  if (!I && !vzT) setTimeout(() => { if (vzOpen && !vzT && !vzNow()) vzSched(true); }, 0);      /* (the plan changed under the card, e.g. Undo: its sheet again) */
+  let h = '<div class="hhd"><span>Views on the sheets</span><button type="button" class="b s" data-a="vz-close">Done</button></div>';
+  h += '<div class="og big vzk" role="group" aria-label="Which view">' + ['iso', 'top'].map(k => '<button type="button" data-a="vz-k" data-k="' + k + '" aria-pressed="' + (vzK === k) + '">' + VZW[k] + '</button>').join('') + '</div>';
+  h += '<div class="vzpv' + (I ? '' : ' busy') + '" id="vzPv">' + (vzPv && vzPv.key.endsWith('|' + vzK) ? vzPv.svg : '') + '</div>';
+  h += '<div class="tsz"><button type="button" class="tile" data-a="vz-step" data-d="-1" aria-label="Farther: the drawing smaller" title="Farther: the drawing smaller"' + (far ? ' disabled' : '') + '><span class="am" aria-hidden="true">&minus;</span><span>Farther</span></button>'
+    + '<output class="tszv" id="vzOut" aria-live="polite">' + (N ? '1:' + N : '&hellip;') + '<small>' + vzWord(I, z) + (vzK === 'iso' ? ' · along axes' : '') + '</small></output>'
+    + '<button type="button" class="tile" data-a="vz-step" data-d="1" aria-label="Closer: the drawing larger" title="Closer: the drawing larger"' + (fill ? ' disabled' : '') + '><span class="ap" aria-hidden="true">+</span><span>Closer</span></button></div>';
+  h += '<div class="vzrow"><div class="tiles tchips" role="group" aria-label="Size">' + [['vz-auto', 'Auto', 'Auto: the usual scale, in the middle', !z.n && !z.x && !z.y], ['vz-fill', 'Fill', 'Fill: as large as fits its room', z.n === 'fill' || (fill && !!z.n)]].map(q => '<button type="button" class="tile" data-a="' + q[0] + '" aria-pressed="' + q[3] + '" title="' + q[2] + '" aria-label="' + q[2] + '"><span class="ch" aria-hidden="true">' + q[1] + '</span></button>').join('') + '</div>'
+    + '<span class="og big vzmv" role="group" aria-label="Move the drawing on the sheet">' + [['-1', '0', '&larr;', 'left'], ['0', '1', '&uarr;', 'up'], ['c', 'c', '&#9678;', 'to the middle'], ['0', '-1', '&darr;', 'down'], ['1', '0', '&rarr;', 'right']].map(q => '<button type="button" data-a="vz-mv" data-x="' + q[0] + '" data-y="' + q[1] + '" aria-label="Move the drawing ' + q[3] + '" title="Move the drawing ' + q[3] + '">' + q[2] + '</button>').join('') + '</span></div>';
+  return h + '<p class="hint">Drag the orange frame to move the drawing.</p>';
+}
+/* the small sheet laid out a moment after a press (the buttons answer first); the Sheets view behind follows a little later */
+function vzSched(only) {      /* only: the small sheet alone (the plan was drawn again already: an Undo) */
+  clearTimeout(vzT); const pv = document.getElementById('vzPv'); if (pv) pv.classList.add('busy');
+  vzT = setTimeout(() => { vzT = 0; if (!vzOpen || !ROOT) return; try { vzBuild(); } catch (e) { vzPv = null; } const pop = document.getElementById('tbpop'); if (pop && vzOpen) pop.innerHTML = vzTray(); }, 30);
+  if (!only) { clearTimeout(vzSheetsT); vzSheetsT = setTimeout(() => { vzSheetsT = 0; if (shown('sheets')) drawSheets(); }, 900); }
+}
+/* the Sheets view on the page of the view being sized */
+function vzLook() { const i = vzK === 'iso' ? 3 : 4; VB.sheets = { x: -8, y: -SH.H - 8 + i * (SH.H + 14), w: SH.W + 16, h: SH.H + 16 }; needFit.sheets = false; if (shown('sheets')) applyVB('sheets'); }
+function vzClose() { vzOpen = false; vzDrag = null; if (vzSheetsT) { clearTimeout(vzSheetsT); vzSheetsT = 0; if (shown('sheets')) drawSheets(); } }
+function vzAct(a, d) {
+  if (a === 'vz-k') { vzK = d.k === 'top' ? 'top' : 'iso'; vzLook(); drawStrip(); vzSched(); return; }
+  if (VIEW || !ROOT) return; const z = vzOf(ROOT, vzK);
+  if (a === 'vz-step') {
+    let I = vzNow(); if (!I) { try { I = (vzBuild() || {}).I; } catch (e) { I = null; } } if (!I) return; const up = +d.d > 0;
+    if (up && I.fill) { say('Closer cannot go: the ' + VZW[vzK].toLowerCase() + ' fills its room at 1:' + I.N + '.'); return; }
+    const L = VZ_STEPS.filter(q => (up ? q < I.N : q > I.N)), n = L.length ? (up ? L[L.length - 1] : L[0]) : up ? 'fill' : 0; if (!n) return;
+    push('vz:' + vzK); vzSet({ n }); vzWant = true; say(VZW[vzK] + ': ' + (n === 'fill' ? 'as large as fits' : '1:' + n + (vzK === 'iso' ? ' along axes' : '')) + '.');
+  } else if (a === 'vz-auto') { if (!z.n && !z.x && !z.y) return; push('vz:' + vzK); vzSet({ n: 0, x: 0, y: 0 }); say(VZW[vzK] + ': Auto, the usual scale, in the middle.'); }
+  else if (a === 'vz-fill') { if (z.n === 'fill') return; push('vz:' + vzK); vzSet({ n: 'fill' }); say(VZW[vzK] + ': as large as fits its room.'); }
+  else if (a === 'vz-mv') { const c = d.x === 'c', x = c ? 0 : clamp(z.x + 0.25 * +d.x, -1, 1), y = c ? 0 : clamp(z.y + 0.25 * +d.y, -1, 1); if (x === z.x && y === z.y) { if (!c) say('It is at the edge of its room on that side.'); return; } push('vz:' + vzK); vzSet({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }); }
+  else return;
+  save(); drawStrip(); vzSched();
+}
+/* drag the orange frame: where the drawing goes in the room it leaves (an x and y from -1 to 1), set when it is let go */
+{ const pop = document.getElementById('tbpop'); if (pop) {
+  pop.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.vzat'), I = vzNow(); if (!g || !I || VIEW) return; const svg = g.ownerSVGElement, m = svg && svg.getScreenCTM(); if (!m) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { }
+    vzDrag = { g, I, k: 1 / m.a, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, sx: Math.max(0, (I.box[2] - I.box[0]) - (I.at[2] - I.at[0])) / 2, sy: Math.max(0, (I.box[3] - I.box[1]) - (I.at[3] - I.at[1])) / 2 }; g.classList.add('on'); });
+  pop.addEventListener('pointermove', e => { const D = vzDrag; if (!D) return; const I = D.I, cx = (I.box[0] + I.box[2]) / 2 - (I.at[0] + I.at[2]) / 2, cy = (I.box[1] + I.box[3]) / 2 - (I.at[1] + I.at[3]) / 2;      /* (cx, cy: from where it is to the middle) */
+    D.dx = clamp((e.clientX - D.x0) * D.k, cx - D.sx, cx + D.sx); D.dy = clamp(-(e.clientY - D.y0) * D.k, cy - D.sy, cy + D.sy); D.g.setAttribute('transform', 'translate(' + r3(D.dx) + ' ' + r3(-D.dy) + ')'); });
+  const end = () => { const D = vzDrag; if (!D) return; vzDrag = null; D.g.classList.remove('on'); if (Math.abs(D.dx) < 0.5 && Math.abs(D.dy) < 0.5) { D.g.removeAttribute('transform'); return; }
+    const z = vzOf(ROOT, vzK), x = D.sx > 0.01 ? clamp(z.x + D.dx / D.sx, -1, 1) : z.x, y = D.sy > 0.01 ? clamp(z.y + D.dy / D.sy, -1, 1) : z.y; push('vz:' + vzK); vzSet({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }); save(); vzSched(); };
+  pop.addEventListener('pointerup', end); pop.addEventListener('pointercancel', end);
+} }
+/* Site details: what each view prints at, and the way to the card */
+function vzSum() {
+  const one = k => { const z = vzOf(ROOT, k), I = vzPv && vzPv.key === JSON.stringify(appSketch(ROOT)) + '|' + k ? vzPv.I : null; return '<span><small>' + VZW[k] + '</small><b>' + (I ? '1:' + I.N : z.n > 0 ? '1:' + z.n : vzWord(null, z)) + '</b>' + (I || z.n > 0 ? '<i>' + vzWord(I, z) + (z.x || z.y ? ', moved' : '') + '</i>' : z.x || z.y ? '<i>moved</i>' : '') + '</span>'; };
+  return '<h3>Isometric and top view on the sheets</h3><div class="signl">' + one('iso') + one('top') + '<button class="b s" data-a="vz-open">' + ico('vz') + 'Closer or farther…</button></div>';
+}
 /* (15 Nov) the card of the orange eye button: each thing that is hidden, one large button to show it again. Every Show goes through the eye of the item or
    of the name (it-eye, lab-eye), so Undo, saving and the sheets work as they do there. On a view-only plan the list is greyed: only the screen-only Names and Open work. */
 function hidTray(L) {
@@ -1033,7 +1108,7 @@ function drawStrip() {
       if (hidN0 >= 0 && n > hidN0) { hb.classList.remove('pulse'); void hb.offsetWidth; hb.classList.add('pulse'); } }
     hidN0 = n; }
   if (!HL.n) hidOpen = false; pop.classList.toggle('hid', hidOpen);
-  const off = !!focus || !!(S.room && (VIEW || view === 'sheets')); tb.hidden = off; txtFab(off); if (off) { palOpen = expOpen = txtOpen = false; pop.innerHTML = hidOpen ? hidTray(HL) : ''; pop.hidden = !hidOpen; return; }
+  const off = !!focus || !!(S.room && (VIEW || view === 'sheets')); tb.hidden = off; txtFab(off); if (off) { palOpen = expOpen = txtOpen = vzOpen = false; pop.innerHTML = hidOpen ? hidTray(HL) : ''; pop.hidden = !hidOpen; return; }
   const only = !!VIEW || view === 'sheets';      /* (19:25) on the sheets, and on a plan that is view only, the strip holds the export alone */
   const room = !!S.room, B = (a, icon, label, on, extra, dis) => '<button type="button" data-a="' + a + '"' + (extra || '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (dis ? ' disabled' : '') + ' title="' + esc(label) + '">' + ico(icon) + '<span>' + esc(label) + '</span></button>';
   let h = B('tool-sel', 'ptr', 'Select', mode === 'select' && !palOpen && !expOpen && !hidOpen) + B('tool-box', 'boxsel', 'Box', boxOn && mode === 'select') + '<i></i>' + B('tool-foc', 'foc', room ? 'Cable' : 'FOC', mode === 'route');
@@ -1043,6 +1118,7 @@ function drawStrip() {
   h += '<i></i>' + B('tool-undo', 'undo', 'Undo', false, '', !hist.length) + B('del', 'bin', 'Delete', false, '', !sel || sel.k === 'photo' || sel.k === 'lab');
   if (only) { h = ''; palOpen = false; }
   if (view !== 'sheets') h += (h ? '<i></i>' : '') + B('tool-names', namesOff ? 'eyeoff' : 'eye', namesOff ? 'Names off' : 'Names', namesOff);      /* (22:24) every name on or off, on the screen */
+  if (view === 'sheets' && !VIEW && !room) h += B('tool-vz', 'vz', 'Size', vzOpen) + '<i></i>'; else vzOpen = false;      /* (beta 7.40, CEF view size) the isometric and top view: closer or farther on their sheets */
   if (!VIEW) h += (h && view === 'sheets' ? '<i></i>' : '') + '<button type="button" data-a="tool-txt" aria-pressed="' + (txtOpen ? 'true' : 'false') + '" aria-haspopup="true" aria-label="Size of the names: larger or smaller" title="Size of the names: larger or smaller">' + ico('txt') + '<span>Text</span></button>';      /* (fix 47) */
   else txtOpen = false;
   if (!room) h += (h && view === 'sheets' ? '<i></i>' : '') + B('tool-exp', 'exp', 'Export', expOpen);      /* (19:25) PDF, DXF or both */
@@ -1054,20 +1130,23 @@ function drawStrip() {
   if (expOpen) { const libs = typeof PDFLib !== 'undefined', can = dlReady && dl && !busy, tile = (kind, icon, label, ok) => '<button type="button" class="tile" data-a="exp-go" data-kind="' + kind + '"' + (ok ? '' : ' disabled') + '>' + ico(icon) + '<span>' + label + '</span></button>';
     pop.innerHTML = '<b>Export</b><div class="tiles">' + tile('pdf', 'doc', 'PDF', can && libs) + tile('dxf', 'dxfi', 'AutoCAD (DXF)', can) + tile('zip', 'exp', 'Both (ZIP)', can && libs) + '</div><p class="hint" style="margin:8px 2px 0">PDF: the sheets, to print or to send. AutoCAD (DXF): the sheets for AutoCAD, with a layout tab for each. Both (ZIP): DXF + PDF + KML + photos, and the sketch. Which pages the DXF holds: Menu, then Check and export.' + (libs ? '' : ' The PDF part did not load: reload with the network on.') + '</p>' + (HOST && HOST.tplTest && HOST.tplTest() ? '<p class="note" style="margin:8px 2px 0">' + esc(HOST.tplTest()) + ': the files say _TEST.</p>' : ''); }      /* (stage 11, templates) the admin's testing CEF template, said before anything is made */
   if (txtOpen) pop.innerHTML = txtTray();
+  if (vzOpen) pop.innerHTML = vzTray();
   if (hidOpen) pop.innerHTML = hidTray(HL);
-  pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen);
+  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen);
 }
-{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
+{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
 for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id); if (n) n.addEventListener('click', e => {      /* (fix 47: fab, the round Text button of a phone) */
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (!b.closest('#tbpop')) hidOpen = false;      /* (15 Nov) a tool closes the card of what is hidden; a row of the card keeps it open */
   else if (e.detail === 0) setTimeout(hidFocus, 0);      /* (a row taken with the keyboard: the keys stay in the card) */
   if (a === 'hid-close') { hidOpen = false; drawStrip(); return; }
-  if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
+  if (a === 'tool-vz' || a === 'vz-close') { const open = a === 'tool-vz' && !vzOpen; palOpen = expOpen = hidOpen = txtOpen = false; if (open) { vzOpen = true; vzLook(); vzSched(); } else vzClose(); drawStrip(); return; }      /* (beta 7.40, CEF view size) */
+  if (/^vz-/.test(a)) { vzAct(a, b.dataset); return; }
+  if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = vzOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
     txtOpen = false; if (txtAt != null && txtAt !== txtNow()) say('Fit shows the whole plan at the new size.'); drawChrome(); txtAt = null; return; }      /* closed with Done: the views keep their zoom, so the names stay at the size just seen (a fit would zoom out to the names placed far out and make them look smaller; Fit is there for the whole plan) */
   if (a === 'txt-step' || a === 'txt-set') { txtSet(a === 'txt-set' ? b.dataset.v : txtNext(+b.dataset.d)); return; }
   if (a === 'labk') { action(a, b); return; }
-  txtOpen = false;
+  txtOpen = false; if (vzOpen) vzClose();
   if (a === 'tool-pal') { const open = !palOpen; if (mode !== 'select') toolSel(); palOpen = open; expOpen = false; drawStrip(); return; }
   if (a === 'tool-exp') { const open = !expOpen; if (mode !== 'select' && !VIEW) toolSel(); palOpen = false; expOpen = open; drawStrip(); return; }
   if (a === 'exp-go') { expOpen = false; drawStrip(); doExport(b.dataset.kind); return; }
@@ -1499,6 +1578,7 @@ function action(a, b) {
     case 'pt-del': push(); delPt(d.f === 'ug' ? 'ug' : 'ae', +d.i); sel = null; refresh(true); return;
     case 'nm': applyField('site.nm.' + d.k, { value: nameOn(S, d.k) ? '0' : '1' }); refresh(true); return;
     case 'sign-edit': signOpen = !signOpen; drawPanel(); return;      /* (22:24) */
+    case 'vz-open': { if (S.room) return; vzK = 'iso'; if (view !== 'sheets') setView('sheets'); if (!wide()) sheetSet('peek', true); palOpen = expOpen = hidOpen = txtOpen = false; vzOpen = true; vzLook(); drawStrip(); vzSched(); return; }      /* (beta 7.40, CEF view size) from Site details: the Sheets, with the card of the Size button */
     case 'pd': { if (S.room || !PART_DETAILS.some(q => q[0] === d.k)) return; push(); const si = S.site; si.pd = Object.assign({}, si.pd); si.pd[d.k] = !pdOn(S, d.k); needFit.sheets = true; refresh(true); return; }
     case 'lab-eye': { const k = d.key; if (!k) return; push(); const r = S.lab[k] || (S.lab[k] = {}); if (r.off) delete r.off; else r.off = 1; needFit.sheets = true;
       say(r.off ? hidSay('Name hidden.') : 'Name shown again.'); refresh(true); return; }      /* (15 Nov) a message, as for an item */
