@@ -4,6 +4,46 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.40 / 2.45.42 (on beta 7.39)
+
+The owner's photos of Beta 7.39 (items 98-102), their answers on the panels demo (Q1-Q10 yes; Q5 and photos 2-4: keep the ports circle,
+the splice diagram and the fiber-to-port diagram; 102 as one line per cable), the port details (105), the CEF views closer or farther
+and the site label (103, 104), and "Push to beta when all pass". Beta only.
+
+**Run on the joined tree before the push (all pass):** the quick suite (`*.test`, 230); 47 spec files in three lanes (splice-scenarios 26,
+splice-edit 35, splice-page 4, splice-v2 4, box-select 4, command-line 5, every drawing-* spec, plan-export 5, add-pin 10, the cef-* specs,
+project-name-title 4, client-templates 2, client-plan-template 3, plan-templates 4, team-setup 8, theme 6, user-permissions 9 and the
+rest); `drawing-fixes.spec` "the stamped photos kept are bounded" failed once while the other lanes ran (the known flaky test, below) and
+passed 7/7 twice alone. The tester's harness (nine scenarios, 78 steps): exit 0, the same as Beta 7.39 step by step, with fewer single
+line label clashes. The sample test project on a phone and a computer: no page errors, 1,045m, 0 clashes, 3 sheets.
+
+**The splicing page** (`vendor/splice/`): 98 (an element's words in pieces), 99 (Arrange on the detailed drawing), 100 (the panel's size,
+remembered), 102 (one line of fibers' words per cable end, each range its own pick), 101 (element pages laid out anew, diagrams kept,
+Terminations without Apply), 105 (reserve: site and project; broken: break at m and remarks; PORT NOTES on the detailed drawing; saved in
+`meta.splice2` as `A.term[id].pn`).
+
+- **Run on the branch (all pass):** the quick suite with every spec (541: 540 pass, 1 skipped, the private company template),
+  `splice-edit.spec` 34 + the 105 tests, `splice-scenarios.spec` 26, `splice-page.spec` 4.
+- **Known limits:** the Reserve "Project" box is free text (the splicing page has no project list); PORT NOTES goes above or beside the
+  ODF's name block, whichever is free first; the port details are not in the FTP / port record table; the panel is 300 px to the smaller
+  of 1000 px or the window less 340 px.
+
+**The CEF plan** (`vendor/cef/30_core.js`, `40_iso.js`, `50_export.js`, `ui.js`, `cef.html`, one line in `app.js` handing the project's
+site name, PLA ID and serial number to the editor): 103 (`site.vz.iso` / `site.vz.top`: Auto as before, fine steps, Fill, closer past Fill
+down to Fill/4 and never past 1:20, the drawing cut to its area for the PDF, the DXF and client templates, moved by arrows or dragging; a
+live small sheet in the card), 104 (`site.prj` the project's values, `site.tl` the label's lines; the cover and title block unchanged).
+
+- **Run on the branch (all pass):** `*.test` 230; `cef-drawing.spec` 8, `cef-site.spec` 8, `cef-template.spec` 4, `cef-company.spec` 2,
+  `project-name-title.spec` 4 (1 skipped, the private template), `client-templates.spec` 2, `client-plan-template.spec` 3,
+  `plan-templates.spec` 4, `riser-detail.spec` 3, `box-select.spec` 4, `command-line.spec` 5, `plan-export.spec` 5, `drawing-hide.spec` 3,
+  `drawing-notes.spec` 5, `drawing-tools.spec` 7, `splice-page.spec` 4, `team-setup.spec` 8, `theme.spec` 6, `user-permissions.spec` 9.
+  Existing hash tests: Auto prints byte for byte as before.
+- **Known limits:** the small sheet is laid out on the app's frame (a client template with another drawing area may print another
+  scale, still never past its own limits); right after reopening, Site details says "Your scale" for a past-Fill view until the card lays
+  it out; a run named on its longest piece loses its name when that piece is cut off; past Fill, texts and photos only partly inside are
+  left out; existing plans show the project's PLA ID and serial on the label until turned off; DXF block numbers differ from Auto's after
+  a Fill (numbering only).
+
 ## Beta 7.39 / 2.45.41 (on beta 7.38)
 
 The owner's screen recording of Beta 7.38 (items 91-97 and the demo page's answers Q1-Q13), and "when all pass, push to beta for my
