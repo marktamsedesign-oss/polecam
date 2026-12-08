@@ -1650,9 +1650,10 @@
     return block(G);
   }
   /* the CONNECTIONS box: one row per leg, W wide */
-  function accessConnections(P, W) {
-    const legs = P.legs.filter(l => !l.bad); if (!legs.length) return null;
-    const G = new Gfx(); G.tx(0, 6, 'CONNECTIONS:', 2.2, 'LEGEND', { bold: true });
+  function accessConnections(P, W, part) {
+    let legs = P.legs.filter(l => !l.bad); if (!legs.length) return null;
+    if (part) legs = legs.slice(part[0], part[1]); /* ([E54] its rows from part[0] to part[1], on a sheet of their own) */
+    const G = new Gfx(); G.tx(0, 6, 'CONNECTIONS:' + (part && part[0] ? ' (CONTINUED)' : ''), 2.2, 'LEGEND', { bold: true });
     const fr = [0.04, 0.17, 0.17, 0.22, 0.12, 0.28], heads = ['#', 'FROM', 'TO', 'FIBERS', 'VIA', 'STATUS'];
     const rows = legs.map(l => {
       const fib = l.n + 'F · ' + (l.state === 'future' ? 'xx-xx' + (l.futureCable ? ' (' + l.futureCable + ')' : '') : l.fibers.length ? l.fibers.map(f => (f.ends || []).some(X => P.ctbf.has(X + '|' + f.key)) ? 'TBF' : f.text || '-').join(' > ') : 'NO CABLE YET');
@@ -3245,8 +3246,13 @@
           list.push(...r.sheets); mspace(list, n0, r.draw, r.area, ED.det, head, 'det', pinD ? null : fitD);
         } else {
           /* the legend in columns at the left, the CONNECTIONS box (one row per leg) at the right, the diagram above them */
-          const any = plan.legs.some(l => !l.bad), leg = tagged(accessLegend(plan, any ? 3 : 0), 'legend'), con = tagged(any ? accessConnections(plan, Math.max(150, Math.min(250, AREA.x1 - AREA.x0 - leg.w - 14))) : null, 'conn');
-          const n0 = list.length, top0 = con ? AREA.y0 + 1 + Math.max(leg.h, con.h) + 7 : AREA.y0 + 20;
+          const any = plan.legs.some(l => !l.bad), leg0 = tagged(accessLegend(plan, any ? 3 : 0), 'legend'), con0 = tagged(any ? accessConnections(plan, Math.max(150, Math.min(250, AREA.x1 - AREA.x0 - leg0.w - 14))) : null, 'conn');
+          /* [E54] (stage 32, Q12, the owner: yes to "when the legend or the CONNECTIONS table doesn't fit, may it go alone on the last sheet")
+             one taller than 45 % of the drawing area (it would crowd the diagram out) is left off the diagram's sheet and goes alone on a sheet
+             after the single line's (the CONNECTIONS table on as many as its rows need, CONTINUED). model.noAlone: as before */
+          const LIM = model.noAlone ? Infinity : 0.45 * (AREA.y1 - AREA.y0), conAlone = !!con0 && con0.h > LIM, legAlone = leg0.h > LIM;
+          const leg = legAlone ? { prims: [], w: 0, h: 0 } : leg0, con = conAlone ? null : con0;
+          const band = !!con || (conAlone && leg.h > 0), n0 = list.length, top0 = band ? AREA.y0 + 1 + Math.max(leg.h, con ? con.h : 0) + 7 : AREA.y0 + 20; /* ([E54] the CONNECTIONS alone: the legend's band as with it) */
           plan.sldArea = { w: AREA.x1 - AREA.x0, h: AREA.y1 - top0 }; /* [E28] the room the sheet leaves the diagram */
           /* [E33] (demo 7, item 51: "a long single line folds or splits into several sheets with match lines and a key; labels never cramp") folded
              and still too small to read: split as the detailed drawing is (a key map, then each part on its sheet, match lines between them), the
@@ -3254,13 +3260,18 @@
           const sb = edSLD();
           const pin = ED.sld && ED.sld['@pin']; /* [E36] */
           /* ([E44] too small to read: a grid of frames, readable, in place of [E33]'s split) */
-          const top = con ? AREA.y0 + 1 + Math.max(leg.h, con.h) : 0, SA = { x0: AREA.x0, y0: con ? top + 7 : AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 };
+          const top = band ? AREA.y0 + 1 + Math.max(leg.h, con ? con.h : 0) : 0, SA = { x0: AREA.x0, y0: band ? top + 7 : AREA.y0 + 20, x1: AREA.x1, y1: AREA.y1 };
           const fitS = pin ? null : fitAuto(sb, SA, 1.45, 0, ED.sld && ED.sld['@fit'], plan.sldShort && !model.noSldSplit ? +(plan.m.sldText || gopt.text) : 0);
           const pages = paginate([sb], { area: SA, center: true, grow: 1.45, pin: pin || fitS });
-          if (!con) list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
-          else list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, top).concat(xf(con.prims, 1, AREA.x1 - con.w, top))));
+          if (!band) list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, AREA.y0 + 13)));
+          else list.push(...sheetsOf(pages, head, () => xf(leg.prims, 1, AREA.x0, top).concat(con ? xf(con.prims, 1, AREA.x1 - con.w, top) : [])));
           list.slice(n0).forEach(sh => { sh.vw = 'sld'; });
           if (pages.length === 1) mspace(list, n0, pages[0], SA, ED.sld, head, 'sld', pin ? null : fitS);
+          /* ([E54] alone: at the top of a sheet of its own, after the single line's sheets) */
+          if (legAlone) list.push({ head, prims: xf(leg0.prims, 1, AREA.x0, AREA.y1 - 2), vw: 'sld', msDone: true, label: 'Legend' });
+          if (conAlone) { const nL = plan.legs.filter(l => !l.bad).length, W2 = AREA.x1 - AREA.x0 - 8, room = AREA.y1 - AREA.y0 - 6, parts = [];
+            for (let i = 0; i < nL;) { let j = i + 1, b = accessConnections(plan, W2, [i, j]); while (j < nL) { const b2 = accessConnections(plan, W2, [i, j + 1]); if (b2.h > room) break; j++; b = b2; } parts.push(tagged(b, 'conn')); i = j; }
+            parts.forEach((b, i) => list.push({ head, prims: xf(b.prims, 1, AREA.x0 + 4, AREA.y1 - 2), vw: 'sld', msDone: true, label: 'Connections' + (parts.length > 1 ? ' ' + (i + 1) : '') })); }
         }
       } else {
         const leg = bbLegend();
