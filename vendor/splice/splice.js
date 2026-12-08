@@ -172,9 +172,10 @@
      its shape and its texts), and a text's nm, the unit's name (shown again on a grid sheet that shows the unit but not its name) */
   let GID = 0;
   class Gfx {
-    constructor() { this.p = []; this.ref = null; this.g = null; this.u = null; this.ow = null; this.pt = null; }
-    /* (ow: whose a primitive is, 'n:<point>' or 'c:<cable>', and pt: a symbol and the words drawn in it, for the single line diagram's room check) */
-    put(o) { if (this.lnk && o.k === 'tx') o.lnk = this.lnk; if (this.ref) o.ref = this.ref; if (this.g) o.g = this.g; if (this.u) o.u = this.u; if (this.ow) o.ow = this.ow; if (this.pt) o.pt = this.pt; this.p.push(o); return this; }
+    constructor() { this.p = []; this.ref = null; this.g = null; this.u = null; this.ow = null; this.pt = null; this.pc = null; }
+    /* (ow: whose a primitive is, 'n:<point>' or 'c:<cable>', and pt: a symbol and the words drawn in it, for the single line diagram's room check;
+       pc: [E52] which piece of its owner's words it is, a part of its own) */
+    put(o) { if (this.lnk && o.k === 'tx') o.lnk = this.lnk; if (this.ref) o.ref = this.ref; if (this.g) o.g = this.g; if (this.u) o.u = this.u; if (this.ow) o.ow = this.ow; if (this.pt) o.pt = this.pt; if (this.pc && o.pc == null) o.pc = this.pc; this.p.push(o); return this; }
     /* the texts drawn in f() are one label */
     group(f) { const g0 = this.g; if (!g0) this.g = 'g' + ++GID; f(); this.g = g0; return this; }
     pl(pts, lay, o) { o = o || {}; if (pts.length > 1) this.put({ k: 'pl', pts: pts.map(q => [q[0], q[1]]), close: !!o.close, lay, col: o.col || null, lw: o.lw || 0 }); return this; }
@@ -187,11 +188,11 @@
     tx(x, y, s, h, lay, o) {
       o = o || {}; s = String(s == null ? '' : s); if (!s.trim()) return this;
       const r = (o.rot || 0) * Math.PI / 180, d = o.va === 'm' ? -0.5 * h : o.va === 't' ? -h : 0;
-      const t = { k: 'tx', p: [x - Math.sin(r) * d, y + Math.cos(r) * d], s, h, lay, al: o.al || 'l', rot: o.rot || 0, bold: !!o.bold, col: o.col || null }; if (o.nm) t.nm = 1;
+      const t = { k: 'tx', p: [x - Math.sin(r) * d, y + Math.cos(r) * d], s, h, lay, al: o.al || 'l', rot: o.rot || 0, bold: !!o.bold, col: o.col || null }; if (o.nm) t.nm = 1; if (o.pc) t.pc = o.pc; if (o.cn) t.cn = o.cn;
       return this.put(t);
     }
-    /* lines of text going down from y; returns the y under the last line */
-    txs(x, y, lines, h, lay, o) { const g = (o && o.gap) || 1.55; this.group(() => lines.forEach((ln, i) => { const L = typeof ln === 'string' ? { s: ln } : ln; this.tx(x, y - i * h * g, L.s, L.h || h, L.lay || lay, Object.assign({}, o, L.o)); })); return y - lines.length * h * g; }
+    /* lines of text going down from y; returns the y under the last line ([E52] each line's piece: its own pc, else o.pcs[i], else o.pc) */
+    txs(x, y, lines, h, lay, o) { const g = (o && o.gap) || 1.55; this.group(() => lines.forEach((ln, i) => { const L = typeof ln === 'string' ? { s: ln } : ln, pc = L.pc || (o && o.pcs && o.pcs[i]) || (o && o.pc) || null; this.tx(x, y - i * h * g, L.s, L.h || h, L.lay || lay, Object.assign({}, o, L.o, pc ? { pc } : null, L.cn ? { cn: L.cn } : null)); })); return y - lines.length * h * g; }
   }
   function primBox(prims) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; const add = (x, y) => { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; };
@@ -884,7 +885,7 @@
     const L = [], out = [];
     (P.nodeSp.get(id) || []).concat((P.thru && P.thru.get(id)) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id }); });
     (P.ends.get(id) || []).forEach(e => { if (e.c === c) L.push({ f: e.f, dir: e.other, st: e.st, id: e.id }); });
-    L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) g.f = g.f.concat(x.f); else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id }); });
+    L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) { g.f = g.f.concat(x.f); if (g.ids.indexOf(x.id) < 0) g.ids.push(x.id); } else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id, ids: [x.id] }); }); /* ([E52] ids: the connections a line holds) */
     return out.sort((x, y) => Math.min.apply(null, x.f) - Math.min.apply(null, y.f));
   }
   /* pieces of one physical existing cable at a closure: the fibers not cut there pass straight through */
@@ -936,6 +937,8 @@
      a dummy NAP traced fiber by fiber to the far end of its connection: through splices, straight splices, fibers not cut and a bypass's cords,
      from the connection's own data (nothing guessed: a far port not known is PORT TBF). destOf(P).at: '<id>|<port>' → { id, port, txt } */
   const shortName = (P, id) => up(P.label(id)).replace(/\bEXCHANGE\b/g, 'EXCH.').replace(/\s+/g, ' ').trim();
+  /* [E52] a connection's id as a piece of a part's key ('lbl:<point>:c<id>', 'fib:<cable>:<point>:<id>') */
+  const pcKey = id => String(id == null ? '' : id).replace(/[^A-Za-z0-9_.~-]/g, '_');
   function destOf(P) {
     if (P._dest) return P._dest;
     const at = new Map(), byLeg = new Map();
@@ -946,7 +949,7 @@
       const port = e.ports[i]; if (port == null) return; const far = trace(id, e.c, f); if (!far) return;
       const fs = P.sites.get(far.id), known = far.port != null && !(fs && fs.existing && fs.tbc) && !/^off:/.test(far.id), d = { id: far.id, port: known ? far.port : null, leg: e.id };
       d.txt = '→ ' + shortName(P, far.id) + (known ? ' P' + far.port : ' (PORT TBF)') + (far.tb ? ' (FIBERS TBF)' : ''); at.set(id + '|' + port, d);
-      const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
+      const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, leg: e.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
     })));
     return (P._dest = { at, byLeg });
   }
@@ -1000,7 +1003,7 @@
       L.push('CAPACITY: ' + n + ' · ODF PORTS: ' + (n > 1 ? 'P1-P' + n : n ? 'P1' : 'NONE') + ' · SPLICES: ' + nS);
       if (P.m.noVacRule || tp.length < n) s.future.forEach(nm => L.push('     xx-xx' + (nm ? ' (' + nm + ')' : '')));
       if (stx) L.push(stx);
-      if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED' }); });
+      if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED', pc: 'c' + pcKey(g.leg), cn: [String(g.leg)] }); }); /* ([E52] each a piece of its own) */
       const sp = seq(1, n).filter(q => !used.has(q)); if (sp.length && !s.existing) L.push(fmtRanges(sp, 'P') + ' SPARE');
       return L;
     }
@@ -1021,7 +1024,7 @@
     }
     if (p.type === 'dnap' && strTxt(P, p.id)) L.push(strTxt(P, p.id)); /* [E16] */
     /* [E21] a line per connection: its ports here and where they go */
-    if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED' }); });
+    if (!P.m.noPortDest) destOf(P).byLeg.forEach(g => { if (g.id !== p.id) return; L.push({ s: fmtRanges(g.mine, 'P') + ' → ' + shortName(P, g.far) + (g.known ? ' ' + fmtRanges(g.theirs, 'P') : ' (PORT TBF)') + (g.tb ? ' (FIBERS TBF)' : ''), lay: 'FIBER_USED', pc: 'c' + pcKey(g.leg), cn: [String(g.leg)] }); }); /* ([E52] each a piece of its own) */
     return L;
   }
   /* a box around a rotated label (its middle at x, y) */
@@ -1135,12 +1138,14 @@
     const rotP = (q, c, a) => { const r = a * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), T = v => [c[0] + (v[0] - c[0]) * cs - (v[1] - c[1]) * sn, c[1] + (v[0] - c[0]) * sn + (v[1] - c[1]) * cs], o = Object.assign({}, q);
       if (q.pts) o.pts = q.pts.map(T); if (q.c) o.c = T(q.c); if (q.k === 'tx') { o.p = T(q.p); o.rot = (q.rot || 0) + a; } return o; };
     const near = (P, x) => { let best = null, bd = Infinity; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x[0] - a[0]) * dx + (x[1] - a[1]) * dy) / L)) : 0, q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(q[0] - x[0], q[1] - x[1]); if (d < bd) { bd = d; best = { q, a, b, d }; } } return best; };
-    let out = prims.slice();
+    /* [E52] a point's words (and a cable's fibers' words at a point) in pieces: moved here as one, the group, but for a piece moved by hand */
+    const back = L => L.map(q => { if (!q || !q.pc0) return q; const o = Object.assign({}, q, { part: q.pc0 }); delete o.pc0; return o; });
+    let out = prims.map(q => q.grp && q.part && !fixed(q.part) ? Object.assign({}, q, { part: q.grp, pc0: q.part }) : q);
     /* the single line: a cable's words and its length along the stretch they sit by (a stretch of the other way after a move: turned with it) */
     if (!det) {
       const cabs = new Map(), byOw = new Map(); out.forEach(q => { if (q.k === 'pl' && q.part && q.part.indexOf('cab:') === 0) { const k = q.part.slice(4); cabs.set('clbl:' + k, q); if (String(q.ow || '').indexOf('c:') === 0) { cabs.set('len:' + String(q.ow).slice(2), q); byOw.set(String(q.ow).slice(2), q); } } });
       const B = partBoxes(out);
-      B.forEach((e, k) => { const a = k.split(':'); if (a[0] === 'fib' && a.length === 3 && byOw.has(a[1])) cabs.set(k, byOw.get(a[1])); }); /* [E43] the fibers' words at a closure too */
+      B.forEach((e, k) => { const a = k.split(':'); if (a[0] === 'fib' && a.length >= 3 && byOw.has(a[1])) cabs.set(k, byOw.get(a[1])); }); /* [E43] the fibers' words at a closure too */
       cabs.forEach((cq, k) => {
         const e = B.get(k); if (!e || fixed(k)) return; const t = e.idx.map(i => out[i]).filter(q => q.k === 'tx')[0]; if (!t) return;
         const c = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2], n = near(cq.pts, c); if (!n) return;
@@ -1160,10 +1165,10 @@
     const pairs = clashes(out, det);
     const want = new Set();
     { const its0 = clashItems(out, det), byK = new Map(); its0.forEach(it => { const k = it.p.part; if (it.t === 2 && movable(it.p)) { if (!byK.has(k)) byK.set(k, []); byK.get(k).push(it); } }); byK.forEach((L, k) => { if (overOwn(L, k)) want.add(k); }); }
-    if (!pairs.length && !want.size) return out;
+    if (!pairs.length && !want.size) return back(out);
     pairs.forEach(cl => { const A = movable(cl.a.p) ? cl.a.p.part : null, Bk = movable(cl.b.p) ? cl.b.p.part : null; if (A && A === Bk) return;
       const k = A && Bk ? (RANK[A.split(':')[0]] <= RANK[Bk.split(':')[0]] ? A : Bk) : (A || Bk); if (k) want.add(k); });
-    if (!want.size) return out;
+    if (!want.size) return back(out);
     const B0 = partBoxes(out), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     let items = clashItems(out, det);
     const mvI = (it, d) => Object.assign({}, it, { P: it.P.map(q => [q[0] + d[0], q[1] + d[1]]), C: it.C && it.C.map(q => [q[0] + d[0], q[1] + d[1]]), b: [it.b[0] + d[0], it.b[1] + d[1], it.b[2] + d[0], it.b[3] + d[1]] });
@@ -1221,7 +1226,7 @@
       [...pts].sort((a, b) => RANK[b.split(':')[0]] - RANK[a.split(':')[0]] || (a < b ? -1 : 1)).forEach(q => { if (!moveOne(q, false)) moveOne(q, true); });
       moveOne(k, false) || moveOne(k, true) || moveOne(k, false, false, true) || moveOne(k, true, false, true) || moveOne(k, false, true) || moveOne(k, true, true);
     });
-    return out;
+    return back(out);
   }
   /* words put where they meet nothing drawn yet: put(cands, set) draws each candidate (a function of a scratch Gfx that has set's ref, ow, u)
      and keeps the first that meets nothing, else the one that meets least (a meeting with words of the same owner counts most: moving the
@@ -1270,7 +1275,7 @@
         G.ref = 'pt:' + p.id; G.ow = 'n:' + p.id; G.pt = 'pt:' + p.id;
         if (isByp(P, p.id)) bypassIcon(G, lx, y, lay); else if (p.type === 'closure') pentagon(G, lx, y, 2.8, isNew ? 'CLOSURE_NEW' : 'CLOSURE_EXIST'); else if (p.type === 'dnap') dnapIcon(G, lx, y, lay); else fduIcon(G, lx, y, lay);
         G.ref = null; G.pt = null; const w = Math.max(textW(up(p.name || p.id), 2), textW('NO CABLE YET', 1.6));
-        G.pt = 'lbl:' + p.id; G.txs(lx, y - 8.5, [{ s: up(p.name || p.id), o: { bold: true } }, { s: 'NO CABLE YET', lay: 'NOTE' }], 2, 'TEXT', { al: 'c', gap: 2.6 }); G.pt = null; G.ow = null;
+        G.pt = 'lbl:' + p.id; G.txs(lx, y - 8.5, [{ s: up(p.name || p.id), o: { bold: true } }, { s: 'NO CABLE YET', lay: 'NOTE' }], 2, 'TEXT', { al: 'c', gap: 2.6, pcs: ['n', 'r'] }); G.pt = null; G.ow = null;
         lx += Math.max(26, w + 10); }); }
   }
   function accessSLD(P) {
@@ -1321,10 +1326,10 @@
       const dnSide = p.type === 'dnap' && dnUse(P, p) === 'odf' && P.adj.get(id).length > 1; /* [E27] */
       if (p.type !== 'closure' && !dnSide && !(p.type === 'dnap' && !P.m.dnapEnd && ((P.nodeSp.get(id) || []).length || (P.thru.get(id) || []).length))) return [];
       const gs = labelsAt(P, id, c);
-      if (isByp(P, id)) { const pr = bypPorts(P, id, c); return gs.map(g => ({ s: g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS', lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }))
+      if (isByp(P, id)) { const pr = bypPorts(P, id, c); return gs.map(g => ({ s: g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS', lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id, pc: pcKey(g.id), cn: g.ids.map(String) }))
         .concat(bypFdu(P, id, c) ? [{ s: bypFdu(P, id, c), lay: 'TEXT', ref: 'pt:' + id }] : []).concat(pr.length ? [{ s: 'PORT ' + fmtRanges(pr), lay: 'TEXT', ref: 'pt:' + id }] : []); }
       const tb = P.ctbf.has(id + '|' + c.key);
-      return gs.map(g => ({ s: (tb ? 'TBF' : g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (gs.length > 1 ? ' → ' + up(P.label(g.dir)) : ''), lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id }));
+      return gs.map(g => ({ s: (tb ? 'TBF' : g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (gs.length > 1 ? ' → ' + up(P.label(g.dir)) : ''), lay: 'FIBER_USED', boxed: g.look === 'spliced', ref: 'leg:' + g.id, pc: pcKey(g.id), cn: g.ids.map(String) })); /* ([E52] a line per connection: a part of its own) */
     };
     const cloLines = p => {
       if (isByp(P, p.id)) return [{ s: up(p.name) + (p.code ? ' (' + up(p.code) + ')' : ''), o: { bold: true } }, { s: 'BYPASS', o: { bold: true }, lay: 'FIBER_USED' }].concat(bypInfo(P, p.id), p.later ? ['LOOP IN LATER'] : []);
@@ -1336,6 +1341,8 @@
       if (coord) L.push('Coordinates:', coord); else L.push({ s: 'Coordinates: "TBF"', o: { bold: true }, lay: 'FIBER_USED' });
       return L;
     };
+    /* [E52] how many of cloLines' first lines are its name (PROPOSED CLOSURE and its ID; a bypass's name and BYPASS) */
+    const cloNameN = p => isByp(P, p.id) ? 2 : 1 + (up(p.name) && !/^C\d*$/.test(up(p.name)) ? 1 : 0);
     /* the As-Built tags at the legs' homing ends (the As-Plan carries no testing words) */
     const tags = new Map();
     if (P.stage === 'built') P.legs.forEach(l => { if (l.bad || !l.routed || l.state === 'future') return; if (!tags.has(l.home)) tags.set(l.home, []); tags.get(l.home).push(l); });
@@ -1466,10 +1473,10 @@
           const at = (T, sd, more, gp) => list.forEach((x, k) => {
             const w = textW(x.s, 1.9), d = Math.max(9, hw + 1.6 + w / 2, q.j ? t0 + J + 1.2 + w / 2 : 0, q.ftw ? q.ftw(id) + w / 2 : 0) + more, o = 2.4 + (gp || 0) + k * 3.6;
             const x0 = (sg > 0 ? A.x + ux * d : B.x - ux * d) + s[0] * (off + sd * o), y0 = (sg > 0 ? A.y + uy * d : B.y - uy * d) + s[1] * (off + sd * o);
-            T.ref = x.ref || 'cab:' + c.key; T.pt = x.boxed ? 'fb:' + c.k + ':' + id + ':' + k : null;
-            T.tx(x0, y0, x.s, 1.9, x.lay, { al: 'c', va: 'm', rot: ang });
+            T.ref = x.ref || 'cab:' + c.key; T.pt = x.boxed ? 'fb:' + c.k + ':' + id + ':' + k : null; T.pc = x.pc || 'x';
+            T.tx(x0, y0, x.s, 1.9, x.lay, { al: 'c', va: 'm', rot: ang, cn: x.cn || null });
             if (x.boxed) rotBox(T, x0, y0, w + 1.6, 3.4, ang, 'FIBER_RESERVED');
-            T.pt = null;
+            T.pt = null; T.pc = null;
           });
           const cands = [];
           [0, 7, 14, 22, 32].forEach(more => { cands.push(T => at(T, fsj, more)); if (!q.lens) cands.push(T => at(T, -fsj, more)); });
@@ -1484,12 +1491,13 @@
         const p = P.byId.get(id), nm = up(p.name), [hw, hh] = half(id), set = { ref: 'pt:' + id, ow: 'n:' + id };
         if (p.type === 'closure') {
           const L = cloLines(p), h = 1.9, step = h * 1.5, N = L.length, wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, h, typeof t !== 'string')));
-          if (ps.trunk) put([T => T.txs(ps.x, ps.y + Math.max(6, (fibTop.get(id) || 0) + 0.8, (feet.get(id) || 0) + 1.5) + (N - 1) * step, L, h, 'TEXT', { al: 'c', gap: 1.5 })], set);
+          const pcs = cloNameN(p) > 1 ? ['n', 'n'] : ['n']; set.pc = 'r'; /* ([E52] its name, then its record: two pieces) */
+          if (ps.trunk) put([T => T.txs(ps.x, ps.y + Math.max(6, (fibTop.get(id) || 0) + 0.8, (feet.get(id) || 0) + 1.5) + (N - 1) * step, L, h, 'TEXT', { al: 'c', gap: 1.5, pcs })], set);
           else {
             const cl = [];
-            [0, 9, 18].forEach(r => cl.push(T => T.txs(ps.x + 5 + r, ps.y + 3.6 + r * 0.4 + (N - 1) * step, L, h, 'TEXT', { gap: 1.5 }), T => T.txs(ps.x - 5 - r, ps.y + 3.6 + r * 0.4 + (N - 1) * step, L, h, 'TEXT', { gap: 1.5, al: 'r' }),
-              T => T.txs(ps.x + 5 + r, ps.y - 3.6 - r * 0.4 - h, L, h, 'TEXT', { gap: 1.5 }), T => T.txs(ps.x - 5 - r, ps.y - 3.6 - r * 0.4 - h, L, h, 'TEXT', { gap: 1.5, al: 'r' }),
-              T => T.txs(ps.x - wL / 2, ps.y + 4.2 + r + (N - 1) * step, L, h, 'TEXT', { gap: 1.5 }), T => T.txs(ps.x - wL / 2, ps.y - 4.2 - r - h, L, h, 'TEXT', { gap: 1.5 })));
+            [0, 9, 18].forEach(r => cl.push(T => T.txs(ps.x + 5 + r, ps.y + 3.6 + r * 0.4 + (N - 1) * step, L, h, 'TEXT', { gap: 1.5, pcs }), T => T.txs(ps.x - 5 - r, ps.y + 3.6 + r * 0.4 + (N - 1) * step, L, h, 'TEXT', { gap: 1.5, al: 'r', pcs }),
+              T => T.txs(ps.x + 5 + r, ps.y - 3.6 - r * 0.4 - h, L, h, 'TEXT', { gap: 1.5, pcs }), T => T.txs(ps.x - 5 - r, ps.y - 3.6 - r * 0.4 - h, L, h, 'TEXT', { gap: 1.5, al: 'r', pcs }),
+              T => T.txs(ps.x - wL / 2, ps.y + 4.2 + r + (N - 1) * step, L, h, 'TEXT', { gap: 1.5, pcs }), T => T.txs(ps.x - wL / 2, ps.y - 4.2 - r - h, L, h, 'TEXT', { gap: 1.5, pcs })));
             put(cl, set);
           }
           continue;
@@ -1501,13 +1509,13 @@
         const hN = 2.4, sN = hN * 1.55, hI = 1.9, sI = hI * 1.5, wI = info.length ? Math.max(...info.map(t => textW(typeof t === 'string' ? t : t.s, hI))) : 0, wN = Math.max(...name.map(t => textW(t, hN, true))), wB = Math.max(wN, wI);
         const hBlk = (name.length - 1) * sN + 1.05 * hN + (info.length ? 0.25 * hN + 1.2 + 1.05 * hI + (info.length - 1) * sI : 0) + 0.25 * hI;
         /* a block of name then FDU lines, its top left corner at x, yTop */
-        const blk = (T, x, yTop, al) => { const yN = yTop - 1.05 * hN, ax = al === 'r' ? x + wB : x; T.txs(ax, yN, name, hN, 'TEXT', { bold: true, al: al || 'l' }); if (info.length) T.txs(ax, yN - (name.length - 1) * sN - 0.25 * hN - 1.2 - 1.05 * hI, info, hI, lay, { gap: 1.5, al: al || 'l' }); };
+        const blk = (T, x, yTop, al) => { const yN = yTop - 1.05 * hN, ax = al === 'r' ? x + wB : x; T.txs(ax, yN, name, hN, 'TEXT', { bold: true, al: al || 'l', pc: 'n' }); if (info.length) T.txs(ax, yN - (name.length - 1) * sN - 0.25 * hN - 1.2 - 1.05 * hI, info, hI, lay, { gap: 1.5, al: al || 'l', pc: 'r' }); }; /* ([E52] its name, its record, each connection: pieces) */
         const tg = tags.get(id) || [];
         if (ps.trunk && n > 1 && (ps.i === 0 || ps.i === n - 1)) {
           /* an end of the trunk: the name beside it, outside; the FDU block under it (kept out of the trunk's gap), or above it */
           const lft = ps.i === 0 || !!(FOLD && FOLD.length % 2 === 0); /* ([E28] the last row of a folded trunk runs right to left when it is an even one) */
-          put([T => T.txs(lft ? ps.x - hw - 3 : ps.x + hw + 3, ps.y + 1.6, name, hN, 'TEXT', { al: lft ? 'r' : 'l', bold: true }), T => T.txs(ps.x, ps.y + hh + 2.6 + 0.25 * hN + (name.length - 1) * sN, name, hN, 'TEXT', { al: 'c', bold: true })], set);
-          const ib = (T, x, yTop) => T.txs(x, yTop - 1.05 * hI, info, hI, lay, { gap: 1.5 }), hInf = 1.05 * hI + (info.length - 1) * sI + 0.25 * hI;
+          put([T => T.txs(lft ? ps.x - hw - 3 : ps.x + hw + 3, ps.y + 1.6, name, hN, 'TEXT', { al: lft ? 'r' : 'l', bold: true, pc: 'n' }), T => T.txs(ps.x, ps.y + hh + 2.6 + 0.25 * hN + (name.length - 1) * sN, name, hN, 'TEXT', { al: 'c', bold: true, pc: 'n' })], set);
+          const ib = (T, x, yTop) => T.txs(x, yTop - 1.05 * hI, info, hI, lay, { gap: 1.5, pc: 'r' }), hInf = 1.05 * hI + (info.length - 1) * sI + 0.25 * hI;
           if (info.length) put([T => ib(T, lft ? Math.min(ps.x - hw, ps.x + hw - wI) : ps.x - hw, ps.y - hh - 2.6), T => ib(T, ps.x - wI / 2, ps.y + hh + 2.6 + hInf), T => ib(T, lft ? ps.x - hw - 3 - wI : ps.x + hw + 3, ps.y - 2.6 - 2.4 * 1.55)], set);
         } else if (ps.trunk) put([T => blk(T, ps.x - wB / 2, ps.y + Math.max(hh + 2.6, (feet.get(id) || 0) + 1.5) + hBlk), T => blk(T, ps.x - wB / 2, ps.y - hh - 2.6)], set); /* (over the feet of a pair beside the trunk) */
         else put([T => blk(T, ps.x + hw + 3, ps.y + hh), T => blk(T, ps.x - hw - 3 - wB, ps.y + hh, 'r'), T => blk(T, ps.x - wB / 2, ps.y - hh - 2.6), T => blk(T, ps.x - wB / 2, ps.y + hh + 2.6 + hBlk),
@@ -1824,8 +1832,8 @@
     const boxH = id => Math.max(14, nRows(id) * GAP + 8);
     /* which way each cable runs: from its parent, or from the point further left (the positions come from the layout below) */
     const nameOf = (id, pt) => {
-      if (plain(id)) { const nm = up(pt.name), f = up(pt.fdu || ''); return [{ s: nm + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true } }].concat(f && f !== nm && !/TBF/.test(f) ? [f] : []); }
-      return [{ s: up(pt.name) + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true } }].concat(typ(id) === 'dnap' && dnUse(P, pt) !== 'closure' ? ['POLE-MOUNTED SMALL CELL'] : []).concat(siteLines(P, pt));
+      if (plain(id)) { const nm = up(pt.name), f = up(pt.fdu || ''); return [{ s: nm + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true }, pc: 'n' }].concat(f && f !== nm && !/TBF/.test(f) ? [f] : []); }
+      return [{ s: up(pt.name) + (pt.code ? ' (' + up(pt.code) + ')' : ''), o: { bold: true, nm: true }, pc: 'n' }].concat(typ(id) === 'dnap' && dnUse(P, pt) !== 'closure' ? ['POLE-MOUNTED SMALL CELL'] : []).concat(siteLines(P, pt));
     };
 
     /* the drawing for a column width DX and a gap between rows LEAF: the lines, the boxes and the fiber numbers first; then every label in
@@ -2191,11 +2199,11 @@
           const layOf = sd => { if (P.m.noBypInfo) return lay; const os = cabs.filter(c => side(c) === sd).map(c => ((pt.odfs || [])[cabs.indexOf(c)] || {})); return !os.length ? lay : os.some(o => o.status && o.status !== 'existing') ? 'SITE_NEW' : 'SITE_EXIST'; };
           [[xL, 'L'], [xR, 'R']].forEach(([x0, sd]) => { const lay = layOf(sd); G.frect(x0, p.y - ry, pw, 2 * ry, 'HILITE', { col: WHITE }); G.rect(x0, p.y - ry, pw, 2 * ry, lay, { lw: 0.4 }); const t = nmOf(sd); if (t) G.tx(x0 + pw / 2, p.y + ry + 0.7, t, 1.1, lay, { al: 'c', bold: true }); });
           G.u = null;
-          const cw = [], L = [{ s: 'BYPASS SITE ' + String(pt.name || '').toUpperCase() + (pt.code ? ' (' + String(pt.code).toUpperCase() + ')' : ''), o: { bold: true, nm: true } }, 'PATCH CORDS · NO SPLICING'];
+          const cw = [], L = [{ s: 'BYPASS SITE ' + String(pt.name || '').toUpperCase() + (pt.code ? ' (' + String(pt.code).toUpperCase() + ')' : ''), o: { bold: true, nm: true }, pc: 'n' }, 'PATCH CORDS · NO SPLICING'];
           (P.nodeSp.get(id) || []).forEach(s => { const t = bypOdf(P, id, s.a.c) + ' ' + fmtRanges(s.a.f, 'P') + ' → ' + bypOdf(P, id, s.b.c) + ' ' + fmtRanges(s.b.f, 'P'); if (cw.indexOf(t) < 0) cw.push(t); });
           L.push(...cw); const bi = bypInfo(P, id); if (bi.length) L.push(...bi); else cabs.forEach(c => { const f = bypFdu(P, id, c); if (f) L.push(bypOdf(P, id, c) + ': ' + f); }); if (pt.later) L.push('LOOP IN LATER');
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5, rx = RX - 1;
-          labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 3.4 + dd + (L.length - 1) * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
+          labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id, pc: 'r' }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 3.4 + dd + (L.length - 1) * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });
           (P.nodeSp.get(id) || []).forEach(s => {
             const lk = lookOf(s.st, P.stage), cl = lk === 'spliced' ? FL(lk) : 'PATCH';
@@ -2222,9 +2230,9 @@
         }
         if (!isEnd(id)) {
           const rx = RX, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, lay, { lw: 0.35 }); G.u = null;
-          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true } }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
+          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true }, pc: 'n' }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5;
-          labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 2 + dd + 2 * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
+          labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id, pc: 'r' }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 2 + dd + 2 * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });
           const spl = P.nodeSp.get(id) || [], nSide = { L: 0, R: 0 }, kOf = new Map(), same = [];
           spl.forEach(s => s.a.f.forEach((fa, i) => { const A = endPt.get(K(id, s.a.c) + '|' + fa), B = endPt.get(K(id, s.b.c) + '|' + s.b.f[i]); if (A && B && (A[0] < p.x) === (B[0] < p.x)) { nSide[A[0] < p.x ? 'L' : 'R']++; same.push({ s, i, sd: A[0] < p.x ? 'L' : 'R', span: Math.abs(A[1] - B[1]) }); } }));
@@ -2338,8 +2346,8 @@
         /* its name and FDU block: above the box at the start of the work; beside it at a far end; above or under it where a cable goes on
            from it (a dummy NAP the route goes on from), never over that cable */
         const name = nameOf(id, pt), st = 1.25 * 1.5, hB = (name.length - 1) * st, wN = Math.max(...name.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string')));
-        const above = (T, dd) => T.txs(x0, b.top + 2 + dd + hB, name, 1.25, lay, { gap: 1.5 }), below = (T, dd) => T.txs(x0, b.top - b.h - 2.6 - dd, name, 1.25, lay, { gap: 1.5 });
-        const right = T => T.txs(x0 + BW + 3, b.top - 1.2, name, 1.25, lay, { gap: 1.5 }), leftOf = T => T.txs(x0 - 3 - wN, b.top - 1.2, name, 1.25, lay, { gap: 1.5 });
+        const above = (T, dd) => T.txs(x0, b.top + 2 + dd + hB, name, 1.25, lay, { gap: 1.5, pc: 'r' }), below = (T, dd) => T.txs(x0, b.top - b.h - 2.6 - dd, name, 1.25, lay, { gap: 1.5, pc: 'r' }); /* ([E52] pieces) */
+        const right = T => T.txs(x0 + BW + 3, b.top - 1.2, name, 1.25, lay, { gap: 1.5, pc: 'r' }), leftOf = T => T.txs(x0 - 3 - wN, b.top - 1.2, name, 1.25, lay, { gap: 1.5, pc: 'r' });
         const cands = left ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), leftOf] : O.length ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), T => above(T, 14), T => below(T, 14)] : CP ? [T => above(T, 0), T => below(T, 0), right, T => above(T, 6), T => below(T, 6)] : [right, T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6)];
         labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands });
       });
@@ -2349,7 +2357,7 @@
         const b = boxes.get(id), k = P.futures.filter(y => y.from === id).indexOf(x), xs = pos.get(id).x + BW / 2 - GAP + k * 7, yb = b.top - b.h, L = 9 + k * 4;
         for (let j = 0; j < 3; j++) G.ln(xs + j * GAP, yb, xs + j * GAP, yb - L, 'FOC_FUTURE');
         const t = ['xx-xx · FUTURE FOC' + (x.name ? ' ' + x.name : '') + ' → ' + up(P.label(x.to)), (P.stage === 'built' ? 'NOT YET BUILT' : 'SECOND CABLE, LATER') + ' · NO SPLICES'];
-        labels.push({ set: { ow: 'n:' + id }, cands: [0, 4, 8, 14].map(dd => T => T.txs(xs + 3 * GAP + 1, yb - L + 1.4 - dd, t, 1.0, 'NOTE', { gap: 1.5 })).concat([T => T.txs(xs - 1, yb - L - 1.6, t, 1.0, 'NOTE', { gap: 1.5, al: 'r' })]) });
+        labels.push({ set: { ow: 'n:' + id, pc: 'u' + k }, cands: [0, 4, 8, 14].map(dd => T => T.txs(xs + 3 * GAP + 1, yb - L + 1.4 - dd, t, 1.0, 'NOTE', { gap: 1.5 })).concat([T => T.txs(xs - 1, yb - L - 1.6, t, 1.0, 'NOTE', { gap: 1.5, al: 'r' })]) });
       });
       /* the labels, each where it meets nothing drawn so far */
       /* [E20] the lane ends still without a label: theirs beside the line, just outside the closure's ellipse, the bypass's panel or the box */
@@ -3364,7 +3372,13 @@
      each working fiber (fib:<k>:<f>), each splice (spl:<id>:<k>:<f>) and each port row (port:<id>:<p>); on every sheet the legend, the
      CONNECTIONS box (conn) and the title block (title). An edit: { dx, dy (drawing units), s (size), rot (degrees), col: { rgb, aci },
      hl ('#RRGGBB': a fill behind it), hide, text: [lines], z: 'front' | 'back' }. A symbol moved takes its words, fibers, splices and ports with
-     it and its cables' or fibers' ends stretch to it, so nothing comes apart. */
+     it and its cables' or fibers' ends stretch to it, so nothing comes apart.
+     [E52] (stage 33, items 98 and 102, the owner: "can you make each label details to be move separately from other label/details" and "can you
+     separate this per connection so that i can click the fiber separately") a point's words are pieces, each a part: its name (lbl:<id>:n), its
+     record (lbl:<id>:r), each connection's line (lbl:<id>:c<leg>), a future cable's note (lbl:<id>:u<n>); on the single line a cable's
+     fibers' words at a point are a line per connection (fib:<k>:<id>:<leg>; x: the rest). The whole (lbl:<id>, fib:<k>:<id>) is the pieces'
+     group (q.grp): an edit of it (an older project's, or the words typed in Edit details) acts on every piece, about the group's middle,
+     before the piece's own edit. */
   const SHEET_PARTS = { legend: 1, conn: 1, title: 1 };
   function partOf(p, view) {
     if (p.part) return p.part;
@@ -3389,7 +3403,13 @@
     if (ref.indexOf('leg:') === 0) return 'conn';
     return '';
   }
-  function tagParts(prims, view) { prims.forEach(q => { if (!q.part) { const k = partOf(q, view); if (k) q.part = k; } }); return prims; }
+  function tagParts(prims, view) {
+    prims.forEach(q => { if (q.part) return; let k = partOf(q, view); if (!k) return; const a = k.split(':');
+      if (a[0] === 'lbl' && a.length === 2) { q.grp = k; k += ':' + (q.pc || 'n'); } /* [E52] */
+      else if (view !== 'det' && a[0] === 'fib' && a.length === 3) { q.grp = k; k += ':' + (q.pc || 'x'); }
+      q.part = k; });
+    return prims;
+  }
   /* each part's box (and its prims' indexes), in the prims' own units */
   function partBoxes(prims) {
     const by = new Map();
@@ -3398,7 +3418,7 @@
     return by;
   }
   /* the parts a symbol takes with it when it is moved: its words, its fibers at it, its As-Built tags, its splices and port rows */
-  const follows = (k, id, view) => { if (k === 'lbl:' + id) return true; const a = k.split(':'); if ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) return true; return view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id; };
+  const follows = (k, id, view) => { const a = k.split(':'); if ((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) return true; return view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id; }; /* ([E52] each piece of its words) */
   const isLink = (q, view) => q.k === 'pl' && (view === 'det' ? /^FIBER/.test(q.lay) : /^FOC_/.test(q.lay));
   /* [E37] the single line's cables whose ends moved (or are set) squared to the middle of their boxes' sides: prim index → its points; their
      words (clbl:, len:) moved to the new line's longest stretch, their fibers' words (fib:) to the new ends */
@@ -3490,6 +3510,10 @@
     const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', sp = k => !!SHEET_PARTS[k] || /^frm:/.test(k), want = k => !!E[k] && (sheet ? sp(k) : !sp(k)); /* ([E41] a sheet's frame: in sheet mm) */
     if (!keys.some(want)) return prims;
     const B = partBoxes(prims), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    /* [E52] the groups with an edit of their own (the whole of a point's words): each one's box */
+    const GB = new Map(); prims.forEach(q => { if (q.grp && want(q.grp) && E[q.grp]) { if (!GB.has(q.grp)) GB.set(q.grp, []); GB.get(q.grp).push(q); } }); GB.forEach((L, g) => GB.set(g, primBox(L)));
+    const mkT = (c, sc, rot, d) => { const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r); return pt => { const x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; }; };
+    const xfm = (q, T, sc, rot) => { if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; } };
     /* each part's move (its own, plus the symbol it follows) */
     const mv = new Map(), add = (k, d) => { const m = mv.get(k) || [0, 0]; mv.set(k, [m[0] + d[0], m[1] + d[1]]); };
     const syms = [];
@@ -3498,15 +3522,15 @@
     const RT = view === 'sld' ? cableRoutes(prims, E, B, mv, syms, add) : new Map(); /* [E37] */
     const out = [], hl = new Map();
     prims.forEach((q0, i) => {
-      const k = q0.part, e = k && want(k) ? E[k] : null, m = k ? mv.get(k) : null;
-      if (e && e.hide) return;
+      const k = q0.part, e = k && want(k) ? E[k] : null, m = k ? mv.get(k) : null, ge = q0.grp && GB.has(q0.grp) ? E[q0.grp] : null;
+      if ((e && e.hide) || (ge && ge.hide)) return;
       if (RT.has(i)) { const r = RT.get(i); out.push(Object.assign({}, q0, { pts: r.P, sides: r.sides }, e && e.col && e.col.rgb ? { col: { rgb: e.col.rgb, aci: e.col.aci } } : {})); return; }
       let q = q0;
-      if (e || m) {
-        q = Object.assign({}, q0); const b = B.get(k).box, c = mid(b), sc = e && +e.s > 0 ? +e.s : 1, rot = e && +e.rot ? +e.rot : 0, d = m || [0, 0];
-        const r = rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
-        const T = pt => { let x = (pt[0] - c[0]) * sc, y = (pt[1] - c[1]) * sc; return [c[0] + x * cs - y * sn + d[0], c[1] + x * sn + y * cs + d[1]]; };
-        if (q.pts) q.pts = q.pts.map(T); if (q.c) { q.c = T(q.c); q.r = q.r * sc; } if (q.k === 'tx') { q.p = T(q.p); q.h = q.h * sc; q.rot = (q.rot || 0) + rot; }
+      if (e || m || ge) {
+        q = Object.assign({}, q0); let c = mid(B.get(k).box);
+        /* ([E52] its group's edit first, about the group's middle; then its own, about its own middle where the group's put it) */
+        if (ge) { const gs = +ge.s > 0 ? +ge.s : 1, gr = +ge.rot || 0, Tg = mkT(mid(GB.get(q0.grp)), gs, gr, [+ge.dx || 0, +ge.dy || 0]); xfm(q, Tg, gs, gr); c = Tg(c); if (ge.col && ge.col.rgb) q.col = { rgb: ge.col.rgb, aci: ge.col.aci }; }
+        if (e || m) { const sc = e && +e.s > 0 ? +e.s : 1, rot = e && +e.rot ? +e.rot : 0; xfm(q, mkT(c, sc, rot, m || [0, 0]), sc, rot); }
         if (e && e.col && e.col.rgb) q.col = { rgb: e.col.rgb, aci: e.col.aci };
       } else if (syms.length && isLink(q0, view)) {
         /* a cable's line (or a fiber) whose end is at a symbol moved: that end goes with it */
@@ -3518,11 +3542,12 @@
       }
       out.push(q);
     });
-    /* its words written anew: one line per line (more lines: more texts under the last one; fewer: the rest left out) */
-    keys.filter(want).forEach(k => {
-      const e = E[k]; if (!Array.isArray(e.text)) return;
-      const T = []; out.forEach((q, i) => { if (q.part === k && q.k === 'tx') T.push(i); }); if (!T.length) return;
-      T.sort((a, b) => out[b].p[1] - out[a].p[1] || out[a].p[0] - out[b].p[0]);
+    /* its words written anew: one line per line (more lines: more texts under the last one; fewer: the rest left out). [E52] A group's first
+       (its pieces' lines in the order they are drawn), then a piece's own */
+    keys.filter(want).sort((a, b) => (GB.has(b) ? 1 : 0) - (GB.has(a) ? 1 : 0)).forEach(k => {
+      const e = E[k]; if (!Array.isArray(e.text)) return; const grp = GB.has(k);
+      const T = []; out.forEach((q, i) => { if (q && (grp ? q.grp === k : q.part === k) && q.k === 'tx') T.push(i); }); if (!T.length) return;
+      if (!grp) T.sort((a, b) => out[b].p[1] - out[a].p[1] || out[a].p[0] - out[b].p[0]);
       const L = e.text.map(x => String(x == null ? '' : x)), last = out[T[T.length - 1]], prev = T.length > 1 ? out[T[T.length - 2]] : null;
       const step = prev ? [last.p[0] - prev.p[0], last.p[1] - prev.p[1]] : [0, -last.h * 1.55];
       T.forEach((i, j) => { if (j < L.length) out[i] = Object.assign({}, out[i], { s: L[j] }); else out[i] = null; });
@@ -3532,7 +3557,7 @@
     let res = out.filter(Boolean);
     /* a highlight: a fill behind it, a little larger than it */
     keys.filter(want).forEach(k => {
-      const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if (q.part === k && !q.ldr) idx.push(i); }); if (!idx.length) return; /* ([E51] behind the words, not their arrow) */
+      const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if ((q.part === k || q.grp === k) && !q.ldr) idx.push(i); }); if (!idx.length) return; /* ([E51] behind the words, not their arrow; [E52] a group's: behind all its pieces) */
       const b = primBox(idx.map(i => res[i])), g = 0.6, hex = String(e.hl).toUpperCase(), v = parseInt(hex.slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
       let best = 7, bd = Infinity; ACI_RGB.forEach((c, a) => { if (!c) return; const dd = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; if (dd < bd) { bd = dd; best = a; } });
       const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts: [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]], part: k, hlf: 1 };
@@ -3540,7 +3565,7 @@
     });
     /* the draw order: to the front (drawn last) or to the back (drawn first) */
     const fr = keys.filter(k => want(k) && E[k].z === 'front'), bk = keys.filter(k => want(k) && E[k].z === 'back');
-    if (fr.length || bk.length) { const front = res.filter(q => fr.indexOf(q.part) >= 0), back = res.filter(q => bk.indexOf(q.part) >= 0); res = back.concat(res.filter(q => fr.indexOf(q.part) < 0 && bk.indexOf(q.part) < 0), front); }
+    if (fr.length || bk.length) { const on = (L, q) => L.indexOf(q.part) >= 0 || (!!q.grp && L.indexOf(q.grp) >= 0), front = res.filter(q => on(fr, q)), back = res.filter(q => on(bk, q) && !on(fr, q)); res = back.concat(res.filter(q => !on(fr, q) && !on(bk, q)), front); }
     return res;
   }
   /* the AutoCAD colour index's own colours (1-9), for a highlight's nearest */

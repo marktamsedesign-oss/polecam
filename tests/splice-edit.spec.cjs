@@ -36,6 +36,7 @@
      drag move the sheet, Space alone repeats the last command. A phone: one finger pans; the Select box button, or a long press on empty
      paper then a drag, draws a box; a long press let go opens the drawing's menu.
    - Copy and the group (stage 32, items 95, 96, Q4, Q5): see the test's name.
+   - Words in pieces and a connection's own line (stage 33, items 98, 102): see each test's name.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -233,24 +234,24 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   const dbl = async (key) => { const m = await midOf(fr, key); assert.ok(m, key + ' drawn'); const p = await scr(m); await page.mouse.dblclick(p.x, p.y); await wait(page, 350); };
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIstage.zoomAt(2.2, ...(() => { const b = window.UIstage.boxOf('lbl:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return [r.x, r.y]; })()); });
   await wait(page, 200);
-  await dbl('lbl:d7tp20');
+  await dbl('lbl:d7tp20:n'); /* ((stage 33, item 98) its name: a piece of its words) */
   const box = await S(fr, () => { const t = document.querySelector('.intx textarea'); return t ? t.value : null; });
   assert.ok(box && /CL-0720/.test(box), 'the box opens on its words: ' + box);
   await fr.fill('.intx textarea', 'CL-0720\ndemo words'); await fr.press('.intx textarea', 'Control+Enter'); await wait(page, 350);
-  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20' && p.k === 'tx').map((p) => p.s), open: !!document.querySelector('.intx') }));
+  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20:n'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20:n' && p.k === 'tx').map((p) => p.s), open: !!document.querySelector('.intx') }));
   assert.deepEqual(said.e.text, ['CL-0720', 'DEMO WORDS']); assert.ok(said.drawn.includes('DEMO WORDS'), 'drawn as typed'); assert.equal(said.open, false);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
-  assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7tp20'] || {}).text), undefined, 'Undo');
+  assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text), undefined, 'Undo');
   // Esc cancels
-  await dbl('lbl:d7tp20'); await fr.fill('.intx textarea', 'NOT KEPT'); await fr.press('.intx textarea', 'Escape'); await wait(page, 250);
-  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), (window.AskPage.state.E.sld['lbl:d7tp20'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
+  await dbl('lbl:d7tp20:n'); await fr.fill('.intx textarea', 'NOT KEPT'); await fr.press('.intx textarea', 'Escape'); await wait(page, 250);
+  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
   // a text box of yours: its words (A.texts), saved by a click away
   await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
   await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
   await fr.fill('.intx textarea', 'demo note two'); await page.mouse.click(fb.x + 700, fb.y + 600); await wait(page, 400);
   assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'a click away saves');
   // View: a double-click opens what it belongs to (its page), no box
-  await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20', 220); }); await wait(page, 200); await dbl('lbl:d7tp20');
+  await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
   assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
   // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
   await fr.click('#pbody [data-ed="det"]'); await wait(page, 250);
@@ -948,10 +949,11 @@ test('labels never overlap (item 79): a closure moved beside a vertical existing
   assert.ok(now.leaders >= 1, 'a leader where a label went further than its height');
   // a hand move of a label the drawing moved: from where it is drawn (no jump)
   const auto = await S(fr, () => window.UIcore.out('sld').auto['lbl:d7tn20']); assert.ok(auto, 'the closure\'s words moved clear');
-  const b0 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20'));
-  await S(fr, () => { window.AskPage.state.sel = ['lbl:d7tn20']; window.UI.render(); window.UIstage.nudge(1, 0); }); await wait(page, 400);
-  const b1 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20'));
+  const b0 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20:n')), r0 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20:r')); /* ((stage 33, item 98) its name, a piece of its words) */
+  await S(fr, () => { window.AskPage.state.sel = ['lbl:d7tn20:n']; window.UI.render(); window.UIstage.nudge(1, 0); }); await wait(page, 400);
+  const b1 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20:n')), r1 = await S(fr, () => window.UIstage.boxOf('lbl:d7tn20:r'));
   assert.ok(Math.abs(b1[0] - b0[0] - 1) < 0.3 && Math.abs(b1[1] - b0[1]) < 0.3, 'nudged 1 mm from where it was drawn');
+  assert.ok(Math.abs(r1[0] - r0[0]) < 0.3 && Math.abs(r1[1] - r0[1]) < 0.3, 'the rest of its words stay where they were drawn: ' + r0 + ' / ' + r1);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -1177,6 +1179,120 @@ test('copy and the group (stage 32, items 95, 96, Q4, Q5): Copy with a mouse: th
   await S(fr, (id) => { const S0 = window.AskPage.state, e = S0.ctx.J.C(id).ends; window.UIcore.change('joined', () => { S0.A.spl = Object.assign({}, S0.A.spl); S0.A.spl[id] = { joins: [1, 2, 3, 4].map((f) => ({ a: { k: e[0], f }, b: { k: e[1], f }, st: 'planned' })) }; }, { quiet: true }); }, cl); await wait(page, 300); await setSel(['sym:' + cl]); await S(fr, () => window.UItb.tbAct('del')); await wait(page, 300);
   const ask = await S(fr, () => { const d = document.querySelector('.askdlg'); return d ? d.textContent : ''; }); assert.match(ask, /It cuts F1–4 of /, 'names the fibers: ' + ask);
   await S(fr, () => document.querySelector('.ovl [data-ov="close"]').click()); await wait(page, 200); assert.ok(await mid('sym:' + cl), 'Cancel: kept');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+/* ---------- (stage 33) words in pieces, a connection's own line, the panel's size, Arrange ---------- */
+/** the DXF's texts: each one's words and where it is */
+const dxfTexts = (fr) => S(fr, () => { const d = window.Splice.toDXF(window.UIcore.sheetsAll()).split(/\r?\n/).map((s) => s.trim()), out = [];
+  for (let i = 0; i + 1 < d.length; i += 2) if (d[i] === '0' && d[i + 1] === 'TEXT') { const o = {}; for (let j = i + 2; j + 1 < d.length && d[j] !== '0'; j += 2) o[d[j]] = d[j + 1]; out.push({ s: o['1'], x: +o['10'], y: +o['20'] }); }
+  return out; });
+const near = (a, b, d) => Math.abs(a[0] - b[0]) < (d || 0.3) && Math.abs(a[1] - b[1]) < (d || 0.3);
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+
+test('words in pieces (stage 33, item 98): an element\'s name, its details and each connection\'s line picked and moved on their own, on both drawings; its symbol dragged takes its words as they are; a box picks the pieces; one Undo each; the PDF and DXF sheets keep them where they were put; an older project\'s words moved as a whole still are', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 300);
+  const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k), undoN = () => S(fr, () => window.AskPage.state.undo.length);
+  const pieces = (id, v) => S(fr, ([i, w]) => { const L = []; window.UIcore.out(w).boxes.forEach((e, k) => { if (k.indexOf('lbl:' + i + ':') === 0) L.push(k); }); return L.sort(); }, [id, v]);
+  // RIVERSIDE's words: its name, its details and its connection's line, three parts
+  const P = await pieces('d7site02', 'sld'), N = 'lbl:d7site02:n', R = 'lbl:d7site02:r', K = P.find((k) => /^lbl:d7site02:c/.test(k));
+  assert.ok(P.indexOf(N) >= 0 && P.indexOf(R) >= 0 && K && P.length === 3, 'three pieces: ' + P);
+  assert.deepEqual(await S(fr, (ks) => ks.map((k) => window.UIcore.partInfo(k).sub), [N, R, K]), ['its name', 'its details', 'a connection\'s line']);
+  assert.equal(await S(fr, () => window.UIcore.out('sld').boxes.has('lbl:d7site02')), false, 'no part for the words as a whole');
+  // a click on the name picks the name only
+  await clickAt(page, fr, await mid(N)); assert.deepEqual(await sel(), [N], 'the name alone');
+  assert.match(await S(fr, () => document.getElementById('info').textContent), /its name/);
+  // the name dragged: it moves, the details and the line stay; one Undo step
+  const n0 = await mid(N), r0 = await mid(R), k0 = await mid(K), u0 = await undoN();
+  await mdrag(page, fr, n0, [n0[0] + 9, n0[1] + 7], { alt: true });
+  const n1 = await mid(N); assert.ok(near(sub(n1, n0), [9, 7], 0.4), 'the name moved: ' + sub(n1, n0));
+  assert.ok(near(await mid(R), r0, 0.01) && near(await mid(K), k0, 0.01), 'its details and its line stayed');
+  assert.equal(await undoN(), u0 + 1, 'one step'); assert.deepEqual(await sel(), [N]);
+  assert.deepEqual(Object.keys(await S(fr, () => window.AskPage.state.E.sld)).filter((k) => /^lbl:d7site02/.test(k)), [N], 'kept as the name\'s own move');
+  // the connection's line dragged on its own too
+  await clickAt(page, fr, k0); assert.deepEqual(await sel(), [K], 'the line alone');
+  await mdrag(page, fr, k0, [k0[0] + 4, k0[1] - 5], { alt: true }); assert.ok(near(sub(await mid(K), k0), [4, -5], 0.4), 'the line moved');
+  assert.ok(near(await mid(N), n1, 0.01) && near(await mid(R), r0, 0.01), 'the name and the details stayed');
+  // the DXF (and the PDF, from the same sheets): the name and the line where they were put, the details where they were
+  const T = await dxfTexts(fr), nm = (L, s) => L.filter((t) => t.s === s).map((t) => [t.x, t.y]);
+  await S(fr, () => { window.UIcore.undo(); window.UIcore.undo(); }); await wait(page, 300);
+  assert.ok(near(await mid(N), n0, 0.01) && near(await mid(K), k0, 0.01), 'two Undo: both back');
+  const T0 = await dxfTexts(fr), sh = await S(fr, () => window.UIcore.sheetsAll().length);
+  assert.ok(sh >= 2, 'the sheets');
+  const nameW = await S(fr, (k) => window.UIcore.out('sld').prims.filter((q) => q.part === k && q.k === 'tx').map((q) => q.s), N), detW = await S(fr, (k) => window.UIcore.out('sld').prims.filter((q) => q.part === k && q.k === 'tx').map((q) => q.s), R);
+  const moved = (s) => { const a = nm(T0, s), b = nm(T, s); return b.filter((p) => !a.some((q) => near(p, q, 0.01))).length; };
+  assert.ok(nameW.length && nameW.every((s) => moved(s) === 1), 'the DXF: the name moved (once, on the single line): ' + nameW);
+  assert.ok(detW.every((s) => moved(s) === 0), 'the DXF: the details where they were: ' + detW);
+  assert.ok((await S(fr, () => window.Splice.toPDF(window.UIcore.sheetsAll(), { title: 'x' }).length)) > 1000, 'the PDF');
+  // the symbol dragged: its words with it, as they are to it
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); });
+  await mdrag(page, fr, n0, [n0[0] - 5, n0[1] + 6], { alt: true }); const nA = await mid(N); /* (the name put somewhere of its own first) */
+  const g = await S(fr, () => { const O = window.UIcore.out(), e = O.boxes.get('sym:d7site02'); const q = O.prims[e.idx[0]]; return q.pts ? q.pts[0] : q.p; });
+  const s0 = await mid('sym:d7site02'), rA = await mid(R), kA = await mid(K);
+  await mdrag(page, fr, g, [g[0] + 10, g[1] - 4], { alt: true });
+  const dS = sub(await mid('sym:d7site02'), s0); assert.ok(near(dS, [10, -4], 0.4), 'the symbol moved: ' + dS);
+  for (const [k, a] of [[N, nA], [R, rA], [K, kA]]) assert.ok(near(sub(await mid(k), a), dS, 0.05), k + ' went with it: ' + sub(await mid(k), a));
+  // a box (a window round the words): their pieces picked, each its own
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); });
+  const U = await S(fr, (ks) => { let U = null; ks.forEach((k) => { const b = window.UIstage.boxOf(k); U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); }); return U; }, [R, K]);
+  await S(fr, (b) => { const S0 = window.AskPage.state; S0.vb.sld = { x: b[0] - 40, y: 297 - b[3] - 40, w: b[2] - b[0] + 80, h: b[3] - b[1] + 80 }; window.UIstage.applyVB(); }, U); await wait(page, 200);
+  const w0 = await freeNear(fr, [U[0] - 1, U[1] - 1]); assert.ok(w0, 'empty paper by the words'); await mdrag(page, fr, w0, [U[2] + 1, U[3] + 1]);
+  const sb = await sel(); assert.ok(sb.indexOf(R) >= 0 && sb.indexOf(K) >= 0 && sb.indexOf(N) < 0, 'the details and the line, not the name: ' + sb);
+  // an older project's words moved as a whole (lbl:<id>): all its pieces moved as much; a piece of it moved after that, from there
+  const u = await S(fr, () => window.UIstage.unitOf('lbl:d7pp20:n')), q0 = await Promise.all(['n', 'r'].map((p) => mid('lbl:d7pp20:' + p)));
+  await S(fr, (u2) => { const ST = window.AskPage.state; window.UIcore.change('old words', () => { ST.E.sld = Object.assign({}, ST.E.sld, { 'lbl:d7pp20': { dx: 6 / u2, dy: 0 } }); }); }, u); await wait(page, 300);
+  const q1 = await Promise.all(['n', 'r'].map((p) => mid('lbl:d7pp20:' + p)));
+  assert.ok(q1.every((p, i) => near(sub(p, q0[i]), [6, 0], 0.05)), 'the older edit moves every piece: ' + q1.map((p, i) => sub(p, q0[i])).join(' | '));
+  // the detailed drawing: the same, a closure's name and its details each their own
+  await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 300);
+  const D = await pieces('d7tp20', 'det'), DN = 'lbl:d7tp20:n', DR = 'lbl:d7tp20:r';
+  assert.ok(D.indexOf(DN) >= 0 && D.indexOf(DR) >= 0, 'the detailed drawing\'s pieces: ' + D);
+  assert.ok((await pieces('d7pp20', 'det')).filter((k) => /:c/.test(k)).length === 2, 'the dummy NAP\'s two connections\' lines: ' + (await pieces('d7pp20', 'det')));
+  const dn0 = await mid(DN), dr0 = await mid(DR); await clickAt(page, fr, dn0); assert.deepEqual(await sel(), [DN]);
+  await mdrag(page, fr, dn0, [dn0[0] + 6, dn0[1] + 5], { alt: true });
+  assert.ok(near(sub(await mid(DN), dn0), [6, 5], 0.4) && near(await mid(DR), dr0, 0.01), 'the name moved, the details stayed');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.ok(near(await mid(DN), dn0, 0.01), 'Undo');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a connection\'s own line (stage 33, item 102): two connections along one cable at a closure are two lines, each with its own words, picked and moved on its own; a click lights only that connection\'s path, its two ends ringed; the dummy NAP\'s line of one connection the same', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 300);
+  const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k);
+  // along the cable leaving CL-0720: one line per connection, each its own part, its words its own
+  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '); }); return out; });
+  const two = Object.keys(L).filter((k) => /→/.test(L[k])); assert.equal(two.length, 2, 'two lines along the cable: ' + JSON.stringify(L));
+  assert.equal(two[0].split(':')[1], two[1].split(':')[1], 'on one cable'); assert.notEqual(L[two[0]], L[two[1]]);
+  const path = () => S(fr, () => { const p = window.AskPage.state.path; return p ? { conns: p.conns.slice(), parts: p.parts.slice(), ends: (p.ends || []).slice().sort(), rings: document.querySelectorAll('rect.trend').length } : null; });
+  const zoom = (ks) => S(fr, (q) => { const S0 = window.AskPage.state; let U = null; q.forEach((k) => { const b = window.UIstage.boxOf(k); U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    S0.vb[S0.view] = { x: U[0] - 30, y: 297 - U[3] - 30, w: U[2] - U[0] + 60, h: U[3] - U[1] + 60 }; window.UIstage.applyVB(); }, ks); /* (the lines 1.5 mm apart: seen closer, as a person would) */
+  await zoom(two); await wait(page, 200);
+  const seen = [];
+  for (const k of two) {
+    await wait(page, 600); await clickAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
+    const p = await path(); assert.ok(p && p.conns.length === 1, 'one connection lit: ' + JSON.stringify(p)); seen.push(p.conns[0]);
+    const other = two.find((x) => x !== k); assert.ok(p.parts.indexOf(k) >= 0 && p.parts.indexOf(other) < 0, 'its own line lit, not the other\'s');
+    assert.ok(await S(fr, ([ps, c]) => ps.filter((q) => /^(fib|lbl):/.test(q)).every((q) => window.UIcore.partInfo(q).conn.indexOf(c) >= 0), [p.parts, p.conns[0]]), 'only lines of words that hold it: ' + p.parts);
+    assert.equal(p.ends.length, 2, 'its two ends'); assert.equal(p.rings, 2, 'ringed');
+    assert.match(await S(fr, (q) => window.UIcore.partInfo(q).sub, k), new RegExp(await S(fr, (c) => window.AskPage.state.connBy[c].label, p.conns[0])), 'its bar names the connection');
+  }
+  assert.notEqual(seen[0], seen[1], 'each its own connection');
+  // the dummy NAP's line of one connection: that connection alone; on the detailed drawing too
+  const dk = await S(fr, () => { let k = null; window.UIcore.out('sld').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
+  await zoom([dk]); await wait(page, 600); await clickAt(page, fr, await mid(dk)); let p = await path(); assert.ok(p && p.conns.length === 1 && p.parts.indexOf(dk) >= 0, 'the dummy NAP\'s line: ' + JSON.stringify(p));
+  await page.keyboard.press('Escape'); await wait(page, 200); assert.equal(await path(), null, 'Esc stops it');
+  await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 300);
+  const dd = await S(fr, () => { let k = null; window.UIcore.out('det').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
+  await zoom([dd]); await wait(page, 600); await clickAt(page, fr, await mid(dd)); p = await path(); assert.ok(p && p.conns.length === 1, 'on the detailed drawing: ' + JSON.stringify(p));
+  // in Edit: one line moved, the other stays
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.AskPage.state.sel = []; window.UI.render(); }); await zoom(two); await wait(page, 300);
+  const a0 = await mid(two[0]), b0 = await mid(two[1]); await mdrag(page, fr, a0, [a0[0] + 4, a0[1] - 9], { alt: true });
+  assert.ok(near(sub(await mid(two[0]), a0), [4, -9], 0.4) && near(await mid(two[1]), b0, 0.01), 'one line moved, the other stayed: ' + [sub(await mid(two[0]), a0), sub(await mid(two[1]), b0)].join(' | '));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

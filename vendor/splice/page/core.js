@@ -142,6 +142,7 @@
       if (!(opt.keep || arranged(v))) return;
       var O = out(v); if (!O || O.n > 1 || !O.place) return;
       var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      Object.keys(E0).forEach(function (k) { var b = /^lbl:[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E52] an older project's words moved as a whole) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
       var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov }; /* ([E48] where each label is now: tried first after the change) */
@@ -172,12 +173,15 @@
   function keepEnd(K, before) {
     var vs = Object.keys(K.v), add = vs.filter(function (v) { return K.v[v].added; });
     if (add.length) { var cur = {}; add.forEach(function (v) { cur[v] = ST.E[v]; if (JSON.stringify(ST.E[v]) === K.v[v].Eb) ST.E[v] = JSON.parse(K.v[v].E0); }); var same = snap() === before; add.forEach(function (v) { ST.E[v] = cur[v]; }); if (same) { unpin(K); return; } } /* (the pin and the frames written down only: no change) */
+    /* ([E52] stage 33, item 98) an element this change moves (its symbol's edit changed): its words go with it as they are to it, not kept where they were */
+    var mv = {}; vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, m = mv[v] = {};
+      Object.keys(E0).concat(Object.keys(E1)).forEach(function (k) { if (/^sym:/.test(k) && JSON.stringify(E0[k] || null) !== JSON.stringify(E1[k] || null)) m[k.slice(4)] = 1; }); });
     var pass = function (re) {
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== k1.was[k]) return; var e = O.boxes.get(k); if (!e) return;
-          var dx = k1.c[k][0] - (e.box[0] + e.box[2]) / 2, dy = k1.c[k][1] - (e.box[1] + e.box[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
+        Object.keys(k1.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^lbl:/.test(k) && mv[v][k.split(':')[1]]) return; var bx = boxK(k, v); if (!bx) return;
+          var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
           var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp; o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
       });
     };
@@ -403,17 +407,30 @@
   /* a cable's ID and an existing cable's leg as the drawings print them: typed here, else its RUN's own (SplicePipe.cidMaps) */
   function cidOf(fid) { return String((((ST.ctx && ST.ctx.cids) || {}).cid || {})[fid] || ''); }
   function clegOf(fid) { return String((((ST.ctx && ST.ctx.cids) || {}).cleg || {})[fid] || ''); }
+  /* [E52] (stage 33, items 98 and 102) a point's words in pieces (lbl:<id>:n its name, :r its record, :c<leg> a connection's line, :u<n> a future
+     cable's note) and a cable's fibers' words at a point, a line per connection (fib:<k>:<id>:<leg>): the group a piece is of ('lbl:<id>',
+     'fib:<k>:<id>'), else null */
+  function grpOf(key, view) { var a = String(key).split(':'); return a[0] === 'lbl' && a.length >= 3 ? a.slice(0, 2).join(':') : a[0] === 'fib' && a.length >= 4 && (view || ST.view) !== 'det' ? a.slice(0, 3).join(':') : null; }
+  /* the connections a piece's line holds (its prims' cn), as the drawing has them */
+  function connIn(key, view) { var O = out(view), L = []; if (!O) return L; O.prims.forEach(function (q) { if (q.part === key && q.cn) [].concat(q.cn).forEach(function (c) { c = String(c); if (L.indexOf(c) < 0) L.push(c); }); }); return L; }
+  /* a part's box, or a group's (its pieces' together); null: not on the drawing */
+  function boxK(key, view) {
+    var O = out(view); if (!O) return null; var e = O.boxes.get(key); if (e) return e.box;
+    var a = String(key).split(':'); if (!((a[0] === 'lbl' && a.length === 2) || (a[0] === 'fib' && a.length === 3 && (view || ST.view) !== 'det'))) return null;
+    var U = null; O.boxes.forEach(function (e2, k2) { if (k2.indexOf(key + ':') !== 0) return; var b = e2.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    return U;
+  }
   /* a part's words and what the bar may do with it */
   function partInfo(key, view) {
     view = view || ST.view; var a = String(key).split(':'), kd = a[0], o = { key: key, kind: kd, name: '', sub: '', can: { move: 1, size: 1, turn: 1, color: 1, hl: 1, hide: 1, text: 0, order: 1 } };
     var ck = function (k) { return view === 'det' ? ST.kmap[k] : k; };
     if (kd === 'sym') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = view === 'det' ? 'its box' : 'its symbol'; }
-    else if (kd === 'lbl') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = 'its words'; o.can.text = 1; }
+    else if (kd === 'lbl') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = a[2] === 'n' ? 'its name' : a[2] === 'r' ? 'its details' : /^c/.test(a[2] || '') ? 'a connection\'s line' : /^u/.test(a[2] || '') ? 'its future cable' : 'its words'; o.can.text = 1; if (/^c/.test(a[2] || '')) o.conn = connIn(key, view); } /* ([E52] a piece of its words) */
     else if (kd === 'tag') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = 'its As-Built tag'; o.can.text = 1; }
     else if (kd === 'cab') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = view === 'det' ? 'its bundle of fibers' : 'its line'; o.can.size = 0; o.can.turn = 0; } /* (stage 32, item 92: moved, it is drawn again between its ends; sized or turned it would come off them) */
     else if (kd === 'clbl') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = 'its words'; o.can.text = 1; }
     else if (kd === 'len') { o.cab = ST.kmap[a[1]]; o.name = 'Cable ' + cabTitle(o.cab); o.sub = 'its length'; o.can.text = 1; }
-    else if (kd === 'fib' && view !== 'det') { o.cab = ck(a[1]); o.enc = a[2]; o.name = 'Fibers at ' + encWord(a[2]); o.sub = shortCab(o.cab); o.can.text = 1; }
+    else if (kd === 'fib' && view !== 'det') { o.cab = ck(a[1]); o.enc = a[2]; o.name = 'Fibers at ' + encWord(a[2]); o.sub = shortCab(o.cab); o.can.text = 1; o.conn = connIn(key, view); if (o.conn.length === 1 && ST.connBy && ST.connBy[o.conn[0]]) o.sub += ' · ' + ST.connBy[o.conn[0]].label; } /* ([E52] a line per connection) */
     /* (stage 31, F1b) a fiber, a splice or a port row of the detailed drawing never moves on its own (its element moves, its fibers with it) */
     else if (kd === 'fib') { o.cab = ST.kmap[a[1]]; o.name = 'Fiber F' + a[2]; o.sub = shortCab(o.cab); o.fiber = +a[2]; o.can.move = 0; }
     else if (kd === 'spl') { o.enc = a[1]; o.cab = ST.kmap[a[2]]; o.name = 'Splice at ' + encWord(a[1]); o.sub = 'F' + a[3] + ' of ' + shortCab(o.cab); o.can.move = 0; }
@@ -429,6 +446,7 @@
   /* what a part's tap opens in View, and the bar's Splicing ›: an enclosure, an ODF, a cable */
   function routeOf(key, view) {
     var p = partInfo(key, view);
+    if (p.conn && p.conn.length === 1 && ST.connBy && ST.connBy[p.conn[0]]) return 'con:' + p.conn[0]; /* ([E52] a connection's own line: its page) */
     if (p.enc) { var t = ptType(p.enc); return t === 'closure' ? 'enc:' + p.enc : 'fdu:' + p.enc; } /* (a dummy NAP: its page has its splicing too) */
     if (p.cab) { var c = cabOf(p.cab); return c ? 'cab:' + c.fid : ''; }
     if (p.kind === 'conn' || p.kind === 'legend') return 'home';
@@ -453,5 +471,5 @@
     keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
     op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
     ptName: ptName, ptType: ptType, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
-    partInfo: partInfo, routeOf: routeOf, snap: snap };
+    partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf };
 })();

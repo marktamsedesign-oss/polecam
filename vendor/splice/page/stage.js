@@ -61,7 +61,7 @@
   function flash(key) { var b = boxOf(key); if (!b) return; var L = $('selL'); if (!L) return; var g = 1.2; L.insertAdjacentHTML('beforeend', '<rect class="flash" x="' + f2(b[0] - g) + '" y="' + f2(H - b[3] - g) + '" width="' + f2(b[2] - b[0] + 2 * g) + '" height="' + f2(b[3] - b[1] + 2 * g) + '" rx="1"/>'); setTimeout(drawSel, 2600); }
 
   /* ---------- a tap: the part under it (nearest of what is drawn there), sheet mm (y up) ---------- */
-  function boxOf(key) { var e = C.out().boxes.get(key); return e ? e.box : null; }
+  function boxOf(key) { return C.boxK(key); } /* ([E52] a group's too: its pieces' together) */
   function dSeg(px, py, a, b) { var vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / L)) : 0; return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); }
   function inPoly(px, py, pts) { var c = false; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) { var a = pts[i], b = pts[j]; if ((a[1] > py) !== (b[1] > py) && px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
   function dPrim(p, x, y) {
@@ -118,7 +118,7 @@
     return keys.filter(function (k) {
       var a = String(k).split(':');
       if ((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && set['sym:' + a[1]]) return false;
-      if (a[0] === 'fib' && ST.view !== 'det' && a.length === 3 && set['sym:' + a[2]]) return false;
+      if (a[0] === 'fib' && ST.view !== 'det' && a.length >= 3 && set['sym:' + a[2]]) return false;
       if (a[0] === 'cab' || a[0] === 'clbl' || a[0] === 'len') {
         if (a[0] !== 'cab' && ST.view !== 'det' && set['cab:' + a.slice(1).join(':')]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
         var e = ends(k); if (e && set['sym:' + e[0]] && set['sym:' + e[1]]) return false;
@@ -238,7 +238,7 @@
     O.boxes.forEach(function (e, k2) { var a = k2.split(':'); if (ST.view !== 'det' && (a[0] === 'clbl' || a[0] === 'len') && out.indexOf('cab:' + a.slice(1).join(':')) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
       if (/^(cab|clbl)$/.test(a[0]) || (ST.view === 'det' && a[0] === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
     keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = k2.split(':');
-      if (k2 === 'lbl:' + id || ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); });
+      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E52] each piece of its words) */
     return out;
   }
   /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
@@ -292,7 +292,10 @@
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
   /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
-  var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ if (!o.dx && !o.dy) { var a = (C.out().auto || {})[key]; if (a) { o.dx = a[0]; o.dy = a[1]; } } return o; };
+  var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ var au = C.out().auto || {}, g = C.grpOf(key); if (!o.dx && !o.dy) { var a = au[key] || (g && au[g]); if (a) { o.dx = a[0]; o.dy = a[1]; } }
+    /* ([E52] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
+    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && k2.indexOf(g + ':') === 0 && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
+    return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
   /* ---------- the pointer: tap (select or open), drag (move what is selected, or pan), the handles (size, turn), two fingers (zoom) ---------- */

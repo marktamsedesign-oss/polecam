@@ -12,8 +12,8 @@
 
   /* ---------- a drawing's words, where they are ---------- */
   function linesOf(key, view) {
-    var O = C.out(view), L = []; O.prims.forEach(function (p) { if (p.part === key && p.k === 'tx') L.push(p); });
-    L.sort(function (a, b) { return b.p[1] - a.p[1] || a.p[0] - b.p[0]; }); return L;
+    var O = C.out(view), L = [], grp = !O.boxes.has(key); O.prims.forEach(function (p) { if ((grp ? p.grp === key : p.part === key) && p.k === 'tx') L.push(p); });
+    if (!grp) L.sort(function (a, b) { return b.p[1] - a.p[1] || a.p[0] - b.p[0]; }); return L; /* ([E52] a group's: its pieces' lines in the order they are drawn) */
   }
   var noteOf = function (key) { var id = String(key).slice(5); return (ST.A.texts || []).filter(function (t) { return t.id === id; })[0] || null; };
   var edOf = function (key, view) { return ((ST.E || {})[view || ST.view] || {})[key] || {}; };
@@ -92,7 +92,7 @@
       h += '<div class="xf"><label for="dfSize">Size</label><select id="dfSize">' + SZ.map(function (n) { return '<option value="' + n + '"' + (n === s0 ? ' selected' : '') + '>' + n + 'C</option>'; }).join('') + '</select></div>'; }
     if (site) h += '<div class="xf"><label for="dfSize">ODF size</label>' + EN().odfSizeSel('dfSize', odfNow(id)) + '</div>';
     h += '<div class="xf"><label for="dfSt">Record status</label>' + EN().stSel('dfSt', C.ptSt(id) === 'existing' ? 'Existing' : 'New') + '</div>';
-    var lk = 'lbl:' + id; if (C.out().boxes.get(lk)) { var W0 = wordsOf(lk); h += '<div class="xf"><label for="dfW">Its words on the ' + (ST.view === 'det' ? 'detailed drawing' : 'single line diagram') + ' <small>one line per line; empty: the plan\'s</small></label><textarea id="dfW" rows="' + Math.max(2, W0.length) + '" spellcheck="false">' + esc(W0.join('\n')) + '</textarea></div>'; }
+    var lk = 'lbl:' + id; if (C.boxK(lk)) { var W0 = wordsOf(lk); h += '<div class="xf"><label for="dfW">Its words on the ' + (ST.view === 'det' ? 'detailed drawing' : 'single line diagram') + ' <small>one line per line; empty: the plan\'s</small></label><textarea id="dfW" rows="' + Math.max(2, W0.length) + '" spellcheck="false">' + esc(W0.join('\n')) + '</textarea></div>'; }
     h += '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-df="save" data-v="' + esc(id) + '">Save</button></div></div>';
     window.UI.overlay(h); setTimeout(function () { var e = $('dfId') || $('dfPole'); if (e) { e.focus(); e.select(); } }, 30);
   }
@@ -137,7 +137,8 @@
     /* its words on this drawing (the drawing's edits) */
     var lk = 'lbl:' + id, ta = $('dfW');
     if (ta) { var W1 = ta.value.replace(/\r/g, ''), W0 = wordsOf(lk).join('\n'); if (W1 !== W0) { var L = W1.split('\n').map(function (s) { return s.toUpperCase(); }); while (L.length > 1 && !L[L.length - 1].trim()) L.pop(); var vw = ST.view;
-      post.push(function () { var E = ST.E[vw], o = Object.assign({}, E[lk]); if (L.join('').trim()) o.text = L; else delete o.text; if (Object.keys(o).length) E[lk] = o; else delete E[lk]; }); say.push('its words'); } }
+      post.push(function () { var E = ST.E[vw], o = Object.assign({}, E[lk]); if (L.join('').trim()) o.text = L; else delete o.text; if (Object.keys(o).length) E[lk] = o; else delete E[lk];
+        Object.keys(E).forEach(function (k2) { if (k2.indexOf(lk + ':') !== 0 || !E[k2] || !E[k2].text) return; var o2 = Object.assign({}, E[k2]); delete o2.text; if (Object.keys(o2).length) E[k2] = o2; else delete E[k2]; }); }); say.push('its words'); } } /* ([E52] the whole: its pieces' own words go into it) */
     window.UI.closeOverlay();
     if (!post.length) return; /* (stage 31, item 87: saved as it came, nothing to say) */
     C.change(nm(id) + ': details', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, say: nm(id) + ': ' + say.join(', ') + (ops.length ? ' (its ID and size on its record)' : '') });

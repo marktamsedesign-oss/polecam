@@ -544,10 +544,10 @@ test('item 92: on the detailed drawing each cable\'s bundle, a closure\'s oval, 
   const bd = await boxOfK(fr, 'sym:d7pp20'), bl = await boxOfK(fr, 'lbl:d7pp20'), U = [Math.min(bd[0], bl[0]) - 3, Math.min(bd[1], bl[1]) - 3, Math.max(bd[2], bl[2]) + 3, Math.max(bd[3], bl[3]) + 3];
   await drag(page, fr, [U[0], U[3]], [U[2], U[1]]);
   const sel = await S(fr, () => window.AskPage.state.sel.slice().sort());
-  assert.ok(sel.includes('sym:d7pp20') && sel.includes('lbl:d7pp20'), 'the window picked the dummy NAP and its words: ' + sel.join(', '));
+  assert.ok(sel.includes('sym:d7pp20') && sel.includes('lbl:d7pp20:n') && sel.includes('lbl:d7pp20:r'), 'the window picked the dummy NAP and its words (each piece, stage 33): ' + sel.join(', '));
   const g = await grab(fr, 'sym:d7pp20'); await drag(page, fr, g, [g[0] + 15, g[1] - 25]); await clean(fr, 'the dummy NAP and its words dragged together');
   const E = await S(fr, () => window.AskPage.state.E.det);
-  assert.ok(!(E['lbl:d7pp20'] && (E['lbl:d7pp20'].dx || E['lbl:d7pp20'].dy) && !E['lbl:d7pp20'].kp), 'its words went with it, not moved twice');
+  assert.ok(!Object.keys(E).some((k) => /^lbl:d7pp20(:|$)/.test(k) && (E[k].dx || E[k].dy) && !E[k].kp), 'its words went with it, not moved twice');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
