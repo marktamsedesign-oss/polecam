@@ -1298,6 +1298,10 @@
       if (c.leg) R.push({ d: c.status === 'existing' ? 9.5 : R[R.length - 1].d + 3.5, s: up(c.leg), h: 1.8, lay: tl });
       if (spare(c)) R.push({ d: R[R.length - 1].d + 3.4, s: 'NOT SPLICED · FOR FUTURE', h: 1.6, lay: 'NOTE', bold: true });
       if (c.tbf) R.push({ d: R[R.length - 1].d + 3.4, s: String(c.tbf).toUpperCase(), h: 1.6, lay: 'TEXT' }); /* [E12] (demo 4) its fibers in use: TBF */
+      /* [E52] (stage 32, Q13, the owner: yes to "show the fiber count on a bypass way you drew by hand") a cable of a way drawn by hand through a
+         bypass (a connection whose way passes a bypass, [A5]): the fibers the way carries, as on the CONNECTIONS table (12F). model.noWayCount: none */
+      const hw = P.m.noWayCount ? [] : P.legs.filter(l => l.state !== 'future' && (l.via || []).some(v => isByp(P, v)) && (l.fibers || []).some(f => f.key === c.key));
+      if (hw.length) R.push({ d: R[R.length - 1].d + 3.4, s: hw.map(l => l.n + 'F').join(' + '), h: 1.8, lay: 'FIBER_USED', bold: true });
       return R;
     };
     /* its fibers at a closure end (one label per direction at a branch, F1-6 → BALIWAG; a dashed box for a leg spliced only); the cable

@@ -296,6 +296,10 @@ for (const how of ['one cable at a time', 'in one way (Connect)']) test(`F22 (it
   assert.doesNotMatch(byPage, /No connection/i);
   const c1 = await clean(fr, 'ODF › bypass › ODF drawn by hand');
   assert.ok(c1.tr.n >= 2, `the new connection's traces counted (${c1.tr.ok} of ${c1.tr.n})`);
+  /* (stage 32, Q13, the owner: yes to "show the fiber count on a bypass way you drew by hand") on the single line each of the way's two cables
+     says the fibers it carries for it, in its words */
+  const nF = await S(fr, () => [...new Set(window.UIcore.out('sld').prims.filter((q) => q.k === 'tx' && q.s === '2F' && /^clbl:/.test(q.part || '')).map((q) => q.part))]);
+  assert.equal(nF.length, 2, 'the way\'s fiber count, 2F, in the words of both its cables: ' + nF.join());
   // reopened: the same
   await fr.click('#doneBtn'); await wait(page, 700);
   const fr2 = await frameOf(page);
