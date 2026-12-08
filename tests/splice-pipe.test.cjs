@@ -70,7 +70,7 @@ test('answered: nothing left; the A3 set; no fiber lines crossing; the BOQ and t
     'SCPINEWOOD01_DNAP P1 F1 TBF -> PINEWOOD EXCH. P13 PLANNED', 'SCPINEWOOD01_DNAP P2 F2 TBF -> PINEWOOD EXCH. P14 PLANNED']);
   for (const x of r.ftp) for (const k of ['port', 'fdu', 'fiber', 'cable', 'far', 'state', 'otdr', 'opm', 'date']) assert.ok(k in x, k);
   const csv = PIPE.ftpCsv(r.ftp).trim().split('\r\n');
-  assert.equal(csv.length, r.ftp.length + 1); assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date');
+  assert.equal(csv.length, r.ftp.length + 1); assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date,Reserved for (site),Site ID / PLA ID,Project,Reserve date,Break at (m),Remarks', '(stage 35, item 116) the reserve and broken details at the end: older readers keep their columns');
 });
 
 /** The text on a set of sheets. */

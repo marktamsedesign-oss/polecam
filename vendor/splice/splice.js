@@ -105,6 +105,9 @@
          dummy NAP's keeps DUMMY NAP (its box is an ODF's box in the same colour); an existing dummy NAP has its own legend entry. The
          Broadband detailed drawing keeps PROP. ODF: there the ODF and the NAPs are the same black box and its legend has no ODF. With no
          title in it, an ODF's box keeps other words out itself (placer's keep): a cable's words went into its empty middle.
+   [E63] (stage 35, item 116, the owner: "YES" to "should a reserved or broken port's details also go in the FTP?") the FTP's row of a reserve
+         port carries its site, site ID, project and reserve date (rsite, rsiteId, rproject, rdate), a broken port's its break and remarks
+         (bm, brem), and both as words (note); the FTP's table sheets have a NOTES column when a row has one. The PORT NOTES stay as they are.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1771,19 +1774,32 @@
       R.forEach(r => { if (r.at === p.id && xst(r.port)) r.state = xst(r.port) + ' (' + r.state + ')'; });
       s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port) || (s.existing && !xst(port))) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', far: '', state: xst(port) || 'SPARE', otdr: '', opm: '', date: '' }); }));
       (s.hold || []).concat(s.broken || [], s.unterm || []).forEach(port => { if (seen.has(port)) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: '', cable: '', far: '', state: xst(port) || 'UNTERMINATED', otdr: '', opm: '', date: '' }); });
+      /* [E63] (stage 35, item 116, the owner: "YES" to "should a reserved or broken port's details also go in the FTP?") a reserve port's site,
+         site ID (PLA ID), project and reserve date, a broken port's break (m) and remarks, on its row (pn: the point's pnote, [E58]/[E61]) */
+      const pn = p.pnote && typeof p.pnote === 'object' ? p.pnote : {}, T = v => String(v == null ? '' : v).trim();
+      R.forEach(r => { if (r.at !== p.id) return; const d = pn[r.port] && typeof pn[r.port] === 'object' ? pn[r.port] : null, x = xst(r.port); if (!d || !x) return;
+        if (x === 'RESERVE') { r.rsite = up(T(d.site)); r.rsiteId = up(T(d.siteId)); r.rproject = up(T(d.project != null && T(d.project) !== '' ? d.project : d.proj)); r.rdate = /^\d{4}-\d{2}-\d{2}$/.test(T(d.date)) ? T(d.date) : '';
+          const st = r.rsite && r.rsiteId ? r.rsite + ' (' + r.rsiteId + ')' : r.rsite || r.rsiteId; r.note = [[st, r.rproject].filter(Boolean).join(' / '), r.rdate ? 'RESERVED ' + r.rdate : ''].filter(Boolean).join(' · '); }
+        else { const m = T(d.m), n = +m; r.bm = m === '' ? '' : isFinite(n) ? String(n) : up(m); r.brem = up(T(d.rem)); r.note = [r.bm !== '' ? 'BREAK AT ' + (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : r.bm) + ' m' : '', r.brem].filter(Boolean).join(' · '); }
+        if (!r.note) delete r.note; });
     });
     const ord = new Map(P.pts.map((p, i) => [p.id, i])); R.sort((a, b) => ord.get(a.at) - ord.get(b.at) || a.port - b.port);
     return R;
   }
   function accessFTP(P) {
     const rows = ftpRows(P); if (!rows.length) return [];
-    const W = AREA.x1 - AREA.x0, fr = [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'];
+    /* [E63] a NOTES column (a reserve port's site, ID, project and date; a broken port's break and remarks) when a row has one */
+    const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? ['NOTES (RESERVE / BREAK)'] : []);
     const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
-    for (let k = 0; k < rows.length; k += per) {
+    const cell = r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date].concat(nt ? [r.note || ''] : []); if (r.leg) o.ref = 'leg:' + r.leg; return o; };
+    /* (with notes, a row may take two lines: a sheet holds as many lines as its height; without, as before) */
+    const tall = r => nt ? Math.max(1, ...cell(r).map((v, i) => wrap(String(v == null ? '' : v), 1.6, cols[i].w - 2.4).length)) : 1, G0 = [];
+    let g = [], used = 0; rows.forEach(r => { const h = tall(r); if (g.length && used + h > per) { G0.push(g); g = []; used = 0; } g.push(r); used += h; }); if (g.length) G0.push(g);
+    G0.forEach(L => {
       const G = new Gfx(); G.tx(AREA.x0, AREA.y1 - 4, 'FIBER TERMINATION PLAN', 2.4, 'LEGEND', { bold: true }); G.tx(AREA.x0, AREA.y1 - 8.5, 'ONE ROW PER PORT · READINGS AS TESTED (OTDR: DISTANCE · OPM: LOSS)', 1.6, 'NOTE');
-      table(G, AREA.x0, AREA.y1 - 11, cols, rows.slice(k, k + per).map(r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date]; if (r.leg) o.ref = 'leg:' + r.leg; return o; }), { th: 1.6 });
+      table(G, AREA.x0, AREA.y1 - 11, cols, L.map(cell), { th: 1.6 });
       pages.push(G.p);
-    }
+    });
     return pages;
   }
 

@@ -1,7 +1,9 @@
 /* (stage 35) The splicing details' pipeline, headless (vendor/splice/pipe.js), on a made-up project (tests/splice-fixture.cjs: every name, ID,
    place and number is made up). Run: node --test tests/splice-s35.test.cjs
    - Item 126: an ODF placed on the page (A.canvas) takes the size picked on its page (D.odf), with or without a cable (it stayed 48, or 12
-     with no cable). */
+     with no cable).
+   - Item 116: a reserve port's site, site ID / PLA ID, project and reserve date, a broken port's break and remarks, on its FTP row: the rows,
+     the CSV (new columns at the end) and the FTP sheets (a NOTES column when a row has one). */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -36,4 +38,36 @@ test('item 126: an ODF placed on the page takes the size picked on its page (D.o
       assert.equal(f.cap, n, `its capacity, as its page and the drawing show it (${cable ? 'a cable' : 'no cable: not 12'})`);
     }
   }
+});
+
+test('item 116: a reserve port\'s site, site ID, project and reserve date, a broken port\'s break and remarks, on its FTP row, the CSV (at the end) and the FTP sheets (NOTES)', () => {
+  const P = proj(), R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: '2026-12-08' };
+  const A = answered(P, { term: { d7site01: { pst: { 40: 'reserve', 41: 'reserve', 45: 'broken', 46: 'reserve' }, pn: { 40: R, 41: R, 45: { m: 1250, rem: 'Cut near pole 12' }, 46: { site: 'Old Site', proj: 'Old Project' } } } } });
+  const r = PIPE.recompute(P, { v: 2, A, set: { tube: 'lowest' } }, { stage: 'plan' });
+  const row = (q) => r.ftp.find((x) => x.at === 'd7site01' && x.port === q);
+  const pick = (x) => [x.state, x.resSite, x.resSiteId, x.resProject, x.resDate, x.breakM, x.breakRem];
+  assert.deepEqual(pick(row(40)), ['RESERVE', 'SAMPLE SITE', 'PLA-0000', 'SAMPLE PROJECT', '2026-12-08', '', '']);
+  assert.deepEqual(pick(row(45)), ['BROKEN', '', '', '', '', '1250', 'CUT NEAR POLE 12']);
+  assert.deepEqual(pick(row(46)), ['RESERVE', 'OLD SITE', '', 'OLD PROJECT', '', '', ''], 'an older note: its project read');
+  const other = r.ftp.find((x) => !/RESERVE|BROKEN/.test(x.state)); assert.ok(other);
+  assert.deepEqual(pick(other).slice(1), ['', '', '', '', '', ''], 'another port: none');
+  for (const x of r.ftp) for (const k of ['resSite', 'resSiteId', 'resProject', 'resDate', 'breakM', 'breakRem']) assert.ok(k in x, k);
+  // the CSV: the older ten columns as they were, the details after them
+  const csv = PIPE.ftpCsv(r.ftp).trim().split('\r\n');
+  assert.equal(csv[0], 'Site,ODF (FDU ID),Port,Fiber,Cable ID / leg,"Goes to (site, port)",State,OTDR,OPM,Date,Reserved for (site),Site ID / PLA ID,Project,Reserve date,Break at (m),Remarks');
+  const line = (q) => csv.find((l) => l.split(',')[1] === 'DMO701_FDU_001' && l.split(',')[2] === 'P' + q).split(',');
+  assert.deepEqual(line(40).slice(6), ['RESERVE', '', '', '', 'SAMPLE SITE', 'PLA-0000', 'SAMPLE PROJECT', '2026-12-08', '', '']);
+  assert.deepEqual(line(45).slice(6), ['BROKEN', '', '', '', '', '', '', '', '1250', 'CUT NEAR POLE 12']);
+  assert.ok(csv.every((l) => l.split(',').length >= 16), 'every row its 16 columns');
+  // the FTP sheets: a NOTES column, each row's details in it; the PORT NOTES on the detailed drawing as they were
+  const sh = SP.build(r.model, ['ftp']).sheets, T = sh.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
+  assert.ok(T.includes('NOTES (RESERVE / BREAK)'), 'its heading');
+  assert.ok(T.includes('SAMPLE SITE (PLA-0000) / SAMPLE PROJECT · RESERVED') && T.includes('2026-12-08'), 'a reserve port\'s, on two lines: ' + T.filter((t) => /SAMPLE|2026/.test(t)).join(' | '));
+  assert.ok(T.includes('BREAK AT 1,250 m · CUT NEAR POLE 12'));
+  assert.ok(T.includes('OLD SITE / OLD PROJECT'));
+  const det = SP.build(r.model, ['detailed']).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
+  assert.ok(det.includes('PORT NOTES') && det.includes('P40-41 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT'), 'the PORT NOTES kept: ' + det.filter((t) => /RESERVED|BROKEN/.test(t)).join(' | '));
+  // no details: no NOTES column (the sheets as before)
+  const r0 = PIPE.recompute(P, { v: 2, A: answered(P), set: { tube: 'lowest' } }, { stage: 'plan' });
+  assert.ok(!SP.build(r0.model, ['ftp']).sheets.some((s) => s.prims.some((p) => p.s === 'NOTES (RESERVE / BREAK)')));
 });
