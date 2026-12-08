@@ -887,7 +887,10 @@ test('model space (item 78): the detailed drawing never laid out again either (a
   const c1 = await cen(); assert.deepEqual(moved(c0, c1), [], 'an ODF placed: no box of the detailed drawing moved');
   assert.ok(await S(fr, () => window.AskPage.state.E.det['@pin'].s > 0), 'the detailed drawing kept where it is');
   await S(fr, () => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:cs1'); window.UIenc.placeTap('sym:cs1'); window.UI.closeOverlay(); }); await wait(page, 500);
-  const c2 = await cen(); assert.deepEqual(moved(c1, c2), [], 'a cable added: nothing moved');
+  /* (stage 31: a box that grew with its new cable into another is set clear of it, a short way; nothing else moves) */
+  const c2 = await cen(), over = await S(fr, () => { const L = []; window.UIcore.out('det').boxes.forEach((e, k) => { if (/^sym:/.test(k)) L.push([k, e.box]); }); return L.filter((a, i) => L.slice(i + 1).some((b) => a[1][0] < b[1][2] - 0.2 && a[1][2] > b[1][0] + 0.2 && a[1][1] < b[1][3] - 0.2 && a[1][3] > b[1][1] + 0.2)).map((a) => a[0]); });
+  assert.deepEqual(over, [], 'a cable added: no box on another');
+  assert.deepEqual(moved(c1, c2).filter((k) => Math.hypot(c1[k][0] - c2[k][0], c1[k][1] - c2[k][1]) > 25), [], 'a cable added: nothing moved but a box set clear of one it grew into, a short way');
   // a sheet laid over the detailed drawing: its frame drawn on the page (not a sheet of its own there), a sheet of its own when printed
   const n0 = await S(fr, () => window.UIcore.out('det').ms.n);
   await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
