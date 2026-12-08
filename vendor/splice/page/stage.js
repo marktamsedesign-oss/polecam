@@ -82,6 +82,15 @@
     return L.map(function (h) { return h.key; });
   }
   function hitAt(cx, cy) { return hitAll(cx, cy)[0] || null; }
+  /* (stage 34, item 111, the owner: "unable to select elements or labels ... (check others as well)") a tap or a right-click inside an element's
+     own box where nothing of it is drawn (the detailed drawing's closures, ODFs and dummy NAPs are a frame round their rows): that element, the
+     smallest when one is inside another. A drag from there still draws a selection box (onDown keeps hitAt). */
+  function insideAt(cx, cy) {
+    var O = C.out(), m = toMM(cx, cy), x = m[0], y = H - m[1], best = null, ba = Infinity;
+    O.boxes.forEach(function (e, key) { if (!/^sym:/.test(key)) return; var b = e.box; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return; var ar = (b[2] - b[0]) * (b[3] - b[1]); if (ar < ba) { ba = ar; best = key; } });
+    return best;
+  }
+  function pickAt(cx, cy) { return hitAt(cx, cy) || insideAt(cx, cy); }
   /** (item 69) the screen point (the page's client px) of a sheet point (mm, y up), and the parts there */
   function scrOf(xy) { var sv = $('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = xy[0]; t.y = H - xy[1]; var q = t.matrixTransform(m); return [q.x, q.y]; }
   function hitAllMM(xy) { var s = scrOf(xy); return hitAll(s[0], s[1]); }
@@ -324,7 +333,7 @@
     if (ST.place || Date.now() - (ST.placedT || 0) < 700) { e.preventDefault(); return; } /* (stage 31, F4: placing, each click is a point; the double-click that finished it opens nothing) */
     if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return;
     /* (the double-click's first click may have taken the next part under it: the part selected before it opens) */
-    var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : hitAt(e.clientX, e.clientY);
+    var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : pickAt(e.clientX, e.clientY);
     tapPrev = null; if (key) { e.preventDefault(); openKey(key); }
   }
   function onDown(e) {
@@ -339,7 +348,7 @@
        menu (on an element: its menu at once, as before) */
     if (e.pointerType === 'touch' || e.pointerType === 'pen') { var lp = { x: e.clientX, y: e.clientY, key: key }; clearTimeout(lpT); lpT = setTimeout(function () { if (!act || act.kind !== 'tap' || act.moved || P.size !== 1 || act.x0 !== lp.x || act.y0 !== lp.y) return;
       if (lpBox(lp.key)) { act.lp = true; act.box = true; boxDraw({ dot: [lp.x, lp.y] }); try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* none */ } return; }
-      act = null; lpAt = Date.now(); ctxAt(lp.x, lp.y, lp.key); }, 550); }
+      act = null; lpAt = Date.now(); ctxAt(lp.x, lp.y, lp.key || insideAt(lp.x, lp.y)); }, 550); }
     /* (stage 32, Q1: "as in CAD") a mouse's middle button, or Space held, pans */
     var spc = SPACE.on && e.button === 0 && (e.pointerType || 'mouse') === 'mouse'; if (spc) SPACE.used = true;
     act = { kind: 'tap', x0: e.clientX, y0: e.clientY, key: key, vb: Object.assign({}, ST.vb[ST.view]), shift: e.shiftKey || e.ctrlKey || e.metaKey || ST.multi, moved: false, t0: Date.now(), mouse: e.pointerType === 'mouse', pan: e.button === 1 || spc, box: !spc && !ST.carry && boxStart(key, e), carry: !!ST.carry && e.button === 0 };
@@ -430,7 +439,7 @@
     if (a.kind === 'box') { boxDone(a.r || boxRect(a, e.clientX, e.clientY), a.shift); return; }
     if (a.pan && a.kind === 'tap') return; /* (a middle click selects nothing) */
     if (a.carry && a.kind === 'tap' && !a.moved && ST.carry) { var cy0 = ST.carry, cd = carryD(a.x0, a.y0); carryOff(); var cr = window.UIedit.copyMake(cy0.ids, cd); window.UI.toast(cr.say, cr.made.length ? '' : 'bad'); return; } /* (item 95: the click puts the copies) */
-    if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key); return; } /* (Q2: a long press let go without a drag: the menu) */
+    if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key || insideAt(a.x0, a.y0)); return; } /* (Q2: a long press let go without a drag: the menu) */
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
     if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
@@ -443,7 +452,7 @@
       /* (demo 7, item 50) placing: the tap places it (where tapped, on the cable tapped, or the cable's next point). (stage 31, F4) before
          the double-tap's opening: a cable's last point tapped twice at a double-tap's pace finishes it */
       if (ST.place && window.UIenc) { tapPrev = null; var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(a.key, [mm[0], H - mm[1]]); return; }
-      var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key;
+      var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key || insideAt(a.x0, a.y0); /* (item 111) */
       /* a double-tap (a finger: the second tap within 300 ms on the same spot): open what the first tap selected */
       if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; openKey(pv.from || pv.sel); return; }
       /* a mouse's second click of a double-click: the dblclick event opens it; the selection stays */
@@ -474,7 +483,7 @@
   /* (item 67) a right-click on the drawing (and a phone's own long press, where it sends one): the drawing's menu there, not the browser's */
   function onCtx(e) { if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; e.preventDefault(); if (Date.now() - lpAt < 900) return; if (act && act.kind !== 'tap') return;
     if (ST.carry) { carryOff(); act = null; P.clear(); window.UI.toast('Copy: stopped'); return; } /* (item 95) */
-    if (act && !act.mouse && lpBox(act.key)) return; /* (Q2: a phone's own long press in Edit: ours decides, a box or the menu) */ act = null; P.clear(); ctxAt(e.clientX, e.clientY, hitAt(e.clientX, e.clientY)); }
+    if (act && !act.mouse && lpBox(act.key)) return; /* (Q2: a phone's own long press in Edit: ours decides, a box or the menu) */ act = null; P.clear(); ctxAt(e.clientX, e.clientY, pickAt(e.clientX, e.clientY)); }
   function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
   function nudge(dx, dy) {
     var keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); if (!keys.length) return;
@@ -494,5 +503,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

@@ -117,6 +117,10 @@
     var grp = ST.sel.length > 1 && ST.sel.indexOf(key) >= 0 ? ST.sel.slice() : [key], gn = grp.length > 1 ? ' (the ' + grp.length + ' selected)' : '';
     var ncp = window.UIedit && window.UIedit.copyIds ? window.UIedit.copyIds(grp).length : 0; /* (item 95) */
     L.push({ a: 'copy', label: 'Copy' + gn, sub: C.phone() || (window.UIstage && window.UIstage.ptype() !== 'mouse') ? 'Put beside it, selected: drag to place' : 'Click where the copies go', why: ro || (!sld ? 'On the single line (the copies show here too)' : ncp ? '' : 'Not one to copy: an ODF, a closure, a dummy NAP, a bypass or a text box is') });
+    /* (stage 34, item 111, the owner: "selecting elements and labels allow user to hide, delete or do some command on the that selection") Hide here
+       too, as on the edit bar and the HIDE command: what is selected (several: all those that can be hidden) */
+    var hk = grp.filter(function (k) { return ((C.partInfo(k) || {}).can || {}).hide; });
+    L.push({ a: 'hide', label: 'Hide' + gn, sub: 'Off the sheets, the PDF and the DXF (SHOW, or Changed by hand, brings it back)', why: ro || (hk.length ? '' : 'Not one to hide') });
     var dl = EN.delOf(grp), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !EN.placed(id); }).length + dl.cabs.filter(function (f) { return !EN.placed(f, true); }).length;
     L.push({ a: 'del', label: (dn && svy === dn ? 'Remove' : 'Delete') + gn, sub: dn && svy === dn ? 'From the splicing details (its record stays)' : '', why: ro || (dn ? '' : 'Not one to delete: hide it in Edit instead'), bad: true });
     var rec = enc || ''; if (!rec && cf) { var pc = C.piecesOf(cf)[0]; rec = pc && (pc.path || []).filter(function (id) { return C.appRec(id); })[0] || ''; }
@@ -162,6 +166,8 @@
     if (a === 'st') { EN.setSt(i.enc, v); return; }
     if (a === 'cst') { EN.setCabSt((C.cabOf(i.cab) || {}).fid, v); return; }
     if (a === 'del' || a === 'copy') { var grp = ST.sel.length > 1 && ST.sel.indexOf(key) >= 0 ? ST.sel.slice() : [key]; if (a === 'del') EN.delItems(grp); else window.UIedit.copyStart(grp); return; } /* (stage 32, items 95, 96) */
+    if (a === 'hide') { var hg = (ST.sel.length > 1 && ST.sel.indexOf(key) >= 0 ? ST.sel.slice() : [key]).filter(function (k) { return ((C.partInfo(k) || {}).can || {}).hide; }); if (!hg.length) return;
+      if (ST.mode !== 'edit') window.UI.setMode('edit'); ST.sel = hg; window.UItb.tbAct('hide'); return; } /* (stage 34, item 111) */
     if (a === 'map') { window.UI.showOnMap(v); return; }
     if (a === 'drw') { window.UI.showOnDrawing(v); return; } /* (stage 29, item 71) */
     if (a === 'ph') { if (window.UIph && v) window.UIph.show(v); return; }

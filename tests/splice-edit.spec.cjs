@@ -472,7 +472,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const pick = (sel) => S(fr, (q) => document.querySelector(q).click(), sel);
   // an element: its menu, it selected; Make existing (one step; Undo)
   await rclick(await mid('sym:d7tp20'));
-  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Remove', 'Show on the map', 'Show on the Drawing']); // ((item 68) Photos; (item 71) the Drawing; (stage 32, item 95) Copy)
+  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Hide', 'Remove', 'Show on the map', 'Show on the Drawing']); // ((item 68) Photos; (item 71) the Drawing; (stage 32, item 95) Copy; (stage 34, item 111) Hide)
   assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7tp20']);
   await pick('#ctxm [data-cm="st"]'); await wait(page, 300);
   assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'existing'); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false, 'closed');
@@ -514,7 +514,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   // view only: what changes is greyed with the reason, Open is not
   await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
   await rclick(await mid('sym:d7tp20')); const it3 = await items();
-  ['Add here', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4, 5, 6][i]], w + ' (View only: nothing is changed here)')); // ((item 68) Photos: none yet, none added in view only; (stage 32) Copy)
+  ['Add here', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Hide', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4, 5, 6, 7][i]], w + ' (View only: nothing is changed here)')); // ((item 68) Photos: none yet, none added in view only; (stage 32) Copy)
   assert.equal(it3[1], 'Open');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
@@ -1763,5 +1763,47 @@ test('text highlight on the splicing drawings (stage 34, item 110, the owner: "t
   assert.deepEqual([await fill('sld', 'lbl:d7site01:r'), await fill('det', 'lbl:d7tp20:n')], ['#FFFF00', '#ABCDEF'], 'drawn again');
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test('picking on the splicing drawings (stage 34, item 111, the owner: "unable to select elements or labels ... (check others as well). selecting elements and labels allow user to hide, delete or do some command on the that selection"): a closure picked inside its box on the detailed drawing (where nothing of it is drawn), a click, a right-click, a finger; its menu and a label\'s have Hide and Delete; the edit bar and the command line act on what is picked', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await page.addStyleTag({ content: '#toast{display:none!important}' }); await fr.addStyleTag({ content: '#toast{display:none!important}' });
+  await S(fr, () => { window.UI.setView('det'); window.UI.setMode('edit'); window.AskPage.state.sel = []; window.UI.render(); window.UIstage.showPart('sym:d7tp20', 320); }); await wait(page, 400);
+  // a point inside the closure's box with nothing drawn there
+  const free = await S(fr, () => { const b = window.UIstage.boxOf('sym:d7tp20'); for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) { const p = [b[0] + (b[2] - b[0]) * i / 20, b[1] + (b[3] - b[1]) * j / 20]; if (!window.UIstage.hitAllMM(p).length) return p; } return null; });
+  assert.ok(free, 'empty room inside the closure\'s box'); const P = await scrOf(page, fr, free);
+  await page.mouse.click(P.x, P.y); await wait(page, 600);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel.slice()), ['sym:d7tp20'], 'a click inside its box picks it');
+  const bar = await S(fr, () => [...document.querySelectorAll('#tb [data-a]')].filter((b) => b.offsetParent).map((b) => b.getAttribute('data-a')));
+  assert.ok(bar.includes('hide') && bar.includes('del'), 'its edit bar: Hide, Delete: ' + bar);
+  await page.mouse.click(P.x, P.y, { button: 'right' }); await wait(page, 300);
+  const menu = await S(fr, () => ({ head: document.querySelector('#ctxm .cmh').textContent, it: [...document.querySelectorAll('#ctxm .cmi')].filter((b) => !b.getAttribute('aria-disabled')).map((b) => b.getAttribute('data-cm')) }));
+  assert.match(menu.head, /CL-0720/); assert.ok(menu.it.includes('hide') && menu.it.includes('del'), 'its menu: Hide, Delete: ' + menu.it);
+  await S(fr, () => document.querySelector('#ctxm [data-cm="hide"]').click()); await wait(page, 400);
+  assert.equal(await S(fr, () => (window.AskPage.state.E.det['sym:d7tp20'] || {}).hide), true, 'Hide from its menu: hidden'); assert.equal(await S(fr, () => window.UIcore.out('det').boxes.has('sym:d7tp20')), false, 'off the drawing');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.ok(await S(fr, () => window.UIcore.out('det').boxes.has('sym:d7tp20')), 'Undo: back');
+  // a label: its menu has Hide; a box of two: Hide takes both
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); }); const L = await scrOf(page, fr, await grab(fr, 'lbl:d7tp20:n'));
+  await page.mouse.click(L.x, L.y, { button: 'right' }); await wait(page, 300);
+  assert.ok(await S(fr, () => !!document.querySelector('#ctxm [data-cm="hide"]:not([aria-disabled])')), 'a label\'s menu: Hide');
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel.slice()), ['lbl:d7tp20:n'], 'the label picked');
+  await S(fr, () => document.querySelector('#ctxm [data-cm="hide"]').click()); await wait(page, 400);
+  assert.equal(await S(fr, () => (window.AskPage.state.E.det['lbl:d7tp20:n'] || {}).hide), true, 'the label hidden'); await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  // the command line on what is picked: HIDE
+  await S(fr, () => { window.UI.setView('sld'); window.AskPage.state.sel = ['lbl:d7site01:n']; window.UI.render(); if (document.activeElement) document.activeElement.blur(); }); await fr.click('.ttl'); await wait(page, 200);
+  await S(fr, () => { window.AskPage.state.sel = ['lbl:d7site01:n']; window.UI.render(); }); await page.keyboard.type('hide'); await page.keyboard.press('Enter'); await wait(page, 400);
+  assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7site01:n'] || {}).hide), true, 'HIDE on the selection');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // a finger on a phone: a tap inside the closure's box picks it
+  const ph = await openPage({ phone: true }); await answer(ph.fr); await wait(ph.page, 300);
+  await S(ph.fr, () => { window.AskPage.state.panelOn = false; window.UI.sheetTo('peek'); window.UI.setView('det'); window.UI.setMode('edit'); window.AskPage.state.sel = []; window.UI.render(); window.UIstage.showPart('sym:d7tp20', 260); }); await wait(ph.page, 500);
+  const free2 = await S(ph.fr, () => { const b = window.UIstage.boxOf('sym:d7tp20'); for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) { const p = [b[0] + (b[2] - b[0]) * i / 20, b[1] + (b[3] - b[1]) * j / 20]; if (!window.UIstage.hitAllMM(p).length) return p; } return null; });
+  const Q = await scrOf(ph.page, ph.fr, free2); await ph.page.touchscreen.tap(Q.x, Q.y); await wait(ph.page, 700);
+  assert.deepEqual(await S(ph.fr, () => window.AskPage.state.sel.slice()), ['sym:d7tp20'], 'a tap inside its box picks it');
+  assert.deepEqual(ph.errors, []);
+  await ph.ctx.close();
 });
 
