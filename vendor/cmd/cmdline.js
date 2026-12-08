@@ -62,6 +62,10 @@
   function pickOpt(opts, s) { const t = String(s == null ? '' : s).trim().toUpperCase(); if (!t || !opts || !opts.length) return null; const nm = (o) => String(o.name || o).toUpperCase();
     return opts.find((o) => nm(o) === t) || opts.find((o) => (o.key || '').toUpperCase() === t) || opts.find((o) => nm(o).startsWith(t)) || null; }
 
+  /* (stage 32, item 91) a selection box's look, the same on the Drawing, the CEF editor and the splicing drawings: a window (left to right)
+     a solid blue outline and a light blue fill, a crossing (right to left) a dashed green outline and a light green fill (dash in px) */
+  const boxStyle = { w: { stroke: 'rgba(28,126,214,.95)', fill: 'rgba(28,126,214,.10)', dash: [] }, c: { stroke: 'rgba(47,158,68,.95)', fill: 'rgba(47,158,68,.10)', dash: [6, 4] } };
+
   /* ---------- the page's part ---------- */
   const CSS = `
 .gecmd-bar{position:absolute;left:12px;right:calc(var(--tap,48px) + 24px);bottom:12px;z-index:30;display:flex;flex-direction:column;gap:2px;padding:6px 8px;background:var(--surface,var(--panel,#fff));color:var(--ink,#17202b);border:1px solid var(--line,#cfd7e0);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.2);font:500 13px/1.3 var(--sans,var(--f-ui,system-ui,sans-serif))}
@@ -234,7 +238,15 @@
    *  ({ pts, closed } in plan metres), selDraw (the host draws a selection itself), edit() (Edit on: true, or false with why said), mark() / merge(mark,
    *  what) (the Undo steps made meanwhile folded into one), alive() (the plan still there: else a command is cancelled; default on()), ops { … }, more [commands],
    *  words { NAME: caption }, say(t) (a message the page shows),
-   *  log(what, o) }. Returns the controller: open(text), list(), run(name), cancel(), wants(), tap(p, e), enter(), state(), cmds(). */
+   *  log(what, o), inBox(p0, p1, mode) (optional: the ids in the box from corner p0 to p1, plan units; mode 'w' a window: only what is wholly
+   *  inside, 'c' a crossing: what is inside or touched) }. Returns the controller: open(text), list(), run(name), cancel(), wants(), tap(p, e),
+   *  enter(), state(), cmds(), boxSel(ids, remove).
+   *  (stage 32, item 91, the owner: "if clicked and drag from left to right creates a selection box that selects only objects completely inside
+   *  the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box") with inBox, "Select
+   *  objects:" offers All / Window / Crossing (typed A, W, C, or a button): Window and Crossing ask for the box's two corners and add what is in it;
+   *  a box the host draws itself (a drag) while "Select objects:" waits is handed over with boxSel(ids, remove): added to what the command will
+   *  work on, or taken from it (remove: Shift held); false when no "Select objects:" waits (the host selects as it does). GeCmd.boxStyle: the
+   *  box's look, the same on every plan (window: a solid blue outline, a light blue fill; crossing: a dashed green outline, a light green fill). */
   function attach(H) {
     const bar0 = H.bar, doc = bar0.ownerDocument, win = doc.defaultView; cssIn(doc);
     const st = { open: false, run: null, wait: null, last: null, hist: [], hi: 0, list: [], sel: [], cur: null, curPx: null, sheet: false, flash: 0, raf: 0 };
@@ -343,8 +355,14 @@
           if (!o.fresh && run.pre.length) { const ids = run.pre.filter((id) => !H.has || H.has(id)); if (ids.length) { histAdd(`${ids.length} selected`); return ids; } }
           st.sel = []; H.selSet(o.keep ? o.keep.slice() : []);
           for (;;) {
-            const r = await c.ask({ kind: 'select', prompt: o.prompt || 'Select objects:', one: !!o.one, opts: o.one ? [] : ['All'], enter: true, keep: o.keep });
+            const bx = !o.one && typeof H.inBox === 'function';
+            const r = await c.ask({ kind: 'select', prompt: o.prompt || 'Select objects:', one: !!o.one, opts: o.one ? [] : bx ? ['All', 'Window', 'Crossing'] : ['All'], enter: true, keep: o.keep });
             if (r.sel) return r.sel;
+            if (bx && (r.opt === 'Window' || r.opt === 'Crossing')) { // (item 91) the box's two corners, then what is in it
+              const mode = r.opt === 'Window' ? 'w' : 'c', a = await c.ask({ kind: 'point', prompt: 'First corner:' });
+              const b = await c.ask({ kind: 'point', prompt: 'Other corner:', base: a.pt, ghost: (cur) => ({ box: { a: a.pt, b: cur, mode }, ro: mode === 'w' ? 'Window: what is wholly inside' : 'Crossing: what is inside or touched' }) });
+              boxAdd(H.inBox(a.pt, b.pt, mode) || [], false, o.keep); continue;
+            }
             if (r.opt) { st.sel = (H.all ? H.all() : []).slice(); H.selSet(st.sel); histAdd(`${st.sel.length} found`); render(); continue; }
             return st.sel.slice();
           }
@@ -395,6 +413,17 @@
     }
     /** Whether a command waits for an answer: the page's own clicks on the plan are then the command's (a drag still pans, two fingers still zoom). */
     const wants = () => !!st.wait;
+    /** (item 91) what a box took: added to what is being selected (remove: taken from it) */
+    function boxAdd(ids, remove, keep) {
+      let n = 0; for (const id of ids || []) { const k = st.sel.indexOf(id); if (remove) { if (k >= 0) { st.sel.splice(k, 1); n++; } } else if (k < 0 && !(keep || []).includes(id)) { st.sel.push(id); n++; } }
+      H.selSet([...(keep || []), ...st.sel]); histAdd(remove ? `${n} removed, ${st.sel.length} selected` : `${n} found, ${st.sel.length} selected`); render(); log('cmd.box', { n, remove: !!remove });
+    }
+    /** A box the host drew (a drag) while "Select objects:" waits: true when taken. */
+    function boxSel(ids, remove) {
+      const W = st.wait; if (!W || W.kind !== 'select') return false;
+      if (W.one) { const id = (ids || [])[0]; if (!id) { histAdd('Nothing in the box: click on what to select'); render(); return true; } H.selSet([...(W.keep || []), id]); answer({ sel: [id], say: '1 selected' }); return true; }
+      boxAdd(ids, remove, W.keep); return true;
+    }
 
     /* the keys: typed into the line (its field focused, or the plan's: the field takes them) */
     function key(e) {
@@ -454,7 +483,9 @@
       if (!H.selDraw && st.run) { g.strokeStyle = 'rgba(201,106,0,.95)'; g.setLineDash([5 * d, 3 * d]); for (const o of outl(st.sel.length ? st.sel : (st.run.pre || []))) path(o.pts, o.closed !== false); }
       st.ro = '';
       if (W && W.base && st.cur && W.kind !== 'select') {
-        const G = W.ghost ? W.ghost(st.cur) : { lines: [[W.base, st.cur]] }; st.ro = G.ro || (W.kind === 'point' ? `${fmt(Math.hypot(st.cur[0] - W.base[0], st.cur[1] - W.base[1]))} m < ${fmt(norm360(deg(W.base, st.cur)), 1)}°` : W.kind === 'angle' ? `${fmt(norm360(deg(W.base, st.cur)), 1)}°` : '');
+        const G = W.ghost ? W.ghost(st.cur) : { lines: [[W.base, st.cur]] };
+        if (G.box) { const A = G.box.a, B = G.box.b, y = boxStyle[G.box.mode === 'c' ? 'c' : 'w']; g.setLineDash(y.dash.map((v) => v * d)); g.fillStyle = y.fill; g.strokeStyle = y.stroke; g.beginPath(); [[A[0], A[1]], [B[0], A[1]], [B[0], B[1]], [A[0], B[1]]].forEach((p, i) => { const q = P(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); g.stroke(); }
+        st.ro = G.ro || (W.kind === 'point' ? `${fmt(Math.hypot(st.cur[0] - W.base[0], st.cur[1] - W.base[1]))} m < ${fmt(norm360(deg(W.base, st.cur)), 1)}°` : W.kind === 'angle' ? `${fmt(norm360(deg(W.base, st.cur)), 1)}°` : '');
         g.setLineDash([6 * d, 4 * d]); g.strokeStyle = 'rgba(28,126,214,.95)'; for (const L of G.lines || []) path(L, false);
         g.setLineDash([]); g.strokeStyle = 'rgba(230,73,128,.95)'; for (const o of G.polys || []) path(o.pts || o, o.closed !== false);
         const b = P(W.base); g.setLineDash([]); g.strokeStyle = 'rgba(28,126,214,1)'; g.beginPath(); g.moveTo(b[0] - 6 * d, b[1]); g.lineTo(b[0] + 6 * d, b[1]); g.moveTo(b[0], b[1] - 6 * d); g.lineTo(b[0], b[1] + 6 * d); g.stroke();
@@ -464,6 +495,7 @@
 
     log('cmd.attach', { n: cmds().length });
     return {
+      boxSel,
       open: (t) => open(t == null ? '' : t, 'api'), list: listOpen, listClose, cancel, close, wants, tap, enter: () => { if (st.wait) answer({ enter: true, say: '' }); else submit(); },
       run: (n) => { const c = byName(n); if (c) exec(c, 'api'); return !!c; }, cmds: () => cmds().map((c) => ({ name: c.name, alias: (c.alias || []).slice(), words: c.words, group: c.group })),
       busy: () => !!st.run,
@@ -471,5 +503,5 @@
     };
   }
 
-  root.GeCmd = { attach, match, parsePoint, parseNum, pickOpt, version: 1 };
+  root.GeCmd = { attach, match, parsePoint, parseNum, pickOpt, boxStyle, version: 1 };
 })(typeof window !== 'undefined' ? window : globalThis);
