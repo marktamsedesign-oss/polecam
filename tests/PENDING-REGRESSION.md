@@ -8,21 +8,26 @@ the release to **Done** with the results.
 
 The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios). Beta only.
 
-**The splicing page.** `vendor/splice/` (the engine's [E46]-[E49]; `ask.js` [A5]; `pipe.js`; `page/core.js`, `page/stage.js`,
+**The splicing page.** `vendor/splice/` (the engine's [E46]-[E50], [E42] again; `ask.js` [A5]; `pipe.js`; `page/core.js`, `page/stage.js`,
 `page/panel.js`, `page/enclosures.js`, `page/bypass.js`, `page/edit.js`, `page/main.js`, `page/toolbar.js`, `page/splice.css`), the
 splicing host in `app.js` (work drawn before the first answer kept), the splice topic in `tutorial.js`.
 
-- **Run (all pass):** `splice-scenarios.spec` 17 (new: one test or more per finding fixed), `splice-edit.spec` 26 (the item 78 test now
-  lets a box that grew into another with its new cable be set clear of it, a short way), `splice-page.spec` 4, `splice-v2.spec` 4,
-  `splice*.test` 19, `tutorial-search.test` 42. The sample test project's run on a phone and a computer: no page errors, 1,045m on the
-  single line, no label over another, 3 sheets. Not run: the full quick suite.
+- **Run (all pass):** `splice-scenarios.spec` 17 (new: one test or more per finding fixed; S3 also checks no line through a bypass's
+  other panel and no words over words on the single line), `splice-edit.spec` 26 (the item 78 test now lets a box that grew into another
+  with its new cable be set clear of it, a short way), `splice-page.spec` 4, `splice-v2.spec` 4, the full quick suite (`*.test`, 222).
+  The sample test project's run on a phone and a computer: no page errors, 1,045m on the single line, no label over another, 3 sheets.
 - **The tester's harness, re-run on the branch (nine scenarios, 78 steps):** no page errors, no fiber end loose, no box on another on the
-  single line, no blank page, the PDF, the A3 view and "PDF: n sheets" agree. Left: a pass-through drawn across a dummy NAP's box (S2,
-  by design), one line through a bypass's own other panel (S3, a loop drawn by hand), a label 3.5-4.7 mm past the frames (S3, S4, S6,
-  S9), S3's single line words over others with three bypasses close together. The harness's traces join only FIBER lines, so a
-  connection through a bypass's patch cords reads as two pieces (S3, S4, S9).
-- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing, and the tester's
-  harness again on the joined tree.
+  single line, no blank page, the PDF, the A3 view and "PDF: n sheets" agree. S3 (three bypasses, a loop drawn by hand): no line
+  through a box ([E50]; it was 1, through the bypass's other panel), and on the single line no line through words and no words over
+  words at any step ([E42]; it was 54 and 24 at the end, beta 7.37 37). Left: a pass-through drawn across a dummy NAP's box (S2, 4
+  lines: the main's 2 spliced fibers and 2 uncut spare lanes at DN-1, by design), a label 3.5-4.7 mm past the frames (S3, S4, S6, S9),
+  on the detailed drawing fibers into a bypass's ports across other cables' range words (S3, 10; it was 11). The harness's traces join
+  only FIBER lines, so a connection through a bypass's patch cords reads as two pieces (S3, S4, S9).
+- **Seen outside the harness, not fixed:** S5 driven without opening the detailed drawing between steps: the closure added on a branch
+  is placed beside a dummy NAP with no room for its cables, which then cross that box (5 lines). The harness, which opens both drawings
+  after each step, does not meet it.
+- **Still to run before main:** `plan-export.spec` and the other specs that open the Drawing, and the tester's harness again on the
+  joined tree.
 
 ## Beta 7.37 / 2.45.39 (on beta 7.36)
 

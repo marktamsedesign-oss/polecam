@@ -144,8 +144,17 @@ function check(v) {
     syms.forEach((S) => { if (own.indexOf(S) >= 0) return; for (let k = 1; k < q.pts.length; k++) if (hits(q.pts[k - 1], q.pts[k], S.b)) { through.push((q.part || '') + ' through ' + S.id); break; } }); });
   const slant = v === 'det' ? fib.filter((q) => /^cab:/.test(q.part || '') && q.pts.some((p, k) => k && Math.abs(p[0] - q.pts[k - 1][0]) > 0.05 * s && Math.abs(p[1] - q.pts[k - 1][1]) > 0.05 * s)).length : 0;
   const over = []; for (let i = 0; i < syms.length; i++) for (let j = i + 1; j < syms.length; j++) { const a = syms[i].b, b = syms[j].b; if (a[0] < b[2] - 0.2 && a[2] > b[0] + 0.2 && a[1] < b[3] - 0.2 && a[3] > b[1] + 0.2) over.push(syms[i].id + '/' + syms[j].id); }
+  /* (stage 31, S3: a bypass's two panels each a box of their own: a line that neither ends at nor starts from a panel never crosses it, its
+     own bypass's other panel too) */
+  const byp = new Set((window.AskPage.state.model.points || []).filter((p) => p.bypass).map((p) => 'sym:' + p.id)), panel = [];
+  if (v === 'det') prims.filter((q) => q.k === 'fl' && q.lay === 'HILITE' && byp.has(q.part || '') && q.pts && q.pts.length === 4).forEach((r) => {
+    const xs = r.pts.map((p) => p[0]), ys = r.pts.map((p) => p[1]), B = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    fib.forEach((q) => { if ([q.pts[0], q.pts[q.pts.length - 1]].some((p) => inB(p, B, 1.5))) return; for (let k = 1; k < q.pts.length; k++) if (hits(q.pts[k - 1], q.pts[k], B)) { panel.push((q.part || '') + ' through a panel of ' + r.part); break; } }); });
+  /* (stage 31, S3: words never over words: the engine's own clash rule, as the tester's harness counts it) */
+  const P2 = prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), cl = window.Splice.clashes(P2, v === 'det').filter((c) => (c.a.t === 2 || c.b.t === 2) && c.a.p.part !== c.b.p.part);
+  const ww = cl.filter((c) => c.a.t === 2 && c.b.t === 2).map((c) => c.a.p.part + ' / ' + c.b.p.part);
   const ms = O.ms || {};
-  return { fibers: fib.length, loose, through, slant, over, outside: ms.outside || 0, frames: (ms.frames || []).length, syms: syms.map((x) => x.id).sort(), lbl, picks: O.picks || {}, at: Object.fromEntries(syms.map((x) => [x.id, [(x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2]])) };
+  return { fibers: fib.length, loose, through, panel, ww, clashes: cl.length, clx: cl.map((c) => (c.a.p.part || c.a.p.lay) + ' / ' + c.b.p.part + ' ' + String(c.b.p.s || '').slice(0, 24)), slant, over, outside: ms.outside || 0, frames: (ms.frames || []).length, syms: syms.map((x) => x.id).sort(), lbl, picks: O.picks || {}, at: Object.fromEntries(syms.map((x) => [x.id, [(x.b[0] + x.b[2]) / 2, (x.b[1] + x.b[3]) / 2]])) };
 }
 /** Each lit port's fiber traced (UIenc.pathOf), its lines on the detailed drawing joined end to end from that port to a port at another
     element (the tester's traces check, in the page's frame; a bypass's patch cord joined across its ports' squares): { n, ok, broken } */
@@ -171,7 +180,7 @@ function traces() {
 /** both drawings clean (what each finding broke) and every trace whole; returns the checks */
 async function clean(fr, what, o) {
   const r = {}; for (const v of ['sld', 'det']) { r[v] = await S(fr, check, v);
-    assert.deepEqual(r[v].loose, [], `${what}, ${v}: no fiber line ends loose`); assert.deepEqual(r[v].through, [], `${what}, ${v}: no fiber line through another element`);
+    assert.deepEqual(r[v].loose, [], `${what}, ${v}: no fiber line ends loose`); assert.deepEqual(r[v].through, [], `${what}, ${v}: no fiber line through another element`); assert.deepEqual(r[v].panel, [], `${what}, ${v}: no fiber line through a bypass's panel it does not end at`);
     assert.deepEqual(r[v].over, [], `${what}, ${v}: no element on another`); assert.equal(r[v].outside, 0, `${what}, ${v}: every part on a sheet`); assert.equal(r[v].slant, 0, `${what}, ${v}: square runs`); }
   if (!(o && o.det === false)) assert.deepEqual(r.det.syms.filter((id) => r.sld.syms.indexOf(id) < 0), [], `${what}: the detailed drawing shows nothing the single line does not`);
   r.tr = await S(fr, traces); assert.deepEqual(r.tr.broken, [], `${what}: every trace whole (${r.tr.ok} of ${r.tr.n})`);
@@ -291,7 +300,7 @@ for (const how of ['one cable at a time', 'in one way (Connect)']) test(`F22 (it
   await ctx.close();
 });
 
-test('S3 (item 86): two bypasses in a row, then CL-8215 › a bypass › DN-8216 (a loop drawn by hand): no box on another, no line loose or through a box, every trace whole', async () => {
+test('S3 (item 86): two bypasses in a row, then CL-8215 › a bypass › DN-8216 (a loop drawn by hand): no box on another, no line loose or through a box (nor through its own bypass\'s other panel), every trace whole; on the single line no words over words', async () => {
   const { ctx, page, fr, errors } = await openPage(S3());
   const west = await idOf(fr, /WEST/), east = await idOf(fr, /EAST/), dn = await idOf(fr, /DN-8216/), cl = await idOf(fr, /CL-8215/);
   await answer(fr, dn, [west, east], 2); await wait(page, 300);
@@ -301,11 +310,15 @@ test('S3 (item 86): two bypasses in a row, then CL-8215 › a bypass › DN-8216
   const bx = (id) => S(fr, (k) => window.UIstage.boxOf(k), 'sym:' + id);
   const wb = await bx(west), b1 = await put('byp', [wb[2] + 30, wb[1] - 40]); await cab(west, b1); await cab(b1, east);
   const bb = await bx(b1), b2 = await put('byp', [bb[2] + 40, bb[1] - 10]); await cab(b1, b2); await cab(b2, east);
-  await clean(fr, 'two bypasses in a row');
+  /* (the tester's harness looks at both drawings after each step: a drawing once seen is kept as it is) */
+  const seen = async () => { for (const v of ['sld', 'det', 'sld']) { await S(fr, (w) => { window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 150); } };
+  const words = (r, what) => assert.deepEqual(r.sld.ww, [], `${what}: on the single line no words over words`);
+  await seen(); words(await clean(fr, 'two bypasses in a row'), 'two bypasses in a row');
   const cb = await bx(cl), b3 = await put('byp', [cb[2] + 25, cb[1] - 25]); await cab(cl, b3);
-  await clean(fr, 'CL-8215 › a bypass');
+  await seen(); words(await clean(fr, 'CL-8215 › a bypass'), 'CL-8215 › a bypass');
   await cab(b3, dn);
-  await clean(fr, 'CL-8215 › a bypass › DN-8216');
+  await seen(); const r = await clean(fr, 'CL-8215 › a bypass › DN-8216'); words(r, 'CL-8215 › a bypass › DN-8216');
+  assert.ok(r.sld.clashes <= 8, 'the single line: hardly a line through words (' + r.sld.clashes + '; 106 here before [E42] moved labels further): ' + r.sld.clx.join(' | '));
   assert.deepEqual(errors, []);
   await ctx.close();
 });
