@@ -139,7 +139,7 @@
     if (ta) { var W1 = ta.value.replace(/\r/g, ''), W0 = wordsOf(lk).join('\n'); if (W1 !== W0) { var L = W1.split('\n').map(function (s) { return s.toUpperCase(); }); while (L.length > 1 && !L[L.length - 1].trim()) L.pop(); var vw = ST.view;
       post.push(function () { var E = ST.E[vw], o = Object.assign({}, E[lk]); if (L.join('').trim()) o.text = L; else delete o.text; if (Object.keys(o).length) E[lk] = o; else delete E[lk]; }); say.push('its words'); } }
     window.UI.closeOverlay();
-    if (!post.length) { toast('Nothing changed'); return; }
+    if (!post.length) return; /* (stage 31, item 87: saved as it came, nothing to say) */
     C.change(nm(id) + ': details', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, say: nm(id) + ': ' + say.join(', ') + (ops.length ? ' (its ID and size on its record)' : '') });
   }
   /* the button on an element's page (beside Delete) */
@@ -162,7 +162,7 @@
   function cmdOn() { var o = $('ovl'); return !!(ST.ctx && ST.mode === 'edit' && (!o || o.hidden) && !ST.place && !IT && !(window.UIctx && window.UIctx.isOpen())); }
   function cmdEdits(what, keys, fn) {
     keys = keys.filter(function (k) { return C.out().boxes.has(k); }); if (!keys.length) return 0;
-    var ok = C.change(what, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var o = Object.assign({}, E[k]); fn(o, k);
+    var ok = C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var o = Object.assign({}, E[k]); fn(o, k);
       Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || (o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot'))) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E[k] = o; else delete E[k]; }); }, { quiet: true });
     return ok ? keys.length : 0;
   }

@@ -41,7 +41,9 @@
   }
   function applyVB() { var v = ST.vb[ST.view], sv = $('sv'); if (!v) return; sv.setAttribute('viewBox', [v.x, v.y, v.w, v.h].map(f2).join(' ')); }
   var k = function () { var r = stageRect(), v = ST.vb[ST.view]; return r.width / v.w; }; /* pixels a mm */
-  function toMM(cx, cy) { var r = stageRect(), v = ST.vb[ST.view]; return [v.x + (cx - r.left) / r.width * v.w, v.y + (cy - r.top) / r.height * v.h]; }
+  /* (stage 31) the drawing's own mapping (its viewBox, as the browser fits it into the stage): the stage can change its shape after a fit */
+  function toMM(cx, cy) { var sv = $('sv'), m = sv && sv.getScreenCTM ? sv.getScreenCTM() : null; if (m && m.a) { var t = sv.createSVGPoint(); t.x = cx; t.y = cy; var q = t.matrixTransform(m.inverse()); return [q.x, q.y]; }
+    var r = stageRect(), v = ST.vb[ST.view]; return [v.x + (cx - r.left) / r.width * v.w, v.y + (cy - r.top) / r.height * v.h]; }
   function zoomAt(f, cx, cy) {
     var v = ST.vb[ST.view], r = stageRect(); if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
     var m = toMM(cx, cy), nw = Math.min(C.W0 * 4, Math.max(8, v.w / f)), s = nw / v.w;
@@ -148,6 +150,8 @@
     /* (item 73) where a traced existing fiber ends: a blue halo on each end */
     if (ST.path && ST.path.view === ST.view && ST.path.ends) ST.path.ends.forEach(function (key) { var b = boxOf(key), gh = 5 / kk; if (b) o.push('<rect class="trend" data-end="' + esc(key) + '" x="' + f2(b[0] - gh) + '" y="' + f2(H - b[3] - gh) + '" width="' + f2(b[2] - b[0] + 2 * gh) + '" height="' + f2(b[3] - b[1] + 2 * gh) + '" rx="' + f2(3 / kk) + '"/>'); });
     if (ST.place) (ST.place.pts || []).forEach(function (id, i) { var pb = boxOf('sym:' + id), gp = 6 / kk; if (pb) o.push('<rect class="snap' + (i === ST.place.pts.length - 1 ? ' last' : '') + '" x="' + f2(pb[0] - gp) + '" y="' + f2(H - pb[3] - gp) + '" width="' + f2(pb[2] - pb[0] + 2 * gp) + '" height="' + f2(pb[3] - pb[1] + 2 * gp) + '" rx="' + f2(3 / kk) + '"/>'); });
+    /* (stage 31, item 86) a point added only here, not on the As-Plan: a quiet dotted corner mark (on the screen only, not printed) */
+    window.UIcore.notPlan().forEach(function (id) { var b = boxOf('sym:' + id), gn = 2.5 / kk; if (b) o.push('<g class="notplan"><title>' + esc(window.UIcore.ptName(id)) + ': not on the As-Plan (added here)</title><rect x="' + f2(b[0] - gn) + '" y="' + f2(H - b[3] - gn) + '" width="' + f2(b[2] - b[0] + 2 * gn) + '" height="' + f2(b[3] - b[1] + 2 * gn) + '" rx="' + f2(2 / kk) + '"/></g>'); });
     if (ST.work) { var wb = boxOf('sym:' + ST.work), gw = 7 / kk; if (wb) o.push('<rect class="workbox" data-work="' + esc(ST.work) + '" x="' + f2(wb[0] - gw) + '" y="' + f2(H - wb[3] - gw) + '" width="' + f2(wb[2] - wb[0] + 2 * gw) + '" height="' + f2(wb[3] - wb[1] + 2 * gw) + '" rx="' + f2(4 / kk) + '"/>'); }
     /* (demo 5) what one tap selected: the amber halo, in View and in Edit (a double-tap, a double-click or Enter opens it) */
     ST.sel.forEach(function (key) { var b = boxOf(key), gh = 4 / kk; if (!b || (ST.work && key === 'sym:' + ST.work)) return; o.push('<rect class="pick" data-pick="' + esc(key) + '" x="' + f2(b[0] - gh) + '" y="' + f2(H - b[3] - gh) + '" width="' + f2(b[2] - b[0] + 2 * gh) + '" height="' + f2(b[3] - b[1] + 2 * gh) + '" rx="' + f2(3 / kk) + '"/>'); });
@@ -205,7 +209,7 @@
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
   /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
-  var autoFrom = function (key, o) { if (!o.dx && !o.dy) { var a = (C.out().auto || {})[key]; if (a) { o.dx = a[0]; o.dy = a[1]; } } return o; };
+  var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ if (!o.dx && !o.dy) { var a = (C.out().auto || {})[key]; if (a) { o.dx = a[0]; o.dy = a[1]; } } return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
   /* ---------- the pointer: tap (select or open), drag (move what is selected, or pan), the handles (size, turn), two fingers (zoom) ---------- */
@@ -222,6 +226,7 @@
   }
   function onDbl(e) {
     if (lastPT !== 'mouse') return; /* (a finger's double-tap is opened on its second tap) */
+    if (ST.place || Date.now() - (ST.placedT || 0) < 700) { e.preventDefault(); return; } /* (stage 31, F4: placing, each click is a point; the double-click that finished it opens nothing) */
     if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return;
     /* (the double-click's first click may have taken the next part under it: the part selected before it opens) */
     var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : hitAt(e.clientX, e.clientY);
@@ -246,6 +251,9 @@
     if (!act.moved && Math.hypot(dx, dy) < 5) return;
     if (!act.moved) { act.moved = true;
       if (act.kind === 'tap') {
+        /* (stage 31, F1b) on the detailed drawing a drag that starts on a splice or a port row moves its element (its fibers with it); on a
+           fiber's lane it pans: a part of an element never comes off it */
+        if (ST.view === 'det' && act.key) { var ka = String(act.key).split(':'); if ((ka[0] === 'spl' || ka[0] === 'port') && boxOf('sym:' + ka[1])) act.key = 'sym:' + ka[1]; else if (ka[0] === 'fib') act.key = null; }
         if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); act.g = groupsOf(followers(act.keys)).concat([].slice.call(document.querySelectorAll('#selL .selbox'))); act.gd = guideData(act.keys); }
         else { act.kind = 'pan'; $('stage').classList.add('panning'); }
       }
@@ -267,13 +275,16 @@
     if (a.kind === 'pinch' || a.kind === 'pan') { drawSel(); return; }
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
-    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); return; }
+    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
     if (a.kind === 'end') { guides([]); if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
     if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'tap' && !a.moved) {
       /* (item 69) a command asking for a point or for what to select: the tap is its answer */
       if (window.UIcmd && window.UIcmd.wants()) { var mc = toMM(a.x0, a.y0); window.UIcmd.tap([mc[0], H - mc[1]], { clientX: a.x0, clientY: a.y0, shiftKey: a.shift }); return; }
+      /* (demo 7, item 50) placing: the tap places it (where tapped, on the cable tapped, or the cable's next point). (stage 31, F4) before
+         the double-tap's opening: a cable's last point tapped twice at a double-tap's pace finishes it */
+      if (ST.place && window.UIenc) { tapPrev = null; var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(a.key, [mm[0], H - mm[1]]); return; }
       var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key;
       /* a double-tap (a finger: the second tap within 300 ms on the same spot): open what the first tap selected */
       if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; openKey(pv.from || pv.sel); return; }
@@ -282,13 +293,11 @@
       /* a slower second tap on the same spot: the next part under it */
       var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && ST.sel.length === 1 && ST.sel[0] === pv.sel) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
       tapPrev = { x: a.x0, y: a.y0, t: now, sel: key, mouse: a.mouse, from: from };
-      /* (demo 7, item 50) placing: the tap places it (where tapped, on the cable tapped, or the cable's next point) */
-      if (ST.place && window.UIenc) { var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(key, [mm[0], H - mm[1]]); return; }
       if (ST.mode === 'edit') {
         if (!key) { ST.sel = []; ST.more = false; ST.pal = ''; }
         else if (a.shift) { var i = ST.sel.indexOf(key); if (i >= 0) ST.sel.splice(i, 1); else ST.sel.push(key); }
         else ST.sel = [key];
-        ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo();
+        ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
         ST.sel = key ? [key] : [];
       }

@@ -26764,6 +26764,10 @@
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
       its own). The same rules as v1: not when view-only, at most SPL_MAX, nothing written when nothing changed or nothing was started yet,
       fibers locked by an export alone cancel no approval. { ok, msg }. */
+  /** (stage 31, F12) work drawn on the splicing page before a question is answered: an element or cable added, a part moved or edited, a
+      survey item left out, a title set. Kept (saved) like a photo; still not "started", so such a copy never wins a merge over one started */
+  const splDrawn = (nw) => { const n = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0), cv = nw.A && nw.A.canvas;
+    return Object.values(nw.E || {}).some((e) => Object.keys(e || {}).some((k) => k !== '@pin' && k !== '@at' && k !== '@fit' && k !== '@lh')) || !!(cv && ((cv.recs || []).length || (cv.runs || []).length || (cv.ins || []).length)) || n(nw.A && nw.A.hide) > 0 || Object.values(nw.D || {}).some((v) => n(v) > 0) || Object.values(nw.title || {}).some((v) => v != null && String(v).trim() !== ''); };
   function spliceSave2(o) {
     const c = splNow; if (!c) return { ok: false, msg: 'The splicing details are not open' };
     const lk = cefLockText(c.name); if (lk) return { ok: false, msg: String(lk) };
@@ -26773,7 +26777,7 @@
     if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
     const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
-    if (!old && !nw.A.started && !splPhotoIds(nw).length) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge) ((stage 28) photos added are kept all the same: not started, the copy never wins over one started)
+    if (!old && !nw.A.started && !splPhotoIds(nw).length && !splDrawn(nw)) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge) ((stage 28) photos added are kept all the same: not started, the copy never wins over one started) ((stage 31, F12) so is anything drawn or added before a question is answered)
     const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });

@@ -110,7 +110,7 @@
     return '';
   }
   var aciOf = function (rgb) { var c = C.COLS.filter(function (x) { return x[2] === rgb; })[0]; return c ? c[0] : 7; };
-  function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true }); }
+  function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true }); }
   function tbAct(a, v) {
     if (a === 'done') { ST.sel = []; ST.more = false; ST.pal = ''; ST.multi = false; render(); return; }
     if (a === 'straight' || a === 'todnap' || a === 'toclo') { var ids = String(v || '').split(',').filter(Boolean); if (a === 'straight') window.UIenc.straight(ids); else window.UIenc.toType(ids, a === 'todnap' ? 'dnap' : 'closure'); ST.sel = ST.sel.filter(function (k) { return C.out().boxes.has(k); }); render(); return; }
@@ -136,7 +136,7 @@
     if (a === 'sheet+') {
       var sv = ST.view, ms = C.out(sv).ms; if (!ms) return; ST.more = false;
       var W = ms.fw, right = ms.frames.reduce(function (m, f) { return Math.max(m, f.x); }, -W) + W, top = ms.frames.reduce(function (m, f) { return Math.max(m, f.y); }, -1e9), nx = 0;
-      C.change('a sheet added', function () { var E = ST.E[sv] = Object.assign({}, ST.E[sv]); nx = Math.max(0, Math.floor(+E['@sheets'] || 0)) + 1; E['@sheets'] = nx; var dx = +(right - nx * W).toFixed(3), dy = +(top > -1e9 ? top : 0).toFixed(3); E['frm:' + nx] = dx || dy ? { dx: dx, dy: dy } : {}; },
+      C.change('a sheet added', function () { C.frmBake(sv); /* (stage 31, item 90: the frames as they are, then one more) */ var E = ST.E[sv] = Object.assign({}, ST.E[sv]); nx = Math.max(0, Math.floor(+E['@sheets'] || 0)) + 1; E['@sheets'] = nx; var dx = +(right - nx * W).toFixed(3), dy = +(top > -1e9 ? top : 0).toFixed(3); E['frm:' + nx] = dx || dy ? { dx: dx, dy: dy } : {}; },
         { keep: true, quiet: true }); window.UI.toast('Sheet ' + (nx + 1) + ' laid over the drawing at the right: move its frame over what it prints');
       return;
     }
@@ -181,7 +181,8 @@
   /* ---------- the chip of what was changed by hand, and its list (the Drawing's) ---------- */
   var GRP = [['ends', 'Cable ends'], ['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
   function grpOf(e) { return e.at && !(e.dx || e.dy) ? 'ends' : e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
-  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
+  /* (stage 31, item 87) a place the app kept (kp: nothing else moved it, the page put it back where it was after a change) is not the user's */
+  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length && !((e.kp || e.pl) && Object.keys(e).every(function (f) { return f === 'dx' || f === 'dy' || f === 'kp' || f === 'pl'; }))) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
   function renderChg() {
     var rows = chgRows(), b = $('chgBtn'); if (!rows.length) { b.hidden = true; return; }
     var mv = rows.filter(function (r) { return r.g === 'moved'; }).length; $('chgN').textContent = rows.length; $('chgT').textContent = mv && mv < rows.length ? 'changed by hand · ' + mv + ' moved' : mv ? 'moved by hand' : 'changed by hand'; b.hidden = false;

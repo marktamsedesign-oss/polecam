@@ -8,6 +8,7 @@
   /* ---------- the page drawn from the state ---------- */
   function render() {
     if (!ST.ctx) return;
+    (ST.seen = ST.seen || {})[ST.view] = 1; /* (stage 31, F9: a drawing once seen is kept where it is from the next change on) */
     $('projName').textContent = ST.name || (ST.model.title || {}).project || 'Project';
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
@@ -29,20 +30,22 @@
     $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
       C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
-    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? 'its next point; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
+    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
     var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det';
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
-  function setView(v) { if (v !== 'sld' && v !== 'det') return; ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
+  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
   var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
   function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
   function shCount() {
     try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
-      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>'; } catch (e) { return ''; }
+      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
+        /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
+        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets · Fit</button>' : ''); } catch (e) { return ''; }
   }
   function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
@@ -52,7 +55,17 @@
 
   /* ---------- toast, overlay ---------- */
   var tT = null;
-  function toast(m, kind) { var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
+  /* (stage 31, item 87, the owner: "too many flagged notif and guide that i think overrule it intended work") quiet: a refusal or an error
+     (kind 'bad') says why, not twice in a row; anything else is said once a visit (its numbers aside), except what answers a request with
+     nothing to see on the drawing (Undone, Exported, Saving, a path traced) */
+  var toastSeen = {}, toastLast = { m: '', t: 0 }, TOAST_ALWAYS = /^(Undone|Redone|Not undone|Not redone|Exported|Saving|Its path|Back where you were)/;
+  function toast(m, kind, o) {
+    m = String(m || ''); if (!m) return; var now = Date.now(), key = (m.split(/[:·]/)[0] || m).replace(/\d+/g, '#').trim(); /* (its kind: the words before a colon) */
+    if (o && o.tip) { var seen = {}; try { seen = JSON.parse(localStorage.getItem('splice.tips') || '{}') || {}; } catch (e) { seen = {}; } if (seen[o.tip]) return; seen[o.tip] = 1; try { localStorage.setItem('splice.tips', JSON.stringify(seen)); } catch (e) { /* (a private window: once a visit) */ } } /* (a tip: once, never again) */
+    if (kind === 'bad') { if (toastLast.m === m && now - toastLast.t < 6000) return; }
+    else if (!TOAST_ALWAYS.test(m) && !(o && o.always)) { if (toastSeen[key]) return; toastSeen[key] = 1; }
+    toastLast = { m: m, t: now };
+    var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
   var ovlAt = 0; /* (a finger's tap that opened it: its click, a moment later, lands on the backdrop and must not close it) */
   function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; ovlAt = Date.now(); var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
   function closeOverlay() { var o = $('ovl'); o.hidden = true; o.innerHTML = ''; }
@@ -123,7 +136,7 @@
   function openExport() {
     var all = C.sheetsAll(), un = (ST.ctx.unnamed || []).length, left = P().counts();
     var h = '<div class="dlg" role="dialog" aria-label="Export"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Export</h2>' + sheetCount(all) + '<p class="lead">' + all.length + ' A3 sheet' + (all.length > 1 ? 's' : '') + ' (single line, detailed' + (all.some(function (s) { return s.keymap; }) ? ', key map and grid' : '') + '), with every change by hand. ' + (ST.viewOnly ? 'View only: exported as it is.' : 'An export locks the fibers it shows (Undo unlocks them).') + '</p>' +
-      (left.bad.length + left.todo.length ? '<div class="msg warn">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
+      (left.bad.length + left.todo.length ? '<div class="msg info">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
       '<button type="button" class="item" data-ex="pdf"><span class="ic">PDF</span><span class="tx"><b>PDF</b><small>A3 landscape, one page per sheet</small></span><span class="go">⤓</span></button>' +
       '<button type="button" class="item" data-ex="dxf"><span class="ic">DXF</span><span class="tx"><b>DXF (R12)</b><small>The sheets side by side, 1 unit = 1 mm, the app\'s layers</small></span><span class="go">⤓</span></button>' +
       '<button type="button" class="item" data-ex="zip"><span class="ic">ZIP</span><span class="tx"><b>Both, in one ZIP</b><small>PDF and DXF</small></span><span class="go">⤓</span></button>' +
@@ -182,7 +195,7 @@
     if (g('data-txt')) { T().txtAct(g('data-txt'), g('data-k')); return; }
     if (g('data-ttl')) { T().ttlSave(); return; }
     if (g('data-info')) { if (g('data-info') === 'edit') setMode('edit'); else S().openKey(ST.sel[0]); return; }
-    if (g('data-a') && el.closest('#tb')) { T().tbAct(g('data-a'), g('data-v')); return; }
+    if (g('data-a') && (el.closest('#tb') || el.closest('#viewChip'))) { T().tbAct(g('data-a'), g('data-v')); return; }
     if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
     if (g('data-ex')) { if (g('data-ex') === 'sheets') openSheets(0); else exportAs(g('data-ex')); return; }
     if (g('data-detone')) { var d1 = g('data-detone') === '1', inSh = !!el.closest('[aria-label="The A3 sheets"]'); if (d1 !== !!ST.set.detOne) C.change(d1 ? 'Detailed on one sheet' : 'Detailed readable', function () { ST.set = Object.assign({}, ST.set, { detOne: d1 }); }, { say: d1 ? 'The detailed drawing on one sheet, its words smaller' : 'The detailed drawing readable: its smallest words 1.8 mm on paper' }); if (inSh) openSheets(0); else openExport(); return; }

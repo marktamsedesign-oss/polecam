@@ -186,14 +186,15 @@
     var p0 = B().ptBy[id], r0 = (ST.P.records || []).concat((ST.A.canvas || {}).recs || []).filter(function (q) { return q.id === id; })[0];
     if (!canByp(id) && p0 && !p0.bypass && C.ptType(id) === 'site' && r0 && r0.element === 'Site') {
       var nC = (B().pieces || []).filter(function (q) { return q.from === id || q.to === id; }).length, a0 = ST.A, ends = a0.start === id || (a0.to || []).indexOf(id) >= 0;
-      return '<div class="msg info byoffer"><b>Make a bypass?</b> ' + (ends ? esc(nm(id)) + ' is where a connection starts or ends (in the build): a bypass is a site not in the build, its two cables joined by patch cords.' :
-        'One cable ends on ' + esc(nm(id)) + ': a bypass joins two cables by patch cords. Add the second cable from it (tap its other points), and it is made a bypass.') +
-        (ends ? '' : '<div class="btnrow"><button type="button" class="btn sm primary" data-by="second" data-v="' + esc(id) + '"><svg class="ic" aria-hidden="true"><use href="#ce-patch"/></svg>Make a bypass: + its second cable</button></div>') + '</div>';
+      /* (stage 31, item 87: no suggestion unless asked: folded, one line; a homing or the start says nothing) */
+      if (ends) return '';
+      return C.fold('by.offer', 'Bypass', 'joins two cables by patch cords', '<p class="lead"><small>One cable ends on ' + esc(nm(id)) + ': add the second cable from it (tap its other points), and it is made a bypass.</small></p>' +
+        '<div class="btnrow"><button type="button" class="btn sm" data-by="second" data-v="' + esc(id) + '"><svg class="ic" aria-hidden="true"><use href="#ce-patch"/></svg>Make a bypass: + its second cable</button></div>', false, { cls: 'byoffer' });
     }
     if (!canByp(id)) return '';
     var n = odfsAt(id).length;
-    return '<div class="msg info byoffer"><b>A bypass here?</b> ' + esc(nm(id)) + ' is not in the build and two cables end on it: its two ODFs can be joined by patch cords (no splicing), so the connection passes through. ' +
-      '<div class="btnrow"><button type="button" class="btn sm primary" data-by="make" data-v="' + esc(id) + '" title="Make ' + esc(nm(id)) + ' a bypass"><svg class="ic" aria-hidden="true"><use href="#ce-patch"/></svg>' + (n >= 2 ? 'Make a bypass' : '+ second ODF: bypass') + '</button></div></div>';
+    return C.fold('by.offer', 'Bypass', 'its two ODFs joined by patch cords', '<p class="lead"><small>' + esc(nm(id)) + ' is not in the build and two cables end on it: its two ODFs can be joined by patch cords (no splicing), so the connection passes through.</small></p>' +
+      '<div class="btnrow"><button type="button" class="btn sm" data-by="make" data-v="' + esc(id) + '" title="Make ' + esc(nm(id)) + ' a bypass"><svg class="ic" aria-hidden="true"><use href="#ce-patch"/></svg>' + (n >= 2 ? 'Make a bypass' : '+ second ODF: bypass') + '</button></div>', false, { cls: 'byoffer' });
   }
   function make(id) {
     var n = odfsAt(id).length;
@@ -292,7 +293,7 @@
       });
     });
     window.UI.closeOverlay(); FE = null;
-    if (!post.length) { if (!ops.length) window.UI.toast('Nothing changed'); return; }
+    if (!post.length) return; /* (stage 31, F11: saved as it came, nothing to say) */
     C.change(nm(id) + ': its FDUs', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, say: nm(id) + ': ' + say.join(' · ') });
   }
 

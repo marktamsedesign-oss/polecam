@@ -345,6 +345,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .stl.bad{border-color:#ffa8a8}.stl.bad .stw{color:#c92a2a}.stl.ok .stw{color:var(--ok)}
 .stl .chev{width:12px;height:12px;color:var(--muted);transform:rotate(90deg);transition:transform .15s}.stl[aria-expanded=true] .chev{transform:rotate(-90deg)}
 .status1 .next{flex:1;min-width:0;min-height:48px;padding:6px 12px}
+.stl.q{min-height:44px;padding:2px 10px 2px 14px;font-size:calc(13.5px * var(--fs))}.stl.q .stw{font-weight:600}
 .status1 .next>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .misslist{max-height:42vh;overflow:auto;margin:2px -4px 0;padding:0 4px 4px}
 .misslist .item{margin:4px 0}
@@ -602,3 +603,8 @@ body.busy .stage,body.busy .panel{cursor:progress}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tmsay.bad{color:#ff8787}}
 #tmBox.pv .tml{stroke-dasharray:5 3}
 #tmSet .btn[disabled]{opacity:.45;cursor:not-allowed}#tmSet [hidden]{display:none}
+#selL .notplan rect{fill:none;stroke:#868e96;stroke-width:1.2px;stroke-dasharray:2 3;vector-effect:non-scaling-stroke;pointer-events:none}
+/* (stage 31, F18) a phone: the toolbar row shows that it scrolls (a shade at the side with more); the "changed by hand" button its number
+   only, the view chip kept clear of it */
+.drwrow{background:linear-gradient(90deg,var(--surface) 45%,rgba(127,127,127,0)) 0 0/26px 100% no-repeat local,linear-gradient(270deg,var(--surface) 45%,rgba(127,127,127,0)) 100% 0/26px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 0 0/12px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
+@media (max-width:899px){.chg{padding:0 10px;min-height:34px}.chg #chgT{display:none}.viewchip{max-width:calc(100% - 104px);flex-wrap:wrap;white-space:normal}}
