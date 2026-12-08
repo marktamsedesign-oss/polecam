@@ -4,9 +4,10 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-## Splicing items 86-90 (on beta 7.37)
+## Beta 7.38 / 2.45.40 (on beta 7.37)
 
-The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios). Beta only.
+The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios), and "resume and when all pass, go straight to beta
+for my testing". Beta only.
 
 **The splicing page.** `vendor/splice/` (the engine's [E46]-[E50], [E42] again; `ask.js` [A5]; `pipe.js`; `page/core.js`, `page/stage.js`,
 `page/panel.js`, `page/enclosures.js`, `page/bypass.js`, `page/edit.js`, `page/main.js`, `page/toolbar.js`, `page/splice.css`), the
@@ -30,8 +31,12 @@ splicing host in `app.js` (work drawn before the first answer kept), the splice 
   place while its lines run through a box. S5 as the tester found it (5 lines of the new closure's 24C through DN-830B) is now clean.
   The harness run that way (S2, S3, S5): nothing loose, nothing through a box (S2's pass-through only), no box on another. Left there:
   S3's bypass 3 name "ODF2" under cable 8's "F1-12" on the detailed drawing (1), S5's DN-830A words 9.8 mm past a frame (printed whole).
-- **Still to run before main:** `plan-export.spec` and the other specs that open the Drawing, and the tester's harness again on the
-  joined tree.
+- **Before the push (the joined tree, with the new version):** `splice-scenarios.spec`, `splice-edit.spec`, `splice-v2.spec`,
+  `splice-page.spec`, `drawing-aids.spec`, `tutorial-search.test` and `splice*.test`: 122 tests, 122 pass. The tester's harness, its own
+  files (nine scenarios, 78 steps): no page errors, no loose fiber end, no words left off the sheets; S2's 4 lines through the dummy NAP
+  (its pass-through); one label 3-5 mm past a frame in S3, S4, S6 (printed whole); traces through a bypass's patch cords read as two
+  pieces (S3, S4, S9). The sample test project on a phone and a computer: no page errors, 1,045m, no label over another, 3 sheets.
+- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing.
 
 ## Beta 7.37 / 2.45.39 (on beta 7.36)
 
