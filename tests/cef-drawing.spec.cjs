@@ -17,6 +17,10 @@
      with it), Undo, Auto. (beta 7.40, past Fill: the owner, "Allow more closer, adjust the tower label to fit inside.") Closer from Fill: 1:125 and 1:120 along
      axes, "Closer than Fill", the small sheet cut to its room with the cut part dimmed and the orange frame larger than the room; moved by the arrow and by
      dragging the frame, the room still full; at the closest (four times Fill, 1:40) Closer off; saved, opened again: kept, Site details and the card say so.
+   - (beta 7.41, stage 34) 112: on the isometric a box picks several items (a finger with Box, a mouse drag), a tap picks one, Shift adds; MOVE on the command
+     line moves them all in one Undo; a name tapped is picked (Hide, Highlight, Delete asks first). 113: a name highlighted (the Drawing's palette): on the
+     isometric, the top view and the sheets, saved, Undo. 114: the Sheets zoomed and panned; a name dragged on a sheet moves it on the isometric too; the title
+     retyped, larger, highlighted, deleted (asks), Undo, Put it back. A computer and a phone.
    The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -241,6 +245,138 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['
     assert.match(await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').parentElement.textContent), /Isometric\s*1:120\s*Your scale, moved\s*Top view\s*Auto/, 'Site details: the isometric at its scale, moved (the card, laid out, says past Fill)');
     await fr.evaluate(() => document.querySelector('[data-a="vz-open"]').scrollIntoView()); await fr.click('[data-a="vz-open"]'); await vzAt(fr, 120); s = await vzNow(fr);
     assert.deepEqual([s.out, s.vz, s.cut > 5], ['1:120Closer than Fill · along axes', { iso: { n: 120, x: -0.25 } }, true]); await shot(page, `cef-vz-card-${dev}`);
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+
+/* ---------- (beta 7.41, stage 34) items 112, 113, 114 on the sample site (made up) ----------
+   112: the owner (Beta 7.40): "CEF error: unable to select elements or labels on the isometric (check others as well). selecting elements and labels allow
+   user to hide, delete or do some command on the that selection." 113: "text highlight is not found on the CEF". 114: "allow user to zoom in on the view
+   detials on the sheet and allow them to adjust labels and text as necessary." A phone by touch (412 x 915) and a computer by mouse (1280 x 900). */
+const G41 = {
+  /** a drag from a to b (page pixels): the mouse, or one finger (CDP touch events) */
+  drag: async (ctx, page, vp, a, b, mid) => {      /* mid: called before the button or the finger is lifted */
+    if (!vp.touch) { await page.mouse.move(a[0], a[1]); await page.mouse.down(); for (let i = 1; i <= 8; i++) await page.mouse.move(a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8); if (mid) await mid(); await page.mouse.up(); return; }
+    const cdp = await ctx.newCDPSession(page), T = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+    await T('touchStart', a[0], a[1]); for (let i = 1; i <= 8; i++) { await T('touchMove', a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8); await page.waitForTimeout(25); } if (mid) await mid(); await T('touchEnd'); await cdp.detach();
+  },
+  tap: async (page, vp, p) => { if (vp.touch) await page.touchscreen.tap(p[0], p[1]); else await page.mouse.click(p[0], p[1]); },
+  /** a point of a view (its own units, y up) on the page */
+  at: async (page, fr, n, p) => { const f = await (await page.$('#f')).boundingBox(), q = await fr.evaluate(([n, p]) => { const m = SVG[n].getScreenCTM(), d = new DOMPoint(p[0], -p[1]).matrixTransform(m); return [d.x, d.y]; }, [n, p]); return [f.x + q[0], f.y + q[1]]; },
+  /** a name of the isometric clear of every item (its middle, the key) */
+  isoName: (fr) => fr.evaluate(() => { for (const l of isoLabs) { if (l.key === 'tid') continue; const c = [0, 1].map((k) => l.poly.reduce((s, p) => s + p[k], 0) / l.poly.length); if (!hitIso(c) && labAt(isoLabs, c) === l) return { key: l.key, c }; } return null; }),
+};
+for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['computer', { width: 1280, height: 900 }]]) {
+  test(`(beta 7.41, item 112) ${dev}: the isometric picks as the top view: a box takes several (outlined), Shift + a click adds one, the command line works on what is picked there, a name picked is deleted after asking; no error`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(SAMPLE), vp), f = await (await page.$('#f')).boundingBox();
+    await fr.evaluate(() => { setView('iso'); sel = null; refresh(true); }); await page.waitForTimeout(500);
+    const R = await fr.evaluate(() => { const b = SVG.iso.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }), N = await fr.evaluate(() => S.els.length + S.runs.length);
+    /* a box over the whole view, left to right (a window): a finger after Box, the mouse from an empty place */
+    if (vp.touch) await fr.click('#tb [data-a="tool-box"]');
+    await G41.drag(ctx, page, vp, [f.x + R[0] + 4, f.y + R[1] + 48], [f.x + R[2] - 4, f.y + R[3] - 48]); await page.waitForTimeout(400);
+    const got = await fr.evaluate(() => cefPicks());
+    assert.ok(got.length >= 8 && got.length <= N, `the box takes the items of the isometric (${got.length} of ${N})`);
+    assert.ok(await fr.evaluate(() => SVG.iso.querySelectorAll('#ovI .ov-sel, #ovI .ov-g').length) >= got.length, 'each one outlined on the isometric');
+    await shot(page, `112-${dev}-iso-box`);
+    if (vp.touch) await fr.click('#tb [data-a="tool-box"]');
+    /* one, then Shift + a click on another (a computer); the picks are the command line's */
+    await fr.evaluate(() => cmdSel([])); await page.waitForTimeout(200);
+    const E2 = await fr.evaluate(() => isoHits.filter((h) => h.k === 'el').map((h) => ({ id: h.id, c: [0, 1].map((k) => h.poly.reduce((s, p) => s + p[k], 0) / h.poly.length) })).filter((q) => { const h = hitIso(q.c); const e = S.els.find((x) => x.id === q.id); return h && h.k === 'el' && h.id === q.id && !labAt(isoLabs, q.c) && !rackHost(S, e) && !riders(e).length; }).slice(0, 2));      /* (two items whose middle is their own, not in a rack, nothing on them) */
+    assert.equal(E2.length, 2, 'two items to pick');
+    await G41.tap(page, vp, await G41.at(page, fr, 'iso', E2[0].c)); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate(() => sel), { k: 'el', id: E2[0].id }, 'a tap picks the item');
+    if (!vp.touch) { await page.keyboard.down('Shift'); await page.mouse.click(...(await G41.at(page, fr, 'iso', E2[1].c))); await page.keyboard.up('Shift'); await page.waitForTimeout(300);
+      assert.deepEqual((await fr.evaluate(() => cefPicks())).sort(), E2.map((q) => 'el:' + q.id).sort(), 'Shift + a click adds the second one'); }
+    else await fr.evaluate((ids) => cmdSel(ids.map((id) => 'el:' + id)), E2.map((q) => q.id));
+    /* MOVE on the isometric: by 2 m to the right (a computer types it; a phone's Command list runs it, its answers typed in the bar) */
+    const x0 = await fr.evaluate((ids) => ids.map((id) => S.els.find((e) => e.id === id).x), E2.map((q) => q.id));
+    if (!vp.touch) { await page.keyboard.type('MOVE'); await page.keyboard.press('Enter'); }
+    else assert.ok(await fr.evaluate(() => (CMD.run('MOVE'), true)));
+    await page.waitForTimeout(300); assert.match(await fr.evaluate(() => CMD.state().prompt || ''), /Base point/, 'MOVE asks for its base point (the command line works with the isometric shown)');
+    await fr.evaluate(() => { const i = document.querySelector('.gecmd-in'); i.focus(); }); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    await page.keyboard.type('2,0'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+    assert.deepEqual(await fr.evaluate((ids) => ids.map((id) => S.els.find((e) => e.id === id).x), E2.map((q) => q.id)), x0.map((x) => Math.round((x + 2) * 100) / 100), 'both moved 2 m');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(200); assert.deepEqual(await fr.evaluate((ids) => ids.map((id) => S.els.find((e) => e.id === id).x), E2.map((q) => q.id)), x0, 'one Undo step');
+    /* a name: picked on the isometric, its eye and size in the bar; Delete asks, then it is left off (as its eye); Undo brings it back */
+    await fr.evaluate(() => { setView('iso'); cmdSel([]); }); await page.waitForTimeout(400);
+    const nm = await G41.isoName(fr); assert.ok(nm, 'a name clear of the items');
+    await G41.tap(page, vp, await G41.at(page, fr, 'iso', nm.c)); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate(() => sel), { k: 'lab', key: nm.key }, 'a tap on a name picks the name');
+    assert.equal(await fr.evaluate(() => !!document.querySelector('#tbopt [data-a="lab-eye"]') && !!document.querySelector('#tbopt [data-a="hl-open"]')), true, 'its eye and Highlight over the drawing');
+    await shot(page, `112-${dev}-iso-name`);
+    if (vp.touch) await fr.click('#tb [data-a="del"]'); else await page.keyboard.press('Delete');
+    await page.waitForTimeout(200); assert.match(await fr.evaluate(() => (document.getElementById('askb') || {}).textContent || ''), /Delete this name\?/, 'asked first');
+    await fr.click('#askb button'); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate((k) => [S.lab[k] && S.lab[k].off, isoLabs.some((l) => l.key === k), sel], nm.key), [1, false, null], 'left off the drawing');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(300); assert.equal(await fr.evaluate((k) => isoLabs.some((l) => l.key === k), nm.key), true, 'Undo brings it back');
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+  test(`(beta 7.41, item 113) ${dev}: a name highlighted as the Drawing's (the palette: Off, the colours, any colour): its fill behind its text on the isometric, the top view and the Sheets; Undo; kept in the plan`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(SAMPLE), vp);
+    await fr.evaluate(() => { setView('iso'); sel = null; refresh(true); }); await page.waitForTimeout(500);
+    const nm = await G41.isoName(fr); await G41.tap(page, vp, await G41.at(page, fr, 'iso', nm.c)); await page.waitForTimeout(300);
+    await fr.click('#tbopt [data-a="hl-open"]'); await page.waitForTimeout(150);
+    assert.deepEqual(await fr.evaluate(() => [...document.querySelectorAll('#tbopt .hlpal [data-a="hl"]')].map((b) => b.dataset.v)), ['0', '#FFFF00', '#FFF3A0', '#C8F7C5', '#CDE8FF', '#FFD1E8', '#FFD8A8', '#FFFFFF'], 'Off and the Drawing\'s colours');
+    await shot(page, `113-${dev}-palette`);
+    await fr.click('#tbopt [data-a="hl"][data-v="#FFFF00"]'); await page.waitForTimeout(400);
+    const hl = (n) => fr.evaluate((n) => [...SVG[n].querySelectorAll('path.hlf')].map((p) => p.getAttribute('fill')), n);
+    assert.equal(await fr.evaluate((k) => S.lab[k].hl, nm.key), '#FFFF00'); assert.deepEqual(await hl('iso'), ['#FFFF00'], 'its fill on the isometric');
+    assert.equal(await fr.evaluate(() => { const h = SVG.iso.innerHTML; return h.lastIndexOf('class="L-') < h.indexOf('class="hlf"') && h.indexOf('class="hlf"') < h.indexOf('<text'); }), true, 'over the lines, under the texts');
+    await shot(page, `113-${dev}-iso`);
+    assert.equal(await fr.evaluate(() => document.querySelector('#panel .hlpal [data-v="#FFFF00"]').getAttribute('aria-pressed')), 'true', 'the form shows it');
+    /* any colour: the browser's picker */
+    await fr.evaluate(() => { const i = document.querySelector('#panel .hlpal input[type=color]'); i.value = '#cde8ff'; i.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(400);
+    assert.equal(await fr.evaluate((k) => S.lab[k].hl, nm.key), '#CDE8FF', 'another colour');
+    await fr.evaluate(() => saveNow()); assert.ok((await page.evaluate(() => window.SAVED[window.SAVED.length - 1])).includes('"hl":"#CDE8FF"'), 'kept in the plan as saved');
+    if (await fr.evaluate((k) => buildTop(S, { th: 0.5, labels: true }).labs.some((l) => l.key === k), nm.key)) { await fr.evaluate(() => setView('top')); await page.waitForTimeout(400); assert.deepEqual(await hl('top'), ['#CDE8FF'], 'on the top view too'); }
+    await fr.evaluate(() => setView('sheets')); await page.waitForTimeout(1500); assert.ok((await hl('sheets')).includes('#CDE8FF'), 'on the Sheets');
+    await shot(page, `113-${dev}-sheets`);
+    await fr.evaluate(() => { undo(); undo(); }); await page.waitForTimeout(800); assert.equal(await fr.evaluate((k) => (S.lab[k] || {}).hl || null, nm.key), null, 'Undo takes it away');
+    assert.deepEqual(await hl('sheets'), [], 'none: no fill');
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+  test(`(beta 7.41, item 114) ${dev}: the Sheets zoom (+, −, the wheel, Fit); a name of the isometric picked there and dragged is moved on the plan (the Isometric's own offset); a title retyped, sized, highlighted, deleted after asking, put back`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(SAMPLE), vp), f = await (await page.$('#f')).boundingBox();
+    await fr.evaluate(() => { setView('sheets'); sel = null; refresh(true); }); await page.waitForTimeout(1500);
+    const W = () => fr.evaluate(() => VB.sheets.w), w0 = await W();
+    await fr.evaluate(() => document.getElementById('bIn').click()); assert.ok(await W() < w0 * 0.8, '+ zooms in');
+    await fr.evaluate(() => document.getElementById('bOut').click()); await fr.evaluate(() => document.getElementById('bIn').click());
+    if (!vp.touch) { const c = await fr.evaluate(() => { const b = SVG.sheets.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }), w1 = await W(); await page.mouse.move(f.x + c[0], f.y + c[1]); await page.mouse.wheel(0, -300); await page.waitForTimeout(200); assert.ok(await W() < w1, 'the wheel zooms in'); }
+    await fr.evaluate(() => document.getElementById('bFit').click()); await page.waitForTimeout(1200); assert.equal(await W(), w0, 'Fit: the whole set again');
+    /* close to a name of the isometric's sheet: a tap picks it, a drag moves it */
+    const L = await fr.evaluate(() => { const i = SHN.findIndex((s) => s.name === 'ISOMETRIC'), b = SHN[i].labs.find((q) => q.key !== 'tid' && q.v[0] === 'i'), y = -b.c[1] + i * (SH.H + SPGAP); VB.sheets = { x: b.c[0] - 40, y: y - 30, w: 80, h: 60 }; applyVB('sheets'); return { key: b.key, v: b.v, i, c: b.c, ap: b.ap, y }; });
+    const P = async (x, y) => { const m = await fr.evaluate(([x, y]) => { const q = new DOMPoint(x, y).matrixTransform(SVG.sheets.getScreenCTM()); return [q.x, q.y]; }, [x, y]); return [f.x + m[0], f.y + m[1]]; };
+    const p0 = await P(L.c[0], L.y); await G41.tap(page, vp, p0); await page.waitForTimeout(400);
+    assert.deepEqual(await fr.evaluate(() => [sel.k, sel.key, SVG.sheets.querySelectorAll('#ovS polygon').length]), ['lab', L.key, 1], 'picked, outlined');
+    assert.match(await fr.evaluate(() => document.getElementById('panel').textContent), /Label ·/, 'its form');
+    await shot(page, `114-${dev}-sheet-name`);
+    const u = await fr.evaluate(() => 1 / SVG.sheets.getScreenCTM().a);
+    const ovR = () => fr.evaluate(() => { const r = SVG.sheets.querySelector('#ovS polygon').getBoundingClientRect(); return [r.left, r.top]; }), o0 = await ovR(); let o1 = null;
+    await G41.drag(ctx, page, vp, p0, [p0[0] + 60, p0[1] + 30], async () => { o1 = await ovR(); }); await page.waitForTimeout(1500);
+    assert.ok(Math.abs(o1[0] - o0[0] - 60) < 3 && Math.abs(o1[1] - o0[1] - 30) < 3, `its outline follows the drag (${o1[0] - o0[0]}, ${o1[1] - o0[1]} px)`);
+    const L1 = await fr.evaluate(([k, i]) => { const b = SHN[i].labs.find((q) => q.key === k); return { c: b.c, ap: b.ap, rec: S.lab[k], iso: (() => { const r = buildIso(S, { th: 0.3, labels: true }), q = r.labs.find((x) => x.key === k); return q ? [q.c[0] - q.ap[0], q.c[1] - q.ap[1], 'i' + r.sc.k] : null; })() }; }, [L.key, L.i]);
+    const want = [60 * u, -30 * u], moved = [(L1.c[0] - L1.ap[0]) - (L.c[0] - L.ap[0]), (L1.c[1] - L1.ap[1]) - (L.c[1] - L.ap[1])];
+    assert.ok(Math.abs(moved[0] - want[0]) < 0.5 && Math.abs(moved[1] - want[1]) < 0.5, `moved on the sheet as dragged: ${moved} mm, ${want} mm`);
+    assert.ok(Array.isArray(L1.rec[L.v]) && L1.iso && L1.iso[2] === L.v && Math.abs(L1.iso[0] - L1.rec[L.v][0]) < 1e-6 && Math.abs(L1.iso[1] - L1.rec[L.v][1]) < 1e-6, `kept as the Isometric's own offset from its item (${JSON.stringify(L1.rec)}; ${L1.iso})`);
+    await shot(page, `114-${dev}-sheet-name-moved`);
+    /* a text of the sheet: the drawing title in the generic title block (ISOMETRIC DETAIL: the view's title has the same words, another id) */
+    const T = await fr.evaluate(() => { const i = SHN.findIndex((s) => s.name === 'ISOMETRIC'), p = SHN[i].prims.find((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL' && q.tid), Q = txPoly(p, 0), c = [0, 1].map((k) => Q.reduce((s, q) => s + q[k], 0) / 4), y = -c[1] + i * (SH.H + SPGAP); VB.sheets = { x: c[0] - 40, y: y - 30, w: 80, h: 60 }; applyVB('sheets'); return { id: p.tid, x: c[0], y, n: SHN[i].prims.filter((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL').length }; });      /* (n: the title and the title block's) */
+    assert.equal(T.id, 'ISOMETRIC|ISOMETRIC DETAIL|1');
+    await G41.tap(page, vp, await P(T.x, T.y)); await page.waitForTimeout(400);
+    assert.deepEqual(await fr.evaluate(() => [sel.k, sel.id]), ['stx', T.id], 'the title picked');
+    await fr.fill('#panel input[data-k="stx.t"]', 'SAMPLE ISO TITLE'); await page.waitForTimeout(600);
+    await fr.click('#panel [data-a="stxk"][data-d="1"]'); await page.waitForTimeout(600);
+    await fr.click('#panel .hlpal [data-a="hl"][data-v="#C8F7C5"]'); await page.waitForTimeout(800);
+    assert.deepEqual(await fr.evaluate((id) => ROOT.site.stx[id], T.id), { t: 'SAMPLE ISO TITLE', k: 1.2, hl: '#C8F7C5' }, 'retyped, larger, highlighted: kept with the plan');
+    assert.equal(await fr.evaluate(() => { const i = SHN.findIndex((s) => s.name === 'ISOMETRIC'), j = SHN[i].prims.findIndex((q) => q.k === 'tx' && q.s === 'SAMPLE ISO TITLE'); return j > 0 && SHN[i].prims[j - 1].hl; }), '#C8F7C5', 'drawn so, its fill just under it');
+    await shot(page, `114-${dev}-sheet-title`);
+    if (SHOTS && dev === 'phone') { const s0 = await fr.evaluate(() => sheet); await fr.evaluate(() => sheetSet('peek', true)); await page.waitForTimeout(600); await shot(page, `114-${dev}-sheet-title-drawn`); await fr.evaluate((s) => sheetSet(s, true), s0); await page.waitForTimeout(600); }      /* (the panel down: the sheet seen) */
+    await fr.click('#tb [data-a="del"]'); await page.waitForTimeout(200); assert.match(await fr.evaluate(() => (document.getElementById('askb') || {}).textContent || ''), /Delete this text\?/, 'asked first');
+    await fr.click('#askb button'); await page.waitForTimeout(800);
+    assert.deepEqual(await fr.evaluate((id) => { const P = SHN.find((s) => s.name === 'ISOMETRIC').prims; return [P.some((q) => q.k === 'tx' && q.s === 'SAMPLE ISO TITLE'), P.some((q) => q.tid === id), ROOT.site.stx[id].off]; }, T.id), [false, false, 1], 'left off the sheet (the title block\'s ISOMETRIC DETAIL stays)');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(800); await fr.evaluate((id) => { sel = { k: 'stx', id }; refresh(true); }, T.id); await page.waitForTimeout(800);
+    await fr.click('#panel [data-a="stx-reset"]'); await page.waitForTimeout(800);
+    assert.deepEqual(await fr.evaluate(() => [ROOT.site.stx || null, SHN.find((s) => s.name === 'ISOMETRIC').prims.filter((q) => q.k === 'tx' && q.s === 'ISOMETRIC DETAIL').length]), [null, T.n], 'Put it back: as the app writes it');
     assert.deepEqual(errors, []); await ctx.close();
   });
 }

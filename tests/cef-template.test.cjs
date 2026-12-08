@@ -473,6 +473,29 @@ test('(beta 7.40, CEF view size) on a client\'s template and the generic one: Fi
   }
 });
 
+/* (beta 7.41, item 113) a name highlighted on a client's template and the generic one: the client-template writer writes its fill as the CEF's own
+   DXF does (a SOLID in the nearest AutoCAD colour, 62, and its true colour, 420, before the texts of its sheet); the DXF still keeps AutoCAD's rules */
+test('(beta 7.41, item 113) on a client\'s template and the generic one: a name highlighted is a SOLID in its true colour (420) and the nearest AutoCAD colour (62), before the texts; AutoCAD\'s rules kept', () => {
+  E.ARG3 = { sk: SK.named };
+  const key = vm.runInContext('(() => { const S = JSON.parse(JSON.stringify(ARG3.sk)), i = buildIso(S, { th: 0.5 }).labs.map((b) => b.key); return i.find((k) => k !== \'tid\'); })()', E);
+  assert.ok(key, 'a name on the isometric'); const H = JSON.parse(JSON.stringify(SK.named)); H.lab = H.lab || {}; H.lab[key] = Object.assign({}, H.lab[key], { hl: '#FFFF00' });
+  for (const [tn, tpl] of [['client', SEED], ['generic', GENERIC]]) {
+    const r = onTpl(tpl, H), d = new T.Doc(r.text), lists = [d.sec('ENTITIES').recs];
+    let cur = null; for (const x of d.sec('BLOCKS').recs) { if (typ(x) === 'BLOCK') { cur = []; lists.push(cur); } else if (cur && typ(x) !== 'ENDBLK') cur.push(x); }
+    const fills = [];
+    for (const L of lists) L.forEach((x, i) => { if (typ(x) === 'SOLID' && String(get(x, 420, '')).trim() === '16776960') fills.push([L, i, x]); });
+    assert.ok(fills.length >= 1, `${tn}: the name's fill written (${fills.length})`);
+    for (const [L, i, x] of fills) {
+      assert.equal(+get(x, 62), 2, `${tn}: AutoCAD colour 2 (yellow)`);
+      const own = owner(x), later = L.slice(i + 1).filter((y) => owner(y) === own && ['SOLID', 'LINE', 'LWPOLYLINE', 'CIRCLE', 'ARC'].includes(typ(y)) && !String(get(y, 420, '')).trim());
+      const txt = L.slice(0, i).filter((y) => owner(y) === own && typ(y) === 'TEXT');
+      assert.deepEqual([later.length, txt.length], [0, 0], `${tn}: over the lines and under the texts of its sheet`);
+    }
+    assert.deepEqual(rules(r.text), [], `${tn}: AutoCAD's rules`);
+    const n = onTpl(tpl, SK.named); assert.ok(!/\n420\r?\n\s*16776960\r?\n/.test(n.text), `${tn}: no highlight, no fill`);
+  }
+});
+
 test('without a template: the CEF\'s DXF (with its layout tabs, and of the older kind), its PDF, sheets and KML as beta 7.16 made them, byte for byte', async () => {
   // [plan, file, SHA-256 (first 16) of what beta 7.16 (3a0ad90: vendor/cef/30_core.js, 40_iso.js, 50_export.js) made of it, in this same context: each plan's
   // sheets made twice (every page; no details or photo pages), its DXFs, sheets and PDF made of them, in this order]

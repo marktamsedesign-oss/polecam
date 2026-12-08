@@ -802,7 +802,7 @@ function buildIso0(S, o) {
     A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, 'PROPOSED CLOSURE'), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
-  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key);      /* (fix 47) the size of one name */
+  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) */
   const FB = [], fibP = [], fibH = [], legs2 = [], far = [], quads = []; let skipped = 0, strict = 0;
   if (!one) for (const q of X.pin || []) FB.push({ k: 'pl', pts: [P3(q[0]), P3(q[1])], lay: q[2], close: false, g: q[3] });      /* (14 Nov 17:00) the pipe in the pad */
   let CTX = [], fb = null;
@@ -1017,7 +1017,7 @@ function buildIso0(S, o) {
     const sticker = (jb, c, U, V, H, fixed) => {
       const Q = tb(U, V), hw = half(jb.s, H, U, V), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
       if (LB.strict && !LB.inR(q)) return false;      /* (beta 7.40, past Fill) */
-      GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
+      LB.w0 = GT.p.length; GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
       if (fixed && !inPoly(jb.ap, q) && len2(jb.ap, c) > hw + 2 * H) { const e = edgeOut(c, jb.ap, q); LB.arrow(e, jb.ap, h, lay); LB.leads.push([jb.ap, e]); }
       LB.keep(jb.key, q, c, jb.ap, fixed ? { moved: 1 } : null); return true;
     };

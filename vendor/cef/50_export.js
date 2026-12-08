@@ -1,7 +1,8 @@
 /* ---------- screen drawing: primitives to SVG (y flipped) ---------- */
 function svgPrims(prims) {
-  const st = {}, fl = {}, tx = [];
+  const st = {}, fl = {}, tx = []; let hlo = '';
   for (const p of prims) {
+    if (p.k === 'fl' && p.hl) { hlo += '<path class="hlf" fill="' + p.hl + '" d="M' + p.pts.map(q => r3(q[0]) + ' ' + r3(-q[1])).join('L') + 'Z"/>'; continue; }      /* (beta 7.41, item 113) a highlight: over the lines, under the texts */
     if (p.k === 'pl') { let d = 'M' + r3(p.pts[0][0]) + ' ' + r3(-p.pts[0][1]); for (let i = 1; i < p.pts.length; i++) d += 'L' + r3(p.pts[i][0]) + ' ' + r3(-p.pts[i][1]); if (p.close) d += 'Z'; st[p.lay] = (st[p.lay] || '') + d; }
     else if (p.k === 'ci') { const r = r3(p.r); st[p.lay] = (st[p.lay] || '') + 'M' + r3(p.c[0] - p.r) + ' ' + r3(-p.c[1]) + 'a' + r + ' ' + r + ' 0 1 0 ' + r3(2 * p.r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + r3(-2 * p.r) + ' 0Z'; }
     else if (p.k === 'ar') { const a0 = p.a0 * D2R, a1 = p.a1 * D2R, sw = ((p.a1 - p.a0) % 360 + 360) % 360; st[p.lay] = (st[p.lay] || '') + 'M' + r3(p.c[0] + p.r * Math.cos(a0)) + ' ' + r3(-(p.c[1] + p.r * Math.sin(a0))) + 'A' + r3(p.r) + ' ' + r3(p.r) + ' 0 ' + (sw > 180 ? 1 : 0) + ' 0 ' + r3(p.c[0] + p.r * Math.cos(a1)) + ' ' + r3(-(p.c[1] + p.r * Math.sin(a1))); }
@@ -12,6 +13,7 @@ function svgPrims(prims) {
   for (const l in SLAY) { if (fl[l]) o += '<path class="F-' + l + '" d="' + fl[l] + '"/>'; if (st[l]) o += '<path class="L-' + l + '" d="' + st[l] + '"/>'; }
   for (const l in LAYERS) if (fl[l]) o += '<path class="F-' + l + '" d="' + fl[l] + '"/>';
   for (const l in LAYERS) if (st[l]) o += '<path class="L-' + l + '" d="' + st[l] + '"/>';
+  o += hlo;
   for (const p of tx) o += '<text class="T-' + p.lay + (p.b ? ' tb' : '') + '" transform="' + (p.m ? 'matrix(' + [p.m[0], -p.m[1], -p.m[2], p.m[3], p.p[0], -p.p[1]].map(v => Math.round(v * 1e4) / 1e4).join(' ') + ')' : 'translate(' + r3(p.p[0]) + ' ' + r3(-p.p[1]) + ')' + (p.a ? ' rotate(' + r3(-p.a) + ')' : '')) + '" font-size="' + r3(p.h / CAP) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '">' + esc(p.s) + '</text>';
   return o;
 }
@@ -458,7 +460,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
   } else n++;
   if (want('ISOMETRIC')) { /* 4. the isometric, with the part details in the room it leaves and the CEF table on the right */
     const G = new Gfx(), box = [ax0, vy0, ax1, top], images = []; let iso = null;
-    const mk = (th, b, cut) => (iso = buildIso(S, { th, box: b, cut })).prims, ZI = vzOf(S, 'iso'), ZK = ZI.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '';      /* (beta 7.40, CEF view size) the size the user chose */
+    const mk = (th, b, cut) => labsOf(iso = buildIso(S, { th, box: b, cut })), ZI = vzOf(S, 'iso'), ZK = ZI.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '';      /* (beta 7.40, CEF view size) the size the user chose */
     const D = partDetails(S, rg).filter(d => pdOn(S, d.key)), Ht = D.reduce((s, d) => s + d.h, 0) + 3 * (D.length - 1), k = Math.min(0.85, (top - vy0) / Ht);
     let ex = null; const ext = () => ex || (ex = D.reduce((e, d) => { const g = new Gfx(); d.draw(g); const b = primBox(g.p); return [Math.min(e[0], b[0], 0), Math.max(e[1], b[2], d.w)]; }, [0, 0]));      /* (beta 7.40) the column as wide as its details are drawn: their names run past their frames */
     const colW = () => (ext()[1] - ext()[0]) * k + 2, cx = () => ax0 - ext()[0] * k;
@@ -486,11 +488,11 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     const y = drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', TS);
     para(G, px, y - 1.5, focFormula(S).concat(deepL), 1.8, pw, 'tp', true);
     }
-    push('ISOMETRIC', G, v, images); vzInfo(out[out.length - 1], 'iso', v, ZI, box, t);
+    push('ISOMETRIC', G, v, images); vzInfo(out[out.length - 1], 'iso', v, ZI, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   if (want('TOP VIEW')) { /* 5. the top view, with the lengths of the two cables on the right */
     const ZT = vzOf(S, 'top'), ZK = ZT.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '', box = [ax0, vy0, ax1, top];      /* (beta 7.40, CEF view size) */
-    let tv = null; const G = new Gfx(), images = [], mkT = (th, b, cut) => (tv = buildTop(S, { th, box: b, cut, dims: true, north: true, photos: true, labels: true })).prims;
+    let tv = null; const G = new Gfx(), images = [], mkT = (th, b, cut) => labsOf(tv = buildTop(S, { th, box: b, cut, dims: true, north: true, photos: true, labels: true }));
     let v = fitSized(mkT, ax1 - ax0, top - vy0, ZT, ZK && 'top' + ZK); const t = viewPos(v, box, ZT); if (v.over) v = vzCut(v, mkT, box, t);      /* (beta 7.40) closer than Fill: built for the part on the sheet, and cut to it */
     sheetFrame(S, G, { view: 'TOP VIEW', sheet: 'TOP VIEW', scale: '1:' + v.N, n: ++n, N: total, images }); { const P = xfPrims(v.prims, v.s, 0, t.dx, t.dy); for (const p of v.over ? cutView(P, box) : P) G.p.push(p); }
     { const L = ((tv && tv.pics) || []).map(q => ({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) })); for (const im of v.over ? cutImgs(L, box) : L) images.push(im); }      /* beta 4.1: the photos set on the top view */
@@ -503,7 +505,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     if (rows.length) { y = drawTable(G, px, y, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS); y = para(G, px, y - 1.5, focFormula(S), 1.8, pw, 'tp', true); }
     else if (rg.sum.ae > 0.05) y = para(G, px, y, [aeNote()], 1.8, pw, 'tp', true);
     if (rg.warn.length) para(G, px, y - 2, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 1.8, pw, 'tp', true);
-    push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t);
+    push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   /* details: the inside of the cabin and the open cabinets, each enlarged to its own scale */
   for (let k = 0; k < nD; k++) { if (!want('DETAILS')) { n++; continue; }
@@ -542,9 +544,43 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     para(G, x, y - 6, ['NOT IN THIS SET: THE VICINITY MAP. THE DEMO HAS NO MAP PICTURE TO PUT ON IT.'], 2.2, W, 'dm');
     out[out.indexOf(null)] = { name: 'CONTENTS', s: 1, N: 0, prims: G.p, images };
   }
+  for (const sh of out) if (sh) sheetTexts(S, sh);      /* (beta 7.41, item 114) the texts the user changed on the sheets */
   return OPT.only ? out.filter(Boolean) : out;
 }
+/* (beta 7.41, stage 34, item 114, CEF sheets) the owner: "in the CEF, allow user to zoom in on the view detials on the sheet and allow them to adjust labels and
+   text as necessary." On the Sheets a name of the isometric or of the top view (a label of the Labeler) is the plan's own: moved there, it is moved on the plan
+   (S.lab[key].i0 to i3 or p, measured from its item, as a drag on the Isometric or the top view keeps it: the sheet's millimetres over the view's scale), its text,
+   size and highlight are the label's. Any other text of a sheet (a view's title, the words of a part detail, the title block, the CEF table, the notes) is
+   kept in S.site.stx by its sheet, its first text and which one of that text on the sheet it is ('ISOMETRIC|PROPOSED HDPE|1'): { d: [dx, dy] mm moved, t: its
+   text, k: its size (a part of it), hl: its highlight, off: 1 left out }. It goes with the plan: Undo, saving, the PDF and the DXF follow. One whose text the
+   sheet no longer writes is kept and does nothing. labsOf / sheetLabs: where each name of a view lands on its sheet (not in the sheets' JSON). */
+function labsOf(r) { Object.defineProperty(r.prims, 'labs', { value: { L: r.labs || [], v: r.sc ? 'i' + r.sc.k : 'p' }, configurable: true }); return r.prims; }
+function sheetLabs(sh, v, t) { const T = v && v.prims && v.prims.labs; if (!T) return;
+  Object.defineProperty(sh, 'labs', { value: T.L.map(b => ({ key: b.key, v: T.v, poly: b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]), c: [t.dx + b.c[0] * v.s, t.dy + b.c[1] * v.s], ap: [t.dx + b.ap[0] * v.s, t.dy + b.ap[1] * v.s], off: [b.c[0] - b.ap[0], b.c[1] - b.ap[1]], s: v.s })), configurable: true }); }
+/** (beta 7.41) a text's outline on its sheet, m (mm) larger all round */
+function txPoly(p, m) { const w = textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, M = p.m || [c, s, -s, c];
+  return [[o - m, -0.25 * p.h - m], [o + w + m, -0.25 * p.h - m], [o + w + m, 1.1 * p.h + m], [o - m, 1.1 * p.h + m]].map(([u, q]) => [p.p[0] + u * M[0] + q * M[2], p.p[1] + u * M[1] + q * M[3]]); }
+function sheetTexts(S, sh) {
+  const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, P = sh.prims, out = []; let ch = false;
+  for (const p of P) {
+    if (p.k !== 'tx' || !String(p.s).trim() || L.some(b => inPoly(p.p, b.poly))) { out.push(p); continue; }
+    const n = cnt[p.s] = (cnt[p.s] || 0) + 1, id = sh.name + '|' + p.s + '|' + n, e = E && E[id]; Object.defineProperty(p, 'tid', { value: id, configurable: true });
+    if (!e || typeof e !== 'object') { out.push(p); continue; } ch = true; if (e.off) continue;
+    if (typeof e.t === 'string' && e.t.trim()) p.s = e.t.trim().toUpperCase().slice(0, 200);
+    if (+e.k > 0 && +e.k !== 1) p.h *= clamp(+e.k, 0.5, 3);
+    if (Array.isArray(e.d) && isFinite(e.d[0]) && isFinite(e.d[1])) p.p = [p.p[0] + +e.d[0], p.p[1] + +e.d[1]];
+    const hl = typeof e.hl === 'string' && HL_HEX.test(e.hl) ? e.hl.toUpperCase() : null; if (hl) out.push({ k: 'fl', pts: txPoly(p, 0.25 * p.h), lay: p.lay, hl });
+    out.push(p);
+  }
+  if (ch) { P.length = 0; for (const p of out) P.push(p); }
+}
 
+/* (beta 7.41, stage 34, item 113, CEF text highlight) the DXF: a highlight is a SOLID on its text's layer, in its colour (true colour, group 420, where the DXF
+   has it; and the nearest AutoCAD colour, group 62, as the Drawing's), written after the lines and before the texts of what is not in a block (the names, the
+   notes, the frame), so it is behind its text and over the drawing. None: the order as before. */
+const HL_ACI = [[1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 255, 0], [4, 0, 255, 255], [5, 0, 0, 255], [6, 255, 0, 255], [8, 128, 128, 128], [9, 192, 192, 192], [51, 255, 255, 127], [61, 191, 255, 127], [131, 127, 223, 255], [221, 255, 127, 223], [31, 255, 191, 127], [254, 212, 212, 212], [255, 255, 255, 255]];
+function hlAci(hex) { const v = parseInt(String(hex).slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255; if (Math.max(r, g, b) < 60) return 7; let best = 7, bd = Infinity; for (const [c, R, G, B] of HL_ACI) { const d = (r - R) ** 2 + (g - G) ** 2 + (b - B) ** 2; if (d < bd) { bd = d; best = c; } } return best; }
+const hlOrd = L => (L.some(p => p.hl) ? L.filter(p => p.k !== 'tx' && !p.hl).concat(L.filter(p => p.hl), L.filter(p => p.k === 'tx')) : L);
 /* ---------- DXF (R12, ASCII) ---------- */
 function dxfStr(s) { let o = ''; for (const ch of String(s)) { const c = ch.codePointAt(0); o += ch === '°' ? '%%d' : c >= 32 && c < 127 ? ch : c > 127 && c < 65536 ? '\\U+' + c.toString(16).toUpperCase().padStart(4, '0') : ' '; } return o; }
 function toDXF(prims) {
@@ -565,7 +601,7 @@ function toDXF(prims) {
     }
     else if (p.k === 'ci') w(0, 'CIRCLE', 8, L, 10, X(p.c[0]), 20, Y(p.c[1]), 30, '0.0', 40, n(p.r));
     else if (p.k === 'ar') w(0, 'ARC', 8, L, 10, X(p.c[0]), 20, Y(p.c[1]), 30, '0.0', 40, n(p.r), 50, n((p.a0 % 360 + 360) % 360), 51, n((p.a1 % 360 + 360) % 360));
-    else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; w(0, 'SOLID', 8, L, 10, X(a[0]), 20, Y(a[1]), 30, '0.0', 11, X(b[0]), 21, Y(b[1]), 31, '0.0', 12, X(c[0]), 22, Y(c[1]), 32, '0.0', 13, X(c[0]), 23, Y(c[1]), 33, '0.0'); } }
+    else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; w(0, 'SOLID', 8, L, ...(p.hl ? [62, hlAci(p.hl)] : []), 10, X(a[0]), 20, Y(a[1]), 30, '0.0', 11, X(b[0]), 21, Y(b[1]), 31, '0.0', 12, X(c[0]), 22, Y(c[1]), 32, '0.0', 13, X(c[0]), 23, Y(c[1]), 33, '0.0'); } }
     else if (p.k === 'tx') {
       const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0;
       if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
@@ -586,7 +622,7 @@ function toDXF(prims) {
   w(0, 'ENDSEC');
   w(0, 'SECTION', 2, 'ENTITIES');
   for (const b of blocks) w(0, 'INSERT', 8, '0', 2, b.nm, 10, n(b.x), 20, n(b.y), 30, '0.0');
-  for (const p of loose) ent(p, 0, 0);
+  for (const p of hlOrd(loose)) ent(p, 0, 0);
   w(0, 'ENDSEC', 0, 'EOF');
   return o.join('\r\n') + '\r\n';
 }
@@ -638,7 +674,7 @@ function toDXF2K(prims, lay, imgs) {
     }
     else if (p.k === 'ci') { head('CIRCLE'); g(100, 'AcDbCircle', 10, X(p.c[0]), 20, Y(p.c[1]), 30, '0.0', 40, n(p.r)); }
     else if (p.k === 'ar') { head('ARC'); g(100, 'AcDbCircle', 10, X(p.c[0]), 20, Y(p.c[1]), 30, '0.0', 40, n(p.r), 100, 'AcDbArc', 50, n((p.a0 % 360 + 360) % 360), 51, n((p.a1 % 360 + 360) % 360)); }
-    else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; head('SOLID'); g(100, 'AcDbTrace', 10, X(a[0]), 20, Y(a[1]), 30, '0.0', 11, X(b[0]), 21, Y(b[1]), 31, '0.0', 12, X(c[0]), 22, Y(c[1]), 32, '0.0', 13, X(c[0]), 23, Y(c[1]), 33, '0.0'); } }
+    else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; head('SOLID'); if (p.hl) g(62, hlAci(p.hl), 420, parseInt(p.hl.slice(1), 16)); g(100, 'AcDbTrace', 10, X(a[0]), 20, Y(a[1]), 30, '0.0', 11, X(b[0]), 21, Y(b[1]), 31, '0.0', 12, X(c[0]), 22, Y(c[1]), 32, '0.0', 13, X(c[0]), 23, Y(c[1]), 33, '0.0'); } }
     else if (p.k === 'tx') {
       const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0;
       if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
@@ -660,7 +696,7 @@ function toDXF2K(prims, lay, imgs) {
   for (const b of blocks) { B(0, 'BLOCK', 5, b.bb, 330, b.br, 100, 'AcDbEntity', 8, '0', 100, 'AcDbBlockBegin', 2, b.nm, 70, 0, 10, '0.0', 20, '0.0', 30, '0.0', 3, b.nm, 1, ''); for (const p of b.L) ent(B, p, b.x, b.y, b.br); B(0, 'ENDBLK', 5, b.be, 330, b.br, 100, 'AcDbEntity', 8, '0', 100, 'AcDbBlockEnd'); }
   const E = buf();
   for (const b of blocks) E(0, 'INSERT', 5, H(), 330, '17', 100, 'AcDbEntity', 8, '0', 100, 'AcDbBlockReference', 2, b.nm, 10, n(b.x), 20, n(b.y), 30, '0.0');
-  for (const p of loose) ent(E, p, 0, 0, '17');
+  for (const p of hlOrd(loose)) ent(E, p, 0, 0, '17');
   for (const q of pics) { const im = q.im;      /* the pictures last: each lies over its frame and the file name written in it */
     E(0, 'IMAGE', 5, q.hd, 330, '17', 100, 'AcDbEntity', 8, LAYERS.ph[0], 100, 'AcDbRasterImage', 90, 0, 10, n(im.x), 20, n(im.y), 30, '0.0', 11, (im.w / q.d.px).toPrecision(10), 21, '0.0', 31, '0.0', 12, '0.0', 22, (im.h / q.d.py).toPrecision(10), 32, '0.0');
     E(13, q.d.px, 23, q.d.py, 340, q.d.h, 70, 3, 280, 0, 281, 50, 282, 50, 283, 0, 360, q.re, 71, 1, 91, 2, 14, '-0.5', 24, '-0.5', 14, n(q.d.px - 0.5), 24, n(q.d.py - 0.5)); }
@@ -1033,7 +1069,7 @@ const CefTpl = (() => {
       }
       else if (p.k === 'ci') head('CIRCLE').push([100, 'AcDbCircle'], [10, X(p.c[0])], [20, Y(p.c[1])], [30, '0.0'], [40, n(p.r)]);
       else if (p.k === 'ar') head('ARC').push([100, 'AcDbCircle'], [10, X(p.c[0])], [20, Y(p.c[1])], [30, '0.0'], [40, n(p.r)], [100, 'AcDbArc'], [50, n((p.a0 % 360 + 360) % 360)], [51, n((p.a1 % 360 + 360) % 360)]);
-      else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; head('SOLID').push([100, 'AcDbTrace'], [10, X(a[0])], [20, Y(a[1])], [30, '0.0'], [11, X(b[0])], [21, Y(b[1])], [31, '0.0'], [12, X(c[0])], [22, Y(c[1])], [32, '0.0'], [13, X(c[0])], [23, Y(c[1])], [33, '0.0']); } }
+      else if (p.k === 'fl') { for (let i = 1; i + 1 < p.pts.length; i++) { const a = p.pts[0], b = p.pts[i], c = p.pts[i + 1]; head('SOLID').push(...(p.hl ? [[62, I(hlAci(p.hl))], [420, I(parseInt(p.hl.slice(1), 16))]] : []), [100, 'AcDbTrace'], [10, X(a[0])], [20, Y(a[1])], [30, '0.0'], [11, X(b[0])], [21, Y(b[1])], [31, '0.0'], [12, X(c[0])], [22, Y(c[1])], [32, '0.0'], [13, X(c[0])], [23, Y(c[1])], [33, '0.0']); } }
       else if (p.k === 'sym') {      /* (beta 7.15, CEF template kit) the template's symbol, at the drawing's size (its block is drawn in printed mm for names 2.4 mm high) */
         const bn = sd.sym && sd.sym[p.name]; if (!bn) return; const sc = n(p.h / 2.4);
         head('INSERT').push([100, 'AcDbBlockReference'], [2, bn], [10, X(p.p[0])], [20, Y(p.p[1])], [30, '0.0'], [41, sc], [42, sc], [43, sc], [50, n((p.a % 360 + 360) % 360)]);
@@ -1090,7 +1126,7 @@ const CefTpl = (() => {
       BLK.push([[0, 'ENDBLK'], [5, H()], [330, br], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockEnd']]);
       MOD.push([[0, 'INSERT'], [5, H()], [330, MS], [100, 'AcDbEntity'], [8, '0'], [100, 'AcDbBlockReference'], [2, nm], [10, n(x)], [20, n(y)], [30, '0.0']]);
     }
-    for (const p of loose) ent(MOD, p, 0, 0, MS);
+    for (const p of hlOrd(loose)) ent(MOD, p, 0, 0, MS);
     for (const r of BRS) toTable('BLOCK_RECORD', r); for (const r of BLK) BS.push(r);
     for (const im of imgs) MOD.push(picture(im.file, im.px, im.py, im.x, im.y, im.w, im.h, MS, lay('ph'), false));
     for (const r of MOD) ES.push(r);
@@ -1247,6 +1283,7 @@ async function toPDF(sheets, IMG, S) {
   for (const sh of sheets) {
     const pg = pdf.addPage([SH.W * K, SH.H * K]);
     for (const im of sh.images) { const src = IMG && IMG[im.id]; if (!src) continue; try { const emb = /^data:image\/png/.test(src) ? await pdf.embedPng(src) : await pdf.embedJpg(src); pg.drawImage(emb, { x: im.x * K, y: im.y * K, width: im.w * K, height: im.h * K }); } catch (e) { } }
+    const anyHl = sh.prims.some(p => p.hl), later = [];      /* (beta 7.41, item 113) with a highlight: every layer's lines, then the highlights, then the texts */
     for (const lay in LAYERS) {
       const Ly = LAYERS[lay], col = L.rgb(Ly[4][0], Ly[4][1], Ly[4][2]), ops = [L.pushGraphicsState(), L.setLineWidth(Ly[5] * K), L.setStrokingColor(col), L.setFillingColor(col), L.setLineCap(1), L.setLineJoin(1)];
       if (Ly[2]) ops.push(L.setDashPattern([2.4 * K, 1.3 * K], 0));
@@ -1254,7 +1291,7 @@ async function toPDF(sheets, IMG, S) {
       const arc = (c, r, a0, a1) => { const sw = a1 - a0, n = Math.max(6, Math.ceil(Math.abs(sw) / 7)), pts = []; for (let i = 0; i <= n; i++) { const a = (a0 + sw * i / n) * D2R; pts.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } return pts; };
       const texts = [];
       for (const p of sh.prims) {
-        if (p.lay !== lay) continue;
+        if (p.lay !== lay || p.hl) continue;      /* (beta 7.41, item 113) a highlight: drawn after the lines of every layer */
         if (p.k === 'pl') { path(p.pts, p.close); ops.push(L.stroke()); }
         else if (p.k === 'ci') { path(arc(p.c, p.r, 0, 360), true); ops.push(L.stroke()); }
         else if (p.k === 'ar') { let sw = ((p.a1 - p.a0) % 360 + 360) % 360; if (sw === 0) sw = 360; path(arc(p.c, p.r, p.a0, p.a0 + sw), false); ops.push(L.stroke()); }
@@ -1263,12 +1300,14 @@ async function toPDF(sheets, IMG, S) {
       }
       ops.push(L.popGraphicsState());
       for (let i = 0; i < ops.length; i += 4000) pg.pushOperators(...ops.slice(i, i + 4000));
-      for (const p of texts) {
+      const drawT = () => { for (const p of texts) {
         const s = p.s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), f = p.b ? fB : fR, size = p.h / CAP * K, wd = f.widthOfTextAtSize(s, size), sh2 = p.al === 'c' ? wd / 2 : p.al === 'r' ? wd : 0, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R);
         if (p.m) { pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(p.m[0], p.m[1], p.m[2], p.m[3], p.p[0] * K, p.p[1] * K)); pg.drawText(s, { x: -sh2, y: 0, size, font: f, color: col }); pg.pushOperators(L.popGraphicsState()); }
         else pg.drawText(s, { x: p.p[0] * K - sh2 * ca, y: p.p[1] * K - sh2 * sa, size, font: f, color: col, rotate: L.degrees(p.a) });
-      }
+      } }; if (anyHl) later.push(drawT); else drawT();
     }
+    if (anyHl) { for (const p of sh.prims) { if (!p.hl) continue; const v = parseInt(p.hl.slice(1), 16), ops = [L.pushGraphicsState(), L.setFillingColor(L.rgb((v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255)), L.moveTo(p.pts[0][0] * K, p.pts[0][1] * K)];
+      for (let i = 1; i < p.pts.length; i++) ops.push(L.lineTo(p.pts[i][0] * K, p.pts[i][1] * K)); ops.push(L.closePath(), L.fill(), L.popGraphicsState()); pg.pushOperators(...ops); } later.forEach(f => f()); }
   }
   return await pdf.save();
 }

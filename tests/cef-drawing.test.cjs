@@ -36,6 +36,9 @@
      checked), its scale true in the title and the title block; moved, the room always full of it; the site label inside the room at Fill, one and two steps past
      it and moved, at its size (A+ too); the name of an item that is wholly cut off left out, of one in view kept; the part details in the column, clear of the
      room; the DXF and the PDF at that scale; the plan as saved and opened again the same sheets.
+   - (beta 7.41, stage 34, item 113) a name highlighted (S.lab[key].hl): a fill the size of its label box, over the lines and under the texts, in the SVG, the
+     PDF and the DXF (true colour 420 and the nearest AutoCAD colour 62); none: the sheets as before. (item 114) a name moved on a sheet: the same offset the
+     isometric keeps (S.lab[key][view]); a sheet's own text (site.stx) moved, retyped, sized, highlighted or left out, in the DXF and the PDF.
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -461,4 +464,69 @@ test('(beta 7.40, CEF view size past Fill) closer than Fill: cut to its room, no
   /* saved and opened again (the plan as JSON): the same setting, the same sheets */
   const vz = { iso: { n: 120, x: 1, y: -1 }, top: { n: 75, x: -1, y: 1 } }, P0 = JSON.parse(JSON.stringify(SM)); P0.site.vz = vz; const P1 = JSON.parse(JSON.stringify(P0));
   assert.deepEqual(P1.site.vz, vz); assert.equal(views(P1).json, views(SM, vz).json, 'saved and opened again: the same sheets');
+});
+
+/* (beta 7.41, stage 34) on the engine's sample site (made up). ng: a drawing's block names without the number each drawing made gets (GSEQ) */
+const ng = (t) => String(t).replace(/("g":"[^"]*\|)\d+(?=")/g, '$1#');
+test('(beta 7.41, item 113) a name highlighted (S.lab[key].hl): its fill, the label box, just before its text, over the lines and under the texts in the SVG, the PDF and the DXF (its true colour and nearest AutoCAD colour, before the texts); nothing else changes; none: as before', async () => {
+  const SM = run('sampleSite()');
+  const K = run('(() => { const i = buildIso(SK, { th: 0.5 }).labs.map((b) => b.key), t = buildTop(SK, { th: 0.5, labels: true }).labs.map((b) => b.key); return i.filter((k) => k !== \'tid\' && t.includes(k)); })()', SM);
+  assert.ok(K.length >= 3, 'names on both views'); const key = K[0], H = JSON.parse(JSON.stringify(SM)); H.lab[key] = { hl: '#FFFF00' }; H.lab.tid = { hl: '#FFD1E8' };
+  for (const [n, code] of [['isometric', 'buildIso(SK, { th: 0.5 })'], ['top view', 'buildTop(SK, { th: 0.5, labels: true })']]) {
+    const A = run(`(() => { const r = ${code}; return { P: r.prims, L: r.labs }; })()`, SM), B = run(`(() => { const r = ${code}; return { P: r.prims, L: r.labs }; })()`, H);
+    const F = B.P.map((p, i) => [p, i]).filter(([p]) => p.hl);
+    assert.deepEqual(F.map(([p]) => p.hl).sort(), ['#FFD1E8', '#FFFF00'], `${n}: one fill for each name highlighted (the site label's too)`);
+    for (const [p, i] of F) { const k = p.hl === '#FFFF00' ? key : 'tid', b = B.L.find((q) => q.key === k); assert.equal(p.k, 'fl'); assert.deepEqual(p.pts, b.poly, `${n}: the fill is the label box of ${k}`); assert.equal(B.P[i + 1].k, 'tx', `${n}: just before its text`); }
+    assert.equal(ng(JSON.stringify(B.P.filter((p) => !p.hl))), ng(JSON.stringify(A.P)), `${n}: nothing else changes`);
+    const svg = run('svgPrims(SK)', B.P), at = svg.indexOf('class="hlf"');
+    assert.ok(at > svg.lastIndexOf('class="L-') && at > svg.lastIndexOf('class="F-') && at < svg.indexOf('<text'), `${n}: the SVG draws it over the lines, under the texts`);
+  }
+  /* the sheets, the DXF (both kinds) and the PDF */
+  E.ARG = H; const S1 = run('buildSheets(ARG, { details: false, photos: false })', SM), pg = (nm) => S1.find((q) => q.name === nm);
+  assert.deepEqual(pg('ISOMETRIC').prims.filter((p) => p.hl).map((p) => p.hl).sort(), ['#FFD1E8', '#FFFF00']); assert.deepEqual(pg('TOP VIEW').prims.filter((p) => p.hl).map((p) => p.hl).sort(), ['#FFD1E8', '#FFFF00']);
+  const dx = run('sheetsDXF(buildSheets(ARG, { details: false, photos: false }), { dims: {} })', SM).split('\r\n'), at = dx.findIndex((v, i) => v.trim() === '420' && dx[i + 1].trim() === String(0xFFFF00));
+  assert.ok(at > 0 && dx[at - 2].trim() === '62' && dx[at - 1].trim() === '2', 'DXF: the SOLID in its true colour (420) and AutoCAD\'s yellow (62 2)');
+  const ent = dx.indexOf('ENTITIES'), solid = dx.lastIndexOf('SOLID', at), firstTx = dx.indexOf('TEXT', ent);
+  assert.ok(solid > ent && dx.slice(solid, at).every((v) => v !== 'TEXT'), 'a SOLID'); assert.ok(dx.indexOf('TEXT', at) > at && firstTx > 0, 'texts after it');
+  const r12 = run('sheetsDXF(buildSheets(ARG, { details: false, photos: false }), { old: true })', SM); assert.match(r12, /\r\n {2}0\r\nSOLID\r\n {2}8\r\n[^\r]+\r\n 62\r\n2\r\n/, 'the older DXF: the SOLID in yellow (62 2)');
+  const a = audit(dx.join('\r\n')); if (a != null) assert.match(a, /^0 0 \d+/, `ezdxf: ${a}`);
+  const pb = Buffer.from(await vm.runInContext('toPDF(buildSheets(ARG, { details: false, photos: false }), {}, ARG)', E)), pl = pb.toString('latin1'), pdf = [];      /* (its page contents, inflated) */
+  for (const m of pl.matchAll(/stream\r?\n/g)) { const i = m.index + m[0].length, j = pl.indexOf('endstream', i); try { pdf.push(require('node:zlib').inflateSync(pb.subarray(i, j)).toString('latin1')); } catch (e) { pdf.push(pl.slice(i, j)); } }
+  const page = pdf.find((t) => /\b1 1 0 rg\b/.test(t)) || '';
+  assert.ok(page, 'the PDF fills yellow'); assert.ok(/1 0\.8196\d* 0\.9098\d* rg/.test(page), 'and pink');
+  assert.ok(page.lastIndexOf(' S\n') < page.indexOf('1 1 0 rg') && page.indexOf('1 1 0 rg') < page.indexOf('BT'), 'the PDF: after the lines, before the texts');
+  /* none, or not a colour: nothing drawn; saved and opened again: the same */
+  const N = JSON.parse(JSON.stringify(SM)); N.lab[key] = { hl: 'yellow' }; E.ARG = N; assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', SM)), ng(run('JSON.stringify(buildSheets(SK, { details: false, photos: false }))', SM)), 'not a colour: as before');
+  E.ARG = JSON.parse(JSON.stringify(H)); assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', SM)), ng(JSON.stringify(S1)), 'saved and opened again');
+});
+test('(beta 7.41, item 114) the sheets: a name of the isometric or the top view moved there is kept as the views\' own offset from its item (the sheet\'s mm over its scale); any other text kept by its sheet: moved, retyped, sized, highlighted, left out; the DXF and the PDF follow; none: as before', async () => {
+  const SM = run('sampleSite()'), LS = (sk) => run('buildSheets(SK, { details: false, photos: false }).filter((s) => s.labs).map((s) => ({ name: s.name, labs: s.labs }))', sk);
+  const L0 = LS(SM); assert.deepEqual(L0.map((q) => q.name), ['ISOMETRIC', 'TOP VIEW']);
+  /* a name moved by d mm on each view's sheet: its offset from its item (the view's units) is off + d / s; the editor's views keep the same offset */
+  const M = JSON.parse(JSON.stringify(SM)), want = {};
+  for (const q of L0) { const b = q.labs.find((x) => x.key !== 'tid' && !(q.name === 'TOP VIEW' && want[x.key])), d = q.name === 'ISOMETRIC' ? [6, -4] : [-5, 3]; M.lab[b.key] = Object.assign(M.lab[b.key] || {}, { [b.v]: [b.off[0] + d[0] / b.s, b.off[1] + d[1] / b.s] }); want[b.key] = { q: q.name, v: b.v, d, c: b.c, ap: b.ap }; }
+  const L1 = LS(M);
+  for (const [k, w] of Object.entries(want)) {
+    const b = L1.find((q) => q.name === w.q).labs.find((x) => x.key === k), mv = [(b.c[0] - b.ap[0]) - (w.c[0] - w.ap[0]), (b.c[1] - b.ap[1]) - (w.c[1] - w.ap[1])];
+    assert.ok(Math.abs(mv[0] - w.d[0]) < 1e-6 && Math.abs(mv[1] - w.d[1]) < 1e-6, `${w.q}: ${k} moved ${mv} mm from its item, as asked ${w.d}`);
+    const ed = run(`(() => { const r = ${w.v === 'p' ? 'buildTop(SK, { th: 0.3, labels: true })' : 'buildIso(SK, { th: 0.3 })'}, b = r.labs.find((x) => x.key === ${JSON.stringify(k)}); return [b.c[0] - b.ap[0], b.c[1] - b.ap[1]]; })()`, M);
+    assert.ok(Math.abs(ed[0] - M.lab[k][w.v][0]) < 1e-9 && Math.abs(ed[1] - M.lab[k][w.v][1]) < 1e-9, `${w.q}: the editor's view keeps ${k} at the same offset`);
+  }
+  /* any other text: by its sheet, its text and which one of that text it is */
+  const T = run('buildSheets(SK, { details: false, photos: false }).map((s) => ({ name: s.name, t: s.prims.filter((p) => p.k === \'tx\' && p.tid).map((p) => [p.tid, p.s, p.p, p.h]) }))', SM);
+  for (const s of T) assert.equal(new Set(s.t.map((q) => q[0])).size, s.t.length, `${s.name}: each text its own id`);
+  const iso = T.find((s) => s.name === 'ISOMETRIC').t, ttl = iso.find((q) => q[0] === 'ISOMETRIC|ISOMETRIC DETAIL|1'), tb = iso.find((q) => q[0] === 'ISOMETRIC|ISOMETRIC DETAIL|2'), lg = T.find((s) => s.name === 'LEGEND').t.find((q) => /^1\. ALL DIMENSIONS/.test(q[1]));
+  assert.ok(ttl && tb && lg, 'the view\'s title, the title block\'s, a note of the legend');
+  const X = JSON.parse(JSON.stringify(SM)); X.site.stx = { [ttl[0]]: { d: [5, 2], t: 'sample iso title', k: 1.2, hl: '#CDE8FF' }, [tb[0]]: { off: 1 }, [lg[0]]: { d: [0, -3] }, 'ISOMETRIC|NOT ON THE SHEET|1': { t: 'X' }, bad: 3 };
+  E.ARG = X; const S2 = run('buildSheets(ARG, { details: false, photos: false })', SM), P = S2.find((q) => q.name === 'ISOMETRIC').prims, i = P.findIndex((p) => p.k === 'tx' && p.s === 'SAMPLE ISO TITLE');
+  assert.ok(i > 0, 'retyped (as the sheets write: capitals)'); assert.deepEqual(P[i].p, [ttl[2][0] + 5, ttl[2][1] + 2], 'moved 5 mm right and 2 mm up'); assert.ok(Math.abs(P[i].h - ttl[3] * 1.2) < 1e-9, '120 %');
+  assert.equal(P[i - 1].hl, '#CDE8FF', 'its highlight just before it'); assert.equal(P.filter((p) => p.k === 'tx' && p.s === 'ISOMETRIC DETAIL').length, 0, 'the title block\'s one left out');
+  assert.deepEqual(S2.find((q) => q.name === 'LEGEND').prims.find((p) => p.k === 'tx' && p.s === lg[1]).p, [lg[2][0], lg[2][1] - 3], 'a note of the legend moved down 3 mm');
+  const dxf = run('sheetsDXF(buildSheets(ARG, { details: false, photos: false }), { dims: {} })', SM); assert.ok(dxf.includes('\nSAMPLE ISO TITLE\r\n'), 'the DXF writes it');
+  const a = audit(dxf); if (a != null) assert.match(a, /^0 0 \d+/, `ezdxf: ${a}`);
+  if (!spawnSync('pdftotext', ['-v']).error) { const pdf = await vm.runInContext('toPDF(buildSheets(ARG, { details: false, photos: false }), {}, ARG)', E), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-stx-')), f = path.join(dir, 's.pdf'); fs.writeFileSync(f, Buffer.from(pdf));
+    assert.match(String(spawnSync('pdftotext', ['-f', '4', '-l', '4', f, '-']).stdout), /SAMPLE ISO TITLE/, 'the PDF writes it'); fs.rmSync(dir, { recursive: true, force: true }); }
+  /* none: the sheets as before; saved and opened again: the same */
+  E.ARG = JSON.parse(JSON.stringify(SM)); assert.equal(ng(run('JSON.stringify(buildSheets(ARG, {}))', SM)), ng(run('JSON.stringify(buildSheets(SK, {}))', SM)), 'none: as before');
+  E.ARG = JSON.parse(JSON.stringify(X)); assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', SM)), ng(JSON.stringify(S2)), 'saved and opened again');
 });

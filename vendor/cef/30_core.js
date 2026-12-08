@@ -601,6 +601,13 @@ const labRec = (S, key) => (S.lab && S.lab[key]) || null;
 const LABK = [0.7, 0.85, 1, 1.2, 1.4, 1.7, 2];
 function labK(S, key) { const r = labRec(S, key), k = r ? +r.k : NaN; return k > 0 ? clamp(k, 0.5, 3) : 1; }
 const labKs = S => !!S.lab && Object.keys(S.lab).some(k => S.lab[k] && +S.lab[k].k > 0 && +S.lab[k].k !== 1);
+/* (beta 7.41, stage 34, item 113, CEF text highlight) the owner: "text highlight is not found on the CEF, please put it here and on the splicng as well". A name
+   of the plan (S.lab[key].hl '#RRGGBB', as the Drawing's highlight of beta 7.30) gets a fill of that colour behind its text: its label box (the text and about a
+   quarter of its letter height all round, 0.6 mm at the sheets' 2.4 mm names, the splicing drawings' margin), over the lines of the drawing, under the texts. The
+   text keeps its colour. None: nothing drawn, as before. */
+const HL_HEX = /^#[0-9a-f]{6}$/i;
+function labHl(S, key) { const r = labRec(S, key), v = r && r.hl; return typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : null; }
+const labHls = S => !!S.lab && Object.keys(S.lab).some(k => labHl(S, k));
 function labText(S, key, def) { const r = labRec(S, key); return r && r.t ? String(r.t).toUpperCase() : def; }
 /* where the user dragged a label to, measured from its item. v: 'p' on the plan, 'i0' to 'i3' in the isometric, one for each way it can be turned */
 function labOff(S, key, v) { const r = labRec(S, key); return r && Array.isArray(r[v]) && isFinite(r[v][0]) && isFinite(r[v][1]) ? r[v] : null; }
@@ -1578,9 +1585,11 @@ Labeler.prototype.inkHit = function (box, b) {
 };
 
 /* every label that is placed is kept, with its key, its outline, its middle and the point of its item it is measured from: this is what makes a label something the user can pick and drag */
-Labeler.prototype.keep = function (key, box, c, ap, x) { this.block(box); this.labs.push(box); this.grow(box); if (key) this.out.push(Object.assign({ key, poly: box, c: c.slice(), ap: (ap || c).slice() }, x || {})); };
+Labeler.prototype.keep = function (key, box, c, ap, x) { this.block(box); this.labs.push(box); this.grow(box); if (key) this.out.push(Object.assign({ key, poly: box, c: c.slice(), ap: (ap || c).slice() }, x || {}));
+  const w0 = this.w0, hl = key && w0 != null && this.hf ? this.hf(key) : null; this.w0 = null;      /* (beta 7.41, item 113) its highlight: just before its first text (w0: where its text began) */
+  if (hl) { const P = this.G.p; for (let i = w0; i < P.length; i++) if (P[i].k === 'tx') { P.splice(i, 0, { k: 'fl', pts: box.map(q => q.slice()), lay: P[i].lay, hl }); break; } } };
 const txSize = (lines, h, bold) => { const pitch = h * 1.45; return { pitch, w: Math.max.apply(null, lines.map(s => textW(s, h) * (bold ? 1.06 : 1))) + h * 0.5, hg: (lines.length - 1) * pitch + h * 1.4 }; };
-Labeler.prototype.write = function (lines, h, lay, c, a, bold) { const z = txSize(lines, h, bold), sn = Math.sin(a * D2R), cs = Math.cos(a * D2R); lines.forEach((s, k) => { const off = z.hg / 2 - 0.2 * h - k * z.pitch - h; this.G.tx([c[0] - sn * off, c[1] + cs * off], s, h, lay, 'c', a, bold); }); };
+Labeler.prototype.write = function (lines, h, lay, c, a, bold) { this.w0 = this.G.p.length; const z = txSize(lines, h, bold), sn = Math.sin(a * D2R), cs = Math.cos(a * D2R); lines.forEach((s, k) => { const off = z.hg / 2 - 0.2 * h - k * z.pitch - h; this.G.tx([c[0] - sn * off, c[1] + cs * off], s, h, lay, 'c', a, bold); }); };
 /* lines of text as one block. cands(w, h) gives block centres and angles to try, best first. */
 Labeler.prototype.place = function (lines, h, lay, cands, bold, key, ap, own) {
   h *= this.k(key); const z = txSize(lines, h, bold);
@@ -1640,7 +1649,7 @@ Labeler.prototype.seek = function (p, lines, h, o) {
   return best;
 };
 Labeler.prototype.commit = function (b, h, lay, key) {
-  const G = this.G, p = b.p, pitch = h * 1.45, dx = b.e[0] - p[0], dy = b.e[1] - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, s = 1.15 * h;
+  this.w0 = this.G.p.length; const G = this.G, p = b.p, pitch = h * 1.45, dx = b.e[0] - p[0], dy = b.e[1] - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, s = 1.15 * h;
   G.pl(b.up ? [p, b.e] : [p, b.e, b.e2], lay);
   G.fl([p, [p[0] + ux * s - uy * s * 0.22, p[1] + uy * s + ux * s * 0.22], [p[0] + ux * s + uy * s * 0.22, p[1] + uy * s - ux * s * 0.22]], lay);
   b.lines.forEach((t, k) => G.tx([b.up ? b.c[0] : b.c[0] - b.sg * (b.w / 2 - 0.2 * h), b.c[1] + b.hg / 2 - 0.2 * h - k * pitch - h], t, h, lay, b.up ? 'c' : b.sg > 0 ? 'l' : 'r'));
@@ -1859,7 +1868,7 @@ function buildTop(S, o) {
     for (const q of I.els || []) if (q.t !== 'port' && q.t !== 'ac' && q.t !== 'rack' && q.t !== 'odf' && !rackHost(I, q)) G.pl(elPoly(q).map(F), 'gh', 1);      /* the porthole and the aircon units are drawn on the cabin itself */
     for (const r of I.runs || []) if (r.pts && r.pts.length > 1 && r.kind !== 'part' && r.kind !== 'ladder') { const hw = Math.max(0.05, num(r.w, (RUNS[r.kind] || RUNS.ladder).w)) / 2; if (r.kind === 'ladder') { const ST = ladPath(r); for (const sg of [-1, 1]) G.pl(ST.map(q => F([q.p[0] + q.n[0] * q.k * hw * sg, q.p[1] + q.n[1] * q.k * hw * sg])), 'gh'); } else for (const sg of [-1, 1]) G.pl(offsetPath(r.pts, hw * sg).map(F), 'gh'); }
   }
-  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key);      /* (fix 47) */
+  const lab = !!o.labels, LB = new Labeler(G), jobs = [], h = th * 0.9, gap = 0.3 * th, tl = s => s === 'P' ? 'tp' : 'tx'; if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) (beta 7.41, item 113: its highlight) */
   const R = [[0, 0], [L, 0], [L, W], [0, W]], ring = (c, r, n) => { const q = []; for (let i = 0; i < n; i++) q.push([c[0] + r * Math.cos(i * 2 * Math.PI / n), c[1] + r * Math.sin(i * 2 * Math.PI / n)]); return q; };
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angOf = (a, b) => readable(Math.atan2(b[1] - a[1], b[0] - a[0]) / D2R);
   let swing = { S: 0, N: 0, E: 0, W: 0 };
