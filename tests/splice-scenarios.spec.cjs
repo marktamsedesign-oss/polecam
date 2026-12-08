@@ -166,7 +166,7 @@ function traces() {
     const p = window.UIenc.pathOf(k, 'det'); if (!p) return; const set = new Set(p.parts);
     const lines = O.prims.filter((q) => set.has(q.part) && q.k === 'pl' && q.pts && q.pts.length > 1 && /^(FIBER|PATCH)/.test(q.lay)), dots = O.prims.filter((q) => set.has(q.part) && q.k === 'ci');
     /* (a bypass: its patch cord and the fibers end on the two sides of a port's square, in line) */
-    const sq = (a, b) => Math.abs(a[1] - b[1]) < 0.3 && Math.abs(a[0] - b[0]) < 2.2;
+    const sq = (a, b) => Math.abs(a[1] - b[1]) < 0.3 && Math.abs(a[0] - b[0]) < Math.max(2.2, 0.65 * ((O.place && O.place.s) || 1)); /* (the square 0.6 of the drawing's units wide) */
     const par = lines.map((_, i) => i), f = (i) => (par[i] === i ? i : (par[i] = f(par[i]))), u = (a, b) => { par[f(a)] = f(b); }, ends = (q) => [q.pts[0], q.pts[q.pts.length - 1]];
     for (let i = 0; i < lines.length; i++) for (let j = 0; j < lines.length; j++) { if (i === j) continue;
       if (ends(lines[i]).some((e) => dPoly(e, lines[j].pts) < 0.4 || ends(lines[j]).some((x) => sq(e, x)))) u(i, j);
@@ -448,6 +448,50 @@ test('F1 (item 86, S5): a closure with four cables and express fibers moved by h
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/* (stage 31, S5, the owner: "as i add more elements on the single line diagram, the more the detailed splicing details destroys itself") the
+   work done on the single line only, the detailed drawing opened once at the end; and the same steps with the detailed drawing looked at
+   after each (from the first answers on: one seen before them is kept as it was seen, F9): its boxes the same either way */
+const onCable = (kind, fid) => async (fr) => { const id = await S(fr, ([k, f]) => { const pk = window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === f)[0].key; window.UIenc.placeStart(k); const x = window.UIenc.placeTap('cab:' + pk, null, { quiet: true }); window.UI.closeOverlay(); return x; }, [kind, fid]); assert.ok(id, kind + ' placed on ' + fid); };
+const answerBy = (start, to, n) => async (fr) => { const ids = await S(fr, (L) => L.map((src) => { const re = new RegExp(src, 'i'), p = window.AskPage.state.ctx.B.points.find((q) => re.test(window.UIcore.ptName(q.id) || '')); return p ? p.id : null; }), [start].concat(to).map((r) => r.source)); await answer(fr, ids[0], ids.slice(1), n); };
+const editSld = async (fr) => S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); });
+const moveOn = (re, mx, my, v) => async (fr) => { const id = await idOf(fr, re); await moveMM(fr, v || 'sld', 'sym:' + id, mx, my); if (v) await S(fr, () => window.UI.setView('sld')); };
+/* (a mouse drag on a drawing, as a user does it: smart guides snap it) */
+const dragOn = (re, d, v) => async (fr, page) => {
+  const id = await idOf(fr, re); await S(fr, (w) => { window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 200);
+  const m = await midOf(fr, 'sym:' + id), a = await scr(page, fr, m), b = await scr(page, fr, [m[0] + d[0], m[1] + d[1]]);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 6, a.y + 6, { steps: 3 }); await page.mouse.move(b.x, b.y, { steps: 10 }); await page.mouse.up(); await wait(page, 300);
+  if (v !== 'sld') await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); });
+};
+const viaBypass = async (fr, page) => {
+  const byp = await S(fr, () => { window.UIenc.placeStart('byp'); const id = window.UIenc.placeTap(null, [150, 60], { quiet: true }); window.UI.closeOverlay(); return id; }); assert.ok(byp, 'the bypass placed');
+  for (const [a, b] of [['d7site01', byp], [byp, 'd7pp20']]) { await S(fr, ([x, y]) => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:' + x); window.UIenc.placeTap('sym:' + y); window.UIenc.placeTap('sym:' + y); window.UI.closeOverlay(); }, [a, b]); await wait(page, 200); }
+};
+async function sldOnly(P, steps, look) {
+  const { ctx, page, fr, errors } = await openPage(P);
+  const both = async () => { if (!look) return; for (const v of ['det', 'sld']) { await S(fr, (w) => { window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 150); } };
+  for (const st of steps) { await st(fr, page); await wait(page, 250); await both(); }
+  const unseen = await S(fr, () => !(window.AskPage.state.seen || {}).det);
+  await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 250);
+  return { ctx, fr, errors, unseen };
+}
+for (const [name, P, steps, det] of [
+  ['S5: DN-830A moved, then a closure added on each of three branches', () => S5(), [answerBy(/DN-830A/, [/WEST/, /EAST/], 2), editSld, moveOn(/DN-830A/, 0, -20), onCable('clo', 'zf2'), onCable('clo', 'zf3'), onCable('clo', 'zf5')]],
+  ['S5 as the tester found it: four legs, CL-8302 dragged on the detailed drawing, then DN-830A dragged and a closure added beside DN-830B', () => S5(), [answerBy(/DN-830A/, [/DN-830B/, /WEST/, /EAST/, /DN-830D/], 2), editSld, dragOn(/CL-8302/, [0, 30], 'det'), dragOn(/DN-830A/, [30, 0], 'sld'), onCable('clo', 'zf2')], true],
+  ['S2b: a closure on the onward 24C, a dummy NAP on the first', () => S2B(), [answerBy(/DN-8120/, [/WEST/, /EAST/], 2), editSld, onCable('clo', 'zf2'), onCable('dnap', 'zf1')]],
+  ['the owner\'s photo1 steps (made up): a bypass and two cables through it', undefined, [async (fr) => answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3), editSld, viaBypass]]]) {
+  test(`item 86, ${name},${det ? ' then' : ''} on the single line only, the detailed drawing opened once at the end: nothing loose, through a box or on another there; the same as when it is looked at after each step`, async () => {
+    const a = await sldOnly(P && P(), steps, false);
+    if (!det) assert.ok(a.unseen, 'the detailed drawing not opened before the end');
+    const r = await clean(a.fr, name + ', the detailed drawing opened at the end');
+    assert.deepEqual(a.errors, []); await a.ctx.close();
+    const b = await sldOnly(P && P(), steps, true);
+    const r2 = await clean(b.fr, name + ', the detailed drawing looked at after each step');
+    const off = r.det.syms.filter((id) => !r2.det.at[id] || Math.hypot(r2.det.at[id][0] - r.det.at[id][0], r2.det.at[id][1] - r.det.at[id][1]) > 0.5);
+    assert.deepEqual(off, [], 'the detailed drawing the same whether or not it was opened between the steps');
+    assert.deepEqual(b.errors, []); await b.ctx.close();
+  });
+}
 
 test('F6 (item 88): two exchanges joined by a new cable through a closure: the first question has choices, one tap answers it and the blue button goes on', async () => {
   const { ctx, page, fr, errors } = await openPage(S1());

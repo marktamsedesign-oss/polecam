@@ -197,6 +197,8 @@ A tester worked through nine made-up scenarios (straight lines, dummy NAPs, bypa
   - The words keep their places ([E48]).
   - Words over words, more than one pass ([E42], S3 with three bypasses close together): a label with no free place near it has what it meets moved instead (a point's words before a cable's). Else it goes further: a point's words anywhere inside the drawing as it is, under a leader; a cable's words (its name, its length, its fibers') stay beside their own cable, read across a stretch where they found no place along it. At the last a label takes a place where it meets no words and no symbol. A label moves once; one moved by hand never moves, nor does a symbol.
   - "Moved by hand" counts only the user's moves. The first answers do not re-lay a drawing already seen.
+  - Once the first questions are answered (where the work starts, where its fibers go, how many), both drawings are kept: the detailed drawing goes through every change made on the single line, in order, whether or not it is opened between them (the owner: "as i add more elements on the single line diagram, the more the detailed splicing details destroys itself"). Opened at the end, it is the same as when it is looked at after each step. A drawing not seen before the first answers is laid out by them, as the plan puts it.
+  - A point new on the detailed drawing is placed beside its neighbours on no other box. The drawing is then built with it there, and if any of its lines runs through a box (or another's line through it), the next free places are tried, nearest first (at most 8), and the one where fewest do is kept (S5: a closure added on a branch beside a dummy NAP, its 24C through that box).
   - Changes made to the As-Plan arrive when the page opens. An element added only here gets a grey dashed outline and one line in the list: "Not on the As-Plan: n added here". It is drawn and printed like the others.
   - Work drawn before any question is answered is kept on Done (F12).
 - **Quiet (87):**
@@ -230,7 +232,6 @@ A tester worked through nine made-up scenarios (straight lines, dummy NAPs, bypa
 Not changed, and why:
 - **A bypass with three cables:** it patches only its first two (ODF1's and ODF2's), as its page does. A way through its third cable is not a connection until the user patches it.
 - **A dummy NAP's pass-through:** the main's fibers that pass a dummy NAP (spliced or uncut) are drawn across its box, by design (S2: the harness counts them as lines through a box).
-- **A closure added without the detailed drawing opened since:** it is placed beside its neighbour on the detailed drawing when that is next opened; when there is no room for its cables there, they can still cross the neighbour's box (seen once, S5 driven without opening the detailed drawing between steps; the harness opens both drawings after each step and does not meet it).
 - **Words at a frame's edge:** words print whole on the sheet that holds their middle, so a label can reach 3-5 mm past the frames. A frame for that tail alone would be a blank page.
 - **The tester's harness:** it traces only FIBER lines, so a trace through a bypass's patch cord reads as two pieces there. The spec's own trace joins the two sides of a port's square.
 

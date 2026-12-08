@@ -12,8 +12,9 @@ The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios
 `page/panel.js`, `page/enclosures.js`, `page/bypass.js`, `page/edit.js`, `page/main.js`, `page/toolbar.js`, `page/splice.css`), the
 splicing host in `app.js` (work drawn before the first answer kept), the splice topic in `tutorial.js`.
 
-- **Run (all pass):** `splice-scenarios.spec` 17 (new: one test or more per finding fixed; S3 also checks no line through a bypass's
-  other panel and no words over words on the single line), `splice-edit.spec` 26 (the item 78 test now lets a box that grew into another
+- **Run (all pass):** `splice-scenarios.spec` 21 (new: one test or more per finding fixed; S3 also checks no line through a bypass's
+  other panel and no words over words on the single line; four tests do the work on the single line only and open the detailed drawing
+  once at the end: S5, S5 as the tester found it, S2b, the owner's photo1 steps made up), `splice-edit.spec` 26 (the item 78 test now lets a box that grew into another
   with its new cable be set clear of it, a short way), `splice-page.spec` 4, `splice-v2.spec` 4, the full quick suite (`*.test`, 222).
   The sample test project's run on a phone and a computer: no page errors, 1,045m on the single line, no label over another, 3 sheets.
 - **The tester's harness, re-run on the branch (nine scenarios, 78 steps):** no page errors, no fiber end loose, no box on another on the
@@ -23,9 +24,12 @@ splicing host in `app.js` (work drawn before the first answer kept), the splice 
   lines: the main's 2 spliced fibers and 2 uncut spare lanes at DN-1, by design), a label 3.5-4.7 mm past the frames (S3, S4, S6, S9),
   on the detailed drawing fibers into a bypass's ports across other cables' range words (S3, 10; it was 11). The harness's traces join
   only FIBER lines, so a connection through a bypass's patch cords reads as two pieces (S3, S4, S9).
-- **Seen outside the harness, not fixed:** S5 driven without opening the detailed drawing between steps: the closure added on a branch
-  is placed beside a dummy NAP with no room for its cables, which then cross that box (5 lines). The harness, which opens both drawings
-  after each step, does not meet it.
+- **Without the detailed drawing opened between the steps** (the owner: "as i add more elements on the single line diagram, the more
+  the detailed splicing details destroys itself"): once the first questions are answered both drawings are kept, so the detailed drawing
+  goes through the same changes either way; a point new on it is checked on the drawing built with it there and moved to the next free
+  place while its lines run through a box. S5 as the tester found it (5 lines of the new closure's 24C through DN-830B) is now clean.
+  The harness run that way (S2, S3, S5): nothing loose, nothing through a box (S2's pass-through only), no box on another. Left there:
+  S3's bypass 3 name "ODF2" under cable 8's "F1-12" on the detailed drawing (1), S5's DN-830A words 9.8 mm past a frame (printed whole).
 - **Still to run before main:** `plan-export.spec` and the other specs that open the Drawing, and the tester's harness again on the
   joined tree.
 
