@@ -35,7 +35,7 @@
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
-    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det';
+    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = ST.view !== 'det' || !!ST.viewOnly; /* (item 99) */
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
@@ -236,6 +236,26 @@
     if (id === 'panelBtn') { togglePanel(); return; }
     if (id === 'chgBtn') { T().openChanges(); return; }
     if (id === 'resetBtn') { startAgain(); return; }
+    if (id === 'arrBtn') { arrange(); return; }
+  }
+  /* ---------- (stage 33, item 99, the owner: "on the detailed splicing details, can you add a button the re arrange the elements inside the plan to
+     straighten up fibers, re align labels and elements to portray the details properly and not overlapping any other details") Arrange: the
+     detailed drawing laid out by the app again, every element, fiber line and word where the app puts them (straight fiber lines, in line,
+     nothing over anything) and its sheets laid over it again. Asked for, so what was placed by hand moves too; what things say, their colours,
+     highlights, what is hidden or in front, and your text boxes stay. One Undo puts it all back ---------- */
+  var POS = ['dx', 'dy', 's', 'rot', 'at', 'pl', 'kp'];
+  function arrange() {
+    if (ST.view !== 'det' || ST.viewOnly || !ST.model) return false;
+    var E0 = ST.E.det || {}, E1 = {}, n = 0;
+    Object.keys(E0).forEach(function (k) {
+      var e = E0[k];
+      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
+      if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
+      var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
+    });
+    if (!n) { toast('The detailed drawing is already as the app lays it out'); return false; }
+    var ok = C.change('arranged', function () { ST.E.det = E1; ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything (Undo puts it back)' });
+    if (ok) S().fit(); return ok;
   }
   function onKey(e) {
     var tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
@@ -344,7 +364,7 @@
   }
 
   window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
-    showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
+    arrange: arrange, showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
 
   /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
   /* a record shown on the app's map: the page closes (its work saved first), the map shows the record, centred and ringed */

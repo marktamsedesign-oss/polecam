@@ -38,6 +38,7 @@
    - Copy and the group (stage 32, items 95, 96, Q4, Q5): see the test's name.
    - Words in pieces and a connection's own line (stage 33, items 98, 102): see each test's name.
    - The panel's size (stage 33, item 100): see its test's name.
+   - Arrange (stage 33, item 99): see its test's name.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -1357,4 +1358,40 @@ test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (th
   assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again: as high: ' + JSON.stringify(h2));
   assert.deepEqual(P.errors, []);
   await P.ctx.close();
+});
+
+test('Arrange (stage 33, item 99): a button on the detailed drawing (not the single line, not in view only); straight fiber lines, everything in line, nothing over anything, as the app lays it out, what was moved by hand too; words, highlights and text boxes kept; one Undo puts it all back', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const shown = () => S(fr, () => !document.getElementById('arrBtn').hidden);
+  assert.equal(await shown(), false, 'not on the single line');
+  await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 300); assert.equal(await shown(), true, 'on the detailed drawing');
+  const stat = () => S(fr, () => { const O = window.UIcore.out('det'), P = O.prims; let slant = 0, bends = 0; P.forEach((q) => { if (q.k === 'pl' && /^FIBER/.test(q.lay) && q.pts) { bends += q.pts.length - 2; for (let i = 1; i < q.pts.length; i++) { const a = q.pts[i - 1], b = q.pts[i]; if (Math.abs(a[0] - b[0]) > 0.05 && Math.abs(a[1] - b[1]) > 0.05) slant++; } } });
+    const cl = window.Splice.clashes(P.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part);
+    const bx = {}; O.boxes.forEach((e, k) => { if (/^(sym|lbl):/.test(k)) bx[k] = e.box.map((v) => +v.toFixed(2)); }); return { slant, bends, cl, bx }; });
+  const F0 = await stat(); assert.deepEqual(F0.cl, [], 'as laid out: nothing over anything');
+  // moved by hand: two closures, a name, the dummy NAP; words typed, a highlight, a note kept
+  await S(fr, () => { const ST = window.AskPage.state, s = window.UIcore.out('det').place.s; window.UIcore.change('moved by hand', () => { ST.E.det = Object.assign({}, ST.E.det, { 'sym:d7tp20': { dx: 14 / s, dy: 22 / s }, 'sym:d7tn20': { dx: -9 / s, dy: -12 / s, hl: '#FFEE00' }, 'lbl:d7site01:n': { dx: 30 / s, dy: -12 / s }, 'sym:d7pp20': { dx: -8 / s, dy: -16 / s, rot: 15 }, 'note:demo1': { dx: 0.5, dy: 0.3 } }); }); }); await wait(page, 400);
+  const M = await stat(); assert.ok(M.bends > F0.bends, 'moved by hand: the fiber lines bent: ' + F0.bends + ' → ' + M.bends);
+  const Eof = () => S(fr, () => { const o = JSON.parse(JSON.stringify(window.AskPage.state.E.det)); delete o['@at']; return o; }); /* ('@at': where each is, noted when the work is saved) */
+  const E1 = await Eof(), u0 = await S(fr, () => window.AskPage.state.undo.length);
+  // Arrange
+  await fr.click('#arrBtn'); await wait(page, 500);
+  const A = await stat(); assert.equal(A.slant, F0.slant, 'no slanted fiber line'); assert.equal(A.bends, F0.bends, 'straight fiber lines'); assert.deepEqual(A.cl, [], 'nothing over anything');
+  const cen = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; /* (a highlight makes its box a little larger) */
+  for (const k of Object.keys(F0.bx)) assert.ok(A.bx[k] && near(cen(A.bx[k]), cen(F0.bx[k]), 0.1), k + ' where the app puts it: ' + F0.bx[k] + ' / ' + A.bx[k]);
+  const E2 = await S(fr, () => window.AskPage.state.E.det); assert.deepEqual(E2, { 'sym:d7tn20': { hl: '#FFEE00' }, 'note:demo1': { dx: 0.5, dy: 0.3 } }, 'its highlight and a text box\'s place kept');
+  assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 1, 'one step');
+  assert.equal(await S(fr, () => window.AskPage.state.undo[window.AskPage.state.undo.length - 1].what), 'arranged');
+  // again: already as the app lays it out, nothing changes
+  await fr.click('#arrBtn'); await wait(page, 300); assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 1, 'nothing to arrange');
+  // one Undo: everything back where it was put
+  await S(fr, () => window.UIcore.undo()); await wait(page, 400);
+  assert.deepEqual(await Eof(), E1, 'Undo: as it was'); assert.equal((await stat()).bends, M.bends);
+  // view only: no Arrange
+  await S(fr, () => { window.AskPage.state.viewOnly = true; window.UI.render(); }); assert.equal(await shown(), false, 'view only: not there');
+  assert.equal(await S(fr, () => window.UI.arrange()), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });

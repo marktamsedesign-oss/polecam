@@ -25,6 +25,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="ce-arrange" viewBox="0 0 20 20"><path d="M2.5 4.5h5v4h-5zM12.5 4.5h5v4h-5zM7.5 6.5h5M2.5 12.5h5v4h-5zM12.5 12.5h5v4h-5zM7.5 14.5h5"/></symbol>
 <symbol id="ce-auto" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4"/></symbol>
 <symbol id="ce-back" viewBox="0 0 20 20"><path d="M3 8h5v4h4v5H3z" fill="currentColor"/><path d="M8 3h9v9H8z"/></symbol>
 <symbol id="ce-bin" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.8 10h6.4L14 6M8.7 9v4.5M11.3 9v4.5"/></symbol>
@@ -85,6 +86,7 @@
         <button class="rb" type="button" id="redoBtn" title="Redo (Ctrl+Y)" disabled><svg class="i"><use href="#ce-redo"/></svg>Redo</button>
         <span class="rsep"></span>
         <div class="vseg v2" role="group" aria-label="Which drawing"><button type="button" data-view="sld" aria-pressed="true" title="The single line diagram"><svg class="i"><use href="#ce-splice"/></svg>Single line</button><button type="button" data-view="det" aria-pressed="false" title="The detailed splicing: every fiber, splice and port"><svg class="i"><use href="#ce-list"/></svg>Detailed</button></div>
+        <button class="rb" type="button" id="arrBtn" hidden title="Arrange: the app lays the detailed drawing out again: straight fiber lines, elements and words in line, nothing over anything. What things say and their colours stay; one Undo puts it all back"><svg class="i"><use href="#ce-arrange"/></svg>Arrange</button>
         <span class="rsep"></span>
         <button class="rb" type="button" id="sheetsBtn" title="The A3 sheets as they print"><svg class="i"><use href="#ce-sheets"/></svg>A3 sheets</button>
         <button class="rb" type="button" id="exportBtn" title="Export: PDF, DXF, both, or the FTP"><svg class="i"><use href="#ce-export"/></svg>Export</button>
