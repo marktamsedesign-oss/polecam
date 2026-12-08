@@ -4,9 +4,267 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-Nothing pending: everything up to Beta 7.34 / main 2.45.36 was run in full on 5 Dec (see Done).
+Nothing pending: everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
 
 ## Done
+
+Beta 7.35 to 7.41 (2.45.37 to 2.45.43): run in full on 8 Dec for main 2.45.43 (the owner: "do full regression test to push to main as well", then "push to main only after all the changes pass on the beta 7.41"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.41's code as main 2.45.43 (8 Dec, 14:17 to 16:45 UTC): 111 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2764 of 2764 checks, 147 min; its 73 node files ran one at a time, `drawing-fixes.spec` 7 of 7 and `team-setup.spec` 8 of 8 among them. run_all.py does not run the splicing files, so on the same code: the seven splice-* files (`node --test tests/splice-*.cjs`): 99 tests, 99 pass, 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
+
+## Beta 7.41 / 2.45.43 (on beta 7.40)
+
+The owner's recordings and photos of Beta 7.40 (items 106-115), "push all to beta when everything passes", then "push to main only after
+all the changes pass on the beta 7.41". Beta first; main 2.45.43 after the full regression on this code.
+
+**Run on the joined tree before the push (all pass, none failed):** the quick suite (`*.test`, 237); 47 spec files in three lanes
+(splice-scenarios 26, splice-edit 41, splice-page 4, splice-v2 4, box-select 4, command-line 5, every drawing-* spec, the cef-* specs,
+text-highlight, plan-export, add-pin, team-setup, theme, user-permissions, client templates and the rest). The tester's harness (nine
+scenarios, 78 steps): exit 0, the same as Beta 7.40 step by step. The sample test project on a phone and a computer: no page errors,
+1,045m, 0 clashes, 3 sheets.
+
+**The splicing page** (`vendor/splice/`): 106 (a piece of words moves alone, its selection marks with it; words placed by hand push
+nothing [E59]; any change to words puts back other words that shifted), 107 (each fiber range its own word on the side of the cable it
+is spliced into [E60], single line), 108 (every Details card as the new closure's: labels above full-width boxes, the ID a text box),
+109 (`A.term[id].pn[port] = {site, siteId, project, date}` [E61]; old `{site, proj}` loads), 110 (text highlight as the Drawing's: any
+colour, turned with its words; DXF SOLID on SPL_HILITE), 111 (an element picked inside its outline-only box; Hide in its menu), 115 (no
+EXIST. ODF / PROP. ODF inside an Access ODF box; an EXISTING DUMMY NAP legend entry; an ODF box keeps other words out).
+
+- **Run on the branch (all pass):** splice-edit.spec 41, splice-scenarios 26, splice-edit.test 11, splice-pipe 10, text-highlight.test 6,
+  command-line 5, box-select 4, splice-page 4, splice-v2.spec 4, splice-v2.test 3, text-highlight.spec 3, drawing-instant 1; the quick
+  suite with every spec 556 of 558 (1 skipped, the private template; `team-setup.spec` "the Scan QR icon" timed out under load, 8/8 alone).
+- **Known limits:** 107 is the single line's only (the detailed drawing numbers each fiber); a drag from a box's empty middle still draws
+  a selection box; on a phone Hide is under More; DUMMY NAP and Broadband's PROP. ODF keep their words (their boxes look alike).
+
+**The CEF plan** (`vendor/cef/30_core.js`, `40_iso.js`, `50_export.js`, `ui.js`, `cef.html`): 112 (picking on the isometric: a click,
+a box (mouse drag, the Box button, a long press), Shift, the command line on the picked items when only the isometric shows, names picked
+for Hide / Highlight / Delete; a stale pointer or a failed hit test no longer stops picking), 113 (`S.lab[key].hl`, `site.stx[id].hl`: the
+fill under the text, over the lines; DXF SOLID 62 + 420, R12 62), 114 (the Sheets tab zoomed and panned; a name moved there is
+`S.lab[key][v]`; any other sheet text moved, retyped, sized, highlighted, deleted or put back in `site.stx`, keyed by sheet, text and
+count, applied by buildSheets for the screen, PDF, DXF and client templates).
+
+- **Run on the branch (all pass):** the cef-* files, text-highlight, drawing-tools, command-line, box-select, client-templates,
+  riser-detail, plan-export: 116 of 116; the quick suite with every spec 555 (1 skipped, 1 the same team-setup timeout under load).
+  The new specs fail on 7.40 ("the box takes the items of the isometric (0 of 14)").
+- **Known limits:** the owner's "unable to select" was not reproduced in Chromium (Safari / WebKit not tested here); a sheet text's edit
+  is keyed by its text, so a later change of the app's wording orphans it; a multi-line text is edited line by line; a client template's
+  own title block is not editable on the sheet; sheet edits change the sheet only, not Site details.
+
+## Beta 7.40 / 2.45.42 (on beta 7.39)
+
+The owner's photos of Beta 7.39 (items 98-102), their answers on the panels demo (Q1-Q10 yes; Q5 and photos 2-4: keep the ports circle,
+the splice diagram and the fiber-to-port diagram; 102 as one line per cable), the port details (105), the CEF views closer or farther
+and the site label (103, 104), and "Push to beta when all pass". Beta only.
+
+**Run on the joined tree before the push (all pass):** the quick suite (`*.test`, 230); 47 spec files in three lanes (splice-scenarios 26,
+splice-edit 35, splice-page 4, splice-v2 4, box-select 4, command-line 5, every drawing-* spec, plan-export 5, add-pin 10, the cef-* specs,
+project-name-title 4, client-templates 2, client-plan-template 3, plan-templates 4, team-setup 8, theme 6, user-permissions 9 and the
+rest); `drawing-fixes.spec` "the stamped photos kept are bounded" failed once while the other lanes ran (the known flaky test, below) and
+passed 7/7 twice alone. The tester's harness (nine scenarios, 78 steps): exit 0, the same as Beta 7.39 step by step, with fewer single
+line label clashes. The sample test project on a phone and a computer: no page errors, 1,045m, 0 clashes, 3 sheets.
+
+**The splicing page** (`vendor/splice/`): 98 (an element's words in pieces), 99 (Arrange on the detailed drawing), 100 (the panel's size,
+remembered), 102 (one line of fibers' words per cable end, each range its own pick), 101 (element pages laid out anew, diagrams kept,
+Terminations without Apply), 105 (reserve: site and project; broken: break at m and remarks; PORT NOTES on the detailed drawing; saved in
+`meta.splice2` as `A.term[id].pn`).
+
+- **Run on the branch (all pass):** the quick suite with every spec (541: 540 pass, 1 skipped, the private company template),
+  `splice-edit.spec` 34 + the 105 tests, `splice-scenarios.spec` 26, `splice-page.spec` 4.
+- **Known limits:** the Reserve "Project" box is free text (the splicing page has no project list); PORT NOTES goes above or beside the
+  ODF's name block, whichever is free first; the port details are not in the FTP / port record table; the panel is 300 px to the smaller
+  of 1000 px or the window less 340 px.
+
+**The CEF plan** (`vendor/cef/30_core.js`, `40_iso.js`, `50_export.js`, `ui.js`, `cef.html`, one line in `app.js` handing the project's
+site name, PLA ID and serial number to the editor): 103 (`site.vz.iso` / `site.vz.top`: Auto as before, fine steps, Fill, closer past Fill
+down to Fill/4 and never past 1:20, the drawing cut to its area for the PDF, the DXF and client templates, moved by arrows or dragging; a
+live small sheet in the card), 104 (`site.prj` the project's values, `site.tl` the label's lines; the cover and title block unchanged).
+
+- **Run on the branch (all pass):** `*.test` 230; `cef-drawing.spec` 8, `cef-site.spec` 8, `cef-template.spec` 4, `cef-company.spec` 2,
+  `project-name-title.spec` 4 (1 skipped, the private template), `client-templates.spec` 2, `client-plan-template.spec` 3,
+  `plan-templates.spec` 4, `riser-detail.spec` 3, `box-select.spec` 4, `command-line.spec` 5, `plan-export.spec` 5, `drawing-hide.spec` 3,
+  `drawing-notes.spec` 5, `drawing-tools.spec` 7, `splice-page.spec` 4, `team-setup.spec` 8, `theme.spec` 6, `user-permissions.spec` 9.
+  Existing hash tests: Auto prints byte for byte as before.
+- **Known limits:** the small sheet is laid out on the app's frame (a client template with another drawing area may print another
+  scale, still never past its own limits); right after reopening, Site details says "Your scale" for a past-Fill view until the card lays
+  it out; a run named on its longest piece loses its name when that piece is cut off; past Fill, texts and photos only partly inside are
+  left out; existing plans show the project's PLA ID and serial on the label until turned off; DXF block numbers differ from Auto's after
+  a Fill (numbering only).
+
+## Beta 7.39 / 2.45.41 (on beta 7.38)
+
+The owner's screen recording of Beta 7.38 (items 91-97 and the demo page's answers Q1-Q13), and "when all pass, push to beta for my
+testing". Beta only. Two parts: the splicing page (below) and box selection on the Drawing and the CEF editor (after it).
+
+**The splicing page.** `vendor/splice/` and the command line (`vendor/cmd/cmdline.js`: Select objects takes All / Window / Crossing,
+`H.inBox`, `ctl.boxSel`, `GeCmd.boxStyle`; ROTATE on a group about its middle). Items 92/93 (moved bundles keep their fiber lines, a
+cable's words' arrow on its oval), 91/95/96 (box select, group moves, copy placed by the pointer, erase that asks), 97 (the single line
+the source of the detailed drawing; a cable's end re-pointed on the single line), Q9 (a sheet edge avoids a closure), Q10 (match lines),
+Q12 (a CONNECTIONS table or legend that does not fit on a sheet of its own), Q13 (a bypass way's fiber count). Q3, Q4, Q8, Q11 already so.
+
+- **Run on the branch (all pass):** the quick suite (`*.test`, 223), `splice-scenarios.spec` 26 (item 97: hand edits on the detailed
+  drawing, then an ODF and a cable added on the single line, the cable re-pointed, a closure added and erased, the ODF erased: no broken
+  line, hand placements within 0.3 mm, untouched cables' splices kept), `splice-edit.spec` 29, `splice-page.spec` 4, `splice-v2.spec` 4,
+  `command-line.spec` + `cef-drawing.spec` + `drawing-tools.spec` 18. The tester's harness (nine scenarios, 78 steps): exit 0, nothing
+  loose or through a box; s7 stops at #6-#8 because its Delete on C1 now gets the stage 31 question ("Delete C1? Its cable to DEMO NEW
+  SITE goes with it") that the harness does not answer (a harness fix). The sample test project on a phone and a computer: no page
+  errors, 3 sheets.
+- **Known limits:** copying several closures makes only those that land on a cable; Q9 is not always possible (a staircase layout
+  has fewer cuts, not none); Q12 covers the single line only; Q13's count is in the single line's cable words only; a cable's end is
+  re-pointed on the single line only; on a phone at half height the panel covers the Box button; a trackpad pans only with Space or the
+  middle button. In s7 the detailed drawing grows from 2 to 5 sheets after a new ODF lands under the dummy NAP and the NAP's words move
+  about 103 mm right (the stage 31 placement, a follow-up).
+
+### Box selection on the Drawing and the CEF editor
+
+The owner's item 91: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box
+that selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything
+inside or touched by the box. this will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and
+splicings." Then how it behaves (the owner's decisions): a mouse's drag on empty space draws the box; the view pans with the wheel,
+the middle button and Space + drag; one finger still pans, a Box tool and a long press then a drag draw a box; copies never land on
+other details (base point, then place; on touch beside it, picked); a picked group is one unit for drag, MOVE, COPY, ERASE and ROTATE,
+one Undo step; erasing what others depend on asks first. On a working branch, not pushed; the version not changed.
+
+**The files.** `vendor/cmd/boxsel.js` (new, GeBox: the box's test, its look, the free room for copies; in SHELL; the APK copies it with
+`vendor/`), the Drawing in `app.js` and `index.html` (More › Box and its chip, the bar's Copy, Space pan, the long press), the CEF editor
+in `vendor/cef/ui.js` and `cef.html` (the strip's Box, group moves, Delete that asks), the command line's box (`vendor/cmd/cmdline.js`,
+the splicing work's commit: Select objects takes a drag, W or C), `tutorial.js` (a step in Drawing and Find, one in the CEF plan),
+`tests/box-select.test.cjs` and `tests/box-select.spec.cjs` (new, in `run_all.py`). The splicing page (`vendor/splice/`) not touched here.
+
+- **Run:** `box-select.spec` 4 (new: the Drawing and the CEF editor, a computer and a phone, with
+  screenshots), `box-select.test` 4 (new: GeBox), the full quick suite (`*.test`, 226, all pass), `tutorial-search.test` 42 (a line for
+  the box). The specs that open the Drawing or the CEF editor, run once on the branch: `command-line`, `cef-drawing`, `cef-site`,
+  `cef-company`, `cef-template`, `riser-detail`, `drawing-tools`, `-modes`, `-menu`, `-aids`, `-hide`, `-notes`, `-labels`, `-parts`,
+  `-fixes`, `-photos`, `-records`, `-instant`, `-fast`, `-auto`, `-preview`, `-share`: 101 pass, 4 fail, each from the owner's new
+  rules, the tests brought up to them: a copy typed onto another detail goes to the free room nearest it (`command-line.spec`: the
+  Drawing's and the CEF's COPY checked against that place), the Copy group under the bar's More (`drawing-aids.spec`), Box in More's
+  tray (`drawing-notes.spec`). Run again after: `command-line.spec` 5, `drawing-aids.spec` 6, `drawing-notes.spec` 5,
+  `cef-drawing.spec` 6, `box-select.spec` 4, all pass.
+- **Still to run before beta:** the full quick suite with the splicing work joined (its page has its own box, on the same command
+  line), `plan-export.spec` and the other specs that open the Drawing (`add-pin`, `existing-cable`, `text-highlight`, `roads-again`,
+  `plan-keep`, `rta-strategy`, `pole-fixes`…), `python3 tests/run_all.py` once on the joined tree.
+- **Not checked:** a real phone (the long press on Android also opens the Drawing's right-click menu: a drag after it closes the menu and
+  draws the box, seen only with a made-up touch in the browser); a pen; a mouse with no middle button (Space + drag is there for it);
+  the iPad keyboard's Space; a very large plan (hundreds of items in one box: the box test is a bounding box first, then the shape).
+- **Known limits:** the command line's COPY on a phone still asks for a base point and a second point (the Copy on the bar puts the
+  copies beside it; to do the same inside the command needs a change in `cmdline.js`); ROTATE's prompt still says "each about its own
+  middle" (a group now turns about its middle); the free room uses the plan's item boxes, which can be a little smaller than a text as
+  drawn; on the Drawing, records made by Copy (an Add Pin element) are not selected after it, only the texts; in View a left drag still
+  pans (nothing can be selected there); hidden items and the items in a rack or a cabin are not taken by a box.
+- **For the owner to confirm:** after the mouse's Copy (the command's COPY, which places copies until Enter or Esc) what was copied
+  stays selected, as CAD keeps it; only a finger's Copy selects the copies. Space pressed and let go with no drag still repeats the last
+  command (the command line's Space); Space held with a drag pans.
+
+## Beta 7.38 / 2.45.40 (on beta 7.37)
+
+The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios), and "resume and when all pass, go straight to beta
+for my testing". Beta only.
+
+**The splicing page.** `vendor/splice/` (the engine's [E46]-[E50], [E42] again; `ask.js` [A5]; `pipe.js`; `page/core.js`, `page/stage.js`,
+`page/panel.js`, `page/enclosures.js`, `page/bypass.js`, `page/edit.js`, `page/main.js`, `page/toolbar.js`, `page/splice.css`), the
+splicing host in `app.js` (work drawn before the first answer kept), the splice topic in `tutorial.js`.
+
+- **Run (all pass):** `splice-scenarios.spec` 21 (new: one test or more per finding fixed; S3 also checks no line through a bypass's
+  other panel and no words over words on the single line; four tests do the work on the single line only and open the detailed drawing
+  once at the end: S5, S5 as the tester found it, S2b, the owner's photo1 steps made up), `splice-edit.spec` 26 (the item 78 test now lets a box that grew into another
+  with its new cable be set clear of it, a short way), `splice-page.spec` 4, `splice-v2.spec` 4, the full quick suite (`*.test`, 222).
+  The sample test project's run on a phone and a computer: no page errors, 1,045m on the single line, no label over another, 3 sheets.
+- **The tester's harness, re-run on the branch (nine scenarios, 78 steps):** no page errors, no fiber end loose, no box on another on the
+  single line, no blank page, the PDF, the A3 view and "PDF: n sheets" agree. S3 (three bypasses, a loop drawn by hand): no line
+  through a box ([E50]; it was 1, through the bypass's other panel), and on the single line no line through words and no words over
+  words at any step ([E42]; it was 54 and 24 at the end, beta 7.37 37). Left: a pass-through drawn across a dummy NAP's box (S2, 4
+  lines: the main's 2 spliced fibers and 2 uncut spare lanes at DN-1, by design), a label 3.5-4.7 mm past the frames (S3, S4, S6, S9),
+  on the detailed drawing fibers into a bypass's ports across other cables' range words (S3, 10; it was 11). The harness's traces join
+  only FIBER lines, so a connection through a bypass's patch cords reads as two pieces (S3, S4, S9).
+- **Without the detailed drawing opened between the steps** (the owner: "as i add more elements on the single line diagram, the more
+  the detailed splicing details destroys itself"): once the first questions are answered both drawings are kept, so the detailed drawing
+  goes through the same changes either way; a point new on it is checked on the drawing built with it there and moved to the next free
+  place while its lines run through a box. S5 as the tester found it (5 lines of the new closure's 24C through DN-830B) is now clean.
+  The harness run that way (S2, S3, S5): nothing loose, nothing through a box (S2's pass-through only), no box on another. Left there:
+  S3's bypass 3 name "ODF2" under cable 8's "F1-12" on the detailed drawing (1), S5's DN-830A words 9.8 mm past a frame (printed whole).
+- **Before the push (the joined tree, with the new version):** `splice-scenarios.spec`, `splice-edit.spec`, `splice-v2.spec`,
+  `splice-page.spec`, `drawing-aids.spec`, `tutorial-search.test` and `splice*.test`: 122 tests, 122 pass. The tester's harness, its own
+  files (nine scenarios, 78 steps): no page errors, no loose fiber end, no words left off the sheets; S2's 4 lines through the dummy NAP
+  (its pass-through); one label 3-5 mm past a frame in S3, S4, S6 (printed whole); traces through a bypass's patch cords read as two
+  pieces (S3, S4, S9). The sample test project on a phone and a computer: no page errors, 1,045m, no label over another, 3 sheets.
+- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing.
+
+## Beta 7.37 / 2.45.39 (on beta 7.36)
+
+The owner's list after Beta 7.36: "minimal test only then push to beta for my testing again". Beta only.
+
+**The splicing page (items 80-85).** `vendor/splice/` (the engine's [E43]-[E45]; `page/term.js`, `page/core.js`, `page/stage.js`,
+`page/toolbar.js`, `page/enclosures.js`, `page/panel.js`, `page/main.js`, `page/splice.css`), the splicing host in `app.js` (Show on the
+Drawing centres on, picks and rings the closure's own symbol; Esc goes back to splicing), the splice topic in `tutorial.js`.
+
+- **Run (all pass):** `splice-edit.spec` 26 (one test per item: 80, 81, 82, 84 words, 84 ports rows inside the item 74 test, 85/83),
+  `splice*.test` 19 (with `splice-edit.test`), `splice-page.spec` 4, `splice-v2.spec` 4, `drawing-aids.spec` 6 (the Drawing's pick in
+  `app.js`), and the sample test project's run on a phone and a computer (no page errors; the lengths as the PMI; the A3 sheets, their
+  count and the PDF agree). Not run: the full quick suite. Run again on the joined tree with the new version before the push: the same files and `tutorial-search.test`, 101 tests, 101 pass;
+  the sample test project on a phone and a computer: no page errors, 1,045m on the single line, no label over another, 3 sheets.
+- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing (`drawing-labels.spec`
+  and the rest), for item 80's pick, ring and Esc in `app.js`.
+
+## Beta 7.36 / 2.45.38 (on beta 7.35)
+
+The owner's list after Beta 7.35 (items 71-79), and "Push to beta after testing all passed. no full regression is need for beta". Beta only.
+
+**The splicing page (items 71-79).** Beta only: `vendor/splice/` (the engine's [E38]-[E42]; new `page/term.js`, in `sw.js`
+SHELL), the splicing host in `app.js` (Show on the Drawing, "‹ Back to splicing"), the splice topic in `tutorial.js`.
+
+- **Tests:** `splice-edit.spec` has one test per item (71-79); `splice-edit.test` and the engine's `splice*.test` are unchanged and pass.
+
+**The plan PDF (item 76).** The owner: "On the printed pdf export plan, allow user to select if it wants to include grid of the existing cable. Default is the new
+fiber scope only and leave existing on keymap or dxf only exports". 
+
+- **Plan style › Map sheets › Sheets for the existing cable** (this project's, `meta.exSheets` 'off' | 'on'; also on Export › Plan
+  drawing when the project has an existing cable): **Off: new fiber scope only** (the default) or **On**. A project whose plan was
+  edited on the Drawing before the choice came (pins, `plLock`, `planGrid`, an RTA plan's edits) gets On at its first plan, kept
+  (`exSheetsKept`) and said in the hint. Kept with the project at its first plan; not in `DRW_PRJ` (it goes with a new project's share).
+- **`app.js` planJob:** with Off, `job.newScope` { out: the points of an existing fiber or on an existing cable drawn that are not on the
+  new route, xcab: the drawn existing cables when on the plan }; the DXF's job gets `all: true`. **Export:** the DXF has every sheet;
+  its PDF is built a second time from the printed plan's job when sheets were left out; the One PDF and the Drawing use the printed
+  plan's job. The README in the ZIP says which sheets are printed.
+- **`dxftpl.js`:** with `newScope`, the grid is placed for the new fiber scope and only its cells are GEO sheets (`all`: every cell, on
+  the same grid, the same names); the existing points stay drawn; the key map names printed sheets yellow, the others grey; each printed
+  sheet's BOQ table counts what is on it, what is only on the existing cable's sheets is said apart (`report.boqGrid.outScope`), the
+  check has no mismatch. Without `newScope` (or with nothing to leave out) the plan is byte for byte as before.
+- **Texts:** the existing cables' question and Plan style › Cables hint, the tutorial (Plan style, Existing cable), README.
+- **Tests:** new `existing-sheets.test` (the builder) and `existing-sheets.spec` (the app: the default, the export's two builds, On,
+  the kept On, a phone); `tutorial-search.test` (Stage 29 line).
+
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 492
+tests, 491 pass, 1 skip (the private company template), 0 fail. Each part's own runs: the splicing page's `splice-edit.spec` (20) and the
+engine's `splice*.test`; the plan's 23 related files (163 tests). The made-up Davao project (kept outside the repository), loaded as a user
+does, the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a
+computer (1366 × 768); the new 24C's length on the single line 1,045m (the PMI's); no label over another on either drawing; 3 sheets, the
+same in the One PDF. `team-setup.spec`'s Scan QR test once timed
+out on a busy machine (it also did on beta 7.35's tree, and passed run again there and in the joined tree's suite).
+
+Still to run: the full regression (`python3 tests/run_all.py`). Not checked here: Safari / WebKit. Open questions for the owner: a sheet's
+frame is A3 landscape only; places are fixed by the first change, not on opening; leaders are plain lines; on the detailed drawing only box
+and cable words are moved clear; UNTERMINATED printed only once a termination map is set; the DXF with Off can have more sheets than with On;
+the PMI still counts the existing cable's poles (the printed sheets' BOQ tables add up to less, said apart).
+
+## Beta 7.35 / 2.45.37 (on beta 7.34 = main 2.45.36)
+
+The owner's list after Beta 7.34 (five photos, items 59-70 of the splicing work). Beta only.
+
+- **The splicing page (`vendor/splice/`):** one ODF in Add (New or Existing, size from a list); New or Existing on every element and
+  cable, a cable as the existing main; Delete (a survey element only removed from the splicing details); edit in place and one details
+  form (new `page/edit.js`, in `sw.js` SHELL); the bypass as one element with its two FDUs; fibers in use joined as found; nothing moves
+  when something is added (pinned places, smart guides, Align, Fit to the sheet); cable ends on a side, routed square; the drawing's
+  menu (right-click, long press); the command line (`vendor/cmd/cmdline.js`) on the drawing; photos on an element.
+- **App side (`app.js`):** the host's `addPhoto` and `photo`; the splicing's photos (`splp…` in the photo store) in backups
+  (`projectFiles`), shares (`bundleZip`; with only the changes, when the splicing was saved since) and taken back in `spliceMerge`;
+  swept when the page closes and when the project is deleted; `spliceSave2` keeps unstarted work that has photos (it never wins a merge
+  over started work); the test hook `__polecam.splice.pids`.
+- **Tests:** new `splice-edit.spec` and `splice-edit.test`; `splice-page.spec` (the palette).
+
+Run before the push (on the joined tree, with the new version): the quick suite `node --test tests/*.test.cjs tests/*.spec.cjs`: 479
+tests, 478 pass, 1 skip (the private company template), 0 fail. The made-up Davao project (kept outside the repository), loaded as a
+user does, the three questions answered, CL-0920 opened, both drawings and the A3 sheets: no page errors on a phone (390 × 844) or a
+computer (1366 × 768); 3 sheets, the same in the One PDF.
+
+Still to run: the full regression. Not checked here: Safari / WebKit. Open questions for the owner: photos printed on the sheets (not
+now); joined as found only between existing cables; the detailed drawing still laid out by the page (no pinned places there).
 
 Beta 7.28 to 7.34 (2.45.30 to 2.45.36): run in full on 5 Dec for main 2.45.36 (the owner: "all good. push to main after all test pass"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.34's code as main 2.45.36 (5 Dec, 00:41 to 03:03 UTC): 107 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2731 of 2731 checks, 142 min. The quick suite `node --test tests/*.test.cjs tests/*.spec.cjs` on the same code (the splicing tests are in it): 460 tests, 459 pass, 1 skip (the private company template), 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
 

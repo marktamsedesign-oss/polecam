@@ -469,6 +469,9 @@
       try { w.postMessage({ id, seed, job }); } catch (e) { off(); LOG.warn('plan.worker.post', errInfo(e)); try { res(onPage()); } catch (x) { rej(x); } } // (a job the worker cannot take: on the page)
     });
   }
+  /** (stage 29) A plan's job for buildPlan when another plan is made from the same records after it: a whole copy where it is built on the page (the builder
+      moves some of its points); the worker gets its own copy anyway. */
+  const jobCopy = (j) => { if (!(window.GeDxfTpl && window.GeDxfTpl.__w) && typeof Worker !== 'undefined') return j; try { return typeof structuredClone === 'function' ? structuredClone(j) : j; } catch (e) { return j; } };
   let lastAct = 'starting'; // v2.42.26: what the app was doing, for the slow-step recorder (below, after the map)
   function busy(text, frac, cancellable) {
     if (typeof text === 'string' && text) lastAct = text;
@@ -1090,10 +1093,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.36';
+  const APP_VER = '2.45.43';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.34'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.41'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2937,6 +2940,13 @@
   /** A photo moved since the plan shown was made (let go, back to automatic): the plan's picture is not where it is now. */
   const drwPhMoved = (id) => !!(drw && drw.ph && drw.ph.planAt && drw.ph.at[id] !== drw.ph.planAt[id]);
   /** Where the Drawing shows a point: where the plan draws it while the plan is shown, else where it was surveyed (metres). */
+  /** (stage 30, item 80) where the Drawing draws a record's own symbol beside its pole (the plan's closure pentagon or NAP box, the Drawing's own
+   *  block on the cable): { at: [E, N], box (the plan's, else null) }; null: none of its own (its pole stands for it) */
+  const drwSymOf = (it) => {
+    const id = String(it.p.id);
+    if (drwPlanOn()) { const P = drw.ph; for (const k of [`clo:${id}`, `nap:${id}`]) { const i = P.mvIdx ? P.mvIdx.get(k) : null, m = i != null && P.mv ? P.mv[i] : null; if (m && m.box && !m.empty && !m.hidden) { const B = drwMvBox(m, i); return { at: [B[0], B[1]], box: B, key: k }; } } return null; }
+    const bk = drw.blocks && drw.blocks.get(id); return bk && bk.xy ? { at: [bk.xy[0], bk.xy[1]], box: null, key: null } : null;
+  };
   const drwAt = (it) => { if (!drwPlanOn()) return it.xy; const id = String(it.p.id), a = drw.ph.drawnAt && drw.ph.drawnAt[id]; if (!a) return it.xy; const d = drwPtShift(id, pmeta(drw.project)); return [a[0] + d[0], a[1] + d[1]]; }; // ((beta 7.11, Drawing tools) a pole moved on the plan: where the plan draws it now; (beta 7.12) its record moved: there too)
   /** The plan's GEO sheets from its report: [{ sheet, name, box: [x0, y0, x1, y1] }] (null: a builder that does not say). */
   const drwGridOf = (rep) => (rep && rep.grid && Array.isArray(rep.grid.sheets) ? { cell: rep.grid.cell, sheets: rep.grid.sheets, geo: Array.isArray(rep.grid.base) ? rep.grid.base.slice() : Array.isArray(rep.grid.geo) ? rep.grid.geo.slice() : null, off: Array.isArray(rep.grid.off) ? rep.grid.off.slice() : [0, 0], /* ((beta 7.29, grid moved) geo: the grid as the plan puts it (kept with the plan), off: how far it is moved */ n: +rep.grid.n || ((rep.tidy || {}).grid || {}).n || 1, kept: !!rep.grid.kept } : null); // ((beta 7.10, Plan kept) + the GEO cells' origin, the split, whether it was the grid kept)
@@ -3129,7 +3139,11 @@
     drw.hitL = (drw.fibs || []).map((f) => ({ n: f.n, lines: [f.ids.map((id, k) => { const it = drwEdById(id); return drwPx(it ? drwAt(it) : f.pts[k]); })] })); // (a cable tapped: its run, along the poles as the plan draws them)
     g.save();
     if (drw.selRun != null) { g.strokeStyle = 'rgba(250,176,5,.45)'; g.lineWidth = 12 * d; g.lineJoin = 'round'; g.lineCap = 'round'; drw.hitL.filter((x) => x.n === drw.selRun).forEach((x) => x.lines.forEach((L) => { g.beginPath(); L.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); })); }
-    const sel = drw.sel != null ? drwEdById(drw.sel) : null; if (sel) { const [px, py] = drwPx(drwAt(sel)); g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 4 * d; g.beginPath(); g.arc(px, py, 13 * d, 0, 2 * Math.PI); g.stroke(); }
+    const sel = drw.sel != null ? drwEdById(drw.sel) : null; if (drw.found && (!sel || String(sel.p.id) !== drw.found)) drw.found = null;
+    if (sel) { const sy = drw.found ? drwSymOf(sel) : null, [px, py] = drwPx(sy ? sy.at : drwAt(sel)); g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 4 * d; g.beginPath();
+      if (sy && sy.box) { const B = sy.box, sc = drw.view.sc, w = Math.max(B[2] * sc, 14 * d) + 8 * d, h = Math.max(B[3] * sc, 14 * d) + 8 * d; g.save(); g.translate(px, py); g.rotate(-B[4] * Math.PI / 180); g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); } else g.arc(px, py, 13 * d, 0, 2 * Math.PI);
+      g.stroke();
+      if (drw.found) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(px, py, 30 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } } // (stage 30, item 80, the owner: "the closure symbol and not the pole") what Show on the Drawing found: picked and ringed large on its own symbol (a closure's pentagon, a dummy NAP's box), its pole when it has none
     g.restore();
     const A0 = drw.ph.at || {}, dg = drw.phDrag; // the photos: each frame over the plan's own, big enough to take (zoomed out: the plan's)
     const HP = pmeta(drw.project).mvHide || {}; // ((beta 7.20, Drawing) a photo hidden: its frame not drawn, or faded with Show hidden)
@@ -3527,6 +3541,106 @@
   const drwPolyDist = (Q, q) => { let b = Infinity; for (let k = 1; k < (Q || []).length; k++) { const a = Q[k - 1], c = Q[k], vx = c[0] - a[0], vy = c[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)); b = Math.min(b, Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1])); } return b; };
   /** (beta 7.25, tower arrow) Hidden: a tower's arrow with its tower too (as the plan leaves it off). H: the ids hidden (a Set or an mvHide map). */
   const drwHidOf = (m, H) => { const has = (id) => (H instanceof Set ? H.has(id) : !!(H || {})[id]); return has(m.id) || (m.kind === 'towerarrow' && m.par != null && has(m.par)); };
+  /* (stage 32, item 91, box selection) The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that
+     selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this
+     will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings." In Edit (the template plan shown, Labels on):
+     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (vendor/cmd/boxsel.js, GeBox: dragged left
+       to right a window, a solid blue outline: what is wholly inside; right to left a crossing, a dashed green outline: what is inside or touched); let go, what it
+       takes is selected (Shift, Ctrl or Select several: added, and what was already selected taken away). The owner then: "Panning moves to the wheel, the middle
+       mouse button and Space + drag, as in CAD": in Edit the plan pans with the middle (or the right) button held, or with Space held and the left button
+       (drwSpace); the wheel zooms, as before; a drag that starts on an item moves it, as before; in View (nothing is selected there) a drag still pans.
+     - a phone: a finger's drag still pans. More › Box (or its chip on the plan, to turn it off): while it is on, a finger's drag draws the box instead (one that
+       starts on what is selected still moves it all); a long press (held still DRW_LP ms) and then a drag draws one too, Box on or off (the owner: "Both a Box
+       button and a long press then drag start a box"); two fingers still move and zoom.
+     - Copy (the owner: "copies must never land on top of other details. After Copy, the copies follow the pointer until a click or tap places them (base point, then
+       place, as in CAD). Esc cancels. On touch, they appear in free room nearby, picked, ready to drag. This goes for the command line's COPY too"): the bar's Copy
+       runs the command line's COPY on what is selected (a computer: base point, then the copies follow the pointer until a click; Esc cancels); on a phone the
+       copies go at once to free room beside it, selected. Wherever they are put, copies that would land on other details go to the nearest free room (drwCopyFree,
+       GeBox.free), said so. A group is one unit: ROTATE with no base point turns it about its own middle.
+     What a box takes: what a tap could select one by one (drwCands: the points' symbols, the labels, numbers and details, the texts and photos of yours, the
+     arrows, the sheets' grid, the reference lines …), not what is hidden (Show hidden or not), nor an item whose texts are all left off, nor what is too small on
+     the screen to be drawn; a line, an area's edge, the sheets' frames and a tower's arrow by their lines, the rest by their box as drawn now. What is selected
+     then moves together (a drag on any of them), and the command line's MOVE, COPY, ROTATE, ERASE … work on it, each one Undo step; a box drawn while a
+     command asks "Select objects:" is the command's (GeCmd boxSel: added; Shift: taken away), as are its Window and Crossing (inBox). Esc: the box dropped. */
+  /** The items a box from p0 to p1 (plan metres) takes (mode 'w': wholly inside; 'c': inside or touched), in the plan's order. */
+  function drwInBox(p0, p1, mode) {
+    if (!drw || !drw.view || !drwPlanOn() || drw.labels === false || !window.GeBox || !p0 || !p1) return [];
+    const P = drw.ph; if (!P || !P.mvIdx) return [];
+    const d = window.devicePixelRatio || 1, sc = drw.view.sc, HM = pmeta(drw.project).mvHide || {}, sh = [];
+    drwMvs().forEach((m, i) => {
+      if (drwHidOf(m, HM) || (m.hidden && !P.keepHid) || m.empty || (isNote(m) && !noteNow(m)) || (m.kind === 'sheetgrid' && S.drawGrid === false)) return; // (hidden, left off, deleted: not taken)
+      if (m.kind === 'refline' || m.kind === 'refarea' || m.kind === 'sheetgrid') { sh.push({ id: m.id, lines: (m.paths || []).map((Q) => ((m.kind === 'refarea' || m.closed) && Q.length > 2 ? [...Q, Q[0]] : Q)) }); return; } // (by its lines, as a tap takes it)
+      if (m.kind === 'towerarrow') { sh.push({ id: m.id, pts: drwArwPath(m) }); return; }
+      const line = m.kind === 'cableline' || m.kind === 'messenger'; if (m.kind !== 'photo' && ((!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d))) return; // (too small on the screen to be drawn: not taken, as by a tap)
+      const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = B[2] / 2, h = B[3] / 2;
+      sh.push({ id: m.id, pts: [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [B[0] + u * c - v * s, B[1] + u * s + v * c]), closed: true });
+    });
+    return window.GeBox.pick(sh, p0, p1, mode === 'c' ? 'c' : 'w');
+  }
+  /** A press here (a computer: the left button) is on the empty plan: nothing a click there would take (a point's centre, a photo, an item). */
+  const drwEmptyAt = (e) => !drwCands(e).some((c) => c.id || c.photo || (c.pt && c.near));
+  /** A box can be drawn by this press: Edit, the plan shown with its labels, nothing being added; a mouse's left button, else Box on (More › Box); a command
+   *  waiting: only while it asks what to select. */
+  const drwBoxCan = (e, held) => !!drw && drwEditing() && !drwEd && !jnPick && !drw.add && drwPlanOn() && drw.labels !== false && !!window.GeBox
+    && (e.pointerType === 'mouse' ? e.button === 0 : !!drw.boxOn || !!held) && (!drwCmdWants() || drwCmdSelWaits()); // (held: a finger held still: a long press)
+  /** A command asks what to select ("Select objects:"). */
+  const drwCmdSelWaits = () => { const s = drwCmd && drwCmd.wants() ? drwCmd.state() : null; return !!(s && s.kind === 'select'); };
+  /** The box let go (B: where it began and ended, the page's pixels; Shift held): a command's, or the selection. */
+  function drwBoxEnd(B) {
+    const mode = window.GeBox.modeOf(B.x0, B.x1), ids = drwInBox(drwEN({ clientX: B.x0, clientY: B.y0 }), drwEN({ clientX: B.x1, clientY: B.y1 }), mode);
+    LOG.info('draw.box', { mode, n: ids.length, add: !!B.add, cmd: !!B.cmd });
+    if (B.cmd) { if (drwCmd && drwCmd.boxSel) drwCmd.boxSel(ids, !!B.shift); drawDrawing(); return; } // (a command's "Select objects:": added, Shift: taken away; the command gone meanwhile: nothing)
+    drwBoxApply(ids, !!B.add, mode);
+  }
+  /** What a box took selected (add: added, and what was already selected taken away), the bar and the information line with it; nothing: said. */
+  function drwBoxApply(ids, add, mode) {
+    if (!drw) return; const L = window.GeBox.merge(drwSels(), ids, add); drw.sel = null; drw.selRun = null; drw.tbAll = false; drw.tapC = null; drw.tapLast = null;
+    drwCmdSel(L);
+    if (!L.length) { const info = $('drawInfo'); info.textContent = mode === 'c' ? 'Nothing in the box nor touched by it' : 'Nothing wholly inside the box: drag from right to left to take what it touches too'; info.hidden = false; $('drawHint').hidden = true; }
+  }
+  /** The box being drawn dropped (Esc, a second finger). */
+  function drwBoxDrop() { if (!drw || !drw.box) return false; drw.box.dead = true; drw.box = null; if (window.GeBox) window.GeBox.hide(document); return true; }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drw && drw.box) { e.preventDefault(); e.stopPropagation(); drwBoxDrop(); } }, true); // (Esc: the box first, before the command line's Esc)
+  /** Box on or off (More › Box, its chip): while on, a finger's drag on the plan draws a box (a mouse's does on the empty plan anyway). */
+  function drwBoxSet(on, why) {
+    if (!drw) return; const v = !!on && drwEditing(); if (!!drw.boxOn === v) { drwBoxChip(); return; } drw.boxOn = v; if (v && drw.add) drwAddEnd(); LOG.info('draw.box.mode', { on: v, why: why || 'button' });
+    drwBoxChip(); drwIcoRender();
+  }
+  /** The chip on the plan while Box is on (a tap: off). */
+  function drwBoxChip() { const c = $('drawBoxOn'); if (!c) return; const on = !!(drw && drw.boxOn && drwEditing() && !drwEd && !$('drawing').hidden); if (c.hidden !== !on) c.hidden = !on; }
+  /** (stage 32) How long a finger is held still before a drag draws a box (ms). */
+  const DRW_LP = 450;
+  /* Space held over the plan (a computer): the left button pans (drwSpace: { used: a drag panned }); Space let go without a drag: Space as it was (the command line:
+     its Enter, or the last command again). The plan's other keys and a field being typed in keep their Space. */
+  let drwSpace = null;
+  const drwSpaceOk = (e) => { const t = e.target; return !!drw && !!drw.ptrIn && !$('drawing').hidden && stack[stack.length - 1] === 'drawing' && !typingIn(t) && $('askBox').hidden && !boxOpen() && $('drawTxtBox').hidden
+    && !(drwCmd && drwCmd.state().text) && !(t && t.closest && t.closest('button, a, select, summary, input, textarea, [role=button], [role=menuitem], .gecmd-sheet, .gecmd-bar')); };
+  window.addEventListener('keydown', (e) => { if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; if (!drwSpace && (e.repeat || !drwSpaceOk(e))) return;
+    e.preventDefault(); e.stopPropagation(); if (!drwSpace) { drwSpace = { used: false }; const cv = $('drawCanvas'); if (!drw.ptrs.size) cv.style.cursor = 'grab'; } }, true); // (before the command line's keys)
+  window.addEventListener('keyup', (e) => { if (e.key !== ' ' || !drwSpace) return; const W = drwSpace; drwSpace = null; e.preventDefault(); if (drw && drw.hov) drwHover(drw.hov);
+    if (W.used || !drwCmd || !drwCmdOn()) return; const s = drwCmd.state(); if (s.open || s.cmd) drwCmd.enter(); else if (s.last) drwCmd.run(s.last); }, true);
+  { const cv = $('drawCanvas'); cv.addEventListener('pointerenter', () => { if (drw) drw.ptrIn = true; }); cv.addEventListener('pointerleave', () => { if (drw) drw.ptrIn = false; }); }
+  let drwPtrLast = 'mouse'; window.addEventListener('pointerdown', (e) => { drwPtrLast = e.pointerType || 'mouse'; }, true); // (the bar's Copy: a mouse's click or a finger's tap)
+  /** Where copies of ids go, d (E, N metres) asked: d, or the nearest free room where none lands on another detail (the plan's items as drawn now, the originals
+   *  too; not the lines, the sheets' grid nor the reference lines): { d, moved, full }. */
+  function drwCopyFree(ids, d) {
+    if (!drw || !drw.view || !window.GeBox) return { d, moved: false, full: false };
+    const HM = pmeta(drw.project).mvHide || {}, NO = new Set(['sheetgrid', 'gridname', 'refline', 'refarea', 'cableline', 'messenger', 'towerarrow']), P = drw.ph || {};
+    const px = drw.view.sc / (window.devicePixelRatio || 1), gap = Math.max(0.3, 6 / px); // (screen pixels a metre; a gap of 6 pixels at least)
+    const big = (id) => { const m = mvById(id), i = mvIx(id); if (!m || i == null) return null; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = B[2] * 0.6 + gap, h = B[3] * 0.6 + gap; // (a copy as a text of yours is drawn a little larger than the label it copies: room for it)
+      return { pts: [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [B[0] + u * c - v * s, B[1] + u * s + v * c]), closed: true }; };
+    const copies = ids.map(big).filter(Boolean);
+    const others = drwMvs().filter((m) => !NO.has(m.kind) && !drwHidOf(m, HM) && !(m.hidden && !P.keepHid) && !m.empty && !(isNote(m) && !noteNow(m))).map((m) => drwCmdOut(m.id)).filter(Boolean);
+    return window.GeBox.free(copies, others, d, { step: Math.max(0.5, 14 / px), rings: 40, grid: 0.01 });
+  }
+  /** The bar's Copy on what is selected: a mouse (or a pen): the command line's COPY (base point, then the copies follow the pointer until a click places them;
+   *  Esc cancels); a finger: copied at once into the free room beside it, the copies selected, ready to drag. */
+  async function drwCopyGo(L) {
+    const ids = L.map((m) => m.id); if (!ids.length) return;
+    if (drwPtrLast !== 'touch' && drwCmd && drwCmd.run('COPY')) return;
+    const P = ids.map((id) => drwCmdOut(id)).filter(Boolean).flatMap((o) => o.pts); if (!P.length) return; const w = Math.max(...P.map((p) => p[0])) - Math.min(...P.map((p) => p[0]));
+    const r = await drwCmdCopy(ids, [w + Math.max(1, 0.15 * w), 0], true); if (r && r.say) toast(r.say, 4500);
+  }
   /* (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it blocks
      data and cannot be edit..". A tower's arrow (or its line to its point) is an item of its own (tarr:<siteId>, the part of its site): selected alone (taken near its
      curve), hidden or shown, coloured, its width (Size − / +: an arrow) or its weight (a line), Back to automatic; three handles: its tail (where it starts: else by the
@@ -4053,10 +4167,10 @@
   let drwHoverQ = 0;
   function drwHover(e) {
     if (!drw) return; drw.hov = { clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' }; if (drwHoverQ) return;
-    drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
-      if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
+    drw.ptrIn = true; drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
+      if (drwSpace) c = 'grab'; else if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
         const h = drwHandleAt(E); if (h) { if (h.kind === 'sz') { const F = drw.hdlF, vx = F ? h.x - F.cx : 1, vy = F ? h.y - F.cy : 1; c = vx * vy > 0 ? 'nwse-resize' : 'nesw-resize'; } else c = 'grab'; }
-        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; }
+        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; else if (window.GeBox) c = 'crosshair'; } // ((stage 32, item 91) the empty plan: a press and a drag draws a box
       }
       if (cv.style.cursor !== c) cv.style.cursor = c; });
   }
@@ -4309,7 +4423,7 @@
     const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl') };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
-    Object.assign(vis, { text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
+    Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
     { const db = tb.querySelector('[data-a="del"]'), t = vis.del ? delSay(L) : 'Delete'; if (db.title !== t) { db.title = t; db.setAttribute('aria-label', t); } }
     const RP = L.map(drwRiserRec); vis.riserdet = RP.length > 0 && RP.every(Boolean); // ((stage 11, riser detail) riser poles only: where each one's detail goes)
     { const HM = M.mvHide || {}, sh = L.every((m) => HM[m.id]), hb = tb.querySelector('[data-a="hide"]'); vis.hide = L.every(canHide); // ((beta 7.20, Drawing) Hide, or Show on what is hidden (Show hidden)
@@ -4461,6 +4575,7 @@
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
     if (a === 'text') { drwTxtEdit(L[0]); return; }
+    if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
     if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
     if (a === 'front' || a === 'forward' || a === 'backward' || a === 'back') { drwOrderSet(L, a); return; }
@@ -4998,9 +5113,10 @@
   /** The height of an item's texts (its first), for a text copy as high as it is. */
   const drwTxtH = (m) => { const T = drwOwnTexts(m); return T.length && T[0].m ? Math.hypot(T[0].m[2], T[0].m[3]) : 0; };
   /** COPY: what is selected copied d (E, N metres) away (one placement: one Undo step; the command folds its placements into one). */
-  async function drwCmdCopy(ids, d) {
+  async function drwCmdCopy(ids, d, pick) {
     const K = drwCopyPlan(ids), proj = drw.project; if (!K.ids.length) return { say: K.why[0] || 'Nothing to copy' };
     const lk = K.recs.length && tmHooks.locked ? tmHooks.locked() : ''; if (lk) return { say: lk };
+    const FR = drwCopyFree(K.ids, d); d = FR.d; // ((stage 32) the owner: "copies must never land on top of other details": the nearest free room
     const m0 = pmeta(proj), N = notesOf(m0).map((x) => ({ ...x })), add = []; let k = Date.now(); const nid = () => { while (N.some((x) => String(x.id) === `n${k}`) || add.some((x) => x.id === `n${k}`)) k++; return `n${k++}`; };
     for (const m of K.notes) { const n = noteNow(m, m0); if (n) add.push({ ...JSON.parse(JSON.stringify(n)), id: nid(), at: [+(+n.at[0] + d[0]).toFixed(2), +(+n.at[1] + d[1]).toFixed(2)] }); }
     const base = (() => { const q = drwMvs().find((x) => x.kind === 'details'); return q ? drwTxtH(q) : 0; })();
@@ -5019,7 +5135,14 @@
       recs.length ? `${recs.map((r) => `${r.poleId} (a new ${String(elemOf(r)).toLowerCase()})`).join(', ')}: ${recs.length === 1 ? 'a record' : 'records'} of the survey, counted in the BOQ as any pin added` : ''].filter(Boolean).join('; ');
     if (recs.length) { for (const r of recs) { try { await dbPut('points', r); } catch (e) { points.splice(points.indexOf(r), 1); toast('Could not save: try again', 3500); return null; } } changedAfterApproval(proj, 'record'); try { renderPoles(); } catch (e) { /* not ready */ } drwRecsShow(); }
     else drwKeep(nm);
-    return { say: `${say}${K.why.length ? `. Not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''} (↶ undoes)` };
+    if (pick) drwCopyPick(add.map((n) => `note:${n.id}`)); // ((stage 32) a finger's Copy: the copies selected, ready to drag (the texts; a new record's items come with its plan). The command's COPY keeps what it copies selected, as CAD
+    return { say: `${say}${FR.moved ? '; put in the free room nearby, not on other details' : ''}${K.why.length ? `. Not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''} (↶ undoes)` };
+  }
+  /** (stage 32) The copies selected once the plan has them (the selection left alone if it was changed meanwhile). */
+  function drwCopyPick(ids) {
+    if (!ids.length || !drw) return; const was = (drw.mvSels || []).join('|'), top = drwUndoStack[drwUndoStack.length - 1]; let n = 0; // (given up once the selection or the last change is another: Undo, a new change)
+    const go = () => { if (!drw || (drw.mvSels || []).join('|') !== was || drwUndoStack[drwUndoStack.length - 1] !== top) return; const P = drw.ph; if (P && P.mvIdx && ids.every((id) => P.mvIdx.has(id))) { drwCmdSel(ids); return; } if (++n < 40) setTimeout(go, 150); };
+    go();
   }
   /** MOVE: what is selected moved d (E, N metres), as a drag let go there (a pole's or a site's record moves with it, as when dragged). */
   async function drwCmdMove(ids, d, quiet) {
@@ -5039,6 +5162,7 @@
   }
   async function drwCmdTurn(ids, deg, base) {
     const all = drw.tbAll; drw.tbAll = false; let sw = 0;
+    if (!base && ids.length > 1) { const P = ids.map((id) => drwCmdOut(id)).filter(Boolean).flatMap((o) => o.pts); if (P.length) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); base = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; } } // ((stage 32) a group is one unit: about its own middle
     try { if (base) sw = await drwCmdAbout(ids, base, deg, 1); const L = ids.map(mvById).filter(Boolean), T = L.filter((m) => canOf(m).rotate); if (T.length) drwRotSet(T, (m) => drwAngNow(m) + deg, `turned ${deg > 0 ? '+' : ''}${cmdM(deg)}°`);
       drwCmdSel(ids); return { say: `${T.length || sw ? `${drwCmdN(T.length, 'item', 'items')} turned ${cmdM(deg)}°${sw ? `, ${sw} swung round the base point` : ''}` : 'Nothing selected can be turned'}${L.length > T.length && T.length ? ` (${L.length - T.length} cannot turn)` : ''}` };
     } finally { drw.tbAll = all; }
@@ -5095,14 +5219,14 @@
       sel: () => drwSels(), selSet: (ids) => drwCmdSel(ids), selDraw: true, has: (id) => !!mvById(id),
       pick: (p, e) => { let ev = e; if (!ev || ev.clientX == null) { const q = drwPx(p), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; ev = { clientX: r.left + q[0] / d, clientY: r.top + q[1] / d, pointerType: 'mouse' }; } for (const c of drwCands(ev)) if (c.id) return c.id; return null; },
       all: () => { const HM = pmeta(drw.project).mvHide || {}; return drwMvs().filter((m) => !(HM[m.id] && !drw.showHid) && !(m.hidden && !HM[m.id]) && !(isNote(m) && !noteNow(m))).map((m) => m.id); },
-      outline: drwCmdOut,
+      outline: drwCmdOut, inBox: (p0, p1, mode) => drwInBox(p0, p1, mode), // ((stage 32, item 91) Select objects: Window / Crossing
       edit: () => { drwCtxClose(); if (!drwEditing()) drwModeSet('edit', 'cmd'); if (drw && drw.add) drwAddEnd(); return drwEditing(); },
       mark: () => (drwUndoStack.length ? drwUndoStack[drwUndoStack.length - 1] : null), merge: (mk, name) => drwUndoFold(mk, `${String(name).toLowerCase()} (command)`),
       say: (t) => toast(t, 4500), log: (w, o) => LOG.info(`draw.${w}`, o || {}),
       words: { COPY: 'Copy: a label as a text of yours, an Add Pin element as a new one', ERASE: 'Erase: as Delete (the plan only, or its record)', HIDE: 'Hide: leave off the plan', RESET: 'Back to automatic', ID: 'ID point: its E / N and latitude, longitude' },
       ops: {
         copyCheck: (ids) => { const K = drwCopyPlan(ids); return { ids: K.ids, say: K.ids.length ? `${drwCmdN(K.ids.length, 'item', 'items')} to copy${K.why.length ? `; not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''}` : `Not copied: ${K.why[0] || 'nothing selected'}` }; },
-        copy: drwCmdCopy, move: (ids, d) => drwCmdMove(ids, d), rotate: drwCmdTurn, scale: drwCmdSize, erase: drwCmdErase,
+        copy: (ids, d) => drwCmdCopy(ids, d), move: (ids, d) => drwCmdMove(ids, d), rotate: drwCmdTurn, scale: drwCmdSize, erase: drwCmdErase,
         hide: (ids) => { const L = ids.map(mvById).filter((m) => m && canHide(m)); if (!L.length) return { say: 'Nothing selected can be hidden' }; drwHideSet(L, true); return null; },
         show: (ids) => { const HM = pmeta(drw.project).mvHide || {}; if (!Object.keys(HM).length) return { say: 'Nothing is hidden' }; if (ids) { const L = ids.map(mvById).filter((m) => m && HM[m.id]); if (!L.length) return { say: 'None of these is hidden' }; drwHideSet(L, false); return null; } drwUnhide(); return { say: 'Everything hidden is shown again (↶ undoes)' }; },
         text: (at) => new Promise((res) => { const p = at.map((v) => +(+v).toFixed(2)); drwTxtOpen({ title: 'Add text', sub: 'One line per line, its format over it. It goes where you clicked; drag it to move it, the toolbar turns, sizes and colours it.', lines: [], need: true, ok: 'Add', fmt: { m: null }, onSave: (L, F) => { drwNoteAdd({ kind: 'text', at: p, lines: L, ...noteFmt(F, true) }); res(null); }, onCancel: () => res({ say: 'No text added' }) }); }),
@@ -5146,7 +5270,7 @@
     if (drw.mode === m) { if (m === 'edit' && drw.add) drwAddEnd(); drwIcoRender(); return; } // (Edit pressed again while adding a text or a photo: back to selecting, as Select did)
     drw.mode = m; LOG.info('draw.mode', { mode: m, why: why || 'button' });
     if (m === 'edit' && !S.drwGuideOff && !drw.guideSaid && (why || 'button') === 'button') { drw.guideSaid = true; drwGuideOpen(0, 'edit'); } // ((beta 7.21, editing aids) the first time: how to edit the plan, in three steps
-    if (m === 'view') { if (drwCmd && drwCmd.busy()) drwCmd.cancel(); drwNudgeEnd(); drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
+    if (m === 'view') { if (drwCmd && drwCmd.busy()) drwCmd.cancel(); drwNudgeEnd(); drwBoxDrop(); drw.boxOn = false; drwBoxChip(); /* ((stage 32, item 91) View: Box off) */ drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
     else drwModeSay(null);
     drwIcoRender(); drwPlanUi(); drwPhHint(); drwTbRender(); drawDrawing();
   }
@@ -5357,7 +5481,7 @@
   function drwIcoRender() {
     const R = $('drawIcons'); if (!R) return; const on = !!drw && !!drw.plWant && !drwEd && !$('drawing').hidden;
     { const cb = $('drawCmd'); if (cb && cb.hidden !== !on) cb.hidden = !on; } // ((beta 7.22, command line) Command: with the row of tools)
-    if (R.hidden !== !on) R.hidden = !on; if (!on) { drwIcoPop(null); if (drw && drw.add) drwAddEnd(); $('drawWrap').classList.remove('editing'); return; } // (Edit route, the Drawing closed: adding stops)
+    if (R.hidden !== !on) R.hidden = !on; if (!on) { drwIcoPop(null); if (drw && drw.add) drwAddEnd(); $('drawWrap').classList.remove('editing'); drwBoxChip(); return; } // (Edit route, the Drawing closed: adding stops)
     const pl = drwPlanOn() && drw.labels !== false, ad = drw.add ? drw.add.kind : '', b = (a) => R.querySelector(`[data-a="${a}"]`), ed = drwEditing();
     $('drawModeView').setAttribute('aria-pressed', String(!ed)); $('drawModeEdit').setAttribute('aria-pressed', String(ed)); $('drawWrap').classList.toggle('editing', ed); // ((beta 7.14, View / Edit))
     b('addtext').setAttribute('aria-pressed', String(ad === 'text')); b('addphoto').setAttribute('aria-pressed', String(ad === 'photo' || drw.icoPop === 'photo'));
@@ -5368,7 +5492,7 @@
     b('addphoto').setAttribute('aria-expanded', String(drw.icoPop === 'photo')); b('more').setAttribute('aria-expanded', String(drw.icoPop === 'more')); b('more').setAttribute('aria-pressed', String(drw.icoPop === 'more'));
     const nu = drwUndoStack.filter((u) => u.project === drw.project).length, ub = $('drawUndo'); ub.disabled = !nu; ub.title = nu ? `Undo (Ctrl + Z): where things were before the last change (${nu})` : 'Undo (Ctrl + Z): nothing to take back yet';
     const nr = drwRedoStack.filter((u) => u.project === drw.project).length, rb = $('drawRedo'); rb.disabled = !nr; rb.title = nr ? `Redo (Ctrl + Y): the change taken back, made again (${nr})` : 'Redo (Ctrl + Y): nothing to make again'; // ((beta 7.12, Drawing edit) Redo)
-    const say = !ed ? 'View: nothing on the plan moves. Edit (E) to change it' : ad === 'text' ? 'Tap the plan where the text goes' : ad === 'photo' ? 'Tap the plan where the photo goes' : drw.tbMore && !drwSels().length ? 'Select several: tap each one' : ''; if ($('drawIcoSay').textContent !== say) $('drawIcoSay').textContent = say;
+    const say = !ed ? 'View: nothing on the plan moves. Edit (E) to change it' : ad === 'text' ? 'Tap the plan where the text goes' : ad === 'photo' ? 'Tap the plan where the photo goes' : drw.boxOn ? 'Box: drag on the plan (left to right: wholly inside; right to left: touched)' : drw.tbMore && !drwSels().length ? 'Select several: tap each one' : ''; drwBoxChip(); if ($('drawIcoSay').textContent !== say) $('drawIcoSay').textContent = say;
   }
   /** The row's tray (k: 'photo', 'more'; null: put away). */
   function drwIcoPop(k) {
@@ -5378,7 +5502,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -5389,11 +5513,13 @@
     if (a === 'addtext') { drwIcoPop(null); if (drw.add && drw.add.kind === 'text') drwAddEnd(); else { if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); } return; }
     if (a === 'addphoto' || a === 'more') { const k = a === 'addphoto' ? 'photo' : 'more'; drwIcoPop(drw.icoPop === k ? null : k); drwIcoRender(); }
   });
+  $('drawBoxOn').addEventListener('click', (e) => { e.preventDefault(); drwBoxSet(false, 'chip'); }); // ((stage 32, item 91) the chip of Box: off
   $('drawAuto').addEventListener('click', (e) => { const b = e.target.closest('button[data-a="upd"]'); if (!b || !drw) return; e.preventDefault(); drwUpdateNow('button'); }); // ((beta 7.22, automatic) Update now: the values now
   $('drawIcoPop').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-a]'); if (!b || b.disabled || !drw) return; const a = b.dataset.a; e.preventDefault();
     if (a === 'cam' || a === 'gal') { drwIcoPop(null); if (drw.add) drwAddEnd(); const inp = $(a === 'cam' ? 'drawNoteCam' : 'drawNotePick'); inp.value = ''; inp.click(); return; } // (the click itself: the phone opens its camera or gallery only from a tap)
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
+    if (a === 'box') { drwIcoPop(null); drwBoxSet(!drw.boxOn, 'more'); return; } // ((stage 32, item 91) Box: a finger's drag draws a box
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
     if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
     if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
@@ -5553,6 +5679,7 @@
       const sel = String(drw.sel) === id;
       if (bk.kind === 'dn') { const ang = Math.atan2(bk.ax[1], bk.ax[0]); g.save(); g.translate(bk.c[0], bk.c[1]); g.rotate(ang);
         if (sel) { g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 5 * d; rrect(-bk.hl, -bk.hw, bk.hl * 2, bk.hw * 2, bk.hw * 0.5); g.stroke(); }
+        if (sel && drw.found === id) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(0, 0, bk.hl + 20 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } // (stage 30, item 80)
         g.fillStyle = '#ffffff'; g.strokeStyle = '#14b81e'; g.lineWidth = 1.6 * d; rrect(-bk.hl, -bk.hw, bk.hl * 2, bk.hw * 2, bk.hw * 0.5); g.fill(); g.stroke();
         g.lineWidth = 1.1 * d; rrect(-bk.hl + bk.hw * 0.2, -bk.hw * 0.8, bk.hl * 2 - bk.hw * 0.4, bk.hw * 1.6, bk.hw * 0.4); g.stroke();
         let ra = ang; if (ra > Math.PI / 2) ra -= Math.PI; if (ra < -Math.PI / 2) ra += Math.PI; g.rotate(ra - ang); // (its text upright)
@@ -5560,6 +5687,7 @@
         occ.add(obb(bk.c[0], bk.c[1], bk.hl * 2, bk.hw * 2, ang), 'sym');
       } else {
         if (sel) { g.strokeStyle = 'rgba(255,212,59,.95)'; g.lineWidth = 5 * d; pent(bk.c, bk.R); g.stroke(); }
+        if (sel && drw.found === id) { g.strokeStyle = 'rgba(250,120,5,.9)'; g.lineWidth = 3 * d; g.setLineDash([7 * d, 5 * d]); g.beginPath(); g.arc(bk.c[0], bk.c[1], bk.R + 22 * d, 0, 2 * Math.PI); g.stroke(); g.setLineDash([]); } // (stage 30, item 80) found by Show: ringed large
         pent(bk.c, bk.R); if (bk.old) { g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#1c7ed6'; g.lineWidth = 1.6 * d; g.stroke(); } else { g.fillStyle = '#ff0000'; g.fill(); g.strokeStyle = '#ff0000'; g.lineWidth = 1 * d; g.stroke(); }
         occ.add(obb(bk.c[0], bk.c[1], bk.R * 2, bk.R * 2, 0), 'sym');
       }
@@ -5824,13 +5952,18 @@
   (() => { // pan, pinch, wheel and tap on the drawing
     const cv = $('drawCanvas'), d = () => window.devicePixelRatio || 1;
     let ctxHere = false; // ((beta 7.13, Drawing fixes) this press opened the right-click menu (a Mac's Ctrl + click too): its release is not a tap)
-    let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false; // (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
+    let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false, bx = null, lpT = 0, sp = false; // ((stage 32, item 91) bx: a selection box being drawn; lpT: a finger held still (a long press: then a box); sp: Space held: this press pans) (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
     cv.addEventListener('pointerdown', (e) => { if (!drw) return; drwNudgeEnd(); if (drw.tbX) { drw.tbX = false; drwTbRender(); } ctxHere = false; // ((beta 7.21, editing aids) a burst of nudges kept; More put away
       $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
-      if (drw.ptrs.size === 1) { const ok = !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
+      clearTimeout(lpT); lpT = 0; sp = drw.ptrs.size === 1 && !!drwSpace && e.pointerType === 'mouse' && e.button === 0; if (sp) { drwSpace.used = true; cv.style.cursor = 'grabbing'; } // ((stage 32) Space + the left button: the plan pans
+      if (drw.ptrs.size === 1) { const ok = !sp && !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
         const Hd = ok && drwPlanOn() ? drwHandleAt(e) : null; if (Hd) hD = drwHandleGrab(Hd, e); // ((beta 7.11, Drawing tools) a handle first)
-        else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
-      if (drw.ptrs.size === 2) { if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
+        else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
+        bx = null; if (!hD && !sp && drwBoxCan(e)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), cmd = drwCmdSelWaits(); // ((stage 32, item 91) a box: a mouse on the empty plan; Box on: anywhere but on what is selected (that moves it all)
+          if (cmd ? (drw.boxOn || drwEmptyAt(e)) : drw.boxOn ? !onSel : !mvD && !phD && drwEmptyAt(e)) { mvD = null; phD = null; bx = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: add || !!drw.tbMore, shift: !!e.shiftKey, cmd }; } }
+        if (!bx && !hD && !sp && e.pointerType !== 'mouse' && drwBoxCan(e, true)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), x0 = e.clientX, y0 = e.clientY, cmd = drwCmdSelWaits(); // ((stage 32) a finger held still, then a drag: a box (not on what is selected: that drag moves it all)
+          if (!onSel) lpT = setTimeout(() => { lpT = 0; if (!drw || drw.ptrs.size !== 1 || moved >= 8 || bx) return; mvD = null; phD = null; drw.mvDrag = null; drw.phDrag = null; bx = { x0, y0, x1: x0, y1: y0, add: !!drw.tbMore, shift: false, cmd, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* */ } LOG.info('draw.box.hold', {}); }, DRW_LP); } }
+      if (drw.ptrs.size === 2) { clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
         if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
       if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
@@ -5840,6 +5973,8 @@
         drawDrawing(); return; }
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
+      if (lpT && moved >= 8) { clearTimeout(lpT); lpT = 0; } // ((stage 32) moved before the long press: a pan or a drag, as before
+      if (bx) { if (bx.dead) return; bx.x1 = e.clientX; bx.y1 = e.clientY; if (moved >= 8 || drw.box === bx) { drw.box = bx; window.GeBox.show(document, bx.x0, bx.y0, bx.x1, bx.y1); } return; } // ((stage 32, item 91) the box follows the pointer; the plan stays
       if (hD) { if (moved >= 8) { drwHandleMove(hD, e); drawDrawing(); } return; } // ((beta 7.11, Drawing tools) turned by the finger, or its arrow's tip slid along its span; the drawing stays)
       if (phD) { if (moved >= 8) { let dx = (e.clientX - phD.x0) * d(), dy = (e.clientY - phD.y0) * d(), lines = null; // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
           if (phD.gd === undefined) phD.gd = drwGuidePh(phD.id); const show = (r) => { if (!drw || !phD || !drw.phDrag) return; drw.phDrag = { id: phD.id, dx: r.dx, dy: r.dy, lines: r.lines }; drawDrawing(); }; // ((beta 7.21, editing aids) lined up with what is near; Alt: free)
@@ -5853,7 +5988,9 @@
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
     });
     const up = (e) => {
-      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null;
+      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
+      if (bx) { const B = bx; bx = null; const shown = drw.box === B; if (shown) { drw.box = null; window.GeBox.hide(document); } // ((stage 32, item 91) the box let go: what it takes; only a tap: a tap, as before
+        if (B.dead) { drawDrawing(); return; } if (shown && e.type === 'pointerup') { B.x1 = e.clientX; B.y1 = e.clientY; B.shift = B.shift || !!e.shiftKey; drwBoxEnd(B); return; } if (shown) { drawDrawing(); return; } }
       if ((ctxHere || (e.pointerType === 'mouse' && e.button === 2)) && moved < 8) { ctxHere = false; hD = null; phD = null; mvD = null; drw.hDrag = null; drw.phDrag = null; drw.mvDrag = null; drawDrawing(); return; } // ((beta 7.13, Drawing fixes) a right-click: its menu (contextmenu below), not a tap
       if (hD) { const D = hD; hD = null; if (e.type === 'pointerup' && moved >= 8 && drw.hDrag) drwHandleDrop(D); else { drw.hDrag = null; if (e.type === 'pointerup' && moved < 8) drwTapAt(e, add); else drawDrawing(); } return; } // ((beta 7.11, Drawing tools) a handle let go: the turn or the tip kept; only tapped: what is under it, as any tap)
       if (phD) { const D = phD, G = drw.phDrag; phD = null; drw.phDrag = null; // (beta 7.8, Drawing photos) a photo let go where it was dragged, or tapped
@@ -6194,6 +6331,7 @@
     DSP.soon(); drawVicPreview(P); // (beta 3.8: the scene the user works on; beta 6.7, UX step 4: drawn after a 150 ms pause)
     renderPlanSet(); plDims(P); plSums(P); // beta 6.7 (UX step 4): the Basic rows, the company standard, the greyed rows' reasons, each section's summary
     xcStyleRender(); // (stage 11, existing cable) Plan style › Cables › Existing cables you drew (this project's)
+    exShRender(); // ((stage 29) Plan style › Map sheets › Sheets for the existing cable (this project's))
     rhRender(); // ((beta 7.24, RTA strategy) Plan style › Hard to acquire RTA)
     if (drw && !$('drawing').hidden) { drawDrawing(); renderDrawLegend(); }
   }
@@ -9474,7 +9612,7 @@
     if (xcAsking) return xcAsking;
     xcAsking = (async () => {
       const n = xcList(proj).length;
-      const v = await ask('Existing cables on the plan?', `Include the existing cable${n === 1 ? '' : 's'} you drew (${n}) on the plan? They are drawn as existing cables along their side of the road, with their notes, and the plan's sheets cover them. For reference only: never in the BOQ, the PMI or the cable lengths.\nPlan style › Cables changes it later.`, [{ label: 'No', value: false }, { label: 'Yes', value: true, primary: true }]);
+      const v = await ask('Existing cables on the plan?', `Include the existing cable${n === 1 ? '' : 's'} you drew (${n}) on the plan? They are drawn as existing cables along their side of the road, with their notes, on the key map and in the DXF; with Plan style › Map sheets › Sheets for the existing cable On, the printed sheets cover them. For reference only: never in the BOQ, the PMI or the cable lengths.\nPlan style › Cables changes it later.`, [{ label: 'No', value: false }, { label: 'Yes', value: true, primary: true }]);
       S.meta[proj] = { ...pmeta(proj), xcPlan: !!v }; persist(); LOG.info('xc.plan.ask', { on: !!v });
       xcStyleRender(); // (Plan style's row shows the answer)
     })().finally(() => { xcAsking = null; });
@@ -9501,9 +9639,44 @@
   function xcStyleRender() {
     const b = $('stXc'); if (!b || !S.project) return; const on = pmeta().xcPlan === true, n = xcList(S.project).length;
     b.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === (on ? '1' : '0'))));
-    $('stXcHint').textContent = `${n ? `This project has ${n} existing cable${n === 1 ? '' : 's'} drawn along the road (Route › ＋ Existing).` : 'This project has none yet (Route › ＋ Existing draws one).'} On the plan: on its existing cable layers with their notes, the sheets covering them. For reference only: never in the BOQ, the PMI or the cable lengths.${pmeta().xcPlan == null && n ? ' Not asked yet: the first plan asks.' : ''}`;
+    $('stXcHint').textContent = `${n ? `This project has ${n} existing cable${n === 1 ? '' : 's'} drawn along the road (Route › ＋ Existing).` : 'This project has none yet (Route › ＋ Existing draws one).'} On the plan: on its existing cable layers with their notes, on the key map and in the DXF; the printed sheets cover them when Map sheets › Sheets for the existing cable is On (${exSheetsOf(S.project) === 'on' ? 'it is' : 'it is Off'}). For reference only: never in the BOQ, the PMI or the cable lengths.${pmeta().xcPlan == null && n ? ' Not asked yet: the first plan asks.' : ''}`;
   }
   $('stXc').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b || !S.project) return; S.meta = S.meta || {}; S.meta[S.project] = { ...pmeta(), xcPlan: b.dataset.v === '1' }; persist(); renderStyle(); });
+  /* (stage 29, sheets for the existing cable) The owner (on beta 7.35): "On the printed pdf export plan, allow user to select if it wants to include grid of the
+     existing cable. Default is the new fiber scope only and leave existing on keymap or dxf only exports". This project's choice, Sheets for the existing cable
+     (pmeta().exSheets 'off' | 'on'), in Plan style › Map sheets and on Export › Plan drawing. Off: the GEO sheets of the printed plan (the PDF of the sheets, the
+     One PDF) and of the Drawing cover the new fiber scope only (planJob: job.newScope, dxftpl.js); the existing cable (an existing fiber off the new route, the
+     points on an existing cable you drew, and those cables when they are on the plan) stays drawn and on the key map, and the DXF has every sheet, its too, on the
+     same grid (newScope.all). On: sheets for it too, as before. The BOQ and the PMI are the same either way. Unset: Off; but a plan edited on the Drawing before
+     this choice came (an item placed, moved or styled by hand, the grid moved or kept, its places kept, an RTA plan's own edits) keeps its sheets: On, until the
+     user changes it. Kept at the project's first plan (exSheetsKept: kept On for that reason), so an edit made later does not change it. */
+  function exSheetsOf(proj, save) {
+    if (!proj) return 'off'; const m = rhRealOf(proj) || pmeta(proj), v = m.exSheets; if (v === 'on' || v === 'off') return v;
+    const r = pinsAny(m) || !!m.plLock || !!m.planGrid || !!(m.rtaEd && typeof m.rtaEd === 'object' && Object.keys(m.rtaEd).length) ? 'on' : 'off';
+    if (save) { exSheetsPut(proj, r, r === 'on'); LOG.info('plan.exsheets.first', { v: r }); }
+    return r;
+  }
+  /** (stage 29) This project's Sheets for the existing cable set (kept: kept On for a plan edited before the choice came); the project's own meta (the
+      Drawing's view of another plan too, rhV). */
+  function exSheetsPut(proj, v, kept) {
+    S.meta = S.meta || {}; const R = rhRealOf(proj), put = (o) => { o.exSheets = v; if (kept) o.exSheetsKept = true; else delete o.exSheetsKept; };
+    if (R) { put(R); if (S.meta[proj] && S.meta[proj] !== R) put(S.meta[proj]); } else { const o = { ...pmeta(proj) }; put(o); S.meta[proj] = o; }
+    persist();
+  }
+  /** (stage 29) The existing cable of the open project: its existing fibers (two points or more) and the existing cables drawn (Route › ＋ Existing). */
+  function exCabOf() { return { fib: S.project ? fibers().filter((f) => f.ex && f.path.length > 1).length : 0, xc: S.project ? xcList(S.project).length : 0 }; }
+  /** (stage 29) Plan style › Map sheets › Sheets for the existing cable and Export › Plan drawing's row (shown when the project has an existing cable): the choice, its hint. */
+  function exShRender() {
+    const v = exSheetsOf(S.project), E = exCabOf(), m = S.project ? rhRealOf(S.project) || pmeta() : {}, any = !!(E.fib || E.xc);
+    [['stExSh', 'aria-pressed'], ['dxfExSh', 'aria-checked']].forEach(([id, at]) => { const b = $(id); if (b) b.querySelectorAll('.chip').forEach((x) => { const k = x.dataset.v === v; x.setAttribute(at, String(k)); if (at === 'aria-checked') x.tabIndex = k ? 0 : -1; }); });
+    const has = any ? `This project: ${[E.fib ? `${E.fib} existing fiber${E.fib === 1 ? '' : 's'}` : '', E.xc ? `${E.xc} existing cable${E.xc === 1 ? '' : 's'} drawn along the road${pmeta().xcPlan === true ? ' (on the plan)' : ' (not on the plan: Cables)'}` : ''].filter(Boolean).join(' and ')}.` : 'This project has no existing cable: its sheets are the same either way.';
+    const say = v === 'off' ? 'Off: the printed plan (the PDF of the sheets, the One PDF) and the Drawing have map sheets for the new fiber scope only. The existing cable is still drawn and shown on the key map, and the AutoCAD file (DXF) has its sheets too.'
+      : `On: map sheets for the existing cable too, in the PDF, the One PDF, the Drawing and the DXF.${m.exSheetsKept ? ' Kept On for this project: its plan was edited on the Drawing before this choice came, so its sheets stay as they were.' : ''}`;
+    if ($('stExShHint')) $('stExShHint').textContent = `${say} The BOQ and the PMI are the same either way. ${has}`;
+    const row = $('dxfExShRow'); if (row) { row.hidden = !(S.project && any && dxfMode() === 'tpl' && !isAcc()); if ($('dxfExShHint')) $('dxfExShHint').textContent = v === 'off' ? 'The PDF prints the new fiber’s sheets only; the existing cable stays on the key map and in the DXF (Plan style › Map sheets).' : 'The PDF prints the existing cable’s sheets too (Plan style › Map sheets).'; }
+  }
+  const exShClick = (e) => { const b = e.target.closest('.chip'); if (!b || !S.project || !['on', 'off'].includes(b.dataset.v)) return; exSheetsPut(S.project, b.dataset.v, false); LOG.info('plan.exsheets', { v: b.dataset.v }); renderStyle(); exShRender(); try { if (drw && !$('drawing').hidden) drwPhSoon(50); } catch (x) { /* no Drawing */ } };
+  $('stExSh').addEventListener('click', exShClick); $('dxfExSh').addEventListener('click', exShClick);
 
   function fitProject() {
     const pts = projPoints();
@@ -14046,6 +14219,7 @@
     await deletePhotosIfUnused(pids, ids); busy(false);
     points = points.filter((p) => p.project !== name);
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
+    if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
@@ -14178,7 +14352,7 @@
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
       const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
       files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
-      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D)))) { // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
+      for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D), splHooks.pids && !isAcc(name) ? splHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // ((stage 28) + its splicing's photos; with only the changes, when saved since) // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
         const ph = await dbGet('photos', pid).catch(() => null);
@@ -15939,6 +16113,7 @@
     if (!$('drwStyle').hidden) renderPlanSet(); // (beta 6.7, UX step 4: Plan style)
     dxfOutRender(); // beta 6.7 (UX step 3 fixes): You get follows What to make (the AutoCAD ZIP or the One PDF)
     rhXRender(); // ((beta 7.24, RTA strategy) Both plans: one PDF or each its own)
+    exShRender(); // ((stage 29) Sheets for the existing cable: this project's, when it has one)
   }
   $('dxfMode').addEventListener('change', () => { S.exp.dxfMode = $('dxfMode').value; persist(); renderDxfTpl(); });
   /* v2.40: which points of the plan get their photo or number. v2.41: by group: the electric poles together (concrete, wood, steel),
@@ -16368,7 +16543,7 @@
     set('stLm', `Icons ${on(P.crowd.icons)} · names ${{ room: 'where there is room', always: 'always', hide: 'hidden' }[P.crowd.marks]}`);
     set('stSite', `Name ${{ on: 'on the tower', top: 'top', side: 'side', bottom: 'bottom' }[P.site.name]} · ${P.site.move === 'point' ? 'kept at its point' : 'moved aside'} · ODF ${P.odf.place === 'auto' ? 'Auto' : P.odf.place}`);
     set('stVic', `Zoom ${on(P.vic.zoom)} · circle ${P.vic.area ? 'shown' : 'hidden'}`);
-    set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}`);
+    set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}${S.project ? ` · ${exSheetsOf(S.project) === 'on' ? 'existing cable sheets on' : 'new fiber scope only'}` : ''}`); // ((stage 29) Sheets for the existing cable)
     set('stFile', `${dxfMode() === 'tpl' ? (S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
   }
   /** A section of Plan style, a card or one in More settings, by its id (stNum…) or the tutorial's part (numbers, sheets, file…); null for none. */
@@ -17720,6 +17895,7 @@
     const one = !!(o && o.one), prev = !!(o && o.preview), say = prev ? () => {} : busy; // (beta 4.6: One PDF: only the plan's sheets are made, of the drawing the Drawing shows)
     const TPLK = await tplLookOf(), CELL = TPLK && TPLK.sheet && +TPLK.sheet.cell > 0 ? +TPLK.sheet.cell : 440; // ((beta 7.15, Client templates) a client's plan sheet: its cell at 1:1100 on its paper; (stage 11, templates) the template's look: the testing one's, else the published one's)
     const proj = S.project, m = rhEdMeta(proj, o && o.plan), zone = S.zone, U = (q) => { const u = C.utmForward(q.lat, q.lon, zone, q.lat < 0); return [u.E, u.N]; };
+    const EXS = exSheetsOf(proj, true); // ((stage 29) Sheets for the existing cable: this project's (kept at its first plan)
     const LOCK = await planLockOf(proj, m).catch(() => null); // ((beta 7.21, fast edits) the places kept with the plan: the export is the plan the Drawing shows) ((beta 7.24, RTA strategy) the proposed poles' plan laid out by itself: the places kept are the RTA plan's)
     // ((beta 7.24, RTA strategy) o.plan 'b': the proposed poles' plan: plan (b) in place for everything below that reads the records and the route,
     // up to the first wait (planBOut there; queued too, should anything stop it before)
@@ -17770,6 +17946,24 @@
     const XJ = xcJob(proj, zone), xFar = locs.map((l, k) => (XJ ? xcFarBox(locs, k, XJ) : null)); // ((stage 11, existing cable) the existing cables on this plan (Plan style › Cables): job.xcab; the roads got too where they run far out of a place, apart)
     if (PB && o && o.areas) planBOut(PB); // ((beta 7.24, RTA strategy))
     if (o && o.areas) return locs.map((l) => [llBox(l.box, 500), llBox(l.box, 250)]).concat(xFar.filter(Boolean).map((b) => [llBox(b, 300), llBox(b, 0)])); // ((beta 7.14, Roads again) only the places whose roads the plan gets, as the loop below asks planRoadsOf)
+    /* (stage 29, sheets for the existing cable) Off (exSheetsOf): the sheets of the printed plan and of the Drawing cover the new fiber scope only (job.newScope,
+       dxftpl.js). Out of it: the points on an existing fiber (its path) or on an existing cable drawn (xcOnIds) that are not on the new route (a span's end, a
+       new fiber's point, the poles of a pull-off or cross-over on it); a point on neither, unless proposed or new, goes with the nearest point of either within
+       45 m (a site beside the existing cable's ODF); with the existing cables drawn on the plan (Plan style › Cables), their lines too. No new route, or
+       nothing to leave out: null (every sheet, as before). */
+    const NS = (() => {
+      if (EXS !== 'off' || !R.spans.length) return null;
+      const sid = (x) => String(x), inS = new Set(), exS = new Set();
+      R.spans.forEach((s) => { inS.add(sid(s.ia)); inS.add(sid(s.ib)); });
+      if (R.fib) R.fib.list.forEach((f) => { if (f.path.length > 1) f.path.forEach((id) => (f.ex ? exS : inS).add(sid(id))); });
+      xcOnIds(proj).forEach((id) => exS.add(sid(id)));
+      pts.forEach((p) => { if (JN[elemOf(p)] && inS.has(sid(p.id))) jnAtt(p).forEach((q) => inS.add(sid(q.id))); });
+      const out = new Set([...exS].filter((id) => !inS.has(id))), cab = rows.filter((r) => inS.has(sid(r.id)) || out.has(sid(r.id)));
+      pts.forEach((p, i) => { const id = sid(p.id), r = rows[i]; if (inS.has(id) || exS.has(id) || ['Proposed', 'New'].includes(p.status) || !r || sid(r.id) !== id) return;
+        let best = null, bd = 45; for (const c of cab) { const d = Math.hypot(c.E - r.E, c.N - r.N); if (d < bd) { bd = d; best = c; } } if (best && out.has(sid(best.id))) out.add(id); });
+      const ids = rows.map((r) => sid(r.id)).filter((id) => out.has(id));
+      return ids.length || XJ ? { out: ids, xcab: !!XJ } : null;
+    })();
     const poles = pts.filter((p) => elemOf(p) === 'Pole'), isNew = (p) => ['Proposed', 'New'].includes(p.status), exist = poles.filter((p) => !isNew(p) && !postOf(p)); // ((beta 7.22, entrance post) a post is not a pole: no RTA, no GT pole, not a proposed pole)
     const own = (p) => String((p.boq && p.boq.owner) || '').toUpperCase(), gt = isGlobePole; // (beta 6.6: Globe's own poles, as the numbers' colours: its type, or Globe as owner)
     const m1 = (v) => `${(Math.round(v * 10) / 10).toFixed(1)}m`;
@@ -17960,15 +18154,15 @@
     let logo = null;
     if (!prev) try { const lg = await logoGet(); if (lg) { const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
-    const jobOf = (st) => {
+    const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
-      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
+      return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
         towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
-    return { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
+    return { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -17980,7 +18174,7 @@
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
     const RH = rhCfg() ? (['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans); or the merged plan only
     const K0 = RH === 'merged' ? 'm' : RH ? 'a' : '', MORE = RH && RH !== 'merged' ? ['b', ...(S.exp.rtaMerge === true ? ['m'] : [])] : []; // (the first plan made; the others: the proposed poles plan, and the merged plan when Also the merged plan)
-    const { housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
+    const { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
     // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
     // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
@@ -17993,8 +18187,13 @@
       const st = PL.SETS[k], mn = PL.many;
       busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}${mn ? `Drawing the plan on the template (${k + 1} of ${PL.SETS.length})…` : 'Drawing the plan on the template…'}`, k / PL.SETS.length);
       await sleep(30);
-      const job = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); const out = await buildPlan(seed, job); // (Drawing photos: the job made by planJob, as the Drawing's preview has it)
-      outs.push({ st, out, file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
+      const job = PL.jobOf(st, one ? '' : 'dxf'); if (PL.ren && PL.ren.size) rhJobRen(job, PL.ren); // (Drawing photos: the job made by planJob, as the Drawing's preview has it) ((stage 29) the One PDF: the printed plan's sheets; the DXF: every sheet)
+      const two = !one && !!S.exp.dxfPdf && !!job.newScope, out = await buildPlan(seed, two ? jobCopy(job) : job);
+      /* ((stage 29, sheets for the existing cable) Off, and sheets left to the existing cable: the PDF of the sheets made from the printed plan's own (the new fiber
+         scope's, on the same grid); none left: the DXF's) */
+      let pout = null; const nsr = out.report.newScope;
+      if (two && nsr && nsr.dxf && nsr.scope.length < nsr.sheets) { busy(`${PL.k ? `${RH_NAME[PL.k]}: ` : ''}The printed sheets (the new fiber scope)…`, k / PL.SETS.length); await sleep(30); const j2 = PL.jobOf(st); if (PL.ren && PL.ren.size) rhJobRen(j2, PL.ren); pout = await buildPlan(seed, j2); }
+      outs.push({ st, out, ...(pout ? { pout } : {}), file: mn ? `${name}${PL.tag}_${st.tag}.dxf` : `${name}${PL.tag}.dxf`, nPh: Object.keys(job.photos).length, ...(PL.k ? { plan: PL.k, dir: RHD[PL.k] } : {}) });
       for (const x of out.report.riserDetails || []) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
       LOG.info('export.plan', { set: st.id, sheets: out.report.sheets.length, roads: out.report.counts.roads, blanks: out.report.blanks.length, mb: +(out.text.length / 1048576).toFixed(2), notes: (out.report.notes || []).length, far: out.report.frame ? out.report.frame.far : null });
     }
@@ -18010,7 +18209,7 @@
         const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
         for (let k = 0; k < outs.length; k++) {
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
-          const pdf = await window.GeDxfPdf.toPdf(outs[k].out.text, { images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
+          const pdf = await window.GeDxfPdf.toPdf((outs[k].pout || outs[k].out).text, { /* ((stage 29) the printed plan's sheets: the new fiber scope's when they differ) */ images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
           pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
           LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
         }
@@ -18054,6 +18253,12 @@
       ...(() => { const J = pts.filter(isJn); if (!J.length) return []; const n = (el) => J.filter((p) => elemOf(p) === el).length, mm = J.reduce((t, p) => t + jnMsgM(p).m, 0); // beta 6.9
         return [`Pull-offs (${n('Pull-off')}) and cross-overs (${n('Cross-over')}), at a corner with no pole: a small red square (pull-off, block G-ESAA PULL-OFF) or circle (cross-over, block G-ESAA CROSS-OVER) where the cable turns, a thin continuous red line (layer MESSENGER) for each extended messenger to its poles (3 for a pull-off, 4 for a cross-over), and its name (PULL-OFF / CROSS-OVER) in red ${PLS.jn.name === 'bubble' ? 'in a dashed bubble above it, with a dashed tail to it, as high as the red PROPOSED CLOSURE text (or the pole labels\' lines where those are smaller)' : 'right beside it, as small as the poles\' lat / long lines (Plan style › Cables › Pull-off / cross-over name: Small text beside it)'}; EXTENDED MESSENGER along each extended messenger with no cable on it; no lat / long of it (beta 7.3). The spans to and from it are written as the others (the cable is measured round the corner). Extended messenger with no cable on it: ${mm} m (BOQ, survey quantities; not in the PMI table).`]; })(),
       `Sheets: TITLE, TOC, LEGENDS, ${(rp.vicinities || [{ sheet: 'VICINITY MAP' }]).map((v) => v.sheet).join(', ')}, ROW AREA COVERAGE, ${(rp.vicinities || [0]).map((_, k) => (k ? `KEYMAP (${k + 1})` : 'KEYMAP')).join(', ')}, ${rp.sheets.join(', ')}, PMI.`,
+      ...(() => { // ((stage 29, sheets for the existing cable) Plan style › Map sheets › Sheets for the existing cable, said
+        const E = exCabOf(); if (!NS && !(EXS === 'on' && (E.fib || E.xc))) return [];
+        if (EXS === 'on') return ['Sheets for the existing cable (Plan style \u203a Map sheets): On. The GEO sheets cover the existing cable too (its fibers off the new route and the existing cables drawn on the plan), in this DXF and in its PDF.'];
+        const r0 = rp.newScope || {}, p0 = outs[0].pout ? outs[0].pout.report : null, nIn = p0 ? p0.sheets.length : (r0.scope || []).length, nAll = rp.sheets.length;
+        return [`Sheets for the existing cable (Plan style \u203a Map sheets): Off, the new fiber scope only. ${nIn < nAll ? `This DXF has every GEO sheet (${nAll}), the existing cable's too, on the grid of the new fiber's sheets (the same names); the printed plan (the PDF of the sheets, the One PDF, the Drawing) has the new fiber scope's ${nIn}: ${(r0.scope || []).join(', ')}` : `No GEO sheet is the existing cable's alone here: the printed plan has the same ${nAll} sheets`}. The existing cable (${[NS.out.length ? `${NS.out.length} point${NS.out.length === 1 ? '' : 's'} off the new route` : '', NS.xcab ? 'the existing cables drawn' : ''].filter(Boolean).join(' and ')}) is drawn and shown on the key map (in the printed plan the names of its sheets there are grey, those printed yellow). The PMI counts everything as before; each printed sheet's BOQ table counts what is on it.`];
+      })(),
       `Grid: ${rp.grid.cols} × ${rp.grid.rows} cells of ${+(+rp.grid.cell).toFixed(1)} m (1:${Math.round(1100 * rp.grid.cell / 440)} on the GEO sheets${((rp.tidy || {}).grid || {}).mode === 'fixed' ? `; the split chosen in Plan style \u203a Map sheets \u203a Sheet split, 1/${rp.tidy.grid.n}` : ((rp.tidy || {}).grid || {}).mode === 'kept' ? `; split 1/${rp.tidy.grid.n}` : (rp.tidy || {}).grid ? `; Auto split, 1/${rp.tidy.grid.n}` : ''}${gridKeep ? '; kept as the plan was when its photos were placed by hand on the Drawing, so its sheets and their names stay (Back to automatic, for all the photos, works them out again)' : ''}).`, // (beta 6.0: the scale of a finer Tidy grid; which split; (beta 7.10, Plan kept) the grid kept)
       `Roads: ${roadsNote}${roadsKept ? ` (kept with this project since ${roadsKept.slice(0, 10)}: the Drawing's preview and every export of the plan use these roads)` : ''}.`, // ((beta 7.10, Plan kept) planRoadsOf)
       ...(housesNote ? [`Houses (Plan style \u203a Houses on the plan, for an FTTH plan): ${housesNote}; drawn as thin outlines on layer PLAN HOUSE under everything, on the GEO sheets only.`] : []), // ((beta 7.24, houses and reference))
@@ -18599,7 +18804,7 @@
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
     const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
     const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
-    const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean)))]; // (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
+    const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean), splHooks.pids ? splHooks.pids(name) : []))]; // ((stage 28) + the photos of its splicing) (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
       const ph = await dbGet('photos', pids[i]);
@@ -25718,7 +25923,7 @@
     // (from the splicing details' map pin: the record named by its kind, and List becomes the way back to the page, on that record)
     const spl = hlFrom === 'splice' && !!hlSpl, kind = elemOf(p) === 'ODF' ? 'ODF' : spl && (p.closure || p.closureId) ? 'closure' : spl && (p.nap || p.napId) && /dummy/i.test((p.boq || {}).napType || '') ? 'dummy NAP' : elemOf(p).toLowerCase();
     $('hlChip').setAttribute('aria-label', spl ? 'The ' + kind + ' from the splicing details' : 'The ' + kind + ' you found');
-    $('hlList').textContent = spl ? '‹ Splicing' : 'List'; $('hlList').title = spl ? 'Back to the splicing details' : 'The list, with your search';
+    $('hlList').textContent = spl ? '‹ Back to splicing' : 'List'; $('hlList').title = spl ? 'Back to the splicing details' : 'The list, with your search';
   }
   function hlClear() { hlId = null; if (hlLayer) hlLayer.clearLayers(); $('hlChip').hidden = true; if (tmHooks.hlClear) tmHooks.hlClear(); }
   const hlOpen = (p) => (hlFrom === 'find' && visitMode() ? openVisit(p.id) : openEditorFor(p.id));
@@ -25733,7 +25938,7 @@
   $('hlGo').addEventListener('click', () => { const p = hlRec(); if (p) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 18)); });
   $('hlEdit').addEventListener('click', () => { const p = hlRec(); if (p) hlOpen(p); });
   $('hlList').addEventListener('click', () => {
-    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : ''; guard(() => spliceOpen(hlSpl, { focus: id }), 'Splicing details not opened'); return; }
+    if (hlFrom === 'splice' && hlSpl) { const id = hlId ? String(hlId) : '', bk = splBack && splBack.name === hlSpl ? splBack.place : null; splBack = null; guard(() => spliceOpen(hlSpl, { focus: id, back: bk }), 'Splicing details not opened'); return; } // ((stage 29, item 71) back where the page was)
     if (hlFrom === 'find') { $('findQ').value = hlQ; renderFind(); openSheet('find'); }
     else { $('listSearch').value = hlQ; renderList(); openSheet('list'); }
   });
@@ -25765,6 +25970,7 @@
     if (top === 'drawing' && drw && drw.tbX) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away, the selection kept
     if (top === 'drawing' && drw && drw.add) { e.preventDefault(); drwAddEnd(); return; }
     if (top === 'drawing' && drw && drwSelClear()) { e.preventDefault(); return; } // ((beta 7.11, Drawing tools) Esc: nothing selected on the plan any more)
+    if (top === 'drawing' && drw && drw.boxOn) { e.preventDefault(); drwBoxSet(false, 'esc'); return; } // ((stage 32, item 91) Esc: then Box off
     if (top === 'drawing' && !$('drawWhatBox').hidden) { e.preventDefault(); setWhat(false, false); return; }
     if (!stack.length && map._popup) map.closePopup();
   }
@@ -26186,6 +26392,7 @@
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
+        proj: (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
@@ -26549,8 +26756,9 @@
   /** The site shown on the drawing: in the middle, picked, with its line (and its CEF button). */
   function drawCefShow(id) {
     if (!drw) return; const it = drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return;
-    drw.sel = it.p.id; drw.selRun = null; drw.view.cx = it.xy[0]; drw.view.cy = it.xy[1]; const info = $('drawInfo');
-    info.textContent = `${it.p.poleId || elemOf(it.p)} · ${svDesc(it.p)} · E ${it.xy[0].toFixed(1)} N ${it.xy[1].toFixed(1)}`; info.hidden = false; $('drawHint').hidden = true; drawCefSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
+    const sy = drw.found === String(it.p.id) ? drwSymOf(it) : null, at = sy ? sy.at : drwAt(it); drw.sel = it.p.id; drw.selRun = null; drw.view.cx = at[0]; drw.view.cy = at[1]; const info = $('drawInfo'); // (stage 30, item 80) centred where it is drawn: its own symbol (a closure's pentagon) when Show found it, else its pole
+    const own = sy ? (it.p.closure || it.p.closureId ? it.p.closureId || 'Closure' : it.p.napId || 'NAP') : '';
+    info.textContent = `${own ? `${own} on ${it.p.poleId || elemOf(it.p)}` : it.p.poleId || elemOf(it.p)} · ${svDesc(it.p)} · E ${it.xy[0].toFixed(1)} N ${it.xy[1].toFixed(1)}`; info.hidden = false; $('drawHint').hidden = true; drawCefSync(); if (splHooks.drawSync) splHooks.drawSync(); drawDrawing();
   }
   function drawCefSync() {
     const btn = $('drawCef'); if (!btn) return; const on = drawCefOn(); btn.hidden = !on; const old = $('drawCefGo'); if (old) old.remove(); if (!on) { $('drawCefMenu').hidden = true; return; }
@@ -26626,6 +26834,18 @@
   function splicePut2(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s }; persist(); }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
+  /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
+      PMI counts it: each span on its way as the plan writes it (planWs: whole metres + its span length allowance) and each of its loops
+      (this run's, as fiberLoops gives them). segW[i]: the span from path[i] to path[i + 1] (null: no span of the route there); loopW[i]:
+      its loops at path[i]; len: their sum (lenM: as measured, when no span was found). The page cuts it at its closures with these. */
+  function splRunLen(f, SB, LA) {
+    const segW = [], loopW = [], P = f.path.map(String); let tot = 0, got = 0;
+    P.forEach((id, i) => {
+      const E = LA && LA.fib ? LA.fib.list.get(id) || LA.fib.list.get(+id) || [] : [], lm = E.filter((e) => e.n === f.n).reduce((t, e) => t + (+e.len || 0), 0); loopW.push(lm); tot += lm;
+      if (i) { const sp = SB && SB.get(spanKey(P[i - 1], id)), w = sp ? planWs(sp) : null; segW.push(w); if (w != null) { tot += w; got++; } }
+    });
+    return got ? { len: Math.round(tot), segW, loopW, lenM: Math.round(f.len || 0) } : { len: Math.round(f.len || 0) };
+  }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
@@ -26633,8 +26853,9 @@
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
         boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
+    const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), len: Math.round(f.len || 0), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
@@ -26652,7 +26873,7 @@
     if (stack.includes('spliceSheet') || stack.includes('cefSheet') || splNow) return false;
     if (nm !== S.project) { S.project = nm; persist(); renderPoles(); }
     if (!splCables(nm)) { toast('Draw the cables first (Route → Cables): the splicing details follow them', 5000); return false; }
-    splNow = { name: nm, focus: String(opt.focus || ''), wrote: false };
+    splNow = { name: nm, focus: String(opt.focus || ''), back: opt.back && typeof opt.back === 'object' ? opt.back : null, wrote: false, had: splPids(nm), taken: [] }; splBack = null; try { splBackSync(); } catch (e) { /* the Drawing not there */ } // ((stage 29, item 71) where the page was: given back (opt.back) or let go) // ((stage 28) the photos it had and those added: swept at the close when nothing uses them)
     LOG.info('splice.open', { view: !!cefLockText(nm), focus: !!opt.focus });
     openSheet('spliceSheet');
     const f = $('spliceFrame'); try { f.contentWindow.location.replace(new URL(SPL_PAGE, location.href).href); } catch (e) { f.src = SPL_PAGE; } // (replace: the phone's Back closes the page, it does not go back inside the frame)
@@ -26660,12 +26881,16 @@
   }
   async function spliceInit() {
     const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
-    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, ver: `${APP_NAME} ${VER_LABEL}`,
+    return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
   /** (stage 26) The redesigned page's save: { v: 2, A, D, E, title, set } to meta.splice2 (meta.splice, v1, left as it is: an older phone keeps
       its own). The same rules as v1: not when view-only, at most SPL_MAX, nothing written when nothing changed or nothing was started yet,
       fibers locked by an export alone cancel no approval. { ok, msg }. */
+  /** (stage 31, F12) work drawn on the splicing page before a question is answered: an element or cable added, a part moved or edited, a
+      survey item left out, a title set. Kept (saved) like a photo; still not "started", so such a copy never wins a merge over one started */
+  const splDrawn = (nw) => { const n = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0), cv = nw.A && nw.A.canvas;
+    return Object.values(nw.E || {}).some((e) => Object.keys(e || {}).some((k) => k !== '@pin' && k !== '@at' && k !== '@fit' && k !== '@lh')) || !!(cv && ((cv.recs || []).length || (cv.runs || []).length || (cv.ins || []).length)) || n(nw.A && nw.A.hide) > 0 || Object.values(nw.D || {}).some((v) => n(v) > 0) || Object.values(nw.title || {}).some((v) => v != null && String(v).trim() !== ''); };
   function spliceSave2(o) {
     const c = splNow; if (!c) return { ok: false, msg: 'The splicing details are not open' };
     const lk = cefLockText(c.name); if (lk) return { ok: false, msg: String(lk) };
@@ -26675,7 +26900,7 @@
     if (txt.length > SPL_MAX) return { ok: false, msg: 'The splicing details are too large to keep' };
     const old = spliceOf2(c.name), was = old ? JSON.stringify({ A: old.A, D: old.D, E: old.E, title: old.title, set: old.set }) : '';
     if (was === txt) return { ok: true, msg: '' };
-    if (!old && !nw.A.started) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge)
+    if (!old && !nw.A.started && !splPhotoIds(nw).length && !splDrawn(nw)) return { ok: true, msg: '' }; // (nothing saved yet and nothing started: a look never wins a merge) ((stage 28) photos added are kept all the same: not started, the copy never wins over one started) ((stage 31, F12) so is anything drawn or added before a question is answered)
     const strip = (x) => { const L = {}; Object.entries((x.A && x.A.legs) || {}).forEach(([k, v]) => { const { fix, ...r } = v || {}; if (Object.keys(r).length) L[k] = r; }); return JSON.stringify({ ...x, A: { ...x.A, locked: false, legs: L } }); };
     const lockOnly = !!old && strip(JSON.parse(was)) === strip(nw), now = new Date().toISOString(), v1 = spliceOf(c.name);
     splicePut2(c.name, { v: 2, ...JSON.parse(txt), at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: (old && old.made) || (v1 && v1.made) || now });
@@ -26843,6 +27068,7 @@
     const f = $('spliceFrame'), c = splNow;
     try { if (f.contentWindow && f.contentWindow.AskPage && f.contentWindow.AskPage.flush) f.contentWindow.AskPage.flush(); } catch (e) { /* closed already */ }
     splNow = null;
+    if (c) { const now = new Set(splPids(c.name)), gone = [...c.had, ...c.taken].filter((x) => !now.has(x)); if (gone.length) splSweep(gone, '').catch(() => {}); } // ((stage 28) photos deleted there)
     // a new, empty frame in its place (not the old one sent to about:blank): a frame navigated after the screen's history entry was made
     // is sent back by the phone's Back, so the next time a panel closed by Back (or a question answered by it) would empty the page
     { const nf = document.createElement('iframe'); nf.id = 'spliceFrame'; nf.title = f.title || 'Splicing details'; try { f.contentWindow.location.replace('about:blank'); } catch (e) { /* closed already */ } f.replaceWith(nf); }
@@ -26852,29 +27078,98 @@
   }
   /** Show on the map (a map pin on the page's cards and warnings): the page closes (its answers saved) and the map shows that record,
       centred and ringed as a pick in Records is, so the user can fix it there (add the site, move the pin). false: no such record or position. */
-  async function spliceShowOnMap(id) {
+  async function spliceShowOnMap(id, place) {
     const c = splNow; if (!c || c.name !== S.project) return false;
     const p = points.find((x) => String(x.id) === id && x.project === c.name);
     if (!p || !Number.isFinite(+p.lat) || !Number.isFinite(+p.lon)) return false;
     LOG.info('splice.map', { el: elemOf(p) });
+    splBack = { name: c.name, place: splPlace(place) }; // (stage 29, item 71) where the page was, for ‹ Back to splicing
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
     map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19));
     return true;
   }
+  /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
+     on drawing") where the page was when it showed a record on the map or the Drawing (its view, zoom and pan, panel, selection, View / Edit),
+     given back to it by "‹ Back to splicing" (on the map: the found record's chip; on the Drawing: a button over it) */
+  let splBack = null;
+  const splPlace = (o) => { try { const t = JSON.stringify(o); return o && typeof o === 'object' && t.length < 200000 ? JSON.parse(t) : null; } catch (e) { return null; } };
+  function splBackGo() { const b = splBack; if (!b) return; splBack = null; splBackSync(); guard(() => spliceOpen(b.name, { back: b.place }), 'Splicing details not opened'); }
+  function splBackSync() {
+    const w = $('drawWrap'); if (!w) return; let b = $('drawSplBack');
+    const on = !!splBack && !!drw && drw.project === splBack.name && stack[stack.length - 1] === 'drawing';
+    if (!on) { if (b) b.hidden = true; return; }
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'drawSplBack'; b.className = 'btn small primary'; b.textContent = '‹ Back to splicing'; b.title = 'Back to the splicing details, where you were';
+      b.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.25)'; b.addEventListener('click', splBackGo); w.appendChild(b); }
+    b.hidden = false;
+  }
+  /** Show on the Drawing: the page closes (its work saved), the Drawing opens on that record, centred and picked, with ‹ Back to splicing. */
+  async function spliceShowOnDrawing(id, place) {
+    const c = splNow; if (!c || c.name !== S.project) return false;
+    const p = points.find((x) => String(x.id) === id && x.project === c.name); if (!p) return false;
+    LOG.info('splice.drawing', { el: elemOf(p) });
+    splBack = { name: c.name, place: splPlace(place) };
+    await closeAll(); openDrawing();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
+    const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
+    drw.found = String(it.p.id); drawCefShow(it.p.id); splBackSync();
+    return true;
+  }
+  /* (stage 30, item 80, the owner: "add pressing esc on keyboard goes back to splicing") Esc on the Drawing or the map after Show: back */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !splBack || splBack.name !== S.project || e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '') || !$('askBox').hidden) return;
+    const top = stack[stack.length - 1], onMap = !stack.length && hlFrom === 'splice';
+    if (top !== 'drawing' && !onMap) return;
+    e.preventDefault(); e.stopPropagation(); splBackGo();
+  }, true);
   window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
-    showOnMap: (id) => spliceShowOnMap(String(id || '')) };
+    showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
+  /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
+     as the Drawing's photo notes are (splp…); meta.splice2.A.photos holds only references: { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }.
+     They travel with the project's backup and its shares (with only the changes: when the splicing was saved since), and come back from them. */
+  const splPhotoIds = (s) => { const o = [], P = s && s.A && splObj(s.A.photos); if (P) Object.values(P).forEach((L) => (Array.isArray(L) ? L : []).forEach((x) => { if (x && typeof x.id === 'string' && /^splp[A-Za-z0-9]{4,40}$/.test(x.id)) o.push(x.id); })); return o; };
+  function splPids(name, since) { const s = spliceOf2(name); return s && (!since || String(s.at || '') > since) ? [...new Set(splPhotoIds(s))] : []; }
+  async function splAddPhoto(file) {
+    const c = splNow; if (!c || !file) return null; const lk = cefLockText(c.name); if (lk) throw new Error(String(lk));
+    if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) throw new Error('that file is not a picture');
+    busy('Keeping the photo…');
+    try {
+      const own = file instanceof Blob ? file : new Blob([await file.arrayBuffer()], { type: file.type || 'image/jpeg' }); // (a file picked inside the page's frame: the app takes its own copy)
+      const im = await makeStoredImages(own), id = `splp${uid()}`; await dbPut('photos', { id, clean: im.clean, thumb: im.thumb });
+      const d = await phDims(id); if (!d) { await dbDel('photos', id).catch(() => {}); throw new Error('the picture could not be read'); }
+      c.taken.push(id); LOG.info('splice.photo', { kb: Math.round(im.clean.size / 1024), px: d.w, py: d.h }); return { id, w: d.w, h: d.h };
+    } finally { busy(false); }
+  }
+  /** A photo of the splicing as the page shows it (big: the photo as kept, else its small copy): a data URL ('' when it is not there). */
+  async function splPhotoSrc(id, big) {
+    if (!/^splp[A-Za-z0-9]{4,40}$/.test(id)) return ''; const ph = await dbGet('photos', id).catch(() => null), b = ph && (big ? ph.clean || ph.thumb : ph.thumb || ph.clean);
+    if (!(b instanceof Blob)) return ''; return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || '')); fr.onerror = () => res(''); fr.readAsDataURL(b); });
+  }
+  /** Photos of the photo store that no project's splicing uses any more (except: a project being deleted). */
+  async function splSweep(pids, except) {
+    const used = new Set(); allProjects().forEach((n) => { if (n !== except) splPids(n).forEach((x) => used.add(x)); });
+    for (const pid of new Set(pids)) if (/^splp/.test(pid) && !used.has(pid)) await dbDel('photos', pid).catch(() => {});
+  }
+  /** The photos of a splicing from the file it came in (a backup, a share), when the file has them. */
+  async function splPhotosIn(z, pre, s) {
+    if (!z || !s) return; for (const pid of new Set(splPhotoIds(s))) {
+      const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
+      if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
+    }
+  }
+  splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
   /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
   async function spliceMerge(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
-    if (o.fresh) { if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already)
+    if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
     // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
     const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
     const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
     if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') splicePut2(proj, inc2);
+    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2); } // ((stage 28) its photos from the file first)
     o.splSaid = say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
     if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take', v2: w2 || '-' });
   }
@@ -27289,6 +27584,9 @@
   window.__polecam.drwNotes = () => ({ notes: drw ? JSON.parse(JSON.stringify(notesOf(pmeta(drw.project)))) : [], pend: drw ? (drw.notePend || []).slice() : [], made: drw && drw.ph && drw.ph.tools ? JSON.parse(JSON.stringify(drw.ph.tools.notes || null)) : null });
   window.__polecam.drwNotesSweep = () => drwNotesSweep();
   window.__polecam.drwCmd = () => (drwCmd ? drwCmd.state() : null); // ((beta 7.22, command line) tests: the line as it is now)
+  window.__polecam.drwBox = () => ({ on: !!(drw && drw.boxOn), chip: !$('drawBoxOn').hidden, now: window.GeBox ? window.GeBox.now(document) : null, cursor: $('drawCanvas').style.cursor || '' }); // ((stage 32, item 91) tests: Box on, the box shown now
+  window.__polecam.drwInBox = (p0, p1, mode) => drwInBox(p0, p1, mode); // ((stage 32, item 91) tests: what a box from p0 to p1 (plan metres) takes
+  window.__polecam.drwCopyFree = (ids, d) => drwCopyFree(ids, d); // ((stage 32) tests: where copies moved by d land: d, or the free room nearest it ({ d, moved, full }))
   /* (beta 7.12, Drawing edit) for tests: what the plan shown draws of an item (its own items of the display list): its lines (each subpath's points in metres), how many texts and pictures */
   window.__polecam.drwOwn = (id) => { const P = drw && drw.ph, PL = P && P.plan, i = P && P.mvIdx ? P.mvIdx.get(id) : null; if (!PL || i == null || !PL.byOwn || !PL.byOwn.has(i)) return null;
     const { items: IT, subs: SB, pts: Pp } = PL.raw, o = PL.origin, out = { lines: [], texts: 0, images: 0 };
@@ -27349,6 +27647,7 @@
     return { grid: m.planGrid ? JSON.parse(JSON.stringify(m.planGrid)) : null, id: (m.planRoads || {}).id || null, roads: K ? K.parts.map((x) => ({ bb: x.bb, nb: x.nb, zone: x.zone, src: x.src, at: x.at, roads: x.roads.length, pois: x.pois.length, note: x.note, names: x.roads.map((r) => r.name), ...(x.houses ? { houses: x.houses.length, hsrc: x.hsrc } : {}) })) : null, ...(m.refPick ? { refPick: JSON.parse(JSON.stringify(m.refPick)) } : {}) }; }; // ((beta 7.14, Roads again) and the roads' names; (beta 7.24, houses and reference) their houses; the reference's picks)
   /* (stage 11, existing cable) tests: the project's existing cables; the one being drawn (its taps, step, busy); a tap on the map (lat, lon: as a finger
      there, snapped as the user's); the map's lines; the job's xcab; a pin's place on a cable */
+  window.__polecam.exSheets = { of: (n) => exSheetsOf(n || S.project), scope: async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return { exs: J.EXS, ns: J.NS ? JSON.parse(JSON.stringify(J.NS)) : null }; } }; // ((stage 29) tests: Sheets for the existing cable, and the scope the plan gets
   window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */
     tap: (lat, lon) => xcTap(L.latLng(lat, lon)), start: (id, step) => xcStart(id ? xcList(S.project).find((c) => c.id === id) : null, step), ll: (id) => { const c = (XC && XC.c.id === id ? XC.c : null) || xcList(S.project).find((x) => x.id === id); return c ? xcLL(c) : null; }, // (the one being drawn or edited, else as kept)
     len: (id) => { const c = xcList(S.project).find((x) => x.id === id); return c ? xcLen(c) : null; }, job: (n) => JSON.parse(JSON.stringify(xcJob(n || S.project, S.zone))), merge: (mm) => xcMerge(S.project, mm), nearest: (lat, lon, m) => { const h = xcNearest({ lat, lon }, m || 5); return h ? { id: h.id, d: h.d, lat: h.lat, lon: h.lon } : null; },
@@ -27367,6 +27666,8 @@
   window.__polecam.spanTap = (a, b) => { const s = routeModel().spans.find((x) => spanKey(x.ia, x.ib) === spanKey(a, b)); if (!s) return false; spanSel = [s.ia, s.ib]; routeSel = null; rtTools = true; routeRefresh(); return true; };
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
   window.__polecam.drwRedraw = () => { const t0 = performance.now(); drawDrawing(); return performance.now() - t0; };
+  window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
+  window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
   window.__polecam.drwPlanHold = (on) => { drwPlanHold = !!on; if (drw && !$('drawing').hidden) { drwPhHint(); drwPlanUi(); renderDrawLegend(); drawDrawing(); } };
@@ -27396,5 +27697,5 @@
     left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
-    of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
+    of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
 })();

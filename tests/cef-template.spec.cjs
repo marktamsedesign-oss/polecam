@@ -8,7 +8,8 @@
    - the editor's files (the Save ZIP files, planFiles): the DXF on the template, a sheet for each page of the DXF (its Pages of the DXF: the
      cover, contents, legend, isometric and top view), each with the client's frame and its fields filled; the PDF every page on the client's
      sheet (A3 landscape, the client's labels and logo, "n OF N", the project and site); the README says so; (beta 7.21, CEF site details) the
-     project's serial number (Project details) on no sheet: the CEF's SERIAL field is its own Serial / reference, blank unless typed
+     project's serial number (Project details) in no title block: the CEF's SERIAL field is its own Serial / reference, blank unless typed
+     ((beta 7.40, CEF site label) the serial number is a line of the site label on the drawing, not of a sheet's title block)
    - the editor's buttons: Both (ZIP) says the files are on the client's template; a template the CEF cannot be printed on (no CEF sheet): the
      app's own frame, and the note says why
    - the Drawing export's CEF plans (made out of sight, one plan after the other): on the template too; (stage 11, templates) the admin's testing CEF

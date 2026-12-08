@@ -85,3 +85,159 @@ These notes come from the owner's reference files (a PowerPoint of Access OSP si
 - **One source of truth for sizes:** the FDU size is written on the ODF record (`boq.odf`); a cable's size, fibers per buffer (`fpt: 6`, absent for 12) and cable ID (`cableId`, printed `<ID>-L1`, `-L2`… per piece) on its RUN, through Route's own write (the closures' sizes follow at once). Each of these three fields keeps its own time on the RUN (`ft: { size, fpt, cid }`, stamped by Route's write), so at a Share a field changed later on one phone is kept even when the other phone's RUN is newer as a whole. A site with two ODFs takes the size from, and writes it to, the ODF its cable leaves from. A pole with both a closure and a dummy NAP is drawn as the closure; the page says the dummy NAP is not drawn yet. A locked piece cut by a closure added later keeps its locked fibers on the new pieces. A new cable is offered only in the sizes the app has; a size of another family (a light cable to 24C) is asked first in the app. Undo writes the old value back.
 - **The reminder:** opening the Drawing (bottom bar) of a project with a route that still has no CEF plan for a new tower site (As-Plan) or no splicing details: *Please create …*, with the two plan icons as big buttons (**Make the CEF plan**, **Make the splicing details**) and a quiet ✕ for **Later** (Esc and the phone's Back too); once per project each time the app is opened. Export the plan says it again in a soft box (*Still to make for this project*).
 - **One PDF** (Export the plan; with Simple DXF the tile shows that it needs the company template and a tap leads to Plan settings): an icon tile with the three plans (the plan's sheets, the CEF plan's tower, the splicing details' join; a green dot when a plan is made, amber when not yet) and the caption *One PDF*. It makes one PDF: the plan's sheets of the drawing the Drawing shows (as *Also a PDF to print* draws them), then each tower site's CEF plan (its own PDF, made in the hidden frame as Export DXF's *Also the CEF plans*), then the splicing details (`Splice.build(model, ['sld', 'detailed'])` in the app's window: single line diagram, key map, grid sheets), put together with pdf-lib with a bookmark per part, and offered in the result box (the website's download or Share, the Android app's Documents or share sheet). A plan not made yet, or splicing details not finished (questions left, a cable with no type, a size too small, a leg short of fibers), is asked first: **Make it now** (the editor opens over Export; at Done the tile is shown again) or **Export without it**. The export issues the splicing details: their fibers lock as the page's Export locks them (`Ask.locks`, shared by both), saved without cancelling an approval; an accepted (view-only) task is exported as it is, with no question. Export DXF and its ZIP are unchanged.
+
+## Beta 7.34's feedback (items 59-70)
+
+What the owner asked after Beta 7.34, and what the page does now. Each item has its own test in `tests/splice-edit.spec.cjs` (the page in the app's frame, on the made-up project of `tests/splice-fixture.cjs`), the engine's parts in `tests/splice-edit.test.cjs`.
+
+- **One ODF (61):** Add's palette has one ODF tile (no Homing ODF). Placed, its dialog asks the site's name, the FDU ID, New or Existing and the size (12 · 24 · 48 · 72 · 144 · 288, 48 at first). An old Homing ODF (kind `home`) loads as an ODF.
+- **New or Existing (64, 65):** every closure, dummy NAP, ODF and cable can be New (red) or Existing (blue) on its page, in its details or from the drawing's menu. On a survey record the choice is kept with the splicing (`A.st`, `A.cst`) and the record stays as it is. A cable can be the **Existing main**; marked mains pass through a closure uncut, even when their sizes differ.
+- **Delete (66):** an element, a cable or a text box placed on the page is deleted (the Delete key, the bar, the menu), with the cables left with fewer than two points and its splices. A survey record is only removed from the splicing details (`A.hide`; Bring back on the Splicing page). One Undo step.
+- **Edit everything (70):** in Edit, a double-click on a text edits its words where they are (Ctrl+Enter or a click away keeps them, Esc cancels). An element's details are one form (its ID, written to its record; its pole; its size; New or Existing; its words).
+- **The bypass (60):** one form asks for both FDUs (the FDU ID is required; the label, the size, New or Existing). It is drawn as a bypass, its page shows both FDUs with their active ports (tap a port), and the patch cords take the vacant ones.
+- **Joined as found (59):** tap a fiber in use, then the fiber it is joined to: an existing join (`A.asf`, [E35]). It is drawn crossing, counts no splice and is said AS FOUND. Only between existing cables.
+- **No automatic re-layout (62):** adding an ODF or a cable moves nothing that is already there. The places are pinned (`E.sld['@pin']`) and the hand offsets are kept. A drag snaps to smart guides (the same row, column or spacing), and Align lines up what is selected. *Fit to the sheet* lays the drawing out anew.
+- **Cable ends (63):** a cable ends in the middle of a side of each box and runs square ([E37] `cableRoutes`: no slanted lines; it goes round other symbols). *Auto* takes the side facing the other end. To set a side, use the cable bar's **Ends ▾** (Auto · Left · Right · Top · Bottom) or drag a round end to another side. Single line only.
+- **The drawing's menu (67):** right-click or long-press an element to get **Add here ▸**, Open, Edit details, **Photos**, Make new / existing, Delete (Remove), Show on the map. Right-click the paper to get Add here. An item that can't be used is greyed and says why. The keyboard works too (the ContextMenu key or Shift+F10, the arrows, Esc).
+- **Commands (69):** in Edit, `vendor/cmd/cmdline.js` is attached to the drawing (`GeCmd.attach`, the host in `page/edit.js`). You can use COPY (a new point with a new ID; a closure or dummy NAP copy must land on a cable), MOVE, ROTATE (in steps of 90°), ERASE/DELETE, ALIGN, UNDO and REDO, among others. Each command is one Undo step. Distances are sheet millimetres. Type in Edit to open the line; the ⋯ menu's *Commands…* lists them.
+- **Photos (68):** a closure, an ODF, a dummy NAP, a bypass site or a cable can have photos.
+  - **Adding:** the Photos row on its page has Camera and Files. Each picture is kept by the app in its photo store, as the Drawing's photo notes are (`HOST.addPhoto` stores it as `splp…`; `HOST.photo(id, big)` gives it back as a data URL).
+  - **Storage:** the work keeps only references: `A.photos = { 'pt:<id>' | 'cab:<fid>': [{ id, at, w, h }] }`.
+  - **Viewing:** tap a photo to see it big, with Previous / Next and Delete (Undo brings a deleted photo back).
+  - **Sharing:** the project's backup and its shares carry the photos. With only the changes, they go when the splicing was saved since. A phone that takes the file gets them.
+  - **Clean-up:** a photo deleted on the page is swept from the store when the page closes, and a deleted project's photos go with it.
+  - **Not started:** photos added before the splicing is started are kept anyway. Such a copy never wins a merge over a started one.
+  - **Printing:** they are not printed on the sheets (a question for the owner).
+
+## The owner's next list (items 71-79)
+
+Each item has its own test in `tests/splice-edit.spec.cjs` (on the made-up project of `tests/splice-fixture.cjs`).
+
+- **A cable's length (77):** the PMI's figure: its spans as the plan writes them, with their allowance and loops, in whole metres (1,045m) ([E38]). A cable placed on the page: LENGTH TBF, or as typed. The OTDR distance is printed under it when it has been read.
+- **This build in red (75):** the fibers this build uses on an existing cable that passes a closure uncut read "this build" in red: on the closure's page, in its buffers and Main through here, and as red numbers on the detailed drawing ([E39]).
+- **Existing joins drawn like the splices (72):**
+  - The fibers passing a closure uncut are curves from dot to dot: in use solid blue and ringed, express light blue, this build red.
+  - A folded buffer is one curved band that says how many.
+  - A join found as it is is drawn in the existing blue, with a splice mark when it is straight.
+- **Where does it end (73):** "Where does F5 end?" (on a fiber of an existing cable, or on a port's label on the detailed drawing) follows the fiber through express and the existing joins (and an ODF's fiber to fiber joins) to its two ends.
+  - It says them: "F5 ends at … P5 (live) and at …", "…, cut, free".
+  - The moving dash runs along its cables in the existing blue, with a halo on each end.
+- **Terminations (74):** an ODF's or a dummy NAP's page has a Terminations section (new `page/term.js`, in `sw.js` SHELL). Its cables' fibers are on the left and its pigtails on the right, laid out as the closure's two sides.
+  - Layouts: Straight, Halves (two cables) or Free, and "As the app sets".
+  - A tap or a drag terminates a fiber on a pigtail, or joins two fibers.
+  - Per port: Reserve, Broken, or "Take its fiber off" (unterminated).
+  - Saved as `A.term[id] = { mode, map: [{ k, f, p }], ff, pst }`, which reaches the engine as `termMap`, `hold` and `broken` ([E40]).
+  - Printed on the ODF's box and the FTP as RESERVE, BROKEN and UNTERMINATED.
+  - Today's live ports are terminated on their fibers.
+- **Back to splicing (71):** Show on the map and the new Show on the Drawing (centred and picked) leave a "‹ Back to splicing" button. It brings the page back as it was: the view, the zoom and pan, the panel and the closure's sides, the selection, and View or Edit.
+- **Model space (78):** the detailed drawing is never laid out again either.
+  - Its place and boxes are kept as the single line's are (`E.det['@pin']`, [E41]).
+  - More › Sheet › **Add a sheet** lays one more A3 frame over the drawing (`E[view]['@sheets']`; `frm:<i>` is its move or Hide, as the legend's is). Each frame prints what is inside it on a sheet of its own, clipped to the drawing area; the first sheet is clipped too when there are more.
+  - A drawing that reaches past every sheet gets a warning.
+  - **Fit to the sheet** works on both drawings.
+  - The legend and the CONNECTIONS box were already placed items (moved on the sheet).
+  - The places are fixed by the first change, not when the page is opened.
+- **Labels never overlap (79):** after the user's edits ([E42] `declutter`), a label that meets other words, a symbol or a line moves to the nearest free place. Nothing else moves.
+  - Labels on the single line: names, tags, a cable's words and its length, the fibers at a closure. On the detailed drawing: a box's or a cable's words.
+  - A cable's words go along their cable first.
+  - A thin leader is drawn when the label moved further than its height.
+  - When two labels meet, the lower one moves (length < cable words < fibers < tag < name). A label moved by hand stays.
+  - A cable's words and its length lie along the stretch they sit by.
+  - A hand move starts where the label is drawn (`plan.auto`).
+  - `model.noDeclutter` turns the pass off.
+
+Questions for the owner:
+- Should the first open fix the places, or the first change (as now)?
+- Should a sheet's frame also be sized or turned (A3 landscape only now)?
+- Should the leaders have an arrowhead or a dot?
+
+## Beta 7.36's feedback (items 80-85)
+
+Each item has its own test in `tests/splice-edit.spec.cjs` (the made-up project again).
+
+- **Show on the Drawing (80):** for a closure, or a dummy NAP drawn as its own symbol beside its pole, it centres on that symbol, outlines it as the pick and rings it with a large dashed circle; the pole is not picked. The line under says "CL-… on TP-…". Only a record with no symbol of its own on the Drawing falls back to its pole. Esc on the Drawing or on the map then goes back to splicing.
+- **Terminations by buffer (81):** an ODF's or a dummy NAP's Terminations look like the closure's page.
+  - A heading block per cable (its ID, what it is, where the cable goes and the points on the way) and the FDU's block (its ID, the site, its pigtails). These replace the F1-12 … / P1-12 … range chips.
+  - On the left every cable here, each fiber by buffer; on the right the pigtails by 12 (or the other cable's buffers). A tap folds or opens one.
+  - A fiber to a folded buffer or group is one band that says how many.
+  - With several cables each is numbered (1, 2) on its block, its buffers and its pigtails ("1:F4").
+- **A port picked on the detailed drawing (82):** only the lane of the rest that carries its fibers is lit, not the cable's other spare lanes. The moving dash runs on through each closure's pass, one line port to port. The lanes and their passes carry their fibers ([E45] `lnf`, `lnc`).
+- **Model space (85, 83):** each drawing lies on an open canvas (no border or title block; those are only on the A3 sheets and in the export) that pans and zooms freely ([E44]).
+  - The sheets' frames are drawn over it as outlines named Sheet 1, 2 … The view chip always says "PDF: n sheets".
+  - Sheets ▾: **Add a sheet**, and Fit: 1 sheet, 2 × 1, 2 × 2 or Auto (readable: the fewest frames at which the smallest words print at the target size). A frame can be moved or hidden.
+  - Each frame prints exactly what is inside it. The PDF, the A3 sheets and the count agree. No grid names (A-01 …) on the sheets.
+  - The detailed drawing fits itself readably (one sheet when it is readable on one). An existing project keeps its drawing where it is: a fit is fixed by the first change.
+- **Short words, never upside down (84):** TBC for TO BE CONFIRMED, CAPACITY: 48, VACANT: TBC, Capacity: 72, NO SPLICES · PASS-THROUGH ([E43]).
+  - A label never reads upside down: it reads left to right, or bottom to top.
+  - The fibers' words at a closure lie along their cable.
+  - A point's words stay off its own symbol (the bypass's ODF lines).
+- **The cables on the ports (84):** an ODF's or a dummy NAP's page puts each cable on the ports on a row of its own: its fibers F_ to F_ on the ports from P_ (the last port worked out).
+  - Quick choices: Same numbers (F1 on P1), Next free ports (the first ports no other cable takes), Take it off, Put it on the ports.
+  - One line says what will happen (or what clashes, and Apply waits). The drawing below shows it dashed until Apply.
+  - Apply is one step; Undo is at hand. Straight and Halves are these rows' quick choices now.
+
+Questions for the owner:
+- Should frames carry match lines between them?
+- Should a frame be sized or turned (A3 landscape only now)?
+- Keep "ODF PORTS" on the dummy NAP's words, or shorten it too?
+
+## Beta 7.37's feedback (items 86-90)
+
+A tester worked through nine made-up scenarios (straight lines, dummy NAPs, bypasses, mixed, large, edits, As-Plan changes, a phone) and reported 22 findings. Each fixed finding has its own test in `tests/splice-scenarios.spec.cjs` (made-up projects only).
+
+- **One arrangement, two drawings (86):**
+  - An add, a move or a delete changes only that element and its cables.
+    - A new element goes between the two points it was put between, as they are drawn. Room is made on its side only; the rest stays.
+    - A move on one drawing is carried to the other, clear of the other boxes.
+  - A box moved by hand on the detailed drawing stays where it was put ([E46]). Its cables are routed again from it: square runs, no fiber left loose or drawn through another box.
+    - A fiber, a splice or a port row never moves on its own: a drag moves its element.
+    - Two boxes that grew into each other (a closure taller with more cables) are set apart. The one the app keeps moves the shorter way, leaving room for the cables that come in; one moved by hand never moves.
+    - A cable whose way into its far box is blocked by a box just before it comes down past that box (its end shorter than its words).
+    - A cable whose square way would still cross a box, another's or its own bypass's other panel, goes round it ([E50]): the stretch is moved to just past the box's edge (and a margin), or it takes an extra pair of bends round the box. A bypass's box counts its ODF names. This covers a loop drawn by hand (a closure › a bypass › a dummy NAP the closure also feeds, S3).
+  - The words keep their places ([E48]).
+  - Words over words, more than one pass ([E42], S3 with three bypasses close together): a label with no free place near it has what it meets moved instead (a point's words before a cable's). Else it goes further: a point's words anywhere inside the drawing as it is, under a leader; a cable's words (its name, its length, its fibers') stay beside their own cable, read across a stretch where they found no place along it. At the last a label takes a place where it meets no words and no symbol. A label moves once; one moved by hand never moves, nor does a symbol.
+  - "Moved by hand" counts only the user's moves. The first answers do not re-lay a drawing already seen.
+  - Once the first questions are answered (where the work starts, where its fibers go, how many), both drawings are kept: the detailed drawing goes through every change made on the single line, in order, whether or not it is opened between them (the owner: "as i add more elements on the single line diagram, the more the detailed splicing details destroys itself"). Opened at the end, it is the same as when it is looked at after each step. A drawing not seen before the first answers is laid out by them, as the plan puts it.
+  - A point new on the detailed drawing is placed beside its neighbours on no other box. The drawing is then built with it there, and if any of its lines runs through a box (or another's line through it), the next free places are tried, nearest first (at most 8), and the one where fewest do is kept (S5: a closure added on a branch beside a dummy NAP, its 24C through that box).
+  - Changes made to the As-Plan arrive when the page opens. An element added only here gets a grey dashed outline and one line in the list: "Not on the As-Plan: n added here". It is drawn and printed like the others.
+  - Work drawn before any question is answered is kept on Done (F12).
+- **Quiet (87):**
+  - A message is said once a visit. Exceptions: a refusal (not twice in a row), and the answer to a request (Undone, Exported). A delete that takes something with it always says what went.
+  - The notes are information, not warnings: a warning box only for a real error.
+  - The blue Next only for the first questions.
+  - The bypass offer comes folded and is never asked.
+  - A tip is shown once and can be closed.
+- **ODF › closure / dummy NAP / bypass › ODF (88):**
+  - **Add › Cable** takes the whole way: the first ODF, the points on the way, the last ODF tapped twice (or double-clicked).
+  - One cable per stretch between ODFs and bypasses. A closure or a dummy NAP on the way is passed through. A bypass on it is marked.
+  - Asked once: New or Existing, and the size (the fibers the work needs, at least 12C). Then each cable's ID and length.
+  - With nothing answered yet, the start and where its fibers go come from the way.
+  - Two exchanges joined through a closure: the first question offers both ends (F6).
+  - A way drawn from an ODF through a bypass to another ODF (or a dummy NAP) is a connection of its own ([A5] in `ask.js`, F22):
+    - its fibers are patched P↔P at the bypass (the app's choice, changed on the bypass's page);
+    - its ends are on vacant ports;
+    - its traces are whole.
+    - A way that is already a leg of the work stays that leg.
+  - A dummy NAP met by two heavy cables takes both in its pair port (in and out), with nothing to fix (F21).
+  - A dummy NAP the work starts at keeps all its cables in the work. A closure added on one of them no longer cuts off the other leg (S2b: "No cable reaches DEMO WEST EXCHANGE").
+- **The tester's findings (89):** the fixes are listed in `tests/PENDING-REGRESSION.md`.
+  - On a phone, after Add the sheet stays lowered with the drawing in sight (F19). The panel follows the element selected, moved or added (F20).
+  - The "moved by hand" button keeps clear of the view chip, and the toolbar row shows that it scrolls (F18).
+- **Frames (90):**
+  - Frames the app lays cover everything and follow the drawing as it grows ([E47]).
+  - A frame that would print nothing is dropped ([E49]): a line counts where it runs inside the frame, words by their middle. The frames are Sheet 1, 2… in order.
+  - Frames set by hand stay where they are; the chip says "n items outside the sheets · Fit".
+  - The PDF, the A3 view and "PDF: n sheets" agree.
+
+Not changed, and why:
+- **A bypass with three cables:** it patches only its first two (ODF1's and ODF2's), as its page does. A way through its third cable is not a connection until the user patches it.
+- **A dummy NAP's pass-through:** the main's fibers that pass a dummy NAP (spliced or uncut) are drawn across its box, by design (S2: the harness counts them as lines through a box).
+- **Words at a frame's edge:** words print whole on the sheet that holds their middle, so a label can reach 3-5 mm past the frames. A frame for that tail alone would be a blank page.
+- **The tester's harness:** it traces only FIBER lines, so a trace through a bypass's patch cord reads as two pieces there. The spec's own trace joins the two sides of a port's square.
+
+- **A sheet with only the legend or the CONNECTIONS box:** when the legend (or the box) would meet the drawing, the frames get one more row for it ([E47]), and that sheet prints only it. It is not blank, but it is one page more.
+
+Questions for the owner:
+- The legend or the CONNECTIONS box alone on a sheet: keep it so, or let it sit over a free corner of the drawing's last sheet?
+- How many fibers should a hand-drawn way through a bypass carry? Now: the work's count (the fibers per leg). More are patched on the bypass's page. The other choice is every fiber of the smaller cable.
+- An element added only here: should the outline print too? Now it shows on the page only.

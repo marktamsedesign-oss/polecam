@@ -121,13 +121,16 @@ const recOf = (page, id) => page.evaluate((i) => JSON.parse(JSON.stringify(windo
 const backup = (page) => page.evaluate(() => window.__polecam.drwShare.backup());
 const restore = (page, b64) => page.evaluate(async (b) => { const u = Uint8Array.from(atob(b), (c) => c.charCodeAt(0)); window.__xcZip = new Blob([u], { type: 'application/zip' }); return window.__polecam.xc.restore(); }, b64);
 
-test('meta.splice2: the page\'s v2 save kept beside v1, given back as saved2; nothing written when nothing changed; too large refused; started and the dot read it', async () => {
+test('meta.splice2: the page\'s v2 save kept beside v1, given back as saved2; nothing written when nothing changed or for a look (drawn work kept, F12); too large refused; started and the dot read it', async () => {
   const { ctx, page, errors } = await open();
   await openPage(page);
   const i0 = await host(page, 'init');
   assert.equal(i0.saved2, null, 'nothing saved yet'); assert.ok('saved' in i0, 'saved (v1) still given');
-  assert.deepEqual(await host(page, 'save', { ...SAVE2(), A: A2({ started: false }) }), { ok: true, msg: '' }, 'a look (nothing started): nothing written');
+  assert.deepEqual(await host(page, 'save', { ...SAVE2(), A: A2({ started: false }), D: {}, E: {}, title: {} }), { ok: true, msg: '' }, 'a look (nothing started, nothing drawn): nothing written');
   assert.equal(await hook(page, 'of2'), null);
+  // (stage 31, F12) drawn before a question is answered (a part moved, a record renamed, a title): kept, still not started
+  assert.deepEqual(await host(page, 'save', { ...SAVE2(), A: A2({ started: false }) }), { ok: true, msg: '' }, 'drawn, nothing answered: written');
+  const k0 = await hook(page, 'of2'); assert.equal(k0.A.started, false); assert.deepEqual(k0.E, SAVE2().E, 'the move kept'); assert.deepEqual(k0.D, D2(), 'the rename kept');
   assert.deepEqual(await host(page, 'save', SAVE2()), { ok: true, msg: '' }, 'saved');
   const k1 = await hook(page, 'of2');
   assert.equal(k1.v, 2); assert.deepEqual(k1.A, A2()); assert.deepEqual(k1.D, D2(), 'D kept as given'); assert.deepEqual(k1.E, SAVE2().E); assert.deepEqual(k1.title, { note: 'DEMO NOTE' }); assert.deepEqual(k1.set, { tube: 'lowest', detOne: false });

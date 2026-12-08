@@ -49,12 +49,18 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #sv .hv{fill:rgba(28,126,214,.08);stroke:#1c7ed6;stroke-width:1;vector-effect:non-scaling-stroke}
 #sv .hdl{fill:#fff;stroke:#1c7ed6;stroke-width:1.6;vector-effect:non-scaling-stroke;cursor:nwse-resize}
 #sv .hdl.rot{cursor:grab}
+#sv .hdl.cend{fill:#1c7ed6;stroke:#fff;cursor:move}
 #sv .flash{fill:rgba(255,212,59,.35);stroke:#f08c00;stroke-width:2;vector-effect:non-scaling-stroke;animation:fl 1.2s ease-out 2}
 @keyframes fl{0%{opacity:1}100%{opacity:.25}}
 /* the round tools (lower right), the chip of what was changed by hand, the information line, as on the Drawing */
 .rtools{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:10px;z-index:4}
 .round{width:var(--tap);height:var(--tap);border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;font-size:22px;line-height:1}
 .round svg.i{width:22px;height:22px}
+.round[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)} /* (stage 32, item 91: the Select box tool on) */
+#stage.edit.boxing{cursor:crosshair}
+#stage.carrying,#stage.carrying *{cursor:copy!important}
+#stage.spacepan,#stage.spacepan *{cursor:grab!important}
+#stage.spacepan.panning,#stage.spacepan.panning *{cursor:grabbing!important}
 .chg{position:absolute;right:76px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #1c7ed6;background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer;box-shadow:var(--shadow2)}
 .chg b{color:#1c7ed6}
 .viewchip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;padding:5px 12px;border-radius:999px;background:var(--navy);color:#fff;font:700 calc(12px * var(--fs))/1.2 var(--sans);box-shadow:var(--shadow2);pointer-events:none;white-space:nowrap}
@@ -84,11 +90,21 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .pal button[aria-pressed=true]{box-shadow:0 0 0 3px #1c7ed6}
 .pal button.asplan{background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);position:relative}.pal button.asplan::after{content:'';position:absolute;inset:9px;border-radius:50%;background:var(--surface)}
 .pal button.off{background:linear-gradient(135deg,transparent 46%,#e03131 46%,#e03131 54%,transparent 54%),#fff}
+.pal .hlpick{position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line);background:conic-gradient(#ff0,#c8f7c5,#cde8ff,#ffd1e8,#ffd8a8,#ff0);cursor:pointer}
+.pal .hlpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .pal small{flex-basis:100%;max-width:300px;font-size:calc(11.5px * var(--fs));color:var(--muted)}
 /* the panel: at the right on a computer, a sheet from the foot on a phone */
 .panel{flex:none;width:400px;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);min-height:0;z-index:6}
 .phead{flex:none;padding:12px 14px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .grab{display:none}
+/* (stage 33, item 100) the panel's edge: dragged, the panel wider or narrower (kept on this device) */
+.panel{position:relative}
+.pgrip{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:7;touch-action:none}
+.pgrip::after{content:'';position:absolute;left:3px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--line);opacity:0;transition:opacity .15s}
+.pgrip:hover::after,.pgrip:focus-visible::after,.pgrip.on::after{opacity:1;background:#1c7ed6}
+.pgrip:focus-visible{outline:none}
+body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
+.panel.dragh{transition:none}
 .pbody{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px;overscroll-behavior:contain}
 .status{display:flex;align-items:center;gap:10px}
 .ring{--p:0;flex:none;width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--ok) calc(var(--p) * 1%),var(--line2) 0);display:grid;place-items:center}
@@ -222,6 +238,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
   .panel{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:calc(100% - 8px);border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);transition:height .2s ease}
   .panel.peek{height:128px}.panel.half{height:58%}.panel.full{height:calc(100% - 8px)}
   .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 2px;cursor:grab}
+  .pgrip{display:none}.phead{touch-action:none}
   .phead{padding:6px 12px 8px;cursor:pointer}
   .stage{padding-bottom:128px}
   .drwtb{left:6px;right:6px;top:auto;bottom:138px}
@@ -344,6 +361,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .stl.bad{border-color:#ffa8a8}.stl.bad .stw{color:#c92a2a}.stl.ok .stw{color:var(--ok)}
 .stl .chev{width:12px;height:12px;color:var(--muted);transform:rotate(90deg);transition:transform .15s}.stl[aria-expanded=true] .chev{transform:rotate(-90deg)}
 .status1 .next{flex:1;min-width:0;min-height:48px;padding:6px 12px}
+.stl.q{min-height:44px;padding:2px 10px 2px 14px;font-size:calc(13.5px * var(--fs))}.stl.q .stw{font-weight:600}
 .status1 .next>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .misslist{max-height:42vh;overflow:auto;margin:2px -4px 0;padding:0 4px 4px}
 .misslist .item{margin:4px 0}
@@ -385,14 +403,19 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .askdlg{max-width:440px}.btn.bad{background:#c92a2a;color:#fff;border-color:#c92a2a}
 .kbd{display:inline-block;min-width:1.6em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;font:600 .85em/1.5 var(--mono, monospace);text-align:center;background:var(--chip)}
 /* (demo 6, item 22) the main's two ends side by side: through, live, straight spliced, a folded buffer's band */
-#splSvg .pthru{stroke:#adb5bd;stroke-width:1}#splSvg .pthru.live{stroke:#495057;stroke-width:1.6;stroke-dasharray:5 2}
-#splSvg .pband line{stroke-width:5;stroke-opacity:.35;stroke-linecap:round}#splSvg .pband text{font:600 9.5px var(--sans);fill:#495057}
+/* (item 72) the existing fibers passing uncut drawn as the splices are: curves; in use solid blue, express light blue, this build's red */
+#splSvg .pthru{fill:none;stroke:var(--exist);stroke-width:1.2;stroke-opacity:.42}#splSvg .pthru.live{stroke-width:1.8;stroke-opacity:.9}#splSvg .pthru.bld{stroke:var(--new);stroke-width:2;stroke-opacity:1}
+#splSvg .pband path{fill:none;stroke-width:6;stroke-opacity:.32;stroke-linecap:round}#splSvg .pband path.pbc{stroke:var(--exist);stroke-width:1.4;stroke-opacity:.55}#splSvg .pband.live path.pbc{stroke-opacity:.95}#splSvg .pband.bld path.pbc{stroke:var(--new);stroke-width:1.8;stroke-opacity:1}
+#splSvg .pband text{font:600 9.5px var(--sans);fill:var(--muted);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}#splSvg .pband.bld text{fill:var(--new)}
+#splSvg .rgx{stroke:var(--exist)}#splSvg .fmk{fill:#fff;stroke:var(--exist);stroke-width:1.2}
 #splSvg .jstr .jsu{stroke:#495057;stroke-width:3.6;fill:none}#splSvg .jstr{cursor:pointer}#splSvg .jstr.on .join{stroke-width:3}
-.spllg .ln.pt{border-top:1px solid #adb5bd}.spllg .ln.pl{border-top:1.6px dashed #495057}.spllg .ln.pb{border-top:5px solid rgba(31,95,214,.35);border-radius:3px}
+.spllg .ln.pt{border-top:1.2px solid var(--exist);opacity:.5}.spllg .ln.pl{border-top:2px solid var(--exist)}.spllg .ln.pr{border-top:2px solid var(--new)}.spllg .ln.pb{border-top:5px solid rgba(31,95,214,.35);border-radius:3px}
 .spllg .ln.ps{position:relative;border-top:2px solid #f08c00;box-shadow:0 0 0 .8px #495057}.spllg .ln.ps b{position:absolute;left:7px;top:-5px;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #333}
 .btn.bad-o{border-color:#ffa8a8;color:#c92a2a}.btn .ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 small.mut{color:var(--muted);align-self:center}
 .typerow{margin:4px 0 2px}
+/* (Beta 7.34, item 64) New or Existing on an element's or a cable's page */
+.strow{margin:2px 0 6px;align-items:center}.strow .mut{color:var(--muted);font-size:calc(11px * var(--fs));flex-basis:100%}
 /* (demo 6, item 25) the bypass face: two patch panels, the cords between */
 .bysum{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:calc(12.5px * var(--fs));line-height:1.4}
 .spl.byp{position:relative}
@@ -486,3 +509,213 @@ body.busy .stage,body.busy .panel{cursor:progress}
 [data-theme="dark"] .stl.bad .stw{color:#ff8787}
 [data-theme="dark"] .tube.leg .st{color:var(--new)}
 .ib.map{font-style:normal;padding:0 4px}.ib.map svg.i{width:18px;height:18px}
+/* (Beta 7.34, item 66) an element's or a cable's Delete (or Remove from the splicing details) on its page */
+.delrow{margin:-2px 0 8px}
+[data-theme="dark"] .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.bad-o{border-color:#a33a3a;color:#ff9b9b}}
+/* (Beta 7.34, item 70) a drawing's words edited where they are (on the white sheet, in both looks); an element's details in one form */
+.intx{position:fixed;z-index:45;display:flex;flex-direction:column;gap:6px;padding:6px;background:var(--surface);color:var(--ink);border:2px solid var(--edit-on);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.intx textarea{width:100%;min-height:34px;resize:none;border:1px solid #c9ced6;border-radius:6px;padding:4px 6px;font-family:var(--sans);font-weight:700;line-height:1.25;background:#fff;color:#111;text-transform:uppercase;outline:none}
+.intx textarea:focus{border-color:var(--edit-on)}
+.intxb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.intxb small{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.xform .xf textarea{width:100%;box-sizing:border-box;font:600 14px var(--sans);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#111;text-transform:uppercase;resize:vertical}
+[data-theme="dark"] .xform .xf textarea{background:var(--surface);color:var(--ink);border-color:var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .xform .xf textarea,:root:not([data-theme="light"]) .xform .xf input,:root:not([data-theme="light"]) .xform .xf select{background:var(--surface);color:var(--ink);border-color:var(--line)}}
+/* (Beta 7.34, item 60) a bypass's two FDUs: on its page (a card each: its ID, label, size, status, its active ports) and in its form */
+.bycard{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px;background:var(--surface)}
+.byhd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.byhd small{color:var(--muted)}.byhd .sp,.sec .sp{flex:1}
+.byid{font-weight:700;font-size:calc(13px * var(--fs))}.bylb{font-weight:600}
+.stb{font:700 calc(11px * var(--fs)) var(--sans);padding:2px 8px;border-radius:999px}.stb.ex{background:var(--exist-bg);color:var(--exist)}.stb.nw{background:var(--new-bg);color:var(--new)}
+.bysz{margin:4px 0 2px;font-size:calc(12.5px * var(--fs))}
+.byform fieldset.bff{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:4px 10px 6px}.byform legend{font-weight:700;padding:0 4px}.byform legend small{color:var(--muted);font-weight:500}
+.xform .xf2{display:flex;gap:10px}.xform .xf2 .xf{flex:1;min-width:0}
+[data-theme="dark"] .stb.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .stb.nw{background:#3a1619;color:#ff8f8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .stb.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .stb.nw{background:#3a1619;color:#ff8f8f}}
+/* (Beta 7.35, item 59) joins found as they are: existing, in use, solid; Straight again */
+#splSvg .join.fnd{stroke:var(--exist);stroke-opacity:.9}#splSvg .jfound{cursor:pointer}#splSvg .jfu{fill:none;stroke:transparent;stroke-width:9}
+#splSvg .jfound.on .join{stroke-width:3;filter:drop-shadow(0 0 2px #ffd43b)}
+.spllg .ln.fdj{border-top:2px solid var(--ink);opacity:.72}
+.selbar.fnd{border-left:3px solid var(--muted)}.srow.fnd .legdot{background:var(--lc)}
+/* (Beta 7.35, item 62) Align: words on its palette; the guides while dragging */
+.pal.alg button{width:auto;height:auto;min-height:36px;border-radius:18px;padding:6px 12px;font:600 calc(13px * var(--fs)) var(--sans);color:var(--ink);background:var(--surface)}
+.drwtbmore .algtx{font:600 calc(12.5px * var(--fs)) var(--sans)}
+#selL .guide{stroke:#e64980;stroke-width:1;stroke-dasharray:5 3;vector-effect:non-scaling-stroke;pointer-events:none}
+#selL .guide.side{stroke-width:4;stroke-dasharray:none;stroke-linecap:round;opacity:.85}
+.pal.ends{flex-direction:column;align-items:stretch;gap:6px}
+.pal.ends .endrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.pal.ends .endrow b{flex:1 0 100%;font-size:12px;font-weight:600;color:var(--ink)}
+.pal.ends .endrow span{display:flex;flex-wrap:wrap;gap:4px}
+.pal.ends button{width:auto;height:auto;min-height:32px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);box-shadow:none;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px}
+.pal.ends button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:none}
+/* (Beta 7.35, item 67) the drawing's menu: a right-click or a long press */
+.ctxm{position:fixed;z-index:60;min-width:220px;max-width:min(320px,calc(100vw - 16px));padding:4px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);font:calc(14px * var(--fs)) var(--sans)}
+.ctxm .cmh{padding:6px 10px 6px;font-weight:700;border-bottom:1px solid var(--line2);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctxm .cmh small{display:block;font-weight:400;color:var(--muted);font-size:.85em}
+.ctxm .cmi{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:7px 10px;border-radius:8px;cursor:pointer;min-height:40px}
+.ctxm .cmi .cmt{display:flex;align-items:center;gap:8px;font-weight:600}.ctxm .cmi .cmt i{margin-left:auto;font-style:normal;color:var(--muted)}
+.ctxm .cmi small{display:block;color:var(--muted);font-size:.82em;line-height:1.25;margin-top:1px}
+.ctxm .cmi:hover,.ctxm .cmi:focus-visible,.ctxm .cmi[aria-expanded="true"]{background:var(--soft);outline:none}
+.ctxm .cmi.bad .cmt{color:#c92a2a}
+:root[data-theme="dark"] .ctxm .cmi.bad .cmt{color:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ctxm .cmi.bad .cmt{color:#ff8787}}
+.ctxm .cmi[aria-disabled="true"]{cursor:default}.ctxm .cmi[aria-disabled="true"] .cmt{color:var(--muted);font-weight:500}
+.ctxm.sub{z-index:61}
+/* (stage 28, item 68) photos on an element: a row on its page (small copies, Camera, Files) and one photo big */
+.phrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:6px 0 0;border-top:1px dashed var(--line2)}
+.phrow .lbl{font-size:calc(11px * var(--fs));color:var(--muted);font-weight:700;text-transform:uppercase}.phrow .mut{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.phs{display:flex;gap:6px;flex-wrap:wrap}
+.pht{width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--chip);overflow:hidden;cursor:pointer;display:grid;place-items:center}
+.pht img{width:100%;height:100%;object-fit:cover;display:block}.pht:focus-visible{outline:3px solid var(--hi);outline-offset:1px}
+.pht.miss{background:repeating-linear-gradient(45deg,var(--chip),var(--chip) 6px,var(--line2) 6px,var(--line2) 12px)}.pht.miss img{visibility:hidden}
+.phadd{display:inline-flex;gap:6px;margin-left:auto}.phadd .btn{gap:4px}.phadd .btn svg.i{width:17px;height:17px}.phadd .btn[aria-disabled="true"]{opacity:.45;cursor:default}
+.phdlg{width:min(900px,100%)}.phdlg h2{margin:0}.phdlg .sub{margin:2px 0 10px;font-size:calc(12px * var(--fs))}
+.phbig{display:grid;place-items:center;min-height:180px;max-height:calc(100vh - 220px);background:#0c1220;border-radius:10px;overflow:hidden;margin-bottom:10px}
+.phbig img{max-width:100%;max-height:calc(100vh - 220px);object-fit:contain;display:block}.phbig .phmiss{color:#e6ebf3;padding:24px;text-align:center}
+@media (max-width:899px){.pht{width:56px;height:56px}.phadd{margin-left:0}.phadd .btn{min-height:44px}}
+.phdlg .btnrow{flex-wrap:wrap}
+@media (max-width:599px){.phdlg .btnrow>span{display:none}.phdlg .btnrow .btn{flex:1 1 40%}}
+/* (stage 29, item 75) an express fiber this build uses: red, as this build's on the drawings */
+.spl svg .dot.bld .fn,.spl svg .fn.bld{fill:#d71920;font-weight:700}.spl svg .dot.bld .fn .tm,.spl svg .fn.bld .tm{fill:#d71920}
+:root[data-theme="dark"] .spl svg .dot.bld .fn,:root[data-theme="dark"] .spl svg .fn.bld,:root[data-theme="dark"] .spl svg .fn.bld .tm{fill:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .spl svg .dot.bld .fn,:root:not([data-theme="light"]) .spl svg .fn.bld,:root:not([data-theme="light"]) .spl svg .fn.bld .tm{fill:#ff8787}}
+/* (stage 29, item 73) an existing fiber traced to where it ends: its words under the closure's fibers; its line there and its dots move */
+.trcbar{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--exist-bg);border-left:3px solid var(--exist);display:flex;flex-direction:column;gap:3px}
+.trcbar b{font-size:calc(12px * var(--fs));color:var(--exist)}.trcbar span{font-weight:600}.trcbar small{color:var(--muted)}.trcbar .btnrow{margin:4px 0 0}
+.spltip .trbtn{margin-left:4px;vertical-align:baseline}
+#splSvg .pthru.trc,#splSvg .jfound.trc .join{stroke:var(--exist);stroke-opacity:1;stroke-width:3;stroke-dasharray:7 5;animation:spltrc .9s linear infinite}
+#splSvg .dot.trc>circle:last-of-type{stroke:var(--exist);stroke-width:2.2}
+@keyframes spltrc{to{stroke-dashoffset:-12}}
+@media (prefers-reduced-motion:reduce){#splSvg .pthru.trc,#splSvg .jfound.trc .join{animation:none;stroke-dasharray:none}}
+#selL .trend{fill:#1f5fd6;fill-opacity:.08;stroke:#1f5fd6;stroke-width:2.4px;stroke-dasharray:6 3;vector-effect:non-scaling-stroke}
+/* (stage 29, item 74) an ODF's or dummy NAP's terminations: fibers on the left, pigtails on the right, the states of the ports */
+#tmSvg{display:block;touch-action:none}#tmSvg .tmd{cursor:pointer}
+#tmSvg .tml{fill:none;stroke-width:2}#tmSvg .tml.on{stroke-width:3.4}#tmSvg .tml.ff{stroke-dasharray:6 3}#tmSvg .tml.stub{stroke-dasharray:3 2}#tmSvg .tmx{font:600 9px var(--mono);fill:var(--muted)}
+#tmSvg .tpk{fill:#ffd43b;fill-opacity:.6;stroke:#e8a400;stroke-width:1.5}
+#tmSvg .pq{fill:var(--surface);stroke:#495057;stroke-width:1.2}#tmSvg .px{stroke:#fff;stroke-width:1.6}
+#tmSvg .tp.live .pq{fill:#adb5bd}#tmSvg .tp.work .pq{fill:#d71920;stroke:#8f1016}#tmSvg .tp.reserve .pq{fill:#f59f00;stroke:#a86400}#tmSvg .tp.broken .pq{fill:#212529;stroke:#000}#tmSvg .tp.unterm .pq{fill:none;stroke-dasharray:2 1.5;stroke:var(--muted)}
+#tmSvg .tp.unterm .fn,#tmSvg .tp.broken .fn{fill:var(--muted)}#tmSvg .tp.work .fn{fill:#d71920}
+.tmkey .tq{display:inline-block;width:11px;height:11px;border-radius:2px;border:1.2px solid #495057;background:var(--surface)}.tmkey .tq.live{background:#adb5bd}.tmkey .tq.work{background:#d71920}.tmkey .tq.reserve{background:#f59f00}.tmkey .tq.broken{background:#212529}.tmkey .tq.unterm{border-style:dashed;background:none}
+.chips.tmends .lbl{font-size:calc(12px * var(--fs));color:var(--muted);margin-right:4px}
+:root[data-theme="dark"] #tmSvg .tp.work .fn{fill:#ff8787}
+/* (stage 30, item 81) the terminations as the closure's page: a heading block per cable, the FDU's on the right; buffers and groups of 12 fold */
+.tmcols .chs{display:flex;flex-direction:column;gap:4px;min-width:0}#tmSvg .tb{cursor:pointer}#tmSvg .tml.band{stroke-opacity:.38;stroke-linecap:round}#tmSvg .tmx.bn{font:700 9.5px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+
+/* (item 85) how many sheets the PDF takes, in the view chip */
+.viewchip .shcount{display:inline-block;margin-left:2px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-weight:700}
+/* (stage 30, item 84) the cables on the ports: a row each (its fibers F_ to F_ from port P_), Same numbers / Next free ports, the line saying
+   what will happen, the drawing dashed until Apply */
+.tmset{margin:6px 0 8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.tmset .tmsh{font-weight:700;font-size:calc(12.5px * var(--fs));margin:0 0 6px}
+.tmrow{padding:6px 8px;margin:0 0 6px;border-left:3px solid var(--cc);border-radius:6px;background:var(--surface)}.tmrow.off{opacity:.8}
+.tmrh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;min-width:0}.tmrh b{font-size:calc(12.5px * var(--fs))}.tmrh small{color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmrh .tg{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--cc);color:#fff;font-size:10.5px;padding:0 3px;align-self:center}
+.tmrf{display:flex;align-items:center;flex-wrap:wrap;gap:3px 4px;margin:5px 0 4px;font:700 calc(12.5px * var(--fs)) var(--mono)}
+.tmrf input{width:4.3em;min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+.tmrf .w{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin:0 2px}.tmrf .ar{color:var(--muted);margin:0 2px}.tmrf .p1{margin-left:4px}
+.tmrf small{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin-right:6px}
+.tmset .btnrow.none{display:none}.tmset .chips{gap:4px}.tmmix{display:block;color:var(--muted);font-size:calc(11px * var(--fs))}
+.tmsay{margin:6px 2px;font-size:calc(12.5px * var(--fs));line-height:1.35}.tmsay.bad{color:#c92a2a}
+:root[data-theme="dark"] .tmsay.bad{color:#ff8787}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tmsay.bad{color:#ff8787}}
+#tmBox.pv .tml{stroke-dasharray:5 3}
+#tmSet .btn[disabled]{opacity:.45;cursor:not-allowed}#tmSet [hidden]{display:none}
+#selL .notplan rect{fill:none;stroke:#868e96;stroke-width:1.2px;stroke-dasharray:2 3;vector-effect:non-scaling-stroke;pointer-events:none}
+/* (stage 31, F18) a phone: the toolbar row shows that it scrolls (a shade at the side with more); the "changed by hand" button its number
+   only, the view chip kept clear of it */
+.drwrow{background:linear-gradient(90deg,var(--surface) 45%,rgba(127,127,127,0)) 0 0/26px 100% no-repeat local,linear-gradient(270deg,var(--surface) 45%,rgba(127,127,127,0)) 100% 0/26px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 0 0/12px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
+@media (max-width:899px){.chg{padding:0 10px;min-height:34px}.chg #chgT{display:none}.viewchip{max-width:calc(100% - 104px);flex-wrap:wrap;white-space:normal}}
+/* (stage 33, item 101) an element's page, as the owner approved it in the demo: its header kept on top, its details in one card, the work
+   under it; the tips (the (i)s, the sentences) only with ⋯ › Show tips */
+.pbody.elp:not(.tips) .tipi,.pbody.elp:not(.tips) .tipx,.pbody.elp:not(.tips) .lead{display:none}
+.ehd{position:sticky;top:-10px;z-index:5;display:flex;align-items:flex-start;gap:4px;margin:-10px -14px 8px;padding:8px 10px 8px 6px;background:var(--surface);border-bottom:1px solid var(--line)}
+.ehd .bk{flex:none;border:0;background:none;color:#1c7ed6;font:700 calc(22px * var(--fs))/1 var(--sans);cursor:pointer;min-width:34px;min-height:40px;border-radius:8px}
+.ehd .bk:hover{background:var(--soft)}
+.ehd .et{flex:1;min-width:0}
+.ehd h3{margin:2px 0 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:calc(16px * var(--fs));line-height:1.25}
+.ehd h3 .tt{overflow-wrap:anywhere}
+.rch{font:700 calc(11px * var(--fs)) var(--sans);padding:2px 8px;border-radius:999px;white-space:nowrap}.rch.ex{background:var(--exist-bg);color:var(--exist)}.rch.nw{background:var(--new-bg);color:var(--new)}
+.ehd .es{margin:2px 0 0;color:var(--muted);font-size:calc(12.5px * var(--fs));overflow-wrap:anywhere}
+.ehd .eb{flex:none;display:flex;align-items:center;gap:4px;padding-top:2px}
+.ehd .eb .ib{margin:0;width:36px;height:36px;position:relative}
+.ehd .eb .ibw{margin:0}
+.ehd .ib svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.ehd .ib svg.i .f{fill:currentColor;stroke:none}
+.ehd .ib .n{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#1c7ed6;color:#fff;font:700 10px/16px var(--sans)}
+.poptx.menu .menu2.col{flex-direction:column;flex-wrap:nowrap}.poptx.menu .menu2.col .mi{min-height:40px;justify-content:center;font-weight:600}
+.poptx.menu .mi.danger{color:#c92a2a;border-color:#ffc9c9}.poptx.menu .mi .ic{display:none}
+.dcard{border:1px solid var(--line);border-radius:12px;margin:0 0 12px;background:var(--surface)}
+.dcard.needs{border-color:#ffc078}
+.dsum{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;border:0;background:none;color:var(--ink);cursor:pointer;text-align:left;font:600 calc(13px * var(--fs)) var(--sans);border-radius:12px}
+.dsum b{flex:none}.dsum .st{flex:1;min-width:0;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsum .nd{flex:none;padding:2px 8px;border-radius:999px;background:#fff4e6;color:#d9480f;font:700 calc(11.5px * var(--fs)) var(--sans)}
+.dsum .chev{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}.dcard.open .dsum .chev{transform:rotate(90deg)}
+.dgrid[hidden]{display:none}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px;padding:0 12px 12px}
+.fd{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fd .fl{font:700 calc(11px * var(--fs)) var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.fd .fl small{text-transform:none;font-weight:500;letter-spacing:0}
+.fd.need .fl{color:#d9480f}.fd .hint{text-transform:none;letter-spacing:0;font-weight:600}
+.fd.need .ddbtn{border-color:#ff922b;box-shadow:0 0 0 2px rgba(255,146,43,.18)}
+.fd .fc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}.fd .fc .chips{margin:0}
+.fd .fc .ddw,.fd .fc .ddbtn{max-width:100%}
+.fd .fsub{color:var(--muted)}.fd .fsub.over{color:var(--bad);font-weight:700}
+.fd .fro{color:var(--ink);font-size:calc(13px * var(--fs))}
+.fd .idv{display:flex;align-items:center;gap:6px;min-width:0}.fd .idv b{overflow-wrap:anywhere}.fd .idask{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fd .idask input{min-width:0;width:12em;max-width:100%}
+.fd .fx{font-size:calc(12px * var(--fs));color:var(--muted)}.fd .fx .why{margin:2px 0}.fd .fx .btnrow{margin:4px 0 0}.fd .fx .msg{margin:4px 0}
+/* (stage 34, item 108, the owner: "i prefer the GUI of photo2 ... do this for all elements that needs details editing easy") every Details card
+   alike: each field's name in plain words over a box as wide as the card (a choice: its value and a chevron; its ID: typed in place) */
+.dgrid{grid-template-columns:1fr;gap:14px;padding:2px 14px 14px}
+.fd{gap:6px}
+.fd .fl{font:600 calc(13px * var(--fs))/1.3 var(--sans);color:var(--muted);text-transform:none;letter-spacing:0}
+.fd .fl small{font-weight:500}.fd.need .fl{color:#d9480f}
+.fd .fc{gap:6px 8px}
+.fd .fc>.ddrow{flex:1 1 100%;min-width:0;display:flex}.fd .fc .ddw{width:100%;flex:1 1 100%}.fd .fc .ddbtn{width:100%;min-height:42px;justify-content:space-between;padding:0 12px 0 14px;border-radius:10px;font:500 calc(14.5px * var(--fs))/1.25 var(--sans)}
+.fd .fc .ddbtn .ddc{font-size:1em}
+.fd .fbox{display:flex;align-items:center;gap:2px;width:100%;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.fd .fbox:focus-within{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25)}
+.fd .fbox .pre{color:var(--muted);font:500 calc(14.5px * var(--fs)) var(--mono);white-space:nowrap}
+.fd .fbox input{flex:1;min-width:0;height:40px;padding:0;border:0;outline:0;background:none;color:var(--ink);font:500 calc(14.5px * var(--fs)) var(--mono)}
+.fd .fbox input[readonly]{color:var(--muted)}
+.fd.ro .fro,.fd .fc>.fro{display:flex;align-items:center;width:100%;min-height:42px;padding:6px 14px;border:1px dashed var(--line);border-radius:10px;background:var(--soft);box-sizing:border-box;font-size:calc(14px * var(--fs))}
+.fd .fc .nother{display:flex;align-items:center;gap:6px;width:100%}.fd .fc .nother input{flex:1;min-height:40px;border-radius:10px}
+@media (max-width:899px){.fd .fc .ddbtn,.fd .fbox,.fd.ro .fro,.fd .fc>.fro{min-height:46px}.fd .fbox input{height:44px;font-size:16px}}
+.wh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:16px 0 6px;font:800 calc(13px * var(--fs)) var(--sans);color:var(--ink)}
+.wh .m{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);flex:1}
+.wh .ibw{margin-left:auto}.wh .ibw+.ibw{margin-left:0}
+.sides{display:flex;align-items:center;gap:6px;margin:4px 0 8px;min-width:0}.sides .sdsel{flex:1;min-width:0;margin:0}.sides .sdsel .ddw,.sides .sdsel .ddbtn{width:100%}
+.sides .ib.sw{margin:0}
+.brush{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
+.brush button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font:600 calc(12.5px * var(--fs)) var(--sans)}
+.brush button[aria-pressed=true]{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25);background:var(--soft)}
+.brush button:disabled{opacity:.45;cursor:default}
+.brush .cw{display:inline-flex;align-items:center;gap:5px;font-size:calc(12px * var(--fs));color:var(--muted)}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--line)}
+.sw.live{background:repeating-linear-gradient(135deg,#adb5bd 0 3px,#dee2e6 3px 6px)}.sw.reserve{background:#ffe8cc;border-color:#f08c00}.sw.broken{background:#fff5f5;border-color:#e03131;position:relative}
+.sw.broken::after,.pc.brk::after{content:"";position:absolute;left:2px;right:2px;top:50%;border-top:1.6px solid #e03131;transform:rotate(-35deg)}
+.sw.vacant{background:var(--surface)}.cw .sw{background:var(--lc);border-color:var(--lc)}
+.pc.res{background:#ffe8cc;border-color:#f08c00;color:#7a3e00}.pc.brk{background:#fff5f5;border-color:#e03131;color:#a51111}
+.pc.nt{box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.tally{margin:4px 0 8px;font-size:calc(12px * var(--fs));color:var(--muted)}
+/* (stage 33, item 105) the reserve and broken ports' details, typed in place */
+.pnotes{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.pnr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.pnr.reserve{border-left:5px solid #f08c00}.pnr.broken{border-left:5px solid #e03131}.pnr.on{box-shadow:0 0 0 2px rgba(28,126,214,.35)}
+.pnr .pk{font-weight:700}.pnr .pw{font:700 calc(11px * var(--fs)) var(--sans);text-transform:uppercase;color:var(--muted)}
+.pnr .chip{order:1;margin-left:auto}
+.pnr .pi{order:2;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;flex:1 1 100%;min-width:0}
+.pnr .pf{display:flex;flex-direction:column;gap:3px;min-width:0}.pnr .pf>span{font:600 calc(12px * var(--fs)) var(--sans);color:var(--muted)}
+.pnr .pf input{width:100%;box-sizing:border-box;min-height:38px;border-radius:8px}
+.pnr input{flex:1;min-width:7em;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.pnr input.need{border-color:#ff922b;background:#fff9f2}.pnr .pm{display:inline-flex;align-items:center;gap:4px;flex:0 1 9em}.pnr .pm input{min-width:5em;width:6.5em}
+.selbar .pnr{margin-top:6px}
+.cnl{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.cnr{display:flex;align-items:stretch;gap:6px}
+.cnb{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}
+.cnb .k{grid-row:1/3;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--lc);color:#fff;font:700 12px var(--sans)}
+.cnb .a{font:700 calc(12.5px * var(--fs)) var(--mono);overflow-wrap:anywhere}.cnb small{color:var(--muted);font-size:calc(11.5px * var(--fs))}
+.cnb[aria-pressed=true]{border-color:var(--lc);box-shadow:0 0 0 2px var(--lc);background:var(--soft)}
+.cnr .ib{margin:0;height:auto;min-height:36px}
+.tmrf .tmfp{font-weight:700;margin-right:4px}.tmrf .tmmd{margin:0}.tmrf.tmin{margin-top:4px}
+[data-theme="dark"] .dsum .nd{background:#3a2412;color:#ffa94d}[data-theme="dark"] .pc.res{background:#3a2a12;color:#ffc078}[data-theme="dark"] .pc.brk{background:#3a1619;color:#ff8f8f}[data-theme="dark"] .pnr input.need{background:#2a1e12}
+[data-theme="dark"] .rch.ex{background:#16264a;color:#8fb2ff}[data-theme="dark"] .rch.nw{background:#3a1619;color:#ff8f8f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .dsum .nd{background:#3a2412;color:#ffa94d}:root:not([data-theme="light"]) .pc.res{background:#3a2a12;color:#ffc078}:root:not([data-theme="light"]) .pc.brk{background:#3a1619;color:#ff8f8f}:root:not([data-theme="light"]) .pnr input.need{background:#2a1e12}:root:not([data-theme="light"]) .rch.ex{background:#16264a;color:#8fb2ff}:root:not([data-theme="light"]) .rch.nw{background:#3a1619;color:#ff8f8f}}
+@media (max-width:899px){.ehd{top:-10px}.dgrid{grid-template-columns:1fr}.ehd .eb .ib{width:34px;height:34px}}

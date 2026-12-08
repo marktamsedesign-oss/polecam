@@ -145,7 +145,7 @@ test('a computer: the bar names what is selected in plain words, shows its main 
   await shot(page, 'aids-laptop-bar.png');
   // More ▾: the rest in plain-worded groups, under the bar
   await tbClick(page, 'xtra'); await page.waitForTimeout(150); T = await tbOf(page); assert.equal(T.xopen, true);
-  assert.deepEqual(T.more.groups.map((g) => g.title), ['Apply to', 'Text', 'Label', 'Draw order', 'Automatic', 'Select']);
+  assert.deepEqual(T.more.groups.map((g) => g.title), ['Apply to', 'Text', 'Label', 'Draw order', 'Copy', 'Automatic', 'Select']); // ((stage 32, box selection) Copy: base point, then place)
   assert.deepEqual(T.more.groups.find((g) => g.g === 'order').tools, ['front', 'forward', 'backward', 'back']); assert.deepEqual(T.more.groups.find((g) => g.g === 'text').tools, ['bold', 'italic']);
   assert.ok(T.more.top >= T.rect.bottom, `More under the bar: ${T.more.top} ${T.rect.bottom}`); await shot(page, 'aids-laptop-more.png');
   // a tool of More: To front (job.order), one Undo step, More put away

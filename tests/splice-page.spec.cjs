@@ -158,7 +158,7 @@ test('the records: a closure\'s size and ID written through the app (Undo puts t
   assert.equal((await recOf(page, 'd7tn20')).boq.clo, '24C');
   await fr.evaluate(() => window.UI.openPanel('enc:d7tn20')); await wait(page, 400);
   // the size: 24C → 48C on the record; Undo: 24C again
-  await tap(fr, '[data-fold="e.size"]');
+  await tap(fr, '#pbody .dsum'); /* (stage 33, item 101: its size in its details card) */
   await fr.evaluate(() => document.querySelector('#encSize [data-cx="esize"][data-v="48"]').click());
   await until(async () => (await recOf(page, 'd7tn20')).boq.clo === '48C', 'the record 48C');
   let s = await state(fr); assert.equal((s.A.encSize || {}).d7tn20, undefined, 'held by the record, not the page');
@@ -166,13 +166,15 @@ test('the records: a closure\'s size and ID written through the app (Undo puts t
   await tap(fr, '#undoBtn');
   await until(async () => (await recOf(page, 'd7tn20')).boq.clo === '24C', 'Undo: the record 24C again');
   // its ID: CL-0820 → CL-0821 on the record (closureId)
-  await tap(fr, '[data-ren="ask"]'); await fr.fill('#renIn', 'cl-0821'); await tap(fr, '[data-ren="ok"]');
+  await fr.fill('#detCard #renIn', 'cl-0821'); await fr.press('#detCard #renIn', 'Enter'); await wait(page, 250); /* (stage 34, item 108: its ID a box in its details) */
   await until(async () => (await recOf(page, 'd7tn20')).closureId === 'CL-0821', 'the record renamed');
   assert.match(await panelText(fr), /Closure CL-0821/);
   // the exchange's ODF: its FDU ID (the ODF record's own part, the site's code kept off it)
   await fr.evaluate(() => window.UI.openPanel('fdu:d7site01')); await wait(page, 400);
   assert.match(await panelText(fr), /DMO701_FDU_001/);
-  await tap(fr, '[data-ren="ask"]'); await fr.fill('#renIn', 'FDU_002'); await tap(fr, '[data-ren="ok"]');
+  await tap(fr, '#elMore'); await tap(fr, '.elmenu [data-ren="ask"]'); /* (⋯ › Rename ID: its details opened, its ID box ready) */
+  assert.equal(await fr.evaluate(() => document.activeElement && document.activeElement.id), 'renIn');
+  await fr.fill('#renIn', 'FDU_002'); await fr.press('#renIn', 'Enter'); await wait(page, 250);
   await until(async () => (await recOf(page, 'd7odf01')).poleId === 'FDU_002', 'the ODF record renamed');
   assert.match(await panelText(fr), /DMO701_FDU_002/);
   s = await state(fr); assert.deepEqual(s.D.rec || {}, {}, 'no override kept: the records hold them');
@@ -217,7 +219,7 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   await fr.evaluate(() => { const U = window.UIpanel; U.qAct('start', 'd7pp20'); U.qAct('to', 'd7site01'); U.qAct('to', 'd7site02'); U.qAct('toDone'); U.qAct('count', '3'); }); await wait(page, 500);
   // its pigtails: 8, on its panel
   await fr.evaluate(() => window.UI.openPanel('fdu:d7pp20')); await wait(page, 400);
-  await tap(fr, '[data-fold="d.pig"]'); await fr.fill('#pigN', '8'); await tap(fr, '[data-xf="pign"]');
+  await tap(fr, '#pbody .dsum'); await fr.fill('#pigN', '8'); await tap(fr, '[data-xf="pign"]'); /* (stage 33, item 101: in its details card) */
   const d = await fr.evaluate(() => {
     const S = window.AskPage.state, K = { A: S.A, ctx: S.ctx }, pt = S.ctx.model.points.find((p) => p.id === 'd7pp20');
     const tx = window.Splice.build(S.ctx.model, ['sld', 'detailed']).sheets.flatMap((sh) => sh.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
@@ -253,8 +255,8 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   const m = await fr.evaluate(() => { const t = document.querySelector('.poptx.popover.addpal'), r = t.getBoundingClientRect(), bar = document.getElementById('drwRow').getBoundingClientRect(), B = [...t.querySelectorAll('.tile[data-place]')];
     return { mode: window.AskPage.state.mode, items: B.map((b) => b.getAttribute('data-place')), names: B.map((b) => b.innerText.trim()), icons: B.every((b) => !!b.querySelector('svg use')), hints: B.every((b) => /: (tap|type)/.test(b.getAttribute('aria-label'))),
       whole: r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && t.scrollHeight <= t.clientHeight + 1, under: r.top >= bar.bottom - 1, h: r.height, tall: Math.max(...B.map((b) => b.getBoundingClientRect().height)) }; });
-  assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'home', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF, homing, cable, bypass, text');
-  assert.deepEqual(m.names, ['Closure', 'Dummy NAP', 'ODF', 'Homing ODF', 'Cable', 'Bypass', 'Text'], 'short names');
+  assert.equal(m.mode, 'edit', 'from View: Edit'); assert.deepEqual(m.items, ['clo', 'dnap', 'site', 'cab', 'byp', 'text'], 'closure, dummy NAP, ODF (one: a homing or not follows from the work), cable, bypass, text');
+  assert.deepEqual(m.names, ['Closure', 'Dummy NAP', 'ODF', 'Cable', 'Bypass', 'Text'], 'short names');
   assert.ok(m.icons && m.hints, 'each a drawn symbol; what to tap in its label, not on it');
   assert.ok(m.whole && m.under && m.h < 220 && m.tall < 70, `compact: on the screen whole, under the toolbar (${JSON.stringify(m)})`);
   await tapEl('.poptx.popover [data-place="clo"]');

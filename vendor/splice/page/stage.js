@@ -19,25 +19,32 @@
   }
   function sheetSVG(prims) {
     var o = [], cur = null;
-    prims.forEach(function (p) { var k = p.part || ''; if (k !== cur) { if (cur !== null) o.push('</g>'); o.push('<g' + (k ? ' data-part="' + esc(k) + '"' : '') + '>'); cur = k; } o.push(primSVG(p)); });
+    /* ((stage 32, item 93) a cable's words' arrow: a group of its own (data-ldr), drawn again while its words or its oval are dragged) */
+    prims.forEach(function (p) { var k = p.part || (p.ldr ? '>' + p.ldr : ''); if (k !== cur) { if (cur !== null) o.push('</g>'); o.push('<g' + (k ? (k[0] === '>' ? ' data-ldr="' + esc(k.slice(1)) + '"' : ' data-part="' + esc(k) + '"') : '') + '>'); cur = k; } o.push(primSVG(p)); });
     if (cur !== null) o.push('</g>'); return o.join('');
   }
   function renderStage() {
     var O = C.out(), sv = $('sv');
-    sv.innerHTML = '<g class="sheet"><rect width="' + C.W0 + '" height="' + H + '" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
+    /* (item 85) model space: an open canvas (no border, no title block), the sheets' frames drawn on it */
+    sv.innerHTML = '<g class="sheet"><rect x="-6000" y="-6000" width="12000" height="12000" fill="#ffffff"/>' + sheetSVG(O.prims) + '</g><g id="selL"></g>';
     if (!ST.vb[ST.view]) fit(); else applyVB(); drawSel();
   }
   /* ---------- the view: the sheet in the stage, zoomed and panned (screen mm: x right, y down) ---------- */
   function stageRect() { return $('stage').getBoundingClientRect(); }
   function padBottom() { if (!C.phone()) return 0; var pn = $('panel'), h = pn ? pn.getBoundingClientRect().height : 132; return Math.min(window.innerHeight * 0.6, (ST.panelOn ? Math.max(132, h) : 132)) + 4; }
   function fit() {
-    var r = stageRect(), top = 64, bot = padBottom() + 8, w = Math.max(100, r.width - 16), h = Math.max(100, r.height - top - bot), k = Math.min(w / C.W0, h / H);
-    var vw = r.width / k, vh = r.height / k, cx = C.W0 / 2, cy = H / 2 - ((top - bot) / 2) / k;
+    /* (item 85) the drawing and its sheets' frames, all of them */
+    var U = null; C.out().boxes.forEach(function (e) { var b = e.box; U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    if (!U) U = [0, 0, C.W0, H]; U = [U[0] - 6, U[1] - 6, U[2] + 6, U[3] + 6];
+    var bw = U[2] - U[0], bh = U[3] - U[1], r = stageRect(), top = 64, bot = padBottom() + 8, w = Math.max(100, r.width - 16), h = Math.max(100, r.height - top - bot), k = Math.min(w / bw, h / bh);
+    var vw = r.width / k, vh = r.height / k, cx = (U[0] + U[2]) / 2, cy = H - (U[1] + U[3]) / 2 - ((top - bot) / 2) / k;
     ST.vb[ST.view] = { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh }; applyVB();
   }
   function applyVB() { var v = ST.vb[ST.view], sv = $('sv'); if (!v) return; sv.setAttribute('viewBox', [v.x, v.y, v.w, v.h].map(f2).join(' ')); }
   var k = function () { var r = stageRect(), v = ST.vb[ST.view]; return r.width / v.w; }; /* pixels a mm */
-  function toMM(cx, cy) { var r = stageRect(), v = ST.vb[ST.view]; return [v.x + (cx - r.left) / r.width * v.w, v.y + (cy - r.top) / r.height * v.h]; }
+  /* (stage 31) the drawing's own mapping (its viewBox, as the browser fits it into the stage): the stage can change its shape after a fit */
+  function toMM(cx, cy) { var sv = $('sv'), m = sv && sv.getScreenCTM ? sv.getScreenCTM() : null; if (m && m.a) { var t = sv.createSVGPoint(); t.x = cx; t.y = cy; var q = t.matrixTransform(m.inverse()); return [q.x, q.y]; }
+    var r = stageRect(), v = ST.vb[ST.view]; return [v.x + (cx - r.left) / r.width * v.w, v.y + (cy - r.top) / r.height * v.h]; }
   function zoomAt(f, cx, cy) {
     var v = ST.vb[ST.view], r = stageRect(); if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
     var m = toMM(cx, cy), nw = Math.min(C.W0 * 4, Math.max(8, v.w / f)), s = nw / v.w;
@@ -54,7 +61,7 @@
   function flash(key) { var b = boxOf(key); if (!b) return; var L = $('selL'); if (!L) return; var g = 1.2; L.insertAdjacentHTML('beforeend', '<rect class="flash" x="' + f2(b[0] - g) + '" y="' + f2(H - b[3] - g) + '" width="' + f2(b[2] - b[0] + 2 * g) + '" height="' + f2(b[3] - b[1] + 2 * g) + '" rx="1"/>'); setTimeout(drawSel, 2600); }
 
   /* ---------- a tap: the part under it (nearest of what is drawn there), sheet mm (y up) ---------- */
-  function boxOf(key) { var e = C.out().boxes.get(key); return e ? e.box : null; }
+  function boxOf(key) { return C.boxK(key); } /* ([E56] a group's too: its pieces' together) */
   function dSeg(px, py, a, b) { var vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / L)) : 0; return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); }
   function inPoly(px, py, pts) { var c = false; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) { var a = pts[i], b = pts[j]; if ((a[1] > py) !== (b[1] > py) && px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
   function dPrim(p, x, y) {
@@ -75,6 +82,59 @@
     return L.map(function (h) { return h.key; });
   }
   function hitAt(cx, cy) { return hitAll(cx, cy)[0] || null; }
+  /* (stage 34, item 111, the owner: "unable to select elements or labels ... (check others as well)") a tap or a right-click inside an element's
+     own box where nothing of it is drawn (the detailed drawing's closures, ODFs and dummy NAPs are a frame round their rows): that element, the
+     smallest when one is inside another. A drag from there still draws a selection box (onDown keeps hitAt). */
+  function insideAt(cx, cy) {
+    var O = C.out(), m = toMM(cx, cy), x = m[0], y = H - m[1], best = null, ba = Infinity;
+    O.boxes.forEach(function (e, key) { if (!/^sym:/.test(key)) return; var b = e.box; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return; var ar = (b[2] - b[0]) * (b[3] - b[1]); if (ar < ba) { ba = ar; best = key; } });
+    return best;
+  }
+  function pickAt(cx, cy) { return hitAt(cx, cy) || insideAt(cx, cy); }
+  /** (item 69) the screen point (the page's client px) of a sheet point (mm, y up), and the parts there */
+  function scrOf(xy) { var sv = $('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = xy[0]; t.y = H - xy[1]; var q = t.matrixTransform(m); return [q.x, q.y]; }
+  function hitAllMM(xy) { var s = scrOf(xy); return hitAll(s[0], s[1]); }
+
+  /* ---------- (stage 32, item 91, the owner: "if clicked and drag from left to right creates a selection box that selects only objects completely
+     inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box") a box picks
+     elements, cables' bundles (lines) and words, never a fiber, a splice or a port row on its own, nor a sheet's frame, the legend or the title ---------- */
+  var boxable = function (k) { var a = String(k).split(':')[0]; return /^(sym|lbl|tag|cab|clbl|len|note)$/.test(a) || (a === 'fib' && ST.view !== 'det'); };
+  function segIn(a, b, x0, y0, x1, y1) { /* (Liang-Barsky: the segment a-b meets the box) */
+    var t0 = 0, t1 = 1, dx = b[0] - a[0], dy = b[1] - a[1], P = [-dx, dx, -dy, dy], Q = [a[0] - x0, x1 - a[0], a[1] - y0, y1 - a[1]];
+    for (var i = 0; i < 4; i++) { if (!P[i]) { if (Q[i] < 0) return false; continue; } var r = Q[i] / P[i]; if (P[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } }
+    return true;
+  }
+  function touches(p, x0, y0, x1, y1) {
+    if (p.k === 'pl' || p.k === 'fl') { var n = p.pts.length; for (var i = 0; i + 1 < n; i++) if (segIn(p.pts[i], p.pts[i + 1], x0, y0, x1, y1)) return true; if ((p.close || p.k === 'fl') && n > 2 && segIn(p.pts[n - 1], p.pts[0], x0, y0, x1, y1)) return true; return n === 1 && segIn(p.pts[0], p.pts[0], x0, y0, x1, y1); }
+    if (p.k === 'ci') { var cx = Math.max(x0, Math.min(x1, p.c[0])), cy = Math.max(y0, Math.min(y1, p.c[1])), d = Math.hypot(cx - p.c[0], cy - p.c[1]); return d <= p.r; }
+    var b = SP.primBox([p]); return !(b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1);
+  }
+  /** the parts in the box from p0 to p1 (sheet mm, y up): mode 'w' (a window) wholly inside, 'c' (a crossing) inside or touched */
+  function inBox(p0, p1, mode) {
+    var O = C.out(), x0 = Math.min(p0[0], p1[0]), x1 = Math.max(p0[0], p1[0]), y0 = Math.min(p0[1], p1[1]), y1 = Math.max(p0[1], p1[1]), out = [];
+    O.boxes.forEach(function (e, k) {
+      if (!boxable(k)) return; var b = e.box, inside = b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1;
+      if (inside) { out.push(k); return; } if (mode === 'w' || b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1) return;
+      if (e.idx.some(function (i) { var q = O.prims[i]; return q && q.part === k && touches(q, x0, y0, x1, y1); })) out.push(k);
+    });
+    return out;
+  }
+  /** (item 92) of what is moved together, what moves of itself: an element's words, tags, splices and ports go with it; a cable's words with its
+     line (single line; on the detailed drawing a bundle's words stay where they are, Q6); a cable (and its words) between two elements moved together with them (it is drawn again between them) */
+  function rootsOf(keys) {
+    var set = {}; keys.forEach(function (k) { set[k] = 1; });
+    var ends = function (k) { var c = String(C.partInfo(k).cab || '').split('~'); return c.length >= 3 ? [c[1], c[2]] : null; };
+    return keys.filter(function (k) {
+      var a = String(k).split(':');
+      if ((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && set['sym:' + a[1]]) return false;
+      if (a[0] === 'fib' && ST.view !== 'det' && a.length >= 3 && set['sym:' + a[2]]) return false;
+      if (a[0] === 'cab' || a[0] === 'clbl' || a[0] === 'len') {
+        if (a[0] !== 'cab' && ST.view !== 'det' && set['cab:' + a.slice(1).join(':')]) return false; /* (the detailed drawing: a bundle's words stay where they are, Q6) */
+        var e = ends(k); if (e && set['sym:' + e[0]] && set['sym:' + e[1]]) return false;
+      }
+      return true;
+    });
+  }
 
   /* ---------- the selection: a box round each part (the Drawing's), its corner squares size it, its round handle turns it ---------- */
   /* (demo 7, item 52: "the animated connection is continuous (no gaps or restarts)") its lines chained end to end into one polyline each (the
@@ -96,8 +156,10 @@
     return out;
   }
   function flowG(parts, color, attr, cls) {
-    var set = {}, ps = []; parts.forEach(function (k2) { set[k2] = 1; });
-    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && set[p.part] && p.pts && p.pts.length > 1) ps.push(p.pts); });
+    var set = {}, ps = [], ln = {}; parts.forEach(function (k2) { set[k2] = 1; var m = /^lane:([^:]+):(\d+)$/.exec(k2); if (m) (ln[m[1]] = ln[m[1]] || {})[m[2]] = 1; });
+    /* (item 73: 'cab:0@FIBER_ACTIVE', one layer of a part; stage 30, item 82: 'lane:0:13', the lane of the rest that carries F13 and its passes) */
+    var onLane = function (p) { return p.lnf && p.lnc && p.lnc.some(function (n) { return ln[n] && p.lnf.some(function (f) { return ln[n][f]; }); }); };
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && ((p.part && (set[p.part] || set[p.part + '@' + p.lay])) || onLane(p)) && p.pts && p.pts.length > 1) ps.push(p.pts); });
     if (!ps.length) return '';
     /* (beta 7.33, the owner's photo 1: on a phone the moving dash sat as thick blocks along the cable) its width and dashes in the sheet's own
        units, worked out here for the zoom: about 2 mm of sheet wide and 4 mm dashes, as demo 7 showed them on a computer, never under 2 px or
@@ -136,7 +198,11 @@
     if (ST.focusConn && window.UIenc) { var cn = (ST.connBy || {})[ST.focusConn]; o.push(flowG(window.UIenc.connParts(ST.focusConn, ST.view), cn ? cn.color : '#d71920', 'data-conn="' + esc(ST.focusConn) + '"')); }
     /* (demo 7, item 46) a fiber's whole path, from a tap on its port's or fiber's label: translucent, moving */
     if (ST.path && ST.path.view === ST.view) o.push(flowG(ST.path.parts, ST.path.color, 'data-path="' + esc(ST.path.key) + '"', 'path'));
+    /* (item 73) where a traced existing fiber ends: a blue halo on each end */
+    if (ST.path && ST.path.view === ST.view && ST.path.ends) ST.path.ends.forEach(function (key) { var b = boxOf(key), gh = 5 / kk; if (b) o.push('<rect class="trend" data-end="' + esc(key) + '" x="' + f2(b[0] - gh) + '" y="' + f2(H - b[3] - gh) + '" width="' + f2(b[2] - b[0] + 2 * gh) + '" height="' + f2(b[3] - b[1] + 2 * gh) + '" rx="' + f2(3 / kk) + '"/>'); });
     if (ST.place) (ST.place.pts || []).forEach(function (id, i) { var pb = boxOf('sym:' + id), gp = 6 / kk; if (pb) o.push('<rect class="snap' + (i === ST.place.pts.length - 1 ? ' last' : '') + '" x="' + f2(pb[0] - gp) + '" y="' + f2(H - pb[3] - gp) + '" width="' + f2(pb[2] - pb[0] + 2 * gp) + '" height="' + f2(pb[3] - pb[1] + 2 * gp) + '" rx="' + f2(3 / kk) + '"/>'); });
+    /* (stage 31, item 86) a point added only here, not on the As-Plan: a quiet dotted corner mark (on the screen only, not printed) */
+    window.UIcore.notPlan().forEach(function (id) { var b = boxOf('sym:' + id), gn = 2.5 / kk; if (b) o.push('<g class="notplan"><title>' + esc(window.UIcore.ptName(id)) + ': not on the As-Plan (added here)</title><rect x="' + f2(b[0] - gn) + '" y="' + f2(H - b[3] - gn) + '" width="' + f2(b[2] - b[0] + 2 * gn) + '" height="' + f2(b[3] - b[1] + 2 * gn) + '" rx="' + f2(2 / kk) + '"/></g>'); });
     if (ST.work) { var wb = boxOf('sym:' + ST.work), gw = 7 / kk; if (wb) o.push('<rect class="workbox" data-work="' + esc(ST.work) + '" x="' + f2(wb[0] - gw) + '" y="' + f2(H - wb[3] - gw) + '" width="' + f2(wb[2] - wb[0] + 2 * gw) + '" height="' + f2(wb[3] - wb[1] + 2 * gw) + '" rx="' + f2(4 / kk) + '"/>'); }
     /* (demo 5) what one tap selected: the amber halo, in View and in Edit (a double-tap, a double-click or Enter opens it) */
     ST.sel.forEach(function (key) { var b = boxOf(key), gh = 4 / kk; if (!b || (ST.work && key === 'sym:' + ST.work)) return; o.push('<rect class="pick" data-pick="' + esc(key) + '" x="' + f2(b[0] - gh) + '" y="' + f2(H - b[3] - gh) + '" width="' + f2(b[2] - b[0] + 2 * gh) + '" height="' + f2(b[3] - b[1] + 2 * gh) + '" rx="' + f2(3 / kk) + '"/>'); });
@@ -146,21 +212,109 @@
       if (b) {
         var x0 = b[0] - g, x1 = b[2] + g, y0 = H - b[3] - g, y1 = H - b[1] + g, s = 9 / kk, r = 7 / kk;
         if (info.can.size) [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(function (q, i) { o.push('<rect class="hdl" data-h="sz" data-i="' + i + '" x="' + f2(q[0] - s / 2) + '" y="' + f2(q[1] - s / 2) + '" width="' + f2(s) + '" height="' + f2(s) + '"/>'); });
-        if (info.can.turn) { var cx = (x0 + x1) / 2, ry = y0 - 22 / kk; o.push('<line x1="' + f2(cx) + '" y1="' + f2(y0) + '" x2="' + f2(cx) + '" y2="' + f2(ry) + '" stroke="#1c7ed6" stroke-width="1" vector-effect="non-scaling-stroke"/><circle class="hdl rot" data-h="rot" cx="' + f2(cx) + '" cy="' + f2(ry) + '" r="' + f2(r) + '"/>'); }
+        /* (Beta 7.35, item 63) a cable line on the single line: a round handle at each end; dragged to another side of its box, it ends there */
+        var cE = window.UItb && window.UItb.cabEnds(); if (cE && !ST.viewOnly) endsOf(key).forEach(function (q, i) { o.push('<circle class="hdl cend" data-h="end" data-i="' + i + '" cx="' + f2(q.p[0]) + '" cy="' + f2(H - q.p[1]) + '" r="' + f2(r) + '"/>'); });
+        if (info.can.turn) { var cx = (x0 + x1) / 2, ry = y0 - 22 / kk; o.push('<line class="hdlln" x1="' + f2(cx) + '" y1="' + f2(y0) + '" x2="' + f2(cx) + '" y2="' + f2(ry) + '" stroke="#1c7ed6" stroke-width="1" vector-effect="non-scaling-stroke"/><circle class="hdl rot" data-h="rot" cx="' + f2(cx) + '" cy="' + f2(ry) + '" r="' + f2(r) + '"/>'); }
       }
     }
     L.innerHTML = o.join('');
   }
+  /* (item 63) a cable line's two ends: where each is now and the box (symbol) it ends on */
+  function endsOf(key) {
+    var O = C.out(), ln = O.prims.filter(function (p) { return p.part === key && p.k === 'pl'; })[0], a = key.slice(4).split('~'); if (!ln || a.length < 3) return [];
+    var pts = [ln.pts[0], ln.pts[ln.pts.length - 1]], ids = [a[1], a[2]].filter(function (id) { return boxOf('sym:' + id); }); if (ids.length < 2) return [];
+    var dB = function (p, b) { return Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3])); };
+    var d0 = dB(pts[0], boxOf('sym:' + ids[0])) + dB(pts[1], boxOf('sym:' + ids[1])), d1 = dB(pts[0], boxOf('sym:' + ids[1])) + dB(pts[1], boxOf('sym:' + ids[0]));
+    if (d1 < d0) ids.reverse(); return pts.map(function (p, i) { return { p: p, id: ids[i] }; });
+  }
+  /** (stage 32, item 97) the element a cable's end handle is over (sheet mm, y up), not either of its own ends: an ODF, a closure, a dummy NAP or a
+      bypass; null: none (the end stays, on the side nearest) */
+  function endTarget(a, p) {
+    var c = String(a.key).slice(4).split('~'), O = C.out(), out = null, best = Infinity;
+    O.boxes.forEach(function (e, k2) { if (!/^sym:/.test(k2)) return; var id = k2.slice(4), b = e.box; if (id === c[1] || id === c[2]) return;
+      if (p[0] < b[0] - 1 || p[0] > b[2] + 1 || p[1] < b[1] - 1 || p[1] > b[3] + 1) return; var t = C.ptType(id); if (!(t === 'site' || t === 'closure' || t === 'dnap')) return;
+      var d = Math.hypot(p[0] - (b[0] + b[2]) / 2, p[1] - (b[1] + b[3]) / 2); if (d < best) { best = d; out = id; } });
+    return out;
+  }
+  /** the side of a box nearest a point (sheet mm, y up): the middle of its left, right, top or bottom side */
+  function sideAt(b, p) { var c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], M = { L: [b[0], c[1]], R: [b[2], c[1]], T: [c[0], b[3]], B: [c[0], b[1]] }, best = 'L', bd = Infinity;
+    Object.keys(M).forEach(function (s) { var d = Math.hypot(p[0] - M[s][0], p[1] - M[s][1]); if (d < bd) { bd = d; best = s; } }); return best; }
+  var sideLine = function (b, s) { return { seg: s === 'L' ? [b[0], b[1], b[0], b[3]] : s === 'R' ? [b[2], b[1], b[2], b[3]] : s === 'T' ? [b[0], b[3], b[2], b[3]] : [b[0], b[1], b[2], b[1]] }; };
   /* the parts a move takes with it: each selected one, and a symbol's words, fibers, splices and ports */
   function followers(keys) {
-    var out = keys.slice(), O = C.out();
+    var out = keys.slice(), O = C.out(), syms = {}; keys.forEach(function (k) { if (/^sym:/.test(k)) syms[k.slice(4)] = 1; });
+    /* (stage 32, item 92) a cable's words with its line or bundle; a cable between two moved elements, its words (and on the detailed drawing its fibers) */
+    O.boxes.forEach(function (e, k2) { var a = k2.split(':'); if (ST.view !== 'det' && (a[0] === 'clbl' || a[0] === 'len') && out.indexOf('cab:' + a.slice(1).join(':')) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
+      if (/^(cab|clbl)$/.test(a[0]) || (ST.view === 'det' && a[0] === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
     keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = k2.split(':');
-      if (k2 === 'lbl:' + id || ((a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length === 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); });
+      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
+    return out;
+  }
+  /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
+     selection's left, centre and right (top, middle, bottom) snap to another element's within 6 px, a line across the sheet showing it; Alt: none */
+  function guideData(keys) {
+    var O = C.out(), mine = {}, U = null, xs = [], ys = []; followers(keys).forEach(function (k2) { mine[k2] = 1; });
+    keys.forEach(function (k2) { var b = boxOf(k2); if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
+    O.boxes.forEach(function (e, k2) { if (mine[k2] || !/^(sym|note):/.test(k2)) return; var b = e.box; xs.push(b[0], (b[0] + b[2]) / 2, b[2]); ys.push(b[1], (b[1] + b[3]) / 2, b[3]); });
+    return U && (xs.length || ys.length) ? { U: U, xs: xs, ys: ys } : null;
+  }
+  function snapOf(G, mx, my, kk, off) {
+    var out = { d: [mx, my], lines: [] }; if (!G || off) return out; var U = G.U, thr = 6 / kk;
+    var near = function (L, cs) { var best = null; L.forEach(function (v) { cs.forEach(function (c) { var d = v - c; if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d: d, v: v }; }); }); return best; };
+    var bx = near(G.xs, [U[0] + mx, (U[0] + U[2]) / 2 + mx, U[2] + mx]), by = near(G.ys, [U[1] - my, (U[1] + U[3]) / 2 - my, U[3] - my]);
+    if (bx) { out.d[0] = mx + bx.d; out.lines.push({ x: bx.v }); } if (by) { out.d[1] = my - by.d; out.lines.push({ y: by.v }); }
+    return out;
+  }
+  function guides(L) {
+    var g = $('guideL'); if (!g) { var sl = $('selL'); if (!sl) return; sl.insertAdjacentHTML('beforeend', '<g id="guideL"></g>'); g = $('guideL'); }
+    g.innerHTML = (L || []).map(function (q) { return q.seg ? '<line class="guide side" x1="' + f2(q.seg[0]) + '" y1="' + f2(H - q.seg[1]) + '" x2="' + f2(q.seg[2]) + '" y2="' + f2(H - q.seg[3]) + '"/>' : q.x != null ? '<line class="guide" x1="' + f2(q.x) + '" y1="0" x2="' + f2(q.x) + '" y2="' + H + '"/>' : '<line class="guide" x1="0" y1="' + f2(H - q.y) + '" x2="' + C.W0 + '" y2="' + f2(H - q.y) + '"/>'; }).join('');
+  }
+  /* (stage 32, item 93) a cable's words' arrow while its words or its oval are dragged: as the engine draws it ([E51] leaderTo), from the words'
+     side nearest the oval to the oval's edge */
+  function ldrPts(b, c, rx, ry) {
+    var gx = Math.max(b[0] - c[0], 0, c[0] - b[2]), gy = Math.max(b[1] - c[1], 0, c[1] - b[3]); if (!gx && !gy) return null;
+    var cl = function (v, lo, hi) { return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)); };
+    var s = gy >= gx ? [cl(c[0], b[0] + 0.3, b[2] - 0.3), c[1] < b[1] ? b[1] : b[3]] : [c[0] < b[0] ? b[0] : b[2], cl(c[1], b[1] + 0.3, b[3] - 0.3)];
+    var vx = s[0] - c[0], vy = s[1] - c[1], t = 1 / Math.sqrt(Math.pow(vx / rx, 2) + Math.pow(vy / ry, 2)); if (!(t < 1)) return null;
+    var e = [c[0] + t * vx, c[1] + t * vy], d = Math.hypot(e[0] - s[0], e[1] - s[1]); if (d < 1.2) return null; var ux = (e[0] - s[0]) / d, uy = (e[1] - s[1]) / d;
+    return { ln: [s, [e[0] - ux * 0.8, e[1] - uy * 0.8]], hd: [e, [e[0] - ux - uy * 0.38, e[1] - uy + ux * 0.38], [e[0] - ux + uy * 0.38, e[1] - uy - ux * 0.38]] };
+  }
+  function liveLdrs(keys) {
+    var O = C.out(), on = {}, out = []; keys.forEach(function (k2) { on[k2] = 1; });
+    [].slice.call(document.querySelectorAll('#sv g[data-ldr]')).forEach(function (g) {
+      var lk = g.getAttribute('data-ldr'), ck = 'cab:' + lk.slice(5), wm = !!on[lk], om = !!on[ck]; if (!wm && !om) return;
+      var tb = null; O.prims.forEach(function (q) { if (q.part === lk && q.k === 'tx') { var b = SP.primBox([q]); tb = tb ? [Math.min(tb[0], b[0]), Math.min(tb[1], b[1]), Math.max(tb[2], b[2]), Math.max(tb[3], b[3])] : b; } });
+      var ov = O.prims.filter(function (q) { return q.ov && q.part === ck; })[0]; if (!tb || !ov) return;
+      var xs = ov.pts.map(function (q) { return q[0]; }), ys = ov.pts.map(function (q) { return q[1]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      var col = (g.querySelector('polyline') || g.querySelector('polygon') || { getAttribute: function () { return '#111'; } }).getAttribute(g.querySelector('polyline') ? 'stroke' : 'fill');
+      out.push({ g: g, wm: wm, om: om, b: [tb[0] - 0.45, tb[1] - 0.45, tb[2] + 0.45, tb[3] + 0.45], c: [(x0 + x1) / 2, (y0 + y1) / 2], rx: (x1 - x0) / 2, ry: (y1 - y0) / 2, col: col });
+    });
+    return out;
+  }
+  function liveLdrDraw(L, mx, my) {
+    (L || []).forEach(function (o) {
+      var d = [mx, -my], b = o.wm ? [o.b[0] + d[0], o.b[1] + d[1], o.b[2] + d[0], o.b[3] + d[1]] : o.b, c = o.om ? [o.c[0] + d[0], o.c[1] + d[1]] : o.c, q = ldrPts(b, c, o.rx, o.ry);
+      var P = function (pts) { return pts.map(function (v) { return f2(v[0]) + ',' + f2(H - v[1]); }).join(' '); };
+      o.g.removeAttribute('transform'); o.g.innerHTML = q ? '<polyline points="' + P(q.ln) + '" fill="none" stroke="' + o.col + '" stroke-width="0.13"/><polygon points="' + P(q.hd) + '" fill="' + o.col + '"/>' : '';
+    });
+  }
+  /* (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels": the amber frame stayed while the words went) what
+     marks the selection of the parts that move goes with them while they are dragged: each one's amber frame and box, the open element's halo,
+     and the one selected's handles */
+  function selMarks(keys) {
+    var set = {}, out = []; keys.forEach(function (k2) { set[k2] = 1; });
+    [].slice.call(document.querySelectorAll('#selL .selbox, #selL .pick, #selL .workbox')).forEach(function (el) { var k2 = el.getAttribute('data-sel') || el.getAttribute('data-pick') || ('sym:' + el.getAttribute('data-work')); if (set[k2]) out.push(el); });
+    if (ST.sel.length === 1 && set[ST.sel[0]]) out = out.concat([].slice.call(document.querySelectorAll('#selL .hdl, #selL .hdlln')));
     return out;
   }
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
-  var unitOf = function (key) { return /^(legend|conn|title)$/.test(key) ? 1 : (C.out().place.s || 1); };
+  /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
+  var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ var au = C.out().auto || {}, g = C.grpOf(key); if (!o.dx && !o.dy) { var a = au[key] || (g && au[g]); if (a) { o.dx = a[0]; o.dy = a[1]; } }
+    /* ([E56] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
+    if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && k2.indexOf(g + ':') === 0 && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
+    return o; };
+  var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
 
   /* ---------- the pointer: tap (select or open), drag (move what is selected, or pan), the handles (size, turn), two fingers (zoom) ---------- */
   var P = new Map(), act = null;
@@ -169,39 +323,109 @@
   var DBL_MS = 300, tapPrev = null, lastPT = 'mouse';
   function openKey(key) {
     if (!key) return; var r = C.routeOf(key); if (ST.sel.length !== 1 || ST.sel[0] !== key) { ST.sel = [key]; drawSel(); window.UI.renderInfo(); }
+    /* (Beta 7.34, item 70) in Edit a text's words open where they are (page/edit.js); in View it opens what it belongs to */
+    if (ST.mode === 'edit' && !ST.place && window.UIedit && window.UIedit.inText(key)) return;
     if (r === 'title') { window.UItb.openTitle(); return; }
     if (r) window.UI.openPanel(r, { from: 'tap', open: true }); else window.UI.toast(C.partInfo(key).name + ': nothing to open (select it in Edit to move it)');
   }
   function onDbl(e) {
     if (lastPT !== 'mouse') return; /* (a finger's double-tap is opened on its second tap) */
+    if (ST.place || Date.now() - (ST.placedT || 0) < 700) { e.preventDefault(); return; } /* (stage 31, F4: placing, each click is a point; the double-click that finished it opens nothing) */
     if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return;
     /* (the double-click's first click may have taken the next part under it: the part selected before it opens) */
-    var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : hitAt(e.clientX, e.clientY);
+    var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : pickAt(e.clientX, e.clientY);
     tapPrev = null; if (key) { e.preventDefault(); openKey(key); }
   }
   function onDown(e) {
-    lastPT = e.pointerType || 'mouse'; if (e.button === 2) return; if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; var st = $('stage'); st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (P.size === 2) { var pts = [].concat(Array.from(P.values())); act = { kind: 'pinch', d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), vb: Object.assign({}, ST.vb[ST.view]) }; return; }
+    lastPT = e.pointerType || 'mouse'; if (e.button === 2) return; if (e.button === 1) e.preventDefault(); /* (item 91: the middle button pans, never the browser's autoscroll) */ if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; var st = $('stage'); st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (P.size === 2) { var pts = [].concat(Array.from(P.values())); boxDraw(null); act = { kind: 'pinch', d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), vb: Object.assign({}, ST.vb[ST.view]), m0: [(pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2], k0: k() }; return; } /* (stage 32: two fingers move the sheet as they zoom it) */
     var h = e.target && e.target.getAttribute && e.target.getAttribute('data-h');
+    if (h === 'end' && ST.sel.length === 1) { var en = endsOf(ST.sel[0])[+e.target.getAttribute('data-i')]; if (en) act = { kind: 'end', x0: e.clientX, y0: e.clientY, key: ST.sel[0], id: en.id, el: e.target, c0: [+e.target.getAttribute('cx'), +e.target.getAttribute('cy')], moved: false }; return; }
     if (h && ST.sel.length === 1) { var b = boxOf(ST.sel[0]); act = { kind: h === 'rot' ? 'turn' : 'size', x0: e.clientX, y0: e.clientY, key: ST.sel[0], c: [(b[0] + b[2]) / 2, H - (b[1] + b[3]) / 2], moved: false }; return; }
     var key = hitAt(e.clientX, e.clientY);
-    act = { kind: 'tap', x0: e.clientX, y0: e.clientY, key: key, vb: Object.assign({}, ST.vb[ST.view]), shift: e.shiftKey || e.ctrlKey || e.metaKey || ST.multi, moved: false, t0: Date.now(), mouse: e.pointerType === 'mouse' };
+    /* (Beta 7.35, item 67) a long press (a finger, still, 550 ms): the drawing's menu there */
+    /* (stage 32, Q2, the owner: "both") in Edit a long press on empty paper arms a box: a drag then draws it from there; let go without moving: the
+       menu (on an element: its menu at once, as before) */
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') { var lp = { x: e.clientX, y: e.clientY, key: key }; clearTimeout(lpT); lpT = setTimeout(function () { if (!act || act.kind !== 'tap' || act.moved || P.size !== 1 || act.x0 !== lp.x || act.y0 !== lp.y) return;
+      if (lpBox(lp.key)) { act.lp = true; act.box = true; boxDraw({ dot: [lp.x, lp.y] }); try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* none */ } return; }
+      act = null; lpAt = Date.now(); ctxAt(lp.x, lp.y, lp.key || insideAt(lp.x, lp.y)); }, 550); }
+    /* (stage 32, Q1: "as in CAD") a mouse's middle button, or Space held, pans */
+    var spc = SPACE.on && e.button === 0 && (e.pointerType || 'mouse') === 'mouse'; if (spc) SPACE.used = true;
+    act = { kind: 'tap', x0: e.clientX, y0: e.clientY, key: key, vb: Object.assign({}, ST.vb[ST.view]), shift: e.shiftKey || e.ctrlKey || e.metaKey || ST.multi, moved: false, t0: Date.now(), mouse: e.pointerType === 'mouse', pan: e.button === 1 || spc, box: !spc && !ST.carry && boxStart(key, e), carry: !!ST.carry && e.button === 0 };
+  }
+  /* (stage 32, item 91) in Edit a drag that starts on empty paper (a mouse's, or anyone's with the Select box tool on) draws a selection box: left to
+     right a window, right to left a crossing; the middle button still pans, a finger still pans unless the tool is on. On the tool, a drag that
+     starts on an item not selected boxes too (a selected one moves the selection). While a command asks "Select objects:" a box answers it. */
+  function boxStart(key, e) {
+    if (ST.mode !== 'edit' || ST.place || e.button !== 0) return false;
+    if (window.UIcmd && window.UIcmd.wants() && window.UIcmd.kind() !== 'select') return false;
+    var mouse = (e.pointerType || 'mouse') === 'mouse', free = freeKey(key);
+    if (ST.boxTool) return free || ST.sel.indexOf(key) < 0;
+    return mouse && free;
+  }
+  /** (Q2) a long press may start a box: in Edit, on empty paper (a fiber's lane on the detailed drawing, a frame, the title block), nothing being
+      placed, no command waiting for a point */
+  var freeKey = function (key) { return !key || (ST.view === 'det' && /^fib:/.test(key)) || key === 'title' || /^frm:/.test(key); };
+  function lpBox(key) { return ST.mode === 'edit' && !ST.viewOnly && !ST.place && !ST.carry && freeKey(key) && !(window.UIcmd && window.UIcmd.wants() && window.UIcmd.kind() !== 'select'); }
+  /* (Q1) Space held: a mouse's drag pans; let go without a drag: Space as it was (the command line's Enter, or its last command again) */
+  var SPACE = { on: false, used: false };
+  function spaceKey(e) { var t = e.target, o = $('ovl'); if (e.ctrlKey || e.metaKey || e.altKey || (o && !o.hidden)) return false; if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '') || t.isContentEditable)) return false; return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab], .ovl, .ctxm, .ddlist, .poptx, .gecmd-sheet')); }
+  function spaceOff() { SPACE.on = false; var st = $('stage'); if (st) st.classList.remove('spacepan'); }
+  function boxRect(a, cx, cy) { var m0 = toMM(a.x0, a.y0), m1 = toMM(cx, cy); return { p0: [m0[0], H - m0[1]], p1: [m1[0], H - m1[1]], mode: cx >= a.x0 ? 'w' : 'c' }; }
+  function boxDraw(r) {
+    var L = $('selL'); if (!L) return; var g = $('boxL'); if (!g) { L.insertAdjacentHTML('beforeend', '<g id="boxL"></g>'); g = $('boxL'); }
+    if (!r) { g.innerHTML = ''; return; }
+    if (r.dot) { var m = toMM(r.dot[0], r.dot[1]); g.innerHTML = '<circle class="boxdot" cx="' + f2(m[0]) + '" cy="' + f2(m[1]) + '" r="' + f2(9 / k()) + '" fill="rgba(28,126,214,.18)" stroke="rgba(28,126,214,.95)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'; return; }
+    var y = ((window.GeCmd && window.GeCmd.boxStyle) || {})[r.mode] || (r.mode === 'w' ? { stroke: 'rgba(28,126,214,.95)', fill: 'rgba(28,126,214,.10)', dash: [] } : { stroke: 'rgba(47,158,68,.95)', fill: 'rgba(47,158,68,.10)', dash: [6, 4] });
+    var x0 = Math.min(r.p0[0], r.p1[0]), x1 = Math.max(r.p0[0], r.p1[0]), y0 = H - Math.max(r.p0[1], r.p1[1]), y1 = H - Math.min(r.p0[1], r.p1[1]);
+    g.innerHTML = '<rect class="boxsel ' + r.mode + '" data-box="' + r.mode + '" x="' + f2(x0) + '" y="' + f2(y0) + '" width="' + f2(x1 - x0) + '" height="' + f2(y1 - y0) + '" fill="' + y.fill + '" stroke="' + y.stroke + '" stroke-width="1.5" vector-effect="non-scaling-stroke"' + (y.dash && y.dash.length ? ' stroke-dasharray="' + y.dash.join(' ') + '"' : '') + '/>';
+  }
+  /** what a box picked: a command asking "Select objects:" takes it; else the selection (Shift, or Select more: each one added or taken off) */
+  function boxDone(r, shift) {
+    boxDraw(null); var ids = inBox(r.p0, r.p1, r.mode);
+    if (window.UIcmd && window.UIcmd.box(ids, shift)) { drawSel(); return; }
+    if (shift) ids.forEach(function (k2) { var i = ST.sel.indexOf(k2); if (i >= 0) ST.sel.splice(i, 1); else ST.sel.push(k2); }); else ST.sel = ids;
+    ST.more = false; ST.pal = ''; ST.path = null; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
+  }
+  /* ---------- (stage 32, item 95) Copy with a mouse: the copies' outlines follow the pointer, on no other part (UIedit.freeD); a click puts them
+     there (one Undo), Esc or a right-click stops ---------- */
+  var carryRaf = 0, carryAt = null;
+  function carryStart(ids, base) { carryOff(); ST.carry = { ids: ids.slice(), base: base, B: ids.map(function (k) { var U = null; followers([k]).forEach(function (k2) { var b = boxOf(k2); if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); }); return U; }).filter(Boolean) }; $('stage').classList.add('carrying'); }
+  function carryOff() { if (!ST.carry) return; ST.carry = null; carryAt = null; $('stage').classList.remove('carrying'); boxDraw(null); }
+  function carryD(cx, cy) { var m = toMM(cx, cy), c = ST.carry, d0 = [m[0] - c.base[0], H - m[1] - c.base[1]]; return (window.UIedit && window.UIedit.freeD(c.ids, d0)) || d0; }
+  function carryDraw(d) {
+    var L = $('selL'); if (!L || !ST.carry) return; var g = $('boxL'); if (!g) { L.insertAdjacentHTML('beforeend', '<g id="boxL"></g>'); g = $('boxL'); }
+    g.innerHTML = ST.carry.B.map(function (b) { return '<rect class="carry" x="' + f2(b[0] + d[0]) + '" y="' + f2(H - b[3] - d[1]) + '" width="' + f2(b[2] - b[0]) + '" height="' + f2(b[3] - b[1]) + '" fill="rgba(217,114,0,.10)" stroke="rgba(217,114,0,.95)" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>'; }).join('');
   }
   function onMove(e) {
+    if (!P.has(e.pointerId) && ST.carry && e.pointerType === 'mouse') { carryAt = [e.clientX, e.clientY]; if (!carryRaf) carryRaf = requestAnimationFrame(function () { carryRaf = 0; if (ST.carry && carryAt) carryDraw(carryD(carryAt[0], carryAt[1])); }); return; }
     if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') { var hk = hitAt(e.clientX, e.clientY); if (hk !== ST.hover) { ST.hover = hk; drawSel(); } $('stage').style.cursor = hk ? 'pointer' : ''; } return; }
     P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (!act) return;
-    if (act.kind === 'pinch' && P.size === 2) { var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0; ST.vb[ST.view] = Object.assign({}, act.vb); zoomAt(f, (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2); return; }
+    if (act.kind === 'pinch' && P.size === 2) { var pts = Array.from(P.values()), d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), f = d / act.d0, mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2, k0 = act.k0 || k(); ST.vb[ST.view] = Object.assign({}, act.vb, { x: act.vb.x - (mx - (act.m0 || [mx])[0]) / k0, y: act.vb.y - (my - (act.m0 || [0, my])[1]) / k0 }); applyVB(); zoomAt(f, mx, my); return; }
     var dx = e.clientX - act.x0, dy = e.clientY - act.y0;
     if (!act.moved && Math.hypot(dx, dy) < 5) return;
     if (!act.moved) { act.moved = true;
-      if (act.kind === 'tap') {
-        if (ST.mode === 'edit' && act.key && act.key !== 'title') { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); act.g = groupsOf(followers(act.keys)).concat([].slice.call(document.querySelectorAll('#selL .selbox'))); }
+      if (act.kind === 'tap' && act.carry) { act.kind = 'pan'; $('stage').classList.add('panning'); } /* (item 95: carrying copies, a drag moves the sheet) */
+      else if (act.kind === 'tap') {
+        /* (stage 31, F1b) on the detailed drawing a drag that starts on a splice or a port row moves its element (its fibers with it); on a
+           fiber's lane it pans: a part of an element never comes off it */
+        if (act.box && !act.pan) { act.kind = 'box'; clearTimeout(lpT); }
+        else if (ST.view === 'det' && act.key) { var ka = String(act.key).split(':'); if ((ka[0] === 'spl' || ka[0] === 'port') && boxOf('sym:' + ka[1])) act.key = 'sym:' + ka[1]; else if (ka[0] === 'fib') act.key = null; }
+        if (act.kind === 'box') { /* (item 91) */ }
+        else if (act.pan) { act.kind = 'pan'; $('stage').classList.add('panning'); }
+        else if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); act.ldr = liveLdrs(followers(act.keys)); act.g = groupsOf(followers(act.keys)).concat(selMarks(followers(act.keys))); act.gd = guideData(act.keys); }
         else { act.kind = 'pan'; $('stage').classList.add('panning'); }
       }
     }
     var kk = k();
+    if (act.kind === 'box') { act.r = boxRect(act, e.clientX, e.clientY); boxDraw(act.r); return; }
     if (act.kind === 'pan') { var v = act.vb; ST.vb[ST.view] = { x: v.x - dx / kk, y: v.y - dy / kk, w: v.w, h: v.h }; applyVB(); return; }
-    if (act.kind === 'move') { var tr = 'translate(' + f2(dx / kk) + ' ' + f2(dy / kk) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [dx / kk, dy / kk]; return; }
+    if (act.kind === 'move') { var mx = dx / kk, my = dy / kk, sn = snapOf(act.gd, mx, my, kk, e.altKey); mx = sn.d[0]; my = sn.d[1];
+      var tr = 'translate(' + f2(mx) + ' ' + f2(my) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [mx, my]; guides(sn.lines); liveLdrDraw(act.ldr, mx, my); return; }
+    if (act.kind === 'end') { var mm = toMM(e.clientX, e.clientY), bx = boxOf('sym:' + act.id); act.el.setAttribute('cx', f2(mm[0])); act.el.setAttribute('cy', f2(mm[1]));
+      /* (stage 32, item 97) dropped on another element: the cable's end goes there (a cable placed here); its outline says so */
+      act.to = endTarget(act, [mm[0], H - mm[1]]); if (act.to) { var tb = boxOf('sym:' + act.to); guides(['L', 'R', 'T', 'B'].map(function (s2) { return sideLine(tb, s2); })); return; }
+      if (bx) { act.side = sideAt(bx, [mm[0], H - mm[1]]); guides([sideLine(bx, act.side)]); } return; }
     if (act.kind === 'size' || act.kind === 'turn') {
       var m0 = toMM(act.x0, act.y0), m1 = toMM(e.clientX, e.clientY), c = act.c, gs = groupsOf(followers([act.key]));
       if (act.kind === 'size') { var f = Math.max(0.2, Math.min(5, Math.hypot(m1[0] - c[0], m1[1] - c[1]) / Math.max(0.5, Math.hypot(m0[0] - c[0], m0[1] - c[1])))); act.f = f; gs.forEach(function (g) { g.setAttribute('transform', 'translate(' + f2(c[0]) + ' ' + f2(c[1]) + ') scale(' + f2(f) + ') translate(' + f2(-c[0]) + ' ' + f2(-c[1]) + ')'); }); }
@@ -212,13 +436,23 @@
   function onUp(e) {
     P.delete(e.pointerId); $('stage').classList.remove('panning'); var a = act; if (P.size) return; act = null; if (!a) return;
     if (a.kind === 'pinch' || a.kind === 'pan') { drawSel(); return; }
+    if (a.kind === 'box') { boxDone(a.r || boxRect(a, e.clientX, e.clientY), a.shift); return; }
+    if (a.pan && a.kind === 'tap') return; /* (a middle click selects nothing) */
+    if (a.carry && a.kind === 'tap' && !a.moved && ST.carry) { var cy0 = ST.carry, cd = carryD(a.x0, a.y0); carryOff(); var cr = window.UIedit.copyMake(cy0.ids, cd); window.UI.toast(cr.say, cr.made.length ? '' : 'bad'); return; } /* (item 95: the click puts the copies) */
+    if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key || insideAt(a.x0, a.y0)); return; } /* (Q2: a long press let go without a drag: the menu) */
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
-    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = Object.assign({}, E[key]); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); return; }
-    if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
-    if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
+    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
+    if (a.kind === 'end') { guides([]); if (a.moved && a.to && window.UIenc) { if (!window.UIenc.repoint(a.key, a.id, a.to)) drawSel(); return; } if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
+    if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true, words: true }); return; }
+    if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true, words: true }); return; }
     if (a.kind === 'tap' && !a.moved) {
-      var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key;
+      /* (item 69) a command asking for a point or for what to select: the tap is its answer */
+      if (window.UIcmd && window.UIcmd.wants()) { var mc = toMM(a.x0, a.y0); window.UIcmd.tap([mc[0], H - mc[1]], { clientX: a.x0, clientY: a.y0, shiftKey: a.shift }); return; }
+      /* (demo 7, item 50) placing: the tap places it (where tapped, on the cable tapped, or the cable's next point). (stage 31, F4) before
+         the double-tap's opening: a cable's last point tapped twice at a double-tap's pace finishes it */
+      if (ST.place && window.UIenc) { tapPrev = null; var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(a.key, [mm[0], H - mm[1]]); return; }
+      var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key || insideAt(a.x0, a.y0); /* (item 111) */
       /* a double-tap (a finger: the second tap within 300 ms on the same spot): open what the first tap selected */
       if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; openKey(pv.from || pv.sel); return; }
       /* a mouse's second click of a double-click: the dblclick event opens it; the selection stays */
@@ -226,35 +460,48 @@
       /* a slower second tap on the same spot: the next part under it */
       var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && ST.sel.length === 1 && ST.sel[0] === pv.sel) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
       tapPrev = { x: a.x0, y: a.y0, t: now, sel: key, mouse: a.mouse, from: from };
-      /* (demo 7, item 50) placing: the tap places it (where tapped, on the cable tapped, or the cable's next point) */
-      if (ST.place && window.UIenc) { var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(key, [mm[0], H - mm[1]]); return; }
       if (ST.mode === 'edit') {
         if (!key) { ST.sel = []; ST.more = false; ST.pal = ''; }
         else if (a.shift) { var i = ST.sel.indexOf(key); if (i >= 0) ST.sel.splice(i, 1); else ST.sel.push(key); }
         else ST.sel = [key];
-        ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo();
+        ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
         ST.sel = key ? [key] : [];
       }
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */
       var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
       if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
+      /* ([E56] stage 33, item 102) a connection's own range or line picked: the panel shows that connection (a phone's lowered sheet stays lowered) */
+      if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+        var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
+      }
       if (ST.mode !== 'edit') { drawSel(); window.UI.renderInfo(); } else drawSel();
     }
   }
+  var lpT = null, lpAt = 0;
+  function ctxAt(cx, cy, key) { if (!window.UIctx) return; var m = toMM(cx, cy); window.UIctx.open(cx, cy, key, [m[0], H - m[1]]); }
+  /* (item 67) a right-click on the drawing (and a phone's own long press, where it sends one): the drawing's menu there, not the browser's */
+  function onCtx(e) { if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; e.preventDefault(); if (Date.now() - lpAt < 900) return; if (act && act.kind !== 'tap') return;
+    if (ST.carry) { carryOff(); act = null; P.clear(); window.UI.toast('Copy: stopped'); return; } /* (item 95) */
+    if (act && !act.mouse && lpBox(act.key)) return; /* (Q2: a phone's own long press in Edit: ours decides, a box or the menu) */ act = null; P.clear(); ctxAt(e.clientX, e.clientY, pickAt(e.clientX, e.clientY)); }
   function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
   function nudge(dx, dy) {
-    var keys = ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; }); if (!keys.length) return;
-    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = Object.assign({}, E[key]); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true });
+    var keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); if (!keys.length) return;
+    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true });
   }
   function bind() {
     var st = $('stage');
     st.addEventListener('pointerdown', onDown); st.addEventListener('pointermove', onMove); st.addEventListener('pointerup', onUp); st.addEventListener('pointercancel', onUp);
     st.addEventListener('pointerleave', function () { if (ST.hover) { ST.hover = null; drawSel(); } });
-    st.addEventListener('dblclick', onDbl);
+    st.addEventListener('dblclick', onDbl); st.addEventListener('contextmenu', onCtx);
     st.addEventListener('wheel', onWheel, { passive: false });
+    document.addEventListener('pointerdown', function (e) { lastPT = e.pointerType || 'mouse'; }, true); /* (item 95: a mouse's or a finger's Copy) */
+    window.addEventListener('keydown', function (e) { if (e.key !== ' ' || e._again || !spaceKey(e)) return; e.preventDefault(); if (!SPACE.on) { SPACE.on = true; SPACE.used = false; st.classList.add('spacepan'); } }, true);
+    window.addEventListener('keyup', function (e) { if (e.key !== ' ' || !SPACE.on) return; var used = SPACE.used; spaceOff(); if (used) return; var ev = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }); ev._again = true; (document.activeElement || document.body).dispatchEvent(ev); }, true);
+    window.addEventListener('blur', spaceOff);
+    var bxb = $('boxBtn'); if (bxb) bxb.addEventListener('click', function () { ST.boxTool = !ST.boxTool; window.UI.render(); window.UI.toast(ST.boxTool ? 'Select box: drag round what to select (left to right: wholly inside; right to left: touched too). Two fingers move the sheet.' : 'Select box off: a finger\'s drag moves the sheet (a long press, then a drag, still draws a box)'); }); /* (stage 32, item 91) */
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

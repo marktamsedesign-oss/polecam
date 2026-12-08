@@ -230,7 +230,7 @@ test('the icon tools, as the CEF plan editor draws its tools: the row over the p
     }
     // More (the row): its tray, Several, Photo lines, All automatic
     await page.keyboard.press('Escape'); await rowClick(page, 'more'); await page.waitForTimeout(150); I = await icoOf(page);
-    assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'phlines', 'autoall', 'autoset']); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`); // ((beta 7.22, automatic) Automatic On / Off last in More's tray (a phone's only place for it))
+    assert.deepEqual(I.pop.tools.map((t) => t.a), ['several', 'box', 'phlines', 'autoall', 'autoset']); for (const t of I.pop.tools) assert.ok(t.label && t.cap && t.icon, `More › ${t.a}`); // ((beta 7.22, automatic) Automatic On / Off last in More's tray (a phone's only place for it)); ((stage 32, box selection) Box after Several
     assert.equal(I.pop.tools.find((t) => t.a === 'autoset').cap, 'Auto On', 'Automatic: On (the default)');
     assert.equal(I.pop.tools.find((t) => t.a === 'phlines').pressed, 'true', 'the photos\' lines on'); assert.equal(I.pop.tools.find((t) => t.a === 'autoall').disabled, true, 'nothing changed by hand');
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); assert.equal((await icoOf(page)).pop, null, 'Esc: put away');

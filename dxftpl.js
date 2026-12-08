@@ -2597,6 +2597,15 @@
     if (!S.layouts.some((L) => L.name === 'GEO')) throw new Error('This is not the G-eSAA drawing template: it has no GEO sheet');
     if (!/@@\w+@@/.test(seedText)) throw new Error('This drawing template has no @@ fields: load the prepared seed (G-eSAA_seed…dxf), not the original template');
     const cell0 = job.cell || 440, viewH0 = job.viewH || cell0, pts = job.pts || [], spans = job.spans || [], runs = job.runs || [];
+    /* (stage 29, sheets for the existing cable) The owner (on beta 7.35): "On the printed pdf export plan, allow user to select if it wants to include grid of the
+       existing cable. Default is the new fiber scope only and leave existing on keymap or dxf only exports". job.newScope { out: [point ids], xcab: true }: the
+       GEO sheets cover the new fiber scope only. The cells reached by the new route's spans and its other points make the sheets, the grid placed for them (unless
+       kept or fixed); the cells reached only by the points of out (the existing cable's, off the new route: the app's list) and, with xcab, by the existing cables
+       drawn (job.xcab) make none. Everything is drawn in model space as before, the roads round it too, and the key map (and the sheets' names, by row and column)
+       spans every cell, so the existing cable shows on the key map. The items of those points are placed as if their cells printed and never add a sheet
+       (build's _offCells); the others keep to the printed sheets; Tidy's sizes and grid are found for the printed sheets. report.newScope { sheets, all, left }.
+       Without it (or with nothing to leave out): as before, byte for byte. */
+    const nsIds = job.newScope && typeof job.newScope === 'object' && Array.isArray(job.newScope.out) ? new Set(job.newScope.out.map(String)) : new Set();
     const rep = { sheets: [], cells: [], blanks: [], counts: {}, notes: [] };
     rep.fonts = FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })); // ((beta 7.14, Text format) what the text editor offers)
     /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
@@ -2632,7 +2641,7 @@
       let K0 = 0.62; if (vp0 && viewH0 > 0) { const s0 = num(vp0, 41, 0) / viewH0, a0 = num(L0.rec, 44, 420), b0 = num(L0.rec, 45, 297), ww = num(L0.rec, 140, 0) - num(L0.rec, 48, 0), wh = num(L0.rec, 141, 0) - num(L0.rec, 49, 0), k0 = ww > 1 && wh > 1 ? Math.min((ww >= wh ? Math.max(a0, b0) : Math.min(a0, b0)) / ww, (ww >= wh ? Math.min(a0, b0) : Math.max(a0, b0)) / wh) : 1; if (s0 * k0 > 0.05 && s0 * k0 < 20) K0 = s0 * k0; }
       const tt = Array.isArray(job.tidyText) ? job.tidyText : [1.8, 1.3], l1 = tt[0] / K0, sm = tt[1] / K0, hb = l1 * 1.4 + 3.6 * 1.45 * sm, ph = Object.keys(job.photos || {}).length > 0 && job.markMode !== 'num';
       const wB = 2.1 * l1 + 0.5 + Math.max(arialW('0000000 · CC', l1), arialW('000.000000°', sm)) * 1.12 + (ph ? 0.8 + 0.75 * Math.min(hb, 10) : 0), aB = (wB + 2) * (hb + 2); // (a pole's block, its photo beside it, and the room round it)
-      const byCell = new Map(); for (const p of pts) if (p.el === 'Pole') { const kk = `${Math.floor(p.E / cell0)},${Math.floor(p.N / cell0)}`; (byCell.get(kk) || byCell.set(kk, []).get(kk)).push(p); }
+      const byCell = new Map(); for (const p of pts) if (p.el === 'Pole' && !nsIds.has(String(p.id))) { /* ((stage 29) the printed sheets' poles) */ const kk = `${Math.floor(p.E / cell0)},${Math.floor(p.N / cell0)}`; (byCell.get(kk) || byCell.set(kk, []).get(kk)).push(p); }
       let n0 = 1;
       for (const [kk, P] of byCell) {
         if (P.length < 8) continue;
@@ -2788,20 +2797,27 @@
     const ptById = new Map(pts.map((p) => [String(p.id), p])), locOfId = (id) => { const p = ptById.get(String(id)); return p ? locOfPt.get(p) || 0 : 0; };
     const samp = [];
     spans.forEach((sp) => { const a = sp.a, b = sp.b; if (!a || !b) return; const lk = locOfId(sp.ia), n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)); for (let s = 0; s <= n; s++) samp.push([a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n, lk]); });
-    pts.forEach((p) => samp.push([p.E, p.N, locOfPt.get(p) || 0]));
+    pts.forEach((p) => samp.push([p.E, p.N, locOfPt.get(p) || 0, nsIds.has(String(p.id)) ? 1 : 0])); // ((stage 29) 1: a point of the existing cable left out of the sheets' scope)
     /* (stage 11, existing cable) the existing cables the project puts on its plan (job.xcab, see their drawing below): the plan's sheets (the grid) cover
        them too, each part with the place nearest to it (the owner: "in terms of Grid, ask the user if it wants to include these existing fiber drawing on
        the plan"). Without job.xcab: none (the grid as before). */
     const XCAB = Array.isArray(job.xcab) ? job.xcab.filter((c) => c && Array.isArray(c.pts) && c.pts.length > 1 && c.pts.every((q) => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1]))) : [];
     const xcFull = (c) => { const L = c.pts.map((q) => [+q[0], +q[1]]), at = (e) => { const p = e && e.odf != null ? ptById.get(String(e.odf)) : null; return p && Number.isFinite(p.E) && Number.isFinite(p.N) ? [p.E, p.N] : null; }, a = at(c.start), z = at(c.end); return [...(a ? [a] : []), ...L, ...(z ? [z] : [])]; }; // (an end at an ODF: on to the ODF where the plan draws it)
     const xcLoc = (q) => { let k0 = 0, d0 = Infinity; locs.forEach((L, k) => { const b = L.box, d = Math.hypot(Math.max(b[0] - q[0], 0, q[0] - b[2]), Math.max(b[1] - q[1], 0, q[1] - b[3])); if (d < d0) { d0 = d; k0 = k; } }); return k0; };
-    for (const c of XCAB) { const L = xcFull(c); for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)); for (let s = k > 1 ? 1 : 0; s <= n; s++) { const q = [a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n]; samp.push([q[0], q[1], xcLoc(q)]); } } }
+    const xcOut = !!(job.newScope && job.newScope.xcab) ? 1 : 0; // ((stage 29) the existing cables drawn: out of the sheets' scope)
+    for (const c of XCAB) { const L = xcFull(c); for (let k = 1; k < L.length; k++) { const a = L[k - 1], b = L[k], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)); for (let s = k > 1 ? 1 : 0; s <= n; s++) { const q = [a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n]; samp.push([q[0], q[1], xcLoc(q), xcOut]); } } }
+    /* (stage 29) the points and lines left out of the sheets' scope (job.newScope): OUTS, those points (null: none left out, the plan as before); sampIn, the
+       samples the grid is placed for and the sheets made from (the others: on the key map) */
+    const OUTS = samp.some((q) => q[3]) && samp.some((q) => !q[3]) ? new Set(pts.filter((p) => nsIds.has(String(p.id)))) : null, sampIn = OUTS ? samp.filter((q) => !q[3]) : samp;
+    /* (stage 29) job.newScope.all (the DXF of such a plan): every cell a GEO sheet, as without it, on the grid the scope's sheets have (placed, split and Tidy's sizes
+       found for them, as the PDF's): PRT, the points left off the printed sheets (null then); scC, the cells of the scope's sheets */
+    const PRT = OUTS && !job.newScope.all ? OUTS : null, scC = OUTS ? new Set() : null;
     let gox = 0, goy = 0; const GO = job.gridOrigin || (gridKeepOf(job) || {}).origin; // ((beta 7.10, Plan kept) job.gridKeep: the grid kept with a plan edited on the Drawing)
     if (GO) { gox = +GO[0] || 0; goy = +GO[1] || 0; } else {
-      const steps = 22, st = cell / steps, every = Math.max(1, Math.ceil(samp.length / 6000)); let best = null;
+      const steps = 22, st = cell / steps, every = Math.max(1, Math.ceil(sampIn.length / 6000)); let best = null; // ((stage 29) placed for the sheets' scope)
       for (let a = 0; a < steps; a++) for (let b = 0; b < steps; b++) {
         const ox = a * st, oy = b * st, seen = new Set(); let m = 0;
-        for (let q = 0; q < samp.length; q += every) { const u = (samp[q][0] - ox) / cell, v = (samp[q][1] - oy) / cell, fi = Math.floor(u), fj = Math.floor(v), fu = u - fi, fv = v - fj; seen.add(fi * 1e6 + fj); m += Math.min(fu, 1 - fu, fv, 1 - fv); }
+        for (let q = 0; q < sampIn.length; q += every) { const u = (sampIn[q][0] - ox) / cell, v = (sampIn[q][1] - oy) / cell, fi = Math.floor(u), fj = Math.floor(v), fu = u - fi, fv = v - fj; seen.add(fi * 1e6 + fj); m += Math.min(fu, 1 - fu, fv, 1 - fv); }
         if (!best || seen.size < best.n || (seen.size === best.n && m > best.m + 1e-9)) best = { ox, oy, n: seen.size, m };
       }
       gox = best.ox; goy = best.oy;
@@ -2816,19 +2832,28 @@
     if (towerFit) rep.towersIntoSheet = towerFit((E, N) => { const i = ci(E), j = cj(N); return [gox + i * cell + 2, goy + j * cell + 2, gox + (i + 1) * cell - 2, goy + (j + 1) * cell - 2]; }); // beta 3.8
     if (lkTw) lkTw();
     const used = new Map(), order = [];
-    const visit = (E, N, lk) => { const k = key(ci(E), cj(N)); if (!used.has(k)) { used.set(k, { i: ci(E), j: cj(N), loc: lk }); order.push(k); } };
-    samp.forEach((q) => visit(q[0], q[1], q[2]));
+    /* (stage 29) allC, aOrder: every cell the plan reaches (used's own without job.newScope), for the key map, the sheets' names, the roads drawn; used, order:
+       the cells that print, a GEO sheet each. onSh(k, p): cell k is a printed sheet for the items of point p (one left out: as if its cell printed) */
+    const allC = PRT ? new Map() : used, aOrder = PRT ? [] : order;
+    const visit = (E, N, lk, x) => { const k = key(ci(E), cj(N)); if (PRT && !allC.has(k)) { allC.set(k, { i: ci(E), j: cj(N), loc: lk }); aOrder.push(k); } if (scC && !x) scC.add(k); if (x && PRT) return; if (!used.has(k)) { used.set(k, { i: ci(E), j: cj(N), loc: lk }); order.push(k); } };
+    samp.forEach((q) => visit(q[0], q[1], q[2], OUTS ? q[3] : 0));
+    const onSh = PRT ? (k, p) => used.has(k) || (!!p && PRT.has(p) && allC.has(k)) : (k) => used.has(k);
+    /** (stage 29) an item of point p (or of the span between points sp) out of the sheets' scope: never a reason for a sheet */
+    const outIt = (p, sp) => !!PRT && (p ? PRT.has(p) : Array.isArray(sp) && sp.length > 1 && sp.every((x) => PRT.has(x && typeof x === 'object' ? x : ptById.get(String(x)))));
     /* (beta 7.10, Plan kept) a cell holding a photo that no GEO sheet printed (see build: job._addCells, [E, N, place] inside each): a GEO sheet too, after the
        route's own (c.x); named in its place's lettering, the ring round the route's cells growing only where it is past it (the others keep their names) */
-    const xCells = []; for (const c of Array.isArray(job._addCells) ? job._addCells : []) { if (!Array.isArray(c) || !Number.isFinite(+c[0]) || !Number.isFinite(+c[1])) continue; const k = key(ci(+c[0]), cj(+c[1])); if (used.has(k)) continue; visit(+c[0], +c[1], Math.min(Math.max(0, c[2] | 0), nL - 1)); used.get(k).x = true; xCells.push(used.get(k)); }
+    const xCells = []; for (const c of Array.isArray(job._addCells) ? job._addCells : []) { if (!Array.isArray(c) || !Number.isFinite(+c[0]) || !Number.isFinite(+c[1])) continue; const k = key(ci(+c[0]), cj(+c[1])); if (used.has(k)) continue; const had = allC.has(k); visit(+c[0], +c[1], Math.min(Math.max(0, c[2] | 0), nL - 1)); used.get(k).x = true; if (PRT && !had) allC.get(k).x = true; xCells.push(used.get(k)); }
     // v2.38: each place's cells with a ring of cells round them (its key map), named within the place: row letters from the top,
     // column numbers from the left (with several places, the place's number first: 1B-3, 2A-1)
-    const lr = locs.map((_, k) => { const cs = [...used.values()].filter((c) => c.loc === k && !c.x); if (!cs.length) return null; const is = cs.map((c) => c.i), js = cs.map((c) => c.j); return { I0: Math.min(...is) - 1, I1: Math.max(...is) + 1, J0: Math.min(...js) - 1, J1: Math.max(...js) + 1 }; });
+    const lr = locs.map((_, k) => { const cs = [...allC.values()].filter((c) => c.loc === k && !c.x); /* ((stage 29) every cell the plan reaches: the key map shows the existing cable too) */ if (!cs.length) return null; const is = cs.map((c) => c.i), js = cs.map((c) => c.j); return { I0: Math.min(...is) - 1, I1: Math.max(...is) + 1, J0: Math.min(...js) - 1, J1: Math.max(...js) + 1 }; });
     for (const c of xCells) { const r = lr[c.loc] || (lr[c.loc] = { I0: c.i, I1: c.i, J0: c.j, J1: c.j }); r.I0 = Math.min(r.I0, c.i); r.I1 = Math.max(r.I1, c.i); r.J0 = Math.min(r.J0, c.j); r.J1 = Math.max(r.J1, c.j); }
     const lrs = lr.filter(Boolean), I0 = Math.min(...lrs.map((r) => r.I0)), I1 = Math.max(...lrs.map((r) => r.I1)), J0 = Math.min(...lrs.map((r) => r.J0)), J1 = Math.max(...lrs.map((r) => r.J1));
-    const locOfCell = (i, j) => { const c = used.get(key(i, j)); if (c) return c.loc; const k = lr.findIndex((r) => r && i >= r.I0 && i <= r.I1 && j >= r.J0 && j <= r.J1); return k < 0 ? 0 : k; };
+    const locOfCell = (i, j) => { const c = allC.get(key(i, j)); if (c) return c.loc; const k = lr.findIndex((r) => r && i >= r.I0 && i <= r.I1 && j >= r.J0 && j <= r.J1); return k < 0 ? 0 : k; };
     const cellName = (i, j) => { const k = locOfCell(i, j), r = lr[k] || lrs[0]; return `${nL > 1 ? k + 1 : ''}${letters(r.J1 - j)}-${i - r.I0 + 1}`; };
     const geoCells = order.map((k, n) => [used.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => x[0]); // place by place, in route order
+    /* (stage 29) each GEO sheet's number among every cell the plan reaches (as the plan with them all numbers it): a street's name kept on a sheet, and a landmark's,
+       keep their key whichever sheets print (without job.newScope: its own number) */
+    const geoNo = (() => { if (!PRT) return geoCells.map((c, k) => k); const A = aOrder.map((k, n) => [allC.get(k), n]).sort((a, b) => a[0].loc - b[0].loc || a[1] - b[1]).map((x) => key(x[0].i, x[0].j)); return geoCells.map((c) => A.indexOf(key(c.i, c.j))); })();
     const kAt = () => NU; // (beta 4.8: Tidy: the metres of a size as printed at the template's scale, over this: the grid's NU)
     const N = geoCells.length;
     /* 2. the GEO sheets: as many as the cells used (copied from GEO, or the extra ones removed) */
@@ -2993,7 +3018,7 @@
       return q[0] - hw >= gox + ci * cell + 2 && q[0] + hw <= gox + (ci + 1) * cell - 2 && q[1] - hh >= goy + cj * cell + 2 && q[1] + hh <= goy + (cj + 1) * cell - 2;
     };
     /** (beta 7.10, Plan kept) a line [[x, y], …] only over GEO sheets (each cell it passes prints), looked at every metre. */
-    const lineOnSheets = (L) => { for (let s = 0; s + 1 < L.length; s++) { const a = L[s], b = L[s + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))); for (let t = 0; t <= n; t++) if (!used.has(key(ci(a[0] + (b[0] - a[0]) * t / n), cj(a[1] + (b[1] - a[1]) * t / n)))) return false; } return true; };
+    const lineOnSheets = (L, p) => { for (let s = 0; s + 1 < L.length; s++) { const a = L[s], b = L[s + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))); for (let t = 0; t <= n; t++) if (!onSh(key(ci(a[0] + (b[0] - a[0]) * t / n), cj(a[1] + (b[1] - a[1]) * t / n)), p)) return false; } return true; };
     let nInCell = 0; // v2.42.10: site names kept inside their GEO sheet
     // grid
     const cellsI = I1 - I0 + 1, cellsJ = J1 - J0 + 1, gridAll = cellsI * cellsJ <= 900;
@@ -3020,7 +3045,7 @@
         sized, coloured, turned, its text edited, hidden on the Drawing (the names of the cells round them, which no sheet prints, as before) */
     const gOwn = (i, j, at, f) => (used.has(key(i, j)) ? preOwn(`grid:${cellName(i, j)}`, 'gridname', { label: cellName(i, j), at }, f) : f());
     for (let i = I0; i <= I1; i++) for (let j = J0; j <= J1; j++) {
-      if (!gridAll && ![-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => used.has(key(i + di, j + dj))))) continue;
+      if (!gridAll && ![-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => allC.has(key(i + di, j + dj))))) continue; // ((stage 29) round every cell the plan reaches: the key map's)
       const x0 = gox + i * cell, y0 = goy + j * cell;
       { const [kl, ko] = kitLine('PLAN GRID', lay('GRIDS'), { closed: true, color: 6 }); o.lwpoly(kl, [[x0, y0], [x0 + cell, y0], [x0 + cell, y0 + cell], [x0, y0 + cell]], ko); } // ((templates, As-plan kit) on the kit's grid layer)
       if ((job.labels === 'tidy' && used.has(key(i, j))) || gSet) { // beta 6.0: the sheet's name in the corner chosen (top right unless set), its size and colour as set; under the details, nothing keeps off it (see-through: drawn first, the details over it)
@@ -3031,7 +3056,7 @@
         // centre, yellow over a dark shadow (the small yellow name at the corner could not be read at the keymap's scale)
         const kh = cell * 0.17, sh = kh * 0.07, nm = `{\\fArial|b1|i0|c0|p34;${cellName(i, j)}}`, cx = x0 + cell / 2, cy = y0 + cell / 2;
         const nmK = KIT && KIT.text['PLAN KEY MAP NAME'] ? kitCodes(d, KIT.text['PLAN KEY MAP NAME'], nm) : nm; // ((templates, As-plan kit) the key map's names in the kit's style and font (bold kept), at the key map's size)
-        o.mtext(KMLAY, cx + sh, cy - sh, kh, nmK, kitT('PLAN KEY MAP NAME', { att: 5, style: 'arial', color: 250 })); o.mtext(KMLAY, cx, cy, kh, nmK, kitT('PLAN KEY MAP NAME', { att: 5, style: 'arial', color: 2 }));
+        o.mtext(KMLAY, cx + sh, cy - sh, kh, nmK, kitT('PLAN KEY MAP NAME', { att: 5, style: 'arial', color: 250 })); o.mtext(KMLAY, cx, cy, kh, nmK, kitT('PLAN KEY MAP NAME', { att: 5, style: 'arial', color: PRT && !used.has(key(i, j)) ? 8 : 2 })); // ((stage 29) the sheets of the new fiber scope yellow, the others grey (no sheet printed))
       }
     }
     const gridEnts = o.model.slice(gridM0).map((r) => get(r, 5));
@@ -3041,8 +3066,8 @@
     for (const v of vics) if (v.image && v.image.file) { addLayer(d, S, VMAP, 7); getImgs().image(o, VMAP, v.image.file, v.image.px, v.image.py, v.vb[0] + v.dx, v.vb[1], v.area[2], v.area[2]); }
     // roads (OpenStreetMap): pavement edges by class, one outline where roads meet; paths as grey centre lines; bridges.
     // v2.38: only on the plan's sheets (the cells the route uses) and 60 m round them, not the whole vicinity area
-    const RM = 60, cells = [...used.values()];
-    const keepAt = (x, y) => { const i = ci(x), j = cj(y); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!used.has(key(i + a, j + b))) continue; const x0 = gox + (i + a) * cell, y0 = goy + (j + b) * cell; if (x >= x0 - RM && x <= x0 + cell + RM && y >= y0 - RM && y <= y0 + cell + RM) return true; } return false; };
+    const RM = 60, cells = [...allC.values()]; // ((stage 29) every cell the plan reaches: the roads round the existing cable too, for the key map)
+    const keepAt = (x, y) => { const i = ci(x), j = cj(y); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!allC.has(key(i + a, j + b))) continue; const x0 = gox + (i + a) * cell, y0 = goy + (j + b) * cell; if (x >= x0 - RM && x <= x0 + cell + RM && y >= y0 - RM && y <= y0 + cell + RM) return true; } return false; };
     const rbox = [gox + Math.min(...cells.map((c) => c.i)) * cell - RM, goy + Math.min(...cells.map((c) => c.j)) * cell - RM, gox + (Math.max(...cells.map((c) => c.i)) + 1) * cell + RM, goy + (Math.max(...cells.map((c) => c.j)) + 1) * cell + RM];
     const R = layoutRoads(job.roads || [], rbox, keepAt);
     const rdW = LKW('road') != null ? { lwt: LKW('road') } : {}; // ((beta 7.15, Template look) the client's road weight)
@@ -3581,7 +3606,7 @@
         if (TIDY) spots.list.slice(n1).forEach((b) => { b.tag = 'lead'; }); // (as placePhotos' commit: Tidy keeps it as a line no other line crosses)
         pinPl.set(p, { q, w, h, u, lead });
         const I0 = ci(q[0] - w / 2), I1 = ci(q[0] + w / 2), J0 = cj(q[1] - h / 2), J1 = cj(q[1] + h / 2), nm = String(p.poleId || p.id);
-        if (I0 !== I1 || J0 !== J1) cut.push(nm); else if (!used.has(key(I0, J0))) off.push(nm);
+        if (I0 !== I1 || J0 !== J1) cut.push(nm); else if (!onSh(key(I0, J0), p)) off.push(nm);
       }
       if (cut.length) rep.notes.push(`Photos placed by hand across a sheet's edge (each sheet shows only its part; move them on the Drawing): ${cut.join(', ')}`);
       if (off.length) rep.notes.push(`Photos placed by hand off the plan's sheets (on no GEO sheet; move them on the Drawing): ${off.join(', ')}`);
@@ -4520,8 +4545,8 @@
           }
           const BX = c.pb ? [c.tb, c.pb] : [c.tb], hold = (E, N) => BX.every((b) => cellHolds({ ...b, hw: b.hw / 1.3 }, E, N));
           c.own = !!(T.u && p.symBox && BX.some((b) => Spots.hit(b, p.symBox)));
-          c.lost = !!c.lost || BX.some((b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, e2]) => { const qx = b.cx + b.ux * b.hw * a + b.vx * b.hh * e2, qy = b.cy + b.uy * b.hw * a + b.vy * b.hh * e2; return !used.has(key(ci(qx), cj(qy))); })); /* (beta 4.8: partly where no sheet is drawn: cut off) */ c.inC = hold(p.E, p.N); c.xc = 0;
-          if (!c.inC && T.u && used.has(key(ci(c.cx), cj(c.cy))) && hold(c.cx, c.cy)) { c.inC = true; c.xc = 40; } // (beta 4.8: wholly on the sheet next to its pole's, rather than cut by the sheet's edge or over the road)
+          c.lost = !!c.lost || BX.some((b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([a, e2]) => { const qx = b.cx + b.ux * b.hw * a + b.vx * b.hh * e2, qy = b.cy + b.uy * b.hw * a + b.vy * b.hh * e2; return !onSh(key(ci(qx), cj(qy)), p); })); /* (beta 4.8: partly where no sheet is drawn: cut off) */ c.inC = hold(p.E, p.N); c.xc = 0;
+          if (!c.inC && T.u && onSh(key(ci(c.cx), cj(c.cy)), p) && hold(c.cx, c.cy)) { c.inC = true; c.xc = 40; } // (beta 4.8: wholly on the sheet next to its pole's, rather than cut by the sheet's edge or over the road)
           c.onRoad = T.u && (R.idx.inside([c.cx, c.cy], -1, 0) || (c.pb && R.idx.inside([c.pb.cx, c.pb.cy], -1, 0))) ? 1 : 0; // (beta 4.8: a pole's block or its photo on the road itself)
           const r1 = G.rects[0], hm = G.W(r1[0] + r1[2] / 2, r1[1] - r1[3] / 2), hb = Spots.box(hm[0], hm[1], r1[2], r1[3], c.ang || 0);
           c.mine = [c.tb, hb, ...(c.pb ? [c.pb] : [])].every((b) => { const d0 = dBox(p, b) - 0.01; return nbs.every((q) => dBox(q, b) >= d0); });
@@ -4608,6 +4633,7 @@
         return { T, best, nf: !!v.nf, bad: !!v.bad, ...(v.smaller ? { smaller: true } : {}), form: v.form, bx: spots.list.slice(n0) }; };
       // the labels in the order of the poles; where some found no free place, again with those first (the others have more room to give way)
       const nBad = (R0) => R0.filter((d) => d.bad).length;
+      const inSc = (T) => !OUTS || !OUTS.has(T.p), nBadIn = OUTS ? (R0) => R0.filter((d) => d.bad && inSc(d.T)).length : nBad; // ((stage 29) the sizes found for the printed sheets: a label of a point out of their scope does not count)
       const run = (sz, upTo) => { // beta 4.8: one size set (TS: the first lines, IDs, loop lengths and numbers; the smaller lines), every label placed (null: more than upTo found no free place, given up)
         for (const T of symT) { T.h = sz.l1 / T.k; T.hs = T.h; T.hl = sz.sm / T.k; } for (const T of tidyTodo) { T.h = sz.l1 / T.k; T.hs = sz.sm / T.k; } // (beta 4.8: on a finer grid, as much smaller)
         /* beta 6.4 (the owner, sheet 1D-2: "bring the pole details next to the pole", the photo to the side): every block first, without its
@@ -4618,7 +4644,7 @@
         ALL.forEach(prep);
         const now = new Map(); let nb0 = 0;
         for (const T of PINT) now.set(T, pinBlock(T)); // ((beta 7.10, Drawing labels) the blocks placed by hand first, where they were put)
-        let i0 = 0; for (const T of AUTO) { const d = lkT.has(T) ? lkReplay(T) : choose(T); now.set(T, d); i0++; if (d.bad) { badT.add(T); if (++nb0 > upTo) { PHS.forEach((U) => { U.photo = U.ph0; }); return null; } } } // (given up as soon as clearly too many lack a free place; badT: beta 4.8, the cells to split further)
+        let i0 = 0; for (const T of AUTO) { const d = lkT.has(T) ? lkReplay(T) : choose(T); now.set(T, d); i0++; if (d.bad && inSc(T)) { badT.add(T); if (++nb0 > upTo) { PHS.forEach((U) => { U.photo = U.ph0; }); return null; } } } // (given up as soon as clearly too many lack a free place; badT: beta 4.8, the cells to split further)
         for (const T of PHS) { T.photo = T.ph0; prep(T); const d0 = now.get(T), at = (c) => Math.abs(c.cx - d0.best.cx) < 1e-6 && Math.abs(c.cy - d0.best.cy) < 1e-6, all0 = T.cands; d0.bx.forEach((b) => { b._k--; });
           T.cands = all0.filter((c) => at(c) && c.ph !== 7); let d1 = T.cands.length ? choose0(T, false, false) : null;
           /* beta 7.3 (the drafter put each photo right beside its pole's block, no line): no room for the photo at the block's place: the
@@ -4648,13 +4674,13 @@
       const LAD = TS.ladder, allow = 0, mark0 = spots.list.length, tried = [], badT = new Set(); let now = null, lastR = null; // (allow: labels with no free place a size set may leave; beta 4.8: none, 0 texts over texts)
       if (TLK) { now = run(LAD[TLK.li], Infinity); TS.pick(LAD[TLK.li]); tried.push(...(Array.isArray(TLK.tried) ? TLK.tried : [])); } // ((beta 7.21, fast edits) the size set kept: once, the kept labels as they were)
       for (let li = 0; li < LAD.length && !now; li++) {
-        const R0 = run(LAD[li], li < LAD.length - 1 ? Math.max(8, Math.round(0.02 * ALL.length)) : Infinity), nb = R0 ? nBad([...R0.values()]) : Infinity; tried.push(R0 ? nb : 'many');
+        const R0 = run(LAD[li], li < LAD.length - 1 ? Math.max(8, Math.round(0.02 * ALL.length)) : Infinity), nb = R0 ? nBadIn([...R0.values()]) : Infinity; tried.push(R0 ? nb : 'many');
         if (nb <= allow) { now = R0; TS.pick(LAD[li]); break; }
         if (li === LAD.length - 1) lastR = R0; else spots.truncate(mark0); // (the last set stays placed: taken below when it leaves fewest without a place)
       }
       if (!now) { const nums = tried.map((x) => (x === 'many' ? Infinity : x)), k = nums.every((x) => x === Infinity) ? LAD.length - 1 : nums.indexOf(Math.min(...nums)); /* (all given up: the smallest) */ if (k === LAD.length - 1 && lastR) now = lastR; else { spots.truncate(mark0); now = run(LAD[k], Infinity); } TS.pick(LAD[k]); }
       { // beta 4.8: how this grid does, for build: the labels with no free place at 1.8 / 1.3 mm (where the texts had to be made smaller: those that had none at that size), the pole blocks over a road
-        let bad = 0, over = 0, phF = 0, lead = 0; const bySh = new Map(), phSh = new Map(); for (const [T, dd] of now) { if (T.pin) continue; /* ((beta 7.10, Drawing labels) a block placed by hand: where it was put, whatever the grid) */ if (dd.bad || dd.nf) bad++; else { if (!T.Y && dd.best.lead) lead++; /* (beta 6.0: a pole's block with its line) */ const k = cellName(ci(T.p.E), cj(T.p.N)); if (T.u && dd.best.rx > 0) { over++; bySh.set(k, (bySh.get(k) || 0) + 1); } if ((dd.best.phFar || dd.best.phOwn) && T.photo) { phF++; phSh.set(k, (phSh.get(k) || 0) + 1); } } } // (beta 6.0: and the photos with no place near their pole, by GEO sheet) // (nf: placed only where it covers a little; beta 6.0: the blocks over a road, by GEO sheet)
+        let bad = 0, over = 0, phF = 0, lead = 0; const bySh = new Map(), phSh = new Map(); for (const [T, dd] of now) { if (T.pin || !inSc(T)) continue; /* ((beta 7.10, Drawing labels) a block placed by hand: where it was put, whatever the grid) ((stage 29) one out of the printed sheets' scope: not theirs) */ if (dd.bad || dd.nf) bad++; else { if (!T.Y && dd.best.lead) lead++; /* (beta 6.0: a pole's block with its line) */ const k = cellName(ci(T.p.E), cj(T.p.N)); if (T.u && dd.best.rx > 0) { over++; bySh.set(k, (bySh.get(k) || 0) + 1); } if ((dd.best.phFar || dd.best.phOwn) && T.photo) { phF++; phSh.set(k, (phSh.get(k) || 0) + 1); } } } // (beta 6.0: and the photos with no place near their pole, by GEO sheet) // (nf: placed only where it covers a little; beta 6.0: the blocks over a road, by GEO sheet)
         if (TS.l1 < LAD[0].l1 - 1e-9) bad = Math.max(bad, badT.size, 1);
         const overMax = Math.max(0, ...bySh.values()), overX = [...bySh.values()].reduce((t, v) => t + Math.max(0, v - OVER_OK), 0) + [...phSh.values()].reduce((t, v) => t + Math.max(0, v - OVER_OK), 0); // (up to 2 of each on a sheet)
         rep._grid = { n: NU, cell: +cell.toFixed(1), sheets: N, bad, over, overMax, overX, overSheets: Object.fromEntries([...bySh].sort()), phFar: phF, phFarMax: Math.max(0, ...phSh.values()), lead: LEAD_OK ? 0 : lead, leadAll: lead };
@@ -5148,12 +5174,12 @@
           for (const dd of relax ? [3, 6, 10, 15, 21, 28, 36, 45, 55, 68, 82] : [3, 6, 10, 15, 21, 28, 36, 46, 58]) for (let a = 0; a <= 180; a += 20) for (const sg of a && a < 180 ? [1, -1] : [1]) {
             const u = rotv(base, sg * a), t = Math.min(Math.abs(u[0]) > 1e-9 ? (w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (h / 2) / Math.abs(u[1]) : 1e9), q = add2(p.dp, u, rOf(p) + dd + t);
             if ([[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].some(([sx, sy]) => R.idx.inside([q[0] + sx * w / 2, q[1] + sy * h / 2], -1, -2))) continue; // off the roads
-            if (!(relax >= 2 ? cellHoldsQ(q, w / 2, h / 2, q[0], q[1]) && (relax === 3 || used.has(key(ci(q[0]), cj(q[1])))) : cellHoldsQ(q, w / 2, h / 2, p.E, p.N))) continue; // beta 3.4: inside its own sheet (relax 2: inside one sheet; (beta 7.10, Plan kept) a GEO sheet, one that prints; relax 3: any, made a sheet by build)
+            if (!(relax >= 2 ? cellHoldsQ(q, w / 2, h / 2, q[0], q[1]) && (relax === 3 || onSh(key(ci(q[0]), cj(q[1])), p)) : cellHoldsQ(q, w / 2, h / 2, p.E, p.N))) continue; // beta 3.4: inside its own sheet (relax 2: inside one sheet; (beta 7.10, Plan kept) a GEO sheet, one that prints; relax 3: any, made a sheet by build)
             if (!relax && p.lblDir && Math.hypot(q[0] - p.dp[0], q[1] - p.dp[1]) - Math.hypot(w, h) / 2 < p.lblFar - 1) continue; // beta 3.4: past its label, not beside the pole
             const box = Spots.box(q[0], q[1], w + 1.0, h + 1.0, 0), hb = spots.hitsW(box, PH_FAR); if (hb >= 0.5) continue; // (a photo, a text or a symbol: never)
             const la = add2(p.dp, u, rOf(p) + 0.3), lb = add2(q, u, -t), L = dist2(la, lb), lead = L > 1.2 ? Spots.box((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2, L, 0.3, deg(u)) : null;
             if (lead && spots.hitsW(lead, LD_FAR) > 0) continue;
-            if (relax === 2 && !lineOnSheets([la, lb])) continue; // ((beta 7.10, Plan kept) its line too only where GEO sheets print it)
+            if (relax === 2 && !lineOnSheets([la, lb], p)) continue; // ((beta 7.10, Plan kept) its line too only where GEO sheets print it)
             if (TIDY && lead && !(relax >= 2) && spots.hitsW(lead, LD_TXT) > 0) continue; // (beta 6.7: Tidy: its line across no text, symbol or other line, but in the last round)
             const cost = dd + a / 20 * 1.5 + (1 - k) * 40 + hb * 5 + (lead ? spots.hitsW(lead, LD_TXT) * 12 : 0);
             if (!best || cost < best.cost) best = { q, u, gap: dd, boxes: [box], w, h, lead: lead ? [la, lb] : null, cost };
@@ -5376,7 +5402,7 @@
         const id = `riser:${p.id}`, pin = PINS.get(id), fz = Math.min(scOf(id), (cell - 6) / ((RISER_W + 3) * s0), (cell - 6) / ((RISER_H + 2) * s0)), s = s0 * fz, w = RISER_W * s, h = RISER_H * s; // ((beta 7.19, riser detail) its size)
         if (pin && pin.at) { // ((beta 7.19, riser detail) placed by hand on the Drawing: its middle where it was put (from its pole as drawn), kept inside the GEO sheet it is on
           // (its pole's where that one does not print), its line to its pole as a photo's placed by hand)
-          const q0 = [p.dp[0] + pin.at[0], p.dp[1] + pin.at[1]], on = used.has(key(ci(q0[0]), cj(q0[1]))), I0 = on ? ci(q0[0]) : ci(p.E), J0 = on ? cj(q0[1]) : cj(p.N);
+          const q0 = [p.dp[0] + pin.at[0], p.dp[1] + pin.at[1]], on = onSh(key(ci(q0[0]), cj(q0[1])), p), I0 = on ? ci(q0[0]) : ci(p.E), J0 = on ? cj(q0[1]) : cj(p.N);
           const fw = (RISER_W + 3) * s / 2, fh = (RISER_H + 2) * s / 2, cx = (lo, hi, v, hw) => Math.max(lo + hw, Math.min(hi - hw, v)), q = [cx(gox + I0 * cell + 2, gox + (I0 + 1) * cell - 2, q0[0], fw), cx(goy + J0 * cell + 2, goy + (J0 + 1) * cell - 2, q0[1], fh)];
           const u = unit(p.dp, q), t = Math.min(Math.abs(u[0]) > 1e-9 ? (w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (h / 2) / Math.abs(u[1]) : 1e9), gap = Math.hypot(Math.max(Math.abs(q[0] - p.dp[0]) - w / 2, 0), Math.max(Math.abs(q[1] - p.dp[1]) - h / 2, 0)) - rOf(p);
           const la = add2(p.dp, u, rOf(p) + 0.3), lb = add2(q, u, -t), box = Spots.box(q[0], q[1], w + 2, h + 2, 0);
@@ -5387,7 +5413,7 @@
           best = { q, u, box: Spots.box(q[0], q[1], w + 2, h + 2, 0), lead: dist2(la, lb) > 1.2 ? [la, lb] : null, cost: LRd.v.cost, free: LRd.v.free }; }
         if (!best) for (const dd of [1, 4, 8, 13, 19, 27, 37, 50, 66]) for (let a = 0; a < 360; a += 15) {
           const u = rotv([1, 0], a), t = Math.min(Math.abs(u[0]) > 1e-9 ? (w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (h / 2) / Math.abs(u[1]) : 1e9), q = add2(p.dp, u, rOf(p) + dd + t);
-          const own = cellHoldsQ(q, w / 2, h / 2, p.E, p.N); if (!own && !(cellHoldsQ(q, w / 2, h / 2, q[0], q[1]) && used.has(key(ci(q[0]), cj(q[1]))))) continue;
+          const own = cellHoldsQ(q, w / 2, h / 2, p.E, p.N); if (!own && !(cellHoldsQ(q, w / 2, h / 2, q[0], q[1]) && onSh(key(ci(q[0]), cj(q[1])), p))) continue;
           const box = Spots.box(q[0], q[1], w + 2, h + 2, 0), hb = spots.hitsW(box, W_IN), la = add2(p.dp, u, rOf(p) + 0.3), lb = add2(q, u, -t), L = dist2(la, lb), ln = L > 1.2 ? Spots.box((la[0] + lb[0]) / 2, (la[1] + lb[1]) / 2, L, 0.3, deg(u)) : null;
           const np = ptIn(q, w, h), cost = (hb + np * 10) * 10 + (ln ? spots.hitsW(ln, LD_IN) * 4 : 0) + (own ? 0 : 25) + dd * 0.15 + Math.min(a, 360 - a) / 15 * 0.01;
           if (!best || cost < best.cost - 1e-9) best = { q, u, box, lead: ln ? [la, lb] : null, cost, free: !np && hb < 4 }; // (free: over a road or two at most)
@@ -5436,10 +5462,10 @@
           const dx = gox + i * cell - a.x, dy = goy + j * cell - a.y; if (Math.abs(dx * c + dy * s) <= hw && Math.abs(-dx * s + dy * c) <= hh) { at(i - 1, j - 1); at(i, j - 1); at(i - 1, j); at(i, j); } }
         return [...C.values()];
       };
-      for (const p of pts) { if (p.onPole || p.el === 'Site' || !p.dp) continue; const r = Math.max(0.3, Math.min(5, rOf(p) || 0)) - IN, lk = locOfPt.get(p) || 0; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) offAt(ci(p.dp[0] + u * r), cj(p.dp[1] + v * r), lk); } // (a point drawn beside its road in a cell next to its own: its symbol too)
+      for (const p of pts) { if (p.onPole || p.el === 'Site' || !p.dp || outIt(p)) continue; /* ((stage 29) a point out of the sheets' scope: no sheet for it) */ const r = Math.max(0.3, Math.min(5, rOf(p) || 0)) - IN, lk = locOfPt.get(p) || 0; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) offAt(ci(p.dp[0] + u * r), cj(p.dp[1] + v * r), lk); } // (a point drawn beside its road in a cell next to its own: its symbol too)
       for (const [id, a] of Object.entries(rep.photoAt)) {
-        const p = ptById.get(id), lk = (p && locOfPt.get(p)) || 0, C = frameCells(a); C.forEach(([i, j]) => offAt(i, j, lk));
-        if (a.how === 'by hand' && a.line) for (let s = 0; s + 1 < a.line.length; s++) { const u = a.line[s], v = a.line[s + 1], n = Math.max(1, Math.ceil(Math.hypot(v[0] - u[0], v[1] - u[1]))); for (let k = 0; k <= n; k++) offAt(ci(u[0] + (v[0] - u[0]) * k / n), cj(u[1] + (v[1] - u[1]) * k / n), lk); }
+        const p = ptById.get(id), lk = (p && locOfPt.get(p)) || 0, C = frameCells(a); if (!(p && outIt(p))) C.forEach(([i, j]) => offAt(i, j, lk)); // ((stage 29) a photo of a point out of the sheets' scope: no sheet for it
+        if (a.how === 'by hand' && a.line && !(p && outIt(p))) for (let s = 0; s + 1 < a.line.length; s++) { const u = a.line[s], v = a.line[s + 1], n = Math.max(1, Math.ceil(Math.hypot(v[0] - u[0], v[1] - u[1]))); for (let k = 0; k <= n; k++) offAt(ci(u[0] + (v[0] - u[0]) * k / n), cj(u[1] + (v[1] - u[1]) * k / n), lk); }
         if (C.length > 1) a.cut = C.filter(([i, j]) => used.has(key(i, j))).map(([i, j]) => cellName(i, j)).sort();
       }
       OFFC = { off, offAt, frameCells }; } // ((beta 7.11, Drawing tools) the labels, numbers, details and other elements placed by hand: at the end of the build (DT), once each is where it goes)
@@ -5482,7 +5508,7 @@
         if (!segs.length) continue;
         segs.sort((x, y) => y.L - x.L);
         let done = false;
-        { const rn = wins.indexOf(W) + 1, kR = `road:${txt}#${rn}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none)
+        { const rn = geoNo[wins.indexOf(W)] + 1, kR = `road:${txt}#${rn}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none)
           if (LR && LR.none) { lkPut(kR, LR); continue; }
           if (LR && Array.isArray(LR.q) && Number.isFinite(LR.h)) { const q = LR.q, h = LR.h, rd = LR.rd, b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 };
             owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; lkPut(kR, LR); continue; } }
@@ -5495,11 +5521,11 @@
           for (const f of FS) for (const dd of [0, 0.4, -0.4, 0.6, -0.6]) {
             const q = add2(add2(sg.a, u, f * sg.L), nv, dd * sg.hw), b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 }; // room at its ends and sides
             if (!inside(b0, W, 1) || spots.hits(b)) continue;
-            const rn = wins.indexOf(W) + 1; // ((beta 7.11, Drawing tools) road:<its name>#<n>: n the number of the GEO sheet it is written on (a name once a sheet), so its id stays when another of its labels finds no room; measured from its sheet's middle)
+            const rn = geoNo[wins.indexOf(W)] + 1; // ((stage 29) its number among every cell) ((beta 7.11, Drawing tools) road:<its name>#<n>: n the number of the GEO sheet it is written on (a name once a sheet), so its id stays when another of its labels finds no room; measured from its sheet's middle)
             owning(`road:${txt}#${rn}`, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(`road:${txt}#${rn}`, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
           }
         }
-        if (!done) lkPut(`road:${txt}#${wins.indexOf(W) + 1}`, { none: true });
+        if (!done) lkPut(`road:${txt}#${geoNo[wins.indexOf(W)] + 1}`, { none: true });
       }
     }
     for (const p of polesOnly) if (p.near && !p.near.r.name) unnamedNear++;
@@ -5542,7 +5568,7 @@
       let kN = '';
       const kept = (k) => { kN = k; const L = LKI ? LKI[k] : null; if (!L || !['own', 'no', 'ok'].includes(L.r)) return null; lkPut(k, L); if (L.r !== 'ok') return L.r === 'own'; putName({ q: L.q, rd: L.rd, h: L.h, boxes: [textBox(L.q[0], L.q[1], L.h, txt, L.rd, 1, 2)] }, L.h); return true; };
       const kBase = `cn:${ch.ids[0]}|${ch.ids[ch.ids.length - 1]}`;
-      let n = 0; for (const [wi, W] of sheetWins.entries()) { const K = kept(`${kBase}:${wi}`); if (K != null) { if (K) n++; continue; } if (own(W)) { lkPut(kN, { r: 'own' }); n++; } else if (place(W) || place(W, true)) n++; else lkPut(kN, { r: 'no' }); } // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
+      let n = 0; for (const [wi, W] of sheetWins.entries()) { const K = kept(`${kBase}:${geoNo[wi]}`); /* ((stage 29) its number among every cell) */ if (K != null) { if (K) n++; continue; } if (own(W)) { lkPut(kN, { r: 'own' }); n++; } else if (place(W) || place(W, true)) n++; else lkPut(kN, { r: 'no' }); } // v2.42.10: on every GEO sheet the run crosses (v2.42.23: where it has no label of its own)
       if (!n && !(job.cabLabels && cabDone.has(ch.cable || ''))) { const K = kept(`${kBase}:x`); if (K == null && !place(null)) lkPut(kN, { r: 'no' }); }
     }
     let nPois = 0, nIcons = 0; const placed = [], poiSkip = { outside: 0, dup: 0, noRoom: 0 }; // v2.39.1: why a place was not written
@@ -5649,7 +5675,8 @@
       { // beta 6.0: the pairs of texts still over each other at their real size (not two of one Tidy label, not a number's shadow), for build's choice of grid
         scanTexts(); const A = TX.all.filter((x) => +TX.gv(x.r, 62, 0) !== 250), cs = 25, cel = new Map(), seen = new Set(), PH = pinHs(); let nOv = 0;
         A.forEach((x, i) => { const R0 = Math.hypot(x.b.hw, x.b.hh); for (let a = Math.floor((x.b.cx - R0) / cs); a <= Math.floor((x.b.cx + R0) / cs); a++) for (let c = Math.floor((x.b.cy - R0) / cs); c <= Math.floor((x.b.cy + R0) / cs); c++) { const k = a + ',' + c; (cel.get(k) || cel.set(k, []).get(k)).push(i); } });
-        for (const L of cel.values()) for (let p = 0; p < L.length; p++) for (let q = p + 1; q < L.length; q++) { const i = L[p], j = L[q], k = i < j ? i * 1e6 + j : j * 1e6 + i; if (seen.has(k)) continue; seen.add(k);
+        const prtB = OUTS ? (b) => scC.has(key(ci(b.cx), cj(b.cy))) : null; // ((stage 29) on a printed sheet: the grid is chosen for those)
+        for (const L of cel.values()) for (let p = 0; p < L.length; p++) for (let q = p + 1; q < L.length; q++) { const i = L[p], j = L[q], k = i < j ? i * 1e6 + j : j * 1e6 + i; if (seen.has(k)) continue; seen.add(k); if (prtB && !prtB(A[i].b) && !prtB(A[j].b)) continue;
           const gi = tidyGrp.get(A[i].r), gj = tidyGrp.get(A[j].r); if (gi && gi === gj) continue; if (PH.size && (PH.has(TX.gv(A[i].r, 5, '')) || PH.has(TX.gv(A[j].r, 5, '')))) continue; /* ((beta 7.10, Drawing labels) one placed by hand: where it was put; not for the choice of grid) */ if (Spots.hit(A[i].b, A[j].b)) { nOv++; if (job.debug) (T7.overPairs || (T7.overPairs = [])).push([TX.gv(A[i].r, 1, ''), TX.gv(A[j].r, 1, '')]); } }
         T7.textsOver = nOv; if (rep._grid) rep._grid.ov = nOv; }
       rep.tidy = T7;
@@ -6521,12 +6548,12 @@
       for (const m of MV) {
         if (m.how !== 'by hand' || m.kind === 'photo' || m.empty || m.hidden) continue; // ((beta 7.12) nothing of it drawn: no sheet for it)
         const lk = (m.p && locOfPt.get(m.p)) || (m.kind === 'cable' && byId.get(String(m.span[0])) ? locOfPt.get(byId.get(String(m.span[0]))) || 0 : 0), C = frameCells({ x: m.box.cx, y: m.box.cy, w: m.box.w, h: m.box.h, rot: m.box.a });
-        C.forEach(([i, j]) => offAt(i, j, lk)); m.cells = C; lineCells(m.line, lk);
+        m.cells = C; if (outIt(m.p, m.p ? null : m.span)) continue; /* ((stage 29) an item out of the sheets' scope: no sheet for it) */ C.forEach(([i, j]) => offAt(i, j, lk)); lineCells(m.line, lk);
       }
       for (const E of EL) {
         if (E.how !== 'by hand' || E.empty || E.hidden || E.kind === 'gridname') continue; // ((beta 7.26, grid and reference items) a sheet's name: its sheet's, no sheet added for it
         const lk = E.lk != null ? E.lk : (E.p && locOfPt.get(E.p)) || (E.sp ? locOfPt.get(E.sp[0]) || 0 : 0), C = frameCells({ x: E.box.cx, y: E.box.cy, w: E.box.w, h: E.box.h, rot: E.box.a }); // ((beta 7.12, Drawing edit) a note: the place of the point nearest it)
-        C.forEach(([i, j]) => offAt(i, j, lk)); E.cells = C; for (const r of E.recs) if (LEAD.has(r) && typ(r) === 'LWPOLYLINE') { const X = all(r, 10).map(Number), Y = all(r, 20).map(Number); lineCells(X.map((x, i) => [x, Y[i]]), lk); }
+        E.cells = C; if (E.lk == null && outIt(E.p, E.p ? null : E.sp)) continue; /* ((stage 29) an item out of the sheets' scope: no sheet for it; a note of the user's own: its sheet) */ C.forEach(([i, j]) => offAt(i, j, lk)); for (const r of E.recs) if (LEAD.has(r) && typ(r) === 'LWPOLYLINE') { const X = all(r, 10).map(Number), Y = all(r, 20).map(Number); lineCells(X.map((x, i) => [x, Y[i]]), lk); }
       }
       if (offM.size) rep._offCells = [...offM.values()];
       /* (beta 7.10, Drawing labels) every item the Drawing may move, always (not only with debug), as written: its box [cx, cy, w, h, deg] in the points' metres (the
@@ -6580,7 +6607,7 @@
           if (sr) { const sp = [String(sr.ia), String(sr.ib)]; if (x.kind === 'span' && /^\d+(?:\.\d+)?m$/.test(t)) return { span: sp, field: 'lenW', line: '{v}m' }; const k = (sr.runLbls || []).findIndex((v) => String(v).trim() === t); if (k >= 0) return { span: sp, field: 'runLbls', i: k }; }
           return null; });
       };
-      const cutOf = (m, B) => { if (m.how !== 'by hand' || m.kind === 'photo') return null; const C = m.cells || [[ci(B.cx), cj(B.cy)]]; let cutOn = null; if (C.length > 1) { cutOn = C.filter(([i, j]) => used.has(key(i, j))).map(([i, j]) => cellName(i, j)).sort(); cut.push(nm(m)); } if (C.some(([i, j]) => !used.has(key(i, j)))) off.push(nm(m)); return cutOn; }; // ((beta 7.10, Plan kept) as a photo's photoAt[id].cut; on no sheet: build adds the sheet, see its _offCells)
+      const cutOf = (m, B) => { if (m.how !== 'by hand' || m.kind === 'photo' || (m.lk == null && outIt(m.p, m.p ? null : m.sp || m.span))) return null; /* ((stage 29) an item out of the sheets' scope: on the key map only, said of none) */ const C = m.cells || [[ci(B.cx), cj(B.cy)]]; let cutOn = null; if (C.length > 1) { cutOn = C.filter(([i, j]) => used.has(key(i, j))).map(([i, j]) => cellName(i, j)).sort(); cut.push(nm(m)); } if (C.some(([i, j]) => !used.has(key(i, j)))) off.push(nm(m)); return cutOn; }; // ((beta 7.10, Plan kept) as a photo's photoAt[id].cut; on no sheet: build adds the sheet, see its _offCells)
       const CAN0 = { photo: { move: true, rotate: true, scale: false, text: false, color: false, lead: true }, number: { move: true, rotate: true, scale: false, text: true, color: true, lead: true }, details: { move: true, rotate: true, scale: false, text: true, color: true, lead: true }, cable: { move: true, rotate: true, scale: false, text: true, color: true, lead: true } };
       const out = MV.map((m) => {
         const B = m.box, cutOn = cutOf(m, B);
@@ -7063,11 +7090,14 @@
       const shAt = (x, y) => sheetOf.get(key(ci(x), cj(y))) || null, numOf = (v) => { const m = /-?\d+(?:\.\d+)?/.exec(String(v == null ? '' : v)); return m ? +m[0] : null; };
       const addTo = (nm, v, what) => { if (!nm) { lost.push(what); return; } const o2 = per.get(nm); for (const [k, x] of Object.entries(v || {})) o2[k] = (o2[k] || 0) + (+x || 0); };
       for (const it of PI.spans || []) { const P = byId.get(String(it.ia)), Q = byId.get(String(it.ib)); if (!P || !Q) { lost.push(`span ${it.ia}-${it.ib}`); continue; } const at = spanLblAt.get(K2(it.ia, it.ib)); addTo((at && shAt(at[0], at[1])) || shAt((P.E + Q.E) / 2, (P.N + Q.N) / 2), it.v, `span ${P.poleId || P.id}-${Q.poleId || Q.id}`); }
-      for (const it of PI.points || []) { if (it.at) { addTo(shAt(it.at[0], it.at[1]), it.v, 'a bore'); continue; } const p = byId.get(String(it.id)); if (!p) { lost.push(`point ${it.id}`); continue; } addTo(shAt(p.E, p.N), it.v, String(p.poleId || p.id)); }
+      /* (stage 29) a point out of the sheets' scope (job.newScope) on no printed sheet: in the PMI, on the key map, in no sheet's table (xo: by row; the printed
+         sheets add up to the PMI less it) */
+      const xo = {}, xoPts = [];
+      for (const it of PI.points || []) { if (it.at) { addTo(shAt(it.at[0], it.at[1]), it.v, 'a bore'); continue; } const p = byId.get(String(it.id)); if (!p) { lost.push(`point ${it.id}`); continue; } const nm0 = shAt(p.E, p.N); if (!nm0 && PRT && PRT.has(p)) { for (const [k2, x] of Object.entries(it.v || {})) xo[k2] = (xo[k2] || 0) + (+x || 0); xoPts.push(String(p.poleId || p.id)); continue; } addTo(nm0, it.v, String(p.poleId || p.id)); }
       const cellsTxt = new Map(names.map((nm) => [nm, {}])), check = [];
       for (const [label, k, unit] of PMI_ROWS) {
         if (!k || V0[k] == null || String(V0[k]).trim() === '') { check.push({ row: label, pmi: '', sum: '', ok: true }); continue; }
-        const tot = numOf(V0[k]);
+        const tot0 = numOf(V0[k]), tot = tot0 != null && xo[k] ? tot0 - xo[k] : tot0; // ((stage 29) less what is out of the printed sheets' scope)
         if (unit === 'm') { // (decimetres: each sheet rounded down, the rest of the PMI's figure to the sheets with the largest remainders)
           const T10 = Math.round((tot || 0) * 10), raw = names.map((nm) => (per.get(nm)[k] || 0) * 10), fl = raw.map(Math.floor); let rest = T10 - fl.reduce((t, v) => t + v, 0);
           const ok = rest >= 0 && rest <= names.length; if (ok) raw.map((v, i) => [v - fl[i], i]).sort((x, y) => y[0] - x[0]).slice(0, rest).forEach(([, i]) => { fl[i]++; }); else names.forEach((nm, i) => { fl[i] = Math.round(raw[i]); });
@@ -7078,7 +7108,7 @@
           const sum = vs.reduce((t, v) => t + v, 0); check.push({ row: label, pmi: String(V0[k]), sum: String(sum), ok: sum === tot });
         }
       }
-      rep.boqGrid = { check, lost, sheets: Object.fromEntries(names.map((nm, i) => [nm, { grid: cellName(geoCells[i].i, geoCells[i].j), ...cellsTxt.get(nm) }])) };
+      rep.boqGrid = { check, lost, sheets: Object.fromEntries(names.map((nm, i) => [nm, { grid: cellName(geoCells[i].i, geoCells[i].j), ...cellsTxt.get(nm) }])), ...(xoPts.length ? { outScope: { points: xoPts.length, rows: { ...xo } } } : {}) }; // ((stage 29) what the PMI counts off the printed sheets)
       const bad = check.filter((c) => !c.ok); if (bad.length || lost.length) rep.notes.push(`BOQ tables of the GEO sheets: ${bad.length ? `${bad.map((c) => `${c.row} (sheets ${c.sum}, PMI ${c.pmi})`).join(', ')} do not add up to the PMI` : ''}${bad.length && lost.length ? '; ' : ''}${lost.length ? `not on any GEO sheet: ${lost.slice(0, 8).join(', ')}` : ''}`);
       // the table in each GEO sheet's right-hand box
       S = structure(d); const BL = 'G-ESAA BOQ GRID'; addLayer(d, S, BL, 7); S = structure(d);
@@ -7173,6 +7203,10 @@
       /* (beta 7.9, Drawing preview) the GEO sheets, each its cell: the sheet's tab, the cell's name as the plan writes it (report.sheets) and its square
          in model metres; ents: the handles of the grid's lines and names in model space (the Drawing draws the sheets itself). The DXF the same. */
       sheets: geoCells.map((c, k) => ({ sheet: geoNames(N)[k], name: cellName(c.i, c.j), box: [gox + c.i * cell, goy + c.j * cell, gox + (c.i + 1) * cell, goy + (c.j + 1) * cell], ...(c.x ? { forPhoto: true } : {}) })), ents: gridEnts }; // ((beta 7.10, Plan kept) forPhoto: a sheet for a photo, see build)
+    /* (stage 29) the sheets' scope (job.newScope): sheets, the GEO sheets printed; all, the cells the plan reaches (the existing cable's too, on the key map);
+       left, the names of those that print no sheet; points, the points left out of the scope */
+    if (PRT) { const left = aOrder.filter((k) => !used.has(k)).map((k) => allC.get(k)); rep.newScope = { sheets: N, all: allC.size, left: left.map((c) => cellName(c.i, c.j)), points: PRT.size, xcab: !!xcOut && XCAB.length > 0 }; }
+    else if (OUTS) rep.newScope = { dxf: true, sheets: N, scope: geoCells.filter((c) => scC.has(key(c.i, c.j))).map((c) => cellName(c.i, c.j)), points: OUTS.size, xcab: !!xcOut && XCAB.length > 0 }; // ((stage 29) newScope.all: every cell a sheet; the scope's named)
     if (xCells.length) rep.notes.push(`GEO sheets added so that every photo and pole drawn prints (no route there, a photo, a label placed by hand${NOTES.length ? ', a note of yours' : ''} or a pole beside its road): ${xCells.map((c) => cellName(c.i, c.j)).join(', ')}`); // ((beta 7.12, Drawing edit) a note's sheet too)
     /* (beta 7.15, Template look) the plan's entities on the client's layers (look.layers: { the plan's layer: the client's }): every record the plan wrote (not
        the seed's own), model and paper space, attributes too. The layers the sheets turn on and off by themselves (the vicinity map's, the key map's names,

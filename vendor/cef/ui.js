@@ -181,7 +181,11 @@ function appReadme(t) {
 async function appPdf(bytes) { try { const d = await PDFLib.PDFDocument.load(bytes); d.setCreator(APP.ver || 'G-eSAA'); d.setProducer((APP.ver || 'G-eSAA') + ' (pdf-lib)'); if (APP.by) d.setAuthor(APP.by); if (APP.footer) d.setSubject(APP.footer); return await d.save(); } catch (e) { return bytes; } }
 const b64bytes = src => { const s = atob(String(src).slice(String(src).indexOf(',') + 1)), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 /* what comes from the project is written into the sketch: the site name, its ID and its coordinates */
-function applyFixed() { const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
+/* (beta 7.40, CEF site label) the project's Site name, PLA ID and Serial Number (APP.proj: Project details, as the plan drawings' title takes them) kept with the
+   plan (site.prj) for its site label, written each time the plan is opened from its project: one the project does not have is left out. Not printed on the cover
+   or in the title block (beta 7.21: those print the CEF's own site details). */
+function applyProj() { const p = APP.proj; if (!ROOT || !p || typeof p !== 'object') return; const t = v => String(v == null ? '' : v).trim().slice(0, 120), o = {}; for (const k of ['name', 'pla', 'ser']) if (t(p[k])) o[k] = t(p[k]); if (Object.keys(o).length) ROOT.site.prj = o; else delete ROOT.site.prj; }
+function applyFixed() { applyProj(); const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
   if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;
@@ -357,14 +361,14 @@ function relabel() {
   }, 170);
 }
 function drawSheets() {
-  const sh = sheetsNow(), gap = 14; let o = '';
+  const sh = sheetsNow(), gap = SPGAP; let o = ''; SHN = sh;      /* (beta 7.41, item 114: kept for picking) */
   sh.forEach((s, i) => {
     o += '<g transform="translate(0 ' + i * (SH.H + gap) + ')"><rect class="sheetbg" x="0" y="' + (-SH.H) + '" width="' + SH.W + '" height="' + SH.H + '"/>';
     { const AI = allImg(); for (const im of s.images) if (AI[im.id]) o += '<image href="' + AI[im.id] + '" x="' + r3(im.x) + '" y="' + r3(-im.y - im.h) + '" width="' + r3(im.w) + '" height="' + r3(im.h) + '" preserveAspectRatio="none"/>'; }
     o += svgPrims(s.prims) + '</g>';
   });
   if (needFit.sheets || !VB.sheets) { VB.sheets = { x: -8, y: -SH.H - 8, w: SH.W + 16, h: SH.H + 16 }; needFit.sheets = false; }
-  SVG.sheets.innerHTML = o; applyVB('sheets');
+  SVG.sheets.innerHTML = o + '<g id="ovS"></g>'; applyVB('sheets'); spOverlay();
 }
 function tip(p) { const a = num(p.dir, 0) * D2R, r = 0.95 * topTh * 3.4; return [p.x + Math.sin(a) * r, p.y + Math.cos(a) * r]; }
 /* (14 Nov 16:05) where there is none yet: "+ Gate" on the bottom side of a fenced site with no gate, "+ Door" on the front wall of a picked cabin with
@@ -397,6 +401,7 @@ function drawOverlay() {
   }
   { const c = !focus && mode === 'select' ? entryCab() : null; if (c) { const p = cabPort(S, c, routeGeom(S)).p; o += '<circle class="ov-h p" cx="' + r3(p[0]) + '" cy="' + r3(-p[1]) + '" r="' + r3(Math.min(r, entryR(c) * 0.8)) + '"/>'; } }      /* (19:25) where the cable goes into the picked cabinet */
   if (sel && sel.k === 'run') { const l = runById(sel.id); if (l) { o += '<polyline class="ov-g" points="' + pts(l.pts) + '"/>'; if (!l.hid) for (const p of l.pts) o += hd(p, ' g'); } }
+  { const L = cefPicks(); if (L.length > 1) for (const k of L) { const c = cmdOf(k); if (!c.o || (sel && k === sel.k + ':' + sel.id)) continue; o += c.t === 'run' ? '<polyline class="ov-g w" points="' + pts(c.o.pts) + '"/>' : '<polygon class="ov-sel" points="' + pts(elPoly(c.o)) + '"/>'; } }      /* (stage 32, item 91) the others picked with it */
   if (!S.room && !focus && S.site.kind === 'fenced' && mode === 'select') S.gates.forEach((q, i) => { const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0) / 2; o += hd(hz ? [c, q.side === 'S' ? 0 : W] : [q.side === 'W' ? 0 : L, c], sel && sel.k === 'gate' && sel.i === i ? ' on' : ' dr'); });      /* beta 4.1: the handle of each gate */
   if (S.room && !focus && (!sel || sel.k === 'rdoor') && mode !== 'run' && mode !== 'route') S.gates.forEach(q => { const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0.9) / 2; o += hd(hz ? [c, q.side === 'S' ? 0 : S.site.W] : [q.side === 'W' ? 0 : S.site.L, c], ' dr'); });      /* the doors of the room, by their handles */
   if (!S.room && (mode === 'run' || mode === 'route')) for (const e of S.els) if (e.t === 'cabin') for (const q of cabinPorts(e)) o += '<circle class="ov-d" cx="' + r3(q.at[0]) + '" cy="' + r3(-q.at[1]) + '" r="' + r3(1.7 * r) + '"/>';      /* where a ladder or the cable goes into a cabin */
@@ -424,6 +429,7 @@ function drawIsoOverlay() {
   if (!S.room && !focus && mode === 'select' && !VIEW) for (const q of isoPics) if (tipOut(q) && !(livePic && livePic.v === 'i' && livePic.id === q.id) && !(sel && sel.k === 'pic' && sel.v === 'i' && sel.id === q.id)) o += '<circle class="ov-h v" cx="' + r3(q.tip[0]) + '" cy="' + r3(-q.tip[1]) + '" r="' + r3(0.55 * r) + '"/>';      /* (19:25) */
   o += picGhost('i', isoFix ? isoFix.th : 0.3);
   if (sel && sel.k === 'lab') { const l = isoLabs.find(q => q.key === sel.key); if (l) o += '<polygon class="ov-sel" points="' + pts(l.poly) + '"/>'; }
+  { const L = cefPicks(); if (L.length > 1) for (const k of L) { const c = cmdOf(k), h = c.o && !(sel && k === sel.k + ':' + sel.id) ? isoHits.find(q => q.k === c.t && q.id === c.id) : null; if (h) o += c.t === 'run' ? '<polyline class="ov-g w" points="' + pts(h.line) + '"/>' : '<polygon class="ov-sel" points="' + pts(h.poly) + '"/>'; } }      /* (beta 7.41, item 112) the others picked with it, as on the top view */
   if (!focus && !S.room && mode === 'select') { const c = entryCab(), h = c && isoHits.find(q => q.k === 'gland' && q.id === c.id); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.6 * r) + '"/>'; }      /* (19:25) */
   if (focus && !S.room) { const h = isoHits.find(q => q.k === 'gland'); if (h) o += '<circle class="ov-h p" cx="' + r3(h.hp[0]) + '" cy="' + r3(-h.hp[1]) + '" r="' + r3(0.75 * r) + '"/>'; for (const q of isoHits) if (q.k === 'cpt' || (q.k === 'crise' && !cabDraw)) o += '<circle class="ov-h p" cx="' + r3(q.hp[0]) + '" cy="' + r3(-q.hp[1]) + '" r="' + r3((q.k === 'cpt' ? 0.5 : 0.62) * r) + '"/>'; }      /* beta 4.2: where the cable comes in; the corners drawn for it */
   g.innerHTML = o;
@@ -433,7 +439,7 @@ function drawIsoOverlay() {
    the last full drawing took), the notes with a leader are left out until the finger lifts; lengths and the names on the items stay and follow the drag. */
 let quickDraw = false, topMs = 0, isoMs = 0;
 function drawViews(fast) { $('#views').dataset.v = view; quickDraw = !!fast; try { if (shown('top')) drawTop(); if (shown('iso') && !(fast && performance.now() - isoT < 130)) { drawIso(); isoT = performance.now(); } } finally { quickDraw = false; } if (shown('sheets')) drawSheets(); }
-function setView(v) { if (v === 'both' && !wide()) v = 'top'; if ((v === 'both') !== (view === 'both')) needFit.iso = needFit.top = true; view = v; if (v !== 'both') active = v; else if (active === 'sheets') active = 'top'; refresh(false); }
+function setView(v) { if (v === 'both' && !wide()) v = 'top'; if (v !== 'sheets' && sel && sel.k === 'stx') sel = null; if ((v === 'both') !== (view === 'both')) needFit.iso = needFit.top = true; view = v; if (v !== 'both') active = v; else if (active === 'sheets') active = 'top'; refresh(false); }
 function needTop() { if (!focus && !shown('top')) setView(wide() ? 'both' : 'top'); }
 
 /* ---------- top bar, mode bar, status ---------- */
@@ -443,7 +449,7 @@ function drawChrome() {
   $('#who').textContent = [ROOT.site.name, ROOT.site.id].filter(Boolean).join(' · ') + (cab ? '  ›  inside ' + elLabel(ROOT, cab) : odc ? '  ›  ' + elLabel(S, odc) : '');
   $('#bUndo').disabled = !hist.length; $('#views').dataset.v = view; $('#bTurn').hidden = view === 'top';
   $('#bBack').hidden = !(cab || odc); $('#bDone').hidden = !!(cab || odc); drawGuide();
-  $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && sel.k === 'lab')); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
+  $('#segView').hidden = !!focus; $('#tabs').hidden = true; { const dk = document.querySelector('.desk'); if (dk) dk.classList.toggle('slim', !focus && tab === 'home' && !(sel && (sel.k === 'lab' || sel.k === 'stx'))); }      /* (19:25) no tabs; with only the short menu the drawing takes the room */
   for (const b of document.querySelectorAll('#segView button')) { b.setAttribute('aria-selected', b.dataset.v === view); if (b.dataset.v === 'sheets') b.hidden = room; }
   for (const b of document.querySelectorAll('#tabs button')) { const t = b.dataset.tab; b.setAttribute('aria-selected', t === tab); b.hidden = room && (t === 'photos' || t === 'table' || t === 'export'); if (t === 'site') b.textContent = room ? 'Cabin' : 'Site'; if (t === 'route') b.textContent = room ? 'Cable' : 'Route'; }
   const mb = $('#modebar'); let h = '';
@@ -454,7 +460,7 @@ function drawChrome() {
   else if (mode === 'place' && placeT) h = '<i class="mi">' + ico(placeT) + ico('ptr') + '</i><span>Tap the plan where it stands</span><button class="b s" data-a="photo-cancel">Cancel</button>';      /* the two icons stay on a phone, where the words of this bar are left out */
   else if (mode === 'photo') h = '<span>Tap on the plan what photo ' + (S.photos.findIndex(p => p.id === placing) + 1) + ' shows</span><button class="b s" data-a="photo-cancel">Not now</button>';
   mb.hidden = !h; mb.innerHTML = h;
-  let s = '<span class="h' + (dragNote ? ' dn' : '') + (dragNote && dragNote === sayNow ? ' msg' : '') + '">' + (dragNote ? esc(dragNote) : (mode === 'route' || mode === 'run' ? (window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag draws · right-click undoes · right-drag or Shift+drag moves the view' : 'Drag draws · two fingers move the view') : cursor || (mode === 'select' ? (sel && sel.k === 'lab' ? 'Drag the label to move it · it stays with its item' : focus ? 'Tap an item, then drag it up or down · it snaps to the free rack units' : active === 'iso' && view !== 'top' ? 'Tap an item, then drag · round handle: height' : 'Drag to move · tap to edit · tap a name twice to pick the label') : ''))) + '</span>';
+  let s = '<span class="h' + (dragNote ? ' dn' : '') + (dragNote && dragNote === sayNow ? ' msg' : '') + '">' + (dragNote ? esc(dragNote) : (mode === 'route' || mode === 'run' ? (window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag draws · right-click undoes · right-drag or Shift+drag moves the view' : 'Drag draws · two fingers move the view') : cursor || (mode === 'select' ? (sel && sel.k === 'lab' ? 'Drag the label to move it · it stays with its item' : focus ? 'Tap an item, then drag it up or down · it snaps to the free rack units' : active === 'iso' && view !== 'top' ? 'Tap an item, then drag · round handle: height' : (boxOn ? 'Box: drag a box · left to right: wholly inside · right to left: touched too' : window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag on empty space: a box · Space or the middle button + drag: move the view · tap to edit' : 'Drag to move · tap to edit · hold, then drag: a box')) : ''))) + '</span>';
   if (room) { if (g.sum.ugt > 0.05) s += '<span>Cable inside <b>' + f1(g.sum.ugt) + ' m</b></span>'; }
   else if (g.sum.total > 0.05) { const nd = g.parts.filter(p => p.sum.total > 0.05).length; s += '<span>' + (nd > 1 ? nd + ' cables · ' : '') + 'FOC AE <b>' + f1(g.sum.ae) + ' m</b> · UG <b>' + f1(g.sum.ugt) + ' m</b></span>'; }
   { const nw = g.warn.length + g.notes.length + (g.bare || []).length; if (nw && !focus) s += '<button class="w" data-a="go-route">' + nw + ' to check</button>'; }
@@ -482,6 +488,7 @@ const TXT = 'type="text" autocomplete="off"';
 /* beta 4.1: a small picture beside the words of a button, so that an item is known at a glance */
 const ICON = {"dnap":"M6 2v16M9 5h8v9H9zM11 8h4M11 11h4M6 7h3M6 12h3","map":"M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2zM8 3v12M12 5v12","t3":"M10 2L3 18M10 2l7 16M5.2 13h9.6M7 9h6M5.2 13L13 9M14.8 13L7 9","t4":"M7 2L4 18M13 2l3 16M7 2h6M5.9 8h8.2M5 13h10M5.9 8l9.1 5M14.1 8L5 13","guy":"M10 2v16M10 4L3 18M10 4l7 14M8 18h4","mono":"M9 18l.5-16h1l.5 16zM6 5h8M7 8h6","tad":"M10 18V8M7.5 8V4.5a2.5 2.5 0 015 0V8zM7 18h6","palm":"M10 18V8M10 8C8 4 4 4 3 6M10 8c2-4 6-4 7-2M10 8C7 6 4 8 4 11M10 8c3-2 6 0 6 3","ezm":"M10 18V3M7 3h6M7 6h6M6 18h8","rtp":"M3 18h14M3 14h14v4M10 14V3M8 5h4","rtt":"M3 18h14M3 14h14v4M10 3l-3 11M10 3l3 11M8.4 9h3.2","cow":"M2 14h13v-3H2zM15 13h3M5 17a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM11 17a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM8 11V2M6 4h4","pad":"M2 12l8-4 8 4-8 4zM2 12v2l8 4 8-4v-2","odc":"M5 3h10v14H5zM10 3v14M8.5 9v2M11.5 9v2","cabin":"M3 8l7-5 7 5v9H3zM8 17v-5h4v5","gen":"M3 6h14v10H3zM6 16v2M14 16v2M6 11l2-2 2 4 2-4 2 2","tank":"M6 6h8a4 4 0 010 8H6a4 4 0 010-8zM7 14v3M13 14v3","box":"M3 7l7-3 7 3v7l-7 3-7-3zM3 7l7 3 7-3M10 10v7","epole":"M10 18V2M5 5h10M7 5v2M13 5v2","hh":"M3 3h14v14H3zM7 7v6M7 10h6M13 7v6","rpole":"M8 18V2M8 4h6v9M12 11l2 2 2-2","odf":"M2 6h16v8H2zM5 10h.01M8 10h.01M11 10h.01M14 10h.01","clo":"M7 3h6v10a3 3 0 01-6 0zM7 6h6M9 16v2M11 16v2","sbox":"M3 3h14v14H3zM12.5 7.5c-3-1.5-5 .5-2.5 2.5s.5 4-2.5 2.5","exit":"M4 18V9a5 5 0 015-5h7M13 2l3 2-3 2","enc":"M2 6h16v8H2zM6 10a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0M11 10a1.5 1.5 0 103 0 1.5 1.5 0 00-3 0","rack":"M5 2h10v16H5zM5 6h10M5 10h10M5 14h10","runit":"M2 7h16v6H2zM5 10h4M14 10h.01","port":"M3 3h14v14H3zM10 13a3 3 0 100-6 3 3 0 000 6z","ac":"M2 5h16v7H2zM5 9h10M6 15v2M10 15v2M14 15v2","ladder":"M5 2v16M15 2v16M5 5h10M5 9h10M5 13h10M5 17h10","conduit":"M2 8h16M2 12h16M2 8v4M18 8v4","encase":"M2 5h16v10H2zM2 9h16M2 11h16","trench":"M2 6h4v8h8V6h4M4 3l2 2M9 3l2 2M14 3l2 2","part":"M2 9h16v2H2z","gate":"M3 17V5M17 17V5M3 7h6v9H3zM11 7h6v9h-6z","door":"M5 17V3h10v14M12 10h.01","eye":"M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6S1.5 10 1.5 10zM10 12.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2z","eyeoff":"M1.5 10S5 4 10 4s8.5 6 8.5 6-3.5 6-8.5 6S1.5 10 1.5 10zM10 12.6a2.6 2.6 0 100-5.2 2.6 2.6 0 000 5.2zM3 17L17 3","cam":"M2 6h4l1.5-2h5L14 6h4v10H2zM10 14a3 3 0 100-6 3 3 0 000 6z","img":"M2 4h16v12H2zM2 13l4-4 4 4 3-3 5 5M13.5 8a1 1 0 100-2 1 1 0 000 2z"};
 Object.assign(ICON, { troom: 'M2 18V7l8-5 8 5v11zM7 9h6v9H7zM7 12h6M7 15h6', orack: 'M3 6h10v12H3zM7 2h10v12H7zM3 6l4-4M13 6l4-4M13 18l4-4M3 18l4-4', rack2: 'M6 2v15.5M14 2v15.5M5 2.5h10M6 15h8M3 17.5h6M11 17.5h6M8 6.5h4v3H8z', txt: 'M1.5 16l4.2-11h1.1l4.2 11M3.2 12.2h6.1M15 10.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8M17.4 9.6v6.4', ped: 'M5.5 18V8h9v10M4 18h12M7.5 10.5h5v5h-5zM10 2v6' });      /* (fix 47) telco room, open rack, text size, pedestal box (fix 48: the open rack drawn with its four posts; the 2-post rack) */
+ICON.vz = 'M2 4h16v12H2zM7 8h6v4H7zM4.5 6.5L7 8M15.5 6.5L13 8M4.5 13.5L7 12M15.5 13.5L13 12';      /* (beta 7.40, CEF view size) the Size button: a drawing growing on its sheet */
 const ico = k => ICON[k] ? '<svg class="pi" viewBox="0 0 20 20" aria-hidden="true"><path d="' + ICON[k] + '"/></svg>' : '';
 Object.assign(ICON, { turn: 'M15.6 6.4A6.4 6.4 0 1 0 16.4 12M16.6 2.8v4.1h-4.1', copy: 'M7.5 7.5h9v9h-9zM4 12.5V3.5h9', inside: 'M3 17.5h14M5 17.5V2.5h7.5v15M12.5 3.5l3.5 1.5v11l-3.5 1.5M10 10.2h.01', pen: 'M3.5 16.5l1-4 9-9 3 3-9 9zM11.5 5.5l3 3', fitb: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 8h6v4H7z', exp: 'M10 3v9M6.5 8.5L10 12l3.5-3.5M4 14v3h12v-3', doc: 'M5 2h7l4 4v12H5zM12 2v4h4M7.5 11h5M7.5 14h5', dxfi: 'M3 17L17 3v14zM11 17v-2M14 17v-2M8 17v-2', list: 'M7 5h10M7 10h10M7 15h10M3.5 5h.01M3.5 10h.01M3.5 15h.01', tbl: 'M3 4h14v12H3zM3 8h14M3 12h14M8 4v12', back: 'M12 4l-6 6 6 6' });      /* beta 4.2 (19:25) */
 let expOpen = false;      /* the small menu of the Export button */
@@ -506,6 +513,17 @@ const IB = (a, icon, word, title, cls, extra) => '<button type="button" class="i
 const hidBar = ho => '<div class="hidbar">' + ico('eyeoff') + '<span>' + (ho ? 'Hidden with ' + esc(elLabel(S, ho)) + '. Show brings both back.' : 'Hidden: not on the drawings or the sheets. It still counts in the table.') + '</span></div>';
 function gateBox(i, q) { const hz = q.side === 'S' || q.side === 'N', door = num(q.w, 0) <= 1.6;
   return '<div class="insp"><div class="insp-h"><b>' + (door ? 'Door' : 'Gate') + ' ' + (i + 1) + '</b><span class="ibs">' + IB('gate-add', 'plus', 'Add', door ? 'Add another door' : 'Add another gate', '', ' data-w="' + (door ? 0.9 : 4) + '"') + IB('del', 'bin', 'Delete', door ? 'Delete this door' : 'Delete this gate', 'd') + '</span></div><div class="row3">' + Sel('Side', 'gate.' + i + '.side', q.side, [['S', 'Bottom'], ['N', 'Top'], ['W', 'Left'], ['E', 'Right']]) + F('From ' + (hz ? 'left' : 'bottom') + ' (m)', 'gate.' + i + '.off', q.off) + F('Width (m)', 'gate.' + i + '.w', q.w) + '<span></span></div><p class="hint">Drag it along the fence on the plan, or move it with the arrow keys. Up to 1.6 m wide it is a door with one leaf; wider, a gate with two.</p></div>'; }
+/* (beta 7.40, CEF site label) Site details' Site label: the lines of the label over the tower (the isometric and the top view), each on or off and in its order
+   (the arrows), its size (A− A+, as one name's), and a text the user typed for it kept, with the way back to the project's details. A line with no value is left out. */
+function tlBox() {
+  const on = tlKeys(S), all = on.concat(TL_DEF.filter(k => !on.includes(k))), rec = (S.lab || {}).tid || {}, vis = nameOn(S, 'tid') && !rec.off, seen = {};
+  let h = '<div class="lsz"><span>Site label</span><span class="og big"><button type="button" data-a="tl-eye" aria-pressed="' + vis + '" aria-label="' + (vis ? 'Hide the site label' : 'Show the site label') + '" title="' + (vis ? 'On the drawings. Tap to hide it.' : 'Hidden. Tap to show it.') + '">' + ico(vis ? 'eye' : 'eyeoff') + '</button></span>' + labKGroup('tid') + '</div><div class="tls">';
+  for (const k of all) { const i = on.indexOf(k), v = tlVal(S, k), nm = TL.find(q => q[0] === k)[1], dup = i >= 0 && v && seen[v]; if (i >= 0 && v && !dup) seen[v] = nm;
+    h += '<div class="tlr"><button type="button" class="eye" id="f_site_tl_' + k + '" data-a="tl" data-k="' + k + '" aria-pressed="' + (i >= 0) + '">' + ico(i >= 0 ? 'eye' : 'eyeoff') + esc(nm) + '</button><span class="tlv">' + (!v ? '<i>none</i>' : dup ? '<i>= ' + esc(dup) + '</i>' : esc(v)) + '</span>'
+      + (i >= 0 ? '<button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="-1" aria-label="' + esc(nm) + ': one line up" title="One line up"' + (i ? '' : ' disabled') + '>&uarr;</button><button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="1" aria-label="' + esc(nm) + ': one line down" title="One line down"' + (i < on.length - 1 ? '' : ' disabled') + '>&darr;</button>' : '') + '</div>'; }
+  h += '</div>'; if (rec.t) h += '<div class="btns"><span class="sitesame">Your text: ' + esc(String(rec.t).toUpperCase()) + '</span><button class="b s" data-a="tl-proj">Use project details</button></div>';
+  return h;
+}
 function tabSite() {
   const s = S.site, b = num(s.bearing, 0); let h = '';
   if (S.sample) h += '<div class="note">This is the made-up sample site, opened from a sketch file. The sheets say so.</div>';
@@ -520,6 +538,7 @@ function tabSite() {
     if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">From the project: ' + esc(df.map(k => LB[k] + ' ' + (t(k === 'link' ? APP.link : APP.fix[k]) || '(none)')).join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
   if (!S.room) h += '<div class="one">' + F('Serial / reference', 'site.serial', s.serial, TXT + ' placeholder="optional"') + '</div>';      /* (the plan's alone: Same as the project leaves it) */
   if (!S.room) h += '<p class="hint">' + (APP.lock ? 'The project name, site name and ID are the project\'s to start with: change them here for this CEF plan only. ' : APP.link ? 'The project name is the project\'s to start with: change it here for this CEF plan only. ' : '') + 'These go on the cover and in the title block of every sheet; the serial / reference only when you type one.</p>';
+  if (!S.room) h += tlBox();      /* (beta 7.40, CEF site label) */
   h += '<div class="row">' + F('Latitude (decimal °)', 'site.lat', s.lat, LK('type="number" step="any" inputmode="decimal" placeholder="6.198889"', 'lat')) + F('Longitude (decimal °)', 'site.lon', s.lon, LK('type="number" step="any" inputmode="decimal" placeholder="125.182306"', 'lon')) + '</div>';
   if (APP.lock) h += '<p class="hint">The coordinates come from the site pin of the project. To change them, change the pin.</p>';
   else if (APP.gps && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="gps">Use this phone\'s GPS position</button></div>';
@@ -550,6 +569,7 @@ function tabSite() {
     h += '<p class="hint">The conduit is 2 runs of ' + PVC_MM + ' mm PVC, concrete encased, with 4 x 32 mm sub-ducts, and the G.I. riser pipe is ' + PVC_MM + ' mm, as on the hand-made plans. Lengths and tables always use the real depth.</p>';
   }
   if (!S.room) h += '<h3>Part details on the isometric sheet</h3><div class="eyes">' + PART_DETAILS.map(q => '<button class="eye" id="f_site_pd_' + q[0] + '" data-a="pd" data-k="' + q[0] + '" aria-pressed="' + (pdOn(S, q[0]) ? 'true' : 'false') + '">' + ico(pdOn(S, q[0]) ? 'eye' : 'eyeoff') + esc(q[1]) + '</button>').join('') + '</div><p class="hint">An enlarged drawing of the part with the name of each piece, in a dashed frame beside the isometric. The riser pole detail and the riser pipe detail are left out unless you turn them on here. A detail shows only when the plan has that part.</p>';      /* (22:24) */
+  if (!S.room) h += vzSum();      /* (beta 7.40, CEF view size) */
   h += '<h3>Names on the drawing</h3><div class="one">' + Sel('Size of the names', 'site.txt', txAuto(S) ? 'auto' : String(Math.round(txK(S) * 100)), [['auto', 'Automatic'], ['70', 'Small, 1.5 mm on the sheet'], ['85', '1.8 mm'], ['100', 'Standard, 2.2 mm'], ['120', '2.6 mm'], ['140', '3.0 mm'], ['170', 'Large, 3.7 mm']]) + '</div>';
   h += '<p class="hint">Automatic: a name is written at the standard size on its item or beside it. One that finds no room there is written smaller, never under 1.8 mm on the A3 sheet (the usual least size of text on a drawing), If there is still no room it is written right beside the item even across a line of the drawing (the line is broken under the name), and gets a leader with an arrow only when that does not work either. A long name, such as the one of a proposed conduit, goes to clear space in a few lines with a leader and an arrowhead, as on the hand-made plans. A proposed item says PROPOSED; lengths are in green. A size you pick is used for every name.</p>';
   h += '<div class="eyes">' + NAMES.filter(q => q[0] !== 'troom' || S.els.some(isTR)).map(q => '<button class="eye" id="f_site_nm_' + q[0] + '" data-a="nm" data-k="' + q[0] + '" aria-pressed="' + (nameOn(S, q[0]) ? 'true' : 'false') + '">' + ico(nameOn(S, q[0]) ? 'eye' : 'eyeoff') + esc(q[1]) + '</button>').join('') + '</div>';
@@ -819,7 +839,7 @@ function labInfo(key) {
   { const m = /^ped(.+)$/.exec(key), pl = m && elById(m[1]); if (pl) return { name: 'Pedestal box', cur: (S.lab[key] || {}).t || '', def: pedName(pedOf(pl)), item: { k: 'el', id: pl.id } }; }      /* (fix 47) */
   { const m = /^(dep|gl)(.+)$/.exec(key), it = m && (m[1] === 'dep' ? runById(m[2]) : elById(m[2]));      /* (15 Nov) the depth of an open trench and the cable entry of a cabinet, in the isometric */
     if (it) return m[1] === 'dep' ? { name: 'Trench depth', cur: (S.lab[key] || {}).t || '', def: 'TRENCH ' + f1(runDepth(it)) + ' m DEEP', item: { k: 'run', id: it.id } } : { name: 'Cable entry', cur: (S.lab[key] || {}).t || '', def: 'FOC ENTRY', item: { k: 'el', id: it.id } }; }
-  if (key === 'tid') { const si = S.site || {}; return { name: 'Site name and ID', cur: (S.lab.tid || {}).t || '', def: [si.name, si.id].map(v => String(v || '').trim().toUpperCase()).filter(Boolean).join(' / ') }; }
+  if (key === 'tid') return { name: 'Site label', cur: (S.lab.tid || {}).t || '', def: titleAuto(S).join(' / ') };      /* ((beta 7.40, CEF site label) its lines, from Site details) */
   const lp = /^loop(\d+)(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => 'loop' + q.i + (q.ck || '') === key)) || { len: num((RTc(ckN(lp[2])).ae.pts[+lp[1]] || {}).loop, 0) }).len) : '';
   return { name: key === 'ae' ? 'AE fiber' : key === 'ug' ? 'UG fiber' : /^clo(~.+)?$/.test(key) ? 'Closure' : /^exit/.test(key) ? 'Exit conduit' : /^padx/.test(key) ? 'Exit pipe in base pad' : /^riser/.test(key) ? 'Riser pipe' : /^ugd/.test(key) ? 'U-guard' : /^enc/.test(key) ? 'Concrete encasement' : /^port/.test(key) ? 'Porthole' : /^gate/.test(key) ? (S.room ? 'Door' : 'Gate') : lp ? 'Loop' : 'Label', cur: rec.t || '', def };
 }
@@ -854,11 +874,13 @@ function hidList(text) {
 /* (15 Nov) the message after a hide points to the orange eye button; on a phone with the form raised over that button, to the eye that was just tapped */
 const hidSay = w => w + (document.body.classList.contains('phone') && sheet !== 'peek' ? ' Tap the eye again to show it.' : ' Tap the orange eye to show it again.');
 function labBox() {
+  if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
   if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
   let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
+  h += '<div class="lsz"><span>Highlight</span>' + hlPal(labHl(S, sel.key)) + '</div>';      /* (beta 7.41, item 113) */
   return h + '<p class="hint">Drag the label on the drawing to move it. It keeps its place next to its item when the item moves. A label you moved far from its item gets a leader line.</p></div>';
 }
 let rackOpen = false, siteMore = false;      /* (22:24) whether the rack units of an item show in its form; (14 Nov 16:05) whether the rest of Site details is unfolded */
@@ -879,6 +901,7 @@ function quietHints() {
 }
 panel.addEventListener('click', e => { const b = e.target.closest('.hi'); if (!b) return; const k = b.dataset.hk; if (hintOpen.has(k)) hintOpen.delete(k); else hintOpen.add(k); drawPanel(); });
 /* ---------- beta 4.2: the tools as icons over the drawing. A worker draws what is on the site and reads nothing. ---------- */
+Object.assign(ICON, { boxsel: 'M2.5 5.5v-3h3M8 2.5h2.5M13 2.5h2.5v3M15.5 8v1.5M2.5 8v2.5M2.5 13v2.5h3M8 15.5h1.5M11.2 11.2l6.3 2.4-2.7.9 2.1 2.1-1.2 1.2-2.1-2.1-.9 2.7z' });      /* (stage 32, item 91) the Box tool */
 Object.assign(ICON, { ptr: 'M5 3l10 6.5-4.3 1.1 2.4 4.9-1.9.9-2.4-4.9L5 15z', foc: 'M2.2 15.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M14.6 4.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M5.3 15.2C10 14.5 7.5 5.6 14.6 4.8', plus: 'M10 4v12M4 10h12', undo: 'M4.5 8h7.5a4 4 0 0 1 0 8H8M4.5 8l3-3M4.5 8l3 3', bin: 'M4 6h12M8 6V4h4v2M6 6l.8 10h6.4L14 6M8.7 9v4.5M11.3 9v4.5', ok: 'M4 10.5l4 4 8-9', more: 'M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3' });
 const RUNW = { trench: 'Trench', conduit: 'Conduit', encase: 'Encased', ladder: 'Ladder', part: 'Wall' };
 function toolSel() { palOpen = false; if (mode === 'run') { action('run-done'); return; } if (mode === 'route') { action('route-done'); return; } mode = 'select'; placeT = null; placing = null; draft = []; live = null; refresh(true); }
@@ -945,6 +968,10 @@ function drawOpts() {
   { const key = !VIEW && view !== 'sheets' && mode === 'select' && sel ? (sel.k === 'el' || sel.k === 'run' ? sel.id : sel.k === 'lab' ? sel.key : null) : null;      /* (22:24) the name of what is picked: shown or hidden on the drawing */
     if (key != null && key !== '') { const on = labOn(key); h += '<button type="button" class="oeye" data-a="lab-eye" data-key="' + esc(key) + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + (on ? 'Name shown' : 'Name hidden') + '" title="' + (on ? 'Its name is on the drawing: tap to hide it' : 'Its name is hidden: tap to show it') + '">' + ico(on ? 'eye' : 'eyeoff') + '<span>' + (on ? 'Name shown' : 'Name hidden') + '</span></button>';      /* (fix 47: on a narrow screen the strip shows the eye alone, see optFit) */
       if (sel.k === 'lab' && on) h += labKGroup(key); } }      /* (fix 47) the size of this one name */
+  if (!VIEW && !focus && mode === 'select' && view === 'sheets' && sel && !S.room) {      /* (beta 7.41, item 114) on a sheet: what is picked there */
+    if (sel.k === 'lab') h += '<span class="olab">Name</span>' + labKGroup(sel.key); else if (sel.k === 'stx') h += '<span class="olab">Text</span>' + stxKGroup(); }
+  if (!VIEW && !focus && mode === 'select' && (view !== 'sheets' || (sel && (sel.k === 'lab' || sel.k === 'stx'))) && hlKeys() && (sel.k !== 'lab' || labOn(sel.key))) h += hlBtn();      /* (beta 7.41, item 113) */
+  else hlOpen = false;
   n.hidden = !h; n.innerHTML = h; const v = document.getElementById('views'); if (v) v.classList.toggle('has-opt', !!h); optFit();
 }
 /* (fix 47) the strip over the drawing on a narrow screen: when it does not fit, the eye shows its icon alone, then the small captions go; what still does
@@ -964,6 +991,7 @@ function labKStep(key, d) {
   say(k === 1 ? 'This name is at the size of the others.' : 'This name: ' + Math.round(k * 100) + '% of the size of the others.'); refresh(true);
 }
 { const n = document.getElementById('tbopt'); if (n) {
+  n.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.k === 'hlpick' && !VIEW) { hlOpen = false; hlSet(t.value); } });      /* (beta 7.41, item 113) */
   n.addEventListener('click', e => { const ba = e.target.closest('[data-a]'); if (ba && !VIEW) { action(ba.dataset.a, ba); return; }
     const b = e.target.closest('[data-o]'); if (!b || VIEW) return; const f = b.dataset.o, v = b.dataset.v;
     if (f === 'rk' || f === 'ped') { const q = sel && sel.k === 'el' ? elById(sel.id) : null; if (!q) return;      /* (fix 47) */
@@ -1007,6 +1035,84 @@ function txtTray() {
   else h += '<p class="hint">To make one name larger or smaller' + (view === 'iso' || view === 'sheets' ? ': in the Sketch view, tap it twice' : ', tap it twice') + ' to pick it, then A&minus; or A+ over the drawing.</p>';      /* (fix 47) names are picked on the sketch only */
   return h;
 }
+/* (beta 7.40, CEF view size) the owner: "the user can adjust the printed views closeness to the details.. as you can see on the photo there are greater unused
+   space on the printed pdf ... Let the user adjust accordingly to its preferences". The card of the Size button over the Sheets (also opened from Site details):
+   for the isometric and the top view, Farther and Closer by the steps of VZ_STEPS with the scale the sheet prints, Auto (as before: size and place) and Fill
+   (as large as fits). The drawing is moved by the arrows or by dragging its orange frame on the small sheet. The small sheet is that
+   page as it is made for the export, on the app's frame (the generic template's drawing area); it is laid out a moment after a press, so the buttons answer
+   at once. Kept in the plan (site.vz), so Undo, saving and every export follow.
+   The owner (8 Dec), on Closer stopping at Fill: "Allow more closer, adjust the tower label to fit inside." Closer stops once at Fill on its way, then goes on,
+   by the same steps, down to four times Fill (I.min). The view is then larger than its room and cut to it: the orange frame (the whole view) is larger than
+   the dashed room, the part that will be cut off shows dimmed outside it, and the arrows and the frame choose the part that shows (never leaving the room empty). */
+let vzOpen = false, vzK = 'iso', vzPv = null, vzT = 0, vzSheetsT = 0, vzDrag = null, vzWant = null;      /* vzWant: Closer was just pressed, from the size it had then (only then does a scale past Fill stop at Fill first: looking changes nothing) */
+const VZW = { iso: 'Isometric', top: 'Top view' }, vzName = k => k === 'iso' ? 'ISOMETRIC' : 'TOP VIEW';
+const vzKey = () => JSON.stringify(appSketch(ROOT)) + '|' + vzK;
+function vzBuild() {
+  const key = vzKey(); if (vzPv && vzPv.key === key) return vzPv;
+  const sh = appSheets(appSketch(ROOT), { only: [vzName(vzK)] })[0], I = sh && sh.vz; if (!I) return null; const AI = allImg(); let o = '';
+  for (const im of sh.images) if (AI[im.id]) o += '<image href="' + AI[im.id] + '" x="' + r3(im.x) + '" y="' + r3(-im.y - im.h) + '" width="' + r3(im.w) + '" height="' + r3(im.h) + '" preserveAspectRatio="none"/>';
+  const rc = (b, c) => '<rect class="' + c + '" x="' + r3(b[0]) + '" y="' + r3(-b[3]) + '" width="' + r3(b[2] - b[0]) + '" height="' + r3(b[3] - b[1]) + '"/>';
+  const b = I.box, W = I.over ? I.whole : null, cut = W ? '<defs><clipPath id="vzcl"><path clip-rule="evenodd" d="M-2000 -2000H3000V2000H-2000Z M' + r3(b[0]) + ' ' + r3(-b[3]) + 'H' + r3(b[2]) + 'V' + r3(-b[1]) + 'H' + r3(b[0]) + 'Z"/></clipPath></defs><g class="vzcut" clip-path="url(#vzcl)">' + svgPrims(W) + '</g>' : '';      /* (beta 7.40) past Fill: what is cut off, dimmed round the room */
+  const svg = '<svg class="vzs" viewBox="-3 ' + r3(-SH.H - 3) + ' ' + r3(SH.W + 6) + ' ' + r3(SH.H + 6) + '" role="img" aria-label="' + esc(VZW[vzK]) + ' sheet as exported, at 1:' + I.N + (I.over ? ', cut to its room' : '') + '"><rect class="sheetbg" x="0" y="' + r3(-SH.H) + '" width="' + SH.W + '" height="' + SH.H + '"/>' + o + cut + svgPrims(sh.prims) + rc(I.box, 'vzbox') + '<g class="vzat' + (I.over ? ' over' : '') + '">' + rc(I.at, 'vzr') + '</g></svg>';
+  vzPv = { key, I, svg }; if (vzStop()) { vzPv = null; return vzBuild(); } return vzPv;
+}
+/* (beta 7.40) Closer from a size that fits, to one past Fill: it stops at Fill first (the plan keeps Fill); the next Closer goes past it */
+function vzStop() { const z = vzOf(ROOT, vzK), I = vzPv && vzPv.I, w = vzWant; vzWant = null; if (!w || !I || !(z.n > 0) || !I.over || w.fill || w.over) return false; vzSet({ n: 'fill' }); save(); return true; }
+function vzSet(o) { const si = ROOT.site, a = Object.assign({}, si.vz), z = Object.assign({}, a[vzK], o); for (const k of ['n', 'x', 'y']) if (!z[k]) delete z[k]; if (Object.keys(z).length) a[vzK] = z; else delete a[vzK]; if (Object.keys(a).length) si.vz = a; else delete si.vz; }
+const vzNow = () => (vzPv && vzPv.key === vzKey() ? vzPv.I : null);
+function vzWord(I, z) { return !z.n ? 'Auto' : I && I.over ? 'Closer than Fill' : z.n === 'fill' || (I && I.fill) ? 'Fill' : 'Your scale'; }      /* (beta 7.40: past Fill, cut to its room) */
+function vzTray() {
+  const z = vzOf(ROOT, vzK), I = vzNow(), N = I ? I.N : z.n > 0 ? z.n : 0, fill = I ? I.fill : z.n === 'fill', far = N && N >= VZ_STEPS[VZ_STEPS.length - 1], near = !!(I && I.min && I.N <= I.min);      /* (beta 7.40) near: at its closest, four times Fill */
+  if (!I && !vzT) setTimeout(() => { if (vzOpen && !vzT && !vzNow()) vzSched(true); }, 0);      /* (the plan changed under the card, e.g. Undo: its sheet again) */
+  let h = '<div class="hhd"><span>Views on the sheets</span><button type="button" class="b s" data-a="vz-close">Done</button></div>';
+  h += '<div class="og big vzk" role="group" aria-label="Which view">' + ['iso', 'top'].map(k => '<button type="button" data-a="vz-k" data-k="' + k + '" aria-pressed="' + (vzK === k) + '">' + VZW[k] + '</button>').join('') + '</div>';
+  h += '<div class="vzpv' + (I ? '' : ' busy') + '" id="vzPv">' + (vzPv && vzPv.key.endsWith('|' + vzK) ? vzPv.svg : '') + '</div>';
+  h += '<div class="tsz"><button type="button" class="tile" data-a="vz-step" data-d="-1" aria-label="Farther: the drawing smaller" title="Farther: the drawing smaller"' + (far ? ' disabled' : '') + '><span class="am" aria-hidden="true">&minus;</span><span>Farther</span></button>'
+    + '<output class="tszv" id="vzOut" aria-live="polite">' + (N ? '1:' + N : '&hellip;') + '<small>' + vzWord(I, z) + (vzK === 'iso' ? ' · along axes' : '') + '</small></output>'
+    + '<button type="button" class="tile" data-a="vz-step" data-d="1" aria-label="Closer: the drawing larger" title="Closer: the drawing larger"' + (near ? ' disabled' : '') + '><span class="ap" aria-hidden="true">+</span><span>Closer</span></button></div>';
+  h += '<div class="vzrow"><div class="tiles tchips" role="group" aria-label="Size">' + [['vz-auto', 'Auto', 'Auto: the usual scale, in the middle', !z.n && !z.x && !z.y], ['vz-fill', 'Fill', 'Fill: as large as fits its room', z.n === 'fill' || (fill && !!z.n)]].map(q => '<button type="button" class="tile" data-a="' + q[0] + '" aria-pressed="' + q[3] + '" title="' + q[2] + '" aria-label="' + q[2] + '"><span class="ch" aria-hidden="true">' + q[1] + '</span></button>').join('') + '</div>'
+    + '<span class="og big vzmv" role="group" aria-label="Move the drawing on the sheet">' + [['-1', '0', '&larr;', 'left'], ['0', '1', '&uarr;', 'up'], ['c', 'c', '&#9678;', 'to the middle'], ['0', '-1', '&darr;', 'down'], ['1', '0', '&rarr;', 'right']].map(q => '<button type="button" data-a="vz-mv" data-x="' + q[0] + '" data-y="' + q[1] + '" aria-label="Move the drawing ' + q[3] + '" title="Move the drawing ' + q[3] + '">' + q[2] + '</button>').join('') + '</span></div>';
+  return h + '<p class="hint">' + (I && I.over ? 'Dimmed: cut off. Drag the orange frame to choose what shows.' : 'Drag the orange frame to move the drawing.') + '</p>';
+}
+/* the small sheet laid out a moment after a press (the buttons answer first); the Sheets view behind follows a little later */
+function vzSched(only) {      /* only: the small sheet alone (the plan was drawn again already: an Undo) */
+  clearTimeout(vzT); const pv = document.getElementById('vzPv'); if (pv) pv.classList.add('busy');
+  vzT = setTimeout(() => { vzT = 0; if (!vzOpen || !ROOT) return; try { vzBuild(); } catch (e) { vzPv = null; } const pop = document.getElementById('tbpop'); if (pop && vzOpen) pop.innerHTML = vzTray(); }, 30);
+  if (!only) { clearTimeout(vzSheetsT); vzSheetsT = setTimeout(() => { vzSheetsT = 0; if (shown('sheets')) drawSheets(); }, 900); }
+}
+/* the Sheets view on the page of the view being sized */
+function vzLook() { const i = vzK === 'iso' ? 3 : 4; VB.sheets = { x: -8, y: -SH.H - 8 + i * (SH.H + 14), w: SH.W + 16, h: SH.H + 16 }; needFit.sheets = false; if (shown('sheets')) applyVB('sheets'); }
+function vzClose() { vzOpen = false; vzDrag = null; if (vzSheetsT) { clearTimeout(vzSheetsT); vzSheetsT = 0; if (shown('sheets')) drawSheets(); } }
+function vzAct(a, d) {
+  if (a === 'vz-k') { vzK = d.k === 'top' ? 'top' : 'iso'; vzLook(); drawStrip(); vzSched(); return; }
+  if (VIEW || !ROOT) return; const z = vzOf(ROOT, vzK);
+  if (a === 'vz-step') {
+    let I = vzNow(); if (!I) { try { I = (vzBuild() || {}).I; } catch (e) { I = null; } } if (!I) return; const up = +d.d > 0;
+    if (up && I.min && I.N <= I.min) { say('Closer cannot go: the ' + VZW[vzK].toLowerCase() + ' is at its closest, 1:' + I.N + ' (four times Fill).'); return; }      /* (beta 7.40: past Fill, down to four times Fill) */
+    const L = VZ_STEPS.filter(q => (up ? q < I.N : q > I.N)), n = L.length ? (up ? L[L.length - 1] : L[0]) : up ? 'fill' : 0; if (!n) return;
+    push('vz:' + vzK); vzSet({ n }); vzWant = up ? I : null; say(VZW[vzK] + ': ' + (n === 'fill' ? 'as large as fits' : '1:' + n + (vzK === 'iso' ? ' along axes' : '')) + '.');
+  } else if (a === 'vz-auto') { if (!z.n && !z.x && !z.y) return; push('vz:' + vzK); vzSet({ n: 0, x: 0, y: 0 }); say(VZW[vzK] + ': Auto, the usual scale, in the middle.'); }
+  else if (a === 'vz-fill') { if (z.n === 'fill') return; push('vz:' + vzK); vzSet({ n: 'fill' }); say(VZW[vzK] + ': as large as fits its room.'); }
+  else if (a === 'vz-mv') { const c = d.x === 'c', x = c ? 0 : clamp(z.x + 0.25 * +d.x, -1, 1), y = c ? 0 : clamp(z.y + 0.25 * +d.y, -1, 1); if (x === z.x && y === z.y) { if (!c) say('It is at the edge of its room on that side.'); return; } push('vz:' + vzK); vzSet({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }); }
+  else return;
+  save(); drawStrip(); vzSched();
+}
+/* drag the orange frame: where the drawing goes in the room it leaves (an x and y from -1 to 1), set when it is let go */
+{ const pop = document.getElementById('tbpop'); if (pop) {
+  pop.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.vzat'), I = vzNow(); if (!g || !I || VIEW) return; const svg = g.ownerSVGElement, m = svg && svg.getScreenCTM(); if (!m) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { }
+    const f = d => I.over ? Math.abs(d) : Math.max(0, d);      /* (beta 7.40) past Fill the frame is larger than the room: it moves by as much as it is larger, and the room stays full */
+    vzDrag = { g, I, k: 1 / m.a, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, sx: f((I.box[2] - I.box[0]) - (I.at[2] - I.at[0])) / 2, sy: f((I.box[3] - I.box[1]) - (I.at[3] - I.at[1])) / 2 }; g.classList.add('on'); });
+  pop.addEventListener('pointermove', e => { const D = vzDrag; if (!D) return; const I = D.I, cx = (I.box[0] + I.box[2]) / 2 - (I.at[0] + I.at[2]) / 2, cy = (I.box[1] + I.box[3]) / 2 - (I.at[1] + I.at[3]) / 2;      /* (cx, cy: from where it is to the middle) */
+    D.dx = clamp((e.clientX - D.x0) * D.k, cx - D.sx, cx + D.sx); D.dy = clamp(-(e.clientY - D.y0) * D.k, cy - D.sy, cy + D.sy); D.g.setAttribute('transform', 'translate(' + r3(D.dx) + ' ' + r3(-D.dy) + ')'); });
+  const end = () => { const D = vzDrag; if (!D) return; vzDrag = null; D.g.classList.remove('on'); if (Math.abs(D.dx) < 0.5 && Math.abs(D.dy) < 0.5) { D.g.removeAttribute('transform'); return; }
+    const z = vzOf(ROOT, vzK), x = D.sx > 0.01 ? clamp(z.x + D.dx / D.sx, -1, 1) : z.x, y = D.sy > 0.01 ? clamp(z.y + D.dy / D.sy, -1, 1) : z.y; push('vz:' + vzK); vzSet({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }); save(); vzSched(); };
+  pop.addEventListener('pointerup', end); pop.addEventListener('pointercancel', end);
+} }
+/* Site details: what each view prints at, and the way to the card */
+function vzSum() {
+  const one = k => { const z = vzOf(ROOT, k), I = vzPv && vzPv.key === JSON.stringify(appSketch(ROOT)) + '|' + k ? vzPv.I : null; return '<span><small>' + VZW[k] + '</small><b>' + (I ? '1:' + I.N : z.n > 0 ? '1:' + z.n : vzWord(null, z)) + '</b>' + (I || z.n > 0 ? '<i>' + vzWord(I, z) + (z.x || z.y ? ', moved' : '') + '</i>' : z.x || z.y ? '<i>moved</i>' : '') + '</span>'; };
+  return '<h3>Isometric and top view on the sheets</h3><div class="signl">' + one('iso') + one('top') + '<button class="b s" data-a="vz-open">' + ico('vz') + 'Closer or farther…</button></div>';
+}
 /* (15 Nov) the card of the orange eye button: each thing that is hidden, one large button to show it again. Every Show goes through the eye of the item or
    of the name (it-eye, lab-eye), so Undo, saving and the sheets work as they do there. On a view-only plan the list is greyed: only the screen-only Names and Open work. */
 function hidTray(L) {
@@ -1031,16 +1137,18 @@ function drawStrip() {
       if (hidN0 >= 0 && n > hidN0) { hb.classList.remove('pulse'); void hb.offsetWidth; hb.classList.add('pulse'); } }
     hidN0 = n; }
   if (!HL.n) hidOpen = false; pop.classList.toggle('hid', hidOpen);
-  const off = !!focus || !!(S.room && (VIEW || view === 'sheets')); tb.hidden = off; txtFab(off); if (off) { palOpen = expOpen = txtOpen = false; pop.innerHTML = hidOpen ? hidTray(HL) : ''; pop.hidden = !hidOpen; return; }
+  const off = !!focus || !!(S.room && (VIEW || view === 'sheets')); tb.hidden = off; txtFab(off); if (off) { palOpen = expOpen = txtOpen = vzOpen = false; pop.innerHTML = hidOpen ? hidTray(HL) : ''; pop.hidden = !hidOpen; return; }
   const only = !!VIEW || view === 'sheets';      /* (19:25) on the sheets, and on a plan that is view only, the strip holds the export alone */
   const room = !!S.room, B = (a, icon, label, on, extra, dis) => '<button type="button" data-a="' + a + '"' + (extra || '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (dis ? ' disabled' : '') + ' title="' + esc(label) + '">' + ico(icon) + '<span>' + esc(label) + '</span></button>';
-  let h = B('tool-sel', 'ptr', 'Select', mode === 'select' && !palOpen && !expOpen && !hidOpen) + '<i></i>' + B('tool-foc', 'foc', room ? 'Cable' : 'FOC', mode === 'route');
+  let h = B('tool-sel', 'ptr', 'Select', mode === 'select' && !palOpen && !expOpen && !hidOpen) + B('tool-box', 'boxsel', 'Box', boxOn && mode === 'select') + '<i></i>' + B('tool-foc', 'foc', room ? 'Cable' : 'FOC', mode === 'route');
   for (const k of room ? ['ladder', 'part'] : ['trench', 'conduit', 'ladder']) h += B('run-draw', k, RUNW[k], mode === 'run' && runKind === k, ' data-kind="' + k + '"');
   h += '<i></i>' + B('tool-pal', 'plus', 'Add', palOpen || mode === 'place');
   if (!room) h += B('photo-take', 'cam', 'Photo', mode === 'photo') + (HOST && HOST.addPicture ? B('photo-pick', 'img', 'Gallery', false) : '');
-  h += '<i></i>' + B('tool-undo', 'undo', 'Undo', false, '', !hist.length) + B('del', 'bin', 'Delete', false, '', !sel || sel.k === 'photo' || sel.k === 'lab');
+  h += '<i></i>' + B('tool-undo', 'undo', 'Undo', false, '', !hist.length) + B('del', 'bin', 'Delete', false, '', !sel || sel.k === 'photo');      /* (beta 7.41, item 112: a name too, asked first) */
   if (only) { h = ''; palOpen = false; }
+  if (view === 'sheets' && !VIEW && !room) h += B('tool-undo', 'undo', 'Undo', false, '', !hist.length) + B('del', 'bin', 'Delete', false, '', !(sel && (sel.k === 'lab' || sel.k === 'stx'))) + '<i></i>';      /* (beta 7.41, item 114) a name or a text picked on a sheet */
   if (view !== 'sheets') h += (h ? '<i></i>' : '') + B('tool-names', namesOff ? 'eyeoff' : 'eye', namesOff ? 'Names off' : 'Names', namesOff);      /* (22:24) every name on or off, on the screen */
+  if (view === 'sheets' && !VIEW && !room) h += B('tool-vz', 'vz', 'Size', vzOpen) + '<i></i>'; else vzOpen = false;      /* (beta 7.40, CEF view size) the isometric and top view: closer or farther on their sheets */
   if (!VIEW) h += (h && view === 'sheets' ? '<i></i>' : '') + '<button type="button" data-a="tool-txt" aria-pressed="' + (txtOpen ? 'true' : 'false') + '" aria-haspopup="true" aria-label="Size of the names: larger or smaller" title="Size of the names: larger or smaller">' + ico('txt') + '<span>Text</span></button>';      /* (fix 47) */
   else txtOpen = false;
   if (!room) h += (h && view === 'sheets' ? '<i></i>' : '') + B('tool-exp', 'exp', 'Export', expOpen);      /* (19:25) PDF, DXF or both */
@@ -1052,20 +1160,23 @@ function drawStrip() {
   if (expOpen) { const libs = typeof PDFLib !== 'undefined', can = dlReady && dl && !busy, tile = (kind, icon, label, ok) => '<button type="button" class="tile" data-a="exp-go" data-kind="' + kind + '"' + (ok ? '' : ' disabled') + '>' + ico(icon) + '<span>' + label + '</span></button>';
     pop.innerHTML = '<b>Export</b><div class="tiles">' + tile('pdf', 'doc', 'PDF', can && libs) + tile('dxf', 'dxfi', 'AutoCAD (DXF)', can) + tile('zip', 'exp', 'Both (ZIP)', can && libs) + '</div><p class="hint" style="margin:8px 2px 0">PDF: the sheets, to print or to send. AutoCAD (DXF): the sheets for AutoCAD, with a layout tab for each. Both (ZIP): DXF + PDF + KML + photos, and the sketch. Which pages the DXF holds: Menu, then Check and export.' + (libs ? '' : ' The PDF part did not load: reload with the network on.') + '</p>' + (HOST && HOST.tplTest && HOST.tplTest() ? '<p class="note" style="margin:8px 2px 0">' + esc(HOST.tplTest()) + ': the files say _TEST.</p>' : ''); }      /* (stage 11, templates) the admin's testing CEF template, said before anything is made */
   if (txtOpen) pop.innerHTML = txtTray();
+  if (vzOpen) pop.innerHTML = vzTray();
   if (hidOpen) pop.innerHTML = hidTray(HL);
-  pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen);
+  pop.classList.toggle('vz', vzOpen && !hidOpen); pop.hidden = !(palOpen || expOpen || hidOpen || txtOpen || vzOpen);
 }
-{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
+{ const v = document.getElementById('views'); if (v) v.addEventListener('pointerdown', e => { if ((palOpen || expOpen || hidOpen || txtOpen || vzOpen) && !(e.target.closest && e.target.closest('#tbpop, #bHid, #bTxt'))) { palOpen = expOpen = hidOpen = txtOpen = false; vzClose(); drawStrip(); } }, true); }      /* a tap on the drawing beside the tray closes the tray (the orange eye button opens and closes its own) */
 for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id); if (n) n.addEventListener('click', e => {      /* (fix 47: fab, the round Text button of a phone) */
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (!b.closest('#tbpop')) hidOpen = false;      /* (15 Nov) a tool closes the card of what is hidden; a row of the card keeps it open */
   else if (e.detail === 0) setTimeout(hidFocus, 0);      /* (a row taken with the keyboard: the keys stay in the card) */
   if (a === 'hid-close') { hidOpen = false; drawStrip(); return; }
-  if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
+  if (a === 'tool-vz' || a === 'vz-close') { const open = a === 'tool-vz' && !vzOpen; palOpen = expOpen = hidOpen = txtOpen = false; if (open) { vzOpen = true; vzLook(); vzSched(); } else vzClose(); drawStrip(); return; }      /* (beta 7.40, CEF view size) */
+  if (/^vz-/.test(a)) { vzAct(a, b.dataset); return; }
+  if (a === 'tool-txt' || a === 'txt-close') { const open = a === 'tool-txt' && !txtOpen; if (open) { if (mode !== 'select') toolSel(); palOpen = expOpen = hidOpen = vzOpen = false; txtAt = txtNow(); txtOpen = true; drawStrip(); return; }      /* (fix 47) */
     txtOpen = false; if (txtAt != null && txtAt !== txtNow()) say('Fit shows the whole plan at the new size.'); drawChrome(); txtAt = null; return; }      /* closed with Done: the views keep their zoom, so the names stay at the size just seen (a fit would zoom out to the names placed far out and make them look smaller; Fit is there for the whole plan) */
   if (a === 'txt-step' || a === 'txt-set') { txtSet(a === 'txt-set' ? b.dataset.v : txtNext(+b.dataset.d)); return; }
   if (a === 'labk') { action(a, b); return; }
-  txtOpen = false;
+  txtOpen = false; if (vzOpen) vzClose();
   if (a === 'tool-pal') { const open = !palOpen; if (mode !== 'select') toolSel(); palOpen = open; expOpen = false; drawStrip(); return; }
   if (a === 'tool-exp') { const open = !expOpen; if (mode !== 'select' && !VIEW) toolSel(); palOpen = false; expOpen = open; drawStrip(); return; }
   if (a === 'exp-go') { expOpen = false; drawStrip(); doExport(b.dataset.kind); return; }
@@ -1073,6 +1184,7 @@ for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id)
   palOpen = expOpen = false;
   if (a === 'tool-sel') { toolSel(); return; }
   if (a === 'tool-undo') { undo(); return; }
+  if (a === 'tool-box') { boxSet(!boxOn); return; }      /* (stage 32, item 91) */
   if (a === 'tool-foc') { if (mode === 'route') action('route-done'); else if (S.room) action('route-draw', { dataset: { f: 'ug' } }); else action('route-pen'); return; }
   if (a === 'place') { if (!TYPES[b.dataset.t]) return; placeT = b.dataset.t; mode = 'place'; sel = null; draft = []; needTop(); refresh(true); return; }
   action(a, b); drawStrip();
@@ -1182,6 +1294,8 @@ function applyField(k, t) {
     if (e.t === 'cabin' && e.inside) syncRoom(e.inside, e); if (e.t === 'port' || e.t === 'ac') toWall(e); seatItems(S);
     return true;
   }
+  if (p[0] === 'hlpick') return false;      /* (beta 7.41, item 113) the browser's colour picker: taken when it is closed (change), not while it is open */
+  if (p[0] === 'stx') { if (!sel || sel.k !== 'stx' || S.room) return false; push('f:' + k + sel.id); const e = stxRec(sel.id, true), t = String(v == null ? '' : v).trim(); if (t) e.t = t.slice(0, 200); else delete e.t; stxTidy(sel.id); return true; }      /* (beta 7.41, item 114) */
   if (p[0] === 'lab') {
     if (!sel || sel.k !== 'lab') return false; const key = sel.key, e = elById(key), r = runById(key); push('f:' + k + key);
     if (e) e.name = v; else if (r) r.name = v; else if (/^note(~.+)?$/.test(key)) { const sfx = key.slice(4), kq = Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === sfx)); RTc(kq).note = v; } else { const q = S.lab[key] || (S.lab[key] = {}); q.t = v; }
@@ -1447,8 +1561,8 @@ function action(a, b) {
       sel = { k: d.kind === 'run' ? 'run' : 'el', id: d.id }; delSel(); say('Deleted: ' + nm + '. Undo brings it back.'); return; }
     case 'sel': sel = { k: d.kind, id: d.id }; needTop(); refresh(true); panel.scrollTop = 0; return;
     case 'rot': { const e = sel && elById(sel.id); if (e) { push(); e.rot = (num(e.rot, 0) + 90) % 360; refresh(true); } return; }
-    case 'dup': { const e = sel && elById(sel.id); if (e) { push(); const inR = !!rackHost(S, e), c = Object.assign({}, e, { id: uid(), x: inR ? e.x : snap(e.x + (S.room ? 0.6 : 1)), y: inR ? e.y : snap(e.y - (S.room ? 0 : 1)) }); delete c.inside; if (inR) delete c.u; if (e.inside) c.inside = JSON.parse(JSON.stringify(e.inside)); S.els.push(c); settle(c); sel = { k: 'el', id: c.id }; refresh(true); } return; }
-    case 'del': delSel(); return;
+    case 'dup': { if (sel && sel.k === 'el' && !rackHost(S, elById(sel.id) || {}) && cefCopyGo()) return; const e = sel && elById(sel.id); if (e) {      /* (stage 32) Copy: base point and place (a mouse), or beside it, picked (a finger); an item in a rack: in its rack, as before */ push(); const inR = !!rackHost(S, e), c = Object.assign({}, e, { id: uid(), x: inR ? e.x : snap(e.x + (S.room ? 0.6 : 1)), y: inR ? e.y : snap(e.y - (S.room ? 0 : 1)) }); delete c.inside; if (inR) delete c.u; if (e.inside) c.inside = JSON.parse(JSON.stringify(e.inside)); S.els.push(c); settle(c); sel = { k: 'el', id: c.id }; refresh(true); } return; }
+    case 'del': delPicks(); return;      /* (stage 32, item 91: all that is picked) */
     case 'gate-add': push(); S.gates.push(S.room ? { side: 'S', off: Math.max(0, snap(S.site.L / 2 - 0.45)), w: Math.min(0.9, S.site.L) } : gateFree(+d.w || 4)); if (!S.room) { sel = { k: 'gate', i: S.gates.length - 1 }; tab = 'els'; mode = 'select'; needTop(); } refresh(true); return;      /* (14 Nov: picked wherever it was added from) */
     case 'room-in': { const id = d.id || (sel && sel.k === 'el' ? sel.id : null); if (!id) return; if (focus) { cabDraw = false; goBack(); } roomIn(id); return; }      /* (15 Nov) also from a row of the card of what is hidden (from an opened rack too: it is closed first) */
     case 'focus-in': if (d.id) focusIn(d.id); else if (sel && sel.k === 'el') focusIn(sel.id); return;
@@ -1496,10 +1610,21 @@ function action(a, b) {
     case 'pt-del': push(); delPt(d.f === 'ug' ? 'ug' : 'ae', +d.i); sel = null; refresh(true); return;
     case 'nm': applyField('site.nm.' + d.k, { value: nameOn(S, d.k) ? '0' : '1' }); refresh(true); return;
     case 'sign-edit': signOpen = !signOpen; drawPanel(); return;      /* (22:24) */
+    case 'tl': case 'tl-mv': { if (S.room || !TL.some(q => q[0] === d.k)) return; const L = tlKeys(S), i = L.indexOf(d.k), nm = TL.find(q => q[0] === d.k)[1];      /* (beta 7.40, CEF site label) a line on or off (it goes back to its usual place), or one line up or down */
+      if (a === 'tl') { if (i >= 0) L.splice(i, 1); else { const r = TL_DEF.indexOf(d.k), j = L.findIndex(k => TL_DEF.indexOf(k) > r); L.splice(j < 0 ? L.length : j, 0, d.k); } }
+      else { const j = i + (+d.d > 0 ? 1 : -1); if (i < 0 || j < 0 || j >= L.length) return; L[i] = L[j]; L[j] = d.k; }
+      push(); S.site.tl = L; say('Site label: ' + (a === 'tl' ? nm + (i >= 0 ? ' off.' : ' on.') : nm + ' one line ' + (+d.d > 0 ? 'down.' : 'up.')) + (((S.lab || {}).tid || {}).t ? ' Your own text stays until Use project details.' : '')); refresh(true); return; }
+    case 'tl-proj': { const r = S.lab && S.lab.tid; if (S.room || !r || !r.t) return; push(); delete r.t; if (!Object.keys(r).length) delete S.lab.tid; say('Site label: the project\'s details again.'); refresh(true); return; }
+    case 'tl-eye': { if (S.room) return; push(); const r = S.lab && S.lab.tid, si = S.site; if (r && r.off && nameOn(S, 'tid')) delete r.off; else { si.names = Object.assign({}, si.names); si.names.tid = !nameOn(S, 'tid'); if (si.names.tid && r) delete r.off; } say(nameOn(S, 'tid') ? 'Site label shown.' : 'Site label hidden.'); refresh(true); return; }
+    case 'vz-open': { if (S.room) return; vzK = 'iso'; if (view !== 'sheets') setView('sheets'); if (!wide()) sheetSet('peek', true); palOpen = expOpen = hidOpen = txtOpen = false; vzOpen = true; vzLook(); drawStrip(); vzSched(); return; }      /* (beta 7.40, CEF view size) from Site details: the Sheets, with the card of the Size button */
     case 'pd': { if (S.room || !PART_DETAILS.some(q => q[0] === d.k)) return; push(); const si = S.site; si.pd = Object.assign({}, si.pd); si.pd[d.k] = !pdOn(S, d.k); needFit.sheets = true; refresh(true); return; }
     case 'lab-eye': { const k = d.key; if (!k) return; push(); const r = S.lab[k] || (S.lab[k] = {}); if (r.off) delete r.off; else r.off = 1; needFit.sheets = true;
       say(r.off ? hidSay('Name hidden.') : 'Name shown again.'); refresh(true); return; }      /* (15 Nov) a message, as for an item */
     case 'labk': labKStep(d.key || (sel && sel.k === 'lab' ? sel.key : ''), d.d); return;      /* (fix 47) */
+    case 'hl': hlOpen = false; hlSet(d.v); return;      /* (beta 7.41, item 113) a colour of the palette, or Off */
+    case 'hl-open': hlOpen = !hlOpen; drawOpts(); return;
+    case 'stxk': stxKStep(d.d); return;      /* (beta 7.41, item 114) */
+    case 'stx-reset': if (sel && sel.k === 'stx' && stxRec(sel.id)) { push(); delete ROOT.site.stx[sel.id]; stxTidy(sel.id); say('The text is back as the app writes it.'); refresh(true); } return;
     case 'ped-add': { if (S.room) return;      /* (fix 47) Pedestal box from + Add: on the pole the UG cable comes up at (the first that has none), picked, so its strip and form show it */
       const P = routeGeom(S).risers.map(r => r.pole).filter(Boolean).concat(S.els.filter(q => q.t === 'rpole')).filter(q => !q.hid), e = P.find(q => !pedOf(q)) || P[0];
       if (!e) { say('Add a Riser pole first (For the fiber), then Pedestal box.'); return; }
@@ -2003,6 +2128,8 @@ function tap(g) {
     refresh(true); return; }
   if (g.add) { addNew(g.add); return; }
   /* a name written on its item: the first tap picks the item, a second tap on the name picks the label */
+  if (g.sh && g.n === 'top' && !focus && !VIEW && g.hit && (g.hit.k === 'el' || g.hit.k === 'run')) { const k = g.hit.k + ':' + g.hit.id, L = cefPicks(), out = L.includes(k) ? L.filter(q => q !== k) : L.concat(k); cmdSel(out); say(out.length ? many(out.length, 'item', 'items') + ' picked (Shift + a click adds or takes away one)' : 'Nothing picked'); drawChrome(); return; }      /* (stage 32, item 91) */
+  CMDSEL = [];
   const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab') ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);
   if (!lb && !g.hit && g.n === 'top' && !S.room && !focus && !VIEW) { const L = S.site.L, W = S.site.W, ins = m[0] >= 0 && m[0] <= L && m[1] >= 0 && m[1] <= W, dd = ins ? Math.min(m[0], L - m[0], m[1], W - m[1]) : Math.hypot(Math.max(-m[0], 0, m[0] - L), Math.max(-m[1], 0, m[1] - W)); if (dd < Math.max(12 * g.u, 0.25)) { openTab = 'site'; say('Site details'); } }      /* (19:25) the edge of the lot is the site */
   refresh(true); if (sel && (sel.k === 'el' || sel.k === 'run' || sel.k === 'lab') && !had) panel.scrollTop = 0;
@@ -2013,31 +2140,39 @@ function bindView(n) {
   svg.addEventListener('pointerdown', e => {
     if (e.button > 2) return; if (e.button >= 1) e.preventDefault(); active = n;      /* (beta 4.2: the right button moves the view, and a right-click undoes while drawing) */ if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     try { svg.setPointerCapture(e.pointerId); } catch (_) { }
+    if (e.isPrimary && P.size && !P.has(e.pointerId)) { P.clear(); if (g && g.k === 'pinch') g = null; }      /* (beta 7.41, item 112) a finger or pen whose lifting was never heard: forgotten, so this press is a tap and not the second finger of a pinch */
     P.set(e.pointerId, [e.clientX, e.clientY]); dragNote = '';
-    if (P.size === 2) { const a = [...P.values()]; if (live) { live = null; drawOverlay(); } g = { k: 'pinch', d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 }; return; }
+    if (P.size === 2) { const a = [...P.values()]; if (live) { live = null; drawOverlay(); } if (g && g.lp) { clearTimeout(g.lp); g.lp = 0; } if (g && g.box) { g.box.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } g = { k: 'pinch', d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 }; return; }
     if (P.size > 2) return;
     const s = toSvg(n, e.clientX, e.clientY), m = [s[0], -s[1]];
     const cw = n === 'top' && cmdWants();      /* (beta 7.22, command line) a command waiting: nothing is grabbed, a tap is its answer, a drag moves the view */
-    g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 && !cw ? hitTest(m) : null, moved: false, nb: e.button, cw };
-    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = labAt(topLabs, m); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
+    g = { k: 'tap', n, id: e.pointerId, sx: e.clientX, sy: e.clientY, m0: m, u: unit(n), vb: Object.assign({}, VB[n]), hit: n === 'top' && mode === 'select' && e.button === 0 && !cw ? safeHit(() => hitTest(m)) : null, moved: false, nb: e.button, cw };
+    if (n === 'top' && mode === 'select' && e.button === 0 && !cw) { const lb = safeHit(() => labAt(topLabs, m)); g.lab = lb; if (lb && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = { k: 'lab', key: lb.key, v: 'p' }; }   /* a picked label is dragged by its text */
     if (n === 'iso' && mode === 'select' && e.button === 0) {          /* a tap picks; only the item already picked (or a handle) can be dragged, so moving the view never moves a thing by accident */
-      const h = hitIso(m), lb = labAt(isoLabs, m), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic'); g.tapHit = h;
+      const h = safeHit(() => hitIso(m)), lb = safeHit(() => labAt(isoLabs, m)), hand = h && (h.k === 'elh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'ladh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise' || h.k === 'pict' || h.k === 'pic'); g.tapHit = h;
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
       else if (h && (hand || (sel && sel.k === h.k && sel.id === h.id))) g.hit = h;
       else if (h && h.k === 'run' && sel && sel.k === 'el' && !focus) { const own = isoHits.find(q => q.k === 'el' && q.id === sel.id); if (own && inPoly(m, own.poly)) g.hit = { k: 'el', id: own.id }; }      /* beta 4.1 */
       if (lb && !hand && (!h || sameHit(sel, h))) g.tapHit = { k: 'lab', key: lb.key };
+      g.sh = !!(e.shiftKey || e.ctrlKey || e.metaKey); if (!VIEW) isoBoxStart(g, e);      /* (beta 7.41, item 112) Shift + a click adds or takes away; a box, as on the top view */
     }
+    if (n === 'sheets' && e.button === 0 && !VIEW) spStart(g, m);      /* (beta 7.41, item 114) a name or a text of a sheet: picked, then dragged */
     g.draw = n === 'top' && (mode === 'route' || mode === 'run') && e.button === 0 && !e.shiftKey; if (g.draw) g.stroke = [m];
     if (g.hit && g.hit.add) { g.add = g.hit; g.hit = null; }      /* (+ Gate, + Door: a tap adds it; a drag from it moves the view) */
+    if (n === 'top' && e.button === 0 && !VIEW) boxStart(g, e, m);      /* (stage 32, item 91) a box, or all that is picked dragged together */
     if (VIEW) { g.hit = null; g.draw = false; } if (g.hit) g.orig = grab(g.hit);
   });
   svg.addEventListener('pointermove', e => {
+    if (n === 'top' && e.pointerType === 'mouse') topIn = true;
     if (n === 'top' && e.pointerType === 'mouse') { const s = toSvg(n, e.clientX, e.clientY), c = f1(s[0]) + ' m from left · ' + f1(-s[1]) + ' m from bottom'; if (c !== cursor) { cursor = c; const el = $('#status .h'); if (el) el.textContent = c; } }
     if (!P.has(e.pointerId)) return; P.set(e.pointerId, [e.clientX, e.clientY]); if (!g) return;
     if (g.k === 'pinch') { if (P.size < 2) return; const a = [...P.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx = (a[0][0] + a[1][0]) / 2, my = (a[0][1] + a[1][1]) / 2, u = unit(n), c = toSvg(n, mx, my); VB[n].x -= (mx - g.mx) * u; VB[n].y -= (my - g.my) * u; zoomAt(n, g.d / Math.max(d, 1), c[0] - (mx - g.mx) * u, c[1] - (my - g.my) * u); g.d = d; g.mx = mx; g.my = my; return; }
     if (e.pointerId !== g.id) return;
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
-    if (!g.moved) { if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 3 : 8)) return; g.moved = true; if (g.hit) { push(); pick(g.hit, false); } }
+    if (!g.moved) { if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 3 : 8)) return; g.moved = true; if (g.lp) { clearTimeout(g.lp); g.lp = 0; } if (g.box) { g.box.on = true; boxNow = g.box; } else if (g.grp) push(); else if (g.hit) { push(); pick(g.hit, false); } }
+    if (g.box) { if (!g.box.dead) { g.box.x1 = e.clientX; g.box.y1 = e.clientY; window.GeBox.show(document, g.box.x0, g.box.y0, g.box.x1, g.box.y1); } return; }      /* (stage 32, item 91) */
+    if (g.grp) { grpTo(g.grp, dx * g.u, -dy * g.u); schedule(); return; }
+    if (g.shd) { spDragD = g.shd.d = [dx * g.u, -dy * g.u]; spOverlay(); return; }      /* (beta 7.41, item 114) the outline follows the finger */
     if (g.draw) { const q = toSvg(n, e.clientX, e.clientY), l = g.stroke[g.stroke.length - 1]; if (Math.hypot(q[0] - l[0], -q[1] - l[1]) > 2 * g.u) { g.stroke.push([q[0], -q[1]]); live = g.stroke; drawOverlay(); } }
     else if (g.hit && (g.hit.k === 'pic' || g.hit.k === 'pict')) { dragTo(g, dx * g.u, -dy * g.u); livePic = { id: g.hit.id, v: g.hit.v }; svg.classList.add('picdrag'); if (n === 'top') drawOverlay(); else drawIsoOverlay(); const el = $('#status .h'); if (el && dragNote) el.textContent = dragNote; }      /* (19:25) it follows the finger; the drawing is laid out when the finger lifts */
     else if (g.hit) { dragTo(g, dx * g.u, -dy * g.u); schedule(); }
@@ -2047,15 +2182,22 @@ function bindView(n) {
     if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (!g) return;
     if (g.k === 'pinch') { if (P.size < 2) g = null; return; }
     if (e.pointerId !== g.id) return; const gg = g; g = null; if (livePic) { livePic = null; svg.classList.remove('picdrag'); }
+    if (gg.lp) { clearTimeout(gg.lp); gg.lp = 0; } gg.done = true; if (gg.pan) { svg.style.cursor = spaceNow ? 'grab' : ''; if (n === 'top') drawOverlay(); return; }      /* (stage 32) */
+    if (gg.box) { if (boxNow === gg.box) boxNow = null; if (gg.box.on) { window.GeBox.hide(document); if (!gg.box.dead && e.type === 'pointerup') { gg.box.add = gg.box.add || e.shiftKey || e.ctrlKey || e.metaKey; if (n === 'iso') isoBoxEnd(gg.box); else boxEnd(gg.box); } else if (n === 'iso') drawIsoOverlay(); else drawOverlay(); return; } gg.hit = gg.box.hit; }      /* (stage 32, item 91) not dragged: a tap, as before */
+    if (gg.shd) { const D = gg.shd; spDragD = null; if (gg.moved && e.type === 'pointerup') spDrop(D); else if (!gg.moved && e.type === 'pointerup') spPick(D.h); else spOverlay(); return; }      /* (beta 7.41, item 114) */
+    if (n === 'sheets' && !gg.moved && e.type === 'pointerup' && !gg.nb && !VIEW) { spPick(gg.spHit || null); return; }
+    if (gg.grp && gg.moved) { dragNote = ''; settle(null); refresh(true); return; }
     if (gg.nb) { if (gg.nb === 2 && !gg.moved && e.type === 'pointerup' && !gg.cw) undoDraw(); else if (n === 'top') drawOverlay(); return; }      /* beta 4.2 */
     if (gg.draw && gg.moved) { live = null; if (e.type === 'pointerup' && !finishStroke(gg.stroke)) tap(gg); else refresh(true); }
-    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top' && gg.cw && cmdWants()) { CMD.tap(gg.m0, e); return; } if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; const had = !!sel; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
+    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top' && gg.cw && cmdWants()) { CMD.tap(gg.m0, e); return; } if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; if (isoShift(gg)) return; const had = !!sel; CMDSEL = []; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
     else if (gg.moved && gg.hit) { dragNote = ''; if (gg.hit.k === 'el') settle(elById(gg.hit.id)); pick(gg.hit, !focus); refresh(true); }
     else if (n === 'top') drawOverlay();
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('lostpointercapture', e => { const id = e.pointerId; setTimeout(() => { if (P.has(id)) up({ type: 'lostpointercapture', pointerId: id, shiftKey: false, ctrlKey: false, metaKey: false }); }, 150); });      /* (beta 7.41, item 112) the pointer taken away without its lifting being heard: let go, so the next tap is not taken for a second finger */
   svg.addEventListener('contextmenu', e => e.preventDefault());
-  svg.addEventListener('pointerleave', () => { if (cursor) { cursor = ''; drawChrome(); } });
+  svg.addEventListener('pointerleave', () => { if (n === 'top') topIn = false; if (n === 'iso') isoIn = false; if (cursor) { cursor = ''; drawChrome(); } });
+  if (n === 'top') svg.addEventListener('pointerenter', () => { topIn = true; }); if (n === 'iso') svg.addEventListener('pointerenter', () => { isoIn = true; });
   svg.addEventListener('wheel', e => { e.preventDefault(); const c = toSvg(n, e.clientX, e.clientY); zoomAt(n, Math.exp(clamp(e.deltaY, -150, 150) * 0.0016), c[0], c[1]); }, { passive: false });
 }
 
@@ -2066,7 +2208,7 @@ view = window.matchMedia('(min-width: 1100px)').matches ? 'both' : 'top';
 setRoot(norm(blank()));          /* until the plan comes from the app */
 for (const n of ['top', 'iso', 'sheets']) bindView(n);
 panel.addEventListener('input', e => { const t = e.target, k = t.dataset && t.dataset.k; if (!k || t.type === 'file') return; if (applyField(k, t)) { drawViews(); drawChrome(); save(); } });
-panel.addEventListener('change', e => { const t = e.target, k = t.dataset && t.dataset.k; if (k === 'open') { openSketch(t.files[0]); t.value = ''; return; } setTimeout(() => refresh(true), 0); });
+panel.addEventListener('change', e => { const t = e.target, k = t.dataset && t.dataset.k; if (k === 'open') { openSketch(t.files[0]); t.value = ''; return; } if (k === 'hlpick') { if (!VIEW) hlSet(t.value); return; } setTimeout(() => refresh(true), 0); });
 panel.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) action(b.dataset.a, b); });
 holdRepeat(panel, '.stp .sb[data-sd]', stepField, () => refresh(true));      /* (14 Nov 16:05) the - and + of the numbers */
 $('#modebar').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) action(b.dataset.a, b); });
@@ -2101,9 +2243,9 @@ window.addEventListener('keydown', e => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
   else if ((e.ctrlKey || e.metaKey) && !typing && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }      /* (beta 7.22, command line) Redo: Ctrl + Y, Ctrl + Shift + Z */
-  else if (e.key === 'Escape') { if (hidOpen) { const back = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tbpop')); hidOpen = false; drawStrip(); if (back) $('#bHid').focus(); return; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } else sel = null; refresh(true); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && sel) { e.preventDefault(); delSel(); }
-  else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !typing && sel && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = e.shiftKey ? 0.01 : 0.1; if (nudge(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0)) e.preventDefault(); }
+  else if (e.key === 'Escape') { if (hidOpen) { const back = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tbpop')); hidOpen = false; drawStrip(); if (back) $('#bHid').focus(); return; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } else if (sel || CMDSEL.length || !boxOn) { sel = null; CMDSEL = []; } else { boxSet(false); return; } refresh(true); }      /* (stage 32, item 91: what is picked together let go; with nothing picked, Box off) */
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && sel) { e.preventDefault(); delPicks(); }
+  else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !typing && sel && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = e.shiftKey ? 0.01 : 0.1; if (nudgePicks(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0)) e.preventDefault(); }
 });
 /* ---------- (14 Nov, MarkT: "the user is having a hard time drawing on the phone: overcrowded, and the drawing grid is getting smaller") ----------
    On a screen up to 900 px wide the drawing takes the screen. The form is a sheet over the drawing: 'peek' (its first line shows), 'half', 'full'. The
@@ -2111,8 +2253,8 @@ window.addEventListener('keydown', e => {
    drawing does not change while you work, so the grid never shrinks or jumps when a form opens. */
 var sheet = 'peek', sheetCk = null, selPref = 'peek', shHold = 0, shMoved = false, shX = 0, shY = 0, shDown = null;      /* (var: setRoot, above, starts every plan with sheetCk = null) */
 const SH_DRAW = ['route', 'run', 'place', 'photo'];
-const shHome = () => !focus && !ctxWant() && !(sel && sel.k === 'lab');      /* the short menu: its row of buttons is the sheet's first line */
-function sheetCtx() { if (focus) return 'focus:' + focus; const w = ctxWant(); return (w === 'sel' ? 'sel:' + sel.k + ':' + (sel.id != null ? sel.id : sel.i != null ? sel.i : '') : (w || (sel && sel.k === 'lab' ? 'lab:' + sel.key : 'home'))) + '|' + mode; }
+const shHome = () => !focus && !ctxWant() && !(sel && (sel.k === 'lab' || sel.k === 'stx'));      /* the short menu: its row of buttons is the sheet's first line */
+function sheetCtx() { if (focus) return 'focus:' + focus; const w = ctxWant(); return (w === 'sel' ? 'sel:' + sel.k + ':' + (sel.id != null ? sel.id : sel.i != null ? sel.i : '') : (w || (sel && sel.k === 'lab' ? 'lab:' + sel.key : sel && sel.k === 'stx' ? 'stx:' + sel.id : 'home'))) + '|' + mode; }
 function sheetSet(s, user) {
   const dk = document.querySelector('.desk'); if (!dk) return;
   if (s !== 'peek' && shHome()) s = 'peek';
@@ -2204,18 +2346,281 @@ async function start() {
    ERASE (E: as Delete), HIDE / SHOW (the eye; SHOW alone: Show all), UNDO / REDO, ZOOM (Z: extents, window, selection, in, out), PAN (P), DIST (DI), ID, and the
    tools: ROUTE (the FOC), LADDER, CONDUIT, ENCASE, TRENCH, EXPORT. What a command works on is what is picked (a click while it asks "Select objects:" picks more:
    outlined in orange); each command one Undo step (the steps it made folded into one). REDO: what Undo took back, again (Ctrl + Y too). */
-let CMD = null, CMDSEL = [];
+let CMD = null; var CMDSEL = [];      /* ((stage 32) var: the plan's outline asks what is picked (cefPicks) before this line has run) */
 /** Redo: what Undo took back, made again (a new change drops it). */
 function redo() { if (VIEW || !fut.length) return; hist.push(JSON.stringify(ROOT)); if (hist.length > 80) hist.shift(); ROOT = norm(JSON.parse(fut.pop())); relink(); joinSeen = null; sel = null; draft = []; live = null; placing = null; if (mode === 'photo') mode = 'select'; lastPush = { k: '', t: 0 }; refresh(true); }
 const cmdWants = () => !!(CMD && CMD.wants());
 /** A command's item: 'el:<id>' or 'run:<id>', and what it is. */
-const cmdOf = k => { const i = String(k).indexOf(':'), t = String(k).slice(0, i), id = String(k).slice(i + 1); return { t, id, o: t === 'el' ? elById(id) : t === 'run' ? runById(id) : null }; };
+function cmdOf(k) { const i = String(k).indexOf(':'), t = String(k).slice(0, i), id = String(k).slice(i + 1); return { t, id, o: t === 'el' ? elById(id) : t === 'run' ? runById(id) : null }; }
 /** What a click picks for a command: an element or a run (their handles count as them), else null. */
 function cmdHit(m) { const h = hitTest(m); if (!h) return null; if (['el', 'elh', 'porth', 'doorh', 'ach', 'stairh', 'pipeh', 'glandT', 'ladh'].includes(h.k) && elById(h.id)) return 'el:' + h.id; if (['run', 'rpt', 'runh'].includes(h.k) && runById(h.id)) return 'run:' + h.id; return null; }
 function cmdSel(ids) { CMDSEL = (ids || []).filter(k => !!cmdOf(k).o); const l = CMDSEL[CMDSEL.length - 1]; sel = l ? { k: cmdOf(l).t, id: cmdOf(l).id } : null; refresh(true); }
+/* ---------- (stage 32, item 91, box selection) ----------
+   The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that selects only objects
+   completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this will help the
+   user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings."
+   On the top view, in Select, a drag of the mouse from an empty place draws a box (vendor/cmd/boxsel.js, the same as the Drawing's): from left to right a
+   window (a solid blue outline: only what is wholly inside it), from right to left a crossing (a dashed green outline: what is inside it or touched by it).
+   What it takes is picked together (the command line's CMDSEL, each outlined): a drag of any of them moves them all, Delete deletes them, the arrow keys move
+   them, and MOVE, COPY, ROTATE and ERASE work on them; each one Undo step. Shift (or Ctrl) held: the box's items are added to what is picked and those already
+   picked taken away; Shift + a click adds or takes away one. A finger still moves the view: the Box button of the strip (beside Select) makes a drag of one
+   finger draw the box (until Box is pressed again, or Esc with nothing picked), and so does a finger held still a moment (BOX_LP ms) and then dragged; two
+   fingers still move and zoom. With the mouse the view moves with the middle (or the right) button held, or Space held and the left button (the owner: "Panning
+   moves to the wheel, the middle mouse button and Space + drag, as in CAD"); the wheel zooms. A box drawn while a command asks "Select objects:" answers it.
+   What a box takes: the elements and the lines (ladders, conduits, trenches, ...) that are shown; an item in a rack goes with its rack, and what is hidden is
+   not taken. What is picked is one unit for every command (ROTATE with no base point: about its own middle), each one Undo step.
+   Copy (the owner: "copies must never land on top of other details. After Copy, the copies follow the pointer until a click or tap places them (base point,
+   then place, as in CAD). Esc cancels. On touch, they appear in free room nearby, picked, ready to drag. This goes for the command line's COPY too"): the
+   form's Copy runs the command line's COPY on what is picked (a mouse: base point, then the copies follow the pointer until a click; Esc cancels); a finger:
+   the copies go at once into the free room beside it, picked. Wherever copies are put, those that would land on other details go to the nearest free room
+   (GeBox.free), said so, and the copies are picked.
+   Deleting (Delete, the strip's or the form's, ERASE) what other things depend on asks first (cefDeps): a pole's Dummy NAPs and the items in a rack go with it;
+   what stands on a pad or in a cabin, and the FOC route's points on it, stay. */
+var boxOn = false, boxNow = null, spaceNow = null, topIn = false, ptrLast = 'mouse', CMD_OPS = null;      /* (CMD_OPS: the command line's ops, for the form's Copy) */
+const BOX_LP = 450;
+window.addEventListener('pointerdown', e => { ptrLast = e.pointerType || 'mouse'; }, true);      /* (the form's Copy: a mouse's click or a finger's tap) */
+/* Space held over the top view: the left button moves the view (spaceNow: { used }); let go without a drag, Space as it was (the command line's Enter, or the
+   last command again). A field being typed in, a button and the editor's questions keep their Space. */
+window.addEventListener('keydown', e => {
+  if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; const t = e.target;
+  if (!spaceNow && (e.repeat || !(topIn || isoIn) || /^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable) || document.getElementById('askb') || (t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab], #tbpop, .gecmd-sheet, .gecmd-bar')) || (CMD && CMD.state().text))) return;
+  e.preventDefault(); e.stopPropagation(); if (!spaceNow) { spaceNow = { used: false }; SVG.top.style.cursor = SVG.iso.style.cursor = 'grab'; }
+}, true);
+window.addEventListener('keyup', e => { if (e.key !== ' ' || !spaceNow) return; const W = spaceNow; spaceNow = null; e.preventDefault(); SVG.top.style.cursor = SVG.iso.style.cursor = ''; if (W.used || !CMD) return; const st = CMD.state(); if (st.open || st.cmd) CMD.enter(); else if (st.last) CMD.run(st.last); }, true);
+function many(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+/** What is picked together: the command line's items ('el:<id>', 'run:<id>') while the picked item is one of them, else the picked element or line alone. */
+function cefPicks() { if (!CMDSEL) return []; return CMDSEL.length && sel && CMDSEL.includes(sel.k + ':' + sel.id) ? CMDSEL.filter(k => !!cmdOf(k).o) : sel && (sel.k === 'el' || sel.k === 'run') && cmdOf(sel.k + ':' + sel.id).o ? [sel.k + ':' + sel.id] : []; }
+/** The items the box from p0 to p1 (metres on the plan, y up) takes: mode 'w' (a window) only what is wholly inside it, 'c' (a crossing) what it touches too. */
+function cefInBox(p0, p1, md) {
+  if (!window.GeBox || !S) return []; const sh = [];
+  for (const e of S.els) { if (hidEl(S, e) || rackHost(S, e)) continue; sh.push({ id: 'el:' + e.id, pts: elPoly(e), closed: true }); }
+  for (const l of S.runs) { if (l.hid || !Array.isArray(l.pts) || !l.pts.length) continue; sh.push({ id: 'run:' + l.id, pts: l.pts.map(q => [q[0], q[1]]), closed: false }); }
+  return window.GeBox.pick(sh, p0, p1, md === 'c' ? 'c' : 'w');
+}
+/** Box on or off (the strip's Box: a drag of one finger draws the box). */
+function boxSet(v) { boxOn = !!v && !VIEW; if (boxOn && mode !== 'select') toolSel(); say(boxOn ? 'Box: drag on the plan. Left to right takes what is wholly inside, right to left what the box touches too' : 'Box off'); drawChrome(); }
+/** At the press on the top view (g: the gesture): a box begins (g.box), or what is picked is dragged together (g.grp). */
+function boxStart(g, e, m) {
+  if (g.k !== 'tap') return;
+  if (spaceNow && e.pointerType === 'mouse') { spaceNow.used = true; g.hit = null; g.add = null; g.lab = null; g.draw = false; g.pan = true; SVG.top.style.cursor = 'grabbing'; return; }      /* Space + the left button: the view moves */
+  if (!window.GeBox || focus) return;
+  const cs = g.cw && CMD ? CMD.state() : null, cmd = !!(cs && cs.kind === 'select'), mouse = e.pointerType === 'mouse';
+  if (!cmd && (g.cw || mode !== 'select')) return;
+  const L = cefPicks(), key = g.hit && (g.hit.k === 'el' || g.hit.k === 'run') ? g.hit.k + ':' + g.hit.id : null, mine = !!key && L.includes(key);
+  const hand = !!g.hit && !key;      /* (a handle of the picked item, a photo, a gate, a point of the cable, a picked name: dragged as before) */
+  const go = cmd ? (boxOn || (mouse && !cmdHit(m))) : boxOn ? !mine && !hand : mouse && !g.hit && !g.lab && !g.add;
+  if (go) { g.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: !!(e.shiftKey || e.ctrlKey || e.metaKey), cmd, hit: g.hit, on: false, dead: false }; g.hit = null; return; }
+  g.sh = !!(e.shiftKey || e.ctrlKey || e.metaKey);
+  if (mine && L.length > 1) g.grp = grpGrab(L, g.hit);
+  if (!mouse && !mine && !hand) { const x0 = e.clientX, y0 = e.clientY; g.lp = setTimeout(() => { g.lp = 0; if (g.moved || g.done || g.box) return; g.box = { x0, y0, x1: x0, y1: y0, add: false, cmd, hit: g.hit, on: false, dead: false, lp: true }; g.hit = null; g.grp = null; g.orig = null; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { } }, BOX_LP); }      /* a finger held still, then a drag: a box */
+}
+/** The box let go: what it takes picked (or handed to the command that asks "Select objects:"). */
+function boxEnd(B) {
+  const md = window.GeBox.modeOf(B.x0, B.x1), a = toSvg('top', B.x0, B.y0), b = toSvg('top', B.x1, B.y1), ids = cefInBox([a[0], -a[1]], [b[0], -b[1]], md);
+  if (B.cmd && CMD && CMD.boxSel && CMD.boxSel(ids, !!B.add)) { drawOverlay(); return; }
+  const L = window.GeBox.merge(cefPicks(), ids, !!B.add); cmdSel(L);
+  say(L.length ? many(L.length, 'item', 'items') + ' picked: drag one to move them all; Delete deletes them; Shift + a box adds or takes away' : md === 'c' ? 'Nothing in the box nor touched by it' : 'Nothing wholly inside the box: drag from right to left to take what it touches too'); drawChrome();
+}
+/* ---------- (beta 7.41, stage 34, item 112, CEF picking) ----------
+   The owner (Beta 7.40): "CEF error: unable to select elements or labels on the isometric (check others as well). selecting elements and labels allow user to
+   hide, delete or do some command on the that selection." The isometric now picks as the top view does (stage 32) and as the Drawing does: a click or a tap
+   picks an element, a line or a name; Shift (or Ctrl) + a click adds or takes away one; a drag of the mouse from a place where nothing picked is (or the
+   strip's Box, or a finger held still and then dragged) draws a box: left to right a window, right to left a crossing, on the isometric's own outlines of
+   the items (vendor/cmd/boxsel.js); the view moves with the wheel, the middle or right button, Space + the left button, and one finger. What is picked has
+   the same options: the strip's Delete (what others depend on asked first; a name: asked, then left off the drawings, as the eye), the eye, its form, and
+   the command line (MOVE, COPY, ROTATE, ERASE, HIDE ...), whose points are taken on the top view (shown beside it on a computer). A press is never lost
+   to an old one: a finger whose lifting was not heard (Safari, a pen, a lost capture) is forgotten at the next press, and a pick that fails picks nothing
+   rather than stopping the page. */
+var isoIn = false, hitErrN = 0;      /* (var: the page's first drawing, above, runs before these lines) */
+function safeHit(f) { try { return f(); } catch (x) { if (hitErrN++ < 3) try { console.warn('CEF pick:', x); } catch (_) { } return null; } }
+/** Shift (or Ctrl) + a click on the isometric: the element or line added to what is picked, or taken away. */
+function isoShift(g) {
+  if (!g.sh || focus || VIEW) return false; const h = g.tapHit, k = h && (h.k === 'el' || h.k === 'elh' || h.k === 'ladh') ? 'el:' + h.id : h && (h.k === 'run' || h.k === 'runh') ? 'run:' + h.id : null;
+  if (!k || !cmdOf(k).o) return false; const L = cefPicks(), out = L.includes(k) ? L.filter(q => q !== k) : L.concat(k); cmdSel(out);
+  say(out.length ? many(out.length, 'item', 'items') + ' picked (Shift + a click adds or takes away one)' : 'Nothing picked'); drawChrome(); return true;
+}
+/** At a press on the isometric (in Select): Space + the mouse moves the view; a box begins (the mouse from a place where nothing picked is, the Box button, a finger held still). */
+function isoBoxStart(g, e) {
+  if (g.k !== 'tap') return; const mouse = e.pointerType === 'mouse';
+  if (spaceNow && mouse) { spaceNow.used = true; g.hit = g.tapHit = null; g.pan = true; SVG.iso.style.cursor = 'grabbing'; return; }
+  if (!window.GeBox || focus) return; const cs = cmdWants() ? CMD.state() : null, cmd = !!(cs && cs.kind === 'select'); if (cs && !cmd) return;
+  if (boxOn ? !g.hit : mouse && !g.hit) { g.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: !!(e.shiftKey || e.ctrlKey || e.metaKey), cmd, hit: null, on: false, dead: false }; return; }
+  if (!mouse && !g.hit) { const x0 = e.clientX, y0 = e.clientY; g.lp = setTimeout(() => { g.lp = 0; if (g.moved || g.done || g.box) return; g.box = { x0, y0, x1: x0, y1: y0, add: false, cmd, hit: null, on: false, dead: false, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { } }, BOX_LP); }
+}
+/** The items a box on the isometric takes (p0, p1: its corners in the isometric's units): their outlines as drawn there; a window takes an item when all of it is inside. */
+function isoInBox(p0, p1, md) {
+  if (!window.GeBox) return []; const sh = [], key = [];
+  for (const h of isoHits) { if (h.k === 'el' && h.poly) { const e = elById(h.id); if (!e || hidEl(S, e) || rackHost(S, e) || (focus && !h.item)) continue; sh.push({ id: sh.length, pts: h.poly, closed: true }); key.push('el:' + h.id); }
+    else if (h.k === 'run' && h.line && h.line.length > 1 && runById(h.id) && !focus) { sh.push({ id: sh.length, pts: h.line, closed: false }); key.push('run:' + h.id); } }
+  const got = new Set(window.GeBox.pick(sh, p0, p1, md === 'c' ? 'c' : 'w')), out = [];
+  for (const k of new Set(key)) { const I = key.map((q, i) => (q === k ? i : -1)).filter(i => i >= 0); if (md === 'c' ? I.some(i => got.has(i)) : I.every(i => got.has(i))) out.push(k); }
+  return out;
+}
+function isoBoxEnd(B) {
+  const md = window.GeBox.modeOf(B.x0, B.x1), a = toSvg('iso', B.x0, B.y0), b = toSvg('iso', B.x1, B.y1), ids = isoInBox([a[0], -a[1]], [b[0], -b[1]], md);
+  if (B.cmd && CMD && CMD.boxSel && CMD.boxSel(ids, !!B.add)) { drawIsoOverlay(); return; }
+  const L = window.GeBox.merge(cefPicks(), ids, !!B.add); cmdSel(L);
+  say(L.length ? many(L.length, 'item', 'items') + ' picked: Delete deletes them; MOVE, COPY, ROTATE on the command line; Shift + a box adds or takes away' : md === 'c' ? 'Nothing in the box nor touched by it' : 'Nothing wholly inside the box: drag from right to left to take what it touches too'); drawChrome();
+}
+/** Delete on a name: asked first, then it is left off the drawings and the sheets (as its eye; Hidden or Undo brings it back). */
+function labDel(key) {
+  if (VIEW || !key) return; const q = labInfo(key);
+  askBox('Delete this name?', (q.name ? q.name + ': ' : '') + 'it is left off the drawings and the sheets. The orange eye (Hidden) or Undo brings it back.', [{ label: 'Delete', go: () => { push(); const r = S.lab[key] || (S.lab[key] = {}); r.off = 1; sel = null; needFit.sheets = true; say(hidSay('Name deleted.')); refresh(true); } }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
+}
+/* ---------- (beta 7.41, stage 34, item 113, CEF text highlight) ----------
+   The Drawing's highlight (beta 7.30) on the CEF's names and the texts of its sheets: Off, yellow first, the light colours, white, any colour (the browser's
+   picker), the same look as the Drawing's palette and the splicing pages' colours. On a picked name (or the names of what is picked), in the bar over the
+   drawing and in its form; on the Sheets, on a picked text too. One Undo step; kept in the plan (S.lab[key].hl, S.site.stx[id].hl); the PDF and the DXF print it. */
+var HLS = [['#FFFF00', 'Yellow'], ['#FFF3A0', 'Light yellow'], ['#C8F7C5', 'Light green'], ['#CDE8FF', 'Light blue'], ['#FFD1E8', 'Pink'], ['#FFD8A8', 'Light orange'], ['#FFFFFF', 'White']];
+var hlOpen = false;
+function hlPal(cur) {
+  return '<span class="hlpal" role="group" aria-label="Highlight"><button type="button" class="hloff" data-a="hl" data-v="0" title="Off" aria-label="Highlight: off" aria-pressed="' + !cur + '"></button>'
+    + HLS.map(([h, nm]) => '<button type="button" data-a="hl" data-v="' + h + '" style="background:' + h + '" title="' + nm + '" aria-label="Highlight: ' + nm.toLowerCase() + '" aria-pressed="' + (cur === h) + '"></button>').join('')
+    + '<label class="hlpick" title="Another colour"><input type="color" data-k="hlpick" value="' + esc((cur || '#FFFF00').toLowerCase()) + '" aria-label="Highlight: another colour"></label></span>';
+}
+/** The names the highlight goes on: a picked name; the names of the items picked (their own key); a picked text of a sheet ('stx'). */
+function hlKeys() { if (!sel || VIEW) return null; if (sel.k === 'lab') return [sel.key]; if (sel.k === 'stx') return S.room ? null : ['stx']; const L = cefPicks(); return L.length ? L.map(k => cmdOf(k).id) : null; }
+const hlNow = () => { const K = hlKeys(); return !K ? null : K[0] === 'stx' ? ((stxRec(sel.id) || {}).hl || null) : labHl(S, K[0]); };
+function hlSet(v) {
+  const K = hlKeys(); if (!K) return; const c = v && v !== '0' && HL_HEX.test(v) ? v.toUpperCase() : null;
+  if (K[0] === 'stx') { push('hl:' + sel.id); const e = stxRec(sel.id, true); if (c) e.hl = c; else delete e.hl; stxTidy(sel.id); }
+  else { push('hl:' + K.join(',')); for (const k of K) { const r = S.lab[k] || (S.lab[k] = {}); if (c) r.hl = c; else { delete r.hl; if (!Object.keys(r).length) delete S.lab[k]; } } }
+  needFit.sheets = false; say(c ? 'Highlighted: a fill behind the text, over the drawing. The text keeps its colour.' : 'Highlight off.'); refresh(true);
+}
+function hlBtn() { const c = hlNow(); return '<button type="button" class="oeye hlb" data-a="hl-open" aria-expanded="' + hlOpen + '" title="Highlight: a fill behind the text">' + '<i class="hlsw' + (c ? '' : ' off') + '"' + (c ? ' style="background:' + c + '"' : '') + '></i><span>Highlight</span></button>' + (hlOpen ? hlPal(c) : ''); }
+/* ---------- (beta 7.41, stage 34, item 114, CEF sheets) ----------
+   The Sheets already zoom (the wheel, two fingers, + and −, Fit) and move (a drag, the right button). Now a tap on a name of the isometric or the top view, or
+   on any other text of a sheet, picks it (outlined); dragged, it moves; its form (and the bar over the sheet) retypes it, sizes it, highlights it, hides it.
+   How a sheet's change is kept: see sheetTexts (50_export.js). The sheets are laid out again when it is let go. */
+var SHN = null, spDragD = null, SPGAP = 14;      /* SHN: the sheets as drawn last; SPGAP: the room between two sheets on the screen (mm) */
+function spAt(m) { if (!SHN) return null; const i = Math.floor((SH.H - m[1]) / (SH.H + SPGAP)); if (i < 0 || i >= SHN.length) return null; const q = [m[0], m[1] + i * (SH.H + SPGAP)]; return q[0] < 0 || q[0] > SH.W || q[1] < 0 || q[1] > SH.H ? null : { i, q }; }
+function spHit(m) {
+  const A = spAt(m); if (!A) return null; const sh = SHN[A.i], ar = P => { const b = polyBox(P); return (b[2] - b[0]) * (b[3] - b[1]); }, pad = Math.max(0.3, 5 * unit('sheets')); let best = null, ba = 1e18;
+  for (const b of sh.labs || []) if (inPoly(A.q, b.poly)) { const a = ar(b.poly); if (a < ba) { ba = a; best = { k: 'lab', key: b.key, i: A.i, b }; } }
+  if (best) return best;
+  for (const p of sh.prims) if (p.k === 'tx' && p.tid) { const P = txPoly(p, pad); if (inPoly(A.q, P)) { const a = ar(P); if (a < ba) { ba = a; best = { k: 'stx', id: p.tid, i: A.i }; } } }
+  return best;
+}
+const spSame = h => !!(h && sel && (h.k === 'lab' ? sel.k === 'lab' && sel.key === h.key : sel.k === 'stx' && sel.id === h.id));
+function spStart(g, m) { if (S.room || mode !== 'select' || spaceNow) return; const h = safeHit(() => spHit(m)); g.spHit = h; if (h && spSame(h)) g.shd = { h, d: [0, 0] }; }      /* only what is picked is dragged: a drag elsewhere moves the view */
+function spPick(h) {
+  CMDSEL = []; hlOpen = false; sel = h ? (h.k === 'lab' ? { k: 'lab', key: h.key, sp: h.i } : { k: 'stx', id: h.id, sp: h.i }) : null;
+  if (h) say(h.k === 'lab' ? 'Name of the ' + (h.b.v === 'p' ? 'top view' : 'isometric') + ' picked: drag it to move it (on the plan too); its text, size and highlight are in its form' : 'Text of the sheet picked: drag it to move it; its text, size and highlight are in its form');
+  syncTab(); drawChrome(); drawPanel(); spOverlay(); if (h) panel.scrollTop = 0;
+}
+function spOverlay() {
+  const g = SVG.sheets.querySelector('#ovS'); if (!g) return; let o = ''; const D = spDragD || [0, 0];
+  if (SHN && sel && view === 'sheets' && (sel.k === 'lab' || sel.k === 'stx')) SHN.forEach((sh, i) => { if (sel.sp != null && sel.sp !== i) return;
+    const P = sel.k === 'lab' ? ((sh.labs || []).find(b => b.key === sel.key) || {}).poly : (q => q && txPoly(q, 0.4))(sh.prims.find(p => p.tid === sel.id));
+    if (P) o += '<polygon class="ov-sel" points="' + P.map(p => r3(p[0] + D[0]) + ',' + r3(-(p[1] + D[1]) + i * (SH.H + SPGAP))).join(' ') + '"/>'; });
+  g.innerHTML = o;
+}
+function spDrop(D) {
+  const h = D.h, d = D.d; spDragD = null; if (Math.hypot(d[0], d[1]) < 0.05 || S.room) { spOverlay(); return; }
+  if (h.k === 'lab') { const b = h.b; push(); const r = S.lab[h.key] || (S.lab[h.key] = {}); r[b.v] = [r2(b.off[0] + d[0] / b.s), r2(b.off[1] + d[1] / b.s)]; dragNote = ''; say('Name moved: on the plan too (the ' + (b.v === 'p' ? 'top view' : 'isometric') + '), measured from its item. Put it back in its form undoes it.'); }
+  else { push(); const e = stxRec(h.id, true), d0 = Array.isArray(e.d) ? e.d : [0, 0]; e.d = [r2(+d0[0] + d[0]), r2(+d0[1] + d[1])]; say('Text moved on the sheet. Put it back in its form undoes it.'); }
+  refresh(true);
+}
+/** The record of a text of a sheet (S.site.stx[id]); make: made when there is none. */
+function stxRec(id, make) { const si = ROOT.site; if (!si.stx || typeof si.stx !== 'object' || Array.isArray(si.stx)) { if (!make) return null; si.stx = {}; } const e = si.stx[id]; if (e && typeof e === 'object') return e; return make ? (si.stx[id] = {}) : null; }
+function stxTidy(id) { const si = ROOT.site, e = si.stx && si.stx[id]; if (e && !Object.keys(e).length) delete si.stx[id]; if (si.stx && !Object.keys(si.stx).length) delete si.stx; }
+function stxKStep(d) {
+  if (!sel || sel.k !== 'stx' || VIEW) return; const e0 = stxRec(sel.id) || {}, k0 = +e0.k > 0 ? +e0.k : 1; let k = 1;
+  if (+d) { const L = LABK.filter(q => (+d > 0 ? q > k0 + 1e-9 : q < k0 - 1e-9)); k = L.length ? (+d > 0 ? L[0] : L[L.length - 1]) : k0; }
+  push('stxk:' + sel.id); const e = stxRec(sel.id, true); if (k === 1) delete e.k; else e.k = k; stxTidy(sel.id); say(k === 1 ? 'This text at its own size.' : 'This text: ' + Math.round(k * 100) + '% of its size.'); refresh(true);
+}
+function stxKGroup() { const e = (sel && stxRec(sel.id)) || {}, k = +e.k > 0 ? +e.k : 1;
+  return '<span class="og big" role="group" aria-label="Size of this text"><button type="button" data-a="stxk" data-d="-1" aria-label="Make this text smaller" title="Make this text smaller"' + (k <= LABK[0] ? ' disabled' : '') + '>A&minus;</button><button type="button" data-a="stxk" data-d="0" aria-label="This text at its own size" title="Its own size"' + (k === 1 ? ' aria-pressed="true"' : '') + '>' + Math.round(k * 100) + '%</button><button type="button" data-a="stxk" data-d="1" aria-label="Make this text larger" title="Make this text larger"' + (k >= LABK[LABK.length - 1] ? ' disabled' : '') + '>A+</button></span>'; }
+function stxDel() {
+  if (VIEW || !sel || sel.k !== 'stx') return; const id = sel.id;
+  askBox('Delete this text?', 'It is left off this sheet (the PDF and the DXF too). Undo brings it back, or pick another text and Put it back is per text.', [{ label: 'Delete', go: () => { push(); stxRec(id, true).off = 1; sel = null; say('Text deleted from the sheet (Undo brings it back)'); refresh(true); } }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
+}
+function stxBox() {
+  const id = sel.id, e = stxRec(id) || {}, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j);
+  let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b><button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
+  h += '<div class="one">' + F('Text on the sheet (empty = as the app writes it)', 'stx.t', e.t || '', TXT + ' placeholder="' + esc(orig) + '"') + '</div>';
+  h += '<div class="lsz"><span>Size of this text</span>' + stxKGroup() + '</div><div class="lsz"><span>Highlight</span>' + hlPal(e.hl || null) + '</div>';
+  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so. The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && boxNow) { e.preventDefault(); e.stopPropagation(); boxNow.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } }, true);      /* Esc: the box being drawn put away (before the command line hears it) */
+/** What is picked, ready to be dragged together: the elements (their Dummy NAPs and what stands on them, and the cable's points on them, each once) and the lines. */
+function grpGrab(L, hit) {
+  const mv = [], seen = new Set(), els = [], runs = [], add = o => { if (!o || seen.has(o)) return; seen.add(o); mv.push({ o, x: o.x, y: o.y }); };
+  for (const k of L) { const c = cmdOf(k); if (!c.o) continue; if (c.t === 'run') runs.push({ l: c.o, pts: c.o.pts.map(q => [q[0], q[1]]) }); else if (!rackHost(S, c.o)) els.push(c.o); }
+  for (const e of els) { add(e); riders(e).forEach(add); if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) add(p); }
+  const h = hit.k === 'el' ? elById(hit.id) : runById(hit.id), ref = !h ? [0, 0] : hit.k === 'el' ? [h.x, h.y] : h.pts[0] ? [h.pts[0][0], h.pts[0][1]] : [0, 0];
+  return { mv, runs, els, ref, n: els.length + runs.length };
+}
+/** What is picked, dragged by (dx, dy) metres: on the grid of 0.1 m by the item held. */
+function grpTo(G, dx, dy) {
+  const ax = snap(G.ref[0] + dx) - G.ref[0], ay = snap(G.ref[1] + dy) - G.ref[1];
+  for (const q of G.mv) { q.o.x = r2(q.x + ax); q.o.y = r2(q.y + ay); }
+  for (const q of G.runs) q.l.pts = q.pts.map(p => [r2(p[0] + ax), r2(p[1] + ay)]);
+  if (S.room) for (const e of G.els) if (e.t === 'ac' || e.t === 'port') toWall(e);
+  dragNote = many(G.n, 'item', 'items') + ' moved ' + f2(Math.hypot(ax, ay)) + ' m';
+}
+/** The objects picked with a command or a box (cmdShift moves each once). */
+const cmdSet = ids => new Set((ids || []).map(k => cmdOf(k).o).filter(Boolean));
+/** What depends on the items L ('el:<id>', 'run:<id>') and is not in L: go, the elements that go with them (a pole's Dummy NAPs, the items in a rack); on, what
+ *  stands on a pad or in a cabin (it stays); pts, the FOC route's points on them (they stay). */
+function cefDeps(L) {
+  const own = new Set(L.map(k => cmdOf(k)).filter(c => c.t === 'el' && c.o).map(c => c.o)), go = [], seen = new Set(); let on = 0, pts = 0;
+  for (const e of own) {
+    for (const q of S.els) if (q !== e && !own.has(q) && !seen.has(q) && ((NAP_ON.includes(e.t) && q.t === 'dnap' && napPole(S, q) === e) || rackHost(S, q) === e)) { seen.add(q); go.push(q); }
+    if (['pad', 'cabin', 'odc', 'cow', 'box', 'rack'].includes(e.t)) for (const q of riders(e)) if (!own.has(q) && !seen.has(q) && !rackHost(S, q)) on++;
+    if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) pts++;
+  }
+  return { go, on, pts };
+}
+/** The question before deleting what others depend on (D: cefDeps), or null: nothing does. */
+function cefDepAsk(L, D) {
+  if (!D.go.length && !D.on && !D.pts) return null; const c = L.length === 1 ? cmdOf(L[0]) : null, nm = c && c.t === 'el' ? elLabel(S, c.o) : many(L.length, 'item', 'items');
+  const P = []; if (D.go.length) { const nap = D.go.filter(q => q.t === 'dnap').length, rk = D.go.length - nap; if (nap) P.push(many(nap, 'Dummy NAP', 'Dummy NAPs') + ' on it go with it'); if (rk) P.push(many(rk, 'item', 'items') + ' in its rack go with it'); }
+  if (D.on) P.push(many(D.on, 'item stands', 'items stand') + ' on it or in it and stay'); if (D.pts) P.push('the FOC route has ' + many(D.pts, 'point', 'points') + ' on it, kept where ' + (D.pts === 1 ? 'it is' : 'they are'));
+  return { title: 'Delete ' + nm + '?', text: P.join('; ').replace(/^./, x => x.toUpperCase()) + '. Undo brings it all back.' };
+}
+/** The items L and the elements X deleted: one Undo step; how many. */
+function cefDel(L, X) {
+  const mk = hist.length; let n = 0; for (const k of L.concat(X.map(e => 'el:' + e.id))) { const c = cmdOf(k); if (!c.o) continue; sel = { k: c.t, id: c.id }; delSel(); n++; }
+  if (hist.length > mk + 1) hist.splice(mk + 1); lastPush = { k: '', t: 0 }; CMDSEL = []; sel = null; return n;
+}
+/** Delete: all that is picked (one Undo step), what other things depend on asked first; a point, a photo, a gate ...: as before. */
+function delPicks() {
+  if (VIEW) return; if (sel && sel.k === 'lab') { labDel(sel.key); return; } if (sel && sel.k === 'stx') { stxDel(); return; }      /* (beta 7.41, items 112, 114) a name, a text of a sheet: asked first */
+  const L = cefPicks(); if (!L.length) { delSel(); return; }
+  const D = cefDeps(L), go = () => { const n = cefDel(L, D.go); say(many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)'); refresh(true); }, Q = cefDepAsk(L, D);
+  if (!Q) { if (L.length === 1) { delSel(); CMDSEL = []; return; } go(); return; }
+  askBox(Q.title, Q.text, [{ label: 'Delete', go }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
+}
+/** Where copies go (ids at d metres from them): d, or the nearest free room where none lands on another element or line (the originals too): { d, moved, full }. */
+function cefFree(ids, d) {
+  if (!window.GeBox) return { d, moved: false, full: false }; const shp = k => { const c = cmdOf(k); return !c.o ? null : c.t === 'run' ? { pts: c.o.pts.map(q => [q[0], q[1]]), closed: false } : { pts: elPoly(c.o), closed: true }; };
+  const copies = ids.map(shp).filter(Boolean), others = S.els.filter(e => !hidEl(S, e) && !rackHost(S, e)).map(e => 'el:' + e.id).concat(S.runs.filter(r => !r.hid && r.pts.length).map(r => 'run:' + r.id)).map(shp).filter(Boolean);
+  return window.GeBox.free(copies, others, d, { step: S.room ? 0.3 : 0.5, rings: 40, grid: 0.1 });
+}
+/** The form's Copy on what is picked: a mouse (or a pen): the command line's COPY (base point, then the copies follow the pointer until a click; Esc cancels);
+ *  a finger: copied at once into the free room beside it, the copies picked, ready to drag. */
+function cefCopyGo() {
+  const L = cefPicks(); if (!L.length || VIEW) return false;
+  if (ptrLast !== 'touch' && CMD && CMD.run('COPY')) return true;
+  const P = L.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (!P.length) return false; const w = Math.max(...P.map(p => p[0])) - Math.min(...P.map(p => p[0]));
+  const r = CMD_OPS && CMD_OPS.copy ? CMD_OPS.copy(L, [snap(w + 0.5), 0], true) : null; if (r && r.say) { say(r.say); drawChrome(); } cefSee(cefPicks()); return true;
+}
+/** The view moved (not zoomed) so that the items ks are in it, when they are not. */
+function cefSee(ks) {
+  const v = VB.top, P = ks.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (!v || !P.length) return;
+  const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = -Math.max(...P.map(p => p[1])), y1 = -Math.min(...P.map(p => p[1])), m = 0.1 * Math.min(v.w, v.h);
+  if (x0 >= v.x + m && x1 <= v.x + v.w - m && y0 >= v.y + m && y1 <= v.y + v.h - m) return;
+  v.x = (x0 + x1) / 2 - v.w / 2; v.y = (y0 + y1) / 2 - v.h / 2; applyVB('top'); drawOverlay(); relabel();
+}
+/** The arrow keys: all that is picked moved (one Undo step for the presses close together), else the picked item as before. */
+function nudgePicks(dx, dy) {
+  const L = cefPicks(); if (L.length < 2) return nudge(dx, dy); if (VIEW) return false;
+  push('nudge'); const G = cmdSet(L); let n = 0; for (const k of L) if (cmdShift(k, dx, dy, G)) n++; dragNote = many(n, 'item', 'items') + ' moved'; refresh(false, true); return true;
+}
 /** An element moved by (dx, dy) as the arrow keys move it (its Dummy NAPs and the cable's points on it with it); a run's points. No Undo step of its own. */
-function cmdShift(k, dx, dy) {
-  const c = cmdOf(k), mv = o => { o.x = r2(num(o.x, 0) + dx); o.y = r2(num(o.y, 0) + dy); }; if (!c.o) return false;
+function cmdShift(k, dx, dy, G) {      /* (stage 32, item 91) G: a Set of what is picked with it (moved on its own) and what has moved: each moved once */
+  const c = cmdOf(k), mv = o => { if (G) { if (o !== c.o && G.has(o)) return; G.add(o); } o.x = r2(num(o.x, 0) + dx); o.y = r2(num(o.y, 0) + dy); }; if (!c.o) return false;
   if (c.t === 'run') { c.o.pts = c.o.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]); return true; }
   const e = c.o; if (rackHost(S, e)) return false; const on = []; if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) on.push(p);
   mv(e); riders(e).forEach(mv); on.forEach(mv); if (S.room && (e.t === 'ac' || e.t === 'port')) toWall(e); return true;
@@ -2227,7 +2632,7 @@ function cmdAttach() {
   const many = (n, a, b) => n + ' ' + (n === 1 ? a : b), stage = document.getElementById('views');
   CMD = window.GeCmd.attach({
     name: 'cef', bar: stage, ov: document.getElementById('vTop'), phone: () => document.body.classList.contains('phone'),
-    on: () => !!(READY && ROOT && S && !MP && !focus && shown('top')),
+    on: () => !!(READY && ROOT && S && !MP && !focus && (shown('top') || shown('iso'))),      /* (beta 7.41, item 112) on the isometric too: a command that takes points shows the top view (beside it on a computer) */
     keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, #askb, .gecmd-sheet, #mp')) return false;
       if (document.getElementById('askb')) return false;      /* (a question of the editor open: its keys) */
       if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'));
@@ -2236,36 +2641,40 @@ function cmdAttach() {
     sel: () => (CMDSEL.length && sel && CMDSEL.includes(sel.k + ':' + sel.id) ? CMDSEL.slice() : sel && (sel.k === 'el' || sel.k === 'run') && cmdOf(sel.k + ':' + sel.id).o ? [sel.k + ':' + sel.id] : []),
     selSet: cmdSel, has: k => !!cmdOf(k).o, pick: m => cmdHit(m), all: () => S.els.filter(e => !hidEl(S, e)).map(e => 'el:' + e.id).concat(S.runs.filter(r => !r.hid).map(r => 'run:' + r.id)),
     outline: k => { const c = cmdOf(k); if (!c.o) return null; return c.t === 'run' ? { pts: c.o.pts.map(q => [q[0], q[1]]), closed: false } : { pts: elPoly(c.o), closed: true }; },
+    inBox: (p0, p1, md) => cefInBox(p0, p1, md),      /* (stage 32, item 91) "Select objects:" takes a window or a crossing (W, C, or a drag) */
     edit: () => { if (VIEW) { say('View only: ' + VIEW); drawChrome(); return false; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } needTop(); return true; },
     mark: () => { lastPush = { k: '', t: 0 }; return hist.length; }, merge: mk => { if (hist.length > mk + 1) hist.splice(mk + 1); lastPush = { k: '', t: 0 }; },
     say: t => { say(t); drawChrome(); },
     words: { COPY: 'Copy: an element or a run to another place', MOVE: 'Move', ROTATE: 'Rotate (turn)', ERASE: 'Erase (delete)', HIDE: 'Hide (the eye)', SHOW: 'Show what is hidden', ID: 'ID point: metres from the site\'s corner' },
-    ops: {
-      copy: (ids, d) => { push(); let n = 0, rk = 0; const made = [];
+    ops: (CMD_OPS = {
+      copy: (ids, d, pick) => { const FR = cefFree(ids.filter(k => { const c = cmdOf(k); return c.o && !(c.t === 'el' && rackHost(S, c.o)); }), d); d = FR.d; push(); let n = 0, rk = 0; const made = [];      /* (stage 32) never on top of other details: the nearest free room */
         for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
           if (c.t === 'run') { const l = JSON.parse(JSON.stringify(c.o)); l.id = uid(); l.pts = l.pts.map(q => [r2(q[0] + d[0]), r2(q[1] + d[1])]); S.runs.push(l); made.push('run:' + l.id); n++; continue; }
           const e = c.o; if (rackHost(S, e)) { rk++; continue; } const x = Object.assign(JSON.parse(JSON.stringify(e)), { id: uid(), x: r2(e.x + d[0]), y: r2(e.y + d[1]) }); delete x.u; S.els.push(x); settle(x); made.push('el:' + x.id); n++; }
         if (!n) { hist.pop(); return { say: rk ? 'An item in a rack is copied in its rack: Duplicate in its form' : 'Nothing to copy' }; }
-        needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'copy', 'copies') + ' made' + (rk ? '; ' + many(rk, 'item', 'items') + ' in a rack not copied' : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' }; },
-      move: (ids, d) => { push(); let n = 0; for (const k of ids) if (cmdShift(k, d[0], d[1])) n++; if (!n) { hist.pop(); return { say: 'Nothing selected can be moved (an item in a rack moves with its rack)' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' moved ' + f2(Math.hypot(d[0], d[1])) + ' m' }; },
-      rotate: (ids, a, base) => { push(); let n = 0;
+        needFit.iso = needFit.sheets = true; if (pick) cmdSel(made); /* (a finger's Copy: the copies picked; the command's COPY keeps what it copies picked, as CAD) */ return { say: many(n, 'copy', 'copies') + ' made' + (FR.moved ? ', put in the free room nearby (not on other details)' : '') + (rk ? '; ' + many(rk, 'item', 'items') + ' in a rack not copied' : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' }; },
+      move: (ids, d) => { push(); let n = 0; const G = cmdSet(ids); for (const k of ids) if (cmdShift(k, d[0], d[1], G)) n++; if (!n) { hist.pop(); return { say: 'Nothing selected can be moved (an item in a rack moves with its rack)' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' moved ' + f2(Math.hypot(d[0], d[1])) + ' m' }; },
+      rotate: (ids, a, base) => { push(); let n = 0; const G = cmdSet(ids);
+        if (!base && ids.length > 1) { const P = ids.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (P.length) base = cmdMid(P); }      /* (stage 32) a group is one unit: about its own middle */
         for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
           if (c.t === 'run') { const o = base || cmdMid(c.o.pts); c.o.pts = c.o.pts.map(q => cmdRot(q, o, a).map(r2)); n++; continue; }
           const e = c.o; if (rackHost(S, e)) continue; e.rot = r2((((num(e.rot, 0) + a) % 360) + 360) % 360);
-          if (base) { const q = cmdRot([e.x, e.y], base, a); cmdShift(k, q[0] - e.x, q[1] - e.y); } n++; }
+          if (base) { const q = cmdRot([e.x, e.y], base, a); cmdShift(k, q[0] - e.x, q[1] - e.y, G); } n++; }
         if (!n) { hist.pop(); return { say: 'Nothing selected can be turned' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' turned ' + f2(a) + '°' }; },
-      erase: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o) continue; sel = { k: c.t, id: c.id }; delSel(); n++; } CMDSEL = []; return { say: n ? many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)' : 'Nothing to delete' }; },
+      erase: ids => new Promise(res => { const L = ids.filter(k => !!cmdOf(k).o), D = cefDeps(L), go = () => { const n = cefDel(L, D.go); refresh(true); res({ say: n ? many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)' : 'Nothing to delete' }); }, Q = cefDepAsk(L, D);      /* (stage 32) what others depend on: asked first */
+        if (!Q) { go(); return; } askBox(Q.title, Q.text, [{ label: 'Delete', go }, { label: 'Cancel', go: () => res({ say: 'Not deleted' }) }]); }),
       hide: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || (c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } CMDSEL = []; return n ? null : { say: 'Nothing to hide' }; },
       show: ids => { if (!ids) { if (!S.els.some(e => e.hid) && !S.runs.some(r => r.hid)) return { say: 'Nothing is hidden' }; action('hid-all'); return null; }
         let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || !(c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } return n ? null : { say: 'None of these is hidden' }; },
       undo: () => { if (!hist.length) return { say: 'Nothing to undo' }; undo(); return null; }, redo: () => { if (!fut.length) return { say: 'Nothing to redo' }; redo(); return null; },
-      zoom: (k, a, b) => { if (k === 'e') { needFit.top = true; drawViews(); return null; } if (k === 'in' || k === 'out') { zoomAt('top', k === 'in' ? 1 / 1.3 : 1.3); return null; } if (k === 'f') { zoomAt('top', 1 / (+a > 0 ? +a : 1)); return null; }
+      zoom: (k, a, b) => { const vn = shown('top') ? 'top' : 'iso';      /* (beta 7.41) the isometric alone: it zooms; a window or items: on the top view */
+        if (k === 'e') { needFit[vn] = true; drawViews(); return null; } if (k === 'in' || k === 'out') { zoomAt(vn, k === 'in' ? 1 / 1.3 : 1.3); return null; } if (k === 'f') { zoomAt(vn, 1 / (+a > 0 ? +a : 1)); return null; } needTop();
         const P = k === 'w' ? [a, b] : a.map(x => (CMD && cmdOf(x).o ? (cmdOf(x).t === 'run' ? cmdOf(x).o.pts : elPoly(cmdOf(x).o)) : [])).flat(); if (!P.length) return { say: 'Nothing to zoom to' };
         const xs = P.map(p => p[0]), ys = P.map(p => p[1]); VB.top = fitBox([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], Math.max(0.3, 0.08 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)))); applyVB('top'); drawOverlay(); relabel(); return null; },
-      pan: d => { const v = VB.top; if (!v) return null; v.x -= d[0]; v.y += d[1]; applyVB('top'); drawOverlay(); relabel(); return null; },
+      pan: d => { const vn = shown('top') ? 'top' : 'iso', v = VB[vn]; if (!v) return null; v.x -= d[0]; v.y += d[1]; applyVB(vn); if (vn === 'top') drawOverlay(); else drawIsoOverlay(); relabel(); return null; },
       idSay: p => f2(p[0]) + ' m from the left, ' + f2(p[1]) + ' m from the bottom of the ' + (S.room ? RW() : 'site'),
       exportPlan: () => { action('open-tab', { dataset: { tab: 'export' } }); return null; },
-    },
+    }),
     more: [['ROUTE', ['FOC', 'FIBER'], 'Route: draw the FOC cable', () => action('route-pen')], ['LADDER', ['LAD'], 'Cable ladder: draw one', () => action('run-draw', { dataset: { kind: 'ladder' } })],
       ['CONDUIT', ['CON'], 'Conduit pipe: draw one', () => action('run-draw', { dataset: { kind: 'conduit' } })], ['ENCASE', ['ENC'], 'Concrete-encased conduit: draw one', () => action('run-draw', { dataset: { kind: 'encase' } })],
       ['TRENCH', ['TR'], 'Open trench: draw one', () => action('run-draw', { dataset: { kind: 'trench' } })]].map(([name, alias, words, go]) => ({ name, alias, words, group: 'Edit', need: 'edit', fold: false, run: () => { if (S.room && name !== 'LADDER') { say('Outside, on the site: ' + words.split(':')[0]); drawChrome(); return; } go(); } })),
@@ -2274,6 +2683,6 @@ function cmdAttach() {
 }
 cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
   test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

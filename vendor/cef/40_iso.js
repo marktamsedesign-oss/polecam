@@ -745,6 +745,7 @@ function clipIn(prims, B) {
 }
 /* o.labels: false leaves the names out. o.short: a small screen, where a note that finds no room close to its item is left out.
    o.box: [width, height] the drawing and its labels may take. o.rect: the part of the drawing that is in view.
+   o.cut: (beta 7.40, CEF view size past Fill) the part of the drawing on its sheet: every name inside it, the site label always; a name whose item is wholly outside it is left out.
    Labels are dynamic: each belongs to its item and finds its place again whenever the item moves.
      box-shaped items   the name is written on the body, like a sticker, on a face that can be seen
      lines and poles    the name runs along the item, right beside it
@@ -801,7 +802,7 @@ function buildIso0(S, o) {
     A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, 'PROPOSED CLOSURE'), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
-  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key);      /* (fix 47) the size of one name */
+  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) */
   const FB = [], fibP = [], fibH = [], legs2 = [], far = [], quads = []; let skipped = 0, strict = 0;
   if (!one) for (const q of X.pin || []) FB.push({ k: 'pl', pts: [P3(q[0]), P3(q[1])], lay: q[2], close: false, g: q[3] });      /* (14 Nov 17:00) the pipe in the pad */
   let CTX = [], fb = null;
@@ -946,11 +947,12 @@ function buildIso0(S, o) {
   }
   if (o.north !== false && !one && !S.room) {
     const b = num(si.bearing, 0) * D2R, p0 = sc.P([L / 2, W / 2, 0]), p1 = sc.P([L / 2 - Math.sin(b), W / 2 + Math.cos(b), 0]), cn = proj([X1, Y0, 0]), lf = proj([X0, Y0, 0]), base = [lf[0] + 3 * th, cn[1] + 3 * th], dv = [p1[0] - p0[0], p1[1] - p0[1]], dl = Math.hypot(dv[0], dv[1]) || 1;   /* in the empty corner below the left edge */
+    if (o.cut) { const q = nSpot(R0.concat(FB), base, o.cut, 5 * th, [0, 0], 3.25 * th); base[0] = q[0]; base[1] = q[1]; }      /* (beta 7.40, past Fill) on the sheet, clear of the drawing */
     northArrow(GT, [base[0] - dv[0] / dl * 1.6 * th, base[1] - dv[1] / dl * 1.6 * th], dv, th); LB.block(obb(base, 6.5 * th, 6.5 * th, 0));
   }
   if (lab) {
     const h = th * 0.9, gap = 0.3 * th, ctr = one ? P3([one.x, one.y, baseZ(S, one) + num(one.h, 1) / 2]) : proj([(X0 + X1) / 2, (Y0 + Y1) / 2, 0]), call = [], len2 = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]), at = (q, f) => [q.a[0] + (q.b[0] - q.a[0]) * f, q.a[1] + (q.b[1] - q.a[1]) * f], angOf = (p, q) => readable(Math.atan2(q[1] - p[1], q[0] - p[0]) / D2R);
-    LB.fit(primBox(R0.concat(FB, GT.p)), o.box, o.rect); if (!o.tiny && !one && !S.room) LB.ink(R0.concat(FB, GT.p), h);
+    LB.fit(primBox(R0.concat(FB, GT.p)), o.box, o.cut || o.rect, !!o.cut); if (!o.tiny && !one && !S.room) LB.ink(R0.concat(FB, GT.p), h);
     /* everything a label must keep clear of */
     for (const q of O3) { if (q.post) LB.block(thick(P3(q.post[0]), P3(q.post[1]), q.w || 0.3)); else if (q.wall) { const n = sc.R([sc.cx + q.n[0], sc.cy + q.n[1], 0]); if (n[0] - sc.cx - (n[1] - sc.cy) > 0) LB.block(hull(q.wall.map(P3))); } else LB.block(hull(q.map(P3))); }
     for (const a of A3) {
@@ -1006,7 +1008,7 @@ function buildIso0(S, o) {
     for (const q of loops) if (q.b) { const kb = 'loopb' + q.lp.i + (q.lp.ck || ''); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
     /* When the size is automatic, a name that finds no room is tried again smaller, down to what is still easy to read (1.8 mm on the sheet). Only then does it get a leader. */
     const HS = txAuto(S) ? TXS.map(k => h * k) : [h], KMIN = txAuto(S) ? TXS[TXS.length - 1] : (o.screen ? 0.4 : 0.55), KFACE = Math.min(KMIN, 0.68);      /* beta 4.1: on its own face a name may be as small as 1.5 mm on the sheet */
-    const free2 = quad => { for (const b of LB.labs) if (polysHit(quad, b)) return false; for (const b of fibP) if (polysHit(quad, b)) return false; if (strict) for (const b of fibH) if (polysHit(quad, b)) return false; return true; };
+    const free2 = quad => { if (LB.strict && !LB.inR(quad)) return false; for (const b of LB.labs) if (polysHit(quad, b)) return false; for (const b of fibP) if (polysHit(quad, b)) return false; if (strict) for (const b of fibH) if (polysHit(quad, b)) return false; return true; };
     /* a sticker: the name in the plane of a face, a thin frame round it, and the lines of the model under it taken away */
     /* the letters are drawn the way isometric lettering is drawn by hand and in CAD: turned to the face, slanted with it, and not stretched.
        In DXF that is plain TEXT with a rotation and an oblique angle. tb: how much narrower that makes a line of text than its true projection. */
@@ -1014,9 +1016,10 @@ function buildIso0(S, o) {
     const half = (s, H, U, V) => { const Q = tb(U, V); return textW(s, H) * Q.b / (2 * Q.ul) + 0.35 * H; };
     const sticker = (jb, c, U, V, H, fixed) => {
       const Q = tb(U, V), hw = half(jb.s, H, U, V), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
-      GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
+      if (LB.strict && !LB.inR(q)) return false;      /* (beta 7.40, past Fill) */
+      LB.w0 = GT.p.length; GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
       if (fixed && !inPoly(jb.ap, q) && len2(jb.ap, c) > hw + 2 * H) { const e = edgeOut(c, jb.ap, q); LB.arrow(e, jb.ap, h, lay); LB.leads.push([jb.ap, e]); }
-      LB.keep(jb.key, q, c, jb.ap, fixed ? { moved: 1 } : null);
+      LB.keep(jb.key, q, c, jb.ap, fixed ? { moved: 1 } : null); return true;
     };
     const boxAuto = jb => {
       const hj = h * LB.k(jb.key);      /* (fix 47) */
@@ -1048,11 +1051,17 @@ function buildIso0(S, o) {
       return false;
     };
     for (let i = jobs.length - 1; i >= 0; i--) if ((labRec(S, jobs[i].key) || {}).off) jobs.splice(i, 1);      /* beta 4.1: a name the user hid (15 Nov: first, so that one that was dragged is left out too) */
+    if (LB.strict) for (let i = jobs.length - 1; i >= 0; i--) {      /* (beta 7.40, CEF view size past Fill) the name of an item wholly cut off is left out; one partly cut off goes by the part that shows */
+      const jb = jobs[i], r = o.cut; let q = null;
+      if (jb.kind === 'along') { jb.pcs = jb.pcs.map(sg => cutSeg(sg[0], sg[1], r)).filter(Boolean); if (jb.pcs.length) q = inRect(jb.ap, r) ? jb.ap : [(jb.pcs[0][0][0] + jb.pcs[0][1][0]) / 2, (jb.pcs[0][0][1] + jb.pcs[0][1][1]) / 2]; }
+      else q = cutAp(jb.ap, r, null, jb.a && jb.a.pts ? polyBox(jb.a.pts.map(P3)) : jb.bb || null) || (jb.alt || []).find(p => inRect(p, r)) || null;
+      if (q) { jb.ap = q; if (jb.alt) jb.alt = jb.alt.filter(p => inRect(p, r)); } else jobs.splice(i, 1);
+    }
     /* 1. labels the user moved */
     for (const jb of jobs) {
       const off = labOff(S, jb.key, VK); if (!off) continue; const c = [jb.ap[0] + off[0], jb.ap[1] + off[1]]; jb.done = 1;
-      if (jb.kind === 'box') { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1); continue; } }
-      LB.fixed(jb.key, jb.wrap ? wrap(jb.s, jb.wrap) : [jb.s], h, tl(jb.st), c, jb.kind === 'along' ? angOf(jb.pcs[0][0], jb.pcs[0][1]) : jb.kind === 'ground' ? -30 : 0, jb.ap);
+      if (jb.kind === 'box') { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); if (!sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1)) jb.done = 0; continue; } }
+      if (!LB.fixed(jb.key, jb.wrap ? wrap(jb.s, jb.wrap) : [jb.s], h, tl(jb.st), c, jb.kind === 'along' ? angOf(jb.pcs[0][0], jb.pcs[0][1]) : jb.kind === 'ground' ? -30 : 0, jb.ap)) jb.done = 0;      /* (past Fill: where it was put is cut off: it finds a place in view) */
     }
     /* the site name and ID: beside the top of the tower, bold, larger than the other names. Level with the top, on the right, then the left, then above, then lower down the sides. */
     const tw = one ? null : titleTower(S), ta = tw && A3.find(q => q.k === 'el' && q.id === tw.id && q.pts);
@@ -1060,7 +1069,8 @@ function buildIso0(S, o) {
       const lines = titleLines(S), T2 = lines.join(' '), Q = ta.pts.map(P3), b = polyBox(Q), zt = Math.max.apply(null, ta.pts.map(q => q[2])), tp = Q.filter((q, i) => ta.pts[i][2] > zt - 0.6), bt = polyBox(tp.length ? tp : Q), ap = [(bt[0] + bt[2]) / 2, bt[3]], ks = txAuto(S) ? TITLE_K : TITLE_K.slice(0, 1);
       const cands = (w, hh) => { const o = []; for (let j = 0; j < 5; j++) { const d = gap * 1.5 + j * hh * 0.7; o.push({ p: [bt[2] + d + w / 2, bt[3] - hh / 2], a: 0 }, { p: [bt[0] - d - w / 2, bt[3] - hh / 2], a: 0 }); } o.push({ p: [ap[0], bt[3] + gap + hh / 2], a: 0 }); for (let k = 1; k <= 8; k++) { const y = b[3] - hh / 2 - k * hh * 1.3; if (y < b[1]) break; const xr = Math.max.apply(null, Q.filter(q => Math.abs(q[1] - y) < hh * 2).map(q => q[0]).concat([bt[2]])), xl = Math.min.apply(null, Q.filter(q => Math.abs(q[1] - y) < hh * 2).map(q => q[0]).concat([bt[0]])); o.push({ p: [xr + gap * 1.5 + w / 2, y], a: 0 }, { p: [xl - gap * 1.5 - w / 2, y], a: 0 }); } return o; };
       const off = labOff(S, 'tid', VK);
-      if (off) LB.fixed('tid', lines, h * ks[0], 'tx', [ap[0] + off[0], ap[1] + off[1]], 0, ap, { bold: 1 });
+      if (off && LB.fixed('tid', lines, h * ks[0], 'tx', [ap[0] + off[0], ap[1] + off[1]], 0, ap, { bold: 1 })) { /* where the user put it */ }
+      else if (LB.strict) tidIn(LB, lines, ks.map(k => h * k), ap, cands);      /* (beta 7.40, CEF view size past Fill) always inside the part on the sheet, near the tower */
       else if (!ks.some(k => LB.place(lines, h * k, 'tx', cands, true, 'tid', ap))) call.push({ key: 'tid', p: ap, bb: bt, lines, bold: 1, s: T2, st: 'E', w: 22 });
     }
     jobs.sort((p, q) => p.o - q.o);
@@ -1099,7 +1109,7 @@ function buildIso0(S, o) {
     const call2 = [];
     /* a long name, as the hand-made plans write for a conduit, is not laid across the drawing: it goes to clear space in a few lines, with a leader and an arrowhead */
     if (!one) for (const c of call) { if (c.arrow || !o.tiny) { call2.push(c); continue; }      /* (beta 4.2: a name is not laid over the lines of another item; it gets a leader to clear space) */ if (!c.lines && String(c.s).length > LONGNAME) { c.w = 30; call2.push(c); continue; } const bb = c.bb || [c.p[0] - 0.12, c.p[1] - 0.12, c.p[0] + 0.12, c.p[1] + 0.12], ln = c.lines || [c.s]; let bx = null; for (const hh of HS) { bx = LB.placeLoose(ln, hh, tl(c.st), beside({ bb, ap: c.p }), !!c.bold, c.key, c.p, fibP); if (bx) break; } if (bx) quads.push(bx); else call2.push(c); }
-    const left = LB.callouts(one ? call : call2, h, { ctr, ang: ISO_ANG, max: o.tiny ? 4 : 0, hs: HS, lastX: !!(o.tiny || one), quick: !!o.quick }); skipped += left.length;
+    const left = LB.callouts(LB.strict ? cutCalls(one ? call : call2, o.cut) : one ? call : call2, h, { ctr, ang: ISO_ANG, max: o.tiny ? 4 : 0, hs: HS, lastX: !!(o.tiny || one), quick: !!o.quick }); skipped += left.length;
     for (const a of left) far.push(a);      /* (beta 4.2, 19:25: on a screen too) */
     skipped -= left.length;
   }
@@ -1116,7 +1126,7 @@ function buildIso0(S, o) {
     for (const v of sc.shown(sc.R(a), sc.R(b), 0, sc.thru)) { pc(t, v[0], 'fh'); pc(v[0], v[1], 'ug'); t = v[1]; } pc(t, 1, 'fh');
   }
   const C0 = clipOut(CTX, quads), G = new Gfx(); G.p = C0.concat(clipOut(R0.concat(INS), quads), sand, (o.ctx3 || []).map(l => ({ k: 'pl', pts: [P3(l.a), P3(l.b)], lay: 'gh' })), [].concat(...FB.map(q => q.lay === 'fh' && q.k === 'pl' ? clipOut([q], quads) : [q])), GT.p);
-  let lost = 0; if (far.length) lost = addCallouts(G, far, primBox(C0.length ? G.p.slice(C0.length) : G.p), th, LB);      /* (beta 4.2: the notes of an opened cabinet stay by the cabinet, not round the whole plan drawn behind it) */
+  let lost = 0; if (far.length) lost = LB && LB.strict ? far.length : addCallouts(G, far, primBox(C0.length ? G.p.slice(C0.length) : G.p), th, LB);      /* (beta 7.40, past Fill: notes at the edge would be cut off: left out) */      /* (beta 4.2: the notes of an opened cabinet stay by the cabinet, not round the whole plan drawn behind it) */
   const hits = [];
   for (const a of A3) {
     if (a.k === 'el' && a.id) hits.push({ k: 'el', id: a.id, poly: a.pts ? hull(a.pts.map(P3)) : obb(P3(a.p), 0.5, 0.45, 0), hp: a.edit ? P3(a.hp) : null, f: a.edit || null, lp: a.ladP ? P3(a.ladP) : null, item: a.item || 0 });

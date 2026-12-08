@@ -8,6 +8,7 @@
   /* ---------- the page drawn from the state ---------- */
   function render() {
     if (!ST.ctx) return;
+    (ST.seen = ST.seen || {})[ST.view] = 1; /* (stage 31, F9: a drawing once seen is kept where it is from the next change on; both once the first questions are answered, core.arranged) */
     $('projName').textContent = ST.name || (ST.model.title || {}).project || 'Project';
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';
@@ -19,27 +20,37 @@
     $('undoBtn').title = ST.undo.length ? 'Undo: ' + ST.undo[ST.undo.length - 1].what + ' (Ctrl+Z)' : 'Undo (Ctrl+Z)';
     $('redoBtn').title = ST.redo.length ? 'Redo: ' + ST.redo[ST.redo.length - 1].what + ' (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     $('stage').classList.toggle('edit', ST.mode === 'edit');
+    /* (stage 32, item 91) the Select box tool: in Edit (a finger's drag then boxes instead of panning) */
+    var bxb = $('boxBtn'); if (bxb) { bxb.hidden = ST.mode !== 'edit' || !!ST.viewOnly; if (bxb.hidden) ST.boxTool = false; bxb.setAttribute('aria-pressed', String(!!ST.boxTool)); }
+    $('stage').classList.toggle('boxing', !!ST.boxTool);
     var ph = C.phone(), pn = $('panel');
     pn.hidden = !ph && !ST.panelOn; $('panelBtn').setAttribute('aria-pressed', String(!!ST.panelOn));
-    if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); }
+    if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); } sizeApply();
     var O = C.out(); ST.sel = ST.sel.filter(function (k) { return O.boxes.has(k); });
     S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
     var dbl = C.phone() ? 'double-tap' : 'double-click';
-    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') +
-      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a part (or Enter) opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+    $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
+      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. On the single line, drag a selected cable\'s end onto another element to move that end there (the detailed drawing follows). The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
-    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? 'its next point; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
+    var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
-    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det';
+    var lb = $('lanesBtn'); lb.disabled = ST.view !== 'det'; var ab = $('arrBtn'); if (ab) ab.hidden = ST.view !== 'det' || !!ST.viewOnly; /* (item 99) */
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
-  function setView(v) { if (v !== 'sld' && v !== 'det') return; ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
-  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['homing ODF', 'tap where it goes'], byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
-  function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
+  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; if (window.UIstage) window.UIstage.carryOff(); render(); if (!ST.vb[v]) S().fit(); }
+  var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
+  function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') { ST.multi = false; ST.boxTool = false; if (window.UIstage) window.UIstage.carryOff(); } render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
-  function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
+  /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
+  function shCount() {
+    try { var a = C.out('sld').ms, b = C.out('det').ms, n = (a ? a.n : 1) + (b ? b.n : 1), m = (ST.view === 'det' ? b : a) || { n: 1 };
+      return ' · <span class="shcount" title="This drawing prints on ' + m.n + ' sheet' + (m.n > 1 ? 's' : '') + '; the PDF has ' + n + ' (the single line and the detailed drawing; the FTP apart)">PDF: ' + n + ' sheet' + (n > 1 ? 's' : '') + '</span>' +
+        /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
+        (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets · Fit</button>' : ''); } catch (e) { return ''; }
+  }
+  function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); sizeApply(); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
     ST.panelOn = !ST.panelOn; render(); S().fit();
@@ -47,8 +58,19 @@
 
   /* ---------- toast, overlay ---------- */
   var tT = null;
-  function toast(m, kind) { var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
-  function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
+  /* (stage 31, item 87, the owner: "too many flagged notif and guide that i think overrule it intended work") quiet: a refusal or an error
+     (kind 'bad') says why, not twice in a row; anything else is said once a visit (its numbers aside), except what answers a request with
+     nothing to see on the drawing (Undone, Exported, Saving, a path traced) */
+  var toastSeen = {}, toastLast = { m: '', t: 0 }, TOAST_ALWAYS = /^(Undone|Redone|Not undone|Not redone|Exported|Saving|Its path|Back where you were)/;
+  function toast(m, kind, o) {
+    m = String(m || ''); if (!m) return; var now = Date.now(), key = (m.split(/[:·]/)[0] || m).replace(/\d+/g, '#').trim(); /* (its kind: the words before a colon) */
+    if (o && o.tip) { var seen = {}; try { seen = JSON.parse(localStorage.getItem('splice.tips') || '{}') || {}; } catch (e) { seen = {}; } if (seen[o.tip]) return; seen[o.tip] = 1; try { localStorage.setItem('splice.tips', JSON.stringify(seen)); } catch (e) { /* (a private window: once a visit) */ } } /* (a tip: once, never again) */
+    if (kind === 'bad') { if (toastLast.m === m && now - toastLast.t < 6000) return; }
+    else if (!TOAST_ALWAYS.test(m) && !(o && o.always)) { if (toastSeen[key]) return; toastSeen[key] = 1; }
+    toastLast = { m: m, t: now };
+    var t = $('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, kind === 'bad' ? 4200 : 3200); }
+  var ovlAt = 0; /* (a finger's tap that opened it: its click, a moment later, lands on the backdrop and must not close it) */
+  function overlay(html) { var o = $('ovl'); o.innerHTML = html; o.hidden = false; ovlAt = Date.now(); var f = o.querySelector('.dlg'); if (f) f.scrollTop = 0; }
   function closeOverlay() { var o = $('ovl'); o.hidden = true; o.innerHTML = ''; }
 
   /* ---------- the A3 sheets as they print, and the export (the engine's own PDF and DXF writers; saved and shared by the app) ---------- */
@@ -117,7 +139,7 @@
   function openExport() {
     var all = C.sheetsAll(), un = (ST.ctx.unnamed || []).length, left = P().counts();
     var h = '<div class="dlg" role="dialog" aria-label="Export"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Export</h2>' + sheetCount(all) + '<p class="lead">' + all.length + ' A3 sheet' + (all.length > 1 ? 's' : '') + ' (single line, detailed' + (all.some(function (s) { return s.keymap; }) ? ', key map and grid' : '') + '), with every change by hand. ' + (ST.viewOnly ? 'View only: exported as it is.' : 'An export locks the fibers it shows (Undo unlocks them).') + '</p>' +
-      (left.bad.length + left.todo.length ? '<div class="msg warn">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
+      (left.bad.length + left.todo.length ? '<div class="msg info">Still to answer or fix: ' + (left.bad.length + left.todo.length) + '. What is not answered prints as TO BE CONFIRMED.</div>' : '<div class="msg ok">Everything is answered.</div>') + (un ? '<div class="msg info">' + un + ' cable ID' + (un > 1 ? 's print' : ' prints') + ' TBF.</div>' : '') +
       '<button type="button" class="item" data-ex="pdf"><span class="ic">PDF</span><span class="tx"><b>PDF</b><small>A3 landscape, one page per sheet</small></span><span class="go">⤓</span></button>' +
       '<button type="button" class="item" data-ex="dxf"><span class="ic">DXF</span><span class="tx"><b>DXF (R12)</b><small>The sheets side by side, 1 unit = 1 mm, the app\'s layers</small></span><span class="go">⤓</span></button>' +
       '<button type="button" class="item" data-ex="zip"><span class="ic">ZIP</span><span class="tx"><b>Both, in one ZIP</b><small>PDF and DXF</small></span><span class="go">⤓</span></button>' +
@@ -132,7 +154,7 @@
     if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is changed here.', 'bad'); return; }
     window.UIdd.ask('Start the splicing details of <b>' + esc(ST.name || 'this project') + '</b> again? Your answers, splices and changes on both drawings are cleared. The project\'s records and cables stay as they are. Undo brings it all back.', 'Start again', function () {
       C.change('started again', function () { var D = C.PIPE.cleanD(null); ST.P._dataKey = null; C.AK.applyData(ST.P, D); ST.A = C.AK.freshAnswers(ST.P); ST.D = D; ST.E = { sld: {}, det: {} }; ST.title = {}; ST.set = { stage: ST.set.stage, tube: 'lowest' }; },
-        { say: 'Started again · Undo brings your work back' });
+        { say: 'Started again · Undo brings your work back', keep: false });
       ST.sel = []; ST.path = null; P().openPanel('home');
     }, { bad: true, title: 'Start again?' });
   }
@@ -164,20 +186,23 @@
     if (pb && pb.id === 'addBtn' && (!pop || pop.btn !== pb)) { if (ST.viewOnly) { toast('View only: ' + C.viewWhy() + '. Nothing is added here.', 'bad'); return; } if (ST.mode !== 'edit') setMode('edit'); }
     if (pb) { openPop(pb); return; }
     var fb = e.target.closest && e.target.closest('[data-fold]'); if (fb) { foldAt(fb.getAttribute('data-fold')); return; }
-    var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-ov], .wf'); var o = $('ovl');
+    var el = e.target.closest('button, [data-fdu], [data-cx], [data-by], [data-tm], [data-ov], .wf'); var o = $('ovl');
     if (el && pop && el.closest('.poptx') && !el.closest('[data-keep]')) setTimeout(closePop, 0);
-    if (e.target === o) { closeOverlay(); return; }
+    if (e.target === o) { if (Date.now() - ovlAt > 450) closeOverlay(); return; }
     if (!el) return;
     var g = function (n) { return el.getAttribute(n); };
     if (g('data-ov') === 'close') { closeOverlay(); return; }
+    if (g('data-pho')) { window.UIph.act(g('data-pho'), g('data-v')); return; } /* (stage 28, item 68) photos */
+    if (g('data-tm')) { window.UIterm.act(g('data-tm'), g('data-v'), g('data-k')); return; } /* (stage 29, item 74) an ODF's terminations */
     if (g('data-chg')) { T().chgAct(g('data-chg'), g('data-v'), g('data-k')); return; }
     if (g('data-txt')) { T().txtAct(g('data-txt'), g('data-k')); return; }
     if (g('data-ttl')) { T().ttlSave(); return; }
     if (g('data-info')) { if (g('data-info') === 'edit') setMode('edit'); else S().openKey(ST.sel[0]); return; }
-    if (g('data-a') && el.closest('#tb')) { T().tbAct(g('data-a'), g('data-v')); return; }
+    if (g('data-a') && (el.closest('#tb') || el.closest('#viewChip'))) { T().tbAct(g('data-a'), g('data-v')); return; }
     if (g('data-sh') != null) { var i = +g('data-sh'); $('shView').innerHTML = SP.toSVG(ST.shAll[i]); document.querySelectorAll('[data-sh]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === el)); }); return; }
     if (g('data-ex')) { if (g('data-ex') === 'sheets') openSheets(0); else exportAs(g('data-ex')); return; }
     if (g('data-detone')) { var d1 = g('data-detone') === '1', inSh = !!el.closest('[aria-label="The A3 sheets"]'); if (d1 !== !!ST.set.detOne) C.change(d1 ? 'Detailed on one sheet' : 'Detailed readable', function () { ST.set = Object.assign({}, ST.set, { detOne: d1 }); }, { say: d1 ? 'The detailed drawing on one sheet, its words smaller' : 'The detailed drawing readable: its smallest words 1.8 mm on paper' }); if (inSh) openSheets(0); else openExport(); return; }
+    if (g('data-el')) { P().elAct(g('data-el'), g('data-v')); return; } /* (stage 33, item 101) an element's page */
     if (g('data-go')) { P().openPanel(g('data-go')); return; }
     if (g('data-p')) { var p = g('data-p'); if (p === 'next') P().goNext(); else if (p === 'done') { ST.showDone = !ST.showDone; P().renderPanel(); } else if (/^(fold|more):/.test(p) || p === 'miss' || p === 'strkm0') P().toggle(p); else P().openPanel(p); return; }
     if (g('data-cv')) { window.UIenc.cvAct(g('data-cv'), g('data-v')); return; }
@@ -191,8 +216,13 @@
     if (g('data-cx') && g('data-cx') !== 'dot') { X().act(g('data-cx'), g('data-v'), el); return; }
     if (g('data-xf')) { window.UIenc.act(g('data-xf'), g('data-v')); return; }
     if (g('data-pf')) { window.UIenc.ptSave(g('data-v')); return; }
+    if (g('data-cf')) { window.UIenc.cabSave(g('data-v')); return; }
+    if (g('data-ed')) { window.UIedit.act(g('data-ed'), g('data-v')); return; }
+    if (g('data-df')) { window.UIedit.act('save', g('data-v')); return; }
+    if (g('data-bf')) { window.UIbyp.detSave(g('data-v')); return; }
     if (g('data-ren')) { window.UIenc.renAct(g('data-ren')); return; }
     if (g('data-map')) { showOnMap(g('data-map')); return; }
+    if (g('data-drw')) { showOnDrawing(g('data-drw')); return; }
     if (g('data-place')) { closePop(); window.UIenc.placeStart(g('data-place')); return; }
     if (g('data-plx')) { if (ST.place) window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
     if (g('data-mode')) { setMode(g('data-mode')); return; }
@@ -207,19 +237,39 @@
     if (id === 'panelBtn') { togglePanel(); return; }
     if (id === 'chgBtn') { T().openChanges(); return; }
     if (id === 'resetBtn') { startAgain(); return; }
+    if (id === 'arrBtn') { arrange(); return; }
+  }
+  /* ---------- (stage 33, item 99, the owner: "on the detailed splicing details, can you add a button the re arrange the elements inside the plan to
+     straighten up fibers, re align labels and elements to portray the details properly and not overlapping any other details") Arrange: the
+     detailed drawing laid out by the app again, every element, fiber line and word where the app puts them (straight fiber lines, in line,
+     nothing over anything) and its sheets laid over it again. Asked for, so what was placed by hand moves too; what things say, their colours,
+     highlights, what is hidden or in front, and your text boxes stay. One Undo puts it all back ---------- */
+  var POS = ['dx', 'dy', 's', 'rot', 'at', 'pl', 'kp'];
+  function arrange() {
+    if (ST.view !== 'det' || ST.viewOnly || !ST.model) return false;
+    var E0 = ST.E.det || {}, E1 = {}, n = 0;
+    Object.keys(E0).forEach(function (k) {
+      var e = E0[k];
+      if (k === '@pin' || k === '@lh' || k === '@at' || k === '@sheets' || k === '@fit' || /^frm:/.test(k)) { if (k !== '@at') n++; return; } /* (placed as the app places it, where each was noted as well; the sheets laid again) */
+      if (k[0] === '@' || /^note:/.test(k) || k === 'title' || !e || typeof e !== 'object') { E1[k] = e; return; }
+      var o = Object.assign({}, e), had = POS.some(function (f) { return o[f] != null; }); POS.forEach(function (f) { delete o[f]; }); if (had) n++; if (Object.keys(o).length) E1[k] = o;
+    });
+    if (!n) { toast('The detailed drawing is already as the app lays it out'); return false; }
+    var ok = C.change('arranged', function () { ST.E.det = E1; ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything (Undo puts it back)' });
+    if (ok) S().fit(); return ok;
   }
   function onKey(e) {
     var tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
     if (e.key === 'Escape' && pop) { var b0 = pop.btn; closePop(); try { b0.focus(); } catch (x) { /* none */ } return; }
     if (e.key === 'Escape') { if (!$('ovl').hidden) { closeOverlay(); return; }
-      if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); return; } /* (demo 6) Esc in a field: its question goes, or it is left */
+      if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else { if (tg.id === 'renIn' && tg.hasAttribute('data-v0')) tg.value = tg.getAttribute('data-v0'); /* (stage 34, item 108: Esc leaves its ID as it was) */ tg.blur(); } return; } /* (demo 6) Esc in a field: its question goes, or it is left */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
-      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
+      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.carry) { window.UIstage.carryOff(); toast('Copy: stopped'); return; } /* (item 95) */ if (ST.boxTool && !ST.sel.length) { ST.boxTool = false; render(); return; } /* (item 91) */ if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
     /* (demo 6, item 20, the owner: "can you allow delete as disconnect? and enter as ok or done") Enter in a field: the OK / Done / Add / Save
        beside it (a box's own default button); Ctrl+Enter in a text area; Esc in a field: leaves it (an open box closes, above) */
     if (typing) {
-      if (e.key === 'Enter' && !e.isComposing && (tg.tagName !== 'TEXTAREA' || e.ctrlKey || e.metaKey)) { var ok = okNear(tg); if (ok) { e.preventDefault(); ok.click(); return; } if (tg.id === 'cidIn' || tg.id === 'nOther') tg.blur(); }
-      if (e.key === 'Escape') { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); }
+      if (e.key === 'Enter' && !e.isComposing && (tg.tagName !== 'TEXTAREA' || e.ctrlKey || e.metaKey)) { var ok = okNear(tg); if (ok) { e.preventDefault(); ok.click(); return; } if (tg.id === 'cidIn' || tg.id === 'clegIn' || tg.id === 'nOther' || tg.id === 'renIn') tg.blur(); }
+      if (e.key === 'Escape') { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else { if (tg.id === 'renIn' && tg.hasAttribute('data-v0')) tg.value = tg.getAttribute('data-v0'); /* (item 108: Esc leaves its ID as it was) */ tg.blur(); } }
       return;
     }
     if (e.key === 'Enter' && !$('ovl').hidden && !(tg && tg.closest && tg.closest('button, a, [role="button"], select'))) { var ok2 = okNear(document.querySelector('#ovl .dlg') || $('ovl')); if (ok2) { e.preventDefault(); ok2.click(); } return; }
@@ -249,38 +299,107 @@
     var at = ST.panel && ST.panel.at || '', row = tg && tg.closest && tg.closest('.srow');
     if (row && row.querySelector('[data-cx="disc"]')) { row.querySelector('[data-cx="disc"]').click(); return true; }
     if (!(ST.lastIn === 'stage' && ST.sel.length) && window.UIbyp && window.UIbyp.delKey && window.UIbyp.delKey()) return true;
-    if (/^(enc|fdu):/.test(at) && ST.cx && ST.cx.id === at.slice(4) && ST.cx.sel && !(ST.lastIn === 'stage' && ST.sel.length)) { var d = document.querySelector('.selbar [data-cx="disc"]'); if (d) { d.click(); return true; } }
+    if (/^(enc|fdu):/.test(at) && ST.cx && ST.cx.id === at.slice(4) && ST.cx.sel && !(ST.lastIn === 'stage' && ST.sel.length)) { var d = document.querySelector('.selbar [data-cx="disc"], .selbar [data-cx="fstr"]'); if (d) { d.click(); return true; } }
     if (ST.sel.length) {
       var spl = ST.sel.filter(function (k) { return /^spl:/.test(k); }), notes = ST.sel.filter(function (k) { return /^note:/.test(k); }), cabs = [];
       ST.sel.forEach(function (k) { var p = C.partInfo(k); if (p.cab && (p.kind === 'cab' || p.kind === 'clbl' || p.kind === 'len')) { var c = C.cabOf(p.cab); if (c && cabs.indexOf(c.fid) < 0) cabs.push(c.fid); } });
       if (spl.length) { window.UIspl.discParts(spl); return true; }
-      if (notes.length) { if (ST.mode !== 'edit') { toast('Text boxes are deleted in Edit (Delete there)'); return true; } window.UIenc.delNotes(notes.map(function (k) { return k.slice(5); })); ST.sel = []; render(); return true; }
+      /* (Beta 7.34, item 66) elements, cables, text boxes: Delete (placed here) or removed from the splicing details (the survey's) */
+      var dl = window.UIenc.delOf(ST.sel); if (dl.pts.length || dl.cabs.length || dl.notes.length) { if (ST.mode !== 'edit') { toast('Delete in Edit: switch to Edit, then Delete'); return true; } window.UIenc.delItems(dl); return true; }
       if (cabs.length) { window.UIenc.removeCab(cabs[0]); return true; }
       return false;
     }
     if (/^cab:/.test(at)) { window.UIenc.removeCab(at.slice(4)); return true; }
     return false;
   }
-  function onChange(e) { var t = e.target; if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
-  /* the phone's bottom sheet: tap its handle, or drag it up and down (peek, half, full) */
+  function onChange(e) { var t = e.target; if (t && t.id === 'hlAny') { if (/^#[0-9a-f]{6}$/i.test(t.value)) T().tbAct('hlpick', String(t.value).toUpperCase()); return; } /* (stage 34, item 110) */ if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'renIn' && !t.readOnly) { window.UIenc.renAct('ok'); return; } /* (stage 34, item 108: its ID typed in its box) */ if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
+  /* ---------- (stage 33, item 100, the owner: "edit details pane, can you allow user to adjust the size as needed?") the panel's size: on a
+     computer its width, its left edge dragged (or the arrow keys on it; a double-click: as it was); on a phone the sheet's height, its head
+     dragged (it stays where it is let go; lowered or raised to the end: peek or full). Kept on this device (localStorage), for every project ---------- */
+  var SKEY = 'gesaa-splice-panel';
+  function sizeGet() { try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function sizeSet(o) { try { localStorage.setItem(SKEY, JSON.stringify(Object.assign(sizeGet(), o))); } catch (e) { /* this visit only */ } }
+  function bodyBox() { var b = document.querySelector('.body'); return b ? b.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight }; }
+  var PW0 = 400, PWMIN = 300;
+  function pwMax() { return Math.max(PWMIN, Math.min(1000, bodyBox().width - 340)); } /* (the drawing keeps 340 px at least) */
+  function sizeApply() {
+    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return;
+    if (C.phone()) { pn.style.width = ''; pn.style.height = o.h > 0 && pn.classList.contains('half') && !pn.classList.contains('dragh') ? (Math.round(o.h * 1000) / 10) + '%' : ''; return; }
+    pn.style.height = ''; pn.style.width = o.w > 0 ? Math.round(Math.max(PWMIN, Math.min(pwMax(), o.w))) + 'px' : '';
+    if (g) { var w = Math.round(pn.getBoundingClientRect().width) || PW0; g.setAttribute('aria-valuenow', String(w)); g.setAttribute('aria-valuemin', String(PWMIN)); g.setAttribute('aria-valuemax', String(Math.round(pwMax()))); }
+  }
+  /* (the drawing's own box changed: its view kept at the same zoom; the panel's diagrams laid out for their new width) */
+  var relT = null;
+  function relayout(fin) { if (relT) cancelAnimationFrame(relT); relT = requestAnimationFrame(function () { relT = null; window.dispatchEvent(new Event('resize')); if (fin) P().renderPanel(); }); }
+  function bindSize() {
+    var g = $('pgrip'), d = null; if (!g) return;
+    var setW = function (w) { sizeSet({ w: Math.round(Math.max(PWMIN, Math.min(pwMax(), w))) }); sizeApply(); };
+    g.addEventListener('pointerdown', function (e) { if (C.phone() || (e.button && e.button > 0)) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { /* none */ } d = { x: e.clientX, w: $('panel').getBoundingClientRect().width }; g.classList.add('on'); document.body.classList.add('psize'); });
+    g.addEventListener('pointermove', function (e) { if (!d) return; setW(d.w + (d.x - e.clientX)); relayout(false); });
+    var end = function () { if (!d) return; d = null; g.classList.remove('on'); document.body.classList.remove('psize'); relayout(true); };
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    g.addEventListener('dblclick', function () { sizeSet({ w: 0 }); sizeApply(); relayout(true); toast('The panel as it was'); });
+    g.addEventListener('keydown', function (e) { var w = $('panel').getBoundingClientRect().width, st = e.shiftKey ? 80 : 20;
+      if (e.key === 'ArrowLeft') w += st; else if (e.key === 'ArrowRight') w -= st; else if (e.key === 'Home') w = pwMax(); else if (e.key === 'End') w = PWMIN; else return;
+      e.preventDefault(); setW(w); relayout(true); });
+    window.addEventListener('resize', function (e) { if (e.isTrusted) sizeApply(); });
+    sizeApply();
+  }
+  /* the phone's bottom sheet: tap its head (lower, half, full in turn), flick it up or down a step, or drag it to the height wanted */
   function bindSheet() {
-    var hd = $('phead'), y0 = null, order = ['peek', 'half', 'full'];
-    hd.addEventListener('pointerdown', function (e) { if (!C.phone() || e.target.closest('button')) return; y0 = e.clientY; });
-    hd.addEventListener('pointerup', function (e) {
-      if (y0 == null) return; var dy = e.clientY - y0, cur = order.indexOf(ST.panelOn ? ST.sheetH || 'half' : 'peek'), nx; y0 = null;
-      nx = Math.abs(dy) < 8 ? (cur + 1) % 3 : Math.max(0, Math.min(2, cur + (dy < 0 ? 1 : -1)));
-      ST.panelOn = order[nx] !== 'peek'; if (ST.panelOn) ST.sheetH = order[nx]; sheetTo(order[nx]);
-    });
+    var hd = $('phead'), pn = $('panel'), d = null, order = ['peek', 'half', 'full'];
+    hd.addEventListener('pointerdown', function (e) { if (!C.phone() || e.target.closest('button,.misslist,input,select,textarea')) return; d = { y0: e.clientY, h0: pn.getBoundingClientRect().height, t0: Date.now(), id: e.pointerId, moved: false }; });
+    hd.addEventListener('pointermove', function (e) { if (!d) return; var dy = e.clientY - d.y0; if (!d.moved && Math.abs(dy) < 8) return;
+      if (!d.moved) { d.moved = true; try { hd.setPointerCapture(d.id); } catch (x) { /* none */ } pn.classList.add('dragh'); }
+      pn.style.height = Math.round(Math.max(96, Math.min(bodyBox().height - 8, d.h0 - dy))) + 'px'; });
+    var end = function (e) {
+      if (!d) return; var D = d, dy = (e && e.clientY != null ? e.clientY : D.y0) - D.y0, cur = order.indexOf(ST.panelOn ? ST.sheetH || 'half' : 'peek'), nx; d = null;
+      var go = function (h) { pn.classList.remove('dragh'); ST.panelOn = h !== 'peek'; if (ST.panelOn) ST.sheetH = h; sheetTo(h); };
+      if (Math.abs(dy) < 8) { go(order[(cur + 1) % 3]); return; } /* (a tap) */
+      if (Date.now() - D.t0 < 260 && Math.abs(dy) < 90) { nx = Math.max(0, Math.min(2, cur + (dy < 0 ? 1 : -1))); go(order[nx]); return; } /* (a flick: a step, as before) */
+      var BH = bodyBox().height, h = pn.getBoundingClientRect().height;
+      if (h < 170) { go('peek'); return; } if (h > BH - 48) { go('full'); return; }
+      sizeSet({ h: +(h / BH).toFixed(3) }); go('half');
+    };
+    hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
 
   window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
-    sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
+    arrange: arrange, showOnMap: showOnMap, showOnDrawing: showOnDrawing, placeOf: placeOf, placeBack: placeBack, sheetCount: sheetCount, closePop: closePop, openPop: openPop, overlay: overlay, closeOverlay: closeOverlay, setView: setView, setMode: setMode, sheetTo: sheetTo, openSheets: openSheets, openExport: openExport, exportAs: exportAs, deliver: deliver, startAgain: startAgain };
 
   /* ---------- Done (and the phone's Back with nothing open): the work saved now, the app closes the page ---------- */
   /* a record shown on the app's map: the page closes (its work saved first), the map shows the record, centred and ringed */
-  function showOnMap(id) {
-    var H = C.HOST; if (!H || typeof H.showOnMap !== 'function' || !id) return; C.flush();
-    try { Promise.resolve(H.showOnMap(id)).then(function (ok) { if (ok === false) toast('This point has no place on the map yet.'); }, function () { toast('The map could not be shown. Try again.'); }); } catch (e) { toast('The map could not be shown. Try again.'); }
+  function showOnMap(id) { showIn('showOnMap', id, 'map'); }
+  /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
+     on drawing") the same on the app's Drawing (centred and picked); the app keeps where the page is, and its "‹ Back to splicing" brings it
+     back as it was: its view, zoom and pan, the panel open (and the closure's two sides), the selection, View or Edit */
+  function showOnDrawing(id) { showIn('showOnDrawing', id, 'Drawing'); }
+  function showIn(fn, id, w) {
+    var H = C.HOST; if (!H || typeof H[fn] !== 'function' || !id) return; C.flush();
+    var no = function () { toast('The ' + w + ' could not be shown. Try again.'); };
+    try { Promise.resolve(H[fn](id, placeOf())).then(function (ok) { if (ok === false) toast('This point has no place on the ' + w + ' yet.'); }, no); } catch (e) { no(); }
+  }
+  var cl = function (v) { try { return v == null ? null : JSON.parse(JSON.stringify(v)); } catch (e) { return null; } };
+  function placeOf() {
+    var pb = $('pbody');
+    return { v: 1, view: ST.view, vb: cl(ST.vb) || {}, panel: cl(ST.panel) || { at: 'home' }, sel: (ST.sel || []).slice(), mode: ST.mode, sheetH: ST.sheetH || '', panelOn: !!ST.panelOn, scroll: pb ? pb.scrollTop : 0,
+      cx: cl(ST.cx), splOpen: cl(ST.splOpen), termX: cl(ST.termX), work: ST.work || null };
+  }
+  function placeBack(pl) {
+    if (!pl || pl.v !== 1 || !ST.ctx) return false;
+    try {
+      if (pl.vb && typeof pl.vb === 'object') ST.vb = cl(pl.vb);
+      if (pl.splOpen) ST.splOpen = pl.splOpen; if (pl.termX) ST.termX = pl.termX; if (pl.cx) ST.cx = pl.cx;
+      if (pl.view === 'sld' || pl.view === 'det') ST.view = pl.view;
+      ST.mode = pl.mode === 'edit' && !ST.viewOnly ? 'edit' : 'view';
+      var at = pl.panel && pl.panel.at || 'home'; P().openPanel(at); if (pl.panel) Object.keys(pl.panel).forEach(function (k) { if (k !== 'at') ST.panel[k] = pl.panel[k]; });
+      ST.sel = (pl.sel || []).filter(function (k) { return !!S().boxOf(k); }); ST.work = pl.work || ST.work;
+      if (pl.vb && typeof pl.vb === 'object') ST.vb = cl(pl.vb); /* (after the panel: opening a closure's page pans to it) */
+      if (C.phone() && pl.sheetH) { ST.panelOn = pl.panelOn !== false; sheetTo(pl.sheetH); }
+      render(); S().applyVB(); P().renderPanel();
+      setTimeout(function () { var pb = $('pbody'); if (pb) pb.scrollTop = +pl.scroll || 0; }, 60);
+      return true;
+    } catch (e) { return false; }
   }
   function done() { C.flush(); try { if (C.HOST && C.HOST.close) C.HOST.close(); } catch (e) { /* closed already */ } }
   /* the point the app asked to show first (a pin tapped on the Drawing): a closure or dummy NAP pin is its pole, an ODF its site, or the end
@@ -317,7 +436,7 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
-    S().bind(); bindSheet(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
+    S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
     if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }
@@ -325,7 +444,7 @@
       try { C.openProject(C.AK.fromApp(d.project), s2 || s1, o); }
       catch (e) { /* work this page cannot draw: the project afresh rather than a blank page (the app keeps the saved work until a change) */
         C.openProject(C.AK.fromApp(d.project), null, o); toast('Your saved splicing could not be shown, so this starts afresh. It is kept until you change something.', 'bad'); }
-      P().openPanel('home'); focusOn(d.focus);
+      P().openPanel('home'); if (!(d.back && placeBack(d.back))) focusOn(d.focus); else toast('Back where you were');
     }, function (e) { toast('The project could not be read (' + ((e && e.message) || 'try again') + '). Close this page and open it again.', 'bad'); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

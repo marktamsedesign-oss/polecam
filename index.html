@@ -372,6 +372,11 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwauto[hidden]{display:none}.drwauto svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.drwauto span{padding-right:5px}.drwauto.wait{background:var(--tn-amber,#fff4e6)}
 .drwauto button{flex:none;min-height:28px;padding:0 10px;border:0;border-radius:999px;background:#e8590c;color:#fff;font:700 calc(12px * var(--fs)) system-ui,sans-serif;cursor:pointer}.drwauto button[hidden]{display:none}
 #drawWrap.tbtop > .drwauto{top:calc(var(--tbh, 64px) + 8px)}#drawWrap:has(> #drawTestBan:not([hidden])) > .drwauto{top:40px}
+/* (stage 32, item 91, box selection) Box on: a chip over the plan, at its top in the middle (under Automatic: Off when that is shown; under the bar of what is selected) */
+.drwboxon{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:2px 10px 2px 9px;border:1.5px solid rgba(28,126,214,.95);border-radius:999px;background:var(--float,rgba(255,255,255,.95));color:var(--tx-blue,#0b3d70);font:700 calc(12.5px * var(--fs)) system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer;white-space:nowrap}
+.drwboxon[hidden]{display:none}.drwboxon svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.drwboxon b{font-weight:700;opacity:.7}
+#drawWrap:has(> #drawAuto:not([hidden])) > .drwboxon{top:48px}#drawWrap.tbtop > .drwboxon{top:calc(var(--tbh, 64px) + 8px)}#drawWrap.tbtop:has(> #drawAuto:not([hidden])) > .drwboxon{top:calc(var(--tbh, 64px) + 48px)}
+@media (max-width:699px){.drwboxon{top:52px}#drawWrap:has(> #drawAuto:not([hidden])) > .drwboxon{top:92px}}
 @media (max-width:699px){.drwauto{top:52px;max-width:calc(100% - 150px)}.drwauto span{white-space:normal}} /* (a phone: under the legend's and the chips' row, between them) */
 /* (beta 7.24, RTA strategy) the plan shown (RTA plan / Proposed poles) over the plan, at its top; a pole's proposed pole on the information line; the proposed poles' size */
 .drwplansw{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:6;display:inline-flex;padding:2px;gap:2px;border-radius:999px;background:var(--float,rgba(255,255,255,.95));border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.12)}
@@ -1943,6 +1948,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-auto" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4"/></symbol>
   <symbol id="ce-autooff" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM6.9 13.6l3.1-7.7 3.1 7.7M8 11h4M4.7 4.7l10.6 10.6"/></symbol><!-- (beta 7.22, automatic) Automatic Off -->
   <symbol id="ce-sel2" viewBox="0 0 20 20"><path d="M3 2.5l8.5 5.5-3.6.9 2 4.2-1.6.8-2-4.2L3 12.5zM15.5 11.5v6M12.5 14.5h6"/></symbol>
+  <symbol id="ce-boxsel" viewBox="0 0 20 20"><path d="M2.5 3h3M8 3h3M13.5 3h1.5V5M2.5 3v3M2.5 8.5v3M2.5 14h3M15 7.5v1.5M8.5 9l8 5-3.4.9 1.9 4-1.5.7-1.9-4-3.1 2.7z"/></symbol><!-- (stage 32, item 91) Box: select by a box -->
   <symbol id="ce-arrow" viewBox="0 0 20 20"><path d="M3 17L15.5 4.5M9 4.5h6.5V11"/></symbol>
   <symbol id="ce-bubble" viewBox="0 0 20 20"><path d="M8.5 2.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM13 13l4.5 4.5M14.5 17.5h3v-3"/></symbol>
   <symbol id="ce-exist" viewBox="0 0 20 20"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM5 10h10M10 5v10"/></symbol>
@@ -2301,6 +2307,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <div class="drwplansw" id="drawPlanSw" role="radiogroup" aria-label="The plan shown" hidden><button type="button" role="radio" data-v="a" aria-checked="true">RTA plan</button><button type="button" role="radio" data-v="b" aria-checked="false">Proposed poles</button><button type="button" role="radio" data-v="m" aria-checked="false" title="Merged: their poles and the proposed poles on one plan">Merged</button></div>
     <p class="drwtest" id="drawTestBan" role="status" hidden>Testing template: not published</p><!-- (stage 11, templates) while this admin phone uses a testing template -->
     <!-- (beta 7.22, automatic) Automatic Off said plainly on the plan; while the values (lengths, tables, BOQ) wait for the plan made with the survey's change: Update now -->
+    <!-- (stage 32, item 91, box selection) while More › Box is on (a finger's drag draws a box): said on the plan; a tap turns it off -->
+    <button type="button" class="drwboxon" id="drawBoxOn" hidden aria-label="Box select is on: drag on the plan to select by a box. Tap to turn it off" title="Box select: drag left to right for what is wholly inside, right to left for what the box touches. Tap to turn it off"><svg class="dpi" aria-hidden="true"><use href="#ce-boxsel"/></svg><span>Box select</span><b aria-hidden="true">✕</b></button>
     <p class="drwauto" id="drawAuto" role="status" aria-live="polite" hidden><svg class="dpi" aria-hidden="true"><use href="#ce-autooff"/></svg><span>Automatic: Off</span><button type="button" data-a="upd" hidden>Update now</button></p>
     <input type="file" id="drawNoteCam" accept="image/*" capture="environment" hidden><input type="file" id="drawNotePick" accept="image/*" hidden>
     <!-- v2.41: the legend (top left), the tools on the drawing (lower right, as on the map), the information line -->
@@ -2390,6 +2398,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         </div></div>
         <div class="drwtbg" data-g="riserkind" role="group" aria-label="Riser (changes its record)"><b aria-hidden="true">Riser (changes its record)</b><div class="drwtbgb">
           <div class="drwtbseg" data-a="riserkind" role="group" aria-label="Riser detail: the riser proposed, or existing with only the fiber new (changes its record)" hidden><button type="button" data-v="proposed" aria-pressed="false" title="Proposed riser: its pipe, U-guard, encasement and conduit proposed (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-prop"/></svg><span>Proposed riser</span></button><button type="button" data-v="existing" aria-pressed="false" title="Existing riser: only the fiber new, inside it (changes its record)"><svg class="dpi" aria-hidden="true"><use href="#ce-exist"/></svg><span>Existing riser</span></button></div>
+        </div></div>
+        <div class="drwtbg" data-g="copy" role="group" aria-label="Copy"><b aria-hidden="true">Copy</b><div class="drwtbgb">
+          <!-- (stage 32, item 91) Copy: a computer: base point, then the copies follow the pointer until a click places them (Esc cancels; the command line's COPY);
+               a phone: the copies go at once to the free room beside it, selected. Copies never land on other details (app.js drwCopyFree). -->
+          <button type="button" class="drwtbb" data-a="copy" title="Copy: pick a base point, then the copies follow the pointer until a click places them (Esc cancels); on a phone they go beside it, selected" aria-label="Copy"><svg class="dpi" aria-hidden="true"><use href="#ce-copy"/></svg><span>Copy</span></button>
         </div></div>
         <div class="drwtbg" data-g="show" role="group" aria-label="Hide or delete"><b aria-hidden="true">Hide or delete</b><div class="drwtbgb">
           <!-- (beta 7.20, Drawing) the owner: "Add also on the editing tool the hide or unhide label/element icon so that the user can hide or unhide the same way as the CEF plan
@@ -2572,6 +2585,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="strow" data-findx="Route width"><label class="lbl" for="stVicRW">Route width <output id="stVicRWO"></output></label><input type="range" id="stVicRW" min="6" max="40" step="0.5"></div>
         </details></div></details>
       <details class="stgrp stsec plcard" id="stGrid" data-scene="grid" data-find="Map sheets" data-tut="planstyle"><summary><span class="plci" aria-hidden="true"><svg><use href="#i-sheet"/></svg></span><span class="t"><b>Map sheets</b><small class="secsum"></small></span></summary><div class="secbody">
+        <!-- (stage 29, sheets for the existing cable) the owner: "On the printed pdf export plan, allow user to select if it wants to include grid of the existing cable. Default is the new fiber scope only
+             and leave existing on keymap or dxf only exports": this project's (pmeta().exSheets) -->
+        <div class="strow" id="stExShRow" data-find="Sheets for the existing cable"><span class="lbl">Sheets for the existing cable</span><div class="seg" id="stExSh" role="radiogroup" aria-label="Sheets for the existing cable"><button type="button" class="chip small" data-v="off">Off: new fiber scope only</button><button type="button" class="chip small" data-v="on">On</button></div><small class="sthint" id="stExShHint"></small></div>
         <div class="strow" data-dim="tidy" data-find="Sheet split (Tidy)"><span class="lbl">Sheet split (Tidy) <output id="stGridSplitO"></output></span><div class="seg" id="stGridSplit" role="radiogroup" aria-label="Sheet split"><button type="button" class="chip small" data-v="0">Auto</button><button type="button" class="chip small" data-v="1">1/1</button><button type="button" class="chip small" data-v="2">1/2</button><button type="button" class="chip small" data-v="3">1/3</button><button type="button" class="chip small" data-v="4">1/4</button><button type="button" class="chip small" data-v="5">1/5</button><button type="button" class="chip small" data-v="6">1/6</button></div><small class="sthint">Smaller pieces: more sheets at a closer scale (grid split).</small><details class="help"><summary>Help</summary><p class="hint" id="stGridHint" style="margin:0"></p></details></div>
         <label class="psrow plb" for="dxfBoqGrid" id="plBoqRow" data-find="BOQ table on each map sheet"><span class="t"><b>BOQ table on each map sheet</b><small>That sheet's quantities in its right-hand box; the sheets add up to the PMI.</small><small class="nopv">Not shown in the preview</small></span><span class="swi"><input type="checkbox" id="dxfBoqGrid" checked><i aria-hidden="true"></i></span></label>
         <div class="strow" data-dim="tidy" data-find="Pole details away from the pole, with a line (Tidy)"><span class="lbl">Pole details away from the pole, with a line (Tidy)</span><div class="seg" id="stGridLead" role="radiogroup" aria-label="Pole details away from the pole, with a line"><button type="button" class="chip small" data-v="auto">Only when there's no other way</button><button type="button" class="chip small" data-v="allow">Allowed, for fewer sheets</button></div><details class="help"><summary>Help</summary><p class="hint" id="stGridLeadHint" style="margin:0"></p></details></div>
@@ -2848,6 +2864,11 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
         </div>
         <div class="xone" id="xOneBox" hidden><p class="xonehint" id="xOneHint">Only the drawing shown on the Drawing.</p><div class="xparts" id="xOneParts" role="list"></div></div>
         <p class="xonehint" id="dxfOutNote" hidden></p>
+      </div>
+      <!-- (stage 29, sheets for the existing cable) this project's, as Plan style › Map sheets: shown when the project has an existing cable -->
+      <div class="xmake" id="dxfExShRow" hidden><span class="k" id="dxfExShL">Sheets for the existing cable</span>
+        <div class="xmakeseg" id="dxfExSh" role="radiogroup" aria-labelledby="dxfExShL"><button type="button" class="chip" role="radio" data-v="off" aria-checked="true">Off: new fiber scope only</button><button type="button" class="chip" role="radio" data-v="on" aria-checked="false" tabindex="-1">On</button></div>
+        <p class="xonehint" id="dxfExShHint"></p>
       </div>
       <!-- (beta 7.24, RTA strategy) Plan style › Hard to acquire RTA on: both plans made; in one PDF (the RTA plan first) or each in its own (and its AutoCAD file in its own folder) -->
       <div class="xmake" id="dxfPlansRow" hidden><span class="k" id="dxfPlansL">Both plans (hard to acquire RTA)</span>
@@ -3836,6 +3857,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/synth/dxfsynth.js"></script><!-- (beta 7.15, Client templates) the DXF synthesizer: a client's own drawing template digested on the phone -->
 <script src="vendor/icons/landmarks.js"></script>
 <script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
+<script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="app.js"></script>
 </body>
 </html>

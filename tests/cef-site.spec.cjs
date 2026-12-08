@@ -9,8 +9,9 @@
    a site pin and its CEF plan (the editor's made-up sample site, not marked sample):
    - Site details: Project name, Site name and Site ID are the project's and can be changed (no longer greyed); Serial / reference blank; the
      coordinates stay the pin's (greyed); no Same as the project while they are the project's; a plan never edited keeps no site.own. Its
-     sheets print the site details only: the project's serial number on no sheet (the app's own title strips and cover, the DXF on the generic
-     CEF template, where the title block's lines close up as the app's own do, the PDF).
+     sheets print the site details only: the project's serial number on no cover or title strip (the app's own title strips and cover, the DXF
+     on the generic CEF template, where the title block's lines close up as the app's own do, the PDF); (beta 7.40, CEF site label) only as a
+     line of its own in the site label over the tower, on the isometric and the top view.
    - Typed: the plan's own (site.own), Same as the project shows with the project's values; every output prints the plan's: the DXF on the
      generic CEF template and on a client's (their title blocks and cover), the older kind of DXF, the PDF (pdftotext), the KML, the README and
      the files' names, the Drawing export's CEF files (its folder); none prints the project's. The app reads them from one place
@@ -22,6 +23,12 @@
      typed back: no longer own. The serial / reference typed: on the cover and in every title strip (the app's sheets, the DXF on the template,
      the older DXF, the PDF), the title block's six lines as before; cleared: gone again. A CEF-Plan project's plan (no site pin): its project
      name its own too.
+   - (beta 7.40, CEF site label) the site label over the tower: Project details' site name, PLA ID and serial number by default (the CEF's site ID, the same
+     as the PLA ID, once), kept with the plan (site.prj); the Site label row of Site details; on the isometric and the top view of the app's sheets, the DXF
+     on the template, the older DXF and the PDF, never on the cover or in a title strip; a line off (site.tl): gone everywhere; every line off: no label;
+     back on in its usual place; one line up; larger and smaller; a text typed kept as lines change, Use project details takes the lines back; saved. A
+     value the project does not have: no line for it; the CEF's own site ID typed: a line of its own. Test 2 turns the project's lines off, so that the
+     plan's own details alone show.
    Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -61,14 +68,14 @@ const NAME = 'DEMO CEF SITE TEST', T0 = '2026-11-01T08:00:00.000Z', PROJ = 'DEMO
 const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
 const RECS = [['s1', 'CC-9001', 7.10465, 125.6010], ['s2', 'CC-9002', 7.10470, 125.6050]].map(([id, poleId, lat, lon], i) => ({ id, project: NAME, element: 'Pole', poleId, poleType: 'Concrete', status: 'Existing', lat, lon, created: `2026-11-01T08:0${i}:00.000Z`, updated: T0, takenAt: T0, by: USER.name, boq: { owner: 'Electric' } }))
   .concat([{ id: 'site1', project: NAME, element: 'Site', poleId: 'SITE-0001', status: 'Proposed', lat: 7.10490, lon: 125.6030, created: '2026-11-01T08:09:00.000Z', updated: T0, takenAt: T0, by: USER.name }]);
-/** The app with the made-up project (o.cefPlan: a CEF-Plan project, no site pin and no poles). */
+/** The app with the made-up project (o.cefPlan: a CEF-Plan project, no site pin and no poles; o.sf: its Project details' fields). */
 async function open(o = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + 'manifest.json');
-  const SF = [['Project Name', PROJ], ['Serial Number', SERIAL], ['PLA ID', 'DEMO-0002'], ['Site name', 'DEMO_SITE']];
+  const SF = o.sf || [['Project Name', PROJ], ['Serial Number', SERIAL], ['PLA ID', 'DEMO-0002'], ['Site name', 'DEMO_SITE']];      /* ((beta 7.40) o.sf: Project details of its own) */
   await page.evaluate(async ({ RECS, NAME, USER, SF, purpose }) => {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
@@ -93,6 +100,8 @@ async function cef(page, start, o = {}) {
   await page.waitForTimeout(300);
   return fr;
 }
+/** (beta 7.40, CEF site label) A line of Site details' Site label tapped on or off (k: name, pla, ser, id). */
+const tlTap = async (fr, k) => { await fr.click(`#f_site_tl_${k}`); await fr.waitForTimeout(250); };
 const close = async (page) => { await page.evaluate(() => window.__cefHost.close()); await page.waitForTimeout(600); };
 /** Types in a field of the Site tab as a user does (each key an input event, then the change when it is left). */
 async function type(fr, k, v) {
@@ -156,18 +165,21 @@ test('Site details: the project name, site name and ID are the project\'s and ca
     const st = await stored(page);
     assert.equal(st.site.name, 'DEMO_SITE'); assert.equal(st.site.id, 'DEMO-0002'); assert.equal(st.site.own, undefined, 'never edited: no site.own'); assert.equal(st.site.serial, undefined);
     assert.deepEqual(await siteOf(page, st.id), { name: 'DEMO_SITE', id: 'DEMO-0002', link: PROJ, serial: '', own: [] });
-    // the site details only: the project's serial number on no sheet
-    const sh = await sheetsNow(fr);
+    // the site details only: the project's serial number on no cover and in no title strip ((beta 7.40, CEF site label) only as a line of its own in the site
+    // label over the tower, on the isometric and the top view: LBL, their pages)
+    const sh = await sheetsNow(fr), LBL = sh.pages.map((pg, i) => (/^(ISOMETRIC|TOP VIEW)$/.test(pg.name) ? i + 1 : 0)).filter(Boolean);
     for (const pg of sh.pages.slice(1)) assert.deepEqual(stripOf(pg, sh.strip).slice(0, 3).concat(stripOf(pg, sh.strip).slice(-1)), [PROJ, 'DEMO-0002 DEMO_SITE', 'CABLE ENTRANCE FACILITY', 'AS-PLAN'], `${pg.name}: the title strip, the site details only`);
-    assert.ok(!sh.pages.some((pg) => pg.t.some((t) => t.s.includes(SERIAL))), 'the app\'s own sheets: no serial number');
+    assert.deepEqual(sh.pages.map((pg) => [pg.name, pg.t.filter((t) => t.s.includes(SERIAL)).map((t) => t.s)]).filter((q) => q[1].length), [['ISOMETRIC', [SERIAL]], ['TOP VIEW', [SERIAL]]], 'the app\'s own sheets: the serial number in the site label only');
     assert.equal(sh.pages[0].t.find((t) => t.s === 'AS-PLAN').y, 70, 'the cover: AS-PLAN where it is without a serial');
     const F = await files(fr), dxf = pick(F, /_CEF_sheets\.dxf$/);
-    assert.equal(F.tpl, 'G-eSAA generic CEF template'); assert.ok(!dxfTexts(dxf).includes(SERIAL), 'the DXF on the template: no serial number');
+    assert.equal(F.tpl, 'G-eSAA generic CEF template'); { const L = dxfTexts(dxf).split('\n').filter((t) => t.includes(SERIAL)); assert.ok(L.length === 2 && L.every((t) => t === SERIAL), `the DXF on the template: the serial number in the two site labels only (${L.join(' | ')})`); }
+    assert.ok(tplStrips(dxf).every((s) => !s.lines.some((t) => t.includes(SERIAL))), 'the DXF on the template: no serial number in a title block');
     const S5 = tplStrips(dxf).slice(1);
     assert.ok(S5.length >= 4);
     for (const s of S5) { assert.deepEqual([s.lines.length, s.lines[0], s.lines[1], s.lines[2], s.lines[4]], [5, PROJ, 'DEMO-0002 DEMO_SITE', 'CABLE ENTRANCE FACILITY', 'AS-PLAN'], `${s.name}: ${s.lines.join(' | ')}`);
       assert.ok(even(s.c) && Math.abs(s.c[0] - s.c[1] - 7.2) < 1e-3, `${s.name}: the five lines closed up, spread over the box as the app's own (${s.c.join(', ')})`); }
-    if (PDFTOTEXT) { const P = pdfPages(b64(pick(F, /_CEF\.pdf$/))); assert.deepEqual(P.map((t, i) => (t.includes(PROJ) && t.includes('DEMO-0002') && !t.includes(SERIAL) ? 0 : i + 1)).filter(Boolean), [], 'PDF pages with the project\'s serial number or without the site details'); }
+    if (PDFTOTEXT) { const P = pdfPages(b64(pick(F, /_CEF\.pdf$/))); assert.deepEqual(P.map((t, i) => (t.includes(PROJ) && t.includes('DEMO-0002') ? 0 : i + 1)).filter(Boolean), [], 'PDF pages without the site details');
+      assert.deepEqual(P.map((t, i) => (t.includes(SERIAL) ? i + 1 : 0)).filter(Boolean), LBL, 'PDF pages with the project\'s serial number: the isometric and the top view (their site label)'); }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
@@ -177,6 +189,7 @@ test('typed in Site details: the plan\'s own site name and ID, printed by every 
   try {
     const fr = await cef(page, true);
     await type(fr, 'site.name', 'DEMO CEF SITE'); await type(fr, 'site.id', 'DEMO-CEF-01');
+    await tlTap(fr, 'pla'); await tlTap(fr, 'ser');      /* (beta 7.40, CEF site label) the site label's project lines (the project's PLA ID and serial number) off: the plan's own details only */
     const f = await form(fr);
     assert.equal(f.same, true, 'Same as the project shows');
     assert.equal(f.sameHint, 'From the project: Site name DEMO_SITE · Site ID DEMO-0002');
@@ -305,7 +318,8 @@ test('(beta 7.21) the serial / reference: typed, on the cover and in every title
     { const C = sh.pages[0].t.filter((t) => t.h >= 9).sort((a, b) => b.y - a.y).map((t) => t.s); assert.deepEqual(C.slice(-3), ['DEMO-0002 - DEMO_SITE', 'DEMO-REF-01', 'AS-PLAN'], `the cover: ${C.join(' | ')}`); }
     let F = await files(fr);
     for (const s of tplStrips(pick(F, /_CEF_sheets\.dxf$/)).slice(1)) { assert.deepEqual(s.lines.slice(0, 4), [PROJ, 'DEMO-0002 DEMO_SITE', 'DEMO-REF-01', 'CABLE ENTRANCE FACILITY'], s.name); assert.ok(s.lines.length === 6 && even(s.c) && Math.abs(s.c[0] - s.c[1] - 6) < 1e-3, `${s.name}: six lines as before`); }
-    if (PDFTOTEXT) { const P = pdfPages(b64(pick(F, /_CEF\.pdf$/))); assert.deepEqual(P.map((t, i) => (t.includes('DEMO-REF-01') && !t.includes(SERIAL) ? 0 : i + 1)).filter(Boolean), [], 'PDF pages without the serial / reference'); }
+    if (PDFTOTEXT) { const P = pdfPages(b64(pick(F, /_CEF\.pdf$/))); assert.deepEqual(P.map((t, i) => (t.includes('DEMO-REF-01') ? 0 : i + 1)).filter(Boolean), [], 'PDF pages without the serial / reference');
+      assert.deepEqual(P.map((t, i) => (t.includes(SERIAL) ? i + 1 : 0)).filter(Boolean), [4, 5], 'the project\'s serial number: in the site label of the isometric and the top view only (beta 7.40)'); }
     await fr.evaluate(() => { APP.dxf = { old: true }; }); F = await files(fr); await fr.evaluate(() => { APP.dxf = {}; });
     assert.ok((dxfTexts(pick(F, /_CEF_sheets\.dxf$/)).match(/DEMO-REF-01/g) || []).length >= 5, 'the older DXF: the cover and every title strip');
     // cleared: gone again
@@ -333,6 +347,77 @@ test('(beta 7.21) a CEF-Plan project\'s plan (no site pin): its project name the
     await fr.click('[data-a="site-same"]'); await fr.waitForTimeout(300); await fr.evaluate(() => CEF.flush());
     f = await form(fr); st = await stored(page);
     assert.deepEqual([f.link, f.name, f.id, f.same, st.site.own], [PROJ, 'DEMO_SITE', 'DEMO-0002', false, undefined], 'the project\'s details again');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+/* (beta 7.40, CEF site label) the owner (8 Dec): "on the site details can you put on the site label the details from project details like, Serial Number, PLA ID and
+   sitename ... Let the user adjust accordingly to its preferences". The label over the tower: its lines, what the plan keeps (site.tl, site.prj), its size, the
+   Site label row of Site details (each line: its key, on or off, what it shows), the text the user typed (the row's "Your text"), and the label's lines where they
+   stand on the isometric and the top view of the app's own sheets (top to bottom, with their height). */
+const label = (fr) => fr.evaluate(() => { const sh = appSheets(appSketch(ROOT)), L = siteTitle(ROOT).split('\n').filter(Boolean), at = (n) => sh.find((s) => s.name === n).prims.filter((p) => p.k === 'tx' && L.includes(p.s)).sort((a, b) => b.p[1] - a.p[1]).map((p) => [p.s, +p.h.toFixed(3)]), b = document.querySelector('[data-a="tl-proj"]');
+  return { lines: L, tl: ROOT.site.tl || null, prj: ROOT.site.prj || null, k: ((ROOT.lab || {}).tid || {}).k || 1, iso: at('ISOMETRIC'), top: at('TOP VIEW'), row: [...document.querySelectorAll('.tlr')].map((r) => [r.querySelector('.eye').id.replace('f_site_tl_', ''), r.querySelector('.eye').getAttribute('aria-pressed') === 'true', r.querySelector('.tlv').textContent]), own: b ? b.parentElement.textContent : '' }; });
+test('(beta 7.40) the site label: the project\'s site name, PLA ID and serial number by default (the CEF\'s site ID once); each line on or off and in its order; its size; a text typed kept, Use project details; on the isometric and the top view of every output, never on the cover or in the title block', async () => {
+  const { ctx, page, errors } = await open();
+  try {
+    const fr = await cef(page, true);
+    let L = await label(fr);
+    assert.deepEqual(L.prj, { name: 'DEMO_SITE', pla: 'DEMO-0002', ser: SERIAL }, 'Project details kept with the plan for its label');
+    assert.deepEqual([L.lines, L.tl], [['DEMO_SITE', 'DEMO-0002', SERIAL], null], 'the site name, the PLA ID and the serial number; the site ID (the same as the PLA ID) once; nothing kept while it is as usual');
+    assert.deepEqual(L.row, [['name', true, 'DEMO_SITE'], ['pla', true, 'DEMO-0002'], ['ser', true, SERIAL], ['id', true, '= PLA ID']], 'Site details: the Site label row');
+    assert.deepEqual([L.iso.map((t) => t[0]), L.top.map((t) => t[0])], [L.lines, L.lines], 'the isometric and the top view: the label, in its order');
+    let sh = await sheetsNow(fr);
+    assert.ok(!sh.pages[0].t.some((t) => t.s.includes(SERIAL)) && sh.pages.every((pg) => !stripOf(pg, sh.strip).some((s) => s.includes(SERIAL))), 'the cover and the title strips: no serial number (beta 7.21)');
+    /* every output: the DXF on the generic template, the older DXF, the PDF: the label's lines on the isometric and the top view */
+    let F = await files(fr);
+    { const t = dxfTexts(pick(F, /_CEF_sheets\.dxf$/)).split('\n'); assert.deepEqual(L.lines.map((v) => t.filter((x) => x === v).length), [2, 2, 2], 'the DXF on the template: each line on both views'); }
+    await fr.evaluate(() => { APP.dxf = { old: true }; }); F = await files(fr); await fr.evaluate(() => { APP.dxf = {}; });
+    { const t = dxfTexts(pick(F, /_CEF_sheets\.dxf$/)).split('\n'); assert.deepEqual(L.lines.map((v) => t.filter((x) => x === v).length), [2, 2, 2], 'the older DXF: each line on both views'); }
+    if (PDFTOTEXT) { F = await files(fr); const P = pdfPages(b64(pick(F, /_CEF\.pdf$/))); for (const i of [3, 4]) for (const v of L.lines) assert.ok(P[i].includes(v), `PDF page ${i + 1}: ${v}`); }
+    /* a line off: gone from the label and every output; every line off: no label; back on: each in its usual place */
+    await tlTap(fr, 'ser'); L = await label(fr);
+    assert.deepEqual([L.lines, L.tl, L.row], [['DEMO_SITE', 'DEMO-0002'], ['name', 'pla', 'id'], [['name', true, 'DEMO_SITE'], ['pla', true, 'DEMO-0002'], ['id', true, '= PLA ID'], ['ser', false, SERIAL]]], 'the serial number off (its row under the lines that show)');
+    sh = await sheetsNow(fr); assert.ok(!sh.pages.some((pg) => pg.t.some((t) => t.s.includes(SERIAL))), 'the serial number on no sheet');
+    F = await files(fr); assert.ok(!dxfTexts(pick(F, /_CEF_sheets\.dxf$/)).includes(SERIAL), 'nor in the DXF');
+    await tlTap(fr, 'name'); assert.deepEqual((await label(fr)).lines, ['DEMO-0002'], 'the site name off too');
+    await tlTap(fr, 'pla'); assert.deepEqual((await label(fr)).lines, ['DEMO-0002'], 'the PLA ID off: the site ID (the same) still shows');
+    await tlTap(fr, 'id'); L = await label(fr); assert.deepEqual([L.lines, L.tl, L.iso, L.top], [[], [], [], []], 'every line off: no label');
+    for (const k of ['ser', 'name', 'id', 'pla']) await tlTap(fr, k);
+    L = await label(fr); assert.deepEqual([L.lines, L.tl], [['DEMO_SITE', 'DEMO-0002', SERIAL], ['name', 'pla', 'ser', 'id']], 'each back in its usual place');
+    /* the order: the serial number one line up */
+    await fr.click('[data-a="tl-mv"][data-k="ser"][data-d="-1"]'); await fr.waitForTimeout(250); L = await label(fr);
+    assert.deepEqual([L.lines, L.tl, L.iso.map((t) => t[0])], [['DEMO_SITE', SERIAL, 'DEMO-0002'], ['name', 'ser', 'pla', 'id'], ['DEMO_SITE', SERIAL, 'DEMO-0002']], 'one line up, on the drawing too');
+    /* the size: larger, then smaller than it was */
+    const h0 = [L.iso[0][1], L.top[0][1]];
+    await fr.click('[data-a="labk"][data-key="tid"][data-d="1"]'); await fr.waitForTimeout(250); L = await label(fr);
+    assert.ok(L.k > 1 && L.iso[0][1] > h0[0] && L.top[0][1] > h0[1], `larger: ${L.k} (${h0} to ${L.iso[0][1]}, ${L.top[0][1]})`);
+    for (let i = 0; i < 2; i++) { await fr.click('[data-a="labk"][data-key="tid"][data-d="-1"]'); await fr.waitForTimeout(250); }
+    L = await label(fr); assert.ok(L.k < 1 && L.iso[0][1] < h0[0] && L.top[0][1] < h0[1], `smaller: ${L.k} (${L.iso[0][1]}, ${L.top[0][1]})`);
+    /* a text the user typed for the label: kept as the details change; Use project details takes the lines back */
+    await fr.evaluate(() => { sel = { k: 'lab', key: 'tid' }; refresh(true); }); await fr.waitForTimeout(250);
+    await type(fr, 'lab.t', 'Demo typed label');
+    await fr.evaluate(() => { sel = null; openTab = 'site'; tab = tabSync = 'site'; refresh(true); }); await fr.waitForTimeout(250);
+    L = await label(fr); assert.deepEqual([L.lines, L.iso.map((t) => t[0])], [['DEMO TYPED LABEL'], ['DEMO TYPED LABEL']]); assert.match(L.own, /Your text: DEMO TYPED LABEL\s*Use project details/);
+    await tlTap(fr, 'ser'); L = await label(fr); assert.deepEqual([L.lines, L.tl], [['DEMO TYPED LABEL'], ['name', 'pla', 'id']], 'a line turned off: the typed text stays');
+    await fr.click('[data-a="tl-proj"]'); await fr.waitForTimeout(250); L = await label(fr);
+    assert.deepEqual([L.lines, L.own], [['DEMO_SITE', 'DEMO-0002'], ''], 'Use project details: its lines again (the serial number still off)');
+    /* saved with the plan */
+    await fr.evaluate(() => CEF.flush()); const st = await stored(page);
+    assert.deepEqual([st.site.tl, st.site.prj], [['name', 'pla', 'id'], { name: 'DEMO_SITE', pla: 'DEMO-0002', ser: SERIAL }]);
+    assert.deepEqual(await siteOf(page, st.id), { name: 'DEMO_SITE', id: 'DEMO-0002', link: PROJ, serial: '', own: [] }, 'the site details as they were');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(beta 7.40) the site label: a value the project does not have is left out; the CEF\'s own site ID typed shows under the project\'s PLA ID', async () => {
+  const { ctx, page, errors } = await open({ sf: [['Project Name', PROJ], ['Serial Number', ''], ['PLA ID', 'DEMO-0002'], ['Site name', 'DEMO_SITE']] });
+  try {
+    const fr = await cef(page, true);
+    let L = await label(fr);
+    assert.deepEqual([L.prj, L.lines], [{ name: 'DEMO_SITE', pla: 'DEMO-0002' }, ['DEMO_SITE', 'DEMO-0002']], 'no serial number: no line for it');
+    assert.deepEqual(L.row[2], ['ser', true, 'none'], 'the row says it has none');
+    await type(fr, 'site.id', 'DEMO-CEF-01'); L = await label(fr);
+    assert.deepEqual(L.lines, ['DEMO_SITE', 'DEMO-0002', 'DEMO-CEF-01'], 'the CEF\'s own site ID typed: a line of its own');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

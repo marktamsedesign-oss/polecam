@@ -20,6 +20,10 @@
      A3 with a narrow drawing area, a sheet in inches), each page on the client's sheet at its scale (skipped without them).
    - Without a template: the CEF's DXF (with its layout tabs, and of the older kind), its PDF, its sheets and KML exactly as beta 7.16
      made them (SHA-256 of beta 7.16's output, the engine of 3a0ad90 on the same made-up plans; before, beta 7.13's, 933ad3b).
+   - (beta 7.40, CEF view size) the isometric and the top view at Fill on a client's template and on the generic one: as large as fits the template's own drawing
+     area (in the room Auto has), the scale field and the drawing area's viewport at that scale; on the generic template the scales of the app's own frame (the
+     editor's small sheet is laid out on it). (beta 7.40, past Fill: "Allow more closer") the closest step, four times Fill: cut to the template's room, nothing
+     of the view outside it, the scale field and the drawing area's viewport at that scale.
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -429,6 +433,67 @@ test('(templates, company CEF template) Download it: the company\'s template wit
   // printed on: the company's (completed) and the CEF's plan on it as on the company's own
   const out = onTpl(r.text, SK.sample, { dims: DIMS });
   assert.deepEqual(rules(out.text), []); assert.ok(out.text.includes('DEMO TELCO STANDARD'));
+});
+
+/* (beta 7.40, CEF view size) the isometric and the top view of a plan on a template: each one's scale, its scale field and what the editor is told of it (s.vz) */
+const vzOn = (text, sk) => { E.ARG2 = { text, sk, foot: FOOT }; return JSON.parse(vm.runInContext(`JSON.stringify((() => { const sd = CefTpl.seed(ARG2.text, T, null, { name: 'DEMO CLIENT A3', foot: ARG2.foot }), X = JSON.parse(JSON.stringify(ARG2.sk));
+  const A = X.site.vz ? (() => { const Y = JSON.parse(JSON.stringify(X)); delete Y.site.vz; return tplSheets(Y, sd, {}); })() : null, e = 1e-6;      /* (beta 7.40, past Fill) out: what of the view is not inside its room (the tables: what the sheets at Auto have) */
+  return { DA: sd.DA, v: tplSheets(X, sd, {}).filter(s => s.vz).map(s => { const B = s.vz.box, fr = A && new Set(A.find(a => a.name === s.name).prims.map(p => JSON.stringify(p)));
+    return { name: s.name, N: s.N, scale: s.prims.tb.scale, vz: s.vz, out: fr ? s.prims.filter(p => !fr.has(JSON.stringify(p)) && !(p.k === 'tx' && /^1:\\d/.test(p.s))).map(p => p.k === 'sym' ? [p.p[0], p.p[1], p.p[0], p.p[1]] : primBox([p])).filter(b => !(b[0] >= B[0] - e && b[1] >= B[1] - e && b[2] <= B[2] + e && b[3] <= B[3] + e)).length : null }; }) }; })())`, E)); };
+test('(beta 7.40, CEF view size) on a client\'s template and the generic one: Fill as large as fits the template\'s own drawing area; the scale field and the drawing area\'s viewport at that scale; closer than Fill cut to its room', () => {
+  const copy = () => JSON.parse(JSON.stringify(SK.named)), F0 = copy(), C0 = copy(); F0.site.vz = { iso: { n: 'fill' }, top: { n: 'fill' } }; C0.site.vz = { iso: { n: 20 }, top: { n: 20 } };
+  const scl = (n, N) => '1:' + N + (n === 'ISOMETRIC' ? ' ALONG AXES' : '');
+  /* the app's own frame (the editor's small sheet is laid out on it): the generic template's drawing area is the same, so the same scales */
+  E.ARG2 = { sk: F0 }; const own = JSON.parse(vm.runInContext('JSON.stringify(buildSheets(JSON.parse(JSON.stringify(ARG2.sk)), {}).filter(s => s.vz).map(s => [s.name, s.N]))', E));
+  const want = { client: [['ISOMETRIC', 200, 152], ['TOP VIEW', 100, 99]], generic: [['ISOMETRIC', 125, 125], ['TOP VIEW', 100, 90]] };
+  for (const [tn, tpl] of [['client', SEED], ['generic', GENERIC]]) {
+    const A = vzOn(tpl, SK.named), F = vzOn(tpl, F0), C = vzOn(tpl, C0), DA = F.DA;
+    assert.deepEqual(F.v.map((q) => [q.name, A.v.find((a) => a.name === q.name).N, q.N]), want[tn], `${tn}: Auto and Fill`);
+    for (const q of F.v) {
+      const b = q.vz.box, at = q.vz.at, a = A.v.find((x) => x.name === q.name);
+      assert.ok(q.vz.fill && q.N <= a.N && q.scale === scl(q.name, q.N) && a.scale === scl(q.name, a.N), `${tn}, ${q.name}: Fill 1:${q.N} (Auto 1:${a.N}), the scale field ${q.scale}`);
+      assert.deepEqual(b, a.vz.box, `${tn}, ${q.name}: the room Auto has`);
+      assert.ok(b[0] >= DA[0] && b[1] >= DA[1] && b[2] <= DA[2] && b[3] <= DA[3], `${tn}, ${q.name}: its room ${b} inside the template's drawing area ${DA}`);
+      assert.ok(at[0] >= b[0] - 1e-6 && at[1] >= b[1] - 1e-6 && at[2] <= b[2] + 1e-6 && at[3] <= b[3] + 1e-6, `${tn}, ${q.name}: the drawing ${at} inside its room`);
+    }
+    assert.deepEqual(C.v.map((q) => [q.N, q.vz.over, q.vz.fn, q.scale, q.out]), F.v.map((q) => [q.vz.min, true, q.N, scl(q.name, q.vz.min), 0]), `${tn}: the closest there is, four times Fill: cut to its room, its scale field`);
+    assert.ok(F.v.every((q) => q.vz.min >= 20 && q.vz.min >= q.N / 4 && q.vz.min < q.N), `${tn}: four times Fill at most`);
+    if (tn === 'generic') assert.deepEqual(F.v.map((q) => [q.name, q.N]), own, 'the generic template: the scales of the app\'s own frame');
+    /* the DXF on the template: the drawing area of each sheet looks at its page at 1:N, the scale field says so */
+    const r = onTpl(tpl, F0), R = read(r.text);
+    for (const q of F.v) { const i = r.sheets.findIndex((x) => x.name === q.name), sh = R.sheets[i], P = r.sheets[i], area = sh.vps.slice(1).sort((x, y) => num(y, 40) * num(y, 41) - num(x, 40) * num(x, 41))[0];
+      assert.equal(P.N, q.N); assert.ok(Math.abs(num(area, 41) / num(area, 45) - 1000 / q.N) < 1e-6, `${tn}, ${q.name}: the drawing area at 1:${q.N}`);
+      assert.ok(sh.texts.some((t) => t.includes(scl(q.name, q.N))), `${tn}, ${q.name}: the scale field ${scl(q.name, q.N)}`); }
+    assert.deepEqual(rules(r.text), [], `${tn}: AutoCAD's rules`);
+    const r2 = onTpl(tpl, C0), R2 = read(r2.text);      /* (past Fill) the same, at the closest step */
+    for (const q of C.v) { const i = r2.sheets.findIndex((x) => x.name === q.name), sh = R2.sheets[i], area = sh.vps.slice(1).sort((x, y) => num(y, 40) * num(y, 41) - num(x, 40) * num(x, 41))[0];
+      assert.equal(r2.sheets[i].N, q.N); assert.ok(Math.abs(num(area, 41) / num(area, 45) - 1000 / q.N) < 1e-6, `${tn}, ${q.name}: past Fill, the drawing area at 1:${q.N}`);
+      assert.ok(sh.texts.some((t) => t.includes(scl(q.name, q.N))), `${tn}, ${q.name}: past Fill, the scale field ${scl(q.name, q.N)}`); }
+    assert.deepEqual(rules(r2.text), [], `${tn}: past Fill, AutoCAD's rules`);
+  }
+});
+
+/* (beta 7.41, item 113) a name highlighted on a client's template and the generic one: the client-template writer writes its fill as the CEF's own
+   DXF does (a SOLID in the nearest AutoCAD colour, 62, and its true colour, 420, before the texts of its sheet); the DXF still keeps AutoCAD's rules */
+test('(beta 7.41, item 113) on a client\'s template and the generic one: a name highlighted is a SOLID in its true colour (420) and the nearest AutoCAD colour (62), before the texts; AutoCAD\'s rules kept', () => {
+  E.ARG3 = { sk: SK.named };
+  const key = vm.runInContext('(() => { const S = JSON.parse(JSON.stringify(ARG3.sk)), i = buildIso(S, { th: 0.5 }).labs.map((b) => b.key); return i.find((k) => k !== \'tid\'); })()', E);
+  assert.ok(key, 'a name on the isometric'); const H = JSON.parse(JSON.stringify(SK.named)); H.lab = H.lab || {}; H.lab[key] = Object.assign({}, H.lab[key], { hl: '#FFFF00' });
+  for (const [tn, tpl] of [['client', SEED], ['generic', GENERIC]]) {
+    const r = onTpl(tpl, H), d = new T.Doc(r.text), lists = [d.sec('ENTITIES').recs];
+    let cur = null; for (const x of d.sec('BLOCKS').recs) { if (typ(x) === 'BLOCK') { cur = []; lists.push(cur); } else if (cur && typ(x) !== 'ENDBLK') cur.push(x); }
+    const fills = [];
+    for (const L of lists) L.forEach((x, i) => { if (typ(x) === 'SOLID' && String(get(x, 420, '')).trim() === '16776960') fills.push([L, i, x]); });
+    assert.ok(fills.length >= 1, `${tn}: the name's fill written (${fills.length})`);
+    for (const [L, i, x] of fills) {
+      assert.equal(+get(x, 62), 2, `${tn}: AutoCAD colour 2 (yellow)`);
+      const own = owner(x), later = L.slice(i + 1).filter((y) => owner(y) === own && ['SOLID', 'LINE', 'LWPOLYLINE', 'CIRCLE', 'ARC'].includes(typ(y)) && !String(get(y, 420, '')).trim());
+      const txt = L.slice(0, i).filter((y) => owner(y) === own && typ(y) === 'TEXT');
+      assert.deepEqual([later.length, txt.length], [0, 0], `${tn}: over the lines and under the texts of its sheet`);
+    }
+    assert.deepEqual(rules(r.text), [], `${tn}: AutoCAD's rules`);
+    const n = onTpl(tpl, SK.named); assert.ok(!/\n420\r?\n\s*16776960\r?\n/.test(n.text), `${tn}: no highlight, no fill`);
+  }
 });
 
 test('without a template: the CEF\'s DXF (with its layout tabs, and of the older kind), its PDF, sheets and KML as beta 7.16 made them, byte for byte', async () => {
