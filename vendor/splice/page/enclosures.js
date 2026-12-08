@@ -812,7 +812,8 @@
   }
   function renAct(a) {
     var id = String(ST.panel.at || '').slice(4), f = recField(id); if (!f) return;
-    if (a === 'ask') { ST.renAsk = id; window.UIpanel.renderPanel(); setTimeout(function () { var e = $('renIn'); if (e) { e.focus(); e.select(); } }, 30); return; }
+    /* (stage 34, item 108) ⋯ › Rename ID: its Details card opened, its ID's box ready to type in */
+    if (a === 'ask') { if (/^(enc|fdu):/.test(String(ST.panel.at || ''))) { ST.detOpen = Object.assign({}, ST.detOpen); ST.detOpen[id] = true; } else ST.renAsk = id; window.UIpanel.renderPanel(); setTimeout(function () { var e = $('renIn'); if (e) { e.focus(); e.select(); } }, 30); return; }
     if (a === 'no') { ST.renAsk = null; window.UIpanel.renderPanel(); return; }
     var v = val('renIn').toUpperCase(); ST.renAsk = null; if (!v || v === f.val.toUpperCase()) { window.UIpanel.renderPanel(); return; }
     /* the app: the record's own field (a closure's or dummy NAP's ID: setEnclosure name; an ODF's FDU ID: setFdu); kept with the splicing

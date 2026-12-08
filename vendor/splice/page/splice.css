@@ -659,6 +659,23 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .fd .fro{color:var(--ink);font-size:calc(13px * var(--fs))}
 .fd .idv{display:flex;align-items:center;gap:6px;min-width:0}.fd .idv b{overflow-wrap:anywhere}.fd .idask{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fd .idask input{min-width:0;width:12em;max-width:100%}
 .fd .fx{font-size:calc(12px * var(--fs));color:var(--muted)}.fd .fx .why{margin:2px 0}.fd .fx .btnrow{margin:4px 0 0}.fd .fx .msg{margin:4px 0}
+/* (stage 34, item 108, the owner: "i prefer the GUI of photo2 ... do this for all elements that needs details editing easy") every Details card
+   alike: each field's name in plain words over a box as wide as the card (a choice: its value and a chevron; its ID: typed in place) */
+.dgrid{grid-template-columns:1fr;gap:14px;padding:2px 14px 14px}
+.fd{gap:6px}
+.fd .fl{font:600 calc(13px * var(--fs))/1.3 var(--sans);color:var(--muted);text-transform:none;letter-spacing:0}
+.fd .fl small{font-weight:500}.fd.need .fl{color:#d9480f}
+.fd .fc{gap:6px 8px}
+.fd .fc>.ddrow{flex:1 1 100%;min-width:0;display:flex}.fd .fc .ddw{width:100%;flex:1 1 100%}.fd .fc .ddbtn{width:100%;min-height:42px;justify-content:space-between;padding:0 12px 0 14px;border-radius:10px;font:500 calc(14.5px * var(--fs))/1.25 var(--sans)}
+.fd .fc .ddbtn .ddc{font-size:1em}
+.fd .fbox{display:flex;align-items:center;gap:2px;width:100%;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.fd .fbox:focus-within{border-color:#1c7ed6;box-shadow:0 0 0 2px rgba(28,126,214,.25)}
+.fd .fbox .pre{color:var(--muted);font:500 calc(14.5px * var(--fs)) var(--mono);white-space:nowrap}
+.fd .fbox input{flex:1;min-width:0;height:40px;padding:0;border:0;outline:0;background:none;color:var(--ink);font:500 calc(14.5px * var(--fs)) var(--mono)}
+.fd .fbox input[readonly]{color:var(--muted)}
+.fd.ro .fro,.fd .fc>.fro{display:flex;align-items:center;width:100%;min-height:42px;padding:6px 14px;border:1px dashed var(--line);border-radius:10px;background:var(--soft);box-sizing:border-box;font-size:calc(14px * var(--fs))}
+.fd .fc .nother{display:flex;align-items:center;gap:6px;width:100%}.fd .fc .nother input{flex:1;min-height:40px;border-radius:10px}
+@media (max-width:899px){.fd .fc .ddbtn,.fd .fbox,.fd.ro .fro,.fd .fc>.fro{min-height:46px}.fd .fbox input{height:44px;font-size:16px}}
 .wh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:16px 0 6px;font:800 calc(13px * var(--fs)) var(--sans);color:var(--ink)}
 .wh .m{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);flex:1}
 .wh .ibw{margin-left:auto}.wh .ibw+.ibw{margin-left:0}

@@ -262,14 +262,14 @@
     var tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
     if (e.key === 'Escape' && pop) { var b0 = pop.btn; closePop(); try { b0.focus(); } catch (x) { /* none */ } return; }
     if (e.key === 'Escape') { if (!$('ovl').hidden) { closeOverlay(); return; }
-      if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); return; } /* (demo 6) Esc in a field: its question goes, or it is left */
+      if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else { if (tg.id === 'renIn' && tg.hasAttribute('data-v0')) tg.value = tg.getAttribute('data-v0'); /* (stage 34, item 108: Esc leaves its ID as it was) */ tg.blur(); } return; } /* (demo 6) Esc in a field: its question goes, or it is left */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
       if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.carry) { window.UIstage.carryOff(); toast('Copy: stopped'); return; } /* (item 95) */ if (ST.boxTool && !ST.sel.length) { ST.boxTool = false; render(); return; } /* (item 91) */ if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
     /* (demo 6, item 20, the owner: "can you allow delete as disconnect? and enter as ok or done") Enter in a field: the OK / Done / Add / Save
        beside it (a box's own default button); Ctrl+Enter in a text area; Esc in a field: leaves it (an open box closes, above) */
     if (typing) {
-      if (e.key === 'Enter' && !e.isComposing && (tg.tagName !== 'TEXTAREA' || e.ctrlKey || e.metaKey)) { var ok = okNear(tg); if (ok) { e.preventDefault(); ok.click(); return; } if (tg.id === 'cidIn' || tg.id === 'nOther') tg.blur(); }
-      if (e.key === 'Escape') { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); }
+      if (e.key === 'Enter' && !e.isComposing && (tg.tagName !== 'TEXTAREA' || e.ctrlKey || e.metaKey)) { var ok = okNear(tg); if (ok) { e.preventDefault(); ok.click(); return; } if (tg.id === 'cidIn' || tg.id === 'clegIn' || tg.id === 'nOther' || tg.id === 'renIn') tg.blur(); }
+      if (e.key === 'Escape') { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else { if (tg.id === 'renIn' && tg.hasAttribute('data-v0')) tg.value = tg.getAttribute('data-v0'); /* (item 108: Esc leaves its ID as it was) */ tg.blur(); } }
       return;
     }
     if (e.key === 'Enter' && !$('ovl').hidden && !(tg && tg.closest && tg.closest('button, a, [role="button"], select'))) { var ok2 = okNear(document.querySelector('#ovl .dlg') || $('ovl')); if (ok2) { e.preventDefault(); ok2.click(); } return; }
@@ -312,7 +312,7 @@
     if (/^cab:/.test(at)) { window.UIenc.removeCab(at.slice(4)); return true; }
     return false;
   }
-  function onChange(e) { var t = e.target; if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
+  function onChange(e) { var t = e.target; if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'renIn' && !t.readOnly) { window.UIenc.renAct('ok'); return; } /* (stage 34, item 108: its ID typed in its box) */ if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
   /* ---------- (stage 33, item 100, the owner: "edit details pane, can you allow user to adjust the size as needed?") the panel's size: on a
      computer its width, its left edge dragged (or the arrow keys on it; a double-click: as it was); on a phone the sheet's height, its head
      dragged (it stays where it is let go; lowered or raised to the end: peek or full). Kept on this device (localStorage), for every project ---------- */

@@ -133,7 +133,7 @@ test('one ODF (item 61): one tile; its dialog: site name, FDU ID, New or Existin
   assert.deepEqual(after, { name: 'DEMO HOMING A', fdu: 'DMA_FDU_009', ports: 144, status: 'existing', odf: '144F' }, 'the FDU ID as typed, existing, 144 ports');
   // the FDU ID renamed later from its page (kept with the splicing: a point placed here)
   await S(fr, (i) => window.UI.openPanel('fdu:' + i), id); await wait(page, 300);
-  assert.match(await S(fr, () => document.getElementById('pbody').innerText), /FDU ID\s*DMA_FDU_009/);
+  assert.deepEqual(await S(fr, () => { const i = document.getElementById('renIn'); return [i.closest('.fd').querySelector('.fl').textContent, i.value]; }), ['FDU ID', 'DMA_FDU_009']); /* (stage 34, item 108: a box of its own) */
   await S(fr, () => window.UIenc.renAct('ask')); await fr.fill('#renIn', 'DMA_FDU_010'); await S(fr, () => window.UIenc.renAct('ok')); await wait(page, 300);
   assert.equal(await S(fr, (i) => window.AskPage.state.ctx.B.ptBy[i].fdu, id), 'DMA_FDU_010');
   await S(fr, () => window.UIcore.undo()); await S(fr, () => window.UIcore.undo()); await wait(page, 300);
@@ -1671,5 +1671,47 @@ test('moving words with a finger and several boxed (stage 34, item 106): a phone
   for (const k of picked) assert.equal(await frameOn(fr, k, F0[k]), 'on', k + ': its frame on it');
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test('the Details cards (stage 34, item 108, the owner: "i prefer the GUI of photo2 ... do this for all elements that needs details editing easy"): every kind\'s card alike, on a computer and a phone: each field named in plain words over a box as wide as the card, the ID a box to type in (Enter writes it, Esc puts it back); the folded line says it all', async () => {
+  for (const phone of [false, true]) {
+    const { ctx, page, fr, errors } = await openPage({ phone });
+    await answer(fr); await wait(page, 300); await withBypass(page, fr);
+    await page.addStyleTag({ content: '#toast{display:none!important}' }); await fr.addStyleTag({ content: '#toast{display:none!important}' });
+    const kinds = { 'a new closure': 'enc:d7tp20', 'an existing closure': 'enc:d7tp12', 'the dummy NAP': 'enc:d7pp20', 'an existing ODF': 'fdu:d7site01', 'a new ODF': 'fdu:d7site02', 'the bypass site': 'enc:cb1', 'an existing cable': 'cab:d7f1', 'a new cable': 'cab:d7f2' };
+    for (const [what, r] of Object.entries(kinds)) {
+      await S(fr, (q) => { window.UI.openPanel(q); }, r); await wait(page, 400);
+      if (phone) { await S(fr, () => window.UI.sheetTo('full')); await wait(page, 300); }
+      const c = await S(fr, () => { const d = document.getElementById('detCard'); if (!d) return null; if (!d.classList.contains('open')) d.querySelector('.dsum').click(); return true; }); assert.ok(c, what + ': a Details card'); await wait(page, 250);
+      const card = await S(fr, () => { const d = document.getElementById('detCard'), g = d.querySelector('.dgrid'), gw = g.getBoundingClientRect().width - parseFloat(getComputedStyle(g).paddingLeft) - parseFloat(getComputedStyle(g).paddingRight);
+        return { sum: d.querySelector('.dsum .st').textContent, cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, pencil: d.querySelectorAll('[data-ren="ask"], .idask, .idv').length,
+          rows: [...d.querySelectorAll('.fd')].map((f) => { const l = f.querySelector('.fl'), cs = getComputedStyle(l), boxes = [...f.querySelectorAll('.fc .ddbtn, .fc .fbox, .fc > .fro, .fc input[type=text]:not(.fbox input)')].filter((e) => e.offsetParent);
+            return { l: l.textContent.trim(), up: cs.textTransform, w: boxes.map((e) => +(e.getBoundingClientRect().width / gw).toFixed(2)), above: boxes.every((e) => e.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 1) }; }) }; });
+      assert.ok(card.sum.length > 3, what + ': its folded line: ' + card.sum);
+      assert.equal(card.cols, 1, what + ': one field a row'); assert.equal(card.pencil, 0, what + ': no ID as words and a pencil');
+      card.rows.forEach((f) => {
+        assert.equal(f.up, 'none', what + ' · ' + f.l + ': not in capitals'); assert.match(f.l, /^[A-Z0-9]/, what + ': its name starts with a capital'); assert.ok(/[a-z]/.test(f.l) || /^([A-Z]{1,4} ?)+$/.test(f.l), what + ' · ' + f.l + ': sentence case (FDU ID: two short names)');
+        assert.ok(f.above, what + ' · ' + f.l + ': its name over its box'); f.w.forEach((x) => assert.ok(x > 0.9, what + ' · ' + f.l + ': its box as wide as the card (' + x + ')'));
+      });
+      assert.ok(card.rows.some((f) => f.w.length), what + ': boxes');
+      // its ID a box of its own (an element's, a cable's)
+      const idSel = /^cab:/.test(r) ? '#cidIn' : '#renIn';
+      if (r !== 'enc:cb1') assert.ok(await S(fr, (q) => { const i = document.querySelector('#detCard ' + q); return !!i && i.type === 'text' && !i.readOnly; }, idSel), what + ': its ID typed in place');
+      // folded again: one line
+      await S(fr, () => document.querySelector('#detCard .dsum').click()); await wait(page, 250);
+      assert.equal(await S(fr, () => document.getElementById('detCard').classList.contains('open')), false, what + ': folds');
+      await S(fr, () => document.querySelector('#detCard .dsum').click()); await wait(page, 250);
+    }
+    // the closure's ID: typed in its box, Enter writes it (one Undo step); Esc puts back what it was
+    await S(fr, () => window.UI.openPanel('enc:d7tp20')); await wait(page, 400);
+    await fr.fill('#detCard #renIn', 'CL-0799'); await fr.press('#detCard #renIn', 'Escape'); await wait(page, 250);
+    assert.equal(await S(fr, () => document.getElementById('renIn').value), 'CL-0720', 'Esc: as it was'); assert.equal(await S(fr, () => window.UIcore.ptName('d7tp20')), 'CL-0720');
+    await fr.fill('#detCard #renIn', 'cl-0799'); await fr.press('#detCard #renIn', 'Enter'); await wait(page, 400);
+    assert.equal(await S(fr, () => window.UIcore.ptName('d7tp20')), 'CL-0799', 'Enter: renamed');
+    assert.match(await S(fr, () => document.querySelector('#detCard .dsum .st').textContent), /^CL-0799 · /, 'its folded line too');
+    await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.equal(await S(fr, () => window.UIcore.ptName('d7tp20')), 'CL-0720', 'one Undo step');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
 });
 

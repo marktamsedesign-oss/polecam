@@ -166,13 +166,15 @@ test('the records: a closure\'s size and ID written through the app (Undo puts t
   await tap(fr, '#undoBtn');
   await until(async () => (await recOf(page, 'd7tn20')).boq.clo === '24C', 'Undo: the record 24C again');
   // its ID: CL-0820 → CL-0821 on the record (closureId)
-  await tap(fr, '#detCard [data-ren="ask"]'); await fr.fill('#renIn', 'cl-0821'); await tap(fr, '[data-ren="ok"]');
+  await fr.fill('#detCard #renIn', 'cl-0821'); await fr.press('#detCard #renIn', 'Enter'); await wait(page, 250); /* (stage 34, item 108: its ID a box in its details) */
   await until(async () => (await recOf(page, 'd7tn20')).closureId === 'CL-0821', 'the record renamed');
   assert.match(await panelText(fr), /Closure CL-0821/);
   // the exchange's ODF: its FDU ID (the ODF record's own part, the site's code kept off it)
   await fr.evaluate(() => window.UI.openPanel('fdu:d7site01')); await wait(page, 400);
   assert.match(await panelText(fr), /DMO701_FDU_001/);
-  await tap(fr, '#elMore'); await tap(fr, '.elmenu [data-ren="ask"]'); await fr.fill('#renIn', 'FDU_002'); await tap(fr, '[data-ren="ok"]'); /* (⋯ › Rename ID) */
+  await tap(fr, '#elMore'); await tap(fr, '.elmenu [data-ren="ask"]'); /* (⋯ › Rename ID: its details opened, its ID box ready) */
+  assert.equal(await fr.evaluate(() => document.activeElement && document.activeElement.id), 'renIn');
+  await fr.fill('#renIn', 'FDU_002'); await fr.press('#renIn', 'Enter'); await wait(page, 250);
   await until(async () => (await recOf(page, 'd7odf01')).poleId === 'FDU_002', 'the ODF record renamed');
   assert.match(await panelText(fr), /DMO701_FDU_002/);
   s = await state(fr); assert.deepEqual(s.D.rec || {}, {}, 'no override kept: the records hold them');
