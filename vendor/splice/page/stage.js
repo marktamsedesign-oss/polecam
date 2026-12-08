@@ -218,6 +218,15 @@
     var d0 = dB(pts[0], boxOf('sym:' + ids[0])) + dB(pts[1], boxOf('sym:' + ids[1])), d1 = dB(pts[0], boxOf('sym:' + ids[1])) + dB(pts[1], boxOf('sym:' + ids[0]));
     if (d1 < d0) ids.reverse(); return pts.map(function (p, i) { return { p: p, id: ids[i] }; });
   }
+  /** (stage 32, item 97) the element a cable's end handle is over (sheet mm, y up), not either of its own ends: an ODF, a closure, a dummy NAP or a
+      bypass; null: none (the end stays, on the side nearest) */
+  function endTarget(a, p) {
+    var c = String(a.key).slice(4).split('~'), O = C.out(), out = null, best = Infinity;
+    O.boxes.forEach(function (e, k2) { if (!/^sym:/.test(k2)) return; var id = k2.slice(4), b = e.box; if (id === c[1] || id === c[2]) return;
+      if (p[0] < b[0] - 1 || p[0] > b[2] + 1 || p[1] < b[1] - 1 || p[1] > b[3] + 1) return; var t = C.ptType(id); if (!(t === 'site' || t === 'closure' || t === 'dnap')) return;
+      var d = Math.hypot(p[0] - (b[0] + b[2]) / 2, p[1] - (b[1] + b[3]) / 2); if (d < best) { best = d; out = id; } });
+    return out;
+  }
   /** the side of a box nearest a point (sheet mm, y up): the middle of its left, right, top or bottom side */
   function sideAt(b, p) { var c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], M = { L: [b[0], c[1]], R: [b[2], c[1]], T: [c[0], b[3]], B: [c[0], b[1]] }, best = 'L', bd = Infinity;
     Object.keys(M).forEach(function (s) { var d = Math.hypot(p[0] - M[s][0], p[1] - M[s][1]); if (d < bd) { bd = d; best = s; } }); return best; }
@@ -392,7 +401,10 @@
     if (act.kind === 'pan') { var v = act.vb; ST.vb[ST.view] = { x: v.x - dx / kk, y: v.y - dy / kk, w: v.w, h: v.h }; applyVB(); return; }
     if (act.kind === 'move') { var mx = dx / kk, my = dy / kk, sn = snapOf(act.gd, mx, my, kk, e.altKey); mx = sn.d[0]; my = sn.d[1];
       var tr = 'translate(' + f2(mx) + ' ' + f2(my) + ')'; act.g.forEach(function (g) { g.setAttribute('transform', tr); }); act.d = [mx, my]; guides(sn.lines); liveLdrDraw(act.ldr, mx, my); return; }
-    if (act.kind === 'end') { var mm = toMM(e.clientX, e.clientY), bx = boxOf('sym:' + act.id); act.el.setAttribute('cx', f2(mm[0])); act.el.setAttribute('cy', f2(mm[1])); if (bx) { act.side = sideAt(bx, [mm[0], H - mm[1]]); guides([sideLine(bx, act.side)]); } return; }
+    if (act.kind === 'end') { var mm = toMM(e.clientX, e.clientY), bx = boxOf('sym:' + act.id); act.el.setAttribute('cx', f2(mm[0])); act.el.setAttribute('cy', f2(mm[1]));
+      /* (stage 32, item 97) dropped on another element: the cable's end goes there (a cable placed here); its outline says so */
+      act.to = endTarget(act, [mm[0], H - mm[1]]); if (act.to) { var tb = boxOf('sym:' + act.to); guides(['L', 'R', 'T', 'B'].map(function (s2) { return sideLine(tb, s2); })); return; }
+      if (bx) { act.side = sideAt(bx, [mm[0], H - mm[1]]); guides([sideLine(bx, act.side)]); } return; }
     if (act.kind === 'size' || act.kind === 'turn') {
       var m0 = toMM(act.x0, act.y0), m1 = toMM(e.clientX, e.clientY), c = act.c, gs = groupsOf(followers([act.key]));
       if (act.kind === 'size') { var f = Math.max(0.2, Math.min(5, Math.hypot(m1[0] - c[0], m1[1] - c[1]) / Math.max(0.5, Math.hypot(m0[0] - c[0], m0[1] - c[1])))); act.f = f; gs.forEach(function (g) { g.setAttribute('transform', 'translate(' + f2(c[0]) + ' ' + f2(c[1]) + ') scale(' + f2(f) + ') translate(' + f2(-c[0]) + ' ' + f2(-c[1]) + ')'); }); }
@@ -410,7 +422,7 @@
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
     if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
-    if (a.kind === 'end') { guides([]); if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
+    if (a.kind === 'end') { guides([]); if (a.moved && a.to && window.UIenc) { if (!window.UIenc.repoint(a.key, a.id, a.to)) drawSel(); return; } if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
     if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
     if (a.kind === 'tap' && !a.moved) {

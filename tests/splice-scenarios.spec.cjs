@@ -743,3 +743,72 @@ test('item 87, quiet: the blue button only for the first questions; no warning b
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/* (stage 32, item 97, the owner: "The app automatically edit the detailed splicing if single line diagram changes.. the single line diagram will be
+   the source of truth in terms of elements and connections on the detailed") after hand edits on the detailed drawing (a closure, a cable's
+   bundle and its words moved): an ODF and a cable added on the single line, the cable's end then dragged to a closure (re-pointed), a closure
+   added on the 24C and erased again (asked first, its fibers named), the ODF erased while on the detailed drawing. After each: the detailed
+   drawing shows what the single line does, nothing loose or through a box, every trace whole, the hand placements where they were put and the
+   splices of the cables not touched as they were */
+test('item 97: the single line is the source of the detailed drawing: added, re-pointed and erased on it after hand edits on the detailed drawing, the detailed follows; nothing placed by hand moves, no line breaks, the other splices kept', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 200);
+  let kd = await S(fr, () => [...window.UIcore.out('det').boxes.keys()].filter((k) => /^cab:/.test(k)));
+  assert.ok(kd.length, 'the bundles: ' + kd.join()); kd = kd.find((k) => /d7f1/.test(k)) || kd[0];
+  await moveMM(fr, 'det', 'sym:d7tn20', 0, 18); await moveMM(fr, 'det', kd, 0, -9); await moveMM(fr, 'det', 'clbl:' + kd.slice(4), 6, 10); await wait(page, 200);
+  const hand = ['sym:d7tn20', kd, 'clbl:' + kd.slice(4)];
+  const where = () => S(fr, (ks) => { window.UI.setView('det'); const O = window.UIcore.out('det'); return ks.map((k) => { const o = k[0] === 'c' && k[1] === 'a' ? O.prims.find((q) => q.ov && q.part === k) : null; if (o) { const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; } const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }); }, hand);
+  const joins = () => S(fr, () => ['d7tp12', 'd7tp20', 'd7tn20'].map((id) => ((window.AskPage.state.ctx.J.C(id) || {}).joins || []).map((j) => j.a.k + '.' + j.a.f + '=' + j.b.k + '.' + j.b.f).sort().join(' ')));
+  const at0 = await where(), J0 = await joins(); assert.ok(at0.every(Boolean), 'the hand-moved parts on the detailed drawing: ' + JSON.stringify(at0));
+  const same = async (what) => { const at = await where(); hand.forEach((k, i) => assert.ok(at[i] && Math.hypot(at[i][0] - at0[i][0], at[i][1] - at0[i][1]) < 0.3, `${what}: ${k} where it was put (${at0[i]} → ${at[i]})`)); };
+  await clean(fr, 'the hand edits on the detailed drawing');
+  // an ODF and a cable to it added on the single line
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const nw = await S(fr, () => { window.UIenc.placeStart('home'); window.UIenc.placeTap(null, [360, 40]); window.UI.closeOverlay(); const ids = window.AskPage.state.ctx.B.points.map((p) => p.id); return window.AskPage.state.A.canvas.recs.filter((r) => r.element === 'Site').map((r) => r.id).pop(); });
+  await S(fr, (x) => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:' + x); window.UIenc.placeTap('sym:' + x); window.UI.closeOverlay(); }, nw); await wait(page, 400);
+  const fid = await S(fr, () => window.AskPage.state.A.canvas.runs.slice(-1)[0].fid);
+  await clean(fr, 'an ODF and a cable added on the single line'); await same('an ODF and a cable added');
+  assert.ok(await S(fr, (x) => { window.UI.setView('det'); return !!window.UIstage.boxOf('sym:' + x); }, nw), 'the new ODF on the detailed drawing');
+  assert.deepEqual(await joins(), J0, 'an ODF and a cable added: the other cables\' splices as they were');
+  // its end dragged from the exchange to CL-0820 on the single line (re-pointed)
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const pk = await S(fr, (f) => window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === f)[0].key, fid);
+  await S(fr, (k) => { window.AskPage.state.sel = ['cab:' + k]; window.UI.render(); window.UIstage.drawSel(); }, pk); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('#sv [data-h="end"]').length), 2, 'the cable\'s two end handles');
+  const h0 = await S(fr, (k) => { const O = window.UIcore.out('sld'), ln = O.prims.find((p) => p.part === 'cab:' + k && p.k === 'pl'), b = window.UIstage.boxOf('sym:d7site02'); const d = (p) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3])); const P = [ln.pts[0], ln.pts[ln.pts.length - 1]]; return d(P[0]) <= d(P[1]) ? P[0] : P[1]; }, pk);
+  const A0 = await scr(page, fr, h0), tgt = await scr(page, fr, await midOf(fr, 'sym:d7tn20'));
+  await page.mouse.move(A0.x, A0.y); await page.mouse.down(); await page.mouse.move(A0.x + 8, A0.y + 8, { steps: 3 }); await page.mouse.move(tgt.x, tgt.y, { steps: 12 }); await page.mouse.up(); await wait(page, 400);
+  if (await S(fr, () => !!document.querySelector('[data-askyes]'))) await S(fr, () => document.querySelector('[data-askyes]').click()); await wait(page, 300);
+  assert.deepEqual(await S(fr, (f) => window.AskPage.state.A.canvas.runs.find((R) => R.fid === f).path, fid), ['d7tn20', nw], 'the cable now from CL-0820 to the new ODF');
+  await clean(fr, 'the cable re-pointed to CL-0820'); await same('the cable re-pointed');
+  assert.ok(await S(fr, (f) => { window.UI.setView('det'); const pc = window.AskPage.state.ctx.B.pieces.find((p) => p.fid === f); return !!pc && [pc.from, pc.to].indexOf('d7tn20') >= 0 && [...window.UIcore.out('det').boxes.keys()].some((k) => /^cab:/.test(k) && String(window.UIcore.partInfo(k).cab || '') === pc.key); }, fid), 'the detailed drawing: the cable at CL-0820');
+  assert.deepEqual((await joins()).slice(0, 2), J0.slice(0, 2), 'the cable re-pointed: the splices at CL-0712 and CL-0720 as they were');
+  // a closure added on the 24C, then erased on the single line: asked first, its fibers named; the detailed drawing as before it
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const pk2 = await S(fr, () => window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === 'd7f2')[0].key);
+  const cl = await S(fr, (k) => { window.UIenc.placeStart('clo'); return window.UIenc.placeTap('cab:' + k, null, { quiet: true }); }, pk2); await wait(page, 300);
+  await clean(fr, 'a closure added on the 24C'); await same('a closure added on the 24C');
+  assert.ok(await S(fr, (x) => { window.UI.setView('det'); return !!window.UIstage.boxOf('sym:' + x); }, cl), 'the new closure on the detailed drawing');
+  /* (F1-2 spliced there by the user: what an erase cuts) */
+  await S(fr, (id) => { const S0 = window.AskPage.state, e = S0.ctx.J.C(id).ends; window.UIcore.change('joined', () => { S0.A.spl = Object.assign({}, S0.A.spl); S0.A.spl[id] = { joins: [1, 2].map((f) => ({ a: { k: e[0], f }, b: { k: e[1], f }, st: 'planned' })) }; }, { quiet: true }); }, cl); await wait(page, 200);
+  await clean(fr, 'F1-2 spliced at the new closure'); await same('F1-2 spliced at the new closure');
+  const del = () => S(fr, () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })));
+  await S(fr, (x) => { window.UI.setView('sld'); window.AskPage.state.sel = ['sym:' + x]; window.UI.render(); }, cl); await wait(page, 150);
+  await del(); await wait(page, 300);
+  const ask = await S(fr, () => { const d = document.querySelector('.askdlg'); return d ? d.innerText.replace(/\s+/g, ' ') : ''; });
+  assert.match(ask, /It cuts F\d/, 'asked first, the fibers it cuts named: ' + ask);
+  await S(fr, () => document.querySelector('[data-askyes]').click()); await wait(page, 400);
+  assert.ok(await S(fr, (x) => { window.UI.setView('det'); return !window.UIstage.boxOf('sym:' + x) && !window.UIcore.out('det').prims.some((q) => String(q.part || '').indexOf(x) >= 0); }, cl), 'the closure gone from the detailed drawing with its fiber lines');
+  await clean(fr, 'the closure erased'); await same('the closure erased');
+  assert.deepEqual((await joins()).slice(0, 2), J0.slice(0, 2), 'the closure erased: the splices at CL-0712 and CL-0720 as they were');
+  // the ODF erased while on the detailed drawing: the same change on the single line (its cable with it)
+  await S(fr, (x) => { window.UI.setView('det'); window.AskPage.state.sel = ['sym:' + x]; window.UI.render(); }, nw); await wait(page, 150);
+  await del(); await wait(page, 300);
+  if (await S(fr, () => !!document.querySelector('[data-askyes]'))) await S(fr, () => document.querySelector('[data-askyes]').click()); await wait(page, 400);
+  assert.ok(await S(fr, (x) => { window.UI.setView('sld'); return !window.UIstage.boxOf('sym:' + x); }, nw), 'erased on the detailed drawing: gone from the single line too');
+  assert.ok(!(await S(fr, (f) => window.AskPage.state.A.canvas.runs.some((R) => R.fid === f), fid)), 'its cable with it');
+  await clean(fr, 'the ODF erased on the detailed drawing'); await same('the ODF erased'); assert.deepEqual(await joins(), J0, 'all erased: every splice as it was');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

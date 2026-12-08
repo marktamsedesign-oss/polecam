@@ -255,6 +255,33 @@
     else go();
     return true;
   }
+  /* (stage 32, item 97, the owner: "the single line diagram will be the source of truth in terms of elements and connections on the detailed") a
+     cable placed here re-pointed on the single line: one of its ends' handles dropped on another element moves that end there. Its splices (and
+     the plan's) at the old end go: asked first, named as an erase is (Q5). Its own hand moves go (it is laid again); everything else stays where
+     it is, and the detailed drawing follows (its fiber lines re-routed, joined). A survey cable's ends are as surveyed. */
+  function repoint(key, oldId, newId, o) {
+    o = o || {}; var pk = String(key).replace(/^cab:/, ''), f = C.PIPE.fidOfKey(pk), R = (cv().runs || []).filter(function (q) { return q.fid === f; })[0];
+    if (!R) { window.UI.toast('A cable from the survey: its ends are as surveyed (change them on the As-Plan)', 'bad'); return false; }
+    var i = R.path[0] === oldId ? 0 : R.path[R.path.length - 1] === oldId ? R.path.length - 1 : -1;
+    if (i < 0) { window.UI.toast('Only an end of the cable goes to another element: its closures and dummy NAPs stay on it', 'bad'); return false; }
+    if (R.path.indexOf(newId) >= 0) { window.UI.toast(nm(newId) + ' is on this cable already', 'bad'); return false; }
+    var p2 = R.path.slice(); p2[i] = newId; var mine = function (k) { return C.PIPE.fidOfKey(k) === f; }, cut = {}, nSpl = 0, cutAdd = function (e) { var g = e && e.k ? C.PIPE.fidOfKey(e.k) : ''; if (g && +e.f > 0) (cut[g] = cut[g] || []).push(+e.f); };
+    ((((ST.A.spl || {})[oldId]) || {}).joins || []).forEach(function (j) { if (mine(j.a.k) || mine(j.b.k)) { nSpl++; cutAdd(j.a); cutAdd(j.b); } });
+    var J = []; try { J = (Jn().C(oldId) || {}).joins || []; } catch (x) { J = []; } J.forEach(function (j) { if (mine(j.a.k) || mine(j.b.k)) { cutAdd(j.a); cutAdd(j.b); } });
+    var cutTxt = Object.keys(cut).map(function (g) { return fRange(cut[g]) + ' of ' + cabName(g); }).join('; '), old = C.piecesOf(f).filter(function (q) { return q.from === oldId || q.to === oldId; }).map(function (q) { return q.key; });
+    var say = cabName(f) + ': its end moved from ' + nm(oldId) + ' to ' + nm(newId) + (nSpl ? ', ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') + ' at ' + nm(oldId) + ' gone' : '') + ' · Undo puts it back';
+    var go = function () {
+      C.change('cable end moved to ' + nm(newId), function () {
+        var A = ST.A, c1 = Object.assign({}, cv()); c1.runs = c1.runs.map(function (q) { return q.fid === f ? Object.assign({}, q, { path: p2 }) : q; }); A.canvas = c1;
+        if (A.spl && A.spl[oldId]) { A.spl = Object.assign({}, A.spl); A.spl[oldId] = Object.assign({}, A.spl[oldId], { joins: (A.spl[oldId].joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); }
+        ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(E).forEach(function (k) { var a = k.split(':'); if (/^(cab|clbl|len)$/.test(a[0]) && old.indexOf(a.slice(1).join(':')) >= 0) delete E[k]; }); });
+      }, { say: say, always: true });
+      ST.sel = []; window.UI.render();
+    };
+    if ((nSpl || cutTxt) && !o.now) window.UIdd.ask('Move the end of <b>' + esc(cabName(f)) + '</b> from ' + esc(nm(oldId)) + ' to <b>' + esc(nm(newId)) + '</b>? It cuts <b>' + esc(cutTxt) + '</b> at ' + esc(nm(oldId)) + '. Undo puts it back.', 'Move the end', go, { bad: true, title: 'Move the cable\'s end' });
+    else go();
+    return true;
+  }
   /* the survey's items removed from the splicing details: listed on the Splicing page, each with Bring back */
   function hiddenHtml() {
     var H = ST.A.hide || {}, ids = Object.keys(H).filter(function (k) { return H[k]; }); if (!ids.length) return '';
@@ -895,7 +922,7 @@
     return { key: a.join(':'), parts: Object.keys(set), ends: endsOf(Ts), color: LIVE_BLUE, conns: [], say: say, trace: Ts.length === 1 ? { k: Ts[0].k, f: Ts[0].f } : null };
   }
 
-  window.UIenc = { ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
+  window.UIenc = { repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
     pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

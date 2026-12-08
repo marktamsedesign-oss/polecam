@@ -141,7 +141,7 @@
     VIEWS.forEach(function (v) {
       if (!(opt.keep || arranged(v))) return;
       var O = out(v); if (!O || O.n > 1 || !O.place) return;
-      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || (/^lbl:/.test(k) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
       var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov }; /* ([E48] where each label is now: tried first after the change) */
@@ -182,7 +182,7 @@
       });
     };
     vs.forEach(function (v) { var h = K.v[v].lh; if (h && Object.keys(h).length) ST.E[v] = Object.assign({}, ST.E[v], { '@lh': h }); }); /* (stage 31, F7) [E48] */
-    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^lbl:/);
+    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^(lbl|clbl|len):/); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
   }
   /* (stage 31, S3: a closure or an ODF grown taller with more cables, kept where it was, reaches into its neighbour) two boxes on each other:
      the one the app keeps moves clear of the other, the shorter way; one moved by hand never moves */
@@ -226,7 +226,10 @@
       var fresh = function (k) { var c = cen(k), e = E[k] || {}; return c ? [c[0] - (+e.dx || 0) * s, c[1] - (+e.dy || 0) * s] : null; };
       var cur = {}; Object.keys(x.c).forEach(function (k) { if (O.boxes.has(k)) cur[k] = x.c[k].slice(); });
       var bxOf = function (k) { var b = O.boxes.get(k).box, c = cen(k), q = cur[k] || c; return [b[0] - c[0] + q[0], b[1] - c[1] + q[1], b[2] - c[0] + q[0], b[3] - c[1] + q[1]]; };
-      var shift = {}, mvR = function (x0, d) { Object.keys(cur).forEach(function (q) { if (cur[q][0] >= x0) { cur[q][0] += d; shift[q] = (shift[q] || 0) + d; } }); };
+      /* ((stage 32, Q7, item 97: "a part moved by hand is never moved again by the app") a box moved by hand stays: the room is made by the others, the
+         new point finds free room) */
+      var hand = function (q) { var e = (x.E0 || {})[q] || E[q]; return !!(e && (e.dx || e.dy) && !e.kp); };
+      var shift = {}, mvR = function (x0, d) { Object.keys(cur).forEach(function (q) { if (cur[q][0] >= x0 && !hand(q)) { cur[q][0] += d; shift[q] = (shift[q] || 0) + d; } }); };
       news.forEach(function (k) {
         var id = k.slice(4), nb = [], c0 = cen(k), f0 = fresh(k), b0 = O.boxes.get(k).box; if (!c0 || !f0) return;
         P.cables.forEach(function (c) { var o = c.from === id ? c.to : c.to === id ? c.from : null; if (o && cur['sym:' + o] && nb.indexOf('sym:' + o) < 0) nb.push('sym:' + o); });
