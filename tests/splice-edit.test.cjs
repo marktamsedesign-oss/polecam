@@ -18,6 +18,9 @@
    - Sheets and print (stage 32, the owner's Q9, Q10, Q12), on made-up models: a detailed drawing split into sheets has no sheet edge through an
      element's box where the frames have room (Q9), each sheet prints MATCH LINE · SEE SHEET n along the edges it shares with the others (Q10);
      a CONNECTIONS table too tall for the single line's sheet goes alone on the sheets after it, every row once (Q12). The old ways when asked.
+   - The owner's 18th feedback (stage 34): the fibers' ranges on the sides of the cables they are spliced into (item 107); a reserve port's
+     site name, site ID, project and date in PORT NOTES, an older note's project (item 109); a highlight in any colour turned with its words,
+     in the DXF (item 110); no EXIST. ODF / PROP. ODF in an ODF's box, every kind in the legend, Broadband's kept (item 115).
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -290,3 +293,21 @@ test('a highlight (item 110) as the Drawing\'s: any colour (the nearest of the D
   const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer');
 });
 
+test('the detailed drawing\'s boxes (item 115): no EXIST. ODF or PROP. ODF in an ODF\'s box (the legend says it: NEW ODF, EXISTING ODF); a dummy NAP keeps DUMMY NAP (its box looks like an ODF\'s); an existing dummy NAP has its own legend entry; the Broadband drawing keeps PROP. ODF', () => {
+  const SP = globalThis.Splice, r = run2(), det = (m) => sheetsOf(m, 'detailed').flatMap((s) => s.prims);
+  const P = det(r.model), T = P.filter((q) => q.k === 'tx').map((q) => String(q.s)), leg = P.filter((q) => q.k === 'tx' && q.part === 'legend').map((q) => String(q.s));
+  assert.ok(!T.some((t) => /EXIST\. ODF|PROP\. ODF/.test(t)), 'no ODF type words on the sheet');
+  assert.ok(leg.includes('EXISTING ODF') && leg.includes('NEW ODF'), 'the legend: ' + leg.join(' | '));
+  assert.ok(leg.includes('PROPOSED CLOSURE') && leg.includes('EXISTING CLOSURE') && leg.includes('DUMMY NAP (SMALL CELL)'), 'every kind on the sheet');
+  assert.ok(P.some((q) => q.k === 'tx' && q.s === 'DUMMY NAP' && q.part === 'sym:d7pp20'), 'the dummy NAP\'s box keeps DUMMY NAP');
+  // an existing dummy NAP: EXISTING DUMMY NAP (SMALL CELL) in blue
+  const m = clone(r.model); m.points.find((p) => p.id === 'd7pp20').status = 'existing';
+  const P2 = det(m), leg2 = P2.filter((q) => q.k === 'tx' && q.part === 'legend').map((q) => String(q.s));
+  assert.ok(leg2.includes('EXISTING DUMMY NAP (SMALL CELL)') && !leg2.includes('DUMMY NAP (SMALL CELL)'), 'its own entry: ' + leg2.join(' | '));
+  assert.ok(P2.some((q) => q.part === 'legend' && q.lay === 'DNAP_EXIST'), 'its symbol blue');
+  // the DXF and the PDF draw what the sheets hold
+  const sh = sheetsOf(r.model, 'detailed'); assert.ok(!/EXIST\. ODF|PROP\. ODF/.test(SP.toDXF(sh)), 'not in the DXF');
+  // Broadband: the ODF's box and the NAPs' are the same black box, its legend has no ODF: PROP. ODF kept
+  const bb = SP.build(clone(SP.samples.broadband.model), ['detailed']).sheets.flatMap((s) => s.prims).filter((q) => q.k === 'tx').map((q) => q.s);
+  assert.ok(bb.includes('PROP. ODF'), 'Broadband: kept');
+});

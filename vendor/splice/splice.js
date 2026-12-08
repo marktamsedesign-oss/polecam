@@ -100,6 +100,11 @@
    [E61] (stage 34, item 109, the owner: "for the Reserve ports: put Site Details and Reserve date") a reserve port's note is { site,
          siteId (its PLA ID), project, date (YYYY-MM-DD) } (an older one's proj read as its project): P13-16 RESERVED 2026-12-08: SAMPLE SITE
          (PLA-0000) / SAMPLE PROJECT; no date: RESERVED: …; a site's ID alone: (its ID) in its place.
+   [E62] (stage 34, item 115, the owner: "remove this Exist. ODF, since it is understandable that using the legends this is a existing ODF")
+         on the Access detailed drawing an ODF's box has no EXIST. ODF / PROP. ODF in it (the legend's NEW ODF and EXISTING ODF say it); a
+         dummy NAP's keeps DUMMY NAP (its box is an ODF's box in the same colour); an existing dummy NAP has its own legend entry. The
+         Broadband detailed drawing keeps PROP. ODF: there the ODF and the NAPs are the same black box and its legend has no ODF. With no
+         title in it, an ODF's box keeps other words out itself (placer's keep): a cable's words went into its empty middle.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1269,12 +1274,15 @@
      points apart cannot undo it). What is drawn is kept in a grid of 8 mm cells, so a look is quick. */
   /* [E48] (stage 31, F7: "each addition moves other labels far") H: { hint: { '<owner>#<n>': i }, pick: {} }: the candidate a label took last
      time (edits[view]['@lh'], written by the page as a change is made) tried first, kept when it meets nothing; pick: what each took now */
-  function placer(G, outline, H) {
+  /* [E62] keep: boxes ({ b: [x0, y0, x1, y1], ow }) that no other owner's words go into: the detailed drawing's ODF boxes, whose title no longer
+     fills them (item 115); an outline box alone would take a cable's words into its empty middle */
+  function placer(G, outline, H, keep) {
     const cells = new Map(), C = 8, key = (i, j) => i + ',' + j;
     const add = Q => clashItems(Q, outline).forEach(it => { for (let i = Math.floor(it.b[0] / C); i <= Math.floor(it.b[2] / C); i++) for (let j = Math.floor(it.b[1] / C); j <= Math.floor(it.b[3] / C); j++) { const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(it); } });
     const meets = Q => {
       let n = 0; const seen = new Set();
-      clashItems(Q, outline).forEach(c => { seen.clear(); for (let i = Math.floor((c.b[0] - TXGAP) / C); i <= Math.floor((c.b[2] + TXGAP) / C); i++) for (let j = Math.floor((c.b[1] - TXGAP) / C); j <= Math.floor((c.b[3] + TXGAP) / C); j++) (cells.get(key(i, j)) || []).forEach(o => { if (seen.has(o)) return; seen.add(o); if (clashOf(c, o)) n += c.p.ow && c.p.ow === o.p.ow ? 100 : 1; }); });
+      clashItems(Q, outline).forEach(c => { seen.clear(); for (let i = Math.floor((c.b[0] - TXGAP) / C); i <= Math.floor((c.b[2] + TXGAP) / C); i++) for (let j = Math.floor((c.b[1] - TXGAP) / C); j <= Math.floor((c.b[3] + TXGAP) / C); j++) (cells.get(key(i, j)) || []).forEach(o => { if (seen.has(o)) return; seen.add(o); if (clashOf(c, o)) n += c.p.ow && c.p.ow === o.p.ow ? 100 : 1; });
+        if (keep && c.t === 2) keep.forEach(r => { if (r.ow !== c.p.ow && c.b[0] < r.b[2] && c.b[2] > r.b[0] && c.b[1] < r.b[3] && c.b[3] > r.b[1]) n += 10; }); });
       return n;
     };
     add(G.p); const nth = new Map();
@@ -1942,7 +1950,7 @@
     if (!P.m.noDetRoute) Object.keys(ED0).forEach(k => { const e = ED0[k]; if (/^cab:/.test(k) && e && !e.hide && !(+e.s > 0) && !+e.rot && ((+e.dx || 0) || (+e.dy || 0))) CMV.set(k.slice(4), [+e.dx || 0, +e.dy || 0]); });
     const drawAll = (DX, LEAF, SG, free, mv, cmv) => {
       if (CP) { LEAF = 9 + (LEAF - 18) / 2; SG = SG + Math.max(0, ...P.cables.map(cabH)) - 3.15; }
-      const G = new Gfx(), labels = [], PN = []; GR = Math.ceil(SG / GAP);
+      const G = new Gfx(), labels = [], PN = [], keepB = []; GR = Math.ceil(SG / GAP);
       const xOf = id => isEnd(id) && id !== root && !kids.get(id).length ? Dmax * DX : depth.get(id) * DX;
       const pos = new Map(); let yc = 0;
       const place = id => {
@@ -2343,8 +2351,12 @@
         }
         const b = boxes.get(id), x0 = p.x, I = inTo(id), O = outOf(id), left = id === root || kids.get(id).length > 0 && !I.length;
         G.u = 'pt:' + id; G.frect(x0, b.top - b.h, BW, b.h, 'HILITE', { col: WHITE }); G.rect(x0, b.top - b.h, BW, b.h, lay, { lw: 0.5 });
-        /* its title, upright: beside the side its rows come in on, else where no row's words are (rows on both sides, or long ones) */
-        const ttl = typ(id) === 'dnap' ? 'DUMMY NAP' : (isNew ? 'PROP. ODF' : 'EXIST. ODF'), tw = textW(ttl, 1.5, true), rws = rowsAt.get(id) || [];
+        if (typ(id) !== 'dnap') keepB.push({ b: [x0, b.top - b.h, x0 + BW, b.top], ow: 'n:' + id }); /* ([E62] no title in it: no other words either) */
+        /* its title, upright: beside the side its rows come in on, else where no row's words are (rows on both sides, or long ones). [E62] (stage 34,
+           item 115, the owner: "remove this Exist. ODF, since it is understandable that using the legends this is a existing ODF") an ODF's box has
+           none: the legend's NEW ODF (red) and EXISTING ODF (blue) say what it is. A dummy NAP's keeps DUMMY NAP: its box is drawn as an ODF's
+           (the same red or blue box), so only those words tell them apart. */
+        const ttl = typ(id) === 'dnap' ? 'DUMMY NAP' : '', tw = ttl ? textW(ttl, 1.5, true) : 0, rws = rowsAt.get(id) || [];
         /* [E6] (demo 3, the owner: "F on the fiber side, P inside the box") the port inside the box, the fiber's number on the fiber just outside it */
         const rowL = r => (r.c ? I.some(d => d.c === r.c) : !left), rowTx = r => r.t || (r.rest != null ? fmtRanges(r.ports, 'P') + ' ' + r.kind + restDest(id, r) : 'P' + r.port + (P.m.noTerm ? ' F' + r.f : '') + (r.lk === 'spliced' ? ' FOR FUTURE TESTING' : '') + portDest(id, r.port));
         const ext = rws.map(r => { const w = textW(rowTx(r), 0.7); return rowL(r) ? [x0 + 0.6, x0 + 0.6 + w, r.y] : [x0 + BW - 0.6 - w, x0 + BW - 0.6, r.y]; });
@@ -2373,9 +2385,9 @@
         const tFree = (tx, ty) => ext.every(e => e[1] < tx - 1.1 || e[0] > tx + 1.1 || Math.abs(e[2] - ty) > tw / 2 + 0.7);
         const tx0 = left ? x0 + 5 : x0 + BW - 5, txs = [tx0].concat(seq(0, Math.floor((BW - 4) / 0.5)).map(i => x0 + 2 + i * 0.5).sort((m, n) => Math.abs(m - tx0) - Math.abs(n - tx0)));
         const ylo = b.top - b.h + tw / 2 + 1, yhi = b.top - tw / 2 - 1, tys = [p.y].concat(yhi > ylo ? seq(0, Math.floor((yhi - ylo) / 0.5)).map(i => ylo + i * 0.5).sort((m, n) => Math.abs(m - p.y) - Math.abs(n - p.y)) : []);
-        let tP = null; for (const ty of tys) { for (const tx of txs) if (tFree(tx, ty)) { tP = [tx, ty]; break; } if (tP) break; }
+        let tP = null; if (ttl) for (const ty of tys) { for (const tx of txs) if (tFree(tx, ty)) { tP = [tx, ty]; break; } if (tP) break; }
         if (!tP) tP = [tx0, p.y];
-        G.tx(tP[0], tP[1], ttl, 1.5, lay, { al: 'c', va: 'm', rot: 90, bold: true }); G.u = null;
+        if (ttl) G.tx(tP[0], tP[1], ttl, 1.5, lay, { al: 'c', va: 'm', rot: 90, bold: true }); G.u = null;
         /* [E20] (demo 6) where one lane meets several (a range of the rest straight spliced to fibers one by one), each splice's dot on its own
            line: on the end that is its own, not all on the shared one */
         const ek = Q => Q[0].toFixed(2) + ',' + Q[1].toFixed(2), nAq = new Map(), nBq = new Map();
@@ -2441,7 +2453,7 @@
         G.laneEnds = LE.map(e => ({ key: e.key, tx: laneTxAt(e.X, e.c, e.ln), X: e.X }));
       }
       const LH = { hint: (P.m.edits && P.m.edits.det && P.m.edits.det['@lh']) || null, pick: {} }; (P.lblPick = P.lblPick || {}).det = LH.pick; /* [E48] */
-      const pl = placer(G, true, LH);
+      const pl = placer(G, true, LH, keepB);
       labels.forEach(l => pl.put(l.cands, l.set, l.fix));
       return G;
     };
@@ -2499,12 +2511,15 @@
       nf: (G, x, y) => G.ln(x, y, x + 12, y, 'FIBER_NEW'), ns: newSplice,
       rf: (G, x, y) => { G.ln(x, y, x + 12, y, 'FIBER_RESERVED'); G.ci(x + 6, y, 0.7, 'SPLICE_NEW'); }, fu: (G, x, y) => G.ln(x, y, x + 12, y, 'FOC_FUTURE'),
       pc: (G, x, y) => ellipse(G, x + 6, y, 5, 2.6, 'SITE_NEW'), ec: (G, x, y) => ellipse(G, x + 6, y, 5, 2.6, 'SITE_EXIST'),
-      no: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_NEW', { lw: 0.5 }), eo: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_EXIST', { lw: 0.5 }), dn: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'DNAP_NEW', { lw: 0.5 })
+      no: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_NEW', { lw: 0.5 }), eo: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'SITE_EXIST', { lw: 0.5 }), dn: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'DNAP_NEW', { lw: 0.5 }),
+      de: (G, x, y) => G.rect(x + 3, y - 2.6, 6, 5.2, 'DNAP_EXIST', { lw: 0.5 })
     };
+    /* ([E62] stage 34, item 115: every kind on the sheet in the legend; an existing dummy NAP (blue) its own entry) */
+    const dnS = st => P.pts.some(p => p.type === 'dnap' && (p.status === 'existing') === st);
     const live = !P.m.noTerm && ([...P.sites.values()].some(s => s.existing && !s.tbc && s.before.length && s.term.some(t => t.ports.some(q => s.before.indexOf(q) >= 0))) || (!P.m.noColours && P.cables.some(c => c.status === 'existing' && c.live.length)));
     const used = c => new Set(c.links.flatMap(l => l.f)).size, newSpare = !P.m.noColours && P.cables.some(c => c.status !== 'existing' && c.size > used(c)), exSpare = P.m.noColours || P.cables.some(c => c.status === 'existing');
     const items = [['wf', P.m.noColours ? 'WORKING FIBER' : 'WORKING FIBER (PROPOSED)']].concat(newSpare ? [['nf', 'NEW CABLE, SPARE FIBER (PROPOSED)']] : []).concat(exSpare ? [['sf', P.m.noColours ? 'SPARE FIBER' : 'EXISTING SPARE FIBER']] : []).concat(live ? [['af', 'ACTIVE FIBER (LIVE, OTHER SERVICES)']] : []).concat(spliced ? [['ns', 'NEW SPLICE']] : []).concat(look('spliced') ? [['rf', 'SPLICED ONLY, FOR FUTURE TESTING']] : [])
-      .concat([['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['no', 'NEW ODF'], ['eo', 'EXISTING ODF']]).concat(has('dnap') ? [['dn', 'DUMMY NAP (SMALL CELL)']] : [])
+      .concat([['pc', 'PROPOSED CLOSURE'], ['ec', 'EXISTING CLOSURE'], ['no', 'NEW ODF'], ['eo', 'EXISTING ODF']]).concat(dnS(false) ? [['dn', 'DUMMY NAP (SMALL CELL)']] : []).concat(dnS(true) ? [['de', 'EXISTING DUMMY NAP (SMALL CELL)']] : [])
       .concat(look('future') ? [['fu', P.stage === 'built' ? 'FUTURE FOC (NOT BUILT)' : 'FUTURE FOC (LATER)']] : []);
     return flowLegend(items.map(([k, t]) => [sym[k], t]), maxW || AREA.x1 - AREA.x0);
   }

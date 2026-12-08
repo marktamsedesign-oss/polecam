@@ -39,6 +39,9 @@
    - Words in pieces and a connection's own line (stage 33, items 98, 102): see each test's name.
    - The panel's size (stage 33, item 100): see its test's name.
    - Arrange (stage 33, item 99): see its test's name.
+   - The owner's 18th feedback (stage 34): words moved alone, their frame on them (item 106); the fibers' ranges on their sides (item 107, in
+     the item 102 test); the Details cards alike (item 108); a reserve port's site ID and date (item 109, in the item 105 test); text
+     highlight (item 110); picking, Hide and the command line (item 111); no ODF type words in its box (item 115): see each test's name.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -1807,3 +1810,26 @@ test('picking on the splicing drawings (stage 34, item 111, the owner: "unable t
   await ph.ctx.close();
 });
 
+test('the detailed drawing\'s ODF boxes (stage 34, item 115, the owner: "remove this Exist. ODF, since it is understandable that using the legends this is a existing ODF"): no EXIST. ODF or PROP. ODF on the sheet, the legend lists the existing ODF and the new one; no other words in their boxes', async () => {
+  let { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300); await S(fr, () => window.UIenc.setSt('d7site02', 'New')); await wait(page, 300);
+  const T = await S(fr, () => window.UIcore.sheetsAll().filter((s) => s.vw === 'det').flatMap((s) => s.prims).filter((q) => q.k === 'tx').map((q) => ({ s: String(q.s), part: q.part || '' })));
+  assert.ok(T.length > 50, 'the detailed drawing\'s sheets');
+  assert.deepEqual(T.filter((t) => /EXIST\. ODF|PROP\. ODF/.test(t.s)), [], 'no ODF type words');
+  const leg = T.filter((t) => t.part === 'legend').map((t) => t.s); assert.ok(leg.includes('EXISTING ODF') && leg.includes('NEW ODF'), 'the legend: ' + leg.join(' | '));
+  assert.ok(T.some((t) => t.s === 'DUMMY NAP'), 'the dummy NAP\'s box keeps its words');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  /* (its middle stays empty of other words: with a bypass and a reserve run at the other end, the 72E-0701's words went into the new ODF's box
+     once its title was gone) */
+  ({ ctx, page, fr, errors } = await openPage());
+  await answer(fr); await wait(page, 300); await withBypass(page, fr);
+  await S(fr, () => { const T = window.UIterm, P = [13, 14, 15, 16]; T.setPst('d7site01', P, 'reserve'); T.pnSet('d7site01', P, 'site', 'Sample Site'); T.pnSet('d7site01', P, 'siteId', 'PLA-0000'); T.pnSet('d7site01', P, 'project', 'Sample Project'); T.pnSet('d7site01', P, 'date', '2026-12-08'); }); await wait(page, 300);
+  const inBox = await S(fr, () => { const o = window.UIcore.out('det'), bx = (q) => o.boxes.get(q) && o.boxes.get(q).box, out = [];
+    ['d7site01', 'd7site02'].forEach((id) => { const B = bx('sym:' + id); if (!B) { out.push('no box for ' + id); return; }
+      [...o.boxes.keys()].filter((k) => /^(clbl|len|lbl):/.test(k) && k.indexOf('lbl:' + id + ':') !== 0).forEach((k) => { const q = bx(k); if (q[0] < B[2] - 0.2 && q[2] > B[0] + 0.2 && q[1] < B[3] - 0.2 && q[3] > B[1] + 0.2) out.push(k + ' in ' + id); }); });
+    return out; });
+  assert.deepEqual(inBox, [], 'no other words in an ODF\'s box');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
