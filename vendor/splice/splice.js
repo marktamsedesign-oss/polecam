@@ -3200,6 +3200,39 @@
         fit = at ? { c: c0, r: r0, ox: 0, oy: 0, cover: true } : mid(c1, r1);
         for (let k = 0; k < 2 && meets(fit); k++) fit = at ? Object.assign({}, fit, { r: fit.r + 1 }) : Object.assign(mid(fit.c, fit.r + 1), { oy: D[3] + Math.max(0, (fit.r + 1) * FH - hD - (A.y0 - AREA.y0) - 2) / 2 - AREA.y1 });
       }
+      /* [E53] (stage 32, Q9, the owner: yes to "when the detailed drawing splits into sheets, should a sheet edge avoid cutting through a
+         closure") the detailed drawing's frames laid by the app (not set by hand): the edges between its sheets moved off the elements' boxes
+         (a closure's first), within the room the frames have round the drawing (the nearer to where they were the better); a drawing fitted to
+         its frames (no room) made a little smaller first, to 92 % at most and its smallest words still near the target size. model.noEdgeDodge:
+         as before */
+      if (fit && !hand && vw === 'det' && !model.noEdgeDodge && (fit.c > 1 || fit.r > 1) && draw.length) {
+        const wOf = k => ((plan.byId && plan.byId.get(k.slice(4))) || {}).type === 'closure' ? 3 : 1;
+        const boxes0 = (() => { const m = new Map(); draw.forEach(q => { if (!q.part || !/^sym:/.test(q.part)) return; const b = primBox([q]), o = m.get(q.part); m.set(q.part, o ? [Math.min(o[0], b[0]), Math.min(o[1], b[1]), Math.max(o[2], b[2]), Math.max(o[3], b[3])] : b); }); return [...m].map(([k, b]) => ({ b, w: wOf(k) })); })();
+        const g = 0.5, cutX = (EB, v) => { let n = 0; for (let j = 1; j < fit.c; j++) { const X = AREA.x0 + v + j * FW; EB.forEach(e => { if (e.b[0] < X - g && e.b[2] > X + g) n += e.w; }); } return n; };
+        const cutY = (EB, v) => { let n = 0; for (let i = 0; i + 1 < fit.r; i++) { const Y = AREA.y0 + v - i * FH; EB.forEach(e => { if (e.b[1] < Y - g && e.b[3] > Y + g) n += e.w; }); } return n; };
+        /* (the best offset in [lo, hi]: the fewest cut, then the nearest to where it is; the edges just clear of each box tried too) */
+        const best = (lo, hi, at, f, edges) => { const c0 = f(at); if (!c0 || !(hi > lo)) return { v: at, c: c0 }; let b = { v: at, c: c0 };
+          const T = []; for (let k = 0; k <= 240; k++) T.push(lo + (hi - lo) * k / 240); edges.forEach(x => T.push(x)); T.filter(v => v >= lo - 1e-9 && v <= hi + 1e-9).forEach(v => { const c = f(v); if (c < b.c || (c === b.c && Math.abs(v - at) < Math.abs(b.v - at))) b = { v, c }; }); return b; };
+        const solve = (EB, D) => {
+          const x0 = +fit.ox || 0, y0 = +fit.oy || 0, ex = [], ey = [];
+          EB.forEach(e => { for (let j = 1; j < fit.c; j++) ex.push(e.b[0] - g - 0.6 - AREA.x0 - j * FW, e.b[2] + g + 0.6 - AREA.x0 - j * FW); for (let i = 0; i + 1 < fit.r; i++) ey.push(e.b[1] - g - 0.6 - AREA.y0 + i * FH, e.b[3] + g + 0.6 - AREA.y0 + i * FH); });
+          const bx = best(D[2] - AREA.x0 - fit.c * FW + g, D[0] - AREA.x0 - g, x0, v => cutX(EB, v), ex), by = best(D[3] - AREA.y1 + g, D[1] - A.y0 + (fit.r - 1) * FH - g, y0, v => cutY(EB, v), ey);
+          return { ox: bx.v, oy: by.v, c: bx.c + by.c };
+        };
+        let sol = solve(boxes0, primBox(draw));
+        if (sol.c && !fit.cover) {
+          const U = [AREA.x0 + (+fit.ox || 0), A.y0 + (+fit.oy || 0) - (fit.r - 1) * FH, AREA.x0 + (+fit.ox || 0) + fit.c * FW, AREA.y1 + (+fit.oy || 0)], cx = (U[0] + U[2]) / 2, cy = (U[1] + U[3]) / 2;
+          const T0 = +gopt.text || 0, mh = Math.min(...draw.filter(q => q.k === 'tx').map(q => q.h)), sc = (b, k) => [cx + (b[0] - cx) * k, cy + (b[1] - cy) * k, cx + (b[2] - cx) * k, cy + (b[3] - cy) * k];
+          for (const k of [0.98, 0.96, 0.94, 0.92]) {
+            if (T0 > 0 && isFinite(mh) && mh * k < 0.9 * T0) break;
+            const s2 = solve(boxes0.map(e => ({ b: sc(e.b, k), w: e.w })), sc(primBox(draw), k)); if (s2.c) continue;
+            const D2 = xf(draw, k, cx * (1 - k), cy * (1 - k)), mp = new Map(draw.map((q, i) => [q, D2[i]])); sh.prims = sh.prims.map(q => mp.get(q) || q); draw = D2;
+            const pk = vw === 'det' ? 'det' : 'sld', pl = placed[pk] && placed[pk].place; if (pl) placed[pk].place = Object.assign({}, pl, { s: pl.s * k, px: pl.px * k + cx * (1 - k), py: pl.py * k + cy * (1 - k) });
+            sol = s2; break;
+          }
+        }
+        if (Math.abs(sol.ox - (+fit.ox || 0)) > 1e-6 || Math.abs(sol.oy - (+fit.oy || 0)) > 1e-6) fit = Object.assign({}, fit, { ox: sol.ox, oy: sol.oy });
+      }
       const ox = fit ? +fit.ox || 0 : 0, oy = fit ? +fit.oy || 0 : 0;
       const off = fit ? { legend: [ox, oy - (fit.r - 1) * FH], conn: [ox + (fit.c - 1) * FW, oy - (fit.r - 1) * FH] } : { legend: [0, 0], conn: [0, 0] };
       /* [E47] the legend and the CONNECTIONS box inside the frame's drawing area (their foot was cut by a frame's edge in the PDF) */
