@@ -1030,10 +1030,13 @@ function txtTray() {
 /* (beta 7.40, CEF view size) the owner: "the user can adjust the printed views closeness to the details.. as you can see on the photo there are greater unused
    space on the printed pdf ... Let the user adjust accordingly to its preferences". The card of the Size button over the Sheets (also opened from Site details):
    for the isometric and the top view, Farther and Closer by the steps of VZ_STEPS with the scale the sheet prints, Auto (as before: size and place) and Fill
-   (as large as fits); Closer stops at Fill. The drawing is moved by the arrows or by dragging its orange frame on the small sheet. The small sheet is that
+   (as large as fits). The drawing is moved by the arrows or by dragging its orange frame on the small sheet. The small sheet is that
    page as it is made for the export, on the app's frame (the generic template's drawing area); it is laid out a moment after a press, so the buttons answer
-   at once. Kept in the plan (site.vz), so Undo, saving and every export follow. */
-let vzOpen = false, vzK = 'iso', vzPv = null, vzT = 0, vzSheetsT = 0, vzDrag = null, vzWant = false;      /* vzWant: a step was just asked for (only then a scale that does not fit becomes Fill: looking changes nothing) */
+   at once. Kept in the plan (site.vz), so Undo, saving and every export follow.
+   The owner (8 Dec), on Closer stopping at Fill: "Allow more closer, adjust the tower label to fit inside." Closer stops once at Fill on its way, then goes on,
+   by the same steps, down to four times Fill (I.min). The view is then larger than its room and cut to it: the orange frame (the whole view) is larger than
+   the dashed room, the part that will be cut off shows dimmed outside it, and the arrows and the frame choose the part that shows (never leaving the room empty). */
+let vzOpen = false, vzK = 'iso', vzPv = null, vzT = 0, vzSheetsT = 0, vzDrag = null, vzWant = null;      /* vzWant: Closer was just pressed, from the size it had then (only then does a scale past Fill stop at Fill first: looking changes nothing) */
 const VZW = { iso: 'Isometric', top: 'Top view' }, vzName = k => k === 'iso' ? 'ISOMETRIC' : 'TOP VIEW';
 const vzKey = () => JSON.stringify(appSketch(ROOT)) + '|' + vzK;
 function vzBuild() {
@@ -1041,26 +1044,27 @@ function vzBuild() {
   const sh = appSheets(appSketch(ROOT), { only: [vzName(vzK)] })[0], I = sh && sh.vz; if (!I) return null; const AI = allImg(); let o = '';
   for (const im of sh.images) if (AI[im.id]) o += '<image href="' + AI[im.id] + '" x="' + r3(im.x) + '" y="' + r3(-im.y - im.h) + '" width="' + r3(im.w) + '" height="' + r3(im.h) + '" preserveAspectRatio="none"/>';
   const rc = (b, c) => '<rect class="' + c + '" x="' + r3(b[0]) + '" y="' + r3(-b[3]) + '" width="' + r3(b[2] - b[0]) + '" height="' + r3(b[3] - b[1]) + '"/>';
-  const svg = '<svg class="vzs" viewBox="-3 ' + r3(-SH.H - 3) + ' ' + r3(SH.W + 6) + ' ' + r3(SH.H + 6) + '" role="img" aria-label="' + esc(VZW[vzK]) + ' sheet as exported, at 1:' + I.N + '"><rect class="sheetbg" x="0" y="' + r3(-SH.H) + '" width="' + SH.W + '" height="' + SH.H + '"/>' + o + svgPrims(sh.prims) + rc(I.box, 'vzbox') + '<g class="vzat">' + rc(I.at, 'vzr') + '</g></svg>';
-  vzPv = { key, I, svg }; vzStop(); return vzPv;
+  const b = I.box, W = I.over ? I.whole : null, cut = W ? '<defs><clipPath id="vzcl"><path clip-rule="evenodd" d="M-2000 -2000H3000V2000H-2000Z M' + r3(b[0]) + ' ' + r3(-b[3]) + 'H' + r3(b[2]) + 'V' + r3(-b[1]) + 'H' + r3(b[0]) + 'Z"/></clipPath></defs><g class="vzcut" clip-path="url(#vzcl)">' + svgPrims(W) + '</g>' : '';      /* (beta 7.40) past Fill: what is cut off, dimmed round the room */
+  const svg = '<svg class="vzs" viewBox="-3 ' + r3(-SH.H - 3) + ' ' + r3(SH.W + 6) + ' ' + r3(SH.H + 6) + '" role="img" aria-label="' + esc(VZW[vzK]) + ' sheet as exported, at 1:' + I.N + (I.over ? ', cut to its room' : '') + '"><rect class="sheetbg" x="0" y="' + r3(-SH.H) + '" width="' + SH.W + '" height="' + SH.H + '"/>' + o + cut + svgPrims(sh.prims) + rc(I.box, 'vzbox') + '<g class="vzat' + (I.over ? ' over' : '') + '">' + rc(I.at, 'vzr') + '</g></svg>';
+  vzPv = { key, I, svg }; if (vzStop()) { vzPv = null; return vzBuild(); } return vzPv;
 }
-/* a scale asked for that does not fit stops at Fill: the plan keeps Fill (as the small sheet showed it) */
-function vzStop() { const z = vzOf(ROOT, vzK), I = vzPv && vzPv.I, w = vzWant; vzWant = false; if (!w || !I || !(z.n > 0) || !I.fill) return; vzSet({ n: 'fill' }); vzPv.key = vzKey(); save(); }
+/* (beta 7.40) Closer from a size that fits, to one past Fill: it stops at Fill first (the plan keeps Fill); the next Closer goes past it */
+function vzStop() { const z = vzOf(ROOT, vzK), I = vzPv && vzPv.I, w = vzWant; vzWant = null; if (!w || !I || !(z.n > 0) || !I.over || w.fill || w.over) return false; vzSet({ n: 'fill' }); save(); return true; }
 function vzSet(o) { const si = ROOT.site, a = Object.assign({}, si.vz), z = Object.assign({}, a[vzK], o); for (const k of ['n', 'x', 'y']) if (!z[k]) delete z[k]; if (Object.keys(z).length) a[vzK] = z; else delete a[vzK]; if (Object.keys(a).length) si.vz = a; else delete si.vz; }
 const vzNow = () => (vzPv && vzPv.key === vzKey() ? vzPv.I : null);
-function vzWord(I, z) { return !z.n ? 'Auto' : z.n === 'fill' || (I && I.fill) ? 'Fill' : 'Your scale'; }
+function vzWord(I, z) { return !z.n ? 'Auto' : I && I.over ? 'Closer than Fill' : z.n === 'fill' || (I && I.fill) ? 'Fill' : 'Your scale'; }      /* (beta 7.40: past Fill, cut to its room) */
 function vzTray() {
-  const z = vzOf(ROOT, vzK), I = vzNow(), N = I ? I.N : z.n > 0 ? z.n : 0, fill = I ? I.fill : z.n === 'fill', far = N && N >= VZ_STEPS[VZ_STEPS.length - 1];
+  const z = vzOf(ROOT, vzK), I = vzNow(), N = I ? I.N : z.n > 0 ? z.n : 0, fill = I ? I.fill : z.n === 'fill', far = N && N >= VZ_STEPS[VZ_STEPS.length - 1], near = !!(I && I.min && I.N <= I.min);      /* (beta 7.40) near: at its closest, four times Fill */
   if (!I && !vzT) setTimeout(() => { if (vzOpen && !vzT && !vzNow()) vzSched(true); }, 0);      /* (the plan changed under the card, e.g. Undo: its sheet again) */
   let h = '<div class="hhd"><span>Views on the sheets</span><button type="button" class="b s" data-a="vz-close">Done</button></div>';
   h += '<div class="og big vzk" role="group" aria-label="Which view">' + ['iso', 'top'].map(k => '<button type="button" data-a="vz-k" data-k="' + k + '" aria-pressed="' + (vzK === k) + '">' + VZW[k] + '</button>').join('') + '</div>';
   h += '<div class="vzpv' + (I ? '' : ' busy') + '" id="vzPv">' + (vzPv && vzPv.key.endsWith('|' + vzK) ? vzPv.svg : '') + '</div>';
   h += '<div class="tsz"><button type="button" class="tile" data-a="vz-step" data-d="-1" aria-label="Farther: the drawing smaller" title="Farther: the drawing smaller"' + (far ? ' disabled' : '') + '><span class="am" aria-hidden="true">&minus;</span><span>Farther</span></button>'
     + '<output class="tszv" id="vzOut" aria-live="polite">' + (N ? '1:' + N : '&hellip;') + '<small>' + vzWord(I, z) + (vzK === 'iso' ? ' · along axes' : '') + '</small></output>'
-    + '<button type="button" class="tile" data-a="vz-step" data-d="1" aria-label="Closer: the drawing larger" title="Closer: the drawing larger"' + (fill ? ' disabled' : '') + '><span class="ap" aria-hidden="true">+</span><span>Closer</span></button></div>';
+    + '<button type="button" class="tile" data-a="vz-step" data-d="1" aria-label="Closer: the drawing larger" title="Closer: the drawing larger"' + (near ? ' disabled' : '') + '><span class="ap" aria-hidden="true">+</span><span>Closer</span></button></div>';
   h += '<div class="vzrow"><div class="tiles tchips" role="group" aria-label="Size">' + [['vz-auto', 'Auto', 'Auto: the usual scale, in the middle', !z.n && !z.x && !z.y], ['vz-fill', 'Fill', 'Fill: as large as fits its room', z.n === 'fill' || (fill && !!z.n)]].map(q => '<button type="button" class="tile" data-a="' + q[0] + '" aria-pressed="' + q[3] + '" title="' + q[2] + '" aria-label="' + q[2] + '"><span class="ch" aria-hidden="true">' + q[1] + '</span></button>').join('') + '</div>'
     + '<span class="og big vzmv" role="group" aria-label="Move the drawing on the sheet">' + [['-1', '0', '&larr;', 'left'], ['0', '1', '&uarr;', 'up'], ['c', 'c', '&#9678;', 'to the middle'], ['0', '-1', '&darr;', 'down'], ['1', '0', '&rarr;', 'right']].map(q => '<button type="button" data-a="vz-mv" data-x="' + q[0] + '" data-y="' + q[1] + '" aria-label="Move the drawing ' + q[3] + '" title="Move the drawing ' + q[3] + '">' + q[2] + '</button>').join('') + '</span></div>';
-  return h + '<p class="hint">Drag the orange frame to move the drawing.</p>';
+  return h + '<p class="hint">' + (I && I.over ? 'Dimmed: cut off. Drag the orange frame to choose what shows.' : 'Drag the orange frame to move the drawing.') + '</p>';
 }
 /* the small sheet laid out a moment after a press (the buttons answer first); the Sheets view behind follows a little later */
 function vzSched(only) {      /* only: the small sheet alone (the plan was drawn again already: an Undo) */
@@ -1076,9 +1080,9 @@ function vzAct(a, d) {
   if (VIEW || !ROOT) return; const z = vzOf(ROOT, vzK);
   if (a === 'vz-step') {
     let I = vzNow(); if (!I) { try { I = (vzBuild() || {}).I; } catch (e) { I = null; } } if (!I) return; const up = +d.d > 0;
-    if (up && I.fill) { say('Closer cannot go: the ' + VZW[vzK].toLowerCase() + ' fills its room at 1:' + I.N + '.'); return; }
+    if (up && I.min && I.N <= I.min) { say('Closer cannot go: the ' + VZW[vzK].toLowerCase() + ' is at its closest, 1:' + I.N + ' (four times Fill).'); return; }      /* (beta 7.40: past Fill, down to four times Fill) */
     const L = VZ_STEPS.filter(q => (up ? q < I.N : q > I.N)), n = L.length ? (up ? L[L.length - 1] : L[0]) : up ? 'fill' : 0; if (!n) return;
-    push('vz:' + vzK); vzSet({ n }); vzWant = true; say(VZW[vzK] + ': ' + (n === 'fill' ? 'as large as fits' : '1:' + n + (vzK === 'iso' ? ' along axes' : '')) + '.');
+    push('vz:' + vzK); vzSet({ n }); vzWant = up ? I : null; say(VZW[vzK] + ': ' + (n === 'fill' ? 'as large as fits' : '1:' + n + (vzK === 'iso' ? ' along axes' : '')) + '.');
   } else if (a === 'vz-auto') { if (!z.n && !z.x && !z.y) return; push('vz:' + vzK); vzSet({ n: 0, x: 0, y: 0 }); say(VZW[vzK] + ': Auto, the usual scale, in the middle.'); }
   else if (a === 'vz-fill') { if (z.n === 'fill') return; push('vz:' + vzK); vzSet({ n: 'fill' }); say(VZW[vzK] + ': as large as fits its room.'); }
   else if (a === 'vz-mv') { const c = d.x === 'c', x = c ? 0 : clamp(z.x + 0.25 * +d.x, -1, 1), y = c ? 0 : clamp(z.y + 0.25 * +d.y, -1, 1); if (x === z.x && y === z.y) { if (!c) say('It is at the edge of its room on that side.'); return; } push('vz:' + vzK); vzSet({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }); }
@@ -1088,7 +1092,8 @@ function vzAct(a, d) {
 /* drag the orange frame: where the drawing goes in the room it leaves (an x and y from -1 to 1), set when it is let go */
 { const pop = document.getElementById('tbpop'); if (pop) {
   pop.addEventListener('pointerdown', e => { const g = e.target.closest && e.target.closest('.vzat'), I = vzNow(); if (!g || !I || VIEW) return; const svg = g.ownerSVGElement, m = svg && svg.getScreenCTM(); if (!m) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { }
-    vzDrag = { g, I, k: 1 / m.a, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, sx: Math.max(0, (I.box[2] - I.box[0]) - (I.at[2] - I.at[0])) / 2, sy: Math.max(0, (I.box[3] - I.box[1]) - (I.at[3] - I.at[1])) / 2 }; g.classList.add('on'); });
+    const f = d => I.over ? Math.abs(d) : Math.max(0, d);      /* (beta 7.40) past Fill the frame is larger than the room: it moves by as much as it is larger, and the room stays full */
+    vzDrag = { g, I, k: 1 / m.a, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, sx: f((I.box[2] - I.box[0]) - (I.at[2] - I.at[0])) / 2, sy: f((I.box[3] - I.box[1]) - (I.at[3] - I.at[1])) / 2 }; g.classList.add('on'); });
   pop.addEventListener('pointermove', e => { const D = vzDrag; if (!D) return; const I = D.I, cx = (I.box[0] + I.box[2]) / 2 - (I.at[0] + I.at[2]) / 2, cy = (I.box[1] + I.box[3]) / 2 - (I.at[1] + I.at[3]) / 2;      /* (cx, cy: from where it is to the middle) */
     D.dx = clamp((e.clientX - D.x0) * D.k, cx - D.sx, cx + D.sx); D.dy = clamp(-(e.clientY - D.y0) * D.k, cy - D.sy, cy + D.sy); D.g.setAttribute('transform', 'translate(' + r3(D.dx) + ' ' + r3(-D.dy) + ')'); });
   const end = () => { const D = vzDrag; if (!D) return; vzDrag = null; D.g.classList.remove('on'); if (Math.abs(D.dx) < 0.5 && Math.abs(D.dy) < 0.5) { D.g.removeAttribute('transform'); return; }

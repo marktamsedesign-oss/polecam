@@ -1407,6 +1407,45 @@ function addCallouts(G, A, bb, th, LB) {
   return lost;
 }
 
+/* (beta 7.40, CEF view size) the owner (8 Dec), on Closer stopping at Fill: "Allow more closer, adjust the tower label to fit inside." A view closer than Fill is cut to
+   its room on the sheet; r: that room in the drawing's own units. cutSeg: the part of a-b inside r (null: none). inRect: p inside r, m in from its edges.
+   cutAp: the point a name points at, inside r: its own, else the middle of what shows of its piece (seg) or of its outline's box (b); null: the item is wholly cut off. */
+function cutSeg(a, b, r) {
+  let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - r[0]], [dx, r[2] - a[0]], [-dy, a[1] - r[1]], [dy, r[3] - a[1]]]) { if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; } const t = q / p; if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; } else { if (t < t0) return null; if (t < t1) t1 = t; } }
+  return t1 - t0 > 1e-9 ? [[a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1]] : null;
+}
+const inRect = (p, r, m) => !!p && p[0] >= r[0] + (m || 0) && p[0] <= r[2] - (m || 0) && p[1] >= r[1] + (m || 0) && p[1] <= r[3] - (m || 0);
+function cutAp(ap, r, seg, b) {
+  if (inRect(ap, r)) return ap;
+  if (seg) { const q = cutSeg(seg[0], seg[1], r); return q ? [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2] : null; }
+  if (!b) return null; const x0 = Math.max(b[0], r[0]), y0 = Math.max(b[1], r[1]), x1 = Math.min(b[2], r[2]), y1 = Math.min(b[3], r[3]);
+  return x0 <= x1 && y0 <= y1 ? [(x0 + x1) / 2, (y0 + y1) / 2] : null;
+}
+/* the north arrow past Fill: where it usually stands (c) when that is on the sheet and clear of the drawing, else the clearest corner of the part on the sheet.
+   P: what is drawn there; m: how far its place stays in from the edges; o: from its place to the middle of what it covers, hf: half the size of that */
+function nSpot(P, c, r, m, o, hf) {
+  const X = v => clamp(v, r[0] + m, Math.max(r[0] + m, r[2] - m)), Y = v => clamp(v, r[1] + m, Math.max(r[1] + m, r[3] - m)), C = [[X(c[0]), Y(c[1])], [X(1e9), Y(1e9)], [X(-1e9), Y(1e9)], [X(1e9), Y(-1e9)], [X(-1e9), Y(-1e9)]];
+  const hits = q => { const B = [q[0] + o[0] - hf, q[1] + o[1] - hf, q[0] + o[0] + hf, q[1] + o[1] + hf]; let k = 0; for (const p of P) { if (p.k === 'pl' || p.k === 'fl') { const Q = p.pts; for (let i = 0; i + 1 < Q.length; i++) if (cutSeg(Q[i], Q[i + 1], B)) k++; } else { const e = primBox([p]); if (!(e[2] < B[0] || e[0] > B[2] || e[3] < B[1] || e[1] > B[3])) k++; } } return k; };
+  let best = null; for (const q of C) { const k = hits(q); if (!best || k < best.k) best = { q, k }; if (!k) break; } return best.q;
+}
+/* the notes with a leader, past Fill: each points at a point of its item in view (p, then alt), or is left out */
+function cutCalls(list, r) { return list.filter(c => { const P = [c.p].concat(c.alt || []).filter(q => inRect(q, r)); if (!P.length) return false; c.p = P[0]; c.alt = P.slice(1); return true; }); }
+/* the site label (tid) in the part of the drawing on the sheet: its usual places (cands) first, then the free places in view nearest the tower, at the size A-/A+
+   give it (hs: the sizes it may take, largest first: it is smaller only when no place in view is free at the larger size). When nothing in view is free it
+   still shows: at the smallest size, at the place in view nearest the tower that keeps clear of the other names, and smaller again if the view is too narrow for it. */
+function tidIn(LB, lines, hs, ap, cands) {
+  const r = LB.rect, near = (w, hh) => { const o = [], st = Math.max(hh * 0.6, (r[2] - r[0]) / 48, (r[3] - r[1]) / 48), x0 = r[0] + w / 2 + 1e-6, x1 = r[2] - w / 2 - 1e-6, y0 = r[1] + hh / 2 + 1e-6, y1 = r[3] - hh / 2 - 1e-6;
+    if (x1 < x0 || y1 < y0) return o; const cx = clamp(ap[0], x0, x1), cy = clamp(ap[1], y0, y1);      /* from the point in view nearest the tower outwards */
+    for (let j = -Math.ceil((cy - y0) / st); cy + j * st <= y1 + 1e-9; j++) for (let i = -Math.ceil((cx - x0) / st); cx + i * st <= x1 + 1e-9; i++) { const x = clamp(cx + i * st, x0, x1), y = clamp(cy + j * st, y0, y1); o.push({ p: [x, y], a: 0, d: Math.hypot(x - ap[0], y - ap[1]) }); }
+    return o.sort((p, q) => p.d - q.d); };
+  const both = (w, hh) => (cands ? cands(w, hh) : []).concat(near(w, hh));
+  for (const hh of hs) if (LB.place(lines, hh, 'tx', both, true, 'tid', ap)) return true;
+  let h = hs[hs.length - 1]; const k = LB.k('tid'), z0 = txSize(lines, h * k, true), f = Math.min(1, (r[2] - r[0]) * 0.96 / z0.w, (r[3] - r[1]) * 0.96 / z0.hg); h *= f;
+  const z = txSize(lines, h * k, true), L = near(z.w, z.hg), c = L.find(q => !LB.labs.some(b => polysHit(b, obb(q.p, z.w, z.hg, 0)))) || L[0];
+  return !!c && LB.fixed('tid', lines, h, 'tx', c.p, 0, inRect(ap, r) ? ap : null, { bold: 1 });
+}
+
 /* ---------- top view ---------- */
 function topEl(S, el, G, rg) {
   const lay = elLayer(el), P = elPoly(el), c = [el.x, el.y], lp = (x, y) => loc(el, x, y);
@@ -1509,7 +1548,8 @@ Labeler.prototype.k = function (key) { return this.kf && key ? this.kf(key) : 1;
 /* solid: a thing a leader line should not run across on its way to something else. own: the label key of the item it belongs to */
 Labeler.prototype.block = function (poly, solid, own) { if (poly && poly.length > 1) this.obst.push({ p: poly, b: polyBox(poly), s: !!solid, o: own || null }); };
 /* on a sheet the drawing and its labels must stay inside the room there is: bb = what is drawn so far, lim = [width, height] allowed */
-Labeler.prototype.fit = function (bb, lim, rect) { this.bb = bb.slice(); this.lim = lim || null; this.rect = rect || null; };          /* rect: on a screen, the part of the drawing that is in view */
+Labeler.prototype.fit = function (bb, lim, rect, strict) { this.bb = bb.slice(); this.lim = lim || null; this.rect = rect || null; this.strict = !!(rect && strict); };          /* rect: on a screen, the part of the drawing that is in view (beta 7.40, CEF view size past Fill: strict, on a sheet: the part on the sheet, and no name outside it) */
+Labeler.prototype.inR = function (box) { const r = this.rect; if (!r) return true; const b = polyBox(box); return b[0] >= r[0] - 1e-9 && b[1] >= r[1] - 1e-9 && b[2] <= r[2] + 1e-9 && b[3] <= r[3] + 1e-9; };
 Labeler.prototype.grow = function (box) { if (this.bb) { const b = polyBox(box); this.bb = [Math.min(this.bb[0], b[0]), Math.min(this.bb[1], b[1]), Math.max(this.bb[2], b[2]), Math.max(this.bb[3], b[3])]; } };
 /* own: a label may sit on the item it names */
 Labeler.prototype.free = function (box, own) { const b = polyBox(box), r = this.rect; if (r && (b[0] < r[0] || b[1] < r[1] || b[2] > r[2] || b[3] > r[3])) return false; if (this.lim && this.bb && (Math.max(this.bb[2], b[2]) - Math.min(this.bb[0], b[0]) > this.lim[0] || Math.max(this.bb[3], b[3]) - Math.min(this.bb[1], b[1]) > this.lim[1])) return false; for (const o of this.obst) if (!(own && o.o === own) && !(o.b[0] >= b[2] || o.b[2] <= b[0] || o.b[1] >= b[3] || o.b[3] <= b[1]) && polysHit(box, o.p)) return false; return !(this.rs && !own && this.inkHit(box, b)); };      /* (beta 4.2: and on blank paper, unless it is the name of the item it sits on) */
@@ -1569,9 +1609,10 @@ Labeler.prototype.placeLoose = function (lines, h, lay, cands, bold, key, ap, av
 };
 Labeler.prototype.fixed = function (key, lines, h, lay, c, a, ap, x) {
   h *= this.k(key); const bold = !!(x && x.bold), z = txSize(lines, h, bold), box = obb(c, z.w, z.hg, a);
+  if (this.strict && !this.inR(box)) return false;      /* (beta 7.40, CEF view size past Fill) where it was put is cut off: it is not written there */
   this.write(lines, h, lay, c, a, bold);
   if (ap && !inPoly(ap, box) && Math.hypot(ap[0] - c[0], ap[1] - c[1]) > Math.max(z.w, z.hg) * 0.5 + 1.6 * h) { const e = edgeOut(c, ap, box); this.arrow(e, ap, h, lay); this.leads.push([ap, e]); this.block(thick(ap, e, 0.5 * h)); }
-  this.keep(key, box, c, ap, Object.assign({ a, moved: 1 }, x || {}));
+  this.keep(key, box, c, ap, Object.assign({ a, moved: 1 }, x || {})); return true;
 };
 /* a note close to what it names: level text and a short straight leader with an arrowhead.
    Every free place around the point is scored: a short leader, pointing away from the middle of the drawing,
@@ -1736,7 +1777,7 @@ Labeler.prototype.callouts = function (list, h, o) {
   const fail = [];
   for (const n of N) { const b = best.m.get(n); if (b) this.commit(b, b.h, n.a.lay || (n.a.st === 'P' ? 'tp' : 'tx'), n.a.key); else fail.push(n.a); }
   let rest = fail.length ? this.calloutsOld(fail, h, o) : fail;
-  if (rest.length && this.rect) { const r = this.rect; this.rect = null; try { rest = this.calloutsOld(rest, h, o); } finally { this.rect = r; } }      /* no place in the part of the drawing that is in view: one outside it */
+  if (rest.length && this.rect && !this.strict) { const r = this.rect; this.rect = null; try { rest = this.calloutsOld(rest, h, o); } finally { this.rect = r; } }      /* no place in the part of the drawing that is in view: one outside it */
   return rest;      /* a note that found no place among its best ones takes any free place there is, however far */
 };
 /* beta 4.2: a length beside its piece and parallel to it. Where the place right beside the piece is taken it moves to the nearest clear place, still
@@ -1961,7 +2002,8 @@ function buildTop(S, o) {
     LB.block(thick([-tk, -dS + 0.6 * th], [L + tk, -dS + 0.6 * th], 2.4 * th)); LB.block(thick([-dW - 0.6 * th, -tk], [-dW - 0.6 * th, W + tk], 2.4 * th));
     LB.block(thick([0, 0], [0, -dS - tk], 0.2)); LB.block(thick([L, 0], [L, -dS - tk], 0.2)); LB.block(thick([0, 0], [-dW - tk, 0], 0.2)); LB.block(thick([0, W], [-dW - tk, W], 0.2));
   }
-  if (o.north && !S.room) { const b = [L + 3 * th + swing.E, W - 1.5 * th], n = [-Math.sin(num(si.bearing, 0) * D2R), Math.cos(num(si.bearing, 0) * D2R)]; northArrow(G, b, n, th); LB.block(obb([b[0] + n[0] * 2.2 * th, b[1] + n[1] * 2.2 * th], 5 * th, 5 * th, 0)); }
+  if (o.north && !S.room) { const b = [L + 3 * th + swing.E, W - 1.5 * th], n = [-Math.sin(num(si.bearing, 0) * D2R), Math.cos(num(si.bearing, 0) * D2R)], r = o.cut; if (r) { const q = nSpot(G.p, b, r, 4.6 * th, [n[0] * 2.2 * th, n[1] * 2.2 * th], 2.5 * th); b[0] = q[0]; b[1] = q[1]; }      /* (beta 7.40, past Fill) the north arrow stays on the sheet, clear of the drawing */
+    northArrow(G, b, n, th); LB.block(obb([b[0] + n[0] * 2.2 * th, b[1] + n[1] * 2.2 * th], 5 * th, 5 * th, 0)); }
   if (o.photos) S.photos.forEach((ph, i) => {
     if (!ph.placed || ph.pin === false) return; const c = [ph.x, ph.y], r = 0.95 * th;      /* (beta 4.2: its number on the plan can be hidden) */ G.ci(c, r, 'ph'); G.tx([c[0], c[1] - 0.36 * th], String(i + 1), th * 0.75, 'ph', 'c', 0, 1);
     for (const s of [-22, 22]) { const a = (num(ph.dir, 0) + s) * D2R; G.pl([[c[0] + Math.sin(a) * r, c[1] + Math.cos(a) * r], [c[0] + Math.sin(a) * 3 * r, c[1] + Math.cos(a) * 3 * r]], 'ph'); }
@@ -1970,9 +2012,10 @@ function buildTop(S, o) {
   const pics = []; if (o.photos && o.pics !== false) S.photos.forEach((ph, i) => { const q = ph.ct; if (!q || !isFinite(q.x) || !isFinite(q.y)) return; picOn(LB, ph, i, [num(q.x, 0), num(q.y, 0)], [num(q.tx, 0), num(q.ty, 0)], picW(S, q), th, pics); });      /* beta 4.1 */
   let far = 0, skipped = 0;
   if (lab) {
-    const F = [], late = [], ctr = [L / 2, W / 2]; let lostLen = 0; LB.fit(primBox(G.p), o.box); if (!o.tiny && !S.room) LB.ink(G.p, h);
+    const F = [], late = [], ctr = [L / 2, W / 2]; let lostLen = 0; LB.fit(primBox(G.p), o.box, o.cut, 1);      /* (beta 7.40, CEF view size past Fill) o.cut: the part on the sheet */ if (!o.tiny && !S.room) LB.ink(G.p, h);
     for (let i = jobs.length - 1; i >= 0; i--) if ((labRec(S, jobs[i].key) || {}).off) jobs.splice(i, 1);      /* beta 4.1: a name the user hid (15 Nov: first, so that one that was dragged is left out too) */
-    for (const jb of jobs) { const off = labOff(S, jb.key, 'p'); if (off) { LB.fixed(jb.key, jb.lines, h * (jb.hk ? TITLE_K[0] : 1), jb.lay, [jb.ap[0] + off[0], jb.ap[1] + off[1]], jb.a || 0, jb.ap, jb.bold ? { bold: 1 } : null); jb.done = 1; } }
+    if (LB.strict) for (let i = jobs.length - 1; i >= 0; i--) { const jb = jobs[i]; if (jb.key === 'tid') continue; const q = cutAp(jb.ap, o.cut, jb.cands && jb.cands.seg, jb.fp ? polyBox(jb.fp) : null); if (q) jb.ap = q; else jobs.splice(i, 1); }      /* (beta 7.40, CEF view size past Fill) the name of an item that is wholly cut off is left out */
+    for (const jb of jobs) { const off = labOff(S, jb.key, 'p'); if (off && LB.fixed(jb.key, jb.lines, h * (jb.hk ? TITLE_K[0] : 1), jb.lay, [jb.ap[0] + off[0], jb.ap[1] + off[1]], jb.a || 0, jb.ap, jb.bold ? { bold: 1 } : null)) jb.done = 1; }      /* (past Fill: where it was put is cut off, it finds a place in view) */
     jobs.sort((p, q) => p.o - q.o || (p.area || 0) - (q.area || 0));
     /* A name goes on its item or beside it. When the size is automatic and there is no room, it is tried again smaller, down to what is still easy to read. Only then does it get a leader. */
     const HS = txAuto(S) ? TXS.map(k => h * k) : [h];
@@ -1982,6 +2025,7 @@ function buildTop(S, o) {
     const arrowOnly = jb => !o.tiny && !S.room && !isLen(jb) && jb.key !== 'tid' && !jb.hk && ((jb.st === 'P' && isLine(jb.key)) || (jb.st === 'E' && !!jb.ins));
     for (const jb of jobs) {
       if (jb.done) continue; let put = false; if (arrowOnly(jb)) jb.arrow = 1;
+      if (jb.key === 'tid' && LB.strict) { tidIn(LB, jb.lines, (txAuto(S) ? TITLE_K : TITLE_K.slice(0, 1)).map(k => h * k), jb.ap, jb.cands); continue; }      /* (beta 7.40, past Fill) the site label always inside the part on the sheet */
       for (const hh of jb.hk ? (txAuto(S) ? TITLE_K : TITLE_K.slice(0, 1)).map(k => h * k) : HS) { if ((jb.ins && LB.place(jb.lines, hh, jb.lay, jb.ins, false, jb.key, jb.ap, jb.own)) || (!jb.call && !jb.arrow && jb.cands && LB.place(jb.lines, hh, jb.lay, jb.cands, !!jb.bold, jb.key, jb.ap))) { put = true; break; } }
       if (!put && !jb.opt && isLen(jb) && jb.cands && jb.cands.seg && !o.tiny) { for (const hh of HS) if (LB.along(jb.lines, hh, jb.lay, jb.cands.seg[0], jb.cands.seg[1], jb.key, jb.ap, { gap: jb.cands.gap })) { put = true; break; } if (!put && LB.along(jb.lines, HS[HS.length - 1], jb.lay, jb.cands.seg[0], jb.cands.seg[1], jb.key, jb.ap, { gap: jb.cands.gap, wide: 1 })) put = true; }      /* (19:25: further away before it is written beside its piece all the same) */      /* (beta 4.2: to the nearest clear place, still parallel; where there is none it is left out until the user zooms in, never written over other lines) */
       if (!put && !jb.opt && isLen(jb) && jb.cands) { const hh = HS[HS.length - 1], z = txSize(jb.lines, hh), c = jb.cands(z.w, z.hg)[0]; if (c) { LB.fixed(jb.key, jb.lines, hh, jb.lay, c.p, c.a, jb.ap); put = true; } }      /* no free place along its line: it is written there all the same, at the smallest size */
@@ -1994,10 +2038,10 @@ function buildTop(S, o) {
     const wipe = [], late2 = [];
     for (const jb of late) { if (jb.arrow || (jb.lines.length === 1 && jb.lines[0].length > LONGNAME)) { late2.push(jb); continue; } let bx = null; if (jb.cands && o.tiny) for (const hh of HS) { bx = LB.placeLoose(jb.lines, hh, jb.lay, jb.cands, !!jb.bold, jb.key, jb.ap, fibT); if (bx) break; } if (bx) wipe.push(bx); else late2.push(jb); }
     if (wipe.length) { const keepL = { ug: 1, ae: 1, fh: 1, tx: 1, tp: 1 }, ex = [], rest = []; for (const q of G.p) { if (q.k === 'pl' && !keepL[q.lay] && wipe.some(w => { const b = polyBox(w), c = polyBox(q.pts); return !(c[2] < b[0] || c[0] > b[2] || c[3] < b[1] || c[1] > b[3]); })) { for (let i = 0; i + 1 < q.pts.length; i++) ex.push({ k: 'pl', pts: [q.pts[i], q.pts[i + 1]], lay: q.lay, close: false, g: q.g }); if (q.close && q.pts.length > 2) ex.push({ k: 'pl', pts: [q.pts[q.pts.length - 1], q.pts[0]], lay: q.lay, close: false, g: q.g }); } else rest.push(q); } G.p = rest.concat(clipOut(ex, wipe)); }
-    const left = LB.callouts(late2.map(jb => ({ key: jb.key, p: jb.ap, alt: jb.arrow && jb.cands && jb.cands.seg ? [0.5, 0.25, 0.75].map(t => [jb.cands.seg[0][0] + (jb.cands.seg[1][0] - jb.cands.seg[0][0]) * t, jb.cands.seg[0][1] + (jb.cands.seg[1][1] - jb.cands.seg[0][1]) * t]) : jb.fp && jb.fp.length > 2 ? jb.fp.map((q, i) => { const n = jb.fp[(i + 1) % jb.fp.length]; return [jb.ap[0] + ((q[0] + n[0]) / 2 - jb.ap[0]) * 0.72, jb.ap[1] + ((q[1] + n[1]) / 2 - jb.ap[1]) * 0.72]; }).concat(jb.fp.slice(0, 1).map(q => [jb.ap[0] + (q[0] - jb.ap[0]) * 0.7, jb.ap[1] + (q[1] - jb.ap[1]) * 0.7])) : null, s: jb.lines.join(' '), lines: jb.lines.length === 1 && jb.lines[0].length > LONGNAME ? null : jb.lines, st: jb.st, lay: jb.lay, w: jb.lines.join(' ').length > LONGNAME ? 30 : 16 })), h, { ctr, max: o.tiny ? 4 : 0, hs: HS, lastX: !!o.tiny, quick: !!o.quick });
+    const left = LB.callouts((L2 => LB.strict ? cutCalls(L2, o.cut) : L2)(late2.map(jb => ({ key: jb.key, p: jb.ap, alt: jb.arrow && jb.cands && jb.cands.seg ? [0.5, 0.25, 0.75].map(t => [jb.cands.seg[0][0] + (jb.cands.seg[1][0] - jb.cands.seg[0][0]) * t, jb.cands.seg[0][1] + (jb.cands.seg[1][1] - jb.cands.seg[0][1]) * t]) : jb.fp && jb.fp.length > 2 ? jb.fp.map((q, i) => { const n = jb.fp[(i + 1) % jb.fp.length]; return [jb.ap[0] + ((q[0] + n[0]) / 2 - jb.ap[0]) * 0.72, jb.ap[1] + ((q[1] + n[1]) / 2 - jb.ap[1]) * 0.72]; }).concat(jb.fp.slice(0, 1).map(q => [jb.ap[0] + (q[0] - jb.ap[0]) * 0.7, jb.ap[1] + (q[1] - jb.ap[1]) * 0.7])) : null, s: jb.lines.join(' '), lines: jb.lines.length === 1 && jb.lines[0].length > LONGNAME ? null : jb.lines, st: jb.st, lay: jb.lay, w: jb.lines.join(' ').length > LONGNAME ? 30 : 16 }))), h, { ctr, max: o.tiny ? 4 : 0, hs: HS, lastX: !!o.tiny, quick: !!o.quick });
     for (const a of left) F.push({ p: a.p, s: a.s, st: a.st });      /* (beta 4.2, 19:25: on a screen too every name shows: what found no place goes to the edge of the drawing) */      /* (beta 4.2: notes at the edge on a sheet only; on a screen the name waits until the user zooms in) */
     skipped += lostLen;
-    far = F.length; if (far) { const lost = addCallouts(G, F, primBox(G.p), th, LB); far -= lost; skipped += lost; }
+    far = F.length; if (far) { const lost = LB.strict ? far : addCallouts(G, F, primBox(G.p), th, LB); far -= lost; skipped += lost; }      /* (beta 7.40, past Fill: the notes at the edge would stand outside the part on the sheet: left out) */
   }
   return { prims: G.p, th, G, far, labs: LB.out, leads: LB.leads, skipped, pics };
 }

@@ -70,20 +70,27 @@ function placeView(G, v, box, z) { const t = viewPos(v, box, z), P = xfPrims(v.p
    Meaning the user can adjust the printed views closeness to the details.. as you can see on the photo there are greater unused space on the printed pdf ...
    Let the user adjust accordingly to its preferences". The size of the isometric and of the top view on their sheets, kept in the plan (site.vz.iso,
    site.vz.top: { n, x, y }). n: none (Auto: the first standard scale at which the view fits, as always), a scale (1:n, closer or farther by VZ_STEPS) or
-   'fill' (the largest scale at which the view still fits its room, 1:n for a whole n, e.g. 1:108). A scale closer than fits stops at Fill: nothing is cut
-   off, and nothing runs over the tables, the title block or the frame (on a client's template its own drawing area decides). x, y: where the view stands
-   in the room it leaves, -1 (left, bottom) to 1 (right, top), 0 in the middle. The view's title and the title block print the true scale. */
+   'fill' (the largest scale at which the view still fits its room, 1:n for a whole n, e.g. 1:108). x, y: where the view stands in the room it leaves,
+   -1 (left, bottom) to 1 (right, top), 0 in the middle. The view's title and the title block print the true scale.
+   The owner (8 Dec), on Closer stopping at Fill: "Allow more closer, adjust the tower label to fit inside." A scale closer than Fill is kept, down to four
+   times Fill (vzMin: the step nearest Fill / 4 that is not closer, never closer than 1:20). Then the view is larger than its room and is cut to it (cutView):
+   nothing runs over the frame, the tables, the title block, the view's title or the sample notice (on a client's template its own drawing area decides). x, y
+   then choose the part that shows: at -1 the view's left (bottom) edge on the room's, at 1 its right (top) edge, so the room is always full of the drawing.
+   Its names are laid out for the part that shows, the site label always inside it; the part details stand in the column on the left. */
 const VZ_STEPS = [20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100, 110, 120, 125, 130, 140, 150, 160, 175, 200, 225, 250, 275, 300, 350, 400, 450, 500, 600, 700, 750, 800, 900, 1000, 1250, 1500, 1750, 2000, 2500, 3000];
 function vzOf(S, k) { const a = S && S.site && S.site.vz, z = a && typeof a === 'object' && a[k] && typeof a[k] === 'object' ? a[k] : {}, n = num(z.n, 0); return { n: z.n === 'fill' ? 'fill' : n >= 10 && n <= 5000 ? Math.round(n) : 0, x: clamp(num(z.x, 0), -1, 1), y: clamp(num(z.y, 0), -1, 1) }; }
+const vzMin = fn => VZ_STEPS.find(q => q >= Math.max(20, fn / 4)) || fn;      /* the closest a view goes: four times its Fill (fn), never closer than 1:20 */
 const vzFits = (v, bw, bh) => (v.bb[2] - v.bb[0]) * v.s <= bw + 1e-6 && (v.bb[3] - v.bb[1]) * v.s <= bh + 1e-6;
 const VZ_MEMO = new Map();      /* the Fill of a view already found: its scale, by the plan, the room and the template's text sizes (a nudge or a page laid out again finds it at once) */
 /* a view at the size z (vzOf) asks for, in a room bw x bh mm: Auto as fitView; a scale that fits as it is; Fill, or a scale that does not fit: the smallest whole 1:N
    that fits, found from where Auto put it (the text keeps its printed size, so the share of the room the drawing takes is nearly in proportion: a few tries).
-   key: what the view is made of (the memo of its Fill). The view returned is the one make() built last. v.fill: it stands at its Fill (closer cannot go). */
+   key: what the view is made of (the memo of its Fill). The view returned is the one make() built last. v.fill: it stands at its Fill. v.fn: the scale of its
+   Fill, v.min: the closest it goes (when the Fill was looked for). v.over: (beta 7.40) closer than Fill: larger than its room; the caller builds it again for the
+   part that shows (vzCut) and cuts it to the room (cutView). */
 function fitSized(make, bw, bh, z, key) {
   if (!z || !z.n) return fitView(make, bw, bh);
   let last = 0; const at = N => { const s = 1000 / N, prims = make(2.4 / s, [bw / s, bh / s]); last = N; return { prims, N, s, bb: primBox(prims) }; }, mk = key ? JSON.stringify([key, Math.round(bw * 100), Math.round(bh * 100), TXK, TPL ? TPL.kit || 0 : 0]) : '';
-  if (z.n !== 'fill') { const v = at(z.n); if (vzFits(v, bw, bh)) return v; }
+  let v0 = null; if (z.n !== 'fill') { const v = v0 = at(z.n); if (vzFits(v, bw, bh)) return v; }
   const ratio = v => Math.max((v.bb[2] - v.bb[0]) * v.s / bw, (v.bb[3] - v.bb[1]) * v.s / bh);
   let best = null; const m = mk && VZ_MEMO.get(mk);
   if (m) { const v = at(m); if (vzFits(v, bw, bh)) best = v; }
@@ -96,14 +103,42 @@ function fitSized(make, bw, bh, z, key) {
     }
     if (mk) { VZ_MEMO.set(mk, best.N); if (VZ_MEMO.size > 24) VZ_MEMO.delete(VZ_MEMO.keys().next().value); }
   }
+  const fn = best.N, lo = vzMin(fn);
+  if (v0 && z.n < fn) { const v = z.n >= lo ? v0 : at(lo); v.over = true; v.fn = fn; v.min = lo; return v; }      /* (beta 7.40) closer than Fill, down to vzMin */
   if (last !== best.N) best = at(best.N);
-  best.fill = true; return best;
+  best.fill = true; best.fn = fn; best.min = lo; return best;
 }
-/* where the view stands in its box: in the middle, or moved by z.x, z.y in the room it leaves (never out of the box) */
-function viewPos(v, box, z) { const t = viewAt(v, box); if (!z || (!z.x && !z.y)) return t; const sx = Math.max(0, box[2] - box[0] - (v.bb[2] - v.bb[0]) * v.s) / 2, sy = Math.max(0, box[3] - box[1] - (v.bb[3] - v.bb[1]) * v.s) / 2; return { dx: t.dx + z.x * sx, dy: t.dy + z.y * sy }; }
+/* (beta 7.40) a view closer than Fill: built again knowing the part of it on the sheet (r, in its own units: its names inside it, the site label always), from
+   where viewPos put it. v.bb, of the whole view, still decides where it stands, so a press of Closer or a move does not make it jump. v.whole: the whole view. */
+function vzCut(v, make, box, t) { const s = v.s, r = [(box[0] - t.dx) / s, (box[1] - t.dy) / s, (box[2] - t.dx) / s, (box[3] - t.dy) / s]; return Object.assign({}, v, { prims: make(2.4 / s, null, r), whole: v.prims }); }
+/* (beta 7.40) the view cut to its room B on the sheet (mm). The PDF and the DXF get the same: no clip path (the app's PDF writer has none; a template's layout
+   viewport clips, but the drawing it shows must not run past the drawing area either). Lines and outlines are cut at the edge, a filled shape is clipped to it,
+   a circle or arc that crosses the edge becomes short straight pieces, and a text, a symbol or a picture that is not wholly inside is left out. */
+function cutView(P, B) {
+  const out = [], e = 1e-6, inBox = b => b[0] >= B[0] - e && b[1] >= B[1] - e && b[2] <= B[2] + e && b[3] <= B[3] + e, apart = b => b[2] < B[0] || b[0] > B[2] || b[3] < B[1] || b[1] > B[3];
+  const line = (p, Q) => { let cur = null; for (let i = 0; i + 1 < Q.length; i++) { const a = Q[i], b = Q[i + 1], c = cutSeg(a, b, B); if (!c) { cur = null; continue; }
+    if (cur && c[0][0] === a[0] && c[0][1] === a[1]) cur.pts.push(c[1]); else { cur = { k: 'pl', pts: [c[0], c[1]], lay: p.lay, close: false }; if (p.g) cur.g = p.g; out.push(cur); }
+    if (c[1][0] !== b[0] || c[1][1] !== b[1]) cur = null; } };
+  const clipPoly = Q => { let R = Q; for (const [ax, v, sg] of [[0, B[0], 1], [0, B[2], -1], [1, B[1], 1], [1, B[3], -1]]) { const I = R; R = []; for (let i = 0; i < I.length; i++) { const a = I[i], b = I[(i + 1) % I.length], ia = (a[ax] - v) * sg >= 0, ib = (b[ax] - v) * sg >= 0; if (ia) R.push(a); if (ia !== ib) { const t = (v - a[ax]) / (b[ax] - a[ax]); R.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } if (!R.length) break; } return R; };
+  const ring = (c, r, a0, sw) => { const n = Math.max(8, Math.min(96, Math.ceil(sw / 360 * Math.max(16, r * 10)))), o = []; for (let i = 0; i <= n; i++) { const a = (a0 + sw * i / n) * D2R; o.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } return o; };
+  for (const p of P) {
+    if (p.k === 'sym') { if (inBox([p.p[0] - 3.5 * p.h, p.p[1] - 3.5 * p.h, p.p[0] + 3.5 * p.h, p.p[1] + 3.5 * p.h])) out.push(p); continue; }
+    const b = primBox([p]); if (inBox(b)) { out.push(p); continue; } if (apart(b) || p.k === 'tx') continue;
+    if (p.k === 'fl') { const R = clipPoly(p.pts); if (R.length > 2) out.push(Object.assign({}, p, { pts: R })); }
+    else if (p.k === 'pl') line(p, p.close ? p.pts.concat([p.pts[0]]) : p.pts);
+    else if (p.k === 'ci') line(p, ring(p.c, p.r, 0, 360));
+    else if (p.k === 'ar') line(p, ring(p.c, p.r, p.a0, ((p.a1 - p.a0) % 360 + 360) % 360 || 360));
+  }
+  return out;
+}
+const cutImgs = (L, B) => L.filter(im => im.x >= B[0] - 1e-6 && im.y >= B[1] - 1e-6 && im.x + im.w <= B[2] + 1e-6 && im.y + im.h <= B[3] + 1e-6);
+/* where the view stands in its box: in the middle, or moved by z.x, z.y in the room it leaves (never out of the box). (beta 7.40) A view larger than its box
+   (v.over) moves by as much as it is larger, so its edge never comes inside the box: the box is always full of it. */
+function viewPos(v, box, z) { const t = viewAt(v, box); if (!z || (!z.x && !z.y)) return t; const f = d => v.over ? Math.abs(d) : Math.max(0, d), sx = f(box[2] - box[0] - (v.bb[2] - v.bb[0]) * v.s) / 2, sy = f(box[3] - box[1] - (v.bb[3] - v.bb[1]) * v.s) / 2; return { dx: t.dx + z.x * sx, dy: t.dy + z.y * sy }; }
 /* what the editor shows of a view's size: the scale it prints at, what was asked, whether it stands at its Fill, its room and where it landed on the sheet
    (kept on the sheet out of sight of JSON, so that the sheets of an Auto plan are what they were) */
-function vzInfo(sheet, k, v, z, box, t) { Object.defineProperty(sheet, 'vz', { value: { k, N: v.N, want: z.n, fill: !!v.fill, x: z.x, y: z.y, box: box.slice(), at: [t.dx + v.bb[0] * v.s, t.dy + v.bb[1] * v.s, t.dx + v.bb[2] * v.s, t.dy + v.bb[3] * v.s] } }); }
+function vzInfo(sheet, k, v, z, box, t) { const W = v.over && v.whole, I = { k, N: v.N, want: z.n, fill: !!v.fill, over: !!v.over, fn: v.fn || 0, min: v.min || 0, x: z.x, y: z.y, box: box.slice(), t: [t.dx, t.dy], s: v.s, at: [t.dx + v.bb[0] * v.s, t.dy + v.bb[1] * v.s, t.dx + v.bb[2] * v.s, t.dy + v.bb[3] * v.s] };
+  Object.defineProperty(I, 'whole', { get: () => (W ? xfPrims(W.filter(p => p.k !== 'tx' && p.k !== 'sym'), v.s, 0, t.dx, t.dy) : null) }); Object.defineProperty(sheet, 'vz', { value: I }); }      /* (beta 7.40) over, fn, min; t, s: a point of the view's own goes to t + p * s on the sheet; whole: past Fill, the lines of the whole view on the sheet (the editor shows what is cut off, dimmed) */
 function fitTx(G, p, s, h, maxW, lay, al, b) { const kd = TPL ? tplKind(lay, b) : null, w = textW(s, h) * (b ? 1.08 : 1) * (kd ? tplK(kd) * tplW(kd) : 1); if (w > maxW && w > 0) h *= maxW / w; G.tx(p, s, h, lay, al, 0, b); }      /* (beta 7.15, CEF template kit: kd, on a template measured as its kind's style writes it) */
 const picFile = n => 'photos/photo_' + String(n).padStart(2, '0') + '.jpg';      /* beta 4.1 */
 function sheetFrame(S, G, o) {
@@ -423,20 +458,24 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
   } else n++;
   if (want('ISOMETRIC')) { /* 4. the isometric, with the part details in the room it leaves and the CEF table on the right */
     const G = new Gfx(), box = [ax0, vy0, ax1, top], images = []; let iso = null;
-    const mk = (th, b) => (iso = buildIso(S, { th, box: b })).prims, ZI = vzOf(S, 'iso'), ZK = ZI.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '';      /* (beta 7.40, CEF view size) the size the user chose */
-    let v = fitSized(mk, box[2] - box[0], box[3] - box[1], ZI, ZK && 'iso' + ZK), t = viewPos(v, box, ZI), P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
-    const D = partDetails(S, rg).filter(d => pdOn(S, d.key)), toSheet = p => { const q = iso.sc.P(p); return [t.dx + q[0] * v.s, t.dy + q[1] * v.s]; };
+    const mk = (th, b, cut) => (iso = buildIso(S, { th, box: b, cut })).prims, ZI = vzOf(S, 'iso'), ZK = ZI.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '';      /* (beta 7.40, CEF view size) the size the user chose */
+    const D = partDetails(S, rg).filter(d => pdOn(S, d.key)), Ht = D.reduce((s, d) => s + d.h, 0) + 3 * (D.length - 1), k = Math.min(0.85, (top - vy0) / Ht);
+    let ex = null; const ext = () => ex || (ex = D.reduce((e, d) => { const g = new Gfx(); d.draw(g); const b = primBox(g.p); return [Math.min(e[0], b[0], 0), Math.max(e[1], b[2], d.w)]; }, [0, 0]));      /* (beta 7.40) the column as wide as its details are drawn: their names run past their frames */
+    const colW = () => (ext()[1] - ext()[0]) * k + 2, cx = () => ax0 - ext()[0] * k;
+    let v, t, P; const lay = () => { v = fitSized(mk, box[2] - box[0], box[3] - box[1], ZI, ZK && 'iso' + ZK); t = viewPos(v, box, ZI); if (v.over) v = vzCut(v, mk, box, t); P = xfPrims(v.prims, v.s, 0, t.dx, t.dy); if (v.over) P = cutView(P, box); };
+    lay(); const col = !!(v.over && D.length); if (col) { box[0] = ax0 + colW() + 2; lay(); }      /* (beta 7.40) closer than Fill the drawing fills its room: the part details stand in the column on its left, never on the drawing */
+    const toSheet = p => { const q = iso.sc.P(p); return [t.dx + q[0] * v.s, t.dy + q[1] * v.s]; };
     sheetFrame(S, G, { view: 'ISOMETRIC DETAIL', sheet: 'ISOMETRIC DETAIL', scale: '1:' + v.N + ' ALONG AXES', n: ++n, N: total, images });
     const names = () => ((iso && iso.labs) || []).map(b => b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]));      /* beta 4.2: where the names of the view stand on the sheet */
-    let GD = new Gfx(), left = placeDetails(GD, P, D, toSheet, names());
+    let GD = new Gfx(), left = col ? (placeDetails.last = [], D.slice()) : placeDetails(GD, P, D, toSheet, names());
     if (left.length) {                                   /* no room at the edges: the view moves to the right and the details stand in a column on its left */
-      const Ht = D.reduce((s, d) => s + d.h, 0) + 3 * (D.length - 1), k = Math.min(0.85, (top - vy0) / Ht), colW = Math.max.apply(null, D.map(d => d.w)) * k + 2; box[0] = ax0 + colW + 2; v = fitSized(mk, box[2] - box[0], box[3] - box[1], ZI, ZK && 'iso' + ZK); t = viewPos(v, box, ZI); P = xfPrims(v.prims, v.s, 0, t.dx, t.dy);
+      if (!col) { box[0] = ax0 + colW() + 2; lay(); }
       GD = new Gfx(); G.p.length = 0; images.length = 0; sheetFrame(S, G, { view: 'ISOMETRIC DETAIL', sheet: 'ISOMETRIC DETAIL', scale: '1:' + v.N + ' ALONG AXES', n, N: total, images });
       let y = top; const NB = names();
-      for (const d of D) { const gg = new Gfx(), A = toSheet(d.at); d.draw(gg); y -= d.h * k; for (const p of xfPrims(gg.p, k, 0, ax0, y)) { p.g = detBlock(d.key); GD.p.push(p); } GD.ci(A, 2.6, 'lot'); for (const q of clipOut([{ k: 'pl', pts: [[ax0 + d.w * k, y + d.h * k / 2], A], lay: 'lot', close: false }], NB)) GD.p.push(q); y -= 3 * k; }
+      for (const d of D) { const gg = new Gfx(), A = toSheet(d.at); d.draw(gg); y -= d.h * k; for (const p of xfPrims(gg.p, k, 0, cx(), y)) { p.g = detBlock(d.key); GD.p.push(p); } if (!v.over || inRect(A, box, 3)) { GD.ci(A, 2.6, 'lot'); for (const q of clipOut([{ k: 'pl', pts: [[cx() + d.w * k, y + d.h * k / 2], A], lay: 'lot', close: false }], NB)) GD.p.push(q); } y -= 3 * k; }      /* (beta 7.40: no line to an item that is cut off; inside the frame) */
     }
     for (const p of P) G.p.push(p); for (const p of GD.p) G.p.push(p);
-    for (const q of (iso && iso.pics) || []) images.push({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) });      /* beta 4.1: the photos set on the isometric */
+    { const L = ((iso && iso.pics) || []).map(q => ({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) })); for (const im of v.over ? cutImgs(L, box) : L) images.push(im); }      /* beta 4.1: the photos set on the isometric (beta 7.40: past Fill, those wholly on the sheet) */
     /* the depth of the open trench is written under the table: in the narrow strip the row has no room for it */
     let deep = ''; const rowsC = cefTable(S).map((r, i) => { const m = /^((?:OPEN|SHALLOW) TRENCH CONDUIT) \((.+)\)$/.exec(r[0]); if (m) deep = m[2]; return [i + 1].concat(m ? [m[1]].concat(r.slice(1)) : r); });
     const colsC = [{ t: 'NO.', w: 7.4, al: 'c' }, { t: 'LIST OF ACTIVITY', w: 38 }, { t: 'TYPE', w: 21, al: 'c' }, { t: 'QTY', w: 8, al: 'c' }, { t: 'LENGTH', w: 13.6, al: 'c' }], deepL = deep ? ['TRENCH CONDUIT: ' + deep.replace(/(\d)m /, '$1 m ')] : [];
@@ -451,9 +490,10 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
   } else n++;
   if (want('TOP VIEW')) { /* 5. the top view, with the lengths of the two cables on the right */
     const ZT = vzOf(S, 'top'), ZK = ZT.n ? JSON.stringify(S, (k, q) => (k === 'vz' ? undefined : q)) : '', box = [ax0, vy0, ax1, top];      /* (beta 7.40, CEF view size) */
-    let tv = null; const G = new Gfx(), images = [], v = fitSized((th, box) => (tv = buildTop(S, { th, box, dims: true, north: true, photos: true, labels: true })).prims, ax1 - ax0, top - vy0, ZT, ZK && 'top' + ZK);
-    sheetFrame(S, G, { view: 'TOP VIEW', sheet: 'TOP VIEW', scale: '1:' + v.N, n: ++n, N: total, images }); placeView(G, v, box, ZT);
-    const t = viewPos(v, box, ZT); for (const q of (tv && tv.pics) || []) images.push({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) });      /* beta 4.1: the photos set on the top view */
+    let tv = null; const G = new Gfx(), images = [], mkT = (th, b, cut) => (tv = buildTop(S, { th, box: b, cut, dims: true, north: true, photos: true, labels: true })).prims;
+    let v = fitSized(mkT, ax1 - ax0, top - vy0, ZT, ZK && 'top' + ZK); const t = viewPos(v, box, ZT); if (v.over) v = vzCut(v, mkT, box, t);      /* (beta 7.40) closer than Fill: built for the part on the sheet, and cut to it */
+    sheetFrame(S, G, { view: 'TOP VIEW', sheet: 'TOP VIEW', scale: '1:' + v.N, n: ++n, N: total, images }); { const P = xfPrims(v.prims, v.s, 0, t.dx, t.dy); for (const p of v.over ? cutView(P, box) : P) G.p.push(p); }
+    { const L = ((tv && tv.pics) || []).map(q => ({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) })); for (const im of v.over ? cutImgs(L, box) : L) images.push(im); }      /* beta 4.1: the photos set on the top view */
     /* beta 6.7 (the owner: "the length of the UG fiber has so many on the table … but shows only 1 on the plan"; "the AE fiber is also
        written"): one row for each UG cable, its whole length, the same figure the plan writes in the cable's name (PROPOSED … FOC UG:
        28.4m); under the table how it is made up (the run and the riser, exit and drops), and that the AE fiber is counted in the As-Plan */
