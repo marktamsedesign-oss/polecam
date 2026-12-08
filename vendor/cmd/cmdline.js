@@ -165,13 +165,14 @@
     }
   }
   /** ROTATE and SCALE: about a base point (each item's place goes round it or from it, as CAD's), or Enter: each one about its own middle (as the
-   *  toolbar's Turn and Size do). */
-  async function baseOrOwn(c) { const b = await c.ask({ kind: 'point', prompt: 'Base point or <each about its own middle>:', enter: true }); return b.pt || null; }
+   *  toolbar's Turn and Size do). ROTATE of several picked (stage 32, item 96: a group is one unit): Enter turns the group about its middle (the
+   *  hosts take no base point for a group so), and the prompt and the ghost say so. */
+  async function baseOrOwn(c, grp) { const b = await c.ask({ kind: 'point', prompt: grp ? 'Base point or <about the group\'s middle>:' : 'Base point or <each about its own middle>:', enter: true }); return b.pt || null; }
   async function runRotate(c) {
-    const ids = await selOrSay(c); if (!ids) return; const base = await baseOrOwn(c), piv = base || c.mid(ids);
-    const a = await c.ask({ kind: 'angle', prompt: 'Rotation angle or [Reference] <0>:', base: piv, opts: ['Reference'], enter: true, ghost: c.ghostTurn(ids, piv, !base) });
+    const ids = await selOrSay(c); if (!ids) return; const grp = ids.length > 1, base = await baseOrOwn(c, grp), piv = base || c.mid(ids), own = !base && !grp;
+    const a = await c.ask({ kind: 'angle', prompt: 'Rotation angle or [Reference] <0>:', base: piv, opts: ['Reference'], enter: true, ghost: c.ghostTurn(ids, piv, own) });
     let d = 0;
-    if (a.opt) { const r = await c.ask({ kind: 'angle', prompt: 'Reference angle <0>:', base: piv, enter: true }); const n = await c.ask({ kind: 'angle', prompt: 'New angle:', base: piv, ghost: c.ghostTurn(ids, piv, !base, r.num || 0) }); d = (n.num || 0) - (r.num || 0); }
+    if (a.opt) { const r = await c.ask({ kind: 'angle', prompt: 'Reference angle <0>:', base: piv, enter: true }); const n = await c.ask({ kind: 'angle', prompt: 'New angle:', base: piv, ghost: c.ghostTurn(ids, piv, own, r.num || 0) }); d = (n.num || 0) - (r.num || 0); }
     else d = a.num || 0;
     if (Math.abs(((d + 540) % 360) - 180) < 1e-9) { c.say('Not turned (0°)'); return; }
     await c.op('rotate', ids, d, base);

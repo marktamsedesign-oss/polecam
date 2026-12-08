@@ -1128,7 +1128,7 @@ test('box select on a phone (stage 32, item 91, Q2): one finger pans; the Select
   await ctx.close();
 });
 
-test('copy and the group (stage 32, items 95, 96, Q4, Q5): Copy with a mouse: the copies follow the pointer, a click puts them on no other part, one Undo step, not joined; Esc stops; COPY onto a part is put clear of it; a group turns about its middle (the bar, and ROTATE with Enter); the menu\'s Delete takes the group; a closure\'s Delete names the fibers it cuts', async () => {
+test('copy and the group (stage 32, items 95, 96, Q4, Q5): Copy with a mouse: the copies follow the pointer, a click puts them on no other part, one Undo step, not joined; Esc stops; COPY onto a part is put clear of it; a group turns about its middle (the bar, and ROTATE with Enter, its prompt saying so); the menu\'s Delete takes the group; a closure\'s Delete names the fibers it cuts', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
   const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k), undoN = () => S(fr, () => window.AskPage.state.undo.length);
@@ -1158,7 +1158,9 @@ test('copy and the group (stage 32, items 95, 96, Q4, Q5): Copy with a mouse: th
   await tb('rot+'); const p1 = await Promise.all(G2.map(mid)), E = await S(fr, (ks) => ks.map((k) => (window.AskPage.state.E.sld[k] || {}).rot), G2);
   assert.deepEqual(E, [15, 15]); assert.ok(Math.abs(Math.hypot(p1[0][0] - p1[1][0], p1[0][1] - p1[1][1]) - Math.hypot(p0[0][0] - p0[1][0], p0[0][1] - p0[1][1])) < 0.5, 'as far apart');
   const a0 = Math.atan2(p0[1][1] - p0[0][1], p0[1][0] - p0[0][0]), a1 = Math.atan2(p1[1][1] - p1[0][1], p1[1][0] - p1[0][0]); assert.ok(Math.abs(((a1 - a0) * 180 / Math.PI) - 15) < 2, 'their line turned 15°: ' + ((a1 - a0) * 180 / Math.PI).toFixed(1));
-  await fr.click('.ttl'); await page.keyboard.type('ro'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.type('90'); await page.keyboard.press('Enter'); await wait(page, 400);
+  await fr.click('.ttl'); await page.keyboard.type('ro'); await page.keyboard.press('Enter'); await wait(page, 100);
+  assert.match(await S(fr, () => window.UIcmd.ctl().state().prompt), /^Base point or <about the group's middle>/, 'ROTATE on a group: the prompt says the group turns about its middle');
+  await page.keyboard.press('Enter'); await page.keyboard.type('90'); await page.keyboard.press('Enter'); await wait(page, 400);
   const p2 = await Promise.all(G2.map(mid)), a2 = Math.atan2(p2[1][1] - p2[0][1], p2[1][0] - p2[0][0]), m2 = [(p2[0][0] + p2[1][0]) / 2, (p2[0][1] + p2[1][1]) / 2];
   assert.ok(Math.abs(((((a2 - a1) * 180 / Math.PI) + 360) % 360) - 90) < 2 && Math.hypot(m2[0] - m0[0], m2[1] - m0[1]) < 1.5, 'ROTATE, Enter: the group about its middle: ' + [m0, m2].join(' | '));
   // the menu on one of the group: Delete (the 2 selected): both, one step
