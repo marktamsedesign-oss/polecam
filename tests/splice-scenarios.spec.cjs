@@ -13,6 +13,10 @@
    - F12: work drawn before any question is answered is kept.
    - Item 87: quiet (no warning boxes, a toast once, the blue button only for the first questions). Item 90: the frames cover everything;
      frames set by hand with a part outside them say so; the PDF, the A3 sheets and "PDF: n sheets" agree.
+   - Stage 32, item 92: on both drawings each kind of part dragged both ways and across another (an element's box, a closure's oval, a cable's
+     bundle or line, several picked by a box): every fiber line joined at both ends, square, through no box. Item 93 and Q6: each cable's
+     words' arrow ends on its oval, from the words' nearest side, after the words and the bundle are dragged; the bundle's words stay; the A3
+     sheets draw the same. Q7: a line and a bundle moved by hand stay where they were put when parts are added.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -492,6 +496,142 @@ for (const [name, P, steps, det] of [
     assert.deepEqual(b.errors, []); await b.ctx.close();
   });
 }
+
+/* (stage 32, item 92, the owner: "can you allow the users to rearrange the elements on the splicing details.. the fiber line on this drawing
+   must not be broken if it is connected"; the video: a cable's bundle moved left, its lines left hanging) everything moved with the mouse as a
+   user does it, both ways and across another element: an element's box, a closure's oval, a cable's bundle (its oval and its lines), a cable's
+   line on the single line, several selected by a box: after each, every fiber line joined at both ends, square, through no box */
+/** a point of a part where a tap takes that part (sheet mm, y up) */
+const grab = (fr, key) => S(fr, (k) => { const O = window.UIcore.out(), e = O.boxes.get(k); if (!e) return null; const pts = [];
+  e.idx.forEach((i) => { const q = O.prims[i]; if (q.pts) q.pts.forEach((p, j) => { pts.push(p); if (j) pts.push([(p[0] + q.pts[j - 1][0]) / 2, (p[1] + q.pts[j - 1][1]) / 2]); }); if (q.p) pts.push(q.p); if (q.c) pts.push([q.c[0], q.c[1] + q.r]); });
+  return pts.find((p) => window.UIstage.hitAllMM(p)[0] === k) || null; }, key);
+/** a mouse drag on the drawing from a to b (sheet mm, y up) */
+async function drag(page, fr, a, b, o) {
+  const A = await scr(page, fr, a), B = await scr(page, fr, b), mod = o && o.shift ? 'Shift' : o && o.alt ? 'Alt' : null; if (mod) await page.keyboard.down(mod); /* (Alt: no smart guide) */
+  await page.mouse.move(A.x, A.y); await page.mouse.down(); await page.mouse.move(A.x + 6, A.y + 6, { steps: 3 }); await page.mouse.move(B.x, B.y, { steps: 12 }); await page.mouse.up();
+  if (mod) await page.keyboard.up(mod); await wait(page, 350);
+}
+/** a part dragged by d (sheet mm) from where a tap takes it */
+async function dragPart(page, fr, key, d) { await S(fr, (k) => { window.AskPage.state.sel = []; window.UIstage.showPart(k, 260); }, key); /* (nothing selected: no handle in the way) */ await wait(page, 150); const a = await grab(fr, key); assert.ok(a, 'a place to take ' + key); await drag(page, fr, a, [a[0] + d[0], a[1] + d[1]], { alt: true }); await S(fr, () => window.UIstage.fit()); await wait(page, 150); }
+const boxOfK = (fr, k) => S(fr, (x) => window.UIstage.boxOf(x), k);
+
+test('item 92: on the detailed drawing each cable\'s bundle, a closure\'s oval, an element\'s box and several selected by a box dragged both ways and across another element: every fiber line joined at both ends, square, through no box; the bundle\'s oval goes where it was dropped', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 200);
+  await clean(fr, 'answered');
+  const cabs = await S(fr, () => [...window.UIcore.out('det').boxes.keys()].filter((k) => /^cab:/.test(k)));
+  assert.ok(cabs.length >= 2, 'the bundles: ' + cabs.join(', '));
+  const oval = (k) => S(fr, (x) => { const o = window.UIcore.out('det').prims.find((q) => q.ov && q.part === x); if (!o) return null; const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }, k);
+  for (const k of cabs) {
+    for (const d of [[-12, 14], [10, -26]]) {
+      const o0 = await oval(k); await dragPart(page, fr, k, d); const o1 = await oval(k);
+      await clean(fr, `${k} dragged by ${d}`);
+      assert.ok(Math.abs((o1[1] - o0[1]) - d[1]) < 2.5, `${k}: its oval at the level it was dropped (${(o1[1] - o0[1]).toFixed(1)} of ${d[1]})`);
+    }
+  }
+  // a closure's oval (its box on the detailed drawing) up past the bundles, an ODF's box down and across the closure to its other side
+  await dragPart(page, fr, 'sym:d7tp12', [0, 40]); await clean(fr, 'the closure CL-0712 dragged up');
+  await dragPart(page, fr, 'sym:d7tp12', [0, -70]); await clean(fr, 'the closure CL-0712 dragged down past its cables');
+  const b1 = await boxOfK(fr, 'sym:d7site01'), bc = await boxOfK(fr, 'sym:d7tp12');
+  await dragPart(page, fr, 'sym:d7site01', [bc[2] - b1[0] + 30, -60]); await clean(fr, 'the north ODF dragged across the closure to its other side');
+  await dragPart(page, fr, 'sym:d7site01', [-(bc[2] - b1[0] + 30), 60]); await clean(fr, 'and back');
+  // several selected by a window round the dummy NAP and its words, then dragged together
+  const bd = await boxOfK(fr, 'sym:d7pp20'), bl = await boxOfK(fr, 'lbl:d7pp20'), U = [Math.min(bd[0], bl[0]) - 3, Math.min(bd[1], bl[1]) - 3, Math.max(bd[2], bl[2]) + 3, Math.max(bd[3], bl[3]) + 3];
+  await drag(page, fr, [U[0], U[3]], [U[2], U[1]]);
+  const sel = await S(fr, () => window.AskPage.state.sel.slice().sort());
+  assert.ok(sel.includes('sym:d7pp20') && sel.includes('lbl:d7pp20'), 'the window picked the dummy NAP and its words: ' + sel.join(', '));
+  const g = await grab(fr, 'sym:d7pp20'); await drag(page, fr, g, [g[0] + 15, g[1] - 25]); await clean(fr, 'the dummy NAP and its words dragged together');
+  const E = await S(fr, () => window.AskPage.state.E.det);
+  assert.ok(!(E['lbl:d7pp20'] && (E['lbl:d7pp20'].dx || E['lbl:d7pp20'].dy) && !E['lbl:d7pp20'].kp), 'its words went with it, not moved twice');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('item 92: on the single line an element dragged across another, a cable\'s line dragged up, down and along, several selected by a crossing box dragged: every line joined to its boxes, square', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const lines = await S(fr, () => [...window.UIcore.out('sld').boxes.keys()].filter((k) => /^cab:/.test(k)));
+  const ends = (k) => S(fr, (x) => { const O = window.UIcore.out('sld'), q = O.prims.find((p) => p.part === x && p.k === 'pl' && /^FOC_/.test(p.lay)), ids = x.slice(4).split('~').slice(1, 3);
+    const on = (p, b) => p[0] >= b[0] - 0.6 && p[0] <= b[2] + 0.6 && p[1] >= b[1] - 0.6 && p[1] <= b[3] + 0.6;
+    const sq = q.pts.every((p, i) => !i || Math.abs(p[0] - q.pts[i - 1][0]) < 1e-6 || Math.abs(p[1] - q.pts[i - 1][1]) < 1e-6);
+    return { sq, on: ids.every((id) => { const b = O.boxes.get('sym:' + id); return b && [q.pts[0], q.pts[q.pts.length - 1]].some((p) => on(p, b.box)); }), n: q.pts.length }; }, k);
+  for (const k of lines) for (const d of [[0, 12], [0, -18], [15, 0]]) {
+    await dragPart(page, fr, k, d); const e = await ends(k);
+    assert.ok(e.on && e.sq, `${k} dragged by ${d}: its ends on its boxes, square (${JSON.stringify(e)})`);
+    await clean(fr, `${k} dragged by ${d}`);
+  }
+  const bA = await boxOfK(fr, 'sym:d7tp12'), bB = await boxOfK(fr, 'sym:d7tp20');
+  await dragPart(page, fr, 'sym:d7tp12', [bB[2] - bA[0] + 20, 30]); await clean(fr, 'CL-0712 dragged across CL-0720');
+  // a crossing box (right to left) touching the dummy NAP's symbol and its cable's line
+  const bd = await boxOfK(fr, 'sym:d7pp20'); await drag(page, fr, [bd[2] - 1, bd[3] + 4], [bd[0] - 6, bd[1] + (bd[3] - bd[1]) / 2]);
+  const sel = await S(fr, () => window.AskPage.state.sel.slice());
+  assert.ok(sel.includes('sym:d7pp20'), 'the crossing box picked what it touched: ' + sel.join(', '));
+  const g = await grab(fr, 'sym:d7pp20'); await drag(page, fr, g, [g[0] - 10, g[1] + 20]); await clean(fr, 'the crossing box\'s pick dragged together');
+  for (const k of lines) { const e = await ends(k); assert.ok(e.on && e.sq, `${k} still joined after the moves: ${JSON.stringify(e)}`); }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+/* (stage 32, item 93, the owner's video: the words' arrow pointing at their own corner, or left where it was; Q6: "moving a cable's oval leaves
+   its words where the user put them; only the arrow follows") each cable's words' arrow ends on its cable's oval (the tip on its edge), starts
+   from the side of the words nearest the oval and stays clear of them; after the words are dragged and after the bundle (with its oval) is
+   dragged; the bundle's words stay where they were; the A3 sheets (and so the PDF) draw the same arrows */
+const arrows = (fr, sheet) => S(fr, (sh) => { let P = window.UIcore.out('det').prims;
+  if (sh) { const all = window.UIcore.sheetsAll(); P = [].concat(...all.filter((s) => s.prims.some((q) => q.ov)).map((s) => s.prims)); }
+  const box = (L) => { let b = null; L.forEach((q) => { const pts = q.pts || (q.p ? [q.p] : []); pts.forEach((p) => { b = b ? [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])] : [p[0], p[1], p[0], p[1]]; }); }); return b; };
+  const out = { '@s': sh ? 1 : window.UIcore.out('det').place.s || 1 }; P.forEach((q) => { if (!q.ov || !/^cab:/.test(q.part || '')) return; const k = q.part.slice(4), b = box([q]), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], rx = (b[2] - b[0]) / 2, ry = (b[3] - b[1]) / 2;
+    const L = P.filter((p) => p.ldr === 'clbl:' + k), hd = L.find((p) => p.k === 'fl'), sh2 = L.find((p) => p.k === 'pl');
+    const T = P.filter((p) => p.part === 'clbl:' + k && p.k === 'tx'), tb = T.length ? window.UIstage && !sh ? window.UIstage.boxOf('clbl:' + k) : null : null;
+    out[k] = { c, n: L.length, on: hd ? Math.abs(((hd.pts[0][0] - c[0]) / rx) ** 2 + ((hd.pts[0][1] - c[1]) / ry) ** 2 - 1) : null, s: sh2 ? sh2.pts[0] : null, tb, words: T.map((p) => p.p) }; });
+  return out; }, !!sheet);
+const checkArrows = (A, what) => { const ks = Object.keys(A).filter((k) => k[0] !== '@' && A[k].n), sc = A['@s']; assert.ok(ks.length, what + ': arrows drawn');
+  ks.forEach((k) => { const a = A[k]; assert.ok(a.on < 0.06, `${what}: ${k}'s arrow ends on its oval (${a.on.toFixed(3)})`);
+    if (!a.tb) return; const b = a.tb, s = a.s, inside = s[0] > b[0] + 0.05 && s[0] < b[2] - 0.05 && s[1] > b[1] + 0.05 && s[1] < b[3] - 0.05; assert.ok(!inside, `${what}: ${k}'s arrow starts clear of its words`);
+    const gx = Math.max(b[0] - a.c[0], 0, a.c[0] - b[2]), gy = Math.max(b[1] - a.c[1], 0, a.c[1] - b[3]), g = 0.45 * sc, d = (v, w) => Math.abs(v - w) < 0.15 * sc; /* (0.45 of the drawing's mm clear of the words) */
+    assert.ok(gy >= gx ? d(s[1], a.c[1] < b[1] ? b[1] - g : b[3] + g) : d(s[0], a.c[0] < b[0] ? b[0] - g : b[2] + g), `${what}: ${k}'s arrow from the words' side nearest its oval (${JSON.stringify([s, b, a.c])})`); }); };
+
+test('item 93 and Q6: each cable\'s words\' arrow ends on its oval, from the words\' nearest side, after the words and the bundle are dragged; the bundle\'s words stay; the A3 sheets draw the same', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 200);
+  let A = await arrows(fr); checkArrows(A, 'as laid');
+  const k = Object.keys(A).find((x) => x[0] !== '@' && A[x].n); assert.ok(k);
+  await dragPart(page, fr, 'clbl:' + k, [25, 18]); A = await arrows(fr); checkArrows(A, 'its words dragged up and right');
+  await dragPart(page, fr, 'clbl:' + k, [-50, -40]); A = await arrows(fr); checkArrows(A, 'its words dragged down and left');
+  const w0 = A[k].words; await dragPart(page, fr, 'cab:' + k, [-10, 14]); A = await arrows(fr); checkArrows(A, 'its bundle dragged');
+  assert.ok(A[k].words.every((p, i) => Math.hypot(p[0] - w0[i][0], p[1] - w0[i][1]) < 0.05), 'the words stayed where they were (Q6)');
+  await clean(fr, 'the words and the bundle moved');
+  const P = await arrows(fr, true); checkArrows(P, 'the A3 sheets');
+  assert.deepEqual(Object.keys(P).filter((x) => x[0] !== '@' && P[x].n).sort(), Object.keys(A).filter((x) => x[0] !== '@' && A[x].n).sort(), 'the same arrows on the A3 sheets');
+  assert.ok(await S(fr, () => { const s = window.Splice.toPDF(window.UIcore.sheetsAll(), { title: 't' }); return s && (s.length || s.byteLength) > 1000; }), 'the PDF made');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+/* (stage 32, Q7, the owner: "a part moved by hand is never moved again by the app, even when parts are added on the single line") a cable's
+   line moved by hand on the single line and a bundle moved by hand on the detailed drawing stay where they were put when an ODF and a cable are
+   added; nothing loose */
+test('Q7: a line and a bundle moved by hand stay where they were put when an ODF and a cable are added', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr, 'd7pp20', ['d7site01', 'd7site02'], 3); await wait(page, 300);
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 200);
+  const ovalAt = (k) => S(fr, (x) => { const o = window.UIcore.out('det').prims.find((q) => q.ov && q.part === x); if (!o) return null; const xs = o.pts.map((p) => p[0]), ys = o.pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; }, k);
+  const cabsD = await S(fr, () => [...window.UIcore.out('det').boxes.keys()].filter((k) => /^cab:/.test(k))), kd = cabsD[0];
+  await dragPart(page, fr, kd, [-8, 12]); const o1 = await ovalAt(kd);
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const lines = await S(fr, () => [...window.UIcore.out('sld').boxes.keys()].filter((k) => /^cab:/.test(k))), ks = lines[0];
+  const level = (k) => S(fr, (x) => { const q = window.UIcore.out('sld').prims.find((p) => p.part === x && p.k === 'pl' && /^FOC_/.test(p.lay)); let best = null; for (let j = 0; j + 1 < q.pts.length; j++) { const a = q.pts[j], b = q.pts[j + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!best || l > best.l) best = { l, a, b }; } return best; }, k);
+  await dragPart(page, fr, ks, [0, 14]); const l1 = await level(ks);
+  await S(fr, () => { window.UIenc.placeStart('home'); window.UIenc.placeTap(null, [360, 60]); window.UI.closeOverlay(); }); await wait(page, 500);
+  await S(fr, () => { const ids = window.AskPage.state.ctx.B.points.map((p) => p.id), nw = ids[ids.length - 1]; window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:d7site02'); window.UIenc.placeTap('sym:' + nw); window.UIenc.placeTap('sym:' + nw); window.UI.closeOverlay(); }); await wait(page, 600);
+  const l2 = await level(ks); assert.ok(Math.abs(l2.a[1] - l1.a[1]) < 0.05 && Math.abs(l2.b[1] - l1.b[1]) < 0.05, 'the line where it was put: ' + JSON.stringify([l1, l2]));
+  await clean(fr, 'an ODF and a cable added after the moves');
+  await S(fr, () => { window.UI.setView('det'); }); await wait(page, 300);
+  const o2 = await ovalAt(kd); assert.ok(Math.hypot(o2[0] - o1[0], o2[1] - o1[1]) < 0.3, 'the bundle\'s oval where it was put: ' + [o1, o2].join(' → '));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
 
 test('F6 (item 88): two exchanges joined by a new cable through a closure: the first question has choices, one tap answers it and the blue button goes on', async () => {
   const { ctx, page, fr, errors } = await openPage(S1());

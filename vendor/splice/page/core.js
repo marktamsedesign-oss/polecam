@@ -407,7 +407,7 @@
     if (kd === 'sym') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = view === 'det' ? 'its box' : 'its symbol'; }
     else if (kd === 'lbl') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = 'its words'; o.can.text = 1; }
     else if (kd === 'tag') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = 'its As-Built tag'; o.can.text = 1; }
-    else if (kd === 'cab') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = view === 'det' ? 'its bundle of fibers' : 'its line'; }
+    else if (kd === 'cab') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = view === 'det' ? 'its bundle of fibers' : 'its line'; o.can.size = 0; o.can.turn = 0; } /* (stage 32, item 92: moved, it is drawn again between its ends; sized or turned it would come off them) */
     else if (kd === 'clbl') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = 'its words'; o.can.text = 1; }
     else if (kd === 'len') { o.cab = ST.kmap[a[1]]; o.name = 'Cable ' + cabTitle(o.cab); o.sub = 'its length'; o.can.text = 1; }
     else if (kd === 'fib' && view !== 'det') { o.cab = ck(a[1]); o.enc = a[2]; o.name = 'Fibers at ' + encWord(a[2]); o.sub = shortCab(o.cab); o.can.text = 1; }

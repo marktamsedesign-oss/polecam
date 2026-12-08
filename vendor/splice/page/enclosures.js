@@ -201,6 +201,9 @@
   /* ---------- (Beta 7.34, item 66, the owner: "allow users to delete elements as needed") Delete (the bar's button, the Delete key, the right-click
      menu): an element or a cable placed on the page is deleted (its splices with it); one of the survey is removed from the splicing details
      (A.hide), its record unchanged, said on the Splicing page with Bring back; a text box is deleted. One step to Undo ---------- */
+  /** fiber numbers as ranges: F1–4, F7 */
+  function fRange(L) { L = L.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; }); var out = [], s0 = null, p = null;
+    L.concat([null]).forEach(function (v) { if (s0 != null && v === p + 1) { p = v; return; } if (s0 != null) out.push(s0 === p ? 'F' + s0 : 'F' + s0 + '–' + p); s0 = p = v; }); return out.join(', '); }
   function cvRec(id) { return (cv().recs || []).filter(function (r) { return r.id === id; })[0] || null; }
   function delOf(keys) {
     var o = { pts: [], cabs: [], notes: [] }, add = function (L, v) { if (v && L.indexOf(v) < 0) L.push(v); };
@@ -217,10 +220,14 @@
     if (!n) { window.UI.toast('Nothing to delete here: select an element, a cable or a text box', 'bad'); return false; }
     var pp = d.pts.filter(placedPt), sp = d.pts.filter(function (id) { return !placedPt(id); }), pc = d.cabs.filter(placedCab), sc = d.cabs.filter(function (f) { return !placedCab(f); });
     /* the cables placed here that end on a point deleted go with it */
+    /* (stage 32, Q5, the owner: erasing a part that has fibers "asks first and says which fibers it cuts") the fibers of its splices, by cable */
+    var cut = {}, cutAdd = function (e) { var f = e && e.k ? C.PIPE.fidOfKey(e.k) : ''; if (f && +e.f > 0) (cut[f] = cut[f] || []).push(+e.f); };
     var gone = {}; pp.forEach(function (id) { gone[id] = 1; var r = cvRec(id) || {}; [r._odf].concat(r._odfs || [], [id + 'o', id + 'a', id + 'b']).forEach(function (x) { if (x) gone[x] = 1; }); });
     var runsLeft = (cv().runs || []).map(function (R) { return Object.assign({}, R, { path: R.path.filter(function (x) { return !gone[x]; }) }); }), dropR = runsLeft.filter(function (R) { return R.path.length < 2; }).map(function (R) { return R.fid; });
     var fids = pc.concat(dropR.filter(function (f) { return pc.indexOf(f) < 0; })), mine = function (k) { var f = C.PIPE.fidOfKey(k); if (fids.indexOf(f) >= 0) return true; return String(k).split('~').slice(1).some(function (x) { return gone[x]; }); };
-    var nSpl = 0; Object.keys(ST.A.spl || {}).forEach(function (at) { (ST.A.spl[at].joins || []).forEach(function (j) { if (gone[at] || mine(j.a.k) || mine(j.b.k)) nSpl++; }); });
+    var nSpl = 0; Object.keys(ST.A.spl || {}).forEach(function (at) { (ST.A.spl[at].joins || []).forEach(function (j) { if (gone[at] || mine(j.a.k) || mine(j.b.k)) { nSpl++; cutAdd(j.a); cutAdd(j.b); } }); });
+    pp.concat(sp).forEach(function (id) { var J = []; try { J = (Jn().C(id) || {}).joins || []; } catch (x) { J = []; } J.forEach(function (j) { cutAdd(j.a); cutAdd(j.b); }); }); /* (its splices as the plan and you made them) */
+    var cutTxt = Object.keys(cut).map(function (f) { return fRange(cut[f]) + ' of ' + cabName(f); }).join('; '), toR = runsLeft.filter(function (R) { return dropR.indexOf(R.fid) >= 0; }).map(function (R) { return R.path.length ? nm(R.path[0]) : 'nothing else'; });
     var names = pp.concat(sp).map(nm).concat(pc.concat(sc).map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []);
     var say = (pp.length + pc.length + d.notes.length ? 'Deleted: ' + pp.map(nm).concat(pc.map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []).join(', ') + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + (dropR.length ? ' with ' + (pp.length > 1 ? 'their' : 'its') + ' cable' + (dropR.length > 1 ? 's' : '') + ' to ' + runsLeft.filter(function (R) { return dropR.indexOf(R.fid) >= 0; }).map(function (R) { return R.path.length ? nm(R.path[0]) : 'nothing else'; }).join(', ') : '') : '') +
       (sp.length + sc.length ? (pp.length + pc.length + d.notes.length ? ' · ' : '') + 'Removed from the splicing details: ' + sp.map(nm).concat(sc.map(cabName)).join(', ') + ' (the survey\'s records are unchanged; Bring back on the Splicing page)' : '') + ' · Undo brings ' + (n > 1 ? 'them' : 'it') + ' back';
@@ -242,8 +249,9 @@
       }, { say: say, always: !!(dropR.length || nSpl) }); /* (stage 31, F17: what goes with it is always said) */
       ST.sel = []; if (/^(enc|fdu|cab):/.test(ST.panel.at || '') && d.pts.concat(d.cabs).indexOf(String(ST.panel.at).slice(4)) >= 0) window.UIpanel.openPanel('home'); else window.UI.render();
     };
-    if ((sp.length || sc.length || nSpl) && !o.now) window.UIdd.ask((sp.length + sc.length ? 'Remove <b>' + esc(sp.map(nm).concat(sc.map(cabName)).join(', ')) + '</b> from the splicing details? The survey\'s record' + (sp.length + sc.length > 1 ? 's stay' : ' stays') + ' as ' + (sp.length + sc.length > 1 ? 'they are' : 'it is') + ' (the map is not changed). ' : '') +
-      (pp.length + pc.length + d.notes.length ? 'Delete <b>' + esc(pp.map(nm).concat(pc.map(cabName)).join(', ') || 'the text') + '</b>' + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + '? ' : nSpl ? 'Its ' + nSpl + ' splice' + (nSpl > 1 ? 's go' : ' goes') + ' with it. ' : '') + 'Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.', sp.length + sc.length && !(pp.length + pc.length) ? 'Remove from the splicing details' : 'Delete', go, { bad: true, title: 'Delete?' });
+    if ((sp.length || sc.length || nSpl || dropR.length || cutTxt) && !o.now) window.UIdd.ask((sp.length + sc.length ? 'Remove <b>' + esc(sp.map(nm).concat(sc.map(cabName)).join(', ')) + '</b> from the splicing details? The survey\'s record' + (sp.length + sc.length > 1 ? 's stay' : ' stays') + ' as ' + (sp.length + sc.length > 1 ? 'they are' : 'it is') + ' (the map is not changed). ' : '') +
+      (pp.length + pc.length + d.notes.length ? 'Delete <b>' + esc(pp.map(nm).concat(pc.map(cabName)).join(', ') || 'the text') + '</b>' + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + '? ' : nSpl ? 'Its ' + nSpl + ' splice' + (nSpl > 1 ? 's go' : ' goes') + ' with it. ' : '') +
+      (cutTxt ? 'It cuts <b>' + esc(cutTxt) + '</b>. ' : '') + (toR.length ? (pp.length > 1 ? 'Their' : 'Its') + ' cable' + (toR.length > 1 ? 's' : '') + ' to ' + esc(toR.join(', ')) + (toR.length > 1 ? ' go' : ' goes') + ' with it. ' : '') + 'Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.', sp.length + sc.length && !(pp.length + pc.length) ? 'Remove from the splicing details' : 'Delete', go, { bad: true, title: 'Delete?' });
     else go();
     return true;
   }

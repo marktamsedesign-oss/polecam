@@ -30,6 +30,12 @@
      drawing's menu has Photos; not a picture: nothing added; the project's backup and its share carry them (only the changes: when the
      splicing was saved since) and another phone that takes the share has them; one deleted is swept from the store when the page closes;
      view only shows them and changes nothing. The pictures are made by the test (shapes on a canvas).
+   - Box select (stage 32, item 91, Q1, Q2): a mouse drag on empty paper draws a box (left to right a solid blue window: what is wholly inside;
+     right to left a dashed green crossing: what it touches too), Shift adds and takes off, never a fiber, a splice or a port on its own; the
+     ones picked dragged as one, one Undo; MOVE's "Select objects:" takes W (two corners) and a box dragged; the middle button and Space + a
+     drag move the sheet, Space alone repeats the last command. A phone: one finger pans; the Select box button, or a long press on empty
+     paper then a drag, draws a box; a long press let go opens the drawing's menu.
+   - Copy and the group (stage 32, items 95, 96, Q4, Q5): see the test's name.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -463,7 +469,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const pick = (sel) => S(fr, (q) => document.querySelector(q).click(), sel);
   // an element: its menu, it selected; Make existing (one step; Undo)
   await rclick(await mid('sym:d7tp20'));
-  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Remove', 'Show on the map', 'Show on the Drawing']); // ((item 68) Photos; (item 71) the Drawing)
+  assert.deepEqual(await items(), ['Add here', 'Open', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Remove', 'Show on the map', 'Show on the Drawing']); // ((item 68) Photos; (item 71) the Drawing; (stage 32, item 95) Copy)
   assert.deepEqual(await S(fr, () => window.AskPage.state.sel), ['sym:d7tp20']);
   await pick('#ctxm [data-cm="st"]'); await wait(page, 300);
   assert.equal(await S(fr, () => window.UIcore.ptSt('d7tp20')), 'existing'); assert.equal(await S(fr, () => !!document.getElementById('ctxm')), false, 'closed');
@@ -505,7 +511,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   // view only: what changes is greyed with the reason, Open is not
   await S(fr, () => { window.AskPage.state.viewOnly = 'Accepted task: view only'; window.UI.render(); }); await wait(page, 200);
   await rclick(await mid('sym:d7tp20')); const it3 = await items();
-  ['Add here', 'Edit details', 'Photos', 'Make existing', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4, 5][i]], w + ' (View only: nothing is changed here)')); // ((item 68) Photos: none yet, none added in view only)
+  ['Add here', 'Edit details', 'Photos', 'Make existing', 'Copy', 'Remove'].forEach((w, i) => assert.equal(it3[[0, 2, 3, 4, 5, 6][i]], w + ' (View only: nothing is changed here)')); // ((item 68) Photos: none yet, none added in view only; (stage 32) Copy)
   assert.equal(it3[1], 'Open');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
@@ -1019,6 +1025,156 @@ test('model space canvas (items 85, 83): no border or title block on the canvas,
   b = await st(); assert.equal(b.n, 4); assert.equal(b.nDet, 4); assert.equal(b.chip, 'PDF: ' + b.all + ' sheets');
   await S(fr, () => window.UItb.tbAct('fit', 'auto')); await wait(page, 400);
   b = await st(); assert.equal(b.nDet, b.n); assert.equal(b.n, a.n, 'auto: as at first');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+/* ---------- (stage 32) box select, rearranging, the copy, the group, the cable words' arrow ---------- */
+const frameXY = (page) => page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+const scrOf = async (page, fr, xy) => { const fb = await frameXY(page), p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy); return { x: fb.x + p.x, y: fb.y + p.y }; };
+/** a point of empty paper (sheet mm, y up) near xy: nothing under it */
+const freeNear = (fr, xy) => fr.evaluate((q) => { for (let r = 0; r <= 12; r += 1) for (let a = 0; a < 16; a++) { const p = [q[0] + r * Math.cos(a * Math.PI / 8), q[1] + r * Math.sin(a * Math.PI / 8)]; if (!window.UIstage.hitAllMM(p).length) return p; } return null; }, xy);
+/** the box round a part with its words and tags (sheet mm, y up) */
+const roomOf = (fr, k) => fr.evaluate((key) => { let U = null; window.UIstage.followers([key]).forEach((k2) => { const b = window.UIstage.boxOf(k2); if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); }); return U; }, k);
+/** a mouse drag (sheet mm) with the look of the box while dragging */
+async function mdrag(page, fr, a, b, o) {
+  o = o || {}; const A = await scrOf(page, fr, a), B = await scrOf(page, fr, b);
+  if (o.shift) await page.keyboard.down('Shift'); if (o.alt) await page.keyboard.down('Alt');
+  await page.mouse.move(A.x, A.y); await page.mouse.down(o.button ? { button: o.button } : undefined); await page.mouse.move(A.x + (B.x > A.x ? 6 : -6), A.y + 4, { steps: 2 }); await page.mouse.move(B.x, B.y, { steps: 8 });
+  const look = await fr.evaluate(() => { const r = document.querySelector('#boxL rect'); return r ? { m: r.getAttribute('data-box'), dash: r.getAttribute('stroke-dasharray') || '' } : null; });
+  await page.mouse.up(o.button ? { button: o.button } : undefined); if (o.alt) await page.keyboard.up('Alt'); if (o.shift) await page.keyboard.up('Shift'); await wait(page, 350); return look;
+}
+const overlaps = (fr, keys) => fr.evaluate((ks) => { const O = window.UIcore.out(), out = []; ks.forEach((k) => { const b = window.UIstage.boxOf(k); if (!b) return; O.boxes.forEach((e, k2) => { if (k2 === k || !/^(sym|note):/.test(k2)) return; const q = e.box; if (b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) out.push(k + ' on ' + k2); }); }); return out; }, keys);
+const ptIds = (fr) => S(fr, () => window.AskPage.state.ctx.B.points.map((p) => p.id));
+
+test('box select (stage 32, item 91, Q1): a mouse drag on empty paper boxes (left to right: wholly inside, a solid blue window; right to left: touched too, a dashed green crossing), Shift adds and takes off; the group moves as one (one Undo); "Select objects:" takes W and a drag; the middle button and Space + drag move the sheet', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 300);
+  const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k), undoN = () => S(fr, () => window.AskPage.state.undo.length);
+  const X = 'sym:d7site02', Y = 'sym:d7tp12', UX = await roomOf(fr, X), BY = await S(fr, (k) => window.UIstage.boxOf(k), Y);
+  // a window round RIVERSIDE and its words: it is selected, a solid blue box while dragging
+  const w0 = await freeNear(fr, [UX[0] - 2, UX[3] + 2]), w1 = [UX[2] + 2, UX[1] - 2];
+  let look = await mdrag(page, fr, w0, w1); assert.deepEqual(look, { m: 'w', dash: '' }, 'a window'); assert.ok((await sel()).indexOf(X) >= 0, 'in the window: ' + (await sel()));
+  assert.ok((await sel()).every((k) => !/^fib:.*:.*:/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
+  // right to left over a corner of CL-0712, Shift: added (a dashed green crossing); again: taken off; left to right over the same corner: not picked
+  const c0 = await freeNear(fr, [BY[2] + 3, BY[3] + 3]), c1 = [(BY[0] + BY[2]) / 2, (BY[1] + BY[3]) / 2];
+  look = await mdrag(page, fr, c0, c1, { shift: true }); assert.equal(look.m, 'c'); assert.equal(look.dash, '6 4');
+  let s = await sel(); assert.ok(s.indexOf(X) >= 0 && s.indexOf(Y) >= 0, 'both: ' + s);
+  await mdrag(page, fr, c0, c1, { shift: true }); s = await sel(); assert.ok(s.indexOf(X) >= 0 && s.indexOf(Y) < 0, 'taken off: ' + s);
+  await mdrag(page, fr, c0, c1, { shift: true }); 
+  // the two dragged as one: both moved as much; one Undo takes it back
+  const a0 = await mid(X), b0 = await mid(Y), u0 = await undoN(), g = await S(fr, (k) => { const O = window.UIcore.out(), e = O.boxes.get(k); const q = O.prims[e.idx[0]]; return q.pts ? q.pts[0] : q.p; }, X);
+  await mdrag(page, fr, g, [g[0] + 12, g[1] - 6], { alt: true });
+  const a1 = await mid(X), b1 = await mid(Y); assert.ok(Math.abs(a1[0] - a0[0] - 12) < 0.3 && Math.abs(b1[0] - b0[0] - 12) < 0.3 && Math.abs(a1[1] - a0[1] + 6) < 0.3 && Math.abs(b1[1] - b0[1] + 6) < 0.3, 'moved together: ' + [a0, a1, b0, b1].join(' | '));
+  assert.equal(await undoN(), u0 + 1, 'one step'); await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.ok(Math.hypot((await mid(X))[0] - a0[0], (await mid(X))[1] - a0[1]) < 0.05 && Math.hypot((await mid(Y))[0] - b0[0], (await mid(Y))[1] - b0[1]) < 0.05, 'one Undo: both back');
+  // the command line: MOVE with nothing selected asks "Select objects:"; W, two corners: the window; a mouse box answers it too
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); }); await fr.click('.ttl');
+  await page.keyboard.type('m'); await page.keyboard.press('Enter'); await wait(page, 150);
+  const st = () => S(fr, () => window.UIcmd.ctl().state());
+  assert.equal((await st()).kind, 'select'); assert.match((await st()).prompt, /Select objects/);
+  await page.keyboard.type('w'); await page.keyboard.press('Enter'); await wait(page, 100); assert.match((await st()).prompt, /First corner/);
+  await S(fr, (p) => window.UIcmd.tap(p), w0); await wait(page, 100); assert.match((await st()).prompt, /Other corner/); await S(fr, (p) => window.UIcmd.tap(p), w1); await wait(page, 150);
+  assert.ok((await st()).sel.indexOf(X) >= 0, 'W: ' + (await st()).sel);
+  await mdrag(page, fr, c0, c1); assert.ok((await st()).sel.indexOf(Y) >= 0, 'a box dragged answers it: ' + (await st()).sel);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await wait(page, 150);
+  // the middle button pans (nothing selected, no box); Space held + a drag on a part pans and moves nothing; Space alone: the last command again
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); });
+  const vb = () => S(fr, () => Object.assign({}, window.AskPage.state.vb.sld)), v0 = await vb();
+  await mdrag(page, fr, c1, [c1[0] + 30, c1[1] + 10], { button: 'middle' }); const v1 = await vb();
+  assert.ok(Math.abs(v1.x - v0.x) > 5, 'panned: ' + v0.x + ' → ' + v1.x); assert.deepEqual(await sel(), []);
+  const y0 = await mid(Y); await fr.click('.ttl'); await page.keyboard.down('Space'); await wait(page, 80);
+  assert.ok(await S(fr, () => document.getElementById('stage').classList.contains('spacepan')));
+  await mdrag(page, fr, c1, [c1[0] - 20, c1[1] - 10]); await page.keyboard.up('Space'); await wait(page, 150);
+  const v2 = await vb(); assert.ok(Math.abs(v2.x - v1.x) > 5, 'Space + drag panned'); assert.deepEqual(await mid(Y), y0, 'nothing moved'); assert.equal((await st()).cmd, null, 'Space after a pan: nothing else');
+  await page.keyboard.press('Space'); await wait(page, 150); assert.equal((await st()).cmd, 'MOVE', 'Space alone: the last command again');
+  await page.keyboard.press('Escape'); await wait(page, 100);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('box select on a phone (stage 32, item 91, Q2): one finger pans; the Select box button, or a long press on empty paper then a drag, draws a box; a long press let go: the menu; Copy puts the copy beside it in free room, selected (item 95)', async () => {
+  const { ctx, page, fr, errors } = await openPage({ phone: true });
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UI.sheetTo('peek'); const S0 = window.AskPage.state, B = window.UIstage.boxOf('sym:d7site02'); S0.vb.sld = { x: B[0] - 40, y: 297 - B[3] - 40, w: 100, h: 300 }; window.UIstage.applyVB(); S0.sel = []; window.UI.render(); }); await wait(page, 300);
+  await S(fr, () => { window.AskPage.state.panelOn = false; window.UI.sheetTo('peek'); }); await wait(page, 400); /* (the panel lowered: the round buttons free) */
+  const cdp = await ctx.newCDPSession(page), X = 'sym:d7site02', UX = await roomOf(fr, X);
+  const touch = async (a, b, o) => { o = o || {}; const A = await scrOf(page, fr, a), B = b ? await scrOf(page, fr, b) : A; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: A.x, y: A.y }] }); await wait(page, o.hold || 60);
+    if (b) for (let i = 1; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: A.x + (B.x - A.x) * i / 8, y: A.y + (B.y - A.y) * i / 8 }] }); await wait(page, 30); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(page, 350); };
+  const sel = () => S(fr, () => window.AskPage.state.sel.slice()), vb = () => S(fr, () => Object.assign({}, window.AskPage.state.vb.sld));
+  const w0 = await freeNear(fr, [UX[0] - 2, UX[3] + 2]), w1 = [UX[2] + 2, UX[1] - 2];
+  // one finger: pans, selects nothing
+  const v0 = await vb(); await touch(w0, w1); assert.ok(Math.abs((await vb()).y - v0.y) > 2, 'panned'); assert.deepEqual(await sel(), []);
+  await S(fr, (v) => { window.AskPage.state.vb.sld = v; window.UIstage.applyVB(); }, v0); await wait(page, 200);
+  // the Select box button: a finger's drag boxes
+  const bb = await S(fr, () => { const r = document.getElementById('boxBtn').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, hid: document.getElementById('boxBtn').hidden }; }), fb = await frameXY(page);
+  assert.equal(bb.hid, false, 'the button in Edit'); await page.touchscreen.tap(fb.x + bb.x, fb.y + bb.y); await wait(page, 250);
+  assert.equal(await S(fr, () => document.getElementById('boxBtn').getAttribute('aria-pressed')), 'true');
+  await touch(w0, w1); assert.ok((await sel()).indexOf(X) >= 0, 'boxed: ' + (await sel()));
+  await page.touchscreen.tap(fb.x + bb.x, fb.y + bb.y); await wait(page, 250); await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); });
+  // a long press on empty paper, then a drag: a box; let go without a drag: the drawing's menu there
+  await touch(w0, w1, { hold: 750 }); assert.ok((await sel()).indexOf(X) >= 0, 'long press + drag boxed: ' + (await sel()));
+  await S(fr, () => { window.AskPage.state.sel = []; window.UI.render(); }); await touch(w0, null, { hold: 750 });
+  assert.ok(await S(fr, () => !!document.getElementById('ctxm')), 'the menu on letting go'); await page.touchscreen.tap(fb.x + 30, fb.y + 300); await wait(page, 300);
+  // Copy (the bar's button, a finger): beside it in free room, selected, one Undo step
+  await S(fr, (k) => { window.AskPage.state.sel = [k]; window.UI.render(); }, X); await wait(page, 200);
+  const ids0 = await ptIds(fr), u0 = await S(fr, () => window.AskPage.state.undo.length);
+  const cb = await S(fr, () => { const b = document.querySelector('#tb [data-a="copy"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  assert.ok(cb, 'a Copy button on the bar'); await page.touchscreen.tap(fb.x + cb.x, fb.y + cb.y); await wait(page, 500);
+  const nw = (await ptIds(fr)).filter((i) => ids0.indexOf(i) < 0); assert.equal(nw.length, 1, 'one copy: ' + nw);
+  assert.deepEqual(await sel(), ['sym:' + nw[0]], 'selected'); assert.deepEqual(await overlaps(fr, ['sym:' + nw[0]]), [], 'on no other part');
+  assert.equal(await S(fr, () => window.AskPage.state.undo.length), u0 + 1, 'one step');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('copy and the group (stage 32, items 95, 96, Q4, Q5): Copy with a mouse: the copies follow the pointer, a click puts them on no other part, one Undo step, not joined; Esc stops; COPY onto a part is put clear of it; a group turns about its middle (the bar, and ROTATE with Enter); the menu\'s Delete takes the group; a closure\'s Delete names the fibers it cuts', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 300);
+  const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k), undoN = () => S(fr, () => window.AskPage.state.undo.length);
+  const setSel = (ks) => S(fr, (k) => { window.AskPage.state.sel = k; window.UI.render(); }, ks);
+  const tb = async (a) => { const p = await S(fr, (q) => { const b = document.querySelector('#tb [data-a="' + q + '"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, a); assert.ok(p, 'the bar\'s ' + a); const fb = await frameXY(page); await page.mouse.click(fb.x + p.x, fb.y + p.y); await wait(page, 300); };
+  const X = 'sym:d7site02', Y = 'sym:d7tp12', Z = 'sym:d7site01';
+  // Copy two ODFs: their outlines follow the pointer; a click on CL-0712 puts them clear of it
+  await setSel([X, Z]); const ids0 = await ptIds(fr), u0 = await undoN();
+  await tb('copy'); assert.ok(await S(fr, () => !!window.AskPage.state.carry), 'carrying');
+  const ty = await mid(Y), T = await scrOf(page, fr, ty); await page.mouse.move(T.x - 20, T.y - 10); await page.mouse.move(T.x, T.y, { steps: 4 }); await wait(page, 200);
+  assert.equal(await S(fr, () => document.querySelectorAll('#boxL rect.carry').length), 2, 'two outlines follow');
+  await page.mouse.click(T.x, T.y); await wait(page, 600);
+  const nw = (await ptIds(fr)).filter((i) => ids0.indexOf(i) < 0); assert.equal(nw.length, 2, 'two copies: ' + nw);
+  assert.deepEqual(await overlaps(fr, nw.map((i) => 'sym:' + i)), [], 'on no other part'); assert.equal(await undoN(), u0 + 1, 'one step for both');
+  assert.deepEqual((await sel()).sort(), nw.map((i) => 'sym:' + i).sort(), 'the copies selected');
+  assert.equal(await S(fr, (ids) => ids.filter((id) => Object.keys(window.AskPage.state.A.spl || {}).indexOf(id) >= 0 && (window.AskPage.state.A.spl[id].joins || []).length).length, nw), 0, 'not joined (Q4)');
+  // Esc: no copy
+  await setSel([X]); await tb('copy'); await page.keyboard.press('Escape'); await wait(page, 200);
+  assert.equal(await S(fr, () => !!window.AskPage.state.carry), false); await page.mouse.click(T.x, T.y); await wait(page, 300); assert.equal((await ptIds(fr)).length, ids0.length + 2, 'no copy after Esc');
+  // COPY typed, its second point on CL-0712: put clear of it
+  await setSel([X]); await fr.click('.ttl'); const x0 = await mid(X);
+  await page.keyboard.type('co'); await page.keyboard.press('Enter'); await page.keyboard.type(x0.map((v) => v.toFixed(2)).join(',')); await page.keyboard.press('Enter');
+  await page.keyboard.type(ty.map((v) => v.toFixed(2)).join(',')); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await wait(page, 500);
+  const nw2 = (await ptIds(fr)).filter((i) => ids0.indexOf(i) < 0 && nw.indexOf(i) < 0); assert.equal(nw2.length, 1); assert.deepEqual(await overlaps(fr, ['sym:' + nw2[0]]), [], 'COPY: on no other part');
+  // a group turned (the bar): each turned, their places about the group's middle; ROTATE with Enter: the same, 90°
+  const G2 = nw.map((i) => 'sym:' + i); await setSel(G2); const p0 = await Promise.all(G2.map(mid)), m0 = [(p0[0][0] + p0[1][0]) / 2, (p0[0][1] + p0[1][1]) / 2];
+  await tb('rot+'); const p1 = await Promise.all(G2.map(mid)), E = await S(fr, (ks) => ks.map((k) => (window.AskPage.state.E.sld[k] || {}).rot), G2);
+  assert.deepEqual(E, [15, 15]); assert.ok(Math.abs(Math.hypot(p1[0][0] - p1[1][0], p1[0][1] - p1[1][1]) - Math.hypot(p0[0][0] - p0[1][0], p0[0][1] - p0[1][1])) < 0.5, 'as far apart');
+  const a0 = Math.atan2(p0[1][1] - p0[0][1], p0[1][0] - p0[0][0]), a1 = Math.atan2(p1[1][1] - p1[0][1], p1[1][0] - p1[0][0]); assert.ok(Math.abs(((a1 - a0) * 180 / Math.PI) - 15) < 2, 'their line turned 15°: ' + ((a1 - a0) * 180 / Math.PI).toFixed(1));
+  await fr.click('.ttl'); await page.keyboard.type('ro'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.type('90'); await page.keyboard.press('Enter'); await wait(page, 400);
+  const p2 = await Promise.all(G2.map(mid)), a2 = Math.atan2(p2[1][1] - p2[0][1], p2[1][0] - p2[0][0]), m2 = [(p2[0][0] + p2[1][0]) / 2, (p2[0][1] + p2[1][1]) / 2];
+  assert.ok(Math.abs(((((a2 - a1) * 180 / Math.PI) + 360) % 360) - 90) < 2 && Math.hypot(m2[0] - m0[0], m2[1] - m0[1]) < 1.5, 'ROTATE, Enter: the group about its middle: ' + [m0, m2].join(' | '));
+  // the menu on one of the group: Delete (the 2 selected): both, one step
+  const u1 = await undoN(), q = await scrOf(page, fr, p2[0]); await page.mouse.click(q.x, q.y, { button: 'right' }); await wait(page, 250);
+  const lab = await S(fr, () => [].map.call(document.querySelectorAll('#ctxm .cmi'), (b) => b.textContent)); assert.ok(lab.some((t) => /Delete \(the 2 selected\)/.test(t)), lab.join(' | '));
+  await S(fr, () => [].filter.call(document.querySelectorAll('#ctxm .cmi'), (b) => /Delete/.test(b.textContent))[0].click()); await wait(page, 400);
+  if (await S(fr, () => !!document.querySelector('[data-askyes]'))) { await S(fr, () => document.querySelector('[data-askyes]').click()); await wait(page, 300); }
+  assert.equal(await mid(G2[0]), null); assert.equal(await mid(G2[1]), null); assert.equal(await undoN(), u1 + 1, 'one step');
+  // a closure placed on a cable, F1-4 spliced there: Delete asks first and names the fibers it cuts
+  const cab = await S(fr, () => { let k = null; window.UIcore.out('sld').boxes.forEach((e, k2) => { if (!k && /^cab:.*d7site02/.test(k2)) k = k2; }); return k; });
+  const cp = await S(fr, (k) => { const q = window.UIcore.out('sld').prims.find((p) => p.part === k && p.k === 'pl'); const a = q.pts[0], b = q.pts[q.pts.length - 1]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, cab);
+  const ids2 = await ptIds(fr); await S(fr, (a) => { window.UIenc.placeStart('clo'); window.UIenc.placeTap(a[0], a[1]); window.UI.closeOverlay(); }, [cab, cp]); await wait(page, 400);
+  const cl = (await ptIds(fr)).filter((i) => ids2.indexOf(i) < 0)[0]; assert.ok(cl, 'a closure placed');
+  await S(fr, (id) => { const S0 = window.AskPage.state, e = S0.ctx.J.C(id).ends; window.UIcore.change('joined', () => { S0.A.spl = Object.assign({}, S0.A.spl); S0.A.spl[id] = { joins: [1, 2, 3, 4].map((f) => ({ a: { k: e[0], f }, b: { k: e[1], f }, st: 'planned' })) }; }, { quiet: true }); }, cl); await wait(page, 300); await setSel(['sym:' + cl]); await S(fr, () => window.UItb.tbAct('del')); await wait(page, 300);
+  const ask = await S(fr, () => { const d = document.querySelector('.askdlg'); return d ? d.textContent : ''; }); assert.match(ask, /It cuts F1–4 of /, 'names the fibers: ' + ask);
+  await S(fr, () => document.querySelector('.ovl [data-ov="close"]').click()); await wait(page, 200); assert.ok(await mid('sym:' + cl), 'Cancel: kept');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

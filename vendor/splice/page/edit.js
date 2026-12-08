@@ -172,6 +172,7 @@
     CMD = window.GeCmd.attach({
       name: 'splice', bar: $('stage'), ov: $('stage'), phone: function () { return C.phone(); }, on: cmdOn,
       keyOk: function (e, how) { var t = e.target; if (t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '') || t.isContentEditable)) return false; if (t && t.closest && t.closest('.ovl,.ctxm,.ddlist,.poptx,.gecmd-sheet')) return false;
+        if (e.key === ' ' && !e._again && stg() && stg().space && !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'))) return false; /* (stage 32, Q1: Space + drag pans; Space let go without a drag comes again as e._again) */
         if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]')) && !(e.key === 'Enter' && ST.sel.length === 1);
         return true; },
       toWorld: function (x, y) { var m = stg().toMM(x, y); return [m[0], C.H - m[1]]; }, toScreen: function (p) { return stg().scrOf(p); },
@@ -179,20 +180,20 @@
       has: function (k) { return C.out().boxes.has(k); }, pick: function (p, e) { return e && e.clientX != null ? stg().hitAt(e.clientX, e.clientY) : (stg().hitAllMM(p)[0] || null); },
       all: function () { var L = []; C.out().boxes.forEach(function (e, k) { if (/^(sym|note):/.test(k)) L.push(k); }); return L; },
       outline: function (k) { var b = stg().boxOf(k); return b ? { pts: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], closed: true } : null; }, selDraw: true,
+      inBox: function (p0, p1, mode) { return stg().inBox(p0, p1, mode); }, /* (stage 32, item 91) "Select objects:" W / C, or a box dragged */
       edit: function () { if (ST.viewOnly) { toast('View only: nothing is changed here', 'bad'); return false; } return true; },
       mark: function () { return ST.undo.length; },
-      merge: function (mk, what) { if (ST.undo.length > mk + 1) { var f = ST.undo[mk]; ST.undo.splice(mk, ST.undo.length - mk, { s: f.s, what: String(what || f.what).toLowerCase() }); window.UI.render(); } },
+      merge: mergeUndo,
       say: function (t) { toast(t); },
       words: { COPY: 'Copy: a new one (a new ID) at the second point', MOVE: 'Move (as a drag)', ROTATE: 'Rotate: in steps of 90°', ERASE: 'Erase (delete, as Delete)', HIDE: 'Hide: off the sheets, the PDF and the DXF', TEXT: 'Text: a text box of yours, where you click', ID: 'ID point: its place on the sheet (mm)', RESET: 'Back to automatic (as the plan puts it)' },
       ops: {
-        copy: function (ids, d) { var n = 0, why = '', made = []; ids.forEach(function (k) { var b = stg().boxOf(k); if (!b) return; var r = window.UIenc.copyAt(k, [(b[0] + b[2]) / 2 + d[0], (b[1] + b[3]) / 2 + d[1]]); if (r && r.key) { n++; made.push(r.key); } else if (r && r.why) why = r.why; });
-          if (made.length) { ST.sel = made.filter(function (k) { return C.out().boxes.has(k); }); window.UI.render(); }
-          return { say: n ? many(n, 'copy', 'copies') + ' made, each with a new ID' + (why ? '; ' + why : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' : (why || 'Nothing to copy') }; },
-        move: function (ids, d) { var n = cmdEdits(ids.length > 1 ? ids.length + ' items moved' : 'moved', ids.filter(movable), function (o, k) { var u = stg().unitOf(k); stg().from(k, o); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) + d[1] / u).toFixed(3); });
+        copy: function (ids, d) { var r = copyMake(ids, d); return { say: r.say }; }, /* (stage 32, item 95: never on another part; item 96: one Undo) */
+        move: function (ids, d) { ids = stg().rootsOf(ids.filter(movable)); /* (item 92: what moves of itself) */ var n = cmdEdits(ids.length > 1 ? ids.length + ' items moved' : 'moved', ids, function (o, k) { var u = stg().unitOf(k); stg().from(k, o); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) + d[1] / u).toFixed(3); });
           return { say: n ? many(n, 'item', 'items') + ' moved' : 'Nothing selected can be moved' }; },
         rotate: function (ids, a, base) {
           var q = Math.round(a / 90) * 90; if (!(((q % 360) + 360) % 360)) return { say: 'Not turned: ROTATE turns in steps of 90° (type 90, 180 or 270, or click a quarter round)' };
-          var r = q * Math.PI / 180, cs = Math.round(Math.cos(r)), sn = Math.round(Math.sin(r)), keys = ids.filter(function (k) { return (C.partInfo(k).can || {}).turn && C.out().boxes.has(k); });
+          var r = q * Math.PI / 180, cs = Math.round(Math.cos(r)), sn = Math.round(Math.sin(r)), keys = stg().rootsOf(ids.filter(function (k) { return (C.partInfo(k).can || {}).turn && C.out().boxes.has(k); }));
+          if (!base && keys.filter(movable).length > 1) base = midOf(keys.filter(movable)); /* (stage 32, item 96: a group turns as one, about its middle) */
           var n = cmdEdits('turned ' + q + '°', keys, function (o, k) { o.rot = +((((o.rot || 0) + q) % 360 + 360) % 360).toFixed(1);
             if (base && movable(k)) { var b = stg().boxOf(k), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], x = c[0] - base[0], y = c[1] - base[1], u = stg().unitOf(k); stg().from(k, o); o.dx = +((o.dx || 0) + (base[0] + x * cs - y * sn - c[0]) / u).toFixed(3); o.dy = +((o.dy || 0) + (base[1] + x * sn + y * cs - c[1]) / u).toFixed(3); } });
           return { say: n ? many(n, 'item', 'items') + ' turned ' + q + '°' + (q !== Math.round(a) ? ' (in steps of 90°)' : '') : 'Nothing selected can be turned' }; },
@@ -220,5 +221,61 @@
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#cmdBtn'); if (!b) return; e.stopPropagation(); if (window.UI.closePop) window.UI.closePop(); if (ST.viewOnly) { toast('View only: nothing is changed here', 'bad'); return; } if (ST.mode !== 'edit') window.UI.setMode('edit'); if (CMD) CMD.list(); }, true);
   cmdAttach();
-  window.UIcmd = { wants: function () { return !!(CMD && CMD.wants()); }, tap: function (p, e) { return !!(CMD && CMD.tap(p, e)); }, ctl: function () { return CMD; } };
+  /* ---------- (stage 32, item 95, the owner: "for the copy, allow user to drag it away from overlapping other details"; item 96: "select group
+     will execute the command as whole") Copy (the bar, the drawing's menu, COPY): what can be copied (an ODF, a closure, a dummy NAP, a bypass,
+     a text box), as one group; the copies never on another part. With a mouse they follow the pointer until a click puts them (Esc stops); a
+     finger: beside them in free room, selected, to drag. One Undo step. The copies come without fibers (Q4: joined in the panel) ---------- */
+  function mergeUndo(mk, what) { if (ST.undo.length > mk + 1) { var f = ST.undo[mk]; ST.undo.splice(mk, ST.undo.length - mk, { s: f.s, what: String(what || f.what).toLowerCase() }); window.UI.render(); } }
+  function encOf(k) { var i = C.partInfo(k); return i.enc && /^(sym|lbl|tag)$/.test(i.kind) ? i.enc : null; }
+  function copyable(k) { if (/^note:/.test(k)) return true; var id = encOf(k), t = id ? C.ptType(id) : ''; return !!id && (!!(window.UIbyp && window.UIbyp.isByp(id)) || t === 'site' || t === 'closure' || t === 'dnap'); }
+  /** a closure's or a dummy NAP's copy goes on a cable (the plan then gives it room between its neighbours) */
+  function onCab(k) { var id = encOf(k), t = id ? C.ptType(id) : ''; return (t === 'closure' || t === 'dnap') && !(window.UIbyp && window.UIbyp.isByp(id)); }
+  /** what of the selection a copy takes: each part once (an element's words go with it) */
+  function copyIds(ids) { var seen = {}, out = []; stg().rootsOf(ids.filter(copyable)).forEach(function (k) { var id = encOf(k), u = id ? 'sym:' + id : k; if (!seen[u] && C.out().boxes.has(u)) { seen[u] = 1; out.push(u); } }); return out; }
+  var uni = function (L) { var U = null; L.forEach(function (b) { if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); }); return U; };
+  function midOf(ids) { var U = uni(ids.map(function (k) { return stg().boxOf(k); })); return U ? [(U[0] + U[2]) / 2, (U[1] + U[3]) / 2] : [0, 0]; }
+  /** each copied part's room: its box with its words and tags (sheet mm, y up) */
+  function roomOf(ids) { return ids.map(function (k) { return { k: k, b: uni(stg().followers([k]).map(function (k2) { return stg().boxOf(k2); })), cab: onCab(k) }; }).filter(function (o) { return o.b; }); }
+  /** the nearest point of a cable line on the single line to p (sheet mm, y up) */
+  function cabNear(p) { var best = null; C.out().prims.forEach(function (q) { if (!q.pts || q.pts.length < 2 || !/^cab:/.test(q.part || '') || q.k !== 'pl') return;
+    for (var j = 0; j + 1 < q.pts.length; j++) { var a = q.pts[j], b = q.pts[j + 1], vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l)) : 0, x = [a[0] + t * vx, a[1] + t * vy], d = Math.hypot(x[0] - p[0], x[1] - p[1]); if (!best || d < best.d) best = { d: d, p: x }; } });
+    return best; }
+  /** where the copies go: the move nearest d0 (sheet mm) that puts each copy on no other part (2 mm clear, the ones copied too) and each closure
+      or dummy NAP on a cable; null: none within 90 mm */
+  function freeD(ids, d0) {
+    ids = copyIds(ids); var R = roomOf(ids), O = C.out(), oth = [], g = 2; if (!R.length) return null;
+    O.boxes.forEach(function (e, k2) { if (/^(sym|note|lbl|tag|clbl|len|legend|conn|title)(:|$)/.test(k2)) oth.push(e.box); });
+    var c1 = R.filter(function (o) { return o.cab; })[0], mid = function (o) { return [(o.b[0] + o.b[2]) / 2, (o.b[1] + o.b[3]) / 2]; };
+    var ok = function (d) { return R.every(function (o) { if (o.cab) { var n = cabNear([mid(o)[0] + d[0], mid(o)[1] + d[1]]); return n && n.d < 0.6; }
+      var q = [o.b[0] + d[0] - g, o.b[1] + d[1] - g, o.b[2] + d[0] + g, o.b[3] + d[1] + g]; return oth.every(function (b) { return q[2] <= b[0] || q[0] >= b[2] || q[3] <= b[1] || q[1] >= b[3]; }); }); };
+    /* (one on a cable: each try put on the cable nearest it, the others moved as much) */
+    var snapD = function (d) { if (!c1) return d; var m = mid(c1), n = cabNear([m[0] + d[0], m[1] + d[1]]); return n && n.d < 30 ? [n.p[0] - m[0], n.p[1] - m[1]] : null; };
+    var tries = [d0]; for (var r = 3; r <= 90; r += 3) for (var a = 0; a < 24; a++) tries.push([d0[0] + r * Math.cos(a * Math.PI / 12), d0[1] + r * Math.sin(a * Math.PI / 12)]);
+    for (var i = 0; i < tries.length; i++) { var d = snapD(tries[i]); if (d && (Math.abs(d[0]) + Math.abs(d[1]) > 0.5) && ok(d)) return d; }
+    return null;
+  }
+  /** the copies made, moved d (sheet mm) from what they copy (put clear of the other parts), one Undo step; selected. { say, made } */
+  function copyMake(ids, d) {
+    ids = copyIds(ids); if (ST.view !== 'sld') return { say: 'Copy on the single line: the copies show on the detailed drawing too', made: [] };
+    if (!ids.length) return { say: 'Nothing selected can be copied (an ODF, a closure, a dummy NAP, a bypass or a text box can)', made: [] };
+    var dd = freeD(ids, d) || d, mk = ST.undo.length, why = '', made = [], ctr = ids.map(function (k) { var b = stg().boxOf(k); return b ? [(b[0] + b[2]) / 2 + dd[0], (b[1] + b[3]) / 2 + dd[1]] : null; });
+    ids.forEach(function (k, i) { if (!ctr[i]) return; var r = window.UIenc.copyAt(k, ctr[i]); if (r && r.key) made.push(r.key); else if (r && r.why) why = r.why; });
+    mergeUndo(mk, made.length > 1 ? made.length + ' copies made' : 'copied');
+    if (made.length) { ST.sel = made.filter(function (k) { return C.out().boxes.has(k); }); window.UI.render(); }
+    var n = made.length; return { made: made, say: n ? many(n, 'copy', 'copies') + ' made, each with a new ID, not joined (join their fibers in the panel)' + (why ? '; ' + why : '') + ' · Undo takes ' + (n === 1 ? 'it' : 'them') + ' back' : (why || 'Nothing to copy') };
+  }
+  /** Copy (the bar, the drawing's menu): with a mouse the copies follow the pointer; a finger: beside them, selected, to drag */
+  function copyStart(ids) {
+    ids = copyIds(ids || ST.sel); if (ST.viewOnly) { toast('View only: nothing is changed here', 'bad'); return; }
+    if (ST.view !== 'sld') { toast('Copy on the single line: the copies show on the detailed drawing too', 'bad'); return; }
+    if (!ids.length) { toast('Nothing selected can be copied (an ODF, a closure, a dummy NAP, a bypass or a text box can)', 'bad'); return; }
+    if (stg().ptype() === 'mouse' && !C.phone()) { stg().carryStart(ids, midOf(ids)); toast('Copy: click where ' + (ids.length > 1 ? 'they go' : 'it goes') + ' (never on another part) · Esc: stop'); return; }
+    var R = roomOf(ids), U = uni(R.map(function (o) { return o.b; })), d = freeD(ids, [U[2] - U[0] + 6, 0]);
+    if (!d) { toast('No free room near ' + (ids.length > 1 ? 'them' : 'it') + ' for a copy: make room, or use COPY', 'bad'); return; }
+    var r = copyMake(ids, d); toast(r.made.length ? r.say.replace(' made,', ' put beside ' + (ids.length > 1 ? 'them' : 'it') + ', selected: drag to place,') : r.say, r.made.length ? '' : 'bad');
+  }
+  window.UIedit.copyable = copyable; window.UIedit.copyStart = copyStart; window.UIedit.copyMake = copyMake; window.UIedit.freeD = freeD; window.UIedit.copyIds = copyIds; window.UIedit.midOf = midOf; window.UIedit.mergeUndo = mergeUndo;
+  window.UIcmd = { wants: function () { return !!(CMD && CMD.wants()); }, tap: function (p, e) { return !!(CMD && CMD.tap(p, e)); }, ctl: function () { return CMD; },
+    /* (stage 32, item 91) a box dragged while "Select objects:" waits: its answer (remove: Shift); what the command waits for */
+    box: function (ids, remove) { return !!(CMD && CMD.boxSel && CMD.boxSel(ids, !!remove)); }, kind: function () { return CMD ? CMD.state().kind : null; } };
 })();

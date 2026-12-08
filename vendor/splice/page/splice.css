@@ -56,6 +56,11 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .rtools{position:absolute;right:12px;bottom:14px;display:flex;flex-direction:column;gap:10px;z-index:4}
 .round{width:var(--tap);height:var(--tap);border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;font-size:22px;line-height:1}
 .round svg.i{width:22px;height:22px}
+.round[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)} /* (stage 32, item 91: the Select box tool on) */
+#stage.edit.boxing{cursor:crosshair}
+#stage.carrying,#stage.carrying *{cursor:copy!important}
+#stage.spacepan,#stage.spacepan *{cursor:grab!important}
+#stage.spacepan.panning,#stage.spacepan.panning *{cursor:grabbing!important}
 .chg{position:absolute;right:76px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #1c7ed6;background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer;box-shadow:var(--shadow2)}
 .chg b{color:#1c7ed6}
 .viewchip{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:3;padding:5px 12px;border-radius:999px;background:var(--navy);color:#fff;font:700 calc(12px * var(--fs))/1.2 var(--sans);box-shadow:var(--shadow2);pointer-events:none;white-space:nowrap}

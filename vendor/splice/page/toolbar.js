@@ -48,6 +48,9 @@
     if (spls.length) main.push(btn('disc', 'ce-cut', 'Disconnect', { title: 'Disconnect the selected splice' + (spls.length > 1 ? 's' : '') + ' (Delete)' }));
     /* (Beta 7.34, item 66) Delete: what is placed here is deleted, the survey's is removed from the splicing details (its record unchanged) */
     var dl = window.UIenc.delOf(ST.sel), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !window.UIenc.placed(id); }).length + dl.cabs.filter(function (f) { return !window.UIenc.placed(f, true); }).length;
+    /* (stage 32, item 95) Copy: with a mouse the copies follow the pointer, a click puts them; a finger: beside them, selected */
+    var ncp = window.UIedit && window.UIedit.copyIds ? window.UIedit.copyIds(ST.sel).length : 0;
+    if (ncp && !ST.viewOnly && ST.view === 'sld') main.push(btn('copy', 'ce-copy', 'Copy', { title: 'Copy ' + (ncp > 1 ? 'the ' + ncp + ' selected, as a group' : 'it') + ': ' + (ph ? 'put beside ' + (ncp > 1 ? 'them' : 'it') + ' in free room, selected, to drag' : 'the copies follow the pointer; click where they go (Esc: stop)') + '. A new ID each, not joined' }));
     if (dn && !ST.viewOnly) main.push(btn('del', 'ce-bin', svy === dn ? 'Remove' : 'Delete', { title: svy === dn ? 'Remove from the splicing details: the survey\'s record stays as it is (Delete)' : 'Delete ' + (dn > 1 ? 'them' : 'it') + (svy ? '; the survey\'s are removed from the splicing details only' : '') + ' (Delete)' }));
     if (route && route !== 'home') main.push(btn('splice', 'ce-splice', route === 'title' ? 'Title' : 'Splicing ›', { cls: 'go', title: route === 'title' ? 'The title block\'s words' : 'Its splicing: ' + (route.indexOf('enc:') === 0 ? 'the splice panel' : route.indexOf('fdu:') === 0 ? 'its ports' : 'the cable') }));
     var more = '<div class="drwtbmore" role="group" aria-label="More tools">' +
@@ -111,6 +114,15 @@
   }
   var aciOf = function (rgb) { var c = C.COLS.filter(function (x) { return x[2] === rgb; })[0]; return c ? c[0] : 7; };
   function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true }); }
+  /* (stage 32, item 96: "select group will execute the command as whole") several turned together: each turned, their places too, about the
+     group's middle (one alone: about its own) */
+  function turnAll(deg) {
+    var keys = can('turn'), mv = S().rootsOf(keys.filter(function (k) { return C.partInfo(k).can.move; })), c = null;
+    if (mv.length > 1) { var U = null; mv.forEach(function (k) { var b = S().boxOf(k); if (b) U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); }); if (U) c = [(U[0] + U[2]) / 2, (U[1] + U[3]) / 2]; }
+    var r = deg * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+    setAll(keys, keys.length > 1 ? keys.length + ' items turned' : 'turned', function (o, k) { o.rot = +(((o.rot || 0) + deg) % 360).toFixed(1);
+      if (c && mv.indexOf(k) >= 0) { var b = S().boxOf(k), m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], x = m[0] - c[0], y = m[1] - c[1], u = S().unitOf(k); S().from(k, o); o.dx = +((o.dx || 0) + (c[0] + x * cs - y * sn - m[0]) / u).toFixed(3); o.dy = +((o.dy || 0) + (c[1] + x * sn + y * cs - m[1]) / u).toFixed(3); } });
+  }
   function tbAct(a, v) {
     if (a === 'done') { ST.sel = []; ST.more = false; ST.pal = ''; ST.multi = false; render(); return; }
     if (a === 'straight' || a === 'todnap' || a === 'toclo') { var ids = String(v || '').split(',').filter(Boolean); if (a === 'straight') window.UIenc.straight(ids); else window.UIenc.toType(ids, a === 'todnap' ? 'dnap' : 'closure'); ST.sel = ST.sel.filter(function (k) { return C.out().boxes.has(k); }); render(); return; }
@@ -119,6 +131,7 @@
     if (a === 'rmnote') { window.UIenc.delNotes(ST.sel.filter(function (k) { return /^note:/.test(k); }).map(function (k) { return k.slice(5); })); ST.sel = []; render(); return; }
     if (a === 'rmcab') { window.UIenc.removeCab(v); return; }
     if (a === 'del') { window.UIenc.delItems(ST.sel.slice()); return; }
+    if (a === 'copy') { window.UIedit.copyStart(ST.sel.slice()); return; } /* (stage 32, item 95) */
     if (a === 'more') { ST.more = !ST.more; ST.pal = ''; renderTb(); return; }
     if (a === 'endat') { var pv = String(v || '').split('|'); if (ST.sel[0]) setEnd(ST.sel[0], pv[0], pv[1]); return; }
     if (a === 'col' || a === 'hl' || a === 'align' || a === 'ends') { ST.pal = ST.pal === a ? '' : a; ST.more = false; renderTb(); return; }
@@ -145,7 +158,7 @@
     if (a === 'text') { var k0 = ST.sel[0]; if (C.partInfo(k0).kind === 'title') openTitle(); else openText(k0); return; }
     ST.pal = a === 'colpick' || a === 'hlpick' ? '' : ST.pal; ST.more = false;
     if (a === 's-' || a === 's+') setAll(can('size'), a === 's+' ? 'larger' : 'smaller', function (o) { o.s = +Math.max(0.3, Math.min(4, (o.s || 1) * (a === 's+' ? 1.25 : 0.8))).toFixed(3); });
-    else if (a === 'rot+' || a === 'rot-') setAll(can('turn'), 'turned', function (o) { o.rot = +(((o.rot || 0) + (a === 'rot+' ? 15 : -15)) % 360).toFixed(1); });
+    else if (a === 'rot+' || a === 'rot-') turnAll(a === 'rot+' ? 15 : -15);
     else if (a === 'rot0') setAll(can('turn'), 'turned back', function (o) { delete o.rot; });
     else if (a === 'colpick') setAll(can('color'), 'coloured', function (o) { var c = C.COLS.filter(function (x) { return String(x[0]) === String(v); })[0]; if (c && c[0]) o.col = { rgb: c[2], aci: c[0] }; else delete o.col; });
     else if (a === 'hlpick') setAll(can('hl'), v === '0' ? 'highlight off' : 'highlighted', function (o) { if (v && v !== '0') o.hl = v; else delete o.hl; });

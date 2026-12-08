@@ -20,6 +20,9 @@
     $('undoBtn').title = ST.undo.length ? 'Undo: ' + ST.undo[ST.undo.length - 1].what + ' (Ctrl+Z)' : 'Undo (Ctrl+Z)';
     $('redoBtn').title = ST.redo.length ? 'Redo: ' + ST.redo[ST.redo.length - 1].what + ' (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     $('stage').classList.toggle('edit', ST.mode === 'edit');
+    /* (stage 32, item 91) the Select box tool: in Edit (a finger's drag then boxes instead of panning) */
+    var bxb = $('boxBtn'); if (bxb) { bxb.hidden = ST.mode !== 'edit' || !!ST.viewOnly; if (bxb.hidden) ST.boxTool = false; bxb.setAttribute('aria-pressed', String(!!ST.boxTool)); }
+    $('stage').classList.toggle('boxing', !!ST.boxTool);
     var ph = C.phone(), pn = $('panel');
     pn.hidden = !ph && !ST.panelOn; $('panelBtn').setAttribute('aria-pressed', String(!!ST.panelOn));
     if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); }
@@ -28,7 +31,7 @@
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
     var dbl = C.phone() ? 'double-tap' : 'double-click';
     $('viewChip').innerHTML = '<b>' + (ST.view === 'det' ? 'Detailed' : 'Single line') + '</b> · ' + (ST.set.stage === 'built' ? 'As-Built' : 'As-Plan') + ' · ' + (ST.mode === 'edit' ? 'Edit' : 'View') + shCount() +
-      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
+      C.info((ST.mode === 'edit' ? '<b>Edit: a tap selects, a drag moves.</b> The bar does the rest (size, turn, colour, hide). A ' + dbl + ' on a text edits its words where they are; on a part (or Enter) it opens its splicing; Shift + click (or Select more) selects several. A box selects several too: drag on empty paper (a finger: the Select box tool first, or a long press then a drag), left to right for what is wholly inside, right to left for what it touches; then drag any of them to move them together. Lines stay joined to their boxes. The wheel zooms; its button, or Space held, moves the sheet.' : '<b>View: a tap selects a part</b> (its name at the foot, with Open). A ' + dbl + ' (or Open, or Enter) opens its splicing; a slower second tap on the same spot takes the next part under it.') + KEYS, 'How the drawing answers a tap', { id: 'viewHint' });
     /* (Beta 7.33) placing what Add gave: the banner says what and where to tap, with ✕ to cancel (Esc too) */
     var pk = ST.place && PLS[ST.place.kind]; if (pk) $('viewChip').innerHTML = '<b>Add ' + pk[0] + '</b> · ' + (ST.place.pts && ST.place.pts.length && ST.place.kind === 'cab' ? esc(ST.place.pts.map(C.ptName).join(' → ')) + ' · the next one; the last one twice' : pk[1]) + '<button type="button" class="ib" data-plx="1" aria-label="Cancel: add nothing" title="Cancel: add nothing (Esc)">✕</button>';
     $('viewChip').classList.toggle('placing', !!pk);
@@ -36,9 +39,9 @@
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
-  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; render(); if (!ST.vb[v]) S().fit(); }
+  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; if (window.UIstage) window.UIstage.carryOff(); render(); if (!ST.vb[v]) S().fit(); }
   var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
-  function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') ST.multi = false; render(); }
+  function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') { ST.multi = false; ST.boxTool = false; if (window.UIstage) window.UIstage.carryOff(); } render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
   /* (item 85) how many sheets the PDF takes, always in sight: this drawing's frames and the other's */
   function shCount() {
@@ -240,7 +243,7 @@
     if (e.key === 'Escape') { if (!$('ovl').hidden) { closeOverlay(); return; }
       if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else tg.blur(); return; } /* (demo 6) Esc in a field: its question goes, or it is left */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
-      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
+      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.carry) { window.UIstage.carryOff(); toast('Copy: stopped'); return; } /* (item 95) */ if (ST.boxTool && !ST.sel.length) { ST.boxTool = false; render(); return; } /* (item 91) */ if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
     /* (demo 6, item 20, the owner: "can you allow delete as disconnect? and enter as ok or done") Enter in a field: the OK / Done / Add / Save
        beside it (a box's own default button); Ctrl+Enter in a text area; Esc in a field: leaves it (an open box closes, above) */
     if (typing) {

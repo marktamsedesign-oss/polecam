@@ -113,8 +113,12 @@
     L.push({ a: 'ph', v: pk, label: 'Photos', sub: pn ? pn + ' photo' + (pn > 1 ? 's' : '') + ': see them, add more' : 'Add from the camera or the files', why: !pk ? 'Photos go on a closure, an ODF, a dummy NAP, a bypass or a cable' : pn ? '' : ro || PHm.why() });
     if (enc && (t === 'closure' || t === 'dnap' || t === 'site') && !(window.UIbyp && window.UIbyp.isByp(enc))) { var ex = C.ptSt(enc) === 'existing'; L.push({ a: 'st', v: ex ? 'New' : 'Existing', label: ex ? 'Make new' : 'Make existing', sub: ex ? 'It is existing (blue)' : 'It is new (red)', why: ro }); }
     else if (cf) { var cs = EN.cabSt(cf); L.push({ a: 'cst', v: cs === 'new' ? 'ex' : 'new', label: cs === 'new' ? 'Make existing' : 'Make new', sub: cs === 'new' ? 'It is new (red)' : 'It is existing (blue)', why: ro }); }
-    var dl = EN.delOf([key]), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !EN.placed(id); }).length + dl.cabs.filter(function (f) { return !EN.placed(f, true); }).length;
-    L.push({ a: 'del', label: dn && svy === dn ? 'Remove' : 'Delete', sub: dn && svy === dn ? 'From the splicing details (its record stays)' : '', why: ro || (dn ? '' : 'Not one to delete: hide it in Edit instead'), bad: true });
+    /* (stage 32, item 96) on one of several selected: Copy and Delete take them all */
+    var grp = ST.sel.length > 1 && ST.sel.indexOf(key) >= 0 ? ST.sel.slice() : [key], gn = grp.length > 1 ? ' (the ' + grp.length + ' selected)' : '';
+    var ncp = window.UIedit && window.UIedit.copyIds ? window.UIedit.copyIds(grp).length : 0; /* (item 95) */
+    L.push({ a: 'copy', label: 'Copy' + gn, sub: C.phone() || (window.UIstage && window.UIstage.ptype() !== 'mouse') ? 'Put beside it, selected: drag to place' : 'Click where the copies go', why: ro || (!sld ? 'On the single line (the copies show here too)' : ncp ? '' : 'Not one to copy: an ODF, a closure, a dummy NAP, a bypass or a text box is') });
+    var dl = EN.delOf(grp), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !EN.placed(id); }).length + dl.cabs.filter(function (f) { return !EN.placed(f, true); }).length;
+    L.push({ a: 'del', label: (dn && svy === dn ? 'Remove' : 'Delete') + gn, sub: dn && svy === dn ? 'From the splicing details (its record stays)' : '', why: ro || (dn ? '' : 'Not one to delete: hide it in Edit instead'), bad: true });
     var rec = enc || ''; if (!rec && cf) { var pc = C.piecesOf(cf)[0]; rec = pc && (pc.path || []).filter(function (id) { return C.appRec(id); })[0] || ''; }
     L.push({ a: 'map', v: rec, label: 'Show on the map', sub: cf ? 'Its first pole on the app\'s map' : 'On the app\'s map, ringed', why: !C.canHost('showOnMap') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the map' : 'Not a point on the map') : '' });
     L.push({ a: 'drw', v: rec, label: 'Show on the Drawing', sub: cf ? 'Its first pole, centred on the app\'s Drawing' : 'Centred and picked on the app\'s Drawing', why: !C.canHost('showOnDrawing') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the Drawing' : 'Not a point on the Drawing') : '' });
@@ -157,7 +161,7 @@
       if (i.kind === 'title') { window.UItb.openTitle(); return; } window.UItb.openText(key); return; }
     if (a === 'st') { EN.setSt(i.enc, v); return; }
     if (a === 'cst') { EN.setCabSt((C.cabOf(i.cab) || {}).fid, v); return; }
-    if (a === 'del') { EN.delItems([key]); return; }
+    if (a === 'del' || a === 'copy') { var grp = ST.sel.length > 1 && ST.sel.indexOf(key) >= 0 ? ST.sel.slice() : [key]; if (a === 'del') EN.delItems(grp); else window.UIedit.copyStart(grp); return; } /* (stage 32, items 95, 96) */
     if (a === 'map') { window.UI.showOnMap(v); return; }
     if (a === 'drw') { window.UI.showOnDrawing(v); return; } /* (stage 29, item 71) */
     if (a === 'ph') { if (window.UIph && v) window.UIph.show(v); return; }
@@ -170,10 +174,10 @@
   document.addEventListener('click', function (e) {
     if (!CM) return; var b = e.target.closest && e.target.closest('.ctxm .cmi');
     if (!b) { if (!(e.target.closest && e.target.closest('.ctxm'))) cmClose(); return; }
-    e.stopPropagation(); e.preventDefault(); if (b.getAttribute('aria-disabled') === 'true') { window.UI.toast(b.getAttribute('title'), 'bad'); return; }
+    e.stopPropagation(); e.preventDefault(); if (e.detail > 0 && !CM.down) return; /* (stage 32: the finger that opened it lifted over an item: not a choice) */ if (b.getAttribute('aria-disabled') === 'true') { window.UI.toast(b.getAttribute('title'), 'bad'); return; }
     var a = b.getAttribute('data-cm'); if (a === 'addm') { cmSub(!CM.sub); return; } cmDo(a, b.getAttribute('data-v'));
   }, true);
-  document.addEventListener('pointerdown', function (e) { if (CM && !(e.target.closest && e.target.closest('.ctxm')) && Date.now() - CM.t > 300) cmClose(); }, true);
+  document.addEventListener('pointerdown', function (e) { if (CM && e.target.closest && e.target.closest('.ctxm')) CM.down = true; if (CM && !(e.target.closest && e.target.closest('.ctxm')) && Date.now() - CM.t > 300) cmClose(); }, true);
   document.addEventListener('keydown', function (e) {
     var C = window.UIcore;
     if (!CM) { if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && C && C.ST.sel.length && !(e.target.closest && e.target.closest('input,textarea,select,.ov'))) { var b = window.UIstage.boxOf(C.ST.sel[0]); if (!b) return; e.preventDefault();
