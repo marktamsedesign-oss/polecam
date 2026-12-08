@@ -95,6 +95,14 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .panel{flex:none;width:400px;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);min-height:0;z-index:6}
 .phead{flex:none;padding:12px 14px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .grab{display:none}
+/* (stage 33, item 100) the panel's edge: dragged, the panel wider or narrower (kept on this device) */
+.panel{position:relative}
+.pgrip{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:7;touch-action:none}
+.pgrip::after{content:'';position:absolute;left:3px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--line);opacity:0;transition:opacity .15s}
+.pgrip:hover::after,.pgrip:focus-visible::after,.pgrip.on::after{opacity:1;background:#1c7ed6}
+.pgrip:focus-visible{outline:none}
+body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
+.panel.dragh{transition:none}
 .pbody{flex:1;min-height:0;overflow:auto;padding:10px 14px 24px;overscroll-behavior:contain}
 .status{display:flex;align-items:center;gap:10px}
 .ring{--p:0;flex:none;width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--ok) calc(var(--p) * 1%),var(--line2) 0);display:grid;place-items:center}
@@ -228,6 +236,7 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
   .panel{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:calc(100% - 8px);border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.22);transition:height .2s ease}
   .panel.peek{height:128px}.panel.half{height:58%}.panel.full{height:calc(100% - 8px)}
   .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 2px;cursor:grab}
+  .pgrip{display:none}.phead{touch-action:none}
   .phead{padding:6px 12px 8px;cursor:pointer}
   .stage{padding-bottom:128px}
   .drwtb{left:6px;right:6px;top:auto;bottom:138px}

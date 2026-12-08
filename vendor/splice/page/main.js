@@ -25,7 +25,7 @@
     $('stage').classList.toggle('boxing', !!ST.boxTool);
     var ph = C.phone(), pn = $('panel');
     pn.hidden = !ph && !ST.panelOn; $('panelBtn').setAttribute('aria-pressed', String(!!ST.panelOn));
-    if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); }
+    if (ph) { pn.classList.remove('peek', 'half', 'full'); pn.classList.add(ST.panelOn ? ST.sheetH || 'half' : 'peek'); } sizeApply();
     var O = C.out(); ST.sel = ST.sel.filter(function (k) { return O.boxes.has(k); });
     S().renderStage(); T().renderTb(); T().renderInfo(); T().renderChg();
     /* (demo 5, item 19) the bar's banner: a small chip, its words behind an (i); item 14: a tap selects, a double-click (a double-tap) opens */
@@ -50,7 +50,7 @@
         /* (stage 31, item 90, [E47]) frames set by hand with something outside them: said quietly, Fit at hand (never cut silently) */
         (m.outside ? ' <button type="button" class="chip sm shout" data-a="fit" title="Outside every sheet\'s frame: not printed. Fit lays the sheets over the whole drawing again">' + m.outside + ' item' + (m.outside > 1 ? 's' : '') + ' outside the sheets · Fit</button>' : ''); } catch (e) { return ''; }
   }
-  function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
+  function sheetTo(h) { var pn = $('panel'), was = pn.classList.contains('peek') ? 'peek' : pn.classList.contains('full') ? 'full' : 'half'; if (h !== 'peek') ST.sheetH = h; pn.classList.remove('peek', 'half', 'full'); pn.classList.add(h); sizeApply(); if (was !== h && (h === 'peek' || was === 'peek' || !ST.vb[ST.view])) setTimeout(function () { S().fit(); S().drawSel(); }, 240); }
   function togglePanel() {
     if (C.phone()) { var h = $('panel').classList.contains('peek') ? 'half' : 'peek'; ST.panelOn = h !== 'peek'; sheetTo(h); return; }
     ST.panelOn = !ST.panelOn; render(); S().fit();
@@ -292,15 +292,55 @@
     return false;
   }
   function onChange(e) { var t = e.target; if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
-  /* the phone's bottom sheet: tap its handle, or drag it up and down (peek, half, full) */
+  /* ---------- (stage 33, item 100, the owner: "edit details pane, can you allow user to adjust the size as needed?") the panel's size: on a
+     computer its width, its left edge dragged (or the arrow keys on it; a double-click: as it was); on a phone the sheet's height, its head
+     dragged (it stays where it is let go; lowered or raised to the end: peek or full). Kept on this device (localStorage), for every project ---------- */
+  var SKEY = 'gesaa-splice-panel';
+  function sizeGet() { try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function sizeSet(o) { try { localStorage.setItem(SKEY, JSON.stringify(Object.assign(sizeGet(), o))); } catch (e) { /* this visit only */ } }
+  function bodyBox() { var b = document.querySelector('.body'); return b ? b.getBoundingClientRect() : { width: window.innerWidth, height: window.innerHeight }; }
+  var PW0 = 400, PWMIN = 300;
+  function pwMax() { return Math.max(PWMIN, Math.min(1000, bodyBox().width - 340)); } /* (the drawing keeps 340 px at least) */
+  function sizeApply() {
+    var pn = $('panel'), g = $('pgrip'), o = sizeGet(); if (!pn) return;
+    if (C.phone()) { pn.style.width = ''; pn.style.height = o.h > 0 && pn.classList.contains('half') && !pn.classList.contains('dragh') ? (Math.round(o.h * 1000) / 10) + '%' : ''; return; }
+    pn.style.height = ''; pn.style.width = o.w > 0 ? Math.round(Math.max(PWMIN, Math.min(pwMax(), o.w))) + 'px' : '';
+    if (g) { var w = Math.round(pn.getBoundingClientRect().width) || PW0; g.setAttribute('aria-valuenow', String(w)); g.setAttribute('aria-valuemin', String(PWMIN)); g.setAttribute('aria-valuemax', String(Math.round(pwMax()))); }
+  }
+  /* (the drawing's own box changed: its view kept at the same zoom; the panel's diagrams laid out for their new width) */
+  var relT = null;
+  function relayout(fin) { if (relT) cancelAnimationFrame(relT); relT = requestAnimationFrame(function () { relT = null; window.dispatchEvent(new Event('resize')); if (fin) P().renderPanel(); }); }
+  function bindSize() {
+    var g = $('pgrip'), d = null; if (!g) return;
+    var setW = function (w) { sizeSet({ w: Math.round(Math.max(PWMIN, Math.min(pwMax(), w))) }); sizeApply(); };
+    g.addEventListener('pointerdown', function (e) { if (C.phone() || (e.button && e.button > 0)) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { /* none */ } d = { x: e.clientX, w: $('panel').getBoundingClientRect().width }; g.classList.add('on'); document.body.classList.add('psize'); });
+    g.addEventListener('pointermove', function (e) { if (!d) return; setW(d.w + (d.x - e.clientX)); relayout(false); });
+    var end = function () { if (!d) return; d = null; g.classList.remove('on'); document.body.classList.remove('psize'); relayout(true); };
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    g.addEventListener('dblclick', function () { sizeSet({ w: 0 }); sizeApply(); relayout(true); toast('The panel as it was'); });
+    g.addEventListener('keydown', function (e) { var w = $('panel').getBoundingClientRect().width, st = e.shiftKey ? 80 : 20;
+      if (e.key === 'ArrowLeft') w += st; else if (e.key === 'ArrowRight') w -= st; else if (e.key === 'Home') w = pwMax(); else if (e.key === 'End') w = PWMIN; else return;
+      e.preventDefault(); setW(w); relayout(true); });
+    window.addEventListener('resize', function (e) { if (e.isTrusted) sizeApply(); });
+    sizeApply();
+  }
+  /* the phone's bottom sheet: tap its head (lower, half, full in turn), flick it up or down a step, or drag it to the height wanted */
   function bindSheet() {
-    var hd = $('phead'), y0 = null, order = ['peek', 'half', 'full'];
-    hd.addEventListener('pointerdown', function (e) { if (!C.phone() || e.target.closest('button')) return; y0 = e.clientY; });
-    hd.addEventListener('pointerup', function (e) {
-      if (y0 == null) return; var dy = e.clientY - y0, cur = order.indexOf(ST.panelOn ? ST.sheetH || 'half' : 'peek'), nx; y0 = null;
-      nx = Math.abs(dy) < 8 ? (cur + 1) % 3 : Math.max(0, Math.min(2, cur + (dy < 0 ? 1 : -1)));
-      ST.panelOn = order[nx] !== 'peek'; if (ST.panelOn) ST.sheetH = order[nx]; sheetTo(order[nx]);
-    });
+    var hd = $('phead'), pn = $('panel'), d = null, order = ['peek', 'half', 'full'];
+    hd.addEventListener('pointerdown', function (e) { if (!C.phone() || e.target.closest('button,.misslist,input,select,textarea')) return; d = { y0: e.clientY, h0: pn.getBoundingClientRect().height, t0: Date.now(), id: e.pointerId, moved: false }; });
+    hd.addEventListener('pointermove', function (e) { if (!d) return; var dy = e.clientY - d.y0; if (!d.moved && Math.abs(dy) < 8) return;
+      if (!d.moved) { d.moved = true; try { hd.setPointerCapture(d.id); } catch (x) { /* none */ } pn.classList.add('dragh'); }
+      pn.style.height = Math.round(Math.max(96, Math.min(bodyBox().height - 8, d.h0 - dy))) + 'px'; });
+    var end = function (e) {
+      if (!d) return; var D = d, dy = (e && e.clientY != null ? e.clientY : D.y0) - D.y0, cur = order.indexOf(ST.panelOn ? ST.sheetH || 'half' : 'peek'), nx; d = null;
+      var go = function (h) { pn.classList.remove('dragh'); ST.panelOn = h !== 'peek'; if (ST.panelOn) ST.sheetH = h; sheetTo(h); };
+      if (Math.abs(dy) < 8) { go(order[(cur + 1) % 3]); return; } /* (a tap) */
+      if (Date.now() - D.t0 < 260 && Math.abs(dy) < 90) { nx = Math.max(0, Math.min(2, cur + (dy < 0 ? 1 : -1))); go(order[nx]); return; } /* (a flick: a step, as before) */
+      var BH = bodyBox().height, h = pn.getBoundingClientRect().height;
+      if (h < 170) { go('peek'); return; } if (h > BH - 48) { go('full'); return; }
+      sizeSet({ h: +(h / BH).toFixed(3) }); go('half');
+    };
+    hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
   }
 
   window.UI = { render: render, fit: function () { S().fit(); }, toast: toast, openPanel: openPanel, renderTb: function () { T().renderTb(); }, renderInfo: function () { T().renderInfo(); },
@@ -375,7 +415,7 @@
     /* (demo 6, item 20) where the person last acted: Delete takes the drawing's selection after a tap on the drawing, the panel's after one there */
     document.addEventListener('pointerdown', function (e) { var t = e.target; if (!t || !t.closest) return; if (t.closest('#panel')) ST.lastIn = 'panel'; else if (t.closest('#stage')) ST.lastIn = 'stage'; }, true);
     document.addEventListener('click', onClick); document.addEventListener('keydown', onKey); document.addEventListener('change', onChange);
-    S().bind(); bindSheet(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
+    S().bind(); bindSheet(); bindSize(); $('pbody').addEventListener('scroll', function () { if (pop && Date.now() - pop.t < 250) return; /* (a scroll that brought its button into view, said just after it opened) */ closePop(); }, { passive: true }); window.addEventListener('resize', closePop);
     if (C.phone()) { ST.panelOn = true; ST.sheetH = 'half'; }
     Promise.resolve(H.init()).then(function (d) {
       if (!d || !d.project) { none(); return; }

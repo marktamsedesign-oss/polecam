@@ -15,6 +15,17 @@
   /** a cable end at a closure in words: its cable (ID-leg, else size and new / existing) toward its far end */
   function endName(k, id, short) { var p = pcOf(k), c = C.cabOf(k) || {}; if (!p) return k; var cab = c.name || (p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new')); return short ? cab : cab + ' → ' + nm(farOf(k, id)); }
   var cut = function (t, n) { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  /* (stage 33, item 100, the owner's photo 2: "24AY27-233…" cut off at the panel's edge) the words of a row kept inside their column: measured
+     in the diagram's own units (its fonts in px), the name in them shortened with … (the whole on a hover, a long press) */
+  var MC = null, FAM = null;
+  function tw(t, font) { try { if (!MC) MC = document.createElement('canvas').getContext('2d'); MC.font = font; return MC.measureText(String(t)).width; } catch (e) { return String(t).length * 6.2; } }
+  function fnt(w, px, mono) { if (!FAM) { var cs = getComputedStyle(document.documentElement); FAM = { s: (cs.getPropertyValue('--sans') || '').trim() || 'sans-serif', m: (cs.getPropertyValue('--mono') || '').trim() || 'monospace' }; } return w + ' ' + px + 'px ' + (mono ? FAM.m : FAM.s); }
+  /** name (then post after it) in room wide, in font f: the name shortened with … to fit */
+  function fitIn(room, f, name, post) {
+    name = String(name); post = post || ''; if (tw(name + post, f) <= room) return name;
+    var lo = 0, hi = name.length; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (tw(name.slice(0, m) + '…' + post, f) <= room) lo = m; else hi = m - 1; }
+    return lo ? name.slice(0, lo).replace(/[\s·-]+$/, '') + '…' : '…';
+  }
   /* (demo 4, the owner: "allow user to select fiber pair or per fiber so that it can pick correct numbers as needed") n at a time: pairs (2 fibers
      each, so Pairs 3 = 6 fibers) or fibers (Fibers 3 = 3) */
   var cnt = function (x) { return x.n * (x.unit === 'pair' ? 2 : 1); };
@@ -116,8 +127,10 @@
       var f0 = (t - 1) * fpt + 1, f1 = Math.min(size, t * fpt), hy = y, nj = 0, nl = 0, ne = 0, nf = 0;
       var nb = 0; for (var f = f0; f <= f1; f++) { var s = fstate(S, k, f, live); if (s.j && s.j.found) nf++; else if (s.j) nj++; else if (s.live) nl++; else if (s.ex) { ne++; if (s.bld) nb++; } }
       rows.push({ t: t, y: hy, f0: f0, f1: f1, open: !!op[t], nb: nb, sum: [nj ? nj + ' spliced' : '', nf ? nf + ' as found' : ''].filter(Boolean).join(' · ') || (nl ? nl + ' in use' : ne ? (nb ? nb + ' this build' + (ne > nb ? ' · ' + (ne - nb) + ' express' : '') : ne + ' express') : (f1 - f0 + 1) + ' free') });
-      y += G.hdr;
-      if (op[t]) for (f = f0; f <= f1; f++) { pos[f] = y + G.row / 2; y += G.row; } else for (f = f0; f <= f1; f++) pos[f] = hy + G.hdr / 2;
+      /* (stage 33, item 100) its head on two lines when it is wider than its column (its numbers and what they do under its colour) */
+      var rw = rows[rows.length - 1], nT0 = cap1(TIA(t).name) + (t > 12 ? ' ' + t : ''); rw.nmT = nT0; rw.two = tw((op[t] ? '▾ ' : '▸ ') + nT0 + ' ', fnt(700, 10.5)) + tw('F' + f0 + '-' + f1 + ' · ' + rw.sum, fnt(500, 9.5)) > G.col - 18; rw.hh = G.hdr + (rw.two ? 11 : 0);
+      y += rw.hh;
+      if (op[t]) for (f = f0; f <= f1; f++) { pos[f] = y + G.row / 2; y += G.row; } else for (f = f0; f <= f1; f++) pos[f] = hy + rw.hh / 2;
       rows[rows.length - 1].y1 = y; y += 3;
     }
     return { k: k, p: p, rows: rows, pos: pos, h: y, x0: x0, dx: sd === 'L' ? G.col - 8 : G.W - G.col + 8, sd: sd, live: live, fpt: fpt };
@@ -139,8 +152,11 @@
     });
     return { X: X, h: y0 };
   }
+  /* (stage 33, item 100, the owner: "edit details pane, can you allow user to adjust the size as needed?") the diagram as wide as the panel lets it
+     (its words at their own size, never under 360 wide, the columns wider with it): a wider panel shows more of each row's words */
+  function fitW() { var b = $('splBox') || $('pbody'), w = b ? b.clientWidth - (b.id === 'pbody' ? 28 : 0) : 0; G.W = Math.round(Math.max(360, Math.min(760, w || 360))); G.col = Math.round((G.W - 80) / 2); }
   function pairSVG(S, x) {
-    var L = layout(S, x, x.A, 'L'), R = layout(S, x, x.B, 'R'), E = extras(S, x, R), H = Math.max(L.h, E.X.length ? E.h : R.h) + 4;
+    fitW(); var L = layout(S, x, x.A, 'L'), R = layout(S, x, x.B, 'R'), E = extras(S, x, R), H = Math.max(L.h, E.X.length ? E.h : R.h) + 4;
     var o = ['<svg id="splSvg" viewBox="0 0 ' + G.W + ' ' + H + '" role="img" aria-label="The fibers of the two cable ends' + (E.X.length ? ', and the splices to ' + E.X.length + ' other cable end' + (E.X.length > 1 ? 's' : '') + ' (faded)' : '') + '">'];
     var xr = G.W - G.col, rdx = R.dx;
     /* the faded ones first (under), their columns, then the pair in full (on top) */
@@ -176,7 +192,7 @@
           if (rL.open && rR.open) pt.push('<path class="pthru' + (lv ? ' live' : bd ? ' bld' : '') + tc0 + '" d="' + cv(L.pos[f], R.pos[f]) + '"><title>F' + f + (lv ? ': in use (live), passes through uncut' : bd ? ': passes through uncut, used by this build (' + esc(bd.label || 'a connection') + ')' : ': express, passes through uncut') + '</title></path>');
         }
         if ((!rL.open || !rR.open) && nP + nL + nS + nF + nB) {
-          var yl = rL.open ? (L.pos[rL.f0] + L.pos[rL.f1]) / 2 : rL.y + G.hdr / 2, yr = rR.open ? (R.pos[rR.f0] + R.pos[rR.f1]) / 2 : rR.y + G.hdr / 2, tc = TIA(rL.t);
+          var yl = rL.open ? (L.pos[rL.f0] + L.pos[rL.f1]) / 2 : rL.y + rL.hh / 2, yr = rR.open ? (R.pos[rR.f0] + R.pos[rR.f1]) / 2 : rR.y + rR.hh / 2, tc = TIA(rL.t);
           var wl = [nS ? nS + ' straight' : '', nB ? nB + ' this build' : '', nP ? nP + ' express' : '', nL ? nL + ' in use' : '', nF ? nF + ' as found' : ''].filter(Boolean), w = wl.join(' · '), ty = (yl + yr) / 2 + (i === 0 ? 12 : -4 - (wl.length - 1) * 10);
           pt.push('<g class="pband' + (nB ? ' bld' : nL && !nP ? ' live' : '') + '"><path d="' + cv(yl, yr) + '" stroke="' + tc.rgb + '"/><path class="pbc" d="' + cv(yl, yr) + '"/><text x="' + mxp + '" y="' + ty + '" text-anchor="middle">' + wl.map(function (q, n) { return '<tspan x="' + mxp + '"' + (n ? ' dy="10"' : '') + '>' + esc(q) + '</tspan>'; }).join('') + '</text><title>' + esc(cap1(tc.name) + ' buffer F' + rL.f0 + '-' + rL.f1 + ': ' + w) + '</title></g>');
         }
@@ -207,14 +223,20 @@
   function sideSVG(S, x, Ls) {
     var o = [], sd = Ls.sd, x0 = Ls.x0, k = Ls.k, R = sd === 'R', onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fl = ST.flashSpl && ST.flashSpl.k === k ? ST.flashSpl.f : [], pk = x.pick && x.pick.k === k ? x.pick.f : null, other = R ? x.A : x.B;
     Ls.rows.forEach(function (r) {
-      var tc = TIA(r.t), tx = R ? x0 + 8 : x0 + 14, nmT = cap1(tc.name) + (r.t > 12 ? ' ' + r.t : '');
-      o.push('<g class="tb" data-cx="tube" data-k="' + esc(k) + '" data-v="' + r.t + '"><rect x="' + x0 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : G.hdr - 2) + '" rx="6" fill="' + tc.rgb + '" fill-opacity=".13" stroke="' + tc.rgb + '" stroke-opacity=".55"/>' +
-        '<rect x="' + (R ? x0 + G.col - 6 : x0) + '" y="' + r.y + '" width="6" height="' + (r.open ? r.y1 - r.y : G.hdr - 2) + '" rx="3" fill="' + tc.rgb + '" stroke="#555" stroke-width=".4"/>' +
-        '<text x="' + tx + '" y="' + (r.y + 14) + '" class="th">' + (r.open ? '▾ ' : '▸ ') + esc(nmT) + ' <tspan class="tm">F' + r.f0 + '-' + r.f1 + ' · ' + esc(r.sum) + '</tspan></text></g>');
+      var tc = TIA(r.t), tx = R ? x0 + 8 : x0 + 14, nmT = r.nmT, hd = (r.open ? '▾ ' : '▸ ') + nmT + ' ', fs = fnt(500, 9.5), sm = 'F' + r.f0 + '-' + r.f1 + ' · ' + r.sum;
+      o.push('<g class="tb" data-cx="tube" data-k="' + esc(k) + '" data-v="' + r.t + '"><rect x="' + x0 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : r.hh - 2) + '" rx="6" fill="' + tc.rgb + '" fill-opacity=".13" stroke="' + tc.rgb + '" stroke-opacity=".55"/>' +
+        '<rect x="' + (R ? x0 + G.col - 6 : x0) + '" y="' + r.y + '" width="6" height="' + (r.open ? r.y1 - r.y : r.hh - 2) + '" rx="3" fill="' + tc.rgb + '" stroke="#555" stroke-width=".4"/>' +
+        /* (item 100: wider than its column: its numbers and what they do on a second line, still kept inside it) */
+        (r.two ? '<text x="' + tx + '" y="' + (r.y + 14) + '" class="th">' + esc(hd) + '<tspan class="tm">' + esc(fitIn(G.col - 18 - tw(hd, fnt(700, 10.5)), fs, 'F' + r.f0 + '-' + r.f1)) + '</tspan></text><text x="' + (tx + 10) + '" y="' + (r.y + 25) + '" class="th tm">' + esc(fitIn(G.col - 28, fs, r.sum)) + '<title>' + esc(nmT + ' ' + sm) + '</title></text></g>'
+          : '<text x="' + tx + '" y="' + (r.y + 14) + '" class="th">' + esc(hd) + '<tspan class="tm">' + esc(sm) + '</tspan></text></g>'));
       if (!r.open) return;
       for (var f = r.f0; f <= r.f1; f++) {
         var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : s.j.found ? 'ex' : '#868e96') : s.live && onM ? 'ex' : null;
         var word = s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
+        /* (item 100: kept inside its column: the far cable's name shortened, its fiber kept; the whole on a hover) */
+        var full = word, far = s.j && !here ? endName(s.o.k, S.id, true) : '', at = far ? word.indexOf(far) : -1;
+        if (word) { var fm = fnt(500, 9.5, true), room = G.col - 26 - tw('F' + f + ' ', fnt(600, 10, true)) - tw(c.ab + ' · ', fm);
+          word = at >= 0 ? word.slice(0, at) + fitIn(room - tw(word.slice(0, at), fm), fm, far, word.slice(at + far.length)) + word.slice(at + far.length) : fitIn(room, fm, word); }
         if (s.bld) ring = '#d71920'; var thick = here || s.bld || (s.live && onM);
         o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + (x.trace && x.trace.keys[JC.ekey(k, f)] ? ' trc' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
           '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
@@ -223,7 +245,7 @@
           (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none"' + (ring === 'ex' ? ' class="rgx"' : ' stroke="' + ring + '"') + ' stroke-width="' + (thick ? (s.live ? 1.6 : 2.4) : 1.4) + '"' + (thick ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
           '<circle cx="' + dx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"' + (s.live ? ' fill-opacity=".28" stroke-dasharray="1.5 1.2"' : s.ex ? ' fill-opacity=".55"' : '') + '/>' +
           (s.live ? '<path d="M' + (dx - 3) + ' ' + (y - 3) + 'l6 6m0 -6l-6 6" stroke="#555" stroke-width="1.1"/>' : '') +
-          '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : '') + '</text></g>');
+          '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : word !== full ? '<title>F' + f + ' ' + esc(c.ab + ' · ' + full) + '</title>' : '') + '</text></g>');
       }
     });
     return o.join('');

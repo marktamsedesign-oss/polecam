@@ -37,6 +37,7 @@
      paper then a drag, draws a box; a long press let go opens the drawing's menu.
    - Copy and the group (stage 32, items 95, 96, Q4, Q5): see the test's name.
    - Words in pieces and a connection's own line (stage 33, items 98, 102): see each test's name.
+   - The panel's size (stage 33, item 100): see its test's name.
    No page errors. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -702,7 +703,7 @@ test('this build on an existing cable (item 75): the express fibers its connecti
   assert.deepEqual(w.slice(0, 3), ['F1 BL · this build', 'F2 OR · this build', 'F3 GR · this build'], 'F1-3 this build: ' + w);
   assert.equal(await S(fr, () => getComputedStyle(document.querySelector('#splSvg .dot.bld .fn')).fill), 'rgb(215, 25, 32)', 'red');
   assert.equal(await S(fr, () => document.querySelectorAll('#splSvg .dot.xp:not(.bld)').length > 0), true, 'the others: express');
-  assert.match(await S(fr, () => document.querySelector('#splSvg .th .tm').textContent), /3 this build · 9 express/);
+  assert.match(await S(fr, () => document.querySelector('#splSvg .tb').textContent), /F1-12.*3 this build · 9 express/); /* ((stage 33, item 100) its head on two lines when wider than its column) */
   assert.match(await S(fr, () => document.body.innerText), /Express F1-72 · this build F1-3/);
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
   const red = await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.lay === 'SITE_NEW' && /^F[123]$/.test(q.s)).length);
@@ -1295,4 +1296,65 @@ test('a connection\'s own line (stage 33, item 102): two connections along one c
   assert.ok(near(sub(await mid(two[0]), a0), [4, -9], 0.4) && near(await mid(two[1]), b0, 0.01), 'one line moved, the other stayed: ' + [sub(await mid(two[0]), a0), sub(await mid(two[1]), b0)].join(' | '));
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+/** the app reloaded in the same browser (what it keeps on this device kept), the splicing page opened again */
+async function reopen(page) {
+  await page.reload(); await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await wait(page, 800); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+  assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await wait(page, 250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 }); await wait(page, 400); return fr;
+}
+/** the splice diagram's words beyond its own width (cut off), and whether it (or anything) is wider than the panel */
+const cutOff = (fr) => S(fr, () => { const sv = document.getElementById('splSvg'); if (!sv) return ['no diagram']; const vb = sv.viewBox.baseVal, out = [];
+  sv.querySelectorAll('text').forEach((t) => { const b = t.getBBox(); if (b.width && (b.x < vb.x - 0.5 || b.x + b.width > vb.x + vb.width + 0.5)) out.push(t.textContent + ' ' + Math.round(b.x) + '..' + Math.round(b.x + b.width) + ' of ' + Math.round(vb.width)); });
+  const pb = document.getElementById('pbody'); if (sv.getBoundingClientRect().width > pb.clientWidth + 1) out.push('wider than the panel'); if (pb.scrollWidth > pb.clientWidth + 1) out.push('the panel scrolls sideways: ' + pb.scrollWidth + ' > ' + pb.clientWidth); return out; });
+
+test('the panel\'s size (stage 33, item 100): its edge dragged on a computer (the arrow keys too), kept on this device, a double-click as it was; the splice diagram laid out for its width with no words cut off, narrow or wide; on a phone the sheet\'s head dragged to a height, kept', async () => {
+  const { ctx, page, fr: fr0, errors } = await openPage(); let fr = fr0;
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp20', { from: 'tap' })); await wait(page, 400);
+  const pw = (f) => S(f || fr, () => Math.round(document.getElementById('panel').getBoundingClientRect().width)), kept = (f) => S(f || fr, () => JSON.parse(localStorage.getItem('gesaa-splice-panel') || '{}'));
+  const vbw = () => S(fr, () => document.getElementById('splSvg').viewBox.baseVal.width);
+  const w0 = await pw(), v0 = await vbw(); assert.equal(w0, 400, 'as it was'); assert.deepEqual(await cutOff(fr), []);
+  // the edge dragged 240 px to the left: wider, the diagram wider with it, kept
+  const fb = await frameXY(page), gr = await S(fr, () => { const r = document.getElementById('pgrip').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, cur: getComputedStyle(document.getElementById('pgrip')).cursor }; });
+  assert.equal(gr.cur, 'col-resize');
+  await page.mouse.move(fb.x + gr.x, fb.y + gr.y); await page.mouse.down(); await page.mouse.move(fb.x + gr.x - 120, fb.y + gr.y, { steps: 6 }); await page.mouse.move(fb.x + gr.x - 240, fb.y + gr.y, { steps: 6 }); await page.mouse.up(); await wait(page, 400);
+  const w1 = await pw(); assert.ok(Math.abs(w1 - 640) <= 2, 'wider: ' + w1); assert.ok(Math.abs((await kept()).w - 640) <= 2, 'kept: ' + JSON.stringify(await kept()));
+  assert.ok((await vbw()) > v0 + 150, 'the diagram as wide: ' + v0 + ' → ' + (await vbw())); assert.deepEqual(await cutOff(fr), []);
+  // the narrowest (End on the edge): nothing cut off; the arrow keys widen it in steps; the drawing keeps its room
+  await S(fr, () => document.getElementById('pgrip').focus()); await page.keyboard.press('End'); await wait(page, 400);
+  assert.equal(await pw(), 300); assert.deepEqual(await cutOff(fr), [], 'narrow: no words cut off');
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp12', { from: 'tap' })); await wait(page, 400); assert.deepEqual(await cutOff(fr), [], 'narrow, another closure');
+  await S(fr, () => document.getElementById('pgrip').focus()); await page.keyboard.press('ArrowLeft'); await wait(page, 300); assert.equal(await pw(), 320, 'a step wider');
+  await page.keyboard.press('Home'); await wait(page, 300); assert.equal(await pw(), 1000, 'the widest');
+  assert.ok((await S(fr, () => document.getElementById('stage').getBoundingClientRect().width)) >= 340, 'the drawing keeps its room'); assert.deepEqual(await cutOff(fr), []);
+  await page.keyboard.press('End'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await wait(page, 300); assert.equal(await pw(), 340);
+  // the app opened again: the panel as it was left
+  fr = await reopen(page); await S(fr, () => { if (!window.AskPage.state.panelOn) window.UIpanel.openPanel('enc:d7tp20', { from: 'tap' }); }); await wait(page, 400);
+  assert.equal(await pw(fr), 340, 'kept on this device');
+  // a double-click on the edge: as it was
+  const g2 = await S(fr, () => { const r = document.getElementById('pgrip').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }), fb2 = await frameXY(page);
+  await page.mouse.dblclick(fb2.x + g2.x, fb2.y + g2.y); await wait(page, 400); assert.equal(await pw(fr), 400); assert.ok(!(await kept(fr)).w, 'as it was');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // a phone: the sheet's head dragged up 160 px and let go: it stays there (half, its own height), kept; the diagram fits the phone
+  const P = await openPage({ phone: true }); const pg = P.page; let f2 = P.fr;
+  await answer(f2); await wait(pg, 300); await S(f2, () => window.UIpanel.openPanel('enc:d7tp20', { from: 'tap' })); await wait(pg, 500);
+  assert.deepEqual(await cutOff(f2), [], 'the phone: no words cut off');
+  const ph = (f) => S(f, () => { const p = document.getElementById('panel'); return { h: Math.round(p.getBoundingClientRect().height), c: ['peek', 'half', 'full'].find((c) => p.classList.contains(c)), B: Math.round(document.querySelector('.body').getBoundingClientRect().height) }; });
+  const h0 = await ph(f2); assert.equal(h0.c, 'half');
+  const cdp = await P.ctx.newCDPSession(pg), fbp = await frameXY(pg), hd = await S(f2, () => { const r = document.querySelector('#phead .grab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const A = { x: fbp.x + hd.x, y: fbp.y + hd.y };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: A.x, y: A.y }] }); await wait(pg, 60);
+  for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: A.x, y: A.y - 16 * i }] }); await wait(pg, 40); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(pg, 500);
+  const h1 = await ph(f2); assert.equal(h1.c, 'half', 'stays half'); assert.ok(Math.abs(h1.h - (h0.h + 160)) <= 12, 'as high as let go: ' + h0.h + ' → ' + h1.h);
+  const k2 = await S(f2, () => JSON.parse(localStorage.getItem('gesaa-splice-panel') || '{}')); assert.ok(Math.abs(k2.h * h1.B - h1.h) <= 3, 'kept: ' + JSON.stringify(k2));
+  f2 = await reopen(pg); await wait(pg, 300); const h2 = await ph(f2);
+  assert.ok(h2.c === 'half' && Math.abs(h2.h - h1.h) <= 3, 'the app opened again: as high: ' + JSON.stringify(h2));
+  assert.deepEqual(P.errors, []);
+  await P.ctx.close();
 });
