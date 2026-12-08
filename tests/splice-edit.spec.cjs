@@ -929,6 +929,70 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   await ctx.close();
 });
 
+test('reserve and broken ports\' details (stage 33, item 105): a reserve run\'s site and project (P13-16 one row, typed once for all four), a broken port\'s break (metres) and remarks; empty: orange, not blocking; a tap on a reserve port brings its row, one port alone its own row; in the port\'s title; kept when the app is opened again; PORT NOTES beside the ODF on the detailed drawing (nothing over anything; Arrange puts it back); vacant again drops them (Undo brings them back)', async () => {
+  const { ctx, page, fr: fr0, errors } = await openPage(); let fr = fr0;
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
+  const port = (q) => jsClick(fr, `#pbody [data-fdu="port"][data-id="d7site01"][data-v="${q}"]`).then(() => wait(page, 250));
+  const brush = (b) => jsClick(fr, `#pbody [data-el="brush"][data-v="${b}"]`).then(() => wait(page, 200));
+  const rows = () => S(fr, () => [...document.querySelectorAll('#pbody .pnr')].map((r) => r.querySelector('.pk').textContent + ' ' + r.querySelector('.pw').textContent + (r.classList.contains('todo') ? ' (to do)' : '') + ' ' + [...r.querySelectorAll('input')].map((i) => i.value + (i.classList.contains('need') ? '?' : '')).join('|')));
+  const pn = () => S(fr, () => ((window.AskPage.state.A.term || {}).d7site01 || {}).pn || {});
+  const focused = () => S(fr, () => { const e = document.activeElement, r = e && e.closest && e.closest('.pnr'); return r ? r.getAttribute('data-pnr') + ':' + e.getAttribute('data-pn') : ''; });
+  await brush('reserve'); for (const q of [13, 14, 15, 16]) await port(q);
+  assert.deepEqual(await rows(), ['P13-16 Reserved (to do) ?|?'], 'one row for the four, its boxes orange');
+  assert.equal(await focused(), '13-16:site', 'its first box ready');
+  await fr.fill('#pbody .pnr[data-pnr="13-16"] [data-pn="site"]', 'Sample Site'); await fr.press('#pbody .pnr[data-pnr="13-16"] [data-pn="site"]', 'Tab'); await wait(page, 300);
+  assert.equal(await focused(), '13-16:proj', 'Tab: on to the project');
+  await fr.fill('#pbody .pnr[data-pnr="13-16"] [data-pn="proj"]', 'Sample Project'); await fr.press('#pbody .pnr[data-pnr="13-16"] [data-pn="proj"]', 'Enter'); await wait(page, 300);
+  const R = { site: 'Sample Site', proj: 'Sample Project' };
+  assert.deepEqual(await pn(), { 13: R, 14: R, 15: R, 16: R }, 'typed once for all four');
+  await brush('broken'); await port(20);
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|Sample Project', 'P20 Broken (to do) ?|?']);
+  await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="m"]', '1250'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="m"]', 'Tab'); await wait(page, 300);
+  await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Cut near pole 12'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Enter'); await wait(page, 300);
+  assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' });
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|Sample Project', 'P20 Broken 1250|Cut near pole 12']);
+  // in the port's title (the grid and the terminations' diagram)
+  assert.deepEqual(await S(fr, () => [13, 20].map((q) => document.querySelector(`#pbody [data-fdu="port"][data-v="${q}"]`).getAttribute('title'))), ['P13 reserve: reserved for Sample Site / Sample Project', 'P20 broken: break at 1,250 m · Cut near pole 12']);
+  // a tap on P14 (reserve already): its row in sight; Only P14: its own row, its own site
+  await brush('reserve'); await port(14);
+  assert.equal(await focused(), '13-16:site'); assert.ok(await S(fr, () => !!document.querySelector('#pbody .pnr.on [data-el="pnone"][data-v="14"]')), 'Only P14');
+  await jsClick(fr, '#pbody [data-el="pnone"][data-v="14"]'); await wait(page, 300);
+  assert.deepEqual((await rows()).slice(0, 3), ['P13 Reserved Sample Site|Sample Project', 'P14 Reserved Sample Site|Sample Project', 'P15-16 Reserved Sample Site|Sample Project']);
+  await fr.fill('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Sample Site B'); await fr.press('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Enter'); await wait(page, 300);
+  assert.deepEqual((await pn())[14], { site: 'Sample Site B', proj: 'Sample Project' }); assert.deepEqual((await pn())[13], R, 'the others as they were');
+  // the detailed drawing: PORT NOTES beside the ODF, nothing over anything
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 400);
+  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
+  assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED: SAMPLE SITE / SAMPLE PROJECT', 'P14 RESERVED: SAMPLE SITE B / SAMPLE PROJECT', 'P15-16 RESERVED: SAMPLE SITE / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
+  const clash = () => S(fr, () => window.Splice.clashes(window.UIcore.out('det').prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part));
+  assert.deepEqual(await clash(), [], 'nothing over anything');
+  assert.equal(await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.part === 'lbl:d7site02:pn').length), 0, 'none at an ODF with no details');
+  // moved by hand, then Arrange: back beside the ODF
+  const box = () => S(fr, () => window.UIstage.boxOf('lbl:d7site01:pn'));
+  const b0 = await box();
+  await S(fr, () => { const ST = window.AskPage.state, s = window.UIcore.out('det').place.s; window.UIcore.change('moved by hand', () => { ST.E.det = Object.assign({}, ST.E.det, { 'lbl:d7site01:pn': { dx: 40 / s, dy: 30 / s } }); }); }); await wait(page, 300);
+  assert.ok(Math.abs((await box())[0] - b0[0]) > 5, 'moved');
+  await fr.click('#arrBtn'); await wait(page, 500);
+  const gap = await S(fr, () => { const a = window.UIstage.boxOf('lbl:d7site01:pn'), b = window.UIstage.boxOf('sym:d7site01'), s = window.UIcore.out('det').place.s; return Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) / s; });
+  assert.ok(gap < 12, 'Arrange: beside the ODF again (' + gap.toFixed(1) + ' mm off its box)'); assert.equal(await S(fr, () => window.AskPage.state.E.det['lbl:d7site01:pn']), undefined); assert.deepEqual(await clash(), []);
+  // kept when the app is opened again
+  await S(fr, () => window.AskPage.flush()); await wait(page, 300);
+  const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual(kept.A.term.d7site01.pn[20], { m: 1250, rem: 'Cut near pole 12' }, 'saved with the work');
+  fr = await reopen(page); await wait(page, 300);
+  assert.deepEqual((await pn())[13], R); assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' });
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
+  assert.equal((await rows()).length, 4);
+  // vacant again: its details dropped; Undo brings them back
+  await brush('vacant'); await port(20);
+  assert.equal((await pn())[20], undefined); assert.equal(((await S(fr, () => window.AskPage.state.A.term.d7site01.pst)) || {})[20], undefined);
+  assert.equal((await rows()).length, 3, 'its row gone');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+  assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' }, 'Undo: back');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('terminations by buffer (item 81): no range chips; a heading block per cable (its ID, what it is, where it goes) and the FDU\'s (its ID, the site, its pigtails); each cable\'s buffers and the pigtails by 12 fold and open; a folded one a band with how many; a fiber of the second cable terminated by its own key', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);

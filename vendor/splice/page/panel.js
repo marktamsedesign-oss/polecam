@@ -112,7 +112,7 @@
     if (at.indexOf('enc:') === 0 || at.indexOf('fdu:') === 0) bindSpl();
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
        connectivity we are setting on") the enclosure whose page is open, and the connection being set (or opened) */
-    ST.work = /^(enc|fdu):/.test(at) ? at.slice(4) : null;
+    ST.work = /^(enc|fdu):/.test(at) ? at.slice(4) : null; if (ST.pnFocus && ST.pnFocus.id !== ST.work) ST.pnFocus = null; /* (item 105: a port's own row, while on its page) */
     if (at.indexOf('con:') === 0) ST.focusConn = at.slice(4); else if (!ST.work) ST.focusConn = null;
     else if (ST.focusConn) { var fc = ST.connBy[ST.focusConn]; if (!fc || !(fc.start === ST.work || fc.end === ST.work || fc.via.indexOf(ST.work) >= 0)) ST.focusConn = null; }
     if (window.UIstage) window.UIstage.drawSel();
@@ -379,7 +379,7 @@
       var v = asksLive ? liveOf(id) : '', on = v === '?' || !v || !/^\d/.test(v) ? [] : SP.parseRanges(v), legP = {}, fpt = 12, T = window.UIterm, ps = T ? T.pstOf(id) : {}, br = brushOf(id, asksLive), cw = [];
       f.legs.forEach(function (l) { var L = ST.connBy[l.leg]; if (L) { l.ports.forEach(function (pp) { legP[pp] = L; }); if (cw.indexOf(L) < 0) cw.push(L); } });
       /* (stage 33, item 101) the key as a brush: pick Live, Reserve, Broken or Vacant, then tap ports (a row's button: its 12); this work's
-         legs in their connection's colour */
+         legs in their connection's colour. (item 105) under it, the reserve and broken ports' details */
       h += '<div class="wh">' + (dnN >= 0 ? 'ODF ports' : 'Ports') + ' <span class="m">' + fcap + (dnN >= 0 ? ' pigtails of 24' : '') + '</span>' + noteI + '</div>';
       h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') +
         cw.map(function (L) { return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + '</span>'; }).join('') + '</div>';
@@ -387,12 +387,13 @@
       var cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 };
       h += '<div class="ports">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
         h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
-        /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3 */
-        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant'; cnt[st]++;
-          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (dq ? ' · ' + dq.txt : '');
-          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
+        /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3; (item 105) a reserve or broken port's details */
+        for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : ''; cnt[st]++;
+          var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '');
+          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
         h += '</div></div>'; }
       h += '</div><p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
+      if (T) h += T.pnRows(id, fcap);
     }
     /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
     if (f && window.UIterm) h += window.UIterm.html(id);
@@ -407,6 +408,12 @@
     if (a === 'cam') { ST.phOpen = ST.phOpen === at ? null : at; keep(); return; }
     if (a === 'brush') { ST.brush = Object.assign({}, ST.brush); ST.brush[id] = v; keep(); return; }
     if (a === 'lite') { ST.focusConn = ST.focusConn === v ? null : v; keep(); var cn = ST.connBy[v]; window.UI.toast(ST.focusConn && cn ? cn.label + ': its path lit on the drawing (tap it again to unlight)' : 'Unlit'); return; }
+    if (a === 'pnone') { ST.pnFocus = { id: id, p: +v, one: true }; keep(); pnGo(id, +v); return; }
+  }
+  /* a reserve or broken port tapped with its own brush: its row (its details) in sight, its first box focused */
+  function pnGo(id, p) {
+    var r = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (el) { return el.getAttribute('data-pid') === id && SP.parseRanges(el.getAttribute('data-pnr')).indexOf(p) >= 0; })[0]; if (!r) return;
+    try { r.scrollIntoView({ block: 'nearest' }); } catch (x) { /* none */ } var i = r.querySelector('input'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
   }
   function fduAct(a, id, v) {
     var AA = A(), p = B().ptBy[id];
@@ -434,14 +441,17 @@
     var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], asks = C.ptSt(id) === 'existing' || ctx().qs.some(function (q) { return q.key === 'live:' + id; });
     /* (stage 33, item 101) the live ports: the grid's taps (the first one answers it) */
     if (a === 'grid') { var g0 = AA.live[id]; if (typeof g0 === 'string' && /^\d/.test(g0)) return; C.change('live ports', function () { AA.live = Object.assign({}, AA.live); var d = AA.draft && AA.draft.live ? AA.draft.live[id] : null; AA.live[id] = typeof d === 'string' && /^\d/.test(d) ? d : ''; }, { say: nm(id) + ': tap its ports in use now (Live, on the grid)' }); return; }
-    /* (stage 33, item 101) a port (or a row) tapped with the brush: reserve, broken or vacant (Undo) */
+    /* (stage 33, items 101 and 105) a port (or a row) tapped with the brush: reserve, broken or vacant (its details go with its state; Undo) */
     var br = (a === 'port' || a === 'row') ? brushOf(id, asks) : 'live';
     if (br !== 'live') { var T = window.UIterm, ps = T ? T.pstOf(id) : {}, Lp = SP.parseRanges(v), want = br === 'vacant' ? '' : br, L0 = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
+      if (a === 'port' && want && ps[+v] === want) { ST.pnFocus = { id: id, p: +v }; renderPanel(); pnGo(id, +v); return; }
       var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg = Lp.filter(function (q) { return (ps[q] || '') !== want || lv.indexOf(q) >= 0; });
       if (!chg.length) { if (a === 'port') toastP('P' + v + ' is ' + (want || 'vacant') + ' already'); return; }
-      var work = chg.filter(function (q) { return L0[q]; });
-      T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + (want || 'vacant') + (work.length ? ' (this work\'s legs move to other ports)' : ''),
+      var lost = chg.filter(function (q) { return T.pnOf(id)[q] && (ps[q] || '') !== want; }), work = chg.filter(function (q) { return L0[q]; });
+      if (want) { ST.pnFocus = { id: id, p: chg[0] }; }
+      T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + (want || 'vacant') + (work.length ? ' (this work\'s legs move to other ports)' : '') + (lost.length ? ' · the details of ' + fr(lost, 'P') + ' dropped (Undo brings them back)' : ''),
         function (A2) { if (lv.length && chg.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return chg.indexOf(q) < 0; })); } });
+      if (want && a === 'port') setTimeout(function () { pnGo(id, chg[0]); }, 0);
       return; }
     if (!asks) { if (a === 'port') toastP('Its ports follow its fibers: change the splice at the closure (At … › beside the connection)'); return; }
     if (a === 'port' || a === 'row') {
@@ -452,7 +462,7 @@
       if (hit) { ST.flash = 'p' + id + ':' + hit.q; setTimeout(function () { ST.flash = null; }, 1600); }
       var T2 = window.UIterm, ps2 = T2 ? T2.pstOf(id) : {}, off2 = all ? [] : ps.filter(function (q) { return ps2[q]; });
       C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = fr(next);
-        if (off2.length) { AA.term = Object.assign({}, AA.term); var t2 = Object.assign({}, AA.term[id]); t2.pst = Object.assign({}, t2.pst); off2.forEach(function (q) { delete t2.pst[q]; }); if (!Object.keys(t2.pst).length) delete t2.pst; AA.term[id] = t2; } }, hit ? { say: 'P' + hit.q + ' was ' + C.cap1(hit.L.label) + '\'s port: live now, so ' + C.cap1(hit.L.label) + ' takes other ports' } : { quiet: false });
+        if (off2.length) { AA.term = Object.assign({}, AA.term); var t2 = Object.assign({}, AA.term[id]); t2.pst = Object.assign({}, t2.pst); t2.pn = Object.assign({}, t2.pn); off2.forEach(function (q) { delete t2.pst[q]; delete t2.pn[q]; }); if (!Object.keys(t2.pn).length) delete t2.pn; if (!Object.keys(t2.pst).length) delete t2.pst; AA.term[id] = t2; } }, hit ? { say: 'P' + hit.q + ' was ' + C.cap1(hit.L.label) + '\'s port: live now, so ' + C.cap1(hit.L.label) + ' takes other ports' } : { quiet: false });
     }
   }
 

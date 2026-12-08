@@ -88,6 +88,9 @@
          cable's note; a cable's fibers' words at a point, a piece per connection (item 102). See "the parts" below.
    [E57] (stage 33, item 102) one line of fibers' words per cable end, only the fibers' numbers (F1-4, F5-8: no "→" there), each
          connection's range a run of its own on it.
+   [E58] (stage 33, item 105) point.pnote { port: { site, proj } | { m, rem } }: a reserve port's site and project, a broken port's break
+         (meters) and remarks; on the detailed drawing a PORT NOTES list beside that ODF or dummy NAP, only where a port has details, ports
+         alike in a row as one line (P13-16 RESERVED: SITE / PROJECT, P20 BROKEN AT 1,250 m: REMARKS): the part lbl:<id>:pn.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -119,6 +122,19 @@
   const seq = (a, n) => Array.from({ length: Math.max(0, n) }, (_, i) => a + i);
   const pad = (n, w) => String(n).padStart(w, '0');
   const holdOf = p => [].concat(p.hold || [], p.broken || []).map(Number).filter(q => q >= 1); /* [E40] the ports kept from this work */
+  /* [E58] the PORT NOTES lines of a point's reserve and broken ports (hold, broken: its ports in each state) */
+  function portNotes(pn, hold, broken) {
+    if (!pn || typeof pn !== 'object') return [];
+    const U = v => String(v == null ? '' : v).trim().toUpperCase(), M = v => { const t = String(v == null ? '' : v).trim(), n = +t; return t === '' ? '' : (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : U(t)) + ' m'; };
+    const txt = q => { const d = pn[q]; if (!d || typeof d !== 'object') return '';
+      if (hold.indexOf(q) >= 0) { const a = U(d.site), b = U(d.proj); return a || b ? 'RESERVED: ' + (a && b ? a + ' / ' + b : a || 'PROJECT ' + b) : ''; }
+      if (broken.indexOf(q) >= 0) { const m = M(d.m), r = U(d.rem); return m || r ? 'BROKEN' + (m ? ' AT ' + m : '') + (r ? ': ' + r : '') : ''; }
+      return ''; };
+    const L = []; let run = null;
+    Object.keys(pn).map(Number).filter(q => q >= 1).sort((a, b) => a - b).forEach(q => { const t = txt(q); if (!t) return;
+      if (run && run.t === t && q === run.q[run.q.length - 1] + 1) run.q.push(q); else L.push(run = { t, q: [q] }); });
+    return L.map(r => fmtRanges(r.q, 'P') + ' ' + r.t);
+  }
   const lenTxt = m => { m = +m; if (!(m > 0)) return ''; return String(Math.round(m)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'm'; }; /* [E38] whole metres, as the PMI writes them (1,045m) */
   /* [E38] an OTDR reading as a distance in whole metres ('1.032 km', '1032 m', '1.25' km by default): 'OTDR 1,032 m', '' when none */
   const otdrTxt = v => { if (!v || typeof v !== 'string') return ''; const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(km|m)?/i.exec(v); if (!m) return ''; const x = +m[1] * (/^m$/i.test(m[2] || 'km') ? 1 : 1000); return x > 0 ? 'OTDR ' + lenTxt(x).replace(/m$/, ' m') : ''; };
@@ -826,7 +842,8 @@
       /* [E40] reserve and broken ports as the user set them; with terminations set, the pigtails no fiber reaches */
       { const st = sites.get(p.id); if (st) { const on = new Set(st.term.reduce((a, t) => a.concat(t.ports), [])), n = st.pig != null ? st.pig : cap;
         st.hold = (p.hold || []).map(Number).filter(q => q >= 1 && q <= n); st.broken = (p.broken || []).map(Number).filter(q => q >= 1 && q <= n);
-        st.unterm = Array.isArray(p.termMap) && p.termMap.length ? seq(1, n).filter(q => !on.has(q) && st.broken.indexOf(q) < 0 && st.hold.indexOf(q) < 0 && (st.before || []).indexOf(q) < 0) : []; } }
+        st.unterm = Array.isArray(p.termMap) && p.termMap.length ? seq(1, n).filter(q => !on.has(q) && st.broken.indexOf(q) < 0 && st.hold.indexOf(q) < 0 && (st.before || []).indexOf(q) < 0) : [];
+        st.pnote = portNotes(p.pnote, st.hold, st.broken); } } /* [E58] */
     });
     const futEnd = new Set(); futures.forEach(x => { futEnd.add(x.from); futEnd.add(x.to); });
     pts.forEach(p => { if (!adj.get(p.id).length && !futEnd.has(p.id)) warn.push(label(p.id) + ' has no cable yet.'); });
@@ -1898,7 +1915,7 @@
     if (!P.m.noDetRoute) Object.keys(ED0).forEach(k => { const e = ED0[k]; if (/^cab:/.test(k) && e && !e.hide && !(+e.s > 0) && !+e.rot && ((+e.dx || 0) || (+e.dy || 0))) CMV.set(k.slice(4), [+e.dx || 0, +e.dy || 0]); });
     const drawAll = (DX, LEAF, SG, free, mv, cmv) => {
       if (CP) { LEAF = 9 + (LEAF - 18) / 2; SG = SG + Math.max(0, ...P.cables.map(cabH)) - 3.15; }
-      const G = new Gfx(), labels = []; GR = Math.ceil(SG / GAP);
+      const G = new Gfx(), labels = [], PN = []; GR = Math.ceil(SG / GAP);
       const xOf = id => isEnd(id) && id !== root && !kids.get(id).length ? Dmax * DX : depth.get(id) * DX;
       const pos = new Map(); let yc = 0;
       const place = id => {
@@ -2367,6 +2384,12 @@
         const right = T => T.txs(x0 + BW + 3, b.top - 1.2, name, 1.25, lay, { gap: 1.5, pc: 'r' }), leftOf = T => T.txs(x0 - 3 - wN, b.top - 1.2, name, 1.25, lay, { gap: 1.5, pc: 'r' });
         const cands = left ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), leftOf] : O.length ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), T => above(T, 14), T => below(T, 14)] : CP ? [T => above(T, 0), T => below(T, 0), right, T => above(T, 6), T => below(T, 6)] : [right, T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6)];
         labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands });
+        /* [E58] its PORT NOTES: beside it (under its name at a far end), else under or over it (placed after the future cables' notes) */
+        const pnL = P.m.noTerm ? [] : ((P.sites.get(id) || {}).pnote || []);
+        if (pnL.length) { const t = [{ s: 'PORT NOTES', o: { bold: true } }].concat(pnL), sN = 1.5, hT = (t.length - 1) * sN, wT = Math.max(...t.map(q => textW(typeof q === 'string' ? q : q.s, 1.0, typeof q !== 'string'))), o = { gap: 1.5 };
+          const R = dd => T => T.txs(x0 + BW + 3, b.top - 1.2 - dd, t, 1.0, 'TEXT', o), Lf = dd => T => T.txs(x0 - 3 - wT, b.top - 1.2 - dd, t, 1.0, 'TEXT', o);
+          const Bl = dd => T => T.txs(x0, b.top - b.h - 2.6 - dd, t, 1.0, 'TEXT', o), Ab = dd => T => T.txs(x0, b.top + 2 + dd + hT, t, 1.0, 'TEXT', o);
+          PN.push({ set: { ow: 'n:' + id, pc: 'pn' }, cands: [R(0), R(hB + 3), R(hB + 7), Bl(0), Lf(0), Lf(hB + 3), Bl(5), Ab(0), Ab(6), Bl(12), Ab(14), R(b.h)] }); }
       });
       /* future legs: a short grey bundle from the new FDU, xx-xx, no splices */
       P.futures.forEach(x => {
@@ -2376,6 +2399,7 @@
         const t = ['xx-xx · FUTURE FOC' + (x.name ? ' ' + x.name : '') + ' → ' + up(P.label(x.to)), (P.stage === 'built' ? 'NOT YET BUILT' : 'SECOND CABLE, LATER') + ' · NO SPLICES'];
         labels.push({ set: { ow: 'n:' + id, pc: 'u' + k }, cands: [0, 4, 8, 14].map(dd => T => T.txs(xs + 3 * GAP + 1, yb - L + 1.4 - dd, t, 1.0, 'NOTE', { gap: 1.5 })).concat([T => T.txs(xs - 1, yb - L - 1.6, t, 1.0, 'NOTE', { gap: 1.5, al: 'r' })]) });
       });
+      labels.push(...PN);
       /* the labels, each where it meets nothing drawn so far */
       /* [E20] the lane ends still without a label: theirs beside the line, just outside the closure's ellipse, the bypass's panel or the box */
       if (LL) {

@@ -37,12 +37,65 @@
     return (M || curMap(id)).some(function (e) { return e.p === p; }) ? 'vacant' : 'unterm';
   }
   var WORD = { live: 'live', work: 'this work\'s', reserve: 'reserve', broken: 'broken', unterm: 'unterminated', vacant: 'vacant' };
+  /* (stage 33, item 105, the owner: "On the odf/dummy NAP ports details please allow user to add: 1. reserve: site and project details it is
+     reserved for 2. BROKEN: how many meters and remarks") a reserve port's site and project, a broken port's metres to the break and its
+     remarks: A.term[id].pn = { port: { site, proj } | { m, rem } }, kept with its state (pst); a port no longer reserve (or broken) drops them.
+     Under the port grid, a row per run of ports with the same state and details (P13-16 · Reserved · site · project), typed in place; a
+     tap on such a port in the grid (or a pigtail on the drawing) goes to its row. The detailed drawing lists them beside the ODF (PORT NOTES) */
+  var PNF = { reserve: ['site', 'proj'], broken: ['m', 'rem'] };
   function pstOf(id) { return T0(id).pst || {}; }
+  function pnOf(id) { return T0(id).pn || {}; }
+  var fmtM = function (m) { var n = +m; return (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(m)) + ' m'; };
+  function pnPick(st, d) { var o = {}; (PNF[st] || []).forEach(function (k) { o[k] = d && d[k] != null && d[k] !== '' ? d[k] : ''; }); return o; }
+  /* its details in words ('' when none): "reserved for SAMPLE SITE / SAMPLE PROJECT", "break at 1,250 m · cut near pole 12" */
+  function noteTxt(id, p) { var st = pstOf(id)[p], d = pnPick(st, pnOf(id)[p]);
+    if (st === 'reserve') { var w = [d.site, d.proj].filter(Boolean).join(' / '); return w ? 'reserved for ' + w : ''; }
+    if (st === 'broken') return [d.m !== '' ? 'break at ' + fmtM(d.m) : '', d.rem].filter(Boolean).join(' · ');
+    return ''; }
   /* ports set reserve, broken or '' (neither: live or vacant), one step (Undo); also(t, A): more in the same step (the live ports) */
   function setPst(id, ports, st, say, also) {
-    return C.change('port state at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pst = Object.assign({}, t.pst);
-      ports.forEach(function (p) { if (st) t.pst[p] = st; else delete t.pst[p]; });
-      if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say });
+    return C.change('port state at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pst = Object.assign({}, t.pst); t.pn = Object.assign({}, t.pn);
+      ports.forEach(function (p) { if ((t.pst[p] || '') !== (st || '')) delete t.pn[p]; if (st) t.pst[p] = st; else delete t.pst[p]; });
+      if (!Object.keys(t.pn).length) delete t.pn; if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say });
+  }
+  /* a detail typed for a run of ports (all of them; one port alone: its own row) */
+  function pnSet(id, ports, k, v) {
+    var ps = pstOf(id); v = String(v == null ? '' : v).trim();
+    if (k === 'm' && v !== '') { var n = +v.replace(/,/g, ''); v = isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : ''; }
+    ports = ports.filter(function (p) { return (PNF[ps[p]] || []).indexOf(k) >= 0; }); if (!ports.length) return false;
+    var cur = function (p) { var o = pnOf(id)[p] || {}; return o[k] == null ? '' : String(o[k]); };
+    if (ports.every(function (p) { return cur(p) === String(v); })) return false;
+    var lab = { site: 'reserved for (site)', proj: 'reserved for (project)', m: 'break at', rem: 'remarks' }[k];
+    return C.change('port details at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pn = Object.assign({}, t.pn);
+      ports.forEach(function (p) { var o = Object.assign({}, t.pn[p]); if (v === '') delete o[k]; else o[k] = v; if (Object.keys(o).length) t.pn[p] = o; else delete t.pn[p]; });
+      if (!Object.keys(t.pn).length) delete t.pn; A.term[id] = t; }, { say: nm(id) + ' ' + fr(ports, 'P') + ', ' + lab + ': ' + (v === '' ? 'none' : k === 'm' ? fmtM(v) : v) });
+  }
+  /* the rows: runs of ports with the same state and details (the port tapped last on its own when asked: Only P14) */
+  function pnRow(id, L, st, d, o) {
+    o = o || {}; var rg = fr(L, 'P'), ro = !!ST.viewOnly;
+    var inp = function (k, ph, lab, num) { var v = d[k] == null ? '' : String(d[k]); return '<input' + (num ? ' type="number" inputmode="decimal" min="0" step="any"' : ' type="text"') + ' data-pn="' + k + '" value="' + esc(v) + '" placeholder="' + ph + '" aria-label="' + esc(rg + ' ' + lab) + '"' + (v ? '' : ' class="need"') + (ro ? ' disabled' : '') + '>'; };
+    var empty = (PNF[st] || []).every(function (k) { return d[k] === '' || d[k] == null; });
+    return '<div class="pnr ' + st + (o.on ? ' on' : '') + (empty ? ' todo' : '') + '" data-pnr="' + esc(fr(L)) + '" data-pid="' + esc(id) + '"><span class="pk mono">' + esc(rg) + '</span><span class="pw">' + (st === 'reserve' ? 'Reserved' : 'Broken') + '</span><span class="pi">' +
+      (st === 'reserve' ? inp('site', 'Site', 'reserved for: site name or ID') + inp('proj', 'Project', 'reserved for: project') : '<span class="pm">' + inp('m', 'Break at', 'break at (metres)', 1) + '<small>m</small></span>' + inp('rem', 'Remarks', 'remarks')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
+  }
+  function pnRows(id, n) {
+    var ps = pstOf(id), pn = pnOf(id), F = ST.pnFocus && ST.pnFocus.id === id ? ST.pnFocus : null, G = [], g = null;
+    for (var p = 1; p <= n; p++) { var st = ps[p]; if (st !== 'reserve' && st !== 'broken') { g = null; continue; }
+      var d = JSON.stringify(pnPick(st, pn[p])), solo = !!(F && F.one && F.p === p);
+      if (g && g.st === st && g.d === d && g.L[g.L.length - 1] === p - 1 && !g.solo && !solo) g.L.push(p); else { g = { st: st, d: d, L: [p], solo: solo }; G.push(g); } }
+    if (!G.length) return '';
+    return '<div class="pnotes" role="group" aria-label="Reserved and broken ports: their details">' + G.map(function (q) { var on = !!(F && q.L.indexOf(F.p) >= 0); return pnRow(id, q.L, q.st, JSON.parse(q.d), { on: on, one: on && !F.one && q.L.length > 1 ? F.p : 0 }); }).join('') + '</div>';
+  }
+  /* a typed detail: kept once the box is left (Tab goes on to the next box, kept too) */
+  function pnBind() {
+    var pb = document.getElementById('pbody'); if (!pb || pb._pn) return; pb._pn = 1;
+    pb.addEventListener('change', function (e) { var el = e.target, k = el && el.getAttribute && el.getAttribute('data-pn'), row = k && el.closest('[data-pnr]'); if (!row) return;
+      var id = row.getAttribute('data-pid'), L = SP.parseRanges(row.getAttribute('data-pnr')), v = el.value;
+      setTimeout(function () { var nx = document.activeElement, nk = nx && nx.getAttribute && nx.getAttribute('data-pn'), nr = nk && nx.closest('[data-pnr]'), keep = nr ? { p: SP.parseRanges(nr.getAttribute('data-pnr'))[0], k: nk } : null;
+        if (!pnSet(id, L, k, v) || !keep) return;
+        var r2 = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (r) { return SP.parseRanges(r.getAttribute('data-pnr')).indexOf(keep.p) >= 0; })[0], f2 = r2 && r2.querySelector('[data-pn="' + keep.k + '"]');
+        if (f2) try { f2.focus({ preventScroll: true }); } catch (x) { /* none */ } }, 0); });
+    pb.addEventListener('keydown', function (e) { var el = e.target; if (e.key === 'Enter' && el && el.getAttribute && el.getAttribute('data-pn')) { e.preventDefault(); el.blur(); } });
   }
   /* (for the trace, item 73) the port a fiber is terminated on at a site (null: none; undefined: not known), and the fiber on a port */
   function portOf(id, k, f) { var s = site(id); if (!s) return undefined; var M = curMap(id), e = M.filter(function (q) { return q.k === k && q.f === +f; })[0]; return e ? e.p : null; }
@@ -137,7 +190,7 @@
         var st = stateOf(id, q, M), e2 = M.filter(function (z) { return z.p === q; })[0], ow = e2 ? (Lc.length < 2 || !lp[e2.k] ? (lp[e2.k] ? '' : cabW(e2.k) + ' ') + 'F' + e2.f : leadOf(id, e2.k, x).tag + ':F' + e2.f) : '';
         o.push('<g class="tmd tp ' + st + (x.sel === q ? ' on' : '') + '" data-tm="pig" data-v="' + q + '">' + (pk2 || x.sel === q ? '<circle cx="' + rx + '" cy="' + yq + '" r="9.5" class="tpk"/>' : '') + '<rect x="' + (rx - 6) + '" y="' + (yq - G.row / 2 + 1) + '" width="' + (G.col - 10) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
           '<rect class="pq" x="' + (rx - 5.5) + '" y="' + (yq - 5.5) + '" width="11" height="11" rx="2"/>' + (st === 'broken' ? '<path d="M' + (rx - 3.5) + ' ' + (yq - 3.5) + 'l7 7m0 -7l-7 7" class="px"/>' : '') +
-          '<text x="' + (rx + 10) + '" y="' + (yq + 3.6) + '" class="fn">P' + q + ' <tspan class="tm">' + esc(WORD[st]) + (ow ? ' · ' + esc(ow) : '') + '</tspan></text>' + '</g>');
+          '<text x="' + (rx + 10) + '" y="' + (yq + 3.6) + '" class="fn">P' + q + ' <tspan class="tm">' + esc(WORD[st]) + (ow ? ' · ' + esc(ow) : '') + '</tspan></text>' + (noteTxt(id, q) ? '<title>' + esc('P' + q + ' ' + WORD[st] + ': ' + noteTxt(id, q)) + '</title>' : '') + '</g>');
       }
     });
     return o.join('') + '</svg>';
@@ -229,7 +282,7 @@
     if (x.sel != null && !R) { var se = M.filter(function (z) { return z.p === x.sel; })[0], st = stateOf(id, x.sel, M), ps = (t.pst || {})[x.sel];
       h += '<div class="selbar"><b>P' + x.sel + ' · ' + esc(WORD[st]) + '</b><small>' + (se ? 'F' + se.f + ' of ' + esc(cabW(se.k)) + ' terminated here' : 'No fiber terminated here') + '</small><div class="chips">' +
         '<button type="button" class="chip sm" data-tm="pst" data-v="reserve" aria-pressed="' + (ps === 'reserve') + '">Reserve</button><button type="button" class="chip sm" data-tm="pst" data-v="broken" aria-pressed="' + (ps === 'broken') + '">Broken</button>' + (ps ? '<button type="button" class="chip sm" data-tm="pst" data-v="">Clear</button>' : '') +
-        (se ? '<button type="button" class="chip sm bad" data-tm="unterm" data-v="' + x.sel + '">Take its fiber off</button>' : '') + '</div></div>'; }
+        (se ? '<button type="button" class="chip sm bad" data-tm="unterm" data-v="' + x.sel + '">Take its fiber off</button>' : '') + '</div>' + (ps === 'reserve' || ps === 'broken' ? pnRow(id, [x.sel], ps, pnPick(ps, pnOf(id)[x.sel])) : '') + '</div>'; }
     return h;
   }
   /* ---------- the changes (one step each, Undo) ---------- */
@@ -267,7 +320,8 @@
     if (a === 'apply') { var PL = plan(id, rowsOf(id, x)); if (!PL.ok) return; x.draft = false; edit(id, 'ports', function (t) { t.map = PL.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL.say.replace(/^Will put /, '')); return; }
     if (a === 'reset') { x.draft = false; re(); return; }
     if (a === 'undo') { C.undo(); return; }
-    if (a === 'pst') { var p0 = x.sel; setPst(id, [p0], v || '', nm(id) + ': P' + p0 + (v ? ' ' + v : ' cleared')); return; }
+    /* (stage 33, item 105) its state alone (its terminations as they are); its details go when it is no longer reserve or broken */
+    if (a === 'pst') { var p0 = x.sel; setPst(id, [p0], v || '', nm(id) + ': P' + p0 + (v ? ' ' + v : ' cleared') + ((pnOf(id)[p0] && (pstOf(id)[p0] || '') !== (v || '')) ? ', its details dropped (Undo brings them back)' : '')); return; }
     if (a === 'unterm') { var p1 = +v; edit(id, 'termination', function (t) { t.map = t.map.filter(function (e) { return +e.p !== p1; }); }, nm(id) + ': P' + p1 + ' unterminated'); x.sel = null; return; }
     if (a === 'straight') { var L = pcOf(x.k); if (!L) return; edit(id, 'Straight', function (t) { t.map = []; for (var f2 = 1; f2 <= Math.min(L.size, n); f2++) t.map.push({ k: L.key, f: f2, p: f2 }); t.mode = 'straight'; }, nm(id) + ': Straight, ' + cabW(L.key) + ' F1-' + Math.min(L.size, n) + ' on P1-' + Math.min(L.size, n)); return; }
     if (a === 'halves') { var two = [pcOf(x.k)].concat(E.filter(function (p) { return p.key !== x.k; })).filter(Boolean).slice(0, 2);
@@ -284,11 +338,12 @@
       var id = String(ST.panel.at).slice(4), x = xOf(id), rows = rowsOf(id, x), r = rows[+rw.getAttribute('data-i')]; if (!r) return; x.draft = true; r[w] = Math.round(+el.value) || 0; live(id, x); });
       st.addEventListener('change', function (e) { var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-r')) return; var id = String(ST.panel.at).slice(4), x = xOf(id), PL = plan(id, rowsOf(id, x));
         if (PL.ok) { x.draft = false; edit(id, 'ports', function (t) { t.map = PL.map.slice(); t.mode = 'set'; }, nm(id) + ': ' + PL.say.replace(/^Will put /, '')); } }); }
+    pnBind();
     var sv = document.getElementById('tmSvg'); if (!sv || sv._b) return; sv._b = 1;
     var at = function (el) { var g = el && el.closest && el.closest('[data-tm]'), a = g && g.getAttribute('data-tm'); return a === 'fib' || a === 'pig' || a === 'rfib' ? { a: a, v: g.getAttribute('data-v'), k: g.getAttribute('data-k') } : null; };
     sv.addEventListener('pointerdown', function (e) { var d = at(e.target); if (d) drag = { d: d, x: e.clientX, y: e.clientY }; });
     sv.addEventListener('pointerup', function (e) { var D = drag; drag = null; if (!D || Math.hypot(e.clientX - D.x, e.clientY - D.y) < 8) return; var t = at(document.elementFromPoint(e.clientX, e.clientY)); if (!t || (t.a === 'fib') === (D.d.a === 'fib')) return;
       var id = String(ST.panel.at).slice(4), x = xOf(id); x.pick = null; act(D.d.a, D.d.v, D.d.k); act(t.a, t.v, t.k); });
   }
-  window.UIterm = { html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, setPst: setPst, WORD: WORD };
+  window.UIterm = { html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, pnOf: pnOf, noteTxt: noteTxt, setPst: setPst, pnSet: pnSet, pnRows: pnRows, pnBind: pnBind, WORD: WORD };
 })();

@@ -415,7 +415,11 @@
         if (p.status === 'existing') o.active = liveOf(A, p.id); else if (A.split[p.id]) o.split = A.split[p.id];
         /* (stage 29, item 74) its terminations as set on its page (A.term: { map [{ k, f, p }], pst { port: 'reserve' | 'broken' } }) */
         var tm = A.term && A.term[p.id]; if (tm && typeof tm === 'object') { if (Array.isArray(tm.map) && tm.map.length) o.termMap = tm.map.map(function (x) { return { key: x.k, f: +x.f, port: +x.p }; });
-          var ps = tm.pst || {}; o.hold = Object.keys(ps).filter(function (q) { return ps[q] === 'reserve'; }).map(Number); o.broken = Object.keys(ps).filter(function (q) { return ps[q] === 'broken'; }).map(Number); }
+          var ps = tm.pst || {}; o.hold = Object.keys(ps).filter(function (q) { return ps[q] === 'reserve'; }).map(Number); o.broken = Object.keys(ps).filter(function (q) { return ps[q] === 'broken'; }).map(Number);
+          /* (stage 33, item 105) a reserve port's site and project, a broken port's break (meters) and remarks (A.term[id].pn): the PORT NOTES */
+          var pn = tm.pn || {}, PF = { reserve: ['site', 'proj'], broken: ['m', 'rem'] }, nt = {};
+          Object.keys(pn).forEach(function (q) { var F = PF[ps[q]], d = pn[q]; if (!F || !d || typeof d !== 'object') return; var x = {}; F.forEach(function (k) { if (d[k] != null && String(d[k]).trim() !== '') x[k] = String(d[k]).trim(); }); if (Object.keys(x).length) nt[q] = x; });
+          if (Object.keys(nt).length) o.pnote = nt; }
       } else o.coords = p.coords || '';
       if (p.bypass) { o.bypass = true; o.odfs = p.odfs.map(function (d) { var x = Object.assign({}, d), bl = A.blive || {}; if (typeof bl[d.id] === 'string') x.active = bl[d.id]; return x; }); if (p.later) o.later = true; } /* ([A2]; Beta 7.34, item 60: each FDU's active ports, A.blive by its ODF record) */
       return o;

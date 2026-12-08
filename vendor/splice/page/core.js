@@ -425,7 +425,7 @@
     view = view || ST.view; var a = String(key).split(':'), kd = a[0], o = { key: key, kind: kd, name: '', sub: '', can: { move: 1, size: 1, turn: 1, color: 1, hl: 1, hide: 1, text: 0, order: 1 } };
     var ck = function (k) { return view === 'det' ? ST.kmap[k] : k; };
     if (kd === 'sym') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = view === 'det' ? 'its box' : 'its symbol'; }
-    else if (kd === 'lbl') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = a[2] === 'n' ? 'its name' : a[2] === 'r' ? 'its details' : /^c/.test(a[2] || '') ? 'a connection\'s line' : /^u/.test(a[2] || '') ? 'its future cable' : 'its words'; o.can.text = 1; if (/^c/.test(a[2] || '')) o.conn = connIn(key, view); } /* ([E56] a piece of its words) */
+    else if (kd === 'lbl') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = a[2] === 'n' ? 'its name' : a[2] === 'r' ? 'its details' : /^c/.test(a[2] || '') ? 'a connection\'s line' : /^u/.test(a[2] || '') ? 'its future cable' : a[2] === 'pn' ? 'its port notes' : 'its words'; o.can.text = 1; if (/^c/.test(a[2] || '')) o.conn = connIn(key, view); } /* ([E56] a piece of its words) */
     else if (kd === 'tag') { o.enc = a[1]; o.name = encWord(a[1]); o.sub = 'its As-Built tag'; o.can.text = 1; }
     else if (kd === 'cab') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = view === 'det' ? 'its bundle of fibers' : 'its line'; o.can.size = 0; o.can.turn = 0; } /* (stage 32, item 92: moved, it is drawn again between its ends; sized or turned it would come off them) */
     else if (kd === 'clbl') { o.cab = view === 'det' ? ST.kmap[a[1]] : a.slice(1).join(':'); o.name = 'Cable ' + cabTitle(o.cab); o.sub = 'its words'; o.can.text = 1; }
