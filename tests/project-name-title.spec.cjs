@@ -13,8 +13,9 @@
      every sheet's title strip, in the PDF and the DXF, the strip's lines inside it and apart. (beta 7.21, CEF site details) The owner: "remove
      the serial number of the project since it is not related to the site... allow it do be edit also on the CEF site details if needed
      including the Project name w/ initial value from the project details": the editor shows the Project name filled from Project details and
-     editable (the plan's own once typed: tests/cef-site.spec.cjs); the project's serial number is on no CEF sheet (the cover's AS-PLAN where
-     it stands without one).
+     editable (the plan's own once typed: tests/cef-site.spec.cjs); the project's serial number is on no CEF cover or title strip (the cover's
+     AS-PLAN where it stands without one); (beta 7.40, CEF site label) only as a line of its own in the site label over the tower, on the
+     isometric and the top view.
    - No Project Name and no serial number in Project details: the CEF plan's own text, editable, and the sheets as before (no serial line).
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
@@ -162,7 +163,7 @@ async function cef(page, link) {
 /** The texts of a sheet's title strip (the box of the project, site, title, sheet and plan kind), top to bottom. */
 const stripOf = (pg, S) => pg.t.filter((t) => t.al === 'c' && Math.abs(t.x - (S.x0 + S.x1) / 2) < 1 && t.y > 24 && t.y < 66).sort((a, b) => b.y - a.y); // (its 42 mm box, 24 to 66 mm up the sheet)
 const pdfPages = (b64) => { if (!PDFTOTEXT) return null; const f = path.join(TMP, `cef-${Date.now()}.pdf`); fs.writeFileSync(f, Buffer.from(b64, 'base64')); const n = +String(execFileSync('pdfinfo', [f])).match(/Pages:\s+(\d+)/)[1]; return Array.from({ length: n }, (_, i) => String(execFileSync('pdftotext', ['-f', String(i + 1), '-l', String(i + 1), f, '-'])).replace(/\s+/g, ' ')); };
-test('the CEF plan: Project details\' Project Name wins over the plan\'s own text, on the cover and every title strip; (beta 7.21) editable, and the project\'s serial number on no sheet', async () => {
+test('the CEF plan: Project details\' Project Name wins over the plan\'s own text, on the cover and every title strip; (beta 7.21) editable, and the project\'s serial number on no cover or title strip (beta 7.40: in the site label only)', async () => {
   const { ctx, page, errors } = await open(), r = await cef(page, 'OLD PROJECT');
   assert.deepEqual(r.field, { value: PROJ, disabled: false }, 'the editor: the Project name filled from Project details, editable (beta 7.21)');
   assert.match(r.hint, /The project name, site name and ID are the project's to start with: change them here for this CEF plan only/);
@@ -177,9 +178,13 @@ test('the CEF plan: Project details\' Project Name wins over the plan\'s own tex
   }
   assert.ok(framed.length >= 3); assert.deepEqual(bad, []);
   assert.equal(r.pages[0].t.find((t) => t.s === 'AS-PLAN').y, 70, 'the cover: AS-PLAN where it stands without a serial number');
-  assert.ok(!r.dxf.includes('OLD PROJECT') && (r.dxf.match(new RegExp(PROJ, 'g')) || []).length >= 3 && !r.dxf.includes(SERIAL), 'the DXF: the cover and the title strips; no serial number');
+  /* (beta 7.40, CEF site label) the project's serial number in the site label over the tower only (a line of its own, on the isometric and the top view: LBL) */
+  const LBL = r.pages.map((pg, k) => (/^(ISOMETRIC|TOP VIEW)$/.test(pg.name) ? k + 1 : 0)).filter(Boolean), dxfSer = r.dxf.split(/\r?\n/).filter((l) => l.includes(SERIAL));
+  assert.deepEqual(r.pages.map((pg) => [pg.name, pg.t.filter((t) => t.s.includes(SERIAL)).map((t) => t.s)]).filter((q) => q[1].length), [['ISOMETRIC', [SERIAL]], ['TOP VIEW', [SERIAL]]], 'the sheets: the serial number in the site label only');
+  assert.ok(!r.dxf.includes('OLD PROJECT') && (r.dxf.match(new RegExp(PROJ, 'g')) || []).length >= 3 && dxfSer.length === 2 && dxfSer.every((l) => l === SERIAL), `the DXF: the cover and the title strips; the serial number in the two site labels only (${dxfSer.join(' | ')})`);
   const P = pdfPages(r.pdf);
-  if (P) assert.deepEqual(P.map((t, k) => (t.includes(PROJ) && !t.includes(SERIAL) && !t.includes('OLD PROJECT') ? 0 : k + 1)).filter(Boolean), [], 'PDF pages without the Project Name, or with the serial number');
+  if (P) { assert.deepEqual(P.map((t, k) => (t.includes(PROJ) && !t.includes('OLD PROJECT') ? 0 : k + 1)).filter(Boolean), [], 'PDF pages without the Project Name');
+    assert.deepEqual(P.map((t, k) => (t.includes(SERIAL) ? k + 1 : 0)).filter(Boolean), LBL, 'PDF pages with the serial number: the isometric and the top view (their site label)'); }
   assert.deepEqual(errors, []);
   await ctx.close();
 });

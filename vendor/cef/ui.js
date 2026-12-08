@@ -181,7 +181,11 @@ function appReadme(t) {
 async function appPdf(bytes) { try { const d = await PDFLib.PDFDocument.load(bytes); d.setCreator(APP.ver || 'G-eSAA'); d.setProducer((APP.ver || 'G-eSAA') + ' (pdf-lib)'); if (APP.by) d.setAuthor(APP.by); if (APP.footer) d.setSubject(APP.footer); return await d.save(); } catch (e) { return bytes; } }
 const b64bytes = src => { const s = atob(String(src).slice(String(src).indexOf(',') + 1)), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 /* what comes from the project is written into the sketch: the site name, its ID and its coordinates */
-function applyFixed() { const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
+/* (beta 7.40, CEF site label) the project's Site name, PLA ID and Serial Number (APP.proj: Project details, as the plan drawings' title takes them) kept with the
+   plan (site.prj) for its site label, written each time the plan is opened from its project: one the project does not have is left out. Not printed on the cover
+   or in the title block (beta 7.21: those print the CEF's own site details). */
+function applyProj() { const p = APP.proj; if (!ROOT || !p || typeof p !== 'object') return; const t = v => String(v == null ? '' : v).trim().slice(0, 120), o = {}; for (const k of ['name', 'pla', 'ser']) if (t(p[k])) o[k] = t(p[k]); if (Object.keys(o).length) ROOT.site.prj = o; else delete ROOT.site.prj; }
+function applyFixed() { applyProj(); const f = APP.fix; if (!f || !ROOT) return; const own = siteOwn(ROOT.site);
   if (APP.lock) for (const k of ['name', 'id']) if (own[k] && String(ROOT.site[k] == null ? '' : ROOT.site[k]) === String(f[k] == null ? '' : f[k])) delete own[k];      /* (stage 11, small) the project's again (e.g. it was renamed to it): it follows the project from now on */
   if (own.link && String(ROOT.site.link == null ? '' : ROOT.site.link) === String(APP.link == null ? '' : APP.link)) delete own.link;      /* (beta 7.21, CEF site details) the project name too, under a site pin or not */
   if (ROOT.site.own && !Object.keys(own).length) delete ROOT.site.own;
@@ -508,6 +512,17 @@ const IB = (a, icon, word, title, cls, extra) => '<button type="button" class="i
 const hidBar = ho => '<div class="hidbar">' + ico('eyeoff') + '<span>' + (ho ? 'Hidden with ' + esc(elLabel(S, ho)) + '. Show brings both back.' : 'Hidden: not on the drawings or the sheets. It still counts in the table.') + '</span></div>';
 function gateBox(i, q) { const hz = q.side === 'S' || q.side === 'N', door = num(q.w, 0) <= 1.6;
   return '<div class="insp"><div class="insp-h"><b>' + (door ? 'Door' : 'Gate') + ' ' + (i + 1) + '</b><span class="ibs">' + IB('gate-add', 'plus', 'Add', door ? 'Add another door' : 'Add another gate', '', ' data-w="' + (door ? 0.9 : 4) + '"') + IB('del', 'bin', 'Delete', door ? 'Delete this door' : 'Delete this gate', 'd') + '</span></div><div class="row3">' + Sel('Side', 'gate.' + i + '.side', q.side, [['S', 'Bottom'], ['N', 'Top'], ['W', 'Left'], ['E', 'Right']]) + F('From ' + (hz ? 'left' : 'bottom') + ' (m)', 'gate.' + i + '.off', q.off) + F('Width (m)', 'gate.' + i + '.w', q.w) + '<span></span></div><p class="hint">Drag it along the fence on the plan, or move it with the arrow keys. Up to 1.6 m wide it is a door with one leaf; wider, a gate with two.</p></div>'; }
+/* (beta 7.40, CEF site label) Site details' Site label: the lines of the label over the tower (the isometric and the top view), each on or off and in its order
+   (the arrows), its size (A− A+, as one name's), and a text the user typed for it kept, with the way back to the project's details. A line with no value is left out. */
+function tlBox() {
+  const on = tlKeys(S), all = on.concat(TL_DEF.filter(k => !on.includes(k))), rec = (S.lab || {}).tid || {}, vis = nameOn(S, 'tid') && !rec.off, seen = {};
+  let h = '<div class="lsz"><span>Site label</span><span class="og big"><button type="button" data-a="tl-eye" aria-pressed="' + vis + '" aria-label="' + (vis ? 'Hide the site label' : 'Show the site label') + '" title="' + (vis ? 'On the drawings. Tap to hide it.' : 'Hidden. Tap to show it.') + '">' + ico(vis ? 'eye' : 'eyeoff') + '</button></span>' + labKGroup('tid') + '</div><div class="tls">';
+  for (const k of all) { const i = on.indexOf(k), v = tlVal(S, k), nm = TL.find(q => q[0] === k)[1], dup = i >= 0 && v && seen[v]; if (i >= 0 && v && !dup) seen[v] = nm;
+    h += '<div class="tlr"><button type="button" class="eye" id="f_site_tl_' + k + '" data-a="tl" data-k="' + k + '" aria-pressed="' + (i >= 0) + '">' + ico(i >= 0 ? 'eye' : 'eyeoff') + esc(nm) + '</button><span class="tlv">' + (!v ? '<i>none</i>' : dup ? '<i>= ' + esc(dup) + '</i>' : esc(v)) + '</span>'
+      + (i >= 0 ? '<button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="-1" aria-label="' + esc(nm) + ': one line up" title="One line up"' + (i ? '' : ' disabled') + '>&uarr;</button><button type="button" class="lib" data-a="tl-mv" data-k="' + k + '" data-d="1" aria-label="' + esc(nm) + ': one line down" title="One line down"' + (i < on.length - 1 ? '' : ' disabled') + '>&darr;</button>' : '') + '</div>'; }
+  h += '</div>'; if (rec.t) h += '<div class="btns"><span class="sitesame">Your text: ' + esc(String(rec.t).toUpperCase()) + '</span><button class="b s" data-a="tl-proj">Use project details</button></div>';
+  return h;
+}
 function tabSite() {
   const s = S.site, b = num(s.bearing, 0); let h = '';
   if (S.sample) h += '<div class="note">This is the made-up sample site, opened from a sketch file. The sheets say so.</div>';
@@ -522,6 +537,7 @@ function tabSite() {
     if (df.length) h += '<div class="btns"><button class="b s" data-a="site-same">Same as the project</button><span class="sitesame">From the project: ' + esc(df.map(k => LB[k] + ' ' + (t(k === 'link' ? APP.link : APP.fix[k]) || '(none)')).join(' · ')) + '</span></div>'; }      /* (not a hint, so it is not folded away) */
   if (!S.room) h += '<div class="one">' + F('Serial / reference', 'site.serial', s.serial, TXT + ' placeholder="optional"') + '</div>';      /* (the plan's alone: Same as the project leaves it) */
   if (!S.room) h += '<p class="hint">' + (APP.lock ? 'The project name, site name and ID are the project\'s to start with: change them here for this CEF plan only. ' : APP.link ? 'The project name is the project\'s to start with: change it here for this CEF plan only. ' : '') + 'These go on the cover and in the title block of every sheet; the serial / reference only when you type one.</p>';
+  if (!S.room) h += tlBox();      /* (beta 7.40, CEF site label) */
   h += '<div class="row">' + F('Latitude (decimal °)', 'site.lat', s.lat, LK('type="number" step="any" inputmode="decimal" placeholder="6.198889"', 'lat')) + F('Longitude (decimal °)', 'site.lon', s.lon, LK('type="number" step="any" inputmode="decimal" placeholder="125.182306"', 'lon')) + '</div>';
   if (APP.lock) h += '<p class="hint">The coordinates come from the site pin of the project. To change them, change the pin.</p>';
   else if (APP.gps && !S.room && !VIEW) h += '<div class="btns"><button class="b s" data-a="gps">Use this phone\'s GPS position</button></div>';
@@ -822,7 +838,7 @@ function labInfo(key) {
   { const m = /^ped(.+)$/.exec(key), pl = m && elById(m[1]); if (pl) return { name: 'Pedestal box', cur: (S.lab[key] || {}).t || '', def: pedName(pedOf(pl)), item: { k: 'el', id: pl.id } }; }      /* (fix 47) */
   { const m = /^(dep|gl)(.+)$/.exec(key), it = m && (m[1] === 'dep' ? runById(m[2]) : elById(m[2]));      /* (15 Nov) the depth of an open trench and the cable entry of a cabinet, in the isometric */
     if (it) return m[1] === 'dep' ? { name: 'Trench depth', cur: (S.lab[key] || {}).t || '', def: 'TRENCH ' + f1(runDepth(it)) + ' m DEEP', item: { k: 'run', id: it.id } } : { name: 'Cable entry', cur: (S.lab[key] || {}).t || '', def: 'FOC ENTRY', item: { k: 'el', id: it.id } }; }
-  if (key === 'tid') { const si = S.site || {}; return { name: 'Site name and ID', cur: (S.lab.tid || {}).t || '', def: [si.name, si.id].map(v => String(v || '').trim().toUpperCase()).filter(Boolean).join(' / ') }; }
+  if (key === 'tid') return { name: 'Site label', cur: (S.lab.tid || {}).t || '', def: titleAuto(S).join(' / ') };      /* ((beta 7.40, CEF site label) its lines, from Site details) */
   const lp = /^loop(\d+)(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => 'loop' + q.i + (q.ck || '') === key)) || { len: num((RTc(ckN(lp[2])).ae.pts[+lp[1]] || {}).loop, 0) }).len) : '';
   return { name: key === 'ae' ? 'AE fiber' : key === 'ug' ? 'UG fiber' : /^clo(~.+)?$/.test(key) ? 'Closure' : /^exit/.test(key) ? 'Exit conduit' : /^padx/.test(key) ? 'Exit pipe in base pad' : /^riser/.test(key) ? 'Riser pipe' : /^ugd/.test(key) ? 'U-guard' : /^enc/.test(key) ? 'Concrete encasement' : /^port/.test(key) ? 'Porthole' : /^gate/.test(key) ? (S.room ? 'Door' : 'Gate') : lp ? 'Loop' : 'Label', cur: rec.t || '', def };
 }
@@ -1578,6 +1594,12 @@ function action(a, b) {
     case 'pt-del': push(); delPt(d.f === 'ug' ? 'ug' : 'ae', +d.i); sel = null; refresh(true); return;
     case 'nm': applyField('site.nm.' + d.k, { value: nameOn(S, d.k) ? '0' : '1' }); refresh(true); return;
     case 'sign-edit': signOpen = !signOpen; drawPanel(); return;      /* (22:24) */
+    case 'tl': case 'tl-mv': { if (S.room || !TL.some(q => q[0] === d.k)) return; const L = tlKeys(S), i = L.indexOf(d.k), nm = TL.find(q => q[0] === d.k)[1];      /* (beta 7.40, CEF site label) a line on or off (it goes back to its usual place), or one line up or down */
+      if (a === 'tl') { if (i >= 0) L.splice(i, 1); else { const r = TL_DEF.indexOf(d.k), j = L.findIndex(k => TL_DEF.indexOf(k) > r); L.splice(j < 0 ? L.length : j, 0, d.k); } }
+      else { const j = i + (+d.d > 0 ? 1 : -1); if (i < 0 || j < 0 || j >= L.length) return; L[i] = L[j]; L[j] = d.k; }
+      push(); S.site.tl = L; say('Site label: ' + (a === 'tl' ? nm + (i >= 0 ? ' off.' : ' on.') : nm + ' one line ' + (+d.d > 0 ? 'down.' : 'up.')) + (((S.lab || {}).tid || {}).t ? ' Your own text stays until Use project details.' : '')); refresh(true); return; }
+    case 'tl-proj': { const r = S.lab && S.lab.tid; if (S.room || !r || !r.t) return; push(); delete r.t; if (!Object.keys(r).length) delete S.lab.tid; say('Site label: the project\'s details again.'); refresh(true); return; }
+    case 'tl-eye': { if (S.room) return; push(); const r = S.lab && S.lab.tid, si = S.site; if (r && r.off && nameOn(S, 'tid')) delete r.off; else { si.names = Object.assign({}, si.names); si.names.tid = !nameOn(S, 'tid'); if (si.names.tid && r) delete r.off; } say(nameOn(S, 'tid') ? 'Site label shown.' : 'Site label hidden.'); refresh(true); return; }
     case 'vz-open': { if (S.room) return; vzK = 'iso'; if (view !== 'sheets') setView('sheets'); if (!wide()) sheetSet('peek', true); palOpen = expOpen = hidOpen = txtOpen = false; vzOpen = true; vzLook(); drawStrip(); vzSched(); return; }      /* (beta 7.40, CEF view size) from Site details: the Sheets, with the card of the Size button */
     case 'pd': { if (S.room || !PART_DETAILS.some(q => q[0] === d.k)) return; push(); const si = S.site; si.pd = Object.assign({}, si.pd); si.pd[d.k] = !pdOn(S, d.k); needFit.sheets = true; refresh(true); return; }
     case 'lab-eye': { const k = d.key; if (!k) return; push(); const r = S.lab[k] || (S.lab[k] = {}); if (r.off) delete r.off; else r.off = 1; needFit.sheets = true;

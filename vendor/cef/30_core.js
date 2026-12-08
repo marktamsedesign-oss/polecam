@@ -495,11 +495,21 @@ function encOf(rg, el) {
 const encName = 'PROPOSED CONCRETE ENCASEMENT';
 /* Names on the drawings of the site. A CEF plan is about the fiber, so the names of what belongs to the tower site are left out unless the user turns them on.
    [key, what the Site tab calls it, written by default] */
-const NAMES = [['tid', 'Site name and ID on the tower', 1], ['th', 'Tower height', 0], ['cabin', 'Cabin', 0], ['troom', 'Telco room', 1], ['ladder', 'Cable ladder', 0], ['port', 'Porthole', 0], ['gate', 'Gate', 0], ['site', 'Genset, base pad, tank, structure', 1], ['dim', 'Length of each leg: FOC, conduit, trench', 1], ['shade', 'Outline on a base pad under a raised ladder', 1]];
+const NAMES = [['tid', 'Site label on the tower', 1], ['th', 'Tower height', 0], ['cabin', 'Cabin', 0], ['troom', 'Telco room', 1], ['ladder', 'Cable ladder', 0], ['port', 'Porthole', 0], ['gate', 'Gate', 0], ['site', 'Genset, base pad, tank, structure', 1], ['dim', 'Length of each leg: FOC, conduit, trench', 1], ['shade', 'Outline on a base pad under a raised ladder', 1]];
 function nameOn(S, k) { if (S.room) return k !== 'tid'; const n = S.site && S.site.names, d = NAMES.find(q => q[0] === k); return n && n[k] != null ? !!n[k] : !d || !!d[2]; }
-/* The site name and ID, written as a title beside the top of the tower: bold, capitals, larger than the other names. '' when it is turned off or there is no name. */
-function siteTitle(S) { if (S.room || !nameOn(S, 'tid')) return ''; const si = S.site || {}; return labText(S, 'tid', [si.name, si.id].map(v => String(v || '').trim().toUpperCase()).filter(Boolean).join('\n')); }
-const titleLines = S => siteTitle(S).split('\n').filter(Boolean);            /* the site name on one line, the ID on the next */
+/* The site name and ID, written as a title beside the top of the tower: bold, capitals, larger than the other names. '' when it is turned off or there is no name.
+   (beta 7.40, CEF site label) the owner (8 Dec): "on the site details can you put on the site label the details from project details like, Serial Number, PLA ID
+   and sitename ... Let the user adjust accordingly to its preferences". Its lines, one under the other in the order the user set (site.tl: the keys of the
+   lines that show; none set: TL_DEF), each left out when it has no value and written once: the site name (the CEF's, Site details: the project's unless typed
+   there), the project's PLA ID and Serial Number (site.prj: Project details, kept with the plan by the editor when it is opened from its project; the cover and
+   the title block still print the CEF's own Serial / reference only) and the CEF's site ID. A plan from before prints its site name and ID as it did. Its size:
+   the size of that one name (lab.tid.k); a text the user typed for it (lab.tid.t) stays until they take the project's details again. */
+const TL = [['name', 'Site name'], ['pla', 'PLA ID'], ['ser', 'Serial No.'], ['id', 'Site ID']], TL_DEF = ['name', 'pla', 'ser', 'id'];
+function tlKeys(S) { const t = S && S.site && S.site.tl; return Array.isArray(t) ? t.filter((k, i) => TL.some(q => q[0] === k) && t.indexOf(k) === i) : TL_DEF.slice(); }
+function tlVal(S, k) { const si = (S && S.site) || {}, p = si.prj && typeof si.prj === 'object' ? si.prj : {}, t = v => String(v == null ? '' : v).trim().toUpperCase(); return k === 'name' ? t(si.name) || t(p.name) : k === 'pla' ? t(p.pla) : k === 'ser' ? t(p.ser) : k === 'id' ? t(si.id) : ''; }
+function titleAuto(S) { const out = []; for (const k of tlKeys(S)) { const v = tlVal(S, k); if (v && !out.includes(v)) out.push(v); } return out; }
+function siteTitle(S) { if (S.room || !nameOn(S, 'tid')) return ''; return labText(S, 'tid', titleAuto(S).join('\n')); }
+const titleLines = S => siteTitle(S).split('\n').filter(Boolean);            /* the site name on one line, the ID on the next ((beta 7.40, CEF site label) each line of the label on its own line) */
 const titleTower = S => siteTitle(S) ? S.els.find(q => TYPES[q.t] && TYPES[q.t].g === 'tower') || null : null;
 const TITLE_K = [1.5, 1.3, 1.15, 1];
 const nameGrp = el => el.t === 'cabin' ? (el.tr ? 'troom' : 'cabin') : el.t === 'gen' || el.t === 'tank' || el.t === 'pad' || el.t === 'box' ? 'site' : null;
