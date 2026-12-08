@@ -39,17 +39,23 @@
   var WORD = { live: 'live', work: 'this work\'s', reserve: 'reserve', broken: 'broken', unterm: 'unterminated', vacant: 'vacant' };
   /* (stage 33, item 105, the owner: "On the odf/dummy NAP ports details please allow user to add: 1. reserve: site and project details it is
      reserved for 2. BROKEN: how many meters and remarks") a reserve port's site and project, a broken port's metres to the break and its
-     remarks: A.term[id].pn = { port: { site, proj } | { m, rem } }, kept with its state (pst); a port no longer reserve (or broken) drops them.
+     remarks: A.term[id].pn = { port: { site, siteId, project, date } (item 109) | { m, rem } }, kept with its state (pst); a port no longer reserve (or broken) drops them.
      Under the port grid, a row per run of ports with the same state and details (P13-16 · Reserved · site · project), typed in place; a
      tap on such a port in the grid (or a pigtail on the drawing) goes to its row. The detailed drawing lists them beside the ODF (PORT NOTES) */
-  var PNF = { reserve: ['site', 'proj'], broken: ['m', 'rem'] };
+  /* (stage 34, item 109, the owner: "for the Reserve ports: put Site Details and Reserve date (planning to have a common tracker to trace this
+     ODF, CLOSURES and so on)") a reserve port's note: { site: its site's name, siteId: its site ID (PLA ID), project, date: YYYY-MM-DD } (an
+     older note's proj read as its project, written as project when changed). One plain shape, the same for any port that may be reserved
+     later (a closure's too), for a tracker to read across the ODFs and NAPs */
+  var PNF = { reserve: ['site', 'siteId', 'project', 'date'], broken: ['m', 'rem'] };
+  var PNL = { site: 'Site name', siteId: 'Site ID / PLA ID', project: 'Project', date: 'Reserve date', m: 'Break at (m)', rem: 'Remarks' };
+  var isDate = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); };
   function pstOf(id) { return T0(id).pst || {}; }
   function pnOf(id) { return T0(id).pn || {}; }
   var fmtM = function (m) { var n = +m; return (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(m)) + ' m'; };
-  function pnPick(st, d) { var o = {}; (PNF[st] || []).forEach(function (k) { o[k] = d && d[k] != null && d[k] !== '' ? d[k] : ''; }); return o; }
+  function pnPick(st, d) { var o = {}; (PNF[st] || []).forEach(function (k) { o[k] = d && d[k] != null && d[k] !== '' ? d[k] : ''; }); if (st === 'reserve' && o.project === '' && d && d.proj != null && d.proj !== '') o.project = d.proj; return o; }
   /* its details in words ('' when none): "reserved for SAMPLE SITE / SAMPLE PROJECT", "break at 1,250 m · cut near pole 12" */
   function noteTxt(id, p) { var st = pstOf(id)[p], d = pnPick(st, pnOf(id)[p]);
-    if (st === 'reserve') { var w = [d.site, d.proj].filter(Boolean).join(' / '); return w ? 'reserved for ' + w : ''; }
+    if (st === 'reserve') { var sn = d.site && d.siteId ? d.site + ' (' + d.siteId + ')' : d.site || d.siteId, w = [sn, d.project].filter(Boolean).join(' / '); return w || d.date ? 'reserved' + (w ? ' for ' + w : '') + (d.date ? ' · ' + d.date : '') : ''; }
     if (st === 'broken') return [d.m !== '' ? 'break at ' + fmtM(d.m) : '', d.rem].filter(Boolean).join(' · ');
     return ''; }
   /* ports set reserve, broken or '' (neither: live or vacant), one step (Undo); also(t, A): more in the same step (the live ports) */
@@ -62,21 +68,25 @@
   function pnSet(id, ports, k, v) {
     var ps = pstOf(id); v = String(v == null ? '' : v).trim();
     if (k === 'm' && v !== '') { var n = +v.replace(/,/g, ''); v = isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : ''; }
+    if (k === 'date' && v !== '' && !isDate(v)) v = '';
     ports = ports.filter(function (p) { return (PNF[ps[p]] || []).indexOf(k) >= 0; }); if (!ports.length) return false;
-    var cur = function (p) { var o = pnOf(id)[p] || {}; return o[k] == null ? '' : String(o[k]); };
+    var cur = function (p) { var o = pnPick(ps[p], pnOf(id)[p]); return o[k] == null ? '' : String(o[k]); };
     if (ports.every(function (p) { return cur(p) === String(v); })) return false;
-    var lab = { site: 'reserved for (site)', proj: 'reserved for (project)', m: 'break at', rem: 'remarks' }[k];
+    var lab = { site: 'reserved for (site name)', siteId: 'site ID / PLA ID', project: 'reserved for (project)', date: 'reserve date', m: 'break at', rem: 'remarks' }[k];
     return C.change('port details at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pn = Object.assign({}, t.pn);
-      ports.forEach(function (p) { var o = Object.assign({}, t.pn[p]); if (v === '') delete o[k]; else o[k] = v; if (Object.keys(o).length) t.pn[p] = o; else delete t.pn[p]; });
+      ports.forEach(function (p) { var o = Object.assign({}, t.pn[p]); if (o.proj != null) { if (o.project == null || o.project === '') o.project = o.proj; delete o.proj; } /* (an older note: its project as project) */ if (v === '') delete o[k]; else o[k] = v; if (Object.keys(o).length) t.pn[p] = o; else delete t.pn[p]; });
       if (!Object.keys(t.pn).length) delete t.pn; A.term[id] = t; }, { say: nm(id) + ' ' + fr(ports, 'P') + ', ' + lab + ': ' + (v === '' ? 'none' : k === 'm' ? fmtM(v) : v) });
   }
   /* the rows: runs of ports with the same state and details (the port tapped last on its own when asked: Only P14) */
   function pnRow(id, L, st, d, o) {
     o = o || {}; var rg = fr(L, 'P'), ro = !!ST.viewOnly;
-    var inp = function (k, ph, lab, num) { var v = d[k] == null ? '' : String(d[k]); return '<input' + (num ? ' type="number" inputmode="decimal" min="0" step="any"' : ' type="text"') + ' data-pn="' + k + '" value="' + esc(v) + '" placeholder="' + ph + '" aria-label="' + esc(rg + ' ' + lab) + '"' + (v ? '' : ' class="need"') + (ro ? ' disabled' : '') + '>'; };
+    /* (stage 34, items 108, 109) each detail named over its own box: a reserve's site name, site ID (PLA ID), project and reserve date (a date
+       box, empty until set); a broken port's break (metres) and remarks */
+    var inp = function (k, ph, ty, opt) { var v = d[k] == null ? '' : String(d[k]), t = ty === 'num' ? ' type="number" inputmode="decimal" min="0" step="any"' : ty === 'date' ? ' type="date"' : ' type="text"';
+      return '<label class="pf' + (ty === 'date' ? ' pd' : '') + '"><span>' + esc(PNL[k]) + '</span><input' + t + ' data-pn="' + k + '" value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' aria-label="' + esc(rg + ' ' + PNL[k]) + '"' + (v || opt ? '' : ' class="need"') + (ro ? ' disabled' : '') + '></label>'; };
     var empty = (PNF[st] || []).every(function (k) { return d[k] === '' || d[k] == null; });
     return '<div class="pnr ' + st + (o.on ? ' on' : '') + (empty ? ' todo' : '') + '" data-pnr="' + esc(fr(L)) + '" data-pid="' + esc(id) + '"><span class="pk mono">' + esc(rg) + '</span><span class="pw">' + (st === 'reserve' ? 'Reserved' : 'Broken') + '</span><span class="pi">' +
-      (st === 'reserve' ? inp('site', 'Site', 'reserved for: site name or ID') + inp('proj', 'Project', 'reserved for: project') : '<span class="pm">' + inp('m', 'Break at', 'break at (metres)', 1) + '<small>m</small></span>' + inp('rem', 'Remarks', 'remarks')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
+      (st === 'reserve' ? inp('site', 'Its site\'s name', 'text') + inp('siteId', 'e.g. PLA-0000', 'text', 1) + inp('project', 'Project name', 'text') + inp('date', '', 'date', 1) : inp('m', 'Metres', 'num') + inp('rem', 'Remarks', 'text')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
   }
   function pnRows(id, n) {
     var ps = pstOf(id), pn = pnOf(id), F = ST.pnFocus && ST.pnFocus.id === id ? ST.pnFocus : null, G = [], g = null;

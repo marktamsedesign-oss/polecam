@@ -257,3 +257,18 @@ test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from t
 /** a segment a-b through box b (x0, y0, x1, y1) */
 function segHits(a, c, b) { for (let t = 0; t <= 1; t += 0.02) { const x = a[0] + (c[0] - a[0]) * t, y = a[1] + (c[1] - a[1]) * t; if (x > b[0] + 0.05 && x < b[2] - 0.05 && y > b[1] + 0.05 && y < b[3] - 0.05) return true; } return false; }
 
+test('reserve ports\' details (item 109): site name, site ID (PLA ID), project, reserve date; PORT NOTES print P13-16 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT; an older note (site, proj) reads its project; no date: RESERVED:; a broken port as before', () => {
+  const notes = (pn, pst) => { const r = run2({ term: { d7site01: { pst, pn } } }), P = sheetsOf(r.model, 'detailed').flatMap((s) => s.prims); return { pnote: r.model.points.find((p) => p.id === 'd7site01').pnote, lines: P.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s) }; };
+  const R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: '2026-12-08' }, pst = { 13: 'reserve', 14: 'reserve', 15: 'reserve', 16: 'reserve', 20: 'broken' };
+  const a = notes({ 13: R, 14: R, 15: R, 16: R, 20: { m: 1250, rem: 'Cut near pole 12' } }, pst);
+  assert.deepEqual(a.pnote[13], R, 'the model: the four details');
+  assert.deepEqual(a.lines, ['PORT NOTES', 'P13-16 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
+  // an older note: { site, proj }; no date, no ID
+  const o = { site: 'Old Site', proj: 'Old Project' }, b = notes({ 13: o, 14: o, 15: o, 16: o }, { 13: 'reserve', 14: 'reserve', 15: 'reserve', 16: 'reserve' });
+  assert.deepEqual(b.pnote[13], { site: 'Old Site', project: 'Old Project' }, 'its proj read as its project');
+  assert.deepEqual(b.lines, ['PORT NOTES', 'P13-16 RESERVED: OLD SITE / OLD PROJECT']);
+  // the date alone; the ID alone; a date not a date is left out
+  const c = notes({ 13: { date: '2026-12-08' }, 14: { siteId: 'PLA-0000' }, 15: { site: 'Sample Site', date: '08/12/2026' } }, { 13: 'reserve', 14: 'reserve', 15: 'reserve' });
+  assert.deepEqual(c.lines, ['PORT NOTES', 'P13 RESERVED 2026-12-08', 'P14 RESERVED: PLA-0000', 'P15 RESERVED: SAMPLE SITE']);
+});
+

@@ -88,7 +88,7 @@
          cable's note; a cable's fibers' words at a point, a piece per connection (item 102). See "the parts" below.
    [E57] (stage 33, item 102) one line of fibers' words per cable end, only the fibers' numbers (F1-4, F5-8: no "→" there), each
          connection's range a run of its own on it.
-   [E58] (stage 33, item 105) point.pnote { port: { site, proj } | { m, rem } }: a reserve port's site and project, a broken port's break
+   [E58] (stage 33, item 105) point.pnote { port: { site, siteId, project, date } ([E61]) | { m, rem } }: a reserve port's site and project, a broken port's break
          (meters) and remarks; on the detailed drawing a PORT NOTES list beside that ODF or dummy NAP, only where a port has details, ports
          alike in a row as one line (P13-16 RESERVED: SITE / PROJECT, P20 BROKEN AT 1,250 m: REMARKS): the part lbl:<id>:pn.
    [E59] (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels") words the user placed by hand (moved, turned
@@ -97,6 +97,9 @@
          the single line, where a cable's ranges at a point go to different sides, each range is beside the line on the side of the cable it
          is spliced into there (left or right of an upright cable, over or under a level one), each its own words with no comma, never
          across the line.
+   [E61] (stage 34, item 109, the owner: "for the Reserve ports: put Site Details and Reserve date") a reserve port's note is { site,
+         siteId (its PLA ID), project, date (YYYY-MM-DD) } (an older one's proj read as its project): P13-16 RESERVED 2026-12-08: SAMPLE SITE
+         (PLA-0000) / SAMPLE PROJECT; no date: RESERVED: …; a site's ID alone: (its ID) in its place.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -133,7 +136,10 @@
     if (!pn || typeof pn !== 'object') return [];
     const U = v => String(v == null ? '' : v).trim().toUpperCase(), M = v => { const t = String(v == null ? '' : v).trim(), n = +t; return t === '' ? '' : (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : U(t)) + ' m'; };
     const txt = q => { const d = pn[q]; if (!d || typeof d !== 'object') return '';
-      if (hold.indexOf(q) >= 0) { const a = U(d.site), b = U(d.proj); return a || b ? 'RESERVED: ' + (a && b ? a + ' / ' + b : a || 'PROJECT ' + b) : ''; }
+      /* ([E61] its site, the site's ID (PLA ID), its project and the date it was reserved: P13-16 RESERVED 2026-12-08: SITE (PLA-0000) / PROJECT) */
+      if (hold.indexOf(q) >= 0) { const a = U(d.site), i = U(d.siteId), b = U(d.project != null && String(d.project).trim() !== '' ? d.project : d.proj), dt = /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || '').trim()) ? String(d.date).trim() : '';
+        const st = a && i ? a + ' (' + i + ')' : a || i, w = st && b ? st + ' / ' + b : st || (b ? 'PROJECT ' + b : '');
+        return w || dt ? 'RESERVED' + (dt ? ' ' + dt : '') + (w ? ': ' + w : '') : ''; }
       if (broken.indexOf(q) >= 0) { const m = M(d.m), r = U(d.rem); return m || r ? 'BROKEN' + (m ? ' AT ' + m : '') + (r ? ': ' + r : '') : ''; }
       return ''; };
     const L = []; let run = null;

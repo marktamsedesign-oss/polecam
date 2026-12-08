@@ -699,7 +699,9 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .pnr.reserve{border-left:5px solid #f08c00}.pnr.broken{border-left:5px solid #e03131}.pnr.on{box-shadow:0 0 0 2px rgba(28,126,214,.35)}
 .pnr .pk{font-weight:700}.pnr .pw{font:700 calc(11px * var(--fs)) var(--sans);text-transform:uppercase;color:var(--muted)}
 .pnr .chip{order:1;margin-left:auto}
-.pnr .pi{order:2;display:flex;align-items:center;gap:6px;flex:1 1 100%;flex-wrap:wrap;min-width:0}
+.pnr .pi{order:2;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;flex:1 1 100%;min-width:0}
+.pnr .pf{display:flex;flex-direction:column;gap:3px;min-width:0}.pnr .pf>span{font:600 calc(12px * var(--fs)) var(--sans);color:var(--muted)}
+.pnr .pf input{width:100%;box-sizing:border-box;min-height:38px;border-radius:8px}
 .pnr input{flex:1;min-width:7em;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
 .pnr input.need{border-color:#ff922b;background:#fff9f2}.pnr .pm{display:inline-flex;align-items:center;gap:4px;flex:0 1 9em}.pnr .pm input{min-width:5em;width:6.5em}
 .selbar .pnr{margin-top:6px}

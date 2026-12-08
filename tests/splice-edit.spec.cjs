@@ -929,7 +929,7 @@ test('an element\'s page (stage 33, item 101): its heading stays at the top (its
   await ctx.close();
 });
 
-test('reserve and broken ports\' details (stage 33, item 105): a reserve run\'s site and project (P13-16 one row, typed once for all four), a broken port\'s break (metres) and remarks; empty: orange, not blocking; a tap on a reserve port brings its row, one port alone its own row; in the port\'s title; kept when the app is opened again; PORT NOTES beside the ODF on the detailed drawing (nothing over anything; Arrange puts it back); vacant again drops them (Undo brings them back)', async () => {
+test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109: its site\'s name, site ID / PLA ID, project and reserve date, each named over its box): a reserve run\'s details (P13-16 one row, typed once for all four), a broken port\'s break (metres) and remarks; empty: orange, not blocking; a tap on a reserve port brings its row, one port alone its own row; in the port\'s title; kept when the app is opened again; PORT NOTES beside the ODF on the detailed drawing (nothing over anything; Arrange puts it back); vacant again drops them (Undo brings them back)', async () => {
   const { ctx, page, fr: fr0, errors } = await openPage(); let fr = fr0;
   await answer(fr); await wait(page, 300);
   await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 300);
@@ -939,32 +939,40 @@ test('reserve and broken ports\' details (stage 33, item 105): a reserve run\'s 
   const pn = () => S(fr, () => ((window.AskPage.state.A.term || {}).d7site01 || {}).pn || {});
   const focused = () => S(fr, () => { const e = document.activeElement, r = e && e.closest && e.closest('.pnr'); return r ? r.getAttribute('data-pnr') + ':' + e.getAttribute('data-pn') : ''; });
   await brush('reserve'); for (const q of [13, 14, 15, 16]) await port(q);
-  assert.deepEqual(await rows(), ['P13-16 Reserved (to do) ?|?'], 'one row for the four, its boxes orange');
+  assert.deepEqual(await rows(), ['P13-16 Reserved (to do) ?||?|'], 'one row for the four, its site name and project orange (its ID and date may stay empty)');
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pnr[data-pnr="13-16"] .pf')].map((l) => l.querySelector('span').textContent + ':' + l.querySelector('input').type)),
+    ['Site name:text', 'Site ID / PLA ID:text', 'Project:text', 'Reserve date:date'], '(item 109) each named over its box; the date a date box');
+  assert.equal(await S(fr, () => document.querySelector('#pbody .pnr[data-pnr="13-16"] [data-pn="date"]').value), '', 'no date until set');
   assert.equal(await focused(), '13-16:site', 'its first box ready');
-  await fr.fill('#pbody .pnr[data-pnr="13-16"] [data-pn="site"]', 'Sample Site'); await fr.press('#pbody .pnr[data-pnr="13-16"] [data-pn="site"]', 'Tab'); await wait(page, 300);
-  assert.equal(await focused(), '13-16:proj', 'Tab: on to the project');
-  await fr.fill('#pbody .pnr[data-pnr="13-16"] [data-pn="proj"]', 'Sample Project'); await fr.press('#pbody .pnr[data-pnr="13-16"] [data-pn="proj"]', 'Enter'); await wait(page, 300);
-  const R = { site: 'Sample Site', proj: 'Sample Project' };
+  const pf = (k) => '#pbody .pnr[data-pnr="13-16"] [data-pn="' + k + '"]';
+  await fr.fill(pf('site'), 'Sample Site'); await fr.press(pf('site'), 'Tab'); await wait(page, 300);
+  assert.equal(await focused(), '13-16:siteId', 'Tab: on to its site ID');
+  await fr.fill(pf('siteId'), 'PLA-0000'); await fr.press(pf('siteId'), 'Tab'); await wait(page, 300);
+  assert.equal(await focused(), '13-16:project', 'Tab: on to the project');
+  await fr.fill(pf('project'), 'Sample Project'); await fr.press(pf('project'), 'Tab'); await wait(page, 300);
+  assert.equal(await focused(), '13-16:date', 'Tab: on to the reserve date');
+  await fr.fill(pf('date'), '2026-12-08'); await fr.press(pf('date'), 'Enter'); await wait(page, 300);
+  const R = { site: 'Sample Site', siteId: 'PLA-0000', project: 'Sample Project', date: '2026-12-08' };
   assert.deepEqual(await pn(), { 13: R, 14: R, 15: R, 16: R }, 'typed once for all four');
   await brush('broken'); await port(20);
-  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|Sample Project', 'P20 Broken (to do) ?|?']);
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P20 Broken (to do) ?|?']);
   await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="m"]', '1250'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="m"]', 'Tab'); await wait(page, 300);
   await fr.fill('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Cut near pole 12'); await fr.press('#pbody .pnr[data-pnr="20"] [data-pn="rem"]', 'Enter'); await wait(page, 300);
   assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' });
-  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|Sample Project', 'P20 Broken 1250|Cut near pole 12']);
+  assert.deepEqual(await rows(), ['P13-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P20 Broken 1250|Cut near pole 12']);
   // in the port's title (the grid and the terminations' diagram)
-  assert.deepEqual(await S(fr, () => [13, 20].map((q) => document.querySelector(`#pbody [data-fdu="port"][data-v="${q}"]`).getAttribute('title'))), ['P13 reserve: reserved for Sample Site / Sample Project', 'P20 broken: break at 1,250 m · Cut near pole 12']);
+  assert.deepEqual(await S(fr, () => [13, 20].map((q) => document.querySelector(`#pbody [data-fdu="port"][data-v="${q}"]`).getAttribute('title'))), ['P13 reserve: reserved for Sample Site (PLA-0000) / Sample Project · 2026-12-08', 'P20 broken: break at 1,250 m · Cut near pole 12']);
   // a tap on P14 (reserve already): its row in sight; Only P14: its own row, its own site
   await brush('reserve'); await port(14);
   assert.equal(await focused(), '13-16:site'); assert.ok(await S(fr, () => !!document.querySelector('#pbody .pnr.on [data-el="pnone"][data-v="14"]')), 'Only P14');
   await jsClick(fr, '#pbody [data-el="pnone"][data-v="14"]'); await wait(page, 300);
-  assert.deepEqual((await rows()).slice(0, 3), ['P13 Reserved Sample Site|Sample Project', 'P14 Reserved Sample Site|Sample Project', 'P15-16 Reserved Sample Site|Sample Project']);
+  assert.deepEqual((await rows()).slice(0, 3), ['P13 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P14 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08', 'P15-16 Reserved Sample Site|PLA-0000|Sample Project|2026-12-08']);
   await fr.fill('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Sample Site B'); await fr.press('#pbody .pnr[data-pnr="14"] [data-pn="site"]', 'Enter'); await wait(page, 300);
-  assert.deepEqual((await pn())[14], { site: 'Sample Site B', proj: 'Sample Project' }); assert.deepEqual((await pn())[13], R, 'the others as they were');
+  assert.deepEqual((await pn())[14], Object.assign({}, R, { site: 'Sample Site B' })); assert.deepEqual((await pn())[13], R, 'the others as they were');
   // the detailed drawing: PORT NOTES beside the ODF, nothing over anything
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 400);
   const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
-  assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED: SAMPLE SITE / SAMPLE PROJECT', 'P14 RESERVED: SAMPLE SITE B / SAMPLE PROJECT', 'P15-16 RESERVED: SAMPLE SITE / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
+  assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P14 RESERVED 2026-12-08: SAMPLE SITE B (PLA-0000) / SAMPLE PROJECT', 'P15-16 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
   const clash = () => S(fr, () => window.Splice.clashes(window.UIcore.out('det').prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part));
   assert.deepEqual(await clash(), [], 'nothing over anything');
   assert.equal(await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.part === 'lbl:d7site02:pn').length), 0, 'none at an ODF with no details');
@@ -989,6 +997,12 @@ test('reserve and broken ports\' details (stage 33, item 105): a reserve run\'s 
   assert.equal((await rows()).length, 3, 'its row gone');
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.deepEqual((await pn())[20], { m: 1250, rem: 'Cut near pole 12' }, 'Undo: back');
+  /* (item 109) an older note ({ site, proj }): read into Site name and Project, its PORT NOTES line as before; a field changed writes project */
+  await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('an older note', () => { const A = ST.A; A.term = Object.assign({}, A.term); const t = Object.assign({}, A.term.d7site01); t.pst = Object.assign({}, t.pst, { 30: 'reserve' }); t.pn = Object.assign({}, t.pn, { 30: { site: 'Old Site', proj: 'Old Project' } }); A.term.d7site01 = t; }); }); await wait(page, 300);
+  assert.ok((await rows()).includes('P30 Reserved Old Site||Old Project|'), 'its project in Project: ' + (await rows()).join(' / '));
+  assert.ok((await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s))).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
+  await fr.fill('#pbody .pnr[data-pnr="30"] [data-pn="date"]', '2026-12-08'); await fr.press('#pbody .pnr[data-pnr="30"] [data-pn="date"]', 'Enter'); await wait(page, 300);
+  assert.deepEqual((await pn())[30], { site: 'Old Site', project: 'Old Project', date: '2026-12-08' }, 'written in the new shape');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
