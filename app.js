@@ -3541,6 +3541,106 @@
   const drwPolyDist = (Q, q) => { let b = Infinity; for (let k = 1; k < (Q || []).length; k++) { const a = Q[k - 1], c = Q[k], vx = c[0] - a[0], vy = c[1] - a[1], l2 = vx * vx + vy * vy || 1, u = Math.max(0, Math.min(1, ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2)); b = Math.min(b, Math.hypot(a[0] + vx * u - q[0], a[1] + vy * u - q[1])); } return b; };
   /** (beta 7.25, tower arrow) Hidden: a tower's arrow with its tower too (as the plan leaves it off). H: the ids hidden (a Set or an mvHide map). */
   const drwHidOf = (m, H) => { const has = (id) => (H instanceof Set ? H.has(id) : !!(H || {})[id]); return has(m.id) || (m.kind === 'towerarrow' && m.par != null && has(m.par)); };
+  /* (stage 32, item 91, box selection) The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that
+     selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this
+     will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings." In Edit (the template plan shown, Labels on):
+     - a computer: a press of the left button on the empty plan (nothing a click there would take) and a drag draws a box (vendor/cmd/boxsel.js, GeBox: dragged left
+       to right a window, a solid blue outline: what is wholly inside; right to left a crossing, a dashed green outline: what is inside or touched); let go, what it
+       takes is selected (Shift, Ctrl or Select several: added, and what was already selected taken away). The owner then: "Panning moves to the wheel, the middle
+       mouse button and Space + drag, as in CAD": in Edit the plan pans with the middle (or the right) button held, or with Space held and the left button
+       (drwSpace); the wheel zooms, as before; a drag that starts on an item moves it, as before; in View (nothing is selected there) a drag still pans.
+     - a phone: a finger's drag still pans. More › Box (or its chip on the plan, to turn it off): while it is on, a finger's drag draws the box instead (one that
+       starts on what is selected still moves it all); a long press (held still DRW_LP ms) and then a drag draws one too, Box on or off (the owner: "Both a Box
+       button and a long press then drag start a box"); two fingers still move and zoom.
+     - Copy (the owner: "copies must never land on top of other details. After Copy, the copies follow the pointer until a click or tap places them (base point, then
+       place, as in CAD). Esc cancels. On touch, they appear in free room nearby, picked, ready to drag. This goes for the command line's COPY too"): the bar's Copy
+       runs the command line's COPY on what is selected (a computer: base point, then the copies follow the pointer until a click; Esc cancels); on a phone the
+       copies go at once to free room beside it, selected. Wherever they are put, copies that would land on other details go to the nearest free room (drwCopyFree,
+       GeBox.free), said so. A group is one unit: ROTATE with no base point turns it about its own middle.
+     What a box takes: what a tap could select one by one (drwCands: the points' symbols, the labels, numbers and details, the texts and photos of yours, the
+     arrows, the sheets' grid, the reference lines …), not what is hidden (Show hidden or not), nor an item whose texts are all left off, nor what is too small on
+     the screen to be drawn; a line, an area's edge, the sheets' frames and a tower's arrow by their lines, the rest by their box as drawn now. What is selected
+     then moves together (a drag on any of them), and the command line's MOVE, COPY, ROTATE, ERASE … work on it, each one Undo step; a box drawn while a
+     command asks "Select objects:" is the command's (GeCmd boxSel: added; Shift: taken away), as are its Window and Crossing (inBox). Esc: the box dropped. */
+  /** The items a box from p0 to p1 (plan metres) takes (mode 'w': wholly inside; 'c': inside or touched), in the plan's order. */
+  function drwInBox(p0, p1, mode) {
+    if (!drw || !drw.view || !drwPlanOn() || drw.labels === false || !window.GeBox || !p0 || !p1) return [];
+    const P = drw.ph; if (!P || !P.mvIdx) return [];
+    const d = window.devicePixelRatio || 1, sc = drw.view.sc, HM = pmeta(drw.project).mvHide || {}, sh = [];
+    drwMvs().forEach((m, i) => {
+      if (drwHidOf(m, HM) || (m.hidden && !P.keepHid) || m.empty || (isNote(m) && !noteNow(m)) || (m.kind === 'sheetgrid' && S.drawGrid === false)) return; // (hidden, left off, deleted: not taken)
+      if (m.kind === 'refline' || m.kind === 'refarea' || m.kind === 'sheetgrid') { sh.push({ id: m.id, lines: (m.paths || []).map((Q) => ((m.kind === 'refarea' || m.closed) && Q.length > 2 ? [...Q, Q[0]] : Q)) }); return; } // (by its lines, as a tap takes it)
+      if (m.kind === 'towerarrow') { sh.push({ id: m.id, pts: drwArwPath(m) }); return; }
+      const line = m.kind === 'cableline' || m.kind === 'messenger'; if (m.kind !== 'photo' && ((!line && Math.min(m.box[2], m.box[3]) * sc < 3 * d) || (line && m.box[2] * sc < 6 * d))) return; // (too small on the screen to be drawn: not taken, as by a tap)
+      const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = B[2] / 2, h = B[3] / 2;
+      sh.push({ id: m.id, pts: [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [B[0] + u * c - v * s, B[1] + u * s + v * c]), closed: true });
+    });
+    return window.GeBox.pick(sh, p0, p1, mode === 'c' ? 'c' : 'w');
+  }
+  /** A press here (a computer: the left button) is on the empty plan: nothing a click there would take (a point's centre, a photo, an item). */
+  const drwEmptyAt = (e) => !drwCands(e).some((c) => c.id || c.photo || (c.pt && c.near));
+  /** A box can be drawn by this press: Edit, the plan shown with its labels, nothing being added; a mouse's left button, else Box on (More › Box); a command
+   *  waiting: only while it asks what to select. */
+  const drwBoxCan = (e, held) => !!drw && drwEditing() && !drwEd && !jnPick && !drw.add && drwPlanOn() && drw.labels !== false && !!window.GeBox
+    && (e.pointerType === 'mouse' ? e.button === 0 : !!drw.boxOn || !!held) && (!drwCmdWants() || drwCmdSelWaits()); // (held: a finger held still: a long press)
+  /** A command asks what to select ("Select objects:"). */
+  const drwCmdSelWaits = () => { const s = drwCmd && drwCmd.wants() ? drwCmd.state() : null; return !!(s && s.kind === 'select'); };
+  /** The box let go (B: where it began and ended, the page's pixels; Shift held): a command's, or the selection. */
+  function drwBoxEnd(B) {
+    const mode = window.GeBox.modeOf(B.x0, B.x1), ids = drwInBox(drwEN({ clientX: B.x0, clientY: B.y0 }), drwEN({ clientX: B.x1, clientY: B.y1 }), mode);
+    LOG.info('draw.box', { mode, n: ids.length, add: !!B.add, cmd: !!B.cmd });
+    if (B.cmd) { if (drwCmd && drwCmd.boxSel) drwCmd.boxSel(ids, !!B.shift); drawDrawing(); return; } // (a command's "Select objects:": added, Shift: taken away; the command gone meanwhile: nothing)
+    drwBoxApply(ids, !!B.add, mode);
+  }
+  /** What a box took selected (add: added, and what was already selected taken away), the bar and the information line with it; nothing: said. */
+  function drwBoxApply(ids, add, mode) {
+    if (!drw) return; const L = window.GeBox.merge(drwSels(), ids, add); drw.sel = null; drw.selRun = null; drw.tbAll = false; drw.tapC = null; drw.tapLast = null;
+    drwCmdSel(L);
+    if (!L.length) { const info = $('drawInfo'); info.textContent = mode === 'c' ? 'Nothing in the box nor touched by it' : 'Nothing wholly inside the box: drag from right to left to take what it touches too'; info.hidden = false; $('drawHint').hidden = true; }
+  }
+  /** The box being drawn dropped (Esc, a second finger). */
+  function drwBoxDrop() { if (!drw || !drw.box) return false; drw.box.dead = true; drw.box = null; if (window.GeBox) window.GeBox.hide(document); return true; }
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drw && drw.box) { e.preventDefault(); e.stopPropagation(); drwBoxDrop(); } }, true); // (Esc: the box first, before the command line's Esc)
+  /** Box on or off (More › Box, its chip): while on, a finger's drag on the plan draws a box (a mouse's does on the empty plan anyway). */
+  function drwBoxSet(on, why) {
+    if (!drw) return; const v = !!on && drwEditing(); if (!!drw.boxOn === v) { drwBoxChip(); return; } drw.boxOn = v; if (v && drw.add) drwAddEnd(); LOG.info('draw.box.mode', { on: v, why: why || 'button' });
+    drwBoxChip(); drwIcoRender();
+  }
+  /** The chip on the plan while Box is on (a tap: off). */
+  function drwBoxChip() { const c = $('drawBoxOn'); if (!c) return; const on = !!(drw && drw.boxOn && drwEditing() && !drwEd && !$('drawing').hidden); if (c.hidden !== !on) c.hidden = !on; }
+  /** (stage 32) How long a finger is held still before a drag draws a box (ms). */
+  const DRW_LP = 450;
+  /* Space held over the plan (a computer): the left button pans (drwSpace: { used: a drag panned }); Space let go without a drag: Space as it was (the command line:
+     its Enter, or the last command again). The plan's other keys and a field being typed in keep their Space. */
+  let drwSpace = null;
+  const drwSpaceOk = (e) => { const t = e.target; return !!drw && !!drw.ptrIn && !$('drawing').hidden && stack[stack.length - 1] === 'drawing' && !typingIn(t) && $('askBox').hidden && !boxOpen() && $('drawTxtBox').hidden
+    && !(drwCmd && drwCmd.state().text) && !(t && t.closest && t.closest('button, a, select, summary, input, textarea, [role=button], [role=menuitem], .gecmd-sheet, .gecmd-bar')); };
+  window.addEventListener('keydown', (e) => { if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; if (!drwSpace && (e.repeat || !drwSpaceOk(e))) return;
+    e.preventDefault(); e.stopPropagation(); if (!drwSpace) { drwSpace = { used: false }; const cv = $('drawCanvas'); if (!drw.ptrs.size) cv.style.cursor = 'grab'; } }, true); // (before the command line's keys)
+  window.addEventListener('keyup', (e) => { if (e.key !== ' ' || !drwSpace) return; const W = drwSpace; drwSpace = null; e.preventDefault(); if (drw && drw.hov) drwHover(drw.hov);
+    if (W.used || !drwCmd || !drwCmdOn()) return; const s = drwCmd.state(); if (s.open || s.cmd) drwCmd.enter(); else if (s.last) drwCmd.run(s.last); }, true);
+  { const cv = $('drawCanvas'); cv.addEventListener('pointerenter', () => { if (drw) drw.ptrIn = true; }); cv.addEventListener('pointerleave', () => { if (drw) drw.ptrIn = false; }); }
+  let drwPtrLast = 'mouse'; window.addEventListener('pointerdown', (e) => { drwPtrLast = e.pointerType || 'mouse'; }, true); // (the bar's Copy: a mouse's click or a finger's tap)
+  /** Where copies of ids go, d (E, N metres) asked: d, or the nearest free room where none lands on another detail (the plan's items as drawn now, the originals
+   *  too; not the lines, the sheets' grid nor the reference lines): { d, moved, full }. */
+  function drwCopyFree(ids, d) {
+    if (!drw || !drw.view || !window.GeBox) return { d, moved: false, full: false };
+    const HM = pmeta(drw.project).mvHide || {}, NO = new Set(['sheetgrid', 'gridname', 'refline', 'refarea', 'cableline', 'messenger', 'towerarrow']), P = drw.ph || {};
+    const px = drw.view.sc / (window.devicePixelRatio || 1), gap = Math.max(0.3, 6 / px); // (screen pixels a metre; a gap of 6 pixels at least)
+    const big = (id) => { const m = mvById(id), i = mvIx(id); if (!m || i == null) return null; const B = drwMvBox(m, i), a = B[4] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = B[2] * 0.6 + gap, h = B[3] * 0.6 + gap; // (a copy as a text of yours is drawn a little larger than the label it copies: room for it)
+      return { pts: [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [B[0] + u * c - v * s, B[1] + u * s + v * c]), closed: true }; };
+    const copies = ids.map(big).filter(Boolean);
+    const others = drwMvs().filter((m) => !NO.has(m.kind) && !drwHidOf(m, HM) && !(m.hidden && !P.keepHid) && !m.empty && !(isNote(m) && !noteNow(m))).map((m) => drwCmdOut(m.id)).filter(Boolean);
+    return window.GeBox.free(copies, others, d, { step: Math.max(0.5, 14 / px), rings: 40, grid: 0.01 });
+  }
+  /** The bar's Copy on what is selected: a mouse (or a pen): the command line's COPY (base point, then the copies follow the pointer until a click places them;
+   *  Esc cancels); a finger: copied at once into the free room beside it, the copies selected, ready to drag. */
+  async function drwCopyGo(L) {
+    const ids = L.map((m) => m.id); if (!ids.length) return;
+    if (drwPtrLast !== 'touch' && drwCmd && drwCmd.run('COPY')) return;
+    const P = ids.map((id) => drwCmdOut(id)).filter(Boolean).flatMap((o) => o.pts); if (!P.length) return; const w = Math.max(...P.map((p) => p[0])) - Math.min(...P.map((p) => p[0]));
+    const r = await drwCmdCopy(ids, [w + Math.max(1, 0.15 * w), 0], true); if (r && r.say) toast(r.say, 4500);
+  }
   /* (beta 7.25, tower arrow) The owner (on beta 7.24, a tower's curved arrow over the labels): "add a way to allow user to edit this arrow as well. sometimes it blocks
      data and cannot be edit..". A tower's arrow (or its line to its point) is an item of its own (tarr:<siteId>, the part of its site): selected alone (taken near its
      curve), hidden or shown, coloured, its width (Size − / +: an arrow) or its weight (a line), Back to automatic; three handles: its tail (where it starts: else by the
@@ -4067,10 +4167,10 @@
   let drwHoverQ = 0;
   function drwHover(e) {
     if (!drw) return; drw.hov = { clientX: e.clientX, clientY: e.clientY, pointerType: 'mouse' }; if (drwHoverQ) return;
-    drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
-      if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
+    drw.ptrIn = true; drwHoverQ = requestAnimationFrame(() => { drwHoverQ = 0; const cv = $('drawCanvas'), E = drw && drw.hov; if (!E) return; let c = '';
+      if (drwSpace) c = 'grab'; else if (drwEditing() && !drwEd && !drw.add && drwPlanOn() && drw.labels !== false && !drw.ptrs.size) {
         const h = drwHandleAt(E); if (h) { if (h.kind === 'sz') { const F = drw.hdlF, vx = F ? h.x - F.cx : 1, vy = F ? h.y - F.cy : 1; c = vx * vy > 0 ? 'nwse-resize' : 'nesw-resize'; } else c = 'grab'; }
-        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; }
+        else { const g = drwGrabAt(E); if (g) c = 'move'; else if (drwCands(E).some((x) => x.pt || x.id)) c = 'pointer'; else if (window.GeBox) c = 'crosshair'; } // ((stage 32, item 91) the empty plan: a press and a drag draws a box
       }
       if (cv.style.cursor !== c) cv.style.cursor = c; });
   }
@@ -4323,7 +4423,7 @@
     const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl') };
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
-    Object.assign(vis, { text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
+    Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
     { const db = tb.querySelector('[data-a="del"]'), t = vis.del ? delSay(L) : 'Delete'; if (db.title !== t) { db.title = t; db.setAttribute('aria-label', t); } }
     const RP = L.map(drwRiserRec); vis.riserdet = RP.length > 0 && RP.every(Boolean); // ((stage 11, riser detail) riser poles only: where each one's detail goes)
     { const HM = M.mvHide || {}, sh = L.every((m) => HM[m.id]), hb = tb.querySelector('[data-a="hide"]'); vis.hide = L.every(canHide); // ((beta 7.20, Drawing) Hide, or Show on what is hidden (Show hidden)
@@ -4475,6 +4575,7 @@
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
     if (a === 'text') { drwTxtEdit(L[0]); return; }
+    if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
     if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
     if (a === 'front' || a === 'forward' || a === 'backward' || a === 'back') { drwOrderSet(L, a); return; }
@@ -5012,9 +5113,10 @@
   /** The height of an item's texts (its first), for a text copy as high as it is. */
   const drwTxtH = (m) => { const T = drwOwnTexts(m); return T.length && T[0].m ? Math.hypot(T[0].m[2], T[0].m[3]) : 0; };
   /** COPY: what is selected copied d (E, N metres) away (one placement: one Undo step; the command folds its placements into one). */
-  async function drwCmdCopy(ids, d) {
+  async function drwCmdCopy(ids, d, pick) {
     const K = drwCopyPlan(ids), proj = drw.project; if (!K.ids.length) return { say: K.why[0] || 'Nothing to copy' };
     const lk = K.recs.length && tmHooks.locked ? tmHooks.locked() : ''; if (lk) return { say: lk };
+    const FR = drwCopyFree(K.ids, d); d = FR.d; // ((stage 32) the owner: "copies must never land on top of other details": the nearest free room
     const m0 = pmeta(proj), N = notesOf(m0).map((x) => ({ ...x })), add = []; let k = Date.now(); const nid = () => { while (N.some((x) => String(x.id) === `n${k}`) || add.some((x) => x.id === `n${k}`)) k++; return `n${k++}`; };
     for (const m of K.notes) { const n = noteNow(m, m0); if (n) add.push({ ...JSON.parse(JSON.stringify(n)), id: nid(), at: [+(+n.at[0] + d[0]).toFixed(2), +(+n.at[1] + d[1]).toFixed(2)] }); }
     const base = (() => { const q = drwMvs().find((x) => x.kind === 'details'); return q ? drwTxtH(q) : 0; })();
@@ -5033,7 +5135,14 @@
       recs.length ? `${recs.map((r) => `${r.poleId} (a new ${String(elemOf(r)).toLowerCase()})`).join(', ')}: ${recs.length === 1 ? 'a record' : 'records'} of the survey, counted in the BOQ as any pin added` : ''].filter(Boolean).join('; ');
     if (recs.length) { for (const r of recs) { try { await dbPut('points', r); } catch (e) { points.splice(points.indexOf(r), 1); toast('Could not save: try again', 3500); return null; } } changedAfterApproval(proj, 'record'); try { renderPoles(); } catch (e) { /* not ready */ } drwRecsShow(); }
     else drwKeep(nm);
-    return { say: `${say}${K.why.length ? `. Not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''} (↶ undoes)` };
+    if (pick) drwCopyPick(add.map((n) => `note:${n.id}`)); // ((stage 32) a finger's Copy: the copies selected, ready to drag (the texts; a new record's items come with its plan). The command's COPY keeps what it copies selected, as CAD
+    return { say: `${say}${FR.moved ? '; put in the free room nearby, not on other details' : ''}${K.why.length ? `. Not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''} (↶ undoes)` };
+  }
+  /** (stage 32) The copies selected once the plan has them (the selection left alone if it was changed meanwhile). */
+  function drwCopyPick(ids) {
+    if (!ids.length || !drw) return; const was = (drw.mvSels || []).join('|'), top = drwUndoStack[drwUndoStack.length - 1]; let n = 0; // (given up once the selection or the last change is another: Undo, a new change)
+    const go = () => { if (!drw || (drw.mvSels || []).join('|') !== was || drwUndoStack[drwUndoStack.length - 1] !== top) return; const P = drw.ph; if (P && P.mvIdx && ids.every((id) => P.mvIdx.has(id))) { drwCmdSel(ids); return; } if (++n < 40) setTimeout(go, 150); };
+    go();
   }
   /** MOVE: what is selected moved d (E, N metres), as a drag let go there (a pole's or a site's record moves with it, as when dragged). */
   async function drwCmdMove(ids, d, quiet) {
@@ -5053,6 +5162,7 @@
   }
   async function drwCmdTurn(ids, deg, base) {
     const all = drw.tbAll; drw.tbAll = false; let sw = 0;
+    if (!base && ids.length > 1) { const P = ids.map((id) => drwCmdOut(id)).filter(Boolean).flatMap((o) => o.pts); if (P.length) { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); base = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; } } // ((stage 32) a group is one unit: about its own middle
     try { if (base) sw = await drwCmdAbout(ids, base, deg, 1); const L = ids.map(mvById).filter(Boolean), T = L.filter((m) => canOf(m).rotate); if (T.length) drwRotSet(T, (m) => drwAngNow(m) + deg, `turned ${deg > 0 ? '+' : ''}${cmdM(deg)}°`);
       drwCmdSel(ids); return { say: `${T.length || sw ? `${drwCmdN(T.length, 'item', 'items')} turned ${cmdM(deg)}°${sw ? `, ${sw} swung round the base point` : ''}` : 'Nothing selected can be turned'}${L.length > T.length && T.length ? ` (${L.length - T.length} cannot turn)` : ''}` };
     } finally { drw.tbAll = all; }
@@ -5109,14 +5219,14 @@
       sel: () => drwSels(), selSet: (ids) => drwCmdSel(ids), selDraw: true, has: (id) => !!mvById(id),
       pick: (p, e) => { let ev = e; if (!ev || ev.clientX == null) { const q = drwPx(p), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; ev = { clientX: r.left + q[0] / d, clientY: r.top + q[1] / d, pointerType: 'mouse' }; } for (const c of drwCands(ev)) if (c.id) return c.id; return null; },
       all: () => { const HM = pmeta(drw.project).mvHide || {}; return drwMvs().filter((m) => !(HM[m.id] && !drw.showHid) && !(m.hidden && !HM[m.id]) && !(isNote(m) && !noteNow(m))).map((m) => m.id); },
-      outline: drwCmdOut,
+      outline: drwCmdOut, inBox: (p0, p1, mode) => drwInBox(p0, p1, mode), // ((stage 32, item 91) Select objects: Window / Crossing
       edit: () => { drwCtxClose(); if (!drwEditing()) drwModeSet('edit', 'cmd'); if (drw && drw.add) drwAddEnd(); return drwEditing(); },
       mark: () => (drwUndoStack.length ? drwUndoStack[drwUndoStack.length - 1] : null), merge: (mk, name) => drwUndoFold(mk, `${String(name).toLowerCase()} (command)`),
       say: (t) => toast(t, 4500), log: (w, o) => LOG.info(`draw.${w}`, o || {}),
       words: { COPY: 'Copy: a label as a text of yours, an Add Pin element as a new one', ERASE: 'Erase: as Delete (the plan only, or its record)', HIDE: 'Hide: leave off the plan', RESET: 'Back to automatic', ID: 'ID point: its E / N and latitude, longitude' },
       ops: {
         copyCheck: (ids) => { const K = drwCopyPlan(ids); return { ids: K.ids, say: K.ids.length ? `${drwCmdN(K.ids.length, 'item', 'items')} to copy${K.why.length ? `; not copied: ${K.why[0]}${K.why.length > 1 ? ` (and ${K.why.length - 1} more)` : ''}` : ''}` : `Not copied: ${K.why[0] || 'nothing selected'}` }; },
-        copy: drwCmdCopy, move: (ids, d) => drwCmdMove(ids, d), rotate: drwCmdTurn, scale: drwCmdSize, erase: drwCmdErase,
+        copy: (ids, d) => drwCmdCopy(ids, d), move: (ids, d) => drwCmdMove(ids, d), rotate: drwCmdTurn, scale: drwCmdSize, erase: drwCmdErase,
         hide: (ids) => { const L = ids.map(mvById).filter((m) => m && canHide(m)); if (!L.length) return { say: 'Nothing selected can be hidden' }; drwHideSet(L, true); return null; },
         show: (ids) => { const HM = pmeta(drw.project).mvHide || {}; if (!Object.keys(HM).length) return { say: 'Nothing is hidden' }; if (ids) { const L = ids.map(mvById).filter((m) => m && HM[m.id]); if (!L.length) return { say: 'None of these is hidden' }; drwHideSet(L, false); return null; } drwUnhide(); return { say: 'Everything hidden is shown again (↶ undoes)' }; },
         text: (at) => new Promise((res) => { const p = at.map((v) => +(+v).toFixed(2)); drwTxtOpen({ title: 'Add text', sub: 'One line per line, its format over it. It goes where you clicked; drag it to move it, the toolbar turns, sizes and colours it.', lines: [], need: true, ok: 'Add', fmt: { m: null }, onSave: (L, F) => { drwNoteAdd({ kind: 'text', at: p, lines: L, ...noteFmt(F, true) }); res(null); }, onCancel: () => res({ say: 'No text added' }) }); }),
@@ -5160,7 +5270,7 @@
     if (drw.mode === m) { if (m === 'edit' && drw.add) drwAddEnd(); drwIcoRender(); return; } // (Edit pressed again while adding a text or a photo: back to selecting, as Select did)
     drw.mode = m; LOG.info('draw.mode', { mode: m, why: why || 'button' });
     if (m === 'edit' && !S.drwGuideOff && !drw.guideSaid && (why || 'button') === 'button') { drw.guideSaid = true; drwGuideOpen(0, 'edit'); } // ((beta 7.21, editing aids) the first time: how to edit the plan, in three steps
-    if (m === 'view') { if (drwCmd && drwCmd.busy()) drwCmd.cancel(); drwNudgeEnd(); drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
+    if (m === 'view') { if (drwCmd && drwCmd.busy()) drwCmd.cancel(); drwNudgeEnd(); drwBoxDrop(); drw.boxOn = false; drwBoxChip(); /* ((stage 32, item 91) View: Box off) */ drwCtxClose(); drwIcoPop(null); drwChgOpen(false); if (drw.add) drwAddEnd(); drw.mvDrag = null; drw.hDrag = null; drw.phDrag = null; drwSelClear(); drw.tbMore = false; drw.tapC = null; drw.tapLast = null; if (drw.showHid) { drw.showHid = false; drwMvShowPins(); drawDrawing(); } } // ((beta 7.20, Drawing) View: what is hidden left off the screen too)
     else drwModeSay(null);
     drwIcoRender(); drwPlanUi(); drwPhHint(); drwTbRender(); drawDrawing();
   }
@@ -5371,7 +5481,7 @@
   function drwIcoRender() {
     const R = $('drawIcons'); if (!R) return; const on = !!drw && !!drw.plWant && !drwEd && !$('drawing').hidden;
     { const cb = $('drawCmd'); if (cb && cb.hidden !== !on) cb.hidden = !on; } // ((beta 7.22, command line) Command: with the row of tools)
-    if (R.hidden !== !on) R.hidden = !on; if (!on) { drwIcoPop(null); if (drw && drw.add) drwAddEnd(); $('drawWrap').classList.remove('editing'); return; } // (Edit route, the Drawing closed: adding stops)
+    if (R.hidden !== !on) R.hidden = !on; if (!on) { drwIcoPop(null); if (drw && drw.add) drwAddEnd(); $('drawWrap').classList.remove('editing'); drwBoxChip(); return; } // (Edit route, the Drawing closed: adding stops)
     const pl = drwPlanOn() && drw.labels !== false, ad = drw.add ? drw.add.kind : '', b = (a) => R.querySelector(`[data-a="${a}"]`), ed = drwEditing();
     $('drawModeView').setAttribute('aria-pressed', String(!ed)); $('drawModeEdit').setAttribute('aria-pressed', String(ed)); $('drawWrap').classList.toggle('editing', ed); // ((beta 7.14, View / Edit))
     b('addtext').setAttribute('aria-pressed', String(ad === 'text')); b('addphoto').setAttribute('aria-pressed', String(ad === 'photo' || drw.icoPop === 'photo'));
@@ -5382,7 +5492,7 @@
     b('addphoto').setAttribute('aria-expanded', String(drw.icoPop === 'photo')); b('more').setAttribute('aria-expanded', String(drw.icoPop === 'more')); b('more').setAttribute('aria-pressed', String(drw.icoPop === 'more'));
     const nu = drwUndoStack.filter((u) => u.project === drw.project).length, ub = $('drawUndo'); ub.disabled = !nu; ub.title = nu ? `Undo (Ctrl + Z): where things were before the last change (${nu})` : 'Undo (Ctrl + Z): nothing to take back yet';
     const nr = drwRedoStack.filter((u) => u.project === drw.project).length, rb = $('drawRedo'); rb.disabled = !nr; rb.title = nr ? `Redo (Ctrl + Y): the change taken back, made again (${nr})` : 'Redo (Ctrl + Y): nothing to make again'; // ((beta 7.12, Drawing edit) Redo)
-    const say = !ed ? 'View: nothing on the plan moves. Edit (E) to change it' : ad === 'text' ? 'Tap the plan where the text goes' : ad === 'photo' ? 'Tap the plan where the photo goes' : drw.tbMore && !drwSels().length ? 'Select several: tap each one' : ''; if ($('drawIcoSay').textContent !== say) $('drawIcoSay').textContent = say;
+    const say = !ed ? 'View: nothing on the plan moves. Edit (E) to change it' : ad === 'text' ? 'Tap the plan where the text goes' : ad === 'photo' ? 'Tap the plan where the photo goes' : drw.boxOn ? 'Box: drag on the plan (left to right: wholly inside; right to left: touched)' : drw.tbMore && !drwSels().length ? 'Select several: tap each one' : ''; drwBoxChip(); if ($('drawIcoSay').textContent !== say) $('drawIcoSay').textContent = say;
   }
   /** The row's tray (k: 'photo', 'more'; null: put away). */
   function drwIcoPop(k) {
@@ -5392,7 +5502,7 @@
     if (k === 'photo') P.innerHTML = `<b>Add a photo</b><div class="tiles">${tile('cam', 'cam', 'Camera', 'Take a photo with the camera')}${tile('gal', 'img', 'Gallery', 'Choose a photo from the gallery')}</div><p class="hint">Then tap the plan where it goes. It is printed on the plan, its PDF and the One PDF, as the poles' photos are.</p>`;
     else if (k === 'hidden') { const H = Object.keys(pmeta(drw.project).mvHide || {}), nm = (id) => { const m = mvById(id); return m ? drwMvName(m) : ((MV_NOUN[mvKindOf(id)] || ['item'])[0]).replace(/^./, (c) => c.toUpperCase()); };
       P.innerHTML = `<b>Deleted from the plan (${H.length})</b><div class="hidl">${H.map((id) => `<div class="hidr"><span>${hEsc(nm(id))}</span><button type="button" data-a="unhide" data-id="${hEsc(id)}" aria-label="Show ${hEsc(nm(id))} again" title="Show it on the plan again"><svg class="dpi" aria-hidden="true"><use href="#ce-undo"/></svg><span>Show</span></button></div>`).join('')}</div>${H.length > 1 ? `<div class="tiles">${tile('unhideall', 'undo', 'Show all', 'Every item deleted from the plan shown again')}</div>` : ''}<p class="hint">Deleted from the plan only: their records are as they were.</p>`; } // ((beta 7.12, Drawing edit) the items deleted from the plan only, each shown again)
-    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
+    else { const C = drwPinsN(drw.project), nh = Object.keys(pmeta(drw.project).mvHide || {}).length; P.innerHTML = `<b>More</b><div class="tiles">${tile('several', 'sel2', 'Several', 'Select several: each tap adds one or takes it off', { pressed: !!drw.tbMore })}${tile('box', 'boxsel', 'Box', 'Select by a box: drag on the plan, left to right for what is wholly inside, right to left for what the box touches too', { pressed: !!drw.boxOn })}${tile('phlines', 'lead', 'Photo lines', 'Lines from the photos to their poles: on or off (Plan style › Photos › Line to its pole)', { pressed: !!plStyle().lead.photo })}${tile('autoall', 'auto', 'All automatic', 'Everything back where and as the plan puts it (asked first; the notes stay)', { dis: !C.n })}${drw.plWant ? tile('autoset', drwAutoOn() ? 'auto' : 'autooff', drwAutoOn() ? 'Auto On' : 'Auto Off', drwAutoOn() ? 'Automatic: On. Every edit makes the plan again behind it (tap: Off, edits drawn at once, no plan made)' : 'Automatic: Off. Edits are drawn at once, no plan is made (tap: On)', { pressed: !drwAutoOn() }) : ''}${drwLockOn() ? tile('rearr', 'move', 'Re-arrange', 'Re-arrange automatically: the plan places again everything you have not placed yourself (asked first; ↶ Undo puts it back)') : ''}${nh ? tile('hidden', 'eyeoff', `Hidden (${nh})`, `The items deleted from the plan only (${nh}): show them again`) : ''}</div>`; }
     P.hidden = false; drwIcoRender();
   }
   $('drawIcons').addEventListener('click', (e) => {
@@ -5403,11 +5513,13 @@
     if (a === 'addtext') { drwIcoPop(null); if (drw.add && drw.add.kind === 'text') drwAddEnd(); else { if (drw.add) drwAddEnd(); drwAddStart({ kind: 'text' }); } return; }
     if (a === 'addphoto' || a === 'more') { const k = a === 'addphoto' ? 'photo' : 'more'; drwIcoPop(drw.icoPop === k ? null : k); drwIcoRender(); }
   });
+  $('drawBoxOn').addEventListener('click', (e) => { e.preventDefault(); drwBoxSet(false, 'chip'); }); // ((stage 32, item 91) the chip of Box: off
   $('drawAuto').addEventListener('click', (e) => { const b = e.target.closest('button[data-a="upd"]'); if (!b || !drw) return; e.preventDefault(); drwUpdateNow('button'); }); // ((beta 7.22, automatic) Update now: the values now
   $('drawIcoPop').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-a]'); if (!b || b.disabled || !drw) return; const a = b.dataset.a; e.preventDefault();
     if (a === 'cam' || a === 'gal') { drwIcoPop(null); if (drw.add) drwAddEnd(); const inp = $(a === 'cam' ? 'drawNoteCam' : 'drawNotePick'); inp.value = ''; inp.click(); return; } // (the click itself: the phone opens its camera or gallery only from a tap)
     if (a === 'several') { drw.tbMore = !drw.tbMore; drwIcoPop(null); if (drw.add) drwAddEnd(); if (drwSels().length) drwSelSay(); drwTbRender(); drwIcoRender(); return; }
+    if (a === 'box') { drwIcoPop(null); drwBoxSet(!drw.boxOn, 'more'); return; } // ((stage 32, item 91) Box: a finger's drag draws a box
     if (a === 'phlines') { drwPhLines(!plStyle().lead.photo); drwIcoPop('more'); return; }
     if (a === 'autoall') { drwIcoPop(null); drwPhAutoAll(); return; }
     if (a === 'autoset') { drwAutoSet(!drwAutoOn(), 'more'); drwIcoPop('more'); return; } // ((beta 7.22, automatic) Automatic On / Off (a phone: here only)
@@ -5840,13 +5952,18 @@
   (() => { // pan, pinch, wheel and tap on the drawing
     const cv = $('drawCanvas'), d = () => window.devicePixelRatio || 1;
     let ctxHere = false; // ((beta 7.13, Drawing fixes) this press opened the right-click menu (a Mac's Ctrl + click too): its release is not a tap)
-    let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false; // (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
+    let last = null, moved = 0, pinch = null, phD = null, mvD = null, hD = null, add = false, bx = null, lpT = 0, sp = false; // ((stage 32, item 91) bx: a selection box being drawn; lpT: a finger held still (a long press: then a box); sp: Space held: this press pans) (beta 7.8, Drawing photos) phD: a photo frame pressed (outside Edit route), dragged rather than the drawing ((beta 7.10, Drawing labels) mvD: a label, number or pole's details, the same) ((beta 7.11, Drawing tools) hD: a handle of the item selected (its turn, its arrow's tip); add: Shift or Ctrl held, a tap adds to the selection)
     cv.addEventListener('pointerdown', (e) => { if (!drw) return; drwNudgeEnd(); if (drw.tbX) { drw.tbX = false; drwTbRender(); } ctxHere = false; // ((beta 7.21, editing aids) a burst of nudges kept; More put away
       $('drawMapMenu').hidden = true; $('drawMap').setAttribute('aria-expanded', 'false'); drwTbPal(false); if (drw.icoPop) { drwIcoPop(null); drwIcoRender(); } drwChgOpen(false); drw.lastPtr = e.pointerType; cv.setPointerCapture(e.pointerId); drw.ptrs.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; moved = 0; // ((beta 7.12, Drawing edit) the row's tray put away; a mouse or a finger: for a double-click)
-      if (drw.ptrs.size === 1) { const ok = !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
+      clearTimeout(lpT); lpT = 0; sp = drw.ptrs.size === 1 && !!drwSpace && e.pointerType === 'mouse' && e.button === 0; if (sp) { drwSpace.used = true; cv.style.cursor = 'grabbing'; } // ((stage 32) Space + the left button: the plan pans
+      if (drw.ptrs.size === 1) { const ok = !sp && !drwEd && !jnPick && !drw.add && !drwCmdWants() && drwEditing() && (e.pointerType !== 'mouse' || e.button === 0); add = !!(e.shiftKey || e.ctrlKey || e.metaKey); phD = null; mvD = null; hD = null; // ((beta 7.12) adding a text or a photo: nothing is taken, a tap places it, a drag pans) ((beta 7.14, View / Edit) View: nothing is taken, a drag pans) ((beta 7.22, command line) a command waiting (drwCmdWants): nothing taken, a tap is its answer, a drag pans)
         const Hd = ok && drwPlanOn() ? drwHandleAt(e) : null; if (Hd) hD = drwHandleGrab(Hd, e); // ((beta 7.11, Drawing tools) a handle first)
-        else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
-      if (drw.ptrs.size === 2) { if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
+        else if (ok) { const g = drwGrabAt(e); if (g && g.photo) phD = { id: g.photo, x0: e.clientX, y0: e.clientY }; else if (g && g.id) mvD = { id: g.id, x0: e.clientX, y0: e.clientY }; } // ((beta 7.11) a selected item under the finger first; a pole or a site only when selected)
+        bx = null; if (!hD && !sp && drwBoxCan(e)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), cmd = drwCmdSelWaits(); // ((stage 32, item 91) a box: a mouse on the empty plan; Box on: anywhere but on what is selected (that moves it all)
+          if (cmd ? (drw.boxOn || drwEmptyAt(e)) : drw.boxOn ? !onSel : !mvD && !phD && drwEmptyAt(e)) { mvD = null; phD = null; bx = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: add || !!drw.tbMore, shift: !!e.shiftKey, cmd }; } }
+        if (!bx && !hD && !sp && e.pointerType !== 'mouse' && drwBoxCan(e, true)) { const SL = drwSels(), onSel = (mvD && SL.includes(mvD.id)) || (phD && SL.includes(`ph:${phD.id}`)), x0 = e.clientX, y0 = e.clientY, cmd = drwCmdSelWaits(); // ((stage 32) a finger held still, then a drag: a box (not on what is selected: that drag moves it all)
+          if (!onSel) lpT = setTimeout(() => { lpT = 0; if (!drw || drw.ptrs.size !== 1 || moved >= 8 || bx) return; mvD = null; phD = null; drw.mvDrag = null; drw.phDrag = null; bx = { x0, y0, x1: x0, y1: y0, add: !!drw.tbMore, shift: false, cmd, lp: true }; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* */ } LOG.info('draw.box.hold', {}); }, DRW_LP); } }
+      if (drw.ptrs.size === 2) { clearTimeout(lpT); lpT = 0; if (bx) { bx = null; drwBoxDrop(); } if (phD) { phD = null; drw.phDrag = null; } if (mvD) { mvD = null; if (drw.mvDrag) { drw.mvDrag = null; drawDrawing(); } } if (hD) { hD = null; if (drw.hDrag) { drw.hDrag = null; drawDrawing(); } } const [a, b] = [...drw.ptrs.values()]; pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), sc: drw.view.sc };
         if (drwEd) { const r = cv.getBoundingClientRect(), m = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top]; pinch.m = m; pinch.w = [drw.view.cx + (m[0] * d() - cv.width / 2) / drw.view.sc, drw.view.cy - (m[1] * d() - cv.height / 2) / drw.view.sc]; } } }); // (beta 6.7, Edit route: two fingers move and zoom it, about their middle)
     cv.addEventListener('pointermove', (e) => {
       if (drw && !drw.ptrs.size && e.pointerType === 'mouse') drwHover(e); // ((beta 7.21, editing aids) the pointer says what a press there does)
@@ -5856,6 +5973,8 @@
         drawDrawing(); return; }
       const dx = e.clientX - last[0], dy = e.clientY - last[1]; last = [e.clientX, e.clientY]; moved += Math.abs(dx) + Math.abs(dy);
       if (ctxHere && moved >= 8) drwCtxClose(); // ((beta 7.13, Drawing fixes) the right button dragged on: the plan panned, its menu put away)
+      if (lpT && moved >= 8) { clearTimeout(lpT); lpT = 0; } // ((stage 32) moved before the long press: a pan or a drag, as before
+      if (bx) { if (bx.dead) return; bx.x1 = e.clientX; bx.y1 = e.clientY; if (moved >= 8 || drw.box === bx) { drw.box = bx; window.GeBox.show(document, bx.x0, bx.y0, bx.x1, bx.y1); } return; } // ((stage 32, item 91) the box follows the pointer; the plan stays
       if (hD) { if (moved >= 8) { drwHandleMove(hD, e); drawDrawing(); } return; } // ((beta 7.11, Drawing tools) turned by the finger, or its arrow's tip slid along its span; the drawing stays)
       if (phD) { if (moved >= 8) { let dx = (e.clientX - phD.x0) * d(), dy = (e.clientY - phD.y0) * d(), lines = null; // (beta 7.8, Drawing photos) the photo follows the finger; the drawing stays
           if (phD.gd === undefined) phD.gd = drwGuidePh(phD.id); const show = (r) => { if (!drw || !phD || !drw.phDrag) return; drw.phDrag = { id: phD.id, dx: r.dx, dy: r.dy, lines: r.lines }; drawDrawing(); }; // ((beta 7.21, editing aids) lined up with what is near; Alt: free)
@@ -5869,7 +5988,9 @@
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
     });
     const up = (e) => {
-      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null;
+      if (!drw) return; drw.ptrs.delete(e.pointerId); if (drw.ptrs.size < 2) pinch = null; clearTimeout(lpT); lpT = 0; if (sp && !drw.ptrs.size) { sp = false; $('drawCanvas').style.cursor = drwSpace ? 'grab' : ''; if (moved < 8) { drawDrawing(); return; } } // ((stage 32) Space + a click: nothing taken
+      if (bx) { const B = bx; bx = null; const shown = drw.box === B; if (shown) { drw.box = null; window.GeBox.hide(document); } // ((stage 32, item 91) the box let go: what it takes; only a tap: a tap, as before
+        if (B.dead) { drawDrawing(); return; } if (shown && e.type === 'pointerup') { B.x1 = e.clientX; B.y1 = e.clientY; B.shift = B.shift || !!e.shiftKey; drwBoxEnd(B); return; } if (shown) { drawDrawing(); return; } }
       if ((ctxHere || (e.pointerType === 'mouse' && e.button === 2)) && moved < 8) { ctxHere = false; hD = null; phD = null; mvD = null; drw.hDrag = null; drw.phDrag = null; drw.mvDrag = null; drawDrawing(); return; } // ((beta 7.13, Drawing fixes) a right-click: its menu (contextmenu below), not a tap
       if (hD) { const D = hD; hD = null; if (e.type === 'pointerup' && moved >= 8 && drw.hDrag) drwHandleDrop(D); else { drw.hDrag = null; if (e.type === 'pointerup' && moved < 8) drwTapAt(e, add); else drawDrawing(); } return; } // ((beta 7.11, Drawing tools) a handle let go: the turn or the tip kept; only tapped: what is under it, as any tap)
       if (phD) { const D = phD, G = drw.phDrag; phD = null; drw.phDrag = null; // (beta 7.8, Drawing photos) a photo let go where it was dragged, or tapped
@@ -25849,6 +25970,7 @@
     if (top === 'drawing' && drw && drw.tbX) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away, the selection kept
     if (top === 'drawing' && drw && drw.add) { e.preventDefault(); drwAddEnd(); return; }
     if (top === 'drawing' && drw && drwSelClear()) { e.preventDefault(); return; } // ((beta 7.11, Drawing tools) Esc: nothing selected on the plan any more)
+    if (top === 'drawing' && drw && drw.boxOn) { e.preventDefault(); drwBoxSet(false, 'esc'); return; } // ((stage 32, item 91) Esc: then Box off
     if (top === 'drawing' && !$('drawWhatBox').hidden) { e.preventDefault(); setWhat(false, false); return; }
     if (!stack.length && map._popup) map.closePopup();
   }
@@ -27461,6 +27583,9 @@
   window.__polecam.drwNotes = () => ({ notes: drw ? JSON.parse(JSON.stringify(notesOf(pmeta(drw.project)))) : [], pend: drw ? (drw.notePend || []).slice() : [], made: drw && drw.ph && drw.ph.tools ? JSON.parse(JSON.stringify(drw.ph.tools.notes || null)) : null });
   window.__polecam.drwNotesSweep = () => drwNotesSweep();
   window.__polecam.drwCmd = () => (drwCmd ? drwCmd.state() : null); // ((beta 7.22, command line) tests: the line as it is now)
+  window.__polecam.drwBox = () => ({ on: !!(drw && drw.boxOn), chip: !$('drawBoxOn').hidden, now: window.GeBox ? window.GeBox.now(document) : null, cursor: $('drawCanvas').style.cursor || '' }); // ((stage 32, item 91) tests: Box on, the box shown now
+  window.__polecam.drwInBox = (p0, p1, mode) => drwInBox(p0, p1, mode); // ((stage 32, item 91) tests: what a box from p0 to p1 (plan metres) takes
+  window.__polecam.drwCopyFree = (ids, d) => drwCopyFree(ids, d); // ((stage 32) tests: where copies moved by d land: d, or the free room nearest it ({ d, moved, full }))
   /* (beta 7.12, Drawing edit) for tests: what the plan shown draws of an item (its own items of the display list): its lines (each subpath's points in metres), how many texts and pictures */
   window.__polecam.drwOwn = (id) => { const P = drw && drw.ph, PL = P && P.plan, i = P && P.mvIdx ? P.mvIdx.get(id) : null; if (!PL || i == null || !PL.byOwn || !PL.byOwn.has(i)) return null;
     const { items: IT, subs: SB, pts: Pp } = PL.raw, o = PL.origin, out = { lines: [], texts: 0, images: 0 };

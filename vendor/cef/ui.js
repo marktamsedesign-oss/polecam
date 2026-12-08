@@ -397,6 +397,7 @@ function drawOverlay() {
   }
   { const c = !focus && mode === 'select' ? entryCab() : null; if (c) { const p = cabPort(S, c, routeGeom(S)).p; o += '<circle class="ov-h p" cx="' + r3(p[0]) + '" cy="' + r3(-p[1]) + '" r="' + r3(Math.min(r, entryR(c) * 0.8)) + '"/>'; } }      /* (19:25) where the cable goes into the picked cabinet */
   if (sel && sel.k === 'run') { const l = runById(sel.id); if (l) { o += '<polyline class="ov-g" points="' + pts(l.pts) + '"/>'; if (!l.hid) for (const p of l.pts) o += hd(p, ' g'); } }
+  { const L = cefPicks(); if (L.length > 1) for (const k of L) { const c = cmdOf(k); if (!c.o || (sel && k === sel.k + ':' + sel.id)) continue; o += c.t === 'run' ? '<polyline class="ov-g w" points="' + pts(c.o.pts) + '"/>' : '<polygon class="ov-sel" points="' + pts(elPoly(c.o)) + '"/>'; } }      /* (stage 32, item 91) the others picked with it */
   if (!S.room && !focus && S.site.kind === 'fenced' && mode === 'select') S.gates.forEach((q, i) => { const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0) / 2; o += hd(hz ? [c, q.side === 'S' ? 0 : W] : [q.side === 'W' ? 0 : L, c], sel && sel.k === 'gate' && sel.i === i ? ' on' : ' dr'); });      /* beta 4.1: the handle of each gate */
   if (S.room && !focus && (!sel || sel.k === 'rdoor') && mode !== 'run' && mode !== 'route') S.gates.forEach(q => { const hz = q.side === 'S' || q.side === 'N', c = num(q.off, 0) + num(q.w, 0.9) / 2; o += hd(hz ? [c, q.side === 'S' ? 0 : S.site.W] : [q.side === 'W' ? 0 : S.site.L, c], ' dr'); });      /* the doors of the room, by their handles */
   if (!S.room && (mode === 'run' || mode === 'route')) for (const e of S.els) if (e.t === 'cabin') for (const q of cabinPorts(e)) o += '<circle class="ov-d" cx="' + r3(q.at[0]) + '" cy="' + r3(-q.at[1]) + '" r="' + r3(1.7 * r) + '"/>';      /* where a ladder or the cable goes into a cabin */
@@ -454,7 +455,7 @@ function drawChrome() {
   else if (mode === 'place' && placeT) h = '<i class="mi">' + ico(placeT) + ico('ptr') + '</i><span>Tap the plan where it stands</span><button class="b s" data-a="photo-cancel">Cancel</button>';      /* the two icons stay on a phone, where the words of this bar are left out */
   else if (mode === 'photo') h = '<span>Tap on the plan what photo ' + (S.photos.findIndex(p => p.id === placing) + 1) + ' shows</span><button class="b s" data-a="photo-cancel">Not now</button>';
   mb.hidden = !h; mb.innerHTML = h;
-  let s = '<span class="h' + (dragNote ? ' dn' : '') + (dragNote && dragNote === sayNow ? ' msg' : '') + '">' + (dragNote ? esc(dragNote) : (mode === 'route' || mode === 'run' ? (window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag draws · right-click undoes · right-drag or Shift+drag moves the view' : 'Drag draws · two fingers move the view') : cursor || (mode === 'select' ? (sel && sel.k === 'lab' ? 'Drag the label to move it · it stays with its item' : focus ? 'Tap an item, then drag it up or down · it snaps to the free rack units' : active === 'iso' && view !== 'top' ? 'Tap an item, then drag · round handle: height' : 'Drag to move · tap to edit · tap a name twice to pick the label') : ''))) + '</span>';
+  let s = '<span class="h' + (dragNote ? ' dn' : '') + (dragNote && dragNote === sayNow ? ' msg' : '') + '">' + (dragNote ? esc(dragNote) : (mode === 'route' || mode === 'run' ? (window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag draws · right-click undoes · right-drag or Shift+drag moves the view' : 'Drag draws · two fingers move the view') : cursor || (mode === 'select' ? (sel && sel.k === 'lab' ? 'Drag the label to move it · it stays with its item' : focus ? 'Tap an item, then drag it up or down · it snaps to the free rack units' : active === 'iso' && view !== 'top' ? 'Tap an item, then drag · round handle: height' : (boxOn ? 'Box: drag a box · left to right: wholly inside · right to left: touched too' : window.matchMedia && matchMedia('(pointer: fine)').matches ? 'Drag on empty space: a box · Space or the middle button + drag: move the view · tap to edit' : 'Drag to move · tap to edit · hold, then drag: a box')) : ''))) + '</span>';
   if (room) { if (g.sum.ugt > 0.05) s += '<span>Cable inside <b>' + f1(g.sum.ugt) + ' m</b></span>'; }
   else if (g.sum.total > 0.05) { const nd = g.parts.filter(p => p.sum.total > 0.05).length; s += '<span>' + (nd > 1 ? nd + ' cables · ' : '') + 'FOC AE <b>' + f1(g.sum.ae) + ' m</b> · UG <b>' + f1(g.sum.ugt) + ' m</b></span>'; }
   { const nw = g.warn.length + g.notes.length + (g.bare || []).length; if (nw && !focus) s += '<button class="w" data-a="go-route">' + nw + ' to check</button>'; }
@@ -879,6 +880,7 @@ function quietHints() {
 }
 panel.addEventListener('click', e => { const b = e.target.closest('.hi'); if (!b) return; const k = b.dataset.hk; if (hintOpen.has(k)) hintOpen.delete(k); else hintOpen.add(k); drawPanel(); });
 /* ---------- beta 4.2: the tools as icons over the drawing. A worker draws what is on the site and reads nothing. ---------- */
+Object.assign(ICON, { boxsel: 'M2.5 5.5v-3h3M8 2.5h2.5M13 2.5h2.5v3M15.5 8v1.5M2.5 8v2.5M2.5 13v2.5h3M8 15.5h1.5M11.2 11.2l6.3 2.4-2.7.9 2.1 2.1-1.2 1.2-2.1-2.1-.9 2.7z' });      /* (stage 32, item 91) the Box tool */
 Object.assign(ICON, { ptr: 'M5 3l10 6.5-4.3 1.1 2.4 4.9-1.9.9-2.4-4.9L5 15z', foc: 'M2.2 15.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M14.6 4.5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M5.3 15.2C10 14.5 7.5 5.6 14.6 4.8', plus: 'M10 4v12M4 10h12', undo: 'M4.5 8h7.5a4 4 0 0 1 0 8H8M4.5 8l3-3M4.5 8l3 3', bin: 'M4 6h12M8 6V4h4v2M6 6l.8 10h6.4L14 6M8.7 9v4.5M11.3 9v4.5', ok: 'M4 10.5l4 4 8-9', more: 'M4 6h12M4 10h12M4 14h12M7 4.5v3M13 8.5v3M9 12.5v3' });
 const RUNW = { trench: 'Trench', conduit: 'Conduit', encase: 'Encased', ladder: 'Ladder', part: 'Wall' };
 function toolSel() { palOpen = false; if (mode === 'run') { action('run-done'); return; } if (mode === 'route') { action('route-done'); return; } mode = 'select'; placeT = null; placing = null; draft = []; live = null; refresh(true); }
@@ -1034,7 +1036,7 @@ function drawStrip() {
   const off = !!focus || !!(S.room && (VIEW || view === 'sheets')); tb.hidden = off; txtFab(off); if (off) { palOpen = expOpen = txtOpen = false; pop.innerHTML = hidOpen ? hidTray(HL) : ''; pop.hidden = !hidOpen; return; }
   const only = !!VIEW || view === 'sheets';      /* (19:25) on the sheets, and on a plan that is view only, the strip holds the export alone */
   const room = !!S.room, B = (a, icon, label, on, extra, dis) => '<button type="button" data-a="' + a + '"' + (extra || '') + ' aria-pressed="' + (on ? 'true' : 'false') + '"' + (dis ? ' disabled' : '') + ' title="' + esc(label) + '">' + ico(icon) + '<span>' + esc(label) + '</span></button>';
-  let h = B('tool-sel', 'ptr', 'Select', mode === 'select' && !palOpen && !expOpen && !hidOpen) + '<i></i>' + B('tool-foc', 'foc', room ? 'Cable' : 'FOC', mode === 'route');
+  let h = B('tool-sel', 'ptr', 'Select', mode === 'select' && !palOpen && !expOpen && !hidOpen) + B('tool-box', 'boxsel', 'Box', boxOn && mode === 'select') + '<i></i>' + B('tool-foc', 'foc', room ? 'Cable' : 'FOC', mode === 'route');
   for (const k of room ? ['ladder', 'part'] : ['trench', 'conduit', 'ladder']) h += B('run-draw', k, RUNW[k], mode === 'run' && runKind === k, ' data-kind="' + k + '"');
   h += '<i></i>' + B('tool-pal', 'plus', 'Add', palOpen || mode === 'place');
   if (!room) h += B('photo-take', 'cam', 'Photo', mode === 'photo') + (HOST && HOST.addPicture ? B('photo-pick', 'img', 'Gallery', false) : '');
@@ -1073,6 +1075,7 @@ for (const id of ['tb', 'tbpop', 'fab']) { const n = document.getElementById(id)
   palOpen = expOpen = false;
   if (a === 'tool-sel') { toolSel(); return; }
   if (a === 'tool-undo') { undo(); return; }
+  if (a === 'tool-box') { boxSet(!boxOn); return; }      /* (stage 32, item 91) */
   if (a === 'tool-foc') { if (mode === 'route') action('route-done'); else if (S.room) action('route-draw', { dataset: { f: 'ug' } }); else action('route-pen'); return; }
   if (a === 'place') { if (!TYPES[b.dataset.t]) return; placeT = b.dataset.t; mode = 'place'; sel = null; draft = []; needTop(); refresh(true); return; }
   action(a, b); drawStrip();
@@ -1447,8 +1450,8 @@ function action(a, b) {
       sel = { k: d.kind === 'run' ? 'run' : 'el', id: d.id }; delSel(); say('Deleted: ' + nm + '. Undo brings it back.'); return; }
     case 'sel': sel = { k: d.kind, id: d.id }; needTop(); refresh(true); panel.scrollTop = 0; return;
     case 'rot': { const e = sel && elById(sel.id); if (e) { push(); e.rot = (num(e.rot, 0) + 90) % 360; refresh(true); } return; }
-    case 'dup': { const e = sel && elById(sel.id); if (e) { push(); const inR = !!rackHost(S, e), c = Object.assign({}, e, { id: uid(), x: inR ? e.x : snap(e.x + (S.room ? 0.6 : 1)), y: inR ? e.y : snap(e.y - (S.room ? 0 : 1)) }); delete c.inside; if (inR) delete c.u; if (e.inside) c.inside = JSON.parse(JSON.stringify(e.inside)); S.els.push(c); settle(c); sel = { k: 'el', id: c.id }; refresh(true); } return; }
-    case 'del': delSel(); return;
+    case 'dup': { if (sel && sel.k === 'el' && !rackHost(S, elById(sel.id) || {}) && cefCopyGo()) return; const e = sel && elById(sel.id); if (e) {      /* (stage 32) Copy: base point and place (a mouse), or beside it, picked (a finger); an item in a rack: in its rack, as before */ push(); const inR = !!rackHost(S, e), c = Object.assign({}, e, { id: uid(), x: inR ? e.x : snap(e.x + (S.room ? 0.6 : 1)), y: inR ? e.y : snap(e.y - (S.room ? 0 : 1)) }); delete c.inside; if (inR) delete c.u; if (e.inside) c.inside = JSON.parse(JSON.stringify(e.inside)); S.els.push(c); settle(c); sel = { k: 'el', id: c.id }; refresh(true); } return; }
+    case 'del': delPicks(); return;      /* (stage 32, item 91: all that is picked) */
     case 'gate-add': push(); S.gates.push(S.room ? { side: 'S', off: Math.max(0, snap(S.site.L / 2 - 0.45)), w: Math.min(0.9, S.site.L) } : gateFree(+d.w || 4)); if (!S.room) { sel = { k: 'gate', i: S.gates.length - 1 }; tab = 'els'; mode = 'select'; needTop(); } refresh(true); return;      /* (14 Nov: picked wherever it was added from) */
     case 'room-in': { const id = d.id || (sel && sel.k === 'el' ? sel.id : null); if (!id) return; if (focus) { cabDraw = false; goBack(); } roomIn(id); return; }      /* (15 Nov) also from a row of the card of what is hidden (from an opened rack too: it is closed first) */
     case 'focus-in': if (d.id) focusIn(d.id); else if (sel && sel.k === 'el') focusIn(sel.id); return;
@@ -2003,6 +2006,8 @@ function tap(g) {
     refresh(true); return; }
   if (g.add) { addNew(g.add); return; }
   /* a name written on its item: the first tap picks the item, a second tap on the name picks the label */
+  if (g.sh && g.n === 'top' && !focus && !VIEW && g.hit && (g.hit.k === 'el' || g.hit.k === 'run')) { const k = g.hit.k + ':' + g.hit.id, L = cefPicks(), out = L.includes(k) ? L.filter(q => q !== k) : L.concat(k); cmdSel(out); say(out.length ? many(out.length, 'item', 'items') + ' picked (Shift + a click adds or takes away one)' : 'Nothing picked'); drawChrome(); return; }      /* (stage 32, item 91) */
+  CMDSEL = [];
   const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab') ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);
   if (!lb && !g.hit && g.n === 'top' && !S.room && !focus && !VIEW) { const L = S.site.L, W = S.site.W, ins = m[0] >= 0 && m[0] <= L && m[1] >= 0 && m[1] <= W, dd = ins ? Math.min(m[0], L - m[0], m[1], W - m[1]) : Math.hypot(Math.max(-m[0], 0, m[0] - L), Math.max(-m[1], 0, m[1] - W)); if (dd < Math.max(12 * g.u, 0.25)) { openTab = 'site'; say('Site details'); } }      /* (19:25) the edge of the lot is the site */
   refresh(true); if (sel && (sel.k === 'el' || sel.k === 'run' || sel.k === 'lab') && !had) panel.scrollTop = 0;
@@ -2014,7 +2019,7 @@ function bindView(n) {
     if (e.button > 2) return; if (e.button >= 1) e.preventDefault(); active = n;      /* (beta 4.2: the right button moves the view, and a right-click undoes while drawing) */ if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     try { svg.setPointerCapture(e.pointerId); } catch (_) { }
     P.set(e.pointerId, [e.clientX, e.clientY]); dragNote = '';
-    if (P.size === 2) { const a = [...P.values()]; if (live) { live = null; drawOverlay(); } g = { k: 'pinch', d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 }; return; }
+    if (P.size === 2) { const a = [...P.values()]; if (live) { live = null; drawOverlay(); } if (g && g.lp) { clearTimeout(g.lp); g.lp = 0; } if (g && g.box) { g.box.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } g = { k: 'pinch', d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 }; return; }
     if (P.size > 2) return;
     const s = toSvg(n, e.clientX, e.clientY), m = [s[0], -s[1]];
     const cw = n === 'top' && cmdWants();      /* (beta 7.22, command line) a command waiting: nothing is grabbed, a tap is its answer, a drag moves the view */
@@ -2029,15 +2034,19 @@ function bindView(n) {
     }
     g.draw = n === 'top' && (mode === 'route' || mode === 'run') && e.button === 0 && !e.shiftKey; if (g.draw) g.stroke = [m];
     if (g.hit && g.hit.add) { g.add = g.hit; g.hit = null; }      /* (+ Gate, + Door: a tap adds it; a drag from it moves the view) */
+    if (n === 'top' && e.button === 0 && !VIEW) boxStart(g, e, m);      /* (stage 32, item 91) a box, or all that is picked dragged together */
     if (VIEW) { g.hit = null; g.draw = false; } if (g.hit) g.orig = grab(g.hit);
   });
   svg.addEventListener('pointermove', e => {
+    if (n === 'top' && e.pointerType === 'mouse') topIn = true;
     if (n === 'top' && e.pointerType === 'mouse') { const s = toSvg(n, e.clientX, e.clientY), c = f1(s[0]) + ' m from left · ' + f1(-s[1]) + ' m from bottom'; if (c !== cursor) { cursor = c; const el = $('#status .h'); if (el) el.textContent = c; } }
     if (!P.has(e.pointerId)) return; P.set(e.pointerId, [e.clientX, e.clientY]); if (!g) return;
     if (g.k === 'pinch') { if (P.size < 2) return; const a = [...P.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), mx = (a[0][0] + a[1][0]) / 2, my = (a[0][1] + a[1][1]) / 2, u = unit(n), c = toSvg(n, mx, my); VB[n].x -= (mx - g.mx) * u; VB[n].y -= (my - g.my) * u; zoomAt(n, g.d / Math.max(d, 1), c[0] - (mx - g.mx) * u, c[1] - (my - g.my) * u); g.d = d; g.mx = mx; g.my = my; return; }
     if (e.pointerId !== g.id) return;
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
-    if (!g.moved) { if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 3 : 8)) return; g.moved = true; if (g.hit) { push(); pick(g.hit, false); } }
+    if (!g.moved) { if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 3 : 8)) return; g.moved = true; if (g.lp) { clearTimeout(g.lp); g.lp = 0; } if (g.box) { g.box.on = true; boxNow = g.box; } else if (g.grp) push(); else if (g.hit) { push(); pick(g.hit, false); } }
+    if (g.box) { if (!g.box.dead) { g.box.x1 = e.clientX; g.box.y1 = e.clientY; window.GeBox.show(document, g.box.x0, g.box.y0, g.box.x1, g.box.y1); } return; }      /* (stage 32, item 91) */
+    if (g.grp) { grpTo(g.grp, dx * g.u, -dy * g.u); schedule(); return; }
     if (g.draw) { const q = toSvg(n, e.clientX, e.clientY), l = g.stroke[g.stroke.length - 1]; if (Math.hypot(q[0] - l[0], -q[1] - l[1]) > 2 * g.u) { g.stroke.push([q[0], -q[1]]); live = g.stroke; drawOverlay(); } }
     else if (g.hit && (g.hit.k === 'pic' || g.hit.k === 'pict')) { dragTo(g, dx * g.u, -dy * g.u); livePic = { id: g.hit.id, v: g.hit.v }; svg.classList.add('picdrag'); if (n === 'top') drawOverlay(); else drawIsoOverlay(); const el = $('#status .h'); if (el && dragNote) el.textContent = dragNote; }      /* (19:25) it follows the finger; the drawing is laid out when the finger lifts */
     else if (g.hit) { dragTo(g, dx * g.u, -dy * g.u); schedule(); }
@@ -2047,15 +2056,19 @@ function bindView(n) {
     if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (!g) return;
     if (g.k === 'pinch') { if (P.size < 2) g = null; return; }
     if (e.pointerId !== g.id) return; const gg = g; g = null; if (livePic) { livePic = null; svg.classList.remove('picdrag'); }
+    if (gg.lp) { clearTimeout(gg.lp); gg.lp = 0; } gg.done = true; if (gg.pan) { svg.style.cursor = spaceNow ? 'grab' : ''; if (n === 'top') drawOverlay(); return; }      /* (stage 32) */
+    if (gg.box) { if (boxNow === gg.box) boxNow = null; if (gg.box.on) { window.GeBox.hide(document); if (!gg.box.dead && e.type === 'pointerup') { gg.box.add = gg.box.add || e.shiftKey || e.ctrlKey || e.metaKey; boxEnd(gg.box); } else drawOverlay(); return; } gg.hit = gg.box.hit; }      /* (stage 32, item 91) not dragged: a tap, as before */
+    if (gg.grp && gg.moved) { dragNote = ''; settle(null); refresh(true); return; }
     if (gg.nb) { if (gg.nb === 2 && !gg.moved && e.type === 'pointerup' && !gg.cw) undoDraw(); else if (n === 'top') drawOverlay(); return; }      /* beta 4.2 */
     if (gg.draw && gg.moved) { live = null; if (e.type === 'pointerup' && !finishStroke(gg.stroke)) tap(gg); else refresh(true); }
-    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top' && gg.cw && cmdWants()) { CMD.tap(gg.m0, e); return; } if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; const had = !!sel; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
+    else if (!gg.moved && e.type === 'pointerup') { if (n === 'top' && gg.cw && cmdWants()) { CMD.tap(gg.m0, e); return; } if (n === 'top') tap(gg); else if (n === 'iso' && mode === 'select') { if (focusTap(gg)) return; const had = !!sel; CMDSEL = []; pick(gg.tapHit || null, !focus); refresh(true); if (sel && !had) panel.scrollTop = 0; } }
     else if (gg.moved && gg.hit) { dragNote = ''; if (gg.hit.k === 'el') settle(elById(gg.hit.id)); pick(gg.hit, !focus); refresh(true); }
     else if (n === 'top') drawOverlay();
   };
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('contextmenu', e => e.preventDefault());
-  svg.addEventListener('pointerleave', () => { if (cursor) { cursor = ''; drawChrome(); } });
+  svg.addEventListener('pointerleave', () => { if (n === 'top') topIn = false; if (cursor) { cursor = ''; drawChrome(); } });
+  if (n === 'top') svg.addEventListener('pointerenter', () => { topIn = true; });
   svg.addEventListener('wheel', e => { e.preventDefault(); const c = toSvg(n, e.clientX, e.clientY); zoomAt(n, Math.exp(clamp(e.deltaY, -150, 150) * 0.0016), c[0], c[1]); }, { passive: false });
 }
 
@@ -2101,9 +2114,9 @@ window.addEventListener('keydown', e => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); }
   else if ((e.ctrlKey || e.metaKey) && !typing && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }      /* (beta 7.22, command line) Redo: Ctrl + Y, Ctrl + Shift + Z */
-  else if (e.key === 'Escape') { if (hidOpen) { const back = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tbpop')); hidOpen = false; drawStrip(); if (back) $('#bHid').focus(); return; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } else sel = null; refresh(true); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && sel) { e.preventDefault(); delSel(); }
-  else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !typing && sel && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = e.shiftKey ? 0.01 : 0.1; if (nudge(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0)) e.preventDefault(); }
+  else if (e.key === 'Escape') { if (hidOpen) { const back = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tbpop')); hidOpen = false; drawStrip(); if (back) $('#bHid').focus(); return; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } else if (sel || CMDSEL.length || !boxOn) { sel = null; CMDSEL = []; } else { boxSet(false); return; } refresh(true); }      /* (stage 32, item 91: what is picked together let go; with nothing picked, Box off) */
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing && sel) { e.preventDefault(); delPicks(); }
+  else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !typing && sel && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = e.shiftKey ? 0.01 : 0.1; if (nudgePicks(e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, e.key === 'ArrowUp' ? st : e.key === 'ArrowDown' ? -st : 0)) e.preventDefault(); }
 });
 /* ---------- (14 Nov, MarkT: "the user is having a hard time drawing on the phone: overcrowded, and the drawing grid is getting smaller") ----------
    On a screen up to 900 px wide the drawing takes the screen. The form is a sheet over the drawing: 'peek' (its first line shows), 'half', 'full'. The
@@ -2204,18 +2217,159 @@ async function start() {
    ERASE (E: as Delete), HIDE / SHOW (the eye; SHOW alone: Show all), UNDO / REDO, ZOOM (Z: extents, window, selection, in, out), PAN (P), DIST (DI), ID, and the
    tools: ROUTE (the FOC), LADDER, CONDUIT, ENCASE, TRENCH, EXPORT. What a command works on is what is picked (a click while it asks "Select objects:" picks more:
    outlined in orange); each command one Undo step (the steps it made folded into one). REDO: what Undo took back, again (Ctrl + Y too). */
-let CMD = null, CMDSEL = [];
+let CMD = null; var CMDSEL = [];      /* ((stage 32) var: the plan's outline asks what is picked (cefPicks) before this line has run) */
 /** Redo: what Undo took back, made again (a new change drops it). */
 function redo() { if (VIEW || !fut.length) return; hist.push(JSON.stringify(ROOT)); if (hist.length > 80) hist.shift(); ROOT = norm(JSON.parse(fut.pop())); relink(); joinSeen = null; sel = null; draft = []; live = null; placing = null; if (mode === 'photo') mode = 'select'; lastPush = { k: '', t: 0 }; refresh(true); }
 const cmdWants = () => !!(CMD && CMD.wants());
 /** A command's item: 'el:<id>' or 'run:<id>', and what it is. */
-const cmdOf = k => { const i = String(k).indexOf(':'), t = String(k).slice(0, i), id = String(k).slice(i + 1); return { t, id, o: t === 'el' ? elById(id) : t === 'run' ? runById(id) : null }; };
+function cmdOf(k) { const i = String(k).indexOf(':'), t = String(k).slice(0, i), id = String(k).slice(i + 1); return { t, id, o: t === 'el' ? elById(id) : t === 'run' ? runById(id) : null }; }
 /** What a click picks for a command: an element or a run (their handles count as them), else null. */
 function cmdHit(m) { const h = hitTest(m); if (!h) return null; if (['el', 'elh', 'porth', 'doorh', 'ach', 'stairh', 'pipeh', 'glandT', 'ladh'].includes(h.k) && elById(h.id)) return 'el:' + h.id; if (['run', 'rpt', 'runh'].includes(h.k) && runById(h.id)) return 'run:' + h.id; return null; }
 function cmdSel(ids) { CMDSEL = (ids || []).filter(k => !!cmdOf(k).o); const l = CMDSEL[CMDSEL.length - 1]; sel = l ? { k: cmdOf(l).t, id: cmdOf(l).id } : null; refresh(true); }
+/* ---------- (stage 32, item 91, box selection) ----------
+   The owner: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box that selects only objects
+   completely inside the box, while dragging from right to left creates a selection box that selects anything inside or touched by the box. this will help the
+   user move or copy portions as needed.. apply it to the asplan drawing, CEF and splicings."
+   On the top view, in Select, a drag of the mouse from an empty place draws a box (vendor/cmd/boxsel.js, the same as the Drawing's): from left to right a
+   window (a solid blue outline: only what is wholly inside it), from right to left a crossing (a dashed green outline: what is inside it or touched by it).
+   What it takes is picked together (the command line's CMDSEL, each outlined): a drag of any of them moves them all, Delete deletes them, the arrow keys move
+   them, and MOVE, COPY, ROTATE and ERASE work on them; each one Undo step. Shift (or Ctrl) held: the box's items are added to what is picked and those already
+   picked taken away; Shift + a click adds or takes away one. A finger still moves the view: the Box button of the strip (beside Select) makes a drag of one
+   finger draw the box (until Box is pressed again, or Esc with nothing picked), and so does a finger held still a moment (BOX_LP ms) and then dragged; two
+   fingers still move and zoom. With the mouse the view moves with the middle (or the right) button held, or Space held and the left button (the owner: "Panning
+   moves to the wheel, the middle mouse button and Space + drag, as in CAD"); the wheel zooms. A box drawn while a command asks "Select objects:" answers it.
+   What a box takes: the elements and the lines (ladders, conduits, trenches, ...) that are shown; an item in a rack goes with its rack, and what is hidden is
+   not taken. What is picked is one unit for every command (ROTATE with no base point: about its own middle), each one Undo step.
+   Copy (the owner: "copies must never land on top of other details. After Copy, the copies follow the pointer until a click or tap places them (base point,
+   then place, as in CAD). Esc cancels. On touch, they appear in free room nearby, picked, ready to drag. This goes for the command line's COPY too"): the
+   form's Copy runs the command line's COPY on what is picked (a mouse: base point, then the copies follow the pointer until a click; Esc cancels); a finger:
+   the copies go at once into the free room beside it, picked. Wherever copies are put, those that would land on other details go to the nearest free room
+   (GeBox.free), said so, and the copies are picked.
+   Deleting (Delete, the strip's or the form's, ERASE) what other things depend on asks first (cefDeps): a pole's Dummy NAPs and the items in a rack go with it;
+   what stands on a pad or in a cabin, and the FOC route's points on it, stay. */
+var boxOn = false, boxNow = null, spaceNow = null, topIn = false, ptrLast = 'mouse', CMD_OPS = null;      /* (CMD_OPS: the command line's ops, for the form's Copy) */
+const BOX_LP = 450;
+window.addEventListener('pointerdown', e => { ptrLast = e.pointerType || 'mouse'; }, true);      /* (the form's Copy: a mouse's click or a finger's tap) */
+/* Space held over the top view: the left button moves the view (spaceNow: { used }); let go without a drag, Space as it was (the command line's Enter, or the
+   last command again). A field being typed in, a button and the editor's questions keep their Space. */
+window.addEventListener('keydown', e => {
+  if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; const t = e.target;
+  if (!spaceNow && (e.repeat || !topIn || /^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable) || document.getElementById('askb') || (t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab], #tbpop, .gecmd-sheet, .gecmd-bar')) || (CMD && CMD.state().text))) return;
+  e.preventDefault(); e.stopPropagation(); if (!spaceNow) { spaceNow = { used: false }; SVG.top.style.cursor = 'grab'; }
+}, true);
+window.addEventListener('keyup', e => { if (e.key !== ' ' || !spaceNow) return; const W = spaceNow; spaceNow = null; e.preventDefault(); SVG.top.style.cursor = ''; if (W.used || !CMD) return; const st = CMD.state(); if (st.open || st.cmd) CMD.enter(); else if (st.last) CMD.run(st.last); }, true);
+function many(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+/** What is picked together: the command line's items ('el:<id>', 'run:<id>') while the picked item is one of them, else the picked element or line alone. */
+function cefPicks() { if (!CMDSEL) return []; return CMDSEL.length && sel && CMDSEL.includes(sel.k + ':' + sel.id) ? CMDSEL.filter(k => !!cmdOf(k).o) : sel && (sel.k === 'el' || sel.k === 'run') && cmdOf(sel.k + ':' + sel.id).o ? [sel.k + ':' + sel.id] : []; }
+/** The items the box from p0 to p1 (metres on the plan, y up) takes: mode 'w' (a window) only what is wholly inside it, 'c' (a crossing) what it touches too. */
+function cefInBox(p0, p1, md) {
+  if (!window.GeBox || !S) return []; const sh = [];
+  for (const e of S.els) { if (hidEl(S, e) || rackHost(S, e)) continue; sh.push({ id: 'el:' + e.id, pts: elPoly(e), closed: true }); }
+  for (const l of S.runs) { if (l.hid || !Array.isArray(l.pts) || !l.pts.length) continue; sh.push({ id: 'run:' + l.id, pts: l.pts.map(q => [q[0], q[1]]), closed: false }); }
+  return window.GeBox.pick(sh, p0, p1, md === 'c' ? 'c' : 'w');
+}
+/** Box on or off (the strip's Box: a drag of one finger draws the box). */
+function boxSet(v) { boxOn = !!v && !VIEW; if (boxOn && mode !== 'select') toolSel(); say(boxOn ? 'Box: drag on the plan. Left to right takes what is wholly inside, right to left what the box touches too' : 'Box off'); drawChrome(); }
+/** At the press on the top view (g: the gesture): a box begins (g.box), or what is picked is dragged together (g.grp). */
+function boxStart(g, e, m) {
+  if (g.k !== 'tap') return;
+  if (spaceNow && e.pointerType === 'mouse') { spaceNow.used = true; g.hit = null; g.add = null; g.lab = null; g.draw = false; g.pan = true; SVG.top.style.cursor = 'grabbing'; return; }      /* Space + the left button: the view moves */
+  if (!window.GeBox || focus) return;
+  const cs = g.cw && CMD ? CMD.state() : null, cmd = !!(cs && cs.kind === 'select'), mouse = e.pointerType === 'mouse';
+  if (!cmd && (g.cw || mode !== 'select')) return;
+  const L = cefPicks(), key = g.hit && (g.hit.k === 'el' || g.hit.k === 'run') ? g.hit.k + ':' + g.hit.id : null, mine = !!key && L.includes(key);
+  const hand = !!g.hit && !key;      /* (a handle of the picked item, a photo, a gate, a point of the cable, a picked name: dragged as before) */
+  const go = cmd ? (boxOn || (mouse && !cmdHit(m))) : boxOn ? !mine && !hand : mouse && !g.hit && !g.lab && !g.add;
+  if (go) { g.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, add: !!(e.shiftKey || e.ctrlKey || e.metaKey), cmd, hit: g.hit, on: false, dead: false }; g.hit = null; return; }
+  g.sh = !!(e.shiftKey || e.ctrlKey || e.metaKey);
+  if (mine && L.length > 1) g.grp = grpGrab(L, g.hit);
+  if (!mouse && !mine && !hand) { const x0 = e.clientX, y0 = e.clientY; g.lp = setTimeout(() => { g.lp = 0; if (g.moved || g.done || g.box) return; g.box = { x0, y0, x1: x0, y1: y0, add: false, cmd, hit: g.hit, on: false, dead: false, lp: true }; g.hit = null; g.grp = null; g.orig = null; try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { } }, BOX_LP); }      /* a finger held still, then a drag: a box */
+}
+/** The box let go: what it takes picked (or handed to the command that asks "Select objects:"). */
+function boxEnd(B) {
+  const md = window.GeBox.modeOf(B.x0, B.x1), a = toSvg('top', B.x0, B.y0), b = toSvg('top', B.x1, B.y1), ids = cefInBox([a[0], -a[1]], [b[0], -b[1]], md);
+  if (B.cmd && CMD && CMD.boxSel && CMD.boxSel(ids, !!B.add)) { drawOverlay(); return; }
+  const L = window.GeBox.merge(cefPicks(), ids, !!B.add); cmdSel(L);
+  say(L.length ? many(L.length, 'item', 'items') + ' picked: drag one to move them all; Delete deletes them; Shift + a box adds or takes away' : md === 'c' ? 'Nothing in the box nor touched by it' : 'Nothing wholly inside the box: drag from right to left to take what it touches too'); drawChrome();
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && boxNow) { e.preventDefault(); e.stopPropagation(); boxNow.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } }, true);      /* Esc: the box being drawn put away (before the command line hears it) */
+/** What is picked, ready to be dragged together: the elements (their Dummy NAPs and what stands on them, and the cable's points on them, each once) and the lines. */
+function grpGrab(L, hit) {
+  const mv = [], seen = new Set(), els = [], runs = [], add = o => { if (!o || seen.has(o)) return; seen.add(o); mv.push({ o, x: o.x, y: o.y }); };
+  for (const k of L) { const c = cmdOf(k); if (!c.o) continue; if (c.t === 'run') runs.push({ l: c.o, pts: c.o.pts.map(q => [q[0], q[1]]) }); else if (!rackHost(S, c.o)) els.push(c.o); }
+  for (const e of els) { add(e); riders(e).forEach(add); if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) add(p); }
+  const h = hit.k === 'el' ? elById(hit.id) : runById(hit.id), ref = !h ? [0, 0] : hit.k === 'el' ? [h.x, h.y] : h.pts[0] ? [h.pts[0][0], h.pts[0][1]] : [0, 0];
+  return { mv, runs, els, ref, n: els.length + runs.length };
+}
+/** What is picked, dragged by (dx, dy) metres: on the grid of 0.1 m by the item held. */
+function grpTo(G, dx, dy) {
+  const ax = snap(G.ref[0] + dx) - G.ref[0], ay = snap(G.ref[1] + dy) - G.ref[1];
+  for (const q of G.mv) { q.o.x = r2(q.x + ax); q.o.y = r2(q.y + ay); }
+  for (const q of G.runs) q.l.pts = q.pts.map(p => [r2(p[0] + ax), r2(p[1] + ay)]);
+  if (S.room) for (const e of G.els) if (e.t === 'ac' || e.t === 'port') toWall(e);
+  dragNote = many(G.n, 'item', 'items') + ' moved ' + f2(Math.hypot(ax, ay)) + ' m';
+}
+/** The objects picked with a command or a box (cmdShift moves each once). */
+const cmdSet = ids => new Set((ids || []).map(k => cmdOf(k).o).filter(Boolean));
+/** What depends on the items L ('el:<id>', 'run:<id>') and is not in L: go, the elements that go with them (a pole's Dummy NAPs, the items in a rack); on, what
+ *  stands on a pad or in a cabin (it stays); pts, the FOC route's points on them (they stay). */
+function cefDeps(L) {
+  const own = new Set(L.map(k => cmdOf(k)).filter(c => c.t === 'el' && c.o).map(c => c.o)), go = [], seen = new Set(); let on = 0, pts = 0;
+  for (const e of own) {
+    for (const q of S.els) if (q !== e && !own.has(q) && !seen.has(q) && ((NAP_ON.includes(e.t) && q.t === 'dnap' && napPole(S, q) === e) || rackHost(S, q) === e)) { seen.add(q); go.push(q); }
+    if (['pad', 'cabin', 'odc', 'cow', 'box', 'rack'].includes(e.t)) for (const q of riders(e)) if (!own.has(q) && !seen.has(q) && !rackHost(S, q)) on++;
+    if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) pts++;
+  }
+  return { go, on, pts };
+}
+/** The question before deleting what others depend on (D: cefDeps), or null: nothing does. */
+function cefDepAsk(L, D) {
+  if (!D.go.length && !D.on && !D.pts) return null; const c = L.length === 1 ? cmdOf(L[0]) : null, nm = c && c.t === 'el' ? elLabel(S, c.o) : many(L.length, 'item', 'items');
+  const P = []; if (D.go.length) { const nap = D.go.filter(q => q.t === 'dnap').length, rk = D.go.length - nap; if (nap) P.push(many(nap, 'Dummy NAP', 'Dummy NAPs') + ' on it go with it'); if (rk) P.push(many(rk, 'item', 'items') + ' in its rack go with it'); }
+  if (D.on) P.push(many(D.on, 'item stands', 'items stand') + ' on it or in it and stay'); if (D.pts) P.push('the FOC route has ' + many(D.pts, 'point', 'points') + ' on it, kept where ' + (D.pts === 1 ? 'it is' : 'they are'));
+  return { title: 'Delete ' + nm + '?', text: P.join('; ').replace(/^./, x => x.toUpperCase()) + '. Undo brings it all back.' };
+}
+/** The items L and the elements X deleted: one Undo step; how many. */
+function cefDel(L, X) {
+  const mk = hist.length; let n = 0; for (const k of L.concat(X.map(e => 'el:' + e.id))) { const c = cmdOf(k); if (!c.o) continue; sel = { k: c.t, id: c.id }; delSel(); n++; }
+  if (hist.length > mk + 1) hist.splice(mk + 1); lastPush = { k: '', t: 0 }; CMDSEL = []; sel = null; return n;
+}
+/** Delete: all that is picked (one Undo step), what other things depend on asked first; a point, a photo, a gate ...: as before. */
+function delPicks() {
+  if (VIEW) return; const L = cefPicks(); if (!L.length) { delSel(); return; }
+  const D = cefDeps(L), go = () => { const n = cefDel(L, D.go); say(many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)'); refresh(true); }, Q = cefDepAsk(L, D);
+  if (!Q) { if (L.length === 1) { delSel(); CMDSEL = []; return; } go(); return; }
+  askBox(Q.title, Q.text, [{ label: 'Delete', go }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
+}
+/** Where copies go (ids at d metres from them): d, or the nearest free room where none lands on another element or line (the originals too): { d, moved, full }. */
+function cefFree(ids, d) {
+  if (!window.GeBox) return { d, moved: false, full: false }; const shp = k => { const c = cmdOf(k); return !c.o ? null : c.t === 'run' ? { pts: c.o.pts.map(q => [q[0], q[1]]), closed: false } : { pts: elPoly(c.o), closed: true }; };
+  const copies = ids.map(shp).filter(Boolean), others = S.els.filter(e => !hidEl(S, e) && !rackHost(S, e)).map(e => 'el:' + e.id).concat(S.runs.filter(r => !r.hid && r.pts.length).map(r => 'run:' + r.id)).map(shp).filter(Boolean);
+  return window.GeBox.free(copies, others, d, { step: S.room ? 0.3 : 0.5, rings: 40, grid: 0.1 });
+}
+/** The form's Copy on what is picked: a mouse (or a pen): the command line's COPY (base point, then the copies follow the pointer until a click; Esc cancels);
+ *  a finger: copied at once into the free room beside it, the copies picked, ready to drag. */
+function cefCopyGo() {
+  const L = cefPicks(); if (!L.length || VIEW) return false;
+  if (ptrLast !== 'touch' && CMD && CMD.run('COPY')) return true;
+  const P = L.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (!P.length) return false; const w = Math.max(...P.map(p => p[0])) - Math.min(...P.map(p => p[0]));
+  const r = CMD_OPS && CMD_OPS.copy ? CMD_OPS.copy(L, [snap(w + 0.5), 0], true) : null; if (r && r.say) { say(r.say); drawChrome(); } cefSee(cefPicks()); return true;
+}
+/** The view moved (not zoomed) so that the items ks are in it, when they are not. */
+function cefSee(ks) {
+  const v = VB.top, P = ks.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (!v || !P.length) return;
+  const x0 = Math.min(...P.map(p => p[0])), x1 = Math.max(...P.map(p => p[0])), y0 = -Math.max(...P.map(p => p[1])), y1 = -Math.min(...P.map(p => p[1])), m = 0.1 * Math.min(v.w, v.h);
+  if (x0 >= v.x + m && x1 <= v.x + v.w - m && y0 >= v.y + m && y1 <= v.y + v.h - m) return;
+  v.x = (x0 + x1) / 2 - v.w / 2; v.y = (y0 + y1) / 2 - v.h / 2; applyVB('top'); drawOverlay(); relabel();
+}
+/** The arrow keys: all that is picked moved (one Undo step for the presses close together), else the picked item as before. */
+function nudgePicks(dx, dy) {
+  const L = cefPicks(); if (L.length < 2) return nudge(dx, dy); if (VIEW) return false;
+  push('nudge'); const G = cmdSet(L); let n = 0; for (const k of L) if (cmdShift(k, dx, dy, G)) n++; dragNote = many(n, 'item', 'items') + ' moved'; refresh(false, true); return true;
+}
 /** An element moved by (dx, dy) as the arrow keys move it (its Dummy NAPs and the cable's points on it with it); a run's points. No Undo step of its own. */
-function cmdShift(k, dx, dy) {
-  const c = cmdOf(k), mv = o => { o.x = r2(num(o.x, 0) + dx); o.y = r2(num(o.y, 0) + dy); }; if (!c.o) return false;
+function cmdShift(k, dx, dy, G) {      /* (stage 32, item 91) G: a Set of what is picked with it (moved on its own) and what has moved: each moved once */
+  const c = cmdOf(k), mv = o => { if (G) { if (o !== c.o && G.has(o)) return; G.add(o); } o.x = r2(num(o.x, 0) + dx); o.y = r2(num(o.y, 0) + dy); }; if (!c.o) return false;
   if (c.t === 'run') { c.o.pts = c.o.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]); return true; }
   const e = c.o; if (rackHost(S, e)) return false; const on = []; if (SNAPS.includes(e.t)) for (const RR of cables(S)) for (const f of ['ae', 'ug']) for (const p of RR[f].pts) if (Math.hypot(p.x - e.x, p.y - e.y) < 0.06) on.push(p);
   mv(e); riders(e).forEach(mv); on.forEach(mv); if (S.room && (e.t === 'ac' || e.t === 'port')) toWall(e); return true;
@@ -2236,25 +2390,28 @@ function cmdAttach() {
     sel: () => (CMDSEL.length && sel && CMDSEL.includes(sel.k + ':' + sel.id) ? CMDSEL.slice() : sel && (sel.k === 'el' || sel.k === 'run') && cmdOf(sel.k + ':' + sel.id).o ? [sel.k + ':' + sel.id] : []),
     selSet: cmdSel, has: k => !!cmdOf(k).o, pick: m => cmdHit(m), all: () => S.els.filter(e => !hidEl(S, e)).map(e => 'el:' + e.id).concat(S.runs.filter(r => !r.hid).map(r => 'run:' + r.id)),
     outline: k => { const c = cmdOf(k); if (!c.o) return null; return c.t === 'run' ? { pts: c.o.pts.map(q => [q[0], q[1]]), closed: false } : { pts: elPoly(c.o), closed: true }; },
+    inBox: (p0, p1, md) => cefInBox(p0, p1, md),      /* (stage 32, item 91) "Select objects:" takes a window or a crossing (W, C, or a drag) */
     edit: () => { if (VIEW) { say('View only: ' + VIEW); drawChrome(); return false; } if (mode !== 'select') { mode = 'select'; draft = []; live = null; placing = null; } needTop(); return true; },
     mark: () => { lastPush = { k: '', t: 0 }; return hist.length; }, merge: mk => { if (hist.length > mk + 1) hist.splice(mk + 1); lastPush = { k: '', t: 0 }; },
     say: t => { say(t); drawChrome(); },
     words: { COPY: 'Copy: an element or a run to another place', MOVE: 'Move', ROTATE: 'Rotate (turn)', ERASE: 'Erase (delete)', HIDE: 'Hide (the eye)', SHOW: 'Show what is hidden', ID: 'ID point: metres from the site\'s corner' },
-    ops: {
-      copy: (ids, d) => { push(); let n = 0, rk = 0; const made = [];
+    ops: (CMD_OPS = {
+      copy: (ids, d, pick) => { const FR = cefFree(ids.filter(k => { const c = cmdOf(k); return c.o && !(c.t === 'el' && rackHost(S, c.o)); }), d); d = FR.d; push(); let n = 0, rk = 0; const made = [];      /* (stage 32) never on top of other details: the nearest free room */
         for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
           if (c.t === 'run') { const l = JSON.parse(JSON.stringify(c.o)); l.id = uid(); l.pts = l.pts.map(q => [r2(q[0] + d[0]), r2(q[1] + d[1])]); S.runs.push(l); made.push('run:' + l.id); n++; continue; }
           const e = c.o; if (rackHost(S, e)) { rk++; continue; } const x = Object.assign(JSON.parse(JSON.stringify(e)), { id: uid(), x: r2(e.x + d[0]), y: r2(e.y + d[1]) }); delete x.u; S.els.push(x); settle(x); made.push('el:' + x.id); n++; }
         if (!n) { hist.pop(); return { say: rk ? 'An item in a rack is copied in its rack: Duplicate in its form' : 'Nothing to copy' }; }
-        needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'copy', 'copies') + ' made' + (rk ? '; ' + many(rk, 'item', 'items') + ' in a rack not copied' : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' }; },
-      move: (ids, d) => { push(); let n = 0; for (const k of ids) if (cmdShift(k, d[0], d[1])) n++; if (!n) { hist.pop(); return { say: 'Nothing selected can be moved (an item in a rack moves with its rack)' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' moved ' + f2(Math.hypot(d[0], d[1])) + ' m' }; },
-      rotate: (ids, a, base) => { push(); let n = 0;
+        needFit.iso = needFit.sheets = true; if (pick) cmdSel(made); /* (a finger's Copy: the copies picked; the command's COPY keeps what it copies picked, as CAD) */ return { say: many(n, 'copy', 'copies') + ' made' + (FR.moved ? ', put in the free room nearby (not on other details)' : '') + (rk ? '; ' + many(rk, 'item', 'items') + ' in a rack not copied' : '') + ' (Undo takes ' + (n === 1 ? 'it' : 'them') + ' back)' }; },
+      move: (ids, d) => { push(); let n = 0; const G = cmdSet(ids); for (const k of ids) if (cmdShift(k, d[0], d[1], G)) n++; if (!n) { hist.pop(); return { say: 'Nothing selected can be moved (an item in a rack moves with its rack)' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' moved ' + f2(Math.hypot(d[0], d[1])) + ' m' }; },
+      rotate: (ids, a, base) => { push(); let n = 0; const G = cmdSet(ids);
+        if (!base && ids.length > 1) { const P = ids.map(k => cmdOf(k)).filter(c => c.o).flatMap(c => c.t === 'run' ? c.o.pts : elPoly(c.o)); if (P.length) base = cmdMid(P); }      /* (stage 32) a group is one unit: about its own middle */
         for (const k of ids) { const c = cmdOf(k); if (!c.o) continue;
           if (c.t === 'run') { const o = base || cmdMid(c.o.pts); c.o.pts = c.o.pts.map(q => cmdRot(q, o, a).map(r2)); n++; continue; }
           const e = c.o; if (rackHost(S, e)) continue; e.rot = r2((((num(e.rot, 0) + a) % 360) + 360) % 360);
-          if (base) { const q = cmdRot([e.x, e.y], base, a); cmdShift(k, q[0] - e.x, q[1] - e.y); } n++; }
+          if (base) { const q = cmdRot([e.x, e.y], base, a); cmdShift(k, q[0] - e.x, q[1] - e.y, G); } n++; }
         if (!n) { hist.pop(); return { say: 'Nothing selected can be turned' }; } needFit.iso = needFit.sheets = true; refresh(true); return { say: many(n, 'item', 'items') + ' turned ' + f2(a) + '°' }; },
-      erase: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o) continue; sel = { k: c.t, id: c.id }; delSel(); n++; } CMDSEL = []; return { say: n ? many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)' : 'Nothing to delete' }; },
+      erase: ids => new Promise(res => { const L = ids.filter(k => !!cmdOf(k).o), D = cefDeps(L), go = () => { const n = cefDel(L, D.go); refresh(true); res({ say: n ? many(n, 'item', 'items') + ' deleted (Undo brings ' + (n === 1 ? 'it' : 'them') + ' back)' : 'Nothing to delete' }); }, Q = cefDepAsk(L, D);      /* (stage 32) what others depend on: asked first */
+        if (!Q) { go(); return; } askBox(Q.title, Q.text, [{ label: 'Delete', go }, { label: 'Cancel', go: () => res({ say: 'Not deleted' }) }]); }),
       hide: ids => { let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || (c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } CMDSEL = []; return n ? null : { say: 'Nothing to hide' }; },
       show: ids => { if (!ids) { if (!S.els.some(e => e.hid) && !S.runs.some(r => r.hid)) return { say: 'Nothing is hidden' }; action('hid-all'); return null; }
         let n = 0; for (const k of ids) { const c = cmdOf(k); if (!c.o || !(c.t === 'run' ? c.o.hid : hidEl(S, c.o))) continue; action('it-eye', { dataset: { kind: c.t === 'run' ? 'run' : 'el', id: c.id } }); n++; } return n ? null : { say: 'None of these is hidden' }; },
@@ -2265,7 +2422,7 @@ function cmdAttach() {
       pan: d => { const v = VB.top; if (!v) return null; v.x -= d[0]; v.y += d[1]; applyVB('top'); drawOverlay(); relabel(); return null; },
       idSay: p => f2(p[0]) + ' m from the left, ' + f2(p[1]) + ' m from the bottom of the ' + (S.room ? RW() : 'site'),
       exportPlan: () => { action('open-tab', { dataset: { tab: 'export' } }); return null; },
-    },
+    }),
     more: [['ROUTE', ['FOC', 'FIBER'], 'Route: draw the FOC cable', () => action('route-pen')], ['LADDER', ['LAD'], 'Cable ladder: draw one', () => action('run-draw', { dataset: { kind: 'ladder' } })],
       ['CONDUIT', ['CON'], 'Conduit pipe: draw one', () => action('run-draw', { dataset: { kind: 'conduit' } })], ['ENCASE', ['ENC'], 'Concrete-encased conduit: draw one', () => action('run-draw', { dataset: { kind: 'encase' } })],
       ['TRENCH', ['TR'], 'Open trench: draw one', () => action('run-draw', { dataset: { kind: 'trench' } })]].map(([name, alias, words, go]) => ({ name, alias, words, group: 'Edit', need: 'edit', fold: false, run: () => { if (S.room && name !== 'LADDER') { say('Outside, on the site: ' + words.split(':')[0]); drawChrome(); return; } go(); } })),
@@ -2274,6 +2431,6 @@ function cmdAttach() {
 }
 cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
   test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

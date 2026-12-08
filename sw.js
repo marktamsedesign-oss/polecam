@@ -15,6 +15,8 @@ const SHELL = [
   'vendor/cef/cef.html', 'vendor/cef/20_isokit.js' /* (beta 7.19, riser detail) the CEF's isometric model, shared with the plan's riser detail (dxftpl.js) */, 'vendor/cef/30_core.js', 'vendor/cef/40_iso.js', 'vendor/cef/50_export.js', 'vendor/cef/ui.js', 'vendor/pdf-lib/pdf-lib.min.js', 'vendor/cef/cef-template-generic.dxf' /* (beta 7.15, CEF template kit) the generic CEF template (tools/cef-template) */, 'vendor/cef/cefkit.js' /* (templates, company CEF template) its check and kit, for Plan style › Template */,
   // (beta 7.22, command line) the CAD-style command line of the Drawing and the CEF editor (under vendor/: the APK workflows copy it with vendor/, unchanged)
   'vendor/cmd/cmdline.js',
+  // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
+  'vendor/cmd/boxsel.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files

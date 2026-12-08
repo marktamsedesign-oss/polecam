@@ -4,6 +4,46 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Box selection (on beta 7.38)
+
+The owner's item 91: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box
+that selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything
+inside or touched by the box. this will help the user move or copy portions as needed.. apply it to the asplan drawing, CEF and
+splicings." Then how it behaves (the owner's decisions): a mouse's drag on empty space draws the box; the view pans with the wheel,
+the middle button and Space + drag; one finger still pans, a Box tool and a long press then a drag draw a box; copies never land on
+other details (base point, then place; on touch beside it, picked); a picked group is one unit for drag, MOVE, COPY, ERASE and ROTATE,
+one Undo step; erasing what others depend on asks first. On a working branch, not pushed; the version not changed.
+
+**The files.** `vendor/cmd/boxsel.js` (new, GeBox: the box's test, its look, the free room for copies; in SHELL; the APK copies it with
+`vendor/`), the Drawing in `app.js` and `index.html` (More › Box and its chip, the bar's Copy, Space pan, the long press), the CEF editor
+in `vendor/cef/ui.js` and `cef.html` (the strip's Box, group moves, Delete that asks), the command line's box (`vendor/cmd/cmdline.js`,
+the splicing work's commit: Select objects takes a drag, W or C), `tutorial.js` (a step in Drawing and Find, one in the CEF plan),
+`tests/box-select.test.cjs` and `tests/box-select.spec.cjs` (new, in `run_all.py`). The splicing page (`vendor/splice/`) not touched here.
+
+- **Run:** `box-select.spec` 4 (new: the Drawing and the CEF editor, a computer and a phone, with
+  screenshots), `box-select.test` 4 (new: GeBox), the full quick suite (`*.test`, 226, all pass), `tutorial-search.test` 42 (a line for
+  the box). The specs that open the Drawing or the CEF editor, run once on the branch: `command-line`, `cef-drawing`, `cef-site`,
+  `cef-company`, `cef-template`, `riser-detail`, `drawing-tools`, `-modes`, `-menu`, `-aids`, `-hide`, `-notes`, `-labels`, `-parts`,
+  `-fixes`, `-photos`, `-records`, `-instant`, `-fast`, `-auto`, `-preview`, `-share`: 101 pass, 4 fail, each from the owner's new
+  rules, the tests brought up to them: a copy typed onto another detail goes to the free room nearest it (`command-line.spec`: the
+  Drawing's and the CEF's COPY checked against that place), the Copy group under the bar's More (`drawing-aids.spec`), Box in More's
+  tray (`drawing-notes.spec`). Run again after: `command-line.spec` 5, `drawing-aids.spec` 6, `drawing-notes.spec` 5,
+  `cef-drawing.spec` 6, `box-select.spec` 4, all pass.
+- **Still to run before beta:** the full quick suite with the splicing work joined (its page has its own box, on the same command
+  line), `plan-export.spec` and the other specs that open the Drawing (`add-pin`, `existing-cable`, `text-highlight`, `roads-again`,
+  `plan-keep`, `rta-strategy`, `pole-fixes`…), `python3 tests/run_all.py` once on the joined tree.
+- **Not checked:** a real phone (the long press on Android also opens the Drawing's right-click menu: a drag after it closes the menu and
+  draws the box, seen only with a made-up touch in the browser); a pen; a mouse with no middle button (Space + drag is there for it);
+  the iPad keyboard's Space; a very large plan (hundreds of items in one box: the box test is a bounding box first, then the shape).
+- **Known limits:** the command line's COPY on a phone still asks for a base point and a second point (the Copy on the bar puts the
+  copies beside it; to do the same inside the command needs a change in `cmdline.js`); ROTATE's prompt still says "each about its own
+  middle" (a group now turns about its middle); the free room uses the plan's item boxes, which can be a little smaller than a text as
+  drawn; on the Drawing, records made by Copy (an Add Pin element) are not selected after it, only the texts; in View a left drag still
+  pans (nothing can be selected there); hidden items and the items in a rack or a cabin are not taken by a box.
+- **For the owner to confirm:** after the mouse's Copy (the command's COPY, which places copies until Enter or Esc) what was copied
+  stays selected, as CAD keeps it; only a finger's Copy selects the copies. Space pressed and let go with no drag still repeats the last
+  command (the command line's Space); Space held with a drag pans.
+
 ## Beta 7.38 / 2.45.40 (on beta 7.37)
 
 The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios), and "resume and when all pass, go straight to beta

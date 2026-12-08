@@ -147,6 +147,9 @@ const LINES = [
   ['Command line', 'command line on the cef plan · cef copy command', 'cmdline cef'],
   // (stage 29, sheets for the existing cable): Plan style › Map sheets › Sheets for the existing cable (the printed plan: the new fiber scope only, or the existing cable's sheets too)
   ['Stage 29', '!sheets for the existing cable · !new fiber scope only · !grid of the existing cable · existing cable on the key map only · print only the new fiber', 'planstyle excable'],
+  // (stage 32, item 91, box selection): a drag on empty space selects by a window (left to right) or a crossing (right to left), on the Drawing and the CEF plan
+  ['Box selection', '!select with a box · !box select · !window selection · !crossing selection · drag a box · marquee · move a group · copy a group · copy without overlap · space pan · middle button pan', 'drawing cef'],
+  ['Box selection', 'cef box select · long press box', 'cef drawing'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

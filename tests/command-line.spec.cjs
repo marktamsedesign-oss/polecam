@@ -181,13 +181,16 @@ test('COPY: a pole\'s details → a text of yours with its words (two, until Ent
   const m = await select(page, 'lbl:s3');
   let C = await type(page, 'co'); assert.equal(C.cmd, 'COPY'); assert.deepEqual(C.sel, ['lbl:s3'], 'what was selected'); assert.match(C.prompt, /^Base point/);
   await page.mouse.click(m.x, m.y); await page.waitForTimeout(100); C = await cmdOf(page); assert.match(C.prompt, /^Second point or <use first point as displacement>:/);
+  const sc = (await page.evaluate(() => ({ ...window.__polecam.drw.view }))).sc;
+  // (stage 32) a copy never lands on another detail (the label itself too): where it is put, or the free room nearest it
+  const FR = await page.evaluate((d) => window.__polecam.drwCopyFree(['lbl:s3'], d), [70 / sc, -50 / sc]);
   await page.mouse.move(m.x + 70, m.y + 50); await page.waitForTimeout(120); C = await cmdOf(page); assert.match(C.ro, /^[\d.]+ m < [\d.]+°$/, `the distance and angle at the pointer: ${C.ro}`);
   await page.mouse.click(m.x + 70, m.y + 50); await page.waitForTimeout(200);
   await page.mouse.click(m.x - 70, m.y + 60); await page.waitForTimeout(200); C = await cmdOf(page); assert.match(C.prompt, /^Second point or <exit>:/, 'copies until Enter');
   await page.keyboard.press('Enter'); await page.waitForTimeout(300); C = await cmdOf(page); assert.equal(C.cmd, null);
   let N = (await page.evaluate(() => window.__polecam.drwNotes())).notes; assert.equal(N.length, 2, 'two texts of yours');
   for (const n of N) { assert.equal(n.kind, 'text'); assert.deepEqual(n.lines, own, 'its words'); }
-  const sc = (await page.evaluate(() => ({ ...window.__polecam.drw.view }))).sc; near(N[0].at[0] - m.box[0], 70 / sc, 0.6, 'the first where it was put (E)'); near(N[0].at[1] - m.box[1], -50 / sc, 0.6, '(N)');
+  near(N[0].at[0] - m.box[0], FR.d[0], 0.6, `the first where it was put${FR.moved ? ' (on another detail there: in the free room nearest it)' : ''} (E)`); near(N[0].at[1] - m.box[1], FR.d[1], 0.6, '(N)');
   assert.deepEqual((await mvOf(page)).undo.slice(u0), ['copy (command)'], 'one Undo step');
   assert.deepEqual((await meta(page)).mvText || {}, {}, 'the label itself as it was (drawing-only copies)');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300); assert.equal((await page.evaluate(() => window.__polecam.drwNotes())).notes.length, 0, 'Undo: both gone');
@@ -196,11 +199,12 @@ test('COPY: a pole\'s details → a text of yours with its words (two, until Ent
   await idle(page); await page.keyboard.press('Escape');
   const q0 = await boqQty(page, 'Closure', '24C'); assert.equal(q0, 1);
   await select(page, 'clo:s3'); C = await type(page, 'cp'); assert.equal(C.cmd, 'COPY'); assert.match(last(C), /1 item to copy/);
+  const FC = await page.evaluate((d) => window.__polecam.drwCopyFree(['clo:s3'], d), [0, 30]); // ((stage 32) 30 m north, or the free room nearest it)
   C = await type(page, '', 'Enter'); assert.match(C.prompt, /^Displacement/); await type(page, '0,30'); await page.waitForTimeout(400);
   let CL = await recsOf(page, 'Closure'); assert.equal(CL.length, 2, 'a new closure record');
   const c2 = CL.find((r) => r.id !== 'cl1'), c1 = CL.find((r) => r.id === 'cl1');
   assert.equal(c2.poleId, 'CL-0002', 'its own number'); assert.equal(c2.source, 'map'); assert.equal(c2.status, 'Proposed'); assert.deepEqual(c2.boq, { clo: '24C' }, 'its size'); assert.ok(!c2.photos && !c2.marks.length, 'no photo');
-  near((c2.lat - c1.lat) * 110574, 30, 1, 'placed 30 m north of the one copied');
+  near((c2.lat - c1.lat) * 110574, FC.d[1], 1, `placed 30 m north of the one copied${FC.moved ? ` (on another detail there: the free room nearest it, ${FC.d})` : ''}`);
   assert.equal(await boqQty(page, 'Closure', '24C'), 2, 'in the BOQ');
   // the handhole placed by Add Pin
   await idle(page); await page.keyboard.press('Escape'); await select(page, 'pole:hh1'); await type(page, 'copy'); await type(page, '', 'Enter'); await type(page, '-12,8'); await page.waitForTimeout(400);
@@ -295,9 +299,11 @@ test('the CEF editor: the same line; COPY an element (a typed displacement), MOV
   await page.mouse.move(A.x + 40, A.y + 30); await page.keyboard.type('co'); await page.waitForTimeout(150); let C = await cefCmd(fr);
   assert.equal(C.open, true); assert.equal(C.list[0], 'COPY', `COPY first: ${C.list}`); await shot(page, 'cmd-cef-list.png');
   await page.keyboard.press('Enter'); await page.waitForTimeout(100); C = await cefCmd(fr); assert.equal(C.cmd, 'COPY'); assert.deepEqual(C.sel, [`el:${id}`]);
+  // (stage 32) a copy never lands on another item: 2 m to the right, or (the pad's other ODC is there) the free room nearest it
+  const FR = await fr.evaluate((x) => cefFree([`el:${x}`], [2, 0]), id);
   await page.keyboard.press('Enter'); await page.keyboard.type('2,0'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
   const after = await fr.evaluate((x) => ({ n: ROOT.els.length, h: hist.length, c: ROOT.els.filter((q) => q.t === 'odc' && q.id !== x).map((q) => [q.x, q.y]) }), id);
-  assert.equal(after.n, n0 + 1, 'a copy'); assert.ok(after.c.some(([x, y]) => Math.abs(x - (A.e.x + 2)) < 0.011 && Math.abs(y - A.e.y) < 0.011), `2 m to the right: ${JSON.stringify(after.c)} from ${A.e.x}, ${A.e.y}`); assert.equal(after.h, h0 + 1, 'one Undo step');
+  assert.equal(after.n, n0 + 1, 'a copy'); assert.ok(after.c.some(([x, y]) => Math.abs(x - (A.e.x + FR.d[0])) < 0.011 && Math.abs(y - (A.e.y + FR.d[1])) < 0.011), `2 m to the right${FR.moved ? ` (taken: the free room nearest it, ${FR.d})` : ''}: ${JSON.stringify(after.c)} from ${A.e.x}, ${A.e.y}`); assert.equal(after.h, h0 + 1, 'one Undo step');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200); assert.equal(await fr.evaluate(() => ROOT.els.length), n0, 'Undo: the copy gone');
   await page.keyboard.press('Control+y'); await page.waitForTimeout(200); assert.equal(await fr.evaluate(() => ROOT.els.length), n0 + 1, 'Redo: back');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
