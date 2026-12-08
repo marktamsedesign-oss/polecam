@@ -991,7 +991,7 @@ function buildIso0(S, o) {
       const grp = {}, real = {}, kk = l => l.f + l.i + (l.ck || ''); for (const l of rgT.legs) real[kk(l)] = (real[kk(l)] || 0) + l.len;
       for (const q of legs2) { const k = kk(q.l), c = grp[k]; if (!c || len2(q.a, q.b) > len2(c.a, c.b)) grp[k] = q; }
       const same = rgT.legs.length === rg.legs.length && rg.legs.every((l, i) => l.f === rgT.legs[i].f && l.i === rgT.legs[i].i && (l.cn || 0) === (rgT.legs[i].cn || 0));
-      if (nameOn(S, 'dim') && same) { const LK = lenKeys(rg.legs); for (const q of legs2) { if (!q.l.f || q.l.f === 'ae' || q.l.inside) continue; const len = rgT.legs[rg.legs.indexOf(q.l)].len; if (!(len >= 0.3)) continue;      /* beta 4.1: the length of each straight piece of a cable (its real length, depth and all) */
+      if (nameOn(S, 'dim') && same) { const LK = lenKeys(rg.legs), seen = []; for (const q of legs2) { if (!q.l.f || q.l.f === 'ae' || q.l.inside) continue; const len = rgT.legs[rg.legs.indexOf(q.l)].len; if (!(len >= 0.3) || !lenOnce(seen, q.a, q.b, f1(len) + 'm')) continue;      /* (stage 35, item 118) one length where cables lie together */      /* beta 4.1: the length of each straight piece of a cable (its real length, depth and all) */
         jobs.push({ o: 2.7, key: LK.get(q.l), s: f1(len) + 'm', st: 'L', opt: len >= 1 ? 0 : 1, ap: at(q, 0.5), kind: 'along', pcs: [[q.a, q.b]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); } }
       else for (const k in grp) { const q = grp[k]; if (q.l.f !== 'ae' && real[k] > 0.25) jobs.push({ o: 2.7, key: 'len' + k, s: f1(real[k]) + 'm', st: 'L', opt: 1, ap: at(q, 0.5), kind: 'along', pcs: [[q.a, q.b]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); }
     }

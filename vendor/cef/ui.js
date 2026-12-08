@@ -1916,7 +1916,7 @@ function hitTest(m) {
   for (const e of S.els) { if (hidEl(S, e)) continue; const P = elPoly(e), b = polyBox(P), a = (b[2] - b[0]) * (b[3] - b[1]); if ((inPoly(m, P) || Math.hypot(m[0] - e.x, m[1] - e.y) < pr) && a < ba) { best = e; ba = a; } }
   if (best) return { k: 'el', id: best.id };
   for (const l of S.runs) if (!l.hid) for (let i = 0; i + 1 < l.pts.length; i++) if (distSeg(m, l.pts[i], l.pts[i + 1]) < Math.max(pr * 0.8, num(l.w, 0.4) / 2)) return { k: 'run', id: l.id };
-  { const CB = cables(S); for (let c = 0; c < CB.length; c++) for (const f of ['ae', 'ug']) { const R = CB[c][f].pts; for (let i = 0; i + 1 < R.length; i++) if (distSeg(m, [R[i].x, R[i].y], [R[i + 1].x, R[i + 1].y]) < pr * 0.8) return { k: 'pt', f, c, i: Math.hypot(m[0] - R[i].x, m[1] - R[i].y) < Math.hypot(m[0] - R[i + 1].x, m[1] - R[i + 1].y) ? i : i + 1 }; } }
+  { const CB = cables(S); for (let c = 0; c < CB.length; c++) for (const f of ['ae', 'ug']) { const R = CB[c][f].pts; for (let i = 0; i + 1 < R.length; i++) if (distSeg(m, [R[i].x, R[i].y], [R[i + 1].x, R[i + 1].y]) < pr * 0.8) return { k: 'pt', f, c, i: Math.hypot(m[0] - R[i].x, m[1] - R[i].y) < Math.hypot(m[0] - R[i + 1].x, m[1] - R[i + 1].y) ? i : i + 1, seg: 1 }; } }      /* seg: on the cable's line, not on its point */
   return null;
 }
 /* the label under the pointer: the smallest one, when two overlap */
@@ -2130,7 +2130,7 @@ function tap(g) {
   /* a name written on its item: the first tap picks the item, a second tap on the name picks the label */
   if (g.sh && g.n === 'top' && !focus && !VIEW && g.hit && (g.hit.k === 'el' || g.hit.k === 'run')) { const k = g.hit.k + ':' + g.hit.id, L = cefPicks(), out = L.includes(k) ? L.filter(q => q !== k) : L.concat(k); cmdSel(out); say(out.length ? many(out.length, 'item', 'items') + ' picked (Shift + a click adds or takes away one)' : 'Nothing picked'); drawChrome(); return; }      /* (stage 32, item 91) */
   CMDSEL = [];
-  const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab') ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);
+  const had = !!sel, lb = g.lab && (!g.hit || sameHit(sel, g.hit) || g.hit.k === 'lab' || g.hit.seg) ? { k: 'lab', key: g.lab.key } : null; pick(lb || g.hit, true);      /* (stage 35, item 118) a name beside a cable (its length, its name) over the cable's line: a tap picks the name (the line is picked off it; a point of the cable still wins) */
   if (!lb && !g.hit && g.n === 'top' && !S.room && !focus && !VIEW) { const L = S.site.L, W = S.site.W, ins = m[0] >= 0 && m[0] <= L && m[1] >= 0 && m[1] <= W, dd = ins ? Math.min(m[0], L - m[0], m[1], W - m[1]) : Math.hypot(Math.max(-m[0], 0, m[0] - L), Math.max(-m[1], 0, m[1] - W)); if (dd < Math.max(12 * g.u, 0.25)) { openTab = 'site'; say('Site details'); } }      /* (19:25) the edge of the lot is the site */
   refresh(true); if (sel && (sel.k === 'el' || sel.k === 'run' || sel.k === 'lab') && !had) panel.scrollTop = 0;
 }
@@ -2153,7 +2153,8 @@ function bindView(n) {
       if (lb && !hand && sel && sel.k === 'lab' && sel.key === lb.key) g.hit = g.tapHit = { k: 'lab', key: lb.key, v: 'i' + (isoSc ? isoSc.k : (S.iso | 0) & 3) };
       else if (h && (hand || (sel && sel.k === h.k && sel.id === h.id))) g.hit = h;
       else if (h && h.k === 'run' && sel && sel.k === 'el' && !focus) { const own = isoHits.find(q => q.k === 'el' && q.id === sel.id); if (own && inPoly(m, own.poly)) g.hit = { k: 'el', id: own.id }; }      /* beta 4.1 */
-      if (lb && !hand && (!h || sameHit(sel, h))) g.tapHit = { k: 'lab', key: lb.key };
+      const noTap = h && (h.k === 'elh' || h.k === 'ladh' || h.k === 'runh' || h.k === 'aerh' || h.k === 'gland' || h.k === 'cpt' || h.k === 'crise');      /* (stage 35, item 118) a handle a tap does nothing with (it picks what is picked already): a tap on a name over it picks the name; a drag still takes the handle */
+      if (lb && (!hand || noTap) && (!h || sameHit(sel, h) || noTap)) g.tapHit = { k: 'lab', key: lb.key };
       g.sh = !!(e.shiftKey || e.ctrlKey || e.metaKey); if (!VIEW) isoBoxStart(g, e);      /* (beta 7.41, item 112) Shift + a click adds or takes away; a box, as on the top view */
     }
     if (n === 'sheets' && e.button === 0 && !VIEW) spStart(g, m);      /* (beta 7.41, item 114) a name or a text of a sheet: picked, then dragged */

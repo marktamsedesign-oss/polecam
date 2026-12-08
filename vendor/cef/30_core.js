@@ -1408,8 +1408,14 @@ function addCallouts(G, A, bb, th, LB) {
     const lay = it.a.st === 'P' ? 'tp' : 'tx'; G.pl([p, b.e, [b.sx, b.y]], lay);
     const dx = b.ex - p[0], dy = b.y - p[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, s = th * 0.6;
     G.fl([p, [p[0] + ux * s - uy * s * 0.3, p[1] + uy * s + ux * s * 0.3], [p[0] + ux * s + uy * s * 0.3, p[1] + uy * s - ux * s * 0.3]], lay);
+    const key = LB && it.a.key, hl = key && LB.hf ? LB.hf(key) : null; if (hl) G.p.push({ k: 'fl', pts: b.box.map(q => q.slice()), lay, hl });      /* (stage 35, item 118) its highlight, just before its text, as a name's */
     it.lines.forEach((ln, k) => G.tx([b.x, b.y + it.hh / 2 - pitch * (k + 0.5) - th * 0.5], ln, th, lay, b.right ? 'l' : 'r'));
     done.push(b); if (LB) { LB.leads.push([p, b.e], [b.e, [b.sx, b.y]]); LB.labs.push(b.box); }
+    /* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected". A name at the edge of the drawing was written but
+       not kept as a name: on the isometric and the top view nothing picked it, and with several cables the second and third ones' closure, loop, U-guard,
+       riser pipe and fiber names (the same words as the first's) stood there unpickable. It is kept as a name now: picked, moved, hidden, highlighted, sized
+       on every view and sheet as any other (moved, it is written where it was put, with its leader). edge: put at the edge (a sheet counts its texts as before) */
+    if (key) LB.out.push({ key, poly: b.box, c: [(b.box[0][0] + b.box[1][0]) / 2, b.y], ap: p.slice(), a: 0, edge: 1 });
   }
   return lost;
 }
@@ -1819,6 +1825,11 @@ function lenDup(S, rg, r, u, v, t) {
   if (r && r.kind === 'trench') { let k = 0; for (const q of S.runs) if (q !== r && dimRun(q) && q.kind !== 'trench' && q.pts) for (let i = 0; i + 1 < q.pts.length; i++) k += cov(q.pts[i], q.pts[i + 1]); if (k >= L * 0.6) return true; }
   return false;
 }
+/* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected". Cables that lie together (in one trench or conduit) had
+   the same length written once for each cable, on the same piece: on the isometric one over another where there was no room (only the top one could be
+   picked), on the top view beside each other. Now one: the first cable's length serves the others' (hiding or moving it is for that piece). seen: the pieces
+   written so far ({ a, b, s }); a, b: the piece where it is drawn; s: its text. false: one with that text is written there already. */
+function lenOnce(seen, a, b, s) { const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); if (seen.some(q => q.s === s && ((d(q.a, a) < 0.15 && d(q.b, b) < 0.15) || (d(q.a, b) < 0.15 && d(q.b, a) < 0.15)))) return false; seen.push({ a, b, s }); return true; }
 /* the key of the length of a cable piece: the leg's own key when the leg is one straight piece (as before), else with the number of the piece */
 function lenKeys(legs) { const n = {}, j = {}, out = new Map(); const kk = l => l.f + l.i + (l.ck || ''); for (const l of legs) if (l.f) n[kk(l)] = (n[kk(l)] || 0) + 1; for (const l of legs) if (l.f) { const k = kk(l); j[k] = (j[k] || 0) + 1; out.set(l, 'len' + k + (n[k] > 1 ? '_' + (j[k] - 1) : '')); } return out; }
 function besideSeg(p, q, out, gap, steps, ts) {
@@ -1977,9 +1988,9 @@ function buildTop(S, o) {
     const k = l.f + l.i + (l.ck || ''), q = grp[k] || (grp[k] = { len: 0, best: l }); q.len += r1w(l.len);      /* beta 6.6 */ if (l.plan > q.best.plan) q.best = l;
     const lk = l.f + (l.ck || ''); if (!long[lk] || l.plan > long[lk].plan) long[lk] = l;
   }
-  if (lab && nameOn(S, 'dim')) { const LK = lenKeys(rg.legs); for (const l of rg.legs) { if (!l.f || l.f === 'ae' || l.inside || l.plan < 0.3) continue;      /* beta 4.1: the length of each straight piece of a cable (beta 4.2: not on the aerial cable) */
+  if (lab && nameOn(S, 'dim')) { const LK = lenKeys(rg.legs), seen = []; for (const l of rg.legs) { if (!l.f || l.f === 'ae' || l.inside || l.plan < 0.3 || !lenOnce(seen, l.a, l.b, f1(l.len) + 'm')) continue;      /* beta 4.1: the length of each straight piece of a cable (beta 4.2: not on the aerial cable) */
     jobs.push({ o: 5, key: LK.get(l), opt: l.len >= 1 && l.plan >= 1 ? 0 : 1, lines: [f1(l.len) + 'm'], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); } }
-  else if (lab) for (const k in grp) { const q = grp[k], s = f1(q.len) + 'm', l = q.best; if (l.f !== 'ae' && l.plan > textW(s, h) * 0.9) jobs.push({ o: 5, key: 'len' + k, opt: 1, lines: [s], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); }
+  else if (lab) { const seen = []; for (const k in grp) { const q = grp[k], s = f1(q.len) + 'm', l = q.best; if (l.f !== 'ae' && l.plan > textW(s, h) * 0.9 && lenOnce(seen, l.a, l.b, s)) jobs.push({ o: 5, key: 'len' + k, opt: 1, lines: [s], lay: 'ln', ap: mid(l.a, l.b), a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 2), st: 'P' }); } }
   for (const f of ['ae', 'ug']) for (const lk in long) { const l = long[lk]; if (l.f !== f) continue;      /* (14 Nov) the name of each fiber of each cable */
     jobs.push({ o: 6, key: lk, lines: [labText(S, lk, o.short ? 'FOC ' + f.toUpperCase() + (rg.parts.filter(p => p.sum.total > 0.05).length > 1 ? ' ' + ((l.cn || 0) + 1) : '') : focName(S, rg, f, l.cn))], lay: 'tp', ap: [l.a[0] + (l.b[0] - l.a[0]) * 0.35, l.a[1] + (l.b[1] - l.a[1]) * 0.35], a: angOf(l.a, l.b), cands: besideSeg(l.a, l.b, null, gap, 3, [0.35, 0.65, 0.5]), st: 'P' }); }
   for (const l0 of rg.legs.filter(l => l.f === 'ae' && l.i === 0)) {                                             /* an AE cable carries on outside: an arrow at its first point, and the note that says where to */
@@ -2048,7 +2059,7 @@ function buildTop(S, o) {
     for (const jb of late) { if (jb.arrow || (jb.lines.length === 1 && jb.lines[0].length > LONGNAME)) { late2.push(jb); continue; } let bx = null; if (jb.cands && o.tiny) for (const hh of HS) { bx = LB.placeLoose(jb.lines, hh, jb.lay, jb.cands, !!jb.bold, jb.key, jb.ap, fibT); if (bx) break; } if (bx) wipe.push(bx); else late2.push(jb); }
     if (wipe.length) { const keepL = { ug: 1, ae: 1, fh: 1, tx: 1, tp: 1 }, ex = [], rest = []; for (const q of G.p) { if (q.k === 'pl' && !keepL[q.lay] && wipe.some(w => { const b = polyBox(w), c = polyBox(q.pts); return !(c[2] < b[0] || c[0] > b[2] || c[3] < b[1] || c[1] > b[3]); })) { for (let i = 0; i + 1 < q.pts.length; i++) ex.push({ k: 'pl', pts: [q.pts[i], q.pts[i + 1]], lay: q.lay, close: false, g: q.g }); if (q.close && q.pts.length > 2) ex.push({ k: 'pl', pts: [q.pts[q.pts.length - 1], q.pts[0]], lay: q.lay, close: false, g: q.g }); } else rest.push(q); } G.p = rest.concat(clipOut(ex, wipe)); }
     const left = LB.callouts((L2 => LB.strict ? cutCalls(L2, o.cut) : L2)(late2.map(jb => ({ key: jb.key, p: jb.ap, alt: jb.arrow && jb.cands && jb.cands.seg ? [0.5, 0.25, 0.75].map(t => [jb.cands.seg[0][0] + (jb.cands.seg[1][0] - jb.cands.seg[0][0]) * t, jb.cands.seg[0][1] + (jb.cands.seg[1][1] - jb.cands.seg[0][1]) * t]) : jb.fp && jb.fp.length > 2 ? jb.fp.map((q, i) => { const n = jb.fp[(i + 1) % jb.fp.length]; return [jb.ap[0] + ((q[0] + n[0]) / 2 - jb.ap[0]) * 0.72, jb.ap[1] + ((q[1] + n[1]) / 2 - jb.ap[1]) * 0.72]; }).concat(jb.fp.slice(0, 1).map(q => [jb.ap[0] + (q[0] - jb.ap[0]) * 0.7, jb.ap[1] + (q[1] - jb.ap[1]) * 0.7])) : null, s: jb.lines.join(' '), lines: jb.lines.length === 1 && jb.lines[0].length > LONGNAME ? null : jb.lines, st: jb.st, lay: jb.lay, w: jb.lines.join(' ').length > LONGNAME ? 30 : 16 }))), h, { ctr, max: o.tiny ? 4 : 0, hs: HS, lastX: !!o.tiny, quick: !!o.quick });
-    for (const a of left) F.push({ p: a.p, s: a.s, st: a.st });      /* (beta 4.2, 19:25: on a screen too every name shows: what found no place goes to the edge of the drawing) */      /* (beta 4.2: notes at the edge on a sheet only; on a screen the name waits until the user zooms in) */
+    for (const a of left) F.push({ key: a.key, p: a.p, s: a.s, st: a.st });      /* (beta 4.2, 19:25: on a screen too every name shows: what found no place goes to the edge of the drawing) */      /* (beta 4.2: notes at the edge on a sheet only; on a screen the name waits until the user zooms in) */
     skipped += lostLen;
     far = F.length; if (far) { const lost = LB.strict ? far : addCallouts(G, F, primBox(G.p), th, LB); far -= lost; skipped += lost; }      /* (beta 7.40, past Fill: the notes at the edge would stand outside the part on the sheet: left out) */
   }

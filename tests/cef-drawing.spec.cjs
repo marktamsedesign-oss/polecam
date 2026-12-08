@@ -380,3 +380,65 @@ for (const [dev, vp] of [['phone', { width: 412, height: 915, touch: true }], ['
     assert.deepEqual(errors, []); await ctx.close();
   });
 }
+
+/* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected.. check and rectify". The made-up sample with two more
+   cables along the same way: each cable's closure, loop, riser pipe and U-guard has the same words as the first's, and the isometric puts several of those at
+   its edge. Every text the isometric and the top view draw (but the overall dimensions and the north arrow) is a name; every name on the screen is picked by
+   a tap (or a click; a first tap may pick its item); one at the edge: hidden by its eye, Undo; highlighted; dragged, it stays where it was put. The sheets: each
+   name of the isometric and the top view sheet picked there. */
+const THREE = NAMED.replace('return S;', 'const c = (o) => JSON.parse(JSON.stringify(o)); S.more = [2, 3].map((i) => { const a = c(S.route.ae); a.pts = a.pts.map((p, k) => (k ? p : { x: p.x, y: p.y + (i - 1) * 2.5, loop: p.loop })); return { id: \'c\' + i, ae: a, ug: c(S.route.ug), note: \'\' }; }); return S;');
+for (const [dev, vp] of [['phone', { width: 390, height: 844, touch: true }], ['computer', { width: 1366, height: 768 }]]) {
+  test(`(stage 35, item 118) ${dev}: every name the isometric, the top view and the sheets draw is drawn once and can be picked; a name at the edge of the isometric hidden, highlighted and moved as any other; no error`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(THREE), vp), f = await (await page.$('#f')).boundingBox();
+    /* where a name is on the page (its middle; null: under a panel), fresh each time: the drawing is made again after a tap */
+    const where = (n, key) => fr.evaluate(([n, key]) => { const L = n === 'iso' ? isoLabs : n === 'top' ? topLabs : null, sh = n === 'sheets' ? SHN.map((s, i) => [s, i]).filter(([s]) => s.labs) : null;
+      let b = L ? L.find((x) => x.key === key) : null, dy = 0; if (sh) for (const [s, i] of sh) { const q = s.labs.find((x) => x.key === key.split('|')[1] && s.name === key.split('|')[0]); if (q) { b = q; dy = i * (SH.H + SPGAP); } }
+      if (!b) return null; const c = polyBox(b.poly), d = new DOMPoint((c[0] + c[2]) / 2, -(c[1] + c[3]) / 2 + dy).matrixTransform(SVG[n].getScreenCTM()), el = document.elementFromPoint(d.x, d.y);
+      return el && SVG[n].contains(el) ? [d.x, d.y] : null; }, [n, key]);
+    const picked = () => fr.evaluate(() => (sel && sel.k === 'lab' ? sel.key : sel ? sel.k : null));
+    const tapName = async (n, key) => { for (let k = 0; k < 3; k++) { const q = await where(n, key); if (!q) return k ? 0 : -1; await G41.tap(page, vp, [f.x + q[0], f.y + q[1]]); await page.waitForTimeout(200); const s = await picked(); if (s === key.split('|').pop()) return k + 1; } return 0; };
+    for (const n of ['iso', 'top']) {
+      await fr.evaluate((n) => { setView(n); sel = null; CMDSEL = []; refresh(true); }, n); await page.waitForTimeout(700);
+      /* every text drawn (its middle) is inside a name; no name twice; no text twice at one place */
+      const T = await fr.evaluate((n) => { const svg = SVG[n], L = n === 'iso' ? isoLabs : topLabs, M = svg.getScreenCTM().inverse(), out = [];
+        for (const t of svg.querySelectorAll('text')) { if (t.closest('#ov, #ovI, #ovS') || /\bT-dm\b|\bT-ph\b/.test(t.getAttribute('class') || '') || t.textContent === 'N') continue; const r = t.getBoundingClientRect(), c = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2).matrixTransform(M);
+          out.push({ s: t.textContent, p: [c.x, -c.y], in: L.some((b) => inPoly([c.x, -c.y], b.poly)) }); }
+        return { out, keys: L.map((b) => b.key), edge: L.filter((b) => b.edge).map((b) => b.key) }; }, n);
+      assert.deepEqual(T.out.filter((t) => !t.in).map((t) => t.s), [], `${dev}, ${n}: every name drawn can be picked`);
+      assert.equal(new Set(T.keys).size, T.keys.length, `${dev}, ${n}: each name once`);
+      for (let i = 0; i < T.out.length; i++) for (let j = i + 1; j < T.out.length; j++) assert.ok(T.out[i].s !== T.out[j].s || Math.hypot(T.out[i].p[0] - T.out[j].p[0], T.out[i].p[1] - T.out[j].p[1]) > 0.02, `${dev}, ${n}: ${T.out[i].s} drawn twice at one place`);
+      if (n === 'iso') assert.ok(T.edge.length >= 3, `${dev}: names at the edge of the isometric (${T.edge.length})`);
+      const miss = [], tried = []; for (const key of T.keys) { const r = await tapName(n, key); if (r === -1) continue; tried.push(key); if (!r) miss.push(key + ' (' + (await picked()) + ')'); await fr.evaluate(() => { sel = null; CMDSEL = []; drawChrome(); }); }
+      assert.deepEqual(miss, [], `${dev}, ${n}: every name on the screen picked by a tap`); assert.ok(tried.length >= T.keys.length / 2, `${dev}, ${n}: most names on the screen (${tried.length} of ${T.keys.length})`);
+      if (n === 'iso') assert.ok(T.edge.some((k) => tried.includes(k)), `${dev}: a name at the edge tapped`);
+      await shot(page, `118-${dev}-${n}`);
+    }
+    /* a name at the edge of the isometric: its eye hides it, Undo; highlighted; dragged */
+    await fr.evaluate(() => { setView('iso'); sel = null; refresh(true); }); await page.waitForTimeout(600);
+    const key = await fr.evaluate(() => { const b = isoLabs.find((x) => x.edge && x.key !== 'tid'); return b && b.key; }); assert.ok(key, 'a name at the edge');
+    assert.ok(await tapName('iso', key) > 0, 'picked');
+    await fr.click('#tbopt [data-a="lab-eye"]'); await page.waitForTimeout(300);
+    assert.deepEqual(await fr.evaluate((k) => [S.lab[k] && S.lab[k].off, isoLabs.some((l) => l.key === k)], key), [1, false], 'its eye hides it');
+    await fr.evaluate(() => undo()); await page.waitForTimeout(400); assert.equal(await fr.evaluate((k) => isoLabs.some((l) => l.key === k), key), true, 'Undo brings it back');
+    await fr.evaluate((k) => { sel = { k: 'lab', key: k }; hlSet('#FFFF00'); refresh(true); }, key); await page.waitForTimeout(400);
+    assert.equal(await fr.evaluate(() => SVG.iso.querySelectorAll('.hlf').length), 1, 'highlighted: its fill on the isometric');
+    await fr.evaluate(() => { sel = null; refresh(true); }); await page.waitForTimeout(400);
+    const k2 = await fr.evaluate(() => { const b = isoLabs.find((x) => x.edge && x.key !== 'tid'); return b && b.key; }); assert.ok(await tapName('iso', k2) > 0, 'another one picked');
+    const a = await where('iso', k2), v0 = await fr.evaluate((k) => isoLabs.find((l) => l.key === k).c, k2);
+    await G41.drag(ctx, page, vp, [f.x + a[0], f.y + a[1]], [f.x + a[0] - 40, f.y + a[1] + 30]); await page.waitForTimeout(500);
+    const mv = await fr.evaluate((k) => { const l = isoLabs.find((q) => q.key === k); return { c: l.c, edge: !!l.edge, rec: S.lab[k] }; }, k2);
+    assert.ok(mv.rec && Object.keys(mv.rec).some((q) => /^i\d$/.test(q)) && !mv.edge && Math.hypot(mv.c[0] - v0[0], mv.c[1] - v0[1]) > 0.5, `dragged: kept where it was put (${JSON.stringify(mv)})`);
+    await fr.evaluate(() => undo()); await page.waitForTimeout(400);
+    /* the sheets: each name of the isometric and the top view sheet picked there */
+    await fr.evaluate(() => { setView('sheets'); sel = null; refresh(true); }); await page.waitForTimeout(900);
+    for (const i of [3, 4]) {
+      await fr.evaluate((i) => { VB.sheets = { x: -8, y: -SH.H - 8 + i * (SH.H + SPGAP), w: SH.W + 16, h: SH.H + 16 }; applyVB('sheets'); }, i); await page.waitForTimeout(400);
+      const K = await fr.evaluate((i) => { const s = SHN[i]; return s.labs.map((b) => s.name + '|' + b.key); }, i), miss = [], tried = [];
+      assert.equal(new Set(K).size, K.length, `${dev}, sheet ${i + 1}: each name once`);
+      for (const key of K) { const r = await tapName('sheets', key); if (r === -1) continue; tried.push(key); if (!r) miss.push(key + ' (' + (await picked()) + ')'); await fr.evaluate(() => { sel = null; drawChrome(); }); }
+      assert.deepEqual(miss, [], `${dev}, sheet ${i + 1}: every name picked there`); assert.ok(tried.length >= K.length / 2, `${dev}, sheet ${i + 1}: most of its names (${tried.length} of ${K.length})`);
+    }
+    await shot(page, `118-${dev}-sheets`);
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}

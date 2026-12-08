@@ -554,13 +554,14 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
    sheet no longer writes is kept and does nothing. labsOf / sheetLabs: where each name of a view lands on its sheet (not in the sheets' JSON). */
 function labsOf(r) { Object.defineProperty(r.prims, 'labs', { value: { L: r.labs || [], v: r.sc ? 'i' + r.sc.k : 'p' }, configurable: true }); return r.prims; }
 function sheetLabs(sh, v, t) { const T = v && v.prims && v.prims.labs; if (!T) return;
-  Object.defineProperty(sh, 'labs', { value: T.L.map(b => ({ key: b.key, v: T.v, poly: b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]), c: [t.dx + b.c[0] * v.s, t.dy + b.c[1] * v.s], ap: [t.dx + b.ap[0] * v.s, t.dy + b.ap[1] * v.s], off: [b.c[0] - b.ap[0], b.c[1] - b.ap[1]], s: v.s })), configurable: true }); }
+  Object.defineProperty(sh, 'labs', { value: T.L.map(b => Object.assign({ key: b.key, v: T.v, poly: b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]), c: [t.dx + b.c[0] * v.s, t.dy + b.c[1] * v.s], ap: [t.dx + b.ap[0] * v.s, t.dy + b.ap[1] * v.s], off: [b.c[0] - b.ap[0], b.c[1] - b.ap[1]], s: v.s }, b.edge ? { edge: 1 } : null)), configurable: true }); }
 /** (beta 7.41) a text's outline on its sheet, m (mm) larger all round */
 function txPoly(p, m) { const w = textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, M = p.m || [c, s, -s, c];
   return [[o - m, -0.25 * p.h - m], [o + w + m, -0.25 * p.h - m], [o + w + m, 1.1 * p.h + m], [o - m, 1.1 * p.h + m]].map(([u, q]) => [p.p[0] + u * M[0] + q * M[2], p.p[1] + u * M[1] + q * M[3]]); }
 function sheetTexts(S, sh) {
   const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, P = sh.prims, out = []; let ch = false;
   for (const p of P) {
+    if (p.k === 'tx' && L.some(b => b.edge && inPoly(p.p, b.poly))) cnt[p.s] = (cnt[p.s] || 0) + 1;      /* (stage 35, item 118) a name at the edge of the drawing, a name now (it was a text of the sheet): counted as before, so the texts after it keep their ids */
     if (p.k !== 'tx' || !String(p.s).trim() || L.some(b => inPoly(p.p, b.poly))) { out.push(p); continue; }
     const n = cnt[p.s] = (cnt[p.s] || 0) + 1, id = sh.name + '|' + p.s + '|' + n, e = E && E[id]; Object.defineProperty(p, 'tid', { value: id, configurable: true });
     if (!e || typeof e !== 'object') { out.push(p); continue; } ch = true; if (e.off) continue;

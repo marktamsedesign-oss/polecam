@@ -555,3 +555,40 @@ test('(stage 35, item 119) no red lines under the sheets\' CEF table and FOC UG 
     E.ARG = O; assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', S)), ng(JSON.stringify(SH)), `${nm}: an old plan with texts kept for those lines: the same sheets`);
   }
 });
+/* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected.. check and rectify". On made-up plans: the sample, and
+   the sample with two more cables along the same way (each cable its own closure, loop, riser pipe and U-guard, the same words as the first's). */
+test('(stage 35, item 118) each name drawn once, and every name a view writes can be picked: one put at the edge of the drawing is a name (picked, hidden, highlighted, moved); a length on a piece cables share written once; on the sheets too', () => {
+  const c = (o) => JSON.parse(JSON.stringify(o)), inPoly = vm.runInContext('inPoly', E);
+  const three = (n) => { const S = run('(() => { const S = sampleSite(); S.sample = false; Object.assign(S.site, { name: \'DEMO SITE\', id: \'DEMO-0001\' }); return S; })()'); S.more = Array.from({ length: (n || 3) - 1 }, (x, j) => j + 2).map((i) => { const a = c(S.route.ae); a.pts = a.pts.map((p, k) => (k ? p : { x: p.x, y: p.y + (i - 1) * 2.5, loop: p.loop })); return { id: 'c' + i, ae: a, ug: c(S.route.ug), note: '' }; }); return S; };
+  const VIEW = { iso: 'buildIso(SK, { th: 0.25, labels: true, screen: 1, box: [40, 30] })', top: 'buildTop(SK, { th: 0.3, labels: true, dims: true, north: true, photos: true, inside: true })' };
+  const got = (sk, n) => run(`(() => { const r = ${VIEW[n]}; return { T: r.prims.filter((p) => p.k === 'tx' && String(p.s).trim()).map((p) => ({ s: p.s, p: p.p, lay: p.lay })), L: r.labs, P: r.prims, v: r.sc ? 'i' + r.sc.k : 'p' }; })()`, sk);
+  const named = (t) => t.lay !== 'dm' && t.lay !== 'ph' && t.s !== 'N';      /* (not the overall dimensions, the photos' numbers, the north arrow) */
+  const check = (nm, n, R) => {
+    assert.equal(new Set(R.L.map((b) => b.key)).size, R.L.length, `${nm}, ${n}: each name kept once`);
+    const T = R.T.filter(named), lost = T.filter((t) => !R.L.some((b) => inPoly(t.p, b.poly)));
+    assert.deepEqual(lost.map((t) => t.s), [], `${nm}, ${n}: every name written can be picked`);
+    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) assert.ok(T[i].s !== T[j].s || Math.hypot(T[i].p[0] - T[j].p[0], T[i].p[1] - T[j].p[1]) > 0.01, `${nm}, ${n}: ${T[i].s} written twice at one place`);
+    const LN = R.L.filter((b) => /^len/.test(b.key)); for (let i = 0; i < LN.length; i++) for (let j = i + 1; j < LN.length; j++) assert.ok(Math.hypot(LN[i].ap[0] - LN[j].ap[0], LN[i].ap[1] - LN[j].ap[1]) > 0.05, `${nm}, ${n}: one length on a piece (${LN[i].key}, ${LN[j].key})`);
+  };
+  const S3 = three(), R = {};
+  for (const [nm, S] of [['the sample', run('sampleSite()')], ['three cables', S3]]) for (const n of ['iso', 'top']) { R[nm + n] = got(S, n); check(nm, n, R[nm + n]); }
+  /* the three cables: names at the edge of the isometric, kept as names */
+  const I = R['three cablesiso'], ed = I.L.filter((b) => b.edge); assert.ok(ed.length >= 3, 'names at the edge of the isometric');
+  const T3 = I.T.filter((t) => t.s === 'PROPOSED CLOSURE'); assert.equal(T3.length, 3, 'a closure for each cable'); assert.ok(T3.every((t) => I.L.some((b) => inPoly(t.p, b.poly))), 'each one picked as its own name');
+  const k = ed[0].key, txt = I.T.filter((t) => inPoly(t.p, ed[0].poly)).map((t) => t.s);
+  { const H = c(S3); H.lab[k] = { off: 1 }; const r = got(H, 'iso'); assert.ok(!r.L.some((b) => b.key === k), 'hidden: no name'); assert.ok(r.T.filter((t) => txt.includes(t.s)).length < I.T.filter((t) => txt.includes(t.s)).length, 'hidden: its text gone'); }
+  { const H = c(S3); H.lab[k] = { hl: '#FFFF00' }; const r = got(H, 'iso'), i = r.P.findIndex((p) => p.hl), b = r.L.find((q) => q.key === k);
+    assert.ok(i >= 0 && r.P[i + 1].k === 'tx', 'highlighted: a fill just before its text'); assert.deepEqual(r.P[i].pts, b.poly, 'the fill is the name\'s box'); }
+  { const H = c(S3), b = ed[0], off = [b.c[0] - b.ap[0] + 1.5, b.c[1] - b.ap[1] - 1]; H.lab[k] = { [I.v]: off }; const r = got(H, 'iso'), q = r.L.find((x) => x.key === k);
+    assert.ok(q && !q.edge && Math.abs(q.c[0] - q.ap[0] - off[0]) < 1e-6 && Math.abs(q.c[1] - q.ap[1] - off[1]) < 1e-6, 'moved: written where it was put'); }
+  /* a length the cables share: hidden, none of the other cables' copies shows instead */
+  { const ln = I.L.find((b) => /^len/.test(b.key)), H = c(S3); H.lab[ln.key] = { off: 1 }; const r = got(H, 'iso'); assert.ok(!r.L.some((b) => /^len/.test(b.key) && Math.hypot(b.ap[0] - ln.ap[0], b.ap[1] - ln.ap[1]) < 0.05), 'a shared length hidden: gone'); }
+  /* the sheets (five cables: names at the edge of the isometric sheet too): every text of the isometric and the top view sheet can be picked, a name as a name (each once), any other as a text of the sheet */
+  const S5 = three(5); E.ARG = S5; const SH = run('buildSheets(ARG, { details: false, photos: false }).filter((s) => s.labs).map((s) => ({ name: s.name, L: s.labs, T: s.prims.filter((p) => p.k === \'tx\' && String(p.s).trim()).map((p) => ({ s: p.s, p: p.p, tid: p.tid || null })) }))', S5);
+  for (const s of SH) {
+    assert.equal(new Set(s.L.map((b) => b.key)).size, s.L.length, `${s.name}: each name once`);
+    assert.deepEqual(s.T.filter((t) => !t.tid && !s.L.some((b) => inPoly(t.p, b.poly))).map((t) => t.s), [], `${s.name}: every text can be picked`);
+    assert.deepEqual(s.T.filter((t) => t.tid && s.L.some((b) => inPoly(t.p, b.poly))).map((t) => t.s), [], `${s.name}: a name is not a text of the sheet too`);
+  }
+  assert.ok(SH.find((s) => s.name === 'ISOMETRIC').L.filter((b) => b.edge).length >= 3, 'the isometric sheet: its names at the edge are names');
+});
