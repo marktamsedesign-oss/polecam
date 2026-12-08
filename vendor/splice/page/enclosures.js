@@ -240,7 +240,7 @@
           A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (at) { if (gone[at]) { delete A.spl[at]; return; } var s0 = A.spl[at]; A.spl[at] = Object.assign({}, s0, { joins: (s0.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }) }); });
           ['cid', 'cleg', 'tubes', 'tbf', 'cst'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); fids.forEach(function (f) { delete A[k][f]; }); } });
           ['byp', 'encType', 'encSize', 'pig', 'str', 'st', 'live', 'size', 'blive', 'odfx', 'asf'].forEach(function (k) { if (A[k]) { A[k] = Object.assign({}, A[k]); Object.keys(gone).forEach(function (id) { delete A[k][id]; }); } });
-          ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; Object.keys(E).forEach(function (k2) { if (k2.indexOf('lbl:' + id + ':') === 0) delete E[k2]; }); }); }); /* ([E52] its words' pieces too) */
+          ['sld', 'det'].forEach(function (v) { var E = ST.E[v] = Object.assign({}, ST.E[v]); Object.keys(gone).forEach(function (id) { delete E['sym:' + id]; delete E['lbl:' + id]; Object.keys(E).forEach(function (k2) { if (k2.indexOf('lbl:' + id + ':') === 0) delete E[k2]; }); }); }); /* ([E56] its words' pieces too) */
           if (A.photos) { A.photos = Object.assign({}, A.photos); Object.keys(gone).forEach(function (id) { delete A.photos['pt:' + id]; }); fids.forEach(function (f) { delete A.photos['cab:' + f]; }); } /* (stage 28, item 68) its photos with it (Undo brings them back) */
           A.canvas = c1;
         }
@@ -813,7 +813,7 @@
       cn.joins.forEach(function (j) { [j.a, j.b].forEach(function (e) { var k = rev[e.k]; if (k != null) out.push('spl:' + j.at + ':' + k + ':' + e.f); }); });
       var l = cn.leg || {}; (l.portsA || []).forEach(function (q) { out.push('port:' + cn.start + ':' + q); }); (l.portsB || []).forEach(function (q) { out.push('port:' + cn.end + ':' + q); });
     } else { cn.pieces.forEach(function (p) { out.push('cab:' + p.k); });
-      /* ([E52] its own lines of words: at its ends' labels, and along its cables) */
+      /* ([E56] its own lines of words: at its ends' labels, and along its cables) */
       var O = C.out(view); if (O) O.prims.forEach(function (q) { if (q.cn && q.part && out.indexOf(q.part) < 0 && [].concat(q.cn).map(String).indexOf(String(cid)) >= 0 && /^(lbl|fib):/.test(q.part)) out.push(q.part); }); }
     return out;
   }
@@ -898,7 +898,7 @@
     if (!own && !/^(port|fib|spl):/.test(key || '')) return null;
     var rev = {}, hits = [], set = {}, ends = []; Object.keys(ST.kmap || {}).forEach(function (k) { rev[ST.kmap[k]] = k; });
     (Jn().conns || []).forEach(function (cn) {
-      /* ([E52] stage 33, item 102: a line of words of one connection, at a point or along a cable: that connection alone, its two ends ringed) */
+      /* ([E56] stage 33, item 102: a line of words of one connection, at a point or along a cable: that connection alone, its two ends ringed) */
       if (own) { if (own.indexOf(String(cn.id)) >= 0) { hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); [cn.start, cn.end].forEach(function (e) { if (e && ends.indexOf('sym:' + e) < 0) ends.push('sym:' + e); }); } return; }
       if (view !== 'det' && a[0] === 'fib') { var pk = ST.kmap && ST.kmap[a[1]] != null ? ST.kmap[a[1]] : a[1]; if (cn.pieces.some(function (p) { return p.k === pk; })) hits.push({ cn: cn, parts: connParts(cn.id, view).concat([key]), n: cn.n }); return; }
       for (var i = 0; i < cn.pieces[0].list.length; i++) { var ps = fiberParts(cn, i, view, rev); if (ps.indexOf(key) >= 0) hits.push({ cn: cn, parts: ps, n: 1, f: cn.pieces[0].list[i] }); }

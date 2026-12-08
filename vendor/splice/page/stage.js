@@ -61,7 +61,7 @@
   function flash(key) { var b = boxOf(key); if (!b) return; var L = $('selL'); if (!L) return; var g = 1.2; L.insertAdjacentHTML('beforeend', '<rect class="flash" x="' + f2(b[0] - g) + '" y="' + f2(H - b[3] - g) + '" width="' + f2(b[2] - b[0] + 2 * g) + '" height="' + f2(b[3] - b[1] + 2 * g) + '" rx="1"/>'); setTimeout(drawSel, 2600); }
 
   /* ---------- a tap: the part under it (nearest of what is drawn there), sheet mm (y up) ---------- */
-  function boxOf(key) { return C.boxK(key); } /* ([E52] a group's too: its pieces' together) */
+  function boxOf(key) { return C.boxK(key); } /* ([E56] a group's too: its pieces' together) */
   function dSeg(px, py, a, b) { var vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / L)) : 0; return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); }
   function inPoly(px, py, pts) { var c = false; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) { var a = pts[i], b = pts[j]; if ((a[1] > py) !== (b[1] > py) && px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
   function dPrim(p, x, y) {
@@ -238,7 +238,7 @@
     O.boxes.forEach(function (e, k2) { var a = k2.split(':'); if (ST.view !== 'det' && (a[0] === 'clbl' || a[0] === 'len') && out.indexOf('cab:' + a.slice(1).join(':')) >= 0 && out.indexOf(k2) < 0) out.push(k2); /* (Q6: a bundle's words stay; its arrow follows) */
       if (/^(cab|clbl)$/.test(a[0]) || (ST.view === 'det' && a[0] === 'fib')) { var c = String(C.partInfo(k2).cab || '').split('~'); if (c.length >= 3 && syms[c[1]] && syms[c[2]] && out.indexOf(k2) < 0) out.push(k2); } });
     keys.forEach(function (key) { if (key.indexOf('sym:') !== 0) return; var id = key.slice(4); O.boxes.forEach(function (e, k2) { var a = k2.split(':');
-      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E52] each piece of its words) */
+      if (((a[0] === 'lbl' || a[0] === 'tag' || a[0] === 'spl' || a[0] === 'port') && a[1] === id) || (ST.view !== 'det' && a[0] === 'fib' && a.length >= 3 && a[2] === id)) if (out.indexOf(k2) < 0) out.push(k2); }); }); /* ([E56] each piece of its words) */
     return out;
   }
   /* (Beta 7.35, item 62, the owner: "just give the user a guide on how to straighten it vs other elements") smart guides while dragging: the
@@ -293,7 +293,7 @@
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
   /* (item 79, [E42]) a label the drawing moved clear of what it met: a hand move starts from where it is drawn */
   var autoFrom = function (key, o) { if (/^frm:/.test(key) && C.frmBake(ST.view)) o = Object.assign({}, ST.E[ST.view][key], o.hide ? { hide: true } : {}); /* (stage 31, item 90: the frames written down first) */ delete o.kp; delete o.pl; /* (item 87: moved by hand now) */ var au = C.out().auto || {}, g = C.grpOf(key); if (!o.dx && !o.dy) { var a = au[key] || (g && au[g]); if (a) { o.dx = a[0]; o.dy = a[1]; } }
-    /* ([E52] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
+    /* ([E56] a piece of words the app moved as a whole: from there; the other pieces kept where they are drawn, not put back) */
     if (g && au[g]) { var E = ST.E[ST.view]; C.out().boxes.forEach(function (e, k2) { if (k2 !== key && k2.indexOf(g + ':') === 0 && !(E[k2] && (E[k2].dx || E[k2].dy))) E[k2] = Object.assign({}, E[k2], { dx: au[g][0], dy: au[g][1], kp: 1 }); }); }
     return o; };
   var unitOf = function (key) { return /^(legend|conn|title|frm:\d+)$/.test(key) ? 1 : (C.out().place.s || 1); }; /* (item 78: a sheet's frame, [E41]) */
@@ -453,6 +453,10 @@
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */
       var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
       if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
+      /* ([E56] stage 33, item 102) a connection's own range or line picked: the panel shows that connection (a phone's lowered sheet stays lowered) */
+      if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+        var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
+      }
       if (ST.mode !== 'edit') { drawSel(); window.UI.renderInfo(); } else drawSel();
     }
   }

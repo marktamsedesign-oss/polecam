@@ -1261,27 +1261,37 @@ test('words in pieces (stage 33, item 98): an element\'s name, its details and e
   await ctx.close();
 });
 
-test('a connection\'s own line (stage 33, item 102): two connections along one cable at a closure are two lines, each with its own words, picked and moved on its own; a click lights only that connection\'s path, its two ends ringed; the dummy NAP\'s line of one connection the same', async () => {
+test('one line per cable (stage 33, item 102, as the owner had it): two connections along one cable at a closure: one line of words, only the fibers\' numbers (F1-3, F4-6, no →), each range picked and moved on its own; a click lights only that connection\'s path over the same cable line, its two ends ringed, the panel on that connection; the dummy NAP\'s line of one connection the same', async () => {
   const { ctx, page, fr, errors } = await openPage();
   await answer(fr); await wait(page, 300);
   await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); window.AskPage.state.sel = []; window.UI.render(); }); await wait(page, 300);
   const sel = () => S(fr, () => window.AskPage.state.sel.slice()), mid = (k) => midOf(fr, k);
-  // along the cable leaving CL-0720: one line per connection, each its own part, its words its own
-  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '); }); return out; });
-  const two = Object.keys(L).filter((k) => /→/.test(L[k])); assert.equal(two.length, 2, 'two lines along the cable: ' + JSON.stringify(L));
-  assert.equal(two[0].split(':')[1], two[1].split(':')[1], 'on one cable'); assert.notEqual(L[two[0]], L[two[1]]);
+  // the fibers' words on the single line: only numbers, never where they go
+  const W = await S(fr, () => { const O = window.UIcore.out('sld'), out = []; O.prims.forEach((q) => { if (q.k === 'tx' && /^fib:/.test(q.part || '')) out.push(q.s); }); return out; });
+  assert.ok(W.length && W.every((t) => /^(F\d+(-\d+)?)(, ?F\d+(-\d+)?)*,?$|^TBF$/.test(t)), 'only fibers\' numbers: ' + W.join(' | '));
+  // along the cable leaving CL-0720 to CL-0820: one line, a range per connection, each its own part
+  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: k.split(':')[1] }; }); return out; });
+  const byCab = {}; Object.keys(L).forEach((k) => { (byCab[L[k].cab] = byCab[L[k].cab] || []).push(k); });
+  const two = Object.values(byCab).find((ks) => ks.length === 2).sort(); assert.ok(two, 'a cable with two connections: ' + JSON.stringify(L));
+  assert.deepEqual(two.map((k) => L[k].s), ['F1-3,', 'F4-6'], 'its words: F1-3, F4-6'); assert.ok(Math.abs(L[two[0]].y - L[two[1]].y) < 0.05, 'on one line');
+  const cabL = await S(fr, (k) => window.UIcore.out('sld').prims.filter((q) => q.part === 'cab:d7f2~d7tn20~d7tp20' && q.k === 'pl').length, two[0]);
+  assert.equal(cabL, 1, 'the cable: one line');
   const path = () => S(fr, () => { const p = window.AskPage.state.path; return p ? { conns: p.conns.slice(), parts: p.parts.slice(), ends: (p.ends || []).slice().sort(), rings: document.querySelectorAll('rect.trend').length } : null; });
   const zoom = (ks) => S(fr, (q) => { const S0 = window.AskPage.state; let U = null; q.forEach((k) => { const b = window.UIstage.boxOf(k); U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
-    S0.vb[S0.view] = { x: U[0] - 30, y: 297 - U[3] - 30, w: U[2] - U[0] + 60, h: U[3] - U[1] + 60 }; window.UIstage.applyVB(); }, ks); /* (the lines 1.5 mm apart: seen closer, as a person would) */
+    const r = document.getElementById('sv').getBoundingClientRect(), w = Math.max(U[2] - U[0] + 60, (U[3] - U[1] + 60) * r.width / r.height), h = w * r.height / r.width; /* (the stage's own shape, as a zoom keeps it) */
+    S0.vb[S0.view] = { x: (U[0] + U[2]) / 2 - w / 2, y: 297 - (U[1] + U[3]) / 2 - h / 2, w, h }; window.UIstage.applyVB(); }, ks); /* (the ranges side by side: seen closer, as a person would) */
   await zoom(two); await wait(page, 200);
   const seen = [];
   for (const k of two) {
+    const n0 = await S(fr, () => window.UIcore.out('sld').prims.length);
     await wait(page, 600); await clickAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
+    assert.equal(await S(fr, () => window.UIcore.out('sld').prims.length), n0, 'lit over the drawing: no line added');
     const p = await path(); assert.ok(p && p.conns.length === 1, 'one connection lit: ' + JSON.stringify(p)); seen.push(p.conns[0]);
     const other = two.find((x) => x !== k); assert.ok(p.parts.indexOf(k) >= 0 && p.parts.indexOf(other) < 0, 'its own line lit, not the other\'s');
     assert.ok(await S(fr, ([ps, c]) => ps.filter((q) => /^(fib|lbl):/.test(q)).every((q) => window.UIcore.partInfo(q).conn.indexOf(c) >= 0), [p.parts, p.conns[0]]), 'only lines of words that hold it: ' + p.parts);
     assert.equal(p.ends.length, 2, 'its two ends'); assert.equal(p.rings, 2, 'ringed');
     assert.match(await S(fr, (q) => window.UIcore.partInfo(q).sub, k), new RegExp(await S(fr, (c) => window.AskPage.state.connBy[c].label, p.conns[0])), 'its bar names the connection');
+    assert.equal(await S(fr, () => window.AskPage.state.panel.at), 'con:' + p.conns[0], 'the panel on that connection');
   }
   assert.notEqual(seen[0], seen[1], 'each its own connection');
   // the dummy NAP's line of one connection: that connection alone; on the detailed drawing too
