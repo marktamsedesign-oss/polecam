@@ -180,3 +180,60 @@ Questions for the owner:
 - Should frames carry match lines between them?
 - Should a frame be sized or turned (A3 landscape only now)?
 - Keep "ODF PORTS" on the dummy NAP's words, or shorten it too?
+
+## Beta 7.37's feedback (items 86-90)
+
+A tester worked through nine made-up scenarios (straight lines, dummy NAPs, bypasses, mixed, large, edits, As-Plan changes, a phone) and reported 22 findings. Each fixed finding has its own test in `tests/splice-scenarios.spec.cjs` (made-up projects only).
+
+- **One arrangement, two drawings (86):**
+  - An add, a move or a delete changes only that element and its cables.
+    - A new element goes between the two points it was put between, as they are drawn. Room is made on its side only; the rest stays.
+    - A move on one drawing is carried to the other, clear of the other boxes.
+  - A box moved by hand on the detailed drawing stays where it was put ([E46]). Its cables are routed again from it: square runs, no fiber left loose or drawn through another box.
+    - A fiber, a splice or a port row never moves on its own: a drag moves its element.
+    - Two boxes that grew into each other (a closure taller with more cables) are set apart. The one the app keeps moves the shorter way, leaving room for the cables that come in; one moved by hand never moves.
+    - A cable whose way into its far box is blocked by a box just before it comes down past that box (its end shorter than its words).
+  - The words keep their places ([E48]).
+  - "Moved by hand" counts only the user's moves. The first answers do not re-lay a drawing already seen.
+  - Changes made to the As-Plan arrive when the page opens. An element added only here gets a grey dashed outline and one line in the list: "Not on the As-Plan: n added here". It is drawn and printed like the others.
+  - Work drawn before any question is answered is kept on Done (F12).
+- **Quiet (87):**
+  - A message is said once a visit. Exceptions: a refusal (not twice in a row), and the answer to a request (Undone, Exported). A delete that takes something with it always says what went.
+  - The notes are information, not warnings: a warning box only for a real error.
+  - The blue Next only for the first questions.
+  - The bypass offer comes folded and is never asked.
+  - A tip is shown once and can be closed.
+- **ODF › closure / dummy NAP / bypass › ODF (88):**
+  - **Add › Cable** takes the whole way: the first ODF, the points on the way, the last ODF tapped twice (or double-clicked).
+  - One cable per stretch between ODFs and bypasses. A closure or a dummy NAP on the way is passed through. A bypass on it is marked.
+  - Asked once: New or Existing, and the size (the fibers the work needs, at least 12C). Then each cable's ID and length.
+  - With nothing answered yet, the start and where its fibers go come from the way.
+  - Two exchanges joined through a closure: the first question offers both ends (F6).
+  - A way drawn from an ODF through a bypass to another ODF (or a dummy NAP) is a connection of its own ([A5] in `ask.js`, F22):
+    - its fibers are patched P↔P at the bypass (the app's choice, changed on the bypass's page);
+    - its ends are on vacant ports;
+    - its traces are whole.
+    - A way that is already a leg of the work stays that leg.
+  - A dummy NAP met by two heavy cables takes both in its pair port (in and out), with nothing to fix (F21).
+  - A dummy NAP the work starts at keeps all its cables in the work. A closure added on one of them no longer cuts off the other leg (S2b: "No cable reaches DEMO WEST EXCHANGE").
+- **The tester's findings (89):** the fixes are listed in `tests/PENDING-REGRESSION.md`.
+  - On a phone, after Add the sheet stays lowered with the drawing in sight (F19). The panel follows the element selected, moved or added (F20).
+  - The "moved by hand" button keeps clear of the view chip, and the toolbar row shows that it scrolls (F18).
+- **Frames (90):**
+  - Frames the app lays cover everything and follow the drawing as it grows ([E47]).
+  - A frame that would print nothing is dropped ([E49]): a line counts where it runs inside the frame, words by their middle. The frames are Sheet 1, 2… in order.
+  - Frames set by hand stay where they are; the chip says "n items outside the sheets · Fit".
+  - The PDF, the A3 view and "PDF: n sheets" agree.
+
+Not changed, and why:
+- **A bypass with three cables:** it patches only its first two (ODF1's and ODF2's), as its page does. A way through its third cable is not a connection until the user patches it.
+- **A loop drawn by hand** (a closure › a bypass › a dummy NAP that the closure also feeds): its last cable can still run through the bypass's other panel. Its single line's words can lie over others when three bypasses sit close together.
+- **Words at a frame's edge:** words print whole on the sheet that holds their middle, so a label can reach 3-5 mm past the frames. A frame for that tail alone would be a blank page.
+- **The tester's harness:** it traces only FIBER lines, so a trace through a bypass's patch cord reads as two pieces there. The spec's own trace joins the two sides of a port's square.
+
+- **A sheet with only the legend or the CONNECTIONS box:** when the legend (or the box) would meet the drawing, the frames get one more row for it ([E47]), and that sheet prints only it. It is not blank, but it is one page more.
+
+Questions for the owner:
+- The legend or the CONNECTIONS box alone on a sheet: keep it so, or let it sit over a free corner of the drawing's last sheet?
+- How many fibers should a hand-drawn way through a bypass carry? Now: the work's count (the fibers per leg). More are patched on the bypass's page. The other choice is every fiber of the smaller cable.
+- An element added only here: should the outline print too? Now it shows on the page only.

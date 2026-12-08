@@ -4,6 +4,26 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Splicing items 86-90 (on beta 7.37)
+
+The owner's items 86-90 and the tester's findings F1-F22 (nine made-up scenarios). Beta only.
+
+**The splicing page.** `vendor/splice/` (the engine's [E46]-[E49]; `ask.js` [A5]; `pipe.js`; `page/core.js`, `page/stage.js`,
+`page/panel.js`, `page/enclosures.js`, `page/bypass.js`, `page/edit.js`, `page/main.js`, `page/toolbar.js`, `page/splice.css`), the
+splicing host in `app.js` (work drawn before the first answer kept), the splice topic in `tutorial.js`.
+
+- **Run (all pass):** `splice-scenarios.spec` 17 (new: one test or more per finding fixed), `splice-edit.spec` 26 (the item 78 test now
+  lets a box that grew into another with its new cable be set clear of it, a short way), `splice-page.spec` 4, `splice-v2.spec` 4,
+  `splice*.test` 19, `tutorial-search.test` 42. The sample test project's run on a phone and a computer: no page errors, 1,045m on the
+  single line, no label over another, 3 sheets. Not run: the full quick suite.
+- **The tester's harness, re-run on the branch (nine scenarios, 78 steps):** no page errors, no fiber end loose, no box on another on the
+  single line, no blank page, the PDF, the A3 view and "PDF: n sheets" agree. Left: a pass-through drawn across a dummy NAP's box (S2,
+  by design), one line through a bypass's own other panel (S3, a loop drawn by hand), a label 3.5-4.7 mm past the frames (S3, S4, S6,
+  S9), S3's single line words over others with three bypasses close together. The harness's traces join only FIBER lines, so a
+  connection through a bypass's patch cords reads as two pieces (S3, S4, S9).
+- **Still to run before main:** the full quick suite, `plan-export.spec` and the other specs that open the Drawing, and the tester's
+  harness again on the joined tree.
+
 ## Beta 7.37 / 2.45.39 (on beta 7.36)
 
 The owner's list after Beta 7.36: "minimal test only then push to beta for my testing again". Beta only.
