@@ -1436,9 +1436,15 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: k.split(':')[1] }; }); return out; });
   const byCab = {}; Object.keys(L).forEach((k) => { (byCab[L[k].cab] = byCab[L[k].cab] || []).push(k); });
   const two = Object.values(byCab).find((ks) => ks.length === 2).sort(); assert.ok(two, 'a cable with two connections: ' + JSON.stringify(L));
-  assert.deepEqual(two.map((k) => L[k].s), ['F1-3,', 'F4-6'], 'its words: F1-3, F4-6'); assert.ok(Math.abs(L[two[0]].y - L[two[1]].y) < 0.05, 'on one line');
-  const cabL = await S(fr, (k) => window.UIcore.out('sld').prims.filter((q) => q.part === 'cab:d7f2~d7tn20~d7tp20' && q.k === 'pl').length, two[0]);
-  assert.equal(cabL, 1, 'the cable: one line');
+  assert.deepEqual(two.map((k) => L[k].s), ['F1-3', 'F4-6'], 'its words: F1-3 and F4-6, no comma (stage 34, item 107)');
+  const cabL = await S(fr, (k) => window.UIcore.out('sld').prims.filter((q) => q.part === 'cab:d7f2~d7tn20~d7tp20' && q.k === 'pl'), two[0]);
+  assert.equal(cabL.length, 1, 'the cable: one line');
+  /* (stage 34, item 107, the owner: "can you move the fiber assignments on the left or right side where it will be splice into?") the level
+     cable's two ranges: one over the line, one under it, each on the side of the cable it is spliced into (CL-0712's above, RIVERSIDE's below) */
+  const ly = cabL[0].pts.reduce((m, p) => m + p[1], 0) / cabL[0].pts.length;
+  assert.ok((L[two[0]].y - ly) * (L[two[1]].y - ly) < 0, 'on the two sides of the line: ' + [L[two[0]].y, ly, L[two[1]].y].map((v) => v.toFixed(1)).join(' / '));
+  const sy = await S(fr, () => ['sym:d7tp12', 'sym:d7site02'].map((k) => { const b = window.UIstage.boxOf(k); return (b[1] + b[3]) / 2; }));
+  assert.ok(Math.sign(L[two[0]].y - ly) === Math.sign(sy[0] - ly) && Math.sign(L[two[1]].y - ly) === Math.sign(sy[1] - ly), 'each on its own cable\'s side');
   const path = () => S(fr, () => { const p = window.AskPage.state.path; return p ? { conns: p.conns.slice(), parts: p.parts.slice(), ends: (p.ends || []).slice().sort(), rings: document.querySelectorAll('rect.trend').length } : null; });
   const zoom = (ks) => S(fr, (q) => { const S0 = window.AskPage.state; let U = null; q.forEach((k) => { const b = window.UIstage.boxOf(k); U = U ? [Math.min(U[0], b[0]), Math.min(U[1], b[1]), Math.max(U[2], b[2]), Math.max(U[3], b[3])] : b.slice(); });
     const r = document.getElementById('sv').getBoundingClientRect(), w = Math.max(U[2] - U[0] + 60, (U[3] - U[1] + 60) * r.width / r.height), h = w * r.height / r.width; /* (the stage's own shape, as a zoom keeps it) */

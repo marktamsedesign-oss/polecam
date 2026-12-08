@@ -223,3 +223,37 @@ test('sheets and print: no sheet edge through a closure, match lines between she
   assert.equal(rows(big[1]), 40, 'every row on the last sheet'); assert.equal(drawn(big[1]), 0, 'alone'); assert.equal(big[1].label, 'Connections');
   assert.equal(small.length, 1); assert.equal(rows(small[0]), 8, 'a table that fits: with the diagram');
 });
+
+/* (stage 34) the owner's 18th feedback, the engine's side, on the made-up project: two connections from the small cell (PINEWOOD's and
+   RIVERSIDE's, 3 fibers each) along one cable into CL-0720 */
+const run2 = (more) => run(Object.assign({ to: ['d7site01', 'd7site02'], count: 3 }, more || {}));
+const sheetsOf = (m, v) => globalThis.Splice.build(m, [v]).sheets;
+const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+
+test('the fibers\' ranges on their sides (item 107): at CL-0720 the cable from the small cell carries F1-3 (to PINEWOOD, by CL-0712) and F4-6 (to RIVERSIDE): each its own words, no comma, beside the line on the side of the cable it is spliced into; one range alone stays where it was', () => {
+  const SP = globalThis.Splice, r = run2(), sh = sheetsOf(r.model, 'sld')[0], P = sh.prims;
+  const at = P.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
+  const byCab = {}; at.forEach((q) => { const c = q.part.split(':')[1]; (byCab[c] = byCab[c] || []).push(q); });
+  const two = Object.values(byCab).find((L) => L.length === 2); assert.ok(two, 'a cable end with two ranges: ' + at.map((q) => q.part + ' ' + q.s).join(' | '));
+  two.sort((a, b) => String(a.s).localeCompare(String(b.s)));
+  assert.deepEqual(two.map((q) => q.s), ['F1-3', 'F4-6'], 'each range its own words, no comma');
+  assert.notEqual(two[0].part, two[1].part, 'each its own part');
+  // the cable's line there (the small cell's cable into CL-0720) and the two cables it is spliced into
+  const cab = P.find((q) => q.k === 'pl' && q.part === 'cab:d7f2~d7tn20~d7tp20'), me = centre(SP.primBox(P.filter((q) => q.part === 'sym:d7tp20')));
+  const end = cab.pts.reduce((b, p) => (Math.hypot(p[0] - me[0], p[1] - me[1]) < Math.hypot(b[0] - me[0], b[1] - me[1]) ? p : b));
+  const nxt = cab.pts[cab.pts.indexOf(end) === 0 ? 1 : cab.pts.length - 2], u = [nxt[0] - end[0], nxt[1] - end[1]];
+  const side = (p) => Math.sign(u[0] * (p[1] - end[1]) - u[1] * (p[0] - end[0]));
+  const s1 = side(centre(SP.primBox([two[0]]))), s2 = side(centre(SP.primBox([two[1]])));
+  assert.ok(s1 && s2 && s1 !== s2, 'on the two sides of the line, never across it');
+  const far = (id) => centre(SP.primBox(P.filter((q) => q.part === 'sym:' + id)));
+  assert.equal(s1, side(far('d7tp12')), 'F1-3 on the side of the cable to CL-0712 (PINEWOOD)');
+  assert.equal(s2, side(far('d7site02')), 'F4-6 on the side of the cable to RIVERSIDE');
+  // the words never on the line
+  two.forEach((q) => { const b = SP.primBox([q]); assert.ok(!cab.pts.some((p, i) => i && segHits(cab.pts[i - 1], p, b)), q.s + ' clear of the line'); });
+  // one connection only: its range as before (one piece, beside the line where the app put it)
+  const r1 = run2({ to: ['d7site01'], count: 3 }), P1 = sheetsOf(r1.model, 'sld')[0].prims.filter((q) => q.k === 'tx' && /^fib:[^:]+:d7tp20:/.test(q.part || ''));
+  assert.ok(P1.every((q) => !/,/.test(q.s)), 'no comma: ' + P1.map((q) => q.s));
+});
+/** a segment a-b through box b (x0, y0, x1, y1) */
+function segHits(a, c, b) { for (let t = 0; t <= 1; t += 0.02) { const x = a[0] + (c[0] - a[0]) * t, y = a[1] + (c[1] - a[1]) * t; if (x > b[0] + 0.05 && x < b[2] - 0.05 && y > b[1] + 0.05 && y < b[3] - 0.05) return true; } return false; }
+

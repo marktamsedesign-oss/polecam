@@ -93,6 +93,10 @@
          alike in a row as one line (P13-16 RESERVED: SITE / PROJECT, P20 BROKEN AT 1,250 m: REMARKS): the part lbl:<id>:pn.
    [E59] (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels") words the user placed by hand (moved, turned
          or sized) never push other words away: [E42] moves a label off what it meets, but not off those (they meet where the hand put them).
+   [E60] (stage 34, item 107, the owner: "can you move the fiber assignments on the left or right side where it will be splice into?") on
+         the single line, where a cable's ranges at a point go to different sides, each range is beside the line on the side of the cable it
+         is spliced into there (left or right of an upright cable, over or under a level one), each its own words with no comma, never
+         across the line.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -906,9 +910,10 @@
   /* a cable's fibers at a closure, one group per direction (the leg's end beyond the closure) and per look */
   function labelsAt(P, id, c) {
     const L = [], out = [];
-    (P.nodeSp.get(id) || []).concat((P.thru && P.thru.get(id)) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id }); });
-    (P.ends.get(id) || []).forEach(e => { if (e.c === c) L.push({ f: e.f, dir: e.other, st: e.st, id: e.id }); });
-    L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) { g.f = g.f.concat(x.f); if (g.ids.indexOf(x.id) < 0) g.ids.push(x.id); } else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id, ids: [x.id] }); }); /* ([E56] ids: the connections a line holds) */
+    /* ([E60] oc: the cable each is spliced into there) */
+    (P.nodeSp.get(id) || []).concat((P.thru && P.thru.get(id)) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id, oc: s.b.c }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id, oc: s.a.c }); });
+    (P.ends.get(id) || []).forEach(e => { if (e.c === c) L.push({ f: e.f, dir: e.other, st: e.st, id: e.id, oc: null }); });
+    L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) { g.f = g.f.concat(x.f); if (g.ids.indexOf(x.id) < 0) g.ids.push(x.id); if (g.oc.indexOf(x.oc) < 0) g.oc.push(x.oc); } else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id, ids: [x.id], oc: [x.oc] }); }); /* ([E56] ids: the connections a line holds) */
     return out.sort((x, y) => Math.min.apply(null, x.f) - Math.min.apply(null, y.f));
   }
   /* pieces of one physical existing cable at a closure: the fibers not cut there pass straight through */
@@ -1357,8 +1362,8 @@
          and in the CONNECTIONS table */
       const line = (tb) => { if (!gs.length) return [];
         if (tb) return [{ s: 'TBF', lay: 'FIBER_USED', ref: 'leg:' + gs[0].id, pc: pcKey(gs[0].id), cn: [].concat(...gs.map(g => g.ids.map(String))) }];
-        const runs = gs.map((g, i) => ({ s: (g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (i < gs.length - 1 ? ',' : ''), boxed: g.look === 'spliced', ref: 'leg:' + g.id, pc: pcKey(g.id), cn: g.ids.map(String) }));
-        return runs.length === 1 ? [Object.assign({ lay: 'FIBER_USED' }, runs[0])] : [{ s: runs.map(r => r.s).join(' '), lay: 'FIBER_USED', runs }]; };
+        const runs = gs.map((g, i) => ({ s: (g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS') + (i < gs.length - 1 ? ',' : ''), t: g.f.length ? fmtRanges(g.f, 'F') : 'NO FREE FIBERS', oc: g.oc.length === 1 ? g.oc[0] : null, boxed: g.look === 'spliced', ref: 'leg:' + g.id, pc: pcKey(g.id), cn: g.ids.map(String) }));
+        return runs.length === 1 ? [Object.assign({ lay: 'FIBER_USED', runs: [runs[0]] }, runs[0])] : [{ s: runs.map(r => r.s).join(' '), lay: 'FIBER_USED', runs }]; };
       if (isByp(P, id)) { const pr = bypPorts(P, id, c); return line(false)
         .concat(bypFdu(P, id, c) ? [{ s: bypFdu(P, id, c), lay: 'TEXT', ref: 'pt:' + id }] : []).concat(pr.length ? [{ s: 'PORT ' + fmtRanges(pr), lay: 'TEXT', ref: 'pt:' + id }] : []); }
       return line(P.ctbf.has(id + '|' + c.key));
@@ -1502,18 +1507,30 @@
         const { c, A, B, ux, uy, s, fsj, off, J, ang } = q;
         [[q.a, 1, q.ta], [q.b, -1, q.tb]].forEach(([id, sg, t0]) => {
           const list = endLabels(c, id), hw = half(id)[0]; if (!list.length) return;
+          /* [E60] (stage 34, item 107) a cable's end whose ranges go to different sides: each range on the side of the cable it is spliced
+             into there (that cable leaving the point to the left of this one: left of it; of a level one: over or under it), each its own
+             words, no comma, never across the line; a range spliced straight on (or into more than one cable) on the side the words take.
+             One range, or all to one side: as before. Cables run side by side between two points: as before */
+          const sideOf = r => { if (q.lens || !r || !r.oc) return 0; const q2 = geo.find(z => z.c === r.oc && (z.a === id || z.b === id)), me = pos.get(id); if (!q2 || !me) return 0;
+            const far = q2.a === id ? q2.B : q2.A, vx = far.x - me.x, vy = far.y - me.y, L2 = Math.hypot(vx, vy) || 1, t = (vx * s[0] + vy * s[1]) / L2; return Math.abs(t) < 0.35 ? 0 : (t > 0 ? 1 : -1); };
           const at = (T, sd, more, gp) => list.forEach((x, k) => {
-            const w = textW(x.s, 1.9), d = Math.max(9, hw + 1.6 + w / 2, q.j ? t0 + J + 1.2 + w / 2 : 0, q.ftw ? q.ftw(id) + w / 2 : 0) + more, o = 2.4 + (gp || 0) + k * 3.6;
-            const x0 = (sg > 0 ? A.x + ux * d : B.x - ux * d) + s[0] * (off + sd * o), y0 = (sg > 0 ? A.y + uy * d : B.y - uy * d) + s[1] * (off + sd * o);
-            /* ([E57] the runs of one line, side by side along it, centred as the whole line is) */
-            const rs = x.runs || [x], ra = ang * Math.PI / 180, ex = Math.cos(ra), ey = Math.sin(ra), gap = rs.length > 1 ? (w - rs.reduce((t, r) => t + textW(r.s, 1.9), 0)) / (rs.length - 1) : 0;
-            let u = -w / 2;
-            rs.forEach((r, i) => {
-              const wr = textW(r.s, 1.9), cx = x0 + ex * (u + wr / 2), cy = y0 + ey * (u + wr / 2), bw = wr - (/,$/.test(r.s) ? textW(',', 1.9) : 0); u += wr + gap;
-              T.ref = r.ref || x.ref || 'cab:' + c.key; T.pt = r.boxed ? 'fb:' + c.k + ':' + id + ':' + k + '.' + i : null; T.pc = r.pc || 'x';
-              T.tx(cx, cy, r.s, 1.9, x.lay, { al: 'c', va: 'm', rot: ang, cn: r.cn || null });
-              if (r.boxed) rotBox(T, cx - ex * (wr - bw) / 2, cy - ey * (wr - bw) / 2, bw + 1.6, 3.4, ang, 'FIBER_RESERVED');
-              T.pt = null; T.pc = null;
+            const rs0 = x.runs || [x], pf = rs0.map(sideOf), split = rs0.length > 1 && new Set(pf.map(v => v || sd)).size > 1;
+            /* (each side's runs, as a line: the words of the ranges of that side, a comma between them there) */
+            const lines = (split ? [sd, -sd] : [sd]).map(sv => { const rr = rs0.map((r, i) => ({ r, i })).filter(z => !split || (pf[z.i] || sd) === sv); if (!rr.length) return null;
+              const ws = split ? rr.map((z, j) => z.r.t != null ? z.r.t + (j < rr.length - 1 ? ',' : '') : z.r.s) : rr.map(z => z.r.s); return { sv, rr, ws, w: split ? textW(ws.join(' '), 1.9) : textW(x.s, 1.9) }; }).filter(Boolean);
+            const w = Math.max(...lines.map(l => l.w)), d = Math.max(9, hw + 1.6 + w / 2, q.j ? t0 + J + 1.2 + w / 2 : 0, q.ftw ? q.ftw(id) + w / 2 : 0) + more, o = 2.4 + (gp || 0) + k * 3.6;
+            lines.forEach(ln => {
+              const x0 = (sg > 0 ? A.x + ux * d : B.x - ux * d) + s[0] * (off + ln.sv * o), y0 = (sg > 0 ? A.y + uy * d : B.y - uy * d) + s[1] * (off + ln.sv * o);
+              /* ([E57] the runs of one line, side by side along it, centred as the whole line is) */
+              const ra = ang * Math.PI / 180, ex = Math.cos(ra), ey = Math.sin(ra), gap = ln.rr.length > 1 ? (ln.w - ln.ws.reduce((t, v) => t + textW(v, 1.9), 0)) / (ln.rr.length - 1) : 0;
+              let u = -ln.w / 2;
+              ln.rr.forEach((z, j) => { const r = z.r, i = z.i, tx = ln.ws[j];
+                const wr = textW(tx, 1.9), cx = x0 + ex * (u + wr / 2), cy = y0 + ey * (u + wr / 2), bw = wr - (/,$/.test(tx) ? textW(',', 1.9) : 0); u += wr + gap;
+                T.ref = r.ref || x.ref || 'cab:' + c.key; T.pt = r.boxed ? 'fb:' + c.k + ':' + id + ':' + k + '.' + i : null; T.pc = r.pc || 'x';
+                T.tx(cx, cy, tx, 1.9, x.lay, { al: 'c', va: 'm', rot: ang, cn: r.cn || null });
+                if (r.boxed) rotBox(T, cx - ex * (wr - bw) / 2, cy - ey * (wr - bw) / 2, bw + 1.6, 3.4, ang, 'FIBER_RESERVED');
+                T.pt = null; T.pc = null;
+              });
             });
           });
           const cands = [];
