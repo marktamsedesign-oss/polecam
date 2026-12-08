@@ -3631,9 +3631,17 @@
     /* a highlight: a fill behind it, a little larger than it */
     keys.filter(want).forEach(k => {
       const e = E[k]; if (!e.hl || e.hide) return; const idx = []; res.forEach((q, i) => { if ((q.part === k || q.grp === k) && !q.ldr) idx.push(i); }); if (!idx.length) return; /* ([E51] behind the words, not their arrow; [E56] a group's: behind all its pieces) */
-      const b = primBox(idx.map(i => res[i])), g = 0.6, hex = String(e.hl).toUpperCase(), v = parseInt(hex.slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+      const ps = idx.map(i => res[i]), g = 0.6, hex = String(e.hl).toUpperCase(), v = parseInt(hex.slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
       let best = 7, bd = Infinity; ACI_RGB.forEach((c, a) => { if (!c) return; const dd = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; if (dd < bd) { bd = dd; best = a; } });
-      const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts: [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]], part: k, hlf: 1 };
+      /* (stage 34, item 110, as the Drawing's: "a little larger than their lines, turned with them") words turned alike: the box turned with them */
+      const r0 = ps[0].k === 'tx' ? +ps[0].rot || 0 : 0, turn = r0 % 180 !== 0 && ps.every(q => q.k === 'tx' && (+q.rot || 0) === r0);
+      let pts;
+      if (turn) { const r = r0 * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r); let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+        ps.forEach(p => { const w = textW(p.s, p.h, p.bold), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, pu = p.p[0] * c + p.p[1] * sn, pv = -p.p[0] * sn + p.p[1] * c;
+          u0 = Math.min(u0, pu + a); u1 = Math.max(u1, pu + a + w); v0 = Math.min(v0, pv - 0.25 * p.h); v1 = Math.max(v1, pv + 1.05 * p.h); });
+        const W = (u, w) => [u * c - w * sn, u * sn + w * c]; pts = [W(u0 - g, v0 - g), W(u1 + g, v0 - g), W(u1 + g, v1 + g), W(u0 - g, v1 + g)]; }
+      else { const b = primBox(ps); pts = [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]]; }
+      const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts, part: k, hlf: 1 };
       hl.set(k, f); res.splice(idx[0], 0, f);
     });
     /* the draw order: to the front (drawn last) or to the back (drawn first) */

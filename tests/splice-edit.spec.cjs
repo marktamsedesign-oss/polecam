@@ -1729,3 +1729,39 @@ test('the Details cards (stage 34, item 108, the owner: "i prefer the GUI of pho
   }
 });
 
+test('text highlight on the splicing drawings (stage 34, item 110, the owner: "text highlight is not found on the CEF, please put it here and on the splicng as well"): as the Drawing\'s (its colours and any other colour) for a word piece on both drawings; a fill behind it, turned with it; in the PDF and the DXF; kept when the app is opened again; Undo', async () => {
+  const { ctx, page, fr: fr0, errors } = await openPage(); let fr = fr0;
+  await answer(fr); await wait(page, 300);
+  await page.addStyleTag({ content: '#toast{display:none!important}' }); await fr.addStyleTag({ content: '#toast{display:none!important}' });
+  const pickOne = async (v, k) => { await S(fr, ([w, key]) => { window.UI.setView(w); window.UI.setMode('edit'); window.AskPage.state.sel = []; window.UI.render(); window.UIstage.showPart(key, 260); }, [v, k]); await wait(page, 350);
+    const P = await scrOf(page, fr, await grab(fr, k)); await page.mouse.click(P.x, P.y); await wait(page, 600); assert.deepEqual(await S(fr, () => window.AskPage.state.sel.slice()), [k]); };
+  const fill = (v, k) => S(fr, ([w, key]) => { const f = window.UIcore.out(w).prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === key); return f ? f.col.rgb : null; }, [v, k]);
+  // the single line: the ODF's details; the palette as the Drawing's: Off, its seven colours and any other colour
+  await pickOne('sld', 'lbl:d7site01:r');
+  await fr.click('#tb [data-a="hl"]'); await wait(page, 200);
+  const pal = await S(fr, () => ({ sw: [...document.querySelectorAll('.pal [data-a="hlpick"]')].map((b) => b.getAttribute('data-v')), any: !!document.querySelector('.pal .hlpick input[type=color]#hlAny') }));
+  assert.deepEqual(pal, { sw: ['0', '#FFFF00', '#FFF3A0', '#C8F7C5', '#CDE8FF', '#FFD1E8', '#FFD8A8', '#FFFFFF'], any: true }, 'Off, the Drawing\'s seven, another colour');
+  await fr.click('.pal [data-a="hlpick"][data-v="#FFFF00"]'); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.E.sld['lbl:d7site01:r'].hl), '#FFFF00'); assert.equal(await fill('sld', 'lbl:d7site01:r'), '#FFFF00', 'a fill behind it');
+  assert.equal(await fill('sld', 'lbl:d7site01:n'), null, 'its name: none');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.equal(await fill('sld', 'lbl:d7site01:r'), null, 'Undo: none'); await S(fr, () => window.UIcore.redo()); await wait(page, 300);
+  // any other colour, on a turned piece of the detailed drawing: the box turned with it
+  await pickOne('det', 'lbl:d7tp20:n');
+  await S(fr, () => window.UItb.tbAct('rot+')); await wait(page, 300);
+  await fr.click('#tb [data-a="hl"]'); await wait(page, 200);
+  await S(fr, () => { const i = document.getElementById('hlAny'); i.value = '#abcdef'; i.dispatchEvent(new Event('change', { bubbles: true })); }); await wait(page, 400);
+  assert.equal(await S(fr, () => window.AskPage.state.E.det['lbl:d7tp20:n'].hl), '#ABCDEF', 'any colour');
+  const turned = await S(fr, () => { const O = window.UIcore.out('det'), f = O.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7tp20:n'), t = O.prims.find((q) => q.k === 'tx' && q.part === 'lbl:d7tp20:n'); return [Math.atan2(f.pts[1][1] - f.pts[0][1], f.pts[1][0] - f.pts[0][0]) * 180 / Math.PI, t.rot]; });
+  assert.ok(Math.abs(turned[0] - turned[1]) < 0.5 && turned[1] !== 0, 'the box turned with the words: ' + turned);
+  // the PDF and the DXF: the fills
+  const out = await S(fr, () => { const sh = window.UIcore.sheetsAll(), d = window.Splice.toDXF(sh), p = window.Splice.toPDF(sh); let s = ''; for (let i = 0; i < p.length; i++) s += String.fromCharCode(p[i]); return { dxf: (d.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length, y: /\n?1 1 0 rg [^\n]* h f/.test(s), any: /0\.671 0\.804 0\.937 rg [^\n]* h f/.test(s) }; });
+  assert.ok(out.dxf >= 4 && out.y && out.any, 'in the DXF (SOLIDs) and the PDF (both fills): ' + JSON.stringify(out));
+  // kept when the app is opened again
+  await S(fr, () => window.AskPage.flush()); await wait(page, 300);
+  const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual([kept.E.sld['lbl:d7site01:r'].hl, kept.E.det['lbl:d7tp20:n'].hl], ['#FFFF00', '#ABCDEF'], 'saved with the work');
+  fr = await reopen(page); await wait(page, 300);
+  assert.deepEqual([await fill('sld', 'lbl:d7site01:r'), await fill('det', 'lbl:d7tp20:n')], ['#FFFF00', '#ABCDEF'], 'drawn again');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+

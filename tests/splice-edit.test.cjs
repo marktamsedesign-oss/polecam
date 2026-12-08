@@ -272,3 +272,21 @@ test('reserve ports\' details (item 109): site name, site ID (PLA ID), project, 
   assert.deepEqual(c.lines, ['PORT NOTES', 'P13 RESERVED 2026-12-08', 'P14 RESERVED: PLA-0000', 'P15 RESERVED: SAMPLE SITE']);
 });
 
+test('a highlight (item 110) as the Drawing\'s: any colour (the nearest of the DXF\'s colours there), a box a little larger than the words, turned with them; in the DXF a SOLID on HILITE', () => {
+  const SP = globalThis.Splice, r = run2(), m = clone(r.model);
+  m.edits = { sld: { 'lbl:d7tp20:n': { hl: '#ABCDEF', rot: 30 }, 'lbl:d7site01:r': { hl: '#FFFF00' } } };
+  const sh = sheetsOf(m, 'sld')[0], f = sh.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7tp20:n');
+  assert.ok(f, 'its fill'); assert.equal(f.col.rgb, '#ABCDEF', 'its own colour'); assert.ok(f.col.aci >= 1 && f.col.aci <= 9, 'and a DXF colour');
+  const e = [f.pts[1][0] - f.pts[0][0], f.pts[1][1] - f.pts[0][1]], ang = Math.atan2(e[1], e[0]) * 180 / Math.PI;
+  assert.ok(Math.abs(ang - 30) < 0.5, 'turned with the words: ' + ang.toFixed(1) + '°');
+  const tx = sh.prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7tp20:n');
+  assert.ok(tx.length && tx.every((q) => q.rot === 30), 'the words turned 30°');
+  const inQ = (p) => { const P = f.pts; let s = 0; for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], c = Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])); if (c) { if (s && c !== s) return false; s = c; } } return true; };
+  tx.forEach((q) => assert.ok(inQ(q.p), 'its words inside the turned box'));
+  const ar = Math.hypot(...e) * Math.hypot(f.pts[2][0] - f.pts[1][0], f.pts[2][1] - f.pts[1][1]), ab = SP.primBox([f]), aa = (ab[2] - ab[0]) * (ab[3] - ab[1]);
+  assert.ok(ar < aa * 0.8, 'not the larger level box round it');
+  const g = sh.prims.find((q) => q.k === 'fl' && q.lay === 'HILITE' && q.part === 'lbl:d7site01:r'); assert.ok(g && g.col.rgb === '#FFFF00' && g.col.aci === 2, 'yellow: ACI 2');
+  assert.ok(g.pts[0][1] === g.pts[1][1], 'level words: a level box');
+  const dxf = SP.toDXF([sh]); assert.ok((dxf.match(/\nSOLID\r?\n\s*8\r?\nSPL_HILITE\r?\n/g) || []).length >= 4, 'SOLIDs on its HILITE layer');
+});
+
