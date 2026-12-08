@@ -15,6 +15,9 @@
    - Cable ends on a side (item 63): on the single line a cable whose end's symbol was moved (or whose ends are set, edits['cab:<key>'].at)
      ends in the middle of a side of each box (the side facing the other end unless set; several on one side spread along it) and runs
      square; its words go with it; the DXF draws the same; not moved and not set (older work): as the plan draws it.
+   - Sheets and print (stage 32, the owner's Q9, Q10, Q12), on made-up models: a detailed drawing split into sheets has no sheet edge through an
+     element's box where the frames have room (Q9), each sheet prints MATCH LINE · SEE SHEET n along the edges it shares with the others (Q10);
+     a CONNECTIONS table too tall for the single line's sheet goes alone on the sheets after it, every row once (Q12). The old ways when asked.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -186,4 +189,37 @@ test('cable ends on a side: a moved symbol\'s cables end in the middle of a side
   [p4.pts[0], p4.pts[p4.pts.length - 1]].forEach((q) => assert.ok(['sym:d7tp12', 'sym:d7tp20'].some((b) => sideOf(q, B4.get(b).box)), 'an end on a side of its box: ' + q));
   // Auto again (the side removed): as the plan draws it
   assert.deepEqual(lines(sld({ ['cab:' + kA.slice(4)]: { at: {} } }))[kA].pts, L0[kA].pts);
+});
+
+/* (stage 32, Q9, Q10, Q12) made-up models: a chain of closures with a dummy NAP each, split over two sheets side by side; a site with 40 dummy NAPs */
+test('sheets and print: no sheet edge through a closure, match lines between sheets, a CONNECTIONS table that does not fit alone after the single line', () => {
+  const SP = globalThis.Splice;
+  const chain = (o) => { const pts = [{ id: 'A', type: 'site', name: 'DEMO WEST EXCHANGE', code: 'DMO1', status: 'existing', fdu: 'DMO1_FDU_001', ports: 96, active: '1-4' }, { id: 'B', type: 'site', name: 'DEMO EAST EXCHANGE', code: 'DMO2', status: 'existing', fdu: 'DMO2_FDU_001', ports: 96, active: '1-4' }], cables = [], links = [];
+    let prev = 'A'; for (let i = 1; i <= 5; i++) { const id = 'C' + i; pts.push({ id, type: 'closure', name: 'CL-90' + (10 + i), status: 'new', coords: '' }); cables.push({ id: 'k' + i, name: 'DEMO-48-L' + i, from: prev, to: id, size: 48, fpt: 12, status: 'new' }); prev = id;
+      pts.push({ id: 'D' + i, type: 'dnap', name: 'DN-90' + (10 + i), status: 'new', coords: '' }); cables.push({ id: 'd' + i, name: 'DEMO-12-D' + i, from: id, to: 'D' + i, size: 12, fpt: 12, status: 'new' }); links.push({ id: 'l' + i, a: 'A', b: 'D' + i, fibers: 2, state: 'tested' }); }
+    cables.push({ id: 'k6', name: 'DEMO-48-L6', from: prev, to: 'B', size: 48, fpt: 12, status: 'new' }); links.push({ id: 'lb', a: 'A', b: 'B', fibers: 4, state: 'tested' });
+    return Object.assign({ kind: 'access', fpt: 12, stage: 'plan', title: {}, points: pts, cables, links, edits: { det: { '@fit': [2, 1] } } }, o); };
+  const cuts = (m) => { const r = SP.build(Object.assign({}, m, { modelSpace: true }), ['detailed']), B = new Map();
+    r.sheets[0].prims.forEach((q) => { if (!q.part || !/^sym:/.test(q.part)) return; const b = SP.primBox([q]), o = B.get(q.part); B.set(q.part, o ? [Math.min(o[0], b[0]), Math.min(o[1], b[1]), Math.max(o[2], b[2]), Math.max(o[3], b[3])] : b); });
+    const fr = r.plan.mspace.det.frames, out = []; B.forEach((b, k) => fr.forEach((f) => [f.r.x0, f.r.x1].forEach((X) => { if (b[0] < X - 0.5 && b[2] > X + 0.5) out.push(k); }))); return [...new Set(out)].sort(); };
+  // Q9: the edge between the two sheets cut CL-9013 and DN-9012; now it cuts nothing
+  assert.deepEqual(cuts(chain({ noEdgeDodge: true })), ['sym:C3', 'sym:D2'], 'as before: the edge through a closure');
+  assert.deepEqual(cuts(chain()), [], 'no sheet edge through an element');
+  // Q10: each sheet names the other along the edge they share (the sheets as they print: the single line first)
+  const r = SP.build(chain(), ['sld', 'detailed']), det = r.sheets.map((s, i) => [s, i + 1]).filter(([s]) => s.vw === 'det');
+  assert.equal(det.length, 2);
+  const ml = det.map(([s]) => s.prims.filter((q) => q.part === 'match' && q.k === 'tx').map((q) => q.s));
+  assert.deepEqual(ml, [['MATCH LINE · SEE SHEET ' + det[1][1]], ['MATCH LINE · SEE SHEET ' + det[0][1]]]);
+  assert.ok(det.every(([s]) => s.prims.some((q) => q.part === 'match' && (q.k === 'ln' || q.k === 'pl') && q.lay === 'MATCH')), 'a match line on each');
+  assert.equal(SP.build(chain({ noMatch: true }), ['detailed']).sheets.flatMap((s) => s.prims).filter((q) => q.part === 'match').length, 0, 'model.noMatch: none');
+  // Q12: 40 connections: the table alone on the sheet after the single line, each row once; 8: on the single line's sheet as before
+  const star = (n, o) => { const pts = [{ id: 'A', type: 'site', name: 'DEMO EXCHANGE', code: 'DMO1', status: 'existing', fdu: 'DMO1_FDU_001', ports: 288, active: '1-4' }], cables = [], links = [];
+    for (let i = 1; i <= n; i++) { pts.push({ id: 'N' + i, type: 'dnap', name: 'DN-' + (100 + i), status: 'new', coords: '' }); cables.push({ id: 'c' + i, name: 'DEMO-' + i, from: 'A', to: 'N' + i, size: 12, fpt: 12, status: 'new' }); links.push({ id: 'l' + i, a: 'A', b: 'N' + i, fibers: 2, state: 'tested' }); }
+    return Object.assign({ kind: 'access', fpt: 12, stage: 'plan', title: {}, points: pts, cables, links }, o); };
+  const rows = (sh) => sh.prims.filter((q) => q.part === 'conn' && q.k === 'tx' && /^DN-1\d\d P/.test(q.s)).length, drawn = (sh) => sh.prims.filter((q) => /^(sym|cab):/.test(q.part || '')).length;
+  const big = SP.build(star(40), ['sld']).sheets, old = SP.build(star(40, { noAlone: true }), ['sld']).sheets, small = SP.build(star(8), ['sld']).sheets;
+  assert.equal(old.length, 1, 'as before: one sheet, the table under the diagram');
+  assert.equal(big.length, 2); assert.equal(rows(big[0]), 0, 'not on the diagram\'s sheet'); assert.ok(drawn(big[0]) > 0);
+  assert.equal(rows(big[1]), 40, 'every row on the last sheet'); assert.equal(drawn(big[1]), 0, 'alone'); assert.equal(big[1].label, 'Connections');
+  assert.equal(small.length, 1); assert.equal(rows(small[0]), 8, 'a table that fits: with the diagram');
 });

@@ -75,6 +75,15 @@
          anywhere inside the drawing as it is, under a leader; a cable's words, its length or its fibers' words beside their own cable,
          read across a stretch they found no place along); at the last it takes a place where it meets no words and no symbol. A label
          moves once; one moved by hand never.
+   [E51] (stage 32, items 92, 93, Q6) on the detailed drawing a cable's bundle moved by hand is routed again where it was dropped (square, its
+         ends on their boxes), a single-line cable moved by hand keeps its longest stretch where it was dropped; each cable's words have one
+         arrow, drawn again after every move, from their nearest side to their own oval's edge; a moved bundle leaves its words where they are.
+   [E52] (Q13) a cable on a way through a bypass says, in its words on the single line, the fibers the way carries (12F). model.noWayCount.
+   [E53] (Q9) the detailed drawing's frames laid by the app: the edges between its sheets moved off the elements' boxes (a closure's first),
+         within the room the frames have; a drawing fitted to them made a little smaller for that room (92 % at most). model.noEdgeDodge.
+   [E54] (Q12) a legend or CONNECTIONS table taller than 45 % of the drawing area goes alone on the sheets after the single line's.
+         model.noAlone.
+   [E55] (Q10) each frame's sheet prints a match line along each edge it shares with another and MATCH LINE · SEE SHEET n. model.noMatch.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -3179,6 +3188,26 @@
       for (let k = 0; k <= n; k++) { const e = (E && E['frm:' + k]) || {}; if (e.hide) continue; const x = k * FW + (+e.dx || 0), y = +e.dy || 0; out.push({ i: k, x, y, bx: k * FW, by: 0, r: R(x, y) }); }
       return out;
     };
+    /* [E55] (stage 32, Q10, the owner: yes to "print match lines between sheets") on a frame's sheet, each edge it shares with another frame
+       (beside it, within 2 mm, along 10 mm or more): a match line just inside the edge, along what they share, and MATCH LINE · SEE SHEET n
+       (that frame's sheet as it prints) beside it, inside, on white, where it covers the least. model.noMatch: none */
+    const matchMarks = (fr, j, prims, n0) => {
+      const f = fr[j], G = new Gfx(), obst = prims.filter(q => q.k === 'tx' || q.k === 'pl' || q.k === 'ln' || q.k === 'fl').map(q => primBox([q]));
+      const meets = b => obst.reduce((n, o) => n + (o[0] < b[2] && o[2] > b[0] && o[1] < b[3] && o[3] > b[1] ? 1 : 0), 0);
+      fr.forEach((o, k) => {
+        if (k === j) return; const a = f.r, b = o.r, oy = [Math.max(a.y0, b.y0), Math.min(a.y1, b.y1)], ox = [Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)];
+        const side = Math.abs(b.x0 - a.x1) <= 2 && oy[1] - oy[0] >= 10 ? 'R' : Math.abs(b.x1 - a.x0) <= 2 && oy[1] - oy[0] >= 10 ? 'L' : Math.abs(b.y0 - a.y1) <= 2 && ox[1] - ox[0] >= 10 ? 'T' : Math.abs(b.y1 - a.y0) <= 2 && ox[1] - ox[0] >= 10 ? 'B' : '';
+        if (!side) return; const v = side === 'L' || side === 'R', sp = v ? [oy[0] - f.y, oy[1] - f.y] : [ox[0] - f.x, ox[1] - f.x], e = side === 'R' ? AREA.x1 - 0.6 : side === 'L' ? AREA.x0 + 0.6 : side === 'T' ? AREA.y1 - 0.6 : AREA.y0 + 0.6, inw = side === 'R' || side === 'T' ? -1 : 1;
+        const s = 'MATCH LINE · SEE SHEET ' + (n0 + k + 1), h = 2.2, L = textW(s, h, true) + 2, d = 1.2 + h / 2 + 0.6;
+        const boxAt = t => { const m = sp[0] + (sp[1] - sp[0]) * t, c = e + inw * d; return v ? [c - h / 2 - 0.7, m - L / 2, c + h / 2 + 0.7, m + L / 2] : [m - L / 2, c - h / 2 - 0.7, m + L / 2, c + h / 2 + 0.7]; };
+        if (L + 4 > sp[1] - sp[0]) return;
+        let bt = null; [0.5, 0.35, 0.65, 0.2, 0.8].forEach(t => { const bx = boxAt(t), ok = bx[0] >= AREA.x0 && bx[2] <= AREA.x1 && bx[1] >= AREA.y0 && bx[3] <= AREA.y1, c = meets(bx) + (ok ? 0 : 1e3) + Math.abs(t - 0.5); if (!bt || c < bt.c) bt = { t, c, bx }; });
+        if (v) G.ln(e, sp[0], e, sp[1], 'MATCH'); else G.ln(sp[0], e, sp[1], e, 'MATCH');
+        const bx = bt.bx; G.frect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1], 'HILITE', { col: WHITE });
+        G.tx((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2, s, h, 'MATCH', { al: 'c', va: 'm', bold: true, rot: v ? 90 : 0 });
+      });
+      G.p.forEach(q => { q.part = 'match'; }); return G.p;
+    };
     /* sheet list[n0] holds the drawing as placed (draw: its prims), its legend and CONNECTIONS box; fit: how it was placed when not by hand */
     const mspace = (list, n0, draw, A, E, head, vw, fit) => {
       const sh = list[n0]; if (!sh) return;
@@ -3262,7 +3291,8 @@
       }
       if (fr.length === 1 && !fr[0].x && !fr[0].y && !outN) { if (vw === 'det') sh.label = 'Splicing details'; return; } /* (one sheet as it always was) */
       const M = E ? applyEdits(sh.prims, E, 'sheet') : sh.prims; /* (the legend's and the CONNECTIONS box's moves, before the frames cut them) */
-      const S2 = fr.map((f, j) => ({ head, prims: clipTo(xf(M, 1, -f.x, -f.y), AREA), vw, msDone: true, label: vw === 'det' ? 'Splicing details' + (fr.length > 1 ? ' ' + (j + 1) : '') : '' }));
+      const S2 = fr.map((f, j) => { const prims = clipTo(xf(M, 1, -f.x, -f.y), AREA); if (fr.length > 1 && !model.noMatch) prims.push(...matchMarks(fr, j, prims, n0));
+        return { head, prims, vw, msDone: true, label: vw === 'det' ? 'Splicing details' + (fr.length > 1 ? ' ' + (j + 1) : '') : '' }; });
       list.splice(n0, 1, ...S2);
     };
     for (const v of views) {
