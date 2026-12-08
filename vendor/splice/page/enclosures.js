@@ -682,7 +682,7 @@
   var PLW = { home: 'Tap where the ODF goes', site: 'Tap where the ODF goes', byp: 'Tap where the bypass site goes', clo: 'Tap the cable the closure goes on', dnap: 'Tap the cable the dummy NAP goes on', cab: 'Tap the start ODF, then the closures, dummy NAPs and bypasses on the way, then the end ODF; tap the last one again (or Enter) to finish' };
   function placeStart(kind, o) { if (kind === 'home') kind = 'site'; /* (Beta 7.34, item 61: one ODF) */ if (!PLW[kind]) return cvForm(kind); o = o || {}; window.UI.closeOverlay(); if (ST.view !== 'sld') window.UI.setView('sld'); ST.place = { kind: kind, pts: o.from ? [o.from] : [], thenByp: o.thenByp || null }; ST.sel = []; window.UI.render(); window.UI.toast((o.from ? 'A cable from ' + nm(o.from) + ': tap its other points' + (o.thenByp ? ' (then it is made a bypass)' : '') + '; the last one twice (or Enter)' : PLW[kind]) + ' · Esc: cancel', '', { tip: 'place:' + kind + (o.from ? ':from' : '') }); }
   function placeEnd(msg) { ST.place = null; ST.placedT = Date.now(); /* (stage 31, F4: the double-click that finished it opens nothing) */ window.UI.render(); if (msg) window.UI.toast(msg); }
-  function looseOf(m) { return E.looseOf(ST.A, m); }
+  function looseOf(m) { return E.looseOf(ST.A, m, ST.ctx && ST.ctx.B); }
   function recAt(e, n) { return at({}, e, n); }
   function placeTap(key, xy, qo) { /* (qo.quiet, item 69's COPY: no form; the new point's id back) */
     var Q = ST.place, k = Q.kind, c0 = cv(), all = c0.recs.concat(ST.P.records || []);

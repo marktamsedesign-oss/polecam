@@ -415,12 +415,16 @@
     return true;
   }
   /* a point placed on the blank canvas that no cable reaches yet: drawn with NO CABLE YET */
-  function looseOf(A, m) {
-    var have = {}; (m.points || []).forEach(function (p) { have[p.id] = 1; });
+  function looseOf(A, m, B) {
+    var have = {}, bp = (B && B.ptBy) || {}; (m.points || []).forEach(function (p) { have[p.id] = 1; });
     return (((A.canvas || {}).recs) || []).filter(function (r) { return !have[r.id] && r.element !== 'ODF' && !r._route && !r._byp2; }).map(function (r) {
       var t = r.bypass ? 'closure' : r.element === 'Site' ? 'site' : r.nap ? 'dnap' : r.closure ? 'closure' : ''; if (!t) return null;
       /* (Beta 7.34, item 60) a bypass placed here: its own symbol (not an ODF's) */
-      var o = { id: r.id, type: t, name: String(r.element === 'Site' ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId || r.id).toUpperCase(), status: /exist/i.test(r.element === 'Site' ? r.status : (r.boq || {}).cloSt || (r.boq || {}).napSt || r.status) ? 'existing' : 'new', loose: true }; if (r.bypass) o.bypass = true; return o;
+      var o = { id: r.id, type: t, name: String(r.element === 'Site' ? String(r.poleId || '').split(' / ')[0] : r.nap ? r.napId : r.closureId || r.id).toUpperCase(), status: /exist/i.test(r.element === 'Site' ? r.status : (r.boq || {}).cloSt || (r.boq || {}).napSt || r.status) ? 'existing' : 'new', loose: true }; if (r.bypass) o.bypass = true;
+      /* (stage 35, item 126) a site with no cable yet: its ODF's ports as its page sets them (its record's size, or the size picked: D.odf, A.size),
+         not 12 (the engine's guess for a site with no cable) */
+      if (t === 'site' && !r.bypass) { var q = bp[r.id] || {}, sz = +q.ports || +(A.size || {})[r.id] || 0; if (sz) o.ports = sz; if (q.fdu) o.fdu = q.fdu; }
+      return o;
     }).filter(Boolean);
   }
   /* a site made a bypass (A.byp): its two ODFs (its own, or a second one beside the first) */
@@ -443,7 +447,10 @@
     var X = A.xcab || [], by = {}; P.records.forEach(function (r) { by[r.id] = r; });
     /* the blank canvas: the points and cables the user added by hand (A.canvas), as the survey and Route would have them */
     var cv = A.canvas || {};
-    (cv.recs || []).forEach(function (r) { if (by[r.id]) return; var c = clone(r); P.records.push(c); by[c.id] = c; });
+    /* (stage 35, item 126, the owner: "i am unable to adjust ports as needed by the user") an ODF placed here takes the size picked on its page
+       (D.odf, as an ODF of the survey the app could not write: applyData sizes those, before the canvas is added) */
+    var DO = (D && D.odf) || {};
+    (cv.recs || []).forEach(function (r) { if (by[r.id]) return; var c = clone(r); if (+DO[c.id] > 0 && c.element === 'ODF') c.boq = Object.assign({}, c.boq, { odf: Math.round(+DO[c.id]) + 'F' }); P.records.push(c); by[c.id] = c; });
     (cv.runs || []).forEach(function (R) { var d = (D && D.run || {})[R.fid] || {}; P.runs.push(Object.assign({}, R, { hand: true }, +d.size ? { size: +d.size } : {}, +d.fpt ? { fpt: +d.fpt } : {})); }); /* ((stage 29, item 77) hand: no length from the points' coordinates) */
     /* a closure or a dummy NAP placed on a cable: in its RUN's path (the cable is cut there into two stretches, same ID and leg) */
     rw();
@@ -585,7 +592,7 @@
     /* the joins at each closure are the data: connections traced through them, drawn by the engine (its links locked to the joined fibers) */
     var J = JC.derive(base, A, set);
     J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff) J.model.noLanes = true; J.model.texts = (A.texts || []).slice();
-    J.model.points = (J.model.points || []).concat(looseOf(A, J.model));
+    J.model.points = (J.model.points || []).concat(looseOf(A, J.model, B));
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });
     /* (Beta 7.33, the owner: "dummy nap was set to have 8 pigtails but details says P1-P24") a dummy NAP's pigtails and splices on the drawings

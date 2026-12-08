@@ -1,0 +1,154 @@
+/* (stage 35) The splicing details' page, in the app's frame with the app's own host, on a made-up project (tests/splice-fixture.cjs: every
+   name, ID, place and number is made up). Run: node --test tests/splice-s35.spec.cjs
+   - Item 126 (the owner: "i am unable to adjust ports as needed by the user.. it does not change or reflect the ports selected to change"): an
+     ODF placed on the page (Add › ODF), with and without a cable: Size ▾ 24 then 144 changes its heading, its grid and its pigtails (before:
+     it kept 48, the size picked went to D.odf, which the canvas's own records never read; with no cable it showed 12, the engine's guess for
+     a site with no cable, not its ODF's 48); the Reserve, Broken and Vacant brushes on its ports,
+     with a mouse and with a finger (phone), each tap answered in words; a size smaller than the ports in use: taken, and said which ports are
+     past it. The same on the survey's ODF (its record, through the app) and on a dummy NAP. */
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const F = require('./splice-fixture.cjs');
+
+const root = path.resolve(__dirname, '..');
+const USER = { name: 'DEMO SURVEYOR', mobile: '09170000000', email: 'tester@example.invalid', company: 'DEMO CONTRACTOR' };
+
+let server, browser, base;
+before(async () => {
+  server = http.createServer(async (req, res) => {
+    try {
+      const rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      const file = path.resolve(root, '.' + (rel === '/' ? '/index.html' : rel));
+      if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+      if (rel === '/org.json') { res.writeHead(404).end(); return; }
+      const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
+      res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
+      res.end(await fsp.readFile(file));
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+});
+after(async () => { if (browser) await browser.close(); if (server) await new Promise((resolve) => server.close(resolve)); });
+
+/** The app with the made-up project (o.phone: 390 x 844, touch; o.edit(b): the project changed before it loads), the splicing page open on it. */
+async function openPage(o) {
+  o = o || {};
+  const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
+    : { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const b = F.build(); if (o.edit) o.edit(b);
+  await page.goto(base + 'manifest.json');
+  await page.evaluate(async ({ recs, name, meta, USER }) => {
+    await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
+      r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); recs.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+    localStorage.setItem('polecam.settings', JSON.stringify({ projects: [name], project: name, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true,
+      drawMapKind: 'off', meta: { [name]: meta } }));
+  }, { recs: b.recs, name: b.name, meta: b.meta, USER });
+  await page.goto(base + 'index.html');
+  await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+  assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
+  let fr = null; for (let i = 0; i < 120 && !fr; i++) { await page.waitForTimeout(250); fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url())); }
+  assert.ok(fr, 'the page\'s frame');
+  await fr.waitForFunction(() => window.AskPage && window.AskPage.state && window.AskPage.state.A && window.AskPage.state.model, null, { timeout: 30000 });
+  await page.waitForTimeout(400);
+  return { ctx, page, fr, errors };
+}
+const wait = (page, ms) => page.waitForTimeout(ms);
+const S = (fr, fn, arg) => fr.evaluate(fn, arg);
+const answer = (fr) => S(fr, () => { const U = window.UIpanel; U.qAct('start', 'd7pp20'); U.qAct('to', 'd7site01'); U.qAct('to', 'd7site02'); U.qAct('toDone'); U.qAct('count', '3'); });
+/** A real tap (a finger on a phone, else a mouse's click) on the first element matching sel in the page's frame. */
+async function tap(page, fr, sel, phone) {
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const q = await fr.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
+  assert.ok(q, 'on the page: ' + sel);
+  if (phone) await page.touchscreen.tap(fb.x + q.x, fb.y + q.y); else await page.mouse.click(fb.x + q.x, fb.y + q.y);
+  await wait(page, 400);
+}
+/** Add › ODF on the page (a new site, SITE 1), and with o.cable a cable from it to a closure placed on the survey's cable (as the owner did). */
+async function placeSite(page, fr, o) {
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  const site = await S(fr, () => { window.UIenc.placeStart('site'); const id = window.UIenc.placeTap(null, [200, 200], { quiet: true }); window.UI.closeOverlay(); return id; });
+  if (o && o.cable) {
+    const pk = await S(fr, () => window.AskPage.state.ctx.B.pieces.filter((p) => p.fid === 'd7f2')[0].key);
+    const c1 = await S(fr, (k) => { window.UIenc.placeStart('clo'); const id = window.UIenc.placeTap('cab:' + k, null, { quiet: true }); window.UI.closeOverlay(); return id; }, pk);
+    await S(fr, ([x, y]) => { window.UIenc.placeStart('cab'); window.UIenc.placeTap('sym:' + x); window.UIenc.placeTap('sym:' + y); window.UIenc.placeTap('sym:' + y); }, [site, c1]); await wait(page, 300);
+    await S(fr, () => window.UI.closeOverlay()); await wait(page, 300);
+    assert.equal(await S(fr, () => window.AskPage.state.A.canvas.runs.length), 1, 'its cable');
+  }
+  return site;
+}
+/** An ODF's page as the user sees it: its heading, its grid's ports, its tally, the ports the page counts, its port states. */
+const odfNow = (fr, id) => S(fr, (id) => ({ sub: (document.querySelector('#pbody .ehd .es') || {}).textContent || '', grid: document.querySelectorAll(`#pbody [data-fdu="port"][data-id="${id}"]`).length,
+  tally: ((document.querySelector('#pbody .tally') || {}).textContent || '').replace(/\s+/g, ' ').trim(), ports: (window.AskPage.state.ctx.B.ptBy[id] || {}).ports,
+  pst: ((window.AskPage.state.A.term || {})[id] || {}).pst || {}, toast: (document.getElementById('toast') || {}).textContent || '' }), id);
+const pickSize = async (page, fr, n, phone) => { if (await S(fr, () => !document.querySelector('#detCard.open'))) await tap(page, fr, '#pbody .dsum', phone); await tap(page, fr, '#pbody [data-dd="ODF size"] .ddbtn', phone); await tap(page, fr, `.ddlist:not([hidden]) [role="option"][data-v="${n}"]`, phone); };
+
+for (const phone of [false, true]) for (const cable of [false, true]) {
+  test(`item 126: an ODF placed on the page (Add › ODF${cable ? ', a cable on it' : ', no cable'}), ${phone ? 'a phone\'s taps' : 'a mouse'}: Size ▾ 24 and 144 change its page; the Reserve, Broken and Vacant brushes change its ports, each tap said; a smaller size than the ports in use said`, async () => {
+    const { ctx, page, fr, errors } = await openPage({ phone });
+    await answer(fr); await wait(page, 300);
+    const id = await placeSite(page, fr, { cable });
+    await S(fr, (id) => window.UIpanel.openPanel('fdu:' + id), id); await wait(page, 400);
+    let o = await odfNow(fr, id);
+    assert.equal(o.ports, 48); assert.equal(o.grid, 48, JSON.stringify(o)); assert.match(o.sub, /48 ports/);
+    await pickSize(page, fr, 24, phone); o = await odfNow(fr, id);
+    assert.deepEqual([o.ports, o.grid, /24 ports/.test(o.sub)], [24, 24, true], 'Size ▾ 24: its heading and grid (it kept 48 before): ' + JSON.stringify(o));
+    assert.equal(await S(fr, (id) => window.AskPage.state.D.odf[id + 'o'], id), 24, 'kept with the splicing');
+    await pickSize(page, fr, 144, phone); o = await odfNow(fr, id);
+    assert.deepEqual([o.ports, o.grid], [144, 144], 'Size ▾ 144');
+    // the brushes: Reserve (the first one for a new ODF), Broken, Vacant; each tap answered in words
+    assert.equal(await S(fr, () => document.querySelector('#pbody [data-el="brush"][aria-pressed="true"]').getAttribute('data-v')), 'reserve');
+    await tap(page, fr, `#pbody [data-fdu="port"][data-id="${id}"][data-v="14"]`, phone); o = await odfNow(fr, id);
+    assert.deepEqual(o.pst, { 14: 'reserve' }); assert.match(o.toast, /P14 reserve/); assert.match(o.tally, /Reserve 1 /);
+    await tap(page, fr, `#pbody [data-fdu="port"][data-id="${id}"][data-v="2"]`, phone); o = await odfNow(fr, id);
+    assert.deepEqual(o.pst, { 2: 'reserve', 14: 'reserve' }); assert.match(o.toast, /P2 reserve/, 'said again (not once a visit)');
+    await tap(page, fr, '#pbody [data-el="brush"][data-v="broken"]', phone); await tap(page, fr, `#pbody [data-fdu="port"][data-id="${id}"][data-v="3"]`, phone); o = await odfNow(fr, id);
+    assert.deepEqual(o.pst, { 2: 'reserve', 3: 'broken', 14: 'reserve' }); assert.match(o.toast, /P3 broken/);
+    await tap(page, fr, '#pbody [data-el="brush"][data-v="vacant"]', phone); await tap(page, fr, `#pbody [data-fdu="port"][data-id="${id}"][data-v="14"]`, phone); o = await odfNow(fr, id);
+    assert.deepEqual(o.pst, { 2: 'reserve', 3: 'broken' }); assert.match(o.toast, /P14 vacant/);
+    assert.ok(await S(fr, (id) => document.querySelector(`#pbody [data-fdu="port"][data-id="${id}"][data-v="2"]`).classList.contains('res') && document.querySelector(`#pbody [data-fdu="port"][data-id="${id}"][data-v="3"]`).classList.contains('brk'), id), 'shown on the grid');
+    // a size smaller than the ports in use: taken, and said
+    await tap(page, fr, '#pbody [data-el="brush"][data-v="reserve"]', phone); await tap(page, fr, `#pbody [data-fdu="port"][data-id="${id}"][data-v="40"]`, phone);
+    await pickSize(page, fr, 24, phone); o = await odfNow(fr, id);
+    assert.equal(o.ports, 24); assert.match(o.toast, /24 ports · P40 \(reserve\) is past port 24: left out until it is larger/, o.toast);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
+
+test('item 126: the survey\'s ODF (its record, through the app) and a dummy NAP: the size and the brushes take', async () => {
+  const { ctx, page, fr, errors } = await openPage({ edit: (b) => { const r = b.recs.find((x) => x.id === 'd7site02'); if (r) r.status = 'New'; } });
+  await answer(fr); await wait(page, 300);
+  // a new ODF of the survey: its size goes to its record (the app's), its ports follow
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site02')); await wait(page, 400);
+  const r0 = await odfNow(fr, 'd7site02');
+  const rid = await S(fr, () => window.AskPage.state.ctx.B.ptBy.d7site02.odf);
+  const can = await S(fr, (rid) => !!document.querySelector('#pbody [data-dd="ODF size"]') || !!window.UIcore.appRec(rid), rid);
+  if (await S(fr, () => !!document.querySelector('#pbody [data-dd="ODF size"]') || !!document.querySelector('#pbody .dsum'))) {
+    await pickSize(page, fr, r0.ports === 24 ? 72 : 24, false); await wait(page, 600);
+    const r1 = await odfNow(fr, 'd7site02'); assert.equal(r1.ports, r0.ports === 24 ? 72 : 24, 'its size: ' + JSON.stringify([r0, r1, can]));
+  }
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="reserve"]'); await tap(page, fr, '#pbody [data-fdu="port"][data-id="d7site02"][data-v="20"]');
+  assert.deepEqual((await odfNow(fr, 'd7site02')).pst, { 20: 'reserve' });
+  // the dummy NAP: its pigtails' ports
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7pp20')); await wait(page, 400);
+  const n0 = await odfNow(fr, 'd7pp20'); assert.ok(n0.grid >= 2, 'its ports: ' + JSON.stringify(n0));
+  const last = n0.grid;
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="broken"]'); await tap(page, fr, `#pbody [data-fdu="port"][data-id="d7pp20"][data-v="${last}"]`);
+  const n1 = await odfNow(fr, 'd7pp20'); assert.equal(n1.pst[last], 'broken', JSON.stringify(n1)); assert.match(n1.toast, new RegExp('P' + last + ' broken'));
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="vacant"]'); await tap(page, fr, `#pbody [data-fdu="port"][data-id="d7pp20"][data-v="${last}"]`);
+  assert.deepEqual((await odfNow(fr, 'd7pp20')).pst, {});
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

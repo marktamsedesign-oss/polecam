@@ -62,7 +62,7 @@
   function setPst(id, ports, st, say, also) {
     return C.change('port state at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pst = Object.assign({}, t.pst); t.pn = Object.assign({}, t.pn);
       ports.forEach(function (p) { if ((t.pst[p] || '') !== (st || '')) delete t.pn[p]; if (st) t.pst[p] = st; else delete t.pst[p]; });
-      if (!Object.keys(t.pn).length) delete t.pn; if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say });
+      if (!Object.keys(t.pn).length) delete t.pn; if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say, always: true }); /* (stage 35, item 126: said each time, a port tapped answered) */
   }
   /* a detail typed for a run of ports (all of them; one port alone: its own row) */
   function pnSet(id, ports, k, v) {

@@ -418,18 +418,28 @@
     var r = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (el) { return el.getAttribute('data-pid') === id && SP.parseRanges(el.getAttribute('data-pnr')).indexOf(p) >= 0; })[0]; if (!r) return;
     try { r.scrollIntoView({ block: 'nearest' }); } catch (x) { /* none */ } var i = r.querySelector('input'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
   }
+  /* (stage 35, item 126) a smaller size than the ports in use: taken (the page shows what is left out), and said: which ports are past it */
+  function pastOf(id, n) {
+    var T = window.UIterm, W = [], cnt = 0, add = function (L, w) { L = L.filter(function (q) { return q > n; }); cnt += L.length; if (L.length) W.push(fr(L.filter(function (q, i) { return L.indexOf(q) === i; }).sort(function (x, y) { return x - y; }), 'P') + ' (' + w + ')'); };
+    var lv = liveOf(id); add(typeof lv === 'string' && /^\d/.test(lv) ? SP.parseRanges(lv) : [], 'live');
+    var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], wk = []; (fx ? fx.legs : []).forEach(function (l) { wk = wk.concat(l.ports || []); }); add(wk, 'this work\'s');
+    if (T) { var tm = T.curMap(id).map(function (e) { return e.p; }).filter(function (q) { return wk.indexOf(q) < 0; }); add(tm, 'terminated');
+      var ps = T.pstOf(id); ['reserve', 'broken'].forEach(function (k) { add(Object.keys(ps).filter(function (q) { return ps[q] === k; }).map(Number), k); }); }
+    return W.length ? ' · ' + W.join(', ') + ' ' + (cnt > 1 ? 'are' : 'is') + ' past port ' + n + ': left out until it is larger (Undo puts it back)' : '';
+  }
   function fduAct(a, id, v) {
     var AA = A(), p = B().ptBy[id];
     if (a === 'size') {
       /* the app: the ODF record's size (setOdfSize; its Undo writes back the size it had, 0: none); a point of the canvas: kept with the splicing */
-      var rid = p && p.odf, n = +v;
+      var rid = p && p.odf, n = +v, past = pastOf(id, n);
       if (rid && C.appRec(rid) && C.canHost('setOdfSize')) {
         var from = parseInt(String(((C.recOfApp(rid) || {}).boq || {}).odf || ''), 10) || 0;
         if (n === from && !(ST.D.odf && rid in ST.D.odf)) return;
-        C.change('ODF size', function () { if (ST.D.odf && rid in ST.D.odf) { ST.D.odf = Object.assign({}, ST.D.odf); delete ST.D.odf[rid]; } }, { say: nm(id) + ': ' + v + ' ports (its ODF record)', host: n === from ? null : [C.op('odf', rid, n, from)] });
+        C.change('ODF size', function () { if (ST.D.odf && rid in ST.D.odf) { ST.D.odf = Object.assign({}, ST.D.odf); delete ST.D.odf[rid]; } }, { say: nm(id) + ': ' + v + ' ports (its ODF record)' + past, always: true, host: n === from ? null : [C.op('odf', rid, n, from)] });
         return;
       }
-      C.change('ODF size', function () { if (rid) { ST.D.odf = Object.assign({}, ST.D.odf); ST.D.odf[rid] = n; } else { AA.size = Object.assign({}, AA.size); AA.size[id] = n; } }, { say: nm(id) + ': ' + v + ' ports' }); return;
+      if (p && +p.ports === n) { toastP(nm(id) + ' has ' + n + ' ports already', ''); return; }
+      C.change('ODF size', function () { if (rid) { ST.D.odf = Object.assign({}, ST.D.odf); ST.D.odf[rid] = n; } else { AA.size = Object.assign({}, AA.size); AA.size[id] = n; } }, { say: nm(id) + ': ' + v + ' ports' + past, always: true }); return;
     }
     if (a === 'split') { C.change('ports shared', function () { AA.split = Object.assign({}, AA.split); AA.split[id] = v; }); return; }
     if (a === 'same') { C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = AA.live[v]; }); return; }
