@@ -8,7 +8,7 @@
   /* ---------- the page drawn from the state ---------- */
   function render() {
     if (!ST.ctx) return;
-    (ST.seen = ST.seen || {})[ST.view] = 1; /* (stage 31, F9: a drawing once seen is kept where it is from the next change on) */
+    (ST.seen = ST.seen || {})[ST.view] = 1; /* (stage 31, F9: a drawing once seen is kept where it is from the next change on; both once the first questions are answered, core.arranged) */
     $('projName').textContent = ST.name || (ST.model.title || {}).project || 'Project';
     var sb = $('stageBadge'); sb.textContent = ST.set.stage === 'built' ? 'AS-BUILT' : 'AS-PLAN'; sb.setAttribute('data-stage', ST.set.stage);
     sb.title = ST.set.stage === 'built' ? 'As-Built: the project\'s purpose (the testing is asked)' : 'As-Plan: the project\'s purpose';

@@ -129,7 +129,12 @@
      opt.keep false (Start again, All back to automatic, Fit to the sheet): as the plan puts it */
   /* (item 78, model space: "never re-layout") the detailed drawing too: E.det['@pin'] ([E41]), its boxes put back where they were */
   var VIEWS = ['sld', 'det'];
-  function arranged(v) { var E = ST.E[v] || {}; return ST.mode === 'edit' || !!(ST.seen && ST.seen[v]) || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
+  /* (stage 31, S5: "as i add more elements on the single line diagram, the more the detailed splicing details destroys itself") once the first
+     questions are answered (where the work starts, where its fibers go, how many), both drawings are kept: the detailed drawing goes through
+     the same changes whether or not it is opened between them. Before that, a drawing is kept only once seen (F9); one not seen yet is laid
+     out by the first answers, as the plan puts it */
+  function firstDone() { var a = ST.A || {}; return !!(a.started && a.toDone && a.countDone); }
+  function arranged(v) { var E = ST.E[v] || {}, sn = ST.seen || {}; return ST.mode === 'edit' || !!sn[v] || (!!(sn.sld || sn.det) && firstDone()) || Object.keys(E).some(function (k) { return k[0] === '@' || (E[k] && (E[k].dx || E[k].dy)); }); }
   function keepStart(opt) {
     if (opt.keep === false || !ST.model) return null;
     var K = { v: {} };
@@ -213,7 +218,7 @@
      view's edits before }]; a point placed where tapped (its own move in this change) stays there */
   function placeNew(L) {
     var P = null; try { P = SP.assign(ST.model); } catch (e) { return false; } if (!P || !P.cables) return false; var did = false;
-    L.forEach(function (x) {
+    L.forEach(function (x) { var tries = [];
       recompute(); var v = x.v, O = out(v); if (!O || !O.place) return;
       var E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1, cen = function (k) { var e = O.boxes.get(k); return e ? [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2] : null; };
       var news = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) && !x.c[k] && JSON.stringify(E[k] || null) === JSON.stringify(x.E0[k] || null) && !(E[k] && (E[k].dx || E[k].dy) && !E[k].kp)) news.push(k); });
@@ -244,15 +249,51 @@
             rights.forEach(function (q) { var need = want[0] + fresh(q)[0] - f0[0], b = bxOf(q); if (cur[q][0] < need - 0.5) mvR(b[0] - 0.01, need - cur[q][0]); });
           }
         }
-        var taken = Object.keys(cur).map(bxOf), meets = function (b) { return taken.some(function (t) { return b[0] < t[2] + m && b[2] > t[0] - m && b[1] < t[3] + m && b[3] > t[1] - m; }); }, best = want;
-        if (meets(at(want))) { best = null; for (var t = 1; t <= 8 && !best; t++) [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(function (u) { var p = [want[0] + u[0] * t * (w + m), want[1] + u[1] * t * (h + m)]; if (!best && !meets(at(p))) best = p; }); if (!best) best = want; }
+        var taken = Object.keys(cur).map(bxOf), meets = function (b) { return taken.some(function (t) { return b[0] < t[2] + m && b[2] > t[0] - m && b[1] < t[3] + m && b[3] > t[1] - m; }); }, alt = [];
+        /* (the places on no other box, nearest first: the first taken; on the detailed drawing the next ones kept for roomFor) */
+        if (!meets(at(want))) alt.push(want);
+        for (var t = 1; t <= 8 && alt.length < 10; t++) [[0, -1], [0, 1], [1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(function (u) { var p = [want[0] + u[0] * t * (w + m), want[1] + u[1] * t * (h + m)]; if (alt.length < 10 && !meets(at(p))) alt.push(p); });
+        var best = alt[0] || want; if (v === 'det') tries.push([k, alt.slice(1)]);
         cur[k] = best; x.c[k] = best;
         var dx = best[0] - c0[0], dy = best[1] - c0[1]; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
         var o = Object.assign({}, E[k]); o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); o.kp = 1; E[k] = o; did = true;
       });
       Object.keys(shift).forEach(function (q) { if (!shift[q] || news.indexOf(q) >= 0) return; var o = Object.assign({}, E[q]), mine = (o.dx || o.dy) && !o.kp; o.dx = +((o.dx || 0) + shift[q] / s).toFixed(3); if (!mine) o.kp = 1; E[q] = o; x.c[q] = cur[q].slice(); did = true; });
+      tries.forEach(function (tq) { if (roomFor(P, tq[0], tq[1], s)) { did = true; x.c[tq[0]] = cen2(tq[0]); } });
     });
     if (did) recompute(); return did;
+  }
+  /* (stage 31, S5: a closure added on the single line, placed on the detailed drawing beside a box with no room for its cables: they ran through
+     that box) the lines on the detailed drawing that run through a box they neither start nor end at, counted where the point k is one of the
+     two: its cables through another box, another's lines through its box */
+  function crossAt(P, O, k) {
+    var id = k.slice(4), mineC = {}, R = [], n = 0;
+    P.cables.forEach(function (c, i) { if (c.from === id || c.to === id) mineC[i] = 1; });
+    O.prims.forEach(function (q) { if (q.k === 'fl' && q.lay === 'HILITE' && q.part && /^sym:/.test(q.part) && q.pts && q.pts.length === 4) { var xs = q.pts.map(function (p) { return p[0]; }), ys = q.pts.map(function (p) { return p[1]; }); R.push({ k: q.part, r: [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)] }); } });
+    var near = function (p, r) { return p[0] > r[0] - 1.5 && p[0] < r[2] + 1.5 && p[1] > r[1] - 1.5 && p[1] < r[3] + 1.5; };
+    var hits = function (a, b, r) { var t0 = 0, t1 = 1, dx = b[0] - a[0], dy = b[1] - a[1], ok = true;
+      [[-dx, a[0] - r[0]], [dx, r[2] - a[0]], [-dy, a[1] - r[1]], [dy, r[3] - a[1]]].forEach(function (c) { if (!ok) return; var p = c[0], q = c[1]; if (p === 0) { if (q < 0) ok = false; return; } var u = q / p; if (p < 0) { if (u > t1) ok = false; else if (u > t0) t0 = u; } else { if (u < t0) ok = false; else if (u < t1) t1 = u; } });
+      return ok && t1 - t0 > 1e-6; };
+    O.prims.forEach(function (q) {
+      if (q.k !== 'pl' || !/^FIBER/.test(q.lay || '') || q.ldr || !q.pts || q.pts.length < 2) return; var mm = /^(cab|fib):(\d+)(:|$)/.exec(q.part || ''); if (!mm) return;
+      var a = q.pts[0], b = q.pts[q.pts.length - 1], own = !!mineC[+mm[2]];
+      R.forEach(function (x) { if (!own && x.k !== k) return; if (near(a, x.r) || near(b, x.r)) return; var sh = [x.r[0] + 0.6, x.r[1] + 0.6, x.r[2] - 0.6, x.r[3] - 0.6]; if (sh[2] <= sh[0] || sh[3] <= sh[1]) return;
+        for (var i = 1; i < q.pts.length; i++) if (hits(q.pts[i - 1], q.pts[i], sh)) { n++; break; } });
+    });
+    return n;
+  }
+  function cen2(k) { var e = out('det').boxes.get(k); return e ? [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2] : null; }
+  /* a point placed on the detailed drawing whose lines run through a box: the next free places tried, nearest first (at most 8), the one where
+     fewest do kept (the drawing built for each: its cables routed as they will be) */
+  function roomFor(P, k, alt, s) {
+    if (!alt.length) return false; recompute(); var O = out('det'); if (!O || !O.boxes.has(k)) return false;
+    var n0 = crossAt(P, O, k); if (!n0) return false;
+    var c0 = cen2(k), o0 = ST.E.det[k] || {}, best = null, bn = n0;
+    for (var i = 0; i < alt.length && i < 8 && bn; i++) {
+      var o = Object.assign({}, o0); o.dx = +((+o0.dx || 0) + (alt[i][0] - c0[0]) / s).toFixed(3); o.dy = +((+o0.dy || 0) + (alt[i][1] - c0[1]) / s).toFixed(3); o.kp = 1;
+      ST.E.det = Object.assign({}, ST.E.det); ST.E.det[k] = o; recompute(); var n = crossAt(P, out('det'), k); if (n < bn) { bn = n; best = o; }
+    }
+    ST.E.det = Object.assign({}, ST.E.det); ST.E.det[k] = best || o0; recompute(); return !!best;
   }
   /* (stage 31, item 86, the owner: "this both must synchronize with each other") a point moved by hand on the single line moves on the detailed
      drawing too, as far as the detailed drawing's spacing makes it (its own moves there kept on top); before: the snapshot before the change */
