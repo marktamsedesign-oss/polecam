@@ -4,7 +4,31 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-## Box selection (on beta 7.38)
+## Beta 7.39 / 2.45.41 (on beta 7.38)
+
+The owner's screen recording of Beta 7.38 (items 91-97 and the demo page's answers Q1-Q13), and "when all pass, push to beta for my
+testing". Beta only. Two parts: the splicing page (below) and box selection on the Drawing and the CEF editor (after it).
+
+**The splicing page.** `vendor/splice/` and the command line (`vendor/cmd/cmdline.js`: Select objects takes All / Window / Crossing,
+`H.inBox`, `ctl.boxSel`, `GeCmd.boxStyle`; ROTATE on a group about its middle). Items 92/93 (moved bundles keep their fiber lines, a
+cable's words' arrow on its oval), 91/95/96 (box select, group moves, copy placed by the pointer, erase that asks), 97 (the single line
+the source of the detailed drawing; a cable's end re-pointed on the single line), Q9 (a sheet edge avoids a closure), Q10 (match lines),
+Q12 (a CONNECTIONS table or legend that does not fit on a sheet of its own), Q13 (a bypass way's fiber count). Q3, Q4, Q8, Q11 already so.
+
+- **Run on the branch (all pass):** the quick suite (`*.test`, 223), `splice-scenarios.spec` 26 (item 97: hand edits on the detailed
+  drawing, then an ODF and a cable added on the single line, the cable re-pointed, a closure added and erased, the ODF erased: no broken
+  line, hand placements within 0.3 mm, untouched cables' splices kept), `splice-edit.spec` 29, `splice-page.spec` 4, `splice-v2.spec` 4,
+  `command-line.spec` + `cef-drawing.spec` + `drawing-tools.spec` 18. The tester's harness (nine scenarios, 78 steps): exit 0, nothing
+  loose or through a box; s7 stops at #6-#8 because its Delete on C1 now gets the stage 31 question ("Delete C1? Its cable to DEMO NEW
+  SITE goes with it") that the harness does not answer (a harness fix). The sample test project on a phone and a computer: no page
+  errors, 3 sheets.
+- **Known limits:** copying several closures makes only those that land on a cable; Q9 is not always possible (a staircase layout
+  has fewer cuts, not none); Q12 covers the single line only; Q13's count is in the single line's cable words only; a cable's end is
+  re-pointed on the single line only; on a phone at half height the panel covers the Box button; a trackpad pans only with Space or the
+  middle button. In s7 the detailed drawing grows from 2 to 5 sheets after a new ODF lands under the dummy NAP and the NAP's words move
+  about 103 mm right (the stage 31 placement, a follow-up).
+
+### Box selection on the Drawing and the CEF editor
 
 The owner's item 91: "can you add on the command selecting via box? if clicked and drag from left to right creates a selection box
 that selects only objects completely inside the box, while dragging from right to left creates a selection box that selects anything
