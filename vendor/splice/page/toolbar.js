@@ -83,7 +83,7 @@
       S2.forEach(function (x, i) { var t = a + (z - a) * i / (S2.length - 1) - f(x); d[x.k] = how === 'sx' ? [t, 0] : [0, t]; }); }
     var w = ALG.filter(function (x) { return x[0] === how; })[0][1].toLowerCase();
     C.change(keys.length + ' aligned: ' + w, function () { var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var t = d[k]; if (!t || Math.abs(t[0]) + Math.abs(t[1]) < 0.01) return;
-      var u = window.UIstage.unitOf(k), o = window.UIstage.from(k, Object.assign({}, E[k])); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w });
+      var u = window.UIstage.unitOf(k), o = window.UIstage.from(k, Object.assign({}, E[k])); o.dx = +((o.dx || 0) + t[0] / u).toFixed(3); o.dy = +((o.dy || 0) + t[1] / u).toFixed(3); E[k] = o; }); }, { say: keys.length + ' aligned: ' + w, words: true });
   }
   /** (item 63) the one cable line selected on the single line: its two ends (the boxes it ends on), the side each is set to, and the side
       Auto took ('' while the plan's line is as drawn) */
@@ -113,7 +113,7 @@
     return '';
   }
   var aciOf = function (rgb) { var c = C.COLS.filter(function (x) { return x[2] === rgb; })[0]; return c ? c[0] : 7; };
-  function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true }); }
+  function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true, words: true }); } /* (stage 34, item 106: the other words stay) */
   /* (stage 32, item 96: "select group will execute the command as whole") several turned together: each turned, their places too, about the
      group's middle (one alone: about its own) */
   function turnAll(deg) {

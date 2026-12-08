@@ -164,7 +164,7 @@
   function cmdEdits(what, keys, fn) {
     keys = keys.filter(function (k) { return C.out().boxes.has(k); }); if (!keys.length) return 0;
     var ok = C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var o = Object.assign({}, E[k]); fn(o, k);
-      Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || (o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot'))) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E[k] = o; else delete E[k]; }); }, { quiet: true });
+      Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || (o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot'))) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E[k] = o; else delete E[k]; }); }, { quiet: true, words: true });
     return ok ? keys.length : 0;
   }
   var many = function (n, a, b) { return n + ' ' + (n === 1 ? a : b); };

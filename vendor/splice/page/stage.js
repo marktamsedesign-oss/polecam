@@ -205,7 +205,7 @@
         if (info.can.size) [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(function (q, i) { o.push('<rect class="hdl" data-h="sz" data-i="' + i + '" x="' + f2(q[0] - s / 2) + '" y="' + f2(q[1] - s / 2) + '" width="' + f2(s) + '" height="' + f2(s) + '"/>'); });
         /* (Beta 7.35, item 63) a cable line on the single line: a round handle at each end; dragged to another side of its box, it ends there */
         var cE = window.UItb && window.UItb.cabEnds(); if (cE && !ST.viewOnly) endsOf(key).forEach(function (q, i) { o.push('<circle class="hdl cend" data-h="end" data-i="' + i + '" cx="' + f2(q.p[0]) + '" cy="' + f2(H - q.p[1]) + '" r="' + f2(r) + '"/>'); });
-        if (info.can.turn) { var cx = (x0 + x1) / 2, ry = y0 - 22 / kk; o.push('<line x1="' + f2(cx) + '" y1="' + f2(y0) + '" x2="' + f2(cx) + '" y2="' + f2(ry) + '" stroke="#1c7ed6" stroke-width="1" vector-effect="non-scaling-stroke"/><circle class="hdl rot" data-h="rot" cx="' + f2(cx) + '" cy="' + f2(ry) + '" r="' + f2(r) + '"/>'); }
+        if (info.can.turn) { var cx = (x0 + x1) / 2, ry = y0 - 22 / kk; o.push('<line class="hdlln" x1="' + f2(cx) + '" y1="' + f2(y0) + '" x2="' + f2(cx) + '" y2="' + f2(ry) + '" stroke="#1c7ed6" stroke-width="1" vector-effect="non-scaling-stroke"/><circle class="hdl rot" data-h="rot" cx="' + f2(cx) + '" cy="' + f2(ry) + '" r="' + f2(r) + '"/>'); }
       }
     }
     L.innerHTML = o.join('');
@@ -288,6 +288,15 @@
       var P = function (pts) { return pts.map(function (v) { return f2(v[0]) + ',' + f2(H - v[1]); }).join(' '); };
       o.g.removeAttribute('transform'); o.g.innerHTML = q ? '<polyline points="' + P(q.ln) + '" fill="none" stroke="' + o.col + '" stroke-width="0.13"/><polygon points="' + P(q.hd) + '" fill="' + o.col + '"/>' : '';
     });
+  }
+  /* (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels": the amber frame stayed while the words went) what
+     marks the selection of the parts that move goes with them while they are dragged: each one's amber frame and box, the open element's halo,
+     and the one selected's handles */
+  function selMarks(keys) {
+    var set = {}, out = []; keys.forEach(function (k2) { set[k2] = 1; });
+    [].slice.call(document.querySelectorAll('#selL .selbox, #selL .pick, #selL .workbox')).forEach(function (el) { var k2 = el.getAttribute('data-sel') || el.getAttribute('data-pick') || ('sym:' + el.getAttribute('data-work')); if (set[k2]) out.push(el); });
+    if (ST.sel.length === 1 && set[ST.sel[0]]) out = out.concat([].slice.call(document.querySelectorAll('#selL .hdl, #selL .hdlln')));
+    return out;
   }
   var groupsOf = function (keys) { var out = []; keys.forEach(function (k2) { out = out.concat([].slice.call(document.querySelectorAll('#sv g[data-part="' + (window.CSS && CSS.escape ? CSS.escape(k2) : k2) + '"]'))); }); return out; };
   /* an edit's own units: the drawing's (before it was placed on the sheet: a sheet mm / s) or the sheet's (the legend, the connections, the title block) */
@@ -395,7 +404,7 @@
         else if (ST.view === 'det' && act.key) { var ka = String(act.key).split(':'); if ((ka[0] === 'spl' || ka[0] === 'port') && boxOf('sym:' + ka[1])) act.key = 'sym:' + ka[1]; else if (ka[0] === 'fib') act.key = null; }
         if (act.kind === 'box') { /* (item 91) */ }
         else if (act.pan) { act.kind = 'pan'; $('stage').classList.add('panning'); }
-        else if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); act.ldr = liveLdrs(followers(act.keys)); act.g = groupsOf(followers(act.keys)).concat([].slice.call(document.querySelectorAll('#selL .selbox'))); act.gd = guideData(act.keys); }
+        else if (ST.mode === 'edit' && act.key && act.key !== 'title' && !(window.UIcmd && window.UIcmd.wants())) { if (ST.sel.indexOf(act.key) < 0) { ST.sel = act.shift ? ST.sel.concat([act.key]) : [act.key]; window.UI.renderTb(); drawSel(); } act.kind = 'move'; act.keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); act.ldr = liveLdrs(followers(act.keys)); act.g = groupsOf(followers(act.keys)).concat(selMarks(followers(act.keys))); act.gd = guideData(act.keys); }
         else { act.kind = 'pan'; $('stage').classList.add('panning'); }
       }
     }
@@ -424,10 +433,10 @@
     if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key); return; } /* (Q2: a long press let go without a drag: the menu) */
     if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
-    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
+    if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
     if (a.kind === 'end') { guides([]); if (a.moved && a.to && window.UIenc) { if (!window.UIenc.repoint(a.key, a.id, a.to)) drawSel(); return; } if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
-    if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true }); return; }
-    if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true }); return; }
+    if (a.kind === 'size' && a.f) { C.change('resized', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.s = +Math.max(0.2, Math.min(5, (o.s || 1) * a.f)).toFixed(3); E[a.key] = o; }, { quiet: true, words: true }); return; }
+    if (a.kind === 'turn' && a.deg != null) { C.change('turned', function () { var E = ST.E[ST.view], o = Object.assign({}, E[a.key]); o.rot = +(((o.rot || 0) - a.deg) % 360).toFixed(1); E[a.key] = o; }, { quiet: true, words: true }); return; }
     if (a.kind === 'tap' && !a.moved) {
       /* (item 69) a command asking for a point or for what to select: the tap is its answer */
       if (window.UIcmd && window.UIcmd.wants()) { var mc = toMM(a.x0, a.y0); window.UIcmd.tap([mc[0], H - mc[1]], { clientX: a.x0, clientY: a.y0, shiftKey: a.shift }); return; }
@@ -469,7 +478,7 @@
   function onWheel(e) { e.preventDefault(); var f = Math.exp(-(e.deltaY || 0) * (e.ctrlKey ? 0.01 : 0.0018)); zoomAt(f, e.clientX, e.clientY); }
   function nudge(dx, dy) {
     var keys = rootsOf(ST.sel.filter(function (k2) { return C.partInfo(k2).can.move; })); if (!keys.length) return;
-    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true });
+    C.change(keys.length > 1 ? keys.length + ' items nudged' : 'nudged', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + dx / u).toFixed(3); o.dy = +((o.dy || 0) + dy / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true });
   }
   function bind() {
     var st = $('stage');

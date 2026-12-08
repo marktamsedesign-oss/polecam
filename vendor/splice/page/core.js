@@ -141,11 +141,13 @@
     VIEWS.forEach(function (v) {
       if (!(opt.keep || arranged(v))) return;
       var O = out(v); if (!O || O.n > 1 || !O.place) return;
-      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
+      /* (stage 34, item 106) words moved by hand (opt.words): every other word on that drawing noted too, put back if the move would shift it */
+      var wd = opt.words && v === ST.view ? /^(lbl|tag):/ : null; /* (an element's words: a cable's and its fibers' words lie along their stretch as it runs) */
+      var E0 = ST.E[v] || {}, c = {}; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k) || ((/^lbl:/.test(k) || (v === 'det' && /^(clbl|len):/.test(k))) && E0[k] && (E0[k].dx || E0[k].dy)) || (wd && wd.test(k))) c[k] = [(e.box[0] + e.box[2]) / 2, (e.box[1] + e.box[3]) / 2]; });
       Object.keys(E0).forEach(function (k) { var b = /^lbl:[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
-      var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov }; /* ([E48] where each label is now: tried first after the change) */
+      var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd }; /* ([E48] where each label is now: tried first after the change) */
       Object.keys(c).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
       if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
       K.v[v] = k1;
@@ -176,17 +178,18 @@
     /* ([E56] stage 33, item 98) an element this change moves (its symbol's edit changed): its words go with it as they are to it, not kept where they were */
     var mv = {}; vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, m = mv[v] = {};
       Object.keys(E0).concat(Object.keys(E1)).forEach(function (k) { if (/^sym:/.test(k) && JSON.stringify(E0[k] || null) !== JSON.stringify(E1[k] || null)) m[k.slice(4)] = 1; }); });
-    var pass = function (re) {
+    var pass = function (re, w) {
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { if (!re.test(k) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^lbl:/.test(k) && mv[v][k.split(':')[1]]) return; var bx = boxK(k, v); if (!bx) return;
+        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][k.split(':')[1]]) return; var bx = boxK(k, v); if (!bx) return;
           var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
-          var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp; o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
+          /* (a word the app placed ([E42]) is drawn where its own place and the app's move put it: kept, its own place is where it was, less that move) */
+          var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp, au = !(o.dx || o.dy) ? (O.auto || {})[k] || (O.auto || {})[grpOf(k, v)] || null : null; o.dx = +((o.dx || 0) + dx / s + (au ? au[0] : 0)).toFixed(3); o.dy = +((o.dy || 0) + dy / s + (au ? au[1] : 0)).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
       });
     };
     vs.forEach(function (v) { var h = K.v[v].lh; if (h && Object.keys(h).length) ST.E[v] = Object.assign({}, ST.E[v], { '@lh': h }); }); /* (stage 31, F7) [E48] */
-    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^(lbl|clbl|len):/); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
+    pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
   }
   /* (stage 31, S3: a closure or an ODF grown taller with more cables, kept where it was, reaches into its neighbour) two boxes on each other:
      the one the app keeps moves clear of the other, the shorter way; one moved by hand never moves */

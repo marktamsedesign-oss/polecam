@@ -1568,3 +1568,102 @@ test('Arrange (stage 33, item 99): a button on the detailed drawing (not the sin
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/* ---------- (stage 34) the owner's 18th feedback ---------- */
+/** the words of a view (an element's pieces, a cable's words and lengths, the fibers' words on the single line) */
+const wordKeys = (fr, v) => S(fr, (w) => [...window.UIcore.out(w).boxes.keys()].filter((k) => /^(lbl|tag|clbl|len):/.test(k) || (w === 'sld' && /^fib:/.test(k))), v);
+const boxesOf = (fr, keys) => S(fr, (K) => { const o = {}; K.forEach((k) => { const b = window.UIstage.boxOf(k); o[k] = b ? b.map((x) => +x.toFixed(2)) : null; }); return o; }, keys);
+/** a point of a part where a tap or a click takes that part (sheet mm, y up) */
+const grab = (fr, k) => S(fr, (key) => { const b = window.UIstage.boxOf(key); if (!b) return null; for (const f of [[0.5, 0.5], [0.3, 0.5], [0.7, 0.5], [0.5, 0.3], [0.5, 0.7], [0.15, 0.5], [0.85, 0.5]]) { const p = [b[0] + (b[2] - b[0]) * f[0], b[1] + (b[3] - b[1]) * f[1]]; if (window.UIstage.hitAllMM(p)[0] === key) return p; } return null; }, k);
+/** the selection's frame (its amber pick) and the part as drawn, on the screen (px): [the frame's middle less the part's (x, y), whether the
+    frame is round the part (most of it: the drawn letters are a little larger than the words' box)] */
+const frameOf = (fr, k) => S(fr, (key) => { const q = CSS.escape(key), U = (els) => { let u = null; els.forEach((e) => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; u = u ? [Math.min(u[0], r.left), Math.min(u[1], r.top), Math.max(u[2], r.right), Math.max(u[3], r.bottom)] : [r.left, r.top, r.right, r.bottom]; }); return u; };
+  const part = U([...document.querySelectorAll('#sv g[data-part="' + q + '"]')]), pick = U([...document.querySelectorAll('#selL .pick[data-pick="' + q + '"], #selL .selbox[data-sel="' + q + '"]')]);
+  if (!part || !pick) return null; const mid = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+  const I = Math.max(0, Math.min(pick[2], part[2]) - Math.max(pick[0], part[0])) * Math.max(0, Math.min(pick[3], part[3]) - Math.max(pick[1], part[1]));
+  return { d: [mid(pick)[0] - mid(part)[0], mid(pick)[1] - mid(part)[1]], round: I >= 0.8 * (part[2] - part[0]) * (part[3] - part[1]) }; }, k);
+/** the frame where it was on the part (f0: as first picked): 'on', else how far off */
+const frameOn = async (fr, k, f0) => { const f = await frameOf(fr, k); if (!f) return 'no frame'; if (!f.round) return 'not round it'; if (!f0) return 'on'; const e = Math.hypot(f.d[0] - f0.d[0], f.d[1] - f0.d[1]); return e < 1.5 ? 'on' : 'off by ' + e.toFixed(1) + ' px'; };
+/** a drag of what is selected from a to b (sheet mm): a mouse (Alt held: no snapping) or a finger (CDP touch); mid(): checked while it is held */
+async function dragHeld(page, fr, a, b, o) {
+  o = o || {}; const A = await scrOf(page, fr, a), B = await scrOf(page, fr, b); let seen = null;
+  if (o.touch) { const c = await page.context().newCDPSession(page);
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: A.x, y: A.y }] }); await wait(page, 60);
+    for (let i = 1; i <= 10; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: A.x + (B.x - A.x) * i / 10, y: A.y + (B.y - A.y) * i / 10 }] }); await wait(page, 30); }
+    if (o.mid) seen = await o.mid(); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await c.detach(); await wait(page, 400); return seen; }
+  await page.keyboard.down('Alt'); await page.mouse.move(A.x, A.y); await page.mouse.down(); await page.mouse.move(A.x + 5, A.y + 5, { steps: 2 }); await page.mouse.move(B.x, B.y, { steps: 10 });
+  if (o.mid) seen = await o.mid(); await page.mouse.up(); await page.keyboard.up('Alt'); await wait(page, 400); return seen;
+}
+/** one piece of words moved onto (or next to) another: only it moves, its frame on it while held, after and after Undo; every other word where it was */
+async function moveOnly(page, fr, v, k, onto, o) {
+  o = o || {};
+  await S(fr, ([w, key]) => { window.UI.setView(w); window.UI.setMode('edit'); window.AskPage.state.sel = []; window.UI.render(); window.UIstage.showPart(key, 260); }, [v, k]); await wait(page, 350);
+  const all = (await wordKeys(fr, v)).concat(await S(fr, (w) => [...window.UIcore.out(w).boxes.keys()].filter((q) => /^sym:/.test(q)), v)), b0 = await boxesOf(fr, all);
+  const g = await grab(fr, k); assert.ok(g, v + ' ' + k + ': a point that takes it');
+  const P = await scrOf(page, fr, g); if (o.touch) await page.touchscreen.tap(P.x, P.y); else await page.mouse.click(P.x, P.y); await wait(page, 700);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel.slice()), [k], v + ': ' + k + ' picked alone');
+  const f0 = await frameOf(fr, k); assert.equal(await frameOn(fr, k), 'on', v + ' ' + k + ': its frame on it');
+  const B = b0[k], N = b0[onto], to = [N[2] + (B[2] - B[0]) / 2 - 1.2, (N[1] + N[3]) / 2 + 0.6], d = [to[0] - (B[0] + B[2]) / 2, to[1] - (B[1] + B[3]) / 2];
+  const held = await dragHeld(page, fr, g, [g[0] + d[0], g[1] + d[1]], { touch: o.touch, mid: () => frameOn(fr, k, f0) });
+  assert.equal(held, 'on', v + ' ' + k + ': its frame with it while dragged');
+  const b1 = await boxesOf(fr, all), moved = all.filter((q) => q !== k && b1[q] && b0[q] && b1[q].some((x, i) => Math.abs(x - b0[q][i]) > 0.05));
+  assert.deepEqual(moved, [], v + ': ' + k + ' dropped on ' + onto + ': nothing else moved');
+  const dk = [(b1[k][0] + b1[k][2] - B[0] - B[2]) / 2, (b1[k][1] + b1[k][3] - B[1] - B[3]) / 2];
+  if (!o.touch) assert.ok(Math.hypot(dk[0] - d[0], dk[1] - d[1]) < 0.6, v + ' ' + k + ': where it was dropped (' + dk.map((x) => x.toFixed(2)) + ' for ' + d.map((x) => x.toFixed(2)) + ')');
+  else assert.ok(Math.hypot(dk[0], dk[1]) > 2, v + ' ' + k + ': moved by the finger');
+  assert.deepEqual(await S(fr, () => window.AskPage.state.sel.slice()), [k], 'still picked'); assert.equal(await frameOn(fr, k, f0), 'on', v + ' ' + k + ': its frame on it after the drag');
+  await S(fr, () => window.UIcore.undo()); await wait(page, 400);
+  const b2 = await boxesOf(fr, all), back = all.filter((q) => b2[q] && b0[q] && b2[q].some((x, i) => Math.abs(x - b0[q][i]) > 0.05));
+  assert.deepEqual(back, [], v + ' ' + k + ': Undo puts it back, the others as they were');
+  if ((await S(fr, () => window.AskPage.state.sel.slice())).indexOf(k) >= 0) assert.equal(await frameOn(fr, k, f0), 'on', v + ' ' + k + ': its frame on it after Undo');
+}
+/** the made-up project with a bypass (BYPASS 1, between CL-0712 and RIVERSIDE) and RIVERSIDE's ODF new */
+async function withBypass(page, fr) {
+  await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIenc.placeStart('byp'); window.UIenc.placeTap(null, [300, 120]); }); await wait(page, 400);
+  await S(fr, () => document.querySelector('[data-bf="save"]').click()); await wait(page, 400);
+  await S(fr, () => { const C = window.UIcore, St = window.AskPage.state; C.change('demo cables', () => { const c = Object.assign({}, St.A.canvas); c.runs = (c.runs || []).concat([{ fid: 'cv1', n: 50, size: 24, ex: false, path: ['d7tp12', 'cb1'], len: 300 }, { fid: 'cv2', n: 51, size: 24, ex: false, path: ['cb1', 'd7site02'], len: 300 }]); St.A.canvas = c; }); });
+  await S(fr, () => window.UIenc.setSt('d7site02', 'New')); await wait(page, 400);
+}
+
+test('moving words (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels"): one piece dropped on or beside another moves alone, on both drawings, every kind (an existing ODF\'s name and its details, a new ODF\'s, a closure\'s, the dummy NAP\'s, the bypass\'s, a cable\'s words, the fibers\' words); its frame on it while dragged, after and after Undo; the name picked: its details stay, and the reverse', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300); await withBypass(page, fr);
+  await page.addStyleTag({ content: '#toast{display:none!important}' }); await fr.addStyleTag({ content: '#toast{display:none!important}' });
+  const W = { sld: await wordKeys(fr, 'sld'), det: await S(fr, () => { window.UI.setView('det'); return null; }).then(() => wordKeys(fr, 'det')) };
+  const first = (v, re) => W[v].find((k) => re.test(k));
+  for (const v of ['sld', 'det']) {
+    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split(':').slice(0, 3).join(':') === fib.split(':').slice(0, 3).join(':'));
+    const plan = [['lbl:d7site01:n', 'lbl:d7site01:r'], ['lbl:d7site01:r', 'lbl:d7site01:n'], ['lbl:d7site02:n', first(v, /^lbl:d7site02:(r|c)/) || 'lbl:d7site01:n'], ['lbl:d7tp20:n', first(v, /^lbl:d7tp20:(r|c)/) || cab],
+      ['lbl:d7pp20:n', first(v, /^lbl:d7pp20:(r|c)/)], ['lbl:cb1:n', first(v, /^lbl:cb1:(r|c)/) || cab], [cab, 'lbl:d7tp12:n']].concat(fib && fib2 ? [[fib, fib2]] : []);
+    for (const [k, onto] of plan) { if (!k || !onto || W[v].indexOf(k) < 0 || W[v].indexOf(onto) < 0) { assert.ok(v === 'det' && /^fib:/.test(String(k)), v + ': ' + k + ' and ' + onto + ' on the drawing'); continue; } await moveOnly(page, fr, v, k, onto); }
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('moving words with a finger and several boxed (stage 34, item 106): a phone\'s finger moves only the piece it picked (both drawings); a box round several pieces moves those, every other word stays', async () => {
+  let { ctx, page, fr, errors } = await openPage({ phone: true });
+  await answer(fr); await wait(page, 300);
+  await page.addStyleTag({ content: '#toast{display:none!important}' }); await fr.addStyleTag({ content: '#toast{display:none!important}' });
+  await S(fr, () => { window.AskPage.state.panelOn = false; window.UI.sheetTo('peek'); }); await wait(page, 400);
+  await moveOnly(page, fr, 'sld', 'lbl:d7site01:r', 'lbl:d7site01:n', { touch: true });
+  await moveOnly(page, fr, 'det', 'lbl:d7tp20:n', (await wordKeys(fr, 'det')).find((k) => /^lbl:d7tp20:(r|c)/.test(k)), { touch: true });
+  assert.deepEqual(errors, []); await ctx.close();
+  ({ ctx, page, fr, errors } = await openPage());
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setView('sld'); window.UI.setMode('edit'); window.AskPage.state.sel = []; window.UI.render(); window.UIstage.showPart('lbl:d7site01:n', 300); }); await wait(page, 300);
+  // a window round the PINEWOOD ODF's name and details
+  const all = await wordKeys(fr, 'sld'), b0 = await boxesOf(fr, all), U = [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(b0['lbl:d7site01:n'][i], b0['lbl:d7site01:r'][i]));
+  const p0 = await freeNear(fr, [U[0] - 1.5, U[3] + 1.5]), p1 = [U[2] + 1.5, U[1] - 1.5];
+  await mdrag(page, fr, p0, p1); const picked = await S(fr, () => window.AskPage.state.sel.slice());
+  assert.ok(picked.indexOf('lbl:d7site01:n') >= 0 && picked.indexOf('lbl:d7site01:r') >= 0 && picked.every((k) => /^(lbl|tag|clbl|len|fib):/.test(k)), 'boxed: ' + picked);
+  const F0 = {}; for (const k of picked) F0[k] = await frameOf(fr, k);
+  const g = await grab(fr, 'lbl:d7site01:r'), held = await dragHeld(page, fr, g, [g[0] + 12, g[1] - 7], { mid: async () => { const o = []; for (const k of picked) o.push(k + ' ' + await frameOn(fr, k, F0[k])); return o; } });
+  assert.ok(held.every((t) => / on$/.test(t)), 'their frames with them while dragged: ' + held);
+  const b1 = await boxesOf(fr, all);
+  all.forEach((k) => { const dx = (b1[k][0] - b0[k][0]), dy = (b1[k][1] - b0[k][1]); if (picked.indexOf(k) >= 0) assert.ok(Math.abs(dx - 12) < 0.6 && Math.abs(dy + 7) < 0.6, k + ' moved with the box: ' + [dx, dy]); else assert.ok(Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05, k + ' not picked: where it was (' + [dx, dy] + ')'); });
+  for (const k of picked) assert.equal(await frameOn(fr, k, F0[k]), 'on', k + ': its frame on it');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+

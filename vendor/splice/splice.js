@@ -91,6 +91,8 @@
    [E58] (stage 33, item 105) point.pnote { port: { site, proj } | { m, rem } }: a reserve port's site and project, a broken port's break
          (meters) and remarks; on the detailed drawing a PORT NOTES list beside that ODF or dummy NAP, only where a port has details, ports
          alike in a row as one line (P13-16 RESERVED: SITE / PROJECT, P20 BROKEN AT 1,250 m: REMARKS): the part lbl:<id>:pn.
+   [E59] (stage 34, item 106, the owner: "Moving labels affects or moves un selected labels") words the user placed by hand (moved, turned
+         or sized) never push other words away: [E42] moves a label off what it meets, but not off those (they meet where the hand put them).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1187,7 +1189,9 @@
     const want = new Set();
     { const its0 = clashItems(out, det), byK = new Map(); its0.forEach(it => { const k = it.p.part; if (it.t === 2 && movable(it.p)) { if (!byK.has(k)) byK.set(k, []); byK.get(k).push(it); } }); byK.forEach((L, k) => { if (overOwn(L, k)) want.add(k); }); }
     if (!pairs.length && !want.size) return back(out);
-    pairs.forEach(cl => { const A = movable(cl.a.p) ? cl.a.p.part : null, Bk = movable(cl.b.p) ? cl.b.p.part : null; if (A && A === Bk) return;
+    /* [E59] words moved by hand (not kept by the app) push nothing away */
+    const byHand = q => { const e = q && q.k === 'tx' && q.part && LBL.test(q.part) && E ? E[q.part] : null; return !!(e && !e.kp && !e.pl && ((+e.dx || 0) || (+e.dy || 0) || +e.rot || +e.s > 0)); };
+    pairs.forEach(cl => { if (byHand(cl.a.p) || byHand(cl.b.p)) return; const A = movable(cl.a.p) ? cl.a.p.part : null, Bk = movable(cl.b.p) ? cl.b.p.part : null; if (A && A === Bk) return;
       const k = A && Bk ? (RANK[A.split(':')[0]] <= RANK[Bk.split(':')[0]] ? A : Bk) : (A || Bk); if (k) want.add(k); });
     if (!want.size) return back(out);
     const B0 = partBoxes(out), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
