@@ -4,6 +4,44 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.41 / 2.45.43 (on beta 7.40)
+
+The owner's recordings and photos of Beta 7.40 (items 106-115), "push all to beta when everything passes", then "push to main only after
+all the changes pass on the beta 7.41". Beta first; main 2.45.43 after the full regression on this code.
+
+**Run on the joined tree before the push (all pass, none failed):** the quick suite (`*.test`, 237); 47 spec files in three lanes
+(splice-scenarios 26, splice-edit 41, splice-page 4, splice-v2 4, box-select 4, command-line 5, every drawing-* spec, the cef-* specs,
+text-highlight, plan-export, add-pin, team-setup, theme, user-permissions, client templates and the rest). The tester's harness (nine
+scenarios, 78 steps): exit 0, the same as Beta 7.40 step by step. The sample test project on a phone and a computer: no page errors,
+1,045m, 0 clashes, 3 sheets.
+
+**The splicing page** (`vendor/splice/`): 106 (a piece of words moves alone, its selection marks with it; words placed by hand push
+nothing [E59]; any change to words puts back other words that shifted), 107 (each fiber range its own word on the side of the cable it
+is spliced into [E60], single line), 108 (every Details card as the new closure's: labels above full-width boxes, the ID a text box),
+109 (`A.term[id].pn[port] = {site, siteId, project, date}` [E61]; old `{site, proj}` loads), 110 (text highlight as the Drawing's: any
+colour, turned with its words; DXF SOLID on SPL_HILITE), 111 (an element picked inside its outline-only box; Hide in its menu), 115 (no
+EXIST. ODF / PROP. ODF inside an Access ODF box; an EXISTING DUMMY NAP legend entry; an ODF box keeps other words out).
+
+- **Run on the branch (all pass):** splice-edit.spec 41, splice-scenarios 26, splice-edit.test 11, splice-pipe 10, text-highlight.test 6,
+  command-line 5, box-select 4, splice-page 4, splice-v2.spec 4, splice-v2.test 3, text-highlight.spec 3, drawing-instant 1; the quick
+  suite with every spec 556 of 558 (1 skipped, the private template; `team-setup.spec` "the Scan QR icon" timed out under load, 8/8 alone).
+- **Known limits:** 107 is the single line's only (the detailed drawing numbers each fiber); a drag from a box's empty middle still draws
+  a selection box; on a phone Hide is under More; DUMMY NAP and Broadband's PROP. ODF keep their words (their boxes look alike).
+
+**The CEF plan** (`vendor/cef/30_core.js`, `40_iso.js`, `50_export.js`, `ui.js`, `cef.html`): 112 (picking on the isometric: a click,
+a box (mouse drag, the Box button, a long press), Shift, the command line on the picked items when only the isometric shows, names picked
+for Hide / Highlight / Delete; a stale pointer or a failed hit test no longer stops picking), 113 (`S.lab[key].hl`, `site.stx[id].hl`: the
+fill under the text, over the lines; DXF SOLID 62 + 420, R12 62), 114 (the Sheets tab zoomed and panned; a name moved there is
+`S.lab[key][v]`; any other sheet text moved, retyped, sized, highlighted, deleted or put back in `site.stx`, keyed by sheet, text and
+count, applied by buildSheets for the screen, PDF, DXF and client templates).
+
+- **Run on the branch (all pass):** the cef-* files, text-highlight, drawing-tools, command-line, box-select, client-templates,
+  riser-detail, plan-export: 116 of 116; the quick suite with every spec 555 (1 skipped, 1 the same team-setup timeout under load).
+  The new specs fail on 7.40 ("the box takes the items of the isometric (0 of 14)").
+- **Known limits:** the owner's "unable to select" was not reproduced in Chromium (Safari / WebKit not tested here); a sheet text's edit
+  is keyed by its text, so a later change of the app's wording orphans it; a multi-line text is edited line by line; a client template's
+  own title block is not editable on the sheet; sheet edits change the sheet only, not Site details.
+
 ## Beta 7.40 / 2.45.42 (on beta 7.39)
 
 The owner's photos of Beta 7.39 (items 98-102), their answers on the panels demo (Q1-Q10 yes; Q5 and photos 2-4: keep the ports circle,
