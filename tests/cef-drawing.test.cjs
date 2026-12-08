@@ -290,12 +290,15 @@ test('(6) the UG fiber through two cabins: Riser > Conduit > Exit Conduit > Port
 test('without the new choices, and away from what the fixes change, the CEF plan\'s files are byte for byte as beta 7.15 (6e2bd49) made them', async () => {
   // [plan, file, SHA-256 (first 16) of what beta 7.15 (6e2bd49: vendor/cef 30_core.js, 40_iso.js, 50_export.js) made of it in this same context: each plan's sheets made
   // twice (every page; no details or photo pages), its DXFs, sheets and PDF made of them, its KML, and its CEF table with the length formula and the notes]
+  // (stage 35, item 119) re-pinned: the red lines under the CEF table and under the FOC UG table are gone (how each UG cable's length is made up, the AE
+  // note, TRENCH CONDUIT: 1.5 m DEEP) and the trench row says its depth (OPEN TRENCH CONDUIT (1.5m DEEP)); checked text by text against beta 7.41 (d424657):
+  // nothing else on these sheets changed. The KML, the table and its notes, and the empty plan are as before.
   const WANT = [
-    ['noexit', 'dxf all', '2764e8bb9f79c35a'], ['noexit', 'dxf no det/ph', 'ca266d736fb17c09'], ['noexit', 'dxf R12', '1e26da69b69a2b21'], ['noexit', 'sheets json', '08e993b3b8ad97ba'], ['noexit', 'pdf', 'f35c8371a1e5098e'], ['noexit', 'kml', 'a4b90c1189444284'], ['noexit', 'table', '3141969c5b829cc0'],
-    ['noexitPed', 'dxf all', '274fb24b2cad4a49'], ['noexitPed', 'dxf no det/ph', '424a53ece3915075'], ['noexitPed', 'dxf R12', '82bb3eb13394d474'], ['noexitPed', 'sheets json', 'ed0f405fcd50844a'], ['noexitPed', 'pdf', '98bc1437af90e727'], ['noexitPed', 'kml', 'a4b90c1189444284'], ['noexitPed', 'table', '3f26895404ff6eee'],
+    ['noexit', 'dxf all', 'f373deb1e80bd29a'], ['noexit', 'dxf no det/ph', 'bda75b30c61d403c'], ['noexit', 'dxf R12', 'b27ef0fb443cf9a7'], ['noexit', 'sheets json', '2296a0e4a9477c00'], ['noexit', 'pdf', '243b498a134f2e47'], ['noexit', 'kml', 'a4b90c1189444284'], ['noexit', 'table', '3141969c5b829cc0'],
+    ['noexitPed', 'dxf all', '59f3aa562a41f77a'], ['noexitPed', 'dxf no det/ph', '446aeef395130fc6'], ['noexitPed', 'dxf R12', 'b17233d6b675ba42'], ['noexitPed', 'sheets json', '050d2e369625a915'], ['noexitPed', 'pdf', 'cc29972e15f097df'], ['noexitPed', 'kml', 'a4b90c1189444284'], ['noexitPed', 'table', '3f26895404ff6eee'],
     ['empty', 'dxf all', 'e011696164a4dc5e'], ['empty', 'dxf no det/ph', 'e011696164a4dc5e'], ['empty', 'dxf R12', '061d7de859da70ee'], ['empty', 'sheets json', '35347a7093137c6e'], ['empty', 'pdf', '876026df87dd4c8b'], ['empty', 'kml', '079675d22df2e5f4'], ['empty', 'table', 'cb4cc2d1e3423703'],
-    ['epoleIdle', 'dxf all', '574a881d1efaf9df'], ['epoleIdle', 'dxf no det/ph', '1b13f10bf9981225'], ['epoleIdle', 'dxf R12', 'a4b2e51f13e4eba7'], ['epoleIdle', 'sheets json', 'd1d8224037b43cdf'], ['epoleIdle', 'pdf', '448e7a6827d257da'], ['epoleIdle', 'kml', '76bce7d7f8a6d381'], ['epoleIdle', 'table', 'c791fd7e501e7f2b'],
-    ['cabinOld', 'dxf all', '000c8af1939e209e'], ['cabinOld', 'dxf no det/ph', '6443138606c86fde'], ['cabinOld', 'dxf R12', '96d89152cdc67fa3'], ['cabinOld', 'sheets json', '32018fc5288253c6'], ['cabinOld', 'pdf', 'b97985be704012e2'], ['cabinOld', 'kml', '842ea6f1ef122a55'], ['cabinOld', 'table', '30c572d55901bdde']];
+    ['epoleIdle', 'dxf all', 'f9b237e5ccd6bf3f'], ['epoleIdle', 'dxf no det/ph', 'c91bc19e8928372e'], ['epoleIdle', 'dxf R12', '4b91e5007fa040cb'], ['epoleIdle', 'sheets json', '62fa4553dc34c90b'], ['epoleIdle', 'pdf', '30dafd2bad9159c2'], ['epoleIdle', 'kml', '76bce7d7f8a6d381'], ['epoleIdle', 'table', 'c791fd7e501e7f2b'],
+    ['cabinOld', 'dxf all', 'b805fb08b5093a0b'], ['cabinOld', 'dxf no det/ph', '99ffee5ada841993'], ['cabinOld', 'dxf R12', 'b35f4c83741828a5'], ['cabinOld', 'sheets json', 'dcab9b30eb4d8eef'], ['cabinOld', 'pdf', '3f1fa2b4fbebffb7'], ['cabinOld', 'kml', '842ea6f1ef122a55'], ['cabinOld', 'table', '30c572d55901bdde']];
   const X = engine(), JOBS = { 'dxf all': `(S1 = buildSheets(SK, {}), S2 = buildSheets(SK, { details: false, photos: false }), sheetsDXF(S1, { dims: {} }))`, 'dxf no det/ph': `sheetsDXF(S2, { dims: {} })`, 'dxf R12': `sheetsDXF(S2, { old: true })`, 'sheets json': `JSON.stringify(S1)`, pdf: `toPDF(S1, {}, SK)`, kml: `(() => { const g = geo(SK); return g ? toKML(SK, g) : '-'; })()`, table: `JSON.stringify([cefTable(SK), focFormula(SK), stdNote(SK)])` };
   const got = []; vm.runInContext('var S1, S2;', X);
   for (const [pn, what] of WANT) { if (what === 'dxf all') X.SK = vm.runInContext(`MK.${pn}()`, X); got.push([pn, what, sha(await vm.runInContext(JOBS[what], X))]); }
@@ -529,4 +532,26 @@ test('(beta 7.41, item 114) the sheets: a name of the isometric or the top view 
   /* none: the sheets as before; saved and opened again: the same */
   E.ARG = JSON.parse(JSON.stringify(SM)); assert.equal(ng(run('JSON.stringify(buildSheets(ARG, {}))', SM)), ng(run('JSON.stringify(buildSheets(SK, {}))', SM)), 'none: as before');
   E.ARG = JSON.parse(JSON.stringify(X)); assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', SM)), ng(JSON.stringify(S2)), 'saved and opened again');
+});
+test('(stage 35, item 119) no red lines under the sheets\' CEF table and FOC UG table (how each UG length is made up, the AE fiber counted in the As-Plan, the trench depth); the rows as before, the trench row with its depth; old texts kept for those lines: no error', async () => {
+  const NOTE = /UG FOC = |UP AND DOWN|SPAN LENGTH ALLOWANCE|COUNTED IN THE AS-PLAN|^TRENCH CONDUIT: /;
+  /* one cable (the trench in a cabin plan, the sample); three cables on the sample (the rows lower, the lines once fitted under them) */
+  const many = (S) => { const c = (o) => JSON.parse(JSON.stringify(o)); S.more = [2, 3].map((i) => { const a = c(S.route.ae); a.pts = a.pts.map((p, k) => (k ? p : { x: p.x, y: p.y + (i - 1) * 2.5, loop: p.loop })); return { id: 'c' + i, ae: a, ug: c(S.route.ug), note: '' }; }); return S; };
+  for (const [nm, S] of [['cabin1', mk('cabin1')], ['named', mk('named')], ['three cables', many(mk('named'))]]) {
+    E.ARG = S; const SH = run('buildSheets(ARG, { details: false, photos: false })', S), tx = (n) => SH.find((q) => q.name === n).prims.filter((p) => p.k === 'tx').map((p) => p.s);
+    for (const q of SH) assert.deepEqual(q.prims.filter((p) => p.k === 'tx' && NOTE.test(p.s)).map((p) => p.s), [], `${nm}, ${q.name}: none of those lines`);
+    const T = run('cefTable(ARG)', S), iso = tx('ISOMETRIC');
+    for (const r of T) for (const c of r.filter(Boolean)) assert.ok(iso.includes(c), `${nm}: the CEF table writes ${c}`);
+    if (S.runs.some((r) => r.kind === 'trench')) assert.ok(iso.includes('OPEN TRENCH CONDUIT (1.5m DEEP)'), `${nm}: the trench row with its depth`);
+    const U = run('(() => { const rg = routeGeom(ARG); return rg.parts.filter((p) => p.sum.ugt > 0.05).map((p) => f1(p.sum.ugt) + \'m\'); })()', S), top = tx('TOP VIEW');
+    assert.ok(U.length && U.every((v) => top.includes(v)), `${nm}: the FOC UG table's lengths ${U}`);
+    if (/three/.test(nm)) assert.equal(U.length, 3, 'three rows');
+    const dxf = run('sheetsDXF(buildSheets(ARG, { details: false, photos: false }), { dims: {} })', S); assert.ok(!/UG FOC = |UP AND DOWN|COUNTED IN THE AS-PLAN|\nTRENCH CONDUIT: /.test(dxf), `${nm}: nor in the DXF`);
+    if (!spawnSync('pdftotext', ['-v']).error) { const pdf = await vm.runInContext('toPDF(buildSheets(ARG, { details: false, photos: false }), {}, ARG)', E), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-119-')), f = path.join(dir, 's.pdf'); fs.writeFileSync(f, Buffer.from(pdf));
+      const t = String(spawnSync('pdftotext', [f, '-']).stdout); fs.rmSync(dir, { recursive: true, force: true });
+      assert.ok(!/UG FOC = |UP AND DOWN|COUNTED IN THE AS-PLAN|TRENCH CONDUIT: /.test(t), `${nm}: nor in the PDF`); assert.match(t, /PROPOSED/, `${nm}: the PDF read`); }
+    /* a plan saved before, with texts of those lines moved, retyped, highlighted or left out on the sheets: opens, the sheets as without them */
+    const O = JSON.parse(JSON.stringify(S)); O.site.stx = { 'ISOMETRIC|TRENCH CONDUIT: 1.5 m DEEP|1': { d: [3, 2], t: 'DEPTH' }, 'ISOMETRIC|UG FOC = 20.0 m RUN + 7.0 m UP AND DOWN|1': { hl: '#FFFF00', k: 1.2 }, 'TOP VIEW|FOC AE: COUNTED IN THE AS-PLAN, NOT IN THIS TABLE.|1': { off: 1 } };
+    E.ARG = O; assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', S)), ng(JSON.stringify(SH)), `${nm}: an old plan with texts kept for those lines: the same sheets`);
+  }
 });

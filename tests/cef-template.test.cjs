@@ -502,15 +502,26 @@ test('without a template: the CEF\'s DXF (with its layout tabs, and of the older
   // (templates, step 0) re-pinned from beta 7.13's (933ad3b): beta 7.16's CEF drawing fix (4) (9acccbf: the UG fibre goes up inside the exit
   // conduit to its mouth and through a porthole by a hole of its own) redraws the sample, named, photos and unfenced plans, so their DXFs,
   // sheets and PDF changed (their KML and the empty plan did not). Its fixes (2) and (3) left these plans as 7.13 made them, (6) as (4) did.
-  const WANT = [['sample', 'dxf all', '5160db2c446e20f9'], ['sample', 'dxf no det/ph', '2e9556041e542f82'], ['sample', 'dxf R12', '60edf614e829d0a7'], ['sample', 'sheets json', '65b2364926e9cfed'], ['sample', 'pdf', 'cc6a1d6cb050231d'], ['sample', 'kml', '76a27737b1944030'],
-    ['named', 'dxf all', '814d3d059106718e'], ['named', 'dxf no det/ph', '6aa652452c55602c'], ['named', 'dxf R12', '98d752246d333152'], ['named', 'sheets json', '6a237784df13108e'], ['named', 'pdf', '766c09b2d65e03fb'], ['named', 'kml', '76a27737b1944030'],
-    ['photos', 'dxf all', '2f7ba80c2a981de5'], ['photos', 'dxf no det/ph', '83d805ab16894456'], ['photos', 'dxf R12', 'a39f063d5a2b1def'], ['photos', 'sheets json', '03ea8908ccf30805'], ['photos', 'pdf', 'b955f7451255a9f5'], ['photos', 'kml', '366c93bf16ce004e'],
+  // (stage 35, item 119) re-pinned: the red lines under the CEF table and the FOC UG table are gone and the trench row says its depth; checked text by
+  // text against beta 7.41 (d424657): nothing else on these sheets changed (their KML and the empty plan as before).
+  const WANT = [['sample', 'dxf all', '67ee28920bcf5b2e'], ['sample', 'dxf no det/ph', 'c23ec46fa0c42d9d'], ['sample', 'dxf R12', 'f89d27e23d0c6401'], ['sample', 'sheets json', 'f9adce3f37442faf'], ['sample', 'pdf', '53ba1ef1b4fa1c01'], ['sample', 'kml', '76a27737b1944030'],
+    ['named', 'dxf all', 'a5cffbee938fa4d6'], ['named', 'dxf no det/ph', 'acb177f50fbd0b9b'], ['named', 'dxf R12', '894142fe0e7dab3f'], ['named', 'sheets json', 'f1a921ae1e3576c4'], ['named', 'pdf', '37fe0e1979e8f6e3'], ['named', 'kml', '76a27737b1944030'],
+    ['photos', 'dxf all', '28ec438648d99d63'], ['photos', 'dxf no det/ph', 'c91e9b0293cfbc04'], ['photos', 'dxf R12', 'cea2fc8c274382da'], ['photos', 'sheets json', 'c87286cc02677d14'], ['photos', 'pdf', '57beeeb6f9fff32f'], ['photos', 'kml', '366c93bf16ce004e'],
     ['empty', 'dxf all', 'e011696164a4dc5e'], ['empty', 'dxf no det/ph', 'e011696164a4dc5e'], ['empty', 'dxf R12', '061d7de859da70ee'], ['empty', 'sheets json', '3b254214dc8fc0df'], ['empty', 'pdf', '876026df87dd4c8b'], ['empty', 'kml', '079675d22df2e5f4'],
-    ['unfenced', 'dxf all', 'b0c92eb762e089b8'], ['unfenced', 'dxf no det/ph', 'e44d67500d01c489'], ['unfenced', 'dxf R12', '001b4c9b1bdabb9b'], ['unfenced', 'sheets json', '81fbc254c93a5a35'], ['unfenced', 'pdf', '6e32b40666d70b78'], ['unfenced', 'kml', '3973e022e93220f9']];
+    ['unfenced', 'dxf all', 'cda0b485fe9a7ce2'], ['unfenced', 'dxf no det/ph', 'f382582e5f87cb65'], ['unfenced', 'dxf R12', '2cdc1be3f7ae230f'], ['unfenced', 'sheets json', 'cf560aa1313737ce'], ['unfenced', 'pdf', '72b32e60d238d54a'], ['unfenced', 'kml', '3973e022e93220f9']];
   const X = engine(), sk = vm.runInContext(SKETCHES, X), JOBS = {
     'dxf all': `(S1 = buildSheets(SK, {}), S2 = buildSheets(SK, { details: false, photos: false }), sheetsDXF(S1, { dims: { 'photos/photo_01.jpg': [16, 12], 'photos/photo_03.jpg': [12, 16] } }))`, 'dxf no det/ph': `sheetsDXF(S2, { dims: {} })`,
     'dxf R12': `sheetsDXF(S2, { old: true })`, 'sheets json': `JSON.stringify(S1)`, pdf: `toPDF(S1, IMG, SK)`, kml: `(() => { const g = geo(SK); return g ? toKML(SK, g) : '-'; })()` };
   const got = []; vm.runInContext('var S1, S2;', X);
   for (const [pn, what] of WANT) { if (what === 'dxf all') { X.SK = JSON.parse(JSON.stringify(sk[pn])); X.IMG = { p1: JPG, p2: JPG, p3: JPG }; } got.push([pn, what, sha(await vm.runInContext(JOBS[what], X))]); }
   assert.deepEqual(got, WANT, 'as beta 7.16 made them');
+});
+test('(stage 35, item 119) on the template too: no red lines under the CEF table and the FOC UG table (how each UG length is made up, the AE fiber counted in the As-Plan); the rows\' lengths as before', () => {
+  for (const [tn, tpl] of [['beside Layout1', SEED], ['the generic template', GENERIC]]) {
+    const r = onTpl(tpl, SK.named), all = r.sheets.flatMap((s) => s.texts.map((t) => t[0]));
+    assert.deepEqual(all.filter((t) => /UG FOC = |UP AND DOWN|SPAN LENGTH ALLOWANCE|COUNTED IN THE AS-PLAN|^TRENCH CONDUIT: /.test(t)), [], `${tn}: none of those lines`);
+    assert.ok(!/UG FOC = |UP AND DOWN|COUNTED IN THE AS-PLAN/.test(r.text), `${tn}: nor in its DXF`);
+    E.ARG = SK.named; const U = vm.runInContext('routeGeom(ARG).parts.filter((p) => p.sum.ugt > 0.05).map((p) => f1(p.sum.ugt) + \'m\')', E);
+    assert.ok(U.length && U.every((v) => r.sheets.find((s) => s.name === 'TOP VIEW').texts.some((t) => t[0] === v)), `${tn}: the FOC UG table's lengths ${U}`);
+  }
 });

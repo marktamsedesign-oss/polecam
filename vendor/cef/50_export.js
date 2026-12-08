@@ -478,16 +478,14 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     }
     for (const p of P) G.p.push(p); for (const p of GD.p) G.p.push(p);
     { const L = ((iso && iso.pics) || []).map(q => ({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) })); for (const im of v.over ? cutImgs(L, box) : L) images.push(im); }      /* beta 4.1: the photos set on the isometric (beta 7.40: past Fill, those wholly on the sheet) */
-    /* the depth of the open trench is written under the table: in the narrow strip the row has no room for it */
-    let deep = ''; const rowsC = cefTable(S).map((r, i) => { const m = /^((?:OPEN|SHALLOW) TRENCH CONDUIT) \((.+)\)$/.exec(r[0]); if (m) deep = m[2]; return [i + 1].concat(m ? [m[1]].concat(r.slice(1)) : r); });
-    const colsC = [{ t: 'NO.', w: 7.4, al: 'c' }, { t: 'LIST OF ACTIVITY', w: 38 }, { t: 'TYPE', w: 21, al: 'c' }, { t: 'QTY', w: 8, al: 'c' }, { t: 'LENGTH', w: 13.6, al: 'c' }], deepL = deep ? ['TRENCH CONDUIT: ' + deep.replace(/(\d)m /, '$1 m ')] : [];
-    if (rg.parts.filter(p => p.sum.total > 0.05).length > 1) {      /* (14 Nov) more than one cable: each line under the table on one line, the rows a little lower when there are many; lines that still have no room are left to the top view sheet */
-      let FF = focFormula(S).concat(deepL); const lh = 1.8 * 1.65, room = n => (PAN.y1 - PAN.y0 - 2 * TS.hh - 2.5 - n * lh) / rowsC.length; if (room(FF.length) < 3.9) FF = deepL;
-      let yy = drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, { rh: clamp(room(FF.length), 3.9, TS.rh) })) - 1.5; for (const ln of FF) { yy -= lh; fitTx(G, [px, yy], ln, 1.8, pw, 'tp', 'l', true); }
-    } else {
-    const y = drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', TS);
-    para(G, px, y - 1.5, focFormula(S).concat(deepL), 1.8, pw, 'tp', true);
-    }
+    /* (stage 35, item 119) the owner: "remove these red text/notes on the CEF plan sheets. it is not needed.": no lines under the CEF table any more (how each
+       UG cable's length is made up, that the AE fiber is counted in the As-Plan, the depth of the trench). The lengths in the rows are as before. The depth of
+       the open trench stays in its own row, as the CEF table of the editor writes it (OPEN TRENCH CONDUIT (1.5m DEEP), smaller to fit the column): the legend's
+       note sends the reader to the CEF table for the depth, and the drawing's TRENCH … DEEP names can be hidden or left out (a flat plan has none). */
+    const rowsC = cefTable(S).map((r, i) => [i + 1].concat(r));
+    const colsC = [{ t: 'NO.', w: 7.4, al: 'c' }, { t: 'LIST OF ACTIVITY', w: 38 }, { t: 'TYPE', w: 21, al: 'c' }, { t: 'QTY', w: 8, al: 'c' }, { t: 'LENGTH', w: 13.6, al: 'c' }];
+    if (rg.parts.filter(p => p.sum.total > 0.05).length > 1) drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, { rh: clamp((PAN.y1 - PAN.y0 - 2 * TS.hh - 2.5) / rowsC.length, 3.9, TS.rh) }));      /* (14 Nov) more than one cable: the rows a little lower when there are many */
+    else drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', TS);
     push('ISOMETRIC', G, v, images); vzInfo(out[out.length - 1], 'iso', v, ZI, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   if (want('TOP VIEW')) { /* 5. the top view, with the lengths of the two cables on the right */
@@ -498,12 +496,12 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     { const L = ((tv && tv.pics) || []).map(q => ({ id: q.id, x: t.dx + q.x * v.s, y: t.dy + q.y * v.s, w: q.w * v.s, h: q.h * v.s, file: picFile(q.n) })); for (const im of v.over ? cutImgs(L, box) : L) images.push(im); }      /* beta 4.1: the photos set on the top view */
     /* beta 6.7 (the owner: "the length of the UG fiber has so many on the table … but shows only 1 on the plan"; "the AE fiber is also
        written"): one row for each UG cable, its whole length, the same figure the plan writes in the cable's name (PROPOSED … FOC UG:
-       28.4m); under the table how it is made up (the run and the riser, exit and drops), and that the AE fiber is counted in the As-Plan */
-    const CB = cables(S), PD = rg.parts.map((p, k) => k).filter(k => rg.parts[k].sum.ugt > 0.05), many = PD.length > 1;
+       28.4m). (stage 35, item 119) Nothing under the table any more: how each length is made up and that the AE fiber is counted in the As-Plan were
+       red lines the owner does not need ("remove these red text/notes on the CEF plan sheets"). The check of a UG leg that crosses an item stays. */
+    const CB = cables(S), PD = rg.parts.map((p, k) => k).filter(k => rg.parts[k].sum.ugt > 0.05);
     const rows = PD.map((k, i) => [i + 1, ('PROPOSED ' + String(CB[k].ug.cable || '').trim() + ' FOC UG').replace(/\s+/g, ' '), f1(rg.parts[k].sum.ugt) + 'm']);
     let y = PAN.y1;
-    if (rows.length) { y = drawTable(G, px, y, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS); y = para(G, px, y - 1.5, focFormula(S), 1.8, pw, 'tp', true); }
-    else if (rg.sum.ae > 0.05) y = para(G, px, y, [aeNote()], 1.8, pw, 'tp', true);
+    if (rows.length) y = drawTable(G, px, y, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS);
     if (rg.warn.length) para(G, px, y - 2, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 1.8, pw, 'tp', true);
     push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
