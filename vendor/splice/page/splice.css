@@ -707,6 +707,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .pnr input{flex:1;min-width:7em;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
 .pnr input.need{border-color:#ff922b;background:#fff9f2}.pnr .pm{display:inline-flex;align-items:center;gap:4px;flex:0 1 9em}.pnr .pm input{min-width:5em;width:6.5em}
 .selbar .pnr{margin-top:6px}
+.pnr .pdt .dtv{display:flex;align-items:center;min-height:38px;font:600 calc(13px * var(--fs)) var(--mono);color:var(--ink)}.pnr .pdt .dtv.none{font-family:var(--sans);font-weight:500;color:var(--muted)} /* (stage 35, item 120) the reserve date: set by the page */
 .cnl{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
 .cnr{display:flex;align-items:stretch;gap:6px}
 .cnb{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:8px;align-items:center;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-align:left}

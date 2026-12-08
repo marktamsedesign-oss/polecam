@@ -5,7 +5,10 @@
      it kept 48, the size picked went to D.odf, which the canvas's own records never read; with no cable it showed 12, the engine's guess for
      a site with no cable, not its ODF's 48); the Reserve, Broken and Vacant brushes on its ports,
      with a mouse and with a finger (phone), each tap answered in words; a size smaller than the ports in use: taken, and said which ports are
-     past it. The same on the survey's ODF (its record, through the app) and on a dummy NAP. */
+     past it. The same on the survey's ODF (its record, through the app) and on a dummy NAP.
+   - Item 120 (the owner: "reserve date will be automatically capture on the background. no user can edit it"): a port set reserve (the grid,
+     a row of the grid, the Terminations' buttons) gets the device's date, shown as words; kept when its site or project is typed; vacant
+     then reserve again: that day; an older reserve with a typed date keeps it, one with none says "Not recorded" (none made up). */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -149,6 +152,49 @@ test('item 126: the survey\'s ODF (its record, through the app) and a dummy NAP:
   const n1 = await odfNow(fr, 'd7pp20'); assert.equal(n1.pst[last], 'broken', JSON.stringify(n1)); assert.match(n1.toast, new RegExp('P' + last + ' broken'));
   await tap(page, fr, '#pbody [data-el="brush"][data-v="vacant"]'); await tap(page, fr, `#pbody [data-fdu="port"][data-id="d7pp20"][data-v="${last}"]`);
   assert.deepEqual((await odfNow(fr, 'd7pp20')).pst, {});
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+const today = (fr) => S(fr, () => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); });
+const pnOf = (fr, id) => S(fr, (id) => ((window.AskPage.state.A.term || {})[id] || {}).pn || {}, id);
+
+test('item 120: the reserve date set by the page when a port is reserved (the grid, a row, the Terminations\' buttons), shown as words, kept when its details are typed; vacant then reserve again: that day; an older one kept, or "Not recorded"', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  const D0 = await today(fr);
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 400);
+  // the grid: a port
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="reserve"]'); await tap(page, fr, '#pbody [data-fdu="port"][data-id="d7site01"][data-v="40"]');
+  assert.deepEqual((await pnOf(fr, 'd7site01'))[40], { date: D0 }, 'the grid');
+  assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#pbody .pnr[data-pnr="40"] .dtv')].map((e) => e.textContent)), ['Reserved on ' + D0], 'as words');
+  assert.equal(await S(fr, () => document.querySelectorAll('#pbody [data-pn="date"]').length), 0, 'nothing to type');
+  // its site typed: the date kept
+  await fr.fill('#pbody .pnr[data-pnr="40"] [data-pn="site"]', 'Sample Site'); await fr.press('#pbody .pnr[data-pnr="40"] [data-pn="site"]', 'Enter'); await wait(page, 300);
+  assert.deepEqual((await pnOf(fr, 'd7site01'))[40], { date: D0, site: 'Sample Site' });
+  // a row of the grid (P37-48): the ports not reserve yet get the day, P40 keeps its details
+  await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('an older reserve', () => { const A = ST.A; A.term = Object.assign({}, A.term); const t = Object.assign({}, A.term.d7site01); t.pst = Object.assign({}, t.pst, { 41: 'reserve', 42: 'reserve' }); t.pn = Object.assign({}, t.pn, { 41: { site: 'Old Site', date: '2025-01-02' }, 42: { site: 'Old Site' } }); A.term.d7site01 = t; }); }); await wait(page, 300);
+  await tap(page, fr, '#pbody [data-fdu="row"][data-id="d7site01"][data-v="37-48"]');
+  const pn = await pnOf(fr, 'd7site01');
+  assert.deepEqual([pn[37], pn[40], pn[41], pn[42], pn[48]], [{ date: D0 }, { date: D0, site: 'Sample Site' }, { site: 'Old Site', date: '2025-01-02' }, { site: 'Old Site' }, { date: D0 }], 'a row: the new ones today, the others as they were');
+  const words = await S(fr, () => [...document.querySelectorAll('#pbody .pnr')].map((r) => r.getAttribute('data-pnr') + ' ' + r.querySelector('.dtv').textContent));
+  assert.ok(words.includes('41 Reserved on 2025-01-02') && words.includes('42 Not recorded'), 'an older date kept; none: none made up · ' + words.join(' / '));
+  // vacant, then reserve again: that day
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="vacant"]'); await tap(page, fr, '#pbody [data-fdu="port"][data-id="d7site01"][data-v="41"]');
+  assert.equal((await pnOf(fr, 'd7site01'))[41], undefined);
+  await tap(page, fr, '#pbody [data-el="brush"][data-v="reserve"]'); await tap(page, fr, '#pbody [data-fdu="port"][data-id="d7site01"][data-v="41"]');
+  assert.deepEqual((await pnOf(fr, 'd7site01'))[41], { date: D0 }, 'reserved again: that day');
+  // the Terminations' buttons (a port picked there, Reserve)
+  await S(fr, () => { window.UIterm.act('pig', '50'); }); await wait(page, 300);
+  {
+    await tap(page, fr, '#pbody [data-tm="pst"][data-v="reserve"]');
+    const p50 = (await pnOf(fr, 'd7site01'))[50]; assert.deepEqual(p50, { date: D0 }, 'the Terminations\' Reserve');
+  }
+  // the detailed drawing's PORT NOTES and the FTP carry it
+  const notes = await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
+  assert.ok(notes.some((s) => s.indexOf('RESERVED ' + D0) >= 0), notes.join(' / '));
+  const ftp = await S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'd7site01' && r.port === 37).map((r) => r.resDate));
+  assert.deepEqual(ftp, [D0], 'the FTP');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

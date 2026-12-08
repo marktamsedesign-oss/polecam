@@ -49,6 +49,11 @@
   var PNF = { reserve: ['site', 'siteId', 'project', 'date'], broken: ['m', 'rem'] };
   var PNL = { site: 'Site name', siteId: 'Site ID / PLA ID', project: 'Project', date: 'Reserve date', m: 'Break at (m)', rem: 'Remarks' };
   var isDate = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')); };
+  /* (stage 35, item 120, the owner: "reserve date will be automatically capture on the background. no user can edit it. it will capture during
+     reserve port selected") the day a port is set reserve: the device's own date (YYYY-MM-DD, local), kept in its details (pn[port].date). Set
+     only when the port becomes reserve (re-saving or editing its site or project keeps it; reserve again after vacant: that day). A port
+     reserved before this (no date kept) stays without one: the page cannot know the day; a date typed before is kept */
+  function today() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
   function pstOf(id) { return T0(id).pst || {}; }
   function pnOf(id) { return T0(id).pn || {}; }
   var fmtM = function (m) { var n = +m; return (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(m)) + ' m'; };
@@ -61,14 +66,14 @@
   /* ports set reserve, broken or '' (neither: live or vacant), one step (Undo); also(t, A): more in the same step (the live ports) */
   function setPst(id, ports, st, say, also) {
     return C.change('port state at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pst = Object.assign({}, t.pst); t.pn = Object.assign({}, t.pn);
-      ports.forEach(function (p) { if ((t.pst[p] || '') !== (st || '')) delete t.pn[p]; if (st) t.pst[p] = st; else delete t.pst[p]; });
+      var day = today(); ports.forEach(function (p) { var was = t.pst[p] || ''; if (was !== (st || '')) delete t.pn[p]; if (st) t.pst[p] = st; else delete t.pst[p]; if (st === 'reserve' && was !== 'reserve') t.pn[p] = { date: day }; }); /* (item 120) */
       if (!Object.keys(t.pn).length) delete t.pn; if (!Object.keys(t.pst).length) delete t.pst; A.term[id] = t; if (also) also(A); }, { say: say, always: true }); /* (stage 35, item 126: said each time, a port tapped answered) */
   }
   /* a detail typed for a run of ports (all of them; one port alone: its own row) */
   function pnSet(id, ports, k, v) {
     var ps = pstOf(id); v = String(v == null ? '' : v).trim();
     if (k === 'm' && v !== '') { var n = +v.replace(/,/g, ''); v = isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : ''; }
-    if (k === 'date' && v !== '' && !isDate(v)) v = '';
+    if (k === 'date') return false; /* (item 120) set by the page when reserved, never typed */
     ports = ports.filter(function (p) { return (PNF[ps[p]] || []).indexOf(k) >= 0; }); if (!ports.length) return false;
     var cur = function (p) { var o = pnPick(ps[p], pnOf(id)[p]); return o[k] == null ? '' : String(o[k]); };
     if (ports.every(function (p) { return cur(p) === String(v); })) return false;
@@ -80,13 +85,15 @@
   /* the rows: runs of ports with the same state and details (the port tapped last on its own when asked: Only P14) */
   function pnRow(id, L, st, d, o) {
     o = o || {}; var rg = fr(L, 'P'), ro = !!ST.viewOnly;
-    /* (stage 34, items 108, 109) each detail named over its own box: a reserve's site name, site ID (PLA ID), project and reserve date (a date
-       box, empty until set); a broken port's break (metres) and remarks */
+    /* (stage 34, items 108, 109) each detail named over its own box: a reserve's site name, site ID (PLA ID), project and reserve date (stage 35,
+       item 120: as words, the day it was reserved); a broken port's break (metres) and remarks */
     var inp = function (k, ph, ty, opt) { var v = d[k] == null ? '' : String(d[k]), t = ty === 'num' ? ' type="number" inputmode="decimal" min="0" step="any"' : ty === 'date' ? ' type="date"' : ' type="text"';
       return '<label class="pf' + (ty === 'date' ? ' pd' : '') + '"><span>' + esc(PNL[k]) + '</span><input' + t + ' data-pn="' + k + '" value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' aria-label="' + esc(rg + ' ' + PNL[k]) + '"' + (v || opt ? '' : ' class="need"') + (ro ? ' disabled' : '') + '></label>'; };
-    var empty = (PNF[st] || []).every(function (k) { return d[k] === '' || d[k] == null; });
+    /* (item 120) the reserve date as words: set by the page, not a box */
+    var dt = function () { var v = isDate(d.date) ? d.date : ''; return '<span class="pf pd pdt"><span>' + esc(PNL.date) + '</span><span class="dtv' + (v ? '' : ' none') + '" aria-label="' + esc(rg + ' ' + PNL.date + ': ' + (v || 'not recorded')) + '">' + (v ? 'Reserved on ' + esc(v) : 'Not recorded') + '</span></span>'; };
+    var empty = (PNF[st] || []).every(function (k) { return k === 'date' || d[k] === '' || d[k] == null; });
     return '<div class="pnr ' + st + (o.on ? ' on' : '') + (empty ? ' todo' : '') + '" data-pnr="' + esc(fr(L)) + '" data-pid="' + esc(id) + '"><span class="pk mono">' + esc(rg) + '</span><span class="pw">' + (st === 'reserve' ? 'Reserved' : 'Broken') + '</span><span class="pi">' +
-      (st === 'reserve' ? inp('site', 'Its site\'s name', 'text') + inp('siteId', 'e.g. PLA-0000', 'text', 1) + inp('project', 'Project name', 'text') + inp('date', '', 'date', 1) : inp('m', 'Metres', 'num') + inp('rem', 'Remarks', 'text')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
+      (st === 'reserve' ? inp('site', 'Its site\'s name', 'text') + inp('siteId', 'e.g. PLA-0000', 'text', 1) + inp('project', 'Project name', 'text') + dt() : inp('m', 'Metres', 'num') + inp('rem', 'Remarks', 'text')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
   }
   function pnRows(id, n) {
     var ps = pstOf(id), pn = pnOf(id), F = ST.pnFocus && ST.pnFocus.id === id ? ST.pnFocus : null, G = [], g = null;
