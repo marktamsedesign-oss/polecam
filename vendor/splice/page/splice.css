@@ -625,6 +625,7 @@ body.busy .stage,body.busy .panel{cursor:progress}
 #selL .sidelit .sdln polyline{fill:none;stroke:var(--sc);stroke-opacity:.24;stroke-linecap:round;stroke-linejoin:round}
 #selL .sidelit .sdbadge circle{fill:var(--sc);stroke:#fff;stroke-width:1.5px;vector-effect:non-scaling-stroke}
 #selL .sidelit .sdbadge text{fill:#fff;font-family:var(--sans);font-weight:700;text-anchor:middle;dominant-baseline:central}
+#selL .sidelit .sdtick{stroke:var(--sc);stroke-width:1.5px;vector-effect:non-scaling-stroke}
 /* (stage 31, F18) a phone: the toolbar row shows that it scrolls (a shade at the side with more); the "changed by hand" button its number
    only, the view chip kept clear of it */
 .drwrow{background:linear-gradient(90deg,var(--surface) 45%,rgba(127,127,127,0)) 0 0/26px 100% no-repeat local,linear-gradient(270deg,var(--surface) 45%,rgba(127,127,127,0)) 100% 0/26px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 0 0/12px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.22),rgba(0,0,0,0)) 100% 0/12px 100% no-repeat scroll,var(--surface)}
