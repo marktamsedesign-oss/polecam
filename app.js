@@ -8518,7 +8518,7 @@
     const others = onAnyFiber(F0.filter((g) => g.n !== n)), mine = f.ex ? new Set() : new Set(f.path.slice(1).map((x, i) => spanKey(f.path[i], x)));
     const L0 = links(), L2 = L0.filter((l) => !(mine.has(spanKey(l[0], l[1])) && !others.has(spanKey(l[0], l[1])) && !(Array.isArray(l[3]) && l[3].length))), gone = L0.length - L2.length;
     const F = F0.filter((g) => g.n !== n).map((g) => (g.n > n ? { ...g, n: g.n - 1 } : g));
-    fibSel = null; setRoute(L2, F); routeRefresh();
+    fibSel = null; setRoute(L2, F); rtPendLive(); routeRefresh(); // ((stage 36, item 132) a question about it taken back)
     toast(`RUN ${n} deleted${gone ? ` with ${gone} span${gone === 1 ? '' : 's'} no other cable uses` : ''}${F.some((g) => g.n >= n) ? '; the cables after it moved down a number' : ''} (Undo brings it back)`, 4000);
   }
   /** v2.42.24: once for each project made before v2.42.24, when it is opened: the spans on no cable (Link in capture order, linked by
@@ -8606,20 +8606,30 @@
   }
   function rtHint(t, ms) { const e = $('rtHint'); clearTimeout(rtHintT); e.classList.remove('tip'); if (!t) { e.hidden = true; return; } e.textContent = t; e.hidden = false; if (ms) rtHintT = setTimeout(() => { e.hidden = true; }, ms); }
   function rtActivate(n, at) { fibAdd = n; fibSel = n; fibAt = at || 'end'; fibTouched = false; fibStartAt = null; fibNew = false; rtPop = null; spanSel = null; routeSel = null; }
+  /** (stage 36, item 132) The owner: "right now the drawing offers the closure on first try but if i delete the fiber and redraw once again, the closure
+      offering is not there". A question is about one meeting: the point and what meets there, the cables (their permanent ids, fid) and the spans on no
+      cable (rtMeet: its key). Not now, or a closure or dummy NAP added there, is kept for that meeting only (rtAsked: the keys), so a cable deleted and
+      drawn again (a new cable), or another cable brought to the point, asks again; a question still open is not asked twice; a question whose cable is
+      gone (deleted, or taken off the point) is taken back (rtPendLive). Before, Not now was kept for the pole itself while Route stayed open. */
+  function rtMeet(id, F) { const used = onAnyFiber(F); return [String(id), ...F.filter((g) => g.path.includes(id)).map(fidOf).sort(), ...links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1]))).map((l) => spanKey(l[0], l[1])).sort()].join('|'); }
+  const rtAskedAt = (id) => { if (id != null) rtAsked.add(rtMeet(id, fibers())); };
+  const rtAskedOff = (id) => { for (const k of [...rtAsked]) if (k.split('|')[0] === String(id)) rtAsked.delete(k); };
+  function rtPendLive(F) { if (!rtPend.length) return; F = F || fibers(); rtPend = rtPend.filter((q) => !q.fids || q.fids.every((x) => F.some((g) => fidOf(g) === x && g.path.includes(q.id)))); }
   /** Finish the fiber you are on: for each of its ends on another cable (another fiber passing or ending there, or a span on no
-      fiber) at a pole with no closure, a question in the bar (once per pole while Route is open). */
+      fiber) at a pole with no closure, a question in the bar (once for each meeting while Route is open: rtMeet). (stage 36, item 132) At a hand hole,
+      manhole or service box with no closure too (the owner: "if it detects two ends of a fiber meet on a pole or HH"): a closure there, no dummy NAP. */
   function rtFinish(quiet) {
     const n = fibAdd; if (n == null) return; const F = fibers(), f = F.find((x) => x.n === n);
     fibAdd = null; fibSel = null; fibAt = 'end'; rtPop = null; routeSel = null; rtSnap0 = null;
     if (f && f.path.length < 2) { setRoute(null, F.filter((x) => x !== f)); fibTouched = false; routeRefresh(); if (!quiet) toast(`RUN ${n}: a cable needs at least two points. Nothing saved`, 3000); return; } // v2.42.24
     if (f && fibTouched && !quiet && f.path.length > 1) {
-      const by = new Map(routePts().map((p) => [p.id, p])), used = onAnyFiber(F);
+      const by = new Map(routePts().map((p) => [p.id, p])), used = onAnyFiber(F); rtPendLive(F);
       [f.path[0], f.path[f.path.length - 1]].forEach((id, i) => {
-        const p = by.get(id), k0 = p ? fibEnd({ path: [id] }, 'from', by).kind : ''; if (!p || elemOf(p) !== 'Pole' || rtAsked.has(id) || rtPend.some((q) => q.id === id) || k0 === 'Closure' || k0 === 'Dummy NAP') return;
+        const p = by.get(id), el = p ? elemOf(p) : '', k0 = p ? fibEnd({ path: [id] }, 'from', by).kind : ''; if (!p || !(el === 'Pole' || UG_BOXES.has(el)) || rtPend.some((q) => q.id === id) || k0 === 'Closure' || k0 === 'Dummy NAP') return;
         const others = F.filter((g) => g !== f && g.path.includes(id)), loose = links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1])));
-        if (!others.length && !loose.length) return;
+        if ((!others.length && !loose.length) || rtAsked.has(rtMeet(id, F))) return;
         const how = others.map((g) => `RUN ${g.n}${g.ex ? ` (existing ${exCores(g)}C)` : ''}`).concat(loose.length ? [`${loose.length} span${loose.length === 1 ? '' : 's'} on no cable`] : []);
-        rtPend.push({ id, dn: [f, ...others].every((g) => g.ex || !isFig8(g.cab)), text: `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs
+        rtPend.push({ id, fids: [f, ...others].map(fidOf), dn: el === 'Pole' && [f, ...others].every((g) => g.ex || !isFig8(g.cab)), text: `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs ((stage 36, item 132) fids: its cables)
       });
     }
     fibTouched = false; routeRefresh(f ? [f.path[0], f.path[f.path.length - 1]] : []);
@@ -8630,8 +8640,8 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), b0 = p.boq || {}, sz = !b0.clo && b0.cloSt !== 'Existing' ? cloAutoSize(id) : '', rec = { ...p, closure: true, boq: { ...b0, cloSt: b0.cloSt || 'New', ...(sz ? { clo: sz, cloAuto: true } : {}) }, updated: new Date().toISOString() }; // (v2.42.24: the size of its largest cable)
     try { await dbPut('points', rec); } catch (e) { toast('The closure could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAsked.add(id);
-    renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in the pole's record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in ${elemOf(rec) === 'Pole' ? 'the pole\'s' : 'its'} record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
   }
   /** Take the point off the fiber (the cable passes it): its neighbours on the fiber linked directly; the spans to it that no
       fiber uses any more go (an existing cable has no spans of its own). Returns the new links, or null. */
@@ -9120,7 +9130,7 @@
   svPegInit($('drawPeg'), (x, y) => { const t = document.elementFromPoint(x, y), cv = $('drawCanvas'); if (t !== cv || !drw || !drw.view) return null; const r = cv.getBoundingClientRect(); return RT_DRW.ll(L.point(x - r.left, y - r.top)); });
   async function rtUndo() {
     if (!routeUndo.length || rtDraft || rtConf || rtGrab) return; const u = routeUndo.pop(); rtPend = [];
-    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAsked.delete(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
+    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
     else if (u && u.add) { try { await drwSiteUnadd(u.add); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.7: a tower, OLT or ODC placed on the Drawing (beta 6.8: or a proposed pole)
     else if (u && u.del) { try { await rtUndel(u.del); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.8: a record deleted in Route
     else if (Array.isArray(u)) setLinks(u); else setRoute(u.l, u.f);
@@ -9138,12 +9148,12 @@
   async function rtConfirm() {
     if (!rtConf) return; const q = rtConfEnd(), pend0 = rtPend; rtPend = rtPend.filter((x) => x.id !== q.id0 && x.id !== q.id);
     const ok = q.kind === 'dn' ? await rtAddDummyNap(q.id) : await rtAddClosure(q.id);
-    if (ok) { rtAsked.add(q.id0); rtAsked.add(q.id); } else rtPend = pend0; // (not saved: the question stays)
+    if (ok) { rtAskedAt(q.id0); rtAskedAt(q.id); } else rtPend = pend0; // (not saved: the question stays)
     routeRefresh([q.id]);
   }
   function rtConfTap(id) {
     if (id === rtConf.id) { rtConfirm(); return; }
-    const p = routePts().find((x) => x.id === id); if (!p || elemOf(p) !== 'Pole' || p.closure || p.closureId || p.nap || p.napId) return;
+    const p = routePts().find((x) => x.id === id); if (!p || !(elemOf(p) === 'Pole' || (rtConf.kind === 'clo' && UG_BOXES.has(elemOf(p)))) || p.closure || p.closureId || p.nap || p.napId) return; // ((stage 36, item 132) a closure: in a hand hole too)
     const was = rtConf.id; rtConf.id = id; routeRefresh([was, id]); rtGoTo(id, map.getZoom()); // another pole: that one now
   }
   /** A dummy NAP on the pole's record (new; its ID and size are set in the record), with Undo. */
@@ -9151,7 +9161,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), rec = { ...p, nap: true, boq: { ...(p.boq || {}), napType: 'Dummy NAP', napSt: (p.boq || {}).napSt || 'New' }, updated: new Date().toISOString() };
     try { await dbPut('points', rec); } catch (e) { toast('The dummy NAP could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAsked.add(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
     renderPoles(); toast(`Dummy NAP added at ${rec.poleId || '(no ID)'} (new): set its ID and size in the pole's record`, 4500); return true;
   }
   function rtFit() { // ⛶ the whole route above the bar
@@ -9167,6 +9177,7 @@
     rtApplyMode();
     const bar = $('rtBar'); if (!routeMode) { bar.hidden = true; return; }
     const all = fibers().sort((a, b) => a.n - b.n), f = fibAdd != null ? all.find((x) => x.n === fibAdd) : null, by = R && R.fib ? R.fib.by : new Map(routePts().map((p) => [p.id, p]));
+    rtPendLive(all); // ((stage 36, item 132) a question whose cable is gone (deleted, Undo, a point taken off it) is not shown)
     const pen = rtPenOn(), undoB = `<button class="ib" type="button" id="rtUndo" aria-label="Undo" title="Undo${pen ? ' (right-click)' : ''}"${routeUndo.length && !rtConf ? '' : ' disabled'}>↶</button>`;
     const seg = rtPairs ? '' : `<div class="rt-penseg" role="group" aria-label="Move the map or draw"><button type="button" data-rt="mode" data-v="move" aria-pressed="${!pen}" aria-label="Move: one finger moves the map; a tap on a pole shows its options" title="Move">${RT_HAND}</button><button type="button" data-rt="mode" data-v="draw" aria-pressed="${pen}" aria-label="Draw: one finger draws, two fingers move the map" title="Draw">${RT_PEN}</button></div>`;
     const snapB = `<button class="ib" type="button" data-rt="pop" data-p="snap" aria-label="Snap distance: ${snapLbl()}">◎ ${snapLbl()}</button>`;
@@ -9261,7 +9272,7 @@
     if (a === 'site') { drwSiteAsk(); return; } // beta 6.7: on the Drawing
     if (a === 'tools') { rtTools = !rtTools; if (rtTools && fibAdd != null) fibSel = fibAdd; const w = routeSel; if (!rtTools && rtPenOn()) routeSel = null; routeRefresh([w]); return; } // (v2.42.22: the route check's rings with it)
     if (a === 'fib' && g) { rtActivate(g.n, 'end'); routeRefresh(); return; }
-    if (a === 'askno') { const q = rtPend.shift(); if (q) rtAsked.add(q.id); routeRefresh(); return; }
+    if (a === 'askno') { const q = rtPend.shift(); if (q) rtAskedAt(q.id); routeRefresh(); return; } // ((stage 36, item 132) for this meeting: what meets there now)
     if (a === 'askclo' || a === 'askdn') { const q = rtPend[0]; if (q) rtAskConf(q.id, a === 'askdn' ? 'dn' : 'clo', 'ask'); return; } // v2.42.22: zoom in, a second tap adds it
     if (a === 'unsel') { routeSel = null; routeRefresh([id]); return; }
     if (a === 'cont' && g) { if (fibAdd != null && fibAdd !== g.n) rtFinish(true); rtStart(g.n, b.dataset.w); rtSetPen(true, [id]); return; }
