@@ -299,3 +299,36 @@ test('item 121: a closure\'s page open: its left and right cables lit on the sin
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/* ---------- item 124: a site in the project that no cable reaches ---------- */
+/** The made-up project with a third exchange near CL-0820 that no RUN reaches (as the owner's second site was). */
+const third = (b) => { const n20 = b.recs.find((r) => r.id === 'd7tn20'), s2 = b.recs.find((r) => r.id === 'd7site02'); b.recs.push({ ...s2, id: 'd7site03', poleId: 'MAPLE HILL EXCHANGE / DMO703', lat: n20.lat + 0.0003, lon: n20.lon + 0.0004, photos: [] }); };
+
+for (const phone of [false, true]) {
+  test(`item 124 (${phone ? 'a phone, taps' : 'a computer, a mouse'}): a site no cable reaches (no RUN drawn to it) said plainly on the home page, the list and Where its fibers go; Add its cable: the form with its two ends, one step makes it a homing with its connection; one Undo; a later connection not said again`, async () => {
+    const { ctx, page, fr, errors } = await openPage({ phone, edit: third });
+    await answer(fr); await wait(page, 300);
+    assert.deepEqual(await S(fr, () => window.AskPage.state.ctx.reach.none), ['d7site03'], 'the made-up site no cable reaches');
+    await S(fr, () => window.UIpanel.openPanel('home')); await wait(page, 300);
+    const said = () => S(fr, () => ({ home: [...document.querySelectorAll('#pbody .msg.unr b')].map((e) => e.textContent), list: window.UIpanel.items().filter((x) => /^unreached:/.test(x.key)).map((x) => x.kind + ': ' + x.title) }));
+    assert.deepEqual(await said(), { home: ['No cable reaches MAPLE HILL EXCHANGE'], list: ['soft: No cable reaches MAPLE HILL EXCHANGE'] }, 'on the home page and the list');
+    await S(fr, () => window.UIpanel.openPanel('q:to')); await wait(page, 300);
+    assert.match(await S(fr, () => document.querySelector('#pbody .unrlead').textContent), /no cable \(a RUN in Route › Cables\) is drawn to it/, 'Where its fibers go says why');
+    const n0 = await S(fr, () => window.AskPage.state.ctx.J.conns.length);
+    await tap(page, fr, '#pbody .unrrow [data-q="addcab"]', phone);
+    assert.deepEqual(await S(fr, () => [document.getElementById('cvFrom').value, document.getElementById('cvTo').value]), ['d7tn20', 'd7site03'], 'its cable from the nearest closure on the work (CL-0820), to it');
+    await tap(page, fr, '[data-cvf="add"]', phone); await wait(page, 300);
+    const now = () => S(fr, () => { const St = window.AskPage.state; return { to: (St.A.to || []).indexOf('d7site03') >= 0, none: St.ctx.reach.none, runs: ((St.A.canvas || {}).runs || []).map((r) => r.path.join('>')), conns: St.ctx.J.conns.filter((c) => c.end === 'd7site03').length, n: St.ctx.J.conns.length }; });
+    assert.deepEqual(await now(), { to: true, none: [], runs: ['d7tn20>d7site03'], conns: 1, n: n0 + 1 }, 'one step: its cable, a homing, its connection');
+    assert.match(await S(fr, () => document.getElementById('toast').textContent), /MAPLE HILL EXCHANGE is a homing now/);
+    await S(fr, () => window.UIpanel.openPanel('home')); await wait(page, 300);
+    assert.deepEqual(await said(), { home: [], list: [] }, 'not said once a cable reaches it');
+    await S(fr, () => window.UIcore.undo()); await wait(page, 300);
+    assert.deepEqual(await now(), { to: false, none: ['d7site03'], runs: [], conns: 0, n: n0 }, 'one Undo');
+    assert.equal((await said()).home.length, 1, 'said again');
+    await S(fr, () => window.UIpanel.qAct('later', 'd7site03')); await wait(page, 300);
+    assert.deepEqual(await said(), { home: [], list: [] }, 'a later connection: not said again');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}

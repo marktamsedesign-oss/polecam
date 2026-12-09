@@ -620,7 +620,9 @@
   }
   function cvForm(kind, o) {
     if (kind === 'home') kind = 'site'; /* (an old Homing ODF: an ODF) */
-    CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '', at: o && o.at || null /* (item 67: Add here) */ }; cvDraw();
+    CF = { kind: kind, st: 'New', size: kind === 'cab' ? 12 : kind === 'site' ? 48 : 24, ex: false, via: [], err: '', at: o && o.at || null /* (item 67: Add here) */ };
+    /* (stage 35, item 124) Add its cable, for a site no cable reaches: its two ends chosen, and the site a homing once it is added */
+    if (o && o.to) { CF.to = o.to; CF.from = o.from || undefined; CF.home = o.home || null; } cvDraw();
   }
   function cvDraw() {
     var k = CF.kind, pts = (ctx().B.points || []).filter(function (p) { return String(p.id).indexOf('off:') !== 0; }), T = { site: 'Add an ODF (its site and FDU)', dnap: 'Add a dummy NAP', clo: 'Add a closure', byp: 'Add a bypass site (two ODFs, patch cords)', cab: 'Add a cable', text: 'Add a text box' }[k];
@@ -660,8 +662,10 @@
     if (k === 'cab') {
       var path = [CF.from].concat(CF.via.filter(function (x) { return x !== CF.from && x !== CF.to; }), [CF.to]); if (!CF.from || !CF.to || CF.from === CF.to) { CF.err = 'Choose two different ends.'; return cvDraw(); }
       var fid = nextId('cv', c0.runs.concat((ST.P.runs || []))), ex = CF.ex, main = !!CF.main, cid = CF.cid.toUpperCase(), leg = CF.leg.toUpperCase(), size = CF.size;
+      var home = CF.home && path.indexOf(CF.home) >= 0 ? CF.home : null;
       C.change('cable added', function () { var c1 = cv(); c1.runs = c1.runs.concat([Object.assign({ fid: fid, n: 50 + c1.runs.length, size: size, ex: ex, path: path, len: 0 }, ex && main ? { main: true } : {})]); ST.A.canvas = Object.assign({}, c1);
-        if (cid) { ST.A.cid = Object.assign({}, ST.A.cid); ST.A.cid[fid] = cid; } if (ex && leg) { ST.A.cleg = Object.assign({}, ST.A.cleg); ST.A.cleg[fid] = leg; } if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') });
+        if (home) { ST.A.to = (ST.A.to || []).filter(function (t) { return t !== home; }).concat([home]); ST.A.later = (ST.A.later || []).filter(function (t) { return t !== home; }); } /* (item 124: one step, one Undo) */
+        if (cid) { ST.A.cid = Object.assign({}, ST.A.cid); ST.A.cid[fid] = cid; } if (ex && leg) { ST.A.cleg = Object.assign({}, ST.A.cleg); ST.A.cleg[fid] = leg; } if (ex) { ST.A.tubes = Object.assign({}, ST.A.tubes); if (ST.A.tubes[fid] == null) ST.A.tubes[fid] = []; } }, { say: 'Cable added: ' + path.map(nm).join(' → ') + (home ? ' · ' + nm(home) + ' is a homing now' : '') });
       window.UI.closeOverlay(); CF = null; return;
     }
     var name = val('cvName').toUpperCase(), code = val('cvCode').toUpperCase(), all = c0.recs.concat(ST.P.records || []);

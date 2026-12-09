@@ -37,6 +37,7 @@
     /* a leg with no homing: a homing ticked Now that no cable reaches (it can only be Later), or no homing at all */
     var dist = (c.reach && c.reach.dist) || {};
     (a.to || []).forEach(function (t) { if (dist[t] == null) L.push({ key: 'nohome:' + t, kind: 'bad', title: 'No cable reaches ' + nm(t), sub: 'It can only be a later connection (prints xx-xx): untick it, or add the cable in Route', go: 'q:to' }); });
+    unreached().forEach(function (t) { L.push({ key: 'unreached:' + t, kind: 'soft', title: 'No cable reaches ' + nm(t), sub: 'In the project, but no cable (RUN) is drawn to it: Add its cable, or draw its RUN in Route › Cables', go: 'q:to' }); }); /* (stage 35, item 124) */
     if (a.toDone && a.start && !(a.to || []).length && !(a.later || []).length) L.push({ key: 'nohome', kind: 'bad', title: 'No homing yet', sub: 'The work has no connection: pick where its fibers go', go: 'q:to' });
     (c.sizeIssues || []).forEach(function (x, i) { L.push({ key: 'size' + i, kind: 'bad', title: x.kind === 'fdu' ? 'ODF too small' : 'Cable too small', sub: x.text || x.why || '', go: x.kind === 'fdu' ? 'fdu:' + x.id : 'cab:' + x.fid }); });
     /* (demo 3) a branch RUN with no ID of its own takes its trunk's: named, not TBF */
@@ -53,6 +54,19 @@
     if (noId) L.push({ key: 'ids', kind: 'soft', title: 'Cable IDs: ' + noId + ' cable' + (noId > 1 ? 's' : '') + ' TBF', sub: 'A new cable its ID (the app adds -L1, -L2 for a branch); an existing one its ID and leg as recorded', go: 'cabs' });
     return L;
   }
+  /* (stage 35, item 124, the owner: "why the project do not capture the 2 homings ... and only sees one") a site in the project that no cable
+     reaches (no RUN drawn to it, so no connection can go there): said plainly on the list, the home page and Where its fibers go, with its one
+     step: Add its cable (the Add a cable form, from the nearest closure on the work to it; once added it is a homing). A later connection, or
+     one ticked (then it is a problem to fix), is not said again. How the app makes cables from RUNs is unchanged */
+  function unreached() { var a = A(), R = ctx().reach || {}; return (R.none || []).filter(function (t) { return C.ptType(t) === 'site' && (a.later || []).indexOf(t) < 0 && (a.to || []).indexOf(t) < 0; }); }
+  function fromFor(id) {
+    var recs = {}, onCab = {}, best = A().start || '', bd = Infinity; (ST.P.records || []).concat(((ST.A.canvas || {}).recs) || []).forEach(function (r) { recs[r.id] = r; });
+    (B().pieces || []).forEach(function (p) { onCab[p.from] = onCab[p.to] = 1; }); var to = recs[id], ok = function (r) { return r && isFinite(+r.lat) && isFinite(+r.lon) && r.lat != null && r.lon != null; };
+    if (ok(to)) B().points.forEach(function (p) { var r = recs[p.id]; if (!onCab[p.id] || (p.type !== 'closure' && p.type !== 'dnap') || !ok(r)) return; var d = Math.hypot(r.lat - to.lat, (r.lon - to.lon) * Math.cos(to.lat * Math.PI / 180)); if (d < bd) { bd = d; best = p.id; } });
+    return best;
+  }
+  var addCabBtn = function (t, w) { return ST.viewOnly ? '' : '<button type="button" class="btn sm" data-q="addcab" data-v="' + esc(t) + '">' + esc(w || 'Add its cable') + '</button>'; };
+  var unreachMsg = function (t) { return '<div class="msg warn unr" data-unr="' + esc(t) + '"><b>No cable reaches ' + esc(C.encWord(t)) + '</b><span>It is in the project, but no cable (a RUN in Route › Cables) is drawn to it, so it has no connection here.</span>' + addCabBtn(t) + '</div>'; };
   function counts() { var L = items(), todo = L.filter(function (x) { return x.kind === 'todo'; }), bad = L.filter(function (x) { return x.kind === 'bad'; }), done = L.filter(function (x) { return x.kind === 'done'; }); return { L: L, todo: todo, bad: bad, done: done, pct: Math.round(100 * done.length / Math.max(1, done.length + todo.length + bad.length)) }; }
   function nextOf(k) { var c = k || counts(); return c.bad[0] || c.todo[0] || null; }
 
@@ -143,6 +157,7 @@
     h += '<div class="sec">Connections <small>' + cs.length + '</small>' + C.info('A site-to-homing path, as the sheet\'s CONNECTIONS table lists it. Tap one for its page: its way cable by cable, its state, its test result.', 'About the connections') + '</div>';
     if (!cs.length) h += '<div class="msg info">None yet: answer <b>Where its fibers go</b>, or splice at a closure.</div>';
     h += more('conns', cs, connRow);
+    h += unreached().map(unreachMsg).join(''); /* (stage 35, item 124) */
     /* (demo 5, item 19: the rest folded to one line each, a tap opens it; each fold kept in this browser) */
     h += C.fold('h.done', 'What the project already says', k.done.length + ' answered', k.done.map(itemHtml).join(''), false);
     var sp = Jn().spare; if (sp.length) { var byC = {}; sp.forEach(function (x) { (byC[x.at] = byC[x.at] || []).push(x); });
@@ -195,9 +210,9 @@
       return top('Where its fibers go', 'The homings (and dummy NAPs) its cables reach through closures, nearest first. Tick each homing: the app plans a connection to it. A homing no cable reaches yet can be a <b>later</b> connection (a second cable, xx-xx).') + list.map(function (t) {
         var on = (a.to || []).indexOf(t) >= 0, d = R.dist[t];
         return '<button type="button" class="opt" aria-pressed="' + on + '" data-q="to" data-v="' + esc(t) + '"><span class="box"></span><span class="tx"><b>' + esc(C.encWord(t)) + '</b><small>' + esc(C.encKind(t)) + (d != null ? ' · ' + km(d) + ' of cable' : ' · no cable reaches it') + '</small></span></button>';
-      }).join('') + (none.length ? '<div class="sec">No cable reaches these yet</div>' + none.map(function (t) {
+      }).join('') + (none.length ? '<div class="sec">No cable reaches these yet</div><p class="lead unrlead"><small>Each is in the project, but no cable (a RUN in Route › Cables) is drawn to it, so it cannot be a homing yet. Draw its RUN on the map (its spans and length come with it), or add its cable here; or keep it a later connection.</small></p>' + none.map(function (t) {
         var lt = (a.later || []).indexOf(t) >= 0;
-        return '<button type="button" class="opt" aria-pressed="' + lt + '" data-q="later" data-v="' + esc(t) + '"><span class="box"></span><span class="tx"><b>' + esc(C.encWord(t)) + '</b><small>' + (lt ? 'A later connection (second cable, xx-xx)' : 'Add as a later connection') + '</small></span></button>';
+        return '<button type="button" class="opt" aria-pressed="' + lt + '" data-q="later" data-v="' + esc(t) + '"><span class="box"></span><span class="tx"><b>' + esc(C.encWord(t)) + '</b><small>' + (lt ? 'A later connection (second cable, xx-xx)' : 'Add as a later connection') + '</small></span></button>' + (C.ptType(t) === 'site' ? '<div class="btnrow unrrow">' + addCabBtn(t, 'Add its cable to ' + C.encWord(t)) + '</div>' : '');
       }).join('') : '') + '<div class="btnrow"><button type="button" class="btn primary wide" data-q="toDone">Done</button></div>';
     }
     if (k === 'count') { var ns = (c.basePlan.legs || []).map(function (l) { return l.n; }), cur = ns.length && ns.every(function (x) { return x === ns[0]; }) ? ns[0] : 0;
@@ -211,6 +226,7 @@
     var a = A();
     if (q === 'start') C.change('start changed', function () { a.start = v; a.started = true; a.to = []; a.later = []; a.toDone = false; a.legs = {}; }, { say: 'Starts at ' + nm(v) });
     else if (q === 'to' || q === 'later') C.change('legs changed', function () { var L = q === 'to' ? 'to' : 'later', O = q === 'to' ? 'later' : 'to'; a[L] = (a[L] || []).slice(); a[O] = (a[O] || []).filter(function (t) { return t !== v; }); var i = a[L].indexOf(v); if (i >= 0) a[L].splice(i, 1); else a[L].push(v); a.started = true; a.toDone = (a.to || []).length > 0; });
+    else if (q === 'addcab') window.UIenc.cvForm('cab', { to: v, from: fromFor(v), home: v }); /* (stage 35, item 124) */
     else if (q === 'toDone') { C.change('legs answered', function () { a.toDone = true; a.started = true; }); openPanel('home'); }
     else if (q === 'count') { C.change('fibers: ' + v, function () { a.count = +v; a.counts = {}; a.countDone = true; }); }
     else if (q === 'off') { var val = ($('offIn').value || '').trim().toUpperCase(); C.change('far end named', function () { a.off[v] = val; }); openPanel('home'); }
