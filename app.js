@@ -26485,8 +26485,26 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '';
-    return { pinRec, site0: pinRec ? { name: sName || recName(pinRec) || '', id: sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', own = pinRec ? siteRecOwn(pinRec) : null;
+    /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
+       so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
+    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+  }
+  /** (stage 36, item 129) The owner: "... inside the CEF sites names takes
+      its details from project details ... it should be by default the site project details will be put to splicing details and CEF, but if there is an added
+      details on SITE NAME / ID, that would be treated as site name of that tower or site." A site's own name and ID, typed by the user: in its survey record
+      (SITE NAME / ID: "DEMO NORTH", or "DEMO NORTH / DMO-N1", the name and the ID after a slash, as the splicing page reads it) or in its CEF plan's Site details (site.own).
+      null when it has none: left empty, the record was given the generic SITE-0001 at Save. One rule for the CEF's Site details and site label (cefFixOf,
+      cefInit: a site named by its own does not take the project's site name, PLA ID and serial number, which belong to the project's own site) and the
+      splicing page's names of the sites (siteNameOf, spliceData). Two sites with no name of their own both take the project's details (as the CEF did). */
+  const SITE_GEN_RE = /^SITE-\d+$/i;
+  function siteRecOwn(p) { const v = String((p && p.poleId) || '').trim(); if (!v || SITE_GEN_RE.test(v) || isRef(p)) return null; const i = v.indexOf('/'); return i < 0 ? { name: v, id: '' } : { name: v.slice(0, i).trim(), id: v.slice(i + 1).trim() }; }
+  /** (stage 36, item 129) A site record's name and ID as the splicing page shows it ("NAME / ID", or the name alone): its CEF plan's (cefSiteOf: typed in its
+      Site details, else its record's SITE NAME / ID, else the project's site name and PLA ID); a site with no CEF plan: its record's own, else the project's;
+      with no project details either, its record's ID as before. */
+  function siteNameOf(name, p) {
+    const plan = cefPlans(name).find((x) => x.pin === p.id), c = plan ? cefSiteOf(name, plan) : (({ site0 }) => site0)(cefFixOf(name, p.id));
+    const nm = String(c.name || '').trim(), id = String(c.id || '').trim(); return nm && id && nm.toUpperCase() !== id.toUpperCase() ? `${nm} / ${id}` : nm || id || String(p.poleId || '');
   }
   /** (stage 11, small) A CEF plan's site name and ID as its sheets print them, read from one place (the owner: "Soon this CEF will be the homing
       details required for the splicing details"): the plan's own (sk.site, typed in its editor; under a site pin site.own marks them) where it has
@@ -26496,7 +26514,7 @@
   function cefSiteOf(name, plan) {
     const si = (plan && plan.sk && plan.sk.site) || {}, w = si.own && typeof si.own === 'object' ? si.own : {}, { pinRec, site0, link } = cefFixOf(name, plan && plan.pin), t = (v) => String(v == null ? '' : v);
     const out = { name: '', id: '', link: '', serial: t(si.serial).trim(), own: [] };
-    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), mine = pinRec ? !!w[k] || !f : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); }
+    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', mine = pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
     { const v = t(si.link), mine = !!w.link || !link; out.link = mine ? v : link; if (mine && v !== link) out.own.push('link'); }
     return out;
   }
@@ -26505,12 +26523,12 @@
     const c = (job && cefJobCtx[job]) || cefNow; if (!c) return null; // (beta 4.1: or the plan of a Drawing export, made out of sight)
     const plan = cefPlans(c.name).find((p) => p.id === c.id) || null, m = pmeta(c.name), u = S.user || {}, e = exporterInfo(), photos = {};
     if (plan) for (const pid of cefPhotoIds(plan)) { try { const ph = await dbGet('photos', pid); if (ph && (ph.clean || ph.thumb)) photos[pid] = (await cefPhotoSrc(ph.clean || ph.thumb)).src; } catch (x) { /* shown as not on this phone */ } }
-    const { pinRec, site0, link } = cefFixOf(c.name, c.pin);
+    const { pinRec, site0, link, own } = cefFixOf(c.name, c.pin);
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
-        proj: (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details) */
+        proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
@@ -26975,7 +26993,7 @@
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
-      return { id: String(p.id), element: elemOf(p), poleId: String(p.poleId || recName(p) || ''), status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
+      return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
         boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
@@ -27132,7 +27150,7 @@
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
     let v = String(id == null ? '' : id).trim().toUpperCase();
-    const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = String(x.poleId || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); });
+    const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = siteNameOf(name, x), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); }); // ((stage 36, item 129) the site's name as the page shows it)
     const cut = codes.filter(Boolean).sort((a, c) => c.length - a.length).find((c) => v.startsWith(`${c}_`) && v.length > c.length + 1); if (cut) v = v.slice(cut.length + 1);
     v = v.slice(0, 40); if (!v) return { ok: false, msg: 'An FDU needs an ID (e.g. FDU_002)' };
     if ((p.poleId || '') !== v) {

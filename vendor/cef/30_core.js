@@ -506,7 +506,11 @@ function nameOn(S, k) { if (S.room) return k !== 'tid'; const n = S.site && S.si
    the size of that one name (lab.tid.k); a text the user typed for it (lab.tid.t) stays until they take the project's details again. */
 const TL = [['name', 'Site name'], ['pla', 'PLA ID'], ['ser', 'Serial No.'], ['id', 'Site ID']], TL_DEF = ['name', 'pla', 'ser', 'id'];
 function tlKeys(S) { const t = S && S.site && S.site.tl; return Array.isArray(t) ? t.filter((k, i) => TL.some(q => q[0] === k) && t.indexOf(k) === i) : TL_DEF.slice(); }
-function tlVal(S, k) { const si = (S && S.site) || {}, p = si.prj && typeof si.prj === 'object' ? si.prj : {}, t = v => String(v == null ? '' : v).trim().toUpperCase(); return k === 'name' ? t(si.name) || t(p.name) : k === 'pla' ? t(p.pla) : k === 'ser' ? t(p.ser) : k === 'id' ? t(si.id) : ''; }
+/* (stage 36, item 129) the owner: "if there is an added details on SITE NAME / ID, that would be treated as site name of that tower or site". A site named by
+   its own (a site name or ID typed in Site details, site.own; or its survey record's SITE NAME / ID, when the app gives no site.prj) does not take the project's
+   PLA ID and serial number: they belong to the project's own site. Its label: its own name and ID. */
+const siteNamed = S => { const w = S && S.site && S.site.own; return !!(w && typeof w === 'object' && (w.name || w.id)); };
+function tlVal(S, k) { const si = (S && S.site) || {}, p = si.prj && typeof si.prj === 'object' ? si.prj : {}, t = v => String(v == null ? '' : v).trim().toUpperCase(); return k === 'name' ? t(si.name) || t(p.name) : k === 'pla' ? (siteNamed(S) ? '' : t(p.pla)) : k === 'ser' ? (siteNamed(S) ? '' : t(p.ser)) : k === 'id' ? t(si.id) : ''; }
 function titleAuto(S) { const out = []; for (const k of tlKeys(S)) { const v = tlVal(S, k); if (v && !out.includes(v)) out.push(v); } return out; }
 function siteTitle(S) { if (S.room || !nameOn(S, 'tid')) return ''; return labText(S, 'tid', titleAuto(S).join('\n')); }
 const titleLines = S => siteTitle(S).split('\n').filter(Boolean);            /* the site name on one line, the ID on the next ((beta 7.40, CEF site label) each line of the label on its own line) */
