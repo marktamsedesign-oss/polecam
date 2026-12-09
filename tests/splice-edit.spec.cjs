@@ -211,8 +211,11 @@ test('Delete (item 66): a closure placed here deleted (the Delete key), a survey
   await fr.click('[data-a="del"]'); await wait(page, 250);
   assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove CL-0720 from the splicing details\? The survey's record stays as it is/);
   await fr.click('[data-askyes]'); await wait(page, 400);
-  const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, pt: !!window.AskPage.state.ctx.B.ptBy.d7tp20, drawn: [...window.UIcore.out().boxes.keys()].includes('sym:d7tp20') }));
-  assert.deepEqual(h, { hide: { d7tp20: true }, pt: false, drawn: false }, 'left out of the splicing details');
+  /* (stage 37, item 141) the 24C's RUN starts on that pole and the 72C passes it: they meet there with no closure (a note, no FDU, no way through) */
+  const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, type: window.UIcore.ptType('d7tp20'), off: Object.keys(window.AskPage.state.ctx.B.offBy || {}).filter((k) => /d7tp20/.test(k)), conns: window.AskPage.state.ctx.J.conns.length }));
+  assert.deepEqual(h, { hide: { d7tp20: true }, type: 'meet', off: [], conns: 0 }, 'left out of the splicing details');
+  await S(fr, () => window.UI.openPanel('meet:d7tp20')); await wait(page, 300);
+  assert.match(await S(fr, () => document.getElementById('pbody').innerText.replace(/\s+/g, ' ')), /Its closure left out here .*left out of the splicing details .*Bring back/, 'its page: Bring back');
   assert.equal(await page.evaluate(() => window.__polecam.points.find((p) => p.id === 'd7tp20').closureId), 'CL-0720', 'its survey record unchanged');
   await S(fr, () => window.UI.openPanel('home')); await wait(page, 300);
   assert.match(await S(fr, () => document.getElementById('pbody').innerText.replace(/\s+/g, ' ')), /REMOVED FROM THE SPLICING DETAILS 1 .*CL-0720 its survey record is unchanged Bring back/i);
@@ -783,7 +786,7 @@ test('terminations at an ODF (items 74, 84, 101): the cables\' fibers on its pig
   const K = 'd7f1~d7site01~d7tp12', T = () => S(fr, () => (window.AskPage.state.A.term || {}).d7site01 || null);
   const r0 = await rows();
   assert.equal(r0[0], 'P1 this work\'s · F1'); assert.equal(r0[4], 'P5 live · F5', 'today\'s live ports terminated on their fibers');
-  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 on ports', 'its heading says how many');
+  assert.equal(await S(fr, () => [...document.querySelectorAll('#pbody .wh')].find((e) => /^Terminations/.test(e.textContent)).querySelector('.m').textContent), '72 pigtails · 72 terminated · 0 free', 'its heading says how many (stage 37, item 139: terminated and free)');
   assert.ok(await S(fr, () => document.getElementById('tmSay').hidden), 'nothing to say yet');
   assert.deepEqual(await S(fr, () => [...document.querySelectorAll('#tmSet .tmrow[data-i="0"] [data-tm]')].map((b) => b.getAttribute('data-tm') + ':' + b.getAttribute('aria-pressed'))), ['same:true', 'nextp:false', 'cust:false', 'off:false'], 'Same numbers, Next free ports, Custom, Not on the ports');
   const u0 = await S(fr, () => window.AskPage.state.undo.length);

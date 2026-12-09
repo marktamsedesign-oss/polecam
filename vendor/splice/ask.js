@@ -445,8 +445,9 @@
       if (isEndType(p.type)) {
         o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz; if (p.odfAt) o.odfAt = p.odfAt; /* (stage 36, item 130) */
         if (p.status === 'existing') o.active = liveOf(A, p.id); else if (A.split[p.id]) o.split = A.split[p.id];
-        /* (stage 29, item 74) its terminations as set on its page (A.term: { map [{ k, f, p }], pst { port: 'reserve' | 'broken' } }) */
-        var tm = A.term && A.term[p.id]; if (tm && typeof tm === 'object') { if (Array.isArray(tm.map) && tm.map.length) o.termMap = tm.map.map(function (x) { return { key: x.k, f: +x.f, port: +x.p }; });
+        /* (stage 29, item 74) its terminations as set on its page (A.term: { map [{ k, f, p }], pst { port: 'reserve' | 'broken' } }); (stage 37,
+           item 139) every fiber taken off on the page (an empty map, set by the page: mode): none terminated, not the app's again */
+        var tm = A.term && A.term[p.id]; if (tm && typeof tm === 'object') { if (Array.isArray(tm.map) && (tm.map.length || tm.mode)) o.termMap = tm.map.map(function (x) { return { key: x.k, f: +x.f, port: +x.p }; });
           var ps = tm.pst || {}; o.hold = Object.keys(ps).filter(function (q) { return ps[q] === 'reserve'; }).map(Number); o.broken = Object.keys(ps).filter(function (q) { return ps[q] === 'broken'; }).map(Number);
           /* (stage 33, item 105) a reserve port's site and project, a broken port's break (meters) and remarks (A.term[id].pn): the PORT NOTES */
           /* (stage 34, item 109) a reserve port's site, its site ID (PLA ID), its project and its reserve date (an older note's proj: its project) */

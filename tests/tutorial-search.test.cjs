@@ -77,6 +77,7 @@ const LINES = [
   ['37', 'cables meet here no closure · put a closure here splicing', 'splice'],
   ['37', 'leave the spares unspliced · splice the spares through', 'splice'],
   ['37', 'fiber words end to end · fibers site to site', 'splice'],
+  ['37', 'unterminate several fibers · pick several ports · type a change f13-24', 'splice'],
   ['UX', '!export plan', 'whichexport plandxf drawing'],
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],

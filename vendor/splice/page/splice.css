@@ -615,6 +615,14 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .tmrf small{font:500 calc(12px * var(--fs)) var(--sans);color:var(--muted);margin-right:6px}
 .tmset .btnrow.none{display:none}.tmset .chips{gap:4px}.tmmix{display:block;color:var(--muted);font-size:calc(11px * var(--fs))}
 .tmsay{margin:6px 2px;font-size:calc(12.5px * var(--fs));line-height:1.35}.tmsay.bad{color:#c92a2a}
+/* (stage 37, item 139) several at once: Pick several, a change typed, the picked lit, a box on each heading, what the picked can do kept in sight */
+.tmms{margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.tmms .chips{align-items:center;gap:6px;flex-wrap:wrap}
+.tmms .tmh{color:var(--muted);font-size:calc(11.5px * var(--fs))}.tmms .tmsay{margin:4px 2px 0}
+.tmtype{display:flex;gap:6px;margin-top:6px}.tmtype input{flex:1;min-width:0;font:calc(13px * var(--fs)) var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.tmtype .btn[disabled]{opacity:.5;cursor:default}
+#tmSvg .tmd.ms>.hit,#tmSvg .tmd.msv>.hit{fill:#ffd43b;fill-opacity:.42}#tmSvg .msb{cursor:pointer}
+#tmSvg .msb .bx{fill:var(--surface);stroke:#495057;stroke-width:1.3}#tmSvg .msb.all .bx,#tmSvg .msb.some .bx{fill:#1971c2;stroke:#1971c2}#tmSvg .msb .ck{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.msbar{position:sticky;bottom:-24px;z-index:4;box-shadow:0 -4px 14px rgba(0,0,0,.14)}.msbar .chips{margin-top:6px;gap:4px;flex-wrap:wrap}.msbar .chip[disabled]{opacity:.45;cursor:default}
 :root[data-theme="dark"] .tmsay.bad{color:#ff8787}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tmsay.bad{color:#ff8787}}
 #tmBox.pv .tml{stroke-dasharray:5 3}

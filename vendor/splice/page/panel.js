@@ -317,15 +317,18 @@
   function meetHtml(id) {
     if (C.ptType(id) !== 'meet') return top('Not on the plan now', 'The plan has changed: this point is not on it any more.');
     var fids = []; B().pieces.forEach(function (p) { if ((p.from === id || p.to === id) && fids.indexOf(p.fid) < 0) fids.push(p.fid); });
-    var rec = id, ro = !!ST.viewOnly, h = top(C.encWord(id), 'No closure on the plan here');
-    h += '<div class="msg info">The cables below meet at this pole, but the plan has no closure here (deleted on the plan, or not put yet). <b>No fiber goes from one to the other:</b> a connection stops here, and the drawings show a grey note in place of a closure.</div>';
+    /* (a survey's closure left out here, item 66: Bring back is its way back) */
+    var rec = id, ro = !!ST.viewOnly, hid = !!(ST.A.hide || {})[id], h = top(C.encWord(id), hid ? 'Its closure left out here' : 'No closure on the plan here');
+    h += hid ? '<div class="msg info">The plan\'s closure on this pole is left out of the splicing details (on this page only; its survey record is unchanged). <b>No fiber goes from one to the other:</b> a connection stops here, and the drawings show a grey note in place of a closure.</div>'
+      : '<div class="msg info">The cables below meet at this pole, but the plan has no closure here (deleted on the plan, or not put yet). <b>No fiber goes from one to the other:</b> a connection stops here, and the drawings show a grey note in place of a closure.</div>';
     h += '<div class="sec">Cables here <small>' + fids.length + '</small></div>' + fids.map(function (f) { var pc = C.piecesOf(f).filter(function (p) { return p.from === id || p.to === id; })[0], c = pc ? C.cabOf(pc.key) : null, far = pc ? (pc.from === id ? pc.to : pc.from) : '';
       return '<button type="button" class="item" data-go="cab:' + esc(f) + '"><span class="tx"><b>' + esc((c && c.name ? c.name : 'TBF') + (c ? ' · ' + C.cabSz(c) : '')) + '</b><small>' + esc('to ' + nm(far)) + '</small></span><span class="go">›</span></button>'; }).join('');
-    h += '<div class="sec">What to do</div><p class="lead"><small>On the plan: put a closure on this pole, or draw the cables as one; the splicing follows the plan when it opens again. ' + (ro ? '' : 'Or put a closure here on this page only (kept with the splicing, listed as not on the As-Plan).') + '</small></p>';
+    h += '<div class="sec">What to do</div><p class="lead"><small>' + (hid ? 'Bring back puts its closure back (as it was, its splices too).' : 'On the plan: put a closure on this pole, or draw the cables as one; the splicing follows the plan when it opens again. ' + (ro ? '' : 'Or put a closure here on this page only (kept with the splicing, listed as not on the As-Plan).')) + '</small></p>';
     var b = ''; if (C.canHost('showOnMap') && C.appRec(rec)) b += '<button type="button" class="btn sm ghost" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)">Show on the map</button>';
-    if (!ro) b += '<button type="button" class="btn sm primary" data-xf="meetclo" data-v="' + esc(id) + '" title="A closure on this pole, on this page only">Put a closure here</button>';
+    if (!ro && hid) b += '<button type="button" class="btn sm primary" data-cv="unhide" data-v="' + esc(id) + '" title="Its closure back in the splicing details">Bring back</button>';
+    else if (!ro) b += '<button type="button" class="btn sm primary" data-xf="meetclo" data-v="' + esc(id) + '" title="A closure on this pole, on this page only">Put a closure here</button>';
     if (b) h += '<div class="btnrow">' + b + '</div>';
-    if (!ro) h += '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="del" data-v="' + esc(id) + '" title="It comes from the plan: delete it there">Delete</button></div>';
+    if (!ro && !hid) h += '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="del" data-v="' + esc(id) + '" title="It comes from the plan: delete it there">Delete</button></div>';
     return h;
   }
   function elPage(at, h) {

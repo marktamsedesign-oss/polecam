@@ -88,6 +88,17 @@ test('item 141: two RUNs meeting where a closure was deleted: a plain "cables me
   assert.equal(r2.issues, run(data({ split: true }), A0).issues, 'as before it was deleted');
 });
 
+test('item 141: a survey closure left out on this page (Remove, A.hide) where one RUN starts and another passes: the same note, no FDU; Bring back: the closure again', () => {
+  const r0 = run(data()), A1 = Object.assign(cl(r0.A), { hide: { d7tp20: true } });
+  const r1 = run(data(), A1);
+  assert.ok(r1.model.points.some((p) => p.id === 'd7tp20' && p.meet), 'where they meet: a note');
+  assert.deepEqual(phantom(r1).map((p) => p.id), offs0, 'no new "NOT NAMED YET" end');
+  assert.ok(!r1.ctx.J.conns.some((c) => (c.via || []).indexOf('d7tp20') >= 0), 'no way through');
+  const r2 = run(data(), Object.assign(cl(r1.A), { hide: {} }));
+  assert.ok(r2.model.points.some((p) => p.id === 'd7tp20' && p.type === 'closure' && !p.meet), 'brought back: the closure');
+  assert.equal(r2.issues, r0.issues);
+});
+
 test('item 141: a riser\'s pole where the AE and UG cables meet with no closure: the same note, no FDU there', () => {
   const r = run(data({ riser: true })), m = r.model.points.find((p) => p.id === 'd7tp31');
   assert.ok(m && m.meet, 'where they meet: ' + JSON.stringify(r.model.points.map((p) => p.id)));
@@ -243,4 +254,25 @@ test('item 140: a fiber that stops on the way (not spliced at a closure) is not 
   const r2 = PIPE.recompute(P, { v: 2, A, set: tl }, { stage: 'plan' }), s = words(r2.model, ['sld']), d = words(r2.model, ['detailed']);
   assert.ok(s.includes('P1-7, P9 → SITE WEST P1-7, P9') && s.includes('P1-7, P9 → SITE EAST P1-7, P9'), 'the ODF lines: P1-7 and P9 only: ' + s.filter((x) => /→/.test(x)).join(' | '));
   assert.ok(d.includes('P9 → SITE WEST P9') && !d.includes('P8 → SITE WEST P8') && !d.includes('P10 → SITE WEST P10'), 'the detailed drawing: P8 (no port at the far end) and P10-12 (not spliced at CX-02) not named');
+});
+
+/* ---------- item 139: the ODF's fibers taken off their ports (unterminated) and put on others: what follows them ---------- */
+test('item 139: F7-12 unterminated at one ODF (A.term map): the terminated ports and fibers, the FTP, the end-to-end words follow; put on P25-30 instead: the same', () => {
+  const r = chain(), P = AK.fromApp(chainData()), A = cl(r.A);
+  A.term.x7se.map = A.term.x7se.map.filter((e) => e.f <= 6);
+  const r2 = PIPE.recompute(P, { v: 2, A, set: tl }, { stage: 'plan' }), s2 = words(r2.model, ['sld']);
+  assert.equal(r2.issues, 0); assert.deepEqual(r2.ctx.J.conns.map((c) => c.label), r.ctx.J.conns.map((c) => c.label), 'the connection as it was');
+  assert.ok(s2.includes('Terminated Ports: P1-6') && s2.includes('     F1-6 (U72-001-L1)'), 'the single line: P1-6 and F1-6 terminated at SITE EAST');
+  assert.ok(s2.includes('P1-6 → SITE WEST P1-6') && s2.includes('P1-6 → SITE EAST P1-6'), 'the ODF lines: only P1-6 reach the far site now');
+  assert.deepEqual(r2.ftp.filter((x) => x.at === 'x7se' && x.port >= 6 && x.port <= 8).map((x) => [x.port, x.state]), [[6, 'PLANNED'], [7, 'UNTERMINATED'], [8, 'UNTERMINATED']], 'the FTP: P7-12 unterminated');
+  assert.deepEqual(r2.boq.terminations, r.boq.terminations, 'the BOQ: the connection\'s terminations as they were');
+  const A3 = cl(A); A3.term.x7se.map = A3.term.x7se.map.concat([7, 8, 9, 10, 11, 12].map((f) => ({ k: 'x7u1~x7p1~x7se', f, p: f + 18 })));
+  const r3 = PIPE.recompute(P, { v: 2, A: A3, set: tl }, { stage: 'plan' }), s3 = words(r3.model, ['sld']), d3 = words(r3.model, ['detailed']);
+  assert.ok(s3.includes('Terminated Ports: P1-6, P25-30') && s3.includes('P1-6, P25-30 → SITE WEST P1-12'), 'F7-12 on P25-30: terminated there, and they still reach SITE WEST: ' + s3.filter((x) => /→|Terminated Ports/.test(x)).join(' | '));
+  assert.ok(d3.includes('P25 → SITE WEST P7'), 'the detailed drawing: P25 → SITE WEST P7');
+  assert.ok(d3.includes('P7 → SITE EAST P25') || words(r3.model, ['detailed']).some((x) => x === 'P7 → SITE EAST P25'), 'and the other way');
+  /* a connection's fibers taken off at SITE EAST: the BOQ's terminations there follow */
+  const A4 = cl(A); A4.term.x7se.map = [];
+  const r4 = PIPE.recompute(P, { v: 2, A: A4, set: tl }, { stage: 'plan' }), t = (rr) => (rr.boq.terminations.find((x) => x.at === 'x7se') || { n: 0 }).n;
+  assert.ok(t(r4) < t(r), 'the BOQ: fewer terminations at SITE EAST (' + t(r) + ' → ' + t(r4) + ')');
 });
