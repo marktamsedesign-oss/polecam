@@ -128,3 +128,45 @@ test('item 127: a closure\'s A and B badges cover no words, on the single line a
     assert.deepEqual(errors, []); await ctx.close();
   }
 });
+
+/* ---------- item 137: the sheet added for words past the sheets goes again when they are moved back ---------- */
+/** The detailed drawing's sheets now: the chip's count, the frames laid, the sheets the PDF prints and the PDF's own pages. */
+const sheetsNow = (fr) => S(fr, () => {
+  const C = window.UIcore, ms = C.out('det').ms || { n: 1, frames: [] }, all = C.sheetsAll(), pdf = window.Splice.toPDF(all, { title: 'T' });
+  const txt = typeof pdf === 'string' ? pdf : new TextDecoder('latin1').decode(pdf);
+  return { chip: ((document.querySelector('.shcount') || {}).textContent || '').trim(), n: ms.n, frames: (ms.frames || []).map((f) => [f.r.x0, f.r.y0, f.r.x1, f.r.y1].map((v) => Math.round(v * 10) / 10).join(',')), sheets: all.length, pages: (txt.match(/\/Type\s*\/Page(?![s\w])/g) || []).length };
+});
+test('item 137: words moved past the sheets add a sheet; moved back inside, it goes again (the count, the frames, the PDF)', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setView('det'); window.UI.setMode('edit'); window.UIstage.fit(); }); await wait(page, 400);
+  const s0 = await sheetsNow(fr);
+  assert.ok(s0.n >= 1 && s0.pages === s0.sheets && /PDF: \d+ sheet/.test(s0.chip), 'as laid: ' + JSON.stringify(s0));
+  /* (a line of words of the drawing that can be moved: a cable's or a point's words, the one nearest the right edge of the frames) */
+  const pick = await S(fr, () => { const C = window.UIcore, O = C.out('det'), F = O.ms.frames, xr = Math.max(...F.map((f) => f.r.x1)), seen = {};
+    let best = null; O.prims.forEach((p) => { if (p.k !== 'tx' || !p.part || seen[p.part] || !/^lbl:/.test(p.part) || !C.partInfo(p.part).can.move) return; seen[p.part] = 1; const b = window.Splice.primBox(O.prims.filter((q) => q.part === p.part)); if (!best || b[2] > best.b[2]) best = { key: p.part, b }; });
+    return best && { key: best.key, b: best.b, xr }; });
+  assert.ok(pick, 'a line of words to move');
+  const moveBy = (dx) => S(fr, ([k, dx]) => { const ST = window.AskPage.state; ST.sel = [k]; window.UIstage.nudge(dx, 0); }, [pick.key, dx]);
+  for (const dx of [Math.ceil(pick.xr - pick.b[0]) + 8, 500]) {
+    await moveBy(dx); await wait(page, 500);
+    const s1 = await sheetsNow(fr);
+    assert.ok(s1.n > s0.n && s1.sheets > s0.sheets && s1.pages === s1.sheets, 'moved ' + dx + ' mm past the sheets: a sheet more: ' + JSON.stringify(s1) + ' (before ' + JSON.stringify(s0) + ')');
+    assert.notEqual(s1.chip, s0.chip, 'the count says so');
+    await moveBy(-dx); await wait(page, 500);
+    const s2 = await sheetsNow(fr);
+    assert.deepEqual(s2, s0, 'moved back inside: the added sheet gone again (the count, the frames, the PDF)');
+  }
+  /* (a line of words the right edge of the sheets runs through ([E65]: printed whole, a sheet more where it needs one), moved back) */
+  const half = Math.round(pick.xr - (pick.b[0] + pick.b[2]) / 2);
+  await moveBy(half); await wait(page, 500);
+  const s3 = await sheetsNow(fr); console.log('# 137 words across the right edge:', s3.chip, s3.n, 'sheets');
+  assert.ok(s3.n >= s0.n && s3.pages === s3.sheets, 'across the edge: ' + JSON.stringify(s3));
+  await moveBy(-half); await wait(page, 500);
+  assert.deepEqual(await sheetsNow(fr), s0, 'moved back from across the edge: as before');
+  /* (and with Undo) */
+  await moveBy(500); await wait(page, 400); assert.ok((await sheetsNow(fr)).n > s0.n);
+  await S(fr, () => window.UIcore.undo()); await wait(page, 500);
+  assert.deepEqual(await sheetsNow(fr), s0, 'Undo: as before');
+  assert.deepEqual(errors, []); await ctx.close();
+});
