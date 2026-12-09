@@ -282,6 +282,7 @@
     h += window.UIbyp ? window.UIbyp.offerHtml(id) : ''; /* (stage 33, item 101: its type, size and TBF in its details card) */
     Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(confText(q)) + '</div>'; });
     h += window.UIpanel.cefMsgs(id); /* (stage 36: what its CEF closure did not carry over, with Checked) */
+    h += sparesHtml(id);
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';
     h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right (A, B on its port). + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';
@@ -477,8 +478,42 @@
     flash(k, [], 'Not spliced: ' + nm(id) + (dn ? ' is a dummy NAP: 24 splices at most (its ports and its splices), ' : ' is a ' + lim + 'C closure: ' + lim + ' splices at most, ') + have + ' made' + (have < lim ? ', room for ' + (lim - have) : '') + (dn ? '. Use a hybrid closure for more' : '. Change its size (Its size, above), or splice fewer')); return true;
   }
   function lowestFree(S, k, from, n) { var p = pcOf(k), live = liveOf(k); for (var f = from || 1; f + n - 1 <= p.size; f++) { var ok = true; for (var i = 0; i < n; i++) { var s = fstate(S, k, f + i, live); if (s.j || s.live) { ok = false; break; } } if (ok) return f; } return 0; }
+  /* (stage 37, decision 5) the spare fibers the page spliced through by itself at a CEF plan's closure (stage 36: the RUN's fibers no connection
+     of this work used, carried onto the UG cable so each runs on as before; A.spl[id].joins with cef): one button takes them off (kept in
+     A.spl[id].spares, the fibers then end here), one puts them back where their fibers are still free. Undo either way; the splice count,
+     the BOQ, the FTP and the drawings follow */
+  function sparesOf(id) { var s = (ST.A.spl || {})[id] || {}; return { on: (s.joins || []).filter(function (j) { return j && j.cef; }), off: Array.isArray(s.spares) ? s.spares : [] }; }
+  function sparesHtml(id) {
+    var o = sparesOf(id); if (!o.on.length && !o.off.length) return ''; var ro = !!ST.viewOnly, fl = function (L) { return SP.fmtRanges(L.map(function (j) { return +j.a.f; }), 'F'); };
+    var h = '<div class="msg info spares">';
+    if (o.on.length) h += '<b>' + o.on.length + ' spare fiber' + (o.on.length > 1 ? 's' : '') + ' spliced through</b> (' + esc(fl(o.on)) + '): no connection of this work uses ' + (o.on.length > 1 ? 'them' : 'it') + '; the app spliced ' + (o.on.length > 1 ? 'them' : 'it') + ' through when the closure came in, so ' + (o.on.length > 1 ? 'each runs' : 'it runs') + ' on as before. ';
+    if (o.off.length) h += '<b>' + o.off.length + ' spare fiber' + (o.off.length > 1 ? 's' : '') + ' left unspliced</b> (' + esc(fl(o.off)) + '): ' + (o.off.length > 1 ? 'they end' : 'it ends') + ' here. ';
+    if (!ro) h += '<div class="btnrow">' + (o.on.length ? '<button type="button" class="btn sm" data-cx="spares" data-v="off" title="Take these splices off: the fibers end here (Undo puts them back)">Leave the spares unspliced</button>' : '') +
+      (o.off.length ? '<button type="button" class="btn sm" data-cx="spares" data-v="on" title="Splice them through again, each to the same fiber on the cable on">Splice the spares through</button>' : '') + '</div>';
+    return h + '</div>';
+  }
+  function setSpares(id, on) {
+    var o = sparesOf(id), s0 = (ST.A.spl || {})[id]; if (!s0 || (on ? !o.off.length : !o.on.length)) return false;
+    var used = {}; (s0.joins || []).forEach(function (j) { if (j && !j.cef) { used[j.a.k + '|' + j.a.f] = used[j.b.k + '|' + j.b.f] = 1; } });
+    var back = on ? o.off.filter(function (j) { return !used[j.a.k + '|' + j.a.f] && !used[j.b.k + '|' + j.b.f]; }) : [], stay = on ? o.off.filter(function (j) { return back.indexOf(j) < 0; }) : [];
+    if (on && !back.length) { window.UI.toast('Not spliced: ' + (stay.length > 1 ? 'their fibers are' : 'its fiber is') + ' spliced to others here now', 'bad'); return false; }
+    var n = on ? back.length : o.on.length;
+    /* (taking them off: a spare that is live at a far ODF, the ports that would lose it said first) */
+    var live = {}; if (!on && window.UIenc.fiberTrace) o.on.forEach(function (j) { var T = window.UIenc.fiberTrace(j.a.k, j.a.f); (T ? T.ends : []).forEach(function (e) { if (e.live && e.kind === 'site') (live[e.at] = live[e.at] || []).push(+e.port || +e.f); }); });
+    var lv = Object.keys(live).map(function (at) { return nm(at) + ' ' + SP.fmtRanges(live[at], 'P'); }).join(', ');
+    var go = function () { C.change(nm(id) + ': ' + (on ? 'spares spliced through' : 'spares left unspliced'), function () {
+      ST.A.spl = Object.assign({}, ST.A.spl); var s = JSON.parse(JSON.stringify(ST.A.spl[id]));
+      if (on) { s.joins = (s.joins || []).concat(JSON.parse(JSON.stringify(back))); if (stay.length) s.spares = JSON.parse(JSON.stringify(stay)); else delete s.spares; }
+      else { s.spares = (s.spares || []).concat(s.joins.filter(function (j) { return j && j.cef; })); s.joins = s.joins.filter(function (j) { return !(j && j.cef); }); }
+      ST.A.spl[id] = s;
+    }, { say: nm(id) + ': ' + n + ' spare splice' + (n > 1 ? 's' : '') + (on ? ' put back: ' + (n > 1 ? 'each fiber runs' : 'the fiber runs') + ' on' + (stay.length ? ' (' + stay.length + ' not: spliced to others now)' : '') : ' taken off: ' + (n > 1 ? 'the fibers end' : 'the fiber ends') + ' here') + ' · Undo ' + (on ? 'takes them off' : 'puts them back'), always: true }); };
+    if (lv) window.UIdd.ask('Leave the ' + n + ' spare fiber' + (n > 1 ? 's' : '') + ' unspliced at <b>' + esc(nm(id)) + '</b>? Live at <b>' + esc(lv) + '</b>: taken off here, ' + (n > 1 ? 'they end' : 'it ends') + ' at this closure. Undo puts them back.', 'Leave them unspliced', go, { bad: true, title: 'Spare fibers live at a site' });
+    else go();
+    return true;
+  }
   function act(a, v, el) {
     var id = (ST.panel.at || '').slice(4);
+    if (a === 'spares') { setSpares(id, v === 'on'); return; }
     if (a === 'dnfree') { window.UIenc.addForm(id, v); return; }
     if (a === 'dncab') { window.UIpanel.openPanel('cab:' + v); return; }
     if (a === 'esize') { window.UIenc.setSize(id, v); return; }
@@ -487,7 +522,7 @@
     /* (demo 5, item 15) the main through here: Express or Straight spliced; back to the app's suggestion; refused: To closure, Change size */
     if (a === 'str') { window.UIenc.setStr(id, v === '1'); return; }
     if (a === 'strauto') { window.UIenc.strAuto(id); return; }
-    if (a === 'toclo') { ST.strNo = null; window.UIenc.toType([id], 'closure'); window.UIpanel.openPanel((C.ptType(id) === 'closure' ? 'enc:' : 'fdu:') + id); return; }
+    if (a === 'toclo') { ST.strNo = null; window.UIenc.toType([id], 'closure'); window.UIpanel.openPanel(C.pageOf(id)); return; }
     if (a === 'sizeopen') { ST.strNo = null; C.setOpen('e.size', true); ST.detOpen = Object.assign({}, ST.detOpen); ST.detOpen[id] = true; window.UIpanel.renderPanel(); var sb = $('encSize'); if (sb && sb.scrollIntoView) sb.scrollIntoView({ block: 'center' }); return; }
     /* (demo 5, item 18) a faded splice (or its column): that cable end brought in on the right */
     if (a === 'ostrip') { if (v === x.A || v === x.B) return; var oe = orient(id).by[v] || {}; if (oe.role === 'A') { x.A = v; x.lastSide = 'A'; } else { x.B = v; x.lastSide = 'B'; } x.pick = null; x.sel = null; window.UIpanel.renderPanel(); window.UI.toast(endName(v, id) + ': open on the ' + (oe.role === 'A' ? 'left' : 'right')); return; }
@@ -562,5 +597,5 @@
     if (s.live) { var lp = x.pick && x.pick.k === d.k && x.pick.f === d.f; x.pick = lp ? null : { k: d.k, f: d.f, side: d.side, live: true }; x.sel = null; window.UIpanel.renderPanel(); if (!lp) window.UI.toast('F' + d.f + ' of ' + endName(d.k, id, true) + ' is in use: tap the fiber it is joined to on the other side (as found)'); return; }
     x.pick = x.pick && x.pick.k === d.k && x.pick.f === d.f ? null : d; x.sel = null; window.UIpanel.renderPanel();
   }
-  window.UIspl = { sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
+  window.UIspl = { setSpares: setSpares, sparesOf: sparesOf, sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
 })();

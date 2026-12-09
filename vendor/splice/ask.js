@@ -121,6 +121,21 @@
       } else if (k === 'closure') add({ id: r.id, type: 'closure', name: cName[r.id], status: stOf(b.cloSt || r.status), coords: llTxt(r.cloPos && llTxt(r.cloPos) ? r.cloPos : r), size: b.clo || '', at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) });
       else if (k === 'dnap') { var nid = String(r.napId || r.poleId || 'DUMMY NAP').trim().toUpperCase(); add({ id: r.id, type: 'dnap', name: nid, code: '', status: stOf(b.napSt || r.status), fdu: nid.replace(/[^A-Z0-9]+/g, '') + '_DNAP', ports: 0, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) }); }
     });
+    /* (stage 37, item 141, the owner: "deleting a closure on a plan generates a FDU on the splicing details. also worst i cannot delete it..")
+       a plain pole where a cable ends and another cable ends or passes (a riser's pole too): the cables meet there with no closure (a
+       closure deleted on the plan, or cables drawn to meet there). Not the far end of a cable (an existing FDU, NOT NAMED YET):
+       a point of its own (type 'meet', its id the pole's, so the pieces keep the keys they had with the closure and its answers come back
+       with it), a plain note on the drawing; no splicing there, no way through it. A cable passing that pole is not cut there. */
+    var endN = {}, touch = {};
+    runs.forEach(function (R) {
+      var p = R.path.filter(function (id) { return !!by[id]; }); if (p.length < 2) return;
+      p.forEach(function (id, i) { (touch[id] = touch[id] || {})[R.fid] = 1; if (i === 0 || i === p.length - 1) (endN[id] = endN[id] || {})[R.fid] = 1; });
+    });
+    var meet = {};
+    Object.keys(endN).forEach(function (id) {
+      var r = by[id]; if (!r || ptBy[id] || kindOf(r) !== 'pole' || Object.keys(touch[id]).length < 2) return;
+      meet[id] = 1;
+    });
     /* each RUN cut at the closures, sites and dummy NAPs on its way; a plain pole at either end means the cable leaves the map there */
     var pieces = [], pieceBy = {}, offEnds = [], offBy = {};
     runs.forEach(function (R) {
@@ -134,7 +149,7 @@
         var i0 = cut[j], i1 = cut[j + 1], g = 0; for (var s = i0; s < i1; s++) g += seg[s];
         var rl = +R.len > 0 ? +R.len : total, len = pl ? pl(i0, i1) : R.hand ? (cut.length === 2 ? +R.len || 0 : 0) : total > 0 ? rl * g / total : rl / (cut.length - 1);
         var ends = [path[i0], path[i1]].map(function (id) {
-          if (ptBy[id]) return id;
+          if (ptBy[id] || meet[id]) return id;
           var oid = 'off:' + id;
           if (!offBy[oid]) { offBy[oid] = { id: oid, pole: id, at: by[id].poleId || id, fid: R.fid, size: R.size, ex: !!R.ex }; offEnds.push(offBy[oid]); }
           return oid;
@@ -180,6 +195,8 @@
       pc[side] = best.id;
       if (!pieces.some(function (x) { return x.from === oid || x.to === oid; })) { offEnds.splice(offEnds.indexOf(e), 1); delete offBy[oid]; }
     });
+    Object.keys(meet).forEach(function (id) { var r = by[id]; if (!pieces.some(function (pc) { return pc.from === id || pc.to === id; })) return;
+      add({ id: id, type: 'meet', name: String(r.poleId || 'POLE').trim().toUpperCase(), status: 'new', coords: llTxt(r), at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) }); });
     P._B = { P: P, by: by, points: points, ptBy: ptBy, pieces: pieces, pieceBy: pieceBy, offEnds: offEnds, offBy: offBy, runs: runs, onward: onward, beyond: {} };
     return P._B;
   }
@@ -422,7 +439,8 @@
       var o = { id: p.id, type: p.type, name: p.name, code: p.code || '', status: p.status };
       /* ([A3] demo 7) where an enclosure is attached: its record's pole or handhole (the engine prints POLE: / HANDHOLE:); a dummy NAP's ODF ports
          (pigtails), when the user gave them (A.pig) */
-      if (((p.type === 'closure' && !p.bypass) || p.type === 'dnap') && p.mount) o.mount = { kind: p.mount.kind, id: p.mount.id };
+      if (((p.type === 'closure' && !p.bypass) || p.type === 'dnap' || p.type === 'meet') && p.mount) o.mount = { kind: p.mount.kind, id: p.mount.id };
+      if (p.type === 'meet') { o.type = 'closure'; o.meet = true; } /* (stage 37, item 141) cables meeting with no closure: drawn where a closure would be, as a note */
       if (p.type === 'dnap' && A.pig && A.pig[p.id] != null && A.pig[p.id] !== '') o.pig = +A.pig[p.id];
       if (isEndType(p.type)) {
         o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz; if (p.odfAt) o.odfAt = p.odfAt; /* (stage 36, item 130) */
@@ -654,7 +672,7 @@
     if (A.toDone && !A.to.length && !A.later.length) A.toDone = false;
     keepIf(A.legs, function (k) { return ok(k.slice(2)); }); keepIf(A.counts, function (k) { return ok(k.slice(2)); });
     ['live', 'size', 'split', 'coords'].forEach(function (n) { keepIf(A[n], ok); }); keepIf(A.draft.live, ok);
-    keepIf(A.off, function (pole) { return !!B.offBy['off:' + pole]; });
+    keepIf(A.off, function (pole) { return !!B.offBy['off:' + pole] || !!(B.ptBy[pole] && B.ptBy[pole].type === 'meet'); }); /* (stage 37: kept where cables meet now) */
     keepIf(A.tubes, function (f) { return !!fids[f]; }); keepIf(A.draft.tubes, function (f) { return !!fids[f]; });
     /* a locked piece cut by a closure added on it since: the same fibers stay locked on the new pieces of that cable between its old ends */
     var bare = function (id) { return String(id).indexOf('off:') === 0 ? String(id).slice(4) : String(id); };
@@ -668,7 +686,14 @@
     Object.keys(A.legs).forEach(function (k) {
       var L = A.legs[k]; if (!L || !L.fix) return;
       Object.keys(L.fix).forEach(function (key) { if (!B.pieceBy[key]) carry(L.fix, key); });
-      keepIf(L.fix, function (key) { return !!B.pieceBy[key]; }); if (!Object.keys(L.fix).length) delete L.fix;
+      /* (stage 37, item 141) a piece joined back (its closure deleted on the plan): the fibers its old pieces had, where they all agree; the old
+         pieces' fibers kept (not used) while their cable is there, so they come back with the closure */
+      B.pieces.forEach(function (pc) { if (L.fix[pc.key] != null) return; var R = B.runs.filter(function (x) { return x.fid === pc.fid; })[0]; if (!R) return;
+        var at = function (id) { return R.path.indexOf(bare(id)); }, a = at(pc.from), b = at(pc.to); if (a < 0 || b < 0) return; var lo = Math.min(a, b), hi = Math.max(a, b), v = null, same = true;
+        Object.keys(L.fix).forEach(function (key) { var q = String(key).split('~'); if (q.length < 3 || q[0] !== pc.fid || B.pieceBy[key]) return; var i0 = at(q[1]), i1 = at(q[2]);
+          if (i0 < lo || i0 > hi || i1 < lo || i1 > hi) return; if (v == null) v = L.fix[key]; else if (String(v) !== String(L.fix[key])) same = false; });
+        if (v != null && same) L.fix[pc.key] = v; });
+      keepIf(L.fix, function (key) { return !!B.pieceBy[key] || !!fids[String(key).split('~')[0]]; }); if (!Object.keys(L.fix).length) delete L.fix;
     });
     if (A.tfpt) keepIf(A.tfpt, function (f) { return !!fids[f]; });
     return A;

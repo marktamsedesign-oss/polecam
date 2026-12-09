@@ -408,8 +408,8 @@
     f0 = String(f0 || ''); if (!f0 || !ST.ctx) return; var B0 = ST.ctx.B, f = f0;
     if (!B0.ptBy[f]) f = (ST.P.folded || {})[f] || '';
     if (!f) { var oe = (B0.offEnds || []).filter(function (e) { return e.odf === f0 || e.pole === f0; })[0]; if (oe) f = oe.id; }
-    var t = f ? C.ptType(f) : ''; if (t !== 'closure' && t !== 'dnap' && t !== 'site') return;
-    ST.sel = ['sym:' + f]; P().openPanel(t === 'closure' ? 'enc:' + f : 'fdu:' + f);
+    var t = f ? C.ptType(f) : ''; if (t !== 'closure' && t !== 'dnap' && t !== 'site' && t !== 'meet') return;
+    ST.sel = ['sym:' + f]; P().openPanel(C.pageOf(f));
   }
   /* the app calls these: back (the phone's Back: a box or a list open closes, not the page; false: nothing was open), flush (closing: save now) */
   window.AskPage = { app: true, state: ST, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },

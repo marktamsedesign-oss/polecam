@@ -396,6 +396,11 @@
     G.pl([[x - a + q / 2, yb], [x - 1.7 * k, yb], [x - 0.6 * k, yt], [x + 0.6 * k, yt], [x + 1.7 * k, yb], [x + a - q / 2, yb]], 'PATCH');
   }
   function dnapIcon(G, x, y, lay, k) { k = k || 1; G.frect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); G.rect(x - 6 * k, y - 4 * k, 12 * k, 8 * k, lay, { lw: 0.5 }); G.tx(x, y, 'DNAP', 2 * Math.min(1, k * 1.1), lay, { al: 'c', va: 'm', bold: true }); }
+  /* [E68] (stage 37, item 141, the owner: "deleting a closure on a plan generates a FDU on the splicing details ... it should not be") a pole
+     where cables meet with no closure (point.meet: a closure deleted on the plan, or cables drawn to meet there): not an ODF, not a closure; a
+     small grey ring with a cross, and a plain note. No splicing there, no way through it; it is fixed on the plan */
+  function meetIcon(G, x, y, k) { k = k || 1; const r = 1.9 * k; G.frect(x - r, y - r, 2 * r, 2 * r, 'HILITE', { col: { rgb: '#ffffff', aci: 7 } }); ellipse(G, x, y, r, r, 'NOTE', { lw: 0.35 }); G.pl([[x - r * 0.62, y - r * 0.62], [x + r * 0.62, y + r * 0.62]], 'NOTE', { lw: 0.3 }); G.pl([[x - r * 0.62, y + r * 0.62], [x + r * 0.62, y - r * 0.62]], 'NOTE', { lw: 0.3 }); }
+  const meetLines = (P, p) => [{ s: 'CABLES MEET HERE', o: { bold: true }, lay: 'NOTE' }, { s: 'NO CLOSURE ON THE PLAN', lay: 'NOTE' }].concat(mountTxt(P, p) ? [{ s: mountTxt(P, p), lay: 'NOTE' }] : []);
   function ellipse(G, cx, cy, rx, ry, lay, o) { G.pl(seq(0, 40).map(i => [cx + rx * Math.cos(i * Math.PI / 20), cy + ry * Math.sin(i * Math.PI / 20)]), lay, Object.assign({}, o, { close: true })); }
   /* [E51] (stage 32, item 93, the owner: "the cable labels arrow is not correctly moving to the circle cable") a thin arrow from words (their box
      b: x0, y0, x1, y1) to an oval (its middle c, its half widths rx, ry): from the words' side nearest the oval (their foot or top when the oval is
@@ -525,7 +530,7 @@
       const prev = new Map([[a, null]]), q = [a];
       while (q.length) {
         const u = q.shift(); if (u === b) break;
-        if (u !== a && typ(u) !== 'closure' && (m.dnapEnd || typ(u) !== 'dnap')) continue; /* [E10] (demo 4) a dummy NAP splices like a closure: a way may go through it */
+        if (u !== a && (typ(u) !== 'closure' || byId.get(u).meet) && (m.dnapEnd || typ(u) !== 'dnap')) continue; /* [E10] (demo 4) a dummy NAP splices like a closure: a way may go through it; ([E68] not where cables meet with no closure) */
         for (const e of adj.get(u).slice().sort((x, y) => x.c.k - y.c.k)) if (!prev.has(e.o) && !(block && block.has(e.o))) { prev.set(e.o, { u, c: e.c }); q.push(e.o); }
       }
       if (!prev.has(b)) return null; const out = []; let v = b; while (prev.get(v)) { const s = prev.get(v); out.unshift({ c: s.c, from: s.u, to: v }); v = s.u; } return out;
@@ -533,7 +538,7 @@
     const routeOf = leg => {
       const via = [].concat(leg.L.via || []).filter(v => v !== leg.a && v !== leg.b);
       if (!via.length) return bfsPath(leg.a, leg.b);
-      if (via.some(v => typ(v) !== 'closure' && (m.dnapEnd || typ(v) !== 'dnap'))) { say(leg, 'its chosen way names a point that is not a closure, so it goes the shortest way.'); return bfsPath(leg.a, leg.b); }
+      if (via.some(v => (typ(v) !== 'closure' || byId.get(v).meet) && (m.dnapEnd || typ(v) !== 'dnap'))) { say(leg, 'its chosen way names a point that is not a closure, so it goes the shortest way.'); return bfsPath(leg.a, leg.b); }
       const way = [leg.a].concat(via, [leg.b]), seen = new Set([leg.a]); let path = [];
       for (let w = 0; w + 1 < way.length && path; w++) {
         const pp = bfsPath(way[w], way[w + 1], new Set([...seen].filter(x => x !== way[w]).concat(way.slice(w + 2))));
@@ -915,7 +920,7 @@
         fibers, portA: fmtRanges(pA), portB: fmtRanges(pB), portsA: pA, portsB: pB, via, viaNames: via.map(label), words: w[0] + (w[1] ? ' · ' + w[1] : ''), tag: w,
         test: leg.test, futureCable: leg.future ? leg.future.name : null, warnings: leg.warn.slice() };
     });
-    P.closures = pts.filter(p => p.type === 'closure').map(p => ({
+    P.closures = pts.filter(p => p.type === 'closure' && !p.meet).map(p => ({
       id: p.id, name: label(p.id), status: p.status === 'existing' ? 'existing' : 'new', coords: String(p.coords || '').trim(), kind: adj.get(p.id).length ? spliceKind(P, p.id) : '',
       splices: (nodeSp.get(p.id) || []).map(s => ({ leg: s.id, state: s.st, a: { cable: s.a.c.name, fibers: fmtRanges(s.a.f, 'F') }, b: { cable: s.b.c.name, fibers: fmtRanges(s.b.f, 'F') },
         words: (fmtRanges(s.a.f, 'F') || 'no fibers') + ' of ' + s.a.c.name + ' → ' + (fmtRanges(s.b.f, 'F') || 'no fibers') + ' of ' + s.b.c.name + ', toward ' + up(label(s.leg.b)) })),
@@ -959,7 +964,7 @@
   };
   function passThrough(P, id) {
     const inc = (P.adj.get(id) || []).map(e => e.c), out = [], used = new Set();
-    const ty = (P.byId.get(id) || {}).type; if (ty !== 'closure' && (P.m.dnapEnd || ty !== 'dnap')) return out;
+    const ty = (P.byId.get(id) || {}).type; if ((ty !== 'closure' || P.byId.get(id).meet) && (P.m.dnapEnd || ty !== 'dnap')) return out;
     for (let i = 0; i < inc.length; i++) for (let j = i + 1; j < inc.length; j++) {
       const A = inc[i], B = inc[j]; if (used.has(A) || used.has(B) || !(P.m.noThru ? samePhys(A, B) : oneCable(A, B))) continue;
       used.add(A); used.add(B); const cut = new Set(fibersAt(P, id, A).concat(fibersAt(P, id, B)));
@@ -1390,6 +1395,7 @@
       const p = P.byId.get(id);
       if (spare(c)) return p.type === 'dnap' && !beyond(id) && P.onward && P.onward.has(c) ? [{ s: fmtRanges(seq(1, c.size), 'F') + ' CAPPED', lay: 'NOTE' }] : [];
       const dnSide = p.type === 'dnap' && dnUse(P, p) === 'odf' && P.adj.get(id).length > 1; /* [E27] */
+      if (p.meet) return [];
       if (p.type !== 'closure' && !dnSide && !(p.type === 'dnap' && !P.m.dnapEnd && ((P.nodeSp.get(id) || []).length || (P.thru.get(id) || []).length))) return [];
       const gs = labelsAt(P, id, c);
       /* [E57] (stage 33, item 102, the owner: "do not split into 2 lines for the same cable fiber cores.. it must be on line only per cable and
@@ -1405,6 +1411,7 @@
       return line(P.ctbf.has(id + '|' + c.key));
     };
     const cloLines = p => {
+      if (p.meet) return meetLines(P, p); /* [E68] */
       if (isByp(P, p.id)) return [{ s: up(p.name) + (p.code ? ' (' + up(p.code) + ')' : ''), o: { bold: true } }, { s: 'BYPASS', o: { bold: true }, lay: 'FIBER_USED' }].concat(bypInfo(P, p.id), p.later ? ['LOOP IN LATER'] : []);
       const isNew = p.status !== 'existing', nm = up(p.name), coord = coordTxt(p.coords), L = [isNew ? 'PROPOSED CLOSURE' : 'EXISTING CLOSURE'];
       if (nm && !/^C\d*$/.test(nm)) L.push(nm);
@@ -1415,7 +1422,7 @@
       return L;
     };
     /* [E56] how many of cloLines' first lines are its name (PROPOSED CLOSURE and its ID; a bypass's name and BYPASS) */
-    const cloNameN = p => isByp(P, p.id) ? 2 : 1 + (up(p.name) && !/^C\d*$/.test(up(p.name)) ? 1 : 0);
+    const cloNameN = p => isByp(P, p.id) ? 2 : p.meet ? 1 : 1 + (up(p.name) && !/^C\d*$/.test(up(p.name)) ? 1 : 0);
     /* the As-Built tags at the legs' homing ends (the As-Plan carries no testing words) */
     const tags = new Map();
     if (P.stage === 'built') P.legs.forEach(l => { if (l.bad || !l.routed || l.state === 'future') return; if (!tags.has(l.home)) tags.set(l.home, []); tags.get(l.home).push(l); });
@@ -1515,6 +1522,7 @@
         const p = P.byId.get(id), isNew = p.status !== 'existing', lay = p.type === 'dnap' ? (isNew ? 'DNAP_NEW' : 'DNAP_EXIST') : (isNew ? 'SITE_NEW' : 'SITE_EXIST'), [hw, hh] = half(id);
         G.ref = 'pt:' + id; G.ow = 'n:' + id; G.pt = 'pt:' + id;
         if (isByp(P, id)) bypassIcon(G, ps.x, ps.y, isNew ? 'SITE_NEW' : 'SITE_EXIST');
+        else if (p.meet) meetIcon(G, ps.x, ps.y);
         else if (p.type === 'closure') pentagon(G, ps.x, ps.y, 2.8, isNew ? 'CLOSURE_NEW' : 'CLOSURE_EXIST');
         else if (plainEnd(id)) fduIcon(G, ps.x, ps.y, lay, 2 * hw, 2 * hh); else if (p.type === 'dnap') dnapIcon(G, ps.x, ps.y, lay); else fduIcon(G, ps.x, ps.y, lay);
         G.ref = null; G.ow = null; G.pt = null;
@@ -2337,8 +2345,8 @@
           return;
         }
         if (!isEnd(id)) {
-          const rx = RX, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, lay, { lw: 0.35 }); G.u = null;
-          const L = [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true }, pc: 'n' }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
+          const rx = RX, ry = Math.max(8, boxes.get(id).ry); G.u = 'pt:' + id; ellipse(G, p.x, p.y, rx, ry, pt.meet ? 'NOTE' : lay, pt.meet ? { lw: 0.3 } : { lw: 0.35 }); G.u = null;
+          const L = pt.meet ? [{ s: 'CABLES MEET HERE · NO CLOSURE ON THE PLAN', o: { bold: true, nm: true }, pc: 'n', lay: 'NOTE' }].concat(mountTxt(P, pt) ? [{ s: mountTxt(P, pt), lay: 'NOTE' }] : []) : [{ s: (isNew ? 'PROPOSED CLOSURE ' : 'EXISTING CLOSURE ') + String(pt.name || '').toUpperCase(), o: { bold: true, nm: true }, pc: 'n' }, P.beyond && P.beyond.has(id) ? 'NOT SPLICED' : spliceKind(P, id)].concat(strTxt(P, id) && spliceKind(P, id) !== strTxt(P, id) ? [strTxt(P, id)] : [], foundTxt(P, id) ? [foundTxt(P, id)] : []).concat(mountTxt(P, pt) ? [mountTxt(P, pt)] : []).concat(['COORDINATES: ' + (coordTxt(pt.coords) || 'TBF')]);
           const wL = Math.max(...L.map(t => textW(typeof t === 'string' ? t : t.s, 1.25, typeof t !== 'string'))), st = 1.25 * 1.5;
           labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id, pc: 'r' }, cands: [0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y + ry + 2 + dd + 2 * st, L, 1.25, lay, { al: 'c', gap: 1.5 })).concat([0, 5, 10, 16].map(dd => T => T.txs(p.x, p.y - ry - 2.6 - dd, L, 1.25, lay, { al: 'c', gap: 1.5 })))
             .concat([T => T.txs(p.x + rx + 3, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 }), T => T.txs(p.x - rx - 3 - wL, p.y + ry + 2 + 2 * st, L, 1.25, lay, { gap: 1.5 })]) });

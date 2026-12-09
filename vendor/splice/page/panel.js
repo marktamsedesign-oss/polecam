@@ -50,7 +50,9 @@
     if (window.UIbyp) window.UIbyp.offers().forEach(function (it) { L.push(it); });
     Object.keys(a.ctbf || {}).forEach(function (k) { var t = a.ctbf[k], at = k.split('|')[0], pk = k.split('|')[1], cb = C.cabOf(pk); if (!t || !B().ptBy[at]) return; L.push({ key: 'ctbf:' + k, kind: 'soft', title: 'TBF at ' + nm(at) + ': ' + ((cb && cb.name) || 'a cable') + ' side', sub: (t.kind === 'spare' ? (t.n || '?') + ' spare fibers to be used' : 'its active fibers') + ' not known yet · prints TBF in place of the fiber numbers there', go: (C.ptType(at) === 'closure' ? 'enc:' : 'fdu:') + at }); });
     var noId = c.B.runs.filter(function (R) { var pc = C.piecesOf(R.fid)[0], named = pc && (C.cabOf(pc.key) || {}).name; return !named || (R.ex && !C.clegOf(R.fid).trim()); }).length;
-    var np = C.notPlan(); if (np.length) L.push({ key: 'notplan', kind: 'soft', title: 'Not on the As-Plan: ' + np.length + ' added here', sub: np.map(nm).join(', ') + ' · drawn and printed as the others; the survey does not have ' + (np.length > 1 ? 'them' : 'it'), go: (C.ptType(np[0]) === 'closure' ? 'enc:' : 'fdu:') + np[0] });
+    var np = C.notPlan(); if (np.length) L.push({ key: 'notplan', kind: 'soft', title: 'Not on the As-Plan: ' + np.length + ' added here', sub: np.map(nm).join(', ') + ' · drawn and printed as the others; the survey does not have ' + (np.length > 1 ? 'them' : 'it'), go: C.pageOf(np[0]) });
+    /* (stage 37, item 141) where cables meet with no closure on the plan (a closure deleted there): said, its page says what to do */
+    meets().forEach(function (id) { L.push({ key: 'meet:' + id, kind: 'soft', title: 'Cables meet at ' + nm(id) + ': no closure', sub: 'No closure on the plan there: no fiber goes from one cable to the other', go: 'meet:' + id }); });
     if (noId) L.push({ key: 'ids', kind: 'soft', title: 'Cable IDs: ' + noId + ' cable' + (noId > 1 ? 's' : '') + ' TBF', sub: 'A new cable its ID (the app adds -L1, -L2 for a branch); an existing one its ID and leg as recorded', go: 'cabs' });
     return L;
   }
@@ -58,6 +60,7 @@
      reaches (no RUN drawn to it, so no connection can go there): said plainly on the list, the home page and Where its fibers go, with its one
      step: Add its cable (the Add a cable form, from the nearest closure on the work to it; once added it is a homing). A later connection, or
      one ticked (then it is a problem to fix), is not said again. How the app makes cables from RUNs is unchanged */
+  function meets() { return (ctx().model.points || []).filter(function (p) { return p.meet; }).map(function (p) { return p.id; }); }
   function unreached() { var a = A(), R = ctx().reach || {}; return (R.none || []).filter(function (t) { return C.ptType(t) === 'site' && (a.later || []).indexOf(t) < 0 && (a.to || []).indexOf(t) < 0; }); }
   function fromFor(id) {
     var recs = {}, onCab = {}, best = A().start || '', bd = Infinity; (ST.P.records || []).concat(((ST.A.canvas || {}).recs) || []).forEach(function (r) { recs[r.id] = r; });
@@ -104,7 +107,7 @@
   /* (stage 31, F20) the panel follows what the user works on: a page about another element gives way to the one selected, moved or added
      (its height and the selection kept); the list and the questions stay */
   function follow(key) {
-    var at = String(ST.panel.at || 'home'); if (!key || !/^(enc|fdu|cab):/.test(at)) return; var r = C.routeOf(key); if (!r || r === at || !/^(enc|fdu|cab):/.test(r)) return;
+    var at = String(ST.panel.at || 'home'); if (!key || !/^(enc|fdu|cab|meet):/.test(at)) return; var r = C.routeOf(key); if (!r || r === at || !/^(enc|fdu|cab|meet):/.test(r)) return;
     ST.panel = { at: r }; ST.join = null; ST.cx = null; renderPanel(); $('pbody').scrollTop = 0;
   }
   function inView(key) { var b = window.UIstage.boxOf(key), v = ST.vb[ST.view]; if (!b || !v) return true; var y0 = C.H - b[3], y1 = C.H - b[1]; return b[0] >= v.x && b[2] <= v.x + v.w && y0 >= v.y + v.h * 0.12 && y1 <= v.y + v.h; }
@@ -116,6 +119,7 @@
     else if (at.indexOf('q:') === 0) h = qHtml(at.slice(2));
     else if (at.indexOf('enc:') === 0) h = encHtml(at.slice(4));
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
+    else if (at.indexOf('meet:') === 0) h = meetHtml(at.slice(5));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
     if (/^(enc|fdu):/.test(at)) h = elPage(at, h); /* (stage 33, item 101) */
@@ -162,7 +166,7 @@
     h += C.fold('h.done', 'What the project already says', k.done.length + ' answered', k.done.map(itemHtml).join(''), false);
     var sp = Jn().spare; if (sp.length) { var byC = {}; sp.forEach(function (x) { (byC[x.at] = byC[x.at] || []).push(x); });
       h += C.fold('h.spare', 'Spliced, not in a connection yet', sp.length + ' fiber' + (sp.length > 1 ? 's' : ''), Object.keys(byC).map(function (id) { var X = byC[id], w = function (r) { return r.end ? short(r.end) + ' F' + r.f : 'stops at ' + short(r.stop); };
-        return '<button type="button" class="item soft" data-go="' + (C.ptType(id) === 'closure' ? 'enc:' : 'fdu:') + esc(id) + '"><span class="ic"></span><span class="tx"><b>' + esc(C.encWord(id) + ': ' + X.length) + '</b><small>' + esc(w(X[0].ra) + ' ⇄ ' + w(X[0].rb) + (X.length > 1 ? ' …' : '')) + '</small></span><span class="go">›</span></button>'; }).join(''), false); }
+        return '<button type="button" class="item soft" data-go="' + esc(C.pageOf(id)) + '"><span class="ic"></span><span class="tx"><b>' + esc(C.encWord(id) + ': ' + X.length) + '</b><small>' + esc(w(X[0].ra) + ' ⇄ ' + w(X[0].rb) + (X.length > 1 ? ' …' : '')) + '</small></span><span class="go">›</span></button>'; }).join(''), false); }
     h += window.UIenc.boqHtml();
     var el = encList(); h += C.fold('h.encs', 'Enclosures', el.length + ' · tap one: its splicing', more('encs', el, encRow), false);
     var cabs = cablesHtml(false, true); h += C.fold('h.cabs', 'Cables', c.B.runs.length, more('cabs', cabs, function (x) { return x; }), false);
@@ -185,9 +189,10 @@
   }
   var STN8 = { planned: 'Planned', spliced: 'Spliced', tested: 'Tested', future: 'For the future' };
   function routeTxt(cn) { return nm(cn.start) + ' ' + fr(cn.pieces[0].list, 'F') + cn.pieces.slice(1).map(function (p) { return ' → ' + nm(p.from) + ' → ' + fr(p.list, 'F'); }).join('') + ' → ' + nm(cn.end); }
-  function encList() { var c = ctx(), seen = {}, out = []; (c.model.points || []).forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; out.push(p.id); } }); return out.sort(function (a, b) { var o = { closure: 1, dnap: 0, site: 2 }; return (o[C.ptType(a)] - o[C.ptType(b)]) || 0; }); }
+  function encList() { var c = ctx(), seen = {}, out = []; (c.model.points || []).forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; out.push(p.id); } }); return out.sort(function (a, b) { var o = { closure: 1, dnap: 0, site: 2, meet: 3 }; return (o[C.ptType(a)] - o[C.ptType(b)]) || 0; }); }
   function encRow(id) {
     var t = C.ptType(id), sum = '';
+    if (t === 'meet') return '<button type="button" class="item soft" data-go="meet:' + esc(id) + '"><span class="ic">×</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id)) + '</small></span><span class="go">›</span></button>';
     if (t === 'closure') { var S = Jn().C(id); sum = S.ends.length + ' cable ends · ' + window.UIenc.countTxt(id) + (S.express.length ? ' · ' + S.express.length + ' express' : '') + (S.user ? ' · changed by you' : ''); }
     else { var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0]; sum = (t === 'dnap' ? window.UIenc.countTxt(id) + ' · ' : '') + (f ? window.UIenc.portsN(f) + ' ports' + (f.legs.length ? ' · ' + f.legs.map(function (l) { return 'P' + fr(l.ports); }).join(', ') : '') : ''); }
     return '<button type="button" class="item" data-go="' + (t === 'closure' ? 'enc:' : 'fdu:') + esc(id) + '"><span class="ic" style="background:' + (C.ptSt(id) === 'existing' ? 'var(--exist-bg)' : 'var(--new-bg)') + ';color:' + (C.ptSt(id) === 'existing' ? 'var(--exist)' : 'var(--new)') + '">' + (t === 'closure' ? '⬠' : t === 'dnap' ? 'N' : '▤') + '</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id) + (sum ? ' · ' + sum : '')) + '</small></span><span class="go">›</span></button>';
@@ -307,6 +312,22 @@
   var SV = function (d) { return '<svg class="i" viewBox="0 0 20 20" aria-hidden="true">' + d + '</svg>'; };
   var ICO = { pin: SV('<path d="M10 17.5s5.5-5.1 5.5-9.2A5.5 5.5 0 0 0 4.5 8.3c0 4.1 5.5 9.2 5.5 9.2z"/><circle cx="10" cy="8.3" r="2"/>'), draw: SV('<rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M6 13.5l3-4 2.5 3 1.8-2 1.7 3"/>'),
     cam: SV('<path d="M3 6.5h3.2L7.7 4.5h4.6l1.5 2H17v9.5H3z"/><circle cx="10" cy="11" r="2.9"/>'), more: SV('<circle cx="4.5" cy="10" r="1.5" class="f"/><circle cx="10" cy="10" r="1.5" class="f"/><circle cx="15.5" cy="10" r="1.5" class="f"/>') };
+  /* (stage 37, item 141, the owner: a closure deleted on the plan "is gone"; "two RUNs just meeting give a plain cables meet here, no closure
+     note the user can act on") its page: the cables that meet, why no fiber goes on, what to do (on the plan, or a closure put here) */
+  function meetHtml(id) {
+    if (C.ptType(id) !== 'meet') return top('Not on the plan now', 'The plan has changed: this point is not on it any more.');
+    var fids = []; B().pieces.forEach(function (p) { if ((p.from === id || p.to === id) && fids.indexOf(p.fid) < 0) fids.push(p.fid); });
+    var rec = id, ro = !!ST.viewOnly, h = top(C.encWord(id), 'No closure on the plan here');
+    h += '<div class="msg info">The cables below meet at this pole, but the plan has no closure here (deleted on the plan, or not put yet). <b>No fiber goes from one to the other:</b> a connection stops here, and the drawings show a grey note in place of a closure.</div>';
+    h += '<div class="sec">Cables here <small>' + fids.length + '</small></div>' + fids.map(function (f) { var pc = C.piecesOf(f).filter(function (p) { return p.from === id || p.to === id; })[0], c = pc ? C.cabOf(pc.key) : null, far = pc ? (pc.from === id ? pc.to : pc.from) : '';
+      return '<button type="button" class="item" data-go="cab:' + esc(f) + '"><span class="tx"><b>' + esc((c && c.name ? c.name : 'TBF') + (c ? ' · ' + C.cabSz(c) : '')) + '</b><small>' + esc('to ' + nm(far)) + '</small></span><span class="go">›</span></button>'; }).join('');
+    h += '<div class="sec">What to do</div><p class="lead"><small>On the plan: put a closure on this pole, or draw the cables as one; the splicing follows the plan when it opens again. ' + (ro ? '' : 'Or put a closure here on this page only (kept with the splicing, listed as not on the As-Plan).') + '</small></p>';
+    var b = ''; if (C.canHost('showOnMap') && C.appRec(rec)) b += '<button type="button" class="btn sm ghost" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)">Show on the map</button>';
+    if (!ro) b += '<button type="button" class="btn sm primary" data-xf="meetclo" data-v="' + esc(id) + '" title="A closure on this pole, on this page only">Put a closure here</button>';
+    if (b) h += '<div class="btnrow">' + b + '</div>';
+    if (!ro) h += '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="del" data-v="' + esc(id) + '" title="It comes from the plan: delete it there">Delete</button></div>';
+    return h;
+  }
   function elPage(at, h) {
     var m = /^<div class="ptop"><button[^>]*>[^<]*<\/button><h3>([\s\S]*?)<\/h3><\/div>(?:<p class="lead">([\s\S]*?)<\/p>)?/.exec(h); if (!m) return h;
     var id = at.slice(4), phk = window.UIph ? window.UIph.keyOfAt(at) : '', phn = phk ? window.UIph.list(phk).length : 0;

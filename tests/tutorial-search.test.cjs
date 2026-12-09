@@ -74,6 +74,8 @@ const LINES = [
   ['UX', 'one pdf to print · what to make · make the one pdf', 'whichexport splice'],
   ['36', 'splicing cef odf · riser pole closure splicing', 'splice'],
   ['36', 'splicing carried over cef · check at checked splicing', 'splice'],
+  ['37', 'cables meet here no closure · put a closure here splicing', 'splice'],
+  ['37', 'leave the spares unspliced · splice the spares through', 'splice'],
   ['UX', '!export plan', 'whichexport plandxf drawing'],
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],

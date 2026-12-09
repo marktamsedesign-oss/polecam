@@ -219,7 +219,7 @@
       }, { say: 'Removed ' + nmC + (n ? ' and its ' + n + ' splice' + (n > 1 ? 's' : '') : '') + (x ? ', and its far end' : '') + (cs.length ? ' · ' + cs.join(', ') + ' unfinished now (it stops where the cable was): see To fix' : '') + ' · Undo brings it back' });
       ST.unfin = cs.length ? { at: x ? x.at : '', list: cs } : null;
       ST.sel = ST.sel.filter(function (k) { return C.out().boxes.has(k); });
-      if (x) window.UIpanel.openPanel(C.ptType(x.at) === 'closure' ? 'enc:' + x.at : 'fdu:' + x.at); else if (/^cab:/.test(ST.panel.at || '')) window.UIpanel.openPanel('home'); else window.UI.render();
+      if (x) window.UIpanel.openPanel(C.pageOf(x.at)); else if (/^cab:/.test(ST.panel.at || '')) window.UIpanel.openPanel('home'); else window.UI.render();
     };
     if (n) window.UIdd.ask('Remove <b>' + esc(nmC) + '</b> and its ' + n + ' splice' + (n > 1 ? 's' : '') + '?' + (cs.length ? ' ' + esc(cs.join(', ')) + (cs.length > 1 ? ' become' : ' becomes') + ' unfinished (it stops where the cable was).' : '') + ' Undo brings it back.', 'Remove', go, { bad: true, title: 'Remove this cable?' });
     else go();
@@ -233,18 +233,34 @@
     L.concat([null]).forEach(function (v) { if (s0 != null && v === p + 1) { p = v; return; } if (s0 != null) out.push(s0 === p ? 'F' + s0 : 'F' + s0 + '–' + p); s0 = p = v; }); return out.join(', '); }
   function cvRec(id) { return (cv().recs || []).filter(function (r) { return r.id === id; })[0] || null; }
   function delOf(keys) {
-    var o = { pts: [], cabs: [], notes: [] }, add = function (L, v) { if (v && L.indexOf(v) < 0) L.push(v); };
+    /* (stage 37, item 141) o.plan: what only the plan can take off (where cables meet with no closure, where a cable leaves the map) */
+    var o = { pts: [], cabs: [], notes: [], plan: [] }, add = function (L, v) { if (v && L.indexOf(v) < 0) L.push(v); };
     keys.forEach(function (k) { var a = String(k).split(':'), p = C.partInfo(k);
       if (a[0] === 'note') add(o.notes, a.slice(1).join(':'));
+      else if ((a[0] === 'sym' || a[0] === 'lbl') && a[1] === 'off' && a[2] && B().offBy && B().offBy['off:' + a[2]]) add(o.plan, 'off:' + a[2]);
+      else if ((a[0] === 'sym' || a[0] === 'lbl') && a[1] && C.ptType(a[1]) === 'meet') add(o.plan, a[1]);
       else if ((a[0] === 'sym' || a[0] === 'lbl') && a[1] && !/^off$/.test(a[1]) && B().ptBy[a[1]]) add(o.pts, a[1]);
       else if (p.cab && /^(cab|clbl|len)$/.test(p.kind)) { var c = C.cabOf(p.cab); if (c) add(o.cabs, c.fid); } });
     return o;
   }
   /* what a point or a cable is to Delete: placed here (deleted) or the survey's (removed from the splicing details) */
-  var placedPt = function (id) { return !!cvRec(id); }, placedCab = function (fid) { return isX(fid) || isCv(fid); };
+  var placedPt = function (id) { return !!cvRec(id) || madeHere(id); }, placedCab = function (fid) { return isX(fid) || isCv(fid); };
+  /* (stage 37, item 141) a plan's pole given a closure on this page (A.encType, from: 'pole'): deleted here; the cables meet there again */
+  function madeHere(id) { var t = (ST.A.encType || {})[id]; return !!(t && t.from === 'pole' && !cvRec(id)); }
+  function planSay(ids) { return ids.map(function (id) { return C.ptType(id) === 'meet' ? nm(id) + ' (cables meet there with no closure)' : nm(id) + ' (where a cable leaves the map)'; }).join(', ') + ': on the plan. Delete or change it there (the page follows the plan)'; }
   function delItems(keys, o) {
-    o = o || {}; var d = Array.isArray(keys) ? delOf(keys) : keys, n = d.pts.length + d.cabs.length + d.notes.length;
-    if (!n) { window.UI.toast('Nothing to delete here: select an element, a cable or a text box', 'bad'); return false; }
+    o = o || {}; var d = Array.isArray(keys) ? delOf(keys) : keys;
+    if (!Array.isArray(keys)) { d = { pts: (d.pts || []).slice(), cabs: d.cabs || [], notes: d.notes || [], plan: (d.plan || []).slice() }; d.pts = d.pts.filter(function (id) { if (String(id).indexOf('off:') === 0 || C.ptType(id) === 'meet') { d.plan.push(id); return false; } return true; }); }
+    var mk = d.pts.filter(madeHere); d.pts = d.pts.filter(function (id) { return !madeHere(id); });
+    var n = d.pts.length + d.cabs.length + d.notes.length + mk.length;
+    if (!n) { window.UI.toast(d.plan && d.plan.length ? planSay(d.plan) : 'Nothing to delete here: select an element, a cable or a text box', 'bad'); return false; }
+    if (mk.length && !d.pts.length && !d.cabs.length && !d.notes.length) {
+      C.change('closure deleted: ' + mk.map(nm).join(', '), function () { ['encType', 'encSize'].forEach(function (k) { if (ST.A[k]) { ST.A[k] = Object.assign({}, ST.A[k]); mk.forEach(function (id) { delete ST.A[k][id]; }); } }); },
+        { say: 'Deleted: ' + mk.map(nm).join(', ') + ' (put here on this page) · the cables meet there with no closure; its splices are kept for when a closure is back · Undo brings it back', always: true });
+      ST.sel = []; if (/^(enc|fdu):/.test(ST.panel.at || '') && mk.indexOf(String(ST.panel.at).slice(4)) >= 0) window.UIpanel.openPanel(C.pageOf(String(ST.panel.at).slice(4))); else window.UI.render();
+      return true;
+    }
+    d.pts = d.pts.concat(mk); n = d.pts.length + d.cabs.length + d.notes.length;
     var pp = d.pts.filter(placedPt), sp = d.pts.filter(function (id) { return !placedPt(id); }), pc = d.cabs.filter(placedCab), sc = d.cabs.filter(function (f) { return !placedCab(f); });
     /* the cables placed here that end on a point deleted go with it */
     /* (stage 32, Q5, the owner: erasing a part that has fibers "asks first and says which fibers it cuts") the fibers of its splices, by cable */
@@ -323,6 +339,14 @@
     return '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="' + (isCab ? 'delcab' : 'del') + '" data-v="' + esc(id) + '" title="' + (placed ? 'Delete it (Delete)' : 'Leave it out of the splicing details; its survey record stays as it is (Delete)') + '"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>' + (placed ? 'Delete' : 'Remove from the splicing details') + '</button></div>';
   }
 
+  /* (stage 37, item 141) where cables meet with no closure on the plan: a closure put on that pole on this page only (kept with the splicing,
+     listed as not on the As-Plan; its splices as any closure's). Put on the plan, the plan's closure takes its place */
+  function putClosure(id) {
+    if (ST.viewOnly || C.ptType(id) !== 'meet') return false; var all = (ST.P.records || []).concat(cv().recs || []), name = nextName('C', all);
+    C.change('closure put at ' + nm(id), function () { ST.A.encType = Object.assign({}, ST.A.encType); ST.A.encType[id] = { to: 'closure', name: name, from: 'pole' }; },
+      { say: name + ' put on ' + nm(id) + ': the cables are spliced there (straight through where they can). Not on the As-Plan: put it on the plan too' });
+    window.UIpanel.openPanel('enc:' + id); return true;
+  }
   /* (demo 6, item 20) your text boxes deleted (Delete in Edit) */
   function delNotes(ids) { var L = (ST.A.texts || []).filter(function (t) { return ids.indexOf(t.id) < 0; }); if (L.length === (ST.A.texts || []).length) return; C.change('text box deleted', function () { ST.A.texts = L; }, { say: (ids.length > 1 ? ids.length + ' text boxes' : 'Text box') + ' deleted · Undo brings it back' }); }
   function removeHtml(fid) {
@@ -346,7 +370,7 @@
         A.spl = Object.assign({}, A.spl); Object.keys(A.spl).forEach(function (id) { var s = A.spl[id], js = (s.joins || []).filter(function (j) { return !mine(j.a.k) && !mine(j.b.k); }); n += (s.joins || []).length - js.length; A.spl[id] = Object.assign({}, s, { joins: js }); });
         ['cid', 'cleg', 'tubes'].forEach(function (k) { if (A[k] && fid in A[k]) { A[k] = Object.assign({}, A[k]); delete A[k][fid]; } }); if (A.off) { A.off = Object.assign({}, A.off); delete A.off['xb_' + fid]; }
       }, { say: 'Removed the existing cable' + (x.cid ? ' ' + x.cid : '') + ' and its splices' });
-      window.UIpanel.openPanel(C.ptType(x.at) === 'closure' ? 'enc:' + x.at : 'fdu:' + x.at);
+      window.UIpanel.openPanel(C.pageOf(x.at));
     }
   }
   function act(a, v) {
@@ -354,6 +378,7 @@
     if (a === 'type') return setType([String(ST.panel.at || '').slice(4)], v);
     if (a === 'st') return setSt(String(ST.panel.at || '').slice(4), v);
     if (a === 'del') return delItems({ pts: [v], cabs: [], notes: [] });
+    if (a === 'meetclo') return putClosure(v);
     if (a === 'delcab') return delItems({ pts: [], cabs: [v], notes: [] });
     if (a === 'pig') return setPig(String(ST.panel.at || '').slice(4), v);
     if (a === 'pign') { var e = $('pigN'), n = e ? Math.round(+e.value) : NaN; if (!(n >= 0 && n <= DNAP_MAX)) { window.UI.toast('Type 0 to ' + DNAP_MAX, 'bad'); return; } return setPig(String(ST.panel.at || '').slice(4), n); }
@@ -458,7 +483,7 @@
      closure's (enc:) with its round face, size row and limits, or a dummy NAP's / an ODF's (fdu:) with its face, its 24 and its ports */
   function reroute(ids) {
     var at = String(ST.panel.at || ''); if (!/^(enc|fdu):/.test(at)) return;
-    var cur = recOf(at.slice(4)); ids.forEach(function (id) { if (recOf(id) !== cur) return; var nid = B().ptBy[cur] ? cur : 'off:' + cur, r = (C.ptType(nid) === 'closure' ? 'enc:' : 'fdu:') + nid; window.UIpanel.openPanel(r); });
+    var cur = recOf(at.slice(4)); ids.forEach(function (id) { if (recOf(id) !== cur) return; var nid = B().ptBy[cur] ? cur : 'off:' + cur, r = C.pageOf(nid); window.UIpanel.openPanel(r); });
   }
 
   /* ---------- (demo 6, item 28, the owner: "TBF is on the closure splicing details in replacement to the fiber shown ... instead of F3-6 it will be
@@ -960,6 +985,6 @@
   }
 
   window.UIenc = { dnapFlds: dnapFlds, sizeFld: sizeFld, ctbfFlds: ctbfFlds, repoint: repoint, ctbfHtml: ctbfHtml, ctAct: ctAct, removeCab: removeCab, delNotes: delNotes, isCv: isCv, cabName: cabName, splOf: splOf, typeHtml: typeHtml, typeChoices: typeChoices, setType: setType, fromSite: fromSite, holds: holds, strCheck: strCheck, strNeed: strNeed, setStr: setStr, strAuto: strAuto, boq: boq, boqHtml: boqHtml, straight: straight, toType: toType, hasCanvas: hasCanvas, canvasHtml: canvasHtml, cvAct: cvAct, cvFormAct: cvFormAct, cvForm: cvForm, connParts: connParts, patchTbf: patchTbf, tbfTxt: tbfTxt, crossings: crossings, crossNow: crossNow, limit: limit, sizeOf: sizeOf, count: count, countTxt: countTxt, limits: limits, portsOf: portsOf, dnapFace: dnapFace, dnapHtml: dnapHtml, sizeHtml: sizeHtml, setSize: setSize,
-    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
+    pigOf: pigOf, pigN: pigN, portsN: portsN, setPig: setPig, reroute: reroute, pathOf: pathOf, fiberParts: fiberParts, fiberTrace: fiberTrace, traceParts: traceParts, showTrace: showTrace, idRow: idRow, renAct: renAct, recField: recField, placeStart: placeStart, placeTap: placeTap, placeCab: placeCab, placeEnd: placeEnd, looseOf: looseOf, ptForm: ptForm, ptSave: ptSave, stRow: stRow, setSt: setSt, stMut: stMut, odfSizeSel: odfSizeSel, stSel: stSel, CLO_SIZES: SIZES, delOf: delOf, delItems: delItems, putClosure: putClosure, planSay: planSay, madeHere: madeHere, placed: function (id, cab) { return cab ? placedCab(id) : placedPt(id); }, delRow: delRow, hiddenHtml: hiddenHtml, unhide: unhide, cabStRow: cabStRow, cabSt: cabSt, copyAt: copyAt, setCabSt: setCabSt, cabForm: cabForm, cabSave: cabSave,
     inject: inject, patchUsed: patchUsed, addForm: addForm, act: act, removeHtml: removeHtml, isX: isX, DNAP_MAX: DNAP_MAX, LIGHT: LIGHT };
 })();

@@ -37,7 +37,7 @@
       var byK = new Map(B.pieces.map(function (p) { return [p.key, p]; }));
       B._net = { at: at, byK: byK }; return B._net;
     }
-    var kindOf = function (B, id) { if (String(id).indexOf('off:') === 0) return 'end'; var p = B.ptBy[id]; return !p ? '' : p.type === 'closure' ? 'closure' : p.type === 'dnap' ? 'dnap' : 'end'; };
+    var kindOf = function (B, id) { if (String(id).indexOf('off:') === 0) return 'end'; var p = B.ptBy[id]; return !p ? '' : p.type === 'closure' ? 'closure' : p.type === 'dnap' ? 'dnap' : p.type === 'meet' ? 'meet' : 'end'; }; /* (stage 37, item 141: 'meet', cables that meet with no closure: no splicing, no end) */
     /* (demo 4, the owner: "dummy NAP and hybrid closure act the same thing.. the only difference is that it size and dummy NAP can be serve as ODF of
        SmallCells") a dummy NAP splices like a closure (its joins, the main through its pair port) and also ends connections on its ports */
     var splicer = function (B, id) { var k = kindOf(B, id); return k === 'closure' || k === 'dnap'; };
@@ -178,7 +178,7 @@
       return function (k, f, from) {
         var steps = [{ k: k, f: f, from: from, to: farOf(byK.get(k), from) }], joins = [], seen = {}, cur = steps[0];
         for (var guard = 0; guard < 200; guard++) {
-          var at = cur.to; if (!splicer(B, at)) return { ok: true, end: at, steps: steps, joins: joins };
+          var at = cur.to; if (!splicer(B, at)) return kindOf(B, at) === 'meet' ? { ok: false, stop: at, steps: steps, joins: joins } : { ok: true, end: at, steps: steps, joins: joins }; /* (stage 37: no fiber goes on where cables meet with no closure) */
           var S = C(at), j = S.idx.get(ekey(cur.k, cur.f)), nx = null;
           if (j) { var o = j.a.k === cur.k && j.a.f === cur.f ? j.b : j.a; nx = { k: o.k, f: o.f }; joins.push({ at: at, j: j }); }
           else if (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(cur.k) >= 0 && !S.cut.has(cur.f)) nx = { k: S.main.ends[0] === cur.k ? S.main.ends[1] : S.main.ends[0], f: cur.f, ex: true };
@@ -449,7 +449,10 @@
   function inject(P, A, D) {
     A = A || {}; injectByp(P, A);
     /* a record's field renamed here and not written by the app (D.rec: a point of the blank canvas, or the app could not write it) */
-    var RW = (D && D.rec) || {}, rw = function () { P.records.forEach(function (r) { if (RW[r.id]) Object.assign(r, RW[r.id]); }); }; rw();
+    /* (stage 37, item 141, the owner: "the page always follows the current plan") a closure's or a dummy NAP's ID kept here names it only while the
+       plan still has it there: a pole whose closure was deleted on the plan stays a plain pole (the name kept, back with the closure) */
+    var RW = (D && D.rec) || {}, rw = function () { P.records.forEach(function (r) { var o = RW[r.id]; if (!o) return; o = Object.assign({}, o);
+      if (!(r.closure || r.closureId)) delete o.closureId; if (!(r.nap || r.napId)) delete o.napId; Object.assign(r, o); }); }; rw();
     hideOver(P, A);
     var X = A.xcab || [], by = {}; P.records.forEach(function (r) { by[r.id] = r; });
     /* the blank canvas: the points and cables the user added by hand (A.canvas), as the survey and Route would have them */
@@ -471,7 +474,10 @@
       P.runs[i] = Object.assign({}, R, o); }); });
     /* a closure made a dummy NAP, or back, and a closure's size, where the app could not write its record (kept here) */
     Object.keys(A.encType || {}).forEach(function (id) {
-      var r = by[id], t = A.encType[id]; if (!r || !t) return; var st = /exist/i.test((r.boq || {}).cloSt || (r.boq || {}).napSt || '') ? 'Existing' : 'New';
+      var r = by[id], t = A.encType[id]; if (!r || !t) return;
+      /* (stage 37, item 141) a type changed here on an enclosure the plan no longer has (deleted there): left out, kept for when it is back;
+         a pole given a closure here (from: 'pole') keeps it */
+      if (t.from !== 'site' && t.from !== 'pole' && !(r.closure || r.closureId || r.nap || r.napId)) return; var st = /exist/i.test((r.boq || {}).cloSt || (r.boq || {}).napSt || '') ? 'Existing' : 'New';
       /* an end's ODF made a dummy NAP: its record a pole with a dummy NAP, its ODF record left out (the dummy NAP's ports take the fibers ending there) */
       if (t.from === 'site') { if (t.to !== 'dnap') return; var near = function (q) { return q.element === 'ODF' && (q.id === r._odf || (Math.abs(q.lat - r.lat) < 0.0005 && Math.abs(q.lon - r.lon) < 0.0005)); };
         P.records = P.records.filter(function (q) { return !near(q); }); by = {}; P.records.forEach(function (q) { by[q.id] = q; });

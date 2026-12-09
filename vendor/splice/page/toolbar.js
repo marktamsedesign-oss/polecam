@@ -51,6 +51,7 @@
     /* (stage 32, item 95) Copy: with a mouse the copies follow the pointer, a click puts them; a finger: beside them, selected */
     var ncp = window.UIedit && window.UIedit.copyIds ? window.UIedit.copyIds(ST.sel).length : 0;
     if (ncp && !ST.viewOnly && ST.view === 'sld') main.push(btn('copy', 'ce-copy', 'Copy', { title: 'Copy ' + (ncp > 1 ? 'the ' + ncp + ' selected, as a group' : 'it') + ': ' + (ph ? 'put beside ' + (ncp > 1 ? 'them' : 'it') + ' in free room, selected, to drag' : 'the copies follow the pointer; click where they go (Esc: stop)') + '. A new ID each, not joined' }));
+    if (!dn && dl.plan && dl.plan.length && !ST.viewOnly) main.push(btn('del', 'ce-bin', 'Delete', { title: 'On the plan: delete it there (the page follows the plan)' })); /* (stage 37, item 141) */
     if (dn && !ST.viewOnly) main.push(btn('del', 'ce-bin', svy === dn ? 'Remove' : 'Delete', { title: svy === dn ? 'Remove from the splicing details: the survey\'s record stays as it is (Delete)' : 'Delete ' + (dn > 1 ? 'them' : 'it') + (svy ? '; the survey\'s are removed from the splicing details only' : '') + ' (Delete)' }));
     if (route && route !== 'home') main.push(btn('splice', 'ce-splice', route === 'title' ? 'Title' : 'Splicing ›', { cls: 'go', title: route === 'title' ? 'The title block\'s words' : 'Its splicing: ' + (route.indexOf('enc:') === 0 ? 'the splice panel' : route.indexOf('fdu:') === 0 ? 'its ports' : 'the cable') }));
     var more = '<div class="drwtbmore" role="group" aria-label="More tools">' +

@@ -396,12 +396,17 @@
   function ptType(id) { if (String(id).indexOf('off:') === 0) return 'site'; var p = B().ptBy[id]; return p ? p.type : ''; }
   /* (stage 31, item 86, the owner: "sync with the As-Plan as well") the points added only on this page (A.canvas), when the project has an
      As-Plan (its surveyed cables, Route's RUNs): a quiet mark on the drawing and one row in the count's list; on a blank canvas nothing is marked */
-  function notPlan() { var cvr = (((ST.A || {}).canvas) || {}).recs || [], by = (ST.ctx && ST.ctx.B && B().ptBy) || {}; if (!cvr.length || !((ST.P || {}).runs || []).length) return []; return cvr.filter(function (r) { return r.element !== 'ODF' && by[r.id]; }).map(function (r) { return r.id; }); }
+  function notPlan() { var cvr = (((ST.A || {}).canvas) || {}).recs || [], by = (ST.ctx && ST.ctx.B && B().ptBy) || {}, ET = (ST.A || {}).encType || {};
+    /* (stage 37, item 141) and a closure put here where cables meet on the plan with no closure */
+    var mk = Object.keys(ET).filter(function (id) { return ET[id] && ET[id].from === 'pole' && by[id] && by[id].type === 'closure' && !cvr.some(function (r) { return r.id === id; }); });
+    if ((!cvr.length && !mk.length) || !((ST.P || {}).runs || []).length) return []; return cvr.filter(function (r) { return r.element !== 'ODF' && by[r.id]; }).map(function (r) { return r.id; }).concat(mk); }
   function ptSt(id) { var p = B().ptBy[id]; return p ? p.status : 'existing'; }
-  function encWord(id) { var t = ptType(id), n = ptName(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'Bypass site ' + n; return t === 'closure' ? 'Closure ' + n : t === 'dnap' ? (dnUse(id) === 'closure' ? 'Dummy NAP ' : 'Small cell ') + n : n; }
+  /* (stage 37, item 141) a point's page: a closure's splice panel (enc:), where cables meet with no closure on the plan (meet:), else its ports (fdu:) */
+  function pageOf(id) { var t = ptType(id); return (t === 'closure' ? 'enc:' : t === 'meet' ? 'meet:' : 'fdu:') + id; }
+  function encWord(id) { var t = ptType(id), n = ptName(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'Bypass site ' + n; return t === 'closure' ? 'Closure ' + n : t === 'meet' ? 'Cables meet at ' + n : t === 'dnap' ? (dnUse(id) === 'closure' ? 'Dummy NAP ' : 'Small cell ') + n : n; }
   /* a dummy NAP no fiber ends on and with no ODF ports given splices, like a closure (Beta 7.33, the owner: "just remove splicing only") */
   function dnUse(id) { return ST.ctx ? PIPE.enc.dnUse({ A: ST.A, ctx: ST.ctx }, id) : ''; }
-  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
+  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'meet' ? 'no closure on the plan: no fiber goes on' : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
   function cabOf(key) { return (ST.ctx.cab || {})[key] || null; }
   /* (stage 35, item 125) a cable's size in words with its placement: 72C new AE, 72C existing UG (none when not known) */
   function cabSz(c) { return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + (c.meth ? ' ' + c.meth : '') : ''; }
@@ -452,7 +457,7 @@
   function routeOf(key, view) {
     var p = partInfo(key, view);
     if (p.conn && p.conn.length === 1 && ST.connBy && ST.connBy[p.conn[0]]) return 'con:' + p.conn[0]; /* ([E56] a connection's own line: its page) */
-    if (p.enc) { var t = ptType(p.enc); return t === 'closure' ? 'enc:' + p.enc : 'fdu:' + p.enc; } /* (a dummy NAP: its page has its splicing too) */
+    if (p.enc) return pageOf(p.enc); /* (a dummy NAP: its page has its splicing too) */
     if (p.cab) { var c = cabOf(p.cab); return c ? 'cab:' + c.fid : ''; }
     if (p.kind === 'conn' || p.kind === 'legend') return 'home';
     if (p.kind === 'title') return 'title';
@@ -476,6 +481,6 @@
   window.UIcore = { notPlan: notPlan, frmBake: frmBake, READY: READY, ST: ST, HOST: HOST, PIPE: PIPE, isOpen: isOpen, setOpen: setOpen, fold: fold, info: info, CHEV: CHEV, unfold: function (on) { UNFOLD = !!on; }, foldsKept: function () { return Object.assign({}, FOLD); }, $: $, esc: esc, clone: clone, H: H, W0: W0, phone: phone, LEGC: LEGC, COLS: COLS, HLS: HLS, SP: SP, AK: AK,
     keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
     op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
-    ptName: ptName, ptType: ptType, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
+    ptName: ptName, ptType: ptType, pageOf: pageOf, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
     partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf };
 })();
