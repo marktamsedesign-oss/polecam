@@ -280,7 +280,8 @@
     var P4 = window.UIpanel, cs = cur(id), S = cs.S, x = cs.x, cl = (ctx().plan.closures || []).filter(function (q) { return q.id === id; })[0];
     var h = P4.top(C.encWord(id), esc(C.encKind(id)) + (cl && cl.kind ? ' · ' + esc(cl.kind.toLowerCase()) : '') + ' · ' + S.ends.length + ' cable ends · ' + (S.user ? '<b>changed by you</b>' : 'the app\'s choice'));
     h += window.UIbyp ? window.UIbyp.offerHtml(id) : ''; /* (stage 33, item 101: its type, size and TBF in its details card) */
-    Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(confText(q)) + '</div>'; });
+    Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(confText(q)) + '</div>'; });
+    h += window.UIpanel.cefMsgs(id); /* (stage 36: what its CEF closure did not carry over, with Checked) */
     if (window.UIbyp && window.UIbyp.isByp(id)) return h + window.UIbyp.html(id);
     if (S.ends.length < 2) return h + '<div class="msg info">One cable ends here: nothing to splice.</div>';
     h += '<div class="sec">Its ports' + C.info('Tap one: its cable opens below, on the left or the right (A, B on its port). + adds an existing cable at a free port.', 'About its ports') + '</div><div class="spl face">' + faceSVG(id, S, x) + '</div>';

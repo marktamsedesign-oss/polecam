@@ -31,7 +31,7 @@
     });
     /* (demo 2) the real conflicts, at once: a fiber end spliced twice at one closure, a fiber both expressed and cut, a port used twice, a connection
        that reaches no homing, a fiber spliced while in use, a connection the engine could not draw as spliced */
-    Jn().conf.forEach(function (q, i) { L.push({ key: 'cf' + i, kind: 'bad', title: q.title ? q.title : q.kind === 'stop' ? 'A connection stops at ' + nm(q.at) : q.kind === 'port' ? 'A port used twice at ' + nm(q.at) : q.kind === 'engine' ? 'Not drawn as spliced: ' + q.c.label : 'Splice conflict at ' + nm(q.at), sub: q.title ? q.text : SPL().confText(q), go: q.kind === 'port' || q.dnap ? 'fdu:' + q.at : q.kind === 'engine' ? 'con:' + q.c.id : 'enc:' + q.at }); });
+    Jn().conf.forEach(function (q, i) { L.push({ key: 'cf' + i, kind: 'bad', title: q.title ? q.title : q.kind === 'stop' ? 'A connection stops at ' + nm(q.at) : q.kind === 'port' ? 'A port used twice at ' + nm(q.at) : q.kind === 'engine' ? 'Not drawn as spliced: ' + q.c.label : 'Splice conflict at ' + nm(q.at), sub: q.title ? q.text : SPL().confText(q), go: q.go || (q.kind === 'port' || q.dnap ? 'fdu:' + q.at : q.kind === 'engine' ? 'con:' + q.c.id : 'enc:' + q.at) }); }); /* (stage 36: q.go, a CEF closure's carry-over to check) */
     if (ST.set.stage === 'built') Jn().conns.forEach(function (cn) { if (cn.st === 'tested' && !(cn.test && (cn.test.date || cn.test.loss != null && cn.test.loss !== '' || cn.test.otdr || cn.test.opm)) && !readOf(cn).some(function (r) { return r.otdr || r.opm; })) L.push({ key: 'test:' + cn.id, kind: 'soft', title: 'Readings of ' + cn.label + ' (optional)', sub: 'OTDR (distance) and OPM (loss), for the FTP and the As-Built', go: 'con:' + cn.id }); });
     if (a.toDone && !Jn().conns.length && (a.to || []).length) L.push({ key: 'noconn', kind: 'bad', title: 'No connection reaches a homing', sub: 'Splice the fibers at the closures (or Back to automatic)', go: 'home' });
     /* a leg with no homing: a homing ticked Now that no cable reaches (it can only be Later), or no homing at all */
@@ -227,6 +227,7 @@
     if (q === 'start') C.change('start changed', function () { a.start = v; a.started = true; a.to = []; a.later = []; a.toDone = false; a.legs = {}; }, { say: 'Starts at ' + nm(v) });
     else if (q === 'to' || q === 'later') C.change('legs changed', function () { var L = q === 'to' ? 'to' : 'later', O = q === 'to' ? 'later' : 'to'; a[L] = (a[L] || []).slice(); a[O] = (a[O] || []).filter(function (t) { return t !== v; }); var i = a[L].indexOf(v); if (i >= 0) a[L].splice(i, 1); else a[L].push(v); a.started = true; a.toDone = (a.to || []).length > 0; });
     else if (q === 'addcab') window.UIenc.cvForm('cab', { to: v, from: fromFor(v), home: v }); /* (stage 35, item 124) */
+    else if (q === 'cefok') C.change('checked: what the CEF closure did not carry over', function () { a.cefIn = Object.assign({}, a.cefIn); a.cefIn[v] = Object.assign({}, a.cefIn[v], { ok: true }); }, { say: 'Checked: what was not carried over stays kept with the splicing' }); /* (stage 36) */
     else if (q === 'toDone') { C.change('legs answered', function () { a.toDone = true; a.started = true; }); openPanel('home'); }
     else if (q === 'count') { C.change('fibers: ' + v, function () { a.count = +v; a.counts = {}; a.countDone = true; }); }
     else if (q === 'off') { var val = ($('offIn').value || '').trim().toUpperCase(); C.change('far end named', function () { a.off[v] = val; }); openPanel('home'); }
@@ -381,12 +382,15 @@
       var w = (mine && mine.length ? 'P' + fr(mine) : 'F' + fr((cn.pieces[a1 ? 0 : cn.pieces.length - 1] || { list: [] }).list)) + ' → ' + short(far) + (theirs && theirs.length ? ' P' + fr(theirs) : ''), on = ST.focusConn === cn.id;
       return '<div class="cnr"><button type="button" class="cnb" data-el="lite" data-v="' + esc(cn.id) + '" aria-pressed="' + on + '" style="--lc:' + cn.color + '" title="' + esc(cn.label + ': ' + routeTxt(cn) + (on ? ' (lit: tap to unlight)' : ' (tap: light its path)')) + '"><span class="k">' + cn.no + '</span><span class="a">' + esc(w) + '</span><small>' + esc((cn.via.length ? 'via ' + cn.via.map(short).join(', ') + ' · ' : '') + n + 'F · ' + STN8[cn.st].toLowerCase()) + '</small></button><button type="button" class="ib" data-go="con:' + esc(cn.id) + '" title="Open ' + esc(cn.label) + '" aria-label="Open ' + esc(cn.label) + '">›</button></div>'; }).join('') + '</div>';
   }
+  /* (stage 36, item 131) what a site's CEF closure could not carry over (pipe: cefChecks): said on its ODF's or closure's page, kept until Checked */
+  function cefMsg(q) { return '<div class="msg bad unr cefchk"><b>' + esc(q.title) + '</b><span>' + esc(q.text) + '</span>' + (ST.viewOnly ? '' : '<button type="button" class="btn sm" data-q="cefok" data-v="' + esc(q.ug) + '">Checked</button>') + '</div>'; }
+  function cefMsgs(id) { return Jn().conf.filter(function (q) { return q.kind === 'cef' && q.at === id; }).map(cefMsg).join(''); }
   function fduHtml(id) {
     var c = ctx(), f = (c.plan.fdus || []).filter(function (x) { return x.id === id; })[0], p = B().ptBy[id], ex = C.ptSt(id) === 'existing', a = A();
     var dnN = C.ptType(id) === 'dnap' ? window.UIenc.pigN(id) : -1;
-    var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '');
+    var h = top(C.encWord(id), esc(C.encKind(id)) + (dnN > 0 ? ' · ODF ports P1-' + dnN + ' of 24' : dnN < 0 && f ? ' · ' + f.cap + ' ports' : '')) + (window.UIbyp ? window.UIbyp.offerHtml(id) : '') + cefMsgs(id);
     /* (demo 3) a dummy NAP: its face (the pair port, the 2 extra ports) and its splicing, as a closure's (its size and pigtails: its details) */
-    if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id) + SPL().body(id); }
+    if (C.ptType(id) === 'dnap') { Jn().conf.filter(function (q) { return q.at === id && q.kind !== 'port' && q.kind !== 'cef'; }).forEach(function (q) { h += '<div class="msg bad">' + esc(q.title ? q.text : SPL().confText(q)) + '</div>'; }); h += window.UIenc.dnapHtml(id) + SPL().body(id); }
     /* (demo 4) said when its rows follow the fibers instead of the port order (an "!" beside its ports) */
     var fol = (C.out('det').follow || []).filter(function (x) { return x.at.indexOf(id) >= 0; });
     var note = fol.length ? 'On the detailed drawing its rows follow the fibers of ' + esc(fol.map(function (x) { return x.name; }).join(', ')) + ', not the port order: in port order they would cross at ' + esc(fol.map(function (x) { return x.other.map(nm).join(', '); }).join(', ')) + '.' : '';
@@ -600,7 +604,7 @@
   }
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
-  window.UIpanel = { elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
+  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
 })();

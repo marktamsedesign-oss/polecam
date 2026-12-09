@@ -146,6 +146,7 @@
         idx.set(ekey(o.a.k, o.a.f), o); idx.set(ekey(o.b.k, o.b.f), o); found.push(o); if (M && M.ends.length === 2) [o.a, o.b].forEach(function (e) { if (M.ends.indexOf(e.k) >= 0) fcut.add(e.f); }); });
       (src.joins || []).forEach(function (j) {
         if (!okE(j.a) || !okE(j.b)) return; var o = { at: id, a: { k: j.a.k, f: +j.a.f }, b: { k: j.b.k, f: +j.b.f }, st: ST8.indexOf(j.st) >= 0 ? j.st : 'planned', auto: !!j.auto };
+        if (j.cef) o.cef = true; /* (stage 36: a splice carried over at a CEF plan's closure, on a fiber no connection used: a spare, as the RUN's fiber was) */
         o.id = id + ':' + ekey(o.a.k, o.a.f) + '~' + ekey(o.b.k, o.b.f);
         var fh = [o.a, o.b].map(function (e) { var q = idx.get(ekey(e.k, e.f)); return q && q.found ? { e: e, j: q } : null; }).filter(Boolean); if (fh.length) { hit.push({ j: o, on: fh }); return; }
         [o.a, o.b].forEach(function (e) { var k2 = ekey(e.k, e.f); if (idx.has(k2)) bad.push({ e: e, j1: idx.get(k2), j2: o }); else idx.set(k2, o); });
@@ -213,7 +214,7 @@
             if (S0 && (S0.idx.get(ekey(p.key, f)) || (S0.main && S0.main.ends.length === 2 && S0.main.ends.indexOf(p.key) >= 0 && !S0.cut.has(f)))) continue;
             var t = tr(p.key, f, s0); t.start = s0;
             /* (demo 5) a fiber carried only by straight splices of the main is a spare fiber, not a connection (nor one that stops) */
-            var own = t.joins.some(function (x) { return !x.j.str && !x.j.found; }); /* (item 59: nor joins found as they are: live fibers, not this work's) */
+            var own = t.joins.some(function (x) { return !x.j.str && !x.j.found && !x.j.cef; }); /* (item 59: nor joins found as they are: live fibers, not this work's; stage 36: nor a CEF closure's splices carried over on fibers no connection used) */
             if (t.ok && t.end !== s0 && (own || baseUse.has(ekey(p.key, f)))) { var pk = t.steps.map(function (x) { return ekey(x.k, x.f); }).sort().join(','); if (seenPath.has(pk)) continue; seenPath.add(pk); raw.push(t); }
             else if (!t.ok && own) stops.push(t);
           }
@@ -294,7 +295,7 @@
     function touch(A, J, id) {
       A.spl = Object.assign({}, A.spl); if (A.spl[id]) { A.spl[id] = JSON.parse(JSON.stringify(A.spl[id])); return A.spl[id]; }
       /* (demo 5: the straight splices are not copied: they follow the switch; the fibers taken out of them, nostr, and their states, strSt, are kept) */
-      var S = J.C(id); A.spl[id] = { joins: S.joins.filter(function (j) { return !j.str; }).map(function (j) { return { a: { k: j.a.k, f: j.a.f }, b: { k: j.b.k, f: j.b.f }, st: j.st, auto: j.auto }; }), cut: Array.from(S.cutBase || S.cut).sort(function (a, b) { return a - b; }) }; return A.spl[id];
+      var S = J.C(id); A.spl[id] = { joins: S.joins.filter(function (j) { return !j.str; }).map(function (j) { var o = { a: { k: j.a.k, f: j.a.f }, b: { k: j.b.k, f: j.b.f }, st: j.st, auto: j.auto }; if (j.cef) o.cef = 1; return o; }), cut: Array.from(S.cutBase || S.cut).sort(function (a, b) { return a - b; }) }; return A.spl[id];
     }
     /** why fiber f of cable end k cannot be joined here (null: it can): in use, joined already */
     function whyNot(ctx, S, k, f) {
@@ -569,6 +570,139 @@
     if (isObj(raw)) Object.keys(raw).forEach(function (k) { if (!(k in A)) A[k] = clone(raw[k]); });
     return A;
   }
+  /* (stage 36, item 131, follow-up) a site's splicing answers carried over once, when the chain first gains its CEF plan's closure on the
+     riser pole. The app gives the cut (the CEF's UG cable: R.cut { run, site, clo }) and the project as it was without it (P.cefOld). The
+     RUN's piece at the site (K0: <run>~<site>~<far end>) is now the UG cable (the site to the closure) and the RUN's piece on from the
+     closure (K1). As a splicer does it: at the closure each of the RUN's fibers that reached the site (terminated on an ODF port: live, this
+     work's, reserve, broken or vacant; in a connection; joined fiber to fiber in the ODF) goes straight onto the UG cable's fiber of the
+     same number (F n to F n, where the UG cable has that many), so each ODF port keeps the same outside fiber end to end. The answers on K0
+     go to the UG cable at the site (its terminations, the ODF's fiber to fiber joins, a TBF there, the readings of a connection from
+     there), to K1 at the far end (the joins there, the joins found as they are, a TBF there) and to both (the fibers an export locked); a
+     line or words moved by hand on the single line to K1. A.cefIn[<the UG cable>] = { run, site, clo, from (K0), ug, to (K1), n (the
+     splices made), was (each answer as it was, kept: nothing is lost), held: [{ at, kind, f, p }] (what could not be carried: said on that
+     ODF's or closure's page, something to check, until Checked: ok) }. Nothing is written until the page saves a change (the same each
+     time it opens until then); null: nothing to carry (no answer names K0: the app's choice there, as at any new closure). */
+  function cefCarry(P, s, opts) {
+    var raw = s.A, old = P.cefOld; if (!old || !isObj(raw)) return null;
+    var done = isObj(raw.cefIn) ? raw.cefIn : {}, cuts = (P.runs || []).filter(function (R) { return R.cef && isObj(R.cut); });
+    if (!cuts.some(function (R) { return !done[R.fid]; })) return null;
+    var st0 = open(old, s, opts), B0 = AK.bridge(st0.P), B1 = AK.bridge(P), txt = JSON.stringify(raw) + JSON.stringify(isObj(s.E) ? s.E : {}), cutAt = {};
+    cuts.forEach(function (R) { cutAt[R.cut.run + '|' + R.cut.site] = R; });
+    var olds = B0.pieces.filter(function (p) { return [p.from, p.to].some(function (e) { var R = cutAt[p.fid + '|' + e]; return R && !done[R.fid]; }) && txt.indexOf(p.key) >= 0; });
+    if (!olds.length) return null;
+    var ctx0 = compute(st0.P, st0.A, st0.D, st0.set, { E: st0.E, title: st0.title }), A = clone(raw), E = clone(isObj(s.E) ? s.E : {}), In = {};
+    var same = function (p, a, b) { return (p.from === a && p.to === b) || (p.from === b && p.to === a); };
+    var pcOf = function (fid, a, b) { return B1.pieces.filter(function (p) { return p.fid === fid && (b == null || same(p, a, b)); })[0] || null; };
+    olds.forEach(function (p0) {
+      var ends = [p0.from, p0.to], cs = ends.map(function (e) { return cutAt[p0.fid + '|' + e] || null; });
+      var mid = ends.map(function (e, i) { return cs[i] ? cs[i].cut.clo : e; }), K1 = mid[0] !== mid[1] ? pcOf(p0.fid, mid[0], mid[1]) : null;
+      var Ku = cs.map(function (R) { return R ? pcOf(R.fid) : null; }), to = {}, was = {}, held = [];
+      ends.forEach(function (e, i) { to[e] = cs[i] ? Ku[i] : K1 || (cs[1 - i] && cs[1 - i].cut.clo === e ? Ku[1 - i] : null); });
+      var T = K1 || Ku[0] || Ku[1], keep = function (k, v) { if (!(k in was) && v !== undefined) was[k] = clone(v); };
+      var mapE = function (e, k, f) { if (k !== p0.key) return { k: k, f: f }; var t = to[e]; return t && f >= 1 && f <= t.size ? { k: t.key, f: f } : null; };
+      /* an existing ODF where an existing cable (K0) became the CEF's new UG cable: its pigtails take a new cable only on its vacant ports, as
+         the app sets them (fibers from F1), so its terminations and its fibers at the closure are the app's there (answers on them: to check) */
+      var noT = {}; ends.forEach(function (e, i) { var q = B1.ptBy[e]; noT[e] = !!(cs[i] && Ku[i] && q && q.status === 'existing' && p0.status === 'existing' && Ku[i].status !== 'existing'); });
+      var hitJ = function (j) { return !!j && isObj(j.a) && isObj(j.b) && (j.a.k === p0.key || j.b.k === p0.key); };
+      var joinsOf = function (L, e, kind, ok) {
+        var o = []; L.forEach(function (j) {
+          if (!hitJ(j)) { o.push(j); return; } var a = mapE(e, j.a.k, +j.a.f), b = mapE(e, j.b.k, +j.b.f);
+          if (a && b && (!ok || ok(a) && ok(b))) o.push(Object.assign({}, j, { a: a, b: b })); else held.push({ at: e, kind: kind, f: j.a.k === p0.key ? +j.a.f : +j.b.f });
+        }); return o;
+      };
+      /* the terminations and the joins at each end of K0 */
+      ends.forEach(function (e) {
+        var t = A.term && A.term[e], t2 = isObj(t) ? Object.assign({}, t) : null, hit = false;
+        if (t2 && Array.isArray(t.map)) t2.map = t.map.reduce(function (o, x) { if (!x || x.k !== p0.key) { o.push(x); return o; } hit = true; var m = noT[e] ? null : mapE(e, x.k, +x.f); if (m) o.push({ k: m.k, f: m.f, p: +x.p }); else held.push({ at: e, kind: 'term', f: +x.f, p: +x.p }); return o; }, []);
+        if (t2 && Array.isArray(t.ff) && t.ff.some(hitJ)) { hit = true; t2.ff = joinsOf(t.ff, e, 'ff'); }
+        if (hit) { keep('term:' + e, t); A.term = Object.assign({}, A.term); A.term[e] = t2; }
+        var sp = A.spl && A.spl[e]; if (isObj(sp) && Array.isArray(sp.joins) && sp.joins.some(hitJ)) { keep('spl:' + e, sp); A.spl = Object.assign({}, A.spl); A.spl[e] = Object.assign({}, sp, { joins: joinsOf(sp.joins, e, 'join') }); }
+        var af = A.asf && A.asf[e]; if (Array.isArray(af) && af.some(hitJ)) { keep('asf:' + e, af); A.asf = Object.assign({}, A.asf); A.asf[e] = joinsOf(af, e, 'asf', function (x) { var q = B1.pieceBy[x.k]; return !!q && q.status === 'existing'; }); }
+      });
+      /* a TBF at a cable end, the fibers an export locked, a connection's readings */
+      Object.keys(A.ctbf || {}).forEach(function (k) { var i = k.indexOf('|'), at = k.slice(0, i); if (k.slice(i + 1) !== p0.key) return; keep('ctbf:' + k, A.ctbf[k]); A.ctbf = Object.assign({}, A.ctbf); var v = A.ctbf[k]; delete A.ctbf[k]; if (to[at]) A.ctbf[at + '|' + to[at].key] = v; else held.push({ at: at, kind: 'tbf' }); });
+      Object.keys(A.legs || {}).forEach(function (lid) {
+        var L = A.legs[lid]; if (!isObj(L) || !isObj(L.fix) || L.fix[p0.key] == null) return; keep('fix:' + lid, L.fix);
+        var v = L.fix[p0.key], fs = SP.parseRanges(String(v)), fx = Object.assign({}, L.fix), tl = []; delete fx[p0.key];
+        [K1, Ku[0], Ku[1]].forEach(function (t) { if (t && tl.indexOf(t) < 0) tl.push(t); });
+        tl.forEach(function (t) { if (fx[t.key] != null) return; if (fs.every(function (f) { return f <= t.size; })) fx[t.key] = v; else held.push({ at: ends[Ku.indexOf(t)] || ends[0], kind: 'fix', f: fs[0] }); });
+        A.legs = Object.assign({}, A.legs); A.legs[lid] = Object.assign({}, L, { fix: fx });
+      });
+      Object.keys(A.ctest || {}).forEach(function (k) {
+        var i = k.lastIndexOf(':'); if (k.slice(0, i) !== p0.key) return; var f = +k.slice(i + 1), cn = (ctx0.J.conns || []).filter(function (c) { return c.key === k; })[0], at = cn ? cn.start : ends[0], m = mapE(at, p0.key, f);
+        keep('ctest:' + k, A.ctest[k]); A.ctest = Object.assign({}, A.ctest); var v = A.ctest[k]; delete A.ctest[k]; if (m) A.ctest[m.k + ':' + m.f] = v; else held.push({ at: at, kind: 'test', f: f });
+      });
+      /* the single line: K0's line or words moved by hand (its fibers' words at a closure: that closure's cable end) */
+      var rk = function (k) {
+        if (k === 'cab:' + p0.key || k === 'clbl:' + p0.key) return T ? k.slice(0, k.indexOf(':') + 1) + T.key : null;
+        var fp = 'fib:' + p0.key + ':'; if (k.indexOf(fp) === 0) { var at = k.slice(fp.length); return to[at] ? 'fib:' + to[at].key + ':' + at : null; }
+        return k;
+      };
+      var ren = function (O) { if (!isObj(O)) return O; var O2 = {}, hit = false; Object.keys(O).forEach(function (k) { var n = rk(k); if (n !== k) hit = true; if (n && !(n in O2)) O2[n] = O[k]; }); return hit ? O2 : O; };
+      if (isObj(E.sld)) { var s2 = ren(E.sld); if (isObj(s2['@at'])) s2 = Object.assign({}, s2, { '@at': ren(s2['@at']) }); if (JSON.stringify(s2) !== JSON.stringify(E.sld)) { keep('E.sld', E.sld); E.sld = s2; } }
+      /* the closure: the RUN's fibers that reached the site straight onto the UG cable's */
+      ends.forEach(function (e, i) {
+        var R = cs[i], ku = Ku[i]; if (!R || done[R.fid] || !ku) return; var clo = R.cut.clo, S = {};
+        if (noT[e]) { In[R.fid] = { run: p0.fid, site: e, clo: clo, from: p0.key, ug: ku.key, to: K1 ? K1.key : '', n: 0, exOdf: 1, held: [] }; return; }
+        var inC = {}, usr = {}, add = function (f, st, u) { f = +f; if (!(f >= 1)) return; if (!S[f] || st) S[f] = st || 'planned'; if (st) inC[f] = 1; if (u || st) usr[f] = 1; };
+        var jn = function (a, b, f) { var o = { a: a, b: b, st: S[f] }; if (!inC[f]) o.cef = 1; return o; }; /* (a fiber no connection used: a spare splice, not a connection of this work) */
+        var site0 = ctx0.plan.sites && ctx0.plan.sites.get(e); if (site0) (site0.term || []).forEach(function (w) { if (w.c && w.c.key === p0.key) w.fibers.forEach(function (f) { if (f != null) add(f); }); });
+        var t0 = raw.term && raw.term[e]; if (isObj(t0)) { (Array.isArray(t0.map) ? t0.map : []).forEach(function (x) { if (x && x.k === p0.key) add(x.f, '', 1); }); (Array.isArray(t0.ff) ? t0.ff : []).forEach(function (j) { [j && j.a, j && j.b].forEach(function (x) { if (isObj(x) && x.k === p0.key) add(x.f, '', 1); }); }); }
+        (ctx0.J.conns || []).forEach(function (cn) { cn.pieces.forEach(function (pc) { if (pc.k === p0.key) pc.list.forEach(function (f) { add(f, cn.st); }); }); });
+        var fs = Object.keys(S).map(Number).sort(function (a, b) { return a - b; }), ok = fs.filter(function (f) { return f <= ku.size; });
+        /* (past the UG cable: those the app had terminated by itself are its choice again; a port held already says its fiber) */
+        fs.filter(function (f) { return f > ku.size && usr[f] && !held.some(function (h) { return h.at === e && h.kind === 'term' && h.f === f; }); }).forEach(function (f) { held.push({ at: e, kind: 'fiber', f: f }); });
+        if (!B0.ptBy[clo]) { /* a closure new to the chain: these splices are its own */
+          if (K1 && ok.length && !(A.spl && A.spl[clo])) { A.spl = Object.assign({}, A.spl); A.spl[clo] = { joins: ok.map(function (f) { return jn({ k: K1.key, f: f }, { k: ku.key, f: f }, f); }), cut: [] }; }
+        } else { /* the CEF's closure on an As-Plan pole that had one: its joins as they were (K0's on the UG cable), and the RUN's fibers that passed it uncut spliced straight */
+          var C0 = ctx0.J.C(clo), sp1 = A.spl && A.spl[clo], M0 = C0 && C0.main;
+          var js = isObj(sp1) && Array.isArray(sp1.joins) ? sp1.joins.slice() : joinsOf((C0 ? C0.joins : []).filter(function (j) { return !j.found; }).map(function (j) { return { a: { k: j.a.k, f: j.a.f }, b: { k: j.b.k, f: j.b.f }, st: j.st, auto: j.auto }; }), clo, 'join');
+          var thru = !!(M0 && M0.ends.length === 2 && M0.ends.indexOf(p0.key) >= 0 && String(M0.fid) === String(p0.fid)), kn = thru ? M0.ends.filter(function (k) { return k !== p0.key; })[0] : '';
+          var on = {}; js.forEach(function (j) { on[j.a.k + '|' + j.a.f] = on[j.b.k + '|' + j.b.f] = 1; });
+          if (thru) ok.forEach(function (f) { if (C0.cut.has(f) || on[ku.key + '|' + f] || on[kn + '|' + f]) return; js.push(jn({ k: ku.key, f: f }, { k: kn, f: f }, f)); });
+          keep('spl:' + clo, sp1); A.spl = Object.assign({}, A.spl); A.spl[clo] = Object.assign({}, isObj(sp1) ? sp1 : {}, { joins: js, cut: thru ? [] : isObj(sp1) && Array.isArray(sp1.cut) ? sp1.cut : Array.from((C0 && (C0.cutBase || C0.cut)) || []) });
+        }
+        In[R.fid] = { run: p0.fid, site: e, clo: clo, from: p0.key, ug: ku.key, to: K1 ? K1.key : '', n: ok.length, held: [] };
+      });
+      var mine = Object.keys(In).filter(function (u) { return In[u].from === p0.key; }); if (!mine.length) return;
+      held.forEach(function (h) { var u = mine.filter(function (x) { return In[x].site === h.at || In[x].clo === h.at; })[0] || mine[0]; In[u].held.push(h); });
+      In[mine[0]].was = was;
+    });
+    if (!Object.keys(In).length) return null;
+    /* a site whose terminations were the app's (no map of its own): the same port for each fiber now, else written as they were (a map) */
+    var ctx1 = null;
+    Object.keys(In).forEach(function (u) {
+      var x = In[u], e = x.site, t0 = raw.term && raw.term[e], s0 = ctx0.plan.sites && ctx0.plan.sites.get(e), ku = B1.pieceBy[x.ug]; if ((isObj(t0) && Array.isArray(t0.map) && t0.map.length) || !s0 || !ku || x.exOdf) return;
+      var want = []; (s0.term || []).forEach(function (w) { w.ports.forEach(function (p, i) { var f = w.fibers[i], k = w.c.key === x.from ? (f <= ku.size ? ku.key : null) : w.c.key; if (p != null && f != null && k) want.push({ k: k, f: f, p: p }); }); });
+      ctx1 = ctx1 || compute(P, answersOf(P, clone(A)), st0.D, st0.set, { E: E, title: st0.title });
+      var s1 = ctx1.plan.sites && ctx1.plan.sites.get(e), have = {}; if (s1) (s1.term || []).forEach(function (w) { w.ports.forEach(function (p, i) { have[p] = w.c.key + '|' + w.fibers[i]; }); });
+      if (want.every(function (m) { return have[m.p] === m.k + '|' + m.f; })) return;
+      A.term = Object.assign({}, A.term); A.term[e] = Object.assign({ mode: 'free' }, A.term[e], { map: want }); x.map = 1;
+    });
+    A.cefIn = Object.assign({}, raw.cefIn, In);
+    return { A: A, E: E };
+  }
+  /* (stage 36, item 131, follow-up) what could not be carried over onto a CEF plan's UG cable: one thing to check on each ODF's or closure's page */
+  function cefChecks(A, B) {
+    var o = [], In = isObj(A.cefIn) ? A.cefIn : {}, fr = function (a, p) { return SP.fmtRanges(a, p); };
+    Object.keys(In).forEach(function (u) {
+      var x = In[u]; if (!isObj(x) || x.ok || !Array.isArray(x.held) || !x.held.length) return;
+      var by = {}; x.held.forEach(function (h) { if (h && B.ptBy[h.at]) (by[h.at] = by[h.at] || []).push(h); });
+      var ug = B.pieceBy[x.ug], R = (B.runs || []).filter(function (r) { return r.fid === x.run; })[0], run = R && R.n ? 'RUN ' + R.n : 'its cable';
+      Object.keys(by).forEach(function (at) {
+        var L = by[at], g = function (k) { return L.filter(function (h) { return h.kind === k; }); }, w = [];
+        var t = g('term'); if (t.length) w.push('ports ' + fr(t.map(function (h) { return h.p; }), 'P') + ' (they were on ' + fr(t.map(function (h) { return h.f; }), 'F') + ')');
+        var tf = t.map(function (h) { return h.f; }), fb = g('fiber').filter(function (h) { return tf.indexOf(h.f) < 0; }); if (fb.length) w.push(fr(fb.map(function (h) { return h.f; }), 'F') + ' of ' + run + ', not spliced on');
+        var j = g('join').concat(g('asf'), g('ff')); if (j.length) w.push('joins on ' + fr(j.map(function (h) { return h.f; }), 'F'));
+        if (g('fix').length) w.push('fibers an export locked');
+        var ts = g('test'); if (ts.length) w.push('the readings of ' + (ts.length > 1 ? ts.length + ' connections' : 'a connection'));
+        if (g('tbf').length) w.push('a TBF');
+        o.push({ kind: 'cef', at: at, ug: u, title: 'Check at ' + AK.nameOf(B, A, at), go: (B.ptBy[at].type === 'closure' ? 'enc:' : 'fdu:') + at,
+          text: 'Not carried onto the CEF plan\'s UG cable (' + (ug ? ug.size + ' fibers' : 'not there now') + ') when its closure came in on ' + run + ': ' + w.join('; ') + '. Kept as they were: see to them here, then tap Checked.' });
+      });
+    });
+    return o;
+  }
   /* the page's state: saved = meta.splice2 ({ v: 2, A, D, E, title, set }; the app's own call may leave out v) or a v1 meta.splice ({ A, tube })
      upgraded, or none */
   function open(proj, saved, opts) {
@@ -577,10 +711,11 @@
     var D = cleanD(v2 ? s.D : null), raw = s && isObj(s.A) ? s.A : null;
     P.records = clone(proj.records || []); P.runs = clone(proj.runs || []);
     AK.applyData(P, D); inject(P, raw || {}, D);
-    var A = answersOf(P, raw);
+    var cv = raw && P.cefOld && v2 ? cefCarry(P, s, opts) : null; if (cv) raw = cv.A; /* (stage 36: a site's answers onto its CEF plan's UG cable) */
+    var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
     if (v2 && set0.detOne) set.detOne = true;
-    return { P: P, A: A, D: D, set: set, E: v2 && isObj(s.E) ? { sld: Object.assign({}, s.E.sld), det: Object.assign({}, s.E.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
+    return { P: P, A: A, D: D, set: set, E: isObj(sE) ? { sld: Object.assign({}, sE.sld), det: Object.assign({}, sE.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
   }
   /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff } */
   function compute(P, A, D, set, o) {
@@ -614,7 +749,7 @@
     ctx.kmap = {}; (plan.cables || []).forEach(function (c) { ctx.kmap[c.k] = c.key; });
     ctx.connBy = {}; J.conns.forEach(function (c, i) { c.color = LEGC[i % LEGC.length]; c.label = 'Connection ' + c.no; ctx.connBy[c.id] = c; });
     /* the enclosures' limits: a closure too small, a dummy NAP over its 24 splices, a heavy cable at a dummy NAP's extra port */
-    J.conf = J.conf.concat(limits({ A: A, ctx: ctx }));
+    J.conf = J.conf.concat(limits({ A: A, ctx: ctx })).concat(cefChecks(A, B)); /* (stage 36: what a site's CEF closure could not carry over) */
     return ctx;
   }
   /* the fibers an export locks (it issues the drawing), from the plan the answers give (the joins follow it) */

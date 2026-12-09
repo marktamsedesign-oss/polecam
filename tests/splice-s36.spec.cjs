@@ -11,7 +11,12 @@
      should reflect correct on the asplan and cef", "the photo 3 does not show photo 5 and photo 6 closure on a riser Pole"): two sites with a
      CEF plan each, one cable between them: each site's ODF as its CEF plan has it (new or existing, its size, where it is), the CEF's UG cable
      and its closure on the riser pole in the chain, a size or an FDU ID changed on the page written on the CEF plan, a CEF plan changed shown
-     the next time the page opens, the closure's splicing kept. */
+     the next time the page opens, the closure's splicing kept.
+   - Item 131, follow-up (the coordinator: testers on 7.33-7.42 may have a CEF plan pinned to a site and splicing answers at that site): the
+     answers made before the CEF plans' closures came in (no closure on the riser poles: the RUN from ODF to ODF), carried over when they
+     come in: each ODF port on the same outside fiber end to end (this work's, the reserve and broken ones with their details, the vacant
+     ones), the FTP rows the same but for the UG cables, the RUN's fibers spliced straight onto the UG cables'; what a smaller UG cable
+     cannot take kept and said on the ODF's page to check, until Checked (Undo too). */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -274,4 +279,102 @@ test('item 131: the CEF plans\' closures on the riser poles and their UG cables 
   assert.ok(!P['cefclo-cefmpl01'] && !Object.keys(K).some((k) => /cefug-cefmpl01/.test(k)), 'no closure, no UG cable');
   assert.ok(K['cff1~cfsite01~cftp05'], 'the RUN at MAPLE HILL\'s ODF: ' + Object.keys(K).join(', '));
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ---------- item 131, follow-up: the sites' answers carried over when their CEF closures come in ---------- */
+const PINS = { cefmpl01: 'cfsite01', cefcdr02: 'cfsite02' }, K0C = 'cff1~cfsite01~cfsite02';
+const ftpOf = (fr) => S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).map((r) => ({ at: r.at, port: r.port, fiber: r.fiber, far: r.far, state: r.state, res: [r.resSite, r.breakM].join('|'), ct: r.cableType })));
+/** The made-up project with its CEF plans not pinned to their sites yet (the page as before them: the RUN from ODF to ODF), answered on the
+    page: the homing, 12 fibers, both ODFs 48 ports (no ODF record), CEDAR POINT none live, MAPLE HILL's terminations set (Same numbers:
+    the RUN's F1-24 on P1-24), P20 reserved for a made-up site, P22 broken at 35 m. The page closed (its work saved). */
+async function answeredBefore(o) {
+  const op = await openPage(Object.assign({ fix: CF, edit: (b) => b.meta.cef.plans.forEach((p) => { p.pin = ''; }) }, o)), { page, fr } = op;
+  assert.deepEqual(Object.keys(await cabsOf(fr)), [K0C], 'no closure on the riser poles yet: the RUN from ODF to ODF');
+  await answerC(fr); await wait(page, 500);
+  await S(fr, () => { const U = window.UIpanel; U.fduAct('size', 'cfsite01', 48); U.fduAct('size', 'cfsite02', 48); U.fduAct('none', 'cfsite02'); U.openPanel('fdu:cfsite01'); }); await wait(page, 500);
+  await S(fr, () => window.UIterm.act('same', 0)); await wait(page, 400);
+  await S(fr, () => { const T = window.UIterm; T.setPst('cfsite01', [20], 'reserve'); T.pnSet('cfsite01', [20], 'site', 'DEMO RESERVE SITE'); T.setPst('cfsite01', [22], 'broken'); T.pnSet('cfsite01', [22], 'm', '35'); }); await wait(page, 600);
+  assert.equal(await S(fr, () => window.AskPage.compute().left), 0, 'answered');
+  const A = await S(fr, () => JSON.parse(JSON.stringify(window.AskPage.state.A)));
+  assert.ok(A.term.cfsite01.map.length === 24 && A.term.cfsite01.map.every((m) => m.k === K0C && m.f === m.p), 'MAPLE HILL\'s terminations on the RUN\'s piece');
+  const f0 = await ftpOf(fr), name = await page.evaluate(() => window.__polecam.points[0].project);
+  await page.evaluate(() => window.__spliceHost.close()); for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__polecam.splice.now())); i++) await wait(page, 250);
+  assert.ok(await page.evaluate((n) => JSON.stringify(window.__polecam.splice.of2(n).A).includes('"cff1~cfsite01~cfsite02"'), name), 'kept as they were');
+  return Object.assign(op, { f0, name });
+}
+/** The CEF plans pinned to their sites (o.ug: MAPLE HILL's UG cable), the page opened again. */
+async function pinned(page, name, o) {
+  await page.evaluate(({ n, PINS, ug }) => { window.__polecam.cef.plans(n).forEach((p) => { if (ug && p.id === 'cefmpl01') p.sk.route.ug.cable = ug; window.__polecam.cef.put(n, p.id, p.sk, { pin: PINS[p.id] }); }); }, { n: name, PINS, ug: (o || {}).ug || '' });
+  return reopen(page);
+}
+const sameRows = (f0, f1, what) => {
+  const old = f0.filter((r) => r.at === 'cfsite01' || r.at === 'cfsite02');
+  assert.ok(old.some((r) => r.far) && old.some((r) => r.state === 'RESERVE') && old.some((r) => r.state === 'BROKEN'), what + ': the rows before');
+  old.forEach((r) => { const z = f1.find((y) => y.at === r.at && y.port === r.port); assert.ok(z, `${what}: ${r.at} P${r.port} there`);
+    assert.deepEqual([z.fiber, z.far, z.state, z.res], [r.fiber, r.far, r.state, r.res], `${what}: ${r.at} P${r.port}`); if (z.fiber !== '' && z.fiber != null) assert.equal(z.ct, '72C FOC UG', `${what}: ${r.at} P${r.port} on the UG cable`); });
+};
+
+test('item 131, follow-up: the answers made at the sites before their CEF closures came in, carried over once: each ODF port on the same outside fiber end to end, the FTP rows the same but for the UG cables', async () => {
+  const { ctx, page, errors, f0, name } = await answeredBefore();
+  const fr = await pinned(page, name);
+  const K = await cabsOf(fr), KU1 = 'cefug-cefmpl01~cefclo-cefmpl01~cfsite01', KU2 = 'cefug-cefcdr02~cfsite02~cftp05', K1 = 'cff1~cefclo-cefmpl01~cftp05';
+  assert.deepEqual(Object.keys(K).sort(), [KU2, KU1, K1].sort(), 'the closures on the riser poles in the chain');
+  const A = await S(fr, () => JSON.parse(JSON.stringify(window.AskPage.state.A)));
+  assert.deepEqual(Object.keys(A.cefIn).sort(), ['cefug-cefcdr02', 'cefug-cefmpl01']);
+  assert.deepEqual([A.cefIn['cefug-cefmpl01'].from, A.cefIn['cefug-cefmpl01'].ug, A.cefIn['cefug-cefmpl01'].to, A.cefIn['cefug-cefmpl01'].n, A.cefIn['cefug-cefcdr02'].n], [K0C, KU1, K1, 24, 12]);
+  assert.ok(A.term.cfsite01.map.every((m) => m.k === KU1 && m.f === m.p) && A.term.cfsite01.map.length === 24, 'MAPLE HILL\'s terminations on its UG cable, the same fibers on the same ports');
+  assert.deepEqual(A.term.cfsite01.pst, { 20: 'reserve', 22: 'broken' });
+  /* the closures: the RUN's fibers that reached each ODF straight onto its UG cable's (this work's in its connection, the rest spare splices) */
+  const j1 = A.spl['cefclo-cefmpl01'].joins, j2 = A.spl.cftp05.joins;
+  assert.ok(j1.length === 24 && j1.every((j) => j.a.k === K1 && j.b.k === KU1 && j.a.f === j.b.f), 'C1: F1-24');
+  assert.ok(j2.length === 12 && j2.every((j) => j.a.k === K1 && j.b.k === KU2 && j.a.f === j.b.f), 'C2: F1-12');
+  assert.deepEqual(j1.filter((j) => !j.cef).map((j) => j.a.f), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  /* the FTP: every row as before (port, fiber, far end, state, the reserve's site, the break), on the UG cables */
+  const f1 = await ftpOf(fr); sameRows(f0, f1, 'carried');
+  const c = await S(fr, () => { const c2 = window.AskPage.compute(); return { left: c2.left, conf: c2.J.conf.map((q) => q.kind + ': ' + (q.text || '')), conns: c2.J.conns.map((x) => x.start + '>' + x.end + ' ' + x.pieces.map((p) => p.k + ':' + p.list.join(',')).join(' ')) }; });
+  assert.deepEqual([c.left, c.conf], [0, []], 'nothing to fix');
+  assert.deepEqual(c.conns, [`cfsite01>cfsite02 ${KU1}:1,2,3,4,5,6,7,8,9,10,11,12 ${K1}:1,2,3,4,5,6,7,8,9,10,11,12 ${KU2}:1,2,3,4,5,6,7,8,9,10,11,12`], 'one connection, end to end on the same fibers');
+  const boq = await page.evaluate(() => window.__polecam.splice.boq()), spl = boq.find((r) => r[0] === 'Fiber splice');
+  assert.ok(spl && /C1/.test(spl[4]) && /TP-1005/.test(spl[4]), 'the app\'s BOQ: ' + JSON.stringify(spl));
+  /* the screenshots: MAPLE HILL's ODF page and its closure */
+  const shots = process.env.S36V_SHOTS;
+  await S(fr, () => window.UIpanel.openPanel('fdu:cfsite01', { from: 'tap' })); await wait(page, 600); if (shots) await page.screenshot({ path: path.join(shots, 's36-131b-carried-odf-computer.png') });
+  await S(fr, () => window.UIpanel.openPanel('enc:cefclo-cefmpl01', { from: 'tap' })); await wait(page, 600); if (shots) await page.screenshot({ path: path.join(shots, 's36-131b-carried-closure-computer.png') });
+  /* not written until a change is made on the page; then once, with what each answer was */
+  assert.ok(!(await page.evaluate((n) => !!window.__polecam.splice.of2(n).A.cefIn, name)), 'opening and looking writes nothing');
+  await S(fr, () => { window.UIpanel.openPanel('enc:cefclo-cefmpl01'); window.UIenc.renAct('ask'); }); await wait(page, 300);
+  await S(fr, () => { document.getElementById('renIn').value = 'HC-0101'; window.UIenc.renAct('ok'); }); await wait(page, 1000);
+  const fr2 = await reopen(page), sv = await page.evaluate((n) => window.__polecam.splice.of2(n).A, name);
+  assert.ok(sv.cefIn['cefug-cefmpl01'].was['term:cfsite01'].map.every((m) => m.k === K0C), 'saved: the terminations as they were, kept');
+  assert.ok(sv.term.cfsite01.map.every((m) => m.k === KU1), 'saved: carried');
+  sameRows(f0, await ftpOf(fr2), 'opened again');
+  assert.equal(JSON.stringify(await S(fr2, () => window.AskPage.state.A.spl['cefclo-cefmpl01'].joins)), JSON.stringify(j1), 'nothing carried twice');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('item 131, follow-up: a UG cable smaller than what reached the ODF: what it cannot take kept and said on the ODF\'s page to check, until Checked (Undo too)', async () => {
+  const shots = process.env.S36V_SHOTS;
+  for (const phone of [false, true]) {
+    const { ctx, page, errors, f0, name } = await answeredBefore({ phone });
+    const fr = await pinned(page, name, { ug: '12C DUCT' });
+    const A = await S(fr, () => JSON.parse(JSON.stringify(window.AskPage.state.A))), x = A.cefIn['cefug-cefmpl01'];
+    assert.deepEqual([x.n, x.held.filter((h) => h.kind === 'term').map((h) => h.p).join(',')], [12, '13,14,15,16,17,18,19,20,21,22,23,24'], 'the UG cable\'s 12 fibers carried; P13-24 held');
+    assert.equal(x.was['term:cfsite01'].map.length, 24, 'kept as they were');
+    const L = await S(fr, () => window.UIpanel.items().filter((i) => i.kind === 'bad').map((i) => ({ t: i.title, s: i.sub, go: i.go })));
+    assert.equal(L.length, 1, JSON.stringify(L)); assert.equal(L[0].t, 'Check at MAPLE HILL'); assert.equal(L[0].go, 'fdu:cfsite01');
+    assert.match(L[0].s, /12 fibers.*P13-24 \(they were on F13-24\).*Checked/);
+    /* this work's 12 and the ports under 13 as before */
+    const f1 = await ftpOf(fr);
+    f0.filter((r) => r.at === 'cfsite01' && r.port <= 12).forEach((r) => { const z = f1.find((y) => y.at === r.at && y.port === r.port); assert.deepEqual([z.fiber, z.far, z.state], [r.fiber, r.far, r.state]); });
+    /* on the ODF's page: said, with Checked (a real tap); then gone from the list; Undo brings it back */
+    await S(fr, () => window.UIpanel.openPanel('fdu:cfsite01', { from: 'tap' })); await wait(page, 600);
+    assert.equal(await S(fr, () => document.querySelectorAll('.cefchk').length), 1);
+    if (shots) await page.screenshot({ path: path.join(shots, `s36-131b-to-check-odf-${phone ? 'phone' : 'computer'}.png`) });
+    await tap(page, fr, '.cefchk [data-q="cefok"]', phone); await wait(page, 500);
+    assert.equal(await S(fr, () => window.UIpanel.items().filter((i) => i.kind === 'bad').length), 0, 'Checked: nothing left to check');
+    assert.equal(await S(fr, () => window.AskPage.state.A.cefIn['cefug-cefmpl01'].held.length), 12, 'still kept');
+    await S(fr, () => window.UIcore.undo()); await wait(page, 500);
+    assert.equal(await S(fr, () => window.UIpanel.items().filter((i) => i.kind === 'bad').length), 1, 'Undo: to check again');
+    assert.deepEqual(errors, []); await ctx.close();
+  }
 });

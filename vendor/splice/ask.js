@@ -216,7 +216,7 @@
       var W = planW((R.path || []).map(String), function (id) { return !!by[id]; }, R.segW, R.loopW);
       return { fid: String(R.fid), n: +R.n || 0, size: +R.size || 0, ex: !!R.ex, cab: String(R.cab || ''), fpt: +R.fpt === 6 ? 6 : 12, cid: String(R.cid || ''), len: +R.len || 0, notSet: !!R.notSet, meth: methOf(R.meth),
         sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: W.path, segW: W.segW, loopW: W.loopW, dec: !!R.dec, cef: R.cef ? String(R.cef) : '', cable: R.cef ? String(R.cable || '') : '' }; /* (stage 36, item 131: a CEF plan's UG cable) */
-    });
+    }).map(function (R, i) { var c = ((d.runs || [])[i] || {}).cut; if (R.cef && c && typeof c === 'object' && c.run && c.site && c.clo) R.cut = { run: String(c.run), site: String(c.site), clo: String(c.clo) }; return R; }); /* (the RUN it cuts at the site) */
     var onPath = {}, notes = [], folded = {}, pins = {}; /* folded: a pin (closure, dummy NAP, ODF) shown as the pole or site it stands for; pins: the pins on a pole */
     runs.forEach(function (R) { R.path.forEach(function (id) { onPath[id] = 1; }); });
     /* Broadband comes later: an OLT site is a plain point (a cable that ends there leaves the map) */
@@ -254,8 +254,17 @@
     var both = [];
     recs.forEach(function (r) { if (kindOf(r) === 'closure' && (r.nap || r.napId) && dummyT(r.boq.napType)) both.push(String(r.poleId || r.closureId || r.id).toUpperCase()); });
     if (both.length) notes.push('both:' + both.join(', '));
-    return { id: String(d.id || d.name || 'project'), name: String(d.name || ''), site: d.site || '', title: d.title || {}, refNames: d.refNames || [],
+    var out = { id: String(d.id || d.name || 'project'), name: String(d.name || ''), site: d.site || '', title: d.title || {}, refNames: d.refNames || [],
       records: recs, runs: runs.filter(function (R) { return R.path.length > 1; }), app: true, keys: 'ends', notes: notes, folded: folded, pins: pins };
+    /* (stage 36, item 131) the project as it was without the CEF plans' closures and UG cables (d.cefWas: those records and RUNs before; a
+       record the CEF added: null), for the site's answers carried over (SplicePipe.open) */
+    var W = d.cefWas; if (W && typeof W === 'object' && W.recs && W.runs) {
+      var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+      out.cefOld = fromApp(Object.assign({}, d, { cefWas: null, cef: null,
+        records: (d.records || []).filter(function (r) { return !has(W.recs, r.id) || W.recs[r.id]; }).map(function (r) { return has(W.recs, r.id) ? W.recs[r.id] : r; }),
+        runs: (d.runs || []).filter(function (R) { return !R.cef; }).map(function (R) { return has(W.runs, R.fid) && W.runs[R.fid] ? Object.assign({}, R, W.runs[R.fid]) : R; }) }));
+    }
+    return out;
   }
 
   /* the project's own records, edited from the drawing (one source of truth). D = { odf: { <ODF record id>: ports }, run: { <fid>: { size, fpt } } }:

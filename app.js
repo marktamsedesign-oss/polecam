@@ -27309,9 +27309,11 @@
     splCefMemo.set(plan.id, { k, r }); return r;
   }
   /** The CEF plans of a project's sites put into what the page is given (recs, runs: changed in place): their ODFs, closures and UG cables
-      (see above). [{ plan, site, odf, clos: [record ids], ugs: [fids] }] */
-  function splCefIn(name, recs, runs) {
+      (see above). [{ plan, site, odf, clos: [record ids], ugs: [fids] }]. was (filled): what those records and RUNs were before (records
+      added: null), so the page can see the chain as it was and carry the site's answers over (a UG cable's cut: { run, site, clo }). */
+  function splCefIn(name, recs, runs, was) {
     const out = []; if (!splCefW) return out;
+    const W = was || { recs: {}, runs: {} }, keepR = (r) => { if (!Object.prototype.hasOwnProperty.call(W.recs, r.id)) W.recs[r.id] = JSON.parse(JSON.stringify(r)); };
     const by = new Map(recs.map((r) => [r.id, r])), used = new Set();
     cefPlans(name).forEach((plan) => {
       const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
@@ -27322,7 +27324,7 @@
         const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
         recs.push({ id, element: 'ODF', poleId: part, status: q.st, siteKind: '', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: +site.lat, lon: +site.lon,
           boq: { odf: q.ports ? `${q.ports}F` : '', conn: '', clo: '', cloSt: '', cloAuto: false, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: q.el, label: q.label } });
-        site._odf = id; o.odf = id;
+        W.recs[id] = null; keepR(site); site._odf = id; o.odf = id;
       }
       sm.clos.forEach((c, i) => {
         if (!c.ll) return;
@@ -27333,25 +27335,26 @@
             const q = by.get(P[x]), d = q ? haversine(q, { lat: c.ll[0], lon: c.ll[1] }) : Infinity; if (!best || d < best.d) best = { R, e, x, q, d }; }); });
         if (!best) return; /* (no RUN leaves the site yet: the closure waits for one) */
         used.add(`${best.R.fid}|${best.e}`);
+        if (!W.runs[best.R.fid]) W.runs[best.R.fid] = JSON.parse(JSON.stringify({ path: best.R.path, segW: best.R.segW, loopW: best.R.loopW, len: best.R.len }));
         const R = best.R, rev = best.e > 0, flip = (a) => (Array.isArray(a) ? a.slice().reverse() : a), P0 = rev ? flip(R.path) : R.path.slice(), sW = rev ? flip(R.segW) : R.segW && R.segW.slice(), lW = rev ? flip(R.loopW) : R.loopW && R.loopW.slice(), x = rev ? R.path.length - 1 - best.x : best.x;
         const same = best.q && best.q.element === 'Pole' && best.d <= 10, sz = Math.max(c.cores, +R.size || 0), auto = sz ? `${CLO_CORES.find((v) => v >= sz) || 288}C` : '';
         let cid, P1, S1 = null, L1 = null;
         if (same) { /* the As-Plan's pole: the RUN cut there; its stretch to the site is the UG cable */
-          const q = best.q; cid = q.id; P1 = P0.slice(x); if (sW && lW) { S1 = sW.slice(x); L1 = lW.slice(x); }
+          const q = best.q; cid = q.id; P1 = P0.slice(x); if (sW && lW) { S1 = sW.slice(x); L1 = lW.slice(x); } keepR(q);
           if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
           q.cef = { plan: plan.id, el: c.el };
         } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
           cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
           const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
             boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: c.el } };
-          recs.push(q); by.set(cid, q);
+          recs.push(q); by.set(cid, q); W.recs[cid] = null;
         }
         const hv = (a) => { let t = 0; for (let j = 1; j < a.length; j++) { const u = by.get(a[j - 1]), w = by.get(a[j]); if (u && w) t += haversine(u, w); } return t; };
         if (S1) { R.segW = rev ? flip(S1) : S1; R.loopW = rev ? flip(L1) : L1; R.len = Math.round(S1.reduce((t, v) => t + (+v || 0), 0) + L1.reduce((t, v) => t + (+v || 0), 0)); }
         else if (same) { const h0 = hv(P0), h1 = hv(P1); if (h0 > 0) R.len = Math.round((+R.len || 0) * h1 / h0); }
         R.path = rev ? flip(P1) : P1;
         const fid = `cefug-${pid}${i ? `-${i + 1}` : ''}`;
-        runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable });
+        runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable, cut: { run: R.fid, site: site.id, clo: cid } });
         o.clos.push(cid); o.ugs.push(fid);
       });
       out.push(o);
@@ -27417,11 +27420,11 @@
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
-    const cef = splCefIn(name, records, runs); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
+    const was = { recs: {}, runs: {} }, cef = splCefIn(name, records, runs, was); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records, runs, ...(cef.length ? { cef } : {}) };
+      records, runs, ...(cef.length ? { cef, cefWas: was } : {}) }; // (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
