@@ -8,6 +8,9 @@
      closure on the riser pole stays.
    - Decision 5: the spare fibers the page spliced through at a CEF plan's closure (stage 36's carry-over, A.spl joins with cef) taken off
      (kept in A.spl[id].spares) and put back: the splice count and the BOQ, the drawings follow; nothing else changes.
+   - Item 140: every fiber that runs end to end, site to site (spliced straight through, past a dummy NAP uncut, terminated at both ODFs), is
+     named on every piece of the single line (both sides of the dummy NAP too) and on the ODF's line (P1-12 → SITE P1-12) and the detailed
+     drawing's port rows; the connection's own fibers stay told apart in the FTP and the CONNECTIONS table (on a made-up chain built here).
    (The page: tests/splice-s37.spec.cjs.) */
 'use strict';
 const { test } = require('node:test');
@@ -187,4 +190,57 @@ test('decision 5: the spares spliced through at a CEF plan\'s closure taken off 
   const A3 = cl(r2.A); A3.spl.d7tp31.joins = A3.spl.d7tp31.joins.concat(A3.spl.d7tp31.spares); delete A3.spl.d7tp31.spares;
   const r3 = PIPE.recompute(P1, { v: 2, A: A3, set: tl }, { stage: 'plan' });
   assert.deepEqual(r3.boq.splices, r1.boq.splices); assert.deepEqual(words(r3.model, ['detailed']).sort(), d1.slice().sort());
+});
+
+/* ---------- item 140: every fiber that runs end to end, site to site, named on every piece ---------- */
+/* a made-up chain: SITE EAST (48F ODF) — 72C UG — closure CX-01 — 12C AE — dummy NAP DN-EAST (passed uncut) — 12C AE — closure CX-02 — 72C UG — SITE WEST (48F ODF) */
+function chainData() {
+  const recs = [], ll = (e) => [13.1, Math.round((121.9 + e / 108600) * 1e7) / 1e7];
+  const R = (id, element, poleId, e, x) => { const [lat, lon] = ll(e); recs.push(Object.assign({ id, element, poleId, status: 'Proposed', siteKind: element === 'Site' ? 'Tower' : '', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat, lon,
+    boq: { odf: '', conn: '', clo: '', cloSt: '', cloAuto: false, napType: '', napSt: '', nap2Type: '', nap2St: '' } }, x || {})); };
+  R('x7se', 'Site', 'SITE EAST / XE01', 0); R('x7seo', 'ODF', 'FDU_001', 5, { boq: { odf: '48F', conn: 'UPC' } });
+  R('x7p1', 'Pole', 'XP-0001', 30, { closure: true, closureId: 'CX-01', boq: { clo: '72C', cloSt: 'New' } });
+  R('x7p2', 'Pole', 'XP-0002', 90); R('x7p3', 'Pole', 'XP-0003', 150, { nap: true, napId: 'DN-EAST', boq: { napType: 'Dummy NAP', napSt: 'New' } });
+  R('x7p4', 'Pole', 'XP-0004', 190); R('x7p5', 'Pole', 'XP-0005', 230, { closure: true, closureId: 'CX-02', boq: { clo: '72C', cloSt: 'New' } });
+  R('x7sw', 'Site', 'SITE WEST / XW01', 260); R('x7swo', 'ODF', 'FDU_001', 265, { boq: { odf: '48F', conn: 'UPC' } });
+  const run = (fid, n, size, p, meth, cid) => ({ fid, n, ex: false, size, cab: 'F' + size, fam: 'Figure 8', notSet: false, fpt: 12, cid, meth, len: 0, path: p, sizes: [12, 24, 48, 72, 96, 144] });
+  return { id: 'CHAIN TEST', name: 'CHAIN TEST', site: 'SITE EAST', refNames: [], title: { company: 'DEMO CONTRACTOR', project: 'DEMO CHAIN', planId: 'X7-PLA', site: 'SITE EAST', exchange: '', dwgNo: '', date: '2026-12-01', note: '', sign: [] }, records: recs,
+    runs: [run('x7u1', 1, 72, ['x7se', 'x7p1'], 'UG', 'U72-001'), run('x7a1', 2, 12, ['x7p1', 'x7p2', 'x7p3', 'x7p4', 'x7p5'], 'AE', 'A12-001'), run('x7u2', 3, 72, ['x7p5', 'x7sw'], 'UG', 'U72-002')] };
+}
+/* the connection: 6 fibers (F1-6) SITE WEST to SITE EAST; F1-12 terminated on P1-12 at both ODFs; F7-12 spliced through at both closures (the page's carry-over) */
+function chain() {
+  const P = AK.fromApp(chainData()), seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const r0 = PIPE.recompute(P, { v: 2, A: Object.assign(AK.freshAnswers(P), { start: 'x7sw', started: true, to: ['x7se'], toDone: true, count: 6, countDone: true }), set: tl }, { stage: 'plan' });
+  const KU1 = 'x7u1~x7p1~x7se', KA1 = 'x7a1~x7p1~x7p3', KA2 = 'x7a1~x7p3~x7p5', KU2 = 'x7u2~x7p5~x7sw', A = cl(r0.A);
+  A.term = { x7se: { mode: 'free', map: seq(1, 12).map((f) => ({ k: KU1, f, p: f })) }, x7sw: { mode: 'free', map: seq(1, 12).map((f) => ({ k: KU2, f, p: f })) } };
+  A.spl = { x7p1: { joins: seq(1, 12).map((f) => ({ a: { k: KU1, f }, b: { k: KA1, f }, st: 'planned', cef: f > 6 ? 1 : undefined })), cut: [] },
+    x7p5: { joins: seq(1, 12).map((f) => ({ a: { k: KA2, f }, b: { k: KU2, f }, st: 'planned', cef: f > 6 ? 1 : undefined })), cut: [] } };
+  return PIPE.recompute(P, { v: 2, A, set: tl }, { stage: 'plan' });
+}
+
+test('item 140: the fibers that run end to end (spliced straight through, past the dummy NAP uncut, terminated at both ODFs) are named on every piece: F1-12, not F1-6', () => {
+  const r = chain(), off = Object.assign({}, r.model, { noE2e: true });
+  assert.equal(r.issues, 0); assert.deepEqual(r.ctx.J.conns.map((c) => c.pieces.map((p) => SP.fmtRanges(p.list, 'F'))), [['F1-6', 'F1-6', 'F1-6', 'F1-6']], 'the connection: its own 6 fibers');
+  const s1 = words(r.model, ['sld']), s0 = words(off, ['sld']);
+  assert.deepEqual(s1.filter((x) => /^F\d/.test(x)), ['F1-12', 'F1-12', 'F1-12', 'F1-12', 'F1-12', 'F1-12'], 'the single line: F1-12 at both closures and on both sides of the dummy NAP');
+  assert.deepEqual(s0.filter((x) => /^F\d/.test(x)), ['F1-6,', 'F7-12', 'F1-12', 'F1-6', 'F1-6', 'F1-12', 'F1-6,', 'F7-12'], 'before: the dummy NAP\'s sides F1-6, the closures F1-6, F7-12');
+  assert.ok(s1.includes('P1-12 → SITE WEST P1-12') && s1.includes('P1-12 → SITE EAST P1-12'), 'the ODF line: P1-12');
+  assert.ok(s0.includes('P1-6 → SITE WEST P1-6') && !s0.includes('P1-12 → SITE WEST P1-12'), 'before: P1-6');
+  assert.ok(s1.includes('SITE WEST P1-6') && s1.includes('SITE EAST P1-6'), 'the CONNECTIONS table: still the connection\'s own P1-6');
+  assert.ok(s1.includes('Terminated Ports: P1-12') && s1.includes('     F1-12 (U72-001-L1)'), 'the terminated ports and fibers: as before');
+  const d1 = words(r.model, ['detailed']), d0 = words(off, ['detailed']);
+  for (const p of [1, 6, 7, 12]) assert.ok(d1.includes('P' + p + ' → SITE WEST P' + p) && d1.includes('P' + p + ' → SITE EAST P' + p), 'the detailed drawing: P' + p + ' named to the far site');
+  assert.ok(!d0.includes('P7 → SITE WEST P7') && d0.includes('P6 → SITE WEST P6'), 'before: P7-12 not named');
+  assert.ok(d1.includes('P13-48 UNTERMINATED') && d1.includes('NO SPLICES · PASS-THROUGH'), 'the rest as before');
+  const ftp = (m) => SP.ftp(SP.assign(m));
+  assert.deepEqual(ftp(r.model), ftp(off), 'the FTP: the same (P7-12 SPARE: the connection\'s own fibers stay told apart)');
+  assert.deepEqual(r.ftp.filter((x) => x.at === 'x7se' && x.port <= 7).map((x) => [x.port, x.far, x.state]), [[1, 'SITE WEST P1', 'PLANNED'], [2, 'SITE WEST P2', 'PLANNED'], [3, 'SITE WEST P3', 'PLANNED'], [4, 'SITE WEST P4', 'PLANNED'], [5, 'SITE WEST P5', 'PLANNED'], [6, 'SITE WEST P6', 'PLANNED'], [7, '', 'SPARE']]);
+});
+
+test('item 140: a fiber that stops on the way (not spliced at a closure) is not named end to end; nor one terminated at one ODF only', () => {
+  const r = chain(), A = cl(r.A), P = AK.fromApp(chainData());
+  A.spl.x7p5.joins = A.spl.x7p5.joins.filter((j) => j.a.f < 10); A.term.x7sw.map = A.term.x7sw.map.filter((e) => e.f !== 8);
+  const r2 = PIPE.recompute(P, { v: 2, A, set: tl }, { stage: 'plan' }), s = words(r2.model, ['sld']), d = words(r2.model, ['detailed']);
+  assert.ok(s.includes('P1-7, P9 → SITE WEST P1-7, P9') && s.includes('P1-7, P9 → SITE EAST P1-7, P9'), 'the ODF lines: P1-7 and P9 only: ' + s.filter((x) => /→/.test(x)).join(' | '));
+  assert.ok(d.includes('P9 → SITE WEST P9') && !d.includes('P8 → SITE WEST P8') && !d.includes('P10 → SITE WEST P10'), 'the detailed drawing: P8 (no port at the far end) and P10-12 (not spliced at CX-02) not named');
 });

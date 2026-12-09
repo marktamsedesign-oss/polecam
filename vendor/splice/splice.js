@@ -899,6 +899,7 @@
        NAP, key: a cable piece there, kind: 'active' | 'spare', n }]: the fibers a connection uses there not known yet: TBF printed in their place
        on that side (model.noCtbf: as before). The fibers are still given out (the splice count and the BOQ know how many, not which) */
     P.ctbf = new Map((m.noCtbf ? [] : m.ctbf || []).map(t => [t.at + '|' + t.key, t]));
+    e2eOf(P); /* [E69] */
     /* for a page: the legs, the closures, the FDUs and the cables in plain data */
     P.legs = legs.map(leg => {
       const path = leg.path || [], w = legWords(leg, stage), via = path.slice(0, -1).map(s => s.to);
@@ -949,7 +950,14 @@
     /* ([E60] oc: the cable each is spliced into there) */
     (P.nodeSp.get(id) || []).concat((P.thru && P.thru.get(id)) || []).forEach(s => { if (s.a.c === c) L.push({ f: s.a.f, dir: s.leg.b, st: s.st, id: s.id, oc: s.b.c }); if (s.b.c === c) L.push({ f: s.b.f, dir: s.leg.a, st: s.st, id: s.id, oc: s.a.c }); });
     (P.ends.get(id) || []).forEach(e => { if (e.c === c) L.push({ f: e.f, dir: e.other, st: e.st, id: e.id, oc: null }); });
-    L.forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) { g.f = g.f.concat(x.f); if (g.ids.indexOf(x.id) < 0) g.ids.push(x.id); if (g.oc.indexOf(x.oc) < 0) g.oc.push(x.oc); } else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id, ids: [x.id], oc: [x.oc] }); }); /* ([E56] ids: the connections a line holds) */
+    /* [E69] a fiber that runs end to end from site to site outside a connection: said toward the site it reaches, with the connection's fibers
+       going there (one run: F1-12), else a run of its own; those passing here uncut (a closure's express) too */
+    const E = P.e2eAt || new Map(), ek = f => id + '|' + c.key + '|' + f, X = [], has = new Set();
+    L.forEach(x => { const keep = []; x.f.forEach(f => { has.add(f); const d = E.get(ek(f)); if (d && d !== x.dir) X.push({ f: [f], dir: d, st: x.st, id: x.id, oc: x.oc }); else keep.push(f); }); x.f = keep; });
+    (P.e2e || []).forEach(q => q.hops.forEach(h => { if (h.at !== id) return; [[h.c, h.f, q.b, h.c2], [h.c2, h.f2, q.a, h.c]].forEach(([c1, f1, d, o]) => { if (c1 === c && !has.has(f1)) { has.add(f1); X.push({ f: [f1], dir: d, st: 'planned', id: 'e2e', oc: o }); } }); }));
+    L.filter(x => x.f.length).forEach(x => { const lk = lookOf(x.st, P.stage), g = out.find(y => y.dir === x.dir && y.look === lk); if (g) { g.f = g.f.concat(x.f); if (g.ids.indexOf(x.id) < 0) g.ids.push(x.id); if (g.oc.indexOf(x.oc) < 0) g.oc.push(x.oc); } else out.push({ f: x.f.slice(), dir: x.dir, look: lk, id: x.id, ids: [x.id], oc: [x.oc] }); });
+    X.forEach(x => { const g = out.find(y => y.dir === x.dir && !y.e2e) || out.find(y => y.dir === x.dir); if (g) g.f = g.f.concat(x.f); else out.push({ f: x.f.slice(), dir: x.dir, look: lookOf(x.st, P.stage), id: x.id, ids: [x.id], oc: [x.oc], e2e: true }); });
+    out.forEach(g => { g.f = [...new Set(g.f)].sort((u, v) => u - v); }); /* ([E56] ids: the connections a line holds) */
     return out.sort((x, y) => Math.min.apply(null, x.f) - Math.min.apply(null, y.f));
   }
   /* pieces of one physical existing cable at a closure: the fibers not cut there pass straight through */
@@ -1015,6 +1023,14 @@
       d.txt = '→ ' + shortName(P, far.id) + (known ? ' P' + far.port : ' (PORT TBF)') + (far.tb ? ' (FIBERS TBF)' : ''); at.set(id + '|' + port, d);
       const k = id + '|' + e.id; if (!byLeg.has(k)) byLeg.set(k, { id, far: far.id, leg: e.id, mine: [], theirs: [], known: true }); const g = byLeg.get(k); g.mine.push(port); if (known) g.theirs.push(far.port); else g.known = false; if (far.tb) g.tb = true;
     })));
+    /* [E69] the ports whose fibers run end to end outside a connection: on the line of the connection to the same far end (P1-12 → SITE 1
+       P1-12), else on one of their own; each port's own row too */
+    (P.e2e || []).forEach(x => [[x.a, x.pa, x.b, x.pb], [x.b, x.pb, x.a, x.pa]].forEach(([id, port, far, fp]) => {
+      if (at.has(id + '|' + port)) return; const fs = P.sites.get(far), known = !(fs && fs.existing && fs.tbc), g0 = [...byLeg.values()].find(q => q.id === id && q.far === far && !q.e2e);
+      const k = g0 ? null : id + '|e2e|' + far; if (k && !byLeg.has(k)) byLeg.set(k, { id, far, leg: 'e2e-' + far, mine: [], theirs: [], known: true, e2e: true });
+      const g = g0 || byLeg.get(k); at.set(id + '|' + port, { id: far, port: known ? fp : null, leg: g.leg, e2e: true, txt: '→ ' + shortName(P, far) + (known ? ' P' + fp : ' (PORT TBF)') });
+      g.mine.push(port); if (known) g.theirs.push(fp); else g.known = false;
+    }));
     return (P._dest = { at, byLeg });
   }
   /* [E26] (demo 7, the owner: "can you also add details where these active and spare is home to or where the end is located? it can be site,
@@ -1036,6 +1052,49 @@
       return { id: Y, hang: true, byp: isByp(P, Y), tb };
     }
     return null;
+  }
+  /* [E69] (stage 37, item 140, the owner's photo 4: the fibers' words along the chain showed only the connection's F1-6 where F1-12 run from ODF
+     to ODF) the fibers that run end to end from site to site outside a connection: a spare spliced through at the closures, passing a dummy NAP
+     uncut, terminated at both ODFs (on new cables at both ends: an existing cable's fibers are not this work's). P.e2e [{ a, pa, b, pb, hops }]
+     each fiber once; P.e2eAt: '<point>|<cable key>|<fiber>' → the site that fiber reaches away from that cable. Their words go with the
+     connection's to the same far end (F1-12 on every piece), the ODF's line too (P1-12 → SITE 1 P1-12, and each port's row), and at a dummy
+     NAP they are drawn through it as the connection's are (P.thru). The connection's own fibers stay its own: the CONNECTIONS table, the FTP,
+     its runs' picks and lights. model.noE2e: as before */
+  function e2eOf(P) {
+    P.e2e = []; P.e2eAt = new Map(); if (P.m.noE2e || !P.sites) return;
+    const pass = new Map(), passAt = Y => { if (!pass.has(Y)) pass.set(Y, passThrough(P, Y)); return pass.get(Y); };
+    const walk = (X, c, f) => {
+      const hops = [];
+      for (let k = 0; k < 64; k++) {
+        const Y = c.from === X ? c.to : c.from, py = P.byId.get(Y); if (!py || /^off:/.test(Y) || P.ctbf.has(Y + '|' + c.key) || P.ctbf.has(X + '|' + c.key)) return null;
+        let nx = null, how = 'spl';
+        for (const sp of (P.nodeSp.get(Y) || []).concat(P.thru.get(Y) || [], fdAt(P, Y))) { let i = sp.a.c === c ? sp.a.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.b.c, f: sp.b.f[i] }; break; } i = sp.b.c === c ? sp.b.f.indexOf(f) : -1; if (i >= 0) { nx = { c: sp.a.c, f: sp.a.f[i] }; break; } }
+        if (!nx) { const pr = passAt(Y).find(q => (q.A === c || q.B === c) && q.fibers.indexOf(f) >= 0); if (pr) { nx = { c: pr.A === c ? pr.B : pr.A, f }; how = 'pass'; } }
+        if (nx) { hops.push({ at: Y, c, f, c2: nx.c, f2: nx.f, how }); X = Y; c = nx.c; f = nx.f; continue; }
+        const s = P.sites.get(Y), t = s && s.term.find(x => x.c === c), i = t ? t.fibers.indexOf(f) : -1;
+        if (i < 0 || t.ports[i] == null || (s.existing && (s.tbc || s.tbf))) return null;
+        return { id: Y, port: t.ports[i], c, f, hops };
+      }
+      return null;
+    };
+    const mine = s => { const o = new Set(); s.ends.forEach(e => e.f.forEach(f => o.add(e.c.key + '|' + f))); return o; }, seen = new Set();
+    P.sites.forEach((s, sid) => {
+      if (P.beyond && P.beyond.has(sid)) return; const cn = mine(s);
+      s.term.forEach(t => { if (t.c.status === 'existing') return; t.fibers.forEach((f, i) => {
+        const pa = t.ports[i]; if (pa == null || cn.has(t.c.key + '|' + f) || seen.has(sid + '|' + pa)) return;
+        const r = walk(sid, t.c, f); if (!r || r.id === sid || r.c.status === 'existing' || (P.beyond && P.beyond.has(r.id))) return;
+        const s2 = P.sites.get(r.id); if (mine(s2).has(r.c.key + '|' + r.f) || seen.has(r.id + '|' + r.port)) return;
+        seen.add(sid + '|' + pa); seen.add(r.id + '|' + r.port);
+        P.e2e.push({ a: sid, pa, b: r.id, pb: r.port, ca: t.c, fa: f, cb: r.c, fb: r.f, hops: r.hops });
+        P.e2eAt.set(sid + '|' + t.c.key + '|' + f, r.id); P.e2eAt.set(r.id + '|' + r.c.key + '|' + r.f, sid);
+        r.hops.forEach(h => { P.e2eAt.set(h.at + '|' + h.c.key + '|' + h.f, r.id); P.e2eAt.set(h.at + '|' + h.c2.key + '|' + h.f2, sid); });
+      }); });
+    });
+    /* (at a dummy NAP passed uncut: drawn through it as the connection's are, one entry per two cables and two ends) */
+    const G = new Map(); P.e2e.forEach(x => x.hops.forEach(h => { if (h.how !== 'pass' || (P.byId.get(h.at) || {}).type !== 'dnap') return;
+      const k = h.at + '|' + h.c.key + '|' + h.c2.key + '|' + x.a + '|' + x.b; if (!G.has(k)) G.set(k, { at: h.at, a: { c: h.c, f: [] }, b: { c: h.c2, f: [] }, st: 'planned', id: 'e2e' + (G.size + 1), leg: { li: -1, id: 'e2e' + (G.size + 1), a: x.a, b: x.b, state: 'planned', spare: true, e2e: true }, e2e: true });
+      const g = G.get(k); g.a.f.push(h.f); g.b.f.push(h.f2); }));
+    G.forEach(g => { if (!P.thru.has(g.at)) P.thru.set(g.at, []); P.thru.get(g.at).push(g); });
   }
   /* (a live fiber at a bypass site not patched there ends at the site, on its ODF: the site's name; a spare one is NOT PATCHED) */
   const endWords = (P, e, ports, kind) => !e ? '' : e.tb ? 'TBF' : e.beyond ? 'BEYOND THIS PLAN' : shortName(P, e.id) + (e.hang ? (e.byp ? (kind === 'ACTIVE' ? '' : ' (NOT PATCHED)') : ' (NOT SPLICED)') : ports && ports.length ? ' ' + fmtRanges(ports, 'P') : '');
@@ -1923,7 +1982,9 @@
     const both = (la, lb) => { const o = la.f.filter(f => lb.f.indexOf(f) >= 0); return o.length ? o : la.f; };
     const bw = c => (lines(c).length - 1) * GAP, restTxt = c => c.size > W.get(c).length ? fmtRanges(seq(1, c.size).filter(f => !W.get(c).includes(f)), 'F') : '';
     /* an end's rows: the working ports of each of its cables, then the other ports in a row or two */
-    const groups = id => { const s = P.sites.get(id) || { ends: [] }; return P.adj.get(id).map(e => ({ c: e.c, o: e.o, rows: s.ends.filter(x => x.c === e.c).flatMap(x => x.f.map((f, i) => ({ f, port: x.ports[i] != null ? x.ports[i] : f, lk: lookOf(x.st, P.stage) }))).sort((a, b) => a.port - b.port) })); };
+    /* ([E69] a port whose fiber runs end to end outside a connection: a row of its own, P7 → SITE 1 P7, drawn as its fiber is) */
+    const e2eRows = (id, c) => (P.e2e || []).flatMap(x => (x.a === id && x.ca === c ? [{ f: x.fa, port: x.pa }] : []).concat(x.b === id && x.cb === c ? [{ f: x.fb, port: x.pb }] : [])).map(r => Object.assign(r, { lk: lkOf(c, r.f), e2e: true }));
+    const groups = id => { const s = P.sites.get(id) || { ends: [] }; return P.adj.get(id).map(e => ({ c: e.c, o: e.o, rows: s.ends.filter(x => x.c === e.c).flatMap(x => x.f.map((f, i) => ({ f, port: x.ports[i] != null ? x.ports[i] : f, lk: lookOf(x.st, P.stage) }))).concat(e2eRows(id, e.c)).sort((a, b) => a.port - b.port) })); };
     const extra = id => {
       const s = P.sites.get(id); if (!s || plain(id) || P.beyond && P.beyond.has(id)) return [];
       if (P.m.noTerm) { if (s.existing) return s.tbc ? ['ACTIVE TBC'] : [s.before.length ? 'ACTIVE ' + fmtRanges(s.before) : '', s.spare.length ? 'SPARE ' + fmtRanges(s.spare) : ''].filter(Boolean);
