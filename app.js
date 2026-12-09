@@ -2244,7 +2244,11 @@
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
     drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
-    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
+    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null;
+      if (!(drw.ph && drw.ph.plan) && dxfMode() === 'tpl') { // ((stage 35, item 123) none in memory: the plan kept on the phone, at once (read now if the app has not yet: shown when it comes, unless the plan made came first)
+        const K = psTake(S.project, drw.plan); if (K) drw.ph = K;
+        else if (psRec === undefined) { const me = drw; psLoad().then(() => { if (drw !== me || $('drawing').hidden || (drw.ph && drw.ph.plan)) return; const K2 = psTake(me.project, me.plan); if (!K2) return; drw.ph = K2; drw.plWant = true; if (drw.phBusy) drw.phLoud = false; drwPlanShow(); }); } }
+      drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
       drw.jns = items.filter((it) => JN[it.el]).map((it) => ({ it, att: jnAtt(it.p).map((q) => byI.get(String(q.id))).filter(Boolean) })); }
     drw.pts = pts; drwXHid(); // beta 6.2: the points as exported (clamps); the hidden ones' chip
@@ -2286,6 +2290,76 @@
      team does not get them yet.) */
   let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false, phAgain = false; // (phBuild: the plan being made, its signature) ((beta 7.31, instant edits) phAgain: a newer one asked for while it is made)
   const drwPhMem = new Map(), phDimC = new Map(); // (each project's last preview; each photo's size)
+  /* (stage 35, item 123) The owner: "double check drawing on the roads why it is not shown for a couple of seconds. this is important." The plan, and so its
+     roads, was kept only while the app was open (drwPhMem): at each start of the app, and for a project that came again, the Drawing showed its own drawing,
+     without roads, until the plan's worker had made the plan (about 2 s on a phone). Now:
+     - the newest plan made is kept on the phone too (packs store, ~planshown: one project's, with what it was made for), read when the app starts: the
+       Drawing opens with it at once and the plan is made behind it quietly, as after an edit ("Updating…"); not made at all when nothing changed since,
+       the same day (its signature, its date): the plan kept is the plan made, the export's;
+     - while there is no plan to show yet (the first one, another template or Plan style, the proposed poles plan), in Edit route and while a pull-off's
+       poles are tapped: the roads kept with the project (rkGet) drawn under the Drawing's own drawing, as soon as it opens (drwRoadsPaint). */
+  const PS_KEY = '~planshown';
+  let psRec, psRead = null, psT = 0, psWant = null; // (psRec: the plan kept, as read (null: none; undefined: not read yet); psWant: the one to keep next)
+  const psDay = () => new Date().toDateString();
+  const psTpl = () => { const ct = tplTestFor('geo'); return ct ? `test:${ct.at}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // (the template it was made on)
+  /** The plan kept on the phone, read once (null: none, or kept by another version of the app). */
+  function psLoad() {
+    if (!psRead) psRead = dbGet('packs', PS_KEY).catch(() => null).then((r) => { if (psRec === undefined) psRec = r && r.ph && r.ph.list && r.v === VER_LABEL ? r : null; return psRec; });
+    return psRead;
+  }
+  /** The plan kept, for the Drawing as it opens (proj; pk: the plan shown), made ready to draw (the project's plan in memory from now on); null: none for it. */
+  function psTake(proj, pk) {
+    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl() || dxfMode() !== 'tpl') return null;
+    let plan = null; try { plan = drwPlanMake(r.ph.list); } catch (e) { LOG.warn('draw.plan.kept', errInfo(e)); } if (!plan) return null;
+    const ph = { ...r.ph, plan, mvIdx: new Map((r.ph.mv || []).map((m, i) => [m.id, i])), n: ++drwPlanN, sig: r.day === psDay() ? r.ph.sig : '', kept: true }; // (another day: its date is not today's, made again)
+    for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); drwPhMem.set(proj, ph); // (one project's plan kept at a time, as drwPhRun)
+    for (const [id, t] of r.rd || []) RISER_TXT.set(id, t);
+    LOG.info('draw.plan.kept', { made: r.made, same: !!ph.sig, items: plan.count.items });
+    return ph;
+  }
+  /** A plan the worker made (rep: its report): kept on the phone a moment later (the newest only; at once when the app goes to the background). */
+  function psKeep(proj, ph, rep) {
+    if (!ph || !ph.list || !ph.sig) return;
+    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
+    clearTimeout(psT); psT = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(psFlush, { timeout: 3000 }) : psFlush()), 1500); // (when the phone is idle: never during a drag)
+  }
+  function psFlush() {
+    clearTimeout(psT); const W = psWant; psWant = null; if (!W) return;
+    const r = { k: PS_KEY, proj: W.proj, rh: W.rh, row: W.row, zone: W.zone, tpl: W.tpl, day: W.day, v: VER_LABEL, made: W.ph.made, rd: W.rd, ph: { ...W.ph, plan: null, mvIdx: null } };
+    psRec = r; if (!psRead) psRead = Promise.resolve(r);
+    dbPut('packs', r).catch((e) => LOG.warn('draw.plan.keep', errInfo(e)));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && psWant) psFlush(); });
+  /** The plan kept for a project let go (the project deleted; its records, roads or places changed by a merge). */
+  function psDrop(proj) {
+    if (psWant && psWant.proj === proj) { clearTimeout(psT); psWant = null; }
+    const gone = () => { psRec = null; dbDel('packs', PS_KEY).catch(() => {}); };
+    if (psRec && psRec.proj === proj) gone(); else if (psRec === undefined) psLoad().then((r) => { if (r && r.proj === proj) gone(); });
+  }
+  /** The roads kept with the open project's plan (rkGet), ready to draw under the Drawing's own drawing: each kind one path, in metres from their middle; null
+   *  without them, and while they are read (the Drawing drawn again when they come). Only with the company's plan (Plan drawing) and its roads on (Plan style). */
+  let drwRkC = null, drwRkWait = '';
+  function drwRoadsNow() {
+    if (!drw || dxfMode() !== 'tpl' || !$('dxfRoads').checked || drwBase() !== 'off') return null; // (a map under the Drawing: its own roads)
+    const id = (pmeta(drw.project).planRoads || {}).id; if (!id) return null;
+    const K = rkMem.get(id);
+    if (!K) { if (drwRkWait !== id) { drwRkWait = id; const proj = drw.project; rkGet(proj).catch(() => null).then(() => { drwRkWait = ''; if (drw && drw.project === proj && !$('drawing').hidden && !drwPlanOn()) drawDrawing(); }); } return null; }
+    if (drwRkC && drwRkC.K === K && drwRkC.zone === S.zone) return drwRkC.P ? drwRkC : null;
+    const seen = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`, L = [];
+    for (const x of K.parts) if (x && x.zone === S.zone) for (const r of x.roads || []) { if (!r || !Array.isArray(r.pts) || r.pts.length < 2) continue; const k = `${r.name}|${r.pts.length}|${at(r.pts[0])}|${at(r.pts[r.pts.length - 1])}`; if (!seen.has(k)) { seen.add(k); L.push(r); } } // (a road in two places' parts once, as planJob joins them)
+    drwRkC = { K, zone: S.zone, P: null }; if (!L.length || typeof Path2D === 'undefined') return null;
+    const O = L[0].pts[0].slice(), P = { major: new Path2D(), minor: new Path2D(), path: new Path2D() }; // (from a point of theirs: the canvas's numbers stay small)
+    for (const r of L) { const p = P[r.cls] || P.minor; r.pts.forEach((q, i) => (i ? p.lineTo(q[0] - O[0], q[1] - O[1]) : p.moveTo(q[0] - O[0], q[1] - O[1]))); }
+    Object.assign(drwRkC, { P, O, n: L.length }); return drwRkC;
+  }
+  const RK_UNDER = '#d5dae0'; // (the roads under the Drawing's own drawing: light grey bands, about as wide as the road)
+  function drwRoadsPaint(g, d, cv, v) {
+    const R = drwRoadsNow(); if (!R) return;
+    g.save(); g.translate(cv.width / 2 + (R.O[0] - v.cx) * v.sc, cv.height / 2 + (v.cy - R.O[1]) * v.sc); g.scale(v.sc, -v.sc);
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]); g.strokeStyle = RK_UNDER;
+    for (const [k, m, px] of [['path', 2, 1], ['minor', 5, 1.5], ['major', 8, 2.5]]) { g.lineWidth = Math.max(m, px * d / v.sc); g.stroke(R.P[k]); } // (metres, never thinner than px on the screen)
+    g.restore(); drw.rkDrawn = R.n;
+  }
   const strHash = (s) => { let h = 2166136261, k = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619); k = (Math.imul(k, 33) + c) | 0; } return `${s.length}:${(h >>> 0).toString(36)}:${(k >>> 0).toString(36)}`; };
   function drwPhSoon(ms, how, make) { if (how === 'tools' && drwOffTry()) return; if (how === 'tools' && !make) drwOnTry(); /* ((beta 7.31, instant edits) Automatic On: drawn at once (drwOnTry), the plan made behind it all the same, quietly: the plan shown is then the export's to the last digit */ if (how !== 'tools' && drw && drw.ph && drw.ph.base && !drwAutoOn()) { drw.valWait = true; setTimeout(drwAutoUi, 0); } if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); /* ((beta 7.22, automatic) Off: an edit drawn at once, no plan made (drwOffTry); the survey changed: its values wait for the plan made with the places kept) */ drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 120 : ms); } /* ((beta 7.31, instant edits) 120 ms, not 300: the plans queue (drwPhRun) */ // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
   /* (beta 7.20, Drawing) The owner: "under drawing, every edit reloads the drawing and it takes time for a large surveys.. is there a more faster way to do it? lets say,
@@ -2492,7 +2566,7 @@
     S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
     if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK); // ((beta 7.26) the Drawing's plan as it was)
     if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { await rkPut(proj, { ...part, nb: part.nb || part.bb, pois: part.pois || [] }).catch(() => null); out.roads = true; }
-    drwPhMem.delete(proj); // (the preview kept for it: made again with them)
+    drwPhMem.delete(proj); psDrop(proj); // (the preview kept for it: made again with them) ((stage 35, item 123) and the one kept on the phone)
     LOG.info('drw.share.merge', { ...out, fresh: !!fresh, full, lay: layTheirs, pics: pids.length });
     return out;
   }
@@ -2790,7 +2864,7 @@
       base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
     if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
-    if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
+    if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); psKeep(proj, ph, rep); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((stage 35, item 123) psKeep: kept on the phone too, for the next start) // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
     { const P = pmeta(proj).plLock; // ((beta 7.21, fast edits) its places kept: the first, where an edit waits for them; else those of a plan made with the places kept (a new point's labels placed: kept too)
       if ((pk === 'a' || (rhV && rhV.k === pk)) && ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
     if (!drw || drw.project !== proj || $('drawing').hidden) return;
@@ -5606,7 +5680,7 @@
   function drawDrawing() {
     if (!drw || !drw.view) return;
     { const sg = `${!!drw.plWant}|${drwEd}|${drwPlanOn()}|${drw.labels}|${drw.add ? drw.add.kind : ''}|${drw.icoPop || ''}|${drwUndoStack.length}|${drwRedoStack.length}|${!!drw.tbMore}|${(drw.mvSels || []).length}|${drw.mode}`; if (sg !== drw.icoSig) { drw.icoSig = sg; drwIcoRender(); } } // ((beta 7.12, Drawing edit) the row of tools as the Drawing is now: Edit route, Labels, adding, Undo)
-    drw.phHit = []; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands)
+    drw.phHit = []; drw.rkDrawn = 0; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands) ((stage 35, item 123) the roads drawn under it, drwRoadsPaint)
     if (drwEd) drw.selRun = fibAdd != null ? fibAdd : fibSel; // beta 6.7: Edit route: the cable in the bar (or lit) lit as on the map
     const cv = $('drawCanvas'), g = cv.getContext('2d'), d = window.devicePixelRatio || 1, v = drw.view;
     g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, cv.width, cv.height);
@@ -5620,6 +5694,7 @@
     const x0 = v.cx - cv.width / 2 / v.sc, y0 = v.cy - cv.height / 2 / v.sc;
     for (let x = Math.floor(x0 / step) * step; x < x0 + cv.width / v.sc; x += step) { const px = drwPx([x, 0])[0]; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, cv.height); g.stroke(); }
     for (let y = Math.floor(y0 / step) * step; y < y0 + cv.height / v.sc; y += step) { const py = drwPx([0, y])[1]; g.beginPath(); g.moveTo(0, py); g.lineTo(cv.width, py); g.stroke(); }
+    drwRoadsPaint(g, d, cv, v); // ((stage 35, item 123) the roads kept with its plan, under everything: the plan not there yet, Edit route)
     g.lineJoin = 'round'; g.lineCap = 'round';
     drw.ref.forEach((l) => { g.strokeStyle = 'rgba(112,72,232,0.45)'; g.lineWidth = 2 * d; g.setLineDash([6 * d, 5 * d]); g.beginPath(); l.forEach((xy, i) => { const [px, py] = drwPx(xy); if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke(); });
     g.setLineDash([]);
@@ -14223,6 +14298,7 @@
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
     if (S.meta) delete S.meta[name];
     for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
@@ -25898,6 +25974,7 @@
     if (profileOk()) setTimeout(() => guard(draftOffer, 'Unsaved record not opened'), 700); // v2.21: a record left unsaved by a reload
     renderSyncBtn();
     cloudSync(false);
+    setTimeout(() => { if (S.project && dxfMode() === 'tpl') { psLoad(); rkGet(S.project).catch(() => {}); } }, 400); // ((stage 35, item 123) the plan kept and the roads kept, read ahead: the Drawing opens with them at once
   })();
   window.addEventListener('hashchange', () => { const h = location.hash; if (/[#&](join|ck|ci|jq|mv|j|i|m)=/.test(h)) { history.replaceState(null, '', location.pathname + location.search); handleInvite(h, true); } });
   // Files handed to other apps through Share are temporary: clear them each time the APK starts.
@@ -27639,7 +27716,7 @@
     return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, onLocal: drwOnLocal, onMade: drwOnMade, loud: !!(drw.phBusy && drw.phLoud), again: !!phAgain, pending: !!(drwPhWait || phBuild || phAgain), say: $('drawRegenT').textContent, quiet: $('drawRegenT').classList.contains('quiet'), regenGrey: !!$('drawRegen').disabled, /* ((beta 7.31, instant edits) edits drawn at once with Automatic On, plans made for them; Making… (loud) or Updating… (quiet); one asked for while one is made */ valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
       regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim(),
-      perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
+      perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid, kept: !!(drw.ph && drw.ph.kept), roadsUnder: drw.rkDrawn || 0 }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
   window.__polecam.refGeo = async (n) => { const g = await refGeoFor(n || S.project); return g ? { points: g.points.map((p) => ({ n: p.n, f: p.f, col: p.col || null, ic: p.ic || null })), lines: g.lines.map((l) => ({ n: l.n, f: l.f, k: l.c.length, col: l.col || null })), polys: g.polys.map((a) => ({ n: a.n, f: a.f, k: a.c.length, holes: (a.h || []).length, col: a.col || null })), icons: Object.fromEntries(Object.entries(g.icons || {}).map(([k, v]) => [k, { w: v.w, h: v.h, type: v.type }])) } : null; }; // ((beta 7.24, houses and reference) tests: the reference as read)
@@ -27665,6 +27742,7 @@
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
   window.__polecam.spanTap = (a, b) => { const s = routeModel().spans.find((x) => spanKey(x.ia, x.ib) === spanKey(a, b)); if (!s) return false; spanSel = [s.ia, s.ib]; routeSel = null; rtTools = true; routeRefresh(); return true; };
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
+  window.__polecam.planShown = () => (psRec === undefined ? 'not read' : psRec ? { proj: psRec.proj, rh: psRec.rh, row: psRec.row, day: psRec.day, made: psRec.made, items: psRec.ph.list.items.length / 4 } : null); // ((stage 35, item 123) tests: the plan kept on the phone)
   window.__polecam.drwRedraw = () => { const t0 = performance.now(); drawDrawing(); return performance.now() - t0; };
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
