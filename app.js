@@ -7908,18 +7908,26 @@
     q0.forEach((id) => hd.set(id, 0));
     for (let it = 0, ch = true; ch && it < pts.length + 2; it++) { ch = false; for (const [a, L] of adj) { const da = hd.get(a); if (da == null) continue; for (const [b, l] of L) if (!(hd.get(b) <= da + l)) { hd.set(b, da + l); ch = true; } } }
     const by = new Map(pts.map((p) => [p.id, p])), name = (id) => (by.get(id) || {}).poleId || '(no ID)';
-    const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => ({ pts: f.path.map((id) => by.get(id)).filter(Boolean), cable: f.cab })) : C.routeChains(R.spans); // v2.42.20: along each fiber
+    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
+       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The app adds no
+       closure by itself: it recommends one here (the Route check, the map's dashed circle, the plan's README). Along each new cable from the homing:
+       at most its drum (CAB.drum: 2 km a light cable, 4 km any other, aerial or underground) of cable between two closures, or a closure and an end,
+       measured as the PMI counts it (splRunLen: each span in whole metres with its span length allowance, and its loops, a new box's own too;
+       before, the straight pole-to-pole distance, no allowance, no loops): C.along.clo (core.js), the last pole before (on an underground cable a
+       handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
+       dummy NAP is recommended; any other: only a hybrid closure, and a hybrid closure is recommended. The user's closures stay and count. */
+    const SB = new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])), LA = autoLoops(pts, R), LM = loopManSet(pts, R), OWN = loopOwnMap(pts, R);
+    const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => { const W = splRunLen(f, SB, LA); return { ids: f.path.slice(), cable: f.cab, n: f.n, seg: W.segW || null, loop: W.loopW || null }; }) // v2.42.20: along each fiber
+      : C.routeChains(R.spans).map((ch) => ({ ids: ch.pts.map((p) => p.id), cable: ch.cable, seg: ch.spans.map((s) => planWs(s)), loop: ch.pts.map((p) => (UG_BOXES.has(elemOf(p)) ? BOX_LOOP_M : (LA.has(p.id) ? LA.get(p.id) === ch.cable : LM.has(p.id)) ? loopLenAt(p, R, LA, OWN.get(p.id)) : 0)) }));
+    const km = (m) => (Math.round(m / 10) / 100).toFixed(2);
     for (const chn of chains) {
       const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable); if (!lim) continue; // v2.42.24: by type (UG too)
-      let ids = chn.pts.map((p) => p.id); if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) ids = ids.reverse();
-      const joint = (id) => clo.has(id) || (lite && dn.has(id));
-      let acc = 0;
-      for (let k = 1; k < ids.length; k++) {
-        const a = by.get(ids[k - 1]), b = by.get(ids[k]); if (!a || !b) continue;
-        const l = haversine(a, b);
-        if (acc + l > lim && k > 1 && (elemOf(a) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(a)))) && !joint(a.id)) { out.push({ id: a.id, poleId: a.poleId, kind: lite ? 'dnap' : 'closure', text: lite ? `dummy NAP recommended at ${name(a.id)} (the 12C run passes ${lim / 1000} km after it)` : `closure recommended at ${name(a.id)} (the ${cb.cores}C run passes ${lim / 1000} km after it)` }); acc = 0; }
-        acc += l; if (joint(b.id)) acc = 0;
-      }
+      let ids = chn.ids.slice(); const seg = ids.slice(1).map((id, i) => { const w = chn.seg && chn.seg[i]; if (w != null) return +w; const a = by.get(ids[i]), b = by.get(id); return a && b ? Math.round(haversine(a, b)) : 0; }), loop = ids.map((id, i) => +((chn.loop || [])[i]) || 0);
+      if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) { ids = ids.reverse(); seg.reverse(); loop.reverse(); }
+      const joint = (id) => clo.has(id) || (lite && dn.has(id)), ok = (id) => { const p = by.get(id); return !!p && (elemOf(p) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(p)))); };
+      const A = C.along ? C.along.clo([{ ids, seg, loop, lim, joint, ok, add: cabLoopLen(chn.cable) }]) : { at: [], over: [] };
+      A.at.forEach((x) => out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: lite ? 'dnap' : 'closure', m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${cb.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` }));
+      A.over.forEach((x) => out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: `${chn.n ? `RUN ${chn.n}: ` : ''}${km(x.m)} km of the ${lite ? 'light cable' : `${cb.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${lite ? 'dummy NAP' : 'closure'}: more than ${lim / 1000} km (a span longer, or no pole to put one on)` }));
       if (!lite) for (const id of ids) if (dn.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${dn.get(id).poleId || ''} at ${name(id)} is on a ${cb.cores}C cable: use a closure` });
     }
     for (const [id, q] of dn) if (clo.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${q.poleId || ''} at ${name(id)} is at a point of insertion: use a closure` });

@@ -1,4 +1,4 @@
-/* (stage 36, item 135) Automatic grounding, in the browser. Run: node --test tests/plan-grounding.spec.cjs
+/* (stage 36, items 135 and 136) Automatic grounding and the closure spacing, in the browser. Run: node --test tests/plan-grounding.spec.cjs
    (or python3 tests/run_all.py --only plan-grounding). Screenshots for a person to look at: SHOTS_DIR=folder.
    Item 135, the owner: "can you add automatic grounding be set on or off? and user may change it under plan style? default should be "ON". Light cables grounding is
    Off by default and the rest is every 250-300 meters for AE fibers". A made-up As-Plan project: a made-up site, a 72C figure 8 (RUN 1) on 50 made-up poles 26 m
@@ -10,6 +10,11 @@
      the light cable and the UG cable none; Light cables On: the light cable too; Off: the pole marked by hand only;
    - the same everywhere: the plan (the job's poles, the DXF's grounding count with the app's), the BOQ (Grounding), the Excel BOQ's survey quantities (GROUNDING,
      GROUNDING_AUTO), the KMZ / CSV's fill, the README, the Drawing (GR*, its legend).
+   Item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the non light cables. closure type
+   for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures". A second made-up project: light cables and 72C figure 8s of 1.9,
+   2.1, 4.2 and 8.5 km on made-up poles 100 m apart, each from its own made-up site; a closure of the user's on one, a dummy NAP of the user's on another. The Route
+   check: a dummy NAP recommended on a light cable, a closure on the others; every stretch within 2 km / 4 km as the PMI counts it (its spans with their 10 %
+   allowance, its loops); with no allowance the 1.9 km light cable needs none; the user's closures kept and counted.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -65,6 +70,20 @@ const NAMEOF = Object.fromEntries(G_RECS.map((r) => [r.id, r.poleId]));
    first over p14), then p24 is marked No grounding (and has the app's loop): p23 (260 m on); then p34 (286 m), p45 (286 m); p50 is 130 m on. Light cables
    On: from its start p50, q11 (286 m). */
 const WANT_ON = ['p13', 'p23', 'p34', 'p45'], WANT_LIGHT = ['q11'];
+
+/* ---------- the closure project: light cables and 72C figure 8s of 1.9, 2.1, 4.2 and 8.5 km, poles 100 m apart, each from its own site ---------- */
+const CN = 'DEMO CLOSURE SPACING', KMS = [1.9, 2.1, 4.2, 8.5], C_RECS = [], C_FIB = [];
+[['L12', 'l'], ['F72', 'f']].forEach(([cab, k], ci) => KMS.forEach((km, i) => {
+  const row = ci * KMS.length + i, lat = LA0 + dLat(row * 300), n = Math.round(km * 10), sid = `${k}${i}s`, ids = [sid];
+  C_RECS.push(site(CN, sid, `DEMO SITE ${k.toUpperCase()}${i}`, lat, LO0));
+  for (let j = 1; j <= n; j++) {
+    const id = `${k}${i}_${j}`; ids.push(id);
+    // (the user's: a closure on the 4.2 km figure 8 at 2 km; a dummy NAP on the 4.2 km light cable at 1.5 km)
+    const x = k === 'f' && km === 4.2 && j === 20 ? { closure: true, closureId: 'CL-9690', boq: { clo: '72C', cloSt: 'New' } } : k === 'l' && km === 4.2 && j === 15 ? { nap: true, napId: 'DN-9690', boq: { napType: 'Dummy NAP', napSt: 'New' } } : null;
+    C_RECS.push(pole(CN, id, `${k.toUpperCase()}${i}-${String(j).padStart(3, '0')}`, lat, LO0 + dLon(j * 100), x));
+  }
+  C_FIB.push(fiber(row + 1, cab, ids));
+}));
 
 /** The app on a phone (390 x 844) or a computer (1366 x 768) with a made-up project, the made-up template; each plan built kept, the ZIP's README kept. */
 async function open(NAME, RECS, FIB, o) {
@@ -195,3 +214,28 @@ test('screenshots: Plan style\'s switch and the plan with its groundings, on a p
   }
 });
 
+test('the Route check: no more than 2 km of light cable without a dummy NAP, 4 km of the others without a hybrid closure, as the PMI counts it; the user\'s closures kept', async () => {
+  const { ctx, page, errors } = await open(CN, C_RECS, C_FIB);
+  try {
+    const adv = () => page.evaluate(() => window.__polecam.routeAdvice());
+    const per = (A) => { const o = {}; A.forEach((a) => { const k = String(a.poleId || '').split('-')[0]; (o[k] = o[k] || []).push(a); }); return o; };
+    let A = await adv(), P = per(A);
+    const cnt = (k, kind) => (P[k] || []).filter((a) => a.kind === kind).length;
+    // light cables (L0…L3: 1.9, 2.1, 4.2 with the user's dummy NAP at 1.5 km, 8.5 km): dummy NAPs; the figure 8s (F0…F3: the 4.2 km with the user's closure at 2 km): closures
+    assert.deepEqual([0, 1, 2, 3].map((i) => cnt(`L${i}`, 'dnap')), [1, 1, 1, 4], `dummy NAPs on the light cables (10 % allowance): ${A.map((a) => a.text).join(' | ')}`);
+    assert.deepEqual([0, 1, 2, 3].map((i) => cnt(`F${i}`, 'closure')), [0, 0, 0, 2], `hybrid closures on the figure 8s: ${A.map((a) => a.text).join(' | ')}`);
+    assert.ok(!A.some((a) => a.kind === 'closure' && /^L/.test(a.poleId)) && !A.some((a) => a.kind === 'dnap' && /^F/.test(a.poleId)), 'a dummy NAP on a light cable, a closure on the others');
+    const over = (X) => X.filter((a) => a.kind === 'flag' && / with no (dummy NAP|closure): more than/.test(a.text));
+    assert.deepEqual(over(A).map((a) => a.text), [], 'no stretch over its limit');
+    A.filter((a) => a.kind === 'dnap').forEach((a) => assert.ok(a.m <= 2000 && /dummy NAP recommended at L\d-\d{3} \(the light cable passes 2 km after it: \d\.\d\d km of cable to here, with its allowance and loops\)/.test(a.text), `${a.m}: ${a.text}`));
+    A.filter((a) => a.kind === 'closure').forEach((a) => assert.ok(a.m <= 4000 && /closure recommended at F\d-\d{3} \(the 72C cable passes 4 km after it/.test(a.text), `${a.m}: ${a.text}`));
+    // 1.9 km of light cable is 2.09 km with its 10 % allowance: one dummy NAP; with none (and its loops) it is within 2 km: none. The 2.1 km: one either way
+    await page.evaluate(() => { window.__polecam.S.exp.focPct = 0; window.__polecam.persist(); }); A = await adv(); P = per(A);
+    assert.deepEqual([cnt('L0', 'dnap'), cnt('L1', 'dnap')], [0, 1], `no allowance: ${(P.L0 || []).concat(P.L1 || []).map((a) => a.text)}`);
+    assert.deepEqual([0, 1, 2, 3].map((i) => cnt(`F${i}`, 'closure')), [0, 0, 0, 2], 'the figure 8s: the same');
+    // the user's closure on the 4.2 km figure 8 taken away: one is recommended there
+    await page.evaluate(async () => { const P = window.__polecam, p = P.points.find((x) => x.id === 'f2_20'); p.closure = false; p.closureId = ''; });
+    A = await adv(); assert.equal(per(A).F2.filter((a) => a.kind === 'closure').length, 1, 'without the user\'s closure: one');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
