@@ -247,6 +247,29 @@
   var placedPt = function (id) { return !!cvRec(id) || madeHere(id); }, placedCab = function (fid) { return isX(fid) || isCv(fid); };
   /* (stage 37, item 141) a plan's pole given a closure on this page (A.encType, from: 'pole'): deleted here; the cables meet there again */
   function madeHere(id) { var t = (ST.A.encType || {})[id]; return !!(t && t.from === 'pole' && !cvRec(id)); }
+  /* (stage 38, item 146) a closure or dummy NAP of the plan (on a pole, a handhole, a manhole or a service box; not put here, not a CEF plan's), when
+     the app can change the plan: what goes from the plan with it (its record's answer, or its Closure / NAP record) */
+  function planEnc(id) {
+    if (placedPt(id) || /^cefclo-/.test(String(id)) || !C.canHost('planEdit')) return false; var t = C.ptType(id); if (t !== 'closure' && t !== 'dnap') return false;
+    var r = C.recOfApp(id); return !!r && !r.cef && /^(Pole|Handhole|Manhole|Service box)$/.test(r.element || 'Pole') && !!C.kindOfRec(r);
+  }
+  function cefEnc(id) { if (placedPt(id)) return false; var r = C.recOfApp(id); return C.ptType(id) === 'closure' && (/^cefclo-/.test(String(id)) || !!(r && r.cef)); }
+  /* its CEF plan's site: the far end of the CEF plan's UG cable from it */
+  function cefSite(id) { var R = ((ST.P && ST.P.runs) || []).filter(function (q) { return q.cef && q.path.indexOf(id) >= 0; })[0]; return R ? (R.path[0] === id ? R.path[R.path.length - 1] : R.path[0]) : ''; }
+  function cefSay(ids) { return ids.map(function (id) { var s0 = cefSite(id); return '<b>' + esc(nm(id)) + '</b> is the CEF plan\'s closure (its riser pole' + (s0 ? ', ' + esc(nm(s0)) : '') + '): remove or change it on that CEF plan (its site on the map, CEF plan).'; }).join(' '); }
+  var encWordOf = function (id) { var r = C.recOfApp(id); return C.kindOfRec(r) === 'dnap' ? 'dummy NAP' : 'closure'; };
+  function planHow(id) { var r = C.recOfApp(id) || {}, t = C.kindOfRec(r), pin = C.encRec(id, t) !== id; return pin ? 'its ' + (t === 'dnap' ? 'NAP' : 'Closure') + ' record deleted' : 'the ' + (r.element && r.element !== 'Pole' ? String(r.element).toLowerCase() : 'pole') + '\'s ' + (t === 'dnap' ? 'NAP' : 'Closure') + ' off'; }
+  function planOff(id) { var r = C.recOfApp(id) || {}, t = C.kindOfRec(r) || 'closure', pin = C.encRec(id, t); return C.op('plan', id, { act: 'off', type: t, pin: pin !== id ? pin : '' }, null); }
+  /* (stage 38, item 147) where cables meet with no closure: made on the plan (the app's rule, P.meet): one cable (Connected), a closure, a dummy NAP */
+  function planMeet(id, how) {
+    if (ST.viewOnly || C.ptType(id) !== 'meet' || !C.canHost('planEdit')) return false; var M = ((ST.P || {}).meet || {})[id] || {};
+    if (how === 'join' && !M.join) { window.UI.toast('Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them', 'bad'); return false; }
+    if (how === 'dn' && !M.dn) { window.UI.toast('A dummy NAP needs the same cable on both sides (and no figure 8): a closure here', 'bad'); return false; }
+    var w = nm(id), say = how === 'join' ? 'One cable at ' + w + ' (no closure): the two RUNs are one RUN on the plan; the splicing, the drawings and the BOQ follow' : (how === 'dn' ? 'Dummy NAP' : 'Closure') + ' put on the plan at ' + w + ' (new; its ID and size in the pole\'s record): the cables are spliced there';
+    var goTo = how === 'join' ? 'home' : null;
+    return C.change(how === 'join' ? 'one cable at ' + w : (how === 'dn' ? 'dummy NAP' : 'closure') + ' put on the plan at ' + w, function () { setTimeout(function () { window.UIpanel.openPanel(goTo || C.pageOf(id)); }, 0); },
+      { host: [C.op('plan', id, { act: how }, null)], say: say + ' · Undo takes it back', always: true });
+  }
   function planSay(ids) { return ids.map(function (id) { return C.ptType(id) === 'meet' ? nm(id) + ' (cables meet there with no closure)' : nm(id) + ' (where a cable leaves the map)'; }).join(', ') + ': on the plan. Delete or change it there (the page follows the plan)'; }
   function delItems(keys, o) {
     o = o || {}; var d = Array.isArray(keys) ? delOf(keys) : keys;
@@ -274,8 +297,12 @@
     var names = pp.concat(sp).map(nm).concat(pc.concat(sc).map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []);
     var say = (pp.length + pc.length + d.notes.length ? 'Deleted: ' + pp.map(nm).concat(pc.map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []).join(', ') + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + (dropR.length ? ' with ' + (pp.length > 1 ? 'their' : 'its') + ' cable' + (dropR.length > 1 ? 's' : '') + ' to ' + runsLeft.filter(function (R) { return dropR.indexOf(R.fid) >= 0; }).map(function (R) { return R.path.length ? nm(R.path[0]) : 'nothing else'; }).join(', ') : '') : '') +
       (sp.length + sc.length ? (pp.length + pc.length + d.notes.length ? ' · ' : '') + 'Removed from the splicing details: ' + sp.map(nm).concat(sc.map(cabName)).join(', ') + ' (the survey\'s records are unchanged; Bring back on the Splicing page)' : '') + ' · Undo brings ' + (n > 1 ? 'them' : 'it') + ' back';
-    var go = function () {
-      C.change(n > 1 ? n + ' items deleted' : (sp.length + sc.length ? 'removed from the splicing details: ' : 'deleted: ') + names[0], function () {
+    /* (stage 38, item 146) planIds: the plan's closures and dummy NAPs that go from the plan too (through the app, as on the plan), not left out here */
+    var go = function (planIds) {
+      var PL = planIds || [], spH = sp.filter(function (id) { return PL.indexOf(id) < 0; }), host = PL.map(planOff);
+      var oth = pp.map(nm).concat(spH.map(nm), pc.concat(sc).map(cabName)).concat(d.notes.length ? [d.notes.length + ' text box' + (d.notes.length > 1 ? 'es' : '')] : []);
+      var say1 = PL.length ? 'Removed from the plan: ' + PL.map(function (id) { return nm(id) + ' (' + planHow(id) + ')'; }).join(', ') + ' · the cables there only meet' + (oth.length ? ' · also ' + oth.join(', ') : '') + ' · Undo brings ' + (n > 1 ? 'them' : 'it') + ' back' : say;
+      C.change(PL.length ? (n > 1 ? n + ' items deleted' : 'removed from the plan: ' + names[0]) : n > 1 ? n + ' items deleted' : (sp.length + sc.length ? 'removed from the splicing details: ' : 'deleted: ') + names[0], function () {
         var A = ST.A, c1 = Object.assign({}, cv());
         if (pp.length || fids.length) {
           c1.recs = (c1.recs || []).filter(function (r) { return !gone[r.id]; }); c1.runs = runsLeft.filter(function (R) { return fids.indexOf(R.fid) < 0; }); c1.ins = (c1.ins || []).filter(function (q) { return !gone[q.id]; });
@@ -287,11 +314,29 @@
           if (A.photos) { A.photos = Object.assign({}, A.photos); Object.keys(gone).forEach(function (id) { delete A.photos['pt:' + id]; }); fids.forEach(function (f) { delete A.photos['cab:' + f]; }); } /* (stage 28, item 68) its photos with it (Undo brings them back) */
           A.canvas = c1;
         }
-        if (sp.length || sc.length) { A.hide = Object.assign({}, A.hide); sp.forEach(function (id) { A.hide[id] = true; }); sc.forEach(function (f) { A.hide[f] = true; }); }
+        if (spH.length || sc.length) { A.hide = Object.assign({}, A.hide); spH.forEach(function (id) { A.hide[id] = true; }); sc.forEach(function (f) { A.hide[f] = true; }); }
         if (d.notes.length) A.texts = (A.texts || []).filter(function (t) { return d.notes.indexOf(t.id) < 0; });
-      }, { say: say, always: !!(dropR.length || nSpl) }); /* (stage 31, F17: what goes with it is always said) */
+      }, { say: say1, always: !!(dropR.length || nSpl || PL.length), host: host.length ? host : null }); /* (stage 31, F17: what goes with it is always said) */
       ST.sel = []; if (/^(enc|fdu|cab):/.test(ST.panel.at || '') && d.pts.concat(d.cabs).indexOf(String(ST.panel.at).slice(4)) >= 0) window.UIpanel.openPanel('home'); else window.UI.render();
     };
+    /* (stage 38, item 146, the owner: "remove a closure on the splicing details should also remove that same closure elsewhere on the plan") a
+       closure or dummy NAP of the plan: from the plan too (the pole's Closure or NAP answer off, or its Closure / NAP record deleted, as on the
+       plan; the page follows: the cables there only meet), or from the splicing details only (left out here, Bring back), or not at all. A CEF
+       plan's closure on its riser pole is that CEF plan's: said, with its site (on the map) */
+    var pe = o.now ? [] : sp.filter(planEnc), ce = o.now ? [] : sp.filter(cefEnc);
+    if (pe.length) {
+      var w1 = pe.map(function (id) { return encWordOf(id) + ' <b>' + esc(nm(id)) + '</b>'; }).join(', '), rest = pp.map(nm).concat(sp.filter(function (id) { return pe.indexOf(id) < 0; }).map(nm), pc.concat(sc).map(cabName));
+      window.UIdd.ask('Remove ' + w1 + ' from the plan too? The cables there will only meet (no fiber goes from one to the other until a closure is back). ' + (pe.length > 1 ? 'Their records change' : 'Its record changes') + ' as on the plan: ' + esc(pe.map(planHow).join(', ')) + '; the map, the Drawing and the BOQ follow. ' +
+        (ce.length ? cefSay(ce) + ' ' : '') + (rest.length ? 'Also: <b>' + esc(rest.join(', ')) + '</b>. ' : '') + (nSpl ? 'Its ' + nSpl + ' splice' + (nSpl > 1 ? 's are' : ' is') + ' kept for when a closure is back. ' : '') + 'Or remove ' + (pe.length > 1 ? 'them' : 'it') + ' from the splicing details only (the plan unchanged). Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.',
+        'Remove from the plan', function () { go(pe); }, { bad: true, title: 'Remove ' + (pe.length > 1 ? pe.length + ' closures' : encWordOf(pe[0])) + ' from the plan too?', alt: { label: 'Only from the splicing', fn: function () { go(); }, title: 'Left out of the splicing details only: the plan, its records and the map unchanged (Bring back on the Splicing page)' } });
+      return true;
+    }
+    if (ce.length && !o.now) {
+      var site = cefSite(ce[0]);
+      window.UIdd.ask(cefSay(ce) + ' Here ' + (ce.length > 1 ? 'they' : 'it') + ' can be left out of the splicing details only (the CEF plan unchanged; Bring back on the Splicing page). Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.', 'Only from the splicing', function () { go(); },
+        { title: 'A CEF plan\'s closure', alt: site && C.canHost('showOnMap') && C.appRec(site) ? { label: 'Show its site on the map', fn: function () { window.UI.showOnMap(site); }, title: 'The page closes (your work is kept) and the map shows the site: open its CEF plan there' } : null });
+      return true;
+    }
     if ((sp.length || sc.length || nSpl || dropR.length || cutTxt) && !o.now) window.UIdd.ask((sp.length + sc.length ? 'Remove <b>' + esc(sp.map(nm).concat(sc.map(cabName)).join(', ')) + '</b> from the splicing details? The survey\'s record' + (sp.length + sc.length > 1 ? 's stay' : ' stays') + ' as ' + (sp.length + sc.length > 1 ? 'they are' : 'it is') + ' (the map is not changed). ' : '') +
       (pp.length + pc.length + d.notes.length ? 'Delete <b>' + esc(pp.map(nm).concat(pc.map(cabName)).join(', ') || 'the text') + '</b>' + (nSpl ? ' and ' + nSpl + ' splice' + (nSpl > 1 ? 's' : '') : '') + '? ' : nSpl ? 'Its ' + nSpl + ' splice' + (nSpl > 1 ? 's go' : ' goes') + ' with it. ' : '') +
       (cutTxt ? 'It cuts <b>' + esc(cutTxt) + '</b>. ' : '') + (toR.length ? (pp.length > 1 ? 'Their' : 'Its') + ' cable' + (toR.length > 1 ? 's' : '') + ' to ' + esc(toR.join(', ')) + (toR.length > 1 ? ' go' : ' goes') + ' with it. ' : '') + 'Undo brings ' + (n > 1 ? 'them' : 'it') + ' back.', sp.length + sc.length && !(pp.length + pc.length) ? 'Remove from the splicing details' : 'Delete', go, { bad: true, title: 'Delete?' });
@@ -335,8 +380,8 @@
   function unhide(id) { C.change('brought back', function () { ST.A.hide = Object.assign({}, ST.A.hide); delete ST.A.hide[id]; }, { say: 'Back in the splicing details' }); }
   /* a page's Delete button: what it does for this one */
   function delRow(id, isCab) {
-    if (ST.viewOnly) return ''; var placed = isCab ? placedCab(id) : placedPt(id);
-    return '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="' + (isCab ? 'delcab' : 'del') + '" data-v="' + esc(id) + '" title="' + (placed ? 'Delete it (Delete)' : 'Leave it out of the splicing details; its survey record stays as it is (Delete)') + '"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>' + (placed ? 'Delete' : 'Remove from the splicing details') + '</button></div>';
+    if (ST.viewOnly) return ''; var placed = isCab ? placedCab(id) : placedPt(id), pl = !isCab && !placed && planEnc(id); /* ((stage 38, item 146) the plan's closure: from the plan too, or here only: asked) */
+    return '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="' + (isCab ? 'delcab' : 'del') + '" data-v="' + esc(id) + '" title="' + (placed ? 'Delete it (Delete)' : pl ? 'Remove it from the plan too, or from the splicing details only (asked first) (Delete)' : 'Leave it out of the splicing details; its survey record stays as it is (Delete)') + '"><svg class="ic" aria-hidden="true"><use href="#ce-bin"/></svg>' + (placed ? 'Delete' : pl ? 'Remove ' + encWordOf(id) + '…' : 'Remove from the splicing details') + '</button></div>';
   }
 
   /* (stage 37, item 141) where cables meet with no closure on the plan: a closure put on that pole on this page only (kept with the splicing,
@@ -379,6 +424,9 @@
     if (a === 'st') return setSt(String(ST.panel.at || '').slice(4), v);
     if (a === 'del') return delItems({ pts: [v], cabs: [], notes: [] });
     if (a === 'meetclo') return putClosure(v);
+    if (a === 'meetjoin') return planMeet(v, 'join');
+    if (a === 'meetpclo') return planMeet(v, 'clo');
+    if (a === 'meetpdn') return planMeet(v, 'dn');
     if (a === 'delcab') return delItems({ pts: [], cabs: [v], notes: [] });
     if (a === 'pig') return setPig(String(ST.panel.at || '').slice(4), v);
     if (a === 'pign') { var e = $('pigN'), n = e ? Math.round(+e.value) : NaN; if (!(n >= 0 && n <= DNAP_MAX)) { window.UI.toast('Type 0 to ' + DNAP_MAX, 'bad'); return; } return setPig(String(ST.panel.at || '').slice(4), n); }

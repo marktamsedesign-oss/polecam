@@ -119,6 +119,7 @@ test('item 141: a closure deleted on the plan where two RUNs meet: "cables meet 
     await S(fr, () => { window.UIcore.ST.sel = []; window.UI.render(); });
     /* a closure put there on the page: a closure (not on the As-Plan), its page; Undo; again, then deleted there */
     await S(fr, () => window.UIpanel.openPanel('meet:d7tn20')); await wait(page, 300);
+    await S(fr, () => { document.getElementById('toast').hidden = true; }); /* ((stage 38) the page is longer (item 147's choices): Delete's message no longer over the button, as after its few seconds) */
     await tap(page, fr, '#pbody [data-xf="meetclo"]', phone); await wait(page, 300);
     n = await now(); assert.deepEqual([n.type, n.page, n.notPlan], ['closure', 'enc:d7tn20', ['d7tn20']], tag + ': a closure now');
     assert.equal(await S(fr, () => window.UIcore.ST.panel.at), 'enc:d7tn20');

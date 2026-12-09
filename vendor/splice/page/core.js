@@ -80,7 +80,9 @@
 
   /* ---------- the app's writes: one op each ({ k: 'odf' | 'run' | 'enc' | 'fdu', id, v }), with the op that puts it back (inv) ---------- */
   function op(k, id, v, back) { var f = { k: k, id: id, v: v }, b = { k: k, id: id, v: back }; f.inv = b; b.inv = f; return f; }
-  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu' };
+  /* (stage 38, items 146 and 147) plan: a change of the plan itself (a closure taken off, two cables made one, a closure or dummy NAP added): the
+     app answers what undoes it (back), put on the op that undoes it (and the change again on the op that redoes it) */
+  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit' };
   function hostOne(x) {
     if (!canHost(CALL[x.k])) return Promise.resolve({ ok: false, msg: 'This G-eSAA cannot write it yet: update the app' });
     try { return Promise.resolve(HOST[CALL[x.k]](x.id, x.v)); } catch (e) { return Promise.reject(e); }
@@ -90,7 +92,7 @@
     var next = function () {
       if (i >= list.length) return Promise.resolve({ ok: true, project: last, res: res });
       var x = list[i++];
-      return hostOne(x).then(function (r) { if (!r || !r.ok) return { ok: false, msg: r && r.msg, cancelled: !!(r && r.cancelled), at: i - 1 }; if (r.project) last = r.project; res.push(r); return next(); });
+      return hostOne(x).then(function (r) { if (!r || !r.ok) return { ok: false, msg: r && r.msg, cancelled: !!(r && r.cancelled), at: i - 1 }; if (r.project) last = r.project; if (r.back !== undefined && x.inv) x.inv.v = r.back; res.push(r); return next(); });
     };
     return next();
   }

@@ -6,6 +6,9 @@
    - a question still open when its cable is deleted: taken back; drawn again: asked once (not twice);
    - a closure added through the question: no question there any more, even with the cable deleted and drawn again;
    - two cables meeting in a hand hole: asked too, a closure only (no dummy NAP in a hand hole); the closure saved on the hand hole's record.
+   - (stage 38, item 147) two cables of the same type and size ending at one point: Connected too (one cable, no closure; Undo splits them
+     again); cables that differ (12C and 24C, an AE and a UG cable of one size): Not now and Closure only. The same 12C light cable at a pole,
+     the same 72C UG in a hand hole.
    Run: node --test tests/route-closure-ask.spec.cjs. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and
    place is made up. */
 'use strict';
@@ -48,8 +51,9 @@ for (let i = 0; i < 2; i++) RECS.push(rec(`c${i + 1}`, `CC-${9301 + i}`, LA0, LO
 RECS.push(rec('h1', 'HH-DEMO-01', LA0 - 2 * D, LO0 + D, RECS.length, 'Handhole'));
 for (const [i, lo] of [[1, LO0], [2, LO0 + 2 * D]]) RECS.push(rec(`g${i}`, `CC-${9400 + i}`, LA0 - 2 * D, lo, RECS.length));
 
-async function open() {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+async function open(o) {
+  const ctx = await browser.newContext(o && o.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' }
+    : o && o.wide ? { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1, serviceWorkers: 'block' } : { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   await ctx.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -79,8 +83,10 @@ async function confirmAt(page, id) {
   await page.waitForTimeout(700); const r = RECS.find((x) => x.id === id), [x, y] = await page.evaluate(([la, lo]) => window.__polecam.mapPt(la, lo), [r.lat, r.lon]);
   await page.mouse.click(x, y); await page.waitForTimeout(600);
 }
-async function draw(page, ids) {
-  await page.click('#rtNewCab'); await page.waitForTimeout(300); await page.click('#rtSheetStart'); await page.waitForTimeout(300);
+async function draw(page, ids, cab) {
+  await page.click('#rtNewCab'); await page.waitForTimeout(300);
+  if (cab) { await page.click(`#rtPop [data-ncab="${cab}"]`); await page.waitForTimeout(200); } /* ((stage 38) the cable picked in the New cable sheet) */
+  await page.click('#rtSheetStart'); await page.waitForTimeout(300);
   for (const id of ids) await tap(page, id);
   await page.click('#rtFinish'); await page.waitForTimeout(400);
 }
@@ -141,10 +147,50 @@ test('(stage 36, item 132) a closure added through the question: not asked there
     await draw(page, ['g1', 'h1']); assert.deepEqual(await asked(page), [], 'one cable into the hand hole: nothing meets');
     await draw(page, ['h1', 'g2']);
     assert.deepEqual(await asked(page), ['HH-DEMO-01'], 'a second cable from the hand hole: asked');
-    assert.deepEqual(await ask(page), { text: 'HH-DEMO-01 · RUN 4 starts on RUN 3. Add here?', acts: ['Not now', 'Closure'] }, 'a closure only (no dummy NAP in a hand hole)');
+    assert.deepEqual(await ask(page), { text: 'HH-DEMO-01 · RUN 4 starts on RUN 3. Add here?', acts: ['Not now', 'Connected', 'Closure'] }, 'no dummy NAP in a hand hole; (stage 38, item 147) the same cable: Connected too');
     await page.click('#rtBar [data-rt="askclo"]'); await page.waitForTimeout(500); await confirmAt(page, 'h1');
     assert.equal(await page.evaluate(() => !!window.__polecam.points.find((x) => x.id === 'h1').closure), true, 'the closure on the hand hole\'s record');
     assert.deepEqual(await asked(page), []);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
+});
+
+/* ---------- (stage 38, item 147) one rule with the splicing details: the same cable (type and size) ending there: Connected too ---------- */
+const fs = require('node:fs');
+async function shot(page, name) { const d = process.env.SHOTS; if (!d) return; fs.mkdirSync(d, { recursive: true }); await page.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; }); await page.screenshot({ path: path.join(d, name + '.png') }); }
+test('(stage 38, item 147) the same cable ending where another ends: Connected (one cable, no closure; Undo), Dummy NAP and Closure; cables that differ: a closure only', async () => {
+  /* the same 12C light cable at a pole: Connected, Dummy NAP, Closure; Connected makes one cable, Undo splits it again */
+  for (const o of [{ wide: true }, { phone: true }]) {
+    const { ctx, page, errors } = await open(o);
+    try {
+      await draw(page, ['a1', 'a2', 'a3'], 'L12'); await draw(page, ['a3', 'a4', 'a5'], 'L12');
+      assert.deepEqual(await ask(page), { text: 'CC-9103 · RUN 2 starts on RUN 1. Add here?', acts: ['Not now', 'Connected', 'Dummy NAP', 'Closure'] }, 'the same 12C light cable');
+      await shot(page, `147-map-three-choices-${o.phone ? 'phone' : 'computer'}`);
+      await page.click('#rtBar [data-rt="askjoin"]'); await page.waitForTimeout(500);
+      assert.deepEqual(await cables(page), ['1:a1,a2,a3,a4,a5'], 'one cable');
+      assert.deepEqual([await asked(page), await ask(page)], [[], null], 'nothing asked');
+      await page.click('#rtUndo'); await page.waitForTimeout(400);
+      assert.deepEqual(await cables(page), ['1:a1,a2,a3', '2:a3,a4,a5'], 'Undo: two cables again');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
+  /* the same 72C UG in a hand hole: Connected and Closure (no dummy NAP in a hand hole) */
+  { const { ctx, page, errors } = await open();
+    try {
+      await draw(page, ['g1', 'h1'], 'CU72'); await draw(page, ['h1', 'g2'], 'CU72');
+      assert.deepEqual((await ask(page)).acts, ['Not now', 'Connected', 'Closure'], 'the same 72C UG');
+      await page.click('#rtBar [data-rt="askjoin"]'); await page.waitForTimeout(500);
+      assert.deepEqual(await cables(page), ['1:g1,h1,g2'], 'one UG cable through the hand hole');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); } }
+  /* 12C and 24C; a 24C AE and a 24C UG: Not now and Closure only */
+  for (const [c1, c2, what, o] of [['F12', 'F24', '12C vs 24C', { phone: true }], ['F24', 'CU24', 'AE vs UG 24C', { wide: true }]]) {
+    const { ctx, page, errors } = await open(o);
+    try {
+      await draw(page, ['a1', 'a2', 'a3'], c1); await draw(page, ['a3', 'a4', 'a5'], c2);
+      assert.deepEqual((await ask(page)).acts, ['Not now', 'Closure'], what);
+      if (what === '12C vs 24C') await shot(page, '147-map-closure-only-phone');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
 });

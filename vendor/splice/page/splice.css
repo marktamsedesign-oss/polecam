@@ -400,7 +400,9 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
 .ddrow.ddon>.lbl{margin-right:2px}
 .seg2.ddrow.ddon{background:none;padding:0}
 @media (max-width:899px){.ddbtn{min-height:44px}.ddbtn.sm,.ddbtn.xs{min-height:40px}.ddlist .ddopt{min-height:44px;font-size:calc(14px * var(--fs))}}
-.askdlg{max-width:440px}.btn.bad{background:#c92a2a;color:#fff;border-color:#c92a2a}
+.askdlg{max-width:440px}.askdlg .askrow{flex-wrap:wrap;gap:8px}
+/* (stage 38, item 147) where cables meet: Connected, Closure, Dummy NAP (made on the plan) */
+.meetch{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:6px 0 10px}.meetch .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;text-align:left;white-space:normal}.meetch .btn small{font-weight:400;opacity:.85;font-size:11px}.btn.bad{background:#c92a2a;color:#fff;border-color:#c92a2a}
 .kbd{display:inline-block;min-width:1.6em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;font:600 .85em/1.5 var(--mono, monospace);text-align:center;background:var(--chip)}
 /* (demo 6, item 22) the main's two ends side by side: through, live, straight spliced, a folded buffer's band */
 /* (item 72) the existing fibers passing uncut drawn as the splices are: curves; in use solid blue, express light blue, this build's red */

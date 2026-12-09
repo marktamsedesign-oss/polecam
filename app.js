@@ -8758,6 +8758,42 @@
     off.sort((x, y) => y - x).forEach((n) => F.forEach((g) => { if (g.n > n) g.n--; })); // (the RUNs after one taken off move down a number)
     return off;
   }
+  /** (stage 38, item 147) The owner: "offer that this cables are connected without a closure or dummy NAP if the FOC type and Size match for both
+      AE and UG part to treat this as connected or if the user wants to put a closure or dummy NAP else offer closure only". A cable's type and
+      size as one key (focKey): a new cable's type (its family with AE or UG, and its size), an existing cable's size; two cables are the same
+      cable only when their keys are the same (an AE and a UG cable of one size, a 12C and a 24C, a new and an existing cable are not).
+      meetHow(id, F): what can be done where cables meet at a point with no closure (one rule for Route's question and the splicing details'
+      "cables meet here"): join (exactly two cables end there, nothing else there, the same cable: one cable, no closure), dn (a dummy NAP: on a
+      pole, every cable there the same cable and none a figure 8), else a closure only. */
+  const focKey = (f) => (!f ? '' : f.ex ? `ex:${exCores(f)}` : CAB[f.cab] ? String(f.cab) : '');
+  const sameFoc = (a, b) => { const k = focKey(a); return !!k && k === focKey(b); };
+  function meetHow(id, F, by) {
+    F = F || fibers(); const p = (by && by.get(id)) || points.find((x) => x.id === id), el = p ? elemOf(p) : '', at = F.filter((g) => g.path.includes(id));
+    const used = onAnyFiber(F), loose = links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1]))), pc = pmeta().cable;
+    const keys = at.map(focKey).concat(loose.map((l) => { const k = l[2] || pc; return CAB[k] ? String(k) : ''; })), same = keys.length > 1 && keys.every((k) => !!k && k === keys[0]);
+    const ends = at.filter((g) => g.path[0] === id || g.path[g.path.length - 1] === id);
+    const join = same && !loose.length && at.length === 2 && ends.length === 2 && !!joinPath(at[0].path, id, at[1].path, id, null);
+    return { at, loose, same, join, dn: same && el === 'Pole' && at.every((g) => g.ex || !isFig8(g.cab)), el };
+  }
+  /** (stage 38, item 147) Connected: the two RUNs that end at id (meetHow's join) made one RUN through it, as Make cable joins them: the lower
+      number keeps its number and way, the other's far end (and its New / Existing there) becomes its end; the RUNs after the one taken off move
+      down a number. F changed in place. { n, gone } or null. */
+  function rtConnect(id, F) {
+    const m = meetHow(id, F); if (!m.join) return null;
+    const [a, b] = m.at, s = a.n < b.n ? a : b, o = s === a ? b : a, P = joinPath(s.path, id, o.path, id, null); if (!P) return null;
+    const far = o.path[0] === id ? o.toSt : o.fromSt; if (P[0] !== s.path[0]) s.fromSt = far || ''; else s.toSt = far || '';
+    s.path = P; ugsOnto(s, o); if (!s.cableId && o.cableId) s.cableId = o.cableId;
+    F.splice(F.indexOf(o), 1); F.forEach((g) => { if (g.n > o.n) g.n--; });
+    return { n: s.n, gone: o.n, moved: F.some((g) => g.n >= o.n) };
+  }
+  /** Route's question: Connected (one cable, no closure), with Undo. */
+  function rtJoinAt(id) {
+    const F = fibers(); if (!meetHow(id, F).join) { toast('Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them', 4000); return false; }
+    const snap = routeSnap(), r = rtConnect(id, F); if (!r) return false;
+    routeUndo.push(snap); setRoute(null, F); rtPend = rtPend.filter((q) => q.id !== id); rtAskedAt(id); fibSel = r.n; rtPick = null;
+    const p = points.find((x) => x.id === id); routeRefresh([id]); LOG.info('route.connect', { el: elemOf(p || {}) });
+    toast(`${p ? p.poleId || '(no ID)' : ''}: RUN ${r.gone} joined to RUN ${r.n}, one cable with no closure${r.moved ? ' (the RUNs after it move down a number)' : ''}. ↶ Undo splits them again`, 4500); return true;
+  }
   /** Make cable: the spans of cable cab on no RUN become RUNs (one for each stretch), joined to a RUN of theirs where they meet at a plain pole. */
   function rtMakeCable(cab) {
     const g = looseGroups(routeModel()).find((x) => x.cab === cab); if (!g) return; const sub = looseLinks(g); if (!sub.length) return;
@@ -8906,7 +8942,8 @@
         const others = F.filter((g) => g !== f && g.path.includes(id)), loose = links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1])));
         if ((!others.length && !loose.length) || rtAsked.has(rtMeet(id, F))) return;
         const how = others.map((g) => `RUN ${g.n}${g.ex ? ` (existing ${exCores(g)}C)` : ''}`).concat(loose.length ? [`${loose.length} span${loose.length === 1 ? '' : 's'} on no cable`] : []);
-        rtPend.push({ id, fids: [f, ...others].map(fidOf), dn: el === 'Pole' && [f, ...others].every((g) => g.ex || !isFig8(g.cab)), text: `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs ((stage 36, item 132) fids: its cables)
+        const mh = meetHow(id, F, by); // ((stage 38, item 147) the same cable: Connected too; cables that differ: a closure only)
+        rtPend.push({ id, fids: [f, ...others].map(fidOf), dn: mh.dn, join: mh.join, text: `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs ((stage 36, item 132) fids: its cables)
       });
     }
     fibTouched = false; routeRefresh(f ? [f.path[0], f.path[f.path.length - 1]] : []);
@@ -9471,7 +9508,7 @@
       h = `<div class="rt-ask rt-conf" role="group" aria-label="Confirm on the map"><div><b>Tap ${hEsc(p ? p.poleId || '(no ID)' : '')} again</b> to add a ${rtConf.kind === 'dn' ? 'dummy NAP' : 'closure'} there.</div><div class="rt-acts"><button class="ib" type="button" data-rt="confcancel">Cancel</button></div></div>`;
     } else {
       if (rtPend.length) { const q = rtPend[0], p = by.get(q.id) || points.find((x) => x.id === q.id);
-        h += `<div class="rt-ask" role="group" aria-label="Closure question"><div><b>${hEsc(p ? p.poleId || '(no ID)' : '')}</b> · ${hEsc(q.text)}</div><div class="rt-acts"><button class="ib" type="button" data-rt="askno">Not now</button>${q.dn ? '<button class="ib" type="button" data-rt="askdn">Dummy NAP</button>' : ''}<button class="ib primary" type="button" data-rt="askclo">Closure</button></div></div>`; }
+        h += `<div class="rt-ask" role="group" aria-label="Closure question"><div><b>${hEsc(p ? p.poleId || '(no ID)' : '')}</b> · ${hEsc(q.text)}</div><div class="rt-acts"><button class="ib" type="button" data-rt="askno">Not now</button>${q.join ? '<button class="ib" type="button" data-rt="askjoin" title="The same cable (type and size): one cable, no closure">Connected</button>' : ''}${q.dn ? '<button class="ib" type="button" data-rt="askdn">Dummy NAP</button>' : ''}<button class="ib primary" type="button" data-rt="askclo">Closure</button></div></div>`; }
       const sel = routeSel && !rtPairs && (!f || !pen) ? by.get(routeSel) : null, LG = looseGroups(R), GP = rtPairs ? [] : rtGaps(R); // (stage 36, item 128) the spans on no RUN, the gaps
       if (rtPick && (rtPick.n != null ? fibSel !== rtPick.n || !all.some((g) => g.n === rtPick.n) : fibSel != null || !LG.some((g) => g.cab === rtPick.loose))) rtPick = null; // (a cable picked: gone, or another lit)
       if (rtSplit != null && (!rtPick || rtPick.n !== rtSplit)) rtSplit = null;
@@ -9574,6 +9611,7 @@
     if (a === 'fib' && g) { rtActivate(g.n, 'end'); routeRefresh(); return; }
     if (a === 'askno') { const q = rtPend.shift(); if (q) rtAskedAt(q.id); routeRefresh(); return; } // ((stage 36, item 132) for this meeting: what meets there now)
     if (a === 'askclo' || a === 'askdn') { const q = rtPend[0]; if (q) rtAskConf(q.id, a === 'askdn' ? 'dn' : 'clo', 'ask'); return; } // v2.42.22: zoom in, a second tap adds it
+    if (a === 'askjoin') { const q = rtPend[0]; if (q) rtJoinAt(q.id); return; } // ((stage 38, item 147) the same cable: one cable, no closure)
     if (a === 'unsel') { routeSel = null; routeRefresh([id]); return; }
     if (a === 'cont' && g) { if (fibAdd != null && fibAdd !== g.n) rtFinish(true); rtStart(g.n, b.dataset.w); rtSetPen(true, [id]); return; }
     if (a === 'newhere') { if (fibAdd != null) rtFinish(); rtPenSet(); rtOpenSheet({ from: id }); return; } // v2.42.24: the New cable sheet from this pole
@@ -27508,10 +27546,12 @@
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
     const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
     const was = { recs: {}, runs: {} }, cef = splCefIn(name, records, runs, was); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
+    const meet = {}; if (R) { const F0 = fibers(name), by = new Map(routePts().map((p) => [p.id, p])); // ((stage 38, item 147) where cables end with no closure: Connected, a closure, a dummy NAP (meetHow))
+      F0.forEach((f) => [f.path[0], f.path[f.path.length - 1]].forEach((id) => { if (meet[String(id)]) return; const mh = meetHow(id, F0, by); if (mh.at.length + mh.loose.length > 1) meet[String(id)] = { join: mh.join, dn: mh.dn, same: mh.same }; })); }
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records, runs, ...(cef.length ? { cef, cefWas: was } : {}) }; // (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
+      records, runs, ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}) }; // (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -27667,6 +27707,72 @@
     }
     return { ok: true, msg: '', poleId: v, project: spliceData(name) };
   }
+  /* (stage 38, items 146 and 147) The plan changed from the splicing details, as the user changes it on the plan (one step of the page, with its
+     Undo): v.act 'off' (the closure or dummy NAP at record recId taken off the plan, v.type 'closure' | 'dnap': the pole's or box's Closure (or
+     NAP) answer off, as its form's switch, or the Closure / NAP pin that holds it (v.pin) deleted, as its record's Delete), 'join' (the two
+     cables that end at recId made one cable, no closure: meetHow, rtConnect), 'clo' / 'dn' (a closure or a dummy NAP added there, as Route's
+     question adds one), 'back' (one of these undone: v.key, what it changed kept here; its answer's back is the change again, for Redo).
+     Drawing editing allowed, the record's lock, the approval (changedAfterApproval) and the Drawing's ↶ (when it is open on the project) as the
+     plan's own edits. { ok, msg, project, back: what undoes it }. */
+  const splPlanSnaps = new Map();
+  async function splicePlanEdit(recId, v) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no };
+    if (!permOk('edit')) return { ok: false, msg: permAsk('edit') };
+    const name = splNow.name, o = v && typeof v === 'object' ? v : {}, id = String(recId);
+    if (o.act === 'back') return splPlanBack(name, String(o.key || ''));
+    const p = points.find((x) => String(x.id) === id && x.project === name), el = p ? elemOf(p) : '';
+    if (!p) return { ok: false, msg: 'That record is not in the project any more' };
+    if (!(el === 'Pole' || UG_BOXES.has(el))) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box' };
+    let pin = o.act === 'off' && o.pin && String(o.pin) !== id ? points.find((x) => String(x.id) === String(o.pin) && x.project === name) : null; if (pin && !['Closure', 'NAP'].includes(elemOf(pin))) pin = null;
+    const tgt = pin || p, lk = tmHooks.locked ? tmHooks.locked(tgt.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
+    const key = `pe${uid()}`, snap = { v: JSON.parse(JSON.stringify(o)), recs: [JSON.parse(JSON.stringify(tgt))], ph: [], route: null }, now = new Date().toISOString(), nm = p.poleId || '(no ID)';
+    let what = '';
+    try {
+      if (o.act === 'off') {
+        const dn = o.type === 'dnap';
+        if (pin) { // (its record's Delete: the record and its photos, its spans and cables (a cable through it stays joined), the deletion passed on)
+          for (const x of allPids(pin)) { const st = await dbGet('photos', x).catch(() => null); if (st) snap.ph.push(st); }
+          const onR = links().some(([a, b]) => a === pin.id || b === pin.id) || fibers().some((f) => f.path.includes(pin.id)); if (onR) snap.route = routeSnap();
+          await dbDel('points', pin.id); await deletePhotosIfUnused(allPids(pin), new Set([pin.id])); points = points.filter((x) => x.id !== pin.id);
+          if (onR) { const q = routeDrop(new Set([pin.id]), links(), fibers()); setRoute(q.l, q.f); }
+          S.meta = S.meta || {}; const mm = { ...(S.meta[name] || {}) }; mm.gone = { ...(mm.gone || {}), [pin.id]: now }; S.meta[name] = mm; persist(); changedAfterApproval(name, 'delete');
+          what = `${dn ? 'dummy NAP' : 'closure'} deleted`;
+        } else {
+          const has = dn ? (p.nap || p.napId) && /dummy/i.test((p.boq || {}).napType || '') : p.closure || p.closureId;
+          if (!has) return { ok: false, msg: `There is no ${dn ? 'dummy NAP' : 'closure'} at ${nm} on the plan any more` };
+          const err = await splWriteRec(p, { ...FIELD_OFF[dn ? 'nap' : 'closure'](p), updated: now, updatedBy: byLine() }, 'planoff'); if (err) return { ok: false, msg: err };
+          what = `${dn ? 'dummy NAP' : 'closure'} off in its record`;
+        }
+      } else if (o.act === 'join') {
+        const F = fibers(), R0 = routeSnap(); if (!rtConnect(p.id, F)) return { ok: false, msg: 'Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them' };
+        snap.route = R0; snap.recs = []; setRoute(null, F); if (routeMode) routeUndo.push(R0); what = 'cables joined (no closure)';
+      } else if (o.act === 'clo' || o.act === 'dn') {
+        if (p.closure || p.closureId || p.nap || p.napId) return { ok: false, msg: `${nm} has a closure or a NAP on the plan already` };
+        if (o.act === 'dn' && !meetHow(p.id).dn) return { ok: false, msg: 'A dummy NAP goes on a pole where the cables are the same cable (and none a figure 8): a closure here' };
+        if (!(o.act === 'dn' ? await rtAddDummyNap(p.id) : await rtAddClosure(p.id))) return { ok: false, msg: 'Not saved: try again' };
+        what = o.act === 'dn' ? 'dummy NAP added' : 'closure added';
+      } else return { ok: false, msg: 'This G-eSAA cannot do that yet: update the app' };
+    } catch (e) { LOG.warn('splice.plan', errInfo(e)); return { ok: false, msg: 'The plan could not be saved: try again' }; }
+    if (splNow) splNow.wrote = true; renderPoles();
+    splPlanSnaps.set(key, snap); while (splPlanSnaps.size > 80) splPlanSnaps.delete(splPlanSnaps.keys().next().value);
+    try { if (drw && drw.project === name) drwUndoPush(`${what} (splicing details)`, snap.recs.length ? snap.recs : null, { ph: snap.ph, route: snap.route }); } catch (e) { /* the Drawing's ↶ only */ }
+    LOG.info('splice.plan', { act: o.act, pin: !!pin, el });
+    return { ok: true, msg: '', project: spliceData(name), back: { act: 'back', key } };
+  }
+  /** (stage 38) A plan change from the splicing details undone: the records, photos and route as they were; its answer's back: the change again. */
+  async function splPlanBack(name, key) {
+    const s = splPlanSnaps.get(key); if (!s) return { ok: false, msg: 'The splicing details were opened again since: change it on the plan' };
+    for (const r of s.recs) { const lk = tmHooks.locked ? tmHooks.locked(r.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; }
+    try {
+      for (const x of s.ph) await dbPut('photos', x).catch(() => {});
+      if (s.recs.length) { const mm = { ...(S.meta[name] || {}) }, g = { ...(mm.gone || {}) };
+        for (const r of s.recs) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; else points.push(r); delete g[r.id]; rtAskedOff(r.id); }
+        mm.gone = g; if (!Object.keys(g).length) delete mm.gone; S.meta[name] = mm; persist(); changedAfterApproval(name, 'record'); }
+      if (s.route) setRoute(s.route.l, s.route.f);
+    } catch (e) { LOG.warn('splice.plan.back', errInfo(e)); return { ok: false, msg: 'The plan could not be saved: try again' }; }
+    splPlanSnaps.delete(key); if (splNow) splNow.wrote = true; renderPoles(); LOG.info('splice.plan.back', { act: s.v.act });
+    return { ok: true, msg: '', project: spliceData(name), back: s.v };
+  }
   /** A new cable of n fibers: the cable type of that size, in the RUN's own family first, then the project's, figure 8, UG, light. */
   const splCab = (f, n) => { const pc = pmeta().cable, fams = [CAB[f.cab] && CAB[f.cab].fam, CAB[pc] && CAB[pc].fam, 'fig8', 'conv', 'ug', 'convug', 'light'].filter(Boolean);
     for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n); if (k) return k; } return ''; };
@@ -27778,6 +27884,7 @@
   window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
+    planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store

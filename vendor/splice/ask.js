@@ -272,7 +272,8 @@
     recs.forEach(function (r) { if (kindOf(r) === 'closure' && (r.nap || r.napId) && dummyT(r.boq.napType)) both.push(String(r.poleId || r.closureId || r.id).toUpperCase()); });
     if (both.length) notes.push('both:' + both.join(', '));
     var out = { id: String(d.id || d.name || 'project'), name: String(d.name || ''), site: d.site || '', title: d.title || {}, refNames: d.refNames || [],
-      records: recs, runs: runs.filter(function (R) { return R.path.length > 1; }), app: true, keys: 'ends', notes: notes, folded: folded, pins: pins };
+      records: recs, runs: runs.filter(function (R) { return R.path.length > 1; }), app: true, keys: 'ends', notes: notes, folded: folded, pins: pins,
+      meet: d.meet && typeof d.meet === 'object' ? JSON.parse(JSON.stringify(d.meet)) : {} }; /* (stage 38, item 147) where cables end with no closure, the app's rule: { id: { join, dn, same } } */
     /* (stage 36, item 131) the project as it was without the CEF plans' closures and UG cables (d.cefWas: those records and RUNs before; a
        record the CEF added: null), for the site's answers carried over (SplicePipe.open) */
     var W = d.cefWas; if (W && typeof W === 'object' && W.recs && W.runs) {

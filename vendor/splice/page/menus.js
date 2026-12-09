@@ -77,16 +77,18 @@
   function boot() { scan(); new MutationObserver(scan).observe(document.body, { childList: true, subtree: true }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  /* (demo 6) a small "are you sure" box in the page (Enter: the default button, Esc: cancel): ask(text, yesWord, onYes, { bad, no }) */
+  /* (demo 6) a small "are you sure" box in the page (Enter: the default button, Esc: cancel): ask(text, yesWord, onYes, { bad, no, alt }).
+     (stage 38, item 146) o.alt { label, fn, title }: a second way, its own button between Cancel and the default one */
   var asked = null;
   function ask(html, yes, fn, o) {
-    o = o || {}; asked = { fn: fn, back: document.activeElement };
+    o = o || {}; var alt = o.alt && o.alt.label && typeof o.alt.fn === 'function' ? o.alt : null; asked = { fn: fn, alt: alt ? alt.fn : null, back: document.activeElement };
+    var esc1 = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     window.UI.overlay('<div class="dlg askdlg" role="alertdialog" aria-modal="true" aria-labelledby="askT"><h2 id="askT">' + (o.title || 'Are you sure?') + '</h2><p class="lead">' + html + '</p>' +
-      '<div class="btnrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close" title="Esc">' + (o.no || 'Cancel') + '</button><button type="button" class="btn ' + (o.bad ? 'bad' : 'primary') + '" data-ok data-askyes title="Enter">' + yes + '</button></div></div>');
+      '<div class="btnrow askrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close" title="Esc">' + (o.no || 'Cancel') + '</button>' + (alt ? '<button type="button" class="btn" data-askalt' + (alt.title ? ' title="' + esc1(alt.title) + '"' : '') + '>' + alt.label + '</button>' : '') + '<button type="button" class="btn ' + (o.bad ? 'bad' : 'primary') + '" data-ok data-askyes title="Enter">' + yes + '</button></div></div>');
     setTimeout(function () { var y = document.querySelector('[data-askyes]'); if (y) try { y.focus(); } catch (x) { /* none */ } }, 0);
   }
   document.addEventListener('click', function (e) {
-    var y = e.target.closest && e.target.closest('[data-askyes]'); if (!y || !asked) return; e.stopPropagation(); var a = asked; asked = null; window.UI.closeOverlay(); a.fn();
+    var y = e.target.closest && e.target.closest('[data-askyes], [data-askalt]'); if (!y || !asked) return; e.stopPropagation(); var a = asked; asked = null; window.UI.closeOverlay(); if (y.hasAttribute('data-askalt')) { if (a.alt) a.alt(); } else a.fn();
   }, true);
   window.UIdd = { scan: scan, close: close, refresh: refresh, isOpen: function () { return !!open; }, ask: ask };
 
