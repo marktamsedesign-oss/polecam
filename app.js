@@ -8696,21 +8696,35 @@
   const looseLinks = (g) => links().filter((l) => g.keys.has(spanKey(l[0], l[1])));
   /** The gaps: a pole on no span and no cable between an end of one piece of a cable (a proposed RUN, or a stretch of spans on none) and an end
       of another of the same cable, within the capture gap of both and about on the way between them. [{ cab, a, p, b, A, B }] (A, B: { n (null:
-      spans on no RUN), path }), each pole and end once, the shortest first. */
+      spans on no RUN), path }), each pole and end once, the shortest first. (stage 37, decision 6) Then a closure's point on no span and no cable
+      (a pole with a closure or a dummy NAP, or with a closure or dummy NAP pin on it; a handhole, manhole or service box with a closure) within the
+      capture gap of a cable's free end (a pole's or a box's: not a site's, and no other piece of cable there), further on from it than the point before
+      it: a gap with that end alone (b '', B null). */
   function rtGaps(R) {
     if (!R) return [];
     const by = new Map(routePts().map((p) => [p.id, p])), F = fibers(), pieces = F.filter((f) => !f.ex && f.path.length > 1).map((f) => ({ cab: f.cab || '', n: f.n, path: f.path }));
     looseGroups(R).forEach((g) => looseStretches(looseLinks(g)).forEach((r) => pieces.push({ cab: r.cab || '', n: null, path: r.path })));
-    if (pieces.length < 2) return [];
+    if (!pieces.length) return [];
     const on = new Set(); links().forEach((l) => { on.add(l[0]); on.add(l[1]); }); F.forEach((f) => f.path.forEach((id) => on.add(id)));
-    const free = [...by.values()].filter((p) => elemOf(p) === 'Pole' && !on.has(p.id)); if (!free.length) return [];
+    const free = [...by.values()].filter((p) => elemOf(p) === 'Pole' && !on.has(p.id));
     const G = pol().autoGap || 120, E = [], cand = [];
     pieces.forEach((q, i) => [q.path[0], q.path[q.path.length - 1]].forEach((id) => { const p = by.get(id); if (p) E.push({ id, i, p }); }));
-    free.forEach((p) => { const nb = E.filter((e) => haversine(e.p, p) <= G);
+    if (pieces.length > 1) free.forEach((p) => { const nb = E.filter((e) => haversine(e.p, p) <= G);
       nb.forEach((x) => nb.forEach((y) => { if (y.i <= x.i || x.id === y.id || pieces[x.i].cab !== pieces[y.i].cab) return;
         const d1 = haversine(x.p, p), d2 = haversine(p, y.p); if (d1 + d2 <= haversine(x.p, y.p) * 1.3 + 5) cand.push({ cab: pieces[x.i].cab, a: x.id, p: p.id, b: y.id, A: pieces[x.i], B: pieces[y.i], d: d1 + d2 }); })); });
     const took = new Set(), out = [];
     cand.sort((x, y) => x.d - y.d).forEach((c) => { if (took.has(c.p) || took.has(c.a) || took.has(c.b)) return; [c.p, c.a, c.b].forEach((x) => took.add(x)); out.push(c); });
+    // (stage 37, decision 6) the owner: a closure's pole left off the cable at its end, as the stage 36 gaps are (Join: the span to it, the cable carried on)
+    const BOX = ['Handhole', 'Manhole', 'Service box'], line = (p) => !!p && (elemOf(p) === 'Pole' || BOX.includes(elemOf(p)));
+    const ends = E.filter((e) => !took.has(e.id) && line(e.p) && pieces.filter((q) => q.path.includes(e.id)).length === 1); // (a cable's free end: no other piece there)
+    if (ends.length) {
+      const pins = projPoints().filter((q) => elemOf(q) === 'Closure' || (elemOf(q) === 'NAP' && /dummy/i.test((q.boq || {}).napType || ''))), dn = (t) => /dummy/i.test(t || '');
+      const clo = (p) => { if (elemOf(p) !== 'Pole') return !!boxClo(p); const b = p.boq || {}; return !!(p.closure || p.closureId || ((p.nap || p.napId) && dn(b.napType)) || ((p.nap2 || p.nap2Id) && dn(b.nap2Type)) || pins.some((q) => haversine(p, q) < 30)); };
+      const one = [];
+      by.forEach((p) => { if (on.has(p.id) || took.has(p.id) || !line(p)) return; const nb = ends.filter((e) => haversine(e.p, p) <= G); if (!nb.length || !clo(p)) return;
+        nb.forEach((e) => { const P = pieces[e.i].path, pv = by.get(P[0] === e.id ? P[1] : P[P.length - 2]), d = haversine(e.p, p); if (pv && haversine(pv, p) <= d) return; one.push({ cab: pieces[e.i].cab, a: e.id, p: p.id, b: '', A: pieces[e.i], B: null, d }); }); });
+      one.sort((x, y) => x.d - y.d).forEach((c) => { if (took.has(c.p) || took.has(c.a)) return; took.add(c.p); took.add(c.a); out.push(c); });
+    }
     return out;
   }
   /** Two pieces of a cable as one way: A (its ids) at its end a, then via (a pole, or none), then B from its end b (b === a: they meet there).
@@ -8762,11 +8776,12 @@
   /** Join a gap (a, p, b as rtGaps found it): the two spans through the pole, of its cable; two RUNs one (the lower number keeps it), a RUN and
       spans on none: the RUN goes on along them. */
   function rtJoinGap(a, p, b) {
-    const gp = rtGaps(routeModel()).find((x) => x.a === a && x.p === p && x.b === b); if (!gp) return;
+    const gp = rtGaps(routeModel()).find((x) => x.a === a && x.p === p && x.b === (b || '')); if (!gp) return;
     const F = fibers(); routeUndo.push(routeSnap()); let L2 = links(); const have = new Set(L2.map((l) => spanKey(l[0], l[1])));
-    [[gp.a, gp.p], [gp.p, gp.b]].forEach(([x, y]) => { if (!have.has(spanKey(x, y))) L2 = L2.concat([linkWith(x, y, gp.cab)]); });
-    const fa = gp.A.n != null ? F.find((f) => f.n === gp.A.n) : null, fb = gp.B.n != null ? F.find((f) => f.n === gp.B.n) : null; let s = null;
-    if (fa && fb) { const kA = fa.n < fb.n, o = kA ? fb : fa; s = kA ? fa : fb; const P = joinPath(s.path, kA ? gp.a : gp.b, o.path, kA ? gp.b : gp.a, gp.p);
+    (gp.B ? [[gp.a, gp.p], [gp.p, gp.b]] : [[gp.a, gp.p]]).forEach(([x, y]) => { if (!have.has(spanKey(x, y))) L2 = L2.concat([linkWith(x, y, gp.cab)]); });
+    const fa = gp.A.n != null ? F.find((f) => f.n === gp.A.n) : null, fb = gp.B && gp.B.n != null ? F.find((f) => f.n === gp.B.n) : null; let s = null;
+    if (!gp.B) { if (fa) { s = fa; if (fa.path[fa.path.length - 1] === gp.a) { fa.path = fa.path.concat([gp.p]); fa.toSt = ''; } else { fa.path = [gp.p].concat(fa.path); fa.fromSt = ''; } } } // ((stage 37, decision 6) a closure's point at a cable's end: the span to it; its RUN carried on to it)
+    else if (fa && fb) { const kA = fa.n < fb.n, o = kA ? fb : fa; s = kA ? fa : fb; const P = joinPath(s.path, kA ? gp.a : gp.b, o.path, kA ? gp.b : gp.a, gp.p);
       if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; ugsOnto(s, o); F.splice(F.indexOf(o), 1); F.forEach((g) => { if (g.n > o.n) g.n--; }); } else s = null; }
     else if (fa || fb) { s = fa || fb; const P = joinPath(s.path, fa ? gp.a : gp.b, (fa ? gp.B : gp.A).path, fa ? gp.b : gp.a, gp.p); if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; } else s = null; }
     setRoute(L2, F); rtPick = s ? { n: s.n } : rtPick && rtPick.loose != null ? rtPick : null; fibSel = rtPick && rtPick.n != null ? rtPick.n : null; rtSplit = null; routeRefresh([gp.p]);
@@ -9477,7 +9492,7 @@
         h += `<div class="rt-row"><button class="rt-fname" type="button" data-rt="pop" data-p="cab" aria-label="Cable of RUN ${g.n}: ${hEsc(fibCabName(g))}. Change it for the whole cable"><i class="${g.ex ? 'ex' : ''}" style="background:${fibColor(g)};color:${fibColor(g)}"></i>RUN ${g.n} <u>${hEsc(fibSay(g))} ▾</u></button>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
           + `<div class="rt-meta rt-wrap" id="rtLive">${spl ? `<b>Tap the pole to split RUN ${g.n} at</b>` : `${hEsc(endSay(g, 'from', by))} → ${hEsc(endSay(g, 'to', by))} · ${fmtLen(info ? info.len || 0 : 0)}`}</div>`
           + `<div class="rt-acts"><button class="ib" type="button" data-rt="ext" data-n="${g.n}">✎ Extend</button><button class="ib" type="button" data-rt="split" data-n="${g.n}" aria-pressed="${spl}"${g.path.length > 2 ? '' : ' disabled'}>✂ Split</button>${spanSel ? '<button class="ib" type="button" data-rt="spanx">Span ›</button>' : ''}<button class="ib" type="button" data-rt="det" data-n="${g.n}">Details</button><button class="ib danger" type="button" data-rt="del" data-n="${g.n}">${rtDelArm === g.n ? 'Tap again to delete' : 'Delete'}</button></div>`
-          + gapRows(GP.filter((q) => q.A.n === g.n || q.B.n === g.n));
+          + gapRows(GP.filter((q) => q.A.n === g.n || (q.B && q.B.n === g.n)));
       } else if (pk) { // (stage 36, item 128) the spans of a cable on no RUN, picked: Make cable, Delete
         const g = LG.find((x) => x.cab === pk.loose), dk = `L:${g.cab}`;
         h += `<div class="rt-row"><span class="rt-fname"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i>${hEsc(cabSay(g.cab))}</span>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
