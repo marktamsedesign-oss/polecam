@@ -403,8 +403,10 @@
   function dnUse(id) { return ST.ctx ? PIPE.enc.dnUse({ A: ST.A, ctx: ST.ctx }, id) : ''; }
   function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
   function cabOf(key) { return (ST.ctx.cab || {})[key] || null; }
-  function shortCab(key) { var c = cabOf(key); return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + ' ' + ptName(c.from) + '–' + ptName(c.to) : key; }
-  function cabTitle(key) { var c = cabOf(key); return c ? (c.name || 'TBF') + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') : 'Cable'; }
+  /* (stage 35, item 125) a cable's size in words with its placement: 72C new AE, 72C existing UG (none when not known) */
+  function cabSz(c) { return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + (c.meth ? ' ' + c.meth : '') : ''; }
+  function shortCab(key) { var c = cabOf(key); return c ? cabSz(c) + ' ' + ptName(c.from) + '–' + ptName(c.to) : key; }
+  function cabTitle(key) { var c = cabOf(key); return c ? (c.name || 'TBF') + ' · ' + cabSz(c) : 'Cable'; }
   function runOf(fid) { return (ST.P.runs || []).filter(function (r) { return r.fid === fid; })[0] || null; }
   function piecesOf(fid) { return B().pieces.filter(function (p) { return p.fid === fid; }); }
   /* a cable's ID and an existing cable's leg as the drawings print them: typed here, else its RUN's own (SplicePipe.cidMaps) */
@@ -474,6 +476,6 @@
   window.UIcore = { notPlan: notPlan, frmBake: frmBake, READY: READY, ST: ST, HOST: HOST, PIPE: PIPE, isOpen: isOpen, setOpen: setOpen, fold: fold, info: info, CHEV: CHEV, unfold: function (on) { UNFOLD = !!on; }, foldsKept: function () { return Object.assign({}, FOLD); }, $: $, esc: esc, clone: clone, H: H, W0: W0, phone: phone, LEGC: LEGC, COLS: COLS, HLS: HLS, SP: SP, AK: AK,
     keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
     op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
-    ptName: ptName, ptType: ptType, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
+    ptName: ptName, ptType: ptType, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
     partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf };
 })();

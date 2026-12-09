@@ -8,7 +8,10 @@
      past it. The same on the survey's ODF (its record, through the app) and on a dummy NAP.
    - Item 120 (the owner: "reserve date will be automatically capture on the background. no user can edit it"): a port set reserve (the grid,
      a row of the grid, the Terminations' buttons) gets the device's date, shown as words; kept when its site or project is typed; vacant
-     then reserve again: that day; an older reserve with a typed date keeps it, one with none says "Not recorded" (none made up). */
+     then reserve again: that day; an older reserve with a typed date keeps it, one with none says "Not recorded" (none made up).
+   - Item 125 (the owner: "add on the cable details inside the splicing the AE if aerial FOC and UG for the underground"): the app sends each
+     cable's AE or UG (its cable type; an existing one of no known type: its spans', AE/UG for both); the single line, the cable's page and
+     the cables list say it; a cable placed by hand: chosen on its page (Aerial or underground), Not known prints nothing; typed words kept. */
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -195,6 +198,38 @@ test('item 120: the reserve date set by the page when a port is reserved (the gr
   assert.ok(notes.some((s) => s.indexOf('RESERVED ' + D0) >= 0), notes.join(' / '));
   const ftp = await S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'd7site01' && r.port === 37).map((r) => r.resDate));
   assert.deepEqual(ftp, [D0], 'the FTP');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('item 125: AE or UG from the app (a UG cable type; an existing cable of no known type on AE and UG spans: AE/UG) on the single line, its page and the cables list; a cable placed by hand: chosen on its page; typed words kept', async () => {
+  const { ctx, page, fr, errors } = await openPage({ edit: (b) => { const [ex, nw] = b.meta.fibers; ex.cab = ''; nw.cab = 'CU24';
+    const P = ex.path, h = Math.floor(P.length / 2); b.meta.links = b.meta.links.concat(P.slice(1).map((id, i) => [P[i], id, i < h ? 'CU48' : 'F72'])); } });
+  await answer(fr); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.P.runs.filter((R) => /^d7f/.test(R.fid)).map((R) => R.fid + ' ' + R.meth)), ['d7f1 AE/UG', 'd7f2 UG'], 'what the app sends');
+  const sld = () => S(fr, () => window.UIcore.out('sld').prims.filter((q) => q.k === 'tx' && /FOC|OWN/.test(q.s)).map((q) => q.s));
+  let T = await sld(); assert.ok(T.includes('EXISTING 72 FOC AE/UG') && T.includes('24C FOC UG'), T.join(' | '));
+  await S(fr, () => window.UIpanel.openPanel('cab:d7f2')); await wait(page, 300);
+  const pg = () => S(fr, () => ({ h: (document.querySelector('#pbody .ptop h3') || {}).textContent, f: [...document.querySelectorAll('#pbody .fro, #pbody [data-dd="Aerial or underground"] .ddv')].map((e) => e.textContent) }));
+  assert.deepEqual(await pg(), { h: 'TBF · 24C new UG', f: ['Underground (UG) · from the route'] }, 'its page: from the route, not to be changed here');
+  await S(fr, () => window.UIpanel.openPanel('home')); await wait(page, 200);
+  // a cable placed by hand: not known until chosen on its page
+  await S(fr, () => { const C = window.UIcore, St = window.AskPage.state; C.change('a cable by hand', () => { const c = Object.assign({ recs: [], runs: [], ins: [] }, St.A.canvas); c.runs = c.runs.concat([{ fid: 'cv1', n: 50, size: 12, ex: false, path: ['d7tp12', 'd7site02'], len: 300 }]); St.A.canvas = c; }); window.UIpanel.openPanel('cab:cv1'); }); await wait(page, 400);
+  assert.deepEqual(await pg(), { h: 'TBF · 12C new', f: ['Not known (nothing printed)'] });
+  T = await sld(); assert.ok(T.includes('12C FOC'), 'not known: nothing added · ' + T.join(' | '));
+  await tap(page, fr, '#pbody [data-dd="Aerial or underground"] .ddbtn'); await tap(page, fr, '.ddlist:not([hidden]) [data-cab="meth"][data-v="UG"]');
+  assert.deepEqual(await pg(), { h: 'TBF · 12C new UG', f: ['Underground (UG)'] });
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.cmeth), { cv1: 'UG' }, 'kept with the splicing');
+  T = await sld(); assert.ok(T.includes('12C FOC UG'), T.join(' | '));
+  const list = await S(fr, () => { window.UIpanel.openPanel('cabs'); return [...document.querySelectorAll('#pbody [data-go^="cab:"] b')].map((b) => b.textContent); });
+  for (const t of ['72E-0701 · 72C existing AE/UG', 'TBF · 24C new UG', 'TBF · 12C new UG']) assert.ok(list.includes(t), t + ' in the cables list: ' + list.join(' | '));
+  // words typed over its words: kept, AE chosen after
+  const k = await S(fr, () => window.AskPage.state.model.cables.find((c) => c.fid === 'cv1').id);
+  await S(fr, (k) => window.UItb.setWords('clbl:' + k, ['MY OWN WORDS']), k); await wait(page, 300);
+  await S(fr, () => window.UIpanel.cabAct('meth', 'cv1', 'AE')); await wait(page, 300);
+  T = await sld(); assert.ok(T.includes('MY OWN WORDS') && !T.includes('12C FOC AE'), 'typed words kept: ' + T.join(' | '));
+  await S(fr, () => window.UIpanel.cabAct('meth', 'cv1', '')); await wait(page, 200);
+  assert.equal(await S(fr, () => window.AskPage.state.A.cmeth), undefined, 'Not known: none kept');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

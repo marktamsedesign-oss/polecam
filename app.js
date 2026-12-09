@@ -26923,6 +26923,14 @@
     });
     return got ? { len: Math.round(tot), segW, loopW, lenM: Math.round(f.len || 0) } : { len: Math.round(f.len || 0) };
   }
+  /** (stage 35, item 125, the owner: "add on the cable details inside the splicing the AE if aerial FOC and UG for the underground") a cable's
+      placement for the splicing details: AE (aerial) or UG (underground), from its cable type; an existing one of no known type, from its
+      spans' (AE/UG when it has both); '' when nothing says. */
+  function splMeth(f, SB) {
+    const mo = (k) => { const c = CAB[k]; return c ? (c.method === 'UG' ? 'UG' : 'AE') : ''; }, own = mo(f.cab); if (own) return own;
+    const P = f.path.map(String), M = new Set(); for (let i = 1; i < P.length; i++) { const sp = SB && SB.get(spanKey(P[i - 1], P[i])), m = sp ? mo(sp.cable) : ''; if (m) M.add(m); }
+    return M.size > 1 ? 'AE/UG' : M.size ? [...M][0] : '';
+  }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
@@ -26932,7 +26940,7 @@
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...splRunLen(f, SB, LA), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)

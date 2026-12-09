@@ -13,7 +13,7 @@
   var pcOf = function (k) { return JC.netOf(ctx().B).byK.get(k); };
   var farOf = function (k, id) { var p = pcOf(k); return p ? JC.farOf(p, id) : ''; };
   /** a cable end at a closure in words: its cable (ID-leg, else size and new / existing) toward its far end */
-  function endName(k, id, short) { var p = pcOf(k), c = C.cabOf(k) || {}; if (!p) return k; var cab = c.name || (p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new')); return short ? cab : cab + ' → ' + nm(farOf(k, id)); }
+  function endName(k, id, short) { var p = pcOf(k), c = C.cabOf(k) || {}; if (!p) return k; var cab = c.name || (p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') + (c.meth ? ' ' + c.meth : '')); /* (item 125) */ return short ? cab : cab + ' → ' + nm(farOf(k, id)); }
   var cut = function (t, n) { t = String(t); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
   /* (stage 33, item 100, the owner's photo 2: "24AY27-233…" cut off at the panel's edge) the words of a row kept inside their column: measured
      in the diagram's own units (its fonts in px), the name in them shortened with … (the whole on a hover, a long press) */

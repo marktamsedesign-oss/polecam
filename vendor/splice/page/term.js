@@ -19,7 +19,9 @@
   var site = function (id) { var s = ctx() && ctx().plan && ctx().plan.sites; return s && s.get ? s.get(id) || null : null; };
   var endsAt = function (id) { return (JC.netOf(ctx().B).at.get(id) || []).slice(); };
   var pcOf = function (k) { return JC.netOf(ctx().B).byK.get(k) || null; };
-  var cabW = function (k) { var p = pcOf(k), c = C.cabOf(k) || {}; return p ? (c.name || p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new')) : k; };
+  /* a cable in words: its ID, else its size (stage 35, item 125: with AE or UG when known) */
+  var szW = function (k) { var p = pcOf(k), c = C.cabOf(k) || {}; return p ? p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') + (c.meth ? ' ' + c.meth : '') : ''; };
+  var cabW = function (k) { var p = pcOf(k), c = C.cabOf(k) || {}; return p ? (c.name || szW(k)) : k; };
   function nPig(id) { if (C.ptType(id) === 'dnap') return window.UIenc.pigN(id) || 0; var s = site(id); return s ? s.cap || 0 : 0; }
   function T0(id) { var t = (ST.A.term || {})[id]; return t && typeof t === 'object' ? t : {}; }
   /* the terminations now: as set, else as the app sets them (the engine's windows) */
@@ -140,7 +142,7 @@
     var net = JC.netOf(ctx().B), p = pcOf(k), cur = id, q = p, path = [], seen = {}; if (!p) return { tag: '', txt: '', what: '' }; seen[k] = 1;
     for (var g = 0; g < 400 && q; g++) { var nx = q.from === cur ? q.to : q.from; path.push(nx); cur = nx; q = p.fid ? (net.at.get(cur) || []).filter(function (o) { return !seen[o.key] && o.fid === p.fid; })[0] : null; if (q) seen[q.key] = 1; }
     var N = path.map(nm), via = N.slice(0, -1), Lc = x ? leftOf(id, x) : [], i = Lc.map(function (o) { return o.key; }).indexOf(k);
-    return { tag: Lc.length > 1 && i >= 0 ? String(i + 1) : '', txt: '→ ' + N[N.length - 1] + (via.length ? ' (via ' + (via.length > 3 ? via.slice(0, 3).join(', ') + ' +' + (via.length - 3) : via.join(', ')) + ')' : ''), what: cabW(k) === p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') ? '' : p.size + 'C ' + (p.status === 'existing' ? 'existing' : 'new') };
+    return { tag: Lc.length > 1 && i >= 0 ? String(i + 1) : '', txt: '→ ' + N[N.length - 1] + (via.length ? ' (via ' + (via.length > 3 ? via.slice(0, 3).join(', ') + ' +' + (via.length - 3) : via.join(', ')) + ')' : ''), what: cabW(k) === szW(k) ? '' : szW(k) };
   }
   function svg(id, x, Mo) {
     var n = nPig(id), M = Mo || curMap(id), R = x.rk ? pcOf(x.rk) : null, Lc = leftOf(id, x); if (!Lc.length) return '';

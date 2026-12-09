@@ -108,6 +108,10 @@
    [E63] (stage 35, item 116, the owner: "YES" to "should a reserved or broken port's details also go in the FTP?") the FTP's row of a reserve
          port carries its site, site ID, project and reserve date (rsite, rsiteId, rproject, rdate), a broken port's its break and remarks
          (bm, brem), and both as words (note); the FTP's table sheets have a NOTES column when a row has one. The PORT NOTES stay as they are.
+   [E64] (stage 35, item 125, the owner: "add on the cable details inside the splicing the AE if aerial FOC and UG for the underground") a
+         cable's placement (model cable meth: AE, UG or AE/UG; none: not known) after FOC in its words: the single line's EXISTING 72 FOC UG
+         and 72C FOC AE, the detailed drawing's 72C NEW AE (shorter: its words share the drawing), the FTP's cable (72E-0701 · 72C FOC AE; ctype, cmeth on its rows). Not known
+         (a cable placed by hand with none set): the words as before. Words typed over a cable's words stay as typed (they replace them).
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -196,6 +200,9 @@
   function textW(s, h, bold) { const T = bold ? HVB : HV; let w = 0; for (const ch of String(s)) w += chW(T, ch); return w / 1000 * h / CAP; }
   /* a label cut to a width, ending in ... */
   function fitTx(s, h, width, bold) { s = String(s); if (textW(s, h, bold) <= width) return s; let k = s.length - 1; while (k > 1 && textW(s.slice(0, k) + '...', h, bold) > width) k--; return s.slice(0, k) + '...'; }
+  /* [E64] (stage 35, item 125) a cable's placement in its words: AE (aerial), UG (underground), AE/UG (both on its way); '' not known */
+  const methW = v => { v = String(v || '').toUpperCase().replace(/\s+/g, ''); return v === 'AE' || v === 'UG' || v === 'AE/UG' ? v : v === 'UG/AE' ? 'AE/UG' : ''; };
+  const focW = c => c.size + 'C FOC' + (c.meth ? ' ' + c.meth : '');
   function wrap(s, h, width, bold) {
     const words = String(s).split(' '), out = []; let cur = '';
     for (let w of words) {
@@ -485,7 +492,7 @@
       if (!c) return;
       if (!byId.has(c.from) || !byId.has(c.to) || c.from === c.to) { warn.push('Cable ' + (c.name || i + 1) + ': choose two different points for its ends.'); return; }
       const size = Math.max(1, Math.round(+c.size) || 12), cf = Math.max(1, Math.round(+c.fpt) || fpt), live = parseRanges(c.used).filter(f => f <= size), name = String(c.name == null ? '' : c.name).trim();
-      cables.push(Object.assign({}, c, { k: cables.length, key: String(c.id != null && String(c.id) !== '' ? c.id : name || '#' + (i + 1)), name: name || 'TBF', named: !!name, size, fpt: cf, status: c.status === 'existing' ? 'existing' : 'new',
+      cables.push(Object.assign({}, c, { k: cables.length, key: String(c.id != null && String(c.id) !== '' ? c.id : name || '#' + (i + 1)), name: name || 'TBF', named: !!name, size, fpt: cf, status: c.status === 'existing' ? 'existing' : 'new', meth: methW(c.meth),
         live, liveTubes: new Set(live.map(f => Math.ceil(f / cf))), taken: new Set(live), avoid: new Set(), links: [], tbcAt: new Set(), win: [], owner: new Map() }));
     });
     /* a cable in plain words: its ID, or (ID to follow) what it is and where it runs */
@@ -1351,8 +1358,9 @@
     /* a cable's words, under it: its ID (TBF until given), EXISTING or its length (green box) and size, its leg, NOT SPLICED for a spare */
     const cableRows = c => {
       const tl = c.status === 'existing' ? 'SITE_EXIST' : 'SITE_NEW', perBuf = c.fpt && c.fpt !== 12 ? ' · ' + c.fpt + 'F/BUFFER' : '', R = [{ d: 3, s: c.name, h: 1.7, lay: tl }];
-      if (c.status === 'existing') R.push({ d: 6, s: 'EXISTING ' + c.size + ' FOC' + perBuf, h: 1.7, lay: tl });
-      else { const t = lenTxt(c.length); R.push(t ? { d: 6.4, s: t, h: 1.8, lay: 'TEXT', box: true } : { d: 6.4, s: 'LENGTH TBF', h: 1.6, lay: 'NOTE' }); R.push({ d: 10, s: c.size + 'C FOC' + perBuf, h: 1.6, lay: 'NOTE' });
+      /* [E64] AE or UG after FOC: EXISTING 72 FOC UG, 72C FOC AE */
+      if (c.status === 'existing') R.push({ d: 6, s: 'EXISTING ' + c.size + ' FOC' + (c.meth ? ' ' + c.meth : '') + perBuf, h: 1.7, lay: tl });
+      else { const t = lenTxt(c.length); R.push(t ? { d: 6.4, s: t, h: 1.8, lay: 'TEXT', box: true } : { d: 6.4, s: 'LENGTH TBF', h: 1.6, lay: 'NOTE' }); R.push({ d: 10, s: focW(c) + perBuf, h: 1.6, lay: 'NOTE' });
         /* [E38] (stage 29, item 77) the end-to-end distance of the connections it carries, when an OTDR reading was given */
         const od = [...new Set(P.legs.filter(l => l.routed && l.test && (l.fibers || []).some(f => f.key === c.key)).map(l => otdrTxt(l.test.otdr)).filter(Boolean))];
         if (od.length) R.push({ d: 13.2, s: od.length > 1 ? 'OTDR ' + od.map(x => x.replace(/^OTDR /, '').replace(/ m$/, '')).join(' / ') + ' m' : od[0], h: 1.6, lay: 'NOTE' }); }
@@ -1767,12 +1775,12 @@
       s.ends.forEach(e => e.f.forEach((f, i) => {
         const port = e.ports[i]; if (port == null || seen.has(port)) return; seen.add(port);
         const d = D.at.get(p.id + '|' + port), r = rd[p.id + '|' + port] || (d && d.port != null && rd[d.id + '|' + d.port]) || {}, lk = P.stage === 'built' ? e.st : e.st === 'future' ? 'future' : 'planned';
-        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
+        R.push({ at: p.id, site: up(p.name), fdu, port, fiber: f, cable: e.c.name || 'TBF', ctype: focW(e.c), cmeth: e.c.meth || '', far: d ? d.txt.replace(/^→ /, '') : '', state: ST_WORDS[lk] || up(lk), otdr: r.otdr || '', opm: r.opm || '', date: r.date || '', leg: e.id });
       }));
       /* [E40] the reserve and broken ports, the pigtails no fiber reaches */
       const xst = q => (s.hold || []).indexOf(q) >= 0 ? 'RESERVE' : (s.broken || []).indexOf(q) >= 0 ? 'BROKEN' : '';
       R.forEach(r => { if (r.at === p.id && xst(r.port)) r.state = xst(r.port) + ' (' + r.state + ')'; });
-      s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port) || (s.existing && !xst(port))) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', far: '', state: xst(port) || 'SPARE', otdr: '', opm: '', date: '' }); }));
+      s.term.forEach(t => t.ports.forEach((port, i) => { if (seen.has(port) || (s.existing && !xst(port))) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: t.fibers[i], cable: t.c.name || 'TBF', ctype: focW(t.c), cmeth: t.c.meth || '', far: '', state: xst(port) || 'SPARE', otdr: '', opm: '', date: '' }); }));
       (s.hold || []).concat(s.broken || [], s.unterm || []).forEach(port => { if (seen.has(port)) return; seen.add(port); R.push({ at: p.id, site: up(p.name), fdu, port, fiber: '', cable: '', far: '', state: xst(port) || 'UNTERMINATED', otdr: '', opm: '', date: '' }); });
       /* [E63] (stage 35, item 116, the owner: "YES" to "should a reserved or broken port's details also go in the FTP?") a reserve port's site,
          site ID (PLA ID), project and reserve date, a broken port's break (m) and remarks, on its row (pn: the point's pnote, [E58]/[E61]) */
@@ -1791,7 +1799,8 @@
     /* [E63] a NOTES column (a reserve port's site, ID, project and date; a broken port's break and remarks) when a row has one */
     const nt = rows.some(r => r.note), W = AREA.x1 - AREA.x0, fr = nt ? [0.15, 0.04, 0.04, 0.13, 0.16, 0.1, 0.07, 0.06, 0.07, 0.18] : [0.17, 0.05, 0.05, 0.15, 0.2, 0.12, 0.09, 0.09, 0.08], heads = ['SITE / ODF (FDU ID)', 'PORT', 'FIBER', 'CABLE ID / LEG', 'GOES TO (SITE, PORT)', 'STATE', 'OTDR', 'OPM', 'DATE'].concat(nt ? ['NOTES (RESERVE / BREAK)'] : []);
     const cols = fr.map((f, i) => ({ t: heads[i], w: W * f, al: i === 1 || i === 2 ? 'c' : 'l' })), per = Math.max(10, Math.floor((AREA.y1 - AREA.y0 - 22) / 5.2)), pages = [];
-    const cell = r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date].concat(nt ? [r.note || ''] : []); if (r.leg) o.ref = 'leg:' + r.leg; return o; };
+    /* [E64] its cable's size and AE / UG beside its ID, when known: 72E-0701 · 72C FOC AE */
+    const cell = r => { const o = [r.site + ' · ' + r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable + (r.cmeth && r.ctype ? ' · ' + r.ctype : ''), r.far, r.state, r.otdr, r.opm, r.date].concat(nt ? [r.note || ''] : []); if (r.leg) o.ref = 'leg:' + r.leg; return o; };
     /* (with notes, a row may take two lines: a sheet holds as many lines as its height; without, as before) */
     const tall = r => nt ? Math.max(1, ...cell(r).map((v, i) => wrap(String(v == null ? '' : v), 1.6, cols[i].w - 2.4).length)) : 1, G0 = [];
     let g = [], used = 0; rows.forEach(r => { const h = tall(r); if (g.length && used + h > per) { G0.push(g); g = []; used = 0; } g.push(r); used += h; }); if (g.length) G0.push(g);
@@ -1934,7 +1943,7 @@
     const RX = CP ? 11 : 14, XE = CP ? 5 : 6;
     const cabT = c => {
       const before = parseRanges(c.used), wk = W.get(c).filter(f => lkOf(c, f) !== 'spliced'), rs = W.get(c).filter(f => lkOf(c, f) === 'spliced');
-      const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
+      const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (c.meth ? ' ' + c.meth : '') /* [E64] */ + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
       /* [E23] (demo 7, the owner: "replace in use before with Active"; "replace working ... no need to say it for it redundant the info") */
       if (!P.m.noLabelWords) {
         const ends = before.length && !P.m.noEndOf ? [endsOf(P, c.to, c, before, true, 'ACTIVE'), endsOf(P, c.from, c, before, true, 'ACTIVE')].filter(Boolean) : [];

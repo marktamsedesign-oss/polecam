@@ -1020,7 +1020,7 @@ test('terminations by buffer (item 81): no range chips; a heading block per cabl
   assert.equal((await q('.tmpg')).length, 0, 'no range chips');
   const hd = await q('.tmcols .ch');
   assert.equal(hd.length, 3, 'two cables and the FDU: ' + hd.join(' | '));
-  assert.match(hd[0], /^1 72E-0701\s*72C existing · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/);
+  assert.match(hd[0], /^1 72E-0701\s*72C existing AE · → RIVERSIDE EXCHANGE \(via CL-0712, CL-0720\)$/, '(stage 35, item 125) AE: its cable type');
   assert.match(hd[1], /^2 12C new\s*→ CL-0712$/);
   assert.match(hd[2], /^DMO701_FDU_001\s*PINEWOOD EXCHANGE · 72 pigtails$/);
   const K2 = await S(fr, () => [...document.querySelectorAll('#tmSvg [data-tm="tube"]')].map((e) => e.getAttribute('data-k')).filter((k, i, a) => a.indexOf(k) === i)[1]);
@@ -1081,20 +1081,22 @@ test('model space (item 78): the detailed drawing never laid out again either (a
   assert.deepEqual(over, [], 'a cable added: no box on another');
   assert.deepEqual(moved(c1, c2).filter((k) => Math.hypot(c1[k][0] - c2[k][0], c1[k][1] - c2[k][1]) > 25), [], 'a cable added: nothing moved but a box set clear of one it grew into, a short way');
   // a sheet laid over the detailed drawing: its frame drawn on the page (not a sheet of its own there), a sheet of its own when printed
-  const n0 = await S(fr, () => window.UIcore.out('det').ms.n);
+  /* (frames are numbered from 0; a blank one the app left out keeps its number: one more is numbered after the last) */
+  const n0 = await S(fr, () => Math.max(...window.UIcore.out('det').ms.frames.map((f) => f.i)) + 1);
   await S(fr, () => { window.UI.setView('det'); window.UItb.tbAct('sheet+'); }); await wait(page, 400);
   const nx = await S(fr, () => window.AskPage.state.E.det['@sheets']); assert.equal(nx, n0, 'one more frame');
   assert.ok(await S(fr, (k) => window.UIcore.out('det').boxes.has('frm:' + k) && window.UIcore.out('det').n === 1, nx), 'its frame drawn over the drawing');
-  assert.equal(await S(fr, (k) => window.UIcore.partInfo('frm:' + k, 'det').name, nx), 'Sheet ' + (nx + 1));
+  const nv = await S(fr, () => window.UIcore.out('det').ms.frames.length); /* (its sheet's number: the frames drawn, in order; a blank one left out not counted) */
+  assert.equal(await S(fr, (k) => window.UIcore.partInfo('frm:' + k, 'det').name, nx), 'Sheet ' + nv);
   const labs = () => S(fr, () => window.UIcore.sheetsAll().map((sh) => sh.label));
-  const L2 = 'Splicing details ' + (nx + 1);
+  const L2 = 'Splicing details ' + nv;
   assert.ok((await labs()).includes(L2), 'printed as a sheet of its own');
   // moved over the drawing (half a sheet in): what is inside it prints, every line inside the sheet's drawing area
   await S(fr, (k) => { const ms = window.UIcore.out('det').ms, W = ms.fw; window.UIcore.change('moved', () => { const ST = window.AskPage.state; ST.E.det = Object.assign({}, ST.E.det, { ['frm:' + k]: { dx: -k * W + W / 2, dy: 0 } }); }); }, nx); await wait(page, 400);
   const chk = await S(fr, (L) => { const ms = window.UIcore.out('det').ms, A = ms.area, all = window.UIcore.sheetsAll(), sh = all.filter((s) => s.label === L)[0], one = all.filter((s) => s.label === 'Splicing details 1')[0];
     const draw = (s) => s.prims.filter((q) => /^FIBER|^CLOSURE|^SITE/.test(q.lay) && q.pts && !/^(legend|title|conn)$/.test(q.part || '')), inA = (q) => q.pts.every((p) => p[0] >= A.x0 - 0.02 && p[0] <= A.x1 + 0.02 && p[1] >= A.y0 - 0.02 && p[1] <= A.y1 + 0.02);
     return { n: draw(sh).length, all: draw(sh).every(inA), one: !!one && draw(one).every(inA), frames: ms.frames.length }; }, L2);
-  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, nx + 1);
+  assert.ok(chk.n > 0, 'the frame over the drawing prints its part'); assert.ok(chk.all && chk.one, 'clipped to the drawing area'); assert.equal(chk.frames, nv);
   // hidden: no sheet for it; Undo brings it back
   await S(fr, (k) => { window.AskPage.state.sel = ['frm:' + k]; window.UI.render(); window.UItb.tbAct('hide'); }, nx); await wait(page, 400);
   assert.ok(!(await labs()).includes(L2), 'a hidden sheet prints nothing');
@@ -1121,7 +1123,7 @@ test('labels never overlap (item 79): a closure moved beside a vertical existing
   const look = (ex) => S(fr, (e) => { const r = window.Splice.build(Object.assign({}, window.AskPage.state.model, { modelSpace: true }, e), ['sld']), P = r.sheets[0].prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part));
     const cl = window.Splice.clashes(P, false).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part), syms = {};
     P.filter((q) => /^sym:/.test(q.part)).forEach((q) => { syms[q.part] = (syms[q.part] || '') + JSON.stringify(q.pts || q.c || q.p); });
-    const v = P.filter((q) => q.k === 'tx' && q.s === 'EXISTING 72 FOC' && q.part === 'clbl:d7f1~d7site02~d7tp20')[0];
+    const v = P.filter((q) => q.k === 'tx' && q.s === 'EXISTING 72 FOC AE' && q.part === 'clbl:d7f1~d7site02~d7tp20')[0];
     return { cl, syms, vrot: v ? Math.abs(v.rot) : null, leaders: r.sheets[0].prims.filter((q) => q.ldr).length }; }, ex || {});
   const was = await look({ noDeclutter: true }), now = await look();
   assert.ok(was.cl.some((c) => /lbl:d7tn20/.test(c) && /clbl:d7f1~d7tp12~d7tp20|cab:d7f1~d7site02~d7tp20/.test(c)), 'as reported: the closure\'s words over the existing cable and its words');
@@ -1827,7 +1829,8 @@ test('the detailed drawing\'s ODF boxes (stage 34, item 115, the owner: "remove 
   await S(fr, () => { const T = window.UIterm, P = [13, 14, 15, 16]; T.setPst('d7site01', P, 'reserve'); T.pnSet('d7site01', P, 'site', 'Sample Site'); T.pnSet('d7site01', P, 'siteId', 'PLA-0000'); T.pnSet('d7site01', P, 'project', 'Sample Project'); T.pnSet('d7site01', P, 'date', '2026-12-08'); }); await wait(page, 300);
   const inBox = await S(fr, () => { const o = window.UIcore.out('det'), bx = (q) => o.boxes.get(q) && o.boxes.get(q).box, out = [];
     ['d7site01', 'd7site02'].forEach((id) => { const B = bx('sym:' + id); if (!B) { out.push('no box for ' + id); return; }
-      [...o.boxes.keys()].filter((k) => /^(clbl|len|lbl):/.test(k) && k.indexOf('lbl:' + id + ':') !== 0).forEach((k) => { const q = bx(k); if (q[0] < B[2] - 0.2 && q[2] > B[0] + 0.2 && q[1] < B[3] - 0.2 && q[3] > B[1] + 0.2) out.push(k + ' in ' + id); }); });
+      /* (stage 35, item 125: each line of words on its own; a cable's words whose long last line passes under the box's corner are not in it) */
+      o.prims.filter((p) => p.k === 'tx' && /^(clbl|len|lbl):/.test(p.part || '') && p.part.indexOf('lbl:' + id + ':') !== 0).forEach((p) => { const q = window.Splice.primBox([p]); if (q[0] < B[2] - 0.2 && q[2] > B[0] + 0.2 && q[1] < B[3] - 0.2 && q[3] > B[1] + 0.2 && out.indexOf(p.part + ' in ' + id) < 0) out.push(p.part + ' in ' + id); }); });
     return out; });
   assert.deepEqual(inBox, [], 'no other words in an ODF\'s box');
   assert.deepEqual(errors, []);

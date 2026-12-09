@@ -142,6 +142,7 @@
         if (pieceBy[key]) key += '~' + (j + 1);
         var pc = { key: key, fid: R.fid, n: R.n, j: j + 1, of: cut.length - 1, from: ends[0], to: ends[1], size: R.size, fpt: +R.fpt > 0 ? +R.fpt : 12, status: R.ex ? 'existing' : 'new', len: Math.round(len), path: path.slice(i0, i1 + 1) }; if (R.ex && R.main) pc.main = true; /* (Beta 7.34, items 64/65: set as the existing main) */
         if (P.app) { pc.cid = R.cid || ''; pc.sizes = R.sizes || null; pc.notSet = !!R.notSet; }
+        if (methOf(R.meth)) pc.meth = methOf(R.meth); /* (stage 35, item 125) AE, UG or AE/UG (the app's, or set on its page: A.cmeth) */
         pieces.push(pc); pieceBy[pc.key] = pc;
       }
     });
@@ -190,6 +191,8 @@
   var dummyT = function (t) { return /dummy/i.test(t || ''); };
   /* (stage 29, item 77) a run's lengths as the PMI counts them (the app's segW: each span as the plan writes it, loopW: its loops at each
      point), kept in step with its path when points are left out (a left-out point's spans and loops go to the next stretch) */
+  /* (stage 35, item 125) a cable's placement: AE (aerial), UG (underground), AE/UG (both on its way); anything else: not known ('') */
+  function methOf(v) { v = String(v || '').toUpperCase().replace(/\s+/g, ''); return v === 'AE' || v === 'UG' || v === 'AE/UG' ? v : v === 'UG/AE' ? 'AE/UG' : ''; }
   function planW(p0, keep, segW, loopW) {
     var ok = Array.isArray(segW) && segW.length === p0.length - 1, P = [], S = [], L = [], acc = 0, accOK = true;
     p0.forEach(function (id, i) {
@@ -209,7 +212,7 @@
     recs.forEach(function (r) { by[r.id] = r; });
     var runs = (d.runs || []).map(function (R) {
       var W = planW((R.path || []).map(String), function (id) { return !!by[id]; }, R.segW, R.loopW);
-      return { fid: String(R.fid), n: +R.n || 0, size: +R.size || 0, ex: !!R.ex, cab: String(R.cab || ''), fpt: +R.fpt === 6 ? 6 : 12, cid: String(R.cid || ''), len: +R.len || 0, notSet: !!R.notSet,
+      return { fid: String(R.fid), n: +R.n || 0, size: +R.size || 0, ex: !!R.ex, cab: String(R.cab || ''), fpt: +R.fpt === 6 ? 6 : 12, cid: String(R.cid || ''), len: +R.len || 0, notSet: !!R.notSet, meth: methOf(R.meth),
         sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: W.path, segW: W.segW, loopW: W.loopW };
     });
     var onPath = {}, notes = [], folded = {}, pins = {}; /* folded: a pin (closure, dummy NAP, ODF) shown as the pole or site it stands for; pins: the pins on a pole */
@@ -436,6 +439,8 @@
       var o = { id: c.key, fid: c.fid, name: String(A.ids[c.key] || cidOf(c) || '').trim(), from: c.from, to: c.to, size: c.size, fpt: c.fpt, status: c.status, length: c.len,
         used: c.status === 'existing' ? SP.fmtRanges(tubeFibers(c.fid, c.size, c.fpt)) : '' };
       if (c.main) o.main = true; /* (Beta 7.34, item 65: the existing main: its pieces at a closure are one cable, its fibers pass through) */
+      /* (stage 35, item 125) AE or UG on its words: the app's (its cable type, or its spans'), else as set on its page (A.cmeth, by its RUN) */
+      var mt = c.meth || methOf((A.cmeth || {})[c.fid]); if (mt) o.meth = mt;
       if (B.onward[c.key] && !(A.started && B.onward[c.key] === A.start)) o.onward = true; /* (it goes on beyond a dummy NAP: not spliced in this job, even before the first answer) */
       return o;
     });

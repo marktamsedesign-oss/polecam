@@ -209,7 +209,8 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   /** A finger's tap on a part of the drawing (its key), the sheet lowered first so it is not under it. */
   const tapKey = async (k) => {
     await fr.evaluate(() => window.UI.sheetTo('peek')); await wait(page, 450);
-    const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = (b[0] + b[2]) / 2; q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
+    /* (stage 35: near its left end, not its middle: a long port label's middle can sit under the drawing's round tools on the right) */
+    const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = b[0] + Math.min(4, (b[2] - b[0]) / 2); q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
     await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
   };
   const tapEl = async (sel) => { const p = await fr.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel); await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 400); };

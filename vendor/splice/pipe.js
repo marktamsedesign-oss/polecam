@@ -639,13 +639,13 @@
   function ftpOut(ctx) {
     /* (stage 35, item 116) a reserve port's site, site ID, project and reserve date, a broken port's break (m) and remarks ([E63]) */
     return SP.ftp(ctx.plan).map(function (r) { return { port: r.port, fdu: r.fdu, fiber: r.fiber, cable: r.cable, far: r.far, state: r.state, otdr: r.otdr, opm: r.opm, date: r.date, site: r.site, at: r.at,
-      resSite: r.rsite || '', resSiteId: r.rsiteId || '', resProject: r.rproject || '', resDate: r.rdate || '', breakM: r.bm != null ? r.bm : '', breakRem: r.brem || '' }; });
+      resSite: r.rsite || '', resSiteId: r.rsiteId || '', resProject: r.rproject || '', resDate: r.rdate || '', breakM: r.bm != null ? r.bm : '', breakRem: r.brem || '', cableType: r.ctype || '' }; }); /* (item 125) 72C FOC AE */
   }
   /* the FTP as CSV (Excel opens it), the same columns as its table sheet; (stage 35, item 116) the reserve and broken ports' details in
-     columns at the end, so a reader of the older columns reads them as before */
+     columns at the end, so a reader of the older columns reads them as before; (item 125) then its cable's size and AE / UG */
   function ftpCsv(rows) {
     var q = function (v) { v = String(v == null ? '' : v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    return [['Site', 'ODF (FDU ID)', 'Port', 'Fiber', 'Cable ID / leg', 'Goes to (site, port)', 'State', 'OTDR', 'OPM', 'Date', 'Reserved for (site)', 'Site ID / PLA ID', 'Project', 'Reserve date', 'Break at (m)', 'Remarks']].concat(rows.map(function (r) { return [r.site, r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date, r.resSite, r.resSiteId, r.resProject, r.resDate, r.breakM, r.breakRem]; }))
+    return [['Site', 'ODF (FDU ID)', 'Port', 'Fiber', 'Cable ID / leg', 'Goes to (site, port)', 'State', 'OTDR', 'OPM', 'Date', 'Reserved for (site)', 'Site ID / PLA ID', 'Project', 'Reserve date', 'Break at (m)', 'Remarks', 'Cable (size, AE / UG)']].concat(rows.map(function (r) { return [r.site, r.fdu, 'P' + r.port, r.fiber === '' || r.fiber == null ? '' : 'F' + r.fiber, r.cable, r.far, r.state, r.otdr, r.opm, r.date, r.resSite, r.resSiteId, r.resProject, r.resDate, r.breakM, r.breakRem, r.cableType]; }))
       .map(function (a) { return a.map(q).join(','); }).join('\r\n') + '\r\n';
   }
   /* the fibers an export locks, on a copy of a result's answers: { A (the same object when nothing more is locked), add (how many) } */

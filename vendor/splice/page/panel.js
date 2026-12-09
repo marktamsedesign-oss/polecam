@@ -179,8 +179,8 @@
   }
   function cablesHtml(big, list) {
     var c = ctx(), L = c.B.runs.map(function (R) {
-      var pcs = C.piecesOf(R.fid); if (!pcs.length) return ''; var cid = (C.cabOf(pcs[0].key) || {}).name || '';
-      return '<button type="button" class="item' + (cid ? '' : big ? ' todo' : '') + '" data-go="cab:' + esc(R.fid) + '"><span class="ic" style="background:' + (R.ex ? 'var(--exist-bg)' : 'var(--new-bg)') + ';color:' + (R.ex ? 'var(--exist)' : 'var(--new)') + '">' + (R.size || '') + '</span><span class="tx"><b>' + esc((cid || 'TBF') + ' · ' + R.size + 'C ' + (R.ex ? 'existing' : 'new') + (R.fpt === 6 ? ' · 6 per buffer' : '')) + '</b><small>' + esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to); }).join(' · ')) + '</small></span><span class="go">›</span></button>';
+      var pcs = C.piecesOf(R.fid); if (!pcs.length) return ''; var cid = (C.cabOf(pcs[0].key) || {}).name || '', mt = (C.cabOf(pcs[0].key) || {}).meth || ''; /* (item 125) */
+      return '<button type="button" class="item' + (cid ? '' : big ? ' todo' : '') + '" data-go="cab:' + esc(R.fid) + '"><span class="ic" style="background:' + (R.ex ? 'var(--exist-bg)' : 'var(--new-bg)') + ';color:' + (R.ex ? 'var(--exist)' : 'var(--new)') + '">' + (R.size || '') + '</span><span class="tx"><b>' + esc((cid || 'TBF') + ' · ' + R.size + 'C ' + (R.ex ? 'existing' : 'new') + (mt ? ' ' + mt : '') + (R.fpt === 6 ? ' · 6 per buffer' : '')) + '</b><small>' + esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to); }).join(' · ')) + '</small></span><span class="go">›</span></button>';
     }).filter(Boolean);
     return list ? L : L.join('');
   }
@@ -505,13 +505,19 @@
     var R = C.runOf(fid), pcs = C.piecesOf(fid), a = A(), c = ctx(); if (!R || !pcs.length) return top('Cable') + '<div class="msg info">This cable is not there any more.</div>';
     var size = pcs[0].size, fpt = pcs[0].fpt || 12, nT = Math.ceil(size / fpt), on = tubesOf(fid), dots = c.dots[fid] || [], cid = C.cidOf(fid), full = (C.cabOf(pcs[0].key) || {}).name || '';
     var legF = []; pcs.forEach(function (p) { var ci = c.infoBy[p.key]; if (ci) ci.legs.forEach(function (l) { legF = legF.concat(l.fibers); }); });
-    var h = top((full || 'TBF') + ' · ' + size + 'C ' + (R.ex ? 'existing' : 'new'), esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to) + (p.len ? ' (' + String(Math.round(p.len)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' m)' : ''); }).join(' · ')));
+    var mt = (C.cabOf(pcs[0].key) || {}).meth || '', amt = pcs[0].meth || ''; /* (stage 35, item 125) AE or UG: the app's (amt), else as set here (A.cmeth) */
+    var h = top((full || 'TBF') + ' · ' + size + 'C ' + (R.ex ? 'existing' : 'new') + (mt ? ' ' + mt : ''), esc(pcs.map(function (p) { return nm(p.from) + ' – ' + nm(p.to) + (p.len ? ' (' + String(Math.round(p.len)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' m)' : ''); }).join(' · ')));
     /* (stage 34, item 108) its details as every element's: a card of fields, each named over a full-width box */
     var tb = (a.tbf || {})[fid], inp = function (iid, v0, ph, lab) { return '<span class="fbox"><input type="text" id="' + iid + '" class="mono" value="' + esc(v0) + '" placeholder="' + esc(ph) + '" data-fid="' + esc(fid) + '" aria-label="' + esc(lab) + '" autocomplete="off" spellcheck="false"' + (ST.viewOnly ? ' readonly' : '') + '></span>'; };
     var F = [{ l: 'Cable ID', v: cid || 'TBF', h: R.ex ? 'as recorded' : 'prints ' + (full || (cid ? cid + '-L1' : 'TBF')), ctl: inp('cidIn', cid, R.ex ? 'e.g. 72A7Y21-001' : 'e.g. 12A7Y26-0001', 'Cable ID') }];
     if (R.ex) F.push({ l: 'Leg', v: C.clegOf(fid), h: 'as recorded', ctl: inp('clegIn', C.clegOf(fid), 'L1', 'Leg') });
     F.push({ l: 'Size', v: size + 'C', ctl: '<div class="chips ddrow" data-dd="Size">' + (R.sizes && R.sizes.length ? R.sizes : AK.CABLE_SIZES).map(function (n) { return '<button type="button" class="chip sm" aria-pressed="' + (size === n) + '" data-cab="size" data-id="' + esc(fid) + '" data-v="' + n + '">' + n + 'C</button>'; }).join('') + '</div>' },
       { l: 'Fibers per buffer', v: fpt + ' per buffer', ctl: '<div class="chips ddrow" data-dd="Fibers per buffer"><button type="button" class="chip sm" aria-pressed="' + (fpt === 12) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="12">12 per buffer</button><button type="button" class="chip sm" aria-pressed="' + (fpt === 6) + '" data-cab="fpt" data-id="' + esc(fid) + '" data-v="6">6 per buffer</button></div>' });
+    /* (stage 35, item 125) aerial or underground: the app's (its cable type, or its spans'), else chosen here (A.cmeth): printed after FOC */
+    F.push(amt ? { l: 'Aerial or underground', v: METH[amt] || amt, ro: 1, ctl: '<span class="fro">' + esc(METH[amt] || amt) + ' · from the route</span>' }
+      : { l: 'Aerial or underground', v: mt ? METH[mt] : '', h: 'printed after FOC: ' + size + 'C FOC ' + (mt || 'AE'), ctl: '<div class="chips ddrow" data-dd="Aerial or underground" data-ph="Not known (nothing printed)">' +
+        ['AE', 'UG'].map(function (k) { return '<button type="button" class="chip sm" aria-pressed="' + (mt === k) + '" data-cab="meth" data-id="' + esc(fid) + '" data-v="' + k + '">' + METH[k] + '</button>'; }).join('') +
+        (mt ? '<button type="button" class="chip sm" data-cab="meth" data-id="' + esc(fid) + '" data-v="">Not known</button>' : '') + '</div>' });
     if (R.ex) F.push({ l: 'Not known?', v: tb ? (tb.kind === 'active' ? 'TBF (Active)' : 'TBF (' + tb.n + ' spare)') : '', h: 'TBF prints on the sheets; nothing waits for it', ctl: '<div class="chips ddrow" data-dd="Not known?" data-ph="Known (as recorded)"><button type="button" class="chip sm" data-cab="tbf" data-id="' + esc(fid) + '" data-v="active" aria-pressed="' + !!(tb && tb.kind === 'active') + '">TBF (Active)</button><button type="button" class="chip sm" data-cab="tbf" data-id="' + esc(fid) + '" data-v="spare" aria-pressed="' + !!(tb && tb.kind === 'spare') + '">TBF (spare to use…)</button>' +
         (tb ? '<button type="button" class="chip sm" data-cab="tbf" data-id="' + esc(fid) + '" data-v="off">Clear TBF</button>' : '') + '</div>' + (tb && tb.kind === 'spare' || ST.tbfAskC === fid ? '<span class="nother"><input type="number" id="tbfC" min="1" max="288" value="' + ((tb && tb.n) || 2) + '" aria-label="Spare fibers to be used"><button type="button" class="btn sm" data-cab="tbfset" data-ok title="OK (Enter)" data-id="' + esc(fid) + '">OK</button></span>' : '') });
     h += (R.ex ? '<p class="lead">An existing cable: one leg end to end, through its closures. Its ID and leg as recorded (not numbered by the app).</p>' : '<p class="lead">A new cable: one leg end to end, through its closures. The app numbers it: <b>-L1</b>; a new cable with the same ID that branches off it at a closure <b>-L2</b>, <b>-L3</b>…</p>') + detCard(fid, F, { open: true }); /* (a cable's page: its details open until folded) */
@@ -532,8 +538,10 @@
     h += '<div class="sec">Who uses it</div>' + (who || '<div class="msg info">No connection.</div>') + (sp.length ? '<div class="msg info">' + sp.length + ' fiber' + (sp.length > 1 ? 's' : '') + ' spliced, not in a connection yet (at ' + esc(sp.map(function (x) { return nm(x.at); }).filter(function (v, i, A2) { return A2.indexOf(v) === i; }).join(', ')) + ')</div>' : '');
     return h;
   }
+  var METH = { AE: 'Aerial (AE)', UG: 'Underground (UG)', 'AE/UG': 'Aerial and underground (AE/UG)' };
   function cabAct(a, fid, v) {
     var AA = A();
+    if (a === 'meth') { v = METH[v] ? v : ''; if ((((AA.cmeth || {})[fid]) || '') === v) return; C.change('cable aerial or underground', function () { AA.cmeth = Object.assign({}, AA.cmeth); if (v) AA.cmeth[fid] = v; else delete AA.cmeth[fid]; if (!Object.keys(AA.cmeth).length) delete AA.cmeth; }, { say: 'Cable: ' + (v ? METH[v] : 'aerial or underground not known'), always: true }); return; } /* (stage 35, item 125) */
     if (a === 'st') return window.UIenc.setCabSt(fid, v); /* (Beta 7.34, item 64) */
     if (a === 'size' || a === 'fpt') {
       var say = a === 'size' ? 'Cable: ' + v + 'C' : v + ' fibers per buffer', R0 = C.runOfApp(fid);
