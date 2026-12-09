@@ -4,6 +4,47 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.45 / 2.45.47 (on beta 7.44 / 2.45.46; main 2.45.45)
+
+The owner's photos and answers on Beta 7.44 (items 138-143 and the answers to 7.44's decisions). Beta only (the owner: "push to beta
+after all test pass").
+
+**Edit text** (item 138, the owner: on both the Splicing details and the CEF plan): new `vendor/cmd/txtedit.js` (`GeTxt`, in SHELL; the
+APK workflows copy `vendor/` whole), loaded by `vendor/splice/splice.html` and `vendor/cef/cef.html`: text, align, wrap, spacing, font,
+B / I / U, size, colour, highlight, shadow, This one / All like it, Automatic. Splicing: `E[view]['@fmt'][kind]`, an ID line changes the
+element's ID (`idChange`, also `detSave`), one Undo step; splice.js text widths, `FMT`, `applyEdits`, `txFrame` / `txSVG`, `toPDF` fonts,
+`toDXF` styles (shadow as a TEXT copy in the nearest ACI). CEF: `S.lab[key]` gains `al wr sp fnt b it u c sh`, `S.labF[kind]`, sheet
+texts `S.site.stx[id]`; 30_core.js, 40_iso.js, 50_export.js (SVG, PDF, DXF 2000, R12, template DXF), ui.js; app.js: the phone's Back
+closes the dialog. Old CEF plans export byte for byte as before. A splicing highlight now stays with its words when the layout moves them.
+
+**Splicing** (vendor/splice/): 139 (page/term.js: Several at once, pick several, drag over rows, tube and port boxes, a typed change
+"F13-24 → P25-36, off F37-72", Unterminate; this work's fibers asked first; an empty termination map set by the page is none, not the
+defaults), 140 (splice.js `e2eOf` in `labelsAt`, `destOf` and the detailed rows: the fibers that run end to end site to site named on every
+piece and at the ODF "Pn-m → SITE Pn-m"; the FTP and CONNECTIONS unchanged, the end-to-end ones SPARE there; `model.noE2e` gives the old
+words), 141 (a closure deleted on the plan is gone from the chain, cables that only meet are said, its answers kept, a hidden closure's
+meet page has Bring back; page-added elements stay deletable), decision 5 (one button at a CEF closure: splice the spares through or leave
+them, Undo).
+
+**Plan** (app.js, core.js, dxftpl.js, index.html): 142 (a closure in a hand hole, manhole or service box drawn beside its box, in the
+plan, the Drawing, the legend, the counts), 143 (the owner: "closure/dummy NAP should snap on the end connecting both ends of the 2 or
+more cables or end of cables + on the cable as well": the Drawing's snap points where cable ends meet, where an end meets a passing cable,
+a lone end, a box's side; More › Snap › Cable ends; Alt for a free drag), decision 3 (groundings in the PMI; a branch measured from the
+last grounding before its pole), decision 6 (a closure pole left off a cable's end listed as a gap, with Join).
+
+- **Run for the release (9 Dec, all pass):** the quick tests (`node --test tests/*.test.cjs`) 296 of 296 (new splice-s37.test,
+  box-closure.test, drawing-snap.test's new case); splicing and editor specs 106 of 106 in 10 files (new splice-s37.spec 5); the Drawing
+  specs 81 of 81 in 17 files; plan, CEF, route, team and offline specs 194 of 194 in 37 files (new text-edit.spec 4, box-closure.spec 1,
+  closure-snap.spec 2, closure-gap.spec 2; offline.spec 3); the route regressions (`run_all.py --only t229a t229b t24224b t24222a`)
+  4 files, 115 of 115 checks; the tester's harness 9 scenarios / 78 steps, the same as Beta 7.44 step for step (noise 122 both; its lines
+  do not include the drawings' fiber words, which 140 changes: those are in splice-s37); the Davao sample on a phone and a computer, no
+  page errors.
+- **Known limits:** picking several fibers works for pigtails, not fiber to fiber; a typed change applies to the cable picked (or "2: F…");
+  a pole where cables only pass through has no snap point; two lanes ending side by side give one point; existing-cable spans are not
+  snap targets; a closure pin at a box is not linked to the box; the PMI grounding row is in the exported DXF / PDF, not on the Drawing;
+  a CEF sheet text has no wrap, spacing or alignment; the CEF R12 DXF shadow uses its 8-colour palette.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
 ## Beta 7.44 / 2.45.46 (on beta 7.43 / 2.45.45; main 2.45.45)
 
 The owner's photos and answers on Beta 7.42 (items 127-137). Beta only (the owner: "push to beta after all test pass"). Numbered 7.44 because the offline release took 7.43 / 2.45.45 meanwhile.
