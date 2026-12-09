@@ -2029,6 +2029,68 @@
     return keys.map((k) => { const x = a.has(k) ? a.get(k) : 0, y = b.has(k) ? b.get(k) : 0; return [k, x, y, num(x) && num(y) ? Math.max(x, y) : a.has(k) ? x : y]; });
   }
 
+  /* ---------------- (stage 36) along a cable: its grounding and its closures (the app gives the cables; pure, for the tests too) ---------------- */
+  /** (stage 36, item 135) Automatic grounding along the aerial cables (the owner: "every 250-300 meters for AE fibers"). runs: [{ ids, d }] in the
+      order to work them (ids: the cable's points from its start; d: each one's distance along the cable from its start, metres). o: { lo (250),
+      hi (300), ok(id): an automatic grounding may go there (a pole not marked No grounding), has(id): grounded already (by hand), pref(id): taken
+      first in the stretch (a pole with a maintenance loop, where the plan grounded before) }. From the cable's start (the start counts as one): the
+      next grounding lo to hi metres on from the last one, on a pole there (pref first, then the farthest); none there, the last pole before hi
+      (nearer than lo: the poles allow no more); a span longer than hi, the next pole (not the cable's end). A grounding counts for every cable on
+      its pole; the end gets none of its own (the last grounding within hi of it). Returns { at: Map id -> run index (the groundings added),
+      over: [{ run, from, to, m }] (a stretch still longer than hi: a long span, or no pole to ground) }. */
+  function gndAlong(runs, o) {
+    o = o || {}; const lo = +o.lo > 0 ? +o.lo : 250, hi = +o.hi > 0 ? +o.hi : 300, E = 1e-6, ok = o.ok || (() => true), has0 = o.has || (() => false), pref = o.pref || (() => false);
+    const at = new Map(), over = [], has = (id) => at.has(id) || !!has0(id);
+    (runs || []).forEach((r, ri) => {
+      const P = (r && r.ids) || [], d = (r && r.d) || []; if (P.length < 2) return; let li = 0;
+      for (let last = 1; last < P.length; last++) {
+        for (let guard = 0; guard < 10000 && d[last] - d[li] > hi + E; guard++) {
+          const upto = has(P[last]) ? last - 1 : last; let pick = -1, best = null;
+          for (let j = li + 1; j <= upto; j++) { const x = d[j] - d[li]; if (x < lo - E || x > hi + E || !ok(P[j])) continue; const k = [pref(P[j]) ? 1 : 0, x]; if (!best || k[0] > best[0] || (k[0] === best[0] && k[1] > best[1])) { best = k; pick = j; } }
+          if (pick < 0) for (let j = upto; j > li; j--) if (ok(P[j]) && d[j] - d[li] <= hi + E) { pick = j; break; } // (the last pole before hi)
+          if (pick < 0) for (let j = li + 1; j <= upto && j < P.length - 1; j++) if (ok(P[j])) { pick = j; break; } // (a span longer than hi: the next pole)
+          if (pick < 0) break;
+          at.set(P[pick], ri); li = pick;
+        }
+        if (has(P[last])) li = last;
+      }
+    });
+    (runs || []).forEach((r, ri) => { // what is still longer than hi between two groundings (the start and the end count)
+      const P = (r && r.ids) || [], d = (r && r.d) || []; if (P.length < 2) return; let a = 0;
+      for (let k = 1; k < P.length; k++) { if (k < P.length - 1 && !has(P[k])) continue; if (d[k] - d[a] > hi + E) over.push({ run: ri, from: P[a], to: P[k], m: d[k] - d[a] }); a = k; }
+    });
+    return { at, over };
+  }
+  /** (stage 36, item 136) The closures along a cable at most lim metres of cable apart (the owner: "not to exceed 2km for light cables and 4km for
+      the non light cables"). chains: [{ ids, seg, loop, lim, joint(id), ok(id), add }]: seg[i] the span from ids[i] to ids[i + 1] as the PMI counts it
+      (whole metres + its span length allowance), loop[i] the loops of this cable at ids[i] (metres), joint(id) a closure there (on a light cable a
+      dummy NAP too), ok(id) one may go there (a pole; on an underground cable a handhole, manhole or service box too), add the loop a new one brings
+      (metres, where the point has none). The cable between two closures, or a closure and an end, counts its spans and the loops on its way (a
+      point's loops with the stretch that reaches it, the start's with the first: as the splicing page cuts it): where it would pass lim, the last
+      point before where the stretch, with the new box's loop, is within lim; none there (a span longer than lim), the first point after it (said
+      in over). A user's closures stay and count. Returns { at: [{ chain, id, i, m }] (m: the stretch up to it), over: [{ chain, from, to, m }]
+      (still longer than lim: a span longer than lim, or no point to put a closure on) }. */
+  function cloAlong(chains, o) {
+    const at = [], over = [], E = 1e-6;
+    (chains || []).forEach((c, ci) => {
+      const P = (c && c.ids) || [], lim = +(c && c.lim) || 0; if (P.length < 2 || !(lim > 0)) return;
+      const seg = c.seg || [], lp = P.map((_, i) => +((c.loop || [])[i]) || 0), joint = c.joint || (() => false), ok = c.ok || (() => true), add = +c.add || 0, cut = new Set();
+      const L = (s, k, x) => { let t = x || 0; for (let i = s; i < k; i++) t += +seg[i] || 0; for (let i = s === 0 ? 0 : s + 1; i <= k; i++) t += lp[i]; return t; };
+      let s = 0;
+      for (let k = 1; k < P.length; k++) {
+        for (let guard = 0; guard < 10000 && L(s, k) > lim + E; guard++) {
+          let pick = -1, near = -1;
+          for (let j = k - 1; j > s; j--) { if (!ok(P[j]) || joint(P[j])) continue; near = j; if (L(s, j, lp[j] ? 0 : add) <= lim + E) { pick = j; break; } }
+          if (pick < 0) pick = near; if (pick < 0) break; // (none within lim: the first point there, the stretch over lim said; no point at all: the next one)
+          if (!lp[pick]) lp[pick] = add; at.push({ chain: ci, id: P[pick], i: pick, m: L(s, pick) }); cut.add(pick); s = pick;
+        }
+        if (joint(P[k])) { cut.add(k); s = k; }
+      }
+      let a = 0; for (let k = 1; k < P.length; k++) { if (k < P.length - 1 && !cut.has(k)) continue; const m = L(a, k); if (m > lim + E) over.push({ chain: ci, from: P[a], to: P[k], m }); a = k; }
+    });
+    return { at, over };
+  }
+
   const api = { CABLES, parseCsv, companiesFromCsv, utmForward, utmInverse, analyzeRoute, routeChains, autoLinks, distM, deflection, idCandidates, fitShape, knownId, setPolePrefixes, buildExif, insertExif, readExif, parseExifDate, crc32, makeZip, makeZipParts, readZip,
     buildKml, buildDxf, buildCsv, roadsFromOverpass, overpassQuery, nextPoleId, safeName, xmlEsc, blockName, findIdBox, stackRows, findStack,
     RP_MAGIC, roadPackTiles, roadPackFeatures, inPackArea, packAdminAt, rowCoverage, // v2.35
@@ -2037,5 +2099,6 @@
     setGlyphModel, glyphReady, glyphRead, glyphPatch, glyphProbs, GCLASSES, _glyph: { inkMaps, textLines, edgeLines, grayOf, glyphText, readLine } };
   api.xc = { near: xcNear, way: xcWay, offset: xcOffset, onLine: xcOnLine, tapAt: xcTapAt, segment: xcSegment, line: xcLine, REACH: XC_REACH, sides: xcSides, MID: XC_MID }; // (stage 11, existing cable; (beta 7.19, existing cable) sides, MID)
   api.rta = { planB: rtaPlanB, planM: rtaPlanM, all: rtaAll, PP: RTA_PP }; // (beta 7.24, RTA strategy; planM: the merged plan)
+  api.along = { gnd: gndAlong, clo: cloAlong, GND_M: [250, 300] }; // (stage 36: the grounding and the closures along a cable)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PoleCore = api;
 })(typeof self !== 'undefined' ? self : this);
