@@ -235,8 +235,8 @@ async def main():
         for e in inr: names[e.dxf.name] = names.get(e.dxf.name, 0) + 1
         print('blocks', names)
         want = ['dummy nap', 'G-ESAA ODC', 'PROPOSED MAN HOLE', 'proposed service box', 'G-ESAA P2P', 'proposed grounding', 'proposed riser', 'X-BTS']
-        check('3a. the plan has the dummy NAP (on its pole), the ODC (v2.41: its isometric block), manhole, service box, handhole on the cable; the pole-to-pole guy; grounding at the loop poles (v2.42.17: + the dummy NAP and riser poles\' own loops) and the marked pole; the riser; the existing tower (not red)',
-              all(names.get(w) for w in want) and (names.get('HANDHOLE') or names.get('proposed Handhole')) and names.get('proposed grounding') == 3 and names.get('loopp') == 3 and not names.get('G-ESAA P-BTS'), names)  # v2.42.17: the dummy NAP pole and the riser pole have their own loop (with its grounding): loops at poles 0, 3, 4
+        check('3a. the plan has the dummy NAP (on its pole), the ODC (v2.41: its isometric block), manhole, service box, handhole on the cable; the pole-to-pole guy; grounding at the marked pole only (stage 36: an As-Plan no longer grounds its loop poles, and Automatic grounding leaves the light 12C cable alone); the riser; the existing tower (not red)',
+              all(names.get(w) for w in want) and (names.get('HANDHOLE') or names.get('proposed Handhole')) and names.get('proposed grounding') == 1 and names.get('loopp') == 3 and not names.get('G-ESAA P-BTS'), names)  # v2.42.17: the dummy NAP pole and the riser pole have their own loop: loops at poles 0, 3, 4; (stage 36, item 135) grounding at pole 3 (marked) only, not at the loop poles 0 and 4
         vic = Image.open(io.BytesIO(z.read('VICINITY_MAP.jpg'))).convert('RGB'); W0, H0 = vic.size; vic.save(f'{OUT}/vicinity.jpg')
         cpx = vic.getpixel((W0 // 2, H0 // 2)); kpx = vic.getpixel((10, 10))
         check('3b. the vicinity picture is grey and darker outside the PROJECT AREA circle, as it was inside (the satellite mock is green)',

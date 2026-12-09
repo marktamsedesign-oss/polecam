@@ -9,7 +9,9 @@
    - On: the figure 8 grounded every 250–300 m from its start (the loop pole first, the pole marked No skipped, the one placed by hand counted), never more than 300 m;
      the light cable and the UG cable none; Light cables On: the light cable too; Off: the pole marked by hand only;
    - the same everywhere: the plan (the job's poles, the DXF's grounding count with the app's), the BOQ (Grounding), the Excel BOQ's survey quantities (GROUNDING,
-     GROUNDING_AUTO), the KMZ / CSV's fill, the README, the Drawing (GR*, its legend).
+     GROUNDING_AUTO), the KMZ / CSV's fill, the README, the Drawing (GR*, its legend);
+   - the same line as an As-Built: grounding as before stage 36 (at the pole marked for it and at every pole with a loop), the switch or not; its BOQ, Excel BOQ,
+     KMZ fill and README as they were.
    Item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the non light cables. closure type
    for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures". A second made-up project: light cables and 72C figure 8s of 1.9,
    2.1, 4.2 and 8.5 km on made-up poles 100 m apart, each from its own made-up site; a closure of the user's on one, a dummy NAP of the user's on another. The Route
@@ -93,13 +95,13 @@ async function open(NAME, RECS, FIB, o) {
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + 'manifest.json');
-  await page.evaluate(async ({ RECS, NAME, USER, LINKS, FIB, exp, pl, leg }) => {
+  await page.evaluate(async ({ RECS, NAME, USER, LINKS, FIB, exp, pl, leg, purpose }) => {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam', 2); r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of [['points', 'id'], ['photos', 'id'], ['tiles', 'k'], ['packs', 'k']]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: k }); };
       r.onsuccess = () => { const d = r.result, tx = d.transaction('points', 'readwrite'), st = tx.objectStore('points'); st.clear(); RECS.forEach((x) => st.put(x)); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: [NAME], project: NAME, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true, drawMapKind: 'off', drawLegendOpen: leg,
       exp: { dxfMode: 'tpl', dxfPdf: false, dxfCef: false, planOut: 'files', dxfPhotos: false, focPct: 10, ...exp }, ...(pl ? { plStyle: pl } : {}),
-      meta: { [NAME]: { mode: 'survey', purpose: 'As-plan', contractor: 'DEMO CONTRACTOR', links: LINKS, fibers: FIB, cables24: true } } }));
-  }, { RECS, NAME, USER, LINKS: linksOf(FIB), FIB, exp: o.exp || {}, pl: o.pl || null, leg: !o.shots });
+      meta: { [NAME]: { mode: 'survey', purpose, contractor: 'DEMO CONTRACTOR', links: LINKS, fibers: FIB, cables24: true } } }));
+  }, { RECS, NAME, USER, LINKS: linksOf(FIB), FIB, exp: o.exp || {}, pl: o.pl || null, leg: !o.shots, purpose: o.purpose || 'As-plan' });
   await page.goto(base + 'index.html');
   await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
@@ -149,7 +151,7 @@ test('Automatic grounding: On by default (a project of before), every 250–300 
       card: document.querySelector('#stPole > summary .secsum').textContent, dim: document.getElementById('plGndLightRow').classList.contains('dim') }));
     assert.equal(ui.dim, false, 'the light cables row: not greyed while it is on');
     assert.equal(ui.on, true, 'Automatic grounding: On'); assert.deepEqual(ui.light, ['Off:true', 'On:false'], 'Light cables: grounding Off');
-    assert.match(ui.sum, /every 250–300 m/); assert.doesNotMatch(ui.card, /grounding/, `the card: as it comes, not said: ${ui.card}`);
+    assert.match(ui.sum, /every 250–300 m/); assert.doesNotMatch(ui.sum, /as before/, 'an As-Plan: the rule itself'); assert.doesNotMatch(ui.card, /grounding/, `the card: as it comes, not said: ${ui.card}`);
     if (SHOTS) { await page.evaluate(() => document.getElementById('plGndRow').scrollIntoView({ block: 'center' })); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'grounding-plan-style-phone-390x844.png') }); }
 
     // On: the figure 8 every 250–300 m; the light cable and the UG cable none
@@ -191,6 +193,27 @@ test('Automatic grounding: On by default (a project of before), every 250–300 
     assert.equal(Q2.GROUNDING, 1); assert.equal(Q2.GROUNDING_AUTO || 0, 0);
     await closeAll(page); await page.evaluate(() => window.__polecam.openStyle(null, 'stPole')); await page.waitForTimeout(700); await setG(page, 'auto', true); await setG(page, 'light', false); await page.waitForTimeout(400);
     assert.deepEqual((await filled(page)).auto, sortIds(WANT_ON), 'On again');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('As-Built: grounding as before stage 36, at the pole marked for it and at every pole with a loop (Automatic grounding is an As-Plan\'s); its BOQ, Excel BOQ, KMZ fill and README as they were', async () => {
+  const { ctx, page, errors } = await open(GN, G_RECS, G_FIB, { purpose: 'As-built', pl: { gnd: { auto: true, light: true } } });
+  try {
+    // what 4bf8e8b (Beta 7.42) gives this As-Built: p3 (marked), p13 (the surveyor's loop), q12 (the riser's loop, aerial to underground); 3 drawn
+    assert.deepEqual(await filled(page), { ground: ['p3'], auto: [] }, 'the KMZ / CSV fill: the pole marked for it only, none the app\'s');
+    const Q = Object.fromEntries((await page.evaluate(() => window.__polecam.surveyQty(window.__polecam.points.filter((p) => p.project === window.__polecam.S.project)).rows)).map(([c, q]) => [c, q]));
+    assert.ok(!('GROUNDING' in Q) && !('GROUNDING_AUTO' in Q), `the Excel BOQ: no GROUNDING rows, as before: ${Q.GROUNDING}, ${Q.GROUNDING_AUTO}`);
+    const B = await page.evaluate(() => window.__polecam.boqTable());
+    assert.ok(!B.rows.some((r) => r.cells[0] === 'Grounding'), 'the BOQ: no Grounding row, as before'); assert.ok(!B.notes.some((n) => /Grounding: \d+ added by the app/.test(n.t)), 'nor its note');
+    const e = await exportPlan(page);
+    assert.ok(!e.gndSet, 'the plan: grounding by the old rule');
+    assert.deepEqual(sortIds(e.pts.filter((p) => p.el === 'Pole' && (p.ground || (!e.gndSet && p.mloop))).map((p) => p.id)), sortIds(['p3', 'p13', 'q12']), 'the plan\'s grounded poles: as on 4bf8e8b');
+    assert.ok(!e.pts.some((p) => p.gndAuto), 'none the app\'s');
+    assert.equal(e.counts.grounding, 3, `the DXF: 3 groundings drawn (${JSON.stringify(e.counts)})`); assert.ok(!('groundingAuto' in e.counts), 'no count of the app\'s');
+    assert.match(e.readme, /Grounding at every pole with a loop or marked for it: 3\./, `the README, as before: ${(e.readme.match(/^.*Grounding.*$/m) || [''])[0]}`);
+    await closeAll(page); await page.evaluate(() => window.__polecam.openStyle(null, 'stPole')); await page.waitForTimeout(700);
+    assert.match(await page.evaluate(() => document.getElementById('psGndSum').textContent), /This project grounds as before: every pole with a loop or marked Grounding\.$/, 'Plan style says it');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
