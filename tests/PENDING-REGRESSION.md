@@ -4,6 +4,51 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.44 / 2.45.46 (on beta 7.43 / 2.45.45; main 2.45.45)
+
+The owner's photos and answers on Beta 7.42 (items 127-137). Beta only (the owner: "push to beta after all test pass"). Numbered 7.44 because the offline release took 7.43 / 2.45.45 meanwhile.
+
+**Route** (app.js, item 128): the pane lists every cable the map draws: RUNs, and spans with a cable type on no RUN as "not a cable yet"
+with Make cable (joined end to end where they meet) and Join for an unlinked pole between two pieces (`looseStretches`, `looseGroups`,
+`rtGaps`, `rtMakeCable`, `rtJoinGap`, `rtSplitAt`, `rtPickSet`, `rtCableAt`); a cable picked by a tap on the map, the Drawing or the list
+(ends, length, type, Extend, Split, Details, Delete, Undo); the long hints gone. Item 132: the closure question remembered per meeting
+(the pole and the cables there), so a cable deleted and drawn again asks again; hand holes, manholes and service boxes asked too.
+
+**Sites** (app.js `siteRecOwn`, `siteNameOf`, `cefFixOf`, `cefSiteOf`; vendor/cef 30_core.js, ui.js; item 129): a Site's own SITE NAME / ID
+(not the generic SITE-nnnn) or a name / ID typed in the CEF's Site details names it in the CEF label and the splicing details, without the
+project's PLA ID and serial; a site with none gets the project's details. Typed in the CEF > the record > the project, per field.
+
+**Splicing** (vendor/splice/, app.js `splCefIn`, `splCefSum`, `splCefSetOdf`, `splCefCopy`): 130 (a site's ODF from its CEF plan: new /
+existing, size, label; a size or FDU ID set on the page written to the CEF plan and copied to the As-Plan ODF record within 45 m), 131
+(the CEF's closure on the riser pole and its UG duct cable in the chain: on the As-Plan pole within 10 m, else its own; answers made
+before carried port for port once, `A.cefIn`, what cannot be carried held and shown as "Check at …"), 127 (the A / B side badges placed
+where they cover no words), 137 (the sheet added for words past the sheets goes again when they are moved back: a test), 136 (`strRule`:
+straight splices by the RUN's cable, light at a dummy NAP within 2 km, others at a hybrid closure within 4 km).
+
+**CEF plan** (vendor/cef/): 133 (no CABLE n UG FOC = … breakdown under the editor's table), 134 (CHECK: UG LEG … CROSSES … on screen only:
+not in the legend's notes or under the top view's table, so never in the PDF, the DXF or client templates).
+
+**Plan** (core.js `C.along`, app.js `gndAuto`, `gndOwn`, `routeAdvice`, dxftpl.js `gndSet`, index.html; items 135, 136): Plan style ›
+Automatic grounding (On by default) and Light cables: grounding (Off by default): an As-Plan grounds new aerial cables every 250-300 m
+(a loop pole first, never more than 300 m), never UG or existing cables; marked poles kept, "No grounding" poles skipped; the BOQ, Excel,
+KMZ / CSV, the Drawing (GR*) and README from the same poles. An As-Built grounds as before (loop poles and marked). The Route check
+measures each cable as the PMI counts it (spans with their allowance, and loops): a dummy NAP within 2 km on a light cable, a hybrid
+closure within 4 km on others. Regression check changed: t237a_v18 3a (an As-Plan on light cable only: 1 grounding, the marked pole).
+
+- **Run for the release (9 Dec, all pass, on beta 7.43):** the quick tests (`node --test tests/*.test.cjs`, with offline.test) 275 of 275; splicing
+  and editor specs 101 of 101 in 9 files (new splice-s36.spec 6, splice-straight.spec 1); the Drawing specs 81 of 81 in 17 files; plan,
+  CEF, route, team and offline specs 184 of 184 in 33 files (new route-cables.spec 4, plan-grounding.spec 3, site-names.spec 2,
+  route-closure-ask.spec 2; offline.spec 3); the route regressions (`run_all.py --only t229a t229b t24224b t24222a`) 4 files, 115 of 115
+  checks; the tester's harness 9 scenarios / 78 steps, the same as Beta 7.42 step for step (noise 122 both); the Davao sample on a phone
+  and a computer, no page errors. The same lanes passed first on 7.42 before the offline release came in. Each helper's new tests fail
+  on 7.42.
+- **Known limits:** a site renamed on the splicing page stays on that page; ODF edits in the survey form are not copied to the CEF plan;
+  only a plan's first ODF is used; a CEF closure goes on an As-Plan pole only within 10 m; answers are not carried back if the CEF closure
+  is taken off again; grounding spaced by the measured distance (not the PMI length); a gap found only between two pieces of the same
+  cable; the plan preview does not show grounding.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e.
+
 ## Beta 7.43 / 2.45.45 = main 2.45.45 (on beta 7.42 and main 2.45.43): offline
 
 The owner: "check if the app works perfectly fine on offline mode provided each user downloaded a offline map … the app should be able
