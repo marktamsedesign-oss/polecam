@@ -4,6 +4,30 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.43 / 2.45.45 = main 2.45.45 (on beta 7.42 and main 2.45.43): offline
+
+The owner: "check if the app works perfectly fine on offline mode provided each user downloaded a offline map … the app should be able
+to work as per last version loaded", with a phone showing "G-eSAA v2.15.0" over an empty map; then "make these changes happen and push
+to main and beta now". The same three fixes on beta and main (main: only these, on 2.45.43):
+
+1. **The website's offline copy, one whole version at a time** (`sw.js`, the top of `app.js`, Reload in `app.js`). It was internet first
+   and kept file by file: on a weak signal after an update, the page of one version with the code of another, kept for offline too, and
+   the app did not start (reproduced: 2.45.36 → 2.45.43 with index.html dropped). Now a new version downloads whole into its own copy,
+   is kept only when its app.js is that VERSION, waits, and is taken as the app starts or with Reload; the app's own files always from
+   the copy in use. The first update from a version before 2.45.45 still comes through that version's own offline copy.
+2. **The start check** (`index.html` GESAA_START, `app.js` last line `window.__gesaaUp`): an app that does not start says so (the reason,
+   Try again, Open anyway); a whole newer version waiting is taken at once. The "v2.15.0" placeholder is gone.
+3. **The offline map with signal bars but no data** (`app.js` streetStuck): no street tile for 8 s, or the servers not reached, and a map
+   pack covers the place: the offline map (before: only when the phone said it was offline; an empty map, a hint after ~45 s).
+
+Run before the push (9 Dec): `tests/offline.test.cjs` 4/4 and `tests/offline.spec.cjs` 3/3 (new), on beta and main; browser checks
+outside the repository (each passed): the three phone cases (airplane: at once; bars without data: 6.6 s; refused: at once), the move
+from main 2.45.43 to 2.45.45 on a good and a weak signal (the page started both times; the new version whole, taken at the next start, one
+copy kept; offline after), a later update that came in part (nothing kept, offline still the version in use), two releases mixed (not
+kept), the start check (said, Try again, Open anyway). The quick suite on beta: 594 of 597, 1 skip (the private template), 2 failed:
+`tutorial-search.test` (d) the tutorial's version (tutorial.js, now 2.45.45: 46/46) and `team-setup.spec` Scan QR from a picture (a
+45 s wait under the suite's load; alone 8/8; it blocks the offline copy, so not these changes). Not run: the APK on a phone.
+
 ## Beta 7.42 / 2.45.44 (on beta 7.41 = main 2.45.43)
 
 The owner's answers, photos and recording on Beta 7.41 (items 116-126; 122, an ODF and closure record on the company sheet, answered as a
