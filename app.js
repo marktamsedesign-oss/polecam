@@ -2742,6 +2742,7 @@
       const p0 = drwPinEff(m, R0) || {}, p1 = drwPinEff(m, R) || {}, isAt = (v) => Array.isArray(v) && v.length >= 2;
       if (!eq(p0.tip, p1.tip)) return { why: 'an arrow\'s tip moved', id: m.id };
       if (!eq(p0.along, p1.along)) return { why: 'slid along its cable', id: m.id };
+      if (isSnap(m) && (!eq(p0.at, p1.at) || !eq(p0.end, p1.end))) return { why: 'snapped on its cable', id: m.id }; // ((stage 37, item 143) a closure on its cable placed again: made, turned as its cable runs there)
       if (!eq(isAt(p0.at) ? [+p0.at[0], +p0.at[1]] : null, isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : null)) { if (!isAt(p1.at)) return { why: 'back to automatic', id: m.id }; e.at = [+p1.at[0], +p1.at[1]]; any = true; }
       if ((p0.rot == null ? null : +p0.rot) !== (p1.rot == null ? null : +p1.rot)) { if (p1.rot == null) return { why: 'turned back to automatic', id: m.id }; e.rot = +p1.rot; if (!e.at && m.kind === 'details') e.at = isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : [m.box[0] - m.anchor[0], m.box[1] - m.anchor[1]]; any = true; }
       if (any && !e.at && isAt(p1.at)) e.at = [+p1.at[0], +p1.at[1]]; // (placed by hand before: its thin line or arrow drawn again from where it is)
@@ -3568,8 +3569,55 @@
   function pathAt(P, s) { let cum = 0; for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= cum + l || k === P.length - 1) { const t = l ? Math.max(0, Math.min(1, (s - cum) / l)) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } cum += l; } return P[0].slice(); }
   /** How far a closure or a loop dragged by (dE, dN) goes along its cable (metres, [dE, dN] on it), and its new along; cached for one place of the finger. */
   function drwSnapDelta(D, dE, dN) {
-    const k = `${dE.toFixed(3)},${dN.toFixed(3)}`; if (D.snap.k === k) return D.snap.t; const A = pathNear(D.snap.P, D.snap.base), B = pathNear(D.snap.P, [D.snap.base[0] + dE, D.snap.base[1] + dN]);
-    D.snap.k = k; D.snap.t = A && B ? [B.q[0] - A.q[0], B.q[1] - A.q[1]] : [0, 0]; D.snap.ds = A && B ? B.s - A.s : 0; return D.snap.t;
+    const k = `${dE.toFixed(3)},${dN.toFixed(3)},${D.snap.free ? 1 : 0},${drwCloEndOn() ? 1 : 0}`; if (D.snap.k === k) return D.snap.t; const A = pathNear(D.snap.P, D.snap.base), X = [D.snap.base[0] + dE, D.snap.base[1] + dN];
+    D.snap.k = k; D.snap.end = null;
+    const E = A && D.snap.ends && D.snap.ends.length && !D.snap.free && drwCloEndOn() ? drwEndNear(D.snap.ends, X, (D.snap.tol || 12 * (window.devicePixelRatio || 1)) / drw.view.sc) : null; // ((stage 37, item 143) by a cable's end at its pole, or the pole: onto it)
+    if (E) { D.snap.end = E; D.snap.t = [E.q[0] - A.q[0], E.q[1] - A.q[1]]; D.snap.ds = E.on ? E.s - A.s : 0; return D.snap.t; }
+    const B = pathNear(D.snap.P, X); D.snap.t = A && B ? [B.q[0] - A.q[0], B.q[1] - A.q[1]] : [0, 0]; D.snap.ds = A && B ? B.s - A.s : 0; return D.snap.t;
+  }
+  /* (stage 37, item 143) The owner: "allow the closure, if the user wants, that it will snap on the end of the cables on a pole". A closure dragged on the Drawing
+     (Edit) slides along its cable as before; brought within a few pixels of where a cable ends at its pole (each span's line there, as the plan draws it), of the
+     cable's point at the pole, or of the pole itself, it snaps onto it: a pink ring and its name show it (Alt on a computer: free along the cable). Let go there:
+     kept (on its cable: its along; off it, the pole or a cable's end beside it: job.pins[id] { at, end: 1 }, exactly there), one Undo step; the PDF and DXF print
+     it there, its label with it. A dummy NAP box (moved freely) snaps the same way, onto a cable's end at its pole or the pole (its place: its pin's at, as
+     any item placed by hand). More › Snap › Cable ends turns it off or on (this phone or computer; on unless turned off). */
+  const drwCloEndOn = () => S.drwCloEnd !== false;
+  /** Where a closure (m, at base: its middle as dragged from) may snap at its pole: [{ q: [E, N], why, on: on its cable's path, s: how far along it }]. */
+  function drwCloEnds(m, base) {
+    const P = drw && drw.ph, pid = m && (m.pole || pidOf(m)) != null ? String(m.pole || pidOf(m)) : null, A = pid && m.kind === 'closure' ? pathNear(m.path, base) : null; if (!A || !P || !P.mv) return [];
+    const PA = pathAt(m.path, A.s - drwAlongNow(m)), out = [], pm = mvById(`pole:${pid}`), it0 = drw.items && drw.items.find((x) => String(x.p.id) === pid), box = !!it0 && (it0.el || elemOf(it0.p)) !== 'Pole';
+    const hid = (q) => box && pm && pm.box && Math.hypot(q[0] - pm.box[0], q[1] - pm.box[1]) < Math.max(+pm.box[2] || 0, +pm.box[3] || 0) / 2 + 0.3; // (a handhole's, manhole's or service box's closure: not onto its box, which it would hide)
+    const add = (q, why) => { if (!q || !Number.isFinite(+q[0]) || !Number.isFinite(+q[1]) || hid(q) || out.some((x) => Math.hypot(x.q[0] - q[0], x.q[1] - q[1]) < 0.4)) return; const n = pathNear(m.path, q); out.push({ q: [+q[0], +q[1]], why, on: !!n && n.d < 0.3, s: n ? n.s : 0 }); };
+    for (const x of P.mv) { // (each span's cable line at the pole: its end there)
+      if (x.kind !== 'cableline' || !Array.isArray(x.path) || x.path.length < 2 || !String(x.id).slice(String(x.id).indexOf(':') + 1).split('|').includes(pid)) continue;
+      const e0 = x.path[0], e1 = x.path[x.path.length - 1], d0 = Math.hypot(e0[0] - PA[0], e0[1] - PA[1]), d1 = Math.hypot(e1[0] - PA[0], e1[1] - PA[1]), e = d0 <= d1 ? e0 : e1; if (Math.min(d0, d1) <= 15) add(e, 'cable end'); }
+    add(PA, 'the cable at the pole');
+    if (pm && pm.box && !box) add([pm.box[0], pm.box[1]], 'the pole');
+    return out;
+  }
+  /** (stage 37, item 143) A dummy NAP box (on the cable at its pole, as a closure is; moved freely): its pole and where the record says, else null. Where it may snap:
+   *  each span's cable line's end at that pole, and the pole. */
+  function drwDnapEnds(m) {
+    if (!m || m.kind !== 'nap' || !drw || !drw.ph || !drw.ph.mv) return null; const pid = pidOf(m), it = pid != null ? drw.items.find((x) => String(x.p.id) === pid) : null; if (!it) return null;
+    const dn = (b) => /dummy/i.test((b || {}).napType || '') || /dummy/i.test((b || {}).nap2Type || ''), pole = (it.el || elemOf(it.p)) === 'NAP' ? it.on : it; // (a NAP pin: on its pole)
+    if (!dn(it.p.boq) || !pole || (pole.el || elemOf(pole.p)) !== 'Pole') return null; const id = String(pole.p.id), pm = mvById(`pole:${id}`); if (!pm || !pm.box) return null;
+    const PA = [pm.box[0], pm.box[1]], out = [], add = (q, why) => { if (q && Number.isFinite(+q[0]) && Number.isFinite(+q[1]) && !out.some((x) => Math.hypot(x.q[0] - q[0], x.q[1] - q[1]) < 0.4)) out.push({ q: [+q[0], +q[1]], why, on: false, s: 0 }); };
+    for (const x of drw.ph.mv) { if (x.kind !== 'cableline' || !Array.isArray(x.path) || x.path.length < 2 || !String(x.id).slice(String(x.id).indexOf(':') + 1).split('|').includes(id)) continue;
+      const e0 = x.path[0], e1 = x.path[x.path.length - 1], d0 = Math.hypot(e0[0] - PA[0], e0[1] - PA[1]), d1 = Math.hypot(e1[0] - PA[0], e1[1] - PA[1]); if (Math.min(d0, d1) <= 15) add(d0 <= d1 ? e0 : e1, 'cable end'); }
+    add(PA, 'the pole'); return out;
+  }
+  /** A dummy NAP box held (D.nend): where it snaps (dx, dy: device pixels, as dragged; free: Alt held; tol: pixels), or null (D.nend.end: the point, or null). */
+  function drwNapSnap(D, dx, dy, free, tol) {
+    D.nend.end = null; if (free || !drwCloEndOn() || !drw || !drw.view) return null; const sc = drw.view.sc, B = D.nend.base, E = drwEndNear(D.nend.ends, [B[0] + dx / sc, B[1] - dy / sc], tol / sc); if (!E) return null;
+    D.nend.end = E; return { dx: (E.q[0] - B[0]) * sc, dy: -(E.q[1] - B[1]) * sc };
+  }
+  /** The snap point nearest X within tol metres, or null. */
+  const drwEndNear = (L, X, tol) => { let b = null, bd = tol; for (const e of L) { const dd = Math.hypot(e.q[0] - X[0], e.q[1] - X[1]); if (dd <= bd) { b = e; bd = dd; } } return b; };
+  /** Its pink ring and name while a closure is held over one. */
+  function drwEndDraw(g, d, D) {
+    const E = D && ((D.snap && D.snap.end) || (D.nend && D.nend.end)); if (!E) return; const [x, y] = drwPx(E.q); g.save(); g.setLineDash([]); g.strokeStyle = '#e64980'; g.lineWidth = 2 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.arc(x, y, 2.5 * d, 0, 2 * Math.PI); g.fillStyle = '#e64980'; g.fill(); const t = E.why === 'the pole' ? 'On the pole' : E.why === 'cable end' ? 'Cable end' : 'Cable at the pole';
+    g.font = `700 ${11 * d}px system-ui, sans-serif`; const w = g.measureText(t).width; g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(x + 12 * d, y - 20 * d, w + 8 * d, 15 * d); g.fillStyle = '#c2255c'; g.fillText(t, x + 16 * d, y - 8.5 * d); g.restore();
   }
   /** A closure's or loop's along kept by hand (its pin), else as the plan has it. */
   const drwAlongNow = (m, M) => { const t = ((M || pmeta(drw.project)).mvPin || {})[m.id]; return t && t.along != null && Number.isFinite(+t.along) ? +t.along : +m.along || 0; };
@@ -3783,7 +3831,9 @@
       const z = zNow.get(m.id) !== zMade.get(m.id) ? (/^(front|forward)$/.test(zNow.get(m.id) || '') ? 1 : /^(back|backward)$/.test(zNow.get(m.id) || '') ? -1 : 0) : 0; // ((beta 7.12) over or under the rest until the plan made with it comes)
       if (m.kind === 'photo') { if (!want.has(i)) want.set(i, gh(z ? { off: [0, 0], xf: { z } } : null)); return; }
       const pin = drwPinOf(m, M), pid = pidOf(m); let off = null;
-      if (isSnap(m)) { const al = drwAlongNow(m, M); if (Math.abs(al - (+m.along || 0)) > 0.02) { const A = pathNear(m.path, [m.box[0], m.box[1]]); if (A) { const q = pathAt(m.path, A.s + al - (+m.along || 0)); off = [q[0] - A.q[0], q[1] - A.q[1]]; } } else if (pid != null && moved.has(pid)) off = moved.get(pid); } // ((beta 7.12, Drawing edit) slid along its cable: there until the plan made with it comes)
+      const tE = isSnap(m) ? (M.mvPin || {})[m.id] : null; // ((stage 37, item 143) snapped to a cable's end or the pole: there until the plan made with it comes)
+      if (tE && tE.end && Array.isArray(tE.at) && tE.along == null) { const an = drwAnchorNow(m, M), dx = an[0] + +tE.at[0] - m.box[0], dy = an[1] + +tE.at[1] - m.box[1]; if (Math.hypot(dx, dy) > 0.02) off = [dx, dy]; }
+      else if (isSnap(m)) { const al = drwAlongNow(m, M); if (Math.abs(al - (+m.along || 0)) > 0.02) { const A = pathNear(m.path, [m.box[0], m.box[1]]); if (A) { const q = pathAt(m.path, A.s + al - (+m.along || 0)); off = [q[0] - A.q[0], q[1] - A.q[1]]; } } else if (pid != null && moved.has(pid)) off = moved.get(pid); } // ((beta 7.12, Drawing edit) slid along its cable: there until the plan made with it comes)
       else if (ptMoves(m) && pid != null) { if (moved.has(pid)) off = moved.get(pid); }
       else if (pin) { const an = drwAnchorNow(m, M), dx = an[0] + +pin[0] - m.box[0], dy = an[1] + +pin[1] - m.box[1]; if (Math.hypot(dx, dy) > 0.02) off = [dx, dy]; }
       else if (m.how === 'by hand') { const L = PL.lifted.get(i); off = L ? L.off : null; }
@@ -3846,7 +3896,7 @@
   function drwMvSay(m) {
     if (isNote(m)) { const info = $('drawInfo'); info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · your own, not from a record: drag it to move it${canText(m) ? ', double-tap to edit it' : ''}; Delete takes it off (↶ brings it back)`; info.hidden = false; $('drawHint').hidden = true; return; } // ((beta 7.12, Drawing edit) a note)
     const i = mvIx(m.id), M = pmeta(drw.project), pin = drwPinOf(m), hand = !!pin || drwHandOf(m, M), info = $('drawInfo'), cut = pin ? drwMvCut(m, i) : null; // ((beta 7.10, Plan kept) across a sheet's edge: said, as a photo's)
-    const pole = ptMoves(m), how = hand && m.kind === 'sheetgrid' ? (() => { const g = M.gridOff || {}, f = (v, a, b) => `${Math.abs(+v || 0).toFixed(1)} m ${+v < 0 ? b : a}`; return `moved by hand, ${f(g.e, 'east', 'west')} and ${f(g.n, 'north', 'south')} of where the plan puts it: drag a sheet's frame to move it again`; })() : hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : m.kind === 'sheetgrid' ? 'drag a sheet\'s frame (or the arrow keys): the whole grid moves and the sheets are made again on it' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
+    const pole = ptMoves(m), how = hand && m.kind === 'sheetgrid' ? (() => { const g = M.gridOff || {}, f = (v, a, b) => `${Math.abs(+v || 0).toFixed(1)} m ${+v < 0 ? b : a}`; return `moved by hand, ${f(g.e, 'east', 'west')} and ${f(g.n, 'north', 'south')} of where the plan puts it: drag a sheet's frame to move it again`; })() : hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? (m.kind === 'closure' && drwCloEndOn() ? 'drag it along its cable, or onto its pole or a cable\'s end there' : 'drag it along its cable') : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : m.kind === 'sheetgrid' ? 'drag a sheet\'s frame (or the arrow keys): the whole grid moves and the sheets are made again on it' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
     info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
     if (hand) { const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(m.id)); info.appendChild(b); }
     info.hidden = false; $('drawHint').hidden = true;
@@ -3907,7 +3957,9 @@
       if (ptMoves(q)) continue;
       if (isNote(q)) { NT = NT || notesOf(nm).map((x) => ({ ...x })); const n = NT.find((x) => `note:${x.id}` === q.id); if (n) n.at = [+(+n.at[0] + dE).toFixed(2), +(+n.at[1] + dN).toFixed(2)]; continue; }
       if (isSnap(q)) { const o = offOf(q), base = [q.box[0] + o[0], q.box[1] + o[1]], A = pathNear(q.path, base), B = pathNear(q.path, [base[0] + dE, base[1] + dN]); if (!A || !B) continue; // ((beta 7.12) a closure or a loop: its place along its cable)
-        const t = { ...((nm.mvPin || {})[q.id] || {}), along: +(drwAlongNow(q, nm) + B.s - A.s).toFixed(2) }; delete t.at; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
+        const e1 = grp.length === 1 && G && G.snap && G.snap.end ? G.snap.end : null; // ((stage 37, item 143) snapped to a cable's end at its pole, or the pole: there)
+        if (e1 && !e1.on) { const an = drwAnchorNow(q, nm, SH), t = { ...((nm.mvPin || {})[q.id] || {}), at: [+(e1.q[0] - an[0]).toFixed(3), +(e1.q[1] - an[1]).toFixed(3)], end: 1 }; delete t.along; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
+        const t = { ...((nm.mvPin || {})[q.id] || {}), along: +(drwAlongNow(q, nm) + (e1 ? e1.s : B.s) - A.s).toFixed(2) }; delete t.at; delete t.end; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
       if (q.kind === 'photo') { const A = P.at && P.at[q.point]; if (!A) continue; const off = [+(A.x - A.dp[0] + dE).toFixed(2), +(A.y - A.dp[1] + dN).toFixed(2)]; nm.phPin = { ...(nm.phPin || {}), [q.point]: off };
         at = { ...(at || P.at), [q.point]: { ...A, x: A.dp[0] + off[0], y: A.dp[1] + off[1], how: 'by hand', line: null, cut: null } }; continue; } // (as a photo let go: drwPhDrop)
       const o = offOf(q), an = drwAnchorNow(q, nm, SH), c = [q.box[0] + o[0] + dE, q.box[1] + o[1] + dN], off = [+(c[0] - an[0]).toFixed(2), +(c[1] - an[1]).toFixed(2)], ang = +(+q.box[4] || 0).toFixed(3), key = PIN_OF[q.kind];
@@ -3920,7 +3972,7 @@
     LOG.info('draw.label.pin', { kind: m.kind, n: grp.length, recs: recs.length, ...(PIN_OF[m.kind] ? { kept: Object.keys(nm[PIN_OF[m.kind]] || {}).length } : {}) });
     planGridKeep(proj, P.grid, P.lab, P.split); // ((beta 7.10, Plan kept) the first item placed by hand: the plan keeps the grid it shows)
     if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; return drwRecsPut(recs, SH).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); } // ((beta 7.12) the Drawing made again with the record moved; (beta 7.21, editing aids) its promise: Undo after a nudge waits for it)
-    const now0 = !NT && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it)
+    const now0 = !NT && !grp.some(isSnap) && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it) ((stage 37, item 143) a closure or loop: the plan made with it, turned and its label with it)
     drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); if (!now0) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
   }
   /** Back to automatic: the item placed by hand goes back where the plan puts it ((beta 7.11, Drawing tools) its place, its turn, its arrow's tip, its style, a pole's
@@ -4037,7 +4089,7 @@
     else if (SL.length > 1) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of SL) { const s = P.mvIdx.get(id); if (s == null) continue; const F = drwHandles(M[s], s).frame; if (!F) continue; drwFrameDraw(g, d, F, true);
         for (const [u, v] of HDL_SZ) { const x = F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, y = F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
       if (x1 > x0) drwFrameDraw(g, d, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2 + 5 * d, hh: (y1 - y0) / 2 + 5 * d, ax: [1, 0], ay: [0, -1] }, true); }
-    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null);
+    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null); drwEndDraw(g, d, D); // ((stage 37, item 143) a closure over a cable's end: its ring
     drwTbPlace();
   }
   /** An item across a sheet's edge as the plan shown has it (report.movable cut: the sheets it prints cut on, as a photo's photoAt[id].cut), still where
@@ -4055,7 +4107,7 @@
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
     const rhPP = grp.some((x) => { const q = mvById(x), pid = q && (q.kind === 'pole' || q.kind === 'site') ? pidOf(q) : null, it = pid != null ? drwEdById(pid) : null; return !!(it && it.p.rtaOf != null); }); // ((beta 7.27, proposed pole drag) a proposed pole: no alignment guides (gd null), it lands exactly where it is let go
-    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP || m.kind === 'sheetgrid' ? { gd: null } : {}), /* ((beta 7.29) the grid: no alignment guides) */ ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP || m.kind === 'sheetgrid' ? { gd: null } : {}), /* ((beta 7.29) the grid: no alignment guides) */ ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]], ends: drwCloEnds(m, [m.box[0] + o0[0], m.box[1] + o0[1]]) } } : {}), ...(m.kind === 'nap' && grp.length === 1 && drwDnapEnds(m) ? { nend: { base: [m.box[0] + o0[0], m.box[1] + o0[1]], ends: drwDnapEnds(m), end: null } } : {}) }; // ((stage 37, item 143) a closure: the cable ends at its pole, the pole
   }
   /* (beta 7.21, editing aids) Alignment guides: while an item (or what is selected, or a photo) is dragged, a line shows where its left, middle or right, or its top,
      middle or bottom, lines up with another item's in view: the drag is snapped to it within 6 px (a finger: 8) once the finger rests there a moment (GUIDE_MS; so a
@@ -4502,7 +4554,7 @@
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl') };
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwDnapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
     Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
@@ -4516,7 +4568,7 @@
     vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore);
+    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore); press('cloend', drwCloEndOn());
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
     sw.style.background = c1 > 0 ? drwAciCss(c1) : 'conic-gradient(#e03131, #f59f00, #2f9e44, #1098ad, #1c7ed6, #ae3ec9, #e03131)'; sw.classList.toggle('mix', c1 <= 0);
     tb.querySelector('[data-a="color"]').title = `Colour: ${c1 > 0 ? TB_COLS.find((x) => x[0] === c1)[1].toLowerCase() : c1 === 0 ? 'as the plan' : 'mixed'}`;
@@ -4657,6 +4709,7 @@
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
     if (a === 'text') { drwTxtEdit(L[0]); return; }
+    if (a === 'cloend') { S.drwCloEnd = !drwCloEndOn(); persist(); drwTbRender(); toast(drwCloEndOn() ? 'Snap to cable ends: on (a closure or a dummy NAP box dragged near where a cable ends at its pole, or the pole, snaps onto it)' : 'Snap to cable ends: off (a closure slides along its cable only; a dummy NAP box goes where it is let go)', 3500); LOG.info('draw.cloend', { on: drwCloEndOn() }); return; } // ((stage 37, item 143) this phone's or computer's choice
     if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
     if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
@@ -6067,7 +6120,9 @@
           drw.phDrag = { id: phD.id, dx, dy, lines }; drawDrawing(); } return; }
       if (mvD && moved >= 8 && !drw.mvDrag && !(drw.mvDrag = drwMvGrab(mvD.id))) mvD = null; // ((beta 7.10, Drawing labels) lifted off the plan at the first move)
       if (mvD) { if (drw.mvDrag) { const D = drw.mvDrag; let dx = (e.clientX - mvD.x0) * d(), dy = (e.clientY - mvD.y0) * d(); D.lines = null; // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
-          if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
+          const ns = !D.snap && D.nend ? drwNapSnap(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 12 : 20) * d()) : null; // ((stage 37, item 143) a dummy NAP box by a cable's end at its pole, or the pole: onto it)
+          if (ns) { clearTimeout(D.gt); D.raw = null; dx = ns.dx; dy = ns.dy; D.lines = null; }
+          else if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } else { D.snap.tol = (e.pointerType === 'mouse' ? 12 : 20) * d(); D.snap.free = !!e.altKey; } // ((stage 37, item 143) a closure: snapped to a cable's end within 12 px (a finger: 20); Alt: free along its cable // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
           D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
@@ -28120,7 +28175,7 @@
       ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)

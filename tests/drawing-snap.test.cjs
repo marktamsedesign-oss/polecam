@@ -82,6 +82,32 @@ test('a closure and a loop on the cable: their path and place; slid along it (al
   }
 });
 
+/* (stage 37, item 143; the owner: "allow the closure, if the user wants, that it will snap on the end of the cables on a pole") a closure snapped on the Drawing to
+   a cable's end at its pole, or to the pole itself: job.pins[id] { at, end: 1 } puts it exactly there (anchor + at), turned as its cable runs at the nearest point,
+   its label with it, the cable joined where it sat on it; the PDF draws it there */
+test('a closure snapped to a cable\'s end at its pole or to the pole: exactly there, turned as its cable, its label with it, the cable joined', () => {
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const r0 = T.build(SEED_BL, snapJob(v)), M0 = r0.report.movable, E0 = entsOf(r0.text);
+    for (const pid of ['s6', 's2', 's8']) {
+      const m0 = by(M0, `clo:${pid}`), pole = by(M0, `pole:${pid}`), c0 = cloAt(E0, m0), lb0 = by(M0, `clolbl:${pid}`);
+      const cab = by(M0, `cableline:${pid}|s${+pid.slice(1) + 1}`) || by(M0, `cableline:s${+pid.slice(1) - 1}|${pid}`), ends = [cab.path[0], cab.path[cab.path.length - 1]], cend = ends.sort((a, b) => Math.hypot(a[0] - c0[0], a[1] - c0[1]) - Math.hypot(b[0] - c0[0], b[1] - c0[1]))[0];
+      for (const [what, X] of [['the pole', [pole.box[0], pole.box[1]]], ['a cable end', cend], ['off its cable, 3 m out', [c0[0] + 3, c0[1] + 3]]]) {
+        const at = [X[0] - m0.anchor[0], X[1] - m0.anchor[1]], r = T.build(SEED_BL, snapJob({ ...v, pins: { [`clo:${pid}`]: { at, end: 1 } } })), M = r.report.movable, E = entsOf(r.text), m = by(M, `clo:${pid}`), c = cloAt(E, m);
+        near(c[0], X[0], 1e-3, `${JSON.stringify(v)} ${pid} ${what}: E`); near(c[1], X[1], 1e-3, `${pid} ${what}: N`); assert.equal(m.how, 'by hand');
+        if (c[2] != null) { // (turned as its cable runs at its nearest point; at a corner of the cable, as either side of it or half way between)
+          const P = m.path, dirs = []; let dB = Infinity; for (let i = 1; i < P.length; i++) { const d = onPath([P[i - 1], P[i]], X).d; if (d < dB - 1e-6) { dB = d; dirs.length = 0; } if (Math.abs(d - dB) <= 1e-6) dirs.push(Math.atan2(P[i][1] - P[i - 1][1], P[i][0] - P[i - 1][0]) * 180 / Math.PI); }
+          if (dirs.length === 2) dirs.push((dirs[0] + dirs[1]) / 2); assert.ok(dirs.some((a) => Math.abs(angle(c[2] - readable(a))) < 1e-3), `${pid} ${what}: turned as its cable runs by it (${c[2]} vs ${dirs})`); }
+        const lb = by(M, `clolbl:${pid}`); if (lb && lb0) { near(lb.box[0] - lb0.box[0], c[0] - c0[0], 1e-3, `${pid} ${what}: its label with it (E)`); near(lb.box[1] - lb0.box[1], c[1] - c0[1], 1e-3, `${pid} ${what}: its label with it (N)`); }
+        assert.ok(PDF.planList(r.text, r.report).items.length > 0, 'the PDF draws it');
+      }
+    }
+    // s6's closure sat on the cable at its pole: taken onto the pole, the cable joined there
+    const m6 = by(M0, 'clo:s6'), p6 = by(M0, 'pole:s6'), r = T.build(SEED_BL, snapJob({ ...v, pins: { 'clo:s6': { at: [p6.box[0] - m6.anchor[0], p6.box[1] - m6.anchor[1]], end: 1 } } })), at6 = cloAt(E0, m6);
+    const cab = [...entsOf(r.text).values()].filter((e) => e.type === 'LWPOLYLINE' && g1(e, 6) === 'DASHED'), dMin = Math.min(...cab.map((e) => { const X = gAll(e, 10).map(Number), Y = gAll(e, 20).map(Number); return Math.min(...X.map((x, i) => Math.hypot(x - at6[0], Y[i] - at6[1]))); }));
+    assert.ok(dMin < 0.05, `${JSON.stringify(v)}: the cable joined where it sat (${dMin})`);
+  }
+});
+
 /** the route with every kind of thing the plan can draw: clamp tags with a callout, a pull-off and a cross-over with their messenger arms (with and
  *  without the FOC), the cable's name along its run (no cable labels) */
 function fullJob(over) {

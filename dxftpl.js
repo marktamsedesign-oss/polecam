@@ -1905,7 +1905,8 @@
       const at = Array.isArray(v.at) && v.at.length >= 2 && Number.isFinite(+v.at[0]) && Number.isFinite(+v.at[1]) ? [+v.at[0], +v.at[1]] : null;
       const rot = v.rot != null && v.rot !== '' && Number.isFinite(+v.rot) ? +v.rot : null, tip = v.tip != null && v.tip !== '' && Number.isFinite(+v.tip) ? Math.max(0, Math.min(1, +v.tip)) : null;
       const along = v.along != null && v.along !== '' && Number.isFinite(+v.along) ? +v.along : null; // ((beta 7.12, Drawing edit) a closure's or a loop's place on its cable)
-      if (at || rot != null || tip != null || along != null) out.set(String(id), { at, rot, tip, ...(along != null ? { along } : {}) });
+      const end = at && along == null && v.end ? { end: 1 } : {}; // ((stage 37, item 143) a closure snapped to a cable's end at its pole, or to the pole: exactly at its at)
+      if (at || rot != null || tip != null || along != null) out.set(String(id), { at, rot, tip, ...(along != null ? { along } : {}), ...end });
     }
     return out;
   }
@@ -6007,7 +6008,11 @@
         if (!SNAPK.has(E.kind) || !E.p) continue; const pl = onPoleOf(E.p) || E.p, G = cablePath(pl); if (!G) continue;
         const on = onOf(E), n0 = pathNear(G, on); E.path = G; E.along = n0.s - G.sP;
         const pn = PINS.get(E.id); if (!pn || (pn.along == null && !pn.at)) continue;
-        const s1 = pn.along != null ? G.sP + pn.along : pathNear(G, [E.anchor[0] + pn.at[0], E.anchor[1] + pn.at[1]]).s, A0 = pathAt(G, n0.s), A1 = pathAt(G, s1);
+        /* (stage 37, item 143; the owner: "allow the closure, if the user wants, that it will snap on the end of the cables on a pole") a closure snapped on the
+           Drawing to a cable's end at its pole, or to the pole itself (job.pins[id] { at, end: 1 }): exactly there (anchor + at), turned as its cable runs at the
+           nearest point; its label with it; the cable joined where it sat on it */
+        const X1 = E.kind === 'closure' && pn.end && Array.isArray(pn.at) && pn.along == null ? [E.anchor[0] + +pn.at[0], E.anchor[1] + +pn.at[1]] : null;
+        const s1 = pn.along != null ? G.sP + pn.along : pathNear(G, X1 || [E.anchor[0] + pn.at[0], E.anchor[1] + pn.at[1]]).s, A0 = pathAt(G, n0.s), A1 = pathAt(G, s1); if (X1) A1.q = X1;
         const a1 = E.kind === 'closure' ? readable(deg(A1.u)) : deg(A1.u) + (Math.abs(norm(E.a - deg(A0.u))) < 90 ? 0 : 180), da = norm(a1 - E.a), t = [A1.q[0] - on[0], A1.q[1] - on[1]]; // (a closure turned along the cable there, as the plan turns one; a loop's line on it, its circle on the same side)
         xformEl(E, { c: on, a: da, t }); E.a = norm(E.a + da); E.box = boxOf(E); E.how = 'by hand'; E.along = A1.s - G.sP; E.on = A1.q; E.slid = true;
         const it = inl.get(pl); if (E.kind === 'closure' && it && it.radial && it.kind === 'clo' && dist2(it.at, on) < 0.05 && dist2(A1.q, on) > 1e-6) joinCable(it, new Set(E.recs));

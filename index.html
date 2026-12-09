@@ -1961,6 +1961,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
   <symbol id="ce-sizem" viewBox="0 0 20 20"><path d="M3 6h8v8H3zM13.5 10h5"/></symbol>
   <symbol id="ce-sizep" viewBox="0 0 20 20"><path d="M1.5 4.5h11v11h-11zM16 7.25v5.5M13.25 10h5.5"/></symbol>
   <symbol id="ce-lead" viewBox="0 0 20 20"><path d="M2 3h8v6H2zM10 9l4.8 5.6M14.4 16a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"/></symbol>
+  <symbol id="ce-snapend" viewBox="0 0 20 20"><path d="M1.5 10h6.2M12.3 10h6.2M10 1.5v3.2"/><circle cx="10" cy="10" r="2.6"/><circle cx="10" cy="10" r="6.2" stroke-dasharray="2.2 1.8"/></symbol>
   <symbol id="ce-front" viewBox="0 0 20 20"><path d="M12 12v5H3V8h5"/><path d="M8 3h9v9H8z" fill="currentColor"/></symbol>
   <symbol id="ce-back" viewBox="0 0 20 20"><path d="M3 8h5v4h4v5H3z" fill="currentColor"/><path d="M8 3h9v9H8z"/></symbol>
   <symbol id="ce-fwd" viewBox="0 0 20 20"><path d="M3 9h8v8H3z" fill="currentColor"/><path d="M15.5 16V3.5M12.5 6.5l3-3 3 3"/></symbol>
@@ -2403,6 +2404,9 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
           <div class="drwtbseg" data-a="callout" role="group" aria-label="Closure label: arrow or bubble"><button type="button" data-v="arrow" aria-pressed="false" title="The closure's label with an arrow"><svg class="dpi" aria-hidden="true"><use href="#ce-arrow"/></svg><span>Arrow</span></button><button type="button" data-v="bubble" aria-pressed="false" title="The closure's label in a bubble"><svg class="dpi" aria-hidden="true"><use href="#ce-bubble"/></svg><span>Bubble</span></button></div>
           <button type="button" class="drwtbb" data-a="lead" aria-pressed="true" title="Line to its pole: on or off" aria-label="Line to its pole"><svg class="dpi" aria-hidden="true"><use href="#ce-lead"/></svg><span>Line</span></button>
           <div class="drwtbseg" data-a="llform" role="group" aria-label="Lat / long: the latitude over the longitude, or on one line" hidden><button type="button" data-v="over" aria-pressed="false" title="Lat / long: the latitude over the longitude"><svg class="dpi" aria-hidden="true"><use href="#ce-ll2"/></svg><span>Lat over long</span></button><button type="button" data-v="one" aria-pressed="false" title="Lat / long: on one line (lat, long)"><svg class="dpi" aria-hidden="true"><use href="#ce-ll1"/></svg><span>Lat, Long</span></button></div><!-- (beta 7.23, fixes) -->
+        </div></div>
+        <div class="drwtbg" data-g="snap" role="group" aria-label="Snap"><b aria-hidden="true">Snap</b><div class="drwtbgb">
+          <button type="button" class="drwtbb" data-a="cloend" aria-pressed="true" title="Snap to cable ends: a closure or a dummy NAP box dragged near where a cable ends at its pole, or the pole, snaps onto it (on or off)" aria-label="Snap to cable ends"><svg class="dpi" aria-hidden="true"><use href="#ce-snapend"/></svg><span>Cable ends</span></button>
         </div></div>
         <div class="drwtbg" data-g="order" role="group" aria-label="Draw order"><b aria-hidden="true">Draw order</b><div class="drwtbgb">
           <button type="button" class="drwtbb" data-a="front" title="Bring to front: drawn over everything" aria-label="Bring to front"><svg class="dpi" aria-hidden="true"><use href="#ce-front"/></svg><span>To front</span></button>
