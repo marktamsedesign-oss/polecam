@@ -150,6 +150,8 @@ const LINES = [
   // (stage 32, item 91, box selection): a drag on empty space selects by a window (left to right) or a crossing (right to left), on the Drawing and the CEF plan
   ['Box selection', '!select with a box · !box select · !window selection · !crossing selection · drag a box · marquee · move a group · copy a group · copy without overlap · space pan · middle button pan', 'drawing cef'],
   ['Box selection', 'cef box select · long press box', 'cef drawing'],
+  // (stage 36, item 128, Route): pick a cable by a tap (map, Drawing, list); spans with a cable type on no RUN: not a cable yet, Make cable; a gap, Join; Split
+  ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

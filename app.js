@@ -7335,6 +7335,7 @@
   /* v2.42.22: a closure or dummy NAP waiting for the second tap; the fingers down; the mouse moving the map; Space held. ✎ Draw or ✋ Move: S.routePen (kept on this phone) */
   let rtConf = null, rtPtrs = new Set(), rtMulti = false, rtMpan = null, rtSpace = false;
   let rtSnap0 = null, rtSheet = null, rtDelArm = null, rtDelT = 0; // v2.42.24: the route before the cable in the bar was started or continued (✕ Cancel); the New cable sheet ({ from, seq }); a Delete tapped once
+  let rtPick = null, rtSplit = null; // (stage 36, item 128) the cable picked (tapped on the map or the Drawing, or in the list): { n } a RUN, { loose: cab } the spans of that cable on no RUN; the RUN waiting for the pole to split it at
   const rtPenOn = () => S.routePen !== false;
   const rtDraftLayer = L.layerGroup().addTo(map), rtMarkLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map), fibLayer = L.layerGroup().addTo(map);
@@ -7638,6 +7639,7 @@
     const gN = rtGrabN(), gF = gN != null && R.fib ? R.fib.list.find((f) => f.n === gN) : null, gK = gF ? new Set(gF.path.slice(1).map((x, i) => spanKey(gF.path[i], x))) : null; // (grab the cable: its spans' labels beside the line, the handles on it)
     for (const s of R.spans) { // v2.29: coloured by cable type (grey: cable not set); long spans red
       const cab = CAB[s.cable], ll = [[s.a.lat, s.a.lon], [s.b.lat, s.b.lon]], nr = (s.runs || []).length, nf = s.lanes ? s.lanes.length : 0;
+      if (routeMode && rtPick && rtPick.loose != null && fibSel == null && !(s.fibers && s.fibers.length) && (s.cable || '') === rtPick.loose) L.polyline(ll, { pane: 'routePane', color: '#fab005', weight: 14, opacity: 0.5, lineCap: 'round', interactive: false }).addTo(routeLayer); // (stage 36, item 128) the spans on no RUN picked, lit
       if (routeMode && fibSel == null && selK === [s.ia, s.ib].sort().join('|')) L.polyline(ll, { pane: 'routePane', color: '#fab005', weight: 16 + 5 * Math.max(0, (nf || nr) - 1), opacity: 0.55, lineCap: 'round', interactive: false }).addTo(routeLayer); // v2.42.18: the span tapped
       if (!nf) { // v2.42.20: a span on a fiber is drawn as its fibers' lanes (drawFibLanes); with fibers in the project, one on none grey and dashed
         for (let i = nr - 1; i >= 1; i--) { const c2 = CAB[s.runs[i]]; L.polyline(ll, { pane: 'routePane', color: c2 ? c2.css : '#868e96', weight: 4 + 5 * i, opacity: 0.55, lineCap: 'butt', interactive: false }).addTo(routeLayer); } // v2.42.18: run 2, run 3… as bands round run 1
@@ -8132,13 +8134,14 @@
     let head = '';
     if (sel) { const e = fibEnd({ path: [sel.id] }, 'from', by), here = all.filter((f) => f.path.includes(sel.id));
       if (e.kind === 'Closure') head = `<div class="clo">Closure ${hEsc(e.ref)} at ${hEsc(sel.poleId || '')}${here.length ? `: ${here.map((f) => { const i = f.path.indexOf(sel.id), sd = fibSide(f, all, by); return `RUN ${f.n} ${i === 0 ? `starts${sd ? ` (${sd})` : ''}` : i === f.path.length - 1 ? 'ends' : 'passes'}`; }).join(' · ')}` : ': no cable yet'}</div>`; }
-    const busy = fibAdd != null, cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
+    const busy = fibAdd != null, LG = looseGroups(R), cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
     box.innerHTML = head + `<div class="cl-head"><span class="lbl">CABLES · ${all.length}</span>${busy ? '' : `<button class="btn sm primary" type="button" data-cc="new">＋ New cable${sel ? ` from ${hEsc(sel.poleId || '')}` : ''}</button>`}</div>` // v2.42.24: one list of cables
-      + (all.length ? '' : '<p class="rb-hint">No cable yet. ＋ New cable: pick its type, then draw it on the map or follow the capture order.</p>')
+      + (all.length || LG.length ? '' : '<p class="rb-hint">No cable yet.</p>') // ((stage 36, item 128) the words the buttons say, not again)
       + all.map((f) => { const fi = info.get(f.n) || { len: 0 }, a0 = f.path.length ? fibName(f.path[0]) : '', z0 = f.path.length > 1 ? fibName(f.path[f.path.length - 1]) : '';
-        return `<div class="ccard${fibAdd === f.n ? ' on' : ''}${fibSel === f.n ? ' sel' : ''}" data-n="${f.n}"><div class="cc-t"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i><b>RUN ${f.n}</b><span>${hEsc(fibCabName(f))}${!f.ex && isUG(f.cab) ? ` · ${hEsc(UG_METHODS.find(([k]) => k === ugOf(f).m)[1])}` : ''}</span></div>`
+        return `<div class="ccard${fibAdd === f.n ? ' on' : ''}${fibSel === f.n ? ' sel' : ''}" data-n="${f.n}"><div class="cc-t" data-ccp="${f.n}" title="Pick it"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i><b>RUN ${f.n}</b><span>${hEsc(fibCabName(f))}${!f.ex && isUG(f.cab) ? ` · ${hEsc(UG_METHODS.find(([k]) => k === ugOf(f).m)[1])}` : ''}</span></div>`
           + `<div class="cc-m">${fmtLen(fi.len || 0)} · ${a0 ? `${hEsc(a0)} → ${hEsc(z0 || '…')}` : 'no points yet'}${fibAdd === f.n ? ' · <b>in the bar</b>' : ''}</div>`
-          + `<div class="cc-a">${busy ? '' : `<button class="btn sm primary" type="button" data-cc="cont" data-n="${f.n}">Continue</button>${cabSel(f)}`}<button class="btn sm" type="button" data-cc="det" data-n="${f.n}" aria-pressed="${fibSel === f.n}">Details</button>${busy ? '' : `<button class="btn sm danger" type="button" data-cc="del" data-n="${f.n}">${rtDelArm === f.n ? 'Tap again to delete' : 'Delete'}</button>`}</div></div>`; }).join('');
+          + `<div class="cc-a">${busy ? '' : `<button class="btn sm primary" type="button" data-cc="cont" data-n="${f.n}">Continue</button>${cabSel(f)}`}<button class="btn sm" type="button" data-cc="det" data-n="${f.n}" aria-pressed="${fibSel === f.n}">Details</button>${busy ? '' : `<button class="btn sm danger" type="button" data-cc="del" data-n="${f.n}">${rtDelArm === f.n ? 'Tap again to delete' : 'Delete'}</button>`}</div></div>`; }).join('')
+      + (busy ? '' : LG.map((g) => `<div class="lcard" data-lk="${hEsc(g.cab)}"><div class="cc-t" data-lpk="${hEsc(g.cab)}" title="Pick it"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i><b>${hEsc(cabSay(g.cab))}</b><span>not a cable yet</span></div><div class="cc-m">${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · ${fmtLen(g.len)}</div><div class="cc-a"><button class="btn sm primary" type="button" data-lmk="${hEsc(g.cab)}">Make cable</button><button class="btn sm danger" type="button" data-ldel="${hEsc(g.cab)}">${rtDelArm === `L:${g.cab}` ? 'Tap again to delete' : 'Delete'}</button></div></div>`).join('') + gapRows(rtGaps(R))); // (stage 36, item 128) the spans on no RUN, by their cable; the gaps
     if (!busy && !drwEd) box.insertAdjacentHTML('beforeend', xcListHtml()); // (stage 11, existing cable) the existing cables drawn along the road, ＋ Existing
     box.hidden = false;
     const f = fibSel != null ? all.find((x) => x.n === fibSel) : null;
@@ -8199,6 +8202,14 @@
   }
   function setFiber(n, fn) { const F = fibers(), f = F.find((x) => x.n === n); if (!f) return; routeUndo.push(routeSnap()); const L2 = fn(f, F); setRoute(L2 || null, F); routeRefresh(); }
   $('rbFibers').addEventListener('click', (e) => { // v2.42.24: the list of cables
+    { const t = e.target.closest('[data-ccp],[data-lpk],[data-lmk],[data-ldel],button[data-rt="join"]'); // (stage 36, item 128) a cable's name: picked (back to the bar); the spans on no RUN; a gap
+      if (t && fibAdd == null) { const d = t.dataset;
+        if (d.ccp) { const f = fibers().find((x) => x.n === +d.ccp); if (f) { rtPickSet({ n: f.n }); rtShowCable(f); } return; }
+        if (d.lpk != null) { rtPickSet({ loose: d.lpk }); return; }
+        if (d.lmk != null) { rtMakeCable(d.lmk); return; }
+        if (d.rt === 'join') { rtJoinGap(d.a, d.p, d.b); return; }
+        if (d.ldel != null) { const k = `L:${d.ldel}`; if (rtDelArm !== k) { rtDelArm = k; clearTimeout(rtDelT); rtDelT = setTimeout(() => { if (rtDelArm === k) { rtDelArm = null; if (routeMode) renderFibers(lastR || routeModel()); } }, 3500); renderFibers(lastR || routeModel()); return; }
+          rtDelArm = null; rtLooseDel(d.ldel); return; } } }
     const b = e.target.closest('button[data-cc]'); if (!b) return; const v = b.dataset.cc, n = +b.dataset.n;
     if (v === 'new') { const from = routeSel && fibAdd == null ? routeSel : null; rtPenSet(); rtOpenSheet({ from }); return; }
     if (v === 'cont') { const f = fibers().find((x) => x.n === n); if (!f || fibAdd != null) return; rtTools = false; rtStart(n, 'end'); rtPenSet(); routeSel = null; routeRefresh(f.path.slice(-1));
@@ -8324,7 +8335,7 @@
     routeMode = on; routeSel = null; spanSel = null; routeUndo = []; routeProj = on ? S.project : null; fibSel = null; fibAdd = null; // (v2.42.20)
     if (deskOn() && ppState().open) ppRows(); // v2.42.28: Open waits while a cable is drawn
     fibAt = 'end'; fibTouched = false; fibStartAt = null; fibNew = false; rtTools = false; rtPairs = false; rtPend = []; rtPop = null; rtAsked = new Set(); rtDraft = null; rtDraftLayer.clearLayers(); rtMarkLayer.clearLayers(); $('rbPairs').checked = false; // v2.42.21
-    rtConf = null; rtPress = null; rtMpan = null; rtPtrs.clear(); rtMulti = false; rtSnap0 = null; rtSheet = null; rtDelArm = null; map.getContainer().classList.remove('rt-panning'); $('drawCanvas').classList.remove('rt-panning'); // v2.42.22
+    rtConf = null; rtPress = null; rtMpan = null; rtPtrs.clear(); rtMulti = false; rtSnap0 = null; rtSheet = null; rtDelArm = null; rtPick = null; rtSplit = null; map.getContainer().classList.remove('rt-panning'); $('drawCanvas').classList.remove('rt-panning'); // v2.42.22
     rtGrab = null; rtGrabDead = null; lpClear(); rtGrabFx.clearLayers(); rtGrabLayer.clearLayers(); document.body.classList.remove('rt-grabbing'); // (grab the cable)
     $('routeBar').hidden = true; $('rtBar').hidden = !on; $('rtPop').hidden = true; rtHint(''); $('routeBtn').setAttribute('aria-pressed', String(on)); $('routeFitBtn').hidden = !on; if (on) renderCableSel();
     document.body.classList.toggle('routing', on);
@@ -8521,17 +8532,12 @@
     fibSel = null; setRoute(L2, F); rtPendLive(); routeRefresh(); // ((stage 36, item 132) a question about it taken back)
     toast(`RUN ${n} deleted${gone ? ` with ${gone} span${gone === 1 ? '' : 's'} no other cable uses` : ''}${F.some((g) => g.n >= n) ? '; the cables after it moved down a number' : ''} (Undo brings it back)`, 4000);
   }
-  /** v2.42.24: once for each project made before v2.42.24, when it is opened: the spans on no cable (Link in capture order, linked by
-      pairs) become cables: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or where the type changes;
-      a span's other runs each a RUN of their own the same way), each RUN from its end at a site, ODC or ODF, else the end surveyed first.
-      True when it made any. */
-  function routeMigrate() {
-    const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.cables24 || m.approval) return false; // (an approved project is not changed on opening: later, once its approval is gone)
-    const done = (o) => { S.meta[proj] = { ...S.meta[proj], ...(o || {}), cables24: true }; persist(); };
-    const L0 = Array.isArray(m.links) ? m.links : [], F = fibers(), used = onAnyFiber(F), free = L0.filter((l) => Array.isArray(l) && l[0] && l[1] && !used.has(spanKey(l[0], l[1])));
-    if (!free.length) { done(); return false; }
+  /** The spans L (on no cable) as cables, joined end to end: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or
+      where the type changes; a span's other runs each a RUN of their own the same way), each from its end at a site, ODC or ODF, else the end
+      surveyed first. [{ path, cab }]. (routeMigrate's walk; (stage 36, item 128) Make cable uses it too.) */
+  function looseStretches(L) {
     const ord = new Map(projPoints().map((p, i) => [p.id, i])), o = (id) => (ord.has(id) ? ord.get(id) : 1e9), out = [], layers = [];
-    free.forEach((l) => runsOf(l).forEach((k, i) => { (layers[i] || (layers[i] = [])).push([l[0], l[1], k || '']); }));
+    L.forEach((l) => runsOf(l).forEach((k, i) => { (layers[i] || (layers[i] = [])).push([l[0], l[1], k || '']); }));
     layers.forEach((E) => { if (!E) return;
       const adj = new Map(); E.forEach((e, i) => [e[0], e[1]].forEach((v) => { if (!adj.has(v)) adj.set(v, []); adj.get(v).push(i); }));
       const brk = (v) => { const a = adj.get(v) || []; return a.length !== 2 || E[a[0]][2] !== E[a[1]][2]; }, seen = new Set();
@@ -8543,6 +8549,18 @@
     const head = (id) => { const p = points.find((x) => x.id === id), el = p ? elemOf(p) : ''; return el === 'Site' || el === 'ODC' || el === 'ODF'; };
     out.forEach((r) => { const a = r.path[0], z = r.path[r.path.length - 1]; if ((head(z) && !head(a)) || (head(a) === head(z) && o(z) < o(a))) r.path.reverse(); });
     out.sort((x, y) => o(x.path[0]) - o(y.path[0]) || o(x.path[1]) - o(y.path[1]));
+    return out;
+  }
+  /** v2.42.24: once for each project made before v2.42.24, when it is opened: the spans on no cable (Link in capture order, linked by
+      pairs) become cables: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or where the type changes;
+      a span's other runs each a RUN of their own the same way), each RUN from its end at a site, ODC or ODF, else the end surveyed first.
+      True when it made any. */
+  function routeMigrate() {
+    const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.cables24 || m.approval) return false; // (an approved project is not changed on opening: later, once its approval is gone)
+    const done = (o) => { S.meta[proj] = { ...S.meta[proj], ...(o || {}), cables24: true }; persist(); };
+    const L0 = Array.isArray(m.links) ? m.links : [], F = fibers(), used = onAnyFiber(F), free = L0.filter((l) => Array.isArray(l) && l[0] && l[1] && !used.has(spanKey(l[0], l[1])));
+    if (!free.length) { done(); return false; }
+    const out = looseStretches(free);
     let n = nextFibN(F); out.forEach((r) => F.push({ n: n++, cab: r.cab, side: 'auto', ex: false, path: r.path, fromSt: '', toSt: '' }));
     done({ fibers: F }); LOG.info('route.migrate', { runs: out.length, spans: free.length });
     return out.length ? { n: out.length, a: n - out.length, z: n - 1 } : 0;
@@ -8554,6 +8572,145 @@
     const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.approval || isAcc() || pointsLost) return 0;
     const gone = m.gone || {}, add = runGaps(links(), fibers(), new Set(points.filter((p) => p.project === proj).map((p) => p.id)), (id) => !!gone[id]); if (!add.length) return 0; // (over a deleted point; not over one still to come)
     setLinks(links().concat(add)); LOG.info('route.heal', { spans: add.length }); return add.length;
+  }
+  /* ================= (stage 36, item 128) what is drawn as a cable is what Route lists =================
+     The owner: "why it shows cable on the drawing without a cable on the pane on the right side?" Route's list counted only the RUNs (the
+     project's fibers), while the map, the Drawing, the plan and the BOQ draw and count every span (the project's links) with its cable type,
+     on a RUN or not. Spans with a cable on no proposed RUN (linked two poles at a time, left when a RUN was taken off them, an update's) are
+     listed now too, by their cable ("12C light FOC AE · 17 spans · not a cable yet"), with Make cable: a RUN for each stretch (looseStretches),
+     joined end to end with a RUN of that cable where they meet at a plain pole. A pole on no span between the ends of two pieces of one cable
+     is a gap: Join links it (and joins them). A cable is picked by a tap on it (the map, the Drawing) or in the list: its card says its ends,
+     length, size and AE / UG, with Extend, Split, Details and Delete; the loose spans' card: Make cable, Delete. Each with ↶. */
+  const CAB_FAM_W = { light: 'light', fig8: 'figure 8', conv: 'conventional', ug: 'air-blown', convug: 'conventional' };
+  const cabSay = (k) => { const c = CAB[k]; return c ? `${c.cores}C ${CAB_FAM_W[c.fam] || ''} FOC ${c.method}`.replace(/\s+/g, ' ') : 'Cable not set'; }; // 12C light FOC AE, 72C conventional FOC UG
+  const fibSay = (f) => (f.ex ? `Existing ${exCores(f)}C` : cabSay(f.cab));
+  const END_W = { Closure: 'closure', Site: 'site', Handhole: 'handhole', Manhole: 'manhole', 'Service box': 'service box', 'Dummy NAP': 'dummy NAP' };
+  function endSay(f, w, by) { if (!f.path.length) return '…'; const e = fibEnd(f, w, by); return e.kind === 'Pole' || !e.kind ? e.ref || '(no ID)' : `${e.ref || '(no ID)'} (${END_W[e.kind] || e.kind})`; }
+  /** The spans of the route model R on no proposed RUN, by their cable (run 1's): [{ cab, spans, len, keys (their spanKeys) }], the most first. */
+  function looseGroups(R) {
+    const m = new Map(); (R ? R.spans : []).forEach((s) => { if (s.fibers && s.fibers.length) return; const k = s.cable || '', g = m.get(k) || m.set(k, { cab: k, spans: [], len: 0, keys: new Set() }).get(k); g.spans.push(s); g.len += s.len || 0; g.keys.add(spanKey(s.ia, s.ib)); });
+    return [...m.values()].sort((a, b) => b.spans.length - a.spans.length || String(a.cab).localeCompare(String(b.cab)));
+  }
+  const looseLinks = (g) => links().filter((l) => g.keys.has(spanKey(l[0], l[1])));
+  /** The gaps: a pole on no span and no cable between an end of one piece of a cable (a proposed RUN, or a stretch of spans on none) and an end
+      of another of the same cable, within the capture gap of both and about on the way between them. [{ cab, a, p, b, A, B }] (A, B: { n (null:
+      spans on no RUN), path }), each pole and end once, the shortest first. */
+  function rtGaps(R) {
+    if (!R) return [];
+    const by = new Map(routePts().map((p) => [p.id, p])), F = fibers(), pieces = F.filter((f) => !f.ex && f.path.length > 1).map((f) => ({ cab: f.cab || '', n: f.n, path: f.path }));
+    looseGroups(R).forEach((g) => looseStretches(looseLinks(g)).forEach((r) => pieces.push({ cab: r.cab || '', n: null, path: r.path })));
+    if (pieces.length < 2) return [];
+    const on = new Set(); links().forEach((l) => { on.add(l[0]); on.add(l[1]); }); F.forEach((f) => f.path.forEach((id) => on.add(id)));
+    const free = [...by.values()].filter((p) => elemOf(p) === 'Pole' && !on.has(p.id)); if (!free.length) return [];
+    const G = pol().autoGap || 120, E = [], cand = [];
+    pieces.forEach((q, i) => [q.path[0], q.path[q.path.length - 1]].forEach((id) => { const p = by.get(id); if (p) E.push({ id, i, p }); }));
+    free.forEach((p) => { const nb = E.filter((e) => haversine(e.p, p) <= G);
+      nb.forEach((x) => nb.forEach((y) => { if (y.i <= x.i || x.id === y.id || pieces[x.i].cab !== pieces[y.i].cab) return;
+        const d1 = haversine(x.p, p), d2 = haversine(p, y.p); if (d1 + d2 <= haversine(x.p, y.p) * 1.3 + 5) cand.push({ cab: pieces[x.i].cab, a: x.id, p: p.id, b: y.id, A: pieces[x.i], B: pieces[y.i], d: d1 + d2 }); })); });
+    const took = new Set(), out = [];
+    cand.sort((x, y) => x.d - y.d).forEach((c) => { if (took.has(c.p) || took.has(c.a) || took.has(c.b)) return; [c.p, c.a, c.b].forEach((x) => took.add(x)); out.push(c); });
+    return out;
+  }
+  /** Two pieces of a cable as one way: A (its ids) at its end a, then via (a pole, or none), then B from its end b (b === a: they meet there).
+      A keeps its direction. null if the way would pass a point twice. */
+  function joinPath(A, a, B, b, via) {
+    let Bf = B[0] === b ? B.slice() : B.slice().reverse(); if (a === b) Bf = Bf.slice(1);
+    const mid = via != null ? [via] : [], P = A[A.length - 1] === a ? A.concat(mid, Bf) : Bf.slice().reverse().concat(mid, A);
+    return new Set(P).size === P.length ? P : null;
+  }
+  /** RUN o's per-span UG settings onto RUN s (joined). */
+  const ugsOnto = (s, o) => { if (o.ugs && Object.keys(o.ugs).length) s.ugs = { ...(o.ugs || {}), ...(s.ugs || {}) }; };
+  /** The RUNs made (in F) joined end to end with a RUN of the same cable where they meet at a plain pole (no closure, NAP or box; no other cable
+      there): the older RUN keeps its number and way; two RUNs made before are never joined here. Returns the RUN numbers taken off. */
+  function rtJoinEnds(F, made) {
+    const by = new Map(routePts().map((p) => [p.id, p])), off = [];
+    const plain = (id) => { const p = by.get(id); return !!p && elemOf(p) === 'Pole' && fibEnd({ path: [id] }, 'from', by).kind === 'Pole'; };
+    for (let go = true; go;) { go = false;
+      for (const m of made) { if (!F.includes(m)) continue;
+        for (const e of [m.path[0], m.path[m.path.length - 1]]) {
+          if (!plain(e)) continue; const at = F.filter((g) => g.path.includes(e)); if (at.length !== 2) continue;
+          const g = at.find((x) => x !== m); if (!g || g.ex || (g.cab || '') !== (m.cab || '') || (g.path[0] !== e && g.path[g.path.length - 1] !== e)) continue;
+          const keepG = !made.includes(g) || g.n < m.n, s = keepG ? g : m, o = keepG ? m : g, P = joinPath(s.path, e, o.path, e, null); if (!P) continue;
+          if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = '';
+          s.path = P; ugsOnto(s, o); F.splice(F.indexOf(o), 1); off.push(o.n); go = true; break;
+        }
+      }
+    }
+    off.sort((x, y) => y - x).forEach((n) => F.forEach((g) => { if (g.n > n) g.n--; })); // (the RUNs after one taken off move down a number)
+    return off;
+  }
+  /** Make cable: the spans of cable cab on no RUN become RUNs (one for each stretch), joined to a RUN of theirs where they meet at a plain pole. */
+  function rtMakeCable(cab) {
+    const g = looseGroups(routeModel()).find((x) => x.cab === cab); if (!g) return; const sub = looseLinks(g); if (!sub.length) return;
+    const F = fibers(), n0 = nextFibN(F), out = looseStretches(sub); if (!out.length) return;
+    routeUndo.push(routeSnap()); let n = n0; const made = out.map((r) => ({ n: n++, cab: r.cab, side: 'auto', ex: false, path: r.path, fromSt: '', toSt: '' })); F.push(...made);
+    const wasF = new Set(F.filter((f) => !made.includes(f))), before = new Map([...wasF].map((f) => [f, f.path.length]));
+    rtJoinEnds(F, made); setRoute(null, F);
+    const now = F.filter((f) => made.includes(f)), grown = [...wasF].filter((f) => F.includes(f) && f.path.length !== before.get(f)), runs = [...grown, ...now].map((f) => f.n).sort((x, y) => x - y);
+    rtPick = runs.length === 1 ? { n: runs[0] } : null; fibSel = rtPick ? rtPick.n : null; rtSplit = null; routeSel = null; spanSel = null; routeRefresh();
+    toast(`${cabSay(cab)}: ${runs.length === 1 ? `RUN ${runs[0]}` : runs.length === 2 ? `RUN ${runs[0]} and RUN ${runs[1]}` : `RUN ${runs[0]}–${runs[runs.length - 1]}`} (${g.spans.length} span${g.spans.length === 1 ? '' : 's'})`, 3500);
+    LOG.info('route.makecable', { cab, spans: g.spans.length, runs: runs.length });
+  }
+  /** Delete: the spans of cable cab on no RUN taken off (↶ brings them back). */
+  function rtLooseDel(cab) {
+    const g = looseGroups(routeModel()).find((x) => x.cab === cab); if (!g) return;
+    routeUndo.push(routeSnap()); setRoute(links().filter((l) => !g.keys.has(spanKey(l[0], l[1]))), null); rtPick = null; spanSel = null; routeRefresh();
+    toast(`${g.spans.length} span${g.spans.length === 1 ? '' : 's'} taken off (↶ brings ${g.spans.length === 1 ? 'it' : 'them'} back)`, 3000);
+  }
+  /** Join a gap (a, p, b as rtGaps found it): the two spans through the pole, of its cable; two RUNs one (the lower number keeps it), a RUN and
+      spans on none: the RUN goes on along them. */
+  function rtJoinGap(a, p, b) {
+    const gp = rtGaps(routeModel()).find((x) => x.a === a && x.p === p && x.b === b); if (!gp) return;
+    const F = fibers(); routeUndo.push(routeSnap()); let L2 = links(); const have = new Set(L2.map((l) => spanKey(l[0], l[1])));
+    [[gp.a, gp.p], [gp.p, gp.b]].forEach(([x, y]) => { if (!have.has(spanKey(x, y))) L2 = L2.concat([linkWith(x, y, gp.cab)]); });
+    const fa = gp.A.n != null ? F.find((f) => f.n === gp.A.n) : null, fb = gp.B.n != null ? F.find((f) => f.n === gp.B.n) : null; let s = null;
+    if (fa && fb) { const kA = fa.n < fb.n, o = kA ? fb : fa; s = kA ? fa : fb; const P = joinPath(s.path, kA ? gp.a : gp.b, o.path, kA ? gp.b : gp.a, gp.p);
+      if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; ugsOnto(s, o); F.splice(F.indexOf(o), 1); F.forEach((g) => { if (g.n > o.n) g.n--; }); } else s = null; }
+    else if (fa || fb) { s = fa || fb; const P = joinPath(s.path, fa ? gp.a : gp.b, (fa ? gp.B : gp.A).path, fa ? gp.b : gp.a, gp.p); if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; } else s = null; }
+    setRoute(L2, F); rtPick = s ? { n: s.n } : rtPick && rtPick.loose != null ? rtPick : null; fibSel = rtPick && rtPick.n != null ? rtPick.n : null; rtSplit = null; routeRefresh([gp.p]);
+    toast(`Joined at ${fibName(gp.p)}${s ? `: RUN ${s.n}` : ''}`, 2800);
+  }
+  /** Split RUN n at the pole id (in its middle): two RUNs, the second (the next number) from that pole on; the spans stay. */
+  function rtSplitAt(n, id) {
+    const F = fibers(), f = F.find((x) => x.n === n); if (!f) return false; const i = f.path.indexOf(id);
+    if (i <= 0 || i >= f.path.length - 1) { rtHint(`Tap a pole in the middle of RUN ${n}`, 2200); return false; }
+    routeUndo.push(routeSnap()); const m = nextFibN(F), tail = f.path.slice(i), { fid, o, t, ft, cableId, ugs, ...rest } = f, g = { ...rest, n: m, path: tail, fromSt: '', toSt: f.toSt || '' }; // (a cable of its own: its own ID, its own cable ID)
+    if (ugs) { const kt = new Set(tail.slice(1).map((x, j) => spanKey(tail[j], x))), A = {}, B = {}; Object.entries(ugs).forEach(([k, v]) => { (kt.has(k) ? B : A)[k] = v; }); if (Object.keys(B).length) g.ugs = B; if (Object.keys(A).length) f.ugs = A; else delete f.ugs; }
+    f.path = f.path.slice(0, i + 1); f.toSt = ''; F.push(g); rtSplit = null; setRoute(null, F); rtPick = { n }; fibSel = n; routeSel = null; spanSel = null; routeRefresh([id]);
+    toast(`RUN ${n} split at ${fibName(id)}: RUN ${m} goes on from there`, 3000); LOG.info('route.split', { n, m }); return true;
+  }
+  /** Pick a cable (p: { n } a RUN, { loose: cab } the spans of a cable on no RUN, null: none); span: the span tapped ([a, b]: its details). */
+  function rtPickSet(p, span) {
+    rtPick = p || null; rtSplit = null; routeSel = null; rtPop = null; rtDelArm = null; spanSel = span || null; fibSel = p && p.n != null ? p.n : null; rtTools = false; routeRefresh();
+  }
+  /** The cable under a tap on the map (c: the map's pixels): { n } the RUN whose line (in its lane) is nearest, else { loose: cab } a span on
+      no RUN; with s, the span tapped. null: none within reach. */
+  function rtCableAt(c, touch) {
+    const R = lastR; if (!R) return null; const tol = touch ? 18 : 12, z = map.getZoom(), po = map.getPixelOrigin(), cp = (q) => map.layerPointToContainerPoint(q.subtract(po));
+    const seg = (p, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a.x + vx * u - p.x, a.y + vy * u - p.y); };
+    let best = null, sp = null;
+    if (R.fib) R.fib.list.forEach((f) => { if (f.path.length < 2) return; const P = fibPx(R, f, z).map(cp); for (let k = 1; k < P.length; k++) { const d = seg(c, P[k - 1], P[k]); if (d <= tol && (!best || d < best.d)) best = { d, n: f.n }; } });
+    R.spans.forEach((s) => { const d = seg(c, map.latLngToContainerPoint([s.a.lat, s.a.lon]), map.latLngToContainerPoint([s.b.lat, s.b.lon])); if (d <= tol && (!sp || d < sp.d)) sp = { d, s }; });
+    if (best) return { n: best.n, s: sp ? sp.s : null };
+    if (sp && !(sp.s.fibers && sp.s.fibers.length)) return { loose: sp.s.cable || '', s: sp.s };
+    return null;
+  }
+  /** A RUN picked in the list: the map shows it when none of it is in sight. */
+  function rtShowCable(f) {
+    if (drwEd || !f) return; const P = f.path.map((id) => points.find((p) => p.id === id)).filter(Boolean); if (!P.length) return; const b = map.getBounds(); if (P.some((p) => b.contains([p.lat, p.lon]))) return;
+    const bar = $('rtBar'), bh = bar && !bar.hidden && !deskOn() ? bar.getBoundingClientRect().height : 0, rpx = bar && !bar.hidden && deskOn() ? bar.getBoundingClientRect().width : 0;
+    map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { paddingTopLeft: [40, 80], paddingBottomRight: [70 + rpx, 100 + bh], maxZoom: 19 });
+  }
+  const gapRows = (G) => G.map((q) => `<div class="rt-gap"><span>Gap at <b>${hEsc(fibName(q.p))}</b>: not linked</span><button class="ib" type="button" data-rt="join" data-a="${hEsc(q.a)}" data-p="${hEsc(q.p)}" data-b="${hEsc(q.b)}" aria-label="Join the gap at ${hEsc(fibName(q.p))}">Join</button></div>`).join('');
+  const looseRow = (g, on) => `<div class="rt-li loose"><button type="button" data-rt="lpick" data-k="${hEsc(g.cab)}" aria-pressed="${!!on}"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i><span><b>${hEsc(cabSay(g.cab))}</b><small>${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · not a cable yet</small></span></button><button class="ib primary" type="button" data-rt="mk" data-k="${hEsc(g.cab)}">Make cable</button></div>`;
+  /** The list in the bar (no cable picked or in the bar): on a computer every cable drawn (each RUN, the spans on no RUN by their cable, the
+      gaps, the existing cables drawn along the road on the map); on a phone the spans on no RUN and the gaps (the RUNs: Cables · n). */
+  function rtListHtml(R, all, LG, GP, by) {
+    const desk = deskOn(), info = new Map((R && R.fib ? R.fib.list : []).map((f) => [f.n, f])); let h = '';
+    if (desk) h += all.map((g) => `<button class="rt-li" type="button" data-rt="pick" data-n="${g.n}" aria-pressed="false"><i class="${g.ex ? 'ex' : ''}" style="background:${fibColor(g)};color:${fibColor(g)}"></i><span><b>RUN ${g.n}</b> ${hEsc(fibSay(g))}<small>${g.path.length ? `${hEsc(endSay(g, 'from', by))} → ${hEsc(endSay(g, 'to', by))} · ` : ''}${fmtLen((info.get(g.n) || {}).len || 0)}</small></span></button>`).join('');
+    h += LG.map((g) => looseRow(g, false)).join('') + gapRows(GP);
+    if (desk && !drwEd) h += xcList(S.project).map((c) => `<button class="rt-li" type="button" data-rt="xcedit" data-id="${hEsc(c.id)}"><i class="ex" style="background:${XC_COL};color:${XC_COL}"></i><span><b>${hEsc(xcName(c))}</b> ${xcKind(c).toLowerCase()} · for reference<small>${fmtLen(xcLen(c))}</small></span></button>`).join('');
+    return h ? `<div class="rt-list" role="group" aria-label="The cables drawn">${h}</div>` : '';
   }
   /* v2.42.24: a new closure's size follows the largest proposed cable that starts, ends or passes at it (the smallest closure that
      takes it: 12C, 24C, 48C, 72C, 144C, 288C), as the route changes, until its size is chosen by hand (then it stays). A size set before
@@ -8620,7 +8777,7 @@
       manhole or service box with no closure too (the owner: "if it detects two ends of a fiber meet on a pole or HH"): a closure there, no dummy NAP. */
   function rtFinish(quiet) {
     const n = fibAdd; if (n == null) return; const F = fibers(), f = F.find((x) => x.n === n);
-    fibAdd = null; fibSel = null; fibAt = 'end'; rtPop = null; routeSel = null; rtSnap0 = null;
+    fibAdd = null; fibSel = rtPick && rtPick.n === n ? n : null; fibAt = 'end'; rtPop = null; routeSel = null; rtSnap0 = null; // ((stage 36, item 128) Extend on a cable picked: picked again)
     if (f && f.path.length < 2) { setRoute(null, F.filter((x) => x !== f)); fibTouched = false; routeRefresh(); if (!quiet) toast(`RUN ${n}: a cable needs at least two points. Nothing saved`, 3000); return; } // v2.42.24
     if (f && fibTouched && !quiet && f.path.length > 1) {
       const by = new Map(routePts().map((p) => [p.id, p])), used = onAnyFiber(F); rtPendLive(F);
@@ -8832,7 +8989,7 @@
   /** ✋ Move: a tap on a pole: its options in the bar (again: closed). */
   function rtHandTap(id) { const t = points.find((p) => p.id === id); if (t && !ROUTE_ELS.includes(elemOf(t))) return; rtPop = null; spanSel = null; const was = routeSel; routeSel = routeSel === id ? null : id; routeRefresh([was, id]); }
   /** A tap on a point in Route, however it came (the gestures, a pin's own tap). */
-  function rtTapAny(id) { if (jnPick) { jnPickTap(id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (rtConf) { rtConfTap(id); return; } if (rtTools && !rtPairs && fibAdd == null) { rtHandTap(id); return; } if (rtTools || rtPairs || rtPenOn()) routeTap(id); else rtHandTap(id); } // (Route tools: the pole's spans, as before)
+  function rtTapAny(id) { if (jnPick) { jnPickTap(id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (rtConf) { rtConfTap(id); return; } if (rtSplit != null && !rtTools) { rtSplitAt(rtSplit, id); return; } /* (stage 36, item 128) Split: the pole to split at */ if (rtTools && !rtPairs && fibAdd == null) { rtHandTap(id); return; } if (rtTools || rtPairs || rtPenOn()) routeTap(id); else rtHandTap(id); } // (Route tools: the pole's spans, as before)
   function rtLive(t) { const e = $('rtLive'); if (e) e.textContent = t; }
   function rtBegin(s) { // s: where the line starts. What it does to the fiber in the bar (another end, a branch) is done when it ends: a pinch changes nothing
     const F = fibers(), su = snapM(), kH = rtHit(rtSurf().pt(s), 26); let A = fibAdd != null ? F.find((x) => x.n === fibAdd) : null, f = null, at = fibAt, id = null, fin = null;
@@ -8944,12 +9101,15 @@
         if (rtTools || rtPairs) return;
         const id = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24);
         if (id || p0.draw || rtConf) rtGestAt = Date.now(); // (✋ a tap off the poles: a span's own tap)
-        if (id) rtTapAny(id); return; }
+        if (id) { rtTapAny(id); return; }
+        if (!rtConf && fibAdd == null && !jnPick) { const hit = rtCableAt(p0.s, p0.type !== 'mouse'); if (hit || rtPick || rtSplit != null) rtGestAt = Date.now(); // (stage 36, item 128) a tap on a cable picks it (✎ and ✋); off the cables: none picked
+          if (hit) rtPickSet(hit.n != null ? { n: hit.n } : { loose: hit.loose }, hit.s ? [hit.s.ia, hit.s.ib] : null); else if (rtPick || rtSplit != null) rtPickSet(null); }
+        return; }
       rtGestAt = Date.now(); // beta 6.7, the Drawing: its points have no taps of their own; a tower to place; a cable tapped (✋, Route tools) shows its spans
       if (jnPick) { const jid = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24); if (jid) jnPickTap(jid); return; } // beta 6.9: a pull-off's or cross-over's pole
       if (drwSiteArm) { drwSitePlace(sf.ll(p0.s)); return; }
       const id = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24);
-      if (id) rtTapAny(id); else if ((!p0.draw || rtTools) && !rtConf && !rtPairs) drwTapCable(p0.s);
+      if (id) rtTapAny(id); else if ((!p0.draw || rtTools || fibAdd == null) && !rtConf && !rtPairs) drwTapCable(p0.s); // ((stage 36, item 128) ✎ too, with no cable in the bar: it picks the cable)
     };
     window.addEventListener('pointerup', (e) => up(e), true); window.addEventListener('pointercancel', (e) => up(e, true), true);
     mc.addEventListener('contextmenu', (e) => { if (sf.on() || (sf === RT_MAP && routeMode)) e.preventDefault(); }); // (✎: a right-click undoes, on its release above)
@@ -8962,7 +9122,7 @@
     document.addEventListener('keydown', (e) => {
       if (!routeMode || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
       if (e.key === ' ' && spaceOk(e.target)) { if (!rtSpace) { rtSpace = true; spaceCls(true); } e.preventDefault(); return; } // Space + drag moves the map (a focused map button is not pressed)
-      if (e.key === 'Escape') { if (rtGrab) { rtGrabDead = rtGrab.pid; grabEnd(true); return; } if (drwSiteArm) { drwSiteArm = null; rtHint(''); return; } if (rtDraft) return; if (rtConf) rtConfCancel(); else if (rtPop) { rtPop = null; rtSheetClose(); renderRtPop(); } else if (fibStartAt != null || fibNew) { fibStartAt = null; fibNew = false; routeRefresh(); } else if (fibAdd != null) rtFinish(); else if (routeSel) { const w = routeSel; routeSel = null; routeRefresh([w]); } }
+      if (e.key === 'Escape') { if (rtGrab) { rtGrabDead = rtGrab.pid; grabEnd(true); return; } if (drwSiteArm) { drwSiteArm = null; rtHint(''); return; } if (rtDraft) return; if (rtConf) rtConfCancel(); else if (rtPop) { rtPop = null; rtSheetClose(); renderRtPop(); } else if (fibStartAt != null || fibNew) { fibStartAt = null; fibNew = false; routeRefresh(); } else if (fibAdd != null) rtFinish(); else if (routeSel) { const w = routeSel; routeSel = null; routeRefresh([w]); } else if (rtSplit != null) { rtSplit = null; renderRtBar(lastR || routeModel()); } else if (rtPick) rtPickSet(null); } // ((stage 36, item 128) Split, then the cable picked)
       if (e.key === 'Enter' && rtConf && !(e.target && e.target.closest && e.target.closest('button'))) { e.preventDefault(); rtConfirm(); }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); rtUndo(); }
     });
@@ -9019,12 +9179,15 @@
       if (view) drw.view = view; drw.labels = old.labels; drw.mapKind = old.mapKind; drw.under = old.under; drw.underKey = old.underKey; drw.edSig = sig;
       $('drawLabels').setAttribute('aria-pressed', String(drw.labels)); drwEdUi(); drawDrawing(); });
   }
-  /** ✋ (or Route tools) on the Drawing: a cable tapped, as a span tapped on the map: its spans and runs in Route tools, its cable lit. */
+  /** ✋ (or Route tools) on the Drawing: a cable tapped, as a span tapped on the map: its spans and runs in Route tools, its cable lit. (stage 36,
+      item 128) Else (✎ with no cable in the bar too): the cable picked, its card in the bar. */
   function drwTapCable(c) {
     if (!drw) return; const d = window.devicePixelRatio || 1, t = [c.x * d, c.y * d], seg = (a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], u = Math.max(0, Math.min(1, ((t[0] - a[0]) * vx + (t[1] - a[1]) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a[0] + vx * u - t[0], a[1] + vy * u - t[1]); };
     let sp = null; drw.spans.forEach((x) => { const dd = seg(drwPx(x.a), drwPx(x.b)); if (dd < 16 * d && (!sp || dd < sp.dd)) sp = { dd, x }; });
-    if (!sp) return; let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((L0) => { for (let k = 1; k < L0.length; k++) { const dd = seg(L0[k - 1], L0[k]); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { dd, n }; } }));
-    spanSel = [sp.x.sp.ia, sp.x.sp.ib]; routeSel = null; rtTools = true; if (fibAdd == null && bc) fibSel = bc.n; routeRefresh();
+    let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((L0) => { for (let k = 1; k < L0.length; k++) { const dd = seg(L0[k - 1], L0[k]); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { dd, n }; } }));
+    if (rtTools || fibAdd != null) { if (!sp) return; spanSel = [sp.x.sp.ia, sp.x.sp.ib]; routeSel = null; rtTools = true; if (fibAdd == null && bc) fibSel = bc.n; routeRefresh(); return; } // (Route tools, or a cable in the bar: its span's details, as before)
+    const s1 = sp ? [sp.x.sp.ia, sp.x.sp.ib] : null; // (stage 36, item 128) the cable tapped picked, as on the map (its card in the bar; lit on the Drawing)
+    if (bc) rtPickSet({ n: bc.n }, s1); else if (sp && !(sp.x.sp.fibers && sp.x.sp.fibers.length)) rtPickSet({ loose: sp.x.sp.cable || '' }, s1); else if (rtPick || rtSplit != null) rtPickSet(null);
   }
   /** Paints on the Drawing what Route shows on the map: the end the cable in the bar goes on from, the poles it passes, a line being
       drawn and the poles it snaps to, the cable handles (white dots, clear of every point's own tap), what is being dragged. */
@@ -9035,6 +9198,7 @@
     const line = (pts, col, w, dash, al) => { const q = pts.filter(Boolean); if (q.length < 2) return; g.save(); g.globalAlpha = al == null ? 1 : al; g.strokeStyle = col; g.lineWidth = w * d; g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash(dash ? dash.map((x) => x * d) : []); g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); g.restore(); };
     const dot = (p, col, r) => { if (!p) return; g.save(); g.fillStyle = '#fff'; g.strokeStyle = col; g.lineWidth = 3 * d; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 4 * d; g.beginPath(); g.arc(p[0], p[1], r * d, 0, 2 * Math.PI); g.fill(); g.shadowBlur = 0; g.stroke(); g.restore(); };
     const R = lastR, F = R && R.fib ? R.fib : null, A = fibAdd != null && F ? F.list.find((f) => f.n === fibAdd) : null, G = rtGrab && rtGrab.sf === RT_DRW ? rtGrab : null;
+    if (rtPick && rtPick.loose != null && fibSel == null) drw.spans.forEach(({ sp }) => { if (!(sp.fibers && sp.fibers.length) && (sp.cable || '') === rtPick.loose) line([P(sp.ia), P(sp.ib)], '#fab005', 14, null, 0.5); }); // (stage 36, item 128) the spans on no RUN picked, lit as on the map
     if (A && A.path.length && !G) ring(P(fibAt === 'start' ? A.path[0] : A.path[A.path.length - 1]), 17, fibColor(A), 3.5); // the end it goes on from (draw from it)
     if (A && !rtDraft && !G) fibPasses(A, F.by).forEach((id) => ring(P(id), 13, '#e8590c', 2, [3, 3])); // the poles it passes: a tap puts one on
     if (routeSel) ring(P(routeSel), 15, '#17202a', 3);
@@ -9188,13 +9352,16 @@
     } else {
       if (rtPend.length) { const q = rtPend[0], p = by.get(q.id) || points.find((x) => x.id === q.id);
         h += `<div class="rt-ask" role="group" aria-label="Closure question"><div><b>${hEsc(p ? p.poleId || '(no ID)' : '')}</b> · ${hEsc(q.text)}</div><div class="rt-acts"><button class="ib" type="button" data-rt="askno">Not now</button>${q.dn ? '<button class="ib" type="button" data-rt="askdn">Dummy NAP</button>' : ''}<button class="ib primary" type="button" data-rt="askclo">Closure</button></div></div>`; }
-      const sel = routeSel && !rtPairs && (!f || !pen) ? by.get(routeSel) : null;
+      const sel = routeSel && !rtPairs && (!f || !pen) ? by.get(routeSel) : null, LG = looseGroups(R), GP = rtPairs ? [] : rtGaps(R); // (stage 36, item 128) the spans on no RUN, the gaps
+      if (rtPick && (rtPick.n != null ? fibSel !== rtPick.n || !all.some((g) => g.n === rtPick.n) : fibSel != null || !LG.some((g) => g.cab === rtPick.loose))) rtPick = null; // (a cable picked: gone, or another lit)
+      if (rtSplit != null && (!rtPick || rtPick.n !== rtSplit)) rtSplit = null;
+      const pk = !sel && !f && !rtPairs ? rtPick : null;
       if (sel) {
         const id = sel.id, here = all.filter((g) => g.path.includes(id)), ends = here.filter((g) => g.path[0] === id || g.path[g.path.length - 1] === id), mids = here.filter((g) => !ends.includes(g));
         const near = all.filter((g) => !g.path.includes(id) && fibPasses(g, by).includes(id)), e = fibEnd({ path: [id] }, 'from', by), pole = elemOf(sel) === 'Pole';
         h += `<div class="rt-row">${seg}<div class="rt-meta grow"><b>${hEsc(sel.poleId || '(no ID)')}</b>${e.kind !== 'Pole' && e.kind ? ` · ${hEsc(e.kind === 'Closure' ? `closure ${e.ref}` : e.kind)}` : ''} · ${here.length ? here.map((g) => `RUN ${g.n}`).join(', ') : 'no cable'}</div>${undoB}<button class="ib" type="button" data-rt="unsel" aria-label="Close">✕</button></div><div class="rt-acts">`
           + ends.map((g) => `<button class="ib" type="button" data-rt="cont" data-n="${g.n}" data-w="${g.path.length > 1 && g.path[0] === id ? 'start' : 'end'}">✎ Continue RUN ${g.n}</button>`).join('')
-          + mids.map((g) => `<button class="ib" type="button" data-rt="pass" data-n="${g.n}">RUN ${g.n} only passes</button>`).join('')
+          + mids.map((g) => `<button class="ib" type="button" data-rt="pass" data-n="${g.n}">RUN ${g.n} only passes</button><button class="ib" type="button" data-rt="splithere" data-n="${g.n}">✂ Split RUN ${g.n} here</button>`).join('')
           + near.map((g) => `<button class="ib" type="button" data-rt="attach" data-n="${g.n}">Put on RUN ${g.n}</button>`).join('')
           + (pole && e.kind !== 'Closure' ? '<button class="ib" type="button" data-rt="clo">＋ Closure</button>' : '')
           + (pole && !['Closure', 'NAP', 'LCP', 'Dummy NAP'].includes(e.kind) ? '<button class="ib" type="button" data-rt="dn">＋ Dummy NAP</button>' : '')
@@ -9203,11 +9370,24 @@
         const info = R && R.fib ? R.fib.list.find((x) => x.n === f.n) : null;
         h += `<div class="rt-row">${seg}<button class="rt-fname" type="button" data-rt="pop" data-p="cab" aria-label="Cable of RUN ${f.n}: ${hEsc(fibCabName(f))}. Change it for the whole cable"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i>RUN ${f.n} <u>${hEsc(fibCabShort(f))} ▾</u></button>${undoB}<button class="ib" type="button" data-rt="cancel" id="rtCancel" aria-label="Cancel RUN ${f.n}: take back what you changed since you started it" title="Cancel">✕</button><button class="ib primary" type="button" data-rt="finish" id="rtFinish" aria-label="Finish RUN ${f.n}" title="Finish (Esc)">✓</button></div>`
           + `<div class="rt-row"><div class="rt-meta grow" id="rtLive">${f.path.length} point${f.path.length === 1 ? '' : 's'}${info ? ` · ${fmtLen(info.len || 0)}` : ''}</div>${snapB}<button class="ib" type="button" data-rt="tools" aria-label="RUN ${f.n}: details (ends, side, Reverse) and the list of cables">⋯</button></div>`;
+      } else if (pk && pk.n != null) { // (stage 36, item 128) a RUN picked: its ends, length, size, AE / UG; Extend, Split, Details, Delete
+        const g = all.find((x) => x.n === pk.n), info = R && R.fib ? R.fib.list.find((x) => x.n === g.n) : null, spl = rtSplit === g.n;
+        h += `<div class="rt-row"><button class="rt-fname" type="button" data-rt="pop" data-p="cab" aria-label="Cable of RUN ${g.n}: ${hEsc(fibCabName(g))}. Change it for the whole cable"><i class="${g.ex ? 'ex' : ''}" style="background:${fibColor(g)};color:${fibColor(g)}"></i>RUN ${g.n} <u>${hEsc(fibSay(g))} ▾</u></button>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
+          + `<div class="rt-meta rt-wrap" id="rtLive">${spl ? `<b>Tap the pole to split RUN ${g.n} at</b>` : `${hEsc(endSay(g, 'from', by))} → ${hEsc(endSay(g, 'to', by))} · ${fmtLen(info ? info.len || 0 : 0)}`}</div>`
+          + `<div class="rt-acts"><button class="ib" type="button" data-rt="ext" data-n="${g.n}">✎ Extend</button><button class="ib" type="button" data-rt="split" data-n="${g.n}" aria-pressed="${spl}"${g.path.length > 2 ? '' : ' disabled'}>✂ Split</button>${spanSel ? '<button class="ib" type="button" data-rt="spanx">Span ›</button>' : ''}<button class="ib" type="button" data-rt="det" data-n="${g.n}">Details</button><button class="ib danger" type="button" data-rt="del" data-n="${g.n}">${rtDelArm === g.n ? 'Tap again to delete' : 'Delete'}</button></div>`
+          + gapRows(GP.filter((q) => q.A.n === g.n || q.B.n === g.n));
+      } else if (pk) { // (stage 36, item 128) the spans of a cable on no RUN, picked: Make cable, Delete
+        const g = LG.find((x) => x.cab === pk.loose), dk = `L:${g.cab}`;
+        h += `<div class="rt-row"><span class="rt-fname"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i>${hEsc(cabSay(g.cab))}</span>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
+          + `<div class="rt-meta rt-wrap" id="rtLive">${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · ${fmtLen(g.len)} · not a cable yet</div>`
+          + `<div class="rt-acts"><button class="ib primary" type="button" data-rt="mk" data-k="${hEsc(g.cab)}">Make cable</button>${spanSel ? '<button class="ib" type="button" data-rt="spanx">Span ›</button>' : ''}<button class="ib danger" type="button" data-rt="ldel" data-k="${hEsc(g.cab)}">${rtDelArm === dk ? 'Tap again to delete' : 'Delete'}</button></div>`
+          + gapRows(GP.filter((q) => q.cab === g.cab));
       } else {
-        const stats = R ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : '';
-        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? '' : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
-          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : all.length ? stats : 'Tap ＋ New cable, or a pole, to start'}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables
-        if (drwEd && !rtPairs) { h += `<div class="rt-row"><button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map's Add Pin), then tap the Drawing where it goes" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button><div class="rt-meta grow">Hold a site, ODC, pull-off or cross-over to move it</div></div>`; } // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list)
+        const stats = R && R.spans.length ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : all.length ? `${all.length} cable${all.length === 1 ? '' : 's'}` : 'No cable yet';
+        const pin = '<button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map\'s Add Pin), then tap the Drawing where it goes. Hold a site, ODC, pull-off or cross-over to move it" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>'; // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list; (stage 36, item 128) in the first row, its words in its label)
+        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? (rtPairs ? '' : pin) : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
+          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
+        if (!rtPairs) h += rtListHtml(R, all, LG, GP, by); // (stage 36, item 128) what is drawn, listed
       }
     }
     if (rtTools) { bar.innerHTML = ''; bar.hidden = true; $('routeBar').hidden = false; document.body.style.setProperty('--rtbh', deskOn() ? '0px' : `${Math.max(0, Math.round($('routeBar').getBoundingClientRect().height) - 4)}px`); rtPop = null; renderRtPop(); return; } // Route tools in its place (Close: back to the bar)
@@ -9216,7 +9396,7 @@
     renderRtPop();
   }
   function renderRtPop() {
-    const el = $('rtPop'), f = fibAdd != null ? fibers().find((x) => x.n === fibAdd) : null;
+    const pn = fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null, el = $('rtPop'), f = pn != null ? fibers().find((x) => x.n === pn) : null; // ((stage 36, item 128) or the cable picked)
     if (!routeMode || !rtPop || (rtPop === 'cab' && !f)) { el.hidden = true; el.innerHTML = ''; return; }
     const opt = (k, v, t, on, lbl) => `<button class="ib" type="button" data-${k}="${v}" aria-pressed="${!!on}"${lbl ? ` aria-label="${hEsc(lbl)}"` : ''}>${hEsc(t)}</button>`;
     const snaps = `<div class="lbl">SNAP TO POLES WITHIN</div><div class="rt-opts">${SNAP_CH.map((v) => opt('snap', v, v === 'auto' ? `Auto (${Math.max(5, Math.min(25, Math.round(24 * mPerPx())))} m now)` : `${v} m`, snapPref() === v)).join('')}</div>`;
@@ -9240,21 +9420,21 @@
   }
   /** beta 6.7: the UG cable in the bar: how it is laid, its conduit (ch: { ugm } | { cd } | { cdr }), with Undo. */
   function rtSetUg(ch) {
-    const F = fibers(), f = fibAdd != null ? F.find((x) => x.n === fibAdd) : null; if (!f || f.ex || !isUG(f.cab)) return;
+    const F = fibers(), pn = fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null, f = pn != null ? F.find((x) => x.n === pn) : null; if (!f || f.ex || !isUG(f.cab)) return; // ((stage 36, item 128) or the cable picked)
     const was = ugTxt(ugOf(f)); routeUndo.push(routeSnap()); Object.assign(f, ch); const now = ugTxt(ugOf(f));
     if (now === was) { routeUndo.pop(); renderRtPop(); return; }
-    setRoute(null, F); fibTouched = true; toast(`RUN ${f.n}: ${now}`, 3000); renderRtPop(); routeRefresh();
+    setRoute(null, F); if (fibAdd != null) fibTouched = true; toast(`RUN ${f.n}: ${now}`, 3000); renderRtPop(); routeRefresh();
   }
   /** The whole fiber's cable: proposed (its cable; spans on each step) or existing (any size; drawn only, no spans of its own). */
   function rtSetCable(ch, n0) {
-    const n = n0 != null ? n0 : fibAdd; if (n == null) return; /* (v2.42.24: or a cable in the list) */ const F = fibers(), f = F.find((x) => x.n === n); if (!f) return;
+    const n = n0 != null ? n0 : fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null; if (n == null) return; /* (v2.42.24: or a cable in the list; (stage 36, item 128) or the one picked) */ const F = fibers(), f = F.find((x) => x.n === n); if (!f) return;
     const was = fibCabName(f), wasEx = !!f.ex; let L2 = null;
     const nf = { ...f, ...ch }; if (fibCabName(nf) === was && !!nf.ex === wasEx) { rtPop = null; renderRtPop(); return; }
     routeUndo.push(routeSnap()); const fam0 = ugDefM(f.cab); Object.assign(f, ch); if (f.ex) f.cores = exCores(f); else delete f.cores;
     if ('cab' in ch && ugDefM(f.cab) !== fam0) delete f.ugm; // (beta 6.7: air-blown ↔ conventional UG: its method back to that cable's default)
     if (f.ex && !wasEx) { const hop = (g) => new Set(g.path.slice(1).map((x, i) => spanKey(g.path[i], x))), mine = hop(f), others = new Set(F.filter((g) => g !== f && !g.ex).flatMap((g) => [...hop(g)])); L2 = links().filter((l) => !(mine.has(spanKey(l[0], l[1])) && !others.has(spanKey(l[0], l[1])) && !(Array.isArray(l[3]) && l[3].length))); }
     else if (!f.ex) L2 = linksFor(f.path, f.cab);
-    setRoute(L2, F); if (n0 == null) fibTouched = true; toast(`RUN ${f.n}: ${was} → ${fibCabName(f)}, the whole cable`, 3000);
+    setRoute(L2, F); if (n0 == null && fibAdd != null) fibTouched = true; toast(`RUN ${f.n}: ${was} → ${fibCabName(f)}, the whole cable`, 3000);
     if ((ch.ex === undefined || 'cab' in ch || 'cores' in ch) && !('cab' in ch && !f.ex && isUG(f.cab))) rtPop = null; routeRefresh(); // (beta 6.7: a UG cable picked: its method and conduit in view)
   }
   $('rtBar').addEventListener('click', (e) => {
@@ -9278,6 +9458,21 @@
     if (a === 'cont' && g) { if (fibAdd != null && fibAdd !== g.n) rtFinish(true); rtStart(g.n, b.dataset.w); rtSetPen(true, [id]); return; }
     if (a === 'newhere') { if (fibAdd != null) rtFinish(); rtPenSet(); rtOpenSheet({ from: id }); return; } // v2.42.24: the New cable sheet from this pole
     if (a === 'spans') { rtTools = true; routeRefresh([id]); return; }
+    // (stage 36, item 128) a cable picked: in the list, its card's Extend, Split, Details, Delete; the spans on no RUN: Make cable, Delete; a gap: Join
+    if (a === 'pick' && g) { rtPickSet({ n: g.n }); rtShowCable(g); return; }
+    if (a === 'lpick') { rtPickSet({ loose: b.dataset.k }); return; }
+    if (a === 'unpick') { rtPickSet(null); return; }
+    if (a === 'mk') { rtMakeCable(b.dataset.k); return; }
+    if (a === 'join') { rtJoinGap(b.dataset.a, b.dataset.p, b.dataset.b); return; }
+    if (a === 'ext' && g) { rtStart(g.n, 'end'); rtPenSet(); routeSel = null; spanSel = null; routeRefresh(g.path.slice(-1)); rtHint(`RUN ${g.n}: tap the next pole, or drag from its end`, 2500); return; }
+    if (a === 'split' && g) { rtSplit = rtSplit === g.n ? null : g.n; renderRtBar(lastR || routeModel()); return; }
+    if (a === 'splithere' && g && id) { rtSplitAt(g.n, id); return; }
+    if (a === 'det' && g) { rtTools = true; fibSel = g.n; routeRefresh(); requestAnimationFrame(() => { const c = $('rbFib'); if (c && !c.hidden) c.scrollIntoView({ block: 'nearest' }); }); return; }
+    if (a === 'spanx') { rtTools = true; routeRefresh(); return; }
+    if (a === 'del' || a === 'ldel') { const k = a === 'del' ? n : `L:${b.dataset.k}`; if (a === 'del' && !g) return;
+      if (rtDelArm !== k) { rtDelArm = k; clearTimeout(rtDelT); rtDelT = setTimeout(() => { if (rtDelArm === k) { rtDelArm = null; if (routeMode) renderRtBar(lastR || routeModel()); } }, 3500); renderRtBar(lastR || routeModel()); return; }
+      rtDelArm = null; if (a === 'del') deleteCable(n); else rtLooseDel(b.dataset.k); return; }
+    if (a === 'xcedit') { const c = xcList(S.project).find((x) => x.id === b.dataset.id); if (c) xcStart(c, null); return; }
     if ((a === 'clo' || a === 'dn') && id) { rtAskConf(id, a, 'pole'); return; }
     if ((a === 'pass' || a === 'attach') && g && id) {
       if (a === 'pass' && g.path.length <= 2) { toast('A cable needs two points', 2500); return; }
@@ -27807,6 +28002,11 @@
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
+  /* (stage 36, item 128) for the tests: what Route draws as cables (the map: each RUN's line, the spans on no RUN by their cable; the Drawing in its
+     Edit route: its RUN lines and its spans on no RUN), and the cable picked */
+  window.__polecam.routeDrawn = () => { const R = lastR || routeModel(), dr = drwEd && drw ? { runs: [...new Set((drw.hitL || []).map((x) => x.n))].sort((a, b) => a - b), loose: [...new Set(drw.spans.filter(({ sp }) => !(sp.fibers && sp.fibers.length)).map(({ sp }) => sp.cable || ''))].sort() } : null;
+    return { runs: R.fib ? R.fib.list.filter((f) => f.path.length > 1).map((f) => f.n) : [], loose: looseGroups(R).map((g) => ({ cab: g.cab, spans: g.spans.length })), gaps: rtGaps(R).map((g) => ({ cab: g.cab, a: g.a, p: g.p, b: g.b })), drawing: dr }; };
+  window.__polecam.rtPicked = () => ({ pick: rtPick ? { ...rtPick } : null, fibSel, fibAdd, split: rtSplit, spanSel: spanSel ? spanSel.slice() : null, tools: rtTools });
   window.__polecam.spanTap = (a, b) => { const s = routeModel().spans.find((x) => spanKey(x.ia, x.ib) === spanKey(a, b)); if (!s) return false; spanSel = [s.ia, s.ib]; routeSel = null; rtTools = true; routeRefresh(); return true; };
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
   window.__polecam.planShown = () => (psRec === undefined ? 'not read' : psRec ? { proj: psRec.proj, rh: psRec.rh, row: psRec.row, day: psRec.day, made: psRec.made, items: psRec.ph.list.items.length / 4 } : null); // ((stage 35, item 123) tests: the plan kept on the phone)
