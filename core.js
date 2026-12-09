@@ -323,7 +323,7 @@
       // The balloon title is already the Pole ID; lines the stamped photo already shows are not repeated under it.
       const onPhoto = new Set(p.photoName && o.stamped ? (o.stampFields || ['id', 'coords', 'utm', 'time', 'by', 'project']) : []);
       const lines = [];
-      if (el !== 'Pole') lines.push(xmlEsc([el, p.statusLabel || p.status, p.closureId ? `closure ${p.closureId}` : ''].filter(Boolean).join(' · ')));
+      if (el !== 'Pole') lines.push(xmlEsc([el, p.statusLabel || p.status, p.closureId ? `closure ${p.closureId}` : p.closure && /^(Handhole|Manhole|Service box)$/.test(el) ? 'closure' : ''].filter(Boolean).join(' · '))); // ((stage 37, item 142) a box's closure with no ID of its own: said too)
       if (!onPhoto.has('id') && p.poleType) lines.push(`${xmlEsc(p.poleType)} pole${el === 'Pole' && p.status ? ` · ${xmlEsc(p.statusLabel || p.status)}` : ''}`);
       else if (el === 'Pole' && p.status) lines.push(xmlEsc(p.statusLabel || p.status));
       if (p.boqText) lines.push(`Size: ${xmlEsc(p.boqText)}`);

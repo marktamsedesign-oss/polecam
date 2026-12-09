@@ -3326,7 +3326,12 @@
     const rOfPt = (q) => (q.el === 'Pole' ? q.rp || 1.2 : INLINE_EL.has(q.el) ? 3.2 : q.el === 'Site' ? 8 : 2);
     const cloCrowd = (p, Rc) => pts.some((q) => q !== p && !q.onPole && [q.A, q.dp].some((a) => a && dist2(a, p.A) < Rc + rOfPt(q) + 1.5))
       || (isRiser(p) && ugOf(p).some((q) => dist2(q.A, p.A) < Rc + 2 * riserR + rOfPt(q) + 1.5)); // (another point too near, or no room for the riser toward the underground)
-    const pastPole = (p, u) => add2(p.A, u, Math.max(rOfPt(p), p.riserAt ? (p.riserAt.c[0] - p.A[0]) * u[0] + (p.riserAt.c[1] - p.A[1]) * u[1] + p.riserAt.r : 0) + 0.6); // (2.44.12: along u from its cable point, past its symbol and its riser)
+    /** (stage 37, item 142) how far a handhole's, manhole's or service box's symbol reaches from its point along u (its block on the cable: hlo / hhi
+        along it, hh across), for its closure drawn beside it (else rOfPt's 3.2 m) */
+    const boxReach = (p, u) => { const it = inl.get(p); if (!it || !it.ax) return rOfPt(p); const a = u[0] * it.ax[0] + u[1] * it.ax[1], b = Math.abs(-u[0] * it.ax[1] + u[1] * it.ax[0]), side = a >= 0 ? it.hhi || it.hl : it.hlo || it.hl;
+      return Math.min(Math.abs(a) > 1e-9 ? side / Math.abs(a) : Infinity, b > 1e-9 ? it.hh / b : Infinity); };
+    const rOwn = (p, u) => (p.boxCl ? boxReach(p, u) : rOfPt(p));
+    const pastPole = (p, u) => add2(p.A, u, Math.max(rOwn(p, u), p.riserAt ? (p.riserAt.c[0] - p.A[0]) * u[0] + (p.riserAt.c[1] - p.A[1]) * u[1] + p.riserAt.r : 0) + 0.6); // (2.44.12: along u from its cable point, past its symbol and its riser)
     const crowdAt = (p) => !!p.cloOff || (p.el === 'Pole' && !!p.A && isRiser(p) && ugOf(p).some((q) => dist2(q.A, p.A) < 2 * riserR + rOfPt(q) + (p.rp || 1.2) + 2)); // (a riser pole with a manhole or pole close on its underground side)
     const blkEnd = (it, A, toward) => { if (!it) return A; if (it.radial) return add2(it.at, unit(it.at, toward), it.hl); const e1 = add2(it.at, it.ax, -(it.hlo || it.hl)), e2 = add2(it.at, it.ax, it.hhi || it.hl); return dist2(e1, toward) <= dist2(e2, toward) ? e1 : e2; }; // v2.42.24: where a cable meets a block on it (a closure: from its own direction)
     const W_LBL0 = (t) => (t === 'road' ? 0.2 : 1);
@@ -4181,6 +4186,16 @@
         owning(`clo:${p.id}`, 'closure', p, { status: { now: p.closureOld ? 'existing' : 'proposed', field: 'closureOld' } }, () => o.insert(lay('P-JOINT'), 'P-Joint', c.q[0], c.q[1], { scale: Rq, rot: rd, attrs: jt })); retag(`clo:${p.id}`, `clolbl:${p.id}`, 'closurelabel', p, visAtt); spots.add(c.boxes); // ((beta 7.11, Drawing tools) its texts its label)
       }
     }
+    /* (stage 37, item 142; the owner: "a closure on a HH or MH or SB is not reflecting on the plan") a handhole's, manhole's or service box's own closure
+       (job boxClo: its record's Closure, from the survey form, the route's closure question or the splicing page; new or existing): drawn as a crowded pole's
+       (cloLate, below): on its cable a little away from the box, past its symbol, where it covers nothing (the box, its ID and words), else beside it with a
+       line to it; PROPOSED and its ID (an existing one: its ID, blue), Tidy's level label, the bubble callout. Counted with the closures away
+       (report.counts.closuresAway, boxClosures). */
+    let nBoxClo = 0;
+    for (const p of pts) {
+      if (p.onPole || !p.boxClo || p.el === 'ODC' || !INLINE_EL.has(p.el) || !p.A || !S.blocks.has('P-Joint')) continue;
+      p.boxCl = true; p.closureOld = p.boxClo === 'Existing'; p.cloOff = { R: cloR(p.A) }; cloLate.push(p); nBoxClo++;
+    }
     let nCloInl = 0;
     for (const it of inl.values()) { // v2.42.24: each closure on the cable: its pentagon at its pole (v2.42.25: its texts after the loops and guys, so they cover none); PROPOSED and its ID (an existing one: its ID) where they cover nothing, smaller as needed
       if (it.kind !== 'clo') continue;
@@ -4341,7 +4356,7 @@
       else for (const th of TIDY ? [0] : [IDS.h, IDS.h * 0.85, IDS.h * 0.7]) {
         const cands = [];
         for (const q of (nb.get(p) || []).filter((x) => x.A)) { const u = unit(p.A, q.A), L = dist2(p.A, q.A), ug = ugOf(p).includes(q); // on its cable: along each of its spans, past its pole, before the next point
-          for (let sv = Rc + rOfPt(p) + (isRiser(p) && ug ? 2 * riserR + 0.6 : 0) + 1.0 + lwq; sv <= L - Rc - rOfPt(q) - 1.0; sv += 1.0) { const c = add2(p.A, u, sv), lr = loopRoom(pastPole(p, u), add2(c, u, -(Rc + 0.4))); if (!lr) continue; for (const tp of txtAt(c, th)) if (!clash(tp.tb, lr)) cands.push({ c, ...tp, boxes: [sym(c)], room: lr, keep: [sym(c), ...tp.tb], cost: sv + (ug ? 4 : 0) }); } }
+          for (let sv = Rc + rOwn(p, u) + (isRiser(p) && ug ? 2 * riserR + 0.6 : 0) + 1.0 + lwq; sv <= L - Rc - rOfPt(q) - 1.0; sv += 1.0) { const c = add2(p.A, u, sv), lr = loopRoom(pastPole(p, u), add2(c, u, -(Rc + 0.4))); if (!lr) continue; for (const tp of txtAt(c, th)) if (!clash(tp.tb, lr)) cands.push({ c, ...tp, boxes: [sym(c)], room: lr, keep: [sym(c), ...tp.tb], cost: sv + (ug ? 4 : 0) }); } }
         for (const dd of p.mloop ? [8, 11, 15, 20] : [5, 8, 12, 17]) for (let k = 0; k < 16; k++) { /* (its loop drawn after it: room left for it at the pole) */ const v = rotv([1, 0], k * 22.5), c = add2(p.A, v, Rc + dd), e = add2(c, v, -Rc), a = pastPole(p, v), lb = Spots.box((a[0] + e[0]) / 2, (a[1] + e[1]) / 2, Math.max(0.1, dist2(a, e)), 0.5, deg(v)), lr = loopRoom(a, e) || []; // beside it, a line to it (where its loop has no room: last)
           for (const tp of txtAt(c, th)) if (!clash(tp.tb, [lb, ...lr])) cands.push({ c, lead: [a, e], ...tp, boxes: [sym(c), lb], room: lr, keep: [sym(c), ...tp.tb], cost: 100 + dd * 3 + (lwq && !lr.length ? 500 : 0) }); }
         cands.sort((x, y) => x.cost - y.cost);
@@ -5794,8 +5809,8 @@
         if (ATTK.has(k)) E.about = [p.dp[0], p.dp[1]];
         if (pl && (k === 'guy' || k === 'ground' || k === 'arm' || k === 'loop' || k === 'loopsym' || k === 'clamp' || k === 'nap' || k === 'closure' || k === 'closurelabel')) E.pole = String(pl.id); // ((beta 7.15, Fixes) only where its point is a pole: a loop written at a handhole, manhole, service box, ODF, site or ODC (Plan style › 20 m loops at boxes: Written) has none (its point carries it); it read the id of no pole: "Export failed: Cannot read properties of null (reading 'id')", and no plan preview)
         if (!E.status && p && (k === 'pole' || k === 'site') && (p.el === 'Pole' || p.el === 'Site' || p.el === 'ODC' || p.el === 'ODF' || INLINE_EL.has(p.el) || JNW[p.el])) E.status = { now: p.status === 'Proposed' || p.status === 'New' ? 'proposed' : 'existing', field: 'status' };
-        if (!E.status && p && (k === 'nap' || k === 'closure' || k === 'closurelabel') && !pl) E.status = { now: p.status === 'Proposed' || p.status === 'New' ? 'proposed' : 'existing', field: 'status' };
-        if (k === 'closurelabel' && !E.status && pl) E.status = { now: pl.closureOld ? 'existing' : 'proposed', field: 'closureOld' };
+        if (!E.status && p && (k === 'nap' || k === 'closure' || k === 'closurelabel') && !pl && !(p.boxCl && k !== 'nap')) E.status = { now: p.status === 'Proposed' || p.status === 'New' ? 'proposed' : 'existing', field: 'status' };
+        if (k === 'closurelabel' && !E.status && (pl || (p && p.boxCl))) E.status = { now: (pl || p).closureOld ? 'existing' : 'proposed', field: 'closureOld' }; // ((stage 37, item 142) a box's closure: its own status, not the box's)
         if (E.status) E.status = { ...E.status, point: String(p.id) };
         E.a = ATTK.has(k) ? 0 : SYMK.has(k) ? (() => { const r = E.recs.find((x) => typ(x) === 'INSERT'); return norm(r ? num(r, 50, 0) : 0); })() : (() => { const r = E.recs.find(isTxt); return norm(r ? angOf(r) : 0); })();
         E.box = boxOf(E);
@@ -6570,7 +6585,7 @@
       const delOf = (E) => {
         const k = E.kind, p = E.p, pid = p ? String(p.id) : null, onP = p && p.el === 'Pole';
         if (k === 'cableline') return null; if (E.nt) return { how: 'note' };
-        if (k === 'pole' || k === 'site' || ((k === 'nap' || k === 'closure') && p && !onP)) return { how: 'point', point: pid };
+        if (k === 'pole' || k === 'site' || ((k === 'nap' || (k === 'closure' && !p.boxCl)) && p && !onP)) return { how: 'point', point: pid }; // ((stage 37, item 142) a box's closure: its Closure off, the box stays)
         if (k === 'nap') return { how: 'field', point: pid, field: 'nap', off: false, also: { napId: '', nap2: false, nap2Id: '' } };
         if (k === 'closure') return { how: 'field', point: pid, field: 'closure', off: false, also: { closureId: '' } };
         if (k === 'loopsym') return { how: 'field', point: pid, field: 'mloop', off: false };
@@ -6984,7 +6999,7 @@
     if (job.debug) rep.inline = [...inl.values()].map((it) => ({ b: it.b, at: it.at, hl: it.hl, hlo: it.hlo, hhi: it.hhi, hh: it.hh, sc: it.sc, rot: it.rot, box: blockBox(S, it.b, 0), boxT: blockBoxT(S, it.b), c: blockCenter(S, it.b) }));
     if (TIDY) rep.landmarks = { placed: nPois, shrunk: lmStat.shrunk, moved: lmStat.moved, namesLeftOut: poiSkip.noRoom, wrapped: lmStat.wrapped, abbreviated: lmStat.abbreviated, abbreviatedAndWrapped: lmStat.abbrWrapped, smallestMm: lmStat.minMm == null ? null : +lmStat.minMm.toFixed(2) }; // beta 6.0
     if (WANT_RD) rep.cableRoute = { roads: R.roads.filter((r) => r.hw > 0).length, ...Object.fromEntries(Object.entries(routeLen).map(([k, g]) => [k, { spans: g.spans, following: g.bent, straightM: +g.straight.toFixed(1), drawnM: +g.road.toFixed(1), longerM: +(g.road - g.straight).toFixed(1), longerPct: g.straight ? +(100 * (g.road - g.straight) / g.straight).toFixed(2) : 0, followingSpans: g.list }])) }; // beta 6.1: the drawn lines against the straight ones (the written lengths are the measured ones)
-    rep.counts = { ...o.n, ...(nExArm ? { existingArms: nExArm } : {}), /* beta 6.7 */ cableLeaders: nLeaders, cableLabelsSmall: nSmall, closuresOnCable: nCloInl, ...(nCloOff ? { closuresAway: nCloOff } : {}), namesInCell: nInCell, roads: nRoads, roadEdges: R.edges.length, pois: nPois, poisGiven: (job.pois || []).length, poisOutside: poiSkip.outside, poisDuplicate: poiSkip.dup, poisNoRoom: poiSkip.noRoom, poisHidden: poiSkip.hidden || 0, poisAlways: typeof poisAlways === 'number' ? poisAlways : 0, idsMovedAuto: nAutoIds, /* beta 3.8 */ landmarkIcons: nIcons, geoSheets: N, gridCells: cellsI * cellsJ, polesMoved: pts.filter((p) => p.moved > 0.05).length, polesOffRoadLine: nCleared, polesKept: pts.filter((p) => p.kept).length, inlineBlocks: nInline, odc: nOdc, olt: nOlt, poleToPole: nP2P, grounding: nGround, ...(job.gndSet ? { groundingAuto: nGroundAuto } : {}), risers: nRiser, loops: nLoop, hdd: nHdd, cableNames: nCableNames, napsOnPoles: pts.filter((p) => p.el === 'NAP' && p.onPole).length, telcoArms: nTelco };
+    rep.counts = { ...o.n, ...(nExArm ? { existingArms: nExArm } : {}), /* beta 6.7 */ cableLeaders: nLeaders, cableLabelsSmall: nSmall, closuresOnCable: nCloInl, ...(nCloOff ? { closuresAway: nCloOff } : {}), ...(nBoxClo ? { boxClosures: nBoxClo } : {}), namesInCell: nInCell, roads: nRoads, roadEdges: R.edges.length, pois: nPois, poisGiven: (job.pois || []).length, poisOutside: poiSkip.outside, poisDuplicate: poiSkip.dup, poisNoRoom: poiSkip.noRoom, poisHidden: poiSkip.hidden || 0, poisAlways: typeof poisAlways === 'number' ? poisAlways : 0, idsMovedAuto: nAutoIds, /* beta 3.8 */ landmarkIcons: nIcons, geoSheets: N, gridCells: cellsI * cellsJ, polesMoved: pts.filter((p) => p.moved > 0.05).length, polesOffRoadLine: nCleared, polesKept: pts.filter((p) => p.kept).length, inlineBlocks: nInline, odc: nOdc, olt: nOlt, poleToPole: nP2P, grounding: nGround, ...(job.gndSet ? { groundingAuto: nGroundAuto } : {}), risers: nRiser, loops: nLoop, hdd: nHdd, cableNames: nCableNames, napsOnPoles: pts.filter((p) => p.el === 'NAP' && p.onPole).length, telcoArms: nTelco };
     if (HLAY) rep.houses = { drawn: nHouses, layer: HLAY }; // ((beta 7.24, houses and reference) the houses drawn (on the plan's sheets and 60 m round them)
     if (refDo) rep.refs = { ...refDo.n, names: refDo.names.length, layer: refDo.lay }; // ((beta 7.24, houses and reference) the reference items drawn, and those not on the plan's sheets
     /* beta 6.0 (the owner: "the bill of quantities on each grid … a slice per grid of the PMI as the total … only add the span length of
