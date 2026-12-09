@@ -4,6 +4,8 @@
    - A closure (clo:<pid>) and a loop's symbol (loopsym:<pid>) sit on the cable: report.movable gives each its path (the cable through its pole as drawn)
      and along (its place on it, metres from the pole); job.pins[id].along (or a pin's at, taken to the nearest point of the path) slides it along the
      cable, turned as the cable runs there; its label (a closure's) or length (a loop's) goes with it; a closure taken off the pole joins the cable there.
+   - (stage 37, item 143) report.junctions: where the cables drawn meet at each point (two or three cables' ends; a cable's end on a cable passing; a lone
+     end; a box's sides), each on the lines drawn; a closure pinned there (end: 1, or its along on its cable's path) is drawn exactly there.
    Every name, number and place is made up; tests/fixtures/plan-seed-made-up-blocks.dxf is the made-up template with plain made-up symbols. */
 'use strict';
 const { test } = require('node:test');
@@ -85,7 +87,7 @@ test('a closure and a loop on the cable: their path and place; slid along it (al
 /* (stage 37, item 143; the owner: "allow the closure, if the user wants, that it will snap on the end of the cables on a pole") a closure snapped on the Drawing to
    a cable's end at its pole, or to the pole itself: job.pins[id] { at, end: 1 } puts it exactly there (anchor + at), turned as its cable runs at the nearest point,
    its label with it, the cable joined where it sat on it; the PDF draws it there */
-test('a closure snapped to a cable\'s end at its pole or to the pole: exactly there, turned as its cable, its label with it, the cable joined', () => {
+test('a closure placed exactly at a point by its pole (a pin\'s at with end: 1, as the Drawing keeps a snap off its cable\'s path: the pole, a span\'s end, 3 m off): exactly there, turned as its cable, its label with it, the cable joined', () => {
   for (const v of [{}, { labels: 'tidy' }]) {
     const r0 = T.build(SEED_BL, snapJob(v)), M0 = r0.report.movable, E0 = entsOf(r0.text);
     for (const pid of ['s6', 's2', 's8']) {
@@ -105,6 +107,56 @@ test('a closure snapped to a cable\'s end at its pole or to the pole: exactly th
     const m6 = by(M0, 'clo:s6'), p6 = by(M0, 'pole:s6'), r = T.build(SEED_BL, snapJob({ ...v, pins: { 'clo:s6': { at: [p6.box[0] - m6.anchor[0], p6.box[1] - m6.anchor[1]], end: 1 } } })), at6 = cloAt(E0, m6);
     const cab = [...entsOf(r.text).values()].filter((e) => e.type === 'LWPOLYLINE' && g1(e, 6) === 'DASHED'), dMin = Math.min(...cab.map((e) => { const X = gAll(e, 10).map(Number), Y = gAll(e, 20).map(Number); return Math.min(...X.map((x, i) => Math.hypot(x - at6[0], Y[i] - at6[1]))); }));
     assert.ok(dMin < 0.05, `${JSON.stringify(v)}: the cable joined where it sat (${dMin})`);
+  }
+});
+
+/** (stage 37, item 143) made-up cables that meet: RUN 1 s1 → s5 along a street; RUN 2 branches off at s3 (north, to b2), RUN 3 and RUN 4 start at s5 (north to
+ *  c1, south to d1), so three cables' ends meet at s5 and RUN 2's end meets RUN 1 passing at s3. lanes: RUN 2 runs beside RUN 1 from s1 instead (two lanes) on
+ *  to s4, RUN 1 ending at s3 and RUN 3 starting there to s4 in its lane: their ends meet at s3, beside RUN 2 passing. */
+function jxJob(o) {
+  o = o || {}; const E0 = 787300, N0 = 786100, P = { s1: [E0, N0], s2: [E0 + 36, N0], s3: [E0 + 72, N0], s4: [E0 + 108, N0], s5: [E0 + 144, N0], b1: [E0 + 72, N0 + 36], b2: [E0 + 72, N0 + 72], c1: [E0 + 144, N0 + 36], d1: [E0 + 144, N0 - 36] };
+  const pts = Object.entries(P).map(([id, [E, N]], i) => ({ id, poleId: `CC-${9101 + i}`, el: 'Pole', status: 'Proposed', mat: 'CC', E, N, lat: 7.1 + (N - N0) / 110574, lon: 125.6 + (E - E0) / 110400, ...((o.set || {})[id] || {}) }));
+  const sp = (a, b) => ({ ia: a, ib: b, a: P[a], b: P[b], len: 36, lenW: 36, cable: 'F12', runLbls: ['PROPOSED 12C FIG-8 AE'] }), st = (a, b, k, n) => ({ a: a < b ? a : b, b: a < b ? b : a, k: k || 0, n: n || 1 });
+  const fib = (n, path, S) => ({ n, cab: 'F12', ex: false, path, steps: S || path.slice(1).map((b, i) => st(path[i], b)) });
+  const fibs = o.lanes ? [fib(1, ['s1', 's2', 's3'], [st('s1', 's2', 0, 2), st('s2', 's3', 0, 2)]), fib(2, ['s1', 's2', 's3', 's4'], [st('s1', 's2', 1, 2), st('s2', 's3', 1, 2), st('s3', 's4', 1, 2)]), fib(3, ['s3', 's4'], [st('s3', 's4', 0, 2)])]
+    : [fib(1, ['s1', 's2', 's3', 's4', 's5']), fib(2, ['s3', 'b1', 'b2']), fib(3, ['s5', 'c1']), ...(o.two ? [] : [fib(4, ['s5', 'd1'])])];
+  const used = new Set(fibs.flatMap((f) => f.steps.map((x) => `${x.a}|${x.b}`))), spans = [['s1', 's2'], ['s2', 's3'], ['s3', 's4'], ['s4', 's5'], ['s3', 'b1'], ['b1', 'b2'], ['s5', 'c1'], ['s5', 'd1']].filter(([a, b]) => used.has(`${a}|${b}`) || used.has(`${b}|${a}`)).map(([a, b]) => sp(a, b));
+  const ids = new Set(spans.flatMap((x) => [x.ia, x.ib]));
+  return { pts: pts.filter((p) => ids.has(p.id)), spans, fibs, runs: [{ cable: 'F12', label: 'PROPOSED 12C FIGURE 8 FOC', pts: Object.values(P) }], cell: 440, viewH: 440, date: new Date('2026-11-20T08:00:00Z'), ...(o.job || {}) };
+}
+/** the cable lines drawn (the aerial cable's dashed polylines): each one's points */
+const LANE = 2.6; // (the plan's lanes' gap at this scale)
+const cableLines = (text) => [...entsOf(text).values()].filter((e) => e.type === 'LWPOLYLINE' && g1(e, 6) === 'DASHED').map((e) => { const X = gAll(e, 10).map(Number), Y = gAll(e, 20).map(Number); return X.map((x, i) => [x, Y[i]]); });
+test('where the cables meet (report.junctions): two or three cables\' ends at a pole, a cable\'s end on a cable passing, a lone end, a box\'s sides; a closure snapped there drawn exactly there', () => {
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const at = (r, id) => r.report.junctions[id] || [], kinds = (r, id) => at(r, id).map((x) => x.kind).sort().join(',');
+    const ends = (L, q) => L.filter((l) => [l[0], l[l.length - 1]].some((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) < 0.05)).length, passes = (L, q) => L.filter((l) => { const d = onPath(l, q); return d && d.d < 0.05 && [l[0], l[l.length - 1]].every((e) => Math.hypot(e[0] - q[0], e[1] - q[1]) > 1); }).length;
+    // three cables' ends at s5 (two without RUN 4); RUN 2's end on RUN 1 at s3; RUN 2's, 3's and 4's lone ends; s2, s4 and b1 only passed
+    for (const two of [false, true]) {
+      const r = T.build(SEED_BL, jxJob({ two, job: v })), L = cableLines(r.text), J5 = at(r, 's5'), J3 = at(r, 's3');
+      assert.equal(kinds(r, 's5'), 'ends', `${JSON.stringify(v)} two ${two}: s5 where the cables' ends meet (${JSON.stringify(J5)})`); assert.equal(J5[0].n, two ? 2 : 3);
+      assert.ok(ends(L, J5[0].q) >= (two ? 2 : 3), `s5: ${two ? 2 : 3} cable lines drawn end there (${ends(L, J5[0].q)})`);
+      assert.equal(kinds(r, 's3'), 'tee', `s3: RUN 2's end on RUN 1 (${JSON.stringify(J3)})`); assert.ok(ends(L, J3[0].q) >= 1 && passes(L, J3[0].q) >= 1, 's3: a line drawn ends there, on a line drawn passing it');
+      for (const id of ['b2', 'c1', ...(two ? [] : ['d1']), 's1']) { assert.equal(kinds(r, id), 'end', `${id}: a cable's lone end`); assert.ok(ends(L, at(r, id)[0].q) >= 1, `${id}: a line drawn ends there`); }
+      for (const id of ['s2', 's4', 'b1']) assert.equal(at(r, id).length, 0, `${id}: cables only pass it`);
+    }
+    // in lanes: RUN 1's end and RUN 3's start at s3 (where they meet) and on RUN 2 passing beside them (a lane over); RUN 1's and 2's starts at s1, RUN 2's and 3's ends at s4
+    const rl = T.build(SEED_BL, jxJob({ lanes: true, job: v })), Ll = cableLines(rl.text), J3 = at(rl, 's3');
+    for (const id of ['s1', 's4']) { assert.equal(kinds(rl, id), 'ends', `lanes: ${id}`); assert.equal(at(rl, id)[0].n, 2); }
+    assert.equal(kinds(rl, 's3'), 'ends,tee', `lanes: s3 (${JSON.stringify(J3)})`); const tee = J3.find((x) => x.kind === 'tee'), me = J3.find((x) => x.kind === 'ends');
+    assert.ok(ends(Ll, me.q) >= 2, `lanes: s3, RUN 1's and 3's lines drawn end there (${JSON.stringify(me)})`); assert.ok(passes(Ll, tee.q) >= 1, `lanes: s3's tee on RUN 2's line as drawn (${JSON.stringify(tee)})`);
+    near(Math.hypot(tee.q[0] - me.q[0], tee.q[1] - me.q[1]), LANE, 0.05, 'a lane over');
+    // a closure at s3 snapped onto that tee, and onto where the ends meet: exactly there
+    const rc0 = T.build(SEED_BL, jxJob({ lanes: true, set: { s3: { closure: true, closureId: 'CL-03' } }, job: v })), m0 = by(rc0.report.movable, 'clo:s3');
+    assert.equal(kinds(rc0, 's3'), 'ends,tee', 'with the closure on the cable there: the same meeting points (as drawn without it)');
+    for (const x of at(rc0, 's3')) { const r = T.build(SEED_BL, jxJob({ lanes: true, set: { s3: { closure: true, closureId: 'CL-03' } }, job: { ...v, pins: { 'clo:s3': { at: [x.q[0] - m0.anchor[0], x.q[1] - m0.anchor[1]], end: 1 } } } })), c = cloAt(entsOf(r.text), by(r.report.movable, 'clo:s3'));
+      near(c[0], x.q[0], 1e-3, `closure onto ${x.kind}: E`); near(c[1], x.q[1], 1e-3, `closure onto ${x.kind}: N`); }
+    // a handhole at s3 with its closure (drawn beside it): where each cable meets the box's side; the closure snapped onto one, along its cable
+    const set = { s3: { el: 'Handhole', poleId: 'HH-9001', boxClo: 'New' } }, rb = T.build(SEED_BL, jxJob({ set, job: v })), Lb = cableLines(rb.text), Jb = at(rb, 's3'), mb = by(rb.report.movable, 'clo:s3');
+    assert.ok(Jb.length >= 2 && Jb.every((x) => x.kind === 'box'), `the box: its sides (${JSON.stringify(Jb)})`); for (const x of Jb) assert.ok(ends(Lb, x.q) >= 1, `a line drawn ends at the box's side ${x.q}`);
+    for (const x of Jb) { const n = onPath(mb.path, x.q), pin = n.d < 0.02 ? { along: +(n.s - onPath(mb.path, [mb.box[0], mb.box[1]]).s + (+mb.along || 0)).toFixed(2) } : { at: [x.q[0] - mb.anchor[0], x.q[1] - mb.anchor[1]], end: 1 }; // (as the Drawing keeps it: on its cable's path, its along; else there)
+      const rb2 = T.build(SEED_BL, jxJob({ set, job: { ...v, pins: { 'clo:s3': pin } } })), cb = cloAt(entsOf(rb2.text), by(rb2.report.movable, 'clo:s3'));
+      near(cb[0], x.q[0], 0.01, `the box's closure onto its cable at the box's side ${x.q}: E`); near(cb[1], x.q[1], 0.01, 'N'); }
   }
 });
 

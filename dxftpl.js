@@ -3435,6 +3435,24 @@
     const K2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`), FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1);
     const nLane = new Map(), fibKeys = new Set(), laneStart = new Map(); // (the spans the new fibers draw; every fiber's spans; each new lane's start at a pole toward the next: the loops)
     FIB.forEach((f) => f.steps.forEach((s) => { if (s.gap) return; fibKeys.add(K2(s.a, s.b)); if (!f.ex) nLane.set(K2(s.a, s.b), Math.max(nLane.get(K2(s.a, s.b)) || 1, s.n || 1)); })); // (a gap is not drawn; a span with only existing fibers keeps its own cable, drawn as before)
+    /* (stage 37, item 143; the owner: "closure/dummy NAP should snap on the end connecting both ends of the 2 or more cables or end of cables + on the cable
+       as well connecting by intersecting cable end to that cable") where the cables drawn meet at each point (report.junctions, for the Drawing's snap): each
+       line drawn (a fiber in its lane, or a run of spans) that ends at a point, and each one that passes it (its lane's line there, mitred at a corner), as
+       drawn without the closure or NAP on the cable there; at a handhole, manhole or service box (the cables meet its sides): each cable's point on its side */
+    const JX = new Map(), jxOf = (p) => JX.get(p) || JX.set(p, { ends: [], pass: [], side: [] }).get(p), jxBox = (it) => !!it && it.kind !== 'clo' && it.kind !== 'nap';
+    const jxIn = (a, b) => { const pth = FOLLOW && spanPath.get(`${a.id}|${b.id}`); return unit(pth && pth.length > 2 ? pth[pth.length - 2] : a.A, b.A); }, jxOut = (a, b) => { const pth = FOLLOW && spanPath.get(`${a.id}|${b.id}`); return unit(a.A, pth && pth.length > 2 ? pth[1] : b.A); };
+    let jxK = 0;
+    const jxRun = (P, N, side, Lt, K) => { // P: the line's points in order; N: each span's lane offset (a fiber; none: on the cable's line); side(i, -1 | 1): its point on a box's side; Lt: each span's length a lane moves over in; K: the lanes' gap
+      const m = P.length - 1, key = ++jxK, nv = (j) => (N && N[j]) || [0, 0]; if (m < 1) return;
+      P.forEach((p, i) => { const J = jxOf(p);
+        if (side) for (const s of [-1, 1]) { if ((s < 0 && i === 0) || (s > 0 && i === m)) continue; const q = side(i, s); if (q) J.side.push({ q, key }); }
+        if (i === 0 || i === m) { J.ends.push({ q: add2(p.A, nv(i === 0 ? 0 : m - 1), 1), key }); return; }
+        const u1 = N ? unit(P[i - 1].A, p.A) : jxIn(P[i - 1], p), u2 = N ? unit(p.A, P[i + 1].A) : jxOut(p, P[i + 1]), B1 = add2(p.A, nv(i - 1), 1), B2 = add2(p.A, nv(i), 1), l1 = dist2(P[i - 1].A, p.A), l2 = dist2(p.A, P[i + 1].A), h1 = Math.min(15, l1 / 2), h2 = Math.min(15, l2 / 2);
+        const LJ = N ? laneJoin(p.A, add2(B1, u1, -l1), u1, l1, B2, u2, l2, 0, K) : null; // (a fiber: as its lane is drawn there, mitred at a corner)
+        J.pass.push({ key, line: LJ ? [add2(B1, u1, -h1), ...LJ.pts, add2(B2, u2, h2)] : dist2(B1, B2) < 0.05 || !Lt ? [add2(B1, u1, -h1), B1, add2(B2, u2, h2)] : [add2(B1, u1, -h1), add2(B1, u1, -Math.min(h1, Lt[i - 1])), add2(B2, u2, Math.min(h2, Lt[i])), add2(B2, u2, h2)] }); }); // (straight on in another lane: it moves over, as drawn)
+    };
+    const jxChSide = (P) => (i, s) => { const it = inl.get(P[i]), nb = P[i + s]; return jxBox(it) && nb ? blkEnd(it, it.at, nb.A) : null; }; // (a run of spans: where it meets a box's side)
+    const jxFoot = (L, q) => { let b = null; for (let i = 1; i < L.length; i++) { const a = L[i - 1], e = L[i], dx = e[0] - a[0], dy = e[1] - a[1], l2 = dx * dx + dy * dy; if (l2 < 1e-12) continue; const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)), f = [a[0] + t * dx, a[1] + t * dy], d = dist2(f, q); if (!b || d < b.d) b = { q: f, d }; } return b; };
     const piecesOf = (ch) => {
       const P = ch.ids.map((id) => byId.get(id)).filter(Boolean); if (P.length < 2) return null;
       const pieces = []; let cur = [];
@@ -3463,9 +3481,9 @@
       // not a polyline width: PDF converters other than AutoCAD (the one used to check the plan) drew a wide polyline solid, without its dashes
       const st = CABLE_STYLE[ch.cable] || CABLE_STYLE[''];
       ch.line = r.P.map((p) => p.A); ch.pieces = FOLLOW ? r.pieces.map(bendLine) : r.pieces; ch.ug = !st.aerial; // (beta 6.1: as drawn, for the HDD)
-      if (!FIB.length) for (const line of r.pieces) drawCable(line, cabStyle(ch.cable, ch.existing)); // (beta 6.1: drawCable follows the road)
+      if (!FIB.length) { for (const line of r.pieces) drawCable(line, cabStyle(ch.cable, ch.existing)); jxRun(r.P, null, jxChSide(r.P)); } // (beta 6.1: drawCable follows the road)
     }
-    if (FIB.length) for (const ch of chainsOf(spans.filter((s) => !nLane.has(K2(s.ia, s.ib))))) { const r = piecesOf(ch); if (r) for (const line of r.pieces) drawCable(line, cabStyle(ch.cable, ch.existing)); } // the spans on no fiber
+    if (FIB.length) for (const ch of chainsOf(spans.filter((s) => !nLane.has(K2(s.ia, s.ib))))) { const r = piecesOf(ch); if (r) { for (const line of r.pieces) drawCable(line, cabStyle(ch.cable, ch.existing)); jxRun(r.P, null, jxChSide(r.P)); } } // the spans on no fiber
     /* v2.42.23: each fiber one line in its lane. On a span with n fibers the lanes are G apart (2.6 m: on paper at 1 : 1100 the two
        0.70 mm lines are clearly apart), on the road side of the cable (the first on the cable's own line, so none runs over a pole), in
        the order that keeps them from crossing (the app's lanes); at a corner the lanes meet (mitred); where a pole's two spans have
@@ -3505,6 +3523,7 @@
           const N = ST.map(laneVec), D = S0.map((a, j) => unit(a, S1[j])), Ls = S0.map((a, j) => dist2(a, S1[j])), Lt = Ls.map((L) => Math.min(3.2 * G, L / 3)); // (the length over which a lane moves over)
           const at = (j, s) => add2(add2(S0[j], D[j], s), N[j], 1); // on span j's lane, s metres from its start
           const offL = (j, q) => Math.abs(cross(D[j], sub(q, at(j, 0)))); // how far a point is from span j's lane
+          jxRun(P, N, (i, s) => { const B = E[i]; if (!B || !jxBox(B.it)) return null; return s < 0 ? (B.ein ? sideOf(B.it, B.ein, ST[i - 1]) : null) : (B.eout ? sideOf(B.it, B.eout, ST[i]) : null); }, Lt, G); // ((stage 37, item 143) its ends and where it passes)
           if (!f.ex) for (let j = 0; j < m; j++) { const k1 = `${P[j].id}>${P[j + 1].id}`, k2 = `${P[j + 1].id}>${P[j].id}`; (laneStart.get(k1) || laneStart.set(k1, []).get(k1)).push({ s: E[j] && E[j].eout ? sideOf(E[j].it, E[j].eout, ST[j]) : at(j, 0), at0: at(j, 0), d: D[j] }); (laneStart.get(k2) || laneStart.set(k2, []).get(k2)).push({ s: E[j + 1] && E[j + 1].ein ? sideOf(E[j + 1].it, E[j + 1].ein, ST[j]) : at(j, Ls[j]), at0: at(j, Ls[j]), d: [-D[j][0], -D[j][1]] }); } // (where it starts as drawn: on a block's side)
           const pieces = []; let cur = [], u0 = 0; // (u0: how far along its current span's lane the line is)
           for (let i = 0; i <= m; i++) {
@@ -5488,6 +5507,20 @@
       OFFC = { off, offAt, frameCells }; } // ((beta 7.11, Drawing tools) the labels, numbers, details and other elements placed by hand: at the end of the build (DT), once each is where it goes)
     const notesAt = rep.notes.length; // ((beta 7.11, Drawing tools) where the notes of the items placed by hand go (DT), as before)
     rep.drawnAt = Object.fromEntries(pts.map((p) => [String(p.id), p.dp ? [p.dp[0], p.dp[1]] : [p.E, p.N]])); // (beta 7.9, Drawing preview) where the plan draws each point (beside its road), for the Drawing
+    /* (stage 37, item 143) where the cables meet at each point: { id: [{ q: [E, N], kind, n }] }: 'ends', two or more cables' ends (n), at their middle;
+       'tee', a cable's end on a cable passing (its end's nearest point on it); 'end', a cable's end with no other there; 'box', where a cable meets a
+       handhole's, manhole's or service box's side (its middle is the box) */
+    rep.junctions = {};
+    for (const [p, J] of JX) {
+      const L = [], add = (q, kind, n) => { if (!q || !Number.isFinite(q[0]) || !Number.isFinite(q[1]) || L.some((x) => dist2(x.q, q) < 0.4)) return; L.push({ q: [+q[0].toFixed(3), +q[1].toFixed(3)], kind, ...(n ? { n } : {}) }); };
+      if (jxBox(inl.get(p))) J.side.forEach((x) => add(x.q, 'box'));
+      else {
+        if (J.ends.length > 1) add([J.ends.reduce((t, x) => t + x.q[0], 0) / J.ends.length, J.ends.reduce((t, x) => t + x.q[1], 0) / J.ends.length], 'ends', J.ends.length);
+        for (const e of J.ends) for (const x of J.pass) { if (x.key === e.key) continue; const f = jxFoot(x.line, e.q); if (f && f.d <= 8) add(f.q, 'tee'); }
+        if (J.ends.length === 1 && !L.length) add(J.ends[0].q, 'end');
+      }
+      if (L.length) rep.junctions[String(p.id)] = L;
+    }
     if (job.debug) rep.layout = { grid: { gox, goy, cell }, poles: poleOrder.map((p) => ({ id: String(p.id), E: p.E, N: p.N, dp: p.dp, td: p.td, ov: p.ov, rr: p._rr, lblFar: p.lblFar, lblDir: p.lblDir })), labels: spots.list.filter((b) => /^label/.test(b.tag || '') && b.tag !== 'label:site').map((b) => [b.cx, b.cy, b.hw, b.hh, b.ux, b.uy, b.vx, b.vy]), marks: photoPl.out.map(({ p, ph, w, h, q, u, how, lead }) => ({ lead: lead || null, id: String(p.id), pid: p.poleId, el: p.el, dp: p.dp, td: p.td, q, u, ph: !!ph, w, h, r: rOf(p), how })) };
     if (photoPl.shrunk.length) { const sz = (x) => `${x.p.poleId || x.p.id} ${+(PHMM * x.k).toFixed(1)} mm${x.over ? ' (covering least)' : ''}`; rep.notes.push(`Photos drawn smaller: no place at their size (${+PHMM.toFixed(1)} mm) near their pole, nor further out with a line; the pole first, then its details, then its photo (${photoPl.shrunk.length}): ${photoPl.shrunk.slice(0, 20).map(sz).join(', ')}${photoPl.shrunk.length > 20 ? '…' : ''}`); } // beta 6.7
     if (!TIDY && photoPl.left.length) rep.notes.push(`Photos left out (no place even at their smallest step; the point's number is on the plan; its photo is in the folder): ${photoPl.left.length}: ${photoPl.left.slice(0, 12).map((p) => p.poleId || p.id).join(', ')}${photoPl.left.length > 12 ? '…' : ''}`); // (beta 6.7: never, as far as the measures go)
