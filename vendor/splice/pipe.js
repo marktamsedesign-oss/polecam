@@ -78,41 +78,47 @@
        splicing fibers connections if needed)") the main through a closure or a dummy NAP: Express (uncut) or Straight spliced (cut, F1 to F1, F2 to
        F2… up to the smaller side). The app's suggestion along each new cable: its uncut length from its start, or from its last straight splice;
        at the last dummy NAP before it passes 2 km, or the last hybrid closure before 4 km (A.strKm), Straight spliced; the user's switch (A.str)
-       wins, either way. A dummy NAP only where the main fits its 24 splices; none of a kind before the distance: the first one after it. ---------- */
+       wins, either way. A dummy NAP only where the main fits its 24 splices; none of a kind before the distance: the first one after it.
+       (stage 36, item 136, the owner: "automatic closure creation is set to not exceed 2km for light cables and 4km for the non light cables. closure
+       type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") by the RUN's cable (the app's key, R.cab:
+       CABLES' family light, the app's isLight): a light cable at the last dummy NAP (or hybrid closure) before A.strKm.dnap (2 km), any other cable
+       at the last hybrid closure before A.strKm.clo (4 km), a dummy NAP on it not counted; a RUN with no cable key (drawn by hand, a demo) as
+       before, either. The lengths as before: the pieces' (p.len, the PMI's: the spans as the plan writes them, and the loops). ---------- */
     var DNAP_MAX = 24;
     var km = function (m) { return (Math.round(m / 100) / 10).toFixed(1) + ' km'; };
     function strKm(A) { var k = A.strKm || {}; return { dnap: +k.dnap > 0 ? +k.dnap : 2, clo: +k.clo > 0 ? +k.clo : 4 }; }
     function strRule(B, A, term) {
       var out = new Map(), over = [], K = strKm(A), T = { dnap: K.dnap * 1000, closure: K.clo * 1000 }, U = A.str || {}, byF = {};
       B.pieces.forEach(function (p) { (byF[p.fid] = byF[p.fid] || []).push(p); });
+      var CB = root.PoleCore && root.PoleCore.CABLES, litOf = function (fid) { var R = (B.runs || []).filter(function (r) { return String(r.fid) === String(fid); })[0], k = R && R.cab ? String(R.cab) : ''; return !k ? null : CB && CB[k] ? CB[k].fam === 'light' : /^L\d+$/.test(k); };
       /* the user's switch: kept as asked */
       Object.keys(U).forEach(function (id) { if (U[id] === true || U[id] === false) out.set(id, { on: U[id], user: true }); });
       Object.keys(byF).forEach(function (fid) {
         var pcs = byF[fid].slice().sort(function (a, b) { return a.j - b.j; }); if (pcs.length < 2 || pcs[0].status === 'existing') return;
-        var total = 0, stops = [];
+        var total = 0, stops = [], lit = litOf(fid), KS = lit === true ? [['any', T.dnap]] : lit === false ? [['closure', T.closure]] : [['dnap', T.dnap], ['closure', T.closure]], cap = lit === true ? T.dnap : T.closure;
         pcs.forEach(function (p, i) { total += +p.len || 0; if (i === pcs.length - 1) return; var id = p.to, k = kindOf(B, id); if (k !== 'closure' && k !== 'dnap') return;
           var M = mainOf(B, id); if (!M || M.ends.length !== 2 || String(M.fid) !== String(fid)) return; stops.push({ id: id, s: total, k: k, size: M.size, M: M }); });
-        if (!stops.length && total <= T.closure) return;
+        if (!stops.length && total <= cap) return;
         var fits = function (st) { if (st.k !== 'dnap') return true; var tm = term.get(st.id), n = 0; if (tm) tm.forEach(function (fs, k) { if (st.M.ends.indexOf(k) < 0) n += fs.length; }); return st.size + n <= DNAP_MAX; };
         var last = 0, from = pcs[0].from, ons = [];
         for (var guard = 0; guard < 60; guard++) {
           var cands = [];
-          [['dnap', T.dnap], ['closure', T.closure]].forEach(function (tp) {
+          KS.forEach(function (tp) {
             var lim = last + tp[1]; if (total <= lim + 1) return;
-            var ok = stops.filter(function (st) { return st.k === tp[0] && st.s > last + 1 && st.s <= lim && U[st.id] !== false && fits(st); });
-            if (ok.length) cands.push({ st: ok[ok.length - 1], T: tp[1], k: tp[0] });
+            var ok = stops.filter(function (st) { return (tp[0] === 'any' || st.k === tp[0]) && st.s > last + 1 && st.s <= lim && U[st.id] !== false && fits(st); });
+            if (ok.length) cands.push({ st: ok[ok.length - 1], T: tp[1], k: ok[ok.length - 1].k });
             /* (none of that kind before the distance: the first one after it, so the stretch uncut is as short as it can be) */
-            else { var lt = stops.filter(function (st) { return st.k === tp[0] && st.s > lim && st.s < total - 1 && U[st.id] !== false && fits(st); })[0]; if (lt) cands.push({ st: lt, T: tp[1], k: tp[0], late: true }); }
+            else { var lt = stops.filter(function (st) { return (tp[0] === 'any' || st.k === tp[0]) && st.s > lim && st.s < total - 1 && U[st.id] !== false && fits(st); })[0]; if (lt) cands.push({ st: lt, T: tp[1], k: lt.k, late: true }); }
           });
           var uOn = stops.filter(function (st) { return st.s > last + 1 && U[st.id] === true; })[0], best = cands.sort(function (a, b) { return a.st.s - b.st.s; })[0];
           if (uOn && (!best || uOn.s <= best.st.s)) { ons.push(uOn.s); last = uOn.s; from = uOn.id; continue; }
           if (!best) break;
           var nx = stops.filter(function (st) { return st.s > best.st.s; })[0];
-          if (U[best.st.id] == null) out.set(best.st.id, { on: true, auto: true, from: from, len: best.st.s - last, next: nx ? nx.id : pcs[pcs.length - 1].to, nextLen: (nx ? nx.s : total) - last, every: best.T, k: best.k, late: !!best.late });
+          if (U[best.st.id] == null) out.set(best.st.id, { on: true, auto: true, from: from, len: best.st.s - last, next: nx ? nx.id : pcs[pcs.length - 1].to, nextLen: (nx ? nx.s : total) - last, every: best.T, k: best.k, late: !!best.late, light: lit === true });
           ons.push(best.st.s); last = best.st.s; from = best.st.id;
         }
-        /* a stretch still longer than a hybrid closure's 4 km with nothing to straight splice it in: said, as a note */
-        var cuts = [0].concat(ons).concat([total]); for (var i = 0; i + 1 < cuts.length; i++) if (cuts[i + 1] - cuts[i] > T.closure + 1) over.push({ fid: fid, len: cuts[i + 1] - cuts[i], every: T.closure });
+        /* a stretch still longer than its cable's distance (a light cable's 2 km, a hybrid closure's 4 km) with nothing to straight splice it in: said, as a note */
+        var cuts = [0].concat(ons).concat([total]); for (var i = 0; i + 1 < cuts.length; i++) if (cuts[i + 1] - cuts[i] > cap + 1) over.push({ fid: fid, len: cuts[i + 1] - cuts[i], every: cap, k: lit === true ? 'dnap' : 'closure' });
       });
       out.over = over; return out;
     }

@@ -374,10 +374,10 @@
   function mainHtml(id, S, fld) {
     var M = S.main; if (!M || M.ends.length !== 2) return fld ? null : '';
     var J = Jn(), app = (J.strApp || J.strS).get(id) || null, on = !!S.str, user = !!(ST.A.str && ST.A.str[id] != null), appOn = !!(app && app.on), K = JC.strKm(ST.A);
-    var kw = app && app.k === 'dnap' ? 'dummy NAP' : 'hybrid closure';
+    var kw = app && app.light ? 'dummy NAP or hybrid closure' : app && app.k === 'dnap' ? 'dummy NAP' : 'hybrid closure'; /* ((stage 36, item 136) a light cable: either, within its distance) */
     var reason = app && app.auto ? (app.late ? JC.km(app.len) + ' uncut since ' + nm(app.from) + ', and no ' + kw + ' before ' + (app.every / 1000) + ' km: the first one after it straight splices the main'
       : JC.km(app.len) + ' uncut since ' + nm(app.from) + ', ' + JC.km(app.nextLen) + ' by ' + nm(app.next) + ': a ' + kw + ' straight splices the main every ' + (app.every / 1000) + ' km') : '';
-    var why = !user ? (on ? 'The app\'s suggestion: ' + reason + '.' : 'The app\'s suggestion: express. It straight splices the main where it would pass ' + K.dnap + ' km uncut at a dummy NAP, or ' + K.clo + ' km at a hybrid closure (Project settings).')
+    var why = !user ? (on ? 'The app\'s suggestion: ' + reason + '.' : 'The app\'s suggestion: express. It straight splices the main where it would pass ' + K.dnap + ' km uncut on a light cable (at a dummy NAP or hybrid closure), or ' + K.clo + ' km on any other cable (at a hybrid closure) (Project settings).')
       : 'Your choice' + (appOn === on ? ' (the app suggests it too' + (reason ? ': ' + reason : '') + ').' : ': the app suggests ' + (appOn ? 'Straight spliced here (' + reason + ').' : 'Express here.'));
     var freeCut = Array.from(S.cut).filter(function (f) { return !S.idx.get(JC.ekey(M.ends[0], f)) && !S.idx.get(JC.ekey(M.ends[1], f)); }).sort(function (a, b) { return a - b; });
     var mine = S.joins.filter(function (j) { return !j.str && M.ends.indexOf(j.a.k) >= 0 && M.ends.indexOf(j.b.k) >= 0; });
