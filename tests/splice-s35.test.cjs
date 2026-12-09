@@ -5,8 +5,13 @@
    - Item 116: a reserve port's site, site ID / PLA ID, project and reserve date, a broken port's break and remarks, on its FTP row: the rows,
      the CSV (new columns at the end) and the FTP sheets (a NOTES column when a row has one).
    - Item 125: a cable's AE (aerial) or UG (underground), as the app sends it (meth) or as set on its page (A.cmeth, when the app does not
-     know): after FOC on the single line (EXISTING 72 FOC UG, 24C FOC AE), on the detailed drawing (72C EXISTING UG), in the FTP (its
-     cable cell and the CSV's last column); AE/UG for both; nothing when not known; words typed over a cable's words stay as typed. */
+     know): after FOC on the single line (EXISTING 72 FOC UG, 24C FOC AE), on the detailed drawing's cable ID line (72E-0701 · UG), in the FTP (its
+     cable cell and the CSV's last column); AE/UG for both; nothing when not known; words typed over a cable's words stay as typed.
+   - The tester's check after item 125 (engine [E64] to [E66]), on a made-up model of two exchanges, a closure with a dummy NAP and
+     bypasses: the compact detailed drawing has a cable's AE or UG on its ID's line (TBF · AE), as wide as without; where no spacing clears
+     every meeting of words and lines it takes the one with the fewest, no longer the widest tried (far wider, more meetings); the sheets'
+     edges laid by the app are moved off its lines of words too (a line an edge runs through prints past its sheet's frame), none left
+     past every sheet that prints. model.noFewest, model.noWordDodge: as before. */
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -83,7 +88,8 @@ test('item 125: AE or UG after FOC on the single line, the detailed drawing and 
   // the app's: the existing cable UG, the new one AE
   let r = run({ d7f1: 'UG', d7f2: 'AE' }), S1 = words(r.model, ['sld']), D1 = words(r.model, ['detailed']);
   assert.ok(S1.includes('EXISTING 72 FOC UG') && S1.includes('24C FOC AE'), 'the single line: ' + S1.filter((t) => /FOC/.test(t)).join(' | '));
-  assert.ok(D1.some((t) => /72C EXISTING UG\b/.test(t)) && D1.some((t) => /24C NEW AE\b/.test(t)), 'the detailed drawing: ' + D1.filter((t) => /FOC/.test(t)).slice(0, 4).join(' | '));
+  /* (the detailed drawing, compact: on the cable's ID's line, [E64]) */
+  assert.ok(D1.includes('72E-0701 · UG') && D1.includes('72C EXISTING') && D1.some((t) => / · AE$/.test(t)) && !D1.some((t) => /C (NEW|EXISTING) (AE|UG)/.test(t)), 'the detailed drawing: ' + D1.filter((t) => / · (AE|UG)$|C (NEW|EXISTING)/.test(t)).slice(0, 6).join(' | '));
   const row = r.ftp.find((x) => x.cable === '72E-0701'); assert.equal(row.cableType, '72C FOC UG');
   assert.ok(PIPE.ftpCsv(r.ftp).split('\r\n')[1].endsWith(',72C FOC UG'), 'the CSV\'s last column');
   assert.ok(words(r.model, ['ftp']).includes('72E-0701 · 72C FOC UG'), 'the FTP sheet\'s cable cell');
@@ -99,4 +105,56 @@ test('item 125: AE or UG after FOC on the single line, the detailed drawing and 
   const k = r.model.cables.find((c) => c.fid === 'd7f1').id;
   r = run({ d7f1: 'UG' }, { E: { sld: { ['clbl:' + k]: { text: ['MY OWN WORDS'] } }, det: {} } }); S1 = words(r.model, ['sld']);
   assert.ok(S1.includes('MY OWN WORDS'), 'typed: ' + S1.filter((t) => /OWN|FOC/.test(t)).join(' | '));
+});
+
+/** A made-up model: two exchanges, a closure on the 48C between them with a dummy NAP, a bypass with a 24C to each (big: two bypasses more
+    and their cables); meth: AE or UG on the three survey cables. */
+function bypassModel(big, meth) {
+  const site = (id, nm, code) => ({ id, type: 'site', name: nm, code, status: 'existing', fdu: code + '_FDU_001', ports: 48, active: '?' });
+  const byp = (n, e) => ({ id: 'tb' + n, type: 'closure', name: 'BYPASS ' + n, code: '', status: 'existing', coords: '12.400000, ' + e, bypass: true, odfs: [1, 2].map((k) => ({ id: 'tb' + n + 'o' + k, name: 'ODF' + k, ports: 48, status: 'existing', fdu: 'BYPASS' + n + '_FDU_00' + k, label: '' })) });
+  const cab = (id, name, from, to, size, length, m) => Object.assign({ id, fid: id.split('~')[0], name, from, to, size, fpt: 12, status: 'new', length, used: '' }, m ? { meth: m } : {});
+  const points = [site('ta', 'TEST WEST EXCHANGE', 'TST821'), site('tb', 'TEST EAST EXCHANGE', 'TST822'),
+    { id: 'tc05', type: 'closure', name: 'CL-7215', code: '', status: 'new', mount: { kind: 'POLE', id: 'PP-7005' }, coords: '12.410011, 122.354072' },
+    { id: 'td06', type: 'dnap', name: 'DN-7216', code: '', status: 'new', mount: { kind: 'POLE', id: 'PP-7015' }, fdu: 'DN7216_DNAP', pig: 4, splN: 4 }, byp(1, '122.366477')].concat(big ? [byp(2, '122.374846'), byp(3, '122.383215')] : []);
+  const cables = [cab('tf1~ta~tc05', '', 'ta', 'tc05', 48, 533, meth), cab('tf1~tb~tc05', '', 'tc05', 'tb', 48, 532, meth), cab('tf2~tc05~td06', '', 'tc05', 'td06', 24, 402, meth),
+    cab('tv1~tb1~ta', 'TST-BY-01-L1', 'ta', 'tb1', 24, 400), cab('tv2~tb1~tb', 'TST-BY-02-L1', 'tb1', 'tb', 24, 500)].concat(big ? [cab('tv3~tb1~tb2', 'TST-BY-03-L1', 'tb1', 'tb2', 24, 200), cab('tv4~tb2~tb', 'TST-BY-04-L1', 'tb2', 'tb', 24, 300), cab('tv5~tb3~tc05', 'TST-BY-05-L1', 'tc05', 'tb3', 12, 150)] : []);
+  const links = [{ id: 'k1', a: 'td06', b: 'tb', fibers: 2, state: 'tested', via: ['tc05'], fix: { 'tf2~tc05~td06': '1,2', 'tf1~tb~tc05': '1,2' } },
+    { id: 'k2', a: 'td06', b: 'ta', fibers: 2, state: 'tested', via: ['tc05'], fix: { 'tf2~tc05~td06': '3,4', 'tf1~ta~tc05': '1,2' } },
+    { id: 'k3', a: 'ta', b: 'tb', fibers: 2, state: 'tested', via: ['tb1'], fix: { 'tv1~tb1~ta': '1,2', 'tv2~tb1~tb': '1,2' } }];
+  return { kind: 'access', fpt: 12, stage: 'plan', rules: { tube: 'lowest', future: 'cable', split: 'half' }, title: { company: 'TEST CONTRACTOR', project: 'TEST BYPASS' }, points, cables, links, readings: {}, spares: [], straight: [], texts: [], ctbf: [] };
+}
+
+test('[E64] the compact detailed drawing: a cable\'s AE or UG on its ID\'s line, the drawing as wide as without', () => {
+  const det = (m) => { const r = SP.build(m, ['detailed']); return { size: r.plan.detSize, n: r.sheets.length, tx: r.sheets.flatMap((sh) => sh.prims.filter((p) => p.k === 'tx').map((p) => String(p.s))) }; };
+  const ae = det(bypassModel(false, 'AE')), none = det(bypassModel(false, ''));
+  assert.ok(ae.tx.filter((t) => t === 'TBF · AE').length === 3 && ae.tx.includes('48C NEW · 533m') && !ae.tx.some((t) => /NEW AE/.test(t)), 'TBF · AE, then 48C NEW · 533m: ' + ae.tx.filter((t) => /TBF|NEW/.test(t)).join(' | '));
+  assert.deepEqual([ae.size, ae.n], [none.size, none.n], 'as wide and as many sheets as without');
+  const nc = det(Object.assign(bypassModel(false, 'UG'), { noCompact: true }));
+  assert.ok(nc.tx.some((t) => /^TBF · 48C NEW UG · 533m/.test(t)), 'not compact (one line): after NEW: ' + nc.tx.filter((t) => /TBF/.test(t)).slice(0, 2).join(' | '));
+});
+
+test('[E66] where no spacing clears every meeting of words and lines, the detailed drawing takes the one with the fewest, not the widest', () => {
+  const det = (m) => { const r = SP.build(m, ['detailed']); return { it: r.plan.detIt, w: r.plan.detSize[0], h: r.plan.detSize[1], clash: r.plan.detClash, n: r.sheets.length }; };
+  const m = bypassModel(true, ''); m.cables[0].length = 12533; /* (a long first stretch: its words meet a line at every spacing tried) */
+  const now = det(m), was = det(Object.assign({}, m, { noFewest: true }));
+  assert.ok(was.it === 5 && was.clash > 0, 'the made-up model needs it (as before, the widest spacing tried: ' + JSON.stringify(was) + ')');
+  assert.ok(now.it < was.it && now.clash < was.clash, 'the fewest meetings: ' + JSON.stringify(now) + ' (before ' + JSON.stringify(was) + ')');
+  assert.ok(now.w < 0.7 * was.w && now.h < 0.7 * was.h && now.n <= was.n, 'no longer far wider and taller: ' + JSON.stringify(now) + ' (before ' + JSON.stringify(was) + ')');
+  const ok = bypassModel(true, ''); assert.deepEqual(det(ok), det(Object.assign({}, ok, { noFewest: true })), 'a drawing that clears: as before');
+});
+
+test('[E65] the edges of the sheets the app lays are moved off the lines of words too: none past every sheet that prints, here on as many sheets', () => {
+  /* (a line of words prints whole on the sheet that holds its middle: one an edge runs through reaches past that sheet's frame) */
+  const lay = (m) => { const r = SP.build(Object.assign({}, m, { modelSpace: true }), ['detailed']), fr = r.plan.mspace.det.frames;
+    const W = r.sheets[0].prims.filter((q) => q.k === 'tx' && String(q.s || '').trim() && !/^(sym:|frm:|legend|conn|title)/.test(q.part || '') && q.lay !== 'MATCH');
+    const inOne = (b) => fr.some((f) => b[0] >= f.r.x0 - 0.3 && b[2] <= f.r.x1 + 0.3 && b[1] >= f.r.y0 - 0.3 && b[3] <= f.r.y1 + 0.3);
+    const inAll = (b) => [0, 0.5, 1].every((i) => [0, 0.5, 1].every((j) => { const x = b[0] + (b[2] - b[0]) * i, y = b[1] + (b[3] - b[1]) * j; return fr.some((f) => x >= f.r.x0 - 0.3 && x <= f.r.x1 + 0.3 && y >= f.r.y0 - 0.3 && y <= f.r.y1 + 0.3); }));
+    return { frames: fr.length, cut: W.filter((q) => !inOne(SP.primBox([q]))).map((q) => String(q.s)), past: W.filter((q) => !inAll(SP.primBox([q]))).map((q) => String(q.s)) }; };
+  for (const meth of ['', 'AE']) {
+    const m = bypassModel(true, meth), now = lay(m), was = lay(Object.assign({}, m, { noWordDodge: true }));
+    assert.ok(was.frames > 1 && was.cut.length > 1, 'the made-up model needs it (' + meth + ': ' + JSON.stringify(was) + ')');
+    assert.ok(now.cut.length < was.cut.length, meth + ': fewer lines of words cut by an edge: ' + now.cut.join(' | ') + ' (before ' + was.cut.join(' | ') + ')');
+    assert.deepEqual(now.past, [], meth + ': no line of words past every sheet that prints');
+    assert.ok(now.frames <= was.frames, meth + ': no more sheets here: ' + now.frames + ' (before ' + was.frames + ')');
+  }
 });

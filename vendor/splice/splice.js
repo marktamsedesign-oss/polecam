@@ -110,8 +110,16 @@
          (bm, brem), and both as words (note); the FTP's table sheets have a NOTES column when a row has one. The PORT NOTES stay as they are.
    [E64] (stage 35, item 125, the owner: "add on the cable details inside the splicing the AE if aerial FOC and UG for the underground") a
          cable's placement (model cable meth: AE, UG or AE/UG; none: not known) after FOC in its words: the single line's EXISTING 72 FOC UG
-         and 72C FOC AE, the detailed drawing's 72C NEW AE (shorter: its words share the drawing), the FTP's cable (72E-0701 · 72C FOC AE; ctype, cmeth on its rows). Not known
+         and 72C FOC AE, the detailed drawing's cable ID line (72E-0701 · AE, then 72C NEW · 120m: the drawing as wide as without, the
+         ID's line being the shorter; not compact, 72C NEW AE), the FTP's cable (72E-0701 · 72C FOC AE; ctype, cmeth on its rows). Not known
          (a cable placed by hand with none set): the words as before. Words typed over a cable's words stay as typed (they replace them).
+   [E65] (stage 35, the tester's check after [E64]: "det outside frames") the detailed drawing's frames laid by the app ([E53]): the edges
+         between its sheets moved off its lines of words too, after the boxes (the words in a box go with it), as a line of words an edge
+         runs through prints whole on one sheet, past that sheet's frame: first those that would reach past every sheet that prints (a sheet
+         more where that is what they need), then the fewest sheets, then the fewest words cut. model.noWordDodge: the boxes only, as before.
+   [E66] (stage 35, the same check: the detailed drawing twice as wide for 3 letters) the detailed drawing's spacing where no spacing tried
+         clears every meeting of words and lines: the one with the fewest (the tighter of two as good), no longer the widest tried, which
+         may have more. model.noFewest: the widest, as before.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -1943,20 +1951,23 @@
     const RX = CP ? 11 : 14, XE = CP ? 5 : 6;
     const cabT = c => {
       const before = parseRanges(c.used), wk = W.get(c).filter(f => lkOf(c, f) !== 'spliced'), rs = W.get(c).filter(f => lkOf(c, f) === 'spliced');
-      const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (c.meth ? ' ' + c.meth : '') /* [E64] */ + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
+      /* [E64] its AE or UG: compact, on its ID's line (72E-0701 · AE, then 72C NEW · 120m: the drawing as wide as before, the ID's line being
+         the shorter); else after NEW (72C NEW AE) */
+      const mt = c.meth ? (CP ? ' · ' : ' ') + c.meth : '';
+      const t1 = c.name + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'EXISTING' : 'NEW') + (CP ? '' : mt) + (c.fpt !== 12 ? ' · ' + c.fpt + 'F PER BUFFER' : '') + (lenTxt(c.length) && c.status !== 'existing' ? ' · ' + lenTxt(c.length) : '') + (c.leg ? ' · ' + String(c.leg).toUpperCase() : '');
       /* [E23] (demo 7, the owner: "replace in use before with Active"; "replace working ... no need to say it for it redundant the info") */
       if (!P.m.noLabelWords) {
         const ends = before.length && !P.m.noEndOf ? [endsOf(P, c.to, c, before, true, 'ACTIVE'), endsOf(P, c.from, c, before, true, 'ACTIVE')].filter(Boolean) : [];
         const t3 = [rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : '', !W.get(c).length ? (spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') : '',
           before.length ? 'ACTIVE ' + fmtRanges(before, 'F') : '', ends.length ? (ends.length > 1 && ends[0] !== ends[1] ? ends.join(' ↔ ') : ends[0]) : '', c.tbf ? String(c.tbf).toUpperCase() : ''].filter(Boolean);
-        const i3 = c.name ? t1.indexOf(' · ') : -1, M1 = !CP ? [t1] : i3 > 0 ? [t1.slice(0, i3), t1.slice(i3 + 3)] : [t1], lm = Math.max(16, ...M1.map(t => textW(t, 1.15, true)));
+        const i3 = c.name ? t1.indexOf(' · ') : -1, M1 = !CP ? [t1] : i3 > 0 ? [t1.slice(0, i3) + mt, t1.slice(i3 + 3)] : [t1 + mt], lm = Math.max(16, ...M1.map(t => textW(t, 1.15, true)));
         if (!CP) return { L1: M1, L2: t3.length ? [t3.join(' · ')] : [] };
         const M2 = []; t3.forEach(pt => { const k = M2.length - 1; if (k >= 0 && textW(M2[k] + ' · ' + pt, 1.0) <= lm && !/^ACTIVE /.test(pt)) M2[k] += ' · ' + pt; else M2.push(pt); });
         return { L1: M1, L2: M2 };
       }
       const t2 = (W.get(c).length ? [wk.length ? 'WORKING ' + fmtRanges(wk, 'F') : '', rs.length ? 'FOR FUTURE TESTING ' + fmtRanges(rs, 'F') : ''].filter(Boolean).join(' · ') : spare(c) ? 'NOT SPLICED · FOR FUTURE' : 'NO LINK USES IT') + (before.length ? ' · IN USE BEFORE ' + fmtRanges(before, 'F') : '') + (c.tbf ? ' · ' + String(c.tbf).toUpperCase() : '');
       if (!CP) return { L1: [t1], L2: [t2] };
-      const i1 = c.name ? t1.indexOf(' · ') : -1, L1 = i1 > 0 ? [t1.slice(0, i1), t1.slice(i1 + 3)] : [t1], lim = Math.max(16, ...L1.map(t => textW(t, 1.15, true)));
+      const i1 = c.name ? t1.indexOf(' · ') : -1, L1 = i1 > 0 ? [t1.slice(0, i1) + mt, t1.slice(i1 + 3)] : [t1 + mt], lim = Math.max(16, ...L1.map(t => textW(t, 1.15, true)));
       const L2 = []; t2.split(' · ').forEach(pt => { const k = L2.length - 1; if (k >= 0 && textW(L2[k] + ' · ' + pt, 1.0) <= lim) L2[k] += ' · ' + pt; else L2.push(pt); });
       return { L1, L2 };
     };
@@ -2494,8 +2505,15 @@
     };
     /* ([E22] the tight boxes first; where words still meet, the boxes as wide as before (a dummy NAP's turns inside need the room), then wider) */
     let par3 = null;
+    let fewest = null;
     for (let it = 0; it < 6; it++) { const a = 96 * (1 + 0.2 * it), b = 18 + 12 * it, c = 6 + 2.5 * it; if (!free) free = pick(a, b, c); G = drawAll(a, b, c, free); par3 = [a, b, c]; left = clashes(G.p, true); P.detIt = it; if (!left.length) break;
+      if (!fewest || left.length < fewest.n) fewest = { n: left.length, it, par3, BW, free };
       if (!it && BW < BWw) { BW = BWw; free = null; ordMemo.clear(); it--; } }
+    /* [E66] none clear: the spacing with the fewest meetings (the tighter of two as good), not the widest tried */
+    if (left.length && fewest && fewest.n < left.length && !P.m.noFewest) {
+      if (BW !== fewest.BW) { BW = fewest.BW; ordMemo.clear(); }
+      free = fewest.free; par3 = fewest.par3; G = drawAll(par3[0], par3[1], par3[2], free); left = clashes(G.p, true); P.detIt = fewest.it;
+    }
     /* [E46] the spacing settled as the plan lays it (so a move never changes where the others are); then drawn with the moves */
     let G0 = null; P.detMoved = false; if ((MV.size || CMV.size) && par3) { G0 = G; G = drawAll(par3[0], par3[1], par3[2], free, MV.size ? MV : null, CMV); left = clashes(G.p, true); P.detMoved = true; } /* ([E51] a bundle's move too) */
     P.rowsFollow = [...free].map(c => ({ key: c.key, name: c.name, at: [c.from, c.to].filter(id => termAt(id, c)), other: [c.from, c.to].filter(id => !termAt(id, c)) }));
@@ -3345,36 +3363,74 @@
         fit = at ? { c: c0, r: r0, ox: 0, oy: 0, cover: true } : mid(c1, r1);
         for (let k = 0; k < 2 && meets(fit); k++) fit = at ? Object.assign({}, fit, { r: fit.r + 1 }) : Object.assign(mid(fit.c, fit.r + 1), { oy: D[3] + Math.max(0, (fit.r + 1) * FH - hD - (A.y0 - AREA.y0) - 2) / 2 - AREA.y1 });
       }
+      /* (what a frame prints, as clipTo cuts it: a line where it runs inside the frame, words and a circle by their middle; a line's own box
+         over a frame it never enters is not something printed there) */
+      const segIn2 = (a, b, R) => { let t0 = 0, t1 = 1; const d = [b[0] - a[0], b[1] - a[1]];
+        for (const [p, q] of [[-d[0], a[0] - R.x0], [d[0], R.x1 - a[0]], [-d[1], a[1] - R.y0], [d[1], R.y1 - a[1]]]) { if (Math.abs(p) < 1e-12) { if (q < 0) return false; } else { const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); if (t0 > t1) return false; } } return t1 - t0 > 1e-6; };
+      const holds = (f, q) => { const R = { x0: f.r.x0 + 0.5, y0: f.r.y0 + 0.5, x1: f.r.x1 - 0.5, y1: f.r.y1 - 0.5 }; if (q.k === 'pl' && q.pts && q.pts.length > 1) { for (let j = 1; j < q.pts.length; j++) if (segIn2(q.pts[j - 1], q.pts[j], R)) return true; return false; }
+        const b = primBox([q]), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; return c[0] >= R.x0 && c[0] <= R.x1 && c[1] >= R.y0 && c[1] <= R.y1; };
       /* [E53] (stage 32, Q9, the owner: yes to "when the detailed drawing splits into sheets, should a sheet edge avoid cutting through a
          closure") the detailed drawing's frames laid by the app (not set by hand): the edges between its sheets moved off the elements' boxes
          (a closure's first), within the room the frames have round the drawing (the nearer to where they were the better); a drawing fitted to
          its frames (no room) made a little smaller first, to 92 % at most and its smallest words still near the target size. model.noEdgeDodge:
          as before */
       if (fit && !hand && vw === 'det' && !model.noEdgeDodge && (fit.c > 1 || fit.r > 1) && draw.length) {
-        const wOf = k => ((plan.byId && plan.byId.get(k.slice(4))) || {}).type === 'closure' ? 3 : 1;
+        /* (a box weighs as a thousand lines of words: the boxes first, as before, then the words, [E65]) */
+        const wOf = k => (((plan.byId && plan.byId.get(k.slice(4))) || {}).type === 'closure' ? 3 : 1) * 1000;
         const boxes0 = (() => { const m = new Map(); draw.forEach(q => { if (!q.part || !/^sym:/.test(q.part)) return; const b = primBox([q]), o = m.get(q.part); m.set(q.part, o ? [Math.min(o[0], b[0]), Math.min(o[1], b[1]), Math.max(o[2], b[2]), Math.max(o[3], b[3])] : b); }); return [...m].map(([k, b]) => ({ b, w: wOf(k) })); })();
-        const g = 0.5, cutX = (EB, v) => { let n = 0; for (let j = 1; j < fit.c; j++) { const X = AREA.x0 + v + j * FW; EB.forEach(e => { if (e.b[0] < X - g && e.b[2] > X + g) n += e.w; }); } return n; };
-        const cutY = (EB, v) => { let n = 0; for (let i = 0; i + 1 < fit.r; i++) { const Y = AREA.y0 + v - i * FH; EB.forEach(e => { if (e.b[1] < Y - g && e.b[3] > Y + g) n += e.w; }); } return n; };
+        /* (a box cut where it reaches 0.5 mm past an edge; [E65] a line of words, 0.2 mm) */
+        const g = 0.5, gOf = e => e.g != null ? e.g : g, cutX = (EB, v) => { let n = 0; for (let j = 1; j < fit.c; j++) { const X = AREA.x0 + v + j * FW; EB.forEach(e => { if (e.b[0] < X - gOf(e) && e.b[2] > X + gOf(e)) n += e.w; }); } return n; };
+        const cutY = (EB, v) => { let n = 0; for (let i = 0; i + 1 < fit.r; i++) { const Y = AREA.y0 + v - i * FH; EB.forEach(e => { if (e.b[1] < Y - gOf(e) && e.b[3] > Y + gOf(e)) n += e.w; }); } return n; };
         /* (the best offset in [lo, hi]: the fewest cut, then the nearest to where it is; the edges just clear of each box tried too) */
         const best = (lo, hi, at, f, edges) => { const c0 = f(at); if (!c0 || !(hi > lo)) return { v: at, c: c0 }; let b = { v: at, c: c0 };
-          const T = []; for (let k = 0; k <= 240; k++) T.push(lo + (hi - lo) * k / 240); edges.forEach(x => T.push(x)); T.filter(v => v >= lo - 1e-9 && v <= hi + 1e-9).forEach(v => { const c = f(v); if (c < b.c || (c === b.c && Math.abs(v - at) < Math.abs(b.v - at))) b = { v, c }; }); return b; };
+          const T = []; for (let k = 0; k <= 240; k++) T.push(lo + (hi - lo) * k / 240); edges.forEach(x => T.push(x)); const C = T.filter(v => v >= lo - 1e-9 && v <= hi + 1e-9).map(v => ({ v, c: f(v) }));
+          C.forEach(t => { if (t.c < b.c || (t.c === b.c && Math.abs(t.v - at) < Math.abs(b.v - at))) b = t; });
+          /* ([E65] and the nearest as good on the other side of where it was) */
+          let alt = null; C.forEach(t => { if (t.c === b.c && (t.v - at) * (b.v - at) < 0 && (!alt || Math.abs(t.v - at) < Math.abs(alt.v - at))) alt = t; }); return { v: b.v, c: b.c, alt: alt ? alt.v : null }; };
         const solve = (EB, D) => {
           const x0 = +fit.ox || 0, y0 = +fit.oy || 0, ex = [], ey = [];
           EB.forEach(e => { for (let j = 1; j < fit.c; j++) ex.push(e.b[0] - g - 0.6 - AREA.x0 - j * FW, e.b[2] + g + 0.6 - AREA.x0 - j * FW); for (let i = 0; i + 1 < fit.r; i++) ey.push(e.b[1] - g - 0.6 - AREA.y0 + i * FH, e.b[3] + g + 0.6 - AREA.y0 + i * FH); });
           const bx = best(D[2] - AREA.x0 - fit.c * FW + g, D[0] - AREA.x0 - g, x0, v => cutX(EB, v), ex), by = best(D[3] - AREA.y1 + g, D[1] - A.y0 + (fit.r - 1) * FH - g, y0, v => cutY(EB, v), ey);
-          return { ox: bx.v, oy: by.v, c: bx.c + by.c };
+          return { ox: bx.v, oy: by.v, c: bx.c + by.c, ax: bx.alt, ay: by.alt };
         };
-        let sol = solve(boxes0, primBox(draw));
-        if (sol.c && !fit.cover) {
-          const U = [AREA.x0 + (+fit.ox || 0), A.y0 + (+fit.oy || 0) - (fit.r - 1) * FH, AREA.x0 + (+fit.ox || 0) + fit.c * FW, AREA.y1 + (+fit.oy || 0)], cx = (U[0] + U[2]) / 2, cy = (U[1] + U[3]) / 2;
-          const T0 = +gopt.text || 0, mh = Math.min(...draw.filter(q => q.k === 'tx').map(q => q.h)), sc = (b, k) => [cx + (b[0] - cx) * k, cy + (b[1] - cy) * k, cx + (b[2] - cx) * k, cy + (b[3] - cy) * k];
-          for (const k of [0.98, 0.96, 0.94, 0.92]) {
+        const U = [AREA.x0 + (+fit.ox || 0), A.y0 + (+fit.oy || 0) - (fit.r - 1) * FH, AREA.x0 + (+fit.ox || 0) + fit.c * FW, AREA.y1 + (+fit.oy || 0)], cx = (U[0] + U[2]) / 2, cy = (U[1] + U[3]) / 2;
+        const T0 = +gopt.text || 0, mh = Math.min(...draw.filter(q => q.k === 'tx').map(q => q.h)), sc = (b, k) => [cx + (b[0] - cx) * k, cy + (b[1] - cy) * k, cx + (b[2] - cx) * k, cy + (b[3] - cy) * k];
+        const scB = (EB, k) => k === 1 ? EB : EB.map(e => Object.assign({}, e, { b: sc(e.b, k) }));
+        /* (where the frames go for these boxes: their offset, and k the drawing's scale; a fitted drawing made a little smaller where that clears
+           them: the largest that cuts nothing, else ([E65], words) the largest that cuts no box) */
+        const placeFor = (EB, two) => {
+          const s1 = Object.assign(solve(EB, primBox(draw)), { k: 1 }); if (!s1.c || fit.cover) return s1;
+          for (const lim of two ? [1, 1000] : [1]) for (const k of [0.98, 0.96, 0.94, 0.92]) {
             if (T0 > 0 && isFinite(mh) && mh * k < 0.9 * T0) break;
-            const s2 = solve(boxes0.map(e => ({ b: sc(e.b, k), w: e.w })), sc(primBox(draw), k)); if (s2.c) continue;
-            const D2 = xf(draw, k, cx * (1 - k), cy * (1 - k)), mp = new Map(draw.map((q, i) => [q, D2[i]])); sh.prims = sh.prims.map(q => mp.get(q) || q); draw = D2;
-            const pk = vw === 'det' ? 'det' : 'sld', pl = placed[pk] && placed[pk].place; if (pl) placed[pk].place = Object.assign({}, pl, { s: pl.s * k, px: pl.px * k + cx * (1 - k), py: pl.py * k + cy * (1 - k) });
-            sol = s2; break;
+            const s2 = solve(scB(EB, k), sc(primBox(draw), k)); if (s2.c < lim) return Object.assign(s2, { k, s1 });
           }
+          return s1;
+        };
+        let sol = placeFor(boxes0, false);
+        /* [E65] its lines of words too, after the boxes (the words in a box go with it): one an edge runs through prints whole on one sheet,
+           past that sheet's frame; worst where it reaches past every sheet that prints (a frame that holds nothing is left out, [E49]) */
+        const words = model.noWordDodge ? [] : draw.filter(q => q.k === 'tx' && String(q.s == null ? '' : q.s).trim() && !/^sym:/.test(q.part || '')).map(q => ({ b: primBox([q]), w: 1, g: 0.2 }));
+        const cutAt = (EB, p) => { const E2 = scB(EB, p.k); return cutX(E2, p.ox) + cutY(E2, p.oy); };
+        if (words.length && cutAt(words, sol)) {
+          const hasL = sh.prims.some(q => q.part === 'legend'), hasC = sh.prims.some(q => q.part === 'conn'), DBk = new Map();
+          /* (the frames that print at a place: each that holds something drawn, the legend or the CONNECTIONS box, [E49]) */
+          const printed = p => { if (!DBk.has(p.k)) DBk.set(p.k, (p.k === 1 ? draw : xf(draw, p.k, cx * (1 - p.k), cy * (1 - p.k))).map(q => ({ q, b: primBox([q]) }))); const DB2 = DBk.get(p.k), out = [];
+            for (let i = 0; i < fit.r; i++) for (let j = 0; j < fit.c; j++) { const f = { r: { x0: AREA.x0 + j * FW + p.ox, y0: AREA.y0 - i * FH + p.oy, x1: AREA.x1 + j * FW + p.ox, y1: AREA.y1 - i * FH + p.oy } };
+              if ((i === fit.r - 1 && ((j === 0 && hasL) || (j === fit.c - 1 && hasC))) || DB2.some(d => d.b[0] < f.r.x1 && d.b[2] > f.r.x0 && d.b[1] < f.r.y1 && d.b[3] > f.r.y0 && holds(f, d.q))) out.push(f.r); } return out; };
+          /* (the lines of words that reach past every frame that prints) */
+          const lost = (p, F) => scB(words, p.k).filter(e => { const b = e.b; for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) { const x = b[0] + (b[2] - b[0]) * i / 2, y = b[1] + (b[3] - b[1]) * j / 2; if (!F.some(r => x >= r.x0 - 0.2 && x <= r.x1 + 0.2 && y >= r.y0 - 0.2 && y <= r.y1 + 0.2)) return true; } return false; }).length;
+          const EBW = boxes0.concat(words), nw = placeFor(EBW, true), s1 = nw.s1 || nw, cand = [sol, nw, s1];
+          [[s1.ax, s1.oy], [s1.ox, s1.ay], [s1.ax, s1.ay]].forEach(([ox, oy]) => { if (ox != null && oy != null) cand.push({ ox, oy, k: 1 }); });
+          /* (no box cut more than by the boxes alone; then the fewest words past every printed frame (a sheet more where that is what they need),
+             the fewest sheets, the fewest words cut, the nearest) */
+          const b0 = cutAt(boxes0, sol), x0 = +fit.ox || 0, y0 = +fit.oy || 0, key = o => [o.l, o.n, o.c, o.d]; let bs = null;
+          cand.forEach(p => { if (cutAt(boxes0, p) > b0) return; const F = printed(p), o = { p, l: lost(p, F), n: F.length, c: cutAt(EBW, p), d: Math.abs(p.ox - x0) + Math.abs(p.oy - y0) + (1 - p.k) * 1e3 };
+            if (!bs) { bs = o; return; } const a = key(o), z = key(bs); for (let i = 0; i < a.length; i++) { if (a[i] < z[i] - 1e-9) { bs = o; return; } if (a[i] > z[i] + 1e-9) return; } });
+          if (bs) sol = bs.p;
+        }
+        if (sol.k !== 1) {
+          const k = sol.k, D2 = xf(draw, k, cx * (1 - k), cy * (1 - k)), mp = new Map(draw.map((q, i) => [q, D2[i]])); sh.prims = sh.prims.map(q => mp.get(q) || q); draw = D2;
+          const pk = vw === 'det' ? 'det' : 'sld', pl = placed[pk] && placed[pk].place; if (pl) placed[pk].place = Object.assign({}, pl, { s: pl.s * k, px: pl.px * k + cx * (1 - k), py: pl.py * k + cy * (1 - k) });
         }
         if (Math.abs(sol.ox - (+fit.ox || 0)) > 1e-6 || Math.abs(sol.oy - (+fit.oy || 0)) > 1e-6) fit = Object.assign({}, fit, { ox: sol.ox, oy: sol.oy });
       }
@@ -3387,12 +3443,6 @@
       /* [E49] (stage 31, F16: "the PDF has 5 blank detailed sheets") a grid laid by the app (not frames set by hand): a frame that holds nothing
          drawn (nor the legend, nor the CONNECTIONS box) is left out, so no blank page prints; the others keep their places */
       if (fit && fr.length > 1) { const LB2 = ['legend', 'conn'].map(k => sh.prims.filter(q => q.part === k)).filter(Q => Q.length).map(Q => primBox(Q)); /* (already where they print) */
-        /* (what a frame prints, as clipTo cuts it: a line where it runs inside the frame, words and a circle by their middle; a line's own box
-           over a frame it never enters is not something printed there) */
-        const segIn2 = (a, b, R) => { let t0 = 0, t1 = 1; const d = [b[0] - a[0], b[1] - a[1]];
-          for (const [p, q] of [[-d[0], a[0] - R.x0], [d[0], R.x1 - a[0]], [-d[1], a[1] - R.y0], [d[1], R.y1 - a[1]]]) { if (Math.abs(p) < 1e-12) { if (q < 0) return false; } else { const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); if (t0 > t1) return false; } } return t1 - t0 > 1e-6; };
-        const holds = (f, q) => { const R = { x0: f.r.x0 + 0.5, y0: f.r.y0 + 0.5, x1: f.r.x1 - 0.5, y1: f.r.y1 - 0.5 }; if (q.k === 'pl' && q.pts && q.pts.length > 1) { for (let j = 1; j < q.pts.length; j++) if (segIn2(q.pts[j - 1], q.pts[j], R)) return true; return false; }
-          const b = primBox([q]), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; return c[0] >= R.x0 && c[0] <= R.x1 && c[1] >= R.y0 && c[1] <= R.y1; };
         const kept = fr.filter(f => draw.some(q => holds(f, q)) || LB2.some(d => d[0] < f.r.x1 - 0.5 && d[2] > f.r.x0 + 0.5 && d[1] < f.r.y1 - 0.5 && d[3] > f.r.y0 + 0.5)); if (kept.length) fr = kept; }
       plan.mspace[vw] = { area: Object.assign({}, AREA), A, frames: fr, fit: fit && !fit.cover ? fit : null, auto: !!(fit && fit.cover), off, n: fr.length, fw: FW, fh: FH };
       const mid = q => { const b = primBox([q]); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
