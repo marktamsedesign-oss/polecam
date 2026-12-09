@@ -6,6 +6,8 @@
      cable, turned as the cable runs there; its label (a closure's) or length (a loop's) goes with it; a closure taken off the pole joins the cable there.
    - (stage 37, item 143) report.junctions: where the cables drawn meet at each point (two or three cables' ends; a cable's end on a cable passing; a lone
      end; a box's sides), each on the lines drawn; a closure pinned there (end: 1, or its along on its cable's path) is drawn exactly there.
+   - (stage 38, item 144; the owner: "all nap box should be working the same way") every box the plan draws as a NAP on its pole's cable (each kind; a pole's
+     two boxes; a NAP pin on its pole): its item on its pole, the same meeting points there as without it; pinned onto one (its at), drawn exactly there.
    Every name, number and place is made up; tests/fixtures/plan-seed-made-up-blocks.dxf is the made-up template with plain made-up symbols. */
 'use strict';
 const { test } = require('node:test');
@@ -17,6 +19,7 @@ const root = path.resolve(__dirname, '..');
 const FX = path.join(__dirname, 'fixtures');
 const SEED_BL = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js'));
+const { withBlocks, NAP_BLOCKS } = require('./seed-blocks.cjs');
 
 /** 12 made-up poles 36 m apart along a made-up street that turns a corner at s6 (an L), each with a photo and a number. */
 function madeUpJob(over) {
@@ -157,6 +160,33 @@ test('where the cables meet (report.junctions): two or three cables\' ends at a 
     for (const x of Jb) { const n = onPath(mb.path, x.q), pin = n.d < 0.02 ? { along: +(n.s - onPath(mb.path, [mb.box[0], mb.box[1]]).s + (+mb.along || 0)).toFixed(2) } : { at: [x.q[0] - mb.anchor[0], x.q[1] - mb.anchor[1]], end: 1 }; // (as the Drawing keeps it: on its cable's path, its along; else there)
       const rb2 = T.build(SEED_BL, jxJob({ set, job: { ...v, pins: { 'clo:s3': pin } } })), cb = cloAt(entsOf(rb2.text), by(rb2.report.movable, 'clo:s3'));
       near(cb[0], x.q[0], 0.01, `the box's closure onto its cable at the box's side ${x.q}: E`); near(cb[1], x.q[1], 0.01, 'N'); }
+  }
+});
+
+/** (stage 38, item 144) every kind of box the plan draws as a NAP on its pole's cable (dxftpl.js, NAPK), a pole's two boxes, a NAP pin on its pole */
+const NAPS = [['a NAP (no kind)', { napType: '' }], ['NAP 1x8', { napType: 'NAP 1x8' }], ['an existing NAP 1x8', { napType: 'NAP 1x8', napOld: true }], ['NAP 1x16', { napType: 'NAP 1x16' }],
+  ['Dummy NAP', { napType: 'Dummy NAP' }], ['NAP changed to 1:16', { napType: 'NAP changed to 1:16' }], ['Double NAP', { napType: 'Double NAP' }], ['LCP 1x4', { napType: 'LCP 1x4' }],
+  ['Double LCP 2x1:8', { napType: 'Double LCP 2x1:8' }], ['two boxes, a NAP 1x16 and an LCP 1x4', { napType: 'NAP 1x16', nap2: true, nap2Id: 'LCP-9002', nap2Type: 'LCP 1x4' }], ['a NAP pin', null]];
+test('every NAP box on its pole (each kind, a pole\'s two boxes, a NAP pin on its pole): its item on its pole; where the cables meet there as without it; pinned onto each meeting point, drawn exactly there, its ID with it', () => {
+  const SEED_N = withBlocks(SEED_BL, 'proposed NAP', NAP_BLOCKS), byIds = (M, pid) => M.filter((m) => m.id === `idt:${pid}` || m.id.startsWith(`idt:${pid}:`));
+  /** the made-up cables (three ends meet at s5; a branch's end on a cable passing at s3) with the NAP o at pid (null: a NAP pin of its own 2 m off it), pinned (pins) */
+  const napJob = (pid, o, v, pins) => { const j = jxJob({ set: o ? { [pid]: { nap: true, napId: `NAP-${pid}`, ...o } } : {}, job: { ...v, ...(pins ? { pins } : {}) } }), p = j.pts.find((x) => x.id === pid);
+    if (!o) j.pts.push({ id: `n${pid}`, poleId: `NAP-${pid}`, el: 'NAP', status: 'Proposed', napType: 'NAP 1x8', E: p.E + 2, N: p.N + 1, lat: p.lat, lon: p.lon }); return j; };
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const J0 = T.build(SEED_N, jxJob({ job: v })).report.junctions;
+    for (const [what, o] of NAPS) for (const pid of ['s5', 's3']) {
+      const r = T.build(SEED_N, napJob(pid, o, v)), M = r.report.movable, m = by(M, `nap:${pid}`), ids = byIds(M, pid), tag = `${JSON.stringify(v)} ${what} at ${pid}`;
+      assert.ok(m && m.kind === 'nap' && m.handles.length > 0, `${tag}: drawn, an item`); assert.equal(m.pole, pid, `${tag}: on its pole`);
+      assert.equal(ids.length, o && o.nap2 ? 2 : 1, `${tag}: its ID (each box's)`); for (const x of ids) assert.ok(m.with.includes(x.id), `${tag}: ${x.id} with it`);
+      const J = r.report.junctions[pid] || []; assert.deepEqual(J.map((x) => `${x.kind}${x.n || ''}`), J0[pid].map((x) => `${x.kind}${x.n || ''}`), `${tag}: where the cables meet, as without it`); assert.ok(J.length >= 1);
+      J.forEach((x, i) => assert.ok(Math.hypot(x.q[0] - J0[pid][i].q[0], x.q[1] - J0[pid][i].q[1]) < 1.5, `${tag}: ${x.kind} where its cables are drawn, by where they meet without it (${x.q} vs ${J0[pid][i].q})`)); // (a pole's two boxes take more of the cable: drawn a little nearer its pole)
+      for (const [k, X] of J.flatMap((x) => [[x.kind, x.q], [`5 m off ${x.kind}`, [x.q[0] + 5, x.q[1] + 4]]])) { // (onto it; and placed away from it, as the Drawing keeps either: its pin's at)
+        const rp = T.build(SEED_N, napJob(pid, o, v, { [`nap:${pid}`]: { at: [X[0] - m.anchor[0], X[1] - m.anchor[1]] } })), M1 = rp.report.movable, m1 = by(M1, `nap:${pid}`);
+        assert.equal(m1.how, 'by hand'); near(m1.box[0], X[0], 1e-3, `${tag} onto ${k}: E`); near(m1.box[1], X[1], 1e-3, `${tag} onto ${k}: N`);
+        for (const i0 of ids) { const i1 = by(M1, i0.id); near(i1.box[0] - i0.box[0], m1.box[0] - m.box[0], 1e-3, `${tag}: ${i0.id} with it (E)`); near(i1.box[1] - i0.box[1], m1.box[1] - m.box[1], 1e-3, `${tag}: ${i0.id} with it (N)`); }
+        assert.ok(PDF.planList(rp.text, rp.report).items.length > 0, 'the PDF draws it');
+      }
+    }
   }
 });
 

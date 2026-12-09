@@ -133,6 +133,8 @@ const LINES = [
   ['Drawing edit', '!redo on the drawing · !ctrl z · cmd z · ctrl y · !move pole record · snap closure · !slide along the cable', 'drawing'],
   // (stage 37, item 143): a closure or a dummy NAP box dragged on the Drawing snaps onto where the cables meet at its pole (More › Snap › Cable ends)
   ['Closure snap', '!snap to cable ends · cables meet · dummy nap snap · branch closure snap', 'drawing'],
+  // (stage 38, item 144): every NAP box (a NAP of any kind, an LCP, a dummy NAP) snaps the same way
+  ['NAP snap', '!nap box snap · nap snap · lcp snap · snap nap to cable ends', 'drawing'],
   ['Drawing edit', '!delete on the drawing · delete from the plan · delete a guy on the drawing · !edit text record', 'drawing'],
   // (beta 7.13, Drawing fixes): a right-click on the plan, on a computer: the tools of what is under the pointer as a menu there
   ['Drawing fixes', '!right-click on the plan · !context menu on the drawing · right click menu · options menu on the drawing', 'drawing'],
