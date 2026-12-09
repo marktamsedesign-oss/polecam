@@ -133,6 +133,7 @@
   /* ---------- the two ends side by side: buffers down each side, fibers in the colour order, the joins across ---------- */
   function fstate(S, k, f, live) {
     var j = S.idx.get(JC.ekey(k, f)); if (j) { var o2 = j.a.k === k && j.a.f === f ? j.b : j.a; return { j: j, o: o2 }; }
+    var mk = markOf(S.id, k, f); if (mk && !live.has(f)) return { mark: mk }; /* (stage 38, item 145: marked broken or spare here) */
     var onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fc = onM && S.fcut && S.fcut.has(f);
     if (live.has(f) && !fc) return { live: true }; /* (item 59: a main fiber cut by a join found here no longer passes: cut, free) */
     if (onM) return S.cut.has(f) ? { cut: true, fc: fc } : { ex: true, bld: bldOf(k, f) };
@@ -140,6 +141,8 @@
   }
   /* (stage 29, item 75, the owner: "shows F14-15 is used, can you put red color to signal that it will be used as propose fiber to use by this
      new build?") the connection of this build that runs on fiber f of a cable end (null: none): an express fiber it uses is this build's */
+  /* (stage 38, item 145) a fiber of a cable end marked broken or spare at this closure (A.fmark { closure: { cable end: { fiber: mark } } }; [E70]) */
+  function markOf(id, k, f) { var m = ST.A.fmark && ST.A.fmark[id] && ST.A.fmark[id][k]; return (m && (m[f] === 'broken' || m[f] === 'spare') && m[f]) || ''; }
   function bldOf(k, f) { var cs = ST.connBy || {}; for (var id in cs) { var c = cs[id]; if (c && (c.pieces || []).some(function (p) { return p.k === k && (p.list || []).indexOf(f) >= 0; })) return c; } return null; }
   var liveOf = function (k) { var ci = (ctx().baseInfo || {})[k]; return new Set(ci ? ci.live.concat(ci.liveAtFdu || []) : []); };
   function layout(S, x, k, sd) {
@@ -149,8 +152,9 @@
       if (nT <= 1) op[1] = 1; ST.splOpen[key] = op; }
     for (var t = 1; t <= nT; t++) {
       var f0 = (t - 1) * fpt + 1, f1 = Math.min(size, t * fpt), hy = y, nj = 0, nl = 0, ne = 0, nf = 0;
-      var nb = 0; for (var f = f0; f <= f1; f++) { var s = fstate(S, k, f, live); if (s.j && s.j.found) nf++; else if (s.j) nj++; else if (s.live) nl++; else if (s.ex) { ne++; if (s.bld) nb++; } }
-      rows.push({ t: t, y: hy, f0: f0, f1: f1, open: !!op[t], nb: nb, sum: [nj ? nj + ' spliced' : '', nf ? nf + ' as found' : ''].filter(Boolean).join(' · ') || (nl ? nl + ' in use' : ne ? (nb ? nb + ' this build' + (ne > nb ? ' · ' + (ne - nb) + ' express' : '') : ne + ' express') : (f1 - f0 + 1) + ' free') });
+      var nb = 0, nk = { broken: 0, spare: 0 }; for (var f = f0; f <= f1; f++) { var s = fstate(S, k, f, live); if (s.j && s.j.found) nf++; else if (s.j) nj++; else if (s.mark) nk[s.mark]++; else if (s.live) nl++; else if (s.ex) { ne++; if (s.bld) nb++; } }
+      var mkw = [nk.broken ? nk.broken + ' broken' : '', nk.spare ? nk.spare + ' spare' : ''].filter(Boolean).join(' · '); /* (item 145) */
+      rows.push({ t: t, y: hy, f0: f0, f1: f1, open: !!op[t], nb: nb, sum: [[nj ? nj + ' spliced' : '', nf ? nf + ' as found' : ''].filter(Boolean).join(' · ') || (nl ? nl + ' in use' : ne ? (nb ? nb + ' this build' + (ne > nb ? ' · ' + (ne - nb) + ' express' : '') : ne + ' express') : (f1 - f0 + 1 - nk.broken - nk.spare > 0 ? (f1 - f0 + 1 - nk.broken - nk.spare) + ' free' : '')), mkw].filter(Boolean).join(' · ') });
       /* (stage 33, item 100) its head on two lines when it is wider than its column (its numbers and what they do under its colour) */
       var rw = rows[rows.length - 1], nT0 = cap1(TIA(t).name) + (t > 12 ? ' ' + t : ''); rw.nmT = nT0; rw.two = tw((op[t] ? '▾ ' : '▸ ') + nT0 + ' ', fnt(700, 10.5)) + tw('F' + f0 + '-' + f1 + ' · ' + rw.sum, fnt(500, 9.5)) > G.col - 18; rw.hh = G.hdr + (rw.two ? 11 : 0);
       y += rw.hh;
@@ -248,7 +252,8 @@
     var o = [], sd = Ls.sd, x0 = Ls.x0, k = Ls.k, R = sd === 'R', onM = S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0, fl = ST.flashSpl && ST.flashSpl.k === k ? ST.flashSpl.f : [], pk = x.pick && x.pick.k === k ? x.pick.f : null, other = R ? x.A : x.B;
     Ls.rows.forEach(function (r) {
       var tc = TIA(r.t), tx = R ? x0 + 8 : x0 + 14, nmT = r.nmT, hd = (r.open ? '▾ ' : '▸ ') + nmT + ' ', fs = fnt(500, 9.5), sm = 'F' + r.f0 + '-' + r.f1 + ' · ' + r.sum;
-      o.push('<g class="tb" data-cx="tube" data-k="' + esc(k) + '" data-v="' + r.t + '"><rect x="' + x0 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : r.hh - 2) + '" rx="6" fill="' + tc.rgb + '" fill-opacity=".13" stroke="' + tc.rgb + '" stroke-opacity=".55"/>' +
+      var mp = 0; if (x.ms) for (var fq = r.f0; fq <= r.f1; fq++) if (x.ms.set[msK(k, fq)]) mp++; /* (item 145: its fibers picked, all or some) */
+      o.push('<g class="tb' + (mp ? (mp === r.f1 - r.f0 + 1 ? ' ms' : ' msp') : '') + '" data-cx="tube" data-k="' + esc(k) + '" data-v="' + r.t + '">' + (mp ? '<title>' + mp + ' of its fibers picked</title>' : '') + '<rect x="' + x0 + '" y="' + r.y + '" width="' + G.col + '" height="' + (r.open ? r.y1 - r.y : r.hh - 2) + '" rx="6" fill="' + tc.rgb + '" fill-opacity=".13" stroke="' + tc.rgb + '" stroke-opacity=".55"/>' +
         '<rect x="' + (R ? x0 + G.col - 6 : x0) + '" y="' + r.y + '" width="6" height="' + (r.open ? r.y1 - r.y : r.hh - 2) + '" rx="3" fill="' + tc.rgb + '" stroke="#555" stroke-width=".4"/>' +
         /* (item 100: wider than its column: its numbers and what they do on a second line, still kept inside it) */
         (r.two ? '<text x="' + tx + '" y="' + (r.y + 14) + '" class="th">' + esc(hd) + '<tspan class="tm">' + esc(fitIn(G.col - 18 - tw(hd, fnt(700, 10.5)), fs, 'F' + r.f0 + '-' + r.f1)) + '</tspan></text><text x="' + (tx + 10) + '" y="' + (r.y + 25) + '" class="th tm">' + esc(fitIn(G.col - 28, fs, r.sum)) + '<title>' + esc(nmT + ' ' + sm) + '</title></text></g>'
@@ -256,19 +261,20 @@
       if (!r.open) return;
       for (var f = r.f0; f <= r.f1; f++) {
         var y = Ls.pos[f], c = SP.fiberColor(f, Ls.fpt).fiber, s = fstate(S, k, f, Ls.live), dx = Ls.dx, cn = s.j ? connOfJoin(s.j) : null, here = s.j && s.o.k === other, ring = s.j ? (cn ? cn.color : s.j.found ? 'ex' : '#868e96') : s.live && onM ? 'ex' : null;
-        var word = s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
+        var word = s.mark ? s.mark : s.live ? 'in use' : s.ex ? (s.bld ? 'this build' : 'express') : s.cut ? 'cut, free' : s.j && s.j.found ? (here ? 'as found' : 'found → ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : s.j ? (here ? (cn ? cn.label.replace('Connection ', 'conn ') : s.j.str ? 'straight' : STN[s.j.st].toLowerCase()) : '→ ' + endName(s.o.k, S.id, true) + ' F' + s.o.f) : '';
         /* (item 100: kept inside its column: the far cable's name shortened, its fiber kept; the whole on a hover) */
         var full = word, far = s.j && !here ? endName(s.o.k, S.id, true) : '', at = far ? word.indexOf(far) : -1;
         if (word) { var fm = fnt(500, 9.5, true), room = G.col - 26 - tw('F' + f + ' ', fnt(600, 10, true)) - tw(c.ab + ' · ', fm);
           word = at >= 0 ? word.slice(0, at) + fitIn(room - tw(word.slice(0, at), fm), fm, far, word.slice(at + far.length)) + word.slice(at + far.length) : fitIn(room, fm, word); }
         if (s.bld) ring = '#d71920'; var thick = here || s.bld || (s.live && onM);
-        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + (x.trace && x.trace.keys[JC.ekey(k, f)] ? ' trc' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
+        o.push('<g class="dot' + (s.live ? ' us' : '') + (s.ex ? ' xp' : '') + (s.bld ? ' bld' : '') + (s.j ? ' jd' : '') + (s.mark ? ' mk ' + s.mark : '') + (x.ms && x.ms.set[msK(k, f)] ? ' ms' : '') + (x.trace && x.trace.keys[JC.ekey(k, f)] ? ' trc' : '') + '" data-cx="dot" data-k="' + esc(k) + '" data-f="' + f + '" data-side="' + sd + '">' +
           '<rect x="' + (R ? dx - 6 : x0 + 8) + '" y="' + (y - G.row / 2 + 1) + '" width="' + (G.col - 16) + '" height="' + (G.row - 2) + '" fill="transparent"/>' +
           (pk === f ? '<circle cx="' + dx + '" cy="' + y + '" r="9.5" fill="#ffd43b" fill-opacity=".6" stroke="#e8a400" stroke-width="1.5"/>' : '') +
           (fl.indexOf(f) >= 0 ? '<circle class="bad" cx="' + dx + '" cy="' + y + '" r="9.5"/>' : '') +
           (ring ? '<circle cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.4) + '" fill="none"' + (ring === 'ex' ? ' class="rgx"' : ' stroke="' + ring + '"') + ' stroke-width="' + (thick ? (s.live ? 1.6 : 2.4) : 1.4) + '"' + (thick ? '' : ' stroke-dasharray="2 1.5"') + '/>' : '') +
           '<circle cx="' + dx + '" cy="' + y + '" r="' + G.r + '" fill="' + c.rgb + '" stroke="#444" stroke-width=".7"' + (s.live ? ' fill-opacity=".28" stroke-dasharray="1.5 1.2"' : s.ex ? ' fill-opacity=".55"' : '') + '/>' +
           (s.live ? '<path d="M' + (dx - 3) + ' ' + (y - 3) + 'l6 6m0 -6l-6 6" stroke="#555" stroke-width="1.1"/>' : '') +
+          (s.mark === 'broken' ? '<path class="mkx" d="M' + (dx - 7) + ' ' + (y + 5) + 'L' + (dx + 7) + ' ' + (y - 5) + '"/>' : s.mark === 'spare' ? '<circle class="mks" cx="' + dx + '" cy="' + y + '" r="' + (G.r + 2.6) + '"/>' : '') +
           '<text x="' + (R ? dx + 10 : dx - 10) + '" y="' + (y + 3.6) + '" text-anchor="' + (R ? 'start' : 'end') + '" class="fn' + (s.bld ? ' bld' : s.live || s.ex ? ' us' : '') + '">F' + f + ' <tspan class="tm">' + c.ab + (word ? ' · ' + esc(word) : '') + '</tspan>' + (s.bld ? '<title>F' + f + ': passes uncut, used by this build (' + esc(s.bld.label || 'a connection') + ')</title>' : word !== full ? '<title>F' + f + ' ' + esc(c.ab + ' · ' + full) + '</title>' : '') + '</text></g>');
       }
     });
@@ -312,11 +318,13 @@
     h += '<div class="chips npair"><span class="lbl tipx">At a time</span><span class="useg" role="group" aria-label="Count in"><button type="button" class="chip sm" data-cx="unit" data-v="fiber" aria-pressed="' + !pr + '">Fibers</button><button type="button" class="chip sm" data-cx="unit" data-v="pair" aria-pressed="' + pr + '">Pairs</button></span>' +
       '<span class="ibw"><button type="button" class="chip sm cntchip" id="nChip" data-pop="1" data-menu="1" aria-haspopup="true" aria-expanded="false" title="How many at a time: 1, 2, 6, 12 or any number" aria-label="How many at a time: ' + esc(chip) + '">' + esc(chip) + ' ▾</button><span class="poptx menu" hidden>' + menu + '</span></span>' +
       (x.other ? '<span class="nother"><input type="number" id="nOther" min="1" max="144" step="1" inputmode="numeric" value="' + (oth ? x.n : 3) + '" aria-label="How many at a time"><button type="button" class="btn sm" data-cx="nset" data-ok title="OK (Enter)">OK</button></span>' : '') + '<span class="nsum tipx" id="nSum">= ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers') + '</span>' + auto + '<button type="button" class="chip sm" data-cx="undo" title="Undo the last change (Ctrl+Z)">Undo</button></div>';
+    if (!ST.viewOnly) h += msTop(id, S, x); /* (stage 38, item 145) */
     if (x.pick) h += '<p class="spltip" id="splTip">' + tipOf(S, x) + ((pcOf(x.pick.k) || {}).status === 'existing' ? ' ' + trBtn(x.pick.k, x.pick.f) : '') + '</p>';
     var key = '<span class="spllg"><span><i class="d"></i>free</span><span><i class="d xp"></i>express (main, uncut)</span><span><i class="d lg"></i>spliced</span><span><i class="d us"></i>in use (tap it, then the fiber it is joined to: as found)</span><span><i class="ln fdj"></i>joined as found (existing, in use; a splice mark when straight)</span><span><i class="d pk"></i>picked</span><span><i class="ln"></i>a splice (dashed: planned)</span><span><i class="ln fd"></i>to another cable end (faded): tap it to bring that end in</span>' + (S.main && S.main.ends.length === 2 && S.main.ends.indexOf(x.A) >= 0 && S.main.ends.indexOf(x.B) >= 0 ? '<span><i class="ln pl"></i>in use (live), passing uncut</span><span><i class="ln pt"></i>express: passes uncut, unused</span><span><i class="ln pr"></i>passes uncut, used by this build</span><span><i class="ln ps"><b></b></i>straight spliced: its fiber\'s colour, a splice mark</span><span><i class="ln pb"></i>a folded buffer: one curved band, how many</span>' : '') + '</span>';
     h += '<div class="splbar"><span class="lbl">Left ⇄ Right</span><span class="sp"></span>' + (x.pick ? '' : C.info(tipOf(S, x), 'How to splice', { id: 'splTip' })) + C.info(key, 'Key: what the dots and lines mean', { txt: 'Key', cls: 'key' }) + '</div>' +
       '<div class="splcols">' + colHd(x.A, 'L') + colHd(x.B, 'R') + '</div>';
-    h += '<div class="spl" id="splBox">' + pairSVG(S, x) + '</div>';
+    h += '<div class="spl' + (x.ms && x.ms.on ? ' mson' : '') + '" id="splBox">' + pairSVG(S, x) + '</div>';
+    if (x.ms && x.ms.on && !ST.viewOnly) h += msBar(id, S, x);
     if (x.trace) h += '<div class="trcbar" role="status"><b>Where it ends</b><span>' + esc(x.trace.say) + '</span><small>The moving blue dash on the drawing; its line here moves too.</small><div class="btnrow"><button type="button" class="btn sm" data-cx="trstop">Stop</button></div></div>';
     if (x.sel) h += selBar(S, x);
     h += foundHtml(id, S, x);
@@ -443,18 +451,29 @@
     ST.flashSpl = { k: k, f: fs }; window.UI.toast(msg, 'bad'); window.UIpanel.renderPanel();
     clearTimeout(flash.t); flash.t = setTimeout(function () { ST.flashSpl = null; if (/^enc:/.test(ST.panel.at || '')) window.UIpanel.renderPanel(); }, 1800);
   }
-  function splice(id, e1, e2, n) {
-    var cs = cur(id), S = cs.S, x = cs.x, p1 = pcOf(e1.k), p2 = pcOf(e2.k), pairs = [], disp = [];
-    if (e1.k === e2.k) { flash(e2.k, [e2.f], 'Not spliced: both are the same cable end'); return false; }
-    for (var i = 0; i < n; i++) {
-      var a = { k: e1.k, f: e1.f + i }, b = { k: e2.k, f: e2.f + i };
-      if (a.f > p1.size || b.f > p2.size) { flash(a.f > p1.size ? a.k : b.k, [Math.min(a.f, p1.size)], 'Not spliced: ' + n + ' pairs run past the end of the ' + (a.f > p1.size ? p1.size : p2.size) + 'C'); return false; }
-      for (var e of [a, b]) { var w = JC.whyNot({ infoBy: ctx().baseInfo || {} }, S, e.k, e.f), jx = S.idx.get(JC.ekey(e.k, e.f));
+  /* the pairs P ([[{ k, f }, { k, f }]]) checked before they are spliced: { ok, pairs, disp } or why not { k, f: [], say } (nothing changed) */
+  function whyPairs(id, S, P) {
+    var pairs = [], disp = [];
+    for (var i = 0; i < P.length; i++) {
+      var a = P[i][0], b = P[i][1], p1 = pcOf(a.k), p2 = pcOf(b.k);
+      if (a.k === b.k) return { k: b.k, f: [b.f], say: 'Not spliced: both are the same cable end' };
+      if (!p1 || !p2) return { k: '', f: [], say: 'Not spliced: that cable does not end here' };
+      if (a.f > p1.size || b.f > p2.size) return { k: a.f > p1.size ? a.k : b.k, f: [Math.min(a.f > p1.size ? a.f : b.f, a.f > p1.size ? p1.size : p2.size)], say: 'Not spliced: ' + P.length + ' pairs run past the end of the ' + (a.f > p1.size ? p1.size : p2.size) + 'C' };
+      for (var e of [a, b]) { var w = JC.whyNot({ infoBy: ctx().baseInfo || {} }, S, e.k, e.f), jx = S.idx.get(JC.ekey(e.k, e.f)), mk = markOf(id, e.k, e.f);
         if (w && w.why === 'joined' && jx && jx.str) { if (disp.indexOf(jx) < 0) disp.push(jx); continue; } /* (demo 5: a straight splice of the main gives way: the new one is the user's, changed by you) */
-        if (w && w.why === 'joined') { flash(e.k, [e.f], 'Not spliced: F' + e.f + ' of ' + endName(e.k, id) + ' is spliced already here, to ' + endName(w.o.k, id, true) + ' F' + w.o.f + '. Disconnect it first'); return false; }
-        if (w && w.why === 'live' && a.f !== b.f) { flash(e.k, [e.f], 'Not spliced: F' + e.f + ' of ' + endName(e.k, id, true) + ' is in use (live) now (an active fiber is only straight spliced: to the same fiber)'); return false; } } /* (demo 6, item 22: an active fiber straight spliced is no error: it stays active) */
+        if (w && w.why === 'joined') return { k: e.k, f: [e.f], say: 'Not spliced: F' + e.f + ' of ' + endName(e.k, id) + ' is spliced already here, to ' + endName(w.o.k, id, true) + ' F' + w.o.f + '. Disconnect it first' };
+        if (w && w.why === 'live' && a.f !== b.f) return { k: e.k, f: [e.f], say: 'Not spliced: F' + e.f + ' of ' + endName(e.k, id, true) + ' is in use (live) now (an active fiber is only straight spliced: to the same fiber)' }; /* (demo 6, item 22: an active fiber straight spliced is no error: it stays active) */
+        if (mk) return { k: e.k, f: [e.f], say: 'Not spliced: F' + e.f + ' of ' + endName(e.k, id, true) + ' is marked ' + mk + ' here. Clear its mark first' }; } /* (stage 38, item 145) */
       pairs.push([a, b]);
     }
+    return { ok: true, pairs: pairs, disp: disp };
+  }
+  /* e1's n fibers from e1.f spliced to e2's from e2.f, in order; (stage 38, item 145) list: these pairs instead (several at once), one step */
+  function splice(id, e1, e2, n, list) {
+    var cs = cur(id), S = cs.S, x = cs.x, P = list || [];
+    if (!list) for (var i = 0; i < n; i++) P.push([{ k: e1.k, f: e1.f + i }, { k: e2.k, f: e2.f + i }]); else { if (!P.length) return false; e1 = P[0][0]; e2 = P[0][1]; }
+    var W = whyPairs(id, S, P); if (!W.ok) { flash(W.k, W.f, W.say); return false; }
+    var pairs = W.pairs, disp = W.disp;
     if (overLimit(id, S, pairs.length - disp.length, e1.k)) return false;
     var st = 'planned', cutNow = [], A = ST.A, tbfCl = [];
     C.change(pairs.length + ' fiber' + (pairs.length > 1 ? 's' : '') + ' spliced at ' + nm(id), function () {
@@ -477,7 +496,7 @@
     var lim = window.UIenc.limit(id), have = window.UIenc.count(id), dn = C.ptType(id) === 'dnap'; if (!lim || have + n <= lim) return false;
     flash(k, [], 'Not spliced: ' + nm(id) + (dn ? ' is a dummy NAP: 24 splices at most (its ports and its splices), ' : ' is a ' + lim + 'C closure: ' + lim + ' splices at most, ') + have + ' made' + (have < lim ? ', room for ' + (lim - have) : '') + (dn ? '. Use a hybrid closure for more' : '. Change its size (Its size, above), or splice fewer')); return true;
   }
-  function lowestFree(S, k, from, n) { var p = pcOf(k), live = liveOf(k); for (var f = from || 1; f + n - 1 <= p.size; f++) { var ok = true; for (var i = 0; i < n; i++) { var s = fstate(S, k, f + i, live); if (s.j || s.live) { ok = false; break; } } if (ok) return f; } return 0; }
+  function lowestFree(S, k, from, n) { var p = pcOf(k), live = liveOf(k); for (var f = from || 1; f + n - 1 <= p.size; f++) { var ok = true; for (var i = 0; i < n; i++) { var s = fstate(S, k, f + i, live); if (s.j || s.live || s.mark) { ok = false; break; } } if (ok) return f; } return 0; }
   /* (stage 37, decision 5) the spare fibers the page spliced through by itself at a CEF plan's closure (stage 36: the RUN's fibers no connection
      of this work used, carried onto the UG cable so each runs on as before; A.spl[id].joins with cef): one button takes them off (kept in
      A.spl[id].spares, the fibers then end here), one puts them back where their fibers are still free. Undo either way; the splice count,
@@ -530,11 +549,18 @@
     if (a === 'port') { if (v === x.A || v === x.B) { window.UI.toast(endName(v, id) + ': open on the ' + (v === x.A ? 'left' : 'right')); return; } if (x.lastSide === 'B') { x.A = v; x.lastSide = 'A'; } else { x.B = v; x.lastSide = 'B'; } x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; }
     if (a === 'sideL' || a === 'sideR') { var L1 = a === 'sideL'; if (v === (L1 ? x.A : x.B)) return; if (v === (L1 ? x.B : x.A)) { var t0 = x.A; x.A = x.B; x.B = t0; } else if (L1) x.A = v; else x.B = v; x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; }
     if (a === 'undo') { C.undo(); return; }
+    /* (stage 38, item 145) several at once */
+    if (a === 'ms') { if (x.ms && x.ms.on) x.ms = null; else x.ms = { on: true, set: (x.ms && x.ms.set) || {} }; x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; }
+    if (a === 'msdone') { x.ms = null; window.UIpanel.renderPanel(); return; }
+    if (a === 'msdo') { var MP = msPlans(id); msRun(id, MP[v]); return; }
+    if (a === 'msgo') { var P0 = msTyped(id, x.typed || ''); if (!P0) return; msRun(id, P0); return; }
     if (a === 'swap') { var t = x.A; x.A = x.B; x.B = t; x.pick = null; window.UIpanel.renderPanel(); return; }
     if (a === 'n') { x.n = +v; x.other = false; window.UIpanel.renderPanel(); return; }
     if (a === 'unit') { x.unit = v === 'pair' ? 'pair' : 'fiber'; window.UIpanel.renderPanel(); window.UI.toast(x.unit === 'pair' ? 'Counted in pairs: ' + x.n + ' = ' + cnt(x) + ' fibers' : 'Counted in fibers: ' + x.n + ' = ' + cnt(x) + (cnt(x) === 1 ? ' fiber' : ' fibers')); return; }
     if (a === 'nother') { x.other = !x.other; window.UIpanel.renderPanel(); if (x.other) setTimeout(function () { var e = $('nOther'); if (e) { e.focus(); e.select(); } }, 30); return; }
     if (a === 'nset') { var e0 = $('nOther'), k0 = Math.round(+(v != null && v !== '' ? v : e0 ? e0.value : 0)); if (!(k0 >= 1 && k0 <= 144)) { window.UI.toast('Type a number of splices, 1 to 144', 'bad'); return; } x.n = k0; x.other = false; window.UIpanel.renderPanel(); window.UI.toast(k0 + (x.unit === 'pair' ? (k0 === 1 ? ' pair' : ' pairs') + ' (' + cnt(x) + ' fibers)' : k0 === 1 ? ' fiber' : ' fibers') + ' at a time'); return; }
+    if (a === 'tube' && x.ms && x.ms.on) { var kt = el.getAttribute('data-k'), pt = pcOf(kt), fp = (pt && pt.fpt) || 12, Lt = []; for (var ft = (+v - 1) * fp + 1; ft <= Math.min(pt ? pt.size : 0, +v * fp); ft++) Lt.push(ft);
+      msAdd(x, kt, Lt, Lt.every(function (f) { return x.ms.set[msK(kt, f)]; })); window.UIpanel.renderPanel(); return; } /* (item 145: a buffer's heading picks its fibers; all picked: none) */
     if (a === 'tube') { var k = el.getAttribute('data-k'), key = id + '|' + k, o = ST.splOpen[key] = Object.assign({}, ST.splOpen[key]); if (o[v]) delete o[v]; else o[v] = 1; window.UIpanel.renderPanel(); return; }
     if (a === 'jsel') { x.sel = x.sel === v ? null : v; var jj = S.joins.filter(function (q) { return q.id === x.sel; })[0], cj = jj && connOfJoin(jj); if (cj) ST.focusConn = cj.id; window.UIpanel.renderPanel(); return; }
     if ((a === 'next' || a === 'same') && overLimit(id, S, cnt(x), x.A)) return;
@@ -573,6 +599,166 @@
     return n;
   }
 
+  /* ---------- (stage 38, item 145, the owner: "can you also add this to the closures/dummy NAP?") a closure's (or a dummy NAP's) fibers several
+     at once: Pick several (a tap picks a fiber on either side, a buffer's heading all of its fibers), a drag along one side (its fibers from the
+     first to the last), or typed ("F13-24 → F13-24 of B", "cut F25-36", "through F1-12", "unsplice F1-12", "broken F5", "spare F25-36"); then
+     spliced (to the other side's picked, the same numbers or the next free), unspliced, the main's passed through or cut, marked broken or
+     spare (or cleared), a dummy NAP's to its pigtails. One step each (Undo); the splice count, the BOQ, the FTP and the drawings follow. A
+     single tap, outside Pick several, and a drag from one side to the other, are as they were ---------- */
+  var msK = function (k, f) { return k + '|' + f; }, num = function (a, b) { return a - b; };
+  function msOf(x, k) { var o = []; if (!x.ms) return o; Object.keys(x.ms.set).forEach(function (q) { var i = q.lastIndexOf('|'); if (q.slice(0, i) === k) o.push(+q.slice(i + 1)); }); return o.sort(num); }
+  function msAdd(x, k, L, off) { x.ms = x.ms || { on: true, set: {} }; L.forEach(function (f) { if (off) delete x.ms.set[msK(k, f)]; else x.ms.set[msK(k, f)] = 1; }); }
+  /* the cable ends here in the order of the sides' lists (cable 1, 2 …) */
+  function endsList(id, S) { var ks = orient(id).list.map(function (e) { return e.key; }).filter(function (k) { return S.ends.indexOf(k) >= 0; }); S.ends.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); }); return ks; }
+  var isMain = function (S, k) { return !!(S.main && S.main.ends.length === 2 && S.main.ends.indexOf(k) >= 0); };
+  /* what the picked (or typed) can do: { ok, say, go } or why not { say } */
+  function msPlan(id, op, k, F, k2, F2) {
+    var cs = cur(id), S = cs.S, x = cs.x, live = liveOf(k), st = function (f) { return fstate(S, k, f, live); }, w = fr(F, 'F') + ' of ' + endName(k, id, true);
+    if (!F.length) return { say: 'Not yet: which fibers? (F1-12)' };
+    var p = pcOf(k); if (!p) return { say: 'Not yet: that cable does not end here' };
+    var past = F.filter(function (f) { return f > p.size; }); if (past.length) return { say: 'Not yet: ' + endName(k, id, true) + ' has ' + p.size + ' fibers (no ' + fr(past, 'F') + ')' };
+    if (op === 'pair') {
+      var p2 = pcOf(k2); if (!p2) return { say: 'Not yet: that cable does not end here' };
+      if (k2 === k) return { say: 'Not yet: both are the same cable end (pick the other side\'s cable: of B, of cable 2)' };
+      if (F2.length === 1 && F.length > 1) F2 = F.map(function (f, i) { return F2[0] + i; });
+      if (F2.length !== F.length) return { say: 'Not yet: ' + F.length + ' fiber' + (F.length > 1 ? 's' : '') + ' (' + fr(F, 'F') + '), ' + F2.length + ' on the other side (' + fr(F2, 'F') + ')' };
+      var P = F.map(function (f, i) { return [{ k: k, f: f }, { k: k2, f: F2[i] }]; }), W = whyPairs(id, S, P); if (!W.ok) return { say: W.say.replace(/^Not spliced:/, 'Not yet:') };
+      var lim = window.UIenc.limit(id), have = window.UIenc.count(id), nN = W.pairs.length - W.disp.length; if (lim && have + nN > lim) return { say: 'Not yet: ' + nm(id) + ' takes ' + lim + ' splices at most, ' + have + ' made (room for ' + Math.max(0, lim - have) + ')' };
+      var Lp = function (q, i) { return q.map(function (z) { return z[i].f; }); };
+      return { ok: true, say: 'Will splice ' + endName(k, id, true) + ' ' + fr(F, 'F') + ' ⇄ ' + endName(k2, id, true) + ' ' + fr(F2, 'F'), go: function () { var A0 = x.A, B0 = x.B; if (k !== A0 && k !== B0) x.A = k; if (k2 !== x.A && k2 !== x.B) x.B = k2; if (!splice(id, null, null, 0, P)) return 0; openT(id, k, Lp(P, 0)); openT(id, k2, Lp(P, 1)); return P.length; } };
+    }
+    if (op === 'unsplice') {
+      var js = []; F.forEach(function (f) { var s0 = st(f); if (s0.j && !s0.j.found && js.indexOf(s0.j) < 0) js.push(s0.j); });
+      if (!js.length) return { say: 'Nothing to unsplice: ' + w + ' not spliced here' + (F.some(function (f) { var s1 = st(f); return s1.j && s1.j.found; }) ? ' (joined as found: Straight again, on its splice)' : '') };
+      return { ok: true, say: 'Will unsplice ' + js.length + ' splice' + (js.length > 1 ? 's' : '') + ' (' + fr(js.map(function (j) { return j.a.k === k ? j.a.f : j.b.f; }), 'F') + ' of ' + endName(k, id, true) + ')', go: function () { x.sel = null; return setJoins(id, 'disc', js.map(function (j) { return j.id; })); } };
+    }
+    if (op === 'cut' || op === 'thru') {
+      if (!isMain(S, k)) return { say: 'Not yet: ' + (S.main && S.main.ends.length === 2 ? endName(k, id, true) + ' is not the main: ' : '') + 'cut and through are for the main\'s fibers passing through here' };
+      var M = S.main, jo = F.filter(function (f) { return M.ends.some(function (k3) { var j = S.idx.get(JC.ekey(k3, f)); return j && !j.str; }); });
+      if (jo.length) return { say: 'Not yet: ' + fr(jo, 'F') + ' of the main ' + (jo.length > 1 ? 'are' : 'is') + ' spliced here. Unsplice ' + (jo.length > 1 ? 'them' : 'it') + ' first' };
+      var mk0 = F.filter(function (f) { return M.ends.some(function (k3) { return markOf(id, k3, f); }); });
+      if (S.str) { var no = S.nostr, ch = op === 'cut' ? F.filter(function (f) { return no.indexOf(f) < 0; }) : F.filter(function (f) { return no.indexOf(f) >= 0; });
+        if (!ch.length) return { say: fr(F, 'F') + ' of the main ' + (op === 'cut' ? 'cut, free here already' : 'straight spliced already') };
+        if (op === 'thru' && mk0.length) return { say: 'Not yet: ' + fr(mk0, 'F') + ' marked here. Clear the mark first' };
+        return { ok: true, say: op === 'cut' ? 'Will take ' + fr(ch, 'F') + ' of the main out of its straight splicing: cut, free on both sides' : 'Will straight splice ' + fr(ch, 'F') + ' of the main again (F to the same F)',
+          go: function () { return C.change((op === 'cut' ? 'cut' : 'straight spliced again') + ' at ' + nm(id), function () { var s2 = JC.touch(ST.A, Jn(), id), n0 = (s2.nostr || []).map(Number); s2.nostr = (op === 'cut' ? n0.concat(ch) : n0.filter(function (f) { return ch.indexOf(f) < 0; })).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort(num); },
+            { say: nm(id) + ': ' + fr(ch, 'F') + ' of the main ' + (op === 'cut' ? 'cut, free on both sides (out of its straight splicing)' : 'straight spliced again') + ' · Undo brings ' + (ch.length > 1 ? 'them' : 'it') + ' back', always: true }); } };
+      }
+      var lv = F.filter(function (f) { return M.ends.some(function (k3) { return liveOf(k3).has(f); }); }), cut0 = S.cutBase || S.cut;
+      if (op === 'cut') { if (lv.length) return { say: 'Not yet: ' + fr(lv, 'F') + ' of the main ' + (lv.length > 1 ? 'are' : 'is') + ' in use (live): ' + (lv.length > 1 ? 'they pass' : 'it passes') + ' through' };
+        var bd = F.filter(function (f) { return !cut0.has(f) && (bldOf(M.ends[0], f) || bldOf(M.ends[1], f)); }); if (bd.length) { var bc = bldOf(M.ends[0], bd[0]) || bldOf(M.ends[1], bd[0]); return { say: 'Not yet: ' + fr(bd, 'F') + ' of the main ' + (bd.length > 1 ? 'carry' : 'carries') + ' this build (' + (bc.label || 'a connection') + ') through here' }; } }
+      var tc = S.term && S.term.size ? F.filter(function (f) { return M.ends.some(function (k3) { return (S.term.get(k3) || []).indexOf(f) >= 0; }); }) : [];
+      if (op === 'thru' && tc.length) return { say: 'Not yet: ' + fr(tc, 'F') + ' of the main ' + (tc.length > 1 ? 'end' : 'ends') + ' on ' + nm(id) + '\'s ports (its terminations: take ' + (tc.length > 1 ? 'them' : 'it') + ' off there first)' };
+      if (op === 'thru' && mk0.length) return { say: 'Not yet: ' + fr(mk0, 'F') + ' marked here. Clear the mark first' };
+      var ch2 = op === 'cut' ? F.filter(function (f) { return !cut0.has(f); }) : F.filter(function (f) { return cut0.has(f); });
+      if (!ch2.length) return { say: fr(F, 'F') + ' of the main ' + (op === 'cut' ? 'cut, free here already' : 'passing through uncut already') };
+      return { ok: true, say: op === 'cut' ? 'Will cut ' + fr(ch2, 'F') + ' of the main here: free on both sides, to splice' : 'Will pass ' + fr(ch2, 'F') + ' of the main through uncut (express)',
+        go: function () { return C.change((op === 'cut' ? 'cut' : 'passed through') + ' at ' + nm(id), function () { var s2 = JC.touch(ST.A, Jn(), id), c0 = s2.cut.map(Number); s2.cut = (op === 'cut' ? c0.concat(ch2) : c0.filter(function (f) { return ch2.indexOf(f) < 0; })).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort(num); },
+          { say: nm(id) + ': ' + fr(ch2, 'F') + ' of the main ' + (op === 'cut' ? 'cut here, free on both sides' : 'passes through uncut (express)') + ' · Undo brings ' + (ch2.length > 1 ? 'them' : 'it') + ' back', always: true }); } };
+    }
+    if (op === 'broken' || op === 'spare' || op === 'clear') {
+      var bad = F.filter(function (f) { var s3 = st(f); return s3.j || s3.live; });
+      if (op !== 'clear' && bad.length) { var s4 = st(bad[0]); return { say: 'Not yet: ' + fr(bad, 'F') + ' of ' + endName(k, id, true) + ' ' + (bad.length > 1 ? 'are' : 'is') + ' ' + (s4.live ? 'in use (live)' : 'spliced here') + ': only a free fiber is marked' + (s4.j ? ' (unsplice it first)' : '') }; }
+      var bl = op === 'clear' ? [] : F.filter(function (f) { var s5 = st(f); return s5.bld; });
+      if (bl.length) return { say: 'Not yet: ' + fr(bl, 'F') + ' of ' + endName(k, id, true) + ' ' + (bl.length > 1 ? 'carry' : 'carries') + ' this build (' + (st(bl[0]).bld.label || 'a connection') + ') through here' };
+      var want = op === 'clear' ? '' : op, ch3 = F.filter(function (f) { return markOf(id, k, f) !== want; });
+      if (!ch3.length) return { say: op === 'clear' ? 'Nothing to clear: ' + w + ' not marked' : w + ' marked ' + op + ' already' };
+      return { ok: true, say: op === 'clear' ? 'Will clear the mark of ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) : 'Will mark ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) + ' ' + op + ': kept out of this work',
+        go: function () { return C.change((want ? 'marked ' + want : 'mark cleared') + ' at ' + nm(id), function () { var A = ST.A; A.fmark = Object.assign({}, A.fmark); var at = Object.assign({}, A.fmark[id]), m = Object.assign({}, at[k]);
+          ch3.forEach(function (f) { if (want) m[f] = want; else delete m[f]; }); if (Object.keys(m).length) at[k] = m; else delete at[k]; if (Object.keys(at).length) A.fmark[id] = at; else delete A.fmark[id]; if (!Object.keys(A.fmark).length) delete A.fmark; },
+          { say: nm(id) + ': ' + fr(ch3, 'F') + ' of ' + endName(k, id, true) + (want ? ' marked ' + want + ' (kept out of this work)' : ', the mark cleared') + ' · Undo brings ' + (want ? 'them back' : 'it back'), always: true }); } };
+    }
+    if (op === 'pig') {
+      var T = window.UIterm; if (C.ptType(id) !== 'dnap' || !T || !T.pigPlan) return { say: 'Not yet: only a dummy NAP has pigtails here' };
+      var sp = F.filter(function (f) { return st(f).j; }); if (sp.length) return { say: 'Not yet: ' + fr(sp, 'F') + ' of ' + endName(k, id, true) + ' spliced here. Unsplice ' + (sp.length > 1 ? 'them' : 'it') + ' first' };
+      var mk2 = F.filter(function (f) { return markOf(id, k, f); }); if (mk2.length) return { say: 'Not yet: ' + fr(mk2, 'F') + ' marked here. Clear the mark first' };
+      var PL = T.pigPlan(id, k, F); if (!PL || !PL.ok) return { say: (PL && PL.say) || 'Not yet' };
+      /* (the main's fibers put on its pigtails are cut there, in the same step: they no longer pass through) */
+      var cm = isMain(S, k) ? PL.F.filter(function (f) { return !(S.cutBase || S.cut).has(f); }) : [];
+      return { ok: true, say: PL.say + (cm.length ? ' (the main cut there)' : ''), go: function () { var n0 = ST.undo.length; if (!T.pigRun(id, PL)) return 0;
+        if (cm.length && ST.undo.length > n0) { C.change('cut at ' + nm(id), function () { var s2 = JC.touch(ST.A, Jn(), id); s2.cut = s2.cut.map(Number).concat(cm).filter(function (f, i, a) { return a.indexOf(f) === i; }).sort(num); }, { say: PL.done + ' · ' + fr(cm, 'F') + ' of the main cut there', always: true }); oneStep(n0); }
+        return 1; } };
+    }
+    return { say: 'Not yet' };
+  }
+  /* typed: "F13-24 → F13-24 of B" (of cable 2, of left / right, of its name), "F1-12" (the same numbers to the other side), "cut F25-36",
+     "through F1-12", "unsplice F1-12 of A", "broken F5", "spare F25-36", "clear F5", "pigtails F1-6" (a dummy NAP): { ok, say, go } or { say } */
+  function msTyped(id, s) {
+    var cs = cur(id), S = cs.S, x = cs.x, t = String(s || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim(), lo = t.toLowerCase(); if (!t) return null;
+    var ks = endsList(id, S), dn = C.ptType(id) === 'dnap';
+    var VB = /^(cut|through|thru|pass(?: through| thru)?|uncut|express|unsplice|disconnect|broken|spare|clear|unmark|(?:to )?(?:its )?pigtails?|drop|terminate)\b/, vb = (lo.match(VB) || [])[1] || '';
+    if (!vb) { var ve = lo.match(/\b(cut|through|thru|uncut|express|unsplice|disconnect|broken|spare|clear|unmark|pigtails?)$/); if (ve) { vb = ve[1]; lo = lo.slice(0, lo.length - ve[0].length).trim(); } } else lo = lo.slice(vb.length).trim();
+    var op = !vb ? 'pair' : /^cut$/.test(vb) ? 'cut' : /^(through|thru|pass|uncut|express)/.test(vb) ? 'thru' : /^(unsplice|disconnect)$/.test(vb) ? 'unsplice' : vb === 'broken' ? 'broken' : vb === 'spare' ? 'spare' : /^(clear|unmark)$/.test(vb) ? 'clear' : 'pig';
+    var fib = function (q) { var m = q.match(/(?:^|[^a-z])f(?:ibers?)?\s*(\d[\d\s,-]*)/); return m ? SP.parseRanges(m[1].replace(/[\s,-]+$/, '')) : null; };
+    var cab = function (q) {
+      var m = q.match(/\b(?:of|on|in)\s+(.+)$/), r = m ? m[1].trim() : ''; if (!r) return { k: '' };
+      var c = r.match(/^(?:cable\s*)?(\d+)$/); if (c) return ks[+c[1] - 1] ? { k: ks[+c[1] - 1] } : { say: 'Not yet: no cable ' + c[1] + ' here (' + ks.length + ' cable ends: 1 to ' + ks.length + ')' };
+      if (r === 'left') return { k: x.A }; if (r === 'right') return { k: x.B }; if (r === 'main' && S.main && S.main.ends.length === 2) return { k: S.main.ends[0] };
+      var tg = ks.filter(function (k) { return String(leadOf(id, k).tag || '').toLowerCase() === r; }); if (tg.length) return { k: tg[0] };
+      var nmk = ks.filter(function (k) { var n0 = endName(k, id, true).toLowerCase(); return n0 === r || n0.indexOf(r) >= 0; }); if (nmk.length === 1) return { k: nmk[0] };
+      return { say: 'Not yet: no cable "' + r + '" here (' + ks.map(function (k, i) { return (leadOf(id, k).tag || i + 1); }).join(', ') + ')' };
+    };
+    var help = 'Type: F13-24 → F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : '');
+    if (op === 'pair') {
+      var parts = lo.split(/\s*(?:→|->|=>|>|\bto\b)\s*/), L0 = fib(parts[0] || ''), R0 = parts.length > 1 ? fib(parts[1]) : null;
+      if (!L0 || !L0.length) return { say: help };
+      var c1 = cab(parts[0]); if (c1.say) return c1; var c2 = parts.length > 1 ? cab(parts[1]) : { k: '' }; if (c2.say) return c2;
+      var k1 = c1.k || x.A, k2 = c2.k || (k1 === x.B ? x.A : x.B);
+      if (parts.length > 1 && (!R0 || !R0.length)) return { say: 'Not yet: which fibers on the other side? (' + fr(L0, 'F') + ' → F1-12 of B)' };
+      return msPlan(id, 'pair', k1, L0, k2, R0 && R0.length ? R0 : L0.slice());
+    }
+    var F = fib(lo); if (!F || !F.length) return { say: 'Not yet: which fibers? (' + vb + ' F1-12)' };
+    var c3 = cab(lo); if (c3.say) return c3;
+    var k3 = c3.k || ((op === 'cut' || op === 'thru') && S.main && S.main.ends.length === 2 ? (isMain(S, x.A) ? x.A : S.main.ends[0]) : x.A);
+    return msPlan(id, op, k3, F);
+  }
+  /* the plans of the picked: one side (to the same numbers or the next free on the other side), both sides (each to each in order) */
+  function msPlans(id) {
+    var cs = cur(id), S = cs.S, x = cs.x, LA = msOf(x, x.A), LB = msOf(x, x.B), one = LA.length ? x.A : x.B, L = LA.length ? LA : LB, ot = one === x.A ? x.B : x.A, o = {};
+    if (LA.length && LB.length) o.pair = msPlan(id, 'pair', x.A, LA, x.B, LB);
+    else if (L.length) { o.same = msPlan(id, 'pair', one, L, ot, L.slice()); var ff = freeRunOf(S, ot, L.length); o.next = ff ? msPlan(id, 'pair', one, L, ot, ff) : { say: 'Not yet: fewer than ' + L.length + ' free fibers on ' + endName(ot, id, true) }; }
+    var all = [[x.A, LA], [x.B, LB]].filter(function (q) { return q[1].length; });
+    ['unsplice', 'cut', 'thru', 'broken', 'spare', 'clear', 'pig'].forEach(function (op) {
+      var Ps = all.map(function (q) { return msPlan(id, op, q[0], q[1]); }), ok = Ps.filter(function (q) { return q.ok; });
+      if (op === 'cut' || op === 'thru') { var mq = all.filter(function (q) { return isMain(S, q[0]); }); if (!mq.length) { o[op] = null; return; } Ps = [msPlan(id, op, mq[0][0], mq.reduce(function (a, q) { return a.concat(q[1].filter(function (f) { return a.indexOf(f) < 0; })); }, []).sort(num))]; ok = Ps.filter(function (q) { return q.ok; }); }
+      if (op === 'pig' && C.ptType(id) !== 'dnap') { o[op] = null; return; }
+      o[op] = !ok.length ? { say: (Ps[0] || {}).say || 'Not yet' } : { ok: true, say: ok.map(function (q) { return q.say; }).join(' · '), go: function () { var n0 = ST.undo.length, n = 0; ok.forEach(function (q, i) { var g = Ps.indexOf(q), r = i && all[g] ? msPlan(id, op, all[g][0], all[g][1]) : q; if (r.ok && r.go()) n++; }); oneStep(n0); return n; } };
+    });
+    return o;
+  }
+  /* the buffers of fibers F of cable end k opened on the diagram (the splices just made in sight) */
+  function openT(id, k, F) { var p = pcOf(k), fp = (p && p.fpt) || 12, key = id + '|' + k; ST.splOpen = ST.splOpen || {}; var o = ST.splOpen[key] = Object.assign({}, ST.splOpen[key]); F.forEach(function (f) { o[Math.ceil(f / fp)] = 1; }); }
+  /* the steps made since the undo list was n0 long, one step (Undo takes them back together) */
+  function oneStep(n0) { if (ST.undo.length > n0 + 1) { var f0 = ST.undo[n0]; ST.undo.splice(n0); ST.undo.push({ s: f0.s, what: f0.what }); } }
+  /* free fibers in a row on cable end k (the first run long enough), else null */
+  function freeRunOf(S, k, n) { var f = lowestFree(S, k, 1, n); if (!f) return null; var o = []; for (var i = 0; i < n; i++) o.push(f + i); return o; }
+  function msRun(id, PL) {
+    var x = cur(id).x; if (!PL || !PL.ok) { if (PL) window.UI.toast(PL.say, 'bad'); return false; }
+    var r = PL.go(); if (r) { if (x.ms) { if (x.ms.on) x.ms.set = {}; else x.ms = null; } x.typed = ''; window.UIpanel.renderPanel(); }
+    return !!r;
+  }
+  function msTop(id, S, x) {
+    var on = !!(x.ms && x.ms.on), T = x.typed || '', P0 = T ? msTyped(id, T) : null, dn = C.ptType(id) === 'dnap';
+    return '<div class="tmms cxms" id="cxMs"><div class="chips"><span class="lbl">Several at once</span><button type="button" class="chip sm" data-cx="ms" aria-pressed="' + on + '">Pick several</button><small class="tmh">' + (on ? 'Tap fibers on either side, or a buffer\'s heading, or drag along a side; then splice them, unsplice, through, cut or mark them' : 'or drag along one side\'s fibers to pick them') + '</small></div>' +
+      '<div class="tmtype"><input type="text" id="cxType" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" value="' + esc(T) + '" placeholder="F13-24 → F13-24 of B, cut F25-36, through F1-12" aria-label="Type a change: F13-24 → F13-24 of B, cut F25-36, through F1-12, unsplice F1-12, broken F5, spare F25-36' + (dn ? ', pigtails F1-6' : '') + '"><button type="button" class="btn sm" data-cx="msgo" id="cxGo"' + (P0 && P0.ok ? '' : ' disabled') + '>Do it</button></div>' +
+      '<p class="tmsay' + (P0 && !P0.ok ? ' bad' : '') + '" id="cxSay" role="status"' + (P0 ? '' : ' hidden') + '>' + esc(P0 ? P0.say : '') + '</p></div>';
+  }
+  function msBar(id, S, x) {
+    var LA = msOf(x, x.A), LB = msOf(x, x.B), n = LA.length + LB.length, done = '<button type="button" class="chip sm" data-cx="msdone">Done</button>';
+    if (!n) return '<div class="selbar msbar" id="cxMsBar"><b>Pick several</b><small>Tap fibers on either side, or a buffer\'s heading; or drag along a side.</small><div class="chips">' + done + '</div></div>';
+    var MP = msPlans(id), b = function (v, label, cls) { var q = MP[v]; if (q === null || q === undefined) return ''; return '<button type="button" class="chip sm' + (cls ? ' ' + cls : '') + '" data-cx="msdo" data-v="' + v + '"' + (q.ok ? ' title="' + esc(q.say) + '"' : ' disabled title="' + esc(q.say) + '"') + '>' + label + '</button>'; };
+    var w = [LA.length ? 'Left ' + fr(LA, 'F') : '', LB.length ? 'Right ' + fr(LB, 'F') : ''].filter(Boolean).join(' · ');
+    var c = { sp: 0, fr: 0, mk: 0 }; [[x.A, LA], [x.B, LB]].forEach(function (q) { var lv = liveOf(q[0]); q[1].forEach(function (f) { var s0 = fstate(S, q[0], f, lv); if (s0.j) c.sp++; else if (s0.mark) c.mk++; else if (!s0.live && !s0.ex) c.fr++; }); });
+    return '<div class="selbar msbar" id="cxMsBar" role="group" aria-label="Picked fibers"><b>' + esc(w) + ' · ' + n + ' fiber' + (n > 1 ? 's' : '') + ' picked</b><small>' + c.sp + ' spliced · ' + c.fr + ' free · ' + c.mk + ' marked</small><div class="chips">' +
+      (MP.pair ? b('pair', 'Splice them') : b('same', 'Splice: same numbers') + b('next', 'Splice: next free')) + b('unsplice', 'Unsplice', 'bad') + b('thru', 'Through') + b('cut', 'Cut') + b('pig', 'To its pigtails') +
+      b('broken', '<i class="sw broken"></i>Broken') + b('spare', 'Spare') + b('clear', 'Clear mark') + done + '</div></div>';
+  }
+  function msBind(id) {
+    var ty = $('cxType'); if (!ty || ty._b) return; ty._b = 1;
+    ty.addEventListener('input', function () { var x = cur(id).x, P0 = msTyped(id, x.typed = ty.value), sy = $('cxSay'), g = $('cxGo'); if (sy) { sy.hidden = !P0; sy.textContent = P0 ? P0.say : ''; sy.classList.toggle('bad', !!P0 && !P0.ok); } if (g) g.disabled = !(P0 && P0.ok); });
+    ty.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); act('msgo'); });
+  }
+
   /* ---------- the pointer on the fibers: a tap picks a fiber (a spliced one: its splice), a drag from one side to the other splices ---------- */
   var drag = null;
   function svgPt(sv, e) { var p = sv.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; var m = sv.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 }; }
@@ -581,16 +767,26 @@
     var sv = $('splSvg'); if (!sv) return;
     sv.addEventListener('pointerdown', function (e) { var d = dotOf(e.target); if (!d) return; e.preventDefault(); try { sv.setPointerCapture(e.pointerId); } catch (x) { /* none */ }
       var c = e.target.closest('[data-cx="dot"]').querySelector('circle:last-of-type'); drag = { d: d, x: e.clientX, y: e.clientY, moved: false, cx: +c.getAttribute('cx'), cy: +c.getAttribute('cy') }; });
+    /* (stage 38, item 145) along one side: its fibers from the first to the last lit as it goes, picked when let go */
+    var lit = function (t) { sv.querySelectorAll('.dot.msv').forEach(function (g) { g.classList.remove('msv'); }); if (!t) return; var a = Math.min(t.f0, t.f1), b = Math.max(t.f0, t.f1);
+      sv.querySelectorAll('.dot[data-side="' + t.side + '"]').forEach(function (g) { var f = +g.getAttribute('data-f'); if (f >= a && f <= b) g.classList.add('msv'); }); };
     sv.addEventListener('pointermove', function (e) { if (!drag) return; if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; drag.moved = true;
-      var r = $('splRub'), p = svgPt(sv, e); r.setAttribute('x1', drag.cx); r.setAttribute('y1', drag.cy); r.setAttribute('x2', p.x); r.setAttribute('y2', p.y); r.setAttribute('visibility', 'visible'); });
-    var up = function (e) { var D = drag; drag = null; if (!D) return; var r = $('splRub'); if (r) r.setAttribute('visibility', 'hidden');
+      var r = $('splRub'), p = svgPt(sv, e), t = dotOf(document.elementFromPoint(e.clientX, e.clientY)), one = t && t.side === drag.d.side && t.k === drag.d.k;
+      if (one || (drag.along && !t)) { if (one) drag.along = { side: t.side, f0: drag.d.f, f1: t.f }; r.setAttribute('visibility', 'hidden'); lit(drag.along); return; }
+      drag.along = null; lit(null); r.setAttribute('x1', drag.cx); r.setAttribute('y1', drag.cy); r.setAttribute('x2', p.x); r.setAttribute('y2', p.y); r.setAttribute('visibility', 'visible'); });
+    var up = function (e) { var D = drag; drag = null; if (!D) return; var r = $('splRub'); if (r) r.setAttribute('visibility', 'hidden'); lit(null);
+      if (D.moved && D.along && !ST.viewOnly) { var t1 = dotOf(document.elementFromPoint(e.clientX, e.clientY)), f1 = t1 && t1.side === D.d.side && t1.k === D.d.k ? t1.f : D.along.f1, id1 = ST.panel.at.slice(4), x1 = cur(id1).x, Lr = [];
+        for (var q = Math.min(D.d.f, f1); q <= Math.max(D.d.f, f1); q++) Lr.push(q); if (Lr.length < 2) return;
+        msAdd(x1, D.d.k, Lr); x1.ms.on = true; x1.pick = null; x1.sel = null; window.UIpanel.renderPanel(); return; }
       if (D.moved) { var t = dotOf(document.elementFromPoint(e.clientX, e.clientY)); if (t && t.side !== D.d.side) { var id = ST.panel.at.slice(4), cs = cur(id), x = cs.x, lv = fstate(cs.S, D.d.k, D.d.f, liveOf(D.d.k)).live || fstate(cs.S, t.k, t.f, liveOf(t.k)).live;
         (lv ? found : splice)(id, D.d.side === 'L' ? D.d : t, D.d.side === 'L' ? t : D.d, cnt(x)); } return; } /* (item 59: from or to a fiber in use: joined as found) */
       tap(D.d); };
-    sv.addEventListener('pointerup', up); sv.addEventListener('pointercancel', function () { drag = null; var r = $('splRub'); if (r) r.setAttribute('visibility', 'hidden'); });
+    sv.addEventListener('pointerup', up); sv.addEventListener('pointercancel', function () { drag = null; lit(null); var r = $('splRub'); if (r) r.setAttribute('visibility', 'hidden'); });
+    var id0 = String(ST.panel.at || '').slice(4); if (id0) msBind(id0);
   }
   function tap(d) {
     var id = ST.panel.at.slice(4), cs = cur(id), S = cs.S, x = cs.x, s = fstate(S, d.k, d.f, liveOf(d.k));
+    if (x.ms && x.ms.on) { msAdd(x, d.k, [d.f], !!x.ms.set[msK(d.k, d.f)]); x.pick = null; x.sel = null; window.UIpanel.renderPanel(); return; } /* (stage 38, item 145) */
     /* (item 59) a fiber in use on either side: the two joined as found (an existing join); else a splice of this work */
     if (x.pick && x.pick.side !== d.side) { var p = x.pick, L2 = p.side === 'L' ? p : d, R2 = p.side === 'L' ? d : p; if (p.live || s.live) found(id, L2, R2, cnt(x)); else splice(id, L2, R2, cnt(x)); return; }
     if (s.j) { x.sel = s.j.id; x.pick = null; var cj = connOfJoin(s.j); if (cj) ST.focusConn = cj.id; window.UIpanel.renderPanel(); return; }

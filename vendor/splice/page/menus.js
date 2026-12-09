@@ -85,6 +85,7 @@
     var esc1 = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     window.UI.overlay('<div class="dlg askdlg" role="alertdialog" aria-modal="true" aria-labelledby="askT"><h2 id="askT">' + (o.title || 'Are you sure?') + '</h2><p class="lead">' + html + '</p>' +
       '<div class="btnrow askrow"><span style="flex:1"></span><button type="button" class="btn" data-ov="close" title="Esc">' + (o.no || 'Cancel') + '</button>' + (alt ? '<button type="button" class="btn" data-askalt' + (alt.title ? ' title="' + esc1(alt.title) + '"' : '') + '>' + alt.label + '</button>' : '') + '<button type="button" class="btn ' + (o.bad ? 'bad' : 'primary') + '" data-ok data-askyes title="Enter">' + yes + '</button></div></div>');
+    var t0 = document.getElementById('toast'); if (t0) t0.hidden = true; /* (stage 38: the question in full sight, its buttons not under a word said before it) */
     setTimeout(function () { var y = document.querySelector('[data-askyes]'); if (y) try { y.focus(); } catch (x) { /* none */ } }, 0);
   }
   document.addEventListener('click', function (e) {

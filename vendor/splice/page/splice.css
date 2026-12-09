@@ -168,6 +168,8 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
 .pc.live{background:repeating-linear-gradient(135deg,#adb5bd 0 3px,#dee2e6 3px 6px);color:#212529}
 .pc.leg{background:var(--lc);color:#fff;border-color:var(--lc)}
 .pc.bad{outline:2.5px solid var(--bad);outline-offset:1px;animation:fl 1s 2}
+/* (stage 38, item 145) the ports several at once: a drag over them (lit as it goes), the picked */
+.ports .pcs{touch-action:none;user-select:none;-webkit-user-select:none}.pc.msv,.pc.ms{outline:2.5px solid #1971c2;outline-offset:1px;position:relative;z-index:1}.pc.ms::before,.pc.msv::before{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#1971c2;border:1.5px solid #fff}.ports.pmon .ph{border-style:dashed}
 .tubes{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .tube{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:6px 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;text-align:left}
 .tube[aria-pressed=true]{border-color:#868e96;background:repeating-linear-gradient(135deg,#f1f3f5 0 6px,#e9ecef 6px 12px)}
@@ -191,6 +193,7 @@ body.psize,body.psize *{cursor:col-resize!important;user-select:none!important}
 @keyframes pul{50%{outline-color:#f08c00}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;max-width:min(560px,calc(100vw - 24px));padding:10px 16px;border-radius:12px;background:#132033;color:#fff;box-shadow:var(--shadow);font-weight:600}
 .toast[hidden]{display:none}
+.toast{pointer-events:none} /* (stage 38: words only; a tap goes to what is under it, a question's buttons on a phone) */
 /* a phone: the header shorter, the Drawing's bar at the foot by the thumb, the panel a sheet over the drawing */
 .splhd{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;margin:4px 0 2px;align-items:center}.splhd .sw{min-width:36px;padding:0}
 .splhd .sh{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -622,7 +625,10 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .tmms .tmh{color:var(--muted);font-size:calc(11.5px * var(--fs))}.tmms .tmsay{margin:4px 2px 0}
 .tmtype{display:flex;gap:6px;margin-top:6px}.tmtype input{flex:1;min-width:0;font:calc(13px * var(--fs)) var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
 .tmtype .btn[disabled]{opacity:.5;cursor:default}
-#tmSvg .tmd.ms>.hit,#tmSvg .tmd.msv>.hit{fill:#ffd43b;fill-opacity:.42}#tmSvg .msb{cursor:pointer}
+#tmSvg .tmd.ms>.hit,#tmSvg .tmd.msv>.hit{fill:#ffd43b;fill-opacity:.42}
+/* (stage 38, item 145) a closure's fibers several at once: the picked (and those a drag along a side goes over), a fiber marked broken or spare */
+#splSvg .dot.ms>rect,#splSvg .dot.msv>rect{fill:#1971c2;fill-opacity:.17}#splSvg .dot.ms>rect{stroke:#1971c2;stroke-width:1;stroke-opacity:.7}.spl.mson .tb{cursor:copy}#splSvg .tb.ms>rect:first-of-type,#splSvg .tb.msp>rect:first-of-type{stroke:#1971c2;stroke-opacity:1;stroke-width:2}#splSvg .tb.ms>rect:first-of-type{fill:#1971c2;fill-opacity:.2}#splSvg .tb.msp>rect:first-of-type{stroke-dasharray:4 2}
+#splSvg .mkx{stroke:#e03131;stroke-width:2;stroke-linecap:round}#splSvg .mks{fill:none;stroke:#f08c00;stroke-width:1.6;stroke-dasharray:2.5 1.8}#splSvg .dot.mk .fn .tm{fill:#c92a2a}#splSvg .dot.mk.spare .fn .tm{fill:#b35c00}#tmSvg .msb{cursor:pointer}
 #tmSvg .msb .bx{fill:var(--surface);stroke:#495057;stroke-width:1.3}#tmSvg .msb.all .bx,#tmSvg .msb.some .bx{fill:#1971c2;stroke:#1971c2}#tmSvg .msb .ck{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .msbar{position:sticky;bottom:-24px;z-index:4;box-shadow:0 -4px 14px rgba(0,0,0,.14)}.msbar .chips{margin-top:6px;gap:4px;flex-wrap:wrap}.msbar .chip[disabled]{opacity:.45;cursor:default}
 :root[data-theme="dark"] .tmsay.bad{color:#ff8787}
@@ -739,3 +745,5 @@ body.busy .stage,body.busy .panel{cursor:progress}
 /* (stage 35, item 124) a site no cable reaches, said plainly, with its one step */
 .msg.unr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.msg.unr b{flex-basis:100%}.msg.unr span{flex:1 1 180px}
 .btnrow.unrrow{margin:2px 0 8px}
+[data-theme="dark"] #splSvg .dot.mk .fn .tm{fill:#ff8787}[data-theme="dark"] #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splSvg .dot.mk .fn .tm{fill:#ff8787}:root:not([data-theme="light"]) #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}}

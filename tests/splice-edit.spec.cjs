@@ -205,12 +205,13 @@ test('Delete (item 66): a closure placed here deleted (the Delete key), a survey
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.equal(await S(fr, (i) => !!window.AskPage.state.ctx.B.ptBy[i], id), true, 'Undo brings it back');
   await S(fr, () => window.UIcore.undo()); await wait(page, 200);
-  // a survey closure: Remove (from the splicing details), asked first
+  // a survey closure: Remove, asked first; (stage 38, item 146) from the plan too, or Only from the splicing (as before: its record unchanged)
   await S(fr, () => { window.AskPage.state.sel = ['sym:d7tp20']; window.UI.render(); }); await wait(page, 200);
   assert.equal(await S(fr, () => document.querySelector('[data-a="del"]').textContent), 'Remove');
   await fr.click('[data-a="del"]'); await wait(page, 250);
-  assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove CL-0720 from the splicing details\? The survey's record stays as it is/);
-  await fr.click('[data-askyes]'); await wait(page, 400);
+  assert.match(await S(fr, () => document.querySelector('#ovl .askdlg').innerText.replace(/\s+/g, ' ')), /Remove closure CL-0720 from the plan too\? .*Or remove it from the splicing details only \(the plan unchanged\)/);
+  assert.equal(await S(fr, () => document.querySelector('#ovl [data-askalt]').textContent), 'Only from the splicing');
+  await fr.click('[data-askalt]'); await wait(page, 400);
   /* (stage 37, item 141) the 24C's RUN starts on that pole and the 72C passes it: they meet there with no closure (a note, no FDU, no way through) */
   const h = await S(fr, () => ({ hide: window.AskPage.state.A.hide, type: window.UIcore.ptType('d7tp20'), off: Object.keys(window.AskPage.state.ctx.B.offBy || {}).filter((k) => /d7tp20/.test(k)), conns: window.AskPage.state.ctx.J.conns.length }));
   assert.deepEqual(h, { hide: { d7tp20: true }, type: 'meet', off: [], conns: 0 }, 'left out of the splicing details');

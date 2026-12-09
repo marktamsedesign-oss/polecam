@@ -430,6 +430,11 @@
     return C.change(what + ' at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); if (!Array.isArray(t.map)) { t.map = curMap(id); t.mode = 'free'; } t.map = t.map.slice(); fn(t); A.term[id] = t; }, { say: say, always: !!always });
   }
   function terminate(id, k, f, p) { return run(id, xOf(id), planPut(id, k, [+f], [+p])); }
+  /* (stage 38, item 145) a dummy NAP's fibers picked on its splicing put on its free pigtails (the first run of them): planned, then done */
+  function pigPlan(id, k, F) { var M = curMap(id), on = F.filter(function (f) { return M.some(function (e) { return e.k === k && e.f === f; }); }), F0 = F.filter(function (f) { return on.indexOf(f) < 0; });
+    if (!F0.length) return { say: 'Nothing to change: ' + fr(F, 'F') + ' of ' + cabW(k) + ' on its pigtails already' };
+    var fp = freeRun(freePorts(id), F0.length); return fp ? planPut(id, k, F0, fp) : { say: 'Not yet: fewer than ' + F0.length + ' free pigtails at ' + nm(id) + ' (' + freePorts(id).length + ')' }; }
+  function pigRun(id, PL) { return run(id, xOf(id), PL); }
   function act(a, v, k0) {
     var id = String((ST.panel || {}).at || '').slice(4), x = xOf(id), n = nPig(id), E = endsAt(id), re = function () { window.UIpanel.renderPanel(); };
     if (a === 'lk') { x.k = v; x.pick = null; if (x.rk === v) x.rk = ''; re(); return; }
@@ -512,5 +517,5 @@
       x.pick = null; if (t.a === 'pig' || D.d.a === 'pig') { var fe = t.a === 'fib' ? t : D.d, pe = t.a === 'fib' ? D.d : t; if (fe.k) x.k = fe.k; terminate(id, fe.k || x.k, +fe.v, +pe.v); return; }
       act(D.d.a, D.d.v, D.d.k); act(t.a, t.v, t.k); });
   }
-  window.UIterm = { html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, pnOf: pnOf, noteTxt: noteTxt, setPst: setPst, pnSet: pnSet, pnRows: pnRows, pnBind: pnBind, WORD: WORD };
+  window.UIterm = { pigPlan: pigPlan, pigRun: pigRun, html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, pnOf: pnOf, noteTxt: noteTxt, setPst: setPst, pnSet: pnSet, pnRows: pnRows, pnBind: pnBind, WORD: WORD };
 })();

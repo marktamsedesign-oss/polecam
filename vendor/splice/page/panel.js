@@ -443,15 +443,16 @@
       h += '<div class="brush" role="group" aria-label="Mark the ports you tap as">' + BR.map(function (q) { var off = q[0] === 'live' && !asksLive; return '<button type="button" data-el="brush" data-v="' + q[0] + '" aria-pressed="' + (br === q[0]) + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Tap ports to mark them ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') +
         cw.map(function (L) { return '<span class="cw" title="' + esc(C.cap1(L.label)) + '"><i class="sw" style="--lc:' + L.color + '"></i>conn ' + L.no + '</span>'; }).join('') + '</div>';
       var dest = {}; (ctx().plan.portDest || (ctx().plan.portDest = SP.portDest ? SP.portDest(ctx().plan) : [])).forEach(function (d) { dest[d.at] = d; });
-      var cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 };
-      h += '<div class="ports">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
+      var cnt = { live: 0, reserve: 0, broken: 0, vacant: 0, work: 0 }, pm = pmsOf(id);
+      if (!ST.viewOnly) h += pmTop(id, br);
+      h += '<div class="ports' + (pm && pm.on ? ' pmon' : '') + '" data-pid="' + esc(id) + '">'; for (var r = 0; r * fpt < fcap; r++) { var p0 = r * fpt + 1, p1 = Math.min(fcap, r * fpt + fpt);
         h += '<div class="prow"><button type="button" class="ph" data-fdu="row" data-id="' + esc(id) + '" data-v="' + p0 + '-' + p1 + '" style="--tc:' + FRGB(r + 1) + '" title="' + FNAME(r + 1) + ' buffer: ports ' + p0 + '-' + p1 + ' (all of them: ' + br + ')"><i></i>' + p0 + '-' + p1 + '</button><div class="pcs">';
         /* (demo 6, item 27) where each port goes, as its title: P5 → HILLTOP EXCH. P3; (item 105) a reserve or broken port's details */
         for (var q = p0; q <= p1; q++) { var L = legP[q], dq = dest[id + '|' + q], st = L ? 'work' : ps[q] === 'broken' ? 'broken' : ps[q] === 'reserve' ? 'reserve' : on.indexOf(q) >= 0 ? 'live' : 'vacant', nt = T && (st === 'reserve' || st === 'broken') ? T.noteTxt(id, q) : ''; cnt[st]++;
           var tt = 'P' + q + ' ' + (st === 'work' ? C.cap1(L.label) : st) + (nt ? ': ' + nt : '') + (dq ? ' · ' + dq.txt : '');
-          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
+          h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
         h += '</div></div>'; }
-      h += '</div><p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
+      h += '</div>' + (pm && pm.on && !ST.viewOnly ? pmBar(id, asksLive) : '') + '<p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
       if (T) h += T.pnRows(id, fcap);
     }
     /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
@@ -468,6 +469,99 @@
     if (a === 'brush') { ST.brush = Object.assign({}, ST.brush); ST.brush[id] = v; keep(); return; }
     if (a === 'lite') { ST.focusConn = ST.focusConn === v ? null : v; keep(); var cn = ST.connBy[v]; window.UI.toast(ST.focusConn && cn ? cn.label + ': its path lit on the drawing (tap it again to unlight)' : 'Unlit'); return; }
     if (a === 'pnone') { ST.pnFocus = { id: id, p: +v, one: true }; keep(); pnGo(id, +v); return; }
+    /* (stage 38, item 145) the ports several at once: Pick several on or off, the picked marked (one step), a change typed */
+    if (a === 'pms') { ST.pms = pmsOf(id) && pmsOf(id).on ? null : { id: id, on: true, set: {} }; keep(); return; }
+    if (a === 'pmdone') { ST.pms = null; keep(); return; }
+    if (a === 'pmset') { var m = pmsOf(id), Lm = m ? Object.keys(m.set).map(Number).sort(function (x, y) { return x - y; }) : []; if (!Lm.length) return; if (paintMany(id, Lm, v, { done: function () { if (ST.pms) ST.pms.set = {}; } }) === false) keep(); return; }
+    if (a === 'pmgo') { var P0 = pmTyped(id, pmT(id)); if (!P0 || !P0.ok) { if (P0) toastP(P0.say, 'bad'); return; } paintMany(id, P0.L, P0.st, { done: function () { ST.pmTyped = null; } }); return; }
+  }
+  /* (stage 38, item 145, the owner: "ODF ports: drag over them, can you do the same for the live, broken, vacant, reserve port selection?") an ODF's
+     (or a dummy NAP's) ports marked several at once, as its terminations are (item 139): a drag over the ports (the brush on all of them), Pick
+     several (tap ports, a row's box; then Live, Reserve, Broken or Vacant), or typed ("reserve P25-36", "live P1-12", "vacant P5"). One Undo step
+     each; a reserve gets its date by itself and its details are asked once for the run (its row); this work's ports are asked first. A single
+     tap and the brush stay as they were */
+  function pmsOf(id) { var m = ST.pms; return m && m.id === id ? m : null; }
+  var pmT = function (id) { var t = ST.pmTyped; return t && t.id === id ? t.t : ''; };
+  var fduOf = function (id) { return (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0] || null; };
+  var asksOf = function (id) { return C.ptSt(id) === 'existing' || ctx().qs.some(function (q) { return q.key === 'live:' + id; }); };
+  function capOf(id) { var f = fduOf(id), dnN = C.ptType(id) === 'dnap' ? window.UIenc.pigN(id) : -1, pgv = dnN >= 0 ? window.UIenc.pigOf(id) : null; return !f ? 0 : dnN < 0 || pgv != null || dnN > 0 ? window.UIenc.portsN(f) : 0; }
+  var BRW = { live: 'live', reserve: 'reserve', broken: 'broken', vacant: 'vacant' };
+  function pmTop(id, br) {
+    var m = pmsOf(id), on = !!(m && m.on), T = pmT(id), P0 = T ? pmTyped(id, T) : null;
+    return '<div class="tmms pmms" id="pmMs"><div class="chips"><span class="lbl">Several at once</span><button type="button" class="chip sm" data-el="pms" aria-pressed="' + on + '">Pick several</button><small class="tmh">' + (on ? 'Tap ports or a row\'s box, or drag over them; then mark them' : 'or drag over the ports: all of them ' + esc(br)) + '</small></div>' +
+      '<div class="tmtype"><input type="text" id="pmType" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" value="' + esc(T) + '" placeholder="reserve P25-36, live P1-12, vacant P5" aria-label="Type a change: reserve P25-36, broken P5, vacant P1-4 or live P1-12"><button type="button" class="btn sm" data-el="pmgo" id="pmGo"' + (P0 && P0.ok ? '' : ' disabled') + '>Do it</button></div>' +
+      '<p class="tmsay' + (P0 && !P0.ok ? ' bad' : '') + '" id="pmSay" role="status"' + (P0 ? '' : ' hidden') + '>' + esc(P0 ? P0.say : '') + '</p></div>';
+  }
+  function pmBar(id, asks) {
+    var m = pmsOf(id), L = m ? Object.keys(m.set).map(Number).sort(function (x, y) { return x - y; }) : [], done = '<button type="button" class="chip sm" data-el="pmdone">Done</button>';
+    if (!L.length) return '<div class="selbar msbar" id="pmBar"><b>Pick several</b><small>Tap ports, or a row\'s box; or drag over them.</small><div class="chips">' + done + '</div></div>';
+    var T = window.UIterm, ps = T ? T.pstOf(id) : {}, c = { reserve: 0, broken: 0 }; L.forEach(function (q) { if (c[ps[q]] != null) c[ps[q]]++; });
+    return '<div class="selbar msbar" id="pmBar" role="group" aria-label="Picked ports"><b>' + esc(fr(L, 'P')) + ' · ' + L.length + ' port' + (L.length > 1 ? 's' : '') + ' picked</b><small>' + c.reserve + ' reserve · ' + c.broken + ' broken now</small><div class="chips">' +
+      BR.map(function (q) { var off = q[0] === 'live' && !asks; return '<button type="button" class="chip sm" data-el="pmset" data-v="' + q[0] + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Mark ' + esc(fr(L, 'P')) + ' ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') + done + '</div></div>';
+  }
+  /* typed: "reserve P25-36", "P25-36 broken", "live 1-12", "vacant P5", "clear P5" (vacant): { ok, say, L, st } */
+  function pmTyped(id, s) {
+    var t = String(s || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim(), lo = t.toLowerCase(); if (!t) return null;
+    var w = (lo.match(/\b(live|reserved?|broken|vacant|free|clear|neither|none)\b/) || [])[1], st = !w ? '' : /^res/.test(w) ? 'reserve' : w === 'live' ? 'live' : w === 'broken' ? 'broken' : 'vacant';
+    var q = lo.replace(/\b(live|reserved?|broken|vacant|free|clear|neither|none|ports?|mark|as|them|to)\b/g, ' ').match(/p?\s*(\d[\d\s,p-]*)/), L = q ? SP.parseRanges(q[1].replace(/p/g, '').replace(/[\s,-]+$/, '')) : [], cap = capOf(id);
+    if (!st) return { say: 'Type what they become and the ports: reserve P25-36, broken P5, vacant P1-4' + (asksOf(id) ? ', live P1-12' : '') };
+    if (!L.length) return { say: 'Not yet: which ports? (' + st + ' P25-36)' };
+    var bad = L.filter(function (p) { return p < 1 || p > cap; }); if (bad.length) return { say: 'Not yet: ' + nm(id) + ' has ' + cap + ' ports (no ' + fr(bad, 'P') + ')' };
+    if (st === 'live' && !asksOf(id)) return { say: 'Not yet: a new ODF has no ports live before this work (reserve, broken or vacant)' };
+    var fx = fduOf(id), W = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (p) { W[p] = 1; }); }); var wk = L.filter(function (p) { return W[p]; });
+    return { ok: true, L: L, st: st, say: 'Will mark ' + fr(L, 'P') + ' ' + st + (wk.length ? ' (' + fr(wk, 'P') + ' this work\'s: asked first)' : '') };
+  }
+  /* the ports L marked br (live, reserve, broken or vacant) in one step: set, not toggled (o.toggle: a row's Live, all live already, taken off);
+     asked first when a port of this work's connection is among them (o.now: not asked); o.done: after it is done */
+  function paintMany(id, L, br, o) {
+    o = o || {}; var AA = A(), fx = fduOf(id), asks = asksOf(id), T = window.UIterm, ps = T ? T.pstOf(id) : {}, L0 = {}, cap = capOf(id);
+    (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
+    L = L.filter(function (q, i) { return q >= 1 && q <= cap && L.indexOf(q) === i; }).sort(function (x, y) { return x - y; }); if (!L.length) return false;
+    var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg, work, go, word = BRW[br] || 'vacant', lost = [];
+    var conns = function (W) { var o2 = []; W.forEach(function (q) { var Lc = ST.connBy[(L0[q] || {}).leg] || ST.legBy[(L0[q] || {}).leg]; var w2 = Lc ? C.cap1(Lc.label) : 'its connection'; if (o2.indexOf(w2) < 0) o2.push(w2); }); return o2.join(', '); };
+    if (br === 'live') {
+      if (!asks) { toastP('A new ODF: no ports live before this work (Reserve, Broken or Vacant)', 'bad'); return false; }
+      var add = !(o.toggle && L.every(function (q) { return lv.indexOf(q) >= 0; })), next = add ? lv.concat(L.filter(function (q) { return lv.indexOf(q) < 0; })) : lv.filter(function (q) { return L.indexOf(q) < 0; });
+      chg = add ? L.filter(function (q) { return lv.indexOf(q) < 0 || ps[q]; }) : L.slice(); if (!add) word = 'not live';
+      if (!chg.length) { toastP(fr(L, 'P') + ' live already'); return false; }
+      work = add ? chg.filter(function (q) { return L0[q]; }) : []; var off2 = add ? chg.filter(function (q) { return ps[q]; }) : [];
+      go = function () { if (o.done) o.done(); C.change('live ports', function () { AA.live = Object.assign({}, AA.live); AA.live[id] = fr(next);
+        if (off2.length) { AA.term = Object.assign({}, AA.term); var t2 = Object.assign({}, AA.term[id]); t2.pst = Object.assign({}, t2.pst); t2.pn = Object.assign({}, t2.pn); off2.forEach(function (q) { delete t2.pst[q]; delete t2.pn[q]; }); if (!Object.keys(t2.pn).length) delete t2.pn; if (!Object.keys(t2.pst).length) delete t2.pst; AA.term[id] = t2; } },
+        { say: nm(id) + ': ' + fr(chg, 'P') + ' ' + word + (work.length ? ' · ' + conns(work) + ' takes other ports' : '') + (off2.length ? ' · ' + fr(off2, 'P') + ' no longer reserve or broken' : ''), always: true }); };
+    } else {
+      var want = br === 'vacant' ? '' : br; chg = L.filter(function (q) { return (ps[q] || '') !== want || lv.indexOf(q) >= 0; });
+      if (!chg.length) { toastP(fr(L, 'P') + ' ' + (want || 'vacant') + ' already'); return false; }
+      lost = chg.filter(function (q) { return T && T.pnOf(id)[q] && (ps[q] || '') !== want; }); work = want ? chg.filter(function (q) { return L0[q]; }) : [];
+      go = function () { if (o.done) o.done(); if (want) ST.pnFocus = { id: id, p: chg[0] };
+        T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + word + (want === 'reserve' ? ', reserved today (its details: one row below)' : '') + (work.length ? ' · ' + conns(work) + ' takes other ports' : '') + (lost.length ? ' · the details of ' + fr(lost, 'P') + ' dropped (Undo brings them back)' : ''),
+          function (A2) { if (lv.length && chg.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return chg.indexOf(q) < 0; })); } });
+        if (want) setTimeout(function () { pnGo(id, chg[0]); }, 0); };
+    }
+    if (work.length && !o.now) {
+      window.UIdd.ask('Mark <b>' + esc(fr(chg, 'P')) + '</b> ' + esc(word) + '? <b>' + esc(fr(work, 'P')) + '</b> ' + (work.length > 1 ? 'are' : 'is') + ' this work\'s: ' + esc(conns(work)) + ' end' + (work.length > 1 ? '' : 's') + ' there. Marked ' + esc(word) + ', the connection takes other ports here if it can, else it has no port at ' + esc(nm(id)) + '. Undo puts it back.',
+        'Mark ' + (chg.length > 1 ? 'them' : 'it') + ' ' + word, go, { bad: true, title: 'Ports of this work' });
+      return true;
+    }
+    go(); return true;
+  }
+  /* a drag over the ports (one finger or the mouse): the brush on all of them from the first to the last (in Pick several: picked) */
+  function bindPorts() {
+    var box = document.querySelector('#pbody .ports[data-pid]'); if (!box || box._b || ST.viewOnly) return; box._b = 1; var id = box.getAttribute('data-pid'), D = null, quiet = 0;
+    var at = function (x, y) { var el = document.elementFromPoint(x, y), q = el && el.closest && el.closest('.pc[data-fdu="port"]'); return q && box.contains(q) ? +q.getAttribute('data-v') : null; };
+    var lit = function (r) { box.querySelectorAll('.pc.msv').forEach(function (e) { e.classList.remove('msv'); }); if (r) box.querySelectorAll('.pc[data-fdu="port"]').forEach(function (e) { var q = +e.getAttribute('data-v'); if (q >= r[0] && q <= r[1]) e.classList.add('msv'); }); };
+    var rg = function (d) { var b = d.to == null ? d.q : d.to; return [Math.min(d.q, b), Math.max(d.q, b)]; };
+    box.addEventListener('pointerdown', function (e) { if (e.button > 0) return; var q = at(e.clientX, e.clientY); D = q == null ? null : { q: q, to: null, x: e.clientX, y: e.clientY, moved: false }; });
+    box.addEventListener('pointermove', function (e) { var d = D; if (!d) return; if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return; d.moved = true; var q = at(e.clientX, e.clientY); if (q != null) d.to = q; lit(rg(d)); });
+    box.addEventListener('pointercancel', function () { D = null; lit(null); });
+    box.addEventListener('pointerup', function (e) { var d = D; D = null; lit(null); if (!d || !d.moved) return; var q = at(e.clientX, e.clientY); if (q != null) d.to = q; if (d.to == null || d.to === d.q) return; quiet = Date.now();
+      var r = rg(d), Lr = []; for (var k = r[0]; k <= r[1]; k++) Lr.push(k); var m = pmsOf(id);
+      if (m && m.on) { Lr.forEach(function (k2) { m.set[k2] = 1; }); keepP(); return; }
+      paintMany(id, Lr, brushOf(id, asksOf(id))); });
+    box.addEventListener('click', function (e) { if (Date.now() - quiet < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
+    var ty = document.getElementById('pmType');
+    if (ty && !ty._b) { ty._b = 1; ty.addEventListener('input', function () { ST.pmTyped = { id: id, t: ty.value }; var P0 = pmTyped(id, ty.value), sy = document.getElementById('pmSay'), g = document.getElementById('pmGo');
+        if (sy) { sy.hidden = !P0; sy.textContent = P0 ? P0.say : ''; sy.classList.toggle('bad', !!P0 && !P0.ok); } if (g) g.disabled = !(P0 && P0.ok); });
+      ty.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); elAct('pmgo'); }); }
   }
   /* a reserve or broken port tapped with its own brush: its row (its details) in sight, its first box focused */
   function pnGo(id, p) {
@@ -510,6 +604,11 @@
     var fx = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], asks = C.ptSt(id) === 'existing' || ctx().qs.some(function (q) { return q.key === 'live:' + id; });
     /* (stage 33, item 101) the live ports: the grid's taps (the first one answers it) */
     if (a === 'grid') { var g0 = AA.live[id]; if (typeof g0 === 'string' && /^\d/.test(g0)) return; C.change('live ports', function () { AA.live = Object.assign({}, AA.live); var d = AA.draft && AA.draft.live ? AA.draft.live[id] : null; AA.live[id] = typeof d === 'string' && /^\d/.test(d) ? d : ''; }, { say: nm(id) + ': tap its ports in use now (Live, on the grid)' }); return; }
+    /* (stage 38, item 145) Pick several: a tap picks a port (again: not), a row's box its 12 (all picked: none); a row's box with the brush: its
+       ports at once (one step; this work's asked first) */
+    var pm = pmsOf(id);
+    if (pm && pm.on && (a === 'port' || a === 'row')) { var Lq = SP.parseRanges(v), allIn = Lq.every(function (q) { return pm.set[q]; }); Lq.forEach(function (q) { if (allIn) delete pm.set[q]; else pm.set[q] = 1; }); keepP(); return; }
+    if (a === 'row') { paintMany(id, SP.parseRanges(v), brushOf(id, asks), { toggle: true }); return; }
     /* (stage 33, items 101 and 105) a port (or a row) tapped with the brush: reserve, broken or vacant (its details go with its state; Undo) */
     var br = (a === 'port' || a === 'row') ? brushOf(id, asks) : 'live';
     if (br !== 'live') { var T = window.UIterm, ps = T ? T.pstOf(id) : {}, Lp = SP.parseRanges(v), want = br === 'vacant' ? '' : br, L0 = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
@@ -538,6 +637,7 @@
   /* the port picker: a leg moved to start on port q of an FDU. Its ports follow its fibers on the cable that ends there (the FDU's window:
      port i takes fiber i of that cable's terminated fibers), so the move is the leg's first fiber on that cable (a hand-moved run). */
   var toastP = function (m, k) { window.UI.toast(m, k); };
+  var keepP = function () { var b = $('pbody'), sc = b ? b.scrollTop : 0; renderPanel(); if (b) b.scrollTop = sc; }; /* (item 145: the page where it was) */
   function movePorts(id, legId, q) {
     var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0], l = ST.legBy[legId], e = f && f.legs.filter(function (x) { return x.leg === legId; })[0];
     if (!f || !l || !e) { ST.portMove = null; renderPanel(); return; }
@@ -639,7 +739,7 @@
   }
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
-  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB };
-  function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); }
+  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped };
+  function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); bindPorts(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
 })();

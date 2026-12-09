@@ -473,6 +473,9 @@
       /* (stage 35, item 125) AE or UG on its words: the app's (its cable type, or its spans'), else as set on its page (A.cmeth, by its RUN) */
       var mt = c.meth || methOf((A.cmeth || {})[c.fid]); if (mt) o.meth = mt;
       if (B.onward[c.key] && !(A.started && B.onward[c.key] === A.start)) o.onward = true; /* (it goes on beyond a dummy NAP: not spliced in this job, even before the first answer) */
+      /* (stage 38, item 145) its fibers marked broken or spare at a closure or dummy NAP on it (A.fmark { closure: { cable end: { fiber: 'broken' | 'spare' } } }): kept out of the work ([E70]) */
+      var mk = []; [c.from, c.to].forEach(function (e) { var m = A.fmark && A.fmark[e] && A.fmark[e][c.key]; if (m && typeof m === 'object') Object.keys(m).forEach(function (f) { f = +f; if (f >= 1 && f <= c.size && mk.indexOf(f) < 0 && (m[f] === 'broken' || m[f] === 'spare')) mk.push(f); }); });
+      if (mk.length) o.out = SP.fmtRanges(mk.sort(function (a, b) { return a - b; }));
       return o;
     });
     var ask3 = set.stage === 'built' && !A.testedDone && legIdsOf(A).filter(function (t) { return R.dist[t] != null && (A.legs['g-' + t] || {}).state !== 'future'; }).length >= 2;

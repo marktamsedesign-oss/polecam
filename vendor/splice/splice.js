@@ -122,6 +122,9 @@
          may have more. model.noFewest: the widest, as before.
    [E67] (stage 36, items 130 and 131: a site's CEF plan) a site's ODF from its CEF plan: its line as the CEF names it (point.odfAt, under
          the FDU ID); a cable's length given to 0.1 m (the CEF's UG cable) printed so (27.7m), whole metres otherwise as before.
+   [E70] (stage 38, item 145, the owner: "mark broken / spare" on a closure's or a dummy NAP's fibers, several at once) cable.out: the fibers
+         of that cable marked broken or spare at a closure on it (a range, "5, 25-36"): kept out of the work (as a reserve or broken
+         port's fiber is, [E40]); a connection takes other fibers.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -521,7 +524,7 @@
       if (!byId.has(c.from) || !byId.has(c.to) || c.from === c.to) { warn.push('Cable ' + (c.name || i + 1) + ': choose two different points for its ends.'); return; }
       const size = Math.max(1, Math.round(+c.size) || 12), cf = Math.max(1, Math.round(+c.fpt) || fpt), live = parseRanges(c.used).filter(f => f <= size), name = String(c.name == null ? '' : c.name).trim();
       cables.push(Object.assign({}, c, { k: cables.length, key: String(c.id != null && String(c.id) !== '' ? c.id : name || '#' + (i + 1)), name: name || 'TBF', named: !!name, size, fpt: cf, status: c.status === 'existing' ? 'existing' : 'new', meth: methW(c.meth),
-        live, liveTubes: new Set(live.map(f => Math.ceil(f / cf))), taken: new Set(live), avoid: new Set(), links: [], tbcAt: new Set(), win: [], owner: new Map() }));
+        live, liveTubes: new Set(live.map(f => Math.ceil(f / cf))), taken: new Set(live), avoid: new Set(parseRanges(c.out).filter(f => f <= size)) /* [E70] */, links: [], tbcAt: new Set(), win: [], owner: new Map() }));
     });
     /* a cable in plain words: its ID, or (ID to follow) what it is and where it runs */
     const cdesc = c => c.named ? c.name : 'the ' + (c.status === 'existing' ? 'existing ' : 'new ') + c.size + 'C cable ' + label(c.from) + ' – ' + label(c.to);

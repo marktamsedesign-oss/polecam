@@ -165,6 +165,11 @@ const LINES = [
   // (stage 37, item 138, Edit text): the CEF plan's names and the splicing details' texts: their words and format (font, bold, italic, underline, colour, highlight, shadow), this one or all like it
   ['Stage 37', '!edit text on the cef plan · !cef text shadow · cef font bold italic · cef highlight a name · shadow on a name cef', 'cef'],
   ['Stage 37', '!edit text on the splicing details · !splicing text shadow · splicing font bold italic · highlight splicing text', 'splice'],
+  // (stage 38, items 145-147): an ODF's ports and a closure's or dummy NAP's fibers several at once (a drag, Pick several, typed); a plan closure deleted on the splicing details: from the plan too; where the same cable meets: Connected
+  ['Stage 38', '!reserve ports by dragging · !paint ports · reserve a range of ports · several ports reserve', 'splice'],
+  ['Stage 38', '!mark a fiber broken · !spare fiber · unsplice several fibers · mark fibers spare · express fibers cut', 'splice'],
+  ['Stage 38', '!closure from the plan too', 'splice'],
+  ['Stage 38', 'runs connected no closure · two cables connected', 'route splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
