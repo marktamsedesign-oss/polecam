@@ -4,6 +4,57 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.42 / 2.45.44 (on beta 7.41 = main 2.45.43)
+
+The owner's answers, photos and recording on Beta 7.41 (items 116-126; 122, an ODF and closure record on the company sheet, answered as a
+suggestion only). Beta only, when the owner says.
+
+**The splicing page** (`vendor/splice/`, app.js `splMeth`): 126 (an ODF placed with Add › ODF keeps the size picked: pipe.js inject /
+looseOf, page/enclosures.js; one with no cable is not guessed as 12; every brush tap and size pick answered; a smaller size names the
+ports past it), 116 (FTP: a reserved port's site, site ID / PLA ID, project, date and a broken port's break m and remarks [E63]; 6 CSV
+columns at the end, a NOTES column in the PDF when a row has notes), 120 (the reserve date set by the page, YYYY-MM-DD, read-only; kept
+on edits; an older typed date kept, none: "Not recorded"), 125 (AE / UG / AE/UG from the RUN's cable, else its spans' link types: the
+single line "72C FOC AE", the detailed drawing on the cable's ID line ("72E-0701 · UG"), the panel, the FTP and one more CSV column; a cable placed on the page:
+"Aerial or underground"), 121 (`sidesLit`, `sideG`: the left and right cables lit to their far ends with the face's hole letters, on the
+single line and the detailed drawing, screen only), 124 (a site no RUN reaches: a note on the home page, "Add its cable" pre-filled; one
+Undo). The tester's harness on the joined tree first differed from 7.41 (words past the frames, a line through a box, 11 sheets for 8),
+all from 125's longer words on the detailed drawing; fixed (splice.js): AE / UG on the ID line keeps 7.41's width; [E66] where no
+spacing clears every meeting of words and lines, the one with the fewest (not the widest; `model.noFewest` the old way); [E65] the
+sheet edges the page places keep off words too: no word past every printed sheet, then the fewest sheets, then the fewest words cut
+(`model.noWordDodge` the old way).
+
+**The CEF plan** (`vendor/cef/`): 119 (no CABLE n UG FOC = … / FOC AE … / TRENCH CONDUIT … lines under the sheets' tables, screen, PDF,
+DXF, client templates; the trench row says its depth), 118 (a name put at the drawing's edge with a leader is kept as a name: picked,
+hidden, highlighted, moved; a shared piece's length written once; a tap on a name over a line or a handle picks the name).
+
+**The Drawing** (app.js, item 123): the newest plan made kept on the phone (packs store `~planshown`, one project, same version; made
+again quietly when anything changed or on another day; dropped when its project is deleted or merged); until a plan is ready and in Edit
+route, the roads kept with the project drawn light grey under the Drawing's own drawing. Measured (phone, CPU 4×): roads on screen
+4.3 s → 0.17 s on first open, 2.8 s → 0.14 s after the app starts again.
+
+- **Run on the branches (all pass):** splicing: splice-* 115 of 115 (new splice-s35.spec 10, splice-s35.test 6), text-highlight,
+  theme, tutorial-search 57 of 57; CEF: cef-*, text-highlight, box-select, command-line, client-templates, riser-detail, plan-export,
+  theme, tutorial-search 151 of 151; Drawing: drawing-* 122 of 122 (new drawing-roads.spec 2), plan-keep, plan-export,
+  text-highlight, box-select, command-line, theme, tutorial-search 87 of 87. Each new test fails on 7.41.
+- **Known limits:** 126's brush not reproduced in Chromium (Safari / WebKit not tested here; a confirmation was held back after the
+  first tap: now always said); 121's badges use the face's letters (A left, B right) while the pickers use A start / B onward / C branch
+  (a question for the owner); 124 only for sites, once "where the work starts" is answered; a cable added on the page prints TBF; the
+  Drawing keeps one project's plan; a 7.41 sheet-text edit on an edge name no longer applies (it is a name now).
+
+Run before the push (on the joined tree, with the new version): the quick suite (`*.test`, 246, all pass); 52 spec files in three lanes,
+343 of 343 (the splicing, Drawing and CEF specs, the new splice-s35.spec 10 and drawing-roads.spec 2, the rest); the tester's harness
+(nine scenarios, 78 steps): exit 0; against 7.41 no word past the frames (7.41: 4 steps), the same lines through boxes (2, s2-dnap) and
+label clashes (17), traces the same; 12 steps differ in sheets only (8 fewer, 4 one more where 7.41 printed words past the sheet); the
+sample test project on a phone and a computer: no page errors, 1,045m, 0 clashes, 3 sheets.
+
+Still to run: the full regression (`python3 tests/run_all.py`).
+
+Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
+
+## Done
+
+Beta 7.35 to 7.41 (2.45.37 to 2.45.43): run in full on 8 Dec for main 2.45.43 (the owner: "do full regression test to push to main as well", then "push to main only after all the changes pass on the beta 7.41"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.41's code as main 2.45.43 (8 Dec, 14:17 to 16:45 UTC): 111 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2764 of 2764 checks, 147 min; its 73 node files ran one at a time, `drawing-fixes.spec` 7 of 7 and `team-setup.spec` 8 of 8 among them. run_all.py does not run the splicing files, so on the same code: the seven splice-* files (`node --test tests/splice-*.cjs`): 99 tests, 99 pass, 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
+
 ## Beta 7.41 / 2.45.43 (on beta 7.40)
 
 The owner's recordings and photos of Beta 7.40 (items 106-115), "push all to beta when everything passes", then "push to main only after
@@ -259,10 +310,6 @@ computer (1366 × 768); 3 sheets, the same in the One PDF.
 
 Still to run: the full regression. Not checked here: Safari / WebKit. Open questions for the owner: photos printed on the sheets (not
 now); joined as found only between existing cables; the detailed drawing still laid out by the page (no pinned places there).
-
-Everything up to Beta 7.34 / main 2.45.36 was run in full on 5 Dec (see Done).
-
-## Done
 
 Beta 7.28 to 7.34 (2.45.30 to 2.45.36): run in full on 5 Dec for main 2.45.36 (the owner: "all good. push to main after all test pass"). The full regression (python3 tests/run_all.py, the scratch venv with Playwright and ezdxf) on beta 7.34's code as main 2.45.36 (5 Dec, 00:41 to 03:03 UTC): 107 files passed, 0 failed, 38 skipped (they need the private inputs: the company template, road packs made from the owner's files, the owner's surveys, large files, an older build), 2731 of 2731 checks, 142 min. The quick suite `node --test tests/*.test.cjs tests/*.spec.cjs` on the same code (the splicing tests are in it): 460 tests, 459 pass, 1 skip (the private company template), 0 fail. Not checked here: Safari / WebKit. Their sections as they were written:
 
