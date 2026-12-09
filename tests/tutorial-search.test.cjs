@@ -152,6 +152,8 @@ const LINES = [
   ['Box selection', 'cef box select · long press box', 'cef drawing'],
   // (stage 36, item 128, Route): pick a cable by a tap (map, Drawing, list); spans with a cable type on no RUN: not a cable yet, Make cable; a gap, Join; Split
   ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
+  // (stage 36, item 135, automatic grounding): Plan style › Pole details and span lengths › Automatic grounding (every 250–300 m on aerial cables) and Light cables: grounding
+  ['Stage 36', '!automatic grounding · !light cables grounding · grounding every 300 m · earthing · ground rod on poles', 'planstyle'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
