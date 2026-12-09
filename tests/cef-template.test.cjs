@@ -516,6 +516,17 @@ test('without a template: the CEF\'s DXF (with its layout tabs, and of the older
   for (const [pn, what] of WANT) { if (what === 'dxf all') { X.SK = JSON.parse(JSON.stringify(sk[pn])); X.IMG = { p1: JPG, p2: JPG, p3: JPG }; } got.push([pn, what, sha(await vm.runInContext(JOBS[what], X))]); }
   assert.deepEqual(got, WANT, 'as beta 7.16 made them');
 });
+/* (stage 36, item 134) the owner: "warnings must not be included to the print": a made-up plan whose UG leg runs through a fuel tank, on a client's template
+   (beside Layout1) and the generic one: no CHECK: UG LEG n CROSSES ... line on any of its sheets or in its DXF; the warning is the editor's (routeGeom's warn). */
+test('(stage 36, item 134) on the template too: a UG leg through something on the site, no CHECK line on any sheet or in the DXF', () => {
+  E.ARG = SK.named; const S = JSON.parse(vm.runInContext('JSON.stringify((() => { const S = JSON.parse(JSON.stringify(ARG)); S.els.push(newEl(\'tank\', 2.0, 9.1)); return S; })())', E));
+  E.ARG = S; assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(routeGeom(ARG).warn.map((w) => w.names))', E)), [['Fuel tank']], 'the editor\'s warning');
+  for (const [tn, tpl] of [['beside Layout1', SEED], ['the generic template', GENERIC]]) {
+    const r = onTpl(tpl, S), all = r.sheets.flatMap((s) => s.texts.map((t) => t[0]));
+    assert.deepEqual(all.filter((t) => /CHECK:|CROSSES/.test(t)), [], `${tn}: no CHECK line on its sheets`);
+    assert.ok(!/CHECK:|CROSSES/.test(r.text), `${tn}: nor in its DXF`); assert.ok(all.includes('PROPOSED FUEL TANK') || all.some((t) => /FUEL TANK/.test(t)), `${tn}: the tank drawn and named`);
+  }
+});
 test('(stage 35, item 119) on the template too: no red lines under the CEF table and the FOC UG table (how each UG length is made up, the AE fiber counted in the As-Plan); the rows\' lengths as before', () => {
   for (const [tn, tpl] of [['beside Layout1', SEED], ['the generic template', GENERIC]]) {
     const r = onTpl(tpl, SK.named), all = r.sheets.flatMap((s) => s.texts.map((t) => t[0]));

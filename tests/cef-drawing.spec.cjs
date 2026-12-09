@@ -21,6 +21,8 @@
      line moves them all in one Undo; a name tapped is picked (Hide, Highlight, Delete asks first). 113: a name highlighted (the Drawing's palette): on the
      isometric, the top view and the sheets, saved, Undo. 114: the Sheets zoomed and panned; a name dragged on a sheet moves it on the isometric too; the title
      retyped, larger, highlighted, deleted (asks), Undo, Put it back. A computer and a phone.
+   - (stage 36) 133: the Table tab has the CEF table's rows and no length breakdown under it (CABLE n UG FOC = … RUN + … UP AND DOWN). 134: a UG leg
+     through a tank is said in the Route tab, the button of what to check and Check and export, and on none of the Sheets. A phone and a computer.
    The plans are made by the engine in Node (vendor/cef 30_core.js); every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -439,6 +441,37 @@ for (const [dev, vp] of [['phone', { width: 390, height: 844, touch: true }], ['
       assert.deepEqual(miss, [], `${dev}, sheet ${i + 1}: every name picked there`); assert.ok(tried.length >= K.length / 2, `${dev}, sheet ${i + 1}: most of its names (${tried.length} of ${K.length})`);
     }
     await shot(page, `118-${dev}-sheets`);
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+/* (stage 36, item 133) the owner, on the lines under the editor's CEF table (CABLE n UG FOC = ... m RUN + ... m UP AND DOWN ...): "remove". The Table tab: the
+   CEF table's rows as the engine counts them, and no such line under it (the hint says how it counts; the AE cable counted in the As-Plan said there).
+   (item 134) "warnings must not be included to the print": a UG leg through a fuel tank is said on the screen (the Route tab, the button of what to check, Check
+   and export), and on none of the editor's Sheets. A phone and a computer. */
+for (const [dev, vp] of [['phone', { width: 390, height: 844, touch: true }], ['computer', { width: 1366, height: 768 }]]) {
+  test(`(stage 36, items 133 and 134) ${dev}: the Table tab, its rows and no length breakdown under it; a UG leg through a tank: said on the screen, on no sheet`, async () => {
+    const { ctx, page, fr, errors } = await open(plan(NAMED.replace('return S;', "S.els.push(newEl('tank', 2.0, 9.1)); return S;")), vp);
+    const tabTo = async (t) => { await fr.evaluate((t) => { openTab = t; tab = tabSync = t; sel = null; refresh(true); }, t); await page.waitForTimeout(400); };
+    await tabTo('table');
+    const T = await fr.evaluate(() => ({ text: document.getElementById('panel').textContent, rows: document.querySelectorAll('#panel table.t tr').length - 1, want: cefTable(S).length }));
+    assert.ok(T.want > 0 && T.rows === T.want, `the CEF table's rows (${T.rows} of ${T.want})`);
+    assert.ok(!/UG FOC =|UP AND DOWN|M RUN \+|m run \+/i.test(T.text), 'no length breakdown under the table');
+    assert.match(T.text, /How it counts: AE and UG are two cables, each with its own length\. The AE cable is counted in the As-Plan, not in this table\./, 'the hint (folded under i) says how it counts');
+    await fr.evaluate(() => { const t = document.querySelector('#panel table.t'); if (t) t.scrollIntoView({ block: 'start' }); }); await shot(page, `133-${dev}-table`);
+    /* 134: on the screen */
+    const st = await fr.evaluate(() => { const b = document.querySelector('#status [data-a="go-route"]'); return b ? b.textContent : ''; });
+    assert.match(st, /^\d+ to check$/, 'the button of what to check');
+    await tabTo('route');
+    assert.match(await fr.evaluate(() => [...document.querySelectorAll('#panel .warn')].map((w) => w.textContent).join(' | ')), /UG leg 1 runs through Fuel tank\. Move a point or change the run\./, 'the Route tab says it');
+    await fr.click('#panel details.fold.w > summary'); await page.waitForTimeout(300);
+    assert.ok(await fr.evaluate(() => { const w = document.querySelector('#panel details.fold.w .warn'); return !!(w && w.offsetParent); }), 'its fold (⚠ 1 to check) opened: shown');
+    await fr.evaluate(() => { const w = document.querySelector('#panel .warn'); if (w) w.scrollIntoView({ block: 'center' }); }); await shot(page, `134-${dev}-route`);
+    await tabTo('export');
+    assert.ok(await fr.evaluate(() => [...document.querySelectorAll('#panel ul.chk li.w')].some((l) => l.textContent === 'UG leg 1 runs through Fuel tank.')), 'Check and export lists it');
+    await fr.evaluate(() => { const w = [...document.querySelectorAll('#panel ul.chk li.w')].find((l) => /runs through/.test(l.textContent)); if (w) w.scrollIntoView({ block: 'center' }); }); await shot(page, `134-${dev}-check`);
+    /* 134: on none of the Sheets the editor shows (as exported) */
+    const sh = await fr.evaluate(() => appSheets(appSketch(ROOT)).map((q) => [q.name, q.prims.filter((p) => p.k === 'tx' && /CHECK:|CROSSES/.test(p.s)).map((p) => p.s)]));
+    assert.deepEqual(sh.filter((q) => q[1].length), [], 'no CHECK line on a sheet');
     assert.deepEqual(errors, []); await ctx.close();
   });
 }

@@ -39,6 +39,8 @@
    - (beta 7.41, stage 34, item 113) a name highlighted (S.lab[key].hl): a fill the size of its label box, over the lines and under the texts, in the SVG, the
      PDF and the DXF (true colour 420 and the nearest AutoCAD colour 62); none: the sheets as before. (item 114) a name moved on a sheet: the same offset the
      isometric keeps (S.lab[key][view]); a sheet's own text (site.stx) moved, retyped, sized, highlighted or left out, in the DXF and the PDF.
+   - (stage 36, item 134) a UG leg through something on the site: the editor's warning kept (routeGeom's warn), no CHECK: UG LEG n CROSSES … line on any
+     sheet, in the DXF of either kind or the PDF.
    Every name, number and place is made up. */
 'use strict';
 const { test } = require('node:test');
@@ -293,13 +295,15 @@ test('without the new choices, and away from what the fixes change, the CEF plan
   // (stage 35, item 119) re-pinned: the red lines under the CEF table and under the FOC UG table are gone (how each UG cable's length is made up, the AE
   // note, TRENCH CONDUIT: 1.5 m DEEP) and the trench row says its depth (OPEN TRENCH CONDUIT (1.5m DEEP)); checked text by text against beta 7.41 (d424657):
   // nothing else on these sheets changed. The KML, the table and its notes, and the empty plan are as before.
+  // (stage 36, item 133) the table's hashes re-pinned: the length formula (focFormula) is gone with the editor's breakdown under its CEF table; the table
+  // and its notes alone, the same hashes on beta 7.42 (4bf8e8b) and now; every sheet, DXF, PDF and KML as before.
   const WANT = [
-    ['noexit', 'dxf all', 'f373deb1e80bd29a'], ['noexit', 'dxf no det/ph', 'bda75b30c61d403c'], ['noexit', 'dxf R12', 'b27ef0fb443cf9a7'], ['noexit', 'sheets json', '2296a0e4a9477c00'], ['noexit', 'pdf', '243b498a134f2e47'], ['noexit', 'kml', 'a4b90c1189444284'], ['noexit', 'table', '3141969c5b829cc0'],
-    ['noexitPed', 'dxf all', '59f3aa562a41f77a'], ['noexitPed', 'dxf no det/ph', '446aeef395130fc6'], ['noexitPed', 'dxf R12', 'b17233d6b675ba42'], ['noexitPed', 'sheets json', '050d2e369625a915'], ['noexitPed', 'pdf', 'cc29972e15f097df'], ['noexitPed', 'kml', 'a4b90c1189444284'], ['noexitPed', 'table', '3f26895404ff6eee'],
-    ['empty', 'dxf all', 'e011696164a4dc5e'], ['empty', 'dxf no det/ph', 'e011696164a4dc5e'], ['empty', 'dxf R12', '061d7de859da70ee'], ['empty', 'sheets json', '35347a7093137c6e'], ['empty', 'pdf', '876026df87dd4c8b'], ['empty', 'kml', '079675d22df2e5f4'], ['empty', 'table', 'cb4cc2d1e3423703'],
-    ['epoleIdle', 'dxf all', 'f9b237e5ccd6bf3f'], ['epoleIdle', 'dxf no det/ph', 'c91bc19e8928372e'], ['epoleIdle', 'dxf R12', '4b91e5007fa040cb'], ['epoleIdle', 'sheets json', '62fa4553dc34c90b'], ['epoleIdle', 'pdf', '30dafd2bad9159c2'], ['epoleIdle', 'kml', '76bce7d7f8a6d381'], ['epoleIdle', 'table', 'c791fd7e501e7f2b'],
-    ['cabinOld', 'dxf all', 'b805fb08b5093a0b'], ['cabinOld', 'dxf no det/ph', '99ffee5ada841993'], ['cabinOld', 'dxf R12', 'b35f4c83741828a5'], ['cabinOld', 'sheets json', 'dcab9b30eb4d8eef'], ['cabinOld', 'pdf', '3f1fa2b4fbebffb7'], ['cabinOld', 'kml', '842ea6f1ef122a55'], ['cabinOld', 'table', '30c572d55901bdde']];
-  const X = engine(), JOBS = { 'dxf all': `(S1 = buildSheets(SK, {}), S2 = buildSheets(SK, { details: false, photos: false }), sheetsDXF(S1, { dims: {} }))`, 'dxf no det/ph': `sheetsDXF(S2, { dims: {} })`, 'dxf R12': `sheetsDXF(S2, { old: true })`, 'sheets json': `JSON.stringify(S1)`, pdf: `toPDF(S1, {}, SK)`, kml: `(() => { const g = geo(SK); return g ? toKML(SK, g) : '-'; })()`, table: `JSON.stringify([cefTable(SK), focFormula(SK), stdNote(SK)])` };
+    ['noexit', 'dxf all', 'f373deb1e80bd29a'], ['noexit', 'dxf no det/ph', 'bda75b30c61d403c'], ['noexit', 'dxf R12', 'b27ef0fb443cf9a7'], ['noexit', 'sheets json', '2296a0e4a9477c00'], ['noexit', 'pdf', '243b498a134f2e47'], ['noexit', 'kml', 'a4b90c1189444284'], ['noexit', 'table', '62fc79d9eb7284ab'],
+    ['noexitPed', 'dxf all', '59f3aa562a41f77a'], ['noexitPed', 'dxf no det/ph', '446aeef395130fc6'], ['noexitPed', 'dxf R12', 'b17233d6b675ba42'], ['noexitPed', 'sheets json', '050d2e369625a915'], ['noexitPed', 'pdf', 'cc29972e15f097df'], ['noexitPed', 'kml', 'a4b90c1189444284'], ['noexitPed', 'table', '0eb8c22249f03cc0'],
+    ['empty', 'dxf all', 'e011696164a4dc5e'], ['empty', 'dxf no det/ph', 'e011696164a4dc5e'], ['empty', 'dxf R12', '061d7de859da70ee'], ['empty', 'sheets json', '35347a7093137c6e'], ['empty', 'pdf', '876026df87dd4c8b'], ['empty', 'kml', '079675d22df2e5f4'], ['empty', 'table', '83740f861a38bc59'],
+    ['epoleIdle', 'dxf all', 'f9b237e5ccd6bf3f'], ['epoleIdle', 'dxf no det/ph', 'c91bc19e8928372e'], ['epoleIdle', 'dxf R12', '4b91e5007fa040cb'], ['epoleIdle', 'sheets json', '62fa4553dc34c90b'], ['epoleIdle', 'pdf', '30dafd2bad9159c2'], ['epoleIdle', 'kml', '76bce7d7f8a6d381'], ['epoleIdle', 'table', '8e09582e070528e0'],
+    ['cabinOld', 'dxf all', 'b805fb08b5093a0b'], ['cabinOld', 'dxf no det/ph', '99ffee5ada841993'], ['cabinOld', 'dxf R12', 'b35f4c83741828a5'], ['cabinOld', 'sheets json', 'dcab9b30eb4d8eef'], ['cabinOld', 'pdf', '3f1fa2b4fbebffb7'], ['cabinOld', 'kml', '842ea6f1ef122a55'], ['cabinOld', 'table', '38fbc70f53804ede']];
+  const X = engine(), JOBS = { 'dxf all': `(S1 = buildSheets(SK, {}), S2 = buildSheets(SK, { details: false, photos: false }), sheetsDXF(S1, { dims: {} }))`, 'dxf no det/ph': `sheetsDXF(S2, { dims: {} })`, 'dxf R12': `sheetsDXF(S2, { old: true })`, 'sheets json': `JSON.stringify(S1)`, pdf: `toPDF(S1, {}, SK)`, kml: `(() => { const g = geo(SK); return g ? toKML(SK, g) : '-'; })()`, table: `JSON.stringify([cefTable(SK), stdNote(SK)])` };
   const got = []; vm.runInContext('var S1, S2;', X);
   for (const [pn, what] of WANT) { if (what === 'dxf all') X.SK = vm.runInContext(`MK.${pn}()`, X); got.push([pn, what, sha(await vm.runInContext(JOBS[what], X))]); }
   assert.deepEqual(got, WANT, 'as beta 7.15 made them');
@@ -554,6 +558,21 @@ test('(stage 35, item 119) no red lines under the sheets\' CEF table and FOC UG 
     const O = JSON.parse(JSON.stringify(S)); O.site.stx = { 'ISOMETRIC|TRENCH CONDUIT: 1.5 m DEEP|1': { d: [3, 2], t: 'DEPTH' }, 'ISOMETRIC|UG FOC = 20.0 m RUN + 7.0 m UP AND DOWN|1': { hl: '#FFFF00', k: 1.2 }, 'TOP VIEW|FOC AE: COUNTED IN THE AS-PLAN, NOT IN THIS TABLE.|1': { off: 1 } };
     E.ARG = O; assert.equal(ng(run('JSON.stringify(buildSheets(ARG, { details: false, photos: false }))', S)), ng(JSON.stringify(SH)), `${nm}: an old plan with texts kept for those lines: the same sheets`);
   }
+});
+/* (stage 36, item 134) the owner, on the red CHECK: UG LEG n CROSSES ... lines: "warnings must not be included to the print". A made-up plan whose UG leg runs
+   through a fuel tank: the editor's warning is kept (routeGeom's warn: the Route tab, the button of what to check, Check and export), and no sheet writes it:
+   the legend and the top view (under its FOC UG table) as the app draws them, the DXF (with its layout tabs, and of the older kind), the PDF. */
+test('(stage 36, item 134) a UG leg through something on the site: the warning kept for the editor, on no sheet, in neither DXF nor the PDF', async () => {
+  const S = run('(() => { const S = JSON.parse(JSON.stringify(SK)); S.els.push(newEl(\'tank\', 2.0, 9.1)); return S; })()', mk('named')), CK = /CHECK:|CROSSES/;
+  assert.deepEqual(run('routeGeom(SK).warn.map((w) => [w.leg, w.names])', S), [[0, ['Fuel tank']]], 'the UG leg through the tank: the editor\'s warning');
+  E.ARG = S; const SH = run('buildSheets(ARG, {})', S);
+  for (const q of SH) assert.deepEqual(q.prims.filter((p) => p.k === 'tx' && CK.test(p.s)).map((p) => p.s), [], `${q.name}: no CHECK line`);
+  const top = SH.find((q) => q.name === 'TOP VIEW').prims.filter((p) => p.k === 'tx').map((p) => p.s), U = run('routeGeom(ARG).parts.filter((p) => p.sum.ugt > 0.05).map((p) => f1(p.sum.ugt) + \'m\')', S);
+  assert.ok(U.length && U.every((v) => top.includes(v)), `the FOC UG table as before: ${U}`);
+  for (const [nm, o] of [['the DXF', '{ dims: {} }'], ['the older DXF', '{ old: true }']]) assert.ok(!CK.test(run(`sheetsDXF(buildSheets(ARG, {}), ${o})`, S)), `${nm}: no CHECK line`);
+  if (!spawnSync('pdftotext', ['-v']).error) { const pdf = await vm.runInContext('toPDF(buildSheets(ARG, { details: false, photos: false }), {}, ARG)', E), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-134-')), f = path.join(dir, 's.pdf'); fs.writeFileSync(f, Buffer.from(pdf));
+    const t = String(spawnSync('pdftotext', [f, '-']).stdout); fs.rmSync(dir, { recursive: true, force: true });
+    assert.ok(!CK.test(t), 'the PDF: no CHECK line'); assert.match(t, /FUEL TANK/, 'the PDF read (the tank named)'); }
 });
 /* (stage 35, item 118) the owner: "some labels has duplicates and these duplicates cannot be selected.. check and rectify". On made-up plans: the sample, and
    the sample with two more cables along the same way (each cable its own closure, loop, riser pipe and U-guard, the same words as the first's). */

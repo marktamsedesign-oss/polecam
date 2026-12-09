@@ -455,7 +455,8 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
       rg.join && rg.join.none ? 'THE CABLE IS ONE LENGTH: UP THE RISER (UG) AND ON FROM THE LOOP AS AERIAL CABLE (AE). NO CLOSURE ON THE RISER POLE.' : 'FOC AE AND FOC UG ARE TWO CABLES. THEY MEET IN THE CLOSURE ON THE RISER POLE.', 'POSITIONS COME FROM THE SURVEY SKETCH. VERIFY ON SITE BEFORE BUILDING.',
       si.kind === 'fenced' && si.cut !== 'none' ? 'THE TWO FENCE SIDES NEAREST THE VIEWER ARE NOT DRAWN, SO THAT THE PLAN INSIDE SHOWS. ON SITE THE FENCE IS COMPLETE.' : '', nD ? 'SEE THE DETAILS SHEET FOR THE INSIDE OF A ' + (S.els.some(e => e.t === 'cabin' && e.tr && e.inside) ? (S.els.some(e => e.t === 'cabin' && !e.tr && e.inside) ? 'CABIN OR TELCO ROOM' : 'TELCO ROOM') : 'CABIN') + ' AND THE RACK UNITS OF THE ODF.' : '', stdNote(S)].filter(Boolean).map((t, i) => (i + 1) + '. ' + t);
     yn = para(G, xR, yn, N, 2.3, cw, 'tx');
-    if (rg.warn.length) para(G, xR, yn - 4, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 2.3, cw, 'tp', true);
+    /* (stage 36, item 134) the owner, on the red CHECK: UG LEG n CROSSES … lines: "warnings must not be included to the print". A UG leg through something
+       standing on the site is said on the screen only (the Route tab, the button of what to check, Check and export); no sheet writes it. */
     push('LEGEND', G, null, images);
   } else n++;
   if (want('ISOMETRIC')) { /* 4. the isometric, with the part details in the room it leaves and the CEF table on the right */
@@ -497,12 +498,11 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     /* beta 6.7 (the owner: "the length of the UG fiber has so many on the table … but shows only 1 on the plan"; "the AE fiber is also
        written"): one row for each UG cable, its whole length, the same figure the plan writes in the cable's name (PROPOSED … FOC UG:
        28.4m). (stage 35, item 119) Nothing under the table any more: how each length is made up and that the AE fiber is counted in the As-Plan were
-       red lines the owner does not need ("remove these red text/notes on the CEF plan sheets"). The check of a UG leg that crosses an item stays. */
+       red lines the owner does not need ("remove these red text/notes on the CEF plan sheets"). (stage 36, item 134) Nor the check of a UG leg that crosses an
+       item: a warning is the editor's, never the print's. */
     const CB = cables(S), PD = rg.parts.map((p, k) => k).filter(k => rg.parts[k].sum.ugt > 0.05);
     const rows = PD.map((k, i) => [i + 1, ('PROPOSED ' + String(CB[k].ug.cable || '').trim() + ' FOC UG').replace(/\s+/g, ' '), f1(rg.parts[k].sum.ugt) + 'm']);
-    let y = PAN.y1;
-    if (rows.length) y = drawTable(G, px, y, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS);
-    if (rg.warn.length) para(G, px, y - 2, rg.warn.map(w => 'CHECK: UG LEG ' + (w.leg + 1) + ' CROSSES ' + w.names.join(', ').toUpperCase() + '.'), 1.8, pw, 'tp', true);
+    if (rows.length) drawTable(G, px, PAN.y1, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS);
     push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   /* details: the inside of the cabin and the open cabinets, each enlarged to its own scale */

@@ -1313,7 +1313,8 @@ function cefTable(S) {
   const cab = c => { c = String(c || ''); const sp = c.indexOf(' '); return sp > 0 ? [c.slice(0, sp), c.slice(sp + 1)] : [c, '']; }, CB = cables(S), drawn = CB.map((R, k) => k).filter(k => !k || cableDrawn(CB[k])), focRows = [];
   /* beta 6.7 (the owner: "the AE fiber is also written which should [not] because it will be counted from the asplan itself"): the UG fiber
      only, one row for each cable, its whole length as the plan writes it in the cable's name (PROPOSED … FOC UG: 28.4m); the AE fiber is
-     counted in the As-Plan (the editor's Table tab says so, focFormula; the sheets no longer write it under the table, stage 35 item 119) */
+     counted in the As-Plan (the editor's Table tab says so in its hint; the sheets no longer write it under the table, stage 35 item 119; (stage 36, item 133)
+     nor the editor's Table tab how each UG length is made up) */
   for (const k of drawn) { const sm = rg.parts[k].sum, c = cab(CB[k].ug.cable), Lf = sm.ugt; if (Lf <= 0.05) continue; focRows.push(['UG ' + c[0] + ' FOC' + (drawn.length > 1 ? ' - C' + (k + 1) : ''), c[1], '', Lm(Lf)]); }      /* (14 Nov) one row for each cable */
   const dps = Array.from(new Set(S.runs.filter(r => r.kind === 'trench' && r.st === 'P').map(r => f1(runDepth(r))))), deep = trench > 0.05 ? (dps.length > 1 ? 'SEE PLAN' : (dps[0] || f1(UGD)) + 'm DEEP') : '';
   const TR = S.runs.filter(r => r.kind === 'trench' && r.st === 'P'), TT = Array.from(new Set(S.runs.filter(r => (r.kind === 'conduit' || r.kind === 'encase') && r.st === 'P' && buried(r)).map(r => runN(r) + '-' + runMM(r) + 'mm')));      /* (22:24) the proposed conduits that are drawn say the runs and the size; with none drawn, the standard */
@@ -1341,15 +1342,6 @@ function cefTable(S) {
     ['U-GUARD', '', '', Lm(guard)]
   ];
 }
-/* how each UG cable length is made up (beta 6.7: the UG fiber only; the AE fiber is counted in the As-Plan, said once). (stage 35, item 119) only the editor's Table tab writes it now, not the sheets */
-function focFormula(S) {
-  const rg = routeGeom(S), o = [], P = rg.parts.filter(p => p.sum.total > 0.05), many = P.length > 1;
-  for (const p of many ? P : [rg]) { const g = p.sum, w = many ? 'CABLE ' + (rg.parts.indexOf(p) + 1) + ' ' : '';
-    if (g.ugt > 0.05) o.push(w + 'UG FOC = ' + f1(g.ugm - g.vert - g.inside) + ' m RUN + ' + f1(g.vert) + ' m UP AND DOWN' + (g.inside > 0.05 ? ' + ' + f1(g.inside) + ' m INSIDE THE ' + (S.els.some(e => e.t === 'cabin' && !e.tr && e.inside) ? 'CABIN' : 'TELCO ROOM') : '') + (g.allow > 0.05 ? ' + ' + f1(g.allow) + ' m SPAN LENGTH ALLOWANCE (' + ALLOW_PCT + ' %)' : '') + ' = ' + f1(g.ugt) + ' m'); }      /* (2.45.1 / beta 6.9: + its allowance) */
-  if (rg.sum.ae > 0.05) o.push(aeNote());
-  return o;
-}
-const aeNote = () => 'FOC AE: COUNTED IN THE AS-PLAN, NOT IN THIS TABLE.';      /* beta 6.7 */
 
 /* ---------- drawing primitives (metres, y up) ---------- */
 function Gfx() { this.p = []; }
