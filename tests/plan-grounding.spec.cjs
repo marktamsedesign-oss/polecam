@@ -17,6 +17,10 @@
    2.1, 4.2 and 8.5 km on made-up poles 100 m apart, each from its own made-up site; a closure of the user's on one, a dummy NAP of the user's on another. The Route
    check: a dummy NAP recommended on a light cable, a closure on the others; every stretch within 2 km / 4 km as the PMI counts it (its spans with their 10 %
    allowance, its loops); with no allowance the 1.9 km light cable needs none; the user's closures kept and counted.
+   Stage 37, decision 3: the PMI counts the groundings (PROPOSED GROUNDING in an As-Plan, GROUNDING in an As-Built: a row of its own, each pole once, in each
+   sheet's BOQ table where its pole is, the README says it); a third made-up project: a 24C branch from a pole of a 72C figure 8, a 48C on from the 72C's
+   closure pole where it ends, a loose 24C stretch (on no RUN) from another pole: each measured from the last grounding before its pole, the closure pole
+   grounded where the spacing falls on it, the loop poles in the window taken.
    Uses an isolated browser profile and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -70,8 +74,19 @@ const G_FIB = [fiber(1, 'F72', F1), fiber(2, 'L12', F2), fiber(3, 'U144', ['q12'
 const NAMEOF = Object.fromEntries(G_RECS.map((r) => [r.id, r.poleId]));
 /* What the rule gives here (26 m apart: 260 and 286 m are in 250–300 m): from the one placed by hand at p3 (78 m), p13 (260 m on: the surveyor's loop, taken
    first over p14), then p24 is marked No grounding (and has the app's loop): p23 (260 m on); then p34 (286 m), p45 (286 m); p50 is 130 m on. Light cables
-   On: from its start p50, q11 (286 m). */
-const WANT_ON = ['p13', 'p23', 'p34', 'p45'], WANT_LIGHT = ['q11'];
+   On: (stage 37, decision 3) the light cable starts at p50, where the figure 8 ends: measured from p45 (130 m back), q6 (130 + 156 = 286 m); before, from p50
+   as if grounded, q11. */
+const WANT_ON = ['p13', 'p23', 'p34', 'p45'], WANT_LIGHT = ['q6'];
+
+/* ---------- (stage 37, decision 3) the branch project: RUN 1 72C figure 8 t2, r1…r35 (40 m apart, east), the user's closure at r35; RUN 2 24C from r9 (a
+   branch, north) b1…b12; RUN 3 48C from r35 (on from the closure) c1…c10; a loose 24C stretch (on no RUN) from r20 (south) s1…s9 ---------- */
+const BN = 'DEMO GROUNDING BRANCH', BS = 40, B_RECS = [site(BN, 't2', 'DEMO SITE MIN9702', LA0, LO0)];
+for (let i = 1; i <= 35; i++) B_RECS.push(pole(BN, `r${i}`, `CC-${9700 + i}`, LA0, LO0 + dLon(i * BS), i === 35 ? { closure: true, closureId: 'CL-9701', boq: { clo: '72C', cloSt: 'New' } } : null));
+for (let j = 1; j <= 12; j++) B_RECS.push(pole(BN, `b${j}`, `CC-${9740 + j}`, LA0 + dLat(j * BS), LO0 + dLon(9 * BS)));
+for (let j = 1; j <= 10; j++) B_RECS.push(pole(BN, `c${j}`, `CC-${9760 + j}`, LA0, LO0 + dLon((35 + j) * BS)));
+for (let j = 1; j <= 9; j++) B_RECS.push(pole(BN, `s${j}`, `CC-${9780 + j}`, LA0 - dLat(j * BS), LO0 + dLon(20 * BS)));
+const B1 = ['t2', ...Array.from({ length: 35 }, (_, i) => `r${i + 1}`)], B2 = ['r9', ...Array.from({ length: 12 }, (_, j) => `b${j + 1}`)], B3 = ['r35', ...Array.from({ length: 10 }, (_, j) => `c${j + 1}`)];
+const B_FIB = [fiber(1, 'F72', B1), fiber(2, 'F24', B2), fiber(3, 'F48', B3)], B_LOOSE = [['r20', 's1', 'F24'], ...Array.from({ length: 8 }, (_, j) => [`s${j + 1}`, `s${j + 2}`, 'F24'])];
 
 /* ---------- the closure project: light cables and 72C figure 8s of 1.9, 2.1, 4.2 and 8.5 km, poles 100 m apart, each from its own site ---------- */
 const CN = 'DEMO CLOSURE SPACING', KMS = [1.9, 2.1, 4.2, 8.5], C_RECS = [], C_FIB = [];
@@ -101,7 +116,7 @@ async function open(NAME, RECS, FIB, o) {
     localStorage.setItem('polecam.settings', JSON.stringify({ projects: [NAME], project: NAME, sampleDone: true, saveCheck: false, zone: 51, user: USER, v17: 1, v20: 1, v64addr: 1, plNotice: 1, routeTip: true, rtGrabTip: true, drawHintOff: true, drawMapKind: 'off', drawLegendOpen: leg,
       exp: { dxfMode: 'tpl', dxfPdf: false, dxfCef: false, planOut: 'files', dxfPhotos: false, focPct: 10, ...exp }, ...(pl ? { plStyle: pl } : {}),
       meta: { [NAME]: { mode: 'survey', purpose, contractor: 'DEMO CONTRACTOR', links: LINKS, fibers: FIB, cables24: true } } }));
-  }, { RECS, NAME, USER, LINKS: linksOf(FIB), FIB, exp: o.exp || {}, pl: o.pl || null, leg: !o.shots, purpose: o.purpose || 'As-plan' });
+  }, { RECS, NAME, USER, LINKS: linksOf(FIB).concat(o.links || []), FIB, exp: o.exp || {}, pl: o.pl || null, leg: !o.shots, purpose: o.purpose || 'As-plan' });
   await page.goto(base + 'index.html');
   await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
@@ -112,7 +127,9 @@ async function open(NAME, RECS, FIB, o) {
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-blocks.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = [];
-    T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ pts: JSON.parse(JSON.stringify(job.pts.map((p) => ({ id: p.id, el: p.el, ground: !!p.ground, gndAuto: !!p.gndAuto, mloop: !!p.mloop })))), gndSet: job.gndSet, counts: JSON.parse(JSON.stringify(out.report.counts || {})) }); return out; };
+    T.build = function (seed, job) { const out = real.call(this, seed, job), R = out.report || {}; window.__exp.push({ pts: JSON.parse(JSON.stringify(job.pts.map((p) => ({ id: p.id, el: p.el, ground: !!p.ground, gndAuto: !!p.gndAuto, mloop: !!p.mloop })))), gndSet: job.gndSet, counts: JSON.parse(JSON.stringify(R.counts || {})),
+      xrows: JSON.parse(JSON.stringify(job.pmiExtraRows || [])), pmiGnd: (job.values || {}).PMI_GROUNDING, gndItems: ((job.pmiItems || {}).points || []).filter((x) => x.v && x.v.PMI_GROUNDING).map((x) => x.id),
+      grid: JSON.parse(JSON.stringify(((R.boqGrid || {}).check || []).filter((c) => /GROUNDING/.test(c.row)))) }); return out; };
     const C = window.PoleCore, mz = C.makeZipParts; window.__zip = null; C.makeZipParts = function (parts) { window.__zip = parts.filter((x) => /README/.test(x.name)).map((x) => ({ name: x.name, data: typeof x.data === 'string' ? x.data : '' })); return mz.apply(this, arguments); };
   }, SEED);
   return { ctx, page, errors };
@@ -130,7 +147,7 @@ async function exportPlan(page) {
   await page.evaluate(() => { document.getElementById('resultBox').hidden = true; document.getElementById('doDxf').click(); });
   for (let i = 0; i < 240; i++) {
     await page.waitForTimeout(250);
-    const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden }));
+    const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden || !!(window.__exp.length && window.__zip) })); // (the plan made and its ZIP's README kept: after Export as they are (poles on no cable) the Export sheet opens again)
     if (st.ask) { await page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => /Export (without|as it is)|Export as they are/i.test(b.textContent)) || document.querySelector('#askBox .row button.primary') || B.pop()).click(); }); continue; }
     if (st.res) break;
   }
@@ -138,8 +155,17 @@ async function exportPlan(page) {
   return { ...e[0], readme: await page.evaluate(() => ((window.__zip || []).find((x) => /README\.txt$/.test(x.name)) || {}).data || '') };
 }
 /** The cable from the start to each grounding, and between them, to the end (metres, as the app measures them): RUN 1 (and RUN 2). */
-const along = (ids, grounded) => { const by = new Map(G_RECS.map((r) => [r.id, r])), d = [0]; for (let i = 1; i < ids.length; i++) { const a = by.get(ids[i - 1]), b = by.get(ids[i]); const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2; d.push(d[i - 1] + 2 * RR * Math.asin(Math.sqrt(h))); }
+const along = (ids, grounded, recs) => { const by = new Map((recs || G_RECS).map((r) => [r.id, r])), d = [0]; for (let i = 1; i < ids.length; i++) { const a = by.get(ids[i - 1]), b = by.get(ids[i]); const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2; d.push(d[i - 1] + 2 * RR * Math.asin(Math.sqrt(h))); }
   const at = [0]; ids.forEach((id, i) => { if (i && i < ids.length - 1 && grounded.includes(id)) at.push(d[i]); }); at.push(d[d.length - 1]); return at.slice(1).map((x, i) => Math.round(x - at[i])); };
+/** (stage 37, decision 3) The PMI's grounding row: its label, the count (each pole once), each grounding where its pole is (each sheet's BOQ table) and the
+    sheets adding up to it; the README's PMI line says what it counts. (The made-up template has no PMI table of its own: the row at its foot, see
+    plan-grounding.test.cjs.) */
+function pmiRow(e, label, ids) {
+  assert.deepEqual(e.xrows.filter((x) => x[1] === 'PMI_GROUNDING'), [[label, 'PMI_GROUNDING']], `the PMI's added rows: ${JSON.stringify(e.xrows)}`);
+  assert.equal(e.pmiGnd, String(ids.length), 'the PMI: one for each pole grounded'); assert.deepEqual(sortIds(e.gndItems), sortIds(ids), 'each where its pole is');
+  assert.deepEqual(e.grid.map((c) => [c.row, c.pmi, c.sum, c.ok]), [[label, String(ids.length), String(ids.length), true]], 'the sheets\' BOQ tables add up to it');
+  assert.match(e.readme, new RegExp(`grounding = the grounding sets the plan draws, each pole once`), 'the README says what it counts');
+}
 
 test('Automatic grounding: On by default (a project of before), every 250–300 m on the figure 8, the light cable Off by default, On or Off; the plan, the BOQ, the Excel BOQ, the KMZ fill, the README and the Drawing agree', async () => {
   const { ctx, page, errors } = await open(GN, G_RECS, G_FIB);
@@ -169,6 +195,7 @@ test('Automatic grounding: On by default (a project of before), every 250–300 
     assert.deepEqual(sortIds(e.pts.filter((p) => p.gndAuto).map((p) => p.id)), sortIds(WANT_ON), 'the app\'s');
     assert.equal(e.counts.grounding, 5, `the DXF: 5 groundings drawn (${JSON.stringify(e.counts)})`); assert.equal(e.counts.groundingAuto, 4, 'the DXF: 4 of them the app\'s');
     assert.match(e.readme, /Automatic grounding: aerial cables every 250–300 m \(not the light cable\)[^\n]*: 5, 4 added by the app/, `the README: ${(e.readme.match(/^.*Grounding.*$/m) || [''])[0]}`);
+    pmiRow(e, 'PROPOSED GROUNDING', ['p3', ...WANT_ON]); // ((stage 37, decision 3) the PMI: a row of its own)
     // the Drawing: GR* on the app's, its legend
     await closeAll(page); await page.evaluate(() => document.getElementById('drawBtn').click()); await page.waitForTimeout(1500); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
     await page.evaluate(() => window.__polecam.drwPlanHold(true)); await page.waitForTimeout(600); // (the Drawing's own view: its tags and legend)
@@ -178,7 +205,7 @@ test('Automatic grounding: On by default (a project of before), every 250–300 
     // Light cables: grounding On: the light cable too (from its start, p50)
     await closeAll(page); await page.evaluate(() => window.__polecam.openStyle(null, 'stPole')); await page.waitForTimeout(700); await setG(page, 'light', true); await page.waitForTimeout(400);
     F = await filled(page); assert.deepEqual(F.auto, sortIds([...WANT_ON, ...WANT_LIGHT]), 'the light cable too');
-    const g2 = along(F2, F.ground); assert.ok(g2.every((m) => m <= 300), `RUN 2: never more than 300 m (${g2})`);
+    const g2 = along(F1.slice(45).concat(F2.slice(1)), F.ground); assert.ok(g2.every((m) => m <= 300) && g2[0] >= 250, `RUN 2, from p45 on RUN 1: never more than 300 m (${g2})`);
     assert.equal(await page.evaluate(() => JSON.stringify(window.__polecam.S.plStyle.gnd)), JSON.stringify({ auto: true, light: true }), 'kept');
     assert.match(await page.evaluate(() => document.querySelector('#stPole > summary .secsum').textContent), / · grounding on the light cables too$/, 'the card says it');
     // Off: the pole marked by hand only (its grounding stays); the light cables row greyed
@@ -188,6 +215,7 @@ test('Automatic grounding: On by default (a project of before), every 250–300 
     assert.match(ui.sum, /^Off/); assert.equal(ui.dim, true, 'the light cables row greyed'); assert.match(ui.why, /Only with Automatic grounding on/, `why: ${ui.why}`); assert.match(ui.card, / · automatic grounding off$/, `the card says it: ${ui.card}`);
     e = await exportPlan(page);
     assert.deepEqual(e.pts.filter((p) => p.ground).map((p) => p.id), ['p3'], 'Off: the plan grounds the one placed by hand only'); assert.equal(e.counts.grounding, 1); assert.equal(e.counts.groundingAuto, 0);
+    pmiRow(e, 'PROPOSED GROUNDING', ['p3']);
     assert.ok(!e.pts.some((p) => p.mloop && p.ground && p.id !== 'p3'), 'a loop pole is no longer grounded for its loop');
     const Q2 = Object.fromEntries((await page.evaluate(() => window.__polecam.surveyQty(window.__polecam.points.filter((p) => p.project === window.__polecam.S.project)).rows)).map(([c, q]) => [c, q]));
     assert.equal(Q2.GROUNDING, 1); assert.equal(Q2.GROUNDING_AUTO || 0, 0);
@@ -212,8 +240,29 @@ test('As-Built: grounding as before stage 36, at the pole marked for it and at e
     assert.ok(!e.pts.some((p) => p.gndAuto), 'none the app\'s');
     assert.equal(e.counts.grounding, 3, `the DXF: 3 groundings drawn (${JSON.stringify(e.counts)})`); assert.ok(!('groundingAuto' in e.counts), 'no count of the app\'s');
     assert.match(e.readme, /Grounding at every pole with a loop or marked for it: 3\./, `the README, as before: ${(e.readme.match(/^.*Grounding.*$/m) || [''])[0]}`);
+    pmiRow(e, 'GROUNDING', ['p3', 'p13', 'q12']); // ((stage 37, decision 3) the PMI: the poles it grounds, GROUNDING (not proposed))
     await closeAll(page); await page.evaluate(() => window.__polecam.openStyle(null, 'stPole')); await page.waitForTimeout(700);
     assert.match(await page.evaluate(() => document.getElementById('psGndSum').textContent), /This project grounds as before: every pole with a loop or marked Grounding\.$/, 'Plan style says it');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(stage 37, decision 3) a branch is measured from the last grounding before its pole on the cable it branches from; a closure pole grounded where the spacing falls on it; the loop pole in the window taken', async () => {
+  const { ctx, page, errors } = await open(BN, B_RECS, B_FIB, { links: B_LOOSE });
+  try {
+    /* RUN 1 from the site: r7, r14, r21, r28 (each 280 m, each with the app's loop); r35, the closure pole where RUN 1 ends, 280 m after r28: grounded (RUN 3
+       goes on from it; before, the cable on from it counted it grounded and it got none). RUN 3: c7 (280 m from r35). RUN 2 from r9, 80 m after r7: b5 (80 +
+       200 = 280 m; before, b7 as if r9 were grounded). The loose 24C stretch from r20, 240 m after r14: s1 (280 m), then s8 (before, s7). */
+    const F = await filled(page), WANT = ['r7', 'r14', 'r21', 'r28', 'r35', 'b5', 'c7', 's1', 's8'];
+    assert.deepEqual(F.auto, sortIds(WANT), 'the app\'s groundings'); assert.deepEqual(F.ground, sortIds(WANT), 'none by hand');
+    const loops = await page.evaluate(() => window.__polecam.autoLoops().map((x) => x[0]));
+    ['r7', 'r14', 'r21', 'r28', 'c7'].forEach((id) => assert.ok(loops.includes(id) && F.auto.includes(id), `${id}: the app's loop in the window, grounded`));
+    for (const [ids, what] of [[B1.concat(B3.slice(1)), 'RUN 1 and RUN 3 on from the closure pole'], [B1.slice(0, 10).concat(B2.slice(1)), 'RUN 2 from the site through r9'], [B1.slice(0, 21).concat(B_LOOSE.map((l) => l[1])), 'the loose stretch from the site through r20']]) {
+      const g = along(ids, F.ground, B_RECS); assert.ok(g.every((m) => m <= 300), `${what}: never more than 300 m (${g})`); assert.ok(g.slice(0, -1).every((m) => m >= 250), `${what}: 250 m at least (${g})`);
+    }
+    const e = await exportPlan(page);
+    assert.deepEqual(sortIds(e.pts.filter((p) => p.ground).map((p) => p.id)), sortIds(WANT), 'the plan'); assert.equal(e.counts.grounding, WANT.length, `the DXF: ${JSON.stringify(e.counts)}`);
+    pmiRow(e, 'PROPOSED GROUNDING', WANT);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

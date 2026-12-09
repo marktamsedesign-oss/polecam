@@ -2036,17 +2036,28 @@
       first in the stretch (a pole with a maintenance loop, where the plan grounded before) }. From the cable's start (the start counts as one): the
       next grounding lo to hi metres on from the last one, on a pole there (pref first, then the farthest); none there, the last pole before hi
       (nearer than lo: the poles allow no more); a span longer than hi, the next pole (not the cable's end). A grounding counts for every cable on
-      its pole; the end gets none of its own (the last grounding within hi of it). Returns { at: Map id -> run index (the groundings added),
-      over: [{ run, from, to, m }] (a stretch still longer than hi: a long span, or no pole to ground) }. */
+      its pole; the end gets none of its own (the last grounding within hi of it).
+      (stage 37, decision 3; the owner: "it can if the distance requires") A cable that starts at a point of another cable (a branch at a pole, or the
+      cable on from a closure where the other one ends) does not count its start as grounded: its first stretch is measured from the last grounding
+      before that point on the cable it starts from (that one worked out first; the first such cable in the order), so its first pole (a closure pole
+      too) or the next ones are grounded when the distance requires. A start grounded already, or on no other cable (a site), counts as before.
+      Returns { at: Map id -> run index (the groundings added), over: [{ run, from, to, m }] (a stretch still longer than hi: a long span, or no pole
+      to ground; from: the grounding it is measured from, on the cable it starts from for a branch's first stretch) }. */
   function gndAlong(runs, o) {
     o = o || {}; const lo = +o.lo > 0 ? +o.lo : 250, hi = +o.hi > 0 ? +o.hi : 300, E = 1e-6, ok = o.ok || (() => true), has0 = o.has || (() => false), pref = o.pref || (() => false);
     const at = new Map(), over = [], has = (id) => at.has(id) || !!has0(id);
-    (runs || []).forEach((r, ri) => {
-      const P = (r && r.ids) || [], d = (r && r.d) || []; if (P.length < 2) return; let li = 0;
+    const R = (runs || []).map((r) => ({ P: (r && r.ids) || [], d: (r && r.d) || [] })), aug = new Array(R.length).fill(null);
+    const since = new Map(); // (each point of the cables worked out: the cable since the last grounding there, m, and that grounding, g)
+    const left = R.map((_, ri) => ri).filter((ri) => R[ri].P.length >= 2), inner = (rj, id) => R[rj].P.indexOf(id) > 0;
+    while (left.length) {
+      let k = left.findIndex((ri) => !left.some((rj) => rj !== ri && inner(rj, R[ri].P[0]))); if (k < 0) k = 0; // (a cable after the one it starts from)
+      const ri = left.splice(k, 1)[0], { P: P0, d: d0 } = R[ri], b = !has(P0[0]) && since.get(P0[0]), v = !!(b && b.m > E);
+      const P = v ? [b.g, ...P0] : P0.slice(), d = v ? [+d0[0] - b.m, ...d0] : d0.slice(); aug[ri] = { P, d }; // (a branch: from the grounding before it)
+      let li = 0;
       for (let last = 1; last < P.length; last++) {
         for (let guard = 0; guard < 10000 && d[last] - d[li] > hi + E; guard++) {
           const upto = has(P[last]) ? last - 1 : last; let pick = -1, best = null;
-          for (let j = li + 1; j <= upto; j++) { const x = d[j] - d[li]; if (x < lo - E || x > hi + E || !ok(P[j])) continue; const k = [pref(P[j]) ? 1 : 0, x]; if (!best || k[0] > best[0] || (k[0] === best[0] && k[1] > best[1])) { best = k; pick = j; } }
+          for (let j = li + 1; j <= upto; j++) { const x = d[j] - d[li]; if (x < lo - E || x > hi + E || !ok(P[j])) continue; const kk = [pref(P[j]) ? 1 : 0, x]; if (!best || kk[0] > best[0] || (kk[0] === best[0] && kk[1] > best[1])) { best = kk; pick = j; } }
           if (pick < 0) for (let j = upto; j > li; j--) if (ok(P[j]) && d[j] - d[li] <= hi + E) { pick = j; break; } // (the last pole before hi)
           if (pick < 0) for (let j = li + 1; j <= upto && j < P.length - 1; j++) if (ok(P[j])) { pick = j; break; } // (a span longer than hi: the next pole)
           if (pick < 0) break;
@@ -2054,9 +2065,10 @@
         }
         if (has(P[last])) li = last;
       }
-    });
-    (runs || []).forEach((r, ri) => { // what is still longer than hi between two groundings (the start and the end count)
-      const P = (r && r.ids) || [], d = (r && r.d) || []; if (P.length < 2) return; let a = 0;
+      let g = 0; P.forEach((id, i) => { if (i && has(id)) g = i; if (!since.has(id)) since.set(id, { m: d[i] - d[g], g: P[g] }); }); // (for the cables that start on it)
+    }
+    aug.forEach((r, ri) => { // what is still longer than hi between two groundings (the start, or the grounding before a branch, and the end count)
+      if (!r) return; const { P, d } = r; let a = 0;
       for (let k = 1; k < P.length; k++) { if (k < P.length - 1 && !has(P[k])) continue; if (d[k] - d[a] > hi + E) over.push({ run: ri, from: P[a], to: P[k], m: d[k] - d[a] }); a = k; }
     });
     return { at, over };
