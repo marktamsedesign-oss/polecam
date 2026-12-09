@@ -178,11 +178,17 @@
     /* ([E56] stage 33, item 98) an element this change moves (its symbol's edit changed): its words go with it as they are to it, not kept where they were */
     var mv = {}; vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, m = mv[v] = {};
       Object.keys(E0).concat(Object.keys(E1)).forEach(function (k) { if (/^sym:/.test(k) && JSON.stringify(E0[k] || null) !== JSON.stringify(E1[k] || null)) m[k.slice(4)] = 1; }); });
+    /* ((stage 37, item 138) a piece of a label laid out anew by Edit text's format (its own, or its kind's: All like it): the label's other pieces
+       stacked with it by the engine, not put back where they were) */
+    var LAYF = ['al', 'wr', 'sp', 'ts', 'fnt', 'b'], lay = function (e) { e = e || {}; return JSON.stringify(LAYF.map(function (f) { return e[f] == null ? null : e[f]; })); }, gch = {};
+    vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, g = gch[v] = {}, f0 = E0['@fmt'] || {}, f1 = E1['@fmt'] || {}, kd = {};
+      Object.keys(f0).concat(Object.keys(f1)).forEach(function (x) { if (lay(f0[x]) !== lay(f1[x])) kd[x] = 1; });
+      Object.keys(E0).concat(Object.keys(E1), Object.keys(K.v[v].c)).forEach(function (k) { var gk = grpOf(k, v); if (gk && (lay(E0[k]) !== lay(E1[k]) || (SP.partKind && kd[SP.partKind(k, ptType)]))) g[gk] = 1; }); });
     var pass = function (re, w) {
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][k.split(':')[1]]) return; var bx = boxK(k, v); if (!bx) return;
+        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][k.split(':')[1]]) return; if (gch[v][grpOf(k, v)]) return; var bx = boxK(k, v); if (!bx) return;
           var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
           /* (a word the app placed ([E42]) is drawn where its own place and the app's move put it: kept, its own place is where it was, less that move) */
           var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp, au = !(o.dx || o.dy) ? (O.auto || {})[k] || (O.auto || {})[grpOf(k, v)] || null : null; o.dx = +((o.dx || 0) + dx / s + (au ? au[0] : 0)).toFixed(3); o.dy = +((o.dy || 0) + dy / s + (au ? au[1] : 0)).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });

@@ -998,6 +998,11 @@
       let shut = false; try { const w = $('spliceFrame').contentWindow; shut = !!(w && w.AskPage && w.AskPage.back && w.AskPage.back()); } catch (e) { /* not loaded yet */ }
       if (shut) { history.pushState({ sheet: 'spliceSheet' }, ''); return; }
     }
+    // (stage 37, item 138) the CEF plan: its Edit text closes first, not the plan
+    if (!pendingClose.length && stack[stack.length - 1] === 'cefSheet') {
+      let shut = false; try { const w = $('cefFrame').contentWindow; shut = !!(w && w.CEF && w.CEF.back && w.CEF.back()); } catch (e) { /* not loaded yet */ }
+      if (shut) { history.pushState({ sheet: 'cefSheet' }, ''); return; }
+    }
     // v2.21: the phone's Back on a record with unsaved changes: it stays open and asks
     if (!pendingClose.length && stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) {
       history.pushState({ sheet: 'editor' }, '');

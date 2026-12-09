@@ -18,6 +18,8 @@ const SHELL = [
   'vendor/cmd/cmdline.js',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
+  // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
+  'vendor/cmd/txtedit.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files

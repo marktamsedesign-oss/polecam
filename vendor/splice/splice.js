@@ -207,18 +207,31 @@
      as its letter, Ñ as N) */
   const chW = (T, ch) => { const c = ch.charCodeAt(0); if (c >= 32 && c <= 126) return T[c - 32]; if (c === 0x2192) return T[13] + T[30]; if (c === 0x2194) return T[28] + T[13] + T[30]; if (c === 0x203a) return T[30];
     if (c >= 0xc0 && c <= 0x17f && ch.normalize) { const b = ch.normalize('NFD').charCodeAt(0); if (b >= 65 && b <= 122) return T[b - 32]; } return 556; };
-  function textW(s, h, bold) { const T = bold ? HVB : HV; let w = 0; for (const ch of String(s)) w += chW(T, ch); return w / 1000 * h / CAP; }
+  /* (stage 37, item 138, Edit text) a text's font (p.fnt), as the As-Plan's Text format prints one (dxfpdf.js famOf): '' Helvetica (Arial in CAD),
+     'narrow' Helvetica at 0.82 of its width (Arial Narrow), 'times' Times (Times New Roman), 'courier' Courier (Courier New); their AFM widths (ASCII
+     32-126, of 1000) and capitals' heights (h is the capitals' height, in every font). Italic is as wide as upright. */
+  const TIMESW = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921,
+    722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333,
+    444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541];
+  const TIMESBW = [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 930,
+    722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500, 333,
+    500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520];
+  const COURW = new Array(95).fill(600), FONTS = ['', 'narrow', 'times', 'courier'];
+  const capOf = f => f === 'times' ? 0.662 : f === 'courier' ? 0.571 : CAP;
+  function textW(s, h, bold, fnt) { const T = fnt === 'times' ? (bold ? TIMESBW : TIMESW) : fnt === 'courier' ? COURW : bold ? HVB : HV; let w = 0; for (const ch of String(s)) w += chW(T, ch); return w / 1000 * h / capOf(fnt) * (fnt === 'narrow' ? 0.82 : 1); }
+  /* a text primitive's width, in its own font */
+  const txW = p => textW(p.s, p.h, p.bold, p.fnt);
   /* a label cut to a width, ending in ... */
   function fitTx(s, h, width, bold) { s = String(s); if (textW(s, h, bold) <= width) return s; let k = s.length - 1; while (k > 1 && textW(s.slice(0, k) + '...', h, bold) > width) k--; return s.slice(0, k) + '...'; }
   /* [E64] (stage 35, item 125) a cable's placement in its words: AE (aerial), UG (underground), AE/UG (both on its way); '' not known */
   const methW = v => { v = String(v || '').toUpperCase().replace(/\s+/g, ''); return v === 'AE' || v === 'UG' || v === 'AE/UG' ? v : v === 'UG/AE' ? 'AE/UG' : ''; };
   const focW = c => c.size + 'C FOC' + (c.meth ? ' ' + c.meth : '');
-  function wrap(s, h, width, bold) {
+  function wrap(s, h, width, bold, fnt) {
     const words = String(s).split(' '), out = []; let cur = '';
     for (let w of words) {
-      const t = cur ? cur + ' ' + w : w; if (cur && textW(t, h, bold) > width) { out.push(cur); cur = w; } else cur = t;
+      const t = cur ? cur + ' ' + w : w; if (cur && textW(t, h, bold, fnt) > width) { out.push(cur); cur = w; } else cur = t;
       /* a word wider than the cell: cut it */
-      while (textW(cur, h, bold) > width && cur.length > 1) { let k = cur.length - 1; while (k > 1 && textW(cur.slice(0, k), h, bold) > width) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
+      while (textW(cur, h, bold, fnt) > width && cur.length > 1) { let k = cur.length - 1; while (k > 1 && textW(cur.slice(0, k), h, bold, fnt) > width) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
     }
     out.push(cur); return out;
   }
@@ -257,7 +270,7 @@
       if (p.k === 'pl' || p.k === 'fl') p.pts.forEach(q => add(q[0], q[1]));
       else if (p.k === 'ci') { add(p.c[0] - p.r, p.c[1] - p.r); add(p.c[0] + p.r, p.c[1] + p.r); }
       else if (p.k === 'tx') {
-        const w = textW(p.s, p.h, p.bold), r = p.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0;
+        const w = txW(p), r = p.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0;
         for (const [u, v] of [[a, -0.25 * p.h], [a + w, -0.25 * p.h], [a, 1.05 * p.h], [a + w, 1.05 * p.h]]) add(p.p[0] + u * c - v * s, p.p[1] + u * s + v * c);
       }
     }
@@ -1204,7 +1217,7 @@
   /* a text's box as four corners (primBox's box); sh shrinks it on every side (mm); core: its capitals only, inside its ends (a line through
      the core crosses the words) */
   function txQuad(p, sh, core) {
-    const w = textW(p.s, p.h, p.bold), r = p.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, d = sh || 0;
+    const w = txW(p), r = p.rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, d = sh || 0;
     const u0 = core ? a + Math.min(0.25, w / 5) : a + d, u1 = core ? a + w - Math.min(0.25, w / 5) : a + w - d, v0 = core ? 0.1 * p.h : -0.25 * p.h + d, v1 = core ? 0.9 * p.h : 1.05 * p.h - d;
     return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(q => [p.p[0] + q[0] * c - q[1] * s, p.p[1] + q[0] * s + q[1] * c]);
   }
@@ -3369,8 +3382,9 @@
     /* [E2] (demo) the Drawing's edits (model.edits: { sld: { part: edit }, det: { part: edit } }) on each drawing before it is placed */
     const ED = model.edits || {}, placed = {};
     plan.auto = { sld: {}, det: {} }; /* [E42] */
-    const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld'); if (!model.noDeclutter) b.prims = declutter(b.prims, ED.sld, 'sld', plan.auto.sld); placed.sld = b; return b; };
-    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, plan.detMoved ? noMoves(ED.det) : ED.det, 'det'); /* ([E46] the boxes' moves already in the drawing) */ if (!model.noDeclutter) b.prims = declutter(b.prims, ED.det, 'det', plan.auto.det); b.prims = ovalLeaders(b.prims, model.noLeaders); /* [E51] */ placed.det = b; return b; };
+    const ptT = new Map((model.points || []).map(p => [p.id, p.type])), kindOf = k => partKind(k, id => ptT.get(id)); /* (stage 37, item 138) */
+    const edSLD = () => { const b = accessSLD(plan); tagParts(b.prims, 'sld'); if (ED.sld) b.prims = applyEdits(b.prims, ED.sld, 'sld', kindOf); if (!model.noDeclutter) b.prims = declutter(b.prims, ED.sld, 'sld', plan.auto.sld); placed.sld = b; return b; };
+    const edDet = () => { const b = accessDetailed(plan)[0]; tagParts(b.prims, 'det'); if (ED.det) b.prims = applyEdits(b.prims, plan.detMoved ? noMoves(ED.det) : ED.det, 'det', kindOf); /* ([E46] the boxes' moves already in the drawing) */ if (!model.noDeclutter) b.prims = declutter(b.prims, ED.det, 'det', plan.auto.det); b.prims = ovalLeaders(b.prims, model.noLeaders); /* [E51] */ placed.det = b; return b; };
     const tagged = (o, part) => { if (o && o.prims) o.prims.forEach(q => { q.part = part; }); return o; };
     /* [E41] model space: the sheets laid over the drawing (draw: its prims on the first sheet, A: that sheet's drawing area) */
     plan.mspace = {};
@@ -3528,7 +3542,7 @@
         sh.prims = sh.prims.concat(G.p); return;
       }
       if (fr.length === 1 && !fr[0].x && !fr[0].y && !outN) { if (vw === 'det') sh.label = 'Splicing details'; return; } /* (one sheet as it always was) */
-      const M = E ? applyEdits(sh.prims, E, 'sheet') : sh.prims; /* (the legend's and the CONNECTIONS box's moves, before the frames cut them) */
+      const M = E ? applyEdits(sh.prims, E, 'sheet', kindOf) : sh.prims; /* (the legend's and the CONNECTIONS box's moves, before the frames cut them) */
       const S2 = fr.map((f, j) => { const prims = clipTo(xf(M, 1, -f.x, -f.y), AREA); if (fr.length > 1 && !model.noMatch) prims.push(...matchMarks(fr, j, prims, n0));
         return { head, prims, vw, msDone: true, label: vw === 'det' ? 'Splicing details' + (fr.length > 1 ? ' ' + (j + 1) : '') : '' }; });
       list.splice(n0, 1, ...S2);
@@ -3585,7 +3599,7 @@
     const nSld = list.filter(sh => !sh.label).length; let k = 0;
     list.forEach(sh => { if (!sh.label) sh.label = 'Single line' + (nSld > 1 ? ' ' + ++k : ''); });
     const sheets = finishSheets(list, model.title);
-    sheets.forEach((sh, i) => { let E2 = sh.vw === 'det' ? ED.det : ED.sld; if (E2 && list[i] && list[i].msDone) E2 = E2.title ? { title: E2.title } : null; if (E2) sh.prims = applyEdits(sh.prims, E2, 'sheet'); }); /* [E2] the legend, the connections, the title block ([E44] a frame's sheet: the title block's only) */
+    sheets.forEach((sh, i) => { let E2 = sh.vw === 'det' ? ED.det : ED.sld; if (E2 && list[i] && list[i].msDone) E2 = E2.title ? { title: E2.title } : null; if (E2) sh.prims = applyEdits(sh.prims, E2, 'sheet', kindOf); }); /* [E2] the legend, the connections, the title block ([E44] a frame's sheet: the title block's only) */
     if (slimOff) sheets.forEach(sh => sh.prims.forEach(p => { if (!p.lw && LW_OLD[p.lay] != null && p.k !== 'tx') p.lw = LW_OLD[p.lay]; })); /* [E18] the weights as before */
     slimOff = false;
     return { sheets, plan, warnings: plan.warnings, grids, place: { sld: placed.sld && placed.sld.place, det: placed.det && placed.det.place } };
@@ -3740,8 +3754,23 @@
   }
   /* [E46] the detailed drawing's edits less its boxes' moves (drawn where they are already, their cables routed to them), [E51] and its bundles' */
   const noMoves = E => { const o = {}; Object.keys(E).forEach(k => { const e = E[k]; if (e && ((+e.dx || 0) || (+e.dy || 0)) && (/^sym:/.test(k) || (/^cab:/.test(k) && !e.hide && !(+e.s > 0) && !+e.rot))) { /* ([E51] a bundle's move too) */ const e2 = Object.assign({}, e); delete e2.dx; delete e2.dy; if (Object.keys(e2).length) o[k] = e2; } else o[k] = e; }); return o; };
-  function applyEdits(prims, E, mode) {
-    if (!E) return prims; const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
+  /* (stage 37, item 138, Edit text) what kind of words a part is, for All like it (E['@fmt'][kind]): a point's words by its type and piece
+     ('lbl:closure:n', every closure's name), its tags and port rows by its type, a cable's words, its length, its fibers' words, a text box */
+  function partKind(k, typeOf) {
+    const a = String(k || '').split(':'), t = id => (typeOf && typeOf(id)) || 'point';
+    if (a[0] === 'lbl') return 'lbl:' + t(a[1]) + (a[2] ? ':' + (/^pn/.test(a[2]) ? 'pn' : a[2][0]) : '');
+    if (a[0] === 'tag' || a[0] === 'port') return a[0] + ':' + t(a[1]);
+    return a[0];
+  }
+  /* the format of an edit (or of a kind): its fields (al align l/c/r, wr wrap width, sp line spacing, ts text size, fnt font, b bold, it italic,
+     u underline, col colour, hl highlight, sh shadow) */
+  const FMT = ['al', 'wr', 'sp', 'ts', 'fnt', 'b', 'it', 'u', 'col', 'hl', 'sh'];
+  function applyEdits(prims, E, mode, kindOf) {
+    if (!E) return prims;
+    /* (stage 37, item 138) the format given to all words of a kind ('@fmt': { kind: format }), under each part's own edit */
+    const KF = kindOf && E['@fmt'] && typeof E['@fmt'] === 'object' ? E['@fmt'] : null;
+    if (KF && Object.keys(KF).length) { const E2 = Object.assign({}, E), seen = new Set(); prims.forEach(q => [q.part, q.grp].forEach(k => { if (!k || seen.has(k)) return; seen.add(k); const f = KF[kindOf(k)]; if (f && typeof f === 'object' && Object.keys(f).length) { const o = {}; FMT.forEach(x => { if (f[x] != null && f[x] !== '') o[x] = f[x]; }); if (Object.keys(o).length) E2[k] = Object.assign(o, E[k]); } })); E = E2; }
+    const keys = Object.keys(E).filter(k => k[0] !== '@' && E[k] && Object.keys(E[k]).length); if (!keys.length) return prims; /* ('@pin' [E36]: no part) */
     const sheet = mode === 'sheet', view = mode === 'det' ? 'det' : 'sld', sp = k => !!SHEET_PARTS[k] || /^frm:/.test(k), want = k => !!E[k] && (sheet ? sp(k) : !sp(k)); /* ([E41] a sheet's frame: in sheet mm) */
     if (!keys.some(want)) return prims;
     const B = partBoxes(prims), mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
@@ -3789,6 +3818,37 @@
       const extra = []; for (let j = T.length; j < L.length; j++) { const n = j - T.length + 1; extra.push(Object.assign({}, last, { s: L[j], p: [last.p[0] + step[0] * n, last.p[1] + step[1] * n] })); }
       if (extra.length) { const at = out.indexOf(out[T[T.length - 1]]); out.splice(at + 1, 0, ...extra); }
     });
+    /* (stage 37, item 138, Edit text) its format: the font, bold, italic, underline and shadow each line's own; its alignment, wrap, line spacing
+       and size laid out anew, its lines top first in their own frame, about the words' middle (aligned: the edge it is aligned to kept). A piece
+       of a point's words keeps the edge away from its symbol (above it: its foot; else its top), the pieces beyond it moved as much as it grew
+       (or shrank): the label stays one stack, clear of its symbol */
+    const grew = new Map(), upM = new Map(), upOf = g => { if (upM.has(g)) return upM.get(g); const a = g.split(':'), id = a[0] === 'lbl' ? a[1] : a[0] === 'fib' ? a[2] : '', sb = id && B.get('sym:' + id);
+      let up = false; if (sb) { const gb = primBox(prims.filter(q => q.grp === g)); up = (gb[1] + gb[3]) / 2 > (sb.box[1] + sb.box[3]) / 2; } upM.set(g, up); return up; };
+    keys.filter(want).forEach(k => {
+      const e = E[k]; if (!FMT.some(x => x !== 'col' && x !== 'hl' && e[x] != null && e[x] !== '')) return; const grp = GB.has(k);
+      const T = []; out.forEach((q, i) => { if (q && (grp ? q.grp === k : q.part === k) && q.k === 'tx' && !q.ldr) T.push(i); }); if (!T.length) return;
+      const look = {}; if (FONTS.indexOf(e.fnt) > 0) look.fnt = e.fnt; if (typeof e.b === 'boolean') look.bold = e.b; if (e.it) look.it = 1; if (e.u) look.ul = 1;
+      const sh = /^#[0-9a-f]{6}$/i.test(String(e.sh || '')) ? String(e.sh).toUpperCase() : ''; if (sh) look.shc = { rgb: sh, aci: aciNear(sh) };
+      const al = /^[lcr]$/.test(e.al) ? e.al : '', ts = +e.ts > 0 ? +e.ts : 1, spc = +e.sp > 0 ? +e.sp : 1, wr = +e.wr > 0 ? +e.wr * (+e.s > 0 ? +e.s : 1) : 0;
+      if (!al && !wr && ts === 1 && spc === 1) { T.forEach(i => { out[i] = Object.assign({}, out[i], look); }); return; }
+      const Q = T.map(i => out[i]), r = (+Q[0].rot || 0) * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+      const U = q => q.p[0] * c + q.p[1] * sn, V = q => -q.p[0] * sn + q.p[1] * c, Wd = (u, v) => [u * c - v * sn, u * sn + v * c];
+      const box = L => { let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity; L.forEach(q => { const w = txW(q), a = q.al === 'c' ? -w / 2 : q.al === 'r' ? -w : 0; u0 = Math.min(u0, U(q) + a); u1 = Math.max(u1, U(q) + a + w); v0 = Math.min(v0, V(q) - 0.25 * q.h); v1 = Math.max(v1, V(q) + 1.05 * q.h); }); return [u0, v0, u1, v1]; };
+      Q.sort((a, b) => V(b) - V(a) || U(a) - U(b));
+      const b0 = box(Q), uc = (b0[0] + b0[2]) / 2, ua = al === 'l' ? b0[0] : al === 'r' ? b0[2] : uc, gap = Q.map((q, j) => (j ? V(Q[j - 1]) - V(q) : 0));
+      const nw = []; let v = V(Q[0]);
+      Q.forEach((q, j) => {
+        const q2 = Object.assign({}, q, look, { h: q.h * ts }), same = j && Math.abs(Q[j - 1].h - q.h) < 1e-6 ? gap[j] : j + 1 < Q.length && Math.abs(Q[j + 1].h - q.h) < 1e-6 ? gap[j + 1] : 1.55 * q.h;
+        if (j) v -= gap[j] * ts * spc;
+        (wr ? wrap(q.s, q2.h, wr, q2.bold, q2.fnt) : [q.s]).forEach((s2, m) => { if (m) v -= same * ts * spc; nw.push(Object.assign({}, q2, { s: s2, al: al || q.al, p: Wd(al ? ua : uc + (U(q) - uc) * ts, v) })); });
+      });
+      const piece = !grp && !!Q[0].grp && !r, up = piece && upOf(Q[0].grp), b1 = box(nw), dv = piece ? (up ? b0[1] - b1[1] : b0[3] - b1[3]) : (b0[1] + b0[3]) / 2 - (b1[1] + b1[3]) / 2; nw.forEach(q => { q.p = Wd(U(q), V(q) + dv); });
+      if (piece) { if (!grew.has(Q[0].grp)) grew.set(Q[0].grp, []); grew.get(Q[0].grp).push({ k, up, top0: b0[3], bot0: b0[1], d: up ? b1[3] + dv - b0[3] : b1[1] + dv - b0[1] }); }
+      const at = Math.min(...T); T.forEach(i => { out[i] = null; }); out.splice(at, 1, ...nw);
+    });
+    grew.forEach((L, g) => { const by = new Map(); out.forEach((q, i) => { if (q && q.grp === g && q.part && !L.some(x => x.k === q.part)) { if (!by.has(q.part)) by.set(q.part, []); by.get(q.part).push(i); } });
+      by.forEach(I => { const pb = primBox(I.map(i => out[i])), d = L.reduce((t, x) => t + ((x.up ? x.top0 <= pb[1] + 0.3 : x.bot0 >= pb[3] - 0.3) ? x.d : 0), 0); if (Math.abs(d) < 1e-6) return;
+        I.forEach(i => { const q = Object.assign({}, out[i]); if (q.p) q.p = [q.p[0], q.p[1] + d]; if (q.pts) q.pts = q.pts.map(v => [v[0], v[1] + d]); if (q.c) q.c = [q.c[0], q.c[1] + d]; out[i] = q; }); }); });
     let res = out.filter(Boolean);
     /* a highlight: a fill behind it, a little larger than it */
     keys.filter(want).forEach(k => {
@@ -3799,11 +3859,11 @@
       const r0 = ps[0].k === 'tx' ? +ps[0].rot || 0 : 0, turn = r0 % 180 !== 0 && ps.every(q => q.k === 'tx' && (+q.rot || 0) === r0);
       let pts;
       if (turn) { const r = r0 * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r); let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
-        ps.forEach(p => { const w = textW(p.s, p.h, p.bold), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, pu = p.p[0] * c + p.p[1] * sn, pv = -p.p[0] * sn + p.p[1] * c;
+        ps.forEach(p => { const w = txW(p), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, pu = p.p[0] * c + p.p[1] * sn, pv = -p.p[0] * sn + p.p[1] * c;
           u0 = Math.min(u0, pu + a); u1 = Math.max(u1, pu + a + w); v0 = Math.min(v0, pv - 0.25 * p.h); v1 = Math.max(v1, pv + 1.05 * p.h); });
         const W = (u, w) => [u * c - w * sn, u * sn + w * c]; pts = [W(u0 - g, v0 - g), W(u1 + g, v0 - g), W(u1 + g, v1 + g), W(u0 - g, v1 + g)]; }
       else { const b = primBox(ps); pts = [[b[0] - g, b[1] - g], [b[2] + g, b[1] - g], [b[2] + g, b[3] + g], [b[0] - g, b[3] + g]]; }
-      const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts, part: k, hlf: 1 };
+      const f = { k: 'fl', lay: 'HILITE', col: { rgb: hex, aci: best }, pts, part: k, hlf: 1 }; if (!GB.has(k) && ps[0].grp && ps.every(q => q.grp === ps[0].grp)) f.grp = ps[0].grp; /* ((stage 37) a piece's: moved with its words when the app moves the label) */
       hl.set(k, f); res.splice(idx[0], 0, f);
     });
     /* the draw order: to the front (drawn last) or to the back (drawn first) */
@@ -3813,12 +3873,35 @@
   }
   /* the AutoCAD colour index's own colours (1-9), for a highlight's nearest */
   const ACI_RGB = [null, [255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 255, 255], [128, 128, 128], [192, 192, 192]];
+  /* (stage 37, item 138) a shadow's colour in the DXF (R12 has no true colour): the nearest of all the AutoCAD colours, 10-249 the 24 hues at five
+     shades, each full and half strength; a grey (or black) the nearest grey, 250 the darkest (black would be 7, white on a dark screen) */
+  const ACI_ALL = (() => { const A = ACI_RGB.slice(), hsv = (hd, S, Vv) => { const C = Vv * S, X = C * (1 - Math.abs((hd / 60) % 2 - 1)), m = Vv - C, k = Math.floor(hd / 60) % 6, R = [[C, X, 0], [X, C, 0], [0, C, X], [0, X, C], [X, 0, C], [C, 0, X]][k]; return R.map(x => Math.round(x + m)); };
+    for (let i = 10; i < 250; i++) { const j = (i - 10) % 10; A[i] = hsv(Math.floor((i - 10) / 10) * 15, j & 1 ? 0.5 : 1, [255, 165, 127, 76, 38][j >> 1]); } [51, 80, 105, 130, 190, 255].forEach((g, k) => { A[250 + k] = [g, g, g]; }); return A; })();
+  function aciNear(hex) {
+    const v = parseInt(String(hex).slice(1), 16), rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255], grey = Math.max(...rgb) - Math.min(...rgb) < 24; let best = 250, bd = Infinity;
+    ACI_ALL.forEach((c, a) => { if (!c || a === 7 || (grey !== (a === 8 || a === 9 || a >= 250))) return; const d = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2; if (d < bd) { bd = d; best = a; } });
+    return best;
+  }
 
   /* ---------- writers ---------- */
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const rgbOf = p => (p.col && p.col.rgb) || layerRGB(p.lay);
   const lwOf = p => p.lw || (LAYERS[p.lay] || LAYERS.TEXT)[2];
   const dashOf = p => !!(LAYERS[p.lay] || [])[3];
+  /* (stage 37, item 138, Edit text) a text in SVG, with the page's stage (page/stage.js): as it always was, and with a format its font, italic,
+     underline (a line under it, as the PDF draws it) and its shadow (a copy 0.08 of its height down and to the right, in its colour, under it).
+     H: the sheet's height (y down), c: its colour, f: a number's rounding, es: escaping */
+  const FAM = { narrow: "'Arial Narrow', Arial, Helvetica, sans-serif", times: "'Times New Roman', Times, serif", courier: "'Courier New', Courier, monospace" };
+  /* (where a text's underline runs and its shadow sits: in its own frame, u along it, v up) */
+  const txFrame = p => { const r = (p.rot || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), w = txW(p), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, W = (u, v) => [p.p[0] + u * c - v * s, p.p[1] + u * s + v * c]; return { W, a, w, d: 0.08 * p.h }; };
+  function txSVG(p, H, c, f, es) {
+    const fz = f(p.h / capOf(p.fnt)), extra = (p.it ? ' font-style="italic"' : '') + (FAM[p.fnt] ? ` font-family="${FAM[p.fnt]}"` : '') + (p.fnt === 'narrow' ? ` textLength="${f(txW(p))}" lengthAdjust="spacingAndGlyphs"` : '');
+    const one = (q, col) => { const x = f(q[0]), y = f(H - q[1]); return `<text x="${x}" y="${y}" font-size="${fz}"${p.bold ? ' font-weight="bold"' : ''}${extra} fill="${col}" text-anchor="${p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start'}"${p.rot ? ` transform="rotate(${f(-p.rot)} ${x} ${y})"` : ''}>${es(p.s)}</text>`; };
+    if (!p.ul && !p.shc) return one(p.p, c === '#ffffff' ? '#111111' : c);
+    const F = txFrame(p), ul = (dv, col) => { const A = F.W(F.a + dv, -0.15 * p.h - dv), B = F.W(F.a + F.w + dv, -0.15 * p.h - dv); return `<line x1="${f(A[0])}" y1="${f(H - A[1])}" x2="${f(B[0])}" y2="${f(H - B[1])}" stroke="${col}" stroke-width="${f(Math.max(0.05, 0.07 * p.h))}"/>`; };
+    const o = []; if (p.shc) { const q = F.W(F.d, -F.d); o.push(one(q, p.shc.rgb)); if (p.ul) o.push(ul(F.d, p.shc.rgb)); }
+    const col = c === '#ffffff' ? '#111111' : c; o.push(one(p.p, col)); if (p.ul) o.push(ul(0, col)); return o.join('');
+  }
   /* opts.hit (mm): under each tap target, invisible lines that wide and boxes behind its words, so a finger finds it */
   function toSVG(sheet, opts) {
     const H = SH.H, f = v => Math.round(v * 100) / 100, o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SH.W} ${H}" font-family="Helvetica, Arial, sans-serif"><rect width="${SH.W}" height="${H}" fill="#ffffff"/>`];
@@ -3833,7 +3916,7 @@
       if (p.k === 'pl') o.push(`<${p.close ? 'polygon' : 'polyline'} points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${f(Math.max(LW_OLD[p.lay] != null ? 0.03 : 0.12, lwOf(p)))}"${dashOf(p) ? ' stroke-dasharray="2.6 1.3"' : ''} stroke-linejoin="round"/>`);
       else if (p.k === 'fl') o.push(`<polygon points="${p.pts.map(q => f(q[0]) + ',' + f(H - q[1])).join(' ')}" fill="${c}"/>`);
       else if (p.k === 'ci') o.push(`<circle cx="${f(p.c[0])}" cy="${f(H - p.c[1])}" r="${f(p.r)}" fill="${p.fill ? c : 'none'}" stroke="${c}" stroke-width="${f(Math.max(0.12, lwOf(p)))}"/>`);
-      else if (p.k === 'tx') { const x = f(p.p[0]), y = f(H - p.p[1]); o.push(`<text x="${x}" y="${y}" font-size="${f(p.h / CAP)}"${p.bold ? ' font-weight="bold"' : ''} fill="${c === '#ffffff' ? '#111111' : c}" text-anchor="${p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start'}"${p.rot ? ` transform="rotate(${f(-p.rot)} ${x} ${y})"` : ''}>${esc(p.s)}</text>`); }
+      else if (p.k === 'tx') o.push(txSVG(p, H, c, f, esc));
     }
     if (cur) o.push('</g>');
     /* the grid cells (key map, locator, match lines): see-through tap targets on top */
@@ -3845,10 +3928,16 @@
   /* PDF (WinAnsi): a Latin-1 letter such as Ñ is written as its own byte; DXF R12 (ASCII): as \U+00D1, which CAD programs read back */
   const winAnsi = s => plain(s).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
   const dxfTxt = s => plain(s).replace(/[^\x20-\x7e]/g, ch => { const c = ch.charCodeAt(0); return c >= 0xa0 && c <= 0xffff && !(c >= 0xd800 && c <= 0xdfff) ? '\\U+' + c.toString(16).toUpperCase().padStart(4, '0') : '?'; });
+  /* (stage 37, item 138) a text's PDF font: F1-F4 Helvetica (bold, oblique), F5-F8 Times, F9-F12 Courier, as the As-Plan's (dxfpdf.js FONTX) */
+  const PDF_FONTS = { F3: 'Helvetica-Oblique', F4: 'Helvetica-BoldOblique', F5: 'Times-Roman', F6: 'Times-Bold', F7: 'Times-Italic', F8: 'Times-BoldItalic', F9: 'Courier', F10: 'Courier-Bold', F11: 'Courier-Oblique', F12: 'Courier-BoldOblique' };
+  const pdfFont = p => { const fam = p.fnt === 'times' ? 5 : p.fnt === 'courier' ? 9 : 0; return fam ? 'F' + (fam + (p.bold ? (p.it ? 3 : 1) : p.it ? 2 : 0)) : p.bold ? (p.it ? 'F4' : 'F2') : p.it ? 'F3' : 'F1'; };
   function toPDF(sheets, meta) {
     const K = 72 / 25.4, objs = [null, null], add = s => { objs.push(s); return objs.length; }, n = v => (Math.round(v * 1000) / 1000).toString();
     const rgb = h => { const v = parseInt(h.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255].map(x => n(x)).join(' '); };
     const fR = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'), fB = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    /* (stage 37, item 138) the other fonts a text's format uses, as the As-Plan's PDF names them (dxfpdf.js fontRes): in the PDF only when used */
+    const fx = {}; sheets.forEach(sh => sh.prims.forEach(p => { if (p.k !== 'tx') return; const r = pdfFont(p); if (r !== 'F1' && r !== 'F2' && !fx[r]) fx[r] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${PDF_FONTS[r]} /Encoding /WinAnsiEncoding >>`); }));
+    const fres = Object.keys(fx).map(r => ` /${r} ${fx[r]} 0 R`).join('');
     const kids = [];
     for (const sh of sheets) {
       const c = [`${n(K)} 0 0 ${n(K)} 0 0 cm 1 J 1 j`];
@@ -3858,13 +3947,19 @@
         else if (p.k === 'fl') c.push(`${rgb(col)} rg ${p.pts.map((q, i) => n(q[0]) + ' ' + n(q[1]) + (i ? ' l' : ' m')).join(' ')} h f`);
         else if (p.k === 'ci') { const [x, y] = p.c, r = p.r, k = 0.5523 * r; c.push(`${rgb(col)} ${p.fill ? 'rg' : 'RG'} ${n(Math.max(0.1, lwOf(p)))} w [] 0 d ${n(x + r)} ${n(y)} m ${n(x + r)} ${n(y + k)} ${n(x + k)} ${n(y + r)} ${n(x)} ${n(y + r)} c ${n(x - k)} ${n(y + r)} ${n(x - r)} ${n(y + k)} ${n(x - r)} ${n(y)} c ${n(x - r)} ${n(y - k)} ${n(x - k)} ${n(y - r)} ${n(x)} ${n(y - r)} c ${n(x + k)} ${n(y - r)} ${n(x + r)} ${n(y - k)} ${n(x + r)} ${n(y)} c ${p.fill ? 'f' : 'S'}`); }
         else if (p.k === 'tx') {
-          const s = winAnsi(p.s), w = textW(s, p.h, p.bold), r = p.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0;
+          const s = winAnsi(p.s), w = textW(s, p.h, p.bold, p.fnt), r = p.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), a = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0;
           const x = p.p[0] + a * cs, y = p.p[1] + a * sn, t = s.replace(/[\\()]/g, m => '\\' + m);
-          c.push(`BT /${p.bold ? 'F2' : 'F1'} ${n(p.h / CAP)} Tf ${rgb(col === '#ffffff' ? '#111111' : col)} rg ${n(cs)} ${n(sn)} ${n(-sn)} ${n(cs)} ${n(x)} ${n(y)} Tm (${t}) Tj ET`);
+          if (!p.fnt && !p.it && !p.ul && !p.shc) { c.push(`BT /${p.bold ? 'F2' : 'F1'} ${n(p.h / CAP)} Tf ${rgb(col === '#ffffff' ? '#111111' : col)} rg ${n(cs)} ${n(sn)} ${n(-sn)} ${n(cs)} ${n(x)} ${n(y)} Tm (${t}) Tj ET`); continue; }
+          /* (stage 37, item 138) with a format: its shadow first (0.08 of its height down and to the right), then it; Arial Narrow as Helvetica at 0.82
+             of its width; the underline a line under it */
+          const d = 0.08 * p.h, one = (ox, oy, hx) => { const X = x + ox, Y = y + oy; c.push(`q BT /${pdfFont(p)} ${n(p.h / capOf(p.fnt))} Tf ${p.fnt === 'narrow' ? '82 Tz ' : ''}${rgb(hx)} rg ${n(cs)} ${n(sn)} ${n(-sn)} ${n(cs)} ${n(X)} ${n(Y)} Tm (${t}) Tj ET Q`);
+            if (p.ul) { const v = -0.15 * p.h, x1 = X - v * sn, y1 = Y + v * cs; c.push(`q ${rgb(hx)} RG ${n(Math.max(0.05, 0.07 * p.h))} w [] 0 d ${n(x1)} ${n(y1)} m ${n(x1 + w * cs)} ${n(y1 + w * sn)} l S Q`); } };
+          if (p.shc) one(d * (cs + sn), d * (sn - cs), p.shc.rgb);
+          one(0, 0, col === '#ffffff' ? '#111111' : col);
         }
       }
       const body = c.join('\n'), cs = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
-      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R >> >> /Contents ${cs} 0 R >>`));
+      kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(SH.W * K)} ${n(SH.H * K)}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R${fres} >> >> /Contents ${cs} 0 R >>`));
     }
     objs[0] = '<< /Type /Catalog /Pages 2 0 R >>'; objs[1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
     const pstr = s => '(' + winAnsi(s).replace(/[\\()]/g, m => '\\' + m) + ')', info = add(`<< /Title ${pstr((meta && meta.title) || 'Splicing details')} /Creator ${pstr((meta && meta.creator) || 'G-eSAA splicing details')} /Producer ${pstr('G-eSAA')} >>`);
@@ -3874,6 +3969,10 @@
     out += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + xr + '\n%%EOF\n';
     const b = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 255; return b;
   }
+  /* (stage 37, item 138) a text's DXF style: its font's, upright, bold, italic or both (the TrueType files Windows has) */
+  const DXF_TTF = { STANDARD: 'arial.ttf', BOLD: 'arialbd.ttf', ITALIC: 'ariali.ttf', BOLDITALIC: 'arialbi.ttf', NARROW: 'arialn.ttf', NARROW_BOLD: 'arialnb.ttf', NARROW_ITALIC: 'arialni.ttf', NARROW_BOLDITALIC: 'arialnbi.ttf',
+    TIMES: 'times.ttf', TIMES_BOLD: 'timesbd.ttf', TIMES_ITALIC: 'timesi.ttf', TIMES_BOLDITALIC: 'timesbi.ttf', COURIER: 'cour.ttf', COURIER_BOLD: 'courbd.ttf', COURIER_ITALIC: 'couri.ttf', COURIER_BOLDITALIC: 'courbi.ttf' };
+  const dxfStyle = p => { const f = { narrow: 'NARROW', times: 'TIMES', courier: 'COURIER' }[p.fnt] || '', b = (p.bold ? 'BOLD' : '') + (p.it ? 'ITALIC' : ''); return f ? f + (b ? '_' + b : '') : b || 'STANDARD'; };
   /* DXF R12: opens in every CAD program. The sheets sit side by side in model space, 1 unit = 1 mm. */
   function toDXF(sheets) {
     const o = [], w = (...a) => { for (let i = 0; i < a.length; i += 2) o.push(String(a[i]).padStart(3, ' '), String(a[i + 1])); }, n = v => { const r = Math.round(v * 1e4) / 1e4; return Number.isInteger(r) ? r + '.0' : String(r); };
@@ -3885,7 +3984,10 @@
     w(0, 'TABLE', 2, 'LTYPE', 70, 2, 0, 'LTYPE', 2, 'CONTINUOUS', 70, 0, 3, 'Solid line', 72, 65, 73, 0, 40, '0.0', 0, 'LTYPE', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __', 72, 65, 73, 2, 40, '3.9', 49, '2.6', 49, '-1.3', 0, 'ENDTAB');
     w(0, 'TABLE', 2, 'LAYER', 70, names.length + 1, 0, 'LAYER', 2, '0', 70, 0, 62, 7, 6, 'CONTINUOUS');
     for (const k of names) w(0, 'LAYER', 2, 'SPL_' + k, 70, 0, 62, LAYERS[k][0], 6, LAYERS[k][3] ? 'DASHED' : 'CONTINUOUS');
-    w(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 70, 2, 0, 'STYLE', 2, 'STANDARD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, 'arial.ttf', 4, '', 0, 'STYLE', 2, 'BOLD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, 'arialbd.ttf', 4, '', 0, 'ENDTAB', 0, 'ENDSEC');
+    /* (stage 37, item 138) the text styles: STANDARD (Arial) and BOLD as always, and those a text's format uses (Arial italic, Arial Narrow, Times New
+       Roman, Courier New, each upright, bold, italic, bold italic) */
+    const st = ['STANDARD', 'BOLD']; all.forEach(p => { if (p.k === 'tx') { const k = dxfStyle(p); if (st.indexOf(k) < 0) st.push(k); } });
+    w(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 70, st.length); st.forEach(k => w(0, 'STYLE', 2, k, 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, DXF_TTF[k], 4, '')); w(0, 'ENDTAB', 0, 'ENDSEC');
     w(0, 'SECTION', 2, 'ENTITIES');
     for (const p of all) {
       const L = 'SPL_' + (LAYERS[p.lay] ? p.lay : 'TEXT'), C = p.col && p.col.aci != null && p.col.rgb !== layerRGB(p.lay) ? [62, p.col.aci] : [];
@@ -3899,8 +4001,12 @@
       } else if (p.k === 'ci') w(0, 'CIRCLE', 8, L, ...C, 10, n(p.c[0]), 20, n(p.c[1]), 30, '0.0', 40, n(p.r));
       else if (p.k === 'tx') {
         const s = dxfTxt(p.s); if (!s.trim()) continue;
-        w(0, 'TEXT', 8, L, ...C, 10, n(p.p[0]), 20, n(p.p[1]), 30, '0.0', 40, n(p.h), 1, s); if (p.rot) w(50, n((p.rot % 360 + 360) % 360)); w(7, p.bold ? 'BOLD' : 'STANDARD');
-        if (p.al !== 'l') w(72, p.al === 'c' ? 1 : 2, 11, n(p.p[0]), 21, n(p.p[1]), 31, '0.0');
+        /* (stage 37, item 138) a shadow: a copy of it 0.08 of its height down and to the right, in its colour (the nearest AutoCAD colour), before it;
+           underlined: %%u, as CAD programs read it */
+        const one = (q, CC) => { w(0, 'TEXT', 8, L, ...CC, 10, n(q[0]), 20, n(q[1]), 30, '0.0', 40, n(p.h), 1, (p.ul ? '%%u' : '') + s); if (p.rot) w(50, n((p.rot % 360 + 360) % 360)); w(7, dxfStyle(p));
+          if (p.al !== 'l') w(72, p.al === 'c' ? 1 : 2, 11, n(q[0]), 21, n(q[1]), 31, '0.0'); };
+        if (p.shc) { const F = txFrame(p); one(F.W(F.d, -F.d), [62, p.shc.aci]); }
+        one(p.p, C);
       }
     }
     w(0, 'ENDSEC', 0, 'EOF');
@@ -3981,5 +4087,5 @@
   /* ([E21] demo 6) where each port goes, for a page's port chips: [{ at: 'id|port', id, port, leg, txt }] */
   const portDest = P => P.m && P.m.noPortDest ? [] : [...destOf(P).at.entries()].map(([k, d]) => ({ at: k, id: d.id, port: d.port, leg: d.leg, txt: d.txt }));
   root.Splice = { build, assign, portDest, ftp, orient, toSVG, toPDF, toDXF, zip, parseRanges, fmtRanges, fiberColor, FIBER, samples, SHEET: SH, RULES, LAYERS, GRID, clashes, version: 'splice-7.33',
-    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP }; /* [E4] (demo) */
+    partOf, tagParts, partBoxes, applyEdits, primBox, textW, CAP, partKind, txSVG, txW, capOf, FMT }; /* [E4] (demo); (stage 37, item 138) */
 })(typeof window !== 'undefined' ? window : globalThis);

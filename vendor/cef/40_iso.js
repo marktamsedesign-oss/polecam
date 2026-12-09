@@ -802,7 +802,7 @@ function buildIso0(S, o) {
     A3.push({ k: 'el', key: ck, kind: 'lead', p: [j.c[0], j.c[1], j.z + STD.cloH * 0.6], s: labText(S, ck, 'PROPOSED CLOSURE'), st: 'P', fp: sqr(j.c, 0.15, 0), z: j.z, pts: cloPts(j.c, j.z) });
   }
   }
-  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) */
+  const R0 = sc.render(), GT = new Gfx(), LB = new Labeler(GT); if (labKs(S)) LB.kf = key => labK(S, key); if (labHls(S)) LB.hf = key => labHl(S, key); if (labFmts(S)) LB.ff = key => labFmt(S, key);      /* (fix 47) the size of one name (beta 7.41, item 113: its highlight) (stage 37, item 138: its format) */
   const FB = [], fibP = [], fibH = [], legs2 = [], far = [], quads = []; let skipped = 0, strict = 0;
   if (!one) for (const q of X.pin || []) FB.push({ k: 'pl', pts: [P3(q[0]), P3(q[1])], lay: q[2], close: false, g: q[3] });      /* (14 Nov 17:00) the pipe in the pad */
   let CTX = [], fb = null;
@@ -1013,9 +1013,10 @@ function buildIso0(S, o) {
     /* the letters are drawn the way isometric lettering is drawn by hand and in CAD: turned to the face, slanted with it, and not stretched.
        In DXF that is plain TEXT with a rotation and an oblique angle. tb: how much narrower that makes a line of text than its true projection. */
     const tb = (U, V) => { const ul = Math.hypot(U[0], U[1]) || 1; return { ul, u: [U[0] / ul, U[1] / ul], b: (-V[0] * U[1] + V[1] * U[0]) / ul }; };
-    const half = (s, H, U, V) => { const Q = tb(U, V); return textW(s, H) * Q.b / (2 * Q.ul) + 0.35 * H; };
+    const half = (s, H, U, V, key) => { const Q = tb(U, V), F = LB.fm(key); return (F ? fmtW(s, H, !!F.b, F) : textW(s, H)) * Q.b / (2 * Q.ul) + 0.35 * H; };      /* (stage 37, item 138: in its font) */
+    const multi = jb => /\n/.test(jb.s) || ((LB.fm(jb.key) || {}).wr > 0);      /* (stage 37, item 138) lines of its own or a wrap width: not a one-line sticker on a face, a name like the others */
     const sticker = (jb, c, U, V, H, fixed) => {
-      const Q = tb(U, V), hw = half(jb.s, H, U, V), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
+      const Q = tb(U, V), hw = half(jb.s, H, U, V, jb.key), hh = 0.85 * H, q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(k => [c[0] + U[0] * k[0] + V[0] * k[1], c[1] + U[1] * k[0] + V[1] * k[1]]), lay = tl(jb.st);
       if (LB.strict && !LB.inR(q)) return false;      /* (beta 7.40, past Fill) */
       LB.w0 = GT.p.length; GT.tx([c[0] - V[0] * H / 2, c[1] - V[1] * H / 2], jb.s, H, lay, 'c', 0, false, [Q.u[0] * Q.b, Q.u[1] * Q.b, V[0], V[1]]); GT.pl(q, lay, 1); quads.push(q);
       if (fixed && !inPoly(jb.ap, q) && len2(jb.ap, c) > hw + 2 * H) { const e = edgeOut(c, jb.ap, q); LB.arrow(e, jb.ap, h, lay); LB.leads.push([jb.ap, e]); }
@@ -1024,9 +1025,9 @@ function buildIso0(S, o) {
     const boxAuto = jb => {
       const hj = h * LB.k(jb.key);      /* (fix 47) */
       for (const fr of faceFrames(sc, jb.a)) {
-        const B = frameBasis(sc, fr), need1 = 2 * half(jb.s, 1, B.U, B.V), k0 = Math.min(1, (fr.len - 0.08) / (need1 * hj), (fr.ht - 0.08) / (1.7 * hj));      /* the standard size, made smaller only to fit the face */
+        const B = frameBasis(sc, fr), need1 = 2 * half(jb.s, 1, B.U, B.V, jb.key), k0 = Math.min(1, (fr.len - 0.08) / (need1 * hj), (fr.ht - 0.08) / (1.7 * hj));      /* the standard size, made smaller only to fit the face */
         for (const H of k0 < KFACE ? [] : [hj * k0]) {
-        const hw = half(jb.s, H, B.U, B.V), hh = 0.85 * H, ms = Math.max(0, fr.len / 2 - hw - 0.04), mt = Math.max(0, fr.ht / 2 - hh - 0.04), P = (s, t) => fr.pt(B.ss * s, B.ts * t);
+        const hw = half(jb.s, H, B.U, B.V, jb.key), hh = 0.85 * H, ms = Math.max(0, fr.len / 2 - hw - 0.04), mt = Math.max(0, fr.ht / 2 - hh - 0.04), P = (s, t) => fr.pt(B.ss * s, B.ts * t);
         let ts = fr.top ? [-mt, mt, 0] : [0.12 * fr.ht, 0, -0.25 * fr.ht, 0.3 * fr.ht].map(t => clamp(t, -mt, mt));
         if (fr.top) ts.sort((p, q) => sc.P(P(0, p))[1] - sc.P(P(0, q))[1]);          /* on a top face, the strip nearest the viewer first: it is the one most often clear */
         for (const t of ts) for (const s of [0, 0.7 * ms, -0.7 * ms]) {
@@ -1060,7 +1061,7 @@ function buildIso0(S, o) {
     /* 1. labels the user moved */
     for (const jb of jobs) {
       const off = labOff(S, jb.key, VK); if (!off) continue; const c = [jb.ap[0] + off[0], jb.ap[1] + off[1]]; jb.done = 1;
-      if (jb.kind === 'box') { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); if (!sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1)) jb.done = 0; continue; } }
+      if (jb.kind === 'box' && !multi(jb)) { const fr = faceFrames(sc, jb.a)[0]; if (fr) { const B = frameBasis(sc, fr); if (!sticker(jb, c, B.U, B.V, h * LB.k(jb.key), 1)) jb.done = 0; continue; } }
       if (!LB.fixed(jb.key, jb.wrap ? wrap(jb.s, jb.wrap) : [jb.s], h, tl(jb.st), c, jb.kind === 'along' ? angOf(jb.pcs[0][0], jb.pcs[0][1]) : jb.kind === 'ground' ? -30 : 0, jb.ap)) jb.done = 0;      /* (past Fill: where it was put is cut off: it finds a place in view) */
     }
     /* the site name and ID: beside the top of the tower, bold, larger than the other names. Level with the top, on the right, then the left, then above, then lower down the sides. */
@@ -1076,7 +1077,7 @@ function buildIso0(S, o) {
     jobs.sort((p, q) => p.o - q.o);
     /* (beta 4.2, 22:24: in the detail of one cabinet the name of a rack item is no longer written on the side wall, slanted and in a box: it is level text with an arrow, like every other note) */
     /* 2. stickers on the bodies */
-    for (const jb of jobs) if (!jb.done && jb.kind === 'box') { strict = 1; let ok = boxAuto(jb); strict = 0; if (ok || boxAuto(jb)) jb.done = 1; }      /* (beta 4.2: first where no hidden part of the cable runs under the name) */
+    for (const jb of jobs) if (!jb.done && jb.kind === 'box' && !multi(jb)) { strict = 1; let ok = boxAuto(jb); strict = 0; if (ok || boxAuto(jb)) jb.done = 1; }      /* (beta 4.2: first where no hidden part of the cable runs under the name) */
     /* level text right beside a small thing: on its four sides and at its corners */
     const beside = jb => (w, hh) => { const b = jb.bb || [jb.ap[0] - 0.12, jb.ap[1] - 0.12, jb.ap[0] + 0.12, jb.ap[1] + 0.12], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, g2 = gap * 0.8; return [{ p: [b[2] + g2 + w / 2, cy], a: 0 }, { p: [b[0] - g2 - w / 2, cy], a: 0 }, { p: [cx, b[3] + g2 + hh / 2], a: 0 }, { p: [cx, b[1] - g2 - hh / 2], a: 0 }, { p: [b[2] + g2 + w / 2, b[3]], a: 0 }, { p: [b[0] - g2 - w / 2, b[3]], a: 0 }, { p: [b[2] + g2 + w / 2, b[1]], a: 0 }, { p: [b[0] - g2 - w / 2, b[1]], a: 0 }]; };
     /* 3. text along lines: gates, ladders and pipes, the two fibers, poles and the riser pipe */

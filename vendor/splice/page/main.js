@@ -415,6 +415,7 @@
   window.AskPage = { app: true, state: ST, flush: function () { C.flush(); }, undo: function () { C.undo(); }, redo: function () { C.redo(); }, render: render, exportAs: exportAs, compute: function () { return ST.ctx; },
     back: function () {
       if (pop) { closePop(); return true; }
+      if (window.GeTxt && window.GeTxt.close(document)) return true; /* ((stage 37, item 138) Edit text open: Cancel) */
       if (window.UIdd && window.UIdd.isOpen()) { window.UIdd.close(true); return true; }
       if (!$('ovl').hidden) { closeOverlay(); return true; }
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return true; }

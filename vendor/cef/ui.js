@@ -252,6 +252,7 @@ function norm(o) {
   delete o.ladders;
   for (const k of ['gates', 'els', 'runs', 'photos']) if (!Array.isArray(o[k])) o[k] = [];
   if (!o.lab || typeof o.lab !== 'object' || Array.isArray(o.lab)) o.lab = {};
+  if (o.labF !== undefined && (!o.labF || typeof o.labF !== 'object' || Array.isArray(o.labF))) delete o.labF;      /* (stage 37, item 138) the format of every name of a kind */
   o.els = o.els.filter(e => e && TYPES[e.t]); o.runs = o.runs.filter(l => l && RUNS[l.kind] && Array.isArray(l.pts) && l.pts.length > 1);
   /* depths: the earlier demos used stand-in values (0.6 m and 1.0 m). The usual depth is now 1.5 m; a depth that was typed in is kept. */
   for (const e of o.els) if (e.t === 'sbox' || e.t === 'hh') { if (e.t === 'sbox' && e.dp == null && num(e.h, 0) > 0.2) e.h = 0.1; if (e.dp == null || (old && Math.abs(num(e.dp, 0) - (e.t === 'hh' ? 1 : 0.6)) < 1e-6)) e.dp = UGD; }
@@ -881,7 +882,7 @@ const hidSay = w => w + (document.body.classList.contains('phone') && sheet !== 
 function labBox() {
   if (sel && sel.k === 'stx' && !S.room) return stxBox();      /* (beta 7.41, item 114) */
   if (!sel || sel.k !== 'lab') return ''; const q = labInfo(sel.key), rec = S.lab[sel.key] || {}, moved = ['p', 'i0', 'i1', 'i2', 'i3'].some(v => Array.isArray(rec[v]));
-  let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';
+  let h = '<div class="insp"><div class="insp-h"><b>Label · ' + esc(q.name) + '</b>' + eyeBtn(sel.key) + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + (q.item ? '<button class="b s" data-a="lab-item">Edit the item</button>' : '') + '<button class="b s" data-a="lab-reset"' + (moved ? '' : ' disabled') + '>Put it back</button></div>';      /* (stage 37, item 138: Edit text) */
   if (q.fixed) h += '<p class="hint">This is a length the app measured, so its text cannot be retyped. You can drag it.</p>';
   else h += '<div class="one">' + F('Text on the drawing (empty = the usual name)', 'lab.t', q.cur, TXT + ' placeholder="' + esc(q.def) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this name</span>' + labKGroup(sel.key) + '</div>';      /* (fix 47) */
@@ -975,6 +976,7 @@ function drawOpts() {
       if (sel.k === 'lab' && on) h += labKGroup(key); } }      /* (fix 47) the size of this one name */
   if (!VIEW && !focus && mode === 'select' && view === 'sheets' && sel && !S.room) {      /* (beta 7.41, item 114) on a sheet: what is picked there */
     if (sel.k === 'lab') h += '<span class="olab">Name</span>' + labKGroup(sel.key); else if (sel.k === 'stx') h += '<span class="olab">Text</span>' + stxKGroup(); }
+  if (!VIEW && !focus && mode === 'select' && sel && (sel.k === 'lab' ? labOn(sel.key) : sel.k === 'stx' && view === 'sheets' && !S.room)) h += '<button type="button" class="oeye" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow (or a double-' + (document.body.classList.contains('phone') ? 'tap' : 'click') + ' on it)" aria-label="Edit text">' + ico('pen') + '<span>Edit text</span></button>';      /* (stage 37, item 138) */
   if (!VIEW && !focus && mode === 'select' && (view !== 'sheets' || (sel && (sel.k === 'lab' || sel.k === 'stx'))) && hlKeys() && (sel.k !== 'lab' || labOn(sel.key))) h += hlBtn();      /* (beta 7.41, item 113) */
   else hlOpen = false;
   n.hidden = !h; n.innerHTML = h; const v = document.getElementById('views'); if (v) v.classList.toggle('has-opt', !!h); optFit();
@@ -992,7 +994,7 @@ function labKGroup(key) { const k = labK(S, key); return '<span class="og big" r
 function labKStep(key, d) {
   if (!key) return; const k0 = labK(S, key); let k = 1;
   if (+d) { const L = LABK.filter(q => +d > 0 ? q > k0 + 1e-9 : q < k0 - 1e-9); k = L.length ? (+d > 0 ? L[0] : L[L.length - 1]) : k0; }
-  push(); const r = S.lab[key] || (S.lab[key] = {}); if (k === 1) delete r.k; else r.k = k; needFit.sheets = true;
+  push(); const r = S.lab[key] || (S.lab[key] = {}); if (k === 1 && !labKindHas(key, 'k')) delete r.k; else r.k = k; if (!Object.keys(r).length) delete S.lab[key]; needFit.sheets = true;      /* (stage 37, item 138: over the size All like it gave its kind) */
   say(k === 1 ? 'This name is at the size of the others.' : 'This name: ' + Math.round(k * 100) + '% of the size of the others.'); refresh(true);
 }
 { const n = document.getElementById('tbopt'); if (n) {
@@ -1629,6 +1631,7 @@ function action(a, b) {
     case 'hl': hlOpen = false; hlSet(d.v); return;      /* (beta 7.41, item 113) a colour of the palette, or Off */
     case 'hl-open': hlOpen = !hlOpen; drawOpts(); return;
     case 'stxk': stxKStep(d.d); return;      /* (beta 7.41, item 114) */
+    case 'txt-edit': txtEdit(); return;      /* (stage 37, item 138) */
     case 'stx-reset': if (sel && sel.k === 'stx' && stxRec(sel.id)) { push(); delete ROOT.site.stx[sel.id]; stxTidy(sel.id); say('The text is back as the app writes it.'); refresh(true); } return;
     case 'ped-add': { if (S.room) return;      /* (fix 47) Pedestal box from + Add: on the pole the UG cable comes up at (the first that has none), picked, so its strip and form show it */
       const P = routeGeom(S).risers.map(r => r.pole).filter(Boolean).concat(S.els.filter(q => q.t === 'rpole')).filter(q => !q.hid), e = P.find(q => !pedOf(q)) || P[0];
@@ -2213,6 +2216,7 @@ view = window.matchMedia('(min-width: 1100px)').matches ? 'both' : 'top';
 
 setRoot(norm(blank()));          /* until the plan comes from the app */
 for (const n of ['top', 'iso', 'sheets']) bindView(n);
+for (const n of ['top', 'iso', 'sheets']) txtDbl(n, SVG[n]);      /* (stage 37, item 138) */
 panel.addEventListener('input', e => { const t = e.target, k = t.dataset && t.dataset.k; if (!k || t.type === 'file') return; if (applyField(k, t)) { drawViews(); drawChrome(); save(); } });
 panel.addEventListener('change', e => { const t = e.target, k = t.dataset && t.dataset.k; if (k === 'open') { openSketch(t.files[0]); t.value = ''; return; } if (k === 'hlpick') { if (!VIEW) hlSet(t.value); return; } setTimeout(() => refresh(true), 0); });
 panel.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) action(b.dataset.a, b); });
@@ -2244,6 +2248,7 @@ function nudge(dx, dy) {
   refresh(false, true); return true;
 }
 window.addEventListener('keydown', e => {
+  if (window.GeTxt && window.GeTxt.isOpen(document)) return;      /* (stage 37, item 138) Edit text open: its own keys only */
   if (MP) { if (e.key === 'Escape') { e.preventDefault(); mapPlaceClose(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); MP.b = ((MP.b + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.1 : 1)) % 360 + 360) % 360; mpPivot(); mpDraw(); } return; }      /* beta 4.2: the site on the map */
   if (VIEW && e.key !== 'Escape') return;
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
@@ -2490,7 +2495,7 @@ const hlNow = () => { const K = hlKeys(); return !K ? null : K[0] === 'stx' ? ((
 function hlSet(v) {
   const K = hlKeys(); if (!K) return; const c = v && v !== '0' && HL_HEX.test(v) ? v.toUpperCase() : null;
   if (K[0] === 'stx') { push('hl:' + sel.id); const e = stxRec(sel.id, true); if (c) e.hl = c; else delete e.hl; stxTidy(sel.id); }
-  else { push('hl:' + K.join(',')); for (const k of K) { const r = S.lab[k] || (S.lab[k] = {}); if (c) r.hl = c; else { delete r.hl; if (!Object.keys(r).length) delete S.lab[k]; } } }
+  else { push('hl:' + K.join(',')); for (const k of K) { const r = S.lab[k] || (S.lab[k] = {}); if (c) r.hl = c; else if (labKindHas(k, 'hl')) r.hl = ''; else { delete r.hl; if (!Object.keys(r).length) delete S.lab[k]; } } }      /* (stage 37, item 138: off over the highlight All like it gave its kind) */
   needFit.sheets = false; say(c ? 'Highlighted: a fill behind the text, over the drawing. The text keeps its colour.' : 'Highlight off.'); refresh(true);
 }
 function hlBtn() { const c = hlNow(); return '<button type="button" class="oeye hlb" data-a="hl-open" aria-expanded="' + hlOpen + '" title="Highlight: a fill behind the text">' + '<i class="hlsw' + (c ? '' : ' off') + '"' + (c ? ' style="background:' + c + '"' : '') + '></i><span>Highlight</span></button>' + (hlOpen ? hlPal(c) : ''); }
@@ -2543,10 +2548,96 @@ function stxDel() {
 }
 function stxBox() {
   const id = sel.id, e = stxRec(id) || {}, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j);
-  let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b><button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
+  let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b>' + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + '<button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
   h += '<div class="one">' + F('Text on the sheet (empty = as the app writes it)', 'stx.t', e.t || '', TXT + ' placeholder="' + esc(orig) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this text</span>' + stxKGroup() + '</div><div class="lsz"><span>Highlight</span>' + hlPal(e.hl || null) + '</div>';
   return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so. The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+}
+/* ---------- (stage 37, item 138, Edit text) ----------
+   The owner: "can you allow text edit same as the asplan? ... includes highlighter and a shadow color shading", on the CEF plan and the splicing details.
+   A name of the plan (on the top view, the isometric or a sheet) or a text of a sheet opens Edit text, the As-Plan's dialog (vendor/cmd/txtedit.js, shared
+   with the splicing details): a double-click (a double-tap) on it, or the pencil in its form and in the bar over the drawing. Its text (an item's name is the
+   item's own and is written into the item; a cable's note into the cable; the other names' words are the plan's, S.lab[key].t), alignment, wrap width (mm on
+   a sheet), line spacing, font, bold, italic, underline, size, colour, highlight (item 113's palette) and shadow. This one (S.lab[key]) or All like it
+   (S.labF[kind]: every name of that kind on this plan; labKind). One Undo step; kept with the plan; the sheets, the PDF and the DXF print it (50_export.js). A
+   text of a sheet (S.site.stx[id]): its text, font, bold, italic, underline, size, colour, highlight and shadow; this one only. */
+const TXTF = { align: 'al', wrap: 'wr', spacing: 'sp', font: 'fnt', bold: 'b', italic: 'it', underline: 'u', size: 'k', color: 'c', hl: 'hl', sh: 'sh' };
+const TXT_OFF = { al: '', wr: 0, sp: 1, fnt: '', it: false, u: false, k: 1, c: '', hl: '', sh: '' };
+const labKindHas = (key, f) => { const K = S.labF && S.labF[labKind(S, key)]; return !!K && K[f] !== undefined; };
+/** what "All like it" is, in words */
+function txtKindW(key) {
+  const k = labKind(S, key), e = elById(key), r = runById(key); if (k === 'len') return 'every measured length';
+  const nm = e ? tyOf(e).n : r ? RUNS[r.kind].n : (labInfo(key) || {}).name || 'name'; return 'every ' + String(nm).replace(/ · cable \d+$/, '').toLowerCase() + '’s name';
+}
+/** the dialog's value of a stored field, and back */
+const txtCol = c => { const q = window.GeTxt && window.GeTxt.COLS.find(x => x[2] && x[2].toUpperCase() === String(c || '').toUpperCase()); return q ? q[0] : 0; };
+function txtStore(k, v) { if (k === 'align') return v === 'l' || v === 'c' || v === 'r' ? v : ''; if (k === 'wrap') return +v > 0 ? +v : 0; if (k === 'spacing' || k === 'size') return +v > 0 ? +v : 1; if (k === 'font') return v || '';
+  if (k === 'bold' || k === 'italic' || k === 'underline') return !!v; if (k === 'color') { const q = window.GeTxt.COLS.find(x => x[0] === +v); return q && q[2] ? q[2].toUpperCase() : ''; } return v ? String(v).toUpperCase() : ''; }
+const txtIsOff = (f, v, b0) => f === 'b' ? v === b0 : v === TXT_OFF[f];
+function txtEdit() {
+  if (VIEW || !window.GeTxt || !sel || (sel.k !== 'lab' && sel.k !== 'stx') || (sel.k === 'stx' && S.room)) return false;
+  if (sel.k === 'stx') return stxEdit();
+  const key = sel.key, q = labInfo(key) || {}, F = labFmt(S, key) || {}, e = elById(key), r = runById(key), nk = /^note(~.+)?$/.test(key), b0 = key === 'tid', K = labKind(S, key);
+  const cur = q.fixed ? '' : String(q.cur || ''), def = String(q.def || ''), shown = (cur || def), lines0 = (key === 'tid' && !cur ? titleAuto(S) : shown.split('\n'));
+  const v0 = { align: F.al || '', wrap: F.wr || 0, spacing: F.sp || 1, font: F.fnt || '', bold: F.b != null ? F.b : b0, italic: !!F.it, underline: !!F.u, size: labK(S, key), color: txtCol(F.c), hl: labHl(S, key) || '', sh: F.sh || '' };
+  const rec = e ? 'the ' + tyOf(e).n.toLowerCase() + '’s name: changed, it is written into the item (empty: the usual name)' : r ? 'the name of the ' + RUNS[r.kind].n.toLowerCase() + ': changed, it is written into it (empty: the usual name)' : nk ? 'the cable’s note: changed, it is written into the cable' : key === 'tid' ? 'from Site details: changed, it is this label’s own (empty: from Site details again)' : 'the plan’s own words for it (empty: the usual words)';
+  const sub = q.fixed ? 'A length the app measured: its text cannot be retyped. Its format is yours.' : 'As it goes on the plan (the top view, the isometric and the sheets). Its text is ' + rec + '.';
+  const had = !!(S.lab[key] && Object.keys(S.lab[key]).some(f => f === 't' || f === 'k' || f === 'hl' || LFMT.includes(f)));
+  window.GeTxt.open({ doc: document, title: 'Edit text · ' + (q.name || 'Name'), sub, lines: lines0, v: v0, upper: true, units: 'mm', wrapDef: 40, sizes: LABK, scope: txtKindW(key), ro: !!q.fixed,
+    auto: had, after: () => drawChrome(),
+    onAuto: () => { push(); const o = S.lab[key]; if (o) { for (const f of ['t', 'k', 'hl'].concat(LFMT)) delete o[f]; if (!Object.keys(o).length) delete S.lab[key]; } needFit.sheets = true; say('Back to the plan’s own words and look (an item’s name stays: it is the item’s).'); refresh(true); },
+    onSave: (L, X) => {
+      const t1 = L.join('\n').trim(), tCh = !q.fixed && t1.toUpperCase() !== lines0.join('\n').trim().toUpperCase(), set = X.set, fs = Object.keys(set).filter(k => TXTF[k]);
+      if (!tCh && !fs.length && X.scope === 'one') { say('Nothing changed'); return; }
+      push(); const one = L.map(x => x.trim()).filter(Boolean).join(' ');
+      if (tCh) { if (e) e.name = one === def ? '' : one; else if (r) r.name = one === def ? '' : one; else if (nk) { const sfx = key.slice(4), kq = Math.max(0, cables(S).findIndex((c, i) => cableKey(S, i) === sfx)); RTc(kq).note = one; }
+        else { const o = S.lab[key] || (S.lab[key] = {}); if (!t1 || t1 === def || (key === 'tid' && t1 === titleAuto(S).join('\n'))) delete o.t; else o.t = t1.slice(0, 400); } }
+      const own = () => S.lab[key] || (S.lab[key] = {});
+      if (X.scope === 'kind') {      /* All like it: the whole format of this one, its size and highlight, for every name of its kind; theirs of these fields go */
+        const all = Object.assign({}, v0, set), KF = (S.labF = S.labF && typeof S.labF === 'object' ? S.labF : {})[K] || {};
+        for (const k of Object.keys(TXTF)) { const f = TXTF[k], v = txtStore(k, all[k]); if (txtIsOff(f, v, b0)) delete KF[f]; else KF[f] = v; }
+        S.labF[K] = KF; for (const k2 of Object.keys(S.lab)) if (labKind(S, k2) === K && S.lab[k2]) { for (const f of Object.values(TXTF)) delete S.lab[k2][f]; if (!Object.keys(S.lab[k2]).length) delete S.lab[k2]; }
+        if (!Object.keys(KF).length) delete S.labF[K]; if (!Object.keys(S.labF).length) delete S.labF;
+      } else for (const k of fs) { const f = TXTF[k], v = txtStore(k, set[k]); if (txtIsOff(f, v, b0) && !labKindHas(key, f)) { if (S.lab[key]) delete S.lab[key][f]; } else own()[f] = v; }
+      if (S.lab[key] && !Object.keys(S.lab[key]).length) delete S.lab[key];
+      if (tCh || fs.some(k => k !== 'color' && k !== 'hl' && k !== 'sh' && k !== 'underline')) needFit.sheets = true;
+      say((tCh ? 'Text changed' : 'Format changed') + (X.scope === 'kind' ? ' for ' + txtKindW(key) : '') + '. Undo brings it back.'); refresh(true);
+    } });
+  return true;
+}
+/** a text of a sheet in Edit text: one line, this one only */
+function stxEdit() {
+  const id = sel.id, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j), e0 = stxRec(id) || {}, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = sh && sh.prims.find(x => x.tid === id);
+  const hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';
+  const v0 = { align: '', wrap: 0, spacing: 1, font: e0.fnt || '', bold: typeof e0.b === 'boolean' ? e0.b : !!(p && p.b), italic: e0.it === true, underline: e0.u === true, size: +e0.k > 0 ? +e0.k : 1, color: txtCol(e0.c), hl: hx(e0.hl), sh: hx(e0.sh) };
+  window.GeTxt.open({ doc: document, title: 'Edit text · ' + pg.toLowerCase().replace(/^./, x => x.toUpperCase()), sub: 'A text of this sheet, as the sheets, the PDF and the DXF print it. The plan’s own data (Site details, the items) stay as they are.', lines: [(typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase()], v: v0, upper: true, sizes: LABK, only: ['font', 'bold', 'italic', 'underline', 'size', 'color', 'hl', 'sh'], auto: Object.keys(e0).some(f => f !== 'd'),
+    after: () => drawChrome(),
+    onAuto: () => { push(); const x = stxRec(id, true); for (const f of Object.keys(x)) if (f !== 'd') delete x[f]; stxTidy(id); say('The text is back as the app writes it (where you moved it, it stays).'); refresh(true); },
+    onSave: (L, X) => {
+      const t1 = L.map(x => x.trim()).filter(Boolean).join(' '), tCh = t1 !== (typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase(), fs = Object.keys(X.set).filter(k => TXTF[k] && k !== 'align' && k !== 'wrap' && k !== 'spacing');
+      if (!tCh && !fs.length) { say('Nothing changed'); return; }
+      push(); const x = stxRec(id, true); if (tCh) { if (!t1 || t1 === orig.toUpperCase()) delete x.t; else x.t = t1.slice(0, 200); }
+      for (const k of fs) { const f = TXTF[k], v = txtStore(k, X.set[k]); if (f !== 'b' && v === TXT_OFF[f]) delete x[f]; else x[f] = v; }      /* (bold: kept as asked, the sheet's own weight not being known once changed) */
+      stxTidy(id); say((tCh ? 'Text changed' : 'Format changed') + ' on the sheet. Undo brings it back.'); refresh(true);
+    } });
+  return true;
+}
+/* a double-click (a double-tap) on a name or a text of a sheet: the first click picks it, the second, on the same one within 450 ms, opens Edit text */
+function txtDbl(n, svg) {
+  let dn = null, last = null, two = false;
+  const ok = () => !(VIEW || mode !== 'select' || focus), now = () => (sel && sel.k === 'lab' ? 'lab:' + sel.key : sel && sel.k === 'stx' ? 'stx:' + sel.id : null);
+  const under = (x, y) => { const s = toSvg(n, x, y), m = [s[0], -s[1]], u = n === 'top' ? safeHit(() => labAt(topLabs, m)) : n === 'iso' ? safeHit(() => labAt(isoLabs, m)) : safeHit(() => spHit(m)); return u ? (u.k === 'stx' ? 'stx:' + u.id : 'lab:' + u.key) : null; };
+  svg.addEventListener('pointerdown', e => { two = false; dn = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+  svg.addEventListener('mousedown', e => { two = e.button === 0 && e.detail >= 2; }); /* (the browser's own double-click: its second press; no dblclick comes, the plan is drawn again under it) */
+  svg.addEventListener('pointerup', e => {
+    const d = dn; dn = null; if (!d || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 3 : 8) || !ok()) { last = null; return; }
+    /* a computer: a double-click on the name it picked (two clicks apart are two clicks) */
+    if (e.pointerType === 'mouse') { const uk = two ? under(e.clientX, e.clientY) : null; last = null; two = false; if (uk && uk === now()) txtEdit(); return; }
+    /* a phone or a pen: two taps on the name, the first one leaving it picked (a tap that picks its item, then one that picks the name: two taps) */
+    const uk = under(e.clientX, e.clientY), k = now(), t = Date.now();
+    if (k && uk === k && last && last.uk === k && last.was === k && t - last.t < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) { last = null; txtEdit(); return; }
+    last = uk ? { uk, was: k, t, x: e.clientX, y: e.clientY } : null;
+  });
 }
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && boxNow) { e.preventDefault(); e.stopPropagation(); boxNow.dead = true; boxNow = null; if (window.GeBox) window.GeBox.hide(document); } }, true);      /* Esc: the box being drawn put away (before the command line hears it) */
 /** What is picked, ready to be dragged together: the elements (their Dummy NAPs and what stands on them, and the cable's points on them, each once) and the lines. */
@@ -2638,7 +2729,7 @@ function cmdAttach() {
   const many = (n, a, b) => n + ' ' + (n === 1 ? a : b), stage = document.getElementById('views');
   CMD = window.GeCmd.attach({
     name: 'cef', bar: stage, ov: document.getElementById('vTop'), phone: () => document.body.classList.contains('phone'),
-    on: () => !!(READY && ROOT && S && !MP && !focus && (shown('top') || shown('iso'))),      /* (beta 7.41, item 112) on the isometric too: a command that takes points shows the top view (beside it on a computer) */
+    on: () => !!(READY && ROOT && S && !MP && !focus && (shown('top') || shown('iso')) && !(window.GeTxt && window.GeTxt.isOpen(document))),      /* (stage 37, item 138: not while Edit text is open) */      /* (beta 7.41, item 112) on the isometric too: a command that takes points shows the top view (beside it on a computer) */
     keyOk: (e, how) => { const t = e.target; if (/^(INPUT|SELECT|TEXTAREA)$/.test((t && t.tagName) || '') || (t && t.isContentEditable)) return false; if (t && t.closest && t.closest('#tbpop, #askb, .gecmd-sheet, #mp')) return false;
       if (document.getElementById('askb')) return false;      /* (a question of the editor open: its keys) */
       if (how === 'repeat' || (how !== true && (e.key === ' ' || e.key === 'Enter'))) return !(t && t.closest && t.closest('button, a, select, summary, [role=button], [role=tab]'));
@@ -2689,6 +2780,6 @@ function cmdAttach() {
 }
 cmdAttach();
 /* what the app and its tests reach on this page */
-window.CEF = { ready: () => READY, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
+window.CEF = { ready: () => READY, back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
   test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

@@ -162,6 +162,9 @@ const LINES = [
   ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
   // (stage 36, item 135, automatic grounding): Plan style › Pole details and span lengths › Automatic grounding (every 250–300 m on aerial cables) and Light cables: grounding
   ['Stage 36', '!automatic grounding · !light cables grounding · grounding every 300 m · earthing · ground rod on poles', 'planstyle'],
+  // (stage 37, item 138, Edit text): the CEF plan's names and the splicing details' texts: their words and format (font, bold, italic, underline, colour, highlight, shadow), this one or all like it
+  ['Stage 37', '!edit text on the cef plan · !cef text shadow · cef font bold italic · cef highlight a name · shadow on a name cef', 'cef'],
+  ['Stage 37', '!edit text on the splicing details · !splicing text shadow · splicing font bold italic · highlight splicing text', 'splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

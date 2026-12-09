@@ -23,56 +23,127 @@
     var e = edOf(key); return e.text ? e.text.slice() : linesOf(key).map(function (p) { return p.s; });
   }
   function canWords(key) { var i = C.partInfo(key); return !!(i.can && i.can.text) && i.kind !== 'title'; }
-  var IT = null; /* the open box: { key, el, L0 } */
-  /** opens the box on a text part (Edit); false: not a text part (the caller opens it as before) */
+  /* ---------- (stage 37, item 138) Edit text: the As-Plan's dialog (vendor/cmd/txtedit.js) on a label of the drawing. The owner: "can you allow
+     text edit same as the asplan ? … includes highlighter and a shadow color shading". Its words, one line per line (a line from a record says so:
+     its ID typed anew goes to its record, as Edit details does), its format over it (align, wrap, line spacing, font, bold, italic, underline, size,
+     colour, highlight, shadow), for this one or for all like it (E[view]['@fmt'][kind], the engine's partKind); one Undo step, kept with the
+     splicing. A double-click (a finger's double-tap) on a text in Edit, or the bar's Edit text, opens it. ---------- */
+  var FMT_E = { align: 'al', wrap: 'wr', spacing: 'sp', font: 'fnt', bold: 'b', italic: 'it', underline: 'u', size: 'ts', color: 'col', hl: 'hl', sh: 'sh' };
+  var kindOf = function (key) { return C.SP.partKind ? C.SP.partKind(key, C.ptType) : String(key).split(':')[0]; };
+  var TYW = { closure: 'closure', site: 'ODF', dnap: 'dummy NAP' };
+  /** what "All like it" is, in words: every closure's name, every cable's words */
+  function kindWords(kind) {
+    var a = String(kind).split(':'), t = TYW[a[1]] || 'element', pc = { n: 'name', r: 'details', c: 'connection lines', u: 'future cable words', pn: 'port notes' }[a[2]] || 'words';
+    if (a[0] === 'lbl') return 'every ' + t + '\'s ' + pc; if (a[0] === 'tag') return 'every ' + t + '\'s As-Built tag'; if (a[0] === 'port') return 'every ' + t + '\'s port rows';
+    return { clbl: 'every cable\'s words', len: 'every cable\'s length', fib: 'the fibers\' words at every closure', note: 'every text box of yours' }[a[0]] || 'every one like it';
+  }
+  var colId = function (c) { if (!c || !c.rgb) return 0; var x = C.COLS.filter(function (k) { return k[2] === c.rgb; })[0] || C.COLS.filter(function (k) { return k[0] === c.aci; })[0]; return x ? x[0] : 0; };
+  /** its format as drawn now (its kind's, under its own), as the dialog's values; wrap in mm on the sheet */
+  function fmtNow(key, view) {
+    var E = ST.E[view] || {}, kf = (E['@fmt'] || {})[kindOf(key)] || {}, e = Object.assign({}, kf, E[key] || {}), L = linesOf(key, view), s = (C.out(view).place || {}).s || 1;
+    return { align: e.al || '', wrap: +e.wr > 0 ? +(e.wr * s).toFixed(1) : 0, spacing: +e.sp > 0 ? +e.sp : 1, font: e.fnt || '', bold: typeof e.b === 'boolean' ? e.b : L.length > 0 && L.every(function (p) { return !!p.bold; }),
+      italic: !!e.it, underline: !!e.u, size: +e.ts > 0 ? +e.ts : 1, color: colId(e.col), hl: e.hl || '', sh: e.sh || '' };
+  }
+  /** a dialog value as an edit's field (undefined: as the plan) */
+  function fmtVal(k, v, s) {
+    if (k === 'align') return v || undefined; if (k === 'wrap') return +v > 0 ? +(v / (s || 1)).toFixed(3) : undefined; if (k === 'spacing' || k === 'size') return +v > 0 && +v !== 1 ? +v : undefined;
+    if (k === 'font') return v || undefined; if (k === 'bold') return !!v; if (k === 'italic' || k === 'underline') return v ? true : undefined;
+    if (k === 'color') { var c = C.COLS.filter(function (x) { return x[0] === +v; })[0]; return c && c[0] ? { rgb: c[2], aci: c[0] } : undefined; }
+    return v || undefined; /* (hl, sh: '#RRGGBB') */
+  }
+  /* (the value an own edit keeps to say "as the plan" over its kind's) */
+  var OFF = { al: false, wr: 0, sp: 1, fnt: false, it: false, u: false, ts: 1, col: false, hl: false, sh: false }; /* (false, not '': kept when another change is made to it) */
+  /** the lines of its words that come from a record: [{ j, what, f (the ID's field: a new one goes to its record) }] */
+  function recLines(key, L) {
+    var i = C.partInfo(key), id = i.enc; if (!id || !/^(lbl|tag)$/.test(i.kind) || !B().ptBy[id]) return [];
+    var f = EN().recField(id), pole = poleNow(id).split(' / ')[0], id0 = f ? String(f.pre + f.val).toUpperCase() : '', out = [];
+    L.forEach(function (s0, j) { var u = String(s0).toUpperCase();
+      if (id0 && u.indexOf(id0) >= 0 && !out.some(function (x) { return x.f; })) out.push({ j: j, what: 'its ' + f.what, f: f, at: u.indexOf(id0) });
+      else if (pole && u.indexOf(pole.toUpperCase()) >= 0 && !out.some(function (x) { return x.pole; })) out.push({ j: j, what: 'its ' + (C.ptType(id) === 'site' ? 'site' : 'pole'), pole: 1 }); });
+    return out;
+  }
+  /** its ID: the record's (setEnclosure name, setFdu), else kept with the splicing (D.rec): the host's step into ops, the splicing's into post */
+  function idChange(id, f, v, ops, post, say) {
+    var fdu = f.field === 'poleId', op = !C.appRec(f.rec) ? null : fdu ? (C.canHost('setFdu') ? C.op('fdu', f.rec, v, f.raw) : null) : (C.canHost('setEnclosure') ? C.op('enc', C.encRec(id, f.t), { name: v }, { name: f.raw }) : null), i = op ? ops.push(op) - 1 : -1;
+    post.push(function (res) { ST.D.rec = Object.assign({}, ST.D.rec); var o = Object.assign({}, ST.D.rec[f.rec]);
+      if (i >= 0 && (fdu ? !!(res[i] && res[i].ok) : C.written(res[i], 'name'))) delete o[f.field]; else o[f.field] = v;
+      if (Object.keys(o).length) ST.D.rec[f.rec] = o; else delete ST.D.rec[f.rec]; });
+    say.push(f.what + ' ' + f.pre + v);
+  }
+  /** opens Edit text on a text part (Edit); false: not a text part (the caller opens it as before) */
   function inText(key) {
-    if (!key || !canWords(key)) return false;
-    closeIn(true);
-    var b = window.UIstage.boxOf(key); if (!b) return false;
-    var r = $('stage').getBoundingClientRect(), v = ST.vb[ST.view], kk = r.width / v.w, L = wordsOf(key);
-    var hs = linesOf(key).map(function (p) { return p.h; }), hmm = hs.length ? Math.max.apply(null, hs) : 2.5;
-    var fpx = Math.max(13, Math.min(20, hmm / (C.SP.CAP || 0.718) * kk));
-    var x = r.left + (b[0] - v.x) * kk, y = r.top + (H - b[3] - v.y) * kk, w = (b[2] - b[0]) * kk;
-    var el = document.createElement('div'); el.className = 'intx'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit its words');
-    var ph = C.phone(), e = edOf(key), auto = !!e.text && !/^note:/.test(key);
-    el.innerHTML = '<textarea id="inTx" rows="' + Math.max(1, L.length) + '" spellcheck="false" autocapitalize="characters" aria-label="' + esc(C.partInfo(key).name + ': its words, one line per line') + '" style="font-size:' + Math.round(fpx) + 'px">' + esc(L.join('\n')) + '</textarea>' +
-      '<div class="intxb">' + (ph ? '' : '<small>Ctrl+Enter or click away: save · Esc: cancel</small>') + '<span style="flex:1"></span>' + (auto ? '<button type="button" class="btn sm ghost" data-in="auto" title="Back to the plan\'s own words">Automatic</button>' : '') +
-      '<button type="button" class="btn sm" data-in="no">Cancel</button><button type="button" class="btn sm primary" data-in="ok">Save</button></div>';
-    document.body.appendChild(el);
-    var W = Math.max(ph ? 220 : 300, Math.min(window.innerWidth - 16, Math.max(w + 24, 0), 560)), lx = Math.max(8, Math.min(window.innerWidth - W - 8, x - 6));
-    el.style.width = W + 'px'; el.style.left = lx + 'px';
-    var eh = el.offsetHeight, ty = Math.max(8, Math.min(window.innerHeight - eh - 8, y - 6)); el.style.top = ty + 'px';
-    var ta = el.querySelector('textarea'); IT = { key: key, el: el, L0: L.join('\n') };
-    var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(window.innerHeight * 0.5, ta.scrollHeight + 2) + 'px'; }; fit();
-    ta.addEventListener('input', fit);
-    ta.addEventListener('keydown', function (ev) {
-      ev.stopPropagation();
-      if (ev.key === 'Escape') { ev.preventDefault(); closeIn(false); return; }
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) { ev.preventDefault(); closeIn(true); }
-    });
-    /* a tap elsewhere saves it (as the Drawing's own text); its buttons keep the focus in the box until they act */
-    ta.addEventListener('blur', function () { setTimeout(function () { if (IT && IT.el === el && !el.contains(document.activeElement)) closeIn(true); }, 0); });
-    el.addEventListener('mousedown', function (ev) { if (ev.target.closest('button')) ev.preventDefault(); });
-    el.addEventListener('click', function (ev) { var bt = ev.target.closest('[data-in]'); if (!bt) return; ev.stopPropagation(); var a = bt.getAttribute('data-in'); if (a === 'auto') { var k0 = IT.key; el.remove(); IT = null; window.UItb.setWords(k0, null); return; } closeIn(a === 'ok'); });
-    setTimeout(function () { try { ta.focus(); ta.select(); } catch (x2) { /* gone */ } }, 0);
+    if (!key || !canWords(key) || !window.GeTxt) return false;
+    var view = ST.view, info = C.partInfo(key), e = edOf(key, view), L = wordsOf(key), RL = recLines(key, L), note = /^note:/.test(key), kind = kindOf(key), v0 = fmtNow(key, view);
+    var hadF = Object.keys(FMT_E).some(function (k) { return e[FMT_E[k]] != null && e[FMT_E[k]] !== ''; }), had = !!e.text && !note, b = window.UIstage.boxOf(key), s = (C.out(view).place || {}).s || 1;
+    var nth = function (x) { return 'line ' + (x.j + 1) + ' (' + x.what + ')'; }, idL = RL.filter(function (x) { return x.f; })[0], oth = RL.filter(function (x) { return !x.f; });
+    var sub = 'As it goes on the ' + (view === 'det' ? 'detailed drawing' : 'single line diagram') + ' (its PDF and DXF), one line per line, its format over it' + (note ? '' : '; ' + (had || hadF ? 'changed by hand: Automatic puts the plan\'s own ' + (had && hadF ? 'words and format' : had ? 'words' : 'format') + ' back' : 'the plan\'s own words now')) + '. ' +
+      (idL ? 'Line ' + (idL.j + 1) + ' is ' + idL.what + ', from its record: a new ID typed there goes to its record, as Edit details does. ' : '') +
+      (oth.length ? oth.map(nth).join(', ').replace(/^l/, 'L') + (oth.length > 1 ? ' come' : ' comes') + ' from its record too: typed here, ' + (oth.length > 1 ? 'they are' : 'it is') + ' this drawing\'s own words (Edit details changes the record). ' : '') +
+      (RL.length ? 'The other lines' : 'Its words') + ' and any other change are this drawing\'s own.';
+    var after = function () { if (window.UI && window.UI.render) window.UI.render(); };
+    window.GeTxt.open({ doc: document, title: 'Edit text · ' + info.name, sub: sub, lines: L, v: v0, upper: true, units: 'mm', wrapDef: b ? Math.max(5, +(((b[2] - b[0]) * 0.75)).toFixed(1)) : 20, cols: C.COLS,
+      scope: kindWords(kind), auto: had || hadF, need: note, ok: 'Save',
+      onSave: function (L1, F) { fmtSave(key, view, L, L1, F, RL, s, kind); }, onAuto: function () { fmtAuto(key, view); }, after: after });
     return true;
   }
-  function closeIn(save) {
-    var it = IT; if (!it) return; IT = null; var raw = it.el.querySelector('textarea').value; it.el.remove();
-    if (!save || raw.replace(/\r/g, '') === it.L0) return;
-    var L = raw.replace(/\r/g, '').split('\n').map(function (s) { return s.toUpperCase(); }); while (L.length > 1 && !L[L.length - 1].trim()) L.pop();
-    if (/^note:/.test(it.key)) {
-      var id = it.key.slice(5), s = L.join(' ').replace(/\s+/g, ' ').trim();
-      if (!s) { toast('A text box needs its words: Delete removes it', 'bad'); return; }
-      C.change('text box edited', function () {
-        ST.A.texts = (ST.A.texts || []).map(function (t) { return t.id === id ? Object.assign({}, t, { s: s }) : t; });
-        ['sld', 'det'].forEach(function (v) { var E = ST.E[v]; if (E && E[it.key] && E[it.key].text) { var o = Object.assign({}, E[it.key]); delete o.text; if (Object.keys(o).length) E[it.key] = o; else delete E[it.key]; } });
-      }, { say: 'Text box: "' + s + '"' });
-      return;
+  /** Saved: its words (an ID line's new ID to its record), its format for this one or all like it: one change, one Undo */
+  function fmtSave(key, view, L0, L1, F, RL, s, kind) {
+    var note = /^note:/.test(key), ops = [], post = [], say = [], set = F.set || {}, id = C.partInfo(key).enc;
+    /* its words (a line typed as it was, but for its letters' case, as it was: the drawing's own capitals are typed as capitals) */
+    L1 = L1.map(function (x, j) { return j < L0.length && String(x).toUpperCase() === String(L0[j]).toUpperCase() ? L0[j] : x; });
+    var same = L1.join('\n') === L0.join('\n'), text = null;
+    if (!same) {
+      var idL = RL.filter(function (x) { return x.f; })[0], words = L1.slice();
+      if (idL && L1.length === L0.length && L1[idL.j] !== L0[idL.j]) {
+        var f = idL.f, o = String(L0[idL.j]).toUpperCase(), A = o.slice(0, idL.at), Z = o.slice(idL.at + String(f.pre + f.val).length), n = String(L1[idL.j]).toUpperCase();
+        var nv = n.indexOf(A + f.pre) === 0 && n.length >= A.length + f.pre.length + Z.length && n.slice(n.length - Z.length) === Z ? n.slice(A.length + f.pre.length, n.length - Z.length).trim() : '';
+        if (nv && /^\S+$/.test(nv) && nv !== String(f.val).toUpperCase()) { idChange(id, f, nv, ops, post, say); words[idL.j] = L0[idL.j]; if (words.join('\n') === L0.join('\n')) words = null; }
+      }
+      if (words) text = words;
     }
-    window.UItb.setWords(it.key, L.join('').trim() ? L : null);
+    if (note && text) { var tid = key.slice(5), t1 = text.join(' ').replace(/\s+/g, ' ').trim(); if (!t1) { toast('A text box needs its words: Delete removes it', 'bad'); return; }
+      post.push(function () { ST.A.texts = (ST.A.texts || []).map(function (t) { return t.id === tid ? Object.assign({}, t, { s: t1 }) : t; }); ['sld', 'det'].forEach(function (v) { var E = ST.E[v]; if (E && E[key] && E[key].text) { var o2 = Object.assign({}, E[key]); delete o2.text; if (Object.keys(o2).length) E[key] = o2; else delete E[key]; } }); });
+      say.push('"' + t1 + '"'); text = null; }
+    else if (text) { post.push(function () { var E = ST.E[view], o2 = Object.assign({}, E[key]); if (text.join('').trim()) o2.text = text; else delete o2.text; if (Object.keys(o2).length) E[key] = o2; else delete E[key]; }); say.push('its words'); }
+    /* its format: this one (its own edit), or all like it (its kind's; the same fields of each one like it go back to the kind's) */
+    var ks = Object.keys(set), kindAll = F.scope === 'kind';
+    if (kindAll) { var own = edOf(key, view); Object.keys(FMT_E).forEach(function (k) { var f2 = FMT_E[k]; if (!(k in set) && own[f2] != null && own[f2] !== '') { set[k] = k === 'wrap' ? +own[f2] * s : k === 'color' ? colId(own[f2]) : k === 'bold' ? own[f2] : own[f2]; } }); ks = Object.keys(set); } /* (All like it: this one's own format too) */
+    if (ks.length) {
+      post.push(function () {
+        var E = ST.E[view] = Object.assign({}, ST.E[view]);
+        if (kindAll) {
+          var KF = E['@fmt'] = Object.assign({}, E['@fmt']), kf = Object.assign({}, KF[kind]);
+          ks.forEach(function (k) { var f2 = FMT_E[k], x = fmtVal(k, set[k], s); if (x === undefined || x === false && k !== 'bold') delete kf[f2]; else kf[f2] = x; });
+          if (Object.keys(kf).length) KF[kind] = kf; else delete KF[kind]; if (!Object.keys(KF).length) delete E['@fmt'];
+          Object.keys(E).forEach(function (k2) { if (k2[0] === '@' || kindOf(k2) !== kind) return; var o3 = Object.assign({}, E[k2]); ks.forEach(function (k) { delete o3[FMT_E[k]]; }); if (Object.keys(o3).length) E[k2] = o3; else delete E[k2]; });
+        } else {
+          var kf0 = (E['@fmt'] || {})[kind] || {}, o4 = Object.assign({}, E[key]);
+          ks.forEach(function (k) { var f2 = FMT_E[k], x = fmtVal(k, set[k], s); if (x === undefined) { if (kf0[f2] != null && kf0[f2] !== '') o4[f2] = OFF[f2]; else delete o4[f2]; } else o4[f2] = x; });
+          if (Object.keys(o4).length) E[key] = o4; else delete E[key];
+        }
+      });
+      say.push((kindAll ? kindWords(kind) + ': ' : '') + fmtSay(set));
+    }
+    if (!post.length) return;
+    var nm0 = C.partInfo(key).name;
+    C.change(nm0 + ': text edited', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, quiet: !ops.length, words: true, say: nm0 + ': ' + say.join(', ') + (ops.length ? ' (its ID on its record)' : '') });
   }
-  var isOpen = function () { return !!IT; };
+  /** the format changed, in words: "italic, shadow, wrap 20 mm" */
+  function fmtSay(set) {
+    var w = []; Object.keys(set).forEach(function (k) { var v = set[k];
+      w.push(k === 'align' ? (v ? { l: 'aligned left', c: 'centred', r: 'aligned right' }[v] : 'alignment as the plan') : k === 'wrap' ? (v > 0 ? 'wrap ' + v + ' mm' : 'no wrap') : k === 'spacing' ? 'line spacing ' + v + '×' : k === 'size' ? 'size ' + v + '×' :
+        k === 'font' ? (v ? { narrow: 'Arial Narrow', times: 'Times New Roman', courier: 'Courier New' }[v] : 'font as the drawing') : k === 'color' ? (v ? 'colour' : 'colour as the plan') : k === 'hl' ? (v ? 'highlight' : 'highlight off') : k === 'sh' ? (v ? 'shadow' : 'shadow off') : (v ? '' : 'not ') + k); });
+    return w.join(', ');
+  }
+  /** Automatic: its own words and format back to the plan's (its moves stay; a text box keeps its words) */
+  function fmtAuto(key, view) {
+    var e = edOf(key, view), F = Object.keys(FMT_E).map(function (k) { return FMT_E[k]; }).concat(/^note:/.test(key) ? [] : ['text']);
+    if (!F.some(function (f) { return f in e; })) return;
+    C.change(C.partInfo(key).name + ': text back to automatic', function () { var E = ST.E[view] = Object.assign({}, ST.E[view]), o = Object.assign({}, E[key]); F.forEach(function (f) { delete o[f]; }); if (Object.keys(o).length) E[key] = o; else delete E[key]; }, { quiet: true, words: true });
+  }
+  /** the open Edit text closed (save: saved); is it open */
+  function closeIn(save) { if (window.GeTxt) window.GeTxt.close(document, save ? 'save' : 'no'); }
+  var isOpen = function () { return !!(window.GeTxt && window.GeTxt.isOpen(document)); };
 
   /* ---------- an element's details in one form: a placed one its own form (ptForm: everything is its own); one of the survey: its ID (the record,
      where the app takes it), its pole's ID or its site's name (kept with the splicing), its size, New or Existing, its words on this drawing ---------- */
@@ -106,13 +177,7 @@
     var v = val('dfId').toUpperCase();
     if (f && $('dfId')) {
       if (!v) { toast('Give it an ID', 'bad'); return; }
-      if (v !== f.val.toUpperCase()) {
-        var fdu = f.field === 'poleId', op = !C.appRec(f.rec) ? null : fdu ? (C.canHost('setFdu') ? C.op('fdu', f.rec, v, f.raw) : null) : (C.canHost('setEnclosure') ? C.op('enc', C.encRec(id, f.t), { name: v }, { name: f.raw }) : null), i = op ? ops.push(op) - 1 : -1;
-        post.push(function (res) { ST.D.rec = Object.assign({}, ST.D.rec); var o = Object.assign({}, ST.D.rec[f.rec]);
-          if (i >= 0 && (fdu ? !!(res[i] && res[i].ok) : C.written(res[i], 'name'))) delete o[f.field]; else o[f.field] = v;
-          if (Object.keys(o).length) ST.D.rec[f.rec] = o; else delete ST.D.rec[f.rec]; });
-        say.push(f.what + ' ' + f.pre + v);
-      }
+      if (v !== f.val.toUpperCase()) idChange(id, f, v, ops, post, say); /* ((stage 37, item 138) as Edit text's ID line) */
     }
     /* its pole's ID, its site's name: kept with the splicing (D.rec) */
     if (r && $('dfPole')) {
@@ -151,7 +216,7 @@
     if (a === 'save') { detSave(v); return; }
   }
 
-  window.UIedit = { inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act, odfNow: odfNow };
+  window.UIedit = { inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act, odfNow: odfNow, fmtNow: fmtNow, kindOf: kindOf, kindWords: kindWords, fmtSay: fmtSay };
 
   /* ---------- (Beta 7.35, item 69) the command line (vendor/cmd/cmdline.js, as on the Drawing and the CEF editor) on the splicing drawing, in
      Edit: a letter typed opens it at the pointer (a phone: the drawing's ⋯ menu, Commands). COPY (CO: a new point, a new ID, where asked; a
@@ -160,7 +225,7 @@
      REDO, ZOOM, PAN, DIST, ID. Points are the sheet's millimetres (x right, y up); each command one Undo step. ---------- */
   var CMD = null;
   var stg = function () { return window.UIstage; }, movable = function (k) { return !!(C.out().boxes.has(k) && (C.partInfo(k).can || {}).move); };
-  function cmdOn() { var o = $('ovl'); return !!(ST.ctx && ST.mode === 'edit' && (!o || o.hidden) && !ST.place && !IT && !(window.UIctx && window.UIctx.isOpen())); }
+  function cmdOn() { var o = $('ovl'); return !!(ST.ctx && ST.mode === 'edit' && (!o || o.hidden) && !ST.place && !isOpen() && !(window.UIctx && window.UIctx.isOpen())); }
   function cmdEdits(what, keys, fn) {
     keys = keys.filter(function (k) { return C.out().boxes.has(k); }); if (!keys.length) return 0;
     var ok = C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ var E = ST.E[ST.view] = Object.assign({}, ST.E[ST.view]); keys.forEach(function (k) { var o = Object.assign({}, E[k]); fn(o, k);

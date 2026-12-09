@@ -114,6 +114,7 @@
     return '';
   }
   var aciOf = function (rgb) { var c = C.COLS.filter(function (x) { return x[2] === rgb; })[0]; return c ? c[0] : 7; };
+  function kindF(k) { var KF = (E() || {})['@fmt'] || {}, kd = C.SP && C.SP.partKind ? C.SP.partKind(k, C.ptType) : ''; return (kd && KF[kd]) || {}; } /* ((stage 37, item 138) its kind's format, All like it's) */
   function setAll(keys, what, fn) { keys = keys.filter(function (k) { return k; }); if (!keys.length) return; C.change(what, function () { if (keys.some(function (k) { return /^frm:/.test(k); })) C.frmBake(ST.view); /* (stage 31, item 90) */ keys.forEach(function (k) { var o = Object.assign({}, E()[k]); fn(o, k); Object.keys(o).forEach(function (f) { if (o[f] == null || o[f] === '' || o[f] === 0 && (f === 'dx' || f === 'dy' || f === 'rot')) delete o[f]; }); if (o.s === 1) delete o.s; if (Object.keys(o).length) E()[k] = o; else delete E()[k]; }); }, { quiet: true, words: true }); } /* (stage 34, item 106: the other words stay) */
   /* (stage 32, item 96: "select group will execute the command as whole") several turned together: each turned, their places too, about the
      group's middle (one alone: about its own) */
@@ -161,8 +162,8 @@
     if (a === 's-' || a === 's+') setAll(can('size'), a === 's+' ? 'larger' : 'smaller', function (o) { o.s = +Math.max(0.3, Math.min(4, (o.s || 1) * (a === 's+' ? 1.25 : 0.8))).toFixed(3); });
     else if (a === 'rot+' || a === 'rot-') turnAll(a === 'rot+' ? 15 : -15);
     else if (a === 'rot0') setAll(can('turn'), 'turned back', function (o) { delete o.rot; });
-    else if (a === 'colpick') setAll(can('color'), 'coloured', function (o) { var c = C.COLS.filter(function (x) { return String(x[0]) === String(v); })[0]; if (c && c[0]) o.col = { rgb: c[2], aci: c[0] }; else delete o.col; });
-    else if (a === 'hlpick') setAll(can('hl'), v === '0' ? 'highlight off' : 'highlighted', function (o) { if (v && v !== '0') o.hl = v; else delete o.hl; });
+    else if (a === 'colpick') setAll(can('color'), 'coloured', function (o, k) { var c = C.COLS.filter(function (x) { return String(x[0]) === String(v); })[0]; if (c && c[0]) o.col = { rgb: c[2], aci: c[0] }; else if (kindF(k).col) o.col = false; else delete o.col; });
+    else if (a === 'hlpick') setAll(can('hl'), v === '0' ? 'highlight off' : 'highlighted', function (o, k) { if (v && v !== '0') o.hl = v; else if (kindF(k).hl) o.hl = false; else delete o.hl; }); /* ((stage 37, item 138) off over its kind's: false) */
     else if (a === 'hide') { var hid = ST.sel.every(function (k) { return edOf(k).hide; }); setAll(can('hide'), hid ? 'shown again' : 'hidden', function (o) { if (hid) delete o.hide; else o.hide = true; }); if (!hid) { ST.sel = []; render(); } }
     else if (a === 'front' || a === 'back') setAll(can('order'), a === 'front' ? 'brought to front' : 'sent to back', function (o) { o.z = a; });
     else if (a === 'auto') setAll(ST.sel.slice(), 'back to automatic', function (o) { Object.keys(o).forEach(function (f) { delete o[f]; }); });
@@ -193,32 +194,42 @@
     el.setAttribute('data-key', key); el.classList.toggle('ph', ph); el.hidden = false;
   }
   /* ---------- the chip of what was changed by hand, and its list (the Drawing's) ---------- */
-  var GRP = [['ends', 'Cable ends'], ['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
-  function grpOf(e) { return e.at && !(e.dx || e.dy) ? 'ends' : e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
-  /* (stage 31, item 87) a place the app kept (kp: nothing else moved it, the page put it back where it was after a change) is not the user's */
-  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length && !((e.kp || e.pl) && Object.keys(e).every(function (f) { return f === 'dx' || f === 'dy' || f === 'kp' || f === 'pl'; }))) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); }); }); return rows; }
+  var GRP = [['ends', 'Cable ends'], ['moved', 'Moved'], ['turned', 'Turned'], ['size', 'Resized'], ['style', 'Colour and highlight'], ['text', 'Words changed'], ['fmt', 'Text format'], ['hide', 'Hidden'], ['order', 'Drawn over or under']];
+  /* ((stage 37, item 138) Edit text's format: align, wrap, line spacing, font, bold, italic, underline, size, shadow) */
+  var hasFmt = function (e) { return ['al', 'wr', 'sp', 'fnt', 'b', 'it', 'u', 'ts', 'sh'].some(function (f) { return e[f] != null && e[f] !== ''; }); };
+  function grpOf(e) { return e.at && !(e.dx || e.dy) ? 'ends' : e.dx || e.dy ? 'moved' : e.rot ? 'turned' : e.s ? 'size' : e.col || e.hl ? 'style' : e.text ? 'text' : hasFmt(e) ? 'fmt' : e.hide ? 'hide' : e.z ? 'order' : 'style'; }
+  /* (stage 31, item 87) a place the app kept (kp: nothing else moved it, the page put it back where it was after a change) is not the user's.
+     ((stage 37, item 138) a format for all like it (E[view]['@fmt'][kind]): a row of its own, its key '@fmt:<kind>') */
+  function chgRows() { var rows = []; ['sld', 'det'].forEach(function (v) { Object.keys(ST.E[v] || {}).forEach(function (k) { var e = ST.E[v][k]; if (k[0] !== '@' && e && Object.keys(e).length && !((e.kp || e.pl) && Object.keys(e).every(function (f) { return f === 'dx' || f === 'dy' || f === 'kp' || f === 'pl'; }))) rows.push({ v: v, k: k, e: e, g: grpOf(e) }); });
+    var KF = (ST.E[v] || {})['@fmt'] || {}; Object.keys(KF).forEach(function (kd) { if (KF[kd] && Object.keys(KF[kd]).length) rows.push({ v: v, k: '@fmt:' + kd, e: KF[kd], g: 'fmt', kind: kd }); }); }); return rows; }
   function renderChg() {
     var rows = chgRows(), b = $('chgBtn'); if (!rows.length) { b.hidden = true; return; }
     var mv = rows.filter(function (r) { return r.g === 'moved'; }).length; $('chgN').textContent = rows.length; $('chgT').textContent = mv && mv < rows.length ? 'changed by hand · ' + mv + ' moved' : mv ? 'moved by hand' : 'changed by hand'; b.hidden = false;
   }
   function openChanges() {
-    var rows = chgRows(), say = function (e) { var w = []; if (e.dx || e.dy) w.push('moved'); if (e.rot) w.push('turned ' + Math.round(e.rot) + '°'); if (e.s) w.push('size ×' + (+e.s).toFixed(2)); if (e.col) w.push('colour'); if (e.hl) w.push('highlight'); if (e.text) w.push('words'); if (e.hide) w.push('hidden'); if (e.z) w.push(e.z === 'front' ? 'to front' : 'to back'); if (e.at) w.push('ends: ' + Object.keys(e.at).map(function (id) { return C.partInfo('sym:' + id).name + ' ' + (SDN[e.at[id]] || 'auto'); }).join(', ')); return w.join(' · '); };
+    var rows = chgRows(), say = function (e) { var w = []; if (e.dx || e.dy) w.push('moved'); if (e.rot) w.push('turned ' + Math.round(e.rot) + '°'); if (e.s) w.push('size ×' + (+e.s).toFixed(2)); if (e.col) w.push('colour'); if (e.hl) w.push('highlight'); if (e.text) w.push('words'); if (hasFmt(e) && window.UIedit && window.UIedit.fmtSay) w.push(fmtWords(e)); if (e.hide) w.push('hidden'); if (e.z) w.push(e.z === 'front' ? 'to front' : 'to back'); if (e.at) w.push('ends: ' + Object.keys(e.at).map(function (id) { return C.partInfo('sym:' + id).name + ' ' + (SDN[e.at[id]] || 'auto'); }).join(', ')); return w.join(' · '); };
     var html = '<div class="dlg" role="dialog" aria-label="Changed by hand"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Changed by hand</h2><p class="lead">What you changed on the drawings, as the Drawing lists it. A row: Show selects it; Back to automatic puts it where and as the plan does. The splicing answers are not here: they are in the panel.</p>';
     if (!rows.length) html += '<div class="msg info">Nothing changed by hand yet. Switch to <b>Edit</b>, tap something on the drawing and use the bar.</div>';
     GRP.forEach(function (g) { var R = rows.filter(function (r) { return r.g === g[0]; }); if (!R.length) return; html += '<div class="sec">' + esc(g[1]) + ' <small>' + R.length + '</small></div>';
-      R.forEach(function (r) { var i = C.partInfo(r.k, r.v); html += '<div class="item done" style="cursor:default"><span class="ic"></span><span class="tx"><b>' + esc(i.name) + '</b><small>' + esc(i.sub) + ' · ' + (r.v === 'det' ? 'detailed' : 'single line') + ' · ' + esc(say(r.e)) + '</small></span><button type="button" class="btn sm" data-chg="show" data-v="' + r.v + '" data-k="' + esc(r.k) + '">Show</button><button type="button" class="btn sm" data-chg="auto" data-v="' + r.v + '" data-k="' + esc(r.k) + '">' + (r.e.hide && Object.keys(r.e).length === 1 ? 'Show again' : 'Back to automatic') + '</button></div>'; }); });
+      R.forEach(function (r) { var i = r.kind ? { name: 'All like it', sub: window.UIedit.kindWords(r.kind) } : C.partInfo(r.k, r.v); html += '<div class="item done" style="cursor:default"><span class="ic"></span><span class="tx"><b>' + esc(i.name) + '</b><small>' + esc(i.sub) + ' · ' + (r.v === 'det' ? 'detailed' : 'single line') + ' · ' + esc(say(r.e)) + '</small></span>' + (r.kind ? '' : '<button type="button" class="btn sm" data-chg="show" data-v="' + r.v + '" data-k="' + esc(r.k) + '">Show</button>') + '<button type="button" class="btn sm" data-chg="auto" data-v="' + r.v + '" data-k="' + esc(r.k) + '">' + (r.e.hide && Object.keys(r.e).length === 1 ? 'Show again' : 'Back to automatic') + '</button></div>'; }); });
     if (rows.length) html += '<div class="btnrow"><button type="button" class="btn" data-chg="all">All back to automatic</button></div>';
     window.UI.overlay(html + '</div>');
   }
   function chgAct(a, v, k) {
     if (a === 'all') { window.UI.closeOverlay(); window.UIdd.ask('Everything changed by hand on both drawings goes where and as the plan puts it. Undo brings it back.', 'All back to automatic', function () { C.change('all back to automatic', function () { ST.E = { sld: {}, det: {} }; }, { keep: false }); }, { title: 'All back to automatic?' }); return; }
-    if (a === 'auto') { C.change('back to automatic', function () { delete ST.E[v][k]; }); openChanges(); return; }
+    if (a === 'auto') { C.change('back to automatic', function () { if (/^@fmt:/.test(k)) { var KF = ST.E[v]['@fmt'] = Object.assign({}, ST.E[v]['@fmt']); delete KF[k.slice(5)]; if (!Object.keys(KF).length) delete ST.E[v]['@fmt']; } else delete ST.E[v][k]; }); openChanges(); return; } /* ((stage 37, item 138) all like it: its kind's format) */
     if (a === 'show') { window.UI.closeOverlay(); window.UI.setView(v); window.UI.setMode('edit'); ST.sel = [k]; render(); S().showPart(k); S().flash(k); }
   }
 
+  /* (stage 37, item 138) a format in the list's words: as Edit text says it (aligned left, wrap 20 mm, italic, shadow) */
+  function fmtWords(e) {
+    var o = {}; if (e.al) o.align = e.al; if (+e.wr > 0) o.wrap = +(e.wr * (((C.out().place || {}).s) || 1)).toFixed(1); if (+e.sp > 0 && +e.sp !== 1) o.spacing = +e.sp; if (e.fnt) o.font = e.fnt; if (typeof e.b === 'boolean') o.bold = e.b;
+    if (e.it) o.italic = true; if (e.u) o.underline = true; if (+e.ts > 0 && +e.ts !== 1) o.size = +e.ts; if (e.sh) o.sh = e.sh; return window.UIedit.fmtSay(o) || 'format';
+  }
   /* ---------- Edit text (a label's words), the title block ---------- */
   function linesOf(key) { var O = C.out(), L = []; O.prims.forEach(function (p) { if (p.part === key && p.k === 'tx') L.push(p); }); L.sort(function (a, b) { return b.p[1] - a.p[1] || a.p[0] - b.p[0]; }); return L.map(function (p) { return p.s; }); }
   function openText(key) {
+    if (window.UIedit && window.UIedit.inText(key)) return; /* ((stage 37, item 138) the As-Plan's Edit text: its words and its format) */
     var i = C.partInfo(key), e = edOf(key), L = e.text || linesOf(key);
     window.UI.overlay('<div class="dlg" role="dialog" aria-label="Edit text"><button class="x" type="button" data-ov="close" aria-label="Close">✕</button><h2>Edit text</h2><p class="lead">' + esc(i.name) + ' · ' + esc(i.sub) + '. One line per line. What the splicing says (fibers, ports) still comes from the answers: change those in the panel; words written here print as written.</p><div class="field"><label for="txtA">Its words</label><textarea id="txtA" rows="' + Math.max(3, L.length + 1) + '">' + esc(L.join('\n')) + '</textarea></div><div class="btnrow">' + (e.text ? '<button type="button" class="btn" data-txt="auto">Automatic: the plan\'s words</button>' : '') + '<span style="flex:1"></span><button type="button" class="btn" data-ov="close">Cancel</button><button type="button" class="btn primary" data-txt="ok" data-k="' + esc(key) + '">Save</button></div></div>');
     setTimeout(function () { var t = $('txtA'); if (t) t.focus(); }, 30);

@@ -14,8 +14,19 @@ function svgPrims(prims) {
   for (const l in LAYERS) if (fl[l]) o += '<path class="F-' + l + '" d="' + fl[l] + '"/>';
   for (const l in LAYERS) if (st[l]) o += '<path class="L-' + l + '" d="' + st[l] + '"/>';
   o += hlo;
-  for (const p of tx) o += '<text class="T-' + p.lay + (p.b ? ' tb' : '') + '" transform="' + (p.m ? 'matrix(' + [p.m[0], -p.m[1], -p.m[2], p.m[3], p.p[0], -p.p[1]].map(v => Math.round(v * 1e4) / 1e4).join(' ') + ')' : 'translate(' + r3(p.p[0]) + ' ' + r3(-p.p[1]) + ')' + (p.a ? ' rotate(' + r3(-p.a) + ')' : '')) + '" font-size="' + r3(p.h / CAP) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '">' + esc(p.s) + '</text>';
+  for (const p of tx) o += txSvg(p);
   return o;
+}
+/* (stage 37, item 138, Edit text) a text; one with a format of the user's (p.fx) in its font (narrow: Arial at 0.82 of its width; Times; Courier, each at the
+   size that makes its capitals p.h high), italic, underlined, in its colour, with its shadow first: the same text in the shadow's colour, 0.08 of its height
+   down and to the right. A text with no format is written as before. */
+const SVGF = { times: "'Times New Roman',Times,'Liberation Serif',serif", courier: "'Courier New',Courier,'Liberation Mono',monospace" };
+function txSvg(p) {
+  const tr = p.m ? 'matrix(' + [p.m[0], -p.m[1], -p.m[2], p.m[3], p.p[0], -p.p[1]].map(v => Math.round(v * 1e4) / 1e4).join(' ') + ')' : 'translate(' + r3(p.p[0]) + ' ' + r3(-p.p[1]) + ')' + (p.a ? ' rotate(' + r3(-p.a) + ')' : ''), an = '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"';
+  if (!p.fx) return '<text class="T-' + p.lay + (p.b ? ' tb' : '') + '" transform="' + tr + '" font-size="' + r3(p.h / CAP) + an + '>' + esc(p.s) + '</text>';
+  const f = p.fnt || '', nar = f === 'narrow' ? ' scale(0.82 1)' : '', st = (SVGF[f] ? 'font-family:' + SVGF[f] + ';' : '') + (p.it ? 'font-style:italic;' : '') + (p.ul ? 'text-decoration:underline;' : ''), at = '" font-size="' + r3(p.h / FCAP(f)) + an, k = r3(0.08 * p.h);
+  return (p.shc ? '<text class="T-' + p.lay + (p.b ? ' tb' : '') + ' tsh" transform="' + tr + ' translate(' + k + ' ' + k + ')' + nar + at + ' style="' + st + 'fill:' + p.shc + '">' + esc(p.s) + '</text>' : '')
+    + '<text class="T-' + p.lay + (p.b ? ' tb' : '') + '" transform="' + tr + nar + at + (st || p.col ? ' style="' + st + (p.col ? 'fill:' + p.col : '') + '"' : '') + '>' + esc(p.s) + '</text>';
 }
 function layerCSS() {
   let c = 'svg text{font-family:Arial,Helvetica,"Liberation Sans",sans-serif}.tb{font-weight:700}';
@@ -556,7 +567,7 @@ function labsOf(r) { Object.defineProperty(r.prims, 'labs', { value: { L: r.labs
 function sheetLabs(sh, v, t) { const T = v && v.prims && v.prims.labs; if (!T) return;
   Object.defineProperty(sh, 'labs', { value: T.L.map(b => Object.assign({ key: b.key, v: T.v, poly: b.poly.map(q => [t.dx + q[0] * v.s, t.dy + q[1] * v.s]), c: [t.dx + b.c[0] * v.s, t.dy + b.c[1] * v.s], ap: [t.dx + b.ap[0] * v.s, t.dy + b.ap[1] * v.s], off: [b.c[0] - b.ap[0], b.c[1] - b.ap[1]], s: v.s }, b.edge ? { edge: 1 } : null)), configurable: true }); }
 /** (beta 7.41) a text's outline on its sheet, m (mm) larger all round */
-function txPoly(p, m) { const w = textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, M = p.m || [c, s, -s, c];
+function txPoly(p, m) { const w = p.fx ? fmtW(p.s, p.h, p.b, p) : textW(p.s, p.h) * (p.b ? 1.06 : 1), c = Math.cos(p.a * D2R), s = Math.sin(p.a * D2R), o = p.al === 'c' ? -w / 2 : p.al === 'r' ? -w : 0, M = p.m || [c, s, -s, c];
   return [[o - m, -0.25 * p.h - m], [o + w + m, -0.25 * p.h - m], [o + w + m, 1.1 * p.h + m], [o - m, 1.1 * p.h + m]].map(([u, q]) => [p.p[0] + u * M[0] + q * M[2], p.p[1] + u * M[1] + q * M[3]]); }
 function sheetTexts(S, sh) {
   const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, P = sh.prims, out = []; let ch = false;
@@ -568,6 +579,8 @@ function sheetTexts(S, sh) {
     if (typeof e.t === 'string' && e.t.trim()) p.s = e.t.trim().toUpperCase().slice(0, 200);
     if (+e.k > 0 && +e.k !== 1) p.h *= clamp(+e.k, 0.5, 3);
     if (Array.isArray(e.d) && isFinite(e.d[0]) && isFinite(e.d[1])) p.p = [p.p[0] + +e.d[0], p.p[1] + +e.d[1]];
+    { const fn = e.fnt === 'narrow' || e.fnt === 'times' || e.fnt === 'courier' ? e.fnt : '', hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';      /* (stage 37, item 138) its format: font, bold, italic, underline, colour, shadow */
+      if (fn || typeof e.b === 'boolean' || e.it === true || e.u === true || hx(e.c) || hx(e.sh)) { p.fx = 1; if (fn) p.fnt = fn; if (typeof e.b === 'boolean') p.b = e.b; if (e.it === true) p.it = 1; if (e.u === true) p.ul = 1; if (hx(e.c)) p.col = hx(e.c); if (hx(e.sh)) p.shc = hx(e.sh); } }
     const hl = typeof e.hl === 'string' && HL_HEX.test(e.hl) ? e.hl.toUpperCase() : null; if (hl) out.push({ k: 'fl', pts: txPoly(p, 0.25 * p.h), lay: p.lay, hl });
     out.push(p);
   }
@@ -581,6 +594,23 @@ const HL_ACI = [[1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 255, 0], [4, 0, 255, 25
 function hlAci(hex) { const v = parseInt(String(hex).slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255; if (Math.max(r, g, b) < 60) return 7; let best = 7, bd = Infinity; for (const [c, R, G, B] of HL_ACI) { const d = (r - R) ** 2 + (g - G) ** 2 + (b - B) ** 2; if (d < bd) { bd = d; best = c; } } return best; }
 const hlOrd = L => (L.some(p => p.hl) ? L.filter(p => p.k !== 'tx' && !p.hl).concat(L.filter(p => p.hl), L.filter(p => p.k === 'tx')) : L);
 /* ---------- DXF (R12, ASCII) ---------- */
+/* (stage 37, item 138, Edit text) a text with a format of the user's (p.fx) in a DXF: its font as a text style of its own (Arial, Arial Narrow, Times New Roman,
+   Courier New; bold, italic or both: the As-Plan's fonts), underlined with %%u, in its colour (62: the AutoCAD colour; 420: the true colour where the DXF
+   has it), and its shadow: the same text in the shadow's colour, 0.08 of its height down and to the right, written just before it. A DXF has no shade of
+   its own behind letters: this copy is what a CAD draughtsman draws for one. A text with no format is written as before. */
+const DXF_FONT = { '': ['CEF', 'arial', 'arialbd', 'ariali', 'arialbi', 'Arial'], narrow: ['CEF-NARROW', 'arialn', 'arialnb', 'arialni', 'arialnbi', 'Arial Narrow'], times: ['CEF-TIMES', 'times', 'timesbd', 'timesi', 'timesbi', 'Times New Roman'], courier: ['CEF-COURIER', 'cour', 'courbd', 'couri', 'courbi', 'Courier New'] };
+/** its style: [name, font file, family, flags (1071)] */
+function fxSty(p) {
+  if (!p.fnt && !p.it) return p.b ? ['CEF-BOLD', 'arialbd.ttf', 'Arial', 33554466] : ['Standard', 'arial.ttf', 'Arial', 34];
+  const F = DXF_FONT[p.fnt] || DXF_FONT[''], v = (p.b ? 1 : 0) + (p.it ? 2 : 0); return [F[0] + ['', '-BOLD', '-ITALIC', '-BOLDITALIC'][v], F[1 + v] + '.ttf', F[5], 34 + (p.b ? 33554432 : 0) + (p.it ? 16777216 : 0)];
+}
+/** the styles the formatted texts of prims need, other than Standard and CEF-BOLD */
+const fxStys = prims => { const m = new Map(); for (const p of prims) if (p.k === 'tx' && p.fx && (p.fnt || p.it)) { const q = fxSty(p); m.set(q[0], q); } return [...m.values()]; };
+/* the colours of Edit text (the splicing details' and the As-Plan's): their AutoCAD numbers */
+const TXCOL = { '#E03131': 1, '#F2C500': 2, '#2B8A3E': 3, '#0AA5C8': 4, '#1F5FD6': 5, '#C2255C': 6, '#111111': 7, '#7A8691': 8 };
+const txAci = hex => TXCOL[String(hex).toUpperCase()] || hlAci(hex);
+/** where its shadow goes: 0.08 of its height down and to the right, in its own frame */
+function shOff(p) { const k = 0.08 * p.h; if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, vl = Math.hypot(p.m[2], p.m[3]) || 1; return [k * (p.m[0] / ul - p.m[2] / vl), k * (p.m[1] / ul - p.m[3] / vl)]; } const c = Math.cos(p.a * D2R), sn = Math.sin(p.a * D2R); return [k * (c + sn), k * (sn - c)]; }
 function dxfStr(s) { let o = ''; for (const ch of String(s)) { const c = ch.codePointAt(0); o += ch === '°' ? '%%d' : c >= 32 && c < 127 ? ch : c > 127 && c < 65536 ? '\\U+' + c.toString(16).toUpperCase().padStart(4, '0') : ' '; } return o; }
 function toDXF(prims) {
   const o = [], w = (...a) => { for (let i = 0; i < a.length; i += 2) o.push(String(a[i]).padStart(3, ' '), String(a[i + 1])); }, n = v => { const r = Math.round(v * 1e5) / 1e5; return Number.isInteger(r) ? r + '.0' : String(r); };
@@ -590,7 +620,10 @@ function toDXF(prims) {
   w(0, 'TABLE', 2, 'LTYPE', 70, 2, 0, 'LTYPE', 2, 'CONTINUOUS', 70, 0, 3, 'Solid line', 72, 65, 73, 0, 40, '0.0', 0, 'LTYPE', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __ __', 72, 65, 73, 2, 40, '0.75', 49, '0.5', 49, '-0.25', 0, 'ENDTAB');
   w(0, 'TABLE', 2, 'LAYER', 70, names.length + 1, 0, 'LAYER', 2, '0', 70, 0, 62, 7, 6, 'CONTINUOUS');
   for (const k of names) w(0, 'LAYER', 2, LAYERS[k][0], 70, 0, 62, LAYERS[k][1], 6, LAYERS[k][2] ? 'DASHED' : 'CONTINUOUS');
-  w(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 70, 1, 0, 'STYLE', 2, 'STANDARD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '0.2', 3, 'arial.ttf', 4, '', 0, 'ENDTAB', 0, 'ENDSEC');
+  const fxs = prims.some(p => p.fx) ? fxStys(prims).concat(prims.some(p => p.fx && p.b && !p.fnt && !p.it) ? [fxSty({ b: 1 })] : []) : [];      /* (stage 37, item 138) */
+  w(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 70, 1 + fxs.length, 0, 'STYLE', 2, 'STANDARD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '0.2', 3, 'arial.ttf', 4, '');
+  for (const q of fxs) w(0, 'STYLE', 2, q[0].toUpperCase(), 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '0.2', 3, q[1], 4, '');
+  w(0, 'ENDTAB', 0, 'ENDSEC');
   /* one thing of the drawing, written ox, oy away from where it is (inside a block: from the point the block is set down on) */
   const ent = (p, ox, oy) => {
     const L = LAYERS[p.lay][0], X = v => n(v - ox), Y = v => n(v - oy);
@@ -604,7 +637,8 @@ function toDXF(prims) {
     else if (p.k === 'tx') {
       const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0;
       if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
-      w(0, 'TEXT', 8, L, 10, X(p.p[0]), 20, Y(p.p[1]), 30, '0.0', 40, n(hh), 1, s); if (wf && Math.abs(wf - 1) > 1e-4) w(41, n(wf)); if (rot) w(50, n((rot % 360 + 360) % 360)); if (ob) w(51, n(ob)); w(7, 'STANDARD'); if (p.al !== 'l') w(72, p.al === 'c' ? 1 : 2, 11, X(p.p[0]), 21, Y(p.p[1]), 31, '0.0'); }
+      const one = (q, c, s2) => { w(0, 'TEXT', 8, L); if (c) w(62, c); w(10, X(q[0]), 20, Y(q[1]), 30, '0.0', 40, n(hh), 1, s2); if (wf && Math.abs(wf - 1) > 1e-4) w(41, n(wf)); if (rot) w(50, n((rot % 360 + 360) % 360)); if (ob) w(51, n(ob)); w(7, p.fx ? fxSty(p)[0].toUpperCase() : 'STANDARD'); if (p.al !== 'l') w(72, p.al === 'c' ? 1 : 2, 11, X(q[0]), 21, Y(q[1]), 31, '0.0'); };
+      if (!p.fx) one(p.p, 0, s); else { const s2 = (p.ul ? '%%u' : '') + s; if (p.shc) { const d = shOff(p); one([p.p[0] + d[0], p.p[1] + d[1]], hlAci(p.shc), s2); } one(p.p, p.col ? txAci(p.col) : 0, s2); } }      /* (stage 37, item 138: a format of the user's) */
   };
   /* beta 4.2 (19:25): every item of the plan is a block: a tower, a cabinet, a pad, a pole, a trench, a ladder, each cable, the lot with its fence. In AutoCAD a
      click picks the whole item and MOVE takes it in one piece; EXPLODE gives its lines back. The names, the lengths, the notes and the frame of the sheet stay
@@ -649,6 +683,7 @@ function toDXF2K(prims, lay, imgs) {
   const buf = () => { const a = []; const g = (...q) => { for (let i = 0; i < q.length; i += 2) a.push(String(q[i]), String(q[i + 1])); }; g.a = a; g.put = r => { for (let i = 0; i < r.length; i += 2) a.push(String(r[i]), String(r[i + 1])); }; return g; };
   let next = 0x100; const H = () => (next++).toString(16).toUpperCase();
   const names = Object.keys(LAYERS), dashH = H(), boldH = H(), layH = {}; for (const k of names) layH[k] = H();
+  const fxS = fxStys(prims).map(q => q.concat([H()]));      /* (stage 37, item 138) the styles of the formatted texts */
   /* the items as blocks, as in the older DXF: a block is set down on the middle of its item; names, lengths, notes and the frame stay loose */
   const grp = new Map(), loose = [], used = {}, blocks = [];
   for (const p of prims) { if (!LAYERS[p.lay]) continue; if (p.g) { let q = grp.get(p.g); if (!q) grp.set(p.g, q = []); q.push(p); } else loose.push(p); }
@@ -677,8 +712,9 @@ function toDXF2K(prims, lay, imgs) {
     else if (p.k === 'tx') {
       const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0;
       if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
-      head('TEXT'); g(100, 'AcDbText', 10, X(p.p[0]), 20, Y(p.p[1]), 30, '0.0', 40, n(hh), 1, s); if (rot) g(50, n((rot % 360 + 360) % 360)); if (wf && Math.abs(wf - 1) > 1e-4) g(41, n(wf)); if (ob) g(51, n(ob)); g(7, p.b ? 'CEF-BOLD' : 'Standard');
-      if (p.al !== 'l') g(72, p.al === 'c' ? 1 : 2, 11, X(p.p[0]), 21, Y(p.p[1]), 31, '0.0'); g(100, 'AcDbText');
+      const one = (q, c, s2) => { head('TEXT'); if (c) g(62, txAci(c), 420, parseInt(c.slice(1), 16)); g(100, 'AcDbText', 10, X(q[0]), 20, Y(q[1]), 30, '0.0', 40, n(hh), 1, s2); if (rot) g(50, n((rot % 360 + 360) % 360)); if (wf && Math.abs(wf - 1) > 1e-4) g(41, n(wf)); if (ob) g(51, n(ob)); g(7, p.fx ? fxSty(p)[0] : p.b ? 'CEF-BOLD' : 'Standard');
+        if (p.al !== 'l') g(72, p.al === 'c' ? 1 : 2, 11, X(q[0]), 21, Y(q[1]), 31, '0.0'); g(100, 'AcDbText'); };
+      if (!p.fx) one(p.p, null, s); else { const s2 = (p.ul ? '%%u' : '') + s; if (p.shc) { const d = shOff(p); one([p.p[0] + d[0], p.p[1] + d[1]], p.shc, s2); } one(p.p, p.col || null, s2); }      /* (stage 37, item 138: a format of the user's) */
     }
   };
   /* a viewport of a tab. The first one of a paper space is the page itself; the second looks at the sheet in the model. on: this tab is the one shown when the
@@ -741,9 +777,11 @@ function toDXF2K(prims, lay, imgs) {
   T(0, 'LTYPE', 5, dashH, 330, '2', 100, 'AcDbSymbolTableRecord', 100, 'AcDbLinetypeTableRecord', 2, 'DASHED', 70, 0, 3, 'Dashed __ __ __ __', 72, 65, 73, 2, 40, '0.75', 49, '0.5', 74, 0, 49, '-0.25', 74, 0, 0, 'ENDTAB');
   T(0, 'TABLE', 2, 'LAYER', 5, '1', 330, '0', 100, 'AcDbSymbolTable', 70, names.length + 2); T.put(R2K.layer0); T.put(R2K.layerDef);
   for (const k of names) T(0, 'LAYER', 5, layH[k], 330, '1', 100, 'AcDbSymbolTableRecord', 100, 'AcDbLayerTableRecord', 2, LAYERS[k][0], 70, 0, 62, LAYERS[k][1], 6, LAYERS[k][2] ? 'DASHED' : 'Continuous', 370, -3, 390, '13');
-  T(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 5, '5', 330, '0', 100, 'AcDbSymbolTable', 70, 2);
+  T(0, 'ENDTAB', 0, 'TABLE', 2, 'STYLE', 5, '5', 330, '0', 100, 'AcDbSymbolTable', 70, 2 + fxS.length);
   T(0, 'STYLE', 5, '29', 330, '5', 100, 'AcDbSymbolTableRecord', 100, 'AcDbTextStyleTableRecord', 2, 'Standard', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, 'arial.ttf', 4, '', 1001, 'ACAD', 1000, 'Arial', 1071, 34);
-  T(0, 'STYLE', 5, boldH, 330, '5', 100, 'AcDbSymbolTableRecord', 100, 'AcDbTextStyleTableRecord', 2, 'CEF-BOLD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, 'arialbd.ttf', 4, '', 1001, 'ACAD', 1000, 'Arial', 1071, 33554466, 0, 'ENDTAB');
+  T(0, 'STYLE', 5, boldH, 330, '5', 100, 'AcDbSymbolTableRecord', 100, 'AcDbTextStyleTableRecord', 2, 'CEF-BOLD', 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, 'arialbd.ttf', 4, '', 1001, 'ACAD', 1000, 'Arial', 1071, 33554466);
+  for (const q of fxS) T(0, 'STYLE', 5, q[4], 330, '5', 100, 'AcDbSymbolTableRecord', 100, 'AcDbTextStyleTableRecord', 2, q[0], 70, 0, 40, '0.0', 41, '1.0', 50, '0.0', 71, 0, 42, '2.5', 3, q[1], 4, '', 1001, 'ACAD', 1000, q[2], 1071, q[3]);      /* (stage 37, item 138) */
+  T(0, 'ENDTAB');
   T(0, 'TABLE', 2, 'VIEW', 5, '7', 330, '0', 100, 'AcDbSymbolTable', 70, 0, 0, 'ENDTAB', 0, 'TABLE', 2, 'UCS', 5, '6', 330, '0', 100, 'AcDbSymbolTable', 70, 0, 0, 'ENDTAB');
   T(0, 'TABLE', 2, 'APPID', 5, '3', 330, '0', 100, 'AcDbSymbolTable', 70, 1); T.put(R2K.appid); T(0, 'ENDTAB'); T.put(R2K.dimstyleTable); T.put(R2K.dimstyle); T(0, 'ENDTAB');
   T(0, 'TABLE', 2, 'BLOCK_RECORD', 5, '9', 330, '0', 100, 'AcDbSymbolTable', 70, 2 + Math.max(0, tabs.length - 1) + blocks.length);
@@ -1041,6 +1079,10 @@ const CefTpl = (() => {
       if (!styB) { styB = 'CEF-BOLD'; toTable('STYLE', [[0, 'STYLE'], [5, H()], [330, tabH('STYLE')], [100, 'AcDbSymbolTableRecord'], [100, 'AcDbTextStyleTableRecord'], [2, styB], [70, I(0)], [40, '0.0'], [41, '1.0'], [50, '0.0'], [71, I(0)], [42, '2.5'], [3, 'arialbd.ttf'], [4, ''], [1001, 'ACAD'], [1000, 'Arial'], [1071, I(33554466)]]); }
     }
     const kitOf = p => (p.kd && KIT[p.kd]) || null;
+    /* (stage 37, item 138) a formatted text's font: its style, added to the template's when it has none by that name */
+    const fxIn = {}, fxStyle = p => { const q = fxSty(p); if (fxIn[q[0]]) return fxIn[q[0]]; const have = [...S.styles].find(x => x.toUpperCase() === q[0].toUpperCase());
+      if (!have) toTable('STYLE', [[0, 'STYLE'], [5, H()], [330, tabH('STYLE')], [100, 'AcDbSymbolTableRecord'], [100, 'AcDbTextStyleTableRecord'], [2, q[0]], [70, I(0)], [40, '0.0'], [41, '1.0'], [50, '0.0'], [71, I(0)], [42, '2.5'], [3, q[1]], [4, ''], [1001, 'ACAD'], [1000, q[2]], [1071, I(q[3])]]);
+      return (fxIn[q[0]] = have || q[0]); };
     /* ----- layers: the CEF's (the template's own when it has one by that name: its kit; or the template's layer its look puts one on), else
        added at the look's line weights or the CEF's own ----- */
     const layU = new Map(); for (const r of TS) if (typ(r) === 'LAYER') layU.set(String(get(r, 2, '')).toUpperCase(), r);
@@ -1077,8 +1119,10 @@ const CefTpl = (() => {
         const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0; const ks = kitOf(p);
         if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
         if (ks) { wf = (wf || 1) * ks.wf; ob += ks.ob; }      /* (the kit's style: its width factor and slant on each of its texts, as AutoCAD writes a text in a style) */
-        const r = head('TEXT'); r.push([100, 'AcDbText'], [10, X(p.p[0])], [20, Y(p.p[1])], [30, '0.0'], [40, n(hh)], [1, s]); if (rot) r.push([50, n((rot % 360 + 360) % 360)]); if (wf && Math.abs(wf - 1) > 1e-4) r.push([41, n(wf)]); if (ob) r.push([51, n(ob)]); r.push([7, ks ? ks.style : p.b ? styB : sty]);
-        if (p.al !== 'l') r.push([72, I(p.al === 'c' ? 1 : 2)], [11, X(p.p[0])], [21, Y(p.p[1])], [31, '0.0']); r.push([100, 'AcDbText']);
+        const st7 = p.fx && (p.fnt || p.it) ? fxStyle(p) : ks ? ks.style : p.b ? styB : sty;      /* (stage 37, item 138: a font of the user's) */
+        const one = (q, c, s2) => { const r = head('TEXT'); if (c) r.push([62, I(txAci(c))], [420, I(parseInt(c.slice(1), 16))]); r.push([100, 'AcDbText'], [10, X(q[0])], [20, Y(q[1])], [30, '0.0'], [40, n(hh)], [1, s2]); if (rot) r.push([50, n((rot % 360 + 360) % 360)]); if (wf && Math.abs(wf - 1) > 1e-4) r.push([41, n(wf)]); if (ob) r.push([51, n(ob)]); r.push([7, st7]);
+          if (p.al !== 'l') r.push([72, I(p.al === 'c' ? 1 : 2)], [11, X(q[0])], [21, Y(q[1])], [31, '0.0']); r.push([100, 'AcDbText']); };
+        if (!p.fx) one(p.p, null, s); else { const s2 = (p.ul ? '%%u' : '') + s; if (p.shc) { const d = shOff(p); one([p.p[0] + d[0], p.p[1] + d[1]], p.shc, s2); } one(p.p, p.col || null, s2); }
       }
     };
     /* ----- the pictures: linked files (photos/…, logos/…), as in the DXF of the app's frame; their objects as the plan builder writes them ----- */
@@ -1279,6 +1323,11 @@ async function toPDF(sheets, IMG, S) {
   const L = PDFLib, K = 72 / 25.4, pdf = await L.PDFDocument.create();
   pdf.setTitle('CEF plan ' + (S.site.name || '') + (S.site.id ? ' ' + S.site.id : '')); pdf.setCreator('G-eSAA CEF-Plan demo'); pdf.setProducer('G-eSAA CEF-Plan demo');
   const fR = await pdf.embedFont(L.StandardFonts.Helvetica), fB = await pdf.embedFont(L.StandardFonts.HelveticaBold);
+  /* (stage 37, item 138, Edit text) the fonts the formatted texts need (Helvetica, Times, Courier; bold, italic), each embedded once */
+  const PF = { '': ['Helvetica', 'HelveticaBold', 'HelveticaOblique', 'HelveticaBoldOblique'], narrow: ['Helvetica', 'HelveticaBold', 'HelveticaOblique', 'HelveticaBoldOblique'], times: ['TimesRoman', 'TimesRomanBold', 'TimesRomanItalic', 'TimesRomanBoldItalic'], courier: ['Courier', 'CourierBold', 'CourierOblique', 'CourierBoldOblique'] }, FX = { Helvetica: fR, HelveticaBold: fB };
+  const fxName = p => (PF[p.fnt || ''] || PF[''])[(p.b ? 1 : 0) + (p.it ? 2 : 0)];
+  for (const sh of sheets) for (const p of sh.prims) if (p.k === 'tx' && p.fx) { const nm = fxName(p); if (!FX[nm]) FX[nm] = await pdf.embedFont(L.StandardFonts[nm]); }
+  const rgbOf = (hex, d) => { if (!hex) return d; const v = parseInt(hex.slice(1), 16); return L.rgb((v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255); };
   for (const sh of sheets) {
     const pg = pdf.addPage([SH.W * K, SH.H * K]);
     for (const im of sh.images) { const src = IMG && IMG[im.id]; if (!src) continue; try { const emb = /^data:image\/png/.test(src) ? await pdf.embedPng(src) : await pdf.embedJpg(src); pg.drawImage(emb, { x: im.x * K, y: im.y * K, width: im.w * K, height: im.h * K }); } catch (e) { } }
@@ -1289,6 +1338,16 @@ async function toPDF(sheets, IMG, S) {
       const path = (pts, close) => { ops.push(L.moveTo(pts[0][0] * K, pts[0][1] * K)); for (let i = 1; i < pts.length; i++) ops.push(L.lineTo(pts[i][0] * K, pts[i][1] * K)); if (close) ops.push(L.closePath()); };
       const arc = (c, r, a0, a1) => { const sw = a1 - a0, n = Math.max(6, Math.ceil(Math.abs(sw) / 7)), pts = []; for (let i = 0; i <= n; i++) { const a = (a0 + sw * i / n) * D2R; pts.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); } return pts; };
       const texts = [];
+      /* (stage 37, item 138) a formatted text: in its frame (turned, or slanted on a face of the isometric; narrow: 0.82 of its width), its shadow first, then the text
+         in its font and colour, then its underline */
+      const fxT = (p, col) => {
+        const s = p.s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), f = FX[fxName(p)] || (p.b ? fB : fR), size = p.h / FCAP(p.fnt) * K, wd = f.widthOfTextAtSize(s, size), x0 = p.al === 'c' ? -wd / 2 : p.al === 'r' ? -wd : 0, sx = p.fnt === 'narrow' ? 0.82 : 1, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R), c = rgbOf(p.col, col), k = 0.08 * p.h * K;
+        const M = p.m ? [p.m[0], p.m[1], p.m[2], p.m[3]] : [ca, sa, -sa, ca]; pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(M[0] * sx, M[1] * sx, M[2], M[3], p.p[0] * K, p.p[1] * K));
+        if (p.shc) pg.drawText(s, { x: x0 + k / sx, y: -k, size, font: f, color: rgbOf(p.shc, col) });
+        pg.drawText(s, { x: x0, y: 0, size, font: f, color: c });
+        if (p.ul) pg.drawLine({ start: { x: x0, y: -0.12 * p.h * K }, end: { x: x0 + wd, y: -0.12 * p.h * K }, thickness: Math.max(0.3, 0.07 * p.h * K), color: c });
+        pg.pushOperators(L.popGraphicsState());
+      };
       for (const p of sh.prims) {
         if (p.lay !== lay || p.hl) continue;      /* (beta 7.41, item 113) a highlight: drawn after the lines of every layer */
         if (p.k === 'pl') { path(p.pts, p.close); ops.push(L.stroke()); }
@@ -1300,6 +1359,7 @@ async function toPDF(sheets, IMG, S) {
       ops.push(L.popGraphicsState());
       for (let i = 0; i < ops.length; i += 4000) pg.pushOperators(...ops.slice(i, i + 4000));
       const drawT = () => { for (const p of texts) {
+        if (p.fx) { fxT(p, col); continue; }      /* (stage 37, item 138) */
         const s = p.s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), f = p.b ? fB : fR, size = p.h / CAP * K, wd = f.widthOfTextAtSize(s, size), sh2 = p.al === 'c' ? wd / 2 : p.al === 'r' ? wd : 0, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R);
         if (p.m) { pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(p.m[0], p.m[1], p.m[2], p.m[3], p.p[0] * K, p.p[1] * K)); pg.drawText(s, { x: -sh2, y: 0, size, font: f, color: col }); pg.pushOperators(L.popGraphicsState()); }
         else pg.drawText(s, { x: p.p[0] * K - sh2 * ca, y: p.p[1] * K - sh2 * sa, size, font: f, color: col, rotate: L.degrees(p.a) });

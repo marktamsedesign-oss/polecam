@@ -14,6 +14,7 @@
     if (p.k === 'pl') return '<' + (p.close ? 'polygon' : 'polyline') + ' points="' + p.pts.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '" fill="none" stroke="' + c + '" stroke-width="' + f2(Math.max(0.12, lwOf(p))) + '"' + (dashOf(p) ? ' stroke-dasharray="2.6 1.3"' : '') + ' stroke-linejoin="round"/>';
     if (p.k === 'fl') return '<polygon points="' + p.pts.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '" fill="' + c + '"/>';
     if (p.k === 'ci') return '<circle cx="' + f2(p.c[0]) + '" cy="' + f2(H - p.c[1]) + '" r="' + f2(p.r) + '" fill="' + (p.fill ? c : 'none') + '" stroke="' + c + '" stroke-width="' + f2(Math.max(0.12, lwOf(p))) + '"/>';
+    if (p.k === 'tx' && SP.txSVG) return SP.txSVG(p, H, c, f2, esc); /* ((stage 37, item 138) as the engine's toSVG: its font, italic, underline, shadow) */
     if (p.k === 'tx') { var x = f2(p.p[0]), y = f2(H - p.p[1]); return '<text x="' + x + '" y="' + y + '" font-size="' + f2(p.h / CAP) + '"' + (p.bold ? ' font-weight="bold"' : '') + ' fill="' + (c === '#ffffff' ? '#111111' : c) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"' + (p.rot ? ' transform="rotate(' + f2(-p.rot) + ' ' + x + ' ' + y + ')"' : '') + '>' + esc(p.s) + '</text>'; }
     return '';
   }

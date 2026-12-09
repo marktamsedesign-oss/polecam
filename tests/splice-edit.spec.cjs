@@ -4,7 +4,7 @@
      the size from a drop-down (12 · 24 · 48 · 72 · 144 · 288); the drawing's FDU ID, status and capacity follow; Undo; an old Homing ODF placed
      before (kind 'home') places an ODF and loads as one.
    - New or Existing (items 64, 65), Delete (item 66): see each test's name.
-   - Edit everything (item 70): a double-click on a text in Edit edits its words where they are (Ctrl+Enter or a click away saves, Esc cancels);
+   - Edit everything (item 70): a double-click on a text in Edit opens Edit text on its words (stage 37, item 138: Save or Ctrl+Enter saves, Esc cancels);
      a text box's own words; in View a double-click opens it as before; an element's details in one form (its ID to its record, its pole, its
      size, New or Existing, its words), one Undo step.
    - The bypass (item 60): placed, one form asks both FDUs (FDU ID required, label, size, New or Existing); drawn as a bypass; its page shows
@@ -243,24 +243,26 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.UIstage.fit(); window.UIstage.zoomAt(2.2, ...(() => { const b = window.UIstage.boxOf('lbl:d7tp20'), sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = (b[0] + b[2]) / 2; t.y = 297 - (b[1] + b[3]) / 2; const r = t.matrixTransform(m); return [r.x, r.y]; })()); });
   await wait(page, 200);
   await dbl('lbl:d7tp20:n'); /* ((stage 33, item 98) its name: a piece of its words) */
-  const box = await S(fr, () => { const t = document.querySelector('.intx textarea'); return t ? t.value : null; });
+  const box = await S(fr, () => { const t = document.querySelector('#geTxt textarea'); return t ? t.value : null; });
   assert.ok(box && /CL-0720/.test(box), 'the box opens on its words: ' + box);
-  await fr.fill('.intx textarea', 'CL-0720\ndemo words'); await fr.press('.intx textarea', 'Control+Enter'); await wait(page, 350);
-  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20:n'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20:n' && p.k === 'tx').map((p) => p.s), open: !!document.querySelector('.intx') }));
+  await fr.fill('#geTxt textarea', 'CL-0720\ndemo words'); await fr.press('#geTxt textarea', 'Control+Enter'); await wait(page, 350);
+  const said = await S(fr, () => ({ e: window.AskPage.state.E.sld['lbl:d7tp20:n'], drawn: window.UIcore.out().prims.filter((p) => p.part === 'lbl:d7tp20:n' && p.k === 'tx').map((p) => p.s), open: window.GeTxt.isOpen(document) }));
   assert.deepEqual(said.e.text, ['CL-0720', 'DEMO WORDS']); assert.ok(said.drawn.includes('DEMO WORDS'), 'drawn as typed'); assert.equal(said.open, false);
   await S(fr, () => window.UIcore.undo()); await wait(page, 300);
   assert.equal(await S(fr, () => (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text), undefined, 'Undo');
   // Esc cancels
-  await dbl('lbl:d7tp20:n'); await fr.fill('.intx textarea', 'NOT KEPT'); await fr.press('.intx textarea', 'Escape'); await wait(page, 250);
-  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
-  // a text box of yours: its words (A.texts), saved by a click away
+  await dbl('lbl:d7tp20:n'); await fr.fill('#geTxt textarea', 'NOT KEPT'); await fr.press('#geTxt textarea', 'Escape'); await wait(page, 250);
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), (window.AskPage.state.E.sld['lbl:d7tp20:n'] || {}).text, window.AskPage.state.undo.length]), [false, undefined, 0], 'Esc: nothing changed');
+  // a text box of yours: its words (A.texts), saved by Save (a tap on the shade round it does nothing)
   await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
   await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
-  await fr.fill('.intx textarea', 'demo note two'); await page.mouse.click(fb.x + 700, fb.y + 600); await wait(page, 400);
-  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'a click away saves');
+  await fr.fill('#geTxt textarea', 'demo note two'); await page.mouse.click(fb.x + 4, fb.y + 300); await wait(page, 300);
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE' }]], 'a tap on the shade: still open, nothing kept');
+  await fr.click('#gtYes'); await wait(page, 400);
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'Save saves');
   // View: a double-click opens what it belongs to (its page), no box
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
-  assert.deepEqual(await S(fr, () => [!!document.querySelector('.intx'), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
   // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
   await fr.click('#elMore'); await fr.click('.elmenu [data-ed="det"]'); await wait(page, 250); /* (stage 33, item 101: ⋯ › Edit all details) */
   const form = await S(fr, () => { const o = document.getElementById('ovl'); return { title: o.querySelector('h2').textContent, id: document.getElementById('dfId').value, pole: document.getElementById('dfPole').value, size: document.getElementById('dfSize').value, st: document.getElementById('dfSt').value, w: !!document.getElementById('dfW') }; });
