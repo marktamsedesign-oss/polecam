@@ -1,6 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
-   Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file. */
-const VERSION = 'polecam-v2.45.43';
+   Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
+   number: a version whose app.js is another number is not kept, see install). */
+const VERSION = 'polecam-v2.45.45';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -26,9 +27,23 @@ const SHELL = [
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];
 
+/* (2.45.45, offline) One whole version at a time (the owner: "the app should be able to work as per last version loaded"). Before, each file came
+   from the internet first and was kept in the copy in use one by one: on a weak signal just after an update, the page of one version with the
+   code of another, kept for offline too, and the app did not start (an empty screen with "v2.15.0"). Now:
+   - a new version is downloaded whole into its own copy (every file of SHELL, from the server), and kept only if its app.js is this VERSION
+     (not a mix of two releases while the site was changing); else nothing is kept and it is tried again at the next check;
+   - it then waits, complete, until the app takes it: as G-eSAA starts, or with Reload (the message 'gesaa-activate'); never under an open page;
+   - the app's own files (SHELL) always come from the copy of the version in use, with a signal or without. */
+const SHELL_PATHS = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); // v2.42.4: from the server, not the browser's copy (a new release cached an old file)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))) // v2.42.4: from the server, not the browser's copy (a new release cached an old file)
+    .then(() => c.match('app.js')).then((r) => (r ? r.text() : ''))
+    .then((t) => {
+      const want = /polecam-v([\d.]+)(?:-b([\d.]+))?/.exec(VERSION), v = /const APP_VER = '([\d.]+)'/.exec(t), b = /const APP_BETA = '([\d.]+)'/.exec(t);
+      if (!want || !v || v[1] !== want[1] || (want[2] && (!b || b[1] !== want[2]))) throw new Error(`app.js ${v ? v[1] : '?'}${b ? '-b' + b[1] : ''} is not ${VERSION}: not kept`);
+    })));
 });
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'gesaa-activate') self.skipWaiting(); }); // (the app takes the waiting version)
 
 const SHARE = BETA_WEB ? 'polecam-beta-share' : 'polecam-share'; // v2.19: a file shared to the installed app waits here until the app opens it
 self.addEventListener('activate', (e) => {
@@ -54,11 +69,16 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || u.origin !== self.location.origin) return; // tiles, roads: not ours
   // Map packs are large and stored by the app itself in pieces; never copy them into this cache.
   if (u.pathname.includes('/maps/') || req.headers.has('range')) return;
-  // Network first (so updates arrive), fall back to the cached copy when offline.
+  // (2.45.45) The app's own files: from this version's whole copy (the internet only for one not in it: never kept here).
+  if (SHELL_PATHS.has(u.pathname)) {
+    e.respondWith(caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true, ignoreVary: true })).then((hit) => hit || fetch(req)));
+    return;
+  }
+  // Anything else of ours (org.json, the sample project…): network first, kept for offline, else the kept copy. A page asked for: the app.
   e.respondWith(
     fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || c.match('index.html')))) // v2.43: only its own copy
+    }).catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || (req.mode === 'navigate' ? c.match('index.html') : Response.error())))) // v2.43: only its own copy
   );
 });

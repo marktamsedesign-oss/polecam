@@ -1969,7 +1969,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <div id="photoView" hidden role="dialog" aria-label="Photo"><button type="button" id="pvClose" aria-label="Close photo">×</button><div id="pvScroll"><img id="pvImg" alt=""></div><p id="pvCap"></p><div id="pvTools" hidden><button type="button" class="btn" id="pvBox">✎ Box · FOC · Text</button><button type="button" class="btn" id="pvPole">⊥ Model</button><button type="button" class="btn" id="pvRead">🔍 Read ID</button></div><i id="pvMark" hidden></i><p id="pvHint" style="opacity:.7">Tap the photo to zoom in or out · × or Back to close</p></div>
 <div id="app">
   <div id="topbar">
-    <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span>G-e<b>SAA</b></span><small id="brandVer">v2.15.0</small></button>
+    <button class="brand" id="brandBtn" type="button" title="G-eSAA · tap to reload and check for a new version" aria-label="G-eSAA: reload the app and check for a new version"><span>G-e<b>SAA</b></span><small id="brandVer"></small></button>
     <button id="projectBtn" aria-label="Projects: change project or task category"><span class="badge cat" id="modeBadge">SURVEY</span><span id="projectName">Project</span><svg class="i"><use href="#i-chev"/></svg><span class="mbxdot" id="mbxDot" hidden title="Something waits in the Team mailbox"></span></button>
     <button id="syncBtn" type="button" aria-label="Sync with the online sheet" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg><span id="syncDot" hidden></span></button>
   </div>
@@ -3846,6 +3846,48 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <div id="svPeg" hidden aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.6" r="2.8" fill="currentColor" stroke="#6b4a00" stroke-width=".8"/><path d="M9.5 8.3h5a2 2 0 0 1 2 2v5h-1.6v6.9h-2.3v-6h-1.2v6H9.1v-6.9H7.5v-5a2 2 0 0 1 2-2Z" fill="currentColor" stroke="#6b4a00" stroke-width=".8" stroke-linejoin="round"/></svg><span>Drop on a street</span></div>
 <div id="toast" hidden role="status"></div>
 
+<script>
+/* (2.45.45, offline) G-eSAA that does not start (a page and code of two versions, a file missing, a phone too old) says so, instead of an empty
+   map under "G-eSAA" (before, the screen the owner was sent: the page's own placeholders, "v2.15.0", "GPS off", "Project"). app.js says it
+   started (window.__gesaaUp, its last line); checked right after it (GESAA_START.check). A whole newer version waiting on the phone (sw.js) is
+   taken at once (once a minute at most); else: what happened, the projects safe, the reason, and Try again. Plain old JavaScript on purpose. */
+(function () {
+  var errs = [];
+  window.addEventListener('error', function (e) { var t = e && e.target; if (t && t !== window && t.tagName === 'SCRIPT') errs.push('could not load ' + (t.getAttribute('src') || 'a script')); else if (e && e.message) errs.push(e.message); }, true);
+  function waiting(cb) {
+    try { if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistration) { cb(null); return; } navigator.serviceWorker.getRegistration().then(function (r) { cb(r && r.waiting && r.active ? r : null); }, function () { cb(null); }); } catch (e) { cb(null); }
+  }
+  function use(r) {
+    var done = false, go = function () { if (!done) { done = true; location.reload(); } };
+    try { sessionStorage.setItem('gesaa.swUse', String(Date.now())); } catch (e) { /* none */ }
+    navigator.serviceWorker.addEventListener('controllerchange', go); try { r.waiting.postMessage({ type: 'gesaa-activate' }); } catch (e) { go(); } setTimeout(go, 5000);
+  }
+  function show(r) {
+    if (document.getElementById('startFail')) return;
+    var d = document.createElement('div'); d.id = 'startFail'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0f2547;color:#fff;font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;padding:28px 22px;overflow:auto';
+    var h = document.createElement('h2'); h.textContent = 'G-eSAA did not start'; h.style.cssText = 'margin:0 0 12px;font-size:22px';
+    var p = document.createElement('p'); p.style.margin = '0 0 12px';
+    p.textContent = 'Part of the app did not load as it should. This can happen when an update arrives on a weak signal. Your projects, photos and settings are safe on this phone.';
+    var q = document.createElement('p'); q.style.margin = '0 0 18px';
+    q.textContent = r ? 'A complete copy of the newest version is on this phone: Try again opens it.' : 'Tap Try again. If it still does not start, open G-eSAA once with a good internet connection (Wi-Fi).';
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'startFailRetry'; b.textContent = 'Try again';
+    b.style.cssText = 'font:600 17px system-ui,sans-serif;padding:12px 26px;border:0;border-radius:10px;background:#fff;color:#0f2547';
+    b.onclick = function () { b.disabled = true; if (r) use(r); else location.reload(); };
+    var x = document.createElement('button'); x.type = 'button'; x.id = 'startFailOpen'; x.textContent = 'Open anyway'; // (what did start may be enough: never shut out)
+    x.style.cssText = 'font:15px system-ui,sans-serif;padding:12px 18px;margin-left:12px;border:1px solid rgba(255,255,255,.6);border-radius:10px;background:transparent;color:#fff';
+    x.onclick = function () { d.parentNode.removeChild(d); };
+    var s = document.createElement('p'); s.style.cssText = 'margin:22px 0 0;font-size:13px;opacity:.75;word-break:break-word';
+    s.textContent = 'Reason (for the admin): ' + (errs.length ? errs.slice(0, 3).join(' · ') : 'the app did not say it started');
+    d.appendChild(h); d.appendChild(p); d.appendChild(q); d.appendChild(b); d.appendChild(x); d.appendChild(s); document.body.appendChild(d);
+  }
+  window.GESAA_START = { errors: errs, check: function () {
+    if (window.__gesaaUp) return;
+    var last = 0; try { last = +sessionStorage.getItem('gesaa.swUse') || 0; } catch (e) { /* none */ }
+    waiting(function (r) { if (r && Date.now() - last > 60000) use(r); else show(r); });
+  } };
+})();
+</script>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/protomaps/protomaps-leaflet.js"></script>
 <script src="vendor/qr/qrcode.min.js"></script>
@@ -3859,5 +3901,6 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
 <script src="vendor/cmd/cmdline.js"></script><!-- (beta 7.22, command line) the CAD-style command line, shared with the CEF editor -->
 <script src="vendor/cmd/boxsel.js"></script><!-- (stage 32, item 91) the window / crossing selection box, shared with the CEF editor -->
 <script src="app.js"></script>
+<script>if (window.GESAA_START) window.GESAA_START.check();</script>
 </body>
 </html>

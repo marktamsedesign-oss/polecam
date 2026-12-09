@@ -2,6 +2,9 @@
    Depends on Leaflet (L) and core.js (PoleCore). Internal names (storage, links, data files) keep 'polecam' so updates keep the data. */
 (() => {
   'use strict';
+  /* ((2.45.45, offline) A whole newer version waiting on the phone (sw.js): taken first thing, before anything is shown or can stop, also
+     under a page kept by a version before 2.45.45 (which kept each file as it came: a page and code of two versions). Once a minute at most; not when it was opened with a link or a shared file (kept for the next start). */
+  try { const sw = navigator.serviceWorker; if (sw && sw.controller && sw.getRegistration && !location.hash && !location.search && Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) > 60000) sw.getRegistration().then((r) => { if (!r || !r.waiting || !r.active) return; sessionStorage.setItem('gesaa.swUse', String(Date.now())); let done = false; const go = () => { if (!done) { done = true; location.reload(); } }; sw.addEventListener('controllerchange', go); r.waiting.postMessage({ type: 'gesaa-activate' }); setTimeout(go, 5000); }).catch(() => {}); } catch (e) { /* none */ }
   /* A join link (…/polecam/#join=…) carries the signed company list: read it before anything else, then clear the address. */
   const H0 = location.hash, pendingJoin = (/[#&]join=([^&#]+)/.exec(H0) || [])[1] || null, pendingKey = (/[#&](ck=[A-Za-z0-9-]+|ci=[A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.24: ci= (the key masked) or the old ck=
   const pendingJq = (/[#&]jq=([A-Za-z0-9_-]+)/.exec(H0) || [])[1] || null; // v2.15 short join code: the list comes from the online sheet
@@ -1084,7 +1087,8 @@
     { id: 'esri', name: 'Esri World Street Map', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Map © Esri, HERE, Garmin, OpenStreetMap contributors', key: 'esristreet' },
   ];
   const SAT_SOURCE = { id: 'sat', name: 'Esri World Imagery', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, attr: 'Imagery © Esri' };
-  const streetState = { auto: 0, fails: 0, ok: 0, failed: 0, lastWarn: 0 };
+  const streetState = { auto: 0, fails: 0, ok: 0, failed: 0, lastWarn: 0, lastOk: 0 };
+  let streetStuck = null; // ((2.45.45, offline) set with the layers (goOfflineIfPossible): the online map does not come → the offline map, where a pack covers the place)
   /** The street source in use: the one chosen in Settings, or the first one still answering. */
   function streetSource() {
     const want = S.streetSrc && S.streetSrc !== 'auto' ? STREET_SOURCES.find((x) => x.id === S.streetSrc) : null;
@@ -1093,7 +1097,7 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.43';
+  const APP_VER = '2.45.45';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
   const APP_BETA = '7.41'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
@@ -1117,6 +1121,7 @@
   /* Tile requests: at most TILE_PAR at a time, newest first (the view the user is looking at now), tiles that left the
      screen are dropped, and nothing new starts while the app is saving. */
   const TILE_PAR = 8, TILE_MS = 15000; let tileBusy = 0; const tileQueue = [];
+  const STREET_SLOW_MS = 8000; // ((2.45.45, offline) no street tile for this long: the online map is taken as not coming)
   function pumpTiles() {
     while (!tileHold && tileBusy < TILE_PAR && tileQueue.length) {
       const j = tileQueue.pop();
@@ -1166,16 +1171,18 @@
     if (hit && Date.now() - (hit.t || 0) < TILE_KEEP_MS) return hit.blob;
     if (hit && navigator.onLine === false) return hit.blob; // the browser is sure there is no connection
     if (!(await tileSlot(alive))) return hit ? hit.blob : null; // the tile left the screen while waiting
+    const slow = setTimeout(() => { if (Date.now() - streetState.lastOk > STREET_SLOW_MS && streetStuck) streetStuck('slow'); }, STREET_SLOW_MS); // ((2.45.45, offline) the phone shows a signal, no data comes)
     try {
       const url = ssrc.url.replace('{z}', z).replace('{x}', x).replace('{y}', y), viaNative = NATIVE && ssrc.id === 'osm';
       const blob = await getTileBlob(url, viaNative);
-      streetState.fails = 0; streetState.ok++;
+      streetState.fails = 0; streetState.ok++; streetState.lastOk = Date.now();
       dbPut('tiles', { k, blob, t: Date.now() }).catch(() => {});
       return blob;
     } catch (e) {
       streetFailed();
+      if (!/^HTTP /.test(e.message || '') && Date.now() - streetState.lastOk > STREET_SLOW_MS && streetStuck) streetStuck(e.message); // (no answer at all; a server's own error is not that)
       return hit ? hit.blob : null;
-    } finally { tileFree(); }
+    } finally { clearTimeout(slow); tileFree(); }
   }
   /** Tries one small tile from every map server, for the Maps screen ("why is the map blank?"). */
   async function mapCheck() {
@@ -9693,9 +9700,10 @@
     drawAreas();
     if (!quiet) toast(baseName(b), 1800);
   }
+  let basePicked = 0; // ((2.45.45, offline) when a map was picked with the layers button: not switched again by itself for 2 minutes)
   function cycleBase() {
     const bases = ['street', 'satellite'].concat(shownPacks().length ? ['offline'] : []);
-    autoOffline = false;
+    autoOffline = false; basePicked = Date.now();
     setBase(bases[(bases.indexOf(S.base) + 1) % bases.length]);
   }
   $('layerBtn').addEventListener('click', cycleBase);
@@ -9707,6 +9715,16 @@
     S.baseBefore = S.base; autoOffline = true; setBase('offline', true);
     toast(`No internet — showing the offline map (${packNames(shownPacks())})`, 3500);
   }
+  /* (2.45.45, offline) The phone shows a signal (or Wi-Fi), yet the online map does not come (no data, too weak, nothing answers): the offline
+     map too, where a map pack covers the place (before, only when the phone said it was offline: the map stayed empty, a hint after ~45 s).
+     No tile for 8 s, or the servers not reached at all, with none come in the last 8 s. Back with the layers button (then not again for 2
+     minutes), or by itself when the phone goes offline and online again. */
+  streetStuck = (why) => {
+    if (S.base !== 'street' || autoOffline || Date.now() - basePicked < 120000) return;
+    const c = map.getCenter(), P = shownPacks().filter((p) => bbHits(p.bbox, c.lat, c.lng, c.lat, c.lng)); if (!P.length) return;
+    S.baseBefore = S.base; autoOffline = true; setBase('offline', true); LOG.info('map.autoOffline', { why: String(why || '').slice(0, 80), packs: P.map((p) => p.id) });
+    toast(`The online map is not coming — showing the offline map (${packNames(P)})`, 4000);
+  };
   window.addEventListener('offline', goOfflineIfPossible);
   window.addEventListener('online', () => { if (autoOffline) { autoOffline = false; setBase(S.baseBefore || 'street', true); toast('Back online', 1500); } });
   $('locateBtn').addEventListener('click', () => {
@@ -25855,7 +25873,8 @@
     busy('Getting the newest version…');
     try {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
-      if (reg) { await withTimeout(reg.update(), 10000, 'slow').catch(() => {}); const w = reg.installing || reg.waiting; if (w) await withTimeout(new Promise((res) => { const f = () => { if (w.state === 'activated' || w.state === 'redundant') res(); }; w.addEventListener('statechange', f); f(); }), 15000, 'slow').catch(() => {}); }
+      if (reg) { await withTimeout(reg.update(), 10000, 'slow').catch(() => {}); const w = reg.installing; if (w) await withTimeout(new Promise((res) => { const f = () => { if (w.state === 'installed' || w.state === 'activated' || w.state === 'redundant') res(); }; w.addEventListener('statechange', f); f(); }), 30000, 'slow').catch(() => {}); // ((2.45.45, offline) downloaded whole, or not at all: the version in use stays until a new one is complete)
+        if (reg.waiting && reg.active) { LOG.info('app.update', { how: 'reload' }); await swUse(reg); return; } }
     } finally { busy(false); }
     location.reload();
   }, 'Not reloaded'));
@@ -25904,7 +25923,18 @@
   if (NATIVE) nativeCall('Filesystem', 'rmdir', { path: 'share', directory: 'CACHE', recursive: true }).catch(() => {});
   // The APK already carries every file, so the offline cache is only for the website version.
   if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole and waits: taken as the app starts (the top of this file), else said once it is here)
+      const told = () => { if (reg.waiting && reg.active) toast(`A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
+      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') told(); }); });
+    }).catch(() => {});
+  }
+  /** ((2.45.45, offline) The whole copy of a newer version, waiting on the phone (sw.js): taken now, and the app loads again with it. */
+  function swUse(reg) {
+    return new Promise((res) => {
+      let done = false; const go = () => { if (done) return; done = true; res(); location.reload(); };
+      try { sessionStorage.setItem('gesaa.swUse', String(Date.now())); } catch (e) { /* none */ }
+      navigator.serviceWorker.addEventListener('controllerchange', go); try { reg.waiting.postMessage({ type: 'gesaa-activate' }); } catch (e) { go(); } setTimeout(go, 5000);
+    });
   }
 
   /* ================= v2.42.27: a pole found in Records or Find stays ringed on the map ================= */
@@ -27698,4 +27728,5 @@
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
+  window.__gesaaUp = true; // ((2.45.45, offline) G-eSAA started: index.html's start check (GESAA_START) reads it; keep this the last line)
 })();
