@@ -4,6 +4,28 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.46 / 2.45.48 (on beta 7.45 / 2.45.47; main 2.45.45)
+
+The owner's answers and photo on Beta 7.45 (items 144-147). Beta only (the owner: "Push to beta if all passed").
+
+**Splicing** (vendor/splice/): 145 (page/panel.js: an ODF's port brushes Live / Broken / Vacant / Reserve several at once: drag over the
+ports, Pick several, a row's box, typed "reserve P25-36"; one Undo step; a reserve's date and details asked once; this work's ports asked
+first. page/splices.js: a closure's or dummy NAP's fibers several at once: drag along a side, Pick several, a buffer heading, typed
+"F13-24 -> F13-24 of B", "cut F25-36", "through F1-12", "unsplice", "broken F5", "spare", "pigtails F1-6"; Splice, Unsplice, Through, Cut,
+Broken, Spare, Clear mark, To its pigtails; splice.js [E70]: a cable's broken and spare fibers kept out of the work (on the page, not
+printed)), 146 (removing a closure from the plan on the page: asked "from the plan too" or only here; app.js `splicePlanEdit` /
+`splPlanBack`, `__spliceHost.planEdit`: the pole's Closure answer off or the Closure / NAP pin deleted, locks, approval, Undo; a CEF
+closure points to its CEF plan), 147 (app.js `focKey`, `sameFoc`, `meetHow`, `rtConnect`, `rtJoinAt`: where cables meet with no closure,
+the same FOC type and size: Connected (one RUN, no closure), a closure, a dummy NAP; cables that differ: a closure only; spliceData `meet`;
+the Route's closure question gains Connected).
+
+**Plan** (app.js, index.html): 144 (the owner: "all nap box should be working the same way": `drwNapEnds`, every NAP kind on a pole
+snaps at its pole's junctions on the Drawing; new test helper tests/seed-blocks.cjs).
+
+Run for the release (all pass): quick tests 297 (`node --test tests/*.test.cjs`); specs 113 + 81 + 195 in 65 files (splicing, Drawing, plan / CEF / route lanes side by side; drawing-fixes' "stamped photos kept are bounded" failed once with the three lanes running, as it has before, and passed 7 of 7 run alone; offline.spec's third test hung once in its lane until the 30-minute limit and passed 3 of 3 four times after, alone and beside two other specs); route regressions (t229a, t229b, t24224b, t24222a) 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.45; the Davao sample on a phone and a computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
 ## Beta 7.45 / 2.45.47 (on beta 7.44 / 2.45.46; main 2.45.45)
 
 The owner's photos and answers on Beta 7.44 (items 138-143 and the answers to 7.44's decisions). Beta only (the owner: "push to beta
