@@ -233,3 +233,69 @@ test('item 125: AE or UG from the app (a UG cable type; an existing cable of no 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/* ---------- item 121: the closure's left and right cables lit on the drawing ---------- */
+/** What is lit now: each side's cable, its letter, colour, lines, and how near its letter is to the closure and its lines reach the far end. */
+const litNow = (fr) => S(fr, () => [...document.querySelectorAll('#selL .sidelit')].map((g) => {
+  const ST = window.AskPage.state, id = ST.cx && ST.cx.id, key = g.getAttribute('data-key'), U = window.UIstage, e = id ? window.UIspl.orient(id).by[key] : null;
+  const pts = [...g.querySelectorAll('.sdln polyline')].flatMap((p) => p.getAttribute('points').split(' ').map((q) => q.split(',').map(Number))), c = g.querySelector('.sdbadge circle');
+  const near = (b, q, d) => !!b && q[0] >= b[0] - d && q[0] <= b[2] + d && 297 - q[1] >= b[1] - d && 297 - q[1] <= b[3] + d;
+  const far = e && U.boxOf('sym:' + e.path[e.path.length - 1]), me = id && U.boxOf('sym:' + id);
+  return { side: g.getAttribute('data-side'), key, at: id, hole: (g.querySelector('.sdbadge text') || {}).textContent, col: g.style.getPropertyValue('--sc'), lines: g.querySelectorAll('.sdln polyline').length,
+    reaches: !!far && pts.some((q) => near(far, q, 3)), badgeNear: !!c && near(me, [+c.getAttribute('cx'), +c.getAttribute('cy')], 25) };
+}));
+
+test('item 121: a closure\'s page open: its left and right cables lit on the single line from the closure to where each leads, each with its hole\'s letter (A left, B right) and colour; following the pickers, the swap and a branch; gone with another element, Back and the panel hidden; on the detailed drawing too; never on the sheets', async () => {
+  const { ctx, page, fr, errors } = await openPage();
+  await answer(fr); await wait(page, 300);
+  await S(fr, () => { window.UI.setView('sld'); window.UIstage.fit(); }); await wait(page, 200);
+  /* (the sheets as drawn, but for their groups' running numbers) */
+  const sheets0 = await S(fr, () => JSON.stringify(window.UIcore.sheetsAll().map((s) => s.prims), (k, v) => (k === 'g' ? undefined : v)));
+  assert.deepEqual(await litNow(fr), [], 'nothing lit with no closure open');
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp20')); await wait(page, 400);
+  const cx = await S(fr, () => ({ A: window.AskPage.state.cx.A, B: window.AskPage.state.cx.B }));
+  let L = await litNow(fr);
+  assert.deepEqual(L.map((x) => [x.side, x.key, x.hole]), [['L', cx.A, 'A'], ['R', cx.B, 'B']], 'the left and right picked: hole A and B');
+  assert.ok(L.every((x) => x.lines >= 2 && x.reaches && x.badgeNear), 'each from the closure (its letter there) to where it leads: ' + JSON.stringify(L));
+  const col = (k) => S(fr, (k) => (window.UIcore.cabOf(k) || {}).status === 'existing' ? '#1f5fd6' : '#d71920', k);
+  for (const x of L) assert.equal(x.col, await col(x.key), 'its colour: red new, blue existing');
+  // never on the sheets (so never in the PDF or the DXF)
+  assert.equal(await S(fr, () => JSON.stringify(window.UIcore.sheetsAll().map((s) => s.prims), (k, v) => (k === 'g' ? undefined : v))), sheets0, 'the sheets as they were');
+  assert.notEqual(L[0].col, L[1].col, 'here an existing cable on one side, a new one on the other');
+  // the ⇆ swap (a click): the two change sides, the letters stay A left, B right
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const sw = await S(fr, () => { const r = document.querySelector('#pbody [data-cx="swap"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.click(fb.x + sw.x, fb.y + sw.y); await wait(page, 400);
+  L = await litNow(fr);
+  assert.deepEqual(L.map((x) => [x.side, x.key, x.hole]), [['L', cx.B, 'A'], ['R', cx.A, 'B']], 'swapped');
+  // a branch picked on the right: lit down to its own end
+  const br = await S(fr, (ks) => [...document.querySelectorAll('#pbody [data-cx="sideR"]')].map((b) => b.getAttribute('data-v')).find((k) => ks.indexOf(k) < 0), [cx.A, cx.B]);
+  assert.ok(br, 'a third cable end (the branch)');
+  await S(fr, (k) => document.querySelector('#pbody [data-cx="sideR"][data-v="' + k + '"]').click(), br); await wait(page, 400);
+  L = await litNow(fr);
+  assert.equal(L[1].key, br, 'the right follows its picker'); assert.ok(L[1].reaches && L[1].badgeNear, 'the branch from the closure to its end');
+  // the detailed drawing: the same two, along their fibers
+  await S(fr, () => window.UI.setView('det')); await wait(page, 400);
+  L = await litNow(fr);
+  assert.deepEqual(L.map((x) => [x.side, x.hole]), [['L', 'A'], ['R', 'B']], 'on the detailed drawing too');
+  assert.ok(L.every((x) => x.lines > 0), 'its fibers lit');
+  await S(fr, () => window.UI.setView('sld')); await wait(page, 300);
+  assert.ok(await S(fr, () => !/sidelit|sdbadge/.test(window.Splice.toDXF(window.UIcore.sheetsAll())) && window.UIcore.sheetsAll().every((s) => s.prims.every((q) => !/^side/.test(q.part || '')))), 'not in the DXF');
+  // the panel hidden: gone; shown again: back
+  await page.mouse.click(...await page.evaluate(() => { const r = document.querySelector('#spliceFrame').contentDocument.getElementById('panelBtn').getBoundingClientRect(), f = document.getElementById('spliceFrame').getBoundingClientRect(); return [f.left + r.x + r.width / 2, f.top + r.y + r.height / 2]; })); await wait(page, 400);
+  assert.deepEqual(await litNow(fr), [], 'the panel hidden: nothing lit');
+  await page.mouse.click(...await page.evaluate(() => { const r = document.querySelector('#spliceFrame').contentDocument.getElementById('panelBtn').getBoundingClientRect(), f = document.getElementById('spliceFrame').getBoundingClientRect(); return [f.left + r.x + r.width / 2, f.top + r.y + r.height / 2]; })); await wait(page, 400);
+  assert.equal((await litNow(fr)).length, 2, 'shown again: lit again');
+  // another closure picked: its own two; Back to the list: nothing
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tn20')); await wait(page, 400);
+  L = await litNow(fr); const cx2 = await S(fr, () => ({ A: window.AskPage.state.cx.A, B: window.AskPage.state.cx.B }));
+  assert.deepEqual(L.map((x) => [x.at, x.key]), [['d7tn20', cx2.A], ['d7tn20', cx2.B]], 'another closure: its own');
+  await S(fr, () => window.UIpanel.openPanel('fdu:d7site01')); await wait(page, 400);
+  assert.deepEqual(await litNow(fr), [], 'an ODF picked: nothing lit');
+  await S(fr, () => window.UIpanel.openPanel('enc:d7tp20')); await wait(page, 300);
+  const bk = await S(fr, () => { const r = document.querySelector('#pbody [data-p="home"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.click(fb.x + bk.x, fb.y + bk.y); await wait(page, 400);
+  assert.deepEqual(await litNow(fr), [], 'Back to the list: nothing lit');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

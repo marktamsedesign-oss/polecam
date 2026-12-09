@@ -64,6 +64,22 @@
     return '<div class="ostrip" role="group" aria-label="' + esc(nm(id)) + ' on the single line: A left, B right, C below">' + As.map(one).join('') + '<span class="onode" aria-hidden="true"><i></i>' + esc(nm(id)) + '</span>' + Bs.map(one).join('') + (Cs.length ? '<span class="ocs">' + Cs.map(one).join('') + '</span>' : '') + '</div>';
   }
 
+  /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected? this is to help users on their selected homing side")
+     while a page with the left and right pickers is open (and the panel shown): the two cables picked, each from the closure to where it leads
+     (its cables on the single line, the same cable's first where two run side by side; their fibers on the detailed drawing), with its hole's letter and colour on the closure's face
+     (A: the left's, B: the right's; red new, blue existing). Screen only: drawn on the selection layer, never on the sheets, the PDF or the DXF */
+  function sidesLit() {
+    var at = String((ST.panel || {}).at || ''), x = ST.cx; if (!x || !ST.panelOn || !/^(enc|fdu):/.test(at) || at.slice(4) !== x.id || !document.querySelector('#pbody .sides')) return [];
+    var P = ctx().plan, O = orient(x.id), out = [];
+    [['L', x.A], ['R', x.B]].forEach(function (s) {
+      var key = s[1], e = O.by[key], parts = ['cab:' + key]; if (!key) return;
+      if (e && P && P.adj) for (var i = 0; i + 1 < e.path.length; i++) { var es = (P.adj.get(e.path[i]) || []).filter(function (q) { return q.o === e.path[i + 1]; }), q1 = es.filter(function (q) { return q.c.fid === e.fid; })[0] || es[0]; if (q1 && parts.indexOf('cab:' + q1.c.key) < 0) parts.push('cab:' + q1.c.key); }
+      var rev = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; });
+      out.push({ det: parts.map(function (q) { var k2 = rev[q.slice(4)]; return k2 == null ? null : 'fib:' + k2 + ':'; }).filter(Boolean), side: s[0], key: key, at: x.id, hole: s[0] === 'L' ? 'A' : 'B', tag: e ? e.tag : '', color: cabCol(key), parts: parts, words: (s[0] === 'L' ? 'Left' : 'Right') + ' (its hole ' + (s[0] === 'L' ? 'A' : 'B') + '): ' + endName(key, x.id, true) + ' ' + leadOf(x.id, key).txt });
+    });
+    return out;
+  }
+
   /* (stage 33, item 101) the two sides: each a list of its cable ends (A, B, C …, where each leads), the other's end swaps them */
   function sidesHtml(id, S, x) {
     var ks = orient(id).list.map(function (e) { return e.key; }).filter(function (k) { return S.ends.indexOf(k) >= 0; }); S.ends.forEach(function (k) { if (ks.indexOf(k) < 0) ks.push(k); });
@@ -545,5 +561,5 @@
     if (s.live) { var lp = x.pick && x.pick.k === d.k && x.pick.f === d.f; x.pick = lp ? null : { k: d.k, f: d.f, side: d.side, live: true }; x.sel = null; window.UIpanel.renderPanel(); if (!lp) window.UI.toast('F' + d.f + ' of ' + endName(d.k, id, true) + ' is in use: tap the fiber it is joined to on the other side (as found)'); return; }
     x.pick = x.pick && x.pick.k === d.k && x.pick.f === d.f ? null : d; x.sel = null; window.UIpanel.renderPanel();
   }
-  window.UIspl = { found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
+  window.UIspl = { sidesLit: sidesLit, found: found, straightAgain: straightAgain, orient: orient, leadOf: leadOf, setJoins: setJoins, discParts: discParts, mainHtml: mainHtml, pairSVG: pairSVG, body: body, cnt: cnt, html: html, bind: bind, act: act, splice: splice, tap: tap, cur: cur, endName: endName, confText: confText, STN: STN };
 })();

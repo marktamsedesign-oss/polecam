@@ -189,8 +189,29 @@
     var st = $('flowKf'); if (!st) { st = document.createElement('style'); st.id = 'flowKf'; document.head.appendChild(st); }
     st.textContent = '@keyframes flowdashU{from{stroke-dashoffset:0}to{stroke-dashoffset:-' + v + 'px}}';
   }
+  /* (stage 35, item 121) one side of the closure whose page is open (UIspl.sidesLit): its cables' lines under a wide soft stroke in its colour,
+     its letter in a round badge on its first cable a little out from the closure; nothing to tap (screen only) */
+  function sideG(s, kk) {
+    var set = {}, ps = []; s.parts.forEach(function (q) { set[q] = 1; });
+    var det = ST.view === 'det', pre = det ? s.det : [], on = function (q) { return det ? pre.some(function (x) { return q.indexOf(x) === 0; }) : set[q]; };
+    C.out().prims.forEach(function (p) { if (p.k === 'pl' && p.part && on(p.part) && p.pts && p.pts.length > 1) ps.push(p); });
+    if (!ps.length) return '';
+    var wU = Math.max(6, Math.min(14, 3.4 * kk)) / kk, rU = Math.max(8, Math.min(12, 2.4 * kk)) / kk, pt = function (q) { return f2(q[0]) + ',' + f2(H - q[1]); };
+    var lines = ps.map(function (p) { return '<polyline points="' + p.pts.map(pt).join(' ') + '"/>'; }).join(''), badge = '', cb = boxOf('sym:' + s.at);
+    var first = ps.filter(function (p) { return det ? p.part.indexOf(pre[0]) === 0 : p.part === s.parts[0]; });
+    if (first.length && cb) {
+      var c = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2], best = null;
+      first.forEach(function (p) { [0, p.pts.length - 1].forEach(function (i) { var d = Math.hypot(p.pts[i][0] - c[0], p.pts[i][1] - c[1]); if (!best || d < best.d) best = { d: d, p: p, i: i }; }); });
+      var q = best.i ? best.p.pts.slice().reverse() : best.p.pts, want = Math.max(7, rU + 14 / kk), at = q[0];
+      for (var j = 1; j < q.length; j++) { var a = q[j - 1], b = q[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len >= want) { at = [a[0] + (b[0] - a[0]) * want / len, a[1] + (b[1] - a[1]) * want / len]; break; } want -= len; at = b; }
+      badge = '<g class="sdbadge"><circle cx="' + f2(at[0]) + '" cy="' + f2(H - at[1]) + '" r="' + f2(rU) + '"/><text x="' + f2(at[0]) + '" y="' + f2(H - at[1]) + '" style="font-size:' + f2(rU * 1.15) + 'px">' + esc(s.hole) + '</text></g>';
+    }
+    return '<g class="sidelit ' + s.side + '" data-side="' + s.side + '" data-key="' + esc(s.key) + '" style="--sc:' + s.color + '"><title>' + esc(s.words) + '</title><g class="sdln" style="stroke-width:' + f2(wU) + 'px">' + lines + '</g>' + badge + '</g>';
+  }
   function drawSel() {
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
+    /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected") the left and right cables picked on a closure's page */
+    if (window.UIspl && window.UIspl.sidesLit) window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk)); });
     if (ST.hover && ST.mode === 'view') { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
        connectivity we are setting on is a great help as well (animated is also good)") the enclosure whose page is open: a halo; the connection
