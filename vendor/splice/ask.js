@@ -108,7 +108,9 @@
         else if (r._odf && by[r._odf]) { best = by[r._odf]; bd = hav(r, best); } /* the app: the ODF a cable leaves the site from (not a nearer one beside it) */
         else odfs.forEach(function (o) { var d = hav(r, o); if (d <= bd) { bd = d; best = o; } });
         var ports = best ? parseInt(String((best.boq || {}).odf || ''), 10) || 0 : 0;
-        add({ id: r.id, type: 'site', name: nm.name, code: nm.code, status: stOf(r.status), ports: ports, odf: best ? best.id : '', odfDist: best ? Math.round(bd) : null,
+        /* (stage 36, item 130) the ODF of the site's CEF plan (the app's record of it: cef): new or existing as the CEF has it, and where it stands (odfAt) */
+        var cefO = best && best.cef && typeof best.cef === 'object' ? best.cef : null;
+        add({ id: r.id, type: 'site', name: nm.name, code: nm.code, status: stOf(cefO ? best.status : r.status), ports: ports, odf: best ? best.id : '', odfDist: best ? Math.round(bd) : null, odfAt: cefO && cefO.label ? String(cefO.label) : '',
           fdu: r._home ? String(r.poleId || 'FDU_001').trim().toUpperCase() : r.fduId ? String(r.fduId).trim().toUpperCase() /* (Beta 7.34, item 61: an ODF placed on the page, its FDU ID as typed) */ : (nm.code || nm.name.replace(/[^A-Z0-9]+/g, '')) + '_' + (best && best.poleId ? String(best.poleId).toUpperCase() : 'FDU_001') });
       } else if (k === 'closure' && r.bypass) {
         /* the bypass site's two ODFs: its own (r._odfs) or the two nearest; ODF1 takes the first cable that reaches it, ODF2 the other */
@@ -140,7 +142,7 @@
         /* the app keys a piece by its cable and its two ends (it survives a RUN reversed or continued); the demo by its place on the RUN */
         var key = P.keys === 'ends' ? R.fid + '~' + ends.slice().sort().join('~') : R.fid + '.' + (j + 1);
         if (pieceBy[key]) key += '~' + (j + 1);
-        var pc = { key: key, fid: R.fid, n: R.n, j: j + 1, of: cut.length - 1, from: ends[0], to: ends[1], size: R.size, fpt: +R.fpt > 0 ? +R.fpt : 12, status: R.ex ? 'existing' : 'new', len: Math.round(len), path: path.slice(i0, i1 + 1) }; if (R.ex && R.main) pc.main = true; /* (Beta 7.34, items 64/65: set as the existing main) */
+        var pc = { key: key, fid: R.fid, n: R.n, j: j + 1, of: cut.length - 1, from: ends[0], to: ends[1], size: R.size, fpt: +R.fpt > 0 ? +R.fpt : 12, status: R.ex ? 'existing' : 'new', len: R.dec ? Math.round(len * 10) / 10 : Math.round(len), path: path.slice(i0, i1 + 1) }; /* (stage 36, item 131: a CEF plan's UG cable, to 0.1 m as the CEF writes it) */ if (R.ex && R.main) pc.main = true; /* (Beta 7.34, items 64/65: set as the existing main) */
         if (P.app) { pc.cid = R.cid || ''; pc.sizes = R.sizes || null; pc.notSet = !!R.notSet; }
         if (methOf(R.meth)) pc.meth = methOf(R.meth); /* (stage 35, item 125) AE, UG or AE/UG (the app's, or set on its page: A.cmeth) */
         pieces.push(pc); pieceBy[pc.key] = pc;
@@ -213,7 +215,7 @@
     var runs = (d.runs || []).map(function (R) {
       var W = planW((R.path || []).map(String), function (id) { return !!by[id]; }, R.segW, R.loopW);
       return { fid: String(R.fid), n: +R.n || 0, size: +R.size || 0, ex: !!R.ex, cab: String(R.cab || ''), fpt: +R.fpt === 6 ? 6 : 12, cid: String(R.cid || ''), len: +R.len || 0, notSet: !!R.notSet, meth: methOf(R.meth),
-        sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: W.path, segW: W.segW, loopW: W.loopW };
+        sizes: Array.isArray(R.sizes) && R.sizes.length ? R.sizes.slice() : null, path: W.path, segW: W.segW, loopW: W.loopW, dec: !!R.dec, cef: R.cef ? String(R.cef) : '', cable: R.cef ? String(R.cable || '') : '' }; /* (stage 36, item 131: a CEF plan's UG cable) */
     });
     var onPath = {}, notes = [], folded = {}, pins = {}; /* folded: a pin (closure, dummy NAP, ODF) shown as the pole or site it stands for; pins: the pins on a pole */
     runs.forEach(function (R) { R.path.forEach(function (id) { onPath[id] = 1; }); });
@@ -414,7 +416,7 @@
       if (((p.type === 'closure' && !p.bypass) || p.type === 'dnap') && p.mount) o.mount = { kind: p.mount.kind, id: p.mount.id };
       if (p.type === 'dnap' && A.pig && A.pig[p.id] != null && A.pig[p.id] !== '') o.pig = +A.pig[p.id];
       if (isEndType(p.type)) {
-        o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz;
+        o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz; if (p.odfAt) o.odfAt = p.odfAt; /* (stage 36, item 130) */
         if (p.status === 'existing') o.active = liveOf(A, p.id); else if (A.split[p.id]) o.split = A.split[p.id];
         /* (stage 29, item 74) its terminations as set on its page (A.term: { map [{ k, f, p }], pst { port: 'reserve' | 'broken' } }) */
         var tm = A.term && A.term[p.id]; if (tm && typeof tm === 'object') { if (Array.isArray(tm.map) && tm.map.length) o.termMap = tm.map.map(function (x) { return { key: x.k, f: +x.f, port: +x.p }; });

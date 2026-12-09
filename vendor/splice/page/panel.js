@@ -357,6 +357,7 @@
       var cur = (p.ports || +a.size[id] || 0);
       if (!ex) F.push({ l: 'Size', v: cur ? cur + ' ports' : 'size not given', need: cur ? '' : 'choose its size', h: cur ? '' : '', ctl: '<div class="chips ddrow" data-dd="ODF size" data-ph="Choose its size…">' + AK.ODF_SIZES.map(function (n) { return '<button type="button" class="chip sm" aria-pressed="' + (cur === n) + '" data-fdu="size" data-id="' + esc(id) + '" data-v="' + n + '">' + n + ' ports</button>'; }).join('') + '</div>' });
       else F.push({ l: 'Size', v: (fx.cap || cur) + ' ports', ro: 1, ctl: '<span class="fro">' + (fx.cap || cur) + ' ports · from its record</span>' });
+      if (p.odfAt) F.push({ l: 'CEF plan', v: p.odfAt, ro: 1, ctl: '<span class="fro">' + esc(p.odfAt) + ' · its ODF in the site\'s CEF plan: a size or an FDU ID set here is written there</span>' }); /* (stage 36, item 130) */
       if (fx.split !== undefined && fx.windows && fx.windows.length > 1 && !ex) F.push({ l: 'Ports shared', v: a.split[id] === 'half' ? 'half and half' : a.split[id] === 'need' ? 'only what each uses' : '', ctl: '<div class="chips ddrow" data-dd="Ports shared" data-ph="Between its ' + fx.windows.length + ' cables…"><button type="button" class="chip sm" aria-pressed="' + (a.split[id] === 'half') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="half">Half and half</button><button type="button" class="chip sm" aria-pressed="' + (a.split[id] === 'need') + '" data-fdu="split" data-id="' + esc(id) + '" data-v="need">Only what each connection uses</button></div>' });
       if (ex || ctx().qs.some(function (q) { return q.key === 'live:' + id; })) {
         var v = a.live[id], others = ctx().qs.filter(function (q) { return q.key.indexOf('live:') === 0 && q.id !== id && a.live[q.id] != null && a.live[q.id] !== '?'; }), lst = typeof v === 'string' && /^\d/.test(v);
@@ -561,8 +562,10 @@
     if (a === 'st') return window.UIenc.setCabSt(fid, v); /* (Beta 7.34, item 64) */
     if (a === 'size' || a === 'fpt') {
       var say = a === 'size' ? 'Cable: ' + v + 'C' : v + ' fibers per buffer', R0 = C.runOfApp(fid);
+      /* (stage 36, item 131) a CEF plan's UG cable: its size is the CEF's; its fibers per buffer kept with the splicing */
+      if (R0 && R0.cef && a === 'size') { if (+v !== +R0.size) window.UI.toast('Its size is its CEF plan\'s UG cable' + (R0.cable ? ' (' + R0.cable + ')' : '') + ': change it in the CEF plan', 'bad'); return; }
       /* the app: written on its cable (RUN) as Route writes it (a new cable's type of that size; it may ask first); Undo writes back what it was */
-      if (R0 && C.appRun(fid) && C.canHost('setRun')) {
+      if (R0 && !R0.cef && C.appRun(fid) && C.canHost('setRun')) {
         var cur = a === 'size' ? +R0.size : (+R0.fpt || 12); if (+v === cur) return;
         var back = a === 'size' ? (R0.ex ? { size: +R0.size } : { cab: String(R0.cab || '') }) : { fpt: cur }, to = {}; to[a] = +v;
         C.change('cable ' + a, function () { if (ST.D.run && ST.D.run[fid]) { ST.D.run = Object.assign({}, ST.D.run); delete ST.D.run[fid]; } }, { say: say + ' (its RUN)', host: [C.op('run', fid, to, back)] });
@@ -583,7 +586,7 @@
   function cidSave(fid, val, leg) {
     var R = C.runOf(fid), v = String(val || '').trim().toUpperCase().replace(R && !R.ex ? /-L\d+$/i : /$^/, '');
     var R0 = C.runOfApp(fid);
-    if (R0 && C.appRun(fid) && C.canHost('setRun')) {
+    if (R0 && !R0.cef && C.appRun(fid) && C.canHost('setRun')) { /* ((stage 36, item 131) a CEF plan's UG cable: its ID kept with the splicing) */
       var id = leg ? C.cidOf(fid) : v, lg = leg ? v.replace(/^L?(\d+)$/, 'L$1') : C.clegOf(fid), full = (id + (R0.ex && id && lg ? '-' + lg : '')).slice(0, 24);
       if (leg && !id) { window.UI.toast('Type its cable ID first', 'bad'); return; }
       if (full === String(R0.cid || '').toUpperCase() && !((ST.A.cid || {})[fid] || (ST.A.cleg || {})[fid])) return;

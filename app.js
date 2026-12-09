@@ -26794,7 +26794,9 @@
     if (i >= 0 && JSON.stringify(G.plans[i].sk) === str) return true;
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
-    delete G.gone[c.id]; cefPut(c.name, G); return true;
+    delete G.gone[c.id]; cefPut(c.name, G);
+    if (rec.pin) splCefCopy(c.name, rec).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
+    return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
       site's record has photos, they are offered first (cefPickOpen): one of them, or a new photo. */
@@ -27243,6 +27245,164 @@
     const P = f.path.map(String), M = new Set(); for (let i = 1; i < P.length; i++) { const sp = SB && SB.get(spanKey(P[i - 1], P[i])), m = sp ? mo(sp.cable) : ''; if (m) M.add(m); }
     return M.size > 1 ? 'AE/UG' : M.size ? [...M][0] : '';
   }
+  /* (stage 36, items 130 and 131, the owner: "it should capture that ODF detials from the CEF and if the use updates the splcing ODF size or
+     name, it should reflect correct on the asplan and cef"; "the photo 3 does not show photo 5 and photo 6 closure on a riser Pole") A site's
+     CEF plan in the splicing details. One place for a site's ODF: where the site's CEF plan has an ODF, that ODF (its element in the plan:
+     its size, PROPOSED or EXISTING, where it stands, and its FDU ID, el.fdu) is the site's ODF. The page reads it (a record of its own,
+     cefodf-<plan>) and writes a size or an FDU ID back on it (setOdfSize, setFdu); the As-Plan's ODF record beside the site (45 m), when there
+     is one, takes a copy (its size and its ID, for the plan, the BOQ and the record form), from the page and when the CEF plan is saved
+     (splCefCopy). A site with no CEF plan, or a CEF plan with no ODF, as before. The CEF's closure on the riser pole (one it draws there, or the
+     one it adds where its UG cable meets the aerial one) and its UG cable come into the chain: ODF, UG cable, closure, the RUN's cable. The
+     closure stands on the As-Plan's pole when the riser pole is one (10 m: the RUN cut there, its stretch to the site is the UG cable), else on
+     a pole of its own (cefclo-<plan>: the RUN starts there); the UG cable is a cable of its own (cefug-<plan>, its size and its length to 0.1 m
+     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (vendor/cef) works it out in a hidden frame of its
+     own, loaded once (splCefEngine, from splLibs and the page's start); the results kept per plan until it is saved again. */
+  const SPL_CEF_FILES = ['20_isokit', '30_core', '40_iso', '50_export'];
+  let splCefW = null, splCefP = null; const splCefMemo = new Map();
+  function splCefEngine() {
+    if (splCefW) return Promise.resolve(splCefW); if (splCefP) return splCefP;
+    splCefP = new Promise((res) => {
+      const f = document.createElement('iframe'); let done = false;
+      const end = () => { if (done) return; done = true; let w = null; try { w = f.contentWindow; } catch (e) { w = null; }
+        splCefW = w && typeof w.routeGeom === 'function' && typeof w.elLabel === 'function' && typeof w.geo === 'function' && typeof w.cables === 'function' ? w : null;
+        if (!splCefW) { splCefP = null; f.remove(); LOG.warn('splice.cef.engine', {}); } res(splCefW); };
+      f.hidden = true; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.title = 'CEF engine'; f.onload = end; setTimeout(end, 20000);
+      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="vendor/cef/${n}.js"></script>`).join('')}`;
+      document.body.appendChild(f);
+    });
+    return splCefP;
+  }
+  /** The CEF engine for a project that has CEF plans (none: nothing loaded). */
+  const splCefNeed = (name) => (name && cefPlans(name).some((p) => p.pin) ? splCefEngine().catch(() => null) : Promise.resolve(null));
+  /** A site record's code as the page reads it (the part after "/" in its ID, else its ID's letters and digits). */
+  const splSiteCode = (p) => { const s = String((p && p.poleId) || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); };
+  /** A CEF plan's ODF element (on the site sketch, else inside a cabin): { e, S (the sketch it is on), cab } of a sketch, the one with id first. */
+  function splCefOdfOf(sk, id) {
+    const L = []; (sk && Array.isArray(sk.els) ? sk.els : []).forEach((e) => { if (!e) return; if (e.t === 'odf') L.push({ e, S: sk, cab: null });
+      if (e.t === 'cabin' && e.inside && Array.isArray(e.inside.els)) e.inside.els.forEach((q) => { if (q && q.t === 'odf') L.push({ e: q, S: e.inside, cab: e }); }); });
+    return (id ? L.find((x) => String(x.e.id) === String(id)) : null) || (id ? null : L[0] || null);
+  }
+  /** A CEF plan as the splicing details take it (null: nothing for them, or the engine not loaded): odf { el, ports, st, label, fdu }, and
+      for each cable of the plan that ends in a closure on a riser pole clos [{ k, el ('' the one the CEF adds), st, ll [lat, lon] of the
+      pole, cable, cores, len (m, to 0.1) }]. */
+  function splCefSum(plan) {
+    const W = splCefW; if (!W || !plan || !plan.sk) return null;
+    const k = `${plan.at}|${allowPct()}|${mloopLen()}`, m = splCefMemo.get(plan.id); if (m && m.k === k) return m.r;
+    let r = null;
+    try {
+      W.setAllowPct(allowPct()); if (typeof W.setLoopM === 'function') W.setLoopM(mloopLen());
+      const S = W.JSON.parse(JSON.stringify(plan.sk)), G = W.geo(S), ll = (x, y) => { const q = G ? G.ll(+x, +y) : null; return q && Number.isFinite(+q[0]) && Number.isFinite(+q[1]) ? [+q[0], +q[1]] : null; };
+      const o = splCefOdfOf(S, ''), e = o && o.e, lab = e ? W.elLabel(o.S, Object.assign(W.JSON.parse(W.JSON.stringify(e)), { fdu: '' })) : '';
+      const odf = e ? { el: String(e.id), ports: parseInt(String(e.size || ''), 10) || 0, st: e.st === 'P' ? 'Proposed' : 'Existing', label: String(lab || '').trim().toUpperCase(), fdu: String(e.fdu || '').trim().toUpperCase() } : null;
+      const rg = W.routeGeom(S), CB = W.cables(S), clos = [], pole = (q) => !!q && (q.t === 'rpole' || q.t === 'epole');
+      CB.forEach((R, kk) => {
+        const ug = R && R.ug && Array.isArray(R.ug.pts) ? R.ug.pts : []; if (ug.length < 2) return;
+        const P = (rg.parts || [])[kk] || (kk ? null : rg), j = P && P.join, ends = [ug[0], ug[ug.length - 1]].map((p) => [+p.x, +p.y]);
+        const pl = (j && j.pole) || S.els.find((q) => pole(q) && ends.some((p) => Math.hypot(q.x - p[0], q.y - p[1]) < 0.6)) || null; if (!pl) return;
+        const ex = S.els.find((q) => q && q.t === 'clo' && Math.hypot(q.x - pl.x, q.y - pl.y) < 0.6) || null, auto = !ex && !!(j && j.pole && j.auto);
+        if (!ex && !auto) return; /* (none: the cable goes on as one length, or no closure is drawn there) */
+        const cab = String(R.ug.cable || '').trim().toUpperCase(), sum = (P && P.sum) || {};
+        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10 });
+      });
+      r = odf || clos.length ? { odf, clos } : null;
+    } catch (e) { LOG.warn('splice.cef', errInfo(e)); r = null; }
+    splCefMemo.set(plan.id, { k, r }); return r;
+  }
+  /** The CEF plans of a project's sites put into what the page is given (recs, runs: changed in place): their ODFs, closures and UG cables
+      (see above). [{ plan, site, odf, clos: [record ids], ugs: [fids] }] */
+  function splCefIn(name, recs, runs) {
+    const out = []; if (!splCefW) return out;
+    const by = new Map(recs.map((r) => [r.id, r])), used = new Set();
+    cefPlans(name).forEach((plan) => {
+      const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
+      const sm = splCefSum(plan); if (!sm) return;
+      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [] };
+      const near = recs.filter((r) => r.element === 'ODF' && !r.cef && haversine(r, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)), atSite = (id) => id === site.id || near.some((r) => r.id === id);
+      if (sm.odf) {
+        const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
+        recs.push({ id, element: 'ODF', poleId: part, status: q.st, siteKind: '', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: +site.lat, lon: +site.lon,
+          boq: { odf: q.ports ? `${q.ports}F` : '', conn: '', clo: '', cloSt: '', cloAuto: false, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: q.el, label: q.label } });
+        site._odf = id; o.odf = id;
+      }
+      sm.clos.forEach((c, i) => {
+        if (!c.ll) return;
+        /* the RUN that leaves the site (its first or last points the site or an ODF record beside it), the one whose next point is nearest the riser pole */
+        let best = null;
+        runs.forEach((R) => { if (R.cef) return; const P = R.path, n = P.length; if (n < 2) return;
+          [0, n - 1].forEach((e) => { if (used.has(`${R.fid}|${e}`) || !atSite(P[e])) return; const st = e ? -1 : 1; let x = e; while (x >= 0 && x < n && atSite(P[x])) x += st; if (x < 0 || x >= n) return;
+            const q = by.get(P[x]), d = q ? haversine(q, { lat: c.ll[0], lon: c.ll[1] }) : Infinity; if (!best || d < best.d) best = { R, e, x, q, d }; }); });
+        if (!best) return; /* (no RUN leaves the site yet: the closure waits for one) */
+        used.add(`${best.R.fid}|${best.e}`);
+        const R = best.R, rev = best.e > 0, flip = (a) => (Array.isArray(a) ? a.slice().reverse() : a), P0 = rev ? flip(R.path) : R.path.slice(), sW = rev ? flip(R.segW) : R.segW && R.segW.slice(), lW = rev ? flip(R.loopW) : R.loopW && R.loopW.slice(), x = rev ? R.path.length - 1 - best.x : best.x;
+        const same = best.q && best.q.element === 'Pole' && best.d <= 10, sz = Math.max(c.cores, +R.size || 0), auto = sz ? `${CLO_CORES.find((v) => v >= sz) || 288}C` : '';
+        let cid, P1, S1 = null, L1 = null;
+        if (same) { /* the As-Plan's pole: the RUN cut there; its stretch to the site is the UG cable */
+          const q = best.q; cid = q.id; P1 = P0.slice(x); if (sW && lW) { S1 = sW.slice(x); L1 = lW.slice(x); }
+          if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
+          q.cef = { plan: plan.id, el: c.el };
+        } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
+          cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
+          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
+            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: c.el } };
+          recs.push(q); by.set(cid, q);
+        }
+        const hv = (a) => { let t = 0; for (let j = 1; j < a.length; j++) { const u = by.get(a[j - 1]), w = by.get(a[j]); if (u && w) t += haversine(u, w); } return t; };
+        if (S1) { R.segW = rev ? flip(S1) : S1; R.loopW = rev ? flip(L1) : L1; R.len = Math.round(S1.reduce((t, v) => t + (+v || 0), 0) + L1.reduce((t, v) => t + (+v || 0), 0)); }
+        else if (same) { const h0 = hv(P0), h1 = hv(P1); if (h0 > 0) R.len = Math.round((+R.len || 0) * h1 / h0); }
+        R.path = rev ? flip(P1) : P1;
+        const fid = `cefug-${pid}${i ? `-${i + 1}` : ''}`;
+        runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable });
+        o.clos.push(cid); o.ugs.push(fid);
+      });
+      out.push(o);
+    });
+    return out;
+  }
+  /** A size or an FDU ID set on the page for an ODF of a CEF plan (cefodf-<plan>): written on its element in the CEF plan, and on the
+      As-Plan's ODF record beside the site (its copy). ch: { size } (n 0: none) or { fdu } (the whole FDU ID or its ODF's part). */
+  async function splCefSetOdf(recId, ch) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no };
+    const name = splNow.name, d0 = spliceData(name), r0 = d0.records.find((r) => r.id === recId), info = r0 && r0.cef;
+    const G = cefOf(name), i = info ? G.plans.findIndex((p) => p.id === info.plan) : -1;
+    if (i < 0) return { ok: false, msg: 'That CEF plan has no ODF any more: close the splicing details and open them again' };
+    const plan = G.plans[i], sk = JSON.parse(JSON.stringify(plan.sk)), o = splCefOdfOf(sk, info.el), site = points.find((x) => String(x.id) === String(plan.pin) && x.project === name);
+    if (!o || !site) return { ok: false, msg: 'That CEF plan has no ODF any more: close the splicing details and open them again' };
+    const res = {}; let size = null, part = null;
+    if (Object.prototype.hasOwnProperty.call(ch, 'size')) {
+      const n = +ch.size; if (!(n === 0 || BOQ_OPT.odf.includes(`${n}F`))) return { ok: false, msg: `An FDU comes in ${BOQ_OPT.odf.join(', ')}` };
+      size = n ? `${n}F` : ''; if (size) o.e.size = size; else delete o.e.size;
+    }
+    if (Object.prototype.hasOwnProperty.call(ch, 'fdu')) {
+      const code = splSiteCode(site); let v = String(ch.fdu == null ? '' : ch.fdu).trim().toUpperCase();
+      if (code && v.startsWith(`${code}_`) && v.length > code.length + 1) v = v.slice(code.length + 1);
+      v = v.slice(0, 40); part = v; res.poleId = v; if (v) o.e.fdu = code ? `${code}_${v}` : v; else delete o.e.fdu; /* ('' : as the page names it again, <site code>_FDU_001: the Undo of a first ID) */
+    }
+    if (JSON.stringify(sk) !== JSON.stringify(plan.sk)) {
+      G.plans[i] = { ...plan, sk, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }; delete G.gone[plan.id]; cefPut(name, G);
+      LOG.info('splice.cef.odf', { size: size != null, fdu: part != null });
+    }
+    const err = await splCefCopy(name, G.plans[i], { size, part }); if (err) return { ok: false, msg: err };
+    if (splNow) splNow.wrote = true;
+    return { ok: true, msg: '', ...res, project: spliceData(name) };
+  }
+  /** The As-Plan's copy of a CEF plan's ODF: the ODF record nearest its site (45 m) takes its size and its FDU ID (what changed: want
+      { size, part }; none given: as the plan has them). '' or why not. */
+  async function splCefCopy(name, plan, want) {
+    const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
+    const p = points.filter((x) => x.project === name && elemOf(x) === 'ODF' && haversine(x, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site))[0]; if (!p) return '';
+    const o = splCefOdfOf(plan.sk, ''), w = want || {}, code = splSiteCode(site);
+    let size = w.size, part = w.part;
+    if (!want && o) { size = String(o.e.size || '') || null; const f = String(o.e.fdu || '').trim().toUpperCase(); part = f ? (code && f.startsWith(`${code}_`) && f.length > code.length + 1 ? f.slice(code.length + 1) : f) : null; }
+    const b0 = p.boq || {}, boq = { ...b0 }, rec = { ...p, boq }; let ch = false;
+    if (size != null && (b0.odf || '') !== size && (size === '' || BOQ_OPT.odf.includes(size))) { if (size) boq.odf = size; else delete boq.odf; ch = true; }
+    if (part != null && part && String(p.poleId || '') !== part) { rec.poleId = part; ch = true; }
+    if (!ch) return '';
+    if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) return '';
+    const r1 = { ...rec, updated: new Date().toISOString(), updatedBy: byLine() };
+    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The As-Plan’s ODF record could not be saved: try again'; }
+    const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = r1;
+    changedAfterApproval(name, 'record'); renderPoles(); return '';
+  }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
@@ -27256,10 +27416,12 @@
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
+    const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
+    const cef = splCefIn(name, records, runs); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records: points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim), runs };
+      records, runs, ...(cef.length ? { cef } : {}) };
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -27277,7 +27439,7 @@
     return true;
   }
   async function spliceInit() {
-    const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
+    const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
     return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
@@ -27329,6 +27491,7 @@
   }
   /** An FDU's size on the page: the ODF record's size (plan and BOQ). n 0: no size (the Undo of a first size). */
   async function spliceSetOdf(recId, n) {
+    if (/^cefodf-/.test(String(recId))) return splCefSetOdf(String(recId), { size: n }); // ((stage 36, item 130) the ODF of a CEF plan: written there)
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
@@ -27358,6 +27521,7 @@
       { ok, msg, written: [fields], overlay: [fields], project }. */
   async function spliceSetEnc(recId, ch) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no, written: [], overlay: [] };
+    if (/^cefclo-/.test(String(recId))) return { ok: true, msg: '', written: [], overlay: Object.keys(ch || {}), project: spliceData(splNow.name) }; // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its ID and size kept with the splicing)
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name), el = p ? elemOf(p) : '', pole = el === 'Pole';
     if (!p) return { ok: false, msg: 'That record is not in the project any more', written: [], overlay: [] };
     if (!pole && !UG_BOXES.has(el)) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box', written: [], overlay: [] };
@@ -27398,6 +27562,7 @@
       ID (DMX01_FDU_002) or the ODF's part (FDU_002): the page puts its site's code before it, so the code of a site within 45 m (as the page
       pairs them) is taken off its front. { ok, msg, poleId, project }. */
   async function spliceSetFdu(recId, id) {
+    if (/^cefodf-/.test(String(recId))) return splCefSetOdf(String(recId), { fdu: id }); // ((stage 36, item 130) the ODF of a CEF plan: written there)
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
@@ -27419,6 +27584,7 @@
   /** A cable (RUN) changed on the page: o = { size | cab, fpt, cid }. Written on the RUN as Route writes it (the closures' sizes follow). */
   async function spliceSetRun(fid, o) {
     let no = splWriteNo(); if (no) return { ok: false, msg: no };
+    if (/^cefug-/.test(String(fid))) return { ok: false, msg: 'This UG cable is the CEF plan’s: change it in the CEF plan' }; // ((stage 36, item 131))
     const c = splNow, name = c.name, F = fibers(name), f = F.find((x) => fidOf(x) === fid);
     if (!f) return { ok: false, msg: 'This cable is not in the route any more' };
     let L2 = null;
@@ -27599,12 +27765,12 @@
   let splReadyMemo = { k: '', r: null };
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
-    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}`; };
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}`; }; // ((stage 36) and its sites' CEF plans)
   async function splReady(name) {
     if (!splCables(name)) return { st: '' };
     if (!spliceStarted(name)) return { st: 'none' }; // (stage 26: the v2 work first)
     const k = `${splKey(name)}|${(splPipe() || {}).version || ''}`; if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
-    await splLibs(); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
+    await splLibs(name); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
     // (stage 26) with the splicing pipeline: its questions left and its issues (the joins, the enclosures' limits, the sizes…), as the page counts them
     const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo = { k, r }; return r; }
     const r = { st: c.left ? 'open' : sizes.length || short.length ? 'fix' : 'ok', left: c.left, fix: sizes.length + short.length, notSet: sizes.filter((x) => x.notSet).length, small: sizes.filter((x) => !x.notSet).length, short: short.length };
@@ -27678,7 +27844,8 @@
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
   /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
-  async function splLibs() {
+  async function splLibs(name) {
+    await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
     if (!window.Splice) await loadScript('vendor/splice/splice.js');
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
@@ -27709,9 +27876,10 @@
     const name = pts.length ? pts[0].project : ''; if (!name || !spliceOf2(name) || !splPipe() || !pts.every((p) => p.project === name)) return [];
     const r = splPipeRun(name); if (!r || !r.boq) return [];
     const by = new Map(points.filter((p) => p.project === name).map((p) => [String(p.id), p]));
-    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
+    const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
+    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
   }
-  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
+  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
     // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
@@ -27722,7 +27890,7 @@
   /** The splicing details' sheets as a PDF (single line diagram, then the splicing details: key map and grid sheets). lock: drawn with the
       fibers locked as an export locks them; keep() saves that lock (called once the One PDF is made; a view-only project is drawn as it is). */
   async function splicePdf(name, lock) {
-    await splLibs();
+    await splLibs(name);
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
@@ -28097,7 +28265,7 @@
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
-    left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
+    left: async (n) => { await splLibs(n || S.project); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };

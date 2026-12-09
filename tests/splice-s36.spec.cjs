@@ -170,3 +170,108 @@ test('item 137: words moved past the sheets add a sheet; moved back inside, it g
   assert.deepEqual(await sheetsNow(fr), s0, 'Undo: as before');
   assert.deepEqual(errors, []); await ctx.close();
 });
+
+/* ---------- items 130 and 131: a site's CEF plan in the splicing details ---------- */
+const CF = require('./splice-cef-fixture.cjs');
+const LABEL_A = 'PROPOSED 72F ODF @EXISTING ODC 2', LABEL_B = 'PROPOSED 48F ODF @EXISTING 2-POST OPEN RACK';
+/** CEDAR POINT with an ODF record of the As-Plan beside it (FDU_002, 24 ports): it takes a copy of the CEF plan's ODF. */
+const withOdf = (b) => { const s = b.recs.find((r) => r.id === 'cfsite02'), r = JSON.parse(JSON.stringify(s)); delete r.siteKind;
+  b.recs.push(Object.assign(r, { id: 'cfodf02', element: 'ODF', poleId: 'FDU_002', status: 'Existing', boq: { odf: '24F', conn: 'UPC' }, lat: +(s.lat + 0.00005).toFixed(7), remarks: 'ODF (made up).' })); };
+const answerC = (fr) => S(fr, () => { const U = window.UIpanel; U.qAct('start', 'cfsite01'); U.qAct('to', 'cfsite02'); U.qAct('toDone'); U.qAct('count', '12'); });
+/** A CEF plan's ODF as the app keeps it. */
+const cefOdf = (page, id) => page.evaluate((id) => { const p = window.__polecam.cef.plans().find((x) => x.id === id), f = (els) => { for (const e of els) { if (e.t === 'odf') return e; if (e.inside) { const q = f(e.inside.els); if (q) return q; } } return null; }, e = f(p.sk.els);
+  return { size: e.size || '', fdu: e.fdu || '', st: e.st }; }, id);
+const recOf = (page, id) => page.evaluate((id) => { const p = window.__polecam.points.find((x) => x.id === id); return p ? { poleId: p.poleId, odf: (p.boq || {}).odf || '' } : null; }, id);
+const ptsOf = (fr) => S(fr, () => Object.fromEntries(window.AskPage.state.model.points.map((p) => [p.id, { type: p.type, name: p.name, status: p.status, fdu: p.fdu || '', ports: p.ports || 0, odfAt: p.odfAt || '' }])));
+const cabsOf = (fr) => S(fr, () => Object.fromEntries(window.AskPage.state.model.cables.map((c) => [c.id, { size: c.size, len: c.length, st: c.status, meth: c.meth || '', name: c.name }])));
+const wordsOf = (fr, v) => S(fr, (v) => window.UIcore.out(v).prims.filter((p) => p.k === 'tx').map((p) => String(p.s)), v);
+/** The page closed (its work saved) and opened again on the project as the app has it now. */
+async function reopen(page) {
+  await page.evaluate(() => window.__spliceHost.close());
+  for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__polecam.splice.now())); i++) await wait(page, 250);
+  await wait(page, 400); assert.equal(await page.evaluate(() => window.__polecam.splice.open()), true);
+  for (let i = 0; i < 120; i++) {
+    await wait(page, 250); const fr = page.frames().find((f) => /vendor\/splice\/splice\.html/.test(f.url()));
+    if (fr && (await fr.evaluate(() => !!(window.AskPage && window.AskPage.state && window.AskPage.state.model)).catch(() => false))) { await wait(page, 500); return fr; }
+  }
+  throw new Error('the page did not open again');
+}
+
+test('item 130: each site\'s ODF as its CEF plan has it; a size or an FDU ID set on the page is written on the CEF plan and on the As-Plan\'s ODF record (Undo too)', async () => {
+  const { ctx, page, fr, errors } = await openPage({ fix: CF, edit: withOdf });
+  await answerC(fr); await wait(page, 600);
+  let P = await ptsOf(fr);
+  assert.deepEqual(P.cfsite01, { type: 'site', name: 'MAPLE HILL', status: 'new', fdu: 'MPL01_FDU_001', ports: 72, odfAt: LABEL_A }, 'MAPLE HILL: the 72F ODF proposed in its ODC 2');
+  assert.deepEqual(P.cfsite02, { type: 'site', name: 'CEDAR POINT', status: 'new', fdu: 'CDR02_FDU_002', ports: 48, odfAt: LABEL_B }, 'CEDAR POINT (an existing site): the 48F ODF proposed in its rack, a new FDU; its ID the As-Plan record\'s');
+  for (const v of ['sld', 'det']) { const w = await wordsOf(fr, v); assert.ok(w.includes(LABEL_A) && w.includes(LABEL_B), v + ': the CEF\'s lines'); }
+  /* its page says where its ODF comes from */
+  await S(fr, () => window.UIpanel.openPanel('fdu:cfsite02')); await wait(page, 400);
+  assert.ok(await S(fr, (L) => [...document.querySelectorAll('.fro')].some((e) => e.textContent.indexOf(L + ' · its ODF in the site\'s CEF plan') === 0), LABEL_B), 'its page: the CEF plan\'s ODF');
+  /* a size */
+  await S(fr, () => { window.UIpanel.openPanel('fdu:cfsite02'); window.UIpanel.fduAct('size', 'cfsite02', '72'); }); await wait(page, 1200);
+  assert.deepEqual(await cefOdf(page, 'cefcdr02'), { size: '72F', fdu: '', st: 'P' }, 'on the CEF plan');
+  assert.deepEqual(await recOf(page, 'cfodf02'), { poleId: 'FDU_002', odf: '72F' }, 'on the As-Plan\'s ODF record');
+  P = await ptsOf(fr); assert.equal(P.cfsite02.ports, 72); assert.equal(P.cfsite02.odfAt, 'PROPOSED 72F ODF @EXISTING 2-POST OPEN RACK', 'the CEF\'s words follow');
+  /* an FDU ID */
+  await S(fr, () => window.UIenc.renAct('ask')); await wait(page, 300);
+  await S(fr, () => { document.getElementById('renIn').value = 'fdu_009'; window.UIenc.renAct('ok'); }); await wait(page, 1200);
+  assert.deepEqual(await cefOdf(page, 'cefcdr02'), { size: '72F', fdu: 'CDR02_FDU_009', st: 'P' }, 'on the CEF plan (the CEF prints it with its ODF)');
+  assert.deepEqual(await recOf(page, 'cfodf02'), { poleId: 'FDU_009', odf: '72F' }, 'on the As-Plan\'s ODF record');
+  assert.equal((await ptsOf(fr)).cfsite02.fdu, 'CDR02_FDU_009');
+  /* MAPLE HILL (no ODF record in the As-Plan): the CEF plan only */
+  await S(fr, () => { window.UIpanel.openPanel('fdu:cfsite01'); window.UIpanel.fduAct('size', 'cfsite01', '144'); }); await wait(page, 1200);
+  assert.deepEqual(await cefOdf(page, 'cefmpl01'), { size: '144F', fdu: '', st: 'P' });
+  /* Undo, three times: as it was, on both */
+  for (let i = 0; i < 3; i++) { await S(fr, () => window.UIcore.undo()); await wait(page, 1200); }
+  assert.deepEqual(await cefOdf(page, 'cefcdr02'), { size: '48F', fdu: 'CDR02_FDU_002', st: 'P' }, 'its size, and the ID it showed before (now written)'); assert.deepEqual(await cefOdf(page, 'cefmpl01'), { size: '72F', fdu: '', st: 'P' });
+  assert.deepEqual(await recOf(page, 'cfodf02'), { poleId: 'FDU_002', odf: '48F' }, 'the As-Plan\'s copy: as the CEF plan has it (24F before: a copy that did not follow it)');
+  P = await ptsOf(fr); assert.deepEqual([P.cfsite01.ports, P.cfsite02.ports, P.cfsite02.fdu], [72, 48, 'CDR02_FDU_002']);
+  /* the CEF plan changed (its ODF made existing, 96F… as its editor would): shown the next time the page opens */
+  await page.evaluate(() => { const p = window.__polecam.cef.plans().find((x) => x.id === 'cefmpl01'), e = p.sk.els.find((q) => q.t === 'odf'); e.size = '144F'; e.st = 'E'; window.__polecam.cef.put(window.__polecam.points[0].project, p.id, p.sk, { pin: p.pin }); });
+  const fr2 = await reopen(page); P = await ptsOf(fr2);
+  assert.deepEqual([P.cfsite01.ports, P.cfsite01.status, P.cfsite01.odfAt], [144, 'existing', 'ODF'], 'an existing ODF of the CEF');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('item 131: the CEF plans\' closures on the riser poles and their UG cables in the chain (ODF, UG cable, closure, the RUN), answered like any closure; a CEF plan changed: shown the next time, the closure\'s answers kept', async () => {
+  const { ctx, page, fr, errors } = await openPage({ fix: CF });
+  await answerC(fr); await wait(page, 800);
+  let P = await ptsOf(fr), K = await cabsOf(fr);
+  assert.deepEqual(Object.keys(P).sort(), ['cefclo-cefmpl01', 'cfsite01', 'cfsite02', 'cftp05'], 'the two sites, the closure on MAPLE HILL\'s riser pole (a pole of its own) and the one on TP-1005 (the As-Plan\'s: not drawn twice)');
+  assert.deepEqual([P['cefclo-cefmpl01'].type, P['cefclo-cefmpl01'].status, P.cftp05.type, P.cftp05.status], ['closure', 'new', 'closure', 'new']);
+  assert.deepEqual(K, {
+    'cefug-cefmpl01~cefclo-cefmpl01~cfsite01': { size: 72, len: 36.9, st: 'new', meth: 'UG', name: '' },
+    'cff1~cefclo-cefmpl01~cftp05': { size: 24, len: K['cff1~cefclo-cefmpl01~cftp05'].len, st: 'new', meth: 'AE', name: '' },
+    'cefug-cefcdr02~cfsite02~cftp05': { size: 72, len: 33.6, st: 'new', meth: 'UG', name: '' } }, 'ODF, UG cable, closure, the RUN, closure, UG cable, ODF');
+  assert.equal(await S(fr, () => window.AskPage.compute().left), 0, 'every question answered');
+  const sld = await wordsOf(fr, 'sld'), det = await wordsOf(fr, 'det');
+  assert.ok(sld.includes('36.9m') && sld.includes('33.6m') && sld.filter((s) => s === '72C FOC UG').length === 2, 'the single line: the UG cables');
+  assert.ok(det.includes('PROPOSED CLOSURE C1') && det.includes('PROPOSED CLOSURE C2'), 'the detailed drawing: both closures');
+  /* like any closure: its two sides (the ports circle), its FTP rows, the BOQ's splices */
+  await S(fr, () => window.UIpanel.openPanel('enc:cefclo-cefmpl01', { from: 'tap' })); await wait(page, 500);
+  assert.equal(await S(fr, () => document.querySelectorAll('#selL .sidelit').length), 2, 'its two sides lit');
+  const ftp = await S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'cfsite01' && /^CEDAR POINT P\d+$/.test(r.far) && r.cableType === '72C FOC UG').length);
+  assert.equal(ftp, 12, 'the FTP: MAPLE HILL\'s 12 ports, on the CEF\'s UG cable, to CEDAR POINT');
+  const boq = await page.evaluate(() => window.__polecam.splice.boq());
+  const spl = boq.find((r) => r[0] === 'Fiber splice'); assert.ok(spl && /C1/.test(spl[4]) && /TP-1005/.test(spl[4]), 'the BOQ: ' + JSON.stringify(spl));
+  /* its UG cable's size is the CEF's */
+  await S(fr, () => window.UIpanel.cabAct('size', 'cefug-cefmpl01', '48')); await wait(page, 600);
+  assert.equal((await cabsOf(fr))['cefug-cefmpl01~cefclo-cefmpl01~cfsite01'].size, 72, 'not changed here');
+  /* its closure ID kept with the splicing */
+  await S(fr, () => { window.UIpanel.openPanel('enc:cefclo-cefmpl01'); window.UIenc.renAct('ask'); }); await wait(page, 300);
+  await S(fr, () => { document.getElementById('renIn').value = 'HC-0101'; window.UIenc.renAct('ok'); }); await wait(page, 1000);
+  assert.equal((await ptsOf(fr))['cefclo-cefmpl01'].name, 'HC-0101');
+  /* the CEF plans changed: CEDAR POINT's UG cable a 48C; shown the next time, the closure's answers kept */
+  const name = await page.evaluate(() => window.__polecam.points[0].project);
+  await page.evaluate((n) => { const p = window.__polecam.cef.plans().find((x) => x.id === 'cefcdr02'); p.sk.route.ug.cable = '48C DUCT'; window.__polecam.cef.put(n, p.id, p.sk, { pin: p.pin }); }, name);
+  let fr2 = await reopen(page); P = await ptsOf(fr2); K = await cabsOf(fr2);
+  assert.equal(P['cefclo-cefmpl01'].name, 'HC-0101', 'its ID kept');
+  assert.equal(K['cefug-cefcdr02~cfsite02~cftp05'].size, 48, 'the UG cable as the CEF has it now');
+  assert.equal(await S(fr2, () => window.AskPage.compute().left), 0, 'still answered');
+  /* MAPLE HILL's closure taken off the CEF plan (no closure on the riser pole): the RUN at its ODF again */
+  await page.evaluate((n) => { const p = window.__polecam.cef.plans().find((x) => x.id === 'cefmpl01'); p.sk.site.clo = 'none'; window.__polecam.cef.put(n, p.id, p.sk, { pin: p.pin }); }, name);
+  fr2 = await reopen(page); P = await ptsOf(fr2); K = await cabsOf(fr2);
+  assert.ok(!P['cefclo-cefmpl01'] && !Object.keys(K).some((k) => /cefug-cefmpl01/.test(k)), 'no closure, no UG cable');
+  assert.ok(K['cff1~cfsite01~cftp05'], 'the RUN at MAPLE HILL\'s ODF: ' + Object.keys(K).join(', '));
+  assert.deepEqual(errors, []); await ctx.close();
+});

@@ -586,11 +586,11 @@ function focName(S, rg, f, k) { const R = cables(S)[k || 0] || S.route, P = rg.p
 function elLabel(S, el) {
   const s = elLabel0(S, el), T = tyOf(el); if (el.name || el.st !== 'P' || !T || T.g === 'tower') return s;      /* a proposed item says so, as on the hand-made plans */
   if (el.t === 'dnap') return 'PROPOSED ' + (String(el.size || '').trim() ? String(el.size).trim().toUpperCase() + ' ' : '') + 'DUMMY NAP';      /* (14 Nov 17:00) */
-  if (el.t === 'odf') { const h = hostOf(S, [el.x, el.y], el); return 'PROPOSED ' + (el.size ? el.size + ' ' : '') + 'ODF' + (h && h.st !== 'P' && h.t !== 'cabin' ? ' @EXISTING ' + elLabel0(S, h) : ''); }
+  if (el.t === 'odf') { const h = hostOf(S, [el.x, el.y], el); return 'PROPOSED ' + (el.size ? el.size + ' ' : '') + 'ODF' + (el.fdu ? ' ' + String(el.fdu).toUpperCase() : '') + (h && h.st !== 'P' && h.t !== 'cabin' ? ' @EXISTING ' + elLabel0(S, h) : ''); }      /* (stage 36, item 130) its FDU ID when the splicing details gave it one (el.fdu) */
   return 'PROPOSED ' + s;
 }
 function elLabel0(S, el) {
-  const T = tyOf(el); if (el.name) return String(el.name).toUpperCase();
+  const T = tyOf(el); if (el.name) return String(el.name).toUpperCase(); if (el.t === 'odf' && el.fdu) return 'ODF ' + String(el.fdu).toUpperCase();      /* (stage 36, item 130) an existing ODF: its FDU ID as the splicing details gave it */
   if (postOf(el)) return 'CONCRETE SERVICE ENTRANCE POST';      /* (beta 7.22, entrance post) (PROPOSED in front of it when proposed, as every item) */
   const nm = (T.cn || T.s).toUpperCase();
   if (T.g === 'tower') return nm + (nameOn(S, 'th') ? ' ' + f2(Math.round(num(el.th, 0) * 10) / 10) + ' m' : '');      /* its height only when the user asks for it */

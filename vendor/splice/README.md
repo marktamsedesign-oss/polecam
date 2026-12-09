@@ -241,3 +241,21 @@ Questions for the owner:
 - The legend or the CONNECTIONS box alone on a sheet: keep it so, or let it sit over a free corner of the drawing's last sheet?
 - How many fibers should a hand-drawn way through a bypass carry? Now: the work's count (the fibers per leg). More are patched on the bypass's page. The other choice is every fiber of the smaller cable.
 - An element added only here: should the outline print too? Now it shows on the page only.
+
+## Stage 36 (items 127, 130, 131, 137)
+
+Tests: `tests/splice-s36.spec.cjs` (the page in the app's frame) and `tests/splice-s36.test.cjs` (headless), on made-up projects (`tests/splice-fixture.cjs`, `tests/splice-cef-fixture.cjs`).
+
+- **The A and B badges cover no words (127):** with a closure's page open, each side's badge is placed where its box meets no line of words on the drawing: along its own cable near the closure first, then a little off the cable with a tick to it, then further along, then round the closure. Two badges never sit on each other. Screen only; the sheets print no badge.
+- **The sheet added for words past the sheets goes again (137):** words moved out past the detailed drawing's sheets add a sheet ([E65]); moved back inside, by hand or with Undo, the "PDF: n sheets" count, the frames and the PDF are as before. It already worked; a test keeps it so.
+- **A site's ODF from its CEF plan (130), one place:**
+  - Where a site's CEF plan has an ODF, that ODF is the site's ODF: its size, PROPOSED or EXISTING (a proposed ODF in an existing site is a new FDU), and where it stands, printed under the FDU ID as the CEF names it (PROPOSED 72F ODF @EXISTING ODC 2, [E67]). Its page says so.
+  - The app gives the page that ODF as a record of its own (`cefodf-<plan>`, with `cef: { plan, el, label }`). A size or an FDU ID set on the page is written on the ODF's element in the CEF plan (`size`, and `fdu`: the whole FDU ID, which the CEF then prints with its ODF), and copied onto the As-Plan's ODF record beside the site (45 m), when there is one (its size and its ID: the plan, the BOQ and the record form). Undo writes the CEF plan back; the As-Plan's copy follows the CEF plan.
+  - A CEF plan saved in its editor copies its ODF's size and FDU ID onto that As-Plan record too. A size typed in the record form is not copied to the CEF plan.
+  - A site with no CEF plan, or a CEF plan with no ODF: as before. A size picked on the splicing page before, for a site with no ODF record, gives way to the CEF plan's.
+- **The CEF's closure on the riser pole in the chain (131):**
+  - Each cable of a site's CEF plan that ends in a closure on a riser pole (one drawn there, or the one the CEF adds where its UG cable meets the aerial cable) is in the chain: ODF, the CEF's UG cable, the closure, the RUN's cable. The CEF's engine (`vendor/cef`) works it out, in a hidden frame of the app's own, loaded once for a project whose sites have CEF plans.
+  - The closure stands on the As-Plan's pole when the riser pole is one (within 10 m of the RUN's next pole from the site): the RUN is cut there and its stretch to the site is the UG cable. Otherwise it is a pole of its own (`cefclo-<plan>`) where the CEF's riser pole stands, and the RUN starts there. Nothing is drawn twice.
+  - The UG cable is a cable of its own (`cefug-<plan>`): its size and its length (to 0.1 m, as the CEF writes it, [E67]) are the CEF's; its size is changed in the CEF plan. Its fibers per buffer and cable ID are kept with the splicing.
+  - The closure is answered like any closure (its two sides, its splices, the FTP, the BOQ). Its ID and size are kept with the splicing (a closure on a pole of its own has no record).
+  - A CEF plan changed (its closure taken off, its UG cable's size) shows the next time the page opens; the closure's answers are kept while it is there. A CEF plan with no closure on its riser pole: the RUN at the ODF, as before.

@@ -120,6 +120,8 @@
    [E66] (stage 35, the same check: the detailed drawing twice as wide for 3 letters) the detailed drawing's spacing where no spacing tried
          clears every meeting of words and lines: the one with the fewest (the tighter of two as good), no longer the widest tried, which
          may have more. model.noFewest: the widest, as before.
+   [E67] (stage 36, items 130 and 131: a site's CEF plan) a site's ODF from its CEF plan: its line as the CEF names it (point.odfAt, under
+         the FDU ID); a cable's length given to 0.1 m (the CEF's UG cable) printed so (27.7m), whole metres otherwise as before.
    Draws the splicing of a project's fiber as A3 sheets, from its points, cables and links:
      Access OSP   · single line diagram: homing to homing, through closures and dummy NAPs (new red, existing blue)
                   · detailed: drawn like the ODN's: the homing ODF, every cable a bundle of fibers through its closures (splices inside),
@@ -167,9 +169,9 @@
       if (run && run.t === t && q === run.q[run.q.length - 1] + 1) run.q.push(q); else L.push(run = { t, q: [q] }); });
     return L.map(r => fmtRanges(r.q, 'P') + ' ' + r.t);
   }
-  const lenTxt = m => { m = +m; if (!(m > 0)) return ''; return String(Math.round(m)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + 'm'; }; /* [E38] whole metres, as the PMI writes them (1,045m) */
+  const lenTxt = m => { m = +m; if (!(m > 0)) return ''; const t = Math.round(m * 10) / 10, w = Math.floor(t); return String(w).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (t !== w ? '.' + Math.round((t - w) * 10) : '') + 'm'; }; /* [E38] whole metres, as the PMI writes them (1,045m); [E67] a length given to 0.1 m (a CEF plan's UG cable) as given (27.7m) */
   /* [E38] an OTDR reading as a distance in whole metres ('1.032 km', '1032 m', '1.25' km by default): 'OTDR 1,032 m', '' when none */
-  const otdrTxt = v => { if (!v || typeof v !== 'string') return ''; const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(km|m)?/i.exec(v); if (!m) return ''; const x = +m[1] * (/^m$/i.test(m[2] || 'km') ? 1 : 1000); return x > 0 ? 'OTDR ' + lenTxt(x).replace(/m$/, ' m') : ''; };
+  const otdrTxt = v => { if (!v || typeof v !== 'string') return ''; const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(km|m)?/i.exec(v); if (!m) return ''; const x = +m[1] * (/^m$/i.test(m[2] || 'km') ? 1 : 1000); return x > 0 ? 'OTDR ' + lenTxt(Math.round(x)).replace(/m$/, ' m') : ''; };
 
   /* ---------- colours (TIA-598 fiber and tube order) ---------- */
   const FIBER = [['BL', 'BLUE', '#1f5fd6', 5], ['OR', 'ORANGE', '#f28c28', 30], ['GR', 'GREEN', '#159947', 3], ['BR', 'BROWN', '#8b5a2b', 34], ['SL', 'SLATE', '#7a8691', 8], ['WH', 'WHITE', '#ffffff', 7],
@@ -1066,6 +1068,7 @@
     }
     const L = [p.type === 'dnap' ? (p.fdu || p.name || 'DUMMY NAP') + ' (DUMMY NAP)' : (p.fdu || ((p.code || p.name || 'SITE') + '_FDU_001')), 'Capacity: ' + s.cap]; /* [E43] */
     if (mt) L.splice(1, 0, mt);
+    if (p.type === 'site' && p.odfAt) L.splice(1, 0, String(p.odfAt)); /* [E67] the ODF of the site's CEF plan as the CEF names it (PROPOSED 72F ODF @EXISTING ODC 2) */
     if (p.type === 'dnap' && P.beyond && P.beyond.has(p.id)) return L.concat(['NOT SPLICED']); /* (outside the job: nothing terminated here now) */
     /* an existing FDU as it was before the work; the new legs show in the fiber labels, the leg tags and the CONNECTIONS box */
     /* [E6] (demo 3, the owner: F for fibers, P for ports) */

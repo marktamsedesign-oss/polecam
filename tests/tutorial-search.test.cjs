@@ -72,6 +72,7 @@ const LINES = [
   ['UX', '!which export · export button · plan pdf · send to client · what do you need', 'whichexport'],
   ['UX', '!several at once · one zip · again', 'whichexport surveyexport'],
   ['UX', 'one pdf to print · what to make · make the one pdf', 'whichexport splice'],
+  ['36', 'splicing cef odf · riser pole closure splicing', 'splice'],
   ['UX', '!export plan', 'whichexport plandxf drawing'],
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],
