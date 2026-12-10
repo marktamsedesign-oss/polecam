@@ -2394,7 +2394,7 @@
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
-    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone', 'rtaEd', 'look', 'lookSaid'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone', 'rtaEd', 'look', 'lookSaid', 'lookOut'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
     return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
   }
   /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
@@ -2440,6 +2440,97 @@
     if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
     return was;
   }
+  /* (stage 40, item 159, every user's changes kept) The owner (on beta 7.47): "double check also the drawing edit by the users and then transfer that to another
+     via share a project to again edit, the 2nd user edit and the app did not retain the user1 edit.. please make this retainable and persistent so that the
+     files can be shared without a problem allow users to retain informations or changes on the project." Besides the Drawing's own fixes (drwMerge, the Undo
+     steps after a merge: drwStepsRebase), the project's splicing details (meta.splice2) and each CEF plan (meta.cef) were taken whole, the one saved later, so
+     what the other user changed meanwhile was lost. They are now put together part by part, as the Drawing's edits are (7.24): each part is dated when it is
+     saved (T: part → time; taken away: G, the same), and at a merge each part keeps its later change, a part taken away stays away (unless changed again
+     later), and a part the other copy has no word of stays. A copy with no dates (an app before this one) is taken whole as before (the one saved later).
+     The pure part: tests/share-merge.test.cjs runs it on its own (from `const shObj` to "the end of the share merge's pure part"). */
+  const shObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  /** An element's own id (in a list of elements each with its id: one part each; the splicing canvas's cables: fid), or null. */
+  const shIdOf = (x) => { if (!shObj(x)) return null; const v = x.id != null ? x.id : x.fid; return (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) && String(v) !== '' ? String(v) : null; };
+  const shIdList = (v) => { if (!Array.isArray(v) || !v.length) return false; const s = new Set(); for (const x of v) { const id = shIdOf(x); if (id == null || s.has(id)) return false; s.add(id); } return true; };
+  /** A copy's parts (path → value, in its order): its objects gone into d levels deep (d: a number, or go(path): true to go into what is there); a list of
+   *  elements each with an id, one part per element; an object left empty at a level gone into, one part itself. A path: the JSON of its steps (a key; [id]
+   *  for an element of a list). */
+  function shFlat(v, d, out, pre) {
+    const M = out || new Map(), P = pre || [], fn = typeof d === 'function', go = fn ? !!d(P) : d > 0, nd = fn ? d : d - 1;
+    if (go && shObj(v)) { const ks = Object.keys(v); if (!ks.length && P.length) M.set(JSON.stringify(P), {}); for (const k of ks) shFlat(v[k], nd, M, [...P, k]); return M; }
+    if (go && P.length && shIdList(v)) { for (const x of v) M.set(JSON.stringify([...P, [shIdOf(x)]]), x); return M; }
+    if (P.length) M.set(JSON.stringify(P), v); return M;
+  }
+  /** The parts back as one object, in their order (an empty object's own part never empties what is under it; a part that does not fit: left out). */
+  function shBuild(M) {
+    const root = {};
+    for (const [p, v] of M) {
+      let a = null; try { a = JSON.parse(p); } catch (e) { a = null; } if (!Array.isArray(a) || !a.length) continue; let cur = root;
+      for (let i = 0; i < a.length; i++) {
+        const s = a[i], last = i === a.length - 1;
+        if (Array.isArray(s)) { if (!Array.isArray(cur) || !last) break; const id = String(s[0]), j = cur.findIndex((x) => shIdOf(x) === id); if (j >= 0) cur[j] = v; else cur.push(v); break; }
+        if (!shObj(cur) || typeof s !== 'string') break;
+        if (last) { if (!(shObj(v) && !Object.keys(v).length && shObj(cur[s]))) cur[s] = v; break; }
+        const list = Array.isArray(a[i + 1]); if (list ? !Array.isArray(cur[s]) : !shObj(cur[s])) cur[s] = list ? [] : {}; cur = cur[s];
+      }
+    }
+    return root;
+  }
+  /** At most n deletions kept (the latest). */
+  const shCapG = (G, n) => { const e = Object.entries(G || {}); return e.length <= (n || 3000) ? { ...(G || {}) } : Object.fromEntries(e.sort((x, y) => (x[1] < y[1] ? 1 : -1)).slice(0, n || 3000)); };
+  /** A copy's dates at a save (old, nw: the copy before and as saved, gone into d levels; t: the save's time; oldT, oldG: its dates before, none for a copy
+   *  saved by an app before this one: its parts then all of oldAt, when it was saved): a part changed or new dated t, a part taken away dated in G. { T, G } */
+  function shStamp(old, nw, t, d, oldT, oldG, oldAt) {
+    const a = shFlat(old || {}, d), b = shFlat(nw || {}, d), T = {}, G = { ...(oldG || {}) }, js = (x) => JSON.stringify(x), t0 = String(t || '');
+    for (const [p, v] of b) { if (a.has(p) && js(a.get(p)) === js(v)) T[p] = String((oldT && oldT[p]) || oldAt || t0); else T[p] = t0; delete G[p]; }
+    for (const p of a.keys()) if (!b.has(p)) G[p] = t0;
+    return { T, G: shCapG(G) };
+  }
+  /** Two copies put together part by part (each { M: its parts (shFlat), T, G, t0: the time of a part with no date of its own }): per part the later change
+   *  wins (a part taken away: its time in G), a part one copy has no word of stays as it is; the same time: ours (full: theirs, a copy handed over whole);
+   *  the same value: its later date. A part under one the other made a value (or the other way round): the later of the two. Returns { M, T, G, took, gone,
+   *  kept }: took, gone: the parts taken from theirs, taken away as theirs were; kept: ours kept over theirs (ours later). */
+  function shMerge(mine, theirs, full) {
+    const M = new Map(mine.M), T = {}, G = { ...(mine.G || {}) }, js = (x) => JSON.stringify(x), out = { took: 0, gone: 0, kept: 0 };
+    for (const p of M.keys()) T[p] = String((mine.T && mine.T[p]) || mine.t0 || '');
+    for (const p of new Set([...theirs.M.keys(), ...Object.keys(theirs.G || {})])) {
+      const has = theirs.M.has(p), tA = has ? String((theirs.T && theirs.T[p]) || theirs.t0 || '') : null, tG = theirs.G && p in theirs.G ? String(theirs.G[p]) : null;
+      const del = !has || (tG != null && tG > tA), tT = del ? tG : tA, mT = M.has(p) ? T[p] : p in G ? String(G[p]) : null;
+      if (!del && M.has(p) && js(M.get(p)) === js(theirs.M.get(p))) { if (tT > T[p]) T[p] = tT; continue; } // (the same on both)
+      if (del && !M.has(p)) { if (tT && !(mT != null && mT >= tT)) G[p] = tT; continue; } // (away on both)
+      if (!(mT == null || tT > mT || (full && tT === mT))) { out.kept++; continue; }
+      if (del) { M.delete(p); delete T[p]; G[p] = tT; out.gone++; continue; }
+      M.set(p, theirs.M.get(p)); T[p] = tT; delete G[p]; out.took++;
+    }
+    for (const p of [...M.keys()]) { // (a part and one under it: the later of the two)
+      if (!M.has(p)) continue; let a = null; try { a = JSON.parse(p); } catch (e) { continue; }
+      for (let i = 1; i < a.length; i++) { const q = JSON.stringify(a.slice(0, i)); if (!M.has(q)) continue; const v = M.get(q); if (shObj(v) && !Object.keys(v).length) continue;
+        const lose = T[q] > T[p] ? p : q; M.delete(lose); delete T[lose]; if (lose === p) break; }
+    }
+    return { M, T, G: shCapG(G), ...out };
+  }
+  /** A copy's dates kept small: a part dated as the copy itself (at) has no date of its own. */
+  const shTrim = (T, at) => { const o = {}; for (const [p, v] of Object.entries(T || {})) if (v !== at) o[p] = v; return o; };
+  /** The dates of a copy saved at t (parts: as saved; old: the copy before, { parts, T, G, at }, or null): { T, G }. */
+  function shDate(old, parts, go, t) {
+    const r = shStamp(old ? old.parts : {}, parts, String(t || ''), go, old && old.T, old && old.G, old && old.at);
+    return { T: shTrim(r.T, String(t || '')), G: r.G };
+  }
+  /** This phone's copy (cur) and the one that came (inc), each { parts, T, G, at }, put together part by part. null: the one that came has no dates (an app
+   *  before this one: the old rule, whole). { parts, T, G, at: the later of the two, took, gone, kept }. */
+  function shJoin(cur, inc, go) {
+    if (!inc || !shObj(inc.T)) return null;
+    const a = { M: shFlat(cur ? cur.parts : {}, go), T: (cur && cur.T) || {}, G: (cur && cur.G) || {}, t0: String((cur && cur.at) || '') };
+    const b = { M: shFlat(inc.parts, go), T: inc.T, G: inc.G || {}, t0: String(inc.at || '') }, r = shMerge(a, b, false), at = a.t0 > b.t0 ? a.t0 : b.t0;
+    return { parts: shBuild(r.M), T: shTrim(r.T, at), G: r.G, at, took: r.took, gone: r.gone, kept: r.kept };
+  }
+  /** How deep the splicing details (meta.splice2: { A, D, E, title, set }) are put together: each answer (A.<kind>.<id>; the canvas: each element), each
+   *  data change (D.<kind>.<id>), each drawing change by its own field (E.<view>.<key>.<field>: a move and a text format of one text, by two users, both kept),
+   *  each title block field, each setting. */
+  const shSplGo = (P) => { const n = P.length, t = P[0]; return n < 2 || (n === 2 && t !== 'set') || (n === 3 && ((t === 'A' && P[1] === 'canvas') || t === 'E')); };
+  /** How deep a CEF plan's drawing (plan.sk) is: each of its parts (the site's each field, each element, cable and added item by its id, each label). */
+  const shCefGo = (P) => P.length < 2;
+  /* (stage 40, item 159) the end of the share merge's pure part */
   /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
      drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
      it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
@@ -2450,7 +2541,7 @@
      with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
      Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
      the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
-  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['mvOrder', 'planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', ...DRW_ONE];
+  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', 'mvOrder', ...DRW_ONE]; // ((stage 40, item 159) mvOrder: one item per item it orders (drwItems), no longer one for all
   /* (beta 7.29, the Drawing shared whole) The owner (3 Dec, on 2.45.30 / beta 7.28): "the edits, the grids and the settings of other users edit on the drawing
      is not being pass through even if the whole project is shared." What a project carries now, besides its Drawing's edits (DRW_SH):
      - DRW_PRJ, the project's own settings that shape its plans, each one item dated as the edits are: its details in the title blocks (site, siteExtra,
@@ -2481,7 +2572,11 @@
     return Object.keys(out).length ? out : undefined; };
   /** A store's items: item → value (a note by its id; a store kept whole, or a setting: '*'; the plans' own edits: rtaFlat). */
   const drwItems = (k, v) => { const out = new Map(); if (v == null || v === false) return out; if (k === 'rtaEd') return rtaFlat(v); if (k === 'drwNotes') { if (Array.isArray(v)) v.forEach((n) => { if (n && typeof n === 'object' && n.id != null) out.set(String(n.id), n); }); return out; }
+    if (k === 'mvOrder') { if (Array.isArray(v)) v.forEach((x) => { if (x && typeof x === 'object' && x.id != null && String(x.id) !== '') { const id = String(x.id); (out.get(id) || out.set(id, []).get(id)).push(x); } }); return out; } // ((stage 40, item 159) the draw order: each item its own ops, so two people's orders both stay)
     if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) { out.set('*', v); return out; } if (typeof v === 'object' && !Array.isArray(v)) for (const [it, x] of Object.entries(v)) out.set(it, x); return out; };
+  /** (stage 40, item 159) The draw order back as one list (M: item → its ops; at: item → when it was ordered; '*': an app before this one dated the order as
+   *  one): the items ordered last applied last (over the others), else in the order they were. */
+  const drwOrderList = (M, at) => { const A = at || {}, t = (id) => String(A[id] || A['*'] || ''), ids = [...M.keys()].map((id, i) => [id, i]); ids.sort((x, y) => (t(x[0]) < t(y[0]) ? -1 : t(x[0]) > t(y[0]) ? 1 : x[1] - y[1])); return ids.flatMap(([id]) => M.get(id) || []); };
   /** (beta 7.29) Whether an item is the layout's (the grid kept with the places: the project's planGrid, a plan's own one). */
   const drwLay = (k, it) => k === 'planGrid' || (k === 'rtaEd' && (() => { try { const a = JSON.parse(it); return a[1] === 'o' && a[2] === 'planGrid'; } catch (e) { return false; } })());
   /** (beta 7.29) The newest Drawing edit of a project (A, G: its drwAt, drwGone), the layout and the once-only flags left out: who edited it last. */
@@ -2512,6 +2607,13 @@
     if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
     for (const k of DRW_ALL) {
       if (k === 'look') continue; // (below: the phone's when the project has none of its own)
+      if (k === 'mvOrder') { // ((stage 40, item 159) the draw order: each item's ops with its date; the whole list when any changed (an app before this one takes it as one, dated '*': its latest))
+        const O = drwItems(k, m[k]), A0 = A[k] || {}, G0 = G[k] || {}, tOf = (it) => String(A0[it] || A0['*'] || '');
+        if (since && ![...O.keys()].some((it) => tOf(it) > since) && !Object.values(G0).some((t) => String(t) > since)) continue;
+        if (O.size) { stores[k] = drwOrderList(O, A0); const ta = {}; for (const it of O.keys()) if (tOf(it)) ta[it] = tOf(it); const mx = Object.values(ta).sort().pop(); if (mx) ta['*'] = mx; if (Object.keys(ta).length) at[k] = ta; n += O.size; }
+        for (const [it, t] of Object.entries(G0)) { if (since && !(String(t) > since)) continue; (gone[k] = gone[k] || {})[it] = String(t); n++; }
+        continue;
+      }
       for (const [it, x] of drwItems(k, m[k])) { const t = String((A[k] || {})[it] || ''); if (since && !(t > since)) continue; n++;
         if (k === 'rtaEd') { rta.items[it] = x; if (t) rta.at[it] = t; continue; } // ((beta 7.29) the plans' own, item by item)
         if (k === 'drwNotes') (stores[k] = stores[k] || []).push(x); else if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) stores[k] = x; else (stores[k] = stores[k] || {})[it] = x; if (t) (at[k] = at[k] || {})[it] = t; }
@@ -2520,6 +2622,7 @@
     const hasRta = Object.keys(rta.items).length || Object.keys(rta.gone).length;
     if (hasRta && m.rtaEd) { stores.rtaEd = m.rtaEd; at.rtaEd = { '*': Object.values(rta.at).sort().pop() || '' }; } // (as one, for the apps of 7.26 to 7.28)
     const LK = lookOf(name), lookT = String(LK.t || ''); if (!since || lookT > since) { stores.look = LK.v; if (lookT) at.look = { '*': lookT }; n++; } // ((beta 7.29) the Plan style the project's plans are made with)
+    if (!LK.own && m.lookOut !== lookT) { m.lookOut = lookT; persist(); } // ((stage 40, item 159) this phone's own Plan style went with it: when it comes back, the later of the two is used (drwMerge))
     let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
     const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
     let roads = null; if (!since && m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null); if (K && K.parts.length) roads = { parts: K.parts }; }
@@ -2540,7 +2643,7 @@
     if (!D || D.kind !== 'drawing' || !S.meta || !S.meta[proj]) return null;
     const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut(); // ((beta 7.26, RTA plans editable) merged into the project's own; the Drawing's plan again after)
     if (!planB) lookSync(); drwStamp(); // ((beta 7.29) this phone's edits dated first)
-    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0 }, full = !!D.full;
+    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0, had: Object.keys(A).length > 0 }, full = !!D.full; // ((stage 40, item 159) had: this phone had Drawing edits of its own (said: "yours kept"))
     const tL = String(D.last != null ? D.last : drwLastEd({ ...TA, ...(D.rta ? { rtaEd: D.rta.at } : {}) }, { ...TG, ...(D.rta ? { rtaEd: D.rta.gone } : {}) })), mL = drwLastEd(A, G), layTheirs = full ? tL >= mL : tL > mL; // ((beta 7.29) who edited the Drawing last gives the layout)
     if (fresh && m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
     const myLocks = Object.fromEntries(['b', 'm'].map((k) => [k, ((((m.rtaEd || {})[k] || {}).one) || {}).plLock || null]));
@@ -2548,12 +2651,17 @@
       let theirs = drwItems(k, ST[k]), TAk = TA[k] || {}, TGk = TG[k] || {};
       if (k === 'rtaEd') { if (D.rta) { theirs = new Map(Object.entries(D.rta.items || {})); TAk = D.rta.at || {}; TGk = D.rta.gone || {}; } else { const t0 = String((TA.rtaEd || {})['*'] || ''); TAk = Object.fromEntries([...theirs.keys()].map((it) => [it, t0])); TGk = {}; } } // (an app of 7.26 to 7.28: as one, its date for each)
       if (k === 'look') continue; // (below)
+      if (k === 'mvOrder') { // ((stage 40, item 159) each item's ops on their own; from an app before this one, the order as one ('*'): its date for each, emptied there: each of ours older taken away)
+        const t0 = String(TAk['*'] || ''); TAk = { ...TAk }; delete TAk['*']; if (t0) for (const it of theirs.keys()) if (!TAk[it]) TAk[it] = t0;
+        if ('*' in TGk) { const tg = String(TGk['*']); TGk = { ...TGk }; delete TGk['*']; for (const it of drwItems(k, m[k]).keys()) if (!theirs.has(it) && !(it in TGk)) TGk[it] = tg; }
+      }
       const mine = drwItems(k, m[k]), myAt = A[k] || {};
       const ids = new Set([...theirs.keys(), ...Object.keys(TGk)]); if (full) for (const it of mine.keys()) if (drwLay(k, it)) ids.add(it); if (!ids.size) continue;
       const ma = { ...myAt }, mg = { ...(G[k] || {}) }, val = new Map(mine);
       for (const it of ids) {
         const tA = theirs.has(it) ? String(TAk[it] || '') : null, tG = it in TGk ? String(TGk[it]) : null, tDel = tA == null || (tG != null && tG > tA), tT = tDel ? tG : tA;
-        const mT = mine.has(it) ? String(ma[it] || '') : it in mg ? String(mg[it]) : null;
+        const mT = mine.has(it) ? String(ma[it] || (k === 'mvOrder' ? ma['*'] || '' : '')) : it in mg ? String(mg[it]) : null;
+        if (!tDel && mine.has(it) && JSON.stringify(mine.get(it)) === JSON.stringify(theirs.get(it))) { if (tT && tT > String(ma[it] || '')) ma[it] = tT; continue; } // ((stage 40, item 159) the same on both: nothing taken, its later date kept (the same file twice changes nothing))
         const take = drwLay(k, it) ? layTheirs : mT == null || tT > mT || (full && tT === mT);
         if (!take) { out.kept++; continue; }
         if (tDel) { if (val.delete(it)) out.gone++; if (tT != null) mg[it] = tT; delete ma[it]; continue; }
@@ -2562,13 +2670,14 @@
       }
       if (k === 'drwNotes') { const L = [...mine.keys()].filter((it) => val.has(it)).map((it) => val.get(it)).concat([...val.keys()].filter((it) => !mine.has(it)).map((it) => val.get(it))); if (L.length) m[k] = L; else delete m[k]; }
       else if (k === 'rtaEd') { const R = rtaUnflat(val, myLocks); if (R) m.rtaEd = R; else delete m.rtaEd; }
+      else if (k === 'mvOrder') { const L = drwOrderList(val, ma); if (L.length) m[k] = L; else delete m[k]; } // ((stage 40, item 159) the items ordered last over the others)
       else if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) { if (val.has('*')) m[k] = val.get('*'); else delete m[k]; }
       else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
       if (Object.keys(ma).length) A[k] = ma; else delete A[k]; if (Object.keys(mg).length) G[k] = mg; else delete G[k];
     }
     if (ST.look && typeof ST.look === 'object') { // ((beta 7.29) its Plan style: taken when the project has none of its own here, else the newer)
-      const tT = String((TA.look || {})['*'] || ''), mT = m.look ? String((A.look || {})['*'] || '') : null;
-      if (mT == null || tT > mT || (full && tT === mT)) { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } if (tT) A.look = { '*': tT }; else delete A.look; } }
+      const own = !!m.look, sent = !own && m.lookOut != null, tT = String((TA.look || {})['*'] || ''), mT = own ? String((A.look || {})['*'] || '') : sent ? String(S.lookAt || m.lookOut || '') : null; // ((stage 40, item 159) a project that went from here with this phone's own Plan style: the other's only when changed after this phone's (it was taken whatever its time, so a Plan style changed here since went back to the older one)
+      if (mT == null || tT > mT || (full && own && tT === mT)) { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } if (tT) A.look = { '*': tT }; else delete A.look; } }
     if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
     for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
     const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
@@ -4038,6 +4147,37 @@
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
     return o;
+  }
+  /* (stage 40, item 159) Undo after a merge. A step keeps the Drawing's pins whole as they were before its change, so an Undo after a project's share was opened
+     here (the other user's edits merged in) put them all back as they were before the merge: the other user's edits went away here, and went back to that
+     user as deletions with the next share (the owner: "the 2nd user edit and the app did not retain the user1 edit"). After a merge each step of the project
+     now holds what the merge brought as it is now (its items, the records it wrote or deleted, the route and the places kept when they changed), so Undo and
+     Redo take back only this user's own change. The steps of another plan's view (Hard to acquire RTA: the proposed poles, the merged plan): dropped. */
+  const drwStepsOf = (proj) => drwUndoStack.some((u) => u.project === proj) || drwRedoStack.some((u) => u.project === proj) || [...rhStk.keys()].some((k) => k.startsWith(`${proj}|`));
+  /** Before a merge into proj: what it is now (null: no Undo or Redo steps to look after). */
+  const drwStepsBefore = (proj) => (S.meta && S.meta[proj] && drwStepsOf(proj) ? { pins: drwPinsSnap(rhRealOf(proj) || pmeta(proj)), route: JSON.stringify([pmeta(proj).links || null, pmeta(proj).fibers || null]), lk: (pmeta(proj).plLock || {}).id || '' } : null);
+  /** After it (B: drwStepsBefore's; ids: the records it wrote or deleted). Returns how many steps were brought up to date. */
+  function drwStepsRebase(proj, B, ids) {
+    if (!B || !S.meta || !S.meta[proj]) return 0;
+    const M1 = rhRealOf(proj) || pmeta(proj), P1 = drwPinsSnap(M1), js = (x) => JSON.stringify(x), D = {}, AT = M1.drwAt || {};
+    for (const k of Object.keys(P1)) { const a = drwItems(k, B.pins[k]), b = drwItems(k, P1[k]), d = new Map();
+      for (const [it, v] of b) if (!a.has(it) || js(a.get(it)) !== js(v)) d.set(it, v); for (const it of a.keys()) if (!b.has(it)) d.set(it, undefined); if (d.size) D[k] = d; }
+    const route = js([M1.links || null, M1.fibers || null]) !== B.route, lk = ((M1.plLock || {}).id || '') !== B.lk, IDS = new Set(ids || []);
+    if (!Object.keys(D).length && !route && !lk && !IDS.size) return 0;
+    const back = (k, items) => { if (k === 'drwNotes') return items.size ? [...items.values()] : null; if (k === 'mvOrder') { const L = drwOrderList(items, AT.mvOrder); return L.length ? L : null; }
+      if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) return items.has('*') ? items.get('*') : null; return items.size ? Object.fromEntries(items) : null; };
+    const fix = (U) => {
+      for (const [k, d] of Object.entries(D)) { const it0 = drwItems(k, U.pins[k]); for (const [it, v] of d) { if (v === undefined) it0.delete(it); else it0.set(it, JSON.parse(js(v))); } U.pins[k] = back(k, it0); }
+      if (U.recs && IDS.size) U.recs = U.recs.map((r) => { if (!IDS.has(r.id)) return r; const cur = points.find((x) => String(x.id) === String(r.id)); return cur ? JSON.parse(js(cur)) : { id: r.id, gone: true, project: proj }; });
+      if (U.route && route) U.route = { l: (M1.links || []).map((q) => q.slice()), f: Array.isArray(M1.fibers) ? JSON.parse(js(M1.fibers)) : [] };
+      if (lk && 'lk' in U) U.lk = planLockNow(proj) || null;
+    };
+    const view = !!(rhV && rhV.proj === proj); let n = 0;
+    for (const A of [drwUndoStack, drwRedoStack]) for (let i = A.length - 1; i >= 0; i--) { if (A[i].project !== proj) continue; if (view) A.splice(i, 1); else { fix(A[i]); n++; } }
+    for (const [key, st] of [...rhStk]) { if (!key.startsWith(`${proj}|`)) continue; if (key === `${proj}|a`) st.forEach((A) => A.forEach((U) => { fix(U); n++; })); else rhStk.delete(key); }
+    LOG.info('draw.steps.merge', { n, view, keys: Object.keys(D).length, recs: IDS.size, route, lk });
+    try { if (drw && drw.project === proj) drwIcoRender(); } catch (e) { /* not on the Drawing */ }
+    return n;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
   async function drwStepApply(proj, U) {
@@ -14740,7 +14880,9 @@
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  /** (stage 40, item 159) What an update's Drawing edits did here, said after it is opened (R: its result): each was put in, and this phone's own stay. */
+  const mergeDrwSaid = (R) => `${R.drw} Drawing edit${R.drw === 1 ? '' : 's'} added${R.drwHad ? ', yours kept' : ''}`;
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -14930,19 +15072,20 @@
     if (!pick) return;
     if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
-    let n = 0, recs = 0;
+    let n = 0, recs = 0; const said = []; // ((stage 40, item 159) what was put together with the projects here, said as Share's update says it)
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
         busy(`Opening ${p.name}…`, n / b.projects.length);
-        await restoreMeta(z, meta, '', { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' });
+        const o = { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' }; await restoreMeta(z, meta, '', o);
+        const dn = o.drwSaid ? o.drwSaid.took + o.drwSaid.gone : 0; said.push(...[o.cefSaid, o.splSaid, dn && mergeDrwSaid({ drw: dn, drwHad: o.drwSaid.had })].filter(Boolean));
         n++; recs += meta.points.length;
       }
     } finally { busy(false); }
     LOG.info('bundle.open', { projects: n, records: recs, other, apart: pick === 'apart' });
     await closeAll(); renderPoles(); fitProject();
-    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records`, 5000);
+    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records${said.length ? ` · ${said.join(' · ')}` : ''}`, said.length ? 6500 : 5000);
   }
   /** v2.42.18: a project shared with its update number (Share → Only the changes, or The whole project): who sent it, what it
       changes on this phone, an earlier update that is missing. The newer record wins; deletions and a newer route carry over. */
@@ -14976,7 +15119,7 @@
     const R2 = o.result || {};
     LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
     await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.drw && `${pl(R2.drw, 'Drawing edit')}`, R2.look && 'its Plan style'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
     toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
     if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
   }
@@ -15900,7 +16043,7 @@
      the settings are written) what changed in it is kept as that plan's own (rhViewSync) and the project's own stores stay as they were; the view's
      toJSON is the project's own meta, so nothing of it is ever written as the project's. The plans' exports take each its own (rhEdMeta, planJob); the
      edits travel with the Drawing's (rtaEd: a store of DRW_ONE, newer wins; the plans' places: drawing.plocks). */
-  const RH_MAP = DRW_MAP.filter((k) => k !== 'mvRec'), RH_ONE = DRW_ONE.filter((k) => !['autoOff', 'rtaEd'].includes(k)), RH_KEYS = [...RH_MAP, 'drwNotes', ...RH_ONE, 'plLock'];
+  const RH_MAP = DRW_MAP.filter((k) => k !== 'mvRec'), RH_ONE = ['mvOrder', ...DRW_ONE.filter((k) => !['autoOff', 'rtaEd'].includes(k))], /* ((stage 40, item 159) mvOrder: still one for all in a plan's own edits) */ RH_KEYS = [...RH_MAP, 'drwNotes', ...RH_ONE, 'plLock'];
   var rhV = null; // { proj, k, real (the project's own meta), view, E0 (the view's stores as made) } while the Drawing shows plan k (var: drwStamp asks at start)
   const rhRealOf = (proj) => (rhV && rhV.proj === proj ? rhV.real : null);
   /** Plan k's Drawing stores from the project's meta m: the RTA plan's with the plan's own edits over them; none of its own: the very same objects. */
@@ -19495,10 +19638,11 @@
     if (proj) { // v2.42.4: the project's details first (a restore cut short left records with none: a PAT showed as an open survey)
       if (!S.projects.includes(proj)) S.projects.push(proj);
       S.meta = S.meta || {};
-      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
       persist();
     }
     let n = 0, kept = 0, routeNew = false, goneHere = 0;
+    const stepsB = proj && !o.fresh ? drwStepsBefore(proj) : null; // ((stage 40, item 159) the Drawing's Undo steps of this project: brought up to date after the merge)
     for (const p of meta.points) {
       busy(`Restoring ${++n} / ${meta.points.length}`, n / meta.points.length);
       // v2.42.4: this phone's copy stays when it is newer, or now in another project (renamed): an older backup or a shared file sent
@@ -19554,10 +19698,11 @@
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.look ? { look: true } : {}) } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}) } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
+      if (stepsB) drwStepsRebase(proj, stepsB, [...(o.written || []), ...delIds]); // ((stage 40, item 159) Undo takes back only this user's own change)
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
@@ -25198,7 +25343,7 @@
     persist();
     await mbxPicked(it.tid);
     LOG.info('mbx.open', { kind: M.kind, n: M.n, full: !!M.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
-    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
     const ansSaid = ans.length ? ` · ${ans.length === 1 ? '1 fix answer' : `${ans.length} fix answers`} to check` : '';
     if (auto) { // beta 3.4: Sync brought it in: the card says so; the open project and the map stay as they are
       mbxJob = null;
@@ -26797,7 +26942,8 @@
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
-     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it.
+     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it. ((stage 40, item 159) a plan
+     from an app that dates its parts (T, G: cefDate) is put together with this phone's part by part: cefJoin)
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
@@ -26810,16 +26956,40 @@
   function cefClean(c, strict) {
     if (!c || typeof c !== 'object') return null;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const dt = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }; // ((stage 40, item 159) each part's date: T, G)
     const plans = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk).slice(0, 40)
       .filter((p) => { if (!strict) return true; try { return JSON.stringify(p.sk).length <= CEF_MAX; } catch (e) { return false; } })
-      .map((p) => ({ id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40) }));
+      .map((p) => { const T = dt(p.T); return { id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40), ...(T ? { T, G: dt(p.G) || {} } : {}) }; });
     const gone = {};
     if (c.gone && typeof c.gone === 'object') Object.entries(c.gone).slice(0, 200).forEach(([k, t]) => { if (typeof t === 'string' && k.length <= 40) gone[k] = t.slice(0, 40); });
     return { plans, gone };
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
-  function cefPut(name, G) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist(); }
+  /** (stage 40, item 159) A plan's parts (its drawing, put together part by part at a merge, shCefGo) and their dates. */
+  const cefDated = (p) => (p ? { parts: p.sk, T: p.T, G: p.G, at: p.at } : null);
+  /** A plan as written: changed since the kept one (old), each part changed dated with its save; else as it was, with its dates. */
+  function cefDate(p, old) {
+    if (!p || !p.sk || typeof p.sk !== 'object') return p;
+    if (old && old.at === p.at && (old.sk === p.sk || JSON.stringify(old.sk) === JSON.stringify(p.sk))) return old.T ? { ...p, T: old.T, G: old.G || {} } : p;
+    const d = shDate(cefDated(old), p.sk, shCefGo, p.at), { T, G, ...r } = p;
+    return JSON.stringify(d).length > CEF_MAX / 2 ? r : { ...r, T: d.T, G: d.G };
+  }
+  /** Writes a project's CEF plans (raw: as they are, put together at a merge; else each plan changed dated part by part, cefDate). */
+  function cefPut(name, G, raw) {
+    if (!raw && G && Array.isArray(G.plans)) { const was = cefOf(name).plans; G = { ...G, plans: G.plans.map((p) => cefDate(p, was.find((x) => x.id === (p && p.id)))) }; }
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
+  }
+  /** A plan that came (P) put together with this phone's (L) part by part, when P keeps its parts' dates; null: the old rule (the one saved later, whole). */
+  function cefJoin(L, P) {
+    if (!L || !P || !P.T) return null;
+    const j = shJoin(cefDated(L), cefDated(P), shCefGo); if (!j) return null;
+    if (!j.took && !j.gone) return { p: null, took: 0, gone: 0, kept: j.kept };
+    const sk = j.parts; let n = 0; try { n = JSON.stringify(sk).length; } catch (e) { return null; }
+    if (n > CEF_MAX || !cefOk({ id: L.id, sk })) return null;
+    const mine = !L.o || L.o === cefMe(), w = mine || String(L.at) >= String(P.at) ? L : P;
+    return { p: { id: L.id, pin: L.pin || P.pin || '', sk, at: j.at, by: w.by, o: w.o, made: [L.made, P.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G }, took: j.took, gone: j.gone, kept: j.kept };
+  }
   /** The photos of a plan: ids of the photo store (made by this part only: cefp…). */
   const cefPhotoIds = (p) => ((p && p.sk && Array.isArray(p.sk.photos)) ? p.sk.photos : []).map((x) => x && x.id).filter((x) => typeof x === 'string' && /^cefp[A-Za-z0-9]{4,40}$/.test(x));
   const cefLabel = (p) => { const s = (p && p.sk && p.sk.site) || {}; return String(s.id || s.name || 'the site').slice(0, 60); };
@@ -26834,7 +27004,7 @@
   function cefIncoming(fm, proj) {
     const inc = cefClean(fm && fm.cef, true); if (!inc) return 0;
     const G = allProjects().includes(proj) ? cefOf(proj) : { plans: [], gone: {} };
-    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || String(P.at || '') > String(L.at || '')); }).length;
+    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id), J = cefJoin(L, P); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || (J ? !!J.p : String(P.at || '') > String(L.at || ''))); }).length; // ((stage 40, item 159) put together part by part: when a part would be taken)
   }
   /** Why the plan of the open project can only be looked at ('': it can be changed): a task the coordinator accepted (QA-09). */
   function cefLockText(name) { if (name !== S.project || !tmHooks.locked) return ''; const t = tmHooks.locked(); return t ? String(t) : ''; }
@@ -27219,7 +27389,7 @@
     pref: (k, v) => { if (k === 'guide') { S.cefGuide = v !== false; persist(); } else if (k === 'dxf') { const g = v && typeof v === 'object' ? v : {}; S.cefDxf = { det: !!g.det, ph: !!g.ph, old: !!g.old }; persist(); } } }; // (beta 4.3: the pages and the kind of the CEF DXF)
 
   /** A project that came in a file or through the team mailbox: its CEF plans. A plan is taken whole: the one saved later wins, and it
-      keeps who saved it and when. One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
+      keeps who saved it and when ((stage 40, item 159) one with its parts' dates: put together part by part, cefJoin). One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
   async function cefMerge(z, pre, proj, fm, o) {
     const inc = cefClean(fm && fm.cef, true); if (!inc || !S.meta || !S.meta[proj]) return;
     const fresh = !!o.fresh, who = (o.update && o.update.from) || '', said = [];
@@ -27235,7 +27405,10 @@
     for (const P of inc.plans) {
       const i = G.plans.findIndex((x) => x.id === P.id), L = i >= 0 ? G.plans[i] : null, tomb = G.gone[P.id] || '';
       if (tomb && tomb >= String(P.at || '')) continue; // deleted on this phone after it was saved there: it stays deleted
+      const J = cefJoin(L, P); // ((stage 40, item 159) both phones' changes: each part's later change, cefJoin)
       if (!L) { G.plans.push(P); await take(P); if (!fresh) said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
+      else if (J && J.p) { G.plans[i] = J.p; await take(P); const n = J.took + J.gone; said.push(`CEF plan of ${cefLabel(J.p)}: ${n} change${n === 1 ? '' : 's'} from ${from(P)} added, yours kept`); }
+      else if (J && !J.p) { if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`); }
       else if (String(P.at || '') > String(L.at || '')) { G.plans[i] = P; await take(P); said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
       else if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`);
     }
@@ -27252,7 +27425,7 @@
       by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(...cefPhotoIds(lose));
       said.push(`CEF plan of ${cefLabel(keep)}: two were started; the one saved later is kept (${keep.by || 'no name'})`);
     }
-    cefPut(proj, G);
+    cefPut(proj, G, true);
     if (dropped.length) cefSweep(dropped, '').catch(() => {});
     if (fresh && G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
     else if (said.length) o.cefSaid = [...new Set(said)].join('; ');
@@ -27395,6 +27568,7 @@
      meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), D: the page's data overrides (D.rec renames, D.odf / D.run
      sizes as the page last knew them: kept as given, not read here), E: the drawing's edits, title: the title block's edits,
      set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
+     ((stage 40, item 159) and T, G: when each part was changed or taken away (splicePut2), for a merge part by part (splJoin); none from an older app)
      (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
   const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   /** A project's splicing work (v2), well formed (null: none, or not readable). */
@@ -27403,7 +27577,8 @@
     const D = splObj(s.D) || {}, E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
     let n = 0; try { n = JSON.stringify({ A: s.A, D, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
-    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
+    const dt = (x) => { if (!splObj(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }, T = dt(s.T); // ((stage 40, item 159) each part's date, when the app that saved it keeps them: T, G)
+    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40), ...(T ? { T, G: dt(s.G) || {} } : {}) };
   }
   /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
       replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
@@ -27429,7 +27604,15 @@
   /** Started: the v2 work when there is some (the page writes it only once started), else the v1 answers. */
   const spliceStarted = (name) => { const s2 = spliceOf2(name); if (s2) return !!s2.A.started; const s = spliceOf(name); return !!(s && s.A && s.A.started); };
   function splicePut(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice: s }; persist(); }
-  function splicePut2(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s }; persist(); }
+  /** (stage 40, item 159) The splicing details' parts (what is put together part by part at a merge) and their dates (s: a kept copy). */
+  const splParts = (s) => ({ A: s.A, D: s.D || {}, E: s.E || {}, title: s.title || {}, set: s.set || {} });
+  const splDated = (s) => (s ? { parts: splParts(s), T: s.T, G: s.G, at: s.at } : null);
+  /** Writes the v2 work; each part changed dated with the save (raw: as it is, a copy put together at a merge). Dates too many to keep: none (the old rule). */
+  function splicePut2(name, s, raw) {
+    let w = s;
+    if (!raw && s && splObj(s.A)) { const d = shDate(splDated(spliceOf2(name)), splParts(s), shSplGo, s.at), { T, G, ...r } = s; w = JSON.stringify(d).length > SPL_MAX ? r : { ...r, T: d.T, G: d.G }; }
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: w }; persist();
+  }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
   /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
@@ -28006,23 +28189,40 @@
     }
   }
   splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
-  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
+  /** (stage 40, item 159) The v2 work that came (inc) put together with this phone's (cur) part by part, when the copy that came keeps its parts' dates and
+      neither rule of a whole copy applies (ours started, theirs never: ours kept); null: the old rule (the one saved later, whole). { s, took, gone, kept } */
+  function splJoin(cur, inc) {
+    if (!cur || !inc || !inc.T || splMergeWhich(cur, inc) === 'started') return null;
+    const j = shJoin(splDated(cur), splDated(inc), shSplGo); if (!j) return null;
+    if (!j.took && !j.gone) return { s: null, took: 0, gone: 0, kept: j.kept };
+    const P = j.parts, mine = !cur.o || cur.o === cefMe(), w = mine || String(cur.at) >= String(inc.at) ? cur : inc, A = splObj(P.A) ? P.A : {};
+    if (cur.A.started || inc.A.started) A.started = true;
+    const s = spliceClean2({ v: 2, ...P, A, at: j.at, by: w.by, o: w.o, made: [cur.made, inc.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G });
+    return s ? { s, took: j.took, gone: j.gone, kept: j.kept } : null;
+  }
+  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). ((stage 40, item 159) the v2
+      work from an app that dates its parts: put together part by part, splJoin) */
   async function spliceMerge(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
     if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
     // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
     const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
-    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
+    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', J = inc2 ? splJoin(spliceOf2(proj), inc2) : null;
+    let w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
+    if (J) w2 = J.s ? 'join' : J.kept ? 'later' : ''; // ((stage 40, item 159) put together: each part's later change)
     if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2); } // ((stage 28) its photos from the file first)
-    o.splSaid = say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
-    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take', v2: w2 || '-' });
+    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2, true); } // ((stage 28) its photos from the file first)
+    if (w2 === 'join') { await splPhotosIn(z, pre, J.s).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, J.s, true); }
+    const n = J ? J.took + J.gone : 0, said = w2 === 'join' ? `Splicing details: ${n} change${n === 1 ? '' : 's'} from ${by(inc2)} added, yours kept` : '';
+    o.splSaid = said || say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
+    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take' || w2 === 'join', v2: w2 || '-', ...(J ? { parts: n, kept: J.kept } : {}) });
   }
   /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
   const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
   /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). (stage 26: the v2 work too) */
   const spliceIncoming = (fm, proj) => { const here = allProjects().includes(proj), inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2);
-    return (inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
+    const J = inc2 && here ? splJoin(spliceOf2(proj), inc2) : null; // ((stage 40, item 159) put together part by part: 1 when a part would be taken)
+    return (J ? !!J.s : inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
   splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
 
