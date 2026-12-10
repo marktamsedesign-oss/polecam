@@ -4,6 +4,29 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.47 / 2.45.49 (on beta 7.46 / 2.45.48; main 2.45.45)
+
+The owner's photos on Beta 7.46 (items 148-152). Beta only (the owner: "pusht to beta after all test pass").
+
+**Splicing** (vendor/splice/, app.js): 149 (every NAP box on the cable on the splicing: a pole's NAP / LCP of any type or a NAP pin
+within 30 m of its pole; ask.js, pipe.js, splice.js [E72], page/core.js, panel.js, enclosures.js, main.js; the splitter ratio read from the
+type, a Double has two; the next free fiber of the main after this work's drops from the nearest existing homing, changeable with Undo and
+"The app's choice"; FTP, CONNECTIONS (S1 IN), BOQ follow; removing it asks "from the plan too" through splicePlanEdit), 151 (page/term.js,
+panel.js: an ODF's reservation cards: Remove reservation, fields in place, the date behind Change (item 120 had it fixed: the owner asked
+to update a reservation), the ports range, Join as; Not live, Not broken, a Clear brush, typed "vacant", "clear", "not broken"; one Undo
+step each), 152 (app.js focKey / sameFoc / meetHow: an AE and a UG cable of one kind and size are the same cable: figure 8 with UG,
+conventional AE with conventional UG; Connected first, a closure still offered, no dummy NAP; AE to UG keeps two RUNs joined where they
+meet so each part keeps its BOQ, PMI and lengths; splice.js [E71]).
+
+**Plan** (app.js, dxftpl.js, vendor/synth/dxfsynth.js): 148 ('LCP 1x8', 'LCP 1x16' in napType, POLE_NAP_TYPES, nap2Type; Add pin › LCP asks
+the splitter; the template's LCP block copied as L8 / L16; BOQ, legend, CSV / KMZ, share as LCP 1x4; old plans byte for byte), 150 (the
+Drawing's Delete of a NAP / LCP / closure pin box deletes the pin's record (asked, Undo); a hidden NAP box is off the cable: the cable whole,
+the loop where it was; a project saved with the gap heals when opened; new tests/lcp-pin.spec.cjs).
+
+Run for the release (all pass): quick tests 299 (`node --test tests/*.test.cjs`); specs 116 + 81 + 201 in 67 files (splicing, Drawing, plan / CEF / route lanes side by side; splice-s38.spec's item 145 test read the app's BOQ before the page had saved its change (the page saves half a second after a change) and failed in 3 of 4 runs of the file: the test now waits for the save and passed 7 of 7 three times); route regressions (t229a, t229b, t24224b, t24222a) 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.46; the Davao sample on a phone and a computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
 ## Beta 7.46 / 2.45.48 (on beta 7.45 / 2.45.47; main 2.45.45)
 
 The owner's answers and photo on Beta 7.45 (items 144-147). Beta only (the owner: "Push to beta if all passed").

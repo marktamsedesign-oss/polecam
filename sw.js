@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.48-b7.46';
+const VERSION = 'polecam-v2.45.49-b7.47';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
