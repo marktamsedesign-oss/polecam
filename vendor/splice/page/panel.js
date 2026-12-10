@@ -120,6 +120,7 @@
     else if (at.indexOf('enc:') === 0) h = encHtml(at.slice(4));
     else if (at.indexOf('fdu:') === 0) h = fduHtml(at.slice(4));
     else if (at.indexOf('meet:') === 0) h = meetHtml(at.slice(5));
+    else if (at.indexOf('nap:') === 0) h = napHtml(at.slice(4));
     else if (at.indexOf('cab:') === 0) h = cabHtml(at.slice(4));
     else if (at.indexOf('con:') === 0) h = connHtml(at.slice(4));
     if (/^(enc|fdu):/.test(at)) h = elPage(at, h); /* (stage 33, item 101) */
@@ -189,12 +190,13 @@
   }
   var STN8 = { planned: 'Planned', spliced: 'Spliced', tested: 'Tested', future: 'For the future' };
   function routeTxt(cn) { return nm(cn.start) + ' ' + fr(cn.pieces[0].list, 'F') + cn.pieces.slice(1).map(function (p) { return ' → ' + nm(p.from) + ' → ' + fr(p.list, 'F'); }).join('') + ' → ' + nm(cn.end); }
-  function encList() { var c = ctx(), seen = {}, out = []; (c.model.points || []).forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; out.push(p.id); } }); return out.sort(function (a, b) { var o = { closure: 1, dnap: 0, site: 2, meet: 3 }; return (o[C.ptType(a)] - o[C.ptType(b)]) || 0; }); }
+  function encList() { var c = ctx(), seen = {}, out = []; (c.model.points || []).forEach(function (p) { if (!seen[p.id]) { seen[p.id] = 1; out.push(p.id); } }); return out.sort(function (a, b) { var o = { closure: 1, dnap: 0, nap: 1, site: 2, meet: 3 }; return (o[C.ptType(a)] - o[C.ptType(b)]) || 0; }); }
   function encRow(id) {
     var t = C.ptType(id), sum = '';
     if (t === 'meet') return '<button type="button" class="item soft" data-go="meet:' + esc(id) + '"><span class="ic">×</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id)) + '</small></span><span class="go">›</span></button>';
     if (t === 'closure') { var S = Jn().C(id); sum = S.ends.length + ' cable ends · ' + window.UIenc.countTxt(id) + (S.express.length ? ' · ' + S.express.length + ' express' : '') + (S.user ? ' · changed by you' : ''); }
     else { var f = (ctx().plan.fdus || []).filter(function (x) { return x.id === id; })[0]; sum = (t === 'dnap' ? window.UIenc.countTxt(id) + ' · ' : '') + (f ? window.UIenc.portsN(f) + ' ports' + (f.legs.length ? ' · ' + f.legs.map(function (l) { return 'P' + fr(l.ports); }).join(', ') : '') : ''); }
+    if (t === 'nap') return '<button type="button" class="item" data-go="nap:' + esc(id) + '"><span class="ic nap">◁</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id)) + '</small></span><span class="go">›</span></button>';
     return '<button type="button" class="item" data-go="' + (t === 'closure' ? 'enc:' : 'fdu:') + esc(id) + '"><span class="ic" style="background:' + (C.ptSt(id) === 'existing' ? 'var(--exist-bg)' : 'var(--new-bg)') + ';color:' + (C.ptSt(id) === 'existing' ? 'var(--exist)' : 'var(--new)') + '">' + (t === 'closure' ? '⬠' : t === 'dnap' ? 'N' : '▤') + '</span><span class="tx"><b>' + esc(C.encWord(id)) + '</b><small>' + esc(C.encKind(id) + (sum ? ' · ' + sum : '')) + '</small></span><span class="go">›</span></button>';
   }
   function cablesHtml(big, list) {
@@ -328,9 +330,12 @@
        (one cable, no closure), a closure or a dummy NAP; cables that differ: a closure only. Each made on the plan (the page follows), Undo */
     var M = !hid && C.canHost('planEdit') && C.appRec(rec) ? ((ST.P || {}).meet || {})[id] : null;
     if (M) {
-      h += '<div class="sec">What to do <small>on the plan</small></div><p class="lead"><small>' + (M.join ? 'The cables here are the <b>same cable</b> (type and size): treat them as one cable with no closure, or put a closure' + (M.dn ? ' or a dummy NAP' : '') + ' here.'
+      /* (stage 39, item 152, the owner: "AE to UG same cable must be allow to be connected only without a closure") the same cable going from AE to
+         UG (M.riser): Connected first and lit (one cable, no closure: it goes on underground), a closure still offered, no dummy NAP (an aerial box) */
+      h += '<div class="sec">What to do <small>on the plan</small></div><p class="lead"><small>' + (M.riser ? 'The cables here are the <b>same cable</b> going from aerial to underground (AE to UG, the same kind and size): connect them (one cable, no closure: it goes on underground), or put a closure here if you want one.'
+        : M.join ? 'The cables here are the <b>same cable</b> (type and size): treat them as one cable with no closure, or put a closure' + (M.dn ? ' or a dummy NAP' : '') + ' here.'
         : M.same ? 'The cables here are the same cable, but more than two meet: a closure' + (M.dn ? ' or a dummy NAP' : '') + ' joins them.' : 'The cables here <b>differ</b> (type or size): a closure joins them.') + ' It is made on the plan (the map, the Drawing and the BOQ follow); Undo takes it back.</small></p>';
-      if (!ro) h += '<div class="meetch">' + (M.join ? '<button type="button" class="btn sm primary" data-xf="meetjoin" data-v="' + esc(id) + '" title="The two RUNs made one RUN on the plan (no closure); their fibers run straight through"><b>Connected</b><small>one cable, no closure</small></button>' : '') +
+      if (!ro) h += '<div class="meetch">' + (M.join ? '<button type="button" class="btn sm primary" data-xf="meetjoin" data-v="' + esc(id) + '" title="' + (M.riser ? 'One cable on the plan, no closure: the AE part goes on as the UG part (each keeps its own type and length); its fibers run straight through' : 'The two RUNs made one RUN on the plan (no closure); their fibers run straight through') + '"><b>Connected</b><small>' + (M.riser ? 'one cable, no closure: it goes on underground' : 'one cable, no closure') + '</small></button>' : '') +
         '<button type="button" class="btn sm' + (M.join ? '' : ' primary') + '" data-xf="meetpclo" data-v="' + esc(id) + '" title="A closure on this pole on the plan (new; its ID and size in the pole\'s record)"><b>Closure</b><small>on the plan</small></button>' +
         (M.dn ? '<button type="button" class="btn sm" data-xf="meetpdn" data-v="' + esc(id) + '" title="A dummy NAP on this pole on the plan (new; its ID and size in the pole\'s record)"><b>Dummy NAP</b><small>on the plan</small></button>' : '') + '</div>';
     }
@@ -453,6 +458,11 @@
           h += '<span class="pc' + (st === 'live' ? ' live' : '') + (L ? ' leg' : '') + (st === 'reserve' ? ' res' : '') + (st === 'broken' ? ' brk' : '') + (nt ? ' nt' : '') + (pm && pm.set[q] ? ' ms' : '') + (ST.flash === 'p' + id + ':' + q ? ' bad' : '') + '" role="button" tabindex="0" data-fdu="port" data-id="' + esc(id) + '" data-v="' + q + '"' + (L ? ' style="--lc:' + L.color + '"' : '') + ' title="' + esc(tt) + '" aria-label="' + esc(tt) + '">' + q + '</span>'; }
         h += '</div></div>'; }
       h += '</div>' + (pm && pm.on && !ST.viewOnly ? pmBar(id, asksLive) : '') + '<p class="tally">' + (asksLive ? (v === '?' || v == null ? 'Live: to be confirmed' : 'Live ' + cnt.live) + ' · ' : '') + 'Reserve ' + cnt.reserve + ' · Broken ' + cnt.broken + ' · Vacant ' + cnt.vacant + ' · This work ' + cnt.work + '</p>';
+      /* (stage 39, item 151, the owner: "add how to delete reservation or to update it or to remove others like active, broken") said under the
+         grid; the live runs each a row with Not live, the reserve and broken runs their cards (Remove reservation, Not broken, ports and date) */
+      if (!ST.viewOnly && (cnt.live || cnt.reserve || cnt.broken)) h += '<p class="pnhint" id="pnHint">Tap a reserved, live or broken port to change it or take it off; or use its row below.</p>';
+      if (cnt.live && !ST.viewOnly) h += '<div class="pnotes lives" role="group" aria-label="Live ports">' + SP.parseRanges(fr(on.filter(function (q) { return q <= fcap && !legP[q] && ps[q] !== 'reserve' && ps[q] !== 'broken'; }))).reduce(function (G, q) { var g = G[G.length - 1]; if (g && g[g.length - 1] === q - 1) g.push(q); else G.push([q]); return G; }, []).map(function (L) {
+        return '<div class="lvr" data-lvr="' + esc(fr(L)) + '"><span class="pk mono">' + esc(fr(L, 'P')) + '</span><span class="pw">Live</span><button type="button" class="chip xs pnoff" data-el="liveoff" data-v="' + esc(fr(L)) + '" title="' + esc(fr(L, 'P')) + ' not live: back to vacant (Undo puts it back)">Not live</button></div>'; }).join('') + '</div>';
       if (T) h += T.pnRows(id, fcap);
     }
     /* (stage 29, item 74) its terminations: the cables' fibers on its pigtails, as the closure's LEFT ⇄ RIGHT */
@@ -469,11 +479,17 @@
     if (a === 'brush') { ST.brush = Object.assign({}, ST.brush); ST.brush[id] = v; keep(); return; }
     if (a === 'lite') { ST.focusConn = ST.focusConn === v ? null : v; keep(); var cn = ST.connBy[v]; window.UI.toast(ST.focusConn && cn ? cn.label + ': its path lit on the drawing (tap it again to unlight)' : 'Unlit'); return; }
     if (a === 'pnone') { ST.pnFocus = { id: id, p: +v, one: true }; keep(); pnGo(id, +v); return; }
+    /* (stage 39, item 151) a card's Remove reservation / Not broken, a live run's Not live (back to vacant), Join as P25-29: one step each */
+    if (a === 'pnoff') { var Lo = SP.parseRanges(v), so = window.UIterm ? window.UIterm.pstOf(id)[Lo[0]] : ''; paintMany(id, Lo, 'vacant', { word: so === 'broken' ? 'not broken (repaired): vacant' : 'reservation removed: vacant', only: so || '' }); return; }
+    if (a === 'liveoff') { paintMany(id, SP.parseRanges(v), 'live', { toggle: true }); return; }
+    if (a === 'pnedit') { var k9 = String(v).split(':')[0], L9 = String(v).slice(k9.length + 1); ST.pnEdit = { id: id, L: L9, k: k9 }; keep(); /* ((item 151) a card's ports or date: a box in its place) */
+      var e9 = document.querySelector('#pbody [data-pnr="' + L9 + '"] ' + (k9 === 'rg' ? 'input[data-pnrg]' : 'input[data-pn="date"]')); if (e9) { try { e9.focus({ preventScroll: true }); if (k9 === 'rg') e9.select(); else if (e9.showPicker) e9.showPicker(); } catch (x9) { /* none */ } } return; }
+    if (a === 'pnjoin') { var bt = document.querySelector('#pbody [data-el="pnjoin"][data-v="' + v + '"]'), Lw = bt ? SP.parseRanges(bt.getAttribute('data-w')) : []; if (Lw.length && window.UIterm) window.UIterm.pnJoin(id, SP.parseRanges(v), Lw); return; }
     /* (stage 38, item 145) the ports several at once: Pick several on or off, the picked marked (one step), a change typed */
     if (a === 'pms') { ST.pms = pmsOf(id) && pmsOf(id).on ? null : { id: id, on: true, set: {} }; keep(); return; }
     if (a === 'pmdone') { ST.pms = null; keep(); return; }
     if (a === 'pmset') { var m = pmsOf(id), Lm = m ? Object.keys(m.set).map(Number).sort(function (x, y) { return x - y; }) : []; if (!Lm.length) return; if (paintMany(id, Lm, v, { done: function () { if (ST.pms) ST.pms.set = {}; } }) === false) keep(); return; }
-    if (a === 'pmgo') { var P0 = pmTyped(id, pmT(id)); if (!P0 || !P0.ok) { if (P0) toastP(P0.say, 'bad'); return; } paintMany(id, P0.L, P0.st, { done: function () { ST.pmTyped = null; } }); return; }
+    if (a === 'pmgo') { var P0 = pmTyped(id, pmT(id)); if (!P0 || !P0.ok) { if (P0) toastP(P0.say, 'bad'); return; } paintMany(id, P0.L, P0.st, { only: P0.only || '', word: P0.only ? 'not ' + BRW[P0.only] + ': vacant' : '', done: function () { ST.pmTyped = null; } }); return; }
   }
   /* (stage 38, item 145, the owner: "ODF ports: drag over them, can you do the same for the live, broken, vacant, reserve port selection?") an ODF's
      (or a dummy NAP's) ports marked several at once, as its terminations are (item 139): a drag over the ports (the brush on all of them), Pick
@@ -497,17 +513,23 @@
     if (!L.length) return '<div class="selbar msbar" id="pmBar"><b>Pick several</b><small>Tap ports, or a row\'s box; or drag over them.</small><div class="chips">' + done + '</div></div>';
     var T = window.UIterm, ps = T ? T.pstOf(id) : {}, c = { reserve: 0, broken: 0 }; L.forEach(function (q) { if (c[ps[q]] != null) c[ps[q]]++; });
     return '<div class="selbar msbar" id="pmBar" role="group" aria-label="Picked ports"><b>' + esc(fr(L, 'P')) + ' · ' + L.length + ' port' + (L.length > 1 ? 's' : '') + ' picked</b><small>' + c.reserve + ' reserve · ' + c.broken + ' broken now</small><div class="chips">' +
-      BR.map(function (q) { var off = q[0] === 'live' && !asks; return '<button type="button" class="chip sm" data-el="pmset" data-v="' + q[0] + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="Mark ' + esc(fr(L, 'P')) + ' ' + q[1].toLowerCase() + '"') + '><i class="sw ' + q[0] + '"></i>' + q[1] + '</button>'; }).join('') + done + '</div></div>';
+      BR.map(function (q) { var off = q[0] === 'live' && !asks, cl = q[0] === 'vacant'; /* ((stage 39, item 151) Clear: their marks off, vacant) */
+        return '<button type="button" class="chip sm" data-el="pmset" data-v="' + q[0] + '"' + (off ? ' disabled title="A new ODF: no ports live before this work"' : ' title="' + (cl ? 'Clear ' + esc(fr(L, 'P')) + ': not live, reserved or broken any more (vacant)' : 'Mark ' + esc(fr(L, 'P')) + ' ' + q[1].toLowerCase()) + '"') + '><i class="sw ' + q[0] + '"></i>' + (cl ? 'Clear (vacant)' : q[1]) + '</button>'; }).join('') + done + '</div></div>';
   }
   /* typed: "reserve P25-36", "P25-36 broken", "live 1-12", "vacant P5", "clear P5" (vacant): { ok, say, L, st } */
   function pmTyped(id, s) {
     var t = String(s || '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim(), lo = t.toLowerCase(); if (!t) return null;
-    var w = (lo.match(/\b(live|reserved?|broken|vacant|free|clear|neither|none)\b/) || [])[1], st = !w ? '' : /^res/.test(w) ? 'reserve' : w === 'live' ? 'live' : w === 'broken' ? 'broken' : 'vacant';
-    var q = lo.replace(/\b(live|reserved?|broken|vacant|free|clear|neither|none|ports?|mark|as|them|to)\b/g, ' ').match(/p?\s*(\d[\d\s,p-]*)/), L = q ? SP.parseRanges(q[1].replace(/p/g, '').replace(/[\s,-]+$/, '')) : [], cap = capOf(id);
+    /* (stage 39, item 151) "not broken P5" (repaired), "not live P1-4", "not reserved P25-29", "unreserve P39": those of them back to vacant */
+    var ng = (lo.match(/\b(?:not|no longer|un)\s*-?\s*(live|reserved?|broken)\b/) || lo.match(/\b(repaired|fixed)\b/) || [])[1], only = !ng ? '' : /^res/.test(ng) ? 'reserve' : ng === 'live' ? 'live' : 'broken';
+    var w = (lo.match(/\b(live|reserved?|broken|vacant|free|clear|neither|none)\b/) || [])[1], st = ng ? 'vacant' : !w ? '' : /^res/.test(w) ? 'reserve' : w === 'live' ? 'live' : w === 'broken' ? 'broken' : 'vacant';
+    var q = lo.replace(/\b(not|no longer|un|repaired|fixed|live|reserved?|broken|vacant|free|clear|neither|none|ports?|mark|as|them|to)\b/g, ' ').match(/p?\s*(\d[\d\s,p-]*)/), L = q ? SP.parseRanges(q[1].replace(/p/g, '').replace(/[\s,-]+$/, '')) : [], cap = capOf(id);
     if (!st) return { say: 'Type what they become and the ports: reserve P25-36, broken P5, vacant P1-4' + (asksOf(id) ? ', live P1-12' : '') };
     if (!L.length) return { say: 'Not yet: which ports? (' + st + ' P25-36)' };
     var bad = L.filter(function (p) { return p < 1 || p > cap; }); if (bad.length) return { say: 'Not yet: ' + nm(id) + ' has ' + cap + ' ports (no ' + fr(bad, 'P') + ')' };
     if (st === 'live' && !asksOf(id)) return { say: 'Not yet: a new ODF has no ports live before this work (reserve, broken or vacant)' };
+    if (only) { var ps0 = window.UIterm ? window.UIterm.pstOf(id) : {}, lv0 = only === 'live' && asksOf(id) && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], has = L.filter(function (p) { return only === 'live' ? lv0.indexOf(p) >= 0 && !ps0[p] : ps0[p] === only; });
+      if (!has.length) return { say: 'Not yet: ' + fr(L, 'P') + (L.length > 1 ? ' are' : ' is') + ' not ' + BRW[only] };
+      return { ok: true, L: has, st: 'vacant', only: only, say: 'Will make ' + fr(has, 'P') + ' not ' + BRW[only] + ': vacant' + (has.length < L.length ? ' (the others are not ' + BRW[only] + ')' : '') }; }
     var fx = fduOf(id), W = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (p) { W[p] = 1; }); }); var wk = L.filter(function (p) { return W[p]; });
     return { ok: true, L: L, st: st, say: 'Will mark ' + fr(L, 'P') + ' ' + st + (wk.length ? ' (' + fr(wk, 'P') + ' this work\'s: asked first)' : '') };
   }
@@ -517,7 +539,9 @@
     o = o || {}; var AA = A(), fx = fduOf(id), asks = asksOf(id), T = window.UIterm, ps = T ? T.pstOf(id) : {}, L0 = {}, cap = capOf(id);
     (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { L0[q] = l; }); });
     L = L.filter(function (q, i) { return q >= 1 && q <= cap && L.indexOf(q) === i; }).sort(function (x, y) { return x - y; }); if (!L.length) return false;
-    var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg, work, go, word = BRW[br] || 'vacant', lost = [];
+    var lv = asks && liveOf(id) !== '?' && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], chg, work, go, word = o.word || BRW[br] || 'vacant', lost = [];
+    /* ((stage 39, item 151) o.only: only those of them in that state (not broken P5: the broken ones)) */
+    if (o.only) { L = L.filter(function (q) { return o.only === 'live' ? lv.indexOf(q) >= 0 && !ps[q] : ps[q] === o.only; }); if (!L.length) { toastP('Nothing to change: none of them is ' + (BRW[o.only] || o.only), 'bad'); return false; } }
     var conns = function (W) { var o2 = []; W.forEach(function (q) { var Lc = ST.connBy[(L0[q] || {}).leg] || ST.legBy[(L0[q] || {}).leg]; var w2 = Lc ? C.cap1(Lc.label) : 'its connection'; if (o2.indexOf(w2) < 0) o2.push(w2); }); return o2.join(', '); };
     if (br === 'live') {
       if (!asks) { toastP('A new ODF: no ports live before this work (Reserve, Broken or Vacant)', 'bad'); return false; }
@@ -533,7 +557,7 @@
       if (!chg.length) { toastP(fr(L, 'P') + ' ' + (want || 'vacant') + ' already'); return false; }
       lost = chg.filter(function (q) { return T && T.pnOf(id)[q] && (ps[q] || '') !== want; }); work = want ? chg.filter(function (q) { return L0[q]; }) : [];
       go = function () { if (o.done) o.done(); if (want) ST.pnFocus = { id: id, p: chg[0] };
-        T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + word + (want === 'reserve' ? ', reserved today (its details: one row below)' : '') + (work.length ? ' · ' + conns(work) + ' takes other ports' : '') + (lost.length ? ' · the details of ' + fr(lost, 'P') + ' dropped (Undo brings them back)' : ''),
+        T.setPst(id, chg, want, nm(id) + ': ' + fr(chg, 'P') + ' ' + word + (want === 'reserve' ? ', reserved today (its details: one row below)' : '') + (o.word && !want && !lost.length ? ' · Undo puts ' + (chg.length > 1 ? 'them' : 'it') + ' back' : '') + (work.length ? ' · ' + conns(work) + ' takes other ports' : '') + (lost.length ? ' · the details of ' + fr(lost, 'P') + ' dropped (Undo brings them back)' : ''),
           function (A2) { if (lv.length && chg.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return chg.indexOf(q) < 0; })); } });
         if (want) setTimeout(function () { pnGo(id, chg[0]); }, 0); };
     }
@@ -563,10 +587,31 @@
         if (sy) { sy.hidden = !P0; sy.textContent = P0 ? P0.say : ''; sy.classList.toggle('bad', !!P0 && !P0.ok); } if (g) g.disabled = !(P0 && P0.ok); });
       ty.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); elAct('pmgo'); }); }
   }
+  /* (stage 39, item 151) a card's ports typed: more or fewer (P25-28 -> P25-30): the ones added take its state and its details, the ones taken off
+     go back to vacant; one step; this work's ports asked first; false: not changed (said) */
+  function pnRange(id, L, s) {
+    var T = window.UIterm; if (!T || ST.viewOnly || !L.length) return false; var ps = T.pstOf(id), st = ps[L[0]], cap = capOf(id);
+    var L2 = SP.parseRanges(String(s || '').replace(/[–—]/g, '-').replace(/p/gi, '').replace(/\s+/g, '')).filter(function (q, i, a) { return a.indexOf(q) === i; }).sort(function (x, y) { return x - y; });
+    if (!st || !L2.length) { toastP('Type its ports, e.g. ' + fr(L, 'P') + ' (Remove reservation takes them all off)', 'bad'); return false; }
+    var bad = L2.filter(function (q) { return q < 1 || q > cap; }); if (bad.length) { toastP('Not changed: ' + nm(id) + ' has ' + cap + ' ports (no ' + fr(bad, 'P') + ')', 'bad'); return false; }
+    var add = L2.filter(function (q) { return L.indexOf(q) < 0; }), off = L.filter(function (q) { return L2.indexOf(q) < 0; }); if (!add.length && !off.length) return false;
+    var fx = fduOf(id), W0 = {}; (fx ? fx.legs : []).forEach(function (l) { (l.ports || []).forEach(function (q) { W0[q] = l; }); });
+    var lv = asksOf(id) && /^\d/.test(liveOf(id)) ? SP.parseRanges(liveOf(id)) : [], d = T.pnPick(st, T.pnOf(id)[L[0]]), work = add.filter(function (q) { return W0[q]; }), word = st === 'reserve' ? 'reserved' : 'broken';
+    var other = add.filter(function (q) { return ps[q] && ps[q] !== st || lv.indexOf(q) >= 0; });
+    var go = function () { C.change('port state at ' + nm(id), function () { var A2 = ST.A; A2.term = Object.assign({}, A2.term); var t = Object.assign({}, A2.term[id]); t.pst = Object.assign({}, t.pst); t.pn = Object.assign({}, t.pn);
+        off.forEach(function (q) { delete t.pst[q]; delete t.pn[q]; });
+        add.forEach(function (q) { t.pst[q] = st; var o2 = {}; Object.keys(d).forEach(function (k) { if (d[k] !== '' && d[k] != null) o2[k] = d[k]; }); if (Object.keys(o2).length) t.pn[q] = o2; else delete t.pn[q]; });
+        if (!Object.keys(t.pn).length) delete t.pn; if (!Object.keys(t.pst).length) delete t.pst; A2.term[id] = t;
+        if (lv.length && add.some(function (q) { return lv.indexOf(q) >= 0; })) { A2.live = Object.assign({}, A2.live); A2.live[id] = fr(lv.filter(function (q) { return add.indexOf(q) < 0; })); }
+        if (ST.pnFocus && ST.pnFocus.id === id && ST.pnFocus.one) ST.pnFocus = null; },
+      { say: nm(id) + ': ' + fr(L2, 'P') + ' ' + word + ' now' + (add.length ? ' (' + fr(add, 'P') + ' added, with its details' + (other.length ? '; ' + fr(other, 'P') + ' were live, reserved or broken otherwise' : '') + ')' : '') + (off.length ? ' · ' + fr(off, 'P') + ' back to vacant' : '') + ' · Undo puts it back', always: true }); };
+    if (work.length) { window.UIdd.ask('Make <b>' + esc(fr(add, 'P')) + '</b> ' + esc(word) + '? <b>' + esc(fr(work, 'P')) + '</b> ' + (work.length > 1 ? 'are' : 'is') + ' this work\'s: its connection takes other ports here if it can. Undo puts it back.', 'Make ' + (add.length > 1 ? 'them' : 'it') + ' ' + word, go, { bad: true, title: 'Ports of this work' }); return true; }
+    go(); return true;
+  }
   /* a reserve or broken port tapped with its own brush: its row (its details) in sight, its first box focused */
   function pnGo(id, p) {
     var r = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (el) { return el.getAttribute('data-pid') === id && SP.parseRanges(el.getAttribute('data-pnr')).indexOf(p) >= 0; })[0]; if (!r) return;
-    try { r.scrollIntoView({ block: 'nearest' }); } catch (x) { /* none */ } var i = r.querySelector('input'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
+    try { r.scrollIntoView({ block: 'nearest' }); } catch (x) { /* none */ } var i = r.querySelector('input[data-pn]'); if (i) try { i.focus({ preventScroll: true }); } catch (x2) { /* none */ }
   }
   /* (stage 35, item 126) a smaller size than the ports in use: taken (the page shows what is left out), and said: which ports are past it */
   function pastOf(id, n) {
@@ -739,7 +784,44 @@
   }
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
-  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped };
+  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped, napFix: napFix, napDel: napDel, pnRange: pnRange };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); bindPorts(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
+  /* (stage 39, item 149, the owner: "added a LCP 1:4 ... it does insert on the cable but does not appear on the splicing details") a NAP box on the
+     cable (NAP 1x8, 1x16, Double NAP, LCP 1x4, Double LCP 2x1:8 ...): its kind and ID from the plan, the main passing through it, a fiber of the
+     main dropped to each of its splitters (the app's choice: the next free fiber after this work's other drops; changed here, Undo), each
+     splitter's outputs; removed from the plan too (its pole's NAP answer off, or its NAP record deleted), or from the splicing details only */
+  function napLeg(id) { return (((ctx().basePlan || ctx().plan).legs || []).filter(function (l) { return l.id === 'n-' + id; })[0]) || null; }
+  function napHtml(id) {
+    var q = B().ptBy[id]; if (!q) return top('NAP box', 'not on the plan any more');
+    var L = napLeg(id), fs = L && L.fibers && L.fibers.length ? L.fibers[L.fibers.length - 1] : null, ro = ST.viewOnly, home = L ? (L.a === id ? L.b : L.a) : '', hp = L ? (L.a === id ? L.portsB : L.portsA) || [] : [];
+    var h = top(C.encWord(id), esc(C.encKind(id)));
+    h += '<p class="lead"><small>A NAP box on the cable: the main passes through it; a fiber of the main is dropped to ' + (q.n > 1 ? 'each of its ' + q.n + ' splitters' : 'its splitter') + ' (the app takes the next free fiber after this work\'s other drops' + (home ? ', from ' + esc(nm(home)) : '') + '). Its kind and ID come from the plan.</small></p>';
+    h += '<div class="sec">' + (q.n > 1 ? 'Its splitters' : 'Its splitter') + '</div><div class="naps">';
+    for (var i = 1; i <= q.n; i++) { var f = fs && fs.list ? fs.list[i - 1] : null;
+      h += '<div class="napr" data-napi="' + i + '"><b>' + (q.n > 1 ? 'Splitter ' + i + ' · 1:' + q.ratio : 'Splitter 1:' + q.ratio) + '</b><span>In: ' + (f ? '<b class="mono">F' + f + '</b> of ' + esc(fs.cable && !/TBF/.test(fs.cable) ? fs.cable : C.cabSz(C.cabOf(fs.key)) || 'the main') + (hp[i - 1] ? ' · from ' + esc(nm(home)) + ' P' + hp[i - 1] : '') : 'not given yet (TBF)') + '</span><span>Out: P' + ((i - 1) * q.ratio + 1) + '-P' + (i * q.ratio) + ' (' + q.ratio + ' ports)</span></div>'; }
+    h += '</div>';
+    if (!ro && fs && fs.list && fs.list.length) h += '<div class="sec">Its fiber' + (q.n > 1 ? 's' : '') + ' <small>dropped from the main</small></div><p class="lead"><small>The app\'s choice is F' + fr(fs.list) + '. Type another ' + (q.n > 1 ? 'first fiber of the main (the box takes ' + q.n + ' from it)' : 'fiber of the main') + '; Undo takes it back.</small></p>' +
+      '<div class="napfx"><label>' + (q.n > 1 ? 'First fiber' : 'Fiber') + ' <input type="number" inputmode="numeric" min="1" max="' + (C.cabOf(fs.key) || {}).size + '" id="napFib" data-nap="' + esc(id) + '" value="' + fs.list[0] + '" aria-label="' + esc(nm(id) + ': the first fiber of the main dropped to it') + '"></label>' + ((ST.A.legs || {})['n-' + id] && ST.A.legs['n-' + id].fix ? '<button type="button" class="chip sm" data-xf="napauto" data-v="' + esc(id) + '" title="Back to the app\'s choice (the next free fiber)">The app\'s choice</button>' : '') + '</div>';
+    if (!ro) h += '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="napdel" data-v="' + esc(id) + '" title="Remove it from the plan too (asked), or from the splicing details only">Remove…</button></div>';
+    return h;
+  }
+  /* its fibers set by hand on every piece of its cable its leg runs on (from first fiber v, as many as its splitters); '' : the app's choice */
+  function napFix(id, v) {
+    var L = napLeg(id), q = B().ptBy[id]; if (!L || !q || !L.fibers.length) return false; var last = L.fibers[L.fibers.length - 1], fid = (C.cabOf(last.key) || {}).fid, n = +v, sz = (C.cabOf(last.key) || {}).size || 0;
+    if (v !== '' && !(n >= 1 && n + q.n - 1 <= sz)) { toastP('Not changed: ' + (sz ? 'the main has ' + sz + ' fibers' : 'not a fiber'), 'bad'); return false; }
+    return C.change('fiber dropped at ' + nm(id), function () { var A0 = ST.A; A0.legs = Object.assign({}, A0.legs); var g = Object.assign({}, A0.legs['n-' + id]), fx = Object.assign({}, g.fix);
+      L.fibers.forEach(function (x) { if ((C.cabOf(x.key) || {}).fid !== fid) return; if (v === '') delete fx[x.key]; else fx[x.key] = n; });
+      if (Object.keys(fx).length) g.fix = fx; else delete g.fix; if (Object.keys(g).length) A0.legs['n-' + id] = g; else delete A0.legs['n-' + id]; },
+      { say: nm(id) + ': ' + (v === '' ? 'its fiber' + (q.n > 1 ? 's' : '') + ' the app\'s choice again' : 'F' + fr(Array.apply(null, Array(q.n)).map(function (x, k) { return n + k; })) + ' of the main dropped to it') + ' · Undo takes it back', always: true });
+  }
+  /* removed: from the plan too (asked first, as a closure is: item 146), or from the splicing details only (A.hide, Bring back) */
+  function napDel(id) {
+    var q = B().ptBy[id]; if (!q) return; var rec = String(q.src || '').split(':'), pole = q.pole, box = rec[1] === 'nap2' ? 'nap2' : 'nap', how = q.pin ? 'its NAP record deleted' : 'the ' + (q.where && q.where !== 'Pole' ? String(q.where).toLowerCase() : 'pole') + '\'s ' + (box === 'nap2' ? 'second NAP' : 'NAP') + ' off';
+    var hide = function () { C.change('removed from the splicing details: ' + nm(id), function () { ST.A.hide = Object.assign({}, ST.A.hide); ST.A.hide[id] = true; }, { say: 'Removed from the splicing details: ' + nm(id) + ' (the survey\'s record unchanged; Bring back on the Splicing page) · Undo brings it back', always: true }); window.UIpanel.openPanel('home'); };
+    var plan = function () { C.change('removed from the plan: ' + nm(id), function () { }, { say: 'Removed from the plan: ' + nm(id) + ' (' + how + ') · the main goes on through its pole · Undo brings it back', always: true, host: [C.op('plan', pole, { act: 'off', type: 'nap', box: box, pin: q.pin ? q.src : '' }, null)] }); window.UIpanel.openPanel('home'); };
+    if (!C.canHost('planEdit') || !C.appRec(pole)) { window.UIdd.ask('Remove <b>' + esc(nm(id)) + '</b> from the splicing details? The survey\'s record stays as it is. Undo brings it back.', 'Remove from the splicing details', hide, { bad: true, title: 'Remove?' }); return; }
+    window.UIdd.ask('Remove ' + esc(q.lcp ? 'LCP' : 'NAP box') + ' <b>' + esc(nm(id)) + '</b> (' + esc(q.kind) + ') from the plan too? Its record changes as on the plan: ' + esc(how) + '; the map, the Drawing and the BOQ follow, and the main goes on through its pole here. Or remove it from the splicing details only (the plan unchanged). Undo brings it back.',
+      'Remove from the plan', plan, { bad: true, title: 'Remove ' + esc(nm(id)) + ' from the plan too?', alt: { label: 'Only from the splicing', fn: hide, title: 'Left out of the splicing details only: the plan, its records and the map unchanged (Bring back on the Splicing page)' } });
+  }
 })();

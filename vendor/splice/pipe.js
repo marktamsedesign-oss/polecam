@@ -37,7 +37,7 @@
       var byK = new Map(B.pieces.map(function (p) { return [p.key, p]; }));
       B._net = { at: at, byK: byK }; return B._net;
     }
-    var kindOf = function (B, id) { if (String(id).indexOf('off:') === 0) return 'end'; var p = B.ptBy[id]; return !p ? '' : p.type === 'closure' ? 'closure' : p.type === 'dnap' ? 'dnap' : p.type === 'meet' ? 'meet' : 'end'; }; /* (stage 37, item 141: 'meet', cables that meet with no closure: no splicing, no end) */
+    var kindOf = function (B, id) { if (String(id).indexOf('off:') === 0) return 'end'; var p = B.ptBy[id]; return !p ? '' : p.type === 'closure' ? 'closure' : p.type === 'dnap' || p.type === 'nap' ? 'dnap' : p.type === 'meet' ? 'meet' : 'end'; }; /* ((stage 39, item 149) a NAP box splices as a dummy NAP does: the main through it, its drop fibers ending on its splitters) */ /* (stage 37, item 141: 'meet', cables that meet with no closure: no splicing, no end) */
     /* (demo 4, the owner: "dummy NAP and hybrid closure act the same thing.. the only difference is that it size and dummy NAP can be serve as ODF of
        SmallCells") a dummy NAP splices like a closure (its joins, the main through its pair port) and also ends connections on its ports */
     var splicer = function (B, id) { var k = kindOf(B, id); return k === 'closure' || k === 'dnap'; };
@@ -96,7 +96,7 @@
       Object.keys(byF).forEach(function (fid) {
         var pcs = byF[fid].slice().sort(function (a, b) { return a.j - b.j; }); if (pcs.length < 2 || pcs[0].status === 'existing') return;
         var total = 0, stops = [], lit = litOf(fid), KS = lit === true ? [['any', T.dnap]] : lit === false ? [['closure', T.closure]] : [['dnap', T.dnap], ['closure', T.closure]], cap = lit === true ? T.dnap : T.closure;
-        pcs.forEach(function (p, i) { total += +p.len || 0; if (i === pcs.length - 1) return; var id = p.to, k = kindOf(B, id); if (k !== 'closure' && k !== 'dnap') return;
+        pcs.forEach(function (p, i) { total += +p.len || 0; if (i === pcs.length - 1) return; var id = p.to, k = kindOf(B, id); if ((k !== 'closure' && k !== 'dnap') || (B.ptBy[id] || {}).type === 'nap') return; /* ((item 149) never at a NAP box) */
           var M = mainOf(B, id); if (!M || M.ends.length !== 2 || String(M.fid) !== String(fid)) return; stops.push({ id: id, s: total, k: k, size: M.size, M: M }); });
         if (!stops.length && total <= cap) return;
         var fits = function (st) { if (st.k !== 'dnap') return true; var tm = term.get(st.id), n = 0; if (tm) tm.forEach(function (fs, k) { if (st.M.ends.indexOf(k) < 0) n += fs.length; }); return st.size + n <= DNAP_MAX; };
@@ -199,10 +199,12 @@
       var term = new Map(); (ctx.plan.legs || []).forEach(function (l) { if (!l.routed || l.bad || l.state === 'future' || !l.fibers.length) return; [[l.a, l.fibers[0]], [l.b, l.fibers[l.fibers.length - 1]]].forEach(function (x) { if (kindOf(B, x[0]) !== 'dnap') return; if (!term.has(x[0])) term.set(x[0], new Map()); var m = term.get(x[0]); m.set(x[1].key, (m.get(x[1].key) || []).concat(x[1].list)); }); });
       var strS = strRule(B, A, term);
       var C = function (id) { if (!cache.has(id)) cache.set(id, closOf(B, A, auto, id, term, strS.get(id))); return cache.get(id); };
-      var closures = B.points.filter(function (p) { return (p.type === 'closure' || p.type === 'dnap') && (netOf(B).at.get(p.id) || []).length; }).map(function (p) { return C(p.id); });
+      var closures = B.points.filter(function (p) { return (p.type === 'closure' || p.type === 'dnap' || p.type === 'nap') && (netOf(B).at.get(p.id) || []).length; }).map(function (p) { return C(p.id); });
       var tr = tracer(B, C), at = netOf(B).at, used = new Set(), conns = [], stops = [], seenPath = new Set();
       /* where connections start: the work's start, then the other new sites and dummy NAPs (a path found from both ends: once) */
       var starts = [A.start].concat(B.points.filter(function (p) { return (p.type === 'site' || p.type === 'dnap') && p.status === 'new' && p.id !== A.start; }).map(function (p) { return p.id; })).filter(Boolean);
+      /* ((stage 39, item 149) then each NAP box: its drop fibers, from its splitters to the homing) */
+      B.points.forEach(function (p) { if (p.type === 'nap' && starts.indexOf(p.id) < 0) starts.push(p.id); });
       /* (stage 31, F22) and the ends of the ways drawn here through a bypass (an existing exchange's ODF too) */
       (ctx.model.links || []).forEach(function (l) { if (/^x-/.test(l.id) && starts.indexOf(l.a) < 0) starts.push(l.a); });
       var baseUse = new Set(); (ctx.plan.legs || []).forEach(function (l) { if (l.routed && l.fibers.length) l.fibers[0].list.forEach(function (f) { baseUse.add(ekey(l.fibers[0].key, f)); }); });
@@ -509,6 +511,8 @@
     var H = (A && A.hide) || {}, ids = Object.keys(H).filter(function (k) { return H[k]; }); if (!ids.length) return;
     var gone = {}, by = {}; P.records.forEach(function (r) { by[r.id] = r; });
     ids.forEach(function (id) {
+      /* ((stage 39, item 149) a NAP box left out here: its pole keeps its others, each its own place (<pole>~nap, ~nap2)) */
+      var mN = /^(.*)~nap(\d*)$/.exec(id), q0 = mN && by[mN[1]]; if (q0 && Array.isArray(q0._naps)) { q0._naps = q0._naps.slice(); q0._naps[mN[2] ? +mN[2] - 1 : 0] = null; return; }
       var r = by[id]; if (!r) return; var b = r.boq = Object.assign({}, r.boq);
       if (r.closure || r.closureId || r.nap || r.napId) { delete r.closure; delete r.nap; r.closureId = ''; r.napId = ''; ['clo', 'cloSt', 'cloAuto', 'napType', 'napSt', 'napSz'].forEach(function (k) { delete b[k]; }); delete r.bypass; return; }
       gone[id] = 1; [r._odf].concat(r._odfs || []).forEach(function (o) { if (o) gone[o] = 1; });
@@ -553,9 +557,11 @@
          too; one outside the job none; an existing one as before: its joins, and the ports its connections end on) */
       if (t === 'dnap' && st !== 'existing') { var nd = dnBy[p.id] && !dnBy[p.id].beyond ? count(K, p.id) : 0; if (nd) { o.spl.push({ id: p.id, n: nd }); o.splN += nd; } }
       else if ((t === 'closure' || t === 'dnap') && n) { o.spl.push({ id: p.id, n: n }); o.splN += n; }
+      /* ((stage 39, item 149) a NAP box: each fiber of the main dropped to a splitter one splice, and its joins) */
+      else if (t === 'nap') { var nn = (dnBy[p.id] && !dnBy[p.id].beyond ? dnapCount(K, p.id) : 0) + n; if (nn) { o.spl.push({ id: p.id, n: nn }); o.splN += nn; } }
       if ((t === 'closure' || t === 'dnap') && n) { var ns = S.strF.length; if (ns) { o.str.push({ id: p.id, n: ns }); o.strN += ns; } }
     });
-    (c.plan.fdus || []).forEach(function (f) { var n = f.type === 'dnap' && ptSt(K, f.id) !== 'existing' ? (f.beyond ? 0 : pigN(K, f.id)) : f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); if (n) { o.term.push({ id: f.id, n: n }); o.termN += n; } });
+    (c.plan.fdus || []).forEach(function (f) { if (ptType(K, f.id) === 'nap') return; /* ((item 149) spliced, not terminated) */ var n = f.type === 'dnap' && ptSt(K, f.id) !== 'existing' ? (f.beyond ? 0 : pigN(K, f.id)) : f.legs.reduce(function (a, l) { return a + l.ports.length; }, 0); if (n) { o.term.push({ id: f.id, n: n }); o.termN += n; } });
     return o;
   }
 

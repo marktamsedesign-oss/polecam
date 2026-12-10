@@ -729,6 +729,11 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .pnr input{flex:1;min-width:7em;min-height:34px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
 .pnr input.need{border-color:#ff922b;background:#fff9f2}.pnr .pm{display:inline-flex;align-items:center;gap:4px;flex:0 1 9em}.pnr .pm input{min-width:5em;width:6.5em}
 .selbar .pnr{margin-top:6px}
+.lvr{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);border-left:5px solid #2f9e44;background:var(--surface)}.lvr .pk{font-weight:700}.lvr .pw{font:700 calc(11px * var(--fs)) var(--sans);text-transform:uppercase;color:var(--muted)}.lvr .chip{margin-left:auto}
+.pnr .prg{flex:0 0 7.5em;min-width:6em;width:7.5em;font-weight:700}.pnr .prgb{min-height:34px;padding:0 8px;border-radius:8px;border:1px dashed var(--line);background:transparent;color:var(--ink);font:700 calc(13px * var(--fs)) var(--mono);cursor:pointer}.pnr .prgb::after{content:" \270E";font-weight:400;color:var(--muted)}
+.pnr .dtw{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pnr .pdt .chip.pdc{order:0;margin-left:0} /* (stage 39, item 151) a live run's row (Not live); a card's ports and date: a tap, then a box in place */
+.pnr .chip.pnoff{color:#c92a2a}.pnhint{margin:0 0 6px;font:calc(12px * var(--fs)) var(--sans);color:var(--muted)}
+[data-theme="dark"] .pnr .chip.pnoff{color:#ff8787}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pnr .chip.pnoff{color:#ff8787}}
 .pnr .pdt .dtv{display:flex;align-items:center;min-height:38px;font:600 calc(13px * var(--fs)) var(--mono);color:var(--ink)}.pnr .pdt .dtv.none{font-family:var(--sans);font-weight:500;color:var(--muted)} /* (stage 35, item 120) the reserve date: set by the page */
 .cnl{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
 .cnr{display:flex;align-items:stretch;gap:6px}
@@ -747,3 +752,9 @@ body.busy .stage,body.busy .panel{cursor:progress}
 .btnrow.unrrow{margin:2px 0 8px}
 [data-theme="dark"] #splSvg .dot.mk .fn .tm{fill:#ff8787}[data-theme="dark"] #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splSvg .dot.mk .fn .tm{fill:#ff8787}:root:not([data-theme="light"]) #splSvg .dot.mk.spare .fn .tm{fill:#ffc078}}
+/* (stage 39, item 149) a NAP box's page: its splitters, the fiber dropped to each */
+.naps{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.napr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);border-left:5px solid #16a34a;background:var(--surface);font:calc(13px * var(--fs)) var(--sans)}
+.napr>b{flex:1 1 100%}.napfx{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 10px}.napfx label{display:flex;align-items:center;gap:8px;font:600 calc(13px * var(--fs)) var(--sans)}
+.napfx input{width:6em;min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit}
+.item .ic.nap{background:#e9f9ee;color:#16a34a}[data-theme="dark"] .item .ic.nap{background:#123020;color:#69db7c}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .item .ic.nap{background:#123020;color:#69db7c}}

@@ -172,6 +172,10 @@ const LINES = [
   ['Stage 38', '!mark a fiber broken · !spare fiber · unsplice several fibers · mark fibers spare · express fibers cut', 'splice'],
   ['Stage 38', '!closure from the plan too', 'splice'],
   ['Stage 38', 'runs connected no closure · two cables connected', 'route splice'],
+  // (stage 39, items 149, 151, 152): NAP boxes on the splicing details; an ODF's reservations removed, changed, joined; not live, not broken, clear; AE to UG connected
+  ['Stage 39', '!nap box on the splicing · !lcp on the splicing details · splitter 1:4 · drop fiber of the nap', 'splice'],
+  ['Stage 39', '!remove reservation · !delete a reservation · change reserved ports · join reservations · not broken · not live · clear vacant brush', 'splice'],
+  ['Stage 39', 'ae to ug connected · aerial to underground connected no closure', 'route splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

@@ -6,6 +6,9 @@
    - a question still open when its cable is deleted: taken back; drawn again: asked once (not twice);
    - a closure added through the question: no question there any more, even with the cable deleted and drawn again;
    - two cables meeting in a hand hole: asked too, a closure only (no dummy NAP in a hand hole); the closure saved on the hand hole's record.
+   - (stage 39, item 152) an AE cable and a UG cable of one kind and size (144C figure 8 and 144C air-blown UG, conventional AE and UG of one
+     size): the same cable going underground: Connected first and lit (the two RUNs kept, each its own type, joined there with no closure; not
+     asked again, not a route check), Closure; a figure 8 and a conventional cable, or 12C and 24C: a closure only
    - (stage 38, item 147) two cables of the same type and size ending at one point: Connected too (one cable, no closure; Undo splits them
      again); cables that differ (12C and 24C, an AE and a UG cable of one size): Not now and Closure only. The same 12C light cable at a pole,
      the same 72C UG in a hand hole.
@@ -190,6 +193,46 @@ test('(stage 38, item 147) the same cable ending where another ends: Connected (
       await draw(page, ['a1', 'a2', 'a3'], c1); await draw(page, ['a3', 'a4', 'a5'], c2);
       assert.deepEqual((await ask(page)).acts, ['Not now', 'Closure'], what);
       if (what === '12C vs 24C') await shot(page, '147-map-closure-only-phone');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
+});
+
+/* ---------- (stage 39, item 152) AE to UG: the same cable going underground ---------- */
+test('(stage 39, item 152) an AE and a UG cable of one kind and size: Connected first (two RUNs joined, no closure; not asked again, no route check; Undo); a closure where they differ', async () => {
+  const cn = (page) => page.evaluate(() => window.__polecam.fibers().map((f) => `${f.n}:${(f.cn || []).join(',')}`));
+  const prim = (page) => page.evaluate(() => [...document.querySelectorAll('#rtBar .rt-ask button.primary')].map((b) => b.textContent));
+  const ends = (page) => page.evaluate(() => window.__polecam.routeAdvice().filter((a) => /^RUN \d+ (ends|starts) at CC-9103/.test(a.text)).map((a) => a.text));
+  for (const o of [{ wide: true }, { phone: true }]) {
+    const { ctx, page, errors } = await open(o), tag = o.phone ? 'phone' : 'computer';
+    try {
+      await draw(page, ['a1', 'a2', 'a3'], 'F144'); await draw(page, ['a3', 'a4', 'a5'], 'U144');
+      assert.deepEqual(await ask(page), { text: 'CC-9103 · RUN 2 starts on RUN 1: the same cable, AE to UG. Connect them?', acts: ['Not now', 'Connected', 'Closure'] }, tag + ': 144C AE and 144C UG');
+      assert.deepEqual(await prim(page), ['Connected'], tag + ': Connected lit');
+      await shot(page, `152-map-ae-ug-${tag}`);
+      assert.equal((await ends(page)).length, 2, tag + ': before: both ends at a plain pole');
+      await page.click('#rtBar [data-rt="askjoin"]'); await page.waitForTimeout(500);
+      assert.deepEqual(await cables(page), ['1:a1,a2,a3', '2:a3,a4,a5'], tag + ': two RUNs kept (each its own type)');
+      assert.deepEqual(await cn(page), ['1:a3', '2:a3'], tag + ': connected at CC-9103');
+      assert.deepEqual([await asked(page), await ask(page)], [[], null], tag + ': nothing asked');
+      assert.deepEqual(await ends(page), [], tag + ': no route check there');
+      assert.ok((await page.evaluate(() => window.__polecam.risers())).includes('a3'), tag + ': a riser pole');
+      /* RUN 2 extended and finished again: not asked there again */
+      await page.click('#rtUndo'); await page.waitForTimeout(400);
+      assert.deepEqual(await cn(page), ['1:', '2:'], tag + ': Undo');
+      assert.equal((await ends(page)).length, 2, tag + ': Undo: the check back');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
+  /* conventional AE and UG of one size: Connected first; a figure 8 and a conventional AE cable of one size, 12C AE and 24C UG: a closure only */
+  for (const [c1, c2, what, acts] of [['CA24', 'CU24', 'conventional AE and UG 24C', ['Not now', 'Connected', 'Closure']], ['F24', 'CA24', 'figure 8 and conventional 24C', ['Not now', 'Closure']],
+    ['F12', 'CU24', '12C AE and 24C UG', ['Not now', 'Closure']], ['F144', 'CU144', 'figure 8 and conventional UG 144C', ['Not now', 'Closure']]]) {
+    const { ctx, page, errors } = await open();
+    try {
+      await draw(page, ['a1', 'a2', 'a3'], c1); await draw(page, ['a3', 'a4', 'a5'], c2);
+      assert.deepEqual((await ask(page)).acts, acts, what);
+      if (acts.length > 2) { assert.deepEqual(await prim(page), ['Connected'], what); await page.click('#rtBar [data-rt="askjoin"]'); await page.waitForTimeout(500); assert.deepEqual(await cn(page), ['1:a3', '2:a3'], what + ': connected'); }
+      else assert.deepEqual(await prim(page), ['Closure'], what);
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   }

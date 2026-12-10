@@ -265,7 +265,7 @@
     if (ST.viewOnly || C.ptType(id) !== 'meet' || !C.canHost('planEdit')) return false; var M = ((ST.P || {}).meet || {})[id] || {};
     if (how === 'join' && !M.join) { window.UI.toast('Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them', 'bad'); return false; }
     if (how === 'dn' && !M.dn) { window.UI.toast('A dummy NAP needs the same cable on both sides (and no figure 8): a closure here', 'bad'); return false; }
-    var w = nm(id), say = how === 'join' ? 'One cable at ' + w + ' (no closure): the two RUNs are one RUN on the plan; the splicing, the drawings and the BOQ follow' : (how === 'dn' ? 'Dummy NAP' : 'Closure') + ' put on the plan at ' + w + ' (new; its ID and size in the pole\'s record): the cables are spliced there';
+    var w = nm(id), say = how === 'join' ? (M.riser ? 'One cable at ' + w + ' (no closure): the AE cable goes on underground as its UG cable, each part its own type and length on the plan; the splicing and the drawings follow' : 'One cable at ' + w + ' (no closure): the two RUNs are one RUN on the plan; the splicing, the drawings and the BOQ follow') : (how === 'dn' ? 'Dummy NAP' : 'Closure') + ' put on the plan at ' + w + ' (new; its ID and size in the pole\'s record): the cables are spliced there';
     var goTo = how === 'join' ? 'home' : null;
     return C.change(how === 'join' ? 'one cable at ' + w : (how === 'dn' ? 'dummy NAP' : 'closure') + ' put on the plan at ' + w, function () { setTimeout(function () { window.UIpanel.openPanel(goTo || C.pageOf(id)); }, 0); },
       { host: [C.op('plan', id, { act: how }, null)], say: say + ' · Undo takes it back', always: true });
@@ -373,7 +373,7 @@
   /* the survey's items removed from the splicing details: listed on the Splicing page, each with Bring back */
   function hiddenHtml() {
     var H = ST.A.hide || {}, ids = Object.keys(H).filter(function (k) { return H[k]; }); if (!ids.length) return '';
-    var nameOf = function (id) { var R = C.runOfApp(id); if (R) return 'Cable ' + (R.cid || ('RUN ' + R.n)) + ' · ' + R.size + 'C'; var r = C.recOfApp(id) || {}; return String(r.closureId || r.napId || String(r.poleId || id).split(' / ')[0]); };
+    var nameOf = function (id) { var mN = /^(.*)~nap(\d*)$/.exec(id); if (mN) { var rp = C.recOfApp(mN[1]) || {}; return 'NAP box on ' + String(rp.poleId || mN[1]).split(' / ')[0]; } /* ((stage 39, item 149)) */ var R = C.runOfApp(id); if (R) return 'Cable ' + (R.cid || ('RUN ' + R.n)) + ' · ' + R.size + 'C'; var r = C.recOfApp(id) || {}; return String(r.closureId || r.napId || String(r.poleId || id).split(' / ')[0]); };
     return '<div class="sec">Removed from the splicing details <small>' + ids.length + '</small>' + C.info('Left out of the splicing details only: the survey\'s records and the map are not changed. Bring one back here, or Undo.', 'About removed items') + '</div>' +
       ids.map(function (id) { return '<div class="item cvrow"><span class="tx"><b>' + esc(nameOf(id)) + '</b><small>its survey record is unchanged</small></span><button type="button" class="btn sm ghost" data-cv="unhide" data-v="' + esc(id) + '">Bring back</button></div>'; }).join('');
   }
@@ -419,6 +419,8 @@
     }
   }
   function act(a, v) {
+    if (a === 'napdel') return window.UIpanel.napDel(v); /* ((stage 39, item 149) a NAP box: removed, from the plan too (asked); its fiber the app's again) */
+    if (a === 'napauto') return window.UIpanel.napFix(v, '');
     if (a === 'rmcab') return removeCab(v);
     if (a === 'type') return setType([String(ST.panel.at || '').slice(4)], v);
     if (a === 'st') return setSt(String(ST.panel.at || '').slice(4), v);

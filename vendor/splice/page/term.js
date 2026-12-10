@@ -75,14 +75,24 @@
   function pnSet(id, ports, k, v) {
     var ps = pstOf(id); v = String(v == null ? '' : v).trim();
     if (k === 'm' && v !== '') { var n = +v.replace(/,/g, ''); v = isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : ''; }
-    if (k === 'date') return false; /* (item 120) set by the page when reserved, never typed */
+    /* (stage 39, item 151, the owner: "add how to delete reservation or to update it") its date changeable too: set by the page when reserved
+       (item 120), changed here when it was another day (a date, or none) */
+    if (k === 'date' && v !== '' && !isDate(v)) return false;
     ports = ports.filter(function (p) { return (PNF[ps[p]] || []).indexOf(k) >= 0; }); if (!ports.length) return false;
     var cur = function (p) { var o = pnPick(ps[p], pnOf(id)[p]); return o[k] == null ? '' : String(o[k]); };
     if (ports.every(function (p) { return cur(p) === String(v); })) return false;
     var lab = { site: 'reserved for (site name)', siteId: 'site ID / PLA ID', project: 'reserved for (project)', date: 'reserve date', m: 'break at', rem: 'remarks' }[k];
     return C.change('port details at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pn = Object.assign({}, t.pn);
       ports.forEach(function (p) { var o = Object.assign({}, t.pn[p]); if (o.proj != null) { if (o.project == null || o.project === '') o.project = o.proj; delete o.proj; } /* (an older note: its project as project) */ if (v === '') delete o[k]; else o[k] = v; if (Object.keys(o).length) t.pn[p] = o; else delete t.pn[p]; });
-      if (!Object.keys(t.pn).length) delete t.pn; A.term[id] = t; }, { say: nm(id) + ' ' + fr(ports, 'P') + ', ' + lab + ': ' + (v === '' ? 'none' : k === 'm' ? fmtM(v) : v) });
+      if (!Object.keys(t.pn).length) delete t.pn; A.term[id] = t; if (ST.pnFocus && ST.pnFocus.id === id) ST.pnFocus = { id: id, p: ST.pnFocus.p }; }, { say: nm(id) + ' ' + fr(ports, 'P') + ', ' + lab + ': ' + (v === '' ? 'none' : k === 'm' ? fmtM(v) : v) }); /* ((item 151) Only P29 typed: its details say which row it is in; made the same as its neighbours', it joins them) */
+  }
+  /* (stage 39, item 151) two reservations side by side (or two broken runs) made one: the second takes the first's details (site, site ID, project,
+     date; a break's metres and remarks), one step */
+  function pnJoin(id, La, Lb) {
+    var ps = pstOf(id), st = ps[La[0]]; if (!st || Lb.some(function (p) { return ps[p] !== st; })) return false; var d = pnPick(st, pnOf(id)[La[0]]), all = La.concat(Lb).sort(function (x, y) { return x - y; });
+    return C.change('port details at ' + nm(id), function () { var A = ST.A; A.term = Object.assign({}, A.term); var t = Object.assign({}, A.term[id]); t.pn = Object.assign({}, t.pn);
+      Lb.forEach(function (p) { var o = {}; Object.keys(d).forEach(function (k) { if (d[k] !== '' && d[k] != null) o[k] = d[k]; }); if (Object.keys(o).length) t.pn[p] = o; else delete t.pn[p]; });
+      if (!Object.keys(t.pn).length) delete t.pn; A.term[id] = t; if (ST.pnFocus && ST.pnFocus.id === id && ST.pnFocus.one) ST.pnFocus = null; }, { say: nm(id) + ' ' + fr(all, 'P') + ': one ' + (st === 'reserve' ? 'reservation' : 'broken run') + ' now (' + fr(Lb, 'P') + ' takes ' + fr(La, 'P') + '\'s details) · Undo splits them again', always: true });
   }
   /* the rows: runs of ports with the same state and details (the port tapped last on its own when asked: Only P14) */
   function pnRow(id, L, st, d, o) {
@@ -92,10 +102,20 @@
     var inp = function (k, ph, ty, opt) { var v = d[k] == null ? '' : String(d[k]), t = ty === 'num' ? ' type="number" inputmode="decimal" min="0" step="any"' : ty === 'date' ? ' type="date"' : ' type="text"';
       return '<label class="pf' + (ty === 'date' ? ' pd' : '') + '"><span>' + esc(PNL[k]) + '</span><input' + t + ' data-pn="' + k + '" value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' aria-label="' + esc(rg + ' ' + PNL[k]) + '"' + (v || opt ? '' : ' class="need"') + (ro ? ' disabled' : '') + '></label>'; };
     /* (item 120) the reserve date as words: set by the page, not a box */
-    var dt = function () { var v = isDate(d.date) ? d.date : ''; return '<span class="pf pd pdt"><span>' + esc(PNL.date) + '</span><span class="dtv' + (v ? '' : ' none') + '" aria-label="' + esc(rg + ' ' + PNL.date + ': ' + (v || 'not recorded')) + '">' + (v ? 'Reserved on ' + esc(v) : 'Not recorded') + '</span></span>'; };
+    /* (stage 39, item 151) ... and Change beside it: a date box in its place (another day, or none), kept when picked */
+    var ed = !ro && ST.pnEdit && ST.pnEdit.id === id && ST.pnEdit.L === fr(L) ? ST.pnEdit.k : '';
+    var dt = function () { if (ed === 'date') return inp('date', '', 'date', 1); var v = isDate(d.date) ? d.date : ''; return '<span class="pf pd pdt"><span>' + esc(PNL.date) + '</span><span class="dtw"><span class="dtv' + (v ? '' : ' none') + '" aria-label="' + esc(rg + ' ' + PNL.date + ': ' + (v || 'not recorded')) + '">' + (v ? 'Reserved on ' + esc(v) : 'Not recorded') + '</span>' +
+      (ro ? '' : '<button type="button" class="chip xs pdc" data-el="pnedit" data-v="date:' + esc(fr(L)) + '" title="Change the day ' + esc(rg) + ' was reserved" aria-label="' + esc(rg + ': change its reserve date') + '">Change</button>') + '</span></span>'; };
     var empty = (PNF[st] || []).every(function (k) { return k === 'date' || d[k] === '' || d[k] == null; });
-    return '<div class="pnr ' + st + (o.on ? ' on' : '') + (empty ? ' todo' : '') + '" data-pnr="' + esc(fr(L)) + '" data-pid="' + esc(id) + '"><span class="pk mono">' + esc(rg) + '</span><span class="pw">' + (st === 'reserve' ? 'Reserved' : 'Broken') + '</span><span class="pi">' +
-      (st === 'reserve' ? inp('site', 'Its site\'s name', 'text') + inp('siteId', 'e.g. PLA-0000', 'text', 1) + inp('project', 'Project name', 'text') + dt() : inp('m', 'Metres', 'num') + inp('rem', 'Remarks', 'text')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + '</div>';
+    /* (stage 39, item 151, the owner: "add how to delete reservation or to update it or to remove others like active, broken") its ports typed in
+       place (more or fewer: P25-30), its date changeable (Reserved on), Remove reservation (Not broken: repaired), and Join as P25-29 beside the
+       run before it of the same kind; each one step (Undo) */
+    var rgIn = ro ? '<span class="pk mono">' + esc(rg) + '</span>' : ed === 'rg' ? '<input type="text" class="pk mono prg" data-pnrg="1" value="' + esc(rg) + '" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="' + esc(rg + ': its ports (type more or fewer, e.g. P25-30)') + '" title="Its ports: type more or fewer (P25-30)">'
+      : '<button type="button" class="pk mono prgb" data-el="pnedit" data-v="rg:' + esc(fr(L)) + '" title="Change its ports: type more or fewer (P25-30)" aria-label="' + esc(rg + ': change its ports') + '">' + esc(rg) + '</button>';
+    var acts = ro ? '' : (o.join ? '<button type="button" class="chip xs" data-el="pnjoin" data-v="' + esc(o.join) + '" data-w="' + esc(fr(L)) + '" title="One ' + (st === 'reserve' ? 'reservation' : 'broken run') + ': ' + esc(fr(L, 'P')) + ' takes the details of the one before it">Join as ' + esc(fr(SP.parseRanges(o.join).concat(L), 'P')) + '</button>' : '') +
+      '<button type="button" class="chip xs pnoff" data-el="pnoff" data-v="' + esc(fr(L)) + '" data-st="' + st + '" title="' + esc(rg) + (st === 'reserve' ? ' back to vacant (its details go; Undo brings them back)' : ' repaired: back to vacant') + '">' + (st === 'reserve' ? 'Remove reservation' : 'Not broken') + '</button>';
+    return '<div class="pnr ' + st + (o.on ? ' on' : '') + (empty ? ' todo' : '') + '" data-pnr="' + esc(fr(L)) + '" data-pid="' + esc(id) + '">' + rgIn + '<span class="pw">' + (st === 'reserve' ? 'Reserved' : 'Broken') + '</span><span class="pi">' +
+      (st === 'reserve' ? inp('site', 'Its site\'s name', 'text') + inp('siteId', 'e.g. PLA-0000', 'text', 1) + inp('project', 'Project name', 'text') + dt() : inp('m', 'Metres', 'num') + inp('rem', 'Remarks', 'text')) + '</span>' + (o.one ? '<button type="button" class="chip xs" data-el="pnone" data-v="' + o.one + '" title="Its own details: this port alone">Only P' + o.one + '</button>' : '') + acts + '</div>';
   }
   function pnRows(id, n) {
     var ps = pstOf(id), pn = pnOf(id), F = ST.pnFocus && ST.pnFocus.id === id ? ST.pnFocus : null, G = [], g = null;
@@ -103,18 +123,28 @@
       var d = JSON.stringify(pnPick(st, pn[p])), solo = !!(F && F.one && F.p === p);
       if (g && g.st === st && g.d === d && g.L[g.L.length - 1] === p - 1 && !g.solo && !solo) g.L.push(p); else { g = { st: st, d: d, L: [p], solo: solo }; G.push(g); } }
     if (!G.length) return '';
-    return '<div class="pnotes" role="group" aria-label="Reserved and broken ports: their details">' + G.map(function (q) { var on = !!(F && q.L.indexOf(F.p) >= 0); return pnRow(id, q.L, q.st, JSON.parse(q.d), { on: on, one: on && !F.one && q.L.length > 1 ? F.p : 0 }); }).join('') + '</div>';
+    return '<div class="pnotes" role="group" aria-label="Reserved and broken ports: their details">' + G.map(function (q, i) { var on = !!(F && q.L.indexOf(F.p) >= 0), pv = G[i - 1], jn = pv && pv.st === q.st && pv.L[pv.L.length - 1] + 1 === q.L[0] ? fr(pv.L) : '';
+      return pnRow(id, q.L, q.st, JSON.parse(q.d), { on: on, one: on && !F.one && q.L.length > 1 ? F.p : 0, join: jn }); }).join('') + '</div>';
   }
   /* a typed detail: kept once the box is left (Tab goes on to the next box, kept too) */
   function pnBind() {
     var pb = document.getElementById('pbody'); if (!pb || pb._pn) return; pb._pn = 1;
     pb.addEventListener('change', function (e) { var el = e.target, k = el && el.getAttribute && el.getAttribute('data-pn'), row = k && el.closest('[data-pnr]'); if (!row) return;
       var id = row.getAttribute('data-pid'), L = SP.parseRanges(row.getAttribute('data-pnr')), v = el.value;
+      if (k === 'date') { ST.pnEdit = null; if (!pnSet(id, L, k, v)) back1(); return; }
       setTimeout(function () { var nx = document.activeElement, nk = nx && nx.getAttribute && nx.getAttribute('data-pn'), nr = nk && nx.closest('[data-pnr]'), keep = nr ? { p: SP.parseRanges(nr.getAttribute('data-pnr'))[0], k: nk } : null;
         if (!pnSet(id, L, k, v) || !keep) return;
         var r2 = Array.prototype.filter.call(document.querySelectorAll('#pbody [data-pnr]'), function (r) { return SP.parseRanges(r.getAttribute('data-pnr')).indexOf(keep.p) >= 0; })[0], f2 = r2 && r2.querySelector('[data-pn="' + keep.k + '"]');
         if (f2) try { f2.focus({ preventScroll: true }); } catch (x) { /* none */ } }, 0); });
-    pb.addEventListener('keydown', function (e) { var el = e.target; if (e.key === 'Enter' && el && el.getAttribute && el.getAttribute('data-pn')) { e.preventDefault(); el.blur(); } });
+    /* ((stage 39, item 151) a card's ports typed (more or fewer) or its date picked: kept, the card back to words; left unchanged or Escape: back) */
+    var back = function () { if (!ST.pnEdit) return; ST.pnEdit = null; if (window.UIpanel) { var sc = pb.scrollTop; window.UIpanel.renderPanel(); pb.scrollTop = sc; } };
+    pb.addEventListener('change', function (e) { var el = e.target, row = el && el.getAttribute && el.getAttribute('data-pnrg') && el.closest('[data-pnr]'); if (!row || !window.UIpanel || !window.UIpanel.pnRange) return;
+      var id = row.getAttribute('data-pid'), L = SP.parseRanges(row.getAttribute('data-pnr')); ST.pnEdit = null; window.UIpanel.pnRange(id, L, el.value); if (document.body.contains(el)) back1(); /* (not changed, or asked first: its words again) */ });
+    var back1 = function () { ST.pnEdit = { k: '' }; back(); };
+    pb.addEventListener('focusout', function (e) { var el = e.target; if (el && el.getAttribute && el.getAttribute('data-pnrg')) setTimeout(function () { if (ST.pnEdit && ST.pnEdit.k === 'rg' && document.activeElement !== el) back(); }, 0); });
+    pb.addEventListener('keydown', function (e) { var el = e.target; if (!el || !el.getAttribute) return; var ok = el.getAttribute('data-pn') || el.getAttribute('data-pnrg');
+      if (e.key === 'Escape' && ok && ST.pnEdit && (el.getAttribute('data-pnrg') || el.getAttribute('data-pn') === 'date')) { e.preventDefault(); back(); return; }
+      if (e.key === 'Enter' && ok) { e.preventDefault(); el.blur(); } });
   }
   /* (for the trace, item 73) the port a fiber is terminated on at a site (null: none; undefined: not known), and the fiber on a port */
   function portOf(id, k, f) { var s = site(id); if (!s) return undefined; var M = curMap(id), e = M.filter(function (q) { return q.k === k && q.f === +f; })[0]; return e ? e.p : null; }
@@ -517,5 +547,5 @@
       x.pick = null; if (t.a === 'pig' || D.d.a === 'pig') { var fe = t.a === 'fib' ? t : D.d, pe = t.a === 'fib' ? D.d : t; if (fe.k) x.k = fe.k; terminate(id, fe.k || x.k, +fe.v, +pe.v); return; }
       act(D.d.a, D.d.v, D.d.k); act(t.a, t.v, t.k); });
   }
-  window.UIterm = { pigPlan: pigPlan, pigRun: pigRun, html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, pnOf: pnOf, noteTxt: noteTxt, setPst: setPst, pnSet: pnSet, pnRows: pnRows, pnBind: pnBind, WORD: WORD };
+  window.UIterm = { pigPlan: pigPlan, pigRun: pigRun, html: html, act: act, bind: bind, portOf: portOf, fiberOf: fiberOf, ffOf: ffOf, curMap: curMap, stateOf: stateOf, nPig: nPig, pstOf: pstOf, pnOf: pnOf, noteTxt: noteTxt, setPst: setPst, pnSet: pnSet, pnJoin: pnJoin, pnPick: pnPick, pnRows: pnRows, pnBind: pnBind, WORD: WORD };
 })();
