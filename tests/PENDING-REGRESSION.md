@@ -4,6 +4,24 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.48 / 2.45.50 (on beta 7.47 / 2.45.49; main 2.45.45)
+
+The stamped photos on the Drawing made over and over (the owner: "yes go ahead, use 7.44"; 7.44 to 7.47 were taken by then, so 7.48).
+
+**Drawing** (app.js drwStampPump): with the kept stamped photos full (60) and all of them on the screen, a photo not kept was made,
+let go, the Drawing drawn again, and the same photo asked for again, over and over (about 80 a second with the Drawing standing still:
+battery and a slower Drawing on a phone with many photos on the screen). Now none is made while all those kept are on the screen, and
+the Drawing is drawn again only for one kept. tests/drawing-fixes.spec.cjs's bounded-stamps test was flaky on this (it passed or failed
+with the timing): it now waits until the stamps settle, checks none is made while the Drawing stands still, and checks again after
+zooming back out.
+
+Run for the release (all pass): `node --test tests/drawing-fixes.spec.cjs` 5 times (7 of 7 each) while `node --test
+tests/drawing-tools.spec.cjs tests/drawing-labels.spec.cjs` ran alongside (4 runs, 17 of 17 each); the same test without the app's fix
+failed 3 of 3 (83, 82 and 75 made in one second with the Drawing standing still); quick tests 299 (`node --test tests/*.test.cjs`);
+drawing-notes, geotag-plan-stamp and offline specs 11 of 11.
+
+Still to run: the full regression (`python3 tests/run_all.py`).
+
 ## Beta 7.47 / 2.45.49 (on beta 7.46 / 2.45.48; main 2.45.45)
 
 The owner's photos on Beta 7.46 (items 148-152). Beta only (the owner: "pusht to beta after all test pass").
