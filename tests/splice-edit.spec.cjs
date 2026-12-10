@@ -112,6 +112,12 @@ async function clickAt(page, fr, xy, opt) {
   const p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
   await page.mouse.click(fb.x + p.x, fb.y + p.y, opt || {}); await wait(page, 350);
 }
+/** A double-click at a point of the drawing ((stage 40, item 155) in View: it selects; one click only lights). */
+async function dblAt(page, fr, xy) {
+  const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const p = await fr.evaluate((q) => { const sv = document.getElementById('sv'), m = sv.getScreenCTM(), t = sv.createSVGPoint(); t.x = q[0]; t.y = 297 - q[1]; const r = t.matrixTransform(m); return { x: r.x, y: r.y }; }, xy);
+  await page.mouse.dblclick(fb.x + p.x, fb.y + p.y); await wait(page, 350);
+}
 /** The middle of a part of the drawing (sheet mm, y up). */
 const midOf = (fr, key) => fr.evaluate((k) => { const b = window.UIstage.boxOf(k); return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null; }, key);
 const S = (fr, fn, arg) => fr.evaluate(fn, arg);
@@ -261,8 +267,10 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE' }]], 'a tap on the shade: still open, nothing kept');
   await fr.click('#gtYes'); await wait(page, 400);
   assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'Save saves');
-  // View: a double-click opens what it belongs to (its page), no box
+  // View: a double-click selects it ((stage 40, item 155)); a double-click on what is selected opens what it belongs to (its page), no box
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.sel]), [false, ['lbl:d7tp20:r']], 'View: a double-click selects it');
+  await wait(page, 600); await dbl('lbl:d7tp20:r');
   assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.panel.at]), [false, 'enc:d7tp20'], 'View: its page');
   // the details form: its ID (to its record), its pole, its size, Existing, its words: one change, one Undo
   await fr.click('#elMore'); await fr.click('.elmenu [data-ed="det"]'); await wait(page, 250); /* (stage 33, item 101: ⋯ › Edit all details) */
@@ -506,7 +514,7 @@ test('the drawing\'s menu (item 67): right-click an element or the paper; Add he
   const od = await mid('sym:cs1'); assert.ok(Math.hypot(od[0] - at[0], od[1] - at[1]) < 1.5, 'placed where right-clicked: ' + od + ' / ' + at);
   const lb = await mid('lbl:cs1'); assert.ok(lb && Math.hypot(lb[0] - od[0], lb[1] - od[1]) < 15, 'its name with it');
   // a point placed here: Show on the map greyed with the reason; Delete deletes it
-  await rclick(od); const it2 = await items(); assert.match(it2.find((x) => /^Show on the map/.test(x)), /^Show on the map \(Placed here: it has no survey record on the map\)/); assert.ok(it2.includes('Delete') && it2.includes('Photos')); // ((item 68) Photos too)
+  await rclick(od); const it2 = await items(); assert.match(it2.find((x) => /^Show on the map/.test(x)), /^Show on the map \(Only on the splicing details: it was added here, not on the plan\)/); assert.ok(it2.includes('Delete') && it2.includes('Photos')); // ((item 68) Photos too)
   await pick('#ctxm [data-cm="del"]'); await wait(page, 400); assert.equal(await mid('sym:cs1'), null, 'deleted');
   // a cable: Add here ▸ Closure, on it
   const ck = await S(fr, () => (window.UIcore.out('sld').prims.filter((q) => q.k === 'pl' && /^cab:.*~d7tp12~d7tp20$/.test(q.part || ''))[0] || {}).part);
@@ -1478,7 +1486,7 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const seen = [];
   for (const k of two) {
     const n0 = await S(fr, () => window.UIcore.out('sld').prims.length);
-    await wait(page, 600); await clickAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
+    await wait(page, 600); await dblAt(page, fr, await mid(k)); assert.deepEqual(await sel(), [k], 'picked alone');
     assert.equal(await S(fr, () => window.UIcore.out('sld').prims.length), n0, 'lit over the drawing: no line added');
     const p = await path(); assert.ok(p && p.conns.length === 1, 'one connection lit: ' + JSON.stringify(p)); seen.push(p.conns[0]);
     const other = two.find((x) => x !== k); assert.ok(p.parts.indexOf(k) >= 0 && p.parts.indexOf(other) < 0, 'its own line lit, not the other\'s');
@@ -1490,11 +1498,11 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   assert.notEqual(seen[0], seen[1], 'each its own connection');
   // the dummy NAP's line of one connection: that connection alone; on the detailed drawing too
   const dk = await S(fr, () => { let k = null; window.UIcore.out('sld').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
-  await zoom([dk]); await wait(page, 600); await clickAt(page, fr, await mid(dk)); let p = await path(); assert.ok(p && p.conns.length === 1 && p.parts.indexOf(dk) >= 0, 'the dummy NAP\'s line: ' + JSON.stringify(p));
+  await zoom([dk]); await wait(page, 600); await dblAt(page, fr, await mid(dk)); let p = await path(); assert.ok(p && p.conns.length === 1 && p.parts.indexOf(dk) >= 0, 'the dummy NAP\'s line: ' + JSON.stringify(p));
   await page.keyboard.press('Escape'); await wait(page, 200); assert.equal(await path(), null, 'Esc stops it');
   await S(fr, () => { window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 300);
   const dd = await S(fr, () => { let k = null; window.UIcore.out('det').boxes.forEach((e, k2) => { if (!k && /^lbl:d7pp20:c/.test(k2)) k = k2; }); return k; });
-  await zoom([dd]); await wait(page, 600); await clickAt(page, fr, await mid(dd)); p = await path(); assert.ok(p && p.conns.length === 1, 'on the detailed drawing: ' + JSON.stringify(p));
+  await zoom([dd]); await wait(page, 600); await dblAt(page, fr, await mid(dd)); p = await path(); assert.ok(p && p.conns.length === 1, 'on the detailed drawing: ' + JSON.stringify(p));
   // in Edit: one line moved, the other stays
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('sld'); window.AskPage.state.sel = []; window.UI.render(); }); await zoom(two); await wait(page, 300);
   const a0 = await mid(two[0]), b0 = await mid(two[1]); await mdrag(page, fr, a0, [a0[0] + 4, a0[1] - 9], { alt: true });

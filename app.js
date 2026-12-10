@@ -5944,7 +5944,7 @@
     g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, cv.width, cv.height);
     if (drwDark() && drwBase() === 'off' && drwPlanOn()) drwPaper(g, d); // ((beta 7.16, Theme) Dark: the plan a white sheet on a dark surround)
     if (drwBase() !== 'off') { drawUnderlay(g); underlaySoon(); } // v2.36: the map under the drawing
-    if (drwPlanOn()) { drwPlanDraw(g, d, cv, v); return; } // (beta 7.9, Drawing preview) the plan as its PDF prints it
+    if (drwPlanOn()) { drwPlanDraw(g, d, cv, v); drwPulsePaint(g, d); return; } // (beta 7.9, Drawing preview) the plan as its PDF prints it ((stage 40, item 156) what Show found, pulsing over it)
     if (!$('drawTb').hidden) { $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); } // ((beta 7.11, Drawing tools) the Drawing as before (Edit route, a pull-off's poles, no plan): no toolbar)
     // grid every 10 / 50 / 100 m, by zoom
     const step = [5, 10, 20, 50, 100, 200, 500, 1000].find((m) => m * v.sc > 60 * d) || 1000;
@@ -6109,6 +6109,22 @@
     drwNorthScale(g, d, cv, v);
     if (drwEd) drwEdPaint(g, d); // beta 6.7: Edit route: the line being drawn, the handles, what is dragged
     if (jnPick) jnPaintDrw(g, d); // beta 6.9: a pull-off's or cross-over's poles being tapped
+    drwPulsePaint(g, d); // ((stage 40, item 156) what Show found, pulsing over it)
+  }
+  /* (stage 40, item 156, the owner: "show on drawing. add animation so that the user will surely see it") what Show on the Drawing found from the splicing
+     details (drw.pulse): three red rings grow out of it one after the other and a yellow glow blinks on it, for about 2.6 s, then the found ring stays as before.
+     Drawn over everything (the plan, or the Drawing's own drawing); the Drawing is drawn again about 25 times a second meanwhile. Reduced motion: one ring, still. */
+  const PULSE_MS = 2600;
+  function drwPulsePaint(g, d) {
+    const P = drw && drw.pulse; if (!P) return; const t = performance.now() - P.t0, it = t < PULSE_MS ? drwEdById(P.id) : null;
+    if (!it) { drw.pulse = null; return; }
+    const sy = drwSymOf(it), [px, py] = drwPx(sy ? sy.at : drwAt(it)), still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    g.save(); g.setLineDash([]);
+    if (still) { g.strokeStyle = 'rgba(240,62,62,.9)'; g.lineWidth = 4 * d; g.beginPath(); g.arc(px, py, 44 * d, 0, 2 * Math.PI); g.stroke(); g.restore(); return; }
+    for (let k = 0; k < 3; k++) { const u = (t - k * 520) / 1100; if (u < 0 || u > 1) continue; g.strokeStyle = `rgba(240,62,62,${(0.95 * (1 - u)).toFixed(3)})`; g.lineWidth = (6 - 4 * u) * d; g.beginPath(); g.arc(px, py, (16 + 74 * u) * d, 0, 2 * Math.PI); g.stroke(); }
+    if (Math.floor(t / 220) % 2 === 0) { g.fillStyle = 'rgba(255,212,59,.5)'; g.beginPath(); g.arc(px, py, 15 * d, 0, 2 * Math.PI); g.fill(); } // (it blinks)
+    g.restore();
+    if (!P.tm) P.tm = setTimeout(() => { P.tm = 0; if (drw && drw.pulse === P && !$('drawing').hidden) drawDrawing(); else if (drw && drw.pulse === P) drw.pulse = null; }, 40);
   }
   /** The north arrow and the scale bar, at the upper right. */
   /* (beta 7.16, Theme) Dark (Settings › Theme): the Drawing's plan stays a white sheet of paper, as a PDF viewer shows a page, on the app's dark
@@ -27818,7 +27834,7 @@
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records, runs, ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}) }; // (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
+      records, runs, ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -27836,7 +27852,7 @@
     return true;
   }
   async function spliceInit() {
-    const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
+    const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; await splSymRead(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
     return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
@@ -28112,8 +28128,17 @@
     LOG.info('splice.map', { el: elemOf(p) });
     splBack = { name: c.name, place: splPlace(place) }; // (stage 29, item 71) where the page was, for ‹ Back to splicing
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
-    map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19));
+    map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
+  }
+  /* (stage 40, item 156) the map's pulse on what Show on the map found: three red rings grow out of it, one after the other, for about 3 s (CSS; reduced
+     motion: one ring, still), then gone (the found record's own ring stays) */
+  let mapPulseM = null;
+  function mapPulse(lat, lon) {
+    if (!document.getElementById('gesaaPulseCss')) { const st = document.createElement('style'); st.id = 'gesaaPulseCss'; st.textContent = '.gesaa-pulse{pointer-events:none}.gesaa-pulse i{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border:4px solid rgba(240,62,62,.95);border-radius:50%;opacity:0;animation:gpulse 1.1s ease-out 3}.gesaa-pulse i:nth-child(2){animation-delay:.5s}.gesaa-pulse i:nth-child(3){animation-delay:1s}@keyframes gpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(5.5);opacity:0;border-width:1px}}@media (prefers-reduced-motion:reduce){.gesaa-pulse i{animation:none;opacity:1;transform:scale(2.2)}.gesaa-pulse i+i{display:none}}'; document.head.appendChild(st); }
+    if (mapPulseM) { map.removeLayer(mapPulseM); mapPulseM = null; }
+    const m = L.marker([lat, lon], { keyboard: false, interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'gesaa-pulse', html: '<i></i><i></i><i></i>', iconSize: [0, 0] }) }).addTo(map); mapPulseM = m;
+    setTimeout(() => { if (mapPulseM === m) { map.removeLayer(m); mapPulseM = null; } }, 3400);
   }
   /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
      on drawing") where the page was when it showed a record on the map or the Drawing (its view, zoom and pan, panel, selection, View / Edit),
@@ -28139,7 +28164,7 @@
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
     const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
-    drw.found = String(it.p.id); drawCefShow(it.p.id); splBackSync();
+    drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); splBackSync(); // ((stage 40, item 156) it pulses)
     return true;
   }
   /* (stage 30, item 80, the owner: "add pressing esc on keyboard goes back to splicing") Esc on the Drawing or the map after Show: back */
@@ -28149,7 +28174,41 @@
     if (top !== 'drawing' && !onMap) return;
     e.preventDefault(); e.stopPropagation(); splBackGo();
   }, true);
-  window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
+  /* (stage 40, item 153, the owner: "to reduce confusion, just use the model block in the drawing same for the splicing single line diagram") each kind
+     of NAP box of this project as the plan draws it (item 157): GeDxfTpl.napShape, the plan's own NAP box from the company template (its block, its
+     lines at Plan style's "NAP boxes: lines", its texts along its long side or level as "NAP box labels" says), in the block's own way, centred, block
+     units: { '<NAP type>|new' | '<NAP type>|ex': { w, h, lw (mm on the sheet), block, prims: [{ k: 'pl', pts, close } | { k: 'fl', pts } | { k: 'tx', p,
+     s, h, rot, ha, va }] } }. A kind the template has no block for (or no template, the simple DXF): not given, and the splicing draws its own. */
+  let splSymC = null, splSymK = null; // (the last read: { name, syms }; the shapes made from one template at one Plan style: { txt, lw, ta, by })
+  async function splSymRead(name) { let syms = {}; try { syms = await spliceNapSyms(); } catch (e) { LOG.warn('splice.napsym', errInfo(e)); } splSymC = { name, syms }; return syms; }
+  async function spliceNapSyms() {
+    const out = {}; if (dxfMode() !== 'tpl') return out;
+    const txt = await seedText(S.project).catch(() => null); if (typeof txt !== 'string' || !txt) return out;
+    if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfTpl || typeof GeDxfTpl.napShape !== 'function') return out; // (loaded when first needed, as the plan does)
+    const st = plStyle().nap || {}, lw = st.lw === 'thin' ? 'thin' : +st.lw || 50, ta = st.ta === 'level' ? 'level' : 'along';
+    if (!splSymK || splSymK.txt !== txt || splSymK.lw !== lw || splSymK.ta !== ta) splSymK = { txt, lw, ta, by: new Map() };
+    const want = new Set(), key = (t, ex) => `${t || 'NAP 1x8'}|${ex ? 'ex' : 'new'}`;
+    projPoints().forEach((p) => { const b = p.boq || {};
+      if (elemOf(p) === 'NAP') want.add(key(b.napType, p.status === 'Existing'));
+      if (p.nap || p.napId) want.add(key(b.napType, b.napSt === 'Existing'));
+      if (p.nap2 || p.nap2Id) want.add(key(b.nap2Type, b.nap2St === 'Existing')); });
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    for (const k of want) {
+      if (!splSymK.by.has(k)) { const [type, ex] = k.split('|'); let s = null;
+        try { s = GeDxfTpl.napShape(txt, type, ex === 'ex', { lw }); } catch (e) { LOG.warn('splice.napshape', { type, ...errInfo(e) }); }
+        let sym = null;
+        if (s && s.w > 0 && s.h > 0) {
+          const prims = [];
+          (s.lines || []).forEach((l) => { if (l && Array.isArray(l.pts) && l.pts.length > 1) prims.push(l.fill ? { k: 'fl', pts: l.pts } : { k: 'pl', pts: l.pts, close: !!l.closed }); });
+          (s.texts || []).forEach((t) => { if (t && String(t.s || '').trim()) prims.push({ k: 'tx', p: [r3(+t.x || 0), r3(+t.y || 0)], s: String(t.s), h: r3(+t.h || 1), rot: ta === 'level' ? 0 : +t.a || 0, ha: +t.ha || 0, va: +t.va || 0 }); });
+          if (prims.some((o) => o.k !== 'tx')) sym = { w: s.w, h: s.h, lw: s.lw == null ? 0.25 : r3(s.lw / 100), block: s.block, prims }; // (Thin: the template's own lines, drawn at 0.25 mm)
+        }
+        splSymK.by.set(k, sym); }
+      const sym = splSymK.by.get(k); if (sym) out[k] = sym;
+    }
+    return out;
+  }
+  window.__spliceHost = { init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
     planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
@@ -28719,6 +28778,9 @@
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
   window.__polecam.planShown = () => (psRec === undefined ? 'not read' : psRec ? { proj: psRec.proj, rh: psRec.rh, row: psRec.row, day: psRec.day, made: psRec.made, items: psRec.ph.list.items.length / 4 } : null); // ((stage 35, item 123) tests: the plan kept on the phone)
   window.__polecam.drwRedraw = () => { const t0 = performance.now(); drawDrawing(); return performance.now() - t0; };
+  window.__polecam.drwPulse = () => (drw && drw.pulse ? { id: drw.pulse.id, ms: Math.round(performance.now() - drw.pulse.t0) } : null); // ((stage 40, item 156) for tests)
+  window.__polecam.mapPulse = () => !!mapPulseM; // ((stage 40, item 156) for tests)
+  window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)

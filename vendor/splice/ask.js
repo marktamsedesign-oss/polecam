@@ -77,6 +77,8 @@
     return 'pole';
   }
   /* (stage 39, item 149) a NAP box's kind from its type: its splitters' ratio (1x8, 1:16, 2x1:8; else an LCP 1:4, a NAP 1:8) and how many (a Double: two) */
+  /* (stage 40, item 153) the NAP box the plan draws for a NAP kind (the app's GeDxfTpl.napShape) (P.napSyms '<type>|new' or '|ex'); null: the splicing draws its own */
+  function napSym(P, type, st) { var S = (P && P.napSyms) || {}, k = String(type || 'NAP 1x8') + '|' + (st === 'existing' ? 'ex' : 'new'), o = S[k]; return o && Array.isArray(o.prims) && o.prims.length && o.w > 0 && o.h > 0 ? o : null; }
   function napKind(t) { t = String(t || ''); var m = t.match(/1\s*[x:]\s*(\d+)/i), lcp = /lcp/i.test(t), r = m ? +m[1] : lcp ? 4 : 8;
     return { ratio: r >= 2 && r <= 64 ? r : lcp ? 4 : 8, n: /double|2\s*x\s*1\b|2\s*x\s*1\s*:/i.test(t) ? 2 : 1, lcp: lcp }; }
   function hav(a, b) {
@@ -122,7 +124,7 @@
         add({ id: r.id, type: 'closure', bypass: true, name: cName[r.id], code: bn.code, status: stOf(r.status), coords: llTxt(r), size: '', at: bn.code || '', where: 'Site',
           odfs: os.map(function (o, i) { return { id: o.id, name: 'ODF' + (i + 1), ports: parseInt(String((o.boq || {}).odf || ''), 10) || 0, status: stOf(o.status), fdu: o.fduId ? String(o.fduId).trim().toUpperCase() : (bn.code || bn.name.replace(/[^A-Z0-9]+/g, '')) + '_' + String(o.poleId || 'FDU_00' + (i + 1)).trim().toUpperCase(), label: o.fduLabel ? String(o.fduLabel).trim().toUpperCase() : '' }; }), later: !!r.later }); /* ([A2] demo 7: each ODF's FDU ID, as a site's: <site code>_<its record's ID>; Beta 7.34, item 60: as typed (fduId), its label (fduLabel)) */
       } else if (k === 'closure') add({ id: r.id, type: 'closure', name: cName[r.id], status: stOf(b.cloSt || r.status), coords: llTxt(r.cloPos && llTxt(r.cloPos) ? r.cloPos : r), size: b.clo || '', at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) });
-      else if (k === 'dnap') { var nid = String(r.napId || r.poleId || 'DUMMY NAP').trim().toUpperCase(); add({ id: r.id, type: 'dnap', name: nid, code: '', status: stOf(b.napSt || r.status), fdu: nid.replace(/[^A-Z0-9]+/g, '') + '_DNAP', ports: 0, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) }); }
+      else if (k === 'dnap') { var nid = String(r.napId || r.poleId || 'DUMMY NAP').trim().toUpperCase(); add({ id: r.id, type: 'dnap', name: nid, code: '', status: stOf(b.napSt || r.status), sym: napSym(P, 'Dummy NAP', stOf(b.napSt || r.status)), fdu: nid.replace(/[^A-Z0-9]+/g, '') + '_DNAP', ports: 0, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r) }); }
     });
     /* (stage 39, item 149) each NAP box on a cable (r._naps: a pole's own boxes and the NAP pins standing on it): a point of its own beside its
        pole (<pole>~nap, <pole>~nap2), so a pole with a closure (or a dummy NAP) and a NAP shows both. It sits on one RUN passing the pole (one
@@ -131,7 +133,7 @@
     recs.forEach(function (r) { if (!Array.isArray(r._naps) || !r._naps.some(Boolean)) return; var ids = [];
       r._naps.forEach(function (q, i) { if (!q) return; /* (one left out here: A.hide) */ var sid = r.id + '~nap' + (i ? i + 1 : ''), k = napKind(q.type), nm = String(q.id || '').trim().toUpperCase() || (k.lcp ? 'LCP' : 'NAP') + ' AT ' + String(r.poleId || r.id).trim().toUpperCase();
         by[sid] = Object.assign({}, r, { id: sid, _naps: null });
-        add({ id: sid, type: 'nap', name: nm, status: stOf(q.st), kind: q.type, ratio: k.ratio, n: k.n, lcp: k.lcp, pole: r.id, src: q.src, pin: !!q.pin, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r), coords: llTxt(r) }); ids.push(sid); });
+        add({ id: sid, type: 'nap', name: nm, status: stOf(q.st), kind: q.type, sym: napSym(P, q.type, stOf(q.st)), ratio: k.ratio, n: k.n, lcp: k.lcp, pole: r.id, src: q.src, pin: !!q.pin, at: r.poleId || '', where: r.element || 'Pole', mount: mountOf(r), coords: llTxt(r) }); ids.push(sid); });
       napAt[r.id] = ids;
       var best = null; runs.forEach(function (R) { var i = R.path.indexOf(r.id); if (i < 0) return; var mid = i > 0 && i < R.path.length - 1; if (!best || (mid && !best.mid)) best = { fid: R.fid, mid: mid }; });
       if (best) napRun[r.id] = best.fid; });
@@ -338,7 +340,8 @@
     if (both.length) notes.push('both:' + both.join(', '));
     var out = { id: String(d.id || d.name || 'project'), name: String(d.name || ''), site: d.site || '', title: d.title || {}, refNames: d.refNames || [],
       records: recs, runs: runs.filter(function (R) { return R.path.length > 1; }), app: true, keys: 'ends', notes: notes, folded: folded, pins: pins,
-      meet: d.meet && typeof d.meet === 'object' ? JSON.parse(JSON.stringify(d.meet)) : {} }; /* (stage 38, item 147) where cables end with no closure, the app's rule: { id: { join, dn, same } } */
+      meet: d.meet && typeof d.meet === 'object' ? JSON.parse(JSON.stringify(d.meet)) : {},
+      napSyms: d.napSyms && typeof d.napSyms === 'object' ? JSON.parse(JSON.stringify(d.napSyms)) : {} }; /* ((stage 40, item 153) each NAP kind as the plan draws it: GeDxfTpl.napShape) */ /* (stage 38, item 147) where cables end with no closure, the app's rule: { id: { join, dn, same } } */
     /* (stage 36, item 131) the project as it was without the CEF plans' closures and UG cables (d.cefWas: those records and RUNs before; a
        record the CEF added: null), for the site's answers carried over (SplicePipe.open) */
     var W = d.cefWas; if (W && typeof W === 'object' && W.recs && W.runs) {
@@ -493,14 +496,33 @@
 
   /* (stage 39, item 149) where a NAP box's fibers come from: the work's ends (its homings, its start) its cable reaches through closures and other
      NAP boxes, an existing homing first, the nearest by cable; '' none */
-  function napFeed(B, A, id) {
-    var adj = {}, dist = {}, done = {}; dist[id] = 0;
+  function napFeed(B, A, id) { return napWay(B, A, id).h; }
+  /* (stage 40, item 153) the same, with how far it is (d) and the LCPs on the way from the box to it (lcps, the nearest the box first) */
+  function napWay(B, A, id) {
+    var adj = {}, dist = {}, done = {}, prev = {}; dist[id] = 0;
     B.pieces.forEach(function (c) { (adj[c.from] = adj[c.from] || []).push({ o: c.to, len: +c.len || 0 }); (adj[c.to] = adj[c.to] || []).push({ o: c.from, len: +c.len || 0 }); });
     for (;;) { var u = null; Object.keys(dist).forEach(function (k) { if (!done[k] && (u === null || dist[k] < dist[u])) u = k; }); if (u === null) break; done[u] = 1;
       var t = typeOf(B, u); if (u !== id && t !== 'closure' && t !== 'nap') continue; if (u !== id && B.ptBy[u] && B.ptBy[u].bypass) continue;
-      (adj[u] || []).forEach(function (e) { var d = dist[u] + e.len + 0.001; if (dist[e.o] == null || d < dist[e.o]) dist[e.o] = d; }); }
+      (adj[u] || []).forEach(function (e) { var d = dist[u] + e.len + 0.001; if (dist[e.o] == null || d < dist[e.o]) { dist[e.o] = d; prev[e.o] = u; } }); }
     var cand = legIdsOf(A).concat([A.start]).filter(function (t, i, a) { return t && a.indexOf(t) === i && dist[t] != null; });
-    var ex = cand.filter(function (t) { return isExistingEnd(B, t); }); return (ex.length ? ex : cand).sort(function (x, y) { return dist[x] - dist[y]; })[0] || '';
+    var ex = cand.filter(function (t) { return isExistingEnd(B, t); }), h = (ex.length ? ex : cand).sort(function (x, y) { return dist[x] - dist[y]; })[0] || '', L = [];
+    for (var x = h ? prev[h] : null, k = 0; x && x !== id && k < 9999; x = prev[x], k++) { var q = B.ptBy[x]; if (q && q.type === 'nap' && q.lcp) L.push(x); }
+    return { h: h, d: h ? dist[h] : 0, lcps: L.reverse() };
+  }
+  /* (stage 40, item 153, the owner's reference: an LCP 1:4 whose outputs feed the NAPs further on, each a 1:16) the NAP boxes an LCP's outputs feed:
+     each NAP box (not an LCP) on the work's cables from the nearest LCP before it (between it and its homing) with an output free, the boxes taken
+     in order from the homing, as many outputs as its splitters; A.napFrom[id]: 'home' (its own fiber from the homing) or an LCP before it (changed
+     on its page). Returns { src: { <box>: <lcp> }, ord: the fed boxes in order from the homing } */
+  function napSrcs(B, A, R, pts) {
+    var src = {}, used = {}, info = [], nf = A.napFrom && typeof A.napFrom === 'object' ? A.napFrom : {};
+    pts.forEach(function (o) { if (!o.nap || o.nap.lcp || R.beyond[o.id]) return; var w = napWay(B, A, o.id); if (!w.h) return;
+      info.push({ id: o.id, n: o.nap.n || 1, d: w.d, up: w.lcps.filter(function (l) { return !R.beyond[l]; }) }); });
+    var cap = function (l) { var p = B.ptBy[l]; return p ? (p.n || 1) * (p.ratio || 4) : 0; };
+    var take = function (x, l) { if ((used[l] || 0) + x.n > cap(l)) return false; used[l] = (used[l] || 0) + x.n; src[x.id] = l; return true; };
+    info.sort(function (a, b) { return a.d - b.d; });
+    info.forEach(function (x) { var v = nf[x.id]; if (v && v !== 'home' && x.up.indexOf(v) >= 0) take(x, v); });
+    info.forEach(function (x) { if (nf[x.id] || src[x.id]) return; x.up.some(function (l) { return take(x, l); }); });
+    return { src: src, ord: info.filter(function (x) { return src[x.id]; }).map(function (x) { return x.id; }), up: info.reduce(function (o, x) { o[x.id] = x.up; return o; }, {}) };
   }
   /* the app: a RUN's cable ID is typed once and kept on the RUN; each piece prints it with -L1, -L2… (as the reference drawings do) */
   function cidOf(c) { return c && c.cid ? String(c.cid).replace(/-L\d+$/i, '') + '-L' + c.j : ''; }
@@ -519,8 +541,9 @@
       if (((p.type === 'closure' && !p.bypass) || p.type === 'dnap' || p.type === 'meet' || p.type === 'nap') && p.mount) o.mount = { kind: p.mount.kind, id: p.mount.id };
       /* (stage 39, item 149) a NAP box: on the drawings as a dummy NAP is (an end of its own on the cable, the main passing), its splitters' inputs
          its ports (a fiber of the main dropped to each), its kind, ratio and outputs said ([E72]) */
-      if (p.type === 'nap') { o.type = 'dnap'; o.nap = { kind: p.kind, ratio: p.ratio, n: p.n, lcp: !!p.lcp }; o.fdu = p.name; o.ports = p.n; o.pig = p.n; o.coords = p.coords || ''; return o; }
+      if (p.type === 'nap') { o.type = 'dnap'; o.nap = { kind: p.kind, ratio: p.ratio, n: p.n, lcp: !!p.lcp }; if (p.sym) o.sym = p.sym; o.fdu = p.name; o.ports = p.n; o.pig = p.n; o.coords = p.coords || ''; return o; }
       if (p.type === 'meet') { o.type = 'closure'; o.meet = true; if (((P.meet || {})[p.id] || {}).riser) o.meetRiser = true; } /* ((stage 39, item 152) the same cable, AE to UG: said on its note) */ /* (stage 37, item 141) cables meeting with no closure: drawn where a closure would be, as a note */
+      if (p.type === 'dnap' && p.sym) o.sym = p.sym;
       if (p.type === 'dnap' && A.pig && A.pig[p.id] != null && A.pig[p.id] !== '') o.pig = +A.pig[p.id];
       if (isEndType(p.type)) {
         o.fdu = p.fdu; var sz = p.ports || +A.size[p.id] || 0; if (sz) o.ports = sz; if (p.odfAt) o.odfAt = p.odfAt; /* (stage 36, item 130) */
@@ -572,8 +595,11 @@
     handWays(B, A).forEach(function (w) { var k = [w.a, w.b].sort().join('|'); if (pair[k]) return; pair[k] = 1; var o = linkOf(w.id, w.a, w.b, true); o.via = w.via; links.push(o); });
     /* (stage 39, item 149) each NAP box on the work's cables: a fiber of the main from the work's homing nearest by cable (an existing one first)
        to each of its splitters, after the work's own legs (so the next free fibers; changed on its page: A.legs['n-<id>'].fix) */
-    if (A.started && A.start) pts.forEach(function (o) { if (!o.nap || R.beyond[o.id]) return; var h = napFeed(B, A, o.id); if (!h) return;
+    /* (stage 40, item 153) a box an LCP feeds: its leg from that LCP's output (after the boxes fed from the homing, in order along the cable) */
+    var NS = A.started && A.start ? napSrcs(B, A, R, pts) : { src: {}, ord: [], up: {} };
+    if (A.started && A.start) pts.forEach(function (o) { if (!o.nap || R.beyond[o.id] || NS.src[o.id]) return; var h = napFeed(B, A, o.id); if (!h) return;
       var L = linkOf('n-' + o.id, h, o.id, true); L.fibers = o.nap.n; L.nap = true; links.push(L); });
+    NS.ord.forEach(function (id) { var o = pts.filter(function (q) { return q.id === id; })[0]; if (!o) return; var L = linkOf('n-' + id, NS.src[id], id, true); L.fibers = o.nap.n; L.nap = true; L.lcp = true; links.push(L); });
     var model = { kind: 'access', fpt: 12, stage: set.stage === 'built' ? 'built' : 'plan', rules: { tube: set.tube === 'fresh' ? 'fresh' : 'lowest', future: 'cable', split: 'half' },
       title: Object.assign({}, P.title), points: pts, cables: cables, links: links,
       /* [A4] (demo 7, item 47) the readings per port ('site|port': { otdr, opm, date }), as tested: the FTP and As-Built print them */
@@ -584,7 +610,7 @@
       Object.keys(dots).forEach(function (fid) { dots[fid] = SP.parseRanges(dots[fid].join(',')); });
       cables.forEach(function (c) { if (c.status === 'existing' && dots[c.fid] && dots[c.fid].length) c.used = SP.fmtRanges(SP.parseRanges(c.used).concat(dots[c.fid])); });
     }
-    return { model: model, B: B, reach: R, dots: dots };
+    return { model: model, B: B, reach: R, dots: dots, napSrc: NS }; /* ((stage 40, item 153) napSrc: the boxes the LCPs feed) */
   }
 
   /* the questions, in the order they are asked; each is done or still to answer */
@@ -611,7 +637,7 @@
   }
   /* everything the page needs for one state: the model, the drawing, the plan and the questions */
   function compute(P, A, set) {
-    var mm = modelOf(P, A, set), r = SP.build(mm.model, ['sld']), ctx = { P: P, A: A, set: set, model: mm.model, B: mm.B, reach: mm.reach, dots: mm.dots, sheets: r.sheets, plan: r.plan };
+    var mm = modelOf(P, A, set), r = SP.build(mm.model, ['sld']), ctx = { P: P, A: A, set: set, model: mm.model, B: mm.B, reach: mm.reach, dots: mm.dots, napSrc: mm.napSrc, sheets: r.sheets, plan: r.plan };
     mm.B.beyond = mm.reach.beyond;
     ctx.qs = questions(P, A, set, ctx);
     ctx.left = ctx.qs.filter(function (q) { return q.key !== 'ready' && !q.done; }).length;

@@ -126,13 +126,16 @@
     L.push({ a: 'hide', label: 'Hide' + gn, sub: 'Off the sheets, the PDF and the DXF (SHOW, or Changed by hand, brings it back)', why: ro || (hk.length ? '' : 'Not one to hide') });
     var dl = EN.delOf(grp), dn = dl.pts.length + dl.cabs.length + dl.notes.length, svy = dl.pts.filter(function (id) { return !EN.placed(id); }).length + dl.cabs.filter(function (f) { return !EN.placed(f, true); }).length;
     L.push({ a: 'del', label: (dn && svy === dn ? 'Remove' : 'Delete') + gn, sub: dn && svy === dn ? 'From the splicing details (its record stays)' : '', why: ro || (dn ? '' : dl.plan && dl.plan.length ? 'On the plan: delete it there' : 'Not one to delete: hide it in Edit instead'), bad: true });
-    var rec = enc || ''; if (!rec && cf) { var pc = C.piecesOf(cf)[0]; rec = pc && (pc.path || []).filter(function (id) { return C.appRec(id); })[0] || ''; }
-    L.push({ a: 'map', v: rec, label: 'Show on the map', sub: cf ? 'Its first pole on the app\'s map' : 'On the app\'s map, ringed', why: !C.canHost('showOnMap') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the map' : 'Not a point on the map') : '' });
-    L.push({ a: 'drw', v: rec, label: 'Show on the Drawing', sub: cf ? 'Its first pole, centred on the app\'s Drawing' : 'Centred and picked on the app\'s Drawing', why: !C.canHost('showOnDrawing') ? 'The app is not here (the page opened on its own)' : !rec || !C.appRec(rec) ? (enc || cf ? 'Placed here: it has no survey record on the Drawing' : 'Not a point on the Drawing') : '' });
+    /* (stage 40, item 156) its record on the plan (C.showRec: a NAP box's pin or pole, a closure's or dummy NAP's pin, an ODF, a site); a cable: its
+       first pole. Placed on this page only: said in plain words (soft), not as an error */
+    var rec = enc ? C.showRec(enc) : ''; if (!rec && cf) { var pc = C.piecesOf(cf)[0]; rec = pc && (pc.path || []).filter(function (id) { return C.appRec(id); })[0] || ''; }
+    var only = 'Only on the splicing details: it was added here, not on the plan';
+    L.push({ a: 'map', v: rec, label: 'Show on the map', sub: cf ? 'Its first pole on the app\'s map' : 'On the app\'s map, ringed', soft: !!rec || !!enc || !!cf, why: !C.canHost('showOnMap') ? 'The app is not here (the page opened on its own)' : !rec ? (enc || cf ? only : 'Not a point on the map') : '' });
+    L.push({ a: 'drw', v: rec, label: 'Show on the Drawing', sub: cf ? 'Its first pole, centred on the app\'s Drawing' : 'Centred and picked on the app\'s Drawing', soft: !!rec || !!enc || !!cf, why: !C.canHost('showOnDrawing') ? 'The app is not here (the page opened on its own)' : !rec ? (enc || cf ? only : 'Not a point on the Drawing') : '' });
     return L;
   }
   function cmHtml(L, title, sub) {
-    var it = function (x, j) { return '<button type="button" role="menuitem" class="cmi' + (x.bad ? ' bad' : '') + (x.subs ? ' hassub' : '') + '" data-cm="' + x.a + '" data-j="' + j + '"' + (x.v != null ? ' data-v="' + esc(x.v) + '"' : '') + (x.why ? ' aria-disabled="true" title="' + esc(x.why) + '"' : '') + (x.subs ? ' aria-haspopup="menu" aria-expanded="false"' : '') + '><span class="cmt">' + esc(x.label) + (x.subs ? '<i aria-hidden="true">▸</i>' : '') + '</span>' + (x.why ? '<small>' + esc(x.why) + '</small>' : x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</button>'; };
+    var it = function (x, j) { return '<button type="button" role="menuitem" class="cmi' + (x.bad ? ' bad' : '') + (x.subs ? ' hassub' : '') + '" data-cm="' + x.a + '" data-j="' + j + '"' + (x.v != null ? ' data-v="' + esc(x.v) + '"' : '') + (x.why ? ' aria-disabled="true" title="' + esc(x.why) + '"' + (x.soft ? ' data-soft="1"' : '') : '') + (x.subs ? ' aria-haspopup="menu" aria-expanded="false"' : '') + '><span class="cmt">' + esc(x.label) + (x.subs ? '<i aria-hidden="true">▸</i>' : '') + '</span>' + (x.why ? '<small>' + esc(x.why) + '</small>' : x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</button>'; };
     return '<div class="cmh">' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' + L.map(it).join('');
   }
   function cmOpen(cx, cy, key, mm) {
@@ -183,7 +186,7 @@
   document.addEventListener('click', function (e) {
     if (!CM) return; var b = e.target.closest && e.target.closest('.ctxm .cmi');
     if (!b) { if (!(e.target.closest && e.target.closest('.ctxm'))) cmClose(); return; }
-    e.stopPropagation(); e.preventDefault(); if (e.detail > 0 && !CM.down) return; /* (stage 32: the finger that opened it lifted over an item: not a choice) */ if (b.getAttribute('aria-disabled') === 'true') { window.UI.toast(b.getAttribute('title'), 'bad'); return; }
+    e.stopPropagation(); e.preventDefault(); if (e.detail > 0 && !CM.down) return; /* (stage 32: the finger that opened it lifted over an item: not a choice) */ if (b.getAttribute('aria-disabled') === 'true') { window.UI.toast(b.getAttribute('title'), b.getAttribute('data-soft') ? '' : 'bad', { always: true }); return; } /* ((stage 40, item 156) said each time; plain words for what is only on this page) */
     var a = b.getAttribute('data-cm'); if (a === 'addm') { cmSub(!CM.sub); return; } cmDo(a, b.getAttribute('data-v'));
   }, true);
   document.addEventListener('pointerdown', function (e) { if (CM && e.target.closest && e.target.closest('.ctxm')) CM.down = true; if (CM && !(e.target.closest && e.target.closest('.ctxm')) && Date.now() - CM.t > 300) cmClose(); }, true);

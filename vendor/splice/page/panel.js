@@ -353,10 +353,10 @@
     return elHead(at, m[1], m[2] || '', phk, phn) + (phk && (phn || ST.phOpen === at) ? PH(at) : '') + detCard(id, fieldsOf(id)) + h.slice(m[0].length);
   }
   function elHead(at, title, sub, phk, phn) {
-    var id = at.slice(4), ex = C.ptSt(id) === 'existing', f = window.UIenc.recField(id), rec = f && f.rec, ro = !!ST.viewOnly, byp = window.UIbyp && window.UIbyp.isByp(id);
+    var id = at.slice(4), ex = C.ptSt(id) === 'existing', f = window.UIenc.recField(id), t0 = C.ptType(id), rec = t0 === 'closure' || t0 === 'dnap' ? C.showRec(id) || (f && f.rec) : (f && f.rec) || C.showRec(id), ro = !!ST.viewOnly /* ((stage 40, item 156) a closure or dummy NAP: its pin, else its own record; an ODF: its record) */, byp = window.UIbyp && window.UIbyp.isByp(id);
     var b = '';
-    if (rec && C.canHost('showOnMap') && C.appRec(rec)) b += '<button type="button" class="ib" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)" aria-label="Show it on the map">' + ICO.pin + '</button>';
-    if (rec && C.canHost('showOnDrawing') && C.appRec(rec)) b += '<button type="button" class="ib" data-drw="' + esc(rec) + '" title="Show it on the Drawing (the page closes, your work is kept)" aria-label="Show it on the Drawing">' + ICO.draw + '</button>';
+    if (rec && C.canHost('showOnMap') && C.planRec(rec)) b += '<button type="button" class="ib" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)" aria-label="Show it on the map">' + ICO.pin + '</button>';
+    if (rec && C.canHost('showOnDrawing') && C.planRec(rec)) b += '<button type="button" class="ib" data-drw="' + esc(rec) + '" title="Show it on the Drawing (the page closes, your work is kept)" aria-label="Show it on the Drawing">' + ICO.draw + '</button>';
     if (phk) b += '<button type="button" class="ib cam" data-el="cam" aria-expanded="' + !!(phn || ST.phOpen === at) + '" title="Its photos' + (phn ? ': ' + phn : '') + '" aria-label="Its photos: ' + phn + '">' + ICO.cam + (phn ? '<span class="n">' + phn + '</span>' : '') + '</button>';
     var del = (window.UIenc.delRow(id).match(/<button[\s\S]*<\/button>/) || [''])[0].replace('class="btn sm bad-o"', 'class="mi danger"');
     var menu = (ro ? '' : '<button type="button" class="mi" data-ed="det" data-v="' + esc(id) + '">Edit all details…</button>') + (byp && !ro ? '<button type="button" class="mi" data-by="fedit" data-v="' + esc(id) + '">Edit FDUs…</button>' : '') + (f && !ro ? '<button type="button" class="mi" data-ren="ask">Rename ID</button>' : '') +
@@ -784,7 +784,7 @@
   }
 
   function toggle(p) { if (p === 'miss') { ST.missOpen = !ST.missOpen; renderHead(); var b = $('missBtn'); if (b) b.focus(); return; } if (p === 'strkm0') { C.change('straight splice every 2 km / 4 km', function () { delete ST.A.strKm; }); return; } var a = p.split(':'); if (a[0] === 'fold') { var m = { done: 'showDone', spare: 'showSpare', boq: 'showBoq' }[a[1]]; if (m) ST[m] = !ST[m]; } else if (a[0] === 'more') { ST.more2 = Object.assign({}, ST.more2); ST.more2[a[1]] = !ST.more2[a[1]]; } renderPanel(); }
-  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped, napFix: napFix, napDel: napDel, pnRange: pnRange };
+  window.UIpanel = { cefMsg: cefMsg, cefMsgs: cefMsgs, elAct: elAct, tipsOn: tipsOn, follow: follow, setStrKm: setStrKm, more: more, itemHtml: itemHtml, toggle: toggle, renderPanel: renderPanel, renderHead: renderHead, openPanel: openPanel, goNext: goNext, items: items, counts: counts, qAct: qAct, legAct: legAct, fduAct: fduAct, cabAct: cabAct, cidSave: cidSave, liveOf: liveOf, tubesOf: tubesOf, top: top, legC: legC, FNAME: FNAME, FRGB: FRGB, paintMany: paintMany, pmTyped: pmTyped, napFix: napFix, napFrom: napFrom, boxPort: boxPort, napDel: napDel, pnRange: pnRange };
   function bindSpl() { if (window.UIspl) window.UIspl.bind(); if (window.UIbyp) window.UIbyp.bind(); if (window.UIterm) window.UIterm.bind(); bindPorts(); }
   function encHtml(id) { return window.UIspl ? window.UIspl.html(id) : ''; }
   /* (stage 39, item 149, the owner: "added a LCP 1:4 ... it does insert on the cable but does not appear on the splicing details") a NAP box on the
@@ -795,16 +795,42 @@
   function napHtml(id) {
     var q = B().ptBy[id]; if (!q) return top('NAP box', 'not on the plan any more');
     var L = napLeg(id), fs = L && L.fibers && L.fibers.length ? L.fibers[L.fibers.length - 1] : null, ro = ST.viewOnly, home = L ? (L.a === id ? L.b : L.a) : '', hp = L ? (L.a === id ? L.portsB : L.portsA) || [] : [];
-    var h = top(C.encWord(id), esc(C.encKind(id)));
-    h += '<p class="lead"><small>A NAP box on the cable: the main passes through it; a fiber of the main is dropped to ' + (q.n > 1 ? 'each of its ' + q.n + ' splitters' : 'its splitter') + ' (the app takes the next free fiber after this work\'s other drops' + (home ? ', from ' + esc(nm(home)) : '') + '). Its kind and ID come from the plan.</small></p>';
+    var h = top(C.encWord(id), esc(C.encKind(id))), rec = C.showRec(id), sb = '';
+    /* (stage 40, item 156) Show on the map and on the Drawing: its pin, or its pole (a pole's own box) */
+    if (rec && C.canHost('showOnMap')) sb += '<button type="button" class="ib" data-map="' + esc(rec) + '" title="Show it on the map (the page closes, your work is kept)" aria-label="Show it on the map">' + ICO.pin + '</button>';
+    if (rec && C.canHost('showOnDrawing')) sb += '<button type="button" class="ib" data-drw="' + esc(rec) + '" title="Show it on the Drawing (the page closes, your work is kept)" aria-label="Show it on the Drawing">' + ICO.draw + '</button>';
+    if (sb) h = h.replace('</h3></div>', '</h3><span class="ptopb">' + sb + '</span></div>');
+    var NS = ctx().napSrc || {}, src = (NS.src || {})[id] || '', ups = (NS.up || {})[id] || [];
+    h += '<p class="lead"><small>A NAP box on the cable: the main passes through it; ' + (src ? (q.n > 1 ? 'its splitters take outputs' : 'its splitter takes an output') + ' of ' + esc(nm(src)) + '\'s splitter (an LCP feeds the NAP boxes after it on the cable), on the next free fiber after it' : 'a fiber of the main is dropped to ' + (q.n > 1 ? 'each of its ' + q.n + ' splitters' : 'its splitter') + ' (the app takes the next free fiber after this work\'s other drops' + (home ? ', from ' + esc(nm(home)) : '') + ')') + '. Its kind and ID come from the plan.</small></p>';
     h += '<div class="sec">' + (q.n > 1 ? 'Its splitters' : 'Its splitter') + '</div><div class="naps">';
     for (var i = 1; i <= q.n; i++) { var f = fs && fs.list ? fs.list[i - 1] : null;
-      h += '<div class="napr" data-napi="' + i + '"><b>' + (q.n > 1 ? 'Splitter ' + i + ' · 1:' + q.ratio : 'Splitter 1:' + q.ratio) + '</b><span>In: ' + (f ? '<b class="mono">F' + f + '</b> of ' + esc(fs.cable && !/TBF/.test(fs.cable) ? fs.cable : C.cabSz(C.cabOf(fs.key)) || 'the main') + (hp[i - 1] ? ' · from ' + esc(nm(home)) + ' P' + hp[i - 1] : '') : 'not given yet (TBF)') + '</span><span>Out: P' + ((i - 1) * q.ratio + 1) + '-P' + (i * q.ratio) + ' (' + q.ratio + ' ports)</span></div>'; }
+      var feeds = q.lcp ? outsOf(id).filter(function (o) { return o.sp === i; }) : [];
+      h += '<div class="napr" data-napi="' + i + '"><b>' + (q.n > 1 ? 'Splitter ' + i + ' · 1:' + q.ratio : 'Splitter 1:' + q.ratio) + '</b><span>In: ' + (f ? '<b class="mono">F' + f + '</b> of ' + esc(fs.cable && !/TBF/.test(fs.cable) ? fs.cable : C.cabSz(C.cabOf(fs.key)) || 'the main') + (hp[i - 1] ? ' · from ' + esc(nm(home)) + ' ' + boxPort(home, hp[i - 1]) : '') : 'not given yet (TBF)') + '</span><span>Out: P' + ((i - 1) * q.ratio + 1) + '-P' + (i * q.ratio) + ' (' + q.ratio + ' ports)</span>' +
+        (feeds.length ? '<span class="napo">' + feeds.map(function (o) { return 'Out ' + o.o + ' → <b>' + esc(nm(o.box)) + '</b>'; }).join(' · ') + (feeds.length < q.ratio ? ' · ' + (q.ratio - feeds.length) + ' free' : '') + '</span>' : '') + '</div>'; }
     h += '</div>';
     if (!ro && fs && fs.list && fs.list.length) h += '<div class="sec">Its fiber' + (q.n > 1 ? 's' : '') + ' <small>dropped from the main</small></div><p class="lead"><small>The app\'s choice is F' + fr(fs.list) + '. Type another ' + (q.n > 1 ? 'first fiber of the main (the box takes ' + q.n + ' from it)' : 'fiber of the main') + '; Undo takes it back.</small></p>' +
       '<div class="napfx"><label>' + (q.n > 1 ? 'First fiber' : 'Fiber') + ' <input type="number" inputmode="numeric" min="1" max="' + (C.cabOf(fs.key) || {}).size + '" id="napFib" data-nap="' + esc(id) + '" value="' + fs.list[0] + '" aria-label="' + esc(nm(id) + ': the first fiber of the main dropped to it') + '"></label>' + ((ST.A.legs || {})['n-' + id] && ST.A.legs['n-' + id].fix ? '<button type="button" class="chip sm" data-xf="napauto" data-v="' + esc(id) + '" title="Back to the app\'s choice (the next free fiber)">The app\'s choice</button>' : '') + '</div>';
+    /* (stage 40, item 153) a NAP box after an LCP: which feeds it (the app's choice: the nearest LCP before it with an output free), changed here */
+    if (!q.lcp && (ups.length || src)) {
+      var cur = (ST.A.napFrom || {})[id] || '', opt = function (v, t) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+      h += '<div class="sec">Fed from</div><p class="lead"><small>An LCP before it on the cable can feed it (an output of the LCP\'s splitter), or it takes its own fiber of the main. Undo takes a change back.</small></p>' +
+        '<div class="napfx"><label>From <select id="napFrom" data-nap="' + esc(id) + '"' + (ro ? ' disabled' : '') + ' aria-label="' + esc(nm(id) + ': what feeds it') + '">' + opt('', 'The app\'s choice' + (!cur ? ' (' + (src ? nm(src) : 'its own fiber') + ')' : '')) + opt('home', 'Its own fiber of the main') +
+        ups.map(function (l) { return opt(l, nm(l) + ' (an output of its splitter)'); }).join('') + '</select></label></div>';
+    }
     if (!ro) h += '<div class="btnrow delrow"><button type="button" class="btn sm bad-o" data-xf="napdel" data-v="' + esc(id) + '" title="Remove it from the plan too (asked), or from the splicing details only">Remove…</button></div>';
     return h;
+  }
+  /* (stage 40, item 153) a box's port in words: an LCP's or NAP box's S1 IN, S1 OUT 2 (its outputs after its inputs), else P<n> */
+  function boxPort(id, k) { var q = B().ptBy[id]; if (!q || q.type !== 'nap') return 'P' + k; var n = q.n || 1, r = q.ratio || 8; return k <= n ? 'S' + k + ' IN' : 'S' + Math.ceil((k - n) / r) + ' OUT ' + ((k - n - 1) % r + 1); }
+  /* the NAP boxes an LCP's outputs feed: [{ box, sp: its splitter, o: the output }] */
+  function outsOf(id) { var q = B().ptBy[id], src = (ctx().napSrc || {}).src || {}, o = []; if (!q) return o; var n = q.n || 1, r = q.ratio || 8;
+    Object.keys(src).forEach(function (b) { if (src[b] !== id) return; var L = napLeg(b), ps = L ? (L.a === id ? L.portsA : L.portsB) || [] : []; ps.forEach(function (k) { if (k > n) o.push({ box: b, sp: Math.ceil((k - n) / r), o: (k - n - 1) % r + 1 }); }); });
+    return o.sort(function (a, b) { return a.sp - b.sp || a.o - b.o; }); }
+  /* what feeds a NAP box after an LCP: v '' the app's choice, 'home' its own fiber of the main, or an LCP before it (A.napFrom) */
+  function napFrom(id, v) {
+    var q = B().ptBy[id]; if (!q || q.lcp) return false; var cur = (ST.A.napFrom || {})[id] || ''; if (v === cur) return false;
+    return C.change('what feeds ' + nm(id), function () { var A0 = ST.A, o = Object.assign({}, A0.napFrom); if (v) o[id] = v; else delete o[id]; if (Object.keys(o).length) A0.napFrom = o; else delete A0.napFrom; },
+      { say: nm(id) + ': ' + (v === 'home' ? 'its own fiber of the main' : v ? 'fed from ' + nm(v) : 'fed as the app chooses') + ' · Undo takes it back', always: true });
   }
   /* its fibers set by hand on every piece of its cable its leg runs on (from first fiber v, as many as its splitters); '' : the app's choice */
   function napFix(id, v) {

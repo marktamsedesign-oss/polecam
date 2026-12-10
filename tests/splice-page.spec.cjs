@@ -207,11 +207,11 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   const fr = await ready(page);
   const fb = await page.evaluate(() => { const r = document.getElementById('spliceFrame').getBoundingClientRect(); return { x: r.left, y: r.top }; });
   /** A finger's tap on a part of the drawing (its key), the sheet lowered first so it is not under it. */
-  const tapKey = async (k) => {
+  const tapKey = async (k, twice) => { /* (twice: a double tap, (stage 40, item 155) in View what selects) */
     await fr.evaluate(() => window.UI.sheetTo('peek')); await wait(page, 450);
     /* (stage 35: near its left end, not its middle: a long port label's middle can sit under the drawing's round tools on the right) */
     const p = await fr.evaluate((key) => { const b = window.UIstage.boxOf(key), sv = document.getElementById('sv'), m = sv.getScreenCTM(), q = sv.createSVGPoint(); q.x = b[0] + Math.min(4, (b[2] - b[0]) / 2); q.y = 297 - (b[1] + b[3]) / 2; const r = q.matrixTransform(m); return { x: r.x, y: r.y }; }, k);
-    await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
+    await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); if (twice) await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 500);
   };
   const tapEl = async (sel) => { const p = await fr.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, sel); await page.touchscreen.tap(fb.x + p.x, fb.y + p.y); await wait(page, 400); };
   // the questions: the start's choices say "new dummy NAP", no "splicing only"
@@ -237,7 +237,7 @@ test('on a phone: a port\'s moving dash thin at the fit zoom; Add on the toolbar
   for (const [v, re] of [['det', /^port:d7pp20:1$/], ['sld', /^fib:/]]) {
     await fr.evaluate((w) => { window.AskPage.state.path = null; window.UI.setMode('view'); window.UI.setView(w); window.UIstage.fit(); }, v); await wait(page, 400);
     const k = await fr.evaluate((r) => [...window.UIcore.out().boxes.keys()].find((x) => new RegExp(r).test(x)), re.source);
-    await tapKey(k);
+    await tapKey(k, true);
     const f = await fr.evaluate(() => { const pl = document.querySelector('#selL .flow polyline'), c = pl && getComputedStyle(pl), kk = window.UIstage.k(), px = (x) => parseFloat(x) * (c.vectorEffect === 'non-scaling-stroke' ? 1 : kk);
       return pl ? { path: window.AskPage.state.path && window.AskPage.state.path.key, k: kk, w: px(c.strokeWidth), dash: c.strokeDasharray.split(/[ ,]+/).map(px), anim: c.animationName } : null; });
     assert.ok(f && f.path === k, `${v}: ${k} tapped: its path moves (${JSON.stringify(f)})`);

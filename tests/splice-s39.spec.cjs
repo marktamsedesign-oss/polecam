@@ -296,15 +296,19 @@ test('item 149: an LCP 1x4, a NAP 1x16 (its pin on its pole) and a Double LCP 2x
   for (const phone of [false, true]) {
     const { ctx, page, fr, errors } = await openPage({ phone, edit: napEdit }), tag = phone ? 'phone' : 'computer';
     await answer(fr); await wait(page, 500);
+    /* (stage 40, item 153: an LCP before it feeds a NAP box by default; here the NAP 1x16 takes its own fiber of the main, as stage 39 drew it) */
+    await S(fr, () => window.UIpanel.napFrom('d7pp10~nap', 'home')); await wait(page, 500);
     const words = (v) => S(fr, (w) => (window.UIcore.out(w).prims || []).filter((q) => q.k === 'tx').map((q) => String(q.s)), v);
+    const lcpIn = () => S(fr, () => window.UIcore.PIPE.ftpOut(window.AskPage.state.ctx).filter((r) => r.at === 'd7tn05~nap').map((r) => 'F' + r.fiber).join());
     const types = await S(fr, () => ['d7tn05~nap', 'd7pp10~nap', 'd7tn20~nap', 'd7tn20'].map((i) => i + ':' + window.UIcore.ptType(i)));
     assert.deepEqual(types, ['d7tn05~nap:nap', 'd7pp10~nap:nap', 'd7tn20~nap:nap', 'd7tn20:closure'], tag + ': each box its own point; CL-0820 and the Double LCP both on its pole');
     let sld = await words('sld');
-    for (const w of ['LCP-0001 (LCP 1X4)', 'SPLITTER 1:4 · IN: F7 · OUT: P1-P4', 'DLCP-0003 (DOUBLE LCP 2X1:8)', 'SPLITTER 1 (1:8) · IN: F8 · OUT: P1-P8', 'SPLITTER 2 (1:8) · IN: F9 · OUT: P9-P16', 'NAP-0002 (NAP 1X16)', 'SPLITTER 1:16 · IN: F10 · OUT: P1-P16', 'NAP BOX (SPLITTER)', 'POLE: TP-0805'])
+    /* ((stage 40, item 154) a box's words: its ID and its pole only; its kind in the legend) */
+    for (const w of ['LCP-0001', 'DLCP-0003', 'NAP-0002', 'POLE: TP-0805', 'POLE: PP-0010', 'PROPOSED LCP 1X4', 'PROPOSED DOUBLE LCP 2X1:8', 'PROPOSED NAP 1X16'])
       assert.ok(sld.includes(w), tag + ': on the single line: ' + w + ' · ' + sld.filter((x) => /SPLIT|NAP|LCP/.test(x)).join(' / '));
     assert.ok(sld.some((w) => /CL-0820/.test(w)), tag + ': the closure too');
     const det = await S(fr, () => { window.UI.setView('det'); return (window.UIcore.out('det').prims || []).filter((q) => q.k === 'tx').map((q) => String(q.s)); });
-    for (const w of ['LCP 1:4', 'LCP 2x1:8', 'NAP 1:16', 'LCP-0001 (LCP 1X4)']) assert.ok(det.includes(w), tag + ': on the detailed drawing: ' + w);
+    for (const w of ['1:4', '1:8', '1:16', 'LCP-0001', 'F7']) assert.ok(det.includes(w), tag + ': on the detailed drawing: ' + w); /* ((stage 40, item 153) each splitter a wedge with its ratio, its fiber at its point) */
     await S(fr, () => window.UI.setView('sld'));
     /* the main passes each box on its own fibers (the work's F1-6 through, no splice there); each box the next free fiber after them (F7, F8-9, F10); the FTP, CONNECTIONS and the BOQ */
     const legs = await S(fr, () => window.AskPage.state.ctx.J.conns.map((c) => c.start + '>' + c.end + ' ' + c.pieces.map((q) => window.UIcore.SP.fmtRanges(q.list, 'F')).join(' ')));
@@ -325,9 +329,9 @@ test('item 149: an LCP 1x4, a NAP 1x16 (its pin on its pole) and a Double LCP 2x
     /* another fiber typed: F9 (one step), on the drawing; The app's choice: back */
     let u0 = await undoN(fr);
     await fr.fill('#napFib', '9'); await fr.press('#napFib', 'Tab'); await wait(page, 500);
-    sld = await words('sld'); assert.ok(sld.includes('SPLITTER 1:4 · IN: F9 · OUT: P1-P4'), tag + ': F9 dropped');
+    assert.equal(await lcpIn(), 'F9', tag + ': F9 dropped');
     assert.equal(await undoN(fr), u0 + 1, tag + ': one step'); assert.match(await toastTx(fr), /LCP-0001: F9 of the main dropped to it · Undo takes it back/, tag);
-    await S(fr, () => window.UIcore.undo()); await wait(page, 400); assert.ok((await words('sld')).includes('SPLITTER 1:4 · IN: F7 · OUT: P1-P4'), tag + ': Undo');
+    await S(fr, () => window.UIcore.undo()); await wait(page, 400); assert.equal(await lcpIn(), 'F7', tag + ': Undo');
     /* removed from the plan too: the pole's NAP off (its record); the main goes on through its pole; Undo: back */
     u0 = await undoN(fr);
     await tap(page, fr, '#pbody [data-xf="napdel"]', phone);

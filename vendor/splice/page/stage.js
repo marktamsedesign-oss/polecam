@@ -5,7 +5,7 @@
   var LAY = SP.LAYERS, CAP = SP.CAP || 0.718;
   var rgbOf = function (p) { return (p.col && p.col.rgb) || (LAY[p.lay] || LAY.TEXT)[1]; };
   var lwOf = function (p) { return p.lw || (LAY[p.lay] || LAY.TEXT)[2]; };
-  var dashOf = function (p) { return !!(LAY[p.lay] || [])[3]; };
+  var dashOf = function (p) { return p.dash != null ? !!p.dash : !!(LAY[p.lay] || [])[3]; }; /* ((stage 40, item 153) a line of its own look) */
   var f2 = function (v) { return Math.round(v * 100) / 100; };
 
   /* ---------- the sheet as SVG: the engine's primitives, each part a group (data-part) a tap can find ---------- */
@@ -15,7 +15,7 @@
     if (p.k === 'fl') return '<polygon points="' + p.pts.map(function (q) { return f2(q[0]) + ',' + f2(H - q[1]); }).join(' ') + '" fill="' + c + '"/>';
     if (p.k === 'ci') return '<circle cx="' + f2(p.c[0]) + '" cy="' + f2(H - p.c[1]) + '" r="' + f2(p.r) + '" fill="' + (p.fill ? c : 'none') + '" stroke="' + c + '" stroke-width="' + f2(Math.max(0.12, lwOf(p))) + '"/>';
     if (p.k === 'tx' && SP.txSVG) return SP.txSVG(p, H, c, f2, esc); /* ((stage 37, item 138) as the engine's toSVG: its font, italic, underline, shadow) */
-    if (p.k === 'tx') { var x = f2(p.p[0]), y = f2(H - p.p[1]); return '<text x="' + x + '" y="' + y + '" font-size="' + f2(p.h / CAP) + '"' + (p.bold ? ' font-weight="bold"' : '') + ' fill="' + (c === '#ffffff' ? '#111111' : c) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"' + (p.rot ? ' transform="rotate(' + f2(-p.rot) + ' ' + x + ' ' + y + ')"' : '') + '>' + esc(p.s) + '</text>'; }
+    if (p.k === 'tx') { var x = f2(p.p[0]), y = f2(H - p.p[1]); return '<text x="' + x + '" y="' + y + '" font-size="' + f2(p.h / CAP) + '"' + (p.bold ? ' font-weight="bold"' : '') + ' fill="' + (c === '#ffffff' && !p.wt ? '#111111' : c) + '" text-anchor="' + (p.al === 'c' ? 'middle' : p.al === 'r' ? 'end' : 'start') + '"' + (p.rot ? ' transform="rotate(' + f2(-p.rot) + ' ' + x + ' ' + y + ')"' : '') + '>' + esc(p.s) + '</text>'; }
     return '';
   }
   function sheetSVG(prims) {
@@ -244,7 +244,8 @@
     var L = $('selL'); if (!L) return; var o = [], kk = k(), g = 3 / kk;
     /* (stage 35, item 121, the owner: "Highlight on the SLD which side it is being selected") the left and right cables picked on a closure's page */
     if (window.UIspl && window.UIspl.sidesLit) { var taken = []; window.UIspl.sidesLit().forEach(function (s) { o.push(sideG(s, kk, taken)); }); }
-    if (ST.hover && ST.mode === 'view') { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
+    if (ST.lit && ST.mode === 'view' && ST.sel.indexOf(ST.lit) < 0) { var lb = boxOf(ST.lit); if (lb) o.push('<rect class="hv lit" x="' + f2(lb[0] - g) + '" y="' + f2(H - lb[3] - g) + '" width="' + f2(lb[2] - lb[0] + 2 * g) + '" height="' + f2(lb[3] - lb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); } /* ((stage 40, item 155) lit by a tap) */
+    if (ST.hover && ST.mode === 'view' && ST.hover !== ST.lit) { var hb = boxOf(ST.hover); if (hb) o.push('<rect class="hv" x="' + f2(hb[0] - g) + '" y="' + f2(H - hb[3] - g) + '" width="' + f2(hb[2] - hb[0] + 2 * g) + '" height="' + f2(hb[3] - hb[1] + 2 * g) + '" rx="' + f2(2 / kk) + '"/>'); }
     /* (demo 4, the owner: "highlight them so that users can see where is the part we are working with ... a highlight on which end to end
        connectivity we are setting on is a great help as well (animated is also good)") the enclosure whose page is open: a halo; the connection
        being set: its lines end to end, a dash moving along them (still where the system asks for reduced motion) */
@@ -387,7 +388,20 @@
     if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return;
     /* (the double-click's first click may have taken the next part under it: the part selected before it opens) */
     var pv = tapPrev, key = pv && pv.mouse && Date.now() - pv.t < 900 && Math.hypot(e.clientX - pv.x, e.clientY - pv.y) <= 12 ? (pv.from || pv.sel) : pickAt(e.clientX, e.clientY);
-    tapPrev = null; if (key) { e.preventDefault(); openKey(key); }
+    tapPrev = null; if (key) { e.preventDefault(); dblKey(key); }
+  }
+  /* (stage 40, item 155, the owner: "selecting by double click, and esc deselect it") in View a single tap or click only lights what is under it
+     (ST.lit: no bar, no menu, so panning and looking open nothing); a double tap or double-click selects it (its bar, its path), as a tap did
+     before; a double tap on what is selected opens it. In Edit as the Drawing's Edit: a tap selects, a double tap opens (a text: its words) */
+  function dblKey(key) { if (ST.mode === 'edit' || (ST.sel.length === 1 && ST.sel[0] === key)) { openKey(key); return; } selKey(key); }
+  function selKey(key) {
+    ST.sel = key ? [key] : []; ST.lit = null; ST.more = false;
+    var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
+    if (pth) window.UI.toast('Its path: ' + pth.say + ' (Esc: stop)');
+    if (pth && pth.ends && pth.conns.length === 1 && window.UIpanel && ST.connBy && ST.connBy[pth.conns[0]]) {
+      var ca = 'con:' + pth.conns[0]; if (C.phone() && !ST.panelOn) { ST.panel = { at: ca }; window.UIpanel.renderPanel(); } else if (ST.panel.at !== ca) window.UIpanel.openPanel(ca, { from: 'tap' });
+    }
+    drawSel(); window.UI.renderInfo();
   }
   function onDown(e) {
     lastPT = e.pointerType || 'mouse'; if (e.button === 2) return; if (e.button === 1) e.preventDefault(); /* (item 91: the middle button pans, never the browser's autoscroll) */ if (e.target.closest && e.target.closest('.drwtb,.rtools,.info,.chg,.viewchip,button')) return; var st = $('stage'); st.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -493,7 +507,7 @@
     if (a.pan && a.kind === 'tap') return; /* (a middle click selects nothing) */
     if (a.carry && a.kind === 'tap' && !a.moved && ST.carry) { var cy0 = ST.carry, cd = carryD(a.x0, a.y0); carryOff(); var cr = window.UIedit.copyMake(cy0.ids, cd); window.UI.toast(cr.say, cr.made.length ? '' : 'bad'); return; } /* (item 95: the click puts the copies) */
     if (a.lp && a.kind === 'tap' && !a.moved) { boxDraw(null); lpAt = Date.now(); ctxAt(a.x0, a.y0, a.key || insideAt(a.x0, a.y0)); return; } /* (Q2: a long press let go without a drag: the menu) */
-    if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); openKey(a.key); return; }
+    if (a.kind === 'move' && a.d && !a.mouse && tapPrev && Date.now() - tapPrev.t <= DBL_MS + 250 && a.t0 - tapPrev.t <= DBL_MS && Math.hypot(e.clientX - tapPrev.x, e.clientY - tapPrev.y) <= 16) { tapPrev = null; renderStage(); dblKey(a.key); return; }
     if (a.kind === 'move' && a.d && a.mouse && Math.hypot(a.d[0] * k(), a.d[1] * k()) < 6 && tapPrev && a.t0 - tapPrev.t <= 500) { renderStage(); return; } /* (a double-click's jitter: no nudge) */
     if (a.kind === 'move' && a.d) { var d = a.d, keys = a.keys; C.change(keys.length > 1 ? keys.length + ' items moved' : C.partInfo(keys[0]).name + ' moved', function () { keys.forEach(function (key) { var u = unitOf(key), E = ST.E[ST.view], o = autoFrom(key, Object.assign({}, E[key])); o.dx = +((o.dx || 0) + d[0] / u).toFixed(3); o.dy = +((o.dy || 0) - d[1] / u).toFixed(3); E[key] = o; }); }, { quiet: true, words: true }); if (keys.length === 1 && window.UIpanel) window.UIpanel.follow(keys[0]); return; }
     if (a.kind === 'end') { guides([]); if (a.moved && a.to && window.UIenc) { if (!window.UIenc.repoint(a.key, a.id, a.to)) drawSel(); return; } if (a.moved && a.side) { if (!window.UItb.setEnd(a.key, a.id, a.side)) drawSel(); } else drawSel(); return; }
@@ -507,11 +521,11 @@
       if (ST.place && window.UIenc) { tapPrev = null; var mm = toMM(a.x0, a.y0); window.UIenc.placeTap(a.key, [mm[0], H - mm[1]]); return; }
       var now = Date.now(), pv = tapPrev, near = pv && Math.hypot(a.x0 - pv.x, a.y0 - pv.y) <= (a.mouse ? 12 : 16), key = a.key || insideAt(a.x0, a.y0); /* (item 111) */
       /* a double-tap (a finger: the second tap within 300 ms on the same spot): open what the first tap selected */
-      if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; openKey(pv.from || pv.sel); return; }
+      if (!a.mouse && near && a.t0 - pv.t <= DBL_MS && pv.sel && !a.shift) { tapPrev = null; dblKey(pv.from || pv.sel); return; }
       /* a mouse's second click of a double-click: the dblclick event opens it; the selection stays */
       if (a.mouse && near && a.t0 - pv.t <= 500 && pv.sel && !a.shift) { tapPrev = Object.assign({}, pv, { t: pv.t }); return; }
       /* a slower second tap on the same spot: the next part under it */
-      var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && ST.sel.length === 1 && ST.sel[0] === pv.sel) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
+      var from = null; if (near && pv.sel && now - pv.t < 2500 && !a.shift && (ST.mode !== 'edit' ? ST.lit === pv.sel || (ST.sel.length === 1 && ST.sel[0] === pv.sel) : ST.sel.length === 1 && ST.sel[0] === pv.sel)) { var all = hitAll(a.x0, a.y0); if (all.length > 1) { var i0 = all.indexOf(pv.sel); key = all[(i0 + 1) % all.length]; from = pv.sel; } }
       tapPrev = { x: a.x0, y: a.y0, t: now, sel: key, mouse: a.mouse, from: from };
       if (ST.mode === 'edit') {
         if (!key) { ST.sel = []; ST.more = false; ST.pal = ''; }
@@ -519,7 +533,9 @@
         else ST.sel = [key];
         ST.more = false; ST.pal = ''; window.UI.renderTb(); drawSel(); window.UI.renderInfo(); if (ST.sel.length === 1 && window.UIpanel) window.UIpanel.follow(ST.sel[0]);
       } else {
-        ST.sel = key ? [key] : [];
+        /* (stage 40, item 155) View: a tap lights it only; on empty paper nothing is selected or lit, its path stops */
+        if (key) { ST.lit = key; drawSel(); return; }
+        ST.sel = []; ST.lit = null;
       }
       /* (demo 7, item 46) a port's or a fiber's label: its whole path, end to end (Esc or a tap on empty paper stops it) */
       var pth = key && window.UIenc ? window.UIenc.pathOf(key, ST.view) : null; ST.path = pth ? Object.assign(pth, { view: ST.view }) : null;
@@ -556,5 +572,5 @@
     document.querySelectorAll('.rtools [data-z]').forEach(function (b) { b.addEventListener('click', function () { var z = b.getAttribute('data-z'); if (z === 'fit') fit(); else zoomAt(z === 'in' ? 1.4 : 1 / 1.4); drawSel(); }); });
     window.addEventListener('resize', function () { var v = ST.vb[ST.view]; if (v) { var r = stageRect(), kk = r.width / v.w; ST.vb[ST.view] = { x: v.x, y: v.y, w: r.width / kk, h: r.height / kk }; applyVB(); } window.UI.renderTb(); drawSel(); });
   }
-  window.UIstage = { insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
+  window.UIstage = { selKey: selKey, dblKey: dblKey, insideAt: insideAt, pickAt: pickAt, space: function () { return SPACE.on; }, ptype: function () { return lastPT; }, carryStart: carryStart, carryOff: carryOff, followers: followers, inBox: inBox, rootsOf: rootsOf, boxable: boxable, from: autoFrom, snapOf: snapOf, guideData: guideData, unitOf: unitOf, openKey: openKey, hitAll: hitAll, renderStage: renderStage, fit: fit, applyVB: applyVB, zoomAt: zoomAt, showPart: showPart, flash: flash, drawSel: drawSel, boxOf: boxOf, hitAt: hitAt, hitAllMM: hitAllMM, scrOf: scrOf, bind: bind, nudge: nudge, unitOf: unitOf, toMM: toMM, k: k };
 })();

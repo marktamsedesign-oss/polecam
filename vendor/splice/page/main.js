@@ -39,7 +39,7 @@
     lb.innerHTML = '<b>Fiber order</b><small>' + (ST.view !== 'det' ? 'on the detailed drawing' : ST.lanesOff ? 'by number · tap: fewer crossings' : 'fewer crossings · tap: by number') + '</small>'; lb.setAttribute('aria-pressed', String(!ST.lanesOff));
     P().renderPanel();
   }
-  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; if (window.UIstage) window.UIstage.carryOff(); render(); if (!ST.vb[v]) S().fit(); }
+  function setView(v) { if (v !== 'sld' && v !== 'det') return; if (v === 'det' && ST.place) ST.place = null; /* (stage 31, F10: placing is on the single line) */ ST.view = v; ST.sel = []; ST.path = null; ST.hover = null; ST.lit = null; if (window.UIstage) window.UIstage.carryOff(); render(); if (!ST.vb[v]) S().fit(); }
   var PLS = { clo: ['closure', 'tap a cable'], dnap: ['dummy NAP', 'tap a cable'], site: ['ODF', 'tap where it goes'], home: ['ODF', 'tap where it goes'] /* (Beta 7.34, item 61: one ODF; an old 'home' is an ODF) */, byp: ['bypass', 'tap where it goes'], cab: ['cable', 'tap the points it joins'] };
   function setMode(m) { ST.mode = m === 'edit' ? 'edit' : 'view'; ST.more = false; ST.pal = ''; if (ST.mode === 'view') { ST.multi = false; ST.boxTool = false; if (window.UIstage) window.UIstage.carryOff(); } render(); }
   function openPanel(at, o) { if (at === 'title') { T().openTitle(); return; } P().openPanel(at, o); }
@@ -258,13 +258,25 @@
     var ok = C.change('arranged', function () { ST.E.det = E1; ST.sel = []; ST.path = null; }, { keep: false, say: 'Arranged: straight fiber lines, everything in line, nothing over anything (Undo puts it back)' });
     if (ok) S().fit(); return ok;
   }
+  /* (stage 40, item 155, the owner: "esc deselect it") Esc on the open page: a fiber picked to splice or terminate, or Several at once (its picks,
+     then Pick several off), let go first; true when it let one go */
+  function escPicks() {
+    var at = String((ST.panel || {}).at || ''), id = at.slice(4), x = ST.cx && ST.cx.id === id ? ST.cx : null, t = ST.termX && ST.termX[id];
+    var one = function (o) { if (!o) return false; if (o.pick || o.sel) { o.pick = null; o.sel = null; return true; } if (o.ms) { if (o.ms.on && o.ms.set && Object.keys(o.ms.set).length) o.ms.set = {}; else o.ms = null; return true; } return false; };
+    if (one(x) || one(t) || (ST.pms && ST.pms.id === id && ((ST.pms = null), true))) { P().renderPanel(); return true; }
+    return false;
+  }
   function onKey(e) {
     var tg = e.target, typing = tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable);
     if (e.key === 'Escape' && pop) { var b0 = pop.btn; closePop(); try { b0.focus(); } catch (x) { /* none */ } return; }
     if (e.key === 'Escape') { if (!$('ovl').hidden) { closeOverlay(); return; }
       if (typing) { if (ST.tbfAsk || ST.tbfAskC || ST.ctAsk) { ST.tbfAsk = null; ST.tbfAskC = null; ST.ctAsk = null; P().renderPanel(); } else { if (tg.id === 'renIn' && tg.hasAttribute('data-v0')) tg.value = tg.getAttribute('data-v0'); /* (stage 34, item 108: Esc leaves its ID as it was) */ tg.blur(); } return; } /* (demo 6) Esc in a field: its question goes, or it is left */
       if (ST.place) { window.UIenc.placeEnd('Cancelled: nothing placed'); return; }
-      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.carry) { window.UIstage.carryOff(); toast('Copy: stopped'); return; } /* (item 95) */ if (ST.boxTool && !ST.sel.length) { ST.boxTool = false; render(); return; } /* (item 91) */ if (ST.sel.length || ST.path) { ST.sel = []; ST.path = null; ST.more = false; ST.pal = ''; render(); } return; }
+      if (ST.join || ST.portMove) { ST.join = null; ST.portMove = null; P().renderPanel(); return; } if (ST.carry) { window.UIstage.carryOff(); toast('Copy: stopped'); return; } /* (item 95) */ if (ST.boxTool && !ST.sel.length) { ST.boxTool = false; render(); return; } /* (item 91) */
+      if (escPicks()) return; /* ((stage 40, item 155) a picked fiber, Several at once) */
+      if (ST.sel.length || ST.path || ST.lit) { ST.sel = []; ST.path = null; ST.lit = null; ST.more = false; ST.pal = ''; render(); return; }
+      if (C.phone() && ST.panelOn) { ST.panelOn = false; sheetTo('peek'); return; } /* ((stage 40, item 155) an open sheet: lowered) */
+      return; }
     /* (demo 6, item 20, the owner: "can you allow delete as disconnect? and enter as ok or done") Enter in a field: the OK / Done / Add / Save
        beside it (a box's own default button); Ctrl+Enter in a text area; Esc in a field: leaves it (an open box closes, above) */
     if (typing) {
@@ -312,7 +324,7 @@
     if (/^cab:/.test(at)) { window.UIenc.removeCab(at.slice(4)); return true; }
     return false;
   }
-  function onChange(e) { var t = e.target; if (t && t.id === 'napFib') { P().napFix(t.getAttribute('data-nap'), String(t.value).trim()); return; } /* ((stage 39, item 149) a NAP box's fiber) */ if (t && t.id === 'hlAny') { if (/^#[0-9a-f]{6}$/i.test(t.value)) T().tbAct('hlpick', String(t.value).toUpperCase()); return; } /* (stage 34, item 110) */ if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'renIn' && !t.readOnly) { window.UIenc.renAct('ok'); return; } /* (stage 34, item 108: its ID typed in its box) */ if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
+  function onChange(e) { var t = e.target; if (t && t.id === 'napFib') { P().napFix(t.getAttribute('data-nap'), String(t.value).trim()); return; } if (t && t.id === 'napFrom') { P().napFrom(t.getAttribute('data-nap'), String(t.value)); return; } /* ((stage 40, item 153) what feeds it) */ /* ((stage 39, item 149) a NAP box's fiber) */ if (t && t.id === 'hlAny') { if (/^#[0-9a-f]{6}$/i.test(t.value)) T().tbAct('hlpick', String(t.value).toUpperCase()); return; } /* (stage 34, item 110) */ if (t && t.id === 'xTo') { var w0 = $('xBeyW'); if (w0) w0.hidden = !!t.value; return; } if (t && t.id === 'nOther') { X().act('nset', t.value); return; } if (t && (t.id === 'strKmD' || t.id === 'strKmC')) { P().setStrKm(); return; } if (t && t.id === 'renIn' && !t.readOnly) { window.UIenc.renAct('ok'); return; } /* (stage 34, item 108: its ID typed in its box) */ if (t && t.id === 'cidIn') P().cidSave(t.getAttribute('data-fid'), t.value); if (t && t.id === 'clegIn') P().cidSave(t.getAttribute('data-fid'), t.value, true); }
   /* ---------- (stage 33, item 100, the owner: "edit details pane, can you allow user to adjust the size as needed?") the panel's size: on a
      computer its width, its left edge dragged (or the arrow keys on it; a double-click: as it was); on a phone the sheet's height, its head
      dragged (it stays where it is let go; lowered or raised to the end: peek or full). Kept on this device (localStorage), for every project ---------- */

@@ -72,6 +72,16 @@
   function canHost(f) { return !!HOST && typeof HOST[f] === 'function'; }
   /* the record that holds a point's closure or dummy NAP: a Closure or NAP pin folded onto its pole (P.pins), else the point's own record */
   function encRec(id, t) { var pin = ((ST.P && ST.P.pins) || {})[id]; return (pin && pin[t === 'dnap' ? 'dnap' : 'closure']) || id; }
+  /* (stage 40, item 156, the owner: "i have added the LCP on the drawing ... if i want to view from the splicing to the drawing it makes an error")
+     the app's record Show on the map / on the Drawing goes to for a point of the page: a NAP box its pin (a NAP pin on the pole) or its pole (the
+     pole's own box), a closure or dummy NAP its pin when it was put as one, else the point's own record; '' a point placed on this page only.
+     (A pin is folded onto its pole here, so it is not among the page's records: P.folded has it) */
+  function planRec(r) { return appRec(r) || (!!HOST && !!r && Object.prototype.hasOwnProperty.call((ST.P && ST.P.folded) || {}, r)); }
+  function showRec(id) {
+    if (!id) return ''; var B = ST.ctx && ST.ctx.B, p = B && B.ptBy ? B.ptBy[id] : null;
+    if (p && p.type === 'nap') return p.pin && p.src && planRec(p.src) ? p.src : appRec(p.pole) ? p.pole : '';
+    var t = p ? p.type : '', r = t === 'closure' || t === 'dnap' ? encRec(id, t) : id; return planRec(r) ? r : appRec(id) ? id : '';
+  }
   /* a record's kind as the app reads it: a closure first, then a dummy NAP on a pole */
   function kindOfRec(r) { if (!r) return ''; if (r.closure || r.closureId) return 'closure'; return (r.element || 'Pole') === 'Pole' && (r.nap || r.napId) && /dummy/i.test((r.boq || {}).napType || '') ? 'dnap' : ''; }
   /* what the app kept out of the record (setEnclosure's overlay): the page keeps it in its answers */
@@ -488,7 +498,7 @@
   function info(html, label, o) { o = o || {}; return '<span class="ibw' + (o.txt ? '' : ' tipi') + '"><button type="button" class="ib' + (o.cls ? ' ' + o.cls : '') + '" data-pop="1" aria-expanded="false" aria-label="' + esc(label || 'About this') + '" title="' + esc(label || 'About this') + '">' + (o.txt || 'i') + '</button><span class="poptx" hidden' + (o.id ? ' id="' + o.id + '"' : '') + '>' + html + '</span></span>'; }
   window.UIcore = { notPlan: notPlan, frmBake: frmBake, READY: READY, ST: ST, HOST: HOST, PIPE: PIPE, isOpen: isOpen, setOpen: setOpen, fold: fold, info: info, CHEV: CHEV, unfold: function (on) { UNFOLD = !!on; }, foldsKept: function () { return Object.assign({}, FOLD); }, $: $, esc: esc, clone: clone, H: H, W0: W0, phone: phone, LEGC: LEGC, COLS: COLS, HLS: HLS, SP: SP, AK: AK,
     keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
-    op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
+    op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, showRec: showRec, planRec: planRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
     ptName: ptName, ptType: ptType, pageOf: pageOf, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
     partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf };
 })();

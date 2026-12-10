@@ -180,6 +180,9 @@ const LINES = [
   ['Stage 39', '!nap box on the splicing · !lcp on the splicing details · splitter 1:4 · drop fiber of the nap', 'splice'],
   ['Stage 39', '!remove reservation · !delete a reservation · change reserved ports · join reservations · not broken · not live · clear vacant brush', 'splice'],
   ['Stage 39', 'ae to ug connected · aerial to underground connected no closure', 'route splice'],
+  // (stage 40, items 153-156): NAP boxes with the Drawing's symbols, splitter triangles, an LCP feeding the boxes after it; select by double-click, Esc; Show with a pulse
+  ['Stage 40', '!lcp feeds the nap · !fed from an lcp · nap symbol on the single line · splitter triangle · lcp outputs', 'splice'],
+  ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
