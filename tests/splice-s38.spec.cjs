@@ -346,7 +346,8 @@ const msBarTx = (fr) => S(fr, () => { const b = document.getElementById('cxMsBar
 /** The splices between the two open cable ends (left fiber > right fiber), in the left's order. */
 const joinsAt = (fr, id) => S(fr, (i) => { const c = window.UIspl.cur(i), x = c.x; return c.S.joins.filter((j) => !j.str && [j.a.k, j.b.k].sort().join() === [x.A, x.B].sort().join()).map((j) => { const a = j.a.k === x.A ? j.a : j.b, b = a === j.a ? j.b : j.a; return a.f + '>' + b.f; }).sort((p, q) => parseInt(p, 10) - parseInt(q, 10)); }, id);
 const typeCx = async (page, fr, t) => { await fr.fill('#cxType', t); await wait(page, 150); return S(fr, () => [document.getElementById('cxSay').textContent, !document.getElementById('cxGo').disabled]); };
-const boqSpl = async (page) => ((await page.evaluate(() => window.__polecam.splice.boq())).find((r) => r[0] === 'Fiber splice') || [])[3];
+/** The app's BOQ splice count. want: wait (up to 5 s) for it, as the page saves to the app half a second after a change (core.js keep()). */
+const boqSpl = async (page, want) => { let v; for (let i = 0; i < 20; i++) { v = ((await page.evaluate(() => window.__polecam.splice.boq())).find((r) => r[0] === 'Fiber splice') || [])[3]; if (want === undefined || v === want) return v; await page.waitForTimeout(250); } return v; };
 
 test('item 145: a closure\'s fibers several at once (a drag along a side, a buffer\'s heading, typed): spliced, unspliced, the main cut and through, marked broken or spare; one step each; the count and the BOQ follow; a single tap as before', async () => {
   for (const phone of [false, true]) {
@@ -371,7 +372,7 @@ test('item 145: a closure\'s fibers several at once (a drag along a side, a buff
     assert.deepEqual(await joinsAt(fr, id), ['1>1', '2>2', '3>3', '7>7', '8>8', '9>9', '10>10', '11>11', '12>12'], tag + ': spliced');
     assert.equal(await undoN(fr), u0 + 1, tag + ': one step');
     const n1 = await nAt(); assert.equal(n1[1], n0[1] + 6, tag + ': CL-0720\'s splices');
-    assert.equal(await boqSpl(page), n1.reduce((a, b) => a + b, 0), tag + ': the app\'s BOQ: the splices of every closure and dummy NAP');
+    { const want = n1.reduce((a, b) => a + b, 0); assert.equal(await boqSpl(page, want), want, tag + ': the app\'s BOQ: the splices of every closure and dummy NAP'); }
     assert.match(await S(fr, () => document.getElementById('cxMsBar').innerText), /^Pick several/, tag + ': the pick emptied');
     await S(fr, () => window.UIcore.undo()); await wait(page, 300); assert.deepEqual(await joinsAt(fr, id), j0, tag + ': Undo');
     /* a buffer's heading in Pick several: its 12 (24C F13-24), then the left's 72E F25-36 by a drag: Splice them (each to each, in order) */
