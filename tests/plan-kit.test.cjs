@@ -223,8 +223,10 @@ const PINNED = { // (efe778f's builder made the same)
   clientA: '628d503693a7756c821a35d64e9ab22563e0da70684dedbe7aef0419cb79a2ab',
   clientC: 'db8602462bd4cb6c1de210f16472dbb149862d5c081927203f0f8512b7810342',
 };
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('no kit: the plans on the made-up templates as before, byte for byte', () => {
-  for (const [nm, c] of Object.entries(CASES)) assert.equal(sha(T.build(c.seed(), c.job()).text), PINNED[nm], nm);
+  for (const [nm, c] of Object.entries(CASES)) assert.equal(sha(T.build(c.seed(), { ...c.job(), ...NAP0 }).text), PINNED[nm], nm);
 });
 
 test('withKit: a seed the app takes, one STYLE KEY with every entry, run again: the same; a plan on it looks as on its template', () => {

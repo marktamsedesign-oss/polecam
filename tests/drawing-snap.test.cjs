@@ -215,9 +215,13 @@ test('(stage 39, item 148) an LCP 1x8 and 1x16: the LCP\'s model with L8 or L16 
   for (const v of [{}, { labels: 'tidy' }]) {
     const r = T.build(SEED_L, lcpJob(v)), M = r.report.movable, tag = JSON.stringify(v);
     const insOf = (pid) => { const m = by(M, `nap:${pid}`); assert.ok(m, `${tag}: nap:${pid} drawn`); return m.handles.map((h) => entsOf(r.text).get(h)).filter((e) => e.type === 'INSERT').map((e) => g1(e, 2).trim()); };
-    assert.deepEqual(insOf('s2'), ['proposed LCP'], `${tag}: the LCP 1x4 as before`); assert.deepEqual(insOf('s3'), ['proposed LCP 1x8']); assert.deepEqual(insOf('s4'), ['proposed LCP 1x16']);
-    assert.deepEqual(insOf('s5'), ['1_16NAP', 'proposed LCP 1x8'], `${tag}: a pole's second box, an LCP 1x8`);
-    assert.deepEqual(insOf('s8'), ['existing LCP 1x8'], `${tag}: an existing one`); assert.deepEqual(insOf('s10'), ['proposed LCP 1x16'], `${tag}: an LCP 1x16 pin, on its pole`);
+    // ((stage 40, item 157) each box drawn from its block's copy, G-ESAA <block> (its lines thick), its texts its label, napt:<pid>[:n])
+    const G = (L) => L.map((b) => `G-ESAA ${b}`), lab = (id) => { const m = by(M, id); assert.ok(m, `${tag}: ${id} its label`); return m.handles.map((h) => entsOf(r.text).get(h)).filter((e) => e.type === 'TEXT').map((e) => e.text); };
+    assert.deepEqual(insOf('s2'), G(['proposed LCP']), `${tag}: the LCP 1x4 as before`); assert.deepEqual(insOf('s3'), G(['proposed LCP 1x8'])); assert.deepEqual(insOf('s4'), G(['proposed LCP 1x16']));
+    assert.deepEqual(insOf('s5'), G(['1_16NAP', 'proposed LCP 1x8']), `${tag}: a pole's second box, an LCP 1x8`);
+    assert.deepEqual(insOf('s8'), G(['existing LCP 1x8']), `${tag}: an existing one`); assert.deepEqual(insOf('s10'), G(['proposed LCP 1x16']), `${tag}: an LCP 1x16 pin, on its pole`);
+    assert.deepEqual(lab('napt:s2'), ['L4']); assert.deepEqual(lab('napt:s3'), ['L8']); assert.deepEqual(lab('napt:s4'), ['L16']); assert.deepEqual(lab('napt:s5:2'), ['L8']); assert.deepEqual(lab('napt:s8'), ['L8']); assert.deepEqual(lab('napt:s10'), ['L16']);
+    for (const b of ['proposed LCP', 'proposed LCP 1x8', 'proposed LCP 1x16']) assert.ok(!blockTexts(r.text, `G-ESAA ${b}`).some((x) => x[0] === 'TEXT'), `${tag}: ${b}'s copy: no text in it`);
     const tx = (b) => blockTexts(r.text, b).filter((x) => x[0] === 'TEXT');
     assert.deepEqual(tx('proposed LCP').map((x) => x[1]), ['L4']); assert.deepEqual(tx('proposed LCP 1x8').map((x) => x[1]), ['L8']); assert.deepEqual(tx('existing LCP 1x8').map((x) => x[1]), ['L8']);
     assert.deepEqual(tx('proposed LCP 1x16').map((x) => x[1]), ['L16']); assert.ok(tx('proposed LCP 1x16')[0][2] < tx('proposed LCP')[0][2], 'L16 a little narrower');
@@ -231,9 +235,10 @@ test('(stage 39, item 148) an LCP 1x8 and 1x16: the LCP\'s model with L8 or L16 
   // a template with its own LCP 1:8 block: used as it is (its texts its own)
   const SEED_O = withBlocks(SEED_L, 'proposed NAP', ['proposed LCP 1x8']), r8 = T.build(SEED_O, lcpJob({}, ['LCP 1x8']));
   assert.deepEqual(blockTexts(r8.text, 'proposed LCP 1x8').filter((x) => x[0] === 'TEXT').map((x) => x[1]), ['NAP'], 'the template\'s own block');
+  assert.deepEqual(by(r8.report.movable, 'napt:s2').handles.map((h) => entsOf(r8.text).get(h).text), ['NAP'], 'its text its label ((stage 40))');
   // a template whose LCP writes no L4: its model as it is
   const r0 = T.build(withBlocks(SEED_BL, 'proposed NAP', ['proposed LCP']), lcpJob({}, ['LCP 1x16'])), M0 = r0.report.movable;
-  assert.deepEqual(by(M0, 'nap:s2').handles.map((h) => entsOf(r0.text).get(h)).filter((e) => e.type === 'INSERT').map((e) => g1(e, 2).trim()), ['proposed LCP']);
+  assert.deepEqual(by(M0, 'nap:s2').handles.map((h) => entsOf(r0.text).get(h)).filter((e) => e.type === 'INSERT').map((e) => g1(e, 2).trim()), ['G-ESAA proposed LCP']);
 });
 
 /** (stage 39, item 150) a made-up 144C conventional aerial cable through s1 … s6 (40 m spans), a maintenance loop at s3; o: an LCP 1x4 pin by s3 ('pin'), the

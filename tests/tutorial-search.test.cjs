@@ -136,6 +136,8 @@ const LINES = [
   // (stage 38, item 144): every NAP box (a NAP of any kind, an LCP, a dummy NAP) snaps the same way
   ['NAP snap', '!nap box snap · nap snap · lcp snap · snap nap to cable ends', 'drawing'],
   ['LCP 1:8 and 1:16', 'lcp 1:8 · lcp 1:16 · lcp splitter · lcp 1x16', 'mappin plandxf boq'],
+  // (stage 40, item 157): every NAP box's lines thick and its label along the box; Plan style › NAP boxes: lines, NAP box labels; on the Drawing: Line, More › Label
+  ['NAP box lines', '!nap box lines · nap box thickness · thick nap box · !nap box labels · nap label level · nap label along the box', 'planstyle drawing'],
   ['Drawing edit', '!delete on the drawing · delete from the plan · delete a guy on the drawing · !edit text record', 'drawing'],
   // (beta 7.13, Drawing fixes): a right-click on the plan, on a computer: the tools of what is under the pointer as a menu there
   ['Drawing fixes', '!right-click on the plan · !context menu on the drawing · right click menu · options menu on the drawing', 'drawing'],

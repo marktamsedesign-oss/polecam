@@ -149,7 +149,7 @@ for (const desk of [true, false]) {
       await shot(page, `148-${desk ? 'desk' : 'phone'}-drawing.png`);
       // the BOQ: the pole's LCP 1x16 as the BOQ has a pole's LCP 1x4 (NAP, its type); the export's DXF and PDF
       const boq = await page.evaluate(() => window.__polecam.boqRows()); assert.ok(boq.some((r) => r[0] === 'NAP' && r[1] === 'LCP 1x16' && r[3] === 1), JSON.stringify(boq.filter((r) => r[0] === 'NAP')));
-      const e = await exportPlan(page), I = inserts(e); assert.ok(I.includes('proposed LCP 1x8') && I.includes('proposed LCP 1x16'), JSON.stringify(I.filter((n) => /LCP/.test(n))));
+      const e = await exportPlan(page), I = inserts(e); assert.ok(I.includes('G-ESAA proposed LCP 1x8') && I.includes('G-ESAA proposed LCP 1x16'), JSON.stringify(I.filter((n) => /LCP/.test(n)))); // ((stage 40, item 157) each box from its block's copy, its lines thick)
       assert.ok(e.texts.includes('L8') && e.texts.includes('L16') && !e.texts.includes('L4'), 'the PDF writes L8, L16');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }

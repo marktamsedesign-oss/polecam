@@ -76,13 +76,15 @@ const D = (v) => `${(+v).toFixed(6)}°`;
 const ITEMS = [['s3', 'lbl:s3'], ['s9', 'lbl:s9'], ['h1', 'll:h1'], ['m1', 'll:m1'], ['b1', 'll:b1'], ['n1', 'll:n1'], ['c1', 'll:c1'], ['o1', 'll:o1'], ['f1', 'll:f1'], ['l1', 'll:l1'], ['t1', 'll:t1']];
 const V = { std: {}, tidy: { labels: 'tidy' }, crowd: { crowd: { move: 15, min: 0.75 } } };
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: no lat / long format set, or Lat over long chosen, the plan as beta 7.22 made it', () => {
   const WANT = { std: 'e3ff8b7c288b4991', tidy: 'b35289b0866142a2', crowd: '25d97ea6a2147ce1', llh: '17974c63c8cabe07' }; // (51fee76's)
   const all = { ...V, llh: { poleStyle: { llH: 2, llColor: 3 } } };
   for (const [k, v] of Object.entries(all)) {
-    assert.equal(sha(T.build(SEED_BL, zoo(v)).text), WANT[k], `${k}: as 7.22`);
-    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, llForm: 'over' })).text), WANT[k], `${k}: Lat over long chosen`);
-    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, style: { 'lbl:s3': { ll: 'over' }, 'll:h1': { ll: 'over' } }, styleKind: { latlong: { ll: 'over' } } })).text), WANT[k], `${k}: items Lat over long`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, ...NAP0 })).text), WANT[k], `${k}: as 7.22`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, llForm: 'over', ...NAP0 })).text), WANT[k], `${k}: Lat over long chosen`);
+    assert.equal(sha(T.build(SEED_BL, zoo({ ...v, style: { 'lbl:s3': { ll: 'over' }, 'll:h1': { ll: 'over' } }, styleKind: { latlong: { ll: 'over' } }, ...NAP0 })).text), WANT[k], `${k}: items Lat over long`);
   }
 });
 

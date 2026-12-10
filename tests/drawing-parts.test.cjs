@@ -124,7 +124,8 @@ test('every element\'s parts are items of their own: its symbol, its ID or name,
       'll:h1': 'pole:h1', 'll:h2': 'pole:h2', 'll:n1': 'nap:n1', 'll:t1': 'site:t1', 'll:l1': 'site:l1', 'll:o1': 'site:o1', 'll:f1': 'site:f1', 'll:m1': 'pole:m1', 'll:b1': 'pole:b1',
       'gtx:s3': 'guy:s3', 'gtx:s6:2': 'guy:s6:2', 'atx:s5': 'arm:s5', ...(v.labels ? {} : { [`lmtx:${LM}`]: `lm:${LM}`, 'lmtx:DEMO SCHOOL@787340,786220': 'lm:DEMO SCHOOL@787340,786220' }), // (Tidy: no room for the landmarks' names here, their icons only)
       ...(v.cloStyle ? { 'clobub:s2': 'clo:s2', 'clobub:s8': 'clo:s8', 'clobub:c1': 'clo:c1' } : { 'll:c1': 'clo:c1' }) };
-    const KIND = { idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname' }, seen = new Map();
+    Object.assign(want, { 'napt:n1': 'nap:n1', 'napt:s4': 'nap:s4', 'napt:s7': 'nap:s7', 'napt:s7:2': 'nap:s7' }); // ((stage 40, item 157) each NAP box's label (L4, NAP, DN…)
+    const KIND = { idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname', napt: 'naptext' }, seen = new Map();
     for (const m of M) for (const h of m.handles) { assert.ok(!seen.has(h), `${tag}: ${h} of ${m.id} and ${seen.get(h)}`); seen.set(h, m.id); } // (each entity one item's)
     for (const [id, par] of Object.entries(want)) {
       const m = by(M, id); assert.ok(m, `${tag}: ${id} an item of its own`); assert.equal(m.kind, KIND[id.split(':')[0]], `${tag}: ${id}'s kind`); assert.equal(m.par, par, `${tag}: ${id}'s element`);
@@ -142,12 +143,14 @@ test('every element\'s parts are items of their own: its symbol, its ID or name,
   }
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: a plan never edited is beta 7.21\'s (its SHA-256 as 7.21 made it): Standard, Tidy, crowded places, bubbles, a pull-off\'s bubble, the lat / long\'s size; two made-up templates and a made-up client look', () => {
   const WANT = { 'std blocks': 'e3ff8b7c288b4991', 'std kit': '9c0f0aa348ca338b', 'std look': 'a22b498448f05d2a', 'tidy blocks': 'b35289b0866142a2', 'crowd blocks': '25d97ea6a2147ce1', 'crowd kit': '33eb8cb7aca2de33', 'crowd look': 'b749397bd7d73dac',
     'bubble blocks': '33dbc4ef1ac6e882', 'bubble kit': '4c268c4e45f45326', 'bubble look': '75ae1543f7063b6d', 'jnbub blocks': '30228812660d9c43', 'jnbub kit': '05a9aece93ae38ad', 'jnbub look': 'e70167d059c1339a', 'll blocks': '17974c63c8cabe07', 'll kit': 'f7d2a6a5ec913897', 'll look': 'e1ead33cda726c5e', 'tidy bubble blocks': '8f03949269cd4438' };
   const V = { std: {}, tidy: { labels: 'tidy' }, crowd: { crowd: { move: 15, min: 0.75 } }, bubble: { cloStyle: 'bubble' }, jnbub: { jnName: 'bubble', idStyle: { bold: true } }, ll: { poleStyle: { llH: 2, llColor: 3 } }, 'tidy bubble': { labels: 'tidy', cloStyle: 'bubble' } };
   const SEEDS = { blocks: SEED_BL, kit: SEED_KIT, look: lookSeed() }, got = {};
-  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '), v = k.slice(0, i), sn = k.slice(i + 1); got[k] = sha(T.build(SEEDS[sn], zoo(V[v])).text); }
+  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '), v = k.slice(0, i), sn = k.slice(i + 1); got[k] = sha(T.build(SEEDS[sn], zoo({ ...V[v], ...NAP0 })).text); }
   assert.deepEqual(got, WANT);
 });
 
@@ -182,7 +185,7 @@ test('a part with no place of its own goes where its element is moved, turned or
   // a NAP on its own moved (its symbol, on the plan): its ID and its lat / long with it, as far
   const n0 = by(M0, 'nap:n1'), dN = [7, -9], r1 = T.build(SEED_BL, lk({ pins: { 'nap:n1': { at: [n0.box[0] - n0.anchor[0] + dN[0], n0.box[1] - n0.anchor[1] + dN[1]] } } }));
   for (const id of ['nap:n1', 'idt:n1', 'll:n1']) { const d = mv(ctr(r0, id), ctr(r1, id)); near(d[0], dN[0], 1e-3, `${id} with it (E)`); near(d[1], dN[1], 1e-3, `${id} (N)`); }
-  assert.deepEqual(diffItems(r0.text, r0.report, r1.text, r1.report).filter((x) => x !== '-'), ['idt:n1', 'll:n1', 'nap:n1'], 'nothing else');
+  assert.deepEqual(diffItems(r0.text, r0.report, r1.text, r1.report).filter((x) => x !== '-'), ['idt:n1', 'll:n1', 'nap:n1', 'napt:n1'], 'nothing else ((stage 40) its box\'s label with it)');
   // its ID placed by hand: it stays where it was put when the NAP moves
   const i0 = by(M0, 'idt:n1'), atI = [i0.box[0] - i0.anchor[0] - 15, i0.box[1] - i0.anchor[1] + 4], r2 = T.build(SEED_BL, lk({ pins: { 'idt:n1': { at: atI } } })), r3 = T.build(SEED_BL, lk({ pins: { 'idt:n1': { at: atI }, 'nap:n1': { at: [n0.box[0] - n0.anchor[0] + dN[0], n0.box[1] - n0.anchor[1] + dN[1]] } } }));
   assert.deepEqual(ctr(r3, 'idt:n1'), ctr(r2, 'idt:n1'), 'placed by hand: where it was put'); const dl = mv(ctr(r2, 'll:n1'), ctr(r3, 'll:n1')); near(dl[0], dN[0], 1e-3, 'its lat / long (by the plan) with it');
@@ -302,7 +305,7 @@ const solids = (r, id) => entsFor(r, id).filter((e) => e.type === 'SOLID'), pts4
 test('a tower\'s arrow (beta 7.25): an item of its own, the part of its tower; a plan never edited is beta 7.24\'s byte for byte (its SHA-256 as 7.24 made it)', () => {
   const WANT = { 'arrow blocks': 'b622be840b2cfbeb', 'arrow kit': 'f489c49d5cb37ef8', 'arrow look': '75dd4908d47c0225', 'arrow 2 blocks': 'ce05e907d804a636', 'line blocks': '3b3c3da5cc189868', 'line kit': '1c025f5b6840a726', 'arrow on blocks': 'b9581b17d241b58a', 'arrow on look': '9e3eb834b2d8f936' };
   const V = { arrow: [{ towerArrow: true }], 'arrow 2': [{ towerArrow: true }, [E0 + 50, N0 + 6]], line: [{}], 'arrow on': [{ towerArrow: true, siteName: 'on', towerArrowColor: 0 }] }, SEEDS = { blocks: SEED_BL, kit: SEED_KIT, look: lookSeed() }, got = {};
-  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '), [v, at] = V[k.slice(0, i)]; got[k] = sha(T.build(SEEDS[k.slice(i + 1)], twr(v, at)).text); }
+  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '), [v, at] = V[k.slice(0, i)]; got[k] = sha(T.build(SEEDS[k.slice(i + 1)], twr({ ...v, ...NAP0 }, at)).text); }
   assert.deepEqual(got, WANT);
   for (const [v, line] of [[{ towerArrow: true }, false], [{}, true]]) {
     const r = T.build(SEED_BL, twr(v)), M = r.report.movable, a = by(M, 'tarr:t1'), s = by(M, 'site:t1'), tag = line ? 'its line' : 'its arrow';
@@ -403,7 +406,7 @@ const peDiff = (A, MA, B, MB) => { const a = peItems(A, MA), b = peItems(B, MB),
 
 test('a sheet\'s name (beta 7.26): an item of its own, moved, sized, coloured, turned, its text edited, hidden on its own; no sheet added for it; a plan never edited is beta 7.25\'s', () => {
   const WANT = { 'grid bl blocks': '7be14ea8fb8e62cd', 'grid bl kit': '456648f1e1448474', 'grid tl tidy blocks': '2e08b338dfc5b621' }, V = { 'grid bl': { gridStyle: { pos: 'bl', h: 4, color: 3 } }, 'grid tl tidy': { labels: 'tidy', gridStyle: { pos: 'tl' } } }, got = {};
-  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '); got[k] = sha(T.build(k.slice(i + 1) === 'kit' ? SEED_KIT : SEED_BL, { ...zoo({}), ...V[k.slice(0, i)] }).text); }
+  for (const k of Object.keys(WANT)) { const i = k.lastIndexOf(' '); got[k] = sha(T.build(k.slice(i + 1) === 'kit' ? SEED_KIT : SEED_BL, { ...zoo({}), ...V[k.slice(0, i)], ...NAP0 }).text); }
   assert.deepEqual(got, WANT, 'the grid\'s styles: as beta 7.25');
   for (const v of [{}, { labels: 'tidy' }, { gridStyle: { pos: 'bl', h: 4, color: 3 } }]) {
     const r0 = T.build(SEED_BL, zoo(v)), M0 = r0.report.movable, L = r0.report.lock, lk = (o) => ({ ...zoo(v), lock: JSON.parse(JSON.stringify(L)), ...o }), tag = JSON.stringify(v), sheets = r0.report.grid.sheets.map((x) => x.name);

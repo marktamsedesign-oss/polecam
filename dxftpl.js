@@ -523,7 +523,7 @@
       o = o || {}; const blk = this.S.blocks.get(name); if (!blk) return null;
       // v2.37: the scale and angle as written (6 decimals): some template blocks are drawn millions of metres from their base point,
       // where the rounding of the written scale alone moved them metres
-      const sc = +F(o.scale || 1), rot = +F(o.rot || 0), c = o.center ? blockCenter(this.S, name) : [0, 0], a = rot * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+      const sc = +F(o.scale || 1), rot = +F(o.rot || 0), c = Array.isArray(o.center) ? o.center : o.center ? blockCenter(this.S, name) : [0, 0], /* ((stage 40) center: [x, y], another block's middle: a NAP box's copy where its block would be) */ a = rot * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
       const ix = x - (c[0] * sc * cs - c[1] * sc * sn), iy = y - (c[0] * sc * sn + c[1] * sc * cs);
       const defs = blk.ents.filter((e) => typ(e) === 'ATTDEF'), vals = o.attrs || {};
       const r = this.base('INSERT', layer, o); r.push([100, 'AcDbBlockReference']); if (defs.length) r.push([66, I(1)]);
@@ -1573,6 +1573,65 @@
       if (lbl.length > 2 && typ(e) !== 'MTEXT') { const k = e.findIndex(([c], i) => i > 0 && c === 41), f = (k > 0 ? +e[k][1] || 1 : 1) * 0.75; if (k > 0) e[k][1] = f.toFixed(4); else { const h = e.findIndex(([c], i) => i > 0 && c === 40); e.splice(h > 0 ? h + 1 : e.length, 0, [41, f.toFixed(4)]); } } // (L16: three letters in L4's room)
     }
     return name;
+  }
+  /* (stage 40, item 157) The owner (on beta 7.47): "increase the thickness of the NAP box model for all (dummy NAP, 1:4, 1:8, 1:16) and if possible its label
+     parallel to the orientation of its model by default. allow the user to adjust it as needed". Every NAP box (each NAP type's block: NAPK; a NAP pin on its
+     own) is drawn from a copy of its block, made once: 'G-ESAA <block>', its lines (LINE, polylines, circles, arcs, ellipses, splines) BYBLOCK in weight so its
+     INSERT's weight (370) draws them all (NAP_LW, 0.50 mm, about twice the 0.25 mm Default they drew with; Plan style's job.napBox.lw; an item's style lw),
+     or 'G-ESAA <block> THIN' (Plan style Thin: its lines as the template draws them); either without its texts (TEXT, MTEXT; L4, NAP, DN…), which the plan
+     writes as their own item (napt:<pointId>[:n], kind naptext, a part of the box: napLabel in buildOne) where the block has them, along the box's long side
+     (longA: 0, or 90 where its lines are taller than wide), reading upright; Level, or turned by hand on the Drawing. Its attribute definitions stay in it.
+     The one way the plan draws a NAP box: napBox (the block to insert, its texts, its long side); napShape gives the same box as lines and texts, for a page
+     that draws it itself (the splicing). */
+  /* the NAP types' blocks: [new block, its layer, existing block, its layer, flipped, ((stage 39) the LCP's label L8 / L16)] (stage 40: module level, for napShape) */
+  const NAPK = {
+    '': ['proposed NAP', 'PROPOSED NAP', 'existing NAP', 'EXISTING NAP'], 'NAP 1x8': ['proposed NAP', 'PROPOSED NAP', 'existing NAP', 'EXISTING NAP'],
+    'NAP 1x16': ['1_16NAP', 'PROPOSED NAP'], 'Dummy NAP': ['dummy nap', 'PROPOSED NAP'], 'NAP changed to 1:16': ['AUGMENT NAP 1X16', 'PROPOSED NAP', null, null, true],
+    'Double NAP': ['proposed Double NAP', 'PROPOSED DOUBLE NAP', 'existing Double NAP', 'EXISTING DOUBLE NAP'],
+    // v2.41: the LCP (local convergence point, a box on the pole for broadband: L4 = a 1:4 splitter) is a kind of NAP, on its pole
+    'LCP 1x4': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP'], 'Double LCP 2x1:8': ['LCP 2', 'PROPOSED DOUBLE LCP', 'EXISTING DOUBLE LCP', 'EXISTING DOUBLE LCP'],
+    // (stage 39, item 148) the LCP 1:8 and 1:16: the LCP's model with L8 or L16 in place of L4 (relabelBlock: its block 'proposed LCP 1x8'…, the template's own when it has one)
+    'LCP 1x8': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L8'], 'LCP 1x16': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L16'] };
+  const NAP_LW = 50, NAP_LINES = new Set(['LINE', 'LWPOLYLINE', 'POLYLINE', 'CIRCLE', 'ARC', 'ELLIPSE', 'SPLINE']);
+  const napIsTxt = (e) => typ(e) === 'TEXT' || typ(e) === 'MTEXT';
+  /** (stage 40, item 157) the NAP box drawn from block b (the template's, as NAPK and relabelBlock chose it): { b: its copy to insert ('G-ESAA <b>', its lines
+      BYBLOCK; thin: 'G-ESAA <b> THIN', as drawn), src: b, texts: the block's texts (its records, block units), base: its base point, longA: its long side's
+      angle in the block (0 or 90) }, or null (no such block) */
+  function napBox(d, S, b, thin) {
+    const src = S.blocks.get(b); if (!src) return null;
+    const name = `G-ESAA ${b}${thin ? ' THIN' : ''}`, texts = src.ents.filter(napIsTxt), base = [num(src.begin, 10, 0), num(src.begin, 20, 0)];
+    if (!S.blocks.has(name)) {
+      if (!copyBlock(d, S, b, name, (e) => !napIsTxt(e))) return null;
+      if (!thin) for (const e of (S.blocks.get(name) || { ents: [] }).ents) if (NAP_LINES.has(typ(e)) && !setFirst(e, 370, I(-2))) { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [370, I(-2)]); }
+    }
+    const bb = blockBox(S, name, 0) || blockBox(S, b, 0), longA = bb && bb[3] - bb[1] > (bb[2] - bb[0]) * 1.05 ? 90 : 0;
+    return { b: name, src: b, texts, base, longA };
+  }
+  /** (stage 40, item 157) GeDxfTpl.napShape(seedText, type, isOld, o) → the NAP box of a NAP type (NAP 1x8, LCP 1x16, Dummy NAP…; isOld: the existing one's
+      block where the template has one) as the plan draws it, for a page that draws it itself: { block, w, h (its lines' box, block units), lines: [{ pts:
+      [[x, y]…] (from the box's middle, y up), closed, fill }], texts: [{ s, x, y, h, a (degrees, along its long side, upright when a is 0 for the box) }],
+      lw (1/100 mm: its lines' weight; o.lw a number, or 'thin': null, as the template draws them), longA (0 or 90) }, or null (no block for it).
+      Its arcs, circles and ellipses as points every 15°; a nested block's own lines not included. */
+  function napShape(seedText, type, isOld, o) {
+    o = o || {}; const d = new Doc(String(seedText)), S = structure(d), k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
+    if (k[5]) b = relabelBlock(d, S, b, `${b} ${String(type).replace(/^LCP /, '')}`, k[5]) || b;
+    const thin = o.lw === 'thin', nb = napBox(d, S, b, thin); if (!nb) return null;
+    const bb = blockBox(S, nb.b, 0) || [0, 0, 0, 0], c = [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2], P = (x, y) => [+(x - c[0]).toFixed(4), +(y - c[1]).toFixed(4)], lines = [];
+    const arc = (x, y, r, a0, a1) => { let s = a1 - a0; while (s <= 0) s += 360; const n = Math.max(2, Math.ceil(s / 15)), out = []; for (let i = 0; i <= n; i++) { const a = (a0 + s * i / n) * Math.PI / 180; out.push(P(x + r * Math.cos(a), y + r * Math.sin(a))); } return out; };
+    for (const e of S.blocks.get(nb.b).ents) {
+      const t = typ(e);
+      if (t === 'LINE') lines.push({ pts: [P(num(e, 10, 0), num(e, 20, 0)), P(num(e, 11, 0), num(e, 21, 0))], closed: false });
+      else if (t === 'LWPOLYLINE') {
+        const V = []; for (let i = 1; i < e.length; i++) { if (e[i][0] === 10) V.push([+e[i][1], 0, 0]); else if (e[i][0] === 20 && V.length) V[V.length - 1][1] = +e[i][1]; else if (e[i][0] === 42 && V.length) V[V.length - 1][2] = +e[i][1]; }
+        const cl = (parseInt(get(e, 70, '0'), 10) & 1) === 1, pts = [];
+        V.forEach((v, i) => { pts.push(P(v[0], v[1])); const w = V[i + 1] || (cl ? V[0] : null); if (!w || !v[2]) return; const L = Math.hypot(w[0] - v[0], w[1] - v[1]); if (!L) return; const th = 4 * Math.atan(v[2]), r = L / (2 * Math.sin(th / 2)), m = [(v[0] + w[0]) / 2, (v[1] + w[1]) / 2], n = [-(w[1] - v[1]) / L, (w[0] - v[0]) / L], hgt = r * Math.cos(th / 2), cc = [m[0] + n[0] * hgt, m[1] + n[1] * hgt], a0 = Math.atan2(v[1] - cc[1], v[0] - cc[0]), steps = Math.max(2, Math.ceil(Math.abs(th) * 180 / Math.PI / 15)); for (let j = 1; j < steps; j++) { const a = a0 + th * j / steps; pts.push(P(cc[0] + Math.abs(r) * Math.cos(a) * Math.sign(r), cc[1] + Math.abs(r) * Math.sin(a) * Math.sign(r))); } });
+        lines.push({ pts, closed: cl });
+      } else if (t === 'CIRCLE') lines.push({ pts: arc(num(e, 10, 0), num(e, 20, 0), num(e, 40, 0), 0, 360), closed: true });
+      else if (t === 'ARC') lines.push({ pts: arc(num(e, 10, 0), num(e, 20, 0), num(e, 40, 0), num(e, 50, 0), num(e, 51, 360)), closed: false });
+      else if (t === 'SOLID') { const q = [10, 11, 13, 12].map((cx) => [num(e, cx, NaN), num(e, cx + 10, NaN)]).filter((x) => Number.isFinite(x[0]) && Number.isFinite(x[1])); lines.push({ pts: q.map(([x, y]) => P(x, y)), closed: true, fill: true }); }
+    }
+    const along = readable(nb.longA), texts = nb.texts.map((e) => { const s = typ(e) === 'MTEXT' ? textOf(e).replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;\\{}]*;|[{}]/g, '') : String(get(e, 1, '')); const al = typ(e) === 'TEXT' && (parseInt(get(e, 72, '0'), 10) || parseInt(get(e, 73, '0'), 10)), q = al ? [num(e, 11, 0), num(e, 21, 0)] : [num(e, 10, 0), num(e, 20, 0)]; return { s, x: P(q[0], q[1])[0], y: P(q[0], q[1])[1], h: num(e, 40, 1), a: along, ha: typ(e) === 'TEXT' ? parseInt(get(e, 72, '0'), 10) || 0 : 0, va: typ(e) === 'TEXT' ? parseInt(get(e, 73, '0'), 10) || 0 : 0 }; });
+    return { block: nb.b, w: +(bb[2] - bb[0]).toFixed(4), h: +(bb[3] - bb[1]).toFixed(4), lines, texts, lw: thin ? null : o.lw != null && Number.isFinite(+o.lw) ? +o.lw : NAP_LW, longA: nb.longA };
   }
   /** v2.41: a new block made of the given entities (polylines [[x, y]…, closed] and texts), drawn in BYBLOCK colour on layer 0 so the
       insert's layer and colour show (the ODC cabinet). */
@@ -3311,14 +3370,6 @@
       return { ...ladder[0], id: ladder[0].l1, ladder, pick(s) { this.l1 = s.l1; this.sm = s.sm; this.id = s.l1; }, span(W, k) { return Math.max(1.3 / K / (k || 1), Math.min(this.sm / (k || 1), 0.3 * (W || w))); }, /* (span lengths, cable labels: inside the street where they fit, 1.3 mm at least) */ ph: Math.max(6, 1.4 * w), mm: K, guys: [] }; // (ph: a photo's longest side)
     })() : null;
     const NAP_W = 25.2 * 0.7803353843555049;
-    const NAPK = {
-      '': ['proposed NAP', 'PROPOSED NAP', 'existing NAP', 'EXISTING NAP'], 'NAP 1x8': ['proposed NAP', 'PROPOSED NAP', 'existing NAP', 'EXISTING NAP'],
-      'NAP 1x16': ['1_16NAP', 'PROPOSED NAP'], 'Dummy NAP': ['dummy nap', 'PROPOSED NAP'], 'NAP changed to 1:16': ['AUGMENT NAP 1X16', 'PROPOSED NAP', null, null, true],
-      'Double NAP': ['proposed Double NAP', 'PROPOSED DOUBLE NAP', 'existing Double NAP', 'EXISTING DOUBLE NAP'],
-      // v2.41: the LCP (local convergence point, a box on the pole for broadband: L4 = a 1:4 splitter) is a kind of NAP, on its pole
-      'LCP 1x4': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP'], 'Double LCP 2x1:8': ['LCP 2', 'PROPOSED DOUBLE LCP', 'EXISTING DOUBLE LCP', 'EXISTING DOUBLE LCP'],
-      // (stage 39, item 148) the LCP 1:8 and 1:16: the LCP's model with L8 or L16 in place of L4 (relabelBlock: its block 'proposed LCP 1x8'…, the template's own when it has one)
-      'LCP 1x8': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L8'], 'LCP 1x16': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L16'] };
     const BLK = { // element: [new block, layer, scale, existing block, layer, scale]. v2.41: the ODC is not an LCP (it has its own cabinet below)
       Handhole: ['proposed Handhole', 'PROPOSED HH', 0.7803353843555049, 'HANDHOLE', 'EXISTING HH', 0.7803353843555049],
       Manhole: ['PROPOSED MAN HOLE', 'PROPOSED MH', 0.7803353843555049, 'MH', 'EXISTING MH', 1.749630906627053],
@@ -3367,6 +3418,35 @@
       const lo = bt[0] * sc - cx, hi = bt[2] * sc - cx, hlo = Math.max(-lo, (w * sc) / 2), hhi = Math.max(hi, (w * sc) / 2), mir = faced && flip; // its two sides along the cable
       return { p, at: p.A, b, layer: lay(layer, 'MISC'), sc, rot, ax, hl: Math.max(hlo, hhi), hlo: mir ? hhi : hlo, hhi: mir ? hlo : hhi, hh: Math.max((h * sc) / 2, ((bt[3] - bt[1]) * sc) / 2) };
     };
+    /* (stage 40, item 157) each NAP box's lines: its own weight (Drawing › Line: job.style['nap:<id>'].lw, All like it job.styleKind.nap.lw), else Plan style's
+       (job.napBox.lw: 1/100 mm; 'thin': as the template draws them), else NAP_LW; napOn: the box drawn from its block's copy (napBox), where the block is */
+    const NAPB = job.napBox && typeof job.napBox === 'object' ? job.napBox : {}, lwNear = (v) => LW_SNAP.slice(1).reduce((a, w) => (Math.abs(w - v) < Math.abs(a - v) ? w : a), 5);
+    const NAPB_LW = NAPB.lw === 'thin' ? 'thin' : Number.isFinite(+NAPB.lw) && +NAPB.lw > 0 ? lwNear(Math.min(211, +NAPB.lw)) : NAP_LW;
+    const napLwOf = (pid) => { const f = (o2) => (o2 && typeof o2 === 'object' && o2.lw != null && o2.lw !== '' && Number.isFinite(+o2.lw) && +o2.lw > 0 ? lwNear(Math.min(211, +o2.lw)) : null); const a = f(job.style && job.style[`nap:${pid}`]); if (a != null) return a; const b2 = f(job.styleKind && job.styleKind.nap); return b2 != null ? b2 : NAPB_LW; };
+    // (job.napBox.lw 'block': the template's block itself, its texts in it, as the plan drew every NAP box before stage 40; the app never sends it: the checks
+    // that a plan is byte for byte an older version's, but for its NAP boxes, use it)
+    const napOn = (x, b, p) => { if (NAPB.lw === 'block') return; const w = napLwOf(p.id), nb = napBox(d, S, b, w === 'thin'); if (!nb) return; x.nb = nb; x.c0 = blockCenter(S, b); x.b = nb.b; x.lw = w === 'thin' ? null : w; };
+    /** (stage 40, item 157) a box's INSERT: from its block's copy (napOn), where its block's middle would be, its lines' weight */
+    const napIns = (x) => ({ scale: x.sc, rot: x.rot, center: x.c0 || true, ...(x.lw != null ? { lwt: x.lw } : {}) });
+    const napAng = (r) => (typ(r) === 'MTEXT' ? (r.some((q, i) => i > 0 && q[0] === 11) ? deg([num(r, 11, 1), num(r, 21, 0)]) : num(r, 50, 0)) : num(r, 50, 0));
+    const NAPT_SKIP = new Set([0, 5, 330, 8, 62, 420, 6, 370, 48, 60, 67, 410, 347, 390, 284, 440]);
+    /** (stage 40, item 157) a NAP box's texts (its block's: L4, NAP, DN…) written where the block has them (ins: its INSERT), each turned about its middle
+        to run along the box's long side, reading upright: its label napt:<pointId>[:n] (n: its box on the point, as its ID), a part of the box (Level, turned
+        by hand: below, with the other items' turns) */
+    const napLabel = (x, ins, n) => {
+      if (!x.nb || !x.nb.texts.length || !ins) return;
+      const ix = num(ins, 10, 0), iy = num(ins, 20, 0), sc = num(ins, 41, 1), rot = num(ins, 50, 0), B = x.nb.base, along = readable(rot + x.nb.longA);
+      owning(...partOwn(`napt:${x.p.id}${n > 1 ? `:${n}` : ''}`, 'naptext', x.p, `nap:${x.p.id}`, null), () => { for (const t0 of x.nb.texts) {
+        const ly = String(get(t0, 8, '0')), col = parseInt(get(t0, 62, '256'), 10), tc = get(t0, 420), r = o.base(typ(t0), ly === '0' || !S.layers.has(ly) ? x.layer : ly, {}); // (on layer 0 or BYBLOCK: as its box)
+        if (col > 0 && col < 256) r.push([62, I(col)]); if (tc != null && col !== 0) r.push([420, tc]);
+        const lk = !!(d.look && d.look.style); // ((beta 7.15, Template look) as every text the plan writes: in the look's style, an MTEXT's font codes the look's)
+        for (const [c, v] of stripGroups(t0).slice(1)) { if (NAPT_SKIP.has(c) || c >= 1000 || (c === 100 && v === 'AcDbEntity')) continue; r.push([c, lk && c === 7 ? o.style(v) : lk && (c === 1 || c === 3) && typ(t0) === 'MTEXT' ? lookCodes(d, v) : v]); }
+        if (lk && !r.some((q, i) => i > 0 && q[0] === 7)) { const k1 = r.findIndex((q, i) => i > 0 && q[0] === 1); r.splice(k1 > 0 ? k1 + 1 : r.length, 0, [7, o.style('Standard')]); } // (none: Standard's, the look's)
+        xformRec(r, { c: B, t: [ix - B[0], iy - B[1]], s: sc, a: rot }); // (as the block draws it: from its base point)
+        const P = recOutline(S, r); if (P.length) { const c = [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length], da = ((along - napAng(r)) % 360 + 540) % 360 - 180; if (Math.abs(da) > 1e-9) xformRec(r, { c, a: da }); }
+        o.add(r);
+      } });
+    };
     for (const p of pts) {
       if (p.onPole) continue;
       const isNew = p.status === 'Proposed' || p.status === 'New';
@@ -3374,7 +3454,7 @@
         // v2.42: a pole may carry two boxes (e.g. an LCP 1:4 and a NAP 1:16): side by side on the cable, the first toward the homing
         const boxOf = (type, isOld, id) => { const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
           if (k[5]) b = relabelBlock(d, S, b, `${b} ${type.replace(/^LCP /, '')}`, k[5]) || b; // ((stage 39, item 148) an LCP 1:8 or 1:16: L8 or L16 written in it)
-          const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) x.label = id || ''; return x; };
+          const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) { x.label = id || ''; napOn(x, b, p); } return x; };
         const one = p.nap || p.napId ? boxOf(p.napType, p.napOld, p.napId) : null, two = p.nap2 || p.nap2Id ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
         let it = one || two; if (!it) continue;
         if (one && two) {
@@ -3948,7 +4028,8 @@
         spots.add(Spots.box(p.E, p.N, 10, 10, 0)); odfLate.push({ p, isNew }); // v2.42.26: the block and its label after the towers' names (step 9)
       } else if (p.el === 'NAP') { // a NAP pin away from every pole of the route: where it is
         const fN = TIDY ? fitW(8.5, [p.E, p.N]) / kAt(p.E, p.N) : 1; // (beta 4.8: Tidy: 0.7 W at most, its ID a level label beside it)
-        owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP'), isNew ? 'proposed NAP' : 'existing NAP', p.E, p.N, { scale: 0.7803353843555049 * fN, center: true })); const nbx = spots.add(Spots.box(p.E, p.N, 20 * fN, 9 * fN, 0));
+        { const b0 = isNew ? 'proposed NAP' : 'existing NAP', x0 = { p, layer: isNew ? lay('PROPOSED NAP') : lay('EXISTING NAP') }; napOn(x0, b0, p); // ((stage 40, item 157) its lines' weight, its label along it, as every NAP box)
+          const ins = owning(`nap:${p.id}`, 'nap', p, null, () => o.insert(x0.layer, x0.b || b0, p.E, p.N, { scale: 0.7803353843555049 * fN, center: x0.c0 || true, ...(x0.lw != null ? { lwt: x0.lw } : {}) })); napLabel(x0, ins, 1); } const nbx = spots.add(Spots.box(p.E, p.N, 20 * fN, 9 * fN, 0));
         if (p.poleId && TIDY) tidySym.push({ kind: 'id', at: [p.E, p.N], r: 10 * fN, box: nbx, ov: [0, -1], lines: [p.poleId], layer: lay('Proposed NAP ID', 'MISC'), style: idStyle, color: IDS.color || null, pole: null, own: [`nap:${p.id}`, 'nap', p, null], tOwn: partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), llOwn: llPart(p, `nap:${p.id}`, 'nap'), ll: llBlk(p) }); // ((beta 7.22, parts) tOwn, llOwn: its ID and its lat / long items of their own) // ((beta 7.16, Fixes) ll: its lat / long, its label's smaller lines)
         else if (p.poleId) { owning(...partOwn(`idt:${p.id}`, 'idtext', p, `nap:${p.id}`, 'nap'), () => idText(lay('Proposed NAP ID', 'MISC'), p.E, p.N - 7, IDS.h, p.poleId, 0, null)); /* ((beta 7.22, parts) its ID an item of its own) */ spots.add(textBox(p.E, p.N - 7, IDS.h, p.poleId, 0, 1, 2));
           const LB = llBlk(p); if (LB) { const t = [p.E, p.N - 7 - IDS.h / 2 - LLG * IDS.h]; llAt.set(p, { at: t, att: 2, dir: null, own: llPart(p, `nap:${p.id}`, 'nap') }); spots.add(llBox(LB, t, 2, [1, 0])); } } // ((beta 7.16, Fixes) its lat / long right under its ID)
@@ -3991,9 +4072,9 @@
         owning(`site:${it.p.id}`, 'site', it.p, null, () => o.insert(it.layer, ODC_BLOCK, it.at[0], it.at[1], { scale: sc, color: col })); it.sbox = spots.add(Spots.box(it.at[0], it.at[1], w, h, 0)); nInline++; nOdc++; continue;
       }
       if (it.kind === 'clo') { it.sbox = spots.add(Spots.box(it.at[0], it.at[1], it.hh * 2, it.hh * 2, 0)); continue; } // v2.42.24: drawn with its texts, below
-      for (const x of it.parts || [it]) { owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], { scale: x.sc, rot: x.rot, center: true })); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; } // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's)
+      (it.parts || [it]).forEach((x, j) => { const ins = owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); napLabel(x, ins, j + 1); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; }); // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's) ((stage 40, item 157) a NAP box's texts its label, a part of it)
     }
-    for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], { scale: x.sc, rot: x.rot, center: true })); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing)
+    for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], napIns(x))); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing); no label
     let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
     for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y) => ({ ...y, kind: x.kind })) : [x]))) { // (v2.42: each box's own ID)
       if (!it.label || it.kind === 'clo') continue;
@@ -6111,9 +6192,9 @@
       const hlHex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toUpperCase() : null); // ((beta 7.30, text highlight))
       const LKS = LOOK && Math.abs(LOOK.scale - 1) > 1e-9 ? LOOK.scale : null; // ((beta 7.15, Template look) the client's text size: every item's texts that much larger or smaller, as its own h (times it), after placement)
       const KF = new Map(), KREC = new Map(); // ((templates, As-plan kit) each kit text kind's size: its texts that much larger or smaller (set below, before the sizes are applied), over the look's; KREC: each text given a kit style, its kit style)
-      const stOf = (id, kind) => { const a = STK && STK[kind] && typeof STK[kind] === 'object' ? STK[kind] : null, b = STI && STI[id] && typeof STI[id] === 'object' ? STI[id] : null, kf = KF.size ? KF.get(KIT_OF_KIND.get((PART.get(id) || {}).kit || kind)) || null : null; /* ((beta 7.22, parts) a part: the kit's size of the kind it was a text of) */ if (!a && !b) return (kf || LKS) && !GRK.has(kind) ? { h: kf || LKS, scale: null, bold: null, italic: null, color: null, lead: null, callout: null, lw: null } : null; /* ((beta 7.26) GRK: not sized by the look) */ const o3 = { ...(a || {}), ...(b || {}) }, f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null);
-        const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */, hl: hlHex(o3.hl) /* ((beta 7.30, text highlight) a fill behind its text: '#RRGGBB'; none, '' or anything else: none) */ };
-        if (GRK.has(kind)) { /* ((beta 7.26) as drawn) */ } else if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
+      const stOf = (id, kind) => { const a = STK && STK[kind] && typeof STK[kind] === 'object' ? STK[kind] : null, b = STI && STI[id] && typeof STI[id] === 'object' ? STI[id] : null, kf = KF.size ? KF.get(KIT_OF_KIND.get((PART.get(id) || {}).kit || kind)) || null : null; /* ((beta 7.22, parts) a part: the kit's size of the kind it was a text of) */ if (!a && !b) return (kf || LKS) && !GRK.has(kind) && kind !== 'naptext' ? { h: kf || LKS, scale: null, bold: null, italic: null, color: null, lead: null, callout: null, lw: null } : null; /* ((beta 7.26) GRK: not sized by the look) */ const o3 = { ...(a || {}), ...(b || {}) }, f = (v, lo, hi) => (v != null && v !== '' && Number.isFinite(+v) && +v > 0 ? Math.max(lo, Math.min(hi, +v)) : null);
+        const st = { h: f(o3.h, 0.2, 5), scale: f(o3.scale, 0.2, 5), bold: typeof o3.bold === 'boolean' ? o3.bold : null, italic: typeof o3.italic === 'boolean' ? o3.italic : null, color: Number.isInteger(+o3.color) && +o3.color >= 1 && +o3.color <= 255 ? +o3.color : null, lead: typeof o3.lead === 'boolean' ? o3.lead : null, callout: o3.callout === 'bubble' || o3.callout === 'arrow' ? o3.callout : null, lw: f(o3.lw, 1, 211) /* ((beta 7.12) a line's weight, 1/100 mm) */, hl: hlHex(o3.hl) /* ((beta 7.30, text highlight) a fill behind its text: '#RRGGBB'; none, '' or anything else: none) */, ta: o3.ta === 'level' || o3.ta === 'along' ? o3.ta : null /* ((stage 40, item 157) a NAP box's label: Level, or along its box */ };
+        if (GRK.has(kind) || kind === 'naptext') { /* ((beta 7.26) as drawn) ((stage 40, item 157) a NAP box's label: as its block's text was, not the look's size) */ } else if (kf) st.h = (st.h || 1) * kf; else if (LKS) st.h = (st.h || 1) * LKS;
         return Object.values(st).some((v) => v != null) ? st : null; };
       const recOfH = new Map(o.model.map((r) => [r[1][1], r])), TXTK = new Set(['span', 'loop', 'road', 'sitename', 'sitedetails', 'closurelabel', 'details', 'number', 'cable', 'note', 'riserlbl']); // ((beta 7.20, riser detail) a riser detail's label grows from its middle) // ((beta 7.12, Drawing edit) a text note grows from its middle as a label)
       const isTxtR = (r) => typ(r) === 'TEXT' || typ(r) === 'MTEXT' || (typ(r) === 'ATTRIB' && !(parseInt(get(r, 70, '0'), 10) & 1));
@@ -6386,7 +6467,7 @@
         if (E.kind === 'cableline') continue; // ((beta 7.12) its colour and line weight above)
         const st0 = taSt(E, stOf(E.id, E.kind)), st = st0 && E.kind === 'note' && st0.scale ? { ...st0, h: (st0.h || 1) * st0.scale, scale: null } : st0; if (!st) continue; const k = E.kind, kk = E.kit || k; // ((beta 7.12, Drawing edit) a text note's size: its height) ((beta 7.22, parts) kk: the kind a part was a text of)
         if (st.scale && SCALEK.has(k) && Math.abs(st.scale - 1) > 1e-9) { const ins = (k === 'guy' || k === 'ground') && E.recs.find((r) => typ(r) === 'INSERT'), da = ins ? num(ins, 50, 0) : E.a, c = ATTK.has(k) ? add2(E.about, [Math.cos(da * Math.PI / 180), Math.sin(da * Math.PI / 180)], (E.p && E.p.rp) || 0) : k === 'loopsym' && E.on ? onOf(E) : k === 'refpin' && E.at ? E.at : [E.box.cx, E.box.cy]; /* (a guy's or grounding's block is drawn along its way) ((beta 7.12) a loop's symbol from where it sits on the cable) ((beta 7.26) a reference pin from its place) */ scaleRecs(E.recs, (r) => LEAD.has(r), c, st.scale, 1); // (a guy, grounding, arm: from where it meets its pole, its symbol's edge that way)
-          for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble' || (F2.kind === 'towerarrow' && F2.arw.set.from)) continue; /* ((beta 7.25, tower arrow) its arrow as 7.24 sized it with its tower (its line's tail with it), unless the user placed its tail */ scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, 1); F2.box = boxOf(F2); } } // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
+          for (const F2 of KIDS.get(E.id) || []) { if ((PINS.has(F2.id) && pinXY(PINS.get(F2.id).at)) || F2.kind === 'bubble' || (F2.kind === 'towerarrow' && F2.arw.set.from)) continue; /* ((beta 7.25, tower arrow) its arrow as 7.24 sized it with its tower (its line's tail with it), unless the user placed its tail */ scaleRecs(F2.recs, (r) => LEAD.has(r), c, st.scale, F2.kind === 'naptext' ? st.scale : 1); F2.box = boxOf(F2); } } /* ((stage 40, item 157) a NAP box's label: sized with its box, as when it was in its block) */ // (a closure's bubble: its own size) // ((beta 7.22, parts) its texts where the plan put them out as far with it, at their size, as when they were in it)
         const hh = st.h && inGrp.has(E) ? st.h / tf(E) : st.h; // ((beta 7.22, parts) sized as one with its label by the template already: its own size only)
         if (hh && Math.abs(hh - 1) > 1e-9 && k !== 'bubble') { /* ((beta 7.22, parts) a bubble's circle and pointer: no texts (its size is its scale)) */ if (E.bub) { const B = E.bub, G = bubGeo(B.at, B.rb, B.th, B.v, B.W, B.H); scaleRecs(E.recs, (r) => LEAD.has(r), G.pv, hh, hh); } /* (a bubble's lines grow away from its tip) */ else if (TXTK.has(kk)) { const C = k === 'closurelabel' ? ELI.get(`clobub:${E.p.id}`) : null, wC = C && C.cb && C.plain ? C.recs : [], f0 = tf(E); scaleRecs(E.recs, (r) => LEAD.has(r), [E.box.cx, E.box.cy], hh, hh); if (wC.length && f0 && Math.abs(f0 - 1) > 1e-9) scaleRecs(wC, (r) => LEAD.has(r), [E.box.cx, E.box.cy], f0, f0); } else hEach(E.recs, hh); } // ((beta 7.22, parts) a plain bubble's (a closure on its own) circle and pointer with its lines by the template's size, as 7.21 sized them (the user's size: its lines only)
         fontOn(E.recs, st.bold, st.italic, (FMTS.get(E.id) || {}).font);
@@ -6461,6 +6542,16 @@
         else if (mv && k === 'span') { const g = geoOf(E.sp[0], E.sp[1]); thinTo(E, [g.a, g.b], Math.max(2.5, 2 * (E.recs.find(isTxt) ? num(E.recs.find(isTxt), 40, 1) : 1))); }
         else if (mv && k === 'loop' && E.at) thinTo(E, E.at, Math.max(3, 2 * (E.recs.find(isTxt) ? num(E.recs.find(isTxt), 40, 1) : 1)));
       }
+      /* (stage 40, item 157) a NAP box's label (naptext) not turned by hand (its pin's rot): Level or Along the box, from its own style ta (This one), else its box's
+         (the box selected: This one), else all labels' (All like it: styleKind naptext, then nap), else Plan style's (job.napBox.ta); along its box reading upright
+         (its box turned by hand turned it with it); turned about its middle */
+      const NAPB_TA = job.napBox && job.napBox.ta === 'level' ? 'level' : 'along', taIs = (o2) => (o2 && typeof o2 === 'object' && (o2.ta === 'level' || o2.ta === 'along') ? o2.ta : null);
+      const napTa = (E) => { const par = (PART.get(E.id) || {}).par; return taIs(STI && STI[E.id]) || taIs(STI && par && STI[par]) || taIs(STK && STK.naptext) || taIs(STK && STK.nap) || NAPB_TA; };
+      for (const E of EL) {
+        if (E.kind !== 'naptext' || E.hidden) continue; const pn = PINS.get(E.id); if (pn && pn.rot != null) { E.ta = 'hand'; continue; } E.ta = napTa(E); // (report ta: how it is turned, for planEdit)
+        const want = E.ta === 'level' ? 0 : readable(E.a), da = norm(want - E.a); if (!da) continue;
+        xformEl(E, { c: [E.box.cx, E.box.cy], a: da }); E.a = norm(E.a + da); E.box = boxOf(E);
+      }
       /* (beta 7.20, riser detail) a riser detail's label moved, made larger or smaller or laid out again by the user: its leader drawn again, straight from the edge
          of its texts nearest its part to its part (its arrow turned that way, the same size); right over its part: none */
       for (const E of EL) {
@@ -6488,8 +6579,8 @@
         if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) Object.assign(rep.photoAt[String(m.p.id)], { rot: m.box.a, how: 'by hand' }); // (the Drawing's photo turned with it)
       }
       /* the lines and arrows to what an item names left off (lead false; Plan style's job.leaders), after every item is where it goes */
-      for (const m of MV) { const st = stOf(m.id, m.kind), lp = LDS && LEADK[m.kind] && LDS[LEADK[m.kind]] === false; if ((st && st.lead === false) || (lp && !(st && st.lead === true))) { m.handles.forEach((h) => { const r = recOfH.get(h); if (r && ld7(r)) drop.add(r); }); if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) rep.photoAt[String(m.p.id)].line = null; } } // (a photo's line in photoAt too)
-      for (const E of EL) { const st = stOf(E.id, E.kind), k = E.kind; if (st && st.lead === false && (k === 'span' || k === 'loop' || k === 'closurelabel' || k === 'note' || k === 'notephoto')) { E.recs.forEach((r) => { if (LEAD.has(r) && !BUBC.has(r)) drop.add(r); }); const B2 = E.bub || (k === 'closurelabel' && E.p ? (ELI.get(`clobub:${E.p.id}`) || {}).cb : null); if (B2) [...B2.parts, B2.edge].forEach((r) => { if (r) drop.add(r); }); } } // (a bubble keeps its circle: its pointer goes) ((beta 7.22, parts) the pointer its circle's item's)
+      for (const m of MV) { const st = stOf(m.id, m.kind), lp = LDS && LEADK[m.kind] && LDS[LEADK[m.kind]] === false; if ((st && st.lead === false) || (lp && !(st && st.lead === true))) { m.noLd = true; /* ((stage 40, item 158) the Drawing draws none when it moves it: report ed.nolead) */ m.handles.forEach((h) => { const r = recOfH.get(h); if (r && ld7(r)) drop.add(r); }); if (m.kind === 'photo' && m.p && rep.photoAt[String(m.p.id)]) rep.photoAt[String(m.p.id)].line = null; } } // (a photo's line in photoAt too)
+      for (const E of EL) { const st = stOf(E.id, E.kind), k = E.kind; if (st && st.lead === false && (k === 'span' || k === 'loop' || k === 'closurelabel' || k === 'note' || k === 'notephoto')) { E.noLd = true; E.recs.forEach((r) => { if (LEAD.has(r) && !BUBC.has(r)) drop.add(r); }); const B2 = E.bub || (k === 'closurelabel' && E.p ? (ELI.get(`clobub:${E.p.id}`) || {}).cb : null); if (B2) [...B2.parts, B2.edge].forEach((r) => { if (r) drop.add(r); }); } } // (a bubble keeps its circle: its pointer goes) ((beta 7.22, parts) the pointer its circle's item's)
       if (drop.size) { o.model = o.model.filter((r) => !drop.has(r)); for (const m of MV) m.handles = m.handles.filter((h) => !drop.has(recOfH.get(h))); for (const E of EL) E.recs = E.recs.filter((r) => !drop.has(r)); for (const m of MV) if (m.line && m.handles.every((h) => !ld7(recOfH.get(h)))) m.line = null; }
       /* (beta 7.30, text highlight) The owner (3 Dec): "on the drawing, can you add a color fill background or highlight text color that can be user by the user on
          certain scenarios?". An item with text whose style has hl '#RRGGBB' (job.style / job.styleKind; a note of yours: its own hl) gets a filled box behind its
@@ -6611,7 +6702,7 @@
         const lwOn = (r, w) => { if (w == null || !r || kitLw(r)) return; /* ((templates, As-plan kit) a line on a kit layer with a weight: the layer's) */ if (!setFirst(r, 370, I(w))) { const l8 = r.findIndex((q, i) => i > 0 && q[0] === 8); r.splice(l8 > 0 ? l8 + 1 : r.length, 0, [370, I(w)]); } };
         const isLine = (r) => ['LWPOLYLINE', 'LINE', 'CIRCLE', 'ARC', 'INSERT', 'POLYLINE', 'ELLIPSE', 'SPLINE'].includes(typ(r)), isOpen = (r) => typ(r) === 'LINE' || (typ(r) === 'LWPOLYLINE' && !(parseInt(get(r, 70, '0'), 10) & 1));
         const SYMW = new Set(['site', 'nap', 'closure', 'loopsym', 'guy', 'ground', 'arm', 'messenger']), wl = LKW('leader');
-        for (const E of EL) { const kk = E.kit || E.kind, w = kk === 'pole' ? LKW('pole') : SYMW.has(kk) ? LKW('symbol') : null; for (const r of E.recs) { if (TLEAD.has(r)) continue; if (LEAD.has(r) && !PLEAD.has(r)) { if (wl != null && isOpen(r)) lwOn(r, wl); } else if (w != null && isLine(r)) lwOn(r, w); } } // ((beta 7.22, parts) a part's lines weighed as those of the item they were in until 7.21)
+        for (const E of EL) { const kk = E.kit || E.kind, w = kk === 'pole' ? LKW('pole') : SYMW.has(kk) ? LKW('symbol') : null; for (const r of E.recs) { if (TLEAD.has(r)) continue; if (LEAD.has(r) && !PLEAD.has(r)) { if (wl != null && isOpen(r)) lwOn(r, wl); } else if (w != null && isLine(r) && !(kk === 'nap' && typ(r) === 'INSERT' && get(r, 370) != null)) lwOn(r, w); } } /* ((stage 40, item 157) a NAP box with its own lines' weight keeps it) */ // ((beta 7.22, parts) a part's lines weighed as those of the item they were in until 7.21)
         if (wl != null) for (const m of MV) for (const h of m.handles) { const r = recOfH.get(h); if (r && isOpen(r)) lwOn(r, wl); }
         if (LKW('symbol') != null) for (const r of o.model) if (typ(r) === 'INSERT' && /^(PROPOSED|EXISTING) HDD$/.test(String(get(r, 8, '')))) lwOn(r, LKW('symbol'));
       }
@@ -6634,7 +6725,7 @@
          placed by hand or by the plan, the DXF entities that draw it (handles); placed by hand across a sheet's edge: cut, the sheets it prints cut
          on (as a photo's photoAt[id].cut; the notes say so); a cell it is in that no sheet printed is a GEO sheet (build, _offCells, as a photo's).
          (beta 7.11) Tidy: a pole's number in its block is an item of its own (num:…, block: true), carried with its block (with), as its photo beside it. */
-      const cut = [], off = [], NAME = { pole: 'symbol', site: 'symbol', sitedetails: 'details', sitename: 'name', nap: 'NAP', closure: 'closure', closurelabel: 'closure label', loop: 'loop', guy: 'guy', ground: 'grounding', arm: 'arm', idtext: 'ID', latlong: 'lat / long', bubble: 'closure bubble', guytext: 'guy code', armtext: 'arm name' }; // ((beta 7.22, parts) the parts' names in the notes)
+      const cut = [], off = [], NAME = { pole: 'symbol', site: 'symbol', sitedetails: 'details', sitename: 'name', nap: 'NAP', closure: 'closure', closurelabel: 'closure label', loop: 'loop', guy: 'guy', ground: 'grounding', arm: 'arm', idtext: 'ID', latlong: 'lat / long', bubble: 'closure bubble', guytext: 'guy code', armtext: 'arm name', naptext: 'NAP label' }; // ((beta 7.22, parts) the parts' names in the notes)
       const nm = (m) => (GRK.has(m.kind) ? String(m.label || m.id) : m.kind === 'cableline' ? `cable ${m.key}` : m.kind === 'cablename' ? `cable name ${m.name || ''}`.trim() : m.kind === 'note' ? `note "${String(m.nt.lines[0] || '').trim().slice(0, 40)}"` : m.kind === 'notephoto' ? `photo note ${m.nt.photo.file}` : m.kind === 'cable' ? `${m.name} label` : m.kind === 'number' ? `No. ${m.seq}` : m.kind === 'details' ? `${m.p.poleId || m.p.id} details` : m.kind === 'span' ? `${m.recs.find(isTxt) ? get(m.recs.find(isTxt), 1, '') : ''} span length` : m.kind === 'road' || m.kind === 'landmark' || m.kind === 'lmname' ? String(m.id.slice(m.id.indexOf(':') + 1)) : `${m.p ? m.p.poleId || m.p.id : m.id} ${NAME[m.kind] || m.kind}`);
       /** (beta 7.12, Drawing edit) how an element is deleted (report.movable[i].del): a field of its pole's record set to off ({ how: 'field', point, field, off,
           also? }: what the record editor changes), the record itself ({ how: 'point' }: a pole, pull-off, cross-over, site, a NAP or closure pin), a note
@@ -6695,7 +6786,8 @@
         o2.can = { ...CAN0[m.kind], hl: m.kind !== 'photo' }; if (m.p && m.p.el === 'Pole') o2.pole = String(m.p.id); if (HLH.has(m.id)) o2.hl = HLH.get(m.id); // ((beta 7.30, text highlight) its fill: { c, h }
         if (job.prevEd && o2.can.hl && !m.hidden) { const tb = textBoxOf(m.handles.map((h) => recOfH.get(h)).filter(Boolean), (m.box && m.box.a) || 0); if (tb) o2.ed = { ...(o2.ed || {}), tb: [tb.B.cx, tb.B.cy, tb.B.w, tb.B.h, (m.box && m.box.a) || 0, tb.mg] }; } // ((beta 7.30) the box of its texts
         if (m.kind === 'cable' && m.spanPts) { o2.spanPts = m.spanPts.map((q) => [q[0], q[1]]); if (m.tip) o2.tip = [m.tip[0], m.tip[1]]; }
-        if (job.prevEd && m.ed) o2.ed = { ...m.ed, ...(o2.ed && o2.ed.tb ? { tb: o2.ed.tb } : {}) }; // ((beta 7.21, fast edits) the preview only) ((beta 7.30) the box of its texts kept)
+        if (job.prevEd && m.ed) o2.ed = { ...m.ed, ...(o2.ed && o2.ed.tb ? { tb: o2.ed.tb } : {}) };
+        if (job.prevEd && m.noLd) o2.ed = { ...(o2.ed || {}), nolead: true }; // ((stage 40, item 158) its line to its pole off (its Line, or Plan style's Lines to the pole): the Drawing draws none when it moves it, as the plan // ((beta 7.21, fast edits) the preview only) ((beta 7.30) the box of its texts kept)
         if (job.prevEd) { const L = m.handles.filter((h) => { const r = recOfH.get(h); return r && ld7(r); }); if (L.length) o2.leads = L; } // ((beta 7.22, automatic) the preview only: its open lines and arrowheads to what it names (ld7), which a size or turn keeps at their far end, as styles and pins do)
         if (o2.can.text) { const rs = m.handles.map((h) => recOfH.get(h)).filter(Boolean); o2.text = (!m.hidden && m.text0) || linesOf(rs).map((x) => x.s); o2.src = srcOf(m, o2.text); o2.fmt = m.fmt0 || fmtNow(rs, FMTS.get(m.id)); } if (m.empty) o2.empty = true; // ((beta 7.14, Text format) its lines as written before they were wrapped; its format as drawn) // ((beta 7.12, Drawing edit) its lines as they read, what the editor shows, and where each comes from; empty: nothing of it drawn)
         o2.del = { how: 'hide' }; if (m.hidden) o2.hidden = true; // ((beta 7.12) deleted: left off the plan only (job.hide))
@@ -6705,6 +6797,7 @@
       for (const E of EL) {
         const B = E.box, cutOn = cutOf(E, B), k = E.kind, p = E.p;
         const o2 = { id: E.id, kind: k, box: [B.cx, B.cy, B.w, B.h, B.a || 0], anchor: E.anchor, how: E.how, handles: E.recs.map((r) => r[1][1]) };
+        if (E.kind === 'naptext') o2.ta = E.ta || 'along'; // ((stage 40, item 157) a NAP box's label: 'along' its box, 'level', or 'hand' (turned by hand): planEdit turns it with its box only along it
         if (E.par) { o2.par = E.par; o2.kit = E.kit; if (ownAt(E)) o2.placed = true; const w0 = PART.get(E.id).was; if (w0 && w0 !== E.par) o2.was = w0; } // ((beta 7.22, parts) the element it is a part of: it goes where that one is moved while it has no place of its own (placed: it has one, its pin's at); kit: the kind it was a text of (sized as that kind); was: the item it was in until 7.21, when not that one)
         if (p) Object.assign(o2, { point: String(p.id), name: String(p.poleId || p.id) }); else o2.name = nm(E);
         if (E.pole) o2.pole = E.pole; if (k === 'span') o2.span = E.key.split('|');
@@ -6722,9 +6815,10 @@
         }
         if (E.path) { o2.path = E.path.P.map((q) => [q[0], q[1]]); o2.along = E.along; } // ((beta 7.12, Drawing edit) a closure's or a loop's cable through its pole as drawn, and its place on it)
         if (k === 'cableline') { o2.span = E.key.split('|'); o2.path = E.line.map((q) => [q[0], q[1]]); o2.lines = E.lines.filter((r) => o.model.includes(r)).map((r) => r[1][1]); } // ((beta 7.12) a span's cable: its line as drawn; lines: the plan's lines that draw it with its run's other spans)
-        o2.can = { move: !ATTK.has(k), rotate: k !== 'bubble', ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || k === 'bubble', /* (a bubble callout: its circle and pointer, (beta 7.22, parts) its own item: clobub) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}) }; // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
+        o2.can = { move: !ATTK.has(k), rotate: k !== 'bubble', ...(ATTK.has(k) ? { about: E.about.slice() } : {}), scale: SCALEK.has(k) || k === 'bubble', /* (a bubble callout: its circle and pointer, (beta 7.22, parts) its own item: clobub) */ text: !!E.hadText, color: true, ...(k === 'closurelabel' ? { callout: true } : {}), ...(k === 'span' || k === 'loop' || k === 'closurelabel' ? { lead: true } : {}), ...(E.status ? { status: E.status } : {}), ...(k === 'nap' ? { lw: true } : {}), ...(k === 'naptext' || (k === 'nap' && KIDS.has(E.id) && KIDS.get(E.id).some((F2) => F2.kind === 'naptext')) ? { ta: true } : {}) }; // ((stage 40, item 157) a NAP box: its lines' weight; its label's angle (on the box: its label's)) // ((beta 7.12) text: it had texts as the plan wrote it, so that those left off can come back)
         if (E.nt) o2.can = { move: true, rotate: true, scale: true, text: k === 'note', color: k === 'note', delete: true, ...(E.lead ? { lead: true } : {}) }; // ((beta 7.12, Drawing edit) a note of the user's: moved, turned, sized, edited, coloured, deleted by changing the note itself (or pins and styles))
         if (o2.can.text) o2.can.hl = true; if (HLH.has(E.id)) o2.hl = HLH.get(E.id); // ((beta 7.30, text highlight) any item with text: a fill behind it ({ c, h }: its colour, its handle)
+        if (job.prevEd && E.noLd) o2.ed = { ...(o2.ed || {}), nolead: true }; // ((stage 40, item 158) its line off: none drawn when it is moved
         if (job.prevEd && o2.can.hl && !E.hidden) { const tb = textBoxOf(E.recs, E.a || 0); if (tb) o2.ed = { ...(o2.ed || {}), tb: [tb.B.cx, tb.B.cy, tb.B.w, tb.B.h, E.a || 0, tb.mg] }; } // ((beta 7.30) the box of its texts: a fill put behind them at once (dxfpdf.js planEdit)
         if (k === 'cableline' || k === 'messenger') o2.can = { move: false, rotate: false, scale: false, text: false, color: true, lw: true }; // ((beta 7.12) a line: its colour and weight only)
         if (REFG.has(k)) { /* ((beta 7.26, grid and reference items) a reference pin: sized, coloured (an icon's picture: sized only), hidden; a line or an area: its colour and
@@ -7710,5 +7804,5 @@
     };
   }
   return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
-    riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
+    riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, napShape, /* ((stage 40, item 157) a NAP box as the plan draws it, for a page that draws it itself) */ PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));

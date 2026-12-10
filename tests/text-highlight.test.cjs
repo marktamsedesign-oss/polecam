@@ -175,11 +175,13 @@ test('every kind of text highlighted (beta 7.32): To front, Forward, Backward, T
   console.log(`  ${stat.n} draw-order steps on highlighted items: each fill just under its texts, each drawn at once as the plan`);
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: a plan without a highlight is beta 7.29\'s (its SHA-256 as 7.29 made it); none, \'\' over a kind\'s, a colour not #RRGGBB, one on an item without texts, one left off the plan', () => {
   const W = { 'blocks std': '9a3fa7ef253d1d6a', 'kit tidy': 'd86254de9f3024d1', 'blocks bubble': '5ff672f4bb9d76a8' };
   const B = { 'blocks std': [SEED_BL, {}], 'kit tidy': [SEED_KIT, { labels: 'tidy' }], 'blocks bubble': [SEED_BL, { cloStyle: 'bubble', crowd: { move: 15, min: 0.75 } }] };
   for (const [nm, [S, v]] of Object.entries(B)) {
-    assert.equal(sha(T.build(S, job(v)).text), W[nm], `${nm}: as 7.29`);
+    assert.equal(sha(T.build(S, job({ ...v, ...NAP0 })).text), W[nm], `${nm}: as 7.29`);
     const j = job(v), notes = j.notes.map((n, k) => ({ ...n, ...(k ? { hl: 'yellow' } : { hl: '' }) }));
     const style = { 'lbl:s3': { hl: '' }, 'lbl:s4': { hl: '#FFF' }, 'lbl:s5': { hl: 'FFFF00' }, 'pole:s6': { hl: '#FFFF00' }, 'lbl:s7': { hl: null } };
     assert.equal(sha(T.build(S, { ...j, notes, style }).text), sha(T.build(S, { ...j, style: Object.fromEntries(Object.keys(style).map((k) => [k, {}])) }).text), `${nm}: none drawn for them`);

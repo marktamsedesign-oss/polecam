@@ -278,6 +278,8 @@ test('draw order: front, back, forward, backward move an item\'s entities; z; th
     assert.ok(T.build(seedS, richJob({ notes })).report.sortents == null, 'no order: the table as it was'); }
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: without job.text, job.notes and job.order (or them empty), the DXF as beta 7.11 made it (with 7.11\'s own fields too)', () => {
   // [template, labels, beta 7.11's fields, SHA-256 (first 16) of beta 7.11's DXF (dxftpl.js of 72bd50f)] ((beta 7.13, Drawing fixes) Tidy with 'tools': its number placed by
   // hand (num:s3) now keeps its block's size and its shadow under it (the owner: "Pole Numbering when moved generates a shadow and sometimes automaticall reduce"): only that
@@ -294,7 +296,7 @@ test('byte for byte: without job.text, job.notes and job.order (or them empty), 
     lines: { leaders: { photo: false, details: false, number: false }, lblPin: { s5: [12, -22, 0] }, phPin: { s9: [-30, 20] } }, bubble: { cloStyle: 'bubble', pins: { 'clolbl:s8': { at: [-52, -14] } }, style: { 'clolbl:s2': { scale: 0.7 } } } };
   const S = { blocks: SEED_BL, square: SEED_SQ }, got = [];
   for (const [sn, lab, xn] of WANT) {
-    const mk = (o) => richJob({ ...(lab === 'tidy' ? { labels: 'tidy' } : {}), ...JSON.parse(JSON.stringify(X[xn])), ...o }), out = T.build(S[sn], mk({}));
+    const mk = (o) => richJob({ ...(lab === 'tidy' ? { labels: 'tidy' } : {}), ...JSON.parse(JSON.stringify(X[xn])), ...NAP0, ...o }), out = T.build(S[sn], mk({}));
     const x = got.length % 2 ? { text: {}, notes: [], order: [] } : { text: { 'nothing:x': ['A'] }, notes: [{ id: 'x', kind: 'photo', at: [1, 2] }, null, { at: [3, 4] }], order: [{ id: 'nothing:x', op: 'front' }, { op: 'back' }] }; // (empty, or naming nothing: in turn)
     assert.ok(T.build(S[sn], mk(x)).text === out.text, `${sn} ${lab} ${xn}: the same with ${JSON.stringify(x)}`);
     got.push([sn, lab, xn, sha(out.text)]);

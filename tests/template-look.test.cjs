@@ -109,7 +109,8 @@ test('a look in the seed: the plan\'s texts in its style (bold ones in its bold)
     const lw = (e) => +(g1(e, 370) || -99), cab = P.filter((e) => e.type === 'LWPOLYLINE' && e.layer === 'CL-FIBRE');
     assert.ok(cab.length > 0 && cab.filter((e) => g1(e, 62) !== '5').every((e) => lw(e) === 50), 'cables 0.50 mm'); assert.ok(cab.some((e) => g1(e, 62) === '5' && lw(e) === 35), 'the existing cable 0.35 mm');
     const pole = by(M, 'pole:s3').handles.map((h) => E.get(h)).filter(isLine); assert.ok(pole.length && pole.every((e) => lw(e) === 30 && e.layer === 'CL-POLE'), 'a pole\'s symbol 0.30 mm, on the client\'s pole layer');
-    for (const id of ['clo:s2', 'guy:s3', 'nap:s4']) { const s = by(M, id).handles.map((h) => E.get(h)).filter(isLine); assert.ok(s.length && s.every((e) => lw(e) === 25), `${id}: 0.25 mm`); }
+    for (const id of ['clo:s2', 'guy:s3']) { const s = by(M, id).handles.map((h) => E.get(h)).filter(isLine); assert.ok(s.length && s.every((e) => lw(e) === 25), `${id}: 0.25 mm`); }
+    { const s = by(M, 'nap:s4').handles.map((h) => E.get(h)).filter(isLine); assert.ok(s.length && s.every((e) => lw(e) === 50), 'nap:s4: 0.50 mm ((stage 40, item 157) a NAP box thick on every template, its look\'s too)'); }
     const ph = by(M, 'ph:s3'); if (ph && ph.handles.some((h) => open(E.get(h)))) assert.ok(ph.handles.map((h) => E.get(h)).filter(open).every((e) => lw(e) === 13), 'a photo\'s line 0.13 mm');
     const rd = P.filter((e) => e.layer === 'CL-ROAD' && e.type === 'LWPOLYLINE'); assert.ok(rd.length && rd.every((e) => lw(e) === 9), 'roads 0.09 mm, on the client\'s road layer');
     for (const [from, to] of Object.entries(LOOK.layers)) { if (/VICINITY|KEYMAP|NO SUCH/.test(from)) continue; assert.ok(!P.some((e) => e.layer === from), `nothing left on ${from} (now ${to})`); }
@@ -156,7 +157,7 @@ test('byte for byte: no look, a look that does not read, a look naming nothing t
   // [seed, labels, SHA-256 (first 16) of beta 7.14's DXF (dxftpl.js of 1e154d4) for that seed and lookJob; its 7.14 fields: a format, a font]
   const WANT = [['none', 'std', '464ebb979f50ec4a'], ['none', 'tidy', 'd7af723fa4f8aa9e'], ['broken', 'std', 'b5dc47252259fab0'], ['empty', 'std', 'f775610691fd9926'], ['empty', 'tidy', '5dcaa27ce6e80565']];
   const seeds = { none: lookSeed(null), broken: lookSeed(null, '{"v":1,"text":{"style":"G-ESAA TEXT"'), empty: lookSeed(null, JSON.stringify({ v: 1, text: { style: 'NO SUCH STYLE', scale: 1 }, lw: { cable: 'thick' }, layers: { 'P-GPOLE': 'NO SUCH LAYER' } })) };
-  const got = []; for (const [sn, lab] of WANT) got.push([sn, lab, sha(T.build(seeds[sn], lookJob({ ...(lab === 'tidy' ? { labels: 'tidy' } : {}), style: { 'lbl:s3': { wrap: 8, align: 'right' }, 'lbl:s4': { font: 'Times New Roman', underline: true } } })).text)]);
+  const got = []; for (const [sn, lab] of WANT) got.push([sn, lab, sha(T.build(seeds[sn], lookJob({ ...(lab === 'tidy' ? { labels: 'tidy' } : {}), napBox: { lw: 'block' } /* ((stage 40, item 157) its NAP boxes as before: the rest byte for byte) */, style: { 'lbl:s3': { wrap: 8, align: 'right' }, 'lbl:s4': { font: 'Times New Roman', underline: true } } })).text)]);
   assert.deepEqual(got, WANT, 'as beta 7.14 made them');
   assert.equal(T.build(SEED_BL, lookJob({})).text, T.build(SEED_BL, lookJob({})).text);
 });

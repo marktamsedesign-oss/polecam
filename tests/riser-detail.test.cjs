@@ -127,6 +127,8 @@ test('the sizes are the CEF editor\'s own for a riser on an existing pole (its e
   for (const k of ['pipeD', 'pipeL', 'guardL', 'encW', 'encH']) assert.equal(String(SZ[k]), String(s[k]), `the form's ${k}`);
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: no riser pole, a proposed riser pole (none by default), every detail set to none: the plan as beta 7.17 made it', () => {
   const W = { // (SHA-256 of beta 7.17's builder (d801b5f) on the same made-up plans and templates)
     'blocks.none': '5fc69b531332b0e06ec4f77c0b4f52141a3cab1344c94686d259510dd3096ffe', 'blocks.none.tidy': 'd045285bf63ee2cdd0cffe17bcf50b4e3e374736ca8d9a784fd6abc77ac6c41d',
@@ -136,7 +138,7 @@ test('byte for byte: no riser pole, a proposed riser pole (none by default), eve
   };
   const jobs = { none: () => riserJob({ det: { s9: { show: 'none' }, s12: { show: 'none', pipeL: 3 } } }), proposed: () => { const j = riserJob({ det: { s9: { show: 'none' } } }); Object.assign(j.pts.find((q) => q.id === 's12'), { status: 'Proposed', label1: 'PROP.POLE CC-9012' }); return j; }, noRiser: () => G.madeUpJob() };
   for (const [k, want] of Object.entries(W)) {
-    const [sn, jn, tidy] = k.split('.'), j = jobs[jn](); if (tidy) j.labels = 'tidy';
+    const [sn, jn, tidy] = k.split('.'), j = { ...jobs[jn](), ...NAP0 }; if (tidy) j.labels = 'tidy';
     const r = T.build(sn === 'kit' ? KS : SEED, j); assert.equal(sha(r.text), want, k);
     if (jn !== 'noRiser') assert.ok(r.report.riserDetails.every((x) => x.show === 'none'), `${k}: listed, none drawn`); else assert.equal(r.report.riserDetails, undefined, `${k}: no riser, nothing in the report`);
   }

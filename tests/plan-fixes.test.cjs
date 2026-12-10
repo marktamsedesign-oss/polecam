@@ -168,6 +168,8 @@ test('the ID and its lat / long placed by hand: ((beta 7.22, parts) each moves o
   }
 });
 
+/** (stage 40, item 157) every NAP box drawn as before (the template's block itself, its texts in it): the checks that a plan is an older version's byte for byte */
+const NAP0 = { napBox: { lw: 'block' } };
 test('byte for byte: a plan with no point whose lat / long goes under its ID as beta 7.14 made it', () => {
   const none = (over) => { const j = madeUpJob({ cloStyle: 'arrow', ...over }), set = (id, o) => Object.assign(j.pts.find((p) => p.id === id), o);
     set('s2', { closure: true, closureId: 'CL-01', mloop: true, mloopM: 15 }); set('s4', { nap: true, napId: 'NAP-01' });
@@ -175,7 +177,7 @@ test('byte for byte: a plan with no point whose lat / long goes under its ID as 
     j.pts.push({ id: 'j1', poleId: 'PO-1', el: 'Pull-off', status: 'Proposed', E: E0 + 90, N: N0 - 40, att: ['s3', 's4'], ...ll(E0 + 90, N0 - 40) }, { id: 'x1', poleId: 'CO-1', el: 'Cross-over', status: 'Proposed', E: E0 + 150, N: N0 + 40, att: ['s5', 's6'], ...ll(E0 + 150, N0 + 40) });
     j.pts.push({ id: 'n2', poleId: 'NAP-0010', el: 'NAP', status: 'Proposed', E: E0 + 144 + 3, N: N0 + 4, ...ll(E0 + 147, N0 + 4) }, { id: 'k1', poleId: 'CL-0009', el: 'Closure', status: 'Proposed', E: E0 + 300, N: N0 - 40, ...ll(E0 + 300, N0 - 40) }, { id: 'n9', poleId: '', el: 'NAP', status: 'Proposed', E: E0 + 300, N: N0 + 60, ...ll(E0 + 300, N0 + 60) });
     let prev = 's9'; [['m1', 'Manhole', 'MH-0003'], ['b1', 'Service box', 'SB-0007'], ['c1', 'ODC', '']].forEach(([id, el, pid], i) => { const E = E0 + 210 + 30 * i, N = N0 + 108; j.pts.push({ id, poleId: pid, el, status: 'Proposed', E, N, ...ll(E, N) }); const a = j.pts.find((p) => p.id === prev); j.spans.push({ ia: prev, ib: id, a: [a.E, a.N], b: [E, N], len: 30, lenW: 30, cable: 'F12', runLbls: [] }); prev = id; });
-    return { ...j, style: { 'clolbl:k1': { callout: 'bubble' } } }; };
+    return { ...j, style: { 'clolbl:k1': { callout: 'bubble' } }, ...NAP0 }; };
   const WANT = { std: 'a5a85ac5ce62c4e4', tidy: '9a20f2eacf9b0094', crowd: 'd67b47d85d5f14ad' }, got = {}; // (48ab05a's)
   for (const [k, v] of Object.entries({ std: {}, tidy: { labels: 'tidy' }, crowd: { crowd: { move: 15, min: 0.75 } } })) got[k] = sha(T.build(SEED_BL, none(v)).text);
   assert.deepEqual(got, WANT, 'as beta 7.14 made them');
