@@ -19,7 +19,7 @@ const root = path.resolve(__dirname, '..');
 const FX = path.join(__dirname, 'fixtures');
 const SEED_BL = fs.readFileSync(path.join(FX, 'plan-seed-made-up-blocks.dxf'), 'utf8');
 const T = require(path.join(root, 'dxftpl.js')), PDF = require(path.join(root, 'dxfpdf.js'));
-const { withBlocks, NAP_BLOCKS } = require('./seed-blocks.cjs');
+const { withBlocks, withText, NAP_BLOCKS } = require('./seed-blocks.cjs');
 
 /** 12 made-up poles 36 m apart along a made-up street that turns a corner at s6 (an L), each with a photo and a number. */
 function madeUpJob(over) {
@@ -166,6 +166,7 @@ test('where the cables meet (report.junctions): two or three cables\' ends at a 
 /** (stage 38, item 144) every kind of box the plan draws as a NAP on its pole's cable (dxftpl.js, NAPK), a pole's two boxes, a NAP pin on its pole */
 const NAPS = [['a NAP (no kind)', { napType: '' }], ['NAP 1x8', { napType: 'NAP 1x8' }], ['an existing NAP 1x8', { napType: 'NAP 1x8', napOld: true }], ['NAP 1x16', { napType: 'NAP 1x16' }],
   ['Dummy NAP', { napType: 'Dummy NAP' }], ['NAP changed to 1:16', { napType: 'NAP changed to 1:16' }], ['Double NAP', { napType: 'Double NAP' }], ['LCP 1x4', { napType: 'LCP 1x4' }],
+  ['LCP 1x8', { napType: 'LCP 1x8' }], ['LCP 1x16', { napType: 'LCP 1x16' }], ['an existing LCP 1x16', { napType: 'LCP 1x16', napOld: true }], // ((stage 39, item 148)
   ['Double LCP 2x1:8', { napType: 'Double LCP 2x1:8' }], ['two boxes, a NAP 1x16 and an LCP 1x4', { napType: 'NAP 1x16', nap2: true, nap2Id: 'LCP-9002', nap2Type: 'LCP 1x4' }], ['a NAP pin', null]];
 test('every NAP box on its pole (each kind, a pole\'s two boxes, a NAP pin on its pole): its item on its pole; where the cables meet there as without it; pinned onto each meeting point, drawn exactly there, its ID with it', () => {
   const SEED_N = withBlocks(SEED_BL, 'proposed NAP', NAP_BLOCKS), byIds = (M, pid) => M.filter((m) => m.id === `idt:${pid}` || m.id.startsWith(`idt:${pid}:`));
@@ -187,6 +188,101 @@ test('every NAP box on its pole (each kind, a pole\'s two boxes, a NAP pin on it
         assert.ok(PDF.planList(rp.text, rp.report).items.length > 0, 'the PDF draws it');
       }
     }
+  }
+});
+
+/** (stage 39, item 148; the owner: "i cannot see 1:8 or 1:16") the made-up template with an LCP's model (the made-up NAP's, its NAP written L4, as the company's
+ *  LCP writes its 1:4 splitter), new and existing */
+const lcpSeed = () => { let s = withBlocks(withBlocks(SEED_BL, 'proposed NAP', ['proposed LCP', '1_16NAP']), 'existing NAP', ['existing LCP']); s = withText(s, 'proposed LCP', 'NAP', 'L4'); return withText(s, 'existing LCP', 'NAP', 'L4'); };
+/** the made-up route with an LCP of each kind: s2 1:4, s3 1:8, s4 1:16 (two boxes: a NAP 1x16 and an LCP 1x8 on s5), an existing LCP 1x8 at s8, an LCP 1x16 pin by s10 */
+function lcpJob(over, kinds) {
+  const j = madeUpJob(over), set = (id, o) => Object.assign(j.pts.find((p) => p.id === id), o), K = kinds || ['LCP 1x4', 'LCP 1x8', 'LCP 1x16'];
+  K.forEach((t, i) => set(`s${i + 2}`, { nap: true, napId: `LCP-${i + 2}`, napType: t }));
+  if (!kinds) { set('s5', { nap: true, napId: 'NAP-5', napType: 'NAP 1x16', nap2: true, nap2Id: 'LCP-5', nap2Type: 'LCP 1x8' }); set('s8', { nap: true, napId: 'LCP-8', napType: 'LCP 1x8', napOld: true });
+    const p = j.pts.find((x) => x.id === 's10'); j.pts.push({ id: 'l10', poleId: 'LCP-10', el: 'NAP', status: 'Proposed', napType: 'LCP 1x16', E: p.E + 2, N: p.N + 1, lat: p.lat, lon: p.lon }); }
+  return j;
+}
+/** a block's entities in the DXF text: [type, text, width factor] */
+function blockTexts(text, name) {
+  const R = text.split(/\r?\n/), out = []; let inB = false, cur = null;
+  for (let i = 0; i + 1 < R.length; i += 2) { const c = R[i].trim(), v = R[i + 1].trim();
+    if (c === '0') { if (cur) out.push(cur); cur = null; if (v === 'BLOCK') inB = null; else if (v === 'ENDBLK') inB = false; else if (inB) cur = [v, null, 1]; continue; }
+    if (inB === null && c === '2') inB = v === name; else if (cur && c === '1' && cur[1] == null) cur[1] = v; else if (cur && c === '41') cur[2] = +v; }
+  return out;
+}
+test('(stage 39, item 148) an LCP 1x8 and 1x16: the LCP\'s model with L8 or L16 in place of L4 (new and existing, a second box, a pin on its pole); the LCP 1x4 as before; a template\'s own block of that name used', () => {
+  const SEED_L = lcpSeed();
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const r = T.build(SEED_L, lcpJob(v)), M = r.report.movable, tag = JSON.stringify(v);
+    const insOf = (pid) => { const m = by(M, `nap:${pid}`); assert.ok(m, `${tag}: nap:${pid} drawn`); return m.handles.map((h) => entsOf(r.text).get(h)).filter((e) => e.type === 'INSERT').map((e) => g1(e, 2).trim()); };
+    assert.deepEqual(insOf('s2'), ['proposed LCP'], `${tag}: the LCP 1x4 as before`); assert.deepEqual(insOf('s3'), ['proposed LCP 1x8']); assert.deepEqual(insOf('s4'), ['proposed LCP 1x16']);
+    assert.deepEqual(insOf('s5'), ['1_16NAP', 'proposed LCP 1x8'], `${tag}: a pole's second box, an LCP 1x8`);
+    assert.deepEqual(insOf('s8'), ['existing LCP 1x8'], `${tag}: an existing one`); assert.deepEqual(insOf('s10'), ['proposed LCP 1x16'], `${tag}: an LCP 1x16 pin, on its pole`);
+    const tx = (b) => blockTexts(r.text, b).filter((x) => x[0] === 'TEXT');
+    assert.deepEqual(tx('proposed LCP').map((x) => x[1]), ['L4']); assert.deepEqual(tx('proposed LCP 1x8').map((x) => x[1]), ['L8']); assert.deepEqual(tx('existing LCP 1x8').map((x) => x[1]), ['L8']);
+    assert.deepEqual(tx('proposed LCP 1x16').map((x) => x[1]), ['L16']); assert.ok(tx('proposed LCP 1x16')[0][2] < tx('proposed LCP')[0][2], 'L16 a little narrower');
+    assert.equal(blockTexts(r.text, 'proposed LCP 1x8').length, blockTexts(r.text, 'proposed LCP').length, 'the LCP\'s model, all of it');
+    for (const [pid, id] of [['s3', 'LCP-3'], ['s4', 'LCP-4'], ['s10', 'LCP-10']]) assert.ok(M.some((m) => m.id === `idt:${pid}` && entsOf(r.text).get(m.handles[0]).text === id), `${tag}: ${id} below it`);
+    const pl = PDF.planList(r.text, r.report), said = pl.texts.map((t) => t.s); for (const x of ['L4', 'L8', 'L16']) assert.ok(said.includes(x), `${tag}: the PDF writes ${x}`);
+    assert.equal(said.filter((x) => x === 'L8').length, 3, `${tag}: L8 on s3, s5's second box, s8`); assert.equal(said.filter((x) => x === 'L16').length, 2, `${tag}: L16 on s4 and the pin's pole s10`);
+  }
+  // an old project's LCP 1x4 only: no new block, the same plan as built from the template as it is
+  const r4 = T.build(SEED_L, lcpJob({}, ['LCP 1x4'])); assert.ok(!/proposed LCP 1x|existing LCP 1x/.test(r4.text), 'no LCP 1x8 or 1x16 block made');
+  // a template with its own LCP 1:8 block: used as it is (its texts its own)
+  const SEED_O = withBlocks(SEED_L, 'proposed NAP', ['proposed LCP 1x8']), r8 = T.build(SEED_O, lcpJob({}, ['LCP 1x8']));
+  assert.deepEqual(blockTexts(r8.text, 'proposed LCP 1x8').filter((x) => x[0] === 'TEXT').map((x) => x[1]), ['NAP'], 'the template\'s own block');
+  // a template whose LCP writes no L4: its model as it is
+  const r0 = T.build(withBlocks(SEED_BL, 'proposed NAP', ['proposed LCP']), lcpJob({}, ['LCP 1x16'])), M0 = r0.report.movable;
+  assert.deepEqual(by(M0, 'nap:s2').handles.map((h) => entsOf(r0.text).get(h)).filter((e) => e.type === 'INSERT').map((e) => g1(e, 2).trim()), ['proposed LCP']);
+});
+
+/** (stage 39, item 150) a made-up 144C conventional aerial cable through s1 … s6 (40 m spans), a maintenance loop at s3; o: an LCP 1x4 pin by s3 ('pin'), the
+ *  pole's own LCP ('own', its type t), a closure pin ('clo'); over: the job's other fields */
+function lcpDelJob(o, over, t) {
+  const E0 = 787300, N0 = 786100, P = []; for (let i = 0; i < 6; i++) P.push([E0 + i * 40, N0]);
+  const pts = P.map(([E, N], i) => ({ id: `s${i + 1}`, poleId: `CC-${9201 + i}`, el: 'Pole', status: 'Proposed', mat: 'CC', E, N, lat: 7.1 + (N - N0) / 110574, lon: 125.6 + (E - E0) / 110400 }));
+  Object.assign(pts[2], { mloop: true, mloopM: 20 }, o === 'own' ? { nap: true, napId: 'LCP-9203', napType: t || 'LCP 1x4' } : {});
+  if (o === 'pin') pts.push({ id: 'l3', poleId: 'LCP-9203', el: 'NAP', status: 'Proposed', napType: 'LCP 1x4', E: P[2][0] + 2, N: P[2][1] + 1, lat: pts[2].lat, lon: pts[2].lon });
+  if (o === 'clo') pts.push({ id: 'c3', poleId: 'CL-9203', el: 'Closure', status: 'Proposed', E: P[2][0] + 2, N: P[2][1] + 1, lat: pts[2].lat, lon: pts[2].lon });
+  return { pts, spans: P.slice(1).map((b, i) => ({ ia: `s${i + 1}`, ib: `s${i + 2}`, a: P[i], b, len: 40, lenW: 40, cable: 'CA144', runLbls: ['PROPOSED 144C CONV AE'] })), runs: [{ cable: 'CA144', label: 'PROPOSED 144C CONV FOC AE', pts: P }],
+    cell: 440, viewH: 440, date: new Date('2026-11-20T08:00:00Z'), ...over };
+}
+/** the parts of the cable from s2 through s3 to s4 (its lines' points, as drawn: report.movable's cableline paths) no line of the cable's layer covers, in metres */
+function cableGaps(r) {
+  const M = r.report.movable, a = by(M, 'cableline:s2|s3').path[0], b = by(M, 'cableline:s3|s4').path.slice(-1)[0], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], iv = [];
+  for (const e of entsOf(r.text).values()) { if (!/foc aerial/i.test(e.layer || '') || !['LWPOLYLINE', 'LINE'].includes(e.type)) continue;
+    const X = e.type === 'LINE' ? [+g1(e, 10), +g1(e, 11)] : gAll(e, 10).map(Number), Y = e.type === 'LINE' ? [+g1(e, 20), +g1(e, 21)] : gAll(e, 20).map(Number);
+    for (let i = 1; i < X.length; i++) { const pr = (x, y) => [(x - a[0]) * u[0] + (y - a[1]) * u[1], Math.abs(-(x - a[0]) * u[1] + (y - a[1]) * u[0])], P0 = pr(X[i - 1], Y[i - 1]), P1 = pr(X[i], Y[i]); if (P0[1] < 1 && P1[1] < 1) iv.push([Math.min(P0[0], P1[0]), Math.max(P0[0], P1[0])]); } }
+  iv.sort((x, y) => x[0] - y[0]); const G = []; let at = 0; for (const [s0, e0] of iv) { if (s0 > at + 0.05) G.push([at, s0]); at = Math.max(at, e0); } if (at < L - 0.05) G.push([at, L]); return G;
+}
+test('(stage 39, item 150) an LCP pin on its pole deleted: the cable whole through the pole and the loop as before it was added (a box pinned by hand, the layout kept); its Delete deletes the pin; left off the plan, no box, no ID, no gap; a pole\'s own LCP off or changed', () => {
+  const SEED_L = lcpSeed();
+  for (const v of [{}, { labels: 'tidy' }]) {
+    const tag = JSON.stringify(v), r0 = T.build(SEED_L, lcpDelJob(null, v)), r1 = T.build(SEED_L, lcpDelJob('pin', v)), M1 = r1.report.movable, lo0 = by(r0.report.movable, 'loopsym:s3');
+    assert.deepEqual(cableGaps(r0), [], `${tag}: the cable whole through s3 without the LCP`); assert.ok(lo0, 'its loop');
+    const g1x = cableGaps(r1); assert.equal(g1x.length, 1, `${tag}: with the LCP, the cable meets its two sides`); assert.ok(g1x[0][1] - g1x[0][0] > 5);
+    assert.deepEqual(by(M1, 'nap:s3').del, { how: 'field', point: 's3', field: 'nap', off: false, also: { napId: '', nap2: false, nap2Id: '' }, pins: ['l3'] }, `${tag}: its Delete: the pin's record (pins)`);
+    // deleted (its record gone): as before it was added, also with its box pinned by hand (snapped) and the layout kept from the plan with it
+    for (const [what, over] of [['deleted', {}], ['pinned by hand first', { pins: { 'nap:s3': { at: [4, 0] }, 'idt:s3': { at: [4, -3] } } }], ['the layout kept', { lock: r1.report.lock }]]) {
+      const r = T.build(SEED_L, lcpDelJob(null, { ...v, ...over })), M = r.report.movable, lo = by(M, 'loopsym:s3');
+      assert.deepEqual(cableGaps(r), [], `${tag} ${what}: the cable whole through s3`); assert.ok(!by(M, 'nap:s3') && !by(M, 'idt:s3'), `${tag} ${what}: no box, no ID`);
+      assert.ok(lo && lo.box.every((x, i) => Math.abs(x - lo0.box[i]) < 1e-6), `${tag} ${what}: the loop where it was before the LCP (${lo && lo.box} vs ${lo0.box})`);
+      assert.ok(PDF.planList(r.text, r.report).items.length > 0, 'the PDF draws it');
+    }
+    // left off the plan (the Drawing's Delete before: a second Delete hid the box, its ID and the cable's gap left behind): the box's item hidden (so
+    // Show brings it back), no ID, no gap, the loop as before it; the Drawing's preview (hideKeep) keeps the box drawn, faded, still off the cable
+    for (const keep of [false, true]) {
+      const rh = T.build(SEED_L, lcpDelJob('pin', { ...v, hide: ['nap:s3'], ...(keep ? { hideKeep: true } : {}) })), Mh = rh.report.movable, loh = by(Mh, 'loopsym:s3'), nh = by(Mh, 'nap:s3'), w = `${tag} hidden${keep ? ' (hideKeep)' : ''}`;
+      assert.deepEqual(cableGaps(rh), [], `${w}: the cable whole`); assert.ok(nh && nh.hidden && (keep ? nh.handles.length > 0 : nh.handles.length === 0), `${w}: the box's item hidden ${JSON.stringify(nh && { hidden: nh.hidden, n: nh.handles.length })}`);
+      assert.ok(!by(Mh, 'idt:s3'), `${w}: no ID`); assert.ok(!rh.text.includes('\nLCP-9203\n'), `${w}: its ID not written`);
+      const lcpIns = [...entsOf(rh.text).values()].filter((e) => e.type === 'INSERT' && /LCP/.test(g1(e, 2))).length; assert.equal(lcpIns, keep ? 1 : 0, `${w}: its block ${keep ? 'kept (faded)' : 'left out'}`);
+      assert.ok(loh.box.every((x, i) => Math.abs(x - lo0.box[i]) < 1e-6), `${w}: the loop as before`);
+    }
+    // a pole's own LCP: off (its NAP answer No), its type changed
+    assert.equal(cableGaps(T.build(SEED_L, lcpDelJob('own', v))).length, 1); assert.deepEqual(cableGaps(T.build(SEED_L, lcpDelJob('own', v, 'NAP 1x16'))).length, SEED_L.includes('\n1_16NAP\n') ? 1 : 0, `${tag}: changed`);
+    const r8 = T.build(SEED_L, lcpDelJob('own', v, 'LCP 1x8')), i8 = by(r8.report.movable, 'nap:s3'); assert.equal(cableGaps(r8).length, 1, `${tag}: an LCP 1x8 on the cable`); assert.equal(i8.del.pins, undefined, 'its own: no pins');
+    // a closure pin on its pole: its Delete deletes the pin too
+    assert.deepEqual(by(T.build(SEED_L, lcpDelJob('clo', v)).report.movable, 'clo:s3').del.pins, ['c3']);
   }
 });
 

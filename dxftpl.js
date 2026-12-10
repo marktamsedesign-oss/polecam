@@ -1560,6 +1560,20 @@
       const k = e.findIndex(([c], i) => i > 0 && c === 62); if (k > 0) e[k][1] = I(5); else { const l8 = e.findIndex(([c], i) => i > 0 && c === 8); e.splice(l8 > 0 ? l8 + 1 : e.length, 0, [62, I(5)]); } }
     return name;
   }
+  /** (stage 39, item 148) an LCP 1:8 or 1:16: the template's LCP block (L4, its 1:4 splitter, written in it) copied as name with lbl (L8, L16) in place of
+      L4, a longer one a little narrower (TEXT, ATTDEF). The template's own block of that name when it has one; src as it is when its block writes no L4. */
+  function relabelBlock(d, S, src, name, lbl) {
+    if (S.blocks.has(name)) return name;
+    const b = S.blocks.get(src); if (!b) return null;
+    const re = /(^|[^A-Za-z0-9]|\\P)L4(?![A-Za-z0-9])/, isT = (e) => /^(TEXT|MTEXT|ATTDEF|ATTRIB)$/.test(typ(e)), hasL4 = (e) => isT(e) && e.some(([c, v], i) => i > 0 && (c === 1 || c === 3) && re.test(String(v)));
+    if (!b.ents.some(hasL4) || !copyBlock(d, S, src, name, () => true)) return src;
+    for (const e of (S.blocks.get(name) || { ents: [] }).ents) {
+      if (!hasL4(e)) continue;
+      e.forEach((p, i) => { if (i > 0 && (p[0] === 1 || p[0] === 3)) p[1] = String(p[1]).replace(new RegExp(re.source, 'g'), `$1${lbl}`); });
+      if (lbl.length > 2 && typ(e) !== 'MTEXT') { const k = e.findIndex(([c], i) => i > 0 && c === 41), f = (k > 0 ? +e[k][1] || 1 : 1) * 0.75; if (k > 0) e[k][1] = f.toFixed(4); else { const h = e.findIndex(([c], i) => i > 0 && c === 40); e.splice(h > 0 ? h + 1 : e.length, 0, [41, f.toFixed(4)]); } } // (L16: three letters in L4's room)
+    }
+    return name;
+  }
   /** v2.41: a new block made of the given entities (polylines [[x, y]…, closed] and texts), drawn in BYBLOCK colour on layer 0 so the
       insert's layer and colour show (the ODC cabinet). */
   function defineBlock(d, S, name, polys, texts, solids) {
@@ -3302,12 +3316,14 @@
       'NAP 1x16': ['1_16NAP', 'PROPOSED NAP'], 'Dummy NAP': ['dummy nap', 'PROPOSED NAP'], 'NAP changed to 1:16': ['AUGMENT NAP 1X16', 'PROPOSED NAP', null, null, true],
       'Double NAP': ['proposed Double NAP', 'PROPOSED DOUBLE NAP', 'existing Double NAP', 'EXISTING DOUBLE NAP'],
       // v2.41: the LCP (local convergence point, a box on the pole for broadband: L4 = a 1:4 splitter) is a kind of NAP, on its pole
-      'LCP 1x4': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP'], 'Double LCP 2x1:8': ['LCP 2', 'PROPOSED DOUBLE LCP', 'EXISTING DOUBLE LCP', 'EXISTING DOUBLE LCP'] };
+      'LCP 1x4': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP'], 'Double LCP 2x1:8': ['LCP 2', 'PROPOSED DOUBLE LCP', 'EXISTING DOUBLE LCP', 'EXISTING DOUBLE LCP'],
+      // (stage 39, item 148) the LCP 1:8 and 1:16: the LCP's model with L8 or L16 in place of L4 (relabelBlock: its block 'proposed LCP 1x8'…, the template's own when it has one)
+      'LCP 1x8': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L8'], 'LCP 1x16': ['proposed LCP', 'PROPOSED LCP', 'existing LCP', 'EXISTING LCP', false, 'L16'] };
     const BLK = { // element: [new block, layer, scale, existing block, layer, scale]. v2.41: the ODC is not an LCP (it has its own cabinet below)
       Handhole: ['proposed Handhole', 'PROPOSED HH', 0.7803353843555049, 'HANDHOLE', 'EXISTING HH', 0.7803353843555049],
       Manhole: ['PROPOSED MAN HOLE', 'PROPOSED MH', 0.7803353843555049, 'MH', 'EXISTING MH', 1.749630906627053],
       'Service box': ['proposed service box', 'PROPOSED SERVICE BOX', 0.7803353843555049, 'SB', 'EXISTING SERVICE BOX', 1.749630906627053] };
-    const inl = new Map(), cloLate = []; let nCloOff = 0; // (2.44.12: the crowded closures drawn away from their pole)
+    const inl = new Map(), napOff = [], cloLate = []; let nCloOff = 0; // (2.44.12: the crowded closures drawn away from their pole)
     /** (beta 7.11, Drawing tools) a closure's label: 'arrow' (PROPOSED CLOSURE and a red arrow, as before) or 'bubble' (the owner's CAD callout: a dashed
         circle round the closure, a pointer, its lines beside it; an existing closure gets one too): its own (style['clolbl:<id>'].callout), its kind's,
         Plan style's (job.cloStyle) */
@@ -3356,7 +3372,9 @@
       const isNew = p.status === 'Proposed' || p.status === 'New';
       if (p.el === 'Pole' && (p.nap || p.napId || p.nap2 || p.nap2Id)) {
         // v2.42: a pole may carry two boxes (e.g. an LCP 1:4 and a NAP 1:16): side by side on the cable, the first toward the homing
-        const boxOf = (type, isOld, id) => { const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]), b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null; const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) x.label = id || ''; return x; };
+        const boxOf = (type, isOld, id) => { const k = NAPK[type || ''] || NAPK[''], old = isOld && k[2] && S.blocks.has(k[2]); let b = old ? k[2] : k[0]; if (!S.blocks.has(b)) return null;
+          if (k[5]) b = relabelBlock(d, S, b, `${b} ${type.replace(/^LCP /, '')}`, k[5]) || b; // ((stage 39, item 148) an LCP 1:8 or 1:16: L8 or L16 written in it)
+          const x = inlineOf(p, b, old ? k[3] : k[1], 0, true, !!k[4]); if (x) x.label = id || ''; return x; };
         const one = p.nap || p.napId ? boxOf(p.napType, p.napOld, p.napId) : null, two = p.nap2 || p.nap2Id ? boxOf(p.nap2Type, p.nap2Old, p.nap2Id) : null;
         let it = one || two; if (!it) continue;
         if (one && two) {
@@ -3365,7 +3383,7 @@
           it = { ...one, at: p.A, parts: [one, two], inner: [[add2(c1, one.ax, one.hhi), add2(c2, two.ax, -two.hlo)]], hlo: one.hlo + one.hhi + G / 2, hhi: two.hlo + two.hhi + G / 2, hh: Math.max(one.hh, two.hh) };
           it.hl = Math.max(it.hlo, it.hhi);
         }
-        it.kind = 'nap'; inl.set(p, it);
+        it.kind = 'nap'; if (HIDE0.has(`nap:${p.id}`)) { napOff.push(it); continue; } inl.set(p, it); // ((stage 39, item 150) its boxes left off the plan (job.hide): not on the cable (the cable whole there, its loop and pole as before the box was added), no IDs; drawn below only for the item's place (hideKeep)
         // the pole symbol beside the NAP, not under it (v2.42.24: the closure's too, below)
         // v2.39.1: an arm keeps its usual length and ends at the NAP's side (it crossed the NAP); the pole stands that much further out
         const need = it.hh + p.rp + (p.arm ? Math.max(0.8, p.armLen) : 0.8), cur = dist2(p.dp, p.A);
@@ -3975,6 +3993,7 @@
       if (it.kind === 'clo') { it.sbox = spots.add(Spots.box(it.at[0], it.at[1], it.hh * 2, it.hh * 2, 0)); continue; } // v2.42.24: drawn with its texts, below
       for (const x of it.parts || [it]) { owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], { scale: x.sc, rot: x.rot, center: true })); x.sbox = spots.add(Spots.box(x.at[0], x.at[1], x.hl * 2, x.hh * 2, x.rot)); nInline++; } // ((beta 7.11, Drawing tools) a NAP's boxes one element; a handhole, manhole, service box: its point's)
     }
+    for (const it of napOff) for (const x of it.parts || [it]) owning(...inlOwn(it), () => o.insert(x.layer, x.b, x.at[0], x.at[1], { scale: x.sc, rot: x.rot, center: true })); // ((stage 39, item 150) a hidden NAP's boxes: their item only (left off below, or faded in the Drawing)
     let nAutoIds = 0; const idLeadOf = new Map(), idN = new Map(); const placeIds = () => { idN.clear(); // (idLeadOf: an ID's text -> its thin line back to its block, beta 4.7: the line follows the ID when Tidy slides it) // (beta 3.8: with Crowded places Auto, after the pole labels: they keep their place first)
     for (const it of [...inl.values()].flatMap((x) => (x.parts ? x.parts.map((y) => ({ ...y, kind: x.kind })) : [x]))) { // (v2.42: each box's own ID)
       if (!it.label || it.kind === 'clo') continue;
@@ -6624,8 +6643,12 @@
         const k = E.kind, p = E.p, pid = p ? String(p.id) : null, onP = p && p.el === 'Pole';
         if (k === 'cableline') return null; if (E.nt) return { how: 'note' };
         if (k === 'pole' || k === 'site' || ((k === 'nap' || (k === 'closure' && !p.boxCl)) && p && !onP)) return { how: 'point', point: pid }; // ((stage 37, item 142) a box's closure: its Closure off, the box stays)
-        if (k === 'nap') return { how: 'field', point: pid, field: 'nap', off: false, also: { napId: '', nap2: false, nap2Id: '' } };
-        if (k === 'closure') return { how: 'field', point: pid, field: 'closure', off: false, also: { closureId: '' } };
+        /* (stage 39, item 150) a NAP's (LCP's…) or closure's own pin drawn on its pole (the nearest pole of the route): pins, its record (deleted as its record's
+           Delete does: the app); before, only its pole's NAP or Closure went off, the pin and its box stayed, and a second Delete left the box off the plan only,
+           its ID and the cable's gap for it left behind */
+        const pinsOn = (el) => { const L = pts.filter((q) => q.onPole === p && q.el === el).map((q) => String(q.id)); return L.length ? { pins: L } : {}; };
+        if (k === 'nap') return { how: 'field', point: pid, field: 'nap', off: false, also: { napId: '', nap2: false, nap2Id: '' }, ...pinsOn('NAP') };
+        if (k === 'closure') return { how: 'field', point: pid, field: 'closure', off: false, also: { closureId: '' }, ...pinsOn('Closure') };
         if (k === 'loopsym') return { how: 'field', point: pid, field: 'mloop', off: false };
         if (k === 'ground') return { how: 'field', point: pid, field: 'ground', off: false };
         if (k === 'guy') { const parts = String(p.guy || '').split(/\s*\+\s*/).filter(Boolean), known = parts.map((x, i) => (GUYS.some((g) => g.re.test(x)) ? i : -1)).filter((i) => i >= 0), n = +(/:(\d+)$/.exec(E.id.slice(4 + pid.length)) || [0, 1])[1], at = known[n - 1];

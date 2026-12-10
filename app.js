@@ -569,7 +569,7 @@
     // v2.29: from the legend of the drawing template: a new arm on the pole, its guying (several), a maintenance loop
     arm: ['Single arm', 'Double arm', 'Extension arm 26"', 'Extension arm 44.5"', '10-pin alley arm'], guy: ['Head guy', 'Side guy', 'Sidewalk guy', 'Sidewalk head guy', 'Pole-to-pole guy', 'Down guy'], mloop: ['Yes'],
     // v2.37: the NAP's kind, a double LCP, grounding and a riser on the pole (drawn with their models on the plan)
-    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'Double LCP 2x1:8'], lcp: ['Single LCP', 'Double LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP
+    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8'], lcp: ['Single LCP', 'Double LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP ((stage 39, item 148) and its 1:8 and 1:16)
     // v2.39: the pole clamps (figure 8, messenger and guys); left blank, the plan picks them from the route, the guys and the arm
     clampType: ['CA', 'GCA', '2A', 'DEG', 'RL'] };
   const BOQ_MULTI = new Set(['guy', 'clampType']); // several at once: "Head guy + Side guy", "DEG + GCA" (v2.39)
@@ -1918,7 +1918,7 @@
      no pin for (it was recorded with the camera only), until one is picked on this phone. Each kind is a record the app already has:
      a pole (as before: Proposed in an As-Plan, New in an As-Built, a Globe pole, put on a cable's span it is offered onto that cable,
      ppOnCable; but no PP- number given: an ID typed, or the generic P- number at Save), a pull-off or cross-over (beta 6.9, jnPlaced),
-     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 (NAP-): they stand on their pole, the nearest pole of the
+     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 (stage 39: or 1x8, 1x16) (NAP-): they stand on their pole, the nearest pole of the
      route within 30 m, as the Drawing, the plan, the loops and the route check take NAP and closure pins; a handhole, manhole or
      service box (UG_BOXES); a tower or OLT site, an ODC. The closure, NAP and box kinds start Proposed (an As-Built: New; an Audit:
      Existing). Not in the list: a hybrid closure (the app's closure is the hybrid closure: one kind in the plan, the BOQ and the PMI),
@@ -1928,12 +1928,15 @@
     ['Poles and corners', [{ k: 'pole', n: 'Pole', sub: 'new', el: 'Pole', pole: true }, { k: 'po', n: 'Pull-off', sub: '3 poles', el: 'Pull-off', pole: true },
       { k: 'co', n: 'Cross-over', sub: '4 poles', el: 'Cross-over', pole: true }]],
     ['On the cable', [{ k: 'cl', n: 'Hybrid closure', sub: 'CL · on its pole', el: 'Closure', nw: true } /* (the owner: one kind of closure, the hybrid closure, named so) */, { k: 'dnap', n: 'Dummy NAP box', sub: 'DN · on its pole', el: 'NAP', boq: { napType: 'Dummy NAP' }, nw: true, size: true },
-      { k: 'lcp', n: 'LCP', sub: '1:4 · on its pole', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true }]],
+      { k: 'lcp', n: 'LCP', sub: '1:4 · 1:8 · 1:16', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true, more: 'lcp' }]],
     ['Boxes underground', [{ k: 'hh', n: 'Handhole', sub: 'HH', el: 'Handhole', nw: true }, { k: 'mh', n: 'Manhole', sub: 'MH', el: 'Manhole', nw: true },
       { k: 'sb', n: 'Service box', sub: 'SB', el: 'Service box', nw: true }]],
     ['Sites', [{ k: 'tower', n: 'Tower', sub: 'site', el: 'Site', site: 'Tower' }, { k: 'odc', n: 'ODC', sub: 'cabinet', el: 'ODC' }, { k: 'olt', n: 'OLT', sub: 'site', el: 'Site', site: 'OLT' }]],
   ];
-  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).map((x) => [x.k, x]));
+  /* (stage 39, item 148) the owner: "i cannot see 1:8 or 1:16 on the pin selection": LCP asks which splitter next (1:4 as before, 1:8, 1:16), its symbol
+     L4, L8 or L16 (one tile in the list: the phone's list is full) */
+  const PIN_MORE = { lcp: ['LCP: which splitter?', [['lcp', '1:4'], ['lcp8', '1:8'], ['lcp16', '1:16']].map(([k, r]) => ({ k, n: `LCP ${r}`, sub: 'on its pole', el: 'NAP', boq: { napType: `LCP 1x${r.slice(2)}` }, size: true }))] };
+  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).concat(PIN_MORE.lcp[1].slice(1)).map((x) => [x.k, x]));
   /** (beta 7.9, Add Pin) the status a pin of kind x starts with ('' : the survey has none, or its usual one, svDefaultStatus): a pole, pull-off or
       cross-over as before (ppStatus); a tower, OLT or ODC its usual one (Existing is set for the homing site); the others proposed. */
   function pinStatus(x) {
@@ -1958,8 +1961,13 @@
       btns.push({ label: `${x.n} (${x.sub})`, value: x.k, group: first ? g : '', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: x.n, sub: x.sub, isNew: !!x.nw && !seen[x.k] } }); first = false; }); });
     btns.push({ label: 'Cancel', value: '' });
     const k = await ask('Add Pin: what is it?', where === 'draw' ? 'Pick one, then tap the Drawing where it goes. Its record opens for its name; no photo needed.' : 'Pick one, then drag the map so the pin is where it goes. Its record opens for its name; no photo needed.', btns);
-    const x = PIN_BY.get(k) || null;
+    let x = PIN_BY.get(k) || null;
     if (x && x.nw && !seen[x.k]) { S.pinSeen = { ...seen, [x.k]: 1 }; persist(); } // (its NEW goes once it was picked on this phone)
+    if (x && x.more && PIN_MORE[x.more]) { // ((stage 39, item 148) an LCP: which splitter)
+      const [q, L] = PIN_MORE[x.more], st = pinStatus(x) || (svStatuses(x.el).length ? svDefaultStatus(x.el) : '');
+      const k2 = await ask(q, 'Its record can change it later (NAP TYPE).', L.map((y, i) => { const sy = symOfRec(y.el, st, '', y.boq, globeType()); return { label: `${y.n} (${y.sub})`, value: y.k, group: i ? '' : 'LCP', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: y.n, sub: y.sub, isNew: false } }; }).concat([{ label: 'Cancel', value: '' }]));
+      x = PIN_BY.get(k2) || null;
+    }
     return x;
   }
   $('pinAddBtn').addEventListener('click', async () => {
@@ -4383,6 +4391,7 @@
     const P = drw && drw.ph, proj = drw && drw.project; if (P && P.base && !drwAutoOn(proj)) return false; // ((beta 7.22, automatic) Off: drawn with every other edit since the plan was made (drwOffNow))
     if (!P || !P.mv || P.row !== rowIdx() || drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false;
     const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    if (ids.some((id) => /^nap:/.test(String(id)))) return false; // ((stage 39, item 150) a NAP's box hidden or shown again: the cable there whole or cut at it, its IDs with it: a plan made for it)
     const S0 = ((P.grid && P.grid.sheets) || []).map((x) => x.box), inS = (q) => S0.some((b) => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]);
     const set = new Set(ids.map(String)); if (P.mv.some((m) => set.has(m.id) && m.how === 'by hand' && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inS([m.box[0] + a * m.box[2] / 2, m.box[1] + b * m.box[3] / 2])))) return false;
     const HM0 = pmeta(proj).mvHide || {}, hOf = (m, h) => (h ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })());
@@ -5082,6 +5091,10 @@
     const d = m && m.del; if (!d || m.hidden) return null; const how = typeof d === 'string' ? d : d.how; if (!/^(field|point|hide)$/.test(how || '')) return null;
     const point = d.point != null ? String(d.point) : pidOf(m), rec = point != null ? points.find((p) => String(p.id) === point) : null;
     if (how === 'point') return rec ? { how, point } : null;
+    /* (stage 39, item 150; the owner: "if i delete it, the loop and cable is broken") a NAP (LCP…) or closure pin drawn on its pole (d.pins): its record deleted, as
+       its record's Delete does (asked first; ↶ brings it back), with its pole's own box or closure off when it has one */
+    const pins = how === 'field' && Array.isArray(d.pins) ? d.pins.map(String).filter((id) => points.some((p) => String(p.id) === id)) : [];
+    if (pins.length) { const fn = delFieldFn(d), own = !!rec && !!fn && JSON.stringify(fn(rec)) !== JSON.stringify(rec) && (d.field === 'nap' ? !!(rec.nap || rec.napId || rec.nap2 || rec.nap2Id) : !!(rec.closure || rec.closureId)); return { how: 'point', point: pins[0], pins, ...(own ? { pole: point, field: String(d.field), fn } : {}) }; }
     if (how === 'field') { if (!rec) return null; const fn = delFieldFn(d); return fn ? { how, point, field: String(d.field), fn } : { how: 'hide', point, field: String(d.field || '') }; }
     return { how: 'hide', point };
   }
@@ -5090,12 +5103,13 @@
   async function drwDelete(L) {
     if (!drw) return; const T = L.map((m) => ({ m, d: delOf(m) })).filter((x) => x.d); if (!T.length) return;
     if (T.every((x) => x.d.how === 'note')) { drwNotesDel(T.map((x) => x.m)); return; }
-    const proj = drw.project, pts = [...new Set(T.filter((x) => x.d.how === 'point').map((x) => x.d.point))], nameOf = (pid) => { const p = points.find((q) => String(q.id) === pid); return p ? recName(p) || p.poleId || elemOf(p) : pid; };
-    for (const pid of new Set(T.filter((x) => x.d.how === 'field' || x.d.how === 'point').map((x) => x.d.point))) { const lk = tmHooks.locked ? tmHooks.locked(pid, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
+    const proj = drw.project, pts = [...new Set(T.filter((x) => x.d.how === 'point').flatMap((x) => x.d.pins || [x.d.point]))], nameOf = (pid) => { const p = points.find((q) => String(q.id) === pid); return p ? recName(p) || p.poleId || elemOf(p) : pid; };
+    for (const pid of new Set(T.filter((x) => x.d.how === 'field' || x.d.how === 'point').flatMap((x) => [x.d.point, ...(x.d.pins || []), ...(x.d.pole ? [x.d.pole] : [])]))) { const lk = tmHooks.locked ? tmHooks.locked(pid, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
     if (pts.length) { const nm1 = pts.map(nameOf); if (!(await ask(`Delete ${nm1.length === 1 ? nm1[0] : `${nm1.length} points`}?`, `${nm1.length === 1 ? 'Its record and its photos are' : `${nm1.join(', ')}: their records and photos are`} removed from this phone, as Delete in ${nm1.length === 1 ? 'its record' : 'their records'} does: the KMZ, the BOQ and the plan follow; a cable through ${nm1.length === 1 ? 'it' : 'them'} stays joined. ↶ Undo brings ${nm1.length === 1 ? 'it' : 'them'} back.`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }])) || !drw || drw.project !== proj) return; }
     // the records' fields off, as their forms set them off; what its record cannot say (the plan puts it there by its own rule) left off the plan too, said why
     const recs = new Map(), why = [];
     for (const x of T) {
+      if (x.d.pole && x.d.fn && !pts.includes(x.d.pole)) { const cur = recs.get(x.d.pole) || points.find((q) => String(q.id) === x.d.pole); const r = cur ? x.d.fn(cur) : null; if (r && JSON.stringify(r) !== JSON.stringify(cur)) recs.set(x.d.pole, r); continue; } // ((stage 39, item 150) its pins deleted, its pole's own box off too)
       if (x.d.how !== 'field' || pts.includes(x.d.point)) continue; const cur = recs.get(x.d.point) || points.find((q) => String(q.id) === x.d.point); if (!cur) continue;
       const r = x.d.fn(cur), same = !r || JSON.stringify(r) === JSON.stringify(cur); if (!same) recs.set(x.d.point, r);
       if (same || delStill(x.d.field, r)) { x.hide = true; why.push(x); }
@@ -6300,7 +6314,7 @@
     rows.push([sv(`<circle cx="11" cy="8" r="6" fill="#fff" stroke="${ACI_INK[plStyle().num.bcolor] || ACI_INK[plStyle().num.color] || '#d9a400'}" stroke-width="1.5"/><text x="11" y="11" text-anchor="middle" font-size="8" font-weight="800" fill="${ACI_INK[plStyle().num.color] || '#d9a400'}" font-family="system-ui,sans-serif">1</text>`), 'Number on the plan']);
     { const RT = plStyle().num.rta; if (RT.on) { const cnt = new Map(), RC = rtaCats(RT, pts.map((it) => it.p)); pts.forEach((it) => { const c = rtaCatOf(it.p, RT, RC); if (c) cnt.set(c, (cnt.get(c) || 0) + 1); }); [...RC.slice(0, 1), RTA_PROP, RTA_GT, ...RC.slice(1)].filter((c, i, A) => cnt.has(c) && A.indexOf(c) === i).forEach((c) => rows.push([sv(`<circle cx="11" cy="8" r="6" fill="#fff" stroke="${ACI_INK[c.color]}" stroke-width="1.5"/><text x="11" y="11" text-anchor="middle" font-size="8" font-weight="800" fill="${ACI_INK[c.color]}">1</text>`), `${c.text} (${cnt.get(c)})`])); } } // beta 6.5: the RTA/JPA categories on the drawing
     if (mode !== 'num') { const Z = plStyle().photo.size; rows.push([sv('<rect x="3" y="2.5" width="16" height="11" fill="#fff" stroke="#495057" stroke-width="1.2"/><path d="M5 12l4-5 3 3 2-2 3 4Z" fill="#868e96"/>'), (mode === 'both' ? 'Photo of the point (its number is by the point)' : 'Photo on the plan') + (Z === 18 ? '' : ` (${phName(Z).toLowerCase()}: ${phTidyMm(Z)} mm)`)]); } // (Drawing style › Photos: a size other than Normal)
-    const T = [['ARM', '#7048e8', 'Arm on the pole'], ['NAP', '#f08c00', 'NAP, dummy NAP (DN) or LCP'], ['LOOP', '#e03131', 'Maintenance loop (LOOP×2: one for each of 2 fibers there)'], ['LOOP*', '#e03131', 'Maintenance loop added by the app (As-Plan)'], ['CL', '#c2255c', 'Hybrid closure (on a pole, or in a handhole, manhole or service box)'], ['G', '#1971c2', 'Guys (G2: two)'], ['GR', '#2b8a3e', 'Grounding'], ['GR*', '#2b8a3e', 'Grounding added by the app (Plan style › Automatic grounding)'], ['R', '#495057', 'Riser'], ['TA', '#0c8599', 'Telco arm (electric pole)'], ['EA', '#0c8599', 'Extension arm 26" or 44.5" on the pole'], ['AA', '#0c8599', '10-pin alley arm on the pole']];
+    const T = [['ARM', '#7048e8', 'Arm on the pole'], ['NAP', '#f08c00', 'NAP, dummy NAP (DN) or LCP (1:4, 1:8, 1:16)'], ['LOOP', '#e03131', 'Maintenance loop (LOOP×2: one for each of 2 fibers there)'], ['LOOP*', '#e03131', 'Maintenance loop added by the app (As-Plan)'], ['CL', '#c2255c', 'Hybrid closure (on a pole, or in a handhole, manhole or service box)'], ['G', '#1971c2', 'Guys (G2: two)'], ['GR', '#2b8a3e', 'Grounding'], ['GR*', '#2b8a3e', 'Grounding added by the app (Plan style › Automatic grounding)'], ['R', '#495057', 'Riser'], ['TA', '#0c8599', 'Telco arm (electric pole)'], ['EA', '#0c8599', 'Extension arm 26" or 44.5" on the pole'], ['AA', '#0c8599', '10-pin alley arm on the pole']];
     if (drw && drw.R && drw.R.fib && drw.R.fib.list.length > 1) rows.push([sv('<path d="M1 5h20" stroke="#1c3f94" stroke-width="1.2" stroke-dasharray="4 2.5"/><path d="M1 11h20" stroke="#1c3f94" stroke-width="2.6" stroke-dasharray="4 2.5"/>'), 'Cables: each its own line in its lane, thicker for a larger size (12C thinnest, 288C thickest); its label says its size, type and run (PROPOSED 24C FIG-8 (RUN 5))']); // v2.42.20 (v2.42.23; v2.42.24: the width by size)
     if (drw && drw.blocks && [...drw.blocks.values()].some((b) => b.kind === 'dn')) rows.push([sv('<rect x="1.5" y="4" width="19" height="8" rx="3" fill="#fff" stroke="#14b81e" stroke-width="1.2"/><text x="11" y="10.4" text-anchor="middle" font-size="5.5" font-weight="800" fill="#14b81e" font-family="Arial,sans-serif">DN</text>'), 'Dummy NAP (DN) on the cable: its cables meet its sides']); // v2.42.24
     if (drw && drw.blocks && [...drw.blocks.values()].some((b) => b.kind === 'clo')) rows.push([sv('<polygon points="11,2 17.2,6.5 14.8,13.8 7.2,13.8 4.8,6.5" fill="#ff0000"/>'), 'Hybrid closure on the cable (red: proposed; blue outline: existing), with its ID and size; its cables meet its sides']); // v2.42.24
@@ -12706,7 +12720,8 @@
       case 'tower': return w(`<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"><path d="M32 6 18 58M32 6 46 58M22 42h20M25 30h14M28 18h8M22 42 39 30M42 42 25 30M25 30 36 18M39 30 28 18"/><ellipse cx="44" cy="16" rx="3.5" ry="4.5"/></g>`);
       case 'olt': return w(`<path d="M32 6 54 19v26L32 58 10 45V19Z" fill="${isNew ? '#ffd43b' : 'none'}" stroke="${isNew ? '#e8590c' : c}" stroke-width="2.5"/><circle cx="32" cy="32" r="13" fill="none" stroke="${isNew ? '#17202a' : c}" stroke-width="2"/>${T(32, 33, 'N', 17, isNew ? '#17202a' : c)}`);
       case 'odc': return w(odcIsoSvg(c)); // v2.41: the ODC cabinet in an isometric view, as the plan's ODC block
-      case 'lcp': case 'lcp2': case 'odc2': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/>${kind !== 'lcp' ? `<rect x="8" y="23" width="48" height="18" rx="9" fill="none" stroke="${SYM_GREEN}" stroke-width="1.5"/>` : ''}${T(30, 32, kind !== 'lcp' ? 'L8' : 'L4', 17, SYM_RED)}<path d="M42 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the LCP (template's model)
+      case 'lcp': case 'lcp8': case 'lcp16': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/>${T(kind === 'lcp16' ? 27 : 30, 32, kind === 'lcp16' ? 'L16' : kind === 'lcp8' ? 'L8' : 'L4', kind === 'lcp16' ? 15 : 17, SYM_RED)}<path d="M${kind === 'lcp16' ? 44 : 42} 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the LCP (template's model): L4, ((stage 39, item 148) L8 or L16, its splitter)
+      case 'lcp2': case 'odc2': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/><rect x="8" y="23" width="48" height="18" rx="9" fill="none" stroke="${SYM_GREEN}" stroke-width="1.5"/>${T(30, 32, 'L8', 17, SYM_RED)}<path d="M42 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the double LCP (two 1:8)
       case 'odf': return w(`<circle cx="32" cy="34" r="17" fill="none" stroke="${c}" stroke-width="2.4"/><circle cx="32" cy="34" r="9" fill="none" stroke="${c}" stroke-width="1.6"/>${T(32, 35, 'H', 11, c)}`);
       case 'nap': case 'nap16': case 'dnap': case 'napc': case 'nap2': {
         const g = isNew ? SYM_GREEN : SYM_NAVY;
@@ -12733,14 +12748,14 @@
     return box(-0.03, W + 0.03, -0.03, Dp + 0.03, 0, pl) + box(0, W, 0, Dp, pl, 1 - cap) + box(-0.025, W + 0.025, -0.025, Dp + 0.025, 1 - cap, 1, true)
       + ln(P(0, 0, 0.7), P(W, 0, 0.7)) + ln(P(W / 2, 0, pl), P(W / 2, 0, 0.7)) + ln(P(W / 2 - 0.05, 0, 0.42), P(W / 2 - 0.05, 0, 0.55), 2) + ln(P(W / 2 + 0.05, 0, 0.42), P(W / 2 + 0.05, 0, 0.55), 2);
   }
-  const SYM_CAP = { po: 'pull-off (3 poles)', co: 'cross-over (4 poles)', tower: 'tower', olt: 'OLT', odc: 'ODC (cabinet)', odc2: 'double LCP', lcp: 'LCP 1:4 (on its pole)', lcp2: 'double LCP 2 × 1:8 (on its pole)', odf: 'ODF', nap: 'NAP', nap16: 'NAP 1:16', dnap: 'dummy NAP', napc: 'NAP changed to 1:16', nap2: 'double NAP', closure: 'closure', hh: 'handhole', mh: 'manhole', sb: 'service box', pp: 'proposed pole', tel: 'telco pole', pole: 'electric pole' };
+  const SYM_CAP = { po: 'pull-off (3 poles)', co: 'cross-over (4 poles)', tower: 'tower', olt: 'OLT', odc: 'ODC (cabinet)', odc2: 'double LCP', lcp: 'LCP 1:4 (on its pole)', lcp8: 'LCP 1:8 (on its pole)', lcp16: 'LCP 1:16 (on its pole)', lcp2: 'double LCP 2 × 1:8 (on its pole)', odf: 'ODF', nap: 'NAP', nap16: 'NAP 1:16', dnap: 'dummy NAP', napc: 'NAP changed to 1:16', nap2: 'double NAP', closure: 'closure', hh: 'handhole', mh: 'manhole', sb: 'service box', pp: 'proposed pole', tel: 'telco pole', pole: 'electric pole' };
   /** The symbol of a survey record: { kind, isNew }. */
   function symOfRec(el, status, kind, boq, type) {
     const isNew = status === 'Proposed' || status === 'New', b = boq || {};
     if (el === 'Site') return { kind: kind === 'OLT' ? 'olt' : 'tower', isNew };
     if (el === 'ODC') return { kind: 'odc', isNew }; // v2.41: the ODC cabinet
     if (el === 'ODF') return { kind: 'odf', isNew };
-    if (el === 'NAP') return { kind: ({ 'NAP 1x16': 'nap16', 'Dummy NAP': 'dnap', 'NAP changed to 1:16': 'napc', 'Double NAP': 'nap2', 'LCP 1x4': 'lcp', 'Double LCP 2x1:8': 'lcp2' })[b.napType] || 'nap', isNew };
+    if (el === 'NAP') return { kind: ({ 'NAP 1x16': 'nap16', 'Dummy NAP': 'dnap', 'NAP changed to 1:16': 'napc', 'Double NAP': 'nap2', 'LCP 1x4': 'lcp', 'LCP 1x8': 'lcp8', 'LCP 1x16': 'lcp16', 'Double LCP 2x1:8': 'lcp2' })[b.napType] || 'nap', isNew };
     if (el === 'Closure') return { kind: 'closure', isNew };
     if (el === 'Handhole') return { kind: 'hh', isNew }; if (el === 'Manhole') return { kind: 'mh', isNew }; if (el === 'Service box') return { kind: 'sb', isNew };
     if (JN[el]) return { kind: el === 'Pull-off' ? 'po' : 'co', isNew: true }; // beta 6.9
@@ -12798,7 +12813,7 @@
      kind (NAP, dummy NAP for the 12C light cable, LCP…), a dummy NAP's size, New or Existing; the closure's size (12C to 288C) and New or
      Existing; then their IDs. A NAP ID is typed (e.g. DVO_003_L913_N01); a dummy NAP's is offered: PLA ID_cable leg_number
      (MIN123_C01_D01). Kept in the record's sizes (napType, napSz, napSt, clo, cloSt): the BOQ, the KMZ and the plan use them. */
-  const POLE_NAP_TYPES = ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'Double LCP 2x1:8'];
+  const POLE_NAP_TYPES = ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8']; // ((stage 39, item 148) + the LCP 1:8 and 1:16)
   const isDummy = () => !!ed && (ed.boq || {}).napType === 'Dummy NAP';
   /** v2.42.17: the open pole's own loop, as it would be saved ('closure', 'dummy NAP', 'riser' or ''). */
   const edLoopRec = () => ({ id: ed.id, element: 'Pole', closure: !!ed.closure, nap: !!ed.nap, nap2: !!ed.nap && !!ed.nap2, details: ed.details || [], boq: boqPick(ed.boq, edBoqKeys().concat(attKeys())) });

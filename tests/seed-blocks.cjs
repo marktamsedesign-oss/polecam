@@ -23,7 +23,20 @@ function withBlocks(seed, from, names) {
   if (out.length === P.length) throw new Error(`no block ${from} in the template`);
   return out.flat().join(nl) + (R.length % 2 ? nl + R[R.length - 1] : '');
 }
+/** (stage 39, item 148) The template text with the text from (a TEXT's, MTEXT's or ATTDEF's value) written to in the block named block (an LCP's model
+ *  made from the made-up NAP's: its NAP written L4, as the company's LCP writes its 1:4 splitter). Throws when the block has no such text. */
+function withText(seed, block, from, to) {
+  const nl = /\r\n/.test(seed) ? '\r\n' : '\n', R = seed.split(/\r?\n/); let inB = false, isT = false, n = 0;
+  for (let i = 0; i + 1 < R.length; i += 2) {
+    const c = R[i].trim(), v = R[i + 1].trim();
+    if (c === '0') { isT = /^(TEXT|MTEXT|ATTDEF)$/.test(v); if (v === 'BLOCK') inB = null; else if (v === 'ENDBLK') inB = false; continue; }
+    if (inB === null && c === '2') inB = v === block;
+    if (inB && isT && c === '1' && v === from) { R[i + 1] = R[i + 1].replace(from, to); n++; }
+  }
+  if (!n) throw new Error(`no text ${from} in the block ${block}`);
+  return R.join(nl);
+}
 /** The block names the plan builder gives each kind of NAP box (dxftpl.js, NAPK: new; the existing ones of a 1x8 NAP are the template's own). */
 const NAP_BLOCKS = ['1_16NAP', 'dummy nap', 'AUGMENT NAP 1X16', 'proposed Double NAP', 'proposed LCP', 'LCP 2'];
 
-module.exports = { withBlocks, NAP_BLOCKS };
+module.exports = { withBlocks, withText, NAP_BLOCKS };
