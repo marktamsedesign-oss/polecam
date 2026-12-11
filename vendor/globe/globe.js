@@ -10,6 +10,12 @@
    CSV and KMZ / KML read in; the editor as a small window with tabs; "allow to adjust the layer+project pane size by the user"; "deselecting a folder
    should deselect all under it"; "allow folder selection to be edited (right clicked) and share the same style+icon"; "ensure ASDW or arrow keys is
    usable" (the app's own map keys stay as they are: the Globe's menus and windows take only their own keys).
+   (beta 7.52, two views) The owner (11 Dec, on 7.51): "Clicking Capture icon goes back to previous View and the Globe icon will go here.. meaning the
+   user can swap view same as this was before … in Globe, the record on the left lower tab should be hidden and if it is in capture then go to
+   photo2 view" (his photo 2: the screen before 7.51). So a computer has two views, and the small round button under the location button swaps them:
+   the Globe view (Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane) and the Capture view
+   (the screen as it was: Capture in the middle, the capture list above the bottom bar, the small Globe under the location button; the Layers and
+   what the Globe drew are put away, Find stays). The view used last is kept (S.pane.gcap); the first time: the Globe view.
    The parts with no screen are in globecore.js (window.GeGlobeCore; tests/globe.test.cjs). This file is the screen: app.js calls GeGlobe.init(api) as
    it starts, GeGlobe.layout(onAComputer) when the screen changes, and asks GeGlobe.busy() before it loads a new version by itself.
    The layers are kept in their own database on the device (IndexedDB "polecam-globe"), apart from the projects.
@@ -127,7 +133,9 @@ let gLayer = null, dLayer = null, fLayer = null;
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
 /** The name's colour, when one was chosen (with a rim it can be read on: dark round a light colour, white round a dark one). */
 const lblCss = (it) => { if (!it.lcol) return ''; const c = hexOk(it.lcol), h = lum(c) > 0.6 ? '#132033' : '#fff'; return `color:${c};text-shadow:0 0 3px ${h},0 0 3px ${h},0 0 2px ${h}`; };
-const shown = () => !!(ready && A.desk()); // (the Globe is a computer's: on a phone or a tablet nothing of it is on the map)
+const desk = () => !!(ready && A.desk()); // (the Globe is a computer's: on a phone or a tablet nothing of it is on the map)
+const capView = () => !!(A && (A.pane() || {}).gcap); // ((beta 7.52, two views) the Capture view: the screen as before, the Globe put away)
+const shown = () => desk() && !capView(); // the Globe's layers and tools: on a computer, in the Globe view
 function gDraw() {
   if (!ready) return; gLayer.clearLayers(); G.lay.clear(); if (!shown()) return;
   const nameAt = (it) => L.marker(gAt(it), { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<span class="gg-pl mid" style="${lblCss(it)}">${esc(it.name)}</span>` }) }).addTo(gLayer);
@@ -399,7 +407,10 @@ function globeSet(on) {
   gDraw(); return true;
 }
 function barWire() {
-  $('ggBtn').addEventListener('click', () => globeSet(!G.on));
+  $('ggBtn').addEventListener('click', () => { if (desk() && capView()) viewSet(false); else globeSet(!G.on); }); // (small, under the location button: back to the Globe view)
+  // (beta 7.52, two views) the small camera under the location button brings the Capture view: it does not open the camera (the big Capture there does).
+  // Only a click of the user's: the app's own steps that press Capture for the user (the checklist's Capture) open the camera as before.
+  document.addEventListener('click', (e) => { if (!e.isTrusted || !shown()) return; const b = e.target && e.target.closest ? e.target.closest('#captureBtn') : null; if (!b || !b.closest('.mapbtns')) return; e.preventDefault(); e.stopPropagation(); viewSet(true); }, true);
   $('ggBar').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g;
     if (g === 'close') globeSet(false); else if (g === 'folder') addFolder(); else if (g === 'kmz') kmzOpen(); else if (g === 'imp') impPick(); else if (D && D.tool === g) drawCancel(true); else toolStart(g); });
 }
@@ -650,7 +661,7 @@ function impWire() {
 const F = { q: '', res: [], i: -1, coord: null, ring: null, pin: null, list: false };
 function findEntries() {
   let E = []; try { E = (A.sites() || []).slice(); } catch (e) { E = []; }
-  G.items.filter((x) => x.type !== 'folder').forEach((x) => E.push({ kind: 'globe', keys: [x.name], name: x.name, sub: `Globe ${TYPE[x.type].toLowerCase()}${gPath(x) ? ` · ${gPath(x)}` : ''}`, ll: gAt(x), gid: x.id }));
+  if (shown()) G.items.filter((x) => x.type !== 'folder').forEach((x) => E.push({ kind: 'globe', keys: [x.name], name: x.name, sub: `Globe ${TYPE[x.type].toLowerCase()}${gPath(x) ? ` · ${gPath(x)}` : ''}`, ll: gAt(x), gid: x.id }));
   return E;
 }
 function findCompute() { const q = $('ggQ').value.trim(); F.q = q; F.coord = C.parseLatLon(q); F.res = F.coord || !q ? [] : C.rankAll(q, findEntries()); F.i = -1; $('ggFindClr').hidden = !$('ggQ').value; }
@@ -707,7 +718,7 @@ function findWire() {
     else if (k === 'copy' && c) { const t = C.fmtLL(c.lat, c.lon), no = () => say('Copying is not allowed here: select the numbers on the card.', 3200); try { navigator.clipboard.writeText(t).then(() => say(`Copied: ${t}`, 2200, 'Globe: a place copied')).catch(no); } catch (x) { no(); } }
     else if (k === 'sv' && c) A.streetView(c.lat, c.lon);
     else if (k === 'addpin' && c) { if (appBusy()) { say('Close what is open first, then Add Pin here.', 3000); return; } A.addPinAt(c.lat, c.lon); }
-    else if (k === 'toglobe' && c) { const it = gAdd({ type: 'pin', name: C.fmtLL(c.lat, c.lon), parent: gTarget(), lat: c.lat, lon: c.lon, ...G.last.pin, data: [] }); if (it.parent && gi(it.parent)) gi(it.parent).open = true; findUnmark(); $('ggQ').value = ''; findCompute(); findListRender(); log('globe.add', { type: 'pin', from: 'find' }); if (globeSet(true)) edOpen(it.id, true); else { gDraw(); layRender(); } }
+    else if (k === 'toglobe' && c) { viewSet(false); const it = gAdd({ type: 'pin', name: C.fmtLL(c.lat, c.lon), parent: gTarget(), lat: c.lat, lon: c.lon, ...G.last.pin, data: [] }); if (it.parent && gi(it.parent)) gi(it.parent).open = true; findUnmark(); $('ggQ').value = ''; findCompute(); findListRender(); log('globe.add', { type: 'pin', from: 'find' }); if (globeSet(true)) edOpen(it.id, true); else { gDraw(); layRender(); } }
   });
 }
 
@@ -717,7 +728,7 @@ function findWire() {
    The map's own keys (W A S D and the arrows move it, + and - zoom) are the app's and stay as they are: nothing here takes them. */
 function keysWire() {
   document.addEventListener('keydown', (e) => {
-    if (!shown()) return;
+    if (!desk()) return;
     const k = String(e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey, q = $('ggQ');
     if (mod && !e.altKey && !e.shiftKey && k === 'f') {
       if (!A.idle()) return;                                  // a sheet, a box or the Drawing is open: the browser's own find
@@ -777,18 +788,34 @@ ${TOOL('close', I_X, 'Close', ' aria-label="Close the Globe tools"')}
 <input type="file" id="ggFile" hidden accept=".kmz,.kml,.csv,.txt,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,text/csv">
 <div class="overlay" id="ggKmz" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggKmzT"><h3 id="ggKmzT">Export KMZ</h3><p id="ggKmzSum"></p><div class="gg-row"><button type="button" class="btn small primary" id="ggKmzSave">Save the KMZ</button><button type="button" class="btn small" id="ggKmzCopy">Copy the KML</button><span style="flex:1"></span><button type="button" class="btn small" id="ggKmzClose">Close</button></div><span id="ggKmzSay" role="status"></span><label class="gg-field" for="ggKmzText">doc.kml, the file inside the KMZ<textarea id="ggKmzText" readonly spellcheck="false"></textarea></label></div></div>`;
 
-/** On a computer the camera sits under the location button (where the capture list was) and Globe takes the middle of the bottom bar; on a phone or
-    a tablet it is back in the bottom bar and nothing of the Globe shows. The same button either way: what opens it is unchanged. */
-function layout(on) {
+/** (beta 7.52, two views) On a computer, two views. The Globe view: Globe in the middle of the bottom bar and the small camera under the location
+    button. The Capture view (the screen as before): Capture in the middle, the small Globe under the location button. The two buttons trade places;
+    the small one swaps the view. On a phone or a tablet both are in the bottom bar as index.html has them and nothing of the Globe shows.
+    st: the pane's state, when app.js calls this before the Globe has started (so the screen opens in the view used last, with no jump). */
+function layout(on, st) {
   const cap = $('captureBtn'), mb = document.querySelector('.mapbtns'), bar = $('bottombar'), gb = $('ggBtn'); if (!cap || !mb || !bar || !gb) return;
-  if (on && cap.parentNode !== mb) { mb.appendChild(cap); cap.title = 'Capture (the camera)'; }
-  else if (!on && cap.parentNode !== bar) { bar.insertBefore(cap, gb); cap.removeAttribute('title'); }
+  const cv = !!(on && ((st || (A && A.pane()) || {}).gcap)), put = (el, to) => { if (el.parentNode === to) return; if (to === mb) mb.appendChild(el); else bar.insertBefore(el, el === cap && gb.parentNode === bar ? gb : $('exportBtn')); };
+  put(gb, cv ? mb : bar); put(cap, on && !cv ? mb : bar); // (Drawing, Capture, Globe, Export: the bottom bar's own order)
+  document.body.classList.toggle('gg-cap', cv);
+  if (on && !cv) cap.title = 'Capture view: the camera in the middle, as before'; else if (/^Capture view/.test(cap.title)) cap.removeAttribute('title');
+  gb.title = cv ? 'Globe view: the Globe in the middle, its Layers' : 'Globe: table-top plan (KMZ)';
   if (!ready) return;
-  if (!on) { if (D) drawCancel(true); edClose(); menuClose(); findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
-  else paneApply();
+  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
+  if (on) paneApply();
   gDraw();
 }
-const GG = { init, layout, busy: () => !!(ready && (D || G.edit || !$('ggCtx').hidden)) };
+/** (beta 7.52, two views) The Capture view (cap true) or the Globe view, kept for the next start. What the Globe was drawing is put away as its
+    tools are when Globe is switched off; its layers stay as they are and come back with the Globe view. */
+function viewSet(cap) {
+  if (!desk()) return false; cap = !!cap; const st = A.pane(); if (!!st.gcap === cap) return true;
+  const m = F.res[F.i]; if (cap && m && m.e && m.e.kind === 'globe') findUnmark(); // (a Globe pin found: put away with the Globe)
+  if (cap) st.gcap = 1; else delete st.gcap; A.persist(); layout(true);
+  findCompute(); findListRender(); layRender(); log('globe.view', { v: cap ? 'capture' : 'globe' });
+  return true;
+}
+/** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
+function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#gg(Btn|Lay|Split|Rows|Bar)\b/.test(hl)) viewSet(false); }
+const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || !$('ggCtx').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
@@ -800,7 +827,7 @@ function init(api) {
   window.addEventListener('resize', () => { if (!$('ggEd').hidden) edClamp(); });
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
-  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; return kmzBytes(); } };
+  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; return kmzBytes(); } };
   return true;
 }
 window.GeGlobe = GG;

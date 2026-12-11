@@ -7,8 +7,13 @@
    Run: node --test tests/globe.spec.cjs (or python3 tests/run_all.py --only globe.spec). SHOTS_DIR=folder keeps screenshots.
    The app on a computer (1280 x 900, a mouse) and on a small phone (360 x 740), a made-up road pack (tests/fixtures/mkosm.py,
    tools/osm-pack/make_road_packs.py) imported as a user imports one; nothing reaches the internet.
-   - A computer: Globe in the middle of the bottom bar, the camera under the location button (it still opens the camera), Records in the bar; the
-     Find box, the Layers and the Projects one under the other. A phone: no Globe, the camera in the bottom bar, as before.
+   - A computer, two views ((beta 7.52) the owner, 11 Dec, on 7.51: "Clicking Capture icon goes back to previous View and the Globe icon will go
+     here.. meaning the user can swap view same as this was before … in Globe, the record on the left lower tab should be hidden and if it is in
+     capture then go to photo2 view"). The Globe view: Globe in the middle of the bottom bar, the small camera under the location button, the Find
+     box, the Layers and the Projects one under the other; no Records button, no capture list. The small camera brings the Capture view (it does not
+     open the camera): the screen as before 7.51, Capture in the middle (it opens the camera), the capture list above the bottom bar (it opens the
+     records), the small Globe under the location button, the Layers and what the Globe drew put away, Find still there. The view used last comes
+     back after a reload. A phone: no Globe, the camera in the bottom bar, as before.
    - Layers: a folder, pins by the folder's right-click menu, the folder's tick goes to all in it (half-ticked when one is off), a right-click on an
      element exports it alone, a folder's Edit gives its pins one icon and one colour, the rows are small, the line between Layers and Projects and
      the pane's edge are dragged; all of it kept after a reload.
@@ -101,27 +106,70 @@ const pick = async (page, label) => { await page.click(`#ggCtx button:has-text("
 const edName = async (page, name) => { await until(page, () => !document.getElementById('ggEd').hidden); await page.fill('#ggEdName', name); await page.click('#ggEdDone'); await page.waitForTimeout(80); };
 const kmlOf = async (file) => { const u8 = new Uint8Array(fs.readFileSync(file)), names = GC.zipList(u8).map((e) => e.name), kmls = await GC.kmzKmls(u8); return { names, read: GC.kmlRead(kmls[0].text || kmls[0], {}) }; };
 
-test('a computer: Globe in the middle of the bottom bar, the camera under the location button, Records in the bar; a phone: as before', async () => {
+test('a computer, two views swapped by the small round button under the location button: the Globe view (Globe in the middle, the small camera, the Layers) and the Capture view (the screen as before: Capture in the middle, the capture list, the small Globe); the view used last comes back; a phone: as before', async () => {
   const { ctx, page, errors } = await open(false);
-  assert.equal(await page.evaluate(() => document.body.classList.contains('deskpane')), true, 'the computer layout');
-  for (const s of ['#ggBtn', '#ggFind', '#ggLay', '#ggSplit', '#listBtn', '#captureBtn', '#drawBtn', '#exportBtn']) assert.equal(await vis(page, s), true, `${s} shows`);
-  const gb = await box(page, '#ggBtn'), bar = await box(page, '#bottombar'), cap = await box(page, '#captureBtn'), loc = await box(page, '#locateBtn');
+  const cls = (c) => page.evaluate((x) => document.body.classList.contains(x), c), parent = (id) => page.evaluate((x) => { const p = document.getElementById(x).parentNode; return p.id || p.className; }, id);
+  const camOpen = () => page.evaluate(() => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden), drawn = () => page.evaluate(() => window.__polecam.globe.G.lay.size);
+  const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('polecam.settings')).pane || {}).gcap || 0);
+  assert.equal(await cls('deskpane'), true, 'the computer layout'); assert.equal(await cls('gg-cap'), false, 'the first time: the Globe view');
+  // ---- the Globe view ----
+  for (const s of ['#ggBtn', '#ggFind', '#ggLay', '#ggSplit', '#captureBtn', '#drawBtn', '#exportBtn']) assert.equal(await vis(page, s), true, `${s} shows`);
+  assert.equal(await vis(page, '#listBtn'), false, 'no Records button'); assert.equal(await vis(page, '#mapSummary'), false, 'no capture list in the Globe view');
+  let gb = await box(page, '#ggBtn'), bar = await box(page, '#bottombar'), cap = await box(page, '#captureBtn'), loc = await box(page, '#locateBtn');
   assert.ok(Math.abs(gb.cx - (bar.x + bar.w / 2)) < 200 && gb.cy > bar.y - 20, 'Globe sits in the bottom bar');
-  assert.ok(gb.w >= 60, 'the big round button');
-  assert.equal(await page.evaluate(() => document.getElementById('captureBtn').parentNode.classList.contains('mapbtns')), true, 'the camera is with the map buttons');
+  assert.ok(gb.w >= 60, 'the big round button'); assert.ok(cap.w <= 52, 'the small camera');
+  assert.equal(await parent('captureBtn'), 'mapbtns', 'the camera is with the map buttons'); assert.equal(await parent('ggBtn'), 'bottombar');
   assert.ok(cap.y > loc.y + loc.h - 2 && Math.abs(cap.cx - loc.cx) < 6, 'the camera is right under the location button');
   assert.ok(cap.y + cap.h <= bar.y + 2, 'the camera is above the bottom bar');
-  assert.equal(await vis(page, '#mapSummary'), false, 'the capture list strip is away on a computer');
   // the three parts of the pane, one under the other: Find, Layers, Projects
   const f = await box(page, '#ggFind'), l = await box(page, '#ggLay'), ph = await box(page, '#projPane .pp-head');
   assert.ok(f.y < l.y && l.y + l.h <= ph.y + 12, 'Find, then Layers, then Projects');
   assert.equal(await page.getAttribute('#ggQ', 'placeholder'), 'Site name, ID or lat, long');
-  await shot(page, '1-computer');
-  // the camera still opens; Records opens the list
+  // a pin of the Globe, to see it put away and brought back
+  await view(page, 7.1012, 125.6031, 17); await page.click('#ggBtn'); await page.click('#ggBar [data-g="pin"]'); await tap(page, 7.1016, 125.6040); await edName(page, 'GLOBE PIN ONE');
+  assert.deepEqual((await G(page)).filter((x) => x.type === 'pin').map((x) => x.name), ['GLOBE PIN ONE']); assert.ok(await drawn() >= 1, 'the pin is on the map');
+  await shot(page, '1-globe-view');
+  // ---- the small camera: the Capture view (the camera does not open) ----
+  await page.click('#captureBtn'); await page.waitForTimeout(250);
+  assert.equal(await camOpen(), false, 'the small camera swaps the view: the camera stays shut'); assert.equal(await cls('gg-cap'), true, 'the Capture view'); assert.equal(await kept(), 1, 'kept for the next start');
+  assert.equal(await parent('captureBtn'), 'bottombar', 'Capture is back in the bottom bar'); assert.equal(await parent('ggBtn'), 'mapbtns', 'the Globe took its place');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#bottombar > button')].filter((b) => b.getClientRects().length).map((b) => b.id)), ['drawBtn', 'captureBtn', 'exportBtn', 'settingsBtn', 'tutorialBtn'], 'the bottom bar as it was: Drawing, Capture, Export, Settings, Tutorial');
+  gb = await box(page, '#ggBtn'); bar = await box(page, '#bottombar'); cap = await box(page, '#captureBtn'); loc = await box(page, '#locateBtn'); const sum = await box(page, '#mapSummary');
+  assert.ok(cap.w >= 60 && cap.cy > bar.y - 20 && Math.abs(cap.cx - (bar.x + bar.w / 2)) < 200, 'the big Capture in the bottom bar');
+  assert.ok(gb.w <= 52 && gb.y > loc.y + loc.h - 2 && Math.abs(gb.cx - loc.cx) < 6, 'the small Globe right under the location button');
+  assert.equal(await vis(page, '#mapSummary'), true, 'the capture list is back'); assert.ok(sum.y + sum.h <= bar.y + 2 && gb.y + gb.h <= sum.y + 2, 'above the bottom bar, the map buttons above it');
+  const pane = await box(page, '#projPane'); assert.ok(sum.x >= pane.x + pane.w && sum.x + sum.w > loc.cx, 'from the pane to the right edge, as before');
+  assert.equal(await vis(page, '#listBtn'), false, 'no Records button here either');
+  for (const s of ['#ggLay', '#ggSplit', '#ggBar', '#ggEd']) assert.equal(await vis(page, s), false, `${s} is put away`);
+  assert.equal(await vis(page, '#ggFind'), true, 'Find stays'); const f2 = await box(page, '#ggFind'), ph2 = await box(page, '#projPane .pp-head'); assert.ok(ph2.y - (f2.y + f2.h) < 12, 'the Projects right under Find');
+  assert.equal(await drawn(), 0, 'what the Globe drew is off the map'); assert.equal((await G(page)).length > 0, true, 'and still kept');
+  assert.equal(await page.evaluate(() => window.__polecam.globe.set(true)), false, 'the Globe\'s tools stay off in the Capture view');
+  await page.keyboard.press('Control+f'); assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'ggQ', 'Ctrl+F: the Find box, here too');
+  await page.fill('#ggQ', 'GLOBE PIN'); await page.waitForTimeout(150); assert.deepEqual(await page.evaluate(() => window.__polecam.globe.F.res.length), 0, 'Find leaves the Globe\'s own pins out while they are put away');
+  await page.fill('#ggQ', 'MIN164'); await page.waitForTimeout(150); assert.ok(await page.evaluate(() => window.__polecam.globe.F.res.some((m) => m.e.kind === 'site')), 'and finds the sites as before');
+  await page.fill('#ggQ', ''); await page.keyboard.press('Escape');
+  await shot(page, '1-capture-view');
+  // the capture list opens the records; Capture opens the camera
+  await page.click('#mapSummary'); await until(page, () => !document.getElementById('list').hidden);
+  await boot(page); assert.equal(await cls('gg-cap'), true, 'after a reload: the view used last'); assert.equal(await parent('captureBtn'), 'bottombar'); assert.equal(await parent('ggBtn'), 'mapbtns'); assert.equal(await drawn(), 0);
   await page.click('#captureBtn'); await until(page, () => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden);
   await boot(page);
-  await page.click('#listBtn'); await until(page, () => !document.getElementById('list').hidden);
+  // ---- the small Globe: back to the Globe view ----
+  await page.click('#ggBtn'); await page.waitForTimeout(250);
+  assert.equal(await cls('gg-cap'), false, 'the Globe view'); assert.equal(await kept(), 0); assert.equal(await parent('captureBtn'), 'mapbtns'); assert.equal(await parent('ggBtn'), 'bottombar');
+  assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'false', 'that click only swapped the view'); assert.equal(await vis(page, '#ggBar'), false);
+  for (const s of ['#ggLay', '#ggSplit', '#ggFind']) assert.equal(await vis(page, s), true, `${s} is back`);
+  assert.equal(await vis(page, '#mapSummary'), false); assert.ok(await drawn() >= 1, 'the Globe\'s pin is on the map again');
+  await page.click('#ggBtn'); assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'true', 'Globe in the middle: its tools, as before'); await page.click('#ggBar [data-g="close"]');
+  // an app's own step that presses Capture for the user (the checklist's Capture) still opens the camera
+  await page.evaluate(() => document.getElementById('captureBtn').click()); await until(page, () => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden);
+  assert.equal(await cls('gg-cap'), false); await boot(page);
+  // the tutorial brings the view that shows what it rings
+  await page.evaluate(() => window.GeGlobe.forStep('#mapSummary')); assert.equal(await cls('gg-cap'), true, 'the capture list: the Capture view');
+  await page.evaluate(() => window.GeGlobe.forStep('#ggLay')); assert.equal(await cls('gg-cap'), false, 'the Layers: the Globe view');
+  await page.evaluate(() => window.GeGlobe.forStep('#exportBtn')); assert.equal(await cls('gg-cap'), false, 'any other control: the view stays');
   // with a list open, Globe waits (and says so)
+  await page.evaluate(() => document.getElementById('listBtn').click()); await until(page, () => !document.getElementById('list').hidden);
   await page.evaluate(() => document.getElementById('ggBtn').click()); assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'false');
   assert.ok((await toasts(page)).some((t) => /Close what is open first/.test(t)));
   assert.deepEqual(errors, []); await ctx.close();
@@ -129,6 +177,7 @@ test('a computer: Globe in the middle of the bottom bar, the camera under the lo
   const P = await open(true);
   assert.equal(await P.page.evaluate(() => document.body.classList.contains('deskpane')), false);
   for (const s of ['#ggBtn', '#ggFind', '#ggLay', '#ggSplit', '#ggBar']) assert.equal(await vis(P.page, s), false, `${s} does not show on a phone`);
+  assert.equal(await P.page.evaluate(() => document.body.classList.contains('gg-cap')), false); assert.equal(await P.page.evaluate(() => document.getElementById('ggBtn').parentNode.id), 'bottombar');
   assert.equal(await P.page.evaluate(() => document.getElementById('captureBtn').parentNode.id), 'bottombar', 'the camera is in the bottom bar');
   assert.equal(await vis(P.page, '#captureBtn'), true); assert.equal(await vis(P.page, '#mapSummary'), true, 'the capture list strip is there on a phone');
   assert.equal(await P.page.evaluate(() => window.__polecam.globe.set(true)), false, 'Globe cannot be turned on on a phone');
@@ -309,7 +358,7 @@ test('Find: Ctrl+F and back; best matches first; another project asks first; a l
   // not while typing in another field, not while a list is open
   await page.click('#ppQ'); await page.keyboard.press('Control+f'); assert.equal(await active(), 'ppQ', 'typing elsewhere: the key is left alone');
   await page.evaluate(() => document.activeElement.blur());
-  await page.click('#listBtn'); await until(page, () => !document.getElementById('list').hidden); await page.keyboard.press('Control+f'); assert.notEqual(await active(), 'ggQ', 'a list is open: the key is left alone');
+  await page.evaluate(() => document.getElementById('listBtn').click()); await until(page, () => !document.getElementById('list').hidden); await page.keyboard.press('Control+f'); assert.notEqual(await active(), 'ggQ', 'a list is open: the key is left alone');
   await boot(page); await page.mouse.move(700, 500);
   const n0 = await page.evaluate(() => window.__polecam.points.length);
   // text: exact first, then whole words; partial only when nothing better

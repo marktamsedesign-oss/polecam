@@ -20452,6 +20452,7 @@
   async function tutScreen(st) {
     const tour = tutTour; if (!tour) return;
     tour.pending = null;
+    try { if (window.GeGlobe && window.GeGlobe.forStep) window.GeGlobe.forStep(st.hl || ''); } catch (e) { /* ((beta 7.52, two views) on a computer: the view that shows the step's control (Capture and the capture list: the Capture view; the Layers: the Globe view) */ }
     if (!st.go || tutOnScreen(st.go, st)) return;
     if (tutModal() || tutBusyScreen()) { tour.pending = st; return; }
     // back to the step's base screen when it is open underneath (Settings or Projects), else to the map; then on to the screen
@@ -26841,7 +26842,7 @@
     b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open);
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
-    try { if (window.GeGlobe) window.GeGlobe.layout(on); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer: Globe in the middle of the bottom bar, the camera under the location button
+    try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {

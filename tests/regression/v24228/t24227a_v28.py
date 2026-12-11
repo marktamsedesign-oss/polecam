@@ -135,7 +135,7 @@ async def main():
               mv == {'ArrowRight': [25, 0], 'a': [-25, 0], 'w': [0, -25], 'ArrowDown': [0, 25], 'Shift+D': [50, 0]} and zz == [1, 0, 1, 0], (mv, zz))
         c0 = await pg.evaluate("() => { const c = __polecam.map.getCenter(); return [c.lat, c.lng]; }")
         await pg.click('#ppQ'); await pg.keyboard.type('wasd'); await W(pg, 300); typed = await pg.input_value('#ppQ'); await pg.fill('#ppQ', ''); await W(pg, 100)
-        await pg.click('#listBtn'); await W(pg, 500); await pg.keyboard.press('ArrowRight'); await W(pg, 400); await close_sheets(pg)  # (beta 7.51, Globe: on a computer the records open with Records in the bottom bar)
+        await pg.evaluate("document.getElementById('listBtn').click()"); await W(pg, 500); await pg.keyboard.press('ArrowRight'); await W(pg, 400); await close_sheets(pg)  # ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them)
         c1 = await pg.evaluate("() => { const c = __polecam.map.getCenter(); return [c.lat, c.lng]; }")
         check('K2. not while typing in a field (the search got "wasd"), nor with a screen open over the map (Records)', typed == 'wasd' and abs(c1[0] - c0[0]) < 1e-9 and abs(c1[1] - c0[1]) < 1e-9, (typed, c0, c1))
         # the Drawing screen

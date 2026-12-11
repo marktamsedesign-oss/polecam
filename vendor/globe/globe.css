@@ -8,21 +8,26 @@
 :root{--gg:#1c7ed6;--gg-ink:#ffffff;--gg-found:#f08c00}
 :root[data-theme="dark"]{--gg:#4dabf7;--gg-ink:#06203a}
 
-/* ---- the bottom bar: Globe in the middle on a computer; the camera goes under the location button, where the capture list was ---- */
+/* ---- (beta 7.52, two views) on a computer the small round button under the location button swaps two views. The owner (11 Dec): "Clicking Capture
+   icon goes back to previous View and the Globe icon will go here.. meaning the user can swap view same as this was before".
+   The Globe view: Globe in the middle of the bottom bar, the small camera under the location button (where the capture list was).
+   The Capture view (body.gg-cap): the screen as before: Capture in the middle, the capture list above the bottom bar, the small Globe under the
+   location button; the Layers put away. globe.js moves the two buttons (layout). ---- */
 #ggBtn{display:none}
-body.deskpane #ggBtn{display:grid;place-items:center;position:relative;flex:none;width:68px;height:68px;margin-top:-38px;padding:0;border-radius:50%;border:4px solid var(--navy);background:#0b4f9c;box-shadow:0 0 0 2px var(--hi),var(--shadow);cursor:pointer}
+body.deskpane #bottombar #ggBtn{display:grid;place-items:center;position:relative;flex:none;width:68px;height:68px;margin-top:-38px;padding:0;border-radius:50%;border:4px solid var(--navy);background:#0b4f9c;box-shadow:0 0 0 2px var(--hi),var(--shadow);cursor:pointer}
 #ggBtn svg{width:60px;height:60px;display:block;border-radius:50%}
-#ggBtn::after{content:"Globe";position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:5px;font-size:calc(12px * var(--fs));font-weight:700;line-height:1;color:var(--navy-ink);white-space:nowrap}
+#bottombar #ggBtn::after{content:"Globe";position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:5px;font-size:calc(12px * var(--fs));font-weight:700;line-height:1;color:var(--navy-ink);white-space:nowrap}
 #ggBtn[aria-pressed=true]{box-shadow:0 0 0 3px #ffd43b,0 0 16px 4px rgba(99,182,255,.9)}
 body.hand-right #ggBtn{order:9}body.hand-left #ggBtn{order:-1}body.hand-center #ggBtn{order:2}
-body.deskpane #listBtn[hidden]{display:flex!important} /* (the records, now that the capture list is off the map) */
-.mapbtns #captureBtn{order:99;flex:none;width:var(--tap);height:var(--tap);margin:0;border:0;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.mapbtns #captureBtn,.mapbtns #ggBtn{order:99!important;flex:none;width:var(--tap);height:var(--tap);margin:0;padding:0;border:0;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);cursor:pointer}
 .mapbtns #captureBtn svg{width:24px;height:24px}
+.mapbtns #ggBtn{display:grid;place-items:center}.mapbtns #ggBtn svg{width:36px;height:36px}
 body.cefproj .mapbtns #captureBtn::after{font-size:12px}
-body.deskpane:not(.routing):not(.xcbar):not(.rpanel) .mapbtns{bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
-body.deskpane #mapSummary:not(.go):not([data-complete="1"]){display:none} /* (shown only when it has a step to take: the next pin to visit, or Complete) */
-body.deskpane #mapSummary{right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 12px)}
-body.deskpane.rpanel #mapSummary{right:calc(var(--rpw) + 12px)}
+body.deskpane:not(.gg-cap):not(.routing):not(.xcbar):not(.rpanel) .mapbtns{bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
+body.deskpane:not(.gg-cap) #mapSummary:not(.go):not([data-complete="1"]){display:none} /* (the Globe view: shown only when it has a step to take: the next pin to visit, or Complete) */
+body.deskpane:not(.gg-cap) #mapSummary{right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 12px)}
+body.deskpane:not(.gg-cap).rpanel #mapSummary{right:calc(var(--rpw) + 12px)}
+body.gg-cap #ggLay,body.gg-cap #ggSplit{display:none!important} /* (the Capture view: Find, then the Projects as before) */
 
 /* ---- the pane at the left: Find, Layers, a line to drag, then Projects as before ---- */
 #ggFind,#ggLay,#ggSplit{display:none}

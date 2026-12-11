@@ -45,11 +45,12 @@ The owner: the app must work offline "as per last version loaded", with each use
 - **The map:** with no signal, or with signal bars but no map coming (8 s, or the servers not reached), it switches to the offline map where a map pack covers the place (`streetStuck` in `app.js`).
 - **Tests:** `node --test tests/offline.test.cjs tests/offline.spec.cjs`.
 
-## Globe (beta 7.51)
+## Globe (beta 7.51, two views 7.52)
 
 The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
 
-- **A computer only** (the layout with the Projects pane). There the Globe button takes the middle of the bottom bar, the camera button (the same `#captureBtn`) moves under the location button and **Records** shows in the bottom bar. On a phone or a tablet nothing of it shows and nothing moves.
+- **A computer only** (the layout with the Projects pane). On a phone or a tablet nothing of it shows and nothing moves.
+- **Two views on a computer, swapped by the small round button under the location button** (the owner, 11 Dec: "the user can swap view same as this was before"). The Globe view: Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane, no capture list. The Capture view (`body.gg-cap`): the screen as before the Globe: Capture in the middle (it opens the camera), the capture list above the bottom bar (it opens the records), the small Globe under the location button; the Layers and what the Globe drew are put away (not deleted), Find stays. The two buttons are the same `#captureBtn` and `#ggBtn`, moved by `layout` in `globe.js`. The small camera only swaps the view; an app step that presses Capture itself still opens the camera. The view used last is kept (`S.pane.gcap`); the first time: the Globe view. There is no Records button in either view. The tutorial brings the view that shows what it rings (`GeGlobe.forStep`).
 - **The plan is kept apart from the projects**, in its own database on the computer (`polecam-globe`). It is not in a backup or a share: its KMZ is how it is handed on.
 - **Nothing typed in Find, no place and no name goes to the app log**: the Globe's log lines carry kinds and counts only.
 - **A path along the roads** reads the road packs on the computer only (no internet); where none covers the place it says so and draws straight.

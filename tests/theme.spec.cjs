@@ -225,7 +225,7 @@ async function walkAll(page, desk) {
   if (desk) await go('photos', async () => { await page.click('#photosBtn'); await page.waitForTimeout(500); bad.push(...await walk(page, `${W}-photos`)); await page.click('#photosBtn'); });
   await go('projects', async () => { await page.click('#projectBtn'); bad.push(...await walk(page, `${W}-projects`)); });
   await go('settings', async () => { await page.click('#settingsBtn'); bad.push(...await walk(page, `${W}-settings`)); await page.evaluate(() => document.querySelector('#settings .body').scrollTo(0, 99999)); bad.push(...await walk(page, `${W}-settings-end`)); });
-  await go('records', async () => { await page.click(desk ? '#listBtn' : '#mapSummary'); /* (beta 7.51, Globe) a computer: Records in the bottom bar */ bad.push(...await walk(page, `${W}-records`)); });
+  await go('records', async () => { if (desk) await page.evaluate(() => document.getElementById('listBtn').click()); else await page.click('#mapSummary'); /* ((beta 7.52, two views) a computer starts in the Globe view, where the capture list is put away: the records opened as the app's own steps open them */ bad.push(...await walk(page, `${W}-records`)); });
   await go('record', async () => {
     await page.evaluate(() => window.__polecam.newAt({ lat: 7.105, lon: 125.602 })); await page.waitForTimeout(700);
     const n = await page.evaluate(() => document.querySelectorAll('#edTabs button').length);
