@@ -655,11 +655,76 @@ function moveItems(items, ids, target, where) {
   const at = rest.indexOf(T) + (where === 'after' ? 1 : 0);
   return { items: rest.slice(0, at).concat(tops, rest.slice(at)), moved: tops };
 }
+/* ---- a balloon's words (beta 7.54): a description written as HTML, as Google Earth shows it, made safe; links found in plain text ----
+   The owner, 12 Dec: "my kmz has an extended data that if clicked it will show a table and with some click link to open (example a gdrive
+   and so on.) ... the extended data is not readable". A KMZ's description is someone else's HTML: none of it is ever put on the page as
+   it is. safeTree reads the parsed nodes and gives a plain list of the few tags that only show words (a table, a list, bold, a link);
+   the screen builds its own elements from that list. Scripts, styles, frames, forms and pictures are left out, and so is every
+   attribute but a link's address (http, https, mailto, tel) and a cell's span. */
+/** True if a text is written as HTML: it holds a tag (<b>, </td>, <br/>) or an entity (&amp;, &#8599;). */
+const isHtml = (s) => /<\/?[a-zA-Z][^<>]*>|&(#\d{1,7}|#x[0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,30});/.test(String(s == null ? '' : s));
+/** True if that HTML sets its own lines (a paragraph, a table, a line break): its line ends are then not lines. */
+const htmlBlocks = (s) => /<\/?(p|br|div|table|tr|td|th|ul|ol|li|dl|h[1-6]|hr|pre|blockquote)\b/i.test(String(s == null ? '' : s));
+/** A link that may be opened: a whole http, https, mailto or tel address. Anything else (javascript:, data:, file:, a relative one): ''. */
+function safeUrl(u) {
+  const s = String(u == null ? '' : u).replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+  if (!s || s.length > 2048 || !/^(https?:\/\/[^\s/?#]|mailto:\S|tel:\S)/i.test(s)) return '';
+  return s.replace(/\s/g, '%20');
+}
+/** A plain text cut where it holds links: pieces { t } and { t, u }, in order. The full stop or the bracket after a link is not the link's. */
+function linkParts(text) {
+  const s = String(text == null ? '' : text), out = [], re = /\bhttps?:\/\/[^\s<>"'`]+/gi; let at = 0, m;
+  while ((m = re.exec(s))) {
+    let u = m[0];
+    for (;;) { const c = u[u.length - 1]; if ('.,;:!?'.includes(c) || (c === ')' && !u.includes('(')) || (c === ']' && !u.includes('[')) || (c === '}' && !u.includes('{'))) u = u.slice(0, -1); else break; }
+    const ok = safeUrl(u); re.lastIndex = m.index + Math.max(1, u.length); if (!ok) continue;
+    if (m.index > at) out.push({ t: s.slice(at, m.index) });
+    out.push({ t: u, u: ok }); at = m.index + u.length;
+  }
+  if (at < s.length || !out.length) out.push({ t: s.slice(at) });
+  return out;
+}
+const H_KEEP = new Set(['a', 'b', 'strong', 'i', 'em', 'u', 's', 'small', 'sub', 'sup', 'br', 'wbr', 'hr', 'p', 'div', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'blockquote', 'pre', 'code']);
+const H_AS = { font: 'span', big: 'span', mark: 'span', abbr: 'span', label: 'span', q: 'span', center: 'div', section: 'div', article: 'div', header: 'div', footer: 'div', strike: 's', del: 's', ins: 'u', tt: 'code', cite: 'i' };
+const H_DROP = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'link', 'meta', 'base', 'head', 'title', 'form', 'input', 'button', 'select', 'option', 'optgroup',
+  'textarea', 'svg', 'math', 'template', 'noscript', 'audio', 'video', 'source', 'track', 'canvas', 'map', 'area', 'colgroup', 'col', 'datalist', 'dialog', 'slot', 'portal', 'xml', 'noembed', 'noframes',
+  'plaintext', 'xmp', 'listing']);
+const H_VOID = new Set(['br', 'wbr', 'hr']);
+/** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
+    tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a
+    script, a style, a frame, a form or a drawing goes with all it holds; a picture becomes a link to it (http, https) or the word
+    [picture]. o.max: at most so many nodes (4,000), then cut: true. Needs no screen: a node is read by nodeType, localName, childNodes,
+    nodeValue and getAttribute only. */
+function safeTree(root, o) {
+  o = o || {}; let left = o.max || 4000, cut = false;
+  const add = (out, x) => { if (typeof x === 'string') { if (!x) return; if (typeof out[out.length - 1] === 'string') out[out.length - 1] += x; else out.push(x); } else out.push(x); };
+  const attr = (n, k) => { try { const v = n.getAttribute ? n.getAttribute(k) : null; return v == null ? '' : String(v); } catch (e) { return ''; } };
+  const kids = (n, d) => { const out = [], K = (n && n.childNodes) || []; for (let i = 0; i < K.length; i++) one(K[i], d, out); return out; };
+  function one(n, d, out) {
+    if (!n) return; if (left <= 0 || d > 60) { cut = true; return; }
+    if (n.nodeType === 3) { left--; add(out, String(n.nodeValue == null ? '' : n.nodeValue)); return; }
+    if (n.nodeType !== 1) return;
+    if (n.namespaceURI && n.namespaceURI !== 'http://www.w3.org/1999/xhtml') return; // (a drawing, a formula: not words)
+    let t = String(n.localName || n.nodeName || '').toLowerCase(); if (H_DROP.has(t)) return;
+    left--;
+    if (t === 'img') { const u = /^https?:/i.test(attr(n, 'src').trim()) ? safeUrl(attr(n, 'src')) : '', alt = attr(n, 'alt').trim().slice(0, 80); if (u) out.push({ t: 'a', a: { href: u }, k: [alt || 'Picture'] }); else add(out, alt ? `[${alt}]` : '[picture]'); return; }
+    t = H_AS[t] || t;
+    if (!H_KEEP.has(t)) { for (const k of kids(n, d + 1)) add(out, k); return; }
+    if (H_VOID.has(t)) { out.push({ t }); return; }
+    const a = {};
+    if (t === 'a') { const u = safeUrl(attr(n, 'href')); if (u) a.href = u; else t = 'span'; }
+    if (t === 'td' || t === 'th') for (const k of ['colspan', 'rowspan']) { const v = parseInt(attr(n, k), 10); if (v > 1 && v <= 100) a[k] = v; }
+    out.push({ t, a, k: kids(n, d + 1) });
+  }
+  return { tree: kids(root, 0), cut };
+}
 const fileSafe = (t) => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'plan';
 
 return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, fmtLL, parseLatLon, rankText, rankAll, RANK_EXACT, RANK_WORD, RANK_PART,
   rtRoute, rtRouteLL, rtBox, boxIn, rtLongWay, rtCandidates, rtEndJoins, RT_MAX_ROADS, RT_MIN_MARGIN, RT_REACH, RT_JOIN,
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
-  listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, SHARE_KEYS, fileSafe };
+  listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, SHARE_KEYS, fileSafe,
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree };
 });

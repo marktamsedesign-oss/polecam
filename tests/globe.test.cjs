@@ -413,3 +413,51 @@ test('rows put elsewhere: into a folder, before or after a row, to the end; seve
   assert.deepEqual([...P.someOff(items, ix)].sort(), ['f1', 'f2']); assert.equal(P.visState(items, 'f1', ix), 'some'); assert.equal(P.visState(items, 'f3', ix), 'on');
   const ch = []; assert.equal(P.setVis(items, 'f1', false, ix, ch), 3); assert.deepEqual(ch.map((x) => x.id).sort(), ['a', 'f1', 'f2'], 'what changed is told (only that is written again)');
 });
+
+// (beta 7.54) the balloon's words: a description written as HTML made safe, links found in plain text
+test('a text written as HTML is told from a plain one; a link that may be opened: http, https, mailto, tel, and nothing else', () => {
+  for (const s of ['<b>x</b>', 'a<br/>b', '</td>', 'Tom &amp; Co', 'arrow &#8599;', '&#x2197;', '<div class="foc" style="width:400px">']) assert.equal(P.isHtml(s), true, s);
+  for (const s of ['', null, 'plain words', 'a < b and c > d', '5<6', 'R&D', 'AT&T; yes', 'x & y']) assert.equal(P.isHtml(s), false, String(s));
+  assert.equal(P.htmlBlocks('<p>a</p>'), true); assert.equal(P.htmlBlocks('a<br>b'), true); assert.equal(P.htmlBlocks('<table><tr><td>1'), true); assert.equal(P.htmlBlocks('Tom &amp; <b>Co</b>'), false);
+  assert.equal(P.safeUrl('https://drive.example.com/drive/folders/1W_x-y?usp=sharing#a'), 'https://drive.example.com/drive/folders/1W_x-y?usp=sharing#a');
+  assert.equal(P.safeUrl('  HTTP://A.example/b c  '), 'HTTP://A.example/b%20c'); assert.equal(P.safeUrl('mailto:a@b.example'), 'mailto:a@b.example'); assert.equal(P.safeUrl('tel:+639170000001'), 'tel:+639170000001');
+  for (const u of ['', null, undefined, 'javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'jav\tascript:alert(1)', 'java\nscript:alert(1)', ' \u0001javascript:alert(1)', 'data:text/html,<script>1</script>', 'vbscript:x', 'file:///etc/passwd', 'blob:https://a.example/1',
+    '//a.example/x', '/x', 'x.html', '#a', 'ftp://a.example', 'https://', 'http:///x', 'https:a.example', 'https://a.example/' + 'x'.repeat(2100)]) assert.equal(P.safeUrl(u), '', String(u).slice(0, 40));
+});
+
+test('links in a plain text: each one whole, the full stop or the bracket after it left out; no link, one piece', () => {
+  assert.deepEqual(P.linkParts('no link here'), [{ t: 'no link here' }]); assert.deepEqual(P.linkParts(''), [{ t: '' }]); assert.deepEqual(P.linkParts(null), [{ t: '' }]);
+  assert.deepEqual(P.linkParts('https://a.example/x'), [{ t: 'https://a.example/x', u: 'https://a.example/x' }]);
+  assert.deepEqual(P.linkParts('See https://a.example/x_y?z=1. Then (http://b.example/c) and https://c.example/d(e), end'),
+    [{ t: 'See ' }, { t: 'https://a.example/x_y?z=1', u: 'https://a.example/x_y?z=1' }, { t: '. Then (' }, { t: 'http://b.example/c', u: 'http://b.example/c' }, { t: ') and ' }, { t: 'https://c.example/d(e)', u: 'https://c.example/d(e)' }, { t: ', end' }]);
+  assert.deepEqual(P.linkParts('{"link":"https://a.example/z","n":1}'), [{ t: '{"link":"' }, { t: 'https://a.example/z', u: 'https://a.example/z' }, { t: '","n":1}' }]);
+  assert.deepEqual(P.linkParts('javascript:alert(1) https:// x'), [{ t: 'javascript:alert(1) https:// x' }]);
+  const many = P.linkParts(Array.from({ length: 300 }, (_, i) => `https://a.example/${i}`).join(' ')); assert.equal(many.filter((p) => p.u).length, 300);
+  assert.equal(P.linkParts('a https://a.example/x b').map((p) => p.t).join(''), 'a https://a.example/x b', 'the pieces are the text, whole');
+});
+
+test('a description\'s HTML made safe: only tags that show words, a link\'s address and a cell\'s span; scripts, styles, frames, forms, drawings and pictures out', () => {
+  // (nodes as a parser gives them: nodeType, localName, childNodes, nodeValue, getAttribute)
+  const el = (t, a, ...k) => ({ nodeType: 1, localName: t, namespaceURI: 'http://www.w3.org/1999/xhtml', childNodes: k.map((x) => (typeof x === 'string' ? { nodeType: 3, nodeValue: x } : x)), getAttribute: (n) => (a && n in a ? a[n] : null) });
+  const body = el('body', null,
+    el('div', { class: 'foc', style: 'position:fixed;width:400px', onclick: 'x()' }, el('h3', null, 'ROUTE ', el('wbr'), 'ONE'), el('p', null, el('b', null, 'Note:'), ' text'),
+      el('a', { href: 'https://drive.example.com/f', target: '_self', onclick: 'x()', style: 'color:red' }, 'Open ', el('span', { class: 'x' }, 'it')),
+      el('a', { href: 'javascript:alert(1)' }, 'bad'), el('a', null, 'no address'),
+      el('script', null, 'alert(1)'), el('style', null, '.a{}'), el('iframe', { src: 'https://x.example' }), el('form', null, el('input', { value: 'v' }), 'in a form'), el('object', null, 'obj'),
+      { nodeType: 1, localName: 'svg', namespaceURI: 'http://www.w3.org/2000/svg', childNodes: [{ nodeType: 3, nodeValue: 'drawn' }], getAttribute: () => null },
+      { nodeType: 8, nodeValue: 'a comment' },
+      el('img', { src: 'https://p.example/a.jpg', alt: 'Site photo', onerror: 'x()' }), el('img', { src: 'files/a.jpg' }), el('img', { src: 'data:image/png;base64,AAAA', alt: 'inline' }),
+      el('font', { color: 'red' }, 'red'), el('center', null, 'mid'), el('marquee', null, 'moving ', el('i', null, 'words')),
+      el('table', { width: '372', style: 'table-layout:fixed' }, el('tbody', null, el('tr', { bgcolor: '#fff' }, el('th', { scope: 'row', colspan: '2', rowspan: '900', width: '132' }, 'K'), el('td', { colspan: '1', onclick: 'x()' }, 'V', el('br'), 'W'))))));
+  const r = P.safeTree(body); assert.equal(r.cut, false); assert.equal(r.tree.length, 1);
+  const div = r.tree[0]; assert.equal(div.t, 'div'); assert.deepEqual(div.a, {});
+  const flat = []; (function walk(k) { for (const n of k) { if (typeof n === 'string') flat.push(n); else { flat.push(`<${n.t}${n.a && Object.keys(n.a).length ? ' ' + JSON.stringify(n.a) : ''}>`); if (n.k) walk(n.k); } } })(div.k);
+  assert.deepEqual(flat, ['<h3>', 'ROUTE ', '<wbr>', 'ONE', '<p>', '<b>', 'Note:', ' text', '<a {"href":"https://drive.example.com/f"}>', 'Open ', '<span>', 'it', '<span>', 'bad', '<span>', 'no address',
+    '<a {"href":"https://p.example/a.jpg"}>', 'Site photo', '[picture][inline]', '<span>', 'red', '<div>', 'mid', 'moving ', '<i>', 'words', '<table>', '<tbody>', '<tr>', '<th {"colspan":2}>', 'K', '<td>', 'V', '<br>', 'W']);
+  const keys = new Set(); (function walk(k) { for (const n of k) if (typeof n !== 'string') { for (const a of Object.keys(n.a || {})) keys.add(a); for (const x of Object.keys(n)) keys.add(`.${x}`); if (n.k) walk(n.k); } })(r.tree);
+  assert.deepEqual([...keys].sort(), ['.a', '.k', '.t', 'colspan', 'href'], 'nothing else of the file is passed on');
+  // a file that never ends its tags, or holds very many: cut, not hung
+  let deep = el('b', null, 'x'); for (let i = 0; i < 500; i++) deep = el('div', null, deep); const d = P.safeTree(el('body', null, deep)); assert.equal(d.cut, true);
+  const wide = P.safeTree(el('body', null, ...Array.from({ length: 9000 }, () => el('p', null, 'x')))); assert.equal(wide.cut, true); assert.ok(wide.tree.length <= 4000);
+  assert.deepEqual(P.safeTree(null), { tree: [], cut: false }); assert.deepEqual(P.safeTree({}), { tree: [], cut: false });
+});

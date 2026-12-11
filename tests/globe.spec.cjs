@@ -647,3 +647,87 @@ test('a plan kept by Beta 7.51 or 7.52 (the whole list in one record) is read by
   it = await G(page); assert.equal(it.find((x) => x.name === 'OLD 2').vis, false); assert.equal(it.find((x) => x.name === 'OLD 1').desc, 'kept');
   assert.deepEqual(errors, []); await ctx.close();
 });
+
+// (beta 7.54) The owner, 12 Dec, with a recording of a path of his own KMZ clicked: "the app does open the table baloon but it also moves the
+// map location away from the clicked item and worst the extended data is not readable and cannot be scrolldown". His file's description is
+// HTML written for Google Earth (a box of a fixed size, a heading, a link to a drive, a table) and it holds 200 fields of extended data.
+// The plan here is made up, in that form, with what a hostile file could hold beside it.
+test('the balloon: the map stays where it is; a description written as HTML is shown as that, made safe, its links open in a new tab; the extended data wrap and scroll; never off the map', async () => {
+  const { ctx, page, errors } = await open(false);
+  await page.click('#ggBtn');
+  const xe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const rows15 = Array.from({ length: 15 }, (_, i) => `<tr data-field="F${i}" bgcolor="#f4f7fa"><th scope="row" width="132">Field_<wbr>${i}</th><td width="240">VALUE_<wbr>${i}</td></tr>`).join('');
+  const html = `<div class="box" style="width:400px;height:420px;overflow-y:auto;position:fixed;top:0" tabindex="0" onclick="window.__bad=1"><h3>DEMO_<wbr>ROUTE_<wbr>ONE — <span class="len">1,234.500 meters</span></h3><p><b>Note:</b> needs review.</p>`
+    + `<p><a href="https://drive.example.com/drive/folders/DEMO" target="_self" onclick="window.__bad=2" style="color:red">Open Google Drive &#8599;</a></p>`
+    + `<script>window.__bad=3</script><img src="x" onerror="window.__bad=4"><iframe src="https://evil.example.com/"></iframe><a href="javascript:window.__bad=5">bad link</a><style>.gg-ball{display:none}</style><form><input name="q"><button>send</button></form><svg onload="window.__bad=6"><text>drawn</text></svg>`
+    + `<table class="data" width="372" style="width:372px;table-layout:fixed"><thead><tr><th scope="col">FIELD</th><th scope="col">DATA VALUE</th></tr></thead><tbody>${rows15}</tbody></table><p>All the values are in the extended data.</p></div>`;
+  const long = JSON.stringify({ note: 'x'.repeat(900), link: 'https://example.com/z' });
+  const data = Array.from({ length: 200 }, (_, i) => `<Data name="${i === 8 ? 'A_very_long_name_of_a_field_that_goes_on_and_on_Row_' : 'Field_'}${i}"><value>${i % 2 ? '' : i === 4 ? 'https://drive.example.com/file/d/DEMO4' : i === 6 ? xe(long) : `VALUE ${i}`}</value></Data>`).join('');
+  const NAME = 'DEMO_ROUTE_ONE_WITH_A_LONG_NAME_THAT_HAS_NO_SPACES_AT_ALL_IN_IT_AND_GOES_ON — 1,234.500 meters';
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO BALLOON</name>`
+    + `<Placemark><name>${NAME}</name><description>${xe(html)}</description><ExtendedData>${data}</ExtendedData><LineString><coordinates>125.6000,7.1000,0 125.6100,7.1100,0</coordinates></LineString></Placemark>`
+    + `<Placemark><name>PLAIN</name><description>First line\nSecond line: see https://example.com/plain.</description><Point><coordinates>125.6200,7.1200,0</coordinates></Point></Placemark>`
+    + `<Placemark><name>LITE</name><description>${xe('Tom &amp; Co <b>bold</b>\nsee https://example.com/lite')}</description><Point><coordinates>125.6210,7.1200,0</coordinates></Point></Placemark>`
+    + `<Placemark><name>NO WORDS</name><description>${xe('<script>window.__bad=7</script><br><style>b{}</style>')}</description><Point><coordinates>125.6230,7.1200,0</coordinates></Point></Placemark>`
+    + `<Placemark><name>ONLY DATA</name><ExtendedData><Data name="Owner"><value>DEMO</value></Data><Data name="Empty"><value></value></Data></ExtendedData><Point><coordinates>125.6220,7.1200,0</coordinates></Point></Placemark></Document></kml>`;
+  await page.setInputFiles('#ggFile', { name: 'demo balloon.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  const it = (await G(page)).find((x) => x.type === 'line'); assert.equal(it.desc, html, 'the description is kept as the file wrote it'); assert.equal(it.data.length, 200);
+  const where = () => page.evaluate(() => { const m = window.__polecam.map, c = m.getCenter(); return `${c.lat.toFixed(7)},${c.lng.toFixed(7)},${m.getZoom()}`; });
+  const inMap = () => page.evaluate(() => { const p = document.querySelector('.leaflet-popup.gg-pop'), m = document.getElementById('map'); if (!p) return null; const a = p.getBoundingClientRect(), b = m.getBoundingClientRect(); const over = ['#gpsPill', '#legendBtn', '#ggBar', '.mapbtns', '#ggBtn'].filter((s) => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width > 0 && r.left < a.right && r.right > a.left && r.top < a.bottom && r.bottom > a.top; });
+    return { in: !over.length && a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1, over, x: a.left, y: a.top, r: a.right, b: a.bottom, w: a.width, h: a.height, mh: b.height, side: p.classList.contains('gg-side') }; });
+  // 1. the path clicked on the map: the map does not move, the balloon is whole inside the map
+  await view(page, 7.105, 125.605, 14); await page.waitForTimeout(300); let w0 = await where(), q = await xy(page, 7.105, 125.605);
+  await page.mouse.click(q.x, q.y); await page.waitForTimeout(400);
+  assert.equal(await page.textContent('.gg-ball .n'), NAME); assert.equal(await where(), w0, 'the map is where it was'); let b = await inMap(); assert.ok(b.in && b.h <= b.mh, `the balloon is inside the map: ${JSON.stringify(b)}`);
+  assert.ok(await page.evaluate(() => { const n = document.querySelector('.gg-ball .n'), p = document.querySelector('.leaflet-popup.gg-pop .leaflet-popup-content-wrapper').getBoundingClientRect(), r = n.getBoundingClientRect(); return r.right <= p.right && n.scrollWidth <= n.clientWidth + 1; }), 'a long name wraps inside the balloon');
+  // 2. the description: Google Earth's HTML shown as that, and nothing of it that could act
+  const d = await page.evaluate(() => { const e = document.querySelector('.gg-ball .d'), a = e.querySelector('a'); const attrs = new Set(); e.querySelectorAll('*').forEach((x) => { for (const k of x.attributes) attrs.add(k.name); });
+    return { html: e.classList.contains('html'), rows: e.querySelectorAll('table tr').length, head: e.querySelector('h3').textContent, bold: e.querySelector('p b').textContent, a: { href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent }, links: e.querySelectorAll('a').length,
+      gone: e.querySelectorAll('script, img, iframe, style, form, input, button, svg, text').length, attrs: [...attrs].sort(), text: e.textContent, bad: window.__bad === undefined, pos: getComputedStyle(e.firstElementChild).position, w: e.firstElementChild.getBoundingClientRect().width, bw: document.querySelector('.gg-ball .bd').getBoundingClientRect().width }; });
+  assert.equal(d.html, true); assert.equal(d.rows, 16, 'its table'); assert.equal(d.head, 'DEMO_ROUTE_ONE — 1,234.500 meters'); assert.equal(d.bold, 'Note:');
+  assert.deepEqual(d.a, { href: 'https://drive.example.com/drive/folders/DEMO', target: '_blank', rel: 'noopener noreferrer', text: 'Open Google Drive ↗' }); assert.equal(d.links, 1, 'a javascript: address is no link');
+  assert.equal(d.gone, 0, 'no script, picture, frame, style, form or drawing'); assert.deepEqual(d.attrs, ['href', 'rel', 'target'], 'no style, class or on… of the file'); assert.equal(d.bad, true, 'nothing of the file ran');
+  assert.ok(d.text.includes('bad link') && d.text.includes('[picture]') && !d.text.includes('window.__bad') && !d.text.includes('drawn') && !d.text.includes('send'), d.text.slice(0, 300)); assert.equal(d.pos, 'static'); assert.ok(d.w <= d.bw + 1, 'the file\'s own 400 px box is not kept');
+  // dark words on white in the dark theme too
+  assert.deepEqual(await page.evaluate(() => { const h = document.documentElement, was = h.dataset.theme; h.dataset.theme = 'dark'; const w = getComputedStyle(document.querySelector('.gg-pop .leaflet-popup-content-wrapper')), out = [w.backgroundColor, getComputedStyle(document.querySelector('.gg-ball .n')).color]; if (was === undefined) delete h.dataset.theme; else h.dataset.theme = was; return out; }), ['rgb(255, 255, 255)', 'rgb(19, 32, 51)']);
+  await shot(page, '10-balloon');
+  // 3. it scrolls: the name and the buttons stay, the wheel moves what is between and not the map
+  const sc = () => page.evaluate(() => { const e = document.querySelector('.gg-ball .bd'), r = e.getBoundingClientRect(), bt = document.querySelector('.gg-ball [data-ggball="edit"]').getBoundingClientRect(), m = document.getElementById('map').getBoundingClientRect(); return { sh: e.scrollHeight, ch: e.clientHeight, top: e.scrollTop, cx: r.left + r.width / 2, cy: r.top + r.height / 2, edit: bt.bottom <= m.bottom && bt.top >= m.top && bt.height > 0 }; });
+  let s = await sc(); assert.ok(s.sh > s.ch + 50 && s.top === 0 && s.edit, `more than fits, Edit in view: ${JSON.stringify(s)}`);
+  await page.mouse.move(s.cx, s.cy); await page.mouse.wheel(0, 300); await page.waitForTimeout(400); s = await sc(); assert.ok(s.top >= Math.min(250, s.sh - s.ch - 1), `scrolled: ${JSON.stringify(s)}`); assert.equal(await where(), w0, 'the wheel over the balloon does not zoom the map');
+  // 4. the extended data: one closed line under a description; opened: two columns that wrap, a field with no value not listed, an address opens, a long value cut
+  assert.equal(await page.evaluate(() => document.querySelector('.gg-ball details.x').open), false); assert.equal(await page.textContent('.gg-ball details.x > summary'), 'Extended data · 100 fields');
+  await page.click('.gg-ball details.x > summary'); await page.waitForTimeout(250);
+  const x = await page.evaluate(() => { const t = document.querySelector('.gg-ball .x table'), tr = [...t.rows], cell = (k) => tr.find((r) => r.cells[0].textContent === k).cells[1], T = t.getBoundingClientRect().width, c4 = cell('Field_4').querySelector('a'), c6 = cell('Field_6'), k8 = tr.find((r) => r.cells[0].textContent.startsWith('A_very_long')).cells[0];
+    return { rows: tr.length, kw: tr[0].cells[0].getBoundingClientRect().width / T, vw: tr[0].cells[1].getBoundingClientRect().width / T, over: t.scrollWidth <= t.parentElement.clientWidth + 1, a4: c4 && [c4.getAttribute('href'), c4.target, c4.rel], n6: c6.textContent.length, more: c6.querySelector('.gg-more').textContent, k8: k8.scrollWidth <= k8.clientWidth + 1, nt: document.querySelector('.gg-ball .nt').textContent }; });
+  assert.equal(x.rows, 100); assert.ok(x.kw > 0.3 && x.kw < 0.45 && x.vw > 0.5 && x.over && x.k8, `two columns that wrap: ${JSON.stringify(x)}`); assert.deepEqual(x.a4, ['https://drive.example.com/file/d/DEMO4', '_blank', 'noopener noreferrer']);
+  assert.ok(x.n6 < 420 && x.more === 'more'); assert.equal(x.nt, '100 fields with no value are not listed here (Edit shows them).');
+  await page.evaluate(() => { const b = [...document.querySelectorAll('.gg-ball .gg-more')][0]; b.scrollIntoView({ block: 'center' }); }); await page.click('.gg-ball .gg-more');
+  assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('.gg-ball .gg-more'), td = b.parentElement; return [b.textContent, td.querySelector('span').textContent.length > 900, td.querySelector('a').getAttribute('href')]; }), ['less', true, 'https://example.com/z']);
+  b = await inMap(); assert.ok(b.in, `opened, still inside the map: ${JSON.stringify(b)}`); assert.equal(await where(), w0); await shot(page, '10-balloon-fields');
+  // 5. a link opens another tab; the app stays as it is
+  await page.evaluate(() => { document.querySelector('.gg-ball .bd').scrollTop = 0; });
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), page.click('.gg-ball .d a')]); await tab.close(); assert.equal(await vis(page, '.gg-ball'), true); assert.equal(await where(), w0);
+  // 6. an item near the map's top edge: the balloon goes beside it, inside the map; the map still does not move, the item stays seen
+  await page.keyboard.press('Escape'); await until(page, () => !document.querySelector('.gg-ball'), null, 3);
+  await page.evaluate(() => { const m = window.__polecam.map, p = m.latLngToContainerPoint([7.105, 125.605]); m.panBy([0, p.y - 40], { animate: false }); }); await page.waitForTimeout(300); w0 = await where(); q = await xy(page, 7.105, 125.605);
+  await page.mouse.click(q.x, q.y); await page.waitForTimeout(400); b = await inMap(); assert.ok(b && b.in && b.side, `beside it, inside the map: ${JSON.stringify(b)}`); assert.equal(await where(), w0);
+  assert.ok(q.x < b.x || q.x > b.r || q.y < b.y || q.y > b.b, 'the clicked place is not under the balloon'); assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.gg-pop .leaflet-popup-tip-container')).display), 'none'); await shot(page, '10-balloon-side');
+  // Zoom to it: the map goes there (asked for), and the balloon is put again, inside the map
+  await page.click('.gg-ball [data-ggball="zoom"]'); await page.waitForTimeout(400); b = await inMap(); assert.ok(b && b.in, JSON.stringify(b)); assert.notEqual(await where(), w0);
+  // 7. a plain description keeps its lines and its address opens; a little HTML in a plain one; extended data alone: shown open
+  await page.keyboard.press('Escape'); await page.click(`${rowSel('PLAIN')} .nm`); await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => { const e = document.querySelector('.gg-ball .d'), a = e.querySelector('a'); return [e.classList.contains('html'), getComputedStyle(e).whiteSpace, e.textContent, a.getAttribute('href'), a.target]; }), [false, 'pre-wrap', 'First line\nSecond line: see https://example.com/plain.', 'https://example.com/plain', '_blank']);
+  b = await inMap(); assert.ok(b.in && !b.side, 'a small balloon above its pin, as before');
+  await page.keyboard.press('Escape'); await page.click(`${rowSel('LITE')} .nm`); await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => { const e = document.querySelector('.gg-ball .d'); return [e.classList.contains('html'), e.textContent, e.querySelector('b').textContent, e.querySelector('a').getAttribute('href')]; }), [false, 'Tom & Co bold\nsee https://example.com/lite', 'bold', 'https://example.com/lite']);
+  await page.keyboard.press('Escape'); await page.click(`${rowSel('ONLY DATA')} .nm`); await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => { const e = document.querySelector('.gg-ball'); return [!!e.querySelector('details'), !!e.querySelector('.d'), [...e.querySelectorAll('.x table td')].map((t) => t.textContent), e.querySelector('.nt').textContent]; }), [false, false, ['Owner', 'DEMO'], '1 field with no value is not listed here (Edit shows it).']);
+  await page.keyboard.press('Escape'); await page.click(`${rowSel('NO WORDS')} .nm`); await page.waitForTimeout(300); assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.gg-ball .d'), !!document.querySelector('.gg-ball .bd'), window.__bad === undefined]), [false, false, true], 'HTML with no words: no description, and none of it runs');
+  // the window made smaller with a tall balloon open: it is put again, still inside the map
+  await page.keyboard.press('Escape'); await view(page, 7.105, 125.605, 14); await page.waitForTimeout(300); q = await xy(page, 7.105, 125.605); await page.mouse.click(q.x, q.y); await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 1280, height: 640 }); await page.waitForTimeout(500); b = await inMap(); assert.ok(b && b.x >= 0 && b.y >= 56 && b.b <= 640 && !b.over.includes('#ggBar'), `after the window is sized: ${JSON.stringify(b)}`); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
+  // 8. the KMZ made from it holds the description as it was read
+  const out = await page.evaluate(() => window.__polecam.globe.kml()); const back = GC.kmlRead(out); assert.equal(back.items.find((i) => i.type === 'line').desc, html);
+  assert.deepEqual(errors, []); await ctx.close();
+});
