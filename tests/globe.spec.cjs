@@ -24,6 +24,18 @@
      better; a site pin of another project asks before switching; a record's form opens only when asked; a lat/long: the map goes there, a temporary
      pin (not a record), the card (6 decimals), Copy, Street View, Add to Globe, Add Pin here; nothing typed and no place in the app's log.
    - Import (CSV, KML, KMZ) and Export KMZ (the whole plan, read back).
+   - (beta 7.53) the owner (11 Dec): "import error limit to 30mb. can you remove this limit? i am dealing with a large number of data", "do not
+     show all of the labels. if the user zoom then show other labels as necessary", "make necessary adjustment that a large amount of kmz be able
+     to load/handled by the app without an error". A large plan: a made-up KMZ of 37 MB with 24,400 items (over the old 30 MB and 5,000 items) is
+     read with its count (Cancel stops it) and imported; all of it in view: a part of the pins and a few names, more names zoomed in, every pin
+     and its name close up; the pointer, a click (its balloon) and a right-click (its menu) on a pin of the canvas; a long list has only the rows
+     in view on the page; a row dragged in it and a folder unticked are kept after a reload; Export KMZ is packed and reads back whole.
+   - (beta 7.53) "add a drag and drop on layers to re arrange … i want do draw folder to another folder … a multiple folder or pins or elements
+     will be allow to be drag and drop to arrange": a folder into a folder, a row between two rows (a line shows where), several rows picked with
+     Ctrl + click and Shift + click moved together, a folder never into itself (said), Esc; the order kept after a reload.
+   - (beta 7.53) "if globe button is used, the projects can also be deselect (add a deselect or select button on projects": in the Globe view the
+     project you work on has a tick too (its pins leave the map, nothing is deleted) and the tick on the Projects heading is for all; the Capture
+     view shows it always; kept after a reload; it comes back when its name is clicked, one of its records is found or another project is opened.
    No page errors. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -38,6 +50,8 @@ const { chromium } = require('playwright');
 const GC = require(path.join(__dirname, '..', 'vendor', 'globe', 'globecore.js'));
 
 const root = path.resolve(__dirname, '..'), SHOTS = process.env.SHOTS_DIR || '';
+/** (beta 7.53) What the Globe has on the map, drawn again now: its items are on one canvas (the pin being edited is a marker of its own). */
+const onMap = (page) => page.evaluate(() => { const g = window.__polecam.globe; g.drawNow(); const d = g.G.drawn; return { pins: d.pins + document.querySelectorAll('#map .gg-pin').length, vecs: d.vecs, names: d.names, thin: d.thin, wait: d.wait }; });
 const A = 'DEMO PLAN A', B = 'DEMO PLAN B', T0 = '2026-11-01T08:00:00.000Z';
 const USER = { name: 'Juan Dela Cruz', mobile: '09170000001', email: 'juan@demo-contractor.example', company: 'DEMO CONTRACTOR' };
 const mk = (id, project, element, poleId, lat, lon) => ({ id, project, element, poleId, ...(element === 'Pole' ? { poleType: 'Concrete' } : {}), status: 'Existing', lat, lon, accuracy: 4.2, created: T0, updated: T0, takenAt: T0, by: USER.name });
@@ -109,7 +123,7 @@ const kmlOf = async (file) => { const u8 = new Uint8Array(fs.readFileSync(file))
 test('a computer, two views swapped by the small round button under the location button: the Globe view (Globe in the middle, the small camera, the Layers) and the Capture view (the screen as before: Capture in the middle, the capture list, the small Globe); the view used last comes back; a phone: as before', async () => {
   const { ctx, page, errors } = await open(false);
   const cls = (c) => page.evaluate((x) => document.body.classList.contains(x), c), parent = (id) => page.evaluate((x) => { const p = document.getElementById(x).parentNode; return p.id || p.className; }, id);
-  const camOpen = () => page.evaluate(() => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden), drawn = () => page.evaluate(() => window.__polecam.globe.G.lay.size);
+  const camOpen = () => page.evaluate(() => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden), drawn = async () => { const d = await onMap(page); return d.pins + d.vecs; };
   const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem('polecam.settings')).pane || {}).gcap || 0);
   assert.equal(await cls('deskpane'), true, 'the computer layout'); assert.equal(await cls('gg-cap'), false, 'the first time: the Globe view');
   // ---- the Globe view ----
@@ -201,7 +215,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   await rowMenu(page, 'DEMO AREA 1'); await pick(page, 'New pin'); await tap(page, 7.1005, 125.6040); await edName(page, 'DEMO SITE 2');
   let it = await G(page); const fid = it.find((x) => x.name === 'DEMO AREA 1').id;
   assert.deepEqual(it.map((x) => [x.type, x.name, x.parent]), [['folder', 'DEMO AREA 1', null], ['pin', 'DEMO SITE 1', fid], ['pin', 'DEMO SITE 2', fid]]);
-  assert.equal(await page.locator('#map .gg-pin').count(), 2, 'two pins on the map');
+  assert.equal((await onMap(page)).pins, 2, 'two pins on the map');
   assert.equal(await page.evaluate(() => window.GeGlobe.busy()), false);
   // the rows are small (11 Dec: "a little bit smaller to pack more layers rows")
   const row = await page.evaluate(() => { const r = document.querySelector('#ggRows .gg-lrow'), n = r.querySelector('.nm'); return { h: r.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(n).fontSize) }; });
@@ -209,11 +223,11 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   // the folder's tick: off takes all under it off, on puts them back; one off: half-ticked
   const tick = (name) => `#ggRows .gg-lrow:has(.nm:text-is("${name}")) input[type=checkbox]`;
   await page.uncheck(tick('DEMO AREA 1')); it = await G(page); assert.deepEqual(it.map((x) => x.vis), [false, false, false]);
-  assert.equal(await page.locator('#map .gg-pin').count(), 0, 'nothing of the folder on the map');
+  assert.equal((await onMap(page)).pins, 0, 'nothing of the folder on the map');
   assert.equal(await page.isChecked(tick('DEMO SITE 1')), false); assert.equal(await page.isChecked(tick('DEMO SITE 2')), false);
-  await page.check(tick('DEMO AREA 1')); it = await G(page); assert.ok(it.every((x) => x.vis !== false)); assert.equal(await page.locator('#map .gg-pin').count(), 2);
+  await page.check(tick('DEMO AREA 1')); it = await G(page); assert.ok(it.every((x) => x.vis !== false)); assert.equal((await onMap(page)).pins, 2);
   await page.uncheck(tick('DEMO SITE 2')); assert.equal(await page.locator(tick('DEMO AREA 1')).evaluate((b) => b.indeterminate), true, 'the folder is half-ticked');
-  assert.equal(await page.locator('#map .gg-pin').count(), 1);
+  assert.equal((await onMap(page)).pins, 1);
   await page.check(tick('DEMO SITE 2'));
   // a right-click on an element: Export this pin as KMZ (11 Dec)
   await rowMenu(page, 'DEMO SITE 1');
@@ -259,7 +273,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   assert.deepEqual(it.map((x) => [x.type, x.name, x.icon || '', x.color || '']), [['folder', 'DEMO AREA 1', '', ''], ['pin', 'DEMO SITE 1', 'tower', '#e03131'], ['pin', 'DEMO SITE 2', 'tower', '#e03131']]);
   assert.deepEqual(it[1].data, [{ k: 'Owner', v: 'DEMO TELCO' }]); assert.equal(it[1].desc, 'For the survey contractor');
   assert.ok(Math.abs((await box(page, '#ggLay')).h - h1) < 4, 'the Layers height is kept'); assert.ok(Math.abs((await box(page, '#projPane')).w - w1) < 4, 'the pane width is kept');
-  assert.equal(await page.locator('#map .gg-pin').count(), 2, 'the layers show on the map with the Globe off');
+  assert.equal((await onMap(page)).pins, 2, 'the layers show on the map with the Globe off');
   assert.equal(await page.locator('#ggRows .gg-lrow').count(), 3);
   // delete: the folder and what is in it, after a question
   await rowMenu(page, 'DEMO AREA 1'); await pick(page, 'Delete'); await until(page, () => !document.getElementById('askBox').hidden);
@@ -341,7 +355,7 @@ test('a path follows the roads of the road pack; straight, undo, finish, continu
   it = await G(page); assert.deepEqual(it.map((x) => [x.type, x.name]), [['line', 'DEMO ROUTE 1'], ['poly', 'DEMO ZONE 1']]); assert.equal(it[1].pts.length, 3);
   // Close: the tools go, the layers stay on the map
   await page.click('#ggBar [data-g="close"]'); assert.equal(await vis(page, '#ggBar'), false); assert.equal(await page.getAttribute('#ggBtn', 'aria-pressed'), 'false');
-  assert.ok(await page.locator('#map .gg-i').count() >= 2);
+  { const d = await onMap(page); assert.ok(d.pins + d.vecs >= 2); }
   // nothing of where it was drawn is in the app's log
   await page.waitForTimeout(1700); const log = await page.evaluate(() => localStorage.getItem('polecam.log') || '');
   assert.ok(/globe\.leg/.test(log) && /globe\.add/.test(log), 'the log has the Globe steps'); assert.ok(!/7\.10\d|125\.6\d|8\.000|126\.00|DEMO ROUTE|DEMO ZONE/.test(log), 'and no place or name');
@@ -453,5 +467,183 @@ test('Import a CSV, a KML and a KMZ; Export KMZ: the whole plan, read back', asy
   assert.deepEqual((await kmlOf(await d2.path())).read.items.filter((x) => x.type !== 'folder').map((x) => x.name).sort(), ['DEMO FEEDER', 'DEMO SERVING AREA']);
   await page.keyboard.press('Escape'); assert.equal(await vis(page, '#ggKmz'), false, 'Esc closes the box');
   await shot(page, '5-import');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ---- beta 7.53: large plans, rows dragged, the projects' ticks ---- */
+/** A made-up large plan as a KMZ on the disk (not packed, as some tools write one), with a picture file inside that makes it larger than the old
+    limit of 30 MB: areas × per pins on a grid 0.002° apart (names fit beside each other from zoom 16), 300 paths and 100 polygons. */
+async function bigKmz(file, areas, per) {
+  function* kml() {
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Made-up plan</name>\n<Style id="s1"><IconStyle><color>ff0000ff</color><Icon><href>http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png</href></Icon></IconStyle></Style>\n<Style id="l1"><LineStyle><color>ff008cf0</color><width>3</width></LineStyle><PolyStyle><color>5500ff00</color></PolyStyle></Style>\n';
+    const cols = 160; let k = 0;
+    for (let f = 0; f < areas; f++) {
+      let buf = `<Folder><name>AREA ${f + 1}</name><open>0</open>\n`;
+      for (let i = 0; i < per; i++, k++) buf += `<Placemark><name>MU-${String(k).padStart(5, '0')}</name><description><![CDATA[Made-up site <b>${k}</b>]]></description><styleUrl>#s1</styleUrl><ExtendedData><Data name="Area"><value>${f + 1}</value></Data></ExtendedData><Point><coordinates>${(125 + (k % cols) * 0.002).toFixed(6)},${(7 + Math.floor(k / cols) * 0.002).toFixed(6)},0</coordinates></Point></Placemark>\n`;
+      yield `${buf}</Folder>\n`;
+    }
+    let buf = '<Folder><name>Routes</name><open>0</open>\n';
+    for (let i = 0; i < 300; i++) { let c = ''; for (let j = 0; j < 30; j++) c += `${(125 + j * 0.01 + (i % 7) * 0.001).toFixed(6)},${(7 + i * 0.001).toFixed(6)},0 `; buf += `<Placemark><name>Route ${i + 1}</name><styleUrl>#l1</styleUrl><LineString><coordinates>${c}</coordinates></LineString></Placemark>\n`; }
+    for (let i = 0; i < 100; i++) { const lo = 125 + (i % 10) * 0.03, la = 7 + Math.floor(i / 10) * 0.03; buf += `<Placemark><name>Zone ${i + 1}</name><styleUrl>#l1</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${lo},${la} ${lo + 0.01},${la} ${lo + 0.01},${la + 0.01} ${lo},${la + 0.01} ${lo},${la}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n`; }
+    yield `${buf}</Folder>\n</Document></kml>\n`;
+  }
+  const z = await GC.zipPack([{ name: 'files/site-photo.jpg', data: new Uint8Array(31 * 1048576), pack: false }, { name: 'doc.kml', pieces: kml() }], { pack: false });
+  fs.writeFileSync(file, Buffer.concat(z.parts.map((q) => (typeof q === 'string' ? Buffer.from(q) : Buffer.from(q.buffer, q.byteOffset, q.byteLength)))));
+  return fs.statSync(file).size;
+}
+const rowSel = (name) => `#ggRows .gg-lrow:has(.nm:text-is("${name}"))`;
+/** A row dragged onto another (fy: how far down that row the pointer is let go, 0…1). What the pane showed just before the button was let go. */
+const dragRow = async (page, from, to, fy, o) => {
+  const bb = async (sel) => { const l = page.locator(sel); await l.scrollIntoViewIfNeeded(); const r = await l.boundingBox(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+  const a = await bb(`${rowSel(from)} .nm`), b = await bb(rowSel(to));
+  await page.mouse.move(a.x + a.w / 2, a.y + a.h / 2); await page.mouse.down(); await page.mouse.move(a.x + a.w / 2 + 4, a.y + a.h / 2 + 9, { steps: 2 }); await page.mouse.move(b.x + 90, b.y + b.h * fy, { steps: 6 }); await page.waitForTimeout(80);
+  const st = await page.evaluate(() => { const d = window.__polecam.globe.DND; return { on: d.on, ok: d.ok, where: d.where, n: d.ids ? d.ids.length : 0, line: !document.getElementById('ggDropLine').hidden, lit: document.querySelectorAll('#ggRows .dropin').length, ghost: document.getElementById('ggDragGhost').hidden ? null : document.getElementById('ggDragGhost').textContent }; });
+  if (o && o.shot) await shot(page, o.shot); if (o && o.esc) await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(150); return st;
+};
+/** The Layers as a tree: folders with what is in them, in the list's order. */
+const tree = (page) => page.evaluate(() => { const L = window.__polecam.globe.G.items, walk = (pid) => L.filter((x) => (x.parent || null) === pid).map((x) => (x.type === 'folder' ? `${x.name}[${walk(x.id)}]` : x.name)).join(' '); return walk(null); });
+
+test('a large plan (over the old 30 MB and 5,000 items): read with its count, Cancel; names where there is room, more zoomed in; a long list; a click on the canvas; kept after a reload; the KMZ packed', { timeout: 300000 }, async () => {
+  const { ctx, page, errors } = await open(false);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'globe-big-')), 'made-up plan.kmz'), size = await bigKmz(file, 24, 1000);
+  assert.ok(size > 30 * 1048576, `the file is larger than the old limit: ${(size / 1048576).toFixed(1)} MB`);
+  await page.click('#ggBtn');
+  // Cancel while it is read (or right after): nothing is added
+  await page.setInputFiles('#ggFile', file); await page.click('#ggImpNo'); await page.waitForTimeout(1200);
+  assert.equal(await vis(page, '#ggImp'), false); assert.equal((await G(page)).length, 0, 'cancelled: nothing added'); assert.equal(await page.evaluate(() => window.GeGlobe.busy()), false);
+  // read: what it holds; imported
+  await page.evaluate(() => { document.getElementById('ggFile').value = ''; }); await page.setInputFiles('#ggFile', file); await until(page, () => !document.getElementById('ggImp').hidden, null, 20); await until(page, () => !document.getElementById('ggImpYes').hidden, null, 120);
+  assert.equal(await page.textContent('#ggImpSum'), '24,000 pins, 300 paths, 100 polygons, in 25 folders.'); assert.match(await page.textContent('#ggImpMore'), /A large plan: zoomed out, the map shows a part of the pins/);
+  await shot(page, '6-big-read'); await page.click('#ggImpYes'); await until(page, () => window.__polecam.globe.G.items.length > 24000, null, 60); await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__polecam.globe.G.items.length), 24426, '24,400 items, 25 folders and the folder they are put in'); assert.equal(await page.textContent('#ggLayN'), '24400');
+  assert.ok((await toasts(page)).some((t) => /24,400 items imported into “Made-up plan”/.test(t)));
+  // the map, all of it in view: a part of the pins, a few names; zoomed in: more names; closer: every pin and its name
+  const all = await onMap(page); assert.equal(all.pins + all.thin, 24000, JSON.stringify(all)); assert.ok(all.thin > 15000 && all.pins > 300, JSON.stringify(all)); assert.equal(all.vecs, 400);
+  assert.ok(all.names > 5 && all.names < all.pins / 3, `a few names, not one for every pin: ${JSON.stringify(all)}`); await shot(page, '6-big-all');
+  await view(page, 7.15, 125.16, 14); await page.waitForTimeout(300); const mid = await onMap(page); assert.ok(mid.names > all.names && mid.names < mid.pins, `more names, zoomed in: ${JSON.stringify(mid)}`); await shot(page, '6-big-z14');
+  await view(page, 7.15, 125.16, 17); await page.waitForTimeout(300); const near = await onMap(page); assert.ok(near.pins >= 12 && near.thin === 0 && near.names <= near.pins && near.names >= near.pins * 0.75 && near.names / near.pins > mid.names / mid.pins, `every pin, and the name of each one in view (a name that would start past the map's edge is not written): ${JSON.stringify(near)}`); await shot(page, '6-big-z17');
+  assert.ok(await page.evaluate(() => window.__polecam.globe.CV.ms) < 400, 'drawn quickly');
+  // the pointer over a pin, a click (its balloon) and a right-click (its menu); beside it: nothing
+  const p0 = await page.evaluate(() => { const g = window.__polecam.globe, c = window.__polecam.map.getCenter(); let best = null, bd = 1e9; for (const x of g.G.items) if (x.type === 'pin') { const d = Math.hypot(x.lat - c.lat, x.lon - c.lng); if (d < bd) { bd = d; best = x; } } return { id: best.id, name: best.name, lat: best.lat, lon: best.lon }; });
+  const q = await xy(page, p0.lat, p0.lon); await page.mouse.move(q.x, q.y - 12); await page.waitForTimeout(150); assert.equal(await page.evaluate(() => document.getElementById('map').classList.contains('gg-hot')), true, 'the pointer shows it can be clicked');
+  await page.mouse.move(q.x + 45, q.y + 45); await page.waitForTimeout(150); assert.equal(await page.evaluate(() => document.getElementById('map').classList.contains('gg-hot')), false);
+  await page.mouse.click(q.x, q.y - 12); await page.waitForTimeout(250); assert.equal(await page.evaluate(() => window.__polecam.globe.G.sel), p0.id); assert.equal(await page.textContent('.gg-ball .n'), p0.name);
+  await page.keyboard.press('Escape'); await page.mouse.click(q.x, q.y - 12, { button: 'right' }); await page.waitForTimeout(200); assert.ok((await menu(page)).includes('Edit'), 'its menu'); await page.keyboard.press('Escape');
+  // a long list: only the rows in view are on the page; scrolled to its end
+  await page.evaluate(() => { window.__polecam.globe.G.sel = null; document.getElementById('ggLayBody').scrollTop = 0; }); await page.click(`${rowSel('AREA 2')} .tw`); await page.waitForTimeout(200);
+  let lv = await page.evaluate(() => ({ rows: window.__polecam.globe.LV.rows.length, dom: document.querySelectorAll('#ggRows .gg-lrow').length, virt: window.__polecam.globe.LV.virt })); assert.equal(lv.rows, 1026, 'the folder they are in, 24 areas, Routes and the 1,000 pins of the area opened'); assert.equal(lv.virt, true); assert.ok(lv.dom < 120, JSON.stringify(lv));
+  await page.evaluate(() => { const b = document.getElementById('ggLayBody'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#ggRows .gg-lrow .nm')].pop().textContent), 'Routes'); await shot(page, '6-big-list');
+  // a pin dragged from the long list into another folder; a folder unticked: its pins leave the map
+  await page.evaluate(() => { document.getElementById('ggLayBody').scrollTop = 0; }); await page.waitForTimeout(300);
+  const mv = await dragRow(page, 'MU-01003', 'AREA 1', 0.5); assert.equal(mv.ok && mv.where, 'into', JSON.stringify(mv));
+  assert.equal(await page.evaluate(() => { const g = window.__polecam.globe.G.items, it = g.find((x) => x.name === 'MU-01003'); return g.find((x) => x.id === it.parent).name; }), 'AREA 1');
+  await page.evaluate(() => { document.getElementById('ggLayBody').scrollTop = 0; }); await page.waitForTimeout(200);
+  for (const f of ['AREA 1', 'AREA 2']) { await page.click(`${rowSel(f)} .tw`); await page.waitForTimeout(150); } // (the folder it was dropped into opened; both closed again: a short list)
+  assert.equal(await page.evaluate(() => window.__polecam.globe.LV.virt), false); await page.click(`${rowSel('AREA 3')} input[data-a=vis]`); await page.waitForTimeout(200);
+  await page.evaluate(() => window.__polecam.map.fitBounds([[7, 125], [7.3, 125.32]], { animate: false })); await page.waitForTimeout(300); const less = await onMap(page); assert.equal(less.pins + less.thin, 23000, 'a folder of 1,000 unticked');
+  // kept after a reload (a large plan: only what changed was written again)
+  await page.evaluate(() => window.__polecam.globe.saveNow()); await page.reload(); await boot(page);
+  const kept = await page.evaluate(() => { const g = window.__polecam.globe.G.items, it = g.find((x) => x.name === 'MU-01003'); return { n: g.length, in: g.find((x) => x.id === it.parent).name, off: g.filter((x) => x.vis === false).length, last: g.filter((x) => x.parent === it.parent).pop().name, desc: g.find((x) => x.name === 'MU-00007').desc, data: g.find((x) => x.name === 'MU-00007').data }; });
+  assert.deepEqual(kept, { n: 24426, in: 'AREA 1', off: 1001, last: 'MU-01003', desc: 'Made-up site <b>7</b>', data: [{ k: 'Area', v: '1' }] });
+  // Export KMZ: a large plan's KML is not shown as text; the file is packed and reads back whole
+  await page.click('#ggBtn'); await page.click('#ggBar [data-g="kmz"]'); assert.match(await page.textContent('#ggKmzSum'), /26 folders, 24,000 pins, 300 paths, 100 polygons\. Hidden items go in too, unticked\. A large plan: its KML is not shown here, save the KMZ\./); assert.equal(await vis(page, '#ggKmzText'), false);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ggKmzSave')]); const u8 = new Uint8Array(fs.readFileSync(await dl.path())), dir = await GC.zipDir(u8);
+  assert.equal(dir[0].name, 'doc.kml'); assert.equal(dir[0].method, 8, 'packed'); assert.ok(u8.length < dir[0].usize / 5, `${u8.length} bytes for ${dir[0].usize} of KML`);
+  const rd = GC.kmlReader(); await GC.kmzEach(u8, () => rd); const back = rd.end(); assert.equal(back.items.filter((x) => x.type !== 'folder').length, 24400); assert.equal(back.items.filter((x) => x.vis === false).length, 1001);
+  assert.match(await page.textContent('#ggKmzSay'), /\.kmz saved \(.* KB\)\. Open it in Google Earth\./); await page.click('#ggKmzClose');
+  // the packed KMZ comes back in through Import
+  await page.setInputFiles('#ggFile', await dl.path()); await until(page, () => !document.getElementById('ggImpYes').hidden, null, 120); assert.equal(await page.textContent('#ggImpSum'), '24,000 pins, 300 paths, 100 polygons, in 26 folders.'); await page.click('#ggImpNo');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('Layers: rows picked with Ctrl and Shift and dragged: a folder into a folder, several at once, between two rows, never into itself, Esc; kept after a reload', async () => {
+  const { ctx, page, errors } = await open(false);
+  await page.click('#ggBtn');
+  const pin = (n, i) => `<Placemark><name>${n}</name><Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO ARRANGE</name><Folder><name>NORTH</name><open>1</open>${pin('N1', 0)}${pin('N2', 1)}</Folder><Folder><name>SOUTH</name><open>1</open>${pin('S1', 2)}</Folder><Folder><name>EAST</name><open>1</open></Folder>${pin('T1', 3)}${pin('T2', 4)}${pin('T3', 5)}</Document></kml>`;
+  await page.setInputFiles('#ggFile', { name: 'demo arrange.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 N2] SOUTH[S1] EAST[] T1 T2 T3]');
+  // a folder dragged onto a folder goes into it, with what it holds; the folder is lit while the pointer is over it
+  let d = await dragRow(page, 'SOUTH', 'EAST', 0.5, { shot: '7-drag-into' }); assert.deepEqual(d, { on: true, ok: true, where: 'into', n: 1, line: false, lit: 1, ghost: 'SOUTH' });
+  assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 N2] EAST[SOUTH[S1]] T1 T2 T3]'); assert.equal(await page.evaluate(() => document.body.classList.contains('gg-dnd')), false);
+  // a row between two rows: a line shows where
+  d = await dragRow(page, 'T3', 'N2', 0.2, { shot: '7-drag-line' }); assert.deepEqual([d.ok, d.where, d.line, d.lit], [true, 'before', true, 0]); assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 T3 N2] EAST[SOUTH[S1]] T1 T2]');
+  d = await dragRow(page, 'T3', 'T2', 0.8); assert.equal(d.where, 'after'); assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 N2] EAST[SOUTH[S1]] T1 T2 T3]');
+  // Ctrl + click picks several (and unpicks); they go together, in the list's order
+  await page.click(`${rowSel('T1')} .nm`); await page.keyboard.press('Escape'); await page.click(`${rowSel('N2')} .nm`, { modifiers: ['Control'] }); await page.click(`${rowSel('T3')} .nm`, { modifiers: ['Control'] }); await page.click(`${rowSel('T2')} .nm`, { modifiers: ['Control'] }); await page.click(`${rowSel('T2')} .nm`, { modifiers: ['Control'] });
+  assert.deepEqual(await page.evaluate(() => [...window.__polecam.globe.G.multi].map((id) => window.__polecam.globe.G.items.find((x) => x.id === id).name).sort()), ['N2', 'T1', 'T3']);
+  assert.equal(await page.locator('#ggRows .gg-lrow.msel, #ggRows .gg-lrow.sel').count(), 3, 'the picked rows are marked'); await until(page, () => !document.querySelector('.gg-ball'), null, 3); await shot(page, '7-picked'); // no balloon while picking (the map takes a closed one away 0.2 s later: wait for that, do not look at once)
+  d = await dragRow(page, 'T1', 'SOUTH', 0.5); assert.deepEqual([d.ok, d.where, d.n, d.ghost], [true, 'into', 3, '3 items']); assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1] EAST[SOUTH[S1 N2 T1 T3]] T2]');
+  // Shift + click: all the rows from the selected one to the one clicked
+  await page.click(`${rowSel('S1')} .nm`); await page.keyboard.press('Escape'); await page.click(`${rowSel('T1')} .nm`, { modifiers: ['Shift'] });
+  assert.deepEqual(await page.evaluate(() => [...window.__polecam.globe.G.multi].map((id) => window.__polecam.globe.G.items.find((x) => x.id === id).name)), ['S1', 'N2', 'T1']);
+  d = await dragRow(page, 'N2', 'NORTH', 0.5); assert.equal(d.n, 3); assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 S1 N2 T1] EAST[SOUTH[T3]] T2]');
+  // a folder never into itself or into a folder inside it: said, nothing moves; Esc lets go
+  await toasts(page); d = await dragRow(page, 'EAST', 'SOUTH', 0.5); assert.deepEqual([d.on, d.ok, d.lit], [true, false, 0]); assert.ok((await toasts(page)).some((t) => /a folder cannot be put into itself/.test(t)));
+  d = await dragRow(page, 'T2', 'NORTH', 0.5, { esc: true }); assert.equal(d.ok, true); assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 S1 N2 T1] EAST[SOUTH[T3]] T2]', 'nothing moved');
+  // a plain click on a row after a drag is a click again (the map goes there)
+  await page.click(`${rowSel('T2')} .nm`); await page.waitForTimeout(250); assert.equal(await page.textContent('.gg-ball .n'), 'T2'); await page.keyboard.press('Escape');
+  // kept after a reload, the order too
+  await page.evaluate(() => window.__polecam.globe.saveNow()); await page.reload(); await boot(page);
+  assert.equal(await tree(page), 'DEMO ARRANGE[NORTH[N1 S1 N2 T1] EAST[SOUTH[T3]] T2]');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('Projects in the Globe view: the project you work on can be unticked too, one tick for all; the Capture view shows it always; it comes back when the map goes to it', async () => {
+  const { ctx, page, errors } = await open(false);
+  const st = () => page.evaluate(() => { const row = (n) => [...document.querySelectorAll('#ppRows .pp-row')].find((r) => r.dataset.name === n).querySelector('input'), a = row('DEMO PLAN A'), b = row('DEMO PLAN B'), s = document.getElementById('ppSel'), mk = document.querySelector('#map .leaflet-overlay-pane path.leaflet-interactive');
+    return { a: a.checked, aOff: a.disabled, b: b.checked, all: s.indeterminate ? 'some' : s.checked ? 'all' : 'none', poles: !!mk && getComputedStyle(mk).visibility === 'visible', hid: document.body.classList.contains('pp-nowork') }; });
+  const rowIn = (n) => `#ppRows .pp-row[data-name="${n}"] input`;
+  await view(page, 7.10004, 125.6012, 18); await page.waitForTimeout(400);
+  assert.deepEqual(await st(), { a: true, aOff: false, b: false, all: 'some', poles: true, hid: false }, 'the Globe view: the project you work on has a tick you can take off');
+  const pole = await xy(page, 7.10004, 125.6006), under = () => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !!(e && e.closest('.leaflet-overlay-pane .leaflet-interactive')); }, [pole.x, pole.y]);
+  assert.equal(await under(), true);
+  // unticked: its pins and labels leave the map (nothing is deleted); the tick for all shows none
+  await page.click(rowIn(A)); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true }); assert.equal(await under(), false, 'a click there no longer meets a pole');
+  assert.equal(await page.evaluate(() => window.__polecam.points.length), 10, 'its records are all there'); await shot(page, '8-project-off');
+  // the tick on the Projects heading: all of them on the map, then none
+  await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: true, aOff: false, b: true, all: 'all', poles: true, hid: false });
+  await page.click('#ppSel'); await page.waitForTimeout(150); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
+  await page.click('#ppAll'); await page.waitForTimeout(150); assert.equal((await st()).all, 'all'); await page.click('#ppNone'); await page.waitForTimeout(150); assert.equal((await st()).all, 'none');
+  // the Capture view: the project you work on is always shown (its tick cannot be taken off there); back in the Globe view it is as it was left
+  await page.click('#captureBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: true, aOff: true, b: false, all: 'some', poles: true, hid: false });
+  await page.click('#ggBtn'); await page.waitForTimeout(250); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
+  // kept after a reload
+  await page.reload(); await boot(page); await view(page, 7.10004, 125.6012, 18); await page.waitForTimeout(300); assert.deepEqual(await st(), { a: false, aOff: false, b: false, all: 'none', poles: false, hid: true });
+  // its name clicked (the map goes there): it is on the map again
+  await page.click(`#ppRows .pp-row[data-name="${A}"] .pp-name`); await page.waitForTimeout(300); assert.deepEqual(await st(), { a: true, aOff: false, b: false, all: 'some', poles: true, hid: false });
+  // one of its sites found: on the map again
+  await page.click(rowIn(A)); await page.waitForTimeout(150); assert.equal((await st()).hid, true);
+  await page.fill('#ggQ', 'CC-9103'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); assert.equal((await st()).hid, false, 'a record of it found: shown again'); await page.keyboard.press('Escape');
+  // another project opened: that one is on the map; the one left unticked stays off
+  await page.click(rowIn(A)); await page.waitForTimeout(150); await page.click(`#ppRows .pp-row[data-name="${B}"] .pp-open`); await until(page, () => window.__polecam.S.project === 'DEMO PLAN B', null, 20); await page.waitForTimeout(500);
+  const s2 = await st(); assert.deepEqual([s2.b, s2.a, s2.hid, s2.all], [true, false, false, 'some'], JSON.stringify(s2));
+  // a phone: no pane, nothing hidden
+  assert.deepEqual(errors, []); await ctx.close();
+  const ph = await open(true); assert.equal(await ph.page.evaluate(() => document.body.classList.contains('pp-nowork')), false); assert.deepEqual(ph.errors, []); await ph.ctx.close();
+});
+
+test('a plan kept by Beta 7.51 or 7.52 (the whole list in one record) is read by 7.53, then kept in parts; the record of before is left as it is', async () => {
+  const { ctx, page, errors } = await open(false);
+  await page.click('#ggBtn');
+  const pin = (n, i, more) => `<Placemark><name>${n}</name>${more || ''}<Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO OLD PLAN</name><Folder><name>OLD SITES</name><open>1</open>${pin('OLD 1', 0, '<description>kept</description>')}${pin('OLD 2', 1, '<visibility>0</visibility>')}</Folder><Placemark><name>OLD ROUTE</name><LineString><coordinates>125.601,7.102,0 125.603,7.102,0</coordinates></LineString></Placemark></Document></kml>`;
+  await page.setInputFiles('#ggFile', { name: 'demo old.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  assert.equal(await tree(page), 'DEMO OLD PLAN[OLD SITES[OLD 1 OLD 2] OLD ROUTE]');
+  // the list as 7.52 kept it: one record named layers, and nothing else in the store
+  const old = await page.evaluate(() => { const g = window.__polecam.globe.G; return JSON.parse(JSON.stringify({ v: 1, seq: g.seq, n: g.n, last: g.last, items: g.items })); });
+  await page.evaluate(() => window.__polecam.globe.saveNow()); await page.goto(base + 'manifest.json');
+  const db = (f) => page.evaluate(([fn, arg]) => new Promise((res, rej) => { const rq = indexedDB.open('polecam-globe', 1); rq.onsuccess = () => { const d = rq.result, tx = d.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = {}; new Function('st', 'arg', 'out', fn)(st, arg, out); tx.oncomplete = () => { d.close(); res(out); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); }), f);
+  await db(['st.clear(); st.put(arg, "layers");', old]);
+  const keys = () => db(['st.getAllKeys().onsuccess = (e) => { out.keys = e.target.result; }; st.get("layers").onsuccess = (e) => { out.old = e.target.result; };', null]);
+  assert.deepEqual((await keys()).keys, ['layers']);
+  await boot(page); assert.equal(await tree(page), 'DEMO OLD PLAN[OLD SITES[OLD 1 OLD 2] OLD ROUTE]', 'read from the record of before');
+  let it = await G(page); assert.equal(it.find((x) => x.name === 'OLD 1').desc, 'kept'); assert.equal(it.find((x) => x.name === 'OLD 2').vis, false); assert.equal(it.find((x) => x.name === 'OLD ROUTE').pts.length, 2);
+  // a change, and it is kept in parts from then on; the record of before is not touched
+  await page.click('#ggBtn'); await rowMenu(page, 'OLD SITES'); await pick(page, 'New pin'); await tap(page, 7.1015, 125.6015); await edName(page, 'NEW IN 7.53');
+  await page.evaluate(() => window.__polecam.globe.saveNow()); const k = await keys(); assert.deepEqual(k.keys.sort(), ['c0', 'layers', 'layers2']); assert.deepEqual(k.old, old, 'the record of before: as it was');
+  await page.reload(); await boot(page); assert.equal(await tree(page), 'DEMO OLD PLAN[OLD SITES[OLD 1 OLD 2 NEW IN 7.53] OLD ROUTE]');
+  it = await G(page); assert.equal(it.find((x) => x.name === 'OLD 2').vis, false); assert.equal(it.find((x) => x.name === 'OLD 1').desc, 'kept');
   assert.deepEqual(errors, []); await ctx.close();
 });

@@ -16,6 +16,13 @@
    the Globe view (Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane) and the Capture view
    (the screen as it was: Capture in the middle, the capture list above the bottom bar, the small Globe under the location button; the Layers and
    what the Globe drew are put away, Find stays). The view used last is kept (S.pane.gcap); the first time: the Globe view.
+   (beta 7.53, large plans) The owner (11 Dec, with a photo of the map covered by the names of thousands of pins): "import error limit to 30mb. can you
+   remove this limit? i am dealing with a large number of data"; "do not show all of the labels. if the user zoom then show other labels as
+   necessary"; "make necessary adjustment that a large amount of kmz be able to load/handled by the app without an error for all devices"; "add a drag
+   and drop on layers to re arrange … i want do draw folder to another folder … a multiple folder or pins or elements". So: a file is read piece by
+   piece with no limit on its size or its items; the items are drawn on one canvas, only those in view, a name only where it covers no other; the
+   Layers list has only the rows in view on the page; the layers are kept in parts, only the changed ones written; the KMZ is made piece by piece
+   and packed; rows are picked (Ctrl / Shift + click) and dragged to another place or into a folder.
    The parts with no screen are in globecore.js (window.GeGlobeCore; tests/globe.test.cjs). This file is the screen: app.js calls GeGlobe.init(api) as
    it starts, GeGlobe.layout(onAComputer) when the screen changes, and asks GeGlobe.busy() before it loads a new version by itself.
    The layers are kept in their own database on the device (IndexedDB "polecam-globe"), apart from the projects.
@@ -73,12 +80,23 @@ const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? p
 /* ================= the layers: folders, pins, paths, polygons ================= */
 const TYPE = { folder: 'Folder', pin: 'Pin', line: 'Path', poly: 'Polygon' };
 const LAST0 = () => ({ pin: { icon: 'pin', color: '#e03131', size: 1, op: 1, label: true, lcol: null }, line: { color: '#e8590c', width: 4, op: 1, label: false, lcol: null }, poly: { color: '#2f9e44', width: 2, fill: '#2f9e44', fop: 0.3, label: false, lcol: null } });
-const G = { items: [], seq: 0, sel: null, edit: null, on: false, tab: 'desc', hOn: false, lay: new Map(), last: LAST0(), n: { folder: 0, pin: 0, line: 0, poly: 0 }, loaded: false };
-const gi = (id) => G.items.find((x) => x.id === id);
-const kids = (pid) => G.items.filter((x) => (x.parent || null) === (pid || null));
+const G = { items: [], seq: 0, sel: null, multi: new Set(), edit: null, on: false, tab: 'desc', hOn: false, drawn: { pins: 0, names: 0, vecs: 0, thin: 0, wait: 0 }, last: LAST0(), n: { folder: 0, pin: 0, line: 0, poly: 0 }, loaded: false, ix: null, ord: false, precise: false };
+/* (beta 7.53) The list is looked up through an index (id → item, a folder → its items), made again only after an item was removed or put elsewhere:
+   a plan of hundreds of thousands of items is not gone through at every question. */
+const IX = () => G.ix || (G.ix = C.listIndex(G.items));
+const gi = (id) => IX().by.get(id);
+const kids = (pid) => IX().kids.get(pid || null) || [];
 const gVis = (it) => { for (let x = it; x; x = x.parent ? gi(x.parent) : null) if (x.vis === false) return false; return true; };
 const gUnder = (it, top) => { for (let x = it; x; x = x.parent ? gi(x.parent) : null) if (x.id === top.id) return true; return false; };
-const gAdd = (o) => { const it = { id: `g${++G.seq}`, vis: true, desc: '', data: [], parent: null, ...o }; G.items.push(it); return it; };
+const gAdd = (o) => { const it = { id: `g${++G.seq}`, vis: true, desc: '', data: [], parent: null, ...o }; G.items.push(it);
+  if (G.ix) { G.ix.by.set(it.id, it); const p = it.parent || null, a = G.ix.kids.get(p); if (a) a.push(it); else G.ix.kids.set(p, [it]); }
+  if (G.ord) dOrd = true; mark(it); return it; };
+/** A folder shown open: something was put in it. */
+const openF = (id) => { const f = id && gi(id); if (f && f.type === 'folder' && f.open === false) { f.open = true; mark(f); } };
+/** A tick set (the core's setVis): what changed is kept on the device. */
+const visSet = (id, on) => { const ch = []; C.setVis(G.items, id, on, IX(), ch); for (const x of ch) mark(x); return ch.length; };
+/** Several rows picked in the Layers (Ctrl or Shift + click), the one selected among them. */
+const multiOn = () => G.multi.size > 1 && G.multi.has(G.sel);
 const gPath = (it) => { const out = []; for (let x = it.parent ? gi(it.parent) : null; x; x = x.parent ? gi(x.parent) : null) out.unshift(x.name); return out.join(' › '); };
 const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts)) : it.type === 'folder' ? String(kids(it.id).length) : '');
 const gAt = (it) => (it.type === 'pin' ? [it.lat, it.lon] : it.type === 'line' ? it.pts[Math.floor(it.pts.length / 2)] : [it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length]);
@@ -98,37 +116,73 @@ function gClean(o) {
   return pts.length < 3 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
 }
 
-/* ---- kept on the device: their own database (IndexedDB "polecam-globe"), saved a moment after each change ---- */
-const DB = 'polecam-globe', ST = 'kv', KEY = 'layers', LS_ED = 'gesaa.globe.ed';
+/* ---- kept on the device: their own database (IndexedDB "polecam-globe"), saved a moment after each change ----
+   (beta 7.53) A large plan is kept in parts of 1,000 items (the records c0, c1, … by the number in each item's id), beside a small record of the rest
+   (layers2: the counters, the looks used last, whether the list has an order of its own; order: that order, once rows were put elsewhere by hand).
+   Only the parts that changed are written; a plan of up to 20,000 items is still written whole at each change, as before. The record of before
+   (layers: the whole list in one) is read once, when there is no layers2 yet, and left as it is. */
+const DB = 'polecam-globe', ST = 'kv', KEY = 'layers', KEY2 = 'layers2', KORD = 'order', LS_ED = 'gesaa.globe.ed', CH = 1000, SAVE_ALL = 20000;
+const idNo = (it) => +it.id.slice(1), chOf = (it) => Math.floor(idNo(it) / CH), chAll = () => IDBKeyRange.bound('c', 'c￿');
+let dbH = null;
 function dbOpen() { return new Promise((res, rej) => { let rq; try { rq = indexedDB.open(DB, 1); } catch (e) { rej(e); return; } rq.onupgradeneeded = () => { rq.result.createObjectStore(ST); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('db')); rq.onblocked = () => rej(new Error('blocked')); }); }
-async function dbGet(k) { const db = await dbOpen(); try { return await new Promise((res, rej) => { const rq = db.transaction(ST).objectStore(ST).get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); } finally { db.close(); } }
-async function dbPut(k, v) { const db = await dbOpen(); try { await new Promise((res, rej) => { const tx = db.transaction(ST, 'readwrite'); tx.objectStore(ST).put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('abort')); }); } finally { db.close(); } }
-let saveT = 0, saveOk = true, saveDue = false, saving = Promise.resolve();
+const dbUse = () => (dbH ? Promise.resolve(dbH) : dbOpen().then((db) => { dbH = db; db.onclose = () => { if (dbH === db) dbH = null; }; db.onversionchange = () => { try { db.close(); } catch (e) { /* closed already */ } if (dbH === db) dbH = null; }; return db; }));
+/** One reading or one writing of the store: f(store) asks for what it wants; the answer comes once all of it is done. */
+const dbDo = (mode, f) => dbUse().then((db) => new Promise((res, rej) => { let out; const tx = db.transaction(ST, mode); tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('abort')); out = f(tx.objectStore(ST)); }));
+const dbTry = (mode, f) => dbDo(mode, f).catch(() => { dbH = null; return dbDo(mode, f); }); // (a connection the browser closed: once more, on a new one)
+let saveT = 0, saveOk = true, saveDue = false, saving = Promise.resolve(), dAll = false, dOrd = false; const dCh = new Set();
+/** What changed, to be written a moment later: one item (its part of the list), or with nothing given the whole list. */
+function mark(it) { if (it) dCh.add(chOf(it)); else dAll = true; saveDue = true; if (!saveT) saveT = setTimeout(gSaveNow, 350); }
+function gSave(it) { mark(it); clearTimeout(saveT); saveT = setTimeout(gSaveNow, 350); }
 function gSaveNow() {
-  clearTimeout(saveT); if (!saveDue || !G.loaded) return saving; saveDue = false; // (never before the kept layers were read: an empty list would replace them)
-  const snap = JSON.parse(JSON.stringify({ v: 1, seq: G.seq, n: G.n, last: G.last, items: G.items }));
-  saving = saving.then(() => dbPut(KEY, snap)).then(() => { saveOk = true; }, () => { if (saveOk) say('The Globe’s layers could not be kept on this computer (the browser refused to store them). Export a KMZ to keep them.', 6500, 'Globe: the layers could not be kept'); saveOk = false; });
+  clearTimeout(saveT); saveT = 0; if (!saveDue || !G.loaded) return saving; saveDue = false; // (never before the kept layers were read: an empty list would replace them)
+  const all = dAll, nos = new Set(dCh), ord = dOrd || all; dAll = false; dOrd = false; dCh.clear();
+  const write = (st) => { // (the list as it is at this moment: each part is copied as it is handed over)
+    const parts = new Map(); if (all) st.delete(chAll());
+    for (const it of G.items) { const no = chOf(it); if (!all && !nos.has(no)) continue; const a = parts.get(no); if (a) a.push(it); else parts.set(no, [it]); }
+    for (const [no, a] of parts) st.put(a, `c${no}`);
+    if (!all) for (const no of nos) if (!parts.has(no)) st.delete(`c${no}`);
+    if (ord) { if (G.ord) { const o = new Uint32Array(G.items.length); for (let i = 0; i < o.length; i++) o[i] = idNo(G.items[i]); st.put(o, KORD); } else st.delete(KORD); }
+    st.put({ v: 2, seq: G.seq, n: G.n, last: G.last, ord: !!G.ord, count: G.items.length }, KEY2);
+  };
+  saving = saving.then(() => dbTry('readwrite', write)).then(() => { saveOk = true; }, () => { dAll = true; dOrd = true; if (saveOk) say('The Globe’s layers could not be kept on this computer (the browser refused to store them). Export a KMZ to keep them.', 6500, 'Globe: the layers could not be kept'); saveOk = false; });
   return saving;
 }
-function gSave() { saveDue = true; clearTimeout(saveT); saveT = setTimeout(gSaveNow, 350); }
 async function gLoad() {
-  let o = null; try { o = await dbGet(KEY); } catch (e) { o = null; }
+  let raw = null, o = null, order = null, v2 = false;
   try {
-    if (o && o.v === 1 && Array.isArray(o.items)) {
-      const items = o.items.map(gClean).filter(Boolean), by = new Map(items.map((x) => [x.id, x]));
+    const m = await dbTry('readonly', (st) => { const r = {}; st.get(KEY2).onsuccess = (e) => { r.meta = e.target.result; }; st.get(KORD).onsuccess = (e) => { r.order = e.target.result; }; return r; });
+    if (m.meta && m.meta.v === 2) {
+      v2 = true; o = m.meta; order = m.meta.ord && m.order && m.order.length ? m.order : null;
+      raw = await dbTry('readonly', (st) => { const all = []; st.openCursor(chAll()).onsuccess = (e) => { const c = e.target.result; if (!c) return; if (Array.isArray(c.value)) for (const x of c.value) all.push(x); c.continue(); }; return all; });
+    } else { const r = await dbTry('readonly', (st) => { const q = {}; st.get(KEY).onsuccess = (e) => { q.v = e.target.result; }; return q; }); o = r.v; raw = o && o.v === 1 && Array.isArray(o.items) ? o.items : null; }
+  } catch (e) { raw = null; dAll = true; dOrd = true; } // (what was kept could not be read: the next change writes the list whole)
+  try {
+    if (raw && o) {
+      const items = [], by = new Map(); for (const x of raw) { const k = gClean(x); if (k) { items.push(k); by.set(k.id, k); } }
       if (by.size === items.length && !items.some((x) => !/^g\d{1,9}$/.test(x.id))) {
         for (const it of items) { const f = it.parent && by.get(it.parent); if (it.parent && (!f || f.type !== 'folder')) it.parent = null; }
         for (const it of items) { const seen = new Set([it.id]); for (let x = it; x.parent; x = by.get(x.parent)) { if (seen.has(x.parent)) { x.parent = null; break; } seen.add(x.parent); } } // (a folder is never inside itself)
-        G.items = items; G.seq = Math.max(0, ...items.map((x) => +x.id.slice(1)), numIn(o.seq, 0, 0, 1e9));
-        const n = o.n || {}, c = (t) => items.filter((x) => x.type === t).length; G.n = { folder: numIn(n.folder, c('folder'), 0, 1e9), pin: numIn(n.pin, c('pin'), 0, 1e9), line: numIn(n.line, c('line'), 0, 1e9), poly: numIn(n.poly, c('poly'), 0, 1e9) };
+        if (order) { const pos = new Map(); for (let i = 0; i < order.length; i++) pos.set(order[i], i); const at = (x) => { const p = pos.get(idNo(x)); return p == null ? order.length + idNo(x) : p; }; items.sort((a, b) => at(a) - at(b)); G.ord = true; }
+        else if (v2) items.sort((a, b) => idNo(a) - idNo(b)); // (the parts come in the order of their names: c0, c1, c10, c100, c11…)
+        else { for (let i = 1; i < items.length; i++) if (idNo(items[i]) < idNo(items[i - 1])) { G.ord = true; break; } }
+        const c = { folder: 0, pin: 0, line: 0, poly: 0 }; let mx = numIn(o.seq, 0, 0, 1e9); for (const x of items) { c[x.type]++; if (idNo(x) > mx) mx = idNo(x); }
+        G.items = items; G.ix = null; G.seq = mx;
+        const n = o.n || {}; G.n = { folder: numIn(n.folder, c.folder, 0, 1e9), pin: numIn(n.pin, c.pin, 0, 1e9), line: numIn(n.line, c.line, 0, 1e9), poly: numIn(n.poly, c.poly, 0, 1e9) };
         const last = LAST0(), ol = o.last || {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] || {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } G.last = last;
+        if (!v2 && items.length) { dAll = true; dOrd = true; saveDue = true; } // (kept in the way of before: written in parts at once)
       }
     }
   } catch (e) { /* what was kept could not be read: an empty list */ }
-  G.loaded = true;
+  G.loaded = true; if (saveDue) gSave();
 }
-
-/* ================= on the map ================= */
+/* ================= on the map =================
+   (beta 7.53) One canvas for all of the Globe's items (the owner, 11 Dec: "make necessary adjustment that a large amount of kmz be able to
+   load/handled by the app without an error"): only what is in view is drawn, again at each move of the map. A pin is a small picture, made once for
+   its icon, colour and size. Where very many pins stand in view, one is drawn for each few pixels of the map (the others would be under it anyway).
+   Names (his photo of 11 Dec, a map covered by names: "do not show all of the labels. if the user zoom then show other labels as necessary"): a name
+   is written only where it covers no other name, the selected item's first, then in the order of the Layers; zooming in makes room for more.
+   A click is found by where it fell: the pin on top, then a path, then a polygon. Only two things are markers of their own: the pin being edited
+   (dragged to move it) and the "+" at a path's two ends. */
 let gLayer = null, dLayer = null, fLayer = null;
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
 /** The name's colour, when one was chosen (with a rim it can be read on: dark round a light colour, white round a dark one). */
@@ -136,47 +190,175 @@ const lblCss = (it) => { if (!it.lcol) return ''; const c = hexOk(it.lcol), h = 
 const desk = () => !!(ready && A.desk()); // (the Globe is a computer's: on a phone or a tablet nothing of it is on the map)
 const capView = () => !!(A && (A.pane() || {}).gcap); // ((beta 7.52, two views) the Capture view: the screen as before, the Globe put away)
 const shown = () => desk() && !capView(); // the Globe's layers and tools: on a computer, in the Globe view
-function gDraw() {
-  if (!ready) return; gLayer.clearLayers(); G.lay.clear(); if (!shown()) return;
-  const nameAt = (it) => L.marker(gAt(it), { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<span class="gg-pl mid" style="${lblCss(it)}">${esc(it.name)}</span>` }) }).addTo(gLayer);
-  // a path's two ends: click one to go on drawing from that end
-  const ends = (it) => { for (const end of ['start', 'end']) { const q = end === 'start' ? it.pts[0] : it.pts[it.pts.length - 1];
-    L.marker(q, { keyboard: false, zIndexOffset: 800, title: `Continue ${it.name} from this end`, icon: L.divIcon({ className: 'gg-keep', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div class="gg-end">+</div>' }) })
-      .on('click', (e) => { L.DomEvent.stopPropagation(e); if (D && D.tool === 'line' && !D.start) contStart(it.id, end); else if (D) drawTap(e.latlng, e.originalEvent); else contFrom(it.id, end); }).addTo(gLayer); } };
-  const walk = (pid) => kids(pid).forEach((it) => {
-    if (it.type === 'folder') { walk(it.id); return; }
-    if (!gVis(it)) return;
-    const sel = it.id === G.sel, click = (e) => { L.DomEvent.stopPropagation(e); if (D) { drawTap(e.latlng, e.originalEvent); return; } gPick(it.id, it.type === 'pin' ? null : e.latlng); };
-    const menu = (e) => { if (D) return; L.DomEvent.stopPropagation(e); if (e.originalEvent) { e.originalEvent.preventDefault(); G.sel = it.id; gDraw(); layRender(); itemMenu(it, e.originalEvent.clientX, e.originalEvent.clientY); } };
-    let l;
-    if (it.type === 'pin') {
-      const I = iconOf(it.icon), px = Math.round(30 * it.size);
-      l = L.marker([it.lat, it.lon], { draggable: G.edit === it.id, keyboard: false, icon: L.divIcon({ className: 'gg-i', iconSize: [px, px], iconAnchor: [px * (I.ax || 0.5), I.b ? px * 0.955 : px / 2], popupAnchor: [0, 0],
-        html: `<div class="gg-pin${sel ? ' sel' : ''}" style="opacity:${+it.op}">${pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
-      l.on('dragend', () => { const ll = l.getLatLng(); it.lat = ll.lat; it.lon = ll.lng; edRender(); gSave(); });
-    } else if (it.type === 'line') {
-      if (sel) L.polyline(it.pts, { color: '#ffd43b', weight: it.width + 9, opacity: 0.6, interactive: false }).addTo(gLayer);
-      L.polyline(it.pts, { color: it.color, weight: it.width, opacity: it.op, lineJoin: 'round', interactive: false }).addTo(gLayer);
-      l = L.polyline(it.pts, { opacity: 0, weight: Math.max(16, it.width + 8), className: 'gg-i' }); // (a wider line to click on)
-      if (it.label === true) nameAt(it);
-      if (G.hOn || (sel && G.on && !D)) ends(it);
-    } else {
-      if (sel) L.polygon(it.pts, { color: '#ffd43b', weight: it.width + 9, opacity: 0.6, fill: false, interactive: false }).addTo(gLayer);
-      l = L.polygon(it.pts, { color: it.color, weight: it.width, opacity: 1, fillColor: it.fill, fillOpacity: it.fop, className: 'gg-i' });
-      if (it.label === true) nameAt(it);
-    }
-    l.on('click', click).on('contextmenu', menu).addTo(gLayer); G.lay.set(it.id, l);
-  });
-  walk(null);
+const CV = { el: null, g: null, min: null, pad: 0.12, w: 0, h: 0, zoom: 0, center: null, sc: 1, ox: 0, oy: 0, P: { n: 0, it: [], x: new Float64Array(0), y: new Float64Array(0) }, V: [], S: { n: 0, it: [], x: new Float32Array(0), y: new Float32Array(0), px: new Float32Array(0), ay: new Float32Array(0), z: new Int32Array(0) }, HV: [], idx: new Int32Array(0), spr: new Map(), tw: new Map(), raf: 0, ms: 0, font: '', dom: '' };
+// a place as a point of the world map at zoom 0 (256 px wide: Leaflet's own Web Mercator); at zoom z it is 2^z times that
+const wX = (lon) => 256 * (lon / 360 + 0.5);
+const wY = (lat) => { const s = Math.sin(Math.max(-85.0511287798, Math.min(85.0511287798, lat)) * Math.PI / 180); return 256 * (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)); };
+const xyKeep = new WeakMap(); // a path's or a polygon's places as world points, worked out once for its list of places: [x0, y0, x1, y1 (its box), x, y, x, y…]
+function xyOf(pts) {
+  let a = xyKeep.get(pts); if (a) return a; a = new Float64Array(pts.length * 2 + 4); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < pts.length; i++) { const x = wX(pts[i][1]), y = wY(pts[i][0]); a[i * 2 + 4] = x; a[i * 2 + 5] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  a[0] = x0; a[1] = y0; a[2] = x1; a[3] = y1; xyKeep.set(pts, a); return a;
 }
+const ICON_BY = new Map(ICONS.map((x) => [x.id, x]));
+/** A pin's picture (its shadow with it), made once for an icon, a colour and a size, at the screen's own pixels (k of them to one of the page's: it is
+    then put on the canvas as it is, which is the quickest); null until it is ready (the map is then drawn again). */
+function sprite(icon, color, px, k) {
+  const key = `${icon}|${color}|${px}|${k}`; let s = CV.spr.get(key);
+  if (!s) {
+    if (CV.spr.size > 1500) CV.spr.clear();
+    s = { c: null }; CV.spr.set(key, s); const im = new Image();
+    im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = Math.ceil((px + 6) * k); const q = c.getContext('2d'); q.shadowColor = 'rgba(0,0,0,.5)'; q.shadowBlur = 1.5 * k; q.shadowOffsetY = k; q.drawImage(im, 3 * k, 3 * k, px * k, px * k); s.c = c; cvSoon(); } catch (e) { s.bad = true; } };
+    im.onerror = () => { s.bad = true; }; im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(pinSvg(icon, color, px * 2))}`;
+  }
+  return s.c ? s : null;
+}
+/** What is ticked on, in the order of the Layers: the pins (each one's place as a world point), and the paths and polygons. */
+function gFlat() {
+  const P = [], V = []; if (shown()) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else if (it.type === 'pin') P.push(it); else V.push(it); } }; walk(null); }
+  const n = P.length, x = new Float64Array(n), y = new Float64Array(n); for (let i = 0; i < n; i++) { x[i] = wX(P[i].lon); y[i] = wY(P[i].lat); }
+  CV.P = { n, it: P, x, y }; CV.V = V;
+}
+/** Zoomed far into a long path or a wide polygon: only its part on the canvas is given to the canvas (as Leaflet does for its own lines). */
+function pathFar(g, it, poly) {
+  const m = CV.min, B = L.bounds(L.point(m.x - 40, m.y - 40), L.point(m.x + CV.w + 40, m.y + CV.h + 40)), Q = it.pts.map((q) => map.latLngToLayerPoint(q));
+  if (poly) { L.PolyUtil.clipPolygon(Q, B, true).forEach((p, i) => { if (i) g.lineTo(p.x - m.x, p.y - m.y); else g.moveTo(p.x - m.x, p.y - m.y); }); return; }
+  for (let i = 0, on = false; i + 1 < Q.length; i++) { const s = L.LineUtil.clipSegment(Q[i], Q[i + 1], B, false, true); if (!s) { on = false; continue; } if (!on) g.moveTo(s[0].x - m.x, s[0].y - m.y); g.lineTo(s[1].x - m.x, s[1].y - m.y); on = s[1].x === Q[i + 1].x && s[1].y === Q[i + 1].y; }
+}
+function cvRender() {
+  if (!ready || !CV.el || (map._animatingZoom && CV.min)) return; // (as Leaflet's own canvas: not in the middle of a zoom)
+  const t0 = performance.now(), size = map.getSize(), pad = CV.pad, min = map.containerPointToLayerPoint(size.multiplyBy(-pad)).round(), w = Math.round(size.x * (1 + 2 * pad)), h = Math.round(size.y * (1 + 2 * pad));
+  const dpr = Math.min(2, window.devicePixelRatio || 1), el = CV.el, g = CV.g, org = map.getPixelOrigin(), z = map.getZoom(), sc = Math.pow(2, z), ox = org.x + min.x, oy = org.y + min.y; // (a world point × sc − ox, oy: its place on the canvas)
+  Object.assign(CV, { min, w, h, zoom: z, center: map.getCenter(), sc, ox, oy });
+  L.DomUtil.setPosition(el, min);
+  const on = shown() && w > 0 && h > 0, cw = on ? Math.round(w * dpr) : 0, ch = on ? Math.round(h * dpr) : 0; // (a phone, a tablet, the Capture view: a canvas of no size, it holds no memory)
+  if (el.width !== cw || el.height !== ch) { el.width = cw; el.height = ch; el.style.width = `${on ? w : 0}px`; el.style.height = `${on ? h : 0}px`; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, el.width, el.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const S = CV.S, dr = G.drawn = { pins: 0, names: 0, vecs: 0, thin: 0, wait: 0 }; S.n = 0; S.it.length = 0; CV.HV = [];
+  if (!on) { domSync(); return; }
+  const x0 = ox / sc, y0 = oy / sc, x1 = (ox + w) / sc, y1 = (oy + h) / sc, selId = G.sel, edId = G.edit, vnames = []; // (the canvas in world points)
+  // the paths and the polygons, under the pins
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const it of CV.V) {
+    const a = xyOf(it.pts), m = (it.width + 12) / sc; if (a[2] < x0 - m || a[0] > x1 + m || a[3] < y0 - m || a[1] > y1 + m) continue;
+    const poly = it.type === 'poly'; g.beginPath();
+    if ((a[2] - a[0]) * sc > 60000 || (a[3] - a[1]) * sc > 60000) pathFar(g, it, poly);
+    else { const e = a.length - 2; let lx = 0, ly = 0, n = 0; // (a point less than a pixel from the one before it is left out)
+      for (let i = 4; i <= e; i += 2) { const x = a[i] * sc - ox, y = a[i + 1] * sc - oy; if (n && i < e && Math.abs(x - lx) < 0.8 && Math.abs(y - ly) < 0.8) continue; if (n) g.lineTo(x, y); else g.moveTo(x, y); lx = x; ly = y; n++; } }
+    if (poly) g.closePath();
+    if (it.id === selId) { g.globalAlpha = 0.6; g.strokeStyle = '#ffd43b'; g.lineWidth = it.width + 9; g.stroke(); }
+    if (poly) { if (it.fop > 0) { g.globalAlpha = it.fop; g.fillStyle = it.fill; g.fill(); } g.globalAlpha = 1; } else g.globalAlpha = it.op;
+    g.strokeStyle = it.color; g.lineWidth = it.width; g.stroke(); g.globalAlpha = 1;
+    CV.HV.push(it); dr.vecs++; if (it.label === true) vnames.push(it);
+  }
+  // the pins in view; where very many: one for each few pixels of the map (the same ones as the map moves: the squares are the world's, not the screen's)
+  const P = CV.P, N = P.n, mg = 80 / sc; let cnt = 0; if (CV.idx.length < N) CV.idx = new Int32Array(N + 1024); const idx = CV.idx;
+  for (let i = 0; i < N; i++) { const x = P.x[i], y = P.y[i]; if (x >= x0 - mg && x <= x1 + mg && y >= y0 - mg && y <= y1 + mg) idx[cnt++] = i; }
+  const cell = cnt > 60000 ? 16 : cnt > 20000 ? 12 : cnt > 6000 ? 8 : 0; let kept = cnt;
+  if (cell) { const cx0 = Math.floor((x0 - mg) * sc / cell), cy0 = Math.floor((y0 - mg) * sc / cell), cols = Math.floor((x1 + mg) * sc / cell) - cx0 + 1, occ = new Uint8Array(cols * (Math.floor((y1 + mg) * sc / cell) - cy0 + 1)); kept = 0;
+    for (let k = 0; k < cnt; k++) { const i = idx[k], c = (Math.floor(P.y[i] * sc / cell) - cy0) * cols + Math.floor(P.x[i] * sc / cell) - cx0; if (occ[c] && P.it[i].id !== selId) continue; occ[c] = 1; idx[kept++] = i; } }
+  dr.thin = cnt - kept;
+  if (S.x.length < kept) { const c = kept + 1024; S.x = new Float32Array(c); S.y = new Float32Array(c); S.px = new Float32Array(c); S.ay = new Float32Array(c); S.z = new Int32Array(c); }
+  let n = 0, selK = -1; // each pin's box, in the order of the Layers (the pin being edited is a marker of its own)
+  for (let k = 0; k < kept; k++) { const i = idx[k], it = P.it[i]; if (it.id === edId) continue; const I = ICON_BY.get(it.icon) || ICONS[0], px = Math.round(30 * it.size), ax = P.x[i] * sc - ox, ay = P.y[i] * sc - oy;
+    S.x[n] = Math.round(ax - px * (I.ax || 0.5)); S.y[n] = Math.round(ay - (I.b ? px * 0.955 : px / 2)); S.px[n] = px; S.ay[n] = ay; S.z[n] = n; S.it.push(it); if (it.id === selId) selK = n; n++; }
+  S.n = n; const Z = S.z.subarray(0, n); Z.sort((p, q) => S.ay[p] - S.ay[q] || p - q); // drawn from the top of the map down: a pin stands in front of the one behind it
+  let alpha = 1; g.setTransform(1, 0, 0, 1, 0, 0); // (each picture as it is, at a whole pixel of the screen)
+  for (let k = 0; k < n; k++) { const j = Z[k], it = S.it[j], sp = sprite(it.icon, it.color, S.px[j], dpr); if (!sp) { dr.wait++; continue; } if (it.op !== alpha) g.globalAlpha = alpha = it.op; g.drawImage(sp.c, Math.round((S.x[j] - 3) * dpr), Math.round((S.y[j] - 3) * dpr)); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; dr.pins = n;
+  if (selK >= 0) { const x = S.x[selK] - 4, y = S.y[selK] - 4, s = S.px[selK] + 8, r = 6; g.setLineDash([5, 4]); g.strokeStyle = '#f59f00'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + s, y, x + s, y + s, r); g.arcTo(x + s, y + s, x, y + s, r); g.arcTo(x, y + s, x, y, r); g.arcTo(x, y, x + s, y, r); g.closePath(); g.stroke(); g.setLineDash([]); }
+  // the names: only where one covers no other (squares of 8 px taken by the names written so far)
+  if (!CV.font) CV.font = `700 12px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
+  g.font = CV.font; g.textBaseline = 'top'; g.lineJoin = 'round'; g.lineWidth = 3;
+  const cl = 8, lc = Math.ceil(w / cl) + 1, lr = Math.ceil(h / cl) + 1, occ = new Uint8Array(lc * lr); let nn = 0;
+  const room = (x, y, wd, take) => { const e = take ? 7 : 0, v = take ? 3 : 0; // (a name takes a little more than its own box: the next one stands clear of it)
+    const c0 = Math.max(0, Math.floor((x - e) / cl)), c1 = Math.min(lc - 1, Math.floor((x + wd + e) / cl)), r0 = Math.max(0, Math.floor((y - v) / cl)), r1 = Math.min(lr - 1, Math.floor((y + 13 + v) / cl)); if (c1 < c0 || r1 < r0) return false;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { if (take) occ[r * lc + c] = 1; else if (occ[r * lc + c]) return false; } return true; };
+  const wide = (s) => { let v = CV.tw.get(s); if (v == null) { if (CV.tw.size > 60000) CV.tw.clear(); v = g.measureText(s).width; CV.tw.set(s, v); } return v; };
+  const write = (it, x, y, mid) => { // x, y: the name's left top (mid: its middle)
+    const s = it.name; if (!s || (!mid && !room(x, y, 6))) return; // (its first letters would cover another name: not measured at all)
+    const wd = wide(s); if (mid) { x -= wd / 2; y -= 7; } if (!room(x, y, wd)) return; room(x, y, wd, true);
+    const c = it.lcol ? hexOk(it.lcol) : '#132033'; g.strokeStyle = it.lcol && lum(c) > 0.6 ? '#132033' : '#fff'; g.globalAlpha = 0.92; g.strokeText(s, x, y); g.globalAlpha = 1; g.fillStyle = c; g.fillText(s, x, y); nn++; };
+  const pinName = (j) => { const it = S.it[j]; if (it.label !== false) write(it, S.x[j] + S.px[j] + 2, S.y[j] + Math.round(S.px[j] / 2 - 9) + 2, false); };
+  const vecName = (it) => { const q = gAt(it); write(it, wX(q[1]) * sc - ox, wY(q[0]) * sc - oy, true); };
+  if (selK >= 0) pinName(selK); for (const it of vnames) if (it.id === selId) vecName(it);
+  for (const it of vnames) if (it.id !== selId && nn < 3000) vecName(it);
+  for (let j = 0; j < n && nn < 3000; j++) if (j !== selK) pinName(j);
+  dr.names = nn; CV.ms = performance.now() - t0; domSync();
+}
+function cvSoon() { if (CV.raf) return; CV.raf = requestAnimationFrame(() => { CV.raf = 0; cvRender(); }); }
+/** While the map zooms: the canvas as it is, stretched to where its items now are (what Leaflet does with its own canvas). */
+function cvTransform(center, zoom) {
+  if (!CV.min || !map._getNewPixelOrigin) return; const scale = map.getZoomScale(zoom, CV.zoom), half = map.getSize().multiplyBy(0.5 + CV.pad);
+  L.DomUtil.setTransform(CV.el, half.multiplyBy(-scale).add(map.project(CV.center, zoom)).subtract(map._getNewPixelOrigin(center, zoom)), scale);
+}
+/** The item on top at a place in the map's box: a pin (the one in front first), then a path or a polygon (the one drawn last first). */
+function hitAt(cp) {
+  if (!ready || !CV.min || !shown()) return null; const lp = map.containerPointToLayerPoint(cp), x = lp.x - CV.min.x, y = lp.y - CV.min.y, S = CV.S;
+  for (let k = S.n - 1; k >= 0; k--) { const j = S.z[k], px = S.px[j]; if (x >= S.x[j] - 2 && x <= S.x[j] + px + 2 && y >= S.y[j] - 2 && y <= S.y[j] + px + 2) return S.it[j]; }
+  const sc = CV.sc, X = (x + CV.ox) / sc, Y = (y + CV.oy) / sc;
+  for (let k = CV.HV.length - 1; k >= 0; k--) {
+    const it = CV.HV[k], a = xyOf(it.pts), tol = Math.max(8, it.width / 2 + 4) / sc; if (X < a[0] - tol || X > a[2] + tol || Y < a[1] - tol || Y > a[3] + tol) continue;
+    const poly = it.type === 'poly', e = a.length; let inside = false;
+    for (let i = 4, j = poly ? e - 2 : -1; i < e; j = i, i += 2) { if (j < 0) continue; const ax = a[j], ay = a[j + 1], bx = a[i], by = a[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / l2)) : 0, qx = ax + t * dx - X, qy = ay + t * dy - Y;
+      if (qx * qx + qy * qy <= tol * tol) return it; // (on the line, or near it)
+      if (poly && (ay > Y) !== (by > Y) && X < ((bx - ax) * (Y - ay)) / (by - ay) + ax) inside = !inside; }
+    if (inside) return it;
+  }
+  return null;
+}
+/** The two things that are markers of their own: the pin being edited (dragged to move it), and the "+" at a path's two ends (the selected path's;
+    with the Path tool on before its first click, those of the paths in view). Made again only when one of them changed. */
+function domSync() {
+  const on = shown(), ed = on && G.edit ? gi(G.edit) : null, pin = ed && ed.type === 'pin' && gVis(ed) ? ed : null, ends = [];
+  if (on && G.hOn) { for (const it of CV.HV) if (it.type === 'line' && ends.length < 150) ends.push(it); } else if (on && G.on && !D) { const s = G.sel && gi(G.sel); if (s && s.type === 'line' && gVis(s)) ends.push(s); }
+  let sig = pin ? `e${pin.id}|${pin.icon}|${pin.color}|${pin.size}|${pin.op}|${pin.label}|${pin.lcol}|${pin.lat},${pin.lon}|${pin.id === G.sel}|${pin.name};` : '';
+  for (const it of ends) sig += `l${it.id}|${it.pts.length}|${it.pts[0]}|${it.pts[it.pts.length - 1]}|${it.name};`;
+  if (sig === CV.dom) return; CV.dom = sig; gLayer.clearLayers();
+  if (pin) { const it = pin, I = iconOf(it.icon), px = Math.round(30 * it.size);
+    const l = L.marker([it.lat, it.lon], { pane: 'ggTopPane', draggable: true, keyboard: false, icon: L.divIcon({ className: 'gg-i', iconSize: [px, px], iconAnchor: [px * (I.ax || 0.5), I.b ? px * 0.955 : px / 2], popupAnchor: [0, 0],
+      html: `<div class="gg-pin${it.id === G.sel ? ' sel' : ''}" style="opacity:${+it.op}">${pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
+    l.on('dragend', () => { const ll = l.getLatLng(); it.lat = ll.lat; it.lon = ll.lng; edRender(); gSave(it); gDrawSoon(); });
+    l.on('click', (e) => { L.DomEvent.stopPropagation(e); if (D) drawTap(e.latlng, e.originalEvent); else gPick(it.id); });
+    l.on('contextmenu', (e) => { if (D) return; L.DomEvent.stopPropagation(e); if (e.originalEvent) { e.originalEvent.preventDefault(); itemMenu(it, e.originalEvent.clientX, e.originalEvent.clientY); } });
+    l.addTo(gLayer); }
+  // a path's two ends: click one to go on drawing from that end
+  for (const it of ends) for (const end of ['start', 'end']) { const q = end === 'start' ? it.pts[0] : it.pts[it.pts.length - 1];
+    L.marker(q, { pane: 'ggTopPane', keyboard: false, zIndexOffset: 800, title: `Continue ${it.name} from this end`, icon: L.divIcon({ className: 'gg-keep', iconSize: [20, 20], iconAnchor: [10, 10], html: '<div class="gg-end">+</div>' }) })
+      .on('click', (e) => { L.DomEvent.stopPropagation(e); if (D && D.tool === 'line' && !D.start) contStart(it.id, end); else if (D) drawTap(e.latlng, e.originalEvent); else contFrom(it.id, end); }).addTo(gLayer); }
+}
+function gDraw() { if (!ready) return; gFlat(); cvRender(); }
 let gDrawT = 0; // (while a field is typed in or a slider dragged: once a frame at most)
 function gDrawSoon() { if (gDrawT) return; gDrawT = requestAnimationFrame(() => { gDrawT = 0; gDraw(); }); }
+/** The canvas follows the map; a click, a right-click and the pointer over the map are asked what stands there. The app's own pins and lines, a
+    balloon and the map's buttons keep their clicks; so do the app's own work on the map (a route, an existing cable, fixing a place) and a Globe tool. */
+function cvWire() {
+  const mc = map.getContainer(), pane = map.createPane('ggPane'); pane.style.zIndex = 450; pane.style.pointerEvents = 'none';
+  for (const [n, z] of [['ggVecPane', 460], ['ggTopPane', 640]]) map.createPane(n).style.zIndex = z;
+  CV.el = L.DomUtil.create('canvas', 'gg-canvas leaflet-zoom-animated', pane); CV.g = CV.el.getContext('2d');
+  map.on('moveend zoomend viewreset resize', cvSoon);
+  map.on('zoomanim', (e) => cvTransform(e.center, e.zoom)); map.on('zoom', () => cvTransform(map.getCenter(), map.getZoom()));
+  map.on('move', () => { if (CV.ms < 14 && !map._animatingZoom) cvSoon(); }); // (a plan quick to draw follows the map as it is dragged; a heavy one is drawn when the map stops)
+  let down = null, mv = 0, last = null;
+  const quiet = () => !shown() || !!D || ['routing', 'xcdraw', 'fixing', 'xfix'].some((c) => document.body.classList.contains(c));
+  const ours = (t) => !!(t && t.closest && (t === mc || t.closest('.leaflet-map-pane')) && !t.closest('.leaflet-marker-icon, .leaflet-interactive, .leaflet-popup, .leaflet-tooltip, .leaflet-control'));
+  const cpOf = (e) => { const r = mc.getBoundingClientRect(); return L.point(e.clientX - r.left - mc.clientLeft, e.clientY - r.top - mc.clientTop); };
+  mc.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; mc.classList.remove('gg-hot'); }, true);
+  mc.addEventListener('click', (e) => {
+    if (quiet() || !ours(e.target) || (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return; // (the end of a drag of the map is no click)
+    const cp = cpOf(e), it = hitAt(cp); if (!it) return;
+    e.stopPropagation(); gPick(it.id, it.type === 'pin' ? null : map.containerPointToLatLng(cp));
+  }, true);
+  mc.addEventListener('contextmenu', (e) => { if (quiet() || !ours(e.target)) return; const it = hitAt(cpOf(e)); if (!it) return; e.preventDefault(); e.stopPropagation(); G.sel = it.id; G.multi.clear(); gDraw(); layRender(); itemMenu(it, e.clientX, e.clientY); }, true);
+  mc.addEventListener('mousemove', (e) => { last = e; if (mv) return; mv = requestAnimationFrame(() => { mv = 0; mc.classList.toggle('gg-hot', !(last.buttons & 1) && !quiet() && ours(last.target) && !!hitAt(cpOf(last))); }); });
+  mc.addEventListener('mouseleave', () => mc.classList.remove('gg-hot'));
+}
 function ballHtml(it) {
   const rows = (it.data || []).filter((r) => String(r.k || '').trim());
   const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
   return `<div class="gg-ball"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div>${String(it.desc || '').trim() ? `<div class="d">${esc(it.desc)}</div>` : ''}${rows.length ? `<table>${rows.map((r) => `<tr><td>${esc(r.k)}</td><td>${esc(r.v)}</td></tr>`).join('')}</table>` : ''}<div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div></div>`;
 }
-function gPick(id, at) { const it = gi(id); if (!it) return; G.sel = id; gDraw(); layRender(); L.popup({ maxWidth: 300, offset: it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4] }).setLatLng(at || gAt(it)).setContent(ballHtml(it)).openOn(map); }
+function gPick(id, at) { const it = gi(id); if (!it) return; G.sel = id; G.multi.clear(); gDraw(); layRender(); L.popup({ maxWidth: 300, offset: it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4] }).setLatLng(at || gAt(it)).setContent(ballHtml(it)).openOn(map); }
 // Leaflet drops a move asked for while a zoom is still animating (Enter pressed twice, quickly): keep the last one and make it then.
 let jumpTo = null;
 function jump(ll, z) {
@@ -185,40 +367,117 @@ function jump(ll, z) {
 }
 function gZoom(it) { if (it.type === 'pin') jump([it.lat, it.lon], Math.max(map.getZoom(), 17)); else map.fitBounds(L.latLngBounds(it.pts).pad(0.25), { maxZoom: 18, animate: false }); }
 async function gDelete(id) {
-  const it = gi(id); if (!it) return; const all = C.under(G.items, id).map((x) => x.id);
-  const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.length > 1 ? `The folder and the ${all.length - 1} item${all.length === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
+  const it = gi(id); if (!it) return; const U = C.under(G.items, id, IX()), all = new Set(U.map((x) => x.id));
+  const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.size > 1 ? `The folder and the ${(all.size - 1).toLocaleString('en')} item${all.size === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
   if (!yes || !gi(id)) return;
-  G.items = G.items.filter((x) => !all.includes(x.id)); if (all.includes(G.sel)) G.sel = null; if (all.includes(G.edit)) edClose(); map.closePopup(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.length });
+  for (const x of U) mark(x); if (G.ord) dOrd = true;
+  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); map.closePopup(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
 }
 
-/* ================= the Layers pane ================= */
+/* ================= the Layers pane =================
+   (beta 7.53) A long list (more than 400 rows open) has only the rows in view on the page, and a few round them: the others are made as the list is
+   scrolled. Several rows are picked with Ctrl (Cmd) + click, or Shift + click for all from the selected one to the one clicked; a row, or the rows
+   picked, are put elsewhere by dragging: between two rows, or onto a folder (the owner, 11 Dec: "add a drag and drop on layers to re arrange … i want
+   do draw folder to another folder … a multiple folder or pins or elements will be allow to be drag and drop to arrange"). */
+const LV = { rows: [], some: new Set(), virt: false, from: -1, to: -1, raf: 0, H: 26 };
+function rowHtml(r) {
+  const it = r.it, f = it.type === 'folder', op = it.open !== false, vs = f ? (it.vis === false ? 'off' : LV.some.has(it.id) ? 'some' : 'on') : it.vis !== false ? 'on' : 'off', m = LV.multi && G.multi.has(it.id);
+  return `<div class="gg-lrow${f ? ' fold' : ''}${it.id === G.sel ? ' sel' : m ? ' msel' : ''}${r.off ? ' off' : ''}" data-id="${it.id}" style="padding-left:${3 + r.d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go"${m ? ' aria-current="true"' : ''} title="${f ? 'Right-click: new folder, pin, path, polygon, import, export, edit. Drag: put it elsewhere' : 'Click: the map goes there. Right-click: edit, export, delete. Drag: put it elsewhere'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span><button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`;
+}
+const rowsDone = () => { $('ggRows').querySelectorAll('input[data-some]').forEach((b) => { b.indeterminate = true; }); if (DND.on) dndMark(); }; // (a folder with something in it unticked)
 function layRender() {
-  if (!ready) return; const H = []; $('ggLayN').textContent = G.items.filter((x) => x.type !== 'folder').length;
-  const walk = (pid, d) => kids(pid).forEach((it) => { const f = it.type === 'folder', op = it.open !== false, vs = f ? C.visState(G.items, it.id) : it.vis !== false ? 'on' : 'off';
-    H.push(`<div class="gg-lrow${f ? ' fold' : ''}${it.id === G.sel ? ' sel' : ''}${gVis(it) ? '' : ' off'}" data-id="${it.id}" style="padding-left:${3 + d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go" title="${f ? 'Right-click: new folder, pin, path, polygon, import, export, edit' : 'Click: the map goes there. Right-click: edit, export, delete'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span><button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`);
-    if (f && op) walk(it.id, d + 1); });
-  walk(null, 0);
-  $('ggRows').innerHTML = H.join('') || '<p class="gg-hint">Empty. Right-click here for a new folder, pin, path or polygon, or use Import.</p>';
-  $('ggRows').querySelectorAll('input[data-some]').forEach((b) => { b.indeterminate = true; }); // (a folder with something in it unticked)
-  if (G.loaded) gSave();
+  if (!ready) return; let n = 0; for (const x of G.items) if (x.type !== 'folder') n++; $('ggLayN').textContent = n;
+  const R = [], box = $('ggRows'); LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
+  const walk = (pid, d, off) => { for (const it of kids(pid)) { const o2 = off || it.vis === false; R.push({ it, d, off: o2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2); } };
+  walk(null, 0, false); LV.rows = R; LV.virt = R.length > 400; box.classList.toggle('virt', LV.virt); LV.from = LV.to = -1;
+  if (LV.virt) layWindow(); else { box.innerHTML = R.map(rowHtml).join('') || '<p class="gg-hint">Empty. Right-click here for a new folder, pin, path or polygon, or use Import.</p>'; rowsDone(); }
+  if (G.loaded && G.items.length <= SAVE_ALL && !G.precise) gSave(); // (a plan of the usual size: written whole, as before; a large one: what was marked as changed)
+}
+/** A long list: the rows in view and a few round them, between two empty blocks as tall as the rows above and below. */
+function layWindow() {
+  if (!LV.virt) return; const R = LV.rows, box = $('ggRows'), sc = $('ggLayBody'), H = LV.H, top = sc.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  const from = Math.max(0, Math.floor(top / H) - 30), to = Math.min(R.length, Math.ceil((top + sc.clientHeight) / H) + 30); if (from === LV.from && to === LV.to) return; LV.from = from; LV.to = to;
+  let s = ''; for (let i = from; i < to; i++) s += rowHtml(R[i]);
+  box.innerHTML = `<div class="gap" style="height:${from * H}px"></div>${s}<div class="gap" style="height:${(R.length - to) * H}px"></div>`; rowsDone();
+}
+/** Ctrl (Cmd) + click: one more row picked, or one less. Shift + click: all the rows from the selected one to this one. */
+function pickMany(it, range) {
+  const R = LV.rows, i0 = range && G.sel ? R.findIndex((r) => r.it.id === G.sel) : -1, i1 = range ? R.findIndex((r) => r.it.id === it.id) : -1;
+  if (i0 >= 0 && i1 >= 0) { G.multi = new Set(); for (let i = Math.min(i0, i1); i <= Math.max(i0, i1); i++) G.multi.add(R[i].it.id); }
+  else { if (!multiOn()) G.multi = new Set(G.sel && gi(G.sel) ? [G.sel] : []);
+    if (G.multi.has(it.id) && G.multi.size > 1) { G.multi.delete(it.id); if (G.sel === it.id) G.sel = [...G.multi].pop(); } else { G.multi.add(it.id); G.sel = it.id; } }
+  map.closePopup(); gDraw(); layRender();
+}
+/* ---- rows dragged to another place ---- */
+const DND = { id: null, pid: null, on: false, x: 0, y: 0, lx: 0, ly: 0, ids: null, tgt: null, where: null, ok: false, v: 0, t: 0, just: false };
+const dndCan = (ids, T, where) => { if (!where) return false; if (!T) return where === 'end'; if (where === 'into' && T.type !== 'folder') return false; const pick = new Set(ids); for (let p = T, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) if (pick.has(p.id)) return false; return true; };
+function dndMark() { // where the rows would go: a line between two rows, or the folder lit
+  const box = $('ggRows'), ln = $('ggDropLine'); box.querySelectorAll('.dropin, .drag').forEach((r) => r.classList.remove('dropin', 'drag')); ln.hidden = true; if (!DND.on) return;
+  const pick = new Set(DND.ids); box.querySelectorAll('.gg-lrow').forEach((r) => { if (pick.has(r.dataset.id)) r.classList.add('drag'); }); if (!DND.ok) return;
+  const rows = box.querySelectorAll('.gg-lrow'), row = DND.where === 'end' ? rows[rows.length - 1] : [...rows].find((r) => r.dataset.id === DND.tgt); if (!row) return;
+  if (DND.where === 'into') { row.classList.add('dropin'); return; }
+  const r = row.getBoundingClientRect(), ind = DND.where === 'end' ? 3 : parseFloat(row.style.paddingLeft) || 3;
+  ln.hidden = false; ln.style.left = `${r.left + ind}px`; ln.style.width = `${Math.max(20, r.width - ind)}px`; ln.style.top = `${(DND.where === 'before' ? r.top : r.bottom) - 1}px`;
+}
+function dndAt(x, y) {
+  DND.lx = x; DND.ly = y; const sc = $('ggLayBody'), sr = sc.getBoundingClientRect(), gh = $('ggDragGhost'); gh.style.left = `${x + 14}px`; gh.style.top = `${y + 12}px`;
+  const inX = x >= sr.left && x <= sr.right; DND.v = !inX ? 0 : y < sr.top + 22 ? -1 : y > sr.bottom - 22 ? 1 : 0;
+  let tgt = null, where = null; const el = document.elementFromPoint(x, y), row = el && el.closest ? el.closest('#ggRows .gg-lrow') : null, it = row && gi(row.dataset.id);
+  if (it) { const r = row.getBoundingClientRect(), f = (y - r.top) / Math.max(1, r.height); tgt = it.id; where = it.type !== 'folder' ? (f < 0.5 ? 'before' : 'after') : f < 0.28 ? 'before' : f > 0.72 && !(it.open !== false && kids(it.id).length) ? 'after' : 'into'; }
+  else if (inX && y >= sr.top && y <= sr.bottom && el && el.closest && el.closest('#ggLayBody')) where = 'end'; // (the empty part under the rows: the end of the list, in no folder)
+  DND.tgt = tgt; DND.where = where; DND.ok = dndCan(DND.ids, tgt ? gi(tgt) : null, where); gh.classList.toggle('no', !DND.ok); dndMark();
+}
+function dndEnd() { clearInterval(DND.t); DND.t = 0; const box = $('ggRows'); try { if (DND.pid != null && box.hasPointerCapture(DND.pid)) box.releasePointerCapture(DND.pid); } catch (e) { /* not held */ }
+  DND.id = null; DND.pid = null; DND.on = false; DND.ids = null; DND.ok = false; document.body.classList.remove('gg-dnd'); $('ggDragGhost').hidden = true; dndMark(); }
+/** The rows put elsewhere: into a folder (at its end), before or after a row (in that row's folder), or at the end of the list. */
+function layMove(ids, tgt, where) {
+  const r = C.moveItems(G.items, ids, where === 'end' ? null : tgt, where === 'end' ? undefined : where); if (!r) return false;
+  G.items = r.items; G.ix = null; G.ord = true; dOrd = true; for (const x of r.moved) mark(x); if (where === 'into') openF(tgt);
+  gDraw(); layRender(); log('globe.move', { n: r.moved.length, where }); return true;
+}
+function dndWire() {
+  const box = $('ggRows');
+  for (const id of ['ggDropLine', 'ggDragGhost']) { const d = document.createElement('div'); d.id = id; d.hidden = true; document.body.appendChild(d); }
+  box.addEventListener('pointerdown', (e) => { // (a mouse or a pen: a finger scrolls the list)
+    if (e.button !== 0 || e.pointerType === 'touch' || !shown() || DND.id) return; const row = e.target.closest('.gg-lrow'); if (!row || e.target.closest('input, .tw, .ib')) return;
+    DND.id = row.dataset.id; DND.pid = e.pointerId; DND.x = e.clientX; DND.y = e.clientY; DND.on = false;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!DND.id || e.pointerId !== DND.pid) return;
+    if (!DND.on) {
+      if (Math.hypot(e.clientX - DND.x, e.clientY - DND.y) < 6) return; const it = gi(DND.id); if (!it) { dndEnd(); return; }
+      if (!(multiOn() && G.multi.has(it.id))) { G.sel = it.id; G.multi = new Set([it.id]); layRender(); } // (a row that was not among the picked: it alone)
+      DND.ids = multiOn() ? [...G.multi] : [it.id]; DND.on = true; menuClose(); document.body.classList.add('gg-dnd'); try { box.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ }
+      const gh = $('ggDragGhost'); gh.textContent = DND.ids.length > 1 ? `${DND.ids.length.toLocaleString('en')} items` : it.name; gh.hidden = false;
+      DND.t = setInterval(() => { if (DND.on && DND.v) { $('ggLayBody').scrollTop += DND.v * 18; dndAt(DND.lx, DND.ly); } }, 40); // (near the top or the bottom edge: the list scrolls)
+    }
+    e.preventDefault(); dndAt(e.clientX, e.clientY);
+  });
+  const up = (e) => { if (!DND.id || e.pointerId !== DND.pid) return; const on = DND.on, ok = on && e.type === 'pointerup' && DND.ok, ids = DND.ids, tgt = DND.tgt, where = DND.where; dndEnd();
+    if (on) { DND.just = true; setTimeout(() => { DND.just = false; }, 60); } // (the click that ends a drag is not a click on the row)
+    if (ok ? !layMove(ids, tgt, where) : on && e.type === 'pointerup' && tgt && !ids.includes(tgt)) say('It cannot go there: a folder cannot be put into itself.', 3200); };
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  $('ggLayBody').addEventListener('scroll', () => { if (LV.virt && !LV.raf) LV.raf = requestAnimationFrame(() => { LV.raf = 0; layWindow(); }); }, { passive: true });
 }
 function layWire() {
   $('ggRows').addEventListener('click', (e) => {
-    const row = e.target.closest('.gg-lrow'), a = e.target.closest('[data-a]'); if (!row || !a) return; const it = gi(row.dataset.id); if (!it) return;
-    if (a.dataset.a === 'tw') { it.open = it.open === false; layRender(); }
-    else if (a.dataset.a === 'go') { if (it.type === 'folder') { G.sel = it.id; gDraw(); layRender(); } else { if (!gVis(it)) { C.setVis(G.items, it.id, true); } gZoom(it); gPick(it.id); } }
-    else if (a.dataset.a === 'edit') edOpen(it.id);
-    else if (a.dataset.a === 'del') gDelete(it.id);
+    if (DND.just) { DND.just = false; return; }
+    const row = e.target.closest('.gg-lrow'), a = e.target.closest('[data-a]'); if (!row) return; const it = gi(row.dataset.id); if (!it) return; const act = a ? a.dataset.a : '';
+    if ((act === 'go' || !act) && (e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); pickMany(it, e.shiftKey && !e.ctrlKey && !e.metaKey); return; }
+    if (act === 'tw') { it.open = it.open === false; mark(it); layRender(); }
+    else if (act === 'go') { G.multi.clear(); if (it.type === 'folder') { G.sel = it.id; gDraw(); layRender(); } else { if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } }
+    else if (act === 'edit') edOpen(it.id);
+    else if (act === 'del') gDelete(it.id);
   });
   // a tick: a folder's goes to everything under it, on or off (11 Dec: "deselecting a folder should deselect all under it")
-  $('ggRows').addEventListener('change', (e) => { if (e.target.dataset.a !== 'vis') return; const it = gi(e.target.closest('.gg-lrow').dataset.id); if (it) { C.setVis(G.items, it.id, e.target.checked); gDraw(); layRender(); } });
+  $('ggRows').addEventListener('change', (e) => { if (e.target.dataset.a !== 'vis') return; const it = gi(e.target.closest('.gg-lrow').dataset.id); if (it) { visSet(it.id, e.target.checked); gDraw(); layRender(); } });
   $('ggLayAdd').addEventListener('click', () => addFolder());
   $('ggLayImport').addEventListener('click', () => impPick());
   $('ggLayTog').addEventListener('click', () => { const st = A.pane(); st.gclosed = !st.gclosed; A.persist(); paneApply(); });
   $('ggLay').addEventListener('contextmenu', (e) => { // (a row: its own menu; the pane's title or an empty part: the menu for the whole list)
     if (!shown()) return; e.preventDefault();
     const row = e.target.closest('.gg-lrow'), it = row && gi(row.dataset.id);
-    if (it) { G.sel = it.id; gDraw(); layRender(); itemMenu(it, e.clientX, e.clientY); } else folderMenu(null, e.clientX, e.clientY);
+    if (it) { G.sel = it.id; G.multi.clear(); gDraw(); layRender(); itemMenu(it, e.clientX, e.clientY); } else folderMenu(null, e.clientX, e.clientY);
   });
   $('ggRows').addEventListener('keydown', (e) => { // (the menu key, or Shift+F10, on a row: the same menu)
     if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return; const row = e.target.closest('.gg-lrow'), it = row && gi(row.dataset.id); if (!it) return;
@@ -242,6 +501,7 @@ function layWire() {
     P.addEventListener('dragover', (e) => { if (files(e) && shown()) e.preventDefault(); });
     P.addEventListener('drop', (e) => { if (!files(e) || !shown()) return; e.preventDefault(); n = 0; P.classList.remove('gg-drop'); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f && A.idle()) impRead(f); });
   }
+  dndWire();
 }
 /** The Layers pane as the user left it: its height (the line dragged) and closed or open. */
 function paneApply() {
@@ -249,7 +509,7 @@ function paneApply() {
   Lp.classList.toggle('closed', closed); $('ggLayTog').setAttribute('aria-expanded', String(!closed)); $('ggLayTog').title = closed ? 'Open the Layers' : 'Close the Layers';
   if (st.gh && !closed) P.style.setProperty('--ggh', `${Math.round(st.gh)}px`); else P.style.removeProperty('--ggh');
 }
-function addFolder(pid) { const t = pid !== undefined ? pid : gTarget(), f = gAdd({ type: 'folder', name: `Folder ${++G.n.folder}`, parent: t, open: true }); if (t && gi(t)) gi(t).open = true; G.sel = f.id; layOpen(); layRender(); edOpen(f.id, true); log('globe.add', { type: 'folder' }); }
+function addFolder(pid) { const t = pid !== undefined ? pid : gTarget(), f = gAdd({ type: 'folder', name: `Folder ${++G.n.folder}`, parent: t, open: true }); openF(t); G.sel = f.id; G.multi.clear(); layOpen(); layRender(); edOpen(f.id, true); log('globe.add', { type: 'folder' }); }
 function layOpen() { const st = A.pane(); let ch = false; if (st.gclosed) { st.gclosed = false; ch = true; } if (!st.open) { A.openPane(); } if (ch) { A.persist(); } paneApply(); }
 
 /* ---- the menu of a right-click: on a folder, on an element, on the empty part of the Layers pane ---- */
@@ -272,7 +532,7 @@ function menuWire() {
   window.addEventListener('blur', menuClose); window.addEventListener('resize', menuClose);
 }
 /** A new folder in this folder, or a tool whose new item goes into it (null: the top of the list). */
-function newIn(fid, kind) { if (!shown()) return; if (fid && gi(fid)) { gi(fid).open = true; G.sel = fid; } if (kind === 'folder') { addFolder(fid); return; } if (!globeSet(true)) return; toolStart(kind, fid); layRender(); }
+function newIn(fid, kind) { if (!shown()) return; if (fid && gi(fid)) { openF(fid); G.sel = fid; } if (kind === 'folder') { addFolder(fid); return; } if (!globeSet(true)) return; toolStart(kind, fid); layRender(); }
 function folderMenu(f, x, y) {
   const fid = f ? f.id : null;
   menuOpen(x, y, f ? f.name : 'Layers', [
@@ -284,7 +544,7 @@ function folderMenu(f, x, y) {
 function itemMenu(it, x, y) {
   if (it.type === 'folder') { folderMenu(it, x, y); return; }
   menuOpen(x, y, it.name, [
-    { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { if (!gVis(it)) C.setVis(G.items, it.id, true); gZoom(it); gPick(it.id); } },
+    { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
     ...(it.type === 'line' ? ['-', { t: 'Continue from its start', ico: MI.line, do: () => contFrom(it.id, 'start') }, { t: 'Continue from its end', ico: MI.line, do: () => contFrom(it.id, 'end') }] : []),
     '-', { t: `Export this ${TYPE[it.type].toLowerCase()} as KMZ`, ico: MI.exp, do: () => kmzOpen(it.id) }, // (11 Dec: "allow export on each element when right clicked")
     '-', { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(it.id) },
@@ -317,7 +577,7 @@ function edClose() { const was = G.edit; G.edit = null; const E = $('ggEd'); if 
 const pct = (v) => Math.round((1 - v) * 100);
 function edRender() {
   const it = gi(G.edit); if (!it || !ready) return; const tabs = tabsOf(it); if (!tabs.includes(G.tab)) G.tab = 'desc';
-  const fold = it.type === 'folder', S = fold ? C.sharedOf(G.items, it.id) : null;
+  const fold = it.type === 'folder', S = fold ? C.sharedOf(G.items, it.id, IX()) : null;
   $('ggEdTitle').textContent = TYPE[it.type]; $('ggEdSw').innerHTML = swatch(it); $('ggEdZoom').hidden = fold;
   const T = $('ggEdTabs'); T.innerHTML = tabs.map((t) => `<button type="button" role="tab" id="ggEdTab_${t}" data-tab="${t}" aria-selected="${t === G.tab}">${TABS[t]}</button>`).join('');
   // g: which kind the field is for, in a folder's shared look (pin, line, poly); '' in an element's own editor
@@ -358,7 +618,7 @@ function edRender() {
 }
 const edLast = (it) => { if (it.type !== 'folder') G.last[it.type] = { ...G.last[it.type], ...Object.fromEntries(Object.keys(G.last[it.type]).map((k) => [k, it[k] === undefined ? G.last[it.type][k] : it[k]])) }; };
 /** One change of the look, on an element or (g: pin, line, poly) on all of that kind under a folder. */
-function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) C.shareLook(G.items, it.id, { [g]: { [key]: v } }); } else { it[key] = v; edLast(it); } }
+function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) { const ch = []; C.shareLook(G.items, it.id, { [g]: { [key]: v } }, IX(), ch); for (const x of ch) mark(x); } } else { it[key] = v; edLast(it); mark(it); } }
 function edWire() {
   const E = $('ggEd'), Hd = $('ggEdHead'); let d = null;
   Hd.addEventListener('pointerdown', (e) => { if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return; d = { x: e.clientX - E.offsetLeft, y: e.clientY - E.offsetTop }; try { Hd.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } e.preventDefault(); });
@@ -371,24 +631,24 @@ function edWire() {
     if (t.dataset.dk != null) it.data[+t.dataset.dk].k = t.value; else if (t.dataset.dv != null) it.data[+t.dataset.dv].v = t.value;
     else if (f === 'name') it.name = t.value || TYPE[it.type];
     else if (f === 'desc') it.desc = t.value;
-    else if (f === 'parent') { it.parent = t.value || null; if (it.parent && gi(it.parent)) gi(it.parent).open = true; }
+    else if (f === 'parent') { it.parent = t.value || null; G.ix = null; openF(it.parent); }
     else if (f === 'size') { edLook(it, g, 'size', +t.value); out(`gge_${g}size_o`, `${(+t.value).toFixed(1)} ×`); }
     else if (f === 'tr') { edLook(it, g, 'op', 1 - t.value / 100); out(`gge_${g}tr_o`, `${t.value} %`); }
     else if (f === 'ftr') { edLook(it, g, 'fop', 1 - t.value / 100); out(`gge_${g}ftr_o`, `${t.value} %`); }
     else if (f === 'width') { edLook(it, g, 'width', +t.value); out(`gge_${g}width_o`, `${+t.value} px`); }
     else if (f === 'label') edLook(it, g, 'label', t.checked);
     else if (f === 'color' || f === 'fill' || f === 'lcol') edLook(it, g, f, hexOk(t.value));
-    $('ggEdSw').innerHTML = swatch(it); gDrawSoon(); layRender();
+    mark(it); $('ggEdSw').innerHTML = swatch(it); gDrawSoon(); layRender();
   });
   E.addEventListener('change', (e) => { const f = e.target.dataset.f; if (f === 'color' || f === 'fill' || f === 'lcol') edRender(); });
   E.addEventListener('click', (e) => {
     const tb = e.target.closest('[data-tab]'); if (tb) { G.tab = tb.dataset.tab; edRender(); return; }
     const a = e.target.closest('[data-a]'), it = gi(G.edit); if (!a || !it) return; const k = a.dataset.a, v = a.dataset.v, g = a.dataset.g || '';
     if (k === 'icon') edLook(it, g, 'icon', iconOf(v).id); else if (k === 'color' || k === 'fill') edLook(it, g, k, hexOk(v)); else if (k === 'lcol') edLook(it, g, 'lcol', v ? hexOk(v) : null);
-    else if (k === 'addrow') { it.data.push({ k: '', v: '' }); edRender(); const n = $(`ggEdk${it.data.length - 1}`); if (n) n.focus(); return; }
+    else if (k === 'addrow') { it.data.push({ k: '', v: '' }); mark(it); edRender(); const n = $(`ggEdk${it.data.length - 1}`); if (n) n.focus(); return; }
     else if (k === 'delrow') it.data.splice(+v, 1);
     else return;
-    edRender(); gDraw(); layRender();
+    mark(it); edRender(); gDraw(); layRender();
   });
   $('ggEdDone').addEventListener('click', edClose); $('ggEdX').addEventListener('click', edClose);
   $('ggEdDel').addEventListener('click', () => gDelete(G.edit));
@@ -466,7 +726,7 @@ async function roadLeg(a, p) {
 function drawTap(latlng, ev) {
   if (!D) return Promise.resolve(); if (D.skip) { D.skip = false; return Promise.resolve(); }
   const p = [latlng.lat, latlng.lng], shift = !!(ev && ev.shiftKey);
-  if (D.tool === 'pin') { const it = gAdd({ type: 'pin', name: `Pin ${++G.n.pin}`, parent: dInto(), lat: p[0], lon: p[1], ...G.last.pin, data: [] }); if (it.parent && gi(it.parent)) gi(it.parent).open = true; toolEnd(); log('globe.add', { type: 'pin' }); edOpen(it.id, true); return Promise.resolve(); }
+  if (D.tool === 'pin') { const it = gAdd({ type: 'pin', name: `Pin ${++G.n.pin}`, parent: dInto(), lat: p[0], lon: p[1], ...G.last.pin, data: [] }); openF(it.parent); toolEnd(); log('globe.add', { type: 'pin' }); edOpen(it.id, true); return Promise.resolve(); }
   return dQueue(async () => {
     if (!D.start) { D.start = p; drawUpd(); return; }
     const a = dLast(); if (C.lenLL([a, p]) < 0.5) return;
@@ -481,13 +741,13 @@ function drawFinish() { return dQueue(() => {
   const pts = dPts();
   if (D.cont) { // the path that was there grows at the end that was clicked
     const it = gi(D.cont.id); if (!it) { toolEnd(); return; } if (pts.length < 2) { say('Click where the path goes on.', 2400); return; }
-    const more = pts.slice(1); it.pts = D.cont.end === 'end' ? [...it.pts, ...more] : [...more.reverse(), ...it.pts];
+    const more = pts.slice(1); it.pts = D.cont.end === 'end' ? [...it.pts, ...more] : [...more.reverse(), ...it.pts]; mark(it);
     toolEnd(); G.sel = it.id; gDraw(); layRender(); say(`${it.name}: ${gMeta(it)} now.`, 2600, 'Globe: a path made longer'); log('globe.continue', { pts: more.length }); return;
   }
   if (D.tool === 'line' && pts.length < 2) { say('Click at least two places.', 2400); return; }
   if (D.tool === 'poly' && pts.length < 3) { say('A polygon needs at least three corners.', 2400); return; }
   const t = dInto(), it = D.tool === 'line' ? gAdd({ type: 'line', name: `Path ${++G.n.line}`, parent: t, pts, ...G.last.line, data: [] }) : gAdd({ type: 'poly', name: `Polygon ${++G.n.poly}`, parent: t, pts, ...G.last.poly, data: [] });
-  if (t && gi(t)) gi(t).open = true; log('globe.add', { type: it.type, pts: pts.length, road: D.legs.filter((l) => l.kind === 'road').length, straight: D.legs.filter((l) => l.kind === 'straight').length, free: D.legs.filter((l) => l.kind === 'free').length });
+  openF(t); log('globe.add', { type: it.type, pts: pts.length, road: D.legs.filter((l) => l.kind === 'road').length, straight: D.legs.filter((l) => l.kind === 'straight').length, free: D.legs.filter((l) => l.kind === 'free').length });
   toolEnd(); edOpen(it.id, true);
 }); }
 function drawUpd() {
@@ -514,7 +774,7 @@ function drawStats() {
 }
 function drawDraw() {
   dLayer.clearLayers(); if (!D) return;
-  const pts = dPts(), col = '#1c7ed6', o = (x) => ({ interactive: false, ...x });
+  const pts = dPts(), col = '#1c7ed6', o = (x) => ({ interactive: false, pane: 'ggVecPane', ...x });
   if (D.tool === 'poly' && pts.length > 2) L.polygon(pts, o({ stroke: false, fillColor: col, fillOpacity: 0.15 })).addTo(dLayer);
   D.legs.forEach((l, i) => L.polyline(l.pts, o({ color: D.note && D.note.i === i ? '#f08c00' : col, weight: 4, dashArray: l.kind === 'straight' ? '2 8' : null, lineCap: 'round' })).addTo(dLayer));
   if (D.tool === 'poly' && pts.length > 2) L.polyline([pts[pts.length - 1], pts[0]], o({ color: col, weight: 2, dashArray: '4 6' })).addTo(dLayer);
@@ -558,100 +818,122 @@ function drawWire() {
   mc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { map.closePopup(); edOpen(it.id); } else gZoom(it); });
 }
 
-/* ================= Export KMZ: everything, one folder, or one element ================= */
+/* ================= Export KMZ: everything, one folder, or one element =================
+   (beta 7.53) The KMZ is made piece by piece and packed (a large plan's KMZ is a fraction of its KML); a large plan's KML is not put in the box. */
 let KMZ_ROOT = null; // the folder or the element being exported (null: everything)
-const gSub = (rootId) => (rootId && gi(rootId) ? C.under(G.items, rootId) : G.items);
+const KMZ_SHOW = 5000; // (more items than this: the KML is not shown as text, the KMZ is saved)
+const gSub = (rootId) => (rootId && gi(rootId) ? C.under(G.items, rootId, IX()) : G.items);
 const kmzName = () => { const r = KMZ_ROOT && gi(KMZ_ROOT), p = A.project && A.project(); return r ? r.name : `Table-top plan${p ? ` · ${p}` : ''}`; };
-const kmlNow = (icons) => C.buildGlobeKml(G.items, { name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; } });
+const kmlOpt = (icons) => ({ name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; } });
+const kmlNow = (icons) => C.buildGlobeKml(G.items, kmlOpt(icons));
 function kmzOpen(rootId) {
   if (!shown()) return; if (D) drawCancel(true); menuClose(); const r = rootId && gi(rootId); KMZ_ROOT = r ? r.id : null;
-  const S0 = gSub(KMZ_ROOT), c = (t) => S0.filter((x) => x.type === t).length, n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-  if (!S0.some((x) => x.type !== 'folder')) { say(r ? 'Nothing to export in this folder yet.' : 'Nothing to export yet: add a pin, a path or a polygon first.', 3200); return; }
+  const S0 = gSub(KMZ_ROOT), c = { folder: 0, pin: 0, line: 0, poly: 0 }, n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`; for (const x of S0) c[x.type]++;
+  if (!(c.pin + c.line + c.poly)) { say(r ? 'Nothing to export in this folder yet.' : 'Nothing to export yet: add a pin, a path or a polygon first.', 3200); return; }
   $('ggKmzT').textContent = r ? `Export KMZ · ${r.name}` : 'Export KMZ';
-  $('ggKmzSum').textContent = r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c('folder'), 'folder')}, ${n(c('pin'), 'pin')}, ${n(c('line'), 'path')}, ${n(c('poly'), 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`;
-  $('ggKmzText').value = kmlNow(true); $('ggKmzSay').textContent = ''; $('ggKmz').hidden = false; $('ggKmzSave').focus();
+  const big = S0.length > KMZ_SHOW;
+  $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`) + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
+  $('ggKmzText').value = big ? '' : kmlNow(true); $('ggKmzTextF').hidden = big; $('ggKmzCopy').hidden = big; $('ggKmzSay').textContent = ''; $('ggKmz').hidden = false; $('ggKmzSave').focus();
 }
 function svgPng(svg, px) { return new Promise((res) => { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(im, 0, 0, px, px); c.toBlob((b) => { if (!b) { res(null); return; } b.arrayBuffer().then((ab) => res(new Uint8Array(ab))).catch(() => res(null)); }, 'image/png'); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }); }
-async function kmzBytes() {
+/** The KMZ as its parts in order ({ parts, size }: new Blob(parts)): doc.kml packed, then the pins' pictures. */
+async function kmzParts() {
   const files = [], seen = new Set(); let ok = true;
-  for (const it of gSub(KMZ_ROOT)) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png }); }
-  return C.makeZip([{ name: 'doc.kml', data: kmlNow(ok) }, ...(ok ? files : [])]);
+  for (const it of gSub(KMZ_ROOT)) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); }
+  return C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : [])]);
 }
 function kmzWire() {
   $('ggKmzSave').addEventListener('click', async () => {
-    const S0 = $('ggKmzSay'), r = KMZ_ROOT && gi(KMZ_ROOT), base = r ? C.fileSafe(r.name) : C.fileSafe(`G-eSAA table-top plan ${new Date().toISOString().slice(0, 10)}`); S0.textContent = 'Making the KMZ…';
-    let zip; try { zip = await kmzBytes(); } catch (e) { S0.textContent = 'The KMZ could not be made here. Copy the KML instead.'; return; }
-    try { A.saveBlob(new Blob([zip], { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${Math.max(1, Math.round(zip.length / 1024))} KB). Open it in Google Earth.`; log('globe.export', { kb: Math.round(zip.length / 1024), n: gSub(KMZ_ROOT).length, one: r ? r.type : '' }); }
-    catch (e) { S0.textContent = 'This browser did not save the file. Copy the KML instead.'; }
+    const S0 = $('ggKmzSay'), r = KMZ_ROOT && gi(KMZ_ROOT), base = r ? C.fileSafe(r.name) : C.fileSafe(`G-eSAA table-top plan ${new Date().toISOString().slice(0, 10)}`), big = gSub(KMZ_ROOT).length > KMZ_SHOW; S0.textContent = 'Making the KMZ…';
+    let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (4 GB). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
+    const kb = Math.max(1, Math.round(zip.size / 1024));
+    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '' }); }
+    catch (e) { S0.textContent = big ? 'This browser did not save the file.' : 'This browser did not save the file. Copy the KML instead.'; }
   });
   $('ggKmzCopy').addEventListener('click', () => { const t = $('ggKmzText'); const done = () => { $('ggKmzSay').textContent = 'The KML is copied.'; }; try { navigator.clipboard.writeText(t.value).then(done).catch(() => { t.focus(); t.select(); $('ggKmzSay').textContent = `Copying is not allowed here: the text is selected, press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; }); } catch (e) { t.focus(); t.select(); $('ggKmzSay').textContent = `The text is selected: press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; } });
   $('ggKmzClose').addEventListener('click', () => { $('ggKmz').hidden = true; });
 }
 
-/* ================= Import: a KMZ or KML (folders, pins, paths, polygons, their looks and data), or a CSV of places (one pin a row) ================= */
-const IMP_MAX = 5000; // (the map redraws every item at each change)
-let IMP = null, impInto; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for
+/* ================= Import: a KMZ or KML (folders, pins, paths, polygons, their looks and data), or a CSV of places (one pin a row) =================
+   (beta 7.53) No limit on the file's size or on how many items it holds (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i
+   am dealing with a large number of data"): the file is read piece by piece, never held whole, with a count that goes up and a Cancel. */
+let IMP = null, impInto, IMPR = null; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for; a file being read: { stop }
 function impPick(into) { if (!shown()) return; menuClose(); impInto = into; const f = $('ggFile'); f.value = ''; f.click(); }
-const IMP_ERR = { notzip: 'This file is not a KMZ (a KMZ is a zip with a KML inside).', nokml: 'There is no KML inside this KMZ.', password: 'This KMZ is locked with a password.', packing: 'This KMZ is packed in a way the app cannot open.', nounpack: 'This browser cannot open a packed KMZ. Save it as KML in Google Earth, or use a current Chrome, Edge, Firefox or Safari.', toobig: 'The KML inside is larger than 40 MB.' };
-function decodeText(buf) { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^﻿/, ''); } catch (e) { try { return new TextDecoder('windows-1252').decode(buf); } catch (x) { return new TextDecoder().decode(buf); } } }
+const IMP_ERR = { notzip: 'This file is not a KMZ (a KMZ is a zip with a KML inside).', nokml: 'There is no KML inside this KMZ.', password: 'This KMZ is locked with a password.', packing: 'This KMZ is packed in a way the app cannot open.', nounpack: 'This browser cannot open a packed KMZ. Save it as KML in Google Earth, or use a current Chrome, Edge, Firefox or Safari.' };
+const streamOf = (b) => (b.stream ? b.stream() : new Response(b).body);
 async function impRead(file, into) {
   const name = String(file.name || 'file').slice(0, 120), base = name.replace(/\.[^.]+$/, '') || 'Import', ext = (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
-  const fail = (t) => impShow({ file: name, error: t });
-  if (file.size > 30 * 1024 * 1024) { fail('This file is larger than 30 MB.'); return; }
-  let buf; try { buf = new Uint8Array(await file.arrayBuffer()); } catch (e) { fail('The file could not be read.'); return; }
-  const known = ICONS.map((x) => x.id), isZip = buf.length > 3 && buf[0] === 0x50 && buf[1] === 0x4b;
+  if (IMPR) IMPR.stop = true; const R = IMPR = { stop: false }; if (D) drawCancel(true); IMP = null;
+  const S0 = $('ggImpSum'), fail = (t) => { if (IMPR === R) { IMPR = null; impShow({ file: name, error: t }); } };
+  $('ggImpT').textContent = `Import · ${name}`; $('ggImpMore').textContent = ''; $('ggImpIntoF').hidden = true; $('ggImpYes').hidden = true; $('ggImpNo').textContent = 'Cancel'; S0.textContent = 'Reading the file…'; $('ggImp').hidden = false; $('ggImpNo').focus();
+  const mb = (b) => (b < 10485760 ? (b / 1048576).toFixed(1) : Math.round(b / 1048576).toLocaleString('en')); let read = 0, count = () => 0, shownAt = 0;
+  // at each piece: the count on the box, and a moment for the page (the box is drawn, Cancel can be clicked)
+  const o = { stop: () => R.stop, tick: async (n) => { read += n; const now = performance.now(); if (now - shownAt < 150) return; shownAt = now; S0.textContent = `Reading… ${count().toLocaleString('en')} items so far · ${mb(read)} MB read`; await new Promise((r) => setTimeout(r)); } };
+  const known = ICONS.map((x) => x.id);
   try {
-    if (isZip || ext === 'kmz') {
-      const kmls = await C.kmzKmls(buf), items = []; let skipped = 0, more = false, title = '';
-      kmls.forEach((k, i) => { const r = C.kmlRead(k.text, { icons: known, max: Math.max(0, IMP_MAX - items.length), pre: `f${i}_` }); skipped += r.skipped; more = more || r.more; if (!i) title = r.name;
-        if (i && r.items.length) { const fid = `f${i}_top`; items.push({ id: fid, type: 'folder', name: k.name.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); r.items.forEach((x) => { if (x.parent == null) x.parent = fid; }); }
-        items.push(...r.items); });
-      impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, more, into });
-    } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(buf.subarray(0, 200)))) {
-      const r = C.kmlRead(decodeText(buf), { icons: known, max: IMP_MAX });
-      impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, more: r.more, into });
+    let head; try { head = new Uint8Array(await file.slice(0, 200).arrayBuffer()); } catch (e) { fail('The file could not be read.'); return; }
+    if ((head.length > 3 && head[0] === 0x50 && head[1] === 0x4b) || ext === 'kmz') {
+      const items = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
+      const shut = () => { if (!cur) return; const r = cur.end(); cur = null; skipped += r.skipped; if (!ci) title = r.name; // (a second KML in the KMZ: a folder with that file's name)
+        if (ci && r.items.length) { const fid = `f${ci}_top`; items.push({ id: fid, type: 'folder', name: cn.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); for (const x of r.items) if (x.parent == null) x.parent = fid; }
+        for (const x of r.items) items.push(x); };
+      count = () => items.length + (cur ? cur.count() : 0);
+      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: 4000 }); return cur; }, o); shut();
+      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into });
+    } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(head))) {
+      const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: 4000 }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
+      let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); } // (not UTF-8: read as the Windows text it then mostly is)
+      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into });
     } else {
-      const r = C.csvPins(decodeText(buf), { max: IMP_MAX });
+      const run = async (enc, fatal) => { const rd = C.csvReader(); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
+      let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); }
+      if (IMPR !== R) return;
       if (r.error === 'empty') { fail('This file is empty.'); return; }
       if (r.error) { fail(`No latitude and longitude columns were found. The first row must name them, for example: name, lat, long. This file's first row: ${r.first && r.first.length ? r.first.join(', ') : '(nothing)'}.`); return; }
-      const items = r.pins.map((q, i) => ({ id: `c${i}`, type: 'pin', parent: null, name: q.name, lat: q.lat, lon: q.lon, ...G.last.pin, data: q.data }));
-      impShow({ file: name, kind: 'CSV', title: base, items, skipped: r.skipped, more: r.more, cols: r.cols, head: r.head, into });
+      const items = new Array(r.pins.length); for (let i = 0; i < items.length; i++) { const q = r.pins[i]; items[i] = { id: `c${i}`, type: 'pin', parent: null, name: q.name, lat: q.lat, lon: q.lon, ...G.last.pin, data: q.data }; }
+      IMPR = null; impShow({ file: name, kind: 'CSV', title: base, items, skipped: r.skipped, cols: r.cols, head: r.head, into });
     }
-  } catch (e) { fail(IMP_ERR[e && e.message] || 'The file could not be read: it is not a KMZ, a KML or a CSV the Globe understands.'); }
+  } catch (e) {
+    if (IMPR !== R) return; // (another file was picked meanwhile, or Cancel)
+    if (R.stop || (e && e.message === 'stopped')) { IMPR = null; $('ggImp').hidden = true; return; }
+    fail(IMP_ERR[e && e.message] || 'The file could not be read: it is not a KMZ, a KML or a CSV the Globe understands.');
+  }
 }
 function impShow(o) {
   if (D) drawCancel(true); IMP = o; const S0 = $('ggImpSum'), M = $('ggImpMore'), n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`;
   $('ggImpT').textContent = `Import · ${o.file}`; M.textContent = '';
-  const c = (t) => (o.items || []).filter((x) => x.type === t).length, any = !o.error && (c('pin') + c('line') + c('poly')) > 0;
+  const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of o.items || []) if (c[x.type] != null) c[x.type]++; const made = c.pin + c.line + c.poly, any = !o.error && made > 0;
   const add = (t) => { const d = document.createElement('div'); d.textContent = t; M.appendChild(d); };
   if (o.error) S0.textContent = o.error;
   else if (!any) S0.textContent = o.kind === 'CSV' ? 'No row of this file has a latitude and a longitude.' : 'No pins, paths or polygons were found in this file.';
   else {
-    S0.textContent = `${[c('pin') && n(c('pin'), 'pin'), c('line') && n(c('line'), 'path'), c('poly') && n(c('poly'), 'polygon')].filter(Boolean).join(', ')}${c('folder') ? `, in ${n(c('folder'), 'folder')}` : ''}.`;
+    S0.textContent = `${[c.pin && n(c.pin, 'pin'), c.line && n(c.line, 'path'), c.poly && n(c.poly, 'polygon')].filter(Boolean).join(', ')}${c.folder ? `, in ${n(c.folder, 'folder')}` : ''}.`;
     if (o.kind === 'CSV') add(o.head ? `Name: the column “${o.cols.name || '(none)'}”. Place: ${o.cols.ll ? `“${o.cols.ll}”` : `“${o.cols.lat}” and “${o.cols.lon}”`}. The other columns become each pin's extended data.` : 'No row of column names: the two number columns are taken as latitude, longitude.');
+    if (made > 20000) add('A large plan: zoomed out, the map shows a part of the pins and the names there is room for. Zoom in and the others show.');
+    if (made > 500000) add('A very large plan: if this computer runs short of memory, import it in parts (in Google Earth, save one folder at a time).');
   }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
-  if (!o.error && o.more) add(`Only the first ${IMP_MAX.toLocaleString('en')} are taken: the Globe's limit for one file.`);
-  const F0 = G.items.filter((x) => x.type === 'folder'), sel = $('ggImpInto'); sel.textContent = '';
-  const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('', '(the top of the list)'); F0.forEach((f) => opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name));
+  const sel = $('ggImpInto'); sel.textContent = '';
+  const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('', '(the top of the list)'); for (const f of G.items) if (f.type === 'folder') opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name);
   sel.value = o.into && gi(o.into) ? o.into : '';
   $('ggImpIntoF').hidden = !any; $('ggImpYes').hidden = !any; $('ggImpNo').textContent = any ? 'Cancel' : 'Close'; $('ggImp').hidden = false; (any ? $('ggImpYes') : $('ggImpNo')).focus();
 }
 function impDo() {
   const o = IMP; IMP = null; $('ggImp').hidden = true; if (!o || o.error || !o.items) return;
-  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(), ll = [];
-  const top = gAdd({ type: 'folder', name: String(o.title || 'Import').slice(0, 200), parent: into, open: true }); let made = 0;
-  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; const par = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; delete k.id; const it = gAdd({ ...k, parent: par }); ids.set(raw.id, it.id); if (it.type !== 'folder') made++;
-    if (it.type === 'pin') ll.push([it.lat, it.lon]); else if (it.pts) for (const q of it.pts) ll.push(q); }
-  for (const t of ['folder', 'pin', 'line', 'poly']) G.n[t] = Math.max(G.n[t], G.items.filter((x) => x.type === t).length);
-  if (into && gi(into)) gi(into).open = true; G.sel = top.id; globeSet(true); layOpen(); gDraw(); layRender();
-  if (ll.length) map.fitBounds(L.latLngBounds(ll).pad(0.15), { maxZoom: 17, animate: false });
+  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180;
+  const top = gAdd({ type: 'folder', name: String(o.title || 'Import').slice(0, 200), parent: into, open: true }), see = (lat, lon) => { if (lat < a0) a0 = lat; if (lat > a1) a1 = lat; if (lon < b0) b0 = lon; if (lon > b1) b1 = lon; };
+  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`; G.items.push(k); mark(k); ids.set(raw.id, k.id);
+    if (k.type !== 'folder') made++; if (k.type === 'pin') see(k.lat, k.lon); else if (k.pts) for (const q of k.pts) see(q[0], q[1]); }
+  G.ix = null; if (G.ord) dOrd = true;
+  { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
+  openF(into); G.sel = top.id; G.multi.clear(); globeSet(true); layOpen(); gDraw(); layRender();
+  if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
   say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”.`, 3600, `Globe: ${made} items imported`); log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0 });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
   $('ggImpYes').addEventListener('click', impDo);
-  $('ggImpNo').addEventListener('click', () => { IMP = null; $('ggImp').hidden = true; });
+  $('ggImpNo').addEventListener('click', () => { IMP = null; if (IMPR) { IMPR.stop = true; IMPR = null; } $('ggImp').hidden = true; });
 }
 
 /* ================= Find: a site, an ID, a lat/long (above the Layers; Ctrl+F or Cmd+F) =================
@@ -659,9 +941,13 @@ function impWire() {
    the site pins of the other projects on this computer (picking one of those asks before switching project), and the Globe's own items; exact
    matches first, then whole words, partial only when nothing better. Opening a record's form is the user's choice. Nothing typed here is logged. */
 const F = { q: '', res: [], i: -1, coord: null, ring: null, pin: null, list: false };
+let findG = null; // (beta 7.53) the Globe's items as Find's entries: made again only after the list changed (what is shown of one is worked out when it is shown)
 function findEntries() {
   let E = []; try { E = (A.sites() || []).slice(); } catch (e) { E = []; }
-  if (shown()) G.items.filter((x) => x.type !== 'folder').forEach((x) => E.push({ kind: 'globe', keys: [x.name], name: x.name, sub: `Globe ${TYPE[x.type].toLowerCase()}${gPath(x) ? ` · ${gPath(x)}` : ''}`, ll: gAt(x), gid: x.id }));
+  if (shown()) {
+    if (!findG) { findG = []; for (const x of G.items) if (x.type !== 'folder') findG.push({ kind: 'globe', keys: [x.name], name: x.name, gid: x.id, get sub() { return `Globe ${TYPE[x.type].toLowerCase()}${gPath(x) ? ` · ${gPath(x)}` : ''}`; }, get ll() { return gAt(x); } }); }
+    for (const e of findG) E.push(e);
+  }
   return E;
 }
 function findCompute() { const q = $('ggQ').value.trim(); F.q = q; F.coord = C.parseLatLon(q); F.res = F.coord || !q ? [] : C.rankAll(q, findEntries()); F.i = -1; $('ggFindClr').hidden = !$('ggQ').value; }
@@ -680,16 +966,17 @@ function findUnmark() { fLayer.clearLayers(); F.ring = F.pin = null; $('ggCard')
 function findShow(i) {
   if (!F.res.length) return; F.i = ((i % F.res.length) + F.res.length) % F.res.length; const m = F.res[F.i], e = m.e;
   findUnmark(); jump(e.ll, Math.max(map.getZoom(), 18));
-  F.ring = L.marker(e.ll, { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [54, 54], iconAnchor: [27, 27], html: '<div class="gg-ring"></div>' }) }).addTo(fLayer);
+  F.ring = L.marker(e.ll, { pane: 'ggTopPane', interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [54, 54], iconAnchor: [27, 27], html: '<div class="gg-ring"></div>' }) }).addTo(fLayer);
   const Cd = $('ggCard'); Cd.className = ''; Cd.hidden = false;
   const act = e.kind === 'osite' ? `<button type="button" class="gg-b primary" data-fc="switch">Switch to ${esc(e.proj)}…</button>` : e.kind === 'globe' ? '<button type="button" class="gg-b primary" data-fc="gedit">Edit it</button>' : '<button type="button" class="gg-b primary" data-fc="form">Open its form</button>';
   Cd.innerHTML = `<div class="t"><b>◎ ${esc(e.name)}</b><button type="button" class="x" data-fc="x" aria-label="Stop marking it">✕</button></div><div class="s">${esc(e.sub)} · match ${F.i + 1} of ${F.res.length}</div><div class="row">${act}${F.res.length > 1 ? '<button type="button" class="gg-b" data-fc="next">Next match ›</button>' : ''}</div>`;
-  if (e.kind === 'globe' && gi(e.gid)) { if (!gVis(gi(e.gid))) C.setVis(G.items, e.gid, true); G.sel = e.gid; gDraw(); layRender(); }
+  if (e.kind === 'globe' && gi(e.gid)) { if (!gVis(gi(e.gid))) visSet(e.gid, true); G.sel = e.gid; G.multi.clear(); gDraw(); layRender(); }
+  else if (e.kind !== 'globe' && e.kind !== 'osite' && A.showWork) A.showWork(); // (a site of the project you work on, unticked in Projects: on the map again)
   findListRender(); log('globe.find', { kind: e.kind, n: F.res.length, rank: m.rank });
 }
 function findCoord() {
   const c = F.coord; if (!c) return; findUnmark(); jump([c.lat, c.lon], Math.max(map.getZoom(), 18));
-  F.pin = L.marker([c.lat, c.lon], { interactive: false, keyboard: false, zIndexOffset: 950, icon: L.divIcon({ className: 'gg-tpin', iconSize: [34, 44], iconAnchor: [17, 43], html: '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43S3 27.5 3 16.5a14 14 0 0 1 28 0C31 27.5 17 43 17 43Z" fill="#e6007e" stroke="#fff" stroke-width="2"/><path d="M17 9v15M9.5 16.5h15" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>' }) }).addTo(fLayer);
+  F.pin = L.marker([c.lat, c.lon], { pane: 'ggTopPane', interactive: false, keyboard: false, zIndexOffset: 950, icon: L.divIcon({ className: 'gg-tpin', iconSize: [34, 44], iconAnchor: [17, 43], html: '<svg width="34" height="44" viewBox="0 0 34 44"><path d="M17 43S3 27.5 3 16.5a14 14 0 0 1 28 0C31 27.5 17 43 17 43Z" fill="#e6007e" stroke="#fff" stroke-width="2"/><path d="M17 9v15M9.5 16.5h15" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>' }) }).addTo(fLayer);
   const Cd = $('ggCard'); Cd.className = 'll'; Cd.hidden = false;
   Cd.innerHTML = `<div class="t"><b id="ggCardLL">${C.fmtLL(c.lat, c.lon)}</b><button type="button" class="x" data-fc="x" aria-label="Remove the temporary pin">✕</button></div><div class="s">A temporary pin: not a record, not saved, not on the plan.</div><div class="row"><button type="button" class="gg-b primary" data-fc="copy">Copy</button><button type="button" class="gg-b" data-fc="sv">Street View ↗</button><button type="button" class="gg-b" data-fc="toglobe">Add to Globe</button><button type="button" class="gg-b" data-fc="addpin">Add Pin here</button></div>`;
   F.list = false; findListRender(); log('globe.find', { kind: 'latlong' });
@@ -699,8 +986,9 @@ function findBack() { F.list = false; findListRender(); $('ggQ').blur(); map.get
 function findFocus() { if (!A.pane().open) A.openPane(); $('ggFindClr').hidden = !$('ggQ').value; const q = $('ggQ'); q.focus(); q.select(); if (F.q) { F.list = true; findListRender(); } }
 function findWire() {
   const q = $('ggQ'); q.title = `${isMac ? 'Cmd' : 'Ctrl'}+F: here and back. Enter: the next match. Esc: the map.`;
-  q.addEventListener('input', () => { findCompute(); findUnmark(); F.list = !!F.q; findListRender(); });
-  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findGo(); } });
+  let typed = 0; const now = () => { clearTimeout(typed); typed = 0; findCompute(); findUnmark(); F.list = !!F.q; findListRender(); };
+  q.addEventListener('input', () => { clearTimeout(typed); if (G.items.length > 30000) typed = setTimeout(now, 220); else now(); }); // (a very large plan: looked through once the typing stops a moment)
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (typed) now(); findGo(); } });
   q.addEventListener('focus', () => { if (F.q && F.i < 0 && !F.pin) { findCompute(); F.list = true; findListRender(); } });
   $('ggFindClr').addEventListener('click', () => { q.value = ''; findCompute(); findUnmark(); F.list = false; findListRender(); q.focus(); });
   $('ggFindListBtn').addEventListener('click', () => { if (!F.q) { q.focus(); return; } F.list = !F.list; findListRender(); });
@@ -718,7 +1006,7 @@ function findWire() {
     else if (k === 'copy' && c) { const t = C.fmtLL(c.lat, c.lon), no = () => say('Copying is not allowed here: select the numbers on the card.', 3200); try { navigator.clipboard.writeText(t).then(() => say(`Copied: ${t}`, 2200, 'Globe: a place copied')).catch(no); } catch (x) { no(); } }
     else if (k === 'sv' && c) A.streetView(c.lat, c.lon);
     else if (k === 'addpin' && c) { if (appBusy()) { say('Close what is open first, then Add Pin here.', 3000); return; } A.addPinAt(c.lat, c.lon); }
-    else if (k === 'toglobe' && c) { viewSet(false); const it = gAdd({ type: 'pin', name: C.fmtLL(c.lat, c.lon), parent: gTarget(), lat: c.lat, lon: c.lon, ...G.last.pin, data: [] }); if (it.parent && gi(it.parent)) gi(it.parent).open = true; findUnmark(); $('ggQ').value = ''; findCompute(); findListRender(); log('globe.add', { type: 'pin', from: 'find' }); if (globeSet(true)) edOpen(it.id, true); else { gDraw(); layRender(); } }
+    else if (k === 'toglobe' && c) { viewSet(false); const it = gAdd({ type: 'pin', name: C.fmtLL(c.lat, c.lon), parent: gTarget(), lat: c.lat, lon: c.lon, ...G.last.pin, data: [] }); openF(it.parent); findUnmark(); $('ggQ').value = ''; findCompute(); findListRender(); log('globe.add', { type: 'pin', from: 'find' }); if (globeSet(true)) edOpen(it.id, true); else { gDraw(); layRender(); } }
   });
 }
 
@@ -736,6 +1024,7 @@ function keysWire() {
       e.preventDefault(); if (document.activeElement === q) findBack(); else findFocus(); return;
     }
     if (e.key === 'Escape') {
+      if (DND.id) { dndEnd(); return; }
       if (!$('ggCtx').hidden) { menuClose(); return; }
       if (!$('ggImp').hidden) { $('ggImpNo').click(); return; }
       if (!$('ggKmz').hidden) { $('ggKmz').hidden = true; return; }
@@ -786,7 +1075,7 @@ ${TOOL('close', I_X, 'Close', ' aria-label="Close the Globe tools"')}
 <div id="ggCtx" hidden role="menu" aria-label="Layers menu"></div>
 <div class="overlay" id="ggImp" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggImpT"><h3 id="ggImpT">Import</h3><p id="ggImpSum"></p><div id="ggImpMore"></div><label class="gg-field" id="ggImpIntoF" for="ggImpInto">Put it in<select id="ggImpInto"></select></label><div class="gg-row" style="justify-content:flex-end"><button type="button" class="btn small" id="ggImpNo">Cancel</button><button type="button" class="btn small primary" id="ggImpYes">Import</button></div></div></div>
 <input type="file" id="ggFile" hidden accept=".kmz,.kml,.csv,.txt,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,text/csv">
-<div class="overlay" id="ggKmz" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggKmzT"><h3 id="ggKmzT">Export KMZ</h3><p id="ggKmzSum"></p><div class="gg-row"><button type="button" class="btn small primary" id="ggKmzSave">Save the KMZ</button><button type="button" class="btn small" id="ggKmzCopy">Copy the KML</button><span style="flex:1"></span><button type="button" class="btn small" id="ggKmzClose">Close</button></div><span id="ggKmzSay" role="status"></span><label class="gg-field" for="ggKmzText">doc.kml, the file inside the KMZ<textarea id="ggKmzText" readonly spellcheck="false"></textarea></label></div></div>`;
+<div class="overlay" id="ggKmz" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggKmzT"><h3 id="ggKmzT">Export KMZ</h3><p id="ggKmzSum"></p><div class="gg-row"><button type="button" class="btn small primary" id="ggKmzSave">Save the KMZ</button><button type="button" class="btn small" id="ggKmzCopy">Copy the KML</button><span style="flex:1"></span><button type="button" class="btn small" id="ggKmzClose">Close</button></div><span id="ggKmzSay" role="status"></span><label class="gg-field" id="ggKmzTextF" for="ggKmzText">doc.kml, the file inside the KMZ<textarea id="ggKmzText" readonly spellcheck="false"></textarea></label></div></div>`;
 
 /** (beta 7.52, two views) On a computer, two views. The Globe view: Globe in the middle of the bottom bar and the small camera under the location
     button. The Capture view (the screen as before): Capture in the middle, the small Globe under the location button. The two buttons trade places;
@@ -809,25 +1098,27 @@ function layout(on, st) {
 function viewSet(cap) {
   if (!desk()) return false; cap = !!cap; const st = A.pane(); if (!!st.gcap === cap) return true;
   const m = F.res[F.i]; if (cap && m && m.e && m.e.kind === 'globe') findUnmark(); // (a Globe pin found: put away with the Globe)
-  if (cap) st.gcap = 1; else delete st.gcap; A.persist(); layout(true);
+  if (cap) st.gcap = 1; else delete st.gcap; A.persist(); layout(true); if (A.viewChanged) A.viewChanged(cap);
   findCompute(); findListRender(); layRender(); log('globe.view', { v: cap ? 'capture' : 'globe' });
   return true;
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
-function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#gg(Btn|Lay|Split|Rows|Bar)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || !$('ggCtx').hidden)) };
+function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
+const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
   const box = document.createElement('div'); box.innerHTML = HTML; const app = $('app') || document.body; while (box.firstChild) app.appendChild(box.firstChild);
-  gLayer = L.layerGroup().addTo(map); dLayer = L.layerGroup().addTo(map); fLayer = L.layerGroup().addTo(map);
+  cvWire(); gLayer = L.layerGroup().addTo(map); dLayer = L.layerGroup().addTo(map); fLayer = L.layerGroup().addTo(map);
   ready = true;
   layWire(); menuWire(); edWire(); barWire(); drawWire(); kmzWire(); impWire(); findWire(); keysWire();
   window.addEventListener('pagehide', gSaveNow); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gSaveNow(); });
   window.addEventListener('resize', () => { if (!$('ggEd').hidden) edClamp(); });
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
-  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; return kmzBytes(); } };
+  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
+    CV, LV, DND, hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+    at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }
 window.GeGlobe = GG;

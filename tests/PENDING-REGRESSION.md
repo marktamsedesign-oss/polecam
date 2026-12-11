@@ -4,6 +4,52 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.53 / 2.45.54 = main 2.45.54 (on beta 7.52 and main 2.45.53): Globe: large plans, rows dragged, the projects' ticks
+
+The owner (11 Dec, with a photo of the map covered by the names of thousands of pins): "import error limit to 30mb. can you remove this
+limit? i am dealing with a large number of data so please allow it", "do not show all of the labels. if the user zoom then show other
+labels as necessary", "make necessary adjustment that a large amount of kmz be able to load/handled by the app without an error for all
+devices. and if globe button is used, the projects can also be deselect (add a deselect or select button on projects", then "add a drag
+and drop on layers to re arrange on layers.. i want do draw folder to another folder ... a multiple folder or pins or elements will be
+allow to be drag and drop to arrange", and "push to beta and main". "All devices" was read as any computer, weak or strong: the Globe
+stays on a computer only, a phone or a tablet as before. He chose the numbers and, for the projects, a tick on each and one for all.
+
+The same change on beta and on main (main without beta's numbers).
+
+1. **No limit on a file's size or on the number of items** (`vendor/globe/globecore.js`: `xmlFeed`, `kmlReader`, `zipDir`, `zipStream`,
+   `kmzEach`, `csvReader`; `impRead` in `vendor/globe/globe.js`): a KMZ, KML or CSV is read piece by piece, with a count and Cancel; what
+   else a KMZ holds (pictures) is passed over, not read. Before: 30 MB and 5,000 items. What bounds a plan now is the computer's memory.
+   The KMZ made is packed (`zipPack`), in pieces; its KML text is shown only up to 5,000 items.
+2. **One canvas, names where there is room** (`cvRender`, `hitAt`, `cvWire`): the plan's pins, paths and polygons are drawn on one
+   canvas, only what is on the screen. Where the pins crowd, one per few pixels is drawn, and a name is written only where no other name
+   is (at most 3,000); zoomed in, the others come. A click, a right-click and the pointer still find the item under them.
+3. **The Layers list** (`LV`, `pickMany`, `DND`, `layMove`; `moveItems` in the core): above 400 rows only the rows on the page are made.
+   Rows are picked with Ctrl (Cmd) and Shift and dragged: onto a folder (into it), or between two rows (a line shows where); several at
+   once; a folder never into itself (it says so); Esc stops it. Kept.
+4. **Kept in parts** (`layers2`, parts of 1,000 items; `mark(it)`, `gSave(it)`): a plan above 20,000 items saves only the parts that
+   changed. A plan kept by Beta 7.51 or 7.52 (one record, `layers`) is read once and then kept in parts; the record of before is left.
+5. **The projects' ticks** (`workHidden`, `workApply`, `workBack`, `ppShowAll` in `app.js`; `body.pp-nowork` and `#ppSel` in
+   `index.html`): in the Globe view the project you work on has a tick too, and one tick on the Projects heading is for all of them.
+   Unticked, its pins, lines and labels leave the map (their panes hidden; nothing deleted; the GPS dot in a pane of its own stays). It
+   comes back when its name is clicked, one of its sites is found, one of its records is saved, or a cable or a place is worked on. In
+   the Capture view and on a phone or a tablet the project you work on is always shown, as before.
+
+Run before the push (11 Dec), on beta and on main:
+the Globe's own tests (`tests/globe.test.cjs` 25 of 25; `tests/globe.spec.cjs` 9 of 9, among them a made-up plan of 24,000 pins, 300 paths
+and 100 polygons in a KMZ that also holds a 31 MB picture, rows dragged, the projects' ticks, a plan kept by 7.52), with
+`tests/tutorial-search.test.cjs` and `tests/offline.test.cjs`: 81 of 81. By hand, made-up plans of 120,000 pins (the map drawn in 6 to
+56 ms; click, right-click, rows dragged, kept after a reload) and of 300,000 pins, 4,000 paths and 800 polygons (read in 3 s, drawn in
+2 to 123 ms, 304,921 rows with 42 on the page, its KMZ made in 3 s). The quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`):
+beta 764 of 768, 3 skipped (two screenshot tests, the private template), 1 failed: the new rows-dragged test, which looked for the balloon
+before the map had taken the closed one away (0.2 s; three lanes running); the test now waits for that (alone 3 of 3, in the Globe's file
+9 of 9); main, with the test corrected, 612 of 613, 1 skipped, none failed. The regression that needs no private input (`python3
+tests/run_all.py --only regression/`): on beta 38 files passed, 2287 of 2287 checks, none failed (83 min; the 38 files that need private
+inputs skipped); on main: run before its push (see main's copy of this file).
+
+Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
+38 files skipped); the owner's own large KMZ; the packed KMZ opened in Google Earth; a weak computer; Firefox and Safari (the browser
+tests run in Chromium only); the APK on two phones (the Globe is not shown on a phone).
+
 ## Beta 7.51 and 7.52 / 2.45.53 = main 2.45.53 (on beta 7.50 and main 2.45.52): Globe, two views; riser detail on the plan
 
 The owner (7 to 11 Dec): "a new button on the app with a icon image of globe/earth ... to create a table top high level plan in kmz format

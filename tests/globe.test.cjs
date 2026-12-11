@@ -10,7 +10,11 @@
    - the KML written and read back the same; one folder only; one element only (the owner, 11 Dec: "allow export on each element when right clicked");
      a Google Earth file; a CSV of places; a KMZ stored and packed;
    - the Layers list: a folder's tick goes to everything under it ("deselecting a folder should deselect all under it"); a folder's shared look
-     ("allow folder selection to be edited (right clicked) and share the same style+icon").
+     ("allow folder selection to be edited (right clicked) and share the same style+icon");
+   - (beta 7.53) large plans (11 Dec: "import error limit to 30mb. can you remove this limit? i am dealing with a large number of data"): a KML and a
+     CSV read piece by piece are the same as read at once, at every cut; no limit of items; the KMZ written in pieces, packed, read back piece by
+     piece, a reading stopped; a zip64 KMZ; rows put elsewhere ("add a drag and drop on layers … i want do draw folder to another folder … a
+     multiple folder or pins or elements"): into a folder, before or after a row, several at once, a folder never into itself.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -297,4 +301,115 @@ test('a folder\'s shared look: its pins get one icon and style, its paths and po
   assert.equal(P.shareLook(L, 'a', { line: { color: '#0000ff', width: 6 } }), 0, 'the same again: nothing changed');
   assert.equal(P.shareLook(L, 'b', { pin: { icon: 'flag' } }), 2); assert.equal(P.shareLook(L, 'x', { pin: { icon: 'flag' } }), 1, 'one pin: only that pin');
   assert.equal(P.shareLook(L, 'a', null), 0);
+});
+
+/* ---- beta 7.53: large plans (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i am dealing with a large number of data";
+   "make necessary adjustment that a large amount of kmz be able to load/handled by the app without an error"); rows put elsewhere ("add a drag and
+   drop on layers … i want do draw folder to another folder … a multiple folder or pins or elements") ---- */
+const GE_KML = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+<Document><name>Plan &amp; more</name><open>1</open>
+<Style id="a"><IconStyle><color>ff0000ff</color><scale>1.3</scale><Icon><href>http://maps.google.com/mapfiles/kml/pushpin/ylw-pushpin.png</href></Icon></IconStyle><LabelStyle><scale>0</scale></LabelStyle></Style>
+<StyleMap id="m"><Pair><key>normal</key><styleUrl>#a</styleUrl></Pair><Pair><key>highlight</key><styleUrl>#late</styleUrl></Pair></StyleMap>
+<!-- a comment > with a sign -->
+<Folder><name>F &lt;1&gt;</name><visibility>0</visibility><description><![CDATA[<b>bold</b> ]] > text]]></description>
+  <Placemark><name>P1</name><styleUrl>#m</styleUrl><ExtendedData><Data name="k"><value>v &#38; w</value></Data><SchemaData><SimpleData name="s">t</SimpleData></SchemaData></ExtendedData><Point><coordinates>125.1,7.2,0</coordinates></Point></Placemark>
+  <Folder><name>Inner</name><open>1</open>
+    <Placemark><name>L1</name><styleUrl>#late</styleUrl><LineString><coordinates>125.1,7.2,0 125.2,7.3,0
+ 125.3,7.4,0</coordinates></LineString></Placemark>
+    <Placemark><name>Multi</name><Style><LineStyle><color>ff00ff00</color><width>4</width></LineStyle><PolyStyle><color>7f0000ff</color></PolyStyle></Style><MultiGeometry><Point><coordinates>125,7</coordinates></Point><Polygon><outerBoundaryIs><LinearRing><coordinates>125,7 125.1,7 125.1,7.1 125,7</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry></Placemark>
+  </Folder>
+  <NetworkLink><name>x</name></NetworkLink>
+  <Placemark><name>nothing</name></Placemark>
+</Folder>
+<Style id="late"><LineStyle><color>ffff0000</color><width>6</width></LineStyle><LabelStyle><color>ff112233</color></LabelStyle></Style>
+<Placemark><name>Top</name><description>plain &lt;text&gt;</description><Point><coordinates>125.5,7.5</coordinates></Point></Placemark>
+</Document></kml>`;
+const plain = (r) => JSON.parse(JSON.stringify(r));
+
+test('a KML read piece by piece is the same as read at once: at every cut, in small pieces; a look defined after its use', () => {
+  const whole = plain(P.kmlRead(GE_KML, { icons: ['pin'] }));
+  assert.equal(whole.name, 'Plan & more'); assert.deepEqual(whole.items.map((x) => `${x.type}:${x.name}`), ['folder:F <1>', 'pin:P1', 'folder:Inner', 'line:L1', 'pin:Multi (1)', 'poly:Multi (2)', 'pin:Top']);
+  assert.equal(whole.items[3].width, 6, 'the look written after the path that uses it'); assert.equal(whole.items[3].color, '#0000ff');
+  assert.equal(whole.items[0].desc, '<b>bold</b> ]] > text'); assert.deepEqual(whole.items[1].data, [{ k: 'k', v: 'v & w' }, { k: 's', v: 't' }]);
+  for (let i = 0; i <= GE_KML.length; i++) { const r = P.kmlReader({ icons: ['pin'] }); r.push(GE_KML.slice(0, i)); r.push(GE_KML.slice(i)); assert.deepEqual(plain(r.end()), whole, `cut at ${i}`); }
+  for (const n of [1, 2, 3, 7, 50]) { const r = P.kmlReader({ icons: ['pin'] }); for (let i = 0; i < GE_KML.length; i += n) r.push(GE_KML.slice(i, i + n)); assert.deepEqual(plain(r.end()), whole, `pieces of ${n}`); }
+  // counted as it is read (the progress shown), and stopped at a number when one is asked for
+  const r = P.kmlReader(); r.push(GE_KML.slice(0, GE_KML.indexOf('<NetworkLink'))); assert.equal(r.count(), 6, 'what was read so far'); r.push(GE_KML.slice(GE_KML.indexOf('<NetworkLink'))); assert.equal(r.end().items.length, 7);
+  const cut = P.kmlRead(GE_KML, { max: 2 }); assert.equal(cut.more, true); assert.equal(cut.items.length, 2, 'folders count too');
+  // several features at the top of the file: the Document is one folder among them
+  const two = P.kmlRead('<kml><Document><name>D</name><Placemark><name>a</name><Point><coordinates>1,2</coordinates></Point></Placemark></Document><Placemark><name>b</name><Point><coordinates>3,4</coordinates></Point></Placemark><Folder><name>F</name></Folder></kml>');
+  assert.deepEqual(two.items.map((x) => [x.type, x.name, (two.items.find((y) => y.id === x.parent) || {}).name || null]), [['folder', 'D', null], ['pin', 'a', 'D'], ['pin', 'b', null], ['folder', 'F', null]]);
+  for (const t of ['', 'not xml at all < b', '<kml><Document/></kml>']) assert.deepEqual(P.kmlRead(t).items, [], JSON.stringify(t));
+});
+
+test('a large plan: no limit of items; written in pieces, packed, and read back from the KMZ piece by piece; a reading stopped', async () => {
+  const big = [{ id: 'g1', type: 'folder', name: 'Sites', parent: null, vis: true, open: false }];
+  for (let i = 0; i < 30000; i++) big.push({ id: `g${i + 2}`, type: 'pin', name: `MU-${i}`, lat: 7 + (i % 300) / 1e3, lon: 125 + Math.floor(i / 300) / 1e3, icon: 'pin', color: '#e03131', size: 1, op: 1, vis: true, desc: i % 100 ? '' : `Made-up site ${i}`, data: [], parent: 'g1' });
+  for (let i = 0; i < 200; i++) big.push({ id: `g${40000 + i}`, type: 'line', name: `Route ${i}`, pts: [[7 + i / 1e3, 125], [7 + i / 1e3, 125.2], [7.1 + i / 1e3, 125.3]], color: '#f08c00', width: 3, op: 1, vis: true, desc: '', data: [], parent: null });
+  const text = P.buildGlobeKml(big, { name: 'Large' }), pieces = [...P.kmlPieces(big, { name: 'Large' })];
+  assert.ok(pieces.length > 5, 'written in pieces'); assert.equal(pieces.join(''), text);
+  const back = P.kmlRead(text); assert.equal(back.items.length, 30201, 'all of it: no limit'); assert.equal(back.more, false); assert.equal(back.skipped, 0);
+  assert.equal(back.items[30000].name, 'MU-29999'); assert.equal(back.items[30200].pts.length, 3);
+  // the KMZ: packed (where this computer can), each part's sum and size right; read back whole and piece by piece
+  const z = await P.zipPack([{ name: 'doc.kml', pieces: P.kmlPieces(big, { name: 'Large' }) }, { name: 'files/a.png', data: new Uint8Array([1, 2, 3]), pack: false }]);
+  const blob = new Blob(z.parts), u8 = new Uint8Array(await blob.arrayBuffer()); assert.equal(blob.size, z.size); assert.ok(z.size < text.length / 4, `packed: ${z.size} bytes for ${text.length}`);
+  const dir = await P.zipDir(blob); assert.deepEqual(dir.map((e) => [e.name, e.method, e.usize]), [['doc.kml', 8, Buffer.byteLength(text)], ['files/a.png', 0, 3]]);
+  assert.deepEqual(await P.zipDir(u8), dir, 'the same from bytes as from a file'); assert.deepEqual(P.zipList(u8).map((e) => e.name), ['doc.kml', 'files/a.png']);
+  assert.equal(zlib.inflateRawSync(Buffer.from(u8.buffer, dir[0].lho + 30 + 7, dir[0].csize)).toString(), text, 'a zip any tool reads');
+  assert.equal(new DataView(u8.buffer).getUint32(dir[0].lho + 14, true), P.crc32(Buffer.from(text)), 'the sum of the whole text, in the file\'s header');
+  assert.deepEqual([...await P.zipRead(blob, dir[1])], [1, 2, 3]); assert.equal((await P.kmzKmls(blob))[0].text, text);
+  const rd = P.kmlReader(); let ticks = 0, bytes = 0; assert.equal(await P.kmzEach(blob, () => rd, { tick: (n) => { ticks++; bytes += n; } }), 1);
+  const r = rd.end(); assert.equal(r.items.length, 30201); assert.equal(r.name, 'Large'); assert.ok(ticks > 3, `in ${ticks} pieces`); assert.equal(bytes, Buffer.byteLength(text));
+  await assert.rejects(P.kmzEach(blob, () => P.kmlReader(), { stop: () => true }), /stopped/);
+  await assert.rejects(P.zipDir(new Blob([new Uint8Array(100)])), /notzip/); await assert.rejects(P.kmzEach(new Blob([P.makeZip([{ name: 'a.txt', data: 'x' }])]), () => P.kmlReader()), /nokml/);
+  // not packed when asked so (a computer without the packer writes it this way)
+  const st = await P.zipPack([{ name: 'doc.kml', pieces: P.kmlPieces(big.slice(0, 50), {}) }], { pack: false }); const sd = await P.zipDir(new Blob(st.parts)); assert.equal(sd[0].method, 0); assert.equal(P.kmlRead((await P.kmzKmls(new Blob(st.parts)))[0].text).items.length, 50);
+});
+
+test('a zip64 KMZ (what the zip tools write for a very large file) is read', async () => {
+  const kml = P.buildGlobeKml(ITEMS2, { name: 'Zip64' }), raw = Buffer.from(kml), name = Buffer.from('doc.kml'), crc = P.crc32(raw);
+  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255], u64 = (v) => [...u32(v >>> 0), ...u32(Math.floor(v / 4294967296))], F = 0xffffffff;
+  const pad = Buffer.alloc(11, 0x20); // (something before the file, so its place is not 0)
+  const local = Buffer.from([0x50, 0x4b, 3, 4, ...u16(45), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(F), ...u32(F), ...u16(name.length), ...u16(20), ...name, ...u16(1), ...u16(16), ...u64(raw.length), ...u64(raw.length)]);
+  const cen = Buffer.from([0x50, 0x4b, 1, 2, ...u16(45), ...u16(45), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(F), ...u32(F), ...u16(name.length), ...u16(28), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(F), ...name, ...u16(1), ...u16(24), ...u64(raw.length), ...u64(raw.length), ...u64(pad.length)]);
+  const co = pad.length + local.length + raw.length;
+  const end64 = Buffer.from([0x50, 0x4b, 6, 6, ...u64(44), ...u16(45), ...u16(45), ...u32(0), ...u32(0), ...u64(1), ...u64(1), ...u64(cen.length), ...u64(co)]);
+  const loc64 = Buffer.from([0x50, 0x4b, 6, 7, ...u32(0), ...u64(co + cen.length), ...u32(1)]);
+  const end = Buffer.from([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(0xffff), ...u16(0xffff), ...u32(F), ...u32(F), ...u16(0)]);
+  const file = new Uint8Array(Buffer.concat([pad, local, raw, cen, end64, loc64, end]));
+  for (const src of [file, new Blob([file])]) {
+    const dir = await P.zipDir(src); assert.deepEqual(dir.map((e) => [e.name, e.usize, e.csize, e.lho]), [['doc.kml', raw.length, raw.length, pad.length]]);
+    const rd = P.kmlReader(); await P.kmzEach(src, () => rd); const r = rd.end(); assert.equal(r.name, 'Zip64'); assert.equal(r.items.length, 6);
+  }
+});
+
+test('a CSV read piece by piece is the same as read at once, at every cut; no limit of rows', () => {
+  const csv = 'Name;Lat;Long;Note\r\n"A ""x""";7.1;125.2;"two\nlines"\r\nB;7.5;125.3;\n\n;;;\nC;bad;125;z\r', whole = P.csvPins(csv);
+  assert.deepEqual(whole.pins.map((p) => [p.name, p.lat, p.lon]), [['A "x"', 7.1, 125.2], ['B', 7.5, 125.3]]); assert.deepEqual(whole.pins[0].data, [{ k: 'Note', v: 'two\nlines' }]);
+  for (let i = 0; i <= csv.length; i++) { const r = P.csvReader(); r.push(csv.slice(0, i)); r.push(csv.slice(i)); assert.deepEqual(r.end(), whole, `cut at ${i}`); }
+  for (const t of ['', '7.1,125.2\n7.2,125.3', 'a,b\n1,2', 'lat,lon\n']) { const r = P.csvReader(); for (const c of t) r.push(c); assert.deepEqual(r.end(), P.csvPins(t), JSON.stringify(t)); }
+  let big = 'name,lat,lon\n'; for (let i = 0; i < 12000; i++) big += `P${i},${(7 + i / 1e5).toFixed(5)},125.5\n`;
+  const r = P.csvReader(); for (let i = 0; i < big.length; i += 4096) r.push(big.slice(i, i + 4096)); assert.equal(r.count(), 12000); const all = r.end(); assert.equal(all.pins.length, 12000, 'no limit'); assert.equal(all.more, false); assert.equal(all.pins[11999].name, 'P11999');
+  assert.equal(P.csvPins(big, { max: 10 }).pins.length, 10); assert.equal(P.csvPins(big, { max: 10 }).more, true);
+});
+
+test('rows put elsewhere: into a folder, before or after a row, to the end; several at once keep their order; a folder never into itself', () => {
+  const L = () => [{ id: 'f1', type: 'folder', parent: null }, { id: 'a', type: 'pin', parent: 'f1' }, { id: 'f2', type: 'folder', parent: 'f1' }, { id: 'b', type: 'pin', parent: 'f2' }, { id: 'c', type: 'pin', parent: null }, { id: 'f3', type: 'folder', parent: null }];
+  const tree = (items) => { const ix = P.listIndex(items), walk = (pid) => (ix.kids.get(pid) || []).map((x) => (x.type === 'folder' ? `${x.id}[${walk(x.id)}]` : x.id)).join(' '); return walk(null); };
+  assert.equal(tree(L()), 'f1[a f2[b]] c f3[]');
+  const mv = (ids, tgt, where) => { const r = P.moveItems(L(), ids, tgt, where); return r && `${tree(r.items)} | ${r.moved.map((x) => x.id).join(',')}`; };
+  assert.equal(mv(['f1'], 'f3', 'into'), 'c f3[f1[a f2[b]]] | f1', 'a folder into another, with all in it');
+  assert.equal(mv(['c'], 'f2', 'into'), 'f1[a f2[b c]] f3[] | c'); assert.equal(mv(['c'], 'a', 'before'), 'f1[c a f2[b]] f3[] | c'); assert.equal(mv(['c'], 'f2', 'after'), 'f1[a f2[b] c] f3[] | c');
+  assert.equal(mv(['f2'], 'c', 'before'), 'f1[a] f2[b] c f3[] | f2'); assert.equal(mv(['a', 'b'], null), 'f1[f2[]] c f3[] a b | a,b', 'to the end of the list, in no folder');
+  assert.equal(mv(['c', 'b', 'a'], 'f3', 'into'), 'f1[f2[]] f3[a b c] | a,b,c', 'several: in the order of the list, whatever the order they were picked in');
+  assert.equal(mv(['f1', 'a', 'b'], 'f3', 'into'), 'c f3[f1[a f2[b]]] | f1', 'what is inside a folder that moves goes with it, where it is');
+  assert.equal(mv(['f3', 'c'], 'a', 'after'), 'f1[a c f3[] f2[b]] | c,f3');
+  for (const [ids, tgt, where, why] of [[['f1'], 'f2', 'into', 'into a folder inside it'], [['f1'], 'b', 'before', 'beside an item inside it'], [['f1'], 'f1', 'into', 'into itself'], [['a'], 'a', 'after', 'beside itself'], [['a'], 'c', 'into', 'into a pin'], [['a'], 'gone', 'into', 'a row that is not there'], [['gone'], 'f3', 'into', 'nothing to move'], [['a'], 'c', 'sideways', 'no such place']])
+    assert.equal(P.moveItems(L(), ids, tgt, where), null, why);
+  // the list's index, and the folders with something unticked in them (their tick is shown half on)
+  const items = L(); items[3].vis = false; const ix = P.listIndex(items);
+  assert.equal(ix.by.get('b'), items[3]); assert.deepEqual(P.kidsOf(items, 'f1', ix).map((x) => x.id), ['a', 'f2']); assert.deepEqual(P.under(items, 'f1', ix).map((x) => x.id), P.under(items, 'f1').map((x) => x.id));
+  assert.deepEqual([...P.someOff(items, ix)].sort(), ['f1', 'f2']); assert.equal(P.visState(items, 'f1', ix), 'some'); assert.equal(P.visState(items, 'f3', ix), 'on');
+  const ch = []; assert.equal(P.setVis(items, 'f1', false, ix, ch), 3); assert.deepEqual(ch.map((x) => x.id).sort(), ['a', 'f1', 'f2'], 'what changed is told (only that is written again)');
 });

@@ -373,7 +373,7 @@
     return v;
   }
   const dbGet = async (st, k) => unpack(await tx(st, 'readonly', (s) => s.get(k)));
-  const dbPut = async (st, v) => { const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); };
+  const dbPut = async (st, v) => { try { if (st === 'points' && v && S.pane && S.pane.hideWork && v.project === S.project) workBack(); } catch (e) { /* (before the settings are read: nothing to put back) */ } const p = await pack(v); return tx(st, 'readwrite', (s) => s.put(p)); }; // ((beta 7.53) a record saved in a project unticked in the Globe view: it is on the map again)
   const dbDel = (st, k) => tx(st, 'readwrite', (s) => s.delete(k));
   const dbAll = async (st) => (await tx(st, 'readonly', (s) => s.getAll())).map(unpack);
   const dbKeys = (st) => tx(st, 'readonly', (s) => s.getAllKeys()); // v2.42.4
@@ -1103,10 +1103,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.53';
+  const APP_VER = '2.45.54';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.52'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.53'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1778,6 +1778,7 @@
   map.createPane('refPane'); map.getPane('refPane').style.zIndex = 350; map.getPane('refPane').style.pointerEvents = 'none'; // under the pins, never catches taps
   const refLayer = L.layerGroup().addTo(map), refLabels = L.layerGroup().addTo(map);
   const poleLayer = L.layerGroup().addTo(map);
+  map.createPane('gpsPane'); map.getPane('gpsPane').style.zIndex = 402; map.getPane('gpsPane').style.pointerEvents = 'none'; // (beta 7.53) its own pane: it stays when the project you work on is unticked in the Globe view
   const gpsLayer = L.layerGroup().addTo(map);
   if (S.view) map.setView([S.view.lat, S.view.lon], S.view.z); else map.setView([12.3, 122.6], 6);
   map.on('moveend', () => { const c = map.getCenter(); S.view = { lat: c.lat, lon: c.lng, z: map.getZoom() }; persist(); });
@@ -10455,8 +10456,8 @@
     $('gpsDot').className = 'dot ' + q; $('gpsText').textContent = 'GPS ' + txt;
     $('camGpsDot').className = 'dot ' + q; $('camGpsText').textContent = 'GPS ' + txt;
     gpsLayer.clearLayers();
-    L.circle([fix.lat, fix.lon], { radius: fix.acc, color: '#1c7ed6', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(gpsLayer);
-    L.circleMarker([fix.lat, fix.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#1c7ed6', fillOpacity: 1, interactive: false }).addTo(gpsLayer);
+    L.circle([fix.lat, fix.lon], { pane: 'gpsPane', radius: fix.acc, color: '#1c7ed6', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(gpsLayer);
+    L.circleMarker([fix.lat, fix.lon], { pane: 'gpsPane', radius: 7, color: '#fff', weight: 2, fillColor: '#1c7ed6', fillOpacity: 1, interactive: false }).addTo(gpsLayer);
     shutterState();
     if (typeof visitGpsTick === 'function') visitGpsTick();
   }
@@ -26836,6 +26837,20 @@
   function ppState() { S.pane = S.pane || {}; if (S.pane.open == null) S.pane.open = true; S.pane.show = S.pane.show || {}; return S.pane; }
   function ppColor(name) { return PP_COL[Math.max(0, allProjects().indexOf(name)) % PP_COL.length]; }
   function deskOn() { return !!(deskMQ && deskMQ.matches); }
+  // (beta 7.53) In the Globe view the project you work on has a tick too, and one tick on the Projects heading is for all of them (the owner,
+  // 11 Dec: "if globe button is used, the projects can also be deselect (add a deselect or select button on projects"). Unticked, its pins,
+  // lines and labels leave the map: the panes they are drawn in are hidden (index.html, body.pp-nowork). Nothing is deleted; the GPS dot, the
+  // Globe's plan and the other projects stay. It is kept with the project's name, so another project opened is on the map. In the Capture view
+  // and on a phone or a tablet the project you work on is always shown. It comes back by itself when the map goes to it (its name clicked, one
+  // of its sites found), when one of its records is saved, and when a cable or a place is worked on.
+  function workHidden() { const st = ppState(); return !!(st.hideWork && st.hideWork === S.project && deskOn() && !st.gcap && window.GeGlobe); }
+  function workApply() { const h = workHidden(), b = document.body; if (b.classList.contains('pp-nowork') === h) return; b.classList.toggle('pp-nowork', h); if (h) map.closePopup(); }
+  function workBack() { const st = ppState(); if (!st.hideWork) return; delete st.hideWork; persist(); workApply(); if (deskOn() && st.open) ppRows(); }
+  /** How many projects are on the map, of how many (the tick on the Projects heading). */
+  function ppShown() { const st = ppState(), hid = workHidden(); let on = 0, n = 0; for (const x of allProjects()) { n++; if (x === S.project ? !hid : st.show[x]) on++; } return { on, n }; }
+  function ppHead() { const b = $('ppSel'); if (!b) return; const c = ppShown(), all = c.n > 0 && c.on === c.n; b.checked = all; b.indeterminate = !all && c.on > 0; b.disabled = !c.n; b.title = all ? 'All the projects are on the map. Untick: hide them all' : 'Tick: show all the projects on the map'; }
+  /** All the projects on the map, or none (in the Globe view the project you work on too). */
+  function ppShowAll(on) { const st = ppState(); if (on) { allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); delete st.hideWork; } else { st.show = {}; if (deskOn() && !st.gcap && window.GeGlobe && S.project) st.hideWork = S.project; } persist(); workApply(); ppRows(); otherDraw(); LOG.info('pane.all', { on: !!on }); }
   const ppWidth = (w) => Math.round(Math.max(240, Math.min(Number(w) || 292, Math.min(640, innerWidth - 380))));
   function deskLayout() {
     const on = deskOn(), st = ppState(), b = document.body;
@@ -26844,12 +26859,14 @@
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
     try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
+    workApply(); // (beta 7.53) the project you work on, unticked in the Globe view: off the map
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {
-    if (!deskOn()) { if (otherLayer) otherLayer.clearLayers(); return; }
+    if (!deskOn()) { if (otherLayer) otherLayer.clearLayers(); workApply(); return; }
     deskLayout(); // (the bars' heights: the text size may have changed)
     const st = ppState(), names = new Set(allProjects()); let gone = false;
+    if (st.hideWork && st.hideWork !== S.project) { delete st.hideWork; gone = true; workApply(); } // (beta 7.53) another project opened: it is on the map
     for (const k of Object.keys(st.show)) if (!names.has(k)) { delete st.show[k]; gone = true; } // a deleted project is not ticked if made again
     if (gone) persist();
     if (st.open) ppRows(); else $('ppTog').textContent = '»';
@@ -26879,7 +26896,7 @@
     $('ppN').textContent = String(names.length);
     $('ppTog').textContent = st.open ? '«' : '»'; $('ppTog').title = st.open ? 'Close the pane' : 'Open the pane'; $('ppTog').setAttribute('aria-expanded', String(!!st.open));
     box.innerHTML = '';
-    const fig = ppFigures();
+    const fig = ppFigures(), gview = deskOn() && !st.gcap && !!window.GeGlobe; ppHead();
     const list = names.filter((n) => !q || String(n).toUpperCase().includes(q)).map((name) => ({ name, t: fig(name).t, kind: projKind(name), terr: group === 'terr' ? ppTerr(name) : '' }));
     list.sort((x, y) => (sort === 'name' ? 0 : sort === 'new' ? (y.t > x.t) - (y.t < x.t) : (x.t > y.t) - (x.t < y.t)) || String(x.name).localeCompare(String(y.name), undefined, { numeric: true }));
     const gKey = (x) => (group === 'cat' ? x.kind : group === 'terr' ? x.terr || '' : '');
@@ -26898,9 +26915,9 @@
       const m = pmeta(name), work = name === S.project, kind = projKind(name), acc = m.mode === 'acceptance', fg = fig(name);
       const n = acc ? fg.n : fg.poles;
       const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}`; r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
-      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = work || !!st.show[name]; cb.disabled = work;
-      cb.title = work ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
-      cb.addEventListener('change', () => { st.show[name] = cb.checked; persist(); otherDraw(); });
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = work ? !workHidden() : !!st.show[name]; cb.disabled = work && !gview; // (beta 7.53) in the Globe view the project you work on can be unticked too
+      cb.title = work && !gview ? 'The project you work on is always shown' : 'Show it on the map'; cb.setAttribute('aria-label', `Show ${name} on the map`);
+      cb.addEventListener('change', () => { if (work) { if (cb.checked) delete st.hideWork; else st.hideWork = name; persist(); workApply(); } else { st.show[name] = cb.checked; persist(); otherDraw(); } ppHead(); });
       const sw = document.createElement('span'); sw.className = 'pp-sw'; sw.setAttribute('aria-hidden', 'true');
       const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pp-name'; nb.textContent = name; nb.title = `${name}: the map goes there`;
       nb.addEventListener('click', () => ppGo(name));
@@ -26935,7 +26952,7 @@
     ppMenuClose();
     const pts = points.filter((x) => x.project === name && Number.isFinite(x.lat) && Number.isFinite(x.lon));
     if (!pts.length) { toast(`“${name}” has no records yet`); return; }
-    const st = ppState(); if (name !== S.project && !st.show[name]) { st.show[name] = true; persist(); ppRows(); }
+    const st = ppState(); if (name === S.project) workBack(); else if (!st.show[name]) { st.show[name] = true; persist(); ppRows(); }
     if (pts.length === 1) map.setView([pts[0].lat, pts[0].lon], 18); else map.fitBounds(L.latLngBounds(pts.map((x) => [x.lat, x.lon])).pad(0.15), { maxZoom: 19 });
     otherDraw();
   }
@@ -26953,7 +26970,7 @@
     ppMenuClose();
     if (routeMode) { toast('Finish the cable first: tap Done', 3000); return; }
     if (!name || name === S.project) return;
-    const st = ppState(), prev = S.project; if (prev) { st.show[prev] = true; persist(); }
+    const st = ppState(), prev = S.project; if (prev) { st.show[prev] = !workHidden(); delete st.hideWork; persist(); } // ((beta 7.53) a project left unticked stays off the map)
     map.closePopup();
     if (pole) { hlFrom = ''; hlQ = ''; hlId = pole.id; }
     openTask(name, { keepView: !!keepView });
@@ -27027,8 +27044,10 @@
   map.on('moveend', () => { clearTimeout(otherT); if (deskOn() && Object.values(ppState().show).some(Boolean)) otherT = setTimeout(otherDraw, 120); }); // (once the map has stopped: not at each step of a held key)
   $('ppTog').addEventListener('click', () => { const st = ppState(); st.open = !st.open; persist(); deskLayout(); ppRows(); });
   $('ppQ').addEventListener('input', ppRows);
-  $('ppAll').addEventListener('click', () => { const st = ppState(); allProjects().forEach((n) => { if (n !== S.project) st.show[n] = true; }); persist(); ppRows(); otherDraw(); });
-  $('ppNone').addEventListener('click', () => { const st = ppState(); st.show = {}; persist(); ppRows(); otherDraw(); });
+  $('ppAll').addEventListener('click', () => ppShowAll(true));
+  $('ppNone').addEventListener('click', () => ppShowAll(false));
+  $('ppSel').addEventListener('change', (e) => ppShowAll(e.target.checked)); // (beta 7.53) the tick on the Projects heading: all of them, or none
+  try { new MutationObserver(() => { if (S.pane && S.pane.hideWork && ['routing', 'xcdraw', 'fixing', 'xfix'].some((c) => document.body.classList.contains(c))) workBack(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* (a cable or a place worked on: the project is on the map again) */ }
   $('ppNew').addEventListener('click', () => { ppMenuClose(); openNewProject(); });
   $('ppOpenShared').addEventListener('click', () => { ppMenuClose(); $('openShared').click(); }); // v2.43 beta 2.1: beside + New
   $('ppShareMany').addEventListener('click', () => { ppMenuClose(); $('bulkShareBtn').click(); });
@@ -28913,6 +28932,7 @@
         map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
         idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
         pane: ppState, openPane: () => { const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } },
+        viewChanged: () => { workApply(); if (deskOn() && ppState().open) ppRows(); }, showWork: workBack, // (beta 7.53) the tick of the project you work on counts in the Globe view only
         project: () => S.project || '',
         sites: () => {
           const out = [];

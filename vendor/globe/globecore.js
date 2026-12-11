@@ -193,14 +193,16 @@ function kmlColor(hex, op) {
 }
 const kmlIconFile = (it) => `files/${it.icon}_${String(it.color).replace('#', '').toLowerCase()}.png`;
 /** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted). */
-function buildGlobeKml(items, o) {
-  o = o || {}; const out = [], kids = (pid) => items.filter((x) => (x.parent || null) === (pid || null)), ind = (d) => '  '.repeat(d);
+function buildGlobeKml(items, o) { let s = ''; for (const p of kmlPieces(items, o)) s += p; return s; }
+/** The same KML in pieces, one after the other ((beta 7.53) a plan of many thousands of items is written to its file piece by piece, never held as one text). */
+function* kmlPieces(items, o) {
+  o = o || {}; const ix = listIndex(items), kids = (pid) => ix.kids.get(pid || null) || [], ind = (d) => '  '.repeat(d); let out = [], cut = false;
   const coords = (pts) => pts.map((p) => `${(+p[1]).toFixed(7)},${(+p[0]).toFixed(7)},0`).join(' ');
   const data = (it, d) => { const rows = (it.data || []).filter((r) => String(r.k || '').trim()); if (!rows.length) return; out.push(`${ind(d)}<ExtendedData>`); for (const r of rows) out.push(`${ind(d + 1)}<Data name="${xmlEsc(String(r.k).trim())}"><value>${xmlEsc(r.v)}</value></Data>`); out.push(`${ind(d)}</ExtendedData>`); };
   const head = (it, d) => { out.push(`${ind(d)}<name>${xmlEsc(it.name)}</name>`); if (it.vis === false) out.push(`${ind(d)}<visibility>0</visibility>`); if (it.type === 'folder') out.push(`${ind(d)}<open>${it.open === false ? 0 : 1}</open>`); if (String(it.desc || '').trim()) out.push(`${ind(d)}<description>${xmlEsc(it.desc)}</description>`); };
   const lcol = (it) => (it.lcol ? `<color>${kmlColor(it.lcol, 1)}</color>` : ''); // (the name's colour: left to Google Earth's own when none was chosen)
-  const emit = (it, d) => {
-    if (it.type === 'folder') { out.push(`${ind(d)}<Folder>`); head(it, d + 1); walk(it.id, d + 1); out.push(`${ind(d)}</Folder>`); return; }
+  function* emit(it, d) {
+    if (it.type === 'folder') { out.push(`${ind(d)}<Folder>`); head(it, d + 1); for (const k of kids(it.id)) yield* emit(k, d + 1); out.push(`${ind(d)}</Folder>`); return; }
     out.push(`${ind(d)}<Placemark>`); head(it, d + 1);
     out.push(`${ind(d + 1)}<Style>`);
     if (it.type === 'pin') {
@@ -217,11 +219,12 @@ function buildGlobeKml(items, o) {
     else if (it.type === 'line') out.push(`${ind(d + 1)}<LineString><tessellate>1</tessellate><coordinates>${coords(it.pts)}</coordinates></LineString>`);
     else out.push(`${ind(d + 1)}<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${coords([...it.pts, it.pts[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`);
     out.push(`${ind(d)}</Placemark>`);
-  };
-  const walk = (pid, d) => { for (const it of kids(pid)) emit(it, d); };
-  const root = o.root != null ? items.find((x) => x.id === o.root) : null; // one folder only: the folder and what is in it
-  if (root) emit(root, 2); else walk(null, 2);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>${xmlEsc(o.name || 'Table-top plan')}</name>\n    <open>1</open>\n${out.join('\n')}\n  </Document>\n</kml>\n`;
+    if (out.length >= 4000) { yield `${out.join('\n')}\n`; out = []; cut = true; }
+  }
+  yield `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>${xmlEsc(o.name || 'Table-top plan')}</name>\n    <open>1</open>\n`;
+  const root = o.root != null ? ix.by.get(o.root) : null; // one folder only: the folder and what is in it
+  if (root) yield* emit(root, 2); else for (const it of kids(null)) yield* emit(it, 2);
+  yield `${out.length ? `${out.join('\n')}\n` : cut ? '' : '\n'}  </Document>\n</kml>\n`;
 }
 
 /* ---- a KMZ is a zip: doc.kml first, then its files (stored, not packed: small) ---- */
@@ -244,9 +247,33 @@ function makeZip(files) {
   const all = [...parts, ...cen, end], out = new Uint8Array(all.reduce((s, p) => s + p.length, 0)); let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
   return out;
 }
+const crcAdd = (c, u8) => { for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return c; }; // (begin with 0xffffffff; at the end: (c ^ 0xffffffff) >>> 0)
+/** (beta 7.53) A zip made piece by piece, its files packed (deflate) where the browser can: a large plan's KMZ is a fraction of its KML, and is never
+    held as one block. files: [{ name, data: Uint8Array | string }, or { name, pieces: texts or bytes to go through with for…of }], in turn; pack: false
+    on a file (or in o) stores it as it is (a PNG is packed already). Returns { parts: [Uint8Array…] (the zip in order: new Blob(parts)), size }. */
+async function zipPack(files, o) {
+  const parts = [], cen = []; let off = 0;
+  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  const can = (!o || o.pack !== false) && typeof CompressionStream !== 'undefined';
+  for (const f of files) {
+    const name = utf8(f.name), src = f.pieces || [f.data], pack = can && f.pack !== false, body = []; let crc = 0xffffffff, usize = 0, csize = 0, wr = null, got = null;
+    if (pack) { const cs = new CompressionStream('deflate-raw'), rd = cs.readable.getReader(); wr = cs.writable.getWriter();
+      got = (async () => { for (;;) { const { done, value } = await rd.read(); if (done) break; body.push(value); csize += value.length; } })(); got.catch(() => {}); }
+    for (const p of src) { const b = typeof p === 'string' ? utf8(p) : p; if (!b || !b.length) continue; crc = crcAdd(crc, b); usize += b.length; if (pack) await wr.write(b); else { body.push(b); csize += b.length; } }
+    if (pack) { await wr.close(); await got; }
+    crc = (crc ^ 0xffffffff) >>> 0; if (usize > 0xfffffffe || csize > 0xfffffffe || off > 0xfffffffe) throw new Error('toobig'); // (4 GB: a zip of the plain kind holds no more)
+    const m = pack ? 8 : 0, head = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(m), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(csize), ...u32(usize), ...u16(name.length), ...u16(0)]);
+    parts.push(head, name); for (const b of body) parts.push(b);
+    cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(m), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(csize), ...u32(usize), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += head.length + name.length + csize;
+  }
+  const cenLen = cen.reduce((s, p) => s + p.length, 0);
+  for (const c of cen) parts.push(c);
+  parts.push(new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cenLen), ...u32(off), ...u16(0)]));
+  return { parts, size: off + cenLen + 22 };
+}
 
 /* ---- reading a file in: a zip's files, a small XML reader (enough for KML), KML → the Globe's items, CSV → pins ---- */
-const ZIP_MAX = 40 * 1024 * 1024;
 /** The files a zip lists (its central directory): [{ name, method, csize, usize, lho, enc }] */
 function zipList(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let e = -1;
@@ -261,27 +288,79 @@ function zipList(u8) {
   }
   return out;
 }
-/** One file of a zip, unpacked (stored, or deflate through the browser's own unpacker). */
-async function zipRead(u8, en) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+/* (beta 7.53) Read without a size limit (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i am dealing with a large number of
+   data"): a file given as a File / Blob is read in parts (its list from its end, then each KML as a stream through the browser's own unpacker), so
+   neither the file nor the KML inside it is ever held whole. src: the zip's bytes (Uint8Array) or a File / Blob. */
+const srcSize = (src) => (src instanceof Uint8Array ? src.length : src.size);
+const srcGet = async (src, a, b) => (src instanceof Uint8Array ? src.subarray(Math.max(0, a), b) : new Uint8Array(await src.slice(Math.max(0, a), b).arrayBuffer()));
+/** The files a zip lists, read from its end (zip64 too: a zip of 4 GB and more, or of more than 65,535 files): [{ name, method, csize, usize, lho, enc }] */
+async function zipDir(src) {
+  const size = srcSize(src), tail = await srcGet(src, size - (22 + 65535 + 20), size), tv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength); let e = -1;
+  for (let i = tail.length - 22; i >= 0; i--) if (tv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('notzip');
+  const u64 = (dv, p) => dv.getUint32(p, true) + dv.getUint32(p + 4, true) * 4294967296;
+  let n = tv.getUint16(e + 10, true), cl = tv.getUint32(e + 12, true), co = tv.getUint32(e + 16, true);
+  if ((n === 0xffff || cl === 0xffffffff || co === 0xffffffff) && e >= 20 && tv.getUint32(e - 20, true) === 0x07064b50) { // zip64: its own end record says how many and where
+    const zo = u64(tv, e - 12), z = await srcGet(src, zo, zo + 56), zv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+    if (z.length >= 56 && zv.getUint32(0, true) === 0x06064b50) { n = u64(zv, 32); cl = u64(zv, 40); co = u64(zv, 48); }
+  }
+  if (co + cl > size) throw new Error('notzip');
+  const u8 = await srcGet(src, co, co + cl), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = []; let p = 0;
+  for (let k = 0; k < n && p + 46 <= u8.length; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), ml = dv.getUint16(p + 32, true);
+    const en = { name: new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nl)), method: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), usize: dv.getUint32(p + 24, true), lho: dv.getUint32(p + 42, true), enc: !!(dv.getUint16(p + 8, true) & 1) };
+    for (let x = p + 46 + nl, xe = Math.min(x + xl, u8.length); x + 4 <= xe;) { // zip64: the sizes and the place that did not fit in 32 bits, in this order
+      const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true);
+      if (id === 1) { let q = x + 4; if (en.usize === 0xffffffff && q + 8 <= xe) { en.usize = u64(dv, q); q += 8; } if (en.csize === 0xffffffff && q + 8 <= xe) { en.csize = u64(dv, q); q += 8; } if (en.lho === 0xffffffff && q + 8 <= xe) en.lho = u64(dv, q); }
+      x += 4 + sz;
+    }
+    out.push(en); p += 46 + nl + xl + ml;
+  }
+  return out;
+}
+/** One file of a zip as a stream of its unpacked bytes (stored, or deflate through the browser's own unpacker). */
+async function zipStream(src, en) {
   if (en.enc) throw new Error('password');
-  if (en.lho + 30 > u8.length || dv.getUint32(en.lho, true) !== 0x04034b50) throw new Error('notzip');
-  const off = en.lho + 30 + dv.getUint16(en.lho + 26, true) + dv.getUint16(en.lho + 28, true), raw = u8.subarray(off, off + en.csize);
-  if (en.method === 0) return raw;
+  const h = await srcGet(src, en.lho, en.lho + 30), hv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+  if (h.length < 30 || hv.getUint32(0, true) !== 0x04034b50) throw new Error('notzip');
+  const off = en.lho + 30 + hv.getUint16(26, true) + hv.getUint16(28, true), raw = src instanceof Uint8Array ? new Blob([src.subarray(off, off + en.csize)]) : src.slice(off, off + en.csize);
+  if (en.method === 0) return raw.stream();
   if (en.method !== 8) throw new Error('packing');
   if (typeof DecompressionStream === 'undefined') throw new Error('nounpack');
-  const rd = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > ZIP_MAX) { try { rd.cancel(); } catch (e) { /* stopped */ } throw new Error('toobig'); } parts.push(value); }
+  return raw.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+}
+/** One file of a zip, unpacked, whole (small files; a KML is read with kmzEach, piece by piece). */
+async function zipRead(src, en) {
+  const rd = (await zipStream(src, en)).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); }
   const out = new Uint8Array(n); let o = 0; for (const q of parts) { out.set(q, o); o += q.length; }
   return out;
 }
-/** The KMLs inside a KMZ, doc.kml first (as the app's Reference KMZ reads them): [{ name, text }] */
-async function kmzKmls(u8) {
-  const list = zipList(u8).filter((e) => /\.kml$/i.test(e.name) && !/(^|\/)(__MACOSX\/|\._)/.test(e.name));
-  if (!list.length) throw new Error('nokml');
-  list.sort((a, b) => (/(^|\/)doc\.kml$/i.test(b.name) - /(^|\/)doc\.kml$/i.test(a.name)) || a.name.localeCompare(b.name));
-  const out = []; for (const e of list.slice(0, 20)) out.push({ name: e.name, text: new TextDecoder('utf-8').decode(await zipRead(u8, e)).replace(/^﻿/, '') });
+const kmlsOf = (list) => { const L = list.filter((e) => /\.kml$/i.test(e.name) && !/(^|\/)(__MACOSX\/|\._)/.test(e.name)); if (!L.length) throw new Error('nokml');
+  return L.sort((a, b) => (/(^|\/)doc\.kml$/i.test(b.name) - /(^|\/)doc\.kml$/i.test(a.name)) || a.name.localeCompare(b.name)); };
+/** The KMLs inside a KMZ, doc.kml first (as the app's Reference KMZ reads them), each as one text: [{ name, text }] (a small KMZ; a large one: kmzEach) */
+async function kmzKmls(src) {
+  const out = []; for (const e of kmlsOf(await zipDir(src))) out.push({ name: e.name, text: new TextDecoder('utf-8').decode(await zipRead(src, e)).replace(/^﻿/, '') });
   return out;
+}
+/** A stream of bytes given to a reader as text, piece by piece: sink.push(text) for each piece. o.enc: the text's encoding (utf-8); o.fatal: a byte that
+    is not of that encoding stops the reading (a TypeError); o.stop(): asked at each piece, true stops it (Error 'stopped'); o.tick(bytes): told at each
+    piece (it may make the reading wait, so the page can draw). */
+async function textPump(stream, sink, o) {
+  o = o || {}; const rd = stream.getReader(), td = new TextDecoder(o.enc || 'utf-8', { fatal: !!o.fatal });
+  try {
+    for (;;) { const { done, value } = await rd.read(); if (done) break; if (o.stop && o.stop()) throw new Error('stopped');
+      const t = td.decode(value, { stream: true }); if (t) sink.push(t); if (o.tick) await o.tick(value.length); }
+    const t = td.decode(); if (t) sink.push(t);
+  } finally { try { const c = rd.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ended already */ } }
+}
+/** A KMZ's KMLs read piece by piece, doc.kml first: for each, open(name, i) gives its reader { push(text) } (its end is the caller's to call). Returns how
+    many KMLs there were. o: as textPump's. */
+async function kmzEach(src, open, o) {
+  const list = kmlsOf(await zipDir(src)); let i = 0;
+  for (const e of list) await textPump(await zipStream(src, e), open(e.name, i++), o);
+  return list.length;
 }
 const XML_ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 const xmlUn = (s) => String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] === '#') { const c = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ''; } const v = XML_ENT[e.toLowerCase()]; return v != null ? v : m; });
@@ -302,30 +381,64 @@ function xmlParse(text) {
   }
   return root;
 }
+/** (beta 7.53) The same reading piece by piece, with no tree kept (a KML of hundreds of MB is never held whole): S = { buf: '' } keeps what a piece left
+    unfinished (a tag, a comment, a CDATA block or an entity cut by the end of the piece); last: nothing more follows.
+    h.open(tag, attributes, closedAtOnce), h.close(tag), h.text(text): tags with their prefix dropped, as xmlParse. */
+function xmlFeed(S, piece, last, h) {
+  if (S.need && !last) { // inside a long CDATA block or comment: nothing of it can be read before its end comes
+    const probe = S.tail + piece; if (probe.indexOf(S.need) < 0 && S.buf.length + piece.length < S.lim) { S.buf += piece; S.tail = probe.slice(-2); return; }
+  }
+  S.need = null;
+  const b = S.buf ? S.buf + piece : piece, re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![^>]*>|<\/\s*([^\s>]+)\s*>|<([^\s>\/!?]+)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>|([^<]+)|</g;
+  let m, done = 0;
+  while ((m = re.exec(b))) {
+    const i = m.index, end = re.lastIndex;
+    if (m[1] != null) h.text(m[1]);
+    else if (m[2] != null) h.close(m[2].replace(/^.*:/, ''));
+    else if (m[3] != null) { const at = {}, ar = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g; let a; while ((a = ar.exec(m[4] || ''))) at[a[1].replace(/^.*:/, '')] = xmlUn(a[2] != null ? a[2] : a[3]); h.open(m[3].replace(/^.*:/, ''), at, !!m[5]); }
+    else if (m[6] != null) {
+      let t = m[6];
+      if (!last && end === b.length) { const k = t.lastIndexOf('&'); if (k >= 0 && t.indexOf(';', k) < 0 && t.length - k < 12) { t = t.slice(0, k); if (t) h.text(xmlUn(t)); done = i + k; break; } } // (an entity cut by the end of the piece waits for its rest)
+      h.text(xmlUn(t));
+    } else if (!last) { // a '<' alone, or what reads as a declaration: a tag, a comment or a CDATA block cut by the end of the piece waits for its rest (not for ever)
+      const cd = b.startsWith('<![CDATA[', i), cm = !cd && b.startsWith('<!--', i) && !m[0].endsWith('-->');
+      const lim = cd ? 67108864 : cm ? 16777216 : 1048576;
+      if ((m[0] === '<' || cd || cm) && b.length - i < lim) { if (cd || cm) { S.need = cd ? ']]>' : '-->'; S.lim = lim; S.tail = b.slice(-2); } done = i; break; }
+    }
+    done = end;
+  }
+  S.buf = done < b.length ? b.slice(done) : '';
+}
+/** A text of its own: not a part of the piece it was read from (which could then never be let go, however little of it is kept). */
+const keep = (s) => (s.length < 13 ? s : (` ${s}`).slice(1));
 /** KML's aabbggrr → { hex: '#rrggbb', op: 0 to 1 } */
 function kmlColorRead(s) { const m = /^\s*#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\s*$/i.exec(s || ''); return m ? { hex: `#${m[4]}${m[3]}${m[2]}`.toLowerCase(), op: parseInt(m[1], 16) / 255 } : null; }
 const KML_GE = [['ylw', '#f2b705'], ['yellow', '#f2b705'], ['red', '#e03131'], ['blu', '#1c7ed6'], ['grn', '#2f9e44'], ['green', '#2f9e44'], ['purple', '#ae3ec9'], ['pink', '#e6007e'], ['orange', '#e8590c'], ['wht', '#ffffff'], ['white', '#ffffff']]; // Google Earth's own pushpins, by the name of their image
 /** KML text → { name (the document's), items (folders, pins, lines, polygons; ids k1…, parent: its folder's id or null), skipped, more }.
-    o.icons: the icon ids the Globe knows (a KMZ the Globe wrote gets its icons back); o.max: no more items than this; o.pre: put before each id. */
-function kmlRead(text, o) {
-  o = o || {}; const max = o.max == null ? 5000 : o.max, known = o.icons || [], pre = o.pre || '';
-  const root = xmlParse(text), items = [], st = { skipped: 0, more: false }; let seq = 0;
+    o.icons: the icon ids the Globe knows (a KMZ the Globe wrote gets its icons back); o.max: no more items than this (none: all of them); o.pre: put
+    before each id; o.descMax: a description's first so many characters. */
+function kmlRead(text, o) { const r = kmlReader(o); r.push(String(text == null ? '' : text)); return r.end(); }
+/** (beta 7.53) The same, piece by piece: { push(text) (returns how many items so far), count(), end() (the result, as kmlRead's) }. Only the placemark being read
+    is held as a small tree; a folder is an item as soon as it opens, its name put in when it is read; the looks are worked out at the end (a shared
+    style may stand after the placemarks that use it). */
+function kmlReader(o) {
+  o = o || {}; const max = o.max == null ? Infinity : o.max, known = o.icons || [], pre = o.pre || '', dmax = o.descMax || Infinity;
+  const items = [], st = { skipped: 0, more: false }, pend = [], S0 = { buf: '' }; let seq = 0, tops = 0, rootDoc = null, res = null;
   const kid = (n, t) => n.kids.find((k) => k.tag === t), all = (n, t) => n.kids.filter((k) => k.tag === t), tx = (n, t) => { const k = kid(n, t); return k ? k.text.trim() : ''; };
   const num = (s, d, lo, hi) => { const v = parseFloat(s); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
   const styles = new Map(), maps = new Map(); // the styles kept apart from the items: Style id; StyleMap id → its "normal" one
-  const styleOf = (n) => { const S = {}, put = (k, v) => { if (v !== '') S[k] = v; };
+  const styleOf = (n) => { const S = {}, put = (k, v) => { if (v !== '') S[k] = keep(v); };
     for (const k of n.kids) {
       if (k.tag === 'IconStyle') { put('ic', tx(k, 'color')); put('is', tx(k, 'scale')); const I = kid(k, 'Icon'); put('ih', I ? tx(I, 'href') : ''); }
       else if (k.tag === 'LabelStyle') { put('lc', tx(k, 'color')); put('ls', tx(k, 'scale')); }
       else if (k.tag === 'LineStyle') { put('nc', tx(k, 'color')); put('nw', tx(k, 'width')); }
       else if (k.tag === 'PolyStyle') { put('pc', tx(k, 'color')); put('pf', tx(k, 'fill')); }
     } return S; };
-  const scan = (n) => { for (const k of n.kids) {
-    if (k.tag === 'Style' && k.at.id) styles.set(k.at.id, styleOf(k));
-    else if (k.tag === 'StyleMap' && k.at.id) { const pr = all(k, 'Pair').find((q) => tx(q, 'key') === 'normal') || kid(k, 'Pair'); if (pr) maps.set(k.at.id, { url: tx(pr, 'styleUrl'), st: kid(pr, 'Style') ? styleOf(kid(pr, 'Style')) : null }); }
-    if (k.kids.length) scan(k); } };
+  const scan = (k) => { // a Style or a StyleMap with an id, wherever it stands
+    if (k.tag === 'Style' && k.at.id) styles.set(keep(k.at.id), styleOf(k));
+    else if (k.tag === 'StyleMap' && k.at.id) { const pr = all(k, 'Pair').find((q) => tx(q, 'key') === 'normal') || kid(k, 'Pair'); if (pr) maps.set(keep(k.at.id), { url: keep(tx(pr, 'styleUrl')), st: kid(pr, 'Style') ? styleOf(kid(pr, 'Style')) : null }); }
+    for (const c of k.kids) scan(c); };
   const byUrl = (u, depth) => { const id = String(u || '').trim().replace(/^.*#/, ''); if (!id || depth > 4) return {}; if (styles.has(id)) return styles.get(id); const mp = maps.get(id); return mp ? { ...byUrl(mp.url, depth + 1), ...(mp.st || {}) } : {}; };
-  const styleFor = (pm) => ({ ...byUrl(tx(pm, 'styleUrl'), 0), ...(kid(pm, 'Style') ? styleOf(kid(pm, 'Style')) : {}) });
   const coords = (s) => { const out = []; for (const t of String(s || '').trim().split(/\s+/)) { const q = t.split(','), lon = parseFloat(q[0]), lat = parseFloat(q[1]); if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) out.push([lat, lon]); } return out; };
   const dataOf = (pm) => { const rows = [], X = kid(pm, 'ExtendedData'); if (!X) return rows;
     for (const d of all(X, 'Data')) rows.push({ k: String(d.at.name || tx(d, 'displayName') || '').trim(), v: tx(d, 'value') });
@@ -340,107 +453,213 @@ function kmlRead(text, o) {
   const polyLook = (S) => { const c = kmlColorRead(S.nc), f = kmlColorRead(S.pc); return lbl(S, { color: c ? c.hex : '#2f9e44', width: Math.round(num(S.nw, 2, 1, 14)), fill: f ? f.hex : c ? c.hex : '#2f9e44', fop: S.pf === '0' ? 0 : f ? f.op : 0.3 }); };
   const add = (o2) => { if (items.length >= max) { st.more = true; return null; } const it = { id: `${pre}k${++seq}`, vis: true, desc: '', data: [], ...o2 }; items.push(it); return it; };
   const geoms = (n, out) => { for (const k of n.kids) { if (k.tag === 'MultiGeometry') geoms(k, out); else if (k.tag === 'Point' || k.tag === 'LineString' || k.tag === 'LinearRing' || k.tag === 'Polygon') out.push(k); else if (k.tag === 'Track' || k.tag === 'MultiTrack' || k.tag === 'Model') st.skipped++; } return out; };
-  const feature = (n, parent) => {
-    if (n.tag !== 'Folder' && n.tag !== 'Document' && n.tag !== 'Placemark') { if (n.tag === 'NetworkLink' || n.tag === 'GroundOverlay' || n.tag === 'ScreenOverlay' || n.tag === 'PhotoOverlay' || n.tag === 'Tour') st.skipped++; return; }
-    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), desc = D0 ? D0.text.trim() : '';
-    if (n.tag !== 'Placemark') { const f = add({ type: 'folder', name: name || (n.tag === 'Document' ? 'Document' : 'Folder'), parent, open: tx(n, 'open') === '1', vis, desc }); if (f) for (const k of n.kids) feature(k, f.id); return; }
-    const G0 = geoms(n, []), S = styleFor(n), data = dataOf(n); if (!G0.length) { st.skipped++; return; }
-    G0.forEach((g, i) => { const base = { name: (name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : ''), parent, vis, desc, data: data.map((r) => ({ ...r })) };
-      if (g.tag === 'Point') { const c = coords(tx(g, 'coordinates'))[0]; if (!c) { st.skipped++; return; } add({ type: 'pin', ...base, lat: c[0], lon: c[1], ...pinLook(S) }); return; }
-      if (g.tag === 'Polygon') { const ob = kid(g, 'outerBoundaryIs'), lr = ob && kid(ob, 'LinearRing'), c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); if (c.length < 3) { st.skipped++; return; } add({ type: 'poly', ...base, pts: c, ...polyLook(S) }); return; }
-      const c = coords(tx(g, 'coordinates')); if (c.length < 2) { st.skipped++; return; } add({ type: 'line', ...base, pts: c, ...lineLook(S) }); });
+  const placemark = (n, parent) => {
+    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), desc = D0 ? keep(D0.text.trim().slice(0, dmax)) : '';
+    const G0 = geoms(n, []), data = dataOf(n); if (!G0.length) { st.skipped++; return; }
+    const url = keep(tx(n, 'styleUrl')), I0 = kid(n, 'Style'), inl = I0 ? styleOf(I0) : null;
+    G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })) }; let it;
+      if (g.tag === 'Point') { const c = coords(tx(g, 'coordinates'))[0]; if (!c) { st.skipped++; return; } it = add({ type: 'pin', ...base, lat: c[0], lon: c[1] }); }
+      else if (g.tag === 'Polygon') { const ob = kid(g, 'outerBoundaryIs'), lr = ob && kid(ob, 'LinearRing'), c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); if (c.length < 3) { st.skipped++; return; } it = add({ type: 'poly', ...base, pts: c }); }
+      else { const c = coords(tx(g, 'coordinates')); if (c.length < 2) { st.skipped++; return; } it = add({ type: 'line', ...base, pts: c }); }
+      if (it) pend.push(it, url, inl); });
   };
-  const top = kid(root, 'kml') || root; scan(top);
-  const tops = top.kids.filter((k) => k.tag === 'Document' || k.tag === 'Folder' || k.tag === 'Placemark'); let name = '';
-  if (tops.length === 1 && tops[0].tag === 'Document') { name = tx(tops[0], 'name'); for (const k of tops[0].kids) feature(k, null); } else for (const k of tops) feature(k, null);
-  return { name, items, skipped: st.skipped, more: st.more };
+  // what is open: 'top' (the file, or its kml element: the features directly in it), 'cont' (a Document or a Folder), 'node' (kept as a small tree:
+  // a placemark, a style, a folder's name, description, visibility or open), 'skip' (not read)
+  const LEFT = ['NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour'], FLD = ['name', 'visibility', 'open', 'description'], stack = [{ k: 'top', tag: '' }];
+  const node = (tag, at) => ({ tag, at, kids: [], text: '' });
+  const demote = () => { // a second feature at the top: the Document before it was not the whole file, so it is a folder as the others
+    const d = rootDoc, f = { id: `${pre}k0`, vis: d.vis !== '0', desc: keep((d.desc || '').slice(0, dmax)), data: [], type: 'folder', name: keep(d.name || 'Document'), parent: null, open: d.open === '1' };
+    for (let i = d.from; i < d.to; i++) if (items[i].parent == null) items[i].parent = f.id;
+    items.splice(d.from, 0, f); d.item = f;
+  };
+  const shut = (F) => {
+    if (F.k === 'node') {
+      if (F.pm) { scan(F.n); placemark(F.n, F.parent); }
+      else if (F.sty) scan(F.n);
+      else if (F.fld) { const f = F.fld, t = F.n.text.trim(), key = F.tag === 'name' ? 'name' : F.tag === 'visibility' ? 'vis' : F.tag === 'open' ? 'open' : 'desc'; if (f[key] == null) f[key] = keep(t); }
+    } else if (F.k === 'cont') {
+      const f = F.f; if (f === rootDoc) { f.to = items.length; return; }
+      const it = f.item; it.name = keep(f.name || (F.tag === 'Document' ? 'Document' : 'Folder')); it.open = f.open === '1'; it.vis = f.vis !== '0'; it.desc = keep((f.desc || '').slice(0, dmax));
+    }
+  };
+  const H = {
+    open(tag, at, closed) {
+      const P = stack[stack.length - 1], feat = P.k === 'top' || P.k === 'cont', par = P.k === 'cont' ? P.fid : null; let F;
+      const top = () => { if (P.k === 'top' && ++tops === 2 && rootDoc && !rootDoc.item) demote(); };
+      if (P.k === 'skip') F = { k: 'skip', tag };
+      else if (P.k === 'node') { const n = node(tag, at); P.n.kids.push(n); F = { k: 'node', tag, n }; }
+      else if (tag === 'kml' && stack.length === 1) F = { k: 'top', tag };
+      else if (feat && (tag === 'Document' || tag === 'Folder')) {
+        top();
+        if (P.k === 'top' && tops === 1 && tag === 'Document') { rootDoc = { name: null, vis: null, open: null, desc: null, from: items.length, to: items.length, item: null }; F = { k: 'cont', tag, fid: null, f: rootDoc }; }
+        else { const f = add({ type: 'folder', name: '', parent: par, open: false, vis: true, desc: '' }); F = f ? { k: 'cont', tag, fid: f.id, f: { name: null, vis: null, open: null, desc: null, item: f } } : { k: 'skip', tag }; }
+      }
+      else if (feat && tag === 'Placemark') { top(); F = { k: 'node', tag, n: node(tag, at), pm: true, parent: par }; }
+      else if (tag === 'Style' || tag === 'StyleMap') F = { k: 'node', tag, n: node(tag, at), sty: true };
+      else if (P.k === 'cont' && FLD.includes(tag)) F = { k: 'node', tag, n: node(tag, at), fld: P.f };
+      else { if (P.k === 'cont' && LEFT.includes(tag)) st.skipped++; F = { k: 'skip', tag }; }
+      if (closed || stack.length >= 200) shut(F); else stack.push(F);
+    },
+    close(tag) { for (let i = stack.length - 1; i > 0; i--) if (stack[i].tag === tag) { while (stack.length > i) shut(stack.pop()); break; } },
+    text(t) { const P = stack[stack.length - 1]; if (P.k === 'node') P.n.text += t; },
+  };
+  return {
+    push(text) { if (!res) xmlFeed(S0, text, false, H); return items.length; },
+    count() { return items.length; },
+    end() {
+      if (res) return res; xmlFeed(S0, '', true, H); while (stack.length > 1) shut(stack.pop());
+      const same = new Map(), lookOf = (t, S) => (t === 'pin' ? pinLook(S) : t === 'poly' ? polyLook(S) : lineLook(S)); // (a look shared by thousands is worked out once)
+      for (let i = 0; i < pend.length; i += 3) { const it = pend[i], url = pend[i + 1], inl = pend[i + 2]; let look;
+        if (inl) look = lookOf(it.type, { ...byUrl(url, 0), ...inl });
+        else { const key = `${it.type}|${url}`; look = same.get(key); if (!look) same.set(key, look = lookOf(it.type, byUrl(url, 0))); }
+        Object.assign(it, look); }
+      pend.length = 0;
+      return (res = { name: rootDoc && !rootDoc.item ? keep(rootDoc.name || '') : '', items, skipped: st.skipped, more: st.more });
+    },
+  };
 }
-/** CSV text → its rows (as the app's parseCsv: quotes, and a comma, semicolon or tab between the cells, told from the first line). */
-function csvParse(text) {
-  const t = String(text || '').replace(/^﻿/, ''), first = t.split(/\r?\n/, 1)[0] || '';
-  const counts = { ',': (first.match(/,/g) || []).length, ';': (first.match(/;/g) || []).length, '\t': (first.match(/\t/g) || []).length };
-  const sep = Object.keys(counts).reduce((a, b) => (counts[b] > counts[a] ? b : a), ',');
-  const rows = []; let row = [], cell = '', q = false;
-  for (let i = 0; i < t.length; i++) {
+/** (beta 7.53) CSV text read piece by piece: S = { sep: null, hold: '', row: [], cell: '', q: false } keeps what a piece left unfinished; onRow(cells)
+    for each row that is not empty. What stands between the cells (a comma, semicolon or tab) is told from the first line. */
+function csvFeed(S, piece, last, onRow) {
+  let t = S.hold ? S.hold + piece : piece; S.hold = '';
+  if (S.sep == null) {
+    if (!last && t.indexOf('\n') < 0 && t.length < 1048576) { S.hold = t; return; } // (the first line is not whole yet)
+    t = t.replace(/^﻿/, ''); const first = t.split(/\r?\n/, 1)[0] || '';
+    const counts = { ',': (first.match(/,/g) || []).length, ';': (first.match(/;/g) || []).length, '\t': (first.match(/\t/g) || []).length };
+    S.sep = Object.keys(counts).reduce((a, b) => (counts[b] > counts[a] ? b : a), ',');
+  }
+  const sep = S.sep, n = t.length, out = (r) => { if (r.some((c) => c.trim() !== '')) onRow(r); }; let row = S.row, cell = S.cell, q = S.q;
+  for (let i = 0; i < n; i++) {
     const ch = t[i];
-    if (q) { if (ch === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; }
+    if (q) { if (ch === '"') { if (i + 1 >= n && !last) { S.hold = '"'; break; } if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; continue; } // (a quote at a piece's end waits: the next piece says whether it is doubled)
     if (ch === '"') q = true;
     else if (ch === sep) { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r') { if (i + 1 >= n && !last) { S.hold = '\r'; break; } if (t[i + 1] === '\n') i++; } row.push(cell); out(row); row = []; cell = ''; }
     else cell += ch;
   }
-  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+  if (last && (cell !== '' || row.length)) { row.push(cell); out(row); row = []; cell = ''; }
+  S.row = row; S.cell = cell; S.q = q;
 }
+const csvState = () => ({ sep: null, hold: '', row: [], cell: '', q: false });
+/** CSV text → its rows (as the app's parseCsv: quotes, and a comma, semicolon or tab between the cells, told from the first line). */
+function csvParse(text) { const rows = []; csvFeed(csvState(), String(text || ''), true, (r) => rows.push(r)); return rows; }
 const CSV_LAT = ['lat', 'latitude', 'y', 'latdd', 'latitudedd', 'ylat', 'latdeg'], CSV_LON = ['lon', 'long', 'lng', 'longitude', 'x', 'londd', 'longdd', 'longitudedd', 'xlong', 'xlon', 'londeg'];
 const CSV_LL = ['latlong', 'latlon', 'latlng', 'coordinates', 'coordinate', 'coords', 'latitudelongitude', 'location', 'gps'], CSV_NAME = ['name', 'sitename', 'site', 'siteid', 'id', 'label', 'title', 'code'];
 /** CSV text → { pins: [{ name, lat, lon, data }], skipped, more, cols: { name, lat, lon, ll } (the columns used), head } or { error: 'empty' | 'nocols' }.
-    The first row names the columns (lat and long, or one column holding both); the other columns become each pin's extended data. */
-function csvPins(text, o) {
-  const rows = csvParse(text), max = (o && o.max) || 5000; if (!rows.length) return { error: 'empty', pins: [], skipped: 0 };
-  const H = rows[0].map((h) => String(h).toLowerCase().replace(/[^a-z0-9]/g, '')), isNum = (c) => /^\s*[-+]?\d+(\.\d+)?\s*$/.test(String(c));
-  const find = (list, pres) => { for (const n of list) { const i = H.indexOf(n); if (i >= 0) return i; } return pres ? H.findIndex((h) => pres.some((q) => h.startsWith(q))) : -1; };
-  let iLat = find(CSV_LAT, ['lat']), iLon = find(CSV_LON, ['lon', 'lng']), iLL = iLat < 0 || iLon < 0 ? find(CSV_LL) : -1, head = true;
-  if (iLL < 0 && (iLat < 0 || iLon < 0)) { // no row of names: two number columns side by side are taken as lat, long
-    const r0 = rows[0]; let k = -1; for (let i = 0; i + 1 < r0.length; i++) if (isNum(r0[i]) && isNum(r0[i + 1]) && /\./.test(r0[i] + r0[i + 1])) { k = i; break; }
-    if (k < 0) return { error: 'nocols', pins: [], skipped: 0, first: rows[0].map((c) => String(c).trim()).filter(Boolean).slice(0, 8) };
-    head = false; iLat = k; iLon = k + 1;
-  }
+    The first row names the columns (lat and long, or one column holding both); the other columns become each pin's extended data.
+    o.max: no more pins than this (none: all of them). */
+function csvPins(text, o) { const r = csvReader(o); r.push(String(text || '')); return r.end(); }
+/** (beta 7.53) The same, piece by piece: { push(text) (returns how many pins so far), count(), end() (the result, as csvPins') } */
+function csvReader(o) {
+  const max = (o && o.max) || Infinity, S = csvState(), pins = [], isNum = (c) => /^\s*[-+]?\d+(\.\d+)?\s*$/.test(String(c));
+  let r0 = null, err = null, res = null, skipped = 0, more = false, head = true, iLat = -1, iLon = -1, iLL = -1, iName = -1, names = [];
   const used = (i) => i === iLat || i === iLon || i === iLL;
-  let iName = head ? find(CSV_NAME) : -1; if (iName < 0 || used(iName)) iName = rows[0].findIndex((c, i) => !used(i) && (head || !isNum(c)));
-  const names = rows[0].map((h, i) => (head && String(h).trim()) || `Column ${i + 1}`), pins = []; let skipped = 0, more = false;
-  for (let r = head ? 1 : 0; r < rows.length; r++) {
-    const row = rows[r]; let p = null;
+  const first = (row) => { r0 = row;
+    const H = r0.map((h) => String(h).toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const find = (list, pres) => { for (const n of list) { const i = H.indexOf(n); if (i >= 0) return i; } return pres ? H.findIndex((h) => pres.some((q) => h.startsWith(q))) : -1; };
+    iLat = find(CSV_LAT, ['lat']); iLon = find(CSV_LON, ['lon', 'lng']); iLL = iLat < 0 || iLon < 0 ? find(CSV_LL) : -1;
+    if (iLL < 0 && (iLat < 0 || iLon < 0)) { // no row of names: two number columns side by side are taken as lat, long
+      let k = -1; for (let i = 0; i + 1 < r0.length; i++) if (isNum(r0[i]) && isNum(r0[i + 1]) && /\./.test(r0[i] + r0[i + 1])) { k = i; break; }
+      if (k < 0) { err = { error: 'nocols', pins: [], skipped: 0, first: r0.map((c) => String(c).trim()).filter(Boolean).slice(0, 8) }; return; }
+      head = false; iLat = k; iLon = k + 1;
+    }
+    iName = head ? find(CSV_NAME) : -1; if (iName < 0 || used(iName)) iName = r0.findIndex((c, i) => !used(i) && (head || !isNum(c)));
+    names = r0.map((h, i) => (head && String(h).trim()) || `Column ${i + 1}`);
+  };
+  const take = (row) => { let p = null;
     if (iLL >= 0) p = parseLatLon(row[iLL] || '');
     else { const a = String(row[iLat] || '').trim(), b = String(row[iLon] || '').trim();
       if (isNum(a) && isNum(b)) { let lat = +a, lon = +b; if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) [lat, lon] = [lon, lat]; if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat !== 0 || lon !== 0)) p = { lat, lon }; }
       else if (a && b) p = parseLatLon(`${a}, ${b}`); }
-    if (!p) { skipped++; continue; }
-    if (pins.length >= max) { more = true; break; }
+    if (!p) { skipped++; return; }
+    if (pins.length >= max) { more = true; return; }
     const data = []; row.forEach((c, i) => { if (!used(i) && i !== iName && String(c).trim() !== '') data.push({ k: names[i] || `Column ${i + 1}`, v: String(c).trim() }); });
     pins.push({ name: (iName >= 0 && String(row[iName] || '').trim()) || `Pin ${pins.length + 1}`, lat: p.lat, lon: p.lon, data });
-  }
-  const col = (i) => (i >= 0 ? names[i] : null);
-  return { pins, skipped, more, head, cols: { name: col(iName), lat: col(iLat), lon: col(iLon), ll: col(iLL) } };
+  };
+  const onRow = (row) => { if (err || more) return; if (!r0) { first(row); if (err || head) return; } take(row); };
+  return {
+    push(text) { if (!res) csvFeed(S, text, false, onRow); return pins.length; },
+    count() { return pins.length; },
+    end() {
+      if (res) return res; csvFeed(S, '', true, onRow);
+      if (!r0) return (res = { error: 'empty', pins: [], skipped: 0 }); if (err) return (res = err);
+      const col = (i) => (i >= 0 ? names[i] : null);
+      return (res = { pins, skipped, more, head, cols: { name: col(iName), lat: col(iLat), lon: col(iLon), ll: col(iLL) } });
+    },
+  };
 }
 
 /* ---- the Layers list: an item's folders, a tick that goes down a folder, a folder's shared look ---- */
-const kidsOf = (items, pid) => items.filter((x) => (x.parent || null) === (pid || null));
+/** (beta 7.53) The list looked up once, for a plan of many thousands of items: by: id → item; kids: a folder's id (null: the top) → its items, in the
+    list's order. The helpers below take it as their last argument; without it they make their own. */
+function listIndex(items) { const by = new Map(), kids = new Map(); for (const it of items) { by.set(it.id, it); const p = it.parent || null; let a = kids.get(p); if (!a) kids.set(p, a = []); a.push(it); } return { by, kids }; }
+const kidsOf = (items, pid, ix) => (ix ? ix.kids.get(pid || null) || [] : items.filter((x) => (x.parent || null) === (pid || null)));
 /** id and everything under it, the folder first */
-function under(items, id) { const out = [], go = (k) => { const it = items.find((x) => x.id === k); if (!it) return; out.push(it); for (const c of kidsOf(items, k)) go(c.id); }; go(id); return out; }
+function under(items, id, ix) {
+  ix = ix || listIndex(items); const out = [], top = ix.by.get(id), seen = new Set(); if (!top) return out;
+  for (const st = [top]; st.length;) { const it = st.pop(); if (seen.has(it.id)) continue; seen.add(it.id); out.push(it); const k = ix.kids.get(it.id); if (k) for (let i = k.length - 1; i >= 0; i--) st.push(k[i]); }
+  return out;
+}
+const upOf = (ix, it) => (it && it.parent ? ix.by.get(it.parent) || null : null);
 /** A tick set (the owner, 11 Dec: "deselecting a folder should deselect all under it"): a folder's tick goes to everything under it, on or off; an item
-    ticked on shows, so the folders it is in are ticked too (their other items stay as they are). Returns how many items changed. */
-function setVis(items, id, on) {
-  const it = items.find((x) => x.id === id); if (!it) return 0; let n = 0; const put = (x) => { if ((x.vis !== false) !== !!on) { x.vis = !!on; n++; } };
-  for (const x of under(items, id)) put(x);
-  if (on) for (let p = it.parent ? items.find((x) => x.id === it.parent) : null; p; p = p.parent ? items.find((x) => x.id === p.parent) : null) put(p);
+    ticked on shows, so the folders it is in are ticked too (their other items stay as they are). Returns how many items changed (changed: a list that
+    gets them). */
+function setVis(items, id, on, ix, changed) {
+  ix = ix || listIndex(items); const it = ix.by.get(id); if (!it) return 0; let n = 0; const put = (x) => { if ((x.vis !== false) !== !!on) { x.vis = !!on; n++; if (changed) changed.push(x); } };
+  for (const x of under(items, id, ix)) put(x);
+  if (on) for (let p = upOf(ix, it), g = 0; p && g < 500; p = upOf(ix, p), g++) put(p);
   return n;
 }
 /** A folder's tick as shown: 'on' (it and all under it), 'off', or 'some' (on, with something under it off) */
-function visState(items, id) { const it = items.find((x) => x.id === id); if (!it || it.vis === false) return 'off'; return under(items, id).some((x) => x.vis === false) ? 'some' : 'on'; }
+function visState(items, id, ix) { ix = ix || listIndex(items); const it = ix.by.get(id); if (!it || it.vis === false) return 'off'; return under(items, id, ix).some((x) => x.vis === false) ? 'some' : 'on'; }
+/** (beta 7.53) The same for every folder at once: the ids of the folders with something under them ticked off (a folder not in it, itself ticked: 'on') */
+function someOff(items, ix) {
+  ix = ix || listIndex(items); const some = new Set();
+  for (const x of items) if (x.vis === false) for (let p = upOf(ix, x), g = 0; p && g < 500 && !some.has(p.id); p = upOf(ix, p), g++) some.add(p.id);
+  return some;
+}
 const SHARE_KEYS = { pin: ['icon', 'color', 'size', 'op', 'label', 'lcol'], line: ['color', 'width', 'op', 'label', 'lcol'], poly: ['color', 'width', 'fill', 'fop', 'label', 'lcol'] };
 /** A folder's shared look (the owner, 11 Dec: "allow folder selection to be edited (right clicked) and share the same style+icon", as Google Earth's
     "share style"): look { pin: { icon, color, size, op, label, lcol }, line: { color, width, op, … }, poly: { color, width, fill, fop, … } }, each part
-    and each key optional, put on every pin, path and polygon under the folder (the folders inside it too). Returns how many items changed. */
-function shareLook(items, fid, look) {
+    and each key optional, put on every pin, path and polygon under the folder (the folders inside it too). Returns how many items changed (changed: a
+    list that gets them). */
+function shareLook(items, fid, look, ix, changed) {
   let n = 0;
-  for (const it of under(items, fid)) { const L = look && look[it.type], K = SHARE_KEYS[it.type]; if (!L || !K) continue; let ch = false;
+  for (const it of under(items, fid, ix)) { const L = look && look[it.type], K = SHARE_KEYS[it.type]; if (!L || !K) continue; let ch = false;
     for (const k of K) if (Object.prototype.hasOwnProperty.call(L, k) && L[k] !== undefined && it[k] !== L[k]) { it[k] = L[k]; ch = true; }
-    if (ch) n++; }
+    if (ch) { n++; if (changed) changed.push(it); } }
   return n;
 }
 /** What the items under a folder share already, for its editor: { pin: { n, icon, color, … }, line: {…}, poly: {…} }; a key they do not share: undefined */
-function sharedOf(items, fid) {
-  const out = {};
-  for (const t of Object.keys(SHARE_KEYS)) { const L = under(items, fid).filter((x) => x.type === t), o = { n: L.length };
+function sharedOf(items, fid, ix) {
+  const out = {}, U = under(items, fid, ix);
+  for (const t of Object.keys(SHARE_KEYS)) { const L = U.filter((x) => x.type === t), o = { n: L.length };
     for (const k of SHARE_KEYS[t]) { if (!L.length) continue; const v = L[0][k]; if (L.every((x) => x[k] === v)) o[k] = v; }
     out[t] = o; }
   return out;
+}
+/** (beta 7.53) Items put elsewhere in the Layers by hand (the owner, 11 Dec: "add a drag and drop on layers to re arrange … i want do draw folder to
+    another folder … a multiple folder or pins or elements will be allow to be drag and drop"). ids: what was picked (what is in a picked folder goes
+    with its folder, as it is); target: the item they are dropped on (none: the end of the list, in no folder); where: 'into' (a folder: at its end),
+    'before' or 'after' (beside the target, in its folder). Returns { items: the list in its new order, moved: the items whose place changed (their
+    parent is set) }, or null when it cannot be: a folder into itself or into what is in it, onto one of the picked, into what is not a folder. */
+function moveItems(items, ids, target, where) {
+  const ix = listIndex(items), T = target == null ? null : ix.by.get(target), pick = new Set(ids);
+  if ((target != null && !T) || (T && where === 'into' && T.type !== 'folder') || (T && !['into', 'before', 'after'].includes(where))) return null;
+  for (let p = T, g = 0; p && g < 500; p = upOf(ix, p), g++) if (pick.has(p.id)) return null;
+  const inPick = (it) => { for (let p = upOf(ix, it), g = 0; p && g < 500; p = upOf(ix, p), g++) if (pick.has(p.id)) return true; return false; };
+  const tops = items.filter((x) => pick.has(x.id) && !inPick(x)); if (!tops.length) return null;
+  const par = !T ? null : where === 'into' ? T.id : T.parent || null, mv = new Set(tops.map((x) => x.id)), rest = items.filter((x) => !mv.has(x.id));
+  for (const x of tops) x.parent = par;
+  if (!T || where === 'into') return { items: rest.concat(tops), moved: tops };
+  const at = rest.indexOf(T) + (where === 'after' ? 1 : 0);
+  return { items: rest.slice(0, at).concat(tops, rest.slice(at)), moved: tops };
 }
 const fileSafe = (t) => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'plan';
 
 return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, fmtLL, parseLatLon, rankText, rankAll, RANK_EXACT, RANK_WORD, RANK_PART,
   rtRoute, rtRouteLL, rtBox, boxIn, rtLongWay, rtCandidates, rtEndJoins, RT_MAX_ROADS, RT_MIN_MARGIN, RT_REACH, RT_JOIN,
-  xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, crc32, makeZip, zipList, zipRead, kmzKmls, xmlParse, kmlColorRead, kmlRead, csvParse, csvPins,
-  kidsOf, under, setVis, visState, shareLook, sharedOf, SHARE_KEYS, fileSafe };
+  xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
+  kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
+  listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, SHARE_KEYS, fileSafe };
 });
