@@ -26677,9 +26677,44 @@
   if (NATIVE) nativeCall('Filesystem', 'rmdir', { path: 'share', directory: 'CACHE', recursive: true }).catch(() => {});
   // The APK already carries every file, so the offline cache is only for the website version.
   if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole and waits: taken as the app starts (the top of this file), else said once it is here)
-      const told = () => { if (reg.waiting && reg.active) toast(`A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
-      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') told(); }); });
+    /* ((beta 7.51, one reload) the owner (11 Dec): "some resolved issue does not reflect on the corrected version unless i chnage a browser tab. does it mean a clear
+       cache is required … try to create an app fixes this in one reload only". No cache needs clearing: a newer version came whole and then waited for the next start,
+       so the first reload after a release still ran the version before (and a start within a minute of the last, or with a link, left it waiting once more). Now a
+       version that has come whole is taken by itself, and the app loads again with it at once, when the app has just started (5 minutes) or has just been come back
+       to (2 minutes) and nothing is open or being typed (only the map: nothing to lose). With something open it is said, looked at again every 2 s, and past that time
+       left for the next start as before. Coming back to the app also looks for a newer version (once in 5 minutes at most). Another tab of the app that took a newer
+       version: this one loads again too, when nothing is open (else said), so no tab goes on with the page of one version over the files of another. */
+    const sw = navigator.serviceWorker, hadCtl = !!sw.controller, swT0 = Date.now(); let swBack = 0, swChk = Date.now(), swAct = 0, swSaid = false, swTmr = null, swReg = null;
+    ['pointerdown', 'keydown'].forEach((k) => document.addEventListener(k, () => { swAct = Date.now(); }, { capture: true, passive: true }));
+    const swTyping = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
+    const swIdle = () => !stack.length && $('busy').hidden && !tutCur && !swTyping() && Date.now() - swAct > 1500
+      && !document.querySelector('.overlay:not([hidden]), dialog[open], #rtBar:not([hidden]), #rtPop:not([hidden]), #routeBar:not([hidden]), #scanPrompt:not([hidden]), #ppMenu:not([hidden])')
+      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && window.GeGlobe.busy());
+    const swSoon = () => Date.now() - swT0 < 300000 || (swBack > 0 && Date.now() - swBack < 120000);
+    const swLately = () => { try { return Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) < 60000; } catch (e) { return false; } }; // (taken a moment ago: not again by itself)
+    const told = (soon) => { if (soon ? swSaid : swSaid === 2) return; swSaid = soon ? 1 : 2; // (each said once)
+      toast(soon ? `A new version of ${APP_NAME} is ready: it loads by itself once nothing is open (or tap ${APP_NAME} at the top › Reload)` : `A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
+    const take = (reg) => {
+      clearTimeout(swTmr); if (!(reg.waiting && reg.active)) return;
+      if (swLately() || !swSoon()) { told(false); return; }
+      if (!swIdle()) { told(true); swTmr = setTimeout(() => take(reg), 2000); return; }
+      LOG.info('app.update', { how: 'auto' }); try { sessionStorage.setItem('gesaa.swNew', '1'); } catch (e) { /* none */ }
+      toast(`A new version of ${APP_NAME} is here: loading it…`, 5000); swUse(reg);
+    };
+    try { if (sessionStorage.getItem('gesaa.swNew')) { sessionStorage.removeItem('gesaa.swNew'); setTimeout(() => toast(`${APP_NAME} updated: this is v${VER_LABEL}`, 5000), 1800); } } catch (e) { /* none */ }
+    sw.addEventListener('controllerchange', () => { // (another tab took a newer version; not the first copy kept, nor this page's own take: that one loads again itself)
+      if (!hadCtl || swLately()) return; let n = 0;
+      const again = () => { if (swIdle()) { LOG.info('app.update', { how: 'other tab' }); location.reload(); return; } if (!n++) toast(`A newer version of ${APP_NAME} was opened in another tab: this one loads it once nothing is open (or tap ${APP_NAME} at the top › Reload)`, 7000); if (n < 150) setTimeout(again, 2000); };
+      again();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !swReg) return; swBack = Date.now();
+      if (swReg.waiting && swReg.active) take(swReg); else if (Date.now() - swChk > 300000 && navigator.onLine !== false) { swChk = Date.now(); swReg.update().catch(() => {}); }
+    });
+    sw.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole; (beta 7.51) taken at once when the app has just started and nothing is open, else said and taken at the next start)
+      swReg = reg;
+      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') take(reg); }); });
+      if (reg.waiting && reg.active) setTimeout(() => take(reg), 1500); // (one left waiting by a start with a link, or within a minute of the last take)
     }).catch(() => {});
   }
   /** ((2.45.45, offline) The whole copy of a newer version, waiting on the phone (sw.js): taken now, and the app loads again with it. */

@@ -34,7 +34,8 @@ const SHELL = [
    code of another, kept for offline too, and the app did not start (an empty screen with "v2.15.0"). Now:
    - a new version is downloaded whole into its own copy (every file of SHELL, from the server), and kept only if its app.js is this VERSION
      (not a mix of two releases while the site was changing); else nothing is kept and it is tried again at the next check;
-   - it then waits, complete, until the app takes it: as G-eSAA starts, or with Reload (the message 'gesaa-activate'); never under an open page;
+   - it then waits, complete, until the app takes it (the message 'gesaa-activate'): as G-eSAA starts, or with Reload, or ((beta 7.51, one reload) by
+     itself when the app has just started and nothing is open: the app then loads again with it at once); never under a page that goes on running;
    - the app's own files (SHELL) always come from the copy of the version in use, with a signal or without. */
 const SHELL_PATHS = new Set(SHELL.map((u) => new URL(u, self.location).pathname));
 self.addEventListener('install', (e) => {
