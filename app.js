@@ -1102,10 +1102,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.51';
+  const APP_VER = '2.45.52';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.49'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.50'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2555,7 +2555,7 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look'], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
   const rtaKey = (k, part, st, it) => JSON.stringify(it == null ? [k, part, st] : [k, part, st, it]); // (an item of a plan's own edits: plan, set / del / one, store, item)
   /** The plans' own edits (rtaEd) as items: each plan's each store's each item (set: its value; del: taken back), each of its own stores kept whole (one), but its places kept (plLock: the layout). */
   const rtaFlat = (v) => { const out = new Map(); if (!v || typeof v !== 'object') return out;
@@ -2625,8 +2625,8 @@
     if (!LK.own && m.lookOut !== lookT) { m.lookOut = lookT; persist(); } // ((stage 40, item 159) this phone's own Plan style went with it: when it comes back, the later of the two is used (drwMerge))
     let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
     const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
-    let roads = null; if (!since && m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null); if (K && K.parts.length) roads = { parts: K.parts }; }
-    let ref = null; if (!since && refPickOf(name)) { const info = refInfo(name), rec = info ? await dbGet('packs', refKey(info.id)).catch(() => null) : null; if (rec && rec.geo) ref = { name: info.name, at: info.at, n: info.n || {}, geo: rec.geo }; } // ((beta 7.29) the KMZ reference its plans draw items of)
+    let roads = null; if (m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null), P = K ? K.parts.filter((x) => x && (!since || String(x.at || '') > since)) : []; if (P.length) roads = { parts: P }; } // ((beta 7.50, shares shown) only the changes: the roads kept or got again since the last share too (before: none, so the other phone got its own, or had none offline))
+    let ref = null; if ((!since || String((A.refPick || {})['*'] || '') > since) && refPickOf(name)) { /* ((beta 7.50, shares shown) only the changes: the reference picked since the last share too) */ const info = refInfo(name), rec = info ? await dbGet('packs', refKey(info.id)).catch(() => null) : null; if (rec && rec.geo) ref = { name: info.name, at: info.at, n: info.n || {}, geo: rec.geo }; } // ((beta 7.29) the KMZ reference its plans draw items of)
     return n || lock || roads || Object.keys(plocks).length ? { kind: 'drawing', v: 1, full: !since, stores, at, gone, ...(hasRta ? { rta } : {}), last: drwLastEd(A, G), ...(lock ? { lock } : {}), ...(roads ? { roads } : {}), ...(Object.keys(plocks).length ? { plocks } : {}), ...(ref ? { ref } : {}) } : null;
   }
   /** How many of a project's Drawing items were changed or taken back after since (Share's only the changes says so). */
@@ -2695,7 +2695,7 @@
     if (out.look && S.lookOn === proj) lookPut(m.look); // (its Plan style in use now: the one that came)
     S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
     if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK); // ((beta 7.26) the Drawing's plan as it was)
-    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { await rkPut(proj, { ...part, nb: part.nb || part.bb, pois: part.pois || [] }).catch(() => null); out.roads = true; }
+    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { const put = { ...part, nb: part.nb || part.bb, pois: part.pois || [] }, kept = await rkPut(proj, put, tL >= mL).catch(() => null); if (kept === put) out.roads = true; } // ((beta 7.50, shares shown) the sender's roads in place of this phone's own for the same place when the sender edited the Drawing last, or neither did since (before: this phone's own stayed, got at another time or from another source: another plan))
     drwPhMem.delete(proj); psDrop(proj); // (the preview kept for it: made again with them) ((stage 35, item 123) and the one kept on the phone)
     LOG.info('drw.share.merge', { ...out, fresh: !!fresh, full, lay: layTheirs, pics: pids.length });
     return out;
@@ -2947,13 +2947,14 @@
     if (!drw || $('drawing').hidden) return;
     const force = !!force0 || drwPhForce; // ((beta 7.9, Drawing preview) Regenerate plan preview: made again even when a newer call comes first)
     if (!force && phBuild && phBuild.proj === drw.project && phBuild.row === rowIdx()) { phAgain = true; return; } // ((beta 7.31, instant edits) one being made: this one made when it comes, from the newest (its worker kept, not stopped and started again); only the newest shown
-    if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drwPlanNone(); return; } // (the Simple drawing: the Drawing as before)
+    if (typeof Worker === 'undefined' || dxfMode() !== 'tpl') { drw.noPlan = dxfMode() !== 'tpl' ? 'simple' : null; drwPlanNone(); return; } // (the Simple drawing: the Drawing as before) ((beta 7.50, shares shown) said when the project has Drawing edits: drwNoPlanUi)
     phWarm(); // ((beta 7.31, instant edits) its worker started now, its scripts loaded while the job is made here
     const gen = ++drwPhGen, proj = drw.project, row = rowIdx(), tA = Date.now(), pk = drw.plan || 'a', live = () => gen === drwPhGen && !!drw && drw.project === proj && (drw.plan || 'a') === pk && !$('drawing').hidden; // ((beta 7.24, RTA strategy) pk: the plan shown)
     if (!window.GeDxfTpl) await loadScript('dxftpl.js');
     if (!window.GeDxfPdf) await loadScript('dxfpdf.js').catch((e) => LOG.warn('draw.pdfjs', errInfo(e))); // ((beta 7.21, fast edits) a move drawn on the plan shown: dxfpdf.js planMove)
     const seed = await seedText(proj); if (!live()) return; // ((beta 7.15, Client templates) the project's template)
-    if (!seed || !seedOk(seed)) { drwPlanNone(); return; } // (no template on the phone: the Drawing as before)
+    if (!seed || !seedOk(seed)) { drw.noPlan = 'tpl'; drwPlanNone(); if (!drw.seedAsked) { drw.seedAsked = true; try { seedInBackground(); } catch (e) { /* not ready */ } } return; } // (no template on the phone: the Drawing as before) ((beta 7.50, shares shown) said on the Drawing, and the admin's template fetched now when the phone knows of one)
+    if (drw.noPlan) { drw.noPlan = null; drwNoPlanUi(); }
     if (!drw.plWant) { drw.plWant = true; drwPlanUi(); } // ((beta 7.9, Drawing preview) a plan to preview: Regenerate plan preview on the Drawing)
     if (pmeta(proj).xcPlan == null && xcList(proj).length) { await xcAskPlan(proj); if (!live()) return; } // (stage 11, existing cable) asked once, at the first preview too
     await planLockOf(proj).catch(() => null); if (!live()) return; // ((beta 7.21, fast edits) the places kept with its plan, read (once) before its job is made)
@@ -3486,7 +3487,29 @@
     drwChgRender(pl); // ((beta 7.14, Changed by hand) in Edit: how many moved and changed by hand, its list (7.9–7.13's chip "placed by hand · Back to automatic": its Put all back))
     drwIcoRender(); // ((beta 7.10, Drawing labels) Undo, while there is a change to take back; (beta 7.12, Drawing edit) in the row of the Drawing's tools)
     drwAutoUi(); // ((beta 7.22, automatic) Automatic On / Off, and whether the values wait)
+    drwNoPlanUi(); // ((beta 7.50, shares shown) no plan to show on this phone: why, and the way to get it)
   }
+  /* (beta 7.50, shares shown) The owner (11 Dec, beta 7.49, with a project shared whole): "project edits on the drawing regarding elements position, orientation, color
+     and etc is not shown if the user shared the project to its co worker ... it generally generates a new drawing forgetting all of the changes made by the
+     other users." Found with that file on a second phone: every edit arrives and is kept (the places, turns, colours, what is hidden, the grid, the Plan
+     style), and the plan made there is the sender's when that phone has the plan template. A phone with no plan template (or set to the Simple drawing)
+     showed the simple drawing in its place without a word: none of the edits on it, as if they were lost. The Drawing now says so (how many edits are kept,
+     that they show on the plan), fetches the admin's template by itself when the phone knows of one, and offers Get the template and Load file. */
+  /** The project's Drawing edits kept on this phone (the items placed, turned, styled, hidden, the texts and photos added). */
+  const drwEditsN = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder'].reduce((t, k) => { const v = m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0); };
+  /** Whether this phone can make the plan now (a plan template on it, or the admin's testing one). */
+  const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo');
+  function drwNoPlanUi() {
+    const ln = $('drawNoPlan'); if (!ln) return; const why = drw && !drw.plWant && !drw.phBusy ? drw.noPlan : null, n = why ? drwEditsN(drw.project) : 0;
+    if (!why || (why === 'simple' && !n)) { ln.hidden = true; return; } // (the Simple drawing by choice and nothing edited on the plan: nothing to say)
+    const ed = n ? ` This project’s ${n} Drawing edit${n === 1 ? '' : 's'} (places, turns, colours) ${n === 1 ? 'is' : 'are'} kept` : '', get = why === 'tpl' && !seedBusy && (!!seedId() || viaSheet());
+    const t = why === 'simple' ? `The Simple drawing is on (Export › Plan drawing).${ed}: ${n === 1 ? 'it shows' : 'they show'} on the plan made on the template.`
+      : seedBusy ? `Getting the plan template from your admin…${ed ? `${ed} and will show on the plan.` : ''}` : `No plan template on this phone yet: this is the simple drawing.${ed ? `${ed} and will show on the plan.` : ''}`;
+    if (ln.querySelector('span').textContent !== t) ln.querySelector('span').textContent = t;
+    ln.querySelector('[data-a="get"]').hidden = !get; ln.querySelector('[data-a="load"]').hidden = why !== 'tpl' || !!seedBusy; ln.hidden = false;
+  }
+  if ($('drawNoPlan')) $('drawNoPlan').addEventListener('click', (e) => { const b = e.target.closest('button[data-a]'); if (!b) return; // (a page of a version before this one has no such line: nothing to listen to)
+    if (b.dataset.a === 'get') guard(async () => { await downloadSeed(false); }, 'Template not downloaded'); else { $('dxfTplFile').value = ''; $('dxfTplFile').click(); } });
   /** Back to automatic for every photo placed by hand on this project's plan, asked first. */
   async function drwPhAutoAll() {
     if (!drw) return; const proj = drw.project, C = drwPinsN(proj), n = C.n; if (!n) return; // ((beta 7.10, Drawing labels) every photo, number, pole's details and cable label placed by hand)
@@ -14878,15 +14901,16 @@
     const gone = since ? Object.values(m.gone || {}).filter((t) => t > since).length : 0;
     const route = !!(since && ((m.linksAt && m.linksAt > since) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable drawn, changed or deleted since: the route goes)
     const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size, nDrw = since ? drwSince(name, since) : 0; // ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
+    const LK0 = since ? lookOf(name) : null, nLook = LK0 && !LK0.own && String(LK0.t || '') > since ? 1 : 0, K0 = since ? await rkGet(name).catch(() => null) : null, nRd = K0 ? K0.parts.filter((x) => x && String(x.at || '') > since).length : 0; // ((beta 7.50, shares shown) this phone's Plan style set since (a project with its own: among the Drawing's edits), the plan's roads kept or got again since: they go with only the changes)
     const n = (sh.n || 0) + 1, u = S.user || {}, sender = String(u.email || u.mobile || u.name || '').trim().toLowerCase();
     const whole = `The whole project: ${pl(all.length, 'record')} · ${pl(projPhotos(name), 'photo')}. For a new phone, your admin, a backup, or a team leader who missed an update.`;
     const next = 'Next: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA: the newer record wins and deletions carry over.';
     const Wh = { label: 'The whole project', value: 'full' }, X = { label: 'Cancel', value: '' };
     let text, btns;
     if (!since) { text = `The first share of this project is the whole project: after that, Share offers only the changes.\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
+    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw && !nLook && !nRd) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
     else {
-      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
+      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nLook && 'the Plan style', nRd && 'the plan’s roads', nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
       text = `Only the changes · for your team leader: ${what}, since your last share (update ${sh.n}, ${fmtTime(since)}). This is update ${n}.\n\n${whole}`;
       btns = [{ label: 'Only the changes · for your team leader', value: 'delta', primary: true }, Wh, X];
     }
@@ -15051,7 +15075,7 @@
       const pts = (U && U.pts ? U.pts.slice() : points.filter((p) => p.project === name)).sort((a, b) => (a.created < b.created ? -1 : 1));
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
       const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
-      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: exporterInfo(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
+      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: fileBy(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
       for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D), splHooks.pids && !isAcc(name) ? splHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // ((stage 28) + its splicing's photos; with only the changes, when saved since) // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
@@ -15066,11 +15090,26 @@
       const info = refInfo(names[0]), rec = await dbGet('packs', refKey(info.id)).catch(() => null);
       if (rec && rec.geo) files.push({ name: 'ref.json', data: JSON.stringify({ name: info.name, at: info.at, n: info.n, geo: rec.geo }) });
     }
-    files.unshift({ name: 'bundle.json', data: JSON.stringify({ app: 'G-eSAA', kind: 'bundle', v: 1, exported: now, by: byLine(), exportedBy: exporterInfo(), team: S.team ? S.team.id : '', projects: list, ...(U ? { update: { n: U.n, full: !!U.full, sender: U.sender || '' } } : {}) }, null, 1) });
+    files.unshift({ name: 'bundle.json', data: JSON.stringify({ app: 'G-eSAA', kind: 'bundle', v: 1, exported: now, by: byLine(), exportedBy: fileBy(), team: S.team ? S.team.id : '', projects: list, ...(U ? { update: { n: U.n, full: !!U.full, sender: U.sender || '' } } : {}) }, null, 1) });
     files.push({ name: 'exported_by.txt', data: exporterText().replace(/^Project: .*$/m, `Projects: ${names.join(', ')}`) });
     say('Making the file…');
     return new Blob(C.makeZipParts(files), { type: 'application/zip' });
   }
+  /* (beta 7.50, shares shown) A project file says which app made it (exportedBy.app 'G-eSAA 2.45.51'; from this one on its beta too). An app older than the file's
+     reads only what it knows: what the newer one added (Drawing edits before beta 7.24, the splicing details' and CEF plan's parts…) is left out without a
+     word, and looks lost on that phone. A file from a newer app is now said before it is opened, with what to do (update the app first). */
+  /** Who made a file, as exporterInfo, with this app's beta number in G-eSAA Beta. */
+  const fileBy = () => ({ ...exporterInfo(), ...(BETA ? { beta: APP_BETA } : {}) });
+  const verNums = (s) => { const m = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(s == null ? '' : s)); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
+  /** Whether a file's app (by: its exportedBy) is newer than this one (its version; the same version: its beta in G-eSAA Beta). */
+  function fileNewer(by, me0) {
+    const me = me0 || { app: APP_VER, beta: BETA ? APP_BETA : '' }, a = verNums(by && by.app), b = verNums(me.app); if (!a || !b) return false;
+    for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    const fb = verNums(by.beta), mb = verNums(me.beta); if (!fb || !mb) return false; // (the same version: a later beta of it, between two G-eSAA Betas)
+    for (let i = 0; i < 3; i++) if (fb[i] !== mb[i]) return fb[i] > mb[i]; return false;
+  }
+  /** The line said for a file from a newer app ('' when it is not). */
+  const fileNewerSay = (by) => (fileNewer(by) ? `This file was made with a newer G-eSAA (${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}) than this phone’s (${APP_VER}${BETA ? ` · Beta ${APP_BETA}` : ''}). Update G-eSAA on this phone first: an older app leaves out what the newer one added (Drawing edits, the CEF plan, the splicing details).` : '');
   /** Opens a file of several projects (from bundleZip). */
   async function openBundle(z, f) {
     const b = JSON.parse(new TextDecoder().decode(await z.get('bundle.json')));
@@ -15082,7 +15121,7 @@
     const lines = b.projects.slice(0, 8).map((p) => `• ${p.name} · ${STAGE_LABEL[p.kind] || p.kind} · ${p.records} record${p.records === 1 ? '' : 's'}`).join('\n') + (b.projects.length > 8 ? `\n• and ${b.projects.length - 8} more` : '');
     const text = `${b.projects.length} project${b.projects.length === 1 ? '' : 's'} from ${from.name || 'another phone'}${from.company ? ` (${from.company})` : ''}, ${dateOnly(b.exported)}:\n${lines}`
       + (clash.length ? `\n\n${clash.length} ${clash.length === 1 ? 'has' : 'have'} the same name as a project on this phone. “Add to them” puts the records together (a record already here is updated); “Keep apart” adds the sender's name to the copies.` : '')
-      + (other ? `\n\nThis file is from ${from.company}, not from your company (${mine}).` : '');
+      + (other ? `\n\nThis file is from ${from.company}, not from your company (${mine}).` : '') + (fileNewerSay(from) ? `\n\n⚠ ${fileNewerSay(from)}` : ''); // ((beta 7.50, shares shown) a newer app's file)
     const btns = clash.length ? [{ label: 'Add to them', value: 'merge', primary: true }, { label: 'Keep apart', value: 'apart' }] : [{ label: `Open ${b.projects.length === 1 ? 'it' : `the ${b.projects.length} projects`}`, value: 'merge', primary: true }];
     const pick = await ask('Projects from a colleague', text, [{ label: 'Cancel', value: '' }, ...btns]);
     if (!pick) return;
@@ -15122,6 +15161,8 @@
       miss && `${miss === 1 ? `Update ${last + 1}` : `Updates ${last + 1} to ${U.n - 1}`} from ${first} ${miss === 1 ? 'has' : 'have'} not been opened on this phone. Ask ${first} to share The whole project once: it fills any gap. These changes can still be added now.`,
       !U.full && here && U.n <= last && `Update ${U.n} or a later one from ${first} was opened here before: records newer here stay as they are.`,
       other && `This file is from ${from.company}, not from your company (${mine}).`,
+      fileNewerSay(from), // ((beta 7.50, shares shown) a newer app's file: update first)
+      drwCount(meta.drawing) && !planTplHere() && `This phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one: open the Drawing, then Get the template.`, // ((beta 7.50, shares shown) they looked lost on a phone that shows the simple drawing)
     ].filter(Boolean);
     const text = `${proj} · update ${U.n}${U.full ? ' · the whole project' : ''} · shared ${fmtTime(b.exported)}${from.company ? ` · ${from.company}` : ''}\n\n${what}`
       + (newer ? `\n${pl(newer, 'record')} ${newer === 1 ? 'is' : 'are'} newer on this phone: ${newer === 1 ? 'it stays' : 'they stay'} as ${newer === 1 ? 'it is' : 'they are'}.` : '')
@@ -15135,7 +15176,7 @@
     const R2 = o.result || {};
     LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
     await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
+    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
     toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
     if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
   }
@@ -16783,6 +16824,7 @@
     S.dxfSeed = { name: String(name || 'template.dxf').slice(0, 80), size: text.length, at: new Date().toISOString(), from: from || 'file', id: from === 'drive' ? id || seedId() : '', ...tplPubInfo(info), ...(look ? { look } : {}) };
     if (S.exp.dxfMode !== 'simple') S.exp.dxfMode = 'tpl'; persist();
     LOG.info('dxf.seed', { kb: Math.round(text.length / 1024), from }); renderDxfTpl(); try { renderAdmTpl(); } catch (e) { /* not shown */ }
+    try { if (drw && drw.noPlan && !$('drawing').hidden) drwPhSoon(0, 'tpl'); } catch (e) { /* not open */ } // ((beta 7.50, shares shown) the Drawing was showing the simple drawing for want of it: its plan now)
     toast('Plan template ready ✓', 3000);
   }
   /** The plan template the plans are made on (for every caller: the Drawing's preview, the exports, the worker jobs): (stage 11, templates) the testing
@@ -17554,8 +17596,8 @@
   function seedInBackground() {
     if (seedBusy || (S.dxfSeed && !seedStale()) || !seedId() || navigator.onLine === false || S.exp.dxfMode === 'simple') return;
     if (!NATIVE && !viaSheet()) return; // the website reads Google Drive only through the sheet
-    seedBusy = downloadSeed(true).catch((e) => { LOG.warn('dxf.seed.bg', errInfo(e)); return false; }).finally(() => { seedBusy = null; try { renderDxfTpl(); } catch (e) { /* not shown */ } });
-    try { renderDxfTpl(); } catch (e) { /* not shown */ }
+    seedBusy = downloadSeed(true).catch((e) => { LOG.warn('dxf.seed.bg', errInfo(e)); return false; }).finally(() => { seedBusy = null; try { renderDxfTpl(); } catch (e) { /* not shown */ } try { drwNoPlanUi(); } catch (e) { /* not open */ } });
+    try { renderDxfTpl(); } catch (e) { /* not shown */ } try { drwNoPlanUi(); } catch (e) { /* not open */ }
   }
   setTimeout(() => { try { seedInBackground(); } catch (e) { /* not ready */ } }, 8000);
   $('dxfTplGet').addEventListener('click', () => guard(() => downloadSeed(false), 'Template not downloaded'));
@@ -18231,12 +18273,12 @@
   }
   /** Keep a place's roads with the project (the parts its area holds go: the larger one has them); kept already by another get: that one. One at a time. */
   let rkChain = Promise.resolve();
-  function rkPut(proj, part) { const r = rkChain.then(() => rkPut0(proj, part)); rkChain = r.catch(() => {}); return r; }
-  async function rkPut0(proj, part) {
+  function rkPut(proj, part, over) { const r = rkChain.then(() => rkPut0(proj, part, over)); rkChain = r.catch(() => {}); return r; }
+  async function rkPut0(proj, part, over) { // ((beta 7.50, shares shown) over: a shared project's roads: in place of the ones kept here for the same place, got at another time)
     let id = (pmeta(proj).planRoads || {}).id;
     if (!id) { id = uid(); S.meta = S.meta || {}; S.meta[proj] = { ...pmeta(proj), planRoads: { id, at: part.at } }; persist(); }
     const K = (await rkGet(proj)) || { id, parts: [] }, have = K.parts.find((x) => x.zone === part.zone && rkBox(part.bb, x.bb) && rkBox(part.nb, x.nb));
-    if (have) return have;
+    if (have && !(over && rkBox(have.bb, part.bb) && rkBox(have.nb, part.nb) && String(have.at || '') !== String(part.at || ''))) return have;
     const parts = K.parts.filter((x) => !(x.zone === part.zone && rkBox(x.bb, part.bb) && rkBox(x.nb, part.nb))).concat([part]).slice(-16);
     await dbPut('packs', { k: RK_PRE + id, project: proj, parts }); rkMem.set(id, { id, parts });
     LOG.info('plan.roads.kept', { src: part.src, roads: part.roads.length, pois: part.pois.length, parts: parts.length });
@@ -19524,7 +19566,7 @@
     const pre = prefix || '', pts = points.filter((p) => p.project === name).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
     const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
-    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: exporterInfo(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
+    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: fileBy(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
     const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean), splHooks.pids ? splHooks.pids(name) : []))]; // ((stage 28) + the photos of its splicing) (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
@@ -19711,10 +19753,10 @@
       }
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
-      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
+      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}) } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
@@ -25359,7 +25401,7 @@
     persist();
     await mbxPicked(it.tid);
     LOG.info('mbx.open', { kind: M.kind, n: M.n, full: !!M.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
-    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
+    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
     const ansSaid = ans.length ? ` · ${ans.length === 1 ? '1 fix answer' : `${ans.length} fix answers`} to check` : '';
     if (auto) { // beta 3.4: Sync brought it in: the card says so; the open project and the map stay as they are
       mbxJob = null;
@@ -28783,6 +28825,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
+  window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
   window.__polecam.drwPlanHold = (on) => { drwPlanHold = !!on; if (drw && !$('drawing').hidden) { drwPhHint(); drwPlanUi(); renderDrawLegend(); drawDrawing(); } };

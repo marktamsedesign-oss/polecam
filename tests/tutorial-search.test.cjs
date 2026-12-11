@@ -82,6 +82,7 @@ const LINES = [
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],
   ['stage 40', '!share back edits lost · both phones edits kept · merged drawing edits', 'share'],
+  ['7.50', '!shared drawing edits not shown · shared project new drawing · file made with a newer app · roads shared · plan style shared', 'share'],
   ['UX', 'pole list for the rta · material list · route and span lengths', 'whichexport surveyexport'], // (rta, the RTA colours, may come first)
   ['UX', 'next step · uses credits · finishes the task', 'whichexport surveyexport'],
   ['6.1/6.2', '!pole on no cable · export warning · leave out · hidden poles · unhide · not exported · show in exports · fix now · export as they are', 'nocable'],
