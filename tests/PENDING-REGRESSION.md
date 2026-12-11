@@ -6,6 +6,42 @@ the release to **Done** with the results.
 
 Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
 
+## Beta 7.54 / 2.45.55 = main 2.45.55 (on beta 7.53 and main 2.45.54): Globe: the balloon
+
+The owner (12 Dec, with one path of his own KMZ and a recording of it clicked): "my kmz has an extended data that if clicked it will show a
+table and with some click link to open (example a gdrive and so on.) but as you can see here on the video record, the app does open the
+table baloon but it also moves the map location away from the clicked item and worst the extended data is not readable and cannot be
+scrolldown.. have it fixed.", and "push the updated fix on the main and beta with minor regression test only". His file's description
+is HTML written for Google Earth (a heading, a link to a drive, a table), shown before as its raw text, and it holds 200 fields of
+extended data, half of them empty, in a balloon with no end: the map went away to make room for it.
+
+The same change on beta and on main (main without beta's numbers).
+
+1. **The map stays** (`gPick`, `ballPlace`, `ballRoom` in `vendor/globe/globe.js`): no pan for a balloon. It opens above the item, or
+   beside it where there is no room above, inside the map and clear of what floats over it (the location line, Legend, the Globe's
+   tools, the round buttons, the Globe button).
+2. **Never taller than the map** (`ballEl`; `.gg-ball` in `vendor/globe/globe.css`): the name at the top, **Edit** and **Zoom to it**
+   at the bottom, what is between scrolls; a long name wraps; dark words on white in the dark theme too.
+3. **A description written as HTML is shown as that, made safe** (`isHtml`, `safeUrl`, `safeTree` in `vendor/globe/globecore.js`;
+   `descEl`, `treeInto` in `globe.js`): only tags that show words, a link's http, https, mailto or tel address (opened in a new tab),
+   a cell's span. No script, style, frame, form, drawing or picture of the file; none of its attributes. A plain description keeps
+   its lines, and its addresses open (`linkParts`). On import a description keeps its first 16,000 characters (4,000 before).
+4. **Extended data**: two columns that wrap; a field with no value is not listed (their number is said); an address opens; a value
+   over 400 characters shows its start and **more**. Under a description it is one closed line, **Extended data · n fields**.
+
+Run before the push (12 Dec), on beta and on main (the owner: "minor regression test only"):
+the Globe's own tests (`tests/globe.test.cjs` 28 of 28; `tests/globe.spec.cjs` 10 of 10, the tenth the balloon) with
+`tests/tutorial-search.test.cjs` and `tests/offline.test.cjs`: beta 85 of 85 on the final files; every unit test with the Globe's and the
+offline browser tests (`node --test tests/*.test.cjs tests/globe.spec.cjs tests/offline.spec.cjs`): beta 361 of 361 (run before the last
+two small additions, HTML with no words and the window sized; the 85 above were run after them), main 285 of 285 on the final files.
+By hand: the owner's own KMZ read in a scratch browser (the file is not in the repository): the map not moved, its table of 16 rows
+and its drive link shown, 103 fields under **Extended data**.
+
+Still to run (the owner: "minor regression test only"): the rest of the quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`:
+the other browser tests) and the regression (`python3 tests/run_all.py`), on beta and on main; his whole plan with the
+new balloon; Firefox and Safari (the browser tests run in Chromium only); a link opened from the installed
+website app.
+
 ## Beta 7.53 / 2.45.54 = main 2.45.54 (on beta 7.52 and main 2.45.53): Globe: large plans, rows dragged, the projects' ticks
 
 The owner (11 Dec, with a photo of the map covered by the names of thousands of pins): "import error limit to 30mb. can you remove this

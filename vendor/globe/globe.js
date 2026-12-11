@@ -353,12 +353,94 @@ function cvWire() {
   mc.addEventListener('mousemove', (e) => { last = e; if (mv) return; mv = requestAnimationFrame(() => { mv = 0; mc.classList.toggle('gg-hot', !(last.buttons & 1) && !quiet() && ours(last.target) && !!hitAt(cpOf(last))); }); });
   mc.addEventListener('mouseleave', () => mc.classList.remove('gg-hot'));
 }
-function ballHtml(it) {
-  const rows = (it.data || []).filter((r) => String(r.k || '').trim());
-  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
-  return `<div class="gg-ball"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div>${String(it.desc || '').trim() ? `<div class="d">${esc(it.desc)}</div>` : ''}${rows.length ? `<table>${rows.map((r) => `<tr><td>${esc(r.k)}</td><td>${esc(r.v)}</td></tr>`).join('')}</table>` : ''}<div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div></div>`;
+/* ---- the balloon (beta 7.54) ----
+   The owner, 12 Dec, with a recording of a path of his KMZ clicked: "the app does open the table baloon but it also moves the map location
+   away from the clicked item and worst the extended data is not readable and cannot be scrolldown". So:
+   - the map never moves for a balloon (autoPan off): the balloon is put where it fits, above the item, else beside it (ballPlace);
+   - it is never taller than the map: the name stays at its top, Edit and Zoom to it at its bottom, and what is between scrolls;
+   - a description written as HTML (a KMZ made for Google Earth: a table, links) is shown as that, through C.safeTree only: none of
+     the file's HTML is put on the page as it is, and a link opens in a new tab; a plain one keeps its lines, and its links open too;
+   - the extended data are a table of two columns that wrap (a field with no value is not listed); under a description they are one
+     closed line, "Extended data", as Google Earth shows the description alone. */
+const el0 = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function linkEl(u, t) { const a = el0('a', '', t); a.setAttribute('href', u); a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
+function linksInto(e, text) { for (const p of C.linkParts(text)) e.appendChild(p.u ? linkEl(p.u, p.t) : document.createTextNode(p.t)); return e; }
+function treeInto(e, tree, inLink) {
+  for (const n of tree) {
+    if (typeof n === 'string') { if (inLink) e.appendChild(document.createTextNode(n)); else linksInto(e, n); continue; } // (an address written as words opens too)
+    const link = !!(n.a && n.a.href), k = link ? linkEl(n.a.href, null) : document.createElement(n.t);
+    if (n.a && n.a.colspan) k.colSpan = n.a.colspan; if (n.a && n.a.rowspan) k.rowSpan = n.a.rowspan;
+    if (n.k) treeInto(k, n.k, inLink || link); e.appendChild(k);
+  }
+  return e;
 }
-function gPick(id, at) { const it = gi(id); if (!it) return; G.sel = id; G.multi.clear(); gDraw(); layRender(); L.popup({ maxWidth: 300, offset: it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4] }).setLatLng(at || gAt(it)).setContent(ballHtml(it)).openOn(map); }
+function descEl(desc) {
+  const s = String(desc || '').trim(); if (!s) return null; const d = el0('div', 'd');
+  if (C.isHtml(s)) {
+    let doc = null; try { doc = new DOMParser().parseFromString(s, 'text/html'); } catch (e) { doc = null; } // (a document of its own: nothing in it runs or loads)
+    if (doc && doc.body) { treeInto(d, C.safeTree(doc.body).tree); if (!d.textContent.trim()) return null; if (C.htmlBlocks(s)) d.classList.add('html'); return d; } // (HTML with no words: no description)
+  }
+  return linksInto(d, s);
+}
+const VAL_CUT = 400; // a longer value shows its start, and "more"
+function valInto(td, v) {
+  const s = String(v == null ? '' : v); if (s.length <= VAL_CUT) return linksInto(td, s);
+  const sp = linksInto(el0('span'), `${s.slice(0, VAL_CUT)}…`), b = el0('button', 'gg-more', 'more'); b.type = 'button'; let all = false;
+  b.addEventListener('click', () => { all = !all; sp.textContent = ''; linksInto(sp, all ? s : `${s.slice(0, VAL_CUT)}…`); b.textContent = all ? 'less' : 'more'; });
+  td.appendChild(sp); td.appendChild(b); return td;
+}
+function ballEl(it) {
+  const rows = (it.data || []).filter((r) => String(r.k || '').trim()), full = rows.filter((r) => String(r.v == null ? '' : r.v).trim()), none = rows.length - full.length;
+  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
+  const e = el0('div', 'gg-ball');
+  e.innerHTML = `<div class="hd"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div></div><div class="bd"></div><div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div>`;
+  const bd = e.querySelector('.bd'), d = descEl(it.desc); if (d) bd.appendChild(d);
+  if (rows.length) {
+    const x = el0(d ? 'details' : 'div', 'x'); if (d) x.appendChild(el0('summary', '', `Extended data · ${full.length} field${full.length === 1 ? '' : 's'}`));
+    if (full.length) { const tb = el0('table'); for (const r of full) { const tr = el0('tr'); tr.appendChild(el0('td', '', String(r.k).trim())); tr.appendChild(valInto(el0('td'), r.v)); tb.appendChild(tr); } x.appendChild(tb); }
+    if (none) x.appendChild(el0('div', 'nt', `${none} field${none === 1 ? '' : 's'} with no value ${none === 1 ? 'is' : 'are'} not listed here (Edit shows ${none === 1 ? 'it' : 'them'}).`));
+    bd.appendChild(x);
+  }
+  if (!bd.firstChild) bd.remove();
+  return e;
+}
+/** The part of the map a balloon may take, in the map's own pixels: the map without what floats over its edges (the location line,
+    Legend and the Globe's tools at the top, the round buttons on the right, the Globe button at the bottom). A balloon under one of
+    those could not be read or closed. In a window too small for that: the whole map. */
+function ballRoom() {
+  const R = map.getContainer().getBoundingClientRect(), m = 8; let t = 0, r = 0, b = 0;
+  const seen = (e) => { if (!e || e.hidden) return null; const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0 && q.right > R.left && q.left < R.right && q.bottom > R.top && q.top < R.bottom && getComputedStyle(e).visibility !== 'hidden' ? q : null; };
+  for (const sel of ['#gpsPill', '#legendBtn', '#ggBar']) { const q = seen(document.querySelector(sel)); if (q && q.top - R.top < 140) t = Math.max(t, q.bottom - R.top); }
+  let q = seen(document.querySelector('.mapbtns')); if (q && R.right - q.right < 90) r = R.right - q.left;
+  q = seen($('ggBtn')); if (q && R.bottom - q.top < 90) b = R.bottom - q.top;
+  let x0 = m, y0 = t + m, x1 = R.width - r - m, y1 = R.height - b - m;
+  if (y1 - y0 < 200) { y0 = m; y1 = R.height - m; } if (x1 - x0 < 280) { x0 = m; x1 = R.width - m; }
+  return { R, x0, y0, x1, y1 };
+}
+/** The balloon put where it fits, the map left where it is: above the item with its tip on it; with no room there, beside the item
+    (right, else left), so that the item stays seen; in a map too small for that, inside the map all the same. */
+let BALL = null;
+function ballPlace(pop) {
+  const e = pop && pop.isOpen && pop.isOpen() && pop.getElement && pop.getElement(); if (!e || !pop._ggBase) return;
+  const put = (o, side) => { pop.options.offset = L.point(o); e.classList.toggle('gg-side', side); if (pop._updatePosition) pop._updatePosition(); else pop.update(); };
+  const { R, x0, y0, x1, y1 } = ballRoom(), ball = e.querySelector('.gg-ball'); if (ball) ball.style.maxHeight = `${Math.max(150, Math.min(560, y1 - y0 - 26))}px`; // (never taller than the room there is)
+  put(pop._ggBase, false);
+  const r = e.getBoundingClientRect(), w = r.width, h = r.height;
+  const left = r.left - R.left, top = r.top - R.top, p = map.latLngToContainerPoint(pop.getLatLng()), fit = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  let nl = left, nt = top;
+  if (top < y0 || top + h > y1) { // no room above the item: beside it
+    const gap = 18; nl = p.x + gap + w <= x1 ? p.x + gap : p.x - gap - w >= x0 ? p.x - gap - w : x1 - p.x > p.x - x0 ? x1 - w : x0; nt = fit(p.y - h / 2, y0, y1 - h);
+  } else nl = fit(left, x0, x1 - w);
+  if (Math.abs(nl - left) < 1 && Math.abs(nt - top) < 1) return;
+  put([pop._ggBase[0] + Math.round(nl - left), pop._ggBase[1] + Math.round(nt - top)], true);
+}
+function gPick(id, at) {
+  const it = gi(id); if (!it) return; G.sel = id; G.multi.clear(); gDraw(); layRender();
+  const rm = ballRoom(), rw = rm.x1 - rm.x0 - 34, base = it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4], e = ballEl(it), big = !!e.querySelector('.bd');
+  const pop = L.popup({ className: 'gg-pop', autoPan: false, maxWidth: Math.max(190, Math.min(440, rw)), minWidth: big ? Math.max(180, Math.min(250, rw)) : 50, offset: base }).setLatLng(at || gAt(it)).setContent(e);
+  pop._ggBase = base; pop.openOn(map); BALL = pop; ballPlace(pop);
+  const x = e.querySelector('details.x'); if (x) x.addEventListener('toggle', () => ballPlace(pop)); // (opened, it is taller: still inside the map)
+}
 // Leaflet drops a move asked for while a zoom is still animating (Enter pressed twice, quickly): keep the last one and make it then.
 let jumpTo = null;
 function jump(ll, z) {
@@ -790,6 +872,7 @@ function drawWire() {
   map.on('mousemove', (e) => { if (!D || D.tool === 'pin') return; D.cursor = [e.latlng.lat, e.latlng.lng]; D.cpx = e.containerPoint; if (!D.stroke) drawDraw(); });
   map.on('mouseout', () => { if (D) { D.cursor = null; drawDraw(); } });
   map.on('move', () => { if (D) drawStats(); });
+  map.on('resize', () => ballPlace(BALL)); // (the window sized: the balloon still inside the map)
   $('ggDbMode').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && D) { D.mode = b.dataset.mode; drawUpd(); } });
   $('ggDbNote').addEventListener('click', (e) => { const b = e.target.closest('[data-note]'); if (!b || !D || !D.note) return; if (b.dataset.note === 'straight') { const l = D.legs[D.note.i]; if (l) D.legs[D.note.i] = { pts: [l.pts[0], l.pts[l.pts.length - 1]], kind: 'straight' }; } D.note = null; drawUpd(); });
   $('ggDbUndo').addEventListener('click', drawUndo); $('ggDbCancel').addEventListener('click', () => drawCancel(false)); $('ggDbFinish').addEventListener('click', drawFinish);
@@ -815,7 +898,7 @@ function drawWire() {
   mc.addEventListener('pointerup', up, true); mc.addEventListener('pointercancel', up, true);
   mc.addEventListener('contextmenu', (e) => { if (!D) return; e.preventDefault(); drawUndo(); });
   // the balloon of a click: its two buttons
-  mc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { map.closePopup(); edOpen(it.id); } else gZoom(it); });
+  mc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { map.closePopup(); edOpen(it.id); } else { gZoom(it); ballPlace(BALL); } });
 }
 
 /* ================= Export KMZ: everything, one folder, or one element =================
@@ -878,10 +961,10 @@ async function impRead(file, into) {
         if (ci && r.items.length) { const fid = `f${ci}_top`; items.push({ id: fid, type: 'folder', name: cn.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); for (const x of r.items) if (x.parent == null) x.parent = fid; }
         for (const x of r.items) items.push(x); };
       count = () => items.length + (cur ? cur.count() : 0);
-      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: 4000 }); return cur; }, o); shut();
+      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: 16000 }); return cur; }, o); shut();
       if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into });
     } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(head))) {
-      const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: 4000 }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
+      const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: 16000 }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); } // (not UTF-8: read as the Windows text it then mostly is)
       if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into });
     } else {

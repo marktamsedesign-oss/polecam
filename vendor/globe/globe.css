@@ -180,12 +180,27 @@ body.gg-on #ggCard{top:calc(var(--tbh,56px) + 112px)}
 @keyframes ggRing{0%{transform:scale(.55);opacity:1}80%{transform:scale(1.15);opacity:.25}100%{transform:scale(1.15);opacity:0}}
 @media (prefers-reduced-motion:reduce){.gg-ring{animation:none}}
 .gg-tpin svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
-.gg-ball{font-family:var(--sans);font-size:12.5px;line-height:1.4;min-width:180px;color:#132033}
-.gg-ball b.n{font-size:14px;display:block}.gg-ball .k{font-size:11.5px;color:#566175;margin-bottom:5px}
-.gg-ball table{border-collapse:collapse;width:100%;margin:5px 0}.gg-ball td{border-top:1px solid #e6ebf2;padding:3px 6px 3px 0;vertical-align:top;overflow-wrap:anywhere}
-.gg-ball td:first-child{color:#566175;font-weight:600;white-space:nowrap;padding-right:10px}
-.gg-ball .row{display:flex;gap:6px;margin-top:7px}
-.gg-ball .d{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 5px;max-height:140px;overflow:auto}
+/* the balloon (beta 7.54): never taller than the map, its name at the top and its buttons at the bottom, what is between scrolls; a
+   description written as HTML and the extended data wrap in the balloon's width; always dark words on white, the dark theme too */
+#map .gg-pop .leaflet-popup-content-wrapper,#map .gg-pop .leaflet-popup-tip{background:#fff;color:#132033}
+.gg-pop .leaflet-popup-content{margin:11px 14px 11px 16px}
+.gg-pop.gg-side .leaflet-popup-tip-container{display:none}
+.gg-ball{font-family:var(--sans);font-size:12.5px;line-height:1.4;min-width:180px;color:#132033;display:flex;flex-direction:column}
+.gg-ball .hd{flex:none;padding-right:12px}
+.gg-ball b.n{font-size:14px;display:block;overflow-wrap:anywhere}.gg-ball .k{font-size:11.5px;color:#566175;margin-bottom:5px;overflow-wrap:anywhere}
+.gg-ball .bd{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid #e6ebf2;padding:2px 8px 2px 0}
+.gg-ball table{border-collapse:collapse;width:100%;margin:5px 0}
+.gg-ball td,.gg-ball th{border-top:1px solid #e6ebf2;padding:3px 6px 3px 0;vertical-align:top;overflow-wrap:anywhere;text-align:left;font-weight:400}
+.gg-ball th{color:#566175;font-weight:600}
+.gg-ball .x table{table-layout:fixed}.gg-ball .x td:first-child{color:#566175;font-weight:600;width:38%;padding-right:10px}
+.gg-ball .row{display:flex;gap:6px;margin-top:7px;flex:none}
+.gg-ball .d{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 5px}.gg-ball .d.html{white-space:normal}
+.gg-ball .d p,.gg-ball .d div{margin:4px 0}.gg-ball .d h1,.gg-ball .d h2,.gg-ball .d h3,.gg-ball .d h4,.gg-ball .d h5,.gg-ball .d h6{font-size:13px;line-height:1.3;margin:5px 0 3px}
+.gg-ball .d ul,.gg-ball .d ol{margin:4px 0;padding-left:18px}.gg-ball .d pre,.gg-ball .d code{white-space:pre-wrap;font-family:var(--mono, monospace);font-size:11.5px}.gg-ball .d hr{border:0;border-top:1px solid #e6ebf2}
+.gg-ball a{color:#145f91;text-decoration:underline;overflow-wrap:anywhere}
+.gg-ball details.x>summary{cursor:pointer;font-weight:600;padding:4px 0;user-select:none}
+.gg-ball .nt{font-size:11.5px;color:#566175;margin:3px 0}
+.gg-ball .gg-more{border:0;background:none;color:#145f91;text-decoration:underline;cursor:pointer;font:inherit;padding:0 0 0 5px}
 .gg-ball .gg-b{background:#fff;color:#132033;border-color:#d2d9e4}.gg-ball .gg-b.primary{background:#1c7ed6;border-color:#1c7ed6;color:#fff}
 /* (beta 7.53) all of the Globe's items on one canvas; the pointer over one of them */
 .gg-canvas{position:absolute;left:0;top:0;pointer-events:none}

@@ -45,7 +45,7 @@ The owner: the app must work offline "as per last version loaded", with each use
 - **The map:** with no signal, or with signal bars but no map coming (8 s, or the servers not reached), it switches to the offline map where a map pack covers the place (`streetStuck` in `app.js`).
 - **Tests:** `node --test tests/offline.test.cjs tests/offline.spec.cjs`.
 
-## Globe (beta 7.51, two views 7.52, large plans 7.53)
+## Globe (beta 7.51, two views 7.52, large plans 7.53, the balloon 7.54)
 
 The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
 
@@ -59,6 +59,7 @@ The owner: a table-top, high-level plan drawn on a computer and handed to the su
 - **The Layers list** has only the rows in view on the page above 400 rows (`layWindow`). Rows are picked with Ctrl or Shift + click and dragged: into a folder, between two rows (`moveItems` in the core; a folder never into itself).
 - **The plan is kept in parts of 1,000 items** (`layers2` in `polecam-globe`); above 20,000 items only the parts that changed are written again. After changing an item call `mark(it)` (or `gSave(it)`), or the change is lost at the next start.
 - **In the Globe view the project you work on can be unticked** (the owner: "if globe button is used, the projects can also be deselect"), and the tick on the Projects heading is for all of them. `S.pane.hideWork` holds its name; `body.pp-nowork` hides the map panes its pins, lines and labels are drawn in (`index.html`). A new map pane for something of the project is added to that rule; what is not the project's (the GPS dot: `gpsPane`) has a pane of its own. In the Capture view and on a phone it is always shown.
+- **The balloon** (the owner, 12 Dec: it "moves the map location away from the clicked item and worst the extended data is not readable and cannot be scrolldown"): the map never moves for a balloon (`autoPan` off; `ballPlace` puts it where it fits, clear of what floats over the map: `ballRoom`), and it is never taller than the map (what is between its name and its buttons scrolls). A KMZ's description is someone else's HTML: it goes on the page only through `safeTree` in the core (a plain list of the tags that show words, a link's http, https, mailto or tel address, a cell's span) and `treeInto`, which builds the elements itself. Never `innerHTML` of a description or of a field's value; pictures are not loaded.
 - **Tests:** `node --test tests/globe.test.cjs tests/globe.spec.cjs`.
 
 ## Work in progress

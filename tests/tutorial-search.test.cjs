@@ -81,6 +81,8 @@ const LINES = [
   ['7.52', '!capture view · !globe view · !swap the view · two views · small camera under my location', 'globe'],
   // (beta 7.53) large plans (no import limit, names as the map is zoomed in), rows dragged in the Layers, the projects' ticks in the Globe view
   ['7.53', '!large kmz · !import limit 30 mb · !drag and drop layers · !move a folder into a folder · !deselect projects · too many labels · show labels when zoomed · thousands of pins · ctrl click several rows · untick the project · tick for all projects', 'globe'],
+  // (beta 7.54) the balloon: the map stays, a description's table and links, the extended data, scrolling
+  ['7.54', '!extended data not readable · !link in the balloon · !balloon cannot scroll · map moves when clicked · open the gdrive link · description table · click an item', 'globe'],
   ['7.52', 'riser detail on the plan · riser detail own sheet · riser sheet', 'drawing'],
   ['UX', 'pole list for the rta · material list · route and span lengths', 'whichexport surveyexport'], // (rta, the RTA colours, may come first)
   ['UX', 'next step · uses credits · finishes the task', 'whichexport surveyexport'],
