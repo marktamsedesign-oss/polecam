@@ -1,0 +1,300 @@
+/* (beta 7.51, the Globe) the owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz
+   format that will then pass on to the contract for survey", with a search box (a site or a lat/long, as his QGIS plugin Quick Find 1.12.0) and a path
+   that follows the roads of the road packs (the behaviour of his Route Drawer 1.11.0). The parts with no screen: vendor/globe/globecore.js.
+   Run: node --test tests/globe.test.cjs (or python3 tests/run_all.py --only globe). The screen: tests/globe.spec.cjs.
+   - the lat/long reader: every case of the brief (decimal, swapped, degrees minutes seconds, N/S/E/W, Google Maps links; "12 15" and an ID are not one);
+   - the match ranking: exact, whole word, partial only when nothing better;
+   - the route: a long leg, the second nearest road when the nearest joins nothing, a long way round kept and told, no road, no join, too many roads,
+     footpaths not followed, a road's end that stops on another road with no point there (a thinned road pack) joins it, the app's own roads
+     (lat/long, OSM_ROAD_PATH left out), the box of roads a leg needs;
+   - the KML written and read back the same; one folder only; one element only (the owner, 11 Dec: "allow export on each element when right clicked");
+     a Google Earth file; a CSV of places; a KMZ stored and packed;
+   - the Layers list: a folder's tick goes to everything under it ("deselecting a folder should deselect all under it"); a folder's shared look
+     ("allow folder selection to be edited (right clicked) and share the same style+icon").
+   The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const P = require(path.join(__dirname, '..', 'vendor', 'globe', 'globecore.js'));
+const TOWN = require('./fixtures/globe-town.cjs');
+
+const near = (got, lat, lon) => got && Math.abs(got.lat - lat) < 1e-4 && Math.abs(got.lon - lon) < 1e-4;
+
+test('lat/long reader: every case of the brief', () => {
+  assert.ok(near(P.parseLatLon('7.119291, 125.6281'), 7.119291, 125.6281));
+  assert.ok(near(P.parseLatLon('7.119291 125.6281'), 7.119291, 125.6281));
+  assert.ok(near(P.parseLatLon('125.6281, 7.119291'), 7.119291, 125.6281), 'swapped when the first can only be a longitude');
+  assert.ok(near(P.parseLatLon('7°07\'09.4"N 125°37\'41.2"E'), 7.119278, 125.628111));
+  assert.ok(near(P.parseLatLon('7 07 09.4 N, 125 37 41.2 E'), 7.119278, 125.628111));
+  assert.ok(near(P.parseLatLon('N 7.119291 E 125.6281'), 7.119291, 125.6281));
+  assert.ok(near(P.parseLatLon('https://www.google.com/maps/@7.119291,125.6281,17z'), 7.119291, 125.6281));
+  assert.ok(near(P.parseLatLon('https://www.google.com/maps/place/x/data=!3d7.119291!4d125.6281'), 7.119291, 125.6281));
+  assert.ok(near(P.parseLatLon('https://maps.google.com/?q=7.119291,125.6281'), 7.119291, 125.6281));
+  assert.equal(P.parseLatLon('12 15'), null, 'two plain numbers: a search value');
+  assert.equal(P.parseLatLon('MIN164'), null, 'a letter: an ID or a name');
+  assert.equal(P.parseLatLon('P-012'), null);
+  assert.equal(P.parseLatLon('91.5, 181.2'), null, 'out of range');
+  assert.equal(P.parseLatLon('95.0, 20.0') && P.parseLatLon('95.0, 20.0').lat, 20, 'first over 90: it is the longitude');
+  assert.equal(P.parseLatLon('7 60 00 N, 125 37 41.2 E'), null, 'minutes of 60');
+  assert.equal(P.parseLatLon('7 07 60 N, 125 37 41.2 E'), null, 'seconds of 60');
+  assert.equal(P.parseLatLon(''), null);
+  assert.ok(near(P.parseLatLon('-7.5, -125.25'), -7.5, -125.25));
+  assert.ok(near(P.parseLatLon('7 07 09.4 S, 125 37 41.2 W'), -7.119278, -125.628111));
+  assert.equal(P.fmtLL(7.1192912, 125.6281), '7.119291, 125.628100');
+});
+
+test('match ranking: exact, whole word, partial only when nothing better', () => {
+  assert.equal(P.rankText('MIN164', 'MIN164'), 0);
+  assert.equal(P.rankText('min164', 'MIN_R3R3_ANL6_MIN164'), 1);
+  assert.equal(P.rankText('MIN164', 'MIN1640'), 2);
+  assert.equal(P.rankText('MIN164', 'DVO077'), null);
+  const E = [{ keys: ['MIN1640'] }, { keys: ['MIN_R3R3_ANL6_MIN164'] }, { keys: ['MIN164'] }, { keys: ['P-001'] }];
+  assert.deepEqual(P.rankAll('MIN164', E).map((m) => m.e.keys[0]), ['MIN164', 'MIN_R3R3_ANL6_MIN164']);
+  assert.deepEqual(P.rankAll('MIN16', E).map((m) => m.e.keys[0]), ['MIN1640', 'MIN_R3R3_ANL6_MIN164', 'MIN164']);
+  assert.equal(P.rankAll('12 15', E).length, 0);
+});
+
+const T = TOWN.makeTown();
+test('the made-up town: its roads join', () => {
+  assert.ok(T.roads.length > 40);
+  const r = P.rtRoute(T.roads, [-880, -740], [2000, 600]);
+  assert.ok(!r.error, 'west corner of the town to the east barangay');
+  assert.ok(r.len > r.gap);
+});
+test('routing: a long leg (more than 3 km) follows the roads', () => {
+  const r = P.rtRoute(T.roads, [-1950, 10], [1900, 10]);
+  assert.ok(!r.error); assert.ok(r.gap > 3000); assert.ok(r.len < r.gap * 1.2, `${r.len} for ${r.gap}`);
+});
+test('routing: the snap fallback (an isolated scrap of road next to the tap)', () => {
+  const r = P.rtRoute(T.roads, [-1260, 150], [-300, 20]);
+  assert.ok(!r.error); assert.equal(r.fa, 1, 'the second nearest road was joined'); assert.equal(r.fb, 0);
+});
+test('routing: a long way round is kept and told (the river, one bridge; the footbridge is not followed)', () => {
+  const a = [735, -600], b = [1112, -640], r = P.rtRoute(T.roads, a, b);
+  assert.ok(!r.error); assert.ok(P.rtLongWay(r.len, r.gap), `${Math.round(r.len)} m for ${Math.round(r.gap)} m`);
+  assert.ok(r.len > 1200);
+});
+test('routing: no road near a tap, no pack, too many roads', () => {
+  assert.equal(P.rtRoute(T.roads, [0, 0], [2600, -1500]).error, 'noroad');
+  assert.equal(TOWN.inPack([-2300, 0]), false); assert.equal(TOWN.inPack([-1900, 0]), true);
+  assert.equal(P.rtRoute(T.roads, [-800, 0], [800, 0], { maxRoads: 10 }).error, 'toomany');
+  assert.equal(P.rtRoute([{ pts: [[0, 0], [100, 0]], cls: 'street' }, { pts: [[0, 50], [100, 50]], cls: 'street' }], [10, 0], [90, 50]).error, undefined, 'both roads are candidates of both taps: joined on the road they share');
+  assert.equal(P.rtRoute([{ pts: [[0, 0], [100, 0]], cls: 'street' }, { pts: [[0, 900], [100, 900]], cls: 'street' }], [10, 0], [90, 900]).error, 'nojoin');
+});
+
+test('KML and KMZ', () => {
+  const items = [
+    { id: 'f1', type: 'folder', name: 'Plan & <sites>', parent: null, open: true, vis: true },
+    { id: 'p1', type: 'pin', name: 'OLT', parent: 'f1', lat: 7.12, lon: 125.63, icon: 'tower', color: '#1c7ed6', size: 1.2, op: 0.5, label: true, vis: true, data: [{ k: 'Cable', v: '96F' }, { k: '', v: 'dropped' }] },
+    { id: 'l1', type: 'line', name: 'Feeder', parent: 'f1', pts: [[7.12, 125.63], [7.121, 125.631]], color: '#ff0000', width: 4, op: 1, vis: false, data: [] },
+    { id: 'a1', type: 'poly', name: 'Area', parent: null, pts: [[7.12, 125.63], [7.121, 125.631], [7.12, 125.632]], color: '#00ff00', width: 2, fill: '#00ff00', fop: 0.25, vis: true, data: [] },
+  ];
+  const kml = P.buildGlobeKml(items, { name: 'Demo' });
+  assert.match(kml, /<Folder>\s*<name>Plan &amp; &lt;sites&gt;<\/name>/);
+  assert.match(kml, /<Data name="Cable"><value>96F<\/value><\/Data>/);
+  assert.doesNotMatch(kml, /dropped/);
+  assert.match(kml, /<LineStyle><color>ff0000ff<\/color><width>4<\/width>/);
+  assert.match(kml, /<PolyStyle><color>4000ff00<\/color>/);
+  assert.match(kml, /<Icon><href>files\/tower_1c7ed6\.png<\/href><\/Icon>/);
+  assert.match(kml, /<Point><coordinates>125\.6300000,7\.1200000,0<\/coordinates>/);
+  assert.equal((kml.match(/<Placemark>/g) || []).length, 3);
+  assert.equal(P.kmlColor('#1c7ed6', 1), 'ffd67e1c');
+  const zip = P.makeZip([{ name: 'doc.kml', data: kml }, { name: 'files/x.bin', data: new Uint8Array([1, 2, 3]) }]);
+  assert.equal(zip[0], 0x50); assert.equal(zip[1], 0x4b);
+});
+
+/* ---- reading files in (second demo): KML, KMZ, CSV ---- */
+const zlib = require('node:zlib');
+const ITEMS2 = [
+  { id: 'g1', type: 'folder', name: 'Plan', parent: null, open: true, vis: true, desc: 'For the contractor' },
+  { id: 'g2', type: 'folder', name: 'Sites', parent: 'g1', open: false, vis: true },
+  { id: 'g3', type: 'pin', name: 'OLT <1>', parent: 'g2', lat: 7.12, lon: 125.63, icon: 'tower', color: '#1c7ed6', size: 1.2, op: 0.5, label: true, lcol: '#e03131', vis: true, desc: 'Line 1\nLine 2 & more', data: [{ k: 'Cable', v: '96F' }] },
+  { id: 'g4', type: 'pin', name: 'Hidden', parent: 'g2', lat: 7.121, lon: 125.631, icon: 'star', color: '#ae3ec9', size: 1, op: 1, label: false, vis: false, data: [] },
+  { id: 'g5', type: 'line', name: 'Feeder', parent: 'g1', pts: [[7.12, 125.63], [7.121, 125.631], [7.122, 125.631]], color: '#ff0000', width: 4, op: 1, vis: true, data: [{ k: 'Length', v: '1.2 km' }] },
+  { id: 'g6', type: 'poly', name: 'Area', parent: null, pts: [[7.12, 125.63], [7.121, 125.631], [7.12, 125.632]], color: '#00ff00', width: 2, fill: '#0000ff', fop: 0.25, vis: true, data: [] },
+];
+const ICON_IDS = ['pin', 'dot', 'star', 'tower'];
+
+test('KML written by the Globe is read back the same (folders, looks, description, extended data)', () => {
+  const kml = P.buildGlobeKml(ITEMS2, { name: 'Round trip' }), r = P.kmlRead(kml, { icons: ICON_IDS });
+  assert.equal(r.name, 'Round trip'); assert.equal(r.skipped, 0);
+  assert.deepEqual(r.items.map((x) => `${x.type}:${x.name}`), ['folder:Plan', 'folder:Sites', 'pin:OLT <1>', 'pin:Hidden', 'line:Feeder', 'poly:Area']);
+  const by = (n) => r.items.find((x) => x.name === n), plan = by('Plan'), sites = by('Sites'), olt = by('OLT <1>'), hid = by('Hidden'), fd = by('Feeder'), ar = by('Area');
+  assert.equal(plan.parent, null); assert.equal(sites.parent, plan.id); assert.equal(olt.parent, sites.id); assert.equal(fd.parent, plan.id); assert.equal(ar.parent, null);
+  assert.equal(plan.desc, 'For the contractor'); assert.equal(sites.open, false); assert.equal(plan.open, true);
+  assert.equal(olt.icon, 'tower'); assert.equal(olt.color, '#1c7ed6'); assert.ok(Math.abs(olt.size - 1.2) < 1e-9); assert.ok(Math.abs(olt.op - 0.5) < 0.01); assert.equal(olt.lcol, '#e03131'); assert.equal(olt.label, true);
+  assert.equal(olt.desc, 'Line 1\nLine 2 & more'); assert.deepEqual(olt.data, [{ k: 'Cable', v: '96F' }]); assert.ok(Math.abs(olt.lat - 7.12) < 1e-7 && Math.abs(olt.lon - 125.63) < 1e-7);
+  assert.equal(hid.vis, false); assert.equal(hid.label, false); assert.equal(hid.icon, 'star'); assert.equal(hid.lcol, undefined);
+  assert.equal(fd.color, '#ff0000'); assert.equal(fd.width, 4); assert.equal(fd.pts.length, 3);
+  assert.equal(ar.color, '#00ff00'); assert.equal(ar.fill, '#0000ff'); assert.ok(Math.abs(ar.fop - 0.25) < 0.01); assert.equal(ar.pts.length, 3);
+});
+
+test('KML: one folder only', () => {
+  const kml = P.buildGlobeKml(ITEMS2, { name: 'Sites', root: 'g2' }), r = P.kmlRead(kml, { icons: ICON_IDS });
+  assert.deepEqual(r.items.map((x) => `${x.type}:${x.name}`), ['folder:Sites', 'pin:OLT <1>', 'pin:Hidden']);
+});
+
+test('KML from Google Earth: shared styles, a style map, CDATA, schema data, several shapes in one placemark, what is left out', () => {
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><name>GE file</name>
+  <Style id="s_n"><IconStyle><scale>1.3</scale><Icon><href>http://maps.google.com/mapfiles/kml/pushpin/ylw-pushpin.png</href></Icon></IconStyle><LabelStyle><color>ff00ffff</color></LabelStyle></Style>
+  <Style id="s_h"><IconStyle><scale>1.5</scale></IconStyle></Style>
+  <StyleMap id="m1"><Pair><key>normal</key><styleUrl>#s_n</styleUrl></Pair><Pair><key>highlight</key><styleUrl>#s_h</styleUrl></Pair></StyleMap>
+  <Style id="ln"><LineStyle><color>7f0000ff</color><width>3.6</width></LineStyle><PolyStyle><color>4000ff00</color></PolyStyle></Style>
+  <Folder><name>A &amp; B</name><visibility>0</visibility>
+    <Placemark><name>Site 1</name><description><![CDATA[<b>Bold</b> text]]></description><styleUrl>#m1</styleUrl>
+      <ExtendedData><Data name="Owner"><value>Telco</value></Data><SchemaData schemaUrl="#x"><SimpleData name="Height">30</SimpleData></SchemaData></ExtendedData>
+      <Point><coordinates>125.628,7.119,0</coordinates></Point></Placemark>
+    <Placemark><name>Route</name><styleUrl>#ln</styleUrl><LineString><coordinates>
+      125.628,7.119,0 125.629,7.120,0
+      125.630,7.121,0 999,999,0
+    </coordinates></LineString></Placemark>
+    <Placemark><name>Multi</name><styleUrl>#ln</styleUrl><MultiGeometry><Point><coordinates>125.63,7.12</coordinates></Point><Polygon><outerBoundaryIs><LinearRing><coordinates>125.62,7.11 125.63,7.11 125.63,7.12 125.62,7.11</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry></Placemark>
+    <Placemark><name>Nothing</name></Placemark>
+    <NetworkLink><name>Link</name></NetworkLink>
+    <Placemark><name>Track</name><gx:Track><gx:coord>125 7 0</gx:coord></gx:Track></Placemark>
+  </Folder></Document></kml>`;
+  const r = P.kmlRead(kml, { icons: ICON_IDS }), by = (n) => r.items.find((x) => x.name === n);
+  assert.equal(r.name, 'GE file');
+  assert.deepEqual(r.items.map((x) => `${x.type}:${x.name}`), ['folder:A & B', 'pin:Site 1', 'line:Route', 'pin:Multi (1)', 'poly:Multi (2)']);
+  assert.equal(by('A & B').vis, false);
+  const s1 = by('Site 1'); assert.equal(s1.desc, '<b>Bold</b> text'); assert.equal(s1.color, '#f2b705'); assert.ok(Math.abs(s1.size - 1.3) < 1e-9); assert.equal(s1.lcol, '#ffff00');
+  assert.deepEqual(s1.data, [{ k: 'Owner', v: 'Telco' }, { k: 'Height', v: '30' }]);
+  const rt = by('Route'); assert.equal(rt.pts.length, 3); assert.equal(rt.color, '#ff0000'); assert.equal(rt.width, 4); assert.ok(Math.abs(rt.op - 0.5) < 0.01);
+  const pg = by('Multi (2)'); assert.equal(pg.pts.length, 3); assert.equal(pg.fill, '#00ff00'); assert.ok(Math.abs(pg.fop - 0.25) < 0.01);
+  assert.equal(r.skipped, 4); // Nothing, the link, the track (the track itself and its placemark with no shape the Globe draws)
+  assert.equal(P.kmlRead('not xml at all').items.length, 0);
+  assert.equal(P.kmlRead('<kml><Document><Placemark><name>x</name><Point><coordinates>1,2</coordinates></Point>').items.length, 1); // a file cut short is read as far as it goes
+  assert.equal(P.kmlRead(kml, { max: 2 }).more, true);
+});
+
+test('CSV: the columns are found by their names; the other columns become extended data', () => {
+  const a = P.csvPins('Site ID,Latitude,Longitude,Type,Remarks\nMIN164,7.119291,125.6281,Tower,"Near the road, east"\nMIN165,,,ODC,\nMIN166,125.6302,7.1215,ODC,swapped\n');
+  assert.deepEqual(a.cols, { name: 'Site ID', lat: 'Latitude', lon: 'Longitude', ll: null });
+  assert.equal(a.pins.length, 2); assert.equal(a.skipped, 1);
+  assert.equal(a.pins[0].name, 'MIN164'); assert.ok(near(a.pins[0], 7.119291, 125.6281));
+  assert.deepEqual(a.pins[0].data, [{ k: 'Type', v: 'Tower' }, { k: 'Remarks', v: 'Near the road, east' }]);
+  assert.ok(near(a.pins[1], 7.1215, 125.6302));
+  const b = P.csvPins('name;lat_wgs84;lng\nA;7.1;125.6\n'); assert.equal(b.pins.length, 1); assert.equal(b.cols.lat, 'lat_wgs84');
+  const c = P.csvPins('Label\tCoordinates\nGate\t7°07\'09.4"N 125°37\'41.2"E\nBad\t12 15\n'); assert.equal(c.pins.length, 1); assert.equal(c.skipped, 1); assert.equal(c.cols.ll, 'Coordinates'); assert.ok(near(c.pins[0], 7.119278, 125.628111));
+  const d = P.csvPins('P-1,7.1195,125.6291\nP-2,7.1196,125.6292\n'); assert.equal(d.head, false); assert.equal(d.pins.length, 2); assert.equal(d.pins[1].name, 'P-2');
+  assert.equal(P.csvPins('a,b,c\n1,2,3\n').error, 'nocols'); assert.equal(P.csvPins('').error, 'empty');
+  assert.equal(P.csvPins('name,lat,lon\nZero,0,0\n').pins.length, 0);
+  assert.equal(P.csvPins('name,lat,lon\n' + Array.from({ length: 30 }, (_, i) => `p${i},7.1,125.6`).join('\n'), { max: 10 }).more, true);
+});
+
+test('KMZ: read back, stored and packed (deflate)', async () => {
+  const kml = P.buildGlobeKml(ITEMS2, { name: 'In a KMZ' });
+  const stored = P.makeZip([{ name: 'doc.kml', data: kml }, { name: 'files/x.png', data: new Uint8Array([1, 2, 3]) }]);
+  assert.deepEqual(P.zipList(stored).map((e) => e.name), ['doc.kml', 'files/x.png']);
+  const k1 = await P.kmzKmls(stored); assert.equal(k1.length, 1); assert.equal(P.kmlRead(k1[0].text).name, 'In a KMZ');
+  // a packed zip, made here by hand: two KMLs, doc.kml not first in the file
+  const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  const files = [{ name: 'layers/b.kml', text: '<kml><Document><name>B</name></Document></kml>' }, { name: 'doc.kml', text: '﻿' + kml }], parts = [], cen = []; let off = 0;
+  for (const f of files) { const name = Buffer.from(f.name), raw = Buffer.from(f.text), z = zlib.deflateRawSync(raw), crc = P.crc32(raw);
+    const head = Buffer.from([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(8), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(z.length), ...u32(raw.length), ...u16(name.length), ...u16(0)]);
+    parts.push(head, name, z);
+    cen.push(Buffer.from([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(8), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(z.length), ...u32(raw.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += head.length + name.length + z.length; }
+  const cenLen = cen.reduce((s, q) => s + q.length, 0);
+  const packed = new Uint8Array(Buffer.concat([...parts, ...cen, Buffer.from([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(2), ...u16(2), ...u32(cenLen), ...u32(off), ...u16(0)])]));
+  const k2 = await P.kmzKmls(packed); assert.deepEqual(k2.map((k) => k.name), ['doc.kml', 'layers/b.kml']);
+  assert.equal(P.kmlRead(k2[0].text).items.length, 6); assert.equal(P.kmlRead(k2[1].text).name, 'B');
+  await assert.rejects(() => P.kmzKmls(new Uint8Array([1, 2, 3, 4])), /notzip/);
+  await assert.rejects(() => P.kmzKmls(P.makeZip([{ name: 'a.txt', data: 'x' }])), /nokml/);
+});
+
+/* ---- beta 7.51: the app's own roads, a thinned pack's junctions, one element, the Layers list ---- */
+test('routing: a road\'s end that stops on another road with no point there joins it (within 1.5 m); farther, it does not', () => {
+  const main = { pts: [[0, 0], [1000, 0]], cls: 'road' }, a = [500, 600], b = [990, 5];
+  const stem = (gapM) => ({ pts: [[500, 600], [500, gapM]], cls: 'road' });
+  for (const g of [0, 0.8, 1.4]) { const r = P.rtRoute([main, stem(g)], a, b); assert.ok(!r.error, `a stem ${g} m short of the road`); assert.equal(r.joined, 1); assert.ok(Math.abs(r.len - (600 + 490 + 5)) < 3, `${r.len}`); }
+  assert.equal(P.rtRoute([main, stem(4)], a, b).error, 'nojoin', '4 m short: not the same junction');
+  assert.equal(P.rtRoute([main, stem(0.8)], a, b, { join: 0 }).error, 'nojoin', 'join 0: only where their points match');
+  // an end beside another road's own point is joined to that point; an end on it joins as it is (nothing added)
+  const r2 = P.rtRoute([{ pts: [[0, 0], [500, 0], [1000, 0]], cls: 'road' }, { pts: [[500, 600], [500.6, 0.9]], cls: 'road' }], a, b); assert.ok(!r2.error); assert.equal(r2.joined, 1);
+  const r3 = P.rtRoute([{ pts: [[0, 0], [500, 0], [1000, 0]], cls: 'road' }, { pts: [[500, 600], [500, 0]], cls: 'road' }], a, b); assert.ok(!r3.error); assert.equal(r3.joined, 0);
+  assert.equal(P.rtEndJoins([main, stem(0.8)], 0).length, 0);
+});
+
+test('routing on the app\'s roads (lat/long, as a road pack gives them): footpaths and tracks are not followed; the ends are the taps', () => {
+  const S = P.sheet(7.1, 125.6), ll = (x, y) => S.ll([x, y]);
+  const roads = [
+    { cls: 'OSM_ROAD_MAJOR', name: 'Highway', coords: [ll(0, 0), ll(400, 0), ll(800, 0)] },
+    { cls: 'OSM_ROAD_MINOR', name: 'Side St', coords: [ll(400, 0), ll(400, 300), ll(800, 300)] },
+    { cls: 'OSM_ROAD_PATH', name: 'Short cut', coords: [ll(0, 0), ll(800, 300)] },
+  ];
+  const a = ll(5, 8), b = ll(795, 305), r = P.rtRouteLL(roads, a, b);
+  assert.ok(!r.error); assert.deepEqual(r.pts[0], a); assert.deepEqual(r.pts[r.pts.length - 1], b);
+  assert.ok(r.len > 1050 && r.len < 1120, `along the highway and the side street, not the footpath: ${r.len}`);
+  assert.ok(Math.abs(P.lenLL(r.pts) - r.len) < 2, 'the same length on the map');
+  assert.equal(P.rtRouteLL([roads[2]], a, b).error, 'noroad', 'a footpath alone: no road');
+  assert.equal(P.rtRouteLL([], a, b).error, 'noroad');
+  assert.equal(P.rtRouteLL([{ cls: 'OSM_ROAD_MINOR', pts: [ll(0, 0), ll(800, 0)] }], a, ll(700, 10)).error, undefined, 'pts in place of coords');
+});
+
+test('the box of roads a leg needs: 0.6 × the gap round it, at least 2 km; a later leg inside it needs no new read', () => {
+  const a = [7.1, 125.6], b = [7.1, 125.61], bb = P.rtBox(a, b), S = P.sheet(7.1, 125.605);
+  const sw = S.en(bb[0], bb[1]), ne = S.en(bb[2], bb[3]);
+  assert.ok(bb[0] < 7.1 && bb[2] > 7.1 && bb[1] < 125.6 && bb[3] > 125.61);
+  assert.ok(Math.abs((ne[1] - sw[1]) - 4000) < 20, `north to south ${ne[1] - sw[1]}`); assert.ok(Math.abs((ne[0] - sw[0]) - (1105 + 4000)) < 40, `east to west ${ne[0] - sw[0]}`);
+  const big = P.rtBox(a, b, 3000); assert.ok(P.boxIn(bb, big)); assert.ok(!P.boxIn(big, bb)); assert.ok(!P.boxIn(bb, null));
+  assert.ok(P.boxIn(P.rtBox([7.101, 125.602], [7.102, 125.604]), big), 'a short leg next to the first');
+  const far = P.rtBox([7.1, 125.6], [7.1, 125.7]), Sf = P.sheet(7.1, 125.65), w = Sf.en(far[0], far[1]), e = Sf.en(far[2], far[3]);
+  assert.ok(Math.abs((e[1] - w[1]) - 2 * 0.6 * 11049) < 150, 'a long leg: 0.6 × the gap');
+});
+
+test('lengths and areas on the map', () => {
+  assert.ok(Math.abs(P.lenLL([[7.1, 125.6], [7.1, 125.61]]) - 1104.7) < 2);
+  assert.ok(Math.abs(P.areaLL([[7.1, 125.6], [7.1, 125.601], [7.101, 125.601], [7.101, 125.6]]) - 110.47 * 110.574) < 60);
+  assert.equal(P.fmtLen(999.4), '999 m'); assert.equal(P.fmtLen(1234), '1.23 km'); assert.equal(P.fmtArea(25000), '2.50 ha');
+  assert.equal(P.lenLL([]), 0);
+});
+
+test('KML: one element only (a pin, a path, a polygon), read back the same', () => {
+  for (const [id, kind, name] of [['g3', 'pin', 'OLT <1>'], ['g5', 'line', 'Feeder'], ['g6', 'poly', 'Area']]) {
+    const kml = P.buildGlobeKml(ITEMS2, { name, root: id }), r = P.kmlRead(kml, { icons: ICON_IDS });
+    assert.deepEqual(r.items.map((x) => `${x.type}:${x.name}`), [`${kind}:${name}`]); assert.equal(r.items[0].parent, null); assert.equal(r.name, name);
+  }
+  const pin = P.kmlRead(P.buildGlobeKml(ITEMS2, { root: 'g3' }), { icons: ICON_IDS }).items[0];
+  assert.equal(pin.icon, 'tower'); assert.deepEqual(pin.data, [{ k: 'Cable', v: '96F' }]); assert.equal(pin.desc, 'Line 1\nLine 2 & more');
+  assert.equal((P.buildGlobeKml(ITEMS2, { root: 'no-such-id' }).match(/<Placemark>/g) || []).length, 4, 'an id that is gone: the whole plan');
+  assert.equal(P.fileSafe('Plan: north/south * "A"'), 'Plan north south A'); assert.equal(P.fileSafe('  '), 'plan');
+});
+
+const LIST = () => [
+  { id: 'a', type: 'folder', name: 'Plan', parent: null, vis: true },
+  { id: 'b', type: 'folder', name: 'Sites', parent: 'a', vis: true },
+  { id: 'p1', type: 'pin', name: 'OLT', parent: 'b', vis: true, icon: 'pin', color: '#111111', size: 1, op: 1, label: true },
+  { id: 'p2', type: 'pin', name: 'ODC', parent: 'b', vis: true, icon: 'star', color: '#222222', size: 1, op: 1, label: true },
+  { id: 'l1', type: 'line', name: 'Feeder', parent: 'a', vis: true, color: '#ff0000', width: 4, op: 1 },
+  { id: 'g1', type: 'poly', name: 'Area', parent: 'a', vis: true, color: '#00ff00', width: 2, fill: '#00ff00', fop: 0.25 },
+  { id: 'x', type: 'pin', name: 'Apart', parent: null, vis: true, icon: 'dot', color: '#333333', size: 1, op: 1, label: true },
+];
+test('the Layers list: a folder\'s tick goes to everything under it; an item ticked on ticks the folders it is in', () => {
+  const L = LIST(), vis = () => L.filter((x) => x.vis !== false).map((x) => x.id).join(' ');
+  assert.deepEqual(P.under(L, 'a').map((x) => x.id), ['a', 'b', 'p1', 'p2', 'l1', 'g1']); assert.deepEqual(P.kidsOf(L, null).map((x) => x.id), ['a', 'x']);
+  assert.equal(P.setVis(L, 'a', false), 6); assert.equal(vis(), 'x'); assert.equal(P.visState(L, 'a'), 'off'); assert.equal(P.visState(L, 'b'), 'off');
+  assert.equal(P.setVis(L, 'p2', true), 3, 'the pin and the two folders it is in'); assert.equal(vis(), 'a b p2 x');
+  assert.equal(P.visState(L, 'a'), 'some'); assert.equal(P.visState(L, 'b'), 'some'); assert.equal(P.visState(L, 'p2'), 'on');
+  assert.equal(P.setVis(L, 'b', true), 1); assert.equal(P.visState(L, 'b'), 'on'); assert.equal(P.visState(L, 'a'), 'some');
+  assert.equal(P.setVis(L, 'a', true), 2); assert.equal(P.visState(L, 'a'), 'on'); assert.equal(vis(), 'a b p1 p2 l1 g1 x');
+  assert.equal(P.setVis(L, 'b', false), 3); assert.equal(vis(), 'a l1 g1 x'); assert.equal(P.visState(L, 'a'), 'some');
+  assert.equal(P.setVis(L, 'a', true), 3); assert.equal(P.setVis(L, 'a', true), 0, 'nothing left to change'); assert.equal(P.setVis(L, 'gone', false), 0);
+  assert.equal(L.find((q) => q.id === 'x').vis, true, 'what is outside the folder stays as it was');
+});
+
+test('a folder\'s shared look: its pins get one icon and style, its paths and polygons theirs; what is outside it stays', () => {
+  const L = LIST(), by = (id) => L.find((q) => q.id === id);
+  let s = P.sharedOf(L, 'a');
+  assert.equal(s.pin.n, 2); assert.equal(s.pin.icon, undefined, 'two icons: not shared'); assert.equal(s.pin.size, 1); assert.equal(s.line.n, 1); assert.equal(s.line.color, '#ff0000'); assert.equal(s.poly.n, 1);
+  assert.equal(P.shareLook(L, 'a', { pin: { icon: 'tower', color: '#1c7ed6', size: 1.4, lcol: '#e03131' } }), 2);
+  for (const id of ['p1', 'p2']) { assert.equal(by(id).icon, 'tower'); assert.equal(by(id).color, '#1c7ed6'); assert.equal(by(id).size, 1.4); assert.equal(by(id).lcol, '#e03131'); assert.equal(by(id).op, 1, 'a key not given stays'); }
+  assert.equal(by('x').icon, 'dot'); assert.equal(by('l1').color, '#ff0000');
+  s = P.sharedOf(L, 'a'); assert.equal(s.pin.icon, 'tower'); assert.equal(s.pin.color, '#1c7ed6');
+  assert.equal(P.shareLook(L, 'a', { line: { color: '#0000ff', width: 6 }, poly: { fill: '#ffff00', fop: 0.5, icon: 'star' } }), 2);
+  assert.equal(by('l1').width, 6); assert.equal(by('g1').fill, '#ffff00'); assert.equal(by('g1').icon, undefined, 'a polygon has no icon');
+  assert.equal(P.shareLook(L, 'a', { line: { color: '#0000ff', width: 6 } }), 0, 'the same again: nothing changed');
+  assert.equal(P.shareLook(L, 'b', { pin: { icon: 'flag' } }), 2); assert.equal(P.shareLook(L, 'x', { pin: { icon: 'flag' } }), 1, 'one pin: only that pin');
+  assert.equal(P.shareLook(L, 'a', null), 0);
+});
