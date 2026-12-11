@@ -13152,7 +13152,13 @@
     row.appendChild(box);
   }
   /** (beta 7.20, riser detail) The next underground point of a riser pole (the other end of its first underground span, as the plan takes it): its record, or null. */
-  const riserNext = (id) => { try { for (const s0 of routeModel().spans) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; } } catch (e) { /* no route */ } return null; };
+  const riserNext = (id) => { try { const SP = routeModel().spans; for (const s0 of SP) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; }
+    // ((beta 7.51, riser detail) as the plan's builder finds it for a riser with no underground cable of its own: the handhole, manhole or service box a cable at the pole
+    // goes to (whatever the cable), else the nearest of those within 30 m of the pole
+    for (const s0 of SP) { const o = s0.a && s0.a.id === id ? s0.b : s0.b && s0.b.id === id ? s0.a : null; if (o && UG_BOXES.has(elemOf(o))) return o; }
+    const p0 = points.find((x) => x.id === id); let best = null, bd = 30;
+    if (p0 && Number.isFinite(+p0.lat) && Number.isFinite(+p0.lon)) for (const x of projPoints()) { if (!UG_BOXES.has(elemOf(x)) || !Number.isFinite(+x.lat) || !Number.isFinite(+x.lon)) continue; const dd = C.distM(p0, x); if (dd < bd) { bd = dd; best = x; } }
+    return best; } catch (e) { /* no route */ } return null; };
   /* (beta 7.20, riser detail) The owner: "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing". On the plan
      each label of the detail is an item of the Drawing (rdl:<pointId>:<key>: its text, place, style, hiding, as the plan's other labels); for a detail on its own
      sheet (which the Drawing does not show) the form writes its labels' words and hides the same way, kept per project as the Drawing keeps them (mvText,

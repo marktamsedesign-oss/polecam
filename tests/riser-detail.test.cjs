@@ -383,3 +383,28 @@ test('(beta 7.22) a riser on a concrete service entrance post: built-in conduits
     break;
   }
 });
+
+/* (beta 7.51, riser detail) the owner (11 Dec, on a sheet with two risers whose conduit had no length and no end): "the details must include what was drawn on the
+   plan.. it should have a riser pole+conduits+HH/MH/SB and other details". A riser ticked by hand with no underground cable of its own: its end the handhole,
+   manhole or service box a cable at the pole goes to (whatever the cable), else the nearest of those within 30 m (the length the pins' distance; said in the
+   report); nothing near: no end, and the report says what to draw. A riser found from its cables: as before (the tests above). */
+test('(beta 7.51) a riser by hand with no underground cable: its conduit to the pit its cable goes to, else to the nearest pit within 30 m; none: said', () => {
+  const j = riserJob(), at = (id) => j.pts.find((p) => p.id === id), add = (id, el, E, N, x) => { const q = { id, el, status: 'Proposed', E, N, ...ll(E, N), ...x }; j.pts.push(q); return q; };
+  for (const id of ['s2', 's4', 's10']) Object.assign(at(id), { status: 'Existing', label1: '', riser: true });
+  const h2 = add('h2', 'Handhole', at('s10').E + 8, at('s10').N + 3, { poleId: 'HH-0042' }); // (a cable recorded as an aerial one goes down to it)
+  j.spans.push({ ia: 's10', ib: 'h2', a: [at('s10').E, at('s10').N], b: [h2.E, h2.N], len: 8.5, lenW: 9, cable: 'F12' });
+  add('m2', 'Manhole', at('s4').E + 12, at('s4').N, { poleId: 'MH-0050', status: 'Existing', boxClo: 'New' }); // (12 m from CC-9004, no cable between them)
+  add('sb2', 'Service box', at('s2').E, at('s2').N - 45, { poleId: 'SB-0090' }); // (45 m from CC-9002: too far to be its own)
+  const t = T.build(SEED, j), by = Object.fromEntries(t.report.riserDetails.map((q) => [q.pole, q]));
+  assert.deepEqual([by['CC-9010'].to.kind, by['CC-9010'].to.point, by['CC-9010'].texts.cd, by['CC-9010'].texts.to, by['CC-9010'].sizes.cdFrom], ['hh', 'h2', 'PROPOSED 2 x %%c114.3mm PVC CONDUIT, 9m TO HH-0042', 'PROPOSED HANDHOLE HH-0042', 'plan'], 'the pit its cable goes to, the plan\'s length for that span');
+  assert.deepEqual([by['CC-9004'].to.kind, by['CC-9004'].to.point, by['CC-9004'].texts.cd, by['CC-9004'].texts.to, by['CC-9004'].sizes.cdFrom], ['mh', 'm2', 'PROPOSED 2 x %%c114.3mm PVC CONDUIT, 12m TO MH-0050', 'EXISTING MANHOLE MH-0050', 'near'], 'the nearest pit within 30 m, the pins\' distance');
+  assert.deepEqual([by['CC-9004'].closures.dn, by['CC-9004'].texts.cloDn], ['new', 'PROPOSED CLOSURE INSIDE MH-0050'], 'and the closure recorded in that pit');
+  assert.deepEqual([by['CC-9002'].to, by['CC-9002'].texts.cd, by['CC-9002'].sizes.cdL], [null, 'PROPOSED 2 x %%c114.3mm PVC CONDUIT', null], 'a pit 45 m away is not its own');
+  const N = t.report.notes.filter((s) => /^Riser details? with/.test(s));
+  assert.deepEqual(N, ['Riser detail with the conduit to the nearest handhole, manhole or service box (no cable is drawn between them; the length is the distance between the two pins): CC-9004 to MH-0050',
+    'Riser detail with no conduit length or end point (nothing underground is linked to the pole): CC-9002: draw the cable from the pole to its handhole, manhole, service box or site, or type the conduit\'s length in the pole\'s form']);
+  assert.deepEqual([by['CC-9012'].to.kind, by['CC-9012'].sizes.cdFrom, by['CC-9009'].texts.cd], ['hh', 'plan', 'PROPOSED %%c114.3mm PVC CONDUIT, 31m TO MH-0003'], 'a riser with its own underground cable: as before');
+  const typed = riserJob(); Object.assign(typed.pts.find((p) => p.id === 's10'), { status: 'Existing', label1: '', riser: true, riserDet: { cdL: 14 } });
+  assert.ok(!T.build(SEED, typed).report.notes.some((s) => /no conduit length or end point/.test(s)), 'its length typed: nothing more to say');
+  assert.ok(!T.build(SEED, riserJob()).report.notes.some((s) => /^Riser details? with/.test(s)), 'every riser with its own underground cable: no such note');
+});
