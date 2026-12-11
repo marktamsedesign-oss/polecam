@@ -39,11 +39,22 @@ A push that changes only `.md` files, `maps/`, `tests/`, `tools/` or `.gitignore
 The owner: the app must work offline "as per last version loaded", with each user's offline map. Keep these when changing `sw.js`, `index.html` or the map:
 
 - **The APK** carries its own files and never uses `sw.js`. A push changes nothing on an installed APK until its user installs the new APK (same app ID and signing key: the data stays).
-- **The website's offline copy (`sw.js`) holds one whole version at a time.** A new version downloads whole into its own copy and is kept only if its `app.js` is the same number as `VERSION`. It then waits until the app takes it (top of `app.js`, as the app starts; or Reload). The app's own files (`SHELL`) always come from the copy in use, with a signal or without. Never go back to "internet first, kept file by file": on a weak signal after an update, that ran the page of one version with the code of another and the app did not start (the screen with "v2.15.0", "GPS off", an empty map).
+- **The website's offline copy (`sw.js`) holds one whole version at a time.** A new version downloads whole into its own copy and is kept only if its `app.js` is the same number as `VERSION`. It then waits until the app takes it (top of `app.js`, as the app starts; or Reload; or, since beta 7.51, by itself when it arrives just after a start, or as the app is come back to, with nothing open: the app then loads again with it, so one reload after a release is enough. Never under an open screen, never twice within a minute). The app's own files (`SHELL`) always come from the copy in use, with a signal or without. Never go back to "internet first, kept file by file": on a weak signal after an update, that ran the page of one version with the code of another and the app did not start (the screen with "v2.15.0", "GPS off", an empty map).
 - **`VERSION` in `sw.js` and `APP_VER` in `app.js` are always the same number** (and on beta, the `-b…` part and `APP_BETA`). Otherwise the website never takes the new version. `tests/offline.test.cjs` checks it.
 - **The start check:** `index.html` defines `GESAA_START` before the app's scripts and calls it right after `app.js`. `app.js` says it started on its last line (`window.__gesaaUp = true`): keep that line last. If the app does not start, it says so (the reason, Try again, Open anyway).
 - **The map:** with no signal, or with signal bars but no map coming (8 s, or the servers not reached), it switches to the offline map where a map pack covers the place (`streetStuck` in `app.js`).
 - **Tests:** `node --test tests/offline.test.cjs tests/offline.spec.cjs`.
+
+## Globe (beta 7.51, two views 7.52)
+
+The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
+
+- **A computer only** (the layout with the Projects pane). On a phone or a tablet nothing of it shows and nothing moves.
+- **Two views on a computer, swapped by the small round button under the location button** (the owner, 11 Dec: "the user can swap view same as this was before"). The Globe view: Globe in the middle of the bottom bar, the small camera under the location button, the Layers in the pane, no capture list. The Capture view (`body.gg-cap`): the screen as before the Globe: Capture in the middle (it opens the camera), the capture list above the bottom bar (it opens the records), the small Globe under the location button; the Layers and what the Globe drew are put away (not deleted), Find stays. The two buttons are the same `#captureBtn` and `#ggBtn`, moved by `layout` in `globe.js`. The small camera only swaps the view; an app step that presses Capture itself still opens the camera. The view used last is kept (`S.pane.gcap`); the first time: the Globe view. There is no Records button in either view. The tutorial brings the view that shows what it rings (`GeGlobe.forStep`).
+- **The plan is kept apart from the projects**, in its own database on the computer (`polecam-globe`). It is not in a backup or a share: its KMZ is how it is handed on.
+- **Nothing typed in Find, no place and no name goes to the app log**: the Globe's log lines carry kinds and counts only.
+- **A path along the roads** reads the road packs on the computer only (no internet); where none covers the place it says so and draws straight.
+- **Tests:** `node --test tests/globe.test.cjs tests/globe.spec.cjs`.
 
 ## Work in progress
 

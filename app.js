@@ -578,7 +578,8 @@
   /* (stage 11, riser detail) The owner (27 Nov): "a detailed drawing of Riser pole (not CEF) using an existing pole but the Uguard, concrete encase+conduit are
      all proposed(Red) … this may be a detailed isometric view being added on the plan as attachent (more like photo that is to be put to the plan or another page
      specific to this one as part of asplan"; decided: the user chooses per riser. A riser pole's record keeps its choice and sizes in riserDet { show: 'page' |
-     'plan' | 'none', pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL } (only what the user set; none: its own sheet for an existing pole, none for a proposed one;
+     'plan' | 'none', pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL } (only what the user set; none: on the plan for an existing pole ((beta 7.52) the owner, 11 Dec:
+     "Yes" to "should the default for a riser pole become On the plan instead of Own sheet?"; before: its own sheet), none for a proposed one;
      the CEF editor's sizes; the conduit's size the span's, its length the plan's), saved, backed up and shared with the record; the plan's job carries it
      (GeDxfTpl.build draws the detail). Set in the pole's form (AE to UG, under Riser) and on the Drawing (the pole's tools: Own sheet, On the plan, None). */
   const RISER_SHOW = [['page', 'Own sheet', 'Its riser detail on a sheet of its own, after the plan\u2019s sheets'], ['plan', 'On the plan', 'Its riser detail in a frame near the pole, like a photo'], ['none', 'None', 'No riser detail']];
@@ -610,7 +611,7 @@
     if (rd.post === 'conduit' || rd.post === 'pipe') o.post = rd.post; { const n = Math.round(+rd.pipes); if (n >= 1 && n <= 6) o.pipes = n; } for (const [k] of POST_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 100) o[k] = +v.toFixed(3); } // ((beta 7.22, entrance post))
     return Object.keys(o).length ? o : null; };
   /** (stage 11, riser detail) where a riser pole's detail goes (rd: its riserDet as it is being set; none given: the record's) */
-  const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'page'; };
+  const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'plan'; }; // ((beta 7.52) not set: on the plan (before: its own sheet), as dxftpl.js
   /** (stage 11, riser detail) what the plan's job carries of a point's riser detail: { riserDet } on a pole that has one set, else nothing (the job as before) */
   const riserJobOf = (p, el) => { let o = el === 'Pole' ? riserOk(p.riserDet) : null; if (o && o.post && !postOf(p)) { o = { ...o }; for (const k of ['post', 'pipes', 'postW', 'postH']) delete o[k]; if (!Object.keys(o).length) o = null; } return o ? { riserDet: o } : {}; }; // ((beta 7.22, entrance post) its post only on a riser
   const BOX_LOOP_M = 20; // v2.42.16: a handhole, manhole or service box has its own maintenance loop, 20 m (counted, not drawn)
@@ -1097,7 +1098,7 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.52';
+  const APP_VER = '2.45.53';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
   const APP_BETA = '7.41'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
@@ -1957,15 +1958,16 @@
     if (x && x.nw && !seen[x.k]) { S.pinSeen = { ...seen, [x.k]: 1 }; persist(); } // (its NEW goes once it was picked on this phone)
     return x;
   }
-  $('pinAddBtn').addEventListener('click', async () => {
+  async function pinAddAt(at) {
     if (!S.project) { openProjects(); return; }
-    if (isAcc()) return;
+    if (isAcc()) { if (at) toast('Add Pin is for a survey project: this one records what the camera captures.', 4200); return; }
     { const lk = tmHooks.locked ? tmHooks.locked() : ''; if (lk) { toast(lk, 6500); return; } } // beta 3.3 (QA-09): an accepted task
     const x = await pinAsk('map'); if (!x) return;
-    const c = map.getCenter();
+    const c = at || map.getCenter(); // ((beta 7.51, Globe) at: the place found by a lat/long typed in Find (Add Pin here))
     LOG.info('pin.add', { el: x.el, k: x.k });
     await openEditor({ ...pinOpts(x), lat: c.lat, lon: c.lng, source: 'map', takenAt: new Date().toISOString(), note: x.el === 'Pole' || JN[x.el] ? 'Placed on the map · no photo needed' : 'Placed on the map · photo optional' });
-  });
+  }
+  $('pinAddBtn').addEventListener('click', () => pinAddAt(null));
   /** beta 6.8: the status of a pole placed by hand (no photo): Proposed in an As-Plan, New in an As-Built; '' where a survey has none (Audit). */
   const ppStatus = () => { const L = svStatuses('Pole'); return L.includes('Proposed') ? 'Proposed' : L.includes('New') ? 'New' : ''; };
   /** beta 6.8: a proposed pole just placed by hand (the map's ＋ pin or the Drawing's ＋): on a span of a proposed cable (within tol
@@ -12478,7 +12480,13 @@
     row.appendChild(box);
   }
   /** (beta 7.20, riser detail) The next underground point of a riser pole (the other end of its first underground span, as the plan takes it): its record, or null. */
-  const riserNext = (id) => { try { for (const s0 of routeModel().spans) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; } } catch (e) { /* no route */ } return null; };
+  const riserNext = (id) => { try { const SP = routeModel().spans; for (const s0 of SP) { if (!isUG(s0.cable)) continue; if (s0.a && s0.a.id === id) return s0.b || null; if (s0.b && s0.b.id === id) return s0.a || null; }
+    // ((beta 7.51, riser detail) as the plan's builder finds it for a riser with no underground cable of its own: the handhole, manhole or service box a cable at the pole
+    // goes to (whatever the cable), else the nearest of those within 30 m of the pole
+    for (const s0 of SP) { const o = s0.a && s0.a.id === id ? s0.b : s0.b && s0.b.id === id ? s0.a : null; if (o && UG_BOXES.has(elemOf(o))) return o; }
+    const p0 = points.find((x) => x.id === id); let best = null, bd = 30;
+    if (p0 && Number.isFinite(+p0.lat) && Number.isFinite(+p0.lon)) for (const x of projPoints()) { if (!UG_BOXES.has(elemOf(x)) || !Number.isFinite(+x.lat) || !Number.isFinite(+x.lon)) continue; const dd = C.distM(p0, x); if (dd < bd) { bd = dd; best = x; } }
+    return best; } catch (e) { /* no route */ } return null; };
   /* (beta 7.20, riser detail) The owner: "Riser details, allow it to be edited as well the information inside as if it is a part of the plan drawing". On the plan
      each label of the detail is an item of the Drawing (rdl:<pointId>:<key>: its text, place, style, hiding, as the plan's other labels); for a detail on its own
      sheet (which the Drawing does not show) the form writes its labels' words and hides the same way, kept per project as the Drawing keeps them (mvText,
@@ -19740,6 +19748,7 @@
   async function tutScreen(st) {
     const tour = tutTour; if (!tour) return;
     tour.pending = null;
+    try { if (window.GeGlobe && window.GeGlobe.forStep) window.GeGlobe.forStep(st.hl || ''); } catch (e) { /* ((beta 7.52, two views) on a computer: the view that shows the step's control (Capture and the capture list: the Capture view; the Layers: the Globe view) */ }
     if (!st.go || tutOnScreen(st.go, st)) return;
     if (tutModal() || tutBusyScreen()) { tour.pending = st; return; }
     // back to the step's base screen when it is open underneath (Settings or Projects), else to the map; then on to the screen
@@ -25965,9 +25974,44 @@
   if (NATIVE) nativeCall('Filesystem', 'rmdir', { path: 'share', directory: 'CACHE', recursive: true }).catch(() => {});
   // The APK already carries every file, so the offline cache is only for the website version.
   if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole and waits: taken as the app starts (the top of this file), else said once it is here)
-      const told = () => { if (reg.waiting && reg.active) toast(`A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
-      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') told(); }); });
+    /* ((beta 7.51, one reload) the owner (11 Dec): "some resolved issue does not reflect on the corrected version unless i chnage a browser tab. does it mean a clear
+       cache is required … try to create an app fixes this in one reload only". No cache needs clearing: a newer version came whole and then waited for the next start,
+       so the first reload after a release still ran the version before (and a start within a minute of the last, or with a link, left it waiting once more). Now a
+       version that has come whole is taken by itself, and the app loads again with it at once, when the app has just started (5 minutes) or has just been come back
+       to (2 minutes) and nothing is open or being typed (only the map: nothing to lose). With something open it is said, looked at again every 2 s, and past that time
+       left for the next start as before. Coming back to the app also looks for a newer version (once in 5 minutes at most). Another tab of the app that took a newer
+       version: this one loads again too, when nothing is open (else said), so no tab goes on with the page of one version over the files of another. */
+    const sw = navigator.serviceWorker, hadCtl = !!sw.controller, swT0 = Date.now(); let swBack = 0, swChk = Date.now(), swAct = 0, swSaid = false, swTmr = null, swReg = null;
+    ['pointerdown', 'keydown'].forEach((k) => document.addEventListener(k, () => { swAct = Date.now(); }, { capture: true, passive: true }));
+    const swTyping = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
+    const swIdle = () => !stack.length && $('busy').hidden && !tutCur && !swTyping() && Date.now() - swAct > 1500
+      && !document.querySelector('.overlay:not([hidden]), dialog[open], #rtBar:not([hidden]), #rtPop:not([hidden]), #routeBar:not([hidden]), #scanPrompt:not([hidden]), #ppMenu:not([hidden])')
+      && !document.body.matches('.routing, .fixing, .visiting, .xcdraw, .xfix, .edopen') && !(window.GeGlobe && window.GeGlobe.busy && window.GeGlobe.busy());
+    const swSoon = () => Date.now() - swT0 < 300000 || (swBack > 0 && Date.now() - swBack < 120000);
+    const swLately = () => { try { return Date.now() - (+sessionStorage.getItem('gesaa.swUse') || 0) < 60000; } catch (e) { return false; } }; // (taken a moment ago: not again by itself)
+    const told = (soon) => { if (soon ? swSaid : swSaid === 2) return; swSaid = soon ? 1 : 2; // (each said once)
+      toast(soon ? `A new version of ${APP_NAME} is ready: it loads by itself once nothing is open (or tap ${APP_NAME} at the top › Reload)` : `A new version of ${APP_NAME} is ready: it opens the next time ${APP_NAME} starts (or tap ${APP_NAME} at the top › Reload)`, 6000); };
+    const take = (reg) => {
+      clearTimeout(swTmr); if (!(reg.waiting && reg.active)) return;
+      if (swLately() || !swSoon()) { told(false); return; }
+      if (!swIdle()) { told(true); swTmr = setTimeout(() => take(reg), 2000); return; }
+      LOG.info('app.update', { how: 'auto' }); try { sessionStorage.setItem('gesaa.swNew', '1'); } catch (e) { /* none */ }
+      toast(`A new version of ${APP_NAME} is here: loading it…`, 5000); swUse(reg);
+    };
+    try { if (sessionStorage.getItem('gesaa.swNew')) { sessionStorage.removeItem('gesaa.swNew'); setTimeout(() => toast(`${APP_NAME} updated: this is v${VER_LABEL}`, 5000), 1800); } } catch (e) { /* none */ }
+    sw.addEventListener('controllerchange', () => { // (another tab took a newer version; not the first copy kept, nor this page's own take: that one loads again itself)
+      if (!hadCtl || swLately()) return; let n = 0;
+      const again = () => { if (swIdle()) { LOG.info('app.update', { how: 'other tab' }); location.reload(); return; } if (!n++) toast(`A newer version of ${APP_NAME} was opened in another tab: this one loads it once nothing is open (or tap ${APP_NAME} at the top › Reload)`, 7000); if (n < 150) setTimeout(again, 2000); };
+      again();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !swReg) return; swBack = Date.now();
+      if (swReg.waiting && swReg.active) take(swReg); else if (Date.now() - swChk > 300000 && navigator.onLine !== false) { swChk = Date.now(); swReg.update().catch(() => {}); }
+    });
+    sw.register('sw.js').then((reg) => { // ((2.45.45, offline) a newer version comes whole; (beta 7.51) taken at once when the app has just started and nothing is open, else said and taken at the next start)
+      swReg = reg;
+      reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') take(reg); }); });
+      if (reg.waiting && reg.active) setTimeout(() => take(reg), 1500); // (one left waiting by a start with a link, or within a minute of the last take)
     }).catch(() => {});
   }
   /** ((2.45.45, offline) The whole copy of a newer version, waiting on the phone (sw.js): taken now, and the app loads again with it. */
@@ -26090,6 +26134,7 @@
     b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open);
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
+    try { if (window.GeGlobe) window.GeGlobe.layout(on, st); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer, two views ((beta 7.52) st.gcap): Globe in the middle and the small camera under the location button, or Capture in the middle as before and the small Globe there
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {
@@ -27771,5 +27816,37 @@
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
+  /* ================= beta 7.51: Globe, the table-top plan on a computer (vendor/globe/globe.js, globecore.js) =================
+     The owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz format that will then
+     pass on to the contract for survey". Here: what the Globe needs of the app. Its Find lists the site pins and record IDs of the open project and
+     the site pins (Site, ODC) of the other projects; its paths follow the roads of the road packs on this computer (no internet). The log gets
+     counts and kinds only. If its files did not load, the app starts as before, without it. */
+  try {
+    if (window.GeGlobe && window.GeGlobe.init) {
+      const siteEl = (el) => el === 'Site' || el === 'ODC', okNum = (v) => v != null && v !== '' && Number.isFinite(+v);
+      window.GeGlobe.init({
+        map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
+        idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
+        pane: ppState, openPane: () => { const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } },
+        project: () => S.project || '',
+        sites: () => {
+          const out = [];
+          for (const r of points) {
+            if (!okNum(r.lat) || !okNum(r.lon)) continue; const mine = r.project === S.project, el = elemOf(r); if (!mine && !siteEl(el)) continue;
+            const keys = [...new Set([mine ? recName(r) : '', r.poleId, r.tag, r.siteName].map((x) => String(x == null ? '' : x).trim()).filter(Boolean))]; if (!keys.length) continue;
+            out.push({ kind: mine ? (siteEl(el) ? 'site' : 'rec') : 'osite', keys, name: keys[0], sub: mine ? `${el} · this project` : `${el} · in ${r.project}`, ll: [+r.lat, +r.lon], id: r.id, proj: r.project });
+          }
+          return out;
+        },
+        openRec: (id) => { if (points.some((p) => p.id === id)) openEditorFor(id); },
+        switchTo: (name) => openTask(name, { keepView: true }),
+        roads: async (bb) => roadsFromRoadPacks(bb, bb, true), // (the road packs on this computer only: null where none covers the place)
+        streetView: (lat, lon) => openExternal(streetViewUrl(lat, lon)),
+        addPinAt: (lat, lon) => pinAddAt({ lat: +lat, lng: +lon }),
+        log: (k, o) => LOG.info(k, o),
+      });
+      window.__polecam.globe = window.GeGlobe._t; // (for the tests)
+    }
+  } catch (e) { try { LOG.warn('globe.init', { m: String((e && e.message) || e).slice(0, 120) }); } catch (x) { /* the app starts without the Globe */ } }
   window.__gesaaUp = true; // ((2.45.45, offline) G-eSAA started: index.html's start check (GESAA_START) reads it; keep this the last line)
 })();

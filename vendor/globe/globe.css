@@ -1,0 +1,197 @@
+/* G-eSAA Globe (beta 7.51): the table-top plan on a computer. The owner (7 Dec): "a new button on the app with a icon image of globe/earth (themed
+   blue) … shown by default to replace camera capture at the center tab of the app for desktop or non mobile devices"; "the capture button will be
+   hidden slightly on the lower right side below the location button taking the place of capture list"; "a Layer pane that is collapsible/expand+scroll
+   if too many. layer pane and project pane will now sits directly from each other, layer first then the projects"; "search bar … above the layer
+   pane". 11 Dec: "allow to adjust the layer+project pane size by the user"; "make the text on the interface a little bit smaller to pack more layers
+   rows". Every id and class here starts with gg (the app has its own #editor, #findQ, .field, .seg…). Colours: the app's own variables, so the dark
+   theme has them too. On a phone or a tablet nothing of this shows. */
+:root{--gg:#1c7ed6;--gg-ink:#ffffff;--gg-found:#f08c00}
+:root[data-theme="dark"]{--gg:#4dabf7;--gg-ink:#06203a}
+
+/* ---- (beta 7.52, two views) on a computer the small round button under the location button swaps two views. The owner (11 Dec): "Clicking Capture
+   icon goes back to previous View and the Globe icon will go here.. meaning the user can swap view same as this was before".
+   The Globe view: Globe in the middle of the bottom bar, the small camera under the location button (where the capture list was).
+   The Capture view (body.gg-cap): the screen as before: Capture in the middle, the capture list above the bottom bar, the small Globe under the
+   location button; the Layers put away. globe.js moves the two buttons (layout). ---- */
+#ggBtn{display:none}
+body.deskpane #bottombar #ggBtn{display:grid;place-items:center;position:relative;flex:none;width:68px;height:68px;margin-top:-38px;padding:0;border-radius:50%;border:4px solid var(--navy);background:#0b4f9c;box-shadow:0 0 0 2px var(--hi),var(--shadow);cursor:pointer}
+#ggBtn svg{width:60px;height:60px;display:block;border-radius:50%}
+#bottombar #ggBtn::after{content:"Globe";position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:5px;font-size:calc(12px * var(--fs));font-weight:700;line-height:1;color:var(--navy-ink);white-space:nowrap}
+#ggBtn[aria-pressed=true]{box-shadow:0 0 0 3px #ffd43b,0 0 16px 4px rgba(99,182,255,.9)}
+body.hand-right #ggBtn{order:9}body.hand-left #ggBtn{order:-1}body.hand-center #ggBtn{order:2}
+.mapbtns #captureBtn,.mapbtns #ggBtn{order:99!important;flex:none;width:var(--tap);height:var(--tap);margin:0;padding:0;border:0;border-radius:50%;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);cursor:pointer}
+.mapbtns #captureBtn svg{width:24px;height:24px}
+.mapbtns #ggBtn{display:grid;place-items:center}.mapbtns #ggBtn svg{width:36px;height:36px}
+body.cefproj .mapbtns #captureBtn::after{font-size:12px}
+body.deskpane:not(.gg-cap):not(.routing):not(.xcbar):not(.rpanel) .mapbtns{bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
+body.deskpane:not(.gg-cap) #mapSummary:not(.go):not([data-complete="1"]){display:none} /* (the Globe view: shown only when it has a step to take: the next pin to visit, or Complete) */
+body.deskpane:not(.gg-cap) #mapSummary{right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 12px)}
+body.deskpane:not(.gg-cap).rpanel #mapSummary{right:calc(var(--rpw) + 12px)}
+body.gg-cap #ggLay,body.gg-cap #ggSplit{display:none!important} /* (the Capture view: Find, then the Projects as before) */
+
+/* ---- the pane at the left: Find, Layers, a line to drag, then Projects as before ---- */
+#ggFind,#ggLay,#ggSplit{display:none}
+body.deskpane:not(.pp-closed) #ggFind{display:block;flex:none;position:relative;padding:6px 8px;border-bottom:1px solid var(--line)}
+.gg-findin{display:flex;align-items:center;gap:2px;border:1.5px solid var(--line);border-radius:9px;padding:0 3px 0 7px;background:var(--surface)}
+.gg-findin:focus-within{border-color:var(--gg);box-shadow:0 0 0 1px var(--gg)}
+.gg-findin svg.mg{width:16px;height:16px;color:var(--muted);flex:none}
+#ggQ{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--ink);height:30px;font-size:calc(13px * var(--fs))}
+#ggFindN{font:600 11px var(--mono);color:var(--muted);white-space:nowrap}
+.gg-findin button{border:0;background:none;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted);padding:0;flex:none}
+.gg-findin button:hover{background:var(--chip)}.gg-findin button svg{width:14px;height:14px}
+#ggFindList{position:absolute;left:8px;right:8px;top:calc(100% - 3px);z-index:20;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(16,24,32,.28);max-height:min(52vh,430px);overflow-y:auto;padding:4px}
+#ggFindList .grp{font:700 10.5px/1.2 var(--mono);letter-spacing:.06em;color:var(--muted);padding:7px 8px 3px;text-transform:uppercase}
+#ggFindList button.r{display:grid;grid-template-columns:1fr auto;gap:0 8px;width:100%;text-align:left;border:0;background:none;color:var(--ink);border-radius:7px;padding:5px 8px}
+#ggFindList button.r:hover,#ggFindList button.r.cur{background:var(--soft)}
+#ggFindList button.r b{font:600 12.5px var(--mono);overflow-wrap:anywhere}
+#ggFindList button.r b mark{background:#ffe066;color:#132033;border-radius:2px}
+#ggFindList button.r span{grid-column:1;font-size:11.5px;color:var(--muted)}
+#ggFindList button.r i{grid-row:1 / 3;grid-column:2;align-self:center;font:700 10px var(--mono);font-style:normal;padding:2px 6px;border-radius:999px;background:var(--chip);color:var(--muted)}
+#ggFindList button.r i.k0{background:#d3f9d8;color:#1b5e20}#ggFindList button.r i.k1{background:#d0ebff;color:#0b4f8a}
+#ggFindList p{margin:8px;font-size:12.5px;color:var(--muted)}
+
+body.deskpane:not(.pp-closed) #ggLay{display:flex;flex-direction:column;flex:0 0 var(--ggh,44%);min-height:0}
+body.deskpane:not(.pp-closed) #ggLay.closed{flex:0 0 auto}
+#ggLay.closed #ggLayBody{display:none}
+.gg-head{flex:none;display:flex;align-items:center;gap:5px;padding:5px 8px 5px 6px;border-bottom:1px solid var(--line)}
+.gg-head b{font-size:calc(13.5px * var(--fs))}.gg-head .grow{flex:1}
+.gg-head .n{font:600 11px var(--mono);color:var(--muted)}
+#ggLayTog{width:24px;height:24px;border:0;background:none;border-radius:6px;color:var(--muted);padding:0;display:grid;place-items:center}
+#ggLayTog:hover{background:var(--chip)}#ggLayTog svg{width:14px;height:14px;transition:transform .12s}#ggLay.closed #ggLayTog svg{transform:rotate(-90deg)}
+.gg-hb{min-height:24px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:7px;padding:0 8px;font-size:calc(11.5px * var(--fs));font-weight:600}
+.gg-hb:hover{background:var(--chip)}
+#ggLayBody{flex:1;min-height:0;overflow-y:auto;padding:3px 4px 6px}
+.gg-hint{font-size:12px;color:var(--muted);margin:6px 4px}
+.gg-lrow{display:flex;align-items:center;gap:4px;min-height:24px;border-radius:6px;padding-right:2px}
+.gg-lrow:hover{background:var(--chip)}.gg-lrow.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--gg)}
+.gg-lrow.off .nm,.gg-lrow.off .sw{opacity:.45}
+.gg-lrow .tw{width:15px;height:20px;flex:none;border:0;background:none;padding:0;color:var(--muted);font-size:11px;line-height:1}
+.gg-lrow input[type=checkbox]{width:14px;height:14px;margin:0;flex:none;accent-color:var(--gg)}
+.gg-lrow .sw{width:16px;height:16px;flex:none;display:grid;place-items:center}.gg-lrow .sw svg{width:16px;height:16px}
+.gg-lrow .nm{flex:1;min-width:0;border:0;background:none;color:var(--ink);text-align:left;padding:2px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(12.5px * var(--fs));line-height:1.25}
+.gg-lrow.fold .nm{font-weight:700}
+.gg-lrow .mt{font:600 10.5px var(--mono);color:var(--muted);white-space:nowrap}
+.gg-lrow .ib{width:22px;height:22px;flex:none;border:0;background:none;border-radius:5px;display:none;place-items:center;color:var(--muted);padding:0}
+.gg-lrow:hover .ib,.gg-lrow.sel .ib,.gg-lrow:focus-within .ib{display:grid}.gg-lrow .ib:hover{background:var(--surface);color:var(--ink)}.gg-lrow .ib svg{width:13px;height:13px}
+#projPane.gg-drop{outline:3px dashed var(--gg);outline-offset:-4px}
+body.deskpane:not(.pp-closed) #ggSplit{display:block;flex:none;height:9px;cursor:row-resize;touch-action:none;position:relative;background:var(--line2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#ggSplit::after{content:"";position:absolute;left:50%;top:2px;width:44px;height:3px;margin-left:-22px;border-radius:2px;background:var(--muted);opacity:.7}
+#ggSplit:hover,#ggSplit:focus-visible,#ggSplit.drag{background:var(--gg);outline:none}#ggSplit:hover::after,#ggSplit.drag::after,#ggSplit:focus-visible::after{background:var(--gg-ink);opacity:1}
+body.gg-rowdrag,body.gg-rowdrag *{cursor:row-resize!important;user-select:none!important;-webkit-user-select:none!important}
+/* (a little smaller, to pack more rows: the Projects pane's own head, tools and foot on a computer) */
+body.deskpane .pp-head{padding:6px 8px}body.deskpane .pp-foot{padding:5px 10px;font-size:calc(11px * var(--fs))}
+
+/* ---- the menu of a right-click ---- */
+#ggCtx{position:fixed;z-index:2400;min-width:200px;max-width:290px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 34px rgba(16,24,32,.3);padding:4px;display:grid}
+#ggCtx .h{font:700 10.5px var(--mono);letter-spacing:.05em;color:var(--muted);padding:5px 9px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase}
+#ggCtx button{display:flex;align-items:center;gap:9px;border:0;background:none;border-radius:7px;padding:5px 9px;text-align:left;font-size:calc(12.5px * var(--fs));color:var(--ink)}
+#ggCtx button:hover,#ggCtx button:focus-visible{background:var(--soft);outline:0}
+#ggCtx button svg{width:15px;height:15px;flex:none;color:var(--muted)}
+#ggCtx button.danger,#ggCtx button.danger svg{color:var(--bad)}
+#ggCtx hr{border:0;border-top:1px solid var(--line2);margin:3px 2px;width:auto}
+
+/* ---- over the map: the tool bar, the drawing pill, the cursor's figures, what the search found ---- */
+#ggBar,#ggDraw{position:absolute;left:calc(var(--pw,0px) + (100% - var(--pw,0px)) / 2);transform:translateX(-50%);z-index:455;display:flex;align-items:center;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);max-width:calc(100% - var(--pw,0px) - 24px)}
+#ggBar{top:calc(var(--tbh,56px) + 44px);gap:2px;border-radius:12px;padding:4px}
+#ggBar .gt{font:800 10.5px var(--mono);letter-spacing:.06em;color:var(--gg);padding:0 7px 0 5px;white-space:nowrap}
+#ggBar button{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:52px;white-space:nowrap;border:0;background:none;border-radius:9px;padding:4px 7px;font-size:calc(11px * var(--fs));font-weight:600;color:var(--ink)}
+#ggBar button svg{width:20px;height:20px}
+#ggBar button:hover{background:var(--chip)}
+#ggBar button[aria-pressed=true]{background:var(--gg);color:var(--gg-ink)}
+#ggBar .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 3px}
+#ggDraw{top:calc(var(--tbh,56px) + 106px);gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 12px;white-space:nowrap}
+#ggDbTitle{font-size:calc(12.5px * var(--fs));max-width:180px;overflow:hidden;text-overflow:ellipsis}
+#ggDbMode{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+#ggDbMode button{border:0;background:var(--surface);color:var(--ink);padding:3px 10px;font-size:calc(12px * var(--fs));font-weight:600}
+#ggDbMode button[aria-pressed=true]{background:var(--gg);color:var(--gg-ink)}
+#ggDbStats{font:600 12px var(--mono);color:var(--gg);padding:0 3px}#ggDbStats:empty{display:none}
+#ggDraw .ic{width:28px;height:28px;border-radius:50%;border:0;background:var(--chip);color:var(--ink);font-size:14px;line-height:1;padding:0;display:grid;place-items:center;flex:none}
+#ggDraw .ic:hover{background:var(--line)}#ggDraw .ic:disabled{opacity:.4;cursor:default}
+#ggDraw .ic.ok{background:var(--gg);color:var(--gg-ink)}
+#ggDbNote{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-size:12px;background:#fff4e0;color:#132033;border:1px solid #f0c987;border-radius:12px;padding:4px 5px 4px 11px;box-shadow:var(--shadow2);white-space:nowrap}
+#ggDbNote button{min-height:26px;border:1px solid #d9b26f;background:#fff;color:#132033;border-radius:8px;padding:0 9px;font-size:12px;font-weight:600}
+#ggDbNote button.primary{background:#132033;border-color:#132033;color:#fff}
+#ggCur{position:absolute;z-index:456;pointer-events:none;background:rgba(19,32,51,.92);color:#fff;font:600 11px/1.35 var(--mono);padding:3px 7px;border-radius:7px;white-space:nowrap}
+#ggCard{position:absolute;top:calc(var(--tbh,56px) + 8px);right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 12px);z-index:457;width:min(340px,calc(100% - var(--pw,0px) - 110px));background:var(--surface);color:var(--ink);border:2px solid var(--gg-found);border-radius:12px;box-shadow:var(--shadow);padding:8px 9px;display:grid;gap:5px}
+body.gg-on #ggCard{top:calc(var(--tbh,56px) + 112px)}
+#ggCard.ll{border-color:var(--pin)}
+#ggCard .t{display:flex;gap:8px;align-items:flex-start}#ggCard .t b{font:700 13px var(--mono);overflow-wrap:anywhere;flex:1;user-select:text;-webkit-user-select:text}
+#ggCard .s{font-size:12px;color:var(--muted)}
+#ggCard .row{display:flex;gap:6px;flex-wrap:wrap}
+#ggCard .x{border:0;background:none;width:24px;height:24px;border-radius:50%;flex:none;font-size:14px;line-height:1;color:var(--muted)}#ggCard .x:hover{background:var(--chip)}
+.gg-b{min-height:28px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:0 10px;font-size:calc(12px * var(--fs));font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer}
+.gg-b:hover{background:var(--chip)}
+.gg-b.primary{background:var(--gg);border-color:var(--gg);color:var(--gg-ink)}
+.gg-b.danger{color:var(--bad)}
+
+/* ---- the editor of one item: a small window over the map (drag its title, size it by its corner) ---- */
+#ggEd{position:absolute;z-index:470;width:330px;height:430px;min-width:270px;min-height:230px;max-width:calc(100% - var(--pw,0px) - 12px);max-height:calc(100% - var(--tbh,56px) - var(--bbh,64px) - 12px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,32,.34);display:flex;flex-direction:column;overflow:hidden;resize:both}
+#ggEd>header{flex:none;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;background:var(--navy);color:var(--navy-ink);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+#ggEd>header b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(13px * var(--fs))}
+#ggEd>header .sw{width:20px;height:20px;flex:none;display:grid;place-items:center;background:#fff;border-radius:5px}#ggEd>header .sw svg{width:16px;height:16px}
+#ggEd>header button{width:26px;height:26px;flex:none;border:0;border-radius:7px;background:rgba(255,255,255,.14);color:inherit;display:grid;place-items:center;padding:0;cursor:pointer}
+#ggEd>header button:hover{background:rgba(255,255,255,.28)}#ggEd>header button svg{width:15px;height:15px}
+.gg-edname{flex:none;padding:8px 10px 6px}
+#ggEdTabs{flex:none;display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line)}
+#ggEdTabs button{border:0;background:none;padding:5px 9px 6px;font-weight:700;font-size:calc(12px * var(--fs));color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+#ggEdTabs button:hover{color:var(--ink)}
+#ggEdTabs button[aria-selected=true]{color:var(--gg);border-bottom-color:var(--gg)}
+#ggEdBody{flex:1;min-height:0;overflow-y:auto;padding:9px 10px;display:grid;gap:9px;align-content:start}
+#ggEd>footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 22px 6px 10px;border-top:1px solid var(--line)}
+.gg-field{display:grid;gap:3px;font-size:calc(11.5px * var(--fs));font-weight:700;color:var(--muted)}
+.gg-field input[type=text],.gg-field select{height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);font-weight:400;font-size:calc(13px * var(--fs));color:var(--ink);min-width:0;width:100%}
+.gg-field textarea{min-height:66px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);font-weight:400;font-size:calc(13px * var(--fs));color:var(--ink);width:100%;line-height:1.4;font-family:inherit}
+.gg-field .rng{display:flex;align-items:center;gap:8px}.gg-field .rng input{flex:1;accent-color:var(--gg);min-width:0}.gg-field .rng output{font:600 11.5px var(--mono);color:var(--ink);min-width:46px;text-align:right}
+.gg-field .ro{font:600 12.5px var(--mono);color:var(--ink);user-select:text;-webkit-user-select:text}.gg-field small{font-weight:400}
+.gg-sub{font:800 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line2);padding-top:8px;margin-top:-1px}
+.gg-note{font-size:calc(12px * var(--fs));color:var(--muted);margin:0}
+.gg-icons{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.gg-icons button{aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;display:grid;place-items:center;padding:0}
+.gg-icons button[aria-pressed=true]{border-color:var(--gg);box-shadow:0 0 0 2px var(--gg);background:#e8eefb}
+.gg-icons svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.gg-pal{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.gg-pal button{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.3);background:var(--c);padding:0}
+.gg-pal button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--gg)}
+.gg-pal .auto{width:auto;height:22px;border-radius:999px;padding:0 8px;font-size:11.5px;font-weight:700;background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.gg-pal .own{width:24px;height:24px;border-radius:50%;overflow:hidden;border:1px solid var(--line);background:conic-gradient(#e03131,#f59f00,#2f9e44,#1098ad,#1c7ed6,#ae3ec9,#e03131);display:block;position:relative}
+.gg-pal .own input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
+.gg-check{display:flex;gap:8px;align-items:center;font-weight:400;font-size:calc(12.5px * var(--fs));color:var(--ink)}.gg-check input{width:16px;height:16px;accent-color:var(--gg)}
+.gg-xd{display:grid;gap:4px}.gg-xd .r{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) 26px;gap:4px}
+.gg-xd input{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 7px;min-width:0;background:var(--surface);color:var(--ink);font-size:calc(12.5px * var(--fs))}
+.gg-xd button.del{border:0;background:none;border-radius:7px;color:var(--muted)}.gg-xd button.del:hover{background:var(--chip);color:var(--bad)}
+
+/* ---- on the map ---- */
+.gg-pin svg{display:block;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.5))}
+.gg-pin.sel{outline:2px dashed #f59f00;outline-offset:3px;border-radius:6px}
+.gg-pl{position:absolute;white-space:nowrap;font:700 12px var(--sans);color:#132033;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;pointer-events:none}
+.gg-pl.mid{transform:translate(-50%,-50%)}
+.gg-end{width:20px;height:20px;border-radius:50%;background:#fff;border:2.5px solid #1c7ed6;color:#1c7ed6;font:800 15px/15px var(--sans);text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer}
+.gg-end:hover{background:#1c7ed6;color:#fff}
+.gg-ring{width:54px;height:54px;border-radius:50%;border:4px solid var(--gg-found);box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;animation:ggRing 1.3s ease-out infinite}
+@keyframes ggRing{0%{transform:scale(.55);opacity:1}80%{transform:scale(1.15);opacity:.25}100%{transform:scale(1.15);opacity:0}}
+@media (prefers-reduced-motion:reduce){.gg-ring{animation:none}}
+.gg-tpin svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45))}
+.gg-ball{font-family:var(--sans);font-size:12.5px;line-height:1.4;min-width:180px;color:#132033}
+.gg-ball b.n{font-size:14px;display:block}.gg-ball .k{font-size:11.5px;color:#566175;margin-bottom:5px}
+.gg-ball table{border-collapse:collapse;width:100%;margin:5px 0}.gg-ball td{border-top:1px solid #e6ebf2;padding:3px 6px 3px 0;vertical-align:top;overflow-wrap:anywhere}
+.gg-ball td:first-child{color:#566175;font-weight:600;white-space:nowrap;padding-right:10px}
+.gg-ball .row{display:flex;gap:6px;margin-top:7px}
+.gg-ball .d{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 5px;max-height:140px;overflow:auto}
+.gg-ball .gg-b{background:#fff;color:#132033;border-color:#d2d9e4}.gg-ball .gg-b.primary{background:#1c7ed6;border-color:#1c7ed6;color:#fff}
+/* a tool is on: every click on the map is the tool's (the app's pins and lines let it through); only a path's + end keeps its own */
+#map.gg-tool,#map.gg-tool .leaflet-grab,#map.gg-tool .leaflet-interactive{cursor:crosshair}
+#map.gg-tool .leaflet-pane canvas,#map.gg-tool .leaflet-pane .leaflet-interactive:not(.gg-keep){pointer-events:none!important}
+#map.gg-tool .leaflet-marker-icon.gg-keep{cursor:pointer}
+/* while the app works on its own things (the route, an existing cable, fixing a place): the Globe's items let the clicks through */
+body.routing .gg-i,body.xcdraw .gg-i,body.fixing .gg-i,body.xfix .gg-i{pointer-events:none!important}
+#map.gg-free,#map.gg-free .leaflet-grab{cursor:cell}
+
+/* ---- the boxes: import, export ---- */
+#ggImp .panel,#ggKmz .panel{gap:9px}
+#ggImp h3,#ggKmz h3{margin:0;font-size:calc(16px * var(--fs));overflow-wrap:anywhere}
+#ggImp p,#ggKmz p{margin:0;color:var(--muted);font-size:calc(13px * var(--fs))}
+#ggImpMore{display:grid;gap:3px;font-size:calc(12.5px * var(--fs));color:var(--muted)}
+#ggKmz .panel{width:min(640px,100%)}
+#ggKmzText{min-height:150px;max-height:36vh;font:400 11.5px/1.4 var(--mono);white-space:pre;resize:vertical}
+#ggKmzSay{font-size:calc(12.5px * var(--fs));color:var(--muted);min-height:1.2em}
+.gg-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

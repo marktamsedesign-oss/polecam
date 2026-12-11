@@ -1931,7 +1931,8 @@
      The owner (27 Nov): "a detailed drawing of Riser pole (not CEF) using an existing pole but the Uguard, concrete encase+conduit are all proposed(Red).
      this is usually going to site, HH/MH/SB. this may be a detailed isometric view being added on the plan as attachent (more like photo that is to be put
      to the plan or another page specific to this one as part of asplan if drawn in asplan." Decided: the user chooses per riser (job.pts[i].riserDet.show):
-     'page' (its own page after the plan's sheets: the default for an existing riser pole), 'plan' (an inset in a frame near its pole, like a photo) or
+     'page' (its own page after the plan's sheets), 'plan' (an inset in a frame near its pole, like a photo: the default for an existing riser pole;
+     (beta 7.52) the owner, 11 Dec: "Yes" to "should the default for a riser pole become On the plan instead of Own sheet?"; before: 'page') or
      'none' (the default for a proposed one). An isometric view, not to scale: the pole (existing: the existing colour; proposed: red), and, all proposed
      (red), the G.I. riser pipe up the pole, the U-guard over it up to the cable, the concrete encasement at its foot, the conduit from the foot to the
      next underground point of the route (a handhole, manhole or service box: a pit; a site, ODC or ODF: a pad; a pole: its foot), that point existing or
@@ -2870,7 +2871,7 @@
       for (const nm of names) if (!S.layouts.some((L) => L.name === nm)) { cloneLayout(d, S, S.layouts.find((L) => L.name === base), nm); S = structure(d); }
     }
     /* (stage 11, riser detail) the riser poles, as the plan draws a riser (p.riser, or a pole where an aerial and an underground span meet), in route order,
-       and their details (riserDraw): each where its riserDet.show puts it ('page', 'plan', 'none'; not given: its page for an existing pole, none for a
+       and their details (riserDraw): each where its riserDet.show puts it ('page', 'plan', 'none'; not given: on the plan for an existing pole ((beta 7.52); before: its page), none for a
        proposed one); the conduit to the next underground point of the route (the first underground span at the pole: its other end), its length the
        plan's for that span (its UG civil length) unless typed. The page ones on detail sheets (RISER DETAIL, RISER DETAIL (2) …) made from the GEO sheet
        (its frame and title block; its map's viewport taken off, the details laid out where the map was: as many on one as fit, a row at a time) and
@@ -2885,13 +2886,22 @@
         if (p.el !== 'Pole' || p.onPole) continue;
         const at = spans.filter((s) => String(s.ia) === String(p.id) || String(s.ib) === String(p.id)), ug = at.filter(ugS);
         if (!(p.riser || (ug.length && at.some((s) => !ugS(s))))) continue;
-        const rd = p.riserDet && typeof p.riserDet === 'object' ? p.riserDet : {}, show = RISER_SHOW.includes(rd.show) ? rd.show : isEx(p) ? 'page' : 'none';
-        const s0 = ug[0] || null, q = s0 ? byI.get(String(String(s0.ia) === String(p.id) ? s0.ib : s0.ia)) || null : null, Z = riserSizes(rd, s0 && s0.ug);
+        const rd = p.riserDet && typeof p.riserDet === 'object' ? p.riserDet : {}, show = RISER_SHOW.includes(rd.show) ? rd.show : isEx(p) ? 'plan' : 'none';
+        // ((beta 7.51, riser detail) the owner (11 Dec): "the details must include what was drawn on the plan.. it should have a riser pole+conduits+HH/MH/SB and other
+        // details". A riser ticked by hand whose cable down to the pit is recorded as an aerial one had no underground span of its own, so its detail had the conduit
+        // with no length and no end. Its end is now looked for more widely: the first underground span at the pole (as before); else a span at the pole to a handhole,
+        // manhole or service box (whatever its cable); else the nearest of those within 30 m of the pole with no span between them (as a closure pin stands on the
+        // nearest pole within 30 m): the conduit's length then the two pins' distance (I.cdNear; the report says so). None of these: no end, and the report says so.
+        const isPit = (x) => !!x && (x.el === 'Handhole' || x.el === 'Manhole' || x.el === 'Service box'), other = (s) => byI.get(String(String(s.ia) === String(p.id) ? s.ib : s.ia)) || null;
+        let sPit = null, qNear = null;
+        if (!ug.length) { sPit = at.find((s) => isPit(other(s))) || null;
+          if (!sPit) { let bd = 30; for (const x of pts) { if (!isPit(x) || !Number.isFinite(+x.E) || !Number.isFinite(+x.N)) continue; const dd = Math.hypot(x.E - p.E, x.N - p.N); if (dd < bd) { bd = dd; qNear = x; } } } }
+        const s0 = ug[0] || sPit || null, q = s0 ? other(s0) : qNear, Z = riserSizes(rd, s0 && s0.ug);
         const kind = !q ? null : q.el === 'Handhole' ? 'hh' : q.el === 'Manhole' ? 'mh' : q.el === 'Service box' ? 'sb' : q.el === 'Pole' ? 'pole' : 'site', qEx = !!q && isEx(q);
         const name = { hh: 'HANDHOLE', mh: 'MANHOLE', sb: 'SERVICE BOX', pole: 'POLE' }[kind] || (q && (q.el === 'ODC' || q.el === 'ODF' ? q.el : q.siteKind === 'OLT' ? 'OLT' : 'SITE'));
         const sym = !q ? null : kind === 'hh' ? (qEx ? 'HANDHOLE' : 'proposed Handhole') : kind === 'mh' ? (qEx ? 'MH' : 'PROPOSED MAN HOLE') : kind === 'sb' ? (qEx ? 'SB' : 'proposed service box') : kind === 'pole' ? (qEx ? (q.telco ? 'existing telecom pole' : 'existing electric pole') : 'P-POLE')
           : q.el === 'ODF' ? (qEx ? 'X-HOST' : 'P-HOST') : q.el === 'ODC' ? ODC_BLOCK : q.siteKind === 'OLT' ? (qEx ? 'OLT1' : '7') : qEx || !S.blocks.has('G-ESAA P-BTS') ? 'X-BTS' : 'G-ESAA P-BTS';
-        const lenP = s0 ? [s0.lenC, s0.lenW].map(Number).find((v) => Number.isFinite(v) && v > 0) || Math.round(+s0.len || 0) || null : null;
+        const lenP = s0 ? [s0.lenC, s0.lenW].map(Number).find((v) => Number.isFinite(v) && v > 0) || Math.round(+s0.len || 0) || null : qNear ? Math.max(1, Math.round(Math.hypot(qNear.E - p.E, qNear.N - p.N))) : null;
         const no = String(p.poleId || p.tag || p.id), id = !q ? '' : String((q.el === 'Site' ? q.siteName || q.poleId : q.poleId || q.tag) || '').trim();
         // ((beta 7.20, riser detail) the owner (1 Dec): "allow also to add a detail Existing Riser (all component is existing) the fiber is the only new going
         // inside and a closure inside the HH/MH/SB. RIser model Closure has no Loop, it should have a loop whether or not there is a closure. Scenarion 1: Closure
@@ -2913,7 +2923,7 @@
         // ((beta 7.22, entrance post) a riser on a concrete service entrance post (riserDet.post): the post existing or proposed as its record; its pipes' size as typed,
         // else its own usual (postOf); its riser (the pipes or built-in conduits, the conduit) existing or proposed as set, else built-in conduits as the post is, G.I. pipes proposed)
         const post = postOf(rd, Z, isEx(p)), rk = rd.kind === 'existing' || rd.kind === 'proposed' ? rd.kind : post && post.kind === 'conduit' && post.ex ? 'existing' : 'proposed';
-        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, ...(post ? { post, pipeD: post.pipeD, pipeL: post.pipeL } : {}), cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}),
+        out.push({ p, show, I: { no, poleEx: isEx(p), ...Z, ...(post ? { post, pipeD: post.pipeD, pipeL: post.pipeL } : {}), cdL: Z.cdL || lenP, cdOwn: !!Z.cdL, ...(!ug.length && q ? { cdNear: sPit ? 'span' : 'near' } : {}), to: q ? { kind, name, id, ex: qEx, sym, pid: String(q.id) } : null, ...(clo ? { clo } : {}),
           kind: rk === 'existing' ? 'existing' : 'proposed', ...(cloDn ? { cloDn } : {}), loop: { s: lw }, ...(cloDn ? { loopDn: { s: `${f1(+q.boxLoop > 0 ? +q.boxLoop : 20)}m LOOP` } } : {}), fibC: fc ? `${fc[1]}C` : '',
           cloRec: { up: recUp ? (recUp.ex ? 'existing' : 'new') : 'none', dn: pit ? (recDn ? (recDn.ex ? 'existing' : 'new') : 'none') : null } } });
       }
@@ -5439,11 +5449,15 @@
     }
     if (RISERS.length) { // (stage 11, riser detail) where each riser's detail went, for the app and the checks; none: no such key (the report as before)
       rep.riserDetails = RISERS.map((x) => ({ id: String(x.p.id), pole: x.I ? x.I.no : String(x.p.poleId || x.p.id), show: x.show, ...(x.show === 'page' && detAt.has(x) ? { sheet: detAt.get(x).sheet } : {}), ...(detOn.has(x) ? { plan: detOn.get(x) } : {}),
-        ...(x.show !== 'none' && cefIso() ? { model: 'CEF' } : {}), /* ((beta 7.19, riser detail) drawn with the CEF editor's model) */ sizes: { pipeD: x.I.pipeD, pipeL: x.I.pipeL, guardL: x.I.guardL, encW: x.I.encW, encH: x.I.encH, cdD: x.I.cdD, cdR: x.I.cdR, cdL: x.I.cdL, cdFrom: x.I.cdOwn ? 'typed' : x.I.cdL ? 'plan' : null }, to: x.I.to ? { id: x.I.to.id, kind: x.I.to.kind, point: x.I.to.pid, existing: x.I.to.ex } : null, texts: riserTexts(x.I),
+        ...(x.show !== 'none' && cefIso() ? { model: 'CEF' } : {}), /* ((beta 7.19, riser detail) drawn with the CEF editor's model) */ sizes: { pipeD: x.I.pipeD, pipeL: x.I.pipeL, guardL: x.I.guardL, encW: x.I.encW, encH: x.I.encH, cdD: x.I.cdD, cdR: x.I.cdR, cdL: x.I.cdL, cdFrom: x.I.cdOwn ? 'typed' : x.I.cdL ? (x.I.cdNear === 'near' ? 'near' : 'plan') : null }, to: x.I.to ? { id: x.I.to.id, kind: x.I.to.kind, point: x.I.to.pid, existing: x.I.to.ex } : null, texts: riserTexts(x.I),
         // ((beta 7.20, riser detail) the riser proposed or existing; its closures (on the riser, in the pit below: new, existing or none; set by the user, or as the
         // records have them: rec), its loops' words; its labels drawn (each rdl:<pointId>:<key> on the plan, an item of the Drawing)
         ...(x.I.post ? { post: { kind: x.I.post.kind, n: x.I.post.n, w: x.I.post.w, h: x.I.post.h, existing: x.I.post.ex } } : {}), /* ((beta 7.22, entrance post) on a concrete service entrance post */
         kind: x.I.kind, closures: { up: x.I.clo ? (x.I.clo.ex ? 'existing' : 'new') : 'none', dn: x.I.cloRec.dn == null ? null : x.I.cloDn ? (x.I.cloDn.ex ? 'existing' : 'new') : 'none', rec: x.I.cloRec }, loops: { up: x.I.loop.s, dn: x.I.loopDn ? x.I.loopDn.s : null }, ...(x.lbl ? { labels: x.lbl } : {}) }));
+      // ((beta 7.51, riser detail) a detail drawn with an end found by nearness, or with none: said, with what to draw for the plan's own length and end)
+      { const shown = RISERS.filter((x) => x.show !== 'none'), nearL = shown.filter((x) => x.I.cdNear === 'near'), noEnd = shown.filter((x) => !x.I.to && !x.I.cdOwn);
+        if (nearL.length) rep.notes.push(`Riser detail${nearL.length === 1 ? '' : 's'} with the conduit to the nearest handhole, manhole or service box (no cable is drawn between them; the length is the distance between the two pins): ${nearL.map((x) => `${x.I.no} to ${x.I.to.id || x.I.to.name}`).join(', ')}`);
+        if (noEnd.length) rep.notes.push(`Riser detail${noEnd.length === 1 ? '' : 's'} with no conduit length or end point (nothing underground is linked to the pole): ${noEnd.map((x) => x.I.no).join(', ')}: draw the cable from the pole to its handhole, manhole, service box or site, or type the conduit's length in the pole's form`); }
       const nP = RISERS.filter((x) => x.show === 'page').length, nO = detOn.size, nBad = [...detOn.values()].filter((v) => !v.free).length;
       if (detMiss.length) rep.notes.push(`Riser details left off the plan (no room for them near their pole on a printed sheet): ${detMiss.join(', ')}: give them a sheet of their own`);
       if (nP || nO) rep.notes.push(`Riser details: ${[nP ? `${nP} on ${detNames.length === 1 ? `${nP === 1 ? 'a sheet of its' : 'a sheet of their'} own` : `${detNames.length} sheets of their own`} (${detNames.join(', ')})` : '', nO ? `${nO} on the plan beside ${nO === 1 ? 'its pole' : 'their poles'}` : ''].filter(Boolean).join(', ')}${nBad ? `; ${nBad} on the plan with no free place near ${nBad === 1 ? 'its pole' : 'their poles'} (placed where ${nBad === 1 ? 'it covers' : 'they cover'} least: move ${nBad === 1 ? 'it' : 'them'} to its own sheet if it is in the way)` : ''}`);

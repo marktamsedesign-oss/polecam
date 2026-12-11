@@ -6,6 +6,43 @@ the release to **Done** with the results.
 
 Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
 
+## Beta 7.51 and 7.52 / 2.45.53 = main 2.45.53 (on beta 7.50 and main 2.45.52): Globe, two views; riser detail on the plan
+
+The owner (7 to 11 Dec): "a new button on the app with a icon image of globe/earth ... to create a table top high level plan in kmz format
+that will then pass on to the contract for survey"; on Beta 7.51 (11 Dec): "Clicking Capture icon goes back to previous View and the Globe
+icon will go here.. meaning the user can swap view same as this was before", "in Globe, the record on the left lower tab should be hidden",
+the riser pole's detail on the plan by default ("Yes"), and "push to beta and main if all passed". Beta 7.51 was pushed with its own tests
+only (the owner: "not full regression"); its regression is the one run here, on 7.52.
+
+On beta: 7.52 on 7.51. On main: the same Globe work and nothing else of beta's (the Globe of 7.51 and its two views, a new version of the
+website after one reload, a riser by hand's conduit end and length, the riser detail's default), on 2.45.52.
+
+1. **Two views on a computer** (`vendor/globe/globe.js`, `globe.css`; `deskLayout` and `tutScreen` in `app.js`): the small round button
+   under my location swaps them, the view kept (`S.pane.gcap`). Globe view: Globe in the middle of the bottom bar, the Layers above the
+   Projects, the small camera under my location. Capture view: the screen as before (Capture in the middle, the capture list above it,
+   the small Globe under my location); the Layers and what the Globe drew are put away, not deleted. No Records button in either view.
+   The tutorial goes to the view its step is about (`GeGlobe.forStep`).
+2. **Riser detail** (`riserShow` in `app.js`, RISERS in `dxftpl.js`): nothing chosen for an existing riser pole: on the plan (before: on
+   its own sheet); a proposed one: none, as before. Own sheet, On the plan and None are still chosen in the pole's form and on the
+   Drawing. A project where nothing was chosen for an existing riser pole loses that pole's RISER DETAIL sheet and gets the detail on the
+   plan. The older tests that compare a plan with an older build say so for their riser pole (`riserDet.show: 'page'`:
+   `tests/drawing-parts.test.cjs`, `tests/latlong-format.test.cjs`, `tests/riser-detail.test.cjs`).
+
+Run before the push (11 Dec), on beta and on main:
+the Globe's own tests (`tests/globe.test.cjs` 20 of 20, `tests/globe.spec.cjs` 5 of 5, its first test the two views), the riser detail's
+(`tests/riser-detail.test.cjs` 11 of 11, `tests/riser-detail.spec.cjs` 3 of 3), `tests/tutorial-search.test.cjs`, the APK workflows' check
+of the app's files (none missing). The quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 748 of 759, 3 skipped (two
+screenshot tests, the private template), 8 failed: seven in `tests/drawing-parts.test.cjs` and `tests/latlong-format.test.cjs` (change 2:
+their riser pole with nothing chosen; said in their fixture, then the two files 16 of 16) and `team-setup.spec` Scan QR from a picture
+(its 45 s wait with all lanes running; alone 8 of 8; not these changes); main, with the fixture already corrected, 602 of 604, 1 skipped,
+the one failure the same QR test (alone 8 of 8). The regression that needs no private input (`python3 tests/run_all.py --only
+regression/`): on beta 38 files passed, 2281 of 2281 checks, none failed (83 min); on main 38 files passed, 2275 of 2275 checks, none
+failed (81 min); on both the 38 files that need private inputs skipped.
+
+Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
+38 files skipped); the Globe with the owner's own road packs; its KMZ opened in Google Earth; the APK on two phones (the Globe is not
+shown on a phone).
+
 ## Beta 7.50 / 2.45.52 = main 2.45.52 (on beta 7.49 and main 2.45.45): shares shown
 
 The owner (11 Dec, with a project shared whole from Beta 7.49): "project edits on the drawing regarding elements position, orientation,
