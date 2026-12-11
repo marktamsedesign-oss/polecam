@@ -4,7 +4,43 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-Nothing pending: everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
+Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
+
+## Beta 7.50 / 2.45.52 = main 2.45.52 (on beta 7.49 and main 2.45.45): shares shown
+
+The owner (11 Dec, with a project shared whole from Beta 7.49): "project edits on the drawing regarding elements position, orientation,
+color and etc is not shown if the user shared the project to its co worker ... it generally generates a new drawing forgetting all of the
+changes made by the other users", then "the changes made to this drawing that has a grid, generated roads and photos placements.. all
+these changes must be able to share as well ... include the plan styles and settings made by the user that edit the project", and "push to
+beta and main if all passed". The same change on beta and main (main: only this, on 2.45.45; `app.js`, `index.html`, `tutorial.js`).
+
+Checked first with the owner's file on a second phone (outside the repository; Beta 7.49 and main 2.45.45): every Drawing edit, the map
+sheets, the photos' places, the places kept, the roads and the Plan style arrive, and the plan made there is the sender's item for item
+when that phone has the plan template and no roads of its own; shared back and forth, both plans the same. Found and changed:
+
+1. **No plan template on the other phone** (or the Simple drawing): it showed the simple drawing in the plan's place without a word, none
+   of the edits on it. The Drawing now says so (`drwNoPlanUi`, `#drawNoPlan`: how many edits are kept, that they show on the plan), fetches
+   the admin's template by itself when the phone knows of one, offers Get the template and Load file, and makes the plan as soon as the
+   template is there (`storeSeed`). Open shared says it before the file is opened.
+2. **Roads of its own on the other phone** (got by itself at another time, the same place): they stayed (`rkPut0`: "kept already"), so
+   its plan was another. The sender's roads now take their place when the sender edited the Drawing last, or neither did since
+   (`drwMerge`, `rkPut(…, over)`), as the places kept and the map sheets go.
+3. **Only the changes** carried no roads and no KMZ reference (`drwPack`: only with the whole project). It now carries the roads kept or
+   got again since the last share and the reference picked since; Share names the roads and this phone's Plan style set since among the
+   changes (`shareChoice`; before "Nothing changed since your last share").
+4. **A file from a newer app**: said before it is opened, with what to do (`fileNewer`, `fileNewerSay`); a project file carries its beta
+   number (`fileBy`).
+5. **The project's region and start date** changed later reach the phones that already have the project (`DRW_PRJ`).
+
+Run before the push (11 Dec), on beta and on main: new `tests/share-shown.spec.cjs` 2 of 2 (the second fails without change 2); the quick
+suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 727 of 731, 3 skipped (two screenshot tests, the private template), main
+574 of 576, 1 skipped; on both the one failure is `team-setup.spec` Scan QR from a picture (its 45 s wait with all lanes running; alone
+8 of 8 on both; not these changes). The regression that needs no private input (`python3 tests/run_all.py --only regression/`):
+on beta 38 files passed, 2269 of 2269 checks, none failed (81 min); on main 38 files passed, 2263 of 2263 checks, none failed (80 min);
+on both the 38 files that need private inputs skipped.
+
+Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
+38 files skipped), and the APK on two phones.
 
 ## Done
 
