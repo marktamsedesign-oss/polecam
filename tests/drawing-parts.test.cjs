@@ -52,7 +52,9 @@ function zoo(over) {
   set('s6', { armType: 'single arm', guy: 'side guy + head guy' });
   set('s7', { nap: true, napId: 'LCP-07', napType: 'NAP 1x8', nap2: true, nap2Id: 'NAP-07', nap2Type: 'NAP 1x8' });
   set('s8', { closure: true, closureOld: true, closureId: 'CL-02', mloop: true, mloopM: 10 });
-  set('s9', { status: 'Existing', label1: '' });
+  // (beta 7.52) s9 is a riser pole by its cables (the service box's underground cable) with nothing chosen: such a pole's detail is now drawn on the plan.
+  // These plans are compared with older builds, where it had its own sheet: said here.
+  set('s9', { status: 'Existing', label1: '', riserDet: { show: 'page' } });
   set('s10', { ground: true });
   const site = { id: 't1', poleId: 'DEMO-TWR', el: 'Site', status: 'Existing', siteName: 'DEMOSITE MIN9001', plaId: 'PLA-9001', E: E0 - 60, N: N0 + 30, ...ll(E0 - 60, N0 + 30) };
   const odc = { id: 'o1', poleId: 'ODC-DEMO', el: 'ODC', status: 'Proposed', E: E0 + 5 * 36 + 2, N: N0 + 7 * 36 + 30, ...ll(E0 + 5 * 36 + 2, N0 + 7 * 36 + 30) };

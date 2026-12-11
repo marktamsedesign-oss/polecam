@@ -578,7 +578,8 @@
   /* (stage 11, riser detail) The owner (27 Nov): "a detailed drawing of Riser pole (not CEF) using an existing pole but the Uguard, concrete encase+conduit are
      all proposed(Red) … this may be a detailed isometric view being added on the plan as attachent (more like photo that is to be put to the plan or another page
      specific to this one as part of asplan"; decided: the user chooses per riser. A riser pole's record keeps its choice and sizes in riserDet { show: 'page' |
-     'plan' | 'none', pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL } (only what the user set; none: its own sheet for an existing pole, none for a proposed one;
+     'plan' | 'none', pipeD, pipeL, guardL, encW, encH, cdD, cdR, cdL } (only what the user set; none: on the plan for an existing pole ((beta 7.52) the owner, 11 Dec:
+     "Yes" to "should the default for a riser pole become On the plan instead of Own sheet?"; before: its own sheet), none for a proposed one;
      the CEF editor's sizes; the conduit's size the span's, its length the plan's), saved, backed up and shared with the record; the plan's job carries it
      (GeDxfTpl.build draws the detail). Set in the pole's form (AE to UG, under Riser) and on the Drawing (the pole's tools: Own sheet, On the plan, None). */
   const RISER_SHOW = [['page', 'Own sheet', 'Its riser detail on a sheet of its own, after the plan\u2019s sheets'], ['plan', 'On the plan', 'Its riser detail in a frame near the pole, like a photo'], ['none', 'None', 'No riser detail']];
@@ -610,7 +611,7 @@
     if (rd.post === 'conduit' || rd.post === 'pipe') o.post = rd.post; { const n = Math.round(+rd.pipes); if (n >= 1 && n <= 6) o.pipes = n; } for (const [k] of POST_SZ) { const v = parseFloat(rd[k]); if (Number.isFinite(v) && v > 0 && v < 100) o[k] = +v.toFixed(3); } // ((beta 7.22, entrance post))
     return Object.keys(o).length ? o : null; };
   /** (stage 11, riser detail) where a riser pole's detail goes (rd: its riserDet as it is being set; none given: the record's) */
-  const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'page'; };
+  const riserShow = (p, rd) => { const o = riserOk(rd !== undefined ? rd : p && p.riserDet); return o && o.show ? o.show : p && ['Proposed', 'New'].includes(p.status) ? 'none' : 'plan'; }; // ((beta 7.52) not set: on the plan (before: its own sheet), as dxftpl.js
   /** (stage 11, riser detail) what the plan's job carries of a point's riser detail: { riserDet } on a pole that has one set, else nothing (the job as before) */
   const riserJobOf = (p, el) => { let o = el === 'Pole' ? riserOk(p.riserDet) : null; if (o && o.post && !postOf(p)) { o = { ...o }; for (const k of ['post', 'pipes', 'postW', 'postH']) delete o[k]; if (!Object.keys(o).length) o = null; } return o ? { riserDet: o } : {}; }; // ((beta 7.22, entrance post) its post only on a riser
   const BOX_LOOP_M = 20; // v2.42.16: a handhole, manhole or service box has its own maintenance loop, 20 m (counted, not drawn)

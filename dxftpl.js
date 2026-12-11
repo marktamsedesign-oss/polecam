@@ -2005,7 +2005,8 @@
      The owner (27 Nov): "a detailed drawing of Riser pole (not CEF) using an existing pole but the Uguard, concrete encase+conduit are all proposed(Red).
      this is usually going to site, HH/MH/SB. this may be a detailed isometric view being added on the plan as attachent (more like photo that is to be put
      to the plan or another page specific to this one as part of asplan if drawn in asplan." Decided: the user chooses per riser (job.pts[i].riserDet.show):
-     'page' (its own page after the plan's sheets: the default for an existing riser pole), 'plan' (an inset in a frame near its pole, like a photo) or
+     'page' (its own page after the plan's sheets), 'plan' (an inset in a frame near its pole, like a photo: the default for an existing riser pole;
+     (beta 7.52) the owner, 11 Dec: "Yes" to "should the default for a riser pole become On the plan instead of Own sheet?"; before: 'page') or
      'none' (the default for a proposed one). An isometric view, not to scale: the pole (existing: the existing colour; proposed: red), and, all proposed
      (red), the G.I. riser pipe up the pole, the U-guard over it up to the cable, the concrete encasement at its foot, the conduit from the foot to the
      next underground point of the route (a handhole, manhole or service box: a pit; a site, ODC or ODF: a pad; a pole: its foot), that point existing or
@@ -2944,7 +2945,7 @@
       for (const nm of names) if (!S.layouts.some((L) => L.name === nm)) { cloneLayout(d, S, S.layouts.find((L) => L.name === base), nm); S = structure(d); }
     }
     /* (stage 11, riser detail) the riser poles, as the plan draws a riser (p.riser, or a pole where an aerial and an underground span meet), in route order,
-       and their details (riserDraw): each where its riserDet.show puts it ('page', 'plan', 'none'; not given: its page for an existing pole, none for a
+       and their details (riserDraw): each where its riserDet.show puts it ('page', 'plan', 'none'; not given: on the plan for an existing pole ((beta 7.52); before: its page), none for a
        proposed one); the conduit to the next underground point of the route (the first underground span at the pole: its other end), its length the
        plan's for that span (its UG civil length) unless typed. The page ones on detail sheets (RISER DETAIL, RISER DETAIL (2) …) made from the GEO sheet
        (its frame and title block; its map's viewport taken off, the details laid out where the map was: as many on one as fit, a row at a time) and
@@ -2959,7 +2960,7 @@
         if (p.el !== 'Pole' || p.onPole) continue;
         const at = spans.filter((s) => String(s.ia) === String(p.id) || String(s.ib) === String(p.id)), ug = at.filter(ugS);
         if (!(p.riser || (ug.length && at.some((s) => !ugS(s))))) continue;
-        const rd = p.riserDet && typeof p.riserDet === 'object' ? p.riserDet : {}, show = RISER_SHOW.includes(rd.show) ? rd.show : isEx(p) ? 'page' : 'none';
+        const rd = p.riserDet && typeof p.riserDet === 'object' ? p.riserDet : {}, show = RISER_SHOW.includes(rd.show) ? rd.show : isEx(p) ? 'plan' : 'none';
         // ((beta 7.51, riser detail) the owner (11 Dec): "the details must include what was drawn on the plan.. it should have a riser pole+conduits+HH/MH/SB and other
         // details". A riser ticked by hand whose cable down to the pit is recorded as an aerial one had no underground span of its own, so its detail had the conduit
         // with no length and no end. Its end is now looked for more widely: the first underground span at the pole (as before); else a span at the pole to a handhole,

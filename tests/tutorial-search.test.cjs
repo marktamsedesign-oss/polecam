@@ -86,6 +86,7 @@ const LINES = [
   // (beta 7.51, Globe): the table-top plan on a computer, its Layers pane, the path along the roads, Find (Ctrl+F)
   ['7.51', '!globe · !table top plan · !high level plan kmz · !layers pane · !path along the roads · !find a lat long · !ctrl f · export one pin as kmz · import csv pins · folder tick · temporary pin', 'globe'],
   ['7.52', '!capture view · !globe view · !swap the view · two views · small camera under my location', 'globe'],
+  ['7.52', 'riser detail on the plan · riser detail own sheet · riser sheet', 'drawing'],
   ['UX', 'pole list for the rta · material list · route and span lengths', 'whichexport surveyexport'], // (rta, the RTA colours, may come first)
   ['UX', 'next step · uses credits · finishes the task', 'whichexport surveyexport'],
   ['6.1/6.2', '!pole on no cable · export warning · leave out · hidden poles · unhide · not exported · show in exports · fix now · export as they are', 'nocable'],

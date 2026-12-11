@@ -7,7 +7,9 @@
      app's form shows the same).
    - Byte for byte: a plan with no riser pole, with a proposed riser pole (its default: none), or with every detail set to none is what beta 7.17 made
      (SHA-256 of beta 7.17's builder on the same made-up plans and templates).
-   - Its own sheet (the default for an existing riser pole): RISER DETAIL sheets made from the GEO sheet's frame and title block (its map taken off), after
+   - (beta 7.52) Nothing set: on the plan for an existing riser pole (the owner, 11 Dec: "Yes" to "should the default for a riser pole become On the plan
+     instead of Own sheet?"; before: its own sheet), none for a proposed one.
+   - Its own sheet ('page'): RISER DETAIL sheets made from the GEO sheet's frame and title block (its map taken off), after
      the GEO sheets, numbered within their kind (1 OF 2), NOT TO SCALE in the scale field, several details to a sheet in route order; the detail: the pole
      existing, the riser pipe, U-guard, encasement and conduit proposed, the end point with its own symbol, every part named with a leader, the title and
      NOT TO SCALE; nothing else of the plan changes (each sheet's entities, handles left out; the PDF's other pages the same).
@@ -60,7 +62,10 @@ const typ = (r) => r[0][1];
 const E0 = 787300, N0 = 786100, ll = (E, N) => ({ lat: 7.1 + (N - N0) / 110574, lon: 125.6 + (E - E0) / 110400 });
 
 /** the synthesizer's made-up plan with two existing riser poles: CC-9012 (to the handhole HH-01, 2 runs of 114.3 mm, 21 m as the plan writes it) and
-    CC-9009 (to an existing manhole MH-0003, 1 run, 31 m); o.det { pointId: riserDet }, o.job: more of the job */
+    CC-9009 (to an existing manhole MH-0003, 1 run, 31 m); o.det { pointId: riserDet }, o.job: more of the job.
+    (beta 7.52) A riser pole with nothing set is now drawn on the plan (before: on its own sheet). These tests are about a detail on its own sheet
+    unless they say otherwise, so each riser pole here is set to 'page' where its riserDet does not say; o.bare: nothing set, as a new record. */
+const ownSheet = (j, ids) => { for (const id of ids) { const p = j.pts.find((q) => q.id === id), d = p.riserDet; if (!d || !d.show) p.riserDet = { show: 'page', ...(d || {}) }; } };
 function riserJob(o) {
   o = o || {}; const j = G.madeUpJob();
   const s12 = j.pts.find((p) => p.id === 's12'), s9 = j.pts.find((p) => p.id === 's9'), h1 = j.pts.find((p) => p.id === 'h1');
@@ -70,6 +75,7 @@ function riserJob(o) {
   j.spans.push({ ia: 's9', ib: 'm1', a: [s9.E, s9.N], b: [m1.E, m1.N], len: 30.3, lenW: 31, lenC: 31, cable: 'U144', ug: { m: 'open', cd: '114.3', cr: 1 } });
   j.runs.push({ cable: 'U144', label: 'PROPOSED 144C UG FOC', pts: [[s12.E, s12.N], [h1.E, h1.N]] }, { cable: 'U144', label: 'PROPOSED 144C UG FOC', pts: [[s9.E, s9.N], [m1.E, m1.N]] });
   for (const [id, v] of Object.entries(o.det || {})) j.pts.find((p) => p.id === id).riserDet = v;
+  if (!o.bare) ownSheet(j, ['s12', 's9']);
   return { ...j, pmiItems: { spans: [], points: [] }, ...(o.job || {}) };
 }
 /** more risers: CC-9002 to a proposed service box, CC-9004 to an existing pole CC-9099, CC-9006 to the site, CC-9010 a riser by hand with no
@@ -81,6 +87,7 @@ function sixJob(o) {
   add('sb1', 'Service box', 'Proposed', at('s2').E, at('s2').N - 25, { poleId: 'SB-0007' }); ug('s2', 'sb1');
   add('p99', 'Pole', 'Existing', at('s4').E + 3, at('s4').N - 40, { poleId: 'CC-9099', mat: 'CC' }); ug('s4', 'p99');
   ug('s6', 't1'); at('s10').riser = true;
+  if (!(o || {}).bare) ownSheet(j, ['s2', 's4', 's6', 's10']);
   return j;
 }
 /** the made-up template with its fields as the company's seed names them: the sheet's number (SHEET_NO) and scale (SCALE) */
@@ -136,7 +143,7 @@ test('byte for byte: no riser pole, a proposed riser pole (none by default), eve
     'blocks.noRiser': '16b8f55baeee004fc2eea61b6820d25b0ca2c72ec55405657223fa7c07ee7df7', 'kit.none': 'aa05906377e13d7b0410cc316182990ecfce77646ff74dbba8a4946887fdc921',
     'kit.proposed': '6f0f752db9acc76083cb3f6c2fe186a3962476e49fa1d9c45a34f2420587c811', 'kit.noRiser': '5b069c0c4df9a4c84922da99739ab1f620e06723a783c9c84ebbf1357269e087',
   };
-  const jobs = { none: () => riserJob({ det: { s9: { show: 'none' }, s12: { show: 'none', pipeL: 3 } } }), proposed: () => { const j = riserJob({ det: { s9: { show: 'none' } } }); Object.assign(j.pts.find((q) => q.id === 's12'), { status: 'Proposed', label1: 'PROP.POLE CC-9012' }); return j; }, noRiser: () => G.madeUpJob() };
+  const jobs = { none: () => riserJob({ det: { s9: { show: 'none' }, s12: { show: 'none', pipeL: 3 } } }), proposed: () => { const j = riserJob({ bare: true, det: { s9: { show: 'none' } } }); Object.assign(j.pts.find((q) => q.id === 's12'), { status: 'Proposed', label1: 'PROP.POLE CC-9012' }); return j; }, noRiser: () => G.madeUpJob() };
   for (const [k, want] of Object.entries(W)) {
     const [sn, jn, tidy] = k.split('.'), j = { ...jobs[jn](), ...NAP0 }; if (tidy) j.labels = 'tidy';
     const r = T.build(sn === 'kit' ? KS : SEED, j); assert.equal(sha(r.text), want, k);
@@ -263,7 +270,7 @@ test('(beta 7.20) the riser proposed or existing; its closures on the riser abov
   const pg1 = read(W1.out.text).ents('RISER DETAIL'), T1 = texts(pg1).join(' ');
   for (const w of ['EXISTING CLOSURE INSIDE', 'PROPOSED 20m LOOP', 'PROPOSED 15m LOOP', 'PROPOSED LOOP']) assert.ok(T1.includes(w), `${w}: ${T1}`);
   // as set: CC-9009 an existing riser, a new closure above, none below (scenario 1 on an existing riser); CC-9012 both, existing above and below (scenario 3)
-  const j2 = j0(); j2.pts.find((p) => p.id === 's9').riserDet = { kind: 'existing', cloUp: 'new', cloDn: 'none' }; j2.pts.find((p) => p.id === 's12').riserDet = { cloUp: 'existing', cloDn: 'existing' };
+  const j2 = j0(); j2.pts.find((p) => p.id === 's9').riserDet = { show: 'page', kind: 'existing', cloUp: 'new', cloDn: 'none' }; j2.pts.find((p) => p.id === 's12').riserDet = { show: 'page', cloUp: 'existing', cloDn: 'existing' };
   const W2 = watchIso(() => T.build(SEED_F, j2)), b2 = Object.fromEntries(W2.out.report.riserDetails.map((x) => [x.pole, x]));
   assert.deepEqual([b2['CC-9009'].kind, b2['CC-9009'].closures.up, b2['CC-9009'].closures.dn, b2['CC-9012'].closures.up, b2['CC-9012'].closures.dn], ['existing', 'new', 'none', 'existing', 'existing']);
   assert.deepEqual(['guard', 'pipe', 'enc', 'cd', 'fib', 'clo'].map((k) => b2['CC-9009'].texts[k]), ['EXISTING U-GUARD, 1.9m', 'EXISTING %%c114.3mm G.I. RISER PIPE, 2.7m', 'EXISTING CONCRETE ENCASEMENT, 0.47 x 0.47 x 1.73m', 'EXISTING %%c114.3mm PVC CONDUIT, 31m TO MH-0003', 'PROPOSED 144C FOC INSIDE EXISTING RISER AND CONDUIT', 'PROPOSED CLOSURE'], 'an existing riser: all of it existing, the fiber the only new');
@@ -407,4 +414,25 @@ test('(beta 7.51) a riser by hand with no underground cable: its conduit to the 
   const typed = riserJob(); Object.assign(typed.pts.find((p) => p.id === 's10'), { status: 'Existing', label1: '', riser: true, riserDet: { cdL: 14 } });
   assert.ok(!T.build(SEED, typed).report.notes.some((s) => /no conduit length or end point/.test(s)), 'its length typed: nothing more to say');
   assert.ok(!T.build(SEED, riserJob()).report.notes.some((s) => /^Riser details? with/.test(s)), 'every riser with its own underground cable: no such note');
+});
+
+test('(beta 7.52) nothing set: an existing riser pole\'s detail on the plan (before: on its own sheet), a proposed one none; set to its own sheet: its sheet; the app\'s form and the plan agree', () => {
+  // nothing set (a new record): on the plan, no sheet of its own; the very plan made with each one set to 'plan'
+  const r = T.build(SEED_F, riserJob({ bare: true }));
+  assert.deepEqual(r.report.riserDetails.map((x) => [x.pole, x.show, x.sheet || null]), [['CC-9009', 'plan', null], ['CC-9012', 'plan', null]]);
+  assert.deepEqual(read(r.text).sheets.filter((n) => /^RISER DETAIL/.test(n)), [], 'no RISER DETAIL sheet');
+  assert.ok(r.report.notes.some((n) => /^Riser details: 2 on the plan beside their poles/.test(n)), r.report.notes.filter((n) => /Riser/.test(n)).join(' | '));
+  assert.equal(sha(r.text), sha(T.build(SEED_F, riserJob({ det: { s9: { show: 'plan' }, s12: { show: 'plan' } } })).text), 'as each one set to On the plan');
+  // sizes typed and nothing else: still on the plan
+  assert.deepEqual(T.build(SEED_F, riserJob({ bare: true, det: { s12: { pipeL: 3 } } })).report.riserDetails.map((x) => [x.pole, x.show]), [['CC-9009', 'plan'], ['CC-9012', 'plan']]);
+  // a proposed riser pole: none, as before
+  const j = riserJob({ bare: true }); Object.assign(j.pts.find((q) => q.id === 's12'), { status: 'Proposed', label1: 'PROP.POLE CC-9012' });
+  assert.deepEqual(T.build(SEED_F, j).report.riserDetails.map((x) => [x.pole, x.show]), [['CC-9009', 'plan'], ['CC-9012', 'none']]);
+  // one set to its own sheet: its sheet, the other still on the plan
+  const q = T.build(SEED_F, riserJob({ bare: true, det: { s9: { show: 'page' } } }));
+  assert.deepEqual(q.report.riserDetails.map((x) => [x.pole, x.show, x.sheet || null]), [['CC-9009', 'page', 'RISER DETAIL'], ['CC-9012', 'plan', null]]);
+  assert.deepEqual(read(q.text).sheets.filter((n) => /^RISER DETAIL/.test(n)), ['RISER DETAIL']);
+  // the app (the pole's form and the Drawing's tools show the default as chosen): the same rule as the plan's
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), m = /const riserShow = \(p, rd\) => \{[^\n]*?\['Proposed', 'New'\]\.includes\(p\.status\) \? '(\w+)' : '(\w+)'; \}/.exec(app);
+  assert.deepEqual(m && [m[1], m[2]], ['none', 'plan'], 'app.js riserShow: none for a proposed pole, on the plan for an existing one');
 });
