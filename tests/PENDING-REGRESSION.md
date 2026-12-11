@@ -4,6 +4,39 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.49 / 2.45.51 (on beta 7.48 / 2.45.50; main 2.45.45)
+
+The owner's photos on Beta 7.47 (items 153-159). Beta only (the owner: "fix and push to beta").
+
+**Plan** (app.js, dxftpl.js, dxfpdf.js, index.html): 157 (every NAP / LCP box drawn from a copy of its block, 'G-ESAA <block>', BYBLOCK
+lines at 0.50 mm; its texts as its label napt:<pid>[:n], along the box's long side, never upside down; Plan style > NAP boxes: lines
+(Thin / Medium / Thick, the default / Extra thick) and NAP box labels (Along the box / Level), job.napBox; on the Drawing Line Thinner /
+Thicker and More > Label for one box or all like it; GeDxfTpl.napShape(seedText, type, isOld, { lw }); the byte-for-byte checks use
+job.napBox.lw 'block'; new tests/nap-box.test.cjs, tests/drawing-napbox.spec.cjs), 158 (a label moved on the Drawing gets no line to its
+pole when its line is off: ed.nolead, planMove), 155 on the Drawing (Esc clears the selection, also with More or Plan style open; a
+double-click on an item without texts selects it, on one with texts opens Edit text as before).
+
+**Splicing** (vendor/splice/, app.js): 153 (each NAP box and dummy NAP on the single line, the legend, PDF and DXF from GeDxfTpl.napShape on
+the company template (spliceNapSyms), as thick as Plan style says, no plan made first; a kind with no block or the simple DXF keeps the
+plan's look; the detailed drawing as the reference: splitter triangles with their ratio and feeding fiber, dashed pass-through fibers; an
+LCP's outputs feed the NAP boxes after it (S1 OUT 1), Fed from on a box's page; splice.js [E72]-[E75], ask.js napSym / napWay /
+napSrcs), 154 (a NAP box's words: its ID and POLE: ... only), 155 (View: a tap lights, a double tap selects, a double on the selected
+opens; Esc lets go in order; empty paper lets go), 156 (Show on the Drawing / map for every element on the plan, a pin folded into a pole
+too: the Drawing's pulsing ring, the map's three rings; an element only on the page says so softly). New tests/splice-s40.spec.cjs,
+tests/splice-s40.test.cjs; splice-edit, splice-page, splice-s39 specs updated (double-click to select).
+
+**Share** (app.js): 159 (a project going back and forth kept only the later user's edits: Undo / Redo steps brought up to date after a
+merge (drwStepsRebase); the draw order item by item (mvOrder); the newer Plan style kept (lookOut); splicing details (meta.splice2) and CEF
+plans (meta.cef) dated part by part (T, G) and put together part by part (shStamp / shMerge / shJoin, splJoin, cefJoin), an older app's
+copy taken whole as before; the same file twice changes nothing). New tests/share-merge.test.cjs, tests/share-edits.spec.cjs.
+
+Run for the release (all pass): quick tests 317 (`node --test tests/*.test.cjs`); specs 120 + 87 + 202 in 70 files, three lanes at once
+(team-setup.spec's QR code read from a picture timed out once at 45 s with all lanes running, then 8 of 8 three times alone; nothing in
+this beta touches it); route regressions 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.47; the
+Davao sample on phone and computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
 ## Beta 7.48 / 2.45.50 (on beta 7.47 / 2.45.49; main 2.45.45)
 
 The stamped photos on the Drawing made over and over (the owner: "yes go ahead, use 7.44"; 7.44 to 7.47 were taken by then, so 7.48).
