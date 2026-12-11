@@ -45,7 +45,7 @@ The owner: the app must work offline "as per last version loaded", with each use
 - **The map:** with no signal, or with signal bars but no map coming (8 s, or the servers not reached), it switches to the offline map where a map pack covers the place (`streetStuck` in `app.js`).
 - **Tests:** `node --test tests/offline.test.cjs tests/offline.spec.cjs`.
 
-## Globe (beta 7.51, two views 7.52)
+## Globe (beta 7.51, two views 7.52, large plans 7.53)
 
 The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
 
@@ -54,6 +54,11 @@ The owner: a table-top, high-level plan drawn on a computer and handed to the su
 - **The plan is kept apart from the projects**, in its own database on the computer (`polecam-globe`). It is not in a backup or a share: its KMZ is how it is handed on.
 - **Nothing typed in Find, no place and no name goes to the app log**: the Globe's log lines carry kinds and counts only.
 - **A path along the roads** reads the road packs on the computer only (no internet); where none covers the place it says so and draws straight.
+- **No limit on a file's size or on how many items a plan holds** (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i am dealing with a large number of data"). A file is read piece by piece and never held whole (`kmlReader`, `csvReader`, `kmzEach` in the core), with a count and Cancel; the KMZ is written in pieces and packed (`kmlPieces`, `zipPack`). Never put a limit back; what bounds a plan is the computer's memory.
+- **The Globe's items are drawn on one canvas** (`cvRender` in `globe.js`), only what is in view. A name is written only where it covers no other name, more as the map is zoomed in (the owner: "do not show all of the labels. if the user zoom then show other labels as necessary"); where very many pins are in view, a part of them is drawn. A click is found by where it fell (`hitAt`). Only the pin being edited and a path's "+" ends are markers.
+- **The Layers list** has only the rows in view on the page above 400 rows (`layWindow`). Rows are picked with Ctrl or Shift + click and dragged: into a folder, between two rows (`moveItems` in the core; a folder never into itself).
+- **The plan is kept in parts of 1,000 items** (`layers2` in `polecam-globe`); above 20,000 items only the parts that changed are written again. After changing an item call `mark(it)` (or `gSave(it)`), or the change is lost at the next start.
+- **In the Globe view the project you work on can be unticked** (the owner: "if globe button is used, the projects can also be deselect"), and the tick on the Projects heading is for all of them. `S.pane.hideWork` holds its name; `body.pp-nowork` hides the map panes its pins, lines and labels are drawn in (`index.html`). A new map pane for something of the project is added to that rule; what is not the project's (the GPS dot: `gpsPane`) has a pane of its own. In the Capture view and on a phone it is always shown.
 - **Tests:** `node --test tests/globe.test.cjs tests/globe.spec.cjs`.
 
 ## Work in progress

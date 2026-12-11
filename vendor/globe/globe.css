@@ -73,6 +73,15 @@ body.deskpane:not(.pp-closed) #ggLay.closed{flex:0 0 auto}
 .gg-lrow .mt{font:600 10.5px var(--mono);color:var(--muted);white-space:nowrap}
 .gg-lrow .ib{width:22px;height:22px;flex:none;border:0;background:none;border-radius:5px;display:none;place-items:center;color:var(--muted);padding:0}
 .gg-lrow:hover .ib,.gg-lrow.sel .ib,.gg-lrow:focus-within .ib{display:grid}.gg-lrow .ib:hover{background:var(--surface);color:var(--ink)}.gg-lrow .ib svg{width:13px;height:13px}
+/* (beta 7.53) a long list: every row the same height (only the rows in view are on the page); rows picked; rows dragged to another place */
+#ggRows.virt .gg-lrow{height:26px;min-height:26px;overflow:hidden}
+.gg-lrow.msel{background:var(--soft);box-shadow:inset 3px 0 0 var(--muted)}
+.gg-lrow.drag{opacity:.45}
+.gg-lrow.dropin{background:var(--soft);outline:2px solid var(--gg);outline-offset:-2px}
+#ggDropLine{position:fixed;height:0;border-top:3px solid var(--gg);border-radius:2px;pointer-events:none;z-index:4000}
+#ggDragGhost{position:fixed;z-index:4001;pointer-events:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--ink);color:var(--surface);font:600 12px var(--sans);padding:3px 9px;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#ggDragGhost.no{opacity:.55}
+body.gg-dnd,body.gg-dnd *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 #projPane.gg-drop{outline:3px dashed var(--gg);outline-offset:-4px}
 body.deskpane:not(.pp-closed) #ggSplit{display:block;flex:none;height:9px;cursor:row-resize;touch-action:none;position:relative;background:var(--line2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 #ggSplit::after{content:"";position:absolute;left:50%;top:2px;width:44px;height:3px;margin-left:-22px;border-radius:2px;background:var(--muted);opacity:.7}
@@ -178,6 +187,9 @@ body.gg-on #ggCard{top:calc(var(--tbh,56px) + 112px)}
 .gg-ball .row{display:flex;gap:6px;margin-top:7px}
 .gg-ball .d{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 5px;max-height:140px;overflow:auto}
 .gg-ball .gg-b{background:#fff;color:#132033;border-color:#d2d9e4}.gg-ball .gg-b.primary{background:#1c7ed6;border-color:#1c7ed6;color:#fff}
+/* (beta 7.53) all of the Globe's items on one canvas; the pointer over one of them */
+.gg-canvas{position:absolute;left:0;top:0;pointer-events:none}
+#map.gg-hot,#map.gg-hot .leaflet-grab{cursor:pointer}
 /* a tool is on: every click on the map is the tool's (the app's pins and lines let it through); only a path's + end keeps its own */
 #map.gg-tool,#map.gg-tool .leaflet-grab,#map.gg-tool .leaflet-interactive{cursor:crosshair}
 #map.gg-tool .leaflet-pane canvas,#map.gg-tool .leaflet-pane .leaflet-interactive:not(.gg-keep){pointer-events:none!important}
