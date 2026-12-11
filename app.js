@@ -1105,7 +1105,7 @@
   const APP_VER = '2.45.52';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.50'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.51'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1970,15 +1970,16 @@
     }
     return x;
   }
-  $('pinAddBtn').addEventListener('click', async () => {
+  async function pinAddAt(at) {
     if (!S.project) { openProjects(); return; }
-    if (isAcc()) return;
+    if (isAcc()) { if (at) toast('Add Pin is for a survey project: this one records what the camera captures.', 4200); return; }
     { const lk = tmHooks.locked ? tmHooks.locked() : ''; if (lk) { toast(lk, 6500); return; } } // beta 3.3 (QA-09): an accepted task
     const x = await pinAsk('map'); if (!x) return;
-    const c = map.getCenter();
+    const c = at || map.getCenter(); // ((beta 7.51, Globe) at: the place found by a lat/long typed in Find (Add Pin here))
     LOG.info('pin.add', { el: x.el, k: x.k });
     await openEditor({ ...pinOpts(x), lat: c.lat, lon: c.lng, source: 'map', takenAt: new Date().toISOString(), note: x.el === 'Pole' || JN[x.el] ? 'Placed on the map · no photo needed' : 'Placed on the map · photo optional' });
-  });
+  }
+  $('pinAddBtn').addEventListener('click', () => pinAddAt(null));
   /** beta 6.8: the status of a pole placed by hand (no photo): Proposed in an As-Plan, New in an As-Built; '' where a survey has none (Audit). */
   const ppStatus = () => { const L = svStatuses('Pole'); return L.includes('Proposed') ? 'Proposed' : L.includes('New') ? 'New' : ''; };
   /** beta 6.8: a proposed pole just placed by hand (the map's ＋ pin or the Drawing's ＋): on a span of a proposed cable (within tol
@@ -26840,6 +26841,7 @@
     b.classList.toggle('deskpane', on); b.classList.toggle('pp-closed', on && !st.open);
     if (on && st.open && st.w) b.style.setProperty('--pw', `${ppWidth(st.w)}px`); else b.style.removeProperty('--pw'); // v2.43 beta 2.1: the width the user dragged
     if (on) { b.style.setProperty('--tbh', `${$('topbar').offsetHeight}px`); b.style.setProperty('--bbh', `${$('bottombar').offsetHeight}px`); }
+    try { if (window.GeGlobe) window.GeGlobe.layout(on); } catch (e) { /* (beta 7.51, Globe) the Globe never stops the app */ } // on a computer: Globe in the middle of the bottom bar, the camera under the location button
     if (was !== b.classList.contains('deskpane') + ':' + b.classList.contains('pp-closed')) map.invalidateSize({ animate: false });
   }
   function deskRender() {
@@ -28897,5 +28899,37 @@
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };
+  /* ================= beta 7.51: Globe, the table-top plan on a computer (vendor/globe/globe.js, globecore.js) =================
+     The owner (7 Dec): "a new button on the app with a icon image of globe/earth … to create a table top high level plan in kmz format that will then
+     pass on to the contract for survey". Here: what the Globe needs of the app. Its Find lists the site pins and record IDs of the open project and
+     the site pins (Site, ODC) of the other projects; its paths follow the roads of the road packs on this computer (no internet). The log gets
+     counts and kinds only. If its files did not load, the app starts as before, without it. */
+  try {
+    if (window.GeGlobe && window.GeGlobe.init) {
+      const siteEl = (el) => el === 'Site' || el === 'ODC', okNum = (v) => v != null && v !== '' && Number.isFinite(+v);
+      window.GeGlobe.init({
+        map, L, desk: deskOn, toast, ask, typingIn, persist, saveBlob,
+        idle: () => !stack.length && $('askBox').hidden && !boxOpen() && $('busy').hidden,
+        pane: ppState, openPane: () => { const st = ppState(); if (!st.open) { st.open = true; persist(); deskLayout(); ppRows(); } },
+        project: () => S.project || '',
+        sites: () => {
+          const out = [];
+          for (const r of points) {
+            if (!okNum(r.lat) || !okNum(r.lon)) continue; const mine = r.project === S.project, el = elemOf(r); if (!mine && !siteEl(el)) continue;
+            const keys = [...new Set([mine ? recName(r) : '', r.poleId, r.tag, r.siteName].map((x) => String(x == null ? '' : x).trim()).filter(Boolean))]; if (!keys.length) continue;
+            out.push({ kind: mine ? (siteEl(el) ? 'site' : 'rec') : 'osite', keys, name: keys[0], sub: mine ? `${el} · this project` : `${el} · in ${r.project}`, ll: [+r.lat, +r.lon], id: r.id, proj: r.project });
+          }
+          return out;
+        },
+        openRec: (id) => { if (points.some((p) => p.id === id)) openEditorFor(id); },
+        switchTo: (name) => openTask(name, { keepView: true }),
+        roads: async (bb) => roadsFromRoadPacks(bb, bb, true), // (the road packs on this computer only: null where none covers the place)
+        streetView: (lat, lon) => openExternal(streetViewUrl(lat, lon)),
+        addPinAt: (lat, lon) => pinAddAt({ lat: +lat, lng: +lon }),
+        log: (k, o) => LOG.info(k, o),
+      });
+      window.__polecam.globe = window.GeGlobe._t; // (for the tests)
+    }
+  } catch (e) { try { LOG.warn('globe.init', { m: String((e && e.message) || e).slice(0, 120) }); } catch (x) { /* the app starts without the Globe */ } }
   window.__gesaaUp = true; // ((2.45.45, offline) G-eSAA started: index.html's start check (GESAA_START) reads it; keep this the last line)
 })();
