@@ -45,6 +45,16 @@ The owner: the app must work offline "as per last version loaded", with each use
 - **The map:** with no signal, or with signal bars but no map coming (8 s, or the servers not reached), it switches to the offline map where a map pack covers the place (`streetStuck` in `app.js`).
 - **Tests:** `node --test tests/offline.test.cjs tests/offline.spec.cjs`.
 
+## Globe (beta 7.51)
+
+The owner: a table-top, high-level plan drawn on a computer and handed to the survey contractor as a KMZ. Files: `vendor/globe/globecore.js` (no screen), `globe.js`, `globe.css`. Keep these when changing them:
+
+- **A computer only** (the layout with the Projects pane). There the Globe button takes the middle of the bottom bar, the camera button (the same `#captureBtn`) moves under the location button and **Records** shows in the bottom bar. On a phone or a tablet nothing of it shows and nothing moves.
+- **The plan is kept apart from the projects**, in its own database on the computer (`polecam-globe`). It is not in a backup or a share: its KMZ is how it is handed on.
+- **Nothing typed in Find, no place and no name goes to the app log**: the Globe's log lines carry kinds and counts only.
+- **A path along the roads** reads the road packs on the computer only (no internet); where none covers the place it says so and draws straight.
+- **Tests:** `node --test tests/globe.test.cjs tests/globe.spec.cjs`.
+
 ## Work in progress
 
 - Splicing details (single line diagram and detailed, Access OSP and Broadband): in the beta app as the Ask & Draw page (`vendor/splice/splice.html`, opened from the Drawing). `vendor/splice/README.md` holds what was learned from the owner's reference drawings and the plan.
