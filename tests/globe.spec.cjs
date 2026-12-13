@@ -36,6 +36,12 @@
    - (beta 7.53) "if globe button is used, the projects can also be deselect (add a deselect or select button on projects": in the Globe view the
      project you work on has a tick too (its pins leave the map, nothing is deleted) and the tick on the Projects heading is for all; the Capture
      view shows it always; kept after a reload; it comes back when its name is clicked, one of its records is found or another project is opened.
+   - (beta 7.55) the owner (13 Dec): "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?": Copy and
+     Cut in the menu of a row, of a folder, of an element on the map and of several picked rows; Paste only once something was copied or cut: into a
+     folder, after an item, at the end of the list (the empty Layers); a copy pasted again and again, a folder with all in it, each a new item of its
+     own with the same name, place, description and data; cut rows faint, Esc lets them go, a cut folder never into itself, pasted where it was cut:
+     nothing moves; a description of 9,000 characters kept whole (7.54 still cut it at 4,000 as it was put in the Layers); nothing of it in the app
+     log but how many; kept after a reload, what was copied is not.
    No page errors. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -209,7 +215,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   await page.click('#ggLayAdd'); await edName(page, 'DEMO AREA 1');
   // the folder's right-click menu
   await rowMenu(page, 'DEMO AREA 1');
-  assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Import KMZ, KML or CSV…', 'Export this folder as KMZ', 'Edit: name, icon and style of all in it', 'Delete']);
+  assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Copy', 'Cut', 'Import KMZ, KML or CSV…', 'Export this folder as KMZ', 'Edit: name, icon and style of all in it', 'Delete']);
   await pick(page, 'New pin'); assert.equal(await page.evaluate(() => window.GeGlobe.busy()), true, 'a tool is on');
   await tap(page, 7.1015, 125.6020); await edName(page, 'DEMO SITE 1');
   await rowMenu(page, 'DEMO AREA 1'); await pick(page, 'New pin'); await tap(page, 7.1005, 125.6040); await edName(page, 'DEMO SITE 2');
@@ -231,7 +237,7 @@ test('Layers: a folder and its pins, the tick goes to all in it, export one elem
   await page.check(tick('DEMO SITE 2'));
   // a right-click on an element: Export this pin as KMZ (11 Dec)
   await rowMenu(page, 'DEMO SITE 1');
-  assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Export this pin as KMZ', 'Delete']);
+  assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Export this pin as KMZ', 'Delete']);
   await pick(page, 'Export this pin as KMZ'); assert.equal(await vis(page, '#ggKmz'), true);
   const kml1 = await page.inputValue('#ggKmzText'); assert.equal((kml1.match(/<Placemark/g) || []).length, 1); assert.ok(kml1.includes('DEMO SITE 1') && !kml1.includes('DEMO SITE 2'));
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ggKmzSave')]);
@@ -324,7 +330,7 @@ test('a path follows the roads of the road pack; straight, undo, finish, continu
   // the keys with the Globe on and nothing being drawn; an open menu keeps its own arrows
   await page.mouse.move(700, 500); const k0 = await c(); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(500); const k1 = await c(); assert.ok(k1[1] < k0[1] - 1e-5, 'the left arrow moves the map');
   await rowMenu(page, 'DEMO ROUTE 1');
-  assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Continue from its start', 'Continue from its end', 'Export this path as KMZ', 'Delete']);
+  assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Continue from its start', 'Continue from its end', 'Copy', 'Cut', 'Export this path as KMZ', 'Delete']);
   await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300); const k2 = await c();
   assert.ok(Math.abs(k2[0] - k1[0]) < 1e-9 && Math.abs(k2[1] - k1[1]) < 1e-9, 'the arrows of an open menu do not move the map');
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Show on the map');
@@ -729,5 +735,77 @@ test('the balloon: the map stays where it is; a description written as HTML is s
   await page.setViewportSize({ width: 1280, height: 640 }); await page.waitForTimeout(500); b = await inMap(); assert.ok(b && b.x >= 0 && b.y >= 56 && b.b <= 640 && !b.over.includes('#ggBar'), `after the window is sized: ${JSON.stringify(b)}`); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
   // 8. the KMZ made from it holds the description as it was read
   const out = await page.evaluate(() => window.__polecam.globe.kml()); const back = GC.kmlRead(out); assert.equal(back.items.find((i) => i.type === 'line').desc, html);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('Copy, Cut and Paste in the right-click menus: a row, a folder, the empty Layers, an element on the map, several picked rows; a copy pasted again, a folder with all in it; cut rows faint, never into itself; a long description kept whole; kept after a reload', async () => {
+  const { ctx, page, errors } = await open(false);
+  await page.click('#ggBtn');
+  const DESC = `${'Made-up words of a long note. '.repeat(299)}THE END OF IT.`.padEnd(9000, '.'); assert.equal(DESC.length, 9000);
+  const pin = (n, i, more) => `<Placemark><name>${n}</name>${more || ''}<Point><coordinates>${(125.601 + i * 0.001).toFixed(4)},7.101,0</coordinates></Point></Placemark>`;
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO CLIP</name><Folder><name>NORTH</name><open>1</open>${pin('N1', 0, `<description>${DESC}</description><ExtendedData><Data name="Owner"><value>DEMO OWNER</value></Data></ExtendedData>`)}${pin('N2', 1)}<Folder><name>INNER</name><open>1</open>${pin('I1', 2)}</Folder></Folder>`
+    + `<Folder><name>SOUTH</name><open>1</open>${pin('S1', 3)}</Folder><Folder><name>EAST</name><open>1</open></Folder>${pin('T1', 4)}<Placemark><name>R1</name><LineString><coordinates>125.6000,7.1040,0 125.6060,7.1040,0</coordinates></LineString></Placemark></Document></kml>`;
+  await page.setInputFiles('#ggFile', { name: 'demo clip.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) }); await until(page, () => !document.getElementById('ggImpYes').hidden); await page.click('#ggImpYes'); await page.waitForTimeout(300);
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1] EAST[] T1 R1]');
+  const named = (n) => page.evaluate((nm) => window.__polecam.globe.G.items.filter((x) => x.name === nm).map((x) => ({ ...x })), n);
+  const layMenu = async () => { await page.click('#ggLayT', { button: 'right' }); await page.waitForTimeout(80); };
+  const cutRows = () => page.evaluate(() => [...document.querySelectorAll('#ggRows .gg-lrow.cut .nm')].map((b) => b.textContent));
+  const sel = () => page.evaluate(() => { const g = window.__polecam.globe.G, it = g.items.find((x) => x.id === g.sel); return it ? it.name : null; });
+  // 1. nothing copied yet: Copy and Cut, no Paste; the empty Layers: no Paste either
+  await rowMenu(page, 'N1'); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Export this pin as KMZ', 'Delete']);
+  await page.keyboard.press('Escape'); await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Import KMZ, KML or CSV…', 'Export KMZ']); await page.keyboard.press('Escape');
+  // 2. Copy a row; Paste on a folder: into it, a new item of its own with all it had (the 9,000 characters of its description too)
+  await toasts(page); await rowMenu(page, 'N1'); await pick(page, 'Copy'); assert.ok((await toasts(page)).some((t) => t === 'Copied: 1 pin. Right-click where the copy goes, then Paste.'));
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1] EAST[] T1 R1]', 'Copy alone changes nothing');
+  await rowMenu(page, 'SOUTH'); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Copy', 'Cut', 'Paste', 'Import KMZ, KML or CSV…', 'Export this folder as KMZ', 'Edit: name, icon and style of all in it', 'Delete']);
+  await shot(page, '11-paste-menu'); await pick(page, 'Paste'); assert.ok((await toasts(page)).some((t) => t === 'Pasted: 1 pin, into “SOUTH”.'));
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 R1]'); assert.equal(await sel(page), 'N1', 'the pasted one is selected');
+  let n1 = await named('N1'); assert.equal(n1.length, 2); assert.notEqual(n1[0].id, n1[1].id); assert.deepEqual([n1[1].lat, n1[1].lon, n1[1].icon, n1[1].color], [n1[0].lat, n1[0].lon, n1[0].icon, n1[0].color]);
+  assert.equal(n1[0].desc, DESC, 'a description of 9,000 characters is kept whole'); assert.equal(n1[1].desc, DESC); assert.deepEqual(n1[1].data, [{ k: 'Owner', v: 'DEMO OWNER' }]);
+  // 3. the same copy again: on an item, after it, in its folder; on the empty Layers, at the end of the list, in no folder
+  await rowMenu(page, 'T1'); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Paste', 'Export this pin as KMZ', 'Delete']); await pick(page, 'Paste');
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 N1 R1]');
+  await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Paste', 'Import KMZ, KML or CSV…', 'Export KMZ']); await pick(page, 'Paste');
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 N1 R1] N1'); n1 = await named('N1'); assert.equal(new Set(n1.map((x) => x.id)).size, 4);
+  // a copy is its own: changed, the one it was made from stays as it was
+  await page.evaluate(() => { const L = window.__polecam.globe.G.items.filter((x) => x.name === 'N1'); L[3].data.push({ k: 'More', v: 'x' }); L[3].lat += 0.0005; });
+  n1 = await named('N1'); assert.equal(n1[0].data.length, 1); assert.equal(n1[3].data.length, 2); assert.notEqual(n1[0].lat, n1[3].lat);
+  // 4. an element on the map: its menu has them too; a path copied there, pasted on a pin of the map (after it)
+  await view(page, 7.1025, 125.603, 16); await page.waitForTimeout(400);
+  await tap(page, 7.104, 125.603, { right: true }); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Continue from its start', 'Continue from its end', 'Copy', 'Cut', 'Paste', 'Export this path as KMZ', 'Delete']);
+  await shot(page, '11-map-menu'); await pick(page, 'Copy'); assert.ok((await toasts(page)).some((t) => /^Copied: 1 path\./.test(t)));
+  { const p = await xy(page, 7.101, 125.605); await page.mouse.click(p.x, p.y - 8, { button: 'right' }); await page.waitForTimeout(120); } assert.equal(await page.textContent('#ggCtx .h'), 'T1'); await pick(page, 'Paste');
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 R1 N1 R1] N1'); { const r = await named('R1'); assert.equal(r.length, 2); assert.deepEqual(r[0].pts, r[1].pts); assert.notEqual(r[0].id, r[1].id); }
+  // 5. several picked rows, one of them right-clicked: they stay picked, Copy and Cut take them all; cut rows are faint; Esc lets them go
+  await page.click(`${rowSel('S1')} .nm`); await page.keyboard.press('Escape'); await page.click(`${rowSel('N2')} .nm`, { modifiers: ['Control'] });
+  await rowMenu(page, 'N2'); assert.deepEqual(await menu(page), ['Copy', 'Cut', 'Paste']); assert.equal(await page.textContent('#ggCtx .h'), '2 rows picked'); assert.equal(await page.evaluate(() => window.__polecam.globe.G.multi.size), 2);
+  await pick(page, 'Cut'); assert.ok((await toasts(page)).some((t) => t === 'Cut: 2 items. Right-click where they go, then Paste.')); assert.deepEqual(await cutRows(), ['N2', 'S1']); await shot(page, '11-cut');
+  assert.equal(await page.evaluate(() => { const r = document.querySelector('#ggRows .gg-lrow.cut .nm'); return +getComputedStyle(r).opacity < 0.6; }), true, 'cut rows are faint');
+  await page.keyboard.press('Escape'); assert.deepEqual(await cutRows(), []); assert.ok((await toasts(page)).some((t) => /The cut was let go/.test(t)));
+  await rowMenu(page, 'EAST'); assert.ok(!(await menu(page)).includes('Paste'), 'nothing to paste after Esc'); await page.keyboard.press('Escape');
+  // cut again and pasted into a folder: those very items go there, once
+  await page.click(`${rowSel('S1')} .nm`); await page.keyboard.press('Escape'); await page.click(`${rowSel('N2')} .nm`, { modifiers: ['Control'] }); const ids0 = (await G(page)).filter((x) => x.name === 'N2' || x.name === 'S1').map((x) => x.id).sort();
+  await rowMenu(page, 'S1'); await pick(page, 'Cut'); await rowMenu(page, 'EAST'); await pick(page, 'Paste'); assert.ok((await toasts(page)).some((t) => t === 'Moved: 2 items, into “EAST”.'));
+  assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 INNER[I1]] SOUTH[N1] EAST[N2 S1] T1 R1 N1 R1] N1'); assert.deepEqual((await G(page)).filter((x) => x.name === 'N2' || x.name === 'S1').map((x) => x.id).sort(), ids0, 'the same items, not copies');
+  assert.deepEqual(await cutRows(), []); await rowMenu(page, 'T1'); assert.ok(!(await menu(page)).includes('Paste'), 'a cut is pasted once'); await page.keyboard.press('Escape');
+  // 6. a cut folder: what is in it is faint too; never into itself (said, still cut); pasted where it was cut: nothing moves
+  await rowMenu(page, 'NORTH'); await pick(page, 'Cut'); assert.ok((await toasts(page)).some((t) => t === 'Cut: 1 folder and the 3 items in it. Right-click where it goes, then Paste.')); assert.equal((await cutRows()).length, 4);
+  await rowMenu(page, 'INNER'); await pick(page, 'Paste'); assert.ok((await toasts(page)).some((t) => /a folder cannot be put into itself/.test(t))); assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 INNER[I1]] SOUTH[N1] EAST[N2 S1] T1 R1 N1 R1] N1'); assert.equal((await cutRows()).length, 4);
+  await rowMenu(page, 'NORTH'); await pick(page, 'Paste'); assert.ok((await toasts(page)).some((t) => /Nothing was moved/.test(t))); assert.deepEqual(await cutRows(), []); assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 INNER[I1]] SOUTH[N1] EAST[N2 S1] T1 R1 N1 R1] N1');
+  await rowMenu(page, 'NORTH'); await pick(page, 'Cut'); await rowMenu(page, 'EAST'); await pick(page, 'Paste'); assert.equal(await tree(page), 'DEMO CLIP[SOUTH[N1] EAST[N2 S1 NORTH[N1 INNER[I1]]] T1 R1 N1 R1] N1');
+  // 7. a folder copied with all that is in it, pasted into another folder: every one a new item, in the same order
+  const before = await G(page); await rowMenu(page, 'EAST'); await pick(page, 'Copy'); assert.ok((await toasts(page)).some((t) => t === 'Copied: 1 folder and the 6 items in it. Right-click where the copy goes, then Paste.'));
+  await rowMenu(page, 'SOUTH'); await pick(page, 'Paste'); assert.ok((await toasts(page)).some((t) => t === 'Pasted: 1 folder and the 6 items in it, into “SOUTH”.'));
+  assert.equal(await tree(page), 'DEMO CLIP[SOUTH[N1 EAST[N2 S1 NORTH[N1 INNER[I1]]]] EAST[N2 S1 NORTH[N1 INNER[I1]]] T1 R1 N1 R1] N1');
+  const now = await G(page); assert.equal(now.length, before.length + 7); assert.equal(new Set(now.map((x) => x.id)).size, now.length, 'every id is its own'); assert.ok(now.every((x) => x.parent == null || now.some((f) => f.id === x.parent && f.type === 'folder')));
+  assert.deepEqual(now.filter((x) => before.some((b) => b.id === x.id)).map((x) => JSON.stringify(x)).sort(), before.map((x) => JSON.stringify(x)).sort(), 'what was copied is as it was');
+  { const d = await onMap(page); assert.ok(d.pins + d.vecs >= 6, 'the copies are on the map'); }
+  // 8. nothing of it in the app log but how many
+  await page.waitForTimeout(1700); const log = await page.evaluate(() => localStorage.getItem('polecam.log') || '');
+  assert.ok(/globe\.copy/.test(log) && /globe\.paste/.test(log) && /globe\.move/.test(log), 'the log has the steps'); assert.ok(!/7\.10\d|125\.6\d|DEMO CLIP|DEMO OWNER|NORTH|SOUTH|EAST|INNER|Made-up words/.test(log), 'and no place, no name, no description');
+  // 9. kept after a reload, the order too; what was copied is not kept
+  await page.evaluate(() => window.__polecam.globe.saveNow()); await page.reload(); await boot(page);
+  assert.equal(await tree(page), 'DEMO CLIP[SOUTH[N1 EAST[N2 S1 NORTH[N1 INNER[I1]]]] EAST[N2 S1 NORTH[N1 INNER[I1]]] T1 R1 N1 R1] N1'); n1 = await named('N1'); assert.equal(n1.length, 5); assert.ok(n1.every((x) => x.desc === DESC), 'the long description after a reload');
+  await rowMenu(page, 'T1'); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Export this pin as KMZ', 'Delete']); await page.keyboard.press('Escape');
   assert.deepEqual(errors, []); await ctx.close();
 });

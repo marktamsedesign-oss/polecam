@@ -77,6 +77,8 @@ body.deskpane:not(.pp-closed) #ggLay.closed{flex:0 0 auto}
 #ggRows.virt .gg-lrow{height:26px;min-height:26px;overflow:hidden}
 .gg-lrow.msel{background:var(--soft);box-shadow:inset 3px 0 0 var(--muted)}
 .gg-lrow.drag{opacity:.45}
+/* (beta 7.55) rows that were cut: faint until they are pasted (Esc lets them go) */
+.gg-lrow.cut .nm,.gg-lrow.cut .sw,.gg-lrow.cut .mt{opacity:.4}.gg-lrow.cut .nm{font-style:italic}
 .gg-lrow.dropin{background:var(--soft);outline:2px solid var(--gg);outline-offset:-2px}
 #ggDropLine{position:fixed;height:0;border-top:3px solid var(--gg);border-radius:2px;pointer-events:none;z-index:4000}
 #ggDragGhost{position:fixed;z-index:4001;pointer-events:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--ink);color:var(--surface);font:600 12px var(--sans);padding:3px 9px;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.35)}

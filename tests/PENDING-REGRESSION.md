@@ -6,6 +6,41 @@ the release to **Done** with the results.
 
 Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
 
+## Beta 7.55 / 2.45.56 = main 2.45.56 (on beta 7.54 and main 2.45.55): Globe: Copy, Cut and Paste
+
+The owner (13 Dec): "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?", and "push the updated fix on the main and beta with
+minor regression test only".
+
+The same change on beta and on main (main without beta's numbers).
+
+1. **Copy**, **Cut** and **Paste** in the menu of a right-click (`clipRows`, `clipTake`, `clipPaste`, `pickedMenu` in
+   `vendor/globe/globe.js`; `topsOf`, `copyItems`, `pasteItems` in `vendor/globe/globecore.js`): on a row of the Layers, on a folder, on
+   a pin, a path or a polygon on the map, and on one of several picked rows (then for all of them). **Paste** is offered only once
+   something was copied or cut: on a folder it goes into it, on an item after it in its folder, on the word Layers or the empty part of
+   the pane at the end of the list.
+2. **A copy** is taken as the items are at that moment and can be pasted again and again: each time new items with ids of their own,
+   the same name, place, look, description and extended data; a folder with all that is in it (it may go into the folder it was made
+   from).
+3. **A cut** moves the items themselves, once: their rows are faint until then, **Esc** lets them go, a folder never goes into itself
+   (said, still cut), pasted where it was cut nothing moves.
+4. What was copied or cut is held only while the app is open: not kept on the device, not the computer's clipboard, nothing in the app
+   log but how many. No keys (Ctrl+C, X, V): the menus only, as asked.
+5. Found on the way: 7.54 read a description's first 16,000 characters from a file, but it was still cut at 4,000 as it was put in the
+   Layers (`gClean`). It is 16,000 in both now (`DESC_MAX`), and in the editor's box. The owner's own description is shorter
+   than 4,000 characters: nothing of it was cut.
+
+Run before the push (13 Dec), on beta and on main (the owner: "minor regression test only"):
+every unit test with the Globe's and the offline browser tests (`node --test tests/*.test.cjs tests/globe.spec.cjs
+tests/offline.spec.cjs`), on the final files: beta 363 of 363, main 287 of 287. Among them the Globe's own (`tests/globe.test.cjs` 29 of
+29, the new one Copy and Paste; `tests/globe.spec.cjs` 11 of 11, the eleventh Copy, Cut and Paste), `tests/tutorial-search.test.cjs` and
+`tests/offline.test.cjs`.
+By hand, in a scratch browser: a made-up folder of 30,000 pins copied (49 ms), pasted twice (65 and 89 ms), one of the copies cut and
+pasted into the first folder (52 ms); 90,004 items with ids of their own, kept after a reload.
+
+Still to run (the owner: "minor regression test only"): the rest of the quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`:
+the other browser tests) and the regression (`python3 tests/run_all.py`), on beta and on main, for 7.54 and 7.55 both; the owner's
+whole plan with a large folder copied; Firefox and Safari (the browser tests run in Chromium only).
+
 ## Beta 7.54 / 2.45.55 = main 2.45.55 (on beta 7.53 and main 2.45.54): Globe: the balloon
 
 The owner (12 Dec, with one path of his own KMZ and a recording of it clicked): "my kmz has an extended data that if clicked it will show a
