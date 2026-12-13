@@ -18,6 +18,8 @@ const SHELL = [
   'vendor/cmd/cmdline.js',
   // (beta 7.51, Globe) the table-top plan on a computer: its logic, its screen and its styles (under vendor/: copied with vendor/)
   'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
+  // (beta 7.57, project folders) the folders of the Projects list: their logic, with no screen (under vendor/: copied with vendor/)
+  'vendor/projfold/projfold.js',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
   // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
