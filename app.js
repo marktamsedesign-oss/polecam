@@ -2325,7 +2325,7 @@
   const PS_KEY = '~planshown';
   let psRec, psRead = null, psT = 0, psWant = null; // (psRec: the plan kept, as read (null: none; undefined: not read yet); psWant: the one to keep next)
   const psDay = () => new Date().toDateString();
-  const psTpl = () => { const ct = tplTestFor('geo'); return ct ? `test:${ct.at}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // (the template it was made on)
+  const psTpl = (proj) => { const ct = tplTestFor('geo'), P = ct ? null : projTpl(proj); return ct ? `test:${ct.at}` : P ? `share:${P.hash}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // ((beta 7.57, matching shares) or the one that came with the project) // (the template it was made on)
   /** The plan kept on the phone, read once (null: none, or kept by another version of the app). */
   function psLoad() {
     if (!psRead) psRead = dbGet('packs', PS_KEY).catch(() => null).then((r) => { if (psRec === undefined) psRec = r && r.ph && r.ph.list && r.v === VER_LABEL ? r : null; return psRec; });
@@ -2333,7 +2333,7 @@
   }
   /** The plan kept, for the Drawing as it opens (proj; pk: the plan shown), made ready to draw (the project's plan in memory from now on); null: none for it. */
   function psTake(proj, pk) {
-    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl() || dxfMode() !== 'tpl') return null;
+    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl(proj) || dxfMode() !== 'tpl') return null;
     let plan = null; try { plan = drwPlanMake(r.ph.list); } catch (e) { LOG.warn('draw.plan.kept', errInfo(e)); } if (!plan) return null;
     const ph = { ...r.ph, plan, mvIdx: new Map((r.ph.mv || []).map((m, i) => [m.id, i])), n: ++drwPlanN, sig: r.day === psDay() ? r.ph.sig : '', kept: true }; // (another day: its date is not today's, made again)
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); drwPhMem.set(proj, ph); // (one project's plan kept at a time, as drwPhRun)
@@ -2344,7 +2344,7 @@
   /** A plan the worker made (rep: its report): kept on the phone a moment later (the newest only; at once when the app goes to the background). */
   function psKeep(proj, ph, rep) {
     if (!ph || !ph.list || !ph.sig) return;
-    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
+    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(proj), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
     clearTimeout(psT); psT = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(psFlush, { timeout: 3000 }) : psFlush()), 1500); // (when the phone is idle: never during a drag)
   }
   function psFlush() {
@@ -2973,7 +2973,7 @@
     job.prevEd = true; // ((beta 7.21, fast edits) the preview only: what a move needs to be drawn at once exactly as the plan will (report.movable ed, leads, looks; never an export's))
     const prepMs = Math.round(performance.now() - tJ);
     // ((beta 7.9, Drawing preview) the plan is made with numbers only or no photo too: the Drawing shows it; no photo to place then)
-    const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
+    const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (projTpl(proj) || {}).hash || (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
     const lkP = pmeta(proj).plLock, lkSig = job.lock && lkP ? `${lkP.id}|${lkP.at}|${lkP.n}` : ''; // ((beta 7.21, fast edits) the places kept: by when they were kept, not read through)
     const sig = strHash(`${seedSigC.h}|${lkSig}|${JSON.stringify({ ...job, date: 0, lock: undefined })}`), M = drwPhMem.get(proj);
     if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwOffAfter(); drwPlanShow(); return; } // (nothing changed: as made last time) ((beta 7.31) the edits made since drawn on it)
@@ -3501,7 +3501,7 @@
   /** The project's Drawing edits kept on this phone (the items placed, turned, styled, hidden, the texts and photos added). */
   const drwEditsN = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder'].reduce((t, k) => { const v = m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0); };
   /** Whether this phone can make the plan now (a plan template on it, or the admin's testing one). */
-  const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo');
+  const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project);
   function drwNoPlanUi() {
     const ln = $('drawNoPlan'); if (!ln) return; const why = drw && !drw.plWant && !drw.phBusy ? drw.noPlan : null, n = why ? drwEditsN(drw.project) : 0;
     if (!why || (why === 'simple' && !n)) { ln.hidden = true; return; } // (the Simple drawing by choice and nothing edited on the plan: nothing to say)
@@ -14894,44 +14894,30 @@
     }
     if (how === 'kmz') { if (name !== S.project) openTask(name); await tutWait(150); $('sendPat').click(); return; }
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return; }
-    const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: only the changes, or the whole project
+    const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: with its update number ((beta 7.57) always the whole project)
     if (m.mode !== 'acceptance' && !U) return;
     const blob = await bundleZip([name], U ? { update: U } : undefined); busy(false);
     LOG.info('project.share', { kind: projKind(name), mb: +(blob.size / 1048576).toFixed(1), ...(U ? { update: U.n, full: U.full, records: U.pts ? U.pts.length : null, gone: U.nGone, route: U.route } : {}) });
     const sent = U ? () => { S.meta[name] = { ...pmeta(name), shares: { n: U.n, at: U.at, full: U.full } }; persist(); LOG.info('project.share.sent', { update: U.n, full: U.full }); if (!$('projects').hidden) renderProjects(); } : null;
     await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent); // v2.42.4: the phone's date (was UTC)
   }
-  /** v2.42.18: Share → Only the changes (for the team leader: what was saved, deleted or re-routed on this phone since the last
-      share) or The whole project. Each share is numbered, so the other phone can say when one is missing. Returns
-      { n, full, since, at, pts (the changes; null: all), route, sender, nGone } or null (cancelled). */
+  const pl1 = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  /** v2.42.18: each share of a survey is numbered, so the other phone says which one it opened. (beta 7.57, no merge) Share always sends the whole project:
+      the owner, "two users' edits are never merged": the other phone opens it in place of its copy, or beside it. "Only the changes" is gone (the team
+      mailbox still sends its own); the number stays, to say "update N". Returns { n, full: true, since: '', at, pts: null, route: true, sender, nGone } or
+      null (cancelled). */
   async function shareChoice(name) {
-    const m = pmeta(name), sh = m.shares || {}, since = sh.at || '', at = new Date().toISOString(), all = points.filter((p) => p.project === name);
-    const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since) : all;
-    const gone = since ? Object.values(m.gone || {}).filter((t) => t > since).length : 0;
-    const route = !!(since && ((m.linksAt && m.linksAt > since) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable drawn, changed or deleted since: the route goes)
-    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size, nDrw = since ? drwSince(name, since) : 0; // ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
-    const LK0 = since ? lookOf(name) : null, nLook = LK0 && !LK0.own && String(LK0.t || '') > since ? 1 : 0, K0 = since ? await rkGet(name).catch(() => null) : null, nRd = K0 ? K0.parts.filter((x) => x && String(x.at || '') > since).length : 0; // ((beta 7.50, shares shown) this phone's Plan style set since (a project with its own: among the Drawing's edits), the plan's roads kept or got again since: they go with only the changes)
+    const m = pmeta(name), sh = m.shares || {}, at = new Date().toISOString(), all = points.filter((p) => p.project === name);
     const n = (sh.n || 0) + 1, u = S.user || {}, sender = String(u.email || u.mobile || u.name || '').trim().toLowerCase();
-    const whole = `The whole project: ${pl(all.length, 'record')} · ${pl(projPhotos(name), 'photo')}. For a new phone, your admin, a backup, or a team leader who missed an update.`;
-    const next = 'Next: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA: the newer record wins and deletions carry over.';
-    const Wh = { label: 'The whole project', value: 'full' }, X = { label: 'Cancel', value: '' };
-    let text, btns;
-    if (!since) { text = `The first share of this project is the whole project: after that, Share offers only the changes.\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw && !nLook && !nRd) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else {
-      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nLook && 'the Plan style', nRd && 'the plan’s roads', nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
-      text = `Only the changes · for your team leader: ${what}, since your last share (update ${sh.n}, ${fmtTime(since)}). This is update ${n}.\n\n${whole}`;
-      btns = [{ label: 'Only the changes · for your team leader', value: 'delta', primary: true }, Wh, X];
-    }
-    const pick = await ask(`Share “${name}”`, `${text}\n\n${next}`, btns); if (!pick) return null;
-    const full = pick === 'full';
-    return { n, full, since: full ? '' : since, at, pts: full ? null : ch, route: full || route, sender, nGone: full ? Object.keys(m.gone || {}).length : gone };
+    const text = `The whole project: ${pl1(all.length, 'record')} · ${pl1(projPhotos(name), 'photo')}, with its Drawing, Plan style, plan template, splicing details and CEF plans. This is update ${n}${sh.n ? ` (update ${sh.n} was shared ${fmtTime(sh.at)})` : ''}.\n\nNext: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA. If it already has this project, it is asked: Replace its copy with yours, or Keep both. The two copies are never put together.`;
+    const pick = await ask(`Share “${name}”`, text, [{ label: 'Cancel', value: '' }, { label: 'The whole project', value: 'full', primary: true }]); if (!pick) return null;
+    return { n, full: true, since: '', at, pts: null, route: true, sender, nGone: Object.keys(m.gone || {}).length };
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
   /** (stage 40, item 159) What an update's Drawing edits did here, said after it is opened (R: its result): each was put in, and this phone's own stay. */
   const mergeDrwSaid = (R) => `${R.drw} Drawing edit${R.drw === 1 ? '' : 's'} added${R.drwHad ? ', yours kept' : ''}`;
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.folder; /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; /* ((beta 7.57, matching shares) the template and logo that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -14942,28 +14928,42 @@
       [{ label: 'Keep', value: false }, { label: 'Delete project', value: true, primary: true }]);
     if (ok) await deleteProjectNow(name);
   }
-  async function deleteProjectNow(name) {
+  /** (beta 7.57, no merge) o.replace: a project from a file takes its place (Replace). Everything of this phone's copy goes as in Delete, but its offline
+      maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
+      handed back, to be kept: its share and update numbers, its team, its folder. */
+  async function deleteProjectNow(name, o) {
+    const rep = !!(o && o.replace);
+    if (rhV && rhV.proj === name) rhViewOut(); // (the Drawing on another plan of it: the project's own details first)
     const pts = points.filter((p) => p.project === name), m = pmeta(name);
-    LOG.info('project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
+    LOG.info(rep ? 'project.replace' : 'project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
     let i = 0;
     const ids = new Set(pts.map((p) => p.id)), pids = [];
-    for (const p of pts) { busy(`Deleting ${++i} / ${pts.length}`, i / pts.length); await dbDel('points', p.id); pids.push(...allPids(p)); }
-    await deletePhotosIfUnused(pids, ids); busy(false);
+    for (const p of pts) { busy(`${rep ? 'Replacing' : 'Deleting'} ${++i} / ${pts.length}`, i / pts.length); await dbDel('points', p.id); pids.push(...allPids(p)); }
+    await deletePhotosIfUnused(pids, ids); if (!rep) busy(false);
     points = points.filter((p) => p.project !== name);
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
     if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
-    for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
+    { const used = new Set(); for (const [k, v] of Object.entries(S.meta || {})) if (k !== name) for (const n of notesOf(v)) if (n.photo && n.photo.pid) used.add(n.photo.pid); // ((beta 7.57) but one that a copy kept beside it still shows)
+      for (const n of notesOf(m)) if (n.photo && n.photo.pid && !used.has(n.photo.pid)) await dbDel('photos', n.photo.pid).catch(() => {}); } // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
     drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
+    drwRef.delete(name); // ((beta 7.57) its Drawing's items as last seen: a project of that name later is not compared with them)
+    for (const A of [drwUndoStack, drwRedoStack]) for (let j = A.length - 1; j >= 0; j--) if (A[j].project === name) A.splice(j, 1); // (and its Drawing's Undo and Redo steps)
+    for (const k of [...rhStk.keys()]) if (k.startsWith(`${name}|`)) rhStk.delete(k);
+    const keep = {}; if (rep) for (const k of ['shares', 'recv', 'updates', 'team', 'chg', 'folder']) if (m[k] !== undefined) keep[k] = m[k];
     if (S.meta) delete S.meta[name];
-    for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
+    await tplSweep(); // ((beta 7.57, matching shares) the template and logo that came with it, when no other project uses them)
+    if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
+    if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
     S.projects = S.projects.filter((x) => x !== name);
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
     toast(`Deleted "${name}"`);
+    return null;
   }
   function openTask(name, o) {
     if (!name || name === S.project) return;
@@ -15077,14 +15077,15 @@
   async function bundleZip(names, opt) {
     const U = opt && opt.update; // v2.42.18: one project with its update number (U.pts: only the changes)
     const say = (opt && opt.say) || busy; // v2.43 beta 2.1: the Send screen shows the packing itself
-    const now = new Date().toISOString(), files = [], list = [], seen = new Set(); let bytes = 0, k = 0;
+    const now = new Date().toISOString(), files = [], list = [], seen = new Set(), seenT = new Set(); let bytes = 0, k = 0;
     const allP = U && U.pts ? new Set(U.pts.flatMap(allPids)).size : names.reduce((t, n) => t + projPhotos(n), 0); let done = 0;
     for (const name of names) {
       k++;
       const pts = (U && U.pts ? U.pts.slice() : points.filter((p) => p.project === name)).sort((a, b) => (a.created < b.created ? -1 : 1));
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
       const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
-      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: fileBy(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
+      const TP = isAcc(name) || (U && !U.full) ? { tpl: null, files: [] } : await tplOut(name, '', seenT); files.push(...TP.files); // ((beta 7.57, matching shares) the template its plans are made on and their logo, once per file)
+      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: fileBy(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}), ...(TP.tpl ? { tpl: TP.tpl } : {}) }, null, 1) });
       for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D), splHooks.pids && !isAcc(name) ? splHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // ((stage 28) + its splicing's photos; with only the changes, when saved since) // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
@@ -15119,75 +15120,128 @@
   }
   /** The line said for a file from a newer app ('' when it is not). */
   const fileNewerSay = (by) => (fileNewer(by) ? `This file was made with a newer G-eSAA (${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}) than this phone’s (${APP_VER}${BETA ? ` · Beta ${APP_BETA}` : ''}). Update G-eSAA on this phone first: an older app leaves out what the newer one added (Drawing edits, the CEF plan, the splicing details).` : '');
-  /** Opens a file of several projects (from bundleZip). */
+  /* ================= (beta 7.57, no merge) A project that comes in a file is never put together with the one on this phone =================
+     The owner: "two users' edits are never merged." A project in a file (Share, a backup) under a name this phone already has is asked about, with what
+     the file holds (fileHolds): Replace (this phone's copy goes, deleteProjectNow, and the file's opens exactly as sent), Keep both (the file's opens as
+     its own project, "<name> (from <sender>)", with its own copy of everything) or Cancel (nothing changes). A file made with a newer G-eSAA is not
+     opened (fileLocked: update first), and a file with only the changes (an app before this one) is not applied. The team mailbox still puts its field
+     partners' changes together (restoreMeta with no mode), which is why the merge helpers stay. */
+  /* (beta 7.57, no merge) the pure part (tests/share-replace.test.cjs runs it on its own) */
+  /** "2.45.58 · Beta 7.57": the app that made a file. */
+  const fileApp = (by) => (by && by.app ? `${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}` : '');
+  /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… (taken: whether a name is in use). */
+  const bothNameOf = (name, who, taken) => { const w = String(who || '').trim() || 'a colleague'; let nm = `${name} (from ${w})`, k = 2; while (taken(nm)) nm = `${name} (from ${w} ${k++})`; return nm; };
+  const ID_LONG = /[A-Za-z0-9]{8,}/g;
+  /** A file's points.json with its ids swapped (map: old → new) wherever a text or a key names them: as a whole text, or as a whole run of 8 or more letters
+      and digits inside one ("a|b", "id_o"); a shorter id only as a whole text; numbers never. Its roads, KMZ reference and template name no id: as they are. */
+  function idsSwap(meta, map) {
+    const swap = (s) => (map.has(s) ? map.get(s) : s.length < 8 ? s : s.replace(ID_LONG, (t) => map.get(t) || t));
+    const walk = (v) => (typeof v === 'string' ? swap(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([key, x]) => [swap(key), walk(x)])) : v);
+    const D0 = meta.drawing, out = walk({ ...meta, drawing: null, tpl: null });
+    if (D0 && typeof D0 === 'object') out.drawing = { ...walk({ ...D0, roads: null, ref: null }), ...(D0.roads ? { roads: D0.roads } : {}), ...(D0.ref ? { ref: D0.ref } : {}) }; else delete out.drawing;
+    if (D0 && typeof D0 === 'object') { if (!D0.roads) delete out.drawing.roads; if (!D0.ref) delete out.drawing.ref; }
+    if (meta.tpl) out.tpl = meta.tpl; else delete out.tpl;
+    out.points = out.points.map((p) => (map.has(String(p.id)) ? { ...p, id: map.get(String(p.id)) } : p)); // (an id kept as a number)
+    return out;
+  }
+  /** A photo's name in the file as it was before its id was swapped (back: new → old). */
+  const idsOldName = (nm, back) => { const i = nm.lastIndexOf('/'), jpg = /\.jpg$/i.test(nm), base = jpg ? nm.slice(i + 1, -4) : nm.slice(i + 1); return `${nm.slice(0, i + 1)}${back.has(base) ? back.get(base) : base.replace(ID_LONG, (t) => back.get(t) || t)}${jpg ? '.jpg' : ''}`; };
+  /* (beta 7.57, no merge) the end of the pure part */
+  /** A file made with a newer G-eSAA than this phone's: said, and not opened (true). Update: the website's newest version, or the page of the new APK. */
+  async function fileLocked(by) {
+    if (!fileNewer(by)) return false;
+    const x = fileApp(by), can = navigator.onLine !== false; // (no internet: nothing to update from)
+    LOG.info('share.locked', { file: x, app: APP_VER, ...(BETA ? { beta: APP_BETA } : {}) });
+    const up = await ask('Update G-eSAA first', `This file was made with G-eSAA ${x}. Update G-eSAA on this phone to ${x} or newer to open it.${can ? '' : '\n\nNo internet now: update when you have a signal.'}`,
+      [{ label: 'Close', value: false }, ...(can ? [{ label: 'Update', value: true, primary: true }] : [])]);
+    if (up) await appUpdate();
+    return true;
+  }
+  /** The Drawing edits a pack carries (its Plan style and the project's own details apart). */
+  const drwEdits = (D) => (D && D.kind === 'drawing' ? Object.entries(D.stores || {}).reduce((t, [k, v]) => t + (!DRW_SH.includes(k) || (k === 'rtaEd' && D.rta) ? 0 : DRW_ONE.includes(k) ? 1 : Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0), 0) + (D.rta ? Object.keys(D.rta.items || {}).length : 0) : 0);
+  /** What a project in a file holds (meta: its points.json; W: who sent it and when): said before it is opened. */
+  function fileHolds(meta, W) {
+    const fm = meta.meta || {}, acc = fm.mode === 'acceptance', pts = meta.points || [];
+    const D = meta.drawing && meta.drawing.kind === 'drawing' ? meta.drawing : { kind: 'drawing', stores: Object.fromEntries(DRW_SH.filter((k) => fm[k] != null).map((k) => [k, fm[k]])) }; // (a backup of an app before beta 7.24: in its details)
+    return { ...W, kind: acc ? fm.stage || 'PAT' : 'survey', acc, records: pts.length, photos: new Set(pts.flatMap(allPids)).size, drw: acc ? 0 : drwEdits(D), look: !acc && !!((D.stores && D.stores.look) || fm.look),
+      tpl: !acc && meta.tpl && meta.tpl.name ? { name: String(meta.tpl.name), same: !!(meta.tpl.hash && W.tplHere === meta.tpl.hash) } : null,
+      spl: !acc && splHooks.inFile ? splHooks.inFile(fm) : 0, cef: cefHooks.inFile ? cefHooks.inFile(fm) : 0, app: fileApp(meta.exportedBy || W.by) };
+  }
+  /** The lines of it: who sent it, when, the app that made it, then each thing it holds. */
+  const holdsText = (H) => [
+    H.backup ? 'From your backup' : `From ${H.who}${H.company ? ` · ${H.company}` : ''}`,
+    `${H.backup ? 'Made' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`,
+    H.app ? `Made with G-eSAA ${H.app}` : 'Made with an older G-eSAA',
+    '',
+    `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
+    ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : 'none in the file (this phone’s is used)'}`,
+      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : 'none in the file (this phone’s is used)'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
+    `CEF plans: ${H.cef || 'none'}`,
+  ].join('\n');
+  /** One line of it (a file of several projects). */
+  const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan')].filter(Boolean).join(' · ');
+  /** This phone's copy of a project, in one line. */
+  const hereLine = (name) => { const pts = points.filter((p) => p.project === name), last = pts.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), '');
+    return `On this phone: ${pl1(pts.length, isAcc(name) ? 'element' : 'record')} · ${pl1(projPhotos(name), 'photo')}${last ? `, last changed ${fmtTime(last)}` : ''}.`; };
+  /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… */
+  const bothName = (name, who) => bothNameOf(name, who, (nm) => allProjects().includes(nm) || !!(S.meta && S.meta[nm]));
+  /** Asked before a project from a file is opened (H: fileHolds'): '' (Cancel: nothing changes), 'new' (not on this phone: Open), 'replace' or 'both'. */
+  async function openAsk(name, H, extra) {
+    if (!allProjects().includes(name)) return (await ask(H.backup ? 'Project from your backup' : `Project from ${H.who}`, `${name}\n${holdsText(H)}${extra || ''}`, [{ label: 'Cancel', value: '' }, { label: 'Open', value: 'new', primary: true }])) || '';
+    const text = `${holdsText(H)}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.\n\nCancel: nothing changes.${extra || ''}`;
+    return (await ask(`${name} is already on this phone`, text, [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }])) || '';
+  }
+  /** What was opened, said after (mode: how; name: as it is called now). */
+  const openedSay = (mode, name, H) => `${mode === 'replace' ? `“${name}” replaced with the one ${H.backup ? 'from your backup' : `from ${H.first}`}` : `“${name}” opened`}${H.n ? ` (update ${H.n})` : ''}: ${holdsLine(H)}`;
+  /** Opens a file of projects (from bundleZip: Share, Share several projects): what each holds first, then Open, or Replace / Keep both / Cancel. */
   async function openBundle(z, f) {
     const b = JSON.parse(new TextDecoder().decode(await z.get('bundle.json')));
     if (!b || b.kind !== 'bundle' || !Array.isArray(b.projects) || !b.projects.length) throw new Error('This is not a G-eSAA projects file');
     const from = b.exportedBy || {}, mine = (S.user && S.user.company) || '';
+    if (await fileLocked(from)) return; // (a newer app's file: update first)
     const other = !!(from.company && mine && normCo(from.company) !== normCo(mine)); // “ABC Builders Inc.” = “ABC Builders, Inc”
-    if (b.update && b.projects.length === 1) { await openUpdate(z, f, b, from, other, mine); return; } // v2.42.18: a project shared with its update number
-    const clash = b.projects.filter((p) => allProjects().includes(p.name));
-    const lines = b.projects.slice(0, 8).map((p) => `• ${p.name} · ${STAGE_LABEL[p.kind] || p.kind} · ${p.records} record${p.records === 1 ? '' : 's'}`).join('\n') + (b.projects.length > 8 ? `\n• and ${b.projects.length - 8} more` : '');
-    const text = `${b.projects.length} project${b.projects.length === 1 ? '' : 's'} from ${from.name || 'another phone'}${from.company ? ` (${from.company})` : ''}, ${dateOnly(b.exported)}:\n${lines}`
-      + (clash.length ? `\n\n${clash.length} ${clash.length === 1 ? 'has' : 'have'} the same name as a project on this phone. “Add to them” puts the records together (a record already here is updated); “Keep apart” adds the sender's name to the copies.` : '')
-      + (other ? `\n\nThis file is from ${from.company}, not from your company (${mine}).` : '') + (fileNewerSay(from) ? `\n\n⚠ ${fileNewerSay(from)}` : ''); // ((beta 7.50, shares shown) a newer app's file)
-    const btns = clash.length ? [{ label: 'Add to them', value: 'merge', primary: true }, { label: 'Keep apart', value: 'apart' }] : [{ label: `Open ${b.projects.length === 1 ? 'it' : `the ${b.projects.length} projects`}`, value: 'merge', primary: true }];
-    const pick = await ask('Projects from a colleague', text, [{ label: 'Cancel', value: '' }, ...btns]);
-    if (!pick) return;
-    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
-    if (f && sharedDefer(f)) return;
-    let n = 0, recs = 0; const said = []; // ((stage 40, item 159) what was put together with the projects here, said as Share's update says it)
+    const who = from.name || 'a colleague', first = from.name ? String(from.name).trim().split(/\s+/)[0].slice(0, 30) : 'a colleague', U = b.update && b.projects.length === 1 ? b.update : null; // v2.42.18: a project shared with its update number
+    const L = [], tplHere = await tplHashHere();
+    busy('Reading file…');
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
-        busy(`Opening ${p.name}…`, n / b.projects.length);
-        const o = { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' }; await restoreMeta(z, meta, '', o);
-        const dn = o.drwSaid ? o.drwSaid.took + o.drwSaid.gone : 0; said.push(...[o.cefSaid, o.splSaid, dn && mergeDrwSaid({ drw: dn, drwHad: o.drwSaid.had })].filter(Boolean));
-        n++; recs += meta.points.length;
+        const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
+        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere }) });
       }
     } finally { busy(false); }
-    LOG.info('bundle.open', { projects: n, records: recs, other, apart: pick === 'apart' });
-    await closeAll(); renderPoles(); fitProject();
-    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records${said.length ? ` · ${said.join(' · ')}` : ''}`, said.length ? 6500 : 5000);
-  }
-  /** v2.42.18: a project shared with its update number (Share → Only the changes, or The whole project): who sent it, what it
-      changes on this phone, an earlier update that is missing. The newer record wins; deletions and a newer route carry over. */
-  async function openUpdate(z, f, b, from, other, mine) {
-    const P = b.projects[0], U = b.update, raw = await z.get(P.file); if (!raw) throw new Error('This file has no project in it');
-    const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) throw new Error('This is not a G-eSAA projects file');
-    const proj = P.name, here = allProjects().includes(proj), m = here ? pmeta(proj) : {}, sk = String(U.sender || ''), last = ((m.recv || {})[sk] || {}).n || 0;
-    const who = from.name || 'a colleague', first = from.name ? from.name.split(/\s+/)[0] : 'the sender', pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    const loc = new Map(points.filter((x) => x.project === proj).map((x) => [x.id, x]));
-    const mg = m.gone || {}, delHere = meta.points.filter((p) => !loc.has(p.id) && mg[p.id] && String(p.updated || '') <= String(mg[p.id])).length; // deleted on this phone since: they stay deleted
-    const newer = meta.points.filter((p) => loc.has(p.id) && String(loc.get(p.id).updated || '') > String(p.updated || '')).length, nNew = meta.points.filter((p) => !loc.has(p.id)).length - delHere;
-    const G = (meta.meta && meta.meta.gone) || {}, del = Object.entries(G).filter(([id, t]) => loc.has(id) && String(loc.get(id).updated || '') <= String(t)).length;
-    const route = !!(meta.meta && meta.meta.links && meta.meta.linksAt), nph = new Set(meta.points.flatMap(allPids)).size, chg = meta.points.length - nNew - newer - delHere; // (beta 3.3: the route in the file: merged per sender)
-    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details', drwCount(meta.drawing) && `the Drawing (${pl(drwCount(meta.drawing), 'edit')})`].filter(Boolean).join(' · ') || 'Nothing new for this phone'; // ((beta 7.24, Drawing edits shared) its Drawing's edits)
-    const miss = !U.full && here && U.n > last + 1 ? U.n - last - 1 : 0;
-    const warn = [
-      !U.full && !here && `“${proj}” is not on this phone and this file has only its changes: ask ${first} to share The whole project.`,
-      miss && `${miss === 1 ? `Update ${last + 1}` : `Updates ${last + 1} to ${U.n - 1}`} from ${first} ${miss === 1 ? 'has' : 'have'} not been opened on this phone. Ask ${first} to share The whole project once: it fills any gap. These changes can still be added now.`,
-      !U.full && here && U.n <= last && `Update ${U.n} or a later one from ${first} was opened here before: records newer here stay as they are.`,
-      other && `This file is from ${from.company}, not from your company (${mine}).`,
-      fileNewerSay(from), // ((beta 7.50, shares shown) a newer app's file: update first)
-      drwCount(meta.drawing) && !planTplHere() && `This phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one: open the Drawing, then Get the template.`, // ((beta 7.50, shares shown) they looked lost on a phone that shows the simple drawing)
-    ].filter(Boolean);
-    const text = `${proj} · update ${U.n}${U.full ? ' · the whole project' : ''} · shared ${fmtTime(b.exported)}${from.company ? ` · ${from.company}` : ''}\n\n${what}`
-      + (newer ? `\n${pl(newer, 'record')} ${newer === 1 ? 'is' : 'are'} newer on this phone: ${newer === 1 ? 'it stays' : 'they stay'} as ${newer === 1 ? 'it is' : 'they are'}.` : '')
-      + (delHere ? `\n${pl(delHere, 'record')} deleted on this phone since: ${delHere === 1 ? 'it stays' : 'they stay'} deleted.` : '') + (warn.length ? `\n\n⚠ ${warn.join('\n\n⚠ ')}` : '');
-    const go = await ask(`${U.full ? 'Project' : 'Changes'} from ${who}`, text, [{ label: 'Not now', value: false }, { label: !U.full && !here ? 'Open anyway' : here ? 'Apply changes' : 'Open the project', value: true, primary: true }]);
-    if (!go) return;
-    if (other && !(await ask('Another company’s project', `Open a project of ${from.company} on your phone? Only do this if you are allowed to keep it.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
+    if (!L.length) throw new Error('This file has no project in it');
+    if ((U && !U.full) || L.some((x) => x.meta.update && x.meta.update.full === false)) { // (a file of an app before this one, or of the team mailbox, with only the changes: not applied)
+      LOG.info('share.changes.refused', { n: U ? U.n : 0 });
+      await ask('Only the changes', `This file holds only the changes of “${L[0].name}”${U ? ` (update ${U.n} from ${who})` : ''}, not the project. Changes are no longer added to a project on this phone. Ask ${first} to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]);
+      return;
+    }
+    const warn = other ? `\n\n⚠ This file is from ${from.company}, not from your company (${mine}).` : '', picks = new Map();
+    if (L.length === 1) { const pick = await openAsk(L[0].name, L[0].H, warn); if (!pick) return; picks.set(L[0], pick); }
+    else {
+      const clash = L.filter((x) => allProjects().includes(x.name));
+      const lines = L.slice(0, 8).map((x) => `• ${x.name} · ${holdsLine(x.H)}`).join('\n') + (L.length > 8 ? `\n• and ${L.length - 8} more` : '');
+      const text = `${L.length} projects from ${who}${from.company ? ` · ${from.company}` : ''}, shared ${fmtTime(b.exported) || dateOnly(b.exported)}${fileApp(from) ? ` · made with G-eSAA ${fileApp(from)}` : ''}:\n${lines}`
+        + (clash.length ? `\n\n${clash.length} of them ${clash.length === 1 ? 'is' : 'are'} already on this phone: you are asked about ${clash.length === 1 ? 'it' : 'each'} next (Replace, Keep both or Cancel). Nothing changes before you have answered.` : '') + warn;
+      if (!(await ask(`Projects from ${who}`, text, [{ label: 'Cancel', value: false }, { label: `Open the ${L.length} projects`, value: true, primary: true }]))) return;
+      for (const x of L) { const pick = clash.includes(x) ? await openAsk(x.name, x.H, '') : 'new'; if (!pick) return; picks.set(x, pick); }
+    }
+    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
-    const o = { quiet: true, update: { n: U.n, full: !!U.full, sender: sk, from: who, at: b.exported || '' } };
-    let pj = proj; try { busy(`Opening ${proj}…`); pj = (await restoreMeta(z, meta, '', o)) || proj; } finally { busy(false); }
-    const R2 = o.result || {};
-    LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
-    await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
-    toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
-    if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
+    await closeAll(); // (no screen of a project that is about to be replaced stays open)
+    let n = 0, recs = 0, last = ''; const cnt = { replace: 0, both: 0, new: 0 };
+    try {
+      for (const x of L) {
+        busy(`Opening ${x.name}…`, n / L.length);
+        const mode = picks.get(x), o = { quiet: true, mode, who: first, ...(U ? { update: { n: U.n, full: true, sender: String(U.sender || ''), from: who, at: b.exported || '' } } : {}) };
+        last = (await restoreMeta(z, x.meta, '', o)) || x.name; n++; recs += x.meta.points.length; cnt[mode]++;
+      }
+    } finally { busy(false); }
+    LOG.info('bundle.open', { projects: n, records: recs, other, replaced: cnt.replace, both: cnt.both, ...(U ? { update: U.n } : {}) });
+    renderPoles(); fitProject();
+    if (L.length === 1) { const mode = picks.get(L[0]); toast(openedSay(mode, last, L[0].H), 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${holdsLine(L[0].H)}`); }
+    else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
     $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
@@ -15647,7 +15701,7 @@
         H.push(`<div class="r"><span class="ic" aria-hidden="true">🛣</span><span class="tx"><b>${e(nm)}</b> is not on this phone. Without it ${tpl ? 'the barangay and city / municipality table stays blank, and ' : ''}the roads come from the internet (none without signal).</span><button class="btn sm primary" type="button" data-need="roads" data-region="${e(rg)}">Get the roads</button></div>`);
       });
     }
-    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo')) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
+    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo') && !projTpl(S.project)) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
     if (N && N.map && tpl) H.push(`<div class="r"><span class="ic" aria-hidden="true">🗺</span><span class="tx"><b>The offline map of this area</b> is not on this phone. The vicinity map then needs the internet${navigator.onLine === false ? ' (offline now: it is drawn from the roads only)' : '; without signal it is drawn from the roads only'}.</span><button class="btn sm" type="button" data-need="map">Download the map</button></div>`);
     box.innerHTML = H.length ? `<p class="hd">Not downloaded yet for this drawing</p>${H.join('')}` : '';
     box.hidden = !H.length;
@@ -15843,6 +15897,7 @@
         const tpl = dxfMode() === 'tpl'; let N = null; try { N = planNeeds(S.project); } catch (x) { N = null; }
         const ctp = tplTestFor('geo'); // ((stage 11, templates) the testing template on this admin phone)
         if (tpl && ctp) L.push(['no', `${TPL_TEST_SAY}: on ${ctp.name} (its files say TEST)`]); // (a warning, not a tick: a calibration plan)
+        else if (tpl && projTpl(S.project)) L.push(['ok', 'On the plan template that came with this project']); // ((beta 7.57, matching shares))
         else if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', 'No company template on this phone', 'Get it ›', 'tpl']);
         else if (tpl && S.dxfSeed) L.push(['ok', 'On your company’s plan template']);
         if (N && N.roads && (tpl || $('dxfRoads').checked)) L.push(['no', `The road pack of ${N.roads.regions.length === 1 && REGION_BY[N.roads.regions[0]] ? REGION_BY[N.roads.regions[0]][2] : 'this area'} is not on this phone`, 'Get it ›', 'roads', N.roads.regions[0] || '']);
@@ -16824,7 +16879,7 @@
   const seedStale = () => { const i = S.dxfSeed, id = seedId(); return !!(i && id && (i.from !== 'drive' || (i.id && i.id !== id))); }; // ((stage 11, templates) a template loaded from a file on this phone counts as older than the one the admin shares: users have no template of their own)
   let seedBusy = null; // the background download, while it runs
   // v2.31: the company template is the default as soon as the admin shares one (or one is on the phone); Simple only when chosen
-  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId() && !tplTestFor('geo')) ? 'simple' : 'tpl'); // ((stage 11, templates) or the testing template on this admin phone)
+  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId() && !tplTestFor('geo') && !projTpl(S.project)) ? 'simple' : 'tpl'); // ((stage 11, templates) or the testing template on this admin phone)
   function seedOk(text) { return typeof text === 'string' && /\bSECTION\b/.test(text.slice(0, 4000)) && /@@\w+@@/.test(text) && /\nGEO\r?\n/.test(text); }
   async function storeSeed(text, name, from, id, info) { // ((stage 11, templates) info: the online sheet's answer (who published it, when, its client); info.look: its look, else read from it)
     if (!seedOk(text)) throw new Error('This is not the prepared G-eSAA plan template (no @@ fields or no GEO sheet). Use the seed made from your AutoCAD template, e.g. G-eSAA_seed….dxf, not the template itself.');
@@ -16836,11 +16891,93 @@
     try { if (drw && drw.noPlan && !$('drawing').hidden) drwPhSoon(0, 'tpl'); } catch (e) { /* not open */ } // ((beta 7.50, shares shown) the Drawing was showing the simple drawing for want of it: its plan now)
     toast('Plan template ready ✓', 3000);
   }
+  /* ================= (beta 7.57, matching shares) The plan template travels with the project =================
+     The owner: a shared project's plans look on the other phone as on the sender's, and "templates are meant to be shared with all app users, so always
+     include it, including in shares to another company". A whole project (Share, a whole project through the team mailbox, a backup) carries the
+     template its plans are made on, once per file (tpl/<hash>.dxf; each project's points.json names it: tpl { name, hash, size, client, logo }), and
+     the company logo its plans show (tpl/logo-<hash>.png). On the other phone that project's plans are made on it (pmeta(proj).tplUse; kept in packs
+     under '~tplshare:<hash>', one copy per template whatever the number of projects), while the phone's own template (S.dxfSeed, '~dxfseed') stays as
+     it is for its other projects, as the Plan style that came with a project does. The same template as the phone's own (the same hash): no second
+     copy. Kept until no project uses it (tplSweep). Not in a KMZ's G-eSAA data: a KMZ also goes to people who do not use the app. */
+  const TPLS_PRE = '~tplshare:', LOGOS_PRE = '~logoshare:', tplFile = (h) => String(h).replace(/[^0-9A-Za-z]+/g, '-'), tplHashOk = (h) => typeof h === 'string' && /^\d{1,9}:[0-9a-z]{1,8}:[0-9a-z]{1,8}$/.test(h);
+  /** The template that came with a project ({ hash, name, size, look, client, from, at }), or null: this phone's own. */
+  const projTpl = (proj) => { const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, t = m && m.tplUse; return t && typeof t === 'object' && tplHashOk(t.hash) ? t : null; };
+  let tplHashC = null;
+  /** This phone's own template's hash ('' with none), worked out once per template. */
+  async function tplHashHere() {
+    const i = S.dxfSeed; if (!i) return ''; const k = `${i.at}|${i.name}|${i.size}`; if (tplHashC && tplHashC.k === k) return tplHashC.h;
+    const r = await dbGet('packs', SEED_KEY).catch(() => null), h = r && typeof r.text === 'string' ? strHash(r.text) : ''; tplHashC = { k, h }; return h;
+  }
   /** The plan template the plans are made on (for every caller: the Drawing's preview, the exports, the worker jobs): (stage 11, templates) the testing
-      template on this admin phone while Use the testing templates is on, else the company template (the published one). Projects no longer choose. */
-  async function seedText(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it)
+      template on this admin phone while Use the testing templates is on; ((beta 7.57, matching shares) else the one that came with the project;) else the
+      company template (the published one). */
+  async function seedText(proj) {
     if (tplTestFor('geo')) { const t = await tplTestText('geo'); if (t) return t; }
+    const P = projTpl(proj); if (P) { const r = await dbGet('packs', TPLS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return r.text; } // (not on the phone any more: this phone's own)
     const r = await dbGet('packs', SEED_KEY).catch(() => null); return r && r.text;
+  }
+  /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
+  async function logoFor(proj) {
+    const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
+    if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
+    return logoGet();
+  }
+  /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
+      folder in the file; seen: what the file already has). */
+  async function tplOut(proj, pre, seen) {
+    const out = { tpl: null, files: [] };
+    try {
+      const text = await seedText(proj).catch(() => null); if (typeof text !== 'string' || !seedOk(text)) return out;
+      const I = tplTestFor('geo') || projTpl(proj) || S.dxfSeed || {}, hash = strHash(text), fn = `${pre}tpl/${tplFile(hash)}.dxf`;
+      out.tpl = { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}) };
+      if (!seen.has(fn)) { seen.add(fn); out.files.push({ name: fn, data: new TextEncoder().encode(text) }); }
+      const lg = await logoFor(proj).catch(() => null);
+      if (lg && lg.data) { const lh = strHash(lg.data), ext = lg.type === 'image/png' ? 'png' : 'jpg', ln = `${pre}tpl/logo-${tplFile(lh)}.${ext}`;
+        out.tpl.logo = { hash: lh, type: lg.type || 'image/png', px: lg.px, py: lg.py, co: String(lg.co || '').slice(0, 120) };
+        if (!seen.has(ln)) { seen.add(ln); out.files.push({ name: ln, data: b64ToBytes(lg.data) }); } }
+    } catch (e) { LOG.warn('tpl.share.out', errInfo(e)); }
+    return out;
+  }
+  /** The template and logo that came with a project (T: its points.json's tpl; who: its sender) kept for it on this phone; none in the file, or the same
+      as this phone's own: this phone's own. Returns { tpl, logo } (what was kept for it). */
+  async function tplTake(z, pre, proj, T, who) {
+    const out = { tpl: false, logo: false }; if (!S.meta || !S.meta[proj]) return out;
+    const m = { ...S.meta[proj] }; delete m.tplUse; delete m.logoUse;
+    try {
+      if (T && typeof T === 'object' && tplHashOk(T.hash) && T.hash !== await tplHashHere()) {
+        let have = await dbGet('packs', TPLS_PRE + T.hash).catch(() => null);
+        if (!have || typeof have.text !== 'string' || !have.text) {
+          const raw = await z.get(`${pre}tpl/${tplFile(T.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
+          if (text && seedOk(text) && strHash(text) === T.hash) { have = { k: TPLS_PRE + T.hash, text, name: String(T.name || 'template.dxf').slice(0, 80), look: await tplLookOfText(text), at: new Date().toISOString() }; await dbPut('packs', have); }
+          else { have = null; LOG.warn('tpl.share.take', { why: text ? 'not the template named' : 'not in the file' }); }
+        }
+        if (have) { m.tplUse = { hash: T.hash, name: String(T.name || have.name || 'template.dxf').slice(0, 80), size: have.text.length, ...(have.look ? { look: have.look } : {}), ...(T.client ? { client: String(T.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() }; out.tpl = true; }
+      }
+      const G = T && typeof T === 'object' ? T.logo : null;
+      if (G && typeof G === 'object' && tplHashOk(G.hash)) {
+        const mine = await logoGet().catch(() => null);
+        if (!mine || strHash(mine.data) !== G.hash) {
+          let have = await dbGet('packs', LOGOS_PRE + G.hash).catch(() => null);
+          if (!have || !have.data) {
+            const type = G.type === 'image/png' ? 'image/png' : 'image/jpeg', raw = await z.get(`${pre}tpl/logo-${tplFile(G.hash)}.${type === 'image/png' ? 'png' : 'jpg'}`);
+            let data = ''; if (raw && raw.length && raw.length < 3e6) { let x = ''; for (let i = 0; i < raw.length; i += 32768) x += String.fromCharCode(...raw.subarray(i, i + 32768)); data = btoa(x); }
+            if (data && strHash(data) === G.hash) { have = { k: LOGOS_PRE + G.hash, type, data, px: +G.px || 0, py: +G.py || 0, co: String(G.co || '').slice(0, 120), at: new Date().toISOString() }; await dbPut('packs', have); } else have = null;
+          }
+          if (have) { m.logoUse = { hash: G.hash }; out.logo = true; }
+        }
+      }
+    } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
+    S.meta[proj] = m; persist(); await tplSweep();
+    if (out.tpl || out.logo) LOG.info('tpl.share.kept', out);
+    return out;
+  }
+  /** The templates and logos that came with projects and that no project uses any more: taken off the phone. */
+  async function tplSweep() {
+    try {
+      const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); };
+      Object.values(S.meta || {}).forEach(see); if (rhV && rhV.real) see(rhV.real);
+      for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
+    } catch (e) { LOG.warn('tpl.share.sweep', errInfo(e)); }
   }
   /* v2.32: the card in plain words: a tick when the template is on the phone, "Getting…" while it downloads by itself */
   function renderDxfTpl() {
@@ -16848,9 +16985,9 @@
     $('dxfMode').value = tpl ? 'tpl' : 'simple'; $('dxfTplBox').hidden = !tpl;
     $('dxfDescTpl').hidden = !tpl; $('dxfDescSimple').hidden = tpl;
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
-    const el = $('dxfTplInfo'); el.classList.toggle('ok', !!info && !stale && !seedBusy);
-    const tt = tplTestFor('geo'); // ((stage 11, templates) the testing template, said first)
-    el.textContent = tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
+    const tt = tplTestFor('geo'), PT = tt ? null : projTpl(S.project); // ((stage 11, templates) the testing template, said first) ((beta 7.57, matching shares) then the one that came with the open project)
+    const el = $('dxfTplInfo'); el.classList.toggle('ok', !!PT || (!!info && !stale && !seedBusy));
+    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
       : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
         : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
@@ -17222,11 +17359,11 @@
     $('psNumSum').textContent = noProj ? 'Open a project to set its pole numbers.' : 'Each owner from 1 gives one RTA list per owner. Saved in this project.';
     $('psLoopSum').textContent = S.exp.pmiLoops !== false ? 'On: counted in the total, aerial and underground lengths.' : 'Off: the spans only.';
     $('psBoxLoop').checked = plStyle().cab.boxLoops; $('psBoxLoopSum').textContent = 'Beside handholes, manholes, service boxes, ODFs. Counted in the tables either way.';
-    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : 'none on this phone yet';
+    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : projTpl(S.project) ? `✓ ${projTpl(S.project).name} · came with this project` : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : 'none on this phone yet';
     $('psKindSum').textContent = tpl ? 'Company plan' : 'Simple';
     renderDxfLbl(tpl);
     // the banners: no template on this phone (Get it); the Simple drawing (Basic's look is the company plan's: greyed, no company standard card)
-    $('plBanTpl').hidden = !tpl || !!S.dxfSeed || !!tplTestFor('geo'); $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
+    $('plBanTpl').hidden = !tpl || !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project); $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
     $('plBanSimple').hidden = tpl;
     $('drwStyle').querySelectorAll('.plb:not(#psNum)').forEach((r) => r.classList.toggle('dim', !tpl)); // ((beta 7.8, Plan style cards): the main rows, in their cards)
     planStdRender(tpl);
@@ -17298,7 +17435,7 @@
     set('stSite', `Name ${{ on: 'on the tower', top: 'top', side: 'side', bottom: 'bottom' }[P.site.name]} · ${P.site.move === 'point' ? 'kept at its point' : 'moved aside'} · ODF ${P.odf.place === 'auto' ? 'Auto' : P.odf.place}`);
     set('stVic', `Zoom ${on(P.vic.zoom)} · circle ${P.vic.area ? 'shown' : 'hidden'}`);
     set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}${S.project ? ` · ${exSheetsOf(S.project) === 'on' ? 'existing cable sheets on' : 'new fiber scope only'}` : ''}`); // ((stage 29) Sheets for the existing cable)
-    set('stFile', `${dxfMode() === 'tpl' ? (S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
+    set('stFile', `${dxfMode() === 'tpl' ? (projTpl(S.project) ? 'This project’s template ✓' : S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
   }
   /** A section of Plan style, a card or one in More settings, by its id (stNum…) or the tutorial's part (numbers, sheets, file…); null for none. */
   const plSec = (k) => { if (!k) return null; const d = $(k) || $(TUT_PLPART[k] || ''); return d && d.matches('#drwStyle details.stsec') ? d : null; };
@@ -17593,6 +17730,7 @@
   /** The template ready for an export: on the phone, else downloaded now (and updated when the admin's link changed). */
   async function ensureSeed() {
     if (tplTestFor('geo')) { const t = await seedText(); if (t) return t; } // ((stage 11, templates) the testing template: on this phone, nothing to get)
+    if (projTpl(S.project)) { const t = await seedText(S.project); if (t) return t; } // ((beta 7.57, matching shares) the template that came with this project: on this phone, nothing to get)
     if (seedBusy) await seedBusy.catch(() => {});
     let seed = await seedText(); const id = seedId();
     if ((!seed || seedStale()) && id && navigator.onLine !== false) {
@@ -17769,9 +17907,9 @@
   /** The look a template carries (the synthesizer's G-ESAA_LOOK: one made from a client's file), else null (a company template: the plan as before). */
   async function tplLookOfText(text) { if (typeof text !== 'string' || text.indexOf('G-ESAA_LOOK') < 0) return null; try { const G = await synthReady(); return G.lookOf(text) || null; } catch (e) { LOG.warn('tpl.look', errInfo(e)); return null; } }
   /** The look of the plan template this phone's as-plans use (the testing one while used, else the company's), or null: the plan as before. */
-  async function tplLookOf() { const t = tplTestFor('geo'); if (t) return t.look || null; return (S.dxfSeed && S.dxfSeed.look) || null; }
+  async function tplLookOf() { const t = tplTestFor('geo'); if (t) return t.look || null; const P = projTpl(S.project); if (P) return P.look || null; /* ((beta 7.57, matching shares) the template that came with the open project) */ return (S.dxfSeed && S.dxfSeed.look) || null; }
   /** The client named with that template (a template made from a client's file), for the title block's Client field. */
-  function tplClientNow() { const t = tplTestFor('geo'); return t ? t.client || '' : (S.dxfSeed && S.dxfSeed.client) || ''; }
+  function tplClientNow() { const t = tplTestFor('geo'), P = t ? null : projTpl(S.project); return t ? t.client || '' : P ? P.client || '' : (S.dxfSeed && S.dxfSeed.client) || ''; }
   /** A testing template kept on this phone: a plan template the builder fills (seedOk), a CEF template the CEF prints on (checked, unless meta.checked:
       made and checked by the review). meta: { name, from, client, look (undefined: read from it) }. */
   async function tplTestSet(kind, text, meta) {
@@ -18917,7 +19055,7 @@
     }
     // v2.34: the vendor's logo in every title block (set in Export → AutoCAD · DXF, shared with the company's users through the sheet)
     let logo = null;
-    if (!prev) try { const lg = await logoGet(); if (lg) { const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
+    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* ((beta 7.57, matching shares) the one that came with the project, else the company's) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
@@ -19575,7 +19713,8 @@
     const pre = prefix || '', pts = points.filter((p) => p.project === name).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
     const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
-    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: fileBy(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
+    const TP = isAcc(name) || prefix ? { tpl: null, files: [] } : await tplOut(name, pre, new Set()); // ((beta 7.57, matching shares) a backup: the template its plans are made on and their logo (a KMZ's G-eSAA data: not, it also goes to people who do not use the app))
+    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: fileBy(), points: pts, ...(D ? { drawing: D } : {}), ...(TP.tpl ? { tpl: TP.tpl } : {}) }, null, 1) }, ...TP.files];
     const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean), splHooks.pids ? splHooks.pids(name) : []))]; // ((stage 28) + the photos of its splicing) (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
@@ -19669,35 +19808,80 @@
   $('doRestore').addEventListener('click', () => { $('restoreInput').value = ''; $('restoreInput').click(); });
   $('restoreInput').addEventListener('change', (e) => guard(async () => {
     const f = e.target.files[0]; if (!f) return;
-    await restoreZip(f);
+    if (!(await restoreZip(f, { backup: true })) || $('export').hidden) return; // ((beta 7.57, no merge) asked first; cancelled, or its project replaced (the screens closed): nothing more to show here
     $('exportScope').textContent = `Project “${S.project}” · ${projPoints().length} records`;
     $('accExports').hidden = !isAcc(); $('surveyExports').hidden = isAcc(); showExport('doBackup');
   }, 'Restore failed'));
-  /** Restores a backup / PAT file into its project (merging with a project of the same name) and makes it current. */
+  /** Whether a file was made by this phone's user (the same name and mobile or email): then it is "your backup". */
+  const fileMine = (by) => { const u = S.user || {}, n = (s) => String(s || '').trim().toLowerCase(); return !!(by && n(by.name) && n(by.name) === n(u.name) && ((n(by.mobile) && n(by.mobile) === n(u.mobile)) || (n(by.email) && n(by.email) === n(u.email)) || (!n(by.mobile) && !n(by.email)))); };
+  /** Restores a backup / a one-project file (a PAT KMZ…) as its project and makes it current. (beta 7.57, no merge) With no o.mode it asks first, as a
+      shared project is asked about (what the file holds; a project of that name here: Replace, Keep both or Cancel), and returns null when cancelled.
+      o.backup: from Export → Restore backup ("from your backup"). o.mode given: 'replace' | 'both' | 'new', or 'merge' (put together, as before). */
   async function restoreZip(f, opts) {
-    const o = opts || {};
+    const o = { ...(opts || {}) };
     busy('Reading file…');
     const rp = await readPackage(await zipReader(f)), { meta, pre, z } = rp;
     if (!(await unsealedOk(f, rp))) { busy(false); return null; }
     const fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
     if (o.expectPat && kind(fm) !== 'PAT') throw new Error(`This file is ${kind(fm) === 'survey' ? 'a survey backup' : `a ${kind(fm)} project`}, not a PAT. On the PAT phone use Projects → Send this PAT to another phone.`);
+    if (!o.mode) {
+      busy(false);
+      const by = meta.exportedBy || {}, name = meta.project || (meta.points[0] && meta.points[0].project) || '';
+      if (await fileLocked(by)) return null;
+      if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
+      const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
+      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere() });
+      const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '') : 'new'; if (!pick) return null;
+      if (pick === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
+      o.mode = pick; o.who = first; o.said = H; busy('Reading file…');
+    }
     return restoreMeta(z, meta, pre, o);
   }
-  /** Puts one project's records and photos (meta = a backup's points.json; photos under pre) on this phone. o.apart: the
-      sender's name, to keep a project of the same name apart; o.quiet: no toast (several projects). */
+  /** (beta 7.57, no merge) A project from a file beside what this phone has: each of its records whose id is a record of this phone gets a new id (the
+      records are kept by id: the phone's own would be overwritten), and for Keep both (allPh) each of its photos this phone has too, so the copy has its
+      own of everything. The ids are swapped wherever the file's points.json names them (the route, the Drawing's edits, the splicing details…); the
+      file's photos are still read under their old names. Returns { meta, z } (the ones given when nothing is the same). */
+  async function idsApart(z, meta, pre, allPh) {
+    const have = new Set(points.map((p) => String(p.id))), map = new Map(); let k = 0;
+    const fresh = (old) => { const m = /^(cefp|splp|drwn)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's photo: still told by its start)
+    for (const p of meta.points) { const id = String(p.id); if (have.has(id) && !map.has(id)) map.set(id, fresh(id)); }
+    const nRec = map.size;
+    if (allPh) {
+      const here = new Set((await dbKeys('photos')).map(String));
+      for (const nm of z.names) {
+        const d = [`${pre}photos/`, `${pre}thumbs/`].find((x) => nm.startsWith(x)); if (!d || !/\.jpg$/i.test(nm)) continue;
+        const pid = nm.slice(d.length, -4); if (!here.has(pid) || map.has(pid)) continue;
+        const T = pid.match(ID_LONG) || []; if (T.some((t) => map.has(t))) continue; // (a record's own photo: it goes with its record)
+        for (const t of T.length ? T : [pid]) if (!map.has(t)) map.set(t, fresh(t));
+      }
+    }
+    if (!map.size) return { meta, z };
+    const out = idsSwap(meta, map), back = new Map([...map].map(([x, y]) => [y, x]));
+    LOG.info('share.ids.apart', { records: nRec, photos: map.size - nRec });
+    return { meta: out, z: { ...z, has: (nm) => z.has(nm) || z.has(idsOldName(nm, back)), get: async (nm) => (z.has(nm) ? z.get(nm) : z.get(idsOldName(nm, back))) } };
+  }
+  /** Puts one project's records and photos (meta = a backup's points.json; photos under pre) on this phone. o.quiet: no toast (several projects).
+      (beta 7.57, no merge) o.mode: 'replace' (this phone's copy of that name goes first: deleteProjectNow), 'both' (under bothName, beside it), 'new' (no
+      project of that name here): the file's project as it was sent, nothing put together. No mode ('merge'): the team mailbox and the sample project,
+      as before: the newer record wins, deletions carry over; o.apart: the sender's name, to keep a project of the same name apart. */
   async function restoreMeta(z, meta, pre, o) {
-    const fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
-    let proj = meta.project || (meta.points[0] && meta.points[0].project);
-    const sameOne = proj && meta.points.some((p) => points.some((x) => x.id === p.id && x.project === proj)); // this project came from the same file before
-    if (proj && !o.update && o.apart && meta.points.length && allProjects().includes(proj) && !sameOne) { // v2.21: a colleague's project kept apart from one of the same name
+    const mode = o.mode || 'merge', fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
+    let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
+    if (mode !== 'merge' && proj) {
+      if (mode === 'both') proj = bothName(proj, o.who);
+      else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) keep = await deleteProjectNow(proj, { replace: true }); // (Replace; or what was left of a project of that name)
+      const A = await idsApart(z, meta, pre, mode === 'both'); z = A.z; meta = { ...A.meta, project: proj, points: A.meta.points.map((p) => (p.project === proj ? p : { ...p, project: proj })) };
+    }
+    const sameOne = mode === 'merge' && proj && meta.points.some((p) => points.some((x) => x.id === p.id && x.project === proj)); // this project came from the same file before
+    if (mode === 'merge' && proj && !o.update && o.apart && meta.points.length && allProjects().includes(proj) && !sameOne) { // v2.21: a colleague's project kept apart from one of the same name
       const nm = `${proj} (${o.apart})`; // opened again: the same copy is updated, not a third one made
       meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
     }
-    if (proj && !o.update && !o.apart && meta.points.length && !sameOne && points.some((x) => x.project === proj) && !meta.points.some((p) => points.some((x) => x.id === p.id))) { // v2.42.4: another copy of the same name (a second crew's cleanup, a colleague's backup): its own project (they were merged, every element twice)
+    if (mode === 'merge' && proj && !o.update && !o.apart && meta.points.length && !sameOne && points.some((x) => x.project === proj) && !meta.points.some((p) => points.some((x) => x.id === p.id))) { // v2.42.4: another copy of the same name (a second crew's cleanup, a colleague's backup): its own project (they were merged, every element twice)
       let nm = `${proj} (2)`, k = 3; while (allProjects().includes(nm)) nm = `${proj} (${k++})`;
       meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
     }
-    if (proj && S.meta && S.meta[proj] && meta.meta && kind(S.meta[proj]) !== kind(fm)) { // same name, different kind of project: keep them apart
+    if (mode === 'merge' && proj && S.meta && S.meta[proj] && meta.meta && kind(S.meta[proj]) !== kind(fm)) { // same name, different kind of project: keep them apart
       const base = `${proj} (${kind(fm) === 'survey' ? 'survey' : kind(fm)} from file)`; let nm = base, k = 2;
       while (allProjects().includes(nm)) nm = `${base} ${k++}`;
       meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
@@ -19705,7 +19889,11 @@
     if (proj) { // v2.42.4: the project's details first (a restore cut short left records with none: a PAT showed as an open survey)
       if (!S.projects.includes(proj)) S.projects.push(proj);
       S.meta = S.meta || {};
-      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, folder, tplUse, logoUse, ...mm } = meta.meta; // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+        if (folder && (S.projFolders || []).some((x) => x && x.id === folder)) mm.folder = folder; // ((beta 7.57, folders) a backup made on this phone: back in its folder when it is still there; a folder of another phone is nothing here)
+        if (mode !== 'merge') { delete mm.planRoads; delete mm.plLock; for (const k of ['b', 'm']) if (mm.rtaEd && mm.rtaEd[k] && mm.rtaEd[k].one && mm.rtaEd[k].one.plLock) { const one = { ...mm.rtaEd[k].one }; delete one.plLock; mm.rtaEd = { ...mm.rtaEd, [k]: { ...mm.rtaEd[k], one } }; } } // ((beta 7.57) a backup's pointers to the roads and places kept on the phone it was made on: its own are made from the file (drwMerge), never another project's taken or deleted)
+        S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); }
+      if (mode !== 'merge') { o.fresh = true; S.meta[proj] = { ...(S.meta[proj] || {}), ...(keep || {}) }; } // (this phone's own numbers, team and folder of the project it replaces)
       persist();
     }
     let n = 0, kept = 0, routeNew = false, goneHere = 0;
@@ -19716,7 +19904,7 @@
       // back no longer undoes the work done since (accepted items went back to Rectified)
       const cur = points.find((x) => x.id === p.id);
       if (cur && (cur.project !== p.project || String(cur.updated || '') > String(p.updated || ''))) { kept++; continue; }
-      const tomb = o.update && !cur && S.meta && S.meta[proj] && S.meta[proj].gone ? S.meta[proj].gone[p.id] : ''; // v2.42.18: deleted on this phone after the sender's last change: it stays deleted
+      const tomb = mode === 'merge' && o.update && !cur && S.meta && S.meta[proj] && S.meta[proj].gone ? S.meta[proj].gone[p.id] : ''; // v2.42.18: deleted on this phone after the sender's last change: it stays deleted
       if (tomb && String(p.updated || '') <= String(tomb)) { kept++; goneHere++; continue; }
       for (const pid of allPids(p)) {
         const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
@@ -19748,7 +19936,7 @@
       }
       // v2.42.18: records deleted on the other phone are deleted here too (unless edited here after that)
       const G = (meta.meta && meta.meta.gone) || {}, delIds = new Set();
-      if (Object.keys(G).length && S.meta[proj]) {
+      if (mode === 'merge' && Object.keys(G).length && S.meta[proj]) { // ((beta 7.57, no merge) a file's project as it was sent: nothing of it deleted here
         const mg = { ...(S.meta[proj].gone || {}) };
         for (const [id, t] of Object.entries(G)) {
           if (!mg[id] || mg[id] < t) mg[id] = t;
@@ -19762,6 +19950,7 @@
       }
       if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
+      if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
@@ -19773,6 +19962,7 @@
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
+    if (mode !== 'merge') { toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${meta.points.length} records`); return proj; }
     toast(`Restored ${meta.points.length - kept} records into “${S.project}”${kept ? `; ${kept} kept as they are on this phone (newer here)` : ''}`, kept ? 6000 : 4000);
     return proj;
   }
@@ -21422,7 +21612,7 @@
     const row = $('askBox').querySelector('.row'); row.innerHTML = '';
     const tiles = btns.some((b) => b.tile); row.classList.toggle('tiles', tiles); $('askBox').querySelector('.panel').classList.toggle('hasx', btns.some((b) => b.x)); // beta 4.6: big icon tiles (a caption under each), a quiet ✕
     const pins = btns.some((b) => b.pin); row.classList.toggle('pins', pins); $('askBox').classList.toggle('pinask', pins); if (pins) $('askBox').querySelector('.panel').scrollTop = 0; // (beta 7.9, Add Pin) the kinds of pin, in their groups (pinAsk)
-    const stack = btns.length > 2 && !tiles && !pins; row.classList.toggle('stack', stack); // v2.19: three or more choices are listed one under another, Cancel last
+    const stack = btns.length > 2 && !tiles && !pins && !btns.some((b) => b.row); /* ((beta 7.57) b.row: side by side, in the order given) */ row.classList.toggle('stack', stack); // v2.19: three or more choices are listed one under another, Cancel last
     const list = stack ? btns.filter((b) => b.label !== 'Cancel').concat(btns.filter((b) => b.label === 'Cancel')) : btns;
     return new Promise((res) => {
       let mine = null, gbox = null; const done = (v) => { $('askBox').hidden = true; if (askEsc === mine) askEsc = null; res(v); };
@@ -22837,6 +23027,7 @@
     let rp = null;
     try { z = await zipReader(f); if (!z.has('bundle.json')) { rp = await readPackage(z); meta = rp.meta; } } finally { busy(false); }
     if (!meta) { await openBundle(z, f); return; }
+    if (await fileLocked(meta.exportedBy)) return; // ((beta 7.57, version lock) a file made with a newer G-eSAA: update first)
     if (!(await unsealedOk(f, rp))) return; // v2.21: several projects from a colleague
     const fm = meta.meta || {}, kind = fm.mode === 'acceptance' ? fm.stage || 'PAT' : 'survey', n = meta.points.length;
     const what = `“${meta.project || f.name}”: ${kind === 'survey' ? 'a survey' : `a ${STAGE_NAME[kind]}`} with ${n} record${n === 1 ? '' : 's'}${fm.site && fm.site !== meta.project ? ` · ${fm.site}` : ''}.`;
@@ -22847,12 +23038,13 @@
       : kind === 'PAT' ? [{ label: 'Start the defect cleanup', value: 'Cleanup', primary: true }, { label: 'Open the PAT itself', value: 'open' }]
       : kind === 'Cleanup' ? (clDone ? [{ label: 'Start the FAT', value: 'FAT', primary: true }, { label: 'Open the cleanup itself', value: 'open' }] : [{ label: 'Open the cleanup itself', value: 'open', primary: true }])
         : [{ label: kind === 'FAT' ? 'Open the FAT' : 'Open the survey', value: 'open', primary: true }];
-    const pick = await ask('Open the shared file', `${what}\n\n${nodef ? 'No deficiencies were found: the PAT and the FAT are done, so there is no defect cleanup or FAT to start. It opens as it is.' : kind === 'PAT' ? 'Start the defect cleanup: the PAT\'s items open on the map, with the site and vendor of the file. Or open the PAT itself to view it.'
-      : kind === 'Cleanup' ? (clDone ? `The defect cleanup was completed${fm.completedAt ? ` on ${longDate(fm.completedAt)}` : ''}. Start the FAT: each fix opens on the map to be checked on site. Or open the cleanup itself to view it.` : 'The defect cleanup is not completed yet, so the FAT cannot start from it: the contractor marks the cleanup complete and shares it again. You can open it to view it.')
-        : 'It opens in its own project on this phone; records already on this phone from the same file are updated.'}`, [{ label: 'Cancel', value: '' }, ...btns]);
+    // ((beta 7.57, no merge) one way to open it (a survey, a FAT, a PAT with no defects, a cleanup not completed): asked once, with what the file holds (restoreZip)
+    const note = nodef ? 'No deficiencies were found: the PAT and the FAT are done, so there is no defect cleanup or FAT to start. It opens as it is.' : kind === 'Cleanup' && !clDone ? 'The defect cleanup is not completed yet, so the FAT cannot start from it: the contractor marks the cleanup complete and shares it again. You can open it to view it.' : '';
+    const pick = btns.length === 1 ? 'open' : await ask('Open the shared file', `${what}\n\n${kind === 'PAT' ? 'Start the defect cleanup: the PAT\'s items open on the map, with the site and vendor of the file. Or open the PAT itself to view it.'
+      : `The defect cleanup was completed${fm.completedAt ? ` on ${longDate(fm.completedAt)}` : ''}. Start the FAT: each fix opens on the map to be checked on site. Or open the cleanup itself to view it.`}`, [{ label: 'Cancel', value: '' }, ...btns]);
     if (!pick || sharedDefer(f)) return;
     if (pick === 'open') {
-      await restoreZip(f);
+      if (!(await restoreZip(f, { note }))) return; // (cancelled: nothing changed)
       await closeAll(); fitProject();
       return;
     }
@@ -25372,6 +25564,7 @@
     const raw = b && b.kind === 'bundle' && Array.isArray(b.projects) && b.projects.length === 1 ? await z.get(b.projects[0].file) : null;
     const meta = raw ? JSON.parse(dec(raw)) : null;
     if (!meta || !Array.isArray(meta.points)) { mbxJob = { tid, kind: M.kind, stage: 'fail', line: 'Not a G-eSAA project file', sub: '' }; renderProjects(); throw new Error('this is not a G-eSAA project file'); }
+    if (fileNewer(b.exportedBy)) { mbxJob = null; renderProjects(); if (!auto) await fileLocked(b.exportedBy); return null; } // ((beta 7.57, version lock) made with a newer G-eSAA: it stays in the mailbox until this phone is updated (an older app left out what the newer one added))
     const L = mbxLocalFor(M, meta);
     if (!L.here && auto) { mbxJob = null; renderProjects(); return null; } // (beta 3.4: Sync brings in only what is for a project on this phone, never a new one)
     if (!L.here && !M.full) {
@@ -26605,10 +26798,9 @@
     const open = (id) => { const e = $(id); return !!e && !e.hidden; };
     return ['camera', 'editor', 'boxer', 'photoView', 'qrScan', ownBusy ? '' : 'busy', 'askBox', 'pinBox', 'promptBox', 'pickBox'].filter(Boolean).some(open) || !!ed;
   }
-  $('brandBtn').addEventListener('click', () => guard(async () => {
-    if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
-    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this phone.`,
-      [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
+  /** The app loaded again with the newest version: the website's (downloaded whole, then taken), or the page of the new APK. ((beta 7.57) also from a file
+      made with a newer G-eSAA: fileLocked.) */
+  async function appUpdate() {
     persist(); LOG.info('app.reload', { native: NATIVE });
     if (NATIVE && BETA) { // v2.43: a newer beta comes as a new G-eSAA Beta APK, from the beta pre-release
       const gh = /^https:\/\/([^.]+)\.github\.io\/([^/]+)\//.exec(webBase() || '');
@@ -26634,6 +26826,12 @@
         if (reg.waiting && reg.active) { LOG.info('app.update', { how: 'reload' }); await swUse(reg); return; } }
     } finally { busy(false); }
     location.reload();
+  }
+  $('brandBtn').addEventListener('click', () => guard(async () => {
+    if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
+    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this phone.`,
+      [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
+    await appUpdate();
   }, 'Not reloaded'));
   // v2.29: no accidental zoom of the whole screen with two fingers (the map, the photo and the drawing keep their own pinch)
   const ownPinch = (t) => !!(t && t.closest && t.closest('#map, #pinMap, #boxWrap, #pvImg, #photoView, #drawWrap, #camStage, .leaflet-container'));
@@ -27148,7 +27346,7 @@
       is not there leaves its box empty. No logo is ever drawn by the app. */
   async function cefLogos() {
     const out = {};
-    try { const r = await logoGet(); if (r && r.data) out.vendor = `data:${r.type || 'image/png'};base64,${r.data}`; } catch (e) { /* none */ }
+    try { const r = await logoFor(S.project); if (r && r.data) out.vendor = `data:${r.type || 'image/png'};base64,${r.data}`; } catch (e) { /* none */ }
     try {
       const P = pol(), b = P.cefLogo || (P.logos && P.logos.left) || '';
       if (b) out.client = `data:image/jpeg;base64,${b}`;
@@ -27567,6 +27765,7 @@
   cefHooks.closed = cefClosed; cefHooks.camClosed = cefCamClosed; cefHooks.photo = cefGotPhoto;
   cefHooks.pickClosed = () => { cefPickClear(); if (!cefPickOn) return; cefPickOn = false; if (cefShot && !cefShot.busy) { const w = cefShot; cefShot = null; w.res(null); } }; // (Back: nothing added)
   cefHooks.pids = cefPids; cefHooks.changed = cefChanged; cefHooks.count = cefIncoming; cefHooks.merge = cefMerge; cefHooks.setLogo = cefSetLogoRow; cefHooks.canLogo = cefCanLogo; cefHooks.planFiles = cefPlanFiles; cefHooks.plansN = (n) => cefPlans(n || S.project).length;
+  cefHooks.inFile = (fm) => { const c = cefClean(fm && fm.cef, true); return c ? c.plans.length : 0; }; // ((beta 7.57, no merge) the CEF plans of a file's project (said before it is opened))
   /** What is on the plan of a CEF-Plan project (0: nothing yet): its task is in progress, and can be completed, once there is something. */
   cefHooks.started = (name) => { if (!isCefProj(name)) return 0; const p = cefPlans(name)[0], sk = (p && p.sk) || {}; return (Array.isArray(sk.els) ? sk.els.length : 0) + (Array.isArray(sk.runs) ? sk.runs.length : 0); };
   cefHooks.drop = async (name) => { const pids = cefPids(name); if (pids.length) await cefSweep(pids, name); };
@@ -28390,6 +28589,7 @@
     return (J ? !!J.s : inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
   splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
+  splHooks.inFile = (fm) => { const a = spliceClean(fm && fm.splice), b = spliceClean2(fm && fm.splice2); return (a && a.A && a.A.started) || (b && b.A && b.A.started) ? 1 : 0; }; // ((beta 7.57, no merge) a file's project has splicing details started (said before it is opened))
 
   /* On the Drawing: the two plans made from it, side by side at the top of the round buttons, each with its name: CEF plan (As-Plan) and
      Splicing details (As-Plan and As-Built). A site, ODF, closure or dummy NAP tapped on the drawing offers Splicing details › in its line. */
@@ -28866,7 +29066,7 @@
     lines: () => (xcLayer ? xcLayer.getLayers().filter((l) => l.getLatLngs && l.options.opacity > 0.5 && l.options.color === XC_COL).map((l) => ({ ll: l.getLatLngs().map((q) => [q.lat, q.lng]), dash: l.options.dashArray || '', w: l.options.weight })) : []), roadsGot: () => xcRC.map((x) => ({ src: x.src, roads: x.roads.length, none: !!x.none })), work: () => xcWork(),
     counts: () => { const R = routeModel(), Q = surveyQty(projPoints(), { loops: [] }); return JSON.parse(JSON.stringify({ spans: R.spans.length, total: R.total, cable: R.cableTotal, fib: R.fib ? R.fib.list.map((f) => [f.n, f.len]) : [], qty: Q.rows, links: pmeta().links || [], fibers: pmeta().fibers || [] })); },
     kmz: async () => { try { const z = await zipReader(await surveyKmzBlob(projPoints())); return new TextDecoder().decode(await z.get('doc.kml')); } finally { busy(false); } },
-    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true })); } finally { busy(false); } },
+    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true, mode: 'merge' })); } finally { busy(false); } },
     shareDelta: (since) => JSON.parse(JSON.stringify(shareMeta(S.project, { full: false, route: false, since }))), del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
     px: (lat, lon) => { const p = map.latLngToContainerPoint([lat, lon]), r = map.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }, look: (lat, lon, z) => map.setView([lat, lon], z || 19, { animate: false }) };
   /** ((beta 7.21, fast edits)) The plan shown's display list as plain arrays (or, given a DXF and its report, the one an export's makes), to compare item by item. */
@@ -28889,6 +29089,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
+  window.__polecam.shareOpen = { bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow() }; // ((beta 7.57) tests/share-replace.spec.cjs)
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
