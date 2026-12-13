@@ -165,21 +165,27 @@ after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { 
 const metaOf = (page, n) => page.evaluate((x) => JSON.parse(JSON.stringify(window.__polecam.S.meta[x] || null)), n);
 const ED = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder', 'planGrid', 'autoOff'];
 const edOf = (M) => Object.fromEntries(ED.filter((k) => M && M[k] != null).map((k) => [k, M[k]]));
-/** A file chosen in Projects › Open shared (a project from a colleague, or the changes) on page, its question answered as a person going on would. */
+/* (beta 7.57, no merge) A file's project is opened whole: asked first (what it holds), then Open, or Replace where this phone has a project of that name
+   (tests/share-replace.spec.cjs). Two copies are put together only by the team mailbox: `merge` below does it the mailbox's way (the test hook). */
+/** The question before a file is opened, answered as a person who wants the file's project: Replace where this phone has it, else Open. */
+const answer = (page) => page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')], f = (w) => B.find((x) => x.textContent.trim() === w); (f('Replace') || f('Open') || document.querySelector('#askBox .row button.primary')).click(); });
+const askedOf = async (page) => { let a = null; for (let i = 0; i < 80 && !a; i++) { await page.waitForTimeout(150); a = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').textContent })); } return a; };
+const openedOn = async (page) => { for (let i = 0; i < 240; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => document.getElementById('busy').hidden && document.getElementById('askBox').hidden)) break; } await page.waitForTimeout(800); };
+/** A file chosen in Projects › Open shared (a project from a colleague) on page, its question answered as a person going on would. */
 async function receive(page, b64, file, shotName) {
-  await closeAll(page); const p = path.join(TMP, file); fs.writeFileSync(p, Buffer.from(b64, 'base64')); const was = JSON.stringify(await metaOf(page, NAME));
+  await closeAll(page); const p = path.join(TMP, file); fs.writeFileSync(p, Buffer.from(b64, 'base64'));
   await page.setInputFiles('#sharedInput', p);
-  let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').textContent })); }
-  assert.ok(asked, 'asked what to do with it'); if (shotName) await shot(page, shotName); await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
-  for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page, NAME)) !== was) break; } // (opened: the project's details written)
-  await page.waitForTimeout(800); return asked;
+  const asked = await askedOf(page); assert.ok(asked, 'asked before it is opened'); if (shotName) await shot(page, shotName); await answer(page);
+  await openedOn(page); return asked;
 }
+/** A file's project put together with the copy on page, as the team mailbox does it (a partner's changes): what the merge did. */
+const merge = async (page, b64) => { await closeAll(page); const r = await page.evaluate((x) => window.__polecam.shareOpen.merge(x), b64); await page.waitForTimeout(800); return r; };
 /** A backup restored on page (Export › Restore), as a person picks the file. */
-async function restore(page, b64) {
-  await closeAll(page); const p = path.join(TMP, 'DEMO_SHARE_TEST_BACKUP.zip'); fs.writeFileSync(p, Buffer.from(b64, 'base64'));
-  await page.setInputFiles('#restoreInput', p);
-  for (let i = 0; i < 120; i++) { await page.waitForTimeout(150); if (await page.evaluate((n) => window.__polecam.S.project === n && window.__polecam.points.filter((q) => q.project === n).length > 10, NAME)) break; }
-  await page.waitForTimeout(800);
+async function restore(page, b64, file) {
+  await closeAll(page); const p = path.join(TMP, file || 'DEMO_SHARE_TEST_BACKUP.zip'); fs.writeFileSync(p, Buffer.from(b64, 'base64'));
+  await page.evaluate(() => { document.getElementById('restoreInput').value = ''; }); await page.setInputFiles('#restoreInput', p);
+  const asked = await askedOf(page); assert.ok(asked, 'a backup asks before it is opened'); await answer(page);
+  await openedOn(page); return asked;
 }
 const dragBy = async (page, id, dx, dy) => { const m = await select(page, id); await drag(page, m.x, m.y, dx, dy); await page.waitForTimeout(250); };
 /** The phone's plan made again from nothing (its places kept) and shown: its display list's hash and list. */
@@ -205,7 +211,7 @@ test('the whole project shared and its backup carry the Drawing: places, colour,
   const zip = await a.evaluate((n) => window.__polecam.drwShare.zip(n), NAME), pack = await a.evaluate((n) => window.__polecam.drwShare.pack(n), NAME);
   assert.ok(pack.lock && pack.roads && pack.stores.drwNotes.length === 2, 'the file carries the places kept, the roads and the notes');
   const B = await open({ other: true }), b = B.page;
-  const q = await receive(b, zip, 'G-eSAA_DEMO_1_projects.zip'); assert.match(q.t, /Projects from a colleague/);
+  const q = await receive(b, zip, 'G-eSAA_DEMO_1_projects.zip'); assert.match(q.t, /^Project from /); assert.match(q.b, /Drawing edits: \d+/);
   const MB = await metaOf(b, NAME); assert.deepEqual(edOf(MB), edOf(MA), 'its Drawing edits, as they are on the first phone');
   { const { look, ...rest } = MB.drwAt; assert.deepEqual(rest, DA.at, 'each with its date'); assert.ok(MB.look && MB.look.plStyle, '(beta 7.29) and the Plan style it was made with'); }
   assert.ok(await b.evaluate(() => window.__polecam.cef.has('drwnSHARE1')), 'the photo note\'s picture');
@@ -222,7 +228,7 @@ test('the whole project shared and its backup carry the Drawing: places, colour,
   assert.ok(sB);
 });
 
-test('two people\'s Drawing edits merged item by item: the newer wins, a deletion (Back to automatic) travels, what the other has no word of stays', async () => {
+test('two people\'s Drawing edits merged item by item (the team mailbox\'s way): the newer wins, a deletion (Back to automatic) travels, what the other has no word of stays', async () => {
   const A = await open(), a = A.page;
   await drawing(a); await shown(a); await dragBy(a, 'lbl:s5', 80, -60); await dragBy(a, 'num:s9', -50, 40); await regen(a);
   const T0 = new Date().toISOString(); await a.waitForTimeout(30);
@@ -233,11 +239,11 @@ test('two people\'s Drawing edits merged item by item: the newer wins, a deletio
   await dragBy(a, 'lbl:s5', 50, 50);
   await a.click('#drawChg'); await a.waitForTimeout(200); await a.evaluate(() => document.querySelector('#drawChgBox [data-c="back"][data-id="num:s9"]').click()); await a.waitForTimeout(400);
   const MA = await metaOf(a, NAME), MB0 = await metaOf(b, NAME); assert.ok(!(MA.numPin || {}).s9, 'A: s9 back to automatic');
-  // A shares only the changes since the first share
+  // A's changes since the first share, as the team mailbox sends them (only the changes)
   const upd = await a.evaluate(([n, s]) => window.__polecam.drwShare.zip(n, { n: 2, full: false, since: s, sender: 'demo-phone-a', pts: [] }), [NAME, T0]);
   const pk = await a.evaluate(([n, s]) => window.__polecam.drwShare.pack(n, { n: 2, full: false, since: s }), [NAME, T0]);
   assert.deepEqual(Object.keys(pk.stores.lblPin || {}).sort(), ['s5', 's7'], `only the changes: ${JSON.stringify(pk.stores)}`); assert.ok(pk.gone.numPin && pk.gone.numPin.s9, 'the deletion as one');
-  const q = await receive(b, upd, 'G-eSAA_DEMO_update_2.zip', 'share-changes-asked.png'); assert.match(q.b, /the Drawing \(\d+ edits?\)/, `the question says what it brings: ${q.b}`);
+  const q = await merge(b, upd); assert.ok(q.result.drw > 0 && /Drawing edits? added/.test(q.said), `what the merge says it brought: ${JSON.stringify(q)}`);
   const MB = await metaOf(b, NAME);
   assert.deepEqual(MB.lblPin.s5, MA.lblPin.s5, 's5: A\'s, the newer'); assert.deepEqual(MB.lblPin.s7, MB0.lblPin.s7, 's7: B\'s, the newer, stays');
   assert.deepEqual(MB.lblPin.s3, MB0.lblPin.s3, 's3: B\'s own (A has no word of it) stays'); assert.ok(!(MB.numPin || {}).s9, 's9: back to automatic, as A did'); assert.ok(MB.drwGone.numPin.s9);
@@ -246,7 +252,7 @@ test('two people\'s Drawing edits merged item by item: the newer wins, a deletio
   assert.equal(s5.how, 'by hand'); assert.equal(n9.how, 'auto', 'the number where the plan puts it');
   // nothing of the receiver's lost when the sender had no Drawing edits: a share of a project with none changes nothing here
   const MB1 = await metaOf(b, NAME), none = await a.evaluate(([n, s]) => window.__polecam.drwShare.zip(n, { n: 3, full: false, since: s, sender: 'demo-phone-a', pts: [] }), [NAME, new Date(Date.now() + 60000).toISOString()]);
-  await receive(b, none, 'G-eSAA_DEMO_update_3.zip'); assert.deepEqual(edOf(await metaOf(b, NAME)), edOf(MB1), 'B\'s Drawing as it was');
+  await merge(b, none); assert.deepEqual(edOf(await metaOf(b, NAME)), edOf(MB1), 'B\'s Drawing as it was');
   for (const X of [A, B]) { assert.deepEqual(X.errors, []); await X.ctx.close(); }
 });
 
@@ -304,13 +310,8 @@ async function threePlans(page, shotName) {
   const ex = await page.evaluate(() => window.__exp.map((x) => ({ type: x.type, hash: x.hash, text: x.text })));
   out.dxf = Object.fromEntries(ex.map((x) => [x.type, { list: x.hash, sha: crypto.createHash('sha256').update(x.text).digest('hex').slice(0, 16) }])); return out;
 }
-/** A share file opened on page (Projects › Open shared), its question answered as a person going on would; until the project's details are written. */
-async function receiveR(page, b64, file) {
-  await closeAll(page); const p = path.join(TMP, file); fs.writeFileSync(p, Buffer.from(b64, 'base64')); const was = JSON.stringify(await metaOf(page, RN));
-  await page.setInputFiles('#sharedInput', p); let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : document.getElementById('askBox').textContent)); }
-  assert.ok(asked, 'asked what to do with it'); await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
-  for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page, RN)) !== was) break; } await page.waitForTimeout(1200); return asked;
-}
+/** A share file opened on page (Projects › Open shared), its question answered as a person going on would (Open; Replace where the phone has the project). */
+async function receiveR(page, b64, file) { const a = await receive(page, b64, file); await page.waitForTimeout(400); return a; }
 /** (beta 7.29, grid moved) The map sheets' grid moved by hand on the plan shown: a side of a sheet's frame tapped (the grid selected), dragged by (dx, dy) px; until the plan is made again on it. */
 async function moveGridR(page, dx, dy) {
   const it = async () => (await mvOf(page)).items.find((m) => m.id === 'sheetgrid'); let g = await it(); assert.ok(g && g.paths && g.paths.length, 'the map sheets: an item');
@@ -324,7 +325,7 @@ async function moveGridR(page, dx, dy) {
 const goOf = (page) => page.evaluate((n) => { const P = window.__polecam, m = P.S.meta[n]; return JSON.parse(JSON.stringify({ own: (P.rta.own('gridOff')), seen: m.gridOff || null, ed: JSON.stringify(P.rta.ed() || {}).includes('gridOff') })); }, RN);
 const looks = (page) => page.evaluate(() => { const S = window.__polecam.S; return JSON.parse(JSON.stringify({ plStyle: S.plStyle || {}, focPct: S.exp.focPct, clamp: S.exp.dxfClampType, on: S.lookOn || null, mine: !!S.lookMine })); });
 
-test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on the three plans, a grid name moved, a KMZ reference, Automatic Off; the whole project shared to a phone without it and to one with an older copy it looked at, and its backup: each plan the same, Drawing and DXF', async () => {
+test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on the three plans, a grid name moved, a KMZ reference, Automatic Off; the whole project shared to a phone without it and to one with an older copy it looked at (Replace), and its backup: each plan the same, Drawing and DXF', async () => {
   const A = await openR(), a = A.page, X = [A];
   try {
     await a.evaluate(() => { const S = window.__polecam.S; S.plStyle = { ...(S.plStyle || {}), photo: { size: 24, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'bl', h: 9, color: 0, leaders: 'auto' }, num: { h: 4, d: 7, g: 2, color: 2 } }; window.__polecam.persist(); }); // (Plan style: the photos' size, the sheet's name corner and size, the numbers' size)
@@ -370,12 +371,12 @@ test('(beta 7.29) the owner\'s flow: Hard to acquire RTA, Plan style, edits on t
     assert.equal((await metaOf(b, RN)).lookSaid, 1, 'told once'); assert.deepEqual((await metaOf(b, RN)).gridOff, (await metaOf(a, RN)).gridOff, 'the grid moved');
     await b.evaluate((o) => { window.__polecam.S.project = o; window.__polecam.persist(); }, OTHER); const LB2 = await looks(b);
     assert.deepEqual([LB2.plStyle, LB2.focPct, LB2.clamp, LB2.on, LB2.mine], [L0.plStyle, L0.focPct, L0.clamp, null, false], 'B\'s own project: B\'s own Plan style back');
-    // phone C: its older copy brought up to A's
+    // phone C: its older copy replaced by A's (Replace)
     await receiveR(c, zip1, 'G-eSAA_DEMO_RTA_3.zip'); const PC = await threePlans(c);
     assert.deepEqual(PC, PA, 'C (an older copy it had looked at): each plan as A\'s');
     // A's backup restored on phone D
     const bk = await a.evaluate((n) => window.__polecam.drwShare.backup(n), RN), D = await openR({ other: true, user: USER_B }), d = D.page; X.push(D);
-    await closeAll(d); const f = path.join(TMP, 'DEMO_RTA_SHARE_BACKUP.zip'); fs.writeFileSync(f, Buffer.from(bk, 'base64')); await d.setInputFiles('#restoreInput', f);
+    await restore(d, bk, 'DEMO_RTA_SHARE_BACKUP.zip');
     for (let i = 0; i < 120; i++) { await d.waitForTimeout(150); if (await d.evaluate((n) => window.__polecam.S.project === n && window.__polecam.points.filter((q) => q.project === n).length > 8, RN)) break; } await d.waitForTimeout(1200);
     assert.deepEqual(await threePlans(d), PA, 'the backup restored: each plan as A\'s');
     for (const Y of X) assert.deepEqual(Y.errors, []);

@@ -3499,7 +3499,9 @@
      showed the simple drawing in its place without a word: none of the edits on it, as if they were lost. The Drawing now says so (how many edits are kept,
      that they show on the plan), fetches the admin's template by itself when the phone knows of one, and offers Get the template and Load file. */
   /** The project's Drawing edits kept on this phone (the items placed, turned, styled, hidden, the texts and photos added). */
-  const drwEditsN = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder'].reduce((t, k) => { const v = m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0); };
+  const DRW_ED = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder']; // (what a person changed on the plan by hand: counted the same on the Drawing's notice and before a file is opened)
+  const drwEditsIn = (m) => DRW_ED.reduce((t, k) => { const v = m && m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0);
+  const drwEditsN = (proj) => drwEditsIn(rhRealOf(proj) || pmeta(proj));
   /** Whether this phone can make the plan now (a plan template on it, or the admin's testing one). */
   const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project);
   function drwNoPlanUi() {
@@ -15158,12 +15160,12 @@
     return true;
   }
   /** The Drawing edits a pack carries (its Plan style and the project's own details apart). */
-  const drwEdits = (D) => (D && D.kind === 'drawing' ? Object.entries(D.stores || {}).reduce((t, [k, v]) => t + (!DRW_SH.includes(k) || (k === 'rtaEd' && D.rta) ? 0 : DRW_ONE.includes(k) ? 1 : Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0), 0) + (D.rta ? Object.keys(D.rta.items || {}).length : 0) : 0);
+  const drwEdits = (D) => (D && D.kind === 'drawing' ? drwEditsIn(D.stores || {}) : 0);
   /** What a project in a file holds (meta: its points.json; W: who sent it and when): said before it is opened. */
   function fileHolds(meta, W) {
     const fm = meta.meta || {}, acc = fm.mode === 'acceptance', pts = meta.points || [];
     const D = meta.drawing && meta.drawing.kind === 'drawing' ? meta.drawing : { kind: 'drawing', stores: Object.fromEntries(DRW_SH.filter((k) => fm[k] != null).map((k) => [k, fm[k]])) }; // (a backup of an app before beta 7.24: in its details)
-    return { ...W, kind: acc ? fm.stage || 'PAT' : 'survey', acc, records: pts.length, photos: new Set(pts.flatMap(allPids)).size, drw: acc ? 0 : drwEdits(D), look: !acc && !!((D.stores && D.stores.look) || fm.look),
+    return { ...W, kind: acc ? fm.stage || 'PAT' : 'survey', acc, records: pts.length, photos: [...new Set(pts.flatMap(allPids))].filter((pid) => !W.has || W.has(pid)).length, drw: acc ? 0 : drwEdits(D), look: !acc && !!((D.stores && D.stores.look) || fm.look),
       tpl: !acc && meta.tpl && meta.tpl.name ? { name: String(meta.tpl.name), same: !!(meta.tpl.hash && W.tplHere === meta.tpl.hash) } : null,
       spl: !acc && splHooks.inFile ? splHooks.inFile(fm) : 0, cef: cefHooks.inFile ? cefHooks.inFile(fm) : 0, app: fileApp(meta.exportedBy || W.by) };
   }
@@ -15175,7 +15177,7 @@
     '',
     `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
     ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : 'none in the file (this phone’s is used)'}`,
-      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : 'none in the file (this phone’s is used)'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
+      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : H.tplHere ? 'none in the file (this phone’s is used)' : 'none in the file, and this phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
     `CEF plans: ${H.cef || 'none'}`,
   ].join('\n');
   /** One line of it (a file of several projects). */
@@ -15208,7 +15210,7 @@
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
         const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
-        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere }) });
+        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
     } finally { busy(false); }
     if (!L.length) throw new Error('This file has no project in it');
@@ -19830,7 +19832,7 @@
       if (await fileLocked(by)) return null;
       if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
       const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
-      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere() });
+      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
       const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '') : 'new'; if (!pick) return null;
       if (pick === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
       o.mode = pick; o.who = first; o.said = H; busy('Reading file…');
@@ -29090,7 +29092,14 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow() }; // ((beta 7.57) tests/share-replace.spec.cjs)
+  window.__polecam.shareOpen = { bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(),
+    /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
+    merge: async (b64) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u);
+      const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
+      const o = { quiet: true, update: { n: U.n || 1, full: U.full !== false, sender: String(U.sender || by.email || 'test'), from: by.name || 'a colleague', at: b.exported || '' } };
+      try { await restoreMeta(z, meta, '', o); } finally { busy(false); }
+      renderPoles(); const R2 = o.result || {};
+      return { result: JSON.parse(JSON.stringify(R2)), said: [R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ') }; } }; // ((beta 7.57) tests/share-replace.spec.cjs, share-edits.spec.cjs)
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */

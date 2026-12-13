@@ -1,5 +1,10 @@
-/* (stage 40, item 159) Every user's changes kept when a project is shared back and forth. Run: node --test tests/share-edits.spec.cjs (or python3
-   tests/run_all.py --only share-edits). The owner (beta 7.47): "double check also the drawing edit by the users and then transfer that to another via share a
+/* (stage 40, item 159) Every user's changes kept when two copies of a project are put together. Run: node --test tests/share-edits.spec.cjs (or python3
+   tests/run_all.py --only share-edits).
+   (beta 7.57, no merge) The owner (13 Dec): "two users' edits are never merged" when a shared project is opened: Projects › Open shared now asks Replace,
+   Keep both or Cancel (tests/share-replace.spec.cjs). Putting two copies together is left to the team mailbox alone (a coordinator and the field partners,
+   restoreMeta with no mode), so the files of this test are put together the way the mailbox does it (the test hook shareOpen.merge), not opened with
+   Open shared; a project that is not on the phone yet is still opened with Open shared (Open). What it checks of the merge is as before.
+   The owner (beta 7.47): "double check also the drawing edit by the users and then transfer that to another via share a
    project to again edit, the 2nd user edit and the app did not retain the user1 edit.. please make this retainable and persistent so that the files can be
    shared without a problem allow users to retain informations or changes on the project."
    Two made-up users, Juan on a computer (1366 x 768) and Maria on a phone (390 x 844), the made-up As-Plan project of drawing-share.spec.cjs (14 poles, a
@@ -7,12 +12,12 @@
    - Juan edits the Drawing (a label moved, one hidden, one brought to the front, a colour, a text of his own), the splicing details (an answer, a text moved,
      the title), the CEF plan (its labels) and a record; shares the whole project (Projects › Share › The whole project › Save). Maria opens it: all of it is
      there, and the plan she sees is Juan's, item for item.
-   - Maria moves a number; Juan's next changes come (Only the changes); Maria presses Undo: only her own move is taken back, Juan's stay (the cause found:
+   - Maria moves a number; Juan's next changes come; Maria presses Undo: only her own move is taken back, Juan's stay (the cause found:
      Undo put the Drawing back as it was before the import, and those of Juan's edits went back to Juan as deletions).
    - Maria edits other items (a number, a hide, a colour, a draw order, a text of hers; another answer and the text format of the text Juan moved; another CEF
      label and an element moved; another record) and shares the whole project back, while Juan goes on (another label, the same answer again, his CEF label,
      a record both changed). Juan opens Maria's file: both users' changes (each item's later one); the same file again changes nothing; the project sent
-     on to Maria (Share's file of several projects) and Juan's backup restored on her phone give her the same.
+     on to Maria (Share's file of several projects) gives her the same.
    - A file from an app before this one (its splicing details and CEF plan without their parts' dates, its draw order as one list): opened as before (the
      splicing details and the CEF plan taken whole, the one saved later).
    Screenshots (SHOTS_DIR=folder): the import and the merged Drawing on both. Uses isolated browser profiles and a local HTTP server; every name, number and
@@ -157,25 +162,32 @@ async function cefEdit(page, change) { const p = await cefOf(page), sk = change(
 const cefOf = (page) => page.evaluate((id) => { const m = window.__polecam.S.meta[window.__polecam.S.project], p = m && m.cef && m.cef.plans.find((x) => x.id === id); return p ? JSON.parse(JSON.stringify(p)) : null; }, CEF_ID);
 
 /* ---------- Share, as a person shares and opens ---------- */
-/** Projects › the card's Share: The whole project or Only the changes, then Save (the website downloads the file). Returns the file's path. */
+/** Projects › the card's Share: The whole project (the only choice since beta 7.57), then Save (the website downloads the file). Returns the file's path. */
 async function share(page, pick, file) {
   await closeAll(page); await page.evaluate((n) => { window.__polecam.shareProject(n); }, NAME);
   let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : document.getElementById('askBox').textContent)); }
   assert.ok(asked, 'Share asks what to share');
-  await page.evaluate((p) => { const B = [...document.querySelectorAll('#askBox .row button')], b = B.find((x) => (p === 'whole' ? /^The whole project/ : /^Only the changes/).test(x.textContent)); if (!b) throw new Error(`no ${p}: ${B.map((x) => x.textContent)}`); b.click(); }, pick);
+  await page.evaluate((p) => { const B = [...document.querySelectorAll('#askBox .row button')], b = B.find((x) => /^The whole project/.test(x.textContent)); if (!b) throw new Error(`no ${p}: ${B.map((x) => x.textContent)}`); b.click(); }, pick);
   for (let i = 0; i < 200; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => !document.getElementById('sendBox').hidden)) break; }
   const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.getElementById('sendSave').click())]);
   const p = path.join(TMP, file); await dl.saveAs(p); await closeAll(page); await page.waitForTimeout(300); return p;
 }
-/** Projects › Open shared: the file chosen, its question answered with its first choice (shots: the question and what is said after, toast shown). */
+/** A file brought in. The project is not on the phone: Projects › Open shared, its question (what the file holds) answered with Open. It is: the two
+ *  copies put together as the team mailbox does it (shots: the question, or the Drawing before; and what is said after, toast shown). */
 async function receive(page, file, shots) {
-  await closeAll(page); const was = JSON.stringify(await metaOf(page));
+  await closeAll(page); const here = await page.evaluate((n) => window.__polecam.S.projects.includes(n), NAME);
+  if (here) {
+    if (shots) await shot(page, shots[0]);
+    const r = await page.evaluate((b64) => window.__polecam.shareOpen.merge(b64), fs.readFileSync(file).toString('base64')); await page.waitForTimeout(900);
+    if (shots) await shot(page, shots[1]);
+    return { asked: null, said: r.said, result: r.result };
+  }
   if (shots) await page.evaluate(() => document.body.classList.remove('noToast'));
   await page.setInputFiles('#sharedInput', file);
   let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').textContent })); }
-  assert.ok(asked, 'asked what to do with it'); if (shots) await shot(page, shots[0]);
+  assert.ok(asked, 'asked before it is opened'); if (shots) await shot(page, shots[0]);
   await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
-  for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page)) !== was) break; }
+  for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (await page.evaluate((n) => window.__polecam.S.projects.includes(n) && document.getElementById('busy').hidden, NAME)) break; }
   await page.waitForTimeout(900); const said = await page.evaluate(() => { const t = document.getElementById('toast'); return t ? t.textContent : ''; });
   if (shots) { await shot(page, shots[1]); await page.evaluate(() => document.body.classList.add('noToast')); }
   return { asked, said };
@@ -199,7 +211,7 @@ function zipOf(files) {
   return Buffer.concat([...loc, cd, e]);
 }
 
-test('(stage 40, item 159) two users share one project back and forth: each one\'s Drawing edits, splicing details, CEF plan and records are kept; Undo after an import takes back only one\'s own; the same file twice changes nothing; a file of an app before this one opens as before', { timeout: 900000 }, async () => {
+test('(stage 40, item 159) two users\' copies of one project put together (the team mailbox\'s way): each one\'s Drawing edits, splicing details, CEF plan and records are kept; Undo after an import takes back only one\'s own; the same file twice changes nothing; a file of an app before this one as before', { timeout: 900000 }, async () => {
   const J = await open({ user: JUAN, dev: COMPUTER }), a = J.page;
   // ---- Juan: the Drawing, the splicing details, the CEF plan, a record; then the whole project shared
   await drawing(a); await shown(a);
@@ -216,7 +228,7 @@ test('(stage 40, item 159) two users share one project back and forth: each one\
   // ---- Maria (phone): opens it; everything of Juan's there; the plan she sees is Juan's
   const M = await open({ user: MARIA, dev: PHONE, other: true }), b = M.page;
   const r0 = await receive(b, f0, ['phone-1-maria-opens-juans-project.png', 'phone-2-maria-opened.png']);
-  assert.match(r0.asked.b, /the splicing details/, 'the question says the splicing details come with it'); assert.match(r0.asked.b, /the CEF plan/);
+  assert.match(r0.asked.b, /Splicing details: yes/, 'the question says the splicing details come with it'); assert.match(r0.asked.b, /CEF plans: 1/);
   const MB0 = await metaOf(b);
   assert.deepEqual(edSet(MB0), edSet(MJ0), 'Maria’s Drawing edits: Juan’s, each one');
   assert.deepEqual(splWork(await splOf(b)), splWork(SJ0), 'the splicing details: Juan’s'); assert.deepEqual((await cefOf(b)).sk, CJ0.sk, 'the CEF plan: Juan’s');
@@ -227,10 +239,10 @@ test('(stage 40, item 159) two users share one project back and forth: each one\
   assert.deepEqual(await byHand(b), await byHand(a), 'Juan’s items on Maria’s plan where Juan left them'); assert.ok(hashA && hashB, 'both plans drawn');
   await shot(b, 'phone-3-maria-drawing-with-juans-edits.png');
 
-  // ---- Maria moves a number; Juan's next changes come (Only the changes); Maria's Undo takes back only hers
+  // ---- Maria moves a number; Juan's next changes come; Maria's Undo takes back only hers
   await dragBy(b, 'num:s9', -40, 35); assert.ok((await metaOf(b)).numPin.s9, 'Maria’s move');
   await drawing(a); await shown(a); await dragBy(a, 'lbl:s8', 70, -50); await recEdit(a, 's5', { notes: 'DEMO JUAN 2' });
-  const f1 = await share(a, 'changes', 'DEMO_JUAN_changes_2.zip');
+  const f1 = await share(a, 'whole', 'DEMO_JUAN_whole_2.zip');
   await receive(b, f1);
   const MB1 = await metaOf(b); assert.ok(MB1.lblPin.s8 && MB1.lblPin.s5 && MB1.numPin.s9, `Juan's update with Maria's own move: ${JSON.stringify(edOf(MB1))}`);
   await drawing(b); await shown(b);
@@ -291,11 +303,7 @@ test('(stage 40, item 159) two users share one project back and forth: each one\
   assert.deepEqual(splWork(await splOf(b)), splWork(SJ2), 'the splicing details: the same'); assert.deepEqual((await cefOf(b)).sk, CJ2.sk, 'the CEF plan: the same');
   assert.deepEqual(await Promise.all(['s2', 's3', 's4', 's5'].map(async (i) => (await recOf(b, i)).notes)), ['DEMO NOTE JUAN', 'DEMO NOTE MARIA', 'DEMO JUAN LATER', 'DEMO JUAN 2'], 'the records: the same');
   await drawing(b); await shown(b); await shot(b, 'phone-7-maria-drawing-merged.png');
-  const bk = await a.evaluate((n) => window.__polecam.drwShare.backup(n), NAME), fK = path.join(TMP, 'DEMO_JUAN_BACKUP.zip'); fs.writeFileSync(fK, Buffer.from(bk, 'base64'));
-  const stB = await stateOf(b); await closeAll(b); await b.setInputFiles('#restoreInput', fK); await b.waitForTimeout(4000);
-  for (let i = 0; i < 40; i++) { await b.waitForTimeout(250); if (await b.evaluate(() => document.getElementById('askBox').hidden)) break; await b.evaluate(() => document.querySelector('#askBox .row button.primary').click()); }
-  const stB2 = await stateOf(b); assert.deepEqual(edSet(stB2.m), edSet(stB.m), 'Juan’s backup restored on Maria’s phone: her Drawing as it was');
-  assert.deepEqual(splWork(stB2.m.splice2), splWork(stB.m.splice2)); assert.deepEqual(stB2.m.cef.plans[0].sk, stB.m.cef.plans[0].sk);
+  // (Juan's backup restored on her phone: asked Replace, Keep both or Cancel, tests/share-replace.spec.cjs)
 
   // ---- a file from an app before this one (no parts' dates; the draw order as one list): opened as before
   const z = zipFiles(fs.readFileSync(f2)), key = [...z.keys()].find((k) => /points\.json$/.test(k)), P = JSON.parse(z.get(key).toString('utf8'));
