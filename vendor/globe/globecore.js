@@ -655,6 +655,30 @@ function moveItems(items, ids, target, where) {
   const at = rest.indexOf(T) + (where === 'after' ? 1 : 0);
   return { items: rest.slice(0, at).concat(tops, rest.slice(at)), moved: tops };
 }
+/** (beta 7.55) Of the picked items, the ones not inside another picked one (a picked folder takes what is in it along), in the list's order. */
+function topsOf(items, ids, ix) {
+  ix = ix || listIndex(items); const pick = new Set(ids);
+  const inPick = (it) => { for (let p = upOf(ix, it), g = 0; p && g < 500; p = upOf(ix, p), g++) if (pick.has(p.id)) return true; return false; };
+  return items.filter((x) => pick.has(x.id) && !inPick(x));
+}
+/** (beta 7.55) Copy and Paste in the Layers (the owner, 13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is
+    right clicked?"). copyItems: what was picked, each a copy of its own as it is now: a picked folder with all that is in it, and what is in a picked
+    folder not taken a second time. The picked ones come with no folder (parent: null), in the list's order, each folder followed by what is in it; the
+    ids are the ones they had. */
+function copyItems(items, ids, ix) {
+  ix = ix || listIndex(items); const out = [];
+  for (const t of topsOf(items, ids, ix)) for (const x of under(items, t.id, ix)) { const c = JSON.parse(JSON.stringify(x)); if (x === t) c.parent = null; out.push(c); }
+  return out;
+}
+/** (beta 7.55) What copyItems gave, made into new items: mkId() gives each its id, and what was in a folder is in the new folder. Returns { made: all
+    of them, a folder before what is in it; tops: the ones to be put somewhere (their parent is null) }. The copy is left as it is: it can be pasted
+    again. An item whose folder is not in the copy counts as a top one. */
+function pasteItems(copy, mkId) {
+  const made = (copy || []).map((x) => JSON.parse(JSON.stringify(x))), ids = new Map(), tops = [];
+  for (const c of made) { const id = mkId(); ids.set(c.id, id); c.id = id; }
+  for (const c of made) { if (c.parent != null && ids.has(c.parent)) c.parent = ids.get(c.parent); else { c.parent = null; tops.push(c); } }
+  return { made, tops };
+}
 /* ---- a balloon's words (beta 7.54): a description written as HTML, as Google Earth shows it, made safe; links found in plain text ----
    The owner, 12 Dec: "my kmz has an extended data that if clicked it will show a table and with some click link to open (example a gdrive
    and so on.) ... the extended data is not readable". A KMZ's description is someone else's HTML: none of it is ever put on the page as
@@ -725,6 +749,6 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   rtRoute, rtRouteLL, rtBox, boxIn, rtLongWay, rtCandidates, rtEndJoins, RT_MAX_ROADS, RT_MIN_MARGIN, RT_REACH, RT_JOIN,
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
-  listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, SHARE_KEYS, fileSafe,
+  listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
   isHtml, htmlBlocks, safeUrl, linkParts, safeTree };
 });

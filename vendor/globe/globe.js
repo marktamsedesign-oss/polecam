@@ -73,6 +73,9 @@ const MI = {
   imp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V3M7 8l5-5 5 5M4 17v3h16v-3"/></svg>',
   exp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>',
   zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  cut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.2 8.4 20 17M8.2 15.6 20 7"/></svg>',
+  paste: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.5h6V5M9 11h6M9 15h4"/></svg>',
 };
 const SW_FOLDER = '<svg viewBox="0 0 24 24" fill="#f2b705" stroke="#b58900" stroke-width="1.4" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? pinSvg(it.icon, it.color, 20) : it.type === 'line' ? `<svg viewBox="0 0 24 24"><path d="m3 18 6-9 5 5 7-9" fill="none" stroke="${hexOk(it.color)}" stroke-width="${Math.min(5, Math.max(2, it.width * 0.7))}" stroke-linejoin="round" stroke-linecap="round" opacity="${+it.op}"/></svg>` : `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 10l-3.4 10.5H6.4L3 10Z" fill="${hexOk(it.fill)}" fill-opacity="${+it.fop}" stroke="${hexOk(it.color)}" stroke-width="2" stroke-linejoin="round"/></svg>`);
@@ -103,10 +106,13 @@ const gAt = (it) => (it.type === 'pin' ? [it.lat, it.lon] : it.type === 'line' ?
 /** Where a new item goes: the folder selected in the Layers pane (or the folder of the item selected), else the first folder. */
 function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'folder' ? s.id : s.parent; const f = kids(null).find((x) => x.type === 'folder'); return f ? f.id : null; }
 /** One item as the Globe keeps it, from what a file or the device's store gave (null: not an item).
+    (beta 7.55) A description keeps its first 16,000 characters here too: 7.54 read that many from a file (a description written as a table is long),
+    but this still cut it at 4,000 as it was put in the Layers.
     Every text is cut to a length, every number kept in its range, every colour #rrggbb, every place on the Earth. */
+const DESC_MAX = 16000;
 function gClean(o) {
   if (!o || !Object.prototype.hasOwnProperty.call(TYPE, o.type)) return null;
-  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, 4000),
+  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_MAX),
     data: Array.isArray(o.data) ? o.data.slice(0, 200).map((r) => ({ k: String((r && r.k) == null ? '' : r.k).slice(0, 200), v: String((r && r.v) == null ? '' : r.v).slice(0, 2000) })) : [] };
   if (o.type === 'folder') { it.open = o.open !== false; return it; }
   it.lcol = hexOr(o.lcol, null); it.label = o.type === 'pin' ? o.label !== false : o.label === true;
@@ -464,14 +470,14 @@ async function gDelete(id) {
 const LV = { rows: [], some: new Set(), virt: false, from: -1, to: -1, raf: 0, H: 26 };
 function rowHtml(r) {
   const it = r.it, f = it.type === 'folder', op = it.open !== false, vs = f ? (it.vis === false ? 'off' : LV.some.has(it.id) ? 'some' : 'on') : it.vis !== false ? 'on' : 'off', m = LV.multi && G.multi.has(it.id);
-  return `<div class="gg-lrow${f ? ' fold' : ''}${it.id === G.sel ? ' sel' : m ? ' msel' : ''}${r.off ? ' off' : ''}" data-id="${it.id}" style="padding-left:${3 + r.d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go"${m ? ' aria-current="true"' : ''} title="${f ? 'Right-click: new folder, pin, path, polygon, import, export, edit. Drag: put it elsewhere' : 'Click: the map goes there. Right-click: edit, export, delete. Drag: put it elsewhere'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span><button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`;
+  return `<div class="gg-lrow${f ? ' fold' : ''}${it.id === G.sel ? ' sel' : m ? ' msel' : ''}${r.off ? ' off' : ''}${r.cut ? ' cut' : ''}" data-id="${it.id}" style="padding-left:${3 + r.d * 12}px">${f ? `<button type="button" class="tw" data-a="tw" aria-expanded="${op}" aria-label="${op ? 'Close' : 'Open'} the folder ${esc(it.name)}">${op ? '▾' : '▸'}</button>` : '<i class="tw"></i>'}<input type="checkbox" data-a="vis" id="ggv_${it.id}" ${vs !== 'off' ? 'checked' : ''}${vs === 'some' ? ' data-some="1"' : ''} aria-label="Show ${esc(it.name)} on the map${f ? ' (and everything in it)' : ''}"><span class="sw">${swatch(it)}</span><button type="button" class="nm" data-a="go"${m ? ' aria-current="true"' : ''} title="${f ? 'Right-click: new folder, pin, path, polygon, copy, cut, paste, import, export, edit. Drag: put it elsewhere' : 'Click: the map goes there. Right-click: edit, copy, cut, paste, export, delete. Drag: put it elsewhere'}">${esc(it.name)}</button><span class="mt">${gMeta(it)}</span><button type="button" class="ib" data-a="edit" aria-label="Edit ${esc(it.name)}" title="Edit">${I_ED}</button><button type="button" class="ib" data-a="del" aria-label="Delete ${esc(it.name)}" title="Delete">${I_DEL}</button></div>`;
 }
 const rowsDone = () => { $('ggRows').querySelectorAll('input[data-some]').forEach((b) => { b.indeterminate = true; }); if (DND.on) dndMark(); }; // (a folder with something in it unticked)
 function layRender() {
   if (!ready) return; let n = 0; for (const x of G.items) if (x.type !== 'folder') n++; $('ggLayN').textContent = n;
   const R = [], box = $('ggRows'); LV.some = C.someOff(G.items, IX()); LV.multi = multiOn(); findG = null;
-  const walk = (pid, d, off) => { for (const it of kids(pid)) { const o2 = off || it.vis === false; R.push({ it, d, off: o2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2); } };
-  walk(null, 0, false); LV.rows = R; LV.virt = R.length > 400; box.classList.toggle('virt', LV.virt); LV.from = LV.to = -1;
+  const walk = (pid, d, off, cut) => { for (const it of kids(pid)) { const o2 = off || it.vis === false, c2 = cut || CLIP.set.has(it.id); R.push({ it, d, off: o2, cut: c2 }); if (it.type === 'folder' && it.open !== false) walk(it.id, d + 1, o2, c2); } };
+  walk(null, 0, false, false); LV.rows = R; LV.virt = R.length > 400; box.classList.toggle('virt', LV.virt); LV.from = LV.to = -1;
   if (LV.virt) layWindow(); else { box.innerHTML = R.map(rowHtml).join('') || '<p class="gg-hint">Empty. Right-click here for a new folder, pin, path or polygon, or use Import.</p>'; rowsDone(); }
   if (G.loaded && G.items.length <= SAVE_ALL && !G.precise) gSave(); // (a plan of the usual size: written whole, as before; a large one: what was marked as changed)
 }
@@ -559,11 +565,12 @@ function layWire() {
   $('ggLay').addEventListener('contextmenu', (e) => { // (a row: its own menu; the pane's title or an empty part: the menu for the whole list)
     if (!shown()) return; e.preventDefault();
     const row = e.target.closest('.gg-lrow'), it = row && gi(row.dataset.id);
-    if (it) { G.sel = it.id; G.multi.clear(); gDraw(); layRender(); itemMenu(it, e.clientX, e.clientY); } else folderMenu(null, e.clientX, e.clientY);
+    if (it && multiOn() && G.multi.has(it.id)) pickedMenu(it, e.clientX, e.clientY); // (one of several picked rows: Copy and Cut take them all)
+    else if (it) { G.sel = it.id; G.multi.clear(); gDraw(); layRender(); itemMenu(it, e.clientX, e.clientY); } else folderMenu(null, e.clientX, e.clientY);
   });
   $('ggRows').addEventListener('keydown', (e) => { // (the menu key, or Shift+F10, on a row: the same menu)
     if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return; const row = e.target.closest('.gg-lrow'), it = row && gi(row.dataset.id); if (!it) return;
-    e.preventDefault(); const r = row.getBoundingClientRect(); itemMenu(it, r.left + 44, r.bottom - 4);
+    e.preventDefault(); const r = row.getBoundingClientRect(); if (multiOn() && G.multi.has(it.id)) pickedMenu(it, r.left + 44, r.bottom - 4); else itemMenu(it, r.left + 44, r.bottom - 4);
   });
   // the line between Layers and Projects: drag it (or the arrow keys); a double-click puts the usual height back (11 Dec: "allow to adjust the
   // layer+project pane size by the user"; the pane's width: its right edge, as before)
@@ -619,6 +626,7 @@ function folderMenu(f, x, y) {
   const fid = f ? f.id : null;
   menuOpen(x, y, f ? f.name : 'Layers', [
     { t: 'New folder', ico: MI.folder, do: () => newIn(fid, 'folder') }, { t: 'New pin', ico: MI.pin, do: () => newIn(fid, 'pin') }, { t: 'New path', ico: MI.line, do: () => newIn(fid, 'line') }, { t: 'New polygon', ico: MI.poly, do: () => newIn(fid, 'poly') },
+    ...(f ? ['-', ...clipRows([f.id], f)] : clipHas() ? ['-', { t: 'Paste', ico: MI.paste, do: () => clipPaste(null) }] : []), // (the whole Layers: Paste, at the end of the list)
     '-', { t: 'Import KMZ, KML or CSV…', ico: MI.imp, do: () => impPick(fid) }, { t: f ? 'Export this folder as KMZ' : 'Export KMZ', ico: MI.exp, do: () => kmzOpen(fid) },
     ...(f ? ['-', { t: 'Edit: name, icon and style of all in it', ico: I_ED, do: () => edOpen(f.id, true) }, { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(f.id) }] : []),
   ]);
@@ -628,9 +636,66 @@ function itemMenu(it, x, y) {
   menuOpen(x, y, it.name, [
     { t: 'Edit', ico: I_ED, do: () => edOpen(it.id) }, { t: 'Show on the map', ico: MI.zoom, do: () => { if (!gVis(it)) visSet(it.id, true); gZoom(it); gPick(it.id); } },
     ...(it.type === 'line' ? ['-', { t: 'Continue from its start', ico: MI.line, do: () => contFrom(it.id, 'start') }, { t: 'Continue from its end', ico: MI.line, do: () => contFrom(it.id, 'end') }] : []),
+    '-', ...clipRows([it.id], it),
     '-', { t: `Export this ${TYPE[it.type].toLowerCase()} as KMZ`, ico: MI.exp, do: () => kmzOpen(it.id) }, // (11 Dec: "allow export on each element when right clicked")
     '-', { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(it.id) },
   ]);
+}
+/** Several rows picked in the Layers, one of them right-clicked: what goes for all of them. */
+function pickedMenu(it, x, y) { const ids = [...G.multi]; menuOpen(x, y, `${ids.length.toLocaleString('en')} rows picked`, clipRows(ids, it)); }
+
+/* ---- Copy, Cut and Paste (beta 7.55; the owner, 13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right
+   clicked?") ----
+   Three rows in the menu of a right-click: on a row of the Layers, on a folder, on an element on the map, on one of several picked rows (then for all
+   of them). Copy keeps a copy of what was picked as it is at that moment (a folder with all that is in it); Paste makes new items of it, again and
+   again, with the same names, at the same places. Cut marks the rows (shown faint); Paste then puts those very items there, once (Esc lets go).
+   Paste puts them where the menu was opened: on a folder, into it (at its end); on an item, after it, in its folder; on the empty part of the Layers
+   (there only Paste is offered), at the end of the list, in no folder. What was copied or cut is held only while the app is open: it is not kept on
+   the device, it is not the computer's own clipboard, and nothing of it is written in the app log but how many. */
+const CLIP = { list: null, ids: null, cut: false, set: new Set() };
+const nIt = (n) => `${n.toLocaleString('en')} item${n === 1 ? '' : 's'}`;
+const clipHas = () => (CLIP.cut ? CLIP.ids.some((id) => gi(id)) : !!(CLIP.list && CLIP.list.length));
+function clipClear() { CLIP.list = null; CLIP.ids = null; CLIP.cut = false; CLIP.set = new Set(); }
+/** In words: "1 pin", "1 folder and the 12 items in it", "3 items (15 with what is in the folders)". */
+const clipWhat = (tops, all) => (tops.length === 1 ? `1 ${TYPE[tops[0].type].toLowerCase()}${all > 1 ? ` and the ${nIt(all - 1)} in it` : ''}` : `${nIt(tops.length)}${all > tops.length ? ` (${all.toLocaleString('en')} with what is in the folders)` : ''}`);
+const clipRows = (ids, T) => [{ t: 'Copy', ico: MI.copy, do: () => clipTake(ids, false) }, { t: 'Cut', ico: MI.cut, do: () => clipTake(ids, true) }, ...(clipHas() ? [{ t: 'Paste', ico: MI.paste, do: () => clipPaste(T) }] : [])];
+function clipTake(ids, cut) {
+  if (!shown()) return false; const tops = C.topsOf(G.items, ids, IX()); if (!tops.length) return false;
+  let all = 0; clipClear();
+  if (cut) { for (const t of tops) all += C.under(G.items, t.id, IX()).length; CLIP.cut = true; CLIP.ids = tops.map((x) => x.id); CLIP.set = new Set(CLIP.ids); }
+  else { CLIP.list = C.copyItems(G.items, tops.map((x) => x.id), IX()); all = CLIP.list.length; }
+  layRender(); say(`${cut ? 'Cut' : 'Copied'}: ${clipWhat(tops, all)}. Right-click where ${cut ? (tops.length === 1 ? 'it goes' : 'they go') : 'the copy goes'}, then Paste.`, 4200);
+  log('globe.copy', { n: all, cut: !!cut }); return true;
+}
+/** A row of the Layers brought into view (its folders are open). */
+function laySee(id) {
+  const i = LV.rows.findIndex((r) => r.it.id === id), sc = $('ggLayBody'), box = $('ggRows'); if (i < 0) return;
+  if (LV.virt) { const top = sc.getBoundingClientRect().top - box.getBoundingClientRect().top, y = i * LV.H; if (y < top || y + LV.H > top + sc.clientHeight) { sc.scrollTop += y - top - (sc.clientHeight - LV.H) / 2; layWindow(); } return; }
+  const row = box.querySelector(`.gg-lrow[data-id="${id}"]`); if (!row) return; const r = row.getBoundingClientRect(), s = sc.getBoundingClientRect();
+  if (r.top < s.top) sc.scrollTop -= s.top - r.top + 4; else if (r.bottom > s.bottom) sc.scrollTop += r.bottom - s.bottom + 4;
+}
+/** Paste where the menu was opened. T: a folder: into it, at its end; an item: after it, in its folder; none: the end of the list, in no folder. */
+function clipPaste(T) {
+  if (!shown() || !clipHas()) return false;
+  const where = !T ? 'end' : T.type === 'folder' ? 'into' : 'after', cut = CLIP.cut; let tops, all = 0;
+  if (cut) {
+    const ids = CLIP.ids.filter((id) => gi(id));
+    if (T && ids.includes(T.id)) { clipClear(); layRender(); say('Nothing was moved: it was pasted where it was cut.', 3000); return false; }
+    const r = C.moveItems(G.items, ids, T ? T.id : null, T ? where : undefined);
+    if (!r) { say('It cannot go there: a folder cannot be put into itself.', 3200); return false; } // (still cut: Paste somewhere else)
+    G.items = r.items; G.ix = null; G.ord = true; dOrd = true; for (const x of r.moved) mark(x);
+    tops = r.moved; for (const t of tops) all += C.under(G.items, t.id, IX()).length; clipClear(); log('globe.move', { n: tops.length, where, by: 'paste' });
+  } else {
+    const r = C.pasteItems(CLIP.list, () => `g${++G.seq}`), par = !T ? null : where === 'into' ? T.id : T.parent || null;
+    for (const k of r.tops) k.parent = par; for (const k of r.made) { G.items.push(k); mark(k); } G.ix = null; if (G.ord) dOrd = true;
+    if (where === 'after') { const m = C.moveItems(G.items, r.tops.map((x) => x.id), T.id, 'after'); if (m) { G.items = m.items; G.ix = null; G.ord = true; dOrd = true; } }
+    { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
+    tops = r.tops; all = r.made.length; log('globe.paste', { n: all, where });
+  }
+  if (!tops.length) return false;
+  let f = null; for (let p = tops[0].parent ? gi(tops[0].parent) : null, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) { if (!f) f = p; openF(p.id); } // (its folders shown open: the pasted rows are seen)
+  G.sel = tops[0].id; G.multi = new Set(tops.length > 1 ? tops.map((x) => x.id) : []); map.closePopup(); gDraw(); layRender(); laySee(G.sel);
+  say(`${cut ? 'Moved' : 'Pasted'}: ${clipWhat(tops, all)}${f ? `, into “${f.name}”` : ''}.`, 3600, `Globe: ${all} items ${cut ? 'cut and pasted' : 'pasted'}`); return true;
 }
 
 /* ---- the editor: a small window over the map, with tabs. Drag it by its title, size it by its corner. ----
@@ -675,7 +740,7 @@ function edRender() {
   const n = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
   if (G.tab === 'desc') {
     const folders = G.items.filter((x) => x.type === 'folder' && !gUnder(x, it));
-    H.push(`<label class="gg-field" for="ggEdDesc">Description<textarea id="ggEdDesc" data-f="desc" maxlength="4000" placeholder="Notes for whoever opens the KMZ">${esc(it.desc || '')}</textarea></label>`);
+    H.push(`<label class="gg-field" for="ggEdDesc">Description<textarea id="ggEdDesc" data-f="desc" maxlength="${DESC_MAX}" placeholder="Notes for whoever opens the KMZ">${esc(it.desc || '')}</textarea></label>`);
     if (!fold) H.push(`<div class="gg-field">Extended data<div class="gg-xd">${(it.data || []).map((r, i) => `<div class="r"><input type="text" id="ggEdk${i}" data-dk="${i}" value="${esc(r.k)}" placeholder="Field" aria-label="Field ${i + 1}"><input type="text" id="ggEdv${i}" data-dv="${i}" value="${esc(r.v)}" placeholder="Value" aria-label="Value ${i + 1}"><button type="button" class="del" data-a="delrow" data-v="${i}" aria-label="Remove this field">✕</button></div>`).join('')}<button type="button" class="gg-b" data-a="addrow">+ Add a field</button></div></div>`);
     H.push(`<label class="gg-field" for="ggEdParent">In folder<select id="ggEdParent" data-f="parent"><option value="">(the top of the list)</option>${folders.map((f) => `<option value="${f.id}"${f.id === it.parent ? ' selected' : ''}>${esc(gPath(f) ? `${gPath(f)} › ${f.name}` : f.name)}</option>`).join('')}</select></label>`);
     if (it.type === 'pin') H.push(`<div class="gg-field">Place<span class="ro" id="ggEdPlace">${C.fmtLL(it.lat, it.lon)}</span><small>Drag the pin on the map to move it.</small></div>`);
@@ -961,10 +1026,10 @@ async function impRead(file, into) {
         if (ci && r.items.length) { const fid = `f${ci}_top`; items.push({ id: fid, type: 'folder', name: cn.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); for (const x of r.items) if (x.parent == null) x.parent = fid; }
         for (const x of r.items) items.push(x); };
       count = () => items.length + (cur ? cur.count() : 0);
-      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: 16000 }); return cur; }, o); shut();
+      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, o); shut();
       if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into });
     } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(head))) {
-      const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: 16000 }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
+      const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: DESC_MAX }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); } // (not UTF-8: read as the Windows text it then mostly is)
       if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into });
     } else {
@@ -1095,7 +1160,7 @@ function findWire() {
 
 /* ================= the keys =================
    Ctrl+F / Cmd+F: Find, and back to the map (not while a sheet, a box or the Drawing is open, nor while typing in another field: the browser's own
-   find then). Esc: the menu, the list of matches, a drawing, the editor. While drawing: Enter finishes, Backspace / Delete / Ctrl+Z undo.
+   find then). Esc: the menu, the list of matches, a drawing, the editor, rows that were cut. While drawing: Enter finishes, Backspace / Delete / Ctrl+Z undo.
    The map's own keys (W A S D and the arrows move it, + and - zoom) are the app's and stay as they are: nothing here takes them. */
 function keysWire() {
   document.addEventListener('keydown', (e) => {
@@ -1115,6 +1180,7 @@ function keysWire() {
       if (document.activeElement === q || F.list) { e.preventDefault(); findBack(); return; }
       if (D) { drawCancel(false); return; }
       if (G.edit) { edClose(); return; }
+      if (CLIP.cut) { clipClear(); layRender(); say('The cut was let go: nothing moves.', 2200); }
       return;
     }
     if (!A.idle() || typing(e.target)) return;
@@ -1200,7 +1266,7 @@ function init(api) {
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
   GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
-    CV, LV, DND, hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+    CV, LV, DND, CLIP, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }

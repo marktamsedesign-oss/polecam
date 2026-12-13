@@ -15,6 +15,8 @@
      CSV read piece by piece are the same as read at once, at every cut; no limit of items; the KMZ written in pieces, packed, read back piece by
      piece, a reading stopped; a zip64 KMZ; rows put elsewhere ("add a drag and drop on layers … i want do draw folder to another folder … a
      multiple folder or pins or elements"): into a folder, before or after a row, several at once, a folder never into itself.
+   - (beta 7.55) Copy and Paste (13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?"): the
+     copy of what was picked (a folder with all in it, nothing twice), made into new items with ids of their own, pasted again; the list left as it is.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -415,6 +417,33 @@ test('rows put elsewhere: into a folder, before or after a row, to the end; seve
 });
 
 // (beta 7.54) the balloon's words: a description written as HTML made safe, links found in plain text
+test('Copy and Paste: a copy of what was picked as it is then (a folder with all in it, nothing twice), made into new items with ids of their own; the copy pasted again; the list left as it is', () => {
+  const L = () => [{ id: 'g3', type: 'pin', name: 'b', parent: 'g2', lat: 7.1, lon: 125.6, desc: 'note', data: [{ k: 'Owner', v: 'DEMO' }] }, { id: 'g1', type: 'folder', name: 'F1', parent: null, open: true }, { id: 'g2', type: 'folder', name: 'F2', parent: 'g1', open: false },
+    { id: 'g4', type: 'line', name: 'r', parent: 'g1', pts: [[7.1, 125.6], [7.2, 125.7]], color: '#e8590c', width: 4 }, { id: 'g5', type: 'pin', name: 'c', parent: null, lat: 7.3, lon: 125.8, vis: false }, { id: 'g6', type: 'folder', name: 'F3', parent: null }];
+  const tree = (items) => { const ix = P.listIndex(items), walk = (pid) => (ix.kids.get(pid) || []).map((x) => (x.type === 'folder' ? `${x.id}[${walk(x.id)}]` : x.id)).join(' '); return walk(null); };
+  const items = L(), was = JSON.stringify(items); assert.equal(tree(items), 'g1[g2[g3] g4] g5 g6[]');
+  // the picked ones not inside another picked one, in the list's order (a folder's item may stand before its folder in the list)
+  assert.deepEqual(P.topsOf(items, ['g5', 'g3', 'g1', 'g2']).map((x) => x.id), ['g1', 'g5']); assert.deepEqual(P.topsOf(items, ['g3', 'g4']).map((x) => x.id), ['g3', 'g4']); assert.deepEqual(P.topsOf(items, ['gone']), []);
+  // the copy: the picked ones with no folder, a folder followed by what is in it, the ids they had; every one a copy of its own
+  const cp = P.copyItems(items, ['g5', 'g3', 'g1']); assert.deepEqual(cp.map((x) => `${x.id}:${x.parent}`), ['g1:null', 'g2:g1', 'g3:g2', 'g4:g1', 'g5:null']);
+  assert.equal(JSON.stringify(items), was, 'the list is left as it is'); assert.ok(cp.every((c) => !items.includes(c))); assert.notEqual(cp[2].data, items[0].data); assert.notEqual(cp[3].pts, items[3].pts); assert.deepEqual(cp[3].pts, items[3].pts);
+  assert.deepEqual(P.copyItems(items, ['g3']).map((x) => `${x.id}:${x.parent}`), ['g3:null'], 'one item out of its folder'); assert.deepEqual(P.copyItems(items, []), []); assert.deepEqual(P.copyItems(items, ['gone']), []);
+  // what is changed in the list after Copy is not in the copy
+  items[0].name = 'changed'; items[0].data.push({ k: 'x', v: 'y' }); assert.equal(cp[2].name, 'b'); assert.equal(cp[2].data.length, 1);
+  // pasted: new ids, a folder's items in the new folder, all the rest the same; the tops are the ones to be put somewhere
+  let n = 6; const mk = () => `g${++n}`, r = P.pasteItems(cp, mk);
+  assert.deepEqual(r.made.map((x) => `${x.id}:${x.parent}`), ['g7:null', 'g8:g7', 'g9:g8', 'g10:g7', 'g11:null']); assert.deepEqual(r.tops.map((x) => x.id), ['g7', 'g11']);
+  const same = (a, b) => { const x = { ...a }, y = { ...b }; delete x.id; delete x.parent; delete y.id; delete y.parent; return JSON.stringify(x) === JSON.stringify(y); }; assert.ok(r.made.every((m, i) => same(m, cp[i])), 'name, place, look, description, data, shown or not, open or not');
+  assert.equal(r.made[4].vis, false); assert.equal(r.made[1].open, false);
+  // again: other ids, and the first paste is not touched; the copy still as it was
+  const r2 = P.pasteItems(cp, mk); assert.deepEqual(r2.made.map((x) => x.id), ['g12', 'g13', 'g14', 'g15', 'g16']); r2.made[2].data[0].v = 'other'; assert.equal(r.made[2].data[0].v, 'DEMO'); assert.equal(cp[2].data[0].v, 'DEMO'); assert.deepEqual(cp.map((x) => x.id), ['g1', 'g2', 'g3', 'g4', 'g5']);
+  // put in the list: into a folder (the copy of a folder may go into the folder it was made from), after an item
+  const all = L().concat(r.made); for (const t of r.tops) t.parent = 'g6'; assert.equal(tree(all), 'g1[g2[g3] g4] g5 g6[g7[g8[g9] g10] g11]');
+  const one = P.pasteItems(P.copyItems(L(), ['g1']), mk), l2 = L().concat(one.made); one.tops[0].parent = 'g1'; assert.equal(tree(l2), 'g1[g2[g3] g4 g17[g18[g19] g20]] g5 g6[]');
+  const l3 = L(), p3 = P.pasteItems(P.copyItems(l3, ['g5']), mk), m = P.moveItems(l3.concat(p3.made), p3.tops.map((x) => x.id), 'g3', 'after'); assert.equal(tree(m.items), 'g1[g2[g3 g21] g4] g5 g6[]');
+  // an item whose folder is not in what was given counts as a top one; nothing given, nothing made
+  assert.deepEqual(P.pasteItems([{ id: 'a', type: 'pin', parent: 'nowhere' }], mk).tops.map((x) => x.parent), [null]); assert.deepEqual(P.pasteItems(null, mk), { made: [], tops: [] });
+});
 test('a text written as HTML is told from a plain one; a link that may be opened: http, https, mailto, tel, and nothing else', () => {
   for (const s of ['<b>x</b>', 'a<br/>b', '</td>', 'Tom &amp; Co', 'arrow &#8599;', '&#x2197;', '<div class="foc" style="width:400px">']) assert.equal(P.isHtml(s), true, s);
   for (const s of ['', null, 'plain words', 'a < b and c > d', '5<6', 'R&D', 'AT&T; yes', 'x & y']) assert.equal(P.isHtml(s), false, String(s));
