@@ -4,6 +4,29 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.56 / 2.45.57 = main 2.45.57 (on beta 7.55 and main 2.45.56): everything of the beta on main
+
+The owner (13 Dec, with a brief of what main lacked): "Check this file and see to it that all beta features is moved to the main", then
+"Yes push to main and beta". Main takes the beta's files as they are: Beta 7.42 and 7.44 to 7.49 below and the two CEF items of 7.41
+(items 118, 119), about 4,200 lines in 30 app files, `vendor/cmd/txtedit.js` new, 30 new test files. Beta changes only its number, so both
+are the same version (a file from a newer version is said so before it is opened, `fileNewer`). From here the two branches hold the same
+files but `VERSION` in `sw.js` (and each one's results in this file).
+
+Checked first (13 Dec): of main's lines that the beta's files lack (55 files; every version of each on beta read), none was main's own but
+its `VERSION` and its results in this file: each was on the beta at an earlier time, or is a line the beta made longer. No file only on
+main; the workflows the same; the 50 commits of the brief all on beta. Nothing in the app is shown only in the beta but its name, its
+badge, where it gets its updates and its join links (`BETA`). The APK workflows' check of the app's files: 65, none missing.
+
+Run before the push (13 Dec) on main's copy (the beta's: the same files but `sw.js`): the quick suite (`node --test --test-concurrency=3
+tests/*.test.cjs tests/*.spec.cjs`, 113 files, every `*.cjs` of `tests/run_all.py`'s list among them): 771 of 774, none failed, 3 skipped
+(two screenshot tests, the private template). The regression that needs no private input (`python3 tests/run_all.py --only regression/`):
+38 files passed, 2291 of 2291 checks, none failed (82 min; the 38 files that need private inputs skipped). On the beta's copy with its
+numbers: `tests/offline.test.cjs`, `tests/offline.spec.cjs`, `tests/tutorial-search.test.cjs` and `tests/share-shown.spec.cjs`, 52 of 52.
+
+Still to run, for this and for Beta 7.42 to 7.55 below: the regression files that need private inputs (the company plan template for
+t237a_v18 / t237e / t24217a_v18, a road pack, the large files, an older build: 38 files skipped); the APK on two phones; Firefox and Safari
+(the browser tests run in Chromium only).
+
 ## Beta 7.55 / 2.45.56 = main 2.45.56 (on beta 7.54 and main 2.45.55): Globe: Copy, Cut and Paste
 
 The owner (13 Dec): "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?", and "push the updated fix on the main and beta with
