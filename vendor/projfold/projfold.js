@@ -1,0 +1,206 @@
+/* G-eSAA project folders (beta 7.57): the parts with no screen. The owner (13 Dec): "Let users organize projects in folders (new, rename, delete).
+   Folders can hold folders. Users can move one or several projects or folders into a folder by dragging … Add Cut and Paste." Here: the list of
+   folders made safe, which folder a project is in, the rows of the list (folders first, then their projects, a search that opens the folders on
+   the way), a move of one or several, a folder deleted (what it holds moves up), the counts, what was cut and where it is pasted, and the
+   folders of a project as its backup carries them. Run by the page (window.GeProjFold) and by the tests (tests/project-folders.test.cjs: require).
+
+   The data, on the phone only: folders = [{ id, name, parent, open }] (parent: '' or a folder's id; the order of the array is the order shown),
+   and meta[project].folder = a folder's id (none, '' or an id that is no longer there: the top of the list). A project's name and its records
+   are never touched. A row's key: 'f:' + a folder's id, 'p:' + a project's name. */
+(function (root, make) { const api = make(); if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GeProjFold = api; })(typeof self !== 'undefined' ? self : this, function () {
+'use strict';
+const NAME_MAX = 60, PATH_MAX = 40;
+const fkey = (id) => `f:${id}`, pkey = (name) => `p:${name}`;
+const kindOf = (key) => String(key).slice(0, 1), valOf = (key) => String(key).slice(2);
+/** A folder's name as it is kept: one line, no spaces at its ends, 60 characters at most. */
+function cleanName(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim(); }
+const index = (list) => new Map((list || []).map((f) => [f.id, f]));
+
+/** The list made safe: every folder with an id of its own and a name, in a folder that is there, and none inside itself. Returns
+    { list, changed } (changed: something was put right; the list given is not touched). */
+function clean(list) {
+  const src = Array.isArray(list) ? list : [], out = [], seen = new Set();
+  for (const f of src) {
+    if (!f || typeof f !== 'object') continue;
+    const id = String(f.id == null ? '' : f.id); if (!id || seen.has(id)) continue; seen.add(id);
+    out.push({ id, name: cleanName(f.name) || 'Folder', parent: String(f.parent == null ? '' : f.parent), open: f.open !== false });
+  }
+  const by = index(out);
+  for (const f of out) if (f.parent && (f.parent === f.id || !by.has(f.parent))) f.parent = '';
+  for (const f of out) { // a folder inside itself, through others: it goes to the top
+    const walk = new Set([f.id]); let p = f.parent;
+    while (p) { if (walk.has(p)) { f.parent = ''; break; } walk.add(p); p = by.get(p).parent; }
+  }
+  return { list: out, changed: !Array.isArray(list) || JSON.stringify(out) !== JSON.stringify(list) };
+}
+/** The folder a project is in: its id, or '' (the top of the list: no folder, or one that is no longer there). */
+function folderOf(list, meta, name) { const id = meta && meta[name] && meta[name].folder; return id && (list || []).some((f) => f.id === id) ? String(id) : ''; }
+/** The folders directly in a folder ('' = the top), in their order. */
+function kids(list, parent) { return (list || []).filter((f) => f.parent === (parent || '')); }
+/** A folder's way from the top: its folders, the outermost first, itself last ([] for '' or an id not there). */
+function path(list, id) { const by = index(list), out = []; let f = by.get(id), n = 0; while (f && n++ < 500) { out.unshift(f); f = f.parent ? by.get(f.parent) : null; } return out; }
+function pathText(list, id, sep) { return path(list, id).map((f) => f.name).join(sep || ' › '); }
+/** A folder and every folder in it, at any depth: a Set of ids. */
+function under(list, id) { const S = new Set(), go = (x) => { if (S.has(x)) return; S.add(x); for (const f of list || []) if (f.parent === x) go(f.id); }; if (index(list).has(id)) go(id); return S; }
+/** Is this name taken by another folder at the same place (capitals or not)? */
+function nameTaken(list, parent, name, exceptId) { const n = cleanName(name).toLowerCase(); return kids(list, parent).some((f) => f.id !== exceptId && f.name.toLowerCase() === n); }
+let seq = 0;
+const newId = () => `pf${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+/** A new folder, in a folder or at the top ('' or an id not there). Returns { ok, id } or { ok: false, error: 'name' | 'taken' }. */
+function add(list, name, parent, id) {
+  const n = cleanName(name), par = index(list).has(parent) ? parent : ''; if (!n) return { ok: false, error: 'name' };
+  if (nameTaken(list, par, n)) return { ok: false, error: 'taken' };
+  const nid = id && !index(list).has(String(id)) ? String(id) : newId(); list.push({ id: nid, name: n, parent: par, open: true });
+  return { ok: true, id: nid };
+}
+function rename(list, id, name) {
+  const f = index(list).get(id), n = cleanName(name); if (!f) return { ok: false, error: 'gone' }; if (!n) return { ok: false, error: 'name' };
+  if (nameTaken(list, f.parent, n, id)) return { ok: false, error: 'taken' };
+  f.name = n; return { ok: true };
+}
+function setOpen(list, id, open) { const f = index(list).get(id); if (!f || f.open === !!open) return false; f.open = !!open; return true; }
+/** What a folder holds directly: { folders, projects } (how many), among the projects given. */
+function holds(list, meta, names, id) { return { folders: kids(list, id).length, projects: (names || []).filter((n) => folderOf(list, meta, n) === id).length }; }
+/** A folder deleted: nothing in it is deleted. Its folders take its place, in their order, and its projects go to the folder it was in (or
+    the top). Returns { ok, folders, projects, parent }. */
+function remove(list, meta, id) {
+  const f = index(list).get(id); if (!f) return { ok: false, error: 'gone' };
+  const mine = kids(list, id), next = []; let projects = 0;
+  for (const g of list) { if (g === f) { for (const k of mine) { k.parent = f.parent; next.push(k); } } else if (!mine.includes(g)) next.push(g); }
+  list.splice(0, list.length, ...next);
+  for (const n of Object.keys(meta || {})) { const m = meta[n]; if (m && m.folder === id) { projects++; if (f.parent) m.folder = f.parent; else delete m.folder; } }
+  return { ok: true, folders: mine.length, projects, parent: f.parent };
+}
+/** Of the rows picked, the ones to move: a project or a folder inside a picked folder goes with that folder, so it is left out. */
+function tops(list, meta, keys) {
+  const by = index(list), F = new Set(), out = [], seen = new Set();
+  for (const k of keys || []) if (kindOf(k) === 'f' && by.has(valOf(k))) F.add(valOf(k));
+  const inPicked = (id) => { let p = id, n = 0; while (p && n++ < 500) { if (F.has(p)) return true; p = (by.get(p) || {}).parent; } return false; };
+  for (const k of keys || []) {
+    if (seen.has(k)) continue; seen.add(k);
+    if (kindOf(k) === 'f') { const f = by.get(valOf(k)); if (f && !inPicked(f.parent)) out.push(k); }
+    else if (kindOf(k) === 'p' && valOf(k) && !inPicked(folderOf(list, meta, valOf(k)))) out.push(k);
+  }
+  return out;
+}
+/** Can these rows go into this folder ('' = the top)? Never a folder into itself or into a folder inside it. */
+function canMove(list, keys, parent) {
+  const by = index(list), par = parent || ''; if (par && !by.has(par)) return false;
+  for (const k of keys || []) if (kindOf(k) === 'f' && under(list, valOf(k)).has(par)) return false;
+  return true;
+}
+/** One or several rows moved: into a folder ('' = the top), the folders among them put before one of its folders (to.before: its id) or
+    after the last. The projects keep the list's own order. Returns { ok, folders, projects } or { ok: false, error: 'self' | 'parent' | 'none' }. */
+function move(list, meta, keys, to) {
+  const by = index(list), par = (to && to.parent) || ''; if (par && !by.has(par)) return { ok: false, error: 'parent' };
+  const T = tops(list, meta, keys); if (!T.length) return { ok: false, error: 'none' };
+  if (!canMove(list, T, par)) return { ok: false, error: 'self' };
+  const ids = new Set(T.filter((k) => kindOf(k) === 'f').map(valOf)), moved = list.filter((f) => ids.has(f.id));
+  let before = to && to.before != null && by.has(String(to.before)) && by.get(String(to.before)).parent === par ? String(to.before) : null;
+  if (before && ids.has(before)) { const sib = kids(list, par), i = sib.findIndex((f) => f.id === before), nx = sib.slice(i + 1).find((f) => !ids.has(f.id)); before = nx ? nx.id : null; } // (put before one of themselves: before the next that stays)
+  if (moved.length) {
+    const rest = list.filter((f) => !ids.has(f.id)); for (const f of moved) f.parent = par;
+    let at = before ? rest.findIndex((f) => f.id === before) : -1;
+    if (at < 0) { at = rest.length; for (let i = rest.length - 1; i >= 0; i--) if (rest[i].parent === par) { at = i + 1; break; } } // (after the last folder there)
+    rest.splice(at, 0, ...moved); list.splice(0, list.length, ...rest);
+  }
+  let projects = 0;
+  for (const k of T) if (kindOf(k) === 'p') { const n = valOf(k); if (meta) { const m = meta[n] || (meta[n] = {}); if (par) m.folder = par; else delete m.folder; } projects++; }
+  return { ok: true, folders: moved.length, projects, parent: par };
+}
+/** Where a row let go over another row goes. over: that row's key ('' = the empty part under the list); zone: 'before', 'into' or 'after' (a
+    folder's top, middle or bottom; a project has no middle). Returns { parent, before } for move(). */
+function dropTo(list, meta, over, zone) {
+  const by = index(list);
+  if (kindOf(over) === 'f' && by.has(valOf(over))) {
+    const f = by.get(valOf(over)); if (zone === 'into') return { parent: f.id, before: null };
+    if (zone === 'before') return { parent: f.parent, before: f.id };
+    const sib = kids(list, f.parent), nx = sib[sib.indexOf(f) + 1]; return { parent: f.parent, before: nx ? nx.id : null };
+  }
+  if (kindOf(over) === 'p' && valOf(over)) return { parent: folderOf(list, meta, valOf(over)), before: null }; // (between two projects: the folder they are in)
+  return { parent: '', before: null };
+}
+/** How many projects each folder holds, the ones in its folders too: { by: Map(id → n), own: Map(id → n directly in it), top: n at the top }. */
+function counts(list, meta, names) {
+  const own = new Map((list || []).map((f) => [f.id, 0])), by = new Map(); let top = 0;
+  for (const n of names || []) { const id = folderOf(list, meta, n); if (id) own.set(id, own.get(id) + 1); else top++; }
+  const sum = (id, walk) => { if (by.has(id)) return by.get(id); if (walk.has(id)) return 0; walk.add(id); let t = own.get(id) || 0; for (const f of list || []) if (f.parent === id) t += sum(f.id, walk); by.set(id, t); return t; };
+  for (const f of list || []) sum(f.id, new Set());
+  return { by, own, top };
+}
+/** The rows of the list, top to bottom: in each folder its folders first (in their order), then its projects (opts.sort). A closed folder
+    shows nothing of what it holds.
+    opts.keep(name): the project passes the filters that are on (else it is not listed; its folder still is).
+    opts.search: a search is on: opts.hit(name) says a project matches, opts.hitFolder(folder) that a folder's name does. Only the projects
+      found are listed, each inside its folders, opened for the search (their own open or closed is not changed); a folder whose name
+      matches is listed with all it holds.
+    opts.reveal: project names whose folders are shown open this once.
+    Returns [{ kind: 'f', key, id, name, depth, open, kept, n, shown, parent }, { kind: 'p', key, name, depth, folder }]
+    (n: the projects in the folder and its folders; shown: those of them that pass the filters and the search). */
+function rows(list, meta, names, opts) {
+  const o = opts || {}, L = list || [], by = index(L), keep = o.keep || (() => true), search = !!o.search, hit = o.hit || (() => true), hitFolder = o.hitFolder || (() => false);
+  const sort = o.sort || ((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  const inF = new Map([['', []]]); for (const f of L) inF.set(f.id, []);
+  for (const n of names || []) inF.get(folderOf(L, meta, n)).push(n);
+  const sub = new Map([['', []]]); for (const f of L) sub.set(f.id, []);
+  for (const f of L) (sub.get(by.has(f.parent) ? f.parent : '') || sub.get('')).push(f);
+  const reveal = new Set(); for (const n of [].concat(o.reveal || [])) for (const f of path(L, folderOf(L, meta, n))) reveal.add(f.id);
+  const all = new Map(), vis = new Map(), nameHit = new Map(), listed = new Map();
+  const visible = (n, named) => keep(n) && (!search || named || hit(n));
+  const fill = (id, named, walk) => { // counts below a folder; named: a folder above it matches the search by its name
+    if (walk.has(id)) return [0, 0]; walk.add(id);
+    const me = named || (search && id !== '' && !!hitFolder(by.get(id))); if (id !== '') nameHit.set(id, me);
+    let a = inF.get(id).length, v = inF.get(id).filter((n) => visible(n, me)).length, any = me;
+    for (const f of sub.get(id)) { const [fa, fv] = fill(f.id, me, walk); a += fa; v += fv; if (listed.get(f.id)) any = true; }
+    all.set(id, a); vis.set(id, v); listed.set(id, !search || any || v > 0); return [a, v];
+  };
+  fill('', false, new Set());
+  const out = [];
+  const put = (id, depth) => {
+    for (const f of sub.get(id)) {
+      if (!listed.get(f.id)) continue;
+      const open = search || reveal.has(f.id) ? true : f.open !== false;
+      out.push({ kind: 'f', key: fkey(f.id), id: f.id, name: f.name, depth, open, kept: f.open !== false, n: all.get(f.id), shown: vis.get(f.id), parent: f.parent });
+      if (open) put(f.id, depth + 1);
+    }
+    const named = id !== '' && nameHit.get(id);
+    for (const n of inF.get(id).filter((x) => visible(x, named)).sort(sort)) out.push({ kind: 'p', key: pkey(n), name: n, depth, folder: id });
+  };
+  put('', 0);
+  return out;
+}
+/** Every folder as a list to choose from, top to bottom, each with its depth: for "Move to folder…". no: true where these rows cannot go
+    (a folder into itself or into one of its own). */
+function targets(list, keys) {
+  const out = [], put = (id, depth) => { for (const f of kids(list, id)) { out.push({ id: f.id, name: f.name, depth, no: !canMove(list, keys || [], f.id) }); put(f.id, depth + 1); } };
+  put('', 0); return out;
+}
+/** Cut: the rows that will move when they are pasted (only kept while the app is open). Paste: they go into a folder ('' = the top), the
+    folders after the ones there; a row deleted meanwhile is left out. alive(name): is this project still on the phone? */
+function cut(list, meta, keys) { return { keys: tops(list, meta, keys), at: Date.now() }; }
+function paste(list, meta, clip, parent, alive) {
+  const by = index(list), keys = ((clip && clip.keys) || []).filter((k) => (kindOf(k) === 'f' ? by.has(valOf(k)) : !alive || alive(valOf(k))));
+  if (!keys.length) return { ok: false, error: 'none' };
+  return move(list, meta, keys, { parent: parent || '', before: null });
+}
+/** The folders of a project as its backup carries them: the folder it is in and the ones that one is in, the outermost first
+    ([{ id, name, parent }]), or null at the top. */
+function pathOut(list, meta, name) { const p = path(list, folderOf(list, meta, name)); return p.length ? p.map((f) => ({ id: f.id, name: f.name, parent: f.parent })) : null; }
+/** A project back from a backup: the folders its backup carried (m.pfPath) are made again where they are no longer there, and the project is
+    in the innermost. Returns true when the list or the project's details changed. m.pfPath is taken out. */
+function adopt(list, m) {
+  if (!m || typeof m !== 'object' || !('pfPath' in m)) return false;
+  const P = Array.isArray(m.pfPath) ? m.pfPath.slice(0, PATH_MAX) : []; delete m.pfPath;
+  let par = '';
+  for (const x of P) {
+    const id = x && x.id != null ? String(x.id) : ''; if (!id) break;
+    const had = index(list).get(id);
+    if (had) { par = had.id; continue; } // (still there, as this phone has it now: its name and its place stay)
+    const name = cleanName(x.name) || 'Folder'; if (nameTaken(list, par, name)) { const same = kids(list, par).find((f) => f.name.toLowerCase() === name.toLowerCase()); par = same.id; continue; } // (a folder of that name is there: the project goes in it)
+    list.push({ id, name, parent: par, open: true }); par = id;
+  }
+  if (par) m.folder = par; else if (m.folder && !index(list).has(String(m.folder))) delete m.folder;
+  return true;
+}
+return { NAME_MAX, fkey, pkey, kindOf, valOf, cleanName, clean, folderOf, kids, path, pathText, under, nameTaken, add, rename, setOpen, holds, remove, tops, canMove, move, dropTo, counts, rows, targets, cut, paste, pathOut, adopt };
+});
