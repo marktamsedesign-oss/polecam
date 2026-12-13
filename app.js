@@ -14952,7 +14952,7 @@
     drwRef.delete(name); // ((beta 7.57) its Drawing's items as last seen: a project of that name later is not compared with them)
     for (const A of [drwUndoStack, drwRedoStack]) for (let j = A.length - 1; j >= 0; j--) if (A[j].project === name) A.splice(j, 1); // (and its Drawing's Undo and Redo steps)
     for (const k of [...rhStk.keys()]) if (k.startsWith(`${name}|`)) rhStk.delete(k);
-    const keep = {}; if (rep) for (const k of ['shares', 'recv', 'updates', 'team', 'chg', 'folder']) if (m[k] !== undefined) keep[k] = m[k];
+    const keep = {}; if (rep) for (const k of ['shares', 'recv', 'updates', 'team', 'chg', 'folder', 'lookSaid']) if (m[k] !== undefined) keep[k] = m[k]; // (lookSaid: “came with its own Plan style” was said for it once)
     if (S.meta) delete S.meta[name];
     await tplSweep(); // ((beta 7.57, matching shares) the template and logo that came with it, when no other project uses them)
     if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
@@ -19869,7 +19869,7 @@
     let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
     if (mode !== 'merge' && proj) {
       if (mode === 'both') proj = bothName(proj, o.who);
-      else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) keep = await deleteProjectNow(proj, { replace: true }); // (Replace; or what was left of a project of that name)
+      else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) { o.lookWas = JSON.stringify(pmeta(proj).look || null); keep = await deleteProjectNow(proj, { replace: true }); } // (Replace; or what was left of a project of that name)
       const A = await idsApart(z, meta, pre, mode === 'both'); z = A.z; meta = { ...A.meta, project: proj, points: A.meta.points.map((p) => (p.project === proj ? p : { ...p, project: proj })) };
     }
     const sameOne = mode === 'merge' && proj && meta.points.some((p) => points.some((x) => x.id === p.id && x.project === proj)); // this project came from the same file before
@@ -19952,6 +19952,7 @@
       if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
       if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
+      if (keep && keep.lookSaid && S.meta[proj] && S.meta[proj].look && JSON.stringify(S.meta[proj].look) === o.lookWas) S.meta[proj].lookSaid = 1; // ((beta 7.57) Replace: the same Plan style as the copy it replaces came with: said once, not again)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
         S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
