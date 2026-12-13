@@ -1,7 +1,7 @@
 /* G-eSAA (PoleCam) offline cache: keeps the app itself available with no signal.
    Map tiles are cached separately by the app (IndexedDB). Bump VERSION after editing any file (and APP_VER in app.js with it, the same
    number: a version whose app.js is another number is not kept, see install). */
-const VERSION = 'polecam-v2.45.56';
+const VERSION = 'polecam-v2.45.57';
 /* v2.43: the beta website (…/polecam/beta/) shares the address of G-eSAA's: its offline copy has its own names, and each
    cleans up only its own copies. */
 const BETA_WEB = /\/beta\/sw\.js$/.test(self.location.pathname);
@@ -20,6 +20,8 @@ const SHELL = [
   'vendor/globe/globecore.js', 'vendor/globe/globe.js', 'vendor/globe/globe.css',
   // (stage 32, item 91, box selection) the window / crossing box of the Drawing and the CEF editor (under vendor/: copied with vendor/)
   'vendor/cmd/boxsel.js',
+  // (stage 37, item 138, Edit text) the Edit text dialog of the splicing details' and the CEF plan's labels (under vendor/: copied with vendor/)
+  'vendor/cmd/txtedit.js',
   // v2.44.3 beta 4.6: the splicing details (their own page, shown in a frame: the page, its style, the questions and the drawing engine)
   'vendor/splice/splice.html', 'vendor/splice/ask.js', 'vendor/splice/splice.js',
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files

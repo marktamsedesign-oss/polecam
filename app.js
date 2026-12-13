@@ -569,7 +569,7 @@
     // v2.29: from the legend of the drawing template: a new arm on the pole, its guying (several), a maintenance loop
     arm: ['Single arm', 'Double arm', 'Extension arm 26"', 'Extension arm 44.5"', '10-pin alley arm'], guy: ['Head guy', 'Side guy', 'Sidewalk guy', 'Sidewalk head guy', 'Pole-to-pole guy', 'Down guy'], mloop: ['Yes'],
     // v2.37: the NAP's kind, a double LCP, grounding and a riser on the pole (drawn with their models on the plan)
-    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'Double LCP 2x1:8'], lcp: ['Single LCP', 'Double LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP
+    napType: ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8'], lcp: ['Single LCP', 'Double LCP'], ground: ['Yes', 'No'], riser: ['Yes'], // v2.41: the LCP (local convergence point, 1:4 splitter) is a box on the pole like a NAP ((stage 39, item 148) and its 1:8 and 1:16)
     // v2.39: the pole clamps (figure 8, messenger and guys); left blank, the plan picks them from the route, the guys and the arm
     clampType: ['CA', 'GCA', '2A', 'DEG', 'RL'] };
   const BOQ_MULTI = new Set(['guy', 'clampType']); // several at once: "Head guy + Side guy", "DEG + GCA" (v2.39)
@@ -999,6 +999,11 @@
       let shut = false; try { const w = $('spliceFrame').contentWindow; shut = !!(w && w.AskPage && w.AskPage.back && w.AskPage.back()); } catch (e) { /* not loaded yet */ }
       if (shut) { history.pushState({ sheet: 'spliceSheet' }, ''); return; }
     }
+    // (stage 37, item 138) the CEF plan: its Edit text closes first, not the plan
+    if (!pendingClose.length && stack[stack.length - 1] === 'cefSheet') {
+      let shut = false; try { const w = $('cefFrame').contentWindow; shut = !!(w && w.CEF && w.CEF.back && w.CEF.back()); } catch (e) { /* not loaded yet */ }
+      if (shut) { history.pushState({ sheet: 'cefSheet' }, ''); return; }
+    }
     // v2.21: the phone's Back on a record with unsaved changes: it stays open and asks
     if (!pendingClose.length && stack[stack.length - 1] === 'editor' && ed && !ed.closeOK && edDirty()) {
       history.pushState({ sheet: 'editor' }, '');
@@ -1098,10 +1103,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.56';
+  const APP_VER = '2.45.57';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.41'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.56'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -1915,7 +1920,7 @@
      no pin for (it was recorded with the camera only), until one is picked on this phone. Each kind is a record the app already has:
      a pole (as before: Proposed in an As-Plan, New in an As-Built, a Globe pole, put on a cable's span it is offered onto that cable,
      ppOnCable; but no PP- number given: an ID typed, or the generic P- number at Save), a pull-off or cross-over (beta 6.9, jnPlaced),
-     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 (NAP-): they stand on their pole, the nearest pole of the
+     a closure pin (CL-) and a NAP pin of the kind Dummy NAP or LCP 1x4 (stage 39: or 1x8, 1x16) (NAP-): they stand on their pole, the nearest pole of the
      route within 30 m, as the Drawing, the plan, the loops and the route check take NAP and closure pins; a handhole, manhole or
      service box (UG_BOXES); a tower or OLT site, an ODC. The closure, NAP and box kinds start Proposed (an As-Built: New; an Audit:
      Existing). Not in the list: a hybrid closure (the app's closure is the hybrid closure: one kind in the plan, the BOQ and the PMI),
@@ -1925,12 +1930,15 @@
     ['Poles and corners', [{ k: 'pole', n: 'Pole', sub: 'new', el: 'Pole', pole: true }, { k: 'po', n: 'Pull-off', sub: '3 poles', el: 'Pull-off', pole: true },
       { k: 'co', n: 'Cross-over', sub: '4 poles', el: 'Cross-over', pole: true }]],
     ['On the cable', [{ k: 'cl', n: 'Hybrid closure', sub: 'CL · on its pole', el: 'Closure', nw: true } /* (the owner: one kind of closure, the hybrid closure, named so) */, { k: 'dnap', n: 'Dummy NAP box', sub: 'DN · on its pole', el: 'NAP', boq: { napType: 'Dummy NAP' }, nw: true, size: true },
-      { k: 'lcp', n: 'LCP', sub: '1:4 · on its pole', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true }]],
+      { k: 'lcp', n: 'LCP', sub: '1:4 · 1:8 · 1:16', el: 'NAP', boq: { napType: 'LCP 1x4' }, nw: true, size: true, more: 'lcp' }]],
     ['Boxes underground', [{ k: 'hh', n: 'Handhole', sub: 'HH', el: 'Handhole', nw: true }, { k: 'mh', n: 'Manhole', sub: 'MH', el: 'Manhole', nw: true },
       { k: 'sb', n: 'Service box', sub: 'SB', el: 'Service box', nw: true }]],
     ['Sites', [{ k: 'tower', n: 'Tower', sub: 'site', el: 'Site', site: 'Tower' }, { k: 'odc', n: 'ODC', sub: 'cabinet', el: 'ODC' }, { k: 'olt', n: 'OLT', sub: 'site', el: 'Site', site: 'OLT' }]],
   ];
-  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).map((x) => [x.k, x]));
+  /* (stage 39, item 148) the owner: "i cannot see 1:8 or 1:16 on the pin selection": LCP asks which splitter next (1:4 as before, 1:8, 1:16), its symbol
+     L4, L8 or L16 (one tile in the list: the phone's list is full) */
+  const PIN_MORE = { lcp: ['LCP: which splitter?', [['lcp', '1:4'], ['lcp8', '1:8'], ['lcp16', '1:16']].map(([k, r]) => ({ k, n: `LCP ${r}`, sub: 'on its pole', el: 'NAP', boq: { napType: `LCP 1x${r.slice(2)}` }, size: true }))] };
+  const PIN_BY = new Map(PIN_KINDS.flatMap(([, L]) => L).concat(PIN_MORE.lcp[1].slice(1)).map((x) => [x.k, x]));
   /** (beta 7.9, Add Pin) the status a pin of kind x starts with ('' : the survey has none, or its usual one, svDefaultStatus): a pole, pull-off or
       cross-over as before (ppStatus); a tower, OLT or ODC its usual one (Existing is set for the homing site); the others proposed. */
   function pinStatus(x) {
@@ -1955,8 +1963,13 @@
       btns.push({ label: `${x.n} (${x.sub})`, value: x.k, group: first ? g : '', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: x.n, sub: x.sub, isNew: !!x.nw && !seen[x.k] } }); first = false; }); });
     btns.push({ label: 'Cancel', value: '' });
     const k = await ask('Add Pin: what is it?', where === 'draw' ? 'Pick one, then tap the Drawing where it goes. Its record opens for its name; no photo needed.' : 'Pick one, then drag the map so the pin is where it goes. Its record opens for its name; no photo needed.', btns);
-    const x = PIN_BY.get(k) || null;
+    let x = PIN_BY.get(k) || null;
     if (x && x.nw && !seen[x.k]) { S.pinSeen = { ...seen, [x.k]: 1 }; persist(); } // (its NEW goes once it was picked on this phone)
+    if (x && x.more && PIN_MORE[x.more]) { // ((stage 39, item 148) an LCP: which splitter)
+      const [q, L] = PIN_MORE[x.more], st = pinStatus(x) || (svStatuses(x.el).length ? svDefaultStatus(x.el) : '');
+      const k2 = await ask(q, 'Its record can change it later (NAP TYPE).', L.map((y, i) => { const sy = symOfRec(y.el, st, '', y.boq, globeType()); return { label: `${y.n} (${y.sub})`, value: y.k, group: i ? '' : 'LCP', pin: { svg: symSvg(sy.kind, sy.isNew, 40), name: y.n, sub: y.sub, isNew: false } }; }).concat([{ label: 'Cancel', value: '' }]));
+      x = PIN_BY.get(k2) || null;
+    }
     return x;
   }
   async function pinAddAt(at) {
@@ -2249,12 +2262,17 @@
     items.forEach((it) => { if (it.el !== 'NAP' && it.el !== 'Closure') return; let best = null, bd = 30; poles.forEach((q) => { const dd = Math.hypot(q.xy[0] - it.xy[0], q.xy[1] - it.xy[1]); if (dd < bd) { bd = dd; best = q; } }); it.on = best; });
     const was = again && drw && drw.project === S.project ? drw : null; // ((beta 7.14, View / Edit) drawn anew in the same visit (its records changed, Edit route): as it was; else View)
     drw = { project: S.project, items, spans: R.spans.map((sp) => ({ sp, a: U(sp.a), b: U(sp.b) })), /* v2.42.23 */ fibs: drwFibs(R, U), exHops: R.fib ? [...R.fib.hops.values()].filter((h) => !h.s && h.fs.some((f) => f.ex)).map((h) => ({ a: U(R.fib.by.get(h.a)), b: U(R.fib.by.get(h.b)), ia: String(h.a), ib: String(h.b), lbl: h.fs.filter((f) => f.ex).map((f) => runLbl((cabLabelOf({ lanes: [f] }, 'a')[0] || {}).t || '', R.fib.list.filter((x) => x.path.length > 1).length > 1 ? f.n : 0)).join(' / ') })) : [], /* (v2.42.23: with its run) */ R, LA: autoLoops(pts, R), /* v2.42.20: + exHops, existing cables off the new route */ ref, labels: true, view: null, ptrs: new Map(), sel: null, mapKind: drwMapKind(), under: null, zone: z, south: pts[0].lat < 0, seq: new Map() };
+    drw.GA = gndAuto(pts, R, drw.LA); // ((stage 36, item 135) the poles the app grounds (GR*)
     drw.plan = rhShowK(); // ((beta 7.24, RTA strategy) the plan shown: 'a' (the RTA plan, as before) or 'b' (the proposed poles plan))
     if (was && was.mapKind === drw.mapKind && was.zone === z) { drw.under = was.under; drw.underKey = was.underKey; drw.underWarned = was.underWarned; } // ((beta 7.21, fast edits) made again (a record moved on it): the map under it kept, not got again (the owner's video: "once the map underneath disappears"))
     drw.blocks = drwBlocks(items, R, U); // v2.42.24: the dummy NAPs and closures on the cable
     drw.mode = was && was.mode === 'edit' ? 'edit' : 'view'; drw.modeSaid = !!(was && was.modeSaid); drw.guideSaid = !!(was && was.guideSaid); if (!was) { drwModeSay(null); drwChgOpen(false); } // ((beta 7.14, View / Edit) the Drawing opens in View, every time (another project, another visit))
     $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); // ((beta 7.11, Drawing tools) nothing selected on it yet: no toolbar)
-    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null; drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
+    { const M = drwPhMem.get(S.project); drw.ph = M && M.row === rowIdx() && (M.rh || 'a') === drw.plan && dxfMode() === 'tpl' ? M : null;
+      if (!(drw.ph && drw.ph.plan) && dxfMode() === 'tpl') { // ((stage 35, item 123) none in memory: the plan kept on the phone, at once (read now if the app has not yet: shown when it comes, unless the plan made came first)
+        const K = psTake(S.project, drw.plan); if (K) drw.ph = K;
+        else if (psRec === undefined) { const me = drw; psLoad().then(() => { if (drw !== me || $('drawing').hidden || (drw.ph && drw.ph.plan)) return; const K2 = psTake(me.project, me.plan); if (!K2) return; drw.ph = K2; drw.plWant = true; if (drw.phBusy) drw.phLoud = false; drwPlanShow(); }); } }
+      drw.selPh = null; drw.phHit = []; drw.plWant = !!drw.ph; drwPlanUi(); } // (beta 7.8, Drawing photos) where the plan put the photos last time, until the preview comes (drwPhRun) ((beta 7.10, Plan kept) its roads: those kept with the project, planRoadsOf)
     { const byI = new Map(items.map((it) => [String(it.p.id), it])); // beta 6.9: each pull-off and cross-over, its poles on the Drawing
       drw.jns = items.filter((it) => JN[it.el]).map((it) => ({ it, att: jnAtt(it.p).map((q) => byI.get(String(q.id))).filter(Boolean) })); }
     drw.pts = pts; drwXHid(); // beta 6.2: the points as exported (clamps); the hidden ones' chip
@@ -2296,6 +2314,76 @@
      team does not get them yet.) */
   let drwPhT = 0, drwPhGen = 0, phWorker = null, phWorkerEnd = null, phBuild = null, seedSigC = null, drwPhWait = false, drwPhNow = false, phAgain = false; // (phBuild: the plan being made, its signature) ((beta 7.31, instant edits) phAgain: a newer one asked for while it is made)
   const drwPhMem = new Map(), phDimC = new Map(); // (each project's last preview; each photo's size)
+  /* (stage 35, item 123) The owner: "double check drawing on the roads why it is not shown for a couple of seconds. this is important." The plan, and so its
+     roads, was kept only while the app was open (drwPhMem): at each start of the app, and for a project that came again, the Drawing showed its own drawing,
+     without roads, until the plan's worker had made the plan (about 2 s on a phone). Now:
+     - the newest plan made is kept on the phone too (packs store, ~planshown: one project's, with what it was made for), read when the app starts: the
+       Drawing opens with it at once and the plan is made behind it quietly, as after an edit ("Updating…"); not made at all when nothing changed since,
+       the same day (its signature, its date): the plan kept is the plan made, the export's;
+     - while there is no plan to show yet (the first one, another template or Plan style, the proposed poles plan), in Edit route and while a pull-off's
+       poles are tapped: the roads kept with the project (rkGet) drawn under the Drawing's own drawing, as soon as it opens (drwRoadsPaint). */
+  const PS_KEY = '~planshown';
+  let psRec, psRead = null, psT = 0, psWant = null; // (psRec: the plan kept, as read (null: none; undefined: not read yet); psWant: the one to keep next)
+  const psDay = () => new Date().toDateString();
+  const psTpl = () => { const ct = tplTestFor('geo'); return ct ? `test:${ct.at}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // (the template it was made on)
+  /** The plan kept on the phone, read once (null: none, or kept by another version of the app). */
+  function psLoad() {
+    if (!psRead) psRead = dbGet('packs', PS_KEY).catch(() => null).then((r) => { if (psRec === undefined) psRec = r && r.ph && r.ph.list && r.v === VER_LABEL ? r : null; return psRec; });
+    return psRead;
+  }
+  /** The plan kept, for the Drawing as it opens (proj; pk: the plan shown), made ready to draw (the project's plan in memory from now on); null: none for it. */
+  function psTake(proj, pk) {
+    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl() || dxfMode() !== 'tpl') return null;
+    let plan = null; try { plan = drwPlanMake(r.ph.list); } catch (e) { LOG.warn('draw.plan.kept', errInfo(e)); } if (!plan) return null;
+    const ph = { ...r.ph, plan, mvIdx: new Map((r.ph.mv || []).map((m, i) => [m.id, i])), n: ++drwPlanN, sig: r.day === psDay() ? r.ph.sig : '', kept: true }; // (another day: its date is not today's, made again)
+    for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); drwPhMem.set(proj, ph); // (one project's plan kept at a time, as drwPhRun)
+    for (const [id, t] of r.rd || []) RISER_TXT.set(id, t);
+    LOG.info('draw.plan.kept', { made: r.made, same: !!ph.sig, items: plan.count.items });
+    return ph;
+  }
+  /** A plan the worker made (rep: its report): kept on the phone a moment later (the newest only; at once when the app goes to the background). */
+  function psKeep(proj, ph, rep) {
+    if (!ph || !ph.list || !ph.sig) return;
+    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
+    clearTimeout(psT); psT = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(psFlush, { timeout: 3000 }) : psFlush()), 1500); // (when the phone is idle: never during a drag)
+  }
+  function psFlush() {
+    clearTimeout(psT); const W = psWant; psWant = null; if (!W) return;
+    const r = { k: PS_KEY, proj: W.proj, rh: W.rh, row: W.row, zone: W.zone, tpl: W.tpl, day: W.day, v: VER_LABEL, made: W.ph.made, rd: W.rd, ph: { ...W.ph, plan: null, mvIdx: null } };
+    psRec = r; if (!psRead) psRead = Promise.resolve(r);
+    dbPut('packs', r).catch((e) => LOG.warn('draw.plan.keep', errInfo(e)));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && psWant) psFlush(); });
+  /** The plan kept for a project let go (the project deleted; its records, roads or places changed by a merge). */
+  function psDrop(proj) {
+    if (psWant && psWant.proj === proj) { clearTimeout(psT); psWant = null; }
+    const gone = () => { psRec = null; dbDel('packs', PS_KEY).catch(() => {}); };
+    if (psRec && psRec.proj === proj) gone(); else if (psRec === undefined) psLoad().then((r) => { if (r && r.proj === proj) gone(); });
+  }
+  /** The roads kept with the open project's plan (rkGet), ready to draw under the Drawing's own drawing: each kind one path, in metres from their middle; null
+   *  without them, and while they are read (the Drawing drawn again when they come). Only with the company's plan (Plan drawing) and its roads on (Plan style). */
+  let drwRkC = null, drwRkWait = '';
+  function drwRoadsNow() {
+    if (!drw || dxfMode() !== 'tpl' || !$('dxfRoads').checked || drwBase() !== 'off') return null; // (a map under the Drawing: its own roads)
+    const id = (pmeta(drw.project).planRoads || {}).id; if (!id) return null;
+    const K = rkMem.get(id);
+    if (!K) { if (drwRkWait !== id) { drwRkWait = id; const proj = drw.project; rkGet(proj).catch(() => null).then(() => { drwRkWait = ''; if (drw && drw.project === proj && !$('drawing').hidden && !drwPlanOn()) drawDrawing(); }); } return null; }
+    if (drwRkC && drwRkC.K === K && drwRkC.zone === S.zone) return drwRkC.P ? drwRkC : null;
+    const seen = new Set(), at = (q) => `${Math.round(q[0])},${Math.round(q[1])}`, L = [];
+    for (const x of K.parts) if (x && x.zone === S.zone) for (const r of x.roads || []) { if (!r || !Array.isArray(r.pts) || r.pts.length < 2) continue; const k = `${r.name}|${r.pts.length}|${at(r.pts[0])}|${at(r.pts[r.pts.length - 1])}`; if (!seen.has(k)) { seen.add(k); L.push(r); } } // (a road in two places' parts once, as planJob joins them)
+    drwRkC = { K, zone: S.zone, P: null }; if (!L.length || typeof Path2D === 'undefined') return null;
+    const O = L[0].pts[0].slice(), P = { major: new Path2D(), minor: new Path2D(), path: new Path2D() }; // (from a point of theirs: the canvas's numbers stay small)
+    for (const r of L) { const p = P[r.cls] || P.minor; r.pts.forEach((q, i) => (i ? p.lineTo(q[0] - O[0], q[1] - O[1]) : p.moveTo(q[0] - O[0], q[1] - O[1]))); }
+    Object.assign(drwRkC, { P, O, n: L.length }); return drwRkC;
+  }
+  const RK_UNDER = '#d5dae0'; // (the roads under the Drawing's own drawing: light grey bands, about as wide as the road)
+  function drwRoadsPaint(g, d, cv, v) {
+    const R = drwRoadsNow(); if (!R) return;
+    g.save(); g.translate(cv.width / 2 + (R.O[0] - v.cx) * v.sc, cv.height / 2 + (v.cy - R.O[1]) * v.sc); g.scale(v.sc, -v.sc);
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.setLineDash([]); g.strokeStyle = RK_UNDER;
+    for (const [k, m, px] of [['path', 2, 1], ['minor', 5, 1.5], ['major', 8, 2.5]]) { g.lineWidth = Math.max(m, px * d / v.sc); g.stroke(R.P[k]); } // (metres, never thinner than px on the screen)
+    g.restore(); drw.rkDrawn = R.n;
+  }
   const strHash = (s) => { let h = 2166136261, k = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = Math.imul(h ^ c, 16777619); k = (Math.imul(k, 33) + c) | 0; } return `${s.length}:${(h >>> 0).toString(36)}:${(k >>> 0).toString(36)}`; };
   function drwPhSoon(ms, how, make) { if (how === 'tools' && drwOffTry()) return; if (how === 'tools' && !make) drwOnTry(); /* ((beta 7.31, instant edits) Automatic On: drawn at once (drwOnTry), the plan made behind it all the same, quietly: the plan shown is then the export's to the last digit */ if (how !== 'tools' && drw && drw.ph && drw.ph.base && !drwAutoOn()) { drw.valWait = true; setTimeout(drwAutoUi, 0); } if (how !== 'tools') drwPhFull = true; clearTimeout(drwPhT); /* ((beta 7.22, automatic) Off: an edit drawn at once, no plan made (drwOffTry); the survey changed: its values wait for the plan made with the places kept) */ drwPhWait = true; drwPhT = setTimeout(() => { drwPhWait = false; drwPhGo(false); }, ms == null ? 120 : ms); } /* ((beta 7.31, instant edits) 120 ms, not 300: the plans queue (drwPhRun) */ // ((beta 7.20, Drawing) how 'tools': only the Drawing's edits changed (drwJobQuick)) ((beta 7.21) drwPhWait: one asked for, not started yet)
   /* (beta 7.20, Drawing) The owner: "under drawing, every edit reloads the drawing and it takes time for a large surveys.. is there a more faster way to do it? lets say,
@@ -2309,7 +2397,7 @@
   const drwBubOn = (t) => t.cloStyle === 'bubble' || Object.values(t.style || {}).some((x) => x && x.callout === 'bubble') || ((t.styleKind || {}).closurelabel || {}).callout === 'bubble'; // (as planJob: a closure's bubble says its size)
   /** What planJob reads that the Drawing's edits do not change: the project's records, its other settings, the export's options and the plan style (a hash). */
   function drwJobKey(proj) {
-    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone', 'rtaEd', 'look', 'lookSaid'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
+    const m = pmeta(proj), o = {}; for (const k of Object.keys(m).sort()) if (!MV_KEYS.includes(k) && !['mvTurn', 'mvRec', 'planGrid', 'shares', 'recv', 'updates', 'team', 'chg', 'plLock', 'parts', 'autoOff', 'drwAt', 'drwGone', 'rtaEd', 'look', 'lookSaid', 'lookOut'].includes(k)) o[k] = m[k]; /* ((beta 7.24, Drawing edits shared) drwAt, drwGone: when each edit was made, not what) */ /* ((beta 7.22, parts) parts: looked at once, drwPartsOnce) ((beta 7.22, automatic) autoOff: how the Drawing makes it, not what) */ // ((beta 7.21, fast edits) plLock: the places kept, carried by the job itself (drwJobQuick))
     return strHash(JSON.stringify([proj, S.zone, rowIdx(), dxfMode(), S.exp, plStyle(), o, points.filter((q) => q.project === proj)]));
   }
   /** The last preview's job with the Drawing's edits as they are now (C: drwJobC), as planJob would make it; null: made anew (a closure's bubble on or off changes its records' rows). */
@@ -2355,6 +2443,97 @@
     if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
     return was;
   }
+  /* (stage 40, item 159, every user's changes kept) The owner (on beta 7.47): "double check also the drawing edit by the users and then transfer that to another
+     via share a project to again edit, the 2nd user edit and the app did not retain the user1 edit.. please make this retainable and persistent so that the
+     files can be shared without a problem allow users to retain informations or changes on the project." Besides the Drawing's own fixes (drwMerge, the Undo
+     steps after a merge: drwStepsRebase), the project's splicing details (meta.splice2) and each CEF plan (meta.cef) were taken whole, the one saved later, so
+     what the other user changed meanwhile was lost. They are now put together part by part, as the Drawing's edits are (7.24): each part is dated when it is
+     saved (T: part → time; taken away: G, the same), and at a merge each part keeps its later change, a part taken away stays away (unless changed again
+     later), and a part the other copy has no word of stays. A copy with no dates (an app before this one) is taken whole as before (the one saved later).
+     The pure part: tests/share-merge.test.cjs runs it on its own (from `const shObj` to "the end of the share merge's pure part"). */
+  const shObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  /** An element's own id (in a list of elements each with its id: one part each; the splicing canvas's cables: fid), or null. */
+  const shIdOf = (x) => { if (!shObj(x)) return null; const v = x.id != null ? x.id : x.fid; return (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) && String(v) !== '' ? String(v) : null; };
+  const shIdList = (v) => { if (!Array.isArray(v) || !v.length) return false; const s = new Set(); for (const x of v) { const id = shIdOf(x); if (id == null || s.has(id)) return false; s.add(id); } return true; };
+  /** A copy's parts (path → value, in its order): its objects gone into d levels deep (d: a number, or go(path): true to go into what is there); a list of
+   *  elements each with an id, one part per element; an object left empty at a level gone into, one part itself. A path: the JSON of its steps (a key; [id]
+   *  for an element of a list). */
+  function shFlat(v, d, out, pre) {
+    const M = out || new Map(), P = pre || [], fn = typeof d === 'function', go = fn ? !!d(P) : d > 0, nd = fn ? d : d - 1;
+    if (go && shObj(v)) { const ks = Object.keys(v); if (!ks.length && P.length) M.set(JSON.stringify(P), {}); for (const k of ks) shFlat(v[k], nd, M, [...P, k]); return M; }
+    if (go && P.length && shIdList(v)) { for (const x of v) M.set(JSON.stringify([...P, [shIdOf(x)]]), x); return M; }
+    if (P.length) M.set(JSON.stringify(P), v); return M;
+  }
+  /** The parts back as one object, in their order (an empty object's own part never empties what is under it; a part that does not fit: left out). */
+  function shBuild(M) {
+    const root = {};
+    for (const [p, v] of M) {
+      let a = null; try { a = JSON.parse(p); } catch (e) { a = null; } if (!Array.isArray(a) || !a.length) continue; let cur = root;
+      for (let i = 0; i < a.length; i++) {
+        const s = a[i], last = i === a.length - 1;
+        if (Array.isArray(s)) { if (!Array.isArray(cur) || !last) break; const id = String(s[0]), j = cur.findIndex((x) => shIdOf(x) === id); if (j >= 0) cur[j] = v; else cur.push(v); break; }
+        if (!shObj(cur) || typeof s !== 'string') break;
+        if (last) { if (!(shObj(v) && !Object.keys(v).length && shObj(cur[s]))) cur[s] = v; break; }
+        const list = Array.isArray(a[i + 1]); if (list ? !Array.isArray(cur[s]) : !shObj(cur[s])) cur[s] = list ? [] : {}; cur = cur[s];
+      }
+    }
+    return root;
+  }
+  /** At most n deletions kept (the latest). */
+  const shCapG = (G, n) => { const e = Object.entries(G || {}); return e.length <= (n || 3000) ? { ...(G || {}) } : Object.fromEntries(e.sort((x, y) => (x[1] < y[1] ? 1 : -1)).slice(0, n || 3000)); };
+  /** A copy's dates at a save (old, nw: the copy before and as saved, gone into d levels; t: the save's time; oldT, oldG: its dates before, none for a copy
+   *  saved by an app before this one: its parts then all of oldAt, when it was saved): a part changed or new dated t, a part taken away dated in G. { T, G } */
+  function shStamp(old, nw, t, d, oldT, oldG, oldAt) {
+    const a = shFlat(old || {}, d), b = shFlat(nw || {}, d), T = {}, G = { ...(oldG || {}) }, js = (x) => JSON.stringify(x), t0 = String(t || '');
+    for (const [p, v] of b) { if (a.has(p) && js(a.get(p)) === js(v)) T[p] = String((oldT && oldT[p]) || oldAt || t0); else T[p] = t0; delete G[p]; }
+    for (const p of a.keys()) if (!b.has(p)) G[p] = t0;
+    return { T, G: shCapG(G) };
+  }
+  /** Two copies put together part by part (each { M: its parts (shFlat), T, G, t0: the time of a part with no date of its own }): per part the later change
+   *  wins (a part taken away: its time in G), a part one copy has no word of stays as it is; the same time: ours (full: theirs, a copy handed over whole);
+   *  the same value: its later date. A part under one the other made a value (or the other way round): the later of the two. Returns { M, T, G, took, gone,
+   *  kept }: took, gone: the parts taken from theirs, taken away as theirs were; kept: ours kept over theirs (ours later). */
+  function shMerge(mine, theirs, full) {
+    const M = new Map(mine.M), T = {}, G = { ...(mine.G || {}) }, js = (x) => JSON.stringify(x), out = { took: 0, gone: 0, kept: 0 };
+    for (const p of M.keys()) T[p] = String((mine.T && mine.T[p]) || mine.t0 || '');
+    for (const p of new Set([...theirs.M.keys(), ...Object.keys(theirs.G || {})])) {
+      const has = theirs.M.has(p), tA = has ? String((theirs.T && theirs.T[p]) || theirs.t0 || '') : null, tG = theirs.G && p in theirs.G ? String(theirs.G[p]) : null;
+      const del = !has || (tG != null && tG > tA), tT = del ? tG : tA, mT = M.has(p) ? T[p] : p in G ? String(G[p]) : null;
+      if (!del && M.has(p) && js(M.get(p)) === js(theirs.M.get(p))) { if (tT > T[p]) T[p] = tT; continue; } // (the same on both)
+      if (del && !M.has(p)) { if (tT && !(mT != null && mT >= tT)) G[p] = tT; continue; } // (away on both)
+      if (!(mT == null || tT > mT || (full && tT === mT))) { out.kept++; continue; }
+      if (del) { M.delete(p); delete T[p]; G[p] = tT; out.gone++; continue; }
+      M.set(p, theirs.M.get(p)); T[p] = tT; delete G[p]; out.took++;
+    }
+    for (const p of [...M.keys()]) { // (a part and one under it: the later of the two)
+      if (!M.has(p)) continue; let a = null; try { a = JSON.parse(p); } catch (e) { continue; }
+      for (let i = 1; i < a.length; i++) { const q = JSON.stringify(a.slice(0, i)); if (!M.has(q)) continue; const v = M.get(q); if (shObj(v) && !Object.keys(v).length) continue;
+        const lose = T[q] > T[p] ? p : q; M.delete(lose); delete T[lose]; if (lose === p) break; }
+    }
+    return { M, T, G: shCapG(G), ...out };
+  }
+  /** A copy's dates kept small: a part dated as the copy itself (at) has no date of its own. */
+  const shTrim = (T, at) => { const o = {}; for (const [p, v] of Object.entries(T || {})) if (v !== at) o[p] = v; return o; };
+  /** The dates of a copy saved at t (parts: as saved; old: the copy before, { parts, T, G, at }, or null): { T, G }. */
+  function shDate(old, parts, go, t) {
+    const r = shStamp(old ? old.parts : {}, parts, String(t || ''), go, old && old.T, old && old.G, old && old.at);
+    return { T: shTrim(r.T, String(t || '')), G: r.G };
+  }
+  /** This phone's copy (cur) and the one that came (inc), each { parts, T, G, at }, put together part by part. null: the one that came has no dates (an app
+   *  before this one: the old rule, whole). { parts, T, G, at: the later of the two, took, gone, kept }. */
+  function shJoin(cur, inc, go) {
+    if (!inc || !shObj(inc.T)) return null;
+    const a = { M: shFlat(cur ? cur.parts : {}, go), T: (cur && cur.T) || {}, G: (cur && cur.G) || {}, t0: String((cur && cur.at) || '') };
+    const b = { M: shFlat(inc.parts, go), T: inc.T, G: inc.G || {}, t0: String(inc.at || '') }, r = shMerge(a, b, false), at = a.t0 > b.t0 ? a.t0 : b.t0;
+    return { parts: shBuild(r.M), T: shTrim(r.T, at), G: r.G, at, took: r.took, gone: r.gone, kept: r.kept };
+  }
+  /** How deep the splicing details (meta.splice2: { A, D, E, title, set }) are put together: each answer (A.<kind>.<id>; the canvas: each element), each
+   *  data change (D.<kind>.<id>), each drawing change by its own field (E.<view>.<key>.<field>: a move and a text format of one text, by two users, both kept),
+   *  each title block field, each setting. */
+  const shSplGo = (P) => { const n = P.length, t = P[0]; return n < 2 || (n === 2 && t !== 'set') || (n === 3 && ((t === 'A' && P[1] === 'canvas') || t === 'E')); };
+  /** How deep a CEF plan's drawing (plan.sk) is: each of its parts (the site's each field, each element, cable and added item by its id, each label). */
+  const shCefGo = (P) => P.length < 2;
+  /* (stage 40, item 159) the end of the share merge's pure part */
   /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
      drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
      it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
@@ -2365,7 +2544,7 @@
      with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
      Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
      the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
-  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['mvOrder', 'planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', ...DRW_ONE];
+  const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', 'mvOrder', ...DRW_ONE]; // ((stage 40, item 159) mvOrder: one item per item it orders (drwItems), no longer one for all
   /* (beta 7.29, the Drawing shared whole) The owner (3 Dec, on 2.45.30 / beta 7.28): "the edits, the grids and the settings of other users edit on the drawing
      is not being pass through even if the whole project is shared." What a project carries now, besides its Drawing's edits (DRW_SH):
      - DRW_PRJ, the project's own settings that shape its plans, each one item dated as the edits are: its details in the title blocks (site, siteExtra,
@@ -2396,7 +2575,11 @@
     return Object.keys(out).length ? out : undefined; };
   /** A store's items: item → value (a note by its id; a store kept whole, or a setting: '*'; the plans' own edits: rtaFlat). */
   const drwItems = (k, v) => { const out = new Map(); if (v == null || v === false) return out; if (k === 'rtaEd') return rtaFlat(v); if (k === 'drwNotes') { if (Array.isArray(v)) v.forEach((n) => { if (n && typeof n === 'object' && n.id != null) out.set(String(n.id), n); }); return out; }
+    if (k === 'mvOrder') { if (Array.isArray(v)) v.forEach((x) => { if (x && typeof x === 'object' && x.id != null && String(x.id) !== '') { const id = String(x.id); (out.get(id) || out.set(id, []).get(id)).push(x); } }); return out; } // ((stage 40, item 159) the draw order: each item its own ops, so two people's orders both stay)
     if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) { out.set('*', v); return out; } if (typeof v === 'object' && !Array.isArray(v)) for (const [it, x] of Object.entries(v)) out.set(it, x); return out; };
+  /** (stage 40, item 159) The draw order back as one list (M: item → its ops; at: item → when it was ordered; '*': an app before this one dated the order as
+   *  one): the items ordered last applied last (over the others), else in the order they were. */
+  const drwOrderList = (M, at) => { const A = at || {}, t = (id) => String(A[id] || A['*'] || ''), ids = [...M.keys()].map((id, i) => [id, i]); ids.sort((x, y) => (t(x[0]) < t(y[0]) ? -1 : t(x[0]) > t(y[0]) ? 1 : x[1] - y[1])); return ids.flatMap(([id]) => M.get(id) || []); };
   /** (beta 7.29) Whether an item is the layout's (the grid kept with the places: the project's planGrid, a plan's own one). */
   const drwLay = (k, it) => k === 'planGrid' || (k === 'rtaEd' && (() => { try { const a = JSON.parse(it); return a[1] === 'o' && a[2] === 'planGrid'; } catch (e) { return false; } })());
   /** (beta 7.29) The newest Drawing edit of a project (A, G: its drwAt, drwGone), the layout and the once-only flags left out: who edited it last. */
@@ -2427,6 +2610,13 @@
     if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
     for (const k of DRW_ALL) {
       if (k === 'look') continue; // (below: the phone's when the project has none of its own)
+      if (k === 'mvOrder') { // ((stage 40, item 159) the draw order: each item's ops with its date; the whole list when any changed (an app before this one takes it as one, dated '*': its latest))
+        const O = drwItems(k, m[k]), A0 = A[k] || {}, G0 = G[k] || {}, tOf = (it) => String(A0[it] || A0['*'] || '');
+        if (since && ![...O.keys()].some((it) => tOf(it) > since) && !Object.values(G0).some((t) => String(t) > since)) continue;
+        if (O.size) { stores[k] = drwOrderList(O, A0); const ta = {}; for (const it of O.keys()) if (tOf(it)) ta[it] = tOf(it); const mx = Object.values(ta).sort().pop(); if (mx) ta['*'] = mx; if (Object.keys(ta).length) at[k] = ta; n += O.size; }
+        for (const [it, t] of Object.entries(G0)) { if (since && !(String(t) > since)) continue; (gone[k] = gone[k] || {})[it] = String(t); n++; }
+        continue;
+      }
       for (const [it, x] of drwItems(k, m[k])) { const t = String((A[k] || {})[it] || ''); if (since && !(t > since)) continue; n++;
         if (k === 'rtaEd') { rta.items[it] = x; if (t) rta.at[it] = t; continue; } // ((beta 7.29) the plans' own, item by item)
         if (k === 'drwNotes') (stores[k] = stores[k] || []).push(x); else if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) stores[k] = x; else (stores[k] = stores[k] || {})[it] = x; if (t) (at[k] = at[k] || {})[it] = t; }
@@ -2435,6 +2625,7 @@
     const hasRta = Object.keys(rta.items).length || Object.keys(rta.gone).length;
     if (hasRta && m.rtaEd) { stores.rtaEd = m.rtaEd; at.rtaEd = { '*': Object.values(rta.at).sort().pop() || '' }; } // (as one, for the apps of 7.26 to 7.28)
     const LK = lookOf(name), lookT = String(LK.t || ''); if (!since || lookT > since) { stores.look = LK.v; if (lookT) at.look = { '*': lookT }; n++; } // ((beta 7.29) the Plan style the project's plans are made with)
+    if (!LK.own && m.lookOut !== lookT) { m.lookOut = lookT; persist(); } // ((stage 40, item 159) this phone's own Plan style went with it: when it comes back, the later of the two is used (drwMerge))
     let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
     const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
     let roads = null; if (m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null), P = K ? K.parts.filter((x) => x && (!since || String(x.at || '') > since)) : []; if (P.length) roads = { parts: P }; } // ((beta 7.50, shares shown) only the changes: the roads kept or got again since the last share too (before: none, so the other phone got its own, or had none offline))
@@ -2455,7 +2646,7 @@
     if (!D || D.kind !== 'drawing' || !S.meta || !S.meta[proj]) return null;
     const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut(); // ((beta 7.26, RTA plans editable) merged into the project's own; the Drawing's plan again after)
     if (!planB) lookSync(); drwStamp(); // ((beta 7.29) this phone's edits dated first)
-    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0 }, full = !!D.full;
+    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0, had: Object.keys(A).length > 0 }, full = !!D.full; // ((stage 40, item 159) had: this phone had Drawing edits of its own (said: "yours kept"))
     const tL = String(D.last != null ? D.last : drwLastEd({ ...TA, ...(D.rta ? { rtaEd: D.rta.at } : {}) }, { ...TG, ...(D.rta ? { rtaEd: D.rta.gone } : {}) })), mL = drwLastEd(A, G), layTheirs = full ? tL >= mL : tL > mL; // ((beta 7.29) who edited the Drawing last gives the layout)
     if (fresh && m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
     const myLocks = Object.fromEntries(['b', 'm'].map((k) => [k, ((((m.rtaEd || {})[k] || {}).one) || {}).plLock || null]));
@@ -2463,12 +2654,17 @@
       let theirs = drwItems(k, ST[k]), TAk = TA[k] || {}, TGk = TG[k] || {};
       if (k === 'rtaEd') { if (D.rta) { theirs = new Map(Object.entries(D.rta.items || {})); TAk = D.rta.at || {}; TGk = D.rta.gone || {}; } else { const t0 = String((TA.rtaEd || {})['*'] || ''); TAk = Object.fromEntries([...theirs.keys()].map((it) => [it, t0])); TGk = {}; } } // (an app of 7.26 to 7.28: as one, its date for each)
       if (k === 'look') continue; // (below)
+      if (k === 'mvOrder') { // ((stage 40, item 159) each item's ops on their own; from an app before this one, the order as one ('*'): its date for each, emptied there: each of ours older taken away)
+        const t0 = String(TAk['*'] || ''); TAk = { ...TAk }; delete TAk['*']; if (t0) for (const it of theirs.keys()) if (!TAk[it]) TAk[it] = t0;
+        if ('*' in TGk) { const tg = String(TGk['*']); TGk = { ...TGk }; delete TGk['*']; for (const it of drwItems(k, m[k]).keys()) if (!theirs.has(it) && !(it in TGk)) TGk[it] = tg; }
+      }
       const mine = drwItems(k, m[k]), myAt = A[k] || {};
       const ids = new Set([...theirs.keys(), ...Object.keys(TGk)]); if (full) for (const it of mine.keys()) if (drwLay(k, it)) ids.add(it); if (!ids.size) continue;
       const ma = { ...myAt }, mg = { ...(G[k] || {}) }, val = new Map(mine);
       for (const it of ids) {
         const tA = theirs.has(it) ? String(TAk[it] || '') : null, tG = it in TGk ? String(TGk[it]) : null, tDel = tA == null || (tG != null && tG > tA), tT = tDel ? tG : tA;
-        const mT = mine.has(it) ? String(ma[it] || '') : it in mg ? String(mg[it]) : null;
+        const mT = mine.has(it) ? String(ma[it] || (k === 'mvOrder' ? ma['*'] || '' : '')) : it in mg ? String(mg[it]) : null;
+        if (!tDel && mine.has(it) && JSON.stringify(mine.get(it)) === JSON.stringify(theirs.get(it))) { if (tT && tT > String(ma[it] || '')) ma[it] = tT; continue; } // ((stage 40, item 159) the same on both: nothing taken, its later date kept (the same file twice changes nothing))
         const take = drwLay(k, it) ? layTheirs : mT == null || tT > mT || (full && tT === mT);
         if (!take) { out.kept++; continue; }
         if (tDel) { if (val.delete(it)) out.gone++; if (tT != null) mg[it] = tT; delete ma[it]; continue; }
@@ -2477,13 +2673,14 @@
       }
       if (k === 'drwNotes') { const L = [...mine.keys()].filter((it) => val.has(it)).map((it) => val.get(it)).concat([...val.keys()].filter((it) => !mine.has(it)).map((it) => val.get(it))); if (L.length) m[k] = L; else delete m[k]; }
       else if (k === 'rtaEd') { const R = rtaUnflat(val, myLocks); if (R) m.rtaEd = R; else delete m.rtaEd; }
+      else if (k === 'mvOrder') { const L = drwOrderList(val, ma); if (L.length) m[k] = L; else delete m[k]; } // ((stage 40, item 159) the items ordered last over the others)
       else if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) { if (val.has('*')) m[k] = val.get('*'); else delete m[k]; }
       else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
       if (Object.keys(ma).length) A[k] = ma; else delete A[k]; if (Object.keys(mg).length) G[k] = mg; else delete G[k];
     }
     if (ST.look && typeof ST.look === 'object') { // ((beta 7.29) its Plan style: taken when the project has none of its own here, else the newer)
-      const tT = String((TA.look || {})['*'] || ''), mT = m.look ? String((A.look || {})['*'] || '') : null;
-      if (mT == null || tT > mT || (full && tT === mT)) { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } if (tT) A.look = { '*': tT }; else delete A.look; } }
+      const own = !!m.look, sent = !own && m.lookOut != null, tT = String((TA.look || {})['*'] || ''), mT = own ? String((A.look || {})['*'] || '') : sent ? String(S.lookAt || m.lookOut || '') : null; // ((stage 40, item 159) a project that went from here with this phone's own Plan style: the other's only when changed after this phone's (it was taken whatever its time, so a Plan style changed here since went back to the older one)
+      if (mT == null || tT > mT || (full && own && tT === mT)) { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } if (tT) A.look = { '*': tT }; else delete A.look; } }
     if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
     for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
     const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
@@ -2502,7 +2699,7 @@
     S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
     if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK); // ((beta 7.26) the Drawing's plan as it was)
     if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { const put = { ...part, nb: part.nb || part.bb, pois: part.pois || [] }, kept = await rkPut(proj, put, tL >= mL).catch(() => null); if (kept === put) out.roads = true; } // ((beta 7.50, shares shown) the sender's roads in place of this phone's own for the same place when the sender edited the Drawing last, or neither did since (before: this phone's own stayed, got at another time or from another source: another plan))
-    drwPhMem.delete(proj); // (the preview kept for it: made again with them)
+    drwPhMem.delete(proj); psDrop(proj); // (the preview kept for it: made again with them) ((stage 35, item 123) and the one kept on the phone)
     LOG.info('drw.share.merge', { ...out, fresh: !!fresh, full, lay: layTheirs, pics: pids.length });
     return out;
   }
@@ -2670,6 +2867,7 @@
       const p0 = drwPinEff(m, R0) || {}, p1 = drwPinEff(m, R) || {}, isAt = (v) => Array.isArray(v) && v.length >= 2;
       if (!eq(p0.tip, p1.tip)) return { why: 'an arrow\'s tip moved', id: m.id };
       if (!eq(p0.along, p1.along)) return { why: 'slid along its cable', id: m.id };
+      if (isSnap(m) && (!eq(p0.at, p1.at) || !eq(p0.end, p1.end))) return { why: 'snapped on its cable', id: m.id }; // ((stage 37, item 143) a closure on its cable placed again: made, turned as its cable runs there)
       if (!eq(isAt(p0.at) ? [+p0.at[0], +p0.at[1]] : null, isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : null)) { if (!isAt(p1.at)) return { why: 'back to automatic', id: m.id }; e.at = [+p1.at[0], +p1.at[1]]; any = true; }
       if ((p0.rot == null ? null : +p0.rot) !== (p1.rot == null ? null : +p1.rot)) { if (p1.rot == null) return { why: 'turned back to automatic', id: m.id }; e.rot = +p1.rot; if (!e.at && m.kind === 'details') e.at = isAt(p1.at) ? [+p1.at[0], +p1.at[1]] : [m.box[0] - m.anchor[0], m.box[1] - m.anchor[1]]; any = true; }
       if (any && !e.at && isAt(p1.at)) e.at = [+p1.at[0], +p1.at[1]]; // (placed by hand before: its thin line or arrow drawn again from where it is)
@@ -2678,7 +2876,7 @@
       // its styles (This one, All like it)
       const s0 = styOf(m, R0.mvStyle, R0.mvKind), s1 = styOf(m, R.mvStyle, R.mvKind);
       if (!eq(s0, s1)) {
-        for (const k of new Set([...Object.keys(s0), ...Object.keys(s1)])) if (!['h', 'scale', 'color', 'lw', 'hl'].includes(k) && !eq(s0[k], s1[k])) return { why: k === 'lead' ? 'its line on or off' : k === 'callout' ? 'a closure bubble' : 'a text\'s format', id: m.id }; // ((beta 7.31) any style it does not draw (bold, italic, format, its line, a bubble, a lat / long's form): made
+        for (const k of new Set([...Object.keys(s0), ...Object.keys(s1)])) if (!['h', 'scale', 'color', 'lw', 'hl'].includes(k) && !eq(s0[k], s1[k])) return { why: k === 'lead' ? 'its line on or off' : k === 'callout' ? 'a closure bubble' : k === 'ta' ? 'a NAP box label turned' : 'a text\'s format', id: m.id }; // ((beta 7.31) any style it does not draw (bold, italic, format, its line, a bubble, a lat / long's form): made
         const h = (f(s1.h, 0.2, 5) || 1) / (f(s0.h, 0.2, 5) || 1), sc = (f(s1.scale, 0.2, 5) || 1) / (f(s0.scale, 0.2, 5) || 1);
         if (Math.abs(h - 1) > 1e-9) { e.h = h; any = true; } if (Math.abs(sc - 1) > 1e-9) { e.sc = sc; any = true; }
         if (col(s0.color) !== col(s1.color)) { if (col(s1.color) == null) return { why: 'a colour back to automatic', id: m.id }; e.col = PD.peColor(s1.color); any = true; }
@@ -2789,7 +2987,7 @@
     let plan = null; try { plan = drwPlanMake(res.plan); } catch (e) { LOG.warn('draw.plan', errInfo(e)); drwPlanFail(e, 'drawn'); } // ((beta 7.9, Drawing preview) the plan's model space, ready to draw; none: the Drawing as before ((beta 7.16, Fixes) and said))
     const makeMs = Math.round(performance.now() - tM);
     if (res.perr) { LOG.warn('draw.plan.worker', { msg: String(res.perr).slice(0, 160) }); if (!plan) drwPlanFail(res.perr, 'drawn'); } // ((beta 7.16, Fixes) the plan made but not its drawing (dxfpdf.js): said, the photos placed as before)
-    const ph = { at: rep.photoAt, sig, row, ms: Date.now() - t0, took: Date.now() - tA, notes: (rep.notes || []).filter((t) => /^Photos placed by hand/.test(t)), plan, grid: drwGridOf(rep), drawnAt: rep.drawnAt || null, n: ++drwPlanN, made: Date.now(),
+    const ph = { at: rep.photoAt, sig, row, ms: Date.now() - t0, took: Date.now() - tA, notes: (rep.notes || []).filter((t) => /^Photos placed by hand/.test(t)), plan, grid: drwGridOf(rep), drawnAt: rep.drawnAt || null, jx: rep.junctions || null, /* ((stage 37, item 143) where the cables meet at each point) */ n: ++drwPlanN, made: Date.now(),
       planAt: rep.photoAt, fileId: Object.fromEntries([...Object.entries(job.photos || {}).map(([id, x]) => [x.file, id]), ...(job.notes || []).filter((n) => n.photo && n.photo.file).map((n) => [n.photo.file, `note:${n.id}`])]), /* ((beta 7.12, Drawing edit) and each photo note's) */ lab: job.labels === 'tidy' ? 'tidy' : 'std', split: +((job.gridStyle || {}).split) || 0, // (the places the plan's pictures are drawn at; each picture's point; (beta 7.10, Plan kept) the labels and split it was made with)
       mv: Array.isArray(rep.movable) ? rep.movable : null, mvIdx: new Map((rep.movable || []).map((m, i) => [m.id, i])), // ((beta 7.10, Drawing labels) the items the Drawing may move, and each one's place in that list)
       fonts: Array.isArray(rep.fonts) && rep.fonts.length ? rep.fonts : null, // ((beta 7.14, Text editor) the fonts a text may take: the template's, then the app's)
@@ -2801,7 +2999,7 @@
       base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
     if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
-    if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
+    if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); psKeep(proj, ph, rep); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((stage 35, item 123) psKeep: kept on the phone too, for the next start) // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
     { const P = pmeta(proj).plLock; // ((beta 7.21, fast edits) its places kept: the first, where an edit waits for them; else those of a plan made with the places kept (a new point's labels placed: kept too)
       if ((pk === 'a' || (rhV && rhV.k === pk)) && ph.lock && row === rowIdx() && P && (P.wait || (P.id && job.lock && job.lock === planLockNow(proj) && !quick))) planLockPut(proj, ph.lock, P.wait ? 'first edit' : 'plan made'); } /* ((beta 7.10, Plan kept) photos placed by hand and no grid kept yet, e.g. placed before: this one's) */ LOG.info('draw.photos', { n: Object.keys(ph.at).length, byHand: Object.values(ph.at).filter((a) => a.how === 'by hand').length, prep: t0 - tA, ms: ph.ms, pts: job.pts.length, force: !!force, ...(plan ? { plan: { ...plan.count, ms: res.plan.ms } } : {}) }); // (prep: the job made on the screen's thread, most of it waiting for the phone; ms: the plan, in its worker; plan: its display list, made in ms after the plan)
     if (!drw || drw.project !== proj || $('drawing').hidden) return;
@@ -3236,12 +3434,14 @@
   /** The stamped pictures asked for, made one at a time (the export's drawing, then small); the Drawing drawn again as each comes. */
   async function drwStampPump() {
     drwStampQ = drwStampQ.filter((J) => J.f >= drwFrameN - 1); // (asked for in the last frames only: one off the screen since is not made)
-    if (drwStampBusy || !drwStampQ.length || !drw || $('drawing').hidden) return; drwStampBusy = true; const J = drwStampQ.shift();
+    if (drwStampBusy || !drwStampQ.length || !drw || $('drawing').hidden) return;
+    if (drwStamps.size >= DRW_STAMPS && ![...drwStamps.values()].some((x) => x.f < drwFrameN)) { drwStampQ = []; return; } // (all those kept on the screen, as the last frame drew it whole: none made, the others plain; asked for mid-frame, before the kept ones drawn after them were seen, they were made, let go and asked for again, over and over)
+    drwStampBusy = true; const J = drwStampQ.shift();
     try {
       let bm = null; const cv = await photoCanvas(J.pid, 800, null, null, J.band, J.geo); drwStampN++;
       if (cv) { const k = Math.min(1, 320 / Math.max(cv.width, cv.height)); bm = await createImageBitmap(cv, { resizeWidth: Math.max(1, Math.round(cv.width * k)), resizeHeight: Math.max(1, Math.round(cv.height * k)), resizeQuality: 'high' }); cv.width = 0; cv.height = 0; }
       while (bm && drwStamps.size >= DRW_STAMPS) { let k0 = null; for (const [k, x] of drwStamps) if (x.f < drwFrameN) { k0 = k; break; } if (k0 == null) { bm.close(); bm = null; break; } const x = drwStamps.get(k0); drwStamps.delete(k0); if (x.bm) x.bm.close(); } // (the oldest not on the screen now let go; all on it: this one not kept)
-      if (bm) drwStamps.set(J.key, { bm, f: J.f }); if (!drwThumbQ) drwThumbQ = requestAnimationFrame(() => { drwThumbQ = 0; if (drw && !$('drawing').hidden) drawDrawing(); });
+      if (bm) { drwStamps.set(J.key, { bm, f: J.f }); if (!drwThumbQ) drwThumbQ = requestAnimationFrame(() => { drwThumbQ = 0; if (drw && !$('drawing').hidden) drawDrawing(); }); } // (drawn again only for one kept: none kept, nothing new to show)
     } catch (e) { LOG.warn('draw.stamp', errInfo(e)); drwStamps.set(J.key, { bm: null, f: J.f }); } // (not made: the plain picture)
     finally { drwStampBusy = false; if (drwStampQ.length) setTimeout(drwStampPump, 30); }
   }
@@ -3398,6 +3598,7 @@
     const sk = mvOk(m && m.mvKind, isObj); if (Object.keys(sk).length) o.styleKind = cp(sk);
     if (P && P.lead && (!P.lead.photo || !P.lead.details || !P.num.leader)) o.leaders = { photo: !!P.lead.photo, details: !!P.lead.details, number: !!P.num.leader };
     if (P && P.clo && P.clo.style === 'bubble') o.cloStyle = 'bubble';
+    if (P && P.nap && (P.nap.lw !== 50 || P.nap.ta !== 'along')) o.napBox = { lw: P.nap.lw, ta: P.nap.ta }; // ((stage 40, item 157) Plan style › NAP boxes: their lines and their label, sent when not the default)
     if (P && P.pole && P.pole.llForm === 'one') o.llForm = 'one'; // ((beta 7.23, fixes) Plan style › Lat / long: Lat, Long, on one line)
     const go = m && m.gridOff; if (isObj(go) && Number.isFinite(+go.e) && Number.isFinite(+go.n) && (+go.e || +go.n)) o.gridOff = [+go.e, +go.n]; // ((beta 7.29, grid moved) the map sheets' grid moved on the Drawing
     const tx = mvOk(m && m.mvText, Array.isArray); if (Object.keys(tx).length) o.text = Object.fromEntries(Object.entries(tx).map(([k, L]) => [k, L.map((x) => (x == null ? '' : String(x)))])); // ((beta 7.12, Drawing edit) the texts edited, the notes added, the draw order: only those set)
@@ -3448,8 +3649,8 @@
   /** Whether an item's text can be edited (a plan item with texts, report.movable can.text; a text note). */
   const canText = (m) => !!m && (isNote(m) ? m.kind !== 'notephoto' && !(noteNow(m) && noteNow(m).kind === 'photo') : !!canOf(m).text);
   /** (beta 7.11, Drawing tools) An item's kind from its id (the contract's prefixes), and the nouns the counts use. */
-  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname', tarr: 'towerarrow', grid: 'gridname', refpin: 'refpin', refline: 'refline', refarea: 'refarea', reftx: 'refname', sheetgrid: 'sheetgrid' }; // ((beta 7.26, grid and reference items)) // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
-  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'], towerarrow: ['tower\'s arrow', 'towers\' arrows'], gridname: ['grid name', 'grid names'], refpin: ['reference pin', 'reference pins'], refline: ['reference line', 'reference lines'], refarea: ['reference area', 'reference areas'], refname: ['reference name', 'reference names'], sheetgrid: ['grid of the map sheets', 'grids of the map sheets'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
+  const MV_PFX = { ph: 'photo', num: 'number', lbl: 'details', cab: 'cable', pole: 'pole', site: 'site', sitelbl: 'sitedetails', sitename: 'sitename', nap: 'nap', clo: 'closure', clolbl: 'closurelabel', loop: 'loop', span: 'span', guy: 'guy', gnd: 'ground', arm: 'arm', lm: 'landmark', road: 'road', note: 'note', loopsym: 'loopsym', clamp: 'clamp', msg: 'messenger', msgtext: 'msgtext', cabname: 'cablename', cableline: 'cableline', riser: 'riserdet', rdl: 'riserlbl', idt: 'idtext', ll: 'latlong', clobub: 'bubble', gtx: 'guytext', atx: 'armtext', lmtx: 'lmname', tarr: 'towerarrow', grid: 'gridname', refpin: 'refpin', refline: 'refline', refarea: 'refarea', reftx: 'refname', sheetgrid: 'sheetgrid', napt: 'naptext' }; // ((beta 7.26, grid and reference items)) ((stage 40, item 157) a NAP box's label) // ((beta 7.20, riser detail) a riser detail on the plan, each of its labels) ((beta 7.22, parts) an element's parts: its ID, its lat / long, a closure's bubble circle, a guy's code, an arm's name, a landmark's name)
+  const MV_NOUN = { riserdet: ['riser detail', 'riser details'], riserlbl: ['riser detail label', 'riser detail labels'], /* ((beta 7.20, riser detail)) */ photo: ['photo', 'photos'], number: ['number', 'numbers'], details: ['pole\'s details', 'poles\' details'], cable: ['cable label', 'cable labels'], pole: ['pole', 'poles'], site: ['site', 'sites'], sitedetails: ['site\'s details', 'sites\' details'], sitename: ['site name', 'site names'], nap: ['NAP', 'NAPs'], closure: ['closure', 'closures'], closurelabel: ['closure label', 'closure labels'], loop: ['loop', 'loops'], span: ['span length', 'span lengths'], guy: ['guying', 'guyings'], ground: ['grounding', 'groundings'], arm: ['arm', 'arms'], landmark: ['landmark', 'landmarks'], road: ['street name', 'street names'], note: ['note', 'notes'], notephoto: ['photo note', 'photo notes'], text: ['text', 'texts'], loopsym: ['loop on the cable', 'loops on the cable'], clamp: ['clamp tag', 'clamp tags'], messenger: ['messenger arm', 'messenger arms'], msgtext: ['messenger text', 'messenger texts'], cablename: ['cable name', 'cable names'], cableline: ['cable', 'cables'], idtext: ['ID', 'IDs'], latlong: ['lat / long', 'lats / longs'], bubble: ['closure bubble', 'closure bubbles'], guytext: ['guy\'s code', 'guys\' codes'], armtext: ['arm\'s name', 'arms\' names'], lmname: ['landmark\'s name', 'landmarks\' names'], towerarrow: ['tower\'s arrow', 'towers\' arrows'], gridname: ['grid name', 'grid names'], refpin: ['reference pin', 'reference pins'], refline: ['reference line', 'reference lines'], refarea: ['reference area', 'reference areas'], refname: ['reference name', 'reference names'], sheetgrid: ['grid of the map sheets', 'grids of the map sheets'], naptext: ['NAP box label', 'NAP box labels'] }; // ((beta 7.12, Drawing edit) every element of the plan) ((beta 7.22, parts) and its parts) // ((beta 7.12, Drawing edit) the notes; a text edited)
   const mvKindOf = (id) => { const s = String(id), k = s.indexOf(':'); return MV_PFX[k > 0 ? s.slice(0, k) : s] || 'item'; };
   /** (beta 7.11, Drawing tools) An item moved where the plan draws its point (poleAt: a pole, an OLT, an ODC, an ODF), not a tower (its model moved by its pin, a line
    *  or arrow back to its point, as the plan draws a tower set aside). */
@@ -3494,7 +3695,7 @@
     // ((beta 7.11, Drawing tools) the other kinds: by their point's ID (an attachment, a closure, a NAP: its pole's) or the plan's name for them)
     const pid = pidOf(m), q = pid != null ? drwEdById(pid) : null, at = q ? q.p.poleId || elemOf(q.p) : m.name || '';
     return { pole: `Pole ${at}`, site: `${at || 'Site'}`, sitedetails: `Details of ${at}`, sitename: `Site name ${m.name || at}`, nap: `NAP at ${at}`, closure: `Closure at ${at}`, closurelabel: `Closure label at ${at}`, loop: `Loop at ${at}`,
-      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`, towerarrow: `${m.arrow && m.arrow.line ? 'Line' : 'Arrow'} from the tower to ${at || 'its site'}`, gridname: `Grid name ${m.name || ''}`.trim(), refpin: `Reference pin ${m.name || ''}`.trim(), refline: `Reference line ${m.name || ''}`.trim(), refarea: `Reference area ${m.name || ''}`.trim(), refname: `Name of the reference ${m.name || ''}`.trim(), sheetgrid: 'Map sheets (their grid)'.trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
+      span: `Span length ${m.name || ''}`.trim(), loopsym: `Loop on the cable at ${at}`, clamp: `Clamp tag at ${at}`, messenger: `Messenger arm of ${at}`, msgtext: `Messenger text of ${at}`, cablename: `Cable name ${m.name || ''}`.trim(), cableline: `Cable ${String(m.id).replace(/^cableline:/, '').split('|').map((x) => { const q = drwEdById(x); return q ? q.p.poleId || elemOf(q.p) : x; }).join(' – ')}`, guy: `Guying at ${at}`, ground: `Grounding at ${at}`, arm: `Arm at ${at}`, riserdet: `Riser detail of ${at}` /* (beta 7.19, riser detail) */, idtext: `${q && JN[q.el] ? 'Name' : q && q.el === 'Pole' ? 'NAP ID' : 'ID'} of ${at}`, naptext: `NAP box label at ${at}`, latlong: `Lat / long of ${at}`, bubble: `Closure bubble at ${at}`, guytext: `Guy code at ${at}`, armtext: `Arm name at ${at}`, lmname: `Landmark name ${String(m.id).replace(/^lmtx:/, '').replace(/@[-\d.,]+$/, '')}`, towerarrow: `${m.arrow && m.arrow.line ? 'Line' : 'Arrow'} from the tower to ${at || 'its site'}`, gridname: `Grid name ${m.name || ''}`.trim(), refpin: `Reference pin ${m.name || ''}`.trim(), refline: `Reference line ${m.name || ''}`.trim(), refarea: `Reference area ${m.name || ''}`.trim(), refname: `Name of the reference ${m.name || ''}`.trim(), sheetgrid: 'Map sheets (their grid)'.trim() /* ((beta 7.22, parts)) */, riserlbl: `Riser detail of ${at} · ${((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || 'label').toLowerCase()}` /* ((beta 7.20, riser detail) one of its labels) */, landmark: `Landmark ${m.name || ''}`.trim(), road: `Street name ${m.name || ''}`.trim() }[m.kind] || `${m.kind} ${m.name || at}`.trim();
   }
   /** (beta 7.11, Drawing tools) What an item can do (report.movable can): the builder's; a builder that does not say (7.10): its four kinds, moved (and turned: the details, a cable label). */
   const CAN_710 = { photo: { move: true }, number: { move: true }, details: { move: true, rotate: true }, cable: { move: true, rotate: true } };
@@ -3519,8 +3720,55 @@
   function pathAt(P, s) { let cum = 0; for (let k = 1; k < P.length; k++) { const a = P[k - 1], b = P[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= cum + l || k === P.length - 1) { const t = l ? Math.max(0, Math.min(1, (s - cum) / l)) : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } cum += l; } return P[0].slice(); }
   /** How far a closure or a loop dragged by (dE, dN) goes along its cable (metres, [dE, dN] on it), and its new along; cached for one place of the finger. */
   function drwSnapDelta(D, dE, dN) {
-    const k = `${dE.toFixed(3)},${dN.toFixed(3)}`; if (D.snap.k === k) return D.snap.t; const A = pathNear(D.snap.P, D.snap.base), B = pathNear(D.snap.P, [D.snap.base[0] + dE, D.snap.base[1] + dN]);
-    D.snap.k = k; D.snap.t = A && B ? [B.q[0] - A.q[0], B.q[1] - A.q[1]] : [0, 0]; D.snap.ds = A && B ? B.s - A.s : 0; return D.snap.t;
+    const k = `${dE.toFixed(3)},${dN.toFixed(3)},${D.snap.free ? 1 : 0},${drwCloEndOn() ? 1 : 0}`; if (D.snap.k === k) return D.snap.t; const A = pathNear(D.snap.P, D.snap.base), X = [D.snap.base[0] + dE, D.snap.base[1] + dN];
+    D.snap.k = k; D.snap.end = null;
+    const E = A && D.snap.ends && D.snap.ends.length && !D.snap.free && drwCloEndOn() ? drwEndNear(D.snap.ends, X, (D.snap.tol || 12 * (window.devicePixelRatio || 1)) / drw.view.sc) : null; // ((stage 37, item 143) by where the cables meet at its point: onto it)
+    if (E) { D.snap.end = E; D.snap.t = [E.q[0] - A.q[0], E.q[1] - A.q[1]]; D.snap.ds = E.on ? E.s - A.s : 0; return D.snap.t; }
+    const B = pathNear(D.snap.P, X); D.snap.t = A && B ? [B.q[0] - A.q[0], B.q[1] - A.q[1]] : [0, 0]; D.snap.ds = A && B ? B.s - A.s : 0; return D.snap.t;
+  }
+  /* (stage 37, item 143) The owner: "allow the closure, if the user wants, that it will snap on the end of the cables on a pole", then: "closure/dummy NAP should
+     snap on the end connecting both ends of the 2 or more cables or end of cables + on the cable as well connecting by intersecting cable end to that cable". A
+     closure dragged on the Drawing (Edit) slides along its cable as before; brought within a few pixels of where the cables drawn meet at its pole (or handhole,
+     manhole, service box), it snaps exactly onto it: where two or more cables' ends meet; where a cable's end meets a cable passing (a branch); a cable's lone
+     end; at a box, where a cable meets its side (the plan's report.junctions, from the lines it draws). A pink ring and its name show it (Alt on a computer: free
+     along the cable). Let go there: kept (on its cable: its along; off it, a lane's end beside it: job.pins[id] { at, end: 1 }, exactly there), one Undo step;
+     the PDF and DXF print it there, its label with it. A dummy NAP box (moved freely) snaps the same way at its pole (its place: its pin's at, as any item
+     placed by hand); (stage 38, item 144; the owner: "all nap box should be working the same way") so does every NAP box on its pole's cable: a NAP of any
+     kind (1x8, 1x16, changed to 1:16, Double NAP), an LCP or Double LCP, a dummy NAP, a pole's two boxes, a NAP pin on its pole. More › Snap › Cable ends
+     turns it off or on (this phone or computer; on unless turned off). */
+  const drwCloEndOn = () => S.drwCloEnd !== false;
+  /** Where a closure (m, at base: its middle as dragged from) may snap at its point (a pole, or a handhole's, manhole's or service box's): where the cables
+   *  drawn meet there (the plan's report.junctions): [{ q: [E, N], why: 'ends' | 'tee' | 'end' | 'box', n, on: on its cable's path, s: how far along it }]. */
+  function drwCloEnds(m, base) {
+    const P = drw && drw.ph, pid = m && (m.pole || pidOf(m)) != null ? String(m.pole || pidOf(m)) : null, A = pid && m.kind === 'closure' ? pathNear(m.path, base) : null; if (!A || !P || !P.jx) return [];
+    return drwJxOf(pid, (q) => { const n = pathNear(m.path, q); return { on: !!n && n.d < 0.02, s: n ? n.s : 0 }; }); // (on its cable's path: its along; else exactly there)
+  }
+  /** The plan's meeting points of the cables at point pid, as snap points (how(q): more of each). */
+  function drwJxOf(pid, how) {
+    const L = drw && drw.ph && drw.ph.jx && drw.ph.jx[String(pid)], out = []; if (!Array.isArray(L)) return out;
+    for (const j of L) { const q = j && j.q; if (!q || !Number.isFinite(+q[0]) || !Number.isFinite(+q[1])) continue; out.push({ q: [+q[0], +q[1]], why: j.kind, n: +j.n || 0, ...how([+q[0], +q[1]]) }); }
+    return out;
+  }
+  /** (stage 37, item 143; stage 38, item 144: every NAP box, not only a dummy NAP's) A NAP box on the cable at its pole (as a closure is; moved freely): where
+   *  it may snap, where the cables drawn meet at its pole (none there: []); no NAP box on a pole (a NAP pin drawn away from the route): null. */
+  function drwNapEnds(m) {
+    if (!m || m.kind !== 'nap' || !drw || !drw.ph || !drw.ph.mv) return null; const pid = pidOf(m), it = pid != null ? drw.items.find((x) => String(x.p.id) === pid) : null; if (!it) return null;
+    const pole = (it.el || elemOf(it.p)) === 'NAP' ? it.on : it; // (a NAP pin: on its pole)
+    if (!pole || (pole.el || elemOf(pole.p)) !== 'Pole') return null;
+    return drwJxOf(pole.p.id, () => ({ on: false, s: 0 }));
+  }
+  /** A NAP box held (D.nend): where it snaps (dx, dy: device pixels, as dragged; free: Alt held; tol: pixels), or null (D.nend.end: the point, or null). */
+  function drwNapSnap(D, dx, dy, free, tol) {
+    D.nend.end = null; if (free || !drwCloEndOn() || !drw || !drw.view) return null; const sc = drw.view.sc, B = D.nend.base, E = drwEndNear(D.nend.ends, [B[0] + dx / sc, B[1] - dy / sc], tol / sc); if (!E) return null;
+    D.nend.end = E; return { dx: (E.q[0] - B[0]) * sc, dy: -(E.q[1] - B[1]) * sc };
+  }
+  /** The snap point nearest X within tol metres, or null. */
+  const drwEndNear = (L, X, tol) => { let b = null, bd = tol; for (const e of L) { const dd = Math.hypot(e.q[0] - X[0], e.q[1] - X[1]); if (dd <= bd) { b = e; bd = dd; } } return b; };
+  /** Its pink ring and name while a closure is held over one. */
+  function drwEndDraw(g, d, D) {
+    const E = D && ((D.snap && D.snap.end) || (D.nend && D.nend.end)); if (!E) return; const [x, y] = drwPx(E.q); g.save(); g.setLineDash([]); g.strokeStyle = '#e64980'; g.lineWidth = 2 * d; g.beginPath(); g.arc(x, y, 9 * d, 0, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.arc(x, y, 2.5 * d, 0, 2 * Math.PI); g.fillStyle = '#e64980'; g.fill(); const t = E.why === 'ends' ? (E.n > 2 ? `${E.n} cable ends meet` : 'Cable ends meet') : E.why === 'tee' ? 'Cable end on a cable' : E.why === 'box' ? 'Cable at the box' : 'Cable end';
+    g.font = `700 ${11 * d}px system-ui, sans-serif`; const w = g.measureText(t).width; g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(x + 12 * d, y - 20 * d, w + 8 * d, 15 * d); g.fillStyle = '#c2255c'; g.fillText(t, x + 16 * d, y - 8.5 * d); g.restore();
   }
   /** A closure's or loop's along kept by hand (its pin), else as the plan has it. */
   const drwAlongNow = (m, M) => { const t = ((M || pmeta(drw.project)).mvPin || {})[m.id]; return t && t.along != null && Number.isFinite(+t.along) ? +t.along : +m.along || 0; };
@@ -3734,7 +3982,9 @@
       const z = zNow.get(m.id) !== zMade.get(m.id) ? (/^(front|forward)$/.test(zNow.get(m.id) || '') ? 1 : /^(back|backward)$/.test(zNow.get(m.id) || '') ? -1 : 0) : 0; // ((beta 7.12) over or under the rest until the plan made with it comes)
       if (m.kind === 'photo') { if (!want.has(i)) want.set(i, gh(z ? { off: [0, 0], xf: { z } } : null)); return; }
       const pin = drwPinOf(m, M), pid = pidOf(m); let off = null;
-      if (isSnap(m)) { const al = drwAlongNow(m, M); if (Math.abs(al - (+m.along || 0)) > 0.02) { const A = pathNear(m.path, [m.box[0], m.box[1]]); if (A) { const q = pathAt(m.path, A.s + al - (+m.along || 0)); off = [q[0] - A.q[0], q[1] - A.q[1]]; } } else if (pid != null && moved.has(pid)) off = moved.get(pid); } // ((beta 7.12, Drawing edit) slid along its cable: there until the plan made with it comes)
+      const tE = isSnap(m) ? (M.mvPin || {})[m.id] : null; // ((stage 37, item 143) snapped where the cables meet: there until the plan made with it comes)
+      if (tE && tE.end && Array.isArray(tE.at) && tE.along == null) { const an = drwAnchorNow(m, M), dx = an[0] + +tE.at[0] - m.box[0], dy = an[1] + +tE.at[1] - m.box[1]; if (Math.hypot(dx, dy) > 0.02) off = [dx, dy]; }
+      else if (isSnap(m)) { const al = drwAlongNow(m, M); if (Math.abs(al - (+m.along || 0)) > 0.02) { const A = pathNear(m.path, [m.box[0], m.box[1]]); if (A) { const q = pathAt(m.path, A.s + al - (+m.along || 0)); off = [q[0] - A.q[0], q[1] - A.q[1]]; } } else if (pid != null && moved.has(pid)) off = moved.get(pid); } // ((beta 7.12, Drawing edit) slid along its cable: there until the plan made with it comes)
       else if (ptMoves(m) && pid != null) { if (moved.has(pid)) off = moved.get(pid); }
       else if (pin) { const an = drwAnchorNow(m, M), dx = an[0] + +pin[0] - m.box[0], dy = an[1] + +pin[1] - m.box[1]; if (Math.hypot(dx, dy) > 0.02) off = [dx, dy]; }
       else if (m.how === 'by hand') { const L = PL.lifted.get(i); off = L ? L.off : null; }
@@ -3797,7 +4047,7 @@
   function drwMvSay(m) {
     if (isNote(m)) { const info = $('drawInfo'); info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · your own, not from a record: drag it to move it${canText(m) ? ', double-tap to edit it' : ''}; Delete takes it off (↶ brings it back)`; info.hidden = false; $('drawHint').hidden = true; return; } // ((beta 7.12, Drawing edit) a note)
     const i = mvIx(m.id), M = pmeta(drw.project), pin = drwPinOf(m), hand = !!pin || drwHandOf(m, M), info = $('drawInfo'), cut = pin ? drwMvCut(m, i) : null; // ((beta 7.10, Plan kept) across a sheet's edge: said, as a photo's)
-    const pole = ptMoves(m), how = hand && m.kind === 'sheetgrid' ? (() => { const g = M.gridOff || {}, f = (v, a, b) => `${Math.abs(+v || 0).toFixed(1)} m ${+v < 0 ? b : a}`; return `moved by hand, ${f(g.e, 'east', 'west')} and ${f(g.n, 'north', 'south')} of where the plan puts it: drag a sheet's frame to move it again`; })() : hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? 'drag it along its cable' : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : m.kind === 'sheetgrid' ? 'drag a sheet\'s frame (or the arrow keys): the whole grid moves and the sheets are made again on it' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
+    const pole = ptMoves(m), how = hand && m.kind === 'sheetgrid' ? (() => { const g = M.gridOff || {}, f = (v, a, b) => `${Math.abs(+v || 0).toFixed(1)} m ${+v < 0 ? b : a}`; return `moved by hand, ${f(g.e, 'east', 'west')} and ${f(g.n, 'north', 'south')} of where the plan puts it: drag a sheet's frame to move it again`; })() : hand ? (isSnap(m) && ((M.mvPin || {})[m.id] || {}).along != null ? 'slid along its cable by hand' : pole && (M.poleAt || {})[pidOf(m)] ? 'moved on the plan (its record\'s place stays)' : pin ? 'placed by hand on the plan' : 'changed by hand on the plan') : `where the plan puts it: ${pole ? 'drag it to move it (its record\'s place moves with it: ↶ undoes)' : isSnap(m) ? (m.kind === 'closure' && drwCloEndOn() ? 'drag it along its cable, or onto where cables meet at its pole' : 'drag it along its cable') : m.kind === 'nap' && drwCloEndOn() && (drwNapEnds(m) || []).length ? 'drag it to place it by hand, or onto where cables meet at its pole' /* ((stage 38, item 144) a NAP box) */ : m.kind === 'towerarrow' ? `drag its tail or its tip${m.arrow && m.arrow.line ? '' : ', or its bend (the handle at its middle)'} to place it by hand` : /^ref(pin|line|area)$/.test(m.kind) ? 'its colour, its size or width and Hide (it stays where the reference puts it)' : m.kind === 'sheetgrid' ? 'drag a sheet\'s frame (or the arrow keys): the whole grid moves and the sheets are made again on it' : 'drag it to place it by hand'}`; // ((beta 7.25) a tower's arrow: by its handles
     info.textContent = `${drwMvName(m)}${drwSels().length === 1 && drw.tbMore ? ' · tap more to add' : ''} · ${how}${cut ? ` · across the edge of sheets ${andList(cut)}: it prints cut on both, drag it inside one` : ''}${m.empty ? ' · its texts left off (Edit text, or Automatic, brings them back)' : ''}${drwZSay(m)}`; // ((beta 7.12, Drawing edit) nothing of it drawn; what it is drawn over and under)
     if (hand) { const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(m.id)); info.appendChild(b); }
     info.hidden = false; $('drawHint').hidden = true;
@@ -3858,7 +4108,9 @@
       if (ptMoves(q)) continue;
       if (isNote(q)) { NT = NT || notesOf(nm).map((x) => ({ ...x })); const n = NT.find((x) => `note:${x.id}` === q.id); if (n) n.at = [+(+n.at[0] + dE).toFixed(2), +(+n.at[1] + dN).toFixed(2)]; continue; }
       if (isSnap(q)) { const o = offOf(q), base = [q.box[0] + o[0], q.box[1] + o[1]], A = pathNear(q.path, base), B = pathNear(q.path, [base[0] + dE, base[1] + dN]); if (!A || !B) continue; // ((beta 7.12) a closure or a loop: its place along its cable)
-        const t = { ...((nm.mvPin || {})[q.id] || {}), along: +(drwAlongNow(q, nm) + B.s - A.s).toFixed(2) }; delete t.at; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
+        const e1 = grp.length === 1 && G && G.snap && G.snap.end ? G.snap.end : null; // ((stage 37, item 143) snapped where the cables meet at its point: there)
+        if (e1 && !e1.on) { const an = drwAnchorNow(q, nm, SH), t = { ...((nm.mvPin || {})[q.id] || {}), at: [+(e1.q[0] - an[0]).toFixed(3), +(e1.q[1] - an[1]).toFixed(3)], end: 1 }; delete t.along; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
+        const t = { ...((nm.mvPin || {})[q.id] || {}), along: +(drwAlongNow(q, nm) + (e1 ? e1.s : B.s) - A.s).toFixed(2) }; delete t.at; delete t.end; nm.mvPin = { ...(nm.mvPin || {}), [q.id]: t }; continue; }
       if (q.kind === 'photo') { const A = P.at && P.at[q.point]; if (!A) continue; const off = [+(A.x - A.dp[0] + dE).toFixed(2), +(A.y - A.dp[1] + dN).toFixed(2)]; nm.phPin = { ...(nm.phPin || {}), [q.point]: off };
         at = { ...(at || P.at), [q.point]: { ...A, x: A.dp[0] + off[0], y: A.dp[1] + off[1], how: 'by hand', line: null, cut: null } }; continue; } // (as a photo let go: drwPhDrop)
       const o = offOf(q), an = drwAnchorNow(q, nm, SH), c = [q.box[0] + o[0] + dE, q.box[1] + o[1] + dN], off = [+(c[0] - an[0]).toFixed(2), +(c[1] - an[1]).toFixed(2)], ang = +(+q.box[4] || 0).toFixed(3), key = PIN_OF[q.kind];
@@ -3871,7 +4123,7 @@
     LOG.info('draw.label.pin', { kind: m.kind, n: grp.length, recs: recs.length, ...(PIN_OF[m.kind] ? { kept: Object.keys(nm[PIN_OF[m.kind]] || {}).length } : {}) });
     planGridKeep(proj, P.grid, P.lab, P.split); // ((beta 7.10, Plan kept) the first item placed by hand: the plan keeps the grid it shows)
     if (recs.length) { const sel = grp.length > 1 ? grp.map((q) => q.id) : [id]; return drwRecsPut(recs, SH).then((ok) => { if (!ok || !drw) return; drw.mvSels = sel.filter((x) => drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(x)); drw.mvSel = drw.mvSels.length ? drw.mvSels[drw.mvSels.length - 1] : null; drwSelSay(); drwTbRender(); drawDrawing(); if (lock.length) toast(lock[0], 6500); else toast(`${recs.length === 1 ? `${recName(recs[0]) || elemOf(recs[0])} moved` : `${recs.length} points moved`}: its record's place, the KMZ, the BOQ and the plan follow (↶ undoes)`, 3500); }); } // ((beta 7.12) the Drawing made again with the record moved; (beta 7.21, editing aids) its promise: Undo after a nudge waits for it)
-    const now0 = !NT && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it)
+    const now0 = !NT && !grp.some(isSnap) && drwMoveNow(grp); // ((beta 7.21, fast edits) drawn there at once exactly as the plan will: no plan made for it) ((stage 37, item 143) a closure or loop: the plan made with it, turned and its label with it)
     drwMvShowPins(); drwPlanUi(); if (grp.length > 1) { drw.mvSels = grp.map((q) => q.id); drw.mvSel = id; drwSelSay(); drwTbRender(); drawDrawing(); } else if (m.kind === 'photo') drwPhTap(m.point); else drwMvTap(id); if (!now0) drwPhSoon(250, 'tools'); // ((beta 7.20, Drawing) a record moved: made anew (drwRecsShow))
   }
   /** Back to automatic: the item placed by hand goes back where the plan puts it ((beta 7.11, Drawing tools) its place, its turn, its arrow's tip, its style, a pole's
@@ -3921,6 +4173,37 @@
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
     return o;
+  }
+  /* (stage 40, item 159) Undo after a merge. A step keeps the Drawing's pins whole as they were before its change, so an Undo after a project's share was opened
+     here (the other user's edits merged in) put them all back as they were before the merge: the other user's edits went away here, and went back to that
+     user as deletions with the next share (the owner: "the 2nd user edit and the app did not retain the user1 edit"). After a merge each step of the project
+     now holds what the merge brought as it is now (its items, the records it wrote or deleted, the route and the places kept when they changed), so Undo and
+     Redo take back only this user's own change. The steps of another plan's view (Hard to acquire RTA: the proposed poles, the merged plan): dropped. */
+  const drwStepsOf = (proj) => drwUndoStack.some((u) => u.project === proj) || drwRedoStack.some((u) => u.project === proj) || [...rhStk.keys()].some((k) => k.startsWith(`${proj}|`));
+  /** Before a merge into proj: what it is now (null: no Undo or Redo steps to look after). */
+  const drwStepsBefore = (proj) => (S.meta && S.meta[proj] && drwStepsOf(proj) ? { pins: drwPinsSnap(rhRealOf(proj) || pmeta(proj)), route: JSON.stringify([pmeta(proj).links || null, pmeta(proj).fibers || null]), lk: (pmeta(proj).plLock || {}).id || '' } : null);
+  /** After it (B: drwStepsBefore's; ids: the records it wrote or deleted). Returns how many steps were brought up to date. */
+  function drwStepsRebase(proj, B, ids) {
+    if (!B || !S.meta || !S.meta[proj]) return 0;
+    const M1 = rhRealOf(proj) || pmeta(proj), P1 = drwPinsSnap(M1), js = (x) => JSON.stringify(x), D = {}, AT = M1.drwAt || {};
+    for (const k of Object.keys(P1)) { const a = drwItems(k, B.pins[k]), b = drwItems(k, P1[k]), d = new Map();
+      for (const [it, v] of b) if (!a.has(it) || js(a.get(it)) !== js(v)) d.set(it, v); for (const it of a.keys()) if (!b.has(it)) d.set(it, undefined); if (d.size) D[k] = d; }
+    const route = js([M1.links || null, M1.fibers || null]) !== B.route, lk = ((M1.plLock || {}).id || '') !== B.lk, IDS = new Set(ids || []);
+    if (!Object.keys(D).length && !route && !lk && !IDS.size) return 0;
+    const back = (k, items) => { if (k === 'drwNotes') return items.size ? [...items.values()] : null; if (k === 'mvOrder') { const L = drwOrderList(items, AT.mvOrder); return L.length ? L : null; }
+      if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) return items.has('*') ? items.get('*') : null; return items.size ? Object.fromEntries(items) : null; };
+    const fix = (U) => {
+      for (const [k, d] of Object.entries(D)) { const it0 = drwItems(k, U.pins[k]); for (const [it, v] of d) { if (v === undefined) it0.delete(it); else it0.set(it, JSON.parse(js(v))); } U.pins[k] = back(k, it0); }
+      if (U.recs && IDS.size) U.recs = U.recs.map((r) => { if (!IDS.has(r.id)) return r; const cur = points.find((x) => String(x.id) === String(r.id)); return cur ? JSON.parse(js(cur)) : { id: r.id, gone: true, project: proj }; });
+      if (U.route && route) U.route = { l: (M1.links || []).map((q) => q.slice()), f: Array.isArray(M1.fibers) ? JSON.parse(js(M1.fibers)) : [] };
+      if (lk && 'lk' in U) U.lk = planLockNow(proj) || null;
+    };
+    const view = !!(rhV && rhV.proj === proj); let n = 0;
+    for (const A of [drwUndoStack, drwRedoStack]) for (let i = A.length - 1; i >= 0; i--) { if (A[i].project !== proj) continue; if (view) A.splice(i, 1); else { fix(A[i]); n++; } }
+    for (const [key, st] of [...rhStk]) { if (!key.startsWith(`${proj}|`)) continue; if (key === `${proj}|a`) st.forEach((A) => A.forEach((U) => { fix(U); n++; })); else rhStk.delete(key); }
+    LOG.info('draw.steps.merge', { n, view, keys: Object.keys(D).length, recs: IDS.size, route, lk });
+    try { if (drw && drw.project === proj) drwIcoRender(); } catch (e) { /* not on the Drawing */ }
+    return n;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
   async function drwStepApply(proj, U) {
@@ -3988,7 +4271,7 @@
     else if (SL.length > 1) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const id of SL) { const s = P.mvIdx.get(id); if (s == null) continue; const F = drwHandles(M[s], s).frame; if (!F) continue; drwFrameDraw(g, d, F, true);
         for (const [u, v] of HDL_SZ) { const x = F.cx + F.ax[0] * u * F.hw + F.ay[0] * v * F.hh, y = F.cy + F.ax[1] * u * F.hw + F.ay[1] * v * F.hh; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
       if (x1 > x0) drwFrameDraw(g, d, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hw: (x1 - x0) / 2 + 5 * d, hh: (y1 - y0) / 2 + 5 * d, ax: [1, 0], ay: [0, -1] }, true); }
-    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null);
+    drwGuidesDraw(g, d, (D && D.lines) || (drw.phDrag && drw.phDrag.lines) || null); drwEndDraw(g, d, D); // ((stage 37, item 143) a closure over where the cables meet: its ring
     drwTbPlace();
   }
   /** An item across a sheet's edge as the plan shown has it (report.movable cut: the sheets it prints cut on, as a photo's photoAt[id].cut), still where
@@ -4006,7 +4289,7 @@
     for (const j of [i, ...w]) { const L = PL.lifted ? PL.lifted.get(j) : null; drwPlanLift(PL, j, L ? L.off : [0, 0], L ? L.xf : null); }
     const L0 = PL.lifted ? PL.lifted.get(i) : null, o0 = L0 ? L0.off : [0, 0]; // ((beta 7.12, Drawing edit) a closure or a loop alone: along its cable only)
     const rhPP = grp.some((x) => { const q = mvById(x), pid = q && (q.kind === 'pole' || q.kind === 'site') ? pidOf(q) : null, it = pid != null ? drwEdById(pid) : null; return !!(it && it.p.rtaOf != null); }); // ((beta 7.27, proposed pole drag) a proposed pole: no alignment guides (gd null), it lands exactly where it is let go
-    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP || m.kind === 'sheetgrid' ? { gd: null } : {}), /* ((beta 7.29) the grid: no alignment guides) */ ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]] } } : {}) };
+    return { id, i, with: w, grp, dx: 0, dy: 0, ...(rhPP || m.kind === 'sheetgrid' ? { gd: null } : {}), /* ((beta 7.29) the grid: no alignment guides) */ ...(isSnap(m) && grp.length === 1 ? { snap: { P: m.path, base: [m.box[0] + o0[0], m.box[1] + o0[1]], ends: drwCloEnds(m, [m.box[0] + o0[0], m.box[1] + o0[1]]) } } : {}), ...(m.kind === 'nap' && grp.length === 1 && drwNapEnds(m) ? { nend: { base: [m.box[0] + o0[0], m.box[1] + o0[1]], ends: drwNapEnds(m), end: null } } : {}) }; // ((stage 37, item 143) a closure: the cable ends at its pole, the pole
   }
   /* (beta 7.21, editing aids) Alignment guides: while an item (or what is selected, or a photo) is dragged, a line shows where its left, middle or right, or its top,
      middle or bottom, lines up with another item's in view: the drag is snapped to it within 6 px (a finger: 8) once the finger rests there a moment (GUIDE_MS; so a
@@ -4277,6 +4560,7 @@
     const P = drw && drw.ph, proj = drw && drw.project; if (P && P.base && !drwAutoOn(proj)) return false; // ((beta 7.22, automatic) Off: drawn with every other edit since the plan was made (drwOffNow))
     if (!P || !P.mv || P.row !== rowIdx() || drw.phBusy || phBuild || drwPhWait || drwPhFull || !drwJobC || drwJobC.proj !== proj || drwJobC.key !== drwJobKey(proj)) return false;
     const lk = planLockNow(proj); if (!lk || !(P.locked || lk === P.lock)) return false;
+    if (ids.some((id) => /^nap:/.test(String(id)))) return false; // ((stage 39, item 150) a NAP's box hidden or shown again: the cable there whole or cut at it, its IDs with it: a plan made for it)
     const S0 = ((P.grid && P.grid.sheets) || []).map((x) => x.box), inS = (q) => S0.some((b) => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]);
     const set = new Set(ids.map(String)); if (P.mv.some((m) => set.has(m.id) && m.how === 'by hand' && ![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => inS([m.box[0] + a * m.box[2] / 2, m.box[1] + b * m.box[3] / 2])))) return false;
     const HM0 = pmeta(proj).mvHide || {}, hOf = (m, h) => (h ? { ...m, hidden: true } : (() => { const x = { ...m }; delete x.hidden; return x; })());
@@ -4325,7 +4609,7 @@
   /* The toolbar's styles: font size steps (a factor of the plan's size), symbol size steps; what each tool needs of the item (report.movable can). */
   const H_STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3], S_STEPS = [0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const stepOf = (A, v, dir) => { let k = 0, best = Infinity; A.forEach((x, j) => { const dd = Math.abs(Math.log(x / (+v || 1))); if (dd < best) { best = dd; k = j; } }); return A[Math.max(0, Math.min(A.length - 1, k + dir))]; };
-  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text', hl: 'hl', hlpal: 'hl' }; // ((beta 7.30, text highlight) Highlight: an item with texts (report.movable can.hl))
+  const TB_NEED = { 'h-': 'text', 'h+': 'text', bold: 'text', italic: 'text', color: 'color', 's-': 'scale', 's+': 'scale', callout: 'callout', lead: 'lead', 'lw-': 'lw', 'lw+': 'lw', llform: 'text', hl: 'hl', hlpal: 'hl', napta: 'ta' }; // ((beta 7.30, text highlight) Highlight: an item with texts (report.movable can.hl))
   /* (beta 7.23, fixes) the owner: "for the pole latlong, can you allow user to select. Lat over long or Lat, Long ? also editable on the drawing but i want the
      user to select a default format": a pole's details (lbl:<id>) or another point's lat / long (ll:<id>) in the other format than Plan style's, its style ll
      ('one' or 'over'; the job's style, as a closure label's Arrow / Bubble), with This one / All like it, Undo and Automatic; Edit text edits it as text. */
@@ -4339,6 +4623,29 @@
   const drwBoldNow = (m) => { const s = drwStyNow(m); if (s.bold != null) return !!s.bold; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 1) === 1); };
   const drwItalNow = (m) => { const s = drwStyNow(m); if (s.italic != null) return !!s.italic; const T = drwOwnTexts(m); return T.length > 0 && T.every((t) => (t.f & 2) === 2); };
   const drwLeadNow = (m) => { const s = drwStyNow(m), P = plStyle(); if (s.lead === false) return false; return m.kind === 'photo' ? P.lead.photo : m.kind === 'details' ? P.lead.details : m.kind === 'number' ? P.num.leader : true; };
+  /* (stage 40, item 157) The owner: "increase the thickness of the NAP box model for all (dummy NAP, 1:4, 1:8, 1:16) and if possible its label parallel to the
+     orientation of its model by default. allow the user to adjust it as needed". A NAP box's lines: Plan style › NAP boxes › Lines (Thin: the template's own; else
+     a weight, Thick by default), the box's own Line (Thinner / Thicker: its style lw); its label (naptext, napt:<pid>): Along the box (reading upright) or Level,
+     from Plan style › NAP boxes › Label, the label's own or its box's (style ta: This one), all of them (styleKind naptext: All like it), or turned by hand (Turn). */
+  const napLw0 = () => { const w = plStyle().nap.lw; return w === 'thin' ? 25 : +w || 50; };
+  /** A NAP box label's angle now (m: the label or its box; M: pmeta): 'along', 'level', or '' (turned by hand). */
+  const drwNapTaNow = (m, M) => { const St = M.mvStyle || {}, Sk = M.mvKind || {}, g = (o) => (o && (o.ta === 'level' || o.ta === 'along') ? o.ta : null);
+    if (m.kind === 'naptext' && ((M.mvPin || {})[m.id] || {}).rot != null) return ''; const par = m.kind === 'naptext' ? m.par : m.id;
+    return (m.kind === 'naptext' ? g(St[m.id]) : null) || g(St[par]) || g(Sk.naptext) || g(Sk.nap) || plStyle().nap.ta; };
+  /** Along the box or Level for the NAP box labels selected, or the labels of the boxes selected (This one: each one's style ta; All like it: every label's,
+   *  styleKind naptext); a label turned by hand is turned back to it. */
+  function drwNapTaSet(L, v) {
+    const T = L.filter((m) => canOf(m).ta); if (!T.length) return; const val = v === 'level' ? 'level' : 'along', m0 = pmeta(drw.project), all = !!drw.tbAll;
+    const St = { ...(m0.mvStyle || {}) }, Sk = { ...(m0.mvKind || {}) }, Pn = { ...(m0.mvPin || {}) }, js = JSON.stringify([St, Sk, Pn]), MV = (drw.ph && drw.ph.mv) || [];
+    const labs = new Set(); for (const m of T) { if (m.kind === 'naptext') labs.add(m.id); else for (const x of MV) if (x && x.kind === 'naptext' && x.par === m.id) labs.add(x.id); }
+    const own = (B, id, on) => { const o = { ...(B[id] || {}) }; if (on) o.ta = val; else delete o.ta; if (Object.keys(o).length) B[id] = o; else delete B[id]; };
+    if (all) { own(Sk, 'naptext', true); own(Sk, 'nap', false); for (const id of labs) own(St, id, false); for (const m of T) if (m.kind === 'nap') own(St, m.id, false); }
+    else for (const m of T) { own(St, m.id, true); if (m.kind === 'nap') for (const x of MV) if (x && x.kind === 'naptext' && x.par === m.id) own(St, x.id, false); }
+    for (const id of labs) if (Pn[id] && Pn[id].rot != null) { const p = { ...Pn[id] }; delete p.rot; if (Object.keys(p).length) Pn[id] = p; else delete Pn[id]; }
+    if (JSON.stringify([St, Sk, Pn]) === js) { drwTbRender(); return; }
+    drwUndoPush(`NAP box label ${val === 'level' ? 'level' : 'along the box'}`); LOG.info('draw.tools.style', { a: 'napta', v: val, n: T.length, all });
+    drwKeep({ ...m0, mvStyle: St, mvKind: Sk, mvPin: Pn });
+  }
   /** A style of the toolbar (a: its tool, v: its value) for the items selected that take it: each one's own (This one: job.style), or every item of their kinds
    *  (All like it: job.styleKind). Toggles (Bold, Italic, Line) go on for all unless all are on. */
   function drwStyleSet(L, a, v) {
@@ -4371,7 +4678,7 @@
       else if (a === 'callout') put('callout', v === 'bubble' ? 'bubble' : 'arrow', plStyle().clo.style);
       else if (a === 'llform') put('ll', v === 'one' ? 'one' : 'over', plStyle().pole.llForm); // ((beta 7.23, fixes) its lat / long's format; Plan style's: none of its own)
       else if (a === 'lead') put('lead', !!tgt, true);
-      else if (a === 'lw-' || a === 'lw+') { const w0 = +eff.lw || LW_BASE[m.kind] || 35, w = stepOf(LW_STEPS, w0, a === 'lw+' ? 1 : -1); if (w !== w0) o.lw = w; } // ((beta 7.12) thinner, thicker)
+      else if (a === 'lw-' || a === 'lw+') { const w0 = +eff.lw || (m.kind === 'nap' ? napLw0() : LW_BASE[m.kind]) || 35, w = stepOf(LW_STEPS, w0, a === 'lw+' ? 1 : -1); if (w !== w0) o.lw = w; } // ((beta 7.12) thinner, thicker)
       if (JSON.stringify(o) !== js) n++; if (Object.keys(o).length) B[key] = o; else delete B[key];
     }
     if (!n) { drwTbRender(); return; }
@@ -4453,7 +4760,7 @@
     const tb = $('drawTb'); if (!tb) return; const L = drw ? drwSels().map(mvById).filter(Boolean) : [], on = !!drw && drwPlanOn() && L.length > 0 && drw.labels !== false && drwEditing(); // ((beta 7.14, View / Edit) in Edit only)
     if (!on) { if (!tb.hidden) { tb.hidden = true; drwTbPal(false); } if (drw) drw.tbX = false; tb.classList.remove('xopen'); $('drawWrap').classList.remove('tbtop'); return; } // ((beta 7.21, editing aids) More put away with it)
     const C = L.map(canOf), any = (f) => C.some((c) => !!c[f]), M = pmeta(drw.project), pl = plStyle();
-    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), hl: any('hl') };
+    const vis = { 'lw-': any('lw'), 'lw+': any('lw'), 'h-': any('text'), 'h+': any('text'), bold: any('text'), italic: any('text'), color: any('color'), 'rot-': any('rotate'), 'rot+': any('rotate'), rot0: L.some((m) => canOf(m).rotate && drwRotOf(m, M) != null), 's-': any('scale'), 's+': any('scale'), status: L.some((m) => stOk(canOf(m).status)), callout: any('callout'), lead: any('lead'), llform: L.every(llTakes), napta: any('ta'), hl: any('hl'), cloend: L.length === 1 && ((L[0].kind === 'closure' && isSnap(L[0])) || !!drwNapEnds(L[0])) }; // ((stage 37, item 143) a closure: Snap › Cable ends
     // ((beta 7.12, Drawing edit) Edit text: one item with texts (or a text note); the draw order: anything; Delete: notes only (the plan's own items are not deleted); Automatic: not for notes)
     const ord = !L.some((m) => m.kind === 'sheetgrid'); // ((beta 7.29, grid moved) the map sheets: not drawn in the plan's order
     Object.assign(vis, { copy: !!window.GeBox && drwCopyPlan(L.map((m) => m.id)).ids.length > 0, text: L.length === 1 && canText(L[0]), front: ord, forward: ord, backward: ord, back: ord, del: L.every((m) => !!delOf(m)), auto: !L.every(isNote) }); // ((beta 7.12) Delete: as the plan says for each)
@@ -4464,10 +4771,10 @@
       if (vis.hide && hb.dataset.s !== (sh ? 'show' : 'hide')) { hb.dataset.s = sh ? 'show' : 'hide'; hb.querySelector('use').setAttribute('href', sh ? '#ce-eye' : '#ce-eyeoff'); hb.querySelector('span').textContent = sh ? 'Show' : 'Hide';
         const t = sh ? 'Show: on the plan, its DXF and PDF again' : 'Hide: left off the plan, its DXF and PDF; its record stays (Hidden in the row shows it again)'; hb.title = t; hb.setAttribute('aria-label', sh ? 'Show again' : 'Hide'); } }
     vis.riserkind = vis.riserdet && RP.every((p) => riserShow(p) !== 'none'); // ((beta 7.20, riser detail) its riser proposed or existing: a detail drawn)
-    vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'];
+    vis.scope = vis['h-'] || vis.color || vis.hl || vis['s-'] || vis.callout || vis.lead || vis['lw-'] || vis.napta;
     tb.querySelectorAll('[data-a]').forEach((b) => { const a = b.dataset.a; if (a in vis) b.hidden = !vis[a]; });
     const press = (a, on2) => tb.querySelectorAll(`[data-a="${a}"]`).forEach((b) => b.setAttribute('aria-pressed', String(!!on2))), seg = (a, v) => tb.querySelectorAll(`[data-a="${a}"] button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
-    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore);
+    const T = L.filter((m) => canOf(m).text), LD = L.filter((m) => canOf(m).lead); press('bold', T.length && T.every(drwBoldNow)); press('italic', T.length && T.every(drwItalNow)); press('lead', LD.length && LD.every(drwLeadNow)); press('more', drw.tbMore); press('cloend', drwCloEndOn());
     const cs = [...new Set(L.filter((m) => canOf(m).color).map((m) => +drwStyNow(m).color || 0))], sw = $('drawTbSw'), c1 = cs.length === 1 ? cs[0] : -1; // ((beta 7.12) a note's own colour)
     sw.style.background = c1 > 0 ? drwAciCss(c1) : 'conic-gradient(#e03131, #f59f00, #2f9e44, #1098ad, #1c7ed6, #ae3ec9, #e03131)'; sw.classList.toggle('mix', c1 <= 0);
     tb.querySelector('[data-a="color"]').title = `Colour: ${c1 > 0 ? TB_COLS.find((x) => x[0] === c1)[1].toLowerCase() : c1 === 0 ? 'as the plan' : 'mixed'}`;
@@ -4476,7 +4783,8 @@
       hb.style.setProperty('--hlc', h1 || (h1 == null && hs.length ? 'var(--muted)' : 'transparent')); const t = `Highlight: ${h1 == null ? 'mixed' : hlName(h1)} (a fill behind the text; the text keeps its colour)`; if (hb.title !== t) hb.title = t; }
     const st = [...new Set(L.map((m) => canOf(m).status).filter(stOk).map(drwStatusNow))]; seg('status', st.length === 1 ? st[0] : '');
     const co = [...new Set(L.filter((m) => canOf(m).callout).map((m) => styOf(m, M.mvStyle, M.mvKind).callout || pl.clo.style))]; seg('callout', co.length === 1 ? co[0] : '');
-    { const lf = vis.llform ? [...new Set(L.map((m) => drwLlNow(m, M)))] : []; seg('llform', lf.length === 1 ? lf[0] : ''); } // ((beta 7.23, fixes) its lat / long's format now)
+    { const lf = vis.llform ? [...new Set(L.map((m) => drwLlNow(m, M)))] : []; seg('llform', lf.length === 1 ? lf[0] : ''); }
+    { const ta = vis.napta ? [...new Set(L.filter((m) => canOf(m).ta).map((m) => drwNapTaNow(m, M)))] : []; seg('napta', ta.length === 1 ? ta[0] : ''); } // ((stage 40, item 157) a NAP box label: along, level, or neither (turned by hand) // ((beta 7.23, fixes) its lat / long's format now)
     { const rs = vis.riserdet ? [...new Set(RP.map((p) => riserShow(p)))] : []; seg('riserdet', rs.length === 1 ? rs[0] : ''); } // ((stage 11, riser detail) as its record has it, else its default)
     { const rk = vis.riserkind ? [...new Set(RP.map((p) => riserKindOf(p.riserDet, p.status)))] : []; seg('riserkind', rk.length === 1 ? rk[0] : ''); } // ((beta 7.20, riser detail)) ((beta 7.22, entrance post) a post's built-in conduits: as the post, unless set)
     seg('scope', drw.tbAll ? 'kind' : 'one');
@@ -4498,7 +4806,8 @@
   function drwTbMainOf(L, vis, n) {
     const HM = pmeta(drw.project).mvHide || {}, sh = vis.hide && L.every((m) => HM[m.id]), own = L.every(isNote); // (a text of your own: its text's size, and Delete before Hide)
     const sz = vis['h-'] && L.every((m) => (isNote(m) ? canText(m) : !canOf(m).scale)) ? 'hsz' : vis['s-'] ? 'ssz' : vis['h-'] ? 'hsz' : vis['lw-'] ? 'lw' : null;
-    return (sh ? ['hide', 'text', sz, 'color', 'hl', 'turn', 'del'] : own ? ['text', sz, 'color', 'hl', 'turn', 'del', 'hide'] : ['text', sz, 'color', 'hl', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
+    const lw2 = sz !== 'lw' && vis['lw-'] && L.every((m) => m.kind === 'nap') ? 'lw' : null; // ((stage 40, item 157) a NAP box: its Line on the bar too, beside its Size
+    return (sh ? ['hide', 'text', sz, lw2, 'color', 'hl', 'turn', 'del'] : own ? ['text', sz, 'color', 'hl', 'turn', 'del', 'hide'] : ['text', sz, lw2, 'color', 'hl', 'turn', 'hide', 'del']).filter((k) => k && TB_MAIN[k].every((a) => vis[a])).slice(0, n);
   }
   /** Each tool to the bar (K: the keys of TB_MAIN shown there, in order) or back to its group of More; a pair in its box with its one caption. */
   function drwTbPut(K) {
@@ -4544,6 +4853,7 @@
       case 'riserlbl': return ['Riser detail label', [low, ((RISER_LBLS.find(([k]) => k === String(m.id).split(':').pop()) || [])[1] || '').toLowerCase()].filter(Boolean).join(' · ')];
       // ((beta 7.22, parts) an element's parts: "Handhole HH-0003 · its ID", "… · its lat / long", "Closure CL-01 · its bubble", a guy's code, an arm's name, a landmark's name)
       case 'idtext': return [pt || 'ID', q && JN[q.el] ? 'its name' : q && q.el === 'Pole' ? 'its NAP\'s ID' : 'its ID'];
+      case 'naptext': return [pt || 'NAP', 'its NAP box\'s label']; // ((stage 40, item 157))
       case 'latlong': return [pt || 'Lat / long', 'its lat / long'];
       case 'bubble': return [pt || 'Closure', q && q.el === 'Pole' ? 'its closure\'s bubble' : 'its bubble'];
       case 'guytext': return [pt || 'Guy', 'its guy\'s code'];
@@ -4608,6 +4918,7 @@
     if (drw.tbX && a !== 'scope') { drw.tbX = false; drwTbRender(); } // ((beta 7.21, editing aids) More put away to show what the tool did, as a menu (This one / All like it: it stays, the bar's tools next))
     if (a === 'more') { drw.tbMore = !drw.tbMore; drwSelSay(); drwTbRender(); return; }
     if (a === 'text') { drwTxtEdit(L[0]); return; }
+    if (a === 'cloend') { S.drwCloEnd = !drwCloEndOn(); persist(); drwTbRender(); toast(drwCloEndOn() ? 'Snap to cable ends: on (a closure or a NAP box dragged near where cables meet at its pole snaps onto it: cable ends meeting, a cable\'s end on a cable, a cable\'s end)' : 'Snap to cable ends: off (a closure slides along its cable only; a NAP box goes where it is let go)', 3500); LOG.info('draw.cloend', { on: drwCloEndOn() }); return; } // ((stage 37, item 143) this phone's or computer's choice
     if (a === 'copy') { drwCopyGo(L); return; } // ((stage 32) Copy: base point, then the copies follow the pointer (a computer); beside it, selected (a finger)
     if (a === 'del') { drwDelete(L); return; } // ((beta 7.12) each as the plan says: a note, a field of its record, the point, from the plan only)
     if (a === 'hide') { const HM = pmeta(drw.project).mvHide || {}; drwHideSet(L, !L.every((m) => HM[m.id])); return; } // ((beta 7.20, Drawing) Hide, or Show what is hidden
@@ -4620,6 +4931,7 @@
     if (a === 'auto') { drwMvAuto(null, L.map((m) => m.id), !!drw.tbAll); return; }
     if (a === 'status') { drwStatusSet(L, v === 'existing' ? 'existing' : 'proposed'); return; }
     if (a === 'riserdet') { drwRiserSet(L, v); return; } // ((stage 11, riser detail))
+    if (a === 'napta') { drwNapTaSet(L, v); return; } // ((stage 40, item 157) a NAP box's label: Along the box or Level
     if (a === 'llform') { drwStyleSet(L.filter(llTakes), a, v); return; } // ((beta 7.23, fixes) a pole's details or a point's lat / long only)
     if (a === 'riserkind') { drwRiserSet(L, v, 'kind'); return; } // ((beta 7.20, riser detail))
     if (a === 'rot-' || a === 'rot+') { const dd = a === 'rot+' ? 15 : -15; drwRotSet(L, (m) => drwAngNow(m) + dd, `turned ${dd > 0 ? '+' : ''}${dd}°`); return; }
@@ -4975,6 +5287,10 @@
     const d = m && m.del; if (!d || m.hidden) return null; const how = typeof d === 'string' ? d : d.how; if (!/^(field|point|hide)$/.test(how || '')) return null;
     const point = d.point != null ? String(d.point) : pidOf(m), rec = point != null ? points.find((p) => String(p.id) === point) : null;
     if (how === 'point') return rec ? { how, point } : null;
+    /* (stage 39, item 150; the owner: "if i delete it, the loop and cable is broken") a NAP (LCP…) or closure pin drawn on its pole (d.pins): its record deleted, as
+       its record's Delete does (asked first; ↶ brings it back), with its pole's own box or closure off when it has one */
+    const pins = how === 'field' && Array.isArray(d.pins) ? d.pins.map(String).filter((id) => points.some((p) => String(p.id) === id)) : [];
+    if (pins.length) { const fn = delFieldFn(d), own = !!rec && !!fn && JSON.stringify(fn(rec)) !== JSON.stringify(rec) && (d.field === 'nap' ? !!(rec.nap || rec.napId || rec.nap2 || rec.nap2Id) : !!(rec.closure || rec.closureId)); return { how: 'point', point: pins[0], pins, ...(own ? { pole: point, field: String(d.field), fn } : {}) }; }
     if (how === 'field') { if (!rec) return null; const fn = delFieldFn(d); return fn ? { how, point, field: String(d.field), fn } : { how: 'hide', point, field: String(d.field || '') }; }
     return { how: 'hide', point };
   }
@@ -4983,12 +5299,13 @@
   async function drwDelete(L) {
     if (!drw) return; const T = L.map((m) => ({ m, d: delOf(m) })).filter((x) => x.d); if (!T.length) return;
     if (T.every((x) => x.d.how === 'note')) { drwNotesDel(T.map((x) => x.m)); return; }
-    const proj = drw.project, pts = [...new Set(T.filter((x) => x.d.how === 'point').map((x) => x.d.point))], nameOf = (pid) => { const p = points.find((q) => String(q.id) === pid); return p ? recName(p) || p.poleId || elemOf(p) : pid; };
-    for (const pid of new Set(T.filter((x) => x.d.how === 'field' || x.d.how === 'point').map((x) => x.d.point))) { const lk = tmHooks.locked ? tmHooks.locked(pid, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
+    const proj = drw.project, pts = [...new Set(T.filter((x) => x.d.how === 'point').flatMap((x) => x.d.pins || [x.d.point]))], nameOf = (pid) => { const p = points.find((q) => String(q.id) === pid); return p ? recName(p) || p.poleId || elemOf(p) : pid; };
+    for (const pid of new Set(T.filter((x) => x.d.how === 'field' || x.d.how === 'point').flatMap((x) => [x.d.point, ...(x.d.pins || []), ...(x.d.pole ? [x.d.pole] : [])]))) { const lk = tmHooks.locked ? tmHooks.locked(pid, 'edit') : ''; if (lk) { toast(lk, 6500); return; } }
     if (pts.length) { const nm1 = pts.map(nameOf); if (!(await ask(`Delete ${nm1.length === 1 ? nm1[0] : `${nm1.length} points`}?`, `${nm1.length === 1 ? 'Its record and its photos are' : `${nm1.join(', ')}: their records and photos are`} removed from this phone, as Delete in ${nm1.length === 1 ? 'its record' : 'their records'} does: the KMZ, the BOQ and the plan follow; a cable through ${nm1.length === 1 ? 'it' : 'them'} stays joined. ↶ Undo brings ${nm1.length === 1 ? 'it' : 'them'} back.`, [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }])) || !drw || drw.project !== proj) return; }
     // the records' fields off, as their forms set them off; what its record cannot say (the plan puts it there by its own rule) left off the plan too, said why
     const recs = new Map(), why = [];
     for (const x of T) {
+      if (x.d.pole && x.d.fn && !pts.includes(x.d.pole)) { const cur = recs.get(x.d.pole) || points.find((q) => String(q.id) === x.d.pole); const r = cur ? x.d.fn(cur) : null; if (r && JSON.stringify(r) !== JSON.stringify(cur)) recs.set(x.d.pole, r); continue; } // ((stage 39, item 150) its pins deleted, its pole's own box off too)
       if (x.d.how !== 'field' || pts.includes(x.d.point)) continue; const cur = recs.get(x.d.point) || points.find((q) => String(q.id) === x.d.point); if (!cur) continue;
       const r = x.d.fn(cur), same = !r || JSON.stringify(r) === JSON.stringify(cur); if (!same) recs.set(x.d.point, r);
       if (same || delStill(x.d.field, r)) { x.hide = true; why.push(x); }
@@ -5563,7 +5880,7 @@
   /** (beta 7.11, Drawing tools) A point tapped (7.10: its record said on the information line): its pole's (or site's) item selected too, with the toolbar (add: to the selection). */
   function drwPtTap(pid, itemId, add) {
     const it = drwEdById(pid); if (!it || !drw) return; if (add && itemId) { drwMvTap(itemId, 'add'); return; }
-    const p = it.p, u = it.xy, n = drw.seq.get(String(p.id)), tg = it.el === 'Pole' ? poleTags(it).map((x) => x[0]) : [], info = $('drawInfo');
+    const p = it.p, u = it.xy, n = drw.seq.get(String(p.id)), tg = itemTags(it).map((x) => x[0]), info = $('drawInfo');
     drw.sel = p.id; drw.selPh = null; drw.mvSel = null; drw.selRun = null; if (!(drwSels().length === 1 && drwSels()[0] === itemId)) drw.tbAll = false; drw.mvSels = itemId ? [itemId] : [];
     info.textContent = `${n ? `No. ${n} · ` : ''}${p.poleId || elemOf(p)} · ${svDesc(p)}${isJn(p) ? ` · extended messengers to ${jnAtt(p).map((q) => q.poleId || '(no ID)').join(', ') || 'no pole yet'} (${jnAtt(p).length} of ${JN[elemOf(p)].n})` : ''}${boqText(p) ? ` · ${boqText(p)}` : ''}${tg.length ? ` · on the plan: ${tg.join(', ')}` : ''}${it.on ? ` · on pole ${it.on.p.poleId || '(no ID)'}` : ''} · E ${u[0].toFixed(1)} N ${u[1].toFixed(1)}`;
     const m = itemId ? mvById(itemId) : null, M = pmeta(drw.project); if (m && drwHandOf(m, M)) { info.textContent += (M.poleAt || {})[String(p.id)] ? ' · moved on the plan (its record\'s place stays)' : ' · changed by hand on the plan'; const b = document.createElement('button'); b.type = 'button'; b.id = 'drawMvAuto'; b.className = 'btn small'; b.textContent = 'Back to automatic'; b.addEventListener('click', () => drwMvAuto(itemId)); info.appendChild(b); }
@@ -5590,7 +5907,7 @@
     // ((beta 7.12, Drawing edit) a finger's second tap on the same spot within DBL_MS, on the one item the first selected, an item with texts: its text editor (a double-tap);
     // the taps kept, for a mouse's double-click (dblclick: the item the first click selected))
     const now = Date.now(), PT = drw.tapLast, many = !!add0 || !!drw.tbMore;
-    if (!many && PT && e.pointerType !== 'mouse' && now - PT.t < DBL_MS && Math.hypot(PT.x - e.clientX, PT.y - e.clientY) < 16 && drwDblText(PT)) { drw.tapLast = null; return; }
+    if (!many && PT && e.pointerType !== 'mouse' && now - PT.t < DBL_MS && Math.hypot(PT.x - e.clientX, PT.y - e.clientY) < 16 && (drwDblText(PT) || drwDblSel(PT))) { drw.tapLast = null; return; } // ((stage 40, item 155) without texts: kept selected)
     const S0 = drwSels(); drwTapAt0(e, add0); if (!drw) return; const S2 = drwSels();
     drw.tapPrev = PT; drw.tapLast = { t: now, x: e.clientX, y: e.clientY, id: S2.length === 1 ? S2[0] : null, before: S0.length === 1 ? S0[0] : null, cyc: !!drw.tapCyc }; // (cyc: this tap went on to the next item under it)
   }
@@ -5599,6 +5916,12 @@
   function drwDblText(A) {
     const id = A && (A.cyc && A.before ? A.before : A.id), m = id ? mvById(id) : null; if (!m || !canText(m)) return false;
     if (!(drwSels().length === 1 && drwSels()[0] === id)) drwMvTap(id); drwTxtEdit(m); return true;
+  }
+  /** (stage 40, item 155) The owner: "selecting by double click": a double-click or double-tap whose first tap was A, on an item without texts: that item selected
+   *  (the second tap, which went on to the next one under it, taken back), as one tap selects it; true when it did. */
+  function drwDblSel(A) {
+    const id = A && (A.cyc && A.before ? A.before : A.id), m = id ? mvById(id) : null; if (!m) return false;
+    if (!(drwSels().length === 1 && drwSels()[0] === id)) drwMvTap(id); if (drw) drw.tapC = null; return true;
   }
   function drwTapAt0(e, add0) {
     const add = !!add0 || !!drw.tbMore, C = drwCands(e), key = C.map((c) => c.id || c.photo || c.pt).join(','), T = drw.tapC;
@@ -5631,21 +5954,23 @@
     else if (p.mloop || loopYes(b) || loopOwnOf(p) || napPin || clPin) out.push(['LOOP', '#e03131']); else if (drw && drw.LA && drw.LA.has(p.id)) out.push(['LOOP*', '#e03131']); // v2.42.16: * added by the app
     if (p.closure || p.closureId || clPin) out.push(['CL', '#c2255c']);
     if (nGuy) out.push([nGuy > 1 ? `G${nGuy}` : 'G', '#1971c2']);
-    if (groundYes(b)) out.push(['GR', '#2b8a3e']);
+    if (groundYes(b)) out.push(['GR', '#2b8a3e']); else if (drw && drw.GA && drw.GA.has(p.id)) out.push(['GR*', '#2b8a3e']); // ((stage 36, item 135) * added by the app)
     if (b.riser || riserAuto(p)) out.push(['R', '#495057']); // (2.44.7: or UG meets aerial here)
     if (hasTelcoArm(p)) out.push([armOnPole(p)[1], '#0c8599']); // v2.42.1 (beta 6.3: EA an extension arm, AA a 10-pin alley arm)
     return out;
   }
+  /** (stage 37, item 142) The tags under a point: a pole's (poleTags); a handhole's, manhole's or service box's closure (boxClo): CL, as the plan draws it beside the box. */
+  const itemTags = (it) => (it.el === 'Pole' ? poleTags(it) : boxClo(it.p) ? [['CL', '#c2255c']] : []);
   function drawDrawing() {
     if (!drw || !drw.view) return;
     { const sg = `${!!drw.plWant}|${drwEd}|${drwPlanOn()}|${drw.labels}|${drw.add ? drw.add.kind : ''}|${drw.icoPop || ''}|${drwUndoStack.length}|${drwRedoStack.length}|${!!drw.tbMore}|${(drw.mvSels || []).length}|${drw.mode}`; if (sg !== drw.icoSig) { drw.icoSig = sg; drwIcoRender(); } } // ((beta 7.12, Drawing edit) the row of tools as the Drawing is now: Edit route, Labels, adding, Undo)
-    drw.phHit = []; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands)
+    drw.phHit = []; drw.rkDrawn = 0; // (beta 7.8, Drawing photos) the photo frames drawn, for a finger ((beta 7.11, Drawing tools) drwCands) ((stage 35, item 123) the roads drawn under it, drwRoadsPaint)
     if (drwEd) drw.selRun = fibAdd != null ? fibAdd : fibSel; // beta 6.7: Edit route: the cable in the bar (or lit) lit as on the map
     const cv = $('drawCanvas'), g = cv.getContext('2d'), d = window.devicePixelRatio || 1, v = drw.view;
     g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, cv.width, cv.height);
     if (drwDark() && drwBase() === 'off' && drwPlanOn()) drwPaper(g, d); // ((beta 7.16, Theme) Dark: the plan a white sheet on a dark surround)
     if (drwBase() !== 'off') { drawUnderlay(g); underlaySoon(); } // v2.36: the map under the drawing
-    if (drwPlanOn()) { drwPlanDraw(g, d, cv, v); return; } // (beta 7.9, Drawing preview) the plan as its PDF prints it
+    if (drwPlanOn()) { drwPlanDraw(g, d, cv, v); drwPulsePaint(g, d); return; } // (beta 7.9, Drawing preview) the plan as its PDF prints it ((stage 40, item 156) what Show found, pulsing over it)
     if (!$('drawTb').hidden) { $('drawTb').hidden = true; $('drawTbPal').hidden = true; $('drawTbHl').hidden = true; $('drawWrap').classList.remove('tbtop'); } // ((beta 7.11, Drawing tools) the Drawing as before (Edit route, a pull-off's poles, no plan): no toolbar)
     // grid every 10 / 50 / 100 m, by zoom
     const step = [5, 10, 20, 50, 100, 200, 500, 1000].find((m) => m * v.sc > 60 * d) || 1000;
@@ -5653,6 +5978,7 @@
     const x0 = v.cx - cv.width / 2 / v.sc, y0 = v.cy - cv.height / 2 / v.sc;
     for (let x = Math.floor(x0 / step) * step; x < x0 + cv.width / v.sc; x += step) { const px = drwPx([x, 0])[0]; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, cv.height); g.stroke(); }
     for (let y = Math.floor(y0 / step) * step; y < y0 + cv.height / v.sc; y += step) { const py = drwPx([0, y])[1]; g.beginPath(); g.moveTo(0, py); g.lineTo(cv.width, py); g.stroke(); }
+    drwRoadsPaint(g, d, cv, v); // ((stage 35, item 123) the roads kept with its plan, under everything: the plan not there yet, Edit route)
     g.lineJoin = 'round'; g.lineCap = 'round';
     drw.ref.forEach((l) => { g.strokeStyle = 'rgba(112,72,232,0.45)'; g.lineWidth = 2 * d; g.setLineDash([6 * d, 5 * d]); g.beginPath(); l.forEach((xy, i) => { const [px, py] = drwPx(xy); if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke(); });
     g.setLineDash([]);
@@ -5779,7 +6105,7 @@
       const t = p.poleId || el, w = g.measureText(t).width;
       const CLs = plStyle().clamp, inL = !ct || CLs.place === 'label', sub0 = near && el === 'Pole' ? [ct ? clampOf(p, drw.R, drw.pts || projPoints()).join('+') : '', (drw.R && hwOf(p, drw.R).noClamp ? '' : (p.boq || {}).clamp || '')].filter(Boolean).join(' ') || (ct && CLs.hw ? hwShort(p, drw.R) : '') : ''; // v2.42.21: or its 12C hardware
       const sub = inL ? sub0 : ''; if (!inL && sub0) clTags.push([px, py, r, sub0]);
-      const tags = near && el === 'Pole' ? poleTags(it) : [];
+      const tags = near ? itemTags(it) : [];
       const fs2 = 9.5 * d; g.font = `600 ${fs2}px ui-monospace, monospace`; const w2 = sub ? g.measureText(sub).width : 0; g.font = `600 ${fs}px ui-monospace, monospace`;
       const tw = tags.reduce((t2, [x]) => t2 + x.length * 6.2 * d + 6 * d, 0);
       const W = Math.max(w, w2, tw), H = fs + (sub ? fs2 + 2 * d : 0) + (tags.length ? 13 * d : 0);
@@ -5809,6 +6135,22 @@
     drwNorthScale(g, d, cv, v);
     if (drwEd) drwEdPaint(g, d); // beta 6.7: Edit route: the line being drawn, the handles, what is dragged
     if (jnPick) jnPaintDrw(g, d); // beta 6.9: a pull-off's or cross-over's poles being tapped
+    drwPulsePaint(g, d); // ((stage 40, item 156) what Show found, pulsing over it)
+  }
+  /* (stage 40, item 156, the owner: "show on drawing. add animation so that the user will surely see it") what Show on the Drawing found from the splicing
+     details (drw.pulse): three red rings grow out of it one after the other and a yellow glow blinks on it, for about 2.6 s, then the found ring stays as before.
+     Drawn over everything (the plan, or the Drawing's own drawing); the Drawing is drawn again about 25 times a second meanwhile. Reduced motion: one ring, still. */
+  const PULSE_MS = 2600;
+  function drwPulsePaint(g, d) {
+    const P = drw && drw.pulse; if (!P) return; const t = performance.now() - P.t0, it = t < PULSE_MS ? drwEdById(P.id) : null;
+    if (!it) { drw.pulse = null; return; }
+    const sy = drwSymOf(it), [px, py] = drwPx(sy ? sy.at : drwAt(it)), still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    g.save(); g.setLineDash([]);
+    if (still) { g.strokeStyle = 'rgba(240,62,62,.9)'; g.lineWidth = 4 * d; g.beginPath(); g.arc(px, py, 44 * d, 0, 2 * Math.PI); g.stroke(); g.restore(); return; }
+    for (let k = 0; k < 3; k++) { const u = (t - k * 520) / 1100; if (u < 0 || u > 1) continue; g.strokeStyle = `rgba(240,62,62,${(0.95 * (1 - u)).toFixed(3)})`; g.lineWidth = (6 - 4 * u) * d; g.beginPath(); g.arc(px, py, (16 + 74 * u) * d, 0, 2 * Math.PI); g.stroke(); }
+    if (Math.floor(t / 220) % 2 === 0) { g.fillStyle = 'rgba(255,212,59,.5)'; g.beginPath(); g.arc(px, py, 15 * d, 0, 2 * Math.PI); g.fill(); } // (it blinks)
+    g.restore();
+    if (!P.tm) P.tm = setTimeout(() => { P.tm = 0; if (drw && drw.pulse === P && !$('drawing').hidden) drawDrawing(); else if (drw && drw.pulse === P) drw.pulse = null; }, 40);
   }
   /** The north arrow and the scale bar, at the upper right. */
   /* (beta 7.16, Theme) Dark (Settings › Theme): the Drawing's plan stays a white sheet of paper, as a PDF viewer shows a page, on the app's dark
@@ -6015,7 +6357,9 @@
           drw.phDrag = { id: phD.id, dx, dy, lines }; drawDrawing(); } return; }
       if (mvD && moved >= 8 && !drw.mvDrag && !(drw.mvDrag = drwMvGrab(mvD.id))) mvD = null; // ((beta 7.10, Drawing labels) lifted off the plan at the first move)
       if (mvD) { if (drw.mvDrag) { const D = drw.mvDrag; let dx = (e.clientX - mvD.x0) * d(), dy = (e.clientY - mvD.y0) * d(); D.lines = null; // ((beta 7.10, Drawing labels) the item follows the finger; the drawing stays
-          if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
+          const ns = !D.snap && D.nend ? drwNapSnap(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 12 : 20) * d()) : null; // ((stage 37, item 143) a dummy NAP box (stage 38, item 144: any NAP box) by where the cables meet at its pole: onto it)
+          if (ns) { clearTimeout(D.gt); D.raw = null; dx = ns.dx; dy = ns.dy; D.lines = null; }
+          else if (!D.snap) { if (D.gd === undefined) D.gd = drwGuideFor(D); const r = drwGuideStep(D, dx, dy, e.altKey, (e.pointerType === 'mouse' ? 6 : 8) * d(), (q) => { if (drw && drw.mvDrag === D) { D.dx = q.dx; D.dy = q.dy; D.lines = q.lines; drawDrawing(); } }); dx = r.dx; dy = r.dy; D.lines = r.lines; } else { D.snap.tol = (e.pointerType === 'mouse' ? 12 : 20) * d(); D.snap.free = !!e.altKey; } // ((stage 37, item 143) a closure: snapped to a cable's end within 12 px (a finger: 20); Alt: free along its cable // ((beta 7.21, editing aids) lined up with what is near, the guides shown; Alt: free; a closure or a loop: along its cable)
           D.dx = dx; D.dy = dy; drawDrawing(); } return; }
       if (drwEd && (rtDrawing() || rtGrab || rtDraft || rtMpan || (e.pointerType === 'mouse' && e.buttons !== 1))) return; // beta 6.7, Edit route: ✎ one finger draws (Route's gestures, rtGest); ✋ one finger moves it
       drw.view.cx -= dx * d() / drw.view.sc; drw.view.cy += dy * d() / drw.view.sc; drawDrawing();
@@ -6040,7 +6384,7 @@
     cv.addEventListener('pointerup', (e) => { up(e); drwPhNextShow(); }); cv.addEventListener('pointercancel', (e) => { up(e); drwPhNextShow(); }); // ((beta 7.11, Drawing tools) a preview kept while something was held: shown)
     cv.addEventListener('dblclick', (e) => { // ((beta 7.12, Drawing edit) a double-click on an item with texts: its text editor (the first click selected it; the second, which went on to the next one under it, is taken back). A finger: drwTapAt's double-tap)
       if (!drw || drwEd || drw.add || drwCmdWants() || !drwEditing() || drw.lastPtr !== 'mouse' || !drwPlanOn() || !$('drawTxtBox').hidden) return; const A = drw.tapPrev; if (!A || Date.now() - A.t > 900 || Math.hypot(A.x - e.clientX, A.y - e.clientY) > 12) return; // ((beta 7.14, View / Edit) View: no editor)
-      if (drwDblText(A)) e.preventDefault();
+      if (drwDblText(A) || drwDblSel(A)) e.preventDefault(); // ((stage 40, item 155) one without texts: selected, as the splicing page's double-click
     });
     cv.addEventListener('contextmenu', (e) => { // ((beta 7.13, Drawing fixes) a right-click on the plan (a computer): the menu of what is under the pointer, never the browser's
       if (!drw || drwEd) return; const pt = e.pointerType || drw.lastPtr; if (pt && pt !== 'mouse') return; // (✎ Edit route: its own (a right-click undoes); a phone's long press: as before)
@@ -6188,13 +6532,13 @@
     rows.push([sv(`<circle cx="11" cy="8" r="6" fill="#fff" stroke="${ACI_INK[plStyle().num.bcolor] || ACI_INK[plStyle().num.color] || '#d9a400'}" stroke-width="1.5"/><text x="11" y="11" text-anchor="middle" font-size="8" font-weight="800" fill="${ACI_INK[plStyle().num.color] || '#d9a400'}" font-family="system-ui,sans-serif">1</text>`), 'Number on the plan']);
     { const RT = plStyle().num.rta; if (RT.on) { const cnt = new Map(), RC = rtaCats(RT, pts.map((it) => it.p)); pts.forEach((it) => { const c = rtaCatOf(it.p, RT, RC); if (c) cnt.set(c, (cnt.get(c) || 0) + 1); }); [...RC.slice(0, 1), RTA_PROP, RTA_GT, ...RC.slice(1)].filter((c, i, A) => cnt.has(c) && A.indexOf(c) === i).forEach((c) => rows.push([sv(`<circle cx="11" cy="8" r="6" fill="#fff" stroke="${ACI_INK[c.color]}" stroke-width="1.5"/><text x="11" y="11" text-anchor="middle" font-size="8" font-weight="800" fill="${ACI_INK[c.color]}">1</text>`), `${c.text} (${cnt.get(c)})`])); } } // beta 6.5: the RTA/JPA categories on the drawing
     if (mode !== 'num') { const Z = plStyle().photo.size; rows.push([sv('<rect x="3" y="2.5" width="16" height="11" fill="#fff" stroke="#495057" stroke-width="1.2"/><path d="M5 12l4-5 3 3 2-2 3 4Z" fill="#868e96"/>'), (mode === 'both' ? 'Photo of the point (its number is by the point)' : 'Photo on the plan') + (Z === 18 ? '' : ` (${phName(Z).toLowerCase()}: ${phTidyMm(Z)} mm)`)]); } // (Drawing style › Photos: a size other than Normal)
-    const T = [['ARM', '#7048e8', 'Arm on the pole'], ['NAP', '#f08c00', 'NAP, dummy NAP (DN) or LCP'], ['LOOP', '#e03131', 'Maintenance loop (LOOP×2: one for each of 2 fibers there)'], ['LOOP*', '#e03131', 'Maintenance loop added by the app (As-Plan)'], ['CL', '#c2255c', 'Hybrid closure'], ['G', '#1971c2', 'Guys (G2: two)'], ['GR', '#2b8a3e', 'Grounding'], ['R', '#495057', 'Riser'], ['TA', '#0c8599', 'Telco arm (electric pole)'], ['EA', '#0c8599', 'Extension arm 26" or 44.5" on the pole'], ['AA', '#0c8599', '10-pin alley arm on the pole']];
+    const T = [['ARM', '#7048e8', 'Arm on the pole'], ['NAP', '#f08c00', 'NAP, dummy NAP (DN) or LCP (1:4, 1:8, 1:16)'], ['LOOP', '#e03131', 'Maintenance loop (LOOP×2: one for each of 2 fibers there)'], ['LOOP*', '#e03131', 'Maintenance loop added by the app (As-Plan)'], ['CL', '#c2255c', 'Hybrid closure (on a pole, or in a handhole, manhole or service box)'], ['G', '#1971c2', 'Guys (G2: two)'], ['GR', '#2b8a3e', 'Grounding'], ['GR*', '#2b8a3e', 'Grounding added by the app (Plan style › Automatic grounding)'], ['R', '#495057', 'Riser'], ['TA', '#0c8599', 'Telco arm (electric pole)'], ['EA', '#0c8599', 'Extension arm 26" or 44.5" on the pole'], ['AA', '#0c8599', '10-pin alley arm on the pole']];
     if (drw && drw.R && drw.R.fib && drw.R.fib.list.length > 1) rows.push([sv('<path d="M1 5h20" stroke="#1c3f94" stroke-width="1.2" stroke-dasharray="4 2.5"/><path d="M1 11h20" stroke="#1c3f94" stroke-width="2.6" stroke-dasharray="4 2.5"/>'), 'Cables: each its own line in its lane, thicker for a larger size (12C thinnest, 288C thickest); its label says its size, type and run (PROPOSED 24C FIG-8 (RUN 5))']); // v2.42.20 (v2.42.23; v2.42.24: the width by size)
     if (drw && drw.blocks && [...drw.blocks.values()].some((b) => b.kind === 'dn')) rows.push([sv('<rect x="1.5" y="4" width="19" height="8" rx="3" fill="#fff" stroke="#14b81e" stroke-width="1.2"/><text x="11" y="10.4" text-anchor="middle" font-size="5.5" font-weight="800" fill="#14b81e" font-family="Arial,sans-serif">DN</text>'), 'Dummy NAP (DN) on the cable: its cables meet its sides']); // v2.42.24
     if (drw && drw.blocks && [...drw.blocks.values()].some((b) => b.kind === 'clo')) rows.push([sv('<polygon points="11,2 17.2,6.5 14.8,13.8 7.2,13.8 4.8,6.5" fill="#ff0000"/>'), 'Hybrid closure on the cable (red: proposed; blue outline: existing), with its ID and size; its cables meet its sides']); // v2.42.24
     rows.push([sv('<path d="M3 13 9 6h10" fill="none" stroke="#c92a2a" stroke-width="1.1"/><path d="M3 13l1-4 2.4 2.2Z" fill="#c92a2a"/>'), 'A cable label with an arrow: no room beside its cable (zoom in for the rest)']); // v2.42.24
     if (drw && drw.R && drw.R.fib && drw.R.fib.list.some((f) => f.ex)) rows.push([sv('<path d="M1 8h20" stroke="#4dabf7" stroke-width="1.8" stroke-dasharray="4 2.5"/>'), 'Existing cable (drawn only, not counted)']);
-    const present = new Set(); if (drw) drw.items.forEach((it) => { if (it.el === 'Pole') poleTags(it).forEach(([t0]) => { const t = t0.replace(/×\d+$/, ''); present.add(/^G\d*$/.test(t) ? 'G' : t === 'LCP' || t === 'DN' ? 'NAP' : t); }); }); // (v2.42.20: LOOP×2 is a LOOP)
+    const present = new Set(); if (drw) drw.items.forEach((it) => { itemTags(it).forEach(([t0]) => { const t = t0.replace(/×\d+$/, ''); present.add(/^G\d*$/.test(t) ? 'G' : t === 'LCP' || t === 'DN' ? 'NAP' : t); }); }); // (v2.42.20: LOOP×2 is a LOOP)
     T.forEach(([t, c, n]) => { if (present.has(t)) rows.push([tag(t, c), n]); });
     $('drawLegendBody').innerHTML = rows.map(([i, t]) => `${i}<span>${C.xmlEsc(t)}</span>`).join('');
   }
@@ -6210,12 +6554,13 @@
      magenta, PLDT cyan; the user may add an owner's category or change these. The same rule as the PMI's rows: a proposed (or new)
      pole first, a Globe pole none, then the first category whose owner the pole owner contains. Other poles and points as set above. */
   const RTA_STD = [{ k: 'proposed', text: 'PROPOSED POLES', color: 1 }, { k: 'owner', owner: 'Electric', text: 'RTA-ELECTRIC', color: 3 }, { k: 'owner', owner: 'CONVERGE', text: 'RTA-CONVERGE', color: 6 }, { k: 'owner', owner: 'PLDT', text: 'RTA-PLDT', color: 4 }];
+  const NAP_LWS = [35, 50, 70]; // ((stage 40, item 157) Plan style › NAP boxes › Lines: Medium, Thick (the default), Extra thick; or 'thin', the template's own)
   const PL_DEF = { num: { color: 2, bcolor: 0, h: 3, d: 7, g: 2, leader: true, place: 'auto', rta: { on: true, cats: RTA_STD, off: [], legend: 'off' } }, id: { bold: false, color: 0, h: 2.5 }, vic: { circle: 2, circleW: 7, route: 0, routeW: 16.5, area: true, zoom: true, label: 'PROJECT AREA', lh: 18 }, /* (beta 3.9: the project area shown, its label and its height) */
     clamp: { place: 'label', pos: 'auto', color: 0, h: 2, box: true, hw: true }, cab: { on: true, word: 'a', per: 3, h: 0, w: { prop: true, size: true, type: true, place: true, foc: false, run: true }, route: 'road', boxLoops: false }, /* v2.42.26: labels for each cable in a grid, their height (0: by the poles' spacing), their words; beta 6.1: a cable's line between two points follows the road (or straight) */
     site: { name: 'bottom', onKeep: false, move: 'auto', arrow: true, acol: 7 }, odf: { place: 'auto', lbl: 'size' }, /* v2.42.26: the tower's name; the ODF beside the tower, its label (beta 3.8: the name on the tower; moved aside in its sheet; the arrow) (beta 7.4 / 2.45.6: Bottom, its lat / long under it, as the owner's drafter wrote it) */
     jn: { name: 'text' }, /* beta 7.4 / 2.45.6: Cables › Pull-off / cross-over name: small text beside it (as the owner's drafter wrote it) or in a dashed bubble (beta 6.9) */
     crowd: { auto: true, min: 75, move: 15, leader: true, streets: 'slide', marks: 'room', icons: true }, /* beta 6.7: icons: Drawing style › Landmarks › Icons */
-    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' } }; /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
+    pole: { idH: 0, idColor: 0, ownH: 0, ownColor: 0, llH: 0, llColor: 0, idForm: 'auto', llForm: 'over' }, span: { h: 0, color: 0 }, photo: { size: 18, near: 16, stamp: 'addr' }, grid: { split: 0, pos: 'tr', h: 0, color: 0, leaders: 'auto' }, lead: { photo: true, details: true }, clo: { style: 'arrow' }, gnd: { auto: true, light: false }, nap: { lw: 50, ta: 'along' } }; /* ((stage 40, item 157) NAP boxes: their lines (thin: the template's own; or a weight in 1/100 mm, 50 by default, about twice the plan's usual 0.25 mm) and their label (along the box, or level) */ /* (beta 7.11, Drawing tools) Lines to the pole (the photos', the pole details'; the numbers': num.leader) and the closure labels (arrow or bubble) */ /* beta 6.0: Photos: near its pole within 8-40 mm on the A3 sheet; Grid: leader lines only when there is no other way (auto) or allowed */ /* beta 6.0: Grid: the split (0: Auto, 1/1 to 1/4; or the user's 1 to 6, Tidy), the sheets' names (corner, height in mm on the A3 PDF, 0: Auto; colour, 0: by layer) */ /* Photos: the long side of the photos on the plan (m; 18: Normal, as before) */ /* beta 4.3: a pole's details (its ID, its owner's name, its lat/long) and the span lengths: 0 is Auto, as before */ /* beta 3.8: labels in crowded places */ // v2.42.21: the clamp types (in the pole label, as before; or a tag or a callout) and the cable label on the spans
   /* (PL_STD, the company standard, is defined beside DEF: beta 6.7, UX step 4) */
   /** What differs from the company standard: [[setting, now]] (the look only: pole numbers are the project's). */
   function plStdDiff() {
@@ -6244,7 +6589,7 @@
   const phTidyMm = (m) => ({ 12: 9, 18: 18, 24: 36, 30: 48 }[m] || Math.min(48, Math.max(4, Math.round(m / 1.1 * 10) / 10)));
   function plStyle() {
     const u = S.plStyle || {}, n = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d), c = (v, d, z) => (isHexCol(v) ? v.toLowerCase() : Number.isInteger(+v) && +v >= (z ? 0 : 1) && +v <= 7 ? +v : d); // (beta 6.0: or a colour of the user's own)
-    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
+    const N = { ...PL_DEF.num, ...(u.num || {}) }, I = { ...PL_DEF.id, ...(u.id || {}) }, V = { ...PL_DEF.vic, ...(u.vic || {}) }, Cl = { ...PL_DEF.clamp, ...(u.clamp || {}) }, Cb = { ...PL_DEF.cab, ...(u.cab || {}) }, Cw = { ...PL_DEF.cab.w, ...((u.cab || {}).w || {}) }, St = { ...PL_DEF.site, ...(u.site || {}) }, Jn = { ...PL_DEF.jn, ...(u.jn || {}) }, Of = { ...PL_DEF.odf, ...(u.odf || {}) }, Cr = { ...PL_DEF.crowd, ...(u.crowd || {}) }, Po = { ...PL_DEF.pole, ...(u.pole || {}) }, Sp = { ...PL_DEF.span, ...(u.span || {}) }, Ph = { ...PL_DEF.photo, ...(u.photo || {}) }, Gr = { ...PL_DEF.grid, ...(u.grid || {}) }, Ld = { ...PL_DEF.lead, ...(u.lead || {}) }, Co = { ...PL_DEF.clo, ...(u.clo || {}) }, Gd = { ...PL_DEF.gnd, ...(u.gnd || {}) }, Nb = { ...PL_DEF.nap, ...(u.nap || {}) }, hz = (v, lo, hi) => (+v ? n(v, lo, hi, 0) : 0);
     const Rt = { ...PL_DEF.num.rta, ...(N.rta || {}) }, rtaCats = (Array.isArray(Rt.cats) ? Rt.cats : RTA_STD).filter((x) => x && (x.k === 'proposed' || (x.k === 'owner' && String(x.owner || '').trim()))).slice(0, 16).map((x) => ({ k: x.k, ...(x.k === 'owner' ? { owner: String(x.owner).trim().slice(0, 40) } : {}), text: String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 32) || (x.k === 'proposed' ? 'PROPOSED POLES' : `RTA-${String(x.owner).trim().toUpperCase()}`), color: x.k === 'proposed' ? 1 : c(x.color, 2) })); // (beta 6.5: the proposed red stays the legend's)
     return { num: { color: c(N.color, 2), bcolor: c(N.bcolor, 0, true), h: n(N.h, 1, 12, 3), d: n(N.d, 0, 25, 7), g: n(N.g, 0, 25, 2), leader: N.leader !== false, place: N.place === 'out' ? 'out' : 'auto', rta: { on: Rt.on !== false, cats: rtaCats, off: (Array.isArray(Rt.off) ? Rt.off : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 30), legend: ['boq', 'sheet'].includes(Rt.legend) ? Rt.legend : 'off' } }, // (beta 6.6: off: the automatic categories removed; legend: where it goes, off by default)
       id: { bold: !!I.bold, color: c(I.color, 0, true), h: n(I.h, 1, 6, 2.5) }, vic: { circle: c(V.circle, 2), circleW: n(V.circleW, 1, 30, 7), route: c(V.route, 0, true), routeW: n(V.routeW, 3, 60, 16.5), area: V.area !== false, zoom: V.zoom !== false, label: typeof V.label === 'string' ? V.label.replace(/\s+/g, ' ').slice(0, 40) : 'PROJECT AREA', lh: n(V.lh, 8, 40, 18) },
@@ -6254,7 +6599,7 @@
       jn: { name: Jn.name === 'bubble' ? 'bubble' : 'text' }, /* beta 7.4 / 2.45.6 */
       crowd: { auto: Cr.auto !== false, min: n(Cr.min, 50, 100, 75), move: n(Cr.move, 4, 30, 15), leader: Cr.leader !== false, streets: Cr.streets === 'fixed' ? 'fixed' : 'slide', marks: ['room', 'always', 'hide'].includes(Cr.marks) ? Cr.marks : 'room', icons: Cr.icons !== false }, odf: { place: ['auto', 'left', 'right', 'below'].includes(Of.place) ? Of.place : 'auto', lbl: ['id', 'size', 'conn'].includes(Of.lbl) ? Of.lbl : 'size' },
       pole: { idH: hz(Po.idH, 1, 5), idColor: c(Po.idColor, 0, true), ownH: hz(Po.ownH, 1, 5), ownColor: c(Po.ownColor, 0, true), llH: hz(Po.llH, 0.6, 3), llColor: c(Po.llColor, 0, true), idForm: ['stack', 'line'].includes(Po.idForm) ? Po.idForm : 'auto', llForm: Po.llForm === 'one' ? 'one' : 'over' }, span: { h: hz(Sp.h, 1, 4), color: c(Sp.color, 0, true) }, photo: { size: phSize(Ph.size), near: n(Ph.near, 8, 40, 16), stamp: ['off', 'll', 'addr'].includes(Ph.stamp) ? Ph.stamp : 'addr' }, /* (beta 6.4: the stamp on the plan's photos) */
-      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
+      grid: { split: Number.isInteger(+Gr.split) && +Gr.split >= 1 && +Gr.split <= 6 ? +Gr.split : 0, pos: ['tr', 'tl', 'br', 'bl'].includes(Gr.pos) ? Gr.pos : 'tr', h: hz(Gr.h, 4, 30), color: c(Gr.color, 0, true), leaders: Gr.leaders === 'allow' ? 'allow' : 'auto' }, lead: { photo: Ld.photo !== false, details: Ld.details !== false }, clo: { style: Co.style === 'bubble' ? 'bubble' : 'arrow' }, gnd: { auto: Gd.auto !== false, light: Gd.light === true }, nap: { lw: Nb.lw === 'thin' ? 'thin' : NAP_LWS.includes(+Nb.lw) ? +Nb.lw : 50, ta: Nb.ta === 'level' ? 'level' : 'along' } }; // beta 6.0 (beta 6.0: leaders) ((beta 7.11, Drawing tools) lead, clo)
   }
   const setPl = (part, k, v) => { const cur = plStyle(); S.plStyle = { ...cur, [part]: { ...cur[part], [k]: v } }; persist(); renderStyle(); };
   const mmOf = (m) => (m / 1.1).toFixed(1);
@@ -6344,7 +6689,7 @@
     o('stCrowdMinO', `${P.crowd.min} % of the size you set`); o('stCrowdMoveO', `${mmOf(P.crowd.move)} mm`);
     o('stSiteAColO', P.site.acol ? (P.site.acol === 7 ? 'white · black on the PDF' : colName(P.site.acol)) : 'as the tower');
     $('stCabW').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(!!P.cab.w[b.dataset.k])));
-    $('stLead').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === 'number' ? !!N.leader : !!P.lead[b.dataset.k]))); seg('stCloStyle', P.clo.style); // ((beta 7.11, Drawing tools) Lines to the pole, Closure labels)
+    $('stLead').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === 'number' ? !!N.leader : !!P.lead[b.dataset.k]))); seg('stCloStyle', P.clo.style); seg('stNapLw', String(P.nap.lw)); seg('stNapTa', P.nap.ta); /* ((stage 40, item 157)) */ seg('stGndLight', P.gnd.light ? '1' : '0'); /* ((stage 36, item 135)) */ // ((beta 7.11, Drawing tools) Lines to the pole, Closure labels)
     if (document.activeElement !== $('stCabH')) $('stCabH').value = String(P.cab.h || 1.3); $('stCabHAuto').setAttribute('aria-pressed', String(!P.cab.h)); o('stCabHO', P.cab.h ? `${mmOf(P.cab.h)} mm` : 'auto (0.9–1.2 mm, by the poles\u2019 spacing)');
     o('stCabReads', `Reads: ${['F72', 'L12', 'U144'].map((k, i) => runLbl(cabWords(k), i + 1) || '(nothing)').join(' · ')}`);
     seg('stClPlace', P.clamp.place); seg('stClPos', P.clamp.pos); seg('stClBox', P.clamp.box ? '1' : '0'); seg('stClHw', P.clamp.hw ? '1' : '0'); seg('stCabOn', P.cab.on ? '1' : '0'); seg('stCabRoute', P.cab.route); drawRoutePreview(P); // (beta 6.1)
@@ -6402,6 +6747,9 @@
   /* (beta 7.11, Drawing tools) Lines to the pole: the photos', the pole details' (job.leaders) and the numbers' (the same setting as Pole numbers › Line from the number
      to its pole); Closure labels: Arrow or Bubble (job.cloStyle). The Drawing's preview made again with them at once (beside it on a computer). */
   $('stLead').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.k, P = plStyle(); if (k === 'number') setPl('num', 'leader', !P.num.leader); else setPl('lead', k, !P.lead[k]); LOG.info('plan.lead', { k, on: k === 'number' ? plStyle().num.leader : plStyle().lead[k] }); if (drw && !$('drawing').hidden) drwPhSoon(); });
+  // ((stage 40, item 157) Plan style › NAP boxes: lines (Thin: the template's own; Medium, Thick, Extra thick) and their labels (Along the box, Level)
+  $('stNapLw').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; setPl('nap', 'lw', b.dataset.v === 'thin' ? 'thin' : +b.dataset.v); LOG.info('plan.nap', { lw: plStyle().nap.lw }); if (drw && !$('drawing').hidden) drwPhSoon(); });
+  $('stNapTa').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; setPl('nap', 'ta', b.dataset.v === 'level' ? 'level' : 'along'); LOG.info('plan.nap', { ta: plStyle().nap.ta }); if (drw && !$('drawing').hidden) drwPhSoon(); });
   $('stCloStyle').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; setPl('clo', 'style', b.dataset.v === 'bubble' ? 'bubble' : 'arrow'); LOG.info('plan.clo', { style: plStyle().clo.style }); if (drw && !$('drawing').hidden) drwPhSoon(); });
   /* beta 6.7 (UX step 4; critic: Reset… and Use company standard did different things with nothing to tell them apart): Reset… puts every
      look choice back, Basic to the company standard (PL_STD) and Advanced to its defaults (PL_DEF), and says so first ((beta 7.8, Plan style cards):
@@ -7286,6 +7634,7 @@
   /* v2.42.22: a closure or dummy NAP waiting for the second tap; the fingers down; the mouse moving the map; Space held. ✎ Draw or ✋ Move: S.routePen (kept on this phone) */
   let rtConf = null, rtPtrs = new Set(), rtMulti = false, rtMpan = null, rtSpace = false;
   let rtSnap0 = null, rtSheet = null, rtDelArm = null, rtDelT = 0; // v2.42.24: the route before the cable in the bar was started or continued (✕ Cancel); the New cable sheet ({ from, seq }); a Delete tapped once
+  let rtPick = null, rtSplit = null; // (stage 36, item 128) the cable picked (tapped on the map or the Drawing, or in the list): { n } a RUN, { loose: cab } the spans of that cable on no RUN; the RUN waiting for the pole to split it at
   const rtPenOn = () => S.routePen !== false;
   const rtDraftLayer = L.layerGroup().addTo(map), rtMarkLayer = L.layerGroup().addTo(map);
   const routeLayer = L.layerGroup().addTo(map), fibLayer = L.layerGroup().addTo(map);
@@ -7589,6 +7938,7 @@
     const gN = rtGrabN(), gF = gN != null && R.fib ? R.fib.list.find((f) => f.n === gN) : null, gK = gF ? new Set(gF.path.slice(1).map((x, i) => spanKey(gF.path[i], x))) : null; // (grab the cable: its spans' labels beside the line, the handles on it)
     for (const s of R.spans) { // v2.29: coloured by cable type (grey: cable not set); long spans red
       const cab = CAB[s.cable], ll = [[s.a.lat, s.a.lon], [s.b.lat, s.b.lon]], nr = (s.runs || []).length, nf = s.lanes ? s.lanes.length : 0;
+      if (routeMode && rtPick && rtPick.loose != null && fibSel == null && !(s.fibers && s.fibers.length) && (s.cable || '') === rtPick.loose) L.polyline(ll, { pane: 'routePane', color: '#fab005', weight: 14, opacity: 0.5, lineCap: 'round', interactive: false }).addTo(routeLayer); // (stage 36, item 128) the spans on no RUN picked, lit
       if (routeMode && fibSel == null && selK === [s.ia, s.ib].sort().join('|')) L.polyline(ll, { pane: 'routePane', color: '#fab005', weight: 16 + 5 * Math.max(0, (nf || nr) - 1), opacity: 0.55, lineCap: 'round', interactive: false }).addTo(routeLayer); // v2.42.18: the span tapped
       if (!nf) { // v2.42.20: a span on a fiber is drawn as its fibers' lanes (drawFibLanes); with fibers in the project, one on none grey and dashed
         for (let i = nr - 1; i >= 1; i--) { const c2 = CAB[s.runs[i]]; L.polyline(ll, { pane: 'routePane', color: c2 ? c2.css : '#868e96', weight: 4 + 5 * i, opacity: 0.55, lineCap: 'butt', interactive: false }).addTo(routeLayer); } // v2.42.18: run 2, run 3… as bands round run 1
@@ -7821,6 +8171,8 @@
     pts.forEach((p) => { if (elemOf(p) === 'Pole' && !(p.boq && p.boq.clampType)) { const t = clampAuto(p, R, all); if (t.length) m.set(p.id, { ...(p.boq || {}), clampType: t.join(' + ') }); } });
     const LA = autoLoops(all, R); // v2.42.16: and the maintenance loops the app adds (As-Plan)
     pts.forEach((p) => { if (LA.has(p.id)) m.set(p.id, { ...(m.get(p.id) || p.boq || {}), mloop: 'Yes', mloopAuto: true }); });
+    const GA = gndAuto(all, R, LA); // ((stage 36, item 135) and the poles the app grounds (As-Plan, Plan style › Automatic grounding): in the BOQ, the KMZ and the CSV
+    pts.forEach((p) => { if (GA.has(p.id)) m.set(p.id, { ...(m.get(p.id) || p.boq || {}), ground: 'Yes', groundAuto: true }); });
     const OWN = loopOwnMap(all, R); // v2.42.18: + every NAP and LCP, a pin on the pole, a site's, ODF's or ODC's at the entrance
     pts.forEach((p) => { if (OWN.has(p.id) && !loopYes(p.boq)) m.set(p.id, { ...(m.get(p.id) || p.boq || {}), mloop: 'Yes', mloopOwn: OWN.get(p.id) }); }); // v2.42.17: a pole's own loop
     const onR = new Set(R.spans.flatMap((sp) => [sp.ia, sp.ib])); // and the loop each handhole, manhole and service box on the route has (BOQ)
@@ -7854,18 +8206,26 @@
     q0.forEach((id) => hd.set(id, 0));
     for (let it = 0, ch = true; ch && it < pts.length + 2; it++) { ch = false; for (const [a, L] of adj) { const da = hd.get(a); if (da == null) continue; for (const [b, l] of L) if (!(hd.get(b) <= da + l)) { hd.set(b, da + l); ch = true; } } }
     const by = new Map(pts.map((p) => [p.id, p])), name = (id) => (by.get(id) || {}).poleId || '(no ID)';
-    const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => ({ pts: f.path.map((id) => by.get(id)).filter(Boolean), cable: f.cab })) : C.routeChains(R.spans); // v2.42.20: along each fiber
+    /* (stage 36, item 136, the owner: "double check also on the automatic closure creation is set to not exceed 2km for light cables and 4km for the
+       non light cables. closure type for light cables is a NAP box (dummy NAP) and then for non light cables is the hybrid closures") The app adds no
+       closure by itself: it recommends one here (the Route check, the map's dashed circle, the plan's README). Along each new cable from the homing:
+       at most its drum (CAB.drum: 2 km a light cable, 4 km any other, aerial or underground) of cable between two closures, or a closure and an end,
+       measured as the PMI counts it (splRunLen: each span in whole metres with its span length allowance, and its loops, a new box's own too;
+       before, the straight pole-to-pole distance, no allowance, no loops): C.along.clo (core.js), the last pole before (on an underground cable a
+       handhole, manhole or service box too) where the stretch stays within it. A light cable: a dummy NAP (or a closure there) ends a stretch, and a
+       dummy NAP is recommended; any other: only a hybrid closure, and a hybrid closure is recommended. The user's closures stay and count. */
+    const SB = new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])), LA = autoLoops(pts, R), LM = loopManSet(pts, R), OWN = loopOwnMap(pts, R);
+    const chains = R.fib && R.fib.planned.length ? R.fib.planned.map((f) => { const W = splRunLen(f, SB, LA); return { ids: f.path.slice(), cable: f.cab, n: f.n, seg: W.segW || null, loop: W.loopW || null }; }) // v2.42.20: along each fiber
+      : C.routeChains(R.spans).map((ch) => ({ ids: ch.pts.map((p) => p.id), cable: ch.cable, seg: ch.spans.map((s) => planWs(s)), loop: ch.pts.map((p) => (UG_BOXES.has(elemOf(p)) ? BOX_LOOP_M : (LA.has(p.id) ? LA.get(p.id) === ch.cable : LM.has(p.id)) ? loopLenAt(p, R, LA, OWN.get(p.id)) : 0)) }));
+    const km = (m) => (Math.round(m / 10) / 100).toFixed(2);
     for (const chn of chains) {
       const cb = CAB[chn.cable], lim = cb ? cb.drum || 0 : 0, lite = isLight(chn.cable); if (!lim) continue; // v2.42.24: by type (UG too)
-      let ids = chn.pts.map((p) => p.id); if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) ids = ids.reverse();
-      const joint = (id) => clo.has(id) || (lite && dn.has(id));
-      let acc = 0;
-      for (let k = 1; k < ids.length; k++) {
-        const a = by.get(ids[k - 1]), b = by.get(ids[k]); if (!a || !b) continue;
-        const l = haversine(a, b);
-        if (acc + l > lim && k > 1 && (elemOf(a) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(a)))) && !joint(a.id)) { out.push({ id: a.id, poleId: a.poleId, kind: lite ? 'dnap' : 'closure', text: lite ? `dummy NAP recommended at ${name(a.id)} (the 12C run passes ${lim / 1000} km after it)` : `closure recommended at ${name(a.id)} (the ${cb.cores}C run passes ${lim / 1000} km after it)` }); acc = 0; }
-        acc += l; if (joint(b.id)) acc = 0;
-      }
+      let ids = chn.ids.slice(); const seg = ids.slice(1).map((id, i) => { const w = chn.seg && chn.seg[i]; if (w != null) return +w; const a = by.get(ids[i]), b = by.get(id); return a && b ? Math.round(haversine(a, b)) : 0; }), loop = ids.map((id, i) => +((chn.loop || [])[i]) || 0);
+      if ((hd.get(ids[0]) ?? 1e12) > (hd.get(ids[ids.length - 1]) ?? 1e12)) { ids = ids.reverse(); seg.reverse(); loop.reverse(); }
+      const joint = (id) => clo.has(id) || (lite && dn.has(id)), ok = (id) => { const p = by.get(id); return !!p && (elemOf(p) === 'Pole' || (cb.method === 'UG' && UG_BOXES.has(elemOf(p)))); };
+      const A = C.along ? C.along.clo([{ ids, seg, loop, lim, joint, ok, add: cabLoopLen(chn.cable) }]) : { at: [], over: [] };
+      A.at.forEach((x) => out.push({ id: x.id, poleId: (by.get(x.id) || {}).poleId, kind: lite ? 'dnap' : 'closure', m: Math.round(x.m), text: lite ? `dummy NAP recommended at ${name(x.id)} (the light cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` : `closure recommended at ${name(x.id)} (the ${cb.cores}C cable passes ${lim / 1000} km after it: ${km(x.m)} km of cable to here, with its allowance and loops)` }));
+      A.over.forEach((x) => out.push({ id: x.from, poleId: name(x.from), kind: 'flag', m: Math.round(x.m), text: `${chn.n ? `RUN ${chn.n}: ` : ''}${km(x.m)} km of the ${lite ? 'light cable' : `${cb.cores}C cable`} from ${name(x.from)} to ${name(x.to)} with no ${lite ? 'dummy NAP' : 'closure'}: more than ${lim / 1000} km (a span longer, or no pole to put one on)` }));
       if (!lite) for (const id of ids) if (dn.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${dn.get(id).poleId || ''} at ${name(id)} is on a ${cb.cores}C cable: use a closure` });
     }
     for (const [id, q] of dn) if (clo.has(id)) out.push({ id, poleId: name(id), kind: 'flag', text: `dummy NAP ${q.poleId || ''} at ${name(id)} is at a point of insertion: use a closure` });
@@ -7883,7 +8243,7 @@
       if (nf.length) out.push({ id: nf[0].ia, poleId: name(nf[0].ia), kind: 'flag', text: `${nf.length} span${nf.length === 1 ? '' : 's'} on no cable (grey, dashed: ${nf.slice(0, 3).map((s) => `${s.from} → ${s.to}`).join(', ')}${nf.length > 3 ? '…' : ''}): put a cable on ${nf.length === 1 ? 'it' : 'them'}, or unlink` });
       for (const f of R.fib.planned) {
         f.gaps.forEach(([a, b]) => out.push({ id: a, poleId: name(a), kind: 'flag', text: `RUN ${f.n}: no span ${name(a)} → ${name(b)} (link them)` })); // (beta 6.8: a step with no span is one now, effLinks: none is flagged once joined)
-        ['from', 'to'].forEach((w) => { const e = fibEnd(f, w, by); if (e.kind === 'Pole') out.push({ id: e.id, poleId: name(e.id), kind: 'flag', text: `RUN ${f.n} ${w === 'to' ? 'ends' : 'starts'} at ${name(e.id)}: no closure, NAP, ODF, ODC or site there` }); });
+        ['from', 'to'].forEach((w) => { const e = fibEnd(f, w, by); if (e.kind === 'Pole' && !(cnAt(f, e.id) && meetHow(e.id).cn) /* ((stage 39, item 152) not where it goes on as the other part, AE to UG) */) out.push({ id: e.id, poleId: name(e.id), kind: 'flag', text: `RUN ${f.n} ${w === 'to' ? 'ends' : 'starts'} at ${name(e.id)}: no closure, NAP, ODF, ODC or site there` }); });
       }
       links().forEach((l) => { const more = Array.isArray(l[3]) ? l[3].length : 0; if (!more) return; const s = R.spans.find((x) => spanKey(x.ia, x.ib) === spanKey(l[0], l[1]));
         if (s && s.fibers.length && s.fibers.length < 1 + more) out.push({ id: s.ia, poleId: s.from, kind: 'flag', text: `span ${s.from} → ${s.to} had ${1 + more} runs before the cables and has ${s.fibers.length} cable${s.fibers.length === 1 ? '' : 's'}: put each cable on it` }); });
@@ -7996,6 +8356,40 @@
     out.fib = FL; return out;
   }
   const nAutoOf = (LA) => (LA.fib ? LA.fib.nAuto + [...LA.keys()].filter((id) => !LA.fib.list.has(id)).length : LA.size);
+  /* (stage 36, item 135) Automatic grounding (Plan style › Pole details and span lengths › Automatic grounding, On by default; the owner: "can you add
+     automatic grounding be set on or off? and user may change it under plan style? default should be "ON". Light cables grounding is Off by default
+     and the rest is every 250-300 meters for AE fibers"). In an As-Plan (as the loops the app adds: an As-Built records what was built), along each
+     new aerial cable (figure 8 and conventional AE; the light cable only with Light cables: grounding On; none along an underground cable or an
+     existing one), from its start: C.along.gnd (core.js), 250 to 300 m apart, measured pole to pole as the loops' spacing is (the spans as measured).
+     A pole grounded by hand (Grounding in its record) counts and stays; one marked No grounding gets none (the spacing takes another pole); in its
+     stretch a pole with a maintenance loop first (v2.37 grounded every pole with a loop), then the farthest; a concrete entrance post is not a pole.
+     Before, every pole with a loop was grounded besides the ones marked: the owner's rule replaces it. Off: the poles marked Grounding only.
+     (stage 37, decision 3; the owner: "it can if the distance requires") A cable that starts on another one (a branch at a pole, the cable on from a
+     closure) is measured from the last grounding before that pole on the other one, not from its pole as if grounded (C.along.gnd); the spans on no
+     RUN each stretch from its end nearer the site or ODF along the route (before: only a stretch that ends at one), so a branch starts at its pole.
+     Returns Map id -> cable of the poles the app grounds (not the ones marked), .over: the stretches still longer than 300 m (a span longer, no pole). */
+  const GND_M = (C.along && C.along.GND_M) || [250, 300];
+  const gndOwn = () => !isAcc() && svPurpose() === 'As-plan'; // (an As-Built, a PAT or a cleanup: grounding as before stage 36, at every pole with a loop or marked for it)
+  const gndRule = (G) => { G = G || plStyle().gnd; return G.auto ? `aerial cables every ${GND_M[0]}–${GND_M[1]} m${G.light ? ', light cables too' : ' (not the light cable)'}` : 'off'; };
+  function gndAuto(pts, R, LA) {
+    const out = new Map(); out.over = [];
+    const G = plStyle().gnd; if (!G.auto || isAcc() || svPurpose() !== 'As-plan' || !R || !R.spans || !R.spans.length || !C.along) return out;
+    const on = (k) => !!CAB[k] && CAB[k].method === 'AE' && (!isLight(k) || G.light), by = new Map(pts.map((p) => [p.id, p])), runs = [];
+    if (R.fib && R.fib.planned) R.fib.planned.forEach((f) => { if (!f.ex && on(f.cab)) runs.push({ ids: f.path.filter((id) => by.has(id)), cab: f.cab, n: f.n }); });
+    const rest = R.spans.filter((s) => !(s.fibers && s.fibers.length) && on(s.cable)); // (a span on no RUN: its cable's stretch, as the loops)
+    const home = (id) => ['Site', 'ODF'].includes(elemOf(by.get(id) || {})); // (a stretch that ends at a site or an ODF: from there)
+    let hd = null; if (rest.length) { hd = new Map(); const adj = new Map(); R.spans.forEach((s) => [[s.ia, s.ib], [s.ib, s.ia]].forEach(([a, b]) => (adj.get(a) || adj.set(a, []).get(a)).push([b, +s.len || 0]))); // ((stage 37, decision 3) how far each point is from a site or ODF along the route)
+      const Q = [...adj.keys()].filter(home); Q.forEach((id) => hd.set(id, 0)); for (let it = 0, ch = true; ch && it < by.size + 2; it++) { ch = false; for (const [a, L0] of adj) { const da = hd.get(a); if (da == null) continue; for (const [b, l] of L0) if (!(hd.get(b) <= da + l)) { hd.set(b, da + l); ch = true; } } } }
+    const far = (id) => (hd && hd.has(id) ? hd.get(id) : Infinity);
+    if (rest.length) C.routeChains(rest).forEach((ch) => { const ids = ch.pts.map((p) => p.id).filter((id) => by.has(id)); if (ids.length > 1 && ((home(ids[ids.length - 1]) && !home(ids[0])) || (!home(ids[0]) && far(ids[ids.length - 1]) < far(ids[0])))) ids.reverse(); runs.push({ ids, cab: ch.cable }); }); // (from its end nearer the site: a branch from its pole)
+    const rk = (k) => (isLight(k) ? 1000 : 0) - ((CAB[k] || {}).cores || 0); runs.sort((a, b) => rk(a.cab) - rk(b.cab) || (a.n || 0) - (b.n || 0)); // (the figure 8s first, the largest first; then the light cable)
+    runs.forEach((r) => { r.d = [0]; for (let i = 1; i < r.ids.length; i++) r.d.push(r.d[i - 1] + haversine(by.get(r.ids[i - 1]), by.get(r.ids[i]))); });
+    const L = LA || autoLoops(pts, R), LM = loopManSet(pts, R), b0 = (id) => (by.get(id) || {}).boq || {};
+    const A = C.along.gnd(runs, { lo: GND_M[0], hi: GND_M[1], ok: (id) => { const p = by.get(id); return !!p && elemOf(p) === 'Pole' && !postOf(p) && b0(id).ground !== 'No'; },
+      has: (id) => groundYes(b0(id)), pref: (id) => LM.has(id) || L.has(id) || !!(L.fib && L.fib.list.has(id)) });
+    A.at.forEach((ri, id) => out.set(id, runs[ri].cab)); out.over = A.over.map((x) => ({ ...x, cab: runs[x.run].cab, n: runs[x.run].n }));
+    return out;
+  }
   function autoLoopsLegacy(pts, R) {
     const out = new Map();
     if (isAcc() || svPurpose() !== 'As-plan' || !R || !R.spans.length) return out;
@@ -8083,13 +8477,14 @@
     let head = '';
     if (sel) { const e = fibEnd({ path: [sel.id] }, 'from', by), here = all.filter((f) => f.path.includes(sel.id));
       if (e.kind === 'Closure') head = `<div class="clo">Closure ${hEsc(e.ref)} at ${hEsc(sel.poleId || '')}${here.length ? `: ${here.map((f) => { const i = f.path.indexOf(sel.id), sd = fibSide(f, all, by); return `RUN ${f.n} ${i === 0 ? `starts${sd ? ` (${sd})` : ''}` : i === f.path.length - 1 ? 'ends' : 'passes'}`; }).join(' · ')}` : ': no cable yet'}</div>`; }
-    const busy = fibAdd != null, cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
+    const busy = fibAdd != null, LG = looseGroups(R), cabSel = (f) => `<select data-cc="type" data-n="${f.n}" aria-label="Cable type of RUN ${f.n}">${!f.ex && !CAB[f.cab] ? '<option value="" selected disabled>Cable not set</option>' : ''}${CAB_GROUPS.map(([g, t]) => `<optgroup label="${hEsc(t)}">${Object.entries(CAB).filter(([, c]) => c.fam === g).map(([k, c]) => `<option value="${k}"${!f.ex && k === f.cab ? ' selected' : ''}>${hEsc(c.label)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Existing cable (drawn only)">${[...new Set([...EX_SIZES, ...(f.ex ? [exCores(f)] : [])])].sort((x, y) => x - y).map((c) => `<option value="ex:${c}"${f.ex && exCores(f) === c ? ' selected' : ''}>Existing ${c}C</option>`).join('')}</optgroup></select>`;
     box.innerHTML = head + `<div class="cl-head"><span class="lbl">CABLES · ${all.length}</span>${busy ? '' : `<button class="btn sm primary" type="button" data-cc="new">＋ New cable${sel ? ` from ${hEsc(sel.poleId || '')}` : ''}</button>`}</div>` // v2.42.24: one list of cables
-      + (all.length ? '' : '<p class="rb-hint">No cable yet. ＋ New cable: pick its type, then draw it on the map or follow the capture order.</p>')
+      + (all.length || LG.length ? '' : '<p class="rb-hint">No cable yet.</p>') // ((stage 36, item 128) the words the buttons say, not again)
       + all.map((f) => { const fi = info.get(f.n) || { len: 0 }, a0 = f.path.length ? fibName(f.path[0]) : '', z0 = f.path.length > 1 ? fibName(f.path[f.path.length - 1]) : '';
-        return `<div class="ccard${fibAdd === f.n ? ' on' : ''}${fibSel === f.n ? ' sel' : ''}" data-n="${f.n}"><div class="cc-t"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i><b>RUN ${f.n}</b><span>${hEsc(fibCabName(f))}${!f.ex && isUG(f.cab) ? ` · ${hEsc(UG_METHODS.find(([k]) => k === ugOf(f).m)[1])}` : ''}</span></div>`
+        return `<div class="ccard${fibAdd === f.n ? ' on' : ''}${fibSel === f.n ? ' sel' : ''}" data-n="${f.n}"><div class="cc-t" data-ccp="${f.n}" title="Pick it"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i><b>RUN ${f.n}</b><span>${hEsc(fibCabName(f))}${!f.ex && isUG(f.cab) ? ` · ${hEsc(UG_METHODS.find(([k]) => k === ugOf(f).m)[1])}` : ''}</span></div>`
           + `<div class="cc-m">${fmtLen(fi.len || 0)} · ${a0 ? `${hEsc(a0)} → ${hEsc(z0 || '…')}` : 'no points yet'}${fibAdd === f.n ? ' · <b>in the bar</b>' : ''}</div>`
-          + `<div class="cc-a">${busy ? '' : `<button class="btn sm primary" type="button" data-cc="cont" data-n="${f.n}">Continue</button>${cabSel(f)}`}<button class="btn sm" type="button" data-cc="det" data-n="${f.n}" aria-pressed="${fibSel === f.n}">Details</button>${busy ? '' : `<button class="btn sm danger" type="button" data-cc="del" data-n="${f.n}">${rtDelArm === f.n ? 'Tap again to delete' : 'Delete'}</button>`}</div></div>`; }).join('');
+          + `<div class="cc-a">${busy ? '' : `<button class="btn sm primary" type="button" data-cc="cont" data-n="${f.n}">Continue</button>${cabSel(f)}`}<button class="btn sm" type="button" data-cc="det" data-n="${f.n}" aria-pressed="${fibSel === f.n}">Details</button>${busy ? '' : `<button class="btn sm danger" type="button" data-cc="del" data-n="${f.n}">${rtDelArm === f.n ? 'Tap again to delete' : 'Delete'}</button>`}</div></div>`; }).join('')
+      + (busy ? '' : LG.map((g) => `<div class="lcard" data-lk="${hEsc(g.cab)}"><div class="cc-t" data-lpk="${hEsc(g.cab)}" title="Pick it"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i><b>${hEsc(cabSay(g.cab))}</b><span>not a cable yet</span></div><div class="cc-m">${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · ${fmtLen(g.len)}</div><div class="cc-a"><button class="btn sm primary" type="button" data-lmk="${hEsc(g.cab)}">Make cable</button><button class="btn sm danger" type="button" data-ldel="${hEsc(g.cab)}">${rtDelArm === `L:${g.cab}` ? 'Tap again to delete' : 'Delete'}</button></div></div>`).join('') + gapRows(rtGaps(R))); // (stage 36, item 128) the spans on no RUN, by their cable; the gaps
     if (!busy && !drwEd) box.insertAdjacentHTML('beforeend', xcListHtml()); // (stage 11, existing cable) the existing cables drawn along the road, ＋ Existing
     box.hidden = false;
     const f = fibSel != null ? all.find((x) => x.n === fibSel) : null;
@@ -8150,6 +8545,14 @@
   }
   function setFiber(n, fn) { const F = fibers(), f = F.find((x) => x.n === n); if (!f) return; routeUndo.push(routeSnap()); const L2 = fn(f, F); setRoute(L2 || null, F); routeRefresh(); }
   $('rbFibers').addEventListener('click', (e) => { // v2.42.24: the list of cables
+    { const t = e.target.closest('[data-ccp],[data-lpk],[data-lmk],[data-ldel],button[data-rt="join"]'); // (stage 36, item 128) a cable's name: picked (back to the bar); the spans on no RUN; a gap
+      if (t && fibAdd == null) { const d = t.dataset;
+        if (d.ccp) { const f = fibers().find((x) => x.n === +d.ccp); if (f) { rtPickSet({ n: f.n }); rtShowCable(f); } return; }
+        if (d.lpk != null) { rtPickSet({ loose: d.lpk }); return; }
+        if (d.lmk != null) { rtMakeCable(d.lmk); return; }
+        if (d.rt === 'join') { rtJoinGap(d.a, d.p, d.b); return; }
+        if (d.ldel != null) { const k = `L:${d.ldel}`; if (rtDelArm !== k) { rtDelArm = k; clearTimeout(rtDelT); rtDelT = setTimeout(() => { if (rtDelArm === k) { rtDelArm = null; if (routeMode) renderFibers(lastR || routeModel()); } }, 3500); renderFibers(lastR || routeModel()); return; }
+          rtDelArm = null; rtLooseDel(d.ldel); return; } } }
     const b = e.target.closest('button[data-cc]'); if (!b) return; const v = b.dataset.cc, n = +b.dataset.n;
     if (v === 'new') { const from = routeSel && fibAdd == null ? routeSel : null; rtPenSet(); rtOpenSheet({ from }); return; }
     if (v === 'cont') { const f = fibers().find((x) => x.n === n); if (!f || fibAdd != null) return; rtTools = false; rtStart(n, 'end'); rtPenSet(); routeSel = null; routeRefresh(f.path.slice(-1));
@@ -8275,7 +8678,7 @@
     routeMode = on; routeSel = null; spanSel = null; routeUndo = []; routeProj = on ? S.project : null; fibSel = null; fibAdd = null; // (v2.42.20)
     if (deskOn() && ppState().open) ppRows(); // v2.42.28: Open waits while a cable is drawn
     fibAt = 'end'; fibTouched = false; fibStartAt = null; fibNew = false; rtTools = false; rtPairs = false; rtPend = []; rtPop = null; rtAsked = new Set(); rtDraft = null; rtDraftLayer.clearLayers(); rtMarkLayer.clearLayers(); $('rbPairs').checked = false; // v2.42.21
-    rtConf = null; rtPress = null; rtMpan = null; rtPtrs.clear(); rtMulti = false; rtSnap0 = null; rtSheet = null; rtDelArm = null; map.getContainer().classList.remove('rt-panning'); $('drawCanvas').classList.remove('rt-panning'); // v2.42.22
+    rtConf = null; rtPress = null; rtMpan = null; rtPtrs.clear(); rtMulti = false; rtSnap0 = null; rtSheet = null; rtDelArm = null; rtPick = null; rtSplit = null; map.getContainer().classList.remove('rt-panning'); $('drawCanvas').classList.remove('rt-panning'); // v2.42.22
     rtGrab = null; rtGrabDead = null; lpClear(); rtGrabFx.clearLayers(); rtGrabLayer.clearLayers(); document.body.classList.remove('rt-grabbing'); // (grab the cable)
     $('routeBar').hidden = true; $('rtBar').hidden = !on; $('rtPop').hidden = true; rtHint(''); $('routeBtn').setAttribute('aria-pressed', String(on)); $('routeFitBtn').hidden = !on; if (on) renderCableSel();
     document.body.classList.toggle('routing', on);
@@ -8469,20 +8872,15 @@
     const others = onAnyFiber(F0.filter((g) => g.n !== n)), mine = f.ex ? new Set() : new Set(f.path.slice(1).map((x, i) => spanKey(f.path[i], x)));
     const L0 = links(), L2 = L0.filter((l) => !(mine.has(spanKey(l[0], l[1])) && !others.has(spanKey(l[0], l[1])) && !(Array.isArray(l[3]) && l[3].length))), gone = L0.length - L2.length;
     const F = F0.filter((g) => g.n !== n).map((g) => (g.n > n ? { ...g, n: g.n - 1 } : g));
-    fibSel = null; setRoute(L2, F); routeRefresh();
+    fibSel = null; setRoute(L2, F); rtPendLive(); routeRefresh(); // ((stage 36, item 132) a question about it taken back)
     toast(`RUN ${n} deleted${gone ? ` with ${gone} span${gone === 1 ? '' : 's'} no other cable uses` : ''}${F.some((g) => g.n >= n) ? '; the cables after it moved down a number' : ''} (Undo brings it back)`, 4000);
   }
-  /** v2.42.24: once for each project made before v2.42.24, when it is opened: the spans on no cable (Link in capture order, linked by
-      pairs) become cables: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or where the type changes;
-      a span's other runs each a RUN of their own the same way), each RUN from its end at a site, ODC or ODF, else the end surveyed first.
-      True when it made any. */
-  function routeMigrate() {
-    const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.cables24 || m.approval) return false; // (an approved project is not changed on opening: later, once its approval is gone)
-    const done = (o) => { S.meta[proj] = { ...S.meta[proj], ...(o || {}), cables24: true }; persist(); };
-    const L0 = Array.isArray(m.links) ? m.links : [], F = fibers(), used = onAnyFiber(F), free = L0.filter((l) => Array.isArray(l) && l[0] && l[1] && !used.has(spanKey(l[0], l[1])));
-    if (!free.length) { done(); return false; }
+  /** The spans L (on no cable) as cables, joined end to end: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or
+      where the type changes; a span's other runs each a RUN of their own the same way), each from its end at a site, ODC or ODF, else the end
+      surveyed first. [{ path, cab }]. (routeMigrate's walk; (stage 36, item 128) Make cable uses it too.) */
+  function looseStretches(L) {
     const ord = new Map(projPoints().map((p, i) => [p.id, i])), o = (id) => (ord.has(id) ? ord.get(id) : 1e9), out = [], layers = [];
-    free.forEach((l) => runsOf(l).forEach((k, i) => { (layers[i] || (layers[i] = [])).push([l[0], l[1], k || '']); }));
+    L.forEach((l) => runsOf(l).forEach((k, i) => { (layers[i] || (layers[i] = [])).push([l[0], l[1], k || '']); }));
     layers.forEach((E) => { if (!E) return;
       const adj = new Map(); E.forEach((e, i) => [e[0], e[1]].forEach((v) => { if (!adj.has(v)) adj.set(v, []); adj.get(v).push(i); }));
       const brk = (v) => { const a = adj.get(v) || []; return a.length !== 2 || E[a[0]][2] !== E[a[1]][2]; }, seen = new Set();
@@ -8494,6 +8892,18 @@
     const head = (id) => { const p = points.find((x) => x.id === id), el = p ? elemOf(p) : ''; return el === 'Site' || el === 'ODC' || el === 'ODF'; };
     out.forEach((r) => { const a = r.path[0], z = r.path[r.path.length - 1]; if ((head(z) && !head(a)) || (head(a) === head(z) && o(z) < o(a))) r.path.reverse(); });
     out.sort((x, y) => o(x.path[0]) - o(y.path[0]) || o(x.path[1]) - o(y.path[1]));
+    return out;
+  }
+  /** v2.42.24: once for each project made before v2.42.24, when it is opened: the spans on no cable (Link in capture order, linked by
+      pairs) become cables: a RUN for each stretch of one cable type (a stretch ends at a junction, a dead end or where the type changes;
+      a span's other runs each a RUN of their own the same way), each RUN from its end at a site, ODC or ODF, else the end surveyed first.
+      True when it made any. */
+  function routeMigrate() {
+    const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.cables24 || m.approval) return false; // (an approved project is not changed on opening: later, once its approval is gone)
+    const done = (o) => { S.meta[proj] = { ...S.meta[proj], ...(o || {}), cables24: true }; persist(); };
+    const L0 = Array.isArray(m.links) ? m.links : [], F = fibers(), used = onAnyFiber(F), free = L0.filter((l) => Array.isArray(l) && l[0] && l[1] && !used.has(spanKey(l[0], l[1])));
+    if (!free.length) { done(); return false; }
+    const out = looseStretches(free);
     let n = nextFibN(F); out.forEach((r) => F.push({ n: n++, cab: r.cab, side: 'auto', ex: false, path: r.path, fromSt: '', toSt: '' }));
     done({ fibers: F }); LOG.info('route.migrate', { runs: out.length, spans: free.length });
     return out.length ? { n: out.length, a: n - out.length, z: n - 1 } : 0;
@@ -8505,6 +8915,217 @@
     const proj = S.project, m = (S.meta || {})[proj]; if (!proj || !m || m.approval || isAcc() || pointsLost) return 0;
     const gone = m.gone || {}, add = runGaps(links(), fibers(), new Set(points.filter((p) => p.project === proj).map((p) => p.id)), (id) => !!gone[id]); if (!add.length) return 0; // (over a deleted point; not over one still to come)
     setLinks(links().concat(add)); LOG.info('route.heal', { spans: add.length }); return add.length;
+  }
+  /* ================= (stage 36, item 128) what is drawn as a cable is what Route lists =================
+     The owner: "why it shows cable on the drawing without a cable on the pane on the right side?" Route's list counted only the RUNs (the
+     project's fibers), while the map, the Drawing, the plan and the BOQ draw and count every span (the project's links) with its cable type,
+     on a RUN or not. Spans with a cable on no proposed RUN (linked two poles at a time, left when a RUN was taken off them, an update's) are
+     listed now too, by their cable ("12C light FOC AE · 17 spans · not a cable yet"), with Make cable: a RUN for each stretch (looseStretches),
+     joined end to end with a RUN of that cable where they meet at a plain pole. A pole on no span between the ends of two pieces of one cable
+     is a gap: Join links it (and joins them). A cable is picked by a tap on it (the map, the Drawing) or in the list: its card says its ends,
+     length, size and AE / UG, with Extend, Split, Details and Delete; the loose spans' card: Make cable, Delete. Each with ↶. */
+  const CAB_FAM_W = { light: 'light', fig8: 'figure 8', conv: 'conventional', ug: 'air-blown', convug: 'conventional' };
+  const cabSay = (k) => { const c = CAB[k]; return c ? `${c.cores}C ${CAB_FAM_W[c.fam] || ''} FOC ${c.method}`.replace(/\s+/g, ' ') : 'Cable not set'; }; // 12C light FOC AE, 72C conventional FOC UG
+  const fibSay = (f) => (f.ex ? `Existing ${exCores(f)}C` : cabSay(f.cab));
+  const END_W = { Closure: 'closure', Site: 'site', Handhole: 'handhole', Manhole: 'manhole', 'Service box': 'service box', 'Dummy NAP': 'dummy NAP' };
+  function endSay(f, w, by) { if (!f.path.length) return '…'; const e = fibEnd(f, w, by); return e.kind === 'Pole' || !e.kind ? e.ref || '(no ID)' : `${e.ref || '(no ID)'} (${END_W[e.kind] || e.kind})`; }
+  /** The spans of the route model R on no proposed RUN, by their cable (run 1's): [{ cab, spans, len, keys (their spanKeys) }], the most first. */
+  function looseGroups(R) {
+    const m = new Map(); (R ? R.spans : []).forEach((s) => { if (s.fibers && s.fibers.length) return; const k = s.cable || '', g = m.get(k) || m.set(k, { cab: k, spans: [], len: 0, keys: new Set() }).get(k); g.spans.push(s); g.len += s.len || 0; g.keys.add(spanKey(s.ia, s.ib)); });
+    return [...m.values()].sort((a, b) => b.spans.length - a.spans.length || String(a.cab).localeCompare(String(b.cab)));
+  }
+  const looseLinks = (g) => links().filter((l) => g.keys.has(spanKey(l[0], l[1])));
+  /** The gaps: a pole on no span and no cable between an end of one piece of a cable (a proposed RUN, or a stretch of spans on none) and an end
+      of another of the same cable, within the capture gap of both and about on the way between them. [{ cab, a, p, b, A, B }] (A, B: { n (null:
+      spans on no RUN), path }), each pole and end once, the shortest first. (stage 37, decision 6) Then a closure's point on no span and no cable
+      (a pole with a closure or a dummy NAP, or with a closure or dummy NAP pin on it; a handhole, manhole or service box with a closure) within the
+      capture gap of a cable's free end (a pole's or a box's: not a site's, and no other piece of cable there), further on from it than the point before
+      it: a gap with that end alone (b '', B null). */
+  function rtGaps(R) {
+    if (!R) return [];
+    const by = new Map(routePts().map((p) => [p.id, p])), F = fibers(), pieces = F.filter((f) => !f.ex && f.path.length > 1).map((f) => ({ cab: f.cab || '', n: f.n, path: f.path }));
+    looseGroups(R).forEach((g) => looseStretches(looseLinks(g)).forEach((r) => pieces.push({ cab: r.cab || '', n: null, path: r.path })));
+    if (!pieces.length) return [];
+    const on = new Set(); links().forEach((l) => { on.add(l[0]); on.add(l[1]); }); F.forEach((f) => f.path.forEach((id) => on.add(id)));
+    const free = [...by.values()].filter((p) => elemOf(p) === 'Pole' && !on.has(p.id));
+    const G = pol().autoGap || 120, E = [], cand = [];
+    pieces.forEach((q, i) => [q.path[0], q.path[q.path.length - 1]].forEach((id) => { const p = by.get(id); if (p) E.push({ id, i, p }); }));
+    if (pieces.length > 1) free.forEach((p) => { const nb = E.filter((e) => haversine(e.p, p) <= G);
+      nb.forEach((x) => nb.forEach((y) => { if (y.i <= x.i || x.id === y.id || pieces[x.i].cab !== pieces[y.i].cab) return;
+        const d1 = haversine(x.p, p), d2 = haversine(p, y.p); if (d1 + d2 <= haversine(x.p, y.p) * 1.3 + 5) cand.push({ cab: pieces[x.i].cab, a: x.id, p: p.id, b: y.id, A: pieces[x.i], B: pieces[y.i], d: d1 + d2 }); })); });
+    const took = new Set(), out = [];
+    cand.sort((x, y) => x.d - y.d).forEach((c) => { if (took.has(c.p) || took.has(c.a) || took.has(c.b)) return; [c.p, c.a, c.b].forEach((x) => took.add(x)); out.push(c); });
+    // (stage 37, decision 6) the owner: a closure's pole left off the cable at its end, as the stage 36 gaps are (Join: the span to it, the cable carried on)
+    const BOX = ['Handhole', 'Manhole', 'Service box'], line = (p) => !!p && (elemOf(p) === 'Pole' || BOX.includes(elemOf(p)));
+    const ends = E.filter((e) => !took.has(e.id) && line(e.p) && pieces.filter((q) => q.path.includes(e.id)).length === 1); // (a cable's free end: no other piece there)
+    if (ends.length) {
+      const pins = projPoints().filter((q) => elemOf(q) === 'Closure' || (elemOf(q) === 'NAP' && /dummy/i.test((q.boq || {}).napType || ''))), dn = (t) => /dummy/i.test(t || '');
+      const clo = (p) => { if (elemOf(p) !== 'Pole') return !!boxClo(p); const b = p.boq || {}; return !!(p.closure || p.closureId || ((p.nap || p.napId) && dn(b.napType)) || ((p.nap2 || p.nap2Id) && dn(b.nap2Type)) || pins.some((q) => haversine(p, q) < 30)); };
+      const one = [];
+      by.forEach((p) => { if (on.has(p.id) || took.has(p.id) || !line(p)) return; const nb = ends.filter((e) => haversine(e.p, p) <= G); if (!nb.length || !clo(p)) return;
+        nb.forEach((e) => { const P = pieces[e.i].path, pv = by.get(P[0] === e.id ? P[1] : P[P.length - 2]), d = haversine(e.p, p); if (pv && haversine(pv, p) <= d) return; one.push({ cab: pieces[e.i].cab, a: e.id, p: p.id, b: '', A: pieces[e.i], B: null, d }); }); });
+      one.sort((x, y) => x.d - y.d).forEach((c) => { if (took.has(c.p) || took.has(c.a)) return; took.add(c.p); took.add(c.a); out.push(c); });
+    }
+    return out;
+  }
+  /** Two pieces of a cable as one way: A (its ids) at its end a, then via (a pole, or none), then B from its end b (b === a: they meet there).
+      A keeps its direction. null if the way would pass a point twice. */
+  function joinPath(A, a, B, b, via) {
+    let Bf = B[0] === b ? B.slice() : B.slice().reverse(); if (a === b) Bf = Bf.slice(1);
+    const mid = via != null ? [via] : [], P = A[A.length - 1] === a ? A.concat(mid, Bf) : Bf.slice().reverse().concat(mid, A);
+    return new Set(P).size === P.length ? P : null;
+  }
+  /** RUN o's per-span UG settings onto RUN s (joined). */
+  const ugsOnto = (s, o) => { if (o.ugs && Object.keys(o.ugs).length) s.ugs = { ...(o.ugs || {}), ...(s.ugs || {}) }; };
+  /** The RUNs made (in F) joined end to end with a RUN of the same cable where they meet at a plain pole (no closure, NAP or box; no other cable
+      there): the older RUN keeps its number and way; two RUNs made before are never joined here. Returns the RUN numbers taken off. */
+  function rtJoinEnds(F, made) {
+    const by = new Map(routePts().map((p) => [p.id, p])), off = [];
+    const plain = (id) => { const p = by.get(id); return !!p && elemOf(p) === 'Pole' && fibEnd({ path: [id] }, 'from', by).kind === 'Pole'; };
+    for (let go = true; go;) { go = false;
+      for (const m of made) { if (!F.includes(m)) continue;
+        for (const e of [m.path[0], m.path[m.path.length - 1]]) {
+          if (!plain(e)) continue; const at = F.filter((g) => g.path.includes(e)); if (at.length !== 2) continue;
+          const g = at.find((x) => x !== m); if (!g || g.ex || (g.cab || '') !== (m.cab || '') || (g.path[0] !== e && g.path[g.path.length - 1] !== e)) continue;
+          const keepG = !made.includes(g) || g.n < m.n, s = keepG ? g : m, o = keepG ? m : g, P = joinPath(s.path, e, o.path, e, null); if (!P) continue;
+          if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = '';
+          s.path = P; ugsOnto(s, o); F.splice(F.indexOf(o), 1); off.push(o.n); go = true; break;
+        }
+      }
+    }
+    off.sort((x, y) => y - x).forEach((n) => F.forEach((g) => { if (g.n > n) g.n--; })); // (the RUNs after one taken off move down a number)
+    return off;
+  }
+  /** (stage 38, item 147) The owner: "offer that this cables are connected without a closure or dummy NAP if the FOC type and Size match for both
+      AE and UG part to treat this as connected or if the user wants to put a closure or dummy NAP else offer closure only". A cable's type and
+      size as one key (focKey): a new cable's type (its family with AE or UG, and its size), an existing cable's size; two cables are the same
+      cable only when their keys are the same (an AE and a UG cable of one size, a 12C and a 24C, a new and an existing cable are not).
+      meetHow(id, F): what can be done where cables meet at a point with no closure (one rule for Route's question and the splicing details'
+      "cables meet here"): join (exactly two cables end there, nothing else there, the same cable: one cable, no closure), dn (a dummy NAP: on a
+      pole, every cable there the same cable and none a figure 8), else a closure only. */
+  /* (stage 39, item 152, the owner: "AE to UG same cable must be allow to be connected only without a closure") the key is the cable's kind and
+     size, AE and UG alike (focKind): an aerial cable and an underground cable of one kind and size are one cable (it goes down the riser into the
+     duct). The kinds as the labels say them: conventional (CONV: the AE conventional cable goes on as the UG conventional cable of its size), the
+     figure 8 with the air-blown UG cable (the app's standard new AE and UG cables: 144C FOC AE goes on as 144C FOC UG; the riser takes the cable
+     down, its messenger cut off); the light cable only with the light cable (it has no UG kind); an existing cable only with an existing cable of
+     its size. A figure 8 and a conventional cable, or a figure 8 and a conventional UG cable, are not one cable (each its own make): a closure.
+     Two cables of one method are the same cable only with the same type, as before (no two types of one method share a kind and size). */
+  const FOC_KIND = { light: 'light', fig8: 'f8', ug: 'f8', conv: 'conv', convug: 'conv' };
+  const focKind = (k) => (CAB[k] ? `${FOC_KIND[CAB[k].fam] || CAB[k].fam}:${CAB[k].cores}` : '');
+  const focKey = (f) => (!f ? '' : f.ex ? `ex:${exCores(f)}` : focKind(f.cab));
+  const sameFoc = (a, b) => { const k = focKey(a); return !!k && k === focKey(b); };
+  /* (stage 39, item 152) meetHow(...).riser: the same cable, AE on one side and UG on the other: link (two RUNs ending there, nothing else): Connected
+     keeps them as two RUNs, each its own type, length, UG ducts and BOQ, joined there with no closure (f.cn: the points where a RUN goes on as the
+     other; cn: both RUNs say so), and no dummy NAP (an aerial box); join (one RUN made of the two) is for the same type only, as before */
+  const cnAt = (g, id) => Array.isArray(g.cn) && g.cn.map(String).includes(String(id));
+  function meetHow(id, F, by) {
+    F = F || fibers(); const p = (by && by.get(id)) || points.find((x) => x.id === id), el = p ? elemOf(p) : '', at = F.filter((g) => g.path.includes(id));
+    const used = onAnyFiber(F), loose = links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1]))), pc = pmeta().cable;
+    const keys = at.map(focKey).concat(loose.map((l) => focKind(l[2] || pc))), same = keys.length > 1 && keys.every((k) => !!k && k === keys[0]);
+    const M = new Set(at.filter((g) => !g.ex && CAB[g.cab]).map((g) => CAB[g.cab].method).concat(loose.map((l) => (CAB[l[2] || pc] || {}).method).filter(Boolean))), riser = same && M.size > 1;
+    const ends = at.filter((g) => g.path[0] === id || g.path[g.path.length - 1] === id), two = !loose.length && at.length === 2 && ends.length === 2;
+    const join = same && !riser && two && !!joinPath(at[0].path, id, at[1].path, id, null), link = riser && two;
+    return { at, loose, same, riser, join, link, cn: link && at.every((g) => cnAt(g, id)), dn: same && !riser && el === 'Pole' && at.every((g) => g.ex || !isFig8(g.cab)), el };
+  }
+  /** (stage 39, item 152) Connected where an AE cable goes on as its UG cable (meetHow's link): both RUNs marked (f.cn), F changed in place. { n, a, b } or null. */
+  function rtLink(id, F) {
+    const m = meetHow(id, F); if (!m.link) return null;
+    m.at.forEach((g) => { g.cn = [...new Set((Array.isArray(g.cn) ? g.cn.map(String) : []).concat(String(id)))]; });
+    const [a, b] = m.at.slice().sort((x, y) => x.n - y.n); return { n: a.n, a: a.n, b: b.n, link: true };
+  }
+  /** (stage 38, item 147) Connected: the two RUNs that end at id (meetHow's join) made one RUN through it, as Make cable joins them: the lower
+      number keeps its number and way, the other's far end (and its New / Existing there) becomes its end; the RUNs after the one taken off move
+      down a number. F changed in place. { n, gone } or null. */
+  function rtConnect(id, F) {
+    const m = meetHow(id, F); if (!m.join) return null;
+    const [a, b] = m.at, s = a.n < b.n ? a : b, o = s === a ? b : a, P = joinPath(s.path, id, o.path, id, null); if (!P) return null;
+    const far = o.path[0] === id ? o.toSt : o.fromSt; if (P[0] !== s.path[0]) s.fromSt = far || ''; else s.toSt = far || '';
+    s.path = P; ugsOnto(s, o); if (!s.cableId && o.cableId) s.cableId = o.cableId;
+    F.splice(F.indexOf(o), 1); F.forEach((g) => { if (g.n > o.n) g.n--; });
+    return { n: s.n, gone: o.n, moved: F.some((g) => g.n >= o.n) };
+  }
+  /** Route's question: Connected (one cable, no closure), with Undo. */
+  function rtJoinAt(id) {
+    const F = fibers(), m = meetHow(id, F); if (!m.join && !m.link) { toast('Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them', 4000); return false; }
+    const snap = routeSnap(), r = m.link ? rtLink(id, F) : rtConnect(id, F); if (!r) return false;
+    routeUndo.push(snap); setRoute(null, F); rtPend = rtPend.filter((q) => q.id !== id); rtAskedAt(id); fibSel = r.n; rtPick = null;
+    const p = points.find((x) => x.id === id); routeRefresh([id]); LOG.info('route.connect', { el: elemOf(p || {}) });
+    toast(r.link ? `${p ? p.poleId || '(no ID)' : ''}: RUN ${r.a} goes on as RUN ${r.b}, one cable from AE to UG with no closure (each part keeps its own type, length and BOQ). ↶ Undo takes it back` // ((stage 39, item 152))
+      : `${p ? p.poleId || '(no ID)' : ''}: RUN ${r.gone} joined to RUN ${r.n}, one cable with no closure${r.moved ? ' (the RUNs after it move down a number)' : ''}. ↶ Undo splits them again`, 4500); return true;
+  }
+  /** Make cable: the spans of cable cab on no RUN become RUNs (one for each stretch), joined to a RUN of theirs where they meet at a plain pole. */
+  function rtMakeCable(cab) {
+    const g = looseGroups(routeModel()).find((x) => x.cab === cab); if (!g) return; const sub = looseLinks(g); if (!sub.length) return;
+    const F = fibers(), n0 = nextFibN(F), out = looseStretches(sub); if (!out.length) return;
+    routeUndo.push(routeSnap()); let n = n0; const made = out.map((r) => ({ n: n++, cab: r.cab, side: 'auto', ex: false, path: r.path, fromSt: '', toSt: '' })); F.push(...made);
+    const wasF = new Set(F.filter((f) => !made.includes(f))), before = new Map([...wasF].map((f) => [f, f.path.length]));
+    rtJoinEnds(F, made); setRoute(null, F);
+    const now = F.filter((f) => made.includes(f)), grown = [...wasF].filter((f) => F.includes(f) && f.path.length !== before.get(f)), runs = [...grown, ...now].map((f) => f.n).sort((x, y) => x - y);
+    rtPick = runs.length === 1 ? { n: runs[0] } : null; fibSel = rtPick ? rtPick.n : null; rtSplit = null; routeSel = null; spanSel = null; routeRefresh();
+    toast(`${cabSay(cab)}: ${runs.length === 1 ? `RUN ${runs[0]}` : runs.length === 2 ? `RUN ${runs[0]} and RUN ${runs[1]}` : `RUN ${runs[0]}–${runs[runs.length - 1]}`} (${g.spans.length} span${g.spans.length === 1 ? '' : 's'})`, 3500);
+    LOG.info('route.makecable', { cab, spans: g.spans.length, runs: runs.length });
+  }
+  /** Delete: the spans of cable cab on no RUN taken off (↶ brings them back). */
+  function rtLooseDel(cab) {
+    const g = looseGroups(routeModel()).find((x) => x.cab === cab); if (!g) return;
+    routeUndo.push(routeSnap()); setRoute(links().filter((l) => !g.keys.has(spanKey(l[0], l[1]))), null); rtPick = null; spanSel = null; routeRefresh();
+    toast(`${g.spans.length} span${g.spans.length === 1 ? '' : 's'} taken off (↶ brings ${g.spans.length === 1 ? 'it' : 'them'} back)`, 3000);
+  }
+  /** Join a gap (a, p, b as rtGaps found it): the two spans through the pole, of its cable; two RUNs one (the lower number keeps it), a RUN and
+      spans on none: the RUN goes on along them. */
+  function rtJoinGap(a, p, b) {
+    const gp = rtGaps(routeModel()).find((x) => x.a === a && x.p === p && x.b === (b || '')); if (!gp) return;
+    const F = fibers(); routeUndo.push(routeSnap()); let L2 = links(); const have = new Set(L2.map((l) => spanKey(l[0], l[1])));
+    (gp.B ? [[gp.a, gp.p], [gp.p, gp.b]] : [[gp.a, gp.p]]).forEach(([x, y]) => { if (!have.has(spanKey(x, y))) L2 = L2.concat([linkWith(x, y, gp.cab)]); });
+    const fa = gp.A.n != null ? F.find((f) => f.n === gp.A.n) : null, fb = gp.B && gp.B.n != null ? F.find((f) => f.n === gp.B.n) : null; let s = null;
+    if (!gp.B) { if (fa) { s = fa; if (fa.path[fa.path.length - 1] === gp.a) { fa.path = fa.path.concat([gp.p]); fa.toSt = ''; } else { fa.path = [gp.p].concat(fa.path); fa.fromSt = ''; } } } // ((stage 37, decision 6) a closure's point at a cable's end: the span to it; its RUN carried on to it)
+    else if (fa && fb) { const kA = fa.n < fb.n, o = kA ? fb : fa; s = kA ? fa : fb; const P = joinPath(s.path, kA ? gp.a : gp.b, o.path, kA ? gp.b : gp.a, gp.p);
+      if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; ugsOnto(s, o); F.splice(F.indexOf(o), 1); F.forEach((g) => { if (g.n > o.n) g.n--; }); } else s = null; }
+    else if (fa || fb) { s = fa || fb; const P = joinPath(s.path, fa ? gp.a : gp.b, (fa ? gp.B : gp.A).path, fa ? gp.b : gp.a, gp.p); if (P) { if (P[0] !== s.path[0]) s.fromSt = ''; if (P[P.length - 1] !== s.path[s.path.length - 1]) s.toSt = ''; s.path = P; } else s = null; }
+    setRoute(L2, F); rtPick = s ? { n: s.n } : rtPick && rtPick.loose != null ? rtPick : null; fibSel = rtPick && rtPick.n != null ? rtPick.n : null; rtSplit = null; routeRefresh([gp.p]);
+    toast(`Joined at ${fibName(gp.p)}${s ? `: RUN ${s.n}` : ''}`, 2800);
+  }
+  /** Split RUN n at the pole id (in its middle): two RUNs, the second (the next number) from that pole on; the spans stay. */
+  function rtSplitAt(n, id) {
+    const F = fibers(), f = F.find((x) => x.n === n); if (!f) return false; const i = f.path.indexOf(id);
+    if (i <= 0 || i >= f.path.length - 1) { rtHint(`Tap a pole in the middle of RUN ${n}`, 2200); return false; }
+    routeUndo.push(routeSnap()); const m = nextFibN(F), tail = f.path.slice(i), { fid, o, t, ft, cableId, ugs, ...rest } = f, g = { ...rest, n: m, path: tail, fromSt: '', toSt: f.toSt || '' }; // (a cable of its own: its own ID, its own cable ID)
+    if (ugs) { const kt = new Set(tail.slice(1).map((x, j) => spanKey(tail[j], x))), A = {}, B = {}; Object.entries(ugs).forEach(([k, v]) => { (kt.has(k) ? B : A)[k] = v; }); if (Object.keys(B).length) g.ugs = B; if (Object.keys(A).length) f.ugs = A; else delete f.ugs; }
+    f.path = f.path.slice(0, i + 1); f.toSt = ''; F.push(g); rtSplit = null; setRoute(null, F); rtPick = { n }; fibSel = n; routeSel = null; spanSel = null; routeRefresh([id]);
+    toast(`RUN ${n} split at ${fibName(id)}: RUN ${m} goes on from there`, 3000); LOG.info('route.split', { n, m }); return true;
+  }
+  /** Pick a cable (p: { n } a RUN, { loose: cab } the spans of a cable on no RUN, null: none); span: the span tapped ([a, b]: its details). */
+  function rtPickSet(p, span) {
+    rtPick = p || null; rtSplit = null; routeSel = null; rtPop = null; rtDelArm = null; spanSel = span || null; fibSel = p && p.n != null ? p.n : null; rtTools = false; routeRefresh();
+  }
+  /** The cable under a tap on the map (c: the map's pixels): { n } the RUN whose line (in its lane) is nearest, else { loose: cab } a span on
+      no RUN; with s, the span tapped. null: none within reach. */
+  function rtCableAt(c, touch) {
+    const R = lastR; if (!R) return null; const tol = touch ? 18 : 12, z = map.getZoom(), po = map.getPixelOrigin(), cp = (q) => map.layerPointToContainerPoint(q.subtract(po));
+    const seg = (p, a, b) => { const vx = b.x - a.x, vy = b.y - a.y, u = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a.x + vx * u - p.x, a.y + vy * u - p.y); };
+    let best = null, sp = null;
+    if (R.fib) R.fib.list.forEach((f) => { if (f.path.length < 2) return; const P = fibPx(R, f, z).map(cp); for (let k = 1; k < P.length; k++) { const d = seg(c, P[k - 1], P[k]); if (d <= tol && (!best || d < best.d)) best = { d, n: f.n }; } });
+    R.spans.forEach((s) => { const d = seg(c, map.latLngToContainerPoint([s.a.lat, s.a.lon]), map.latLngToContainerPoint([s.b.lat, s.b.lon])); if (d <= tol && (!sp || d < sp.d)) sp = { d, s }; });
+    if (best) return { n: best.n, s: sp ? sp.s : null };
+    if (sp && !(sp.s.fibers && sp.s.fibers.length)) return { loose: sp.s.cable || '', s: sp.s };
+    return null;
+  }
+  /** A RUN picked in the list: the map shows it when none of it is in sight. */
+  function rtShowCable(f) {
+    if (drwEd || !f) return; const P = f.path.map((id) => points.find((p) => p.id === id)).filter(Boolean); if (!P.length) return; const b = map.getBounds(); if (P.some((p) => b.contains([p.lat, p.lon]))) return;
+    const bar = $('rtBar'), bh = bar && !bar.hidden && !deskOn() ? bar.getBoundingClientRect().height : 0, rpx = bar && !bar.hidden && deskOn() ? bar.getBoundingClientRect().width : 0;
+    map.fitBounds(L.latLngBounds(P.map((p) => [p.lat, p.lon])), { paddingTopLeft: [40, 80], paddingBottomRight: [70 + rpx, 100 + bh], maxZoom: 19 });
+  }
+  const gapRows = (G) => G.map((q) => `<div class="rt-gap"><span>Gap at <b>${hEsc(fibName(q.p))}</b>: not linked</span><button class="ib" type="button" data-rt="join" data-a="${hEsc(q.a)}" data-p="${hEsc(q.p)}" data-b="${hEsc(q.b)}" aria-label="Join the gap at ${hEsc(fibName(q.p))}">Join</button></div>`).join('');
+  const looseRow = (g, on) => `<div class="rt-li loose"><button type="button" data-rt="lpick" data-k="${hEsc(g.cab)}" aria-pressed="${!!on}"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i><span><b>${hEsc(cabSay(g.cab))}</b><small>${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · not a cable yet</small></span></button><button class="ib primary" type="button" data-rt="mk" data-k="${hEsc(g.cab)}">Make cable</button></div>`;
+  /** The list in the bar (no cable picked or in the bar): on a computer every cable drawn (each RUN, the spans on no RUN by their cable, the
+      gaps, the existing cables drawn along the road on the map); on a phone the spans on no RUN and the gaps (the RUNs: Cables · n). */
+  function rtListHtml(R, all, LG, GP, by) {
+    const desk = deskOn(), info = new Map((R && R.fib ? R.fib.list : []).map((f) => [f.n, f])); let h = '';
+    if (desk) h += all.map((g) => `<button class="rt-li" type="button" data-rt="pick" data-n="${g.n}" aria-pressed="false"><i class="${g.ex ? 'ex' : ''}" style="background:${fibColor(g)};color:${fibColor(g)}"></i><span><b>RUN ${g.n}</b> ${hEsc(fibSay(g))}<small>${g.path.length ? `${hEsc(endSay(g, 'from', by))} → ${hEsc(endSay(g, 'to', by))} · ` : ''}${fmtLen((info.get(g.n) || {}).len || 0)}</small></span></button>`).join('');
+    h += LG.map((g) => looseRow(g, false)).join('') + gapRows(GP);
+    if (desk && !drwEd) h += xcList(S.project).map((c) => `<button class="rt-li" type="button" data-rt="xcedit" data-id="${hEsc(c.id)}"><i class="ex" style="background:${XC_COL};color:${XC_COL}"></i><span><b>${hEsc(xcName(c))}</b> ${xcKind(c).toLowerCase()} · for reference<small>${fmtLen(xcLen(c))}</small></span></button>`).join('');
+    return h ? `<div class="rt-list" role="group" aria-label="The cables drawn">${h}</div>` : '';
   }
   /* v2.42.24: a new closure's size follows the largest proposed cable that starts, ends or passes at it (the smallest closure that
      takes it: 12C, 24C, 48C, 72C, 144C, 288C), as the route changes, until its size is chosen by hand (then it stays). A size set before
@@ -8557,20 +9178,32 @@
   }
   function rtHint(t, ms) { const e = $('rtHint'); clearTimeout(rtHintT); e.classList.remove('tip'); if (!t) { e.hidden = true; return; } e.textContent = t; e.hidden = false; if (ms) rtHintT = setTimeout(() => { e.hidden = true; }, ms); }
   function rtActivate(n, at) { fibAdd = n; fibSel = n; fibAt = at || 'end'; fibTouched = false; fibStartAt = null; fibNew = false; rtPop = null; spanSel = null; routeSel = null; }
+  /** (stage 36, item 132) The owner: "right now the drawing offers the closure on first try but if i delete the fiber and redraw once again, the closure
+      offering is not there". A question is about one meeting: the point and what meets there, the cables (their permanent ids, fid) and the spans on no
+      cable (rtMeet: its key). Not now, or a closure or dummy NAP added there, is kept for that meeting only (rtAsked: the keys), so a cable deleted and
+      drawn again (a new cable), or another cable brought to the point, asks again; a question still open is not asked twice; a question whose cable is
+      gone (deleted, or taken off the point) is taken back (rtPendLive). Before, Not now was kept for the pole itself while Route stayed open. */
+  function rtMeet(id, F) { const used = onAnyFiber(F); return [String(id), ...F.filter((g) => g.path.includes(id)).map(fidOf).sort(), ...links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1]))).map((l) => spanKey(l[0], l[1])).sort()].join('|'); }
+  const rtAskedAt = (id) => { if (id != null) rtAsked.add(rtMeet(id, fibers())); };
+  const rtAskedOff = (id) => { for (const k of [...rtAsked]) if (k.split('|')[0] === String(id)) rtAsked.delete(k); };
+  function rtPendLive(F) { if (!rtPend.length) return; F = F || fibers(); rtPend = rtPend.filter((q) => !q.fids || q.fids.every((x) => F.some((g) => fidOf(g) === x && g.path.includes(q.id)))); }
   /** Finish the fiber you are on: for each of its ends on another cable (another fiber passing or ending there, or a span on no
-      fiber) at a pole with no closure, a question in the bar (once per pole while Route is open). */
+      fiber) at a pole with no closure, a question in the bar (once for each meeting while Route is open: rtMeet). (stage 36, item 132) At a hand hole,
+      manhole or service box with no closure too (the owner: "if it detects two ends of a fiber meet on a pole or HH"): a closure there, no dummy NAP. */
   function rtFinish(quiet) {
     const n = fibAdd; if (n == null) return; const F = fibers(), f = F.find((x) => x.n === n);
-    fibAdd = null; fibSel = null; fibAt = 'end'; rtPop = null; routeSel = null; rtSnap0 = null;
+    fibAdd = null; fibSel = rtPick && rtPick.n === n ? n : null; fibAt = 'end'; rtPop = null; routeSel = null; rtSnap0 = null; // ((stage 36, item 128) Extend on a cable picked: picked again)
     if (f && f.path.length < 2) { setRoute(null, F.filter((x) => x !== f)); fibTouched = false; routeRefresh(); if (!quiet) toast(`RUN ${n}: a cable needs at least two points. Nothing saved`, 3000); return; } // v2.42.24
     if (f && fibTouched && !quiet && f.path.length > 1) {
-      const by = new Map(routePts().map((p) => [p.id, p])), used = onAnyFiber(F);
+      const by = new Map(routePts().map((p) => [p.id, p])), used = onAnyFiber(F); rtPendLive(F);
       [f.path[0], f.path[f.path.length - 1]].forEach((id, i) => {
-        const p = by.get(id), k0 = p ? fibEnd({ path: [id] }, 'from', by).kind : ''; if (!p || elemOf(p) !== 'Pole' || rtAsked.has(id) || rtPend.some((q) => q.id === id) || k0 === 'Closure' || k0 === 'Dummy NAP') return;
+        const p = by.get(id), el = p ? elemOf(p) : '', k0 = p ? fibEnd({ path: [id] }, 'from', by).kind : ''; if (!p || !(el === 'Pole' || UG_BOXES.has(el)) || rtPend.some((q) => q.id === id) || k0 === 'Closure' || k0 === 'Dummy NAP') return;
         const others = F.filter((g) => g !== f && g.path.includes(id)), loose = links().filter((l) => (l[0] === id || l[1] === id) && !used.has(spanKey(l[0], l[1])));
-        if (!others.length && !loose.length) return;
+        if ((!others.length && !loose.length) || rtAsked.has(rtMeet(id, F))) return;
         const how = others.map((g) => `RUN ${g.n}${g.ex ? ` (existing ${exCores(g)}C)` : ''}`).concat(loose.length ? [`${loose.length} span${loose.length === 1 ? '' : 's'} on no cable`] : []);
-        rtPend.push({ id, dn: [f, ...others].every((g) => g.ex || !isFig8(g.cab)), text: `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs
+        const mh = meetHow(id, F, by); // ((stage 38, item 147) the same cable: Connected too; cables that differ: a closure only)
+        if (mh.cn) return; // ((stage 39, item 152) connected there already: AE going on as UG)
+        rtPend.push({ id, fids: [f, ...others].map(fidOf), dn: mh.dn, join: mh.join || mh.link, riser: mh.link, text: mh.link ? `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}: the same cable, AE to UG. Connect them?` : `RUN ${f.n} ${i ? 'ends' : 'starts'} on ${how.join(', ')}. Add here?` }); // v2.42.22: short; a dummy NAP too where no 72C runs ((stage 36, item 132) fids: its cables)
       });
     }
     fibTouched = false; routeRefresh(f ? [f.path[0], f.path[f.path.length - 1]] : []);
@@ -8581,8 +9214,8 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), b0 = p.boq || {}, sz = !b0.clo && b0.cloSt !== 'Existing' ? cloAutoSize(id) : '', rec = { ...p, closure: true, boq: { ...b0, cloSt: b0.cloSt || 'New', ...(sz ? { clo: sz, cloAuto: true } : {}) }, updated: new Date().toISOString() }; // (v2.42.24: the size of its largest cable)
     try { await dbPut('points', rec); } catch (e) { toast('The closure could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAsked.add(id);
-    renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in the pole's record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
+    renderPoles(); toast(`Closure added at ${rec.poleId || '(no ID)'} (new${rec.boq.clo ? `, ${rec.boq.clo}: its largest cable's` : ''}): set its ID in ${elemOf(rec) === 'Pole' ? 'the pole\'s' : 'its'} record${rec.boq.cloAuto ? '; its size follows the cables until you choose one' : ''}`, 5000); return true;
   }
   /** Take the point off the fiber (the cable passes it): its neighbours on the fiber linked directly; the spans to it that no
       fiber uses any more go (an existing cable has no spans of its own). Returns the new links, or null. */
@@ -8773,7 +9406,7 @@
   /** ✋ Move: a tap on a pole: its options in the bar (again: closed). */
   function rtHandTap(id) { const t = points.find((p) => p.id === id); if (t && !ROUTE_ELS.includes(elemOf(t))) return; rtPop = null; spanSel = null; const was = routeSel; routeSel = routeSel === id ? null : id; routeRefresh([was, id]); }
   /** A tap on a point in Route, however it came (the gestures, a pin's own tap). */
-  function rtTapAny(id) { if (jnPick) { jnPickTap(id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (rtConf) { rtConfTap(id); return; } if (rtTools && !rtPairs && fibAdd == null) { rtHandTap(id); return; } if (rtTools || rtPairs || rtPenOn()) routeTap(id); else rtHandTap(id); } // (Route tools: the pole's spans, as before)
+  function rtTapAny(id) { if (jnPick) { jnPickTap(id); return; } /* beta 6.9: a pull-off's or cross-over's pole */ if (rtConf) { rtConfTap(id); return; } if (rtSplit != null && !rtTools) { rtSplitAt(rtSplit, id); return; } /* (stage 36, item 128) Split: the pole to split at */ if (rtTools && !rtPairs && fibAdd == null) { rtHandTap(id); return; } if (rtTools || rtPairs || rtPenOn()) routeTap(id); else rtHandTap(id); } // (Route tools: the pole's spans, as before)
   function rtLive(t) { const e = $('rtLive'); if (e) e.textContent = t; }
   function rtBegin(s) { // s: where the line starts. What it does to the fiber in the bar (another end, a branch) is done when it ends: a pinch changes nothing
     const F = fibers(), su = snapM(), kH = rtHit(rtSurf().pt(s), 26); let A = fibAdd != null ? F.find((x) => x.n === fibAdd) : null, f = null, at = fibAt, id = null, fin = null;
@@ -8885,12 +9518,15 @@
         if (rtTools || rtPairs) return;
         const id = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24);
         if (id || p0.draw || rtConf) rtGestAt = Date.now(); // (✋ a tap off the poles: a span's own tap)
-        if (id) rtTapAny(id); return; }
+        if (id) { rtTapAny(id); return; }
+        if (!rtConf && fibAdd == null && !jnPick) { const hit = rtCableAt(p0.s, p0.type !== 'mouse'); if (hit || rtPick || rtSplit != null) rtGestAt = Date.now(); // (stage 36, item 128) a tap on a cable picks it (✎ and ✋); off the cables: none picked
+          if (hit) rtPickSet(hit.n != null ? { n: hit.n } : { loose: hit.loose }, hit.s ? [hit.s.ia, hit.s.ib] : null); else if (rtPick || rtSplit != null) rtPickSet(null); }
+        return; }
       rtGestAt = Date.now(); // beta 6.7, the Drawing: its points have no taps of their own; a tower to place; a cable tapped (✋, Route tools) shows its spans
       if (jnPick) { const jid = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24); if (jid) jnPickTap(jid); return; } // beta 6.9: a pull-off's or cross-over's pole
       if (drwSiteArm) { drwSitePlace(sf.ll(p0.s)); return; }
       const id = rtHit(p0.s, p0.type === 'mouse' ? 14 : 24);
-      if (id) rtTapAny(id); else if ((!p0.draw || rtTools) && !rtConf && !rtPairs) drwTapCable(p0.s);
+      if (id) rtTapAny(id); else if ((!p0.draw || rtTools || fibAdd == null) && !rtConf && !rtPairs) drwTapCable(p0.s); // ((stage 36, item 128) ✎ too, with no cable in the bar: it picks the cable)
     };
     window.addEventListener('pointerup', (e) => up(e), true); window.addEventListener('pointercancel', (e) => up(e, true), true);
     mc.addEventListener('contextmenu', (e) => { if (sf.on() || (sf === RT_MAP && routeMode)) e.preventDefault(); }); // (✎: a right-click undoes, on its release above)
@@ -8903,7 +9539,7 @@
     document.addEventListener('keydown', (e) => {
       if (!routeMode || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return;
       if (e.key === ' ' && spaceOk(e.target)) { if (!rtSpace) { rtSpace = true; spaceCls(true); } e.preventDefault(); return; } // Space + drag moves the map (a focused map button is not pressed)
-      if (e.key === 'Escape') { if (rtGrab) { rtGrabDead = rtGrab.pid; grabEnd(true); return; } if (drwSiteArm) { drwSiteArm = null; rtHint(''); return; } if (rtDraft) return; if (rtConf) rtConfCancel(); else if (rtPop) { rtPop = null; rtSheetClose(); renderRtPop(); } else if (fibStartAt != null || fibNew) { fibStartAt = null; fibNew = false; routeRefresh(); } else if (fibAdd != null) rtFinish(); else if (routeSel) { const w = routeSel; routeSel = null; routeRefresh([w]); } }
+      if (e.key === 'Escape') { if (rtGrab) { rtGrabDead = rtGrab.pid; grabEnd(true); return; } if (drwSiteArm) { drwSiteArm = null; rtHint(''); return; } if (rtDraft) return; if (rtConf) rtConfCancel(); else if (rtPop) { rtPop = null; rtSheetClose(); renderRtPop(); } else if (fibStartAt != null || fibNew) { fibStartAt = null; fibNew = false; routeRefresh(); } else if (fibAdd != null) rtFinish(); else if (routeSel) { const w = routeSel; routeSel = null; routeRefresh([w]); } else if (rtSplit != null) { rtSplit = null; renderRtBar(lastR || routeModel()); } else if (rtPick) rtPickSet(null); } // ((stage 36, item 128) Split, then the cable picked)
       if (e.key === 'Enter' && rtConf && !(e.target && e.target.closest && e.target.closest('button'))) { e.preventDefault(); rtConfirm(); }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); rtUndo(); }
     });
@@ -8960,12 +9596,15 @@
       if (view) drw.view = view; drw.labels = old.labels; drw.mapKind = old.mapKind; drw.under = old.under; drw.underKey = old.underKey; drw.edSig = sig;
       $('drawLabels').setAttribute('aria-pressed', String(drw.labels)); drwEdUi(); drawDrawing(); });
   }
-  /** ✋ (or Route tools) on the Drawing: a cable tapped, as a span tapped on the map: its spans and runs in Route tools, its cable lit. */
+  /** ✋ (or Route tools) on the Drawing: a cable tapped, as a span tapped on the map: its spans and runs in Route tools, its cable lit. (stage 36,
+      item 128) Else (✎ with no cable in the bar too): the cable picked, its card in the bar. */
   function drwTapCable(c) {
     if (!drw) return; const d = window.devicePixelRatio || 1, t = [c.x * d, c.y * d], seg = (a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], u = Math.max(0, Math.min(1, ((t[0] - a[0]) * vx + (t[1] - a[1]) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(a[0] + vx * u - t[0], a[1] + vy * u - t[1]); };
     let sp = null; drw.spans.forEach((x) => { const dd = seg(drwPx(x.a), drwPx(x.b)); if (dd < 16 * d && (!sp || dd < sp.dd)) sp = { dd, x }; });
-    if (!sp) return; let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((L0) => { for (let k = 1; k < L0.length; k++) { const dd = seg(L0[k - 1], L0[k]); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { dd, n }; } }));
-    spanSel = [sp.x.sp.ia, sp.x.sp.ib]; routeSel = null; rtTools = true; if (fibAdd == null && bc) fibSel = bc.n; routeRefresh();
+    let bc = null; (drw.hitL || []).forEach(({ n, lines }) => lines.forEach((L0) => { for (let k = 1; k < L0.length; k++) { const dd = seg(L0[k - 1], L0[k]); if (dd < 16 * d && (!bc || dd < bc.dd)) bc = { dd, n }; } }));
+    if (rtTools || fibAdd != null) { if (!sp) return; spanSel = [sp.x.sp.ia, sp.x.sp.ib]; routeSel = null; rtTools = true; if (fibAdd == null && bc) fibSel = bc.n; routeRefresh(); return; } // (Route tools, or a cable in the bar: its span's details, as before)
+    const s1 = sp ? [sp.x.sp.ia, sp.x.sp.ib] : null; // (stage 36, item 128) the cable tapped picked, as on the map (its card in the bar; lit on the Drawing)
+    if (bc) rtPickSet({ n: bc.n }, s1); else if (sp && !(sp.x.sp.fibers && sp.x.sp.fibers.length)) rtPickSet({ loose: sp.x.sp.cable || '' }, s1); else if (rtPick || rtSplit != null) rtPickSet(null);
   }
   /** Paints on the Drawing what Route shows on the map: the end the cable in the bar goes on from, the poles it passes, a line being
       drawn and the poles it snaps to, the cable handles (white dots, clear of every point's own tap), what is being dragged. */
@@ -8976,6 +9615,7 @@
     const line = (pts, col, w, dash, al) => { const q = pts.filter(Boolean); if (q.length < 2) return; g.save(); g.globalAlpha = al == null ? 1 : al; g.strokeStyle = col; g.lineWidth = w * d; g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash(dash ? dash.map((x) => x * d) : []); g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); g.restore(); };
     const dot = (p, col, r) => { if (!p) return; g.save(); g.fillStyle = '#fff'; g.strokeStyle = col; g.lineWidth = 3 * d; g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 4 * d; g.beginPath(); g.arc(p[0], p[1], r * d, 0, 2 * Math.PI); g.fill(); g.shadowBlur = 0; g.stroke(); g.restore(); };
     const R = lastR, F = R && R.fib ? R.fib : null, A = fibAdd != null && F ? F.list.find((f) => f.n === fibAdd) : null, G = rtGrab && rtGrab.sf === RT_DRW ? rtGrab : null;
+    if (rtPick && rtPick.loose != null && fibSel == null) drw.spans.forEach(({ sp }) => { if (!(sp.fibers && sp.fibers.length) && (sp.cable || '') === rtPick.loose) line([P(sp.ia), P(sp.ib)], '#fab005', 14, null, 0.5); }); // (stage 36, item 128) the spans on no RUN picked, lit as on the map
     if (A && A.path.length && !G) ring(P(fibAt === 'start' ? A.path[0] : A.path[A.path.length - 1]), 17, fibColor(A), 3.5); // the end it goes on from (draw from it)
     if (A && !rtDraft && !G) fibPasses(A, F.by).forEach((id) => ring(P(id), 13, '#e8590c', 2, [3, 3])); // the poles it passes: a tap puts one on
     if (routeSel) ring(P(routeSel), 15, '#17202a', 3);
@@ -9071,7 +9711,7 @@
   svPegInit($('drawPeg'), (x, y) => { const t = document.elementFromPoint(x, y), cv = $('drawCanvas'); if (t !== cv || !drw || !drw.view) return null; const r = cv.getBoundingClientRect(); return RT_DRW.ll(L.point(x - r.left, y - r.top)); });
   async function rtUndo() {
     if (!routeUndo.length || rtDraft || rtConf || rtGrab) return; const u = routeUndo.pop(); rtPend = [];
-    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAsked.delete(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
+    if (u && u.rec) { try { await dbPut('points', u.rec); const i = points.findIndex((x) => x.id === u.rec.id); if (i >= 0) points[i] = u.rec; rtAskedOff(u.rec.id); } catch (e) { toast('Could not undo the closure', 3000); } }
     else if (u && u.add) { try { await drwSiteUnadd(u.add); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.7: a tower, OLT or ODC placed on the Drawing (beta 6.8: or a proposed pole)
     else if (u && u.del) { try { await rtUndel(u.del); } catch (e) { toast('Could not undo: try again', 3000); } } // beta 6.8: a record deleted in Route
     else if (Array.isArray(u)) setLinks(u); else setRoute(u.l, u.f);
@@ -9089,12 +9729,12 @@
   async function rtConfirm() {
     if (!rtConf) return; const q = rtConfEnd(), pend0 = rtPend; rtPend = rtPend.filter((x) => x.id !== q.id0 && x.id !== q.id);
     const ok = q.kind === 'dn' ? await rtAddDummyNap(q.id) : await rtAddClosure(q.id);
-    if (ok) { rtAsked.add(q.id0); rtAsked.add(q.id); } else rtPend = pend0; // (not saved: the question stays)
+    if (ok) { rtAskedAt(q.id0); rtAskedAt(q.id); } else rtPend = pend0; // (not saved: the question stays)
     routeRefresh([q.id]);
   }
   function rtConfTap(id) {
     if (id === rtConf.id) { rtConfirm(); return; }
-    const p = routePts().find((x) => x.id === id); if (!p || elemOf(p) !== 'Pole' || p.closure || p.closureId || p.nap || p.napId) return;
+    const p = routePts().find((x) => x.id === id); if (!p || !(elemOf(p) === 'Pole' || (rtConf.kind === 'clo' && UG_BOXES.has(elemOf(p)))) || p.closure || p.closureId || p.nap || p.napId) return; // ((stage 36, item 132) a closure: in a hand hole too)
     const was = rtConf.id; rtConf.id = id; routeRefresh([was, id]); rtGoTo(id, map.getZoom()); // another pole: that one now
   }
   /** A dummy NAP on the pole's record (new; its ID and size are set in the record), with Undo. */
@@ -9102,7 +9742,7 @@
     const i = points.findIndex((x) => x.id === id); if (i < 0) return false; const p = points[i];
     const prev = JSON.parse(JSON.stringify(p)), rec = { ...p, nap: true, boq: { ...(p.boq || {}), napType: 'Dummy NAP', napSt: (p.boq || {}).napSt || 'New' }, updated: new Date().toISOString() };
     try { await dbPut('points', rec); } catch (e) { toast('The dummy NAP could not be saved: try again', 3500); return false; }
-    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAsked.add(id);
+    points[points.indexOf(p)] = rec; changedAfterApproval(rec.project, 'record'); routeUndo.push({ rec: prev }); rtAskedAt(id);
     renderPoles(); toast(`Dummy NAP added at ${rec.poleId || '(no ID)'} (new): set its ID and size in the pole's record`, 4500); return true;
   }
   function rtFit() { // ⛶ the whole route above the bar
@@ -9118,6 +9758,7 @@
     rtApplyMode();
     const bar = $('rtBar'); if (!routeMode) { bar.hidden = true; return; }
     const all = fibers().sort((a, b) => a.n - b.n), f = fibAdd != null ? all.find((x) => x.n === fibAdd) : null, by = R && R.fib ? R.fib.by : new Map(routePts().map((p) => [p.id, p]));
+    rtPendLive(all); // ((stage 36, item 132) a question whose cable is gone (deleted, Undo, a point taken off it) is not shown)
     const pen = rtPenOn(), undoB = `<button class="ib" type="button" id="rtUndo" aria-label="Undo" title="Undo${pen ? ' (right-click)' : ''}"${routeUndo.length && !rtConf ? '' : ' disabled'}>↶</button>`;
     const seg = rtPairs ? '' : `<div class="rt-penseg" role="group" aria-label="Move the map or draw"><button type="button" data-rt="mode" data-v="move" aria-pressed="${!pen}" aria-label="Move: one finger moves the map; a tap on a pole shows its options" title="Move">${RT_HAND}</button><button type="button" data-rt="mode" data-v="draw" aria-pressed="${pen}" aria-label="Draw: one finger draws, two fingers move the map" title="Draw">${RT_PEN}</button></div>`;
     const snapB = `<button class="ib" type="button" data-rt="pop" data-p="snap" aria-label="Snap distance: ${snapLbl()}">◎ ${snapLbl()}</button>`;
@@ -9127,14 +9768,17 @@
       h = `<div class="rt-ask rt-conf" role="group" aria-label="Confirm on the map"><div><b>Tap ${hEsc(p ? p.poleId || '(no ID)' : '')} again</b> to add a ${rtConf.kind === 'dn' ? 'dummy NAP' : 'closure'} there.</div><div class="rt-acts"><button class="ib" type="button" data-rt="confcancel">Cancel</button></div></div>`;
     } else {
       if (rtPend.length) { const q = rtPend[0], p = by.get(q.id) || points.find((x) => x.id === q.id);
-        h += `<div class="rt-ask" role="group" aria-label="Closure question"><div><b>${hEsc(p ? p.poleId || '(no ID)' : '')}</b> · ${hEsc(q.text)}</div><div class="rt-acts"><button class="ib" type="button" data-rt="askno">Not now</button>${q.dn ? '<button class="ib" type="button" data-rt="askdn">Dummy NAP</button>' : ''}<button class="ib primary" type="button" data-rt="askclo">Closure</button></div></div>`; }
-      const sel = routeSel && !rtPairs && (!f || !pen) ? by.get(routeSel) : null;
+        h += `<div class="rt-ask" role="group" aria-label="Closure question"><div><b>${hEsc(p ? p.poleId || '(no ID)' : '')}</b> · ${hEsc(q.text)}</div><div class="rt-acts"><button class="ib" type="button" data-rt="askno">Not now</button>${q.join ? `<button class="ib${q.riser ? ' primary' : ''}" type="button" data-rt="askjoin" title="${q.riser ? 'One cable, no closure: the cable goes on underground (AE to UG)' : 'The same cable (type and size): one cable, no closure'}">Connected</button>` : ''}${q.dn ? '<button class="ib" type="button" data-rt="askdn">Dummy NAP</button>' : ''}<button class="ib${q.riser ? '' : ' primary'}" type="button" data-rt="askclo">Closure</button></div></div>`; }
+      const sel = routeSel && !rtPairs && (!f || !pen) ? by.get(routeSel) : null, LG = looseGroups(R), GP = rtPairs ? [] : rtGaps(R); // (stage 36, item 128) the spans on no RUN, the gaps
+      if (rtPick && (rtPick.n != null ? fibSel !== rtPick.n || !all.some((g) => g.n === rtPick.n) : fibSel != null || !LG.some((g) => g.cab === rtPick.loose))) rtPick = null; // (a cable picked: gone, or another lit)
+      if (rtSplit != null && (!rtPick || rtPick.n !== rtSplit)) rtSplit = null;
+      const pk = !sel && !f && !rtPairs ? rtPick : null;
       if (sel) {
         const id = sel.id, here = all.filter((g) => g.path.includes(id)), ends = here.filter((g) => g.path[0] === id || g.path[g.path.length - 1] === id), mids = here.filter((g) => !ends.includes(g));
         const near = all.filter((g) => !g.path.includes(id) && fibPasses(g, by).includes(id)), e = fibEnd({ path: [id] }, 'from', by), pole = elemOf(sel) === 'Pole';
         h += `<div class="rt-row">${seg}<div class="rt-meta grow"><b>${hEsc(sel.poleId || '(no ID)')}</b>${e.kind !== 'Pole' && e.kind ? ` · ${hEsc(e.kind === 'Closure' ? `closure ${e.ref}` : e.kind)}` : ''} · ${here.length ? here.map((g) => `RUN ${g.n}`).join(', ') : 'no cable'}</div>${undoB}<button class="ib" type="button" data-rt="unsel" aria-label="Close">✕</button></div><div class="rt-acts">`
           + ends.map((g) => `<button class="ib" type="button" data-rt="cont" data-n="${g.n}" data-w="${g.path.length > 1 && g.path[0] === id ? 'start' : 'end'}">✎ Continue RUN ${g.n}</button>`).join('')
-          + mids.map((g) => `<button class="ib" type="button" data-rt="pass" data-n="${g.n}">RUN ${g.n} only passes</button>`).join('')
+          + mids.map((g) => `<button class="ib" type="button" data-rt="pass" data-n="${g.n}">RUN ${g.n} only passes</button><button class="ib" type="button" data-rt="splithere" data-n="${g.n}">✂ Split RUN ${g.n} here</button>`).join('')
           + near.map((g) => `<button class="ib" type="button" data-rt="attach" data-n="${g.n}">Put on RUN ${g.n}</button>`).join('')
           + (pole && e.kind !== 'Closure' ? '<button class="ib" type="button" data-rt="clo">＋ Closure</button>' : '')
           + (pole && !['Closure', 'NAP', 'LCP', 'Dummy NAP'].includes(e.kind) ? '<button class="ib" type="button" data-rt="dn">＋ Dummy NAP</button>' : '')
@@ -9143,11 +9787,24 @@
         const info = R && R.fib ? R.fib.list.find((x) => x.n === f.n) : null;
         h += `<div class="rt-row">${seg}<button class="rt-fname" type="button" data-rt="pop" data-p="cab" aria-label="Cable of RUN ${f.n}: ${hEsc(fibCabName(f))}. Change it for the whole cable"><i class="${f.ex ? 'ex' : ''}" style="background:${fibColor(f)};color:${fibColor(f)}"></i>RUN ${f.n} <u>${hEsc(fibCabShort(f))} ▾</u></button>${undoB}<button class="ib" type="button" data-rt="cancel" id="rtCancel" aria-label="Cancel RUN ${f.n}: take back what you changed since you started it" title="Cancel">✕</button><button class="ib primary" type="button" data-rt="finish" id="rtFinish" aria-label="Finish RUN ${f.n}" title="Finish (Esc)">✓</button></div>`
           + `<div class="rt-row"><div class="rt-meta grow" id="rtLive">${f.path.length} point${f.path.length === 1 ? '' : 's'}${info ? ` · ${fmtLen(info.len || 0)}` : ''}</div>${snapB}<button class="ib" type="button" data-rt="tools" aria-label="RUN ${f.n}: details (ends, side, Reverse) and the list of cables">⋯</button></div>`;
+      } else if (pk && pk.n != null) { // (stage 36, item 128) a RUN picked: its ends, length, size, AE / UG; Extend, Split, Details, Delete
+        const g = all.find((x) => x.n === pk.n), info = R && R.fib ? R.fib.list.find((x) => x.n === g.n) : null, spl = rtSplit === g.n;
+        h += `<div class="rt-row"><button class="rt-fname" type="button" data-rt="pop" data-p="cab" aria-label="Cable of RUN ${g.n}: ${hEsc(fibCabName(g))}. Change it for the whole cable"><i class="${g.ex ? 'ex' : ''}" style="background:${fibColor(g)};color:${fibColor(g)}"></i>RUN ${g.n} <u>${hEsc(fibSay(g))} ▾</u></button>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
+          + `<div class="rt-meta rt-wrap" id="rtLive">${spl ? `<b>Tap the pole to split RUN ${g.n} at</b>` : `${hEsc(endSay(g, 'from', by))} → ${hEsc(endSay(g, 'to', by))} · ${fmtLen(info ? info.len || 0 : 0)}`}</div>`
+          + `<div class="rt-acts"><button class="ib" type="button" data-rt="ext" data-n="${g.n}">✎ Extend</button><button class="ib" type="button" data-rt="split" data-n="${g.n}" aria-pressed="${spl}"${g.path.length > 2 ? '' : ' disabled'}>✂ Split</button>${spanSel ? '<button class="ib" type="button" data-rt="spanx">Span ›</button>' : ''}<button class="ib" type="button" data-rt="det" data-n="${g.n}">Details</button><button class="ib danger" type="button" data-rt="del" data-n="${g.n}">${rtDelArm === g.n ? 'Tap again to delete' : 'Delete'}</button></div>`
+          + gapRows(GP.filter((q) => q.A.n === g.n || (q.B && q.B.n === g.n)));
+      } else if (pk) { // (stage 36, item 128) the spans of a cable on no RUN, picked: Make cable, Delete
+        const g = LG.find((x) => x.cab === pk.loose), dk = `L:${g.cab}`;
+        h += `<div class="rt-row"><span class="rt-fname"><i class="loose" style="color:${(CAB[g.cab] || {}).css || '#868e96'}"></i>${hEsc(cabSay(g.cab))}</span>${undoB}<button class="ib" type="button" data-rt="unpick" id="rtUnpick" aria-label="Close" title="Close (Esc)">✕</button></div>`
+          + `<div class="rt-meta rt-wrap" id="rtLive">${g.spans.length} span${g.spans.length === 1 ? '' : 's'} · ${fmtLen(g.len)} · not a cable yet</div>`
+          + `<div class="rt-acts"><button class="ib primary" type="button" data-rt="mk" data-k="${hEsc(g.cab)}">Make cable</button>${spanSel ? '<button class="ib" type="button" data-rt="spanx">Span ›</button>' : ''}<button class="ib danger" type="button" data-rt="ldel" data-k="${hEsc(g.cab)}">${rtDelArm === dk ? 'Tap again to delete' : 'Delete'}</button></div>`
+          + gapRows(GP.filter((q) => q.cab === g.cab));
       } else {
-        const stats = R ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : '';
-        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? '' : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
-          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : all.length ? stats : 'Tap ＋ New cable, or a pole, to start'}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables
-        if (drwEd && !rtPairs) { h += `<div class="rt-row"><button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map's Add Pin), then tap the Drawing where it goes" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button><div class="rt-meta grow">Hold a site, ODC, pull-off or cross-over to move it</div></div>`; } // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list)
+        const stats = R && R.spans.length ? `${R.spans.length} span${R.spans.length === 1 ? '' : 's'} · ${fmtLen(R.total)}${R.cableTotal > R.total + 0.05 ? ` · cable ${fmtLen(R.cableTotal)}` : ''}` : all.length ? `${all.length} cable${all.length === 1 ? '' : 's'}` : 'No cable yet';
+        const pin = '<button class="ib pinadd" type="button" data-rt="site" id="rtDrwSite" aria-label="Add Pin: pick what it is (as the map\'s Add Pin), then tap the Drawing where it goes. Hold a site, ODC, pull-off or cross-over to move it" title="Add Pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.8-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.2 12 21 12 21Z"/><path d="M12 6.8v6M9 9.8h6"/></svg></button>'; // beta 6.7: on the Drawing (beta 6.8: + a proposed pole; beta 6.9: + a pull-off or cross-over; (beta 7.9, Add Pin): the map's list; (stage 36, item 128) in the first row, its words in its label)
+        h += `<div class="rt-row"><button class="ib primary rt-new" type="button" data-rt="newcab" id="rtNewCab" aria-label="New cable: pick its type, then draw it or follow the capture order">＋ New cable</button><button class="ib" type="button" data-rt="tools" id="rtCables" aria-label="The list of cables (${all.length}): Continue, type, Details, Delete; and more">Cables · ${all.length}</button>${drwEd ? (rtPairs ? '' : pin) : '<button class="ib" type="button" data-rt="xc" id="rtXcNew" aria-label="Draw an existing cable along the road (for reference; no poles needed)">＋ Existing</button>'}<span class="rt-sp"></span><button class="ib primary" type="button" id="rtDone">Done</button></div>`
+          + `<div class="rt-row">${seg}<div class="rt-meta grow" id="rtLive">${rtPairs ? '<b>Linking two poles without a cable:</b> tap a pole, then the next' : stats}</div>${pen && !rtPairs ? snapB : ''}${undoB}</div>`; // v2.42.24: one way to start a cable; the list of cables ((stage 36, item 128) the totals, not a tip)
+        if (!rtPairs) h += rtListHtml(R, all, LG, GP, by); // (stage 36, item 128) what is drawn, listed
       }
     }
     if (rtTools) { bar.innerHTML = ''; bar.hidden = true; $('routeBar').hidden = false; document.body.style.setProperty('--rtbh', deskOn() ? '0px' : `${Math.max(0, Math.round($('routeBar').getBoundingClientRect().height) - 4)}px`); rtPop = null; renderRtPop(); return; } // Route tools in its place (Close: back to the bar)
@@ -9156,7 +9813,7 @@
     renderRtPop();
   }
   function renderRtPop() {
-    const el = $('rtPop'), f = fibAdd != null ? fibers().find((x) => x.n === fibAdd) : null;
+    const pn = fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null, el = $('rtPop'), f = pn != null ? fibers().find((x) => x.n === pn) : null; // ((stage 36, item 128) or the cable picked)
     if (!routeMode || !rtPop || (rtPop === 'cab' && !f)) { el.hidden = true; el.innerHTML = ''; return; }
     const opt = (k, v, t, on, lbl) => `<button class="ib" type="button" data-${k}="${v}" aria-pressed="${!!on}"${lbl ? ` aria-label="${hEsc(lbl)}"` : ''}>${hEsc(t)}</button>`;
     const snaps = `<div class="lbl">SNAP TO POLES WITHIN</div><div class="rt-opts">${SNAP_CH.map((v) => opt('snap', v, v === 'auto' ? `Auto (${Math.max(5, Math.min(25, Math.round(24 * mPerPx())))} m now)` : `${v} m`, snapPref() === v)).join('')}</div>`;
@@ -9180,21 +9837,21 @@
   }
   /** beta 6.7: the UG cable in the bar: how it is laid, its conduit (ch: { ugm } | { cd } | { cdr }), with Undo. */
   function rtSetUg(ch) {
-    const F = fibers(), f = fibAdd != null ? F.find((x) => x.n === fibAdd) : null; if (!f || f.ex || !isUG(f.cab)) return;
+    const F = fibers(), pn = fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null, f = pn != null ? F.find((x) => x.n === pn) : null; if (!f || f.ex || !isUG(f.cab)) return; // ((stage 36, item 128) or the cable picked)
     const was = ugTxt(ugOf(f)); routeUndo.push(routeSnap()); Object.assign(f, ch); const now = ugTxt(ugOf(f));
     if (now === was) { routeUndo.pop(); renderRtPop(); return; }
-    setRoute(null, F); fibTouched = true; toast(`RUN ${f.n}: ${now}`, 3000); renderRtPop(); routeRefresh();
+    setRoute(null, F); if (fibAdd != null) fibTouched = true; toast(`RUN ${f.n}: ${now}`, 3000); renderRtPop(); routeRefresh();
   }
   /** The whole fiber's cable: proposed (its cable; spans on each step) or existing (any size; drawn only, no spans of its own). */
   function rtSetCable(ch, n0) {
-    const n = n0 != null ? n0 : fibAdd; if (n == null) return; /* (v2.42.24: or a cable in the list) */ const F = fibers(), f = F.find((x) => x.n === n); if (!f) return;
+    const n = n0 != null ? n0 : fibAdd != null ? fibAdd : rtPick && rtPick.n != null ? rtPick.n : null; if (n == null) return; /* (v2.42.24: or a cable in the list; (stage 36, item 128) or the one picked) */ const F = fibers(), f = F.find((x) => x.n === n); if (!f) return;
     const was = fibCabName(f), wasEx = !!f.ex; let L2 = null;
     const nf = { ...f, ...ch }; if (fibCabName(nf) === was && !!nf.ex === wasEx) { rtPop = null; renderRtPop(); return; }
     routeUndo.push(routeSnap()); const fam0 = ugDefM(f.cab); Object.assign(f, ch); if (f.ex) f.cores = exCores(f); else delete f.cores;
     if ('cab' in ch && ugDefM(f.cab) !== fam0) delete f.ugm; // (beta 6.7: air-blown ↔ conventional UG: its method back to that cable's default)
     if (f.ex && !wasEx) { const hop = (g) => new Set(g.path.slice(1).map((x, i) => spanKey(g.path[i], x))), mine = hop(f), others = new Set(F.filter((g) => g !== f && !g.ex).flatMap((g) => [...hop(g)])); L2 = links().filter((l) => !(mine.has(spanKey(l[0], l[1])) && !others.has(spanKey(l[0], l[1])) && !(Array.isArray(l[3]) && l[3].length))); }
     else if (!f.ex) L2 = linksFor(f.path, f.cab);
-    setRoute(L2, F); if (n0 == null) fibTouched = true; toast(`RUN ${f.n}: ${was} → ${fibCabName(f)}, the whole cable`, 3000);
+    setRoute(L2, F); if (n0 == null && fibAdd != null) fibTouched = true; toast(`RUN ${f.n}: ${was} → ${fibCabName(f)}, the whole cable`, 3000);
     if ((ch.ex === undefined || 'cab' in ch || 'cores' in ch) && !('cab' in ch && !f.ex && isUG(f.cab))) rtPop = null; routeRefresh(); // (beta 6.7: a UG cable picked: its method and conduit in view)
   }
   $('rtBar').addEventListener('click', (e) => {
@@ -9212,12 +9869,28 @@
     if (a === 'site') { drwSiteAsk(); return; } // beta 6.7: on the Drawing
     if (a === 'tools') { rtTools = !rtTools; if (rtTools && fibAdd != null) fibSel = fibAdd; const w = routeSel; if (!rtTools && rtPenOn()) routeSel = null; routeRefresh([w]); return; } // (v2.42.22: the route check's rings with it)
     if (a === 'fib' && g) { rtActivate(g.n, 'end'); routeRefresh(); return; }
-    if (a === 'askno') { const q = rtPend.shift(); if (q) rtAsked.add(q.id); routeRefresh(); return; }
+    if (a === 'askno') { const q = rtPend.shift(); if (q) rtAskedAt(q.id); routeRefresh(); return; } // ((stage 36, item 132) for this meeting: what meets there now)
     if (a === 'askclo' || a === 'askdn') { const q = rtPend[0]; if (q) rtAskConf(q.id, a === 'askdn' ? 'dn' : 'clo', 'ask'); return; } // v2.42.22: zoom in, a second tap adds it
+    if (a === 'askjoin') { const q = rtPend[0]; if (q) rtJoinAt(q.id); return; } // ((stage 38, item 147) the same cable: one cable, no closure)
     if (a === 'unsel') { routeSel = null; routeRefresh([id]); return; }
     if (a === 'cont' && g) { if (fibAdd != null && fibAdd !== g.n) rtFinish(true); rtStart(g.n, b.dataset.w); rtSetPen(true, [id]); return; }
     if (a === 'newhere') { if (fibAdd != null) rtFinish(); rtPenSet(); rtOpenSheet({ from: id }); return; } // v2.42.24: the New cable sheet from this pole
     if (a === 'spans') { rtTools = true; routeRefresh([id]); return; }
+    // (stage 36, item 128) a cable picked: in the list, its card's Extend, Split, Details, Delete; the spans on no RUN: Make cable, Delete; a gap: Join
+    if (a === 'pick' && g) { rtPickSet({ n: g.n }); rtShowCable(g); return; }
+    if (a === 'lpick') { rtPickSet({ loose: b.dataset.k }); return; }
+    if (a === 'unpick') { rtPickSet(null); return; }
+    if (a === 'mk') { rtMakeCable(b.dataset.k); return; }
+    if (a === 'join') { rtJoinGap(b.dataset.a, b.dataset.p, b.dataset.b); return; }
+    if (a === 'ext' && g) { rtStart(g.n, 'end'); rtPenSet(); routeSel = null; spanSel = null; routeRefresh(g.path.slice(-1)); rtHint(`RUN ${g.n}: tap the next pole, or drag from its end`, 2500); return; }
+    if (a === 'split' && g) { rtSplit = rtSplit === g.n ? null : g.n; renderRtBar(lastR || routeModel()); return; }
+    if (a === 'splithere' && g && id) { rtSplitAt(g.n, id); return; }
+    if (a === 'det' && g) { rtTools = true; fibSel = g.n; routeRefresh(); requestAnimationFrame(() => { const c = $('rbFib'); if (c && !c.hidden) c.scrollIntoView({ block: 'nearest' }); }); return; }
+    if (a === 'spanx') { rtTools = true; routeRefresh(); return; }
+    if (a === 'del' || a === 'ldel') { const k = a === 'del' ? n : `L:${b.dataset.k}`; if (a === 'del' && !g) return;
+      if (rtDelArm !== k) { rtDelArm = k; clearTimeout(rtDelT); rtDelT = setTimeout(() => { if (rtDelArm === k) { rtDelArm = null; if (routeMode) renderRtBar(lastR || routeModel()); } }, 3500); renderRtBar(lastR || routeModel()); return; }
+      rtDelArm = null; if (a === 'del') deleteCable(n); else rtLooseDel(b.dataset.k); return; }
+    if (a === 'xcedit') { const c = xcList(S.project).find((x) => x.id === b.dataset.id); if (c) xcStart(c, null); return; }
     if ((a === 'clo' || a === 'dn') && id) { rtAskConf(id, a, 'pole'); return; }
     if ((a === 'pass' || a === 'attach') && g && id) {
       if (a === 'pass' && g.path.length <= 2) { toast('A cable needs two points', 2500); return; }
@@ -12269,7 +12942,8 @@
       case 'tower': return w(`<g fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round"><path d="M32 6 18 58M32 6 46 58M22 42h20M25 30h14M28 18h8M22 42 39 30M42 42 25 30M25 30 36 18M39 30 28 18"/><ellipse cx="44" cy="16" rx="3.5" ry="4.5"/></g>`);
       case 'olt': return w(`<path d="M32 6 54 19v26L32 58 10 45V19Z" fill="${isNew ? '#ffd43b' : 'none'}" stroke="${isNew ? '#e8590c' : c}" stroke-width="2.5"/><circle cx="32" cy="32" r="13" fill="none" stroke="${isNew ? '#17202a' : c}" stroke-width="2"/>${T(32, 33, 'N', 17, isNew ? '#17202a' : c)}`);
       case 'odc': return w(odcIsoSvg(c)); // v2.41: the ODC cabinet in an isometric view, as the plan's ODC block
-      case 'lcp': case 'lcp2': case 'odc2': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/>${kind !== 'lcp' ? `<rect x="8" y="23" width="48" height="18" rx="9" fill="none" stroke="${SYM_GREEN}" stroke-width="1.5"/>` : ''}${T(30, 32, kind !== 'lcp' ? 'L8' : 'L4', 17, SYM_RED)}<path d="M42 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the LCP (template's model)
+      case 'lcp': case 'lcp8': case 'lcp16': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/>${T(kind === 'lcp16' ? 27 : 30, 32, kind === 'lcp16' ? 'L16' : kind === 'lcp8' ? 'L8' : 'L4', kind === 'lcp16' ? 15 : 17, SYM_RED)}<path d="M${kind === 'lcp16' ? 44 : 42} 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the LCP (template's model): L4, ((stage 39, item 148) L8 or L16, its splitter)
+      case 'lcp2': case 'odc2': return w(`<rect x="5" y="20" width="54" height="24" rx="12" fill="none" stroke="${SYM_GREEN}" stroke-width="2.4"/><rect x="8" y="23" width="48" height="18" rx="9" fill="none" stroke="${SYM_GREEN}" stroke-width="1.5"/>${T(30, 32, 'L8', 17, SYM_RED)}<path d="M42 25v14" stroke="${SYM_GREEN}" stroke-width="2"/>`); // the double LCP (two 1:8)
       case 'odf': return w(`<circle cx="32" cy="34" r="17" fill="none" stroke="${c}" stroke-width="2.4"/><circle cx="32" cy="34" r="9" fill="none" stroke="${c}" stroke-width="1.6"/>${T(32, 35, 'H', 11, c)}`);
       case 'nap': case 'nap16': case 'dnap': case 'napc': case 'nap2': {
         const g = isNew ? SYM_GREEN : SYM_NAVY;
@@ -12296,14 +12970,14 @@
     return box(-0.03, W + 0.03, -0.03, Dp + 0.03, 0, pl) + box(0, W, 0, Dp, pl, 1 - cap) + box(-0.025, W + 0.025, -0.025, Dp + 0.025, 1 - cap, 1, true)
       + ln(P(0, 0, 0.7), P(W, 0, 0.7)) + ln(P(W / 2, 0, pl), P(W / 2, 0, 0.7)) + ln(P(W / 2 - 0.05, 0, 0.42), P(W / 2 - 0.05, 0, 0.55), 2) + ln(P(W / 2 + 0.05, 0, 0.42), P(W / 2 + 0.05, 0, 0.55), 2);
   }
-  const SYM_CAP = { po: 'pull-off (3 poles)', co: 'cross-over (4 poles)', tower: 'tower', olt: 'OLT', odc: 'ODC (cabinet)', odc2: 'double LCP', lcp: 'LCP 1:4 (on its pole)', lcp2: 'double LCP 2 × 1:8 (on its pole)', odf: 'ODF', nap: 'NAP', nap16: 'NAP 1:16', dnap: 'dummy NAP', napc: 'NAP changed to 1:16', nap2: 'double NAP', closure: 'closure', hh: 'handhole', mh: 'manhole', sb: 'service box', pp: 'proposed pole', tel: 'telco pole', pole: 'electric pole' };
+  const SYM_CAP = { po: 'pull-off (3 poles)', co: 'cross-over (4 poles)', tower: 'tower', olt: 'OLT', odc: 'ODC (cabinet)', odc2: 'double LCP', lcp: 'LCP 1:4 (on its pole)', lcp8: 'LCP 1:8 (on its pole)', lcp16: 'LCP 1:16 (on its pole)', lcp2: 'double LCP 2 × 1:8 (on its pole)', odf: 'ODF', nap: 'NAP', nap16: 'NAP 1:16', dnap: 'dummy NAP', napc: 'NAP changed to 1:16', nap2: 'double NAP', closure: 'closure', hh: 'handhole', mh: 'manhole', sb: 'service box', pp: 'proposed pole', tel: 'telco pole', pole: 'electric pole' };
   /** The symbol of a survey record: { kind, isNew }. */
   function symOfRec(el, status, kind, boq, type) {
     const isNew = status === 'Proposed' || status === 'New', b = boq || {};
     if (el === 'Site') return { kind: kind === 'OLT' ? 'olt' : 'tower', isNew };
     if (el === 'ODC') return { kind: 'odc', isNew }; // v2.41: the ODC cabinet
     if (el === 'ODF') return { kind: 'odf', isNew };
-    if (el === 'NAP') return { kind: ({ 'NAP 1x16': 'nap16', 'Dummy NAP': 'dnap', 'NAP changed to 1:16': 'napc', 'Double NAP': 'nap2', 'LCP 1x4': 'lcp', 'Double LCP 2x1:8': 'lcp2' })[b.napType] || 'nap', isNew };
+    if (el === 'NAP') return { kind: ({ 'NAP 1x16': 'nap16', 'Dummy NAP': 'dnap', 'NAP changed to 1:16': 'napc', 'Double NAP': 'nap2', 'LCP 1x4': 'lcp', 'LCP 1x8': 'lcp8', 'LCP 1x16': 'lcp16', 'Double LCP 2x1:8': 'lcp2' })[b.napType] || 'nap', isNew };
     if (el === 'Closure') return { kind: 'closure', isNew };
     if (el === 'Handhole') return { kind: 'hh', isNew }; if (el === 'Manhole') return { kind: 'mh', isNew }; if (el === 'Service box') return { kind: 'sb', isNew };
     if (JN[el]) return { kind: el === 'Pull-off' ? 'po' : 'co', isNew: true }; // beta 6.9
@@ -12361,7 +13035,7 @@
      kind (NAP, dummy NAP for the 12C light cable, LCP…), a dummy NAP's size, New or Existing; the closure's size (12C to 288C) and New or
      Existing; then their IDs. A NAP ID is typed (e.g. DVO_003_L913_N01); a dummy NAP's is offered: PLA ID_cable leg_number
      (MIN123_C01_D01). Kept in the record's sizes (napType, napSz, napSt, clo, cloSt): the BOQ, the KMZ and the plan use them. */
-  const POLE_NAP_TYPES = ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'Double LCP 2x1:8'];
+  const POLE_NAP_TYPES = ['NAP 1x8', 'NAP 1x16', 'Dummy NAP', 'NAP changed to 1:16', 'Double NAP', 'LCP 1x4', 'LCP 1x8', 'LCP 1x16', 'Double LCP 2x1:8']; // ((stage 39, item 148) + the LCP 1:8 and 1:16)
   const isDummy = () => !!ed && (ed.boq || {}).napType === 'Dummy NAP';
   /** v2.42.17: the open pole's own loop, as it would be saved ('closure', 'dummy NAP', 'riser' or ''). */
   const edLoopRec = () => ({ id: ed.id, element: 'Pole', closure: !!ed.closure, nap: !!ed.nap, nap2: !!ed.nap && !!ed.nap2, details: ed.details || [], boq: boqPick(ed.boq, edBoqKeys().concat(attKeys())) });
@@ -12638,7 +13312,12 @@
       if (k === 'ground') { // v2.42.26: grounding answered Yes or No (tap the chosen one again to clear)
         [['Yes', 'Grounding'], ['No', 'No grounding']].forEach(([v, t]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = t; c.setAttribute('aria-pressed', String(ed.boq.ground === v)); c.disabled = ro;
           c.addEventListener('click', () => { if (ed.boq.ground === v) delete ed.boq.ground; else ed.boq.ground = v; ed.boqTouched = true; renderBoq(); foldSum(); }); chips.appendChild(c); });
-        row.appendChild(chips); rows.appendChild(row); return;
+        row.appendChild(chips);
+        /* ((stage 36, item 135) where the plan grounds this pole by itself (Plan style › Automatic grounding, an As-Plan), said: as the loop the app adds) */
+        if (!groundYes(ed.boq) && svPurpose() === 'As-plan' && plStyle().gnd.auto) { let here = false; try { here = gndAuto(projPoints().map((q) => (q.id === ed.id ? { ...q, boq: { ...(q.boq || {}), ground: '' } } : q)), routeModel()).has(ed.id); } catch (e) { here = false; }
+          if (here) { if (ed.boq.ground !== 'No') l.textContent = `${BOQ_LABEL[k]} · ADDED BY THE APP`; const n = document.createElement('p'); n.className = 'hint'; n.style.margin = '4px 0 0';
+            n.textContent = ed.boq.ground === 'No' ? `No grounding here: the plan grounds another pole for the cable's spacing (${gndRule()}).` : `No grounding set here: the plan puts one on this pole (${gndRule()}; Plan style › Automatic grounding). Tap Grounding to set it yourself, or No grounding to keep it off this pole.`; row.appendChild(n); } }
+        rows.appendChild(row); return;
       }
       if (k === 'mloop' || k === 'ground' || k === 'riser') { // v2.29: one chip, on or off (v2.37: grounding and riser too)
         const c = document.createElement('button'); c.type = 'button'; c.className = 'chip small'; c.textContent = k === 'mloop' ? `MLoop ${mloopLen()} m` : k === 'ground' ? 'Grounding' : 'Riser'; c.setAttribute('aria-pressed', String(k === 'mloop' ? loopYes(ed.boq) : !!ed.boq[k])); c.disabled = ro;
@@ -14250,7 +14929,9 @@
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  /** (stage 40, item 159) What an update's Drawing edits did here, said after it is opened (R: its result): each was put in, and this phone's own stay. */
+  const mergeDrwSaid = (R) => `${R.drw} Drawing edit${R.drw === 1 ? '' : 's'} added${R.drwHad ? ', yours kept' : ''}`;
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -14274,6 +14955,7 @@
     for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
     if (S.meta) delete S.meta[name];
     for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
@@ -14454,19 +15136,20 @@
     if (!pick) return;
     if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
-    let n = 0, recs = 0;
+    let n = 0, recs = 0; const said = []; // ((stage 40, item 159) what was put together with the projects here, said as Share's update says it)
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
         busy(`Opening ${p.name}…`, n / b.projects.length);
-        await restoreMeta(z, meta, '', { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' });
+        const o = { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' }; await restoreMeta(z, meta, '', o);
+        const dn = o.drwSaid ? o.drwSaid.took + o.drwSaid.gone : 0; said.push(...[o.cefSaid, o.splSaid, dn && mergeDrwSaid({ drw: dn, drwHad: o.drwSaid.had })].filter(Boolean));
         n++; recs += meta.points.length;
       }
     } finally { busy(false); }
     LOG.info('bundle.open', { projects: n, records: recs, other, apart: pick === 'apart' });
     await closeAll(); renderPoles(); fitProject();
-    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records`, 5000);
+    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records${said.length ? ` · ${said.join(' · ')}` : ''}`, said.length ? 6500 : 5000);
   }
   /** v2.42.18: a project shared with its update number (Share → Only the changes, or The whole project): who sent it, what it
       changes on this phone, an earlier update that is missing. The newer record wins; deletions and a newer route carry over. */
@@ -14502,7 +15185,7 @@
     const R2 = o.result || {};
     LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
     await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.drw && `${pl(R2.drw, 'Drawing edit')}`, R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
     toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
     if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
   }
@@ -15426,7 +16109,7 @@
      the settings are written) what changed in it is kept as that plan's own (rhViewSync) and the project's own stores stay as they were; the view's
      toJSON is the project's own meta, so nothing of it is ever written as the project's. The plans' exports take each its own (rhEdMeta, planJob); the
      edits travel with the Drawing's (rtaEd: a store of DRW_ONE, newer wins; the plans' places: drawing.plocks). */
-  const RH_MAP = DRW_MAP.filter((k) => k !== 'mvRec'), RH_ONE = DRW_ONE.filter((k) => !['autoOff', 'rtaEd'].includes(k)), RH_KEYS = [...RH_MAP, 'drwNotes', ...RH_ONE, 'plLock'];
+  const RH_MAP = DRW_MAP.filter((k) => k !== 'mvRec'), RH_ONE = ['mvOrder', ...DRW_ONE.filter((k) => !['autoOff', 'rtaEd'].includes(k))], /* ((stage 40, item 159) mvOrder: still one for all in a plan's own edits) */ RH_KEYS = [...RH_MAP, 'drwNotes', ...RH_ONE, 'plLock'];
   var rhV = null; // { proj, k, real (the project's own meta), view, E0 (the view's stores as made) } while the Drawing shows plan k (var: drwStamp asks at start)
   const rhRealOf = (proj) => (rhV && rhV.proj === proj ? rhV.real : null);
   /** Plan k's Drawing stores from the project's meta m: the RTA plan's with the plan's own edits over them; none of its own: the very same objects. */
@@ -16533,6 +17216,7 @@
     if (!$('psCA')) return;
     const ca = S.exp.dxfClampType !== false, tpl = dxfMode() === 'tpl', noProj = !S.project;
     $('psCA').checked = ca; $('psCASum').textContent = ca ? 'For example CA 8-10. Off: the sizes only.' : 'Off: the sizes only (the types stay in the BOQ, KMZ and CSV).';
+    { const G = plStyle().gnd; $('psGnd').checked = G.auto; $('psGndSum').textContent = G.auto ? `On: a grounding on the aerial cables' poles every ${GND_M[0]}–${GND_M[1]} m${G.light ? ', light cables too' : ' (light cables: below)'}, in an As-Plan, and on every pole marked Grounding. Off: the poles marked Grounding only.` : 'Off: the poles marked Grounding in their record only.'; if (!gndOwn()) $('psGndSum').textContent += ' This project grounds as before: every pole with a loop or marked Grounding.'; } // ((stage 36, item 135))
     // Pole numbers in this project (critic: Plan style opened from Settings with no project: said, and its choices off)
     ['numProject', 'numOwner', 'numKeep', 'numRenum'].forEach((id) => { $(id).disabled = noProj; });
     $('psNumSum').textContent = noProj ? 'Open a project to set its pole numbers.' : 'Each owner from 1 gives one RTA list per owner. Saved in this project.';
@@ -16579,6 +17263,7 @@
     tower: [(P) => P.site.move === 'point', 'Only with Move it aside', 'Switch', () => setPl('site', 'move', 'auto')],
     vicarea: [(P) => !P.vic.area, 'Only when the project area circle is shown', 'Show it', () => setPl('vic', 'area', true)],
     rta: [(P) => !P.num.rta.on, 'Only with Pole number colours: By pole owner', 'Switch', () => rtaSet(plStyle().num.rta.cats, true)],
+    gnd: [(P) => !P.gnd.auto, 'Only with Automatic grounding on', 'Switch on', () => setPl('gnd', 'auto', true)], // ((stage 36, item 135))
   };
   let plDimN = 0;
   function plDims(P) {
@@ -16602,7 +17287,7 @@
     const on = (b) => (b ? 'on' : 'off'), c = numCfg(), set = (id, t) => { const d = $(id), x = d && d.querySelector(':scope > summary .secsum'); if (x) x.textContent = t; };
     const tidy = S.exp.dxfLabels === 'tidy', key = { off: '', boq: 'key under the BOQ tables', sheet: 'key on the LEGENDS sheet' }[P.num.rta.legend];
     set('stNum', [S.project ? (c.mode === 'owner' ? 'Each owner from 1' : '1, 2, 3… for the whole project') : '', S.project ? (c.keep ? 'numbers kept' : 'renumbered at each export') : '', P.num.rta.on ? 'colours by pole owner' : 'one colour', P.num.rta.on ? key : ''].filter(Boolean).join(' · '));
-    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}`); // ((beta 7.11, Drawing tools) Lines to the pole)
+    set('stPole', `${tidy ? 'Tidy labels' : 'Standard labels'} · clamp types ${on(S.exp.dxfClampType !== false)} · pole ID ${{ auto: 'Auto', stack: 'CC over 123456', line: 'CC-123456' }[P.pole.idForm]}${[P.pole.idH, P.pole.ownH, P.pole.llH, P.span.h].some(Boolean) ? ' · your own sizes' : ''}${P.pole.llForm === 'one' ? ' · lat, long on one line' : ''}${(() => { const off = [['photos', P.lead.photo], ['pole details', P.lead.details], ['numbers', P.num.leader]].filter((x) => !x[1]).map((x) => x[0]); return off.length ? ` · no lines to the pole from the ${off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0]}` : ''; })()}${!P.gnd.auto ? ' · automatic grounding off' : P.gnd.light ? ' · grounding on the light cables too' : ''}`); // ((stage 36, item 135) said when not as it comes: On, light cables Off) ((beta 7.11, Drawing tools) Lines to the pole)
     set('stCab', `${P.cab.on ? `Along each cable: ${runLbl(cabWords('F72'), 1) || 'nothing'}` : 'No cable names'}${P.cab.boxLoops ? ' · 20 m loops written' : ''}${P.clo.style === 'bubble' ? ' · closure labels in a bubble' : ''}`); // ((beta 7.11, Drawing tools) Closure labels)
     set('stId', `${P.id.bold ? 'Bold' : 'Normal'} · ${mmOf(P.id.h)} mm high`); // (beta 6.8, UX step 6: mm on the printed sheet, as its row)
     set('stCl', S.exp.dxfClampType === false ? 'Clamp types off (Pole details and span lengths)' : tidy ? 'In the pole block (Tidy labels)' : `${{ label: 'In the pole label', tag: 'Small box (tag)', callout: 'Box with a line (callout)' }[P.clamp.place]}${P.clamp.place !== 'label' ? ` · side ${{ auto: 'Auto', up: 'above', down: 'below', left: 'left', right: 'right' }[P.clamp.pos]}` : ''}`);
@@ -16669,6 +17354,10 @@
   $('plBanSimpleGo').addEventListener('click', () => { plShow('stFile'); setTimeout(() => DSP.toRow($('psKind')), 0); });
   $('psCA').addEventListener('change', () => { S.exp.dxfClampType = $('psCA').checked; persist(); renderStyle(); if (drw) drawDrawing(); toast(S.exp.dxfClampType ? 'Clamp types on the plan (e.g. CA 8-10)' : 'Clamp sizes only on the plan: the types stay in the BOQ, KMZ and CSV', 3000); });
   ['pmiLoops', 'dxfMode', 'setZone', 'dxfBoqGrid', 'dxfRoads', 'dxfHouses'].forEach((id) => $(id).addEventListener('change', () => setTimeout(() => { if (!$('drwStyle').hidden) renderStyle(); }, 0)));
+  /* (stage 36, item 135) Automatic grounding and Light cables: grounding (S.plStyle.gnd: { auto, light }): the plan, the Drawing, the BOQ and the KMZ follow */
+  const gndSet = (k, v) => { setPl('gnd', k, v); const G = plStyle().gnd; LOG.info('plan.gnd', G); toast(k === 'auto' ? (G.auto ? `Automatic grounding on: ${gndRule(G)}` : 'Automatic grounding off: the poles marked Grounding only') : `Light cables: grounding ${G.light ? 'on' : 'off'}`, 3000); if (drw) { try { drw.GA = gndAuto(projPoints(), drw.R, drw.LA); } catch (e) { LOG.warn('plan.gnd', errInfo(e)); } } if (drw && !$('drawing').hidden) { drawDrawing(); drwPhSoon(); } };
+  $('psGnd').addEventListener('change', () => gndSet('auto', $('psGnd').checked));
+  $('stGndLight').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) gndSet('light', b.dataset.v === '1'); });
   $('psBoxLoop').addEventListener('change', () => { setPl('cab', 'boxLoops', $('psBoxLoop').checked); toast($('psBoxLoop').checked ? 'The 20 m loops at boxes and ODF entrances are written on the plan' : 'The loops at boxes and ODF entrances: counted, not written', 2500); }); // beta 6.7: one setting (S.plStyle.cab.boxLoops)
   $('goPlanStyle').addEventListener('click', () => openStyle()); // Settings › Exports and files › Plan style ›
   /* the one-time note (critic: never a dialog; only on a phone that had the old screens: a new install has S.plNotice set at start; not
@@ -17971,6 +18660,7 @@
     const PB = o && (o.plan === 'b' || o.plan === 'm') ? planBIn(o.plan) : null; if (PB) { queueMicrotask(() => planBOut(PB)); pts = planBPts(pts); }
     const QC = { loops: [] }, R = routeModel(), Q = surveyQty(pts, QC), q = Object.fromEntries(Q.rows.map((r) => [r[0], r[1]]));
     const LA = autoLoops(pts, R), OWN = loopOwnMap(pts, R); // v2.42.16: the maintenance loops the app adds (As-Plan); v2.42.18: the own ones
+    const GA = gndAuto(pts, R, LA); // ((stage 36, item 135) the poles the app grounds: Plan style › Automatic grounding)
     const showCT = S.exp.dxfClampType !== false; // v2.40: the plan's options (v2.41: set on the Drawing screen)
     const PLS = plStyle(); // v2.42.21: where the clamp types go, the 12C hardware, the cable labels
     // v2.41: the drawings of this export: the Drawing's choice, and / or every point with photos, numbers or both, and one pole group
@@ -17991,10 +18681,10 @@
         telco: el === 'Pole' && (TELCO_TYPES.has(pre) || (!!own && !/electric|coop|power/i.test(own))), gtbt: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && isGlobePole(p), /* (beta 6.7: Bayantel's as Globe's) */ /* beta 6.7: an existing Globe or Bayantel pole: a circle filled blue */ label1: generic ? 'PROP.POLE' : `PROP.POLE ${p.poleId}`, height: b.height || '', clamp: el === 'Pole' && hwOf(p, R).noClamp ? '' : b.clamp || '', /* 2.44.9: the light cable's pole: its retractors and span clamps, no clamp size */
         armType: b.arm || '', guy: b.guy || '', E, N, lat: p.lat, lon: p.lon, telcoArm: el === 'Pole' && hasTelcoArm(p), armText: el === 'Pole' && hasTelcoArm(p) ? armOnPole(p)[2] : '', // v2.42.1: the plan draws it (beta 6.3: with its own name)
         mloop: el === 'Pole' && !!(p.mloop || loopYes(b) || LA.has(p.id) || OWN.has(p.id) || (LA.fib && LA.fib.list.has(p.id))), mloopM: el === 'Pole' ? (LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id)[0].len : loopLenAt(p, R, LA, OWN.get(p.id))) : 0,
-        mloopL: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.len) : null, mloopR: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.n) : null, /* v2.42.25: each loop's cable (RUN) */ /* v2.42.20: a loop for each fiber there */ /* v2.42.17: + a closure's, a dummy NAP's, a riser's; v2.42.18: every NAP, LCP, pin; its own length */ nap: !!p.nap, napId: p.napId || '', nap2: el === 'Pole' && !!p.nap2, nap2Id: el === 'Pole' && p.nap2 ? p.nap2Id || '' : '', nap2Type: el === 'Pole' && p.nap2 ? b.nap2Type || '' : '', nap2Old: el === 'Pole' && !!p.nap2 && b.nap2St === 'Existing', closure: el === 'Pole' && !!p.closure, /* v2.42.17: (a box's closure is not drawn) */ closureId: p.closureId || '', siteName: el === 'Site' ? (p.poleId || m.site || '') : '', plaId: '',
+        mloopL: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.len) : null, mloopR: el === 'Pole' && LA.fib && LA.fib.list.has(p.id) ? LA.fib.list.get(p.id).map((x) => x.n) : null, /* v2.42.25: each loop's cable (RUN) */ /* v2.42.20: a loop for each fiber there */ /* v2.42.17: + a closure's, a dummy NAP's, a riser's; v2.42.18: every NAP, LCP, pin; its own length */ nap: !!p.nap, napId: p.napId || '', nap2: el === 'Pole' && !!p.nap2, nap2Id: el === 'Pole' && p.nap2 ? p.nap2Id || '' : '', nap2Type: el === 'Pole' && p.nap2 ? b.nap2Type || '' : '', nap2Old: el === 'Pole' && !!p.nap2 && b.nap2St === 'Existing', closure: el === 'Pole' && !!p.closure, /* v2.42.17: (a box's closure is not a pole's: (stage 37, item 142) the plan draws it beside its box, from boxClo below) */ closureId: p.closureId || '', siteName: el === 'Site' ? (p.poleId || m.site || '') : '', plaId: '',
         adjusted: !!p.adjusted, color: p.color || '', // v2.36: a pin set by hand stays where it is on the drawing; a map pin's colour
         // v2.37: the NAP's kind, a double LCP, the site's kind, grounding, a riser, the pole a pole-to-pole guy goes to
-        napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b), riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
+        napType: el === 'NAP' || (el === 'Pole' && (p.nap || p.napId)) ? b.napType || '' : '', napOld: el === 'Pole' && b.napSt === 'Existing', closureOld: el === 'Pole' && b.cloSt === 'Existing', lcp: el === 'ODC' ? b.lcp || '' : '', siteKind: el === 'Site' ? p.siteKind || 'Tower' : '', odfSz: el === 'ODF' ? b.odf || '' : '', odfConn: el === 'ODF' ? b.conn || '' : '', /* v2.42.26 */ ground: groundYes(b) || GA.has(p.id), ...(GA.has(p.id) && !groundYes(b) ? { gndAuto: true } : {}), /* ((stage 36, item 135) by hand, or the app's) */ riser: !!b.riser || riserAuto(p), p2pTo: b.p2p || null,
         clampType: el === 'Pole' && showCT ? clampOf(p, R, pts).join('+') : '', clampAuto: el === 'Pole' && !b.clampType, hw: el === 'Pole' && showCT && PLS.clamp.hw ? hwShort(p, R) : '', /* v2.42.21: a 12C-only pole's hardware */
         ownerName: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && !/^(globe|bayantel)$/i.test(ownerNameOf(p)) ? ownerNameOf(p).toUpperCase() : '', ...riserJobOf(p, el), ...(boxClo(p) ? { boxClo: b.cloSt === 'Existing' ? 'Existing' : 'New' } : {}), ...(p.rtaNoLL ? { noLL: true } : {}) }; /* ((beta 7.26, RTA plans editable) a proposed pole beside another owner's: its lat / long hidden) */ /* ((beta 7.20, riser detail) a handhole's, manhole's or service box's closure, new or existing: the riser detail draws it in the pit below a riser) */ /* (beta 6.7: Bayantel's is Globe's own: no owner's name either) */ }); // v2.42.18: the owner's name beside an existing pole // v2.39: the pole's clamps (picked by the plan when left blank); v2.40: or the size only
     const FX = fibers(); // (beta 6.7: the RUNs, for each UG span's own way)
@@ -18065,6 +18755,11 @@
     exist.filter((p) => !gt(p)).forEach((p) => { const k = rtaRowOf(p); if (!k) return; if (!(k in rtaPmiVals)) { rtaPmiVals[k] = 0; pmiExtraRows.push([`RTA ${own(p)}`.slice(0, 40), k]); } rtaPmiVals[k]++; });
     Object.keys(rtaPmiVals).forEach((k) => { rtaPmiVals[k] = String(rtaPmiVals[k]); });
     { const nPost = poles.filter((p) => postOf(p) && isNew(p)).length; if (nPost) { pmiExtraRows.push(['PROPOSED CONCRETE ENTRANCE POST', 'PMI_ENTRANCE_POST']); rtaPmiVals.PMI_ENTRANCE_POST = String(nPost); } } // ((beta 7.22, entrance post) a proposed post: a row of its own in the PMI and each sheet's BOQ (as the RTA rows are added))
+    /* (stage 37, decision 3; the owner: groundings "counted" in the PMI) a row of its own (as the entrance post's): the grounding sets the plan draws, each pole
+       once: in an As-Plan the poles marked Grounding and the app's (Plan style › Automatic grounding); in an As-Built the poles it grounds (marked, or with a
+       loop); in the PMI table and, where each pole is, each sheet's BOQ table (pmiItems) */
+    const gndPts = rows.filter((r) => r.el === 'Pole' && (r.ground || (!gndOwn() && r.mloop)));
+    if (gndPts.length) { pmiExtraRows.push([gndOwn() ? 'PROPOSED GROUNDING' : 'GROUNDING', 'PMI_GROUNDING']); rtaPmiVals.PMI_GROUNDING = String(gndPts.length); }
     const values = {
       EXPORTED_BY: `Exported by ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' · ')} · ${e.app} · ${todayIso()}`, // v2.42.4: the phone's date (was UTC: the day before until 8 am)
       TITLE_CABLE: cabs.map((k) => CAB_TITLE[k]).join(' / '), COMPANY_NAME: m.contractor || (S.user && S.user.company) || '',
@@ -18108,6 +18803,7 @@
       const stOf = (p, k) => ((p.boq || {})[k] === 'Existing' ? 'Existing' : 'New'), nClo = (p) => String((p.boq && p.boq.clo) || 'size not set').split(' + ').length;
       pts.filter((p) => elemOf(p) === 'Closure' || boxClo(p)).filter((p) => (boxClo(p) && p.boq && p.boq.cloSt ? p.boq.cloSt === 'New' : isNew(p) || (p.boq && p.boq.cloSt === 'New')))
         .concat(poles.filter((p) => (p.closure || p.closureId) && stOf(p, 'cloSt') === 'New')).forEach((p) => out.points.push({ id: p.id, v: { PMI_HYBRID_CLOSURE: nClo(p) } }));
+      gndPts.forEach((r) => out.points.push({ id: r.id, v: { PMI_GROUNDING: 1 } })); // ((stage 37, decision 3) each grounding where its pole is)
       return out;
     })();
     // v2.39.1: a place that no road pack on this phone covers has no city / municipality or barangay in the table: say which pack
@@ -18226,7 +18922,7 @@
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
       return { pts: rows, spans, exSpans, fibs: planFibs(R), /* v2.42.23 */ ...(XJ ? { xcab: XJ } : {}), /* (stage 11, existing cable) */ ...(NS ? { newScope: how === 'dxf' ? { ...NS, all: true } : NS } : {}), /* ((stage 29) Sheets for the existing cable Off) */ ...(HO && houses.length ? { houses } : {}), ...(RF ? { refs: RF } : {}), /* ((beta 7.24, houses and reference) the houses; the reference KMZ's picks) */ clampStyle: showCT ? jobCols(PLS.clamp) : { place: 'label' }, cabLabels: PLS.cab.on, /* v2.42.21 */ cabPer: PLS.cab.per, cabH: PLS.cab.h, siteName: PLS.site.name, jnName: PLS.jn.name, /* beta 7.4 / 2.45.6 */ odfPlace: PLS.odf.place, odfLbl: PLS.odf.lbl, /* v2.42.26 */ crowd: PLS.crowd.auto ? { min: PLS.crowd.min / 100, move: PLS.crowd.move, leader: PLS.crowd.leader, streets: PLS.crowd.streets } : null, lmMode: PLS.crowd.marks, lmIcons: PLS.crowd.icons /* beta 6.7 */,
-        towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
+        towerPlace: PLS.site.move === 'point' ? 'site' : undefined, towerArrow: PLS.site.arrow, towerArrowColor: jobCols({ c: PLS.site.acol }).c, /* beta 3.8 */ gndSet: gndOwn(), /* ((stage 36, item 135) an As-Plan: the grounding is each point's own, no more at every pole with a loop; an As-Built as before) */ runs, roads, pois: pois || [], lmBlocks, lmRefs: LM ? LM.icons.map((x) => x.ref) : [], roadsNote, values, mloopLen: ml, maxSpan: pol().maxSpan || 200, cell: CELL, viewH: CELL, vicinities: vics, photos: ph, logo, marks: st.ids, seqOf, markMode: st.mode, markNum: st.mode === 'num', /* v2.42.18: the pole numbers */
         rtaLegend, rtaLegendAt: PS.num.rta.legend, pmiExtraRows, /* beta 6.5; beta 6.6: where the legend goes, the PMI's added RTA rows */ numStyle: jobCols(PS.num), idStyle: jobCols(PS.id), vicStyle: jobCols(PS.vic), poleStyle: jobCols((({ llForm, ...o }) => o)(PS.pole)), /* ((beta 7.23, fixes) its lat / long format: job.llForm, toolJob) */ spanStyle: jobCols(PS.span), /* beta 4.3; beta 6.0: a colour of the user's own as the colour itself */ photoStyle: { ...PS.photo, nearMm: PS.photo.near, tidyMm: phTidyMm(PS.photo.size) }, /* beta 6.4: Tidy's printed photo size */ gridStyle: jobCols(PS.grid), cableRoute: PS.cab.route, /* beta 6.1: Drawing style › Cables between points */ /* beta 6.0: Drawing style › Grid */ pmiItems: S.exp.dxfBoqGrid !== false ? pmiItems : null, /* beta 6.0: the BOQ table on each GEO sheet */ /* Drawing style › Photos: their size */ labels: S.exp.dxfLabels === 'tidy' ? 'tidy' : undefined, /* beta 4.7: Labels Standard / Tidy */ planTitle: m.purpose === 'As-built' ? 'AS-BUILT PLAN' : 'AFI PLAN', phPin, /* (beta 7.8, Drawing photos) */ numPin, lblPin, cabPin, /* (beta 7.10, Drawing labels) */  ...(gridKeep ? { gridKeep } : {}), /* (beta 7.10, Plan kept) */ ...tools, /* (beta 7.11, Drawing tools) */ ...(LOCK ? { lock: LOCK } : {}), /* ((beta 7.21, fast edits) the places kept) */ date: new Date() };
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
@@ -18346,7 +19042,7 @@
       // 2.45.1 / beta 6.9: the span length allowance, said (0 %: said too, no figure changed)
       // beta 7.5 / 2.45.7: the span lengths written on the plan have it too (planW), and the UG civil works unless ALLOW_CIVIL is false
       !alPO(R) ? (alAny(R.spans) ? `Cable lengths include a span length allowance (Plan style \u203a Cables: ${alTxt(R.spans)}; a span's own is set in its details on the route map): each span's extra cable for sag and wastage, in whole metres (a span's metres, or its measured length in whole metres × its %, rounded), each run, in the PMI's total, aerial and underground cable lengths and each sheet's BOQ table; the loops are added without it. Each span's length written on the plan has its allowance too, so the written span lengths add up to the PMI and the BOQ tables (each run, + the loops)${ALLOW_CIVIL ? '; the underground civil works (HDD, trenches, inner duct, conduit) count each span as written, with it' : '; the underground civil works (HDD, trenches, inner duct, conduit) count each span as measured, without it'}; the poles have none.` : 'Cable lengths: no span length allowance (Plan style \u203a Cables: 0 m), the spans as written.') : pctA ? `Cable lengths include a ${pctA} % span length allowance (Plan style \u203a Cables): each span's extra cable for sag and wastage, in whole metres (its measured length in whole metres × ${pctA} %, rounded: a 31 m span ${allowM(31, pctA)} m), each run, in the PMI's total, aerial and underground cable lengths and each sheet's BOQ table; the loops are added without it. Each span's length written on the plan has its allowance too (a 31 m span is written ${planW(31, pctA)}m), so the written span lengths add up to the PMI and the BOQ tables (each run, + the loops)${ALLOW_CIVIL ? '; the underground civil works (HDD, trenches, inner duct, conduit) count each span as written, with it' : '; the underground civil works (HDD, trenches, inner duct, conduit) count each span as measured, without it'}; the poles have none.` : 'Cable lengths: no span length allowance (Plan style \u203a Cables: 0 %), the spans as written.',
-      `PMI table from the survey: total cable = ${S.exp.pmiLoops !== false ? `spans${alPO(R) ? (pctA ? ` + their ${pctA} % span length allowance` : '') : alAny(R.spans) ? ` + their span length allowance (${alTxt(R.spans)})` : ''} + maintenance loops (each its own length: on the poles, at each site, ODF and ODC entrance, and 20 m at each handhole, manhole and service box)` : `spans${alPO(R) ? (pctA ? ` + their ${pctA} % span length allowance` : '') : alAny(R.spans) ? ` + their span length allowance (${alTxt(R.spans)})` : ''} only (the maintenance loops not counted: Plan style › Plan file › Count the loops in the cable lengths (PMI))`};` + ' aerial / underground by the span cable type; existing GT poles = existing poles of type Globe or Bayantel (or owned by Globe or Bayantel: Globe\'s own, beta 6.7); RTA Converge / local coop / other (PLDT pole) = existing poles by owner (CONVERGE / an electric company, coop or power / PLDT), and an RTA row of its own for each other owner (beta 6.6: added to the PMI table and the BOQ tables)' + (pmiExtraRows.length ? `: ${pmiExtraRows.map((x) => x[0]).join(', ')}` : '') + '; fiber termination = fibers of the new ODFs; hybrid closure = new closures; the UG route (each span once, ' + (pctA && !ALLOW_CIVIL ? 'its measured length in whole metres, without the span length allowance' : pctA ? `as its length is written, with its ${pctA} % span length allowance` : 'as its length is written') /* beta 7.5 / 2.45.7: ALLOW_CIVIL */ + ') by how its first new UG cable is laid (beta 6.7: set on the cable in Route; HDD for air-blown fiber and open trench for a conventional UG cable unless set): proposed HDD = the drilled spans whole, and on a trenched span its road crossings (the road\'s width and 3 m each side, as drawn); open trench, micro trench and the shallow trench with or without concrete (rows added to the PMI table when used) = the trenched spans less their road crossings; a span set on its own (Route: tap the span) counts by its own way; maxcell inner duct = the conventional UG cable\'s route, crossings included; proposed conduit (a row for each size and runs used) = the UG route in it, in metres of route; proposed manhole / service box = the new ones.',
+      `PMI table from the survey: total cable = ${S.exp.pmiLoops !== false ? `spans${alPO(R) ? (pctA ? ` + their ${pctA} % span length allowance` : '') : alAny(R.spans) ? ` + their span length allowance (${alTxt(R.spans)})` : ''} + maintenance loops (each its own length: on the poles, at each site, ODF and ODC entrance, and 20 m at each handhole, manhole and service box)` : `spans${alPO(R) ? (pctA ? ` + their ${pctA} % span length allowance` : '') : alAny(R.spans) ? ` + their span length allowance (${alTxt(R.spans)})` : ''} only (the maintenance loops not counted: Plan style › Plan file › Count the loops in the cable lengths (PMI))`};` + ' aerial / underground by the span cable type; existing GT poles = existing poles of type Globe or Bayantel (or owned by Globe or Bayantel: Globe\'s own, beta 6.7); RTA Converge / local coop / other (PLDT pole) = existing poles by owner (CONVERGE / an electric company, coop or power / PLDT), and an RTA row of its own for each other owner (beta 6.6: added to the PMI table and the BOQ tables)' + (pmiExtraRows.length ? `: ${pmiExtraRows.map((x) => x[0]).join(', ')}` : '') + (pmiExtraRows.some((x) => x[1] === 'PMI_GROUNDING') ? `; grounding = the grounding sets the plan draws, each pole once (${gndOwn() ? 'the poles marked Grounding and the app\'s, Plan style › Automatic grounding' : 'the poles marked Grounding and every pole with a loop'})` : '') + '; fiber termination = fibers of the new ODFs; hybrid closure = new closures (on a pole, or in a handhole, manhole or service box); the UG route (each span once, ' + (pctA && !ALLOW_CIVIL ? 'its measured length in whole metres, without the span length allowance' : pctA ? `as its length is written, with its ${pctA} % span length allowance` : 'as its length is written') /* beta 7.5 / 2.45.7: ALLOW_CIVIL */ + ') by how its first new UG cable is laid (beta 6.7: set on the cable in Route; HDD for air-blown fiber and open trench for a conventional UG cable unless set): proposed HDD = the drilled spans whole, and on a trenched span its road crossings (the road\'s width and 3 m each side, as drawn); open trench, micro trench and the shallow trench with or without concrete (rows added to the PMI table when used) = the trenched spans less their road crossings; a span set on its own (Route: tap the span) counts by its own way; maxcell inner duct = the conventional UG cable\'s route, crossings included; proposed conduit (a row for each size and runs used) = the UG route in it, in metres of route; proposed manhole / service box = the new ones.',
       ...(() => { const U = rp.ugLaid || {}, C0 = rp.ugConduit || {}, nm = { hdd: 'HDD', open: 'open trench', shc: 'shallow trench with concrete', sh: 'shallow trench without concrete', micro: 'micro trench' }; if (!Object.keys(C0).length) return []; // beta 6.7: how each UG cable is laid, and the conduit by size and runs (the PMI has no conduit rows)
         const F0 = fibers(), runs = F0.filter((f) => !f.ex && isUG(f.cab)).sort((x, y) => x.n - y.n).map((f) => { const own = f.path.slice(1).map((b, i) => [f.path[i], b]).map(([a, b]) => [a, b, ugSpanOf(a, b, F0)]).filter(([, , u]) => u && u.own && u.n === f.n); // (beta 6.7: and its spans laid otherwise)
           return `RUN ${f.n} (${CAB[f.cab].short}): ${ugTxt(ugOf(f))}${own.length ? `; span${own.length > 1 ? 's' : ''} laid otherwise: ${own.map(([a, b, u]) => `${fibName(a)}–${fibName(b)} ${ugTxt(u)}`).join(', ')}` : ''}`; });
@@ -18354,7 +19050,7 @@
       ...(S.exp.dxfBoqGrid !== false && rp.boqGrid ? [`BOQ table on each GEO sheet (Plan style): the PMI rows for that sheet's grid only, in its right-hand box. A span counts whole on the sheet where its length is written (a span crossing a sheet edge is not split), as its length reads there (whole metres; the PMI too, beta 6.4); a loop, a pole, a new ODF's fibers and a new closure count where their point is, a loop as its length is written; so the written lengths add up to each table and the sheets to the PMI${S.exp.dxfLabels === 'tidy' ? '. Tidy: each span length is written on the GEO sheet that holds the middle of its span, never across a sheet line' : ''}${rp.boqGrid.check.every((c) => c.ok) && !rp.boqGrid.lost.length ? ' (they do: every row checked)' : ` (check: ${rp.boqGrid.check.filter((c) => !c.ok).map((c) => c.row).join(', ')})`}. The rows the PMI leaves blank stay blank.`] : []), // beta 6.0
       'Drawn with the template\'s own models: proposed pole P-POLE on P-GPOLE' + (S.exp.dxfLabels === 'tidy' ? '' : ' (PROP.POLE / height / clamp)') + ', existing electric pole on ELECTRIC POLE' + (S.exp.dxfLabels === 'tidy' ? '' : ' (material / pole tag or NPT)') + ', telco pole on GT-POLE' + (S.exp.dxfLabels === 'tidy' ? '' : ' (material / ID)') + '; new arms and guys on their PROPOSED … layers; loops, closures, NAPs, site and ODF.',
       `Poles are drawn beside the road on the side of their pin (${rp.counts.polesMoved || 0} moved by the drawing; a pin placed by hand more than 6 m from the road edge stays where it is: ${rp.counts.polesKept || 0}; the coordinates written beside each pole are its GPS position). The cable runs on the road side of the poles, through the end of an arm when the pole has one. Guys point against the pull of the cable (a head guy in line with it; a side guy never into the road; a pole-to-pole guy to its chosen pole, with a head guy there: ${rp.counts.poleToPole || 0}).`,
-      `On the cable (the cable meets their two sides, the ID below): NAPs of every kind (1x8, 1x16, dummy, changed to 1:16, double; a NAP pin is drawn on its pole), LCPs (1:4 and double, a kind of NAP on its pole), the ODC (G-eSAA's cabinet symbol, layers G-ESAA PROPOSED / EXISTING ODC: the template has no ODC model), handholes, manholes and service boxes: ${rp.counts.inlineBlocks || 0}. Loops on the cable beside their pole; closures on the cable. Grounding at every pole with a loop or marked for it: ${rp.counts.grounding || 0}. Risers where the cable goes from aerial to underground (or marked): ${rp.counts.risers || 0}. Directional boring (HDD) where an underground cable crosses a road: ${rp.counts.hdd || 0}. A new tower is red; an OLT site is drawn with the OLT model (${rp.counts.olt || 0}).`,
+      `On the cable (the cable meets their two sides, the ID below): NAPs of every kind (1x8, 1x16, dummy, changed to 1:16, double; a NAP pin is drawn on its pole), LCPs (1:4 and double, a kind of NAP on its pole), the ODC (G-eSAA's cabinet symbol, layers G-ESAA PROPOSED / EXISTING ODC: the template has no ODC model), handholes, manholes and service boxes: ${rp.counts.inlineBlocks || 0}. Loops on the cable beside their pole; closures on the cable. ${gndOwn() ? `Grounding (Plan style › Automatic grounding: ${gndRule()}; and every pole marked for it): ${rp.counts.grounding || 0}${rp.counts.groundingAuto ? `, ${rp.counts.groundingAuto} added by the app` : ''}` : `Grounding at every pole with a loop or marked for it: ${rp.counts.grounding || 0}`}. Risers where the cable goes from aerial to underground (or marked): ${rp.counts.risers || 0}. Directional boring (HDD) where an underground cable crosses a road: ${rp.counts.hdd || 0}. A new tower is red; an OLT site is drawn with the OLT model (${rp.counts.olt || 0}).`,
       ...(() => { const A = routeAdvice(R); return A.length ? [`Route check (${A.length}): ${A.map((a) => a.text).join(' · ')}.`] : []; })(),
       PS.cab.route === 'straight' ? 'Cables between points (Plan style › Cables): straight from point to point.' : (() => { const g = (k) => outs.reduce((t, o) => { const c = (o.out.report.cableRoute || {})[k]; return c ? { n: t.n + c.spans, f: t.f + c.following, s: t.s + c.straightM, d: t.d + c.drawnM } : t; }, { n: 0, f: 0, s: 0, d: 0 }), A = g('aerial'), U = g('ug'), say = (x, w) => (x.n ? `${w}: ${x.f} of ${x.n} span${x.n > 1 ? 's' : ''} follow a curve${x.f ? `, their lines ${(x.d - x.s).toFixed(1)} m longer in all than straight (${x.s ? (100 * (x.d - x.s) / x.s).toFixed(1) : 0} %)` : ''}` : ''); // beta 6.1
         if (!outs.some((o) => (o.out.report.cableRoute || {}).roads)) return 'Cables between points (Plan style › Cables): follow the road; this plan has no road lines (no OpenStreetMap roads or road pack for its area), so they are drawn straight from point to point.';
@@ -18512,6 +19208,7 @@
   const boqStNorm = (st) => (st === 'Proposed' || st === 'New' ? 'New' : st || '');
   function boqGroups(pts, fill) {
     const groups = new Map(), missing = { pole: 0, ODF: 0, closure: 0 }, fb = fill || ((p) => p.boq), L0 = pts.some(isJn) ? effLinks() : null;
+    const GOWN = gndOwn(); // ((stage 36, item 135) the Grounding row: an As-Plan's (an As-Built's BOQ as before)
     const add = (item, size, forWhat, id, n) => { const k = [item, size, forWhat].join('|'), g = groups.get(k) || { item, size, forWhat, qty: 0, ids: [] }; g.qty += n || 1; if (id) g.ids.push(id); groups.set(k, g); }; // (v2.42.18: n each)
     pts.forEach((p) => {
       const el = elemOf(p), b = p.boq || {}, id = p.poleId && !DREF_RE.test(p.poleId) ? p.poleId : p.rtaName || '', stn = boqStNorm(p.status); // ((beta 7.24, RTA strategy) a proposed pole of plan (b): PP_ and its pole's ID)
@@ -18531,6 +19228,7 @@
         if (!b.clamp && !b.height && !b.cls && !fbp.noClamp) missing.pole++;
         if (b.arm) add('New arm', b.arm, b.height || b.cls || stn === 'New' ? 'New Globe pole' : 'Pole', id); // v2.29
         if (b.guy) String(b.guy).split(' + ').filter(Boolean).forEach((x) => add('Guying', x, 'Pole', id));
+        if (GOWN && groundYes(fbp)) add('Grounding', 'Rod and wire', 'Pole', id); // ((stage 36, item 135) marked Grounding, or the app's (Plan style › Automatic grounding))
         if (Array.isArray(fbp.mloopL)) fbp.mloopL.forEach((v) => add('Maintenance loop', `${v} m`, 'Pole', id)); // v2.42.20: one for each fiber there
         else if (loopYes(fbp) || loopOwnOf(p)) add('Maintenance loop', `${+fbp.mloopM || +b.mloopM || mloopLen()} m`, 'Pole', id); // v2.42.16: and the app's (As-Plan); v2.42.17: a pole's own (closure, dummy NAP, riser)
         // v2.41: the NAP and the hybrid closure on the pole (New unless set Existing)
@@ -18563,7 +19261,7 @@
     // v2.40: an As-Plan KMZ made before v2.40 has no clamp types: they are not compared (the clamp sizes are)
     const noPlanTypes = compare && ![...P.groups.values()].some((x) => x.item === 'Pole clamp type');
     if (noPlanTypes) [...B.groups.keys()].forEach((k) => { if (B.groups.get(k).item === 'Pole clamp type') B.groups.delete(k); });
-    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
+    const order = ['New Globe pole', 'Concrete service entrance post', 'G.I. pipe on post', 'Pole clamp', 'Pole clamp type', 'Retractor', 'Span clamp', 'J-hook', 'Suspension clamp', 'New arm', 'Guying', 'Grounding', 'Pull-off assembly', 'Cross-over assembly', 'Extended messenger', 'Maintenance loop', 'ODF', 'Closure', 'Dummy NAP', 'NAP', 'Fiber splice', 'Fiber termination', 'Patch cord']; // (beta 6.9: + pull-off, cross-over, their messenger; stage 26: + the splicing)
     const keys = [...new Set([...B.groups.keys(), ...(P ? P.groups.keys() : [])])];
     const g = (k) => B.groups.get(k) || P.groups.get(k);
     keys.sort((a, c) => { const x = g(a), y = g(c); return order.indexOf(x.item) - order.indexOf(y.item) || String(x.size).localeCompare(String(y.size), undefined, { numeric: true }) || String(x.forWhat).localeCompare(String(y.forWhat)); });
@@ -18588,6 +19286,8 @@
     if (noPlanTypes) notes.push({ t: 'Clamp types are not compared: the As-Plan KMZ has none (made before v2.40). The clamp sizes are.', tone: 'info', pdf: false });
     if (!isAcc() && svPurpose() === 'As-plan') { const LA = autoLoops(projPoints(), routeModel()), nA = pts.filter((p) => LA.has(p.id)).length; // v2.42.16
       if (nA) notes.push({ t: `Maintenance loops: ${nA} added by the app where the survey had none (${loopRule}). To set one yourself, open the pole and tap MLoop: the spacing then counts from it.`, tone: 'info', pdf: `Maintenance loops: ${nA} added by the app.` }); }
+    if (!isAcc() && svPurpose() === 'As-plan') { const GA = gndAuto(projPoints(), routeModel()), nG = pts.filter((p) => GA.has(p.id)).length; // ((stage 36, item 135))
+      if (nG) notes.push({ t: `Grounding: ${nG} added by the app (Plan style › Automatic grounding: ${gndRule()}). To keep one off a pole, open the pole and tap No grounding: the spacing then takes another pole.`, tone: 'info', pdf: `Grounding: ${nG} added by the app.` }); }
     if (!isAcc() && [...B.groups.values()].some((g) => g.item === 'Maintenance loop' && g.forWhat !== 'Pole')) notes.push({ t: `Maintenance loop at each handhole, manhole and service box on the route: ${BOX_LOOP_M} m (each has one; it is not drawn on the plan).`, tone: 'info', pdf: false }); // v2.42.16
     if (!isAcc() && svPurpose() === 'As-built') { const R0 = routeModel(), O0 = loopOwnMap(pts, R0), on = new Set(R0.spans.flatMap((sp) => [sp.ia, sp.ib])), open = pts.filter((p) => on.has(p.id) && elemOf(p) === 'Pole' && !(p.boq && p.boq.mloop) && !O0.has(p.id)); // v2.42.16
       if (open.length) notes.push({ t: `Maintenance loop not answered (MLoop or No loop): ${open.length} \u2014 ${open.slice(0, 60).map((r) => r.poleId || elemOf(r)).join(', ')}${open.length > 60 ? ' \u2026' : ''}`, tone: 'bad', pdf: `Maintenance loop not answered: ${open.length}.` }); }
@@ -18673,6 +19373,9 @@
     cnt(poleOnly.filter(isNew), (p) => [p.boq && p.boq.height, p.boq && p.boq.cls].filter(Boolean).join(' ') || 'size not set').forEach(([v, n]) => add(`NEWPOLE_${slug(v)}`, n, 'each', `New ${globeType()} pole ${v}`));
     cnt(poles, (p) => p.boq && p.boq.arm).forEach(([v, n]) => add(`ARM_${slug(v)}`, n, 'each', `New arm: ${v}`));
     cnt(poles, (p) => p.boq && p.boq.guy).forEach(([v, n]) => add(`GUY_${slug(v)}`, n, 'each', `Guying: ${v}`));
+    { const GA = gndAuto(pts, R, LA), nA = poles.filter((p) => GA.has(p.id)).length; // ((stage 36, item 135) the poles grounded: marked, and the app's
+      const nG = poles.filter((p) => groundYes(p.boq) || GA.has(p.id)).length; if (nG && gndOwn()) add('GROUNDING', nG, 'each', `Poles with a grounding (its rod and wire): the ones marked Grounding${nA ? `, and ${nA} added by the app` : ''} (Plan style › Automatic grounding: ${gndRule()})`);
+      if (nA) add('GROUNDING_AUTO', nA, 'each', `Groundings added by the app where the survey has none: ${gndRule()}, from each cable's start; a pole marked No grounding gets none`); }
     const fbq = boqFilled(pts), clampOk = (p) => p.boq && p.boq.clamp && !(fbq(p) || {}).noClamp; // v2.42.18: none on a 12C-only pole or a telco arm
     cnt(poles.filter(clampOk), (p) => `${p.boq.clamp}`).forEach(([v, n]) => add(`CLAMP_${slug(v)}`, n, 'each', `Pole clamp ${v}`));
     { const hw = new Map(); poles.forEach((p) => ((fbq(p) || {}).hwItems || []).forEach(([it, q, sz]) => { const k2 = `${it} ${sz}`; hw.set(k2, (hw.get(k2) || 0) + q); })); // v2.42.18
@@ -19002,10 +19705,11 @@
     if (proj) { // v2.42.4: the project's details first (a restore cut short left records with none: a PAT showed as an open survey)
       if (!S.projects.includes(proj)) S.projects.push(proj);
       S.meta = S.meta || {};
-      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
       persist();
     }
     let n = 0, kept = 0, routeNew = false, goneHere = 0;
+    const stepsB = proj && !o.fresh ? drwStepsBefore(proj) : null; // ((stage 40, item 159) the Drawing's Undo steps of this project: brought up to date after the merge)
     for (const p of meta.points) {
       busy(`Restoring ${++n} / ${meta.points.length}`, n / meta.points.length);
       // v2.42.4: this phone's copy stays when it is newer, or now in another project (renamed): an older backup or a shared file sent
@@ -19061,10 +19765,11 @@
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
+      if (stepsB) drwStepsRebase(proj, stepsB, [...(o.written || []), ...delIds]); // ((stage 40, item 159) Undo takes back only this user's own change)
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
@@ -24706,7 +25411,7 @@
     persist();
     await mbxPicked(it.tid);
     LOG.info('mbx.open', { kind: M.kind, n: M.n, full: !!M.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
-    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`;
+    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
     const ansSaid = ans.length ? ` · ${ans.length === 1 ? '1 fix answer' : `${ans.length} fix answers`} to check` : '';
     if (auto) { // beta 3.4: Sync brought it in: the card says so; the open project and the map stay as they are
       mbxJob = null;
@@ -25969,6 +26674,7 @@
     if (profileOk()) setTimeout(() => guard(draftOffer, 'Unsaved record not opened'), 700); // v2.21: a record left unsaved by a reload
     renderSyncBtn();
     cloudSync(false);
+    setTimeout(() => { if (S.project && dxfMode() === 'tpl') { psLoad(); rkGet(S.project).catch(() => {}); } }, 400); // ((stage 35, item 123) the plan kept and the roads kept, read ahead: the Drawing opens with them at once
   })();
   window.addEventListener('hashchange', () => { const h = location.hash; if (/[#&](join|ck|ci|jq|mv|j|i|m)=/.test(h)) { history.replaceState(null, '', location.pathname + location.search); handleInvite(h, true); } });
   // Files handed to other apps through Share are temporary: clear them each time the APK starts.
@@ -26080,11 +26786,14 @@
       if (!$('idPfxMenu').hidden) { $('idPfxMenu').hidden = true; return; } // the ID prefix menu
       $('edClose').click(); return; // with changes not saved it asks first (Esc again: keep editing)
     }
+    // ((stage 40, item 155) the owner: "esc deselect it": something selected on the Drawing beside a panel (Drawings, Plan style, on a computer): Esc puts
+    // its right-click menu away, then ends the selection (its bar and More with it), then closes the panel)
+    if ((top === 'export' || top === 'drwStyle') && $(top).classList.contains('side') && stack.includes('drawing') && drw && !$('drawing').hidden && (drwCtxClose() || drwSelClear())) { e.preventDefault(); return; }
     if ((top === 'export' || top === 'drwStyle') && $(top).classList.contains('side')) { e.preventDefault(); closeSheet(); return; } // v2.42.28: a panel beside the plan (beta 6.7, UX step 4: Plan style)
     if (top === 'drawing' && drwCtxClose()) { e.preventDefault(); return; } // ((beta 7.13, Drawing fixes) Esc: the right-click menu put away first, the selection kept)
     if (top === 'drawing' && drwChgOpen(false)) { e.preventDefault(); return; } // ((beta 7.14, Changed by hand) Esc: its list put away)
     if (top === 'drawing' && drw && drw.icoPop) { e.preventDefault(); drwIcoPop(null); drwIcoRender(); return; } // ((beta 7.12, Drawing edit) Esc: the row's tray put away, adding a text or a photo stopped)
-    if (top === 'drawing' && drw && drw.tbX) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away, the selection kept
+    if (top === 'drawing' && drw && drw.tbX && !drwSels().length) { e.preventDefault(); drw.tbX = false; drwTbRender(); return; } // ((beta 7.21, editing aids) Esc: the bar's More put away ((stage 40, item 155) with something selected: the selection ended, More with it, below)
     if (top === 'drawing' && drw && drw.add) { e.preventDefault(); drwAddEnd(); return; }
     if (top === 'drawing' && drw && drwSelClear()) { e.preventDefault(); return; } // ((beta 7.11, Drawing tools) Esc: nothing selected on the plan any more)
     if (top === 'drawing' && drw && drw.boxOn) { e.preventDefault(); drwBoxSet(false, 'esc'); return; } // ((stage 32, item 91) Esc: then Box off
@@ -26355,7 +27064,8 @@
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
-     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it.
+     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it. ((stage 40, item 159) a plan
+     from an app that dates its parts (T, G: cefDate) is put together with this phone's part by part: cefJoin)
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
@@ -26368,16 +27078,40 @@
   function cefClean(c, strict) {
     if (!c || typeof c !== 'object') return null;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const dt = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }; // ((stage 40, item 159) each part's date: T, G)
     const plans = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk).slice(0, 40)
       .filter((p) => { if (!strict) return true; try { return JSON.stringify(p.sk).length <= CEF_MAX; } catch (e) { return false; } })
-      .map((p) => ({ id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40) }));
+      .map((p) => { const T = dt(p.T); return { id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40), ...(T ? { T, G: dt(p.G) || {} } : {}) }; });
     const gone = {};
     if (c.gone && typeof c.gone === 'object') Object.entries(c.gone).slice(0, 200).forEach(([k, t]) => { if (typeof t === 'string' && k.length <= 40) gone[k] = t.slice(0, 40); });
     return { plans, gone };
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
-  function cefPut(name, G) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist(); }
+  /** (stage 40, item 159) A plan's parts (its drawing, put together part by part at a merge, shCefGo) and their dates. */
+  const cefDated = (p) => (p ? { parts: p.sk, T: p.T, G: p.G, at: p.at } : null);
+  /** A plan as written: changed since the kept one (old), each part changed dated with its save; else as it was, with its dates. */
+  function cefDate(p, old) {
+    if (!p || !p.sk || typeof p.sk !== 'object') return p;
+    if (old && old.at === p.at && (old.sk === p.sk || JSON.stringify(old.sk) === JSON.stringify(p.sk))) return old.T ? { ...p, T: old.T, G: old.G || {} } : p;
+    const d = shDate(cefDated(old), p.sk, shCefGo, p.at), { T, G, ...r } = p;
+    return JSON.stringify(d).length > CEF_MAX / 2 ? r : { ...r, T: d.T, G: d.G };
+  }
+  /** Writes a project's CEF plans (raw: as they are, put together at a merge; else each plan changed dated part by part, cefDate). */
+  function cefPut(name, G, raw) {
+    if (!raw && G && Array.isArray(G.plans)) { const was = cefOf(name).plans; G = { ...G, plans: G.plans.map((p) => cefDate(p, was.find((x) => x.id === (p && p.id)))) }; }
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
+  }
+  /** A plan that came (P) put together with this phone's (L) part by part, when P keeps its parts' dates; null: the old rule (the one saved later, whole). */
+  function cefJoin(L, P) {
+    if (!L || !P || !P.T) return null;
+    const j = shJoin(cefDated(L), cefDated(P), shCefGo); if (!j) return null;
+    if (!j.took && !j.gone) return { p: null, took: 0, gone: 0, kept: j.kept };
+    const sk = j.parts; let n = 0; try { n = JSON.stringify(sk).length; } catch (e) { return null; }
+    if (n > CEF_MAX || !cefOk({ id: L.id, sk })) return null;
+    const mine = !L.o || L.o === cefMe(), w = mine || String(L.at) >= String(P.at) ? L : P;
+    return { p: { id: L.id, pin: L.pin || P.pin || '', sk, at: j.at, by: w.by, o: w.o, made: [L.made, P.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G }, took: j.took, gone: j.gone, kept: j.kept };
+  }
   /** The photos of a plan: ids of the photo store (made by this part only: cefp…). */
   const cefPhotoIds = (p) => ((p && p.sk && Array.isArray(p.sk.photos)) ? p.sk.photos : []).map((x) => x && x.id).filter((x) => typeof x === 'string' && /^cefp[A-Za-z0-9]{4,40}$/.test(x));
   const cefLabel = (p) => { const s = (p && p.sk && p.sk.site) || {}; return String(s.id || s.name || 'the site').slice(0, 60); };
@@ -26392,7 +27126,7 @@
   function cefIncoming(fm, proj) {
     const inc = cefClean(fm && fm.cef, true); if (!inc) return 0;
     const G = allProjects().includes(proj) ? cefOf(proj) : { plans: [], gone: {} };
-    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || String(P.at || '') > String(L.at || '')); }).length;
+    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id), J = cefJoin(L, P); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || (J ? !!J.p : String(P.at || '') > String(L.at || ''))); }).length; // ((stage 40, item 159) put together part by part: when a part would be taken)
   }
   /** Why the plan of the open project can only be looked at ('': it can be changed): a task the coordinator accepted (QA-09). */
   function cefLockText(name) { if (name !== S.project || !tmHooks.locked) return ''; const t = tmHooks.locked(); return t ? String(t) : ''; }
@@ -26503,8 +27237,26 @@
       the CEF's project name until one is typed in its Site details (APP.link). */
   function cefFixOf(name, pin) {
     const m = pmeta(name), pinRec = pin ? points.find((p) => p.id === pin && p.project === name) : null, F = siteFieldsOf(name);
-    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '';
-    return { pinRec, site0: pinRec ? { name: sName || recName(pinRec) || '', id: sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+    const sName = m.siteName || sfGet(F, /site\s*name|searchring|segment/i) || '', sId = m.plaId || sfGet(F, /pla\s*id/i) || '', own = pinRec ? siteRecOwn(pinRec) : null;
+    /* (stage 36, item 129) a site pin with a SITE NAME / ID of its own: its name and ID (rec: from its record), and the project's site name and PLA ID said (prj),
+       so that the plan lets go of them where it had taken them as the project's before (a non-own value equal to one is cleared) */
+    return { pinRec, own: !!own, site0: pinRec ? { name: own ? own.name : sName || recName(pinRec) || '', id: own ? own.id : sId, lat: +(+pinRec.lat).toFixed(6), lon: +(+pinRec.lon).toFixed(6), ...(own ? { rec: 1, prj: { name: sName, id: sId } } : {}) } : { name: sName, id: sId }, link: sfGet(F, /project\s*(name|type)/i) || '' };
+  }
+  /** (stage 36, item 129) The owner: "... inside the CEF sites names takes
+      its details from project details ... it should be by default the site project details will be put to splicing details and CEF, but if there is an added
+      details on SITE NAME / ID, that would be treated as site name of that tower or site." A site's own name and ID, typed by the user: in its survey record
+      (SITE NAME / ID: "DEMO NORTH", or "DEMO NORTH / DMO-N1", the name and the ID after a slash, as the splicing page reads it) or in its CEF plan's Site details (site.own).
+      null when it has none: left empty, the record was given the generic SITE-0001 at Save. One rule for the CEF's Site details and site label (cefFixOf,
+      cefInit: a site named by its own does not take the project's site name, PLA ID and serial number, which belong to the project's own site) and the
+      splicing page's names of the sites (siteNameOf, spliceData). Two sites with no name of their own both take the project's details (as the CEF did). */
+  const SITE_GEN_RE = /^SITE-\d+$/i;
+  function siteRecOwn(p) { const v = String((p && p.poleId) || '').trim(); if (!v || SITE_GEN_RE.test(v) || isRef(p)) return null; const i = v.indexOf('/'); return i < 0 ? { name: v, id: '' } : { name: v.slice(0, i).trim(), id: v.slice(i + 1).trim() }; }
+  /** (stage 36, item 129) A site record's name and ID as the splicing page shows it ("NAME / ID", or the name alone): its CEF plan's (cefSiteOf: typed in its
+      Site details, else its record's SITE NAME / ID, else the project's site name and PLA ID); a site with no CEF plan: its record's own, else the project's;
+      with no project details either, its record's ID as before. */
+  function siteNameOf(name, p) {
+    const plan = cefPlans(name).find((x) => x.pin === p.id), c = plan ? cefSiteOf(name, plan) : (({ site0 }) => site0)(cefFixOf(name, p.id));
+    const nm = String(c.name || '').trim(), id = String(c.id || '').trim(); return nm && id && nm.toUpperCase() !== id.toUpperCase() ? `${nm} / ${id}` : nm || id || String(p.poleId || '');
   }
   /** (stage 11, small) A CEF plan's site name and ID as its sheets print them, read from one place (the owner: "Soon this CEF will be the homing
       details required for the splicing details"): the plan's own (sk.site, typed in its editor; under a site pin site.own marks them) where it has
@@ -26514,7 +27266,7 @@
   function cefSiteOf(name, plan) {
     const si = (plan && plan.sk && plan.sk.site) || {}, w = si.own && typeof si.own === 'object' ? si.own : {}, { pinRec, site0, link } = cefFixOf(name, plan && plan.pin), t = (v) => String(v == null ? '' : v);
     const out = { name: '', id: '', link: '', serial: t(si.serial).trim(), own: [] };
-    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), mine = pinRec ? !!w[k] || !f : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); }
+    for (const k of ['name', 'id']) { const f = t(site0[k]), v = t(si[k]), P = site0.prj ? t(site0.prj[k]) : '', mine = pinRec ? !!w[k] || (!f && !(P && v === P)) : !!v; out[k] = mine ? v : f; if (mine && v !== f) out.own.push(k); } // ((stage 36, item 129) the project's, taken before the site had a name of its own: not the plan's)
     { const v = t(si.link), mine = !!w.link || !link; out.link = mine ? v : link; if (mine && v !== link) out.own.push('link'); }
     return out;
   }
@@ -26523,12 +27275,12 @@
     const c = (job && cefJobCtx[job]) || cefNow; if (!c) return null; // (beta 4.1: or the plan of a Drawing export, made out of sight)
     const plan = cefPlans(c.name).find((p) => p.id === c.id) || null, m = pmeta(c.name), u = S.user || {}, e = exporterInfo(), photos = {};
     if (plan) for (const pid of cefPhotoIds(plan)) { try { const ph = await dbGet('photos', pid); if (ph && (ph.clean || ph.thumb)) photos[pid] = (await cefPhotoSrc(ph.clean || ph.thumb)).src; } catch (x) { /* shown as not on this phone */ } }
-    const { pinRec, site0, link } = cefFixOf(c.name, c.pin);
+    const { pinRec, site0, link, own } = cefFixOf(c.name, c.pin);
     const T = tmTeam(c.name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : '';
     const foot = `EXPORTED BY ${[e.name, e.mobile, e.email, e.company].filter(Boolean).join(' - ').toUpperCase()} - G-eSAA ${VER_LABEL}`; // the line under the frame of every sheet
     return { sketch: plan ? JSON.stringify(plan.sk) : null, photos, logos: await cefLogos(), tab: c.tab || '',
       app: { job: job && cefJobCtx[job] ? job : '', by: u.name || '', checkedBy: ck, org: m.contractor || u.company || '', link, /* beta 7.6 / 2.45.8: Project details' Project Name (as the plan's PROJECT_TYPE) wins over the plan's own text; (beta 7.21, CEF site details) until the CEF has a project name of its own; the project's serial number is no longer given: the CEF's Serial / reference is its own */ footer: foot, ver: `${APP_NAME} ${VER_LABEL}`, mloopLen: mloopLen(), /* beta 7.2 / 2.45.3: the pole loop length (15 m unless the admin set another): the loop at a closure on a pole of the CEF plan */ focPct: allowPct(), /* 2.45.1 / beta 6.9: the span length allowance (Plan style › Cables) on its UG cable */ lock: !!pinRec, fix: site0, viewOnly: cefLockText(c.name),
-        proj: (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details) */
+        proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
@@ -26541,7 +27293,9 @@
     if (i >= 0 && JSON.stringify(G.plans[i].sk) === str) return true;
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
-    delete G.gone[c.id]; cefPut(c.name, G); return true;
+    delete G.gone[c.id]; cefPut(c.name, G);
+    if (rec.pin) splCefCopy(c.name, rec).catch((e) => LOG.warn('cef.odf.copy', errInfo(e))); // ((stage 36, item 130) its ODF's size and FDU ID on the As-Plan's ODF record beside its site)
+    return true;
   }
   /** A site photo: the app's camera, with its checks (taken live, with a GPS fix; a dark or unclear photo is refused). beta 6.7: when the
       site's record has photos, they are offered first (cefPickOpen): one of them, or a new photo. */
@@ -26757,7 +27511,7 @@
     pref: (k, v) => { if (k === 'guide') { S.cefGuide = v !== false; persist(); } else if (k === 'dxf') { const g = v && typeof v === 'object' ? v : {}; S.cefDxf = { det: !!g.det, ph: !!g.ph, old: !!g.old }; persist(); } } }; // (beta 4.3: the pages and the kind of the CEF DXF)
 
   /** A project that came in a file or through the team mailbox: its CEF plans. A plan is taken whole: the one saved later wins, and it
-      keeps who saved it and when. One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
+      keeps who saved it and when ((stage 40, item 159) one with its parts' dates: put together part by part, cefJoin). One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
   async function cefMerge(z, pre, proj, fm, o) {
     const inc = cefClean(fm && fm.cef, true); if (!inc || !S.meta || !S.meta[proj]) return;
     const fresh = !!o.fresh, who = (o.update && o.update.from) || '', said = [];
@@ -26773,7 +27527,10 @@
     for (const P of inc.plans) {
       const i = G.plans.findIndex((x) => x.id === P.id), L = i >= 0 ? G.plans[i] : null, tomb = G.gone[P.id] || '';
       if (tomb && tomb >= String(P.at || '')) continue; // deleted on this phone after it was saved there: it stays deleted
+      const J = cefJoin(L, P); // ((stage 40, item 159) both phones' changes: each part's later change, cefJoin)
       if (!L) { G.plans.push(P); await take(P); if (!fresh) said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
+      else if (J && J.p) { G.plans[i] = J.p; await take(P); const n = J.took + J.gone; said.push(`CEF plan of ${cefLabel(J.p)}: ${n} change${n === 1 ? '' : 's'} from ${from(P)} added, yours kept`); }
+      else if (J && !J.p) { if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`); }
       else if (String(P.at || '') > String(L.at || '')) { G.plans[i] = P; await take(P); said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
       else if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`);
     }
@@ -26790,7 +27547,7 @@
       by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(...cefPhotoIds(lose));
       said.push(`CEF plan of ${cefLabel(keep)}: two were started; the one saved later is kept (${keep.by || 'no name'})`);
     }
-    cefPut(proj, G);
+    cefPut(proj, G, true);
     if (dropped.length) cefSweep(dropped, '').catch(() => {});
     if (fresh && G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
     else if (said.length) o.cefSaid = [...new Set(said)].join('; ');
@@ -26933,6 +27690,7 @@
      meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), D: the page's data overrides (D.rec renames, D.odf / D.run
      sizes as the page last knew them: kept as given, not read here), E: the drawing's edits, title: the title block's edits,
      set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
+     ((stage 40, item 159) and T, G: when each part was changed or taken away (splicePut2), for a merge part by part (splJoin); none from an older app)
      (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
   const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   /** A project's splicing work (v2), well formed (null: none, or not readable). */
@@ -26941,7 +27699,8 @@
     const D = splObj(s.D) || {}, E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
     let n = 0; try { n = JSON.stringify({ A: s.A, D, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
-    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) };
+    const dt = (x) => { if (!splObj(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }, T = dt(s.T); // ((stage 40, item 159) each part's date, when the app that saved it keeps them: T, G)
+    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40), ...(T ? { T, G: dt(s.G) || {} } : {}) };
   }
   /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
       replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
@@ -26967,7 +27726,15 @@
   /** Started: the v2 work when there is some (the page writes it only once started), else the v1 answers. */
   const spliceStarted = (name) => { const s2 = spliceOf2(name); if (s2) return !!s2.A.started; const s = spliceOf(name); return !!(s && s.A && s.A.started); };
   function splicePut(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice: s }; persist(); }
-  function splicePut2(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s }; persist(); }
+  /** (stage 40, item 159) The splicing details' parts (what is put together part by part at a merge) and their dates (s: a kept copy). */
+  const splParts = (s) => ({ A: s.A, D: s.D || {}, E: s.E || {}, title: s.title || {}, set: s.set || {} });
+  const splDated = (s) => (s ? { parts: splParts(s), T: s.T, G: s.G, at: s.at } : null);
+  /** Writes the v2 work; each part changed dated with the save (raw: as it is, a copy put together at a merge). Dates too many to keep: none (the old rule). */
+  function splicePut2(name, s, raw) {
+    let w = s;
+    if (!raw && s && splObj(s.A)) { const d = shDate(splDated(spliceOf2(name)), splParts(s), shSplGo, s.at), { T, G, ...r } = s; w = JSON.stringify(d).length > SPL_MAX ? r : { ...r, T: d.T, G: d.G }; }
+    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: w }; persist();
+  }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
   /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
@@ -26982,23 +27749,198 @@
     });
     return got ? { len: Math.round(tot), segW, loopW, lenM: Math.round(f.len || 0) } : { len: Math.round(f.len || 0) };
   }
+  /** (stage 35, item 125, the owner: "add on the cable details inside the splicing the AE if aerial FOC and UG for the underground") a cable's
+      placement for the splicing details: AE (aerial) or UG (underground), from its cable type; an existing one of no known type, from its
+      spans' (AE/UG when it has both); '' when nothing says. */
+  function splMeth(f, SB) {
+    const mo = (k) => { const c = CAB[k]; return c ? (c.method === 'UG' ? 'UG' : 'AE') : ''; }, own = mo(f.cab); if (own) return own;
+    const P = f.path.map(String), M = new Set(); for (let i = 1; i < P.length; i++) { const sp = SB && SB.get(spanKey(P[i - 1], P[i])), m = sp ? mo(sp.cable) : ''; if (m) M.add(m); }
+    return M.size > 1 ? 'AE/UG' : M.size ? [...M][0] : '';
+  }
+  /* (stage 36, items 130 and 131, the owner: "it should capture that ODF detials from the CEF and if the use updates the splcing ODF size or
+     name, it should reflect correct on the asplan and cef"; "the photo 3 does not show photo 5 and photo 6 closure on a riser Pole") A site's
+     CEF plan in the splicing details. One place for a site's ODF: where the site's CEF plan has an ODF, that ODF (its element in the plan:
+     its size, PROPOSED or EXISTING, where it stands, and its FDU ID, el.fdu) is the site's ODF. The page reads it (a record of its own,
+     cefodf-<plan>) and writes a size or an FDU ID back on it (setOdfSize, setFdu); the As-Plan's ODF record beside the site (45 m), when there
+     is one, takes a copy (its size and its ID, for the plan, the BOQ and the record form), from the page and when the CEF plan is saved
+     (splCefCopy). A site with no CEF plan, or a CEF plan with no ODF, as before. The CEF's closure on the riser pole (one it draws there, or the
+     one it adds where its UG cable meets the aerial one) and its UG cable come into the chain: ODF, UG cable, closure, the RUN's cable. The
+     closure stands on the As-Plan's pole when the riser pole is one (10 m: the RUN cut there, its stretch to the site is the UG cable), else on
+     a pole of its own (cefclo-<plan>: the RUN starts there); the UG cable is a cable of its own (cefug-<plan>, its size and its length to 0.1 m
+     the CEF's). A CEF plan with no closure there: the RUN at the ODF as before. Its engine (vendor/cef) works it out in a hidden frame of its
+     own, loaded once (splCefEngine, from splLibs and the page's start); the results kept per plan until it is saved again. */
+  const SPL_CEF_FILES = ['20_isokit', '30_core', '40_iso', '50_export'];
+  let splCefW = null, splCefP = null; const splCefMemo = new Map();
+  function splCefEngine() {
+    if (splCefW) return Promise.resolve(splCefW); if (splCefP) return splCefP;
+    splCefP = new Promise((res) => {
+      const f = document.createElement('iframe'); let done = false;
+      const end = () => { if (done) return; done = true; let w = null; try { w = f.contentWindow; } catch (e) { w = null; }
+        splCefW = w && typeof w.routeGeom === 'function' && typeof w.elLabel === 'function' && typeof w.geo === 'function' && typeof w.cables === 'function' ? w : null;
+        if (!splCefW) { splCefP = null; f.remove(); LOG.warn('splice.cef.engine', {}); } res(splCefW); };
+      f.hidden = true; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.title = 'CEF engine'; f.onload = end; setTimeout(end, 20000);
+      f.srcdoc = `<!doctype html><meta charset="utf-8">${SPL_CEF_FILES.map((n) => `<script src="vendor/cef/${n}.js"></script>`).join('')}`;
+      document.body.appendChild(f);
+    });
+    return splCefP;
+  }
+  /** The CEF engine for a project that has CEF plans (none: nothing loaded). */
+  const splCefNeed = (name) => (name && cefPlans(name).some((p) => p.pin) ? splCefEngine().catch(() => null) : Promise.resolve(null));
+  /** A site record's code as the page reads it (the part after "/" in its ID, else its ID's letters and digits). */
+  const splSiteCode = (p) => { const s = String((p && p.poleId) || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); };
+  /** A CEF plan's ODF element (on the site sketch, else inside a cabin): { e, S (the sketch it is on), cab } of a sketch, the one with id first. */
+  function splCefOdfOf(sk, id) {
+    const L = []; (sk && Array.isArray(sk.els) ? sk.els : []).forEach((e) => { if (!e) return; if (e.t === 'odf') L.push({ e, S: sk, cab: null });
+      if (e.t === 'cabin' && e.inside && Array.isArray(e.inside.els)) e.inside.els.forEach((q) => { if (q && q.t === 'odf') L.push({ e: q, S: e.inside, cab: e }); }); });
+    return (id ? L.find((x) => String(x.e.id) === String(id)) : null) || (id ? null : L[0] || null);
+  }
+  /** A CEF plan as the splicing details take it (null: nothing for them, or the engine not loaded): odf { el, ports, st, label, fdu }, and
+      for each cable of the plan that ends in a closure on a riser pole clos [{ k, el ('' the one the CEF adds), st, ll [lat, lon] of the
+      pole, cable, cores, len (m, to 0.1) }]. */
+  function splCefSum(plan) {
+    const W = splCefW; if (!W || !plan || !plan.sk) return null;
+    const k = `${plan.at}|${allowPct()}|${mloopLen()}`, m = splCefMemo.get(plan.id); if (m && m.k === k) return m.r;
+    let r = null;
+    try {
+      W.setAllowPct(allowPct()); if (typeof W.setLoopM === 'function') W.setLoopM(mloopLen());
+      const S = W.JSON.parse(JSON.stringify(plan.sk)), G = W.geo(S), ll = (x, y) => { const q = G ? G.ll(+x, +y) : null; return q && Number.isFinite(+q[0]) && Number.isFinite(+q[1]) ? [+q[0], +q[1]] : null; };
+      const o = splCefOdfOf(S, ''), e = o && o.e, lab = e ? W.elLabel(o.S, Object.assign(W.JSON.parse(W.JSON.stringify(e)), { fdu: '' })) : '';
+      const odf = e ? { el: String(e.id), ports: parseInt(String(e.size || ''), 10) || 0, st: e.st === 'P' ? 'Proposed' : 'Existing', label: String(lab || '').trim().toUpperCase(), fdu: String(e.fdu || '').trim().toUpperCase() } : null;
+      const rg = W.routeGeom(S), CB = W.cables(S), clos = [], pole = (q) => !!q && (q.t === 'rpole' || q.t === 'epole');
+      CB.forEach((R, kk) => {
+        const ug = R && R.ug && Array.isArray(R.ug.pts) ? R.ug.pts : []; if (ug.length < 2) return;
+        const P = (rg.parts || [])[kk] || (kk ? null : rg), j = P && P.join, ends = [ug[0], ug[ug.length - 1]].map((p) => [+p.x, +p.y]);
+        const pl = (j && j.pole) || S.els.find((q) => pole(q) && ends.some((p) => Math.hypot(q.x - p[0], q.y - p[1]) < 0.6)) || null; if (!pl) return;
+        const ex = S.els.find((q) => q && q.t === 'clo' && Math.hypot(q.x - pl.x, q.y - pl.y) < 0.6) || null, auto = !ex && !!(j && j.pole && j.auto);
+        if (!ex && !auto) return; /* (none: the cable goes on as one length, or no closure is drawn there) */
+        const cab = String(R.ug.cable || '').trim().toUpperCase(), sum = (P && P.sum) || {};
+        clos.push({ k: kk, el: ex ? String(ex.id) : '', st: ex && ex.st !== 'P' ? 'Existing' : 'New', ll: ll(pl.x, pl.y), cable: cab, cores: parseInt(cab, 10) || 0, len: Math.round((+sum.ugt || 0) * 10) / 10 });
+      });
+      r = odf || clos.length ? { odf, clos } : null;
+    } catch (e) { LOG.warn('splice.cef', errInfo(e)); r = null; }
+    splCefMemo.set(plan.id, { k, r }); return r;
+  }
+  /** The CEF plans of a project's sites put into what the page is given (recs, runs: changed in place): their ODFs, closures and UG cables
+      (see above). [{ plan, site, odf, clos: [record ids], ugs: [fids] }]. was (filled): what those records and RUNs were before (records
+      added: null), so the page can see the chain as it was and carry the site's answers over (a UG cable's cut: { run, site, clo }). */
+  function splCefIn(name, recs, runs, was) {
+    const out = []; if (!splCefW) return out;
+    const W = was || { recs: {}, runs: {} }, keepR = (r) => { if (!Object.prototype.hasOwnProperty.call(W.recs, r.id)) W.recs[r.id] = JSON.parse(JSON.stringify(r)); };
+    const by = new Map(recs.map((r) => [r.id, r])), used = new Set();
+    cefPlans(name).forEach((plan) => {
+      const site = plan.pin ? by.get(String(plan.pin)) : null; if (!site || site.element !== 'Site') return;
+      const sm = splCefSum(plan); if (!sm) return;
+      const pid = String(plan.id).replace(/[^A-Za-z0-9_-]+/g, '').slice(0, 40), o = { plan: plan.id, site: site.id, odf: '', clos: [], ugs: [] };
+      const near = recs.filter((r) => r.element === 'ODF' && !r.cef && haversine(r, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site)), atSite = (id) => id === site.id || near.some((r) => r.id === id);
+      if (sm.odf) {
+        const q = sm.odf, code = splSiteCode(site), part = q.fdu ? (code && q.fdu.startsWith(`${code}_`) && q.fdu.length > code.length + 1 ? q.fdu.slice(code.length + 1) : q.fdu) : near[0] ? near[0].poleId : '', id = `cefodf-${pid}`;
+        recs.push({ id, element: 'ODF', poleId: part, status: q.st, siteKind: '', closure: false, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: +site.lat, lon: +site.lon,
+          boq: { odf: q.ports ? `${q.ports}F` : '', conn: '', clo: '', cloSt: '', cloAuto: false, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: q.el, label: q.label } });
+        W.recs[id] = null; keepR(site); site._odf = id; o.odf = id;
+      }
+      sm.clos.forEach((c, i) => {
+        if (!c.ll) return;
+        /* the RUN that leaves the site (its first or last points the site or an ODF record beside it), the one whose next point is nearest the riser pole */
+        let best = null;
+        runs.forEach((R) => { if (R.cef) return; const P = R.path, n = P.length; if (n < 2) return;
+          [0, n - 1].forEach((e) => { if (used.has(`${R.fid}|${e}`) || !atSite(P[e])) return; const st = e ? -1 : 1; let x = e; while (x >= 0 && x < n && atSite(P[x])) x += st; if (x < 0 || x >= n) return;
+            const q = by.get(P[x]), d = q ? haversine(q, { lat: c.ll[0], lon: c.ll[1] }) : Infinity; if (!best || d < best.d) best = { R, e, x, q, d }; }); });
+        if (!best) return; /* (no RUN leaves the site yet: the closure waits for one) */
+        used.add(`${best.R.fid}|${best.e}`);
+        if (!W.runs[best.R.fid]) W.runs[best.R.fid] = JSON.parse(JSON.stringify({ path: best.R.path, segW: best.R.segW, loopW: best.R.loopW, len: best.R.len }));
+        const R = best.R, rev = best.e > 0, flip = (a) => (Array.isArray(a) ? a.slice().reverse() : a), P0 = rev ? flip(R.path) : R.path.slice(), sW = rev ? flip(R.segW) : R.segW && R.segW.slice(), lW = rev ? flip(R.loopW) : R.loopW && R.loopW.slice(), x = rev ? R.path.length - 1 - best.x : best.x;
+        const same = best.q && best.q.element === 'Pole' && best.d <= 10, sz = Math.max(c.cores, +R.size || 0), auto = sz ? `${CLO_CORES.find((v) => v >= sz) || 288}C` : '';
+        let cid, P1, S1 = null, L1 = null;
+        if (same) { /* the As-Plan's pole: the RUN cut there; its stretch to the site is the UG cable */
+          const q = best.q; cid = q.id; P1 = P0.slice(x); if (sW && lW) { S1 = sW.slice(x); L1 = lW.slice(x); } keepR(q);
+          if (!(q.closure || q.closureId)) { q.closure = true; q.boq = { ...q.boq, clo: auto, cloSt: c.st, cloAuto: true }; }
+          q.cef = { plan: plan.id, el: c.el };
+        } else { /* a pole of its own where the CEF has its riser pole: the RUN starts there */
+          cid = `cefclo-${pid}${i ? `-${i + 1}` : ''}`; P1 = [cid].concat(P0.slice(x)); if (sW && lW) { S1 = [sW[x - 1]].concat(sW.slice(x)); L1 = [0].concat(lW.slice(x)); }
+          const q = { id: cid, element: 'Pole', poleId: '', status: c.st === 'Existing' ? 'Existing' : 'Proposed', siteKind: '', closure: true, closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', lat: c.ll[0], lon: c.ll[1],
+            boq: { odf: '', conn: '', clo: auto, cloSt: c.st, cloAuto: true, napType: '', napSt: '', nap2Type: '', nap2St: '' }, cef: { plan: plan.id, el: c.el } };
+          recs.push(q); by.set(cid, q); W.recs[cid] = null;
+        }
+        const hv = (a) => { let t = 0; for (let j = 1; j < a.length; j++) { const u = by.get(a[j - 1]), w = by.get(a[j]); if (u && w) t += haversine(u, w); } return t; };
+        if (S1) { R.segW = rev ? flip(S1) : S1; R.loopW = rev ? flip(L1) : L1; R.len = Math.round(S1.reduce((t, v) => t + (+v || 0), 0) + L1.reduce((t, v) => t + (+v || 0), 0)); }
+        else if (same) { const h0 = hv(P0), h1 = hv(P1); if (h0 > 0) R.len = Math.round((+R.len || 0) * h1 / h0); }
+        R.path = rev ? flip(P1) : P1;
+        const fid = `cefug-${pid}${i ? `-${i + 1}` : ''}`;
+        runs.push({ fid, n: 0, ex: false, size: c.cores, cab: '', fam: '', notSet: !c.cores, fpt: 12, cid: '', meth: 'UG', len: c.len, dec: true, path: [site.id, cid], sizes: c.cores ? [c.cores] : SPL_NEW_SIZES.slice(), cef: plan.id, cable: c.cable, cut: { run: R.fid, site: site.id, clo: cid } });
+        o.clos.push(cid); o.ugs.push(fid);
+      });
+      out.push(o);
+    });
+    return out;
+  }
+  /** A size or an FDU ID set on the page for an ODF of a CEF plan (cefodf-<plan>): written on its element in the CEF plan, and on the
+      As-Plan's ODF record beside the site (its copy). ch: { size } (n 0: none) or { fdu } (the whole FDU ID or its ODF's part). */
+  async function splCefSetOdf(recId, ch) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no };
+    const name = splNow.name, d0 = spliceData(name), r0 = d0.records.find((r) => r.id === recId), info = r0 && r0.cef;
+    const G = cefOf(name), i = info ? G.plans.findIndex((p) => p.id === info.plan) : -1;
+    if (i < 0) return { ok: false, msg: 'That CEF plan has no ODF any more: close the splicing details and open them again' };
+    const plan = G.plans[i], sk = JSON.parse(JSON.stringify(plan.sk)), o = splCefOdfOf(sk, info.el), site = points.find((x) => String(x.id) === String(plan.pin) && x.project === name);
+    if (!o || !site) return { ok: false, msg: 'That CEF plan has no ODF any more: close the splicing details and open them again' };
+    const res = {}; let size = null, part = null;
+    if (Object.prototype.hasOwnProperty.call(ch, 'size')) {
+      const n = +ch.size; if (!(n === 0 || BOQ_OPT.odf.includes(`${n}F`))) return { ok: false, msg: `An FDU comes in ${BOQ_OPT.odf.join(', ')}` };
+      size = n ? `${n}F` : ''; if (size) o.e.size = size; else delete o.e.size;
+    }
+    if (Object.prototype.hasOwnProperty.call(ch, 'fdu')) {
+      const code = splSiteCode(site); let v = String(ch.fdu == null ? '' : ch.fdu).trim().toUpperCase();
+      if (code && v.startsWith(`${code}_`) && v.length > code.length + 1) v = v.slice(code.length + 1);
+      v = v.slice(0, 40); part = v; res.poleId = v; if (v) o.e.fdu = code ? `${code}_${v}` : v; else delete o.e.fdu; /* ('' : as the page names it again, <site code>_FDU_001: the Undo of a first ID) */
+    }
+    if (JSON.stringify(sk) !== JSON.stringify(plan.sk)) {
+      G.plans[i] = { ...plan, sk, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }; delete G.gone[plan.id]; cefPut(name, G);
+      LOG.info('splice.cef.odf', { size: size != null, fdu: part != null });
+    }
+    const err = await splCefCopy(name, G.plans[i], { size, part }); if (err) return { ok: false, msg: err };
+    if (splNow) splNow.wrote = true;
+    return { ok: true, msg: '', ...res, project: spliceData(name) };
+  }
+  /** The As-Plan's copy of a CEF plan's ODF: the ODF record nearest its site (45 m) takes its size and its FDU ID (what changed: want
+      { size, part }; none given: as the plan has them). '' or why not. */
+  async function splCefCopy(name, plan, want) {
+    const site = plan && plan.pin ? points.find((x) => String(x.id) === String(plan.pin) && x.project === name && elemOf(x) === 'Site') : null; if (!site) return '';
+    const p = points.filter((x) => x.project === name && elemOf(x) === 'ODF' && haversine(x, site) <= 45).sort((a, b) => haversine(a, site) - haversine(b, site))[0]; if (!p) return '';
+    const o = splCefOdfOf(plan.sk, ''), w = want || {}, code = splSiteCode(site);
+    let size = w.size, part = w.part;
+    if (!want && o) { size = String(o.e.size || '') || null; const f = String(o.e.fdu || '').trim().toUpperCase(); part = f ? (code && f.startsWith(`${code}_`) && f.length > code.length + 1 ? f.slice(code.length + 1) : f) : null; }
+    const b0 = p.boq || {}, boq = { ...b0 }, rec = { ...p, boq }; let ch = false;
+    if (size != null && (b0.odf || '') !== size && (size === '' || BOQ_OPT.odf.includes(size))) { if (size) boq.odf = size; else delete boq.odf; ch = true; }
+    if (part != null && part && String(p.poleId || '') !== part) { rec.poleId = part; ch = true; }
+    if (!ch) return '';
+    if (tmHooks.locked && tmHooks.locked(p.id, 'edit')) return '';
+    const r1 = { ...rec, updated: new Date().toISOString(), updatedBy: byLine() };
+    try { await dbPut('points', r1); } catch (e) { LOG.warn('splice.cef.copy', errInfo(e)); return 'The As-Plan’s ODF record could not be saved: try again'; }
+    const j = points.findIndex((x) => x.id === p.id); if (j >= 0) points[j] = r1;
+    changedAfterApproval(name, 'record'); renderPoles(); return '';
+  }
   function spliceData(name) {
     const m = pmeta(name), F = siteFieldsOf(name), sfm = sfMeta(F), task = m.taskId && S.cloud && (S.cloud.tasks || []).find((t) => t.id === m.taskId);
     const slim = (p) => { const b = p.boq || {};
-      return { id: String(p.id), element: elemOf(p), poleId: String(p.poleId || recName(p) || ''), status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
+      return { id: String(p.id), element: elemOf(p), poleId: elemOf(p) === 'Site' ? siteNameOf(name, p) : String(p.poleId || recName(p) || ''), /* ((stage 36, item 129) a site: its own name and ID, else the project's) */ status: p.status || '', siteKind: p.siteKind || '', closure: !!p.closure, closureId: p.closureId || '',
         nap: !!p.nap, napId: p.napId || '', nap2: !!p.nap2, nap2Id: p.nap2Id || '', lat: +p.lat, lon: +p.lon,
         boq: { odf: b.odf || '', conn: b.conn || '', clo: b.clo || '', cloSt: b.cloSt || '', cloAuto: !!b.cloAuto, napType: b.napType || '', napSt: b.napSt || '', nap2Type: b.nap2Type || '', nap2St: b.nap2St || '' } }; };
     const R = name === S.project ? routeModel() : null, list = R && R.fib ? R.fib.list : []; // (the cables as Route has them: their paths on the records there are)
     const LA = R ? (() => { try { return autoLoops(projPoints(), R); } catch (e) { return null; } })() : null, SB = R ? new Map(R.spans.map((s) => [spanKey(s.ia, s.ib), s])) : null; // ((stage 29, item 77) the PMI's figures)
     const runs = list.filter((f) => f.path.length > 1).map((f) => ({ fid: fidOf(f), n: f.n, ex: !!f.ex, size: f.ex ? exCores(f) : (CAB[f.cab] || {}).cores || 0, cab: f.ex ? '' : f.cab || '',
-      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), ...splRunLen(f, SB, LA), path: f.path.map(String),
+      fam: f.ex ? '' : (CAB[f.cab] || {}).fam || '', notSet: !f.ex && !CAB[f.cab], fpt: +f.fpt === 6 ? 6 : 12, cid: String(f.cableId || ''), meth: splMeth(f, SB), ...splRunLen(f, SB, LA), path: f.path.map(String),
       sizes: f.ex ? EX_SIZES.slice() : SPL_NEW_SIZES.slice() }));
     const site = sfm.siteName || m.siteName || (task && task.project) || '', planId = sfm.plaId || m.plaId || (task && task.site) || '';
     const g = cefSign(), T = tmTeam(name), ck = T && T.accepted ? String(T.accepted.byName || T.accepted.by || '') : ''; // (the names of the CEF sheets: the same three)
+    const records = points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim);
+    const was = { recs: {}, runs: {} }, cef = splCefIn(name, records, runs, was); // ((stage 36, items 130 and 131) the sites' CEF plans: their ODFs, closures on the riser pole and UG cables)
+    const meet = {}, conn = []; if (R) { const F0 = fibers(name), by = new Map(routePts().map((p) => [p.id, p])); // ((stage 38, item 147) where cables end with no closure: Connected, a closure, a dummy NAP (meetHow))
+      F0.forEach((f) => [f.path[0], f.path[f.path.length - 1]].forEach((id) => { if (meet[String(id)] || conn.some((c) => c.id === String(id))) return; const mh = meetHow(id, F0, by);
+        if (mh.cn) conn.push({ id: String(id), a: fidOf(mh.at[0]), b: fidOf(mh.at[1]) }); /* ((stage 39, item 152) an AE cable going on as its UG cable there: one cable on the page) */
+        else if (mh.at.length + mh.loose.length > 1) meet[String(id)] = { join: mh.join || mh.link, dn: mh.dn, same: mh.same, ...(mh.link ? { riser: true } : {}) }; })); }
     return { id: name, name, site, refNames: [],
       title: { company: m.contractor || (S.user && S.user.company) || '', project: sfGet(F, /project\s*name/i) || (planId || site ? '' : name), /* (no site details yet: the project's own name) */ planId, site, exchange: sfGet(F, /exchange/i), dwgNo: sfGet(F, /dwg|drawing\s*no/i), date: todayIso(), note: '',
         sign: [{ name: g.by || (S.user && S.user.name) || '', role: 'PREPARED BY' }, { name: g.chk || ck, role: 'CHECKED BY' }, { name: g.apr || '', role: 'APPROVED BY' }] },
-      records: points.filter((p) => p.project === name && (SV_ELEMENTS.includes(elemOf(p)) || isJn(p))).sort((x, y) => (x.created < y.created ? -1 : x.created > y.created ? 1 : 0)).map(slim), runs };
+      records, runs, ...(cef.length ? { cef, cefWas: was } : {}), ...(Object.keys(meet).length ? { meet } : {}), ...(conn.length ? { conn } : {}), ...(splSymC && splSymC.name === name ? { napSyms: splSymC.syms } : {}) }; // ((stage 40, item 153) napSyms: the NAP boxes as the Drawing draws them, as last read) (cefWas: the chain as it was without them, for the page's carry-over of the site's answers)
   }
   /** Opens the splicing details of a project (an As-Plan or As-Built with cables). o.focus: the record to show first (a site or a closure). */
   async function spliceOpen(name, o) {
@@ -27016,7 +27958,7 @@
     return true;
   }
   async function spliceInit() {
-    const c = splNow; if (!c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name);
+    const c = splNow; if (!c) return null; await splCefNeed(c.name); if (splNow !== c) return null; await splSymRead(c.name); if (splNow !== c) return null; const s = spliceOf(c.name), s2 = spliceOf2(c.name); // ((stage 36, items 130 and 131) the CEF engine first, for its sites' CEF plans)
     return { project: spliceData(c.name), saved: s ? { A: s.A, tube: s.tube } : null, stage: svPurpose(c.name) === 'As-built' ? 'built' : 'plan', viewOnly: cefLockText(c.name), focus: c.focus, back: c.back, ver: `${APP_NAME} ${VER_LABEL}`,
       saved2: s2 ? { v: 2, A: s2.A, D: s2.D, E: s2.E, title: s2.title, set: s2.set, at: s2.at } : null }; // (stage 26: the v2 work first; saved (v1) kept for the page to upgrade a v1 project once)
   }
@@ -27068,6 +28010,7 @@
   }
   /** An FDU's size on the page: the ODF record's size (plan and BOQ). n 0: no size (the Undo of a first size). */
   async function spliceSetOdf(recId, n) {
+    if (/^cefodf-/.test(String(recId))) return splCefSetOdf(String(recId), { size: n }); // ((stage 36, item 130) the ODF of a CEF plan: written there)
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
@@ -27097,6 +28040,7 @@
       { ok, msg, written: [fields], overlay: [fields], project }. */
   async function spliceSetEnc(recId, ch) {
     const no = splWriteNo(); if (no) return { ok: false, msg: no, written: [], overlay: [] };
+    if (/^cefclo-/.test(String(recId))) return { ok: true, msg: '', written: [], overlay: Object.keys(ch || {}), project: spliceData(splNow.name) }; // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its ID and size kept with the splicing)
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name), el = p ? elemOf(p) : '', pole = el === 'Pole';
     if (!p) return { ok: false, msg: 'That record is not in the project any more', written: [], overlay: [] };
     if (!pole && !UG_BOXES.has(el)) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box', written: [], overlay: [] };
@@ -27137,12 +28081,13 @@
       ID (DMX01_FDU_002) or the ODF's part (FDU_002): the page puts its site's code before it, so the code of a site within 45 m (as the page
       pairs them) is taken off its front. { ok, msg, poleId, project }. */
   async function spliceSetFdu(recId, id) {
+    if (/^cefodf-/.test(String(recId))) return splCefSetOdf(String(recId), { fdu: id }); // ((stage 36, item 130) the ODF of a CEF plan: written there)
     const no = splWriteNo(); if (no) return { ok: false, msg: no };
     const name = splNow.name, p = points.find((x) => String(x.id) === recId && x.project === name);
     if (!p || elemOf(p) !== 'ODF') return { ok: false, msg: 'That ODF record is not in the project any more' };
     const lk = tmHooks.locked ? tmHooks.locked(p.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
     let v = String(id == null ? '' : id).trim().toUpperCase();
-    const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = String(x.poleId || ''), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); });
+    const codes = points.filter((x) => x.project === name && elemOf(x) === 'Site' && haversine(x, p) <= 45).map((x) => { const s = siteNameOf(name, x), i = s.indexOf('/'); return (i < 0 ? s.replace(/[^A-Za-z0-9]+/g, '') : s.slice(i + 1).trim()).toUpperCase(); }); // ((stage 36, item 129) the site's name as the page shows it)
     const cut = codes.filter(Boolean).sort((a, c) => c.length - a.length).find((c) => v.startsWith(`${c}_`) && v.length > c.length + 1); if (cut) v = v.slice(cut.length + 1);
     v = v.slice(0, 40); if (!v) return { ok: false, msg: 'An FDU needs an ID (e.g. FDU_002)' };
     if ((p.poleId || '') !== v) {
@@ -27151,6 +28096,73 @@
     }
     return { ok: true, msg: '', poleId: v, project: spliceData(name) };
   }
+  /* (stage 38, items 146 and 147) The plan changed from the splicing details, as the user changes it on the plan (one step of the page, with its
+     Undo): v.act 'off' (the closure or dummy NAP at record recId taken off the plan, v.type 'closure' | 'dnap': the pole's or box's Closure (or
+     NAP) answer off, as its form's switch, or the Closure / NAP pin that holds it (v.pin) deleted, as its record's Delete), 'join' (the two
+     cables that end at recId made one cable, no closure: meetHow, rtConnect), 'clo' / 'dn' (a closure or a dummy NAP added there, as Route's
+     question adds one), 'back' (one of these undone: v.key, what it changed kept here; its answer's back is the change again, for Redo).
+     Drawing editing allowed, the record's lock, the approval (changedAfterApproval) and the Drawing's ↶ (when it is open on the project) as the
+     plan's own edits. { ok, msg, project, back: what undoes it }. */
+  const splPlanSnaps = new Map();
+  async function splicePlanEdit(recId, v) {
+    const no = splWriteNo(); if (no) return { ok: false, msg: no };
+    if (!permOk('edit')) return { ok: false, msg: permAsk('edit') };
+    const name = splNow.name, o = v && typeof v === 'object' ? v : {}, id = String(recId);
+    if (o.act === 'back') return splPlanBack(name, String(o.key || ''));
+    const p = points.find((x) => String(x.id) === id && x.project === name), el = p ? elemOf(p) : '';
+    if (!p) return { ok: false, msg: 'That record is not in the project any more' };
+    if (!(el === 'Pole' || UG_BOXES.has(el))) return { ok: false, msg: 'A closure or a dummy NAP is on a pole, a handhole, a manhole or a service box' };
+    let pin = o.act === 'off' && o.pin && String(o.pin) !== id ? points.find((x) => String(x.id) === String(o.pin) && x.project === name) : null; if (pin && !['Closure', 'NAP'].includes(elemOf(pin))) pin = null;
+    const tgt = pin || p, lk = tmHooks.locked ? tmHooks.locked(tgt.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) };
+    const key = `pe${uid()}`, snap = { v: JSON.parse(JSON.stringify(o)), recs: [JSON.parse(JSON.stringify(tgt))], ph: [], route: null }, now = new Date().toISOString(), nm = p.poleId || '(no ID)';
+    let what = '';
+    try {
+      if (o.act === 'off') {
+        const dn = o.type === 'dnap', nb = o.type === 'nap', box = o.box === 'nap2' ? 'nap2' : 'nap', wd = nb ? 'NAP box' : dn ? 'dummy NAP' : 'closure'; // ((stage 39, item 149) nb: a NAP box (not a dummy NAP), the pole's first or second (box), or its NAP record (pin))
+        if (pin) { // (its record's Delete: the record and its photos, its spans and cables (a cable through it stays joined), the deletion passed on)
+          for (const x of allPids(pin)) { const st = await dbGet('photos', x).catch(() => null); if (st) snap.ph.push(st); }
+          const onR = links().some(([a, b]) => a === pin.id || b === pin.id) || fibers().some((f) => f.path.includes(pin.id)); if (onR) snap.route = routeSnap();
+          await dbDel('points', pin.id); await deletePhotosIfUnused(allPids(pin), new Set([pin.id])); points = points.filter((x) => x.id !== pin.id);
+          if (onR) { const q = routeDrop(new Set([pin.id]), links(), fibers()); setRoute(q.l, q.f); }
+          S.meta = S.meta || {}; const mm = { ...(S.meta[name] || {}) }; mm.gone = { ...(mm.gone || {}), [pin.id]: now }; S.meta[name] = mm; persist(); changedAfterApproval(name, 'delete');
+          what = `${wd} deleted`;
+        } else {
+          const b0 = p.boq || {}, has = nb ? (box === 'nap2' ? (p.nap2 || p.nap2Id) && !/dummy/i.test(b0.nap2Type || '') : (p.nap || p.napId) && !/dummy/i.test(b0.napType || ''))
+            : dn ? (p.nap || p.napId) && /dummy/i.test(b0.napType || '') : p.closure || p.closureId;
+          if (!has) return { ok: false, msg: `There is no ${wd} at ${nm} on the plan any more` };
+          const err = await splWriteRec(p, { ...FIELD_OFF[nb ? box : dn ? 'nap' : 'closure'](p), updated: now, updatedBy: byLine() }, 'planoff'); if (err) return { ok: false, msg: err };
+          what = `${wd} off in its record`;
+        }
+      } else if (o.act === 'join') {
+        const F = fibers(), R0 = routeSnap(), lk = meetHow(p.id, F).link; if (!(lk ? rtLink(p.id, F) : rtConnect(p.id, F))) return { ok: false, msg: 'Not one cable here: the cables differ (type or size), or more than two meet. A closure joins them' };
+        snap.route = R0; snap.recs = []; setRoute(null, F); if (routeMode) routeUndo.push(R0); what = lk ? 'cables connected, AE to UG (no closure)' : 'cables joined (no closure)'; // ((stage 39, item 152))
+      } else if (o.act === 'clo' || o.act === 'dn') {
+        if (p.closure || p.closureId || p.nap || p.napId) return { ok: false, msg: `${nm} has a closure or a NAP on the plan already` };
+        if (o.act === 'dn' && !meetHow(p.id).dn) return { ok: false, msg: 'A dummy NAP goes on a pole where the cables are the same cable (and none a figure 8): a closure here' };
+        if (!(o.act === 'dn' ? await rtAddDummyNap(p.id) : await rtAddClosure(p.id))) return { ok: false, msg: 'Not saved: try again' };
+        what = o.act === 'dn' ? 'dummy NAP added' : 'closure added';
+      } else return { ok: false, msg: 'This G-eSAA cannot do that yet: update the app' };
+    } catch (e) { LOG.warn('splice.plan', errInfo(e)); return { ok: false, msg: 'The plan could not be saved: try again' }; }
+    if (splNow) splNow.wrote = true; renderPoles();
+    splPlanSnaps.set(key, snap); while (splPlanSnaps.size > 80) splPlanSnaps.delete(splPlanSnaps.keys().next().value);
+    try { if (drw && drw.project === name) drwUndoPush(`${what} (splicing details)`, snap.recs.length ? snap.recs : null, { ph: snap.ph, route: snap.route }); } catch (e) { /* the Drawing's ↶ only */ }
+    LOG.info('splice.plan', { act: o.act, pin: !!pin, el });
+    return { ok: true, msg: '', project: spliceData(name), back: { act: 'back', key } };
+  }
+  /** (stage 38) A plan change from the splicing details undone: the records, photos and route as they were; its answer's back: the change again. */
+  async function splPlanBack(name, key) {
+    const s = splPlanSnaps.get(key); if (!s) return { ok: false, msg: 'The splicing details were opened again since: change it on the plan' };
+    for (const r of s.recs) { const lk = tmHooks.locked ? tmHooks.locked(r.id, 'edit') : ''; if (lk) return { ok: false, msg: String(lk) }; }
+    try {
+      for (const x of s.ph) await dbPut('photos', x).catch(() => {});
+      if (s.recs.length) { const mm = { ...(S.meta[name] || {}) }, g = { ...(mm.gone || {}) };
+        for (const r of s.recs) { await dbPut('points', r); const i = points.findIndex((x) => x.id === r.id); if (i >= 0) points[i] = r; else points.push(r); delete g[r.id]; rtAskedOff(r.id); }
+        mm.gone = g; if (!Object.keys(g).length) delete mm.gone; S.meta[name] = mm; persist(); changedAfterApproval(name, 'record'); }
+      if (s.route) setRoute(s.route.l, s.route.f);
+    } catch (e) { LOG.warn('splice.plan.back', errInfo(e)); return { ok: false, msg: 'The plan could not be saved: try again' }; }
+    splPlanSnaps.delete(key); if (splNow) splNow.wrote = true; renderPoles(); LOG.info('splice.plan.back', { act: s.v.act });
+    return { ok: true, msg: '', project: spliceData(name), back: s.v };
+  }
   /** A new cable of n fibers: the cable type of that size, in the RUN's own family first, then the project's, figure 8, UG, light. */
   const splCab = (f, n) => { const pc = pmeta().cable, fams = [CAB[f.cab] && CAB[f.cab].fam, CAB[pc] && CAB[pc].fam, 'fig8', 'conv', 'ug', 'convug', 'light'].filter(Boolean);
     for (const fam of fams) { const k = Object.keys(CAB).find((x) => CAB[x].fam === fam && CAB[x].cores === n); if (k) return k; } return ''; };
@@ -27158,6 +28170,7 @@
   /** A cable (RUN) changed on the page: o = { size | cab, fpt, cid }. Written on the RUN as Route writes it (the closures' sizes follow). */
   async function spliceSetRun(fid, o) {
     let no = splWriteNo(); if (no) return { ok: false, msg: no };
+    if (/^cefug-/.test(String(fid))) return { ok: false, msg: 'This UG cable is the CEF plan’s: change it in the CEF plan' }; // ((stage 36, item 131))
     const c = splNow, name = c.name, F = fibers(name), f = F.find((x) => fidOf(x) === fid);
     if (!f) return { ok: false, msg: 'This cable is not in the route any more' };
     let L2 = null;
@@ -27221,8 +28234,17 @@
     LOG.info('splice.map', { el: elemOf(p) });
     splBack = { name: c.name, place: splPlace(place) }; // (stage 29, item 71) where the page was, for ‹ Back to splicing
     await closeAll(); hlId = p.id; hlFrom = 'splice'; hlQ = ''; hlSpl = c.name; hlDraw();
-    map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19));
+    map.setView([+p.lat, +p.lon], Math.max(map.getZoom(), 19)); mapPulse(+p.lat, +p.lon); // ((stage 40, item 156) it pulses)
     return true;
+  }
+  /* (stage 40, item 156) the map's pulse on what Show on the map found: three red rings grow out of it, one after the other, for about 3 s (CSS; reduced
+     motion: one ring, still), then gone (the found record's own ring stays) */
+  let mapPulseM = null;
+  function mapPulse(lat, lon) {
+    if (!document.getElementById('gesaaPulseCss')) { const st = document.createElement('style'); st.id = 'gesaaPulseCss'; st.textContent = '.gesaa-pulse{pointer-events:none}.gesaa-pulse i{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border:4px solid rgba(240,62,62,.95);border-radius:50%;opacity:0;animation:gpulse 1.1s ease-out 3}.gesaa-pulse i:nth-child(2){animation-delay:.5s}.gesaa-pulse i:nth-child(3){animation-delay:1s}@keyframes gpulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(5.5);opacity:0;border-width:1px}}@media (prefers-reduced-motion:reduce){.gesaa-pulse i{animation:none;opacity:1;transform:scale(2.2)}.gesaa-pulse i+i{display:none}}'; document.head.appendChild(st); }
+    if (mapPulseM) { map.removeLayer(mapPulseM); mapPulseM = null; }
+    const m = L.marker([lat, lon], { keyboard: false, interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'gesaa-pulse', html: '<i></i><i></i><i></i>', iconSize: [0, 0] }) }).addTo(map); mapPulseM = m;
+    setTimeout(() => { if (mapPulseM === m) { map.removeLayer(m); mapPulseM = null; } }, 3400);
   }
   /* (stage 29, item 71, the owner: "If show on map clicked, add go back to splicing and it should go back to where it is in splicing. Add show
      on drawing") where the page was when it showed a record on the map or the Drawing (its view, zoom and pan, panel, selection, View / Edit),
@@ -27248,7 +28270,7 @@
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const it = drw && drw.items.find((x) => String(x.p.id) === id); if (!it) { splBackSync(); return false; }
     const cv = $('drawCanvas'); drw.view = { ...drw.view, sc: Math.max(drw.view.sc || 0, cv.width / 90) };
-    drw.found = String(it.p.id); drawCefShow(it.p.id); splBackSync();
+    drw.found = String(it.p.id); drw.pulse = { id: String(it.p.id), t0: performance.now(), tm: 0 }; drawCefShow(it.p.id); splBackSync(); // ((stage 40, item 156) it pulses)
     return true;
   }
   /* (stage 30, item 80, the owner: "add pressing esc on keyboard goes back to splicing") Esc on the Drawing or the map after Show: back */
@@ -27258,9 +28280,44 @@
     if (top !== 'drawing' && !onMap) return;
     e.preventDefault(); e.stopPropagation(); splBackGo();
   }, true);
-  window.__spliceHost = { init: () => spliceInit(), data: async () => (splNow ? spliceData(splNow.name) : null), save: (o) => spliceSave(o),
+  /* (stage 40, item 153, the owner: "to reduce confusion, just use the model block in the drawing same for the splicing single line diagram") each kind
+     of NAP box of this project as the plan draws it (item 157): GeDxfTpl.napShape, the plan's own NAP box from the company template (its block, its
+     lines at Plan style's "NAP boxes: lines", its texts along its long side or level as "NAP box labels" says), in the block's own way, centred, block
+     units: { '<NAP type>|new' | '<NAP type>|ex': { w, h, lw (mm on the sheet), block, prims: [{ k: 'pl', pts, close } | { k: 'fl', pts } | { k: 'tx', p,
+     s, h, rot, ha, va }] } }. A kind the template has no block for (or no template, the simple DXF): not given, and the splicing draws its own. */
+  let splSymC = null, splSymK = null; // (the last read: { name, syms }; the shapes made from one template at one Plan style: { txt, lw, ta, by })
+  async function splSymRead(name) { let syms = {}; try { syms = await spliceNapSyms(); } catch (e) { LOG.warn('splice.napsym', errInfo(e)); } splSymC = { name, syms }; return syms; }
+  async function spliceNapSyms() {
+    const out = {}; if (dxfMode() !== 'tpl') return out;
+    const txt = await seedText(S.project).catch(() => null); if (typeof txt !== 'string' || !txt) return out;
+    if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfTpl || typeof GeDxfTpl.napShape !== 'function') return out; // (loaded when first needed, as the plan does)
+    const st = plStyle().nap || {}, lw = st.lw === 'thin' ? 'thin' : +st.lw || 50, ta = st.ta === 'level' ? 'level' : 'along';
+    if (!splSymK || splSymK.txt !== txt || splSymK.lw !== lw || splSymK.ta !== ta) splSymK = { txt, lw, ta, by: new Map() };
+    const want = new Set(), key = (t, ex) => `${t || 'NAP 1x8'}|${ex ? 'ex' : 'new'}`;
+    projPoints().forEach((p) => { const b = p.boq || {};
+      if (elemOf(p) === 'NAP') want.add(key(b.napType, p.status === 'Existing'));
+      if (p.nap || p.napId) want.add(key(b.napType, b.napSt === 'Existing'));
+      if (p.nap2 || p.nap2Id) want.add(key(b.nap2Type, b.nap2St === 'Existing')); });
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    for (const k of want) {
+      if (!splSymK.by.has(k)) { const [type, ex] = k.split('|'); let s = null;
+        try { s = GeDxfTpl.napShape(txt, type, ex === 'ex', { lw }); } catch (e) { LOG.warn('splice.napshape', { type, ...errInfo(e) }); }
+        let sym = null;
+        if (s && s.w > 0 && s.h > 0) {
+          const prims = [];
+          (s.lines || []).forEach((l) => { if (l && Array.isArray(l.pts) && l.pts.length > 1) prims.push(l.fill ? { k: 'fl', pts: l.pts } : { k: 'pl', pts: l.pts, close: !!l.closed }); });
+          (s.texts || []).forEach((t) => { if (t && String(t.s || '').trim()) prims.push({ k: 'tx', p: [r3(+t.x || 0), r3(+t.y || 0)], s: String(t.s), h: r3(+t.h || 1), rot: ta === 'level' ? 0 : +t.a || 0, ha: +t.ha || 0, va: +t.va || 0 }); });
+          if (prims.some((o) => o.k !== 'tx')) sym = { w: s.w, h: s.h, lw: s.lw == null ? 0.25 : r3(s.lw / 100), block: s.block, prims }; // (Thin: the template's own lines, drawn at 0.25 mm)
+        }
+        splSymK.by.set(k, sym); }
+      const sym = splSymK.by.get(k); if (sym) out[k] = sym;
+    }
+    return out;
+  }
+  window.__spliceHost = { init: () => spliceInit(), data: async () => { if (splNow) await splSymRead(splNow.name); return splNow ? spliceData(splNow.name) : null; }, save: (o) => spliceSave(o),
     setOdfSize: (id, n) => spliceSetOdf(String(id), Math.round(+n) || 0), setRun: (fid, o) => spliceSetRun(String(fid), o && typeof o === 'object' ? { ...o } : {}),
     setEnclosure: (id, ch) => spliceSetEnc(String(id), ch && typeof ch === 'object' ? JSON.parse(JSON.stringify(ch)) : {}), setFdu: (id, name) => spliceSetFdu(String(id), name), // (stage 26)
+    planEdit: (id, v) => splicePlanEdit(String(id || ''), v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : {}), // (stage 38, items 146 and 147)
     deliver: (n, d, k) => spliceDeliver(n, d, k), close: () => { if (stack[stack.length - 1] === 'spliceSheet') closeSheet(); }, exporter: () => exporterInfo(),
     showOnMap: (id, place) => spliceShowOnMap(String(id || ''), place), showOnDrawing: (id, place) => spliceShowOnDrawing(String(id || ''), place), addPhoto: (f) => splAddPhoto(f), photo: (id, big) => splPhotoSrc(String(id || ''), !!big) }; // (stage 28, item 68) photos on an element
   /* (stage 28, item 68) Photos on an element of the splicing (a closure, an ODF, a dummy NAP, a bypass, a cable): kept in the photo store
@@ -27297,23 +28354,40 @@
     }
   }
   splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
-  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). */
+  /** (stage 40, item 159) The v2 work that came (inc) put together with this phone's (cur) part by part, when the copy that came keeps its parts' dates and
+      neither rule of a whole copy applies (ours started, theirs never: ours kept); null: the old rule (the one saved later, whole). { s, took, gone, kept } */
+  function splJoin(cur, inc) {
+    if (!cur || !inc || !inc.T || splMergeWhich(cur, inc) === 'started') return null;
+    const j = shJoin(splDated(cur), splDated(inc), shSplGo); if (!j) return null;
+    if (!j.took && !j.gone) return { s: null, took: 0, gone: 0, kept: j.kept };
+    const P = j.parts, mine = !cur.o || cur.o === cefMe(), w = mine || String(cur.at) >= String(inc.at) ? cur : inc, A = splObj(P.A) ? P.A : {};
+    if (cur.A.started || inc.A.started) A.started = true;
+    const s = spliceClean2({ v: 2, ...P, A, at: j.at, by: w.by, o: w.o, made: [cur.made, inc.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G });
+    return s ? { s, took: j.took, gone: j.gone, kept: j.kept } : null;
+  }
+  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). ((stage 40, item 159) the v2
+      work from an app that dates its parts: put together part by part, splJoin) */
   async function spliceMerge(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
     if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
     // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
     const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
-    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
+    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', J = inc2 ? splJoin(spliceOf2(proj), inc2) : null;
+    let w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
+    if (J) w2 = J.s ? 'join' : J.kept ? 'later' : ''; // ((stage 40, item 159) put together: each part's later change)
     if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2); } // ((stage 28) its photos from the file first)
-    o.splSaid = say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
-    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take', v2: w2 || '-' });
+    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2, true); } // ((stage 28) its photos from the file first)
+    if (w2 === 'join') { await splPhotosIn(z, pre, J.s).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, J.s, true); }
+    const n = J ? J.took + J.gone : 0, said = w2 === 'join' ? `Splicing details: ${n} change${n === 1 ? '' : 's'} from ${by(inc2)} added, yours kept` : '';
+    o.splSaid = said || say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
+    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take' || w2 === 'join', v2: w2 || '-', ...(J ? { parts: n, kept: J.kept } : {}) });
   }
   /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
   const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
   /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). (stage 26: the v2 work too) */
   const spliceIncoming = (fm, proj) => { const here = allProjects().includes(proj), inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2);
-    return (inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
+    const J = inc2 && here ? splJoin(spliceOf2(proj), inc2) : null; // ((stage 40, item 159) put together part by part: 1 when a part would be taken)
+    return (J ? !!J.s : inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
   splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
 
@@ -27338,12 +28412,12 @@
   let splReadyMemo = { k: '', r: null };
   /** What the splicing details are worked out from, as one key (the answers v1 and v2, the route, the records, the purpose): kept results stay until it changes. */
   const splKey = (name) => { const P = points.filter((p) => p.project === name), up = P.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), ''), s = spliceOf(name), s2 = spliceOf2(name);
-    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}`; };
+    return `${name}|${s ? s.at : ''}|${s2 ? s2.at : ''}|${pmeta(name).linksAt || ''}|${P.length}|${up}|${svPurpose(name)}|${splCefW ? cefPlans(name).map((p) => p.at).join(',') : ''}`; }; // ((stage 36) and its sites' CEF plans)
   async function splReady(name) {
     if (!splCables(name)) return { st: '' };
     if (!spliceStarted(name)) return { st: 'none' }; // (stage 26: the v2 work first)
     const k = `${splKey(name)}|${(splPipe() || {}).version || ''}`; if (splReadyMemo.k === k && splReadyMemo.r) return splReadyMemo.r;
-    await splLibs(); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
+    await splLibs(name); const c = splState(name).ctx, sizes = c.sizeIssues || [], short = c.shortOwn || [];
     // (stage 26) with the splicing pipeline: its questions left and its issues (the joins, the enclosures' limits, the sizes…), as the page counts them
     const r2 = splPipeRun(name); if (r2) { const left = splLeftOf(r2, c), n = Math.max(0, Math.round(+r2.issues || 0)), r = { st: left ? 'open' : n ? 'fix' : 'ok', left, fix: n, issues: n, notSet: 0, small: 0, short: 0 }; splReadyMemo = { k, r }; return r; }
     const r = { st: c.left ? 'open' : sizes.length || short.length ? 'fix' : 'ok', left: c.left, fix: sizes.length + short.length, notSet: sizes.filter((x) => x.notSet).length, small: sizes.filter((x) => !x.notSet).length, short: short.length };
@@ -27417,7 +28491,8 @@
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
   /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
-  async function splLibs() {
+  async function splLibs(name) {
+    await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
     if (!window.Splice) await loadScript('vendor/splice/splice.js');
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
@@ -27448,9 +28523,10 @@
     const name = pts.length ? pts[0].project : ''; if (!name || !spliceOf2(name) || !splPipe() || !pts.every((p) => p.project === name)) return [];
     const r = splPipeRun(name); if (!r || !r.boq) return [];
     const by = new Map(points.filter((p) => p.project === name).map((p) => [String(p.id), p]));
-    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
+    const mp = new Map((((r.model || {}).points) || []).map((q) => [String(q.id), q.name || ''])); // ((stage 36, item 131) a CEF plan's closure on its own riser pole: its name on the page)
+    try { return splBoqRows(r.boq, (id) => { const p = by.get(String(id)); return p ? p.closureId || p.napId || recName(p) || '' : mp.get(String(id)) || ''; }); } catch (e) { LOG.warn('splice.boq', errInfo(e)); return []; }
   }
-  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
+  async function splBoqLoad(name) { if (name && spliceOf2(name)) { try { await splLibs(name); } catch (e) { LOG.warn('splice.boq.load', errInfo(e)); } } }
   /** The project's splicing details as the page has them: the bridge, the answers, the stage and the computed state (questions left…). */
   function splState(name) {
     // (stage 26) a project with v2 work: its answers as the Ask core reads them (the ones it knows); s (v1) only when there is no v2 work, so the old path never writes v1 over it
@@ -27461,7 +28537,7 @@
   /** The splicing details' sheets as a PDF (single line diagram, then the splicing details: key map and grid sheets). lock: drawn with the
       fibers locked as an export locks them; keep() saves that lock (called once the One PDF is made; a view-only project is drawn as it is). */
   async function splicePdf(name, lock) {
-    await splLibs();
+    await splLibs(name);
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
@@ -27674,7 +28750,7 @@
       ...(m.hl || HF.has(i) ? { hl: m.hl ? m.hl.c || null : null, fills: HF.get(i) || [] } : {}), // ((beta 7.30) its highlight (report.movable hl) and its fills drawn
       ...(m.paths ? { paths: m.paths, can: { ...(m.can || {}) } } : {}), // ((beta 7.26, grid and reference items) a reference line's or area's parts (model metres)
       ...(m.kind === 'towerarrow' ? { arrow: { ...JSON.parse(JSON.stringify(m.arrow || {})), page: drwArwCurve(drwArwNow(m)).map((q) => { const [px, py] = drwPx(q); return [r.left + px / d, r.top + py / d]; }) } } : {}) }; }), // ((beta 7.25, tower arrow) its curve as drawn now, in page pixels
-      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
+      sel: drw.mvSel || null, drag: drw.mvDrag ? { id: drw.mvDrag.id, dx: drw.mvDrag.dx / d, dy: drw.mvDrag.dy / d, ...((() => { const Z = drw.mvDrag.snap || drw.mvDrag.nend; return Z ? { ends: (Z.ends || []).map((x) => ({ q: x.q, why: x.why, n: x.n, on: x.on })), end: Z.end ? { q: Z.end.q, why: Z.end.why, n: Z.end.n, on: Z.end.on } : null } : {}; })()), lines: (drw.mvDrag.lines || []).map((L) => [L[0], L[1] / d]), kbd: !!drw.mvDrag.kbd } : null, phDrag: drw.phDrag ? { id: drw.phDrag.id, dx: drw.phDrag.dx / d, dy: drw.phDrag.dy / d, lines: (drw.phDrag.lines || []).map((L) => [L[0], L[1] / d]) } : null, nudge: drw.nudge ? { ...drw.nudge } : null, /* ((beta 7.21, editing aids) a drag's guides (axis, at: page pixels from the plan's corner), a burst of nudges) */ pins: Object.fromEntries(PIN_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])),
       lifted: PL && PL.lifted ? [...PL.lifted].map(([i, L]) => ({ id: M[i] ? M[i].id : i, off: L.off.slice() })) : [], undo: drwUndoStack.filter((u) => u.project === drw.project).map((u) => u.what), redo: drwRedoStack.filter((u) => u.project === drw.project).map((u) => u.what), own: PL && PL.own ? PL.own.length : 0,
       undoBtn: { hidden: $('drawUndo').hidden || $('drawUndo').disabled || $('drawIcons').hidden }, info: $('drawInfo').hidden ? null : $('drawInfo').textContent, // ((beta 7.12, Drawing edit) Undo in the row: not offered (greyed) with nothing to take back)
       sels: drwSels(), tools: Object.fromEntries(TOOL_KEYS.map((k) => [k, JSON.parse(JSON.stringify(pmeta(drw.project)[k] || {}))])), more: !!drw.tbMore, all: !!drw.tbAll, // ((beta 7.11, Drawing tools) the selection, what the tools keep, Select more, All like it)
@@ -27775,7 +28851,7 @@
     return { on: drwPlanOn(), want: !!drw.plWant, busy: !!drw.phBusy, made: drwPlanN, n: drw.ph ? drw.ph.n || 0 : 0, builds: drwBuildN, auto: drwAutoOn(), offLocal: drwOffLocal, offMade: drwOffMade, offMs: drwOffMs, onLocal: drwOnLocal, onMade: drwOnMade, loud: !!(drw.phBusy && drw.phLoud), again: !!phAgain, pending: !!(drwPhWait || phBuild || phAgain), say: $('drawRegenT').textContent, quiet: $('drawRegenT').classList.contains('quiet'), regenGrey: !!$('drawRegen').disabled, /* ((beta 7.31, instant edits) edits drawn at once with Automatic On, plans made for them; Making… (loud) or Updating… (quiet); one asked for while one is made */ valWait: !!drw.valWait, autoSay: $('drawAuto').hidden ? null : `${$('drawAuto').querySelector('span').textContent}${$('drawAuto').querySelector('button').hidden ? '' : ' · Update now'}`, /* ((beta 7.22, automatic) the plans made in the worker; Automatic; edits drawn at once with it Off, plans made for one) */ ms: drw.ph ? drw.ph.ms : 0, count: P ? { ...P.count } : null, K: P ? P.K : 0, sheet: P ? P.sheet : null, origin: P ? P.origin.slice() : null,
       sheets: drw.ph && drw.ph.grid ? JSON.parse(JSON.stringify(drw.ph.grid.sheets)) : null, gridOn: S.drawGrid !== false, gridDrawn: (drw.gridDrawn || []).map((x) => ({ ...x, x: r.left + x.x / d, y: r.top + x.y / d })), drawn: drw.planDrawn || null,
       regen: { hidden: $('drawRegen').hidden, disabled: $('drawRegen').disabled, say: $('drawRegenT').textContent }, chg: $('drawChg').hidden ? null : $('drawChg').textContent.trim(),
-      perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
+      perf: drw.ph && drw.ph.perf ? { ...drw.ph.perf } : null, keepHid: !!(drw.ph && drw.ph.keepHid), showHid: !!drw.showHid, kept: !!(drw.ph && drw.ph.kept), roadsUnder: drw.rkDrawn || 0 }; }; // ((beta 7.20, Drawing) where the plan shown's time went; Show hidden // ((beta 7.14, Changed by hand) the chip (7.9–7.13: phAll, the placed by hand chip))
   /* (beta 7.10, Plan kept) for tests: what is kept with a project's plan (the grid, the roads: each place's area, where they came from, when, how many), a display
      list's hash (the Drawing's plan; or the one dxfpdf.js's planList makes of a DXF and its report, on the page: an export's) */
   window.__polecam.refGeo = async (n) => { const g = await refGeoFor(n || S.project); return g ? { points: g.points.map((p) => ({ n: p.n, f: p.f, col: p.col || null, ic: p.ic || null })), lines: g.lines.map((l) => ({ n: l.n, f: l.f, k: l.c.length, col: l.col || null })), polys: g.polys.map((a) => ({ n: a.n, f: a.f, k: a.c.length, holes: (a.h || []).length, col: a.col || null })), icons: Object.fromEntries(Object.entries(g.icons || {}).map(([k, v]) => [k, { w: v.w, h: v.h, type: v.type }])) } : null; }; // ((beta 7.24, houses and reference) tests: the reference as read)
@@ -27799,9 +28875,18 @@
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
+  /* (stage 36, item 128) for the tests: what Route draws as cables (the map: each RUN's line, the spans on no RUN by their cable; the Drawing in its
+     Edit route: its RUN lines and its spans on no RUN), and the cable picked */
+  window.__polecam.routeDrawn = () => { const R = lastR || routeModel(), dr = drwEd && drw ? { runs: [...new Set((drw.hitL || []).map((x) => x.n))].sort((a, b) => a - b), loose: [...new Set(drw.spans.filter(({ sp }) => !(sp.fibers && sp.fibers.length)).map(({ sp }) => sp.cable || ''))].sort() } : null;
+    return { runs: R.fib ? R.fib.list.filter((f) => f.path.length > 1).map((f) => f.n) : [], loose: looseGroups(R).map((g) => ({ cab: g.cab, spans: g.spans.length })), gaps: rtGaps(R).map((g) => ({ cab: g.cab, a: g.a, p: g.p, b: g.b })), drawing: dr }; };
+  window.__polecam.rtPicked = () => ({ pick: rtPick ? { ...rtPick } : null, fibSel, fibAdd, split: rtSplit, spanSel: spanSel ? spanSel.slice() : null, tools: rtTools });
   window.__polecam.spanTap = (a, b) => { const s = routeModel().spans.find((x) => spanKey(x.ia, x.ib) === spanKey(a, b)); if (!s) return false; spanSel = [s.ia, s.ib]; routeSel = null; rtTools = true; routeRefresh(); return true; };
   window.__polecam.drwPx = (E, N) => { if (!drw || !drw.view) return null; const [x, y] = drwPx([E, N]), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; };
+  window.__polecam.planShown = () => (psRec === undefined ? 'not read' : psRec ? { proj: psRec.proj, rh: psRec.rh, row: psRec.row, day: psRec.day, made: psRec.made, items: psRec.ph.list.items.length / 4 } : null); // ((stage 35, item 123) tests: the plan kept on the phone)
   window.__polecam.drwRedraw = () => { const t0 = performance.now(); drawDrawing(); return performance.now() - t0; };
+  window.__polecam.drwPulse = () => (drw && drw.pulse ? { id: drw.pulse.id, ms: Math.round(performance.now() - drw.pulse.t0) } : null); // ((stage 40, item 156) for tests)
+  window.__polecam.mapPulse = () => !!mapPulseM; // ((stage 40, item 156) for tests)
+  window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
@@ -27831,7 +28916,7 @@
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
-    left: async (n) => { await splLibs(); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
+    left: async (n) => { await splLibs(n || S.project); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };

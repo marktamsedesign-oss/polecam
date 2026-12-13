@@ -4,7 +4,28 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
-Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
+## Beta 7.56 / 2.45.57 = main 2.45.57 (on beta 7.55 and main 2.45.56): everything of the beta on main
+
+The owner (13 Dec, with a brief of what main lacked): "Check this file and see to it that all beta features is moved to the main", then
+"Yes push to main and beta". Main takes the beta's files as they are: Beta 7.42 and 7.44 to 7.49 below and the two CEF items of 7.41
+(items 118, 119), about 4,200 lines in 30 app files, `vendor/cmd/txtedit.js` new, 30 new test files. Beta changes only its number, so both
+are the same version (a file from a newer version is said so before it is opened, `fileNewer`). From here the two branches hold the same
+files but `VERSION` in `sw.js` (and each one's results in this file).
+
+Checked first (13 Dec): of main's lines that the beta's files lack (55 files; every version of each on beta read), none was main's own but
+its `VERSION` and its results in this file: each was on the beta at an earlier time, or is a line the beta made longer. No file only on
+main; the workflows the same; the 50 commits of the brief all on beta. Nothing in the app is shown only in the beta but its name, its
+badge, where it gets its updates and its join links (`BETA`). The APK workflows' check of the app's files: 65, none missing.
+
+Run before the push (13 Dec) on main's copy (the beta's: the same files but `sw.js`): the quick suite (`node --test --test-concurrency=3
+tests/*.test.cjs tests/*.spec.cjs`, 113 files, every `*.cjs` of `tests/run_all.py`'s list among them): 771 of 774, none failed, 3 skipped
+(two screenshot tests, the private template). The regression that needs no private input (`python3 tests/run_all.py --only regression/`):
+38 files passed, 2291 of 2291 checks, none failed (82 min; the 38 files that need private inputs skipped). On the beta's copy with its
+numbers: `tests/offline.test.cjs`, `tests/offline.spec.cjs`, `tests/tutorial-search.test.cjs` and `tests/share-shown.spec.cjs`, 52 of 52.
+
+Still to run, for this and for Beta 7.42 to 7.55 below: the regression files that need private inputs (the company plan template for
+t237a_v18 / t237e / t24217a_v18, a road pack, the large files, an older build: 38 files skipped); the APK on two phones; Firefox and Safari
+(the browser tests run in Chromium only).
 
 ## Beta 7.55 / 2.45.56 = main 2.45.56 (on beta 7.54 and main 2.45.55): Globe: Copy, Cut and Paste
 
@@ -147,7 +168,7 @@ website after one reload, a riser by hand's conduit end and length, the riser de
 
 Run before the push (11 Dec), on beta and on main:
 the Globe's own tests (`tests/globe.test.cjs` 20 of 20, `tests/globe.spec.cjs` 5 of 5, its first test the two views), the riser detail's
-(`tests/riser-detail.test.cjs` 11 of 11, `tests/riser-detail.spec.cjs` 3 of 3), `tests/tutorial-search.test.cjs`, the APK workflows' check
+(`tests/riser-detail.test.cjs` 11 of 11, `tests/riser-detail.spec.cjs` 3 of 3), `tests/tutorial-search.test.cjs` 42 of 42, the APK workflows' check
 of the app's files (none missing). The quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 748 of 759, 3 skipped (two
 screenshot tests, the private template), 8 failed: seven in `tests/drawing-parts.test.cjs` and `tests/latlong-format.test.cjs` (change 2:
 their riser pole with nothing chosen; said in their fixture, then the two files 16 of 16) and `team-setup.spec` Scan QR from a picture
@@ -195,6 +216,259 @@ on both the 38 files that need private inputs skipped.
 
 Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
 38 files skipped), and the APK on two phones.
+
+## Beta 7.49 / 2.45.51 (on beta 7.48 / 2.45.50; main 2.45.45)
+
+The owner's photos on Beta 7.47 (items 153-159). Beta only (the owner: "fix and push to beta").
+
+**Plan** (app.js, dxftpl.js, dxfpdf.js, index.html): 157 (every NAP / LCP box drawn from a copy of its block, 'G-ESAA <block>', BYBLOCK
+lines at 0.50 mm; its texts as its label napt:<pid>[:n], along the box's long side, never upside down; Plan style > NAP boxes: lines
+(Thin / Medium / Thick, the default / Extra thick) and NAP box labels (Along the box / Level), job.napBox; on the Drawing Line Thinner /
+Thicker and More > Label for one box or all like it; GeDxfTpl.napShape(seedText, type, isOld, { lw }); the byte-for-byte checks use
+job.napBox.lw 'block'; new tests/nap-box.test.cjs, tests/drawing-napbox.spec.cjs), 158 (a label moved on the Drawing gets no line to its
+pole when its line is off: ed.nolead, planMove), 155 on the Drawing (Esc clears the selection, also with More or Plan style open; a
+double-click on an item without texts selects it, on one with texts opens Edit text as before).
+
+**Splicing** (vendor/splice/, app.js): 153 (each NAP box and dummy NAP on the single line, the legend, PDF and DXF from GeDxfTpl.napShape on
+the company template (spliceNapSyms), as thick as Plan style says, no plan made first; a kind with no block or the simple DXF keeps the
+plan's look; the detailed drawing as the reference: splitter triangles with their ratio and feeding fiber, dashed pass-through fibers; an
+LCP's outputs feed the NAP boxes after it (S1 OUT 1), Fed from on a box's page; splice.js [E72]-[E75], ask.js napSym / napWay /
+napSrcs), 154 (a NAP box's words: its ID and POLE: ... only), 155 (View: a tap lights, a double tap selects, a double on the selected
+opens; Esc lets go in order; empty paper lets go), 156 (Show on the Drawing / map for every element on the plan, a pin folded into a pole
+too: the Drawing's pulsing ring, the map's three rings; an element only on the page says so softly). New tests/splice-s40.spec.cjs,
+tests/splice-s40.test.cjs; splice-edit, splice-page, splice-s39 specs updated (double-click to select).
+
+**Share** (app.js): 159 (a project going back and forth kept only the later user's edits: Undo / Redo steps brought up to date after a
+merge (drwStepsRebase); the draw order item by item (mvOrder); the newer Plan style kept (lookOut); splicing details (meta.splice2) and CEF
+plans (meta.cef) dated part by part (T, G) and put together part by part (shStamp / shMerge / shJoin, splJoin, cefJoin), an older app's
+copy taken whole as before; the same file twice changes nothing). New tests/share-merge.test.cjs, tests/share-edits.spec.cjs.
+
+Run for the release (all pass): quick tests 317 (`node --test tests/*.test.cjs`); specs 120 + 87 + 202 in 70 files, three lanes at once
+(team-setup.spec's QR code read from a picture timed out once at 45 s with all lanes running, then 8 of 8 three times alone; nothing in
+this beta touches it); route regressions 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.47; the
+Davao sample on phone and computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
+## Beta 7.48 / 2.45.50 (on beta 7.47 / 2.45.49; main 2.45.45)
+
+The stamped photos on the Drawing made over and over (the owner: "yes go ahead, use 7.44"; 7.44 to 7.47 were taken by then, so 7.48).
+
+**Drawing** (app.js drwStampPump): with the kept stamped photos full (60) and all of them on the screen, a photo not kept was made,
+let go, the Drawing drawn again, and the same photo asked for again, over and over (about 80 a second with the Drawing standing still:
+battery and a slower Drawing on a phone with many photos on the screen). Now none is made while all those kept are on the screen, and
+the Drawing is drawn again only for one kept. tests/drawing-fixes.spec.cjs's bounded-stamps test was flaky on this (it passed or failed
+with the timing): it now waits until the stamps settle, checks none is made while the Drawing stands still, and checks again after
+zooming back out.
+
+Run for the release (all pass): `node --test tests/drawing-fixes.spec.cjs` 5 times (7 of 7 each) while `node --test
+tests/drawing-tools.spec.cjs tests/drawing-labels.spec.cjs` ran alongside (4 runs, 17 of 17 each); the same test without the app's fix
+failed 3 of 3 (83, 82 and 75 made in one second with the Drawing standing still); quick tests 299 (`node --test tests/*.test.cjs`);
+drawing-notes, geotag-plan-stamp and offline specs 11 of 11.
+
+Still to run: the full regression (`python3 tests/run_all.py`).
+
+## Beta 7.47 / 2.45.49 (on beta 7.46 / 2.45.48; main 2.45.45)
+
+The owner's photos on Beta 7.46 (items 148-152). Beta only (the owner: "pusht to beta after all test pass").
+
+**Splicing** (vendor/splice/, app.js): 149 (every NAP box on the cable on the splicing: a pole's NAP / LCP of any type or a NAP pin
+within 30 m of its pole; ask.js, pipe.js, splice.js [E72], page/core.js, panel.js, enclosures.js, main.js; the splitter ratio read from the
+type, a Double has two; the next free fiber of the main after this work's drops from the nearest existing homing, changeable with Undo and
+"The app's choice"; FTP, CONNECTIONS (S1 IN), BOQ follow; removing it asks "from the plan too" through splicePlanEdit), 151 (page/term.js,
+panel.js: an ODF's reservation cards: Remove reservation, fields in place, the date behind Change (item 120 had it fixed: the owner asked
+to update a reservation), the ports range, Join as; Not live, Not broken, a Clear brush, typed "vacant", "clear", "not broken"; one Undo
+step each), 152 (app.js focKey / sameFoc / meetHow: an AE and a UG cable of one kind and size are the same cable: figure 8 with UG,
+conventional AE with conventional UG; Connected first, a closure still offered, no dummy NAP; AE to UG keeps two RUNs joined where they
+meet so each part keeps its BOQ, PMI and lengths; splice.js [E71]).
+
+**Plan** (app.js, dxftpl.js, vendor/synth/dxfsynth.js): 148 ('LCP 1x8', 'LCP 1x16' in napType, POLE_NAP_TYPES, nap2Type; Add pin › LCP asks
+the splitter; the template's LCP block copied as L8 / L16; BOQ, legend, CSV / KMZ, share as LCP 1x4; old plans byte for byte), 150 (the
+Drawing's Delete of a NAP / LCP / closure pin box deletes the pin's record (asked, Undo); a hidden NAP box is off the cable: the cable whole,
+the loop where it was; a project saved with the gap heals when opened; new tests/lcp-pin.spec.cjs).
+
+Run for the release (all pass): quick tests 299 (`node --test tests/*.test.cjs`); specs 116 + 81 + 201 in 67 files (splicing, Drawing, plan / CEF / route lanes side by side; splice-s38.spec's item 145 test read the app's BOQ before the page had saved its change (the page saves half a second after a change) and failed in 3 of 4 runs of the file: the test now waits for the save and passed 7 of 7 three times); route regressions (t229a, t229b, t24224b, t24222a) 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.46; the Davao sample on a phone and a computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
+## Beta 7.46 / 2.45.48 (on beta 7.45 / 2.45.47; main 2.45.45)
+
+The owner's answers and photo on Beta 7.45 (items 144-147). Beta only (the owner: "Push to beta if all passed").
+
+**Splicing** (vendor/splice/): 145 (page/panel.js: an ODF's port brushes Live / Broken / Vacant / Reserve several at once: drag over the
+ports, Pick several, a row's box, typed "reserve P25-36"; one Undo step; a reserve's date and details asked once; this work's ports asked
+first. page/splices.js: a closure's or dummy NAP's fibers several at once: drag along a side, Pick several, a buffer heading, typed
+"F13-24 -> F13-24 of B", "cut F25-36", "through F1-12", "unsplice", "broken F5", "spare", "pigtails F1-6"; Splice, Unsplice, Through, Cut,
+Broken, Spare, Clear mark, To its pigtails; splice.js [E70]: a cable's broken and spare fibers kept out of the work (on the page, not
+printed)), 146 (removing a closure from the plan on the page: asked "from the plan too" or only here; app.js `splicePlanEdit` /
+`splPlanBack`, `__spliceHost.planEdit`: the pole's Closure answer off or the Closure / NAP pin deleted, locks, approval, Undo; a CEF
+closure points to its CEF plan), 147 (app.js `focKey`, `sameFoc`, `meetHow`, `rtConnect`, `rtJoinAt`: where cables meet with no closure,
+the same FOC type and size: Connected (one RUN, no closure), a closure, a dummy NAP; cables that differ: a closure only; spliceData `meet`;
+the Route's closure question gains Connected).
+
+**Plan** (app.js, index.html): 144 (the owner: "all nap box should be working the same way": `drwNapEnds`, every NAP kind on a pole
+snaps at its pole's junctions on the Drawing; new test helper tests/seed-blocks.cjs).
+
+Run for the release (all pass): quick tests 297 (`node --test tests/*.test.cjs`); specs 113 + 81 + 195 in 65 files (splicing, Drawing, plan / CEF / route lanes side by side; drawing-fixes' "stamped photos kept are bounded" failed once with the three lanes running, as it has before, and passed 7 of 7 run alone; offline.spec's third test hung once in its lane until the 30-minute limit and passed 3 of 3 four times after, alone and beside two other specs); route regressions (t229a, t229b, t24224b, t24222a) 4 files, 115 checks; the tester's harness 9 scenarios / 78 steps the same as Beta 7.45; the Davao sample on a phone and a computer, no page errors.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
+## Beta 7.45 / 2.45.47 (on beta 7.44 / 2.45.46; main 2.45.45)
+
+The owner's photos and answers on Beta 7.44 (items 138-143 and the answers to 7.44's decisions). Beta only (the owner: "push to beta
+after all test pass").
+
+**Edit text** (item 138, the owner: on both the Splicing details and the CEF plan): new `vendor/cmd/txtedit.js` (`GeTxt`, in SHELL; the
+APK workflows copy `vendor/` whole), loaded by `vendor/splice/splice.html` and `vendor/cef/cef.html`: text, align, wrap, spacing, font,
+B / I / U, size, colour, highlight, shadow, This one / All like it, Automatic. Splicing: `E[view]['@fmt'][kind]`, an ID line changes the
+element's ID (`idChange`, also `detSave`), one Undo step; splice.js text widths, `FMT`, `applyEdits`, `txFrame` / `txSVG`, `toPDF` fonts,
+`toDXF` styles (shadow as a TEXT copy in the nearest ACI). CEF: `S.lab[key]` gains `al wr sp fnt b it u c sh`, `S.labF[kind]`, sheet
+texts `S.site.stx[id]`; 30_core.js, 40_iso.js, 50_export.js (SVG, PDF, DXF 2000, R12, template DXF), ui.js; app.js: the phone's Back
+closes the dialog. Old CEF plans export byte for byte as before. A splicing highlight now stays with its words when the layout moves them.
+
+**Splicing** (vendor/splice/): 139 (page/term.js: Several at once, pick several, drag over rows, tube and port boxes, a typed change
+"F13-24 → P25-36, off F37-72", Unterminate; this work's fibers asked first; an empty termination map set by the page is none, not the
+defaults), 140 (splice.js `e2eOf` in `labelsAt`, `destOf` and the detailed rows: the fibers that run end to end site to site named on every
+piece and at the ODF "Pn-m → SITE Pn-m"; the FTP and CONNECTIONS unchanged, the end-to-end ones SPARE there; `model.noE2e` gives the old
+words), 141 (a closure deleted on the plan is gone from the chain, cables that only meet are said, its answers kept, a hidden closure's
+meet page has Bring back; page-added elements stay deletable), decision 5 (one button at a CEF closure: splice the spares through or leave
+them, Undo).
+
+**Plan** (app.js, core.js, dxftpl.js, index.html): 142 (a closure in a hand hole, manhole or service box drawn beside its box, in the
+plan, the Drawing, the legend, the counts), 143 (the owner: "closure/dummy NAP should snap on the end connecting both ends of the 2 or
+more cables or end of cables + on the cable as well": the Drawing's snap points where cable ends meet, where an end meets a passing cable,
+a lone end, a box's side; More › Snap › Cable ends; Alt for a free drag), decision 3 (groundings in the PMI; a branch measured from the
+last grounding before its pole), decision 6 (a closure pole left off a cable's end listed as a gap, with Join).
+
+- **Run for the release (9 Dec, all pass):** the quick tests (`node --test tests/*.test.cjs`) 296 of 296 (new splice-s37.test,
+  box-closure.test, drawing-snap.test's new case); splicing and editor specs 106 of 106 in 10 files (new splice-s37.spec 5); the Drawing
+  specs 81 of 81 in 17 files; plan, CEF, route, team and offline specs 194 of 194 in 37 files (new text-edit.spec 4, box-closure.spec 1,
+  closure-snap.spec 2, closure-gap.spec 2; offline.spec 3); the route regressions (`run_all.py --only t229a t229b t24224b t24222a`)
+  4 files, 115 of 115 checks; the tester's harness 9 scenarios / 78 steps, the same as Beta 7.44 step for step (noise 122 both; its lines
+  do not include the drawings' fiber words, which 140 changes: those are in splice-s37); the Davao sample on a phone and a computer, no
+  page errors.
+- **Known limits:** picking several fibers works for pigtails, not fiber to fiber; a typed change applies to the cable picked (or "2: F…");
+  a pole where cables only pass through has no snap point; two lanes ending side by side give one point; existing-cable spans are not
+  snap targets; a closure pin at a box is not linked to the box; the PMI grounding row is in the exported DXF / PDF, not on the Drawing;
+  a CEF sheet text has no wrap, spacing or alignment; the CEF R12 DXF shadow uses its 8-colour palette.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e / t24217a_v18.
+
+## Beta 7.44 / 2.45.46 (on beta 7.43 / 2.45.45; main 2.45.45)
+
+The owner's photos and answers on Beta 7.42 (items 127-137). Beta only (the owner: "push to beta after all test pass"). Numbered 7.44 because the offline release took 7.43 / 2.45.45 meanwhile.
+
+**Route** (app.js, item 128): the pane lists every cable the map draws: RUNs, and spans with a cable type on no RUN as "not a cable yet"
+with Make cable (joined end to end where they meet) and Join for an unlinked pole between two pieces (`looseStretches`, `looseGroups`,
+`rtGaps`, `rtMakeCable`, `rtJoinGap`, `rtSplitAt`, `rtPickSet`, `rtCableAt`); a cable picked by a tap on the map, the Drawing or the list
+(ends, length, type, Extend, Split, Details, Delete, Undo); the long hints gone. Item 132: the closure question remembered per meeting
+(the pole and the cables there), so a cable deleted and drawn again asks again; hand holes, manholes and service boxes asked too.
+
+**Sites** (app.js `siteRecOwn`, `siteNameOf`, `cefFixOf`, `cefSiteOf`; vendor/cef 30_core.js, ui.js; item 129): a Site's own SITE NAME / ID
+(not the generic SITE-nnnn) or a name / ID typed in the CEF's Site details names it in the CEF label and the splicing details, without the
+project's PLA ID and serial; a site with none gets the project's details. Typed in the CEF > the record > the project, per field.
+
+**Splicing** (vendor/splice/, app.js `splCefIn`, `splCefSum`, `splCefSetOdf`, `splCefCopy`): 130 (a site's ODF from its CEF plan: new /
+existing, size, label; a size or FDU ID set on the page written to the CEF plan and copied to the As-Plan ODF record within 45 m), 131
+(the CEF's closure on the riser pole and its UG duct cable in the chain: on the As-Plan pole within 10 m, else its own; answers made
+before carried port for port once, `A.cefIn`, what cannot be carried held and shown as "Check at …"), 127 (the A / B side badges placed
+where they cover no words), 137 (the sheet added for words past the sheets goes again when they are moved back: a test), 136 (`strRule`:
+straight splices by the RUN's cable, light at a dummy NAP within 2 km, others at a hybrid closure within 4 km).
+
+**CEF plan** (vendor/cef/): 133 (no CABLE n UG FOC = … breakdown under the editor's table), 134 (CHECK: UG LEG … CROSSES … on screen only:
+not in the legend's notes or under the top view's table, so never in the PDF, the DXF or client templates).
+
+**Plan** (core.js `C.along`, app.js `gndAuto`, `gndOwn`, `routeAdvice`, dxftpl.js `gndSet`, index.html; items 135, 136): Plan style ›
+Automatic grounding (On by default) and Light cables: grounding (Off by default): an As-Plan grounds new aerial cables every 250-300 m
+(a loop pole first, never more than 300 m), never UG or existing cables; marked poles kept, "No grounding" poles skipped; the BOQ, Excel,
+KMZ / CSV, the Drawing (GR*) and README from the same poles. An As-Built grounds as before (loop poles and marked). The Route check
+measures each cable as the PMI counts it (spans with their allowance, and loops): a dummy NAP within 2 km on a light cable, a hybrid
+closure within 4 km on others. Regression check changed: t237a_v18 3a (an As-Plan on light cable only: 1 grounding, the marked pole).
+
+- **Run for the release (9 Dec, all pass, on beta 7.43):** the quick tests (`node --test tests/*.test.cjs`, with offline.test) 275 of 275; splicing
+  and editor specs 101 of 101 in 9 files (new splice-s36.spec 6, splice-straight.spec 1); the Drawing specs 81 of 81 in 17 files; plan,
+  CEF, route, team and offline specs 184 of 184 in 33 files (new route-cables.spec 4, plan-grounding.spec 3, site-names.spec 2,
+  route-closure-ask.spec 2; offline.spec 3); the route regressions (`run_all.py --only t229a t229b t24224b t24222a`) 4 files, 115 of 115
+  checks; the tester's harness 9 scenarios / 78 steps, the same as Beta 7.42 step for step (noise 122 both); the Davao sample on a phone
+  and a computer, no page errors. The same lanes passed first on 7.42 before the offline release came in. Each helper's new tests fail
+  on 7.42.
+- **Known limits:** a site renamed on the splicing page stays on that page; ODF edits in the survey form are not copied to the CEF plan;
+  only a plan's first ODF is used; a CEF closure goes on an As-Plan pole only within 10 m; answers are not carried back if the CEF closure
+  is taken off again; grounding spaced by the measured distance (not the PMI length); a gap found only between two pieces of the same
+  cable; the plan preview does not show grounding.
+
+Still to run: the full regression (`python3 tests/run_all.py`), with the template for t237a_v18 / t237e.
+
+## Beta 7.43 / 2.45.45 = main 2.45.45 (on beta 7.42 and main 2.45.43): offline
+
+The owner: "check if the app works perfectly fine on offline mode provided each user downloaded a offline map … the app should be able
+to work as per last version loaded", with a phone showing "G-eSAA v2.15.0" over an empty map; then "make these changes happen and push
+to main and beta now". The same three fixes on beta and main (main: only these, on 2.45.43):
+
+1. **The website's offline copy, one whole version at a time** (`sw.js`, the top of `app.js`, Reload in `app.js`). It was internet first
+   and kept file by file: on a weak signal after an update, the page of one version with the code of another, kept for offline too, and
+   the app did not start (reproduced: 2.45.36 → 2.45.43 with index.html dropped). Now a new version downloads whole into its own copy,
+   is kept only when its app.js is that VERSION, waits, and is taken as the app starts or with Reload; the app's own files always from
+   the copy in use. The first update from a version before 2.45.45 still comes through that version's own offline copy.
+2. **The start check** (`index.html` GESAA_START, `app.js` last line `window.__gesaaUp`): an app that does not start says so (the reason,
+   Try again, Open anyway); a whole newer version waiting is taken at once. The "v2.15.0" placeholder is gone.
+3. **The offline map with signal bars but no data** (`app.js` streetStuck): no street tile for 8 s, or the servers not reached, and a map
+   pack covers the place: the offline map (before: only when the phone said it was offline; an empty map, a hint after ~45 s).
+
+Run before the push (9 Dec): `tests/offline.test.cjs` 4/4 and `tests/offline.spec.cjs` 3/3 (new), on beta and main; browser checks
+outside the repository (each passed): the three phone cases (airplane: at once; bars without data: 6.6 s; refused: at once), the move
+from main 2.45.43 to 2.45.45 on a good and a weak signal (the page started both times; the new version whole, taken at the next start, one
+copy kept; offline after), a later update that came in part (nothing kept, offline still the version in use), two releases mixed (not
+kept), the start check (said, Try again, Open anyway). The quick suite on beta: 594 of 597, 1 skip (the private template), 2 failed:
+`tutorial-search.test` (d) the tutorial's version (tutorial.js, now 2.45.45: 46/46) and `team-setup.spec` Scan QR from a picture (a
+45 s wait under the suite's load; alone 8/8; it blocks the offline copy, so not these changes). Not run: the APK on a phone.
+
+## Beta 7.42 / 2.45.44 (on beta 7.41 = main 2.45.43)
+
+The owner's answers, photos and recording on Beta 7.41 (items 116-126; 122, an ODF and closure record on the company sheet, answered as a
+suggestion only). Beta only, when the owner says.
+
+**The splicing page** (`vendor/splice/`, app.js `splMeth`): 126 (an ODF placed with Add › ODF keeps the size picked: pipe.js inject /
+looseOf, page/enclosures.js; one with no cable is not guessed as 12; every brush tap and size pick answered; a smaller size names the
+ports past it), 116 (FTP: a reserved port's site, site ID / PLA ID, project, date and a broken port's break m and remarks [E63]; 6 CSV
+columns at the end, a NOTES column in the PDF when a row has notes), 120 (the reserve date set by the page, YYYY-MM-DD, read-only; kept
+on edits; an older typed date kept, none: "Not recorded"), 125 (AE / UG / AE/UG from the RUN's cable, else its spans' link types: the
+single line "72C FOC AE", the detailed drawing on the cable's ID line ("72E-0701 · UG"), the panel, the FTP and one more CSV column; a cable placed on the page:
+"Aerial or underground"), 121 (`sidesLit`, `sideG`: the left and right cables lit to their far ends with the face's hole letters, on the
+single line and the detailed drawing, screen only), 124 (a site no RUN reaches: a note on the home page, "Add its cable" pre-filled; one
+Undo). The tester's harness on the joined tree first differed from 7.41 (words past the frames, a line through a box, 11 sheets for 8),
+all from 125's longer words on the detailed drawing; fixed (splice.js): AE / UG on the ID line keeps 7.41's width; [E66] where no
+spacing clears every meeting of words and lines, the one with the fewest (not the widest; `model.noFewest` the old way); [E65] the
+sheet edges the page places keep off words too: no word past every printed sheet, then the fewest sheets, then the fewest words cut
+(`model.noWordDodge` the old way).
+
+**The CEF plan** (`vendor/cef/`): 119 (no CABLE n UG FOC = … / FOC AE … / TRENCH CONDUIT … lines under the sheets' tables, screen, PDF,
+DXF, client templates; the trench row says its depth), 118 (a name put at the drawing's edge with a leader is kept as a name: picked,
+hidden, highlighted, moved; a shared piece's length written once; a tap on a name over a line or a handle picks the name).
+
+**The Drawing** (app.js, item 123): the newest plan made kept on the phone (packs store `~planshown`, one project, same version; made
+again quietly when anything changed or on another day; dropped when its project is deleted or merged); until a plan is ready and in Edit
+route, the roads kept with the project drawn light grey under the Drawing's own drawing. Measured (phone, CPU 4×): roads on screen
+4.3 s → 0.17 s on first open, 2.8 s → 0.14 s after the app starts again.
+
+- **Run on the branches (all pass):** splicing: splice-* 115 of 115 (new splice-s35.spec 10, splice-s35.test 6), text-highlight,
+  theme, tutorial-search 57 of 57; CEF: cef-*, text-highlight, box-select, command-line, client-templates, riser-detail, plan-export,
+  theme, tutorial-search 151 of 151; Drawing: drawing-* 122 of 122 (new drawing-roads.spec 2), plan-keep, plan-export,
+  text-highlight, box-select, command-line, theme, tutorial-search 87 of 87. Each new test fails on 7.41.
+- **Known limits:** 126's brush not reproduced in Chromium (Safari / WebKit not tested here; a confirmation was held back after the
+  first tap: now always said); 121's badges use the face's letters (A left, B right) while the pickers use A start / B onward / C branch
+  (a question for the owner); 124 only for sites, once "where the work starts" is answered; a cable added on the page prints TBF; the
+  Drawing keeps one project's plan; a 7.41 sheet-text edit on an edge name no longer applies (it is a name now).
+
+Run before the push (on the joined tree, with the new version): the quick suite (`*.test`, 246, all pass); 52 spec files in three lanes,
+343 of 343 (the splicing, Drawing and CEF specs, the new splice-s35.spec 10 and drawing-roads.spec 2, the rest); the tester's harness
+(nine scenarios, 78 steps): exit 0; against 7.41 no word past the frames (7.41: 4 steps), the same lines through boxes (2, s2-dnap) and
+label clashes (17), traces the same; 12 steps differ in sheets only (8 fewer, 4 one more where 7.41 printed words past the sheet); the
+sample test project on a phone and a computer: no page errors, 1,045m, 0 clashes, 3 sheets.
+
+Still to run: the full regression (`python3 tests/run_all.py`).
+
+Everything up to Beta 7.41 / main 2.45.43 was run in full on 8 Dec (see Done).
 
 ## Done
 

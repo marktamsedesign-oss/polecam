@@ -663,8 +663,8 @@
       if (kind === 'photo') { // as a photo placed by hand (dxftpl.js pinPl): its picture and frame there, its thin line to its point where it does not touch it
         if (m.block || !ed.r) return { i, why: 'a photo in a Tidy block' }; if (ed.wh && (Math.abs(ed.wh[0] - B.w) > 1e-6 || Math.abs(ed.wh[1] - B.h) > 1e-6)) return { i, why: 'a photo made smaller' };
         const dp = an, q = T, u = pmUnit(dp, q), r = ed.r, t = Math.min(Math.abs(u[0]) > 1e-9 ? (B.w / 2) / Math.abs(u[0]) : 1e9, Math.abs(u[1]) > 1e-9 ? (B.h / 2) / Math.abs(u[1]) : 1e9);
-        const gap = Math.hypot(Math.max(Math.abs(q[0] - dp[0]) - B.w / 2, 0), Math.max(Math.abs(q[1] - dp[1]) - B.h / 2, 0)) - r, la = pmAdd(dp, u, r + 0.3), lb = pmAdd(q, u, -t), lead = gap > 0.3 && pmDist(la, lb) > 0.5 && pmDist(dp, lb) > r + 0.3 ? [la, lb] : null;
-        if (edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { i, why: 'at the edge of a line' };
+        const gap = Math.hypot(Math.max(Math.abs(q[0] - dp[0]) - B.w / 2, 0), Math.max(Math.abs(q[1] - dp[1]) - B.h / 2, 0)) - r, la = pmAdd(dp, u, r + 0.3), lb = pmAdd(q, u, -t), lead = !ed.nolead && gap > 0.3 && pmDist(la, lb) > 0.5 && pmDist(dp, lb) > r + 0.3 ? [la, lb] : null; // ((stage 40, item 158) its line off: none (ed.nolead), as the plan
+        if (!ed.nolead && edge([gap, 0.3], [pmDist(la, lb), 0.5], [pmDist(dp, lb), r + 0.3])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'ph'] ? styleOf(L.looks[ed.lk || 'ph']) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); body.forEach((k) => shift(k, d)); old.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...(lead ? [lineOf(lead, st, i, 1)] : []), ...body.map((k) => ({ k }))]); body.forEach((k) => drop.add(k)); // ((beta 7.22, automatic) lead 1
@@ -672,8 +672,8 @@
       }
       if (kind === 'number') { // as a number placed by hand (dxftpl.js numPinGeo): its circle and number there, its shadow, its line to its point where it stands away
         if (m.block || ed.tidy || !ed.r) return { i, why: 'a number in a Tidy block' };
-        const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0;
-        if (edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { i, why: 'at the edge of a line' };
+        const dp = an, q = T, u = pmUnit(dp, q), la0 = pmAdd(dp, u, ed.r + 0.2), lb0 = pmAdd(q, u, -ed.nd / 2), far = !ed.nolead && pmDist(la0, lb0) > (ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)) && (la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]) > 0; // ((stage 40, item 158) its line off: none
+        if (!ed.nolead && edge([pmDist(la0, lb0), ed.lead ? 0.5 : Math.max(0.5, ed.g + 1.5)], [(la0[0] - dp[0]) * (lb0[0] - la0[0]) + (la0[1] - dp[1]) * (lb0[1] - la0[1]), 0])) return { i, why: 'at the edge of a line' };
         const la = far ? la0 : null, lb = far ? pmAdd(q, u, -(ed.D || ed.hT) / 2 - 0.2) : null, lead = !!(la && pmDist(la, lb) > 0.5), so = ed.so; if (la && edge([pmDist(la, lb), 0.5])) return { i, why: 'at the edge of a line' };
         const circ = K.filter((k) => IT[4 * k] === 0 && !isOpen(k)), tx = K.filter((k) => IT[4 * k] === 3), sc = ed.sh && ed.D ? circ[0] : null, mc = ed.D ? circ[circ.length - 1] : null, hf = K.filter((k) => L.et && L.et[k] === 2); // ((beta 7.30) hf: the fill behind its number
         if (lead && (mc == null || (ed.sh && sc == null))) return { i, why: 'the look of its line' }; if (lead && !lineIn([la, lb])) return { i, why: 'its line off the printed sheets' };
@@ -696,8 +696,8 @@
               const nb = B0 ? (a1 === 3 ? R0 - t.bd / 2 : L0 + t.bd / 2) - (a0 === 3 ? R0 - t.bd / 2 : L0 + t.bd / 2) : 0, np = P0 ? (a1 === 3 ? L0 : R0 - t.pw) - (a0 === 3 ? L0 : R0 - t.pw) : 0;
               for (const j of Wi) { const wk = M[j].kind; for (const k of byI.get(j) || []) { const v = wk === 'number' ? nb : wk === 'photo' ? np : 0; flip.set(k, { v, a: v }); } } } }
           let qx = xl, qy = yl, dl = Infinity; for (const [x0, yt, w, hh] of rects) { const px = Math.min(Math.max(xl, x0), x0 + w), py = Math.min(Math.max(yl, yt - hh), yt), dd = Math.hypot(px - xl, py - yl); if (dd < dl) { dl = dd; qx = px; qy = py; } }
-          if (edge([dl, t.thr])) return { i, why: 'at the edge of a line' };
-          let lead = null; if (dl > t.thr) { const qw = [T[0] + cu[0] * qx + pv[0] * qy, T[1] + cu[1] * qx + pv[1] * qy], u2 = [(qw[0] - t.dp[0]) / dl, (qw[1] - t.dp[1]) / dl]; lead = [pmAdd(t.dp, u2, t.rp + 0.3 / t.kk), [qw[0] - u2[0] * 0.4 / t.kk, qw[1] - u2[1] * 0.4 / t.kk]]; }
+          if (!ed.nolead && edge([dl, t.thr])) return { i, why: 'at the edge of a line' };
+          let lead = null; if (dl > t.thr && !ed.nolead) { /* ((stage 40, item 158) its line off: none */ const qw = [T[0] + cu[0] * qx + pv[0] * qy, T[1] + cu[1] * qx + pv[1] * qy], u2 = [(qw[0] - t.dp[0]) / dl, (qw[1] - t.dp[1]) / dl]; lead = [pmAdd(t.dp, u2, t.rp + 0.3 / t.kk), [qw[0] - u2[0] * 0.4 / t.kk, qw[1] - u2[1] * 0.4 / t.kk]]; }
           const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[t.lk] ? styleOf(L.looks[t.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
           const fl = (k) => { const f = flip.get(k); if (!f || !f.v) return; shift(k, [cu[0] * f.v, cu[1] * f.v]); const t2 = IT[4 * k] === 3 ? texts[IT[4 * k + 1]] : null; if (t2 && t2.al) texts[IT[4 * k + 1]] = { ...t2, al: { ...t2.al, x: t2.al.x + cu[0] * (f.a - f.v), y: t2.al.y + cu[1] * (f.a - f.v), ...(f.fx != null ? { fx: f.fx } : {}) } }; }; // (its alignment point where the plan puts it now)
           const body = K.filter((k) => !isOpen(k)); body.forEach((k) => { fl(k); shift(k, d); }); old.forEach((k) => drop.add(k));
@@ -713,8 +713,8 @@
           for (const k of K) { if (IT[4 * k] !== 3) continue; const ix = IT[4 * k + 1], t = texts[ix]; if (!t.al || t.al.fx !== (ed.ha === 2 ? 1 : 0)) return { i, why: 'lined up at its other end' };
             const wd = t.w * Math.hypot(t.m[0], t.m[1]), sa = sg * (m.box[2] - 2 * (ed.pad || 0)), sh = sa - sg * wd; texts[ix] = { ...t, m: [t.m[0], t.m[1], t.m[2], t.m[3], t.m[4] + u0[0] * sh, t.m[5] + u0[1] * sh], al: { ...t.al, x: t.al.x + u0[0] * sa, y: t.al.y + u0[1] * sa, fx: ha === 2 ? 1 : 0 } };
             BXa[4 * k] += u0[0] * sh; BXa[4 * k + 2] += u0[0] * sh; BXa[4 * k + 1] += u0[1] * sh; BXa[4 * k + 3] += u0[1] * sh; } }
-        const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null;
-        if (edge([dl - ed.rp, 6])) return { i, why: 'at the edge of a line' };
+        const B2 = { ...B, a: rr }, Pn = pmNear(B2, an), dl = pmDist(an, Pn), w0 = dl > 1e-9 ? [(Pn[0] - an[0]) / dl, (Pn[1] - an[1]) / dl] : [1, 0], lead = !ed.nolead && dl - ed.rp > 6 ? [pmAdd(an, w0, ed.rp + 0.3), pmAdd(Pn, w0, -0.4)] : null; // ((stage 40, item 158) its line off: none
+        if (!ed.nolead && edge([dl - ed.rp, 6])) return { i, why: 'at the edge of a line' };
         const old = K.filter(isOpen), st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (lead && st < 0) return { i, why: 'the look of its line' }; if (!lineIn(lead)) return { i, why: 'its line off the printed sheets' };
         const body = K.filter((k) => !isOpen(k)); if (Math.abs(dr) > 0.01) body.forEach((k) => turnK(k, C, dr)); body.forEach((k) => shift(k, d)); K.forEach((k) => drop.add(k));
         if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(lead ? [lineOf(lead, st, i, 1)] : [])]); // ((beta 7.22, automatic) lead 1, as above
@@ -722,7 +722,7 @@
       }
       if (kind === 'note' || kind === 'notephoto') { // ((beta 7.22, automatic) a note of the user's (dxftpl.js NOTES): drawn where it now is; its thin line to its point (ed.lead) drawn again from the edge of its box, as the plan draws it once the note is where it goes
         const old = K.filter((k) => L.lead && L.lead[k] === 1), body = K.filter((k) => !(L.lead && L.lead[k])); body.forEach((k) => shift(k, d)); let ln = null;
-        if (ed.lead) { const e = pmNear(B, ed.lead); if (edge([pmDist(e, ed.lead), 0.5])) return { i, why: 'at the edge of a line' }; if (pmDist(e, ed.lead) > 0.5) { const st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'note'] ? styleOf(L.looks[ed.lk || 'note']) : -1; if (st < 0) return { i, why: 'the look of its line' }; const u = pmUnit(ed.lead, e); ln = lineOf([ed.lead, pmAdd(e, u, -0.3)], st, i, 1); if (!lineIn(ln.subs[0].pts.map((q) => [q[0] + OX, q[1] + OY]))) return { i, why: 'its line off the printed sheets' }; } }
+        if (ed.lead && !ed.nolead) { const e = pmNear(B, ed.lead); if (edge([pmDist(e, ed.lead), 0.5])) return { i, why: 'at the edge of a line' }; if (pmDist(e, ed.lead) > 0.5) { const st = old.length ? IT[4 * old[0] + 1] : L.looks && L.looks[ed.lk || 'note'] ? styleOf(L.looks[ed.lk || 'note']) : -1; if (st < 0) return { i, why: 'the look of its line' }; const u = pmUnit(ed.lead, e); ln = lineOf([ed.lead, pmAdd(e, u, -0.3)], st, i, 1); if (!lineIn(ln.subs[0].pts.map((q) => [q[0] + OX, q[1] + OY]))) return { i, why: 'its line off the printed sheets' }; } }
         K.forEach((k) => drop.add(k)); if (K.length) repl.set(K[0], [...body.map((k) => ({ k })), ...(ln ? [ln] : [])]);
         mv[i] = { box: [T[0], T[1], B.w, B.h, B.a], how: 'by hand', anchor: T.slice() }; continue;
       }
@@ -731,11 +731,11 @@
       const lead1 = K.filter((k) => L.lead && L.lead[k] === 1), lead2 = K.filter((k) => L.lead && L.lead[k] === 2), body = K.filter((k) => !(L.lead && L.lead[k]));
       body.forEach((k) => shift(k, d));
       if (kind === 'span' || kind === 'loop') {
-        if (!ed.thin) return { i, why: 'its line' }; lead1.forEach((k) => drop.add(k)); lead2.forEach((k) => shift(k, [0, 0]));
+        if (!ed.thin) return { i, why: 'its line' }; lead1.forEach((k) => drop.add(k)); lead2.forEach((k) => shift(k, [0, 0])); if (!ed.nolead) { // ((stage 40, item 158) its line off: none
         const tp = Array.isArray(ed.thin[0]) ? (() => { const [a, b] = ed.thin, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((T[0] - a[0]) * dx + (T[1] - a[1]) * dy) / L2)); return [a[0] + t * dx, a[1] + t * dy]; })() : ed.thin;
         const e = pmNear(B, tp); if (edge([pmDist(e, tp), ed.gap])) return { i, why: 'at the edge of a line' };
         if (pmDist(e, tp) > ed.gap) { const u = pmUnit(tp, e), A = [pmAdd(tp, u, 0.3), pmAdd(e, u, -0.3)], st = lead1.length ? IT[4 * lead1[0] + 1] : L.looks && L.looks[ed.lk] ? styleOf(L.looks[ed.lk]) : -1; if (st < 0) return { i, why: 'the look of its line' }; if (!lineIn(A)) return { i, why: 'its line off the printed sheets' }; tail.push(lineOf(A, st, i, 1)); }
-      } else if (kind === 'closurelabel') {
+      } } else if (kind === 'closurelabel' && !ed.nolead) { // ((stage 40, item 158) its arrow off: moved as it is (below)
         if (!ed.clo) return { i, why: 'a closure bubble' }; const E = ed.clo, th = E.th, c = T, v = pmUnit(E.at, c), uu = [Math.cos(B.a * Math.PI / 180), Math.sin(B.a * Math.PI / 180)], ex = Math.abs(v[0] * uu[0] + v[1] * uu[1]) * B.w / 2 + Math.abs(-v[0] * uu[1] + v[1] * uu[0]) * B.h / 2;
         const a0 = pmAdd(c, v, -(ex + 0.25 * th)), a1 = pmAdd(E.at, v, (E.R || 0) + 0.15 * th), ah = 0.9 * th, aw = 0.38 * th, pv = [-v[1], v[0]], b0 = pmAdd(a1, v, ah), far = pmDist(a0, a1) > ah * 1.05 && (a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1] > 0;
         if (edge([pmDist(a0, a1), ah * 1.05], [(a0[0] - a1[0]) * v[0] + (a0[1] - a1[1]) * v[1], 0])) return { i, why: 'at the edge of a line' };
@@ -890,7 +890,7 @@
         const c = ATTK.has(k) ? (ed.about && ed.da != null ? [ed.about[0] + Math.cos(ed.da * Math.PI / 180) * (ed.rp || 0), ed.about[1] + Math.sin(ed.da * Math.PI / 180) * (ed.rp || 0)] : null) : k === 'loopsym' || k === 'refpin' ? ed.on || null : [m.box[0], m.box[1]];
         if (!c) return { i: e.i, why: 'where it is sized from' }; const A = scl(c, e.sc); for (const x of ofI(e.i)) { if (!peXf(x, A, 'sym', 1)) return { i: e.i, why: 'a text not known' }; if (!peWide(x, e.sc)) return { i: e.i, why: 'a wide line made smaller' }; } boxScale(e.i, c, e.sc);
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts' places from where it is sized, their sizes kept)
-        for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
+        for (const j of K) { const X = ofI(j), tx = X.filter((x) => x.kind === 3); if (M[j].kind === 'naptext') { for (const x of X) if (!peXf(x, A, 'full', 1)) return { i: e.i, why: 'a part\'s text or line not known' }; boxScale(j, c, e.sc); continue; } /* ((stage 40, item 157) a NAP box's label: sized with its box, as the plan sizes it) */ if (X.some((x) => x.kind <= 2 && !x.lead) || !peOneAl(tx)) return { i: e.i, why: 'a part of more than one text' }; // (its box: its text, moved as far as where it is aligned)
           const a0 = [tx[0].t.al.x, tx[0].t.al.y]; for (const x of X) if (!peXf(x, A, 'sym', 1) || !peWide(x, e.sc)) return { i: e.i, why: 'a part\'s text or line not known' }; const b = Mx[j].box, d = [tx[0].t.al.x - a0[0], tx[0].t.al.y - a0[1]]; put(j, { box: [b[0] + d[0], b[1] + d[1], b[2], b[3], b[4]] }); }
         for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, A, 'sym', 1); taNow(j); } } // ((beta 7.25, tower arrow) as 7.24 sized it with its tower: its arrow stays, its line's tail with it (none placed by hand))
       if (e.h && Math.abs(e.h - 1) > 1e-9) {
@@ -904,7 +904,7 @@
       if (e.col) colorOn(e.i, e.col, k === 'note', k === 'refpin'); // (a note's own colour: its text, not its line to its point) ((beta 7.26) a reference pin's: its white dot kept)
       if (e.col && k === 'towerarrow') put(e.i, { arrow: { ...Mx[e.i].arrow, own: true } });
       if (e.col && k === 'site') for (const j of taOf(e.i)) if (!M[j].arrow.own && !(byIx.get(j) || {}).col) colorOn(j, e.col); // ((beta 7.25, tower arrow) its arrow with no colour of its own: its tower's
-      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && k !== 'refline' && k !== 'refarea' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; /* ((beta 7.26) a reference line's or area's too) */ for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
+      if (e.lw != null) { if (k !== 'messenger' && k !== 'cableline' && k !== 'refline' && k !== 'refarea' && k !== 'nap' && !(k === 'towerarrow' && m.arrow && m.arrow.line)) return { i: e.i, why: `a ${k}'s line weight` }; /* ((beta 7.26) a reference line's or area's too) ((stage 40, item 157) a NAP box's lines: all drawn in its INSERT's weight) */ for (const x of ofI(e.i)) if (x.kind === 0) x.st = { ...x.st, w: e.lw }; }
     }
     // 4. the other items' pins: turned about their middle (a guy, grounding or arm about its pole; a loop's symbol where it sits), their lines' far end kept;
     //    then moved, and their thin lines and arrows drawn again from where they are (planMove)
@@ -915,6 +915,7 @@
         const c = ATTK.has(k) ? ed.about : k === 'loopsym' && ed.on ? ed.on : [m.box[0], m.box[1]]; if (!c) return { i: e.i, why: 'where it turns about' };
         xf(e.i, rotA(c, da), 'full', 1); const b = m.box, q = peRotPt([b[0], b[1]], c, da); put(e.i, { box: [q[0], q[1], b[2], b[3], norm((b[4] || 0) + da)] });
         const K = kidsGo(e.i); if (!K) return { i: e.i, why: 'its part edited too' }; // ((beta 7.22, parts) its parts turned with it, whole)
+        for (const j of K) if (M[j].kind === 'naptext') { const a1 = norm((Mx[j].box[4] || 0) + da), up = ((a1 % 360) + 360) % 360; if (M[j].ta !== 'along' || (up > 90 + 1e-9 && up <= 270 + 1e-9)) return { i: e.i, why: 'its NAP box label kept upright or level' }; } // ((stage 40, item 157) its label along it, reading upright, else level: the plan
         for (const j of K) { xf(j, rotA(c, da), 'full', 0); const bj = Mx[j].box, qj = peRotPt([bj[0], bj[1]], c, da); put(j, { box: [qj[0], qj[1], bj[2], bj[3], norm((bj[4] || 0) + da)] }); }
         for (const j of taOf(e.i)) { if (tailSet(j)) continue; xf(j, rotA(c, da), 'full', 1); taNow(j); } } } // ((beta 7.25, tower arrow) as 7.24 turned it with its tower: its arrow stays, its line's tail with it
       const moved = e.at && Math.hypot(m.anchor[0] + e.at[0] - Mx[e.i].box[0], m.anchor[1] + e.at[1] - Mx[e.i].box[1]) > 1e-9, again = (e.h && Math.abs(e.h - 1) > 1e-9) || e.rot != null;

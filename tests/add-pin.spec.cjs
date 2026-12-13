@@ -12,6 +12,8 @@
      (a pole Proposed and a Globe pole, with no PP- number: the generic P-0001; on the cable's span it goes onto RUN 1 when asked; a pull-off
      and a cross-over Proposed; a closure, a dummy NAP box and an LCP (NAP pins of the kinds Dummy NAP and LCP 1x4), a handhole, a manhole
      and a service box Proposed; a tower and an OLT site, an ODC); the camera's own status choices are not changed by them;
+   - (stage 39, item 148; the owner: "i cannot see 1:8 or 1:16 on the pin selection") LCP asks which splitter next: 1:4, 1:8, 1:16, each with its
+     symbol (L4, L8, L16); each places an LCP pin of its kind (LCP 1x4, 1x8, 1x16), its record's symbol and caption its own; Cancel there places none;
    - an As-Built's pole is New; an Audit lists no pole, corner, dummy NAP box or LCP, and its closure is Existing; Esc closes the list;
    - the Drawing's Add Pin (✎; its pin alone) opens the same list, and a handhole tapped there is a handhole record;
    - a computer (1280x800, 1440x900, 1920x1080, light and dark): Plan style and Export beside the Drawing are wide (Plan style: its preview
@@ -92,9 +94,10 @@ const lastRec = (page) => page.evaluate(() => { const P = window.__polecam.point
     record said, and the record. */
 async function addPin(page, k, lat, lon, before) {
   await tap(page, '#pinAddBtn'); await page.waitForTimeout(400);
-  await tap(page, `#askBox .ptile[data-kind="${k}"]`); await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(700);
+  const [k1, k2] = k.split('>'); await tap(page, `#askBox .ptile[data-kind="${k1}"]`); if (k2) { await page.waitForTimeout(300); await tap(page, `#askBox .ptile[data-kind="${k2}"]`); } // ((stage 39) LCP: which splitter)
+  await page.waitForSelector('#editor:not([hidden])'); await page.waitForTimeout(700);
   const ed = await page.evaluate(() => ({ title: document.getElementById('editorTitle').textContent, el: document.getElementById('elemSel').value, st: document.getElementById('svStatus').value,
-    id: document.getElementById('poleId').value, warn: document.getElementById('fmtWarn').hidden ? '' : document.getElementById('fmtWarn').textContent }));
+    id: document.getElementById('poleId').value, warn: document.getElementById('fmtWarn').hidden ? '' : document.getElementById('fmtWarn').textContent, cap: (document.getElementById('edSymCap') || {}).textContent || '' }));
   await page.evaluate(([la, lo]) => window.__polecam.pinMap.setView([la, lo], 19, { animate: false }), [lat, lon]); await page.waitForTimeout(400);
   if (before) await before();
   await tap(page, '#edSave'); await page.waitForTimeout(1000);
@@ -141,14 +144,24 @@ test('As-Plan (phone): Add Pin: what is it? in its groups; each kind places a re
     assert.deepEqual(await page.evaluate(() => window.__polecam.S.meta['DEMO ADD PIN'].fibers[0].path.slice(0, 3)), ['p1', pole.rec.id, 'p2'], 'on RUN 1, between the span\'s poles');
     // every other kind
     const WANT = { po: ['Pull-off', 'Proposed', 'New pull-off on the map'], co: ['Cross-over', 'Proposed', 'New cross-over on the map'], cl: ['Closure', 'Proposed', 'New closure on the map'],
-      dnap: ['NAP', 'Proposed', 'New dummy NAP box on the map', 'Dummy NAP'], lcp: ['NAP', 'Proposed', 'New LCP on the map', 'LCP 1x4'], hh: ['Handhole', 'Proposed', 'New handhole on the map'],
+      dnap: ['NAP', 'Proposed', 'New dummy NAP box on the map', 'Dummy NAP'], 'lcp>lcp': ['NAP', 'Proposed', 'New LCP on the map', 'LCP 1x4'], 'lcp>lcp8': ['NAP', 'Proposed', 'New LCP on the map', 'LCP 1x8'],
+      'lcp>lcp16': ['NAP', 'Proposed', 'New LCP on the map', 'LCP 1x16'], hh: ['Handhole', 'Proposed', 'New handhole on the map'],
       mh: ['Manhole', 'Proposed', 'New manhole on the map'], sb: ['Service box', 'Proposed', 'New service box on the map'], tower: ['Site', 'New', 'New tower on the map', '', 'Tower'],
       odc: ['ODC', 'Proposed', 'New ODC on the map'], olt: ['Site', 'New', 'New OLT on the map', '', 'OLT'] };
     let n = 0;
     for (const [k, [el, st, title, nap, site]] of Object.entries(WANT)) {
-      const at = k === 'po' || k === 'co' ? [7.1052 + 0.0003 * n, 125.6000] : ['cl', 'dnap', 'lcp'].includes(k) ? [7.10468, 125.6014 + 0.0004 * n] : [7.1040 - 0.0002 * n, 125.6030]; n++;
+      const at = k === 'po' || k === 'co' ? [7.1052 + 0.0003 * n, 125.6000] : ['cl', 'dnap'].includes(k) || /^lcp/.test(k) ? [7.10468, 125.6014 + 0.0004 * (n % 6)] : [7.1040 - 0.0002 * n, 125.6030]; n++;
+      if (k === 'lcp>lcp') { // ((stage 39, item 148) LCP: which splitter, each with its symbol; Cancel places none)
+        await tap(page, '#pinAddBtn'); await page.waitForTimeout(400); await tap(page, '#askBox .ptile[data-kind="lcp"]'); await page.waitForTimeout(400);
+        const q = await picker(page), sub = await page.evaluate(() => [...document.querySelectorAll('#askBox .ptile')].map((t) => [t.querySelector('b').textContent, t.querySelector('svg text').textContent]));
+        assert.equal(q.title, 'LCP: which splitter?'); assert.deepEqual(q.groups, [['LCP', ['lcp', 'lcp8', 'lcp16']]]); assert.ok(q.symbols); assert.deepEqual(q.cancel, ['Cancel']);
+        assert.deepEqual(sub, [['LCP 1:4', 'L4'], ['LCP 1:8', 'L8'], ['LCP 1:16', 'L16']], 'each its symbol');
+        const was = await page.evaluate(() => window.__polecam.points.length); await tap(page, '#askBox .row > .btn'); await page.waitForTimeout(400);
+        assert.equal(await page.isVisible('#askBox'), false); assert.equal(await page.isVisible('#editor'), false, 'Cancel: no record'); assert.equal(await page.evaluate(() => window.__polecam.points.length), was);
+      }
       const r = await addPin(page, k, ...at);
       assert.deepEqual([r.ed.title, r.ed.el, r.ed.st], [title, el, st], `${k}: its record`);
+      if (/^lcp/.test(k)) assert.equal(r.ed.cap, `New LCP 1:${nap.slice(6)} (on its pole)`, `${k}: its symbol's caption`);
       assert.deepEqual([r.rec.el, r.rec.st, r.rec.boq.napType || '', r.rec.site, r.rec.src], [el, st, nap || '', site || '', 'map'], `${k}: saved`);
       if (k === 'po' || k === 'co') { assert.equal(await page.isVisible('#jnBar'), true, `${k}: its poles asked next (beta 6.9)`); await page.click('#jnBarCancel'); await page.waitForTimeout(300); }
     }

@@ -72,9 +72,16 @@ const LINES = [
   ['UX', '!which export · export button · plan pdf · send to client · what do you need', 'whichexport'],
   ['UX', '!several at once · one zip · again', 'whichexport surveyexport'],
   ['UX', 'one pdf to print · what to make · make the one pdf', 'whichexport splice'],
+  ['36', 'splicing cef odf · riser pole closure splicing', 'splice'],
+  ['36', 'splicing carried over cef · check at checked splicing', 'splice'],
+  ['37', 'cables meet here no closure · put a closure here splicing', 'splice'],
+  ['37', 'leave the spares unspliced · splice the spares through', 'splice'],
+  ['37', 'fiber words end to end · fibers site to site', 'splice'],
+  ['37', 'unterminate several fibers · pick several ports · type a change f13-24', 'splice'],
   ['UX', '!export plan', 'whichexport plandxf drawing'],
   ['UX', '!hand on · share pat kmz', 'whichexport patdone'],
   ['UX', '!restore a backup · backup of the project', 'share whichexport'],
+  ['stage 40', '!share back edits lost · both phones edits kept · merged drawing edits', 'share'],
   ['7.50', '!shared drawing edits not shown · shared project new drawing · file made with a newer app · roads shared · plan style shared', 'share'],
   // (beta 7.51, Globe): the table-top plan on a computer, its Layers pane, the path along the roads, Find (Ctrl+F)
   ['7.51', '!globe · !table top plan · !high level plan kmz · !layers pane · !path along the roads · !find a lat long · !ctrl f · export one pin as kmz · import csv pins · folder tick · temporary pin', 'globe'],
@@ -136,6 +143,13 @@ const LINES = [
   ['Drawing edit', '!line to its pole · photo lines · remove photo line', 'planstyle drawing'],
   // (beta 7.12, Drawing edit, the owner's later asks): the keys and Redo, a pole moved on the Drawing moves its record (the KMZ follows), a closure and a loop slide along their cable
   ['Drawing edit', '!redo on the drawing · !ctrl z · cmd z · ctrl y · !move pole record · snap closure · !slide along the cable', 'drawing'],
+  // (stage 37, item 143): a closure or a dummy NAP box dragged on the Drawing snaps onto where the cables meet at its pole (More › Snap › Cable ends)
+  ['Closure snap', '!snap to cable ends · cables meet · dummy nap snap · branch closure snap', 'drawing'],
+  // (stage 38, item 144): every NAP box (a NAP of any kind, an LCP, a dummy NAP) snaps the same way
+  ['NAP snap', '!nap box snap · nap snap · lcp snap · snap nap to cable ends', 'drawing'],
+  ['LCP 1:8 and 1:16', 'lcp 1:8 · lcp 1:16 · lcp splitter · lcp 1x16', 'mappin plandxf boq'],
+  // (stage 40, item 157): every NAP box's lines thick and its label along the box; Plan style › NAP boxes: lines, NAP box labels; on the Drawing: Line, More › Label
+  ['NAP box lines', '!nap box lines · nap box thickness · thick nap box · !nap box labels · nap label level · nap label along the box', 'planstyle drawing'],
   ['Drawing edit', '!delete on the drawing · delete from the plan · delete a guy on the drawing · !edit text record', 'drawing'],
   // (beta 7.13, Drawing fixes): a right-click on the plan, on a computer: the tools of what is under the pointer as a menu there
   ['Drawing fixes', '!right-click on the plan · !context menu on the drawing · right click menu · options menu on the drawing', 'drawing'],
@@ -161,6 +175,25 @@ const LINES = [
   // (stage 32, item 91, box selection): a drag on empty space selects by a window (left to right) or a crossing (right to left), on the Drawing and the CEF plan
   ['Box selection', '!select with a box · !box select · !window selection · !crossing selection · drag a box · marquee · move a group · copy a group · copy without overlap · space pan · middle button pan', 'drawing cef'],
   ['Box selection', 'cef box select · long press box', 'cef drawing'],
+  // (stage 36, item 128, Route): pick a cable by a tap (map, Drawing, list); spans with a cable type on no RUN: not a cable yet, Make cable; a gap, Join; Split
+  ['Stage 36', '!not a cable yet · !make cable · !pick a cable · select a cable · tap a cable · split a cable · join a gap · cable drawn but not in the list', 'route fibers'],
+  // (stage 36, item 135, automatic grounding): Plan style › Pole details and span lengths › Automatic grounding (every 250–300 m on aerial cables) and Light cables: grounding
+  ['Stage 36', '!automatic grounding · !light cables grounding · grounding every 300 m · earthing · ground rod on poles', 'planstyle'],
+  // (stage 37, item 138, Edit text): the CEF plan's names and the splicing details' texts: their words and format (font, bold, italic, underline, colour, highlight, shadow), this one or all like it
+  ['Stage 37', '!edit text on the cef plan · !cef text shadow · cef font bold italic · cef highlight a name · shadow on a name cef', 'cef'],
+  ['Stage 37', '!edit text on the splicing details · !splicing text shadow · splicing font bold italic · highlight splicing text', 'splice'],
+  // (stage 38, items 145-147): an ODF's ports and a closure's or dummy NAP's fibers several at once (a drag, Pick several, typed); a plan closure deleted on the splicing details: from the plan too; where the same cable meets: Connected
+  ['Stage 38', '!reserve ports by dragging · !paint ports · reserve a range of ports · several ports reserve', 'splice'],
+  ['Stage 38', '!mark a fiber broken · !spare fiber · unsplice several fibers · mark fibers spare · express fibers cut', 'splice'],
+  ['Stage 38', '!closure from the plan too', 'splice'],
+  ['Stage 38', 'runs connected no closure · two cables connected', 'route splice'],
+  // (stage 39, items 149, 151, 152): NAP boxes on the splicing details; an ODF's reservations removed, changed, joined; not live, not broken, clear; AE to UG connected
+  ['Stage 39', '!nap box on the splicing · !lcp on the splicing details · splitter 1:4 · drop fiber of the nap', 'splice'],
+  ['Stage 39', '!remove reservation · !delete a reservation · change reserved ports · join reservations · not broken · not live · clear vacant brush', 'splice'],
+  ['Stage 39', 'ae to ug connected · aerial to underground connected no closure', 'route splice'],
+  // (stage 40, items 153-156): NAP boxes with the Drawing's symbols, splitter triangles, an LCP feeding the boxes after it; select by double-click, Esc; Show with a pulse
+  ['Stage 40', '!lcp feeds the nap · !fed from an lcp · nap symbol on the single line · splitter triangle · lcp outputs', 'splice'],
+  ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

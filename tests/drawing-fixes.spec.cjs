@@ -120,6 +120,13 @@ async function photoBand(page) {
     let rows = 0; for (let y = f.y + f.h * 0.48; y > f.y; y -= 1) { if (lum(x0, y, w, 1) < top * 0.75) rows++; else break; } // (how high the dark band is, from the foot)
     return { id: f.id, w: f.w, h: f.h, top, bot, dark: 1 - bot / top, band: rows / f.h }; }, F);
 }
+/** Until no stamped photo is being made or asked for (the app's own counters: busy, queue; ok: and this holds), then how many were made over a quiet window
+ *  (ms, the Drawing not drawn again by the test): { S, n0, n1 }. Made over and over, the count goes on rising without a redraw (a stamp every frame or so). */
+async function stampQuiet(page, ok, ms) {
+  let S = null; for (let i = 0; i < 150; i++) { S = await stampOf(page); if (!S.busy && !S.queue && (!ok || ok(S))) break; await page.waitForTimeout(200); }
+  assert.ok(!S.busy && !S.queue && (!ok || ok(S)), `settled ${JSON.stringify(S)}`);
+  await page.waitForTimeout(ms || 1000); const S1 = await stampOf(page); return { S: S1, n0: S.n, n1: S1.n };
+}
 async function untilStamped(page, n) { for (let i = 0; i < 120; i++) { const s = await stampOf(page); if (!s.busy && !s.queue && s.made.filter((x) => x.ok).length >= (n || 1)) { await page.waitForTimeout(250); return s; } await page.waitForTimeout(250); } throw new Error(`not stamped: ${JSON.stringify(await stampOf(page))}`); }
 
 /** (beta 7.16, Fixes) The project's kept details as the phone keeps them (localStorage), and a made-up JPEG file (for the Drawing's Photo). */
@@ -270,20 +277,26 @@ test('a road pack on the phone: the geotag band\'s address in the preview is loo
   await ctx.close();
 });
 
-test('the stamped photos kept are bounded: more photos on the screen than are kept, the others plain and none made over and over; looked at closer, those on the screen stamped', async () => {
+test('the stamped photos kept are bounded: more photos on the screen than are kept, the others plain and none made over and over; looked at closer, those on the screen stamped; back out, still none made over and over', async () => {
   const { ctx, page, errors } = await open({ exp: { stampOnPlan: true } });
   await page.evaluate(() => window.__polecam.drwStampCap(3)); // (60 in the app: 3 here, 8 photos on the screen)
   await drawing(page, 0.5); await shown(page, (x) => x.count && x.count.pictures === 8);
-  let S = null; for (let i = 0; i < 150; i++) { await page.waitForTimeout(200); S = await stampOf(page); if (!S.busy && !S.queue && S.made.filter((x) => x.ok).length >= 3) break; }
-  assert.equal(S.made.length, 3, `3 kept: ${JSON.stringify(S)}`); assert.ok(S.made.every((x) => x.ok));
-  const keys = S.made.map((x) => x.key).sort(), n0 = S.n;
-  for (let k = 0; k < 6; k++) { await page.evaluate(() => window.__polecam.drwRedraw()); await page.waitForTimeout(150); }
-  S = await stampOf(page); assert.equal(S.n, n0, 'none made again (the 3 kept are on the screen)'); assert.deepEqual(S.made.map((x) => x.key).sort(), keys, 'the same 3'); assert.equal(S.queue, 0);
+  const look = (lo, mpp) => page.evaluate(([la, lo, m]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, m, r.width * 0.5, r.height * 0.5); }, [LA0 + 0.0002, lo, mpp]);
+  const kept = (S) => S.made.map((x) => x.key).sort(), redraws = async () => { for (let k = 0; k < 6; k++) { await page.evaluate(() => window.__polecam.drwRedraw()); await page.waitForTimeout(150); } };
+  let Q = await stampQuiet(page, (S) => S.made.filter((x) => x.ok).length >= 3), S = Q.S;
+  assert.equal(S.made.length, 3, `3 kept: ${JSON.stringify(S)}`); assert.ok(S.made.every((x) => x.ok)); assert.equal(Q.n1, Q.n0, `none made while the Drawing stays as it is ${JSON.stringify(Q)}`);
+  const keys = kept(S), n0 = S.n;
+  await redraws(); Q = await stampQuiet(page); S = Q.S;
+  assert.equal(S.n, n0, 'none made again (the 3 kept are on the screen)'); assert.deepEqual(kept(S), keys, 'the same 3'); assert.equal(S.queue, 0);
   // closer: the photos on the screen now stamped (the others let go in turn)
-  await page.evaluate(([la, lo]) => { const r = document.getElementById('drawCanvas').getBoundingClientRect(); window.__polecam.drwLook(la, lo, 0.12, r.width * 0.5, r.height * 0.5); }, [LA0 + 0.0002, LO0 + 3.2 * DD]);
-  for (let i = 0; i < 150; i++) { await page.waitForTimeout(200); S = await stampOf(page); if (!S.busy && !S.queue) break; }
-  await page.waitForTimeout(300); assert.ok(S.made.length <= 3, `still 3 at most ${JSON.stringify(S.made)}`);
+  await look(LO0 + 3.2 * DD, 0.12); await page.waitForTimeout(300); // (drawn again once the zoom settles: 230 ms)
+  S = (await stampQuiet(page, null, 300)).S; assert.ok(S.made.length <= 3, `still 3 at most ${JSON.stringify(S.made)}`);
   const B = await photoBand(page); assert.ok(B.dark > 0.25 && B.band > 0.12, `the photo on the screen stamped ${JSON.stringify(B)}`);
+  // back out to the 8 photos: the 3 kept now are not the first drawn (a photo drawn before them, not kept, was asked for before they were seen): still none made over and over
+  await look(LO0 + 1.2 * DD, 0.5); await page.waitForTimeout(300);
+  Q = await stampQuiet(page); const keys2 = kept(Q.S), n2 = Q.n1; assert.equal(Q.n1, Q.n0, `back out: none made while the Drawing stays as it is ${JSON.stringify(Q)}`);
+  await redraws(); Q = await stampQuiet(page); S = Q.S;
+  assert.equal(S.n, n2, 'back out: none made again'); assert.deepEqual(kept(S), keys2, 'back out: the same kept'); assert.ok(S.made.length <= 3 && S.queue === 0, `back out: 3 at most ${JSON.stringify(S)}`);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

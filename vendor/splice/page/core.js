@@ -72,6 +72,16 @@
   function canHost(f) { return !!HOST && typeof HOST[f] === 'function'; }
   /* the record that holds a point's closure or dummy NAP: a Closure or NAP pin folded onto its pole (P.pins), else the point's own record */
   function encRec(id, t) { var pin = ((ST.P && ST.P.pins) || {})[id]; return (pin && pin[t === 'dnap' ? 'dnap' : 'closure']) || id; }
+  /* (stage 40, item 156, the owner: "i have added the LCP on the drawing ... if i want to view from the splicing to the drawing it makes an error")
+     the app's record Show on the map / on the Drawing goes to for a point of the page: a NAP box its pin (a NAP pin on the pole) or its pole (the
+     pole's own box), a closure or dummy NAP its pin when it was put as one, else the point's own record; '' a point placed on this page only.
+     (A pin is folded onto its pole here, so it is not among the page's records: P.folded has it) */
+  function planRec(r) { return appRec(r) || (!!HOST && !!r && Object.prototype.hasOwnProperty.call((ST.P && ST.P.folded) || {}, r)); }
+  function showRec(id) {
+    if (!id) return ''; var B = ST.ctx && ST.ctx.B, p = B && B.ptBy ? B.ptBy[id] : null;
+    if (p && p.type === 'nap') return p.pin && p.src && planRec(p.src) ? p.src : appRec(p.pole) ? p.pole : '';
+    var t = p ? p.type : '', r = t === 'closure' || t === 'dnap' ? encRec(id, t) : id; return planRec(r) ? r : appRec(id) ? id : '';
+  }
   /* a record's kind as the app reads it: a closure first, then a dummy NAP on a pole */
   function kindOfRec(r) { if (!r) return ''; if (r.closure || r.closureId) return 'closure'; return (r.element || 'Pole') === 'Pole' && (r.nap || r.napId) && /dummy/i.test((r.boq || {}).napType || '') ? 'dnap' : ''; }
   /* what the app kept out of the record (setEnclosure's overlay): the page keeps it in its answers */
@@ -80,7 +90,9 @@
 
   /* ---------- the app's writes: one op each ({ k: 'odf' | 'run' | 'enc' | 'fdu', id, v }), with the op that puts it back (inv) ---------- */
   function op(k, id, v, back) { var f = { k: k, id: id, v: v }, b = { k: k, id: id, v: back }; f.inv = b; b.inv = f; return f; }
-  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu' };
+  /* (stage 38, items 146 and 147) plan: a change of the plan itself (a closure taken off, two cables made one, a closure or dummy NAP added): the
+     app answers what undoes it (back), put on the op that undoes it (and the change again on the op that redoes it) */
+  var CALL = { odf: 'setOdfSize', run: 'setRun', enc: 'setEnclosure', fdu: 'setFdu', plan: 'planEdit' };
   function hostOne(x) {
     if (!canHost(CALL[x.k])) return Promise.resolve({ ok: false, msg: 'This G-eSAA cannot write it yet: update the app' });
     try { return Promise.resolve(HOST[CALL[x.k]](x.id, x.v)); } catch (e) { return Promise.reject(e); }
@@ -90,7 +102,7 @@
     var next = function () {
       if (i >= list.length) return Promise.resolve({ ok: true, project: last, res: res });
       var x = list[i++];
-      return hostOne(x).then(function (r) { if (!r || !r.ok) return { ok: false, msg: r && r.msg, cancelled: !!(r && r.cancelled), at: i - 1 }; if (r.project) last = r.project; res.push(r); return next(); });
+      return hostOne(x).then(function (r) { if (!r || !r.ok) return { ok: false, msg: r && r.msg, cancelled: !!(r && r.cancelled), at: i - 1 }; if (r.project) last = r.project; if (r.back !== undefined && x.inv) x.inv.v = r.back; res.push(r); return next(); });
     };
     return next();
   }
@@ -178,11 +190,17 @@
     /* ([E56] stage 33, item 98) an element this change moves (its symbol's edit changed): its words go with it as they are to it, not kept where they were */
     var mv = {}; vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, m = mv[v] = {};
       Object.keys(E0).concat(Object.keys(E1)).forEach(function (k) { if (/^sym:/.test(k) && JSON.stringify(E0[k] || null) !== JSON.stringify(E1[k] || null)) m[k.slice(4)] = 1; }); });
+    /* ((stage 37, item 138) a piece of a label laid out anew by Edit text's format (its own, or its kind's: All like it): the label's other pieces
+       stacked with it by the engine, not put back where they were) */
+    var LAYF = ['al', 'wr', 'sp', 'ts', 'fnt', 'b'], lay = function (e) { e = e || {}; return JSON.stringify(LAYF.map(function (f) { return e[f] == null ? null : e[f]; })); }, gch = {};
+    vs.forEach(function (v) { var E0 = JSON.parse(K.v[v].E0), E1 = ST.E[v] || {}, g = gch[v] = {}, f0 = E0['@fmt'] || {}, f1 = E1['@fmt'] || {}, kd = {};
+      Object.keys(f0).concat(Object.keys(f1)).forEach(function (x) { if (lay(f0[x]) !== lay(f1[x])) kd[x] = 1; });
+      Object.keys(E0).concat(Object.keys(E1), Object.keys(K.v[v].c)).forEach(function (k) { var gk = grpOf(k, v); if (gk && (lay(E0[k]) !== lay(E1[k]) || (SP.partKind && kd[SP.partKind(k, ptType)]))) g[gk] = 1; }); });
     var pass = function (re, w) {
       recompute();
       vs.forEach(function (v) {
         var k1 = K.v[v], O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
-        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][k.split(':')[1]]) return; var bx = boxK(k, v); if (!bx) return;
+        Object.keys(k1.c).forEach(function (k) { var ww = w && k1.wd && k1.wd.test(k) && !Object.keys(mv[v]).length; if (!(re.test(k) || ww) || JSON.stringify(E[k] || null) !== k1.was[k]) return; if (/^(lbl|tag):/.test(k) && mv[v][k.split(':')[1]]) return; if (gch[v][grpOf(k, v)]) return; var bx = boxK(k, v); if (!bx) return;
           var dx = k1.c[k][0] - (bx[0] + bx[2]) / 2, dy = k1.c[k][1] - (bx[1] + bx[3]) / 2; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
           /* (a word the app placed ([E42]) is drawn where its own place and the app's move put it: kept, its own place is where it was, less that move) */
           var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp, au = !(o.dx || o.dy) ? (O.auto || {})[k] || (O.auto || {})[grpOf(k, v)] || null : null; o.dx = +((o.dx || 0) + dx / s + (au ? au[0] : 0)).toFixed(3); o.dy = +((o.dy || 0) + dy / s + (au ? au[1] : 0)).toFixed(3); if (!mine) o.kp = 1; /* (stage 31, item 87: kept by the app, not moved by hand) */ E[k] = o; k1.was[k] = JSON.stringify(o); });
@@ -396,15 +414,22 @@
   function ptType(id) { if (String(id).indexOf('off:') === 0) return 'site'; var p = B().ptBy[id]; return p ? p.type : ''; }
   /* (stage 31, item 86, the owner: "sync with the As-Plan as well") the points added only on this page (A.canvas), when the project has an
      As-Plan (its surveyed cables, Route's RUNs): a quiet mark on the drawing and one row in the count's list; on a blank canvas nothing is marked */
-  function notPlan() { var cvr = (((ST.A || {}).canvas) || {}).recs || [], by = (ST.ctx && ST.ctx.B && B().ptBy) || {}; if (!cvr.length || !((ST.P || {}).runs || []).length) return []; return cvr.filter(function (r) { return r.element !== 'ODF' && by[r.id]; }).map(function (r) { return r.id; }); }
+  function notPlan() { var cvr = (((ST.A || {}).canvas) || {}).recs || [], by = (ST.ctx && ST.ctx.B && B().ptBy) || {}, ET = (ST.A || {}).encType || {};
+    /* (stage 37, item 141) and a closure put here where cables meet on the plan with no closure */
+    var mk = Object.keys(ET).filter(function (id) { return ET[id] && ET[id].from === 'pole' && by[id] && by[id].type === 'closure' && !cvr.some(function (r) { return r.id === id; }); });
+    if ((!cvr.length && !mk.length) || !((ST.P || {}).runs || []).length) return []; return cvr.filter(function (r) { return r.element !== 'ODF' && by[r.id]; }).map(function (r) { return r.id; }).concat(mk); }
   function ptSt(id) { var p = B().ptBy[id]; return p ? p.status : 'existing'; }
-  function encWord(id) { var t = ptType(id), n = ptName(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'Bypass site ' + n; return t === 'closure' ? 'Closure ' + n : t === 'dnap' ? (dnUse(id) === 'closure' ? 'Dummy NAP ' : 'Small cell ') + n : n; }
+  /* (stage 37, item 141) a point's page: a closure's splice panel (enc:), where cables meet with no closure on the plan (meet:), else its ports (fdu:) */
+  function pageOf(id) { var t = ptType(id); return (t === 'closure' ? 'enc:' : t === 'meet' ? 'meet:' : t === 'nap' ? 'nap:' : 'fdu:') + id; } /* ((stage 39, item 149) a NAP box: nap:) */
+  function encWord(id) { var t = ptType(id), n = ptName(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'Bypass site ' + n; return t === 'closure' ? 'Closure ' + n : t === 'meet' ? 'Cables meet at ' + n : t === 'nap' ? (/NAP|LCP/i.test(n) ? '' : bp.lcp ? 'LCP ' : 'NAP box ') + n : t === 'dnap' ? (dnUse(id) === 'closure' ? 'Dummy NAP ' : 'Small cell ') + n : n; }
   /* a dummy NAP no fiber ends on and with no ODF ports given splices, like a closure (Beta 7.33, the owner: "just remove splicing only") */
   function dnUse(id) { return ST.ctx ? PIPE.enc.dnUse({ A: ST.A, ctx: ST.ctx }, id) : ''; }
-  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
+  function encKind(id) { var t = ptType(id), bp = B().ptBy[id]; if (bp && bp.bypass) return 'a site not in the build · ODF1 to ODF2 by patch cords'; return t === 'closure' ? (ptSt(id) === 'existing' ? 'existing closure' : 'proposed closure') : t === 'meet' ? 'no closure on the plan: no fiber goes on' : t === 'nap' ? (ptSt(id) === 'existing' ? 'existing ' : 'new ') + bp.kind + ' · ' + (bp.n > 1 ? bp.n + ' splitters 1:' + bp.ratio : 'splitter 1:' + bp.ratio) + ' · on ' + (bp.at || 'its pole') : t === 'dnap' ? (ptSt(id) === 'existing' ? 'existing dummy NAP' : 'new dummy NAP') : (ptSt(id) === 'existing' ? 'existing homing · ODF' : 'new site · ODF'); }
   function cabOf(key) { return (ST.ctx.cab || {})[key] || null; }
-  function shortCab(key) { var c = cabOf(key); return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + ' ' + ptName(c.from) + '–' + ptName(c.to) : key; }
-  function cabTitle(key) { var c = cabOf(key); return c ? (c.name || 'TBF') + ' · ' + c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') : 'Cable'; }
+  /* (stage 35, item 125) a cable's size in words with its placement: 72C new AE, 72C existing UG (none when not known) */
+  function cabSz(c) { return c ? c.size + 'C ' + (c.status === 'existing' ? 'existing' : 'new') + (c.meth ? ' ' + c.meth : '') : ''; }
+  function shortCab(key) { var c = cabOf(key); return c ? cabSz(c) + ' ' + ptName(c.from) + '–' + ptName(c.to) : key; }
+  function cabTitle(key) { var c = cabOf(key); return c ? (c.name || 'TBF') + ' · ' + cabSz(c) : 'Cable'; }
   function runOf(fid) { return (ST.P.runs || []).filter(function (r) { return r.fid === fid; })[0] || null; }
   function piecesOf(fid) { return B().pieces.filter(function (p) { return p.fid === fid; }); }
   /* a cable's ID and an existing cable's leg as the drawings print them: typed here, else its RUN's own (SplicePipe.cidMaps) */
@@ -450,7 +475,7 @@
   function routeOf(key, view) {
     var p = partInfo(key, view);
     if (p.conn && p.conn.length === 1 && ST.connBy && ST.connBy[p.conn[0]]) return 'con:' + p.conn[0]; /* ([E56] a connection's own line: its page) */
-    if (p.enc) { var t = ptType(p.enc); return t === 'closure' ? 'enc:' + p.enc : 'fdu:' + p.enc; } /* (a dummy NAP: its page has its splicing too) */
+    if (p.enc) return pageOf(p.enc); /* (a dummy NAP: its page has its splicing too) */
     if (p.cab) { var c = cabOf(p.cab); return c ? 'cab:' + c.fid : ''; }
     if (p.kind === 'conn' || p.kind === 'legend') return 'home';
     if (p.kind === 'title') return 'title';
@@ -473,7 +498,7 @@
   function info(html, label, o) { o = o || {}; return '<span class="ibw' + (o.txt ? '' : ' tipi') + '"><button type="button" class="ib' + (o.cls ? ' ' + o.cls : '') + '" data-pop="1" aria-expanded="false" aria-label="' + esc(label || 'About this') + '" title="' + esc(label || 'About this') + '">' + (o.txt || 'i') + '</button><span class="poptx" hidden' + (o.id ? ' id="' + o.id + '"' : '') + '>' + html + '</span></span>'; }
   window.UIcore = { notPlan: notPlan, frmBake: frmBake, READY: READY, ST: ST, HOST: HOST, PIPE: PIPE, isOpen: isOpen, setOpen: setOpen, fold: fold, info: info, CHEV: CHEV, unfold: function (on) { UNFOLD = !!on; }, foldsKept: function () { return Object.assign({}, FOLD); }, $: $, esc: esc, clone: clone, H: H, W0: W0, phone: phone, LEGC: LEGC, COLS: COLS, HLS: HLS, SP: SP, AK: AK,
     keep: keep, flush: flush, save: save, openProject: openProject, recompute: recompute, out: out, sheetsAll: sheetsAll, change: change, undo: undo, redo: redo, cap1: cap1, viewWhy: viewWhy,
-    op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
-    ptName: ptName, ptType: ptType, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
+    op: op, canHost: canHost, appRec: appRec, appRun: appRun, recOfApp: recOfApp, runOfApp: runOfApp, encRec: encRec, showRec: showRec, planRec: planRec, kindOfRec: kindOfRec, overlaid: overlaid, written: written,
+    ptName: ptName, ptType: ptType, pageOf: pageOf, ptSt: ptSt, encWord: encWord, encKind: encKind, dnUse: dnUse, cabOf: cabOf, shortCab: shortCab, cabSz: cabSz, cabTitle: cabTitle, runOf: runOf, piecesOf: piecesOf, cidOf: cidOf, clegOf: clegOf,
     partInfo: partInfo, routeOf: routeOf, snap: snap, boxK: boxK, grpOf: grpOf };
 })();
