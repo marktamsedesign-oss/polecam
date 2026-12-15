@@ -23,6 +23,8 @@
      in the DXF (item 110); no EXIST. ODF / PROP. ODF in an ODF's box, every kind in the legend, Broadband's kept (item 115).
    - Edits stay on their cable (beta 7.57, E2): a cable's length words, its words, its line, a fiber and a splice edited by hand stay on that
      cable when a closure before it is hidden (their keys name the cable by its own key, never by its place in the list).
+   - An As-Built tag stays on its leg (beta 7.57, E19): a tag is named by its homing and the leg's other end, so a leg before it not built yet
+     moves no edit; a tag edited on 7.56 (tag:<point>:<place>) is read once.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -331,4 +333,20 @@ test('edits stay on their cable (beta 7.57, E2): len, clbl, cab, fib and spl edi
   assert.deepEqual(s1, s0, 'the same parts and the same words after CL-0712 is hidden');
   assert.ok(s1[0].words.includes('1,001m') && !s1[0].words.includes('1,000m'), 'its own length, not the next cable\'s: ' + s1[0].words);
   assert.deepEqual(r1.E, E, 'the edits as they were (nothing renamed)');
+});
+
+test('an As-Built tag stays on its leg (beta 7.57, E19): tags named by the leg\'s other end; a leg before it not built yet moves no edit; a tag edited on 7.56 read once', () => {
+  const SP = globalThis.Splice, MARK = { col: { rgb: '#ff00ff', aci: 6 } };
+  /* the engine's made-up sample "Ask 2" with two new sites more, each with a leg to BALIWAG (l) */
+  const model = (st) => { const m = clone(SP.samples.ask2.model); m.stage = 'built';
+    m.points.push({ id: 'm', type: 'site', name: 'DEMO MAGSAYSAY', status: 'new', ports: 24 }, { id: 'n', type: 'site', name: 'DEMO NARRA', status: 'new', ports: 24 });
+    m.cables.push({ id: 'k6', fid: 'r5', from: 'c1', to: 'm', size: 24, status: 'new', length: 300, used: '' }, { id: 'k7', fid: 'r6', from: 'c2', to: 'n', size: 24, status: 'new', length: 400, used: '' });
+    m.links = [{ id: 'g1', a: 'k', b: 'l', fibers: 2, state: st[0] }, { id: 'g3', a: 'm', b: 'l', fibers: 2, state: st[1] }, { id: 'g4', a: 'n', b: 'l', fibers: 2, state: st[2] }]; return m; };
+  const marked = (m, E) => SP.build(Object.assign({}, m, { modelSpace: true, edits: { sld: E, det: {} } }), ['sld']).sheets[0].prims.filter((q) => q.k === 'tx' && q.col && q.col.rgb === '#ff00ff').map((q) => q.part + ' ' + q.s);
+  assert.deepEqual(marked(model(['spliced', 'tested', 'spliced']), { 'tag:l|m': MARK }), ['tag:l|m TESTED END TO END']);
+  assert.deepEqual(marked(model(['future', 'tested', 'spliced']), { 'tag:l|m': MARK }), ['tag:l|m TESTED END TO END'], 'MABINI\'s leg not built yet: the edit stays on DEMO MAGSAYSAY\'s tag');
+  const r = SP.editsNow({ sld: { 'tag:l:1': MARK }, det: {} }, model(['spliced', 'tested', 'spliced']));
+  assert.deepEqual(r.E.sld, { 'tag:l|m': MARK }, '7.56\'s tag:l:1 (the second tag there) on its leg');
+  const P = proj(), o = PIPE.recompute(P, { v: 2, A: answered(P), E: { sld: { 'tag:d7site01:0': MARK }, det: {} }, set: { tube: 'lowest' } }, { stage: 'built' });
+  assert.deepEqual(o.E.sld, { 'tag:d7site01|d7pp20': MARK }, 'the made-up project: PINEWOOD\'s tag by the small cell');
 });
