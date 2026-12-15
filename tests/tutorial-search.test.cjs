@@ -89,6 +89,9 @@ const LINES = [
   ['7.57', '!waiting in projects · update not sent yet · two partners one project', 'mbxsend'],
   ['7.57', '!kmz photos · !back up the globe · polygon holes · restore the globe · own icon', 'globe'],
   ['7.57', '!turned label · rotate label block · turned pole label', 'tidy'],
+  ['7.57', '!template fonts · font not bundled · calibri cambria', 'plandxf'],
+  ['7.57', '!cef edits stay · 500 cef · blank cef', 'cef'],
+  ['7.57', '!edits stay on their cable · fiber order by number · use the new value', 'splice'],
   // (beta 7.51, Globe): the table-top plan on a computer, its Layers pane, the path along the roads, Find (Ctrl+F)
   ['7.51', '!globe · !table top plan · !high level plan kmz · !layers pane · !path along the roads · !find a lat long · !ctrl f · export one pin as kmz · import csv pins · folder tick · temporary pin', 'globe'],
   ['7.52', '!capture view · !globe view · !swap the view · two views · small camera under my location', 'globe'],
