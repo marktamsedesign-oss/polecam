@@ -408,6 +408,7 @@ test('a backup carries the folders of its project; restored on a phone with none
     const { page, errors } = two;
     assert.deepEqual(await page.evaluate(() => window.__polecam.pfold.list()), []);
     await page.setInputFiles('#restoreInput', { name: 'DEMO_BRAVO_07_BACKUP.zip', mimeType: 'application/zip', buffer: zip });
+    await answer(page, 'Open'); // ((beta 7.57, no merge) what the file holds is shown first)
     await until(page, (n) => window.__polecam.S.projects.includes(n) && window.__polecam.points.filter((p) => p.project === n).length === 2, B7, 30);
     await page.waitForTimeout(600); await page.evaluate(() => { const b = [...document.querySelectorAll('#askBox:not([hidden]) .row button')].pop(); if (b) b.click(); });
     assert.deepEqual(await fold(page), { folders: ['North', 'North/Zone 1'], of: { [A1]: '', [A2]: '', [B7]: 'Zone 1' } }, 'the folders are made again and the project is in its folder');
