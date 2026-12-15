@@ -1907,7 +1907,60 @@
     const W = pts.length && S.project ? workflowModel() : null, ready = !!(W && W.next && W.next.go === 'complete');
     $('mapSummary').dataset.complete = ready ? '1' : '';
     if (ready) $('sumPills').insertAdjacentHTML('afterbegin', '<span class="pill ok done">✓ Complete</span>'); // every step done but the last: one tap to complete
+    stripStep(W);
     if (!$('legend').hidden) renderLegend();
+  }
+  /* B5: the next step on the strip: "Next: <step>", one plain line, and the step's own button (#sumStep); Records (#sumRecords) on the right.
+     No step count and no step list. The survey lines are the owner's; the others are written from workflowModel's steps, for the owner to reword. */
+  const STRIP_LINES = {
+    'Capture the poles': ['Capture the poles', 'Take a photo of each pole; its pin goes where you stand.', 'Capture'],
+    'Site, ODF / ODC and POI': ['Site, ODF / ODC and POI', 'Capture the site, the ODF or ODC, and a closure or handhole: needed to complete.', 'Capture'],
+    'Audit the network elements': ['Audit the network elements', 'Photograph the closures, NAPs, ODFs and handholes, with remarks on what you find.', 'Capture'],
+    'Site, ODC / ODF, NAP and closures as built': ['Site, ODC / ODF, NAP and closures', 'Photograph the site, the ODC or ODF, the NAPs and the closures used in the build.', 'Capture'],
+    'Link the route': ['Link the route', 'Join the poles in the order you captured them.', 'Link the route'],
+    'Export the plan drawing': ['Export the plan drawing', 'Make the plan as one PDF, or as AutoCAD files.', 'Make the plan'],
+    'Export the Google Earth map': ['Export the Google Earth map', 'Make the KMZ for Google Earth, or the pole list.', 'Export'],
+    'Back up the project': ['Back up', 'Save one ZIP of the records and photos.', 'Back up'],
+    'Form details': ['Form details', 'The location, the vendor and the representatives, printed on the form.', 'Fill in'],
+    'Record the defects': ['Record the defects', 'Photograph each defect and say how serious it is, or No defects found.', 'Capture'],
+    'Export the Deficiency List': ['Export the Deficiency List', 'The PDF to sign and the Excel to track the fixes.', 'Export'],
+    'Share the PAT KMZ for the defect cleanup': ['Share the PAT KMZ', 'One file with the defect pins and photos, for the contractor.', 'Share KMZ'],
+    'Fix each defect and photo it': ['Fix each defect and photo it', 'Go to the nearest pin with an open item.', 'Next defect'],
+    'Complete the cleanup': ['Complete the cleanup', 'Every item is fixed: mark the cleanup complete.', 'Complete'],
+    'Share the cleanup KMZ for the FAT': ['Share the cleanup KMZ', 'One file with the fixed items and photos, for the inspector.', 'Share KMZ'],
+    'Contractor rectifies': ['Contractor rectifies', 'Items still open: the contractor fixes them, or fix one now with a photo.', 'Next pin'],
+    'Check and accept each fix': ['Check and accept each fix', 'Accept or reject each fix at its pin.', 'Next pin'],
+    'Export the final Deficiency List': ['Export the final Deficiency List', 'The PDF with the verified photos, and the report of the fixes.', 'Export'],
+  };
+  const STRIP_DONE = { Survey: 'Finish the survey and make the completion report.', PAT: 'Lock the PAT and make the completion report.', FAT: 'Approve the FAT and make the completion report.' };
+  let stripRun = null;
+  /** o: { title, line, btn, run }, or null: no step part (the totals as before). */
+  function stripShow(o) {
+    const ms = $('mapSummary'), b = $('sumStep');
+    ms.classList.toggle('step', !!o); b.hidden = !o; stripRun = o ? o.run : null;
+    if (!o) return;
+    if (o.title != null) $('sumTitle').textContent = o.title;
+    if (o.line != null) $('sumSub').textContent = o.line;
+    b.textContent = o.btn;
+  }
+  function stripStepOf(W) {
+    const pm = pmeta(), cat = W.cat, n = W.next;
+    if (cat === 'Survey' && svPurpose() === 'CEF-plan') return null; // (its own line: Tap CEF below to open the plan)
+    if (pm.completedAt && ['PAT', 'Cleanup'].includes(cat)) return null; // as #wfNext: the next stage's buttons take over
+    if (!n) return { title: cat === 'Survey' ? 'Survey complete' : `${cat === 'FAT' ? 'FAT' : 'Task'} complete`, line: 'Export again after any change.', btn: 'Export again', run: () => closeAll().then(() => $('exportBtn').click()) };
+    let [t, line, btn] = n.go === 'complete' ? (cat === 'Cleanup' ? STRIP_LINES[n.t] : ['Complete', STRIP_DONE[cat] || 'Mark the task complete.', 'Complete']) : STRIP_LINES[n.t] || [n.t, n.s, n.label];
+    if (n.go === 'route') { const R = routeModel(), mx = pol().maxSpan || 200;
+      if (R.spans.length && R.long) line = `${R.long} span${R.long === 1 ? '' : 's'} over ${mx} m: check the route.`;
+      else if (R.spans.length && R.off) line = `${R.off} point${R.off === 1 ? '' : 's'} not on the route yet: link ${R.off === 1 ? 'it' : 'them'}.`; }
+    const run = n.go === 'complete' ? () => closeAll().then(() => { openProjects(); requestAnimationFrame(() => $('doneBtn').scrollIntoView({ block: 'center' })); }) // (as tapping the strip did)
+      : n.go === 'form' ? () => closeAll().then(() => { openProjects(); requestAnimationFrame(() => W.go.form()); }) : () => W.go[n.go]();
+    return { title: `Next: ${t}`, line, btn, run };
+  }
+  function stripStep(W) {
+    const ms = $('mapSummary');
+    if (ms.classList.contains('go')) { stripShow({ btn: 'Open the pin', run: () => { const t = nextTarget(); if (t) openVisit(t.r.id, true); else toast('No pin left to visit'); } }); return; } // visit mode: the next pin
+    $('sumRecords').title = [$('sumTitle').textContent, $('sumSub').textContent].filter((x) => x && x !== '–').join(' · '); // (the totals: the Records button's tip)
+    stripShow(W && S.project ? stripStepOf(W) : null);
   }
   function renderSummary0(pts) {
     const acc = isAcc(), st = projStats(pts), m = pmeta();
@@ -1928,7 +1981,12 @@
       $('sumPills').innerHTML = !R.spans.length ? '' : st.long ? pill('bad', `${st.long} long`) : R.off ? pill('note', `${R.off} unlinked`) : pill('ok', 'Spans OK');
     }
   }
-  $('mapSummary').addEventListener('click', () => {
+  $('sumRecords').addEventListener('click', () => $('listBtn').click()); // B5
+  $('sumStep').addEventListener('click', () => { if (stripRun) stripRun(); });
+  { const ms = $('mapSummary'), sumH = () => { const h = ms.offsetHeight; document.documentElement.style.setProperty('--sumh', `${h || 60}px`); }; // B5: the map buttons sit above the strip, whatever its height
+    if (window.ResizeObserver) new ResizeObserver(sumH).observe(ms); else addEventListener('resize', sumH); }
+  $('mapSummary').addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('button')) return; // (B5: its buttons do their own; a tap on its words does what it did)
     if ($('mapSummary').dataset.complete === '1') { openProjects(); requestAnimationFrame(() => $('doneBtn').scrollIntoView({ block: 'center' })); return; } // ready to complete
     const t = visitMode() && nextTarget(); if (t) openVisit(t.r.id, true); else $('listBtn').click();
   });
@@ -13686,6 +13744,7 @@
     if (!t) return false;
     $('sumTitle').textContent = `Next: ${recName(t.r) || '(no ID)'} · ${elemOf(t.r)}`;
     $('sumSub').textContent = t.you ? `${t.d < 8 ? 'You are at this pin' : `${fmtDist(t.d)} ${t.dir} of you`} · tap to open` : 'Tap to open · GPS not ready yet';
+    stripStep(null); // (B5: Open the pin)
     return true;
   }
   let stripAt = 0;

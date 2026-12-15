@@ -111,7 +111,7 @@ body:not(.deskpane) #drawBtn.navoff{visibility:hidden;pointer-events:none}
 #gpsPill{position:absolute;top:calc(env(safe-area-inset-top,0px) + 64px);left:max(12px,env(safe-area-inset-left,0px));z-index:450;background:var(--surface);border-radius:999px;padding:6px 12px;box-shadow:var(--shadow);font-size:calc(13px * var(--fs));display:flex;gap:6px;align-items:center}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
 .dot.good{background:var(--ok)}.dot.fair{background:var(--warn)}.dot.poor{background:var(--bad)}
-.mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 164px);z-index:450;display:flex;flex-direction:column;gap:10px}
+.mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px));z-index:450;display:flex;flex-direction:column;gap:10px}
 /* (beta 7.9, Add Pin) the owner: "MAP add Pin is not found": Add Pin in words, at the top of the map's buttons. It reaches to the left of them; the
    column stays one button wide (width, flex-end), so the map beside the buttons stays the map */
 .mapbtns{width:var(--tap);align-items:flex-end}
@@ -123,11 +123,16 @@ body:not(.deskpane) #drawBtn.navoff{visibility:hidden;pointer-events:none}
 .round svg{width:22px;height:22px}
 #refBtn{position:relative}#refBtn .refdot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--bad);border:2px solid var(--surface);display:none}#refBtn.partial .refdot{display:block}
 #refBtn[data-state=none] svg{opacity:.55}#refBtn[data-state=none]::after{content:'+';position:absolute;right:5px;bottom:2px;font:800 15px/1 system-ui;color:var(--accent)}
-#refMenu{position:absolute;right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 164px);z-index:460;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;width:min(300px,calc(100vw - 100px))}
+#refMenu{position:absolute;right:calc(max(12px,env(safe-area-inset-right,0px)) + var(--tap) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px));z-index:460;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px;width:min(300px,calc(100vw - 100px))}
 #refMenu[hidden]{display:none}#refMenu .rmname{font-size:calc(12.5px * var(--fs));color:var(--muted);overflow-wrap:anywhere}#refMenu .rmrow{display:flex;flex-wrap:wrap;gap:6px}#refMenu .rmsub{font-size:calc(11px * var(--fs));font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 body.routing #refMenu{bottom:calc(env(safe-area-inset-bottom,0px) + 96px + var(--rtbh,72px))}
 .round[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-#mapSummary{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:450;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:10px 12px;display:flex;align-items:center;gap:12px;border:0;text-align:left;width:auto}
+#mapSummary{position:absolute;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:450;background:var(--surface);color:var(--ink);border-radius:var(--r);box-shadow:var(--shadow);padding:8px 10px 8px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;border:0;text-align:left;width:auto;cursor:pointer}
+#mapSummary .sumrow{display:flex;align-items:center;gap:10px;min-width:0}
+#sumRecords{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);font:inherit;font-size:calc(13px * var(--fs));font-weight:700}
+#sumStep{min-height:44px;width:100%;font-size:calc(15px * var(--fs))}
+#mapSummary.step .pills{display:none} /* (B5: the step and its button say it; the status pills show when there is no step) */
+#mapSummary.go #sumRecords{background:transparent;color:var(--navy-ink);border-color:rgba(255,255,255,.4)}#mapSummary.go #sumStep{background:var(--hi);color:var(--navy);border-color:var(--hi)}
 #mapSummary .stats{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 #mapSummary .stats b{font-size:calc(15px * var(--fs));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mapSummary .stats span{font-size:calc(12.5px * var(--fs));color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1801,7 +1806,7 @@ body.deskpane{--rpw:min(440px,calc(100vw - var(--pw) - 260px))}
 body.deskpane #routeBar,body.deskpane #rtBar,body.deskpane #visitCard,body.deskpane #fixPanel,body.deskpane #photoPane{left:auto;right:0;top:var(--tbh,56px);bottom:0;width:var(--rpw);max-height:none;border-radius:0;border:0;border-left:1px solid var(--line);box-shadow:-10px 0 28px rgba(16,24,32,.18);overflow-y:auto;animation:edIn .2s ease-out}
 body.deskpane #rtBar{align-content:start}
 body.deskpane #rtPop{left:auto;right:10px;width:calc(var(--rpw) - 20px);bottom:14px;max-height:62vh;overflow-y:auto;z-index:950} /* 2.44.5: above the right panels (they climb from 541 to 900 as they open), below sheets (1000) */
-body.deskpane.rpanel .mapbtns,body.deskpane.rpanel.routing .mapbtns{right:calc(var(--rpw) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 164px)}
+body.deskpane.rpanel .mapbtns,body.deskpane.rpanel.routing .mapbtns{right:calc(var(--rpw) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px + var(--sumh,60px))}
 body.deskpane.rpanel #mapSummary{right:calc(var(--rpw) + 12px)}body.deskpane.rpanel #map .leaflet-right{right:var(--rpw)}
 body:not(.deskpane) #photosBtn{display:none}
 #photoPane{position:absolute;z-index:520;background:var(--surface);color:var(--ink);display:flex;flex-direction:column}
@@ -2103,7 +2108,8 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <button class="round" id="layerBtn" aria-label="Switch map: street, satellite or offline map pack" title="Switch map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></button>
     <button class="round" id="locateBtn" aria-label="Go to my location" title="My location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   </div>
-  <button id="mapSummary" type="button" aria-label="Open the records of this project"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><svg class="i"><use href="#i-chev"/></svg></button>
+  <!-- B5: the strip says the next step: "Next: <step>", one plain line, Records on the right, the step's own button below (no step count, no list) -->
+  <div id="mapSummary" role="group" aria-label="This project: the next step and the records"><div class="sumrow"><div class="stats"><b id="sumTitle">–</b><span id="sumSub">–</span></div><div class="pills" id="sumPills"></div><button id="sumRecords" type="button" aria-label="Open the records of this project">Records</button></div><button id="sumStep" class="btn primary" type="button" hidden></button></div>
   <section id="visitCard" hidden aria-labelledby="vcTitle">
     <div class="vc-head"><div class="vc-t"><b id="vcTitle">–</b><span id="vcSub"></span></div><button class="iconbtn" id="vcClose" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div id="vcBody"><div id="vcElem" class="vph"></div><div id="vcItems"></div></div>

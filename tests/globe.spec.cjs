@@ -173,7 +173,7 @@ test('a computer, two views swapped by the small round button under the location
   await page.fill('#ggQ', ''); await page.keyboard.press('Escape');
   await shot(page, '1-capture-view');
   // the capture list opens the records; Capture opens the camera
-  await page.click('#mapSummary'); await until(page, () => !document.getElementById('list').hidden);
+  await page.click('#sumRecords'); await until(page, () => !document.getElementById('list').hidden); // (B5, interface fixes: Records on the strip; the strip holds the next step's button too)
   await boot(page); assert.equal(await cls('gg-cap'), true, 'after a reload: the view used last'); assert.equal(await parent('captureBtn'), 'bottombar'); assert.equal(await parent('ggBtn'), 'mapbtns'); assert.equal(await drawn(), 0);
   await page.click('#captureBtn'); await until(page, () => !document.getElementById('camera').hidden || !document.getElementById('askBox').hidden);
   await boot(page);
