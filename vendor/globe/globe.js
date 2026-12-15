@@ -374,6 +374,7 @@ function linksInto(e, text) { for (const p of C.linkParts(text)) e.appendChild(p
 function treeInto(e, tree, inLink) {
   for (const n of tree) {
     if (typeof n === 'string') { if (inLink) e.appendChild(document.createTextNode(n)); else linksInto(e, n); continue; } // (an address written as words opens too)
+    if (n.t === 'img') { e.appendChild(document.createTextNode(n.a && n.a.alt ? `[${n.a.alt}]` : '[picture]')); continue; } // ((beta 7.57, Globe photos) a picture the Globe keeps: never an element made from the file's own tag
     const link = !!(n.a && n.a.href), k = link ? linkEl(n.a.href, null) : document.createElement(n.t);
     if (n.a && n.a.colspan) k.colSpan = n.a.colspan; if (n.a && n.a.rowspan) k.rowSpan = n.a.rowspan;
     if (n.k) treeInto(k, n.k, inLink || link); e.appendChild(k);
