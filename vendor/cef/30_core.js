@@ -1340,7 +1340,7 @@ function routeGeom(S) {
   for (const p of parts) { const s = p.sum; s.inside = r1w(s.inside); s.ae = r1w(s.aerial + s.loop); s.ugm = r1w(s.ug + s.xug + s.ladder + s.open + s.liquid + s.wall + s.vert + s.inside); s.allow = S.room ? 0 : allowOf(s.ugm); s.ugt = r1w(s.ugm + s.allow); s.total = r1w(s.ae + s.ugt); for (const key in s) sum[key] = r1w((sum[key] || 0) + s[key]); }      /* beta 6.6: the sums of the lengths as written; 2.45.1 / beta 6.9: ugm the UG cable drawn, allow its span length allowance, ugt the two (the cable's length: its name, the tables) */
   const out = { legs: [], verts: [], loops: [], exits: [], bare: [], padx: [], drops: [], risers: [], links: [], warn: [], notes, ports: {}, join: null, joins: [], parts, sum };
   parts.forEach((p, k) => {
-    for (const key of ['legs', 'verts', 'loops', 'exits', 'bare', 'padx', 'drops', 'risers', 'links', 'warn']) for (const q of p[key]) { q.cn = k; q.ck = p.ck; out[key].push(q); }
+    for (const key of ['legs', 'verts', 'loops', 'exits', 'bare', 'padx', 'drops', 'risers', 'links', 'warn']) for (const q of p[key]) { q.cn = k; q.ck = p.ck; if (key === 'legs' || key === 'loops') ptOf(L[k], key === 'loops' ? 'ae' : q.f, q); out[key].push(q); }      /* ((beta 7.57, E6) pid: its point's id) */
     for (const id in p.ports) if (!out.ports[id]) out.ports[id] = p.ports[id];
     if (p.join) { p.join.cn = k; p.join.ck = p.ck; out.joins.push(p.join); if (!out.join) out.join = p.join; }
   });
@@ -1899,7 +1899,43 @@ function lenDup(S, rg, r, u, v, t) {
    written so far ({ a, b, s }); a, b: the piece where it is drawn; s: its text. false: one with that text is written there already. */
 function lenOnce(seen, a, b, s) { const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); if (seen.some(q => q.s === s && ((d(q.a, a) < 0.15 && d(q.b, b) < 0.15) || (d(q.a, b) < 0.15 && d(q.b, a) < 0.15)))) return false; seen.push({ a, b, s }); return true; }
 /* the key of the length of a cable piece: the leg's own key when the leg is one straight piece (as before), else with the number of the piece */
-function lenKeys(legs) { const n = {}, j = {}, out = new Map(); const kk = l => l.f + l.i + (l.ck || ''); for (const l of legs) if (l.f) n[kk(l)] = (n[kk(l)] || 0) + 1; for (const l of legs) if (l.f) { const k = kk(l); j[k] = (j[k] || 0) + 1; out.set(l, 'len' + k + (n[k] > 1 ? '_' + (j[k] - 1) : '')); } return out; }
+/* (beta 7.57, CEF names, E6) The owner's scan of 14 Dec: "CEF loop names and cable lengths keyed by point position ... the edit follows its loop; same for a UG
+   length". A point of a cable has an id of its own (ptIds: the editor gives one to every point, and keeps it when the line is drawn again); the name of a
+   loop, of its holder's bands and of a leg's length is kept in S.lab by it: 'loop.<id>', 'loopb.<id>', 'lenug.<id>' (the leg that starts at that point; '_1'
+   its second piece), and a riser pipe's, a U-guard's by their pole ('riser.<id>', 'ugd.<id>'), an exit pipe in a base pad's by the pad ('padx.<id>'),
+   each with its cable's key (cableKey). A point inserted or taken away does not move a name to another loop or leg. A plan's names of before (by a
+   point's place: 'loop1', 'lenug3') are changed once when the plan is opened (labMigrate). Without ids (a plan not through the editor) a key is as before. */
+function ptOf(R, f, q) { const P = R && R[f] && Array.isArray(R[f].pts) ? R[f].pts : [], p = q && q.i != null ? P[q.i] : null; if (p && typeof p.id === 'string' && p.id) nonEnum(q, 'pid', p.id); }
+const legKey = l => l.f + (l.pid ? '.' + l.pid : String(l.i)) + (l.ck || '');
+const loopKey = (lp, b) => 'loop' + (b ? 'b' : '') + (lp.pid ? '.' + lp.pid : String(lp.i)) + (lp.ck || '');
+const riserKey = (v, i, w) => (w || 'riser') + (v && v.rec && v.rec.pole && v.rec.pole.id ? '.' + v.rec.pole.id + (v.ck || '') : String(i));
+const padxKey = (x, i) => 'padx' + (x && x.pad ? '.' + x.pad + (x.ck || '') : String(i));
+/** Gives every point of every cable of a plan (and of the insides of its cabins) an id of its own where it has none, or one another point has. Returns how many. */
+function ptIds(S) {
+  if (!S || typeof S !== 'object' || !S.route) return 0; let n = 0; const seen = new Set();
+  for (const R of cables(S)) for (const f of ['ae', 'ug']) for (const p of (R && R[f] && Array.isArray(R[f].pts) ? R[f].pts : [])) if (p && typeof p === 'object') {
+    if (typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(p.id) || seen.has(p.id)) { let id; do id = uid(); while (seen.has(id)); p.id = id; n++; }
+    seen.add(p.id);
+  }
+  for (const e of S.els || []) if (e && e.t === 'cabin' && e.inside && typeof e.inside === 'object') n += ptIds(e.inside);
+  return n;
+}
+/** The names of a plan kept by a point's place before beta 7.57 ('loop1', 'loopb1~c2', 'lenug3', 'lenug3_1', 'riser0', 'ugd0', 'padx0'), moved once to the
+    keys of today (the points must have their ids: ptIds). One whose point, pole or pad is not there any more is left as it is (it did nothing). Returns how many moved. */
+function labMigrate(S) {
+  const L = S && S.lab; if (!L || typeof L !== 'object' || !S.route) return 0;
+  const C = cables(S), byCk = sfx => C[Math.max(-1, C.findIndex((q, k) => cableKey(S, k) === (sfx || '')))]; let n = 0, rg = null;
+  const mv = (k, to) => { if (!to || to === k) return; if (!(to in L)) L[to] = L[k]; delete L[k]; n++; };
+  const geo = () => rg || (rg = routeGeom(S));
+  for (const k of Object.keys(L)) {
+    let m = /^(loopb?)(\d+)(~.*)?$/.exec(k); if (m) { const c = byCk(m[3]), p = c && c.ae && c.ae.pts[+m[2]]; if (p && p.id) mv(k, m[1] + '.' + p.id + (m[3] || '')); continue; }
+    m = /^len(ae|ug)(\d+)(~.*?)?(_\d+)?$/.exec(k); if (m) { const c = byCk(m[3]), p = c && c[m[1]] && c[m[1]].pts[+m[2]]; if (p && p.id) mv(k, 'len' + m[1] + '.' + p.id + (m[3] || '') + (m[4] || '')); continue; }
+    m = /^(riser|ugd)(\d+)$/.exec(k); if (m) { const v = geo().verts.filter(q => q.kind === 'riser' && q.z1 - q.g > 1.5)[+m[2]]; if (v) mv(k, riserKey(v, +m[2], m[1])); continue; }
+    m = /^padx(\d+)$/.exec(k); if (m) { const x = geo().padx[+m[1]]; if (x) mv(k, padxKey(x, +m[1])); }
+  }
+  return n;
+}
+function lenKeys(legs) { const n = {}, j = {}, out = new Map(); const kk = legKey; for (const l of legs) if (l.f) n[kk(l)] = (n[kk(l)] || 0) + 1; for (const l of legs) if (l.f) { const k = kk(l); j[k] = (j[k] || 0) + 1; out.set(l, 'len' + k + (n[k] > 1 ? '_' + (j[k] - 1) : '')); } return out; }
 function besideSeg(p, q, out, gap, steps, ts) {
   const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1, a = readable(Math.atan2(dy, dx) / D2R), nx = -dy / l, ny = dx / l, sides = out ? [nx * out[0] + ny * out[1] >= 0 ? 1 : -1] : [1, -1];
   const f = (w, h) => { const o = []; for (let j = 0; j < (steps || 3); j++) for (const t of ts || [0.5, 0.3, 0.7]) for (const s of sides) { const d = gap + h / 2 + j * h * 0.9; o.push({ p: [p[0] + dx * t + nx * s * d, p[1] + dy * t + ny * s * d], a }); } return o; };
@@ -2053,7 +2089,7 @@ function buildTop(S, o) {
   const grp = {}, long = {};
   for (const l of rg.legs) {
     G.grp = gk((l.f === 'ae' ? 'FOC_AE' : 'FOC_UG') + (l.cn ? '_' + (l.cn + 1) : '')); G.pl([l.a, l.b], l.inside || l.cab ? 'fh' : LEG[l.type].lay);      /* (2.45.1 / beta 6.9: inside a cabin, as what else is inside it) */ G.grp = null; LB.block(thick(l.a, l.b, 0.6 * th));
-    const k = l.f + l.i + (l.ck || ''), q = grp[k] || (grp[k] = { len: 0, best: l }); q.len += r1w(l.len);      /* beta 6.6 */ if (l.plan > q.best.plan) q.best = l;
+    const k = legKey(l), q = grp[k] || (grp[k] = { len: 0, best: l }); q.len += r1w(l.len);      /* beta 6.6 */ if (l.plan > q.best.plan) q.best = l;
     const lk = l.f + (l.ck || ''); if (!long[lk] || l.plan > long[lk].plan) long[lk] = l;
   }
   if (lab && nameOn(S, 'dim')) { const LK = lenKeys(rg.legs), seen = []; for (const l of rg.legs) { if (!l.f || l.f === 'ae' || l.inside || l.plan < 0.3 || !lenOnce(seen, l.a, l.b, f1(l.len) + 'm')) continue;      /* beta 4.1: the length of each straight piece of a cable (beta 4.2: not on the aerial cable) */
@@ -2071,7 +2107,7 @@ function buildTop(S, o) {
     jobs.push({ o: 4, key, lines: [labText(S, key, x.st === 'P' ? 'PROPOSED RISER PIPE' : 'EXIT CONDUIT')], lay: tl(x.st), ap: x.at, a: 0, cands: topCands(fp, 0, gap), st: x.st });
   });
   rg.padx.forEach((x, i) => {      /* (14 Nov 17:00) the exit pipe built into a base pad: the pipe the cable comes up in, and the spare with its blank duct plug */
-    const lay = x.st === 'P' ? 'pp' : 'ex', key = 'padx' + i, r = STD.hdpe / 2 + 0.012, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe], fp = sqr(x.at, 0.2, 0);
+    const lay = x.st === 'P' ? 'pp' : 'ex', key = padxKey(x, i), r = STD.hdpe / 2 + 0.012, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe], fp = sqr(x.at, 0.2, 0);
     G.ci(x.at, r, lay); if (x.n > 1) { G.ci(sp, r, lay); G.pl([[sp[0] - r * 0.7, sp[1]], [sp[0] + r * 0.7, sp[1]]], lay); }
     LB.block(fp, 1, key); jobs.push({ o: 4, key, lines: [labText(S, key, padxName(x))], lay: tl(x.st), ap: x.at, a: 0, cands: topCands(fp, 0, gap), st: x.st });
   });

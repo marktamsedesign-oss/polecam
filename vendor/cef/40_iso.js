@@ -780,7 +780,7 @@ function buildIso0(S, o) {
   });
   X.pin = [];
   rg.padx.forEach((x, i) => {      /* (14 Nov 17:00) the exit pipe built into a base pad: through the pad and the ground dashed, as what they hide, and the bend under the pad */
-    const key = 'padx' + i, lay = x.st === 'P' ? 'pp' : 'ex', hid = x.st === 'P' ? 'hp' : 'hd', s0 = sc.sid, r = STD.hdpe / 2, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe];
+    const key = padxKey(x, i), lay = x.st === 'P' ? 'pp' : 'ex', hid = x.st === 'P' ? 'hp' : 'hd', s0 = sc.sid, r = STD.hdpe / 2, sp = [x.at[0] + x.u[0] * STD.hdpe, x.at[1] + x.u[1] * STD.hdpe];
     frustum(sc, x.at, x.zt, x.zt + 0.04, r, r, lay, 8);
     if (x.n > 1) { frustum(sc, sp, x.zt, x.zt + 0.02, r, r, lay, 8); for (const a of [0, 90]) { const c = Math.cos(a * D2R) * r, sn = Math.sin(a * D2R) * r; sc.line([sp[0] - c, sp[1] - sn, x.zt + 0.022], [sp[0] + c, sp[1] + sn, x.zt + 0.022], lay); } }
     for (let k = s0 + 1; k <= sc.sid; k++) sc.thru.add(k);
@@ -988,7 +988,7 @@ function buildIso0(S, o) {
       jobs.push({ o: 2.5, key: fk, s: labText(S, fk, o.short ? 'FOC ' + f.toUpperCase() + (rgT.parts.filter(p => p.sum.total > 0.05).length > 1 ? ' ' + (cn + 1) : '') : focName(S, rgT, f, cn)), st: 'P', ap: at(own[0], 0.4), kind: 'along', pcs: own.map(q => [q.a, q.b]), gap, fit: 1.05, ts: [0.4, 0.6, 0.5, 0.25, 0.75], inn, innH: tr.length ? tr[0].l.g - tr[0].l.za - 0.4 : 0, its: [0.22, 0.78, 0.5] });
     }
     { /* the length of each leg of a cable, in green beside it, as on the hand-made plans. Left out where there is no room: the tables have every length. */
-      const grp = {}, real = {}, kk = l => l.f + l.i + (l.ck || ''); for (const l of rgT.legs) real[kk(l)] = (real[kk(l)] || 0) + l.len;
+      const grp = {}, real = {}, kk = legKey;      /* ((beta 7.57, E6) by the leg's point) */ for (const l of rgT.legs) real[kk(l)] = (real[kk(l)] || 0) + l.len;
       for (const q of legs2) { const k = kk(q.l), c = grp[k]; if (!c || len2(q.a, q.b) > len2(c.a, c.b)) grp[k] = q; }
       const same = rgT.legs.length === rg.legs.length && rg.legs.every((l, i) => l.f === rgT.legs[i].f && l.i === rgT.legs[i].i && (l.cn || 0) === (rgT.legs[i].cn || 0));
       if (nameOn(S, 'dim') && same) { const LK = lenKeys(rg.legs), seen = []; for (const q of legs2) { if (!q.l.f || q.l.f === 'ae' || q.l.inside) continue; const len = rgT.legs[rg.legs.indexOf(q.l)].len; if (!(len >= 0.3) || !lenOnce(seen, q.a, q.b, f1(len) + 'm')) continue;      /* (stage 35, item 118) one length where cables lie together */      /* beta 4.1: the length of each straight piece of a cable (its real length, depth and all) */
@@ -1002,10 +1002,10 @@ function buildIso0(S, o) {
       const a = r.pts[bi], b = r.pts[bi + 1], m = [a[0] + (b[0] - a[0]) * 0.72, a[1] + (b[1] - a[1]) * 0.72], dp = runDepth(r), key = 'dep' + r.id;
       jobs.push({ o: 3.2, key, s: labText(S, key, 'TRENCH ' + f1(dp) + ' m DEEP'), st: 'P', ap: P3([m[0], m[1], groundZ(S, m) - dp * 0.6]), alt: [0.5, 0.3, 0.12].map(t => { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return P3([q[0], q[1], groundZ(S, q) - dp * 0.6]); }), kind: 'lead', opt: 0 });
     }
-    risers.forEach((q, i) => { if (!q.ped && q.post !== 'C') jobs.push({ o: 3, key: 'riser' + i, s: labText(S, 'riser' + i, q.post ? 'PROPOSED ' + (q.n > 1 ? q.n + ' x ' : '') + 'G.I. PIPE ON POST' : 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: 'ugd' + i, s: labText(S, 'ugd' + i, 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
+    risers.forEach((q, i) => { if (!q.ped && q.post !== 'C') jobs.push({ o: 3, key: riserKey(q.v, i), s: labText(S, riserKey(q.v, i), q.post ? 'PROPOSED ' + (q.n > 1 ? q.n + ' x ' : '') + 'G.I. PIPE ON POST' : 'PROPOSED G.I. RISER PIPE'), st: 'P', ap: at(q, 0.5), kind: 'along', near: polyBox([q.a, q.b]), pcs: [[q.a, q.b]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); if (q.ug) jobs.push({ o: 3, key: riserKey(q.v, i, 'ugd'), s: labText(S, riserKey(q.v, i, 'ugd'), 'PROPOSED U-GUARD'), st: 'P', ap: [q.c[0] + (q.d[0] - q.c[0]) * 0.5, q.c[1] + (q.d[1] - q.c[1]) * 0.5], kind: 'along', near: polyBox([q.c, q.d]), pcs: [[q.c, q.d]], gap: gap + 0.5, fit: 1.15, ts: [0.5, 0.35, 0.65, 0.2] }); });
     for (const k of inLab) jobs.push({ o: 4, key: k.q.key, s: labText(S, k.q.key, k.q.s), st: k.q.st, ap: k.ap, kind: 'lead' });
-    for (const q of loops) jobs.push({ o: 5, key: 'loop' + q.lp.i + (q.lp.ck || ''), s: labText(S, 'loop' + q.lp.i + (q.lp.ck || ''), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });
-    for (const q of loops) if (q.b) { const kb = 'loopb' + q.lp.i + (q.lp.ck || ''); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
+    for (const q of loops) jobs.push({ o: 5, key: loopKey(q.lp), s: labText(S, loopKey(q.lp), loopName(q.lp.len)), st: 'P', ap: q.c, kind: 'lead' });      /* ((beta 7.57, E6) by its point: loopKey) */
+    for (const q of loops) if (q.b) { const kb = loopKey(q.lp, 1); jobs.push({ o: 5, key: kb, s: labText(S, kb, LOOPBAND), st: 'P', ap: q.b, kind: 'lead' }); }      /* beta 7.3 / 2.45.5: the bands of the loop holder */
     /* When the size is automatic, a name that finds no room is tried again smaller, down to what is still easy to read (1.8 mm on the sheet). Only then does it get a leader. */
     const HS = txAuto(S) ? TXS.map(k => h * k) : [h], KMIN = txAuto(S) ? TXS[TXS.length - 1] : (o.screen ? 0.4 : 0.55), KFACE = Math.min(KMIN, 0.68);      /* beta 4.1: on its own face a name may be as small as 1.5 mm on the sheet */
     const free2 = quad => { if (LB.strict && !LB.inR(quad)) return false; for (const b of LB.labs) if (polysHit(quad, b)) return false; for (const b of fibP) if (polysHit(quad, b)) return false; if (strict) for (const b of fibH) if (polysHit(quad, b)) return false; return true; };

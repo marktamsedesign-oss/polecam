@@ -247,7 +247,8 @@ function norm(o) {
   while (R.ug.legs.length < Math.max(0, R.ug.pts.length - 1)) R.ug.legs.push({ type: 'auto' }); R.ug.legs.length = Math.max(0, R.ug.pts.length - 1);
   { const seen = {}, M = (Array.isArray(o.more) ? o.more : []).filter(q => q && typeof q === 'object').map((q, i) => {      /* (14 Nov) the other cables of the plan */
       const a = q.ae || {}, u = q.ug || {}, pt = p => p && isFinite(+p.x) && isFinite(+p.y); let id = typeof q.id === 'string' && /^[A-Za-z0-9_-]{1,12}$/.test(q.id) ? q.id : 'c' + (i + 2); while (seen[id]) id += 'x'; seen[id] = 1;
-      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y, loop: num(p.loop, 0) })), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y })), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
+      const pid = p => (typeof p.id === 'string' && p.id ? { id: p.id } : {});      /* ((beta 7.57, E6) a point keeps its id) */
+      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y, loop: num(p.loop, 0) }, pid(p))), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y }, pid(p))), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
       while (r2.ug.legs.length < Math.max(0, r2.ug.pts.length - 1)) r2.ug.legs.push({ type: 'auto' }); r2.ug.legs.length = Math.max(0, r2.ug.pts.length - 1); return r2; });
     if (M.length) o.more = M; else delete o.more; }
   if (Array.isArray(o.ladders) && !Array.isArray(o.runs)) o.runs = o.ladders.map(l => Object.assign({ kind: 'ladder', name: '' }, l));   /* sketches saved by the first demo */
@@ -278,6 +279,7 @@ function norm(o) {
   seatItems(o);
   if (o.site.below !== 'flat') delete o.site.below; if (o.site.clo !== 'none' && o.site.clo !== 'yes') delete o.site.clo;
   o.site.L = clamp(num(o.site.L, 20), 2, 500); o.site.W = clamp(num(o.site.W, 16), 2, 500); for (const l of o.runs) if (isWallLad(l)) wallFit(o, l);      /* beta 7.2 / 2.45.3: a ladder on the wall, flat on it (one of beta 7.0 comes from where its brackets held it) */
+  ptIds(o); try { labMigrate(o); } catch (e) { }      /* (beta 7.57, E6) every point of a cable its id; the names kept by a point's place before, by its id (once) */
   o.v = 4; o.iso = (o.iso | 0) & 3; o.sample = !!o.sample; return o;
 }
 /* Logos: the vendor's own and the client's. They come from the app: the vendor's is the company logo (set once, shared with the company),
@@ -843,12 +845,12 @@ function labInfo(key) {
     const r = (c.inside.runs || []).find(k => 'in' + k.id === key); if (r) return { name: RUNS[r.kind].n + ' inside the ' + roomWord(c), cur: (S.lab[key] || {}).t || '', def: runLabel(r) }; }      /* (2.45.1 / beta 6.9: its cable ladder too) */
   { const mn = /^note(~.+)?$/.exec(key); if (mn) { const k = Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (mn[1] || ''))); return { name: 'Note at the outside end' + (cables(S).length > 1 ? ' · cable ' + (k + 1) : ''), cur: RTc(k).note || '', def: '' }; } }
   if (/^len/.test(key)) return { name: 'Measured length', fixed: 1 };
-  if (/^loopb\d+(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
+  if (/^loopb(\.[^~]+|\d+)(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
   { const m = /^ped(.+)$/.exec(key), pl = m && elById(m[1]); if (pl) return { name: 'Pedestal box', cur: (S.lab[key] || {}).t || '', def: pedName(pedOf(pl)), item: { k: 'el', id: pl.id } }; }      /* (fix 47) */
   { const m = /^(dep|gl)(.+)$/.exec(key), it = m && (m[1] === 'dep' ? runById(m[2]) : elById(m[2]));      /* (15 Nov) the depth of an open trench and the cable entry of a cabinet, in the isometric */
     if (it) return m[1] === 'dep' ? { name: 'Trench depth', cur: (S.lab[key] || {}).t || '', def: 'TRENCH ' + f1(runDepth(it)) + ' m DEEP', item: { k: 'run', id: it.id } } : { name: 'Cable entry', cur: (S.lab[key] || {}).t || '', def: 'FOC ENTRY', item: { k: 'el', id: it.id } }; }
   if (key === 'tid') return { name: 'Site label', cur: (S.lab.tid || {}).t || '', def: titleAuto(S).join(' / ') };      /* ((beta 7.40, CEF site label) its lines, from Site details) */
-  const lp = /^loop(\d+)(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => 'loop' + q.i + (q.ck || '') === key)) || { len: num((RTc(ckN(lp[2])).ae.pts[+lp[1]] || {}).loop, 0) }).len) : '';
+  const lp = /^loop(?:\.([^~]+)|(\d+))(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => loopKey(q) === key)) || { len: num((RTc(ckN(lp[3])).ae.pts.find((p, i) => (lp[1] ? p.id === lp[1] : i === +lp[2])) || {}).loop, 0) }).len) : '';
   return { name: key === 'ae' ? 'AE fiber' : key === 'ug' ? 'UG fiber' : /^clo(~.+)?$/.test(key) ? 'Closure' : /^exit/.test(key) ? 'Exit conduit' : /^padx/.test(key) ? 'Exit pipe in base pad' : /^riser/.test(key) ? 'Riser pipe' : /^ugd/.test(key) ? 'U-guard' : /^enc/.test(key) ? 'Concrete encasement' : /^port/.test(key) ? 'Porthole' : /^gate/.test(key) ? (S.room ? 'Door' : 'Gate') : lp ? 'Loop' : 'Label', cur: rec.t || '', def };
 }
 /* (15 Nov) what is hidden on a level (the site, or the inside of a cabin), for the orange eye button and its card.
@@ -1235,6 +1237,7 @@ function drawPanel() {
   if (k) { const n = panel.querySelector('[data-k="' + k + '"]'); if (n && n.type !== 'file') { n.focus({ preventScroll: true }); if (n.tagName === 'INPUT') try { n.select(); } catch (e) { } } }
 }
 function refresh(full, fast) {
+  if (ROOT && !VIEW) ptIds(ROOT);      /* (beta 7.57, E6) a point just added gets its id before its names are drawn or saved */
   if (VIEW && ROOT && SNAP && JSON.stringify(ROOT) !== SNAP) { ROOT = norm(JSON.parse(SNAP)); relink(); SNAP = JSON.stringify(ROOT); draft = []; live = null; placing = null; mode = 'select'; full = true; }   /* a view-only plan is put back as it was opened */
   if (mode !== 'route') { pen = false; penStart = null; penRaw = null; penRawH = []; } if (mode !== 'place') placeT = null;
   syncTab(); drawViews(fast); drawChrome(); if (full || !panelFocused()) drawPanel(); save(); if (!fast) cloAsk();
@@ -1963,8 +1966,9 @@ function penAdd(Q) {
   if (all.length < 2) { penStart = all[0]; say('The cable starts here. Go on: tap the next point, or drag from here.'); refresh(true); return; }
   const L = layFoc(S, all, penHow === 'auto' ? null : penHow); if (L.ae.length < 2 && L.ug.length < 2) return;
   push(); penN++; penRawH.push(penRaw); penRaw = all; penStart = null;      /* penRaw: the line as it was drawn; a line drawn from the ODF outwards is kept that way round, and read the other way */
-  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return { x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }; }); };
-  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs; R.ug.pts = P.map(q => ({ x: q[0], y: q[1] })); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
+  const keepId = (old, q, o) => { const p = o || old.find(p => !far([p.x, p.y], q)); return p && typeof p.id === 'string' && p.id ? { id: p.id } : {}; };      /* ((beta 7.57, E6) a point that stays keeps its id, so its loop's and its leg's names stay with it) */
+  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return Object.assign({ x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }, keepId(old, q, o)); }); };
+  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs, oldU = R.ug.pts; R.ug.pts = P.map(q => Object.assign({ x: q[0], y: q[1] }, keepId(oldU, q))); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
   if (L.ae.length > 1) setA(L.ae); else if (inA) setA([]);
   if (L.ug.length > 1) setU(L.ug); else if (inU) setU([]);
   { const g0 = routeGeom(S), g = g0.parts[cabN] || g0, ua = R.ug.pts.length, aa = R.ae.pts.length;
