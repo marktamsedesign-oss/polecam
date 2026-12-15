@@ -51,6 +51,7 @@
 .getxt{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,18,32,.45);font:400 14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:var(--ink,#132033)}
 .getxt .gtp{display:flex;flex-direction:column;gap:10px;width:min(540px,100%);max-height:calc(100% - 8px);overflow:auto;background:var(--surface,var(--panel,#fff));border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.35);padding:16px;box-sizing:border-box}
 .getxt h3{margin:0;font-size:19px;line-height:1.25}.getxt .gtsub{margin:0;color:var(--muted,#566175);font-size:13px}
+.getxt .gtmark{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 8px;border-radius:8px;background:#fff4d6;color:#5c4400;border:1px solid #f0c96a}.getxt .gtmark span{flex:1 1 200px}.getxt .gtmark button{min-height:36px;border-radius:8px;border:1px solid #c99a2e;background:#fff;color:#5c4400;font-weight:600;padding:0 10px;cursor:pointer}
 .getxt .gtfmt{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.getxt [hidden]{display:none!important}
 .getxt .fg{display:inline-flex;align-items:center;border:1px solid var(--line,#d2d9e4);border-radius:9px;overflow:hidden;flex:none}
 .getxt .gtfmt button{display:inline-grid;place-items:center;min-width:38px;min-height:38px;padding:0 6px;border:0;background:var(--surface,var(--panel,#fff));color:var(--ink,#132033);font:600 12.5px/1 system-ui,Arial,sans-serif;cursor:pointer}
@@ -80,7 +81,8 @@
    *  them), units ('mm' | 'm': the wrap width's), wrapDef (the width Wrap starts at), sizes, scope (null: This one only; else what "All like it" is:
    *  'every closure's name'), scope0 ('one' | 'kind'), auto (Automatic offered), ok, need (a line needed), onSave(lines, { scope, set }), onAuto(),
    *  onCancel(), cols (the colours: [[id, name, css]]), ro (the text cannot be retyped: a length the app measured), only (the KEYS offered; the
-   *  others greyed: a text of a sheet is one line, so it has no wrap, line spacing or alignment) }). Its controller: { el, close(how), state }. */
+   *  others greyed: a text of a sheet is one line, so it has no wrap, line spacing or alignment), mark ((beta 7.57, E22) a small notice over the
+   *  text with a button: { say, btn, lines }: the button puts these lines in and saves) }). Its controller: { el, close(how), state }. */
   function open(o) {
     const doc = o.doc || root.document; css(doc); close(doc, 'gone');
     const v0 = norm(o.v), st = { v: Object.assign({}, v0), v0, pal: '', scope: o.scope && o.scope0 === 'kind' ? 'kind' : 'one', at: Date.now(), wrapLast: 0 };
@@ -102,6 +104,7 @@ ${fg('Size', bt('h-', svg('txtm'), 'Smaller text') + '<output id="gtSize" title=
 <div class="fpal" id="gtPal" role="group" aria-label="Colours" hidden></div>
 ${fg('The format for this one or for all like it', bt('scope', 'This one', 'The format for this one only', ' data-v="one"') + bt('scope', 'All like it', 'The format for ' + (o.scope || 'every one like it') + ' (its text stays this one\'s)', ' data-v="kind"'), 'fscope')}
 </div>
+${o.mark ? `<p class="gtmark" id="gtMark" role="status"><span>${esc(o.mark.say || '')}</span><button type="button" id="gtUse" data-g="use">${esc(o.mark.btn || 'Use the new value')}</button></p>` : ''}
 <textarea id="gtArea" rows="${Math.max(3, Math.min(8, (o.lines || []).length + 1))}" spellcheck="false" autocomplete="off" aria-label="The text, one line per line"></textarea>
 <div class="gtrow"><button type="button" id="gtAuto" data-g="auto"${o.auto ? '' : ' hidden'} title="Back to the drawing's own words and format">Automatic</button><button type="button" id="gtNo" data-g="no">Cancel</button><button type="button" class="pri" id="gtYes" data-g="ok">${esc(o.ok || 'Save')}</button></div></div>`;
     (o.mount || doc.body).appendChild(el);
@@ -152,7 +155,7 @@ ${fg('The format for this one or for all like it', bt('scope', 'This one', 'The 
     const ghost = () => Date.now() - st.at < 450; /* (opened by a tap: the click a phone sends after it lands here, maybe on a button: not taken) */
     el.addEventListener('click', (e) => {
       if (e.target === el) return; /* (a tap on the shade round it: nothing, as the Drawing's; Cancel or Esc closes it) */
-      const g = e.target.closest('[data-g]'); if (g) { if (!ghost()) end(g.dataset.g === 'ok' ? 'save' : g.dataset.g === 'auto' ? 'auto' : 'no'); return; }
+      const g = e.target.closest('[data-g]'); if (g) { if (ghost()) return; if (g.dataset.g === 'use' && o.mark) { ta.value = (o.mark.lines || []).join('\n'); end('save'); return; } end(g.dataset.g === 'ok' ? 'save' : g.dataset.g === 'auto' ? 'auto' : 'no'); return; } /* ((beta 7.57, E22) use: the new value, saved) */
       const b = e.target.closest('button[data-f]'); if (!b || b.disabled || ghost()) return; e.preventDefault(); const f = b.dataset.f, v = st.v;
       if (f === 'align') v.align = v.align === b.dataset.v ? '' : b.dataset.v;
       else if (f === 'wrap') { if (v.wrap > 0) { st.wrapLast = v.wrap; v.wrap = 0; } else v.wrap = st.wrapLast || +(+(o.wrapDef || 20)).toFixed(1); }

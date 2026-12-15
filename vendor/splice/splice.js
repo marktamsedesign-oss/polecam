@@ -4035,8 +4035,12 @@
       if (!grp) T.sort((a, b) => out[b].p[1] - out[a].p[1] || out[a].p[0] - out[b].p[0]);
       const L = e.text.map(x => String(x == null ? '' : x)), last = out[T[T.length - 1]], prev = T.length > 1 ? out[T[T.length - 2]] : null;
       const step = prev ? [last.p[0] - prev.p[0], last.p[1] - prev.p[1]] : [0, -last.h * 1.55];
-      T.forEach((i, j) => { if (j < L.length) out[i] = Object.assign({}, out[i], { s: L[j] }); else out[i] = null; });
-      const extra = []; for (let j = T.length; j < L.length; j++) { const n = j - T.length + 1; extra.push(Object.assign({}, last, { s: L[j], p: [last.p[0] + step[0] * n, last.p[1] + step[1] * n] })); }
+      /* (beta 7.57, E22, the owner: "once a label's text is edited, later data changes never show in it") the plan's own lines, as the data gives
+         them now, kept on each line written anew (q.plan: { k: whose words, L: its lines before, j: this line's, -1 a line added }): the page says
+         when they are no longer what they were as the words were typed */
+      const own = T.map(i => String(out[i].s));
+      T.forEach((i, j) => { if (j < L.length) out[i] = Object.assign({}, out[i], { s: L[j], plan: { k, L: own, j } }); else out[i] = null; });
+      const extra = []; for (let j = T.length; j < L.length; j++) { const n = j - T.length + 1; extra.push(Object.assign({}, last, { s: L[j], p: [last.p[0] + step[0] * n, last.p[1] + step[1] * n], plan: { k, L: own, j: -1 } })); }
       if (extra.length) { const at = out.indexOf(out[T[T.length - 1]]); out.splice(at + 1, 0, ...extra); }
     });
     /* (stage 37, item 138, Edit text) its format: the font, bold, italic, underline and shadow each line's own; its alignment, wrap, line spacing
