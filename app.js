@@ -303,6 +303,13 @@
   if (S.stamp === false && !S.v20) S.exp.stamp = false;
   if (S.maxPx && !S.v20) S.exp.maxPx = S.maxPx;
   S.v20 = 1;
+  if (!S.v757ref) { // ((beta 7.57, the Dec 14 scan, C12) a reference whose file name was over 120 characters: kept whole by Projects › KMZ, cut to 120 where it came with a
+    // project, so the pick (its name and time) did not match on the other phone and the picked items were not on its plan. Names cut to 120 and the picks with them, once)
+    const cut = (x) => String(x || '').slice(0, 120), norm = (r) => { const i = String(r || '').lastIndexOf('|'); return i < 0 ? String(r || '') : `${cut(r.slice(0, i))}${r.slice(i)}`; };
+    Object.values(S.refs || {}).forEach((r) => { if (r && typeof r === 'object' && String(r.name || '').length > 120) r.name = cut(r.name); });
+    Object.values(S.meta || {}).forEach((m) => { if (m && m.refPick && typeof m.refPick.ref === 'string') m.refPick = { ...m.refPick, ref: norm(m.refPick.ref) }; });
+    S.v757ref = 1;
+  }
   notesMoveAll(); // (beta 7.16, Fixes) the Drawing's notes out of the remarks' key (a project kept by beta 7.12 to 7.15)
   persist();
 
@@ -7388,7 +7395,7 @@
     const old = refInfo(), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [S.project]: { id, name: f.name || 'reference', at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
+    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; // ((beta 7.57, C12) cut as it is where it travels) S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
     refGeo = geo; refFor = S.project; busy(false);
     LOG.info('ref.loaded', n);
     drawRef(true); renderRefInfo();
@@ -7526,8 +7533,9 @@
      kept with the project (pmeta().refPick: { ref: the reference's name and time, all: true | k: ['f:<folder>', 'p<i>', 'l<i>', 'a<i>'] }, a folder whose
      every item is picked as its folder, every folder as all), so they go with the project to the team; a reference replaced: none picked (its items are
      others). None picked: the plan as before. */
-  const refPickRef = (info) => (info ? `${info.name}|${info.at}` : '');
-  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && m.ref === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
+  const refPickRef = (info) => (info ? `${String(info.name || '').slice(0, 120)}|${info.at}` : ''); // ((beta 7.57, C12) the name as far as 120 characters, as it is kept where it travels)
+  const refPickNorm = (r) => { const t = String(r || ''), i = t.lastIndexOf('|'); return i < 0 ? t : `${t.slice(0, i).slice(0, 120)}${t.slice(i)}`; }; // (a pick from an app before beta 7.57: the whole name)
+  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && refPickNorm(m.ref) === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
   /** the reference's items: { k: its key, kind: 'pin' | 'line' | 'area', g: the parsed item { n, f, c, … } } */
   const refItems = (geo) => (geo ? [...geo.points.map((g, i) => ({ k: `p${i}`, kind: 'pin', g })), ...geo.lines.map((g, i) => ({ k: `l${i}`, kind: 'line', g })), ...geo.polys.map((g, i) => ({ k: `a${i}`, kind: 'area', g }))] : []);
   /** is an item picked (pick: refPickOf's)? */
@@ -29432,7 +29440,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(),
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)),
     /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
