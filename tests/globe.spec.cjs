@@ -42,6 +42,9 @@
      own with the same name, place, description and data; cut rows faint, Esc lets them go, a cut folder never into itself, pasted where it was cut:
      nothing moves; a description of 9,000 characters kept whole (7.54 still cut it at 4,000 as it was put in the Layers); nothing of it in the app
      log but how many; kept after a reload, what was copied is not.
+   - (beta 7.57) the owner (14 Dec): the photos of a KMZ's pins (in files/ of the KMZ) are kept and shown: a picture whose src is the Globe's own
+     key shows the picture the Globe keeps; an http, a data: and a javascript: source still never load (the address stays a link, the others the
+     word [picture]). The whole of it: tests/regression/globe-*.spec.cjs.
    No page errors. Uses an isolated browser profile and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -736,6 +739,24 @@ test('the balloon: the map stays where it is; a description written as HTML is s
   await page.setViewportSize({ width: 1280, height: 640 }); await page.waitForTimeout(500); b = await inMap(); assert.ok(b && b.x >= 0 && b.y >= 56 && b.b <= 640 && !b.over.includes('#ggBar'), `after the window is sized: ${JSON.stringify(b)}`); await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(300);
   // 8. the KMZ made from it holds the description as it was read
   const out = await page.evaluate(() => window.__polecam.globe.kml()); const back = GC.kmlRead(out); assert.equal(back.items.find((i) => i.type === 'line').desc, html);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+// (beta 7.57) The owner, 14 Dec: a KMZ exported by G-eSAA holds its pins' photos in files/, and the Globe showed the word [picture] for each.
+test('a picture in a balloon: the Globe\'s own key shows the picture it keeps; an http, a data: and a javascript: source still never load', async () => {
+  const { ctx, page, errors } = await open(false); const asked = []; page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('blob:')) asked.push(r.url()); });
+  const jpg = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d'); g.fillStyle = '#c92a2a'; g.fillRect(0, 0, 160, 120); return c.toDataURL('image/jpeg', 0.8).split(',')[1]; }), 'base64');
+  const desc = '<img src="files/DEMO-1.jpg" width="320" onload="window.__bad=1"/><br/><img src="http://p.example/a.jpg" onerror="window.__bad=2"/><img src="https://p.example/b.jpg"/><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onload="window.__bad=3"/><img src="javascript:window.__bad=4"/><img src="blob:http://p.example/1"/><img src="file:///c:/x.jpg"/>Existing';
+  const kmz = GC.makeZip([{ name: 'doc.kml', data: `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>DEMO PICTURES</name><Placemark><name>DEMO PIC 1</name><description><![CDATA[${desc}]]></description><Point><coordinates>125.6200,7.1200,0</coordinates></Point></Placemark></Document></kml>` }, { name: 'files/DEMO-1.jpg', data: new Uint8Array(jpg) }]);
+  await page.click('#ggBtn'); await page.setInputFiles('#ggFile', { name: 'demo pictures.kmz', mimeType: 'application/vnd.google-earth.kmz', buffer: Buffer.from(kmz) }); await until(page, () => !document.getElementById('ggImpYes').hidden);
+  await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy()); await page.waitForTimeout(300);
+  const it = (await G(page)).find((x) => x.name === 'DEMO PIC 1'); assert.match(it.desc, /^<img src="gimg:[0-9a-f]{32}" width="320" onload="window\.__bad=1"\/><br\/><img src="http:\/\/p\.example\/a\.jpg"/, 'the photo of the KMZ has the Globe\'s own key; the rest is as it was written');
+  await view(page, 7.12, 125.62, 16); await page.waitForTimeout(300); const q = await page.evaluate((id) => { const a = window.__polecam.globe.at(id), r = window.__polecam.map.getContainer().getBoundingClientRect(); return { x: r.left + a.x, y: r.top + a.y }; }, it.id);
+  await page.mouse.click(q.x, q.y); await page.waitForTimeout(700);
+  const d = await page.evaluate(() => { const e = document.querySelector('.gg-ball .d'), ims = [...e.querySelectorAll('img')]; return { ims: ims.map((im) => [im.src.split(':')[0], im.complete && im.naturalWidth, Math.round(im.getBoundingClientRect().width), [...im.attributes].map((k) => k.name).sort().join(' ')]), links: [...e.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent, a.target, a.rel]), text: e.textContent, bad: window.__bad, all: [...document.querySelectorAll('img')].filter((im) => /^(https?:\/\/p\.example|data:image\/gif|javascript:|file:)/.test(im.getAttribute('src') || '')).length }; });
+  assert.deepEqual(d.ims, [['blob', 160, 320, 'alt class draggable src style']], 'one picture: the one the Globe keeps, made by the Globe'); assert.equal(d.text, 'PicturePicture[picture][picture][picture][picture]Existing');
+  assert.deepEqual(d.links, [['http://p.example/a.jpg', 'Picture', '_blank', 'noopener noreferrer'], ['https://p.example/b.jpg', 'Picture', '_blank', 'noopener noreferrer']], 'an address stays a link'); assert.equal(d.bad, undefined, 'nothing of the file ran'); assert.equal(d.all, 0);
+  assert.deepEqual(asked.filter((u) => /p\.example/.test(u)), [], 'no address of the file was asked for');
   assert.deepEqual(errors, []); await ctx.close();
 });
 

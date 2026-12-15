@@ -386,23 +386,62 @@ function cvWire() {
 const el0 = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function linkEl(u, t) { const a = el0('a', '', t); a.setAttribute('href', u); a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
 function linksInto(e, text) { for (const p of C.linkParts(text)) e.appendChild(p.u ? linkEl(p.u, p.t) : document.createTextNode(p.t)); return e; }
-function treeInto(e, tree, inLink) {
+function treeInto(e, tree, inLink, P) {
   for (const n of tree) {
     if (typeof n === 'string') { if (inLink) e.appendChild(document.createTextNode(n)); else linksInto(e, n); continue; } // (an address written as words opens too)
-    if (n.t === 'img') { e.appendChild(document.createTextNode(n.a && n.a.alt ? `[${n.a.alt}]` : '[picture]')); continue; } // ((beta 7.57, Globe photos) a picture the Globe keeps: never an element made from the file's own tag
+    if (n.t === 'img') { // ((beta 7.57, Globe photos) a picture the Globe keeps: its place is held by the word, and picsLoad puts the picture there. Never an element made from the file's own tag
+      const hold = document.createTextNode(n.a && n.a.alt ? `[${n.a.alt}]` : '[picture]'); e.appendChild(hold); if (P && n.a && n.a.pic) P.want.push({ hold, a: n.a }); continue; }
     const link = !!(n.a && n.a.href), k = link ? linkEl(n.a.href, null) : document.createElement(n.t);
     if (n.a && n.a.colspan) k.colSpan = n.a.colspan; if (n.a && n.a.rowspan) k.rowSpan = n.a.rowspan;
-    if (n.k) treeInto(k, n.k, inLink || link); e.appendChild(k);
+    if (n.k) treeInto(k, n.k, inLink || link, P); e.appendChild(k);
   }
   return e;
 }
-function descEl(desc) {
+function descEl(desc, P) {
   const s = String(desc || '').trim(); if (!s) return null; const d = el0('div', 'd');
   if (C.isHtml(s)) {
     let doc = null; try { doc = new DOMParser().parseFromString(s, 'text/html'); } catch (e) { doc = null; } // (a document of its own: nothing in it runs or loads)
-    if (doc && doc.body) { treeInto(d, C.safeTree(doc.body).tree); if (!d.textContent.trim()) return null; if (C.htmlBlocks(s)) d.classList.add('html'); return d; } // (HTML with no words: no description)
+    if (doc && doc.body) { treeInto(d, C.safeTree(doc.body).tree, false, P); if (!d.textContent.trim()) return null; if (C.htmlBlocks(s)) d.classList.add('html'); return d; } // (HTML with no words: no description)
   }
   return linksInto(d, s);
+}
+/* ---- the pictures of a balloon (beta 7.57, Globe photos) ----
+   The owner, 14 Dec: a pin of his KMZ has its photos in the KMZ, and the balloon showed the word [picture] for each. A picture is shown
+   now, and only one kind of it: one the Globe keeps, taken from inside the KMZ when it was imported (C.safeTree lets its key through and
+   nothing else). The element is made here, from the kept picture itself, by an address of this page's own that is made for this balloon
+   and given back when the balloon closes; nothing is asked of anywhere. It is as wide as the file says, never wider than the balloon; a
+   click shows it larger. A picture that is not kept (a plan brought without its pictures), or that the browser cannot show, stays the
+   word [picture]. P, a balloon's pictures: { want: [{ hold, a }], urls, pop, dead, w: the widest of them }. */
+const picBag = () => ({ want: [], urls: [], pop: null, dead: false, w: 0 });
+/** How wide a balloon must be for its pictures (the widest, the edge of what scrolls and its bar beside it), no wider than it may be.
+    The balloon cannot find this by itself: a picture that gives way to the balloon's width asks for no width of its own. */
+const picsWide = (P, max) => (P.w > 0 ? Math.min(max, P.w + 26) : 0);
+/** The pictures read from what is kept, each put in the place of its word once it has shown it is a picture. Resolves when all are in,
+    or after ms (the balloon opens then, and a late one comes in as it is read: the balloon is sized and placed again). */
+function picsLoad(P, ms) {
+  let left = P.want.length; if (!left) return Promise.resolve();
+  return new Promise((res) => {
+    const done = () => { if (--left <= 0) res(); }; setTimeout(res, ms);
+    for (const w of P.want) picGet(w.a.pic).then((r) => {
+      if (!r || !r.b || P.dead) { done(); return; }
+      const u = URL.createObjectURL(r.b), im = new Image(); P.urls.push(u);
+      im.className = 'gg-pic'; im.alt = w.a.alt || 'Photo'; im.draggable = false; if (w.a.w) im.style.width = `${w.a.w}px`;
+      im.onload = () => { if (P.dead) return; const b = el0('button', 'gg-picb'); b.type = 'button'; b.title = 'View larger'; b.dataset.ggpic = w.a.pic; b.appendChild(im); w.hold.replaceWith(b);
+        P.w = Math.max(P.w, w.a.w || im.naturalWidth || 0);
+        if (P.pop && P.pop.isOpen()) { const o = P.pop.options; o.minWidth = Math.max(o.minWidth, picsWide(P, o.maxWidth)); if (P.pop._updateLayout) P.pop._updateLayout(); ballPlace(P.pop); } // (a late one: the balloon sized and placed again)
+        done(); };
+      im.onerror = done; // (kept, but not a picture this browser shows: the word stays)
+      im.src = u;
+    }, done);
+  });
+}
+function picsFree(P) { P.dead = true; for (const u of P.urls) URL.revokeObjectURL(u); P.urls.length = 0; }
+/** A picture shown larger, over the screen: a click anywhere, or Esc, closes it. Its address is its own, given back as it closes. */
+let VIEW = null;
+function viewShut() { const V = $('ggView'); if (!V || V.hidden) return false; V.hidden = true; const im = V.querySelector('img'); im.removeAttribute('src'); if (VIEW) URL.revokeObjectURL(VIEW); VIEW = null; return true; }
+async function viewOpen(h, alt) {
+  const r = await picGet(h); if (!r || !r.b || !shown()) return; viewShut();
+  const V = $('ggView'), im = V.querySelector('img'); VIEW = URL.createObjectURL(r.b); im.alt = alt || 'Photo'; im.src = VIEW; V.hidden = false; V.querySelector('button').focus();
 }
 const VAL_CUT = 400; // a longer value shows its start, and "more"
 function valInto(td, v) {
@@ -411,12 +450,12 @@ function valInto(td, v) {
   b.addEventListener('click', () => { all = !all; sp.textContent = ''; linksInto(sp, all ? s : `${s.slice(0, VAL_CUT)}…`); b.textContent = all ? 'less' : 'more'; });
   td.appendChild(sp); td.appendChild(b); return td;
 }
-function ballEl(it) {
+function ballEl(it, P) {
   const rows = (it.data || []).filter((r) => String(r.k || '').trim()), full = rows.filter((r) => String(r.v == null ? '' : r.v).trim()), none = rows.length - full.length;
   const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
   const e = el0('div', 'gg-ball');
   e.innerHTML = `<div class="hd"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div></div><div class="bd"></div><div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div>`;
-  const bd = e.querySelector('.bd'), d = descEl(it.desc); if (d) bd.appendChild(d);
+  const bd = e.querySelector('.bd'), d = descEl(it.desc, P); if (d) bd.appendChild(d);
   if (rows.length) {
     const x = el0(d ? 'details' : 'div', 'x'); if (d) x.appendChild(el0('summary', '', `Extended data · ${full.length} field${full.length === 1 ? '' : 's'}`));
     if (full.length) { const tb = el0('table'); for (const r of full) { const tr = el0('tr'); tr.appendChild(el0('td', '', String(r.k).trim())); tr.appendChild(valInto(el0('td'), r.v)); tb.appendChild(tr); } x.appendChild(tb); }
@@ -441,7 +480,9 @@ function ballRoom() {
 }
 /** The balloon put where it fits, the map left where it is: above the item with its tip on it; with no room there, beside the item
     (right, else left), so that the item stays seen; in a map too small for that, inside the map all the same. */
-let BALL = null;
+let BALL = null, BALLN = 0;
+/** A balloon closed, and one that was still waiting for its pictures not opened. */
+function ballShut() { BALLN++; map.closePopup(); }
 function ballPlace(pop) {
   const e = pop && pop.isOpen && pop.isOpen() && pop.getElement && pop.getElement(); if (!e || !pop._ggBase) return;
   const put = (o, side) => { pop.options.offset = L.point(o); e.classList.toggle('gg-side', side); if (pop._updatePosition) pop._updatePosition(); else pop.update(); };
@@ -458,10 +499,17 @@ function ballPlace(pop) {
 }
 function gPick(id, at) {
   const it = gi(id); if (!it) return; G.sel = id; G.multi.clear(); gDraw(); layRender();
-  const rm = ballRoom(), rw = rm.x1 - rm.x0 - 34, base = it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4], e = ballEl(it), big = !!e.querySelector('.bd');
-  const pop = L.popup({ className: 'gg-pop', autoPan: false, maxWidth: Math.max(190, Math.min(440, rw)), minWidth: big ? Math.max(180, Math.min(250, rw)) : 50, offset: base }).setLatLng(at || gAt(it)).setContent(e);
-  pop._ggBase = base; pop.openOn(map); BALL = pop; ballPlace(pop);
-  const x = e.querySelector('details.x'); if (x) x.addEventListener('toggle', () => ballPlace(pop)); // (opened, it is taller: still inside the map)
+  const P = picBag(), e = ballEl(it, P), big = !!e.querySelector('.bd'), n = ++BALLN;
+  const open = () => {
+    if (n !== BALLN || !gi(id) || !shown()) { picsFree(P); return; } // (another item was clicked meanwhile, or this one is gone)
+    const rm = ballRoom(), rw = rm.x1 - rm.x0 - 34, base = it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4], maxW = Math.max(190, Math.min(440, rw));
+    const pop = L.popup({ className: 'gg-pop', autoPan: false, maxWidth: maxW, minWidth: Math.max(big ? Math.max(180, Math.min(250, rw)) : 50, picsWide(P, maxW)), offset: base }).setLatLng(at || gAt(it)).setContent(e);
+    pop.on('remove', () => { picsFree(P); if (BALL === pop) BALL = null; }); // (closed: the addresses made for its pictures are given back)
+    P.pop = pop; pop._ggBase = base; pop.openOn(map); BALL = pop; ballPlace(pop);
+    const x = e.querySelector('details.x'); if (x) x.addEventListener('toggle', () => ballPlace(pop)); // (opened, it is taller: still inside the map)
+  };
+  // (beta 7.57, Globe photos) with pictures: they are read first (they are on the computer: a moment), so that the balloon opens at its size
+  if (P.want.length) picsLoad(P, 350).then(open); else open();
 }
 // Leaflet drops a move asked for while a zoom is still animating (Enter pressed twice, quickly): keep the last one and make it then.
 let jumpTo = null;
@@ -475,7 +523,7 @@ async function gDelete(id) {
   const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.size > 1 ? `The folder and the ${(all.size - 1).toLocaleString('en')} item${all.size === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
   if (!yes || !gi(id)) return;
   for (const x of U) mark(x); if (G.ord) dOrd = true;
-  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); map.closePopup(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
+  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); ballShut(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
 }
 
 /* ================= the Layers pane =================
@@ -510,7 +558,7 @@ function pickMany(it, range) {
   if (i0 >= 0 && i1 >= 0) { G.multi = new Set(); for (let i = Math.min(i0, i1); i <= Math.max(i0, i1); i++) G.multi.add(R[i].it.id); }
   else { if (!multiOn()) G.multi = new Set(G.sel && gi(G.sel) ? [G.sel] : []);
     if (G.multi.has(it.id) && G.multi.size > 1) { G.multi.delete(it.id); if (G.sel === it.id) G.sel = [...G.multi].pop(); } else { G.multi.add(it.id); G.sel = it.id; } }
-  map.closePopup(); gDraw(); layRender();
+  ballShut(); gDraw(); layRender();
 }
 /* ---- rows dragged to another place ---- */
 const DND = { id: null, pid: null, on: false, x: 0, y: 0, lx: 0, ly: 0, ids: null, tgt: null, where: null, ok: false, v: 0, t: 0, just: false };
@@ -710,7 +758,7 @@ function clipPaste(T) {
   }
   if (!tops.length) return false;
   let f = null; for (let p = tops[0].parent ? gi(tops[0].parent) : null, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) { if (!f) f = p; openF(p.id); } // (its folders shown open: the pasted rows are seen)
-  G.sel = tops[0].id; G.multi = new Set(tops.length > 1 ? tops.map((x) => x.id) : []); map.closePopup(); gDraw(); layRender(); laySee(G.sel);
+  G.sel = tops[0].id; G.multi = new Set(tops.length > 1 ? tops.map((x) => x.id) : []); ballShut(); gDraw(); layRender(); laySee(G.sel);
   say(`${cut ? 'Moved' : 'Pasted'}: ${clipWhat(tops, all)}${f ? `, into “${f.name}”` : ''}.`, 3600, `Globe: ${all} items ${cut ? 'cut and pasted' : 'pasted'}`); return true;
 }
 
@@ -731,7 +779,7 @@ function edPlace() { // where it was left the last time, else at the right of th
 }
 function edKeep() { const E = $('ggEd'); if (E.hidden) return; try { localStorage.setItem(LS_ED, JSON.stringify({ l: E.offsetLeft, t: E.offsetTop, w: E.offsetWidth, h: E.offsetHeight })); } catch (e) { /* not kept */ } }
 function edOpen(id, nameFocus) {
-  const it = gi(id); if (!it || !shown()) return; if (D) drawCancel(true); menuClose(); map.closePopup();
+  const it = gi(id); if (!it || !shown()) return; if (D) drawCancel(true); menuClose(); ballShut();
   G.edit = id; G.sel = id; const E = $('ggEd'); if (E.hidden) { E.hidden = false; edPlace(); }
   $('ggEdName').value = it.name; edRender(); gDraw(); layRender();
   if (nameFocus) setTimeout(() => { const n = $('ggEdName'); if (n && G.edit === id) { n.focus(); n.select(); } }, 30);
@@ -848,7 +896,7 @@ const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1
 const dPts = () => { const out = D.start ? [D.start] : []; for (const l of D.legs) for (const p of l.pts) if (!same(out[out.length - 1], p)) out.push(p); return out; };
 const dTotal = () => D.legs.reduce((s, l) => s + C.lenLL(l.pts), 0);
 function toolStart(tool, into) {
-  if (!shown()) return; if (D) drawCancel(true); edClose(); map.closePopup(); menuClose();
+  if (!shown()) return; if (D) drawCancel(true); edClose(); ballShut(); menuClose();
   D = { tool, mode: 'roads', start: null, legs: [], note: null, cursor: null, cpx: null, stroke: null, skip: false, into, cont: null, q: Promise.resolve(), busy: 0, roads: null, dz: map.doubleClickZoom.enabled() };
   map.doubleClickZoom.disable(); document.body.classList.add('gg-drawing'); map.getContainer().classList.add('gg-tool'); drawUpd();
 }
@@ -979,7 +1027,8 @@ function drawWire() {
   mc.addEventListener('pointerup', up, true); mc.addEventListener('pointercancel', up, true);
   mc.addEventListener('contextmenu', (e) => { if (!D) return; e.preventDefault(); drawUndo(); });
   // the balloon of a click: its two buttons
-  mc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { map.closePopup(); edOpen(it.id); } else { gZoom(it); ballPlace(BALL); } });
+  mc.addEventListener('click', (e) => { const pb = e.target.closest && e.target.closest('[data-ggpic]'); if (pb) { const im = pb.querySelector('img'); viewOpen(pb.dataset.ggpic, im && im.alt); return; } // (a picture of the balloon: larger)
+    const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { ballShut(); edOpen(it.id); } else { gZoom(it); ballPlace(BALL); } });
 }
 
 /* ================= Export KMZ: everything, one folder, or one element =================
@@ -1147,6 +1196,7 @@ function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
   $('ggImpYes').addEventListener('click', () => { impDo().catch(() => { IMPR = null; $('ggImp').hidden = true; say('The import did not finish: the file could not be read to its end.', 5200); }); });
   $('ggImpNo').addEventListener('click', () => { IMP = null; if (IMPR) { IMPR.stop = true; IMPR = null; } $('ggImp').hidden = true; });
+  $('ggView').addEventListener('click', viewShut); // (a picture shown larger: a click anywhere closes it)
 }
 
 /* ================= Find: a site, an ID, a lat/long (above the Layers; Ctrl+F or Cmd+F) =================
@@ -1228,6 +1278,8 @@ function findWire() {
    find then). Esc: the menu, the list of matches, a drawing, the editor, rows that were cut. While drawing: Enter finishes, Backspace / Delete / Ctrl+Z undo.
    The map's own keys (W A S D and the arrows move it, + and - zoom) are the app's and stay as they are: nothing here takes them. */
 function keysWire() {
+  // (beta 7.57, Globe photos) Esc with a picture shown larger: that only, before anything else of the app hears the key (the app's own Esc closes a balloon: the one under the picture stays)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewShut()) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('keydown', (e) => {
     if (!desk()) return;
     const k = String(e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey, q = $('ggQ');
@@ -1288,6 +1340,7 @@ ${TOOL('close', I_X, 'Close', ' aria-label="Close the Globe tools"')}
 </section>
 <div id="ggCtx" hidden role="menu" aria-label="Layers menu"></div>
 <div class="overlay" id="ggImp" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggImpT"><h3 id="ggImpT">Import</h3><p id="ggImpSum"></p><div id="ggImpMore"></div><label class="gg-field" id="ggImpIntoF" for="ggImpInto">Put it in<select id="ggImpInto"></select></label><div class="gg-row" style="justify-content:flex-end"><button type="button" class="btn small" id="ggImpNo">Cancel</button><button type="button" class="btn small primary" id="ggImpYes">Import</button></div></div></div>
+<div id="ggView" hidden role="dialog" aria-modal="true" aria-label="Photo"><button type="button" aria-label="Close">×</button><img alt=""></div>
 <input type="file" id="ggFile" hidden accept=".kmz,.kml,.csv,.txt,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,text/csv">
 <div class="overlay" id="ggKmz" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggKmzT"><h3 id="ggKmzT">Export KMZ</h3><p id="ggKmzSum"></p><div class="gg-row"><button type="button" class="btn small primary" id="ggKmzSave">Save the KMZ</button><button type="button" class="btn small" id="ggKmzCopy">Copy the KML</button><span style="flex:1"></span><button type="button" class="btn small" id="ggKmzClose">Close</button></div><span id="ggKmzSay" role="status"></span><label class="gg-field" id="ggKmzTextF" for="ggKmzText">doc.kml, the file inside the KMZ<textarea id="ggKmzText" readonly spellcheck="false"></textarea></label></div></div>`;
 
@@ -1303,7 +1356,7 @@ function layout(on, st) {
   if (on && !cv) cap.title = 'Capture view: the camera in the middle, as before'; else if (/^Capture view/.test(cap.title)) cap.removeAttribute('title');
   gb.title = cv ? 'Globe view: the Globe in the middle, its Layers' : 'Globe: table-top plan (KMZ)';
   if (!ready) return;
-  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
+  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); viewShut(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
   if (on) paneApply();
   gDraw();
 }
@@ -1318,7 +1371,7 @@ function viewSet(cap) {
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
 function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden)) };
+const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
@@ -1331,7 +1384,7 @@ function init(api) {
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
   GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
-    CV, LV, DND, CLIP, PIC, picKeys, picGet, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+    CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }

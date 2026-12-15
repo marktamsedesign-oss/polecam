@@ -81,6 +81,22 @@ async function give(page, name, data, mimeType) {
 }
 /** Import pressed, and the import done (the box closed, the pictures kept, the layers written to the computer). */
 async function importNow(page) { await page.click('#ggImpYes'); await until(page, () => document.getElementById('ggImp').hidden && !window.GeGlobe.busy(), null, 60); await page.waitForTimeout(250); await page.evaluate(() => window.__polecam.globe.saveNow()); }
+const view = (page, lat, lon, z) => page.evaluate(([la, lo, zz]) => { window.__polecam.map.setView([la, lo], zz, { animate: false }); }, [lat, lon, z]);
+/** An item of the Globe (by its name) clicked on the map, where it is drawn; then a moment for its balloon. A balloon that is open is
+    closed first by its own × (it could lie over the item). */
+async function clickItem(page, name) {
+  if (await page.evaluate(() => !!document.querySelector('.leaflet-popup.gg-pop .leaflet-popup-close-button'))) { await page.click('.leaflet-popup.gg-pop .leaflet-popup-close-button'); await page.waitForTimeout(350); }
+  const q = await page.evaluate((n) => { const g = window.__polecam.globe, it = g.G.items.find((x) => x.name === n), a = it && g.at(it.id), r = window.__polecam.map.getContainer().getBoundingClientRect(); return a ? { x: r.left + a.x, y: r.top + a.y } : null; }, name);
+  assert.ok(q, `on the map: ${name}`); await page.mouse.click(q.x, q.y); await page.waitForTimeout(700);
+}
+/** The balloon as it shows: its name, its words, its pictures (each: where it comes from, whether it loaded, its size on the screen), and
+    whether it is whole inside the map. null: no balloon. */
+const ball = (page) => page.evaluate(() => { const p = document.querySelector('.leaflet-popup.gg-pop'); if (!p) return null; const e = p.querySelector('.gg-ball'), d = e.querySelector('.d'), bd = e.querySelector('.bd'), a = p.getBoundingClientRect(), m = document.getElementById('map').getBoundingClientRect();
+  return { name: e.querySelector('.n').textContent, text: d ? d.textContent : '', links: d ? [...d.querySelectorAll('a')].map((x) => [x.getAttribute('href'), x.textContent]) : [],
+    pics: [...e.querySelectorAll('img')].map((im) => { const r = im.getBoundingClientRect(); return { src: im.src.split(':')[0], url: im.src, ok: im.complete && im.naturalWidth > 0, nw: im.naturalWidth, w: Math.round(r.width), h: Math.round(r.height), alt: im.alt, attrs: [...im.attributes].map((k) => k.name).sort().join(' '), fits: !!bd && r.left >= bd.getBoundingClientRect().left - 1 && r.right <= bd.getBoundingClientRect().left + bd.clientWidth + 1 }; }),
+    tags: d ? [...new Set([...d.querySelectorAll('*')].map((x) => x.localName))].sort().join(' ') : '', w: Math.round(a.width), h: Math.round(a.height), inMap: a.left >= m.left - 1 && a.top >= m.top - 1 && a.right <= m.right + 1 && a.bottom <= m.bottom + 1 }; });
+/** Whether an address the page made for a picture (blob:…) still gives the picture. */
+const alive = (page, url) => page.evaluate((u) => fetch(u).then((r) => r.ok, () => false), url);
 /** The pictures the Globe keeps: [{ h (its hash), t, n, s, c, size (of the picture itself) }], by name. */
 const kept = (page) => page.evaluate(async () => { const g = window.__polecam.globe, out = []; for (const h of await g.picKeys()) { const r = await g.picGet(h); out.push({ h, t: r && r.t, n: r && r.n, s: r && r.s, c: r && r.c, size: r && r.b && r.b.size, type: r && r.b && r.b.type }); } return out.sort((a, b) => (String(a.n) < String(b.n) ? -1 : String(a.n) > String(b.n) ? 1 : 0)); });
 
@@ -109,4 +125,4 @@ const kmz = (kml, files) => Buffer.from(GC.makeZip([{ name: 'doc.kml', data: kml
 /** What a KMZ on the disk holds: its files' names, each one's bytes by its name, and its doc.kml read. */
 async function readKmz(u8) { const dir = await GC.zipDir(u8), files = {}; for (const e of dir) files[e.name] = Buffer.from(await GC.zipRead(u8, e)); const kml = new TextDecoder().decode(files['doc.kml']); return { names: dir.map((e) => e.name), files, kml, read: GC.kmlRead(kml, { icons: ['pin', 'dot', 'square', 'diamond', 'triangle', 'star', 'flag', 'tower', 'building', 'cabinet', 'pole', 'home'] }) }; }
 
-module.exports = { GC, assert, root, A, B, DESK, SMALL, start, stop, base: () => base, browser: () => browser, until, boot, open, G, toasts, vis, rowSel, rowMenu, pick, give, importNow, kept, png, jpeg, xe, kmlOf, kmz, readKmz, crc };
+module.exports = { GC, assert, root, A, B, DESK, SMALL, start, stop, base: () => base, browser: () => browser, until, boot, open, G, toasts, vis, rowSel, rowMenu, pick, give, importNow, kept, view, clickItem, ball, alive, png, jpeg, xe, kmlOf, kmz, readKmz, crc };
