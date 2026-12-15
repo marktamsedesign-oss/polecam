@@ -25,17 +25,22 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'), require('./vendor/fonts/gefonts.js'));
   else {
-    // ((beta 7.57, the template's fonts) loaded on a page that has not the font map yet (the app loads it first; a page or a test may not): the map
-    // and its fonts' measures are fetched after this file, from beside it, and toPdf waits for them (fontsReady)
-    let ready = null;
-    if (!root.GeFonts && root.document) {
-      const at = (root.document.currentScript && root.document.currentScript.src) || '', one = (f) => new Promise((res) => { const s = root.document.createElement('script'); s.src = at ? new URL(f, at).href : f; s.async = false; s.onload = res; s.onerror = res; root.document.head.appendChild(s); });
-      ready = Promise.all(['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js'].map(one));
+    // ((beta 7.57, the template's fonts) loaded where the font map is not yet (the app loads it first; a page, a worker or a test may not): the map and
+    // its fonts' measures are read now, from beside this file, before it is made, so that it can be called at once (a worker: importScripts; a page:
+    // read and run in place as a script of its own). Not read: made all the same, its texts' fonts not known (a later map is used once it is there)
+    if (!root.GeFonts) {
+      const at = (root.document && root.document.currentScript && root.document.currentScript.src) || (root.location && root.location.href) || '';
+      for (const f of ['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js']) {
+        const u = at ? new URL(f, at).href : f;
+        try {
+          if (!root.document && typeof root.importScripts === 'function') root.importScripts(u);
+          else { const x = new root.XMLHttpRequest(); x.open('GET', u, false); x.send(); if (x.status !== 200 && !(x.status === 0 && x.responseText)) throw new Error(String(x.status)); const s = root.document.createElement('script'); s.text = `${x.responseText}\n//# sourceURL=${u}`; root.document.head.appendChild(s); }
+        } catch (e) { break; }
+      }
     }
-    const F = root.GeFonts || new Proxy({}, { get: (_, k) => (root.GeFonts || {})[k] });
-    root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports, F, ready);
+    root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports, root.GeFonts || new Proxy({}, { get: (_, k) => (root.GeFonts || {})[k] }));
   }
-}(typeof self !== 'undefined' ? self : this, function (T, R, F, fontsReady) {
+}(typeof self !== 'undefined' ? self : this, function (T, R, F) {
   'use strict';
   const typ = (r) => r[0][1];
   const get = (r, c, d) => { for (let i = 1; i < r.length; i++) if (r[i][0] === c) return r[i][1]; return d; };
@@ -672,7 +677,6 @@
   }
 
   async function toPdf(text, o) {
-    if (fontsReady) await fontsReady; // ((beta 7.57, the template's fonts) this file loaded before the font map: the map first)
     const L = layoutPages(text, o || {}), ff = [];
     try { await F.load(facesUsed(L.pages)); } catch (e) { ff.push(`the fonts: ${String((e && e.message) || e).slice(0, 120)}`); } // ((beta 7.57, the template's fonts) the bundled fonts its pages use, fetched now (the page; in the tests they are read from the folder); one that does not come: named, not embedded)
     const pdf = await writePdf(L.pages, L.images, { ...(o || {}), fontFail: ff });
