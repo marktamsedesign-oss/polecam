@@ -113,6 +113,13 @@
   const globeType = () => (poleTypes().find((t) => t.p === 'GT') || { n: 'Globe' }).n;
   const typePrefix = (name) => { const t = poleTypes().find((x) => x.n === name); return t ? t.p : ''; };
   const prefixType = (pre) => { const t = poleTypes().find((x) => x.p === pre); return t ? t.n : ''; };
+  /* ((beta 7.57, the Dec 14 scan, C5) a custom pole type (Settings › Pole types, or the company's) is known on the phones that have it only: on another phone
+     its poles had no prefix, so their marks, owner and plan rows differed. A pole of such a type keeps its prefix (typeP) when it is saved, and a project's
+     custom types go with it (pmeta().poleTypes: [{ n, p }], one of DRW_PRJ, kept up to date by typesKeep when it is packed). recPre: a record's prefix:
+     its own, else the project's list, else this phone's types (as before). */
+  const typeOwnPre = (name) => (!name || BUILTIN_TYPES.some((b) => b.n === name) ? '' : typePrefix(name));
+  function recTypeP(r, was) { if (!r) return r; const keep = was && was.typeP && was.poleType === r.poleType ? was.typeP : '', t = (r.element || 'Pole') === 'Pole' ? keep || typeOwnPre(r.poleType) : ''; if (t) r.typeP = t; else delete r.typeP; return r; }
+  const recPre = (p) => { if (!p) return ''; if (p.typeP) return String(p.typeP); const L = p.poleType && S.meta && S.meta[p.project] && Array.isArray(S.meta[p.project].poleTypes) ? S.meta[p.project].poleTypes : null, x = L ? L.find((y) => y && y.n === p.poleType) : null; return x && x.p ? String(x.p) : typePrefix(p.poleType); };
   const prefixAlt = () => poleTypes().map((t) => t.p).sort((a, b) => b.length - a.length).join('|');
   const poleIdRe = () => new RegExp(`^(${prefixAlt()})-(\\d+)$`);
   const polePartRe = () => new RegExp(`^(${prefixAlt()})-?(\\d*)$`);
@@ -632,7 +639,7 @@
   const isElecOwner = (o) => /electric|coop|power/i.test(String(o || ''));
   /** v2.42.18: the name of a pole's owner: the record's (the coop of an electric pole), else the owner itself (PLDT, Globe…); a proposed
       or new pole, or an existing GT pole, is Globe's. */
-  const ownerNameOf = (p) => { const b = (p && p.boq) || {}, o = String(b.owner || '').trim(); if (b.ownerName) return String(b.ownerName); if (o && !isElecOwner(o)) return o; if (p && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New' || typePrefix(p.poleType) === 'GT')) return 'Globe'; return ''; };
+  const ownerNameOf = (p) => { const b = (p && p.boq) || {}, o = String(b.owner || '').trim(); if (b.ownerName) return String(b.ownerName); if (o && !isElecOwner(o)) return o; if (p && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New' || recPre(p) === 'GT')) return 'Globe'; return ''; };
   const BOQ_LABEL = { ownerName: 'OWNER NAME', mloopM: 'LOOP LENGTH', owner: 'POLE OWNER', clamp: 'CLAMP SIZE', height: 'NEW GLOBE POLE · SIZE', cls: 'NEW GLOBE POLE · CLASS', odf: 'ODF SIZE', conn: 'ODF CONNECTOR', clo: 'CLOSURE SIZE', cloSt: 'CLOSURE', arm: 'NEW ARM', guy: 'NEW GUYING (one or more)', mloop: 'MAINTENANCE LOOP',
     napType: 'NAP TYPE', lcp: 'LCP', ground: 'GROUNDING', riser: 'RISER (AERIAL TO UNDERGROUND)', p2p: 'POLE-TO-POLE GUY TO', clampType: 'CLAMP TYPE (optional: left blank, the plan picks it)' };
   const BOQ_PURPOSES = ['As-plan', 'As-built'];
@@ -2567,6 +2574,7 @@
      over); only the changes: this phone's stays, as before. */
   const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
     'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
+    'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */,
     'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
   const rtaKey = (k, part, st, it) => JSON.stringify(it == null ? [k, part, st] : [k, part, st, it]); // (an item of a plan's own edits: plan, set / del / one, store, item)
   /** The plans' own edits (rtaEd) as items: each plan's each store's each item (set: its value; del: taken back), each of its own stores kept whole (one), but its places kept (plLock: the layout). */
@@ -2615,8 +2623,16 @@
   const drwRefSync = (proj) => { const m = rhRealOf(proj) || pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_ALL.map((k) => [k, m[k]]))); };
   /** A project's Drawing edits to send (U: a share's update; only the changes: the items dated after U.since, the places kept when newer, no roads), or
    *  null when it has none. */
+  /** ((beta 7.57, C5) A project's custom pole types (DRW_PRJ 'poleTypes'): those its poles use now, with the prefix each pole kept, else this phone's, else the list's. */
+  function typesKeep(name) {
+    const m = rhRealOf(name) || pmeta(name), was = Array.isArray(m.poleTypes) ? m.poleTypes : [], M = new Map();
+    for (const p of points) if (p.project === name && (p.element || 'Pole') === 'Pole' && p.poleType && !M.has(p.poleType) && !BUILTIN_TYPES.some((b) => b.n === p.poleType)) {
+      const w = was.find((y) => y && y.n === p.poleType), pre = p.typeP || typePrefix(p.poleType) || (w && w.p) || ''; if (pre) M.set(p.poleType, { n: p.poleType, p: pre }); }
+    const L = [...M.values()].sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
+    if (JSON.stringify(L) !== JSON.stringify(was)) { if (L.length) m.poleTypes = L; else delete m.poleTypes; }
+  }
   async function drwPack(name, U) {
-    if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
+    typesKeep(name); if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
     for (const k of DRW_ALL) {
       if (k === 'look') continue; // (below: the phone's when the project has none of its own)
       if (k === 'mvOrder') { // ((stage 40, item 159) the draw order: each item's ops with its date; the whole list when any changed (an app before this one takes it as one, dated '*': its latest))
@@ -5457,6 +5473,7 @@
     const n = { id: uid(), project: proj, created: now, takenAt: now, source: 'map', poleId: id, poleType: el === 'Pole' ? r.poleType || '' : '', lat: +(+ll[0]).toFixed(7), lon: +(+ll[1]).toFixed(7), updated: now, by: byLine(),
       element: el, status: r.status || '', details: [], boq: b, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [],
       gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true, ...(r.color ? { color: r.color } : {}) };
+    recTypeP(n, r); // ((beta 7.57, C5) the type's prefix as the pole it copies has it)
     if (r.closure && (el === 'Pole' || UG_BOXES.has(el))) { n.closure = true; n.closureId = drwNextNo('CL', proj); } // (its closure with it, a number of its own)
     if (r.nap && el === 'Pole') { n.nap = true; n.napId = drwNextNo('NAP', proj); if (r.nap2) { n.nap2 = true; n.nap2Id = drwNextNo('NAP', proj).replace(/\d+$/, (x) => String(+x + 1).padStart(x.length, '0')); } }
     if (!Object.keys(n.boq).length) delete n.boq;
@@ -14089,6 +14106,7 @@
         color: ed.color || '', // v2.36: the pin's own colour ('' = by its status)
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
+      recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
@@ -14480,6 +14498,7 @@
         accuracy: g && Number.isFinite(g.acc) ? g.acc : null, alt: g && Number.isFinite(g.alt) ? g.alt : null,
         adjusted: g ? haversine(g, pos) > 0.5 : true,
       });
+      recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (ed.noDef && !ed.defs.length) rec.noDef = true; else delete rec.noDef; // v2.23: the site photo of a PAT with no defects
       if (!Object.keys(rec.boq || {}).length) delete rec.boq; // v2.26
       const used = new Set(allPids(rec));
@@ -17423,7 +17442,7 @@
     const el = elemOf(p);
     if (el === 'Pole') {
       if (p.status === 'Proposed' || p.status === 'New') return 'GT';
-      const t = typePrefix(p.poleType); if (t === 'GT' || t === 'BT') return 'GT'; // (beta 6.7: a Bayantel pole is Globe's own)
+      const t = recPre(p); if (t === 'GT' || t === 'BT') return 'GT'; // (beta 6.7: a Bayantel pole is Globe's own)
       const o = ownKey(p.boq && p.boq.owner); if (o === 'ELEC' && p.boq.ownerName) return `ELEC:${String(p.boq.ownerName).toUpperCase().slice(0, 30)}`; if (o) return o; // v2.42.18: by the coop's name
       return ELEC_TYPES.has(t) ? 'ELEC' : t || '_none';
     }
@@ -19215,7 +19234,7 @@
     // v2.31: what the template's pole models show: proposed pole (its ID unless generic) / height / clamp; an existing pole's material
     // and pole tag (electric) or material and ID (telco pole: Globe, Bayantel, or a telco owner); the new arm and guying
     const TELCO_TYPES = new Set(['GT', 'BT']);
-    const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = typePrefix(p.poleType), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
+    const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = recPre(p), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
       return { ...(JN[el] ? { att: jnAtt(p).filter((q) => pts.includes(q)).map((q) => q.id) } : {}), /* beta 6.9: a pull-off's or cross-over's poles (on this plan) */ id: p.id, poleId: p.poleId || '', el, status: p.status || '', mat: el === 'Pole' ? (TELCO_TYPES.has(pre) ? '' : pre) : '', tag: el === 'Pole' ? (!p.poleId || /^NPT/i.test(p.poleId) ? 'NPT' : p.poleId) : '',
         telco: el === 'Pole' && (TELCO_TYPES.has(pre) || (!!own && !/electric|coop|power/i.test(own))), gtbt: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && isGlobePole(p), /* (beta 6.7: Bayantel's as Globe's) */ /* beta 6.7: an existing Globe or Bayantel pole: a circle filled blue */ label1: generic ? 'PROP.POLE' : `PROP.POLE ${p.poleId}`, height: b.height || '', clamp: el === 'Pole' && hwOf(p, R).noClamp ? '' : b.clamp || '', /* 2.44.9: the light cable's pole: its retractors and span clamps, no clamp size */
         armType: b.arm || '', guy: b.guy || '', E, N, lat: p.lat, lon: p.lon, telcoArm: el === 'Pole' && hasTelcoArm(p), armText: el === 'Pole' && hasTelcoArm(p) ? armOnPole(p)[2] : '', // v2.42.1: the plan draws it (beta 6.3: with its own name)
@@ -19758,7 +19777,7 @@
         if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
           if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
         else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
-        const ownr = pk ? '' : b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
+        const ownr = pk ? '' : b.owner || (stn !== 'New' && recPre(p) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
         if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
         // v2.40: each clamp type the pole needs, with its size (the record's types, else the ones the plan picks)
@@ -29440,7 +29459,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)),
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
     /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
