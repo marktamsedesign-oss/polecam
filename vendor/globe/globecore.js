@@ -893,6 +893,22 @@ function safeTree(root, o) {
   }
   return { tree: kids(root, 0), cut };
 }
+/* ---- the Globe's backup (beta 7.57, C7): what its files are called in a ZIP, and its head (globe/globe.json) made and read ----
+   The same files make the Globe's own backup and, on a computer, go into the project's backup: globe/globe.json (the head: what it is, when it
+   was made, how many items, the CRC-32 of each part, the counters, the looks used last, the pictures), globe/items/0.json, 1.json… (the items
+   as they are, in the order of the Layers, 1,000 a part), globe/img/<hash>.<jpg|png|gif|webp> (each picture kept with the plan, once). */
+const BAK_HEAD = 'globe/globe.json', BAK_PART = 1000, bakPart = (i) => `globe/items/${i}.json`, bakPic = (h, t) => `globe/img/${h}${PIC_EXT[t] ? `.${PIC_EXT[t]}` : ''}`;
+/** The head of a backup from what the screen gives: { made (ISO), n, sums (each part's CRC-32), seq, cnt, last, pics: [{ h, f, t, n, s, c }] }. */
+function bakHead(o) { return { app: 'G-eSAA', kind: 'globe', v: 1, made: o.made, n: o.n, sums: o.sums, seq: o.seq, cnt: o.cnt, last: o.last, pics: o.pics }; }
+/** A backup's head as read (JSON.parse of globe/globe.json): checked, or null when it is not one this app reads (another kind, a later
+    version). The pictures: each a hash of 32 hex once, its file under globe/img/; the rest of what it says is checked where it is used. */
+function bakRead(h) {
+  if (!h || typeof h !== 'object' || h.kind !== 'globe' || h.v !== 1 || !Array.isArray(h.sums) || !Array.isArray(h.pics)) return null;
+  const int = (v) => (Number.isFinite(+v) ? Math.max(0, Math.floor(+v)) : 0), pics = [], seen = new Set();
+  for (const p of h.pics) { const hh = p && String(p.h); if (!p || !/^[0-9a-f]{32}$/.test(hh) || seen.has(hh) || typeof p.f !== 'string' || !p.f.startsWith('globe/img/') || p.f.length > 300) continue; seen.add(hh); pics.push({ h: hh, f: p.f, n: String(p.n == null ? '' : p.n).slice(0, 200) }); }
+  return { n: int(h.n), sums: h.sums.map((x) => int(x) >>> 0), seq: int(h.seq), cnt: h.cnt && typeof h.cnt === 'object' ? h.cnt : {}, last: h.last && typeof h.last === 'object' ? h.last : {}, pics,
+    made: typeof h.made === 'string' && h.made.length < 40 && !Number.isNaN(Date.parse(h.made)) ? h.made : '' };
+}
 const fileSafe = (t) => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'plan';
 
 return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, fmtLL, parseLatLon, rankText, rankAll, RANK_EXACT, RANK_WORD, RANK_PART,
@@ -900,5 +916,6 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
   listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
-  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan, picSrc, picNamer };
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan, picSrc, picNamer,
+  BAK_HEAD, BAK_PART, bakPart, bakPic, bakHead, bakRead };
 });

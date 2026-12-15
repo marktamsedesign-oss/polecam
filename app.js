@@ -20124,14 +20124,19 @@
   }
   $('doBackup').addEventListener('click', () => guard(async () => {
     if (!needPoints()) return;
-    offerResult(await projectZip(S.project), `${fileBase()}_BACKUP.zip`);
+    const files = await projectFiles(S.project), withG = window.GeGlobe && window.GeGlobe.backupWith ? await window.GeGlobe.backupWith(files) : null; // ((beta 7.57, C7) on a computer: the Globe's plan in the same ZIP (globe/…); a phone, or no plan: as before)
+    offerResult(withG || new Blob(C.makeZipParts(files), { type: 'application/zip' }), `${fileBase()}_BACKUP.zip`);
   }));
   $('doRestore').addEventListener('click', () => { $('restoreInput').value = ''; $('restoreInput').click(); });
   $('restoreInput').addEventListener('change', (e) => guard(async () => {
     const f = e.target.files[0]; if (!f) return;
-    if (!(await restoreZip(f, { backup: true })) || $('export').hidden) return; // ((beta 7.57, no merge) asked first; cancelled, or its project replaced (the screens closed): nothing more to show here
-    $('exportScope').textContent = `Project “${S.project}” · ${projPoints().length} records`;
-    $('accExports').hidden = !isAcc(); $('surveyExports').hidden = isAcc(); showExport('doBackup');
+    const GG = window.GeGlobe, gk = GG && GG.restoreKind ? await GG.restoreKind(f) : ''; // ((beta 7.57, C7) on a computer: a backup of the Globe alone, or a project's that holds it too)
+    if (gk === 'only') { await GG.restoreOffer(f); return; }
+    const done = await restoreZip(f, { backup: true }); // ((beta 7.57, no merge) asked first; null: cancelled)
+    if (done && !$('export').hidden) { // (its project replaced, the screens closed: nothing more to show here)
+      $('exportScope').textContent = `Project “${S.project}” · ${projPoints().length} records`;
+      $('accExports').hidden = !isAcc(); $('surveyExports').hidden = isAcc(); showExport('doBackup'); }
+    if (gk === 'with') await GG.restoreOffer(f); // (the project first; then the Globe's plan, asked on its own)
   }, 'Restore failed'));
   /** Whether a file was made by this phone's user (the same name and mobile or email): then it is "your backup". */
   const fileMine = (by) => { const u = S.user || {}, n = (s) => String(s || '').trim().toLowerCase(); return !!(by && n(by.name) && n(by.name) === n(u.name) && ((n(by.mobile) && n(by.mobile) === n(u.mobile)) || (n(by.email) && n(by.email) === n(u.email)) || (!n(by.mobile) && !n(by.email)))); };

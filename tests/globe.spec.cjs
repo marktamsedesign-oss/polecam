@@ -775,7 +775,7 @@ test('Copy, Cut and Paste in the right-click menus: a row, a folder, the empty L
   const sel = () => page.evaluate(() => { const g = window.__polecam.globe.G, it = g.items.find((x) => x.id === g.sel); return it ? it.name : null; });
   // 1. nothing copied yet: Copy and Cut, no Paste; the empty Layers: no Paste either
   await rowMenu(page, 'N1'); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Export this pin as KMZ', 'Delete']);
-  await page.keyboard.press('Escape'); await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Import KMZ, KML or CSV…', 'Export KMZ']); await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Import KMZ, KML or CSV…', 'Export KMZ', 'Back up the Globe', 'Restore the Globe from a backup…']); await page.keyboard.press('Escape');
   // 2. Copy a row; Paste on a folder: into it, a new item of its own with all it had (the 9,000 characters of its description too)
   await toasts(page); await rowMenu(page, 'N1'); await pick(page, 'Copy'); assert.ok((await toasts(page)).some((t) => t === 'Copied: 1 pin. Right-click where the copy goes, then Paste.'));
   assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1] EAST[] T1 R1]', 'Copy alone changes nothing');
@@ -787,7 +787,7 @@ test('Copy, Cut and Paste in the right-click menus: a row, a folder, the empty L
   // 3. the same copy again: on an item, after it, in its folder; on the empty Layers, at the end of the list, in no folder
   await rowMenu(page, 'T1'); assert.deepEqual(await menu(page), ['Edit', 'Show on the map', 'Copy', 'Cut', 'Paste', 'Export this pin as KMZ', 'Delete']); await pick(page, 'Paste');
   assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 N1 R1]');
-  await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Paste', 'Import KMZ, KML or CSV…', 'Export KMZ']); await pick(page, 'Paste');
+  await layMenu(); assert.deepEqual(await menu(page), ['New folder', 'New pin', 'New path', 'New polygon', 'Paste', 'Import KMZ, KML or CSV…', 'Export KMZ', 'Back up the Globe', 'Restore the Globe from a backup…']); await pick(page, 'Paste');
   assert.equal(await tree(page), 'DEMO CLIP[NORTH[N1 N2 INNER[I1]] SOUTH[S1 N1] EAST[] T1 N1 R1] N1'); n1 = await named('N1'); assert.equal(new Set(n1.map((x) => x.id)).size, 4);
   // a copy is its own: changed, the one it was made from stays as it was
   await page.evaluate(() => { const L = window.__polecam.globe.G.items.filter((x) => x.name === 'N1'); L[3].data.push({ k: 'More', v: 'x' }); L[3].lat += 0.0005; });

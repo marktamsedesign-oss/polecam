@@ -21,7 +21,8 @@
      first bytes, never by its name; its hash; the src of a description's pictures read and written; a path inside the zip (case, %xx, ./, ../, never
      out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only; Export KMZ writes the
      kept photos back (the keys as files/<name>, a name of its own for each, the photo put in the zip as it is kept); a polygon's holes; a pin's own
-     icon; what the Import cuts, marked to be said (a description, extended data) and the pictures that are no file of the zip, counted.
+     icon; what the Import cuts, marked to be said (a description, extended data) and the pictures that are no file of the zip, counted;
+     (C7) the Globe's backup: its files' names, its head made and read back.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -628,4 +629,15 @@ test('(beta 7.57) what the Import cuts is marked to be said: a description over 
   const pl = P.picPlan(items, [{ name: 'files/in.jpg', usize: 10 }], {});
   assert.deepEqual([pl.web, pl.out, pl.miss, pl.want.length], [2, 4, ['files/gone.jpg'], 1], 'the same address once');
   assert.deepEqual([P.picPlan(items, null, {}).web, P.picPlan(items, null, {}).out], [2, 4]);
+});
+test('(beta 7.57, C7) the Globe\'s backup: its files\' names; its head made and read back; what is not one (another kind, a later version) refused; a picture only by a hash of its own', () => {
+  const h = '0123456789abcdef0123456789abcdef';
+  assert.deepEqual([P.BAK_HEAD, P.BAK_PART, P.bakPart(0), P.bakPart(12), P.bakPic(h, 'image/jpeg'), P.bakPic(h, 'image/png'), P.bakPic(h, 'image/webp')], ['globe/globe.json', 1000, 'globe/items/0.json', 'globe/items/12.json', `globe/img/${h}.jpg`, `globe/img/${h}.png`, `globe/img/${h}.webp`]);
+  const made = '2026-12-15T08:00:00.000Z', head = P.bakHead({ made, n: 3, sums: [123456789], seq: 9, cnt: { pin: 2, folder: 1 }, last: { pin: { icon: 'tower' } }, pics: [{ h, f: P.bakPic(h, 'image/png'), t: 'image/png', n: 'DEMO.png', s: 10, c: 5 }] });
+  assert.deepEqual([head.kind, head.v, head.app], ['globe', 1, 'G-eSAA']);
+  const r = P.bakRead(JSON.parse(JSON.stringify(head)));
+  assert.deepEqual(r, { n: 3, sums: [123456789], seq: 9, cnt: { pin: 2, folder: 1 }, last: { pin: { icon: 'tower' } }, pics: [{ h, f: `globe/img/${h}.png`, n: 'DEMO.png' }], made });
+  assert.equal(P.bakRead({ ...head, v: 2 }), null, 'a later version'); assert.equal(P.bakRead({ ...head, kind: 'project' }), null); assert.equal(P.bakRead(null), null); assert.equal(P.bakRead({ ...head, sums: 'x' }), null);
+  const odd = P.bakRead({ ...head, made: 'not a date', pics: [{ h: 'gimg:x', f: 'globe/img/a.png' }, { h, f: '../x.png' }, { h, f: `globe/img/${h}.png` }, { h, f: `globe/img/${h}.png` }] });
+  assert.deepEqual([odd.made, odd.pics.length], ['', 1], 'a picture: a hash of 32 hex, under globe/img/, once');
 });

@@ -753,6 +753,7 @@ function folderMenu(f, x, y) {
     { t: 'New folder', ico: MI.folder, do: () => newIn(fid, 'folder') }, { t: 'New pin', ico: MI.pin, do: () => newIn(fid, 'pin') }, { t: 'New path', ico: MI.line, do: () => newIn(fid, 'line') }, { t: 'New polygon', ico: MI.poly, do: () => newIn(fid, 'poly') },
     ...(f ? ['-', ...clipRows([f.id], f)] : clipHas() ? ['-', { t: 'Paste', ico: MI.paste, do: () => clipPaste(null) }] : []), // (the whole Layers: Paste, at the end of the list)
     '-', { t: 'Import KMZ, KML or CSV…', ico: MI.imp, do: () => impPick(fid) }, { t: f ? 'Export this folder as KMZ' : 'Export KMZ', ico: MI.exp, do: () => kmzOpen(fid) },
+    ...(f ? [] : ['-', { t: 'Back up the Globe', ico: MI.exp, do: () => { bakSave().catch(() => say('The backup could not be made.', 5200)); } }, { t: 'Restore the Globe from a backup…', ico: MI.imp, do: () => impPick(null, true) }]), // ((beta 7.57, C7) the Globe's own backup)
     ...(f ? ['-', { t: 'Edit: name, icon and style of all in it', ico: I_ED, do: () => edOpen(f.id, true) }, { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(f.id) }] : []),
   ]);
 }
@@ -1153,8 +1154,8 @@ function kmzWire() {
 /* ================= Import: a KMZ or KML (folders, pins, paths, polygons, their looks and data), or a CSV of places (one pin a row) =================
    (beta 7.53) No limit on the file's size or on how many items it holds (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i
    am dealing with a large number of data"): the file is read piece by piece, never held whole, with a count that goes up and a Cancel. */
-let IMP = null, impInto, IMPR = null; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for; a file being read: { stop }
-function impPick(into) { if (!shown()) return; menuClose(); impInto = into; const f = $('ggFile'); f.value = ''; f.click(); }
+let IMP = null, impInto, IMPR = null, impBak = false; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for; a file being read: { stop }; ((beta 7.57, C7) a backup was asked for (Restore))
+function impPick(into, bak) { if (!shown()) return; menuClose(); impInto = into; impBak = !!bak; const f = $('ggFile'); f.value = ''; f.click(); }
 const IMP_ERR = { notzip: 'This file is not a KMZ (a KMZ is a zip with a KML inside).', nokml: 'There is no KML inside this KMZ.', password: 'This KMZ is locked with a password.', packing: 'This KMZ is packed in a way the app cannot open.', nounpack: 'This browser cannot open a packed KMZ. Save it as KML in Google Earth, or use a current Chrome, Edge, Firefox or Safari.' };
 const streamOf = (b) => (b.stream ? b.stream() : new Response(b).body);
 async function impRead(file, into) {
@@ -1168,6 +1169,7 @@ async function impRead(file, into) {
   const known = ICONS.map((x) => x.id);
   try {
     let head; try { head = new Uint8Array(await file.slice(0, 200).arrayBuffer()); } catch (e) { fail('The file could not be read.'); return; }
+    if (impBak && !(head.length > 3 && head[0] === 0x50 && head[1] === 0x4b)) { impBak = false; fail(BAK_NOT); return; } // ((beta 7.57, C7) Restore was asked for: a file that is no ZIP is no backup)
     if ((head.length > 3 && head[0] === 0x50 && head[1] === 0x4b) || ext === 'kmz') {
       const items = [], dirs = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
       const shut = () => { if (!cur) return; const r = cur.end(); cur = null; skipped += r.skipped; if (!ci) title = r.name; // (a second KML in the KMZ: a folder with that file's name)
@@ -1175,6 +1177,7 @@ async function impRead(file, into) {
         for (const x of r.items) items.push(x); };
       count = () => items.length + (cur ? cur.count() : 0);
       const dir = await C.zipDir(file);
+      if (impBak || dir.some((e) => e.name === C.BAK_HEAD)) { IMPR = null; $('ggImp').hidden = true; impBak = false; await bakRestore(file, 'globe', dir); return; } // ((beta 7.57, C7) a backup of the Globe (its own, or a project's made on a computer): restored)
       await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; dirs[i] = kn.replace(/[^/]*$/, ''); cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, { ...o, dir }); shut();
       if (IMPR !== R) return; IMPR = null;
       // (beta 7.57, Globe photos) what the items ask of the KMZ itself (the photos of their descriptions): looked up in its list now, read when Import is pressed
@@ -1317,6 +1320,133 @@ function impWire() {
   $('ggImpYes').addEventListener('click', () => { impDo().catch(() => { IMPR = null; $('ggImp').hidden = true; say('The import did not finish: the file could not be read to its end.', 5200); }); });
   $('ggImpNo').addEventListener('click', () => { IMP = null; if (IMPR) { IMPR.stop = true; IMPR = null; } $('ggImp').hidden = true; });
   $('ggView').addEventListener('click', viewShut); // (a picture shown larger: a click anywhere closes it)
+}
+
+/* ================= the Globe's backup and restore (beta 7.57, C7) =================
+   The scan of 14 Dec (C7): the plan lived in this browser only, in no backup. Now there is one: the Layers, a right-click on their empty part,
+   Back up the Globe: one ZIP with the items as they are (folders, order, looks, ids) and the pictures kept with the plan (the photos and the
+   pins' own icons of part A), each once. On a computer, the project's own backup (Export › Back up the project) carries the same files
+   (globe/…), so the app's backup holds the Globe too. Restore: Restore the Globe from a backup… (or Import with that file), or Restore a
+   backup… of a project, on a computer. Onto an empty Globe it is put back as it was; onto a plan it asks: Keep both (the backup's plan in a
+   folder of its own, at the end of the Layers), Replace (the plan now goes; its pictures too, once no item uses them), or Cancel. A backup the
+   same as the plan asks nothing. Written piece by piece (a picture is put in as it is kept, never read again for it) and read piece by piece:
+   no limit but the ZIP's own (4 GB, 65,535 files), said when it is met. A picture comes back only under its own hash (its bytes are checked).
+   A phone or a tablet: nothing of it (their backups are as before). The log: counts only. */
+const BAK_NOT = 'This file is not a backup of the Globe. A backup is the ZIP that “Back up the Globe” makes, or a project’s backup made on a computer.';
+const BAK_BIG = 'The Globe’s plan is too large for one backup (a ZIP holds up to 4 GB and 65,535 files, photos included). Export it as KMZ, folder by folder, to keep it.';
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const u8Of = (t) => new TextEncoder().encode(t);
+const nPic = (k) => `${k.toLocaleString('en')} picture${k === 1 ? '' : 's'}`;
+/** A part of the plan as it is written into a backup: 1,000 items from the i-th on, each as gClean gives it (the same item, the same text,
+    however it was made: a folder made here has its fields in another order than one read back). */
+const bakText = (i) => JSON.stringify(G.items.slice(i, i + C.BAK_PART).map(gClean));
+/** The plan as it is written into a backup: its parts, in the order of the Layers, each as bytes with its CRC-32. */
+function bakParts() { const out = []; for (let i = 0; i < G.items.length; i += C.BAK_PART) { const u8 = u8Of(bakText(i)); out.push({ u8, crc: C.crc32(u8) }); } return out; }
+/** The plan is the same as a backup's (the CRC-32 of each of its parts). */
+function bakSame(sums) { if (sums.length !== Math.ceil(G.items.length / C.BAK_PART)) return false; for (let i = 0; i < sums.length; i++) if (C.crc32(u8Of(bakText(i * C.BAK_PART))) !== sums[i]) return false; return true; }
+/** The Globe's files for a backup: { files (for zipPack), n, pics, lost: pictures the plan names that this computer no longer has }; null
+    on a phone or a tablet, before the plan was read, or when the Layers are empty. */
+async function bakFiles() {
+  if (!ready || !desk()) return null; try { await GG.loaded; } catch (e) { return null; } if (!G.loaded || !G.items.length) return null;
+  gSaveNow(); const parts = bakParts(), hs = new Set(); for (const it of G.items) picsOf(it, hs);
+  const files = [], pics = []; let lost = 0;
+  for (const h of [...hs].sort()) { const r = await picGet(h); if (!r) { lost++; continue; } const f = C.bakPic(h, r.t); pics.push({ h, f, t: r.t, n: r.n || '', s: r.b.size, c: r.c }); files.push({ name: f, blob: r.b, crc: r.c }); }
+  const head = C.bakHead({ made: new Date().toISOString(), n: G.items.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics });
+  return { files: [{ name: C.BAK_HEAD, data: JSON.stringify(head) }, ...parts.map((p, i) => ({ name: C.bakPart(i), data: p.u8 })), ...files], n: G.items.length, pics: pics.length, lost };
+}
+/** Back up the Globe: a ZIP of its own, saved where the browser saves. */
+async function bakSave() {
+  menuClose(); const b = await bakFiles(); if (!b) { say('The Globe has nothing to back up: its Layers are empty.', 4200); return; }
+  let z; try { z = await C.zipPack(b.files); } catch (e) { if (e && e.message === 'toobig') { say(BAK_BIG, 9000, 'Globe: the backup is too large'); log('globe.backup', { n: b.n, pics: b.pics, big: 1 }); return; } throw e; }
+  A.saveBlob(new Blob(z.parts, { type: 'application/zip' }), `Globe_BACKUP_${ymd(new Date())}.zip`);
+  say(`Globe backup saved: ${nIt(b.n)}${b.pics ? `, ${nPic(b.pics)}` : ''} (${sizeText(z.size)}).${b.lost ? ` ${nPic(b.lost)} the plan names ${b.lost === 1 ? 'is' : 'are'} no longer on this computer: ${b.lost === 1 ? 'it shows' : 'they show'} as [picture].` : ''}`, b.lost ? 8000 : 4200, 'Globe: backup saved');
+  log('globe.backup', { n: b.n, pics: b.pics, lost: b.lost, mb: +(z.size / 1048576).toFixed(1) });
+}
+/** (C7) The project's backup made on a computer: its files and the Globe's in one ZIP (the project's stored as the app stores them). null: no
+    Globe to add (a phone, an empty plan), or it could not be added (said): the app then makes its backup as before. */
+async function backupWith(files) {
+  let b = null; try { b = await bakFiles(); } catch (e) { b = null; } if (!b) return null;
+  try { const z = await C.zipPack([...files.map((f) => ({ ...f, pack: false })), ...b.files]); log('globe.backup', { n: b.n, pics: b.pics, lost: b.lost, project: 1 }); return new Blob(z.parts, { type: 'application/zip' }); }
+  catch (e) { say(e && e.message === 'toobig' ? `The project’s backup was made without the Globe’s plan. ${BAK_BIG}` : 'The project’s backup was made without the Globe’s plan: it could not be added.', 9000, 'Globe: not in the backup'); return null; }
+}
+/** (C7) What a file holds of the Globe, on a computer: 'only' (a backup of the Globe), 'with' (a project's backup that holds it too), '' (none). */
+async function restoreKind(f) {
+  if (!ready || !desk() || !f) return '';
+  try { const dir = await C.zipDir(f); if (!dir.some((e) => e.name === C.BAK_HEAD)) return ''; return dir.some((e) => e.name === 'points.json' || e.name === 'polecam/points.json') ? 'with' : 'only'; } catch (e) { return ''; }
+}
+/** The items of a backup, checked as the kept plan is when it is read: each made whole by gClean, an id of the Globe's once (bad: how many
+    were not), a folder for each parent, no folder inside itself. */
+function bakList(raw) {
+  const items = [], by = new Map(); let bad = 0, max = 0;
+  for (const x of raw) { const k = gClean(x); if (!k || !/^g\d{1,9}$/.test(k.id) || by.has(k.id)) { bad++; continue; } items.push(k); by.set(k.id, k); if (idNo(k) > max) max = idNo(k); }
+  for (const it of items) { const f = it.parent && by.get(it.parent); if (it.parent && (!f || f.type !== 'folder')) it.parent = null; }
+  for (const it of items) { const seen = new Set([it.id]); for (let x = it; x.parent; x = by.get(x.parent)) { if (seen.has(x.parent)) { x.parent = null; break; } seen.add(x.parent); } }
+  return { items, bad, max };
+}
+/** The looks used last, from a backup: each checked as an item's would be. */
+const lastOf = (ol) => { const last = LAST0(); ol = ol && typeof ol === 'object' ? ol : {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] && typeof ol[t] === 'object' ? ol[t] : {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } return last; };
+const kinds = (L) => { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of L) c[x.type]++; return c; };
+/** Restore the Globe from a backup. file: a File; from: 'globe' (its own Restore, or Import) or 'project' (Restore a backup… of a project);
+    dir0: the ZIP's list when it was read already. Returns true once restored (or the same already). */
+async function bakRestore(file, from, dir0) {
+  if (!ready || !desk() || !file) return false; try { await GG.loaded; } catch (e) { /* (not read: below) */ } if (!G.loaded) return false;
+  const own = from !== 'project'; let H = null, ix = null;
+  try {
+    const dir = dir0 || await C.zipDir(file); ix = new Map(); for (const e of dir) if (!ix.has(e.name)) ix.set(e.name, e);
+    const en = ix.get(C.BAK_HEAD); if (!en) { if (own) say(BAK_NOT, 6500, 'Globe: not a backup'); return false; }
+    const u8 = await C.zipRead(file, en, 16 * 1048576); H = u8 ? C.bakRead(JSON.parse(new TextDecoder().decode(u8))) : null;
+  } catch (e) { H = null; }
+  if (!H) { say('The Globe’s backup in this file could not be read (or a later version of the app made it): nothing was changed.', 7000, 'Globe: the backup could not be read'); log('globe.restore', { bad: 1, from }); return false; }
+  const have = G.items.length;
+  if (have && have === H.n && bakSame(H.sums)) { if (own) say('The Globe’s plan is the same as in this backup: nothing to restore.', 4200); log('globe.restore', { n: H.n, same: 1, from }); return true; }
+  const when = H.made ? ` (made ${new Date(H.made).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })})` : '';
+  const what = `${nIt(H.n)}${H.pics.length ? ` and ${nPic(H.pics.length)} (photos and icons)` : ''}`;
+  const pick = await A.ask(own ? 'Restore the Globe?' : 'This backup holds the Globe too', have
+    ? `The backup${when} holds a Globe plan of ${what}. The Globe has a plan of ${nIt(have)} now.\n\nKeep both: the backup’s plan is put in a folder of its own, at the end of the Layers. Replace: the plan of now is taken away and the backup’s is put in its place.`
+    : `The backup${when} holds a Globe plan of ${what}. The Globe is empty: the plan is put back as it was.`,
+    have ? [{ label: 'Cancel', value: '' }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }] : [{ label: 'Cancel', value: '' }, { label: 'Restore', value: 'replace', primary: true }]);
+  if (!pick) { log('globe.restore', { n: H.n, cancel: 1, from }); return false; }
+  // read, with a count and Cancel: the items first (each part checked by its CRC-32), then the pictures they name
+  if (IMPR) IMPR.stop = true; const R = IMPR = { stop: false }; IMP = null; if (D) drawCancel(true); menuClose();
+  const S0 = $('ggImpSum'); $('ggImpT').textContent = 'Restore the Globe'; $('ggImpMore').textContent = ''; $('ggImpIntoF').hidden = true; $('ggImpYes').hidden = true; $('ggImpNo').textContent = 'Cancel'; S0.textContent = 'Reading the backup…'; $('ggImp').hidden = false;
+  let shownAt = 0; const tick = async (t) => { const now = performance.now(); if (now - shownAt < 150) return; shownAt = now; S0.textContent = t; await new Promise((r) => setTimeout(r)); };
+  const fresh = new Set(), live = () => !R.stop && IMPR === R; let raw = [], Lst = null, got = 0, miss = 0, odd = 0, full = false, bad = false;
+  PIC.hold++; try { // (no picture is deleted while these are put back)
+    for (let i = 0; i < H.sums.length && live(); i++) {
+      const en = ix.get(C.bakPart(i)); if (!en) throw new Error('bad');
+      const u8 = await C.zipRead(file, en); if (!u8 || C.crc32(u8) !== H.sums[i]) throw new Error('bad'); const a = JSON.parse(new TextDecoder().decode(u8)); if (!Array.isArray(a)) throw new Error('bad');
+      for (const x of a) raw.push(x); await tick(`Reading the backup… ${raw.length.toLocaleString('en')} of ${H.n.toLocaleString('en')} items`);
+    }
+    if (live()) {
+      Lst = bakList(raw); raw = null; const want = new Set(); for (const it of Lst.items) picsOf(it, want); const listed = new Set(); let i = 0;
+      for (const p of H.pics) {
+        if (!live()) break; i++; listed.add(p.h); if (!want.has(p.h)) continue; await tick(`Putting the pictures back… ${i.toLocaleString('en')} of ${H.pics.length.toLocaleString('en')}`);
+        if (await picHas(p.h)) { got++; continue; } const en = ix.get(p.f); if (!en || full) { miss++; continue; }
+        let u8 = null; try { u8 = await C.zipRead(file, en, PIC.max); } catch (e) { u8 = null; }
+        const t = u8 && C.picType(u8); if (!t || (await C.picHash(u8)) !== p.h) { odd++; continue; } // (a picture only ever under the hash of its own bytes)
+        try { await picPut(p.h, { b: new Blob([u8], { type: t }), t, n: p.n, s: u8.length, c: C.crc32(u8), at: Date.now() }); fresh.add(p.h); got++; } catch (e) { full = true; miss++; } // (the browser keeps no more: said)
+      }
+      for (const h of want) if (!listed.has(h) && live() && !(await picHas(h))) miss++; // (named by an item, not in the backup: it was not on the computer that made it)
+    }
+  } catch (e) { bad = true; } finally { PIC.hold--; }
+  const ok = live() && !bad && Lst; if (IMPR === R) IMPR = null; $('ggImp').hidden = true;
+  if (!ok) { if (fresh.size) picDel([...fresh]).catch(() => {}); if (bad) say('The Globe’s backup in this file could not be read to its end: nothing was changed.', 7000, 'Globe: the backup could not be read'); log('globe.restore', { n: H.n, ...(bad ? { bad: 1 } : { cancel: 1 }), from }); return false; }
+  const how = have ? pick : 'replace', L0 = Lst.items, c = kinds(L0); let top = null;
+  if (how === 'replace') {
+    if (G.edit) edClose(); clipClear(); const old = new Set(); for (const it of G.items) picsOf(it, old);
+    G.items = L0; G.ix = null; G.seq = Math.max(H.seq, Lst.max); G.sel = null; G.multi.clear(); G.ord = true; G.last = lastOf(H.last);
+    const n = H.cnt || {}; G.n = { folder: Math.max(c.folder, numIn(n.folder, 0, 0, 1e9)), pin: Math.max(c.pin, numIn(n.pin, 0, 0, 1e9)), line: Math.max(c.line, numIn(n.line, 0, 0, 1e9)), poly: Math.max(c.poly, numIn(n.poly, 0, 0, 1e9)) };
+    mark(); const now = new Set(); for (const it of L0) picsOf(it, now); for (const h of now) old.delete(h); if (old.size) picForget([...old]); // (the pictures of the plan that went: deleted once the new list is kept, if nothing names them)
+  } else {
+    top = gAdd({ type: 'folder', name: `Globe backup${H.made ? ` of ${ymd(new Date(H.made))}` : ''}`, parent: null, open: true });
+    for (const k of C.pasteItems(L0, () => `g${++G.seq}`).made) { if (k.parent == null) k.parent = top.id; G.items.push(k); mark(k); }
+    G.ix = null; if (G.ord) dOrd = true; const all = kinds(G.items); for (const t of Object.keys(all)) G.n[t] = Math.max(G.n[t], all[t]); G.sel = top.id; G.multi.clear();
+  }
+  ballShut(); gDraw(); layRender(); findCompute();
+  const left = [Lst.bad && `${nIt(Lst.bad)} that could not be read`, miss && `${nPic(miss)} not in the backup or not kept by the browser (shown as [picture])`, odd && `${nPic(odd)} that did not match ${odd === 1 ? 'its' : 'their'} own (left out)`].filter(Boolean);
+  say(`The Globe’s plan was restored${top ? ` into the folder “${top.name}”` : ''}: ${nIt(L0.length)}${got ? `, ${nPic(got)}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}`, left.length ? 8000 : 4200, 'Globe: restored');
+  log('globe.restore', { n: L0.length, pics: got, miss, odd, bad: Lst.bad, how, from });
+  return true;
 }
 
 /* ================= Find: a site, an ID, a lat/long (above the Layers; Ctrl+F or Cmd+F) =================
@@ -1491,7 +1621,7 @@ function viewSet(cap) {
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
 function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
+const GG = { init, layout, forStep, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
@@ -1504,7 +1634,7 @@ function init(api) {
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); setTimeout(() => { picSweep(true).catch(() => {}); }, 2500); }); // ((beta 7.57) what no item names any more, left behind: deleted
   GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; KMZ_PX = null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
-    CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+    bak: bakSave, bakFiles, restore: bakRestore, CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }
