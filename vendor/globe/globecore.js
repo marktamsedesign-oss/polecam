@@ -330,10 +330,13 @@ async function zipStream(src, en) {
   if (typeof DecompressionStream === 'undefined') throw new Error('nounpack');
   return raw.stream().pipeThrough(new DecompressionStream('deflate-raw'));
 }
-/** One file of a zip, unpacked, whole (small files; a KML is read with kmzEach, piece by piece). */
-async function zipRead(src, en) {
-  const rd = (await zipStream(src, en)).getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); }
+/** One file of a zip, unpacked, whole (small files; a KML is read with kmzEach, piece by piece). (beta 7.57) max: no more than so many bytes
+    of it: a file that turns out larger is not read to its end and gives null (a picture over the limit, whatever the zip's list said). */
+async function zipRead(src, en, max) {
+  const rd = (await zipStream(src, en)).getReader(), parts = []; let n = 0, over = false;
+  try { for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (max != null && n > max) { over = true; break; } parts.push(value); } }
+  finally { if (over) try { const c = rd.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ended already */ } }
+  if (over) return null;
   const out = new Uint8Array(n); let o = 0; for (const q of parts) { out.set(q, o); o += q.length; }
   return out;
 }
@@ -356,9 +359,9 @@ async function textPump(stream, sink, o) {
   } finally { try { const c = rd.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ended already */ } }
 }
 /** A KMZ's KMLs read piece by piece, doc.kml first: for each, open(name, i) gives its reader { push(text) } (its end is the caller's to call). Returns how
-    many KMLs there were. o: as textPump's. */
+    many KMLs there were. o: as textPump's; o.dir: the zip's list (zipDir), if read already. */
 async function kmzEach(src, open, o) {
-  const list = kmlsOf(await zipDir(src)); let i = 0;
+  const list = kmlsOf((o && o.dir) || await zipDir(src)); let i = 0; // ((beta 7.57) o.dir: the zip's list, when the caller has read it already)
   for (const e of list) await textPump(await zipStream(src, e), open(e.name, i++), o);
   return list.length;
 }
@@ -723,6 +726,92 @@ const PIC_RE = /^gimg:([0-9a-f]{32})$/, PIC_W = 440; // (PIC_W: the widest a bal
 const picKey = (hash) => `gimg:${hash}`;
 /** The hash in a src that is the Globe's own key for a kept picture; '' for anything else. */
 const picOf = (src) => { const m = PIC_RE.exec(String(src == null ? '' : src).trim()); return m ? m[1] : ''; };
+/* ---- a KMZ's own pictures, taken out of it (beta 7.57, Globe photos) ----
+   A KMZ made for Google Earth keeps its photos beside the KML (files/x.jpg) and a description points at them by that path:
+   <img src="files/x.jpg" width="320"/>. Only such a file of the KMZ itself is ever kept: found by its path in the zip, no larger than
+   the limit, named as a picture (jpg, jpeg, png, gif, webp) and a picture by its first bytes too (a name alone proves nothing; an SVG
+   is a text that can hold scripts and is never one). It is kept once, under a hash of its bytes, however many pins show it. */
+const PIC_MAX = 8 * 1048576; // (8 MB: a photo or an icon larger than this is left out, and counted)
+const PIC_NAME = /\.(jpe?g|png|gif|webp)$/i, PIC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+/** What a file is by its first bytes: 'image/jpeg', 'image/png', 'image/gif', 'image/webp', or '' (not a picture the Globe keeps). */
+function picType(u8) {
+  if (!u8 || u8.length < 12) return '';
+  if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff) return 'image/jpeg';
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 && u8[4] === 0x0d && u8[5] === 0x0a && u8[6] === 0x1a && u8[7] === 0x0a) return 'image/png';
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x38 && (u8[4] === 0x37 || u8[4] === 0x39) && u8[5] === 0x61) return 'image/gif';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'image/webp';
+  return '';
+}
+const SHA_K = (() => { const k = new Uint32Array(64); let n = 0; for (let c = 2; n < 64; c++) { let pr = true; for (let d = 2; d * d <= c; d++) if (c % d === 0) { pr = false; break; } if (pr) k[n++] = Math.floor((Math.cbrt(c) % 1) * 4294967296); } return k; })();
+/** The SHA-256 of bytes, as 64 hex digits, worked out here (where the browser has none of its own: a page not served over https). */
+function sha256(u8) {
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), w = new Uint32Array(64), n = u8.length;
+  const block = (b, o) => {
+    for (let i = 0; i < 16; i++) w[i] = (b[o + i * 4] << 24) | (b[o + i * 4 + 1] << 16) | (b[o + i * 4 + 2] << 8) | b[o + i * 4 + 3];
+    for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = (w[i - 16] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + w[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0; }
+    let a = H[0], b2 = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + SHA_K[i] + w[i]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b2) ^ (a & c) ^ (b2 & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b2; b2 = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b2; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  };
+  let o = 0; for (; o + 64 <= n; o += 64) block(u8, o);
+  const r = n - o, t = new Uint8Array(r + 9 > 64 ? 128 : 64), dv = new DataView(t.buffer); t.set(u8.subarray(o)); t[r] = 0x80; // (the rest, a 1 bit, zeros, how many bits there were)
+  dv.setUint32(t.length - 8, Math.floor((n * 8) / 4294967296)); dv.setUint32(t.length - 4, (n * 8) >>> 0);
+  for (let q = 0; q < t.length; q += 64) block(t, q);
+  let hex = ''; for (let i = 0; i < 8; i++) hex += H[i].toString(16).padStart(8, '0'); return hex;
+}
+/** A kept picture's hash: the first 32 hex digits of the SHA-256 of its bytes (the browser's own SHA-256 where it has one, else sha256 above:
+    the same value). The same bytes give the same hash, so a photo that many pins show, or that comes again in another KMZ, is kept once. */
+async function picHash(u8) {
+  try { const sub = typeof crypto !== 'undefined' && crypto.subtle; if (sub) { const d = new Uint8Array(await sub.digest('SHA-256', u8)); let h = ''; for (let i = 0; i < 16; i++) h += d[i].toString(16).padStart(2, '0'); return h; } } catch (e) { /* worked out here */ }
+  return sha256(u8).slice(0, 32);
+}
+const IMG_TAG = /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi, IMG_AT = /([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|[^\s"'=<>/]+|"[^"]*"|'[^']*'/g; // (a tag's attributes, one after the other: name=value, a name alone, a stray quoted text)
+/** A description written as HTML, with the src of each of its <img> changed: f(src, as the file wrote it) gives the new one, or null to leave
+    it. Only the src is touched: all the rest of the text stays as it was written. */
+function imgMap(desc, f) {
+  const s = String(desc == null ? '' : desc); if (s.length < 10 || s.search(/<img\b/i) < 0) return s;
+  return s.replace(IMG_TAG, (tag, at) => {
+    IMG_AT.lastIndex = 0; let m; while ((m = IMG_AT.exec(at)) && !(m[1] && m[1].toLowerCase() === 'src')) { /* the first src (a browser reads the first too) */ } if (!m) return tag;
+    const was = xmlUn(m[2] != null ? m[2] : m[3] != null ? m[3] : m[4]), nu = f(was); if (nu == null || nu === was) return tag;
+    return `<img${at.slice(0, m.index)}src="${xmlEsc(nu)}"${at.slice(m.index + m[0].length)}>`;
+  });
+}
+/** The src of each <img> of a description, in order. */
+function imgSrcs(desc) { const out = []; imgMap(desc, (x) => { out.push(x); return null; }); return out; }
+/** A src that is a file of the KMZ itself (files/x.jpg, ./files/x.jpg, files\x.jpg, ../pics/x%20y.jpg): its path in the zip, seen from the
+    folder of the KML that asks (base: '' or 'layers/'), its %xx read. '' for anything that is not one: an address with a scheme (http:,
+    data:, javascript:, gimg:, C:), one of another computer (//host) or from a disk's top (/x), a path that climbs out of the zip. */
+function relPath(src, base) {
+  let s = String(src == null ? '' : src).replace(/[\u0000-\u001f\u007f]+/g, '').trim().replace(/\\/g, '/'); if (!s || s.length > 1024 || s[0] === '/' || /^[a-z][a-z0-9+.-]*:/i.test(s)) return '';
+  s = s.replace(/[?#].*$/, ''); try { s = decodeURIComponent(s); } catch (e) { /* as it is written */ }
+  const out = String(base || '').split('/').filter(Boolean);
+  for (const q of s.split('/')) { if (!q || q === '.') continue; if (q === '..') { if (!out.length) return ''; out.pop(); } else out.push(q); }
+  return out.join('/');
+}
+/** A zip's files looked up by a path: as it is written first, then whatever the case of its letters (Files/X.JPG for files/x.jpg). */
+function zipIndex(list) {
+  const exact = new Map(), low = new Map();
+  for (const e of list || []) { const n = String(e.name).replace(/\\/g, '/').replace(/^(\.?\/)+/, ''); if (!n || n.endsWith('/')) continue; if (!exact.has(n)) exact.set(n, e); const l = n.toLowerCase(); if (!low.has(l)) low.set(l, e); }
+  return { find: (path) => (path ? exact.get(path) || low.get(String(path).toLowerCase()) || null : null) };
+}
+/** What the items read from a KMZ ask of the KMZ itself: the photos of their descriptions (each <img> whose src is a path inside the zip).
+    items: as kmlReader gave them; list: the zip's files (zipDir); o.baseOf(item): the folder in the zip of the KML it came from ('' or
+    'layers/'); o.max: the limit of one picture in bytes (PIC_MAX). Returns { want: the zip's files to keep, each once (its list entry),
+    uses: how many times they are asked for, miss: the paths asked for that the zip does not hold, big: the files over the limit (by the
+    zip's own list), odd: the files not named as a picture, find(src, base): the zip's file a src means (null: none) }. A zip with no list
+    (a KML alone): every path is a miss. Nothing is read here. */
+function picPlan(items, list, o) {
+  o = o || {}; const ix = zipIndex(list), max = o.max > 0 ? o.max : PIC_MAX, want = new Map(), miss = new Set(), big = new Set(), odd = new Set(); let uses = 0;
+  const find = (src, base) => { const a = relPath(src, base); if (!a) return null; return ix.find(a) || (base ? ix.find(relPath(src, '')) : null); }; // (seen from its KML's folder, else from the zip's top)
+  const ask = (src, base) => { const path = relPath(src, base); if (!path) return; const en = find(src, base);
+    if (!en) miss.add(path); else if (!PIC_NAME.test(en.name)) odd.add(en.name); else if (en.usize > max) big.add(en.name); else { want.set(en.name, en); uses++; } };
+  for (const it of items || []) { const d = it.desc; if (!d || d.length < 10 || d.search(/<img\b/i) < 0) continue; const base = o.baseOf ? o.baseOf(it) : ''; for (const src of imgSrcs(d)) ask(src, base); }
+  return { want: [...want.values()], uses, miss: [...miss], big: [...big], odd: [...odd], find };
+}
 /** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
     tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a
     script, a style, a frame, a form or a drawing goes with all it holds. A picture: (beta 7.57) one the Globe keeps (its src is the
@@ -762,5 +851,5 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
   listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
-  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf };
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan };
 });

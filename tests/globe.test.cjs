@@ -17,6 +17,9 @@
      multiple folder or pins or elements"): into a folder, before or after a row, several at once, a folder never into itself.
    - (beta 7.55) Copy and Paste (13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?"): the
      copy of what was picked (a folder with all in it, nothing twice), made into new items with ids of their own, pasted again; the list left as it is.
+   - (beta 7.57) the photos of a KMZ (the owner, 14 Dec: the pins' photos are in files/ of the KMZ and the Globe showed none): a picture told by its
+     first bytes, never by its name; its hash; the src of a description's pictures read and written; a path inside the zip (case, %xx, ./, ../, never
+     out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -490,4 +493,62 @@ test('a description\'s HTML made safe: only tags that show words, a link\'s addr
   let deep = el('b', null, 'x'); for (let i = 0; i < 500; i++) deep = el('div', null, deep); const d = P.safeTree(el('body', null, deep)); assert.equal(d.cut, true);
   const wide = P.safeTree(el('body', null, ...Array.from({ length: 9000 }, () => el('p', null, 'x')))); assert.equal(wide.cut, true); assert.ok(wide.tree.length <= 4000);
   assert.deepEqual(P.safeTree(null), { tree: [], cut: false }); assert.deepEqual(P.safeTree({}), { tree: [], cut: false });
+});
+
+test('(beta 7.57) a KMZ\'s photos: a picture is told by its first bytes; its hash; a file of the zip read up to a limit only', async () => {
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]), pngB = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const gif = new TextEncoder().encode('GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000'), webp = new Uint8Array([...new TextEncoder().encode('RIFF'), 36, 0, 0, 0, ...new TextEncoder().encode('WEBPVP8 ')]);
+  assert.deepEqual([jpg, pngB, gif, webp, new TextEncoder().encode('GIF87a......')].map(P.picType), ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/gif']);
+  // what is not one, whatever its name says: a drawing (SVG), a page, a text, a PDF, a zip, RIFF of another kind (a sound), a cut file, nothing
+  for (const t of ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', '<?xml version="1.0"?><svg/>', '<html><img src=x onerror=alert(1)>', 'DEMO notes', '%PDF-1.7', 'PK\u0003\u0004', 'RIFF$\u0000\u0000\u0000WAVEfmt ', 'GIF90a', '\u00ff\u00d8'])
+    assert.equal(P.picType(Uint8Array.from(t, (c) => c.charCodeAt(0))), '', t.slice(0, 12));
+  assert.equal(P.picType(new Uint8Array(0)), ''); assert.equal(P.picType(null), '');
+  assert.equal(P.PIC_MAX, 8 * 1048576, 'the limit of one picture: 8 MB');
+  // the hash: SHA-256 (the same as node's own, at every length round a block's end), its first 32 digits as the key
+  const nc = require('node:crypto');
+  for (const n of [0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 128, 1000, 70001]) { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * 131 + 7) & 255; assert.equal(P.sha256(b), nc.createHash('sha256').update(b).digest('hex'), `sha256 of ${n} bytes`); }
+  assert.equal(P.sha256(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(await P.picHash(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223'); assert.equal(P.picKey(await P.picHash(jpg)), `gimg:${nc.createHash('sha256').update(jpg).digest('hex').slice(0, 32)}`);
+  assert.equal(P.picOf(P.picKey('0123456789abcdef0123456789abcdef')), '0123456789abcdef0123456789abcdef');
+  // a file of the zip: whole when it is within the limit; not read to its end (null) when it is over it, packed or stored
+  const big = new Uint8Array(50000); for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
+  for (const pack of [false, true]) {
+    const z = pack ? await new Response(new Blob((await P.zipPack([{ name: 'doc.kml', data: '<kml/>' }, { name: 'files/a.jpg', data: jpg }, { name: 'files/big.jpg', data: big }], {})).parts)).arrayBuffer().then((b) => new Uint8Array(b)) : P.makeZip([{ name: 'doc.kml', data: '<kml/>' }, { name: 'files/a.jpg', data: jpg }, { name: 'files/big.jpg', data: big }]);
+    const dir = await P.zipDir(z), a = dir.find((e) => e.name === 'files/a.jpg'), b = dir.find((e) => e.name === 'files/big.jpg');
+    assert.deepEqual([...await P.zipRead(z, a, 1000)], [...jpg]); assert.equal(await P.zipRead(z, b, 1000), null, `over the limit (${pack ? 'packed' : 'stored'})`);
+    assert.equal((await P.zipRead(z, b, 50000)).length, 50000); assert.equal((await P.zipRead(z, b)).length, 50000, 'no limit asked: whole, as before');
+    // the list read once is used again for the KML (the zip is not listed twice)
+    const seen = []; await P.kmzEach(z, (n) => { seen.push(n); return { push() {}, end() {} }; }, { dir }); assert.deepEqual(seen, ['doc.kml']);
+  }
+});
+test('(beta 7.57) a KMZ\'s photos: the src of a description\'s pictures read and written; a path inside the zip; what the items ask of the zip', () => {
+  const d = '<img src="files/DEMO-1.jpg" width="320"/><br/><IMG WIDTH=320 SRC=\'files/DEMO 2.jpg\' alt="src=no"><img alt="none"><img src=files/x.png><img\n  class="a"\n  src = "files/y.gif"\n/>text <b>img src="not a tag"</b>';
+  assert.deepEqual(P.imgSrcs(d), ['files/DEMO-1.jpg', 'files/DEMO 2.jpg', 'files/x.png', 'files/y.gif']);
+  assert.deepEqual(P.imgSrcs('no picture here'), []); assert.deepEqual(P.imgSrcs(''), []); assert.deepEqual(P.imgSrcs(null), []);
+  // written: only the src asked for changes, the rest of the description stays letter for letter; a src that is left stays as it was written
+  assert.equal(P.imgMap(d, (s) => (s === 'files/DEMO-1.jpg' ? 'gimg:0123456789abcdef0123456789abcdef' : null)), d.replace('files/DEMO-1.jpg', 'gimg:0123456789abcdef0123456789abcdef'));
+  assert.equal(P.imgMap(d, () => null), d);
+  assert.equal(P.imgMap('<img src=files/x.png onerror=alert(1)>', () => 'a"b<c>&d'), '<img src="a&quot;b&lt;c&gt;&amp;d" onerror=alert(1)>', 'what is written is escaped (and safeTree still drops the rest when it is shown)');
+  assert.equal(P.imgMap('<img alt="src=1" src="a.jpg" src="b.jpg">', (s) => s.toUpperCase()), '<img alt="src=1" src="A.JPG" src="b.jpg">', 'the first src is the one a browser reads');
+  assert.equal(P.imgMap('<img src="a&amp;b.jpg">', (s) => { assert.equal(s, 'a&b.jpg'); return null; }), '<img src="a&amp;b.jpg">');
+  // a path inside the zip
+  const rp = P.relPath;
+  assert.deepEqual([rp('files/x.jpg'), rp('./files/x.jpg'), rp('files\\x.jpg'), rp('files/DEMO%20BIG.jpg'), rp(' files/x.jpg?v=2#top '), rp('a/b/../c.png'), rp('x.jpg', 'layers/'), rp('../files/x.jpg', 'layers/'), rp('files/100%.jpg')],
+    ['files/x.jpg', 'files/x.jpg', 'files/x.jpg', 'files/DEMO BIG.jpg', 'files/x.jpg', 'a/c.png', 'layers/x.jpg', 'files/x.jpg', 'files/100%.jpg']);
+  for (const no of ['', null, 'http://p.example/x.jpg', 'https://p.example/x.jpg', 'HTTPS://p.example/x.jpg', 'data:image/png;base64,AAAA', 'javascript:alert(1)', 'java\nscript:alert(1)', 'blob:http://x/1', 'file:///C:/x.jpg', 'C:\\photos\\x.jpg', 'gimg:0123456789abcdef0123456789abcdef', '//p.example/x.jpg', '/etc/x.jpg', '\\\\server\\x.jpg', '../x.jpg', 'files/../../x.jpg', '%2e%2e/x.jpg'.replace(/%2e/g, '.'), 'x'.repeat(1025)])
+    assert.equal(rp(no), '', String(no).slice(0, 30));
+  assert.equal(rp('..%2Fx.jpg'), '', 'a climb written with %2F is still a climb');
+  // the zip's files by a path: as written first, then whatever the case
+  const list = [{ name: 'doc.kml', usize: 10 }, { name: 'files/DEMO-1.jpg', usize: 100 }, { name: 'Files/Demo-1.JPG', usize: 101 }, { name: 'files/DEMO 2.jpg', usize: 200 }, { name: 'files/big.jpg', usize: 9000 }, { name: 'files/notes.txt', usize: 5 }, { name: 'files/d.svg', usize: 5 }, { name: 'files/', usize: 0 }, { name: 'layers/more.kml', usize: 10 }, { name: 'layers/files/in.png', usize: 50 }, { name: 'top.webp', usize: 60 }];
+  const ix = P.zipIndex(list); assert.equal(ix.find('files/DEMO-1.jpg').usize, 100); assert.equal(ix.find('Files/Demo-1.JPG').usize, 101); assert.equal(ix.find('FILES/demo-1.jpg').usize, 100); assert.equal(ix.find('files/nope.jpg'), null); assert.equal(ix.find(''), null); assert.equal(ix.find('files/'), null);
+  // what the items ask of it
+  const items = [{ id: 'f0_p1', type: 'pin', desc: '<img src="files/DEMO-1.jpg"/><img src="./FILES/demo%202.JPG"/><img src="files/nope.jpg"/><img src="files/big.jpg"/><img src="files/notes.txt"/><img src="files/d.svg"/><img src="http://p.example/a.jpg"/><img src="data:image/png;base64,AA"/>' },
+    { id: 'f0_p2', type: 'pin', desc: '<img src="files/DEMO-1.jpg"/> again, and <img src="files/nope.jpg"/>' }, { id: 'f1_p1', type: 'pin', desc: '<img src="files/in.png"/><img src="top.webp"/><img src="../files/DEMO-1.jpg"/>' }, { id: 'f0_p3', type: 'pin', desc: 'no picture' }, { id: 'f0_f', type: 'folder' }];
+  const pl = P.picPlan(items, list, { max: 8000, baseOf: (x) => (x.id.startsWith('f1_') ? 'layers/' : '') });
+  assert.deepEqual(pl.want.map((e) => e.name), ['files/DEMO-1.jpg', 'files/DEMO 2.jpg', 'layers/files/in.png', 'top.webp']); assert.equal(pl.uses, 6);
+  assert.deepEqual([pl.miss, pl.big, pl.odd], [['files/nope.jpg'], ['files/big.jpg'], ['files/notes.txt', 'files/d.svg']]);
+  assert.equal(pl.find('files/DEMO-1.jpg', '').usize, 100); assert.equal(pl.find('top.webp', 'layers/').usize, 60, 'seen from its KML\'s folder, else from the zip\'s top'); assert.equal(pl.find('http://p.example/a.jpg', ''), null);
+  assert.equal(P.picPlan(items, list, {}).big.length, 0, 'with no limit given: 8 MB');
+  // a KML alone: no zip, every path is one it does not hold
+  const alone = P.picPlan(items, null, {}); assert.deepEqual([alone.want, alone.miss.length, alone.big, alone.odd], [[], 8, [], []]);
 });

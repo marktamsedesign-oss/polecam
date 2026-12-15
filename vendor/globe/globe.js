@@ -109,10 +109,10 @@ function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'fol
     (beta 7.55) A description keeps its first 16,000 characters here too: 7.54 read that many from a file (a description written as a table is long),
     but this still cut it at 4,000 as it was put in the Layers.
     Every text is cut to a length, every number kept in its range, every colour #rrggbb, every place on the Earth. */
-const DESC_MAX = 16000;
+const DESC_MAX = 16000, DESC_KEEP = 2 * DESC_MAX; // ((beta 7.57, Globe photos) 16,000 is what is read of a file's description and what can be typed; a kept one may be longer, by the Globe's own keys of its pictures (each longer than the path it stands for), and is never cut for them)
 function gClean(o) {
   if (!o || !Object.prototype.hasOwnProperty.call(TYPE, o.type)) return null;
-  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_MAX),
+  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_KEEP),
     data: Array.isArray(o.data) ? o.data.slice(0, 200).map((r) => ({ k: String((r && r.k) == null ? '' : r.k).slice(0, 200), v: String((r && r.v) == null ? '' : r.v).slice(0, 2000) })) : [] };
   if (o.type === 'folder') { it.open = o.open !== false; return it; }
   it.lcol = hexOr(o.lcol, null); it.label = o.type === 'pin' ? o.label !== false : o.label === true;
@@ -127,14 +127,29 @@ function gClean(o) {
    (layers2: the counters, the looks used last, whether the list has an order of its own; order: that order, once rows were put elsewhere by hand).
    Only the parts that changed are written; a plan of up to 20,000 items is still written whole at each change, as before. The record of before
    (layers: the whole list in one) is read once, when there is no layers2 yet, and left as it is. */
-const DB = 'polecam-globe', ST = 'kv', KEY = 'layers', KEY2 = 'layers2', KORD = 'order', LS_ED = 'gesaa.globe.ed', CH = 1000, SAVE_ALL = 20000;
+const DB = 'polecam-globe', DBV = 2, ST = 'kv', SP = 'img', KEY = 'layers', KEY2 = 'layers2', KORD = 'order', LS_ED = 'gesaa.globe.ed', CH = 1000, SAVE_ALL = 20000;
 const idNo = (it) => +it.id.slice(1), chOf = (it) => Math.floor(idNo(it) / CH), chAll = () => IDBKeyRange.bound('c', 'c￿');
 let dbH = null;
-function dbOpen() { return new Promise((res, rej) => { let rq; try { rq = indexedDB.open(DB, 1); } catch (e) { rej(e); return; } rq.onupgradeneeded = () => { rq.result.createObjectStore(ST); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('db')); rq.onblocked = () => rej(new Error('blocked')); }); }
+/* (beta 7.57, Globe photos) Version 2 of the database: a second store, "img", for the pictures taken out of a KMZ (below). The layers' store
+   ("kv") and all that version 1 kept in it stay as they are: the upgrade only adds the store that is missing. */
+function dbOpen() { return new Promise((res, rej) => { let rq; try { rq = indexedDB.open(DB, DBV); } catch (e) { rej(e); return; } rq.onupgradeneeded = () => { const d = rq.result; for (const n of [ST, SP]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('db')); rq.onblocked = () => rej(new Error('blocked')); }); }
 const dbUse = () => (dbH ? Promise.resolve(dbH) : dbOpen().then((db) => { dbH = db; db.onclose = () => { if (dbH === db) dbH = null; }; db.onversionchange = () => { try { db.close(); } catch (e) { /* closed already */ } if (dbH === db) dbH = null; }; return db; }));
-/** One reading or one writing of the store: f(store) asks for what it wants; the answer comes once all of it is done. */
-const dbDo = (mode, f) => dbUse().then((db) => new Promise((res, rej) => { let out; const tx = db.transaction(ST, mode); tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('abort')); out = f(tx.objectStore(ST)); }));
-const dbTry = (mode, f) => dbDo(mode, f).catch(() => { dbH = null; return dbDo(mode, f); }); // (a connection the browser closed: once more, on a new one)
+/** One reading or one writing of the store (the layers'; store: SP for the pictures'): f(store) asks for what it wants; the answer comes once all of it is done. */
+const dbDo = (mode, f, store) => dbUse().then((db) => new Promise((res, rej) => { let out; const tx = db.transaction(store || ST, mode); tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('abort')); out = f(tx.objectStore(store || ST)); }));
+const dbTry = (mode, f, store) => dbDo(mode, f, store).catch(() => { dbH = null; return dbDo(mode, f, store); }); // (a connection the browser closed: once more, on a new one)
+/* ---- the pictures kept with the plan (beta 7.57, Globe photos): the store "img" ----
+   The owner, 14 Dec: a pin of a KMZ whose description holds photos showed "[picture] [picture] Existing…". The photos a KMZ carries beside
+   its KML (files/x.jpg) are now taken out of it as it is imported and kept here, one record a picture, under the hash of its bytes (the
+   same photo is kept once, however many pins show it or however often it comes): { b: the picture (a Blob of the kind its first bytes
+   say), t: that kind, n: the name it had in its KMZ, s: its size, c: its CRC-32 (the KMZ written later needs it) }. A description then
+   names it by the Globe's own key (C.picKey). Nothing is ever fetched: a picture is either here, or it is the word [picture]. */
+const PIC = { max: C.PIC_MAX }; // (max: the limit of one picture, in bytes: the tests set a small one)
+const picGet = (h) => dbTry('readonly', (st) => { const r = {}; st.get(h).onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => (r.v && r.v.b ? r.v : null), () => null);
+const picHas = (h) => dbTry('readonly', (st) => { const r = {}; st.count(h).onsuccess = (e) => { r.n = e.target.result; }; return r; }, SP).then((r) => r.n > 0);
+const picPut = (h, rec) => dbTry('readwrite', (st) => { st.put(rec, h); }, SP);
+const picKeys = () => dbTry('readonly', (st) => { const r = {}; st.getAllKeys().onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => r.v || []);
+const picDel = (hs) => dbTry('readwrite', (st) => { for (const h of hs) st.delete(h); }, SP);
+const sizeText = (b) => (b >= 1048576 ? `${+(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024)).toLocaleString('en')} KB`);
 let saveT = 0, saveOk = true, saveDue = false, saving = Promise.resolve(), dAll = false, dOrd = false; const dCh = new Set();
 /** What changed, to be written a moment later: one item (its part of the list), or with nothing given the whole list. */
 function mark(it) { if (it) dCh.add(chOf(it)); else dAll = true; saveDue = true; if (!saveT) saveT = setTimeout(gSaveNow, 350); }
@@ -1022,17 +1037,21 @@ async function impRead(file, into) {
   try {
     let head; try { head = new Uint8Array(await file.slice(0, 200).arrayBuffer()); } catch (e) { fail('The file could not be read.'); return; }
     if ((head.length > 3 && head[0] === 0x50 && head[1] === 0x4b) || ext === 'kmz') {
-      const items = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
+      const items = [], dirs = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
       const shut = () => { if (!cur) return; const r = cur.end(); cur = null; skipped += r.skipped; if (!ci) title = r.name; // (a second KML in the KMZ: a folder with that file's name)
         if (ci && r.items.length) { const fid = `f${ci}_top`; items.push({ id: fid, type: 'folder', name: cn.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); for (const x of r.items) if (x.parent == null) x.parent = fid; }
         for (const x of r.items) items.push(x); };
       count = () => items.length + (cur ? cur.count() : 0);
-      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, o); shut();
-      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into });
+      const dir = await C.zipDir(file);
+      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; dirs[i] = kn.replace(/[^/]*$/, ''); cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, { ...o, dir }); shut();
+      if (IMPR !== R) return; IMPR = null;
+      // (beta 7.57, Globe photos) what the items ask of the KMZ itself (the photos of their descriptions): looked up in its list now, read when Import is pressed
+      const baseOf = (x) => dirs[+(/^f(\d+)_/.exec(x.id) || [0, 0])[1]] || '';
+      impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into, src: file, baseOf, pics: C.picPlan(items, dir, { max: PIC.max, baseOf }) });
     } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(head))) {
       const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: DESC_MAX }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); } // (not UTF-8: read as the Windows text it then mostly is)
-      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into });
+      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into, pics: C.picPlan(r.items, null, {}) }); // (a KML alone carries no pictures: the ones it asks for are counted and said)
     } else {
       const run = async (enc, fatal) => { const rd = C.csvReader(); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); }
@@ -1061,27 +1080,72 @@ function impShow(o) {
     if (made > 20000) add('A large plan: zoomed out, the map shows a part of the pins and the names there is room for. Zoom in and the others show.');
     if (made > 500000) add('A very large plan: if this computer runs short of memory, import it in parts (in Google Earth, save one folder at a time).');
   }
+  const P = !o.error && any ? o.pics : null;
+  if (P) { // (beta 7.57, Globe photos) what is kept of the file's pictures, and what is left out: counted and named, never dropped without a word
+    const pn = (k) => n(k, 'picture'), nm = (L) => `${L.slice(0, 3).map((x) => String(x).replace(/^.*\//, '').slice(0, 60)).join(', ')}${L.length > 3 ? ', …' : ''}`;
+    if (P.want.length) add(`${pn(P.want.length)} of this file ${P.want.length === 1 ? 'is' : 'are'} kept with the plan (the photos the descriptions show).`);
+    if (P.big.length) add(`${pn(P.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(P.big)}).`);
+    if (P.odd.length) add(`${n(P.odd.length, 'file')} left out: not a JPEG, PNG, GIF or WebP picture (${nm(P.odd)}).`);
+    if (P.miss.length) add(o.kind === 'KML' ? `${pn(P.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from). ${P.miss.length === 1 ? 'It shows' : 'Each shows'} as [picture].` : `${pn(P.miss.length)} not in this file (${nm(P.miss)}): ${P.miss.length === 1 ? 'it shows' : 'each shows'} as [picture].`);
+  }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
   const sel = $('ggImpInto'); sel.textContent = '';
   const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('', '(the top of the list)'); for (const f of G.items) if (f.type === 'folder') opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name);
   sel.value = o.into && gi(o.into) ? o.into : '';
   $('ggImpIntoF').hidden = !any; $('ggImpYes').hidden = !any; $('ggImpNo').textContent = any ? 'Cancel' : 'Close'; $('ggImp').hidden = false; (any ? $('ggImpYes') : $('ggImpNo')).focus();
 }
-function impDo() {
-  const o = IMP; IMP = null; $('ggImp').hidden = true; if (!o || o.error || !o.items) return;
-  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180;
+/** (beta 7.57, Globe photos) The pictures a KMZ's items ask for, taken out of it one after the other and kept (each once, under its hash): read
+    whole only up to the limit, a picture by its first bytes, never held together. Returns { got: the zip's file → its hash, fresh: the hashes
+    kept by this import (not there before), big, odd, bad: how many were left out (over the limit once unpacked; not a picture by its first
+    bytes; not readable, or not kept by the browser) }, or null when it was stopped (Cancel): what it had kept is then taken away again. */
+async function picsKeep(o, R) {
+  const P = o.pics, S0 = $('ggImpSum'), got = new Map(), fresh = new Set(), out = { got, fresh, big: 0, odd: 0, bad: 0 }; let i = 0, shownAt = 0, full = false;
+  for (const en of P.want) {
+    if (IMPR !== R || R.stop) break; i++;
+    const now = performance.now(); if (now - shownAt > 150) { shownAt = now; S0.textContent = `Keeping the pictures… ${i.toLocaleString('en')} of ${P.want.length.toLocaleString('en')}`; await new Promise((r) => setTimeout(r)); }
+    if (full) { out.bad++; continue; }
+    let u8 = null; try { u8 = await C.zipRead(o.src, en, PIC.max); } catch (e) { out.bad++; continue; }
+    if (!u8) { out.big++; continue; } const t = C.picType(u8); if (!t) { out.odd++; continue; }
+    const h = await C.picHash(u8);
+    try { if (!(await picHas(h))) { await picPut(h, { b: new Blob([u8], { type: t }), t, n: String(en.name).replace(/^.*[\\/]/, '').slice(0, 200), s: u8.length, c: C.crc32(u8) }); fresh.add(h); } }
+    catch (e) { full = true; out.bad++; continue; } // (the browser keeps no more: the rest are left out, and said)
+    got.set(en.name, h);
+  }
+  if (IMPR !== R || R.stop) { if (fresh.size) picDel([...fresh]).catch(() => {}); return null; }
+  return out;
+}
+async function impDo() {
+  const o = IMP; IMP = null; if (!o || o.error || !o.items) { $('ggImp').hidden = true; return; }
+  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180, K = null;
+  if (o.pics && o.pics.want.length && o.src) { // the file's pictures first: an item is put in the Layers once the pictures it shows are kept
+    const R = IMPR = { stop: false }; $('ggImpYes').hidden = true; $('ggImpIntoF').hidden = true; $('ggImpMore').textContent = ''; $('ggImpNo').textContent = 'Cancel';
+    try { K = await picsKeep(o, R); } catch (e) { K = { got: new Map(), fresh: new Set(), big: 0, odd: 0, bad: o.pics.want.length }; }
+    if (!K) { if (IMPR === R) IMPR = null; $('ggImp').hidden = true; return; } // (Cancel: nothing is imported)
+    IMPR = null;
+  }
+  $('ggImp').hidden = true;
+  // a picture's src: the Globe's key for the file it means, once that file is kept; left as it is written otherwise ([picture]). A src that a
+  // file itself wrote in the form of the Globe's key is no key: it could name a picture that never came from this file.
+  const OWN = /^\s*gimg:/i, fix = (raw) => (src) => { if (OWN.test(src)) return `x-${src.trim()}`; if (!K) return null; const en = o.pics.find(src, o.baseOf ? o.baseOf(raw) : ''), h = en && K.got.get(en.name); return h ? C.picKey(h) : null; };
+  const used = new Set(); let long = 0;
   const top = gAdd({ type: 'folder', name: String(o.title || 'Import').slice(0, 200), parent: into, open: true }), see = (lat, lon) => { if (lat < a0) a0 = lat; if (lat > a1) a1 = lat; if (lon < b0) b0 = lon; if (lon > b1) b1 = lon; };
-  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`; G.items.push(k); mark(k); ids.set(raw.id, k.id);
+  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`;
+    if (k.desc.length > 9 && k.desc.search(/<img\b/i) >= 0) { const d = C.imgMap(k.desc, fix(raw)); if (d.length <= DESC_KEEP) k.desc = d; else { k.desc = C.imgMap(k.desc, (src) => (OWN.test(src) ? '' : null)); long++; } // (a description too long to name its pictures by their keys: it stays whole, they stay [picture])
+      if (K) for (const src of C.imgSrcs(k.desc)) { const h = C.picOf(src); if (h) used.add(h); } }
+    G.items.push(k); mark(k); ids.set(raw.id, k.id);
     if (k.type !== 'folder') made++; if (k.type === 'pin') see(k.lat, k.lon); else if (k.pts) for (const q of k.pts) see(q[0], q[1]); }
   G.ix = null; if (G.ord) dOrd = true;
   { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
   openF(into); G.sel = top.id; G.multi.clear(); globeSet(true); layOpen(); gDraw(); layRender();
   if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
-  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”.`, 3600, `Globe: ${made} items imported`); log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0 });
+  if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); } // (kept for a description that then could not name it: not left behind)
+  const n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`, left = K ? [K.big && `${n(K.big, 'picture')} larger than ${sizeText(PIC.max)}`, K.odd && `${n(K.odd, 'file')} not a picture by ${K.odd === 1 ? 'its' : 'their'} first bytes`, K.bad && `${n(K.bad, 'picture')} that could not be read or kept`, long && `the pictures of ${n(long, 'description')} too long for them`].filter(Boolean) : [];
+  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}`, left.length ? 8000 : 3600, `Globe: ${made} items imported`);
+  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0 } : {}) });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
-  $('ggImpYes').addEventListener('click', impDo);
+  $('ggImpYes').addEventListener('click', () => { impDo().catch(() => { IMPR = null; $('ggImp').hidden = true; say('The import did not finish: the file could not be read to its end.', 5200); }); });
   $('ggImpNo').addEventListener('click', () => { IMP = null; if (IMPR) { IMPR.stop = true; IMPR = null; } $('ggImp').hidden = true; });
 }
 
@@ -1267,7 +1331,7 @@ function init(api) {
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
   GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
-    CV, LV, DND, CLIP, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+    CV, LV, DND, CLIP, PIC, picKeys, picGet, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }

@@ -640,7 +640,8 @@ test('a plan kept by Beta 7.51 or 7.52 (the whole list in one record) is read by
   // the list as 7.52 kept it: one record named layers, and nothing else in the store
   const old = await page.evaluate(() => { const g = window.__polecam.globe.G; return JSON.parse(JSON.stringify({ v: 1, seq: g.seq, n: g.n, last: g.last, items: g.items })); });
   await page.evaluate(() => window.__polecam.globe.saveNow()); await page.goto(base + 'manifest.json');
-  const db = (f) => page.evaluate(([fn, arg]) => new Promise((res, rej) => { const rq = indexedDB.open('polecam-globe', 1); rq.onsuccess = () => { const d = rq.result, tx = d.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = {}; new Function('st', 'arg', 'out', fn)(st, arg, out); tx.oncomplete = () => { d.close(); res(out); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); }), f);
+  // (beta 7.57: the database is opened as it is, with no version named: it has a second store since then, for the pictures)
+  const db = (f) => page.evaluate(([fn, arg]) => new Promise((res, rej) => { const rq = indexedDB.open('polecam-globe'); rq.onsuccess = () => { const d = rq.result, tx = d.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), out = {}; new Function('st', 'arg', 'out', fn)(st, arg, out); tx.oncomplete = () => { d.close(); res(out); }; tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); }), f);
   await db(['st.clear(); st.put(arg, "layers");', old]);
   const keys = () => db(['st.getAllKeys().onsuccess = (e) => { out.keys = e.target.result; }; st.get("layers").onsuccess = (e) => { out.old = e.target.result; };', null]);
   assert.deepEqual((await keys()).keys, ['layers']);
