@@ -1,6 +1,6 @@
 /* Shared by the browser regression tests of the plan's Drawing (not a test itself): the app served from this folder, opened on a computer
    (1280 x 900) with a made-up project (14 poles, two made-up streets) and the made-up template; the Drawing and its plan; an export, each plan
-   it makes recorded (the job's edits, report.movable, report.idsMoved, the display list's hash). Made-up data only.
+   it makes recorded (the job's edits, report.movable, report.idsMoved, the GEO sheets' boxes, the display list's hash). Made-up data only.
    Use: before(H.start); after(H.stop); then H.open(labels, savedMeta). */
 'use strict';
 const assert = require('node:assert/strict');
@@ -71,7 +71,7 @@ async function open(labels, saved) {
     const T = window.GeDxfTpl, real = T.build, KEYS = ['lblPin', 'cabPin', 'pins', 'style', 'text', 'hide', 'order', 'labels']; T.__w = true; window.__exp = [];
     T.build = function (seed, job) { const out = real.call(this, seed, job), cp = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
       window.__exp.push({ prevEd: !!job.prevEd, labels: job.labels || 'std', job: Object.fromEntries(KEYS.map((k) => [k, cp(job[k])])), idsMoved: cp(out.report.idsMoved),
-        movable: cp(out.report.movable.map((m) => ({ id: m.id, kind: m.kind, key: m.key, name: m.name, how: m.how, hidden: !!m.hidden, box: m.box, anchor: m.anchor, span: m.span }))), hash: window.__polecam.planListHash(out.text, out.report) }); return out; };
+        movable: cp(out.report.movable.map((m) => ({ id: m.id, kind: m.kind, key: m.key, name: m.name, how: m.how, hidden: !!m.hidden, box: m.box, anchor: m.anchor, span: m.span }))), sheets: cp(((out.report.grid || {}).sheets || []).map((x) => x.box)), hash: window.__polecam.planListHash(out.text, out.report) }); return out; };
   });
   return { ctx, page, errors };
 }

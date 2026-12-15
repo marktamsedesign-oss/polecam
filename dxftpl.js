@@ -2517,8 +2517,8 @@
    *   nap:<pid> (its box or boxes and its ID), clo:<pid> (closure: its pentagon, crowded its line to its pole), clolbl:<pid> (closurelabel: PROPOSED
    *   CLOSURE and its arrow, an existing closure's ID), loop:<pid> (its "15m LOOP" text), span:<a>|<b> (a span's length; a, b its point ids sorted as
    *   strings), guy:<pid>[:n], gnd:<pid>[:n] (ground), arm:<pid>[:n] (an arm, the telco arm and its name, a riser; n from 2, in the order drawn),
-   *   lm:<NAME>@<E>,<N> (landmark: its icon and name; E, N its place in whole metres), road:<NAME>#<n> (a street's name on the n-th GEO sheet, from
-   *   1: once a sheet). Each DXF entity is one item's only; the cable, the roads, the grid, the loops' symbols and clamp tags are none's. Tidy: a pole's
+   *   lm:<NAME>@<E>,<N> (landmark: its icon and name; E, N its place in whole metres), road:<NAME>@<E>,<N> (a street's name on a GEO sheet, E, N the
+   *   sheet's middle in whole metres: once a sheet; (beta 7.57) before, road:<NAME>#<n>, n the sheet's number: such ids given are renamed, report.idsMoved). Each DXF entity is one item's only; the cable, the roads, the grid, the loops' symbols and clamp tags are none's. Tidy: a pole's
    *   number is num:<pid> (block: true), its block's with lists it. Each item: { id, kind, box: [cx, cy, w, h, deg] (deg its own angle: a text's, a
    *   block's turn; a guy, grounding or arm: from its pole's drawn centre to its middle; a label's box its texts, not its line or arrow), anchor,
    *   how, handles, can: { move, rotate, about? (guy / ground / arm: its pole's drawn centre), scale, text, color, callout? (closurelabel),
@@ -5729,15 +5729,35 @@
     const corners = (b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, c]) => [b.cx + b.ux * b.hw * a + b.vx * b.hh * c, b.cy + b.uy * b.hw * a + b.vy * b.hh * c]);
     const inside = (b, W, m) => corners(b).every(([x, y]) => x >= W[0] + m && x <= W[2] - m && y >= W[1] + m && y <= W[3] - m);
     const byName = new Map(); R.roads.forEach((r) => { if (r.hw > 0 && r.name) (byName.get(r.name) || byName.set(r.name, []).get(r.name)).push(r); });
+    /* (beta 7.57, street names) The Dec 14 scan: "Moved street names are tied to a sheet number": a street's name was road:<NAME>#<n>, n the number of the
+       GEO sheet it is on, so a sheet added before it (a new pole) or one gone renumbered the sheets after, and a name moved, styled, edited or hidden on
+       the Drawing went to the same street's name on another sheet, or was lost. Now its id is the street and its sheet's place: road:<NAME>@<E>,<N> (E, N
+       the sheet's middle, whole metres; its pin is still measured from it). The edits given under an id of before (#n: the sheet with that number now,
+       as before 7.57; its place kept too) are renamed to it, and an edit of a sheet no longer there (the grid moved, Tidy's split changed) goes to the
+       same street's name on the nearest sheet that shows it, within three quarters of a sheet (its pin measured from that sheet's middle, as a sheet's
+       name moved with its sheet before); report.idsMoved says which, so the app renames its own once. None given: as before, byte for byte. */
+    const rdId = (txt, W) => `road:${txt}@${Math.round((W[0] + W[2]) / 2)},${Math.round((W[1] + W[3]) / 2)}`, rdSegs = new Map(), rdLk = new Map(); // (each street's pieces on each sheet; an id now → its place kept under its id of before)
+    { const cur = [], byOld = new Map();
+      wins.forEach((W, wi) => { for (const [name, list] of byName) { const txt = name.toUpperCase(), segs = [];
+        for (const r of list) for (const piece of clipLine(r.pts, [W[0] + 3, W[1] + 3, W[2] - 3, W[3] - 3])) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); if (L >= 8) segs.push({ a: piece[k - 1], b: piece[k], L, hw: r.hw || 3 }); }
+        rdSegs.set(`${wi}\n${name}`, segs); if (segs.length) { const id = rdId(txt, W); cur.push({ id, txt, W }); byOld.set(`road:${txt}#${geoNo[wi] + 1}`, id); } } });
+      const now = new Set(cur.map((x) => x.id)), ed = new Set(), add = (id) => { if (id != null && /^road:/.test(String(id))) ed.add(String(id)); };
+      for (const k of PINS.keys()) add(k); for (const o of [job.style, job.text]) if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(add); if (Array.isArray(job.hide)) job.hide.forEach(add); if (Array.isArray(job.order)) job.order.forEach((x) => { if (x) add(x.id); });
+      const lk = LKI ? Object.keys(LKI).filter((k) => /^road:/.test(k)) : [], mv = {}, used = new Set([...ed].filter((id) => now.has(id)));
+      for (const id of [...new Set([...ed, ...lk])].sort()) if (!now.has(id) && byOld.has(id)) { mv[id] = byOld.get(id); if (ed.has(id)) used.add(mv[id]); if (LKI && id in LKI) { if (!(mv[id] in LKI)) rdLk.set(mv[id], id); delete LKO[id]; } } // (#n: that sheet's now)
+      for (const id of [...ed].sort()) { if (now.has(id) || mv[id]) continue; const m = /^road:(.*)@(-?\d+),(-?\d+)$/.exec(id); if (!m) continue; let best = null; // (its sheet gone: the nearest showing the same street)
+        for (const x of cur) { if (x.txt !== m[1] || used.has(x.id)) continue; const dd = Math.hypot((x.W[0] + x.W[2]) / 2 - +m[2], (x.W[1] + x.W[3]) / 2 - +m[3]); if (dd <= 0.75 * (x.W[2] - x.W[0]) && (!best || dd < best.dd)) best = { id: x.id, dd }; }
+        if (best) { mv[id] = best.id; used.add(best.id); } }
+      if (Object.keys(mv).length) { for (const [a, b] of Object.entries(mv)) if (PINS.has(a)) { if (!PINS.has(b)) PINS.set(b, PINS.get(a)); PINS.delete(a); }
+        job = idsRename(job, mv); rep.idsMoved = { ...(rep.idsMoved || {}), ...mv }; } }
     let nStreets = 0, unnamedNear = 0;
     for (const W of wins) {
       for (const [name, list] of byName) {
-        const txt = name.toUpperCase(), segs = [];
-        for (const r of list) for (const piece of clipLine(r.pts, [W[0] + 3, W[1] + 3, W[2] - 3, W[3] - 3])) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); if (L >= 8) segs.push({ a: piece[k - 1], b: piece[k], L, hw: r.hw || 3 }); }
+        const txt = name.toUpperCase(), segs = rdSegs.get(`${wins.indexOf(W)}\n${name}`) || []; // ((beta 7.57, street names) as found above)
         if (!segs.length) continue;
         segs.sort((x, y) => y.L - x.L);
         let done = false;
-        { const rn = geoNo[wins.indexOf(W)] + 1, kR = `road:${txt}#${rn}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none)
+        { const kR = rdId(txt, W), LR = LKI ? (LKI[kR] || (rdLk.has(kR) ? LKI[rdLk.get(kR)] : null)) : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none) ((beta 7.57, street names) or under its id of before)
           if (LR && LR.none) { lkPut(kR, LR); continue; }
           if (LR && Array.isArray(LR.q) && Number.isFinite(LR.h)) { const q = LR.q, h = LR.h, rd = LR.rd, b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 };
             owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; lkPut(kR, LR); continue; } }
@@ -5750,11 +5770,11 @@
           for (const f of FS) for (const dd of [0, 0.4, -0.4, 0.6, -0.6]) {
             const q = add2(add2(sg.a, u, f * sg.L), nv, dd * sg.hw), b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 }; // room at its ends and sides
             if (!inside(b0, W, 1) || spots.hits(b)) continue;
-            const rn = geoNo[wins.indexOf(W)] + 1; // ((stage 29) its number among every cell) ((beta 7.11, Drawing tools) road:<its name>#<n>: n the number of the GEO sheet it is written on (a name once a sheet), so its id stays when another of its labels finds no room; measured from its sheet's middle)
-            owning(`road:${txt}#${rn}`, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(`road:${txt}#${rn}`, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
+            const kR = rdId(txt, W); // ((beta 7.11, Drawing tools) a name once a sheet, so its id stays when another of its labels finds no room; measured from its sheet's middle) ((beta 7.57, street names) road:<its name>@<its sheet's middle>, no longer its sheet's number)
+            owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(kR, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
           }
         }
-        if (!done) lkPut(`road:${txt}#${geoNo[wins.indexOf(W)] + 1}`, { none: true });
+        if (!done) lkPut(rdId(txt, W), { none: true });
       }
     }
     for (const p of polesOnly) if (p.near && !p.near.r.name) unnamedNear++;

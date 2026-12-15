@@ -103,7 +103,7 @@ test('a look in the seed: the plan\'s texts in its style (bold ones in its bold)
     assert.ok(!/\n\s*2\r?\nG-ESAA BOLD\r?\n/.test(r.text) && !/\n\s*2\r?\nG-ESAA ARIAL/.test(r.text), 'no Arial bold style made');
     assert.equal(by(M, 'span:s1|s2').fmt.font, 'Romans', 'fmt: the font of its file (the app\'s Romans: the template lists none of romans.shx)');
     // its size: the plan's items' texts × 0.8 (not the sheet's own texts)
-    for (const id of ['lbl:s3', 'span:s1|s2', 'note:n1', 'num:s4', 'road:MADE-UP ST#1']) { const a = by(r0.report.movable, id), b = by(M, id); if (!a || !b) continue; near(b.fmt.height, a.fmt.height * 0.8, 1e-3, `${JSON.stringify(v)} ${id}: its height × 0.8`); }
+    for (const id of ['lbl:s3', 'span:s1|s2', 'note:n1', 'num:s4', (r0.report.movable.find((m) => /^road:MADE-UP ST@/.test(m.id)) || {}).id]) { const a = by(r0.report.movable, id), b = by(M, id); if (!a || !b) continue; near(b.fmt.height, a.fmt.height * 0.8, 1e-3, `${JSON.stringify(v)} ${id}: its height × 0.8`); } // ((beta 7.57, street names) a street's name: the street and its sheet's place
     const ttl = (out) => [...entsOf(out.text).values()].filter((e) => e.type === 'TEXT' && g1(e, 67) === '1' && /NOVEMBER/.test(e.text)).map(hOf); assert.deepEqual(ttl(r), ttl(r0), 'the sheet\'s own texts as they were');
     // its line weights by class; its layers
     const lw = (e) => +(g1(e, 370) || -99), cab = P.filter((e) => e.type === 'LWPOLYLINE' && e.layer === 'CL-FIBRE');

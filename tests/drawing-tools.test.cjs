@@ -98,7 +98,7 @@ test('report.movable: every kind of the contract, each with what the Drawing may
     }
     // the ids as the contract writes them, and what each one is
     for (const id of ['pole:s1', 'site:t1', 'site:o1', 'site:l1', 'sitelbl:t1', 'sitelbl:o1', 'sitename:l1', 'nap:s4', 'clo:s2', 'clolbl:s2', 'clo:s8', 'clolbl:s8', 'loop:s2', 'loop:s8', 'span:s1|s2', 'span:s1|t1', 'guy:s3', 'guy:s6', 'guy:s6:2', 'gnd:s3', 'arm:s5', 'arm:s6', 'lm:MADE-UP CHAPEL@787400,786160', 'num:s3', 'lbl:s3', 'ph:s3']) assert.ok(by(M, id), `${JSON.stringify(v)}: ${id}`);
-    for (const nm of ['MADE-UP ST', 'SAMPLE AVE']) assert.ok(M.some((m) => new RegExp(`^road:${nm}#\\d+$`).test(m.id)), `${nm}: road:<its name>#<its GEO sheet's number>`); // (Tidy: a finer grid, more sheets)
+    for (const nm of ['MADE-UP ST', 'SAMPLE AVE']) assert.ok(M.some((m) => new RegExp(`^road:${nm}@\\d+,\\d+$`).test(m.id)), `${nm}: road:<its name>@<its GEO sheet's middle>`); // (Tidy: a finer grid, more sheets) ((beta 7.57, street names) no longer its sheet's number)
     const t = (id) => by(M, id).handles.map((h) => E.get(h).type).join(' ');
     // ((beta 7.22, parts) the owner: "do this to all elements as well": a guy's code, an arm's name, a NAP's ID items of their own, each the part of its element (par))
     assert.match(t('guy:s3'), /^INSERT$/, 'a guy: its symbol'); assert.match(t('gtx:s3'), /^TEXT$/); assert.equal(E.get(by(M, 'gtx:s3').handles[0]).text, 'SG'); assert.equal(by(M, 'gtx:s3').par, 'guy:s3');
@@ -120,8 +120,8 @@ test('report.movable: every kind of the contract, each with what the Drawing may
 });
 
 test('pins: the box\'s middle at anchor + at and turned to rot; guys, groundings and arms swing round their pole; lines and arrows to what they name', () => {
-  const r0 = T.build(SEED_BL, richJob({})), M0 = r0.report.movable, E0 = entsOf(r0.text);
-  const P = { 'span:s1|s2': { at: [0, -14] }, 'loop:s2': { at: [-15, -12], rot: 20 }, 'clolbl:s2': { at: [-10, -22] }, 'nap:s4': { at: [2, -16], rot: 30 }, 'clo:s8': { rot: 36 }, 'road:MADE-UP ST#1': { at: [70, 120], rot: 0 },
+  const r0 = T.build(SEED_BL, richJob({})), M0 = r0.report.movable, E0 = entsOf(r0.text), RD = M0.find((m) => /^road:MADE-UP ST@/.test(m.id)).id; // ((beta 7.57, street names) its id: the street and its sheet's place)
+  const P = { 'span:s1|s2': { at: [0, -14] }, 'loop:s2': { at: [-15, -12], rot: 20 }, 'clolbl:s2': { at: [-10, -22] }, 'nap:s4': { at: [2, -16], rot: 30 }, 'clo:s8': { rot: 36 }, [RD]: { at: [70, 120], rot: 0 },
     'lm:MADE-UP CHAPEL@787400,786160': { at: [0, 25], rot: 0 }, 'sitelbl:o1': { at: [-30, 4] }, 'sitename:l1': { at: [0, -20], rot: 15 }, 'guy:s3': { rot: 45 }, 'gnd:s8': { rot: 0 }, 'arm:s6': { rot: -60 }, 'num:s3': { rot: 30 }, 'ph:s1': { rot: 20 } };
   const r1 = T.build(SEED_BL, richJob({ pins: P })), M1 = r1.report.movable, E = entsOf(r1.text);
   for (const [id, pin] of Object.entries(P)) {
