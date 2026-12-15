@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the Dec 14 app scan, item C9; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a cable label moved (or styled, turned, hidden) on the Drawing went back to where the plan puts it, as it was, once its
      span's cable was given another type: the label's id was its words with its span (cab:PROPOSED 12C FIG-8 AE|s6|s7), so new words made it
      another item and its edits were left behind.

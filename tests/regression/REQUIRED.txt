@@ -40,3 +40,7 @@ fonts-not-bundled-said.spec.cjs
 pdf-loaded-before-fonts.test.cjs
 plan-pdf-non-english-letters.test.cjs
 plan-pdf-template-fonts.test.cjs
+cable-label-type.test.cjs
+cable-label-type.spec.cjs
+street-name-sheet.test.cjs
+street-name-sheet.spec.cjs

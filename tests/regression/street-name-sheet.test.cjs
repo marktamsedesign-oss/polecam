@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the Dec 14 app scan, item C3; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a street's name moved (or styled, its words edited, hidden) on the Drawing jumped to the same street's name on another sheet,
      or was lost, once a sheet before it went or came (poles deleted or added): its id was the street and its sheet's number
      (road:MADE-UP ST#2), and the sheets after were numbered again.
