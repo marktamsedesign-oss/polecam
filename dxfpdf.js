@@ -54,8 +54,11 @@
   const TR = (x, y) => [1, 0, 0, 1, x, y], SC = (x, y) => [x, 0, 0, y, 0, 0], RO = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, s, -s, c, 0, 0]; };
 
   /* ---- MTEXT and TEXT strings ---- */
+  /* ((beta 7.57, a letter that is not English) \U+XXXX is how a DXF writes a character outside its own letters (the CEF export writes Ñ, a dash, a curly
+     quote so: vendor/cef/50_export.js dxfStr). Read back in an MTEXT and, since this beta, in a TEXT and an attribute too: it was printed as the code.) */
+  const uni = (s) => String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
   function plain(s) {
-    return String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\u0001').replace(/\\[{}]/g, (m) => m[1])
+    return uni(s).replace(/\\\\/g, '\u0001').replace(/\\[{}]/g, (m) => m[1])
       .replace(/\\[ACcFfHhQqTtWw][^;]*;/g, '').replace(/\\p[^;]*;/g, '').replace(/\\S([^;]*);/g, (m, a) => a.replace(/[\^#]/g, '/'))
       .replace(/\\[LlOoKk]/g, '').replace(/\\[PN]/g, '\n').replace(/\\~/g, ' ').replace(/[{}]/g, '').replace(/\^J/g, '\n').replace(/\^I/g, ' ').replace(/\u0001/g, '\\');
   }
@@ -339,7 +342,7 @@
       ops.push(`q ${f4(col[0] / 255)} ${f4(col[1] / 255)} ${f4(col[2] / 255)} RG ${f2(lw)} w 0 J ${f2(P[0][0])} ${f2(P[0][1])} m ${f2(P[1][0])} ${f2(P[1][1])} l S Q`);
     }
     function textOps(r, M, col, ops, lwPt) {
-      const s = special(get(r, 1, '')); if (!s.trim()) return;
+      const s = special(uni(get(r, 1, ''))); if (!s.trim()) return; // ((beta 7.57) \U+XXXX read here too)
       const st = styleOf(get(r, 7)), h = num(r, 40, st.h > 0 ? st.h : 2.5), f = st.f, wf = num(r, 41, 1) || 1; // ((beta 7.57, the template's fonts) a text with no height of its own: its style's fixed height) // (beta 7.4 / 2.45.6: its own width factor, 1 when it has none, as AutoCAD reads it; the style's is what a new text starts with, not this one's)
       const ha = int(r, 72, 0), va = typ(r) === 'ATTRIB' ? int(r, 74, 0) : int(r, 73, 0), ang = num(r, 50, 0) * Math.PI / 180, fs = h / capOf(f);
       const w = widthEm(s, f) * fs * wf;
@@ -352,7 +355,7 @@
       if (ops.wantAl) { const q = ap(M, ax, ay); ops.al = { x: q[0], y: q[1], fx: ha === 3 || ha === 5 ? -1 : ha === 1 || ha === 4 ? 0.5 : ha === 2 ? 1 : 0, k: ops.alK }; } // ((beta 7.22, automatic) the Drawing's list: where it is aligned, how much of its width is left of there)
       textLine(ops, M, col, s, x0, y0, ang, h, wfx, f, num(r, 51, 0), lwPt); // (51: v2.42.11, the street names slanted)
       if (ops.wantAl) ops.al = null;
-      const raw = String(get(r, 1, '')); if (/%%u/i.test(raw)) { let on = false, at = 0; for (const part of raw.split(/(%%[uU])/)) { if (/^%%u$/i.test(part)) { on = !on; continue; } const wd = widthEm(special(part), f) * fs * wfx; if (on) underOps(ops, M, col, x0, y0, ang, h, at, at + wd); at += wd; } } // ((beta 7.14, Text format) %%u: underlined from there to the next %%u)
+      const raw = uni(get(r, 1, '')); if (/%%u/i.test(raw)) { let on = false, at = 0; for (const part of raw.split(/(%%[uU])/)) { if (/^%%u$/i.test(part)) { on = !on; continue; } const wd = widthEm(special(part), f) * fs * wfx; if (on) underOps(ops, M, col, x0, y0, ang, h, at, at + wd); at += wd; } } // ((beta 7.14, Text format) %%u: underlined from there to the next %%u)
     }
     function mtextOps(r, M, col, ops, inh, lwPt) {
       const raw = all(r, 3).join('') + get(r, 1, ''), s = special(plain(raw)); if (!s.trim()) return;

@@ -220,6 +220,17 @@ test('the PDF (dxfpdf.js): a page for each sheet on the template\'s paper, with 
   assert.ok(pdf.report.pictures >= 2, `the photos printed: ${pdf.report.pictures}`);
 });
 
+/* (beta 7.57, part E item E1) the CEF export writes a letter that is not English as \U+XXXX in a DXF TEXT (50_export.js dxfStr), as AutoCAD does; the PDF's printer
+   read that code back only in an MTEXT, so the CEF PDF printed "PARA\U+00D1AQUE". Also kept in tests/regression/plan-pdf-non-english-letters.test.cjs. */
+test('(beta 7.57, E1) a site named DEMO PARAÑAQUE: the DXF keeps \\U+00D1 (AutoCAD reads it), the PDF prints PARAÑAQUE, a dash, a curly quote and € as themselves, no "\\U+"', async () => {
+  const sk = JSON.parse(JSON.stringify(SK.named)); Object.assign(sk.site, { name: 'DEMO PARAÑAQUE', link: 'DEMO LINK — ’A’ €5 …' });
+  const r = onTpl(SEED, sk), pdf = await PDF.toPdf(r.text, { title: 'DEMO CEF' }), s = Buffer.from(pdf).toString('latin1');
+  assert.ok(r.text.includes('DEMO PARA\\U+00D1AQUE'), 'the DXF: \\U+00D1, as the CEF export writes it');
+  assert.ok(s.includes('(DEMO PARA\xD1AQUE) Tj'), 'the PDF: PARAÑAQUE (Ñ: its Windows-1252 code)');
+  assert.ok(s.includes('(DEMO LINK \x97 \x92A\x92 \x805 \x85) Tj'), 'the dash, the curly quotes, the euro sign and the three dots as themselves');
+  assert.ok(!/U\+[0-9A-Fa-f]{4}/.test(s), 'no "\\U+" printed');
+  assert.deepEqual(pdf.report.fontFail, [], 'and no font problem');
+});
 test('a template without its look: the CEF\'s own fonts and weights on the client\'s sheet; one the CEF cannot be printed on says why', () => {
   const plain = SEED.replace(/\r?\n\s*3\r?\nG-ESAA_LOOK\r?\n\s*350\r?\n[0-9A-F]+\r?\n/, '\n'), r = onTpl(plain, SK.named), R = read(r.text), texts = R.model.filter((e) => typ(e) === 'TEXT');
   assert.ok(plain !== SEED && r.sd.txk === 1 && r.sd.style === null, 'no look read');
