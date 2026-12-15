@@ -766,6 +766,21 @@
     st.set = Object.assign({}, st.set, { ek: EKEYS }); if (!r.n) return false;
     st.E = r.E; ctx.model.edits = st.E; return true;
   }
+  /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") each text box its
+     own place on the single line (A.texts[i].at: [x, y], the drawing's units), so another text box added, or a closure hidden, never moves it.
+     One without (just added, or an older project's: drawn on a place stacked by the text boxes' order and count, under the drawing's top,
+     plus its move by hand E.sld['note:<id>'] dx, dy) given, once, the place it is drawn on now (the engine's plan.noteAt); its move by hand
+     stays its edit, from that place now: drawn exactly as before. st: { A, E } (the page's state, or open's), changed in place; ctx: compute's
+     for it. true: changed (compute again) */
+  var atOk = function (a) { return Array.isArray(a) && a.length === 2 && typeof a[0] === 'number' && typeof a[1] === 'number' && isFinite(a[0]) && isFinite(a[1]); };
+  var noteFree = function (A) { return ((A && A.texts) || []).some(function (t) { return t && String(t.s || '').trim() && !atOk(t.at); }); };
+  function notesAt(st, ctx) {
+    if (!st || !noteFree(st.A) || !ctx || !ctx.model || !SP.build) return false;
+    var d = null; try { d = SP.build(Object.assign({}, ctx.model), ['sld']).plan.noteAt; } catch (e) { d = null; } if (!d) return false;
+    var n = 0, L = st.A.texts.map(function (t) { var p = t && !atOk(t.at) ? d[t.id] : null; if (!p || !atOk(p)) return t; n++; return Object.assign({}, t, { at: [p[0], p[1]] }); });
+    if (!n) return false;
+    st.A = Object.assign({}, st.A, { texts: L }); return true;
+  }
   /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff }; set.lanesOff
      (beta 7.57, E7): "Fiber order: by number" on the detailed drawing, saved with the work, so the page, its export and the One PDF agree */
   function compute(P, A, D, set, o) {
@@ -857,7 +872,7 @@
   }
 
   var VERSION = 'pipe-7.33';
-  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, keysNow: keysNow, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
+  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, keysNow: keysNow, notesAt: notesAt, noteFree: noteFree, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
     boqOf: boqOf, boqOut: boqOut, ftpOut: ftpOut, ftpCsv: ftpCsv, fidOfKey: fidOfKey, cidMaps: cidMaps, crossings: crossings, LEGC: LEGC,
     enc: { DNAP_MAX: DNAP_MAX, LIGHT: LIGHT, ptType: ptType, ptSt: ptSt, nm: nm, sizeOf: sizeOf, limit: limit, dnapCount: dnapCount, pigOf: pigOf, pigN: pigN, dnUse: dnUse, count: count,
       setStOf: setStOf, portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };

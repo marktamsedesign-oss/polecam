@@ -25,6 +25,8 @@
      cable when a closure before it is hidden (their keys name the cable by its own key, never by its place in the list).
    - An As-Built tag stays on its leg (beta 7.57, E19): a tag is named by its homing and the leg's other end, so a leg before it not built yet
      moves no edit; a tag edited on 7.56 (tag:<point>:<place>) is read once.
+   - A text box stays where it was put (beta 7.57, E15): each its own place (A.texts[i].at), given as it is added; another added, or a closure
+     hidden, moves none; an older project's (an offset from a place stacked by order and count) given its place once, drawn where it was.
    Run: node --test tests/splice-edit.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -349,4 +351,36 @@ test('an As-Built tag stays on its leg (beta 7.57, E19): tags named by the leg\'
   assert.deepEqual(r.E.sld, { 'tag:l|m': MARK }, '7.56\'s tag:l:1 (the second tag there) on its leg');
   const P = proj(), o = PIPE.recompute(P, { v: 2, A: answered(P), E: { sld: { 'tag:d7site01:0': MARK }, det: {} }, set: { tube: 'lowest' } }, { stage: 'built' });
   assert.deepEqual(o.E.sld, { 'tag:d7site01|d7pp20': MARK }, 'the made-up project: PINEWOOD\'s tag by the small cell');
+});
+
+test('a text box stays where it was put (beta 7.57, E15): its own place (A.texts[i].at) given as it is added; another added, or a closure hidden, moves none; an older project\'s offset read once, drawn where it was', () => {
+  const SP = globalThis.Splice;
+  const go = (A, E) => { const P = proj(); return PIPE.recompute(P, { v: 2, A: Object.assign(answered(P), A), E: clone(E || { sld: {}, det: {} }), set: { tube: 'lowest', ek: 2 } }, { stage: 'plan' }); };
+  /* as the page does on each change: a text box with no place given the place it is drawn at */
+  const placed = (A, E) => { const r = go(A, E), st = { A: r.A, E: r.E }; return PIPE.notesAt(st, r.ctx) ? go(st.A, st.E) : r; };
+  /* where a part is on the single line, in the drawing's units, from a symbol that stays (PINEWOOD EXCHANGE's) */
+  const at = (r, k) => { const b = SP.build(Object.assign({}, r.model, { modelSpace: true }), ['sld']), pl = b.place.sld, S = b.sheets[0].prims;
+    const one = (key) => { const Q = S.filter((q) => q.part === key).flatMap((q) => (q.k === 'tx' ? [q.p] : q.pts || [])); return [Math.min(...Q.map((p) => p[0])), Math.min(...Q.map((p) => p[1]))]; };
+    const a = one(k), s = one('sym:d7site01'); return [+((a[0] - s[0]) / pl.s).toFixed(3), +((a[1] - s[1]) / pl.s).toFixed(3)]; };
+  const T1 = { id: 't1', s: 'DEMO NOTE ONE' }, T2 = { id: 't2', s: 'DEMO NOTE TWO' }, MOVE = { sld: { 'note:t1': { dx: 10, dy: -3, pl: 1 } }, det: {} };
+  /* (drawn exactly as before it had a place: the drawing's parts where they were, to the hundredth of a millimetre) */
+  const all = (r) => JSON.stringify(SP.build(Object.assign({}, r.model, { modelSpace: true }), ['sld']).sheets[0].prims.map((q) => (q.p || (q.pts || [])[0] || []).map((v) => v.toFixed(2))));
+  /* added: its place given (where it is stacked), its move by hand kept as its edit, from that place now */
+  const r1 = placed({ texts: [T1] }, MOVE), p1 = at(r1, 'note:t1');
+  assert.ok(Array.isArray(r1.A.texts[0].at) && r1.A.texts[0].at.length === 2, 'its own place: ' + JSON.stringify(r1.A.texts[0]));
+  assert.deepEqual(r1.E.sld['note:t1'], MOVE.sld['note:t1'], 'its move by hand kept as it was');
+  assert.deepEqual(p1, at(go({ texts: [T1] }, MOVE), 'note:t1'), 'drawn where it was');
+  assert.equal(all(r1), all(go({ texts: [T1] }, MOVE)), 'the whole drawing as before');
+  /* another added: the first stays; the second above the drawing, on a row of its own */
+  const r2 = placed({ texts: [r1.A.texts[0], T2] }, r1.E), p2 = at(r2, 'note:t2');
+  assert.deepEqual(at(r2, 'note:t1'), p1, 'another text box added: the first one stays');
+  assert.ok(Math.abs(p2[1] - p1[1]) >= 4.5 || Math.abs(p2[0] - p1[0]) > 40, 'the second not on the first: ' + p1 + ' / ' + p2);
+  /* a closure hidden (CL-0720, the drawing's top lower): none moves */
+  const h = placed({ texts: r2.A.texts, hide: { d7tp20: true } }, r2.E);
+  assert.deepEqual([at(h, 'note:t1'), at(h, 'note:t2')], [p1, p2], 'CL-0720 hidden: the text boxes stay');
+  assert.deepEqual(h.A.texts, r2.A.texts, 'their places as saved');
+  /* (before: a place stacked by order and count, an offset from it: they moved) */
+  assert.notDeepEqual(at(go({ texts: [T1, T2] }, MOVE), 'note:t1'), at(go({ texts: [T1] }, MOVE), 'note:t1'), '(an older project: the first moved when another was added)');
+  /* read once: given its place, nothing more to give */
+  assert.equal(PIPE.notesAt({ A: h.A, E: h.E }, h.ctx), false);
 });

@@ -48,6 +48,8 @@
     /* (beta 7.57, E2) edits saved before 7.57 (kept by a cable's place in the list, a connection's number): on their keys of now,
        once, by the plan as it opens (the pipeline's keysNow; kept by the app with the next change made here, as all else) */
     if (PIPE.keysNow && PIPE.keysNow(ST, ST.ctx)) ST.out = {};
+    /* (beta 7.57, E15) each text box its own place (A.texts[i].at): an older project's where it is drawn now, once (kept with the next change) */
+    if (PIPE.notesAt && PIPE.notesAt(ST, ST.ctx)) recompute();
     try { syncOpen(); } catch (e) { /* (as the plan lays it) */ } window.UI.render(); window.UI.fit();
   }
 
@@ -163,8 +165,9 @@
       Object.keys(E0).forEach(function (k) { var b = /^lbl:[^:]+$/.test(k) && E0[k] && (E0[k].dx || E0[k].dy) ? boxK(k, v) : null; if (b) c[k] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }); /* ([E56] an older project's words moved as a whole) */
       var ov = {}, sb = []; O.boxes.forEach(function (e, k) { if (/^sym:/.test(k)) sb.push([k, e.box]); }); /* (the boxes on each other before the change: left as they are) */
       sb.forEach(function (a, i) { sb.slice(i + 1).forEach(function (b) { if (a[1][0] < b[1][2] && a[1][2] > b[1][0] && a[1][1] < b[1][3] && a[1][3] > b[1][1]) ov[a[0] + '|' + b[0]] = ov[b[0] + '|' + a[0]] = 1; }); });
-      var k1 = { c: c, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd }; /* ([E48] where each label is now: tried first after the change) */
-      Object.keys(c).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
+      var nc = {}; O.boxes.forEach(function (e, k) { if (/^note:/.test(k)) nc[k] = [e.box[0], e.box[3]]; }); /* ((beta 7.57, E15) each text box's top left corner) */
+      var k1 = { c: c, nc: nc, was: {}, added: false, E0: JSON.stringify(E0), lh: O.picks || null, ov: ov, wd: wd }; /* ([E48] where each label is now: tried first after the change) */
+      Object.keys(c).concat(Object.keys(nc)).forEach(function (k) { k1.was[k] = JSON.stringify(E0[k] || null); });
       if (!E0['@pin']) { ST.E[v] = Object.assign({}, E0, { '@pin': { s: +O.place.s.toFixed(5), px: +O.place.px.toFixed(3), py: +O.place.py.toFixed(3) } }); k1.added = true; bake(v, O.ms); k1.Eb = JSON.stringify(ST.E[v]); }
       K.v[v] = k1;
     });
@@ -212,6 +215,19 @@
     };
     vs.forEach(function (v) { var h = K.v[v].lh; if (h && Object.keys(h).length) ST.E[v] = Object.assign({}, ST.E[v], { '@lh': h }); }); /* (stage 31, F7) [E48] */
     pass(/^sym:/); placeNew(vs.map(function (v) { return { v: v, c: K.v[v].c, E0: JSON.parse(K.v[v].E0) }; })); unclash(K, vs.filter(function (v) { return v === 'det'; })); pass(/^(lbl|clbl|len):/, true); /* ((stage 32, item 97, Q6) a cable's words moved by hand on the detailed drawing: where they were put, whatever the change lays again; their arrow follows) */
+    notesBack(K, vs);
+  }
+  /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") each text box put
+     back where it was on the sheet (its top left corner, so new words grow to the right) after a change that did not move it itself: its own
+     place (A.texts[i].at) never moves on the drawing, but the drawing's top can (a text box added above, a closure hidden), as the symbols are */
+  function notesBack(K, vs) {
+    vs.forEach(function (v) {
+      var k1 = K.v[v], nc = (k1 && k1.nc) || {}; if (!Object.keys(nc).length) return;
+      recompute(); var O = out(v), E = ST.E[v] = Object.assign({}, ST.E[v]), s = ((E['@pin'] || {}).s) || O.place.s || 1;
+      Object.keys(nc).forEach(function (k) { if (JSON.stringify(E[k] || null) !== k1.was[k]) return; var bx = boxK(k, v); if (!bx) return;
+        var dx = nc[k][0] - bx[0], dy = nc[k][1] - bx[3]; if (Math.abs(dx) + Math.abs(dy) < 0.02) return;
+        var o = Object.assign({}, E[k]), mine = (o.dx || o.dy) && !o.kp; o.dx = +((o.dx || 0) + dx / s).toFixed(3); o.dy = +((o.dy || 0) + dy / s).toFixed(3); if (!mine) o.kp = 1; E[k] = o; });
+    });
   }
   /* (stage 31, S3: a closure or an ODF grown taller with more cables, kept where it was, reaches into its neighbour) two boxes on each other:
      the one the app keeps moves clear of the other, the shorter way; one moved by hand never moves */
@@ -366,12 +382,15 @@
     });
     if (!L.length) return; recompute(); placeNew(L);
   }
+  /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added") a text box just added (or copied) given its own place
+     where it is drawn (its offset by putAt, Add here, in it), in the same step: then another added or a closure hidden never moves it */
+  function notesNow() { if (!PIPE.noteFree || !PIPE.noteFree(ST.A)) return; recompute(); PIPE.notesAt(ST, ST.ctx); }
   function change(what, fn, opt) {
     opt = opt || {};
     if (blocked()) { window.UI.render(); return false; }
     if (opt.host && opt.host.length) return hostChange(what, fn, opt);
     var before = snap(), was = legSnapshot(), K = keepStart(opt);
-    fn([]); mirror(before); if (K) keepEnd(K, before); var after = snap(); if (after === before) { window.UI.render(); return false; }
+    fn([]); notesNow(); mirror(before); if (K) keepEnd(K, before); var after = snap(); if (after === before) { window.UI.render(); return false; }
     ST.undo.push({ s: before, what: what }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
     ST.dirty = true; recompute(); keep(); window.UI.render(); said(opt, was);
     return true;
@@ -383,7 +402,7 @@
     hostRun(ops).then(function (r) {
       if (!r.ok) { unpin(K); ST.busy = false; window.UI.render(); if (!r.cancelled) window.UI.toast(r.msg || 'Not saved. Try again.', 'bad'); return; }
       return fresh(r.project).then(function () {
-        ST.busy = false; fn(r.res || []); mirror(before); if (K) keepEnd(K, before);
+        ST.busy = false; fn(r.res || []); notesNow(); mirror(before); if (K) keepEnd(K, before);
         ST.undo.push({ s: before, what: what, run: r.undo, back: ops }); if (ST.undo.length > 80) ST.undo.shift(); ST.redo = [];
         ST.dirty = true; recompute(); keep(); window.UI.render(); said(opt, was);
       });

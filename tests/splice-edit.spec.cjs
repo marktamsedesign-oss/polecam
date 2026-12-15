@@ -264,9 +264,10 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
   await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
   await fr.fill('#geTxt textarea', 'demo note two'); await page.mouse.click(fb.x + 4, fb.y + 300); await wait(page, 300);
-  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE' }]], 'a tap on the shade: still open, nothing kept');
+  const tAt0 = await S(fr, () => window.AskPage.state.A.texts[0].at); assert.ok(Array.isArray(tAt0) && tAt0.length === 2, '(beta 7.57, E15) its own place, given as it was added: ' + JSON.stringify(tAt0));
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE', at: tAt0 }]], 'a tap on the shade: still open, nothing kept');
   await fr.click('#gtYes'); await wait(page, 400);
-  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'Save saves');
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO', at: tAt0 }], 'Save saves (its place as it was)');
   // View: a double-click selects it ((stage 40, item 155)); a double-click on what is selected opens what it belongs to (its page), no box
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
   assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.sel]), [false, ['lbl:d7tp20:r']], 'View: a double-click selects it');

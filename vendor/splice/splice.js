@@ -1943,9 +1943,17 @@
     /* [E32] (demo 7, item 50: "Add ODF appears where clicked, with its ID and no cable yet") a point no cable reaches yet: its symbol and
        name above the drawing, NO CABLE YET under it (moved where it was placed by the user's edit, as any symbol). model.noLoose: left off */
     looseSyms(P, G);
-    /* [E15] (demo 4, the owner: "add text box") the user's text boxes: above the drawing at first, each a part of its own (moved, edited) */
-    const tbs = (P.m.texts || []).filter(t => t && String(t.s || '').trim());
-    if (tbs.length) { const bb = primBox(G.p); tbs.forEach((t, i) => { G.tx(bb[0], bb[3] + 7 + (tbs.length - 1 - i) * 5, String(t.s).toUpperCase(), 2.2, 'TEXT', { bold: !!t.bold }); G.p[G.p.length - 1].part = 'note:' + t.id; }); }
+    /* [E15] (demo 4, the owner: "add text box") the user's text boxes: above the drawing at first, each a part of its own (moved, edited).
+       (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") a text box with
+       its own place (t.at: [x, y], this drawing's units, the page gives it one as it is added) is drawn there, whatever else is added or hidden;
+       one without (an older project's, until the page opens it: P.noteAt, where it is drawn) above the drawing as before, stacked in their
+       order, on the rows no text box with a place is on (none: as before) */
+    const tbs = (P.m.texts || []).filter(t => t && String(t.s || '').trim()); P.noteAt = {};
+    if (tbs.length) { const bb = primBox(G.p), atOf = t => Array.isArray(t.at) && t.at.length === 2 && t.at.every(v => typeof v === 'number' && isFinite(v)) ? t.at : null;
+      const free = tbs.filter(t => !atOf(t)), placed = tbs.filter(atOf), rows = [], wOf = t => textW(String(t.s).toUpperCase(), 2.2, !!t.bold), w = Math.max(0, ...free.map(wOf));
+      for (let y = bb[3] + 7; rows.length < free.length; y += 5) if (!placed.some(t => Math.abs(t.at[1] - y) < 4.5 && t.at[0] < bb[0] + w + 3 && t.at[0] + wOf(t) > bb[0] - 3)) rows.push(y);
+      tbs.forEach(t => { const j = free.indexOf(t), at = j < 0 ? atOf(t) : [bb[0], rows[free.length - 1 - j]]; if (j >= 0) P.noteAt[t.id] = at.slice();
+        G.tx(at[0], at[1], String(t.s).toUpperCase(), 2.2, 'TEXT', { bold: !!t.bold }); G.p[G.p.length - 1].part = 'note:' + t.id; }); }
     return block(G, 'SINGLE LINE DIAGRAM');
   }
   /* rows: lay the items in columns of that many rows (beside the CONNECTIONS box); without, one row as before */
