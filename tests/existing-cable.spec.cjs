@@ -364,25 +364,26 @@ test('the plan: asked once at the first preview (No: not on it); Plan style › 
   await ctx.close();
 });
 
-test('Share and backups: the whole project carries them; only the changes: when changed since; an update merges each cable whole (the newer wins, a deletion carries over); a backup restores them; the KMZ folder', async () => {
+test('Share and backups: the whole project carries them; a copy that comes is taken as it is (beta 7.57: Replace, never merged); a backup restores them; the KMZ folder', async () => {
   const { ctx, page, errors } = await open();
   await xc(page, 'look', [LA0 + 0.0008, LO0 + 0.0016, 18]); await page.waitForTimeout(300);
   const k0 = await xc(page, 'kmz');
   const c = await drawOne(page, [[LA0 - 0.00001, LO0 + 0.5 * D], [LA0 - 0.00001, LO0 + 4.5 * D]]);
   const sm = await page.evaluate(() => window.__polecam.shareMeta());
   assert.deepEqual(sm.excab, [c]); assert.ok(sm.xcAt);
-  const at = sm.xcAt, older = await xc(page, 'shareDelta', [at]), newer = await xc(page, 'shareDelta', ['2026-01-01T00:00:00.000Z']);
-  assert.equal(older.excab, undefined, 'unchanged since: not sent'); assert.deepEqual(newer.excab, [c], 'changed since: sent');
-  // an update: their newer copy of it wins; a cable of theirs added; one they deleted (newer than ours) goes
-  const theirs = { ...c, end: { at: 'hang', text: 'TO DEMO HUB' }, t: '2099-01-01T00:00:00.000Z' }, other = { ...c, id: 'xcTHEIRS', n: 1, t: '2026-11-02T00:00:00.000Z' };
-  assert.equal(await xc(page, 'merge', [{ excab: [theirs, other] }]), 2);
-  let L = await xc(page, 'list'); assert.deepEqual(L.map((x) => [x.id, x.n, x.end.text]), [[c.id, 1, 'TO DEMO HUB'], ['xcTHEIRS', 2, 'TO DEMO SITE 2']]);
-  assert.equal(await xc(page, 'merge', [{ excab: [{ ...c, t: '2026-01-01T00:00:00.000Z' }] }]), 0, 'an older copy: ours stays');
-  assert.equal(await xc(page, 'merge', [{ excab: [], xcgone: { xcTHEIRS: { o: 'x@demo.example', by: 'x@demo.example', t: '2099-02-01T00:00:00.000Z' } } }]), 1);
-  L = await xc(page, 'list'); assert.deepEqual(L.map((x) => x.id), [c.id]);
+  /* ((beta 7.57, no merge; this test changed on purpose: the owner, 14 Dec, "two users' edits are never merged") until 7.56 Share could send only
+     the changes and an update merged each cable, the newer winning (xcMerge). Now a share is always the whole project, and a copy that comes is
+     taken as it is: Replace makes this phone's cables the file's exactly.) */
+  assert.equal(await page.evaluate(() => typeof window.__polecam.xc.merge), 'undefined', 'no merge of cables is left');
+  const setCabs = (list) => page.evaluate(([a, l]) => { const S = window.__polecam.S; S.meta[a] = { ...S.meta[a], excab: l }; window.__polecam.persist(); }, [A, list]);
+  const sent = { ...c, end: { at: 'hang', text: 'TO DEMO HUB' }, t: '2026-11-02T00:00:00.000Z' };
+  await setCabs([sent]); assert.ok(await xc(page, 'backup') > 0);   // the file: one cable, to DEMO HUB
+  // this phone then changes them: its copy of that cable made later, and a cable of its own
+  await setCabs([{ ...sent, end: { at: 'hang', text: 'TO DEMO LATER' }, t: '2099-01-01T00:00:00.000Z' }, { ...c, id: 'xcMINE', n: 2, t: '2099-01-01T00:00:00.000Z' }]);
+  assert.equal(await xc(page, 'restore'), true);
+  let L = await xc(page, 'list'); assert.deepEqual(L.map((x) => [x.id, x.n, x.end.text]), [[c.id, 1, 'TO DEMO HUB']], 'the file\'s cables exactly: this phone\'s later copy and its own cable are not kept');
   // a backup restores them (a phone that lost them)
-  assert.ok(await xc(page, 'backup') > 0);
-  await page.evaluate((a) => { const S = window.__polecam.S; S.meta[a] = { ...S.meta[a], excab: [] }; window.__polecam.persist(); }, A);
+  await setCabs([]);
   assert.equal(await xc(page, 'restore'), true);
   L = await xc(page, 'list'); assert.deepEqual(L.map((x) => [x.id, x.end.text]), [[c.id, 'TO DEMO HUB']]);
   // the KMZ: the route as before, and a folder of their own
