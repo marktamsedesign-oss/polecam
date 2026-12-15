@@ -1494,6 +1494,13 @@ function toKML(S, g) {
 }
 
 /* ---------- PDF (A3 landscape, one page per sheet) ---------- */
+/* (beta 7.57, part E, item E20) a text as the PDF's standard fonts print it (Windows-1252, as pdf-lib writes them): ’ ‘ “ ” — – … • € ™ and
+   the rest of that set are kept (they were printed "?"); a few others as their nearest; only what the fonts have no letter for is "?" */
+const PDF_1252 = '\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178';
+const PDF_NEAR = { '\u2010': '-', '\u2011': '-', '\u2012': '\u2013', '\u2015': '\u2014', '\u2212': '-', '\u2032': "'", '\u2033': '"', '\u2007': ' ', '\u2009': ' ', '\u200A': ' ', '\u202F': ' ', '\u2024': '.', '\u2027': '\u00B7', '\u2219': '\u00B7' };
+const pdfText = s => String(s == null ? '' : s).replace(/[^\x20-\x7E\xA0-\xFF]/gu, c => (PDF_1252.includes(c) ? c : PDF_NEAR[c] || '?'));
+/* toPDF.last.missing: the pictures of the sheets that are not in the PDF (no picture on this phone, or one that could not be read), by their
+   file names as the ZIP has them: the editor says them in its note ((beta 7.57, E20) they were left out without a word) */
 async function toPDF(sheets, IMG, S) {
   const L = PDFLib, K = 72 / 25.4, pdf = await L.PDFDocument.create();
   pdf.setTitle('CEF plan ' + (S.site.name || '') + (S.site.id ? ' ' + S.site.id : '')); pdf.setCreator('G-eSAA CEF-Plan demo'); pdf.setProducer('G-eSAA CEF-Plan demo');
@@ -1503,9 +1510,11 @@ async function toPDF(sheets, IMG, S) {
   const fxName = p => (PF[p.fnt || ''] || PF[''])[(p.b ? 1 : 0) + (p.it ? 2 : 0)];
   for (const sh of sheets) for (const p of sh.prims) if (p.k === 'tx' && p.fx) { const nm = fxName(p); if (!FX[nm]) FX[nm] = await pdf.embedFont(L.StandardFonts[nm]); }
   const rgbOf = (hex, d) => { if (!hex) return d; const v = parseInt(hex.slice(1), 16); return L.rgb((v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255); };
+  const miss = new Set(), picOf = im => String(im.file || im.id || 'picture').replace(/^.*[\\/]/, '');      /* (beta 7.57, E20) */
+  toPDF.last = { missing: [] };
   for (const sh of sheets) {
     const pg = pdf.addPage([SH.W * K, SH.H * K]);
-    for (const im of sh.images) { const src = IMG && IMG[im.id]; if (!src) continue; try { const emb = /^data:image\/png/.test(src) ? await pdf.embedPng(src) : await pdf.embedJpg(src); pg.drawImage(emb, { x: im.x * K, y: im.y * K, width: im.w * K, height: im.h * K }); } catch (e) { } }
+    for (const im of sh.images) { const src = IMG && IMG[im.id]; if (!src) { miss.add(picOf(im)); continue; } try { const emb = /^data:image\/png/.test(src) ? await pdf.embedPng(src) : await pdf.embedJpg(src); pg.drawImage(emb, { x: im.x * K, y: im.y * K, width: im.w * K, height: im.h * K }); } catch (e) { miss.add(picOf(im)); } }
     const anyHl = sh.prims.some(p => p.hl), later = [];      /* (beta 7.41, item 113) with a highlight: every layer's lines, then the highlights, then the texts */
     for (const lay in LAYERS) {
       const Ly = LAYERS[lay], col = L.rgb(Ly[4][0], Ly[4][1], Ly[4][2]), ops = [L.pushGraphicsState(), L.setLineWidth(Ly[5] * K), L.setStrokingColor(col), L.setFillingColor(col), L.setLineCap(1), L.setLineJoin(1)];
@@ -1516,7 +1525,7 @@ async function toPDF(sheets, IMG, S) {
       /* (stage 37, item 138) a formatted text: in its frame (turned, or slanted on a face of the isometric; narrow: 0.82 of its width), its shadow first, then the text
          in its font and colour, then its underline */
       const fxT = (p, col) => {
-        const s = p.s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), f = FX[fxName(p)] || (p.b ? fB : fR), size = p.h / FCAP(p.fnt) * K, wd = f.widthOfTextAtSize(s, size), x0 = p.al === 'c' ? -wd / 2 : p.al === 'r' ? -wd : 0, sx = p.fnt === 'narrow' ? 0.82 : 1, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R), c = rgbOf(p.col, col), k = 0.08 * p.h * K;
+        const s = pdfText(p.s), f = FX[fxName(p)] || (p.b ? fB : fR), size = p.h / FCAP(p.fnt) * K, wd = f.widthOfTextAtSize(s, size), x0 = p.al === 'c' ? -wd / 2 : p.al === 'r' ? -wd : 0, sx = p.fnt === 'narrow' ? 0.82 : 1, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R), c = rgbOf(p.col, col), k = 0.08 * p.h * K;
         const M = p.m ? [p.m[0], p.m[1], p.m[2], p.m[3]] : [ca, sa, -sa, ca]; pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(M[0] * sx, M[1] * sx, M[2], M[3], p.p[0] * K, p.p[1] * K));
         if (p.shc) pg.drawText(s, { x: x0 + k / sx, y: -k, size, font: f, color: rgbOf(p.shc, col) });
         pg.drawText(s, { x: x0, y: 0, size, font: f, color: c });
@@ -1535,7 +1544,7 @@ async function toPDF(sheets, IMG, S) {
       for (let i = 0; i < ops.length; i += 4000) pg.pushOperators(...ops.slice(i, i + 4000));
       const drawT = () => { for (const p of texts) {
         if (p.fx) { fxT(p, col); continue; }      /* (stage 37, item 138) */
-        const s = p.s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'), f = p.b ? fB : fR, size = p.h / CAP * K, wd = f.widthOfTextAtSize(s, size), sh2 = p.al === 'c' ? wd / 2 : p.al === 'r' ? wd : 0, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R);
+        const s = pdfText(p.s), f = p.b ? fB : fR, size = p.h / CAP * K, wd = f.widthOfTextAtSize(s, size), sh2 = p.al === 'c' ? wd / 2 : p.al === 'r' ? wd : 0, ca = Math.cos(p.a * D2R), sa = Math.sin(p.a * D2R);
         if (p.m) { pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(p.m[0], p.m[1], p.m[2], p.m[3], p.p[0] * K, p.p[1] * K)); pg.drawText(s, { x: -sh2, y: 0, size, font: f, color: col }); pg.pushOperators(L.popGraphicsState()); }
         else pg.drawText(s, { x: p.p[0] * K - sh2 * ca, y: p.p[1] * K - sh2 * sa, size, font: f, color: col, rotate: L.degrees(p.a) });
       } }; if (anyHl) later.push(drawT); else drawT();
@@ -1543,6 +1552,7 @@ async function toPDF(sheets, IMG, S) {
     if (anyHl) { for (const p of sh.prims) { if (!p.hl) continue; const v = parseInt(p.hl.slice(1), 16), ops = [L.pushGraphicsState(), L.setFillingColor(L.rgb((v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255)), L.moveTo(p.pts[0][0] * K, p.pts[0][1] * K)];
       for (let i = 1; i < p.pts.length; i++) ops.push(L.lineTo(p.pts[i][0] * K, p.pts[i][1] * K)); ops.push(L.closePath(), L.fill(), L.popGraphicsState()); pg.pushOperators(...ops); } later.forEach(f => f()); }
   }
+  toPDF.last = { missing: [...miss] };
   return await pdf.save();
 }
 

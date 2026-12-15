@@ -104,9 +104,16 @@ async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the projec
    app, and a template that cannot be used. */
 let TPLX = '', TPLON = { dxf: false, pdf: false }, TPLLOST = [];      /* why the template could not be used; which files of this export are on it; ((beta 7.57, CEF sheet texts, E3) the texts changed on the Sheets it has no place for) */
 const tplLost = () => { const L = (CefTpl.write.last && CefTpl.write.last.lost) || []; for (const w of L) if (!TPLLOST.includes(w)) TPLLOST.push(w); };
+/* (beta 7.57, part E, item E20) the pictures of this export's PDF that are not in it (a photo not on this phone, a picture or a logo that could not
+   be read or converted), by their file names: said in the note and in the README (they were left out without a word) */
+let PICMISS = [];
+const picMiss = L => { for (const w of L || []) { const n = String(w).replace(/^.*[\\/]/, '').slice(0, 80); if (n && !PICMISS.includes(n)) PICMISS.push(n); } };
+const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ' not in the PDF (not on this phone, or it could not be read): ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
+const picReadme = t => (PICMISS.length ? t + '\r\nPICTURES NOT IN THE PDF\r\n  Not on this phone, or they could not be read: ' + PICMISS.join(', ') + '.\r\n' : t);
+async function ownPdf(sheets, X) { const b = await toPDF(sheets, allImg(), X); picMiss(toPDF.last && toPDF.last.missing); return b; }      /* the app's own frame */
 const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
 async function tplNow() {
-  TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; if (!HOST || !HOST.cefTpl) return null;
+  TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; PICMISS = []; if (!HOST || !HOST.cefTpl) return null;
   let T = null, whose = 'The CEF template';
   try {
     const t = await HOST.cefTpl(APP.job || '');
@@ -137,11 +144,12 @@ function tplDxf(X, tp, opt) { const sd = tp.sd || CefTpl.seed(tp.text, tp.T, tp.
 async function tplPdf(X, tp) {
   if (!HOST || !HOST.cefPdf) return null; const r = tplTry(() => tplDxf(X, tp, {})); if (!r) return null;
   try {
-    const text = CefTpl.write(r.sheets, r.sd, tp.T, { dims: await picDims(X), fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {}; tplLost();
+    const dims = await picDims(X), text = CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {}, nod = []; tplLost();
+    for (const sh of r.sheets) if (!(sh.name === 'COVER' && r.sd.cover)) for (const im of sh.images) { const d = dims[im.file]; if (!(d && d[0] > 0 && d[1] > 0)) nod.push(im.file); }      /* ((beta 7.57, E20) a picture of no known size: the DXF has its frame and name only) */
     for (const sh of r.sheets) for (const im of sh.images) { const src = AI[im.id]; if (src) images[im.file.replace(/^.*\//, '')] = b64bytes(src); }
     for (const k in LOGO) if (LOGO[k] && LOGO[k].src) images[k + '_logo.png'] = b64bytes(LOGO[k].src);      /* (beta 7.15, CEF template kit) the logos in the template's logo boxes */
     const pdf = await HOST.cefPdf(text, { images, title: 'CEF plan ' + (X.site.name || '') + (X.site.id ? ' ' + X.site.id : '') });
-    if (!pdf || !pdf.length) return null; TPLON.pdf = true; return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* (the app's bytes copied into this page's own) */
+    if (!pdf || !pdf.length) return null; TPLON.pdf = true; picMiss(nod); picMiss(pdf.report && pdf.report.missing); return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* ((beta 7.57, E20) and the printer's report: the pictures it had not) */      /* (the app's bytes copied into this page's own) */
   } catch (e) { TPLX = String((e && e.message) || e).slice(0, 160); return null; }
 }
 /* (beta 7.15, CEF template kit) the app's logos (as the ZIP has them, logos/…) for the template's logo boxes (CEF-LOGO-CLIENT, CEF-LOGO-VENDOR) */
@@ -1873,11 +1881,11 @@ function openSketch(file) {
 }
 /* beta 4.1: the same files as Save ZIP, handed to the app (its Drawing export puts them in a folder of its own ZIP) */
 async function planFiles() {
-  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
   if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF: the top view alone on its map position is no longer made */
   for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
   X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
   return { base, files, tpl: tp && (TPLON.dxf || TPLON.pdf) ? tp.name || 'template' : '', tplErr: TPLX };
 }
 async function doExport(kind) {
@@ -1885,7 +1893,7 @@ async function doExport(kind) {
   if (busy || !dl) return; busy = true; note('Building the files…', 'note');
   try {
     saveNow();
-    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
     if (kind === 'dxf') { name = base + '_CEF_sheets.dxf'; data = new Blob([await dxfText(X, tp)], { type: 'application/dxf' }); }      /* (19:25) the DXF alone */
     else if (kind === 'pdf') { name = base + '_CEF.pdf'; data = new Blob([pdf], { type: 'application/pdf' }); }
     else {
@@ -1893,11 +1901,11 @@ async function doExport(kind) {
       if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF */
       for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
       X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
       data = await HOST.zip(files); name = base + '_CEF.zip';                                  /* the app's own ZIP: it adds exported_by.txt and the photos as they are kept */
     }
     await dl.save({ filename: name, data, kind }); busy = false; { const np = kind === 'dxf' && !dxfSet().old ? dxfSheets(X).reduce((s, q) => s + q.images.length, 0) : 0;      /* (14 Nov) the DXF alone has its pictures as links */
-      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind), TPLX || (tp && tp.note) || TPLLOST.length ? 'warn' : 'good'); }
+      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind) + (kind === 'dxf' ? '' : picSaid()), TPLX || (tp && tp.note) || TPLLOST.length || (kind !== 'dxf' && PICMISS.length) ? 'warn' : 'good'); }
   } catch (e) {
     const c = e && e.code; busy = false;
     note(c === 'declined' ? 'Not saved. The save was cancelled.' : c ? 'Could not save here (' + c + ').' : 'Could not build the files: ' + (e && e.message ? e.message : e), 'warn');

@@ -48,9 +48,13 @@ function onTpl(E, tpl, sk, o) {
 const tplPdf = async (text) => Buffer.from(await PDF.toPdf(text, { images: {} }));
 /** The PDF of the app's own frame (the fallback: 50_export.js toPDF). */
 const framePdf = async (E, sk, opt) => { E.ARG = JSON.parse(JSON.stringify(sk)); return Buffer.from(await vm.runInContext(`toPDF(buildSheets(ARG, ${JSON.stringify(opt || { details: false, photos: false })}), {}, ARG)`, E)); };
-/** Every text a PDF prints, as one string per page: pdftotext -raw where the machine has it (in the order drawn: a slanted text is not lost); else its literal strings ((…) Tj, [(…)] TJ), streams inflated. */
-function pdfPages(bytes) {
-  if (!spawnSync('pdftotext', ['-v']).error) {
+/** Every text a PDF prints, as one string per page: pdftotext -raw where the machine has it (in the order drawn: a slanted text is not lost); else
+    (and with own) its strings ((…) and <hex> in Tj and TJ, read as Windows-1252, as the standard fonts write them), one string per content stream. */
+const W1252 = { 0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160, 0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D,
+  0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, 0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153, 0x9E: 0x017E, 0x9F: 0x0178 };
+const cp1252 = (bin) => Array.from(bin, (c) => String.fromCharCode(W1252[c.charCodeAt(0)] || c.charCodeAt(0))).join('');
+function pdfPages(bytes, own) {
+  if (!own && !spawnSync('pdftotext', ['-v']).error) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cef-reg-')), f = path.join(dir, 'a.pdf'); fs.writeFileSync(f, Buffer.from(bytes));
     try { return String(spawnSync('pdftotext', ['-raw', f, '-']).stdout).split('\f'); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
@@ -58,10 +62,11 @@ function pdfPages(bytes) {
   while ((m = RE.exec(s))) {
     const end = s.indexOf('endstream', m.index), raw = Buffer.from(s.slice(m.index + m[0].length, end), 'latin1'); let body;
     try { body = zlib.inflateSync(raw).toString('latin1'); } catch (e) { body = raw.toString('latin1'); }
-    const t = []; let q; const TJ = /\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj|\[((?:\((?:\\[\s\S]|[^\\()])*\)|[^\]])*)\]\s*TJ/g;
+    const t = []; let q; const TJ = /\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj|<([0-9A-Fa-f\s]*)>\s*Tj|\[((?:\((?:\\[\s\S]|[^\\()])*\)|<[0-9A-Fa-f\s]*>|[^\]])*)\]\s*TJ/g;
     const lit = (x) => x.replace(/\\(\d{3})/g, (a, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\([()\\])/g, '$1');
-    while ((q = TJ.exec(body))) t.push(q[1] != null ? lit(q[1]) : (q[2].match(/\((?:\\[\s\S]|[^\\()])*\)/g) || []).map((x) => lit(x.slice(1, -1))).join(''));
-    if (t.length) out.push(Buffer.from(t.join('\n'), 'latin1').toString('latin1'));
+    const hex = (x) => Buffer.from(x.replace(/\s+/g, '') + (x.replace(/\s+/g, '').length % 2 ? '0' : ''), 'hex').toString('latin1');
+    while ((q = TJ.exec(body))) t.push(q[1] != null ? lit(q[1]) : q[2] != null ? hex(q[2]) : (q[3].match(/\((?:\\[\s\S]|[^\\()])*\)|<[0-9A-Fa-f\s]*>/g) || []).map((x) => (x[0] === '<' ? hex(x.slice(1, -1)) : lit(x.slice(1, -1)))).join(''));
+    if (t.length) out.push(cp1252(t.join('\n')));
   }
   return out;
 }
