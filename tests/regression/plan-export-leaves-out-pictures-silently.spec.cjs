@@ -17,25 +17,6 @@ let env;
 test.before(async () => { env = await R.start(); });
 test.after(async () => { if (env) await env.stop(); });
 
-/** The plan exported (Export › Plan drawing), every question answered as a person exporting it would; the README, the result's rows and the messages. */
-async function exportPlan(page) {
-  await page.evaluate(async () => {
-    if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-    const C = window.PoleCore, mz = C.makeZipParts; window.__zip = null;
-    C.makeZipParts = function (parts) { window.__zip = parts.map((x) => ({ name: x.name, data: typeof x.data === 'string' ? x.data : '' })); return mz.apply(this, arguments); };
-  });
-  await R.closeAll(page); await page.evaluate(() => { window.__zip = null; window.__said.length = 0; document.getElementById('exportBtn').click(); }); await page.waitForTimeout(900);
-  await page.evaluate(() => { document.getElementById('resultBox').hidden = true; document.getElementById('doDxf').click(); });
-  for (let i = 0; i < 480; i++) {
-    await page.waitForTimeout(250);
-    const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden && !!window.__zip }));
-    if (st.ask) { await page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => /Export (without|as it is)|Export as they are/i.test(b.textContent)) || document.querySelector('#askBox .row button.primary') || B.pop()).click(); }); continue; }
-    if (st.res) break;
-  }
-  await page.waitForTimeout(800);
-  return page.evaluate(() => ({ names: (window.__zip || []).map((x) => x.name), readme: ((window.__zip || []).find((x) => /README\.txt$/.test(x.name)) || {}).data || '',
-    result: document.getElementById('resultBox').innerText, said: window.__said.slice() }));
-}
 /** A photo in the phone's store replaced by bytes no browser can read (a damaged file). */
 const damage = (page, pid) => page.evaluate((id) => new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('photos', 'readwrite'), st = tx.objectStore('photos');
   const g = st.get(id); g.onsuccess = () => { const b = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9])], { type: 'image/jpeg' }); st.put({ ...g.result, id, clean: b }); }; tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); }), pid);
@@ -48,7 +29,7 @@ test('a plan export names the photo it could not read and the Drawing photo not 
   const A = await env.open({ dev: R.COMPUTER, projects: { [NAME]: { recs, meta } }, photos: recs.slice(0, 4).map((r) => r.id), exp: { dxfPhotos: true, dxfPdf: true }, seed: [SEED, 'plan-seed-made-up-blocks.dxf'] });
   try {
     await damage(A.page, recs[1].id);
-    const e = await exportPlan(A.page);
+    const e = await R.exportPlan(A.page);
     assert.ok(e.readme, `the export made its README (files: ${e.names.join(', ')})`);
     assert.match(e.readme, /Photos left out \(1\): the photo of CC-9102 could not be read on this phone/, 'the README names the pole whose photo could not be read');
     assert.doesNotMatch((/Photos left out[^\n]*/.exec(e.readme) || [''])[0], /CC-9105/, 'a pole with no photo at all is not "left out"');

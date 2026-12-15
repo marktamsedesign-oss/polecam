@@ -134,6 +134,35 @@ async function shareRound(env, name, o) {
   } catch (e) { await close(); throw e; }
 }
 
+/** Export › Plan drawing (the plan template: o.seed of open), every question answered as a person exporting it would. Returns { names (the ZIP's
+ *  files), readme, result (the result's words), said (the messages), data: { name: base64 } for the files whose name matches keep (a RegExp) }. */
+async function exportPlan(page, keep) {
+  await page.evaluate(async (k) => {
+    if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const C = window.PoleCore; if (!C.__mzReal) C.__mzReal = C.makeZipParts; window.__zip = null; const re = k ? new RegExp(k) : null;
+    const b64 = (u) => { let x = ''; for (let i = 0; i < u.length; i += 32768) x += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(x); };
+    C.makeZipParts = function (parts) { window.__zip = parts.map((x) => ({ name: x.name, data: typeof x.data === 'string' ? x.data : '', b64: re && re.test(x.name) && x.data instanceof Uint8Array ? b64(x.data) : '' })); return C.__mzReal.apply(this, arguments); };
+  }, keep ? keep.source : '');
+  await closeAll(page); await page.evaluate(() => { window.__zip = null; window.__said.length = 0; document.getElementById('exportBtn').click(); }); await page.waitForTimeout(900);
+  await page.evaluate(() => { document.getElementById('resultBox').hidden = true; document.getElementById('doDxf').click(); });
+  for (let i = 0; i < 480; i++) {
+    await page.waitForTimeout(250);
+    const st = await page.evaluate(() => ({ ask: !document.getElementById('askBox').hidden, res: !document.getElementById('resultBox').hidden && !!window.__zip }));
+    if (st.ask) { await page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')]; (B.find((b) => /Export (without|as it is)|Export as they are/i.test(b.textContent)) || document.querySelector('#askBox .row button.primary') || B.pop()).click(); }); continue; }
+    if (st.res) break;
+  }
+  await page.waitForTimeout(800);
+  const out = await page.evaluate(() => ({ names: (window.__zip || []).map((x) => x.name), readme: ((window.__zip || []).find((x) => /README\.txt$/.test(x.name)) || {}).data || '',
+    result: document.getElementById('resultBox').innerText, said: window.__said.slice(), data: Object.fromEntries((window.__zip || []).filter((x) => x.b64).map((x) => [x.name, x.b64])) }));
+  assert.ok(out.names.length, 'the export made its ZIP'); await closeAll(page); return out;
+}
+/** A company logo kept on the phone as Settings › Company logo keeps it (a small picture of the colour given), for the user's company. */
+const logoPut = (page, colour) => page.evaluate(async (fill) => {
+  const S = window.__polecam.S, co = (S.user && S.user.company) || '', c = document.createElement('canvas'); c.width = 40; c.height = 20; const g = c.getContext('2d'); g.fillStyle = fill; g.fillRect(0, 0, 40, 20); const data = c.toDataURL('image/png').split(',')[1];
+  await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~logo', co, at: '2026-11-01T08:00:00.000Z', type: 'image/png', data, px: 40, py: 20 }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
+  S.logoInfo = { co, at: '2026-11-01T08:00:00.000Z', px: 40, py: 20 }; window.__polecam.persist(); return data;
+}, colour);
+
 /* ---------- a file changed as another app would make it (a stored ZIP rewritten) ---------- */
 function zipFiles(buf) {
   const out = new Map(); let i = 0;
@@ -168,4 +197,4 @@ function listOf(text, name, known) {
   return out;
 }
 
-module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, zipFiles, zipOf, fileRead, fileWith, src, listOf };
+module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, exportPlan, logoPut, zipFiles, zipOf, fileRead, fileWith, src, listOf };

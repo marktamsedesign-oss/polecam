@@ -17350,6 +17350,7 @@
   async function logoFor(proj) {
     const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
     if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
+    if (U && U.none) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
     return logoGet();
   }
   /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
@@ -17359,7 +17360,7 @@
     try {
       const text = await seedText(proj).catch(() => null); if (typeof text !== 'string' || !seedOk(text)) return out;
       const I = tplTestFor('geo') || projTpl(proj) || S.dxfSeed || {}, hash = strHash(text), fn = `${pre}tpl/${tplFile(hash)}.dxf`;
-      out.tpl = { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}) };
+      out.tpl = { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}), ...(S.user && S.user.company ? { co: String(S.user.company).slice(0, 120) } : {}) }; // ((beta 7.57, C13) co: the sender's company (with no logo: another company's phone prints none, not its own))
       if (!seen.has(fn)) { seen.add(fn); out.files.push({ name: fn, data: new TextEncoder().encode(text) }); }
       const lg = await logoFor(proj).catch(() => null);
       if (lg && lg.data) { const lh = strHash(lg.data), ext = lg.type === 'image/png' ? 'png' : 'jpg', ln = `${pre}tpl/logo-${tplFile(lh)}.${ext}`;
@@ -17395,7 +17396,7 @@
           }
           if (have) { m.logoUse = { hash: G.hash }; out.logo = true; }
         }
-      }
+      } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.logoUse = { none: true }; // ((beta 7.57, C13) another company's plan with no logo: printed with none
     } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
     S.meta[proj] = m; persist(); await tplSweep();
     if (out.tpl || out.logo) LOG.info('tpl.share.kept', out);
