@@ -71,3 +71,4 @@ cef-names-never-kept-by-a-list-position.test.cjs
 cef-own-frame-pdf-characters-and-pictures.test.cjs
 cef-sheet-edits-stay-on-their-row.test.cjs
 cef-title-block-edits.test.cjs
+characters-print-in-every-pdf.test.cjs
