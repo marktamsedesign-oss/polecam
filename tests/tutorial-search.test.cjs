@@ -217,6 +217,8 @@ const LINES = [
   ['B6', '!kind of task · !already a project on this phone · task category cards · needed before you complete', 'newproject'],
   // (B7) Normal text size to start with
   ['B7', '!bigger text · !normal text size', 'fieldsettings'],
+  // (B7) the Outdoor look
+  ['B7', '!outdoor theme · high contrast · screen in the sun', 'theme'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];

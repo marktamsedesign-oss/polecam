@@ -9,6 +9,9 @@
      the map draws it), text for screen readers only (.sr, 1px), and the vendor and the representative on New project (read-only, shown as
      plain text, not a control).
    - At 360 x 640 with the text size at 1.45, the same screens do not overflow sideways.
+   - (the Outdoor look) Settings › Theme › Outdoor (bright sun): the page stays Light (data-theme="light") with data-look="outdoor": a pure white
+     page and panels, black text, the edges of buttons, chips and fields 2px and dark; kept, and on the page from its first frame after a reload;
+     Light again takes it away.
    No page errors. Uses isolated browser profiles and a local HTTP server on a free port; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -170,6 +173,30 @@ test('the default size on a phone: no text under 13px, no button or chip under 4
   assert.equal((await size(page)).fs, '1');
   const bad = (await walk(page)).filter(([, m]) => m.small.length || m.low.length).map(([l, m]) => `${l}: ${[...m.small, ...m.low].join('; ')}`);
   assert.deepEqual(bad, []);
+  await ctx.close();
+});
+
+test('the Outdoor look: a pure white page, black text, thicker edges; kept; Light takes it away', async () => {
+  const { ctx, page } = await phone({ ...SETTINGS, textScale: 1 });
+  const look = () => page.evaluate(() => { const d = document.documentElement, cs = (el) => getComputedStyle(el), btn = document.getElementById('sumRecords');
+    return { theme: d.getAttribute('data-theme'), look: d.getAttribute('data-look'), bg: cs(document.body).backgroundColor, sheet: cs(document.getElementById('settings')).backgroundColor,
+      ink: cs(document.body).color, edge: cs(btn).borderTopWidth, step: cs(document.getElementById('sumStep')).borderTopWidth, kept: window.__polecam.S.theme }; });
+  const before = await look();
+  assert.equal(before.look, null); assert.deepEqual([before.edge, before.step], ['1px', '1px']);
+  await page.click('#settingsBtn'); await page.waitForSelector('#settings:not([hidden])');
+  assert.deepEqual(await page.evaluate(() => [...document.getElementById('setTheme').options].map((o) => o.value)), ['light', 'dark', 'auto', 'outdoor']);
+  await page.selectOption('#setTheme', 'outdoor'); await page.waitForTimeout(300);
+  let o = await look();
+  assert.deepEqual([o.theme, o.look, o.kept], ['light', 'outdoor', 'outdoor']);
+  assert.deepEqual([o.bg, o.ink], ['rgb(255, 255, 255)', 'rgb(0, 0, 0)']);
+  assert.deepEqual([o.edge, o.step], ['2px', '2px'], 'thicker edges');
+  await page.reload(); await page.waitForFunction(() => !!window.__polecam); await page.waitForTimeout(800);
+  o = await look();
+  assert.deepEqual([o.theme, o.look, o.kept, o.bg], ['light', 'outdoor', 'outdoor', 'rgb(255, 255, 255)'], 'kept after a reload');
+  await page.click('#settingsBtn'); await page.waitForSelector('#settings:not([hidden])');
+  await page.selectOption('#setTheme', 'light'); await page.waitForTimeout(300);
+  o = await look();
+  assert.deepEqual([o.theme, o.look, o.edge], ['light', null, '1px'], 'Light again');
   await ctx.close();
 });
 

@@ -1105,7 +1105,7 @@
   $('setTextSize').addEventListener('change', () => { S.textScale = +$('setTextSize').value; persist(); applyTextSize(); if (typeof map !== 'undefined' && map) setTimeout(() => map.invalidateSize(), 50); });
   /* (beta 7.16, Theme) Settings › Theme: Light (the default), Dark, or Same as the phone (auto: Dark while the phone is in dark mode); kept on the phone
      with the other settings (S.theme). index.html's first script has put it on the page before anything was drawn (GESAA_THEME): here the choice. */
-  const themeOf = () => (['dark', 'auto'].includes(S.theme) ? S.theme : 'light');
+  const themeOf = () => (['dark', 'auto', 'outdoor'].includes(S.theme) ? S.theme : 'light'); // ((B7) Outdoor: Light made for the sun)
   const applyTheme = () => { if (window.GESAA_THEME) window.GESAA_THEME.set(themeOf()); else document.documentElement.setAttribute('data-theme', themeOf() === 'dark' ? 'dark' : 'light'); $('setTheme').value = themeOf(); };
   applyTheme();
   $('setTheme').addEventListener('change', () => { S.theme = $('setTheme').value; persist(); applyTheme(); LOG.info('theme', S.theme); });
@@ -17984,7 +17984,7 @@
   const PL_FIND_N = 8;
   /* (beta 7.16, Theme) Find a setting finds the app's Theme too (it is in Settings, not in Plan style): after Plan style's rows, where it is; a tap
      opens Settings with its row marked. */
-  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: 'Light, Dark, Same as the phone: dark mode, light mode, night mode, dark theme, light theme, black background, appearance', row: 'setThemeRow', ctl: 'setTheme' }];
+  const APP_FIND = [{ label: 'Theme', where: 'Settings, at the bottom', text: 'Light, Dark, Same as the phone, Outdoor: dark mode, light mode, night mode, dark theme, light theme, black background, appearance, outdoor, bright sun, sunlight, high contrast', row: 'setThemeRow', ctl: 'setTheme' }];
   const appFind = (q) => { const T = window.GESAA_TUTORIAL; return T && T.settings ? T.settings(q, APP_FIND).map((r) => APP_FIND[r.i]) : []; };
   function appFindGo(e) {
     $('plFindQ').value = ''; plFindRender(); $('settingsBtn').click();
