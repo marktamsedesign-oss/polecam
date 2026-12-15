@@ -4,6 +4,56 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.57 / 2.45.58 = main 2.45.58 (on beta 7.56 and main 2.45.57): shared projects never merged, project folders, the template's fonts, the 14 Dec scan fixes and a regression suite that may not shrink
+
+The owner (14 Dec), two briefs: "Push to beta and main if all passed" (shared projects: Replace, Keep both or Cancel, no merge; project
+folders; matching shares), then "Read the prompt and resume with its addtl requirements" (the Globe's KMZ photos, turned pole labels, the
+14 Dec scan fixes, a permanent regression suite, the CEF plan and splicing fixes): "When everything in 7.57 is finished and all tests pass,
+push to BOTH beta and main in this one go". Main takes the beta's files as they are, with its own `VERSION` (`git diff origin/beta` on
+main: the `VERSION` line only). Each change is in the README's "What changed" (13 entries, beta 7.57 / 2.45.58).
+
+1. **Shared projects, team mailbox items and backups are never merged**: Cancel, Keep both or Replace (a project new to the phone: Open);
+   an older update after a newer one is said before Replace. "Only the changes" and every merge path are gone (`shJoin`, `cefMerge`,
+   `spliceMerge`, `drwMerge` …; `tests/share-replace-keepboth.test.cjs` checks none comes back); a changes-only file is refused.
+2. **Update G-eSAA first**: a file made with a newer version is not opened (`fileNewer`, `fileLocked`).
+3. **The plan template, its logo and the CEF template travel with a share** by name and hash, for that project only.
+4. **What a share holds**, shown before it is opened (`fileHolds`).
+5. **Project folders** (`vendor/projfold/`).
+6. **The template's fonts** in the plan PDF and on the Drawing (`vendor/fonts/`, open fonts of the same widths; AutoCAD line fonts in
+   lines).
+7. **The Globe**: a KMZ's photos, its own icons and polygon holes kept, shown and exported; the import says what it left out; the Globe is
+   in a computer's backup.
+8. **Turned pole labels print with Tidy labels**; the Drawing shows the list the export draws.
+9. **The 14 Dec app scan's fixes** (C1 to C14): site details, the existing cable's sheets, the As-Plan reference, custom pole types, a cut
+   reference KMZ, the mailbox, Drawing ids …
+10. **Splicing details and the CEF plan: edits stay where they were made** (E2 to E22), and **letters such as Ñ print in every PDF**.
+11. **A regression suite that may not shrink**: `tests/regression/`, 70 files (one per problem, listed in `REQUIRED.txt`) and 8 helpers;
+    `tests/run_all.py` fails the run when one is missing, not listed or skips; the rules in CLAUDE.md and `tests/README.md`.
+
+Tests changed on purpose (named in the README): `share-merge.test.cjs` and `share-edits.spec.cjs` deleted (they tested the merge);
+`drawing-share.spec`, `share-shown.spec`, `plan-keep.spec`, `splice-v2.test`, `existing-cable.spec` (test 5), `drawing-fixes.spec`
+(test 2), the Python team tests `t2433c`, `t2433d`, `t24332e`, `t24333a`, `t24333c`, `t24333e`, `t24333f`, `t24220b`, `t24220b_v25`,
+`t24218a_v28` (Replace instead of a merge); `globe.test`, `cef-template.test` and `tutorial-search.test` gained tests.
+
+Run before the push (15 Dec), the whole suite (`python3 tests/run_all.py`, 259 files):
+on the beta's copy in two runs (the first stopped at its two-hour limit after 157 files; the second, 99 min, ran the 102 it had not
+reached and again the two that had failed): 221 files passed, 3291 of 3291 checks, none failed, 38 skipped (the files that need private
+inputs). The two that failed in the first run (`drawing-fixes.spec` test 2, `existing-cable.spec` test 5) were tests of the merge; changed
+on purpose (above), 7 of 7 and 5 of 5. Every regression file in `tests/regression/` ran and passed; none skipped.
+On main's copy (the beta's files but `VERSION`), in one run: 221 files passed, 3291 of 3291 checks, none failed, 38 skipped (207 min);
+`tests/offline.test.cjs` 5 of 5 on each copy with its own numbers.
+
+The owner's checks before the push, each a test that ran above: a CEF PDF for PARAÑAQUE with title-block edits and a bold label
+(`regression/cef-bold-label-on-template.test.cjs`, `regression/characters-print-in-every-pdf.test.cjs`); a splicing One PDF after hiding
+a closure, without opening the splicing first (`regression/splice-one-pdf-after-hiding-a-closure.spec.cjs`); a Tidy project with two
+turned labels, the PDF as the Drawing (`regression/tidy-label-turn.test.cjs`, `regression/tidy-label-turn.spec.cjs`); a KMZ made like
+the owner's sample (made-up pins and two photos) in the Globe, both photos shown, the exported KMZ with its photos in `files/`
+(`regression/globe-*.spec.cjs`, in a computer-sized browser: the Globe shows nothing on a phone, by design).
+
+Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
+38 files skipped, among them `t24220b_v25` and `t24218a_v28`, changed on purpose above); the APK on two phones; a share between a
+7.56 phone and a 7.57 phone; Firefox and Safari (the browser tests run in Chromium only).
+
 ## Beta 7.56 / 2.45.57 = main 2.45.57 (on beta 7.55 and main 2.45.56): everything of the beta on main
 
 The owner (13 Dec, with a brief of what main lacked): "Check this file and see to it that all beta features is moved to the main", then
@@ -137,8 +187,8 @@ and 100 polygons in a KMZ that also holds a 31 MB picture, rows dragged, the pro
 beta 764 of 768, 3 skipped (two screenshot tests, the private template), 1 failed: the new rows-dragged test, which looked for the balloon
 before the map had taken the closed one away (0.2 s; three lanes running); the test now waits for that (alone 3 of 3, in the Globe's file
 9 of 9); main, with the test corrected, 612 of 613, 1 skipped, none failed. The regression that needs no private input (`python3
-tests/run_all.py --only regression/`): on beta 38 files passed, 2287 of 2287 checks, none failed (83 min; the 38 files that need private
-inputs skipped); on main: run before its push (see main's copy of this file).
+tests/run_all.py --only regression/`): on beta 38 files passed, 2287 of 2287 checks, none failed (83 min); on main 38 files passed,
+2281 of 2281 checks, none failed (81 min); on both the 38 files that need private inputs skipped.
 
 Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
 38 files skipped); the owner's own large KMZ; the packed KMZ opened in Google Earth; a weak computer; Firefox and Safari (the browser
@@ -168,14 +218,14 @@ website after one reload, a riser by hand's conduit end and length, the riser de
 
 Run before the push (11 Dec), on beta and on main:
 the Globe's own tests (`tests/globe.test.cjs` 20 of 20, `tests/globe.spec.cjs` 5 of 5, its first test the two views), the riser detail's
-(`tests/riser-detail.test.cjs` 11 of 11, `tests/riser-detail.spec.cjs` 3 of 3), `tests/tutorial-search.test.cjs` 42 of 42, the APK
-workflows' check of the app's files (none missing). The quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 748 of 759,
-3 skipped (two screenshot tests, the private template), 8 failed: seven in `tests/drawing-parts.test.cjs` and
-`tests/latlong-format.test.cjs` (change 2: their riser pole with nothing chosen; said in their fixture, then the two files 16 of 16) and
-`team-setup.spec` Scan QR from a picture (its 45 s wait with all lanes running; alone 8 of 8; not these changes); main, with the fixture
-already corrected, 602 of 604, 1 skipped, the one failure the same QR test (alone 8 of 8). The regression that needs no private input
-(`python3 tests/run_all.py --only regression/`): on beta 38 files passed, 2281 of 2281 checks, none failed (83 min; the 38 files that need
-private inputs skipped); on main: run before its push (see main's copy of this file).
+(`tests/riser-detail.test.cjs` 11 of 11, `tests/riser-detail.spec.cjs` 3 of 3), `tests/tutorial-search.test.cjs` 42 of 42, the APK workflows' check
+of the app's files (none missing). The quick suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 748 of 759, 3 skipped (two
+screenshot tests, the private template), 8 failed: seven in `tests/drawing-parts.test.cjs` and `tests/latlong-format.test.cjs` (change 2:
+their riser pole with nothing chosen; said in their fixture, then the two files 16 of 16) and `team-setup.spec` Scan QR from a picture
+(its 45 s wait with all lanes running; alone 8 of 8; not these changes); main, with the fixture already corrected, 602 of 604, 1 skipped,
+the one failure the same QR test (alone 8 of 8). The regression that needs no private input (`python3 tests/run_all.py --only
+regression/`): on beta 38 files passed, 2281 of 2281 checks, none failed (83 min); on main 38 files passed, 2275 of 2275 checks, none
+failed (81 min); on both the 38 files that need private inputs skipped.
 
 Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
 38 files skipped); the Globe with the owner's own road packs; its KMZ opened in Google Earth; the APK on two phones (the Globe is not
@@ -211,8 +261,8 @@ Run before the push (11 Dec), on beta and on main: new `tests/share-shown.spec.c
 suite (`node --test tests/*.test.cjs tests/*.spec.cjs`): beta 727 of 731, 3 skipped (two screenshot tests, the private template), main
 574 of 576, 1 skipped; on both the one failure is `team-setup.spec` Scan QR from a picture (its 45 s wait with all lanes running; alone
 8 of 8 on both; not these changes). The regression that needs no private input (`python3 tests/run_all.py --only regression/`):
-on beta 38 files passed, 2269 of 2269 checks, none failed (81 min; the 38 files that need private inputs skipped); on main: run before its
-push (see main's copy of this file).
+on beta 38 files passed, 2269 of 2269 checks, none failed (81 min); on main 38 files passed, 2263 of 2263 checks, none failed (80 min);
+on both the 38 files that need private inputs skipped.
 
 Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
 38 files skipped), and the APK on two phones.
