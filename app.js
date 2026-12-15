@@ -3963,6 +3963,9 @@
     if (m.kind === 'details') { const v = (MM.lblPin || {})[m.point]; if (Array.isArray(v) && v.length > 2 && v[2] != null) return +v[2]; }
     if (m.kind === 'cable') { const v = (MM.cabPin || {})[m.key]; if (v && v.rot != null) return +v.rot; }
     const t = (MM.mvPin || {})[m.id]; return t && t.rot != null ? +t.rot : null; };
+  /** (beta 7.57, Tidy label turn) An item's angle as kept by hand, as the plan prints it (degrees; null: as the plan puts it): a pole's details read upright, as
+   *  dxftpl.js prints them in Standard and Tidy (readable: a kept -90 prints at 90), so that the Drawing shows the turn the PDF prints, never one only on screen. */
+  const drwRotPrinted = (m, M) => { const r = drwRotOf(m, M); if (r == null || m.kind !== 'details') return r; let d = ((r % 360) + 360) % 360; if (d > 90 && d <= 270) d -= 180; return d; };
   /** Each item drawn where its pin puts it until the plan made with it comes (lifted off the plan by the difference), the others where the plan has them
    *  (one placed by hand and now back to automatic: where it is, until then); a block's photo with its block. After every change and every plan shown.
    *  ((beta 7.11, Drawing tools) and turned, sized, in its colour and font as set since the plan shown was made; a pole moved: there, with what is on it.) */
@@ -3992,7 +3995,7 @@
       else if ((m.kind === 'cable' || m.kind === 'span') && moved.size) { const an = drwAnchorNow(m, M); if (Math.hypot(an[0] - m.anchor[0], an[1] - m.anchor[1]) > 0.02) off = [an[0] - m.anchor[0], an[1] - m.anchor[1]]; }
       if (m.kind === 'gridname' && !pin) { const gs = drwGridShift(); if (gs[0] || gs[1]) off = off ? [off[0] + gs[0], off[1] + gs[1]] : gs; } // ((beta 7.31, instant edits) a sheet's name with its sheet, as the grid is dragged or moved, until the plan made on it comes
       // ((beta 7.11, Drawing tools) turned, sized, its colour or font changed since the plan shown was made)
-      const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = drwRotOf(m, M), X = {};
+      const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = C.rotate ? drwRotPrinted(m, M) : null, X = {}; // ((beta 7.57, Tidy label turn) as the plan prints it; an item the plan cannot turn (can.rotate false): never shown turned
       if (rw != null && Math.abs(((rw - m.box[4] + 540) % 360) - 180) > 0.05) { X.rot = ((rw - m.box[4] + 540) % 360) - 180; X.piv = C.about ? C.about.slice() : [m.box[0], m.box[1]]; }
       const fs = (+sw.scale || 1) / (+sm.scale || 1), fh = (+sw.h || 1) / (+sm.h || 1), f = C.scale && C.text ? fs * fh : C.scale ? fs : C.text ? fh : 1;
       if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } /* ((beta 7.22, parts) a bubble's circle: about its closure) */ // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
@@ -4571,7 +4574,8 @@
   /** Turned (fn(item): its new angle in degrees, counter-clockwise; null: as the plan): a pole's details and a cable label as 7.10 keeps them (their place with
    *  their angle), the rest in mvPin rot (an attachment turns about its pole). */
   function drwRotSet(L, fn, what) {
-    const T = L.filter((m) => canOf(m).rotate); if (!T.length) return; const proj = drw.project, m0 = pmeta(proj), nm = { ...m0 }, PL = drw.ph.plan; let n = 0;
+    const T = L.filter((m) => canOf(m).rotate), no = L.filter((m) => !canOf(m).rotate && fn(m) != null).length; if (no) toast(T.length ? `${no} of them cannot be turned: the plan prints ${no === 1 ? 'it' : 'them'} as ${no === 1 ? 'it is' : 'they are'}` : `${no === 1 ? 'This cannot' : 'These cannot'} be turned: the plan prints ${no === 1 ? 'it as it is' : 'them as they are'}`, 3500); // ((beta 7.57, Tidy label turn) refused with a note, never turned on the screen only
+    if (!T.length) return; const proj = drw.project, m0 = pmeta(proj), nm = { ...m0 }, PL = drw.ph.plan; let n = 0;
     const atNow = (m) => { const i = mvIx(m.id), Lf = PL && PL.lifted ? PL.lifted.get(i) : null, o = Lf ? Lf.off : [0, 0], an = drwAnchorNow(m, nm); return [+(m.box[0] + o[0] - an[0]).toFixed(2), +(m.box[1] + o[1] - an[1]).toFixed(2)]; };
     const plan = [];
     for (const m of T) {
