@@ -2,7 +2,10 @@
  The same synthetic As-Plan as t24220a: the plan DXF job (each fiber in its lane, tags on the span lengths, existing cable blue and
  dashed off the new route, a loop for each fiber: "15m+10m+10m LOOP", "10m LOOP x2"); the Drawing (its labels); Share: the whole
  project carries the fibers; only the changes after a fiber is changed carries the new fibers; a sender's record deletion takes the
- point off the fibers."""
+ point off the fibers.
+ Beta 7.57 (no merge): Share offers only the whole project, and the other phone, which has the project, is asked "already on this
+ phone" and answers Replace: its copy becomes the sender's, so the changed fiber and the deleted point arrive with it (E2, E3: before,
+ each was "Only the changes", put together with the copy there)."""
 import asyncio, sys, os, shutil, json, math, zipfile, io, re
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 sys.path.insert(0, S + '/v17'); sys.path.insert(0, S + '/ext/ezdxf/src'); sys.path.insert(0, S + '/v24220')
@@ -52,13 +55,16 @@ async def share_get(pg, choice, name):
     v = await d.value; f = f'{OUT}/{name}'; await v.save_as(f)
     if await pg.is_visible('#sendNo'): await pg.click('#sendNo')
     await W(pg, 300); return f, dlg
-async def open_file(pg, f):
+async def open_file(pg, f, choose=None):
+    """Opens a shared file: the first question (beta 7.57: what it holds; "Project from …" with Open, or "… is already on this phone" with
+    Replace / Keep both / Cancel) answered with the button named, else its primary button. Returns (the toast, the question's title)."""
     await pg.set_input_files('#sharedInput', f); await pg.wait_for_selector('#askBox:not([hidden])', timeout=30000); await W(pg, 300)
-    await pg.locator('#askBox button.primary').first.click()
+    title = await pg.text_content('#askTitle') or ''
+    await (pg.locator(f'#askBox button:text-is("{choose}")') if choose else pg.locator('#askBox button.primary')).first.click()
     for _ in range(40):
         if not await pg.locator('#askBox:not([hidden])').count() and not await pg.locator('#busy:not([hidden])').count(): break
         await W(pg, 250)
-    await W(pg, 600); return await pg.evaluate("document.getElementById('toast').textContent")
+    await W(pg, 600); return await pg.evaluate("document.getElementById('toast').textContent"), title
 
 async def main():
     async with async_playwright() as p:
@@ -89,26 +95,28 @@ async def main():
         dl = await pg.evaluate("(() => { const d = __polecam.drw || null; return null; })()")
         await pg.screenshot(path=OUT + '/drawing.png')
         await close_sheets(pg)
-        # ---- Share: the whole project, then a fiber changed (only the changes), then a record deleted
+        # ---- Share: the whole project, then a fiber changed, then a record deleted (beta 7.57: the whole project each time, opened with Replace)
         f1, d1 = await share_get(pg, 'The whole project', 'share1.zip')
         cT, pT, eT = await new_ctx(p, OUT + '/ud_t'); await setup(pT, 'Ana Reyes', 'ana.reyes@example.com')
-        t1 = await open_file(pT, f1)
+        t1, a1 = await open_file(pT, f1)
         FT = await pT.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).fibers || []")
-        check('E1. the whole project shared: the other phone has the 4 fibers with their ways', sorted(f['n'] for f in FT) == [1, 2, 3, 4] and [kof.get(x) for x in [f for f in FT if f['n'] == 2][0]['path']][-1] == 'R12', (t1, [(f['n'], len(f['path'])) for f in FT]))
+        check('E1. the whole project shared: the other phone has the 4 fibers with their ways (asked first: Project from Juan Dela Cruz, Open)', sorted(f['n'] for f in FT) == [1, 2, 3, 4] and [kof.get(x) for x in [f for f in FT if f['n'] == 2][0]['path']][-1] == 'R12' and a1 == 'Project from Juan Dela Cruz', (t1, a1, [(f['n'], len(f['path'])) for f in FT]))
         await pg.evaluate("__polecam.setFibers(__polecam.fibers().map((f) => (f.n === 3 ? { ...f, side: 'right', toSt: 'New' } : f)))"); await W(pg, 300)
-        f2, d2 = await share_get(pg, 'Only the changes', 'share2.zip')
-        t2 = await open_file(pT, f2)
+        f2, d2 = await share_get(pg, 'The whole project', 'share2.zip')
+        t2, a2 = await open_file(pT, f2, 'Replace')
         F3 = [f for f in await pT.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).fibers || []") if f['n'] == 3][0]
-        check('E2. a fiber changed, only the changes shared: the other phone has it (Fiber 3 set right, its end New)', F3['side'] == 'right' and F3['toSt'] == 'New', (t2, F3.get('side'), F3.get('toSt')))
+        check('E2. a fiber changed, the whole project shared again (Share offers no Only the changes), opened with Replace: the other phone has it (Fiber 3 set right, its end New)',
+              F3['side'] == 'right' and F3['toSt'] == 'New' and 'Only the changes' not in d2['b'] and a2 == 'FIBERS_PLAN is already on this phone' and '“FIBERS_PLAN” replaced with the one from Juan' in t2, (t2, a2, d2['b'], F3.get('side'), F3.get('toSt')))
         await pg.evaluate("(id) => __polecam.openEditorFor(id)", ids['L5']); await pg.wait_for_selector('#editor:not([hidden])'); await W(pg, 600)
         await pg.click('#edTrash'); await pg.wait_for_selector('#askBox:not([hidden])'); await pg.locator('#askBox button', has_text='Delete').click(); await W(pg, 900); await close_sheets(pg)
         mine = [f for f in await pg.evaluate("__polecam.fibers()") if f['n'] == 3][0]
         adv = await pg.evaluate("__polecam.routeAdvice().map((a) => a.text)")
-        f3, d3 = await share_get(pg, 'Only the changes', 'share3.zip')
-        t3 = await open_file(pT, f3)
+        f3, d3 = await share_get(pg, 'The whole project', 'share3.zip')
+        t3, a3 = await open_file(pT, f3, 'Replace'); gone = not await pT.evaluate("(id) => __polecam.points.some((x) => x.id === id)", ids['L5'])
         F3b = [f for f in await pT.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).fibers || []") if f['n'] == 3][0]
-        check('E3. a pole of Fiber 3 deleted: off the fiber here and on the other phone; the check asks to link its neighbours (CC-4004 → CC-4006)',
-              ids['L5'] not in mine['path'] and ids['L5'] not in F3b['path'] and len(F3b['path']) == 14 and any('Fiber 3: no span CC-4004 → CC-4006' in a for a in adv), (len(mine['path']), len(F3b['path']), adv))
+        LJ, LT = [await x.evaluate("(__polecam.S.meta.FIBERS_PLAN || {}).links || []") for x in (pg, pT)]; j46 = lambda L: any({l[0], l[1]} == {ids['L4'], ids['L6']} for l in L)
+        check('E3. a pole of Fiber 3 deleted, the whole project shared, Replace: off the fiber here and on the other phone (and its record gone there); the RUN goes on from CC-4004 to CC-4006 on a span, here and there (beta 6.8; the check no longer asks to link them)',
+              ids['L5'] not in mine['path'] and ids['L5'] not in F3b['path'] and len(F3b['path']) == 14 and gone and a3 == 'FIBERS_PLAN is already on this phone' and j46(LJ) and j46(LT) and not any('CC-4004 → CC-4006' in a for a in adv), (len(mine['path']), len(F3b['path']), gone, a3, t3, j46(LJ), j46(LT), adv))
         check('E9. no page errors', not errs and not eT, (errs[:4], eT[:4]))
         await ctx.close(); await cT.close()
     print(f'{sum(checks)}/{len(checks)} passed' if all(checks) else f'FAILED {len(checks) - sum(checks)} of {len(checks)}', flush=True)
