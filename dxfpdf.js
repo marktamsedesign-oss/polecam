@@ -24,8 +24,18 @@
      that cannot be read or embedded never stops an export: that font as before (Helvetica, Times, Courier by name), and said (report.fontFail). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./dxftpl.js'), require('./reports.js'), require('./vendor/fonts/gefonts.js'));
-  else root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports, root.GeFonts);
-}(typeof self !== 'undefined' ? self : this, function (T, R, F) {
+  else {
+    // ((beta 7.57, the template's fonts) loaded on a page that has not the font map yet (the app loads it first; a page or a test may not): the map
+    // and its fonts' measures are fetched after this file, from beside it, and toPdf waits for them (fontsReady)
+    let ready = null;
+    if (!root.GeFonts && root.document) {
+      const at = (root.document.currentScript && root.document.currentScript.src) || '', one = (f) => new Promise((res) => { const s = root.document.createElement('script'); s.src = at ? new URL(f, at).href : f; s.async = false; s.onload = res; s.onerror = res; root.document.head.appendChild(s); });
+      ready = Promise.all(['vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js'].map(one));
+    }
+    const F = root.GeFonts || new Proxy({}, { get: (_, k) => (root.GeFonts || {})[k] });
+    root.GeDxfPdf = factory(root.GeDxfTpl, root.PoleReports, F, ready);
+  }
+}(typeof self !== 'undefined' ? self : this, function (T, R, F, fontsReady) {
   'use strict';
   const typ = (r) => r[0][1];
   const get = (r, c, d) => { for (let i = 1; i < r.length; i++) if (r[i][0] === c) return r[i][1]; return d; };
@@ -116,7 +126,7 @@
      The text height stays the capitals' height of the font the style names (Arial 0.718 em, Times New Roman 0.662, Courier New 0.571; Carlito's,
      Caladea's and DejaVu Sans' own), so a text is as wide as AutoCAD draws it. */
   const famOf = (nm) => { const t = F.ttOf(nm); return { fam: t.fam, ...(t.nw ? { nw: t.nw } : {}) }; };
-  const capOf = F.capOf, widthEm = F.widthEm; // (a text's width in em, font size 1: its font's own)
+  const capOf = (...a) => F.capOf(...a), widthEm = (...a) => F.widthEm(...a); // (a text's width in em, font size 1: its font's own)
   const fontRes = (f) => (f && f.x ? `H${(f.hx || 0) + 1}${f.mo ? 'm' : ''}` : `F${1 + F.faceIx(f)}`); // (a page's name for it: F1-F24 a TrueType face, 4 each family; H1… a Hershey font)
   const FONTX = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique', 'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique']; // (a PDF's own fonts: only when a bundled font's file is not there)
   const FONTN = ['Arial', 'TimesNewRoman', 'CourierNew', 'Calibri', 'Cambria', 'Verdana'], FONTS4 = ['', ',Bold', ',Italic', ',BoldItalic'];
@@ -662,6 +672,7 @@
   }
 
   async function toPdf(text, o) {
+    if (fontsReady) await fontsReady; // ((beta 7.57, the template's fonts) this file loaded before the font map: the map first)
     const L = layoutPages(text, o || {}), ff = [];
     try { await F.load(facesUsed(L.pages)); } catch (e) { ff.push(`the fonts: ${String((e && e.message) || e).slice(0, 120)}`); } // ((beta 7.57, the template's fonts) the bundled fonts its pages use, fetched now (the page; in the tests they are read from the folder); one that does not come: named, not embedded)
     const pdf = await writePdf(L.pages, L.images, { ...(o || {}), fontFail: ff });
