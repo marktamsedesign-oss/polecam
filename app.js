@@ -23171,7 +23171,6 @@
     pur.innerHTML = !list.length ? '<option value="">Choose the task category first</option>' : list.length > 1 ? '<option value="" disabled>Choose…</option>' : '';
     list.forEach((p) => pur.add(new Option(`${PURPOSE_LABEL[p]}${p === 'CEF-plan' && !permOk('cef') ? ' 🔒' : ''}`, p))); // ((beta 7.16, Permissions) a CEF-Plan needs CEF plan allowed)
     pur.value = list.includes(keep) ? keep : list.length === 1 ? list[0] : ''; pur.disabled = !list.length;
-    npMark();
     const role = siteRole(npSite);
     $('npScope').hidden = role === 'all';
     $('npScope').textContent = role === 'plan' ? 'Your part of this site: the survey for the As-Plan.' : role === 'build' ? 'Your part of this site: As-Built, PAT, defect cleanup and FAT.' : '';
@@ -23186,7 +23185,26 @@
     $('npName').placeholder = kind === 'stage' && npFile ? 'Optional: taken from the KMZ' : 'Type a name';
     $('npVendor').value = vendorFor(npSite, pur.value);
     $('npAcc').hidden = !acc;
+    ['npLocNeed', 'npVendorNeed', 'npRepNeed'].forEach((id) => { $(id).hidden = k !== 'PAT'; }); // (B6) what completeGaps asks of a PAT, at completion
+    npPickers(); npMark();
   }
+  /** (B6, new project) the four cards and the purpose chips follow #npCat and #npPurpose, which stay (out of sight) as what is read,
+      and what the team code (a field partner's Survey) and the tests set. */
+  const NP_CARD = { survey: 'Survey', PAT: 'PAT', Cleanup: 'Defect cleanup', FAT: 'FAT' };
+  function npPickers() {
+    const cat = $('npCat'), pur = $('npPurpose');
+    $('npCatCards').querySelectorAll('.catcard').forEach((b) => {
+      const o = cat.querySelector(`option[value="${b.dataset.cat}"]`), x = o && /\([^)]*\)$/.exec(o.textContent);
+      b.disabled = !o || o.disabled; b.setAttribute('aria-pressed', String(cat.value === b.dataset.cat));
+      b.querySelector('b').textContent = NP_CARD[b.dataset.cat] + (x ? ` ${x[0]}` : ''); // "Survey (from your coordinator)"
+    });
+    const box = $('npPurposeChips'), opts = [...pur.options].filter((o) => o.value); box.innerHTML = '';
+    if (!opts.length) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Choose the task category first.'; box.appendChild(h); return; }
+    opts.forEach((o) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.p = o.value; b.textContent = o.textContent; b.disabled = pur.disabled; b.setAttribute('aria-pressed', String(pur.value === o.value)); box.appendChild(b); });
+  }
+  function npSetSel(id, v) { const el = $(id); if (el.value === v) return; el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+  $('npCatCards').addEventListener('click', (e) => { const b = e.target.closest('.catcard'); if (b && !b.disabled) npSetSel('npCat', b.dataset.cat); });
+  $('npPurposeChips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b && !b.disabled) npSetSel('npPurpose', b.dataset.p); });
   function renderSites() {
     const src = S.team && S.team.src, rows = src ? visibleTasks() : [];
     $('npSiteBox').hidden = !src;
@@ -23276,19 +23294,24 @@
   $('npKmzBtn').addEventListener('click', () => { $('npKmzInput').value = ''; $('npKmzInput').click(); });
   $('npKmzInput').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; npFile = f; npFileKind = npStageCat() ? 'stage' : 'ref'; npSync(); });
   $('npKmzClear').addEventListener('click', () => { npFile = null; $('npKmzInput').value = ''; npSync(); });
-  /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. */
+  /** Required fields (v2.15): marked with *, outlined in red when empty after Create was tapped. (B6) Every check of Create is said
+      under its field, in the form's order (no toasts): [box, what to say, what to focus]; #npErr is one line under them all. */
   function npMissing() {
-    const k = $('npCat').value, fromFile = npStageCat() && !!npFile, miss = [];
-    if (!k) miss.push(['npCatBox', 'npCat', 'task category']);
-    if (k && !$('npPurpose').value) miss.push(['npPurposeBox', 'npPurpose', 'purpose']);
-    if (!$('npName').value.trim() && !fromFile) miss.push(['npNameBox', 'npName', 'project name']);
-    if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'npStart', 'survey start date']);
+    const k = $('npCat').value, purpose = $('npPurpose').value, name = $('npName').value.trim().slice(0, 100), fromFile = npStageCat() && !!npFile, miss = [];
+    if (purpose && !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) miss.push(['npSiteBox', 'That is not your part of this site.', '#npSitesBtn']);
+    else if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) miss.push(['npSiteBox', 'Your admin requires a site from the online sheet for a new Survey or PAT: choose it here.', '#npSitesBtn']); // v2.41
+    if (!k) miss.push(['npCatBox', 'Choose what kind of task this is.', '#npCatCards .catcard:not(:disabled)']);
+    if (k && !purpose) miss.push(['npPurposeBox', 'Choose the purpose.', '#npPurposeChips .chip:not(:disabled)']);
+    if (!name && !fromFile) miss.push(['npNameBox', 'Type a name for the project.', '#npName']);
+    else if (name && !fromFile && allProjects().includes(name)) miss.push(['npNameBox', `“${name}” is already a project on this phone. Add a number or the date.`, '#npName']);
+    if (k === 'Cleanup' && !npFile) miss.push(['npKmzBox', 'Choose the PAT KMZ you were sent. The cleanup starts from its pins.', '#npKmzBtn']);
+    if (k === 'survey' && !$('npStart').value) miss.push(['npStartBox', 'Choose the day the survey starts.', '#npStart']);
     return miss;
   }
   function npMark() {
-    const miss = npTried ? npMissing() : [], ids = miss.map((m) => m[0]);
-    ['npCatBox', 'npPurposeBox', 'npNameBox', 'npStartBox'].forEach((id) => $(id).classList.toggle('invalid', ids.includes(id)));
-    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? `Required: ${miss.map((m) => m[2]).join(', ')}.` : '';
+    const miss = npTried ? npMissing() : [];
+    ['npSiteBox', 'npCatBox', 'npPurposeBox', 'npNameBox', 'npKmzBox', 'npStartBox'].forEach((id) => { const m = miss.find((x) => x[0] === id), e = $(id.replace(/Box$/, 'Err')); $(id).classList.toggle('invalid', !!m); e.textContent = m ? m[1] : ''; e.hidden = !m; });
+    $('npErr').hidden = !miss.length; $('npErr').textContent = miss.length ? 'Fix the fields marked in red.' : '';
     return miss;
   }
   ['npCat', 'npPurpose', 'npName', 'npStart'].forEach((id) => $(id).addEventListener(id === 'npName' ? 'input' : 'change', () => { if (npTried) npMark(); }));
@@ -23297,12 +23320,11 @@
     const fromFile = npStageCat() && !!f, acc = k !== 'survey';
     if (tmHooks.npCheck && !tmHooks.npCheck(k)) return; // v2.43 beta 2
     npTried = true; const miss = npMark();
-    if (miss.length) { $(miss[0][1]).focus(); return; }
-    if (!purpose || !ROLE_PURPOSES[siteRole(npSite)].includes(purpose)) { toast('That is not your part of this site'); return; }
+    if (miss.length) { // (B6) said under the fields: the first one is brought into view
+      $(miss[0][0]).scrollIntoView({ block: 'center' }); const fe = document.querySelector(miss[0][2]); if (fe) fe.focus({ preventScroll: true });
+      LOG.info('project.new.check', { n: miss.length, first: miss[0][0] }); return;
+    }
     if (k === 'survey' && purpose === 'CEF-plan' && !permGate('cef', 'new project')) return; // (beta 7.16, Permissions)
-    if (k === 'Cleanup' && !f) { toast('Choose the PAT KMZ'); return; }
-    if (siteReq() && (k === 'survey' || k === 'PAT') && S.team && S.team.src && !npSite) { toast('Your admin requires a site from the online sheet for a new Survey or PAT: choose it under Site (online sheet)', 6000); $('npSitesBtn').focus(); return; } // v2.41
-    if (name && !fromFile && allProjects().includes(name)) { toast('A project with that name already exists'); return; }
     const t = npSite, details = { site: $('npLoc').value.trim().slice(0, 120), contractor: $('npVendor').value.trim(),
       ...(acc ? { vendorRep: (S.user && S.user.name) || '', globeRep: $('npGlobe').value.trim().slice(0, 100), inspTypes: npTypesChosen(), date: $('npDate').value || todayIso() } : { startDate: $('npStart').value || todayIso() }), ...(notes ? { notes } : {}) };
     const sm = { ...siteMeta(t), ...details };

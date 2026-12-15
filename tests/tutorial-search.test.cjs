@@ -213,6 +213,8 @@ const LINES = [
   ['B4', 'find button · !magnifier · where is find · map button names · icons only', 'screen'],
   // (B5) the strip says the next step, its own button, Records on the right
   ['B5', '!what to do next · strip above the bottom bar · records button · next button on the map', 'screen'],
+  // (B6) the new project form: the task category as cards, errors under the fields
+  ['B6', '!kind of task · !already a project on this phone · task category cards · needed before you complete', 'newproject'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
