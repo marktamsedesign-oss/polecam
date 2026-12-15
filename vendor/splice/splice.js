@@ -2709,7 +2709,9 @@
         const cands = left ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), leftOf] : O.length ? [T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6), T => above(T, 14), T => below(T, 14)] : CP ? [T => above(T, 0), T => below(T, 0), right, T => above(T, 6), T => below(T, 6)] : [right, T => above(T, 0), T => below(T, 0), T => above(T, 6), T => below(T, 6)];
         labels.push({ set: { u: 'pt:' + id, ow: 'n:' + id }, cands });
         /* [E58] its PORT NOTES: beside it (under its name at a far end), else under or over it (placed after the future cables' notes) */
-        const pnL = P.m.noTerm ? [] : ((P.sites.get(id) || {}).pnote || []);
+        /* (beta 7.57, E22, the owner: "a long reserve-port note prints as one line past its box") each note wrapped to its box's width (as wide as
+           PORT NOTES at least): a long one on as many lines as it needs, under the one before, on the drawing and in the PDF and the DXF */
+        const pnL = P.m.noTerm ? [] : ((P.sites.get(id) || {}).pnote || []).flatMap(s => wrap(s, 1.0, Math.max(BW, textW('PORT NOTES', 1.0, true))));
         if (pnL.length) { const t = [{ s: 'PORT NOTES', o: { bold: true } }].concat(pnL), sN = 1.5, hT = (t.length - 1) * sN, wT = Math.max(...t.map(q => textW(typeof q === 'string' ? q : q.s, 1.0, typeof q !== 'string'))), o = { gap: 1.5 };
           const R = dd => T => T.txs(x0 + BW + 3, b.top - 1.2 - dd, t, 1.0, 'TEXT', o), Lf = dd => T => T.txs(x0 - 3 - wT, b.top - 1.2 - dd, t, 1.0, 'TEXT', o);
           const Bl = dd => T => T.txs(x0, b.top - b.h - 2.6 - dd, t, 1.0, 'TEXT', o), Ab = dd => T => T.txs(x0, b.top + 2 + dd + hT, t, 1.0, 'TEXT', o);

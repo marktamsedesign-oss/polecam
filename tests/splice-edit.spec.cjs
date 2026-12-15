@@ -989,7 +989,9 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
   assert.deepEqual((await pn())[14], Object.assign({}, R, { site: 'Sample Site B' })); assert.deepEqual((await pn())[13], R, 'the others as they were');
   // the detailed drawing: PORT NOTES beside the ODF, nothing over anything
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 400);
-  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
+  /* ((beta 7.57, E22) each note wrapped to its box's width: its lines read together, each one a note's start (P…) or the rest of the one before) */
+  const pnJoin = (L) => L.reduce((o, t) => { if (o.length && !/^(PORT NOTES|P\d)/.test(t)) o[o.length - 1] += ' ' + t; else o.push(t); return o; }, []);
+  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s)).then(pnJoin);
   assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P14 RESERVED ' + D0 + ': SAMPLE SITE B (PLA-0000) / SAMPLE PROJECT', 'P15-16 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
   const clash = () => S(fr, () => window.Splice.clashes(window.UIcore.out('det').prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part));
   assert.deepEqual(await clash(), [], 'nothing over anything');
@@ -1018,7 +1020,7 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
   /* (item 109) an older note ({ site, proj }): read into Site name and Project, its PORT NOTES line as before; a field changed writes project */
   await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('an older note', () => { const A = ST.A; A.term = Object.assign({}, A.term); const t = Object.assign({}, A.term.d7site01); t.pst = Object.assign({}, t.pst, { 30: 'reserve' }); t.pn = Object.assign({}, t.pn, { 30: { site: 'Old Site', proj: 'Old Project' } }); A.term.d7site01 = t; }); }); await wait(page, 300);
   assert.ok((await rows()).includes('P30 Reserved Old Site||Old Project|Not recorded'), 'its project in Project; (item 120) no date kept: none made up: ' + (await rows()).join(' / '));
-  assert.ok((await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s))).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
+  assert.ok((await notes()).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
   await fr.fill('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'PLA-0030'); await fr.press('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'Enter'); await wait(page, 300);
   assert.deepEqual((await pn())[30], { site: 'Old Site', project: 'Old Project', siteId: 'PLA-0030' }, 'written in the new shape (still no date)');
   assert.deepEqual(errors, []);

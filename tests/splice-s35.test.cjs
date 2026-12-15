@@ -74,7 +74,10 @@ test('item 116: a reserve port\'s site, site ID, project and reserve date, a bro
   assert.ok(T.includes('BREAK AT 1,250 m · CUT NEAR POLE 12'));
   assert.ok(T.includes('OLD SITE / OLD PROJECT'));
   const det = SP.build(r.model, ['detailed']).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx').map((p) => String(p.s)));
-  assert.ok(det.includes('PORT NOTES') && det.includes('P40-41 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT'), 'the PORT NOTES kept: ' + det.filter((t) => /RESERVED|BROKEN/.test(t)).join(' | '));
+  /* ((beta 7.57, E22) each note wrapped to its box's width: its lines read together, each one a note's start (P…) or the rest of the one before) */
+  const pnJoin = (L) => L.reduce((o, t) => { if (o.length && !/^(PORT NOTES|P\d)/.test(t)) o[o.length - 1] += ' ' + t; else o.push(t); return o; }, []);
+  const pnL = pnJoin(SP.build(r.model, ['detailed']).sheets.flatMap((s) => s.prims.filter((p) => p.k === 'tx' && /:pn$/.test(p.part || '')).map((p) => String(p.s))));
+  assert.ok(det.includes('PORT NOTES') && pnL.includes('P40-41 RESERVED 2026-12-08: SAMPLE SITE (PLA-0000) / SAMPLE PROJECT'), 'the PORT NOTES kept: ' + pnL.join(' | '));
   // no details: no NOTES column (the sheets as before)
   const r0 = PIPE.recompute(P, { v: 2, A: answered(P), set: { tube: 'lowest' } }, { stage: 'plan' });
   assert.ok(!SP.build(r0.model, ['ftp']).sheets.some((s) => s.prims.some((p) => p.s === 'NOTES (RESERVE / BREAK)')));
