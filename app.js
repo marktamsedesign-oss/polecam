@@ -16036,7 +16036,7 @@
       if (ins) { // v2.43: folded to one line (the files are listed when it is opened)
         const n = (k) => ins.filter((x) => x[0] === k).length;
         $('resultInsideSum').textContent = /\.pdf$/i.test(name) ? `What's in the PDF: ${ins.filter((x) => !x[3]).map((x) => x[1]).join(' · ')}${ins.some((x) => x[3]) ? ` · not in it: ${ins.filter((x) => x[3]).map((x) => x[1]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}` : ''}` // beta 4.6: the One PDF, its parts in order (x[3]: a plan not in it, said too)
-          : `What's in the ZIP: ${[n('DXF') ? `${n('DXF')} DXF` : '', n('PDF') ? `${n('PDF')} PDF` : '', n('JPG') ? 'photos' : '', n('CEF') ? 'CEF plans' : '', n('TXT') ? 'README' : ''].filter(Boolean).join(' · ')}`;
+          : `What's in the ZIP: ${[n('DXF') ? `${n('DXF')} DXF` : '', n('PDF') ? `${n('PDF')} PDF` : '', n('JPG') ? 'photos' : '', n('CEF') ? 'CEF plans' : '', n('TXT') ? 'README' : '', ...ins.filter((x) => x[0] === 'OUT').map((x) => x[1].replace(/^Left/, 'left'))].filter(Boolean).join(' · ')}`; // ((beta 7.57, C10, C11) what the export left out: on the folded line too
       } }
     $('resSave').textContent = NATIVE ? 'Save to Documents' : 'Save to phone';
     $('resShare').hidden = false; // v2.30: always offered; a browser that cannot share this kind of file says what to do instead
@@ -19440,12 +19440,14 @@
     } catch (e) { LOG.warn('plan.row', errInfo(e)); rowNote = `not filled: ${e.message || e}`; }
     if (noPack.length) rowNote += ` · ${noPack.map(({ k, region }) => `${nLoc > 1 ? `place ${k + 1}` : 'the route'} is in no road pack on this phone, so its city / municipality and barangays are not in the table: add Maps → Offline map packs → Roads · ${region || 'its region'} and export again`).join(' · ')}`;
     const LOC = !prev && PST === 'addr' && withPh.length ? await poleLocations(withPh, true).catch(() => new Map()) : new Map();
+    const phLeft = [], noteLeft = []; // ((beta 7.57, the Dec 14 scan, C11) a photo that could not be made, a note whose photo is not on this phone: left out, and now said (the README, the result, the message))
+    const phHad = async (q, pid) => { const ph = await dbGet('photos', pid).catch(() => null); return !!(ph && ph.clean instanceof Blob && ph.clean.size) || !!(Array.isArray(q.photos) && q.photos.length); }; // (a pole with no photo at all, as a pole added on the Globe: none to leave out)
     for (let i = 0; i < withPh.length; i++) {
       if (prev) { const d = await phDims(coverPid(withPh[i]) || withPh[i].id); if (d) photos[withPh[i].id] = { file: `${names[withPh[i].id]}.jpg`, px: d.w, py: d.h }; continue; } // (beta 7.8, Drawing photos) the preview: its size as the export makes it, no file
       busy(`Preparing the photos ${i + 1} / ${withPh.length}`, i / withPh.length);
       const q = withPh[i], band = PST !== 'off' && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { lat: q.lat, lon: q.lon, addr: PST === 'addr' ? LOC.get(q.id) || '' : '', mm: stampMm } : null;
-      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) continue;
-      let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { continue; }
+      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
+      let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       const file = `${names[withPh[i].id]}.jpg`; photos[withPh[i].id] = { file, px: dim.w, py: dim.h }; files.push({ name: file, data: jpg });
     }
     // ((beta 7.12, Drawing edit) the photos added on the Drawing (job.notes, kind photo): each one's JPEG made as the poles' photos are (800 px on its long side), beside
@@ -19454,7 +19456,7 @@
       const gone = new Set();
       for (const n of tools.notes) {
         if (n.kind !== 'photo' || !n.photo) continue; const nt = notesOf(m).find((x) => String(x.id) === n.id), pid = nt && nt.photo ? nt.photo.pid : null;
-        const jpg = pid ? await pdfJpeg(pid, 800, null, null, 0.8).catch(() => null) : null; if (!jpg) { gone.add(n.id); LOG.warn('plan.note.photo', { id: n.id }); continue; } // (its photo not on this phone: the note left out, not an empty frame)
+        const jpg = pid ? await pdfJpeg(pid, 800, null, null, 0.8).catch(() => null) : null; if (!jpg) { gone.add(n.id); noteLeft.push(n.id); LOG.warn('plan.note.photo', { id: n.id }); continue; } // (its photo not on this phone: the note left out, not an empty frame)
         try { const dm = window.PoleReports.jpegInfo(jpg); if (dm && dm.w > 0 && dm.h > 0) { n.photo.px = dm.w; n.photo.py = dm.h; } } catch (e) { /* its size as kept */ }
         files.push({ name: n.photo.file, data: jpg });
       }
@@ -19495,7 +19497,7 @@
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
-    return { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
+    return { phLeft, noteLeft, EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -19507,7 +19509,7 @@
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
     const RH = rhCfg() ? (['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans); or the merged plan only
     const K0 = RH === 'merged' ? 'm' : RH ? 'a' : '', MORE = RH && RH !== 'merged' ? ['b', ...(S.exp.rtaMerge === true ? ['m'] : [])] : []; // (the first plan made; the others: the proposed poles plan, and the merged plan when Also the merged plan)
-    const { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
+    const { phLeft = [], noteLeft = [], EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
     // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
     // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
@@ -19533,7 +19535,7 @@
     const many = outs.length > 1; // ((beta 7.24, RTA strategy) the DXFs of both plans: as several drawings)
     // v2.42.9: the sheets as a PDF too (drawn by the app from each DXF), when ticked on the DXF card: for printing, or when the DXF
     // does not open as it should
-    const pdfFiles = [];
+    const pdfFiles = [], pdfMiss = new Set(); // ((beta 7.57, the Dec 14 scan, C10) the pictures a PDF could not use (an empty grey frame there): said, as C11's)
     if (S.exp.dxfPdf || one) {
       try {
         if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
@@ -19544,7 +19546,7 @@
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
           const pdf = await window.GeDxfPdf.toPdf((outs[k].pout || outs[k].out).text, { /* ((stage 29) the printed plan's sheets: the new fiber scope's when they differ) */ images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
           pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
-          LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
+          LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) }); pdf.report.missing.forEach((x) => pdfMiss.add(String(x)));
         }
       } catch (e) { LOG.warn('export.planpdf', errInfo(e)); pdfFiles.length = 0; toast(one ? 'The plan’s sheets could not be made as a PDF: the One PDF has the other plans only' : 'The PDF of the sheets could not be made: the DXF is in the ZIP', 5000); }
     }
@@ -19598,6 +19600,7 @@
       ...(RF ? (() => { const R0 = outs.map((o) => o.out.report.refs).find(Boolean) || {}; return [`Reference KMZ (${(refInfo(S.project) || {}).name || 'reference'}): ${RF.length} picked item${RF.length === 1 ? '' : 's'} for the plan, drawn with their names on layer PLAN REFERENCE: ${R0.pins || 0} pin${R0.pins === 1 ? '' : 's'}, ${R0.lines || 0} line${R0.lines === 1 ? '' : 's'}, ${R0.areas || 0} area${R0.areas === 1 ? '' : 's'}${R0.outside ? `; ${R0.outside} not on the plan's sheets (left out: the sheets are the route's)` : ''}.`]; })() : []),
       `Right of way (ROW AREA COVERAGE): ${rowNote}.`, '',
       `Left blank (not known to the app; fill them in CAD): ${rp.blanks.join(', ') || 'none'}.`,
+      ...leftLines(phLeft, noteLeft, pdfMiss), // ((beta 7.57, C10, C11) before: left out with no word
       ...(() => { const N = [...new Set(outs.flatMap((o) => o.out.report.notes || []))]; return N.length ? [`Drawing checks (${N.length}): ${N.join(' · ')}.`] : []; })(), // v2.42.8: e.g. an object far from the plan
       ...(() => { const by = new Map(pts.map((p) => [p.id, p])), ids = [...LA.keys()].map((id) => (by.get(id) || {}).poleId || '?'); // v2.42.16
         const entIds = [...OWN.entries()].filter(([, v]) => v === 'entrance').map(([id]) => id), nEntP = entIds.length, nOwn = (q.MLOOP_OWN || 0) - nEntP; // v2.42.18: an entrance loop is counted, not drawn
@@ -19643,10 +19646,11 @@
     busy(false);
     { const RR = dxfRows(), rowOf = (o) => RR[(+String(o.st.id).replace(/\D/g, '') || 1) - 1]; // v2.42.28: the ZIP in plain words
       resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', `${o.dir || ''}${o.file}`, `${o.plan ? `${RH_NAME[o.plan]}. ` : ''}${many && r && PLANS.find((x) => x.k === (o.plan || '')).many ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, f.both ? 'Both plans\u2019 sheets on A3, the RTA plan first, to print' : f.plan ? `${f.label}: its sheets on A3, to print` : 'The sheets on A3, to print']), /* ((beta 7.24, RTA strategy) each plan's) */ ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
-        ...(files.length ? [['JPG', `${files.length + ADD.length} picture${files.length + ADD.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
+        ...(files.length ? [['JPG', `${files.length + ADD.length} picture${files.length + ADD.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing'],
+        ...(leftSay(phLeft, noteLeft, pdfMiss) ? [['OUT', `Left out: ${leftSay(phLeft, noteLeft, pdfMiss)}`, 'Not on the plan: their names are in the README']] : [])]; } // ((beta 7.57, C10, C11))
     offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: `${o.dir || ''}${o.file}`, data: o.out.text })), ...(RH ? files.map((f) => ({ ...f, name: `${RHD[K0]}${f.name}` })).concat(...MORE.map((k) => RHF[k].add.map((f) => ({ ...f, name: `${RHD[k]}${f.name}` })))) : files), ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), /* ((beta 7.24, RTA strategy) both plans: each in its folder, or side by side) */ `${name}${!/_TEST$/.test(name) && cefFiles.length ? tplTestTag('cef') : ''}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) its CEF plans on the testing CEF template: _TEST too)
     { const A = routeAdvice(R), o0 = outs[0], MK0 = o0.out.report.marks || [];
-      toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}`, noPack.length ? 9000 : 5000); }
+      toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}${leftSay(phLeft, noteLeft, pdfMiss) ? ` · left out: ${leftSay(phLeft, noteLeft, pdfMiss)} (see the README)` : ''}`, noPack.length || leftSay(phLeft, noteLeft, pdfMiss) ? 9000 : 5000); }
   }
   /** v2.37: the vicinity picture in grey and darker outside the PROJECT AREA circle (the circle's inside as it is, a soft edge), so the
       route stands out among the houses; the same in AutoCAD and in any PDF converter. vc: [E, N, radius] in UTM metres. */
@@ -28004,6 +28008,11 @@
     return { name: String(t.name || ''), text: t.text, look: t.look || null, kind: t.kind || 'client', note: String(t.note || ''), test: !!t.test, /* (stage 11, templates) its files say _TEST */ fields: { CLIENT: sfGet(F, /client|customer/i) || String(t.client || ''), DWG_NO: sfGet(F, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss } };
   }
   async function cefDxfLib() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); return window.GeDxfTpl; }
+  /** ((beta 7.57, the Dec 14 scan, C10, C11) what an export left out, in words: in a line ('' when nothing), and for the README (each name). */
+  const leftSay = (ph, nt, miss) => [ph.length ? `${ph.length} photo${ph.length === 1 ? '' : 's'}` : '', nt.length ? `${nt.length} photo${nt.length === 1 ? '' : 's'} added on the Drawing` : '', miss.size ? `${miss.size} picture${miss.size === 1 ? '' : 's'} in the PDF` : ''].filter(Boolean).join(', ');
+  const leftLines = (ph, nt, miss) => [...(ph.length ? [`Photos left out (${ph.length}): the photo of ${ph.join(', ')} could not be read on this phone (missing or damaged): the plan has none for ${ph.length === 1 ? 'it' : 'them'}. Take it again or get the project again with its photos.`] : []),
+    ...(nt.length ? [`Photos added on the Drawing left out (${nt.length}): ${nt.length === 1 ? 'its picture is' : 'their pictures are'} not on this phone (added on another phone, or deleted). Get the project again with its photos, or add ${nt.length === 1 ? 'it' : 'them'} again on the Drawing.`] : []),
+    ...(miss.size ? [`Pictures the PDF could not use (${miss.size}): ${[...miss].join(', ')}: an empty frame in the PDF (the DXF names them: keep the JPGs next to it).`] : [])];
   /** A DXF the editor made on the CEF template, printed as the plan's PDF (o.images: the photos and logos by file name, JPEG or PNG). */
   async function cefTplPdf(text, o) {
     if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
@@ -28015,6 +28024,7 @@
     const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
     const pdf = await window.GeDxfPdf.toPdf(String(text), { images, title: String((o && o.title) || 'CEF plan').slice(0, 120), deflate });
     LOG.info('cef.tplpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
+    if (pdf.report.missing.length) toast(`The CEF plan’s PDF: ${pl2(pdf.report.missing.length, 'picture')} could not be used (${pdf.report.missing.slice(0, 3).join(', ')}${pdf.report.missing.length > 3 ? '…' : ''}): an empty frame there`, 7000); // ((beta 7.57, C10) before: in the log only)
     return pdf;
   }
   /** The export's ZIP, made by the app: the editor's files, each photo as the photo store keeps it, and who exported it. */
