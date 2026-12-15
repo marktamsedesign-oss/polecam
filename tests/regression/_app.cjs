@@ -82,6 +82,14 @@ async function open(env, o) {
 }
 
 const closeAll = async (page) => { for (let i = 0; i < 8; i++) { if (!(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length))) return; await page.goBack(); await page.waitForTimeout(500); } };
+/** Projects: the card of a project tapped (it becomes the open project). */
+async function openProject(page, name) {
+  await closeAll(page); if (await page.evaluate((n) => window.__polecam.S.project === n, name)) return; // (it is the open one already: it has no card to tap)
+  await page.evaluate(() => document.getElementById('projectBtn').click()); await page.waitForTimeout(600);
+  await page.evaluate((n) => { const c = [...document.querySelectorAll('#taskList [data-name]')].find((x) => x.dataset.name === n); if (!c) throw new Error(`no card for ${n}`); (c.matches('.task') ? c : c.querySelector('.task') || c).click(); }, name);
+  for (let i = 0; i < 60; i++) { await page.waitForTimeout(150); if (await page.evaluate((n) => window.__polecam.S.project === n, name)) break; }
+  await page.waitForTimeout(600); await closeAll(page); assert.equal(await page.evaluate(() => window.__polecam.S.project), name, `${name} is the open project`);
+}
 const metaOf = (page, n) => page.evaluate((x) => JSON.parse(JSON.stringify(window.__polecam.S.meta[x] || null)), n);
 const metaEdit = (page, n, patch) => page.evaluate(([x, pa]) => { const S = window.__polecam.S; S.meta[x] = { ...S.meta[x], ...pa }; window.__polecam.persist(); }, [n, patch]);
 const recsOf = (page, n) => page.evaluate((x) => JSON.parse(JSON.stringify(window.__polecam.points.filter((p) => p.project === x).sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : 1)))), n);
@@ -160,4 +168,4 @@ function listOf(text, name, known) {
   return out;
 }
 
-module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, zipFiles, zipOf, fileRead, fileWith, src, listOf };
+module.exports = { root, T0, JUAN, MARIA, PEDRO, COMPUTER, PHONE, start, open, poles, row, closeAll, openProject, metaOf, metaEdit, recsOf, projects, said, asked, press, settled, share, offer, openWith, shareRound, zipFiles, zipOf, fileRead, fileWith, src, listOf };
