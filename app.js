@@ -2298,6 +2298,7 @@
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
     $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : window.innerWidth > 700; // folded on a phone until opened
     renderDrawMap(); setWhat(deskOn() && S.drwWhatDesk !== false, false); renderDrawBar(); renderDrawLegend(); // v2.42.28: What to export
+    if (!again) $('drawFontNote').hidden = true; // ((beta 7.57, the template's fonts) said once: not again as the Drawing opens)
     if (!again) plNoticeShow(); // beta 6.7 (UX step 4): once, on a phone that had Plan settings and Drawing style: "now one screen: Plan style"
     if (!again) setTimeout(() => { drwNotesSweep(); }, 4000); // ((beta 7.12, Drawing edit) the photos of notes no longer kept: let go)
     if (cefHooks.drawSync) cefHooks.drawSync(); // beta 4.3: the CEF plans of the tower sites
@@ -3511,6 +3512,7 @@
     if (!drw) return; drwPartsOnce(); drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
     if (drw.selWant && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.selWant) && !drw.add && !drwSels().length) { const w = drw.selWant; drw.selWant = null; drwMvTap(w); } // ((beta 7.12, Drawing edit) a note just added: selected once the plan has it)
     if (drw.plFail && drw.ph && drw.ph.plan && (drw.ph.made || 0) >= drw.plFail.at) { drw.plFail = null; const b = $('drawRegenT'); if (b.classList.contains('fail')) { b.classList.remove('fail'); b.textContent = ''; } } // ((beta 7.16, Fixes) a plan made after it: its failure said no more (the photos shown without the plan, or the one made before: still said))
+    drwFontSay(); // ((beta 7.57, the template's fonts) fonts it does not carry: said once for the template)
     if (said && drw.ph && !drw.plFail) { const b = $('drawRegenT'); b.textContent = `Plan preview made (${Math.max(0.1, (drw.ph.took || drw.ph.ms) / 1000).toFixed(1)} s)`; clearTimeout(drw.plSayT); drw.plSayT = setTimeout(() => { if (b.textContent.startsWith('Plan preview made')) b.textContent = ''; }, 2600); }
   }
   let rkAgainOn = ''; // ((beta 7.14, Roads again) the project whose roads are being got again ('': none), roadsAgain)
@@ -17862,7 +17864,22 @@
   $('drawPlNoteShow').addEventListener('click', () => { $('drawPlNote').hidden = true; openStyle('basic'); });
   $('drawPlNoteOk').addEventListener('click', () => { $('drawPlNote').hidden = true; });
   // beta 6.8 (UX step 6; reviewer): the note is put away by the first touch on the plan (pan, zoom, the Legend, a tool), as OK
-  $('drawWrap').addEventListener('pointerdown', (e) => { const n = $('drawPlNote'); if (!n.hidden && !n.contains(e.target)) n.hidden = true; }, true);
+  $('drawWrap').addEventListener('pointerdown', (e) => { for (const id of ['drawPlNote', 'drawFontNote']) { const n = $(id); if (!n.hidden && !n.contains(e.target)) n.hidden = true; } }, true); // ((beta 7.57, the template's fonts) and the fonts' note)
+  /* (beta 7.57, the template's fonts) The owner: "When a template uses a font that isn't bundled, fall back to the closest family as today, and say so
+     once per template: in the template check in Administration ("Fonts not bundled: XYZ.ttf, printed as Liberation Sans") and as a small note on the
+     Drawing. Never fail the export because of a font." The plan shown has texts in fonts the app does not carry (its list's fonts, as its PDF names them):
+     a small note over the Drawing, once for each template and what it says (S.fontSaid: their hashes, the last 20); put away by OK or the first touch on
+     the plan. Not under automation unless a test asks (drwFontNoteAuto), as the note above. */
+  let drwFontNoteAuto = !navigator.webdriver;
+  function drwFontSay() {
+    const n = $('drawFontNote'), L = drw && drw.ph && drw.ph.list, list = L && Array.isArray(L.fonts) ? L.fonts : []; // (list: the plan's display list as dxfpdf.js made it)
+    if (!list.length || !window.GeFonts || !drwFontNoteAuto || $('drawing').hidden || !$('drawPlNote').hidden) return;
+    const line = window.GeFonts.note(list, 3), k = strHash(`${psTpl()}|${line}`), said = Array.isArray(S.fontSaid) ? S.fontSaid : [];
+    if (!line || said.includes(k)) return;
+    S.fontSaid = [...said, k].slice(-20); persist(); $('drawFontNoteT').textContent = line; n.hidden = false;
+    LOG.info('draw.fonts.note', { fonts: list.length }); // (how many: no font's name in the log)
+  }
+  $('drawFontNoteOk').addEventListener('click', () => { $('drawFontNote').hidden = true; });
   /* ---- beta 6.7 (UX step 5; spec §5 step 5; the owner: "Ensure every new feature to be on [the tutorial] to search it if needed"):
      Find a setting. Every row of Plan style carries its label (data-find; data-findx in Colours and sizes and the Simple drawing's
      own fields): the index is made from them once, and GESAA_TUTORIAL.settings ranks it with the Tutorial's word rules (other
@@ -18305,6 +18322,17 @@
     const o = { ...(S.tplTest || {}) }; delete o[kind]; S.tplTest = o; persist(); LOG.info('tpl.test.clear', { kind });
     tplTestChanged(); toast('Testing template cleared', 2500);
   }
+  /** (beta 7.57, the template's fonts) The owner: say "once per template: in the template check in Administration ("Fonts not bundled: XYZ.ttf, printed
+   *  as Liberation Sans")". texts: the DXFs checked (the made-up plan drawn on the template, else the template; its CEF sheet): the fonts their texts are
+   *  in that the app does not carry (dxfpdf.js fontsOf, as the PDF names them), in one line; '' when every one is bundled. Never throws: a font never
+   *  stops a template. */
+  async function tplFontsLine(texts) {
+    try {
+      if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); const m = new Map();
+      for (const t of texts) if (t) for (const x of window.GeDxfPdf.fontsOf(t, { used: true }).miss) m.set(String(x.font).toLowerCase(), x);
+      return m.size && window.GeFonts ? window.GeFonts.note([...m.values()]) : '';
+    } catch (e) { LOG.warn('tpl.fonts', errInfo(e)); return ''; }
+  }
   /** Load a DXF… (testing): the plan template as Plan file's Load template file takes it (the prepared seed: @@ fields, a GEO sheet), the CEF template
       checked as before (a sheet CEF the CEF can be printed on). back: Load it back… (a template downloaded here and edited in AutoCAD): the plan
       template read and checked as 7.17's round trip did (tidied as a client's DXF is, a made-up plan drawn on it). */
@@ -18328,8 +18356,9 @@
     try { c2 = await tplTestSet(kind, rd.text, { name: f.name, from: back ? 'back' : 'file', ...(look !== undefined ? { look } : {}) }); } finally { busy(false); }
     const kitS = kit && Array.isArray(kit.text) ? ` Its style kit: ${kit.text.filter((x) => x.has).length} of ${kit.text.length} text styles, ${(kit.layers || []).filter((x) => x.has).length} of ${(kit.layers || []).length} layers.`
       : c2 && c2.kit ? ` Its style kit: ${c2.kit.styles[0]} of ${c2.kit.styles[1]} text styles, ${c2.kit.layers[0]} of ${c2.kit.layers[1]} layers${c2.kit.north ? ', the north arrow' : ''}${c2.kit.key ? ', the STYLE KEY' : ''}.` : '';
-    const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : [])];
-    LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)) });
+    const fl = await tplFontsLine([ck && ck.built ? ck.built.text : rd.text]); // ((beta 7.57, the template's fonts) the fonts it uses that the app does not carry)
+    const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : []), ...(fl ? [fl] : [])];
+    LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)), ...(fl ? { fonts: 1 } : {}) });
     await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
   }
   /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
@@ -18640,16 +18669,17 @@
     const m = tprRead(); if (!m) return; const G = await synthReady();
     busy('Making the plan template…'); let made, ck;
     try { await sleep(30); made = G.make(TPR.text, m, TPR.dg); busy('Checking it: a made-up plan drawn on it…'); await sleep(30); ck = G.check(made, m); } finally { busy(false); }
-    TPR.made = made; TPR.check = { ok: ck.ok, problems: ck.problems, notes: ck.notes, tokens: ck.tokens, cef: ck.cef, at: new Date().toISOString() };
+    const fl = await tplFontsLine([ck.built ? ck.built.text : made.plan, made.cef]); // ((beta 7.57, the template's fonts) its fonts the app does not carry: one line of the check
+    TPR.made = made; TPR.check = { ok: ck.ok, problems: ck.problems, notes: ck.notes, tokens: ck.tokens, cef: ck.cef, at: new Date().toISOString(), ...(fl ? { fonts: fl } : {}) };
     const res = $('tplCheckRes'); res.innerHTML = '';
     const d = document.createElement('div'); d.className = `tprres${ck.ok ? '' : ' bad'}`;
     d.innerHTML = `<b></b><ul></ul>`; d.querySelector('b').textContent = ck.ok ? '✓ The made-up plan was drawn on this template: no problem found.' : `${ck.problems.length} problem${ck.problems.length === 1 ? '' : 's'}:`;
-    const ul = d.querySelector('ul'); [...ck.problems, ...ck.notes, `Fields: ${ck.tokens.join(', ') || 'none'}`, made.cef ? `CEF template: sheet ${m.cef}${ck.cef ? `, fields ${ck.cef.tokens.join(', ')}` : ''}` : m.finished ? 'No CEF sheet in their plan: the CEF plan is made as for the company.' : 'No CEF template: the CEF plan keeps its own frame.'].forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    const ul = d.querySelector('ul'); [...ck.problems, ...ck.notes, ...(fl ? [fl] : []), `Fields: ${ck.tokens.join(', ') || 'none'}`, made.cef ? `CEF template: sheet ${m.cef}${ck.cef ? `, fields ${ck.cef.tokens.join(', ')}` : ''}` : m.finished ? 'No CEF sheet in their plan: the CEF plan is made as for the company.' : 'No CEF template: the CEF plan keeps its own frame.'].forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
     res.appendChild(d); $('tprCheck').hidden = false;
     const cv = $('tplCheckPic'), ctx = cv.getContext('2d');
     try { const page = ck.built ? window.GeDxfPdf.layoutPages(ck.built.text, { only: ['GEO'] }).pages[0] : null; if (page) { cv.height = Math.round(cv.width * page.h / page.w); G.paint(ctx, page, cv.width, cv.height, {}); } else ctx.clearRect(0, 0, cv.width, cv.height); } catch (e) { LOG.warn('tpl.checkpic', errInfo(e)); }
     $('tplSave').disabled = !(ck.built && G.seedOk(made.plan));
-    LOG.info('tpl.check', { ok: ck.ok, problems: ck.problems.length, tokens: ck.tokens.length, cef: !!made.cef });
+    LOG.info('tpl.check', { ok: ck.ok, problems: ck.problems.length, tokens: ck.tokens.length, cef: !!made.cef, ...(fl ? { fonts: 1 } : {}) });
     setTimeout(() => { try { $('tprCheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* old WebView */ } }, 50);
   }
   /** Save (stage 11, templates): what the review made becomes the testing template (Administration › Plan templates): its as-plan (Geo), and its CEF
@@ -29275,6 +29305,7 @@
   window.__polecam.drwPlanList = (text, report) => planListPlain(text ? window.GeDxfPdf.planList(text, report) : drw && drw.ph && drw.ph.plan);
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
   window.__polecam.drwFonts = () => { const P = drw && drw.ph && drw.ph.plan, G = window.GeFonts; return { texts: P ? P.texts.map((t) => ({ s: t.s, f: t.f, ff: t.ff || 0, hx: t.hx || 0, mo: t.mo || 0, w: t.w, m: Array.from(t.m), lw: t.lw || 0, c: t.c, sc: t.sc || null })) : null, K: P ? P.K : 0, drawn: drw && drw.planDrawn ? drw.planDrawn.fonts || null : null, loaded: G ? [...G._state.reg].sort() : null, css: G ? G.FACES.map((_, i) => G.css(i)) : null }; }; // ((beta 7.57, the template's fonts) tests: the plan shown's texts as the PDF prints them, the faces loaded for the canvas, how its texts were drawn
+  window.__polecam.drwFontNote = (on) => { if (on != null) drwFontNoteAuto = !!on; return { shown: !$('drawFontNote').hidden, text: $('drawFontNoteT').textContent, said: Array.isArray(S.fontSaid) ? S.fontSaid.length : 0, fonts: drw && drw.ph && drw.ph.list && Array.isArray(drw.ph.list.fonts) ? drw.ph.list.fonts.map((x) => x.font) : null }; }; // ((beta 7.57, the template's fonts) the fonts' note: on under automation (on), what it says)
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
   /* (stage 36, item 128) for the tests: what Route draws as cables (the map: each RUN's line, the spans on no RUN by their cable; the Drawing in its

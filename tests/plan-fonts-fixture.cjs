@@ -39,7 +39,7 @@ function withStyles(seed, styles) {
   return join(D, out);
 }
 
-/** A DXF (a plan made) with texts added to its model space: list: [{ type: 'TEXT' | 'MTEXT', at: [x, y], h, text, style, wf, obl, width (an MTEXT's box), layer,
+/** A DXF (a plan made, or a template) with texts added to its model space: list: [{ type: 'TEXT' | 'MTEXT', at: [x, y], h, text, style, wf, obl, width (an MTEXT's box), layer,
  *  rot (degrees), ha (a TEXT's 72: 1 centred, 2 right) }], their own handles from C000. A TEXT has no width factor or slant of its own unless given. */
 function withTexts(dxf, list) {
   const D = pairs(dxf), P = D.P, out = []; let at = -1, own = null, h = 0xC000;
@@ -47,6 +47,7 @@ function withTexts(dxf, list) {
   if (at < 0) throw new Error('no ENTITIES section');
   let end = at + 1; while (end < P.length && !(code(P[end]) === '0' && val(P[end]) === 'ENDSEC')) end++;
   for (let k = at + 1; k < end && !own; k++) if (code(P[k]) === '330') own = val(P[k]);
+  if (!own) for (let k = 0; k + 1 < P.length && !own; k++) if (code(P[k]) === '0' && val(P[k]) === 'BLOCK_RECORD') { let hd = null; for (let j = k + 1; j < P.length && code(P[j]) !== '0'; j++) { if (code(P[j]) === '5') hd = val(P[j]); else if (code(P[j]) === '2' && /^\*model_space$/i.test(val(P[j]))) own = hd; } } // (a template with nothing in model space: its *Model_Space record)
   if (!own) throw new Error('no entity in model space to read its owner from');
   for (const t of list) {
     const H = (h++).toString(16).toUpperCase(), lay = t.layer || '0';

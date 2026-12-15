@@ -81,10 +81,12 @@
    *  beta 7.4 / 2.45.6: each run with its look as the codes set it, from base (the style's): { s, c (\C: 0 BYBLOCK, 256 BYLAYER),
    *  tc (\c: a true colour, written blue-green-red), b, i (\f…|b1|i1: bold, italic), x (an SHX font: \F…shx), w (\W: width factor),
    *  q (\Q: oblique) }; specials (%%d …) read in each run. */
+  /** (beta 7.57, the template's fonts) an MTEXT's font code (\f…; or \F…;: n 'f' or 'F', a: what is between it and its ';') through the one font map: F.look's answer */
+  const mtFont = (n, a) => { const [nm, ...fl] = String(a).split('|'), shx = /\.shx\s*$/i.test(nm) || (n === 'F' && !fl.length && !/\.\w+\s*$/.test(nm)); return shx ? F.look(/\.shx\s*$/i.test(nm) ? nm.trim() : `${nm.trim()}.shx`, '', 0) : F.look('', nm, (fl.includes('b1') ? 0x2000000 : 0) | (fl.includes('i1') ? 0x1000000 : 0)); };
   function colourRuns(raw, base) {
     const out = [[]], stack = []; let cur = { c: null, tc: null, ...base }, buf = '';
     const flush = () => { if (buf) { out[out.length - 1].push({ ...cur, s: buf }); buf = ''; } };
-    const font = (n, a) => { const [nm, ...fl] = a.split('|'), shx = /\.shx\s*$/i.test(nm) || (n === 'F' && !fl.length && !/\.\w+\s*$/.test(nm)), k = shx ? F.look(/\.shx\s*$/i.test(nm) ? nm.trim() : `${nm.trim()}.shx`, '', 0) : F.look('', nm, (fl.includes('b1') ? 0x2000000 : 0) | (fl.includes('i1') ? 0x1000000 : 0)); missed(k); return { ...k.f }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow) ((beta 7.57, the template's fonts) through the one font map, vendor/fonts/gefonts.js: an SHX font's Hershey font too)
+    const font = (n, a) => { const k = mtFont(n, a); missed(k); return { ...k.f }; }; // ((beta 7.14, Text format) its family: Times, Courier, narrow) ((beta 7.57, the template's fonts) through the one font map, vendor/fonts/gefonts.js: an SHX font's Hershey font too)
     for (let i = 0; i < raw.length; i++) {
       const ch = raw[i], n = raw[i + 1];
       if (ch === '\\' && n !== undefined) {
@@ -136,7 +138,10 @@
   const FONTX = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique', 'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic', 'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique']; // (a PDF's own fonts: only when a bundled font's file is not there)
   const FONTN = ['Arial', 'TimesNewRoman', 'CourierNew', 'Calibri', 'Cambria', 'Verdana'], FONTS4 = ['', ',Bold', ',Italic', ',BoldItalic'];
   let MISS = null; // (the fonts not bundled met while a DXF is drawn: name → { font, as })
-  const missed = (k) => { if (k && k.miss && MISS && k.font) MISS.set(String(k.font).toLowerCase(), { font: k.font, as: k.as }); };
+  const missed = (k) => { if (k && k.miss && MISS && k.font) MISS.set(String(k.font).toLowerCase(), { font: k.font, as: k.as, ...(k.family ? { fam: k.family } : {}) }); };
+  /* ((beta 7.57, the template's fonts) the fonts not bundled, each once: a family an MTEXT names by its own code (\fArial Narrow|…) is not said
+     again when a style's file of that family (ARIALN.TTF) is said */
+  const oneEach = (list) => { const fams = new Set(list.filter((x) => x.fam).map((x) => String(x.fam).toLowerCase())); return list.filter((x) => /\.\w+$/.test(x.font) || !fams.has(String(x.font).toLowerCase())).map((x) => ({ font: x.font, as: x.as })); };
   const LW0 = 0.25; // beta 7.4 / 2.45.6: the line weight "Default" prints with (mm; AutoCAD's LWDEFAULT; 0.18 before)
   /** beta 7.4 / 2.45.6: a STYLE's look: { wf, obl, f }. Bold, italic: the flags of its font (the ACAD xdata: 1000 the font's family,
    *  1071 bit 0x2000000 bold, 0x1000000 italic: an arial.ttf style can be bold so), else its font file's name (arialbd.ttf, …Bold.ttf). An SHX
@@ -159,9 +164,9 @@
       const t = typ(r);
       if (t === 'LAYER') { const nm = get(r, 2), fl = int(r, 70, 0), c = int(r, 62, 7); LAY.set(nm, { color: Math.abs(c) || 7, tc: get(r, 420) != null ? int(r, 420, 0) : null, off: c < 0 || (fl & 1) === 1 || get(r, 290) === '0' || /^\s*0\s*$/.test(String(get(r, 290, '1'))) || /^defpoints$/i.test(nm), lt: get(r, 6, 'Continuous'), lw: int(r, 370, -3) }); LH.set(get(r, 5), nm); }
       else if (t === 'LTYPE') { const pat = all(r, 49).map(Number).filter(Number.isFinite); if (pat.some((x) => x < 0)) LT.set(String(get(r, 2)).toUpperCase(), pat); }
-      else if (t === 'STYLE') { const sl = styleLook(r); ST.set(String(get(r, 2, '')).toUpperCase(), sl); missed(sl); if (sl.big) missed({ miss: true, font: /\.\w+$/.test(sl.big) ? sl.big : `${sl.big}.shx`, as: sl.as }); } // (beta 7.4 / 2.45.6: its fonts' flags; a style's name is read in any case, as AutoCAD reads it)
+      else if (t === 'STYLE') { const sl = styleLook(r); ST.set(String(get(r, 2, '')).toUpperCase(), sl); if (sl.big) sl.bigK = { miss: true, font: /\.\w+$/.test(sl.big) ? sl.big : `${sl.big}.shx`, as: sl.as }; } // (beta 7.4 / 2.45.6: its fonts' flags; a style's name is read in any case, as AutoCAD reads it) ((beta 7.57, the template's fonts) its fonts said when a text is in it: styleOf)
     }
-    const DEFST = { wf: 1, obl: 0, f: { b: false, i: false, x: false, fam: 0, nw: 1, hx: 0, mo: 0 } }, styleOf = (nm) => ST.get(String(nm == null ? 'Standard' : nm).toUpperCase()) || DEFST;
+    const DEFST = { wf: 1, obl: 0, f: { b: false, i: false, x: false, fam: 0, nw: 1, hx: 0, mo: 0 } }, styleOf = (nm) => { const st = ST.get(String(nm == null ? 'Standard' : nm).toUpperCase()) || DEFST; if (st.miss) missed(st); if (st.bigK) missed(st.bigK); return st; }; // ((beta 7.57, the template's fonts) a font not bundled said once a text is drawn in its style: only the fonts that print are named (a template's table can hold dozens it never uses))
     const LTS = (() => { const v = d.headerVar('$LTSCALE'); const n = v ? parseFloat(v[1]) : 1; return Number.isFinite(n) && n > 0 ? n : 1; })();
     const IMGDEF = new Map(); for (const r of S.O) if (typ(r) === 'IMAGEDEF') IMGDEF.set(get(r, 5), String(get(r, 1, '')).replace(/^.*[\\/]/, ''));
     // block boxes (once each), for culling what a viewport does not show
@@ -453,7 +458,7 @@
       const tag = mo.tag instanceof Map && mo.tag.size ? mo.tag : null, opOwn = tag ? [] : null, opLead = tag ? [] : null, opAl = tag ? [] : null; // ((beta 7.10, Drawing labels) mo.tag: handle → item: each operator's item (opOwn), as drawn) ((beta 7.21, fast edits) opLead: a line to what it names) ((beta 7.22, automatic) opAl: a text's alignment)
       if (tag) { tag.cur = -1; tag.ldc = 0; ops.wantAl = true; ops.al = null; ops.push = function (...a) { for (const x of a) { Array.prototype.push.call(this, x); opOwn.push(tag.cur); opLead.push(tag.ldc || 0); opAl.push(this.al); } return this.length; }; }
       draw(skip.size ? model.filter((r) => !skip.has(get(r, 5))) : model, [K, 0, 0, K, -ox * K, -oy * K], { ops, k: K, ltk: pp.k, frozen, inh: { color: [0, 0, 0], lw: -3, lt: null }, depth: 0, cull: mo.cull || null, tag });
-      return { ops, opOwn, opLead, opAl, K, sheet: L.name, origin: [ox, oy], frozen: [...frozen].sort(), fonts: [...MISS.values()], files: Object.fromEntries([...images.values()].filter(Boolean).map((im) => [`Im${im.idx}`, im.file])) };
+      return { ops, opOwn, opLead, opAl, K, sheet: L.name, origin: [ox, oy], frozen: [...frozen].sort(), fonts: oneEach([...MISS.values()]), files: Object.fromEntries([...images.values()].filter(Boolean).map((im) => [`Im${im.idx}`, im.file])) };
     }
     if (o.model) return modelOps(o.model);
     const pages = [];
@@ -480,7 +485,7 @@
       pages.push({ name: L.name, w: W, h: H, ops });
       rep.sheets.push(L.name);
     }
-    return { pages, images: [...images.values()].filter(Boolean), report: { sheets: rep.sheets, pictures: rep.pictures, missing: [...rep.missing], fonts: [...MISS.values()] } }; // ((beta 7.57, the template's fonts) fonts: those not bundled [{ font, as }], to be said once)
+    return { pages, images: [...images.values()].filter(Boolean), report: { sheets: rep.sheets, pictures: rep.pictures, missing: [...rep.missing], fonts: oneEach([...MISS.values()]) } }; // ((beta 7.57, the template's fonts) fonts: those not bundled [{ font, as }], to be said once)
   }
 
   /* (beta 7.57, the template's fonts) What the pages use of each font: Map(its page name, F1… a TrueType face, H1… a Hershey font → the Windows-1252 codes
@@ -1128,15 +1133,20 @@
 
   /** (beta 7.57, the template's fonts) Every text style of a DXF (a template, a plan) and the font it is printed with: { styles: [{ name, file (its font
    *  file), big (its big font), family (its TrueType family: the ACAD xdata), wf (width factor), obl (oblique angle), h (fixed height, 0 none), b, i (bold,
-   *  italic), x (an SHX font), as (the bundled font it prints with), miss (true: not bundled, a stand-in) }], miss: [{ font, as }], note: F.note's line
-   *  ('' when every font is bundled) }. Never throws: { styles: [], miss: [], note: '' } for what is not a DXF. */
-  function fontsOf(text) {
+   *  italic), x (an SHX font), as (the bundled font it prints with), miss (true: not bundled, a stand-in), used (a text is in it) }], miss: [{ font, as }],
+   *  note: F.note's line ('' when every font is bundled) }. o.used: miss and note name only the fonts its texts are in (a TEXT, an MTEXT, an attribute in
+   *  the drawing or in a block, by its style or an MTEXT's own font code), as the PDF names them: a template's table often holds styles nothing uses
+   *  (Administration's template check). Never throws: { styles: [], miss: [], note: '' } for what is not a DXF. */
+  function fontsOf(text, o) {
     try {
-      const d = new T.Doc(text), S = T.structure(d), styles = [], miss = new Map(), add = (font, as) => { if (font) miss.set(String(font).toLowerCase(), { font, as }); };
-      for (const r of S.T) { if (typ(r) !== 'STYLE') continue; const k = styleLook(r); if (!k.file && !k.family) continue;
-        styles.push({ name: String(get(r, 2, '')), file: k.file, big: k.big, family: k.family, wf: k.wf, obl: k.obl, h: k.h, b: !!k.f.b, i: !!k.f.i, x: !!k.f.x, as: k.as, miss: !!k.miss });
-        if (k.miss) add(k.font, k.as); if (k.big) add(/\.\w+$/.test(k.big) ? k.big : `${k.big}.shx`, k.as); }
-      const list = [...miss.values()]; return { styles, miss: list, note: F.note(list) };
+      const d = new T.Doc(text), S = T.structure(d), styles = [], miss = new Map(), add = (font, as, fam) => { if (font) miss.set(String(font).toLowerCase(), { font, as, ...(fam ? { fam } : {}) }); };
+      const used = new Set(), only = !!(o && o.used);
+      for (const r of [...S.E, ...S.B]) { const t = typ(r); if (t !== 'TEXT' && t !== 'MTEXT' && t !== 'ATTRIB' && t !== 'ATTDEF') continue; used.add(String(get(r, 7, 'Standard')).toUpperCase());
+        if (t === 'MTEXT' && only) { const raw = uni(all(r, 3).join('') + get(r, 1, '')).replace(/\\\\/g, ''); for (const m of raw.matchAll(/\\([fF])([^;]*);/g)) { const k = mtFont(m[1], m[2]); if (k.miss) add(k.font, k.as); } } }
+      for (const r of S.T) { if (typ(r) !== 'STYLE') continue; const k = styleLook(r); if (!k.file && !k.family) continue; const nm = String(get(r, 2, '')), u = used.has(nm.toUpperCase());
+        styles.push({ name: nm, file: k.file, big: k.big, family: k.family, wf: k.wf, obl: k.obl, h: k.h, b: !!k.f.b, i: !!k.f.i, x: !!k.f.x, as: k.as, miss: !!k.miss, used: u });
+        if (only && !u) continue; if (k.miss) add(k.font, k.as, k.family); if (k.big) add(/\.\w+$/.test(k.big) ? k.big : `${k.big}.shx`, k.as); }
+      const list = oneEach([...miss.values()]); return { styles, miss: list, note: F.note(list) };
     } catch (e) { return { styles: [], miss: [], note: '' }; }
   }
   return { toPdf, layoutPages, writePdf, modelList, planList, planMove, planNudge, planEdit, planDrop, peColor, peLw, ACI, plain, fontsOf, fonts: F };

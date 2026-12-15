@@ -482,7 +482,7 @@ svg.dpi{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .drwsetbtn svg{width:20px;height:20px;flex:none}.drwsetbtn .sm{display:none}
 @media (max-width:374px){.drwsetbtn{padding:0 9px}.drwsetbtn .lg{display:none}.drwsetbtn .sm{display:inline}} /* (a 360 px phone: Style, the title keeps its room) */
 .drwcmdbtn[hidden]{display:none}.drwcmdbtn svg{width:22px;height:22px}@media (max-width:699px){.drwcmdbtn{min-width:44px;min-height:44px;padding:0;justify-content:center}.drwcmdbtn .lg{display:none}} /* (beta 7.22, command line) Command: its icon alone on a phone, finger-sized */
-.drwnote{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:max-content;max-width:min(560px,calc(100% - 24px));padding:8px 10px;border-radius:12px;background:var(--float,rgba(255,255,255,.97));color:var(--float-ink,#1b1b1b);border:1.5px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:calc(13px * var(--fs))}.drwnote[hidden]{display:none}.drwnote span{flex:1 1 200px}
+.drwnote{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:max-content;max-width:min(560px,calc(100% - 24px));padding:8px 10px;border-radius:12px;background:var(--float,rgba(255,255,255,.97));color:var(--float-ink,#1b1b1b);border:1.5px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:calc(13px * var(--fs))}.drwnote[hidden]{display:none}#drawFontNote{font-size:calc(12px * var(--fs))} /* (beta 7.57, the template's fonts) the small note: the fonts the app does not carry */.drwnote span{flex:1 1 200px}
 .drwnote{top:calc(44px * var(--fs) + 14px)}#drawWrap:has(> #drawXHid:not([hidden])) > .drwnote{top:calc(116px + 6px * var(--fs))} /* beta 6.8 (UX step 6; reviewer): under the top chips (Legend, the drawing shown, N hidden), never over them; a touch on the plan puts it away */
 @media (max-width:899px){.drwnote{left:12px;right:calc(var(--tap) + 24px);transform:none;width:auto;max-width:none}} /* (a phone: clear of the round tools at the right) */
 .pssub{margin:4px 0 8px}
@@ -2422,6 +2422,7 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
     <p class="drwhint" id="drawHint"></p>
     <!-- beta 6.7 (UX step 4): said once, to a phone that had the two old screens; it does not block anything -->
     <div class="drwnote" id="drawPlNote" role="status" hidden><span>Plan settings and Drawing style are now one screen: <b>Plan style</b>.</span><button type="button" class="btn sm" id="drawPlNoteShow">Show me</button><button type="button" class="btn sm" id="drawPlNoteOk">OK</button></div>
+    <div class="drwnote" id="drawFontNote" role="status" hidden><span id="drawFontNoteT"></span><button type="button" class="btn sm" id="drawFontNoteOk">OK</button></div>
     <div id="drawInfo" hidden></div>
     <!-- (beta 7.11, Drawing tools) the owner: "Adjust Font size, Style and Color. Also rotate the elements, models and labels as necessary. This will be put as a toolbar
          that only appears when something is selected. Either it will edit all related or just the specific selections." Shown only while something on the plan is

@@ -167,13 +167,22 @@ test('a font that is not bundled: its nearest family, named in the PDF\'s report
   const { text, L } = made(), pdf = await PDF.toPdf(text, { deflate }), has = (list, font, as) => list.some((x) => x.font === font && x.as === as);
   for (const [nm, list] of [['the PDF\'s report', pdf.report.fonts], ['the Drawing\'s list', L.fonts]]) { assert.ok(has(list, 'DemoGrotesk.ttf', 'Liberation Sans'), `${nm}: DemoGrotesk.ttf, printed as Liberation Sans`); assert.ok(has(list, 'ARIALN.TTF', 'Liberation Sans narrowed'), `${nm}: Arial Narrow`); assert.ok(!list.some((x) => /^(arial|times|courbd)\.ttf$|^(romans|txt)\.shx$/.test(x.font)), `${nm}: no bundled font named`); }
   assert.match(F.note(L.fonts), /DemoGrotesk\.ttf/); assert.equal(F.note(pdf.report.fonts), F.note(L.fonts), 'said the same in both places');
-  assert.match(F.note(L.fonts, 3), /^Fonts not bundled: [^,;]+, [^,;]+, [^,;]+ and \d+ more, printed as Liberation Sans; /, 'the Drawing\'s small note: three named, then how many more');
+  // ((beta 7.57, job c) only the fonts a text is in: the template's styles no text uses (the made-up seed's thirteen OpenSans files) are not named; a big font with its style)
+  // (a family an MTEXT names by its own code, \fArial Narrow|… or \fDemo Grotesk|…, is not said again beside its style's file)
+  for (const list of [pdf.report.fonts, L.fonts]) assert.deepEqual(list.map((x) => x.font).sort(), ['ARIALN.TTF', 'DemoGrotesk.ttf', 'demobig.shx'], 'only the fonts that print, each once');
+  assert.equal(F.note(L.fonts), 'Fonts not bundled: ARIALN.TTF, printed as Liberation Sans narrowed; DemoGrotesk.ttf, printed as Liberation Sans; demobig.shx, printed as Hershey simplex');
+  assert.equal(F.note(['A', 'B', 'C', 'D', 'E'].map((x) => ({ font: `Demo${x}.ttf`, as: 'Liberation Sans' })), 3), 'Fonts not bundled: DemoA.ttf, DemoB.ttf, DemoC.ttf and 2 more, printed as Liberation Sans', 'the Drawing\'s small note: three named, then how many more');
   assert.equal(F.note([{ font: 'XYZ.ttf', as: 'Liberation Sans' }]), 'Fonts not bundled: XYZ.ttf, printed as Liberation Sans'); assert.equal(F.note([]), '');
   const t = L.texts.find((x) => x.s === 'ZqMISSING ZqText Zq123'); assert.deepEqual([t.ff || 0, t.f, !!t.hx], [0, 0, false], 'drawn with Liberation Sans');
   const n = L.texts.find((x) => x.s === 'ZqNARROW ZqText Zq123'), a = L.texts.find((x) => x.s === 'ZqARIAL ZqText Zq123'); near(Math.hypot(n.m[0], n.m[1]) / 1.2, 0.82 * Math.hypot(a.m[0], a.m[1]) / 0.9, 1e-3, 'Arial Narrow: narrowed to 0.82');
   // an MTEXT's font code that is not bundled: named too
   const L2 = PDF.planList(FX.withTexts(text, [{ type: 'MTEXT', at: [E0, N0 + 60], h: 3, width: 0, text: '{\\fDemo Slab Serif|b0|i0;ZqSlab}', style: 'DEMO ARIAL' }]), made().r.report);
   assert.ok(has(L2.fonts, 'Demo Slab Serif', 'Liberation Serif')); assert.equal(L2.texts.find((x) => x.s === 'ZqSlab').ff, 1);
+  // (beta 7.57, job c) Administration's template check (fontsOf with used): the fonts the template's texts or the plan's are in, by style or by an MTEXT's own code
+  const U = PDF.fontsOf(FX.withTexts(text, [{ type: 'MTEXT', at: [E0, N0 + 60], h: 3, width: 0, text: '{\\fDemo Slab Serif|b0|i0;ZqSlab}', style: 'DEMO ARIAL' }]), { used: true });
+  assert.deepEqual(U.miss.map((x) => x.font).sort(), ['ARIALN.TTF', 'Demo Slab Serif', 'DemoGrotesk.ttf', 'demobig.shx'], 'the fonts its texts are in'); assert.ok(U.styles.find((x) => x.name === 'DEMO TIMES').used && !U.styles.find((x) => x.name === 'OpenSans').used, 'each style: used or not');
+  assert.deepEqual(U.note.replace(/^Fonts not bundled: /, '').split('; ').sort(), ['ARIALN.TTF, printed as Liberation Sans narrowed', 'Demo Slab Serif, printed as Liberation Serif', 'DemoGrotesk.ttf, printed as Liberation Sans', 'demobig.shx, printed as Hershey simplex'], 'one line, each font once (in the order met)');
+  assert.equal(PDF.fontsOf(SEED, { used: true }).note, '', 'the template alone: its own texts are in fonts that are bundled (its made-up styles: no text in them yet)'); assert.match(PDF.fontsOf(SEED).note, /OpenSans-Light\.ttf/, 'without used: every style\'s font');
 });
 
 test('an export never fails for a font: the font named as before, and what happened said', async () => {

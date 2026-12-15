@@ -77,12 +77,16 @@ async function open(o) {
     await new Promise((res, rej) => { const r = indexedDB.open('polecam'); r.onsuccess = () => { const d = r.result, tx = d.transaction('packs', 'readwrite'); tx.objectStore('packs').put({ k: '~dxfseed', text }); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
     const S = window.__polecam.S; S.dxfSeed = { name: 'plan-seed-made-up-fonts.dxf', size: text.length, at: '2026-11-01T08:00:00.000Z', from: 'file', id: '' }; window.__polecam.persist();
   }, SEED);
+  await hookExport(page);
+  return { ctx, page, errors };
+}
+/** Each export's DXF and report kept (window.__exp): the builder on the page, as the export runs it */
+async function hookExport(page) {
   await page.evaluate(async () => { // (each export's DXF and report: the builder on the page, as the export runs it)
     if (!window.GeDxfTpl) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'dxftpl.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const T = window.GeDxfTpl, real = T.build; T.__w = true; window.__exp = []; // (__w: the export builds on the page, wrapped)
     T.build = function (seed, job) { const out = real.call(this, seed, job); window.__exp.push({ text: out.text, report: JSON.parse(JSON.stringify({ grid: out.report.grid, movable: out.report.movable })) }); return out; };
   });
-  return { ctx, page, errors };
 }
 const closeAll = async (page) => { for (let i = 0; i < 8; i++) { if (!(await page.evaluate(() => document.querySelectorAll('section.sheet:not([hidden])').length))) return; await page.goBack(); await page.waitForTimeout(500); } };
 const pl = (page) => page.evaluate(() => window.__polecam.drwPlan());
@@ -121,4 +125,16 @@ async function fontsNow(page) {
   let F = await fontsOf(page); for (let i = 0; i < 40 && !(F.drawn && F.drawn.own > 0 && F.drawn.near === 0); i++) { await page.waitForTimeout(250); await page.evaluate(() => window.__polecam.drwRedraw()); F = await fontsOf(page); }
   return F;
 }
-module.exports = { useApp, open, closeAll, pl, fontsOf, fontsNow, drawing, shown, fills, exportDxf, pdfOf, faceOf, FONT_OF, NAME, SHOTS, SEED };
+/** (beta 7.57, the template's fonts) The page opened again (the app started again: what it keeps kept), ready as open leaves it. */
+async function reopen(page) {
+  await page.reload(); await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(1200); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); await page.addStyleTag({ content: '#toast{display:none!important}' });
+  await hookExport(page);
+}
+/** The Drawing's small note of the fonts not bundled: { shown, text, said (templates said) }; on: shown under automation too (the app's hook) */
+const fontNote = (page, on) => page.evaluate((o) => window.__polecam.drwFontNote(o), on == null ? null : !!on);
+/** Waits (5 s at most) until the note is shown: what it says */
+async function fontNoteShown(page) { let N = await fontNote(page); for (let i = 0; i < 40 && !N.shown; i++) { await page.waitForTimeout(125); N = await fontNote(page); } return N; }
+/** A line "Fonts not bundled: a, printed as X; b, printed as Y" as its parts, sorted (the fonts are named in the order the texts meet them) */
+const noteParts = (line) => String(line || '').replace(/^Fonts not bundled: /, '').split('; ').sort();
+module.exports = { useApp, open, reopen, closeAll, pl, fontsOf, fontsNow, drawing, shown, fills, exportDxf, pdfOf, faceOf, fontNote, fontNoteShown, noteParts, FONT_OF, NAME, SHOTS, SEED, app: () => ({ browser, base }) };
