@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a pin of an imported KMZ has two photos (G-eSAA's own KMZ writes <img src="files/…" width="320"/> in the description
    and puts the photos in files/ of the KMZ); clicked in the Globe, its balloon showed the word "[picture]" twice and no photo.
    The balloon shows them now: each from what the Globe keeps (never from an address of the file), as wide as the file says and never

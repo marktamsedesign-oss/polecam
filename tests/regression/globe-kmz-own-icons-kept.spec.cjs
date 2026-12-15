@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a KMZ whose pins have icons of their own (pictures in the KMZ, named by its styles' <Icon><href>files/…</href>) came
    into the Globe with every such pin drawn as the Globe's red pin; Export KMZ then wrote the Globe's pin in their place.
    A pin's own icon is now kept as the photos are (a picture inside the KMZ only, the same 8 MB limit, a picture by its first bytes), drawn

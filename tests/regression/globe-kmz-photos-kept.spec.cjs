@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in the Globe, a KMZ exported by G-eSAA (doc.kml and its photos in files/) was imported, and the pins' photos were gone:
    only the .kml inside the zip was read, the files/*.jpg were skipped and never kept. They are now taken out of the KMZ as it is imported:
    the ones a description points at by a path inside the zip (files/x.jpg, ./Files/X.JPG, %20 read), each a picture by its first bytes and

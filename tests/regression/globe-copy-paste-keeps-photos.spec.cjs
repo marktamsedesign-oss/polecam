@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw (asked for with the photos of a KMZ, 14 Dec): Copy, Cut and Paste of pins and folders (2.45.56) must keep their photos.
    A pasted pin names the same kept photos as the one it was copied from (the Globe's own key in its description), so its balloon shows them
    and Export KMZ writes them; a cut and pasted one keeps them where it goes; a copy still shows them when the original was deleted before the

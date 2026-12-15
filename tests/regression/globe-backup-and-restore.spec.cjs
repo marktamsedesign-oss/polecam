@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the Dec 14 app scan, item C7; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the Globe's plan lived only in that browser (its own database on the computer), in no backup: a browser cleared or a
    computer changed, and the plan was gone, with its photos and icons. Now the Layers' menu (a right-click on their empty part) has Back up
    the Globe (one ZIP: the items as they are, and each photo and icon kept with the plan, once) and Restore the Globe from a backup…; and the

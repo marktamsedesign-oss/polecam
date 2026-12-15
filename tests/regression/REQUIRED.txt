@@ -22,3 +22,13 @@ version-lock-newer-file.spec.cjs
 project-folders.spec.cjs
 project-folders.test.cjs
 share-summary-single-and-bundle.test.cjs
+globe-backup-and-restore.spec.cjs
+globe-balloon-shows-kept-photos.spec.cjs
+globe-copy-paste-keeps-photos.spec.cjs
+globe-export-writes-photos-back.spec.cjs
+globe-import-says-what-was-cut.spec.cjs
+globe-kmz-own-icons-kept.spec.cjs
+globe-kmz-photos-kept.spec.cjs
+globe-photo-deleted-with-its-last-pin.spec.cjs
+globe-picture-only-by-its-own-key.test.cjs
+globe-polygon-holes-kept.spec.cjs

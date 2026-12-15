@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: in the Globe, a pin of a KMZ whose description holds photos showed "[picture] [picture] Existing…": every picture of a
    description was turned into a word, the ones the KMZ itself carries too. A picture the Globe keeps is now let through, and only that one:
    its src must be the Globe's own key ("gimg:" and 32 hex digits). An address (http, https) is still a link; data:, javascript:, blob:,

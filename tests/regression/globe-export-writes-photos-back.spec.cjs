@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the photos of an imported KMZ were kept and shown in the Globe, but Export KMZ left them out: the KMZ made from the
    plan had no files/ for them, and its descriptions named them by the Globe's own key (gimg:…), which means nothing in Google Earth.
    Export KMZ now writes each kept photo into files/ of the KMZ, once however many pins show it, under the name its file had (a second

@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the Globe's Import cut what was too long without a word: a name over 200 characters, a description over 16,000, more
    than 200 fields of extended data, a field name over 200 or a value over 2,000 characters were cut, and pictures that are not files of
    the KMZ (on the internet, or written into the file's text) were not shown; the Import box and its last message said nothing of it.

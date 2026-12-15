@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: the photos kept from a KMZ stayed on the computer for ever: deleting the pins (or the folder) that showed them, or
    taking the picture out of a description, left every photo in the Globe's database, taking room for nothing.
    A kept photo is now deleted once no item names it any more: after a delete, after the editor closes on a description that no longer

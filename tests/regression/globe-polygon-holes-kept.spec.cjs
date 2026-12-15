@@ -1,4 +1,5 @@
-/* REGRESSION: do not delete or weaken. If the behaviour must change, update this test on purpose and say so in the README's "What changed".
+/* Regression test (found 2026-12-14 in the 7.57 prompt, part A; fixed in Beta 7.57 / 2.45.58). Do not delete or weaken; if behaviour must change,
+   update this test on purpose and say so in the README ("What changed").
    What the user saw: a polygon of a KMZ with holes (a lot with a building left out, an area round a pond: KML's innerBoundaryIs) came into
    the Globe whole: the holes were filled in, a click in a hole opened the polygon's balloon, its area counted the holes, and Export KMZ
    wrote it back without them. Only the outer boundary was read.
