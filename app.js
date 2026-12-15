@@ -2621,6 +2621,43 @@
   }
   /** The stores as they are now taken as seen (what a merge wrote keeps the dates it came with). */
   const drwRefSync = (proj) => { const m = rhRealOf(proj) || pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_ALL.map((k) => [k, m[k]]))); };
+  /* (beta 7.57, cable label edits) The plan renames an id it gave before (a cable label's, dxftpl.js keysNow; report.idsMoved { oldId: newId }): the
+     project's Drawing edits kept under the old one are renamed once (drwIdsMove, as the plan shown comes), so they are the item's own again (its place,
+     turn, style, words, hiding, draw order, in each RTA plan's own edits too) and a later edit of it (shown again, put back) is not undone by the old
+     one, which the plan would still read. The dates go with them (drwAt, drwGone): renaming is no edit and is sent to no one; a teammate's phone renames
+     its own. idsMovedMeta: the meta renamed; null: nothing to rename. */
+  const ID_STORES = DRW_MAP.filter((k) => !['phPin', 'numPin', 'lblPin', 'poleAt', 'mvKind'].includes(k)); // (the stores kept by item id; cabPin's ids without cab:)
+  function idsMovedMeta(m, moved) {
+    const to = (id) => (Object.prototype.hasOwnProperty.call(moved, id) && typeof moved[id] === 'string' ? moved[id] : null);
+    const ren = (st, it) => { const t = to(st === 'cabPin' ? `cab:${it}` : String(it)); return t == null ? null : st === 'cabPin' ? (t.startsWith('cab:') ? t.slice(4) : null) : t; };
+    const reObj = (st, o) => { if (!o || typeof o !== 'object' || Array.isArray(o)) return null; let out = null; for (const k of Object.keys(o)) { const nk = ren(st, k); if (nk == null || nk === k) continue; out = out || { ...o }; if (!(nk in o)) out[nk] = o[k]; delete out[k]; } return out; }; // (one under both: the new one's)
+    const reOrd = (L) => (Array.isArray(L) && L.some((x) => x && x.id != null && to(String(x.id))) ? L.map((x) => (x && x.id != null && to(String(x.id)) ? { ...x, id: to(String(x.id)) } : x)) : null);
+    let nm = null; const put = (k, v) => { if (v) { nm = nm || { ...m }; nm[k] = v; } };
+    ID_STORES.forEach((st) => put(st, reObj(st, m[st]))); put('mvOrder', reOrd(m.mvOrder));
+    if (m.rtaEd && typeof m.rtaEd === 'object') { let R = null; // (each RTA plan's own edits: set / del by item, its own draw order)
+      for (const [k, E] of Object.entries(m.rtaEd)) { if (!E || typeof E !== 'object') continue; let E2 = null;
+        for (const part of ['set', 'del']) for (const [st, o] of Object.entries(E[part] || {})) { const o2 = ID_STORES.includes(st) ? reObj(st, o) : null; if (o2) { E2 = E2 || { ...E }; E2[part] = { ...E2[part], [st]: o2 }; } }
+        const ord = E.one && reOrd(E.one.mvOrder); if (ord) { E2 = E2 || { ...E }; E2.one = { ...E.one, mvOrder: ord }; }
+        if (E2) { R = R || { ...m.rtaEd }; R[k] = E2; } }
+      put('rtaEd', R); }
+    for (const dk of ['drwAt', 'drwGone']) { const D = m[dk]; if (!D || typeof D !== 'object') continue; let D2 = null; // (when each was made: with it)
+      for (const [st, o] of Object.entries(D)) { let o2 = null;
+        if (st === 'rtaEd' && o && typeof o === 'object') for (const fk of Object.keys(o)) { let a = null; try { a = JSON.parse(fk); } catch (e) { a = null; } const nk = Array.isArray(a) && a.length === 4 && ID_STORES.includes(a[2]) ? ren(a[2], a[3]) : null; if (nk == null || nk === a[3]) continue; const k2 = rtaKey(a[0], a[1], a[2], nk); o2 = o2 || { ...o }; if (!(k2 in o)) o2[k2] = o[fk]; delete o2[fk]; }
+        else if (st === 'mvOrder' || ID_STORES.includes(st)) o2 = reObj(st, o);
+        if (o2) { D2 = D2 || { ...D }; D2[st] = o2; } }
+      put(dk, D2); }
+    return nm;
+  }
+  /** (beta 7.57, cable label edits) A project's Drawing edits renamed once (moved: a plan's report.idsMoved), an RTA plan's view let go meanwhile and
+   *  taken again; true: renamed. Nothing kept under an old id (the plan's places kept only: the next plan kept has the new ones): nothing done. */
+  function drwIdsMove(proj, moved) {
+    if (!proj || !moved || typeof moved !== 'object' || planB || !S.meta || !S.meta[proj] || !idsMovedMeta(rhRealOf(proj) || pmeta(proj), moved)) return false;
+    const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut();
+    drwStamp(); const nm = idsMovedMeta(pmeta(proj), moved); // (what was edited before dated first: the renaming itself is not)
+    if (nm) { S.meta[proj] = nm; drwRefSync(proj); persist(); LOG.info('draw.ids.moved', { n: Object.keys(moved).length }); }
+    if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK);
+    return !!nm;
+  }
   /** A project's Drawing edits to send (U: a share's update; only the changes: the items dated after U.since, the places kept when newer, no roads), or
    *  null when it has none. */
   /** ((beta 7.57, C5) A project's custom pole types (DRW_PRJ 'poleTypes'): those its poles use now, with the prefix each pole kept, else this phone's, else the list's. */
@@ -3008,6 +3045,7 @@
       tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })), // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
       lock: rep.lock && rep.lock.at ? rep.lock : null, locked: !!job.lock, list: plan ? res.plan : null,
       base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
+    if (rep.idsMoved && (pk === 'a' || (rhV && rhV.k === pk)) && drwIdsMove(proj, rep.idsMoved)) ph.tools = window.GeDxfTpl.idsRename(ph.tools, rep.idsMoved); // ((beta 7.57, cable label edits) ids of before renamed by the plan: the project's edits renamed once, and what this plan was made with, so nothing reads as changed since
     if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
     if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); psKeep(proj, ph, rep); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((stage 35, item 123) psKeep: kept on the phone too, for the next start) // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)

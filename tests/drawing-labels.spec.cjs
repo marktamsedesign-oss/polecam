@@ -86,7 +86,7 @@ test('report.movable: every cable label, number, pole\'s details and photo the p
     if (v.labels) { assert.ok(M.filter((m) => m.kind === 'number').every((m) => m.block && by(M, `lbl:${m.point}`).with.includes(m.id)), 'Tidy: each number in its block, carried with it'); assert.ok(n.cable >= 1); assert.ok(M.filter((m) => m.kind === 'details').every((m) => m.number && m.seq), 'each block with its number'); }
     for (const m of M) for (const h of m.handles) { assert.ok(E.has(h), `${m.id}: ${h} in the DXF`); assert.ok(!seen.has(h), `${h} drawn by one item only`); seen.add(h); }
     for (const m of M.filter((x) => ['number', 'details', 'photo', 'cable'].includes(x.kind))) {
-      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:PROPOSED 12C FIG-8 AE\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto');
+      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:LINE 1\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto'); // ((beta 7.57, cable label edits) a cable label's id: its span and its place there, not its words)
       assert.ok(m.box.length === 5 && m.box[2] > 0.5 && m.box[3] > 0.5 && m.handles.length > 0, JSON.stringify(m));
       if (m.kind !== 'cable') assert.deepEqual(m.anchor, out.report.drawnAt[m.point], `${m.id}: measured from its pole as drawn`);
       const types = m.handles.map((h) => E.get(h).type);

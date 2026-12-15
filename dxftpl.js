@@ -1989,6 +1989,54 @@
     let out = null; for (const [id, v] of PINS) { if (!v.at || !id.startsWith(kind + ':')) continue; out = out || { ...(m && typeof m === 'object' ? m : {}) }; out[id.slice(kind.length + 1)] = f(v); }
     return out || m;
   }
+  /* (beta 7.57, cable label edits) The Dec 14 scan: "A cable label's edits are lost when the cable type changes": its id was cab:<its words>|<a>|<b>, so a
+     cable given another type (other words) made it another item, and what was done to it on the Drawing (its place, turn, style, words, hiding, draw
+     order, its place kept) stayed with the words it had. Now a line on a RUN keeps 'RUN n|a|b' (its run's number, whatever its type) and any other line
+     is keyed by its span and its place there: 'LINE i|a|b' (i from 1 as the span lists its lines: its own cable, then the cables added to it; a second
+     one alike '#2'; a, b its point ids sorted as strings). cabKeysOf: a span's lines' keys (legacy: as before 7.57). cabSpans: each span's lines, only
+     what the keys need, as the plan lists them (linesOf). */
+  const cabK2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`);
+  function cabKeysOf(lines, k2, legacy) { const seen = new Map(); return lines.map((x, i) => { if (!x.t) return null; const k = `${x.n != null ? `RUN ${x.n}` : legacy ? String(x.t) : `LINE ${i + 1}`}|${k2}`, n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}#${n}` : k; }); }
+  function cabSpans(job) {
+    const FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1), lanes = new Map(), out = [], sk = new Set();
+    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = cabK2(st.a, st.b); if (!lanes.has(k)) lanes.set(k, []); lanes.get(k)[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, n: f.n }; }));
+    for (const s of job.spans || []) { const k = cabK2(s.ia, s.ib), L = lanes.get(k), lb = s.runLbls || []; sk.add(k); let lines;
+      if (L) { let L2 = L; if (!L[0] && L.every((x) => !x || x.ex)) { L2 = L.slice(); L2[0] = { t: lb[0] || '', ex: false }; } lines = L2.filter(Boolean); } // (only existing fibers: the span's own cable on lane 0)
+      else lines = [{ t: lb[0] || '' }, ...(s.more || []).map((c, i) => ({ t: lb[i + 1] || '' }))];
+      out.push({ k2: k, lines }); }
+    for (const [k, L] of lanes) if (!sk.has(k)) out.push({ k2: k, lines: L.filter(Boolean) }); // (an existing cable off the new route)
+    return out;
+  }
+  /** (beta 7.57, cable label edits) GeDxfTpl.keysNow(job): the job with the Drawing's edits given under a cable label's id as it was before 7.57 renamed to
+      its id now (job.cabPin, job.pins, job.style, job.text, job.hide, job.order, job.lock.at; one given under both: the new one's); { job, moved: { oldId:
+      newId } } (none to rename: the job itself, moved null). buildOne starts with it (report.idsMoved: what it renamed), so a project saved before reads
+      as it did; the app renames its own stores once (drwIdsMove). Words no longer any line's (a cable whose type changed before 7.57) stay as they are:
+      that edit was already left behind, and cannot be told from one of a cable taken off the span. */
+  function keysNow(job) {
+    if (!job || typeof job !== 'object') return { job, moved: null };
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), ids = new Set(), add = (id) => { if (id != null && String(id).startsWith('cab:')) ids.add(String(id)); };
+    const CP = obj(job.cabPin), PN = obj(job.pins), ST = obj(job.style), TX = obj(job.text), LK = obj(job.lock) && obj(job.lock.at), HD = Array.isArray(job.hide) ? job.hide : null, OR = Array.isArray(job.order) ? job.order : null;
+    if (CP) Object.keys(CP).forEach((k) => add(`cab:${k}`)); [PN, ST, TX, LK].forEach((o) => { if (o) Object.keys(o).forEach(add); }); if (HD) HD.forEach(add); if (OR) OR.forEach((x) => { if (x) add(x.id); });
+    if (!ids.size) return { job, moved: null };
+    const now = new Set(), was = new Map(); for (const S of cabSpans(job)) { const kN = cabKeysOf(S.lines, S.k2, false), kO = cabKeysOf(S.lines, S.k2, true); kN.forEach((k, i) => { if (!k) return; now.add(k); if (kO[i] !== k && !was.has(kO[i])) was.set(kO[i], k); }); }
+    const moved = {}; for (const id of ids) { const k = id.slice(4); if (!now.has(k) && was.has(k)) moved[id] = `cab:${was.get(k)}`; }
+    return Object.keys(moved).length ? { job: idsRename(job, moved), moved } : { job, moved: null };
+  }
+  /** (beta 7.57, cable label edits) GeDxfTpl.idsRename(job, moved): the job (or the Drawing's tools as a plan was made with them) with the ids of moved
+      ({ oldId: newId }) renamed in job.cabPin (its keys: the ids without cab:), job.pins, job.style, job.text, job.hide, job.order and job.lock.at; one
+      given under both: the new one's. A copy where something is renamed, else the very same. */
+  function idsRename(job, moved) {
+    if (!job || typeof job !== 'object' || !moved || typeof moved !== 'object') return job;
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), ren = (id) => (id != null && Object.prototype.hasOwnProperty.call(moved, String(id)) ? String(moved[String(id)]) : null);
+    const reObj = (o, pre) => { let out = null; for (const k of Object.keys(o)) { const to = ren(pre + k); if (!to || !to.startsWith(pre) || to === pre + k) continue; const nk = to.slice(pre.length); out = out || { ...o }; if (!(nk in o)) out[nk] = o[k]; delete out[k]; } return out; }; // (pre: cabPin's keys are the ids without cab:)
+    let J = null; const put = (k, v) => { if (v) { J = J || { ...job }; J[k] = v; } };
+    const CP = obj(job.cabPin), LK = obj(job.lock) && obj(job.lock.at), HD = Array.isArray(job.hide) ? job.hide : null, OR = Array.isArray(job.order) ? job.order : null;
+    if (CP) put('cabPin', reObj(CP, 'cab:')); for (const k of ['pins', 'style', 'text']) if (obj(job[k])) put(k, reObj(job[k], ''));
+    if (LK) { const o = reObj(LK, ''); if (o) put('lock', { ...job.lock, at: o }); }
+    if (HD && HD.some(ren)) put('hide', HD.map((id) => ren(id) || id).filter((id, i, A) => A.indexOf(id) === i));
+    if (OR && OR.some((x) => x && ren(x.id))) put('order', OR.map((x) => (x && ren(x.id) ? { ...x, id: ren(x.id) } : x)));
+    return J || job;
+  }
   /** (beta 7.11, Drawing tools) where a point is drawn by hand: job.poleAt { [pointId]: [E, N] }, else pins['pole:<id>' | 'site:<id>'].at from its
       surveyed place (a tower's pin moves its model only: not here); pointId → [E, N] */
   function handAtOf(job, PINS) {
@@ -2452,7 +2500,7 @@
    *          on its own at the size it has in its pole's block, its dark shadow under it 0.08 of its own height off, as in the block),
    *        lblPin: { [pointId]: [dE, dN, deg] } (a pole's details placed by hand, the middle of their box from the pole as drawn: Standard its
    *          label stack at deg (none: level), Tidy its block (its number in it) as the block reads),
-   *        cabPin: { [key]: { at: [dE, dN], rot } } (a cable's label placed by hand, key 'RUN n|a|b' or 'its words|a|b', a and b the ids of the
+   *        cabPin: { [key]: { at: [dE, dN], rot } } (a cable's label placed by hand, key 'RUN n|a|b' or ((beta 7.57) 'LINE i|a|b', before 'its words|a|b'), a and b the ids of the
    *          span it names, sorted: the middle of its text that far from the middle of that span as drawn, turned rot degrees (none: along its
    *          cable beside it, else level); away from its cable, with the plan's arrow) }
    * returns { text, report } (report.photoAt: { [pointId]: { x, y, w, h, rot?, dp: [E, N], line: [[x, y], …] | null, how: 'auto' | 'by hand', cut?: [sheet names] } },
@@ -2642,6 +2690,7 @@
   }
   function buildOne(seedText, job) {
     centerCache.clear();
+    const K0 = keysNow(job); job = K0.job; // ((beta 7.57, cable label edits) a cable label's edits kept under its id of before 7.57: read under its id now (report.idsMoved))
     /* (beta 7.11, Drawing tools) job.pins { [id]: { at, rot, tip } } (see the job above): the ones of beta 7.10's kinds go where 7.10's pins go (pins win), the
        others are taken at the end of the build (DT). job.poleAt { [pointId]: [E, N] } and pins['pole:<id>' | 'site:<id>'].at (from its surveyed place;
        a tower's: its model only, see towerAt): the point drawn there, from a copy of it (and of its spans), so the job given is not changed. */
@@ -2682,6 +2731,7 @@
        Without it (or with nothing to leave out): as before, byte for byte. */
     const nsIds = job.newScope && typeof job.newScope === 'object' && Array.isArray(job.newScope.out) ? new Set(job.newScope.out.map(String)) : new Set();
     const rep = { sheets: [], cells: [], blanks: [], counts: {}, notes: [] };
+    if (K0.moved) rep.idsMoved = { ...K0.moved }; // ((beta 7.57, cable label edits) the ids of before renamed: the app renames its own once)
     rep.fonts = FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })); // ((beta 7.14, Text format) what the text editor offers)
     /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
        recalculation or redrawing the plan so much and eating time?"; asked, "Yes, keep everything in place": once the plan is edited on the Drawing, everything the
@@ -3887,8 +3937,8 @@
       const u = unit(p.dp, q), la = add2(p.dp, u, rOf(p) + 0.2), lb = add2(q, u, -nd / 2), far = dist2(la, lb) > (NS.leader ? 0.5 : Math.max(0.5, NS.g + 1.5)) && (la[0] - p.dp[0]) * (lb[0] - la[0]) + (la[1] - p.dp[1]) * (lb[1] - la[1]) > 0;
       return { q, u, nd, lead: far ? [la, lb] : null, boxes: [Spots.box(q[0], q[1], nd + 0.6, nd + 0.6, 0)] };
     };
-    /** (beta 7.10, Drawing labels) the key of each line of a span that has a label (null: none): 'RUN n|a|b', else 'its words|a|b' (a second one alike: '#2') */
-    const cabKeys = (lines, a, b) => { const k2 = K2(a, b), seen = new Map(); return lines.map((x) => { if (!x.t) return null; const k = `${x.n != null ? `RUN ${x.n}` : String(x.t)}|${k2}`, n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}#${n}` : k; }); };
+    /** (beta 7.10, Drawing labels) the key of each line of a span that has a label (null: none): 'RUN n|a|b', else 'its words|a|b' (a second one alike: '#2'); (beta 7.57) else 'LINE i|a|b' */
+    const cabKeys = (lines, a, b) => cabKeysOf(lines, K2(a, b), false); // ((beta 7.57, cable label edits) 'RUN n|a|b', else 'LINE i|a|b': its place on its span, not its words (see cabKeysOf))
     /** (beta 7.10, Drawing labels) a cable's label placed by hand, its text h high, its middle at q, turned rot0 (as it was when it was let go; none: along its
         cable beside it, else level, as the plan draws them). Beside its line (x, on the span g: geoOf; as near as the plan puts its labels, 2.5 m or
         twice its height): no arrow. Else the plan's own arrow, as where there is no room beside the cable: a shoulder from its end facing the span (along
@@ -7833,5 +7883,6 @@
     };
   }
   return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
+    keysNow, idsRename, /* ((beta 7.57, cable label edits) a job's edits under ids of before renamed: { job, moved }; ids renamed in a job or the Drawing's tools (the app renames its own once) */
     riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, napShape, /* ((stage 40, item 157) a NAP box as the plan draws it, for a page that draws it itself) */ PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));
