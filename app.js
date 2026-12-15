@@ -15595,6 +15595,7 @@
     const D = meta.drawing && meta.drawing.kind === 'drawing' ? meta.drawing : { kind: 'drawing', stores: Object.fromEntries(DRW_SH.filter((k) => fm[k] != null).map((k) => [k, fm[k]])) }; // (a backup of an app before beta 7.24: in its details)
     return { ...W, kind: acc ? fm.stage || 'PAT' : 'survey', acc, records: pts.length, photos: [...new Set(pts.flatMap(allPids))].filter((pid) => !W.has || W.has(pid)).length, drw: acc ? 0 : drwEdits(D), look: !acc && !!((D.stores && D.stores.look) || fm.look),
       tpl: !acc && meta.tpl && meta.tpl.name ? { name: String(meta.tpl.name), same: !!(meta.tpl.hash && W.tplHere === meta.tpl.hash) } : null,
+      cefTpl: meta.tpl && meta.tpl.cef && meta.tpl.cef.name ? { name: String(meta.tpl.cef.name), same: !!(meta.tpl.cef.hash && W.cefHere === meta.tpl.cef.hash) } : null, // ((beta 7.57, E17))
       spl: !acc && splHooks.inFile ? splHooks.inFile(fm) : 0, cef: cefHooks.inFile ? cefHooks.inFile(fm) : 0, app: fileApp(meta.exportedBy || W.by) };
   }
   /** The lines of it: who sent it, when, the app that made it, then each thing it holds. */
@@ -15606,7 +15607,7 @@
     `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
     ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : 'none in the file (this phone’s is used)'}`,
       `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : H.tplHere ? 'none in the file (this phone’s is used)' : 'none in the file, and this phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
-    `CEF plans: ${H.cef || 'none'}`,
+    `CEF plans: ${H.cef || 'none'}${H.cefTpl ? ` · CEF template: ${H.cefTpl.name}${H.cefTpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : ''}`,
   ].join('\n');
   /** One line of it (a file of several projects). */
   const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan')].filter(Boolean).join(' · ');
@@ -15631,14 +15632,14 @@
     if (await fileLocked(from)) return; // (a newer app's file: update first)
     const other = !!(from.company && mine && normCo(from.company) !== normCo(mine)); // “ABC Builders Inc.” = “ABC Builders, Inc”
     const who = from.name || 'a colleague', first = from.name ? String(from.name).trim().split(/\s+/)[0].slice(0, 30) : 'a colleague', U = b.update && b.projects.length === 1 ? b.update : null; // v2.42.18: a project shared with its update number
-    const L = [], tplHere = await tplHashHere();
+    const L = [], tplHere = await tplHashHere(), cefHere = await cefHashHere();
     busy('Reading file…');
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
         const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
-        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
+        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
     } finally { busy(false); }
     if (!L.length) throw new Error('This file has no project in it');
@@ -17329,7 +17330,7 @@
      under '~tplshare:<hash>', one copy per template whatever the number of projects), while the phone's own template (S.dxfSeed, '~dxfseed') stays as
      it is for its other projects, as the Plan style that came with a project does. The same template as the phone's own (the same hash): no second
      copy. Kept until no project uses it (tplSweep). Not in a KMZ's G-eSAA data: a KMZ also goes to people who do not use the app. */
-  const TPLS_PRE = '~tplshare:', LOGOS_PRE = '~logoshare:', tplFile = (h) => String(h).replace(/[^0-9A-Za-z]+/g, '-'), tplHashOk = (h) => typeof h === 'string' && /^\d{1,9}:[0-9a-z]{1,8}:[0-9a-z]{1,8}$/.test(h);
+  const TPLS_PRE = '~tplshare:', LOGOS_PRE = '~logoshare:', CEFS_PRE = '~ceftplshare:', tplFile = (h) => String(h).replace(/[^0-9A-Za-z]+/g, '-'), tplHashOk = (h) => typeof h === 'string' && /^\d{1,9}:[0-9a-z]{1,8}:[0-9a-z]{1,8}$/.test(h);
   /** The template that came with a project ({ hash, name, size, look, client, from, at }), or null: this phone's own. */
   const projTpl = (proj) => { const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, t = m && m.tplUse; return t && typeof t === 'object' && tplHashOk(t.hash) ? t : null; };
   let tplHashC = null;
@@ -17346,6 +17347,23 @@
     const P = projTpl(proj); if (P) { const r = await dbGet('packs', TPLS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return r.text; } // (not on the phone any more: this phone's own)
     const r = await dbGet('packs', SEED_KEY).catch(() => null); return r && r.text;
   }
+  /** ((beta 7.57, the Dec 14 scan, E17) The company CEF template that came with a project ({ hash, name, client, from } or { generic: true }: from another
+      company whose CEF plans are on the generic one), or null: this phone's own. */
+  const projCefTpl = (proj) => { const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, t = m && m.cefTplUse; return t && typeof t === 'object' && (t.generic === true || tplHashOk(t.hash)) ? t : null; };
+  let cefHashC = null;
+  /** This phone's own company CEF template's hash ('' with none), worked out once per template. */
+  async function cefHashHere() {
+    const i = S.cefSeed; if (!i) return ''; const k = `${i.at}|${i.name}|${i.size}`; if (cefHashC && cefHashC.k === k) return cefHashC.h;
+    const t = await cefSeedText(), h = t ? strHash(t) : ''; cefHashC = { k, h }; return h;
+  }
+  /** The company CEF template a project's CEF plans are printed on, as a share carries it ({ name, text, client, hash }), or null (the generic one):
+      the testing one on this admin phone while it is on, else the one that came with the project, else this phone's own. Never fetched here. */
+  async function cefTplOut(proj) {
+    const tt = tplTestFor('cef'); if (tt) { const x = await tplTestText('cef'); if (x) return { name: String(tt.name || 'CEF template.dxf').slice(0, 80), text: x, client: tt.client || '', hash: strHash(x) }; }
+    const P = projCefTpl(proj); if (P && P.generic) return null;
+    if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { name: String(P.name || r.name || 'CEF template.dxf').slice(0, 80), text: r.text, client: P.client || '', hash: P.hash }; }
+    const t = await cefSeedText(); return t ? { name: String((S.cefSeed && S.cefSeed.name) || 'Company CEF template').slice(0, 80), text: t, client: (S.cefSeed && S.cefSeed.client) || '', hash: strHash(t) } : null;
+  }
   /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
   async function logoFor(proj) {
     const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
@@ -17358,22 +17376,30 @@
   async function tplOut(proj, pre, seen) {
     const out = { tpl: null, files: [] };
     try {
-      const text = await seedText(proj).catch(() => null); if (typeof text !== 'string' || !seedOk(text)) return out;
-      const I = tplTestFor('geo') || projTpl(proj) || S.dxfSeed || {}, hash = strHash(text), fn = `${pre}tpl/${tplFile(hash)}.dxf`;
-      out.tpl = { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}), ...(S.user && S.user.company ? { co: String(S.user.company).slice(0, 120) } : {}) }; // ((beta 7.57, C13) co: the sender's company (with no logo: another company's phone prints none, not its own))
-      if (!seen.has(fn)) { seen.add(fn); out.files.push({ name: fn, data: new TextEncoder().encode(text) }); }
+      const T = {}, text = await seedText(proj).catch(() => null);
+      if (typeof text === 'string' && seedOk(text)) {
+        const I = tplTestFor('geo') || projTpl(proj) || S.dxfSeed || {}, hash = strHash(text), fn = `${pre}tpl/${tplFile(hash)}.dxf`;
+        Object.assign(T, { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}) });
+        if (!seen.has(fn)) { seen.add(fn); out.files.push({ name: fn, data: new TextEncoder().encode(text) }); }
+      }
       const lg = await logoFor(proj).catch(() => null);
       if (lg && lg.data) { const lh = strHash(lg.data), ext = lg.type === 'image/png' ? 'png' : 'jpg', ln = `${pre}tpl/logo-${tplFile(lh)}.${ext}`;
-        out.tpl.logo = { hash: lh, type: lg.type || 'image/png', px: lg.px, py: lg.py, co: String(lg.co || '').slice(0, 120) };
+        T.logo = { hash: lh, type: lg.type || 'image/png', px: lg.px, py: lg.py, co: String(lg.co || '').slice(0, 120) };
         if (!seen.has(ln)) { seen.add(ln); out.files.push({ name: ln, data: b64ToBytes(lg.data) }); } }
+      // ((beta 7.57, the Dec 14 scan, E17) the company CEF template its CEF plans are printed on: with it, once per file, by its hash, as the plan template)
+      const ct = await cefTplOut(proj).catch(() => null);
+      if (ct) { const cn = `${pre}tpl/cef-${tplFile(ct.hash)}.dxf`; T.cef = { name: ct.name, hash: ct.hash, size: ct.text.length, ...(ct.client ? { client: String(ct.client).slice(0, 80) } : {}) };
+        if (!seen.has(cn)) { seen.add(cn); out.files.push({ name: cn, data: new TextEncoder().encode(ct.text) }); } }
+      if (S.user && S.user.company) T.co = String(S.user.company).slice(0, 120); // ((beta 7.57, C13, E17) the sender's company: with no logo, or on the generic CEF template, another company's phone prints none / the generic one too, not its own
+      if (Object.keys(T).length) out.tpl = T;
     } catch (e) { LOG.warn('tpl.share.out', errInfo(e)); }
     return out;
   }
   /** The template and logo that came with a project (T: its points.json's tpl; who: its sender) kept for it on this phone; none in the file, or the same
       as this phone's own: this phone's own. Returns { tpl, logo } (what was kept for it). */
   async function tplTake(z, pre, proj, T, who) {
-    const out = { tpl: false, logo: false }; if (!S.meta || !S.meta[proj]) return out;
-    const m = { ...S.meta[proj] }; delete m.tplUse; delete m.logoUse;
+    const out = { tpl: false, logo: false, cef: false }; if (!S.meta || !S.meta[proj]) return out;
+    const m = { ...S.meta[proj] }; delete m.tplUse; delete m.logoUse; delete m.cefTplUse;
     try {
       if (T && typeof T === 'object' && tplHashOk(T.hash) && T.hash !== await tplHashHere()) {
         let have = await dbGet('packs', TPLS_PRE + T.hash).catch(() => null);
@@ -17397,17 +17423,30 @@
           if (have) { m.logoUse = { hash: G.hash }; out.logo = true; }
         }
       } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.logoUse = { none: true }; // ((beta 7.57, C13) another company's plan with no logo: printed with none
+      // ((beta 7.57, the Dec 14 scan, E17) the company CEF template its CEF plans were printed on: kept once by its hash, used for this project only)
+      const CT = T && typeof T === 'object' ? T.cef : null;
+      if (CT && typeof CT === 'object' && tplHashOk(CT.hash)) {
+        if (CT.hash !== await cefHashHere()) {
+          let have = await dbGet('packs', CEFS_PRE + CT.hash).catch(() => null);
+          if (!have || typeof have.text !== 'string' || !have.text) {
+            const raw = await z.get(`${pre}tpl/cef-${tplFile(CT.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
+            if (text && strHash(text) === CT.hash) { have = { k: CEFS_PRE + CT.hash, text, name: String(CT.name || 'CEF template.dxf').slice(0, 80), look: await tplLookOfText(text).catch(() => null), at: new Date().toISOString() }; await dbPut('packs', have); }
+            else { have = null; LOG.warn('tpl.share.take', { cef: true, why: text ? 'not the template named' : 'not in the file' }); }
+          }
+          if (have) { m.cefTplUse = { hash: CT.hash, name: String(CT.name || have.name || 'CEF template.dxf').slice(0, 80), ...(CT.client ? { client: String(CT.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() }; out.cef = true; }
+        }
+      } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.cefTplUse = { generic: true }; // (another company's CEF plans on the generic template: printed on it here too)
     } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
     S.meta[proj] = m; persist(); await tplSweep();
-    if (out.tpl || out.logo) LOG.info('tpl.share.kept', out);
+    if (out.tpl || out.logo || out.cef) LOG.info('tpl.share.kept', out);
     return out;
   }
   /** The templates and logos that came with projects and that no project uses any more: taken off the phone. */
   async function tplSweep() {
     try {
-      const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); };
+      const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); if (m && m.cefTplUse && m.cefTplUse.hash) used.add(CEFS_PRE + m.cefTplUse.hash); };
       Object.values(S.meta || {}).forEach(see); if (rhV && rhV.real) see(rhV.real);
-      for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
+      for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE) || s.startsWith(CEFS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
     } catch (e) { LOG.warn('tpl.share.sweep', errInfo(e)); }
   }
   /* v2.32: the card in plain words: a tick when the template is on the phone, "Getting…" while it downloads by itself */
@@ -18260,8 +18299,11 @@
   /** The CEF template a project's CEF plan is printed on: { kind (company, generic), name, text, look, client, note, test }. (stage 11, templates)
       The testing CEF template on this admin phone while Use the testing templates is on (test: its files say _TEST); else the company's, got
       first when the admin shares one this phone does not have yet (or a newer one); when it cannot be got, the generic one and a note. */
-  async function cefTplNow(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it; the templates are the phone's, not a project's)
+  async function cefTplNow(proj) { // (proj: ((beta 7.57, E17) the project whose CEF plan it is: the template that came with it first))
     const tt = tplTestFor('cef'); if (tt) { const x = await tplTestText('cef'); if (x) return { kind: 'company', name: `${tt.name} (testing)`, text: x, look: tt.look || null, client: tt.client || '', note: `${TPL_TEST_SAY}.`, test: true }; }
+    { const P = projCefTpl(proj); // ((beta 7.57, the Dec 14 scan, E17) the company CEF template that came with the project: its CEF plans print as its sender's did
+      if (P && P.generic) return { kind: 'generic', name: 'G-eSAA generic CEF template', text: await cefGeneric(), look: null, client: '', note: '', shared: true };
+      if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { kind: 'company', name: P.name || r.name || 'CEF template', text: r.text, look: r.look || null, client: P.client || '', note: '', shared: true }; } } // (not on the phone any more: this phone's own)
     let t = await cefSeedText(), note = '';
     if ((!t || cefSeedStale()) && cefSeedId() && navigator.onLine !== false) {
       try { const st = cefState(); if (st.busy) await st.busy.catch(() => {}); else await downloadCefSeed(true); t = await cefSeedText(); } catch (e) { LOG.warn('cef.seed.now', errInfo(e)); }
@@ -20265,7 +20307,7 @@
       if (await fileLocked(by)) return null;
       if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
       const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
-      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
+      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
       const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '') : 'new'; if (!pick) return null;
       if (pick === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
       o.mode = pick; o.who = first; o.said = H; busy('Reading file…');
@@ -25952,7 +25994,7 @@
     if ((b.update && b.update.full === false) || (meta.update && meta.update.full === false)) return onlyChanges(); // (the file itself says so)
     const L = mbxLocalFor(M, meta), TA = L.here ? tmTeam(L.name) : null, from = b.exportedBy || {};
     const late = M.kind === 'update' && TA && TA.role === 'co' && TA.accepted ? `\n\n⚠ You accepted “${L.name}” ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance).` : ''; // beta 3.3 (QA-09)
-    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, tplHere: await tplHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
+    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
     if (L.name !== meta.project) { meta.project = L.name; meta.points = meta.points.map((p) => ({ ...p, project: L.name })); }
     mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? 'It is already on this phone: Replace, Keep both or Cancel' : 'What it holds'; mbxJobPaint();
     const mode = await openAsk(L.name, H, late); // ('' | 'new' | 'replace' | 'both')
@@ -29480,7 +29522,7 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
-  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
     /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
     raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
       const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
