@@ -88,5 +88,21 @@ function dxfStyle(text, name) {
   return cur && cur.name.toUpperCase() === String(name).toUpperCase() ? cur : null;
 }
 const isBoldStyle = (st) => !!st && (((st.flags & 0x2000000) !== 0) || /bd|bold/i.test(st.font));
+/** (E9) Each text a PDF draws with the font it is drawn in: [{ s, font (the font's BaseFont name) }], from its content streams (inflated where packed):
+    "/F2 1 Tf ... (TEXT) Tj", the font resource's object and its /BaseFont. Literal strings only (a font of part 6 drawn as glyph ids is not read here). */
+function pdfTextFonts(bytes) {
+  const s = Buffer.from(bytes).toString('latin1'), res = {}, base = {}, out = []; let m;
+  const OBJ = /(\d+) 0 obj\s*<<([\s\S]*?)>>/g; while ((m = OBJ.exec(s))) { const b = /\/BaseFont\s*\/([A-Za-z0-9+_.,-]+)/.exec(m[2]); if (b) base[m[1]] = b[1]; }
+  const RF = /\/(F\d+)\s+(\d+)\s+0\s+R/g; while ((m = RF.exec(s))) if (!(m[1] in res)) res[m[1]] = m[2];
+  const lit = (x) => x.replace(/\\(\d{3})/g, (a, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\([()\\])/g, '$1');
+  const RE = /stream\r?\n/g;
+  while ((m = RE.exec(s))) {
+    const end = s.indexOf('endstream', m.index), raw = Buffer.from(s.slice(m.index + m[0].length, end), 'latin1'); let body;
+    try { body = zlib.inflateSync(raw).toString('latin1'); } catch (e) { body = raw.toString('latin1'); }
+    let f = null, q; const T = /\/(F\d+)\s+[-\d.]+\s+Tf|\(((?:\\[\s\S]|[^\\()])*)\)\s*Tj/g;
+    while ((q = T.exec(body))) { if (q[1]) f = q[1]; else out.push({ s: lit(q[2]), font: f ? base[res[f]] || f : null }); }
+  }
+  return out;
+}
 
-module.exports = { root, T, PDF, GENERIC, SEED, FOOT, engine, run, named, frameTexts, onTpl, tplPdf, framePdf, pdfPages, dxfTexts, dxfStyle, isBoldStyle };
+module.exports = { root, T, PDF, GENERIC, SEED, FOOT, engine, run, named, frameTexts, onTpl, tplPdf, framePdf, pdfPages, pdfTextFonts, dxfTexts, dxfStyle, isBoldStyle };

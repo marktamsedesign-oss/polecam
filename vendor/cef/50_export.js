@@ -935,6 +935,7 @@ const CEF_KIT = {
    layers, CEF DIM. Without a template nothing of this is read. */
 let TKIND = '';
 const KIT_H = {}; for (const t of CEF_KIT.text) KIT_H[t[0]] = t[3];
+const KIT_B = {}; for (const t of CEF_KIT.text) KIT_B[t[0]] = !!t[2];      /* (beta 7.57, E9) each kind's weight in the kit: bold or not */
 function kd(kind, f) { const was = TKIND; TKIND = kind; try { return f(); } finally { TKIND = was; } }
 function tplKind(lay, b) { return TKIND || (lay === 'dm' || lay === 'ln' ? 'CEF DIM' : b ? 'CEF LABEL BOLD' : 'CEF LABEL'); }
 /* a kind's height as the template's style gives it (its main size; the kind's other sizes in proportion; 0 or no style: the CEF's own), and
@@ -1188,6 +1189,10 @@ const CefTpl = (() => {
       if (!styB) { styB = 'CEF-BOLD'; toTable('STYLE', [[0, 'STYLE'], [5, H()], [330, tabH('STYLE')], [100, 'AcDbSymbolTableRecord'], [100, 'AcDbTextStyleTableRecord'], [2, styB], [70, I(0)], [40, '0.0'], [41, '1.0'], [50, '0.0'], [71, I(0)], [42, '2.5'], [3, 'arialbd.ttf'], [4, ''], [1001, 'ACAD'], [1000, 'Arial'], [1071, I(33554466)]]); }
     }
     const kitOf = p => (p.kd && KIT[p.kd]) || null;
+    /* (beta 7.57, E9) The owner's scan of 14 Dec: "CEF Bold from Edit text is ignored in PDF and DXF ... CefTpl.write picks the kit style CEF LABEL over the
+       user's bold". A text the user made bold (or not bold) whose kind's style in the kit has the other weight takes the kind of the other weight where the
+       template has it (CEF LABEL <-> CEF LABEL BOLD), else no kit style: the app's bold one (CEF-BOLD) or the plain one. */
+    const kitFor = p => { const ks = kitOf(p); if (!ks || !p.fx || p.fnt || p.it || !!p.b === !!KIT_B[p.kd]) return ks; const sib = p.b ? p.kd + ' BOLD' : String(p.kd).replace(/ BOLD$/, ''); return sib !== p.kd && KIT[sib] && !!KIT_B[sib] === !!p.b ? KIT[sib] : null; };
     /* (stage 37, item 138) a formatted text's font: its style, added to the template's when it has none by that name */
     const fxIn = {}, fxStyle = p => styQ(fxSty(p)), styQ = q => { if (fxIn[q[0]]) return fxIn[q[0]]; const have = [...S.styles].find(x => x.toUpperCase() === q[0].toUpperCase());
       if (!have) toTable('STYLE', [[0, 'STYLE'], [5, H()], [330, tabH('STYLE')], [100, 'AcDbSymbolTableRecord'], [100, 'AcDbTextStyleTableRecord'], [2, q[0]], [70, I(0)], [40, '0.0'], [41, '1.0'], [50, '0.0'], [71, I(0)], [42, '2.5'], [3, q[1]], [4, ''], [1001, 'ACAD'], [1000, q[2]], [1071, I(q[3])]]);
@@ -1280,7 +1285,7 @@ const CefTpl = (() => {
         head('INSERT').push([100, 'AcDbBlockReference'], [2, bn], [10, X(p.p[0])], [20, Y(p.p[1])], [30, '0.0'], [41, sc], [42, sc], [43, sc], [50, n((p.a % 360 + 360) % 360)]);
       }
       else if (p.k === 'tx') {
-        const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0; const ks = kitOf(p);
+        const s = dxfStr(p.s); if (!s.trim()) return; let hh = p.h, rot = p.a, wf = 0, ob = 0; const ks = kitFor(p);      /* ((beta 7.57, E9) the user's bold or not: kitFor) */
         if (p.m) { const ul = Math.hypot(p.m[0], p.m[1]) || 1, ux = p.m[0] / ul, uy = p.m[1] / ul, al = p.m[2] * ux + p.m[3] * uy, up = -p.m[2] * uy + p.m[3] * ux; rot = Math.atan2(uy, ux) / D2R; hh = p.h * up; wf = ul / up; ob = Math.atan2(al, up) / D2R; }
         if (ks) { wf = (wf || 1) * ks.wf; ob += ks.ob; }      /* (the kit's style: its width factor and slant on each of its texts, as AutoCAD writes a text in a style) */
         const st7 = p.fx && (p.fnt || p.it) ? fxStyle(p) : ks ? ks.style : p.b ? styB : sty;      /* (stage 37, item 138: a font of the user's) */
