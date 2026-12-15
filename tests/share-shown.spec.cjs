@@ -1,6 +1,6 @@
 /* (beta 7.50, shares shown) A shared project's Drawing edits are shown on the other phone, or it says why not. Run: node --test tests/share-shown.spec.cjs
    (beta 7.57, no merge, matching shares) What changed here since: a shared project is opened whole (Open; where the phone has it: Replace, Keep both or
-   Cancel, tests/share-replace.spec.cjs), Share sends the whole project only, the plan template travels with the file (a phone with no template shows the
+   Cancel, tests/regression/share-replace-keepboth.spec.cjs), Share sends the whole project only, the plan template travels with the file (a phone with no template shows the
    sender's plan at once; the notice below is for a file of an app before that), and a newer app's file is not opened at all (update first).
    The owner (11 Dec, beta 7.49, with a project shared whole): "project edits on the drawing regarding
    elements position, orientation, color and etc is not shown if the user shared the project to its co worker ... it generally generates a new drawing

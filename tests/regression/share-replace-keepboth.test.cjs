@@ -1,4 +1,9 @@
-/* (beta 7.57, no merge) A shared project is replaced, kept beside or left: the part with no screen. Run: node --test tests/share-replace.test.cjs
+/* REGRESSION TEST (moved here from tests/share-replace.test.cjs in 7.57). What the user saw (2026-12-14, the 7.57 prompt, part 1; the owner on 13 Dec:
+   "two users' edits are never merged"): a project shared to a phone that already had it was put together with the copy there, record by record and
+   edit by edit, so neither user's work printed as it was made. Fixed in 7.57 / 2.45.58: Replace, Keep both or Cancel; a changes-only file is refused;
+   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
+/* (beta 7.57, no merge) A shared project is replaced, kept beside or left: the part with no screen. Run: node --test tests/regression/share-replace-keepboth.test.cjs
    The owner (13 Dec): "two users' edits are never merged". The pure part of app.js (between its two markers) runs here on its own:
    - fileApp: the app that made a file, as it is said ("2.45.58 · Beta 7.57").
    - bothNameOf: the name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)".
@@ -14,8 +19,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-const A = '/* (beta 7.57, no merge) the pure part (tests/share-replace.test.cjs runs it on its own) */', Z = '/* (beta 7.57, no merge) the end of the pure part */';
+const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
+const A = '/* (beta 7.57, no merge) the pure part (tests/regression/share-replace-keepboth.test.cjs runs it on its own) */', Z = '/* (beta 7.57, no merge) the end of the pure part */';
 const i0 = SRC.indexOf(A), i1 = SRC.indexOf(Z);
 assert.ok(i0 > 0 && i1 > i0, 'the pure part is marked in app.js');
 const P = vm.runInNewContext(`(() => { ${SRC.slice(i0, i1)}\n return { fileApp, bothNameOf, idsSwap, idsOldName }; })()`, {});

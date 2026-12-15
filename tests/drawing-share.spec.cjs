@@ -166,7 +166,7 @@ const metaOf = (page, n) => page.evaluate((x) => JSON.parse(JSON.stringify(windo
 const ED = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder', 'planGrid', 'autoOff'];
 const edOf = (M) => Object.fromEntries(ED.filter((k) => M && M[k] != null).map((k) => [k, M[k]]));
 /* (beta 7.57, no merge) A file's project is opened whole: asked first (what it holds), then Open, or Replace where this phone has a project of that name
-   (tests/share-replace.spec.cjs). Two copies are put together only by the team mailbox: `merge` below does it the mailbox's way (the test hook). */
+   (tests/regression/share-replace-keepboth.spec.cjs). Two copies are put together only by the team mailbox: `merge` below does it the mailbox's way (the test hook). */
 /** The question before a file is opened, answered as a person who wants the file's project: Replace where this phone has it, else Open. */
 const answer = (page) => page.evaluate(() => { const B = [...document.querySelectorAll('#askBox .row button')], f = (w) => B.find((x) => x.textContent.trim() === w); (f('Replace') || f('Open') || document.querySelector('#askBox .row button.primary')).click(); });
 const askedOf = async (page) => { let a = null; for (let i = 0; i < 80 && !a; i++) { await page.waitForTimeout(150); a = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').textContent })); } return a; };

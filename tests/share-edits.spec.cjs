@@ -1,7 +1,7 @@
 /* (stage 40, item 159) Every user's changes kept when two copies of a project are put together. Run: node --test tests/share-edits.spec.cjs (or python3
    tests/run_all.py --only share-edits).
    (beta 7.57, no merge) The owner (13 Dec): "two users' edits are never merged" when a shared project is opened: Projects › Open shared now asks Replace,
-   Keep both or Cancel (tests/share-replace.spec.cjs). Putting two copies together is left to the team mailbox alone (a coordinator and the field partners,
+   Keep both or Cancel (tests/regression/share-replace-keepboth.spec.cjs). Putting two copies together is left to the team mailbox alone (a coordinator and the field partners,
    restoreMeta with no mode), so the files of this test are put together the way the mailbox does it (the test hook shareOpen.merge), not opened with
    Open shared; a project that is not on the phone yet is still opened with Open shared (Open). What it checks of the merge is as before.
    The owner (beta 7.47): "double check also the drawing edit by the users and then transfer that to another via share a
@@ -303,7 +303,7 @@ test('(stage 40, item 159) two users\' copies of one project put together (the t
   assert.deepEqual(splWork(await splOf(b)), splWork(SJ2), 'the splicing details: the same'); assert.deepEqual((await cefOf(b)).sk, CJ2.sk, 'the CEF plan: the same');
   assert.deepEqual(await Promise.all(['s2', 's3', 's4', 's5'].map(async (i) => (await recOf(b, i)).notes)), ['DEMO NOTE JUAN', 'DEMO NOTE MARIA', 'DEMO JUAN LATER', 'DEMO JUAN 2'], 'the records: the same');
   await drawing(b); await shown(b); await shot(b, 'phone-7-maria-drawing-merged.png');
-  // (Juan's backup restored on her phone: asked Replace, Keep both or Cancel, tests/share-replace.spec.cjs)
+  // (Juan's backup restored on her phone: asked Replace, Keep both or Cancel, tests/regression/share-replace-keepboth.spec.cjs)
 
   // ---- a file from an app before this one (no parts' dates; the draw order as one list): opened as before
   const z = zipFiles(fs.readFileSync(f2)), key = [...z.keys()].find((k) => /points\.json$/.test(k)), P = JSON.parse(z.get(key).toString('utf8'));

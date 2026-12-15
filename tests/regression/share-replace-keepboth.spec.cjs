@@ -1,4 +1,9 @@
-/* (beta 7.57, no merge) A shared project is never put together with the one on this phone. Run: node --test tests/share-replace.spec.cjs
+/* REGRESSION TEST (moved here from tests/share-replace.spec.cjs in 7.57). What the user saw (2026-12-14, the 7.57 prompt, part 1; the owner on 13 Dec:
+   "two users' edits are never merged"): a project shared to a phone that already had it was put together with the copy there, record by record and
+   edit by edit, so neither user's work printed as it was made. Fixed in 7.57 / 2.45.58: Replace, Keep both or Cancel; a changes-only file is refused;
+   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first.
+   Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
+/* (beta 7.57, no merge) A shared project is never put together with the one on this phone. Run: node --test tests/regression/share-replace-keepboth.spec.cjs
    The owner (13 Dec): "two users' edits are never merged". A project in a file under a name this phone already has is asked about: Replace (this
    phone's copy goes, the file's opens exactly as sent), Keep both (the file's opens as "<name> (from <sender>)", with its own copy of everything) or
    Cancel (nothing changes). Before that every file says what it holds; a file made with a newer G-eSAA is not opened; a file with only the changes is
@@ -29,8 +34,8 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium } = require('playwright');
 
-const root = path.resolve(__dirname, '..');
-const SEED_A = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), SEED_B = fs.readFileSync(path.join(__dirname, 'fixtures', 'plan-seed-made-up-kit.dxf'), 'utf8');
+const root = path.resolve(__dirname, '..', '..');
+const SEED_A = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'plan-seed-made-up-blocks.dxf'), 'utf8'), SEED_B = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'plan-seed-made-up-kit.dxf'), 'utf8');
 const SHOTS = process.env.SHOTS_DIR || null;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gesaa-share-replace-'));
 

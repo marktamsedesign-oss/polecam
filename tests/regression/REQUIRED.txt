@@ -15,3 +15,7 @@ site-details-not-reaching-teammate.spec.cjs
 team-mailbox-put-two-copies-together.spec.cjs
 update-by-date-drops-photos.spec.cjs
 regression-suite-intact.test.cjs
+share-replace-keepboth.spec.cjs
+share-replace-keepboth.test.cjs
+fields-that-must-travel.test.cjs
+version-lock-newer-file.spec.cjs

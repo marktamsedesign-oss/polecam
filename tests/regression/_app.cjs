@@ -51,7 +51,7 @@ const row = (recs, cable) => recs.slice(1).map((r, i) => [recs[i].id, r.id, cabl
 
 /** The app as o.user on o.dev (COMPUTER, or PHONE when not given), with o.projects ({ name: { recs, meta } }), o.project open (the first when not
  *  given). o.photos: ids that get a small picture (every record's own when not given: none); o.exp, o.settings: more of its settings;
- *  o.seed: [text, name], its plan template. The toast is hidden; window.__said keeps every line it showed. */
+ *  o.seed: [text, name], its plan template; o.beta: G-eSAA Beta. The toast is hidden; window.__said keeps every line it showed. */
 async function open(env, o) {
   const ctx = await env.browser.newContext({ ...(o.dev || PHONE), deviceScaleFactor: 1, serviceWorkers: 'block', acceptDownloads: true });
   await ctx.route('**/*', (r) => (r.request().url().startsWith(env.base) ? r.continue() : r.abort()));
@@ -68,6 +68,7 @@ async function open(env, o) {
       exp: { dxfMode: 'tpl', dxfPdf: false, dxfCef: false, planOut: 'files', dxfMarks: 'both', dxfLabels: 'std', ...(exp || {}) }, meta, ...(settings || {}) }));
   }, { recs, names, cur: o.project || names[0] || '', user: o.user || JUAN, meta, pids: o.photos || [], exp: o.exp || null, settings: o.settings || null });
   await page.addInitScript(() => { window.__said = []; });
+  if (o.beta) await page.addInitScript(() => { window.GESAA_CHANNEL = 'beta'; }); // (G-eSAA Beta, as its APK sets it)
   await page.goto(env.base + 'index.html');
   await page.waitForFunction((n) => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length >= n, recs.length ? 1 : 0, { timeout: 60000 });
   await page.waitForTimeout(1200);
