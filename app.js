@@ -27531,6 +27531,9 @@
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
   const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'vendor/cef/cef.html';
+  /* (beta 7.57, part E, item E18) How many CEF plans one project keeps (it was 40: the 41st was lost at the next read) and how many
+     "deleted" marks (it was 200). Well above real use; when it is reached, it is said (cefSave, cefClean), never a plan dropped quietly. */
+  const CEF_PLANS_MAX = 500, CEF_GONE_MAX = 5000, cefMaxSaid = new Set();
   let cefNow = null, cefShot = null, cefShotT = 0;
   const cefMe = () => { const u = S.user || {}; return String(u.email || u.mobile || u.name || '').trim().toLowerCase(); };
   const isCefProj = (name) => { const n = name || S.project; return !!n && !isAcc(n) && svPurpose(n) === CEF_P; };
@@ -27540,11 +27543,17 @@
     if (!c || typeof c !== 'object') return null;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
     const dt = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }; // ((stage 40, item 159) each part's date: T, G)
-    const plans = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk).slice(0, 40)
+    const all = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk);
+    if (all.length > CEF_PLANS_MAX && !cefMaxSaid.has('read')) { cefMaxSaid.add('read'); LOG.warn('cef.plans.max', { n: all.length, max: CEF_PLANS_MAX }); } // (beta 7.57, E18) said once, with counts only
+    const plans = all.slice(0, CEF_PLANS_MAX)
       .filter((p) => { if (!strict) return true; try { return JSON.stringify(p.sk).length <= CEF_MAX; } catch (e) { return false; } })
       .map((p) => { const T = dt(p.T); return { id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40), ...(T ? { T, G: dt(p.G) || {} } : {}) }; });
     const gone = {};
-    if (c.gone && typeof c.gone === 'object') Object.entries(c.gone).slice(0, 200).forEach(([k, t]) => { if (typeof t === 'string' && k.length <= 40) gone[k] = t.slice(0, 40); });
+    if (c.gone && typeof c.gone === 'object') { // (beta 7.57, E18) above CEF_GONE_MAX, the newest marks are kept (a plan deleted last never comes back)
+      const g = Object.entries(c.gone).filter(([k, t]) => typeof t === 'string' && k.length <= 40);
+      if (g.length > CEF_GONE_MAX) g.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+      g.slice(0, CEF_GONE_MAX).forEach(([k, t]) => { gone[k] = t.slice(0, 40); });
+    }
     return { plans, gone };
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
@@ -27766,6 +27775,10 @@
     const G = cefOf(c.name), i = G.plans.findIndex((p) => p.id === c.id), now = new Date().toISOString();
     if (i >= 0 && JSON.stringify(G.plans[i].sk) === str) return true;
     if (i < 0 && !cefDrawn(sk, cefFixOf(c.name, c.pin))) return true; // (beta 7.57, E4) nothing on it yet: not kept (nothing to save is not a failure)
+    if (i < 0 && G.plans.length >= CEF_PLANS_MAX) { // (beta 7.57, E18) the project is full: said (once for this plan), not saved, never dropped later
+      if (!cefMaxSaid.has(c.id)) { cefMaxSaid.add(c.id); LOG.warn('cef.plans.full', { n: G.plans.length, max: CEF_PLANS_MAX }); toast(`Not saved: this project already has ${CEF_PLANS_MAX} CEF plans, the most one project keeps. Delete a plan it no longer needs, or draw this site in another project.`, 9000); }
+      return false;
+    }
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
