@@ -1883,7 +1883,8 @@
     const cat = taskCat(), mb = $('modeBadge');
     mb.textContent = cat.toUpperCase(); mb.className = `badge cat ${cat.toLowerCase()}`;
     $('listLbl').textContent = 'Records';
-    const dr = drawOn(); $('drawLbl').textContent = dr ? 'Drawing' : 'Find'; $('drawIco').setAttribute('href', dr ? '#i-draw' : '#i-find'); // v2.28
+    const dr = drawOn(); $('drawLbl').textContent = dr ? 'Drawing' : 'Find'; $('drawIco').setAttribute('href', dr ? '#i-draw' : '#i-find'); // v2.28 (B4: "Find" on a computer only)
+    $('drawBtn').classList.toggle('navoff', !dr); $('findBtn').hidden = !S.project; // B4: on a phone the Drawing only where it applies; Find on the top bar
     renderSummary(pts); labelCull(); declutterSoon(); if (cefHooks.main) cefHooks.main(); // v2.44: a CEF-Plan project's main screen
     if (typeof drawAreas === 'function') drawAreas();
     renderRefBtn(); // v2.30
@@ -1933,6 +1934,7 @@
   });
   /* ================= v2.28: the bar's Drawing (As-Plan / As-Built) or Find (every other project) ================= */
   const drawOn = () => !!S.project && !isAcc() && BOQ_PURPOSES.includes(svPurpose());
+  $('findBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } openFind(); }); // B4
   $('drawBtn').addEventListener('click', () => { if (!S.project) { openProjects(); return; } if (drawOn()) { openDrawing(); if (splHooks.remind) splHooks.remind(); } else openFind(); }); // (beta 4.6: the plans still to make, once)
   /* v2.36: a pin placed on the map by hand (no photo needed): v2.37 a tower or OLT site, or an ODC, with
      its name and colour. It is a survey record like the others: the route links it, the exports and the plan drawing have it

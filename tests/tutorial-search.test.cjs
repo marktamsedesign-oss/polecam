@@ -209,6 +209,8 @@ const LINES = [
   ['B2', '!how serious is it · !take the defect photo · major or minor defect · choose the severity', 'pat'],
   // (B3) the defect cleanup: one photo button; fixed without a photo needs a reason
   ['B3', '!fixed without a photo · fixed but no photo · take the photo of the fix · reason why no photo · mark fixed', 'cleanup'],
+  // (B4) the map buttons icons only; Find on the top bar in every task; Drawing only in As-Plan and As-Built
+  ['B4', 'find button · !magnifier · where is find · map button names · icons only', 'screen'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
