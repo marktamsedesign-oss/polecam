@@ -1086,6 +1086,15 @@ body.kb .sheet{bottom:var(--kb,0px)}
 .defcard .acts .btn{min-height:38px;padding:0 10px;font-size:calc(13px * var(--fs))}
 .defcard input{min-height:40px;font-size:calc(14px * var(--fs))}
 .defpanel{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+/* B2: the defect photo tile and how serious it is (Note, Minor, Major) */
+.defpanel .btn.defphoto{flex:1;min-height:64px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;padding:10px 14px;border:2px dashed var(--line);white-space:normal}
+.defpanel .btn.defphoto b{font-size:calc(16px * var(--fs))}.defpanel .btn.defphoto small{font-size:calc(13px * var(--fs));font-weight:400;color:var(--muted)}
+.sevpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.sevpick > .lbl{grid-column:1 / -1}
+.sevbtn{min-height:56px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;font:inherit}
+.sevbtn b{font-size:calc(15px * var(--fs))}.sevbtn small{font-size:calc(13px * var(--fs));color:var(--muted);line-height:1.25}
+.sevbtn[aria-pressed="true"]{background:var(--navy);color:var(--navy-ink);border-color:var(--navy)}.sevbtn[aria-pressed="true"] small{color:inherit}
+.sevpick.invalid .sevbtn{border-color:var(--bad)}
+small.sevc{font-size:calc(13px * var(--fs));font-weight:600;color:var(--muted);margin-left:4px}
 .timeline{display:flex;gap:4px;font-size:calc(11px * var(--fs));font-weight:700;letter-spacing:.03em}
 .timeline span{flex:1;text-align:center;padding:3px 0;border-radius:6px;background:var(--chip);color:var(--muted)}
 .timeline span.bad{background:var(--bad);color:var(--on-c,#fff)}.timeline span.rect{background:var(--info);color:var(--on-c,#fff)}.timeline span.ver{background:var(--verified);color:var(--on-c,#fff)}
@@ -2305,15 +2314,22 @@ body.deskpane.drwside:not(.sidenarrow) #drawWrap:has(> #drawLegend[open]) > #dra
       <p class="hint" id="defRoleHint" hidden></p>
       <div id="defList" style="display:flex;flex-direction:column;gap:8px"></div>
       <div id="defPanel" class="defpanel" hidden>
+        <!-- B2: the photo first, a large tile; then Where, the defect, how serious it is (three buttons; #defSevSel stays, hidden, in step with them) -->
+        <div class="row"><button class="btn defphoto" id="defPhotoBtn" type="button"><b id="defPhotoT">📷 Take the defect photo</b> <small>A photo of the defect itself, not the whole pole.</small></button><img id="defPhotoPrev" alt="Defect photo" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"></div>
+        <p class="phhead" id="defPhHead" hidden><b id="defPhHeadT">As found photos</b></p>
+        <div id="defPhotos" class="photo-grid" hidden></div>
         <label class="frow"><span class="lbl">WHERE</span><select id="defCatSel" aria-label="Where"></select></label>
         <span class="lbl">DEFECT</span>
         <button type="button" class="btn dd" id="defItemsBtn" aria-expanded="false" aria-controls="defItems"><span id="defItemsLbl">Choose the defect…</span><span aria-hidden="true">▾</span></button>
         <div class="ddlist" id="defItems" hidden role="group" aria-label="Defects: tick one or more"></div>
-        <label class="frow"><span class="lbl">CATEGORY</span><select id="defSevSel" aria-label="Category"><option value="Major">Major (MD)</option><option value="Minor" selected>Minor (D)</option><option value="Note">Note (N)</option></select></label>
-        <label class="field">NOTES<textarea id="defNotes" placeholder="Details, exact spot, what the contractor must do. If no defect above fits, describe it here."></textarea></label>
-        <div class="row"><button class="btn" id="defPhotoBtn" type="button">Take defect photo</button><img id="defPhotoPrev" alt="Defect photo" hidden style="width:64px;height:64px;object-fit:cover;border-radius:8px"></div>
-        <p class="phhead" id="defPhHead" hidden><b id="defPhHeadT">As found photos</b></p>
-        <div id="defPhotos" class="photo-grid" hidden></div>
+        <div class="sevpick" id="defSevBox" role="group" aria-labelledby="defSevT"><span class="lbl" id="defSevT">How serious is it?</span>
+          <button type="button" class="sevbtn" data-sev="Note" aria-pressed="false"><b>Note</b> <small>For the record. Nothing to fix.</small></button>
+          <button type="button" class="sevbtn" data-sev="Minor" aria-pressed="false"><b>Minor</b> <small>Needs fixing (D)</small></button>
+          <button type="button" class="sevbtn" data-sev="Major" aria-pressed="false"><b>Major</b> <small>Serious. Needs fixing (MD)</small></button>
+        </div>
+        <p class="ferr" id="defSevErr" role="alert" hidden>Choose how serious it is: Note, Minor or Major.</p>
+        <select id="defSevSel" aria-label="How serious is it?" hidden><option value="">Not chosen</option><option value="Major">Major (MD)</option><option value="Minor">Minor (D)</option><option value="Note">Note (N)</option></select>
+        <label class="field">Notes (optional)<textarea id="defNotes" placeholder="Exact spot, what the contractor must do"></textarea></label>
         <div class="row"><button class="btn grow" id="defCancel" type="button">Cancel</button><button class="btn primary grow" id="defAdd" type="button">Add to punchlist</button></div>
       </div>
     </div>

@@ -541,6 +541,13 @@
   /** Status of one item; items saved by older versions carry no status, so a rectified photo or date means Rectified. */
   const defStatusOf = (d) => (d.sev === 'Note' ? 'Note' : d.status || (d.afterPid || d.fixedAt ? 'Rectified' : 'Open'));
   const sevOf = (d) => d.sev || 'Minor';
+  /** B2: how serious, in words, with the code (MD, D, N) small beside it, for the lists and the visit card. The exports keep the codes (SEV_CODE). */
+  const SEV_WORDS = { Major: 'Major defect', Minor: 'Minor defect', Note: 'Note' };
+  function sevInto(el, d, rest) {
+    const b = document.createElement('b'); b.textContent = SEV_WORDS[sevOf(d)] || sevOf(d);
+    const c = document.createElement('small'); c.className = 'sevc'; c.textContent = SEV_CODE[sevOf(d)] || '';
+    el.textContent = ''; el.append(b, ' ', c); if (rest) el.append(` · ${rest}`);
+  }
   function recStatus(r) {
     const d = counting(r); if (!d.length) return 'OK';
     if (d.some((x) => defStatusOf(x) === 'Open')) return 'Open';
@@ -11936,7 +11943,7 @@
     $('poleId').value = NPT; ed.idTouched = true; ed.idRead = null; checkDup(); checkFormat();
     if (ed.acc && visitStage() !== 'FAT' && canRecord() && !ed.defs.some((d) => /no pole tag|pole id not visible/i.test(d.item))) {
       const item = (pol().defects.Pole || []).find((x) => /no pole tag|pole id not visible/i.test(x));
-      if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Save adds it.', 4000); return; }
+      if (item) { startDefDraft(false); defDraft.cat = 'Pole'; defDraft.items = new Set([item]); renderDefPanel(); toast('No pole tag: that defect is ticked below. Choose how serious it is, then Save adds it.', 4500); return; }
     }
     toast('Saved as NPT (no pole tag)', 2000);
   });
@@ -12215,7 +12222,7 @@
     renderAttach();
     if (st.def) {
       if (!defDraft || $('defPanel').hidden) startDefDraft(false);
-      defDraft.cat = st.def.cat; defDraft.items = new Set(st.def.items || []); defDraft.sev = st.def.sev || 'Minor';
+      defDraft.cat = st.def.cat; defDraft.items = new Set(st.def.items || []); defDraft.sev = 'sev' in st.def ? st.def.sev || '' : 'Minor'; // (B2: '' = not chosen yet)
       renderDefPanel(); $('defNotes').value = st.def.notes || '';
       if (db) setDefPhoto(db, st.def.meta || {});
       if (db && (st.def.more || []).length) { const mm = []; for (let i = 0; i < st.def.more.length; i++) { const b = await get(`dm:${i}`); if (b) mm.push({ blob: b, label: st.def.more[i].label || 'Detail', meta: st.def.more[i].meta || {} }); } defDraft.more = mm; renderDefPhotos(); } // beta 3.5
@@ -13384,7 +13391,7 @@
     ed.defs.forEach((d, i) => {
       const stt = defStatusOf(d);
       const card = document.createElement('div'); card.className = 'defcard' + (stt === 'Rectified' ? ' rect' : stt === 'Verified' ? ' ver' : stt === 'Note' ? ' note' : '');
-      const t = document.createElement('span'); t.className = 't'; t.textContent = `${SEV_CODE[sevOf(d)]} · ${d.cat}: ${d.item}`;
+      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, `${d.cat}: ${d.item}`);
       const s = document.createElement('span'); s.className = 's';
       const bits = [`Found ${d.stage || 'PAT'} ${fmtTime(d.foundAt)}${d.foundBy ? ' by ' + d.foundBy : ''}`];
       if (defDone(d)) bits.push(`Rectified ${d.fixedAt ? fmtTime(d.fixedAt) : ''}${d.fixedBy ? ' by ' + d.fixedBy : ''}${d.afterPid ? '' : ' · no after photo'}`);
@@ -13551,7 +13558,7 @@
       const key = d.id || i; // records from old versions may have items without an id
       const st = defStatusOf(d), card = document.createElement('div');
       card.className = 'vci' + (st === 'Rectified' ? ' rect' : st === 'Verified' ? ' ver' : st === 'Note' ? ' note' : '');
-      const t = document.createElement('span'); t.className = 't'; t.textContent = `${SEV_CODE[sevOf(d)]} · ${d.cat}: ${d.item}`;
+      const t = document.createElement('span'); t.className = 't'; sevInto(t, d, `${d.cat}: ${d.item}`);
       const pill = document.createElement('span'); pill.className = 'pill st ' + (st === 'Open' ? 'bad' : st === 'Rectified' ? 'rect' : st === 'Verified' ? 'ver' : 'note');
       pill.textContent = st === 'Open' ? ((d.reopened || []).length ? 'Open · rejected' : 'Open · to fix') : st === 'Rectified' ? 'Fixed · to check' : st === 'Verified' ? 'Accepted' : 'Note';
       const lines = [];
@@ -13698,7 +13705,18 @@
       ibox.appendChild(b);
     });
     renderDefLbl();
-    $('defSevSel').value = defDraft.sev;
+    defSevShow();
+  }
+  /** B2: the three buttons and the hidden #defSevSel show defDraft.sev ('' = not chosen yet). */
+  function defSevShow() {
+    const v = defDraft ? defDraft.sev || '' : '';
+    $('defSevSel').value = v;
+    document.querySelectorAll('#defSevBox .sevbtn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sev === v)));
+    if (v) { $('defSevErr').hidden = true; $('defSevBox').classList.remove('invalid'); }
+  }
+  function defSevErr(on) {
+    $('defSevErr').hidden = !on; $('defSevBox').classList.toggle('invalid', !!on);
+    if (on) $('defSevBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   $('defCatSel').addEventListener('change', (e) => { if (!defDraft) return; defDraft.cat = e.target.value; defDraft.items = new Set(); renderDefPanel(); showDefList(true); });
   /* v2.15: the defects are a dropdown (tick one or more), so the form stays short */
@@ -13713,7 +13731,7 @@
     if (defDraft.blob && defDraft.adding) { defDraft.adding = false; defDraft.more = (defDraft.more || []).concat([{ blob, meta, label: 'Detail' }]); renderDefPhotos(); return; } // beta 3.5: one more as-found photo
     defDraft.blob = blob; defDraft.meta = meta;
     const u = URL.createObjectURL(blob); edUrls.push(u);
-    $('defPhotoPrev').src = u; $('defPhotoPrev').hidden = false; $('defPhotoBtn').textContent = 'Retake defect photo';
+    $('defPhotoPrev').src = u; $('defPhotoPrev').hidden = false; $('defPhotoT').textContent = '📷 Retake the defect photo';
     renderDefPhotos();
   }
   /** beta 3.5: the defect form's “As found photos · 2 of 2”: MAIN first, × on each, a label under the others, + Add photo up to the limit. */
@@ -13729,7 +13747,7 @@
       if (p.main) w.insertAdjacentHTML('beforeend', '<span class="phmain">MAIN</span>');
       w.insertAdjacentHTML('beforeend', `<span class="phno">${k + 1}</span>`);
       const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', `Remove photo ${k + 1}`);
-      x.addEventListener('click', () => { if (p.main) { const n1 = (defDraft.more || []).shift(); defDraft.blob = n1 ? n1.blob : null; defDraft.meta = n1 ? n1.meta : null; if (!defDraft.blob) { $('defPhotoPrev').hidden = true; $('defPhotoBtn').textContent = 'Take defect photo'; } } else defDraft.more.splice(p.i, 1); renderDefPhotos(); });
+      x.addEventListener('click', () => { if (p.main) { const n1 = (defDraft.more || []).shift(); defDraft.blob = n1 ? n1.blob : null; defDraft.meta = n1 ? n1.meta : null; if (!defDraft.blob) { $('defPhotoPrev').hidden = true; $('defPhotoT').textContent = '📷 Take the defect photo'; } } else defDraft.more.splice(p.i, 1); renderDefPhotos(); });
       w.appendChild(x); c.appendChild(w);
       if (!p.main) { const sl = document.createElement('select'); sl.setAttribute('aria-label', 'Photo label'); const L = PHOTO_LABELS.includes(p.label) ? PHOTO_LABELS : PHOTO_LABELS.concat(p.label);
         sl.innerHTML = L.map((l) => `<option${l === p.label ? ' selected' : ''}>${C.xmlEsc(l)}</option>`).join(''); sl.addEventListener('change', () => { defDraft.more[p.i].label = sl.value; }); c.appendChild(sl); }
@@ -13738,8 +13756,8 @@
     if (all.length < N) { const add = document.createElement('button'); add.type = 'button'; add.className = 'ph add'; add.innerHTML = `+ Add photo<small>limit ${N}</small>`; add.addEventListener('click', () => { defDraft.adding = true; openCamera('defect'); }); box.appendChild(add); }
   }
   function startDefDraft(scroll) {
-    defDraft = { cat: catsFor(ed.element)[0], items: new Set(), sev: 'Minor', blob: null, more: [] };
-    $('defNotes').value = ''; $('defPhotoPrev').hidden = true; $('defPhotoBtn').textContent = 'Take defect photo'; renderDefPhotos();
+    defDraft = { cat: catsFor(ed.element)[0], items: new Set(), sev: '', blob: null, more: [] }; // B2: how serious is chosen, never assumed
+    $('defNotes').value = ''; $('defPhotoPrev').hidden = true; $('defPhotoT').textContent = '📷 Take the defect photo'; renderDefPhotos(); defSevErr(false);
     renderDefPanel(); showDefList(false); $('defPanel').hidden = false; $('addDefBtn').hidden = true;
     if (scroll) $('defPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -13747,13 +13765,15 @@
     if (!canRecord()) { toast(`Only ${pol().owner || 'the admin company'} adds deficiencies`); return; }
     startDefDraft(true);
   });
-  $('defSevSel').addEventListener('change', (e) => { if (defDraft) defDraft.sev = e.target.value; });
+  $('defSevSel').addEventListener('change', (e) => { if (defDraft) { defDraft.sev = e.target.value; defSevShow(); } });
+  document.querySelectorAll('#defSevBox .sevbtn').forEach((b) => b.addEventListener('click', () => { if (!defDraft) return; defDraft.sev = b.dataset.sev; defSevShow(); }));
   $('defPhotoBtn').addEventListener('click', () => { if (defDraft) defDraft.adding = false; openCamera('defect'); });
   $('defCancel').addEventListener('click', () => { defDraft = null; $('defPanel').hidden = true; $('addDefBtn').hidden = false; });
   $('defAdd').addEventListener('click', () => {
     const notes = $('defNotes').value.trim();
     let items = [...defDraft.items], useNotes = notes;
     if (!items.length) { if (!notes) { toast('Tap a defect or describe it in notes'); return; } items = [notes]; useNotes = ''; }
+    if (!defDraft.sev) { defSevErr(true); return; } // B2: nothing is added until Note, Minor or Major is chosen
     let pid = null;
     if (defDraft.blob) { pid = uid(); ed.pending[pid] = defDraft.blob; prepImages(defDraft.blob); }
     const xp = pid ? (defDraft.more || []).map((m) => { const q = uid(); ed.pending[q] = m.blob; prepImages(m.blob); return { pid: q, label: m.label || 'Detail', ...(m.meta || {}) }; }) : []; // beta 3.5: the other as-found photos
@@ -14311,10 +14331,13 @@
   async function saveAcceptance(poleId, dirty0) { // v2.42.5: dirty0: anything changed
     if (ed.lock === 'closed') { toast('This PAT is complete: nothing in it can be changed', 4500); return; }
     // a defect picked but not yet added is added by Save
-    if (defDraft && !$('defPanel').hidden && (defDraft.items.size || $('defNotes').value.trim())) $('defAdd').click();
+    if (defDraft && !$('defPanel').hidden && (defDraft.items.size || $('defNotes').value.trim())) {
+      $('defAdd').click();
+      if (defDraft && !$('defPanel').hidden) return; // B2: not added (how serious is not chosen): the error shows, the pin is not saved without it
+    }
     if (ed.noDef && !canRecord()) { toast('Only the admin company records the PAT on this company list.', 5000); return; }
     if (visitStage() === 'PAT' && ed.mode === 'new' && !ed.defs.length && !ed.noDef) { // v2.23: except the no-defects site photo
-      toast('A PAT records only elements with defects: tick the defect and its N / D / MD, then Save. Or close without saving.', 6000);
+      toast('A PAT records only elements with defects: tick the defect and how serious it is (Note, Minor or Major), then Save. Or close without saving.', 6000);
       if (!defDraft) startDefDraft(true); else $('defPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }

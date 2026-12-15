@@ -205,6 +205,8 @@ const LINES = [
   ['Stage 40', '!select with a double click · !esc to deselect · double tap to select · show on the drawing pulses', 'splice'],
   // (the owner's interface review, B1 to B7): the new buttons and lines, in the user's words
   ['B1', '!scan the invite qr code · !paste the invite link · !join your company · joined my company · new organisation', 'join'],
+  // (B2) the defect form: the photo first, how serious it is (Note, Minor, Major), nothing chosen for you
+  ['B2', '!how serious is it · !take the defect photo · major or minor defect · choose the severity', 'pat'],
   ['2.35', '!remove', 'adm-remove', true], // (t2351d: an admin's search)
   ['2.35', '!api key', 'adm-drivekey', true],
 ];
