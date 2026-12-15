@@ -1,7 +1,9 @@
 """v2.43.0 beta 3 (synthetic data only): fixes per pole and what changed, end to end on two phones of DEMO CONTRACTOR:
 Juan (coordinator) and Pedro (field partner), with the REAL sheet and mailbox scripts on their stand-ins (e2e/servers.js).
 The app's checks, several poles at once, a spot, the fix list through the mailbox, Pedro's items ticked by the record itself,
-can't fix, found something else, send what's done so far, what changed (before → after), OK / Not yet, round 2, Accept."""
+can't fix, found something else, send what's done so far, what changed (before → after), OK / Not yet, round 2, Accept.
+Beta 7.57 (no merge): each update is the whole project; Juan opens it from Projects and chooses Replace (Sync leaves it waiting and says
+so), and what changed is what Replace changed. Pedro's answers go with Send to coordinator: Sync no longer sends them by itself."""
 import asyncio, sys, os, json, re, time
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_d3'")  # beta 3.2: t2433c's header (Team on from the sheet)
@@ -44,14 +46,14 @@ async def main():
             for pid, patch in (('CC-1001', {'boq': {'owner': 'Globe', 'clamp': '8-10 in'}}), ('CC-1002', {'boq': {'owner': 'Globe', 'clamp': '6-8 in'}}), ('CC-1003', {'boq': {'owner': 'PLDT'}})):
                 await setrec(B, pid, patch)
             await send_sheet(B); sg = await send_go(B, 40000)
-            # (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) Sync brings the update in and merges it by itself; the card says Merged by
-            # Sync, with What changed, where a download's result said it in place)
-            tA, _ = await sync_now(A); await A.click('#projectBtn'); await W(A, 400)
+            # (beta 7.57: Sync leaves the update (the whole project) in the team mailbox and says so; Juan opens it from Projects and chooses
+            # Replace; the card says what Replace changed, with What changed. Beta 3.4 to 7.56: Sync merged it by itself, "Merged by Sync")
+            tA, _ = await sync_now(A); await projects(A); j, _ = await dl(A, card=True, ms=40000, choose='Replace')
             chg = await fx(A, 'chg', PROJ); ct = await txt(A, '#curTeam')
-            check('W1 every merged update says what changed: update 1 from Pedro, 6 new poles, with What changed on the card (Merged by Sync)', f'brought in: update 1 of “{PROJ}” from Pedro' in tA and chg and len(chg['items']) == 6 and all(x['kind'] == 'new' for x in chg['items']) and 'Merged by Sync' in ct and await A.is_visible('#curTeam .ctsync [data-ct="chg"]'), (tA, chg and len(chg['items']), ct))
-            await A.click('#curTeam .ctsync [data-ct="chg"]'); await W(A, 500)
+            check('W1 every update opened with Replace says what changed: update 1 from Pedro, 6 new poles, with What changed on the card (Sync said it waits)', '1 project from your team waiting in Projects' in tA and j and j['stage'] == 'done' and chg and len(chg['items']) == 6 and all(x['kind'] == 'new' for x in chg['items']) and 'Last update from Pedro: 6 new' in ct and await A.is_visible('#curTeam [data-ct="chg"]'), (tA, j, chg and len(chg['items']), ct))
+            await A.click('#curTeam [data-ct="chg"]'); await W(A, 500)
             ct = await txt(A, '#chgList'); sub = await txt(A, '#chgSub')
-            check('W2 What changed lists them (New), from Pedro, update 1', await A.is_visible('#chgSheet') and ct.count('New') == 6 and 'Update 1 from Pedro Santos' in sub, (sub, ct[:200]))
+            check('W2 What changed lists them (New), from Pedro, update 1', await A.is_visible('#chgSheet') and ct.count('New') == 6 and '(update 1) from Pedro Santos' in sub, (sub, ct[:200]))
             await close_sheets(A)
             # ---------- Juan writes the fix list
             await A.click('#projectBtn'); await W(A, 400); await A.click('#curTeam [data-ct="fix"]'); await W(A, 800)
@@ -117,23 +119,25 @@ async def main():
             await fxclick(B, 'cant'); await fxclick(B, 'cantwhy', '[data-r="No tag on the pole"]'); await B.fill('#fxCantWords', 'owner unknown'); await fxclick(B, 'cantsave')
             await setrec(B, 'CC-1006', {'boq': {'owner': 'Globe'}}); await W(B, 300); await fxclick(B, 'done')
             bt = await body(B); its = await B.eval_on_selector_all('#fxBody .fx-item', ITEMS_JS)
-            check('P5 can’t do with a reason (No tag on the pole: owner unknown); CC-1006 done; the next is CC-1001 (Take a new photo, not on the record yet); the answers go to Juan with Sync',
-                  'Pole CC-1001' in bt and its == [['Take a new photo', False]] and 'Your answers go to Juan when you Sync' in bt and [x['reply'] for x in (await fx(B, 'list', PROJ))['items'] if x['name'] == 'CC-1005'] == ['No tag on the pole: owner unknown'], bt[:400])
+            # (beta 7.57: the fix list still says "Your answers go to Juan when you Sync", but Sync no longer sends: not checked here, see the
+            # notes of the 7.57 test update; the answers go with Send to coordinator, below)
+            check('P5 can’t do with a reason (No tag on the pole: owner unknown); CC-1006 done; the next is CC-1001 (Take a new photo, not on the record yet)',
+                  'Pole CC-1001' in bt and its == [['Take a new photo', False]] and [x['reply'] for x in (await fx(B, 'list', PROJ))['items'] if x['name'] == 'CC-1005'] == ['No tag on the pole: owner unknown'], bt[:400])
             await B.screenshot(path=f'{OUT}/p_fix4.png')
             # (beta 7.8: the fix list's own Send went in the 12 Nov 2026 upload: what is done goes with Sync, or with Send to coordinator)
             await close_sheets(B); await B.click('#projectBtn'); await W(B, 400); await send_sheet(B)
-            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])")
-            check('P6 Send the done so far (Send to coordinator): the Send screen, Only the changes with 3 fix answers', what and what[0][1] and '3 fix answers' in what[0][0], what)
+            what = await B.eval_on_selector_all('#mbxWhat label', "(d) => d.map((x) => [x.textContent, x.querySelector('input').checked])"); info = await txt(B, '#mbxSendInfo')
+            check('P6 Send the done so far (Send to coordinator): the Send screen, the whole project with 3 fix answers (nothing to choose)', not what and 'The whole project goes to Juan' in info and '3 fix answers' in info, (what, info))
             sg = await send_go(B, 40000)
             L = await fx(B, 'list', PROJ)
             check('P7 sent: those 3 are marked sent; 4 still to do', sg.get('done') and sum(1 for x in L['items'] if x.get('sent')) == 3 and sum(1 for x in L['items'] if x['status'] == 'open') == 4, (sg.get('line'), [(x['name'], x['status'], x.get('sent')) for x in L['items']]))
-            # ---------- Juan: what changed, and each answer (beta 7.8: his Sync brings update 2 in, with the answers)
-            tA, _ = await sync_now(A); await A.click('#projectBtn'); await W(A, 400)
+            # ---------- Juan: what changed, and each answer (beta 7.57: update 2 waits; Juan opens it from Projects with Replace, the answers with it)
+            tA, _ = await sync_now(A); await projects(A); j, _ = await dl(A, card=True, ms=40000, choose='Replace'); tR = await toast(A)
             out = await fx(A, 'out', PROJ); chg = await fx(A, 'chg', PROJ)
             ct = await txt(A, '#curTeam')
             ch4 = [x for x in chg['items'] if x['name'] == 'CC-1004']
-            check('J1 update 2 merged (Juan\'s Sync brings it in): 3 fix answers to check; What changed has CC-1004: Owner empty → PLDT and the pin moved',
-                  f'brought in: update 2 of “{PROJ}” from Pedro (3 fix answers)' in tA and ch4 and any(l['label'] == 'Owner' and l['from'] == 'empty' and l['to'] == 'PLDT' for l in ch4[0]['lines']) and any(l['label'] == 'Pin' for l in ch4[0]['lines']) and '3 to check' in ct, (tA, ch4, ct[:300]))
+            check('J1 update 2 opened with Replace (Juan\'s Sync said it waits): 3 fix answers to check; What changed has CC-1004: Owner empty → PLDT and the pin moved',
+                  '1 project from your team waiting in Projects' in tA and j and j['stage'] == 'done' and '3 fix answers to check' in tR and ch4 and any(l['label'] == 'Owner' and l['from'] == 'empty' and l['to'] == 'PLDT' for l in ch4[0]['lines']) and any(l['label'] == 'Pin' for l in ch4[0]['lines']) and '3 to check' in ct, (tA, j, tR, ch4, ct[:300]))
             await A.locator('#wfBox').screenshot(path=f'{OUT}/j_review1.png')
             rows = await A.eval_on_selector_all('#curTeam .fx-rv', "(d) => d.map((x) => x.textContent)")
             r4 = [r for r in rows if 'CC-1004' in r]; r5 = [r for r in rows if 'CC-1005' in r]
@@ -171,13 +175,18 @@ async def main():
             check('P9 round 2 arrives (the Team mailbox\'s Check brings it in): CC-1006 open again with Juan’s note; the found item is on the list', f'brought in: 1 fix from Juan for “{PROJ}”' in tb and 'Pole CC-1006' in bt and 'Round 2' in bt and 'Converge' in bt and any(x['kind'] == 'found' for x in L['items']), (tb, bt[:300]))
             await setrec(B, 'CC-1006', {'boq': {'owner': 'Converge'}}); await W(B, 300); await fxclick(B, 'done')
             bt = await body(B)
-            # (beta 7.8: all done, the fix list says so and offers Sync now: the answers go with Sync (the 12 Nov 2026 upload))
-            check('P10 all checked: All 8 done, they go to Juan at the next Sync (Sync now)', 'All 8 done' in bt and 'They go to Juan at your next Sync' in bt and await B.is_visible('#fxBody [data-fx="sync"]'), bt[:200])
+            # (beta 7.8: all done, the fix list says so and offers Sync now. Beta 7.57: Sync no longer sends a field partner's work by
+            # itself: it says what is not sent yet, and the answers go with Send to coordinator. The fix list's own words ("They go to Juan
+            # at your next Sync") are not checked here: see the notes of the 7.57 test update)
+            check('P10 all checked: All 8 done (with its Sync now button)', 'All 8 done' in bt and await B.is_visible('#fxBody [data-fx="sync"]'), bt[:200])
             await fxclick(B, 'sync'); t0 = time.time()
             while time.time() - t0 < 60 and await B.evaluate("document.getElementById('syncBtn').classList.contains('spin')"): await W(B, 150)
             tb = await toast(B)
-            # ---------- Juan checks and accepts (beta 7.8: his Sync brings update 3 in, with the answers)
-            tA, _ = await sync_now(A); await A.click('#projectBtn'); await W(A, 400)
+            check('P11 Sync sends nothing by itself: it says Pedro\'s work is not sent yet (Projects → Send to Juan)', f'not sent yet: your work on “{PROJ}” (Projects → Send to Juan)' in tb and not [o for o in await mbx(B, 'out') if o['kind'] == 'update' and o['n'] == 3], tb)
+            await close_sheets(B); await B.click('#projectBtn'); await W(B, 400); await send_sheet(B); sg = await send_go(B, 40000)
+            check('P12 Send to coordinator sends them: update 3, the whole project, with the answers', sg.get('done') and 'Sent to Juan' in sg['line'] and [o['n'] for o in await mbx(B, 'out') if o['kind'] == 'update'][:1] == [3], (sg.get('line'), await mbx(B, 'out')))
+            # ---------- Juan checks and accepts (beta 7.57: update 3 waits; Juan opens it from Projects with Replace, the answers with it)
+            tA, _ = await sync_now(A); await projects(A); j, _ = await dl(A, card=True, ms=40000, choose='Replace')
             rows = await A.eval_on_selector_all('#curTeam .fx-rv', "(d) => d.map((x) => x.textContent)")
             g = lambda k: ([r for r in rows if k in r] or [''])[0]
             check('J6 the answers: CC-1001 new photo, CC-1003 deleted, a new pole CC-1051 at the spot, Pedro found Leaning, CC-1006 Owner → Converge',
