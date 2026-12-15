@@ -78,7 +78,7 @@ const MI = {
   paste: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.5h6V5M9 11h6M9 15h4"/></svg>',
 };
 const SW_FOLDER = '<svg viewBox="0 0 24 24" fill="#f2b705" stroke="#b58900" stroke-width="1.4" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? pinSvg(it.icon, it.color, 20) : it.type === 'line' ? `<svg viewBox="0 0 24 24"><path d="m3 18 6-9 5 5 7-9" fill="none" stroke="${hexOk(it.color)}" stroke-width="${Math.min(5, Math.max(2, it.width * 0.7))}" stroke-linejoin="round" stroke-linecap="round" opacity="${+it.op}"/></svg>` : `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 10l-3.4 10.5H6.4L3 10Z" fill="${hexOk(it.fill)}" fill-opacity="${+it.fop}" stroke="${hexOk(it.color)}" stroke-width="2" stroke-linejoin="round"/></svg>`);
+const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? (icUrl(it) ? `<img class="gg-own" src="${esc(icUrl(it))}" alt="">` : pinSvg(it.icon, it.color, 20)) : it.type === 'line' ? `<svg viewBox="0 0 24 24"><path d="m3 18 6-9 5 5 7-9" fill="none" stroke="${hexOk(it.color)}" stroke-width="${Math.min(5, Math.max(2, it.width * 0.7))}" stroke-linejoin="round" stroke-linecap="round" opacity="${+it.op}"/></svg>` : `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 10l-3.4 10.5H6.4L3 10Z" fill="${hexOk(it.fill)}" fill-opacity="${+it.fop}" stroke="${hexOk(it.color)}" stroke-width="2" stroke-linejoin="round"/></svg>`);
 
 /* ================= the layers: folders, pins, paths, polygons ================= */
 const TYPE = { folder: 'Folder', pin: 'Pin', line: 'Path', poly: 'Polygon' };
@@ -116,7 +116,7 @@ function gClean(o) {
     data: Array.isArray(o.data) ? o.data.slice(0, 200).map((r) => ({ k: String((r && r.k) == null ? '' : r.k).slice(0, 200), v: String((r && r.v) == null ? '' : r.v).slice(0, 2000) })) : [] };
   if (o.type === 'folder') { it.open = o.open !== false; return it; }
   it.lcol = hexOr(o.lcol, null); it.label = o.type === 'pin' ? o.label !== false : o.label === true;
-  if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; return Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); }
+  if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); if (/^[0-9a-f]{32}$/.test(String(o.ic || ''))) it.ic = String(o.ic); return it; } // ((beta 7.57, Globe icons) ic: its own icon, a kept picture)
   const pts = Array.isArray(o.pts) ? o.pts.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [];
   if (o.type === 'line') return pts.length < 2 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#e8590c'), width: numIn(o.width, 4, 1, 14), op: numIn(o.op, 1, 0.1, 1) });
   if (pts.length < 3) return null; Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
@@ -263,6 +263,35 @@ function sprite(icon, color, px, k) {
   }
   return s.c ? s : null;
 }
+/* ---- a pin's own icon (beta 7.57, Globe icons) ----
+   The owner, 14 Dec: a KMZ's own icon images became the Globe's red pin. A pin whose icon is a picture of its KMZ (kept as the photos are:
+   the same limit, the same check of its first bytes) is drawn with it now: read once from what is kept, made into a canvas of the page's
+   own (96 px at most), and from that the pin's picture on the map and a small PNG for the Layers and the editor. Never fetched; a picture
+   that is not kept, or that this browser cannot show, gives the Globe's own pin in the pin's colour, as before. */
+const ICN = new Map(); let icT = 0; const IC_OWN = { ax: 0.5, b: false }; // (an icon of a file stands on its middle, as Google Earth puts one with no hotSpot)
+function icOf(h) {
+  let s = ICN.get(h); if (s) return s;
+  if (ICN.size > 800) for (const [k, v] of ICN) { if (ICN.size <= 600) break; if (v.c || v.bad) ICN.delete(k); } // (a plan of very many icons: the ones read longest ago are let go, and read again when needed)
+  s = { c: null, url: '', bad: false }; ICN.set(h, s);
+  const fail = () => { s.bad = true; icSoon(); };
+  picGet(h).then((r) => { if (!r || !r.b) { fail(); return; } const u = URL.createObjectURL(r.b), im = new Image();
+    im.onload = () => { try { const w = im.naturalWidth, hh = im.naturalHeight, k = Math.min(1, 96 / Math.max(w, hh, 1)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(hh * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); s.c = c; s.url = c.toDataURL('image/png'); } catch (e) { s.bad = true; } URL.revokeObjectURL(u); icSoon(); };
+    im.onerror = () => { URL.revokeObjectURL(u); fail(); }; im.src = u; }, fail);
+  return s;
+}
+/** An icon read (or found missing): the map, the Layers and the editor shown again with it, once for many. */
+function icSoon() { if (icT) return; icT = setTimeout(() => { icT = 0; CV.dom = ''; gDraw(); layRender(); const e = G.edit && gi(G.edit); if (e && e.ic) { $('ggEdSw').innerHTML = swatch(e); if (G.tab === 'icon') edRender(); } }, 60); }
+/** A pin's own icon, ready to show: true; not kept or not a picture this browser shows: false (the Globe's pin); still being read: null. */
+const icOk = (it) => { if (!it.ic) return false; const s = icOf(it.ic); return s.bad ? false : s.c ? true : null; };
+const icUrl = (it) => (icOk(it) ? ICN.get(it.ic).url : '');
+/** The pin's own icon on the map, at a size and the screen's pixels (k), its shadow with it; null until it is read. */
+function icSprite(h, px, k) {
+  const key = `ic|${h}|${px}|${k}`; let s = CV.spr.get(key); if (s) return s;
+  const I = icOf(h); if (!I.c) return null; if (CV.spr.size > 1500) CV.spr.clear();
+  const c = document.createElement('canvas'); c.width = c.height = Math.ceil((px + 6) * k); const q = c.getContext('2d'), f = Math.min(px / I.c.width, px / I.c.height), w = I.c.width * f, hh = I.c.height * f;
+  q.shadowColor = 'rgba(0,0,0,.5)'; q.shadowBlur = 1.5 * k; q.shadowOffsetY = k; q.drawImage(I.c, (3 + (px - w) / 2) * k, (3 + (px - hh) / 2) * k, w * k, hh * k);
+  s = { c }; CV.spr.set(key, s); return s;
+}
 /** What is ticked on, in the order of the Layers: the pins (each one's place as a world point), and the paths and polygons. */
 function gFlat() {
   const P = [], V = []; if (shown()) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else if (it.type === 'pin') P.push(it); else V.push(it); } }; walk(null); }
@@ -311,11 +340,11 @@ function cvRender() {
   dr.thin = cnt - kept;
   if (S.x.length < kept) { const c = kept + 1024; S.x = new Float32Array(c); S.y = new Float32Array(c); S.px = new Float32Array(c); S.ay = new Float32Array(c); S.z = new Int32Array(c); }
   let n = 0, selK = -1; // each pin's box, in the order of the Layers (the pin being edited is a marker of its own)
-  for (let k = 0; k < kept; k++) { const i = idx[k], it = P.it[i]; if (it.id === edId) continue; const I = ICON_BY.get(it.icon) || ICONS[0], px = Math.round(30 * it.size), ax = P.x[i] * sc - ox, ay = P.y[i] * sc - oy;
+  for (let k = 0; k < kept; k++) { const i = idx[k], it = P.it[i]; if (it.id === edId) continue; const I = it.ic && icOk(it) !== false ? IC_OWN : ICON_BY.get(it.icon) || ICONS[0], px = Math.round(30 * it.size), ax = P.x[i] * sc - ox, ay = P.y[i] * sc - oy;
     S.x[n] = Math.round(ax - px * (I.ax || 0.5)); S.y[n] = Math.round(ay - (I.b ? px * 0.955 : px / 2)); S.px[n] = px; S.ay[n] = ay; S.z[n] = n; S.it.push(it); if (it.id === selId) selK = n; n++; }
   S.n = n; const Z = S.z.subarray(0, n); Z.sort((p, q) => S.ay[p] - S.ay[q] || p - q); // drawn from the top of the map down: a pin stands in front of the one behind it
   let alpha = 1; g.setTransform(1, 0, 0, 1, 0, 0); // (each picture as it is, at a whole pixel of the screen)
-  for (let k = 0; k < n; k++) { const j = Z[k], it = S.it[j], sp = sprite(it.icon, it.color, S.px[j], dpr); if (!sp) { dr.wait++; continue; } if (it.op !== alpha) g.globalAlpha = alpha = it.op; g.drawImage(sp.c, Math.round((S.x[j] - 3) * dpr), Math.round((S.y[j] - 3) * dpr)); }
+  for (let k = 0; k < n; k++) { const j = Z[k], it = S.it[j], own = it.ic ? icOk(it) : false, sp = own ? icSprite(it.ic, S.px[j], dpr) : own === null ? null : sprite(it.icon, it.color, S.px[j], dpr); if (!sp) { dr.wait++; continue; } if (it.op !== alpha) g.globalAlpha = alpha = it.op; g.drawImage(sp.c, Math.round((S.x[j] - 3) * dpr), Math.round((S.y[j] - 3) * dpr)); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; dr.pins = n;
   if (selK >= 0) { const x = S.x[selK] - 4, y = S.y[selK] - 4, s = S.px[selK] + 8, r = 6; g.setLineDash([5, 4]); g.strokeStyle = '#f59f00'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + s, y, x + s, y + s, r); g.arcTo(x + s, y + s, x, y + s, r); g.arcTo(x, y + s, x, y, r); g.arcTo(x, y, x + s, y, r); g.closePath(); g.stroke(); g.setLineDash([]); }
   // the names: only where one covers no other (squares of 8 px taken by the names written so far)
@@ -364,12 +393,12 @@ function hitAt(cp) {
 function domSync() {
   const on = shown(), ed = on && G.edit ? gi(G.edit) : null, pin = ed && ed.type === 'pin' && gVis(ed) ? ed : null, ends = [];
   if (on && G.hOn) { for (const it of CV.HV) if (it.type === 'line' && ends.length < 150) ends.push(it); } else if (on && G.on && !D) { const s = G.sel && gi(G.sel); if (s && s.type === 'line' && gVis(s)) ends.push(s); }
-  let sig = pin ? `e${pin.id}|${pin.icon}|${pin.color}|${pin.size}|${pin.op}|${pin.label}|${pin.lcol}|${pin.lat},${pin.lon}|${pin.id === G.sel}|${pin.name};` : '';
+  let sig = pin ? `e${pin.id}|${pin.icon}|${pin.color}|${pin.size}|${pin.op}|${pin.label}|${pin.lcol}|${pin.lat},${pin.lon}|${pin.id === G.sel}|${pin.name}|${pin.ic || ''}${icUrl(pin) ? '+' : ''};` : '';
   for (const it of ends) sig += `l${it.id}|${it.pts.length}|${it.pts[0]}|${it.pts[it.pts.length - 1]}|${it.name};`;
   if (sig === CV.dom) return; CV.dom = sig; gLayer.clearLayers();
-  if (pin) { const it = pin, I = iconOf(it.icon), px = Math.round(30 * it.size);
+  if (pin) { const it = pin, own = icUrl(it), I = own ? IC_OWN : iconOf(it.icon), px = Math.round(30 * it.size);
     const l = L.marker([it.lat, it.lon], { pane: 'ggTopPane', draggable: true, keyboard: false, icon: L.divIcon({ className: 'gg-i', iconSize: [px, px], iconAnchor: [px * (I.ax || 0.5), I.b ? px * 0.955 : px / 2], popupAnchor: [0, 0],
-      html: `<div class="gg-pin${it.id === G.sel ? ' sel' : ''}" style="opacity:${+it.op}">${pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
+      html: `<div class="gg-pin${it.id === G.sel ? ' sel' : ''}" style="opacity:${+it.op}">${own ? `<img class="gg-own" src="${esc(own)}" alt="" style="width:${px}px;height:${px}px">` : pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
     l.on('dragend', () => { const ll = l.getLatLng(); it.lat = ll.lat; it.lon = ll.lng; edRender(); gSave(it); gDrawSoon(); });
     l.on('click', (e) => { L.DomEvent.stopPropagation(e); if (D) drawTap(e.latlng, e.originalEvent); else gPick(it.id); });
     l.on('contextmenu', (e) => { if (D) return; L.DomEvent.stopPropagation(e); if (e.originalEvent) { e.originalEvent.preventDefault(); itemMenu(it, e.originalEvent.clientX, e.originalEvent.clientY); } });
@@ -849,7 +878,9 @@ function edRender() {
     if (fold && !S.pin.n) H.push('<p class="gg-note">No pin in this folder yet. A pin put in it later keeps its own icon until one is picked here.</p>');
     else { const o = fold ? S.pin : it, g = fold ? 'pin' : '';
       if (fold) H.push(`<p class="gg-note">One icon for the ${n(S.pin.n, 'pin')} in this folder (and in the folders inside it).</p>`);
-      H.push(`<div class="gg-field">Icon<div class="gg-icons">${ICONS.map((I) => `<button type="button" data-a="icon" data-g="${g}" data-v="${I.id}" aria-pressed="${I.id === o.icon}" aria-label="${I.n}" title="${I.n}">${pinSvg(I.id, o.color || '#1c7ed6', 26)}</button>`).join('')}</div></div>`, rng(g, 'size', 'Size', 0.6, 2.4, 0.1, val(o, 'size', 1), outv(o, 'size', `${(+val(o, 'size', 1)).toFixed(1)} ×`))); }
+      const own = !fold && it.ic; // ((beta 7.57, Globe icons) the pin's own icon, from its file: shown first; one of the Globe's picked takes its place)
+      if (own) H.push(`<p class="gg-note">This pin has its own icon, from the file it came from. Pick one of the Globe's icons to use that instead.</p>`);
+      H.push(`<div class="gg-field">Icon<div class="gg-icons">${own ? `<button type="button" data-a="icon" data-g="" data-v="" aria-pressed="true" aria-label="Its own icon" title="Its own icon (from its file)">${icUrl(it) ? `<img class="gg-own" src="${esc(icUrl(it))}" alt="" style="width:26px;height:26px">` : pinSvg(it.icon, it.color, 26)}</button>` : ''}${ICONS.map((I) => `<button type="button" data-a="icon" data-g="${g}" data-v="${I.id}" aria-pressed="${!own && I.id === o.icon}" aria-label="${I.n}" title="${I.n}">${pinSvg(I.id, o.color || '#1c7ed6', 26)}</button>`).join('')}</div></div>`, rng(g, 'size', 'Size', 0.6, 2.4, 0.1, val(o, 'size', 1), outv(o, 'size', `${(+val(o, 'size', 1)).toFixed(1)} ×`))); }
   } else if (fold) {
     if (!S.pin.n && !S.line.n && !S.poly.n) H.push('<p class="gg-note">Nothing in this folder yet. What is put in it later keeps its own look until one is picked here.</p>');
     else H.push('<p class="gg-note">One look for all that is in this folder (and in the folders inside it). What you do not touch stays as each has it.</p>');
@@ -863,7 +894,9 @@ function edRender() {
 }
 const edLast = (it) => { if (it.type !== 'folder') G.last[it.type] = { ...G.last[it.type], ...Object.fromEntries(Object.keys(G.last[it.type]).map((k) => [k, it[k] === undefined ? G.last[it.type][k] : it[k]])) }; };
 /** One change of the look, on an element or (g: pin, line, poly) on all of that kind under a folder. */
-function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) { const ch = []; C.shareLook(G.items, it.id, { [g]: { [key]: v } }, IX(), ch); for (const x of ch) mark(x); } } else { it[key] = v; edLast(it); mark(it); } }
+function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) { const ch = []; C.shareLook(G.items, it.id, { [g]: { [key]: v } }, IX(), ch); for (const x of ch) mark(x);
+      if (key === 'icon' && g === 'pin') { const was = new Set(); for (const x of C.under(G.items, it.id, IX())) if (x.type === 'pin' && x.ic) { was.add(x.ic); delete x.ic; mark(x); } if (was.size) picForget(was); } } } // ((beta 7.57, Globe icons) one icon for all: their own icons give way)
+  else { it[key] = v; if (key === 'icon' && it.ic) delete it.ic; edLast(it); mark(it); } }
 function edWire() {
   const E = $('ggEd'), Hd = $('ggEdHead'); let d = null;
   Hd.addEventListener('pointerdown', (e) => { if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return; d = { x: e.clientX - E.offsetLeft, y: e.clientY - E.offsetTop }; try { Hd.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } e.preventDefault(); });
@@ -889,7 +922,7 @@ function edWire() {
   E.addEventListener('click', (e) => {
     const tb = e.target.closest('[data-tab]'); if (tb) { G.tab = tb.dataset.tab; edRender(); return; }
     const a = e.target.closest('[data-a]'), it = gi(G.edit); if (!a || !it) return; const k = a.dataset.a, v = a.dataset.v, g = a.dataset.g || '';
-    if (k === 'icon') edLook(it, g, 'icon', iconOf(v).id); else if (k === 'color' || k === 'fill') edLook(it, g, k, hexOk(v)); else if (k === 'lcol') edLook(it, g, 'lcol', v ? hexOk(v) : null);
+    if (k === 'icon') { if (!v) return; edLook(it, g, 'icon', iconOf(v).id); } else if (k === 'color' || k === 'fill') edLook(it, g, k, hexOk(v)); else if (k === 'lcol') edLook(it, g, 'lcol', v ? hexOk(v) : null);
     else if (k === 'addrow') { it.data.push({ k: '', v: '' }); mark(it); edRender(); const n = $(`ggEdk${it.data.length - 1}`); if (n) n.focus(); return; }
     else if (k === 'delrow') it.data.splice(+v, 1);
     else return;
@@ -1079,10 +1112,10 @@ const kmlNow = (icons) => C.buildGlobeKml(G.items, kmlOpt(icons));
     taken: the names files/ already has (the pins' own icons). Returns { names: hash → its path in the KMZ, files: for C.zipPack, miss: how
     many pictures the items name that are not kept on this computer (they stay as they are written, and show as [picture]) }. */
 async function kmzPics(items, taken) {
-  const hs = new Set(); for (const it of items) { const d = it.desc; if (!d || d.length < 15 || d.indexOf('gimg:') < 0) continue; for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) hs.add(h); } }
-  const names = new Map(), files = [], name = C.picNamer(taken); let miss = 0;
-  for (const h of hs) { let r = null; try { r = await picGet(h); } catch (e) { r = null; } if (!r || !r.b) { miss++; continue; } const f = `files/${name(r.n, r.t)}`; names.set(h, f); files.push({ name: f, blob: r.b, crc: r.c }); }
-  return { names, files, miss };
+  const hs = new Set(), ic = new Set(); for (const it of items) { if (it.ic) { hs.add(it.ic); ic.add(it.ic); } const d = it.desc; if (!d || d.length < 15 || d.indexOf('gimg:') < 0) continue; for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) hs.add(h); } }
+  const names = new Map(), files = [], name = C.picNamer(taken); let miss = 0, icons = 0;
+  for (const h of hs) { let r = null; try { r = await picGet(h); } catch (e) { r = null; } if (!r || !r.b) { miss++; continue; } const f = `files/${name(r.n, r.t)}`; names.set(h, f); files.push({ name: f, blob: r.b, crc: r.c }); if (ic.has(h)) icons++; }
+  return { names, files, miss, icons, photos: files.length - icons }; // ((beta 7.57, Globe icons) icons: how many of the files are pins' own icons)
 }
 const iconFiles = (items) => { const out = new Set(); for (const it of items) if (it.type === 'pin') out.add(C.kmlIconFile(it).replace(/^files\//, '').toLowerCase()); return out; };
 async function kmzOpen(rootId) {
@@ -1093,7 +1126,7 @@ async function kmzOpen(rootId) {
   $('ggKmzT').textContent = r ? `Export KMZ · ${r.name}` : 'Export KMZ';
   const big = S0.length > KMZ_SHOW;
   $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`)
-    + (px.files.length ? ` ${n(px.files.length, 'photo')} of the descriptions ${px.files.length === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.miss ? ` ${n(px.miss, 'picture')} ${px.miss === 1 ? 'is' : 'are'} not kept on this computer: left out.` : '') + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
+    + (px.photos ? ` ${n(px.photos, 'photo')} of the descriptions ${px.photos === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.icons ? ` ${n(px.icons, 'icon')} of the pins' own ${px.icons === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.miss ? ` ${n(px.miss, 'picture')} ${px.miss === 1 ? 'is' : 'are'} not kept on this computer: left out.` : '') + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
   $('ggKmzText').value = big ? '' : kmlNow(true); $('ggKmzTextF').hidden = big; $('ggKmzCopy').hidden = big; $('ggKmzSay').textContent = ''; $('ggKmz').hidden = false; $('ggKmzSave').focus();
 }
 function svgPng(svg, px) { return new Promise((res) => { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(im, 0, 0, px, px); c.toBlob((b) => { if (!b) { res(null); return; } b.arrayBuffer().then((ab) => res(new Uint8Array(ab))).catch(() => res(null)); }, 'image/png'); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }); }
@@ -1101,16 +1134,16 @@ function svgPng(svg, px) { return new Promise((res) => { const im = new Image();
     Globe photos) the photos of the descriptions, in files/ under their names, as they were kept: a part of the zip is then the kept photo itself). */
 async function kmzParts() {
   const files = [], seen = new Set(), sub = gSub(KMZ_ROOT); let ok = true;
-  for (const it of sub) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); }
   const px = KMZ_PX = await kmzPics(sub, iconFiles(sub));
-  const z = await C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : []), ...px.files]); z.pics = px.files.length; z.miss = px.miss; return z;
+  for (const it of sub) { if (it.type !== 'pin' || (it.ic && px.names.has(it.ic))) continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); } // ((beta 7.57) a pin with its own icon kept: that one, not the Globe's)
+  const z = await C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : []), ...px.files]); z.pics = px.photos; z.icons = px.icons; z.miss = px.miss; return z;
 }
 function kmzWire() {
   $('ggKmzSave').addEventListener('click', async () => {
     const S0 = $('ggKmzSay'), r = KMZ_ROOT && gi(KMZ_ROOT), base = r ? C.fileSafe(r.name) : C.fileSafe(`G-eSAA table-top plan ${new Date().toISOString().slice(0, 10)}`), big = gSub(KMZ_ROOT).length > KMZ_SHOW; S0.textContent = 'Making the KMZ…';
     let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (a KMZ holds up to 4 GB and 65,535 files, photos included). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
     const kb = Math.max(1, Math.round(zip.size / 1024));
-    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}${zip.pics ? `, with ${zip.pics.toLocaleString('en')} photo${zip.pics === 1 ? '' : 's'}` : ''}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '', pics: zip.pics || 0, picsGone: zip.miss || 0 }); }
+    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}${zip.pics ? `, with ${zip.pics.toLocaleString('en')} photo${zip.pics === 1 ? '' : 's'}` : ''}${zip.icons ? `${zip.pics ? ' and' : ', with'} ${zip.icons.toLocaleString('en')} icon${zip.icons === 1 ? '' : 's'} of the pins' own` : ''}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '', pics: zip.pics || 0, icons: zip.icons || 0, picsGone: zip.miss || 0 }); }
     catch (e) { S0.textContent = big ? 'This browser did not save the file.' : 'This browser did not save the file. Copy the KML instead.'; }
   });
   $('ggKmzCopy').addEventListener('click', () => { const t = $('ggKmzText'); const done = () => { $('ggKmzSay').textContent = 'The KML is copied.'; }; try { navigator.clipboard.writeText(t.value).then(done).catch(() => { t.focus(); t.select(); $('ggKmzSay').textContent = `Copying is not allowed here: the text is selected, press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; }); } catch (e) { t.focus(); t.select(); $('ggKmzSay').textContent = `The text is selected: press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; } });
@@ -1182,10 +1215,16 @@ function impShow(o) {
   const P = !o.error && any ? o.pics : null;
   if (P) { // (beta 7.57, Globe photos) what is kept of the file's pictures, and what is left out: counted and named, never dropped without a word
     const pn = (k) => n(k, 'picture'), nm = (L) => `${L.slice(0, 3).map((x) => String(x).replace(/^.*\//, '').slice(0, 60)).join(', ')}${L.length > 3 ? ', …' : ''}`;
-    if (P.want.length) add(`${pn(P.want.length)} of this file ${P.want.length === 1 ? 'is' : 'are'} kept with the plan (the photos the descriptions show).`);
+    if (P.photos) add(`${pn(P.photos)} of this file ${P.photos === 1 ? 'is' : 'are'} kept with the plan (the photos the descriptions show).`);
     if (P.big.length) add(`${pn(P.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(P.big)}).`);
     if (P.odd.length) add(`${n(P.odd.length, 'file')} left out: not a JPEG, PNG, GIF or WebP picture (${nm(P.odd)}).`);
     if (P.miss.length) add(o.kind === 'KML' ? `${pn(P.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from). ${P.miss.length === 1 ? 'It shows' : 'Each shows'} as [picture].` : `${pn(P.miss.length)} not in this file (${nm(P.miss)}): ${P.miss.length === 1 ? 'it shows' : 'each shows'} as [picture].`);
+    const I = P.ic, ni = (k) => n(k, 'icon'), pin = ' The Globe\u2019s own pin is drawn instead.'; // ((beta 7.57, Globe icons) the pins' own icons: kept, or why not)
+    if (I && I.n) add(`${ni(I.n)} of this file ${I.n === 1 ? 'is' : 'are'} kept with the plan (the pins\u2019 own).`);
+    if (I && I.big.length) add(`${ni(I.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(I.big)}).${pin}`);
+    if (I && I.odd.length) add(`${ni(I.odd.length)} left out: not a JPEG, PNG, GIF or WebP picture (${nm(I.odd)}).${pin}`);
+    if (I && I.miss.length) add(o.kind === 'KML' ? `${ni(I.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from).${pin}` : `${ni(I.miss.length)} not in this file (${nm(I.miss)}).${pin}`);
+    if (I && I.web) add(`${n(I.web, 'pin')} with an icon on the internet: not loaded (nothing is fetched).${pin}`);
   }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
   const sel = $('ggImpInto'); sel.textContent = '';
@@ -1228,21 +1267,22 @@ async function impDo() {
   // a picture's src: the Globe's key for the file it means, once that file is kept; left as it is written otherwise ([picture]). A src that a
   // file itself wrote in the form of the Globe's key is no key: it could name a picture that never came from this file.
   const OWN = /^\s*gimg:/i, fix = (raw) => (src) => { if (OWN.test(src)) return `x-${src.trim()}`; if (!K) return null; const en = o.pics.find(src, o.baseOf ? o.baseOf(raw) : ''), h = en && K.got.get(en.name); return h ? C.picKey(h) : null; };
-  const used = new Set(); let long = 0;
+  const used = new Set(); let long = 0, icons = 0;
   const top = gAdd({ type: 'folder', name: String(o.title || 'Import').slice(0, 200), parent: into, open: true }), see = (lat, lon) => { if (lat < a0) a0 = lat; if (lat > a1) a1 = lat; if (lon < b0) b0 = lon; if (lon > b1) b1 = lon; };
   for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`;
     if (k.desc.length > 9 && k.desc.search(/<img\b/i) >= 0) { const d = C.imgMap(k.desc, fix(raw)); if (d.length <= DESC_KEEP) k.desc = d; else { k.desc = C.imgMap(k.desc, (src) => (OWN.test(src) ? '' : null)); long++; } // (a description too long to name its pictures by their keys: it stays whole, they stay [picture])
       if (K) for (const src of C.imgSrcs(k.desc)) { const h = C.picOf(src); if (h) used.add(h); } }
+    if (raw.ih && K && k.type === 'pin') { const en = o.pics.find(raw.ih, o.baseOf ? o.baseOf(raw) : ''), h = en && K.got.get(en.name); if (h) { k.ic = h; used.add(h); icons++; } } // ((beta 7.57, Globe icons) its own icon, kept)
     G.items.push(k); mark(k); ids.set(raw.id, k.id);
     if (k.type !== 'folder') made++; if (k.type === 'pin') see(k.lat, k.lon); else if (k.pts) for (const q of k.pts) see(q[0], q[1]); }
   G.ix = null; if (G.ord) dOrd = true;
   { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
   openF(into); G.sel = top.id; G.multi.clear(); globeSet(true); layOpen(); gDraw(); layRender();
   if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
-  if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); } // (kept for a description that then could not name it: not left behind)
+  if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); for (const [h, s] of ICN) if (s.bad) ICN.delete(h); } // (kept for a description that then could not name it: not left behind) (an icon not found before may be here now)
   const n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`, left = K ? [K.big && `${n(K.big, 'picture')} larger than ${sizeText(PIC.max)}`, K.odd && `${n(K.odd, 'file')} not a picture by ${K.odd === 1 ? 'its' : 'their'} first bytes`, K.bad && `${n(K.bad, 'picture')} that could not be read or kept`, long && `the pictures of ${n(long, 'description')} too long for them`].filter(Boolean) : [];
   say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}`, left.length ? 8000 : 3600, `Globe: ${made} items imported`);
-  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0 } : {}) });
+  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });

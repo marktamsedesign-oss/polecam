@@ -195,7 +195,8 @@ function kmlColor(hex, op) {
 const kmlIconFile = (it) => `files/${it.icon}_${String(it.color).replace('#', '').toLowerCase()}.png`;
 /** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted).
     (beta 7.57, Globe photos) o.pics(hash): the file of the KMZ a kept picture is written to ('files/DEMO-1.jpg'; null: not kept): a
-    description's pictures are written with that path in place of the Globe's own key, which means nothing outside this computer. */
+    description's pictures are written with that path in place of the Globe's own key, which means nothing outside this computer; and a pin
+    with its own icon (ic: the hash of a kept picture) has that file as its icon. */
 function buildGlobeKml(items, o) { let s = ''; for (const p of kmlPieces(items, o)) s += p; return s; }
 /** The same KML in pieces, one after the other ((beta 7.53) a plan of many thousands of items is written to its file piece by piece, never held as one text). */
 function* kmlPieces(items, o) {
@@ -210,8 +211,8 @@ function* kmlPieces(items, o) {
     out.push(`${ind(d)}<Placemark>`); head(it, d + 1);
     out.push(`${ind(d + 1)}<Style>`);
     if (it.type === 'pin') {
-      const img = o.icons !== false, hot = o.hot ? o.hot(it.icon) : [0.5, 0.5];
-      out.push(`${ind(d + 2)}<IconStyle><color>${img ? kmlColor('#ffffff', it.op) : kmlColor(it.color, it.op)}</color><scale>${(+it.size || 1).toFixed(2)}</scale>${img ? `<Icon><href>${xmlEsc(kmlIconFile(it))}</href></Icon><hotSpot x="${hot[0]}" y="${hot[1]}" xunits="fraction" yunits="fraction"/>` : ''}</IconStyle>`);
+      const own = it.ic && o.pics ? o.pics(it.ic) : null, img = o.icons !== false || !!own, hot = own ? [0.5, 0.5] : o.hot ? o.hot(it.icon) : [0.5, 0.5]; // ((beta 7.57, Globe icons) own: the file its own icon is written to)
+      out.push(`${ind(d + 2)}<IconStyle><color>${img ? kmlColor('#ffffff', it.op) : kmlColor(it.color, it.op)}</color><scale>${(+it.size || 1).toFixed(2)}</scale>${img ? `<Icon><href>${xmlEsc(own ? picSrc(own) : kmlIconFile(it))}</href></Icon><hotSpot x="${hot[0]}" y="${hot[1]}" xunits="fraction" yunits="fraction"/>` : ''}</IconStyle>`);
       out.push(`${ind(d + 2)}<LabelStyle>${lcol(it)}<scale>${it.label === false ? 0 : 0.9}</scale></LabelStyle>`);
     } else {
       out.push(`${ind(d + 2)}<LineStyle><color>${kmlColor(it.color, it.type === 'poly' ? 1 : it.op)}</color><width>${+it.width || 2}</width></LineStyle>`);
@@ -466,7 +467,12 @@ function kmlReader(o) {
   const pinLook = (S) => { const c = kmlColorRead(S.ic), own = /(?:^|\/)([a-z]+)_([0-9a-f]{6})\.png$/i.exec(S.ih || ''); let icon = 'pin', color = '#e03131';
     if (own && known.includes(own[1].toLowerCase())) { icon = own[1].toLowerCase(); color = `#${own[2].toLowerCase()}`; }
     else { const ge = KML_GE.find((g) => String(S.ih || '').toLowerCase().includes(g[0])); if (c && c.hex !== '#ffffff') color = c.hex; else if (ge) color = ge[1]; }
-    return lbl(S, { icon, color, size: num(S.is, 1, 0.6, 2.4), op: c ? Math.max(0.1, c.op) : 1, label: !(S.ls != null && parseFloat(S.ls) === 0) }); };
+    const o4 = lbl(S, { icon, color, size: num(S.is, 1, 0.6, 2.4), op: c ? Math.max(0.1, c.op) : 1, label: !(S.ls != null && parseFloat(S.ls) === 0) });
+    // ((beta 7.57, Globe icons) the owner, 14 Dec: a KMZ's own icon images became a red pin. One that is a file of the KMZ itself is kept by its
+    // path (ih: the import keeps the picture and the pin is drawn with it); one on the internet is never fetched (icw: counted and said),
+    // Google Earth's own pushpins and shapes excepted: they are known, and drawn as the Globe's pin in their colour, as before)
+    if (!(own && known.includes(own[1].toLowerCase())) && S.ih) { if (relPath(S.ih, '')) o4.ih = keep(String(S.ih).slice(0, 1024)); else if (/^https?:/i.test(S.ih) && !/^https?:\/\/([^/]*\.)?(google\.com|gstatic\.com|googleusercontent\.com)(\/|$)/i.test(S.ih)) o4.icw = 1; }
+    return o4; };
   const lineLook = (S) => { const c = kmlColorRead(S.nc); return lbl(S, { color: c ? c.hex : '#e8590c', op: c ? Math.max(0.1, c.op) : 1, width: Math.round(num(S.nw, 3, 1, 14)) }); };
   const polyLook = (S) => { const c = kmlColorRead(S.nc), f = kmlColorRead(S.pc); return lbl(S, { color: c ? c.hex : '#2f9e44', width: Math.round(num(S.nw, 2, 1, 14)), fill: f ? f.hex : c ? c.hex : '#2f9e44', fop: S.pf === '0' ? 0 : f ? f.op : 0.3 }); };
   const add = (o2) => { if (items.length >= max) { st.more = true; return null; } const it = { id: `${pre}k${++seq}`, vis: true, desc: '', data: [], ...o2 }; items.push(it); return it; };
@@ -837,15 +843,19 @@ function zipIndex(list) {
     items: as kmlReader gave them; list: the zip's files (zipDir); o.baseOf(item): the folder in the zip of the KML it came from ('' or
     'layers/'); o.max: the limit of one picture in bytes (PIC_MAX). Returns { want: the zip's files to keep, each once (its list entry),
     uses: how many times they are asked for, miss: the paths asked for that the zip does not hold, big: the files over the limit (by the
-    zip's own list), odd: the files not named as a picture, find(src, base): the zip's file a src means (null: none) }. A zip with no list
-    (a KML alone): every path is a miss. Nothing is read here. */
+    zip's own list), odd: the files not named as a picture, find(src, base): the zip's file a src means (null: none), photos: how many of
+    want are photos of the descriptions, ic: the same for the pins' own icons (ih: the path the reader kept) { n, uses, miss, big, odd, web:
+    how many pins have an icon on the internet (never fetched) } }. A zip with no list (a KML alone): every path is a miss. Nothing is read here. */
 function picPlan(items, list, o) {
-  o = o || {}; const ix = zipIndex(list), max = o.max > 0 ? o.max : PIC_MAX, want = new Map(), miss = new Set(), big = new Set(), odd = new Set(); let uses = 0;
+  o = o || {}; const ix = zipIndex(list), max = o.max > 0 ? o.max : PIC_MAX, want = new Map(), ph = new Set(), miss = new Set(), big = new Set(), odd = new Set(); let uses = 0;
+  const I = { want: new Set(), uses: 0, miss: new Set(), big: new Set(), odd: new Set(), web: 0 }; // ((beta 7.57, Globe icons) the pins' own icons, counted apart)
   const find = (src, base) => { const a = relPath(src, base); if (!a) return null; return ix.find(a) || (base ? ix.find(relPath(src, '')) : null); }; // (seen from its KML's folder, else from the zip's top)
-  const ask = (src, base) => { const path = relPath(src, base); if (!path) return; const en = find(src, base);
-    if (!en) miss.add(path); else if (!PIC_NAME.test(en.name)) odd.add(en.name); else if (en.usize > max) big.add(en.name); else { want.set(en.name, en); uses++; } };
-  for (const it of items || []) { const d = it.desc; if (!d || d.length < 10 || d.search(/<img\b/i) < 0) continue; const base = o.baseOf ? o.baseOf(it) : ''; for (const src of imgSrcs(d)) ask(src, base); }
-  return { want: [...want.values()], uses, miss: [...miss], big: [...big], odd: [...odd], find };
+  const ask = (src, base, ic) => { const path = relPath(src, base); if (!path) return; const en = find(src, base);
+    if (!en) (ic ? I.miss : miss).add(path); else if (!PIC_NAME.test(en.name)) (ic ? I.odd : odd).add(en.name); else if (en.usize > max) (ic ? I.big : big).add(en.name); else { want.set(en.name, en); if (ic) { I.want.add(en.name); I.uses++; } else { ph.add(en.name); uses++; } } };
+  for (const it of items || []) { const d = it.desc; if (it.icw) I.web++; const base = (it.ih || (d && d.length >= 10)) && o.baseOf ? o.baseOf(it) : '';
+    if (it.ih) ask(it.ih, base, true);
+    if (!d || d.length < 10 || d.search(/<img\b/i) < 0) continue; for (const src of imgSrcs(d)) ask(src, base, false); }
+  return { want: [...want.values()], photos: ph.size, uses, miss: [...miss], big: [...big], odd: [...odd], find, ic: { n: I.want.size, uses: I.uses, miss: [...I.miss], big: [...I.big], odd: [...I.odd], web: I.web } };
 }
 /** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
     tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a
