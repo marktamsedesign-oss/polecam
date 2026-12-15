@@ -7,6 +7,7 @@
    Standard, 28 in Tidy: the tower's arrow); every item of every kind whose report says it can turn is turned 30° at once (job.pins, as the app
    keeps a turn), and each must print it: its place in report.movable, every text and block the DXF writes for it, and every text of the display
    list the Drawing shows and the PDF prints. The kinds that never offer a turn are named, so a kind that stops offering one is seen too.
+   A street name whose id the plan renames as it is turned (C3: its id is its sheet's middle, report.idsMoved) is followed to its new id.
    Run: node --test tests/regression/every-kind-turn-prints.test.cjs */
 'use strict';
 const { test } = require('node:test');
@@ -32,10 +33,12 @@ for (const [nm, v, nKinds] of MODES) {
     for (const k of kinds) assert.equal(turns.has(k), !NEVER.includes(k), `${nm}: kind ${k} ${NEVER.includes(k) ? 'offers no turn on purpose' : 'offers a turn'}`);
     const pins = {}; for (const m of M0) if (m.can && m.can.rotate) pins[m.id] = { at: [m.box[0] - m.anchor[0], m.box[1] - m.anchor[1]], rot: +m.box[4] + TURN };
     const r1 = T.build(SEED_BL, richJob({ ...v, pins })), M1 = r1.report.movable, E1 = entsOf(r1.text), L1 = PDF.planList(r1.text, r1.report);
-    const bad = []; let n = 0;
+    // (C3, beta 7.57) a street name's id is its sheet's middle: every label pinned lets Tidy's Auto split take larger sheets, and the plan
+    // renames such an id to its sheet now (report.idsMoved, as the app renames what it keeps): the turn must print there
+    const moved = r1.report.idsMoved || {}, bad = []; let n = 0, nMoved = 0;
     for (const m0 of M0) {
       if (!(m0.can && m0.can.rotate)) continue; n++;
-      const i1 = M1.findIndex((x) => x.id === m0.id), m1 = M1[i1];
+      const id1 = moved[m0.id] || m0.id, i1 = M1.findIndex((x) => x.id === id1), m1 = M1[i1]; if (id1 !== m0.id) nMoved++;
       if (!m1) { bad.push(`${m0.kind} ${m0.id}: gone from the plan when turned`); continue; }
       if (apart180(+m1.box[4], +m0.box[4] + TURN) > 0.05) bad.push(`${m0.kind} ${m0.id}: report.movable at ${m1.box[4]}, not ${+m0.box[4] + TURN}`);
       const d0 = dxfAngles(E0, m0), d1 = dxfAngles(E1, m1);
@@ -46,6 +49,7 @@ for (const [nm, v, nKinds] of MODES) {
       else t0.forEach((x, k) => { if (apart180(t1[k].a, x.a + TURN) > 0.05) bad.push(`${m0.kind} ${m0.id}: the display list's "${x.s}" at ${t1[k].a.toFixed(2)}, not ${(x.a + TURN).toFixed(2)}`); });
     }
     assert.ok(n >= 100, `${nm}: a turn tried on each item that offers one (${n})`);
+    assert.ok(Object.keys(moved).every((k) => /^road:/.test(k)), `${nm}: only street names are renamed: ${Object.keys(moved).join(', ')}`);
     assert.deepEqual(bad, [], `${nm}: a turn the plan does not print`);
     // the PDF prints what the display list draws: a turned pole label's name at its angle
     const lbl = M1.find((m) => m.id === 'lbl:s3'), want = listTexts(L1, M1.indexOf(lbl)).find((t) => /CC-9003/.test(t.s));
