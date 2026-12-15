@@ -15,19 +15,17 @@ const assert = require('node:assert/strict');
 const H = require('./_splice.cjs');
 const { F, PIPE, AK, clone } = H;
 
-/* The app's own id swap (app.js idsSwap, Keep both) when this copy of app.js has it; else its rule as the app documents it: an id is swapped
-   as a whole text, or as a whole run of 8 or more letters and digits inside a text or a key. */
+/* The app's own id swap (app.js idsSwap, Keep both): an id is swapped as a whole text, or as a whole run of 8 or more letters and digits
+   inside a text or a key. */
 const SRC = fs.readFileSync(path.join(H.ROOT, 'app.js'), 'utf8');
 const real = (() => {
   const a = SRC.indexOf('  const ID_LONG = '), b = SRC.indexOf('  function idsSwap('), c = b < 0 ? -1 : SRC.indexOf('\n  }\n', b);
   if (a < 0 || b < a || c < b) return null;
   const ctx = {}; vm.createContext(ctx); vm.runInContext(`${SRC.slice(a, c + 4)}\nthis.out = idsSwap;`, ctx); return ctx.out;
 })();
-const ID_LONG = /[A-Za-z0-9]{8,}/g;
-const rule = (meta, map) => { const swap = (s) => (map.has(s) ? map.get(s) : s.length < 8 ? s : s.replace(ID_LONG, (t) => map.get(t) || t));
-  const walk = (v) => (typeof v === 'string' ? swap(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [swap(k), walk(x)])) : v);
-  return walk(meta); };
-const idsSwap = (meta, map) => JSON.parse(JSON.stringify((real || rule)(meta, map)));
+// (integrated in 7.57) app.js has idsSwap: the test runs on it, never on a copy of its rule
+if (!real) throw new Error('app.js idsSwap (Keep both) was not found: the test must run on the app\'s own swap');
+const idsSwap = (meta, map) => JSON.parse(JSON.stringify(real(meta, map)));
 
 /* The made-up project with record ids as long as the app's (uid(): 14 letters and digits); a fixed set of new ids for Keep both, in an
    order of their own (as uid() gives them: time, then random letters) */
