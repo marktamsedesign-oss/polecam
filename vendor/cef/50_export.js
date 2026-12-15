@@ -191,11 +191,16 @@ function sheetFrame(S, G, o) {
   rk('f:EXPORTED_BY', () => G.tx([s1, y0 - 2.6], FRAME_FOOT, 1, 'dm', 'r'));      /* (22:24) very small, under the frame at the lower right */
   if (S.sample) rk('v:SAMPLE', () => G.tx([AREA.x0, AREA.y1 - 3.4], 'SAMPLE DATA - NOT A REAL SITE', 2.6, 'tp', 'l', 0, true));
 }
+/* (beta 7.57, CEF sheet texts, E5) A table that says what it is (o.tk) keeps the edit of a text of it by its row and its column: 't:CEF:CLOSURE:TYPE' (its
+   row's key: o.rk[i], an item's id or the row's own name; its column: its head's words or c.k), the heads 't:CEF:HEAD:TYPE', the title 't:CEF:TITLE'.
+   Never by the row's number: a row added or taken away above it does not move the edit; its words changed, the edit does nothing (stxKey keeps them). */
+const tRole = (o, r, c) => (o && o.tk ? 't:' + o.tk + ':' + String(r).replace(/[|:]/g, '/') + (c == null ? '' : ':' + String(c).replace(/[|:]/g, '/')) : '');
+const rkIf = (role, f) => (role ? rk(role, f) : f());
 function drawTable(G, x, yTop, cols, rows, title, o) {
   o = o || {}; const W = cols.reduce((s, c) => s + c.w, 0), KT = TPL ? tplK('CEF TABLE') : 1, KH = TPL ? tplK('CEF TABLE HEAD') : 1, rh = (o.rh || 6) * KT, hh = (o.hh || 7) * KH, th = o.th || 2; let y = yTop; const ys = [y];      /* (beta 7.15, CEF template kit: KT, KH: on a template the rows as high as its styles' texts need; 1 otherwise) */
-  if (title) { kd('CEF TABLE HEAD', () => G.tx([x + W / 2, y - hh / 2 - th * KH * 0.6], title, th * 1.2, 'tx', 'c', 0, true)); y -= hh; ys.push(y); }      /* (beta 7.15, CEF template kit: kd, each text's kind) */
-  const yCols = y, line = (cells, bold, h) => { let cx = x; const K = bold ? KH : KT; cells.forEach((s, i) => { const c = cols[i], al = bold ? 'c' : (c.al || 'l'), px = al === 'c' ? cx + c.w / 2 : al === 'r' ? cx + c.w - 1.5 : cx + 1.5; if (s !== '' && s != null) kd(bold ? 'CEF TABLE HEAD' : 'CEF TABLE', () => fitTx(G, [px, y - h / 2 - th * K * 0.475], String(s), bold ? Math.max(Math.min(th, 1.8), th * 0.95) : th, c.w - (th < 1.9 ? 1.6 : 2.4), 'tx', al, bold)); cx += c.w; }); y -= h; ys.push(y); };
-  line(cols.map(c => c.t), true, hh); for (const r of rows) line(r, false, rh);
+  if (title) { rkIf(tRole(o, 'TITLE'), () => kd('CEF TABLE HEAD', () => G.tx([x + W / 2, y - hh / 2 - th * KH * 0.6], title, th * 1.2, 'tx', 'c', 0, true))); y -= hh; ys.push(y); }      /* (beta 7.15, CEF template kit: kd, each text's kind) */
+  const yCols = y, line = (cells, bold, h, rkey) => { let cx = x; const K = bold ? KH : KT; cells.forEach((s, i) => { const c = cols[i], al = bold ? 'c' : (c.al || 'l'), px = al === 'c' ? cx + c.w / 2 : al === 'r' ? cx + c.w - 1.5 : cx + 1.5; if (s !== '' && s != null) rkIf(tRole(o, rkey, c.k || c.t), () => kd(bold ? 'CEF TABLE HEAD' : 'CEF TABLE', () => fitTx(G, [px, y - h / 2 - th * K * 0.475], String(s), bold ? Math.max(Math.min(th, 1.8), th * 0.95) : th, c.w - (th < 1.9 ? 1.6 : 2.4), 'tx', al, bold))); cx += c.w; }); y -= h; ys.push(y); };
+  line(cols.map(c => c.t), true, hh, 'HEAD'); rows.forEach((r, i) => line(r, false, rh, (o.rk && o.rk[i] != null && o.rk[i] !== '') ? o.rk[i] : r.key != null ? r.key : 'ROW ' + r.join(' ')));      /* ((beta 7.57, E5) a row with no key of its own: its words, never its place) */
   for (const yy of ys) G.pl([[x, yy], [x + W, yy]], 'fr');
   G.pl([[x, yTop], [x, y]], 'fr'); G.pl([[x + W, yTop], [x + W, y]], 'fr');
   let cx = x; cols.forEach((c, i) => { if (i) G.pl([[cx, yCols], [cx, y]], 'fr'); cx += c.w; });
@@ -213,8 +218,8 @@ function legend(G, x, y, S, w, h) {
 function detailPages(S) {
   const cab = [], odc = [], pages = [], at = (d, x, y, w, h) => Object.assign({ x, y, w, h }, d);
   for (const d of details(S)) {
-    if (d.k === 'cabin') { const R0 = syncRoom(d.el.inside, d.el), V = (((R0.route || {}).ug || {}).pts || []).length > 1 ? null : viaRoute(S, d.el), R = V ? Object.assign({}, R0, { route: V }) : R0; cab.push([{ title: d.title + ' - FLOOR PLAN', iso: 0, make: (th, box) => buildTop(R, { th, box, dims: true, labels: true }).prims }, { title: d.title + ' - ISOMETRIC', iso: 1, make: (th, box) => buildIso(R, { th, box }).prims }]); }
-    else odc.push({ title: d.title, iso: 1, make: (th, box) => buildIso(S, { th, box, only: d.el.id, clip: 1 }).prims });
+    if (d.k === 'cabin') { const R0 = syncRoom(d.el.inside, d.el), V = (((R0.route || {}).ug || {}).pts || []).length > 1 ? null : viaRoute(S, d.el), R = V ? Object.assign({}, R0, { route: V }) : R0; cab.push([{ title: d.title + ' - FLOOR PLAN', key: d.el.id + '.FLOOR', iso: 0, make: (th, box) => buildTop(R, { th, box, dims: true, labels: true }).prims }, { title: d.title + ' - ISOMETRIC', key: d.el.id + '.ISO', iso: 1, make: (th, box) => buildIso(R, { th, box }).prims }]); }
+    else odc.push({ title: d.title, key: d.el.id, iso: 1, make: (th, box) => buildIso(S, { th, box, only: d.el.id, clip: 1 }).prims });
   }
   if (cab.length === 1 && odc.length) {                 /* one cabin and some cabinets: the cabin on the left, the cabinets down the right side, which suits their tall shape */
     const o = odc.splice(0, 2), c = cab.pop(), pg = [at(c[1], 0, 0, 0.62, 0.62), at(c[0], 0, 0.62, 0.62, 0.38)];
@@ -230,8 +235,8 @@ function detailPages(S) {
 }      /* (2.45.1 / beta 6.9: the inside of a cabin with no cable of its own drawn shows the cable the UG fiber of the site makes in it) */
 /* what is mounted where: every rack and cabinet with its items, top unit first */
 function rackRows(S) {
-  const rows = [], add = (M, pre) => { for (const h of M.els) if (h.t === 'odc' || h.t === 'rack') for (const q of rackSlots(M, h).slice().sort((a, b) => (a.bay || 0) - (b.bay || 0) || b.u - a.u)) rows.push([pre + elLabel0(M, h) + (bayN(h) > 1 ? ' RACK ' + (q.bay + 1) : ''), elLabel0(M, q.e) + (q.e.t === 'odf' && q.e.size && !q.e.name ? ' ' + q.e.size : ''), uText(q), q.e.st === 'P' ? 'PROP.' : 'EXIS.']); };
-  add(S, ''); for (const e of S.els) if (e.t === 'cabin' && e.inside && Array.isArray(e.inside.els)) add(e.inside, elLabel0(S, e) + ' / ');
+  const rows = [], add = (M, pre) => { for (const h of M.els) if (h.t === 'odc' || h.t === 'rack') for (const q of rackSlots(M, h).slice().sort((a, b) => (a.bay || 0) - (b.bay || 0) || b.u - a.u)) rows.push(rowKey([pre + elLabel0(M, h) + (bayN(h) > 1 ? ' RACK ' + (q.bay + 1) : ''), elLabel0(M, q.e) + (q.e.t === 'odf' && q.e.size && !q.e.name ? ' ' + q.e.size : ''), uText(q), q.e.st === 'P' ? 'PROP.' : 'EXIS.'], kp + h.id + '.' + q.e.id)); };      /* ((beta 7.57, E5) its row known by its cabin, rack and item) */
+  let kp = ''; add(S, ''); for (const e of S.els) if (e.t === 'cabin' && e.inside && Array.isArray(e.inside.els)) { kp = e.id + '.'; add(e.inside, elLabel0(S, e) + ' / '); }
   return rows;
 }
 
@@ -472,7 +477,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
     lines.push('THE TOP SIDE OF THE TOP VIEW FACES ' + f1(num(si.bearing, 0)) + '° FROM TRUE NORTH.');
     if (g) { lines.push('COORDINATES TAKEN AT: ' + g.at + (g.fallback ? ' (NO TOWER ON THE PLAN)' : '')); lines.push('UTM 51N: E ' + g.utm[0].toFixed(2) + '  N ' + g.utm[1].toFixed(2) + (g.zoneOk ? '' : ' (OUTSIDE ZONE 51)')); }
     y = para(G, xL, y, lines, 2.3, cw, 'tx');
-    if (S.runs.length) drawTable(G, xL, y - 8, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'DRAWN RUN', w: 104 }, { t: 'LENGTH', w: 24, al: 'c' }], S.runs.slice(0, 14).map((r, i) => [i + 1, (r.st === 'P' ? 'PROP. ' : 'EXIS. ') + runCap(r) + (buried(r) && r.kind !== 'trench' ? ', BURIED ' + f1(runDepth(r)) + ' m' : ''), f1(runLen(r)) + 'm']), 'LADDERS, CONDUITS, TRENCHES', { rh: 5.6, hh: 6.4, th: 2 });
+    if (S.runs.length) drawTable(G, xL, y - 8, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'DRAWN RUN', w: 104 }, { t: 'LENGTH', w: 24, al: 'c' }], S.runs.slice(0, 14).map((r, i) => [i + 1, (r.st === 'P' ? 'PROP. ' : 'EXIS. ') + runCap(r) + (buried(r) && r.kind !== 'trench' ? ', BURIED ' + f1(runDepth(r)) + ' m' : ''), f1(runLen(r)) + 'm']), 'LADDERS, CONDUITS, TRENCHES', { rh: 5.6, hh: 6.4, th: 2, tk: 'RUNS', rk: S.runs.slice(0, 14).map(r => r.id) });      /* ((beta 7.57, E5) each row known by its run) */
     let yn = heading(G, xR, top - 6, 'NOTES', cw, 2.8);
     const N = ['ALL DIMENSIONS AND LENGTHS ARE IN METERS.', 'EXISTING ITEMS ARE BLUE OR BLACK. PROPOSED ITEMS ARE RED AND THEIR NAMES START WITH "PROPOSED".', 'A LENGTH IN GREEN IS THE LENGTH OF THE CABLE ALONG THAT LEG.', 'ISOMETRIC AT 30 DEGREES, TRUE TO SCALE ALONG THE THREE AXES. THE PART DETAILS IN DASHED FRAMES ARE ENLARGED AND NOT TO SCALE.', 'TOWERS ARE DRAWN AT TRUE SIZE. A TALL TOWER IS DRAWN FROM THE GROUND UP TO ITS BREAK LINE; THE REST IS NOT SHOWN.',
       flat ? 'CONDUITS, SERVICE BOXES, HAND HOLES AND THE UG CABLE ARE DRAWN AT GROUND LEVEL, WITHOUT THEIR DEPTH. THEY ARE BURIED ' + f1(UGD) + ' m DEEP UNLESS THE CEF TABLE OR A NAME GIVES ANOTHER DEPTH. THE CABLE LENGTHS INCLUDE THE WAY DOWN AND UP.' : 'DASHED LINES ARE BELOW GROUND. TRENCHES, BURIED CONDUITS, HAND HOLES AND SERVICE BOXES ARE ' + f1(UGD) + ' m DEEP UNLESS THE LABEL GIVES ANOTHER DEPTH. DOTS MARK AN EXCAVATION (OPEN TRENCH).',
@@ -507,10 +512,10 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
        UG cable's length is made up, that the AE fiber is counted in the As-Plan, the depth of the trench). The lengths in the rows are as before. The depth of
        the open trench stays in its own row, as the CEF table of the editor writes it (OPEN TRENCH CONDUIT (1.5m DEEP), smaller to fit the column): the legend's
        note sends the reader to the CEF table for the depth, and the drawing's TRENCH … DEEP names can be hidden or left out (a flat plan has none). */
-    const rowsC = cefTable(S).map((r, i) => [i + 1].concat(r));
+    const CT = cefTable(S), rowsC = CT.map((r, i) => [i + 1].concat(r)), TK = { tk: 'CEF', rk: CT.map(r => r.key) };      /* ((beta 7.57, E5) each row known by its key) */
     const colsC = [{ t: 'NO.', w: 7.4, al: 'c' }, { t: 'LIST OF ACTIVITY', w: 38 }, { t: 'TYPE', w: 21, al: 'c' }, { t: 'QTY', w: 8, al: 'c' }, { t: 'LENGTH', w: 13.6, al: 'c' }];
-    if (rg.parts.filter(p => p.sum.total > 0.05).length > 1) drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, { rh: clamp((PAN.y1 - PAN.y0 - 2 * TS.hh - 2.5) / rowsC.length, 3.9, TS.rh) }));      /* (14 Nov) more than one cable: the rows a little lower when there are many */
-    else drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', TS);
+    if (rg.parts.filter(p => p.sum.total > 0.05).length > 1) drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, TK, { rh: clamp((PAN.y1 - PAN.y0 - 2 * TS.hh - 2.5) / rowsC.length, 3.9, TS.rh) }));      /* (14 Nov) more than one cable: the rows a little lower when there are many */
+    else drawTable(G, px, PAN.y1, colsC, rowsC, 'CEF TABLE', Object.assign({}, TS, TK));
     push('ISOMETRIC', G, v, images); vzInfo(out[out.length - 1], 'iso', v, ZI, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   if (want('TOP VIEW')) { /* 5. the top view, with the lengths of the two cables on the right */
@@ -526,21 +531,21 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
        item: a warning is the editor's, never the print's. */
     const CB = cables(S), PD = rg.parts.map((p, k) => k).filter(k => rg.parts[k].sum.ugt > 0.05);
     const rows = PD.map((k, i) => [i + 1, ('PROPOSED ' + String(CB[k].ug.cable || '').trim() + ' FOC UG').replace(/\s+/g, ' '), f1(rg.parts[k].sum.ugt) + 'm']);
-    if (rows.length) drawTable(G, px, PAN.y1, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', TS);
+    if (rows.length) drawTable(G, px, PAN.y1, [{ t: 'NO.', w: 10, al: 'c' }, { t: 'CABLE', w: 63 }, { t: 'LENGTH', w: 15, al: 'c' }], rows.slice(0, 20), 'FOC UG', Object.assign({}, TS, { tk: 'FOC', rk: PD.slice(0, 20).map(k => 'FOC' + cableKey(S, k)) }));      /* ((beta 7.57, E5) each row known by its cable) */
     push('TOP VIEW', G, v, images); vzInfo(out[out.length - 1], 'top', v, ZT, box, t); sheetLabs(out[out.length - 1], v, t);
   } else n++;
   /* details: the inside of the cabin and the open cabinets, each enlarged to its own scale */
   for (let k = 0; k < nD; k++) { if (!want('DETAILS')) { n++; continue; }
     const G = new Gfx(), AW = ax1 - ax0, AH = top - vy0, images = [];
     sheetFrame(S, G, { view: 'DETAILS', sheet: 'DETAILS' + (nD > 1 ? ' ' + (k + 1) : ''), scale: 'AS SHOWN', n: ++n, N: total, images });
-    for (const d of DP[k]) {
+    for (const d of DP[k]) rkIf(d.key ? 'det:' + d.key : '', () => {      /* ((beta 7.57, E5) every text of a detail known by its item: 'det:<its id>') */
       const x = ax0 + d.x * AW, yT = top - d.y * AH, cw = d.w * AW, ch = d.h * AH, v = fitView(d.make, cw - 8, ch - 16, DSCALES, 2.2);
       placeView(G, v, [x + 4, yT - ch + 3, x + cw - 4, yT - 13]);
       kd('CEF HEADING', () => fitTx(G, [x + 1, yT - 4], d.title, 2.8, cw - 4, 'tx', 'l', true)); kd('CEF VIEW SCALE', () => G.tx([x + 1, yT - 8.2], 'SCALE 1:' + v.N + (d.iso ? ' ALONG AXES' : ''), 1.9, 'dm'));      /* (beta 7.15, CEF template kit: kd) */
       if (d.x > 0.01) G.pl([[x - 1, yT - 1], [x - 1, yT - ch + 2]], 'fr'); if (d.y > 0.01) G.pl([[x + 1, yT + 1], [x + cw - 3, yT + 1]], 'fr');
-    }
+    });
     let y = PAN.y1; const rr = rackRows(S);
-    if (rr.length) y = drawTable(G, px, y, [{ t: 'IN', w: 28 }, { t: 'ITEM', w: 28 }, { t: 'RACK UNITS', w: 20, al: 'c' }, { t: '', w: 12, al: 'c' }], (rr.length > 11 ? rr.slice(0, 10).concat([['', '+ ' + (rr.length - 10) + ' MORE: SEE THE SKETCH', '', '']]) : rr), 'RACK SCHEDULE', TS) - 4;
+    if (rr.length) y = drawTable(G, px, y, [{ t: 'IN', w: 28 }, { t: 'ITEM', w: 28 }, { t: 'RACK UNITS', w: 20, al: 'c' }, { t: '', w: 12, al: 'c', k: 'STATUS' }], (rr.length > 11 ? rr.slice(0, 10).concat([rowKey(['', '+ ' + (rr.length - 10) + ' MORE: SEE THE SKETCH', '', ''], 'MORE')]) : rr), 'RACK SCHEDULE', Object.assign({}, TS, { tk: 'RACK' })) - 4;      /* ((beta 7.57, E5) each row known by its rack and item: rackRows) */
     y = heading(G, px, y, 'NOTES', pw, 2.1);
     const RM = (k => k.c && k.t ? 'CABIN OR TELCO ROOM' : k.t ? 'TELCO ROOM' : 'CABIN')({ c: S.els.some(e => e.t === 'cabin' && !e.tr && e.inside), t: S.els.some(e => e.t === 'cabin' && e.tr && e.inside) });      /* (fix 47) */
     para(G, px, y, ['1. RACK UNITS (U) ARE COUNTED FROM THE BOTTOM OF THE RACK. 1 U = 44.45 mm.', '2. A ' + RM + ' IS DRAWN FROM INSIDE. THE TWO WALLS NEAREST THE VIEWER ARE CUT DOWN TO A LOW KERB SO THAT THE ROOM SHOWS.', '3. A CABINET IS DRAWN WITH ITS DOOR OPEN. EVERY RACK UNIT IS MARKED ON THE RAILS, EVERY FIFTH ONE IS NUMBERED.', '4. EACH DETAIL HAS ITS OWN SCALE, WRITTEN UNDER ITS TITLE.'].concat(rg.sum.inside > 0.05 ? ['5. THE UG CABLE INSIDE THE ' + RM + ', FROM THE PORTHOLE TO THE ODF, IS ' + f1(rg.sum.inside) + ' m. IT IS PART OF THE UG FOC LENGTH IN THE CEF TABLE.'] : []), 1.7, pw, 'tx');
@@ -549,20 +554,20 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
   for (let k = 0; k < nP; k++) { if (!want('PHOTOS')) { n++; continue; }
     const G = new Gfx(), images = []; sheetFrame(S, G, { view: 'SITE PHOTOS', sheet: 'SITE PHOTOS' + (nP > 1 ? ' ' + (k + 1) : ''), scale: 'N T S', n: ++n, N: total, images });
     const cw = (ax1 - ax0) / 3, chh = (top - vy0) / 2;
-    S.photos.slice(k * 6, k * 6 + 6).forEach((ph, j) => {
+    S.photos.slice(k * 6, k * 6 + 6).forEach((ph, j) => rkIf(ph && ph.id ? 'ph:' + String(ph.id).replace(/[|:]/g, '/') : '', () => {      /* ((beta 7.57, E5) its title and caption known by its photo: 'ph:<its id>') */
       const i = k * 6 + j, x = ax0 + (j % 3) * cw, yT = top - Math.floor(j / 3) * chh, bw = cw - 6, bh = chh - 22, ar = ph.w && ph.h ? ph.w / ph.h : 4 / 3;
       let w = bw, h = w / ar; if (h > bh) { h = bh; w = h * ar; }
       const ix = x + (cw - w) / 2, iy = yT - 4 - bh + (bh - h) / 2, file = 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg';
       G.pl([[ix, iy], [ix + w, iy], [ix + w, iy + h], [ix, iy + h]], 'ph', 1); images.push({ id: ph.id, x: ix, y: iy, w, h, file });
       let y = yT - 4 - bh - 1; kd('CEF HEADING', () => G.tx([x + 3, y - 3.4], S.photos[i] && S.photos[i].title != null && String(S.photos[i].title).trim() ? String(S.photos[i].title).trim() : 'PHOTO ' + (i + 1), 2.4, 'ph', 'l', 0, true));
       y = para(G, x + 3, y - 3.6, [String(ph.cap || '').toUpperCase() || '(NO CAPTION)'].concat(ph.placed ? ['TAKEN ' + f1(ph.x) + ' m FROM THE LEFT SIDE, ' + f1(ph.y) + ' m FROM THE BOTTOM SIDE, FACING ' + Math.round(((num(ph.dir, 0) + num(si.bearing, 0)) % 360 + 360) % 360) + '° (TRUE)'] : ['NOT PLACED ON THE PLAN']), 1.8, cw - 8, 'tx');
-    });
+    }));
     push('PHOTOS ' + (k + 1), G, null, images);
   }
   if (want('CONTENTS')) { /* the table of contents, now that every sheet is known */
     const G = toc, images = []; sheetFrame(S, G, { view: 'TABLE OF CONTENTS', sheet: 'TABLE OF CONTENTS', scale: '', n: 2, N: total, images });
-    const rows = [['COVER PAGE', 1], ['TABLE OF CONTENTS', 1], ['LEGEND AND NOTES', 1], ['ISOMETRIC DETAIL', 1], ['TOP VIEW', 1]].concat(nD ? [['DETAILS (' + roomsWord(S, 'CABIN, TELCO ROOM') + ', CABINETS)', nD]] : [], nP ? [['SITE PHOTOS', nP]] : []), W = 230, x = (ax0 + ax1 - W) / 2;
-    const y = drawTable(G, x, top - 30, [{ t: 'ITEM NO.', w: 40, al: 'c' }, { t: 'TYPE OF DRAWINGS', w: 130 }, { t: 'NO. OF SHEETS', w: 60, al: 'c' }], rows.map((r, i) => [i + 1, r[0], r[1]]).concat([['', 'TOTAL', total + ' SHEETS']]), 'TABLE OF CONTENTS', { rh: 11, hh: 13, th: 3.6 });
+    const rows = [['COVER PAGE', 1, 'COVER'], ['TABLE OF CONTENTS', 1, 'CONTENTS'], ['LEGEND AND NOTES', 1, 'LEGEND'], ['ISOMETRIC DETAIL', 1, 'ISOMETRIC'], ['TOP VIEW', 1, 'TOP VIEW']].concat(nD ? [['DETAILS (' + roomsWord(S, 'CABIN, TELCO ROOM') + ', CABINETS)', nD, 'DETAILS']] : [], nP ? [['SITE PHOTOS', nP, 'PHOTOS']] : []), W = 230, x = (ax0 + ax1 - W) / 2;
+    const y = drawTable(G, x, top - 30, [{ t: 'ITEM NO.', w: 40, al: 'c' }, { t: 'TYPE OF DRAWINGS', w: 130 }, { t: 'NO. OF SHEETS', w: 60, al: 'c' }], rows.map((r, i) => [i + 1, r[0], r[1]]).concat([['', 'TOTAL', total + ' SHEETS']]), 'TABLE OF CONTENTS', { rh: 11, hh: 13, th: 3.6, tk: 'TOC', rk: rows.map(r => r[2]).concat(['TOTAL']) });      /* ((beta 7.57, E5) each row known by its sheet) */
     para(G, x, y - 6, ['NOT IN THIS SET: THE VICINITY MAP. THE DEMO HAS NO MAP PICTURE TO PUT ON IT.'], 2.2, W, 'dm');
     out[out.indexOf(null)] = { name: 'CONTENTS', s: 1, N: 0, prims: G.p, images };
   }
@@ -573,7 +578,7 @@ function buildSheets(S, opt) {      /* (14 Nov) opt.details === false: no detail
    text as necessary." On the Sheets a name of the isometric or of the top view (a label of the Labeler) is the plan's own: moved there, it is moved on the plan
    (S.lab[key].i0 to i3 or p, measured from its item, as a drag on the Isometric or the top view keeps it: the sheet's millimetres over the view's scale), its text,
    size and highlight are the label's. Any other text of a sheet (a view's title, the words of a part detail, the title block, the CEF table, the notes) is
-   kept in S.site.stx by its sheet, its first text and which one of that text on the sheet it is ('ISOMETRIC|PROPOSED HDPE|1'): { d: [dx, dy] mm moved, t: its
+   kept in S.site.stx by its sheet, its role and its words (beta 7.57: stxKey below; before, which one of that text on the sheet it was): { d: [dx, dy] mm moved, t: its
    text, k: its size (a part of it), hl: its highlight, off: 1 left out }. It goes with the plan: Undo, saving, the PDF and the DXF follow. One whose text the
    sheet no longer writes is kept and does nothing. labsOf / sheetLabs: where each name of a view lands on its sheet (not in the sheets' JSON). */
 function labsOf(r) { Object.defineProperty(r.prims, 'labs', { value: { L: r.labs || [], v: r.sc ? 'i' + r.sc.k : 'p' }, configurable: true }); return r.prims; }
@@ -588,8 +593,10 @@ function txPoly(p, m) { const w = p.fx ? fmtW(p.s, p.h, p.b, p) : textW(p.s, p.h
    exported by their field alone ('@ISOMETRIC|f:DATE': the words change by themselves, the edit stays; STX_FREE). No number of its place on the sheet is
    in it, so the same id is that text on the app's frame and on a template, where the view's title is the sheet's first "ISOMETRIC DETAIL" and the title
    block's is a field of the template. An edit whose words the sheet no longer writes does nothing (it is not put on another text). The details and the
-   photo pages are one sheet each for this (DETAILS, PHOTOS: their title block is the same on every page). A text that does not say what it is: its id
-   of before, for now. The ids of before beta 7.57 ('ISOMETRIC|JUAN DELA CRUZ|1') are changed once when a plan is opened (stxMigrate).
+   photo pages are one sheet each for this (DETAILS, PHOTOS: their title block is the same on every page). (E5) A table's text by its table, row and
+   column ('t:CEF:CLOSURE:QTY', drawTable), a detail's by its item ('det:<id>'), a photo page's by its photo ('ph:<id>'), the site's sizes 'dim:L' / 'dim:W';
+   a text that does not say what it is by its sheet and its words alone ('@LEGEND||NOTES'). No id holds a place in a list. The ids of before beta 7.57
+   ('ISOMETRIC|JUAN DELA CRUZ|1') are changed once when a plan is opened (stxMigrate).
    On a template, the edits of the title block's and the cover's own texts go to CefTpl.write with what the sheet's title block says (tb.ed, out of
    sight of JSON): { role: the edit }. */
 const STX_FREE = { 'f:DATE': 1, 'f:SHEET_NO': 1, 'f:SCALE': 1, 'v:SCALE': 1, 'f:EXPORTED_BY': 1 };
@@ -622,13 +629,13 @@ function frameEdits(S, sheet, tb) {
   return any ? out : null;
 }
 function sheetTexts(S, sh) {
-  const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, cn2 = {}, P = sh.prims, out = []; let ch = false;
+  const E = S.site && S.site.stx, L = sh.labs || [], cnt = {}, P = sh.prims, out = []; let ch = false;
   const hid = (p, k, v) => Object.defineProperty(p, k, { value: v, configurable: true });
   for (const p of P) {
     if (p.k === 'tx' && L.some(b => b.edge && inPoly(p.p, b.poly))) cnt[p.s] = (cnt[p.s] || 0) + 1;      /* (stage 35, item 118) a name at the edge of the drawing, a name now (it was a text of the sheet): counted as before, so the texts after it keep their ids */
     if (p.k !== 'tx' || !String(p.s).trim() || L.some(b => inPoly(p.p, b.poly))) { out.push(p); continue; }
     const n = cnt[p.s] = (cnt[p.s] || 0) + 1, id0 = sh.name + '|' + p.s + '|' + n;      /* (its id of before beta 7.57: counted as it was, for stxMigrate) */
-    const id = p.rk ? stxKey(sh.name, p.rk, p.s) : '@' + sh.name + '||' + p.s + '|' + (cn2[p.s] = (cn2[p.s] || 0) + 1), e = E && E[id]; hid(p, 'tid', id); hid(p, 'tid0', id0); hid(p, 't0', p.s);      /* (t0: the app's own words, for the editor) */
+    const id = stxKey(sh.name, p.rk || '', p.s), e = E && E[id];      /* ((beta 7.57, E5) a text that does not say what it is: by its sheet and its words, '@LEGEND||NOTES'; the texts of a sheet with the same words and no role share an edit) */ hid(p, 'tid', id); hid(p, 'tid0', id0); hid(p, 't0', p.s);      /* (t0: the app's own words, for the editor) */
     if (!e || typeof e !== 'object') { out.push(p); continue; } ch = true; hid(p, 'sx', 1); if (stxPut(p, e, out)) out.push(p);      /* (sx: changed by the user; CefTpl.write says so of one the template draws itself: the N of its north arrow) */
   }
   if (ch) { P.length = 0; for (const p of out) P.push(p); }

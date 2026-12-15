@@ -1361,12 +1361,12 @@ function cefTable(S) {
      only, one row for each cable, its whole length as the plan writes it in the cable's name (PROPOSED … FOC UG: 28.4m); the AE fiber is
      counted in the As-Plan (the editor's Table tab says so in its hint; the sheets no longer write it under the table, stage 35 item 119; (stage 36, item 133)
      nor the editor's Table tab how each UG length is made up) */
-  for (const k of drawn) { const sm = rg.parts[k].sum, c = cab(CB[k].ug.cable), Lf = sm.ugt; if (Lf <= 0.05) continue; focRows.push(['UG ' + c[0] + ' FOC' + (drawn.length > 1 ? ' - C' + (k + 1) : ''), c[1], '', Lm(Lf)]); }      /* (14 Nov) one row for each cable */
+  for (const k of drawn) { const sm = rg.parts[k].sum, c = cab(CB[k].ug.cable), Lf = sm.ugt; if (Lf <= 0.05) continue; focRows.push(rowKey(['UG ' + c[0] + ' FOC' + (drawn.length > 1 ? ' - C' + (k + 1) : ''), c[1], '', Lm(Lf)], 'FOC' + cableKey(S, k))); }      /* (14 Nov) one row for each cable */      /* ((beta 7.57, E5) its row known by its cable) */
   const dps = Array.from(new Set(S.runs.filter(r => r.kind === 'trench' && r.st === 'P').map(r => f1(runDepth(r))))), deep = trench > 0.05 ? (dps.length > 1 ? 'SEE PLAN' : (dps[0] || f1(UGD)) + 'm DEEP') : '';
   const TR = S.runs.filter(r => r.kind === 'trench' && r.st === 'P'), TT = Array.from(new Set(S.runs.filter(r => (r.kind === 'conduit' || r.kind === 'encase') && r.st === 'P' && buried(r)).map(r => runN(r) + '-' + runMM(r) + 'mm')));      /* (22:24) the proposed conduits that are drawn say the runs and the size; with none drawn, the standard */
   const nclo = cnt('clo') + rg.joins.filter(j => j.auto).length, nexit0 = rg.exits.length + S.els.filter(e => e.t === 'exit' && !rg.exits.some(x => x.el === e.id)).length;
   const nbare = rg.exits.filter(x => exitBare(S.els.find(e => e.id === x.el))).length + S.els.filter(e => exitBare(e) && !rg.exits.some(x => x.el === e.id)).length, nexit = nexit0 - nbare;      /* (beta 7.16, CEF drawing) an exit conduit with its conduits only has a row of its own, with no concrete */
-  return [
+  return rowKeys([
     ['ODF', odf.length ? Array.from(new Set(odf.map(e => e.size || ''))).join(', ') : '', Q(odf.length), ''],
     ...(cnt('dnap') ? [['DUMMY NAP', Array.from(new Set(S.els.filter(e => e.t === 'dnap').map(e => String(e.size || '').trim().toUpperCase()).filter(Boolean))).join(', '), Q(cnt('dnap')), '']] : []),      /* (14 Nov 17:00) */
     ['CLOSURE', nclo ? 'HYBRID' : '', Q(nclo), ''],
@@ -1386,8 +1386,13 @@ function cefTable(S) {
     ['G.I. RISER PIPE', '', '', Lm(pipe)],
     ['EXISTING CONDUIT USED', '', '', Lm(g.xug)],
     ['U-GUARD', '', '', Lm(guard)]
-  ];
+  ]);
 }
+/* (beta 7.57, CEF sheet texts, E5) The owner's scan of 14 Dec: "CEF table cell and sheet-text edits jump rows or vanish ... key table and note texts by row
+   kind + column (or item id)". Each row of the CEF table says which row it is (key, out of sight of JSON): its item's name, a cable's row its cable
+   (cableKey), the trench's row TRENCH whatever its depth; never its number in the list. drawTable keeps a cell's edit by it. */
+const rowKey = (r, k) => Object.defineProperty(r, 'key', { value: String(k), configurable: true });
+const rowKeys = R => R.map(r => r.key ? r : rowKey(r, /TRENCH CONDUIT/.test(r[0]) ? 'TRENCH' : r[0]));
 
 /* ---------- drawing primitives (metres, y up) ---------- */
 function Gfx() { this.p = []; }
@@ -2079,9 +2084,9 @@ function buildTop(S, o) {
   if (o.dims) {
     const dS = swing.S + 2.2 * th, dW = swing.W + 2.2 * th, tk = 0.4 * th;
     G.pl([[0, -dS], [L, -dS]], 'dm'); G.pl([[0, -0.4 * th], [0, -dS - tk]], 'dm'); G.pl([[L, -0.4 * th], [L, -dS - tk]], 'dm');
-    G.pl([[-tk, -dS - tk], [tk, -dS + tk]], 'dm'); G.pl([[L - tk, -dS - tk], [L + tk, -dS + tk]], 'dm'); G.tx([L / 2, -dS + 0.45 * th], f1(L) + ' m', th, 'dm', 'c');
+    G.pl([[-tk, -dS - tk], [tk, -dS + tk]], 'dm'); G.pl([[L - tk, -dS - tk], [L + tk, -dS + tk]], 'dm'); rk('dim:L', () => G.tx([L / 2, -dS + 0.45 * th], f1(L) + ' m', th, 'dm', 'c'));      /* ((beta 7.57, E5) the site's length: its role) */
     G.pl([[-dW, 0], [-dW, W]], 'dm'); G.pl([[-0.4 * th, 0], [-dW - tk, 0]], 'dm'); G.pl([[-0.4 * th, W], [-dW - tk, W]], 'dm');
-    G.pl([[-dW - tk, -tk], [-dW + tk, tk]], 'dm'); G.pl([[-dW - tk, W - tk], [-dW + tk, W + tk]], 'dm'); G.tx([-dW - 0.45 * th, W / 2], f1(W) + ' m', th, 'dm', 'c', 90);
+    G.pl([[-dW - tk, -tk], [-dW + tk, tk]], 'dm'); G.pl([[-dW - tk, W - tk], [-dW + tk, W + tk]], 'dm'); rk('dim:W', () => G.tx([-dW - 0.45 * th, W / 2], f1(W) + ' m', th, 'dm', 'c', 90));
     LB.block(thick([-tk, -dS + 0.6 * th], [L + tk, -dS + 0.6 * th], 2.4 * th)); LB.block(thick([-dW - 0.6 * th, -tk], [-dW - 0.6 * th, W + tk], 2.4 * th));
     LB.block(thick([0, 0], [0, -dS - tk], 0.2)); LB.block(thick([L, 0], [L, -dS - tk], 0.2)); LB.block(thick([0, 0], [-dW - tk, 0], 0.2)); LB.block(thick([0, W], [-dW - tk, W], 0.2));
   }

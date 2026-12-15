@@ -943,7 +943,7 @@ function buildIso0(S, o) {
       for (const k of [3, 4.6, 6.4, 8.5]) { for (const t of [0.5, 0.36, 0.64, 0.22, 0.78]) { const m = at(t), p = [m[0] + dx * k * th, m[1] - C30 * k * th], box = obb([p[0] + bx * th, p[1] + 0.43 * th], textW(txt, th) + th, th * 1.6, ang); if (!best) best = { p, box }; if (!busy.some(q => polysHit(box, q))) { best = { p, box }; k0 = 1; break; } } if (k0) break; }
       GT.tx(best.p, txt, th, 'dm', 'c', ang); LB.block(best.box);
     };
-    let k0 = 0; dim(f1(X1 - X0) + ' m', t => proj([X0 + (X1 - X0) * t, Y0, 0]), -0.5, -30, 0.25); k0 = 0; dim(f1(Y1 - Y0) + ' m', t => proj([X1, Y0 + (Y1 - Y0) * t, 0]), 0.5, 30, -0.25);
+    let k0 = 0; rk('dim:L', () => dim(f1(X1 - X0) + ' m', t => proj([X0 + (X1 - X0) * t, Y0, 0]), -0.5, -30, 0.25)); k0 = 0; rk('dim:W', () => dim(f1(Y1 - Y0) + ' m', t => proj([X1, Y0 + (Y1 - Y0) * t, 0]), 0.5, 30, -0.25));      /* ((beta 7.57, E5) the site's two sizes: their roles) */
   }
   if (o.north !== false && !one && !S.room) {
     const b = num(si.bearing, 0) * D2R, p0 = sc.P([L / 2, W / 2, 0]), p1 = sc.P([L / 2 - Math.sin(b), W / 2 + Math.cos(b), 0]), cn = proj([X1, Y0, 0]), lf = proj([X0, Y0, 0]), base = [lf[0] + 3 * th, cn[1] + 3 * th], dv = [p1[0] - p0[0], p1[1] - p0[1]], dl = Math.hypot(dv[0], dv[1]) || 1;   /* in the empty corner below the left edge */
