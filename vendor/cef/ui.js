@@ -70,7 +70,7 @@ function signSave() { try { if (HOST && HOST.setSign) HOST.setSign(Object.assign
 function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim() }); return X; }
 /* the sheets of the engine, with the app's own line under the frame instead of the demo's, and CHECKED BY filled in */
 function appSheets(X, opt, sd) {      /* (beta 7.15, CEF template) sd: the project's CEF template read (CefTpl.seed): the sheets laid out for its drawing area */
-  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = footLine();
   for (const s of sh) {
     for (const p of s.prims) if (p.k === 'tx') { if (p.s === DEMO_LINE) p.s = foot; else if (p.s.indexOf('NOT IN THIS SET: THE VICINITY MAP') === 0) p.s = 'NOT IN THIS SET: THE VICINITY MAP.'; }
   }
@@ -111,7 +111,7 @@ const picMiss = L => { for (const w of L || []) { const n = String(w).replace(/^
 const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ' not in the PDF (not on this phone, or it could not be read): ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
 const picReadme = t => (PICMISS.length ? t + '\r\nPICTURES NOT IN THE PDF\r\n  Not on this phone, or they could not be read: ' + PICMISS.join(', ') + '.\r\n' : t);
 async function ownPdf(sheets, X) { const b = await toPDF(sheets, allImg(), X); picMiss(toPDF.last && toPDF.last.missing); return b; }      /* the app's own frame */
-const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[\x00-\x1F\x7F]+/g, ' ').slice(0, 220);      /* ((beta 7.57, CEF characters) its letters kept: PEÑA was "PE-A"; the PDF and the DXF print them) */
 async function tplNow() {
   TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; PICMISS = []; if (!HOST || !HOST.cefTpl) return null;
   let T = null, whose = 'The CEF template';
