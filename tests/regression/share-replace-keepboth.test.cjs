@@ -1,7 +1,8 @@
 /* REGRESSION TEST (moved here from tests/share-replace.test.cjs in 7.57). What the user saw (2026-12-14, the 7.57 prompt, part 1; the owner on 13 Dec:
    "two users' edits are never merged"): a project shared to a phone that already had it was put together with the copy there, record by record and
    edit by edit, so neither user's work printed as it was made. Fixed in 7.57 / 2.45.58: Replace, Keep both or Cancel; a changes-only file is refused;
-   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first.
+   a file made with a newer G-eSAA (a later Beta too) is refused; the plan template and logo travel once by hash; the file says what it holds first;
+   no function that puts two copies together is left (the CEF plans and the splicing details of a file are taken as it holds them).
    Do not delete or weaken; if behaviour must change, update this test on purpose and say so in the README. */
 /* (beta 7.57, no merge) A shared project is replaced, kept beside or left: the part with no screen. Run: node --test tests/regression/share-replace-keepboth.test.cjs
    The owner (13 Dec): "two users' edits are never merged". The pure part of app.js (between its two markers) runs here on its own:
@@ -98,4 +99,15 @@ test('what the app keeps: the whole project only, no merge when a file is opened
   assert.match(rz, /fileLocked\(/, 'a backup of a newer app too'); assert.match(rz, /openAsk\(/, 'and a backup asks the same question');
   assert.match(SRC, /restoreZip\(f, \{ backup: true \}\)/, 'Export › Restore backup');
   assert.match(SRC, /if \(fileNewer\(b\.exportedBy\)\)/, 'the team mailbox: a newer app’s file is not opened');
+});
+
+test('no path merges: no function that puts two copies together is left; a file\'s CEF plans and splicing details are taken as it holds them', () => {
+  const fn = (name) => { const i = SRC.indexOf(`function ${name}(`); assert.ok(i > 0, name); return SRC.slice(i, SRC.indexOf('\n  }\n', i)); };
+  for (const n of ['shJoin', 'shMerge', 'shStamp', 'shFlat', 'cefJoin', 'cefMerge', 'cefIncoming', 'cefDate', 'spliceMerge', 'splJoin', 'spliceIncoming', 'splMergeWhich', 'drwMerge', 'routeMerge', 'xcMerge', 'drwStepsRebase'])
+    assert.doesNotMatch(SRC, new RegExp(`function ${n}\\(`), `${n} is gone`);
+  assert.doesNotMatch(SRC, /mode: 'merge'|mode === 'merge'/, 'no way of opening a file is called merge');
+  assert.match(SRC, /cefHooks\.take = cefTake;/); assert.match(SRC, /splHooks\.take = spliceTake;/);
+  assert.match(SRC, /if \(cefHooks\.take\) await cefHooks\.take\(z, pre, proj, meta\.meta, o\);/, 'a file\'s CEF plans: taken'); assert.match(SRC, /if \(splHooks\.take\) await splHooks\.take\(z, pre, proj, meta\.meta, o\);/, 'its splicing details: taken');
+  const ct = fn('cefTake'); assert.doesNotMatch(ct, /cefOf\(/, 'this phone\'s CEF plans are not read: nothing is put together with them'); assert.match(ct, /const G = \{ plans: \[\], gone: \{ \.\.\.inc\.gone \} \}/);
+  const st = fn('spliceTake'); assert.doesNotMatch(st, /spliceOf|splOf|splicePut/, 'the splicing details as the file holds them');
 });

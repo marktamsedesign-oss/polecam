@@ -2457,97 +2457,8 @@
     if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
     return was;
   }
-  /* (stage 40, item 159, every user's changes kept) The owner (on beta 7.47): "double check also the drawing edit by the users and then transfer that to another
-     via share a project to again edit, the 2nd user edit and the app did not retain the user1 edit.. please make this retainable and persistent so that the
-     files can be shared without a problem allow users to retain informations or changes on the project." Besides the Drawing's own fixes (drwMerge, the Undo
-     steps after a merge: drwStepsRebase), the project's splicing details (meta.splice2) and each CEF plan (meta.cef) were taken whole, the one saved later, so
-     what the other user changed meanwhile was lost. They are now put together part by part, as the Drawing's edits are (7.24): each part is dated when it is
-     saved (T: part → time; taken away: G, the same), and at a merge each part keeps its later change, a part taken away stays away (unless changed again
-     later), and a part the other copy has no word of stays. A copy with no dates (an app before this one) is taken whole as before (the one saved later).
-     The pure part: tests/share-merge.test.cjs runs it on its own (from `const shObj` to "the end of the share merge's pure part"). */
-  const shObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  /** An element's own id (in a list of elements each with its id: one part each; the splicing canvas's cables: fid), or null. */
-  const shIdOf = (x) => { if (!shObj(x)) return null; const v = x.id != null ? x.id : x.fid; return (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) && String(v) !== '' ? String(v) : null; };
-  const shIdList = (v) => { if (!Array.isArray(v) || !v.length) return false; const s = new Set(); for (const x of v) { const id = shIdOf(x); if (id == null || s.has(id)) return false; s.add(id); } return true; };
-  /** A copy's parts (path → value, in its order): its objects gone into d levels deep (d: a number, or go(path): true to go into what is there); a list of
-   *  elements each with an id, one part per element; an object left empty at a level gone into, one part itself. A path: the JSON of its steps (a key; [id]
-   *  for an element of a list). */
-  function shFlat(v, d, out, pre) {
-    const M = out || new Map(), P = pre || [], fn = typeof d === 'function', go = fn ? !!d(P) : d > 0, nd = fn ? d : d - 1;
-    if (go && shObj(v)) { const ks = Object.keys(v); if (!ks.length && P.length) M.set(JSON.stringify(P), {}); for (const k of ks) shFlat(v[k], nd, M, [...P, k]); return M; }
-    if (go && P.length && shIdList(v)) { for (const x of v) M.set(JSON.stringify([...P, [shIdOf(x)]]), x); return M; }
-    if (P.length) M.set(JSON.stringify(P), v); return M;
-  }
-  /** The parts back as one object, in their order (an empty object's own part never empties what is under it; a part that does not fit: left out). */
-  function shBuild(M) {
-    const root = {};
-    for (const [p, v] of M) {
-      let a = null; try { a = JSON.parse(p); } catch (e) { a = null; } if (!Array.isArray(a) || !a.length) continue; let cur = root;
-      for (let i = 0; i < a.length; i++) {
-        const s = a[i], last = i === a.length - 1;
-        if (Array.isArray(s)) { if (!Array.isArray(cur) || !last) break; const id = String(s[0]), j = cur.findIndex((x) => shIdOf(x) === id); if (j >= 0) cur[j] = v; else cur.push(v); break; }
-        if (!shObj(cur) || typeof s !== 'string') break;
-        if (last) { if (!(shObj(v) && !Object.keys(v).length && shObj(cur[s]))) cur[s] = v; break; }
-        const list = Array.isArray(a[i + 1]); if (list ? !Array.isArray(cur[s]) : !shObj(cur[s])) cur[s] = list ? [] : {}; cur = cur[s];
-      }
-    }
-    return root;
-  }
-  /** At most n deletions kept (the latest). */
-  const shCapG = (G, n) => { const e = Object.entries(G || {}); return e.length <= (n || 3000) ? { ...(G || {}) } : Object.fromEntries(e.sort((x, y) => (x[1] < y[1] ? 1 : -1)).slice(0, n || 3000)); };
-  /** A copy's dates at a save (old, nw: the copy before and as saved, gone into d levels; t: the save's time; oldT, oldG: its dates before, none for a copy
-   *  saved by an app before this one: its parts then all of oldAt, when it was saved): a part changed or new dated t, a part taken away dated in G. { T, G } */
-  function shStamp(old, nw, t, d, oldT, oldG, oldAt) {
-    const a = shFlat(old || {}, d), b = shFlat(nw || {}, d), T = {}, G = { ...(oldG || {}) }, js = (x) => JSON.stringify(x), t0 = String(t || '');
-    for (const [p, v] of b) { if (a.has(p) && js(a.get(p)) === js(v)) T[p] = String((oldT && oldT[p]) || oldAt || t0); else T[p] = t0; delete G[p]; }
-    for (const p of a.keys()) if (!b.has(p)) G[p] = t0;
-    return { T, G: shCapG(G) };
-  }
-  /** Two copies put together part by part (each { M: its parts (shFlat), T, G, t0: the time of a part with no date of its own }): per part the later change
-   *  wins (a part taken away: its time in G), a part one copy has no word of stays as it is; the same time: ours (full: theirs, a copy handed over whole);
-   *  the same value: its later date. A part under one the other made a value (or the other way round): the later of the two. Returns { M, T, G, took, gone,
-   *  kept }: took, gone: the parts taken from theirs, taken away as theirs were; kept: ours kept over theirs (ours later). */
-  function shMerge(mine, theirs, full) {
-    const M = new Map(mine.M), T = {}, G = { ...(mine.G || {}) }, js = (x) => JSON.stringify(x), out = { took: 0, gone: 0, kept: 0 };
-    for (const p of M.keys()) T[p] = String((mine.T && mine.T[p]) || mine.t0 || '');
-    for (const p of new Set([...theirs.M.keys(), ...Object.keys(theirs.G || {})])) {
-      const has = theirs.M.has(p), tA = has ? String((theirs.T && theirs.T[p]) || theirs.t0 || '') : null, tG = theirs.G && p in theirs.G ? String(theirs.G[p]) : null;
-      const del = !has || (tG != null && tG > tA), tT = del ? tG : tA, mT = M.has(p) ? T[p] : p in G ? String(G[p]) : null;
-      if (!del && M.has(p) && js(M.get(p)) === js(theirs.M.get(p))) { if (tT > T[p]) T[p] = tT; continue; } // (the same on both)
-      if (del && !M.has(p)) { if (tT && !(mT != null && mT >= tT)) G[p] = tT; continue; } // (away on both)
-      if (!(mT == null || tT > mT || (full && tT === mT))) { out.kept++; continue; }
-      if (del) { M.delete(p); delete T[p]; G[p] = tT; out.gone++; continue; }
-      M.set(p, theirs.M.get(p)); T[p] = tT; delete G[p]; out.took++;
-    }
-    for (const p of [...M.keys()]) { // (a part and one under it: the later of the two)
-      if (!M.has(p)) continue; let a = null; try { a = JSON.parse(p); } catch (e) { continue; }
-      for (let i = 1; i < a.length; i++) { const q = JSON.stringify(a.slice(0, i)); if (!M.has(q)) continue; const v = M.get(q); if (shObj(v) && !Object.keys(v).length) continue;
-        const lose = T[q] > T[p] ? p : q; M.delete(lose); delete T[lose]; if (lose === p) break; }
-    }
-    return { M, T, G: shCapG(G), ...out };
-  }
-  /** A copy's dates kept small: a part dated as the copy itself (at) has no date of its own. */
-  const shTrim = (T, at) => { const o = {}; for (const [p, v] of Object.entries(T || {})) if (v !== at) o[p] = v; return o; };
-  /** The dates of a copy saved at t (parts: as saved; old: the copy before, { parts, T, G, at }, or null): { T, G }. */
-  function shDate(old, parts, go, t) {
-    const r = shStamp(old ? old.parts : {}, parts, String(t || ''), go, old && old.T, old && old.G, old && old.at);
-    return { T: shTrim(r.T, String(t || '')), G: r.G };
-  }
-  /** This phone's copy (cur) and the one that came (inc), each { parts, T, G, at }, put together part by part. null: the one that came has no dates (an app
-   *  before this one: the old rule, whole). { parts, T, G, at: the later of the two, took, gone, kept }. */
-  function shJoin(cur, inc, go) {
-    if (!inc || !shObj(inc.T)) return null;
-    const a = { M: shFlat(cur ? cur.parts : {}, go), T: (cur && cur.T) || {}, G: (cur && cur.G) || {}, t0: String((cur && cur.at) || '') };
-    const b = { M: shFlat(inc.parts, go), T: inc.T, G: inc.G || {}, t0: String(inc.at || '') }, r = shMerge(a, b, false), at = a.t0 > b.t0 ? a.t0 : b.t0;
-    return { parts: shBuild(r.M), T: shTrim(r.T, at), G: r.G, at, took: r.took, gone: r.gone, kept: r.kept };
-  }
-  /** How deep the splicing details (meta.splice2: { A, D, E, title, set }) are put together: each answer (A.<kind>.<id>; the canvas: each element), each
-   *  data change (D.<kind>.<id>), each drawing change by its own field (E.<view>.<key>.<field>: a move and a text format of one text, by two users, both kept),
-   *  each title block field, each setting. */
-  const shSplGo = (P) => { const n = P.length, t = P[0]; return n < 2 || (n === 2 && t !== 'set') || (n === 3 && ((t === 'A' && P[1] === 'canvas') || t === 'E')); };
-  /** How deep a CEF plan's drawing (plan.sk) is: each of its parts (the site's each field, each element, cable and added item by its id, each label). */
-  const shCefGo = (P) => P.length < 2;
-  /* (stage 40, item 159) the end of the share merge's pure part */
+  /* ((beta 7.57, no merge) the share merge's pure part (stage 40, item 159: shFlat to shJoin, the splicing details and each CEF plan put together part
+     by part with this phone's) is gone: the owner (14 Dec), "two users' edits are never merged"; a project is taken whole, Replace or Keep both) */
   /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
      drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
      it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
@@ -2557,7 +2468,8 @@
      notes (mvTurn, mvRec), Automatic On / Off (autoOff), the parts carried once (parts), the riser insets (their places and sizes are mvPin / mvStyle);
      with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
      Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
-     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
+     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is.
+     ((beta 7.57, no merge) the dates still travel, but a Drawing that comes is taken as it came: drwTake) */
   const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', 'mvOrder', ...DRW_ONE]; // ((stage 40, item 159) mvOrder: one item per item it orders (drwItems), no longer one for all
   /* (beta 7.29, the Drawing shared whole) The owner (3 Dec, on 2.45.30 / beta 7.28): "the edits, the grids and the settings of other users edit on the drawing
      is not being pass through even if the whole project is shared." What a project carries now, besides its Drawing's edits (DRW_SH):
@@ -20342,7 +20254,7 @@
       /* ((beta 7.57, no merge) its details came whole with it above (the people, the photos setting, the route and its cables, the existing
          cables): nothing is put together with this phone's (until 7.56: the newer route, span by span per sender (routeMerge), each existing cable (xcMerge)) */
       /* ((beta 7.57, no merge) the records its sender deleted (meta.gone) came with its details, as sent; nothing is deleted here for them) */
-      if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
+      if (cefHooks.take) await cefHooks.take(z, pre, proj, meta.meta, o); // v2.44: its CEF plans ((beta 7.57, no merge) as sent, with their photos)
       if (splHooks.take) await splHooks.take(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details ((beta 7.57, no merge) as sent: its photos)
       if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
       if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwTake(z, pre, proj, meta.drawing).catch((e) => { LOG.warn('drw.share.take', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
@@ -25459,7 +25371,7 @@
     setTeam(name, { ...T, sent: { ...T.sent, [o.to]: { ...T.sent[o.to], gap: true } } }); persist();
   }
   const mbxLocalByTk = (tk) => (tk ? allProjects().find((n) => (tmTeam(n) || {}).tk === tk) || '' : '');
-  /** The changes of a project since a time (as Share → Only the changes). */
+  /** The changes of a project since a time (what changed since the last send, said by the team mailbox). */
   function mbxChanges(name, since, who) {
     const m = pmeta(name), all = points.filter((p) => p.project === name);
     const E = (who && ((tmTeam(name) || {}).echo || {})[who]) || null; // beta 2.1: what came from that person, unchanged since, does not go back
@@ -27525,8 +27437,8 @@
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
-     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it. ((stage 40, item 159) a plan
-     from an app that dates its parts (T, G: cefDate) is put together with this phone's part by part: cefJoin)
+     A plan travels whole with its project (Share, backup, the team mailbox) and keeps who saved it. ((beta 7.57, no merge) it is taken as the file
+     holds it, with its project (Replace, Keep both or a new project): cefTake; until 7.56 the one saved later won, or the two were put together part by part)
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
@@ -27542,12 +27454,11 @@
   function cefClean(c, strict) {
     if (!c || typeof c !== 'object') return null;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
-    const dt = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }; // ((stage 40, item 159) each part's date: T, G)
     const all = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk);
     if (all.length > CEF_PLANS_MAX && !cefMaxSaid.has('read')) { cefMaxSaid.add('read'); LOG.warn('cef.plans.max', { n: all.length, max: CEF_PLANS_MAX }); } // (beta 7.57, E18) said once, with counts only
     const plans = all.slice(0, CEF_PLANS_MAX)
       .filter((p) => { if (!strict) return true; try { return JSON.stringify(p.sk).length <= CEF_MAX; } catch (e) { return false; } })
-      .map((p) => { const T = dt(p.T); return { id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40), ...(T ? { T, G: dt(p.G) || {} } : {}) }; });
+      .map((p) => ({ id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40) })); // ((beta 7.57, no merge) a copy's part dates (T, G, kept for a merge part by part until 7.56) are not kept
     const gone = {};
     if (c.gone && typeof c.gone === 'object') { // (beta 7.57, E18) above CEF_GONE_MAX, the newest marks are kept (a plan deleted last never comes back)
       const g = Object.entries(c.gone).filter(([k, t]) => typeof t === 'string' && k.length <= 40);
@@ -27558,45 +27469,19 @@
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
-  /** (stage 40, item 159) A plan's parts (its drawing, put together part by part at a merge, shCefGo) and their dates. */
-  const cefDated = (p) => (p ? { parts: p.sk, T: p.T, G: p.G, at: p.at } : null);
-  /** A plan as written: changed since the kept one (old), each part changed dated with its save; else as it was, with its dates. */
-  function cefDate(p, old) {
-    if (!p || !p.sk || typeof p.sk !== 'object') return p;
-    if (old && old.at === p.at && (old.sk === p.sk || JSON.stringify(old.sk) === JSON.stringify(p.sk))) return old.T ? { ...p, T: old.T, G: old.G || {} } : p;
-    const d = shDate(cefDated(old), p.sk, shCefGo, p.at), { T, G, ...r } = p;
-    return JSON.stringify(d).length > CEF_MAX / 2 ? r : { ...r, T: d.T, G: d.G };
-  }
-  /** Writes a project's CEF plans (raw: as they are, put together at a merge; else each plan changed dated part by part, cefDate). */
-  function cefPut(name, G, raw) {
-    if (!raw && G && Array.isArray(G.plans)) { const was = cefOf(name).plans; G = { ...G, plans: G.plans.map((p) => cefDate(p, was.find((x) => x.id === (p && p.id)))) }; }
+  /** Writes a project's CEF plans. */
+  function cefPut(name, G) {
     S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
-  }
-  /** A plan that came (P) put together with this phone's (L) part by part, when P keeps its parts' dates; null: the old rule (the one saved later, whole). */
-  function cefJoin(L, P) {
-    if (!L || !P || !P.T) return null;
-    const j = shJoin(cefDated(L), cefDated(P), shCefGo); if (!j) return null;
-    if (!j.took && !j.gone) return { p: null, took: 0, gone: 0, kept: j.kept };
-    const sk = j.parts; let n = 0; try { n = JSON.stringify(sk).length; } catch (e) { return null; }
-    if (n > CEF_MAX || !cefOk({ id: L.id, sk })) return null;
-    const mine = !L.o || L.o === cefMe(), w = mine || String(L.at) >= String(P.at) ? L : P;
-    return { p: { id: L.id, pin: L.pin || P.pin || '', sk, at: j.at, by: w.by, o: w.o, made: [L.made, P.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G }, took: j.took, gone: j.gone, kept: j.kept };
   }
   /** The photos of a plan: ids of the photo store (made by this part only: cefp…). */
   const cefPhotoIds = (p) => ((p && p.sk && Array.isArray(p.sk.photos)) ? p.sk.photos : []).map((x) => x && x.id).filter((x) => typeof x === 'string' && /^cefp[A-Za-z0-9]{4,40}$/.test(x));
   const cefLabel = (p) => { const s = (p && p.sk && p.sk.site) || {}; return String(s.id || s.name || 'the site').slice(0, 60); };
   /** The photos that travel with a project's CEF plans (since: only of the plans saved after that time). */
   function cefPids(name, since) { const o = []; cefPlans(name).forEach((p) => { if (!since || String(p.at || '') > since) o.push(...cefPhotoIds(p)); }); return o; }
-  /** How many CEF plans of a project this user saved or deleted after a time (Share → Only the changes, the team mailbox). */
+  /** How many CEF plans of a project this user saved or deleted after a time (the team mailbox: what changed since the last send). */
   function cefChanged(name, since) {
     const me = cefMe(), G = cefOf(name), t0 = String(since || '');
     return G.plans.filter((p) => String(p.at || '') > t0 && (!p.o || p.o === me)).length + Object.values(G.gone).filter((t) => t > t0).length;
-  }
-  /** How many plans of a file would be taken on this phone (the question before an update is applied). */
-  function cefIncoming(fm, proj) {
-    const inc = cefClean(fm && fm.cef, true); if (!inc) return 0;
-    const G = allProjects().includes(proj) ? cefOf(proj) : { plans: [], gone: {} };
-    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id), J = cefJoin(L, P); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || (J ? !!J.p : String(P.at || '') > String(L.at || ''))); }).length; // ((stage 40, item 159) put together part by part: when a part would be taken)
   }
   /** Why the plan of the open project can only be looked at ('': it can be changed): a task the coordinator accepted (QA-09). */
   function cefLockText(name) { if (name !== S.project || !tmHooks.locked) return ''; const t = tmHooks.locked(); return t ? String(t) : ''; }
@@ -28004,48 +27889,30 @@
     tplTest: () => (tplTestFor('cef') ? TPL_TEST_SAY : ''), // ((stage 11, templates) the testing CEF template is used on this phone: said in the editor's Export)
     pref: (k, v) => { if (k === 'guide') { S.cefGuide = v !== false; persist(); } else if (k === 'dxf') { const g = v && typeof v === 'object' ? v : {}; S.cefDxf = { det: !!g.det, ph: !!g.ph, old: !!g.old }; persist(); } } }; // (beta 4.3: the pages and the kind of the CEF DXF)
 
-  /** A project that came in a file or through the team mailbox: its CEF plans. A plan is taken whole: the one saved later wins, and it
-      keeps who saved it and when ((stage 40, item 159) one with its parts' dates: put together part by part, cefJoin). One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
-  async function cefMerge(z, pre, proj, fm, o) {
+  /** A project that came in a file, a backup or through the team mailbox: its CEF plans, with their photos. (beta 7.57, no merge) They are taken as the
+      file holds them: the project is new here (Replace deleted this phone's copy first; Keep both and Open make a new one), so nothing is put together
+      with this phone's. A plan the file itself marks deleted after it was saved is left out; one plan for a site pin (one for a CEF-Plan project): a file
+      with two for one pin keeps the one saved later. o.cefSaid: the line said after it is opened. */
+  async function cefTake(z, pre, proj, fm, o) {
     const inc = cefClean(fm && fm.cef, true); if (!inc || !S.meta || !S.meta[proj]) return;
-    const fresh = !!o.fresh, who = (o.update && o.update.from) || '', said = [];
-    const G = fresh ? { plans: [], gone: {} } : cefOf(proj);
-    const take = async (P) => {
+    const G = { plans: [], gone: { ...inc.gone } }, dropped = [];
+    for (const P of inc.plans) if (!(inc.gone[P.id] && inc.gone[P.id] >= String(P.at || ''))) G.plans.push(P);
+    const one = svPurpose(proj) === CEF_P, by = new Map(); // two phones that each started the plan of one site: the one saved later is kept
+    for (const P of G.plans.slice()) {
+      const k = one ? '' : P.pin || `#${P.id}`, q = by.get(k); if (!q) { by.set(k, P); continue; }
+      const keep = String(P.at || '') > String(q.at || '') ? P : q, lose = keep === P ? q : P;
+      by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(lose.id);
+    }
+    for (const P of G.plans) {
       for (const pid of cefPhotoIds(P)) {
         try { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
           if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
         } catch (e) { /* the plan comes without that picture */ }
       }
-    };
-    const from = (P) => P.by || who || 'the sender';
-    for (const P of inc.plans) {
-      const i = G.plans.findIndex((x) => x.id === P.id), L = i >= 0 ? G.plans[i] : null, tomb = G.gone[P.id] || '';
-      if (tomb && tomb >= String(P.at || '')) continue; // deleted on this phone after it was saved there: it stays deleted
-      const J = cefJoin(L, P); // ((stage 40, item 159) both phones' changes: each part's later change, cefJoin)
-      if (!L) { G.plans.push(P); await take(P); if (!fresh) said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
-      else if (J && J.p) { G.plans[i] = J.p; await take(P); const n = J.took + J.gone; said.push(`CEF plan of ${cefLabel(J.p)}: ${n} change${n === 1 ? '' : 's'} from ${from(P)} added, yours kept`); }
-      else if (J && !J.p) { if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`); }
-      else if (String(P.at || '') > String(L.at || '')) { G.plans[i] = P; await take(P); said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
-      else if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`);
     }
-    const dropped = [];
-    for (const [id, t] of Object.entries(inc.gone)) {
-      const i = G.plans.findIndex((x) => x.id === id);
-      if (i >= 0 && String(G.plans[i].at || '') <= t) { said.push(`CEF plan of ${cefLabel(G.plans[i])}: deleted, as on the other phone`); dropped.push(...cefPhotoIds(G.plans[i])); G.plans.splice(i, 1); }
-      if (!G.gone[id] || G.gone[id] < t) G.gone[id] = t;
-    }
-    const one = svPurpose(proj) === CEF_P, by = new Map(); // two phones that each started the plan of one site: the one saved later is kept
-    for (const P of G.plans.slice()) {
-      const k = one ? '' : P.pin || `#${P.id}`, q = by.get(k); if (!q) { by.set(k, P); continue; }
-      const keep = String(P.at || '') > String(q.at || '') ? P : q, lose = keep === P ? q : P;
-      by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(...cefPhotoIds(lose));
-      said.push(`CEF plan of ${cefLabel(keep)}: two were started; the one saved later is kept (${keep.by || 'no name'})`);
-    }
-    cefPut(proj, G, true);
-    if (dropped.length) cefSweep(dropped, '').catch(() => {});
-    if (fresh && G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
-    else if (said.length) o.cefSaid = [...new Set(said)].join('; ');
-    if (o.cefSaid) LOG.info('cef.merge', { plans: G.plans.length, lines: said.length, fresh });
+    cefPut(proj, G);
+    if (G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
+    if (o.cefSaid) LOG.info('cef.take', { plans: G.plans.length, left: dropped.length });
   }
   /** Deletes the CEF plan of a site pin (asked first). The deletion travels with the project. */
   async function cefDelete(name, id) {
@@ -28060,7 +27927,7 @@
   cefHooks.open = (name, o) => guard(() => cefOpen(name, o), 'CEF plan not opened');
   cefHooks.closed = cefClosed; cefHooks.camClosed = cefCamClosed; cefHooks.photo = cefGotPhoto;
   cefHooks.pickClosed = () => { cefPickClear(); if (!cefPickOn) return; cefPickOn = false; if (cefShot && !cefShot.busy) { const w = cefShot; cefShot = null; w.res(null); } }; // (Back: nothing added)
-  cefHooks.pids = cefPids; cefHooks.changed = cefChanged; cefHooks.count = cefIncoming; cefHooks.merge = cefMerge; cefHooks.setLogo = cefSetLogoRow; cefHooks.canLogo = cefCanLogo; cefHooks.planFiles = cefPlanFiles; cefHooks.plansN = (n) => cefPlans(n || S.project).length;
+  cefHooks.pids = cefPids; cefHooks.changed = cefChanged; cefHooks.take = cefTake; cefHooks.setLogo = cefSetLogoRow; cefHooks.canLogo = cefCanLogo; cefHooks.planFiles = cefPlanFiles; cefHooks.plansN = (n) => cefPlans(n || S.project).length;
   cefHooks.inFile = (fm) => { const c = cefClean(fm && fm.cef, true); return c ? c.plans.length : 0; }; // ((beta 7.57, no merge) the CEF plans of a file's project (said before it is opened))
   /** What is on the plan of a CEF-Plan project (0: nothing yet): its task is in progress, and can be completed, once there is something. */
   cefHooks.started = (name) => { if (!isCefProj(name)) return 0; const p = cefPlans(name)[0], sk = (p && p.sk) || {}; return (Array.isArray(sk.els) ? sk.els.length : 0) + (Array.isArray(sk.runs) ? sk.runs.length : 0); };
@@ -28839,7 +28706,7 @@
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
     await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details';
   }
-  /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
+  /** 1 when this user saved the splicing answers after a time (the team mailbox: what changed since the last send). (stage 26: the v2 work too) */
   const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
   splHooks.closed = spliceClosed; splHooks.take = spliceTake; splHooks.changed = spliceChanged;
