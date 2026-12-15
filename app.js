@@ -2979,7 +2979,7 @@
     if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwOffAfter(); drwPlanShow(); return; } // (nothing changed: as made last time) ((beta 7.31) the edits made since drawn on it)
     if (!force && phBuild && phBuild.sig === sig) return; // (this very plan is being made: it is shown when it comes)
     phStopBuild(); phAgain = false; const me = { sig, proj, row }; phBuild = me; drw.phBusy = true; drw.phLoud = force || !(drw.ph && drw.ph.plan && drw.ph.row === row); drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown) ((beta 7.31, instant edits) loud: Regenerate asked for, or no plan shown yet: "Making the plan preview…"; else quietly, "Updating…")
-    drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
+    drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job).then(drwFontsFor); if (phBuild !== me) return; /* ((beta 7.57, the template's fonts) the fonts its texts are in, loaded first (a second at most) */ /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
     if (phAgain) { phAgain = false; LOG.info('draw.plan.again', { ms: waitMs }); if (live()) drwPhGo(false); return; } // ((beta 7.31, instant edits) asked for again while it was made: not shown, the newest made now (the worker warm))
     const rep = res && res.report; if (rep) drwGridItem(rep); // ((beta 7.29, grid moved) the map sheets' grid: an item of the Drawing
     if (rep && Array.isArray(rep.riserDetails)) for (const x of rep.riserDetails) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
@@ -3202,6 +3202,26 @@
     LOG.info('plan.grid.keep', { n: G.n || 1, sheets: (G.sheets || []).length }); return true;
   }
   const PL_TILE = 120, PL_FONT = ['Helvetica, Arial, sans-serif', '"Times New Roman", Times, serif', '"Courier New", Courier, monospace'].flatMap((fam) => ['', 'bold ', 'italic ', 'italic bold '].map((w) => `${w}64px ${fam}`)); // (texts drawn at 64 px, scaled: Helvetica as the PDF's, else the nearest; (beta 7.14, Text format) a text in Times (ff 1) or Courier (ff 2) in the nearest: PL_FONT[ff * 4 + f])
+  /* (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles define
+     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (vendor/fonts/gefonts.js, GeFonts): the open fonts
+     bundled with the app, loaded for the canvas with the FontFace API (GeFonts.load), at their own widths (no stretching: the PDF's widths are the same fonts'),
+     and an SHX font's text as the strokes of its Hershey font at its line weight, as the PDF draws it. A face not loaded yet (the first moment, or a file that
+     did not come): the device's nearest, stretched to the width the plan gives the text, as before; drawn again when it comes. PL_FONT: without GeFonts. */
+  const drwFontAsked = new Set(); let drwFontWant = null; // (the faces asked for once; those to ask for at the next moment)
+  /** A face (GeFonts' number: 4 x family + 0 regular, 1 bold, 2 italic, 3 bold italic) wanted on the canvas: loaded (once), the Drawing drawn again when it comes */
+  function drwFontNeed(ix) {
+    const G = window.GeFonts; if (!G || drwFontAsked.has(ix)) return; drwFontAsked.add(ix);
+    if (drwFontWant) { drwFontWant.add(ix); return; } drwFontWant = new Set([ix]);
+    setTimeout(() => { const F = [...drwFontWant]; drwFontWant = null; G.load(F).then((r) => { if (r.miss.length) LOG.warn('draw.fonts', { faces: F.length, miss: r.miss.length }); if (drw && !$('drawing').hidden) drawDrawing(); }); }, 0);
+  }
+  /** The faces a plan's texts are in, loaded before it is first shown (at most about a second: then shown with the nearest, drawn again when they come). res: planPreview's. */
+  function drwFontsFor(res) {
+    const G = window.GeFonts, T = res && res.plan && res.plan.texts; if (!G || !Array.isArray(T)) return res;
+    const want = new Set(); for (const t of T) if (!t.hx) { const ix = 4 * (t.ff || 0) + (t.f || 0); if (!G.has(ix) && !drwFontAsked.has(ix)) want.add(ix); }
+    if (!want.size) return res; for (const ix of want) drwFontAsked.add(ix);
+    return Promise.race([G.load([...want]), sleep(1000)]).then(() => { if (drw && !$('drawing').hidden) setTimeout(() => { if (drw && !$('drawing').hidden) drawDrawing(); }, 0); return res; }, () => res);
+  }
+  const drwShxPath = new WeakMap(); // (an SHX text's strokes as a Path2D, by its text: made once, again when its words or place change; never kept with the plan: a Path2D is not stored)
   /** (beta 7.10, Drawing labels) an item's subpaths (s0, ns of the display list's points P and subpaths SB) added to the Path2D p. */
   function drwPlanSub(p, P, SB, s0, ns) { for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; if (c < 1) continue; p.moveTo(P[2 * f], P[2 * f + 1]); for (let m = 1; m < c; m++) p.lineTo(P[2 * (f + m)], P[2 * (f + m) + 1]); if (SB[3 * q + 2]) p.closePath(); } }
   /** (beta 7.10, Drawing labels) Item i of report.movable (a label, a number, pole details, a photo) drawn apart from the plan's tiles, moved by off ([E, N] metres;
@@ -3220,7 +3240,7 @@
    *  made with it then puts it exactly (wrapped, aligned) as it prints. A text { s, f, c, m, w: 0 (as the canvas measures it) }; null: nothing to draw it from. */
   function drwLinesNow(T, L) {
     if (!T.length || !Array.isArray(L)) return null; const n = T.length, a = T[n - 1].m, b = n > 1 ? T[n - 2].m : null, st = b ? [a[4] - b[4], a[5] - b[5]] : [-a[2] * 1.4, -a[3] * 1.4];
-    return L.map((s0, k) => { const t = T[Math.min(k, n - 1)], m = t.m.slice(), j = Math.max(0, k - n + 1); m[4] += st[0] * j; m[5] += st[1] * j; return { s: String(s0 == null ? '' : s0), f: t.f, c: t.c, m, w: 0, ...(t.ff ? { ff: t.ff } : {}), sc: t.sc || null, lw: t.lw || 0 }; });
+    return L.map((s0, k) => { const t = T[Math.min(k, n - 1)], m = t.m.slice(), j = Math.max(0, k - n + 1); m[4] += st[0] * j; m[5] += st[1] * j; return { s: String(s0 == null ? '' : s0), f: t.f, c: t.c, m, w: 0, ...(t.ff ? { ff: t.ff } : {}), ...(t.hx ? { hx: t.hx, ...(t.mo ? { mo: 1 } : {}) } : {}), sc: t.sc || null, lw: t.lw || 0 }; }); // ((beta 7.57, the template's fonts) an SHX text's Hershey font: its new lines in its strokes too
   }
   /** (beta 7.11, Drawing tools) Two matrices [a b c d e f] ((x, y) -> (a x + c y + e, b x + d y + f)) multiplied: A after B. */
   const affMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
@@ -3258,7 +3278,7 @@
   function drwPlanPaint(g, d, cv, v) {
     const PL = drw.ph.plan, sc = v.sc, e = cv.width / 2 + (PL.origin[0] - v.cx) * sc, f = cv.height / 2 + (v.cy - PL.origin[1]) * sc;
     const V = [-e / sc, (f - cv.height) / sc, (cv.width - e) / sc, f / sc], on = (b) => b[2] >= V[0] && b[0] <= V[2] && b[3] >= V[1] && b[1] <= V[3];
-    const minW = 0.6 * d / sc, minT = 3 * d / sc, labels = drw.labels !== false; let nP = 0, nT = 0; // (a line thinner than 0.6 px drawn 0.6 px; a text under 3 px left out)
+    const minW = 0.6 * d / sc, minT = 3 * d / sc, labels = drw.labels !== false; let nP = 0, nT = 0, nF = 0, nX = 0, nN = 0; // (a line thinner than 0.6 px drawn 0.6 px; a text under 3 px left out) ((beta 7.57, the template's fonts) the texts drawn in a bundled font (nF), as an SHX font's strokes (nX), in the device's nearest (nN))
     const now = performance.now(), zooming = drw.plSc != null && Math.abs(drw.plSc - sc) > 1e-9 * sc ? (drw.plZoom = now, true) : now - (drw.plZoom || 0) < 200; drw.plSc = sc; drwFrameN++;
     if (zooming) { clearTimeout(drwZoomT); drwZoomT = setTimeout(() => { if (drw && !$('drawing').hidden && drwPlanOn()) drawDrawing(); }, 230); } // (pinched or scrolled: the texts drawn as they print once it stops)
     const LF = PL.lifted, lifted = (o) => o >= 0 && LF && LF.has(o); // ((beta 7.10, Drawing labels) the items moved since this plan was made: drawn last, where they are now)
@@ -3275,14 +3295,30 @@
       nT++;
     };
     /** a text as it prints (A: moved, turned, sized by; X: its colour and font as changed since, (beta 7.11, Drawing tools)) */
+    const GF = window.GeFonts || null; // ((beta 7.57, the template's fonts) the one font map; none yet (a plan kept on the phone drawn before it loads): as before)
+    /** (beta 7.57, the template's fonts) an SHX font's text: its Hershey font's strokes, each point through its matrix (plan metres), at its line weight with round
+     *  ends and corners, as the PDF draws it (A, X: as txt's) */
+    const shx = (t, A, X) => {
+      const m = t.m, key = `${t.s}|${t.hx}|${t.mo || 0}|${m.join(',')}`; let c = drwShxPath.get(t);
+      if (!c || c.key !== key) { const H = GF.hText(t.s, t.hx - 1, !!t.mo), p = new Path2D(); for (const q of H.P) for (let i = 0; i < q.length; i += 2) { const x = m[0] * q[i] + m[2] * q[i + 1] + m[4], y = m[1] * q[i] + m[3] * q[i + 1] + m[5]; if (i) p.lineTo(x, y); else p.moveTo(x, y); } c = { key, p, w: H.w }; drwShxPath.set(t, c); }
+      const k = A ? Math.hypot(A[0], A[1]) || 1 : 1; setM(A ? affMul(S0, A) : S0); nT++;
+      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { setM(affMul(S0, A ? affMul(A, [m[0], m[1], m[2], m[3], m[4], m[5]]) : [m[0], m[1], m[2], m[3], m[4], m[5]])); const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillStyle = (X && X.col) || t.sc || t.c; g.fillRect(0, 0.1, c.w, 0.55); g.globalAlpha = ga; return; } // (while zooming: a bar where it is, as a text's)
+      g.strokeStyle = (X && X.col) || t.sc || t.c; g.lineWidth = Math.max(t.lw || 0, minW / k); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]); g.stroke(c.p); nX++;
+    };
     const txt = (t, A, X) => {
-      const m = t.m, f4 = 4 * (t.ff || 0); if (t.k == null) { g.font = PL_FONT[f4 + t.f] || PL_FONT[0]; const w = g.measureText(t.s).width / 64; t.k = w > 0 && t.w > 0 ? t.w / w : 1; } // (as wide as Helvetica prints it)
-      g.font = PL_FONT[f4 + (X && X.font != null ? X.font : t.f)] || PL_FONT[0]; const Mt = [m[0] * t.k / 64, m[1] * t.k / 64, -m[2] / 64, -m[3] / 64, m[4], m[5]];
+      if (t.hx && GF) { shx(t, A, X); return; }
+      /* ((beta 7.57, the template's fonts) its face: the bundled font the PDF prints it in (GeFonts.css), at its own width; not loaded yet: the device's nearest,
+         stretched to the plan's width (k) as before, and asked for) */
+      const m = t.m, ff = t.ff || 0, ix = 4 * ff + (X && X.font != null ? X.font : t.f), own = !!GF && GF.has(ix); if (GF && !own) drwFontNeed(ix);
+      const css = GF ? GF.css(ix) : PL_FONT[ix] || PL_FONT[0]; let k = 1;
+      if (!own) { if (t.k == null) { g.font = GF ? GF.css(4 * ff + t.f) : PL_FONT[4 * ff + t.f] || PL_FONT[0]; const w = g.measureText(t.s).width / 64; t.k = w > 0 && t.w > 0 ? t.w / w : 1; } k = t.k; } // (as wide as the PDF prints it)
+      g.font = css; const Mt = [m[0] * k / 64, m[1] * k / 64, -m[2] / 64, -m[3] / 64, m[4], m[5]];
+      if (GF && X && X.font != null) { const ds = (GF.FACES[ix] && GF.FACES[ix].sh || 0) - (GF.FACES[4 * ff + t.f] && GF.FACES[4 * ff + t.f].sh || 0); if (ds) { const u = Math.hypot(m[0], m[1]) || 1, v = Math.hypot(m[2], m[3]); Mt[2] -= ds * v * m[0] / u / 64; Mt[3] -= ds * v * m[1] / u / 64; } } // (italic since, in a family the app slants itself (DejaVu Sans): slanted as the PDF will)
       setM(affMul(S0, A ? affMul(A, Mt) : Mt));
       g.fillStyle = (X && X.col) || t.c;
-      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillRect(0, -42, (t.w > 0 ? t.w : g.measureText(t.s).width / 64) * 64 / t.k, 34); g.globalAlpha = ga; nT++; return; } // (while zooming: a bar where it is; (beta 7.20, Drawing) as faded as it is)
-      g.fillText(t.s, 0, 0);
-      if (t.sc && t.lw > 0) { g.strokeStyle = (X && X.col) || t.sc; g.lineWidth = t.lw * 64; g.lineJoin = 'round'; g.setLineDash([]); g.strokeText(t.s, 0, 0); } // (an SHX font's strokes as thick as its line weight)
+      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillRect(0, -42, (t.w > 0 ? t.w : g.measureText(t.s).width / 64) * 64 / k, 34); g.globalAlpha = ga; nT++; return; } // (while zooming: a bar where it is; (beta 7.20, Drawing) as faded as it is)
+      g.fillText(t.s, 0, 0); if (own) nF++; else nN++;
+      if (!GF && t.sc && t.lw > 0) { g.strokeStyle = (X && X.col) || t.sc; g.lineWidth = t.lw * 64 / (Math.hypot(m[2], m[3]) || 1); g.lineJoin = 'round'; g.setLineDash([]); g.strokeText(t.s, 0, 0); } // (an SHX font's text with no font map: thickened to its line weight (plan metres), as before)
       nT++;
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
@@ -3317,7 +3353,7 @@
       else { g.fillStyle = st.c; for (const t of r.tiles) if (on(t.box)) { g.fill(t.p, r.kind === 2 ? 'evenodd' : 'nonzero'); nP++; } }
     }
     liftDraw(false);
-    g.restore(); drw.planDrawn = { paths: nP, texts: nT };
+    g.restore(); drw.planDrawn = { paths: nP, texts: nT, fonts: { own: nF, shx: nX, near: nN } }; // ((beta 7.57, the template's fonts) how many texts in a bundled font, as strokes, in the device's nearest
   }
   /** The GEO sheets that print, as boxes, each with its name as the plan writes it in its top right corner (kept on the screen while the box is). */
   function drwGridPaint(g, d, cv) {
@@ -5024,8 +5060,13 @@
   /** The fonts a text may take: the plan shown's (report.fonts), else the app's. */
   const drwFonts = () => { const F = drw && drw.ph && Array.isArray(drw.ph.fonts) && drw.ph.fonts.length ? drw.ph.fonts : FONTS_APP; return F.filter((f) => f && f.name); };
   const drwFontOf = (nm) => (nm ? drwFonts().find((f) => String(f.name).toLowerCase() === String(nm).toLowerCase()) || null : null);
-  /** A font as a browser shows it, as the PDF prints it: serif TrueType in Times, monospaced in Courier, narrow in Helvetica narrowed, the rest (SHX too) in Helvetica. */
-  const drwFontCss = (f) => { const t = `${(f && (f.family || f.name)) || ''} ${(f && f.file) || ''}`.toLowerCase();
+  /** A font as a browser shows it, as the PDF prints it: serif TrueType in Times, monospaced in Courier, narrow in Helvetica narrowed, the rest (SHX too) in Helvetica.
+   *  (beta 7.57, the template's fonts) through the one font map (GeFonts.look), as the PDF and the Drawing: the bundled font it prints with (its four faces loaded
+   *  for the box), a narrow one narrowed as near as a box can; an SHX font in the bundled sans (a box cannot draw strokes). Without the map: as before. */
+  const drwFontCss = (f) => { const t = `${(f && (f.family || f.name)) || ''} ${(f && f.file) || ''}`.toLowerCase(), G = window.GeFonts;
+    if (G && f) { const k = f.kind === 'shx' ? G.look(/\.\w+$/.test(String(f.file || '')) ? f.file : `${f.file || f.name}.shx`, '', 0) : G.look(f.file || '', f.family || (f.file ? '' : f.name || ''), 0), fam = k.f.x ? 0 : k.f.fam || 0, F = G.FAMS[fam];
+      G.load([4 * fam, 4 * fam + 1, 4 * fam + 2, 4 * fam + 3]); const nw = !k.f.x && k.f.nw && k.f.nw < 1;
+      return { family: `${nw ? "'Arial Narrow', " : ''}"${F.css}", ${F.back}`, narrow: nw }; }
     if (!f || f.kind === 'shx') return { family: 'Arial, Helvetica, sans-serif', narrow: false };
     if (/cour|consol|mono/.test(t)) return { family: "'Courier New', Courier, monospace", narrow: false };
     if (/narrow|condensed|arialn/.test(t)) return { family: "'Arial Narrow', Arial, Helvetica, sans-serif", narrow: true };
@@ -28873,6 +28914,7 @@
   const planListPlain = (pl) => { if (!pl) return null; const raw = pl.raw || pl; return { pts: Array.from(raw.pts), subs: Array.from(raw.subs), items: Array.from(raw.items), own: raw.own || pl.own ? Array.from(raw.own || pl.own) : null, texts: (pl.texts || []).map((t) => [t.s, t.f, t.c, Array.from(t.m)]), images: (pl.images || []).map((im) => [im.name, Array.from(im.m)]), styles: pl.styles, origin: pl.origin, K: pl.K }; };
   window.__polecam.drwPlanList = (text, report) => planListPlain(text ? window.GeDxfPdf.planList(text, report) : drw && drw.ph && drw.ph.plan);
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
+  window.__polecam.drwFonts = () => { const P = drw && drw.ph && drw.ph.plan, G = window.GeFonts; return { texts: P ? P.texts.map((t) => ({ s: t.s, f: t.f, ff: t.ff || 0, hx: t.hx || 0, mo: t.mo || 0, w: t.w, m: Array.from(t.m), lw: t.lw || 0, c: t.c, sc: t.sc || null })) : null, K: P ? P.K : 0, drawn: drw && drw.planDrawn ? drw.planDrawn.fonts || null : null, loaded: G ? [...G._state.reg].sort() : null, css: G ? G.FACES.map((_, i) => G.css(i)) : null }; }; // ((beta 7.57, the template's fonts) tests: the plan shown's texts as the PDF prints them, the faces loaded for the canvas, how its texts were drawn
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
   /* (stage 36, item 128) for the tests: what Route draws as cables (the map: each RUN's line, the spans on no RUN by their cable; the Drawing in its
