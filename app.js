@@ -27744,14 +27744,28 @@
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
+  /** (beta 7.57, E4) The owner: opening a blank CEF plan could delete a teammate's real plan. Whether a plan has anything on it: an element, a run, a gate,
+      a point of a cable, a photo, a label, a text changed on the Sheets, or site details typed other than the project's (fix: cefFixOf's). Changing only
+      the site's kind or size on an empty plan is not enough. */
+  function cefDrawn(sk, fix) {
+    if (!sk || typeof sk !== 'object') return false;
+    const n = (a) => (Array.isArray(a) ? a.length : 0), o = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0), t = (v) => String(v == null ? '' : v).trim();
+    const si = sk.site && typeof sk.site === 'object' ? sk.site : {}, r = sk.route && typeof sk.route === 'object' ? sk.route : {};
+    if (n(sk.els) || n(sk.runs) || n(sk.gates) || n(sk.photos) || o(sk.lab) || o(si.stx) || o(si.own)) return true;
+    if (Object.values(r).some((c) => c && typeof c === 'object' && n(c.pts))) return true;
+    const f = { ...((fix && fix.site0) || {}), link: (fix && fix.link) || '' };
+    return ['name', 'id', 'lat', 'lon', 'serial', 'link'].some((k) => t(si[k]) !== '' && t(si[k]) !== t(f[k]));
+  }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
-      the later one at a merge. */
+      the later one at a merge. (beta 7.57, E4) A new plan is not kept until something is on it (cefDrawn): a blank plan opened and closed is
+      never saved, so it never becomes a pin's plan. */
   function cefSave(str) {
     const c = cefNow; if (!c || typeof str !== 'string' || str.length > CEF_MAX || cefLockText(c.name)) return false;
     let sk; try { sk = JSON.parse(str); } catch (e) { return false; }
     if (!cefOk({ id: c.id, sk })) return false;
     const G = cefOf(c.name), i = G.plans.findIndex((p) => p.id === c.id), now = new Date().toISOString();
     if (i >= 0 && JSON.stringify(G.plans[i].sk) === str) return true;
+    if (i < 0 && !cefDrawn(sk, cefFixOf(c.name, c.pin))) return true; // (beta 7.57, E4) nothing on it yet: not kept (nothing to save is not a failure)
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
