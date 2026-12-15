@@ -11,9 +11,10 @@ Beta 7.57 (the owner, 14 Dec 2026: "two users' edits are never merged"): each up
 So the subject of R, C and D (two partners' work combined in one project) is gone; each part now checks the nearest new behaviour:
 R: Juan takes Pedro's copy (Replace) and keeps Maria's beside it (Keep both), each with its own spans, kept as whose they are; Maria keeps
    her copy with her unsent span (Keep both) when Juan's comes. C: each copy keeps its own RUN numbers (nothing renumbered); the partners
-   take Juan's copy as it is (Replace); the exports agree on its RUN. D: the same poles from both partners never meet in one project (no
-   doubled-pole list; the combine / keep-both choices of D4 to D6 went with the merge). V: a v2.42.28 file opens with Open; its "only the
-   changes" update is refused and changes nothing."""
+   take Juan's copy as it is (Replace); the exports agree on its RUN. D: the same poles from both partners never meet in one project.
+   The doubled-poles check (the list at a merge, its combine / keep-both choices of D4 to D6 and its distance in Settings → Camera, D7)
+   went with the merge in beta 7.57 (taken out of the app in 7ff0562). V: a v2.42.28 file opens with Open; its "only the changes"
+   update is refused and changes nothing."""
 import asyncio, sys, os, json, re, time, zipfile, io, subprocess, shutil
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa06'")
@@ -61,12 +62,6 @@ async def export_file(pg, sel, name):
         await W(pg, 250)
     async with pg.expect_download(timeout=180000) as d: await pg.click('#resSave')
     v = await d.value; f = f'{OUT}/{name}'; await v.save_as(f); await close_sheets(pg); return f
-async def wait_dup(pg, ms=8000):
-    t = time.time()
-    while time.time() - t < ms / 1000:
-        if await pg.is_visible('#dupSheet'): await W(pg, 300); return True
-        await W(pg, 150)
-    return False
 async def recs(pg, name): return sorted(r['poleId'] for r in await mbx(pg, 'recs', name))
 
 # ---- the v2.42.28 phone (the real v2.42.28 app, served apart)
@@ -220,31 +215,26 @@ async def main():
             else:
                 print('SKIP C4 DXF: the plan template (seed.dxf) is not on this computer; it is never in the zip or the repository', flush=True)
             # ================= D. the same pole twice (beta 7.57: both partners' copies never meet in one project: Juan's is Pedro's (Replace),
-            # Maria's is kept beside it (Keep both); so the doubled-pole list never shows. Before: listed at the merge, then keep one, combine
-            # the photos or keep both (D4 to D6: gone with the merge))
+            # Maria's is kept beside it (Keep both). Before: listed at the merge, then keep one, combine the photos or keep both (D4 to D7:
+            # the doubled-poles check, its choices and its distance in Settings, went with the merge))
             P2M = f'{P2} (from Maria)'
             await make_task(A, P2, ['Pedro Santos', 'Maria Garcia'])
             await get_task(B); await get_task(M)
             await mbx(B, 'seed', P2, 3, {'from': 10}); await mbx(B, 'link', P2, [['CC-1011', 'CC-1012']])
             await mbx(M, 'seed', P2, 3, {'from': 10}); await mbx(M, 'link', P2, [['CC-1012', 'CC-1013']])
             await send_up(B); await send_up(M)
-            jb = await open_from(A, 'Pedro Santos', 'Replace'); first = await wait_dup(A, 2500)
-            jm = await open_from(A, 'Maria Garcia', 'Keep both'); shown = await wait_dup(A, 2500); await A.screenshot(path=f'{OUT}/d1_apart.png')
+            jb = await open_from(A, 'Pedro Santos', 'Replace'); jm = await open_from(A, 'Maria Garcia', 'Keep both'); await A.screenshot(path=f'{OUT}/d1_apart.png')
             rr = await mbx(A, 'recs', P2); rm2 = await mbx(A, 'recs', P2M); rA = await route(A, P2); rAm = await route(A, P2M)
-            check('D1 both partners record CC-1011 to CC-1013: never two of them in one project: Juan\'s project has Pedro\'s 3 (Replace), Maria\'s 3 are in “… (from Maria)” (Keep both), each with its own span; no doubled-pole list',
-                  not first and not shown and sorted(r['poleId'] for r in rr) == ['CC-1011', 'CC-1012', 'CC-1013'] and all('Pedro' in (r.get('by') or '') for r in rr)
+            check('D1 both partners record CC-1011 to CC-1013: never two of them in one project: Juan\'s project has Pedro\'s 3 (Replace), Maria\'s 3 are in “… (from Maria)” (Keep both), each with its own span',
+                  sorted(r['poleId'] for r in rr) == ['CC-1011', 'CC-1012', 'CC-1013'] and all('Pedro' in (r.get('by') or '') for r in rr)
                   and sorted(r['poleId'] for r in rm2) == ['CC-1011', 'CC-1012', 'CC-1013'] and all('Maria' in (r.get('by') or '') for r in rm2) and not {r['id'] for r in rr} & {r['id'] for r in rm2}
-                  and spans(rA) == ['CC-1011-CC-1012'] and spans(rAm) == ['CC-1012-CC-1013'], ([(r['poleId'], r.get('by')) for r in rr], [(r['poleId'], r.get('by')) for r in rm2], spans(rA), spans(rAm), first, shown))
+                  and spans(rA) == ['CC-1011-CC-1012'] and spans(rAm) == ['CC-1012-CC-1013'], ([(r['poleId'], r.get('by')) for r in rr], [(r['poleId'], r.get('by')) for r in rm2], spans(rA), spans(rAm)))
             await open_proj(A, P2); fbq = await export_file(A, 'doBoq', 'twice_boq.xlsx'); wq = openpyxl.load_workbook(fbq)
             pt = [v for ws in wq.worksheets for v in ([c.value for c in row] for row in ws.iter_rows()) if v and v[0] == 'POLES_TOTAL']
             check('D2 Juan\'s project has 3 records (Pedro\'s), the BOQ counts 3 poles, and its span is Pedro\'s (1 span)', pt and pt[0][1] == 3 and spans(rA) == ['CC-1011-CC-1012'], (pt, spans(rA)))
             await open_proj(A, P2); await send_to(A, ['Maria Garcia']); await open_from(M, 'Juan Dela Cruz', 'Replace'); rm = await mbx(M, 'recs', P2)
             check('D3 at Juan\'s next send Maria takes his copy (Replace): she has the 3 records Pedro made', sorted(r['poleId'] for r in rm) == ['CC-1011', 'CC-1012', 'CC-1013'] and all('Pedro' in (r.get('by') or '') for r in rm),
                   [(r['poleId'], r.get('by')) for r in rm])
-            await close_sheets(A); await A.click('#settingsBtn'); await W(A, 300); await A.click('#goCamera'); await W(A, 400)
-            v0 = await A.input_value('#setDupM'); await A.fill('#setDupM', '25'); await A.dispatch_event('#setDupM', 'change'); await W(A, 200); v1 = await mbx(A, 'dupM')
-            await A.fill('#setDupM', ''); await A.dispatch_event('#setDupM', 'change'); await W(A, 200); v2 = await mbx(A, 'dupM'); await close_sheets(A)
-            check('D7 Settings → Camera: the distance is 10 m by default, adjustable (25), empty = 10 again', v0 == '10' and v1 == 25 and v2 == 10, (v0, v1, v2))
             # ================= V. a Share file from the real v2.42.28 app
             if not os.path.isfile(OLD_APP + '/app.js'):
                 print('SKIP V1, V2 v2.42.28 files: the v2.42.28 build is not on this computer (an older build, not in the repository)', flush=True); co, eo = None, []
