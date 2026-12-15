@@ -155,7 +155,7 @@ test('meta.splice2: the page\'s v2 save kept beside v1, given back as saved2; no
   await closePage(page);
   assert.equal(await hook(page, 'started'), true, 'started: the v2 work');
   const r = await hook(page, 'ready'); assert.notEqual(r.st, 'none', `the Drawing's dot: made (${JSON.stringify(r)})`);
-  assert.equal(await hook(page, 'changed', '2026-01-01T00:00:00.000Z'), 1, 'Share › Only the changes: the splicing details changed');
+  assert.equal(await hook(page, 'changed', '2026-01-01T00:00:00.000Z'), 1, 'what changed since a time (the Send screen\'s "Since update N: …" line; beta 7.57: no longer Share › Only the changes): the splicing details changed');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
