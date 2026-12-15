@@ -192,14 +192,17 @@ function kmlColor(hex, op) {
   return (a + h[3] + h[2] + h[1]).toLowerCase();
 }
 const kmlIconFile = (it) => `files/${it.icon}_${String(it.color).replace('#', '').toLowerCase()}.png`;
-/** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted). */
+/** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted).
+    (beta 7.57, Globe photos) o.pics(hash): the file of the KMZ a kept picture is written to ('files/DEMO-1.jpg'; null: not kept): a
+    description's pictures are written with that path in place of the Globe's own key, which means nothing outside this computer. */
 function buildGlobeKml(items, o) { let s = ''; for (const p of kmlPieces(items, o)) s += p; return s; }
 /** The same KML in pieces, one after the other ((beta 7.53) a plan of many thousands of items is written to its file piece by piece, never held as one text). */
 function* kmlPieces(items, o) {
   o = o || {}; const ix = listIndex(items), kids = (pid) => ix.kids.get(pid || null) || [], ind = (d) => '  '.repeat(d); let out = [], cut = false;
   const coords = (pts) => pts.map((p) => `${(+p[1]).toFixed(7)},${(+p[0]).toFixed(7)},0`).join(' ');
   const data = (it, d) => { const rows = (it.data || []).filter((r) => String(r.k || '').trim()); if (!rows.length) return; out.push(`${ind(d)}<ExtendedData>`); for (const r of rows) out.push(`${ind(d + 1)}<Data name="${xmlEsc(String(r.k).trim())}"><value>${xmlEsc(r.v)}</value></Data>`); out.push(`${ind(d)}</ExtendedData>`); };
-  const head = (it, d) => { out.push(`${ind(d)}<name>${xmlEsc(it.name)}</name>`); if (it.vis === false) out.push(`${ind(d)}<visibility>0</visibility>`); if (it.type === 'folder') out.push(`${ind(d)}<open>${it.open === false ? 0 : 1}</open>`); if (String(it.desc || '').trim()) out.push(`${ind(d)}<description>${xmlEsc(it.desc)}</description>`); };
+  const desc = (t) => (o.pics && t.length > 14 && t.indexOf('gimg:') >= 0 ? imgMap(t, (src) => { const h = picOf(src), f = h && o.pics(h); return f ? picSrc(f) : null; }) : t);
+  const head = (it, d) => { out.push(`${ind(d)}<name>${xmlEsc(it.name)}</name>`); if (it.vis === false) out.push(`${ind(d)}<visibility>0</visibility>`); if (it.type === 'folder') out.push(`${ind(d)}<open>${it.open === false ? 0 : 1}</open>`); if (String(it.desc || '').trim()) out.push(`${ind(d)}<description>${xmlEsc(desc(String(it.desc)))}</description>`); };
   const lcol = (it) => (it.lcol ? `<color>${kmlColor(it.lcol, 1)}</color>` : ''); // (the name's colour: left to Google Earth's own when none was chosen)
   function* emit(it, d) {
     if (it.type === 'folder') { out.push(`${ind(d)}<Folder>`); head(it, d + 1); for (const k of kids(it.id)) yield* emit(k, d + 1); out.push(`${ind(d)}</Folder>`); return; }
@@ -250,12 +253,23 @@ function makeZip(files) {
 const crcAdd = (c, u8) => { for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return c; }; // (begin with 0xffffffff; at the end: (c ^ 0xffffffff) >>> 0)
 /** (beta 7.53) A zip made piece by piece, its files packed (deflate) where the browser can: a large plan's KMZ is a fraction of its KML, and is never
     held as one block. files: [{ name, data: Uint8Array | string }, or { name, pieces: texts or bytes to go through with for…of }], in turn; pack: false
-    on a file (or in o) stores it as it is (a PNG is packed already). Returns { parts: [Uint8Array…] (the zip in order: new Blob(parts)), size }. */
+    on a file (or in o) stores it as it is (a PNG is packed already). (beta 7.57, Globe photos) Or { name, blob, crc }: a file kept on the
+    computer (a photo) with its CRC known: put in as it is, stored, and not read into memory here (with no crc given it is read once for it).
+    Returns { parts: [Uint8Array or Blob…] (the zip in order: new Blob(parts)), size }. A zip of the plain kind holds 4 GB and 65,535 files:
+    more throws 'toobig' (the plan is then exported folder by folder). */
 async function zipPack(files, o) {
   const parts = [], cen = []; let off = 0;
   const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
   const can = (!o || o.pack !== false) && typeof CompressionStream !== 'undefined';
+  if (files.length > 0xffff) throw new Error('toobig');
   for (const f of files) {
+    if (f.blob) {
+      const name = utf8(f.name), usize = f.blob.size, crc = f.crc != null ? f.crc >>> 0 : crc32(new Uint8Array(await f.blob.arrayBuffer())); if (usize > 0xfffffffe || off > 0xfffffffe) throw new Error('toobig');
+      const head = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(usize), ...u32(usize), ...u16(name.length), ...u16(0)]);
+      parts.push(head, name, f.blob);
+      cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(usize), ...u32(usize), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+      off += head.length + name.length + usize; continue;
+    }
     const name = utf8(f.name), src = f.pieces || [f.data], pack = can && f.pack !== false, body = []; let crc = 0xffffffff, usize = 0, csize = 0, wr = null, got = null;
     if (pack) { const cs = new CompressionStream('deflate-raw'), rd = cs.readable.getReader(); wr = cs.writable.getWriter();
       got = (async () => { for (;;) { const { done, value } = await rd.read(); if (done) break; body.push(value); csize += value.length; } })(); got.catch(() => {}); }
@@ -792,6 +806,22 @@ function relPath(src, base) {
   for (const q of s.split('/')) { if (!q || q === '.') continue; if (q === '..') { if (!out.length) return ''; out.pop(); } else out.push(q); }
   return out.join('/');
 }
+/** The src written for a file of the KMZ ('files/DEMO SITE 7.jpg' → 'files/DEMO%20SITE%207.jpg'): what would end or change an address is
+    written as %xx, the rest as it is; relPath reads it back. */
+const picSrc = (path) => String(path).replace(/[%#? ]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+/** Names for the pictures written into a KMZ, each its own: the name its file had (what a zip's path cannot hold taken out; with no name:
+    picture.jpg, by its kind), and for a second picture of the same name (whatever the case of its letters) name_2.jpg, then _3… taken:
+    the names already in that folder of the zip (lower case), added to. */
+function picNamer(taken) {
+  const used = taken || new Set();
+  return (name, type) => {
+    let n = String(name == null ? '' : name).replace(/^.*[\\/]/, '').replace(/[\u0000-\u001f\u007f<>:"|?*\\/]+/g, '_').trim().slice(0, 120); const ext0 = PIC_EXT[type] || 'jpg';
+    if (!n || /^\.+$/.test(n)) n = `picture.${ext0}`; if (!/\.[A-Za-z0-9]{1,5}$/.test(n)) n += `.${ext0}`;
+    const dot = n.lastIndexOf('.'), stem = n.slice(0, dot), ext = n.slice(dot); let out = n;
+    for (let k = 2; used.has(out.toLowerCase()); k++) out = `${stem}_${k}${ext}`;
+    used.add(out.toLowerCase()); return out;
+  };
+}
 /** A zip's files looked up by a path: as it is written first, then whatever the case of its letters (Files/X.JPG for files/x.jpg). */
 function zipIndex(list) {
   const exact = new Map(), low = new Map();
@@ -851,5 +881,5 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
   listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
-  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan };
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan, picSrc, picNamer };
 });

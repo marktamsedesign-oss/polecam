@@ -1037,30 +1037,46 @@ let KMZ_ROOT = null; // the folder or the element being exported (null: everythi
 const KMZ_SHOW = 5000; // (more items than this: the KML is not shown as text, the KMZ is saved)
 const gSub = (rootId) => (rootId && gi(rootId) ? C.under(G.items, rootId, IX()) : G.items);
 const kmzName = () => { const r = KMZ_ROOT && gi(KMZ_ROOT), p = A.project && A.project(); return r ? r.name : `Table-top plan${p ? ` · ${p}` : ''}`; };
-const kmlOpt = (icons) => ({ name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; } });
+let KMZ_PX = null; // (beta 7.57, Globe photos) the pictures of what is being exported, each with the file it is written to: { names, files, miss }
+const kmlOpt = (icons) => ({ name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; }, pics: KMZ_PX ? (h) => KMZ_PX.names.get(h) || null : null });
 const kmlNow = (icons) => C.buildGlobeKml(G.items, kmlOpt(icons));
-function kmzOpen(rootId) {
+/** (beta 7.57, Globe photos) The pictures the items show, for their KMZ: each kept one goes into files/ under the name its file had when it
+    was imported (a second picture of the same name: name_2.jpg), once, however many items show it, and is not read into memory here.
+    taken: the names files/ already has (the pins' own icons). Returns { names: hash → its path in the KMZ, files: for C.zipPack, miss: how
+    many pictures the items name that are not kept on this computer (they stay as they are written, and show as [picture]) }. */
+async function kmzPics(items, taken) {
+  const hs = new Set(); for (const it of items) { const d = it.desc; if (!d || d.length < 15 || d.indexOf('gimg:') < 0) continue; for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) hs.add(h); } }
+  const names = new Map(), files = [], name = C.picNamer(taken); let miss = 0;
+  for (const h of hs) { let r = null; try { r = await picGet(h); } catch (e) { r = null; } if (!r || !r.b) { miss++; continue; } const f = `files/${name(r.n, r.t)}`; names.set(h, f); files.push({ name: f, blob: r.b, crc: r.c }); }
+  return { names, files, miss };
+}
+const iconFiles = (items) => { const out = new Set(); for (const it of items) if (it.type === 'pin') out.add(C.kmlIconFile(it).replace(/^files\//, '').toLowerCase()); return out; };
+async function kmzOpen(rootId) {
   if (!shown()) return; if (D) drawCancel(true); menuClose(); const r = rootId && gi(rootId); KMZ_ROOT = r ? r.id : null;
   const S0 = gSub(KMZ_ROOT), c = { folder: 0, pin: 0, line: 0, poly: 0 }, n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`; for (const x of S0) c[x.type]++;
   if (!(c.pin + c.line + c.poly)) { say(r ? 'Nothing to export in this folder yet.' : 'Nothing to export yet: add a pin, a path or a polygon first.', 3200); return; }
+  const px = await kmzPics(S0, iconFiles(S0)); if (KMZ_ROOT !== (r ? r.id : null)) return; KMZ_PX = px; // (asked again for something else meanwhile: that one is shown)
   $('ggKmzT').textContent = r ? `Export KMZ · ${r.name}` : 'Export KMZ';
   const big = S0.length > KMZ_SHOW;
-  $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`) + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
+  $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`)
+    + (px.files.length ? ` ${n(px.files.length, 'photo')} of the descriptions ${px.files.length === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.miss ? ` ${n(px.miss, 'picture')} ${px.miss === 1 ? 'is' : 'are'} not kept on this computer: left out.` : '') + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
   $('ggKmzText').value = big ? '' : kmlNow(true); $('ggKmzTextF').hidden = big; $('ggKmzCopy').hidden = big; $('ggKmzSay').textContent = ''; $('ggKmz').hidden = false; $('ggKmzSave').focus();
 }
 function svgPng(svg, px) { return new Promise((res) => { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(im, 0, 0, px, px); c.toBlob((b) => { if (!b) { res(null); return; } b.arrayBuffer().then((ab) => res(new Uint8Array(ab))).catch(() => res(null)); }, 'image/png'); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }); }
-/** The KMZ as its parts in order ({ parts, size }: new Blob(parts)): doc.kml packed, then the pins' pictures. */
+/** The KMZ as its parts in order ({ parts, size, pics, miss }: new Blob(parts)): doc.kml packed, then the pins' pictures, then ((beta 7.57,
+    Globe photos) the photos of the descriptions, in files/ under their names, as they were kept: a part of the zip is then the kept photo itself). */
 async function kmzParts() {
-  const files = [], seen = new Set(); let ok = true;
-  for (const it of gSub(KMZ_ROOT)) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); }
-  return C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : [])]);
+  const files = [], seen = new Set(), sub = gSub(KMZ_ROOT); let ok = true;
+  for (const it of sub) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); }
+  const px = KMZ_PX = await kmzPics(sub, iconFiles(sub));
+  const z = await C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : []), ...px.files]); z.pics = px.files.length; z.miss = px.miss; return z;
 }
 function kmzWire() {
   $('ggKmzSave').addEventListener('click', async () => {
     const S0 = $('ggKmzSay'), r = KMZ_ROOT && gi(KMZ_ROOT), base = r ? C.fileSafe(r.name) : C.fileSafe(`G-eSAA table-top plan ${new Date().toISOString().slice(0, 10)}`), big = gSub(KMZ_ROOT).length > KMZ_SHOW; S0.textContent = 'Making the KMZ…';
-    let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (4 GB). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
+    let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (a KMZ holds up to 4 GB and 65,535 files, photos included). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
     const kb = Math.max(1, Math.round(zip.size / 1024));
-    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '' }); }
+    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}${zip.pics ? `, with ${zip.pics.toLocaleString('en')} photo${zip.pics === 1 ? '' : 's'}` : ''}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '', pics: zip.pics || 0, picsGone: zip.miss || 0 }); }
     catch (e) { S0.textContent = big ? 'This browser did not save the file.' : 'This browser did not save the file. Copy the KML instead.'; }
   });
   $('ggKmzCopy').addEventListener('click', () => { const t = $('ggKmzText'); const done = () => { $('ggKmzSay').textContent = 'The KML is copied.'; }; try { navigator.clipboard.writeText(t.value).then(done).catch(() => { t.focus(); t.select(); $('ggKmzSay').textContent = `Copying is not allowed here: the text is selected, press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; }); } catch (e) { t.focus(); t.select(); $('ggKmzSay').textContent = `The text is selected: press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; } });
@@ -1383,7 +1399,7 @@ function init(api) {
   window.addEventListener('resize', () => { if (!$('ggEd').hidden) edClamp(); });
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
   GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
-  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
+  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; KMZ_PX = null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
     CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;

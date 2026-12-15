@@ -19,7 +19,8 @@
      copy of what was picked (a folder with all in it, nothing twice), made into new items with ids of their own, pasted again; the list left as it is.
    - (beta 7.57) the photos of a KMZ (the owner, 14 Dec: the pins' photos are in files/ of the KMZ and the Globe showed none): a picture told by its
      first bytes, never by its name; its hash; the src of a description's pictures read and written; a path inside the zip (case, %xx, ./, ../, never
-     out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only.
+     out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only; Export KMZ writes the
+     kept photos back (the keys as files/<name>, a name of its own for each, the photo put in the zip as it is kept).
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -551,4 +552,33 @@ test('(beta 7.57) a KMZ\'s photos: the src of a description\'s pictures read and
   assert.equal(P.picPlan(items, list, {}).big.length, 0, 'with no limit given: 8 MB');
   // a KML alone: no zip, every path is one it does not hold
   const alone = P.picPlan(items, null, {}); assert.deepEqual([alone.want, alone.miss.length, alone.big, alone.odd], [[], 8, [], []]);
+});
+test('(beta 7.57) Export KMZ writes the kept photos back: a description\'s keys written as the files of the KMZ, each photo under a name of its own, put in the zip as it is kept', async () => {
+  // the src written for a file of the KMZ: what would end or change an address as %xx, read back by relPath to the same path
+  assert.equal(P.picSrc('files/DEMO SITE 7.jpg'), 'files/DEMO%20SITE%207.jpg'); assert.equal(P.picSrc('files/100%#?.jpg'), 'files/100%25%23%3F.jpg');
+  for (const f of ['files/DEMO SITE 7.jpg', 'files/100%#?.jpg', 'files/Ñiño & co.png', 'files/a+b=c.webp']) assert.equal(P.relPath(P.picSrc(f)), f, f);
+  // a name of its own for each picture: the name its file had; the same name again (whatever the case) _2, _3; what a path cannot hold taken out
+  const name = P.picNamer(new Set(['pin_e03131.png']));
+  assert.deepEqual([name('DEMO-1.jpg', 'image/jpeg'), name('demo-1.JPG', 'image/jpeg'), name('DEMO-1.jpg', 'image/jpeg'), name('pin_e03131.png', 'image/png'), name('', 'image/png'), name(null, 'image/gif'), name('a/b\\c.jpg', 'image/jpeg'), name('x:y?.jpg', 'image/jpeg'), name('noext', 'image/webp'), name('..', 'image/jpeg')],
+    ['DEMO-1.jpg', 'demo-1_2.JPG', 'DEMO-1_3.jpg', 'pin_e03131_2.png', 'picture.png', 'picture.gif', 'c.jpg', 'x_y_.jpg', 'noext.webp', 'picture.jpg']);
+  // the KML: a kept picture's key becomes the file it is written to; one that is not kept stays as it was written; with no o.pics nothing changes
+  const hA = '0123456789abcdef0123456789abcdef', hB = 'fedcba9876543210fedcba9876543210';
+  const items = [{ id: 'g1', type: 'pin', name: 'DEMO P-1', parent: null, vis: true, desc: `<img src="gimg:${hA}" width="320"/><br/><img src="gimg:${hB}"/><img src="https://p.example/a.jpg"/>Existing`, data: [], lat: 7.1, lon: 125.6, icon: 'pin', color: '#e03131', size: 1, op: 1, label: true },
+    { id: 'g2', type: 'pin', name: 'DEMO P-2', parent: null, vis: true, desc: 'no picture', data: [], lat: 7.2, lon: 125.6, icon: 'pin', color: '#e03131', size: 1, op: 1, label: true }];
+  const kml = P.buildGlobeKml(items, { pics: (h) => (h === hA ? 'files/DEMO 1.jpg' : null) }), back = P.kmlRead(kml, {});
+  assert.equal(back.items[0].desc, `<img src="files/DEMO%201.jpg" width="320"/><br/><img src="gimg:${hB}"/><img src="https://p.example/a.jpg"/>Existing`); assert.equal(back.items[1].desc, 'no picture');
+  assert.ok(!kml.includes(hA), 'no key of a picture written into the KMZ is left in it');
+  assert.equal(P.kmlRead(P.buildGlobeKml(items, {}), {}).items[0].desc, items[0].desc, 'with no o.pics: as it is (the KML shown as text for a copy)');
+  // the zip: a kept photo (a Blob) put in as it is, stored, its CRC as kept (or worked out when none is given); read back byte for byte
+  const jpg = new Uint8Array(3000); jpg.set([0xff, 0xd8, 0xff, 0xe0]); for (let i = 4; i < jpg.length; i++) jpg[i] = (i * 13) & 255;
+  const pngB = new Uint8Array(500); pngB.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const z = await P.zipPack([{ name: 'doc.kml', pieces: P.kmlPieces(items, { pics: (h) => (h === hA ? 'files/DEMO 1.jpg' : null) }) }, { name: 'files/DEMO 1.jpg', blob: new Blob([jpg], { type: 'image/jpeg' }), crc: P.crc32(jpg) }, { name: 'files/b.png', blob: new Blob([pngB]) }]);
+  assert.ok(z.parts.some((p) => p instanceof Blob), 'the photo is a part of the zip as it is kept, not read into memory');
+  const u8 = new Uint8Array(await new Blob(z.parts).arrayBuffer()); assert.equal(u8.length, z.size);
+  const dir = await P.zipDir(u8); assert.deepEqual(dir.map((e) => [e.name, e.method]), [['doc.kml', 8], ['files/DEMO 1.jpg', 0], ['files/b.png', 0]]);
+  assert.deepEqual([...await P.zipRead(u8, dir[1])], [...jpg]); assert.deepEqual([...await P.zipRead(u8, dir[2])], [...pngB]);
+  assert.deepEqual(P.zipList(u8).map((e) => e.name), ['doc.kml', 'files/DEMO 1.jpg', 'files/b.png'], 'and the zip is read by the app\'s other reader too');
+  const read = P.kmlRead(new TextDecoder().decode(await P.zipRead(u8, dir[0])), {}); assert.equal(P.relPath(P.imgSrcs(read.items[0].desc)[0]), 'files/DEMO 1.jpg');
+  // a plain zip holds 65,535 files: more is said (Export folder by folder), never a broken file
+  await assert.rejects(P.zipPack(new Array(65536).fill(null).map((_, i) => ({ name: `f${i}`, data: 'x' }))), /toobig/);
 });
