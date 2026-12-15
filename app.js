@@ -27020,7 +27020,7 @@
           H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${x.status}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
         H.push(fxBtn('back', 'Back to the fix'));
       } else if (!open) {
-        if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} at your next Sync, with the poles you changed.`)}</span></div>${fxBtn('sync', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5"/></svg>Sync now`, 'primary fx-big fx-sync')}`);
+        if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} when you send the project (the whole project, with the poles you changed).`)}</span></div>${fxBtn('send', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Send to ${tmEsc(who)}`, 'primary fx-big fx-sync')}`);
         else H.push(`<div class="fx-sentcard"><b>Sent to ${tmEsc(who)}</b><span>${tmEsc(who)} sees each change and checks it. If one is not right yet, it comes back here as a new round.</span></div>`);
         H.push(`<div class="row">${fxBtn('list', 'See all fixes', 'grow')}${fxBtn('found', '+ Found something else', 'grow')}</div>`);
       } else if (it) {
@@ -27131,7 +27131,7 @@
         why: FX_FOUND.filter((w) => fx.found.why.includes(w)), note: '', reply: fx.found.note.trim().slice(0, 200), status: 'found', sent: false, round: Ls.round || 1, at: new Date().toISOString() };
       fxSetList(name, { ...Ls, items: Ls.items.concat([F]) }); fx.found = null; fx.view = 'card'; LOG.info('fix.found', { why: F.why.join('+') }); fxRender(); fxDraw();
     }
-    else if (k === 'sync') { fx.min = true; fxRender(); if (!$('syncBtn').hidden) $('syncBtn').click(); else openMbxSend(name, 'fp'); } // beta 3.4: the answers go with Sync
+    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync now)
   });
   /* for the tests (synthetic records only) */
   const fxTestHooks = {
