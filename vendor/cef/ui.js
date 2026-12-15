@@ -866,14 +866,15 @@ function labInfo(key) {
    draws (a length, the exit, the riser) is kept: showing it does no harm. The PROPOSED CLOSURE counts only while the app draws it (gq: the cable, worked out only then). */
 function labLive(T, k, gq) {
   const has = id => T.els.some(q => q.id === id) || T.runs.some(q => q.id === id); if (has(k)) return true;
-  let m = /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k); if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  let m = /^(lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k);      /* ((beta 7.57, CEF names) 'lenr.<run>.<point>', 'port.<cabin>[.<porthole>]') */ if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  m = /^gate\.(.+)$/.exec(k); if (m) return (T.gates || []).some(q => q.id === m[1]);      /* ((beta 7.57, CEF names) a gate's, a door's: while it is there) */
   m = /^in(.+)$/.exec(k); if (m && !T.room) { const id = m[1]; return T.els.some(c => c.t === 'cabin' && c.inside && (c.inside.els || []).concat(c.inside.runs || []).some(q => q.id === id)); }
   if (/^clo(~.+)?$/.test(k)) return !T.room && gq().joins.some(j => j.auto && 'clo' + (j.ck || '') === k);
   return !(/^e[0-9a-z]{1,6}$/.test(k) && !/^exit[0-9]+$/.test(k));      /* an item's own id whose item is gone (uid(): 'e' and 6 characters) */
 }
 /* the names hidden one by one that count. One whose item is hidden is left out: the item comes first, and its name is not drawn either way. */
 function hidKeys(T, gq) {
-  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
+  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
     const e = T.els.find(q => q.id === id); if (e) return hidEl(T, e); const r = T.runs.find(q => q.id === id); if (r) return !!r.hid;
     const c = i && !T.room ? T.els.find(q => q.t === 'cabin' && q.inside && (q.inside.els || []).concat(q.inside.runs || []).some(n => n.id === i[1])) : null; return !!c && hidEl(T, c); };
   return Object.keys(L).filter(k => L[k] && L[k].off && labLive(T, k, gq) && !ownHid(k));
@@ -1553,7 +1554,7 @@ function goBack() {
 function delSel() { if (VIEW) return;
   if (!sel) return; push();
   if (sel.k === 'pic') { const p = phById(sel.id); if (p) delete p[sel.v === 't' ? 'ct' : 'ci']; needFit.sheets = true; } else if (sel.k === 'gate') S.gates.splice(sel.i, 1); else if (sel.k === 'el' || sel.k === 'run') { const id = sel.id, e = sel.k === 'el' ? elById(id) : null;      /* (15 Nov) its names go with it (Undo brings them back) */
-    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
+    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0 || k.indexOf('lenr.' + id + '.') === 0 || k === 'port.' + id || k.indexOf('port.' + id + '.') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
     if (sel.k === 'el') S.els = S.els.filter(q => q.id !== id); else S.runs = S.runs.filter(q => q.id !== id); } else if (sel.k === 'photo') S.photos = S.photos.filter(e => e.id !== sel.id); else if (sel.k === 'pt') delPt(sel.f, sel.i, sel.c || 0); else if (sel.k === 'lab') { hist.pop(); return; }
   sel = null; needFit.iso = true; refresh(true);
 }

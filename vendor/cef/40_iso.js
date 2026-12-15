@@ -112,7 +112,7 @@ function isoGround(S, sc, A, O) {
       const w = g1 - g0, gh = Math.max(1, fh - 0.25), gi = gates.findIndex(q => q[0] === g0), leaf = (a, b) => { sc.poly([pt(a, 0.1), pt(b, 0.1), pt(b, gh), pt(a, gh)], 'bl', 1); for (const f of [1 / 3, 2 / 3]) sc.line(pt(a, 0.1 + (gh - 0.1) * f), pt(b, 0.1 + (gh - 0.1) * f), 'bl'); for (let t = a + 0.25; t < b - 0.1; t += 0.25) sc.line(pt(t, 0.1), pt(t, gh), 'dt'); };
       if (low) sc.line(pt(g0, 0), pt(g1, 0), 'dt');               /* a gate in a side that is cut: the opening only */
       else { if (w > 1.6) { leaf(g0 + 0.04, (g0 + g1) / 2 - 0.02); leaf((g0 + g1) / 2 + 0.02, g1 - 0.04); } else leaf(g0 + 0.04, g1 - 0.04); O.push([pt(g0, 0), pt(g1, 0), pt(g1, gh), pt(g0, gh)]); }
-      A.push({ k: 'seg', grp: 'gate', key: 'gate' + sd + gi, p: pt((g0 + g1) / 2, low ? 0 : gh), s: labText(S, 'gate' + sd + gi, 'GATE'), st: 'E', a: pt(g0, 0), b: pt(g1, 0), out: g.n, gap: 0.5 });
+      A.push({ k: 'seg', grp: 'gate', key: gateKey(sd, gi, gates[gi]), p: pt((g0 + g1) / 2, low ? 0 : gh), s: labText(S, gateKey(sd, gi, gates[gi]), 'GATE'), st: 'E', a: pt(g0, 0), b: pt(g1, 0), out: g.n, gap: 0.5 });
     }
   }
 }
@@ -226,7 +226,7 @@ function roomShell(S, sc, A, O) {
       else O.push([c3(e0, 0, 0), c3(e1, 0, 0), c3(e1, t, 0), c3(e0, t, 0), c3(e0, 0, 0.12), c3(e1, 0, 0.12), c3(e1, t, 0.12), c3(e0, t, 0.12)]);
     }
     gates.forEach(([g0, g1], gi) => {
-      const key = 'gate' + sd + gi; if (back) slab(g0, g1, dh, fh);
+      const key = gateKey(sd, gi, gates[gi]); if (back) slab(g0, g1, dh, fh);
       A.push({ k: 'seg', key, p: p3((g0 + g1) / 2, 0), s: labText(S, key, 'DOOR'), st: 'E', a: p3(g0, 0), b: p3(g1, 0), out: back ? [-g.n[0], -g.n[1]] : g.n, gap: 0.2 });
     });
   }
@@ -487,8 +487,8 @@ function isoEl(S, el, sc, A, rg, X) {
         const hz = D.face === 'F' || D.face === 'B', c = faceXY(el, D.face, D.u, -0.3);
         faceRect(sc, el, D.face, D.u - D.w / 2, D.u + D.w / 2, z0 + 0.02, z0 + dh, lay); faceLine(sc, el, D.face, D.u + D.w / 2 - 0.13, z0 + dh * 0.48, D.u + D.w / 2 - 0.13, z0 + dh * 0.58, lay); if (!tr) prism(sc, rectAt(c, hz ? D.w + 0.2 : 0.5, hz ? 0.5 : D.w + 0.2, rot), z0, z0 + 0.12, lay);
       }
-      cabinPorts(el).forEach((q, i) => {                              /* the portholes, where the sketch of the inside has them */
-        const key = 'port' + el.id + '_' + i, u = portPlate(sc, el, q.face, q.u, z0 + q.z, q.st === 'P' ? 'pp' : lay);
+      cabinPorts(el).forEach((q, i, PS) => {                              /* the portholes, where the sketch of the inside has them */
+        const key = portKey(el, q, i, PS.some(x => x.id) ? PS : null), u = portPlate(sc, el, q.face, q.u, z0 + q.z, q.st === 'P' ? 'pp' : lay);
         const len = q.face === 'F' || q.face === 'B' ? w : d, hw2 = Math.max(0.05, Math.min(0.25, len / 2 - 0.02)), zc = z0 + q.z, seen = facing(sc, faceN(el, q.face)) > 0.05;
         if (!seen) {                                        /* on a wall that faces away: drawn dashed, as seen through the cabin */
           const hl = q.st === 'P' ? 'hp' : 'hd', ring = (uu, zz, rr) => { const o = []; for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; o.push(onFace(el, q.face, uu + rr * Math.cos(an), zz + rr * Math.sin(an))); } return o; };
@@ -974,7 +974,7 @@ function buildIso0(S, o) {
         const dpT = a.run && a.run.kind === 'trench' ? runDepthD(a.run) : 0, inn = dpT ? a.run.pts.slice(0, -1).map((u, i) => [P3([u[0], u[1], a.a[2] - dpT / 2]), P3([a.run.pts[i + 1][0], a.run.pts[i + 1][1], a.a[2] - dpT / 2])]).sort((x, y) => len2(y[0], y[1]) - len2(x[0], x[1])).slice(0, 2) : null;
         jobs.push({ o: 2, key: a.key, s: a.s, st: a.st, ap, kind: 'along', pcs, out, gap: (a.gap || 0.3) * 0.9 + gap, fit: a.run ? 1.1 : 0, inn, innH: dpT - 0.45 });
         if (dimRun(a.run) && nameOn(S, 'dim')) a.run.pts.slice(0, -1).forEach((u, i) => { const v = a.run.pts[i + 1], len = Math.hypot(v[0] - u[0], v[1] - u[1]), t = f1(len) + 'm'; if (len < 0.3 || lenDup(S, rgT, a.run, u, v, t)) return; const pa = P3([u[0], u[1], a.a[2]]), pb = P3([v[0], v[1], a.a[2]]);      /* beta 4.1: the length of each straight piece of a proposed conduit or trench */
-          jobs.push({ o: 2.8, key: 'lenr' + a.run.id + '_' + i, s: t, st: 'L', opt: len < 1 ? 1 : 0, ap: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], kind: 'along', pcs: [[pa, pb]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); });
+          jobs.push({ o: 2.8, key: lenrKey(a.run, i), s: t, st: 'L', opt: len < 1 ? 1 : 0, ap: [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], kind: 'along', pcs: [[pa, pb]], gap, fit: 1.05, ts: [0.5, 0.35, 0.65, 0.2, 0.8] }); });
       }
       else if (a.kind === 'axis') jobs.push({ o: 3, key: a.key, s: a.s, st: a.st, ap, kind: 'along', near: polyBox([P3(a.axis[0]), P3(a.axis[1])]), pcs: [[P3(a.axis[0]), P3(a.axis[1])]], gap: a.r + gap, ts: [0.5, 0.6, 0.7, 0.78, 0.4, 0.3], fit: 1 });
       else if (a.kind === 'box') jobs.push({ o: 1, key: a.key, s: a.s, st: a.st, ap, kind: 'box', a });
