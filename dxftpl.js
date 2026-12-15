@@ -1989,6 +1989,54 @@
     let out = null; for (const [id, v] of PINS) { if (!v.at || !id.startsWith(kind + ':')) continue; out = out || { ...(m && typeof m === 'object' ? m : {}) }; out[id.slice(kind.length + 1)] = f(v); }
     return out || m;
   }
+  /* (beta 7.57, cable label edits) The Dec 14 scan: "A cable label's edits are lost when the cable type changes": its id was cab:<its words>|<a>|<b>, so a
+     cable given another type (other words) made it another item, and what was done to it on the Drawing (its place, turn, style, words, hiding, draw
+     order, its place kept) stayed with the words it had. Now a line on a RUN keeps 'RUN n|a|b' (its run's number, whatever its type) and any other line
+     is keyed by its span and its place there: 'LINE i|a|b' (i from 1 as the span lists its lines: its own cable, then the cables added to it; a second
+     one alike '#2'; a, b its point ids sorted as strings). cabKeysOf: a span's lines' keys (legacy: as before 7.57). cabSpans: each span's lines, only
+     what the keys need, as the plan lists them (linesOf). */
+  const cabK2 = (a, b) => (String(a) < String(b) ? `${a}|${b}` : `${b}|${a}`);
+  function cabKeysOf(lines, k2, legacy) { const seen = new Map(); return lines.map((x, i) => { if (!x.t) return null; const k = `${x.n != null ? `RUN ${x.n}` : legacy ? String(x.t) : `LINE ${i + 1}`}|${k2}`, n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}#${n}` : k; }); }
+  function cabSpans(job) {
+    const FIB = (job.fibs || []).filter((f) => f.path && f.path.length > 1 && f.steps && f.steps.length === f.path.length - 1), lanes = new Map(), out = [], sk = new Set();
+    FIB.forEach((f) => f.steps.forEach((st) => { if (st.gap) return; const k = cabK2(st.a, st.b); if (!lanes.has(k)) lanes.set(k, []); lanes.get(k)[st.k || 0] = { t: f.lbl || '', ex: !!f.ex, n: f.n }; }));
+    for (const s of job.spans || []) { const k = cabK2(s.ia, s.ib), L = lanes.get(k), lb = s.runLbls || []; sk.add(k); let lines;
+      if (L) { let L2 = L; if (!L[0] && L.every((x) => !x || x.ex)) { L2 = L.slice(); L2[0] = { t: lb[0] || '', ex: false }; } lines = L2.filter(Boolean); } // (only existing fibers: the span's own cable on lane 0)
+      else lines = [{ t: lb[0] || '' }, ...(s.more || []).map((c, i) => ({ t: lb[i + 1] || '' }))];
+      out.push({ k2: k, lines }); }
+    for (const [k, L] of lanes) if (!sk.has(k)) out.push({ k2: k, lines: L.filter(Boolean) }); // (an existing cable off the new route)
+    return out;
+  }
+  /** (beta 7.57, cable label edits) GeDxfTpl.keysNow(job): the job with the Drawing's edits given under a cable label's id as it was before 7.57 renamed to
+      its id now (job.cabPin, job.pins, job.style, job.text, job.hide, job.order, job.lock.at; one given under both: the new one's); { job, moved: { oldId:
+      newId } } (none to rename: the job itself, moved null). buildOne starts with it (report.idsMoved: what it renamed), so a project saved before reads
+      as it did; the app renames its own stores once (drwIdsMove). Words no longer any line's (a cable whose type changed before 7.57) stay as they are:
+      that edit was already left behind, and cannot be told from one of a cable taken off the span. */
+  function keysNow(job) {
+    if (!job || typeof job !== 'object') return { job, moved: null };
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), ids = new Set(), add = (id) => { if (id != null && String(id).startsWith('cab:')) ids.add(String(id)); };
+    const CP = obj(job.cabPin), PN = obj(job.pins), ST = obj(job.style), TX = obj(job.text), LK = obj(job.lock) && obj(job.lock.at), HD = Array.isArray(job.hide) ? job.hide : null, OR = Array.isArray(job.order) ? job.order : null;
+    if (CP) Object.keys(CP).forEach((k) => add(`cab:${k}`)); [PN, ST, TX, LK].forEach((o) => { if (o) Object.keys(o).forEach(add); }); if (HD) HD.forEach(add); if (OR) OR.forEach((x) => { if (x) add(x.id); });
+    if (!ids.size) return { job, moved: null };
+    const now = new Set(), was = new Map(); for (const S of cabSpans(job)) { const kN = cabKeysOf(S.lines, S.k2, false), kO = cabKeysOf(S.lines, S.k2, true); kN.forEach((k, i) => { if (!k) return; now.add(k); if (kO[i] !== k && !was.has(kO[i])) was.set(kO[i], k); }); }
+    const moved = {}; for (const id of ids) { const k = id.slice(4); if (!now.has(k) && was.has(k)) moved[id] = `cab:${was.get(k)}`; }
+    return Object.keys(moved).length ? { job: idsRename(job, moved), moved } : { job, moved: null };
+  }
+  /** (beta 7.57, cable label edits) GeDxfTpl.idsRename(job, moved): the job (or the Drawing's tools as a plan was made with them) with the ids of moved
+      ({ oldId: newId }) renamed in job.cabPin (its keys: the ids without cab:), job.pins, job.style, job.text, job.hide, job.order and job.lock.at; one
+      given under both: the new one's. A copy where something is renamed, else the very same. */
+  function idsRename(job, moved) {
+    if (!job || typeof job !== 'object' || !moved || typeof moved !== 'object') return job;
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), ren = (id) => (id != null && Object.prototype.hasOwnProperty.call(moved, String(id)) ? String(moved[String(id)]) : null);
+    const reObj = (o, pre) => { let out = null; for (const k of Object.keys(o)) { const to = ren(pre + k); if (!to || !to.startsWith(pre) || to === pre + k) continue; const nk = to.slice(pre.length); out = out || { ...o }; if (!(nk in o)) out[nk] = o[k]; delete out[k]; } return out; }; // (pre: cabPin's keys are the ids without cab:)
+    let J = null; const put = (k, v) => { if (v) { J = J || { ...job }; J[k] = v; } };
+    const CP = obj(job.cabPin), LK = obj(job.lock) && obj(job.lock.at), HD = Array.isArray(job.hide) ? job.hide : null, OR = Array.isArray(job.order) ? job.order : null;
+    if (CP) put('cabPin', reObj(CP, 'cab:')); for (const k of ['pins', 'style', 'text']) if (obj(job[k])) put(k, reObj(job[k], ''));
+    if (LK) { const o = reObj(LK, ''); if (o) put('lock', { ...job.lock, at: o }); }
+    if (HD && HD.some(ren)) put('hide', HD.map((id) => ren(id) || id).filter((id, i, A) => A.indexOf(id) === i));
+    if (OR && OR.some((x) => x && ren(x.id))) put('order', OR.map((x) => (x && ren(x.id) ? { ...x, id: ren(x.id) } : x)));
+    return J || job;
+  }
   /** (beta 7.11, Drawing tools) where a point is drawn by hand: job.poleAt { [pointId]: [E, N] }, else pins['pole:<id>' | 'site:<id>'].at from its
       surveyed place (a tower's pin moves its model only: not here); pointId → [E, N] */
   function handAtOf(job, PINS) {
@@ -2452,7 +2500,7 @@
    *          on its own at the size it has in its pole's block, its dark shadow under it 0.08 of its own height off, as in the block),
    *        lblPin: { [pointId]: [dE, dN, deg] } (a pole's details placed by hand, the middle of their box from the pole as drawn: Standard its
    *          label stack at deg (none: level), Tidy its block (its number in it) as the block reads),
-   *        cabPin: { [key]: { at: [dE, dN], rot } } (a cable's label placed by hand, key 'RUN n|a|b' or 'its words|a|b', a and b the ids of the
+   *        cabPin: { [key]: { at: [dE, dN], rot } } (a cable's label placed by hand, key 'RUN n|a|b' or ((beta 7.57) 'LINE i|a|b', before 'its words|a|b'), a and b the ids of the
    *          span it names, sorted: the middle of its text that far from the middle of that span as drawn, turned rot degrees (none: along its
    *          cable beside it, else level); away from its cable, with the plan's arrow) }
    * returns { text, report } (report.photoAt: { [pointId]: { x, y, w, h, rot?, dp: [E, N], line: [[x, y], …] | null, how: 'auto' | 'by hand', cut?: [sheet names] } },
@@ -2469,8 +2517,8 @@
    *   nap:<pid> (its box or boxes and its ID), clo:<pid> (closure: its pentagon, crowded its line to its pole), clolbl:<pid> (closurelabel: PROPOSED
    *   CLOSURE and its arrow, an existing closure's ID), loop:<pid> (its "15m LOOP" text), span:<a>|<b> (a span's length; a, b its point ids sorted as
    *   strings), guy:<pid>[:n], gnd:<pid>[:n] (ground), arm:<pid>[:n] (an arm, the telco arm and its name, a riser; n from 2, in the order drawn),
-   *   lm:<NAME>@<E>,<N> (landmark: its icon and name; E, N its place in whole metres), road:<NAME>#<n> (a street's name on the n-th GEO sheet, from
-   *   1: once a sheet). Each DXF entity is one item's only; the cable, the roads, the grid, the loops' symbols and clamp tags are none's. Tidy: a pole's
+   *   lm:<NAME>@<E>,<N> (landmark: its icon and name; E, N its place in whole metres), road:<NAME>@<E>,<N> (a street's name on a GEO sheet, E, N the
+   *   sheet's middle in whole metres: once a sheet; (beta 7.57) before, road:<NAME>#<n>, n the sheet's number: such ids given are renamed, report.idsMoved). Each DXF entity is one item's only; the cable, the roads, the grid, the loops' symbols and clamp tags are none's. Tidy: a pole's
    *   number is num:<pid> (block: true), its block's with lists it. Each item: { id, kind, box: [cx, cy, w, h, deg] (deg its own angle: a text's, a
    *   block's turn; a guy, grounding or arm: from its pole's drawn centre to its middle; a label's box its texts, not its line or arrow), anchor,
    *   how, handles, can: { move, rotate, about? (guy / ground / arm: its pole's drawn centre), scale, text, color, callout? (closurelabel),
@@ -2642,6 +2690,7 @@
   }
   function buildOne(seedText, job) {
     centerCache.clear();
+    const K0 = keysNow(job); job = K0.job; // ((beta 7.57, cable label edits) a cable label's edits kept under its id of before 7.57: read under its id now (report.idsMoved))
     /* (beta 7.11, Drawing tools) job.pins { [id]: { at, rot, tip } } (see the job above): the ones of beta 7.10's kinds go where 7.10's pins go (pins win), the
        others are taken at the end of the build (DT). job.poleAt { [pointId]: [E, N] } and pins['pole:<id>' | 'site:<id>'].at (from its surveyed place;
        a tower's: its model only, see towerAt): the point drawn there, from a copy of it (and of its spans), so the job given is not changed. */
@@ -2682,6 +2731,7 @@
        Without it (or with nothing to leave out): as before, byte for byte. */
     const nsIds = job.newScope && typeof job.newScope === 'object' && Array.isArray(job.newScope.out) ? new Set(job.newScope.out.map(String)) : new Set();
     const rep = { sheets: [], cells: [], blanks: [], counts: {}, notes: [] };
+    if (K0.moved) rep.idsMoved = { ...K0.moved }; // ((beta 7.57, cable label edits) the ids of before renamed: the app renames its own once)
     rep.fonts = FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })); // ((beta 7.14, Text format) what the text editor offers)
     /* (beta 7.21, fast edits) The owner (1 Dec, on beta 7.20): "edit on drawings: is there a much better way that the editing simply works fast enough without
        recalculation or redrawing the plan so much and eating time?"; asked, "Yes, keep everything in place": once the plan is edited on the Drawing, everything the
@@ -3887,8 +3937,8 @@
       const u = unit(p.dp, q), la = add2(p.dp, u, rOf(p) + 0.2), lb = add2(q, u, -nd / 2), far = dist2(la, lb) > (NS.leader ? 0.5 : Math.max(0.5, NS.g + 1.5)) && (la[0] - p.dp[0]) * (lb[0] - la[0]) + (la[1] - p.dp[1]) * (lb[1] - la[1]) > 0;
       return { q, u, nd, lead: far ? [la, lb] : null, boxes: [Spots.box(q[0], q[1], nd + 0.6, nd + 0.6, 0)] };
     };
-    /** (beta 7.10, Drawing labels) the key of each line of a span that has a label (null: none): 'RUN n|a|b', else 'its words|a|b' (a second one alike: '#2') */
-    const cabKeys = (lines, a, b) => { const k2 = K2(a, b), seen = new Map(); return lines.map((x) => { if (!x.t) return null; const k = `${x.n != null ? `RUN ${x.n}` : String(x.t)}|${k2}`, n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}#${n}` : k; }); };
+    /** (beta 7.10, Drawing labels) the key of each line of a span that has a label (null: none): 'RUN n|a|b', else 'its words|a|b' (a second one alike: '#2'); (beta 7.57) else 'LINE i|a|b' */
+    const cabKeys = (lines, a, b) => cabKeysOf(lines, K2(a, b), false); // ((beta 7.57, cable label edits) 'RUN n|a|b', else 'LINE i|a|b': its place on its span, not its words (see cabKeysOf))
     /** (beta 7.10, Drawing labels) a cable's label placed by hand, its text h high, its middle at q, turned rot0 (as it was when it was let go; none: along its
         cable beside it, else level, as the plan draws them). Beside its line (x, on the span g: geoOf; as near as the plan puts its labels, 2.5 m or
         twice its height): no arrow. Else the plan's own arrow, as where there is no room beside the cable: a shoulder from its end facing the span (along
@@ -3917,6 +3967,21 @@
       for (const s of spans) { const P = byId.get(String(s.ia)), Q = byId.get(String(s.ib)); if (!P || !Q || !P.A || !Q.A) continue; const k = K2(s.ia, s.ib); take(linesOf(s, laneInfo.get(k)), P, Q, s.ia, s.ib); }
       for (const [k, li] of laneInfo) { if (spanKeys.has(k)) continue; const P = byId.get(li.a), Q = byId.get(li.b); if (P && Q && P.A && Q.A) take(linesOf(null, li), P, Q, li.a, li.b); }
       return out; };
+    /* (beta 7.57, Tidy label turn) The owner (14 Dec): "a user turns a pole's label block … and the screen shows it turned. The exported plan PDF (and DXF) prints
+       it along the road instead": with Tidy labels a pin's place was taken and its angle dropped. tidyWay: the way a Tidy pole block reads where the plan turns
+       it (tidyPlace, as before: angS, its street's way, the one along its cable first, else its cable's, reading upright; own: along it where it runs within
+       BLK_TILT of level or of upright, else level; sure: not from p.fw, which is set after the pins are taken). angOff: two angles apart, degrees (0–180).
+       A block placed by hand whose angle kept is not its own way (the app keeps the angle an item has when it is let go: one only moved keeps its own way,
+       to 3 decimals) is turned by hand: drawn at that angle, reading upright as Standard's stack (readable). One not turned: along its road as before, byte
+       for byte. */
+    const angOff = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+    const tidyWay = (p) => {
+      const Q = (nb.get(p) || []).filter((q) => q.A || q.dp), up0 = Q.length ? Q.slice().sort((a, b) => hd(a) - hd(b))[0] : null;
+      let d0 = up0 ? unit(p.A || p.dp, up0.A || up0.dp) : p.near ? p.near.dir : p.fw || [1, 0]; if (!(Math.hypot(d0[0], d0[1]) > 0.5)) d0 = [1, 0];
+      { const sr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, d0) : null; if (sr && sr.edge <= 8) d0 = sr.dir; } // (beta 7.3: the way of the street it stands beside (the one along its cable first); else its cable's)
+      const angS = readable(deg(d0)), tilt = Math.abs(angS > 180 ? angS - 360 : angS);
+      return { angS, own: tilt <= BLK_TILT || tilt >= 90 - BLK_TILT ? angS : 0, sure: !!(up0 || p.near) }; // (beta 7.3: level, unless the street is nearly level or nearly upright)
+    };
     /** (beta 7.10, Drawing labels) a Tidy pole block's size, as large as it can be (its lines at the largest size, its number's circle), before its block is made */
     const tidyEst = (p) => {
       const kk = kAt(p.dp[0], p.dp[1]), h = TS.l1 / kk, hs = TS.sm / kk, wO = (s, hh) => arialW(String(s).replace(/×/g, 'x'), hh) * 1.12 + hh * 0.1, prop = p.sym && p.sym.r === POLE_SYM.prop.r;
@@ -3938,7 +4003,8 @@
       if (jLbl && typeof jLbl === 'object') for (const p of pts) { // the pole details
         const v0 = jLbl[String(p.id)], v = pinXY(v0); if (!v || p.el !== 'Pole' || p.onPole || !p.sym) continue;
         const Q = [p.dp[0] + v[0], p.dp[1] + v[1]], it = { kind: 'details', p, v, q: Q, res: [] };
-        if (TIDY) { const E = tidyEst(p); it.box = [Q[0], Q[1], E.w, E.h, 0]; pinHold(it, [Spots.box(Q[0], Q[1], E.w, E.h, 0)], 'label:pin'); } // (its block is made with the others: taken there first, at its size)
+        if (TIDY) { const E = tidyEst(p), rot = v0.length > 2 && v0[2] != null && v0[2] !== '' && Number.isFinite(+v0[2]) ? readable(+v0[2]) : null, W = rot != null ? tidyWay(p) : null, ha = W && W.sure && angOff(rot, W.own) > 0.01 ? rot : 0; // ((beta 7.57, Tidy label turn) rot: the angle kept with its place (tidyPlace turns its block to it when it is not its own way); its place taken turned so too
+          if (rot != null) it.rot = rot; it.box = [Q[0], Q[1], E.w, E.h, ha]; pinHold(it, [Spots.box(Q[0], Q[1], E.w, E.h, ha)], 'label:pin'); } // (its block is made with the others: taken there first, at its size)
         else { const rr = readable(Number.isFinite(+v0[2]) ? +v0[2] : 0), G = stackPin(p, Q, rr); it.rr = rr; it.G = G; it.box = [G.B.cx, G.B.cy, G.B.w, G.B.h, rr]; pinHold(it, G.boxes, `label:${p.poleId}`); if (G.lead) { const n1 = spots.list.length; spots.line(G.lead, 0.3); spots.list.slice(n1).forEach((b) => { b.tag = 'leader'; b.pw = PIN_W; }); it.res.push(...spots.list.slice(n1)); } }
         pinAt.set(`lbl:${p.id}`, it);
       }
@@ -4609,13 +4675,12 @@
          runs within BLK_TILT (20°) of level, or of upright (then it reads as the street's name does, along it); else it is level, never
          diagonal. Its places still line up along the street: su, the street's way (vA, e as before); u, ang: the block's own way. */
       for (const T of tidyTodo) {
-        const p = T.p, Q = (nb.get(p) || []).filter((q) => q.A || q.dp), up0 = Q.length ? Q.slice().sort((a, b) => hd(a) - hd(b))[0] : null;
-        let d0 = up0 ? unit(p.A || p.dp, up0.A || up0.dp) : p.near ? p.near.dir : p.fw || [1, 0]; if (!(Math.hypot(d0[0], d0[1]) > 0.5)) d0 = [1, 0];
-        { const sr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, d0) : null; if (sr && sr.edge <= 8) d0 = sr.dir; } // (beta 7.3: the way of the street it stands beside (the one along its cable first); else its cable's)
-        const angS = readable(deg(d0)), su = [Math.cos(angS * Math.PI / 180), Math.sin(angS * Math.PI / 180)], sup = [-su[1], su[0]], away = p.td ? [-p.td[0], -p.td[1]] : p.on || sup, sv = away[0] * sup[0] + away[1] * sup[1] >= 0 ? 1 : -1;
+        const p = T.p, { angS, own } = tidyWay(p); // ((beta 7.57, Tidy label turn) its street's way and its own, worked out once for the pins too: tidyWay)
+        const su = [Math.cos(angS * Math.PI / 180), Math.sin(angS * Math.PI / 180)], sup = [-su[1], su[0]], away = p.td ? [-p.td[0], -p.td[1]] : p.on || sup, sv = away[0] * sup[0] + away[1] * sup[1] >= 0 ? 1 : -1;
         const nr = R.roads.length ? nearestRoad(R.roads, p.dp, 20, su) : null, par = nr && nr.d > 0.05 && Math.abs(nr.dir[0] * su[0] + nr.dir[1] * su[1]) >= ALONG_COS; /* (the road the block runs along: its side and edge) */
         const sA = par ? (((p.dp[0] - nr.c[0]) * sup[0] + (p.dp[1] - nr.c[1]) * sup[1]) >= 0 ? 1 : -1) : sv;
-        const tilt = Math.abs(angS > 180 ? angS - 360 : angS), ang = tilt <= BLK_TILT || tilt >= 90 - BLK_TILT ? angS : 0, u = [Math.cos(ang * Math.PI / 180), Math.sin(ang * Math.PI / 180)]; // (beta 7.3: level, unless the street is nearly level or nearly upright)
+        const hand = T.pinIt && T.pinIt.rot != null && angOff(T.pinIt.rot, own) > 0.01 ? T.pinIt.rot : null; // ((beta 7.57, Tidy label turn) turned by hand: its whole block (its name, IDs, clamps, lat / long, its number, its line to its pole) at that angle, not its street's
+        const ang = hand != null ? hand : own, u = [Math.cos(ang * Math.PI / 180), Math.sin(ang * Math.PI / 180)]; // (beta 7.3: level, unless the street is nearly level or nearly upright)
         Object.assign(T, { u, ang, su, vA: [sup[0] * sA, sup[1] * sA], e: nr ? Math.max(0, par ? nr.edge : nearestRoad(R.roads, p.dp, 20).edge) : 0, k: kAt(p.dp[0], p.dp[1]) });
       }
       for (const T of symT) T.k = kAt(T.p.dp[0], T.p.dp[1]);
@@ -5664,15 +5729,35 @@
     const corners = (b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, c]) => [b.cx + b.ux * b.hw * a + b.vx * b.hh * c, b.cy + b.uy * b.hw * a + b.vy * b.hh * c]);
     const inside = (b, W, m) => corners(b).every(([x, y]) => x >= W[0] + m && x <= W[2] - m && y >= W[1] + m && y <= W[3] - m);
     const byName = new Map(); R.roads.forEach((r) => { if (r.hw > 0 && r.name) (byName.get(r.name) || byName.set(r.name, []).get(r.name)).push(r); });
+    /* (beta 7.57, street names) The Dec 14 scan: "Moved street names are tied to a sheet number": a street's name was road:<NAME>#<n>, n the number of the
+       GEO sheet it is on, so a sheet added before it (a new pole) or one gone renumbered the sheets after, and a name moved, styled, edited or hidden on
+       the Drawing went to the same street's name on another sheet, or was lost. Now its id is the street and its sheet's place: road:<NAME>@<E>,<N> (E, N
+       the sheet's middle, whole metres; its pin is still measured from it). The edits given under an id of before (#n: the sheet with that number now,
+       as before 7.57; its place kept too) are renamed to it, and an edit of a sheet no longer there (the grid moved, Tidy's split changed) goes to the
+       same street's name on the nearest sheet that shows it, within three quarters of a sheet (its pin measured from that sheet's middle, as a sheet's
+       name moved with its sheet before); report.idsMoved says which, so the app renames its own once. None given: as before, byte for byte. */
+    const rdId = (txt, W) => `road:${txt}@${Math.round((W[0] + W[2]) / 2)},${Math.round((W[1] + W[3]) / 2)}`, rdSegs = new Map(), rdLk = new Map(); // (each street's pieces on each sheet; an id now → its place kept under its id of before)
+    { const cur = [], byOld = new Map();
+      wins.forEach((W, wi) => { for (const [name, list] of byName) { const txt = name.toUpperCase(), segs = [];
+        for (const r of list) for (const piece of clipLine(r.pts, [W[0] + 3, W[1] + 3, W[2] - 3, W[3] - 3])) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); if (L >= 8) segs.push({ a: piece[k - 1], b: piece[k], L, hw: r.hw || 3 }); }
+        rdSegs.set(`${wi}\n${name}`, segs); if (segs.length) { const id = rdId(txt, W); cur.push({ id, txt, W }); byOld.set(`road:${txt}#${geoNo[wi] + 1}`, id); } } });
+      const now = new Set(cur.map((x) => x.id)), ed = new Set(), add = (id) => { if (id != null && /^road:/.test(String(id))) ed.add(String(id)); };
+      for (const k of PINS.keys()) add(k); for (const o of [job.style, job.text]) if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(add); if (Array.isArray(job.hide)) job.hide.forEach(add); if (Array.isArray(job.order)) job.order.forEach((x) => { if (x) add(x.id); });
+      const lk = LKI ? Object.keys(LKI).filter((k) => /^road:/.test(k)) : [], mv = {}, used = new Set([...ed].filter((id) => now.has(id)));
+      for (const id of [...new Set([...ed, ...lk])].sort()) if (!now.has(id) && byOld.has(id)) { mv[id] = byOld.get(id); if (ed.has(id)) used.add(mv[id]); if (LKI && id in LKI) { if (!(mv[id] in LKI)) rdLk.set(mv[id], id); delete LKO[id]; } } // (#n: that sheet's now)
+      for (const id of [...ed].sort()) { if (now.has(id) || mv[id]) continue; const m = /^road:(.*)@(-?\d+),(-?\d+)$/.exec(id); if (!m) continue; let best = null; // (its sheet gone: the nearest showing the same street)
+        for (const x of cur) { if (x.txt !== m[1] || used.has(x.id)) continue; const dd = Math.hypot((x.W[0] + x.W[2]) / 2 - +m[2], (x.W[1] + x.W[3]) / 2 - +m[3]); if (dd <= 0.75 * (x.W[2] - x.W[0]) && (!best || dd < best.dd)) best = { id: x.id, dd }; }
+        if (best) { mv[id] = best.id; used.add(best.id); } }
+      if (Object.keys(mv).length) { for (const [a, b] of Object.entries(mv)) if (PINS.has(a)) { if (!PINS.has(b)) PINS.set(b, PINS.get(a)); PINS.delete(a); }
+        job = idsRename(job, mv); rep.idsMoved = { ...(rep.idsMoved || {}), ...mv }; } }
     let nStreets = 0, unnamedNear = 0;
     for (const W of wins) {
       for (const [name, list] of byName) {
-        const txt = name.toUpperCase(), segs = [];
-        for (const r of list) for (const piece of clipLine(r.pts, [W[0] + 3, W[1] + 3, W[2] - 3, W[3] - 3])) for (let k = 1; k < piece.length; k++) { const L = dist2(piece[k - 1], piece[k]); if (L >= 8) segs.push({ a: piece[k - 1], b: piece[k], L, hw: r.hw || 3 }); }
+        const txt = name.toUpperCase(), segs = rdSegs.get(`${wins.indexOf(W)}\n${name}`) || []; // ((beta 7.57, street names) as found above)
         if (!segs.length) continue;
         segs.sort((x, y) => y.L - x.L);
         let done = false;
-        { const rn = geoNo[wins.indexOf(W)] + 1, kR = `road:${txt}#${rn}`, LR = LKI ? LKI[kR] : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none)
+        { const kR = rdId(txt, W), LR = LKI ? (LKI[kR] || (rdLk.has(kR) ? LKI[rdLk.get(kR)] : null)) : null; // ((beta 7.21, fast edits) its place on this sheet kept (where, how large, its angle); none: none) ((beta 7.57, street names) or under its id of before)
           if (LR && LR.none) { lkPut(kR, LR); continue; }
           if (LR && Array.isArray(LR.q) && Number.isFinite(LR.h)) { const q = LR.q, h = LR.h, rd = LR.rd, b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 };
             owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; lkPut(kR, LR); continue; } }
@@ -5685,11 +5770,11 @@
           for (const f of FS) for (const dd of [0, 0.4, -0.4, 0.6, -0.6]) {
             const q = add2(add2(sg.a, u, f * sg.L), nv, dd * sg.hw), b0 = textBox(q[0], q[1], h, txt, rd, 1, 2), b = { ...b0, hw: b0.hw + h * 1.2, hh: b0.hh + 0.35 }; // room at its ends and sides
             if (!inside(b0, W, 1) || spots.hits(b)) continue;
-            const rn = geoNo[wins.indexOf(W)] + 1; // ((stage 29) its number among every cell) ((beta 7.11, Drawing tools) road:<its name>#<n>: n the number of the GEO sheet it is written on (a name once a sheet), so its id stays when another of its labels finds no room; measured from its sheet's middle)
-            owning(`road:${txt}#${rn}`, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(`road:${txt}#${rn}`, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
+            const kR = rdId(txt, W); // ((beta 7.11, Drawing tools) a name once a sheet, so its id stays when another of its labels finds no room; measured from its sheet's middle) ((beta 7.57, street names) road:<its name>@<its sheet's middle>, no longer its sheet's number)
+            owning(kR, 'road', null, { at: [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2] }, () => o.text(lay('STREET NAME'), q[0], q[1], h, txt, { rot: rd, ha: 1, va: 2, style: 'arial', color: 7, obl: 15 })); spots.add(b, 'street'); nStreets++; done = true; lkPut(kR, { q, h, rd }); break look; // v2.42.11: black, slanted 15° (the yellow could not be read on paper)
           }
         }
-        if (!done) lkPut(`road:${txt}#${geoNo[wins.indexOf(W)] + 1}`, { none: true });
+        if (!done) lkPut(rdId(txt, W), { none: true });
       }
     }
     for (const p of polesOnly) if (p.near && !p.near.r.name) unnamedNear++;
@@ -7818,5 +7903,6 @@
     };
   }
   return { build, clean, repair, mtextWidth, mtextLines, blockBox, drawnBox, Doc, structure, clipLine, roadWidth, layoutRoads, vicCircle, locations, vicArea, markOrder, NUM_STYLE, ID_STYLE, VIC_STYLE, wrapLine, textWidth: arialW, APP_FONTS: APP_FONTS.map((f) => ({ name: f.name, file: f.file, kind: f.kind, from: f.from, ...(f.family ? { family: f.family } : {}) })), version: '2.42.17',
+    keysNow, idsRename, /* ((beta 7.57, cable label edits) a job's edits under ids of before renamed: { job, moved }; ids renamed in a job or the Drawing's tools (the app renames its own once) */
     riserStd, /* ((stage 11, riser detail) the riser detail's standard sizes, the CEF editor's: what the app's form shows when none is typed) */ postStd: () => ({ ...POST_STD }), /* ((beta 7.22, entrance post) a post's usual sizes: what the form shows) */ withKit, kitOf, napShape, /* ((stage 40, item 157) a NAP box as the plan draws it, for a page that draws it itself) */ PLAN_KIT: { text: PLAN_KIT.text.map(([name, , what, , learn]) => ({ name, what, learn })), layers: PLAN_KIT.layers.map(([name, color, lt, lw, what, learn]) => ({ name, color, lt, lw, what, learn: learn || null })), sym: PLAN_KIT.sym.map(([name, what]) => ({ name, what })) } }; // ((templates, As-plan kit) a template's kit, its starting kit, the kit's names) // ((beta 7.14, Text format) wrapLine, textWidth: the plan's own wrap and measure; APP_FONTS: the app's fonts)
 }));

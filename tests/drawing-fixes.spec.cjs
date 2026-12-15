@@ -219,6 +219,10 @@ test('(beta 7.16) a project kept by beta 7.12 to 7.15 (its Drawing notes in the 
     let s = ''; for (let i = 0; i < z.length; i += 0x8000) s += String.fromCharCode.apply(null, z.subarray(i, i + 0x8000)); return btoa(s); }, [T1, P2]);
   const zf = path.join(TMP, 'DEMO_OLD_BACKUP.zip'); fs.writeFileSync(zf, Buffer.from(zipB64, 'base64'));
   await closeAll(page); await page.setInputFiles('#restoreInput', zf);
+  // ((beta 7.57, changed on purpose: what a backup holds is shown first, with one Open button for a project not on this phone)
+  for (let i = 0; i < 60 && (await page.evaluate(() => document.getElementById('askBox').hidden)); i++) await page.waitForTimeout(250);
+  assert.match(await page.evaluate(() => document.getElementById('askBox').textContent), /Project from your backup/, 'what the backup holds, asked first');
+  await page.evaluate(() => [...document.querySelectorAll('#askBox .row button')].find((x) => x.textContent.trim() === 'Open').click());
   let R = null; for (let i = 0; i < 80; i++) { await page.waitForTimeout(250); R = await metaOf(page, 'DEMO OLD BACKUP'); if (R && R.drwNotes) break; }
   assert.ok(R, 'restored'); assert.strictEqual(R.notes, '', 'its remarks\' key: a text'); assert.deepEqual(R.drwNotes.map((n) => n.id), ['n1', 'n2'], 'its notes moved');
   for (let i = 0; i < 40 && !(await page.evaluate(() => window.__polecam.cef.has('drwnOLD9'))); i++) await page.waitForTimeout(250);

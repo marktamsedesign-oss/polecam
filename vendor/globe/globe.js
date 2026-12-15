@@ -78,7 +78,7 @@ const MI = {
   paste: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3.5h6V5M9 11h6M9 15h4"/></svg>',
 };
 const SW_FOLDER = '<svg viewBox="0 0 24 24" fill="#f2b705" stroke="#b58900" stroke-width="1.4" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? pinSvg(it.icon, it.color, 20) : it.type === 'line' ? `<svg viewBox="0 0 24 24"><path d="m3 18 6-9 5 5 7-9" fill="none" stroke="${hexOk(it.color)}" stroke-width="${Math.min(5, Math.max(2, it.width * 0.7))}" stroke-linejoin="round" stroke-linecap="round" opacity="${+it.op}"/></svg>` : `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 10l-3.4 10.5H6.4L3 10Z" fill="${hexOk(it.fill)}" fill-opacity="${+it.fop}" stroke="${hexOk(it.color)}" stroke-width="2" stroke-linejoin="round"/></svg>`);
+const swatch = (it) => (it.type === 'folder' ? SW_FOLDER : it.type === 'pin' ? (icUrl(it) ? `<img class="gg-own" src="${esc(icUrl(it))}" alt="">` : pinSvg(it.icon, it.color, 20)) : it.type === 'line' ? `<svg viewBox="0 0 24 24"><path d="m3 18 6-9 5 5 7-9" fill="none" stroke="${hexOk(it.color)}" stroke-width="${Math.min(5, Math.max(2, it.width * 0.7))}" stroke-linejoin="round" stroke-linecap="round" opacity="${+it.op}"/></svg>` : `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 10l-3.4 10.5H6.4L3 10Z" fill="${hexOk(it.fill)}" fill-opacity="${+it.fop}" stroke="${hexOk(it.color)}" stroke-width="2" stroke-linejoin="round"/></svg>`);
 
 /* ================= the layers: folders, pins, paths, polygons ================= */
 const TYPE = { folder: 'Folder', pin: 'Pin', line: 'Path', poly: 'Polygon' };
@@ -101,7 +101,7 @@ const visSet = (id, on) => { const ch = []; C.setVis(G.items, id, on, IX(), ch);
 /** Several rows picked in the Layers (Ctrl or Shift + click), the one selected among them. */
 const multiOn = () => G.multi.size > 1 && G.multi.has(G.sel);
 const gPath = (it) => { const out = []; for (let x = it.parent ? gi(it.parent) : null; x; x = x.parent ? gi(x.parent) : null) out.unshift(x.name); return out.join(' › '); };
-const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts)) : it.type === 'folder' ? String(kids(it.id).length) : '');
+const gMeta = (it) => (it.type === 'line' ? C.fmtLen(C.lenLL(it.pts)) : it.type === 'poly' ? C.fmtArea(C.areaLL(it.pts, it.holes)) : it.type === 'folder' ? String(kids(it.id).length) : '');
 const gAt = (it) => (it.type === 'pin' ? [it.lat, it.lon] : it.type === 'line' ? it.pts[Math.floor(it.pts.length / 2)] : [it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length]);
 /** Where a new item goes: the folder selected in the Layers pane (or the folder of the item selected), else the first folder. */
 function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'folder' ? s.id : s.parent; const f = kids(null).find((x) => x.type === 'folder'); return f ? f.id : null; }
@@ -109,17 +109,19 @@ function gTarget() { const s = G.sel && gi(G.sel); if (s) return s.type === 'fol
     (beta 7.55) A description keeps its first 16,000 characters here too: 7.54 read that many from a file (a description written as a table is long),
     but this still cut it at 4,000 as it was put in the Layers.
     Every text is cut to a length, every number kept in its range, every colour #rrggbb, every place on the Earth. */
-const DESC_MAX = 16000;
+const DESC_MAX = 16000, DESC_KEEP = 2 * DESC_MAX; // ((beta 7.57, Globe photos) 16,000 is what is read of a file's description and what can be typed; a kept one may be longer, by the Globe's own keys of its pictures (each longer than the path it stands for), and is never cut for them)
 function gClean(o) {
   if (!o || !Object.prototype.hasOwnProperty.call(TYPE, o.type)) return null;
-  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_MAX),
+  const it = { id: String(o.id || ''), type: o.type, name: String(o.name == null ? '' : o.name).slice(0, 200) || TYPE[o.type], parent: o.parent == null ? null : String(o.parent), vis: o.vis !== false, desc: String(o.desc == null ? '' : o.desc).slice(0, DESC_KEEP),
     data: Array.isArray(o.data) ? o.data.slice(0, 200).map((r) => ({ k: String((r && r.k) == null ? '' : r.k).slice(0, 200), v: String((r && r.v) == null ? '' : r.v).slice(0, 2000) })) : [] };
   if (o.type === 'folder') { it.open = o.open !== false; return it; }
   it.lcol = hexOr(o.lcol, null); it.label = o.type === 'pin' ? o.label !== false : o.label === true;
-  if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; return Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); }
+  if (o.type === 'pin') { const lat = +o.lat, lon = +o.lon; if (!okLL(lat, lon)) return null; Object.assign(it, { lat, lon, icon: iconOf(o.icon).id, color: hexOr(o.color, '#e03131'), size: numIn(o.size, 1, 0.6, 2.4), op: numIn(o.op, 1, 0.1, 1) }); if (/^[0-9a-f]{32}$/.test(String(o.ic || ''))) it.ic = String(o.ic); return it; } // ((beta 7.57, Globe icons) ic: its own icon, a kept picture)
   const pts = Array.isArray(o.pts) ? o.pts.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [];
   if (o.type === 'line') return pts.length < 2 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#e8590c'), width: numIn(o.width, 4, 1, 14), op: numIn(o.op, 1, 0.1, 1) });
-  return pts.length < 3 ? null : Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
+  if (pts.length < 3) return null; Object.assign(it, { pts, color: hexOr(o.color, '#2f9e44'), width: numIn(o.width, 2, 1, 14), fill: hexOr(o.fill, '#2f9e44'), fop: numIn(o.fop, 0.3, 0, 1) });
+  const holes = Array.isArray(o.holes) ? o.holes.map((h) => (Array.isArray(h) ? h.map((q) => [+(q && q[0]), +(q && q[1])]).filter((q) => okLL(q[0], q[1])) : [])).filter((h) => h.length >= 3) : []; // ((beta 7.57, Globe holes) a polygon's holes, each a ring of 3 places or more)
+  if (holes.length) it.holes = holes; return it;
 }
 
 /* ---- kept on the device: their own database (IndexedDB "polecam-globe"), saved a moment after each change ----
@@ -127,14 +129,55 @@ function gClean(o) {
    (layers2: the counters, the looks used last, whether the list has an order of its own; order: that order, once rows were put elsewhere by hand).
    Only the parts that changed are written; a plan of up to 20,000 items is still written whole at each change, as before. The record of before
    (layers: the whole list in one) is read once, when there is no layers2 yet, and left as it is. */
-const DB = 'polecam-globe', ST = 'kv', KEY = 'layers', KEY2 = 'layers2', KORD = 'order', LS_ED = 'gesaa.globe.ed', CH = 1000, SAVE_ALL = 20000;
+const DB = 'polecam-globe', DBV = 2, ST = 'kv', SP = 'img', KEY = 'layers', KEY2 = 'layers2', KORD = 'order', LS_ED = 'gesaa.globe.ed', CH = 1000, SAVE_ALL = 20000;
 const idNo = (it) => +it.id.slice(1), chOf = (it) => Math.floor(idNo(it) / CH), chAll = () => IDBKeyRange.bound('c', 'c￿');
 let dbH = null;
-function dbOpen() { return new Promise((res, rej) => { let rq; try { rq = indexedDB.open(DB, 1); } catch (e) { rej(e); return; } rq.onupgradeneeded = () => { rq.result.createObjectStore(ST); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('db')); rq.onblocked = () => rej(new Error('blocked')); }); }
+/* (beta 7.57, Globe photos) Version 2 of the database: a second store, "img", for the pictures taken out of a KMZ (below). The layers' store
+   ("kv") and all that version 1 kept in it stay as they are: the upgrade only adds the store that is missing. */
+function dbOpen() { return new Promise((res, rej) => { let rq; try { rq = indexedDB.open(DB, DBV); } catch (e) { rej(e); return; } rq.onupgradeneeded = () => { const d = rq.result; for (const n of [ST, SP]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error || new Error('db')); rq.onblocked = () => rej(new Error('blocked')); }); }
 const dbUse = () => (dbH ? Promise.resolve(dbH) : dbOpen().then((db) => { dbH = db; db.onclose = () => { if (dbH === db) dbH = null; }; db.onversionchange = () => { try { db.close(); } catch (e) { /* closed already */ } if (dbH === db) dbH = null; }; return db; }));
-/** One reading or one writing of the store: f(store) asks for what it wants; the answer comes once all of it is done. */
-const dbDo = (mode, f) => dbUse().then((db) => new Promise((res, rej) => { let out; const tx = db.transaction(ST, mode); tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('abort')); out = f(tx.objectStore(ST)); }));
-const dbTry = (mode, f) => dbDo(mode, f).catch(() => { dbH = null; return dbDo(mode, f); }); // (a connection the browser closed: once more, on a new one)
+/** One reading or one writing of the store (the layers'; store: SP for the pictures'): f(store) asks for what it wants; the answer comes once all of it is done. */
+const dbDo = (mode, f, store) => dbUse().then((db) => new Promise((res, rej) => { let out; const tx = db.transaction(store || ST, mode); tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('abort')); out = f(tx.objectStore(store || ST)); }));
+const dbTry = (mode, f, store) => dbDo(mode, f, store).catch(() => { dbH = null; return dbDo(mode, f, store); }); // (a connection the browser closed: once more, on a new one)
+/* ---- the pictures kept with the plan (beta 7.57, Globe photos): the store "img" ----
+   The owner, 14 Dec: a pin of a KMZ whose description holds photos showed "[picture] [picture] Existing…". The photos a KMZ carries beside
+   its KML (files/x.jpg) are now taken out of it as it is imported and kept here, one record a picture, under the hash of its bytes (the
+   same photo is kept once, however many pins show it or however often it comes): { b: the picture (a Blob of the kind its first bytes
+   say), t: that kind, n: the name it had in its KMZ, s: its size, c: its CRC-32 (the KMZ written later needs it) }. A description then
+   names it by the Globe's own key (C.picKey). Nothing is ever fetched: a picture is either here, or it is the word [picture]. */
+const PIC = { max: C.PIC_MAX, hold: 0 }; // (max: the limit of one picture, in bytes: the tests set a small one; hold: pictures are being kept (an import, a restore): none is deleted meanwhile)
+const picGet = (h) => dbTry('readonly', (st) => { const r = {}; st.get(h).onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => (r.v && r.v.b ? r.v : null), () => null);
+const picHas = (h) => dbTry('readonly', (st) => { const r = {}; st.count(h).onsuccess = (e) => { r.n = e.target.result; }; return r; }, SP).then((r) => r.n > 0);
+const picPut = (h, rec) => dbTry('readwrite', (st) => { st.put(rec, h); }, SP);
+const picKeys = () => dbTry('readonly', (st) => { const r = {}; st.getAllKeys().onsuccess = (e) => { r.v = e.target.result; }; return r; }, SP).then((r) => r.v || []);
+const picDel = (hs) => dbTry('readwrite', (st) => { for (const h of hs) st.delete(h); }, SP);
+/* (beta 7.57, Globe photos: clean-up) A kept picture is deleted once no item names it any more: after a delete, after the editor closes on a
+   description that no longer shows it, after a copy that held it is let go, and at start for what was left behind (an import cut short, a
+   tab closed before it saved). Only once the list that no longer names it is kept (if the list could not be kept, the pictures stay), never
+   while pictures are being kept (an import, a restore), and what was copied (Copy, not yet pasted) still counts as using its pictures. At
+   start, a picture kept in the last 10 minutes is left (another tab of the app may be importing it), and nothing is deleted when the kept
+   plan could not be read whole. */
+const PIC_CAND = new Set(), PIC_YOUNG = 10 * 60000; let picSwT = 0;
+/** The pictures an item shows: the keys in its description (and its own icon: ic). */
+function picsOf(it, out) { out = out || new Set(); if (!it) return out; const d = it.desc; if (d && d.length > 14 && d.indexOf('gimg:') >= 0) for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) out.add(h); } if (it.ic) out.add(it.ic); return out; }
+/** Every picture something still uses: the items of the plan, and what was copied. */
+function picUsed() { const u = new Set(); for (const it of G.items) picsOf(it, u); if (CLIP.list) for (const it of CLIP.list) picsOf(it, u); return u; }
+/** Pictures that may no longer be used (hs): looked at a moment later, once the list is kept. */
+function picForget(hs) { for (const h of hs) PIC_CAND.add(h); if (PIC_CAND.size && !picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(false); }, 400); }
+async function picSweep(all) {
+  if (!G.loaded || (all && !G.whole)) return 0;
+  const busy = () => !!(IMPR || PIC.hold); if (busy()) { if (!picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(all); }, 1500); return 0; } // (pictures are being kept: later)
+  const cand = all ? null : [...PIC_CAND]; if (cand) { PIC_CAND.clear(); if (!cand.length) return 0; }
+  await gSaveNow(); if (!saveOk) return 0; // (the list that no longer names them could not be kept: they stay)
+  let gone = [];
+  if (all) { const keys = await picKeys().catch(() => []), now = Date.now(); for (const h of keys) { if (picUsed().has(h)) continue; const r = await picGet(h); if (!r || !(now - (+r.at || 0) < PIC_YOUNG)) gone.push(h); } }
+  else gone = cand;
+  if (busy()) { for (const h of gone) PIC_CAND.add(h); if (!picSwT) picSwT = setTimeout(() => { picSwT = 0; picSweep(false); }, 1500); return 0; }
+  const used = picUsed(); gone = gone.filter((h) => !used.has(h)); if (!gone.length) return 0; // (asked again here, at once before they go: nothing can have named them meanwhile)
+  try { await picDel(gone); } catch (e) { return 0; }
+  log('globe.picsGone', { n: gone.length, all: !!all }); return gone.length;
+}
+const sizeText = (b) => (b >= 1048576 ? `${+(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024)).toLocaleString('en')} KB`);
 let saveT = 0, saveOk = true, saveDue = false, saving = Promise.resolve(), dAll = false, dOrd = false; const dCh = new Set();
 /** What changed, to be written a moment later: one item (its part of the list), or with nothing given the whole list. */
 function mark(it) { if (it) dCh.add(chOf(it)); else dAll = true; saveDue = true; if (!saveT) saveT = setTimeout(gSaveNow, 350); }
@@ -154,14 +197,14 @@ function gSaveNow() {
   return saving;
 }
 async function gLoad() {
-  let raw = null, o = null, order = null, v2 = false;
+  let raw = null, o = null, order = null, v2 = false; G.whole = true; // ((beta 7.57) whole: the kept plan was read whole, or there was none: only then are pictures no item names deleted at start)
   try {
     const m = await dbTry('readonly', (st) => { const r = {}; st.get(KEY2).onsuccess = (e) => { r.meta = e.target.result; }; st.get(KORD).onsuccess = (e) => { r.order = e.target.result; }; return r; });
     if (m.meta && m.meta.v === 2) {
       v2 = true; o = m.meta; order = m.meta.ord && m.order && m.order.length ? m.order : null;
       raw = await dbTry('readonly', (st) => { const all = []; st.openCursor(chAll()).onsuccess = (e) => { const c = e.target.result; if (!c) return; if (Array.isArray(c.value)) for (const x of c.value) all.push(x); c.continue(); }; return all; });
     } else { const r = await dbTry('readonly', (st) => { const q = {}; st.get(KEY).onsuccess = (e) => { q.v = e.target.result; }; return q; }); o = r.v; raw = o && o.v === 1 && Array.isArray(o.items) ? o.items : null; }
-  } catch (e) { raw = null; dAll = true; dOrd = true; } // (what was kept could not be read: the next change writes the list whole)
+  } catch (e) { raw = null; dAll = true; dOrd = true; G.whole = false; } // (what was kept could not be read: the next change writes the list whole)
   try {
     if (raw && o) {
       const items = [], by = new Map(); for (const x of raw) { const k = gClean(x); if (k) { items.push(k); by.set(k.id, k); } }
@@ -176,9 +219,10 @@ async function gLoad() {
         const n = o.n || {}; G.n = { folder: numIn(n.folder, c.folder, 0, 1e9), pin: numIn(n.pin, c.pin, 0, 1e9), line: numIn(n.line, c.line, 0, 1e9), poly: numIn(n.poly, c.poly, 0, 1e9) };
         const last = LAST0(), ol = o.last || {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] || {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } G.last = last;
         if (!v2 && items.length) { dAll = true; dOrd = true; saveDue = true; } // (kept in the way of before: written in parts at once)
-      }
+      } else G.whole = false;
     }
-  } catch (e) { /* what was kept could not be read: an empty list */ }
+  } catch (e) { G.whole = false; /* what was kept could not be read: an empty list */ }
+  if (G.whole && !(raw && o) && o != null) G.whole = false; // (something was kept but not in a form read here)
   G.loaded = true; if (saveDue) gSave();
 }
 /* ================= on the map =================
@@ -219,6 +263,35 @@ function sprite(icon, color, px, k) {
   }
   return s.c ? s : null;
 }
+/* ---- a pin's own icon (beta 7.57, Globe icons) ----
+   The owner, 14 Dec: a KMZ's own icon images became the Globe's red pin. A pin whose icon is a picture of its KMZ (kept as the photos are:
+   the same limit, the same check of its first bytes) is drawn with it now: read once from what is kept, made into a canvas of the page's
+   own (96 px at most), and from that the pin's picture on the map and a small PNG for the Layers and the editor. Never fetched; a picture
+   that is not kept, or that this browser cannot show, gives the Globe's own pin in the pin's colour, as before. */
+const ICN = new Map(); let icT = 0; const IC_OWN = { ax: 0.5, b: false }; // (an icon of a file stands on its middle, as Google Earth puts one with no hotSpot)
+function icOf(h) {
+  let s = ICN.get(h); if (s) return s;
+  if (ICN.size > 800) for (const [k, v] of ICN) { if (ICN.size <= 600) break; if (v.c || v.bad) ICN.delete(k); } // (a plan of very many icons: the ones read longest ago are let go, and read again when needed)
+  s = { c: null, url: '', bad: false }; ICN.set(h, s);
+  const fail = () => { s.bad = true; icSoon(); };
+  picGet(h).then((r) => { if (!r || !r.b) { fail(); return; } const u = URL.createObjectURL(r.b), im = new Image();
+    im.onload = () => { try { const w = im.naturalWidth, hh = im.naturalHeight, k = Math.min(1, 96 / Math.max(w, hh, 1)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(hh * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); s.c = c; s.url = c.toDataURL('image/png'); } catch (e) { s.bad = true; } URL.revokeObjectURL(u); icSoon(); };
+    im.onerror = () => { URL.revokeObjectURL(u); fail(); }; im.src = u; }, fail);
+  return s;
+}
+/** An icon read (or found missing): the map, the Layers and the editor shown again with it, once for many. */
+function icSoon() { if (icT) return; icT = setTimeout(() => { icT = 0; CV.dom = ''; gDraw(); layRender(); const e = G.edit && gi(G.edit); if (e && e.ic) { $('ggEdSw').innerHTML = swatch(e); if (G.tab === 'icon') edRender(); } }, 60); }
+/** A pin's own icon, ready to show: true; not kept or not a picture this browser shows: false (the Globe's pin); still being read: null. */
+const icOk = (it) => { if (!it.ic) return false; const s = icOf(it.ic); return s.bad ? false : s.c ? true : null; };
+const icUrl = (it) => (icOk(it) ? ICN.get(it.ic).url : '');
+/** The pin's own icon on the map, at a size and the screen's pixels (k), its shadow with it; null until it is read. */
+function icSprite(h, px, k) {
+  const key = `ic|${h}|${px}|${k}`; let s = CV.spr.get(key); if (s) return s;
+  const I = icOf(h); if (!I.c) return null; if (CV.spr.size > 1500) CV.spr.clear();
+  const c = document.createElement('canvas'); c.width = c.height = Math.ceil((px + 6) * k); const q = c.getContext('2d'), f = Math.min(px / I.c.width, px / I.c.height), w = I.c.width * f, hh = I.c.height * f;
+  q.shadowColor = 'rgba(0,0,0,.5)'; q.shadowBlur = 1.5 * k; q.shadowOffsetY = k; q.drawImage(I.c, (3 + (px - w) / 2) * k, (3 + (px - hh) / 2) * k, w * k, hh * k);
+  s = { c }; CV.spr.set(key, s); return s;
+}
 /** What is ticked on, in the order of the Layers: the pins (each one's place as a world point), and the paths and polygons. */
 function gFlat() {
   const P = [], V = []; if (shown()) { const walk = (pid) => { for (const it of kids(pid)) { if (it.vis === false) continue; if (it.type === 'folder') walk(it.id); else if (it.type === 'pin') P.push(it); else V.push(it); } }; walk(null); }
@@ -226,8 +299,8 @@ function gFlat() {
   CV.P = { n, it: P, x, y }; CV.V = V;
 }
 /** Zoomed far into a long path or a wide polygon: only its part on the canvas is given to the canvas (as Leaflet does for its own lines). */
-function pathFar(g, it, poly) {
-  const m = CV.min, B = L.bounds(L.point(m.x - 40, m.y - 40), L.point(m.x + CV.w + 40, m.y + CV.h + 40)), Q = it.pts.map((q) => map.latLngToLayerPoint(q));
+function pathFar(g, pts, poly) {
+  const m = CV.min, B = L.bounds(L.point(m.x - 40, m.y - 40), L.point(m.x + CV.w + 40, m.y + CV.h + 40)), Q = pts.map((q) => map.latLngToLayerPoint(q));
   if (poly) { L.PolyUtil.clipPolygon(Q, B, true).forEach((p, i) => { if (i) g.lineTo(p.x - m.x, p.y - m.y); else g.moveTo(p.x - m.x, p.y - m.y); }); return; }
   for (let i = 0, on = false; i + 1 < Q.length; i++) { const s = L.LineUtil.clipSegment(Q[i], Q[i + 1], B, false, true); if (!s) { on = false; continue; } if (!on) g.moveTo(s[0].x - m.x, s[0].y - m.y); g.lineTo(s[1].x - m.x, s[1].y - m.y); on = s[1].x === Q[i + 1].x && s[1].y === Q[i + 1].y; }
 }
@@ -248,12 +321,13 @@ function cvRender() {
   for (const it of CV.V) {
     const a = xyOf(it.pts), m = (it.width + 12) / sc; if (a[2] < x0 - m || a[0] > x1 + m || a[3] < y0 - m || a[1] > y1 + m) continue;
     const poly = it.type === 'poly'; g.beginPath();
-    if ((a[2] - a[0]) * sc > 60000 || (a[3] - a[1]) * sc > 60000) pathFar(g, it, poly);
-    else { const e = a.length - 2; let lx = 0, ly = 0, n = 0; // (a point less than a pixel from the one before it is left out)
-      for (let i = 4; i <= e; i += 2) { const x = a[i] * sc - ox, y = a[i + 1] * sc - oy; if (n && i < e && Math.abs(x - lx) < 0.8 && Math.abs(y - ly) < 0.8) continue; if (n) g.lineTo(x, y); else g.moveTo(x, y); lx = x; ly = y; n++; } }
-    if (poly) g.closePath();
+    const ring = (pts, b) => { if ((b[2] - b[0]) * sc > 60000 || (b[3] - b[1]) * sc > 60000) pathFar(g, pts, poly);
+      else { const e = b.length - 2; let lx = 0, ly = 0, n = 0; // (a point less than a pixel from the one before it is left out)
+        for (let i = 4; i <= e; i += 2) { const x = b[i] * sc - ox, y = b[i + 1] * sc - oy; if (n && i < e && Math.abs(x - lx) < 0.8 && Math.abs(y - ly) < 0.8) continue; if (n) g.lineTo(x, y); else g.moveTo(x, y); lx = x; ly = y; n++; } }
+      if (poly) g.closePath(); };
+    ring(it.pts, a); if (poly && it.holes) for (const h of it.holes) ring(h, xyOf(h)); // ((beta 7.57, Globe holes) each hole a ring of its own: filled even-odd, it is left empty)
     if (it.id === selId) { g.globalAlpha = 0.6; g.strokeStyle = '#ffd43b'; g.lineWidth = it.width + 9; g.stroke(); }
-    if (poly) { if (it.fop > 0) { g.globalAlpha = it.fop; g.fillStyle = it.fill; g.fill(); } g.globalAlpha = 1; } else g.globalAlpha = it.op;
+    if (poly) { if (it.fop > 0) { g.globalAlpha = it.fop; g.fillStyle = it.fill; g.fill('evenodd'); } g.globalAlpha = 1; } else g.globalAlpha = it.op;
     g.strokeStyle = it.color; g.lineWidth = it.width; g.stroke(); g.globalAlpha = 1;
     CV.HV.push(it); dr.vecs++; if (it.label === true) vnames.push(it);
   }
@@ -266,11 +340,11 @@ function cvRender() {
   dr.thin = cnt - kept;
   if (S.x.length < kept) { const c = kept + 1024; S.x = new Float32Array(c); S.y = new Float32Array(c); S.px = new Float32Array(c); S.ay = new Float32Array(c); S.z = new Int32Array(c); }
   let n = 0, selK = -1; // each pin's box, in the order of the Layers (the pin being edited is a marker of its own)
-  for (let k = 0; k < kept; k++) { const i = idx[k], it = P.it[i]; if (it.id === edId) continue; const I = ICON_BY.get(it.icon) || ICONS[0], px = Math.round(30 * it.size), ax = P.x[i] * sc - ox, ay = P.y[i] * sc - oy;
+  for (let k = 0; k < kept; k++) { const i = idx[k], it = P.it[i]; if (it.id === edId) continue; const I = it.ic && icOk(it) !== false ? IC_OWN : ICON_BY.get(it.icon) || ICONS[0], px = Math.round(30 * it.size), ax = P.x[i] * sc - ox, ay = P.y[i] * sc - oy;
     S.x[n] = Math.round(ax - px * (I.ax || 0.5)); S.y[n] = Math.round(ay - (I.b ? px * 0.955 : px / 2)); S.px[n] = px; S.ay[n] = ay; S.z[n] = n; S.it.push(it); if (it.id === selId) selK = n; n++; }
   S.n = n; const Z = S.z.subarray(0, n); Z.sort((p, q) => S.ay[p] - S.ay[q] || p - q); // drawn from the top of the map down: a pin stands in front of the one behind it
   let alpha = 1; g.setTransform(1, 0, 0, 1, 0, 0); // (each picture as it is, at a whole pixel of the screen)
-  for (let k = 0; k < n; k++) { const j = Z[k], it = S.it[j], sp = sprite(it.icon, it.color, S.px[j], dpr); if (!sp) { dr.wait++; continue; } if (it.op !== alpha) g.globalAlpha = alpha = it.op; g.drawImage(sp.c, Math.round((S.x[j] - 3) * dpr), Math.round((S.y[j] - 3) * dpr)); }
+  for (let k = 0; k < n; k++) { const j = Z[k], it = S.it[j], own = it.ic ? icOk(it) : false, sp = own ? icSprite(it.ic, S.px[j], dpr) : own === null ? null : sprite(it.icon, it.color, S.px[j], dpr); if (!sp) { dr.wait++; continue; } if (it.op !== alpha) g.globalAlpha = alpha = it.op; g.drawImage(sp.c, Math.round((S.x[j] - 3) * dpr), Math.round((S.y[j] - 3) * dpr)); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; dr.pins = n;
   if (selK >= 0) { const x = S.x[selK] - 4, y = S.y[selK] - 4, s = S.px[selK] + 8, r = 6; g.setLineDash([5, 4]); g.strokeStyle = '#f59f00'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + s, y, x + s, y + s, r); g.arcTo(x + s, y + s, x, y + s, r); g.arcTo(x, y + s, x, y, r); g.arcTo(x, y, x + s, y, r); g.closePath(); g.stroke(); g.setLineDash([]); }
   // the names: only where one covers no other (squares of 8 px taken by the names written so far)
@@ -305,10 +379,11 @@ function hitAt(cp) {
   const sc = CV.sc, X = (x + CV.ox) / sc, Y = (y + CV.oy) / sc;
   for (let k = CV.HV.length - 1; k >= 0; k--) {
     const it = CV.HV[k], a = xyOf(it.pts), tol = Math.max(8, it.width / 2 + 4) / sc; if (X < a[0] - tol || X > a[2] + tol || Y < a[1] - tol || Y > a[3] + tol) continue;
-    const poly = it.type === 'poly', e = a.length; let inside = false;
-    for (let i = 4, j = poly ? e - 2 : -1; i < e; j = i, i += 2) { if (j < 0) continue; const ax = a[j], ay = a[j + 1], bx = a[i], by = a[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / l2)) : 0, qx = ax + t * dx - X, qy = ay + t * dy - Y;
-      if (qx * qx + qy * qy <= tol * tol) return it; // (on the line, or near it)
-      if (poly && (ay > Y) !== (by > Y) && X < ((bx - ax) * (Y - ay)) / (by - ay) + ax) inside = !inside; }
+    const poly = it.type === 'poly'; let inside = false;
+    for (const r of poly && it.holes ? [a, ...it.holes.map(xyOf)] : [a]) { const e = r.length; // ((beta 7.57, Globe holes) a click in a hole is not on the polygon; on a hole's edge it is)
+      for (let i = 4, j = poly ? e - 2 : -1; i < e; j = i, i += 2) { if (j < 0) continue; const ax = r[j], ay = r[j + 1], bx = r[i], by = r[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / l2)) : 0, qx = ax + t * dx - X, qy = ay + t * dy - Y;
+        if (qx * qx + qy * qy <= tol * tol) return it; // (on the line, or near it)
+        if (poly && (ay > Y) !== (by > Y) && X < ((bx - ax) * (Y - ay)) / (by - ay) + ax) inside = !inside; } }
     if (inside) return it;
   }
   return null;
@@ -318,12 +393,12 @@ function hitAt(cp) {
 function domSync() {
   const on = shown(), ed = on && G.edit ? gi(G.edit) : null, pin = ed && ed.type === 'pin' && gVis(ed) ? ed : null, ends = [];
   if (on && G.hOn) { for (const it of CV.HV) if (it.type === 'line' && ends.length < 150) ends.push(it); } else if (on && G.on && !D) { const s = G.sel && gi(G.sel); if (s && s.type === 'line' && gVis(s)) ends.push(s); }
-  let sig = pin ? `e${pin.id}|${pin.icon}|${pin.color}|${pin.size}|${pin.op}|${pin.label}|${pin.lcol}|${pin.lat},${pin.lon}|${pin.id === G.sel}|${pin.name};` : '';
+  let sig = pin ? `e${pin.id}|${pin.icon}|${pin.color}|${pin.size}|${pin.op}|${pin.label}|${pin.lcol}|${pin.lat},${pin.lon}|${pin.id === G.sel}|${pin.name}|${pin.ic || ''}${icUrl(pin) ? '+' : ''};` : '';
   for (const it of ends) sig += `l${it.id}|${it.pts.length}|${it.pts[0]}|${it.pts[it.pts.length - 1]}|${it.name};`;
   if (sig === CV.dom) return; CV.dom = sig; gLayer.clearLayers();
-  if (pin) { const it = pin, I = iconOf(it.icon), px = Math.round(30 * it.size);
+  if (pin) { const it = pin, own = icUrl(it), I = own ? IC_OWN : iconOf(it.icon), px = Math.round(30 * it.size);
     const l = L.marker([it.lat, it.lon], { pane: 'ggTopPane', draggable: true, keyboard: false, icon: L.divIcon({ className: 'gg-i', iconSize: [px, px], iconAnchor: [px * (I.ax || 0.5), I.b ? px * 0.955 : px / 2], popupAnchor: [0, 0],
-      html: `<div class="gg-pin${it.id === G.sel ? ' sel' : ''}" style="opacity:${+it.op}">${pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
+      html: `<div class="gg-pin${it.id === G.sel ? ' sel' : ''}" style="opacity:${+it.op}">${own ? `<img class="gg-own" src="${esc(own)}" alt="" style="width:${px}px;height:${px}px">` : pinSvg(it.icon, it.color, px)}</div>${it.label !== false ? `<span class="gg-pl" style="left:${px + 2}px;top:${Math.round(px / 2 - 9)}px;${lblCss(it)}">${esc(it.name)}</span>` : ''}` }) });
     l.on('dragend', () => { const ll = l.getLatLng(); it.lat = ll.lat; it.lon = ll.lng; edRender(); gSave(it); gDrawSoon(); });
     l.on('click', (e) => { L.DomEvent.stopPropagation(e); if (D) drawTap(e.latlng, e.originalEvent); else gPick(it.id); });
     l.on('contextmenu', (e) => { if (D) return; L.DomEvent.stopPropagation(e); if (e.originalEvent) { e.originalEvent.preventDefault(); itemMenu(it, e.originalEvent.clientX, e.originalEvent.clientY); } });
@@ -371,22 +446,62 @@ function cvWire() {
 const el0 = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 function linkEl(u, t) { const a = el0('a', '', t); a.setAttribute('href', u); a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
 function linksInto(e, text) { for (const p of C.linkParts(text)) e.appendChild(p.u ? linkEl(p.u, p.t) : document.createTextNode(p.t)); return e; }
-function treeInto(e, tree, inLink) {
+function treeInto(e, tree, inLink, P) {
   for (const n of tree) {
     if (typeof n === 'string') { if (inLink) e.appendChild(document.createTextNode(n)); else linksInto(e, n); continue; } // (an address written as words opens too)
+    if (n.t === 'img') { // ((beta 7.57, Globe photos) a picture the Globe keeps: its place is held by the word, and picsLoad puts the picture there. Never an element made from the file's own tag
+      const hold = document.createTextNode(n.a && n.a.alt ? `[${n.a.alt}]` : '[picture]'); e.appendChild(hold); if (P && n.a && n.a.pic) P.want.push({ hold, a: n.a }); continue; }
     const link = !!(n.a && n.a.href), k = link ? linkEl(n.a.href, null) : document.createElement(n.t);
     if (n.a && n.a.colspan) k.colSpan = n.a.colspan; if (n.a && n.a.rowspan) k.rowSpan = n.a.rowspan;
-    if (n.k) treeInto(k, n.k, inLink || link); e.appendChild(k);
+    if (n.k) treeInto(k, n.k, inLink || link, P); e.appendChild(k);
   }
   return e;
 }
-function descEl(desc) {
+function descEl(desc, P) {
   const s = String(desc || '').trim(); if (!s) return null; const d = el0('div', 'd');
   if (C.isHtml(s)) {
     let doc = null; try { doc = new DOMParser().parseFromString(s, 'text/html'); } catch (e) { doc = null; } // (a document of its own: nothing in it runs or loads)
-    if (doc && doc.body) { treeInto(d, C.safeTree(doc.body).tree); if (!d.textContent.trim()) return null; if (C.htmlBlocks(s)) d.classList.add('html'); return d; } // (HTML with no words: no description)
+    if (doc && doc.body) { treeInto(d, C.safeTree(doc.body).tree, false, P); if (!d.textContent.trim()) return null; if (C.htmlBlocks(s)) d.classList.add('html'); return d; } // (HTML with no words: no description)
   }
   return linksInto(d, s);
+}
+/* ---- the pictures of a balloon (beta 7.57, Globe photos) ----
+   The owner, 14 Dec: a pin of his KMZ has its photos in the KMZ, and the balloon showed the word [picture] for each. A picture is shown
+   now, and only one kind of it: one the Globe keeps, taken from inside the KMZ when it was imported (C.safeTree lets its key through and
+   nothing else). The element is made here, from the kept picture itself, by an address of this page's own that is made for this balloon
+   and given back when the balloon closes; nothing is asked of anywhere. It is as wide as the file says, never wider than the balloon; a
+   click shows it larger. A picture that is not kept (a plan brought without its pictures), or that the browser cannot show, stays the
+   word [picture]. P, a balloon's pictures: { want: [{ hold, a }], urls, pop, dead, w: the widest of them }. */
+const picBag = () => ({ want: [], urls: [], pop: null, dead: false, w: 0 });
+/** How wide a balloon must be for its pictures (the widest, the edge of what scrolls and its bar beside it), no wider than it may be.
+    The balloon cannot find this by itself: a picture that gives way to the balloon's width asks for no width of its own. */
+const picsWide = (P, max) => (P.w > 0 ? Math.min(max, P.w + 26) : 0);
+/** The pictures read from what is kept, each put in the place of its word once it has shown it is a picture. Resolves when all are in,
+    or after ms (the balloon opens then, and a late one comes in as it is read: the balloon is sized and placed again). */
+function picsLoad(P, ms) {
+  let left = P.want.length; if (!left) return Promise.resolve();
+  return new Promise((res) => {
+    const done = () => { if (--left <= 0) res(); }; setTimeout(res, ms);
+    for (const w of P.want) picGet(w.a.pic).then((r) => {
+      if (!r || !r.b || P.dead) { done(); return; }
+      const u = URL.createObjectURL(r.b), im = new Image(); P.urls.push(u);
+      im.className = 'gg-pic'; im.alt = w.a.alt || 'Photo'; im.draggable = false; if (w.a.w) im.style.width = `${w.a.w}px`;
+      im.onload = () => { if (P.dead) return; const b = el0('button', 'gg-picb'); b.type = 'button'; b.title = 'View larger'; b.dataset.ggpic = w.a.pic; b.appendChild(im); w.hold.replaceWith(b);
+        P.w = Math.max(P.w, w.a.w || im.naturalWidth || 0);
+        if (P.pop && P.pop.isOpen()) { const o = P.pop.options; o.minWidth = Math.max(o.minWidth, picsWide(P, o.maxWidth)); if (P.pop._updateLayout) P.pop._updateLayout(); ballPlace(P.pop); } // (a late one: the balloon sized and placed again)
+        done(); };
+      im.onerror = done; // (kept, but not a picture this browser shows: the word stays)
+      im.src = u;
+    }, done);
+  });
+}
+function picsFree(P) { P.dead = true; for (const u of P.urls) URL.revokeObjectURL(u); P.urls.length = 0; }
+/** A picture shown larger, over the screen: a click anywhere, or Esc, closes it. Its address is its own, given back as it closes. */
+let VIEW = null;
+function viewShut() { const V = $('ggView'); if (!V || V.hidden) return false; V.hidden = true; const im = V.querySelector('img'); im.removeAttribute('src'); if (VIEW) URL.revokeObjectURL(VIEW); VIEW = null; return true; }
+async function viewOpen(h, alt) {
+  const r = await picGet(h); if (!r || !r.b || !shown()) return; viewShut();
+  const V = $('ggView'), im = V.querySelector('img'); VIEW = URL.createObjectURL(r.b); im.alt = alt || 'Photo'; im.src = VIEW; V.hidden = false; V.querySelector('button').focus();
 }
 const VAL_CUT = 400; // a longer value shows its start, and "more"
 function valInto(td, v) {
@@ -395,12 +510,12 @@ function valInto(td, v) {
   b.addEventListener('click', () => { all = !all; sp.textContent = ''; linksInto(sp, all ? s : `${s.slice(0, VAL_CUT)}…`); b.textContent = all ? 'less' : 'more'; });
   td.appendChild(sp); td.appendChild(b); return td;
 }
-function ballEl(it) {
+function ballEl(it, P) {
   const rows = (it.data || []).filter((r) => String(r.k || '').trim()), full = rows.filter((r) => String(r.v == null ? '' : r.v).trim()), none = rows.length - full.length;
-  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
+  const k = it.type === 'pin' ? C.fmtLL(it.lat, it.lon) : it.type === 'line' ? `Length ${C.fmtLen(C.lenLL(it.pts))}` : `Area ${C.fmtArea(C.areaLL(it.pts, it.holes))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}`;
   const e = el0('div', 'gg-ball');
   e.innerHTML = `<div class="hd"><b class="n">${esc(it.name)}</b><div class="k">${TYPE[it.type]}${gPath(it) ? ` · ${esc(gPath(it))}` : ''} · ${k}</div></div><div class="bd"></div><div class="row"><button type="button" class="gg-b primary" data-ggball="edit" data-id="${it.id}">Edit</button><button type="button" class="gg-b" data-ggball="zoom" data-id="${it.id}">Zoom to it</button></div>`;
-  const bd = e.querySelector('.bd'), d = descEl(it.desc); if (d) bd.appendChild(d);
+  const bd = e.querySelector('.bd'), d = descEl(it.desc, P); if (d) bd.appendChild(d);
   if (rows.length) {
     const x = el0(d ? 'details' : 'div', 'x'); if (d) x.appendChild(el0('summary', '', `Extended data · ${full.length} field${full.length === 1 ? '' : 's'}`));
     if (full.length) { const tb = el0('table'); for (const r of full) { const tr = el0('tr'); tr.appendChild(el0('td', '', String(r.k).trim())); tr.appendChild(valInto(el0('td'), r.v)); tb.appendChild(tr); } x.appendChild(tb); }
@@ -425,7 +540,9 @@ function ballRoom() {
 }
 /** The balloon put where it fits, the map left where it is: above the item with its tip on it; with no room there, beside the item
     (right, else left), so that the item stays seen; in a map too small for that, inside the map all the same. */
-let BALL = null;
+let BALL = null, BALLN = 0;
+/** A balloon closed, and one that was still waiting for its pictures not opened. */
+function ballShut() { BALLN++; map.closePopup(); }
 function ballPlace(pop) {
   const e = pop && pop.isOpen && pop.isOpen() && pop.getElement && pop.getElement(); if (!e || !pop._ggBase) return;
   const put = (o, side) => { pop.options.offset = L.point(o); e.classList.toggle('gg-side', side); if (pop._updatePosition) pop._updatePosition(); else pop.update(); };
@@ -442,10 +559,17 @@ function ballPlace(pop) {
 }
 function gPick(id, at) {
   const it = gi(id); if (!it) return; G.sel = id; G.multi.clear(); gDraw(); layRender();
-  const rm = ballRoom(), rw = rm.x1 - rm.x0 - 34, base = it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4], e = ballEl(it), big = !!e.querySelector('.bd');
-  const pop = L.popup({ className: 'gg-pop', autoPan: false, maxWidth: Math.max(190, Math.min(440, rw)), minWidth: big ? Math.max(180, Math.min(250, rw)) : 50, offset: base }).setLatLng(at || gAt(it)).setContent(e);
-  pop._ggBase = base; pop.openOn(map); BALL = pop; ballPlace(pop);
-  const x = e.querySelector('details.x'); if (x) x.addEventListener('toggle', () => ballPlace(pop)); // (opened, it is taller: still inside the map)
+  const P = picBag(), e = ballEl(it, P), big = !!e.querySelector('.bd'), n = ++BALLN;
+  const open = () => {
+    if (n !== BALLN || !gi(id) || !shown()) { picsFree(P); return; } // (another item was clicked meanwhile, or this one is gone)
+    const rm = ballRoom(), rw = rm.x1 - rm.x0 - 34, base = it.type === 'pin' ? [0, -Math.round(22 * it.size)] : [0, -4], maxW = Math.max(190, Math.min(440, rw));
+    const pop = L.popup({ className: 'gg-pop', autoPan: false, maxWidth: maxW, minWidth: Math.max(big ? Math.max(180, Math.min(250, rw)) : 50, picsWide(P, maxW)), offset: base }).setLatLng(at || gAt(it)).setContent(e);
+    pop.on('remove', () => { picsFree(P); if (BALL === pop) BALL = null; }); // (closed: the addresses made for its pictures are given back)
+    P.pop = pop; pop._ggBase = base; pop.openOn(map); BALL = pop; ballPlace(pop);
+    const x = e.querySelector('details.x'); if (x) x.addEventListener('toggle', () => ballPlace(pop)); // (opened, it is taller: still inside the map)
+  };
+  // (beta 7.57, Globe photos) with pictures: they are read first (they are on the computer: a moment), so that the balloon opens at its size
+  if (P.want.length) picsLoad(P, 350).then(open); else open();
 }
 // Leaflet drops a move asked for while a zoom is still animating (Enter pressed twice, quickly): keep the last one and make it then.
 let jumpTo = null;
@@ -458,8 +582,9 @@ async function gDelete(id) {
   const it = gi(id); if (!it) return; const U = C.under(G.items, id, IX()), all = new Set(U.map((x) => x.id));
   const yes = await A.ask(`Delete “${it.name}”?`, it.type === 'folder' && all.size > 1 ? `The folder and the ${(all.size - 1).toLocaleString('en')} item${all.size === 2 ? '' : 's'} in it are removed from the Layers.` : 'It is removed from the Layers.', [{ label: 'Cancel', value: false }, { label: 'Delete', value: true, primary: true }]);
   if (!yes || !gi(id)) return;
-  for (const x of U) mark(x); if (G.ord) dOrd = true;
-  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); map.closePopup(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
+  const was = new Set(); for (const x of U) { mark(x); picsOf(x, was); } if (G.ord) dOrd = true;
+  G.items = G.items.filter((x) => !all.has(x.id)); G.ix = null; if (all.has(G.sel)) G.sel = null; for (const k of [...G.multi]) if (all.has(k)) G.multi.delete(k); if (all.has(G.edit)) edClose(); ballShut(); gDraw(); layRender(); log('globe.delete', { type: it.type, n: all.size });
+  if (was.size) picForget(was); // ((beta 7.57) its pictures, once no other item shows them)
 }
 
 /* ================= the Layers pane =================
@@ -494,7 +619,7 @@ function pickMany(it, range) {
   if (i0 >= 0 && i1 >= 0) { G.multi = new Set(); for (let i = Math.min(i0, i1); i <= Math.max(i0, i1); i++) G.multi.add(R[i].it.id); }
   else { if (!multiOn()) G.multi = new Set(G.sel && gi(G.sel) ? [G.sel] : []);
     if (G.multi.has(it.id) && G.multi.size > 1) { G.multi.delete(it.id); if (G.sel === it.id) G.sel = [...G.multi].pop(); } else { G.multi.add(it.id); G.sel = it.id; } }
-  map.closePopup(); gDraw(); layRender();
+  ballShut(); gDraw(); layRender();
 }
 /* ---- rows dragged to another place ---- */
 const DND = { id: null, pid: null, on: false, x: 0, y: 0, lx: 0, ly: 0, ids: null, tgt: null, where: null, ok: false, v: 0, t: 0, just: false };
@@ -628,6 +753,7 @@ function folderMenu(f, x, y) {
     { t: 'New folder', ico: MI.folder, do: () => newIn(fid, 'folder') }, { t: 'New pin', ico: MI.pin, do: () => newIn(fid, 'pin') }, { t: 'New path', ico: MI.line, do: () => newIn(fid, 'line') }, { t: 'New polygon', ico: MI.poly, do: () => newIn(fid, 'poly') },
     ...(f ? ['-', ...clipRows([f.id], f)] : clipHas() ? ['-', { t: 'Paste', ico: MI.paste, do: () => clipPaste(null) }] : []), // (the whole Layers: Paste, at the end of the list)
     '-', { t: 'Import KMZ, KML or CSV…', ico: MI.imp, do: () => impPick(fid) }, { t: f ? 'Export this folder as KMZ' : 'Export KMZ', ico: MI.exp, do: () => kmzOpen(fid) },
+    ...(f ? [] : ['-', { t: 'Back up the Globe', ico: MI.exp, do: () => { bakSave().catch(() => say('The backup could not be made.', 5200)); } }, { t: 'Restore the Globe from a backup…', ico: MI.imp, do: () => impPick(null, true) }]), // ((beta 7.57, C7) the Globe's own backup)
     ...(f ? ['-', { t: 'Edit: name, icon and style of all in it', ico: I_ED, do: () => edOpen(f.id, true) }, { t: 'Delete', ico: I_DEL, danger: true, do: () => gDelete(f.id) }] : []),
   ]);
 }
@@ -655,7 +781,7 @@ function pickedMenu(it, x, y) { const ids = [...G.multi]; menuOpen(x, y, `${ids.
 const CLIP = { list: null, ids: null, cut: false, set: new Set() };
 const nIt = (n) => `${n.toLocaleString('en')} item${n === 1 ? '' : 's'}`;
 const clipHas = () => (CLIP.cut ? CLIP.ids.some((id) => gi(id)) : !!(CLIP.list && CLIP.list.length));
-function clipClear() { CLIP.list = null; CLIP.ids = null; CLIP.cut = false; CLIP.set = new Set(); }
+function clipClear() { if (CLIP.list) { const was = new Set(); for (const x of CLIP.list) picsOf(x, was); if (was.size) picForget(was); } CLIP.list = null; CLIP.ids = null; CLIP.cut = false; CLIP.set = new Set(); }
 /** In words: "1 pin", "1 folder and the 12 items in it", "3 items (15 with what is in the folders)". */
 const clipWhat = (tops, all) => (tops.length === 1 ? `1 ${TYPE[tops[0].type].toLowerCase()}${all > 1 ? ` and the ${nIt(all - 1)} in it` : ''}` : `${nIt(tops.length)}${all > tops.length ? ` (${all.toLocaleString('en')} with what is in the folders)` : ''}`);
 const clipRows = (ids, T) => [{ t: 'Copy', ico: MI.copy, do: () => clipTake(ids, false) }, { t: 'Cut', ico: MI.cut, do: () => clipTake(ids, true) }, ...(clipHas() ? [{ t: 'Paste', ico: MI.paste, do: () => clipPaste(T) }] : [])];
@@ -694,7 +820,7 @@ function clipPaste(T) {
   }
   if (!tops.length) return false;
   let f = null; for (let p = tops[0].parent ? gi(tops[0].parent) : null, g = 0; p && g < 500; p = p.parent ? gi(p.parent) : null, g++) { if (!f) f = p; openF(p.id); } // (its folders shown open: the pasted rows are seen)
-  G.sel = tops[0].id; G.multi = new Set(tops.length > 1 ? tops.map((x) => x.id) : []); map.closePopup(); gDraw(); layRender(); laySee(G.sel);
+  G.sel = tops[0].id; G.multi = new Set(tops.length > 1 ? tops.map((x) => x.id) : []); ballShut(); gDraw(); layRender(); laySee(G.sel);
   say(`${cut ? 'Moved' : 'Pasted'}: ${clipWhat(tops, all)}${f ? `, into “${f.name}”` : ''}.`, 3600, `Globe: ${all} items ${cut ? 'cut and pasted' : 'pasted'}`); return true;
 }
 
@@ -715,12 +841,14 @@ function edPlace() { // where it was left the last time, else at the right of th
 }
 function edKeep() { const E = $('ggEd'); if (E.hidden) return; try { localStorage.setItem(LS_ED, JSON.stringify({ l: E.offsetLeft, t: E.offsetTop, w: E.offsetWidth, h: E.offsetHeight })); } catch (e) { /* not kept */ } }
 function edOpen(id, nameFocus) {
-  const it = gi(id); if (!it || !shown()) return; if (D) drawCancel(true); menuClose(); map.closePopup();
-  G.edit = id; G.sel = id; const E = $('ggEd'); if (E.hidden) { E.hidden = false; edPlace(); }
+  const it = gi(id); if (!it || !shown()) return; if (D) drawCancel(true); menuClose(); ballShut();
+  edPics(); G.edit = id; G.sel = id; PIC.ed = picsOf(it); const E = $('ggEd'); if (E.hidden) { E.hidden = false; edPlace(); }
   $('ggEdName').value = it.name; edRender(); gDraw(); layRender();
   if (nameFocus) setTimeout(() => { const n = $('ggEdName'); if (n && G.edit === id) { n.focus(); n.select(); } }, 30);
 }
-function edClose() { const was = G.edit; G.edit = null; const E = $('ggEd'); if (E) E.hidden = true; if (was) gDraw(); }
+/** (beta 7.57) The editor leaves an item: the pictures its description showed when it was opened and no longer shows may go (picForget). */
+function edPics() { const it = G.edit && gi(G.edit), was = PIC.ed; PIC.ed = null; if (!was || !was.size) return; const now = picsOf(it); const gone = [...was].filter((h) => !now.has(h)); if (gone.length) picForget(gone); }
+function edClose() { edPics(); const was = G.edit; G.edit = null; const E = $('ggEd'); if (E) E.hidden = true; if (was) gDraw(); }
 const pct = (v) => Math.round((1 - v) * 100);
 function edRender() {
   const it = gi(G.edit); if (!it || !ready) return; const tabs = tabsOf(it); if (!tabs.includes(G.tab)) G.tab = 'desc';
@@ -745,13 +873,15 @@ function edRender() {
     H.push(`<label class="gg-field" for="ggEdParent">In folder<select id="ggEdParent" data-f="parent"><option value="">(the top of the list)</option>${folders.map((f) => `<option value="${f.id}"${f.id === it.parent ? ' selected' : ''}>${esc(gPath(f) ? `${gPath(f)} › ${f.name}` : f.name)}</option>`).join('')}</select></label>`);
     if (it.type === 'pin') H.push(`<div class="gg-field">Place<span class="ro" id="ggEdPlace">${C.fmtLL(it.lat, it.lon)}</span><small>Drag the pin on the map to move it.</small></div>`);
     else if (it.type === 'line') H.push(`<div class="gg-field">Length<span class="ro">${C.fmtLen(C.lenLL(it.pts))} · ${it.pts.length} points</span></div>`);
-    else if (it.type === 'poly') H.push(`<div class="gg-field">Area<span class="ro">${C.fmtArea(C.areaLL(it.pts))} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}</span></div>`);
+    else if (it.type === 'poly') H.push(`<div class="gg-field">Area<span class="ro">${C.fmtArea(C.areaLL(it.pts, it.holes))}${it.holes ? ` (its ${it.holes.length === 1 ? 'hole' : `${it.holes.length} holes`} left out)` : ''} · round it ${C.fmtLen(C.lenLL([...it.pts, it.pts[0]]))}</span></div>`);
     else H.push(`<div class="gg-field">In this folder<span class="ro">${n(S.pin.n, 'pin')}, ${n(S.line.n, 'path')}, ${n(S.poly.n, 'polygon')}</span><small>Icon and Style &amp; colour give all of them one look.</small></div>`);
   } else if (G.tab === 'icon') {
     if (fold && !S.pin.n) H.push('<p class="gg-note">No pin in this folder yet. A pin put in it later keeps its own icon until one is picked here.</p>');
     else { const o = fold ? S.pin : it, g = fold ? 'pin' : '';
       if (fold) H.push(`<p class="gg-note">One icon for the ${n(S.pin.n, 'pin')} in this folder (and in the folders inside it).</p>`);
-      H.push(`<div class="gg-field">Icon<div class="gg-icons">${ICONS.map((I) => `<button type="button" data-a="icon" data-g="${g}" data-v="${I.id}" aria-pressed="${I.id === o.icon}" aria-label="${I.n}" title="${I.n}">${pinSvg(I.id, o.color || '#1c7ed6', 26)}</button>`).join('')}</div></div>`, rng(g, 'size', 'Size', 0.6, 2.4, 0.1, val(o, 'size', 1), outv(o, 'size', `${(+val(o, 'size', 1)).toFixed(1)} ×`))); }
+      const own = !fold && it.ic; // ((beta 7.57, Globe icons) the pin's own icon, from its file: shown first; one of the Globe's picked takes its place)
+      if (own) H.push(`<p class="gg-note">This pin has its own icon, from the file it came from. Pick one of the Globe's icons to use that instead.</p>`);
+      H.push(`<div class="gg-field">Icon<div class="gg-icons">${own ? `<button type="button" data-a="icon" data-g="" data-v="" aria-pressed="true" aria-label="Its own icon" title="Its own icon (from its file)">${icUrl(it) ? `<img class="gg-own" src="${esc(icUrl(it))}" alt="" style="width:26px;height:26px">` : pinSvg(it.icon, it.color, 26)}</button>` : ''}${ICONS.map((I) => `<button type="button" data-a="icon" data-g="${g}" data-v="${I.id}" aria-pressed="${!own && I.id === o.icon}" aria-label="${I.n}" title="${I.n}">${pinSvg(I.id, o.color || '#1c7ed6', 26)}</button>`).join('')}</div></div>`, rng(g, 'size', 'Size', 0.6, 2.4, 0.1, val(o, 'size', 1), outv(o, 'size', `${(+val(o, 'size', 1)).toFixed(1)} ×`))); }
   } else if (fold) {
     if (!S.pin.n && !S.line.n && !S.poly.n) H.push('<p class="gg-note">Nothing in this folder yet. What is put in it later keeps its own look until one is picked here.</p>');
     else H.push('<p class="gg-note">One look for all that is in this folder (and in the folders inside it). What you do not touch stays as each has it.</p>');
@@ -765,7 +895,9 @@ function edRender() {
 }
 const edLast = (it) => { if (it.type !== 'folder') G.last[it.type] = { ...G.last[it.type], ...Object.fromEntries(Object.keys(G.last[it.type]).map((k) => [k, it[k] === undefined ? G.last[it.type][k] : it[k]])) }; };
 /** One change of the look, on an element or (g: pin, line, poly) on all of that kind under a folder. */
-function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) { const ch = []; C.shareLook(G.items, it.id, { [g]: { [key]: v } }, IX(), ch); for (const x of ch) mark(x); } } else { it[key] = v; edLast(it); mark(it); } }
+function edLook(it, g, key, v) { if (it.type === 'folder') { if (g && C.SHARE_KEYS[g] && C.SHARE_KEYS[g].includes(key)) { const ch = []; C.shareLook(G.items, it.id, { [g]: { [key]: v } }, IX(), ch); for (const x of ch) mark(x);
+      if (key === 'icon' && g === 'pin') { const was = new Set(); for (const x of C.under(G.items, it.id, IX())) if (x.type === 'pin' && x.ic) { was.add(x.ic); delete x.ic; mark(x); } if (was.size) picForget(was); } } } // ((beta 7.57, Globe icons) one icon for all: their own icons give way)
+  else { it[key] = v; if (key === 'icon' && it.ic) delete it.ic; edLast(it); mark(it); } }
 function edWire() {
   const E = $('ggEd'), Hd = $('ggEdHead'); let d = null;
   Hd.addEventListener('pointerdown', (e) => { if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return; d = { x: e.clientX - E.offsetLeft, y: e.clientY - E.offsetTop }; try { Hd.setPointerCapture(e.pointerId); } catch (x) { /* no capture */ } e.preventDefault(); });
@@ -791,7 +923,7 @@ function edWire() {
   E.addEventListener('click', (e) => {
     const tb = e.target.closest('[data-tab]'); if (tb) { G.tab = tb.dataset.tab; edRender(); return; }
     const a = e.target.closest('[data-a]'), it = gi(G.edit); if (!a || !it) return; const k = a.dataset.a, v = a.dataset.v, g = a.dataset.g || '';
-    if (k === 'icon') edLook(it, g, 'icon', iconOf(v).id); else if (k === 'color' || k === 'fill') edLook(it, g, k, hexOk(v)); else if (k === 'lcol') edLook(it, g, 'lcol', v ? hexOk(v) : null);
+    if (k === 'icon') { if (!v) return; edLook(it, g, 'icon', iconOf(v).id); } else if (k === 'color' || k === 'fill') edLook(it, g, k, hexOk(v)); else if (k === 'lcol') edLook(it, g, 'lcol', v ? hexOk(v) : null);
     else if (k === 'addrow') { it.data.push({ k: '', v: '' }); mark(it); edRender(); const n = $(`ggEdk${it.data.length - 1}`); if (n) n.focus(); return; }
     else if (k === 'delrow') it.data.splice(+v, 1);
     else return;
@@ -832,7 +964,7 @@ const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1
 const dPts = () => { const out = D.start ? [D.start] : []; for (const l of D.legs) for (const p of l.pts) if (!same(out[out.length - 1], p)) out.push(p); return out; };
 const dTotal = () => D.legs.reduce((s, l) => s + C.lenLL(l.pts), 0);
 function toolStart(tool, into) {
-  if (!shown()) return; if (D) drawCancel(true); edClose(); map.closePopup(); menuClose();
+  if (!shown()) return; if (D) drawCancel(true); edClose(); ballShut(); menuClose();
   D = { tool, mode: 'roads', start: null, legs: [], note: null, cursor: null, cpx: null, stroke: null, skip: false, into, cont: null, q: Promise.resolve(), busy: 0, roads: null, dz: map.doubleClickZoom.enabled() };
   map.doubleClickZoom.disable(); document.body.classList.add('gg-drawing'); map.getContainer().classList.add('gg-tool'); drawUpd();
 }
@@ -963,7 +1095,8 @@ function drawWire() {
   mc.addEventListener('pointerup', up, true); mc.addEventListener('pointercancel', up, true);
   mc.addEventListener('contextmenu', (e) => { if (!D) return; e.preventDefault(); drawUndo(); });
   // the balloon of a click: its two buttons
-  mc.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { map.closePopup(); edOpen(it.id); } else { gZoom(it); ballPlace(BALL); } });
+  mc.addEventListener('click', (e) => { const pb = e.target.closest && e.target.closest('[data-ggpic]'); if (pb) { const im = pb.querySelector('img'); viewOpen(pb.dataset.ggpic, im && im.alt); return; } // (a picture of the balloon: larger)
+    const b = e.target.closest && e.target.closest('[data-ggball]'); if (!b) return; const it = gi(b.dataset.id); if (!it) return; if (b.dataset.ggball === 'edit') { ballShut(); edOpen(it.id); } else { gZoom(it); ballPlace(BALL); } });
 }
 
 /* ================= Export KMZ: everything, one folder, or one element =================
@@ -972,30 +1105,46 @@ let KMZ_ROOT = null; // the folder or the element being exported (null: everythi
 const KMZ_SHOW = 5000; // (more items than this: the KML is not shown as text, the KMZ is saved)
 const gSub = (rootId) => (rootId && gi(rootId) ? C.under(G.items, rootId, IX()) : G.items);
 const kmzName = () => { const r = KMZ_ROOT && gi(KMZ_ROOT), p = A.project && A.project(); return r ? r.name : `Table-top plan${p ? ` · ${p}` : ''}`; };
-const kmlOpt = (icons) => ({ name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; } });
+let KMZ_PX = null; // (beta 7.57, Globe photos) the pictures of what is being exported, each with the file it is written to: { names, files, miss }
+const kmlOpt = (icons) => ({ name: kmzName(), icons, root: KMZ_ROOT && gi(KMZ_ROOT) ? KMZ_ROOT : null, hot: (id) => { const I = iconOf(id); return [I.ax || 0.5, I.b ? 0.045 : 0.5]; }, pics: KMZ_PX ? (h) => KMZ_PX.names.get(h) || null : null });
 const kmlNow = (icons) => C.buildGlobeKml(G.items, kmlOpt(icons));
-function kmzOpen(rootId) {
+/** (beta 7.57, Globe photos) The pictures the items show, for their KMZ: each kept one goes into files/ under the name its file had when it
+    was imported (a second picture of the same name: name_2.jpg), once, however many items show it, and is not read into memory here.
+    taken: the names files/ already has (the pins' own icons). Returns { names: hash → its path in the KMZ, files: for C.zipPack, miss: how
+    many pictures the items name that are not kept on this computer (they stay as they are written, and show as [picture]) }. */
+async function kmzPics(items, taken) {
+  const hs = new Set(), ic = new Set(); for (const it of items) { if (it.ic) { hs.add(it.ic); ic.add(it.ic); } const d = it.desc; if (!d || d.length < 15 || d.indexOf('gimg:') < 0) continue; for (const src of C.imgSrcs(d)) { const h = C.picOf(src); if (h) hs.add(h); } }
+  const names = new Map(), files = [], name = C.picNamer(taken); let miss = 0, icons = 0;
+  for (const h of hs) { let r = null; try { r = await picGet(h); } catch (e) { r = null; } if (!r || !r.b) { miss++; continue; } const f = `files/${name(r.n, r.t)}`; names.set(h, f); files.push({ name: f, blob: r.b, crc: r.c }); if (ic.has(h)) icons++; }
+  return { names, files, miss, icons, photos: files.length - icons }; // ((beta 7.57, Globe icons) icons: how many of the files are pins' own icons)
+}
+const iconFiles = (items) => { const out = new Set(); for (const it of items) if (it.type === 'pin') out.add(C.kmlIconFile(it).replace(/^files\//, '').toLowerCase()); return out; };
+async function kmzOpen(rootId) {
   if (!shown()) return; if (D) drawCancel(true); menuClose(); const r = rootId && gi(rootId); KMZ_ROOT = r ? r.id : null;
   const S0 = gSub(KMZ_ROOT), c = { folder: 0, pin: 0, line: 0, poly: 0 }, n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`; for (const x of S0) c[x.type]++;
   if (!(c.pin + c.line + c.poly)) { say(r ? 'Nothing to export in this folder yet.' : 'Nothing to export yet: add a pin, a path or a polygon first.', 3200); return; }
+  const px = await kmzPics(S0, iconFiles(S0)); if (KMZ_ROOT !== (r ? r.id : null)) return; KMZ_PX = px; // (asked again for something else meanwhile: that one is shown)
   $('ggKmzT').textContent = r ? `Export KMZ · ${r.name}` : 'Export KMZ';
   const big = S0.length > KMZ_SHOW;
-  $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`) + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
+  $('ggKmzSum').textContent = (r && r.type !== 'folder' ? `This ${TYPE[r.type].toLowerCase()} only, with its look, description and extended data.` : `${n(c.folder, 'folder')}, ${n(c.pin, 'pin')}, ${n(c.line, 'path')}, ${n(c.poly, 'polygon')}${r ? ' (this folder only)' : ''}. Hidden items go in too, unticked.`)
+    + (px.photos ? ` ${n(px.photos, 'photo')} of the descriptions ${px.photos === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.icons ? ` ${n(px.icons, 'icon')} of the pins' own ${px.icons === 1 ? 'goes' : 'go'} into the KMZ (files/).` : '') + (px.miss ? ` ${n(px.miss, 'picture')} ${px.miss === 1 ? 'is' : 'are'} not kept on this computer: left out.` : '') + (big ? ' A large plan: its KML is not shown here, save the KMZ.' : '');
   $('ggKmzText').value = big ? '' : kmlNow(true); $('ggKmzTextF').hidden = big; $('ggKmzCopy').hidden = big; $('ggKmzSay').textContent = ''; $('ggKmz').hidden = false; $('ggKmzSave').focus();
 }
 function svgPng(svg, px) { return new Promise((res) => { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(im, 0, 0, px, px); c.toBlob((b) => { if (!b) { res(null); return; } b.arrayBuffer().then((ab) => res(new Uint8Array(ab))).catch(() => res(null)); }, 'image/png'); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; }); }
-/** The KMZ as its parts in order ({ parts, size }: new Blob(parts)): doc.kml packed, then the pins' pictures. */
+/** The KMZ as its parts in order ({ parts, size, pics, miss }: new Blob(parts)): doc.kml packed, then the pins' pictures, then ((beta 7.57,
+    Globe photos) the photos of the descriptions, in files/ under their names, as they were kept: a part of the zip is then the kept photo itself). */
 async function kmzParts() {
-  const files = [], seen = new Set(); let ok = true;
-  for (const it of gSub(KMZ_ROOT)) { if (it.type !== 'pin') continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); }
-  return C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : [])]);
+  const files = [], seen = new Set(), sub = gSub(KMZ_ROOT); let ok = true;
+  const px = KMZ_PX = await kmzPics(sub, iconFiles(sub));
+  for (const it of sub) { if (it.type !== 'pin' || (it.ic && px.names.has(it.ic))) continue; const name = C.kmlIconFile(it); if (seen.has(name)) continue; seen.add(name); const png = await svgPng(pinSvg(it.icon, it.color, 64), 64); if (!png) { ok = false; break; } files.push({ name, data: png, pack: false }); } // ((beta 7.57) a pin with its own icon kept: that one, not the Globe's)
+  const z = await C.zipPack([{ name: 'doc.kml', pieces: C.kmlPieces(G.items, kmlOpt(ok)) }, ...(ok ? files : []), ...px.files]); z.pics = px.photos; z.icons = px.icons; z.miss = px.miss; return z;
 }
 function kmzWire() {
   $('ggKmzSave').addEventListener('click', async () => {
     const S0 = $('ggKmzSay'), r = KMZ_ROOT && gi(KMZ_ROOT), base = r ? C.fileSafe(r.name) : C.fileSafe(`G-eSAA table-top plan ${new Date().toISOString().slice(0, 10)}`), big = gSub(KMZ_ROOT).length > KMZ_SHOW; S0.textContent = 'Making the KMZ…';
-    let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (4 GB). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
+    let zip; try { zip = await kmzParts(); } catch (e) { S0.textContent = e && e.message === 'toobig' ? 'This plan is too large for one KMZ (a KMZ holds up to 4 GB and 65,535 files, photos included). Export it folder by folder: right-click a folder, Export this folder as KMZ.' : big ? 'The KMZ could not be made here.' : 'The KMZ could not be made here. Copy the KML instead.'; return; }
     const kb = Math.max(1, Math.round(zip.size / 1024));
-    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '' }); }
+    try { A.saveBlob(new Blob(zip.parts, { type: 'application/vnd.google-earth.kmz' }), `${base}.kmz`); S0.textContent = `${base}.kmz saved (${kb >= 10240 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toLocaleString('en')} KB`}${zip.pics ? `, with ${zip.pics.toLocaleString('en')} photo${zip.pics === 1 ? '' : 's'}` : ''}${zip.icons ? `${zip.pics ? ' and' : ', with'} ${zip.icons.toLocaleString('en')} icon${zip.icons === 1 ? '' : 's'} of the pins' own` : ''}). Open it in Google Earth.`; log('globe.export', { kb, n: gSub(KMZ_ROOT).length, one: r ? r.type : '', pics: zip.pics || 0, icons: zip.icons || 0, picsGone: zip.miss || 0 }); }
     catch (e) { S0.textContent = big ? 'This browser did not save the file.' : 'This browser did not save the file. Copy the KML instead.'; }
   });
   $('ggKmzCopy').addEventListener('click', () => { const t = $('ggKmzText'); const done = () => { $('ggKmzSay').textContent = 'The KML is copied.'; }; try { navigator.clipboard.writeText(t.value).then(done).catch(() => { t.focus(); t.select(); $('ggKmzSay').textContent = `Copying is not allowed here: the text is selected, press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; }); } catch (e) { t.focus(); t.select(); $('ggKmzSay').textContent = `The text is selected: press ${isMac ? 'Cmd' : 'Ctrl'}+C.`; } });
@@ -1005,8 +1154,8 @@ function kmzWire() {
 /* ================= Import: a KMZ or KML (folders, pins, paths, polygons, their looks and data), or a CSV of places (one pin a row) =================
    (beta 7.53) No limit on the file's size or on how many items it holds (the owner, 11 Dec: "import error limit to 30mb. can you remove this limit? i
    am dealing with a large number of data"): the file is read piece by piece, never held whole, with a count that goes up and a Cancel. */
-let IMP = null, impInto, IMPR = null; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for; a file being read: { stop }
-function impPick(into) { if (!shown()) return; menuClose(); impInto = into; const f = $('ggFile'); f.value = ''; f.click(); }
+let IMP = null, impInto, IMPR = null, impBak = false; // what a file gave, shown in the box until Import or Cancel; the folder the menu asked for; a file being read: { stop }; ((beta 7.57, C7) a backup was asked for (Restore))
+function impPick(into, bak) { if (!shown()) return; menuClose(); impInto = into; impBak = !!bak; const f = $('ggFile'); f.value = ''; f.click(); }
 const IMP_ERR = { notzip: 'This file is not a KMZ (a KMZ is a zip with a KML inside).', nokml: 'There is no KML inside this KMZ.', password: 'This KMZ is locked with a password.', packing: 'This KMZ is packed in a way the app cannot open.', nounpack: 'This browser cannot open a packed KMZ. Save it as KML in Google Earth, or use a current Chrome, Edge, Firefox or Safari.' };
 const streamOf = (b) => (b.stream ? b.stream() : new Response(b).body);
 async function impRead(file, into) {
@@ -1020,18 +1169,24 @@ async function impRead(file, into) {
   const known = ICONS.map((x) => x.id);
   try {
     let head; try { head = new Uint8Array(await file.slice(0, 200).arrayBuffer()); } catch (e) { fail('The file could not be read.'); return; }
+    if (impBak && !(head.length > 3 && head[0] === 0x50 && head[1] === 0x4b)) { impBak = false; fail(BAK_NOT); return; } // ((beta 7.57, C7) Restore was asked for: a file that is no ZIP is no backup)
     if ((head.length > 3 && head[0] === 0x50 && head[1] === 0x4b) || ext === 'kmz') {
-      const items = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
+      const items = [], dirs = []; let skipped = 0, title = '', cur = null, ci = -1, cn = '';
       const shut = () => { if (!cur) return; const r = cur.end(); cur = null; skipped += r.skipped; if (!ci) title = r.name; // (a second KML in the KMZ: a folder with that file's name)
         if (ci && r.items.length) { const fid = `f${ci}_top`; items.push({ id: fid, type: 'folder', name: cn.replace(/^.*\//, '').replace(/\.kml$/i, ''), parent: null, open: false, vis: true }); for (const x of r.items) if (x.parent == null) x.parent = fid; }
         for (const x of r.items) items.push(x); };
       count = () => items.length + (cur ? cur.count() : 0);
-      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, o); shut();
-      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into });
+      const dir = await C.zipDir(file);
+      if (impBak || dir.some((e) => e.name === C.BAK_HEAD)) { IMPR = null; $('ggImp').hidden = true; impBak = false; await bakRestore(file, 'globe', dir); return; } // ((beta 7.57, C7) a backup of the Globe (its own, or a project's made on a computer): restored)
+      await C.kmzEach(file, (kn, i) => { shut(); ci = i; cn = kn; dirs[i] = kn.replace(/[^/]*$/, ''); cur = C.kmlReader({ icons: known, pre: `f${i}_`, descMax: DESC_MAX }); return cur; }, { ...o, dir }); shut();
+      if (IMPR !== R) return; IMPR = null;
+      // (beta 7.57, Globe photos) what the items ask of the KMZ itself (the photos of their descriptions): looked up in its list now, read when Import is pressed
+      const baseOf = (x) => dirs[+(/^f(\d+)_/.exec(x.id) || [0, 0])[1]] || '';
+      impShow({ file: name, kind: 'KMZ', title: title || base, items, skipped, into, src: file, baseOf, pics: C.picPlan(items, dir, { max: PIC.max, baseOf }) });
     } else if (ext === 'kml' || /^\s*<(\?xml|kml)/i.test(new TextDecoder().decode(head))) {
       const run = async (enc, fatal) => { const rd = C.kmlReader({ icons: known, descMax: DESC_MAX }); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); } // (not UTF-8: read as the Windows text it then mostly is)
-      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into });
+      if (IMPR !== R) return; IMPR = null; impShow({ file: name, kind: 'KML', title: r.name || base, items: r.items, skipped: r.skipped, into, pics: C.picPlan(r.items, null, {}) }); // (a KML alone carries no pictures: the ones it asks for are counted and said)
     } else {
       const run = async (enc, fatal) => { const rd = C.csvReader(); count = () => rd.count(); read = 0; await C.textPump(streamOf(file), rd, { ...o, enc, fatal }); return rd.end(); };
       let r; try { r = await run('utf-8', true); } catch (e) { if (!(e instanceof TypeError)) throw e; r = await run('windows-1252', false); }
@@ -1047,6 +1202,21 @@ async function impRead(file, into) {
     fail(IMP_ERR[e && e.message] || 'The file could not be read: it is not a KMZ, a KML or a CSV the Globe understands.');
   }
 }
+/** (beta 7.57, Globe import) What the Import cuts of a file's items (C14: never without a word): names over 200 characters, descriptions
+    over DESC_MAX (cutD: the reader cut it), more than 200 fields of extended data (cutR: the reader kept the first 200), a field's name over
+    200 or its value over 2,000 characters (gClean cuts them). Returns { name, desc, rows, field }, each { n: how many, L: the first 3 names }. */
+function impCuts(o) {
+  const c = { name: { n: 0, L: [] }, desc: { n: 0, L: [] }, rows: { n: 0, L: [] }, field: { n: 0, L: [] } }, put = (k, nm) => { const x = c[k]; x.n++; if (x.L.length < 3) x.L.push(nm); };
+  if (String(o.title || '').length > 200) put('name', String(o.title));
+  for (const x of o.items || []) {
+    const nm = String(x.name == null ? '' : x.name), d = Array.isArray(x.data) ? x.data : null;
+    if (nm.length > 200) put('name', nm);
+    if (x.cutD || String(x.desc == null ? '' : x.desc).length > DESC_KEEP) put('desc', nm);
+    if (x.cutR || (d && d.length > 200)) put('rows', nm);
+    if (d) for (let i = 0, m = Math.min(d.length, 200); i < m; i++) { const r = d[i] || {}; if (String(r.k == null ? '' : r.k).length > 200 || String(r.v == null ? '' : r.v).length > 2000) { put('field', nm); break; } }
+  }
+  return c;
+}
 function impShow(o) {
   if (D) drawCancel(true); IMP = o; const S0 = $('ggImpSum'), M = $('ggImpMore'), n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`;
   $('ggImpT').textContent = `Import · ${o.file}`; M.textContent = '';
@@ -1060,28 +1230,223 @@ function impShow(o) {
     if (made > 20000) add('A large plan: zoomed out, the map shows a part of the pins and the names there is room for. Zoom in and the others show.');
     if (made > 500000) add('A very large plan: if this computer runs short of memory, import it in parts (in Google Earth, save one folder at a time).');
   }
+  const P = !o.error && any ? o.pics : null;
+  if (P) { // (beta 7.57, Globe photos) what is kept of the file's pictures, and what is left out: counted and named, never dropped without a word
+    const pn = (k) => n(k, 'picture'), nm = (L) => `${L.slice(0, 3).map((x) => String(x).replace(/^.*\//, '').slice(0, 60)).join(', ')}${L.length > 3 ? ', …' : ''}`;
+    if (P.photos) add(`${pn(P.photos)} of this file ${P.photos === 1 ? 'is' : 'are'} kept with the plan (the photos the descriptions show).`);
+    if (P.big.length) add(`${pn(P.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(P.big)}).`);
+    if (P.odd.length) add(`${n(P.odd.length, 'file')} left out: not a JPEG, PNG, GIF or WebP picture (${nm(P.odd)}).`);
+    if (P.miss.length) add(o.kind === 'KML' ? `${pn(P.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from). ${P.miss.length === 1 ? 'It shows' : 'Each shows'} as [picture].` : `${pn(P.miss.length)} not in this file (${nm(P.miss)}): ${P.miss.length === 1 ? 'it shows' : 'each shows'} as [picture].`);
+    const each = (k) => (k === 1 ? 'it shows' : 'each shows'); // ((beta 7.57, Globe import) the pictures that are no file of the zip: said too)
+    if (P.web) add(`${pn(P.web)} on the internet: not loaded (nothing is fetched); ${each(P.web)} as a link.`);
+    if (P.out) add(`${P.out === 1 ? '1 picture that is not a file' : `${pn(P.out)} that are not files`} of ${o.kind === 'KMZ' ? 'this' : 'a'} KMZ (written into its text, or on a computer\u2019s disk): ${each(P.out)} as [picture].`);
+    const I = P.ic, ni = (k) => n(k, 'icon'), pin = ' The Globe\u2019s own pin is drawn instead.'; // ((beta 7.57, Globe icons) the pins' own icons: kept, or why not)
+    if (I && I.n) add(`${ni(I.n)} of this file ${I.n === 1 ? 'is' : 'are'} kept with the plan (the pins\u2019 own).`);
+    if (I && I.big.length) add(`${ni(I.big.length)} left out: larger than ${sizeText(PIC.max)} (${nm(I.big)}).${pin}`);
+    if (I && I.odd.length) add(`${ni(I.odd.length)} left out: not a JPEG, PNG, GIF or WebP picture (${nm(I.odd)}).${pin}`);
+    if (I && I.miss.length) add(o.kind === 'KML' ? `${ni(I.miss.length)} not shown: a KML alone holds no pictures (they are in the KMZ it came from).${pin}` : `${ni(I.miss.length)} not in this file (${nm(I.miss)}).${pin}`);
+    if (I && I.web) add(`${n(I.web, 'pin')} with an icon on the internet: not loaded (nothing is fetched).${pin}`);
+  }
+  if (any) { // ((beta 7.57, Globe import) what is cut of the items, counted and named (the first 3), before Import is pressed)
+    const cu = o.cut = impCuts(o), nmI = (x) => `${x.L.map((t) => { t = t.replace(/\s+/g, ' ').trim(); return t.length > 60 ? `${t.slice(0, 57).trimEnd()}\u2026` : t; }).join(', ')}${x.n > x.L.length ? ', \u2026' : ''}`;
+    if (cu.name.n) add(`${n(cu.name.n, 'name')} cut to 200 characters (${nmI(cu.name)}).`);
+    if (cu.desc.n) add(`${n(cu.desc.n, 'description')} cut at ${DESC_MAX.toLocaleString('en')} characters (${nmI(cu.desc)}).`);
+    if (cu.rows.n) add(`${n(cu.rows.n, 'item')} with more than 200 fields of extended data: the first 200 kept (${nmI(cu.rows)}).`);
+    if (cu.field.n) add(`${n(cu.field.n, 'item')} with a field name over 200 or a value over 2,000 characters: cut there (${nmI(cu.field)}).`);
+  }
   if (!o.error && o.skipped) add(o.kind === 'CSV' ? `${n(o.skipped, 'row')} left out: no latitude and longitude.` : `${n(o.skipped, 'item')} left out: kinds the Globe does not draw (photos, overlays, tracks, links).`);
   const sel = $('ggImpInto'); sel.textContent = '';
   const opt = (v, t) => { const e = document.createElement('option'); e.value = v; e.textContent = t; sel.appendChild(e); }; opt('', '(the top of the list)'); for (const f of G.items) if (f.type === 'folder') opt(f.id, gPath(f) ? `${gPath(f)} › ${f.name}` : f.name);
   sel.value = o.into && gi(o.into) ? o.into : '';
   $('ggImpIntoF').hidden = !any; $('ggImpYes').hidden = !any; $('ggImpNo').textContent = any ? 'Cancel' : 'Close'; $('ggImp').hidden = false; (any ? $('ggImpYes') : $('ggImpNo')).focus();
 }
-function impDo() {
-  const o = IMP; IMP = null; $('ggImp').hidden = true; if (!o || o.error || !o.items) return;
-  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180;
+/** (beta 7.57, Globe photos) The pictures a KMZ's items ask for, taken out of it one after the other and kept (each once, under its hash): read
+    whole only up to the limit, a picture by its first bytes, never held together. Returns { got: the zip's file → its hash, fresh: the hashes
+    kept by this import (not there before), big, odd, bad: how many were left out (over the limit once unpacked; not a picture by its first
+    bytes; not readable, or not kept by the browser) }, or null when it was stopped (Cancel): what it had kept is then taken away again. */
+async function picsKeep(o, R) {
+  const P = o.pics, S0 = $('ggImpSum'), got = new Map(), fresh = new Set(), out = { got, fresh, big: 0, odd: 0, bad: 0 }; let i = 0, shownAt = 0, full = false;
+  PIC.hold++; try { // ((beta 7.57) no picture is deleted while these are kept)
+  for (const en of P.want) {
+    if (IMPR !== R || R.stop) break; i++;
+    const now = performance.now(); if (now - shownAt > 150) { shownAt = now; S0.textContent = `Keeping the pictures… ${i.toLocaleString('en')} of ${P.want.length.toLocaleString('en')}`; await new Promise((r) => setTimeout(r)); }
+    if (full) { out.bad++; continue; }
+    let u8 = null; try { u8 = await C.zipRead(o.src, en, PIC.max); } catch (e) { out.bad++; continue; }
+    if (!u8) { out.big++; continue; } const t = C.picType(u8); if (!t) { out.odd++; continue; }
+    const h = await C.picHash(u8);
+    try { if (!(await picHas(h))) { await picPut(h, { b: new Blob([u8], { type: t }), t, n: String(en.name).replace(/^.*[\\/]/, '').slice(0, 200), s: u8.length, c: C.crc32(u8), at: Date.now() }); fresh.add(h); } }
+    catch (e) { full = true; out.bad++; continue; } // (the browser keeps no more: the rest are left out, and said)
+    got.set(en.name, h);
+  }
+  if (IMPR !== R || R.stop) { if (fresh.size) picDel([...fresh]).catch(() => {}); return null; }
+  return out;
+  } finally { PIC.hold--; }
+}
+async function impDo() {
+  const o = IMP; IMP = null; if (!o || o.error || !o.items) { $('ggImp').hidden = true; return; }
+  const into = $('ggImpInto').value && gi($('ggImpInto').value) ? $('ggImpInto').value : null, ids = new Map(); let made = 0, a0 = 90, a1 = -90, b0 = 180, b1 = -180, K = null;
+  if (o.pics && o.pics.want.length && o.src) { // the file's pictures first: an item is put in the Layers once the pictures it shows are kept
+    const R = IMPR = { stop: false }; $('ggImpYes').hidden = true; $('ggImpIntoF').hidden = true; $('ggImpMore').textContent = ''; $('ggImpNo').textContent = 'Cancel';
+    try { K = await picsKeep(o, R); } catch (e) { K = { got: new Map(), fresh: new Set(), big: 0, odd: 0, bad: o.pics.want.length }; }
+    if (!K) { if (IMPR === R) IMPR = null; $('ggImp').hidden = true; return; } // (Cancel: nothing is imported)
+    IMPR = null;
+  }
+  $('ggImp').hidden = true;
+  // a picture's src: the Globe's key for the file it means, once that file is kept; left as it is written otherwise ([picture]). A src that a
+  // file itself wrote in the form of the Globe's key is no key: it could name a picture that never came from this file.
+  const OWN = /^\s*gimg:/i, fix = (raw) => (src) => { if (OWN.test(src)) return `x-${src.trim()}`; if (!K) return null; const en = o.pics.find(src, o.baseOf ? o.baseOf(raw) : ''), h = en && K.got.get(en.name); return h ? C.picKey(h) : null; };
+  const used = new Set(); let long = 0, icons = 0;
   const top = gAdd({ type: 'folder', name: String(o.title || 'Import').slice(0, 200), parent: into, open: true }), see = (lat, lon) => { if (lat < a0) a0 = lat; if (lat > a1) a1 = lat; if (lon < b0) b0 = lon; if (lon > b1) b1 = lon; };
-  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`; G.items.push(k); mark(k); ids.set(raw.id, k.id);
+  for (const raw of o.items) { const k = gClean(raw); if (!k) continue; k.parent = raw.parent != null && ids.has(raw.parent) ? ids.get(raw.parent) : top.id; k.id = `g${++G.seq}`;
+    if (k.desc.length > 9 && k.desc.search(/<img\b/i) >= 0) { const d = C.imgMap(k.desc, fix(raw)); if (d.length <= DESC_KEEP) k.desc = d; else { k.desc = C.imgMap(k.desc, (src) => (OWN.test(src) ? '' : null)); long++; } // (a description too long to name its pictures by their keys: it stays whole, they stay [picture])
+      if (K) for (const src of C.imgSrcs(k.desc)) { const h = C.picOf(src); if (h) used.add(h); } }
+    if (raw.ih && K && k.type === 'pin') { const en = o.pics.find(raw.ih, o.baseOf ? o.baseOf(raw) : ''), h = en && K.got.get(en.name); if (h) { k.ic = h; used.add(h); icons++; } } // ((beta 7.57, Globe icons) its own icon, kept)
+    G.items.push(k); mark(k); ids.set(raw.id, k.id);
     if (k.type !== 'folder') made++; if (k.type === 'pin') see(k.lat, k.lon); else if (k.pts) for (const q of k.pts) see(q[0], q[1]); }
   G.ix = null; if (G.ord) dOrd = true;
   { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of G.items) c[x.type]++; for (const t of Object.keys(c)) G.n[t] = Math.max(G.n[t], c[t]); }
   openF(into); G.sel = top.id; G.multi.clear(); globeSet(true); layOpen(); gDraw(); layRender();
   if (a1 >= a0) map.fitBounds(L.latLngBounds([[a0, b0], [a1, b1]]).pad(0.15), { maxZoom: 17, animate: false });
-  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”.`, 3600, `Globe: ${made} items imported`); log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0 });
+  if (K) { const idle = [...K.fresh].filter((h) => !used.has(h)); if (idle.length) picDel(idle).catch(() => {}); for (const [h, s] of ICN) if (s.bad) ICN.delete(h); } // (kept for a description that then could not name it: not left behind) (an icon not found before may be here now)
+  const n = (k, w) => `${k.toLocaleString('en')} ${w}${k === 1 ? '' : 's'}`, left = K ? [K.big && `${n(K.big, 'picture')} larger than ${sizeText(PIC.max)}`, K.odd && `${n(K.odd, 'file')} not a picture by ${K.odd === 1 ? 'its' : 'their'} first bytes`, K.bad && `${n(K.bad, 'picture')} that could not be read or kept`, long && `the pictures of ${n(long, 'description')} too long for them`].filter(Boolean) : [];
+  const cu = o.cut || impCuts(o), its = (k) => `${n(k, 'item')}${k === 1 ? "'s" : "'"}`; // ((beta 7.57, Globe import) what was cut, and the pictures not in the file: said at the end too)
+  const cut = [cu.name.n && n(cu.name.n, 'name'), cu.desc.n && n(cu.desc.n, 'description'), cu.rows.n && `${its(cu.rows.n)} extended data`, cu.field.n && `${its(cu.field.n)} fields`].filter(Boolean);
+  const away = o.pics ? o.pics.miss.length + (o.pics.web || 0) + (o.pics.out || 0) : 0;
+  say(`${made.toLocaleString('en')} item${made === 1 ? '' : 's'} imported into “${top.name}”${used.size ? `, with ${n(used.size, 'picture')}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}${cut.length ? ` Cut: ${cut.join(', ')}.` : ''}${away ? ` Not shown: ${n(away, 'picture')} not in the file.` : ''}`, left.length || cut.length || away ? 8000 : 3600, `Globe: ${made} items imported`);
+  log('globe.import', { kind: o.kind, n: made, skipped: o.skipped || 0, cutName: cu.name.n, cutDesc: cu.desc.n, cutRows: cu.rows.n, cutField: cu.field.n, ...(o.pics ? { pics: used.size, picsNotIn: o.pics.miss.length, picsWeb: o.pics.web || 0, picsOut: o.pics.out || 0, picsBig: o.pics.big.length + (K ? K.big : 0), picsOdd: o.pics.odd.length + (K ? K.odd : 0), picsBad: K ? K.bad : 0, icons, icMiss: o.pics.ic ? o.pics.ic.miss.length : 0, icBig: o.pics.ic ? o.pics.ic.big.length : 0, icOdd: o.pics.ic ? o.pics.ic.odd.length : 0, icWeb: o.pics.ic ? o.pics.ic.web : 0 } : {}) });
 }
 function impWire() {
   $('ggFile').addEventListener('change', () => { const f = $('ggFile').files && $('ggFile').files[0]; if (f) impRead(f, impInto); });
-  $('ggImpYes').addEventListener('click', impDo);
+  $('ggImpYes').addEventListener('click', () => { impDo().catch(() => { IMPR = null; $('ggImp').hidden = true; say('The import did not finish: the file could not be read to its end.', 5200); }); });
   $('ggImpNo').addEventListener('click', () => { IMP = null; if (IMPR) { IMPR.stop = true; IMPR = null; } $('ggImp').hidden = true; });
+  $('ggView').addEventListener('click', viewShut); // (a picture shown larger: a click anywhere closes it)
+}
+
+/* ================= the Globe's backup and restore (beta 7.57, C7) =================
+   The scan of 14 Dec (C7): the plan lived in this browser only, in no backup. Now there is one: the Layers, a right-click on their empty part,
+   Back up the Globe: one ZIP with the items as they are (folders, order, looks, ids) and the pictures kept with the plan (the photos and the
+   pins' own icons of part A), each once. On a computer, the project's own backup (Export › Back up the project) carries the same files
+   (globe/…), so the app's backup holds the Globe too. Restore: Restore the Globe from a backup… (or Import with that file), or Restore a
+   backup… of a project, on a computer. Onto an empty Globe it is put back as it was; onto a plan it asks: Keep both (the backup's plan in a
+   folder of its own, at the end of the Layers), Replace (the plan now goes; its pictures too, once no item uses them), or Cancel. A backup the
+   same as the plan asks nothing. Written piece by piece (a picture is put in as it is kept, never read again for it) and read piece by piece:
+   no limit but the ZIP's own (4 GB, 65,535 files), said when it is met. A picture comes back only under its own hash (its bytes are checked).
+   A phone or a tablet: nothing of it (their backups are as before). The log: counts only. */
+const BAK_NOT = 'This file is not a backup of the Globe. A backup is the ZIP that “Back up the Globe” makes, or a project’s backup made on a computer.';
+const BAK_BIG = 'The Globe’s plan is too large for one backup (a ZIP holds up to 4 GB and 65,535 files, photos included). Export it as KMZ, folder by folder, to keep it.';
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const u8Of = (t) => new TextEncoder().encode(t);
+const nPic = (k) => `${k.toLocaleString('en')} picture${k === 1 ? '' : 's'}`;
+/** A part of the plan as it is written into a backup: 1,000 items from the i-th on, each as gClean gives it (the same item, the same text,
+    however it was made: a folder made here has its fields in another order than one read back). */
+const bakText = (i) => JSON.stringify(G.items.slice(i, i + C.BAK_PART).map(gClean));
+/** The plan as it is written into a backup: its parts, in the order of the Layers, each as bytes with its CRC-32. */
+function bakParts() { const out = []; for (let i = 0; i < G.items.length; i += C.BAK_PART) { const u8 = u8Of(bakText(i)); out.push({ u8, crc: C.crc32(u8) }); } return out; }
+/** The plan is the same as a backup's (the CRC-32 of each of its parts). */
+function bakSame(sums) { if (sums.length !== Math.ceil(G.items.length / C.BAK_PART)) return false; for (let i = 0; i < sums.length; i++) if (C.crc32(u8Of(bakText(i * C.BAK_PART))) !== sums[i]) return false; return true; }
+/** The Globe's files for a backup: { files (for zipPack), n, pics, lost: pictures the plan names that this computer no longer has }; null
+    on a phone or a tablet, before the plan was read, or when the Layers are empty. */
+async function bakFiles() {
+  if (!ready || !desk()) return null; try { await GG.loaded; } catch (e) { return null; } if (!G.loaded || !G.items.length) return null;
+  gSaveNow(); const parts = bakParts(), hs = new Set(); for (const it of G.items) picsOf(it, hs);
+  const files = [], pics = []; let lost = 0;
+  for (const h of [...hs].sort()) { const r = await picGet(h); if (!r) { lost++; continue; } const f = C.bakPic(h, r.t); pics.push({ h, f, t: r.t, n: r.n || '', s: r.b.size, c: r.c }); files.push({ name: f, blob: r.b, crc: r.c }); }
+  const head = C.bakHead({ made: new Date().toISOString(), n: G.items.length, sums: parts.map((p) => p.crc), seq: G.seq, cnt: G.n, last: G.last, pics });
+  return { files: [{ name: C.BAK_HEAD, data: JSON.stringify(head) }, ...parts.map((p, i) => ({ name: C.bakPart(i), data: p.u8 })), ...files], n: G.items.length, pics: pics.length, lost };
+}
+/** Back up the Globe: a ZIP of its own, saved where the browser saves. */
+async function bakSave() {
+  menuClose(); const b = await bakFiles(); if (!b) { say('The Globe has nothing to back up: its Layers are empty.', 4200); return; }
+  let z; try { z = await C.zipPack(b.files); } catch (e) { if (e && e.message === 'toobig') { say(BAK_BIG, 9000, 'Globe: the backup is too large'); log('globe.backup', { n: b.n, pics: b.pics, big: 1 }); return; } throw e; }
+  A.saveBlob(new Blob(z.parts, { type: 'application/zip' }), `Globe_BACKUP_${ymd(new Date())}.zip`);
+  say(`Globe backup saved: ${nIt(b.n)}${b.pics ? `, ${nPic(b.pics)}` : ''} (${sizeText(z.size)}).${b.lost ? ` ${nPic(b.lost)} the plan names ${b.lost === 1 ? 'is' : 'are'} no longer on this computer: ${b.lost === 1 ? 'it shows' : 'they show'} as [picture].` : ''}`, b.lost ? 8000 : 4200, 'Globe: backup saved');
+  log('globe.backup', { n: b.n, pics: b.pics, lost: b.lost, mb: +(z.size / 1048576).toFixed(1) });
+}
+/** (C7) The project's backup made on a computer: its files and the Globe's in one ZIP (the project's stored as the app stores them). null: no
+    Globe to add (a phone, an empty plan), or it could not be added (said): the app then makes its backup as before. */
+async function backupWith(files) {
+  let b = null; try { b = await bakFiles(); } catch (e) { b = null; } if (!b) return null;
+  try { const z = await C.zipPack([...files.map((f) => ({ ...f, pack: false })), ...b.files]); log('globe.backup', { n: b.n, pics: b.pics, lost: b.lost, project: 1 }); return new Blob(z.parts, { type: 'application/zip' }); }
+  catch (e) { say(e && e.message === 'toobig' ? `The project’s backup was made without the Globe’s plan. ${BAK_BIG}` : 'The project’s backup was made without the Globe’s plan: it could not be added.', 9000, 'Globe: not in the backup'); return null; }
+}
+/** (C7) What a file holds of the Globe, on a computer: 'only' (a backup of the Globe), 'with' (a project's backup that holds it too), '' (none). */
+async function restoreKind(f) {
+  if (!ready || !desk() || !f) return '';
+  try { const dir = await C.zipDir(f); if (!dir.some((e) => e.name === C.BAK_HEAD)) return ''; return dir.some((e) => e.name === 'points.json' || e.name === 'polecam/points.json') ? 'with' : 'only'; } catch (e) { return ''; }
+}
+/** The items of a backup, checked as the kept plan is when it is read: each made whole by gClean, an id of the Globe's once (bad: how many
+    were not), a folder for each parent, no folder inside itself. */
+function bakList(raw) {
+  const items = [], by = new Map(); let bad = 0, max = 0;
+  for (const x of raw) { const k = gClean(x); if (!k || !/^g\d{1,9}$/.test(k.id) || by.has(k.id)) { bad++; continue; } items.push(k); by.set(k.id, k); if (idNo(k) > max) max = idNo(k); }
+  for (const it of items) { const f = it.parent && by.get(it.parent); if (it.parent && (!f || f.type !== 'folder')) it.parent = null; }
+  for (const it of items) { const seen = new Set([it.id]); for (let x = it; x.parent; x = by.get(x.parent)) { if (seen.has(x.parent)) { x.parent = null; break; } seen.add(x.parent); } }
+  return { items, bad, max };
+}
+/** The looks used last, from a backup: each checked as an item's would be. */
+const lastOf = (ol) => { const last = LAST0(); ol = ol && typeof ol === 'object' ? ol : {}; for (const t of ['pin', 'line', 'poly']) { const k = gClean({ ...last[t], ...(ol[t] && typeof ol[t] === 'object' ? ol[t] : {}), type: t, lat: 0, lon: 0, pts: [[0, 0], [0, 1], [1, 1]] }); if (k) for (const f of Object.keys(last[t])) last[t][f] = k[f]; } return last; };
+const kinds = (L) => { const c = { folder: 0, pin: 0, line: 0, poly: 0 }; for (const x of L) c[x.type]++; return c; };
+/** Restore the Globe from a backup. file: a File; from: 'globe' (its own Restore, or Import) or 'project' (Restore a backup… of a project);
+    dir0: the ZIP's list when it was read already. Returns true once restored (or the same already). */
+async function bakRestore(file, from, dir0) {
+  if (!ready || !desk() || !file) return false; try { await GG.loaded; } catch (e) { /* (not read: below) */ } if (!G.loaded) return false;
+  const own = from !== 'project'; let H = null, ix = null;
+  try {
+    const dir = dir0 || await C.zipDir(file); ix = new Map(); for (const e of dir) if (!ix.has(e.name)) ix.set(e.name, e);
+    const en = ix.get(C.BAK_HEAD); if (!en) { if (own) say(BAK_NOT, 6500, 'Globe: not a backup'); return false; }
+    const u8 = await C.zipRead(file, en, 16 * 1048576); H = u8 ? C.bakRead(JSON.parse(new TextDecoder().decode(u8))) : null;
+  } catch (e) { H = null; }
+  if (!H) { say('The Globe’s backup in this file could not be read (or a later version of the app made it): nothing was changed.', 7000, 'Globe: the backup could not be read'); log('globe.restore', { bad: 1, from }); return false; }
+  const have = G.items.length;
+  if (have && have === H.n && bakSame(H.sums)) { if (own) say('The Globe’s plan is the same as in this backup: nothing to restore.', 4200); log('globe.restore', { n: H.n, same: 1, from }); return true; }
+  const when = H.made ? ` (made ${new Date(H.made).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })})` : '';
+  const what = `${nIt(H.n)}${H.pics.length ? ` and ${nPic(H.pics.length)} (photos and icons)` : ''}`;
+  const pick = await A.ask(own ? 'Restore the Globe?' : 'This backup holds the Globe too', have
+    ? `The backup${when} holds a Globe plan of ${what}. The Globe has a plan of ${nIt(have)} now.\n\nKeep both: the backup’s plan is put in a folder of its own, at the end of the Layers. Replace: the plan of now is taken away and the backup’s is put in its place.`
+    : `The backup${when} holds a Globe plan of ${what}. The Globe is empty: the plan is put back as it was.`,
+    have ? [{ label: 'Cancel', value: '' }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }] : [{ label: 'Cancel', value: '' }, { label: 'Restore', value: 'replace', primary: true }]);
+  if (!pick) { log('globe.restore', { n: H.n, cancel: 1, from }); return false; }
+  // read, with a count and Cancel: the items first (each part checked by its CRC-32), then the pictures they name
+  if (IMPR) IMPR.stop = true; const R = IMPR = { stop: false }; IMP = null; if (D) drawCancel(true); menuClose();
+  const S0 = $('ggImpSum'); $('ggImpT').textContent = 'Restore the Globe'; $('ggImpMore').textContent = ''; $('ggImpIntoF').hidden = true; $('ggImpYes').hidden = true; $('ggImpNo').textContent = 'Cancel'; S0.textContent = 'Reading the backup…'; $('ggImp').hidden = false;
+  let shownAt = 0; const tick = async (t) => { const now = performance.now(); if (now - shownAt < 150) return; shownAt = now; S0.textContent = t; await new Promise((r) => setTimeout(r)); };
+  const fresh = new Set(), live = () => !R.stop && IMPR === R; let raw = [], Lst = null, got = 0, miss = 0, odd = 0, full = false, bad = false;
+  PIC.hold++; try { // (no picture is deleted while these are put back)
+    for (let i = 0; i < H.sums.length && live(); i++) {
+      const en = ix.get(C.bakPart(i)); if (!en) throw new Error('bad');
+      const u8 = await C.zipRead(file, en); if (!u8 || C.crc32(u8) !== H.sums[i]) throw new Error('bad'); const a = JSON.parse(new TextDecoder().decode(u8)); if (!Array.isArray(a)) throw new Error('bad');
+      for (const x of a) raw.push(x); await tick(`Reading the backup… ${raw.length.toLocaleString('en')} of ${H.n.toLocaleString('en')} items`);
+    }
+    if (live()) {
+      Lst = bakList(raw); raw = null; const want = new Set(); for (const it of Lst.items) picsOf(it, want); const listed = new Set(); let i = 0;
+      for (const p of H.pics) {
+        if (!live()) break; i++; listed.add(p.h); if (!want.has(p.h)) continue; await tick(`Putting the pictures back… ${i.toLocaleString('en')} of ${H.pics.length.toLocaleString('en')}`);
+        if (await picHas(p.h)) { got++; continue; } const en = ix.get(p.f); if (!en || full) { miss++; continue; }
+        let u8 = null; try { u8 = await C.zipRead(file, en, PIC.max); } catch (e) { u8 = null; }
+        const t = u8 && C.picType(u8); if (!t || (await C.picHash(u8)) !== p.h) { odd++; continue; } // (a picture only ever under the hash of its own bytes)
+        try { await picPut(p.h, { b: new Blob([u8], { type: t }), t, n: p.n, s: u8.length, c: C.crc32(u8), at: Date.now() }); fresh.add(p.h); got++; } catch (e) { full = true; miss++; } // (the browser keeps no more: said)
+      }
+      for (const h of want) if (!listed.has(h) && live() && !(await picHas(h))) miss++; // (named by an item, not in the backup: it was not on the computer that made it)
+    }
+  } catch (e) { bad = true; } finally { PIC.hold--; }
+  const ok = live() && !bad && Lst; if (IMPR === R) IMPR = null; $('ggImp').hidden = true;
+  if (!ok) { if (fresh.size) picDel([...fresh]).catch(() => {}); if (bad) say('The Globe’s backup in this file could not be read to its end: nothing was changed.', 7000, 'Globe: the backup could not be read'); log('globe.restore', { n: H.n, ...(bad ? { bad: 1 } : { cancel: 1 }), from }); return false; }
+  const how = have ? pick : 'replace', L0 = Lst.items, c = kinds(L0); let top = null;
+  if (how === 'replace') {
+    if (G.edit) edClose(); clipClear(); const old = new Set(); for (const it of G.items) picsOf(it, old);
+    G.items = L0; G.ix = null; G.seq = Math.max(H.seq, Lst.max); G.sel = null; G.multi.clear(); G.ord = true; G.last = lastOf(H.last);
+    const n = H.cnt || {}; G.n = { folder: Math.max(c.folder, numIn(n.folder, 0, 0, 1e9)), pin: Math.max(c.pin, numIn(n.pin, 0, 0, 1e9)), line: Math.max(c.line, numIn(n.line, 0, 0, 1e9)), poly: Math.max(c.poly, numIn(n.poly, 0, 0, 1e9)) };
+    mark(); const now = new Set(); for (const it of L0) picsOf(it, now); for (const h of now) old.delete(h); if (old.size) picForget([...old]); // (the pictures of the plan that went: deleted once the new list is kept, if nothing names them)
+  } else {
+    top = gAdd({ type: 'folder', name: `Globe backup${H.made ? ` of ${ymd(new Date(H.made))}` : ''}`, parent: null, open: true });
+    for (const k of C.pasteItems(L0, () => `g${++G.seq}`).made) { if (k.parent == null) k.parent = top.id; G.items.push(k); mark(k); }
+    G.ix = null; if (G.ord) dOrd = true; const all = kinds(G.items); for (const t of Object.keys(all)) G.n[t] = Math.max(G.n[t], all[t]); G.sel = top.id; G.multi.clear();
+  }
+  ballShut(); gDraw(); layRender(); findCompute();
+  const left = [Lst.bad && `${nIt(Lst.bad)} that could not be read`, miss && `${nPic(miss)} not in the backup or not kept by the browser (shown as [picture])`, odd && `${nPic(odd)} that did not match ${odd === 1 ? 'its' : 'their'} own (left out)`].filter(Boolean);
+  say(`The Globe’s plan was restored${top ? ` into the folder “${top.name}”` : ''}: ${nIt(L0.length)}${got ? `, ${nPic(got)}` : ''}.${left.length ? ` Left out: ${left.join('; ')}.` : ''}`, left.length ? 8000 : 4200, 'Globe: restored');
+  log('globe.restore', { n: L0.length, pics: got, miss, odd, bad: Lst.bad, how, from });
+  return true;
 }
 
 /* ================= Find: a site, an ID, a lat/long (above the Layers; Ctrl+F or Cmd+F) =================
@@ -1163,6 +1528,8 @@ function findWire() {
    find then). Esc: the menu, the list of matches, a drawing, the editor, rows that were cut. While drawing: Enter finishes, Backspace / Delete / Ctrl+Z undo.
    The map's own keys (W A S D and the arrows move it, + and - zoom) are the app's and stay as they are: nothing here takes them. */
 function keysWire() {
+  // (beta 7.57, Globe photos) Esc with a picture shown larger: that only, before anything else of the app hears the key (the app's own Esc closes a balloon: the one under the picture stays)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && viewShut()) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('keydown', (e) => {
     if (!desk()) return;
     const k = String(e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey, q = $('ggQ');
@@ -1223,6 +1590,7 @@ ${TOOL('close', I_X, 'Close', ' aria-label="Close the Globe tools"')}
 </section>
 <div id="ggCtx" hidden role="menu" aria-label="Layers menu"></div>
 <div class="overlay" id="ggImp" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggImpT"><h3 id="ggImpT">Import</h3><p id="ggImpSum"></p><div id="ggImpMore"></div><label class="gg-field" id="ggImpIntoF" for="ggImpInto">Put it in<select id="ggImpInto"></select></label><div class="gg-row" style="justify-content:flex-end"><button type="button" class="btn small" id="ggImpNo">Cancel</button><button type="button" class="btn small primary" id="ggImpYes">Import</button></div></div></div>
+<div id="ggView" hidden role="dialog" aria-modal="true" aria-label="Photo"><button type="button" aria-label="Close">×</button><img alt=""></div>
 <input type="file" id="ggFile" hidden accept=".kmz,.kml,.csv,.txt,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml,text/csv">
 <div class="overlay" id="ggKmz" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="ggKmzT"><h3 id="ggKmzT">Export KMZ</h3><p id="ggKmzSum"></p><div class="gg-row"><button type="button" class="btn small primary" id="ggKmzSave">Save the KMZ</button><button type="button" class="btn small" id="ggKmzCopy">Copy the KML</button><span style="flex:1"></span><button type="button" class="btn small" id="ggKmzClose">Close</button></div><span id="ggKmzSay" role="status"></span><label class="gg-field" id="ggKmzTextF" for="ggKmzText">doc.kml, the file inside the KMZ<textarea id="ggKmzText" readonly spellcheck="false"></textarea></label></div></div>`;
 
@@ -1238,7 +1606,7 @@ function layout(on, st) {
   if (on && !cv) cap.title = 'Capture view: the camera in the middle, as before'; else if (/^Capture view/.test(cap.title)) cap.removeAttribute('title');
   gb.title = cv ? 'Globe view: the Globe in the middle, its Layers' : 'Globe: table-top plan (KMZ)';
   if (!ready) return;
-  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
+  if (!on || cv) { if (D) drawCancel(true); edClose(); menuClose(); viewShut(); if (!on) findUnmark(); if (G.on) { G.on = false; document.body.classList.remove('gg-on'); gb.setAttribute('aria-pressed', 'false'); $('ggBar').hidden = true; } }
   if (on) paneApply();
   gDraw();
 }
@@ -1253,7 +1621,7 @@ function viewSet(cap) {
 }
 /** The tutorial is about to ring a control (its selector): the view that shows it, on a computer. */
 function forStep(hl) { if (!desk() || !hl) return; if (/#(captureBtn|mapSummary)\b/.test(hl)) viewSet(true); else if (/#(gg(Btn|Lay|LayImport|Split|Rows|Bar)|ppSel)\b/.test(hl)) viewSet(false); }
-const GG = { init, layout, forStep, busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden)) };
+const GG = { init, layout, forStep, backupWith, restoreKind, restoreOffer: (f) => bakRestore(f, 'project'), busy: () => !!(ready && (D || G.edit || IMPR || DND.on || !$('ggCtx').hidden || !$('ggView').hidden)) };
 function init(api) {
   if (ready || !api || !api.map || !api.L || !C || !$('ggBtn') || !$('ggLay') || !$('ggQ')) return false;
   A = api; map = api.map; L = api.L;
@@ -1264,9 +1632,9 @@ function init(api) {
   window.addEventListener('pagehide', gSaveNow); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gSaveNow(); });
   window.addEventListener('resize', () => { if (!$('ggEd').hidden) edClamp(); });
   layout(A.desk()); layRender(); findCompute(); findListRender(); drawUpd();
-  GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); });
-  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
-    CV, LV, DND, CLIP, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
+  GG.loaded = gLoad().then(() => { gDraw(); layRender(); findCompute(); setTimeout(() => { picSweep(true).catch(() => {}); }, 2500); }); // ((beta 7.57) what no item names any more, left behind: deleted
+  GG._t = { G, F, get D() { return D; }, tap: (lat, lon, shift) => drawTap({ lat, lng: lon }, { shiftKey: !!shift }), finish: drawFinish, undo: drawUndo, tool: toolStart, set: globeSet, view: viewSet, findGo, read: impRead, saveNow: gSaveNow, kml: (root) => { KMZ_ROOT = root || null; KMZ_PX = null; return kmlNow(true); }, kmz: async (root) => { KMZ_ROOT = root || null; const z = await kmzParts(); return new Uint8Array(await new Blob(z.parts).arrayBuffer()); },
+    bak: bakSave, bakFiles, restore: bakRestore, CV, LV, DND, CLIP, PIC, picKeys, picGet, picDel, show: gPick, copy: clipTake, paste: (id) => clipPaste(id ? gi(id) : null), hit: (x, y) => { const it = hitAt(L.point(x, y)); return it ? it.id : null; }, move: layMove, pick: pickMany, drawNow: gDraw, loadAgain: gLoad,
     at: (id) => { const it = gi(id); if (!it) return null; const q = gAt(it), p = map.latLngToContainerPoint(q); return it.type === 'pin' ? { x: p.x, y: p.y - (iconOf(it.icon).b ? Math.round(30 * it.size) * 0.45 : 0) } : { x: p.x, y: p.y }; } };
   return true;
 }

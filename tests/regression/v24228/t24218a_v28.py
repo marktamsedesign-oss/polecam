@@ -9,6 +9,10 @@ v2.42.18 (synthetic data only):
  B. Share: surveyor phone -> team leader phone: the whole project first, then only the changes (an edit, a new record, a deletion,
     a route change with a run added), numbered updates, a missing update said, a record newer on the leader's phone kept, the whole
     project again; Project details lists who sent which update.
+    Beta 7.57 (no merge; the owner: "two users' edits are never merged"): every share is the whole project, numbered; the leader's
+    phone, which has it, asks Replace / Keep both / Cancel and never puts the two copies together. B3 to B6b check that: Replace gives
+    the surveyor's copy (the edit, the new record, the deletion, the route); an update opened with Cancel changes nothing, with Keep
+    both opens beside the leader's copy; Replace takes the place of the leader's own edit and deletion, as its question says.
  C. A GLOBE user added by the sheet's Admin users tab only: the emailed code (a wrong try, then the right one), the jobs from the row
     and their change at the next read, the approval QR accepted by a phone whose list does not name the user, the row deleted ->
     GLOBE removed; the sheet's Site required (Yes / No / blank) and the admin box read-only."""
@@ -154,9 +158,12 @@ async def share_get(pg, choice, name):
     return f, dlg
 
 async def open_file(pg, f, button=None):
+    """Opens a shared file; the first question (beta 7.57: "Project from …": Cancel / Open; "… is already on this phone": Cancel / Keep both /
+    Replace) answered with the button named, else its primary one. Returns the question and the toast."""
+    await pg.evaluate("document.getElementById('sharedInput').value = ''")  # (the same file twice: Cancel, then Keep both)
     await pg.set_input_files('#sharedInput', f); await pg.wait_for_selector('#askBox:not([hidden])', timeout=30000); await W(pg, 300)
     dlg = await pg.evaluate("() => ({ t: document.getElementById('askTitle').textContent, x: document.getElementById('askText').textContent, b: [...document.querySelectorAll('#askBox button')].map((b) => b.textContent) })")
-    if button: await pg.locator('#askBox button', has_text=button).first.click()
+    if button: await pg.locator(f'#askBox button:text-is("{button}")').first.click()
     else: await pg.locator('#askBox button.primary').first.click()
     for _ in range(40):
         if not await pg.locator('#askBox:not([hidden])').count() and not await pg.locator('#busy:not([hidden])').count(): break
@@ -306,21 +313,24 @@ async def main():
         check('A13. no page errors (A)', not errs, errs[:5])
         await ctx.close()
 
-        # ======================= B. Share: surveyor -> team leader
+        # ======================= B. Share: surveyor -> team leader (beta 7.57, no merge: each share is the whole project; the leader's copy is
+        # replaced, kept beside, or left as it is. Before: only the changes, put into the leader's copy)
         cS, pS, eS = await new_ctx(p, OUT + '/ud_s'); qS = await admin_setup(pS, 'Juan Dela Cruz', 'juan.delacruz@example.com', None)
         cT, pT, eT = await new_ctx(p, OUT + '/ud_t'); qT = await admin_setup(pT, 'Ana Reyes', 'ana.reyes@example.com', None)
         await common.newproj(pS, 'survey', 'SHARE_PLAN', purpose='As-plan'); await close_sheets(pS)
         small = [r for r in recs if r['k'] in ('S0', 'P50', 'P100', 'P150', 'P200', 'P250')]
         sids = await pS.evaluate(ADD, ['SHARE_PLAN', small, [l for l in links if l[0] in ('S0', 'P50', 'P100', 'P150', 'P200') and l[1] in ('P50', 'P100', 'P150', 'P200', 'P250')], None])
+        REM = "([proj, pids]) => pids.map((pid) => (__polecam.points.find((x) => x.project === proj && x.poleId === pid) || {}).remarks)"  # (by pole ID: a copy kept beside has its own ids)
+        PIDS = [R[k]['poleId'] for k in ('P200', 'P50', 'P150')]
         f1, d1 = await share_get(pS, 'The whole project', 'share1.zip')
         z1 = zipfile.ZipFile(f1); b1 = json.loads(z1.read('bundle.json')); pj1 = json.loads(z1.read('p1/points.json'))
         m1 = await pS.evaluate("__polecam.S.meta.SHARE_PLAN.shares")
-        check('B1. the first share: only "The whole project" (the first share of a project is whole); the file is update 1, whole, all 6 records; the surveyor\'s phone keeps update 1 as shared; the sender\'s share count is not in the file',
-              'first share' in d1['x'] and d1['b'] == ['Cancel', 'The whole project'] and b1.get('update', {}).get('n') == 1 and b1['update']['full'] and len(pj1['points']) == 6 and m1['n'] == 1 and 'shares' not in pj1['meta'], (d1, b1.get('update'), m1))
+        check('B1. the first share: only "The whole project" (beta 7.57: every share is); the file is update 1, whole, all 6 records; the surveyor\'s phone keeps update 1 as shared; the sender\'s share count is not in the file',
+              d1['t'] == 'Share “SHARE_PLAN”' and 'This is update 1.' in d1['x'] and d1['b'] == ['Cancel', 'The whole project'] and b1.get('update', {}).get('n') == 1 and b1['update']['full'] and len(pj1['points']) == 6 and m1['n'] == 1 and 'shares' not in pj1['meta'], (d1, b1.get('update'), m1))
         g1, t1 = await open_file(pT, f1)
         tp = await pT.evaluate("__polecam.points.filter((x) => x.project === 'SHARE_PLAN').length")
-        check('B2. the team leader opens it: "Project from Juan Dela Cruz", update 1 · the whole project; Open the project; 6 records; the toast names the update',
-              g1['t'] == 'Project from Juan Dela Cruz' and 'update 1 · the whole project' in g1['x'] and 'Open the project' in g1['b'] and tp == 6 and 'update 1' in t1, (g1, t1, tp))
+        check('B2. the team leader opens it: "Project from Juan Dela Cruz", update 1, what it holds (Survey · 6 records); Cancel / Open; 6 records; the toast names the update',
+              g1['t'] == 'Project from Juan Dela Cruz' and 'update 1' in g1['x'] and 'Survey · 6 records' in g1['x'] and g1['b'] == ['Cancel', 'Open'] and tp == 6 and 'update 1' in t1, (g1, t1, tp))
         # the surveyor works: an edit, a new record, a deletion (the bin), a run added on a span (Route)
         await pS.evaluate("(id) => { const p = __polecam.points.find((x) => x.id === id); p.remarks = 'leaning, check'; p.updated = new Date().toISOString(); __polecam.persist(); }", sids['P100'])
         await pS.evaluate(ADD, ['SHARE_PLAN', [{'k': 'P300', 'element': 'Pole', 'poleId': 'CC-0300', 'poleType': 'Concrete', 'status': 'Existing', 'lat': at(300)[0], 'lon': at(300)[1], 'boq': {'owner': 'Electric', 'ownerName': 'DLPC'}}], None, '2030-01-01T00:00:00Z'])
@@ -329,50 +339,54 @@ async def main():
         await close_sheets(pS); await pS.click('#routeBtn'); await pS.wait_for_timeout(500); await pS.evaluate("document.body.classList.contains('routing') && __polecam.routeTools(true, true)"); await W(pS, 1200)
         a, b = R['P50'], R['P100']; await pS.evaluate("([la, lo]) => __polecam.mapView(la, lo, 18)", [(a['lat'] + b['lat']) / 2, (a['lon'] + b['lon']) / 2]); await W(pS, 600)
         pt = await pS.evaluate("([la, lo]) => __polecam.mapPt(la, lo)", [(a['lat'] + b['lat']) / 2, (a['lon'] * 3 + b['lon']) / 4])
-        await pS.mouse.click(pt[0], pt[1]); await W(pS, 600); await pS.click('#rbSpan button[data-rs=add]'); await W(pS, 400); await pS.click('#rbDone'); await W(pS, 400)
-        f2, d2 = await share_get(pS, 'Only the changes', 'share2.zip')
+        await pS.mouse.click(pt[0], pt[1]); await W(pS, 600)
+        if await pS.locator('#rbSpan').is_hidden(): await pS.evaluate("([a, b]) => __polecam.spanTap(a, b)", [sids['P50'], sids['P100']]); await W(pS, 600)  # (Dec 2026: the click no longer opened the span's panel here; the span tapped as span-allowance.spec does)
+        await pS.click('#rbSpan button[data-rs=add]'); await W(pS, 400); await pS.click('#rbDone'); await W(pS, 400)
+        f2, d2 = await share_get(pS, 'The whole project', 'share2.zip')
         z2 = zipfile.ZipFile(f2); b2 = json.loads(z2.read('bundle.json')); pj2 = json.loads(z2.read('p1/points.json'))
-        check('B3. the second share offers Only the changes · for your team leader (1 record changed · 1 new · 1 deleted · the route; update 2) and The whole project; the file has the 2 records, the deletion and the route with its run',
-              d2['b'][0] == 'Only the changes · for your team leader' and 'The whole project' in d2['b'] and '1 record changed' in d2['x'] and '1 new' in d2['x'] and '1 deleted' in d2['x'] and 'the route' in d2['x'] and 'This is update 2' in d2['x']
-              and b2['update'] == {'n': 2, 'full': False, 'sender': 'juan.delacruz@example.com'} and len(pj2['points']) == 2 and sids['P250'] in pj2['meta'].get('gone', {}) and any(len(l) == 4 for l in pj2['meta'].get('links', [])),
+        check('B3. the second share: nothing to choose (no "Only the changes · for your team leader"): the whole project again, update 2; the file has the 6 records (the edit, the new pole, not the deleted one) and the route with its run',
+              d2['b'] == ['Cancel', 'The whole project'] and 'This is update 2 (update 1 was shared' in d2['x'] and b2['update'].get('n') == 2 and b2['update'].get('full') is True and b2['update'].get('sender') == 'juan.delacruz@example.com'
+              and len(pj2['points']) == 6 and sids['P250'] not in {x['id'] for x in pj2['points']} and any(len(l) == 4 for l in pj2['meta'].get('links', [])),
               (d2, b2.get('update'), len(pj2['points'])))
-        g2, t2 = await open_file(pT, f2)
+        g2, t2 = await open_file(pT, f2, 'Replace')
         st = await pT.evaluate("""(ids) => { const P = __polecam.points.filter((x) => x.project === 'SHARE_PLAN'), m = __polecam.S.meta.SHARE_PLAN;
           return { n: P.length, rem: (P.find((x) => x.id === ids[0]) || {}).remarks, gone: !P.some((x) => x.id === ids[1]), runs: (m.links || []).filter((l) => l.length === 4).length, nLinks: (m.links || []).length,
             recv: m.recv, up: (m.updates || []).map((u) => [u.n, u.full, u.from, u.recs, u.gone, u.route]) }; }""", [sids['P100'], sids['P250']])
-        check('B4. the leader applies the changes ("Changes from Juan Dela Cruz", update 2: 1 record changed · 1 new · 1 deleted · the route; Apply changes): the edit is there, the new pole, the deleted pole gone, the route with its run (and without the deleted pole\'s span)',
-              g2['t'] == 'Changes from Juan Dela Cruz' and 'update 2' in g2['x'] and '1 record changed' in g2['x'] and '1 new' in g2['x'] and '1 deleted' in g2['x'] and 'the route' in g2['x'] and 'Apply changes' in g2['b']
-              and st['n'] == 6 and st['rem'] == 'leaning, check' and st['gone'] and st['runs'] == 2 and st['nLinks'] == 4 and st['up'][-1][:2] == [2, False], (g2, t2, st))
-        # update 3 is made but not sent to the leader; update 4 is opened: the leader's phone says update 3 is missing
+        check('B4. the leader has the project: "SHARE_PLAN is already on this phone" (update 2; Cancel / Keep both / Replace); Replace: the edit is there, the new pole, the deleted pole gone, the route with its run (and without the deleted pole\'s span)',
+              g2['t'] == 'SHARE_PLAN is already on this phone' and 'update 2' in g2['x'] and g2['b'] == ['Cancel', 'Keep both', 'Replace'] and 'replaced with the one from Juan (update 2)' in t2
+              and st['n'] == 6 and st['rem'] == 'leaning, check' and st['gone'] and st['runs'] == 2 and st['nLinks'] == 4 and st['up'][-1][:2] == [2, True], (g2, t2, st))
+        # update 3 is made but not opened by the leader; the leader edits P200 (newer there); the surveyor edits P200 and P50 and sends update 4
         await pS.evaluate("(id) => { const p = __polecam.points.find((x) => x.id === id); p.remarks = 'u3'; p.updated = new Date().toISOString(); __polecam.persist(); }", sids['P150'])
-        f3, d3 = await share_get(pS, 'Only the changes', 'share3.zip')
+        f3, d3 = await share_get(pS, 'The whole project', 'share3.zip')
         await W(pS, 1100)
-        # the leader edits P200 (newer there); the surveyor edits P200 and P50 before update 4
         await pS.evaluate("(ids) => ids.forEach((id) => { const p = __polecam.points.find((x) => x.id === id); p.remarks = 'u4 surveyor'; p.updated = new Date().toISOString(); }) || __polecam.persist()", [sids['P200'], sids['P50']])
         await W(pS, 1100)
         await pT.evaluate("(id) => { const p = __polecam.points.find((x) => x.id === id); p.remarks = 'leader edit'; p.updated = new Date(Date.now() + 60000).toISOString(); __polecam.persist(); }", sids['P200'])
-        f4, d4 = await share_get(pS, 'Only the changes', 'share4.zip')
-        g4, t4 = await open_file(pT, f4)
-        st4 = await pT.evaluate("(ids) => ids.map((id) => (__polecam.points.find((x) => x.id === id) || {}).remarks)", [sids['P200'], sids['P50'], sids['P150']])
-        check('B5. update 4 opened without update 3: "Update 3 from Juan has not been opened on this phone … share The whole project once"; the record edited later on the leader\'s phone is newer there and stays; the other change applied; update 3\'s change is not there',
-              'update 4' in g4['x'] and 'Update 3 from Juan has not been opened' in g4['x'] and 'The whole project' in g4['x'] and '1 record is newer on this phone' in g4['x'] and st4 == ['leader edit', 'u4 surveyor', ''], (g4, t4, st4))
+        f4, d4 = await share_get(pS, 'The whole project', 'share4.zip')
+        g4, t4 = await open_file(pT, f4, 'Cancel'); st4c = await pT.evaluate(REM, ['SHARE_PLAN', PIDS])
+        check('B5. update 4 (update 3 never opened here): the question says what is on this phone and that Replace loses what was never shared, or Keep both opens it as “SHARE_PLAN (from Juan)”; Cancel: nothing changes (the leader\'s edit stays)',
+              g4['t'] == 'SHARE_PLAN is already on this phone' and 'update 4' in g4['x'] and 'On this phone: 6 records' in g4['x'] and 'never shared are lost' in g4['x'] and '“SHARE_PLAN (from Juan)”' in g4['x'] and st4c == ['leader edit', '', ''], (g4, t4, st4c))
+        g4b, t4b = await open_file(pT, f4, 'Keep both'); st4 = await pT.evaluate(REM, ['SHARE_PLAN', PIDS]); st4b = await pT.evaluate(REM, ['SHARE_PLAN (from Juan)', PIDS])
+        check('B5b. the same file, Keep both: it opens beside the leader\'s copy as “SHARE_PLAN (from Juan)”, as the surveyor has it (update 3\'s and 4\'s changes); the leader\'s copy keeps its own edit; nothing put together',
+              st4 == ['leader edit', '', ''] and st4b == ['u4 surveyor', 'u4 surveyor', 'u3'] and '“SHARE_PLAN (from Juan)” opened (update 4)' in t4b, (t4b, st4, st4b))
+        await close_sheets(pT); await pT.click('#projectBtn'); await W(pT, 400); await common.pick_project(pT, 'SHARE_PLAN'); await close_sheets(pT)
         f5, d5 = await share_get(pS, 'The whole project', 'share5.zip')
-        g5, t5 = await open_file(pT, f5)
-        st5 = await pT.evaluate("(ids) => ids.map((id) => (__polecam.points.find((x) => x.id === id) || {}).remarks)", [sids['P150']])
+        g5, t5 = await open_file(pT, f5, 'Replace')
+        st5 = await pT.evaluate(REM, ['SHARE_PLAN', PIDS])
         await pT.click('#projectBtn'); await W(pT, 500); await pT.evaluate("document.getElementById('curMore').open = true"); await W(pT, 300)
         lines = await pT.evaluate("document.getElementById('curUpdates').textContent"); await pT.screenshot(path=OUT + '/b_leader_details.png'); await close_sheets(pT)
-        check('B6. the whole project (update 5) fills the gap (no warning; update 3\'s change is there now); Project details lists the updates received, with who sent them',
-              'not been opened' not in g5['x'] and 'the whole project' in g5['x'] and st5 == ['u3'] and 'Received: update 5 (the whole project) from Juan Dela Cruz' in lines and 'update 4 from Juan Dela Cruz' in lines, (g5['x'][:300], st5, lines))
-        # the leader deletes a pole; the surveyor's next whole project does not bring it back
+        check('B6. update 5 (the whole project), Replace: the leader\'s copy is the surveyor\'s (update 3\'s and 4\'s changes; the leader\'s own edit gone, as the question said); Project details lists the updates received, with who sent them',
+              st5 == ['u4 surveyor', 'u4 surveyor', 'u3'] and 'Received: update 5 (the whole project) from Juan Dela Cruz' in lines and 'update 2 (the whole project) from Juan Dela Cruz' in lines, (g5['x'][:300], t5, st5, lines))
+        # the leader deletes a pole; the surveyor's next whole project, with Replace, brings it back (it is the surveyor's copy)
         await pT.evaluate("(id) => __polecam.openEditorFor(id)", sids['P150']); await pT.wait_for_selector('#editor:not([hidden])'); await W(pT, 600)
         await pT.click('#edTrash'); await pT.wait_for_selector('#askBox:not([hidden])'); await pT.locator('#askBox button', has_text='Delete').click(); await W(pT, 900); await close_sheets(pT)
         f6, d6 = await share_get(pS, 'The whole project', 'share6.zip')
-        g6, t6 = await open_file(pT, f6)
-        st6 = await pT.evaluate("(id) => __polecam.points.some((x) => x.id === id)", sids['P150'])
-        check('B6b. a pole the leader deleted after the surveyor\'s last change stays deleted when the whole project comes again ("1 record deleted on this phone since: it stays deleted")',
-              '1 record deleted on this phone since: it stays deleted' in g6['x'] and not st6, (g6['x'][:400], st6))
+        g6, t6 = await open_file(pT, f6, 'Replace')
+        st6 = await pT.evaluate("(id) => __polecam.points.some((x) => x.id === id && x.project === 'SHARE_PLAN')", sids['P150'])
+        check('B6b. a pole the leader deleted, then the surveyor\'s whole project (update 6) with Replace: the question says this phone has 5 records, the file 6, and that changes never shared are lost; the pole is back, as in the file (before beta 7.57 it stayed deleted)',
+              'On this phone: 5 records' in g6['x'] and 'Survey · 6 records' in g6['x'] and 'never shared are lost' in g6['x'] and st6, (g6['x'][:600], st6))
         log = await pT.evaluate("JSON.stringify(__polecam.LOG.all())")
-        check('B7. no page errors (B); the App log has share.update.open (5 times) without the sender\'s name', not eS and not eT and log.count('share.update.open') == 5 and 'Juan' not in log, (eS[:3], eT[:3], log.count('share.update.open')))
+        check('B7. no page errors (B); the App log has bundle.open (5 times: Cancel opens nothing) without the sender\'s name', not eS and not eT and log.count('bundle.open') == 5 and 'Juan' not in log, (eS[:3], eT[:3], log.count('bundle.open')))
         await cS.close(); await cT.close()
 
         # ======================= C. a GLOBE user from the sheet's Admin users tab

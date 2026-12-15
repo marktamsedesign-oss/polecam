@@ -17,6 +17,12 @@
      multiple folder or pins or elements"): into a folder, before or after a row, several at once, a folder never into itself.
    - (beta 7.55) Copy and Paste (13 Dec: "under Globe, Can you add Copy, Cut and paste function if a layer or a map element is right clicked?"): the
      copy of what was picked (a folder with all in it, nothing twice), made into new items with ids of their own, pasted again; the list left as it is.
+   - (beta 7.57) the photos of a KMZ (the owner, 14 Dec: the pins' photos are in files/ of the KMZ and the Globe showed none): a picture told by its
+     first bytes, never by its name; its hash; the src of a description's pictures read and written; a path inside the zip (case, %xx, ./, ../, never
+     out of it); what the items ask of the zip: kept, missing, over the limit, not a picture; a file read up to a limit only; Export KMZ writes the
+     kept photos back (the keys as files/<name>, a name of its own for each, the photo put in the zip as it is kept); a polygon's holes; a pin's own
+     icon; what the Import cuts, marked to be said (a description, extended data) and the pictures that are no file of the zip, counted;
+     (C7) the Globe's backup: its files' names, its head made and read back.
    The town of the route tests is made up (tests/fixtures/globe-town.cjs). */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -465,7 +471,7 @@ test('links in a plain text: each one whole, the full stop or the bracket after 
   assert.equal(P.linkParts('a https://a.example/x b').map((p) => p.t).join(''), 'a https://a.example/x b', 'the pieces are the text, whole');
 });
 
-test('a description\'s HTML made safe: only tags that show words, a link\'s address and a cell\'s span; scripts, styles, frames, forms, drawings and pictures out', () => {
+test('a description\'s HTML made safe: only tags that show words, a link\'s address and a cell\'s span; scripts, styles, frames, forms, drawings and pictures out; (beta 7.57) but a picture the Globe keeps, by its own key', () => {
   // (nodes as a parser gives them: nodeType, localName, childNodes, nodeValue, getAttribute)
   const el = (t, a, ...k) => ({ nodeType: 1, localName: t, namespaceURI: 'http://www.w3.org/1999/xhtml', childNodes: k.map((x) => (typeof x === 'string' ? { nodeType: 3, nodeValue: x } : x)), getAttribute: (n) => (a && n in a ? a[n] : null) });
   const body = el('body', null,
@@ -476,17 +482,162 @@ test('a description\'s HTML made safe: only tags that show words, a link\'s addr
       { nodeType: 1, localName: 'svg', namespaceURI: 'http://www.w3.org/2000/svg', childNodes: [{ nodeType: 3, nodeValue: 'drawn' }], getAttribute: () => null },
       { nodeType: 8, nodeValue: 'a comment' },
       el('img', { src: 'https://p.example/a.jpg', alt: 'Site photo', onerror: 'x()' }), el('img', { src: 'files/a.jpg' }), el('img', { src: 'data:image/png;base64,AAAA', alt: 'inline' }),
+      el('img', { src: `gimg:${'0123456789abcdef'.repeat(2)}`, width: '320', height: '9999', style: 'position:fixed', onerror: 'x()', onclick: 'x()', srcset: 'https://p.example/big.jpg 2x' }), el('img', { src: 'javascript:alert(1)' }),
       el('font', { color: 'red' }, 'red'), el('center', null, 'mid'), el('marquee', null, 'moving ', el('i', null, 'words')),
       el('table', { width: '372', style: 'table-layout:fixed' }, el('tbody', null, el('tr', { bgcolor: '#fff' }, el('th', { scope: 'row', colspan: '2', rowspan: '900', width: '132' }, 'K'), el('td', { colspan: '1', onclick: 'x()' }, 'V', el('br'), 'W'))))));
   const r = P.safeTree(body); assert.equal(r.cut, false); assert.equal(r.tree.length, 1);
   const div = r.tree[0]; assert.equal(div.t, 'div'); assert.deepEqual(div.a, {});
   const flat = []; (function walk(k) { for (const n of k) { if (typeof n === 'string') flat.push(n); else { flat.push(`<${n.t}${n.a && Object.keys(n.a).length ? ' ' + JSON.stringify(n.a) : ''}>`); if (n.k) walk(n.k); } } })(div.k);
   assert.deepEqual(flat, ['<h3>', 'ROUTE ', '<wbr>', 'ONE', '<p>', '<b>', 'Note:', ' text', '<a {"href":"https://drive.example.com/f"}>', 'Open ', '<span>', 'it', '<span>', 'bad', '<span>', 'no address',
-    '<a {"href":"https://p.example/a.jpg"}>', 'Site photo', '[picture][inline]', '<span>', 'red', '<div>', 'mid', 'moving ', '<i>', 'words', '<table>', '<tbody>', '<tr>', '<th {"colspan":2}>', 'K', '<td>', 'V', '<br>', 'W']);
+    '<a {"href":"https://p.example/a.jpg"}>', 'Site photo', '[picture][inline]', '<img {"pic":"0123456789abcdef0123456789abcdef","w":320}>', '[picture]', '<span>', 'red', '<div>', 'mid', 'moving ', '<i>', 'words', '<table>', '<tbody>', '<tr>', '<th {"colspan":2}>', 'K', '<td>', 'V', '<br>', 'W']);
   const keys = new Set(); (function walk(k) { for (const n of k) if (typeof n !== 'string') { for (const a of Object.keys(n.a || {})) keys.add(a); for (const x of Object.keys(n)) keys.add(`.${x}`); if (n.k) walk(n.k); } })(r.tree);
-  assert.deepEqual([...keys].sort(), ['.a', '.k', '.t', 'colspan', 'href'], 'nothing else of the file is passed on');
+  assert.deepEqual([...keys].sort(), ['.a', '.k', '.t', 'colspan', 'href', 'pic', 'w'], 'nothing else of the file is passed on');
   // a file that never ends its tags, or holds very many: cut, not hung
   let deep = el('b', null, 'x'); for (let i = 0; i < 500; i++) deep = el('div', null, deep); const d = P.safeTree(el('body', null, deep)); assert.equal(d.cut, true);
   const wide = P.safeTree(el('body', null, ...Array.from({ length: 9000 }, () => el('p', null, 'x')))); assert.equal(wide.cut, true); assert.ok(wide.tree.length <= 4000);
   assert.deepEqual(P.safeTree(null), { tree: [], cut: false }); assert.deepEqual(P.safeTree({}), { tree: [], cut: false });
+});
+
+test('(beta 7.57) a KMZ\'s photos: a picture is told by its first bytes; its hash; a file of the zip read up to a limit only', async () => {
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]), pngB = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const gif = new TextEncoder().encode('GIF89a\u0001\u0000\u0001\u0000\u0000\u0000\u0000'), webp = new Uint8Array([...new TextEncoder().encode('RIFF'), 36, 0, 0, 0, ...new TextEncoder().encode('WEBPVP8 ')]);
+  assert.deepEqual([jpg, pngB, gif, webp, new TextEncoder().encode('GIF87a......')].map(P.picType), ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/gif']);
+  // what is not one, whatever its name says: a drawing (SVG), a page, a text, a PDF, a zip, RIFF of another kind (a sound), a cut file, nothing
+  for (const t of ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', '<?xml version="1.0"?><svg/>', '<html><img src=x onerror=alert(1)>', 'DEMO notes', '%PDF-1.7', 'PK\u0003\u0004', 'RIFF$\u0000\u0000\u0000WAVEfmt ', 'GIF90a', '\u00ff\u00d8'])
+    assert.equal(P.picType(Uint8Array.from(t, (c) => c.charCodeAt(0))), '', t.slice(0, 12));
+  assert.equal(P.picType(new Uint8Array(0)), ''); assert.equal(P.picType(null), '');
+  assert.equal(P.PIC_MAX, 8 * 1048576, 'the limit of one picture: 8 MB');
+  // the hash: SHA-256 (the same as node's own, at every length round a block's end), its first 32 digits as the key
+  const nc = require('node:crypto');
+  for (const n of [0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 128, 1000, 70001]) { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * 131 + 7) & 255; assert.equal(P.sha256(b), nc.createHash('sha256').update(b).digest('hex'), `sha256 of ${n} bytes`); }
+  assert.equal(P.sha256(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(await P.picHash(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223'); assert.equal(P.picKey(await P.picHash(jpg)), `gimg:${nc.createHash('sha256').update(jpg).digest('hex').slice(0, 32)}`);
+  assert.equal(P.picOf(P.picKey('0123456789abcdef0123456789abcdef')), '0123456789abcdef0123456789abcdef');
+  // a file of the zip: whole when it is within the limit; not read to its end (null) when it is over it, packed or stored
+  const big = new Uint8Array(50000); for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
+  for (const pack of [false, true]) {
+    const z = pack ? await new Response(new Blob((await P.zipPack([{ name: 'doc.kml', data: '<kml/>' }, { name: 'files/a.jpg', data: jpg }, { name: 'files/big.jpg', data: big }], {})).parts)).arrayBuffer().then((b) => new Uint8Array(b)) : P.makeZip([{ name: 'doc.kml', data: '<kml/>' }, { name: 'files/a.jpg', data: jpg }, { name: 'files/big.jpg', data: big }]);
+    const dir = await P.zipDir(z), a = dir.find((e) => e.name === 'files/a.jpg'), b = dir.find((e) => e.name === 'files/big.jpg');
+    assert.deepEqual([...await P.zipRead(z, a, 1000)], [...jpg]); assert.equal(await P.zipRead(z, b, 1000), null, `over the limit (${pack ? 'packed' : 'stored'})`);
+    assert.equal((await P.zipRead(z, b, 50000)).length, 50000); assert.equal((await P.zipRead(z, b)).length, 50000, 'no limit asked: whole, as before');
+    // the list read once is used again for the KML (the zip is not listed twice)
+    const seen = []; await P.kmzEach(z, (n) => { seen.push(n); return { push() {}, end() {} }; }, { dir }); assert.deepEqual(seen, ['doc.kml']);
+  }
+});
+test('(beta 7.57) a KMZ\'s photos: the src of a description\'s pictures read and written; a path inside the zip; what the items ask of the zip', () => {
+  const d = '<img src="files/DEMO-1.jpg" width="320"/><br/><IMG WIDTH=320 SRC=\'files/DEMO 2.jpg\' alt="src=no"><img alt="none"><img src=files/x.png><img\n  class="a"\n  src = "files/y.gif"\n/>text <b>img src="not a tag"</b>';
+  assert.deepEqual(P.imgSrcs(d), ['files/DEMO-1.jpg', 'files/DEMO 2.jpg', 'files/x.png', 'files/y.gif']);
+  assert.deepEqual(P.imgSrcs('no picture here'), []); assert.deepEqual(P.imgSrcs(''), []); assert.deepEqual(P.imgSrcs(null), []);
+  // written: only the src asked for changes, the rest of the description stays letter for letter; a src that is left stays as it was written
+  assert.equal(P.imgMap(d, (s) => (s === 'files/DEMO-1.jpg' ? 'gimg:0123456789abcdef0123456789abcdef' : null)), d.replace('files/DEMO-1.jpg', 'gimg:0123456789abcdef0123456789abcdef'));
+  assert.equal(P.imgMap(d, () => null), d);
+  assert.equal(P.imgMap('<img src=files/x.png onerror=alert(1)>', () => 'a"b<c>&d'), '<img src="a&quot;b&lt;c&gt;&amp;d" onerror=alert(1)>', 'what is written is escaped (and safeTree still drops the rest when it is shown)');
+  assert.equal(P.imgMap('<img alt="src=1" src="a.jpg" src="b.jpg">', (s) => s.toUpperCase()), '<img alt="src=1" src="A.JPG" src="b.jpg">', 'the first src is the one a browser reads');
+  assert.equal(P.imgMap('<img src="a&amp;b.jpg">', (s) => { assert.equal(s, 'a&b.jpg'); return null; }), '<img src="a&amp;b.jpg">');
+  // a path inside the zip
+  const rp = P.relPath;
+  assert.deepEqual([rp('files/x.jpg'), rp('./files/x.jpg'), rp('files\\x.jpg'), rp('files/DEMO%20BIG.jpg'), rp(' files/x.jpg?v=2#top '), rp('a/b/../c.png'), rp('x.jpg', 'layers/'), rp('../files/x.jpg', 'layers/'), rp('files/100%.jpg')],
+    ['files/x.jpg', 'files/x.jpg', 'files/x.jpg', 'files/DEMO BIG.jpg', 'files/x.jpg', 'a/c.png', 'layers/x.jpg', 'files/x.jpg', 'files/100%.jpg']);
+  for (const no of ['', null, 'http://p.example/x.jpg', 'https://p.example/x.jpg', 'HTTPS://p.example/x.jpg', 'data:image/png;base64,AAAA', 'javascript:alert(1)', 'java\nscript:alert(1)', 'blob:http://x/1', 'file:///C:/x.jpg', 'C:\\photos\\x.jpg', 'gimg:0123456789abcdef0123456789abcdef', '//p.example/x.jpg', '/etc/x.jpg', '\\\\server\\x.jpg', '../x.jpg', 'files/../../x.jpg', '%2e%2e/x.jpg'.replace(/%2e/g, '.'), 'x'.repeat(1025)])
+    assert.equal(rp(no), '', String(no).slice(0, 30));
+  assert.equal(rp('..%2Fx.jpg'), '', 'a climb written with %2F is still a climb');
+  // the zip's files by a path: as written first, then whatever the case
+  const list = [{ name: 'doc.kml', usize: 10 }, { name: 'files/DEMO-1.jpg', usize: 100 }, { name: 'Files/Demo-1.JPG', usize: 101 }, { name: 'files/DEMO 2.jpg', usize: 200 }, { name: 'files/big.jpg', usize: 9000 }, { name: 'files/notes.txt', usize: 5 }, { name: 'files/d.svg', usize: 5 }, { name: 'files/', usize: 0 }, { name: 'layers/more.kml', usize: 10 }, { name: 'layers/files/in.png', usize: 50 }, { name: 'top.webp', usize: 60 }];
+  const ix = P.zipIndex(list); assert.equal(ix.find('files/DEMO-1.jpg').usize, 100); assert.equal(ix.find('Files/Demo-1.JPG').usize, 101); assert.equal(ix.find('FILES/demo-1.jpg').usize, 100); assert.equal(ix.find('files/nope.jpg'), null); assert.equal(ix.find(''), null); assert.equal(ix.find('files/'), null);
+  // what the items ask of it
+  const items = [{ id: 'f0_p1', type: 'pin', desc: '<img src="files/DEMO-1.jpg"/><img src="./FILES/demo%202.JPG"/><img src="files/nope.jpg"/><img src="files/big.jpg"/><img src="files/notes.txt"/><img src="files/d.svg"/><img src="http://p.example/a.jpg"/><img src="data:image/png;base64,AA"/>' },
+    { id: 'f0_p2', type: 'pin', desc: '<img src="files/DEMO-1.jpg"/> again, and <img src="files/nope.jpg"/>' }, { id: 'f1_p1', type: 'pin', desc: '<img src="files/in.png"/><img src="top.webp"/><img src="../files/DEMO-1.jpg"/>' }, { id: 'f0_p3', type: 'pin', desc: 'no picture' }, { id: 'f0_f', type: 'folder' }];
+  const pl = P.picPlan(items, list, { max: 8000, baseOf: (x) => (x.id.startsWith('f1_') ? 'layers/' : '') });
+  assert.deepEqual(pl.want.map((e) => e.name), ['files/DEMO-1.jpg', 'files/DEMO 2.jpg', 'layers/files/in.png', 'top.webp']); assert.equal(pl.uses, 6);
+  assert.deepEqual([pl.miss, pl.big, pl.odd], [['files/nope.jpg'], ['files/big.jpg'], ['files/notes.txt', 'files/d.svg']]);
+  assert.equal(pl.find('files/DEMO-1.jpg', '').usize, 100); assert.equal(pl.find('top.webp', 'layers/').usize, 60, 'seen from its KML\'s folder, else from the zip\'s top'); assert.equal(pl.find('http://p.example/a.jpg', ''), null);
+  assert.equal(P.picPlan(items, list, {}).big.length, 0, 'with no limit given: 8 MB');
+  // a KML alone: no zip, every path is one it does not hold
+  const alone = P.picPlan(items, null, {}); assert.deepEqual([alone.want, alone.miss.length, alone.big, alone.odd], [[], 8, [], []]);
+});
+test('(beta 7.57) Export KMZ writes the kept photos back: a description\'s keys written as the files of the KMZ, each photo under a name of its own, put in the zip as it is kept', async () => {
+  // the src written for a file of the KMZ: what would end or change an address as %xx, read back by relPath to the same path
+  assert.equal(P.picSrc('files/DEMO SITE 7.jpg'), 'files/DEMO%20SITE%207.jpg'); assert.equal(P.picSrc('files/100%#?.jpg'), 'files/100%25%23%3F.jpg');
+  for (const f of ['files/DEMO SITE 7.jpg', 'files/100%#?.jpg', 'files/Ñiño & co.png', 'files/a+b=c.webp']) assert.equal(P.relPath(P.picSrc(f)), f, f);
+  // a name of its own for each picture: the name its file had; the same name again (whatever the case) _2, _3; what a path cannot hold taken out
+  const name = P.picNamer(new Set(['pin_e03131.png']));
+  assert.deepEqual([name('DEMO-1.jpg', 'image/jpeg'), name('demo-1.JPG', 'image/jpeg'), name('DEMO-1.jpg', 'image/jpeg'), name('pin_e03131.png', 'image/png'), name('', 'image/png'), name(null, 'image/gif'), name('a/b\\c.jpg', 'image/jpeg'), name('x:y?.jpg', 'image/jpeg'), name('noext', 'image/webp'), name('..', 'image/jpeg')],
+    ['DEMO-1.jpg', 'demo-1_2.JPG', 'DEMO-1_3.jpg', 'pin_e03131_2.png', 'picture.png', 'picture.gif', 'c.jpg', 'x_y_.jpg', 'noext.webp', 'picture.jpg']);
+  // the KML: a kept picture's key becomes the file it is written to; one that is not kept stays as it was written; with no o.pics nothing changes
+  const hA = '0123456789abcdef0123456789abcdef', hB = 'fedcba9876543210fedcba9876543210';
+  const items = [{ id: 'g1', type: 'pin', name: 'DEMO P-1', parent: null, vis: true, desc: `<img src="gimg:${hA}" width="320"/><br/><img src="gimg:${hB}"/><img src="https://p.example/a.jpg"/>Existing`, data: [], lat: 7.1, lon: 125.6, icon: 'pin', color: '#e03131', size: 1, op: 1, label: true },
+    { id: 'g2', type: 'pin', name: 'DEMO P-2', parent: null, vis: true, desc: 'no picture', data: [], lat: 7.2, lon: 125.6, icon: 'pin', color: '#e03131', size: 1, op: 1, label: true }];
+  const kml = P.buildGlobeKml(items, { pics: (h) => (h === hA ? 'files/DEMO 1.jpg' : null) }), back = P.kmlRead(kml, {});
+  assert.equal(back.items[0].desc, `<img src="files/DEMO%201.jpg" width="320"/><br/><img src="gimg:${hB}"/><img src="https://p.example/a.jpg"/>Existing`); assert.equal(back.items[1].desc, 'no picture');
+  assert.ok(!kml.includes(hA), 'no key of a picture written into the KMZ is left in it');
+  assert.equal(P.kmlRead(P.buildGlobeKml(items, {}), {}).items[0].desc, items[0].desc, 'with no o.pics: as it is (the KML shown as text for a copy)');
+  // the zip: a kept photo (a Blob) put in as it is, stored, its CRC as kept (or worked out when none is given); read back byte for byte
+  const jpg = new Uint8Array(3000); jpg.set([0xff, 0xd8, 0xff, 0xe0]); for (let i = 4; i < jpg.length; i++) jpg[i] = (i * 13) & 255;
+  const pngB = new Uint8Array(500); pngB.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const z = await P.zipPack([{ name: 'doc.kml', pieces: P.kmlPieces(items, { pics: (h) => (h === hA ? 'files/DEMO 1.jpg' : null) }) }, { name: 'files/DEMO 1.jpg', blob: new Blob([jpg], { type: 'image/jpeg' }), crc: P.crc32(jpg) }, { name: 'files/b.png', blob: new Blob([pngB]) }]);
+  assert.ok(z.parts.some((p) => p instanceof Blob), 'the photo is a part of the zip as it is kept, not read into memory');
+  const u8 = new Uint8Array(await new Blob(z.parts).arrayBuffer()); assert.equal(u8.length, z.size);
+  const dir = await P.zipDir(u8); assert.deepEqual(dir.map((e) => [e.name, e.method]), [['doc.kml', 8], ['files/DEMO 1.jpg', 0], ['files/b.png', 0]]);
+  assert.deepEqual([...await P.zipRead(u8, dir[1])], [...jpg]); assert.deepEqual([...await P.zipRead(u8, dir[2])], [...pngB]);
+  assert.deepEqual(P.zipList(u8).map((e) => e.name), ['doc.kml', 'files/DEMO 1.jpg', 'files/b.png'], 'and the zip is read by the app\'s other reader too');
+  const read = P.kmlRead(new TextDecoder().decode(await P.zipRead(u8, dir[0])), {}); assert.equal(P.relPath(P.imgSrcs(read.items[0].desc)[0]), 'files/DEMO 1.jpg');
+  // a plain zip holds 65,535 files: more is said (Export folder by folder), never a broken file
+  await assert.rejects(P.zipPack(new Array(65536).fill(null).map((_, i) => ({ name: `f${i}`, data: 'x' }))), /toobig/);
+});
+test('(beta 7.57) a polygon\'s holes: every innerBoundaryIs ring read (a ring of fewer than 3 places is none), written back, read back the same; its area without them', () => {
+  const ring = (r) => [...r, r[0]].map((p) => `${p[1]},${p[0]},0`).join(' ');
+  const O = [[7.1, 125.6], [7.1, 125.603], [7.103, 125.603], [7.103, 125.6]], H1 = [[7.1005, 125.6005], [7.1005, 125.6013], [7.1013, 125.6013], [7.1013, 125.6005]], H2 = [[7.1018, 125.6018], [7.1018, 125.6024], [7.1024, 125.6024]];
+  const kml = `<kml><Document><Placemark><name>DEMO LOT</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring(O)}</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>${ring(H1)}</coordinates></LinearRing><LinearRing><coordinates>${ring(H2)}</coordinates></LinearRing></innerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>125.61,7.11,0 125.62,7.11,0</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>DEMO PLAIN</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring(O)}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const r = P.kmlRead(kml, {}), lot = r.items.find((x) => x.name === 'DEMO LOT'), plain = r.items.find((x) => x.name === 'DEMO PLAIN');
+  assert.deepEqual(lot.pts, O); assert.deepEqual(lot.holes, [H1, H2], 'two rings in one innerBoundaryIs; a ring of 2 places is no hole'); assert.equal('holes' in plain, false, 'a polygon with no hole has none');
+  const back = P.kmlRead(P.buildGlobeKml(r.items.map((x, i) => ({ ...x, id: `g${i + 1}`, parent: null, color: '#2f9e44', width: 2, fill: '#2f9e44', fop: 0.3 })), {}), {}).items;
+  assert.deepEqual(back.find((x) => x.name === 'DEMO LOT').holes, [H1, H2]); assert.equal('holes' in back.find((x) => x.name === 'DEMO PLAIN'), false);
+  const a = P.areaLL(O), aH = P.areaLL(O, [H1, H2]), h1 = P.areaLL(H1), h2 = P.areaLL(H2);
+  assert.ok(Math.abs(aH - (a - h1 - h2)) / a < 0.002, `${aH} = ${a} − ${h1} − ${h2}`); assert.equal(P.areaLL(O, []), a); assert.equal(P.areaLL(O, undefined), a);
+});
+test('(beta 7.57) a pin\'s own icon: a picture of the file kept by its path; one on the internet counted (Google Earth\'s own excepted); what the items ask of the zip; written back', () => {
+  const st = (id, href) => `<Style id="${id}"><IconStyle><Icon><href>${href}</href></Icon></IconStyle></Style>`;
+  const kml = `<kml><Document>${st('a', 'files/own.png')}${st('b', 'http://maps.google.com/mapfiles/kml/pushpin/red-pushpin.png')}${st('c', 'https://icons.example/x.png')}${st('d', 'files/pin_1c7ed6.png')}${st('e', 'root://icons/palette-3.png')}
+    <Placemark><name>A</name><styleUrl>#a</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>B</name><styleUrl>#b</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>C</name><styleUrl>#c</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>D</name><styleUrl>#d</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>E</name><styleUrl>#e</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark><Placemark><name>F</name><styleUrl>#a</styleUrl><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark></Document></kml>`;
+  const r = P.kmlRead(kml, { icons: ['pin', 'tower'] }), by = (n) => r.items.find((x) => x.name === n);
+  assert.equal(by('A').ih, 'files/own.png'); assert.equal(by('F').ih, 'files/own.png', 'a shared style: each pin');
+  assert.equal(by('B').ih, undefined); assert.equal(by('B').icw, undefined); assert.equal(by('B').color, '#e03131', 'Google Earth\'s own pushpin: its colour, as before');
+  assert.equal(by('C').icw, 1); assert.equal(by('C').ih, undefined); assert.equal(by('D').icon, 'pin'); assert.equal(by('D').color, '#1c7ed6'); assert.equal(by('D').ih, undefined, 'the Globe\'s own icon file: its icon and colour'); assert.equal(by('E').ih, undefined);
+  const list = [{ name: 'doc.kml', usize: 10 }, { name: 'files/own.png', usize: 100 }, { name: 'files/photo.jpg', usize: 100 }];
+  const items = [...r.items, { id: 'z', type: 'pin', desc: '<img src="files/photo.jpg"/><img src="files/own.png"/>' }, { id: 'y', type: 'pin', ih: 'files/none.png' }];
+  const pl = P.picPlan(items, list, {});
+  assert.deepEqual(pl.want.map((e) => e.name).sort(), ['files/own.png', 'files/photo.jpg']); assert.equal(pl.photos, 2, 'a picture that is both a photo and an icon is read once');
+  assert.deepEqual([pl.ic.n, pl.ic.uses, pl.ic.miss, pl.ic.big, pl.ic.odd, pl.ic.web], [1, 2, ['files/none.png'], [], [], 1]);
+  // written back: a pin with its own icon kept names that file, on its middle; one whose icon is not kept: the Globe's own, as before
+  const h = '0123456789abcdef0123456789abcdef', pin = { id: 'g1', type: 'pin', name: 'DEMO OWN', parent: null, vis: true, desc: '', data: [], lat: 7.1, lon: 125.6, icon: 'tower', color: '#1c7ed6', size: 1, op: 1, label: true, ic: h };
+  const k1 = P.buildGlobeKml([pin], { pics: (x) => (x === h ? 'files/DEMO own.png' : null), hot: () => [0.5, 0.045] }), k2 = P.buildGlobeKml([pin], { pics: () => null, hot: () => [0.5, 0.045] });
+  assert.match(k1, /<Icon><href>files\/DEMO%20own\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.5"/); assert.match(k2, /<Icon><href>files\/tower_1c7ed6\.png<\/href><\/Icon><hotSpot x="0\.5" y="0\.045"/);
+  assert.equal(P.kmlRead(k1, { icons: ['pin', 'tower'] }).items[0].ih, 'files/DEMO%20own.png'); assert.equal(P.relPath('files/DEMO%20own.png'), 'files/DEMO own.png');
+});
+test('(beta 7.57) what the Import cuts is marked to be said: a description over the limit, more than 200 fields of extended data (a placemark, a folder); the pictures that are no file of the zip, counted', () => {
+  const rows = Array.from({ length: 205 }, (_, i) => `<Data name="F${i}"><value>${i}</value></Data>`).join('');
+  const kml = `<kml><Document><name>DEMO</name><Folder><name>DEMO F</name><description>${'w'.repeat(30)}</description>
+    <Placemark><name>DEMO A</name><description>${'d'.repeat(25)}</description><ExtendedData>${rows}</ExtendedData><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark>
+    <Placemark><name>DEMO B</name><description>short</description><ExtendedData><Data name="k"><value>v</value></Data></ExtendedData><Point><coordinates>125.6,7.1,0</coordinates></Point></Placemark></Folder></Document></kml>`;
+  const rd = P.kmlReader({ descMax: 20 }); rd.push(kml); const r = rd.end(), by = (n) => r.items.find((x) => x.name === n);
+  assert.deepEqual([by('DEMO A').desc.length, by('DEMO A').cutD, by('DEMO A').data.length, by('DEMO A').cutR], [20, 1, 200, 1]);
+  assert.deepEqual([by('DEMO B').cutD, by('DEMO B').cutR, by('DEMO F').desc.length, by('DEMO F').cutD], [undefined, undefined, 20, 1]);
+  const items = [{ id: 'a', type: 'pin', desc: '<img src="https://p.example/a.jpg"/><img src="HTTP://p.example/a2.jpg"/><img src="https://p.example/a.jpg"/><img src="data:image/png;base64,AA"/><img src="file:///C:/x.jpg"/><img src="/abs.jpg"/><img src="../out.jpg"/><img src="files/in.jpg"/><img src="files/gone.jpg"/>' }];
+  const pl = P.picPlan(items, [{ name: 'files/in.jpg', usize: 10 }], {});
+  assert.deepEqual([pl.web, pl.out, pl.miss, pl.want.length], [2, 4, ['files/gone.jpg'], 1], 'the same address once');
+  assert.deepEqual([P.picPlan(items, null, {}).web, P.picPlan(items, null, {}).out], [2, 4]);
+});
+test('(beta 7.57, C7) the Globe\'s backup: its files\' names; its head made and read back; what is not one (another kind, a later version) refused; a picture only by a hash of its own', () => {
+  const h = '0123456789abcdef0123456789abcdef';
+  assert.deepEqual([P.BAK_HEAD, P.BAK_PART, P.bakPart(0), P.bakPart(12), P.bakPic(h, 'image/jpeg'), P.bakPic(h, 'image/png'), P.bakPic(h, 'image/webp')], ['globe/globe.json', 1000, 'globe/items/0.json', 'globe/items/12.json', `globe/img/${h}.jpg`, `globe/img/${h}.png`, `globe/img/${h}.webp`]);
+  const made = '2026-12-15T08:00:00.000Z', head = P.bakHead({ made, n: 3, sums: [123456789], seq: 9, cnt: { pin: 2, folder: 1 }, last: { pin: { icon: 'tower' } }, pics: [{ h, f: P.bakPic(h, 'image/png'), t: 'image/png', n: 'DEMO.png', s: 10, c: 5 }] });
+  assert.deepEqual([head.kind, head.v, head.app], ['globe', 1, 'G-eSAA']);
+  const r = P.bakRead(JSON.parse(JSON.stringify(head)));
+  assert.deepEqual(r, { n: 3, sums: [123456789], seq: 9, cnt: { pin: 2, folder: 1 }, last: { pin: { icon: 'tower' } }, pics: [{ h, f: `globe/img/${h}.png`, n: 'DEMO.png' }], made });
+  assert.equal(P.bakRead({ ...head, v: 2 }), null, 'a later version'); assert.equal(P.bakRead({ ...head, kind: 'project' }), null); assert.equal(P.bakRead(null), null); assert.equal(P.bakRead({ ...head, sums: 'x' }), null);
+  const odd = P.bakRead({ ...head, made: 'not a date', pics: [{ h: 'gimg:x', f: 'globe/img/a.png' }, { h, f: '../x.png' }, { h, f: `globe/img/${h}.png` }, { h, f: `globe/img/${h}.png` }] });
+  assert.deepEqual([odd.made, odd.pics.length], ['', 1], 'a picture: a hash of 32 hex, under globe/img/, once');
 });

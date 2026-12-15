@@ -200,6 +200,15 @@ body.gg-on #ggCard{top:calc(var(--tbh,56px) + 112px)}
 .gg-ball .d p,.gg-ball .d div{margin:4px 0}.gg-ball .d h1,.gg-ball .d h2,.gg-ball .d h3,.gg-ball .d h4,.gg-ball .d h5,.gg-ball .d h6{font-size:13px;line-height:1.3;margin:5px 0 3px}
 .gg-ball .d ul,.gg-ball .d ol{margin:4px 0;padding-left:18px}.gg-ball .d pre,.gg-ball .d code{white-space:pre-wrap;font-family:var(--mono, monospace);font-size:11.5px}.gg-ball .d hr{border:0;border-top:1px solid #e6ebf2}
 .gg-ball a{color:#145f91;text-decoration:underline;overflow-wrap:anywhere}
+/* (beta 7.57, Globe photos) a picture of a description: as wide as its file says, never wider than the balloon; a click shows it larger */
+.gg-ball .gg-picb{display:block;border:0;padding:0;margin:3px 0;background:none;cursor:zoom-in;max-width:100%;line-height:0;border-radius:6px}
+.gg-ball .gg-picb:focus-visible{outline:2px solid #1c7ed6;outline-offset:2px}
+.gg-ball img.gg-pic{display:block;max-width:100%;height:auto;border-radius:6px;background:#eef2f7}
+#ggView{position:fixed;inset:0;z-index:5000;background:rgba(10,16,26,.88);display:flex;align-items:center;justify-content:center;cursor:zoom-out;padding:18px}
+#ggView[hidden]{display:none}
+#ggView img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;background:#fff}
+#ggView button{position:absolute;top:10px;right:12px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+#ggView button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .gg-ball details.x>summary{cursor:pointer;font-weight:600;padding:4px 0;user-select:none}
 .gg-ball .nt{font-size:11.5px;color:#566175;margin:3px 0}
 .gg-ball .gg-more{border:0;background:none;color:#145f91;text-decoration:underline;cursor:pointer;font:inherit;padding:0 0 0 5px}
@@ -224,3 +233,8 @@ body.routing .gg-i,body.xcdraw .gg-i,body.fixing .gg-i,body.xfix .gg-i{pointer-e
 #ggKmzText{min-height:150px;max-height:36vh;font:400 11.5px/1.4 var(--mono);white-space:pre;resize:vertical}
 #ggKmzSay{font-size:calc(12.5px * var(--fs));color:var(--muted);min-height:1.2em}
 .gg-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* (beta 7.57, Globe icons) a pin's own icon (a picture of its KMZ, made into a PNG by the page): in the Layers, the editor and on the map */
+.gg-lrow .sw img.gg-own,#ggEd>header .sw img.gg-own{max-width:16px;max-height:16px;object-fit:contain}
+.gg-pin img.gg-own{display:block;object-fit:contain;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.5))}
+.gg-icons img.gg-own{object-fit:contain}

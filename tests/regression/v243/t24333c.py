@@ -66,21 +66,22 @@ async def main():
                   ({k: v for k, v in st.items() if k != 'seen'}, err, round(dt), stats['refused']))
             seen = ' '.join(x[1] + ' ' + x[2] for x in st['seen'])
             check('M3b meanwhile the Send screen said so in plain words', 'Google is busy: trying again in' in seen, seen[-300:])
-            # ---------- 4. a refusal for 30 s (rate): the download completes by itself (beta 7.8: since the 12 Nov 2026 upload (beta 3.4)
-            # Juan's Sync brings the update in and merges it by itself: the mailbox lists it, then refuses the download's pieces for 30 s)
+            # ---------- 4. a refusal for 30 s (rate): the download completes by itself (beta 7.57: Sync leaves an update waiting and says so;
+            # Juan downloads it from Projects and the mailbox refuses the download's pieces for 30 s. Beta 3.4 to 7.56: Sync's download)
             lim('refuse=30&how=rate&action=get'); t0 = time.time()
-            tA, _ = await sync_now(A, 150000); dt = time.time() - t0; stats = lim_read_reset()
-            check('M4 the mailbox answers rate for 30 s: the download (Juan\'s Sync) waits and tries again by itself, then merges (3 records)', f'brought in: update 1 of “{PROJ}” from Pedro' in tA and len(await mbx(A, 'recs', PROJ)) == 3 and dt >= 30 and stats['refused'] > 0, (tA, round(dt), stats))
-            # ---------- 5. a file no longer there: plain words, nothing lost, the next try works (beta 7.8: the download is Sync's, as above)
+            tA, _ = await sync_now(A, 60000); await projects(A); j, _ = await dl(A, ms=150000, choose='Replace'); dt = time.time() - t0; stats = lim_read_reset()
+            check('M4 the mailbox answers rate for 30 s: the download (Juan\'s, from Projects) waits and tries again by itself, then opens with Replace (3 records)', '1 project from your team waiting in Projects' in tA and j and j['stage'] == 'done' and len(await mbx(A, 'recs', PROJ)) == 3 and dt >= 30 and stats['refused'] > 0, (tA, j, round(dt), stats))
+            # ---------- 5. a file no longer there: plain words, nothing lost, the next try works (beta 7.57: the download from Projects, as above)
             await close_sheets(B); await mbx(B, 'seed', PROJ, 1, {'from': 10}); await B.click('#projectBtn'); await W(B, 300); await send_sheet(B); await send_go(B, 60000); await W(B, 300)
-            lim('fail=gone&n=1&action=get'); tA, _ = await sync_now(A, 60000)
-            await A.click('#projectBtn'); await W(A, 400); ia = await inbox(A)
-            check('M5 a download that meets "gone": not brought in, in plain words (that file is no longer in the mailbox); it stays in the inbox', 'not brought in: that file is no longer in the mailbox' in tA and len(ia) == 1 and 'Update 2 from Pedro Santos' in ia[0], (tA, ia))
-            tA, _ = await sync_now(A, 60000)
-            check('M5b the next try (Sync) downloads and merges it (4 records)', f'brought in: update 2 of “{PROJ}” from Pedro' in tA and len(await mbx(A, 'recs', PROJ)) == 4, tA)
-            # ---------- 6. 10 phones download at once; the stand-in refuses above 30 calls at once (beta 7.8: since the 12 Nov 2026 upload a
-            # phone's start check brings the update in by itself, and the first one to merge it takes it out of the mailbox; so the 10 phones,
-            # copies of Juan's, open and check the mailbox first, and Pedro sends the big update after: it is still there for all 10)
+            lim('fail=gone&n=1&action=get'); await projects(A); j, _ = await dl(A, ms=60000, choose='Replace'); ia = await inbox(A)
+            check('M5 a download that meets "gone": not opened, in plain words (that file is no longer in the mailbox: it stays there, try again); it stays in the inbox', j and j['stage'] == 'fail' and 'that file is no longer in the mailbox' in j['line'] and 'It stays in the mailbox' in j['sub'] and len(await mbx(A, 'recs', PROJ)) == 3
+                  and len(ia) == 1 and 'Update 2 (the whole project) from Pedro Santos' in ia[0] and 'Try again' in ia[0], (j, ia))
+            j, _ = await dl(A, ms=60000, choose='Replace')
+            check('M5b the next try (Try again) downloads it and opens it with Replace (4 records)', j and j['stage'] == 'done' and len(await mbx(A, 'recs', PROJ)) == 4, j)
+            # ---------- 6. 10 phones download at once; the stand-in refuses above 30 calls at once (beta 7.8: then a phone's start check
+            # brought the update in by itself, and the first one to merge it took it out of the mailbox; so the 10 phones, copies of Juan's,
+            # open and check the mailbox first, and Pedro sends the big update after: it is still there for all 10. Since beta 7.57 a start
+            # check leaves an update in the mailbox in any case: the order is kept)
             state = await ca.storage_state()
             br = await p.chromium.launch(executable_path=common.CHROME)
             phones = []

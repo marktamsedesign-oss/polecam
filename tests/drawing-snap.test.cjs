@@ -341,7 +341,7 @@ test('delete: report.movable[i].del for each kind (a field of its pole\'s record
   assert.deepEqual(D('loopsym:s2'), { how: 'field', point: 's2', field: 'mloop', off: false });
   assert.deepEqual(D('pole:s1'), { how: 'point', point: 's1' }); assert.deepEqual(D('pole:j1'), { how: 'point', point: 'j1' });
   assert.deepEqual(D('msg:j1:s3'), { how: 'field', point: 'j1', field: 'att', off: ['s4'] });
-  for (const id of ['lbl:s3', 'num:s3', 'ph:s3', 'span:s3|s4', 'clolbl:s2', 'loop:s2', 'clamp:s3', 'msgtext:j1:s4', 'road:MADE-UP ST#1']) assert.deepEqual(D(id), { how: 'hide' }, id);
+  for (const id of ['lbl:s3', 'num:s3', 'ph:s3', 'span:s3|s4', 'clolbl:s2', 'loop:s2', 'clamp:s3', 'msgtext:j1:s4', M.find((m) => /^road:MADE-UP ST@/.test(m.id)).id]) assert.deepEqual(D(id), { how: 'hide' }, id); // ((beta 7.57, street names) a street's name: the street and its sheet's place)
   assert.equal(D('cableline:s1|s2'), undefined, 'a span\'s cable: not deleted here');
   // guys, groundings, arms, NAPs (the made-up route with its attachments)
   const j = fullJob({}), set = (id, o) => Object.assign(j.pts.find((p) => p.id === id), o); set('s3', { guy: 'side guy + head guy', ground: true }); set('s4', { nap: true, napId: 'NAP-01', napType: 'NAP 1x8' }); set('s5', { telcoArm: true, armText: 'TELCO ARM' }); set('s7', { armType: 'single arm' });

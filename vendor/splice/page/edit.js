@@ -22,6 +22,21 @@
     if (/^note:/.test(key)) { var t = noteOf(key), e0 = edOf(key); return e0.text ? e0.text.slice() : t ? [String(t.s)] : []; }
     var e = edOf(key); return e.text ? e.text.slice() : linesOf(key).map(function (p) { return p.s; });
   }
+  /* (beta 7.57, E22, the owner: "once a label's text is edited, later data changes (FDU size, ports, cable ID) never show in it") the plan's own
+     lines now (the engine keeps them on the lines it wrote anew: q.plan { k, L, j }); a label whose words were typed keeps, with them, the plan's
+     lines as they were then (E[view][key].was). Not the same now: Edit text says so, its "Use the new value" takes the changed lines (the others
+     stay as typed). (A group whose pieces' words were typed: each line's own before them; a line added to a piece's: not the plan's) */
+  function planNow(key, view) {
+    var L = linesOf(key, view), q = L.filter(function (p) { return p.plan && p.plan.k === key; })[0]; if (q) return q.plan.L.slice();
+    return L.filter(function (p) { return !p.plan || p.plan.j >= 0; }).map(function (p) { return String(p.plan ? p.plan.L[p.plan.j] : p.s); });
+  }
+  function dataChanged(key, view) {
+    var e = edOf(key, view); if (/^note:/.test(key) || !Array.isArray(e.text) || !Array.isArray(e.was)) return null;
+    var now = planNow(key, view), was = e.was.map(String), T = e.text.map(String), nz = function (x) { return x.join(' ').replace(/\s+/g, ' ').trim(); }; if (nz(now) === nz(was)) return null; /* (the same words, maybe on other lines) */
+    var n = Math.max(was.length, now.length, T.length), lines = [], ch = [];
+    for (var j = 0; j < n; j++) { var w = was[j], p = now[j]; if (w !== p) { ch.push({ j: j, was: w, now: p }); if (p != null) lines.push(p); } else if (T[j] != null) lines.push(T[j]); }
+    return { now: now, lines: lines, ch: ch };
+  }
   function canWords(key) { var i = C.partInfo(key); return !!(i.can && i.can.text) && i.kind !== 'title'; }
   /* ---------- (stage 37, item 138) Edit text: the As-Plan's dialog (vendor/cmd/txtedit.js) on a label of the drawing. The owner: "can you allow
      text edit same as the asplan ? … includes highlighter and a shadow color shading". Its words, one line per line (a line from a record says so:
@@ -81,13 +96,15 @@
       (oth.length ? oth.map(nth).join(', ').replace(/^l/, 'L') + (oth.length > 1 ? ' come' : ' comes') + ' from its record too: typed here, ' + (oth.length > 1 ? 'they are' : 'it is') + ' this drawing\'s own words (Edit details changes the record). ' : '') +
       (RL.length ? 'The other lines' : 'Its words') + ' and any other change are this drawing\'s own.';
     var after = function () { if (window.UI && window.UI.render) window.UI.render(); };
+    var dc = dataChanged(key, view), q = function (x) { return x == null ? 'none' : '"' + x + '"'; }, plan = note ? null : planNow(key, view); /* (beta 7.57, E22) */
+    var mark = dc ? { say: 'The data changed since you edited this label: ' + dc.ch.slice(0, 3).map(function (c) { return 'line ' + (c.j + 1) + ' ' + q(c.was) + ' → ' + q(c.now); }).join('; ') + (dc.ch.length > 3 ? '; and ' + (dc.ch.length - 3) + ' more' : '') + '. Save keeps your words.', btn: 'Use the new value', lines: dc.lines } : null;
     window.GeTxt.open({ doc: document, title: 'Edit text · ' + info.name, sub: sub, lines: L, v: v0, upper: true, units: 'mm', wrapDef: b ? Math.max(5, +(((b[2] - b[0]) * 0.75)).toFixed(1)) : 20, cols: C.COLS,
-      scope: kindWords(kind), auto: had || hadF, need: note, ok: 'Save',
-      onSave: function (L1, F) { fmtSave(key, view, L, L1, F, RL, s, kind); }, onAuto: function () { fmtAuto(key, view); }, after: after });
+      scope: kindWords(kind), auto: had || hadF, need: note, ok: 'Save', mark: mark,
+      onSave: function (L1, F) { fmtSave(key, view, L, L1, F, RL, s, kind, plan, !!dc); }, onAuto: function () { fmtAuto(key, view); }, after: after });
     return true;
   }
   /** Saved: its words (an ID line's new ID to its record), its format for this one or all like it: one change, one Undo */
-  function fmtSave(key, view, L0, L1, F, RL, s, kind) {
+  function fmtSave(key, view, L0, L1, F, RL, s, kind, plan, ack) { /* ((beta 7.57, E22) plan: the plan's own lines now, kept with the words typed (was); ack: the data changed since and Save keeps the words typed (the mark not shown again until it changes again)) */
     var note = /^note:/.test(key), ops = [], post = [], say = [], set = F.set || {}, id = C.partInfo(key).enc;
     /* its words (a line typed as it was, but for its letters' case, as it was: the drawing's own capitals are typed as capitals) */
     L1 = L1.map(function (x, j) { return j < L0.length && String(x).toUpperCase() === String(L0[j]).toUpperCase() ? L0[j] : x; });
@@ -104,7 +121,8 @@
     if (note && text) { var tid = key.slice(5), t1 = text.join(' ').replace(/\s+/g, ' ').trim(); if (!t1) { toast('A text box needs its words: Delete removes it', 'bad'); return; }
       post.push(function () { ST.A.texts = (ST.A.texts || []).map(function (t) { return t.id === tid ? Object.assign({}, t, { s: t1 }) : t; }); ['sld', 'det'].forEach(function (v) { var E = ST.E[v]; if (E && E[key] && E[key].text) { var o2 = Object.assign({}, E[key]); delete o2.text; if (Object.keys(o2).length) E[key] = o2; else delete E[key]; } }); });
       say.push('"' + t1 + '"'); text = null; }
-    else if (text) { post.push(function () { var E = ST.E[view], o2 = Object.assign({}, E[key]); if (text.join('').trim()) o2.text = text; else delete o2.text; if (Object.keys(o2).length) E[key] = o2; else delete E[key]; }); say.push('its words'); }
+    else if (text) { post.push(function () { var E = ST.E[view], o2 = Object.assign({}, E[key]); if (text.join('').trim() && !(plan && text.join('\n') === plan.join('\n'))) { o2.text = text; if (plan) o2.was = plan; else delete o2.was; } else { delete o2.text; delete o2.was; } if (Object.keys(o2).length) E[key] = o2; else delete E[key]; }); say.push('its words'); } /* ((beta 7.57, E22) the plan's own words typed (or taken by Use the new value): none kept, the label follows the data again) */
+    else if (ack && plan && !note) { post.push(function () { var E = ST.E[view], o2 = Object.assign({}, E[key]); if (o2.text) { o2.was = plan; E[key] = o2; } }); say.push('its words kept'); }
     /* its format: this one (its own edit), or all like it (its kind's; the same fields of each one like it go back to the kind's) */
     var ks = Object.keys(set), kindAll = F.scope === 'kind';
     if (kindAll) { var own = edOf(key, view); Object.keys(FMT_E).forEach(function (k) { var f2 = FMT_E[k]; if (!(k in set) && own[f2] != null && own[f2] !== '') { set[k] = k === 'wrap' ? +own[f2] * s : k === 'color' ? colId(own[f2]) : k === 'bold' ? own[f2] : own[f2]; } }); ks = Object.keys(set); } /* (All like it: this one's own format too) */
@@ -137,7 +155,7 @@
   }
   /** Automatic: its own words and format back to the plan's (its moves stay; a text box keeps its words) */
   function fmtAuto(key, view) {
-    var e = edOf(key, view), F = Object.keys(FMT_E).map(function (k) { return FMT_E[k]; }).concat(/^note:/.test(key) ? [] : ['text']);
+    var e = edOf(key, view), F = Object.keys(FMT_E).map(function (k) { return FMT_E[k]; }).concat(/^note:/.test(key) ? [] : ['text', 'was']); /* ((beta 7.57, E22) was: the plan's lines as the words were typed) */
     if (!F.some(function (f) { return f in e; })) return;
     C.change(C.partInfo(key).name + ': text back to automatic', function () { var E = ST.E[view] = Object.assign({}, ST.E[view]), o = Object.assign({}, E[key]); F.forEach(function (f) { delete o[f]; }); if (Object.keys(o).length) E[key] = o; else delete E[key]; }, { quiet: true, words: true });
   }
@@ -201,9 +219,9 @@
     var st = val('dfSt'); if (st && (C.ptSt(id) === 'existing') !== (st === 'Existing')) { post.push(function () { EN().stMut(id, st); }); say.push(st.toLowerCase()); }
     /* its words on this drawing (the drawing's edits) */
     var lk = 'lbl:' + id, ta = $('dfW');
-    if (ta) { var W1 = ta.value.replace(/\r/g, ''), W0 = wordsOf(lk).join('\n'); if (W1 !== W0) { var L = W1.split('\n').map(function (s) { return s.toUpperCase(); }); while (L.length > 1 && !L[L.length - 1].trim()) L.pop(); var vw = ST.view;
-      post.push(function () { var E = ST.E[vw], o = Object.assign({}, E[lk]); if (L.join('').trim()) o.text = L; else delete o.text; if (Object.keys(o).length) E[lk] = o; else delete E[lk];
-        Object.keys(E).forEach(function (k2) { if (k2.indexOf(lk + ':') !== 0 || !E[k2] || !E[k2].text) return; var o2 = Object.assign({}, E[k2]); delete o2.text; if (Object.keys(o2).length) E[k2] = o2; else delete E[k2]; }); }); say.push('its words'); } } /* ([E56] the whole: its pieces' own words go into it) */
+    if (ta) { var W1 = ta.value.replace(/\r/g, ''), W0 = wordsOf(lk).join('\n'); if (W1 !== W0) { var L = W1.split('\n').map(function (s) { return s.toUpperCase(); }); while (L.length > 1 && !L[L.length - 1].trim()) L.pop(); var vw = ST.view, pw = planNow(lk, vw); /* ((beta 7.57, E22) the plan's lines now, kept with the words typed) */
+      post.push(function () { var E = ST.E[vw], o = Object.assign({}, E[lk]); if (L.join('').trim() && L.join('\n') !== pw.join('\n')) { o.text = L; o.was = pw; } else { delete o.text; delete o.was; } if (Object.keys(o).length) E[lk] = o; else delete E[lk];
+        Object.keys(E).forEach(function (k2) { if (k2.indexOf(lk + ':') !== 0 || !E[k2] || !E[k2].text) return; var o2 = Object.assign({}, E[k2]); delete o2.text; delete o2.was; if (Object.keys(o2).length) E[k2] = o2; else delete E[k2]; }); }); say.push('its words'); } } /* ([E56] the whole: its pieces' own words go into it) */
     window.UI.closeOverlay();
     if (!post.length) return; /* (stage 31, item 87: saved as it came, nothing to say) */
     C.change(nm(id) + ': details', function (res) { post.forEach(function (fn) { fn(res || []); }); }, { host: ops.length ? ops : null, say: nm(id) + ': ' + say.join(', ') + (ops.length ? ' (its ID and size on its record)' : '') });
@@ -216,7 +234,7 @@
     if (a === 'save') { detSave(v); return; }
   }
 
-  window.UIedit = { inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act, odfNow: odfNow, fmtNow: fmtNow, kindOf: kindOf, kindWords: kindWords, fmtSay: fmtSay };
+  window.UIedit = { dataChanged: dataChanged, planNow: planNow, inText: inText, closeIn: closeIn, isOpen: isOpen, wordsOf: wordsOf, canWords: canWords, detForm: detForm, detSave: detSave, detBtn: detBtn, act: act, odfNow: odfNow, fmtNow: fmtNow, kindOf: kindOf, kindWords: kindWords, fmtSay: fmtSay };
 
   /* ---------- (Beta 7.35, item 69) the command line (vendor/cmd/cmdline.js, as on the Drawing and the CEF editor) on the splicing drawing, in
      Edit: a letter typed opens it at the pointer (a phone: the drawing's ⋯ menu, Commands). COPY (CO: a new point, a new ID, where asked; a

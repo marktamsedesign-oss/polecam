@@ -113,6 +113,13 @@
   const globeType = () => (poleTypes().find((t) => t.p === 'GT') || { n: 'Globe' }).n;
   const typePrefix = (name) => { const t = poleTypes().find((x) => x.n === name); return t ? t.p : ''; };
   const prefixType = (pre) => { const t = poleTypes().find((x) => x.p === pre); return t ? t.n : ''; };
+  /* ((beta 7.57, the Dec 14 scan, C5) a custom pole type (Settings › Pole types, or the company's) is known on the phones that have it only: on another phone
+     its poles had no prefix, so their marks, owner and plan rows differed. A pole of such a type keeps its prefix (typeP) when it is saved, and a project's
+     custom types go with it (pmeta().poleTypes: [{ n, p }], one of DRW_PRJ, kept up to date by typesKeep when it is packed). recPre: a record's prefix:
+     its own, else the project's list, else this phone's types (as before). */
+  const typeOwnPre = (name) => (!name || BUILTIN_TYPES.some((b) => b.n === name) ? '' : typePrefix(name));
+  function recTypeP(r, was) { if (!r) return r; const keep = was && was.typeP && was.poleType === r.poleType ? was.typeP : '', t = (r.element || 'Pole') === 'Pole' ? keep || typeOwnPre(r.poleType) : ''; if (t) r.typeP = t; else delete r.typeP; return r; }
+  const recPre = (p) => { if (!p) return ''; if (p.typeP) return String(p.typeP); const L = p.poleType && S.meta && S.meta[p.project] && Array.isArray(S.meta[p.project].poleTypes) ? S.meta[p.project].poleTypes : null, x = L ? L.find((y) => y && y.n === p.poleType) : null; return x && x.p ? String(x.p) : typePrefix(p.poleType); };
   const prefixAlt = () => poleTypes().map((t) => t.p).sort((a, b) => b.length - a.length).join('|');
   const poleIdRe = () => new RegExp(`^(${prefixAlt()})-(\\d+)$`);
   const polePartRe = () => new RegExp(`^(${prefixAlt()})-?(\\d*)$`);
@@ -303,6 +310,13 @@
   if (S.stamp === false && !S.v20) S.exp.stamp = false;
   if (S.maxPx && !S.v20) S.exp.maxPx = S.maxPx;
   S.v20 = 1;
+  if (!S.v757ref) { // ((beta 7.57, the Dec 14 scan, C12) a reference whose file name was over 120 characters: kept whole by Projects › KMZ, cut to 120 where it came with a
+    // project, so the pick (its name and time) did not match on the other phone and the picked items were not on its plan. Names cut to 120 and the picks with them, once)
+    const cut = (x) => String(x || '').slice(0, 120), norm = (r) => { const i = String(r || '').lastIndexOf('|'); return i < 0 ? String(r || '') : `${cut(r.slice(0, i))}${r.slice(i)}`; };
+    Object.values(S.refs || {}).forEach((r) => { if (r && typeof r === 'object' && String(r.name || '').length > 120) r.name = cut(r.name); });
+    Object.values(S.meta || {}).forEach((m) => { if (m && m.refPick && typeof m.refPick.ref === 'string') m.refPick = { ...m.refPick, ref: norm(m.refPick.ref) }; });
+    S.v757ref = 1;
+  }
   notesMoveAll(); // (beta 7.16, Fixes) the Drawing's notes out of the remarks' key (a project kept by beta 7.12 to 7.15)
   persist();
 
@@ -625,7 +639,7 @@
   const isElecOwner = (o) => /electric|coop|power/i.test(String(o || ''));
   /** v2.42.18: the name of a pole's owner: the record's (the coop of an electric pole), else the owner itself (PLDT, Globe…); a proposed
       or new pole, or an existing GT pole, is Globe's. */
-  const ownerNameOf = (p) => { const b = (p && p.boq) || {}, o = String(b.owner || '').trim(); if (b.ownerName) return String(b.ownerName); if (o && !isElecOwner(o)) return o; if (p && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New' || typePrefix(p.poleType) === 'GT')) return 'Globe'; return ''; };
+  const ownerNameOf = (p) => { const b = (p && p.boq) || {}, o = String(b.owner || '').trim(); if (b.ownerName) return String(b.ownerName); if (o && !isElecOwner(o)) return o; if (p && elemOf(p) === 'Pole' && (p.status === 'Proposed' || p.status === 'New' || recPre(p) === 'GT')) return 'Globe'; return ''; };
   const BOQ_LABEL = { ownerName: 'OWNER NAME', mloopM: 'LOOP LENGTH', owner: 'POLE OWNER', clamp: 'CLAMP SIZE', height: 'NEW GLOBE POLE · SIZE', cls: 'NEW GLOBE POLE · CLASS', odf: 'ODF SIZE', conn: 'ODF CONNECTOR', clo: 'CLOSURE SIZE', cloSt: 'CLOSURE', arm: 'NEW ARM', guy: 'NEW GUYING (one or more)', mloop: 'MAINTENANCE LOOP',
     napType: 'NAP TYPE', lcp: 'LCP', ground: 'GROUNDING', riser: 'RISER (AERIAL TO UNDERGROUND)', p2p: 'POLE-TO-POLE GUY TO', clampType: 'CLAMP TYPE (optional: left blank, the plan picks it)' };
   const BOQ_PURPOSES = ['As-plan', 'As-built'];
@@ -1024,7 +1038,6 @@
     if (id === 'drawing' && jnPick && jnPick.surf === 'drawing') jnPickEnd(); // beta 6.9: its poles were being tapped there
     if (id === 'editor' && drwEd) drwEdSoon(); // beta 6.7: a tower placed on the Drawing: its record saved (or not)
     if (id === 'editor') { document.body.classList.remove('edopen'); if (typeof ppxRefresh === 'function') ppxRefresh(); } // beta 4.1
-    if (id === 'dupSheet' && dupRes) { const r = dupRes; dupRes = null; r(null); } // beta 3.3: Back: decided later
     if (id !== 'export' && stack[stack.length - 1] === 'export') xBackOn(); // beta 6.7 (UX step 3 fixes): Export on top again (Look › Change ›, Get the roads…): its Plan drawing row anew
     if (id === 'export' || id === 'drwStyle') { // v2.42.28 (beta 6.7, UX step 4: Plan style, docked as Plan settings was)
       $(id).classList.remove('side'); if (id === 'export') $('export').classList.remove('plan');
@@ -1103,10 +1116,10 @@
   const SOURCES = { get street() { const x = streetSource(); return { url: x.url, max: x.max, attr: x.attr }; }, satellite: { url: SAT_SOURCE.url, max: SAT_SOURCE.max, attr: SAT_SOURCE.attr } };
   const TILE_KEEP_MS = 7 * 24 * 3600 * 1000;
   const SITE = window.POLECAM_SITE || new URL('./', location.href).href;
-  const APP_VER = '2.45.57';
+  const APP_VER = '2.45.58';
   /* v2.43: the beta app. G-eSAA Beta is the same code built from the beta branch: its APK build sets GESAA_CHANNEL (and a
      different Android app ID, so it installs beside G-eSAA with its own projects); the beta website runs on its own address. */
-  const APP_BETA = '7.56'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
+  const APP_BETA = '7.57'; // which beta of APP_VER this is (shown only in G-eSAA Beta)
   const BETA = window.GESAA_CHANNEL === 'beta' || STORE === 'polecam-beta' || /\.pages\.dev$/i.test(location.hostname || ''); // the beta APK, the beta website (…/beta/)
   const APP_NAME = BETA ? 'G-eSAA Beta' : 'G-eSAA';
   const VER_LABEL = BETA ? `${APP_VER} beta ${APP_BETA}` : APP_VER;
@@ -2285,6 +2298,7 @@
     $('drawInfo').hidden = true; $('drawLabels').setAttribute('aria-pressed', 'true'); $('drawMapMenu').hidden = true;
     $('drawLegend').open = S.drawLegendOpen != null ? S.drawLegendOpen !== false : window.innerWidth > 700; // folded on a phone until opened
     renderDrawMap(); setWhat(deskOn() && S.drwWhatDesk !== false, false); renderDrawBar(); renderDrawLegend(); // v2.42.28: What to export
+    if (!again) $('drawFontNote').hidden = true; // ((beta 7.57, the template's fonts) said once: not again as the Drawing opens)
     if (!again) plNoticeShow(); // beta 6.7 (UX step 4): once, on a phone that had Plan settings and Drawing style: "now one screen: Plan style"
     if (!again) setTimeout(() => { drwNotesSweep(); }, 4000); // ((beta 7.12, Drawing edit) the photos of notes no longer kept: let go)
     if (cefHooks.drawSync) cefHooks.drawSync(); // beta 4.3: the CEF plans of the tower sites
@@ -2325,7 +2339,7 @@
   const PS_KEY = '~planshown';
   let psRec, psRead = null, psT = 0, psWant = null; // (psRec: the plan kept, as read (null: none; undefined: not read yet); psWant: the one to keep next)
   const psDay = () => new Date().toDateString();
-  const psTpl = () => { const ct = tplTestFor('geo'); return ct ? `test:${ct.at}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // (the template it was made on)
+  const psTpl = (proj) => { const ct = tplTestFor('geo'), P = ct ? null : projTpl(proj); return ct ? `test:${ct.at}` : P ? `share:${P.hash}` : `${(S.dxfSeed || {}).at || ''}|${(S.dxfSeed || {}).name || ''}`; }; // ((beta 7.57, matching shares) or the one that came with the project) // (the template it was made on)
   /** The plan kept on the phone, read once (null: none, or kept by another version of the app). */
   function psLoad() {
     if (!psRead) psRead = dbGet('packs', PS_KEY).catch(() => null).then((r) => { if (psRec === undefined) psRec = r && r.ph && r.ph.list && r.v === VER_LABEL ? r : null; return psRec; });
@@ -2333,7 +2347,7 @@
   }
   /** The plan kept, for the Drawing as it opens (proj; pk: the plan shown), made ready to draw (the project's plan in memory from now on); null: none for it. */
   function psTake(proj, pk) {
-    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl() || dxfMode() !== 'tpl') return null;
+    const r = psRec; if (!r || r.proj !== proj || (r.rh || 'a') !== (pk || 'a') || r.row !== rowIdx() || r.zone !== S.zone || r.tpl !== psTpl(proj) || dxfMode() !== 'tpl') return null;
     let plan = null; try { plan = drwPlanMake(r.ph.list); } catch (e) { LOG.warn('draw.plan.kept', errInfo(e)); } if (!plan) return null;
     const ph = { ...r.ph, plan, mvIdx: new Map((r.ph.mv || []).map((m, i) => [m.id, i])), n: ++drwPlanN, sig: r.day === psDay() ? r.ph.sig : '', kept: true }; // (another day: its date is not today's, made again)
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); drwPhMem.set(proj, ph); // (one project's plan kept at a time, as drwPhRun)
@@ -2344,7 +2358,7 @@
   /** A plan the worker made (rep: its report): kept on the phone a moment later (the newest only; at once when the app goes to the background). */
   function psKeep(proj, ph, rep) {
     if (!ph || !ph.list || !ph.sig) return;
-    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
+    psWant = { proj, ph, rh: ph.rh || 'a', row: ph.row, zone: S.zone, tpl: psTpl(proj), day: psDay(), rd: Array.isArray(rep && rep.riserDetails) ? rep.riserDetails.filter((x) => x && x.texts).map((x) => [String(x.id), x.texts]) : [] };
     clearTimeout(psT); psT = setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(psFlush, { timeout: 3000 }) : psFlush()), 1500); // (when the phone is idle: never during a drag)
   }
   function psFlush() {
@@ -2443,97 +2457,8 @@
     if (id) { lkMem.delete(id); lkChain = lkChain.then(() => dbDel('packs', LK_PRE + id)).catch(() => {}); }
     return was;
   }
-  /* (stage 40, item 159, every user's changes kept) The owner (on beta 7.47): "double check also the drawing edit by the users and then transfer that to another
-     via share a project to again edit, the 2nd user edit and the app did not retain the user1 edit.. please make this retainable and persistent so that the
-     files can be shared without a problem allow users to retain informations or changes on the project." Besides the Drawing's own fixes (drwMerge, the Undo
-     steps after a merge: drwStepsRebase), the project's splicing details (meta.splice2) and each CEF plan (meta.cef) were taken whole, the one saved later, so
-     what the other user changed meanwhile was lost. They are now put together part by part, as the Drawing's edits are (7.24): each part is dated when it is
-     saved (T: part → time; taken away: G, the same), and at a merge each part keeps its later change, a part taken away stays away (unless changed again
-     later), and a part the other copy has no word of stays. A copy with no dates (an app before this one) is taken whole as before (the one saved later).
-     The pure part: tests/share-merge.test.cjs runs it on its own (from `const shObj` to "the end of the share merge's pure part"). */
-  const shObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  /** An element's own id (in a list of elements each with its id: one part each; the splicing canvas's cables: fid), or null. */
-  const shIdOf = (x) => { if (!shObj(x)) return null; const v = x.id != null ? x.id : x.fid; return (typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) && String(v) !== '' ? String(v) : null; };
-  const shIdList = (v) => { if (!Array.isArray(v) || !v.length) return false; const s = new Set(); for (const x of v) { const id = shIdOf(x); if (id == null || s.has(id)) return false; s.add(id); } return true; };
-  /** A copy's parts (path → value, in its order): its objects gone into d levels deep (d: a number, or go(path): true to go into what is there); a list of
-   *  elements each with an id, one part per element; an object left empty at a level gone into, one part itself. A path: the JSON of its steps (a key; [id]
-   *  for an element of a list). */
-  function shFlat(v, d, out, pre) {
-    const M = out || new Map(), P = pre || [], fn = typeof d === 'function', go = fn ? !!d(P) : d > 0, nd = fn ? d : d - 1;
-    if (go && shObj(v)) { const ks = Object.keys(v); if (!ks.length && P.length) M.set(JSON.stringify(P), {}); for (const k of ks) shFlat(v[k], nd, M, [...P, k]); return M; }
-    if (go && P.length && shIdList(v)) { for (const x of v) M.set(JSON.stringify([...P, [shIdOf(x)]]), x); return M; }
-    if (P.length) M.set(JSON.stringify(P), v); return M;
-  }
-  /** The parts back as one object, in their order (an empty object's own part never empties what is under it; a part that does not fit: left out). */
-  function shBuild(M) {
-    const root = {};
-    for (const [p, v] of M) {
-      let a = null; try { a = JSON.parse(p); } catch (e) { a = null; } if (!Array.isArray(a) || !a.length) continue; let cur = root;
-      for (let i = 0; i < a.length; i++) {
-        const s = a[i], last = i === a.length - 1;
-        if (Array.isArray(s)) { if (!Array.isArray(cur) || !last) break; const id = String(s[0]), j = cur.findIndex((x) => shIdOf(x) === id); if (j >= 0) cur[j] = v; else cur.push(v); break; }
-        if (!shObj(cur) || typeof s !== 'string') break;
-        if (last) { if (!(shObj(v) && !Object.keys(v).length && shObj(cur[s]))) cur[s] = v; break; }
-        const list = Array.isArray(a[i + 1]); if (list ? !Array.isArray(cur[s]) : !shObj(cur[s])) cur[s] = list ? [] : {}; cur = cur[s];
-      }
-    }
-    return root;
-  }
-  /** At most n deletions kept (the latest). */
-  const shCapG = (G, n) => { const e = Object.entries(G || {}); return e.length <= (n || 3000) ? { ...(G || {}) } : Object.fromEntries(e.sort((x, y) => (x[1] < y[1] ? 1 : -1)).slice(0, n || 3000)); };
-  /** A copy's dates at a save (old, nw: the copy before and as saved, gone into d levels; t: the save's time; oldT, oldG: its dates before, none for a copy
-   *  saved by an app before this one: its parts then all of oldAt, when it was saved): a part changed or new dated t, a part taken away dated in G. { T, G } */
-  function shStamp(old, nw, t, d, oldT, oldG, oldAt) {
-    const a = shFlat(old || {}, d), b = shFlat(nw || {}, d), T = {}, G = { ...(oldG || {}) }, js = (x) => JSON.stringify(x), t0 = String(t || '');
-    for (const [p, v] of b) { if (a.has(p) && js(a.get(p)) === js(v)) T[p] = String((oldT && oldT[p]) || oldAt || t0); else T[p] = t0; delete G[p]; }
-    for (const p of a.keys()) if (!b.has(p)) G[p] = t0;
-    return { T, G: shCapG(G) };
-  }
-  /** Two copies put together part by part (each { M: its parts (shFlat), T, G, t0: the time of a part with no date of its own }): per part the later change
-   *  wins (a part taken away: its time in G), a part one copy has no word of stays as it is; the same time: ours (full: theirs, a copy handed over whole);
-   *  the same value: its later date. A part under one the other made a value (or the other way round): the later of the two. Returns { M, T, G, took, gone,
-   *  kept }: took, gone: the parts taken from theirs, taken away as theirs were; kept: ours kept over theirs (ours later). */
-  function shMerge(mine, theirs, full) {
-    const M = new Map(mine.M), T = {}, G = { ...(mine.G || {}) }, js = (x) => JSON.stringify(x), out = { took: 0, gone: 0, kept: 0 };
-    for (const p of M.keys()) T[p] = String((mine.T && mine.T[p]) || mine.t0 || '');
-    for (const p of new Set([...theirs.M.keys(), ...Object.keys(theirs.G || {})])) {
-      const has = theirs.M.has(p), tA = has ? String((theirs.T && theirs.T[p]) || theirs.t0 || '') : null, tG = theirs.G && p in theirs.G ? String(theirs.G[p]) : null;
-      const del = !has || (tG != null && tG > tA), tT = del ? tG : tA, mT = M.has(p) ? T[p] : p in G ? String(G[p]) : null;
-      if (!del && M.has(p) && js(M.get(p)) === js(theirs.M.get(p))) { if (tT > T[p]) T[p] = tT; continue; } // (the same on both)
-      if (del && !M.has(p)) { if (tT && !(mT != null && mT >= tT)) G[p] = tT; continue; } // (away on both)
-      if (!(mT == null || tT > mT || (full && tT === mT))) { out.kept++; continue; }
-      if (del) { M.delete(p); delete T[p]; G[p] = tT; out.gone++; continue; }
-      M.set(p, theirs.M.get(p)); T[p] = tT; delete G[p]; out.took++;
-    }
-    for (const p of [...M.keys()]) { // (a part and one under it: the later of the two)
-      if (!M.has(p)) continue; let a = null; try { a = JSON.parse(p); } catch (e) { continue; }
-      for (let i = 1; i < a.length; i++) { const q = JSON.stringify(a.slice(0, i)); if (!M.has(q)) continue; const v = M.get(q); if (shObj(v) && !Object.keys(v).length) continue;
-        const lose = T[q] > T[p] ? p : q; M.delete(lose); delete T[lose]; if (lose === p) break; }
-    }
-    return { M, T, G: shCapG(G), ...out };
-  }
-  /** A copy's dates kept small: a part dated as the copy itself (at) has no date of its own. */
-  const shTrim = (T, at) => { const o = {}; for (const [p, v] of Object.entries(T || {})) if (v !== at) o[p] = v; return o; };
-  /** The dates of a copy saved at t (parts: as saved; old: the copy before, { parts, T, G, at }, or null): { T, G }. */
-  function shDate(old, parts, go, t) {
-    const r = shStamp(old ? old.parts : {}, parts, String(t || ''), go, old && old.T, old && old.G, old && old.at);
-    return { T: shTrim(r.T, String(t || '')), G: r.G };
-  }
-  /** This phone's copy (cur) and the one that came (inc), each { parts, T, G, at }, put together part by part. null: the one that came has no dates (an app
-   *  before this one: the old rule, whole). { parts, T, G, at: the later of the two, took, gone, kept }. */
-  function shJoin(cur, inc, go) {
-    if (!inc || !shObj(inc.T)) return null;
-    const a = { M: shFlat(cur ? cur.parts : {}, go), T: (cur && cur.T) || {}, G: (cur && cur.G) || {}, t0: String((cur && cur.at) || '') };
-    const b = { M: shFlat(inc.parts, go), T: inc.T, G: inc.G || {}, t0: String(inc.at || '') }, r = shMerge(a, b, false), at = a.t0 > b.t0 ? a.t0 : b.t0;
-    return { parts: shBuild(r.M), T: shTrim(r.T, at), G: r.G, at, took: r.took, gone: r.gone, kept: r.kept };
-  }
-  /** How deep the splicing details (meta.splice2: { A, D, E, title, set }) are put together: each answer (A.<kind>.<id>; the canvas: each element), each
-   *  data change (D.<kind>.<id>), each drawing change by its own field (E.<view>.<key>.<field>: a move and a text format of one text, by two users, both kept),
-   *  each title block field, each setting. */
-  const shSplGo = (P) => { const n = P.length, t = P[0]; return n < 2 || (n === 2 && t !== 'set') || (n === 3 && ((t === 'A' && P[1] === 'canvas') || t === 'E')); };
-  /** How deep a CEF plan's drawing (plan.sk) is: each of its parts (the site's each field, each element, cable and added item by its id, each label). */
-  const shCefGo = (P) => P.length < 2;
-  /* (stage 40, item 159) the end of the share merge's pure part */
+  /* ((beta 7.57, no merge) the share merge's pure part (stage 40, item 159: shFlat to shJoin, the splicing details and each CEF plan put together part
+     by part with this phone's) is gone: the owner (14 Dec), "two users' edits are never merged"; a project is taken whole, Replace or Keep both) */
   /* (beta 7.24, Drawing edits shared) The owner (2 Dec, on the demo): "Shared project does not include the edits made on the drawing side. can you allow this
      drawing edits be included on shared file? allow a persistent file to be saved both drawings and other details." A project's Drawing edits now travel with
      it: the team share (the whole project; only the changes: those made since), the team mailbox, a backup and the KMZ's G-eSAA data, in their points.json
@@ -2543,7 +2468,8 @@
      notes (mvTurn, mvRec), Automatic On / Off (autoOff), the parts carried once (parts), the riser insets (their places and sizes are mvPin / mvStyle);
      with them the places kept (7.21's lock, its own file on the phone) and the roads kept for the plan, so the plan made on the other phone is this one.
      Each item is dated when it is kept (pmeta drwAt { store: { item: time } }; taken back: drwGone, the same): on receive each item is merged on its own,
-     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is. */
+     the newer wins, a deletion (Back to automatic, Put all back, a note removed) travels as one, and an item the sender has no word of stays as it is.
+     ((beta 7.57, no merge) the dates still travel, but a Drawing that comes is taken as it came: drwTake) */
   const DRW_MAP = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'mvTurn', 'mvRec'], DRW_ONE = ['planGrid', 'autoOff', 'parts', 'rtaEd'], DRW_SH = [...DRW_MAP, 'drwNotes', 'mvOrder', ...DRW_ONE]; // ((stage 40, item 159) mvOrder: one item per item it orders (drwItems), no longer one for all
   /* (beta 7.29, the Drawing shared whole) The owner (3 Dec, on 2.45.30 / beta 7.28): "the edits, the grids and the settings of other users edit on the drawing
      is not being pass through even if the whole project is shared." What a project carries now, besides its Drawing's edits (DRW_SH):
@@ -2558,7 +2484,10 @@
        older copy always had the newer one). A whole project (a whole share, a backup) gives its layout as it is, none included.
      A whole project's item of the same date as this phone's is the sender's (an edit made before its date was kept: the sender's copy is the one handed
      over); only the changes: this phone's stays, as before. */
-  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
+  const DRW_PRJ = ['site', 'siteExtra', 'siteName', 'serial', 'plaId', 'contractor', 'purpose', 'globeRep', 'date', 'rtaHard', 'nums', 'refPick', 'gridOff', 'look', 'region', 'startDate' /* ((beta 7.50, shares shown) the region (on the BOQ) and the start date changed later in Projects: a phone that already had the project kept its own */,
+    'siteFields' /* ((beta 7.57, the Dec 14 scan, C1) the site details as Project details keeps them: the plan, the dummy NAP id and the CEF plan read them first, and a teammate who had the project kept the older ones */,
+    'poleTypes' /* ((beta 7.57, the Dec 14 scan, C5) the custom pole types its poles use, with their prefixes (typesKeep) */,
+    'exSheets', 'exSheetsKept', 'xcPlan' /* ((beta 7.57, the Dec 14 scan, C2) “Sheets for the existing cable” (and that it was kept On for the project) and “Existing cables on the plan”: each phone worked out its own, so one project printed with other sheets and cables on another phone */], DRW_ALL = [...new Set([...DRW_SH, ...DRW_PRJ])];
   const rtaKey = (k, part, st, it) => JSON.stringify(it == null ? [k, part, st] : [k, part, st, it]); // (an item of a plan's own edits: plan, set / del / one, store, item)
   /** The plans' own edits (rtaEd) as items: each plan's each store's each item (set: its value; del: taken back), each of its own stores kept whole (one), but its places kept (plLock: the layout). */
   const rtaFlat = (v) => { const out = new Map(); if (!v || typeof v !== 'object') return out;
@@ -2604,10 +2533,55 @@
   }
   /** The stores as they are now taken as seen (what a merge wrote keeps the dates it came with). */
   const drwRefSync = (proj) => { const m = rhRealOf(proj) || pmeta(proj); drwRef.set(proj, Object.fromEntries(DRW_ALL.map((k) => [k, m[k]]))); };
+  /* (beta 7.57, cable label edits) The plan renames an id it gave before (a cable label's, dxftpl.js keysNow; report.idsMoved { oldId: newId }): the
+     project's Drawing edits kept under the old one are renamed once (drwIdsMove, as the plan shown comes), so they are the item's own again (its place,
+     turn, style, words, hiding, draw order, in each RTA plan's own edits too) and a later edit of it (shown again, put back) is not undone by the old
+     one, which the plan would still read. The dates go with them (drwAt, drwGone): renaming is no edit and is sent to no one; a teammate's phone renames
+     its own. idsMovedMeta: the meta renamed; null: nothing to rename. */
+  const ID_STORES = DRW_MAP.filter((k) => !['phPin', 'numPin', 'lblPin', 'poleAt', 'mvKind'].includes(k)); // (the stores kept by item id; cabPin's ids without cab:)
+  function idsMovedMeta(m, moved) {
+    const to = (id) => (Object.prototype.hasOwnProperty.call(moved, id) && typeof moved[id] === 'string' ? moved[id] : null);
+    const ren = (st, it) => { const t = to(st === 'cabPin' ? `cab:${it}` : String(it)); return t == null ? null : st === 'cabPin' ? (t.startsWith('cab:') ? t.slice(4) : null) : t; };
+    const reObj = (st, o) => { if (!o || typeof o !== 'object' || Array.isArray(o)) return null; let out = null; for (const k of Object.keys(o)) { const nk = ren(st, k); if (nk == null || nk === k) continue; out = out || { ...o }; if (!(nk in o)) out[nk] = o[k]; delete out[k]; } return out; }; // (one under both: the new one's)
+    const reOrd = (L) => (Array.isArray(L) && L.some((x) => x && x.id != null && to(String(x.id))) ? L.map((x) => (x && x.id != null && to(String(x.id)) ? { ...x, id: to(String(x.id)) } : x)) : null);
+    let nm = null; const put = (k, v) => { if (v) { nm = nm || { ...m }; nm[k] = v; } };
+    ID_STORES.forEach((st) => put(st, reObj(st, m[st]))); put('mvOrder', reOrd(m.mvOrder));
+    if (m.rtaEd && typeof m.rtaEd === 'object') { let R = null; // (each RTA plan's own edits: set / del by item, its own draw order)
+      for (const [k, E] of Object.entries(m.rtaEd)) { if (!E || typeof E !== 'object') continue; let E2 = null;
+        for (const part of ['set', 'del']) for (const [st, o] of Object.entries(E[part] || {})) { const o2 = ID_STORES.includes(st) ? reObj(st, o) : null; if (o2) { E2 = E2 || { ...E }; E2[part] = { ...E2[part], [st]: o2 }; } }
+        const ord = E.one && reOrd(E.one.mvOrder); if (ord) { E2 = E2 || { ...E }; E2.one = { ...E.one, mvOrder: ord }; }
+        if (E2) { R = R || { ...m.rtaEd }; R[k] = E2; } }
+      put('rtaEd', R); }
+    for (const dk of ['drwAt', 'drwGone']) { const D = m[dk]; if (!D || typeof D !== 'object') continue; let D2 = null; // (when each was made: with it)
+      for (const [st, o] of Object.entries(D)) { let o2 = null;
+        if (st === 'rtaEd' && o && typeof o === 'object') for (const fk of Object.keys(o)) { let a = null; try { a = JSON.parse(fk); } catch (e) { a = null; } const nk = Array.isArray(a) && a.length === 4 && ID_STORES.includes(a[2]) ? ren(a[2], a[3]) : null; if (nk == null || nk === a[3]) continue; const k2 = rtaKey(a[0], a[1], a[2], nk); o2 = o2 || { ...o }; if (!(k2 in o)) o2[k2] = o[fk]; delete o2[fk]; }
+        else if (st === 'mvOrder' || ID_STORES.includes(st)) o2 = reObj(st, o);
+        if (o2) { D2 = D2 || { ...D }; D2[st] = o2; } }
+      put(dk, D2); }
+    return nm;
+  }
+  /** (beta 7.57, cable label edits) A project's Drawing edits renamed once (moved: a plan's report.idsMoved), an RTA plan's view let go meanwhile and
+   *  taken again; true: renamed. Nothing kept under an old id (the plan's places kept only: the next plan kept has the new ones): nothing done. */
+  function drwIdsMove(proj, moved) {
+    if (!proj || !moved || typeof moved !== 'object' || planB || !S.meta || !S.meta[proj] || !idsMovedMeta(rhRealOf(proj) || pmeta(proj), moved)) return false;
+    const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut();
+    drwStamp(); const nm = idsMovedMeta(pmeta(proj), moved); // (what was edited before dated first: the renaming itself is not)
+    if (nm) { S.meta[proj] = nm; drwRefSync(proj); persist(); LOG.info('draw.ids.moved', { n: Object.keys(moved).length }); }
+    if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK);
+    return !!nm;
+  }
   /** A project's Drawing edits to send (U: a share's update; only the changes: the items dated after U.since, the places kept when newer, no roads), or
    *  null when it has none. */
+  /** ((beta 7.57, C5) A project's custom pole types (DRW_PRJ 'poleTypes'): those its poles use now, with the prefix each pole kept, else this phone's, else the list's. */
+  function typesKeep(name) {
+    const m = rhRealOf(name) || pmeta(name), was = Array.isArray(m.poleTypes) ? m.poleTypes : [], M = new Map();
+    for (const p of points) if (p.project === name && (p.element || 'Pole') === 'Pole' && p.poleType && !M.has(p.poleType) && !BUILTIN_TYPES.some((b) => b.n === p.poleType)) {
+      const w = was.find((y) => y && y.n === p.poleType), pre = p.typeP || typePrefix(p.poleType) || (w && w.p) || ''; if (pre) M.set(p.poleType, { n: p.poleType, p: pre }); }
+    const L = [...M.values()].sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
+    if (JSON.stringify(L) !== JSON.stringify(was)) { if (L.length) m.poleTypes = L; else delete m.poleTypes; }
+  }
   async function drwPack(name, U) {
-    if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
+    typesKeep(name); if (!planB) { rhViewSync(); lookSync(); } drwStamp(); const m = rhRealOf(name) || pmeta(name), since = U && !U.full ? String(U.since || '') : '', A = m.drwAt || {}, G = m.drwGone || {}, stores = {}, at = {}, gone = {}, rta = { items: {}, at: {}, gone: {} }; let n = 0; // ((beta 7.26, RTA plans editable) the project's own, the Drawing on another plan or not)
     for (const k of DRW_ALL) {
       if (k === 'look') continue; // (below: the phone's when the project has none of its own)
       if (k === 'mvOrder') { // ((stage 40, item 159) the draw order: each item's ops with its date; the whole list when any changed (an app before this one takes it as one, dated '*': its latest))
@@ -2629,8 +2603,10 @@
     let lock = null; const P = m.plLock; if (P && P.id && (!since || String(P.at || '') > since)) { const L = await planLockOf(name, m).catch(() => null); if (L) lock = { at: String(P.at || ''), n: Object.keys(L.at || {}).length, lock: L }; }
     const plocks = {}; for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (!Q || !Q.id || (since && !(String(Q.at || '') > since))) continue; const L = await planLockOf(name, { plLock: Q }).catch(() => null); if (L) plocks[k] = { at: String(Q.at || ''), n: Object.keys(L.at || {}).length, lock: L }; } // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places)
     let roads = null; if (m.planRoads && m.planRoads.id) { const K = await rkGet(name).catch(() => null), P = K ? K.parts.filter((x) => x && (!since || String(x.at || '') > since)) : []; if (P.length) roads = { parts: P }; } // ((beta 7.50, shares shown) only the changes: the roads kept or got again since the last share too (before: none, so the other phone got its own, or had none offline))
-    let ref = null; if ((!since || String((A.refPick || {})['*'] || '') > since) && refPickOf(name)) { /* ((beta 7.50, shares shown) only the changes: the reference picked since the last share too) */ const info = refInfo(name), rec = info ? await dbGet('packs', refKey(info.id)).catch(() => null) : null; if (rec && rec.geo) ref = { name: info.name, at: info.at, n: info.n || {}, geo: rec.geo }; } // ((beta 7.29) the KMZ reference its plans draw items of)
-    return n || lock || roads || Object.keys(plocks).length ? { kind: 'drawing', v: 1, full: !since, stores, at, gone, ...(hasRta ? { rta } : {}), last: drwLastEd(A, G), ...(lock ? { lock } : {}), ...(roads ? { roads } : {}), ...(Object.keys(plocks).length ? { plocks } : {}), ...(ref ? { ref } : {}) } : null;
+    let ref = null; { /* ((beta 7.57, the Dec 14 scan, C4) the project's KMZ reference goes whenever it has one (before: only when items of it were picked for the plan, so the
+      other phone had none, or its own older one, and the As-Plan BOQ and the reference lines differed; the mailbox sent it apart, shares and backups did not) */
+      const info = refInfo(name); if (info && (!since || String(info.at || '') > since || String((A.refPick || {})['*'] || '') > since)) { const rec = await dbGet('packs', refKey(info.id)).catch(() => null); if (rec && rec.geo) ref = { name: info.name, at: info.at, n: info.n || {}, geo: rec.geo }; } } // ((beta 7.29) the KMZ reference its plans draw items of)
+    return n || lock || roads || ref || Object.keys(plocks).length ? { kind: 'drawing', v: 1, full: !since, stores, at, gone, ...(hasRta ? { rta } : {}), last: drwLastEd(A, G), ...(lock ? { lock } : {}), ...(roads ? { roads } : {}), ...(Object.keys(plocks).length ? { plocks } : {}), ...(ref ? { ref } : {}) } : null;
   }
   /** How many of a project's Drawing items were changed or taken back after since (Share's only the changes says so). */
   const drwSince = (name, since) => { drwStamp(); const m = rhRealOf(name) || pmeta(name); return [m.drwAt, m.drwGone].reduce((t, X) => t + Object.values(X || {}).reduce((u, o) => u + Object.values(o || {}).filter((v) => String(v) > since).length, 0), 0); };
@@ -2638,69 +2614,52 @@
   const drwCount = (D) => (D && D.kind === 'drawing' ? Object.entries(D.stores || {}).reduce((t, [k, v]) => t + (k === 'rtaEd' && D.rta ? 0 : DRW_ONE.includes(k) || DRW_PRJ.includes(k) ? 1 : Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0), 0) + Object.values(D.gone || {}).reduce((t, v) => t + Object.keys(v || {}).length, 0) + (D.rta ? Object.keys(D.rta.items || {}).length + Object.keys(D.rta.gone || {}).length : 0) : 0);
   /** The pictures of the notes in a Drawing pack (their photo ids). */
   const drwPackPids = (D) => (D && D.stores && Array.isArray(D.stores.drwNotes) ? D.stores.drwNotes.map((n) => n && n.photo && n.photo.pid).filter(Boolean) : []);
-  /** A Drawing pack (D, from a share, the mailbox or a backup) merged into a project here, item by item: the newer wins (an item with no date is older than
-   *  any dated one; the same date: this phone's stays, or in a whole project the sender's), a deletion as one, what D has no word of stays. Its notes'
-   *  pictures from the file (z, pre); the layout (the places kept, the grid kept) from whoever edited the Drawing last; the roads kept added to this
-   *  phone's; its Plan style and KMZ reference. Returns what it did. */
-  async function drwMerge(z, pre, proj, D, fresh) {
+  /** (beta 7.57, no merge) A Drawing pack (D, from a share, the mailbox or a backup) taken as it came, into a project just opened here (Replace, Keep both
+   *  or a new one): each kind of Drawing edit the pack has is the sender's, with its dates and deletions; its notes' pictures from the file (z, pre); the
+   *  places kept (the plan's and the RTA plans'), its Plan style, its KMZ reference and its roads. Returns what it took. (Until 7.56 drwMerge put two
+   *  copies together item by item, the newer winning: the owner, 14 Dec 2026, "two users' edits are never merged".) */
+  async function drwTake(z, pre, proj, D) {
     if (!D || D.kind !== 'drawing' || !S.meta || !S.meta[proj]) return null;
-    const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut(); // ((beta 7.26, RTA plans editable) merged into the project's own; the Drawing's plan again after)
-    if (!planB) lookSync(); drwStamp(); // ((beta 7.29) this phone's edits dated first)
-    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0, kept: 0, had: Object.keys(A).length > 0 }, full = !!D.full; // ((stage 40, item 159) had: this phone had Drawing edits of its own (said: "yours kept"))
-    const tL = String(D.last != null ? D.last : drwLastEd({ ...TA, ...(D.rta ? { rtaEd: D.rta.at } : {}) }, { ...TG, ...(D.rta ? { rtaEd: D.rta.gone } : {}) })), mL = drwLastEd(A, G), layTheirs = full ? tL >= mL : tL > mL; // ((beta 7.29) who edited the Drawing last gives the layout)
-    if (fresh && m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
+    const rhK = rhV && rhV.proj === proj ? rhV.k : null; if (rhK) rhViewOut(); // ((beta 7.26, RTA plans editable) into the project's own; the Drawing's plan again after)
+    if (!planB) lookSync();
+    const m = { ...S.meta[proj] }, A = { ...(m.drwAt || {}) }, G = { ...(m.drwGone || {}) }, TA = D.at || {}, TG = D.gone || {}, ST = D.stores || {}, pids = [], out = { took: 0, gone: 0 };
+    if (m.plLock && m.plLock.id) { const L = await planLockOf(proj).catch(() => null); if (!L) delete m.plLock; } // (a backup's pointer to places kept on the phone it came from)
     const myLocks = Object.fromEntries(['b', 'm'].map((k) => [k, ((((m.rtaEd || {})[k] || {}).one) || {}).plLock || null]));
     for (const k of DRW_ALL) {
+      if (k === 'look') continue; // (below)
+      if (!(k in ST) && !(k in TA) && !(k in TG) && !(k === 'rtaEd' && D.rta)) continue; // (the pack has no word of it: as it came with the project's details)
       let theirs = drwItems(k, ST[k]), TAk = TA[k] || {}, TGk = TG[k] || {};
       if (k === 'rtaEd') { if (D.rta) { theirs = new Map(Object.entries(D.rta.items || {})); TAk = D.rta.at || {}; TGk = D.rta.gone || {}; } else { const t0 = String((TA.rtaEd || {})['*'] || ''); TAk = Object.fromEntries([...theirs.keys()].map((it) => [it, t0])); TGk = {}; } } // (an app of 7.26 to 7.28: as one, its date for each)
-      if (k === 'look') continue; // (below)
-      if (k === 'mvOrder') { // ((stage 40, item 159) each item's ops on their own; from an app before this one, the order as one ('*'): its date for each, emptied there: each of ours older taken away)
-        const t0 = String(TAk['*'] || ''); TAk = { ...TAk }; delete TAk['*']; if (t0) for (const it of theirs.keys()) if (!TAk[it]) TAk[it] = t0;
-        if ('*' in TGk) { const tg = String(TGk['*']); TGk = { ...TGk }; delete TGk['*']; for (const it of drwItems(k, m[k]).keys()) if (!theirs.has(it) && !(it in TGk)) TGk[it] = tg; }
-      }
-      const mine = drwItems(k, m[k]), myAt = A[k] || {};
-      const ids = new Set([...theirs.keys(), ...Object.keys(TGk)]); if (full) for (const it of mine.keys()) if (drwLay(k, it)) ids.add(it); if (!ids.size) continue;
-      const ma = { ...myAt }, mg = { ...(G[k] || {}) }, val = new Map(mine);
-      for (const it of ids) {
-        const tA = theirs.has(it) ? String(TAk[it] || '') : null, tG = it in TGk ? String(TGk[it]) : null, tDel = tA == null || (tG != null && tG > tA), tT = tDel ? tG : tA;
-        const mT = mine.has(it) ? String(ma[it] || (k === 'mvOrder' ? ma['*'] || '' : '')) : it in mg ? String(mg[it]) : null;
-        if (!tDel && mine.has(it) && JSON.stringify(mine.get(it)) === JSON.stringify(theirs.get(it))) { if (tT && tT > String(ma[it] || '')) ma[it] = tT; continue; } // ((stage 40, item 159) the same on both: nothing taken, its later date kept (the same file twice changes nothing))
-        const take = drwLay(k, it) ? layTheirs : mT == null || tT > mT || (full && tT === mT);
-        if (!take) { out.kept++; continue; }
-        if (tDel) { if (val.delete(it)) out.gone++; if (tT != null) mg[it] = tT; delete ma[it]; continue; }
-        val.set(it, theirs.get(it)); out.took++; if (tT) ma[it] = tT; else delete ma[it]; delete mg[it];
-        if (k === 'drwNotes') { const pid = theirs.get(it).photo && theirs.get(it).photo.pid; if (pid) pids.push(pid); }
-      }
-      if (k === 'drwNotes') { const L = [...mine.keys()].filter((it) => val.has(it)).map((it) => val.get(it)).concat([...val.keys()].filter((it) => !mine.has(it)).map((it) => val.get(it))); if (L.length) m[k] = L; else delete m[k]; }
+      if (k === 'mvOrder') { const t0 = String(TAk['*'] || ''); TAk = { ...TAk }; delete TAk['*']; if (t0) for (const it of theirs.keys()) if (!TAk[it]) TAk[it] = t0; TGk = { ...TGk }; delete TGk['*']; } // (from an app before stage 40: the order as one, its date for each)
+      const val = new Map(theirs); out.took += val.size; out.gone += Object.keys(TGk).length;
+      if (k === 'drwNotes') { for (const n of val.values()) { const pid = n && n.photo && n.photo.pid; if (pid) pids.push(pid); } const L = [...val.values()]; if (L.length) m[k] = L; else delete m[k]; }
       else if (k === 'rtaEd') { const R = rtaUnflat(val, myLocks); if (R) m.rtaEd = R; else delete m.rtaEd; }
-      else if (k === 'mvOrder') { const L = drwOrderList(val, ma); if (L.length) m[k] = L; else delete m[k]; } // ((stage 40, item 159) the items ordered last over the others)
+      else if (k === 'mvOrder') { const L = drwOrderList(val, TAk); if (L.length) m[k] = L; else delete m[k]; }
       else if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) { if (val.has('*')) m[k] = val.get('*'); else delete m[k]; }
       else { const o = Object.fromEntries(val); if (Object.keys(o).length) m[k] = o; else delete m[k]; }
-      if (Object.keys(ma).length) A[k] = ma; else delete A[k]; if (Object.keys(mg).length) G[k] = mg; else delete G[k];
+      if (Object.keys(TAk).length) A[k] = { ...TAk }; else delete A[k]; if (Object.keys(TGk).length) G[k] = { ...TGk }; else delete G[k];
     }
-    if (ST.look && typeof ST.look === 'object') { // ((beta 7.29) its Plan style: taken when the project has none of its own here, else the newer)
-      const own = !!m.look, sent = !own && m.lookOut != null, tT = String((TA.look || {})['*'] || ''), mT = own ? String((A.look || {})['*'] || '') : sent ? String(S.lookAt || m.lookOut || '') : null; // ((stage 40, item 159) a project that went from here with this phone's own Plan style: the other's only when changed after this phone's (it was taken whatever its time, so a Plan style changed here since went back to the older one)
-      if (mT == null || tT > mT || (full && own && tT === mT)) { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } if (tT) A.look = { '*': tT }; else delete A.look; } }
+    if (ST.look && typeof ST.look === 'object') { if (JSON.stringify(m.look) !== JSON.stringify(ST.look)) { m.look = ST.look; delete m.lookSaid; out.look = true; } const tT = String((TA.look || {})['*'] || ''); if (tT) A.look = { '*': tT }; else delete A.look; } // ((beta 7.29) its Plan style)
     if (Object.keys(A).length) m.drwAt = A; else delete m.drwAt; if (Object.keys(G).length) m.drwGone = G; else delete m.drwGone;
     for (const pid of pids) { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`); if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) }); }
     const TL = D.lock && D.lock.lock && D.lock.lock.at && typeof D.lock.lock.at === 'object' ? D.lock : null;
-    { const P = m.plLock, mine = P && P.id ? await planLockOf(proj).catch(() => null) : null; // ((beta 7.29) the RTA plan's places: as the layout goes)
-      if (TL && (!mine || layTheirs)) { const id = uid(), old = P && P.id; lkMem.set(id, TL.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TL.lock });
+    { const P = m.plLock, mine = P && P.id ? await planLockOf(proj).catch(() => null) : null; // ((beta 7.29) the RTA plan's places: the sender's, or none when it had none)
+      if (TL) { const id = uid(), old = P && P.id; lkMem.set(id, TL.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TL.lock });
         if (old) { lkMem.delete(old); await dbDel('packs', LK_PRE + old).catch(() => {}); } m.plLock = { id, at: String(TL.at || new Date().toISOString()), n: Object.keys(TL.lock.at).length }; out.lock = true; }
-      else if (!TL && full && layTheirs && P && P.id) { lkMem.delete(P.id); await dbDel('packs', LK_PRE + P.id).catch(() => {}); delete m.plLock; out.lock = true; } } // (the sender's whole project had none: none, kept again at the next edit)
-    { const locks = {}; for (const k of ['b', 'm']) { // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places, as the plan's ((beta 7.29) as the layout goes)
+      else if (!TL && P && P.id) { lkMem.delete(P.id); await dbDel('packs', LK_PRE + P.id).catch(() => {}); delete m.plLock; out.lock = true; } } // (the sender's whole project had none: none, kept again at the next edit)
+    { const locks = {}; for (const k of ['b', 'm']) { // ((beta 7.26, RTA plans editable) the proposed poles plan's and the merged plan's own places, as the plan's ((beta 7.29) the sender's)
         const TQ = D.plocks && D.plocks[k] && D.plocks[k].lock && D.plocks[k].lock.at && typeof D.plocks[k].lock.at === 'object' ? D.plocks[k] : null, Q = myLocks[k], mine = Q && Q.id ? (lkMem.has(Q.id) ? lkMem.get(Q.id) : await planLockOf(proj, { plLock: Q }).catch(() => null)) : null;
-        if (TQ && (!mine || layTheirs)) { const id = uid(); lkMem.set(id, TQ.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TQ.lock }); if (Q && Q.id) { lkMem.delete(Q.id); await dbDel('packs', LK_PRE + Q.id).catch(() => {}); } locks[k] = { id, at: String(TQ.at || new Date().toISOString()), n: Object.keys(TQ.lock.at).length }; out.lock = true; }
-        else if (!TQ && full && layTheirs && Q && Q.id) { lkMem.delete(Q.id); await dbDel('packs', LK_PRE + Q.id).catch(() => {}); locks[k] = null; out.lock = true; }
+        if (TQ) { const id = uid(); lkMem.set(id, TQ.lock); await dbPut('packs', { k: LK_PRE + id, project: proj, lock: TQ.lock }); if (Q && Q.id) { lkMem.delete(Q.id); await dbDel('packs', LK_PRE + Q.id).catch(() => {}); } locks[k] = { id, at: String(TQ.at || new Date().toISOString()), n: Object.keys(TQ.lock.at).length }; out.lock = true; }
+        else if (!TQ && Q && Q.id) { lkMem.delete(Q.id); await dbDel('packs', LK_PRE + Q.id).catch(() => {}); locks[k] = null; out.lock = true; }
         else locks[k] = mine ? Q : null; }
       const R = rtaUnflat(rtaFlat(m.rtaEd), locks); if (R) m.rtaEd = R; else delete m.rtaEd; }
-    if (D.ref && D.ref.geo && m.refPick && m.refPick.ref === `${D.ref.name}|${D.ref.at}`) { const info = refInfo(proj); if (!info || refPickRef(info) !== m.refPick.ref) { await refTake(proj, D.ref); out.ref = true; } } // ((beta 7.29) the KMZ reference its plan draws items of)
+    if (D.ref && D.ref.geo && Array.isArray(D.ref.geo.points)) { const info = refInfo(proj); if (!info || refPickRef(info) !== refPickRef(D.ref)) { await refTake(proj, D.ref); out.ref = true; } } // ((beta 7.29) the KMZ reference its plan draws items of) ((beta 7.57, C4) whenever it came, picked from or not)
     if (out.look && S.lookOn === proj) lookPut(m.look); // (its Plan style in use now: the one that came)
     S.meta[proj] = { ...m }; drwRefSync(proj); persist(); // (dated as they came)
     if (rhK && drw && drw.project === proj && drw.plan === rhK) rhViewIn(rhK); // ((beta 7.26) the Drawing's plan as it was)
-    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { const put = { ...part, nb: part.nb || part.bb, pois: part.pois || [] }, kept = await rkPut(proj, put, tL >= mL).catch(() => null); if (kept === put) out.roads = true; } // ((beta 7.50, shares shown) the sender's roads in place of this phone's own for the same place when the sender edited the Drawing last, or neither did since (before: this phone's own stayed, got at another time or from another source: another plan))
+    if (D.roads && Array.isArray(D.roads.parts)) for (const part of D.roads.parts) if (part && Array.isArray(part.bb) && Array.isArray(part.roads)) { const put = { ...part, nb: part.nb || part.bb, pois: part.pois || [] }, kept = await rkPut(proj, put, true).catch(() => null); if (kept === put) out.roads = true; } // ((beta 7.50, shares shown) the sender's roads in place of this phone's own for the same place when the sender edited the Drawing last, or neither did since (before: this phone's own stayed, got at another time or from another source: another plan))
     drwPhMem.delete(proj); psDrop(proj); // (the preview kept for it: made again with them) ((stage 35, item 123) and the one kept on the phone)
-    LOG.info('drw.share.merge', { ...out, fresh: !!fresh, full, lay: layTheirs, pics: pids.length });
+    LOG.info('drw.share.take', { ...out, pics: pids.length });
     return out;
   }
   /** (beta 7.29) A KMZ reference that came with a project (R: { name, at, n, geo }) kept as its reference on this phone (as Projects › KMZ keeps one). */
@@ -2716,10 +2675,11 @@
      project's put in its place (S.lookOn: that project); Plan style changed while it is open is that project's; another project opened, the phone's own
      back. A project with none is made with the phone's, as before (byte for byte), and sends the phone's with it (dated when it was set: S.lookAt). Told
      once on the phone: "… came with its own Plan style". */
-  const LOOK_EXP = ['dxfMode', 'dxfLabels', 'dxfClampType', 'dxfBoqGrid', 'pmiLoops', 'focPct', 'focMode', 'focM', 'dxfRows', 'dxfRowSel', 'dxfCombos', 'dxfSets', 'dxfMarks', 'dxfNoMarkBy', 'rtaPlans', 'rtaMerge', 'stampOnPlan', 'stampFields', 'dxfPhotos', 'dxfPhotoW', 'dxfRoads', 'dxfHouses'];
+  const LOOK_EXP = ['dxfMode', 'dxfLabels', 'dxfClampType', 'dxfBoqGrid', 'pmiLoops', 'focPct', 'focMode', 'focM', 'dxfRows', 'dxfRowSel', 'dxfCombos', 'dxfSets', 'dxfMarks', 'dxfNoMarkBy', 'rtaPlans', 'rtaMerge', 'stampOnPlan', 'stampFields', 'dxfPhotos', 'dxfPhotoW', 'dxfRoads', 'dxfHouses',
+    'stamp' /* ((beta 7.57, the Dec 14 scan, C8) the plan's photos get the geotag band only with Stamp on AND Same stamp on the plan (geoOnPlan): the second travelled, the first was each phone's own, so one project printed its photos with the band on one phone and without on another */];
   const lookNow = () => JSON.parse(JSON.stringify({ plStyle: S.plStyle || {}, exp: Object.fromEntries(LOOK_EXP.filter((k) => S.exp && S.exp[k] !== undefined).map((k) => [k, S.exp[k]])), sig: S.sig || {}, zone: S.zone }));
   const lookPut = (L) => { if (!L || typeof L !== 'object') return; S.plStyle = JSON.parse(JSON.stringify(L.plStyle || {})); const e = { ...(S.exp || {}) }, X = L.exp || {};
-    LOOK_EXP.forEach((k) => { if (k in X) e[k] = JSON.parse(JSON.stringify(X[k])); else if (k in DEF.exp) e[k] = JSON.parse(JSON.stringify(DEF.exp[k])); else delete e[k]; }); S.exp = e;
+    LOOK_EXP.forEach((k) => { if (k in X) e[k] = JSON.parse(JSON.stringify(X[k])); else if (k === 'stamp') { /* (a Plan style from before beta 7.57 has none: this phone's own stays, as it did) */ } else if (k in DEF.exp) e[k] = JSON.parse(JSON.stringify(DEF.exp[k])); else delete e[k]; }); S.exp = e;
     S.sig = { ...DEF.sig, ...(L.sig && typeof L.sig === 'object' ? L.sig : {}) }; if (Number.isFinite(+L.zone) && +L.zone >= 1 && +L.zone <= 60) S.zone = +L.zone; };
   /** A project's Plan style and its time: its own, else this phone's (put aside while another project's is in use). */
   const lookOf = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return m.look && typeof m.look === 'object' ? { v: m.look, t: String(((m.drwAt || {}).look || {})['*'] || ''), own: true } : { v: S.lookOn && S.lookMine ? S.lookMine : lookNow(), t: String(S.lookAt || ''), own: false }; };
@@ -2973,13 +2933,13 @@
     job.prevEd = true; // ((beta 7.21, fast edits) the preview only: what a move needs to be drawn at once exactly as the plan will (report.movable ed, leads, looks; never an export's))
     const prepMs = Math.round(performance.now() - tJ);
     // ((beta 7.9, Drawing preview) the plan is made with numbers only or no photo too: the Drawing shows it; no photo to place then)
-    const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
+    const ct = tplTestFor('geo'), sk = `${seed.length}|${ct ? `test:${ct.at}` : (projTpl(proj) || {}).hash || (S.dxfSeed || {}).at || ''}`; if (!seedSigC || seedSigC.k !== sk) seedSigC = { k: sk, h: strHash(seed) }; // (the template's own, worked out once; (stage 11, templates) the testing template's, or the company's)
     const lkP = pmeta(proj).plLock, lkSig = job.lock && lkP ? `${lkP.id}|${lkP.at}|${lkP.n}` : ''; // ((beta 7.21, fast edits) the places kept: by when they were kept, not read through)
     const sig = strHash(`${seedSigC.h}|${lkSig}|${JSON.stringify({ ...job, date: 0, lock: undefined })}`), M = drwPhMem.get(proj);
     if (!force && M && M.sig === sig && M.row === row && M.plan) { if (phBuild) phStopBuild(); drw.ph = M; drw.phBusy = false; drwOffAfter(); drwPlanShow(); return; } // (nothing changed: as made last time) ((beta 7.31) the edits made since drawn on it)
     if (!force && phBuild && phBuild.sig === sig) return; // (this very plan is being made: it is shown when it comes)
     phStopBuild(); phAgain = false; const me = { sig, proj, row }; phBuild = me; drw.phBusy = true; drw.phLoud = force || !(drw.ph && drw.ph.plan && drw.ph.row === row); drwPhForce = false; drwPlanUi(); // (another one being made stops: the newest is the one shown) ((beta 7.31, instant edits) loud: Regenerate asked for, or no plan shown yet: "Making the plan preview…"; else quietly, "Updating…")
-    drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job); if (phBuild !== me) return; /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
+    drwBuildN++; const t0 = Date.now(), res = await planPreview(seed, job).then(drwFontsFor); if (phBuild !== me) return; /* ((beta 7.57, the template's fonts) the fonts its texts are in, loaded first (a second at most) */ /* ((beta 7.22, automatic) drwBuildN: plans made in the worker) */ phBuild = null; const waitMs = Date.now() - t0, tM = performance.now();
     if (phAgain) { phAgain = false; LOG.info('draw.plan.again', { ms: waitMs }); if (live()) drwPhGo(false); return; } // ((beta 7.31, instant edits) asked for again while it was made: not shown, the newest made now (the worker warm))
     const rep = res && res.report; if (rep) drwGridItem(rep); // ((beta 7.29, grid moved) the map sheets' grid: an item of the Drawing
     if (rep && Array.isArray(rep.riserDetails)) for (const x of rep.riserDetails) if (x && x.texts) RISER_TXT.set(String(x.id), x.texts); // ((beta 7.20, riser detail) its labels' own words: the form's hints
@@ -2997,6 +2957,7 @@
       tools: JSON.parse(JSON.stringify({ pins: job.pins || null, style: job.style || null, styleKind: job.styleKind || null, poleAt: job.poleAt || null, text: job.text || null, notes: job.notes || null, order: job.order || null, hide: job.hide || null })), // ((beta 7.11, Drawing tools) what it was made with: what changed since is drawn so until the next one comes; (beta 7.12, Drawing edit) its texts, notes, draw order)
       lock: rep.lock && rep.lock.at ? rep.lock : null, locked: !!job.lock, list: plan ? res.plan : null,
       base: plan && res.plan && Array.isArray(rep.movable) ? { list: res.plan, mv: rep.movable, at: rep.photoAt, ptsAt: null, drawnAt: rep.drawnAt || null, recs: recs0, row, full: !!full && !quick } : null }; // ((beta 7.22, automatic) the plan as made, and the records it was made with: what the edits since are drawn on (drwOffNow))
+    if (rep.idsMoved && (pk === 'a' || (rhV && rhV.k === pk)) && drwIdsMove(proj, rep.idsMoved)) ph.tools = window.GeDxfTpl.idsRename(ph.tools, rep.idsMoved); // ((beta 7.57, cable label edits) ids of before renamed by the plan: the project's edits renamed once, and what this plan was made with, so nothing reads as changed since
     if (ph.base) ph.base.ptsAt = ph.ptsAt; // ((beta 7.21, fast edits) its places (kept at the next edit), whether it was made with the places kept, its display list (moves drawn on it, drwMoveNow))
     for (const [k, v] of drwPhMem) if (k !== proj && v.plan) drwPhMem.set(k, { ...v, plan: null, sig: '' }); // (one project's plan kept at a time: another one opened makes its own again)
     if (pk !== 'a') ph.rh = pk; drwPhMem.set(proj, ph); psKeep(proj, ph, rep); planGridKeep(proj, ph.grid, ph.lab, ph.split); // ((stage 35, item 123) psKeep: kept on the phone too, for the next start) // ((beta 7.26, RTA plans editable) each plan its own, through the Drawing's view of it) // ((beta 7.24, RTA strategy) the proposed poles plan keeps nothing with the project: its grid, its places are the RTA plan's)
@@ -3202,6 +3163,26 @@
     LOG.info('plan.grid.keep', { n: G.n || 1, sheets: (G.sheets || []).length }); return true;
   }
   const PL_TILE = 120, PL_FONT = ['Helvetica, Arial, sans-serif', '"Times New Roman", Times, serif', '"Courier New", Courier, monospace'].flatMap((fam) => ['', 'bold ', 'italic ', 'italic bold '].map((w) => `${w}64px ${fam}`)); // (texts drawn at 64 px, scaled: Helvetica as the PDF's, else the nearest; (beta 7.14, Text format) a text in Times (ff 1) or Courier (ff 2) in the nearest: PL_FONT[ff * 4 + f])
+  /* (beta 7.57, the template's fonts) The owner: "the on-screen Drawing and the exported plan PDF must show text the way the template DXF's text styles define
+     it". The Drawing draws each text of the plan with the font the PDF prints it in, from the same font map (vendor/fonts/gefonts.js, GeFonts): the open fonts
+     bundled with the app, loaded for the canvas with the FontFace API (GeFonts.load), at their own widths (no stretching: the PDF's widths are the same fonts'),
+     and an SHX font's text as the strokes of its Hershey font at its line weight, as the PDF draws it. A face not loaded yet (the first moment, or a file that
+     did not come): the device's nearest, stretched to the width the plan gives the text, as before; drawn again when it comes. PL_FONT: without GeFonts. */
+  const drwFontAsked = new Set(); let drwFontWant = null; // (the faces asked for once; those to ask for at the next moment)
+  /** A face (GeFonts' number: 4 x family + 0 regular, 1 bold, 2 italic, 3 bold italic) wanted on the canvas: loaded (once), the Drawing drawn again when it comes */
+  function drwFontNeed(ix) {
+    const G = window.GeFonts; if (!G || drwFontAsked.has(ix)) return; drwFontAsked.add(ix);
+    if (drwFontWant) { drwFontWant.add(ix); return; } drwFontWant = new Set([ix]);
+    setTimeout(() => { const F = [...drwFontWant]; drwFontWant = null; G.load(F).then((r) => { if (r.miss.length) LOG.warn('draw.fonts', { faces: F.length, miss: r.miss.length }); if (drw && !$('drawing').hidden) drawDrawing(); }); }, 0);
+  }
+  /** The faces a plan's texts are in, loaded before it is first shown (at most about a second: then shown with the nearest, drawn again when they come). res: planPreview's. */
+  function drwFontsFor(res) {
+    const G = window.GeFonts, T = res && res.plan && res.plan.texts; if (!G || !Array.isArray(T)) return res;
+    const want = new Set(); for (const t of T) if (!t.hx) { const ix = 4 * (t.ff || 0) + (t.f || 0); if (!G.has(ix) && !drwFontAsked.has(ix)) want.add(ix); }
+    if (!want.size) return res; for (const ix of want) drwFontAsked.add(ix);
+    return Promise.race([G.load([...want]), sleep(1000)]).then(() => { if (drw && !$('drawing').hidden) setTimeout(() => { if (drw && !$('drawing').hidden) drawDrawing(); }, 0); return res; }, () => res);
+  }
+  const drwShxPath = new WeakMap(); // (an SHX text's strokes as a Path2D, by its text: made once, again when its words or place change; never kept with the plan: a Path2D is not stored)
   /** (beta 7.10, Drawing labels) an item's subpaths (s0, ns of the display list's points P and subpaths SB) added to the Path2D p. */
   function drwPlanSub(p, P, SB, s0, ns) { for (let q = s0; q < s0 + ns; q++) { const f = SB[3 * q], c = SB[3 * q + 1]; if (c < 1) continue; p.moveTo(P[2 * f], P[2 * f + 1]); for (let m = 1; m < c; m++) p.lineTo(P[2 * (f + m)], P[2 * (f + m) + 1]); if (SB[3 * q + 2]) p.closePath(); } }
   /** (beta 7.10, Drawing labels) Item i of report.movable (a label, a number, pole details, a photo) drawn apart from the plan's tiles, moved by off ([E, N] metres;
@@ -3220,7 +3201,7 @@
    *  made with it then puts it exactly (wrapped, aligned) as it prints. A text { s, f, c, m, w: 0 (as the canvas measures it) }; null: nothing to draw it from. */
   function drwLinesNow(T, L) {
     if (!T.length || !Array.isArray(L)) return null; const n = T.length, a = T[n - 1].m, b = n > 1 ? T[n - 2].m : null, st = b ? [a[4] - b[4], a[5] - b[5]] : [-a[2] * 1.4, -a[3] * 1.4];
-    return L.map((s0, k) => { const t = T[Math.min(k, n - 1)], m = t.m.slice(), j = Math.max(0, k - n + 1); m[4] += st[0] * j; m[5] += st[1] * j; return { s: String(s0 == null ? '' : s0), f: t.f, c: t.c, m, w: 0, ...(t.ff ? { ff: t.ff } : {}), sc: t.sc || null, lw: t.lw || 0 }; });
+    return L.map((s0, k) => { const t = T[Math.min(k, n - 1)], m = t.m.slice(), j = Math.max(0, k - n + 1); m[4] += st[0] * j; m[5] += st[1] * j; return { s: String(s0 == null ? '' : s0), f: t.f, c: t.c, m, w: 0, ...(t.ff ? { ff: t.ff } : {}), ...(t.hx ? { hx: t.hx, ...(t.mo ? { mo: 1 } : {}) } : {}), sc: t.sc || null, lw: t.lw || 0 }; }); // ((beta 7.57, the template's fonts) an SHX text's Hershey font: its new lines in its strokes too
   }
   /** (beta 7.11, Drawing tools) Two matrices [a b c d e f] ((x, y) -> (a x + c y + e, b x + d y + f)) multiplied: A after B. */
   const affMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3], A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
@@ -3258,7 +3239,7 @@
   function drwPlanPaint(g, d, cv, v) {
     const PL = drw.ph.plan, sc = v.sc, e = cv.width / 2 + (PL.origin[0] - v.cx) * sc, f = cv.height / 2 + (v.cy - PL.origin[1]) * sc;
     const V = [-e / sc, (f - cv.height) / sc, (cv.width - e) / sc, f / sc], on = (b) => b[2] >= V[0] && b[0] <= V[2] && b[3] >= V[1] && b[1] <= V[3];
-    const minW = 0.6 * d / sc, minT = 3 * d / sc, labels = drw.labels !== false; let nP = 0, nT = 0; // (a line thinner than 0.6 px drawn 0.6 px; a text under 3 px left out)
+    const minW = 0.6 * d / sc, minT = 3 * d / sc, labels = drw.labels !== false; let nP = 0, nT = 0, nF = 0, nX = 0, nN = 0; // (a line thinner than 0.6 px drawn 0.6 px; a text under 3 px left out) ((beta 7.57, the template's fonts) the texts drawn in a bundled font (nF), as an SHX font's strokes (nX), in the device's nearest (nN))
     const now = performance.now(), zooming = drw.plSc != null && Math.abs(drw.plSc - sc) > 1e-9 * sc ? (drw.plZoom = now, true) : now - (drw.plZoom || 0) < 200; drw.plSc = sc; drwFrameN++;
     if (zooming) { clearTimeout(drwZoomT); drwZoomT = setTimeout(() => { if (drw && !$('drawing').hidden && drwPlanOn()) drawDrawing(); }, 230); } // (pinched or scrolled: the texts drawn as they print once it stops)
     const LF = PL.lifted, lifted = (o) => o >= 0 && LF && LF.has(o); // ((beta 7.10, Drawing labels) the items moved since this plan was made: drawn last, where they are now)
@@ -3275,14 +3256,30 @@
       nT++;
     };
     /** a text as it prints (A: moved, turned, sized by; X: its colour and font as changed since, (beta 7.11, Drawing tools)) */
+    const GF = window.GeFonts || null; // ((beta 7.57, the template's fonts) the one font map; none yet (a plan kept on the phone drawn before it loads): as before)
+    /** (beta 7.57, the template's fonts) an SHX font's text: its Hershey font's strokes, each point through its matrix (plan metres), at its line weight with round
+     *  ends and corners, as the PDF draws it (A, X: as txt's) */
+    const shx = (t, A, X) => {
+      const m = t.m, key = `${t.s}|${t.hx}|${t.mo || 0}|${m.join(',')}`; let c = drwShxPath.get(t);
+      if (!c || c.key !== key) { const H = GF.hText(t.s, t.hx - 1, !!t.mo), p = new Path2D(); for (const q of H.P) for (let i = 0; i < q.length; i += 2) { const x = m[0] * q[i] + m[2] * q[i + 1] + m[4], y = m[1] * q[i] + m[3] * q[i + 1] + m[5]; if (i) p.lineTo(x, y); else p.moveTo(x, y); } c = { key, p, w: H.w }; drwShxPath.set(t, c); }
+      const k = A ? Math.hypot(A[0], A[1]) || 1 : 1; setM(A ? affMul(S0, A) : S0); nT++;
+      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { setM(affMul(S0, A ? affMul(A, [m[0], m[1], m[2], m[3], m[4], m[5]]) : [m[0], m[1], m[2], m[3], m[4], m[5]])); const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillStyle = (X && X.col) || t.sc || t.c; g.fillRect(0, 0.1, c.w, 0.55); g.globalAlpha = ga; return; } // (while zooming: a bar where it is, as a text's)
+      g.strokeStyle = (X && X.col) || t.sc || t.c; g.lineWidth = Math.max(t.lw || 0, minW / k); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]); g.stroke(c.p); nX++;
+    };
     const txt = (t, A, X) => {
-      const m = t.m, f4 = 4 * (t.ff || 0); if (t.k == null) { g.font = PL_FONT[f4 + t.f] || PL_FONT[0]; const w = g.measureText(t.s).width / 64; t.k = w > 0 && t.w > 0 ? t.w / w : 1; } // (as wide as Helvetica prints it)
-      g.font = PL_FONT[f4 + (X && X.font != null ? X.font : t.f)] || PL_FONT[0]; const Mt = [m[0] * t.k / 64, m[1] * t.k / 64, -m[2] / 64, -m[3] / 64, m[4], m[5]];
+      if (t.hx && GF) { shx(t, A, X); return; }
+      /* ((beta 7.57, the template's fonts) its face: the bundled font the PDF prints it in (GeFonts.css), at its own width; not loaded yet: the device's nearest,
+         stretched to the plan's width (k) as before, and asked for) */
+      const m = t.m, ff = t.ff || 0, ix = 4 * ff + (X && X.font != null ? X.font : t.f), own = !!GF && GF.has(ix); if (GF && !own) drwFontNeed(ix);
+      const css = GF ? GF.css(ix) : PL_FONT[ix] || PL_FONT[0]; let k = 1;
+      if (!own) { if (t.k == null) { g.font = GF ? GF.css(4 * ff + t.f) : PL_FONT[4 * ff + t.f] || PL_FONT[0]; const w = g.measureText(t.s).width / 64; t.k = w > 0 && t.w > 0 ? t.w / w : 1; } k = t.k; } // (as wide as the PDF prints it)
+      g.font = css; const Mt = [m[0] * k / 64, m[1] * k / 64, -m[2] / 64, -m[3] / 64, m[4], m[5]];
+      if (GF && X && X.font != null) { const ds = (GF.FACES[ix] && GF.FACES[ix].sh || 0) - (GF.FACES[4 * ff + t.f] && GF.FACES[4 * ff + t.f].sh || 0); if (ds) { const u = Math.hypot(m[0], m[1]) || 1, v = Math.hypot(m[2], m[3]); Mt[2] -= ds * v * m[0] / u / 64; Mt[3] -= ds * v * m[1] / u / 64; } } // (italic since, in a family the app slants itself (DejaVu Sans): slanted as the PDF will)
       setM(affMul(S0, A ? affMul(A, Mt) : Mt));
       g.fillStyle = (X && X.col) || t.c;
-      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillRect(0, -42, (t.w > 0 ? t.w : g.measureText(t.s).width / 64) * 64 / t.k, 34); g.globalAlpha = ga; nT++; return; } // (while zooming: a bar where it is; (beta 7.20, Drawing) as faded as it is)
-      g.fillText(t.s, 0, 0);
-      if (t.sc && t.lw > 0) { g.strokeStyle = (X && X.col) || t.sc; g.lineWidth = t.lw * 64; g.lineJoin = 'round'; g.setLineDash([]); g.strokeText(t.s, 0, 0); } // (an SHX font's strokes as thick as its line weight)
+      if (zooming && Math.hypot(m[2], m[3]) * sc < 40 * d) { const ga = g.globalAlpha; g.globalAlpha = 0.5 * ga; g.fillRect(0, -42, (t.w > 0 ? t.w : g.measureText(t.s).width / 64) * 64 / k, 34); g.globalAlpha = ga; nT++; return; } // (while zooming: a bar where it is; (beta 7.20, Drawing) as faded as it is)
+      g.fillText(t.s, 0, 0); if (own) nF++; else nN++;
+      if (!GF && t.sc && t.lw > 0) { g.strokeStyle = (X && X.col) || t.sc; g.lineWidth = t.lw * 64 / (Math.hypot(m[2], m[3]) || 1); g.lineJoin = 'round'; g.setLineDash([]); g.strokeText(t.s, 0, 0); } // (an SHX font's text with no font map: thickened to its line weight (plan metres), as before)
       nT++;
     };
     g.save(); g.setTransform(sc, 0, 0, -sc, e, f); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
@@ -3317,7 +3314,7 @@
       else { g.fillStyle = st.c; for (const t of r.tiles) if (on(t.box)) { g.fill(t.p, r.kind === 2 ? 'evenodd' : 'nonzero'); nP++; } }
     }
     liftDraw(false);
-    g.restore(); drw.planDrawn = { paths: nP, texts: nT };
+    g.restore(); drw.planDrawn = { paths: nP, texts: nT, fonts: { own: nF, shx: nX, near: nN } }; // ((beta 7.57, the template's fonts) how many texts in a bundled font, as strokes, in the device's nearest
   }
   /** The GEO sheets that print, as boxes, each with its name as the plan writes it in its top right corner (kept on the screen while the box is). */
   function drwGridPaint(g, d, cv) {
@@ -3465,6 +3462,7 @@
     if (!drw) return; drwPartsOnce(); drwMvShowPins(); if (drw.mvSel && !(drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.mvSel))) drw.mvSel = null; drw.mvSels = drwSels(); drwPhHint(); drwPlanUi(); renderDrawLegend(); drwTbRender(); drawDrawing(); // ((beta 7.10, Drawing labels) each item where its pin puts it, until the plan made with it comes) ((beta 7.11, Drawing tools) the selection still on the plan, its toolbar)
     if (drw.selWant && drw.ph && drw.ph.mvIdx && drw.ph.mvIdx.has(drw.selWant) && !drw.add && !drwSels().length) { const w = drw.selWant; drw.selWant = null; drwMvTap(w); } // ((beta 7.12, Drawing edit) a note just added: selected once the plan has it)
     if (drw.plFail && drw.ph && drw.ph.plan && (drw.ph.made || 0) >= drw.plFail.at) { drw.plFail = null; const b = $('drawRegenT'); if (b.classList.contains('fail')) { b.classList.remove('fail'); b.textContent = ''; } } // ((beta 7.16, Fixes) a plan made after it: its failure said no more (the photos shown without the plan, or the one made before: still said))
+    drwFontSay(); // ((beta 7.57, the template's fonts) fonts it does not carry: said once for the template)
     if (said && drw.ph && !drw.plFail) { const b = $('drawRegenT'); b.textContent = `Plan preview made (${Math.max(0.1, (drw.ph.took || drw.ph.ms) / 1000).toFixed(1)} s)`; clearTimeout(drw.plSayT); drw.plSayT = setTimeout(() => { if (b.textContent.startsWith('Plan preview made')) b.textContent = ''; }, 2600); }
   }
   let rkAgainOn = ''; // ((beta 7.14, Roads again) the project whose roads are being got again ('': none), roadsAgain)
@@ -3499,9 +3497,11 @@
      showed the simple drawing in its place without a word: none of the edits on it, as if they were lost. The Drawing now says so (how many edits are kept,
      that they show on the plan), fetches the admin's template by itself when the phone knows of one, and offers Get the template and Load file. */
   /** The project's Drawing edits kept on this phone (the items placed, turned, styled, hidden, the texts and photos added). */
-  const drwEditsN = (proj) => { const m = rhRealOf(proj) || pmeta(proj); return ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder'].reduce((t, k) => { const v = m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0); };
+  const DRW_ED = ['phPin', 'numPin', 'lblPin', 'cabPin', 'mvPin', 'mvStyle', 'mvKind', 'poleAt', 'mvText', 'mvHide', 'drwNotes', 'mvOrder']; // (what a person changed on the plan by hand: counted the same on the Drawing's notice and before a file is opened)
+  const drwEditsIn = (m) => DRW_ED.reduce((t, k) => { const v = m && m[k]; return t + (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0); }, 0);
+  const drwEditsN = (proj) => drwEditsIn(rhRealOf(proj) || pmeta(proj));
   /** Whether this phone can make the plan now (a plan template on it, or the admin's testing one). */
-  const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo');
+  const planTplHere = () => !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project);
   function drwNoPlanUi() {
     const ln = $('drawNoPlan'); if (!ln) return; const why = drw && !drw.plWant && !drw.phBusy ? drw.noPlan : null, n = why ? drwEditsN(drw.project) : 0;
     if (!why || (why === 'simple' && !n)) { ln.hidden = true; return; } // (the Simple drawing by choice and nothing edited on the plan: nothing to say)
@@ -3963,6 +3963,9 @@
     if (m.kind === 'details') { const v = (MM.lblPin || {})[m.point]; if (Array.isArray(v) && v.length > 2 && v[2] != null) return +v[2]; }
     if (m.kind === 'cable') { const v = (MM.cabPin || {})[m.key]; if (v && v.rot != null) return +v.rot; }
     const t = (MM.mvPin || {})[m.id]; return t && t.rot != null ? +t.rot : null; };
+  /** (beta 7.57, Tidy label turn) An item's angle as kept by hand, as the plan prints it (degrees; null: as the plan puts it): a pole's details read upright, as
+   *  dxftpl.js prints them in Standard and Tidy (readable: a kept -90 prints at 90), so that the Drawing shows the turn the PDF prints, never one only on screen. */
+  const drwRotPrinted = (m, M) => { const r = drwRotOf(m, M); if (r == null || m.kind !== 'details') return r; let d = ((r % 360) + 360) % 360; if (d > 90 && d <= 270) d -= 180; return d; };
   /** Each item drawn where its pin puts it until the plan made with it comes (lifted off the plan by the difference), the others where the plan has them
    *  (one placed by hand and now back to automatic: where it is, until then); a block's photo with its block. After every change and every plan shown.
    *  ((beta 7.11, Drawing tools) and turned, sized, in its colour and font as set since the plan shown was made; a pole moved: there, with what is on it.) */
@@ -3992,7 +3995,7 @@
       else if ((m.kind === 'cable' || m.kind === 'span') && moved.size) { const an = drwAnchorNow(m, M); if (Math.hypot(an[0] - m.anchor[0], an[1] - m.anchor[1]) > 0.02) off = [an[0] - m.anchor[0], an[1] - m.anchor[1]]; }
       if (m.kind === 'gridname' && !pin) { const gs = drwGridShift(); if (gs[0] || gs[1]) off = off ? [off[0] + gs[0], off[1] + gs[1]] : gs; } // ((beta 7.31, instant edits) a sheet's name with its sheet, as the grid is dragged or moved, until the plan made on it comes
       // ((beta 7.11, Drawing tools) turned, sized, its colour or font changed since the plan shown was made)
-      const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = drwRotOf(m, M), X = {};
+      const C = canOf(m), sw = styOf(m, M.mvStyle, M.mvKind), sm = styOf(m, J.style, J.styleKind), rw = C.rotate ? drwRotPrinted(m, M) : null, X = {}; // ((beta 7.57, Tidy label turn) as the plan prints it; an item the plan cannot turn (can.rotate false): never shown turned
       if (rw != null && Math.abs(((rw - m.box[4] + 540) % 360) - 180) > 0.05) { X.rot = ((rw - m.box[4] + 540) % 360) - 180; X.piv = C.about ? C.about.slice() : [m.box[0], m.box[1]]; }
       const fs = (+sw.scale || 1) / (+sm.scale || 1), fh = (+sw.h || 1) / (+sm.h || 1), f = C.scale && C.text ? fs * fh : C.scale ? fs : C.text ? fh : 1;
       if (Math.abs(f - 1) > 1e-3) { X.sc = f; if (!X.piv) X.piv = C.about ? C.about.slice() : (m.kind === 'closurelabel' || m.kind === 'bubble') && Math.abs(fs - 1) > 1e-3 ? m.anchor.slice() : [m.box[0], m.box[1]]; } /* ((beta 7.22, parts) a bubble's circle: about its closure) */ // (an attachment from where it meets its pole; a closure's bubble about its closure, its label with it: as the plan sizes them)
@@ -4173,37 +4176,6 @@
     if (U.roads) { const K = await rkGet(proj).catch(() => null); o.roads = K ? K.parts.slice() : []; } // ((beta 7.14, Roads again) the roads kept now, for the way back)
     if ('lk' in U) o.lk = planLockNow(proj) || null; // ((beta 7.21, fast edits) the places kept now, for the way back)
     return o;
-  }
-  /* (stage 40, item 159) Undo after a merge. A step keeps the Drawing's pins whole as they were before its change, so an Undo after a project's share was opened
-     here (the other user's edits merged in) put them all back as they were before the merge: the other user's edits went away here, and went back to that
-     user as deletions with the next share (the owner: "the 2nd user edit and the app did not retain the user1 edit"). After a merge each step of the project
-     now holds what the merge brought as it is now (its items, the records it wrote or deleted, the route and the places kept when they changed), so Undo and
-     Redo take back only this user's own change. The steps of another plan's view (Hard to acquire RTA: the proposed poles, the merged plan): dropped. */
-  const drwStepsOf = (proj) => drwUndoStack.some((u) => u.project === proj) || drwRedoStack.some((u) => u.project === proj) || [...rhStk.keys()].some((k) => k.startsWith(`${proj}|`));
-  /** Before a merge into proj: what it is now (null: no Undo or Redo steps to look after). */
-  const drwStepsBefore = (proj) => (S.meta && S.meta[proj] && drwStepsOf(proj) ? { pins: drwPinsSnap(rhRealOf(proj) || pmeta(proj)), route: JSON.stringify([pmeta(proj).links || null, pmeta(proj).fibers || null]), lk: (pmeta(proj).plLock || {}).id || '' } : null);
-  /** After it (B: drwStepsBefore's; ids: the records it wrote or deleted). Returns how many steps were brought up to date. */
-  function drwStepsRebase(proj, B, ids) {
-    if (!B || !S.meta || !S.meta[proj]) return 0;
-    const M1 = rhRealOf(proj) || pmeta(proj), P1 = drwPinsSnap(M1), js = (x) => JSON.stringify(x), D = {}, AT = M1.drwAt || {};
-    for (const k of Object.keys(P1)) { const a = drwItems(k, B.pins[k]), b = drwItems(k, P1[k]), d = new Map();
-      for (const [it, v] of b) if (!a.has(it) || js(a.get(it)) !== js(v)) d.set(it, v); for (const it of a.keys()) if (!b.has(it)) d.set(it, undefined); if (d.size) D[k] = d; }
-    const route = js([M1.links || null, M1.fibers || null]) !== B.route, lk = ((M1.plLock || {}).id || '') !== B.lk, IDS = new Set(ids || []);
-    if (!Object.keys(D).length && !route && !lk && !IDS.size) return 0;
-    const back = (k, items) => { if (k === 'drwNotes') return items.size ? [...items.values()] : null; if (k === 'mvOrder') { const L = drwOrderList(items, AT.mvOrder); return L.length ? L : null; }
-      if (DRW_ONE.includes(k) || DRW_PRJ.includes(k)) return items.has('*') ? items.get('*') : null; return items.size ? Object.fromEntries(items) : null; };
-    const fix = (U) => {
-      for (const [k, d] of Object.entries(D)) { const it0 = drwItems(k, U.pins[k]); for (const [it, v] of d) { if (v === undefined) it0.delete(it); else it0.set(it, JSON.parse(js(v))); } U.pins[k] = back(k, it0); }
-      if (U.recs && IDS.size) U.recs = U.recs.map((r) => { if (!IDS.has(r.id)) return r; const cur = points.find((x) => String(x.id) === String(r.id)); return cur ? JSON.parse(js(cur)) : { id: r.id, gone: true, project: proj }; });
-      if (U.route && route) U.route = { l: (M1.links || []).map((q) => q.slice()), f: Array.isArray(M1.fibers) ? JSON.parse(js(M1.fibers)) : [] };
-      if (lk && 'lk' in U) U.lk = planLockNow(proj) || null;
-    };
-    const view = !!(rhV && rhV.proj === proj); let n = 0;
-    for (const A of [drwUndoStack, drwRedoStack]) for (let i = A.length - 1; i >= 0; i--) { if (A[i].project !== proj) continue; if (view) A.splice(i, 1); else { fix(A[i]); n++; } }
-    for (const [key, st] of [...rhStk]) { if (!key.startsWith(`${proj}|`)) continue; if (key === `${proj}|a`) st.forEach((A) => A.forEach((U) => { fix(U); n++; })); else rhStk.delete(key); }
-    LOG.info('draw.steps.merge', { n, view, keys: Object.keys(D).length, recs: IDS.size, route, lk });
-    try { if (drw && drw.project === proj) drwIcoRender(); } catch (e) { /* not on the Drawing */ }
-    return n;
   }
   /** (beta 7.12, Drawing edit) A step applied: the pins, then each record as it was (one marked gone: deleted, as its record's Delete does), its photos back, the route. */
   async function drwStepApply(proj, U) {
@@ -4571,7 +4543,8 @@
   /** Turned (fn(item): its new angle in degrees, counter-clockwise; null: as the plan): a pole's details and a cable label as 7.10 keeps them (their place with
    *  their angle), the rest in mvPin rot (an attachment turns about its pole). */
   function drwRotSet(L, fn, what) {
-    const T = L.filter((m) => canOf(m).rotate); if (!T.length) return; const proj = drw.project, m0 = pmeta(proj), nm = { ...m0 }, PL = drw.ph.plan; let n = 0;
+    const T = L.filter((m) => canOf(m).rotate), no = L.filter((m) => !canOf(m).rotate && fn(m) != null).length; if (no) toast(T.length ? `${no} of them cannot be turned: the plan prints ${no === 1 ? 'it' : 'them'} as ${no === 1 ? 'it is' : 'they are'}` : `${no === 1 ? 'This cannot' : 'These cannot'} be turned: the plan prints ${no === 1 ? 'it as it is' : 'them as they are'}`, 3500); // ((beta 7.57, Tidy label turn) refused with a note, never turned on the screen only
+    if (!T.length) return; const proj = drw.project, m0 = pmeta(proj), nm = { ...m0 }, PL = drw.ph.plan; let n = 0;
     const atNow = (m) => { const i = mvIx(m.id), Lf = PL && PL.lifted ? PL.lifted.get(i) : null, o = Lf ? Lf.off : [0, 0], an = drwAnchorNow(m, nm); return [+(m.box[0] + o[0] - an[0]).toFixed(2), +(m.box[1] + o[1] - an[1]).toFixed(2)]; };
     const plan = [];
     for (const m of T) {
@@ -5024,8 +4997,13 @@
   /** The fonts a text may take: the plan shown's (report.fonts), else the app's. */
   const drwFonts = () => { const F = drw && drw.ph && Array.isArray(drw.ph.fonts) && drw.ph.fonts.length ? drw.ph.fonts : FONTS_APP; return F.filter((f) => f && f.name); };
   const drwFontOf = (nm) => (nm ? drwFonts().find((f) => String(f.name).toLowerCase() === String(nm).toLowerCase()) || null : null);
-  /** A font as a browser shows it, as the PDF prints it: serif TrueType in Times, monospaced in Courier, narrow in Helvetica narrowed, the rest (SHX too) in Helvetica. */
-  const drwFontCss = (f) => { const t = `${(f && (f.family || f.name)) || ''} ${(f && f.file) || ''}`.toLowerCase();
+  /** A font as a browser shows it, as the PDF prints it: serif TrueType in Times, monospaced in Courier, narrow in Helvetica narrowed, the rest (SHX too) in Helvetica.
+   *  (beta 7.57, the template's fonts) through the one font map (GeFonts.look), as the PDF and the Drawing: the bundled font it prints with (its four faces loaded
+   *  for the box), a narrow one narrowed as near as a box can; an SHX font in the bundled sans (a box cannot draw strokes). Without the map: as before. */
+  const drwFontCss = (f) => { const t = `${(f && (f.family || f.name)) || ''} ${(f && f.file) || ''}`.toLowerCase(), G = window.GeFonts;
+    if (G && f) { const k = f.kind === 'shx' ? G.look(/\.\w+$/.test(String(f.file || '')) ? f.file : `${f.file || f.name}.shx`, '', 0) : G.look(f.file || '', f.family || (f.file ? '' : f.name || ''), 0), fam = k.f.x ? 0 : k.f.fam || 0, F = G.FAMS[fam];
+      G.load([4 * fam, 4 * fam + 1, 4 * fam + 2, 4 * fam + 3]); const nw = !k.f.x && k.f.nw && k.f.nw < 1;
+      return { family: `${nw ? "'Arial Narrow', " : ''}"${F.css}", ${F.back}`, narrow: nw }; }
     if (!f || f.kind === 'shx') return { family: 'Arial, Helvetica, sans-serif', narrow: false };
     if (/cour|consol|mono/.test(t)) return { family: "'Courier New', Courier, monospace", narrow: false };
     if (/narrow|condensed|arialn/.test(t)) return { family: "'Arial Narrow', Arial, Helvetica, sans-serif", narrow: true };
@@ -5443,6 +5421,7 @@
     const n = { id: uid(), project: proj, created: now, takenAt: now, source: 'map', poleId: id, poleType: el === 'Pole' ? r.poleType || '' : '', lat: +(+ll[0]).toFixed(7), lon: +(+ll[1]).toFixed(7), updated: now, by: byLine(),
       element: el, status: r.status || '', details: [], boq: b, remarks: '', closureId: '', nap: false, napId: '', nap2: false, nap2Id: '', closure: false, boxes: 0, marks: [], poleModel: false, models: [],
       gpsLat: null, gpsLon: null, accuracy: null, alt: null, adjusted: true, ...(r.color ? { color: r.color } : {}) };
+    recTypeP(n, r); // ((beta 7.57, C5) the type's prefix as the pole it copies has it)
     if (r.closure && (el === 'Pole' || UG_BOXES.has(el))) { n.closure = true; n.closureId = drwNextNo('CL', proj); } // (its closure with it, a number of its own)
     if (r.nap && el === 'Pole') { n.nap = true; n.napId = drwNextNo('NAP', proj); if (r.nap2) { n.nap2 = true; n.nap2Id = drwNextNo('NAP', proj).replace(/\d+$/, (x) => String(+x + 1).padStart(x.length, '0')); } }
     if (!Object.keys(n.boq).length) delete n.boq;
@@ -7333,16 +7312,17 @@
     const ringOf = (b) => { const r = b && (one(b, 'LinearRing') || all(b, 'LinearRing')[0]); return r ? coords(r) : []; };
     const geoms = (el, acc) => { for (const c of el.children) { const t = c.localName; if (t === 'MultiGeometry' || t === 'MultiTrack') geoms(c, acc); else if (t === 'Point' || t === 'LineString' || t === 'LinearRing' || t === 'Polygon' || t === 'Track') acc.push(c); } return acc; };
     const folderOf = (pm) => { for (let el = pm.parentElement; el; el = el.parentElement) if (el.localName === 'Folder') return txt(el, 'name'); return ''; };
-    const out = { points: [], lines: [], polys: [] };
+    const out = { points: [], lines: [], polys: [] }, cut = { pins: 0, lines: 0, areas: 0, names: 0 };
+    Object.defineProperty(out, 'cut', { value: cut, enumerable: false }); // ((beta 7.57, the Dec 14 scan, C6) what was left out or cut, said when it is loaded (not kept with it))
     /* v2.26.1: a G-eSAA survey KMZ (the As-Plan) carries each element's ID, status and sizes as data: kept for the As-Built */
     const dataOf = (pm) => { const o = {}; all(pm, 'Data').forEach((d) => { const k = d.getAttribute('name'); if (k && KML_DATA.has(k)) { const v = txt(d, 'value').slice(0, 120); if (v) o[k] = v; } }); return o.element ? o : null; };
     for (const pm of all(doc, 'Placemark')) {
-      const n = txt(pm, 'name').slice(0, 80), f = folderOf(pm).slice(0, 60), st = styleOf(pm);
+      const n0 = txt(pm, 'name'), f0 = folderOf(pm), n = n0.slice(0, 80), f = f0.slice(0, 60), st = styleOf(pm); if (n0.length > 80) cut.names++; if (f0.length > 60) cut.names++;
       for (const g of geoms(pm, [])) {
         const t = g.localName;
-        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); } // ((beta 7.24) ic: its icon's image, as the file names it)
-        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); } // ((beta 7.24) its own count, its holes)
-        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); }
+        if (t === 'Point') { const c = coords(g)[0], x = dataOf(pm); if (c && out.points.length < REF_MAX_PTS) out.points.push({ n, f, c, col: st.icon || null, ...(st.href ? { ic: st.href.slice(0, 300) } : {}), ...(x ? { x } : {}) }); else if (c) cut.pins++; } // ((beta 7.24) ic: its icon's image, as the file names it)
+        else if (t === 'Polygon') { const c = ringOf(one(g, 'outerBoundaryIs') || all(g, 'outerBoundaryIs')[0]), h = kids(g, 'innerBoundaryIs').map(ringOf).filter((r) => r.length > 2); if (c.length > 2 && out.polys.length < REF_MAX_LINES) out.polys.push({ n, f, c, col: st.line || st.poly || null, ...(h.length ? { h } : {}) }); else if (c.length > 2) cut.areas++; } // ((beta 7.24) its own count, its holes)
+        else { const c = t === 'Track' ? track(g) : coords(g); if (c.length > 1 && out.lines.length < REF_MAX_LINES) out.lines.push({ n, f, c, col: st.line || null, w: st.w }); else if (c.length > 1) cut.lines++; }
       }
     }
     return out;
@@ -7369,6 +7349,11 @@
   const lineLen = (c) => c.reduce((t, p, i) => (i ? t + haversine({ lat: c[i - 1][0], lon: c[i - 1][1] }, { lat: p[0], lon: p[1] }) : 0), 0);
   /** KML text: UTF-8, or UTF-16 when the file starts with its byte-order mark. */
   const kmlText = (u8) => new TextDecoder(u8[0] === 0xFF && u8[1] === 0xFE ? 'utf-16le' : u8[0] === 0xFE && u8[1] === 0xFF ? 'utf-16be' : 'utf-8').decode(u8);
+  /** ((beta 7.57, the Dec 14 scan, C6) what a reference KMZ had that was left out (over 20,000 pins, 5,000 lines or areas, 60 icons; an icon not read) or cut (a name
+      over 80 characters, a folder's over 60), in words; '' when nothing. */
+  const refCutSay = (c) => { const L = [c.pins ? `${c.pins.toLocaleString('en-US')} pin${c.pins === 1 ? '' : 's'} over ${REF_MAX_PTS.toLocaleString('en-US')}` : '', c.lines ? `${c.lines.toLocaleString('en-US')} line${c.lines === 1 ? '' : 's'} over ${REF_MAX_LINES.toLocaleString('en-US')}` : '',
+    c.areas ? `${c.areas.toLocaleString('en-US')} area${c.areas === 1 ? '' : 's'} over ${REF_MAX_LINES.toLocaleString('en-US')}` : '', c.icons ? `${c.icons} icon${c.icons === 1 ? '' : 's'} (drawn as plain pins)` : ''].filter(Boolean);
+    return [L.length ? `left out: ${L.join(', ')}` : '', c.names ? `${c.names} name${c.names === 1 ? '' : 's'} cut short` : ''].filter(Boolean).join(' · '); };
   async function loadRefFile(f) {
     busy('Reading the reference KMZ…');
     const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
@@ -7378,16 +7363,17 @@
     const pr = planRecsOf(geo); // v2.26.1: a G-eSAA As-Plan KMZ: its elements and their sizes
     const n = { pins: geo.points.length, lines: geo.lines.length, areas: geo.polys.length, km: +(geo.lines.reduce((t, l) => t + lineLen(l.c), 0) / 1000).toFixed(2), plan: pr.length, sized: pr.filter((r) => Object.keys(r.boq).length).length };
     if (!n.pins && !n.lines && !n.areas) throw new Error('No pins, lines or areas found in this file');
+    const cut = geo.cut || {}, cutSay = refCutSay(cut); // ((beta 7.57, the Dec 14 scan, C6) before: left out with no word)
     const old = refInfo(), id = uid();
     await dbPut('packs', { k: refKey(id), geo });
     if (old) await dbDel('packs', refKey(old.id)).catch(() => {});
-    S.refs = { ...(S.refs || {}), [S.project]: { id, name: f.name || 'reference', at: new Date().toISOString(), n } }; S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
+    S.refs = { ...(S.refs || {}), [S.project]: { id, name: String(f.name || 'reference').slice(0, 120), at: new Date().toISOString(), n } }; // ((beta 7.57, C12) cut as it is where it travels) S.refHidden = { ...(S.refHidden || {}), [S.project]: false }; persist();
     refGeo = geo; refFor = S.project; busy(false);
-    LOG.info('ref.loaded', n);
+    LOG.info('ref.loaded', { ...n, cut: { pins: cut.pins || 0, lines: cut.lines || 0, areas: cut.areas || 0, icons: cut.icons || 0, names: cut.names || 0 } });
     drawRef(true); renderRefInfo();
     const planTxt = boqOn() && svPurpose() === 'As-built' ? (n.plan ? ` · As-Plan: ${n.plan} element${n.plan === 1 ? '' : 's'}, ${n.sized} with sizes for the BOQ` : ' · no G-eSAA sizes in it (not an As-Plan KMZ from G-eSAA)') : '';
     if (tmHooks.refAdded) tmHooks.refAdded(S.project).catch((e) => { busy(false); toast(`The KMZ is loaded, but not sent: ${e.message || e}`, 6000); }); // v2.43 beta 2
-    toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}`, 5000);
+    toast(`Reference loaded: ${n.lines ? `${n.lines} line${n.lines === 1 ? '' : 's'} (${n.km} km)` : ''}${n.lines && n.pins ? ' · ' : ''}${n.pins ? `${n.pins} pin${n.pins === 1 ? '' : 's'}` : ''}${n.areas ? ` · ${n.areas} area${n.areas === 1 ? '' : 's'}` : ''}${planTxt}${cutSay ? ` · ${cutSay}` : ''}`, cutSay ? 9000 : 5000);
   }
   /** (beta 7.24, houses and reference) A KMZ's pins, lines and areas: its doc.kml first, then every other KML in it (a GIS tool may put each layer in a KML
       of its own, linked from doc.kml), each read once; and the icons its pins use that are inside it (files/…png), each made a small PNG (96 px at most,
@@ -7396,17 +7382,20 @@
   async function kmzGeo(z) {
     const kmls = z.names.filter((n) => /\.kml$/i.test(n)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b) - /(^|\/)doc\.kml$/i.test(a)) || a.localeCompare(b));
     if (!kmls.length) throw new Error('There is no KML inside this KMZ');
-    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n]));
+    const geo = { points: [], lines: [], polys: [] }, low = new Map(z.names.map((n) => [n.toLowerCase(), n])), cut = { pins: 0, lines: 0, areas: 0, names: 0, icons: 0 };
+    Object.defineProperty(geo, 'cut', { value: cut, enumerable: false }); // ((beta 7.57, C6) every KML's, and the icons left out)
     const resolve = (dir, href) => { const h = String(href || '').trim().replace(/\\/g, '/'); if (!h || /^(https?:|data:|\/\/)/i.test(h)) return null; const parts = (dir + h).split('/'), outP = []; for (const x of parts) { if (x === '..') outP.pop(); else if (x && x !== '.') outP.push(x); }
       const p = outP.join('/'); if (low.has(p.toLowerCase())) return low.get(p.toLowerCase()); const b = p.split('/').pop().toLowerCase(), hit = z.names.filter((n) => n.split('/').pop().toLowerCase() === b); return hit.length === 1 ? hit[0] : null; };
     for (const name of kmls) {
       const g = parseKml(kmlText(await z.get(name))), dir = name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '';
-      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); }
-      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l);
-      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a);
+      for (const p of g.points) { if (p.ic) { const r = resolve(dir, p.ic); if (r) p.ic = r; else delete p.ic; } if (geo.points.length < REF_MAX_PTS) geo.points.push(p); else cut.pins++; }
+      for (const l of g.lines) if (geo.lines.length < REF_MAX_LINES) geo.lines.push(l); else cut.lines++;
+      for (const a of g.polys) if (geo.polys.length < REF_MAX_LINES) geo.polys.push(a); else cut.areas++;
+      for (const k of ['pins', 'lines', 'areas', 'names']) cut[k] += (g.cut || {})[k] || 0;
     }
     const icons = {};
-    for (const ic of [...new Set(geo.points.map((p) => p.ic).filter(Boolean))].slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; } catch (e) { LOG.warn('ref.icon', errInfo(e)); } }
+    const ics = [...new Set(geo.points.map((p) => p.ic).filter(Boolean))]; cut.icons = Math.max(0, ics.length - 60); // ((beta 7.57, C6) over 60: said; read but not shown: said too)
+    for (const ic of ics.slice(0, 60)) { try { const x = await refIconOf(await z.get(ic), ic); if (x) icons[ic] = x; else cut.icons++; } catch (e) { cut.icons++; LOG.warn('ref.icon', errInfo(e)); } }
     for (const p of geo.points) if (p.ic && !icons[p.ic]) delete p.ic;
     if (Object.keys(icons).length) geo.icons = icons;
     return geo;
@@ -7519,8 +7508,9 @@
      kept with the project (pmeta().refPick: { ref: the reference's name and time, all: true | k: ['f:<folder>', 'p<i>', 'l<i>', 'a<i>'] }, a folder whose
      every item is picked as its folder, every folder as all), so they go with the project to the team; a reference replaced: none picked (its items are
      others). None picked: the plan as before. */
-  const refPickRef = (info) => (info ? `${info.name}|${info.at}` : '');
-  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && m.ref === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
+  const refPickRef = (info) => (info ? `${String(info.name || '').slice(0, 120)}|${info.at}` : ''); // ((beta 7.57, C12) the name as far as 120 characters, as it is kept where it travels)
+  const refPickNorm = (r) => { const t = String(r || ''), i = t.lastIndexOf('|'); return i < 0 ? t : `${t.slice(0, i).slice(0, 120)}${t.slice(i)}`; }; // (a pick from an app before beta 7.57: the whole name)
+  const refPickOf = (proj) => { const m = pmeta(proj).refPick, info = refInfo(proj); return m && info && refPickNorm(m.ref) === refPickRef(info) && (m.all || (Array.isArray(m.k) && m.k.length)) ? m : null; };
   /** the reference's items: { k: its key, kind: 'pin' | 'line' | 'area', g: the parsed item { n, f, c, … } } */
   const refItems = (geo) => (geo ? [...geo.points.map((g, i) => ({ k: `p${i}`, kind: 'pin', g })), ...geo.lines.map((g, i) => ({ k: `l${i}`, kind: 'line', g })), ...geo.polys.map((g, i) => ({ k: `a${i}`, kind: 'area', g }))] : []);
   /** is an item picked (pick: refPickOf's)? */
@@ -7671,14 +7661,6 @@
      (f.ft), so two people filling in different fields of one cable both keep theirs at a Share; the rest of a RUN still goes whole, the newer. */
   const RUN_FT = { size: ['cab', 'cores'], fpt: ['fpt'], cid: ['cableId'] };
   const runFtSig = (f, g) => JSON.stringify(RUN_FT[g].map((k) => (f && f[k] != null ? f[k] : null)));
-  /** Fields of src changed later than dst's (by their own times) are put on dst. Returns how many changed dst's values. */
-  function runFtTake(dst, src) {
-    let n = 0; const sf = (src && src.ft) || {}, df = (dst && dst.ft) || {};
-    Object.keys(RUN_FT).forEach((g) => { if (String(sf[g] || '') <= String(df[g] || '')) return;
-      if (runFtSig(dst, g) !== runFtSig(src, g)) { RUN_FT[g].forEach((k) => { if (src[k] != null) dst[k] = src[k]; else delete dst[k]; }); n++; }
-      dst.ft = { ...(dst.ft || {}), [g]: sf[g] }; });
-    return n;
-  }
   function routeTrack(m0, l, F, now) {
     const me = routeWho(), x = {};
     if (l) {
@@ -7703,90 +7685,6 @@
     return x;
   }
   function routeWrite(proj, l, F) { S.meta = S.meta || {}; const m0 = pmeta(proj), now = new Date().toISOString(); S.meta[proj] = { ...m0, ...(l ? { links: l } : {}), ...(F ? { fibers: F } : {}), ...routeTrack(m0, l, F, now), linksAt: now }; persist(); changedAfterApproval(proj, 'route'); cloSyncSoon(); }
-  /** beta 3.3 (QA-06): an update's route merged span by span and cable by cable. What came from its sender replaces what came from him
-      before (a span or cable he removed goes, if it was his); everyone else's and this phone's own stay; what others made, passed on by
-      him, is added. A cable keeps its RUN number where it is free here, else it takes the next free one; a field partner takes his
-      coordinator's numbers (his own cables move up where they meet one). Returns what changed (the merge line). */
-  function routeMerge(proj, mm, sender, from, fresh) {
-    const m = S.meta[proj], me = routeWho(), X = String(sender || '').replace(/^mbx:/, '').trim().toLowerCase(), now = new Date().toISOString(), theirAt = String(mm.linksAt || '');
-    const R = { added: 0, removed: 0, changed: 0, cAdded: 0, cRemoved: 0, cChanged: 0, ren: [], same: false, any: false };
-    const auth = (T) => !!T && (!T.o || T.o === T.by), tS = (v) => String(v || '');
-    const goneHere = (id) => !!(m.gone && m.gone[id]) && !points.some((p) => p.id === id && p.project === proj);
-    const inSrc = mm.lsrc || {}, inG = mm.lgone || {}, inFG = mm.fgone || {};
-    const kset = (A) => (A || []).map((q) => `${spanKey(q[0], q[1])}#${linkSig(q)}`).sort().join(',');
-    const fset = (A) => (Array.isArray(A) ? A : []).filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => `${fidOf(f)}#${f.n}#${fibSig(f)}`).sort().join(',');
-    const before = `${kset(m.links)}|${fset(m.fibers)}`;
-    const src = { ...(m.lsrc || {}) }, lg = { ...(m.lgone || {}) };
-    let L = (m.links || []).map((q) => q.slice());
-    const here = new Map(L.map((q, i) => [spanKey(q[0], q[1]), i])), IN = new Map((mm.links || []).map((q) => [spanKey(q[0], q[1]), q])), del = new Set();
-    // 1. the sender's spans no longer in his route; 2. spans their maker removed, passed on by the sender
-    if (X) here.forEach((i, k) => { if ((src[k] || {}).o === X && !IN.has(k)) { del.add(k); lg[k] = { o: X, by: X, t: tS((inG[k] || {}).t) || theirAt || now }; } });
-    Object.entries(inG).forEach(([k, T]) => { if (!auth(T) || IN.has(k)) return; const lo = (src[k] || {}).o || '';
-      if (here.has(k) && lo !== me && lo === (T.o || '') && tS((src[k] || {}).t) <= tS(T.t)) del.add(k);
-      if (!lg[k] || tS(lg[k].t) < tS(T.t)) lg[k] = { o: T.o || '', by: T.by || '', t: tS(T.t) }; });
-    // 3. the spans in the update: a new one added (not one this phone made, removed here, or to a record deleted here); a cable
-    //    changed where the update's is newer
-    IN.forEach((q, k) => {
-      const ex = inSrc[k] && inSrc[k].o ? String(inSrc[k].o) : '', o2 = ex || X, t2 = tS((inSrc[k] || {}).t) || theirAt, i = here.get(k);
-      if (i != null) {
-        if (t2 > tS((src[k] || {}).t) && linkSig(L[i]) !== linkSig(q)) { L[i] = q.slice(); src[k] = { o: (src[k] || {}).o || ex, t: t2 }; R.changed++; }
-        else if (!(src[k] || {}).o && (ex || (fresh && X))) src[k] = { o: ex || X, t: tS((src[k] || {}).t) || t2 }; // (a project new here: a span from before beta 3.3 is the sender's)
-        return;
-      }
-      if (o2 === me || (lg[k] && tS(lg[k].t) >= t2) || goneHere(q[0]) || goneHere(q[1])) return;
-      L.push(q.slice()); here.set(k, L.length - 1); src[k] = { o: o2, t: t2 }; delete lg[k]; R.added++;
-    });
-    if (del.size) { L = L.filter((q) => !del.has(spanKey(q[0], q[1]))); del.forEach((k) => delete src[k]); R.removed = del.size; }
-    // the cables (fibers), the same way by their ids
-    let F = null, fg = { ...(m.fgone || {}) };
-    if (Array.isArray(mm.fibers)) {
-      const FL = (Array.isArray(m.fibers) ? m.fibers : []).filter((f) => f && Array.isArray(f.path)).map((f) => ({ ...f, fid: fidOf(f), path: f.path.slice() }));
-      const FI = mm.fibers.filter((f) => f && Array.isArray(f.path) && f.n > 0).map((f) => ({ ...f, fid: fidOf(f), path: f.path.slice(), _x: f.o ? String(f.o) : '', t: tS(f.t) || theirAt })).sort((a, b) => a.n - b.n);
-      const inFid = new Set(FI.map((f) => f.fid)), byFid = new Map(FL.map((f) => [f.fid, f])), bySig = new Map(FL.map((f) => [fibSig(f), f])), gone = new Set();
-      if (X) FL.forEach((f) => { if ((f.o || '') === X && !inFid.has(f.fid)) { gone.add(f.fid); fg[f.fid] = { o: X, by: X, t: tS((inFG[f.fid] || {}).t) || theirAt || now }; } });
-      Object.entries(inFG).forEach(([id, T]) => { if (!auth(T) || inFid.has(id)) return; const f = byFid.get(id), lo = f ? f.o || '' : '';
-        if (f && lo !== me && lo === (T.o || '') && tS(f.t) <= tS(T.t)) gone.add(id);
-        if (!fg[id] || tS(fg[id].t) < tS(T.t)) fg[id] = { o: T.o || '', by: T.by || '', t: tS(T.t) }; });
-      const hit = new Map(), add = [], cut = [];
-      FI.forEach((fi) => {
-        let lf = byFid.get(fi.fid);
-        if (!lf) { const sg = bySig.get(fibSig(fi)); if (sg && (/^L/.test(sg.fid) || /^L/.test(fi.fid)) && !inFid.has(sg.fid) && !gone.has(sg.fid) && ![...hit.values()].includes(sg)) { lf = sg; if (/^L/.test(sg.fid)) { byFid.delete(sg.fid); sg.fid = fi.fid; byFid.set(fi.fid, sg); } } } // (the same cable from before beta 3.3)
-        if (lf && gone.has(lf.fid)) return;
-        if (lf) { hit.set(fi.fid, lf);
-          if (fi.t > tS(lf.t) && fibSig(fi) !== fibSig(lf)) { const keep = { n: lf.n, fid: lf.fid, o: lf.o || fi._x }, was = { ...lf }; Object.keys(lf).forEach((k) => delete lf[k]); Object.assign(lf, fi, keep); runFtTake(lf, was); R.cChanged++; } // (beta 4.6: a field changed here later than there stays)
-          else { if (!lf.o && (fi._x || (fresh && X))) lf.o = fi._x || X; if (runFtTake(lf, fi)) R.cChanged++; } // (beta 4.6: a field changed there later than here is taken)
-          return; }
-        const o2 = fi._x || X; if (o2 && o2 === me) return;
-        if (fg[fi.fid] && tS(fg[fi.fid].t) >= fi.t) return;
-        const path = fi.path.filter((id) => !goneHere(id)); if (path.length < 2) return;
-        const nf = { ...fi, path, o: o2 }; add.push(nf); hit.set(fi.fid, nf); delete fg[fi.fid]; R.cAdded++; if (path.length < fi.path.length) cut.push(nf);
-      });
-      F = FL.filter((f) => !gone.has(f.fid)); R.cRemoved = FL.length - F.length;
-      // RUN numbers (see above)
-      const T = (typeof tmTeam === 'function' && tmTeam(proj)) || {}, adopt = T.role === 'fp' && !!X && X === String(T.by || '').trim().toLowerCase();
-      const nameOf = (o) => (!o ? 'a colleague' : o === X ? from || o : typeof tmNameOf === 'function' ? tmNameOf(o, o) : o), mine = (f) => (f.o || '') === me;
-      const hits = new Set(hit.values()), top = (U) => Math.max(0, ...U);
-      if (adopt) {
-        const used = new Set();
-        FI.forEach((fi) => { const f = hit.get(fi.fid); if (!f || !(F.includes(f) || add.includes(f))) return; if (F.includes(f) && f.n !== fi.n && mine(f)) R.ren.push(`your RUN ${f.n} is RUN ${fi.n} now`); f.n = fi.n; used.add(fi.n); });
-        const own = F.filter((f) => !hits.has(f)).sort((a, b) => a.n - b.n), clash = [];
-        own.forEach((f) => { if (f.n > 0 && !used.has(f.n)) used.add(f.n); else clash.push(f); });
-        clash.forEach((f) => { const was = f.n; f.n = top(used) + 1; used.add(f.n); R.ren.push(mine(f) ? `your RUN ${was} is RUN ${f.n} now` : `${nameOf(f.o)}’s RUN ${was} is RUN ${f.n} now`); });
-      } else {
-        const used = new Set(F.map((f) => f.n));
-        add.forEach((f) => { if (f.n > 0 && !used.has(f.n)) { used.add(f.n); return; } const was = f.n; f.n = top(used) + 1; used.add(f.n); R.ren.push(`${nameOf(f.o)}’s RUN ${was} is RUN ${f.n} here`); });
-      }
-      F = F.concat(add).sort((a, b) => a.n - b.n);
-      { const seen = new Set(); F.forEach((f) => { if (seen.has(f.n)) { const was = f.n; f.n = top([...seen, ...F.map((g) => g.n)]) + 1; R.ren.push(`RUN ${was} (twice) is RUN ${f.n}`); } seen.add(f.n); }); }
-      F = F.map(({ _x, ...f }) => f);
-      runGaps(L, cut).forEach((q) => { L.push(q); src[spanKey(q[0], q[1])] = { o: me, t: now }; R.added++; }); // beta 6.8: a cable that came through a point deleted here: joined over it
-    }
-    if (fresh) { R.added = L.length; R.cAdded = F ? F.length : 0; } // (a project new on this phone: what came with it)
-    const after = `${kset(L)}|${F ? fset(F) : fset(m.fibers)}`;
-    R.same = kset(L) === kset(mm.links) && (!F || fset(F) === fset(mm.fibers)); R.any = before !== after;
-    S.meta[proj] = { ...m, links: L, lsrc: src, lgone: lg, ...(F ? { fibers: F, fgone: fg } : {}), ...(R.any ? { linksAt: now } : {}) };
-    return R;
-  }
   /** beta 3.3 (QA-06): what an update did to the route, for the merge line ("the route: 2 spans added, 0 removed"). */
   function routeSaid(R) {
     if (!R) return ''; if (typeof R !== 'object') return 'the route';
@@ -9987,20 +9885,6 @@
     const c = xcList(proj).find((x) => x.id === id); if (!c) return false; const now = new Date().toISOString();
     S.meta[proj] = { ...pmeta(proj), excab: xcList(proj).filter((x) => x.id !== id), xcgone: { ...(pmeta(proj).xcgone || {}), [id]: { o: c.o || '', by: routeWho(), t: now } }, xcAt: now }; persist(); xcStyleRender();
     LOG.info('xc.delete', {}); return true;
-  }
-  /** An update's existing cables (Share, the team mailbox, a backup into a project this phone has): each cable whole, the newer wins; one deleted
-      there goes here unless changed here after that. Returns how many changed. */
-  function xcMerge(proj, mm) {
-    const m = S.meta[proj]; if (!m || !mm) return 0;
-    const here = new Map(xcList(proj).map((c) => [c.id, c])), G = { ...(m.xcgone || {}) }, tS = (v) => String(v || ''); let n = 0;
-    Object.entries(mm.xcgone && typeof mm.xcgone === 'object' ? mm.xcgone : {}).forEach(([id, T]) => { if (!T) return; if (!G[id] || tS(G[id].t) < tS(T.t)) G[id] = { o: T.o || '', by: T.by || '', t: tS(T.t) }; });
-    (Array.isArray(mm.excab) ? mm.excab : []).forEach((c) => { if (!c || !c.id || !Array.isArray(c.taps) || c.taps.length < 2) return; const h = here.get(c.id);
-      if (G[c.id] && tS(G[c.id].t) >= tS(c.t)) return;
-      if (!h || tS(c.t) > tS(h.t)) { here.set(c.id, xcCopy(c)); delete G[c.id]; n++; } });
-    [...here.keys()].forEach((id) => { if (G[id] && tS(G[id].t) >= tS(here.get(id).t)) { here.delete(id); n++; } });
-    const L0 = [...here.values()].sort((a, b) => (a.n || 0) - (b.n || 0)), used = new Set(); L0.forEach((c) => { if (!(c.n > 0) || used.has(c.n)) c.n = Math.max(0, ...used) + 1; used.add(c.n); });
-    if (n || Object.keys(G).length !== Object.keys(m.xcgone || {}).length) S.meta[proj] = { ...m, excab: L0, xcgone: G, ...(n ? { xcAt: new Date().toISOString() } : {}) };
-    return n;
   }
 
   /* -- the roads the line follows: the plan's roads kept with the project (rkGet), else got for about 1.2 km round the tap (planRoads: a road pack on
@@ -14074,6 +13958,7 @@
         color: ed.color || '', // v2.36: the pin's own colour ('' = by its status)
         siteKind: ed.element === 'Site' ? (ed.siteKind === 'OLT' ? 'OLT' : 'Tower') : '', // v2.37
       });
+      recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (xcOn) rec.xcOn = xcOn.id; else if (rec.xcOn && (ed.mapPin || ed.dragged)) delete rec.xcOn; // (stage 11, existing cable) the record remembers the existing cable it sits on (moved off it: no longer)
       if (!rec.color) delete rec.color; if (!rec.siteKind) delete rec.siteKind; if (rec.gpsAge == null) delete rec.gpsAge; if (rec.gpsRef == null) delete rec.gpsRef;
       if (ed.riserDetSet) { const o = riserOk(ed.riserDet); if (o && rec.element === 'Pole') rec.riserDet = o; else delete rec.riserDet; } // ((stage 11, riser detail) as set in the form; its record's otherwise, kept as it was)
@@ -14465,6 +14350,7 @@
         accuracy: g && Number.isFinite(g.acc) ? g.acc : null, alt: g && Number.isFinite(g.alt) ? g.alt : null,
         adjusted: g ? haversine(g, pos) > 0.5 : true,
       });
+      recTypeP(rec, p); // ((beta 7.57, C5) a custom type's prefix kept with the pole
       if (ed.noDef && !ed.defs.length) rec.noDef = true; else delete rec.noDef; // v2.23: the site photo of a PAT with no defects
       if (!Object.keys(rec.boq || {}).length) delete rec.boq; // v2.26
       const used = new Set(allPids(rec));
@@ -14794,6 +14680,388 @@
     $('delProjConfirm').hidden = true; $('delProject').hidden = false; // v2.22: the question closed when the project shows again
     if (tmHooks.projects) tmHooks.projects(); // v2.43 beta 2: the team mailbox (inbox, sent) and this project's team line
   }
+  /* ================= (beta 7.57) project folders =================
+     The owner (13 Dec): "Let users organize projects in folders (new, rename, delete). Folders can hold folders. Users can move one or several
+     projects or folders into a folder by dragging (mouse, pen, long-press drag on phones) … Add Cut and Paste to each project's and folder's
+     menu … and a 'Move to folder…' entry for phones. Folders open and close, remember their state … Deleting a folder asks first and moves its
+     projects up one level; it never deletes projects. Search finds projects inside folders (closed too) and shows where each one is."
+     The folders are on this phone only: S.projFolders = [{ id, name, parent, open }] and S.meta[project].folder = a folder's id, kept with the
+     settings. A project's name and its records are never touched. A share does not carry the folder; a project's backup does (pfMetaOut), so a
+     restore on another phone makes its folders again. The logic with no screen: vendor/projfold/projfold.js (GeProjFold).
+     The same rows, picks, drag and menu in both lists: Projects (#taskList, on a phone and a computer) and the Projects pane of a computer
+     (#ppRows), in the way and the look of the Globe's Layers (nothing of the Globe's files is changed). Until a folder is made both lists are
+     as before, with one "New folder" button each. Nothing of a name goes to the app log: kinds and counts only. */
+  const PF = window.GeProjFold, PF_IND = 6; // (rows are set in six levels at most: deeper folders line up with the sixth)
+  const PF_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  let pfSel = new Set(), pfAnchor = '', pfClip = null, pfSelMode = false, pfMenuBack = null;
+  const pfDnd = { armed: false, on: false, pid: null, type: '', box: null, key: '', keys: [], x0: 0, y0: 0, x: 0, y: 0, lp: 0, tick: 0, scr: null, at: null, ghost: null, line: null, just: 0 };
+  const pfOn = () => Array.isArray(S.projFolders) && S.projFolders.length > 0;
+  /** The folders on this phone, made safe. The folders a restored backup carried (pfPath, see pfMetaOut) are made again here. */
+  function pfList() {
+    let ch = false; if (!Array.isArray(S.projFolders)) S.projFolders = [];
+    for (const n of Object.keys(S.meta || {})) { const m = S.meta[n]; if (m && typeof m === 'object' && 'pfPath' in m && PF.adopt(S.projFolders, m)) ch = true; }
+    const c = PF.clean(S.projFolders); if (c.changed) { S.projFolders = c.list; ch = true; }
+    if (ch) persist();
+    return S.projFolders;
+  }
+  /** A project's details as its file carries them. Its backup (no prefix) carries the folders it is in, the outermost first (pfPath): the only
+      backup is a project's, so this is how a restore on a new phone gets the folders back. The data inside a shareable KMZ carries no folder
+      (a share never does: the project lands at the top of the other phone's list). */
+  function pfMetaOut(name, pre) {
+    const m = { ...pmeta(name) }; delete m.pfPath;
+    const P = pre ? null : PF.pathOut(pfList(), S.meta || {}, name);
+    if (P) m.pfPath = P; else delete m.folder;
+    return m;
+  }
+  function pfRefresh() { if (!$('projects').hidden) { renderTaskList(); const ct = $('curTools'); if (ct && S.project) { ct.replaceWith(Object.assign(projTools(S.project, false), { id: 'curTools' })); $('curTools').hidden = false; } } else pfBar(); if (deskOn() && ppState().open) ppRows(); } // (the open project's own tools too: Move is there once there is a folder)
+  const pfPl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const pfWhere = (id) => (id ? `“${PF.pathText(pfList(), id)}”` : 'the top of the list');
+  /** Of these rows, the ones that are still there (a project deleted or a folder deleted meanwhile is left out). */
+  const pfKeysOk = (keys) => { const names = new Set(allProjects()), L = pfList(); return (keys || []).filter((k) => (PF.kindOf(k) === 'f' ? L.some((f) => f.id === PF.valOf(k)) : names.has(PF.valOf(k)))); };
+  const pfPicked = () => pfKeysOk([...pfSel]);
+  const pfMenuKeys = (name) => { const k = PF.pkey(name); return pfSel.size > 1 && pfSel.has(k) ? pfPicked() : [k]; }; // (the pane's ⋯: several rows picked and this one among them: all of them)
+  /** The folder a row's Paste goes into: a folder itself, the folder a project is in, the top of the list for none. */
+  const pfIntoOf = (key) => (!key ? '' : PF.kindOf(key) === 'f' ? (pfList().some((f) => f.id === PF.valOf(key)) ? PF.valOf(key) : '') : PF.folderOf(pfList(), S.meta || {}, PF.valOf(key)));
+  function pfIsCut(key) {
+    if (!pfClip) return false; if (pfClip.keys.includes(key)) return true;
+    const L = pfList(), from = PF.kindOf(key) === 'f' ? ((L.find((f) => f.id === PF.valOf(key)) || {}).parent || '') : PF.folderOf(L, S.meta || {}, PF.valOf(key));
+    return PF.path(L, from).some((f) => pfClip.keys.includes(PF.fkey(f.id)));
+  }
+  /** One or several rows moved (dragged, pasted, Move to folder…) into a folder ('' = the top). Never a folder into itself. */
+  function pfMove(keys0, to, how) {
+    const L = pfList(), keys = pfKeysOk(keys0); S.meta = S.meta || {};
+    for (const k of keys) if (PF.kindOf(k) === 'p' && !S.meta[PF.valOf(k)]) S.meta[PF.valOf(k)] = { ...pmeta(PF.valOf(k)) };
+    const r = PF.move(L, S.meta, keys, to);
+    if (!r.ok) { if (r.error === 'self') toast('It cannot go there: a folder cannot be put into itself.', 3200); return false; }
+    if (!pfSelMode) pfSel = new Set(); /* moved: the picks are let go (a menu opened next is for its own row only). In Select they stay until it is over */
+    persist(); pfRefresh();
+    const n = r.projects + r.folders;
+    toast(`${n === 1 ? (r.projects ? 'Project' : 'Folder') : `${n} items`} moved to ${pfWhere(r.parent)}`, 2200, `${n} moved to a folder`); LOG.info('pfold.move', { how: how || '', projects: r.projects, folders: r.folders, top: !r.parent });
+    return true;
+  }
+  /** A folder's name asked (new, rename): never empty, never the name of another folder at the same place. */
+  async function pfNameAsk(title, text, initial, parent, exceptId) {
+    let v = initial || '';
+    for (;;) {
+      const t = await promptText(title, text, 'e.g. North area', v); if (t == null) return null;
+      const n = PF.cleanName(t); if (!n) continue;
+      if (PF.nameTaken(pfList(), parent, n, exceptId)) { toast(`There is already a folder “${n}” here: give it another name`, 3500, 'A folder of that name is there'); v = n; continue; }
+      return n;
+    }
+  }
+  async function pfNew(parent) {
+    pfMenuClose();
+    const par = pfList().some((f) => f.id === parent) ? parent : '';
+    const n = await pfNameAsk('New folder', `${par ? `In ${pfWhere(par)}.` : 'At the top of the list.'} Its name (it can be changed later). Projects go in it by dragging them, or with Move to folder….`, '', par); if (!n) return '';
+    const r = PF.add(pfList(), n, par, `pf${uid()}`); if (!r.ok) return '';
+    if (par) PF.setOpen(S.projFolders, par, true);
+    pfSel = new Set([PF.fkey(r.id)]); pfAnchor = PF.fkey(r.id);
+    persist(); pfRefresh(); LOG.info('pfold.new', { depth: PF.path(S.projFolders, r.id).length, n: S.projFolders.length }); toast(`Folder “${n}” made`, 1800, 'Folder made');
+    return r.id;
+  }
+  async function pfRename(id) {
+    const f = pfList().find((x) => x.id === id); if (!f) return;
+    const n = await pfNameAsk('Rename the folder', 'Its projects stay in it.', f.name, f.parent, id); if (!n || n === f.name) return;
+    if (PF.rename(pfList(), id, n).ok) { persist(); pfRefresh(); LOG.info('pfold.rename', {}); }
+  }
+  /** A folder deleted: asked first. Only the folder goes: its projects and its folders move up to where it was. */
+  async function pfDelete(id) {
+    const L = pfList(), f = L.find((x) => x.id === id); if (!f) return;
+    const h = PF.holds(L, S.meta || {}, allProjects(), id), what = [h.projects && pfPl(h.projects, 'project'), h.folders && pfPl(h.folders, 'folder')].filter(Boolean).join(' and ');
+    const ok = await ask(`Delete the folder “${f.name}”?`, what ? `Only the folder is deleted. Its ${what} ${h.projects + h.folders === 1 ? 'moves' : 'move'} up to ${pfWhere(f.parent)}. No project is deleted.` : 'It is empty. No project is deleted.',
+      [{ label: 'Keep', value: false }, { label: 'Delete the folder', value: true, primary: true }]);
+    if (!ok) return;
+    const r = PF.remove(pfList(), S.meta || {}, id); if (!r.ok) return;
+    pfSel.delete(PF.fkey(id)); if (pfClip) { pfClip.keys = pfClip.keys.filter((k) => k !== PF.fkey(id)); if (!pfClip.keys.length) pfClip = null; }
+    persist(); pfRefresh(); LOG.info('pfold.delete', { projects: r.projects, folders: r.folders });
+    toast(`Folder deleted${r.projects + r.folders ? `: ${[r.projects && pfPl(r.projects, 'project'), r.folders && pfPl(r.folders, 'folder')].filter(Boolean).join(' and ')} moved up` : ''}`, 2400);
+  }
+  /* ---- Cut and Paste: what was cut is held only while the app is open; it moves when it is pasted ---- */
+  function pfCut(keys0) {
+    const c = PF.cut(pfList(), S.meta || {}, pfKeysOk(keys0)); if (!c.keys.length) return;
+    pfClip = c; pfSelMode = false; pfSel = new Set(); pfRefresh(); LOG.info('pfold.cut', { n: c.keys.length });
+    toast(`${c.keys.length === 1 ? '1 row' : `${c.keys.length} rows`} cut: Paste in a folder’s menu${deskOn() ? ' (or Ctrl+V)' : ''}, or at the top of the list. Nothing moves until then.`, 3600);
+  }
+  function pfPaste(parent) {
+    if (!pfClip) return false;
+    const c = pfClip, keys = pfKeysOk(c.keys); pfMenuClose();
+    if (!keys.length) { pfClip = null; pfRefresh(); toast('Nothing to paste: what was cut is no longer there', 2600); return false; }
+    pfClip = null; pfSel = new Set(); /* pasted: the folder picked for it is let go */
+    if (pfMove(keys, { parent: parent || '', before: null }, 'paste')) return true;
+    pfClip = c; pfRefresh(); return false;
+  }
+  function pfClipDrop() { if (!pfClip) return false; pfClip = null; pfRefresh(); return true; }
+  /** Move to folder…: the folders to choose from (each with the folders it is in), the top of the list, a new folder. For phones, and anywhere. */
+  async function pfMoveAsk(keys0) {
+    pfMenuClose();
+    const L = pfList(), T = PF.tops(L, S.meta || {}, pfKeysOk(keys0)); if (!T.length) return false;
+    const nP = T.filter((k) => PF.kindOf(k) === 'p').length, nF = T.length - nP, one = T.length === 1 ? T[0] : '';
+    const at = new Set(T.map((k) => (PF.kindOf(k) === 'p' ? PF.folderOf(L, S.meta || {}, PF.valOf(k)) : (L.find((f) => f.id === PF.valOf(k)) || {}).parent || ''))), here = at.size === 1 ? [...at][0] : null; // (all in one place: that place is not offered)
+    const what = one ? (PF.kindOf(one) === 'p' ? `The project “${PF.valOf(one)}”` : `The folder “${(L.find((f) => f.id === PF.valOf(one)) || {}).name || ''}”, with all it holds,`) : `${[nP && pfPl(nP, 'project'), nF && pfPl(nF, 'folder')].filter(Boolean).join(' and ')}`;
+    const btns = [...(here === '' ? [] : [{ label: 'Top of the list', value: '/' }]), ...PF.targets(L, T).filter((t) => !t.no && t.id !== here).map((t) => ({ label: PF.pathText(L, t.id), value: t.id })),
+      { label: '＋ New folder…', value: '+' }, { label: 'Cancel', value: '' }];
+    const pick = await ask('Move to folder', `${what} ${T.length === 1 ? 'goes' : 'go'} to:${here ? `\n(now in ${pfWhere(here)})` : ''}`, btns);
+    if (!pick) return false;
+    let to = pick === '/' ? '' : pick;
+    if (pick === '+') { to = await pfNew(''); if (!to) return false; }
+    const ok = pfMove(T, { parent: to, before: null }, 'pick'); if (ok && pfSelMode) { pfSelMode = false; pfSel = new Set(); pfRefresh(); }
+    return ok;
+  }
+  /* ---- the rows ---- */
+  /** A row's marks: its key (the picks, the drag and the menu find it by it), how deep it is, picked, cut. */
+  function pfRowMark(el, key, depth) { el.dataset.pf = key; if (depth != null) { el.classList.add('pf-in'); el.style.setProperty('--d', String(Math.min(depth, PF_IND))); } el.classList.toggle('pf-sel', pfSel.has(key)); el.classList.toggle('pf-cut', pfIsCut(key)); }
+  function pfMarks() {
+    document.querySelectorAll('#taskList [data-pf], #ppRows [data-pf]').forEach((r) => { const k = r.dataset.pf; r.classList.toggle('pf-sel', pfSel.has(k)); r.classList.toggle('pf-cut', pfIsCut(k)); });
+    pfBar();
+  }
+  /** Projects: Select beside New folder (once there is a folder), and the bar of what is selected or cut. */
+  function pfBar() {
+    const on = pfOn(), n = on ? pfPicked().length : 0, nc = on && pfClip ? pfKeysOk(pfClip.keys).length : 0; if (!on) { pfSelMode = false; pfClip = null; }
+    $('pfSelBtn').hidden = !on; $('pfSelBtn').setAttribute('aria-pressed', String(pfSelMode)); $('pfSelBtn').textContent = pfSelMode ? 'Done' : 'Select';
+    $('taskList').classList.toggle('pf-selmode', pfSelMode); $('taskList').classList.toggle('pf-tree', on); $('ppRows').classList.toggle('pf-tree', on);
+    $('pfBar').hidden = !(pfSelMode || nc); if ($('pfBar').hidden) return;
+    $('pfBarN').textContent = pfSelMode ? (n ? `${n} selected` : 'Tap the rows to select') : `${nc} cut: Paste in a folder’s ⋯, or`;
+    $('pfBarMove').hidden = $('pfBarCut').hidden = !pfSelMode; $('pfBarMove').disabled = $('pfBarCut').disabled = !n;
+    $('pfBarPaste').hidden = $('pfBarDrop').hidden = pfSelMode || !nc;
+  }
+  /** A folder's row: its arrow and name open and close it (kept), the count of its projects (the ones in its folders too), its ⋯. */
+  function pfFolderRow(r) {
+    const el = document.createElement('div'); el.className = `pf-row pf-fold${r.open ? ' open' : ''}`;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pf-tw'; b.setAttribute('aria-expanded', String(r.open)); b.title = PF.pathText(pfList(), r.id);
+    b.setAttribute('aria-label', `Folder ${r.name}, ${pfPl(r.n, 'project')}${r.shown === r.n ? '' : `, ${r.shown} listed`}: ${r.open ? 'close' : 'open'} it`);
+    b.innerHTML = `<i class="pf-chev" aria-hidden="true">▾</i>${PF_ICO}`;
+    const nm = document.createElement('span'); nm.className = 'pf-nm'; nm.textContent = r.name;
+    const ct = document.createElement('span'); ct.className = 'pf-ct'; ct.textContent = r.shown === r.n ? String(r.n) : `${r.shown} of ${r.n}`; ct.title = `${pfPl(r.n, 'project')} in this folder and the folders in it`;
+    b.append(nm, ct);
+    b.addEventListener('click', () => {
+      const box = el.parentElement; if (PF.setOpen(pfList(), r.id, !r.open)) persist(); pfRefresh();
+      const again = box && [...box.querySelectorAll('.pf-fold')].find((x) => x.dataset.pf === r.key); if (again) again.querySelector('.pf-tw').focus({ preventScroll: true });
+    });
+    const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pf-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', `More for the folder ${r.name}`);
+    mb.addEventListener('click', (e) => { e.stopPropagation(); pfBtnMenu(r.key, mb); });
+    el.append(b, mb); pfRowMark(el, r.key, r.depth); return el;
+  }
+  /** Projects: the open project's own row in the tree (its card is above), so its folder's count is what is seen and it can be moved too. */
+  function pfCurRow(r) {
+    const el = document.createElement('div'); el.className = 'pf-row pf-cur'; el.title = 'The project you work on: its card is above';
+    const dot = document.createElement('i'); dot.className = 'pf-dot'; dot.setAttribute('aria-hidden', 'true');
+    const nm = document.createElement('span'); nm.className = 'pf-nm'; nm.textContent = r.name; const h = document.createElement('span'); h.className = 'pf-here'; h.textContent = 'Open now';
+    const mb = document.createElement('button'); mb.type = 'button'; mb.className = 'pf-more'; mb.textContent = '⋯'; mb.setAttribute('aria-haspopup', 'menu'); mb.setAttribute('aria-expanded', 'false'); mb.setAttribute('aria-label', `Move ${r.name}`);
+    mb.addEventListener('click', (e) => { e.stopPropagation(); pfBtnMenu(r.key, mb); });
+    el.append(dot, nm, h, mb); pfRowMark(el, r.key, r.depth); return el;
+  }
+  /** Projects, with folders: the list as a tree (the filters and the search as before; a project found is listed inside its folders, opened
+      for the search). Returns how many other projects are listed. */
+  function pfSheetRows(box, info, q, mkCard) {
+    const cur = S.project, ql = q.toLowerCase();
+    const keep = (n) => n === cur || (!!info[n] && (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind));
+    const rows = PF.rows(pfList(), S.meta || {}, allProjects(), { keep, search: !!q, hit: (n) => projMatch(n, q), hitFolder: (f) => f.name.toLowerCase().includes(ql),
+      sort: (a, b) => (a === cur ? -1 : b === cur ? 1 : (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1)) });
+    let n = 0;
+    for (const r of rows) {
+      if (r.kind === 'f') { box.appendChild(pfFolderRow(r)); continue; }
+      if (r.name === cur) { box.appendChild(pfCurRow(r)); continue; }
+      const card = mkCard(r.name); pfRowMark(card, r.key, r.depth); box.appendChild(card); n++;
+    }
+    return n;
+  }
+  /** The Projects pane, with folders (not while it is grouped by category or territory): the rows of the tree, in the pane's own sort. */
+  function pfPaneRows(q, tOf, sort) {
+    if (!pfOn()) return null;
+    const cmp = (a, b) => { const x = tOf(a), y = tOf(b); return (sort === 'name' ? 0 : sort === 'new' ? (y > x) - (y < x) : (x > y) - (x < y)) || String(a).localeCompare(String(b), undefined, { numeric: true }); };
+    return PF.rows(pfList(), S.meta || {}, allProjects(), { search: !!q, hit: (n) => String(n).toUpperCase().includes(q), hitFolder: (f) => f.name.toUpperCase().includes(q), sort: cmp, reveal: ppLit ? [ppLit] : [] })
+      .map((r) => (r.kind === 'f' ? { pf: r } : { name: r.name, t: tOf(r.name), d: r.depth }));
+  }
+  /* ---- the menu of a row (a right-click, its ⋯, the keyboard's menu key): as the Globe's ---- */
+  let pfMenuAt = null;
+  function pfMenuClose() { const m = $('pfMenu'); if (m.hidden) return false; m.hidden = true; m.innerHTML = ''; if (pfMenuBack && pfMenuBack.isConnected) pfMenuBack.setAttribute('aria-expanded', 'false'); pfMenuBack = null; return true; }
+  function pfMenuOpen(x, y, title, rows, from) {
+    pfMenuClose(); ppMenuClose();
+    const m = $('pfMenu'); m.innerHTML = '';
+    if (title) { const h = document.createElement('span'); h.className = 'h'; h.textContent = title; m.appendChild(h); }
+    for (const r of rows.filter(Boolean)) {
+      if (r === '-') { m.appendChild(document.createElement('hr')); continue; }
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = r.t; if (r.danger) b.className = 'danger';
+      b.addEventListener('click', () => { pfMenuClose(); guard(() => r.do(), `${r.t.replace('…', '')} failed`); }); m.appendChild(b);
+    }
+    m.hidden = false; const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = `${Math.max(6, Math.min(x, innerWidth - w - 6))}px`; m.style.top = `${Math.max(6, Math.min(y, innerHeight - h - 6))}px`;
+    pfMenuBack = from || null; if (from) from.setAttribute('aria-expanded', 'true');
+    pfMenuAt = { t: performance.now(), q: from ? from.getBoundingClientRect() : null }; // (where its button was: a scroll that does not move it leaves the menu open)
+    const first = m.querySelector('button'); if (first) first.focus({ preventScroll: true });
+  }
+  /** The menu of a row. Several rows picked and this one among them: Cut and Move to folder… are for all of them. */
+  function pfRowMenu(key, x, y, from) {
+    const L = pfList(), many = pfSel.size > 1 && pfSel.has(key), keys = many ? pfPicked() : [key];
+    if (!many && !pfSelMode) { pfSel = new Set([key]); pfAnchor = key; pfMarks(); }
+    const isF = PF.kindOf(key) === 'f', id = PF.valOf(key), f = isF ? L.find((x0) => x0.id === id) : null; if (isF && !f) return;
+    const rows = many ? [{ t: 'Cut', do: () => pfCut(keys) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }]
+      : isF ? [{ t: 'New folder inside…', do: () => pfNew(id) }, { t: 'Rename…', do: () => pfRename(id) }, '-', { t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste into this folder', do: () => pfPaste(id) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }, '-', { t: 'Delete the folder…', danger: true, do: () => pfDelete(id) }]
+        : [{ t: 'Cut', do: () => pfCut(keys) }, pfClip && { t: 'Paste here', do: () => pfPaste(pfIntoOf(key)) }, { t: 'Move to folder…', do: () => pfMoveAsk(keys) }];
+    pfMenuOpen(x, y, many ? `${keys.length} picked` : isF ? f.name : id, rows, from);
+  }
+  function pfBtnMenu(key, btn) { if (pfMenuBack === btn && !$('pfMenu').hidden) { pfMenuClose(); return; } const q = btn.getBoundingClientRect(); pfRowMenu(key, q.right - 200, q.bottom + 4, btn); }
+  document.addEventListener('pointerdown', (e) => { if (!$('pfMenu').hidden && !(e.target.closest && (e.target.closest('#pfMenu') || (pfMenuBack && e.target.closest('button') === pfMenuBack)))) pfMenuClose(); }, true);
+  window.addEventListener('resize', () => { pfMenuClose(); if (pfDnd.armed) pfDndEnd(false); });
+  document.addEventListener('scroll', (e) => { if ($('pfMenu').hidden || (e.target.closest && e.target.closest('#pfMenu'))) return;
+    /* the list scrolled under an open menu: closed. Not for the scroll that brought its button into view as it was tapped (the event comes a frame later, the button where it was when the menu opened) */
+    if (pfMenuAt && pfMenuBack && pfMenuBack.isConnected && pfMenuAt.q) { const q = pfMenuBack.getBoundingClientRect(); if (Math.abs(q.top - pfMenuAt.q.top) < 4 && Math.abs(q.left - pfMenuAt.q.left) < 4) return; }
+    else if (pfMenuAt && performance.now() - pfMenuAt.t < 250) return;
+    pfMenuClose(); }, true);
+  /* ---- picks: Ctrl (or Cmd) + click one more, Shift + click a run; on a phone, Select and a tap ---- */
+  function pfPick(key, e, box) {
+    if (e.shiftKey && pfAnchor) { const ks = [...box.querySelectorAll('[data-pf]')].map((r) => r.dataset.pf), a = ks.indexOf(pfAnchor), b = ks.indexOf(key); if (a >= 0 && b >= 0) { pfSel = new Set(ks.slice(Math.min(a, b), Math.max(a, b) + 1)); pfMarks(); return; } }
+    if (e.ctrlKey || e.metaKey) {
+      if (pfSel.has(key)) { pfSel.delete(key); if (!pfSel.has(pfAnchor)) pfAnchor = [...pfSel].pop() || ''; pfMarks(); return; } /* let go: a Shift + click then runs from the last one still picked */
+      pfSel.add(key);
+    } else pfSel = new Set([key]);
+    pfAnchor = key; pfMarks();
+  }
+  function pfClickCap(e, box) {
+    if (pfDnd.just && Date.now() - pfDnd.just < 120) { pfDnd.just = 0; e.preventDefault(); e.stopPropagation(); return; } // (the click that ends a drag opens nothing: it comes with the mouse let go, so only that one, and only then)
+    if (!pfOn()) return;
+    const row = e.target.closest && e.target.closest('[data-pf]'); if (!row || !box.contains(row)) return;
+    const key = row.dataset.pf;
+    if (pfSelMode && box.id === 'taskList') { e.preventDefault(); e.stopPropagation(); if (pfSel.has(key)) pfSel.delete(key); else pfSel.add(key); pfAnchor = key; pfMarks(); return; }
+    if (e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); e.stopPropagation(); pfPick(key, e, box); return; }
+    if (e.target.closest('.pf-more, .pp-more, .tmtool')) return; // (a menu or a tool: its own row is picked there, the picks kept for it)
+    pfSel = new Set([key]); pfAnchor = key; pfMarks(); // (a plain click: this row, and what the click does goes on)
+  }
+  function pfCtx(e, box) {
+    if (!pfOn()) return;
+    if (pfDnd.armed && pfDnd.type === 'touch') { e.preventDefault(); return; } // (a long press drags here: not the browser's own menu)
+    const row = e.target.closest && e.target.closest('[data-pf]'); if (!row || !box.contains(row) || typingIn(e.target)) return;
+    e.preventDefault(); e.stopPropagation();
+    let x = e.clientX, y = e.clientY; if (!x && !y) { const q = row.getBoundingClientRect(); x = q.left + 24; y = q.bottom - 4; } // (the keyboard's menu key)
+    pfRowMenu(row.dataset.pf, x, y, null);
+  }
+  /* ---- the drag: a mouse or a pen after 6 px; a finger after a long press (the list scrolls as before until then). Dropped on a folder: into
+     it; between two rows: into the folder of that place (a folder also takes that place among the folders). A line shows where. ---- */
+  function pfDown(e, box) {
+    if (!pfOn() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const row = e.target.closest && e.target.closest('[data-pf]'); if (!row || !box.contains(row) || e.target.closest('input, textarea, select, .pf-more, .pp-more, .tmtool, .ppi, .pp-open')) return;
+    pfDndEnd(false);
+    Object.assign(pfDnd, { armed: true, on: false, pid: e.pointerId, type: e.pointerType || 'mouse', box, key: row.dataset.pf, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: null });
+    if (pfDnd.type === 'touch') pfDnd.lp = setTimeout(() => { if (pfDnd.armed && !pfDnd.on) pfDragStart(); }, 450);
+  }
+  function pfDragStart() {
+    const D = pfDnd; if (!D.box.querySelector('[data-pf]')) { pfDndEnd(false); return; }
+    const order = [...D.box.querySelectorAll('[data-pf]')].map((r) => r.dataset.pf);
+    if (!(pfSel.has(D.key) && pfSel.size > 1)) { pfSel = new Set([D.key]); pfAnchor = D.key; }
+    D.keys = pfKeysOk([...pfSel]).sort((a, b) => order.indexOf(a) - order.indexOf(b)); if (!D.keys.length) { pfDndEnd(false); return; }
+    D.on = true; pfMenuClose(); pfMarks(); document.body.classList.add('pf-dnd');
+    D.box.querySelectorAll('[data-pf]').forEach((r) => r.classList.toggle('pf-drag', D.keys.includes(r.dataset.pf)));
+    const L = pfList(), k0 = D.keys[0], g = document.createElement('div'); g.id = 'pfGhost'; g.textContent = D.keys.length > 1 ? `${D.keys.length} items` : PF.kindOf(k0) === 'f' ? ((L.find((f) => f.id === PF.valOf(k0)) || {}).name || 'Folder') : PF.valOf(k0);
+    const ln = document.createElement('div'); ln.id = 'pfLine'; ln.hidden = true; document.body.append(g, ln); D.ghost = g; D.line = ln;
+    let s = D.box.parentElement; while (s && s !== document.body) { const oy = getComputedStyle(s).overflowY; if ((oy === 'auto' || oy === 'scroll') && s.scrollHeight > s.clientHeight + 2) break; s = s.parentElement; } D.scr = s && s !== document.body ? s : null;
+    D.tick = setInterval(() => { // near the top or the bottom of the list: it scrolls
+      if (!D.on || !D.scr) return; const q = D.scr.getBoundingClientRect(), dy = D.y < q.top + 40 ? -14 : D.y > q.bottom - 40 ? 14 : 0; if (!dy) return;
+      const was = D.scr.scrollTop; D.scr.scrollTop = was + dy; if (D.scr.scrollTop !== was) pfDragAt();
+    }, 40);
+    if (D.type === 'touch') { try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* (no vibration on this device) */ } }
+    LOG.info('pfold.drag', { n: D.keys.length, by: D.type }); pfDragAt();
+  }
+  /** Where the rows held would go if let go here: { ok, to, zone, row, y, x0, x1 }, or null (over themselves, or off the list: nothing moves). */
+  function pfDropAt(x, y) {
+    const D = pfDnd, bq = D.box.getBoundingClientRect(); if (x < bq.left - 40 || x > bq.right + 40) return null;
+    const els = [...D.box.querySelectorAll('[data-pf]')]; if (!els.length) return null;
+    const L = pfList(), last = els[els.length - 1].getBoundingClientRect();
+    if (y > last.bottom + 2) return { ok: PF.canMove(L, D.keys, ''), to: { parent: '', before: null }, zone: 'end', row: null, y: last.bottom + 4, x0: bq.left, x1: bq.right }; // (under the list: the top level, last)
+    let row = els.find((r) => { const q = r.getBoundingClientRect(); return y >= q.top && y <= q.bottom; }), gap = false;
+    if (!row) { row = els.find((r) => r.getBoundingClientRect().top > y) || els[0]; gap = true; } // (in the space between two rows: before the lower one)
+    const key = row.dataset.pf; if (D.keys.includes(key)) return null;
+    const q = row.getBoundingClientRect(), f = gap ? 0 : (y - q.top) / Math.max(1, q.height), isF = PF.kindOf(key) === 'f';
+    const zone = isF ? (f < 0.28 ? 'before' : f > 0.72 && !row.classList.contains('open') ? 'after' : 'into') : f < 0.5 ? 'before' : 'after';
+    const to = PF.dropTo(L, S.meta || {}, key, zone);
+    return { ok: PF.canMove(L, D.keys, to.parent), to, zone, row, y: zone === 'before' ? q.top - 3 : q.bottom + 3, x0: q.left, x1: q.right };
+  }
+  function pfDragAt() {
+    const D = pfDnd; if (!D.on) return;
+    D.ghost.style.left = `${Math.min(D.x + 14, innerWidth - 150)}px`; D.ghost.style.top = `${D.y + 16}px`;
+    const at = pfDropAt(D.x, D.y); D.at = at;
+    D.box.querySelectorAll('.pf-dropin').forEach((r) => r.classList.remove('pf-dropin'));
+    D.ghost.classList.toggle('no', !!at && !at.ok);
+    if (!at || !at.ok || at.zone === 'into') { D.line.hidden = true; if (at && at.ok && at.row) at.row.classList.add('pf-dropin'); return; }
+    D.line.hidden = false; D.line.style.left = `${at.x0}px`; D.line.style.width = `${Math.max(20, at.x1 - at.x0)}px`; D.line.style.top = `${at.y - 1}px`;
+  }
+  function pfDndEnd(dragged) {
+    const D = pfDnd; clearTimeout(D.lp); clearInterval(D.tick); D.lp = 0; D.tick = 0;
+    if (D.ghost) D.ghost.remove(); if (D.line) D.line.remove(); D.ghost = D.line = null;
+    if (D.on) { document.body.classList.remove('pf-dnd'); document.querySelectorAll('.pf-drag, .pf-dropin').forEach((r) => r.classList.remove('pf-drag', 'pf-dropin')); }
+    if (dragged) D.just = Date.now();
+    D.armed = D.on = false; D.at = null;
+  }
+  function pfMoveEv(e) {
+    const D = pfDnd; if (!D.armed || e.pointerId !== D.pid) return;
+    D.x = e.clientX; D.y = e.clientY;
+    if (!D.on) {
+      const far = Math.hypot(D.x - D.x0, D.y - D.y0);
+      if (D.type === 'touch') { if (far > 8) pfDndEnd(false); return; } // (a finger that moves before the long press: the list scrolls, as before)
+      if (far < 6) return;
+      pfDragStart(); if (!D.on) return;
+    }
+    pfDragAt();
+  }
+  function pfUp(e) {
+    const D = pfDnd; if (!D.armed || e.pointerId !== D.pid) return;
+    const was = D.on, keys = D.keys.slice(); if (was && e.type !== 'pointercancel') { D.x = e.clientX; D.y = e.clientY; pfDragAt(); }
+    const at = D.at; pfDndEnd(was);
+    if (was) { pfSel = new Set(); pfMarks(); } /* a drag over: what it held is let go (the next Ctrl + click starts a new pick) */
+    if (!was || e.type === 'pointercancel') return;
+    if (at && at.ok) pfMove(keys, at.to, 'drag'); else if (at) toast('It cannot go there: a folder cannot be put into itself.', 3200);
+  }
+  for (const id of ['taskList', 'ppRows']) {
+    const box = $(id);
+    box.addEventListener('pointerdown', (e) => pfDown(e, box));
+    box.addEventListener('click', (e) => pfClickCap(e, box), true);
+    box.addEventListener('contextmenu', (e) => pfCtx(e, box));
+    box.addEventListener('touchmove', (e) => { if (pfDnd.on && e.cancelable) e.preventDefault(); }, { passive: false }); // (while a row is held by a finger the list does not scroll under it)
+  }
+  document.addEventListener('pointermove', pfMoveEv); document.addEventListener('pointerup', pfUp); document.addEventListener('pointercancel', pfUp);
+  // the empty part of the pane: New folder, and Paste at the top of the list
+  $('ppBody').addEventListener('contextmenu', (e) => {
+    if (!pfOn() || (e.target.closest && e.target.closest('[data-pf], input, button, .pp-row, .pp-menu'))) return;
+    e.preventDefault(); pfMenuOpen(e.clientX, e.clientY, 'Projects', [{ t: 'New folder…', do: () => pfNew('') }, pfClip && { t: 'Paste at the top of the list', do: () => pfPaste('') }], null);
+  });
+  /* ---- the keys, on a computer: Ctrl+X cuts what is picked, Ctrl+V pastes (into the folder picked, the folder of the project picked, or the top),
+     Esc lets go of what was cut or picked; on a folder: F2 renames, Delete deletes it (asked first). In Projects while it is open; in the pane
+     while it has the focus. The map's own keys stay as they are. ---- */
+  function pfKeyBox() {
+    const top = stack[stack.length - 1]; if (top === 'projects') return $('taskList');
+    if (stack.length || !deskOn() || !ppState().open) return null;
+    const a = document.activeElement, inPane = !!(a && a.closest && a.closest('#projPane')) && !(a.closest && a.closest('#ggLay, #ggFind'));
+    return inPane || ((pfSel.size || pfClip) && (!a || a === document.body)) ? $('ppRows') : null;
+  }
+  window.addEventListener('keydown', (e) => {
+    const menu = $('pfMenu');
+    if (!menu.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const b = pfMenuBack; pfMenuClose(); if (b && b.isConnected) b.focus({ preventScroll: true }); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); const bs = [...menu.querySelectorAll('button')], i = bs.indexOf(document.activeElement); if (bs.length) bs[e.key === 'ArrowDown' ? (i + 1) % bs.length : (i <= 0 ? bs.length : i) - 1].focus(); }
+      else if (e.key === 'Tab') pfMenuClose();
+      return;
+    }
+    if (pfDnd.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pfDndEnd(true); return; }
+    if (!pfOn() || typingIn(e.target) || !$('askBox').hidden || boxOpen()) return;
+    const box = pfKeyBox(); if (!box) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, a = document.activeElement, row = a && a.closest ? a.closest('[data-pf]') : null, fk = row && box.contains(row) ? row.dataset.pf : '';
+    if (mod && !e.altKey && !e.shiftKey && k === 'x') { const keys = pfSel.size ? pfPicked() : fk ? [fk] : []; if (!keys.length) return; e.preventDefault(); e.stopPropagation(); pfCut(keys); return; }
+    if (mod && !e.altKey && !e.shiftKey && k === 'v') { if (!pfClip) return; e.preventDefault(); e.stopPropagation(); pfPaste(pfIntoOf(pfSel.size === 1 ? [...pfSel][0] : fk)); return; }
+    if (mod || e.altKey) return;
+    if (k === 'Escape') {
+      if (pfClip) { pfClipDrop(); toast('The cut was let go: nothing moves.', 2200); } else if (pfSelMode) { pfSelMode = false; pfSel = new Set(); pfMarks(); } else if (pfSel.size > 1) { pfSel = new Set(); pfMarks(); } else return;
+      e.preventDefault(); e.stopPropagation(); return;
+    }
+    if (fk && PF.kindOf(fk) === 'f' && (k === 'F2' || k === 'Delete')) { e.preventDefault(); e.stopPropagation(); guard(() => (k === 'F2' ? pfRename(PF.valOf(fk)) : pfDelete(PF.valOf(fk))), ''); }
+  }, true);
+  /* ---- the buttons: New folder (Projects and the pane), Select and its bar (Projects, for a phone) ---- */
+  $('pfNewBtn').addEventListener('click', () => guard(() => pfNew(''), 'New folder'));
+  $('ppFoldBtn').addEventListener('click', () => { ppMenuClose(); guard(() => pfNew(''), 'New folder'); });
+  $('pfSelBtn').addEventListener('click', () => { pfSelMode = !pfSelMode; pfSel = new Set(); pfMarks(); if (pfSelMode) toast('Tap projects and folders to select them, then Move to folder… or Cut', 3200); });
+  $('pfBarMove').addEventListener('click', () => guard(() => pfMoveAsk(pfPicked()), 'Move to folder'));
+  $('pfBarCut').addEventListener('click', () => pfCut(pfPicked()));
+  $('pfBarPaste').addEventListener('click', () => pfPaste(''));
+  $('pfBarDrop').addEventListener('click', () => { pfClipDrop(); });
+
   /* v2.22: the projects on this phone as a task list (filter, search, progress); tap one to open it. */
   let tmShow = 'active', tmKind = '';
   const tmCache = {};
@@ -14813,8 +15081,9 @@
   $('tmListTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); otherToggle(); } });
   function renderTaskList() {
     const names = allProjects().filter((n) => n !== S.project), q = $('projSearch').value.trim(), box = $('taskList'); box.innerHTML = '';
-    $('tmListBox').hidden = !names.length;
-    if (!names.length) return;
+    const pfT = pfList().length > 0; pfBar(); // (beta 7.57, project folders) with a folder: the list as a tree (pfSheetRows); with none: as before
+    $('tmListBox').hidden = !names.length && !pfT;
+    if (!names.length && !pfT) return;
     $('tmListCount').textContent = String(names.length); $('tmListBox').classList.toggle('shut', !!S.otherShut); $('tmListTitle').setAttribute('aria-expanded', String(!S.otherShut)); // v2.28
     $('projSearch').hidden = names.length < 4 && !q;
     const info = Object.fromEntries(names.map((n) => [n, taskInfo(n)]));
@@ -14828,7 +15097,7 @@
     if (kinds.length > 1) kinds.forEach((k) => chip(STAGE_LABEL[k], tmKind === k, () => { tmKind = tmKind === k ? '' : k; renderTaskList(); }, `kind k-${k.toLowerCase()}`));
     const shown = names.filter((n) => (tmShow === 'all' || (tmShow === 'done') === info[n].completed) && (!tmKind || projKind(n) === tmKind) && (!q || projMatch(n, q)))
       .sort((a, b) => (info[a].completed - info[b].completed) || (info[a].last < info[b].last ? 1 : -1));
-    shown.forEach((name) => {
+    const mkCard = (name) => {
       const t = info[name], k = projKind(name), m = pmeta(name);
       const b = document.createElement('button'); b.type = 'button'; b.className = `task k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; b.dataset.name = name;
       const badge = document.createElement('span'); badge.className = `badge cat ${k === 'survey' ? '' : k.toLowerCase()}`; badge.textContent = (k === 'survey' ? 'SURVEY' : k === 'Cleanup' ? 'CLEANUP' : k).toUpperCase();
@@ -14844,12 +15113,14 @@
       b.addEventListener('click', () => openTask(name));
       const card = document.createElement('div'); card.className = `taskcard k-${k.toLowerCase()}${t.completed ? ' done' : ''}`; card.dataset.name = name;
       card.append(b, projTools(name, true)); // v2.26: Share, Folder and Delete on every project
-      box.appendChild(card);
-    });
-    if (!shown.length) { const p0 = document.createElement('p'); p0.className = 'hint'; p0.style.margin = '4px 2px'; p0.textContent = q ? 'No project matches the search.' : tmShow === 'done' ? 'No completed project.' : 'No project in progress.'; box.appendChild(p0); }
+      return card;
+    };
+    const nListed = pfT ? pfSheetRows(box, info, q, mkCard) : (shown.forEach((name) => box.appendChild(mkCard(name))), shown.length); // (beta 7.57, project folders)
+    if (!nListed) { const p0 = document.createElement('p'); p0.className = 'hint'; p0.style.margin = '4px 2px'; p0.textContent = !names.length ? 'No other project yet.' : q ? 'No project matches the search.' : tmShow === 'done' ? 'No completed project.' : 'No project in progress.'; box.appendChild(p0); }
   }
   /* v2.26: the tools of a project, on its card: Share, Folder (its Drive folder from the online sheet) and Delete */
   const TOOL_ICON = { fix: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', accfix: 'M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4 12 14.01l-3-3', mbx: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z', info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 16v-4M12 8h.01', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z', ref: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14', share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5', folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z', del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6' };
+  TOOL_ICON.pfmove = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM8.5 13.5h7M13 11l2.5 2.5L13 16'; // (beta 7.57, project folders) Move: a folder with an arrow
   function projTools(name, small) {
     const row = document.createElement('div'); row.className = 'tmtools'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', `Project ${name}`);
     if (!name) return row;
@@ -14863,10 +15134,11 @@
       row.appendChild(b); return b;
     };
     if (tmHooks.tools) tmHooks.tools(name, mk); // v2.43 beta 2: Send, through the team mailbox
-    mk('share', 'Share', shareProject, 'Send this project: only the changes (for your team leader) or the whole project');
+    mk('share', 'Share', shareProject, 'Send this project: the whole project, with its photos (the one who opens it chooses Replace or Keep both)');
     if (m.siteLink) mk('folder', 'Folder', (n) => openExternal(pmeta(n).siteLink), 'Open its Google Drive folder');
     if (!small && name === S.project) mk('ref', refInfo(name) ? 'KMZ ✓' : 'KMZ', refTool, 'The KMZ reference of this project (e.g. the As-Plan for an As-Built): load, show or hide, replace'); // v2.28
     if (siteInfoRows(name).length > 1) mk('info', 'Site details', siteInfoOpen, 'The site details from the online sheet (OSP build ID, serial, PLA ID, site name…), to copy'); // v2.43 beta 2.1
+    if (pfOn()) { const pb = mk('pfmove', 'Move', () => pfBtnMenu(PF.pkey(name), pb), 'Cut it and Paste it in a folder, or Move to folder…'); pb.setAttribute('aria-haspopup', 'menu'); pb.setAttribute('aria-expanded', 'false'); } // (beta 7.57, project folders) once there is a folder
     mk('del', 'Delete', deleteProject, 'Delete this project from this phone');
     return row;
   }
@@ -14894,44 +15166,29 @@
     }
     if (how === 'kmz') { if (name !== S.project) openTask(name); await tutWait(150); $('sendPat').click(); return; }
     if (!profileOk()) { toast('Enter your details first (Settings → You)'); return; }
-    const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: only the changes, or the whole project
+    const U = m.mode !== 'acceptance' ? await shareChoice(name) : null; // v2.42.18: a survey: with its update number ((beta 7.57) always the whole project)
     if (m.mode !== 'acceptance' && !U) return;
     const blob = await bundleZip([name], U ? { update: U } : undefined); busy(false);
     LOG.info('project.share', { kind: projKind(name), mb: +(blob.size / 1048576).toFixed(1), ...(U ? { update: U.n, full: U.full, records: U.pts ? U.pts.length : null, gone: U.nGone, route: U.route } : {}) });
     const sent = U ? () => { S.meta[name] = { ...pmeta(name), shares: { n: U.n, at: U.at, full: U.full } }; persist(); LOG.info('project.share.sent', { update: U.n, full: U.full }); if (!$('projects').hidden) renderProjects(); } : null;
     await shareFile(blob, `G-eSAA_${String(name).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}_${U && !U.full ? `update${U.n}_` : ''}${todayIso()}.zip`, 'application/zip', sent); // v2.42.4: the phone's date (was UTC)
   }
-  /** v2.42.18: Share → Only the changes (for the team leader: what was saved, deleted or re-routed on this phone since the last
-      share) or The whole project. Each share is numbered, so the other phone can say when one is missing. Returns
-      { n, full, since, at, pts (the changes; null: all), route, sender, nGone } or null (cancelled). */
+  const pl1 = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  /** v2.42.18: each share of a survey is numbered, so the other phone says which one it opened. (beta 7.57, no merge) Share always sends the whole project:
+      the owner, "two users' edits are never merged": the other phone opens it in place of its copy, or beside it. "Only the changes" is gone (the team
+      mailbox still sends its own); the number stays, to say "update N". Returns { n, full: true, since: '', at, pts: null, route: true, sender, nGone } or
+      null (cancelled). */
   async function shareChoice(name) {
-    const m = pmeta(name), sh = m.shares || {}, since = sh.at || '', at = new Date().toISOString(), all = points.filter((p) => p.project === name);
-    const ch = since ? all.filter((p) => String(p.updated || p.created || '') > since) : all;
-    const gone = since ? Object.values(m.gone || {}).filter((t) => t > since).length : 0;
-    const route = !!(since && ((m.linksAt && m.linksAt > since) || (m.xcAt && m.xcAt > since))), nNew = since ? ch.filter((p) => String(p.created || '') > since).length : 0; // ((stage 11, existing cable) an existing cable drawn, changed or deleted since: the route goes)
-    const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`, nph = new Set(ch.flatMap(allPids)).size, nDrw = since ? drwSince(name, since) : 0; // ((beta 7.24, Drawing edits shared) the Drawing's edits made since)
-    const LK0 = since ? lookOf(name) : null, nLook = LK0 && !LK0.own && String(LK0.t || '') > since ? 1 : 0, K0 = since ? await rkGet(name).catch(() => null) : null, nRd = K0 ? K0.parts.filter((x) => x && String(x.at || '') > since).length : 0; // ((beta 7.50, shares shown) this phone's Plan style set since (a project with its own: among the Drawing's edits), the plan's roads kept or got again since: they go with only the changes)
+    const m = pmeta(name), sh = m.shares || {}, at = new Date().toISOString(), all = points.filter((p) => p.project === name);
     const n = (sh.n || 0) + 1, u = S.user || {}, sender = String(u.email || u.mobile || u.name || '').trim().toLowerCase();
-    const whole = `The whole project: ${pl(all.length, 'record')} · ${pl(projPhotos(name), 'photo')}. For a new phone, your admin, a backup, or a team leader who missed an update.`;
-    const next = 'Next: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA: the newer record wins and deletions carry over.';
-    const Wh = { label: 'The whole project', value: 'full' }, X = { label: 'Cancel', value: '' };
-    let text, btns;
-    if (!since) { text = `The first share of this project is the whole project: after that, Share offers only the changes.\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else if (!ch.length && !gone && !route && !(cefHooks.changed && cefHooks.changed(name, since)) && !(splHooks.changed && splHooks.changed(name, since)) && !nDrw && !nLook && !nRd) { text = `Nothing changed since your last share (update ${sh.n}, ${fmtTime(since)}).\n\n${whole}`; btns = [X, { ...Wh, primary: true }]; }
-    else {
-      const what = [ch.length - nNew && `${pl(ch.length - nNew, 'record')} changed`, nNew && `${nNew} new`, gone && `${gone} deleted`, route && 'the route', cefHooks.changed && cefHooks.changed(name, since) && 'the CEF plan', splHooks.changed && splHooks.changed(name, since) && 'the splicing details', nDrw && `the Drawing (${pl(nDrw, 'edit')})`, nLook && 'the Plan style', nRd && 'the plan’s roads', nph && pl(nph, 'photo')].filter(Boolean).join(' · ');
-      text = `Only the changes · for your team leader: ${what}, since your last share (update ${sh.n}, ${fmtTime(since)}). This is update ${n}.\n\n${whole}`;
-      btns = [{ label: 'Only the changes · for your team leader', value: 'delta', primary: true }, Wh, X];
-    }
-    const pick = await ask(`Share “${name}”`, `${text}\n\n${next}`, btns); if (!pick) return null;
-    const full = pick === 'full';
-    return { n, full, since: full ? '' : since, at, pts: full ? null : ch, route: full || route, sender, nGone: full ? Object.keys(m.gone || {}).length : gone };
+    const text = `The whole project: ${pl1(all.length, 'record')} · ${pl1(projPhotos(name), 'photo')}, with its Drawing, Plan style, plan template, splicing details and CEF plans. This is update ${n}${sh.n ? ` (update ${sh.n} was shared ${fmtTime(sh.at)})` : ''}.\n\nNext: pick Viber, Messenger, Quick Share or Gmail. The other phone opens the file in G-eSAA. If it already has this project, it is asked: Replace its copy with yours, or Keep both. The two copies are never put together.`;
+    const pick = await ask(`Share “${name}”`, text, [{ label: 'Cancel', value: '' }, { label: 'The whole project', value: 'full', primary: true }]); if (!pick) return null;
+    return { n, full: true, since: '', at, pts: null, route: true, sender, nGone: Object.keys(m.gone || {}).length };
   }
   /** v2.42.18: a project's details as they go in a shared file: without this phone's share counts; with only the changes, the
       route only when it changed (an older route never undoes the other phone's). */
   /** (stage 40, item 159) What an update's Drawing edits did here, said after it is opened (R: its result): each was put in, and this phone's own stay. */
-  const mergeDrwSaid = (R) => `${R.drw} Drawing edit${R.drw === 1 ? '' : 's'} added${R.drwHad ? ', yours kept' : ''}`;
-  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); if (U && !U.full && !U.route) { delete m.links; delete m.linksAt; delete m.fibers; delete m.lsrc; delete m.lgone; delete m.fgone; } if (U && !U.full && !(m.xcAt && m.xcAt > (U.since || ''))) { delete m.excab; delete m.xcgone; delete m.xcAt; } /* ((stage 11, existing cable) only the changes: the existing cables when they changed since) */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
+  function shareMeta(name, U) { const { shares, recv, updates, team, chg, ...m } = pmeta(name); /* ((beta 7.57, no merge) always the whole project: its route, cables and existing cables as they are (until 7.56 only the changes left them out when unchanged)) */ delete m.folder; delete m.pfPath; /* ((beta 7.57, folders) its folder in the Projects list: this phone's own */ delete m.tplUse; delete m.logoUse; delete m.cefTplUse; /* ((beta 7.57, matching shares; E17) the template, logo and CEF template that came with it: named in the file (tpl), kept per phone */ delete m.dupOk; delete m.phPin; delete m.numPin; delete m.lblPin; delete m.cabPin; /* (Drawing photos; (beta 7.10, Drawing labels): the photos, numbers, pole details and cable labels placed by hand stay on this phone for now) */ delete m.planGrid; delete m.planRoads; /* ((beta 7.10, Plan kept) the grid kept with them and the plan's roads too) */ delete m.mvPin; delete m.mvStyle; delete m.mvKind; delete m.poleAt; /* ((beta 7.11, Drawing tools) the items turned and styled, the poles moved on the plan: on this phone too) */ delete m.mvText; delete m.mvOrder; delete m.drwNotes; delete m.mvHide; /* ((beta 7.12, Drawing edit) the texts edited, the draw order, the texts and photos added: on this phone, as the other Drawing edits) */ if (typeof m.notes !== 'string') delete m.notes; /* ((beta 7.16, Fixes) the remarks go to the team again (a text only), as before beta 7.12 */ delete m.tpl; /* ((beta 7.15, Client templates) the project's client template: on this phone in this beta) */ delete m.mvTurn; delete m.mvRec; /* ((beta 7.14, Changed by hand) its notes of what was changed by hand: the same) */ delete m.plLock; /* ((beta 7.21, fast edits) the places kept: on this phone, with its plan) */ delete m.autoOff; /* ((beta 7.22, automatic) Automatic On / Off: this phone's, as the Drawing's other state) */ delete m.drwAt; delete m.drwGone; delete m.look; delete m.lookSaid; delete m.lookOut; /* ((beta 7.29) its Plan style rides with the Drawing's too) */ /* ((beta 7.24, Drawing edits shared) all of these travel in points.json's drawing (drwPack), merged item by item; meta as before for the apps before it) */ delete m.rtaEd; /* ((beta 7.26, RTA plans editable) the plans' own Drawing edits: with the Drawing's too */ return m; } // (v2.42.20: + the fibers; beta 3.3: + who made them)
   /** Delete a project (any, not only the open one): always asked first. (stage 11, small) A completed one too, with no admin's approval (the
       owner: "remove the PIN requirement for deletion of completed sites. allow each user to delete as they needed."; from v2.22 it took an
       approval code or the admin PIN). */
@@ -14942,28 +15199,42 @@
       [{ label: 'Keep', value: false }, { label: 'Delete project', value: true, primary: true }]);
     if (ok) await deleteProjectNow(name);
   }
-  async function deleteProjectNow(name) {
+  /** (beta 7.57, no merge) o.replace: a project from a file takes its place (Replace). Everything of this phone's copy goes as in Delete, but its offline
+      maps (they are of the place) and its place in the list; nothing is said or drawn (the file's project follows). What is this phone's own about it is
+      handed back, to be kept: its share and update numbers, its team, its folder. */
+  async function deleteProjectNow(name, o) {
+    const rep = !!(o && o.replace);
+    if (rhV && rhV.proj === name) rhViewOut(); // (the Drawing on another plan of it: the project's own details first)
     const pts = points.filter((p) => p.project === name), m = pmeta(name);
-    LOG.info('project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
+    LOG.info(rep ? 'project.replace' : 'project.delete', { cat: projKind(name), completed: !!m.completedAt, records: pts.length, sample: !!m.sample });
     let i = 0;
     const ids = new Set(pts.map((p) => p.id)), pids = [];
-    for (const p of pts) { busy(`Deleting ${++i} / ${pts.length}`, i / pts.length); await dbDel('points', p.id); pids.push(...allPids(p)); }
-    await deletePhotosIfUnused(pids, ids); busy(false);
+    for (const p of pts) { busy(`${rep ? 'Replacing' : 'Deleting'} ${++i} / ${pts.length}`, i / pts.length); await dbDel('points', p.id); pids.push(...allPids(p)); }
+    await deletePhotosIfUnused(pids, ids); if (!rep) busy(false);
     points = points.filter((p) => p.project !== name);
     if (cefHooks.drop) await cefHooks.drop(name); // v2.44: the photos of its CEF plans
     if (splHooks.drop) await splHooks.drop(name); // ((stage 28) the photos of its splicing)
-    for (const n of notesOf(m)) if (n.photo && n.photo.pid) await dbDel('photos', n.photo.pid).catch(() => {}); // ((beta 7.12, Drawing edit) the photos added on its plan)
+    { const used = new Set(); for (const [k, v] of Object.entries(S.meta || {})) if (k !== name) for (const n of notesOf(v)) if (n.photo && n.photo.pid) used.add(n.photo.pid); // ((beta 7.57) but one that a copy kept beside it still shows)
+      for (const n of notesOf(m)) if (n.photo && n.photo.pid && !used.has(n.photo.pid)) await dbDel('photos', n.photo.pid).catch(() => {}); } // ((beta 7.12, Drawing edit) the photos added on its plan)
     { const rid = (m.planRoads || {}).id; if (rid) { await dbDel('packs', RK_PRE + rid).catch(() => {}); rkMem.delete(rid); } } // ((beta 7.10, Plan kept) the roads kept with its plan)
     { const lid = (m.plLock || {}).id; if (lid) { await dbDel('packs', LK_PRE + lid).catch(() => {}); lkMem.delete(lid); } } // ((beta 7.21, fast edits) the places kept with its plan)
+    for (const k of ['b', 'm']) { const Q = ((((m.rtaEd || {})[k] || {}).one) || {}).plLock; if (Q && Q.id) { await dbDel('packs', LK_PRE + Q.id).catch(() => {}); lkMem.delete(Q.id); } } // ((beta 7.57) and with its other plans (the proposed poles, the merged plan))
     drwPhMem.delete(name); psDrop(name); // ((stage 35, item 123) its plan kept, in memory and on the phone)
+    drwRef.delete(name); // ((beta 7.57) its Drawing's items as last seen: a project of that name later is not compared with them)
+    for (const A of [drwUndoStack, drwRedoStack]) for (let j = A.length - 1; j >= 0; j--) if (A[j].project === name) A.splice(j, 1); // (and its Drawing's Undo and Redo steps)
+    for (const k of [...rhStk.keys()]) if (k.startsWith(`${name}|`)) rhStk.delete(k);
+    const keep = {}; if (rep) for (const k of ['shares', 'recv', 'updates', 'team', 'chg', 'folder', 'lookSaid']) if (m[k] !== undefined) keep[k] = m[k]; // (lookSaid: “came with its own Plan style” was said for it once)
     if (S.meta) delete S.meta[name];
-    for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
+    await tplSweep(); // ((beta 7.57, matching shares) the template and logo that came with it, when no other project uses them)
+    if (!rep) for (const ar of (S.areas || []).filter((x) => x.project === name)) await deleteArea(ar.id);
     if (refInfo(name)) { await dbDel('packs', refKey(refInfo(name).id)).catch(() => {}); const r = { ...S.refs }; delete r[name]; S.refs = r; if (refFor === name) { refGeo = null; refFor = null; } }
+    if (rep) { if (S.lookOn === name) { lookPut(S.lookMine); delete S.lookMine; delete S.lookOn; } persist(); return keep; } // (its Plan style in use: this phone's own back, until the file's project brings its own)
     S.projects = S.projects.filter((x) => x !== name);
     if (S.project === name) S.project = allProjects()[0] || '';
     persist();
     renderPoles(); drawAreas(); renderProjects();
     toast(`Deleted "${name}"`);
+    return null;
   }
   function openTask(name, o) {
     if (!name || name === S.project) return;
@@ -15075,16 +15346,17 @@
   }, 'Projects not shared'));
   /** The chosen projects as one ZIP: bundle.json (what is inside, who sent it), each project as a backup (p1/points.json…), the photos once. */
   async function bundleZip(names, opt) {
-    const U = opt && opt.update; // v2.42.18: one project with its update number (U.pts: only the changes)
+    const U = opt && opt.update ? { ...opt.update, full: true, since: '', pts: null } : null; // v2.42.18: one project with its update number ((beta 7.57, the Dec 14 scan, E21) always the whole project, with every photo its records, Drawing, CEF plans and splicing details use: no path (Share, the team mailbox, a hook) sends only what changed since a date)
     const say = (opt && opt.say) || busy; // v2.43 beta 2.1: the Send screen shows the packing itself
-    const now = new Date().toISOString(), files = [], list = [], seen = new Set(); let bytes = 0, k = 0;
+    const now = new Date().toISOString(), files = [], list = [], seen = new Set(), seenT = new Set(); let bytes = 0, k = 0;
     const allP = U && U.pts ? new Set(U.pts.flatMap(allPids)).size : names.reduce((t, n) => t + projPhotos(n), 0); let done = 0;
     for (const name of names) {
       k++;
       const pts = (U && U.pts ? U.pts.slice() : points.filter((p) => p.project === name)).sort((a, b) => (a.created < b.created ? -1 : 1));
       if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
       const D = isAcc(name) ? null : await drwPack(name, U); // ((beta 7.24, Drawing edits shared) its Drawing's edits (the whole project: all; only the changes: those made since))
-      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: fileBy(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}) }, null, 1) });
+      const TP = isAcc(name) || (U && !U.full) ? { tpl: null, files: [] } : await tplOut(name, '', seenT); files.push(...TP.files); // ((beta 7.57, matching shares) the template its plans are made on and their logo, once per file)
+      files.push({ name: `p${k}/points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: shareMeta(name, U), exported: now, by: byLine(), exportedBy: fileBy(), points: pts, ...(U ? { update: { n: U.n, full: !!U.full, since: U.since || '', ...(U.fixAns && U.fixAns.length ? { fixAns: U.fixAns } : {}) } } : {}), ...(D ? { drawing: D } : {}), ...(TP.tpl ? { tpl: TP.tpl } : {}) }, null, 1) });
       for (const pid of new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name, U && !U.full ? U.since || '' : '') : [], drwPackPids(D), splHooks.pids && !isAcc(name) ? splHooks.pids(name, U && !U.full ? U.since || '' : '') : []))) { // ((stage 28) + its splicing's photos; with only the changes, when saved since) // (… and its Drawing's photos sent with them) // (v2.44: + the photos of its CEF plans; with only the changes, of the plans saved since)
         say(`Packing photos ${++done} / ${allP}`, done / Math.max(1, allP));
         if (seen.has(pid)) continue; seen.add(pid);
@@ -15119,75 +15391,130 @@
   }
   /** The line said for a file from a newer app ('' when it is not). */
   const fileNewerSay = (by) => (fileNewer(by) ? `This file was made with a newer G-eSAA (${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}) than this phone’s (${APP_VER}${BETA ? ` · Beta ${APP_BETA}` : ''}). Update G-eSAA on this phone first: an older app leaves out what the newer one added (Drawing edits, the CEF plan, the splicing details).` : '');
-  /** Opens a file of several projects (from bundleZip). */
+  /* ================= (beta 7.57, no merge) A project that comes in a file is never put together with the one on this phone =================
+     The owner: "two users' edits are never merged." A project in a file (Share, a backup) under a name this phone already has is asked about, with what
+     the file holds (fileHolds): Replace (this phone's copy goes, deleteProjectNow, and the file's opens exactly as sent), Keep both (the file's opens as
+     its own project, "<name> (from <sender>)", with its own copy of everything) or Cancel (nothing changes). A file made with a newer G-eSAA is not
+     opened (fileLocked: update first), and a file with only the changes (an app before this one) is not applied. The team mailbox still puts its field
+     partners' changes together (restoreMeta with no mode), which is why the merge helpers stay. */
+  /* (beta 7.57, no merge) the pure part (tests/regression/share-replace-keepboth.test.cjs runs it on its own) */
+  /** "2.45.58 · Beta 7.57": the app that made a file. */
+  const fileApp = (by) => (by && by.app ? `${String(by.app).replace(/^G-eSAA\s*/, '')}${by.beta ? ` · Beta ${by.beta}` : ''}` : '');
+  /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… (taken: whether a name is in use). */
+  const bothNameOf = (name, who, taken) => { const w = String(who || '').trim() || 'a colleague'; let nm = `${name} (from ${w})`, k = 2; while (taken(nm)) nm = `${name} (from ${w} ${k++})`; return nm; };
+  const ID_LONG = /[A-Za-z0-9]{8,}/g;
+  /** A file's points.json with its ids swapped (map: old → new) wherever a text or a key names them: as a whole text, or as a whole run of 8 or more letters
+      and digits inside one ("a|b", "id_o"); a shorter id only as a whole text; numbers never. Its roads, KMZ reference and template name no id: as they are. */
+  function idsSwap(meta, map) {
+    const swap = (s) => (map.has(s) ? map.get(s) : s.length < 8 ? s : s.replace(ID_LONG, (t) => map.get(t) || t));
+    const walk = (v) => (typeof v === 'string' ? swap(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([key, x]) => [swap(key), walk(x)])) : v);
+    const D0 = meta.drawing, out = walk({ ...meta, drawing: null, tpl: null });
+    if (D0 && typeof D0 === 'object') out.drawing = { ...walk({ ...D0, roads: null, ref: null }), ...(D0.roads ? { roads: D0.roads } : {}), ...(D0.ref ? { ref: D0.ref } : {}) }; else delete out.drawing;
+    if (D0 && typeof D0 === 'object') { if (!D0.roads) delete out.drawing.roads; if (!D0.ref) delete out.drawing.ref; }
+    if (meta.tpl) out.tpl = meta.tpl; else delete out.tpl;
+    out.points = out.points.map((p) => (map.has(String(p.id)) ? { ...p, id: map.get(String(p.id)) } : p)); // (an id kept as a number)
+    return out;
+  }
+  /** A photo's name in the file as it was before its id was swapped (back: new → old). */
+  const idsOldName = (nm, back) => { const i = nm.lastIndexOf('/'), jpg = /\.jpg$/i.test(nm), base = jpg ? nm.slice(i + 1, -4) : nm.slice(i + 1); return `${nm.slice(0, i + 1)}${back.has(base) ? back.get(base) : base.replace(ID_LONG, (t) => back.get(t) || t)}${jpg ? '.jpg' : ''}`; };
+  /* (beta 7.57, no merge) the end of the pure part */
+  /** A file made with a newer G-eSAA than this phone's: said, and not opened (true). Update: the website's newest version, or the page of the new APK. */
+  async function fileLocked(by) {
+    if (!fileNewer(by)) return false;
+    const x = fileApp(by), can = navigator.onLine !== false; // (no internet: nothing to update from)
+    LOG.info('share.locked', { file: x, app: APP_VER, ...(BETA ? { beta: APP_BETA } : {}) });
+    const up = await ask('Update G-eSAA first', `This file was made with G-eSAA ${x}. Update G-eSAA on this phone to ${x} or newer to open it.${can ? '' : '\n\nNo internet now: update when you have a signal.'}`,
+      [{ label: 'Close', value: false }, ...(can ? [{ label: 'Update', value: true, primary: true }] : [])]);
+    if (up) await appUpdate();
+    return true;
+  }
+  /** The Drawing edits a pack carries (its Plan style and the project's own details apart). */
+  const drwEdits = (D) => (D && D.kind === 'drawing' ? drwEditsIn(D.stores || {}) : 0);
+  /** What a project in a file holds (meta: its points.json; W: who sent it and when): said before it is opened. */
+  function fileHolds(meta, W) {
+    const fm = meta.meta || {}, acc = fm.mode === 'acceptance', pts = meta.points || [];
+    const D = meta.drawing && meta.drawing.kind === 'drawing' ? meta.drawing : { kind: 'drawing', stores: Object.fromEntries(DRW_SH.filter((k) => fm[k] != null).map((k) => [k, fm[k]])) }; // (a backup of an app before beta 7.24: in its details)
+    return { ...W, kind: acc ? fm.stage || 'PAT' : 'survey', acc, records: pts.length, photos: [...new Set(pts.flatMap(allPids))].filter((pid) => !W.has || W.has(pid)).length, drw: acc ? 0 : drwEdits(D), look: !acc && !!((D.stores && D.stores.look) || fm.look),
+      tpl: !acc && meta.tpl && meta.tpl.name ? { name: String(meta.tpl.name), same: !!(meta.tpl.hash && W.tplHere === meta.tpl.hash) } : null,
+      cefTpl: meta.tpl && meta.tpl.cef && meta.tpl.cef.name ? { name: String(meta.tpl.cef.name), same: !!(meta.tpl.cef.hash && W.cefHere === meta.tpl.cef.hash) } : null, // ((beta 7.57, E17))
+      spl: !acc && splHooks.inFile ? splHooks.inFile(fm) : 0, cef: cefHooks.inFile ? cefHooks.inFile(fm) : 0, app: fileApp(meta.exportedBy || W.by) };
+  }
+  /** The lines of it: who sent it, when, the app that made it, then each thing it holds. */
+  const holdsText = (H) => [
+    H.backup ? 'From your backup' : `From ${H.who}${H.company ? ` · ${H.company}` : ''}`,
+    `${H.backup ? 'Made' : 'Shared'} ${fmtTime(H.at) || 'at an unknown time'}${H.n ? ` · update ${H.n}` : ''}`,
+    H.app ? `Made with G-eSAA ${H.app}` : 'Made with an older G-eSAA',
+    '',
+    `${STAGE_LABEL[H.kind] || H.kind} · ${pl1(H.records, H.acc ? 'element' : 'record')} · ${pl1(H.photos, 'photo')}`,
+    ...(H.acc ? [] : [`Drawing edits: ${H.drw || 'none'}`, `Plan style: ${H.look ? 'comes with it' : 'none in the file (this phone’s is used)'}`,
+      `Plan template: ${H.tpl ? `${H.tpl.name}${H.tpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : H.tplHere ? 'none in the file (this phone’s is used)' : 'none in the file, and this phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one'}`, `Splicing details: ${H.spl ? 'yes' : 'none'}`]),
+    `CEF plans: ${H.cef || 'none'}${H.cefTpl ? ` · CEF template: ${H.cefTpl.name}${H.cefTpl.same ? ' (the same as this phone’s)' : ' (comes with it)'}` : ''}`,
+  ].join('\n');
+  /** One line of it (a file of several projects). */
+  const holdsLine = (H) => [STAGE_LABEL[H.kind] || H.kind, pl1(H.records, H.acc ? 'element' : 'record'), pl1(H.photos, 'photo'), H.drw && pl1(H.drw, 'Drawing edit'), H.look && 'Plan style', H.tpl && 'plan template', H.spl && 'splicing details', H.cef && pl1(H.cef, 'CEF plan'), H.cefTpl && 'CEF template'].filter(Boolean).join(' · ');
+  /** This phone's copy of a project, in one line. */
+  const hereLine = (name) => { const pts = points.filter((p) => p.project === name), last = pts.reduce((t, p) => (String(p.updated || p.created || '') > t ? String(p.updated || p.created || '') : t), '');
+    return `On this phone: ${pl1(pts.length, isAcc(name) ? 'element' : 'record')} · ${pl1(projPhotos(name), 'photo')}${last ? `, last changed ${fmtTime(last)}` : ''}.`; };
+  /** The name a project from a file opens under beside the one already here: "<name> (from <who>)", then "(from <who> 2)"… */
+  const bothName = (name, who) => bothNameOf(name, who, (nm) => allProjects().includes(nm) || !!(S.meta && S.meta[nm]));
+  /** Asked before a project from a file is opened (H: fileHolds'): '' (Cancel: nothing changes), 'new' (not on this phone: Open), 'replace' or 'both'. */
+  async function openAsk(name, H, extra) {
+    if (!allProjects().includes(name)) return (await ask(H.backup ? 'Project from your backup' : `Project from ${H.who}`, `${name}\n${holdsText(H)}${extra || ''}`, [{ label: 'Cancel', value: '' }, { label: 'Open', value: 'new', primary: true }])) || '';
+    const r = H.n && H.sender ? (pmeta(name).recv || {})[H.sender] : null, older = r && +r.n > +H.n ? `\n\n⚠ This is update ${H.n}, older than update ${r.n} from ${H.first || H.who}, opened on this phone${r.at ? ` (shared ${fmtTime(r.at) || dateOnly(r.at)})` : ''}. Replace would bring back the older copy.` : ''; // ((beta 7.57, no merge) an older update opened after a newer one: said before Replace)
+    const text = `${holdsText(H)}${older}\n\n${hereLine(name)}\n\nReplace: this phone’s copy is overwritten by the one in the file. Changes made on this phone that were never shared are lost.\n\nKeep both: the one in the file opens as “${bothName(name, H.first)}”, with its own copy of everything. This phone’s copy is not touched.\n\nCancel: nothing changes.${extra || ''}`;
+    return (await ask(`${name} is already on this phone`, text, [{ label: 'Cancel', value: '', row: true }, { label: 'Keep both', value: 'both', primary: true }, { label: 'Replace', value: 'replace' }])) || '';
+  }
+  /** What was opened, said after (mode: how; name: as it is called now). */
+  const openedSay = (mode, name, H) => `${mode === 'replace' ? `“${name}” replaced with the one ${H.backup ? 'from your backup' : `from ${H.first}`}` : `“${name}” opened`}${H.n ? ` (update ${H.n})` : ''}: ${holdsLine(H)}`;
+  /** Opens a file of projects (from bundleZip: Share, Share several projects): what each holds first, then Open, or Replace / Keep both / Cancel. */
   async function openBundle(z, f) {
     const b = JSON.parse(new TextDecoder().decode(await z.get('bundle.json')));
     if (!b || b.kind !== 'bundle' || !Array.isArray(b.projects) || !b.projects.length) throw new Error('This is not a G-eSAA projects file');
     const from = b.exportedBy || {}, mine = (S.user && S.user.company) || '';
+    if (await fileLocked(from)) return; // (a newer app's file: update first)
     const other = !!(from.company && mine && normCo(from.company) !== normCo(mine)); // “ABC Builders Inc.” = “ABC Builders, Inc”
-    if (b.update && b.projects.length === 1) { await openUpdate(z, f, b, from, other, mine); return; } // v2.42.18: a project shared with its update number
-    const clash = b.projects.filter((p) => allProjects().includes(p.name));
-    const lines = b.projects.slice(0, 8).map((p) => `• ${p.name} · ${STAGE_LABEL[p.kind] || p.kind} · ${p.records} record${p.records === 1 ? '' : 's'}`).join('\n') + (b.projects.length > 8 ? `\n• and ${b.projects.length - 8} more` : '');
-    const text = `${b.projects.length} project${b.projects.length === 1 ? '' : 's'} from ${from.name || 'another phone'}${from.company ? ` (${from.company})` : ''}, ${dateOnly(b.exported)}:\n${lines}`
-      + (clash.length ? `\n\n${clash.length} ${clash.length === 1 ? 'has' : 'have'} the same name as a project on this phone. “Add to them” puts the records together (a record already here is updated); “Keep apart” adds the sender's name to the copies.` : '')
-      + (other ? `\n\nThis file is from ${from.company}, not from your company (${mine}).` : '') + (fileNewerSay(from) ? `\n\n⚠ ${fileNewerSay(from)}` : ''); // ((beta 7.50, shares shown) a newer app's file)
-    const btns = clash.length ? [{ label: 'Add to them', value: 'merge', primary: true }, { label: 'Keep apart', value: 'apart' }] : [{ label: `Open ${b.projects.length === 1 ? 'it' : `the ${b.projects.length} projects`}`, value: 'merge', primary: true }];
-    const pick = await ask('Projects from a colleague', text, [{ label: 'Cancel', value: '' }, ...btns]);
-    if (!pick) return;
-    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
-    if (f && sharedDefer(f)) return;
-    let n = 0, recs = 0; const said = []; // ((stage 40, item 159) what was put together with the projects here, said as Share's update says it)
+    const who = from.name || 'a colleague', first = from.name ? String(from.name).trim().split(/\s+/)[0].slice(0, 30) : 'a colleague', U = b.update && b.projects.length === 1 ? b.update : null; // v2.42.18: a project shared with its update number
+    const L = [], tplHere = await tplHashHere(), cefHere = await cefHashHere();
+    busy('Reading file…');
     try {
       for (const p of b.projects) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) continue;
-        busy(`Opening ${p.name}…`, n / b.projects.length);
-        const o = { quiet: true, apart: pick === 'apart' ? (from.name || 'colleague') : '' }; await restoreMeta(z, meta, '', o);
-        const dn = o.drwSaid ? o.drwSaid.took + o.drwSaid.gone : 0; said.push(...[o.cefSaid, o.splSaid, dn && mergeDrwSaid({ drw: dn, drwHad: o.drwSaid.had })].filter(Boolean));
-        n++; recs += meta.points.length;
+        const name = meta.project || p.name || (meta.points[0] && meta.points[0].project); if (!name) continue;
+        L.push({ name, meta, H: fileHolds(meta, { who, first, company: from.company || '', at: b.exported || meta.exported || '', by: from, n: U ? U.n : 0, sender: U ? String(U.sender || '') : '', tplHere, cefHere, has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) }) });
       }
     } finally { busy(false); }
-    LOG.info('bundle.open', { projects: n, records: recs, other, apart: pick === 'apart' });
-    await closeAll(); renderPoles(); fitProject();
-    toast(`${n} project${n === 1 ? '' : 's'} added · ${recs} records${said.length ? ` · ${said.join(' · ')}` : ''}`, said.length ? 6500 : 5000);
-  }
-  /** v2.42.18: a project shared with its update number (Share → Only the changes, or The whole project): who sent it, what it
-      changes on this phone, an earlier update that is missing. The newer record wins; deletions and a newer route carry over. */
-  async function openUpdate(z, f, b, from, other, mine) {
-    const P = b.projects[0], U = b.update, raw = await z.get(P.file); if (!raw) throw new Error('This file has no project in it');
-    const meta = JSON.parse(new TextDecoder().decode(raw)); if (!meta || !Array.isArray(meta.points)) throw new Error('This is not a G-eSAA projects file');
-    const proj = P.name, here = allProjects().includes(proj), m = here ? pmeta(proj) : {}, sk = String(U.sender || ''), last = ((m.recv || {})[sk] || {}).n || 0;
-    const who = from.name || 'a colleague', first = from.name ? from.name.split(/\s+/)[0] : 'the sender', pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    const loc = new Map(points.filter((x) => x.project === proj).map((x) => [x.id, x]));
-    const mg = m.gone || {}, delHere = meta.points.filter((p) => !loc.has(p.id) && mg[p.id] && String(p.updated || '') <= String(mg[p.id])).length; // deleted on this phone since: they stay deleted
-    const newer = meta.points.filter((p) => loc.has(p.id) && String(loc.get(p.id).updated || '') > String(p.updated || '')).length, nNew = meta.points.filter((p) => !loc.has(p.id)).length - delHere;
-    const G = (meta.meta && meta.meta.gone) || {}, del = Object.entries(G).filter(([id, t]) => loc.has(id) && String(loc.get(id).updated || '') <= String(t)).length;
-    const route = !!(meta.meta && meta.meta.links && meta.meta.linksAt), nph = new Set(meta.points.flatMap(allPids)).size, chg = meta.points.length - nNew - newer - delHere; // (beta 3.3: the route in the file: merged per sender)
-    const what = [chg && `${pl(chg, 'record')} changed`, nNew && `${nNew} new`, del && `${del} deleted`, route && 'the route', nph && pl(nph, 'photo'), cefHooks.count && cefHooks.count(meta.meta, proj) && 'the CEF plan', splHooks.count && splHooks.count(meta.meta, proj) && 'the splicing details', drwCount(meta.drawing) && `the Drawing (${pl(drwCount(meta.drawing), 'edit')})`].filter(Boolean).join(' · ') || 'Nothing new for this phone'; // ((beta 7.24, Drawing edits shared) its Drawing's edits)
-    const miss = !U.full && here && U.n > last + 1 ? U.n - last - 1 : 0;
-    const warn = [
-      !U.full && !here && `“${proj}” is not on this phone and this file has only its changes: ask ${first} to share The whole project.`,
-      miss && `${miss === 1 ? `Update ${last + 1}` : `Updates ${last + 1} to ${U.n - 1}`} from ${first} ${miss === 1 ? 'has' : 'have'} not been opened on this phone. Ask ${first} to share The whole project once: it fills any gap. These changes can still be added now.`,
-      !U.full && here && U.n <= last && `Update ${U.n} or a later one from ${first} was opened here before: records newer here stay as they are.`,
-      other && `This file is from ${from.company}, not from your company (${mine}).`,
-      fileNewerSay(from), // ((beta 7.50, shares shown) a newer app's file: update first)
-      drwCount(meta.drawing) && !planTplHere() && `This phone has no plan template yet. The Drawing’s edits are kept, and show on the plan once it has one: open the Drawing, then Get the template.`, // ((beta 7.50, shares shown) they looked lost on a phone that shows the simple drawing)
-    ].filter(Boolean);
-    const text = `${proj} · update ${U.n}${U.full ? ' · the whole project' : ''} · shared ${fmtTime(b.exported)}${from.company ? ` · ${from.company}` : ''}\n\n${what}`
-      + (newer ? `\n${pl(newer, 'record')} ${newer === 1 ? 'is' : 'are'} newer on this phone: ${newer === 1 ? 'it stays' : 'they stay'} as ${newer === 1 ? 'it is' : 'they are'}.` : '')
-      + (delHere ? `\n${pl(delHere, 'record')} deleted on this phone since: ${delHere === 1 ? 'it stays' : 'they stay'} deleted.` : '') + (warn.length ? `\n\n⚠ ${warn.join('\n\n⚠ ')}` : '');
-    const go = await ask(`${U.full ? 'Project' : 'Changes'} from ${who}`, text, [{ label: 'Not now', value: false }, { label: !U.full && !here ? 'Open anyway' : here ? 'Apply changes' : 'Open the project', value: true, primary: true }]);
-    if (!go) return;
-    if (other && !(await ask('Another company’s project', `Open a project of ${from.company} on your phone? Only do this if you are allowed to keep it.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
+    if (!L.length) throw new Error('This file has no project in it');
+    if ((U && !U.full) || L.some((x) => x.meta.update && x.meta.update.full === false)) { // (a file of an app before this one, or of the team mailbox, with only the changes: not applied)
+      LOG.info('share.changes.refused', { n: U ? U.n : 0 });
+      await ask('Only the changes', `This file holds only the changes of “${L[0].name}”${U ? ` (update ${U.n} from ${who})` : ''}, not the project. Changes are no longer added to a project on this phone. Ask ${first} to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]);
+      return;
+    }
+    const warn = other ? `\n\n⚠ This file is from ${from.company}, not from your company (${mine}).` : '', picks = new Map();
+    if (L.length === 1) { const pick = await openAsk(L[0].name, L[0].H, warn); if (!pick) return; picks.set(L[0], pick); }
+    else {
+      const clash = L.filter((x) => allProjects().includes(x.name));
+      const lines = L.slice(0, 8).map((x) => `• ${x.name} · ${holdsLine(x.H)}`).join('\n') + (L.length > 8 ? `\n• and ${L.length - 8} more` : '');
+      const text = `${L.length} projects from ${who}${from.company ? ` · ${from.company}` : ''}, shared ${fmtTime(b.exported) || dateOnly(b.exported)}${fileApp(from) ? ` · made with G-eSAA ${fileApp(from)}` : ''}:\n${lines}`
+        + (clash.length ? `\n\n${clash.length} of them ${clash.length === 1 ? 'is' : 'are'} already on this phone: you are asked about ${clash.length === 1 ? 'it' : 'each'} next (Replace, Keep both or Cancel). Nothing changes before you have answered.` : '') + warn;
+      if (!(await ask(`Projects from ${who}`, text, [{ label: 'Cancel', value: false }, { label: `Open the ${L.length} projects`, value: true, primary: true }]))) return;
+      for (const x of L) { const pick = clash.includes(x) ? await openAsk(x.name, x.H, '') : 'new'; if (!pick) return; picks.set(x, pick); }
+    }
+    if (other && !(await ask('Another company’s projects', `Open projects of ${from.company} on your phone? Only do this if you are allowed to keep them.`, [{ label: 'Cancel', value: false }, { label: 'Open anyway', value: true, primary: true }]))) return;
     if (f && sharedDefer(f)) return;
-    const o = { quiet: true, update: { n: U.n, full: !!U.full, sender: sk, from: who, at: b.exported || '' } };
-    let pj = proj; try { busy(`Opening ${proj}…`); pj = (await restoreMeta(z, meta, '', o)) || proj; } finally { busy(false); }
-    const R2 = o.result || {};
-    LOG.info('share.update.open', { n: U.n, full: !!U.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, missing: miss, other, isNew: !here });
-    await closeAll(); renderPoles(); fitProject();
-    const said = `${[pl(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details' line too; the Drawing's: "…added, yours kept")
-    toast(`${U.full ? `The whole project (update ${U.n})` : `Update ${U.n}`} from ${first}: ${said}`, 6000, `${U.full ? 'The whole project' : 'Update'} ${U.n} opened: ${said}`);
-    if (here) await dupAtMerge(pj, o.written); // beta 3.3 (QA-06)
+    await closeAll(); // (no screen of a project that is about to be replaced stays open)
+    let n = 0, recs = 0, last = ''; const cnt = { replace: 0, both: 0, new: 0 };
+    try {
+      for (const x of L) {
+        busy(`Opening ${x.name}…`, n / L.length);
+        const mode = picks.get(x), o = { quiet: true, mode, who: first, shared: true, ...(U ? { update: { n: U.n, full: true, sender: String(U.sender || ''), from: who, at: b.exported || '' } } : {}) };
+        last = (await restoreMeta(z, x.meta, '', o)) || x.name; n++; recs += x.meta.points.length; cnt[mode]++;
+      }
+    } finally { busy(false); }
+    LOG.info('bundle.open', { projects: n, records: recs, other, replaced: cnt.replace, both: cnt.both, ...(U ? { update: U.n } : {}) });
+    renderPoles(); fitProject();
+    if (L.length === 1) { const mode = picks.get(L[0]); toast(openedSay(mode, last, L[0].H), 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${holdsLine(L[0].H)}`); }
+    else toast(`${n} projects opened · ${recs} records${cnt.replace ? ` · ${cnt.replace} replaced` : ''}${cnt.both ? ` · ${cnt.both} kept beside the ones here` : ''}`, 6000);
   }
   [['mSite', 'site'], ['mContractor', 'contractor'], ['mGlobe', 'globeRep'], ['mDate', 'date'], ['curNotes', 'notes']].forEach(([id, key]) => {
     $(id).addEventListener('change', () => { if (key === 'notes') notesMove(S.project, true); const m = { ...pmeta() }; m[key] = $(id).value.trim(); S.meta = S.meta || {}; S.meta[S.project] = m; persist(); }); // ((beta 7.16, Fixes) the remarks: the Drawing's notes (drwNotes) as they are)
@@ -15552,7 +15879,7 @@
       if (ins) { // v2.43: folded to one line (the files are listed when it is opened)
         const n = (k) => ins.filter((x) => x[0] === k).length;
         $('resultInsideSum').textContent = /\.pdf$/i.test(name) ? `What's in the PDF: ${ins.filter((x) => !x[3]).map((x) => x[1]).join(' · ')}${ins.some((x) => x[3]) ? ` · not in it: ${ins.filter((x) => x[3]).map((x) => x[1]).filter((v, i, a) => a.indexOf(v) === i).join(', ')}` : ''}` // beta 4.6: the One PDF, its parts in order (x[3]: a plan not in it, said too)
-          : `What's in the ZIP: ${[n('DXF') ? `${n('DXF')} DXF` : '', n('PDF') ? `${n('PDF')} PDF` : '', n('JPG') ? 'photos' : '', n('CEF') ? 'CEF plans' : '', n('TXT') ? 'README' : ''].filter(Boolean).join(' · ')}`;
+          : `What's in the ZIP: ${[n('DXF') ? `${n('DXF')} DXF` : '', n('PDF') ? `${n('PDF')} PDF` : '', n('JPG') ? 'photos' : '', n('CEF') ? 'CEF plans' : '', n('TXT') ? 'README' : '', ...ins.filter((x) => x[0] === 'OUT').map((x) => x[1].replace(/^Left/, 'left'))].filter(Boolean).join(' · ')}`; // ((beta 7.57, C10, C11) what the export left out: on the folded line too
       } }
     $('resSave').textContent = NATIVE ? 'Save to Documents' : 'Save to phone';
     $('resShare').hidden = false; // v2.30: always offered; a browser that cannot share this kind of file says what to do instead
@@ -15647,7 +15974,7 @@
         H.push(`<div class="r"><span class="ic" aria-hidden="true">🛣</span><span class="tx"><b>${e(nm)}</b> is not on this phone. Without it ${tpl ? 'the barangay and city / municipality table stays blank, and ' : ''}the roads come from the internet (none without signal).</span><button class="btn sm primary" type="button" data-need="roads" data-region="${e(rg)}">Get the roads</button></div>`);
       });
     }
-    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo')) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
+    if (tpl && !S.dxfSeed && !seedBusy && !tplTestFor('geo') && !projTpl(S.project)) H.push(`<div class="r"><span class="ic" aria-hidden="true">📐</span><span class="tx"><b>No company template on this phone</b>${seedId() ? ': your admin shares it. Get it now (once: it stays on this phone), or the plan drawing gets it first.' : ': the plan is drawn on it. Ask your admin to share it, or load the file they sent you.'}</span><button class="btn sm primary" type="button" data-need="tpl">Get it</button></div>`); // beta 6.7 (UX step 3)
     if (N && N.map && tpl) H.push(`<div class="r"><span class="ic" aria-hidden="true">🗺</span><span class="tx"><b>The offline map of this area</b> is not on this phone. The vicinity map then needs the internet${navigator.onLine === false ? ' (offline now: it is drawn from the roads only)' : '; without signal it is drawn from the roads only'}.</span><button class="btn sm" type="button" data-need="map">Download the map</button></div>`);
     box.innerHTML = H.length ? `<p class="hd">Not downloaded yet for this drawing</p>${H.join('')}` : '';
     box.hidden = !H.length;
@@ -15843,6 +16170,7 @@
         const tpl = dxfMode() === 'tpl'; let N = null; try { N = planNeeds(S.project); } catch (x) { N = null; }
         const ctp = tplTestFor('geo'); // ((stage 11, templates) the testing template on this admin phone)
         if (tpl && ctp) L.push(['no', `${TPL_TEST_SAY}: on ${ctp.name} (its files say TEST)`]); // (a warning, not a tick: a calibration plan)
+        else if (tpl && projTpl(S.project)) L.push(['ok', 'On the plan template that came with this project']); // ((beta 7.57, matching shares))
         else if (tpl && !S.dxfSeed && !seedBusy) L.push(['no', 'No company template on this phone', 'Get it ›', 'tpl']);
         else if (tpl && S.dxfSeed) L.push(['ok', 'On your company’s plan template']);
         if (N && N.roads && (tpl || $('dxfRoads').checked)) L.push(['no', `The road pack of ${N.roads.regions.length === 1 && REGION_BY[N.roads.regions[0]] ? REGION_BY[N.roads.regions[0]][2] : 'this area'} is not on this phone`, 'Get it ›', 'roads', N.roads.regions[0] || '']);
@@ -16824,7 +17152,7 @@
   const seedStale = () => { const i = S.dxfSeed, id = seedId(); return !!(i && id && (i.from !== 'drive' || (i.id && i.id !== id))); }; // ((stage 11, templates) a template loaded from a file on this phone counts as older than the one the admin shares: users have no template of their own)
   let seedBusy = null; // the background download, while it runs
   // v2.31: the company template is the default as soon as the admin shares one (or one is on the phone); Simple only when chosen
-  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId() && !tplTestFor('geo')) ? 'simple' : 'tpl'); // ((stage 11, templates) or the testing template on this admin phone)
+  const dxfMode = () => (S.exp.dxfMode === 'simple' || (S.exp.dxfMode !== 'tpl' && !S.dxfSeed && !seedId() && !tplTestFor('geo') && !projTpl(S.project)) ? 'simple' : 'tpl'); // ((stage 11, templates) or the testing template on this admin phone)
   function seedOk(text) { return typeof text === 'string' && /\bSECTION\b/.test(text.slice(0, 4000)) && /@@\w+@@/.test(text) && /\nGEO\r?\n/.test(text); }
   async function storeSeed(text, name, from, id, info) { // ((stage 11, templates) info: the online sheet's answer (who published it, when, its client); info.look: its look, else read from it)
     if (!seedOk(text)) throw new Error('This is not the prepared G-eSAA plan template (no @@ fields or no GEO sheet). Use the seed made from your AutoCAD template, e.g. G-eSAA_seed….dxf, not the template itself.');
@@ -16836,11 +17164,132 @@
     try { if (drw && drw.noPlan && !$('drawing').hidden) drwPhSoon(0, 'tpl'); } catch (e) { /* not open */ } // ((beta 7.50, shares shown) the Drawing was showing the simple drawing for want of it: its plan now)
     toast('Plan template ready ✓', 3000);
   }
+  /* ================= (beta 7.57, matching shares) The plan template travels with the project =================
+     The owner: a shared project's plans look on the other phone as on the sender's, and "templates are meant to be shared with all app users, so always
+     include it, including in shares to another company". A whole project (Share, a whole project through the team mailbox, a backup) carries the
+     template its plans are made on, once per file (tpl/<hash>.dxf; each project's points.json names it: tpl { name, hash, size, client, logo }), and
+     the company logo its plans show (tpl/logo-<hash>.png). On the other phone that project's plans are made on it (pmeta(proj).tplUse; kept in packs
+     under '~tplshare:<hash>', one copy per template whatever the number of projects), while the phone's own template (S.dxfSeed, '~dxfseed') stays as
+     it is for its other projects, as the Plan style that came with a project does. The same template as the phone's own (the same hash): no second
+     copy. Kept until no project uses it (tplSweep). Not in a KMZ's G-eSAA data: a KMZ also goes to people who do not use the app. */
+  const TPLS_PRE = '~tplshare:', LOGOS_PRE = '~logoshare:', CEFS_PRE = '~ceftplshare:', tplFile = (h) => String(h).replace(/[^0-9A-Za-z]+/g, '-'), tplHashOk = (h) => typeof h === 'string' && /^\d{1,9}:[0-9a-z]{1,8}:[0-9a-z]{1,8}$/.test(h);
+  /** The template that came with a project ({ hash, name, size, look, client, from, at }), or null: this phone's own. */
+  const projTpl = (proj) => { const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, t = m && m.tplUse; return t && typeof t === 'object' && tplHashOk(t.hash) ? t : null; };
+  let tplHashC = null;
+  /** This phone's own template's hash ('' with none), worked out once per template. */
+  async function tplHashHere() {
+    const i = S.dxfSeed; if (!i) return ''; const k = `${i.at}|${i.name}|${i.size}`; if (tplHashC && tplHashC.k === k) return tplHashC.h;
+    const r = await dbGet('packs', SEED_KEY).catch(() => null), h = r && typeof r.text === 'string' ? strHash(r.text) : ''; tplHashC = { k, h }; return h;
+  }
   /** The plan template the plans are made on (for every caller: the Drawing's preview, the exports, the worker jobs): (stage 11, templates) the testing
-      template on this admin phone while Use the testing templates is on, else the company template (the published one). Projects no longer choose. */
-  async function seedText(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it)
+      template on this admin phone while Use the testing templates is on; ((beta 7.57, matching shares) else the one that came with the project;) else the
+      company template (the published one). */
+  async function seedText(proj) {
     if (tplTestFor('geo')) { const t = await tplTestText('geo'); if (t) return t; }
+    const P = projTpl(proj); if (P) { const r = await dbGet('packs', TPLS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return r.text; } // (not on the phone any more: this phone's own)
     const r = await dbGet('packs', SEED_KEY).catch(() => null); return r && r.text;
+  }
+  /** ((beta 7.57, the Dec 14 scan, E17) The company CEF template that came with a project ({ hash, name, client, from } or { generic: true }: from another
+      company whose CEF plans are on the generic one), or null: this phone's own. */
+  const projCefTpl = (proj) => { const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, t = m && m.cefTplUse; return t && typeof t === 'object' && (t.generic === true || tplHashOk(t.hash)) ? t : null; };
+  let cefHashC = null;
+  /** This phone's own company CEF template's hash ('' with none), worked out once per template. */
+  async function cefHashHere() {
+    const i = S.cefSeed; if (!i) return ''; const k = `${i.at}|${i.name}|${i.size}`; if (cefHashC && cefHashC.k === k) return cefHashC.h;
+    const t = await cefSeedText(), h = t ? strHash(t) : ''; cefHashC = { k, h }; return h;
+  }
+  /** The company CEF template a project's CEF plans are printed on, as a share carries it ({ name, text, client, hash }), or null (the generic one):
+      the testing one on this admin phone while it is on, else the one that came with the project, else this phone's own. Never fetched here. */
+  async function cefTplOut(proj) {
+    const tt = tplTestFor('cef'); if (tt) { const x = await tplTestText('cef'); if (x) return { name: String(tt.name || 'CEF template.dxf').slice(0, 80), text: x, client: tt.client || '', hash: strHash(x) }; }
+    const P = projCefTpl(proj); if (P && P.generic) return null;
+    if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { name: String(P.name || r.name || 'CEF template.dxf').slice(0, 80), text: r.text, client: P.client || '', hash: P.hash }; }
+    const t = await cefSeedText(); return t ? { name: String((S.cefSeed && S.cefSeed.name) || 'Company CEF template').slice(0, 80), text: t, client: (S.cefSeed && S.cefSeed.client) || '', hash: strHash(t) } : null;
+  }
+  /** The logo a project's plans show: the one that came with it, else this phone's company logo. */
+  async function logoFor(proj) {
+    const m = proj && S.meta && S.meta[proj] ? rhRealOf(proj) || S.meta[proj] : null, U = m && m.logoUse;
+    if (U && tplHashOk(U.hash)) { const r = await dbGet('packs', LOGOS_PRE + U.hash).catch(() => null); if (r && r.data) return r; }
+    if (U && U.none) return null; // ((beta 7.57, the Dec 14 scan, C13) from another company whose plans have no logo: none, not this phone's company logo
+    return logoGet();
+  }
+  /** What goes with a whole project: the template its plans are made on and their logo. { tpl: (points.json's) | null, files: [{ name, data }] } (pre: the
+      folder in the file; seen: what the file already has). */
+  async function tplOut(proj, pre, seen) {
+    const out = { tpl: null, files: [] };
+    try {
+      const T = {}, text = await seedText(proj).catch(() => null);
+      if (typeof text === 'string' && seedOk(text)) {
+        const I = tplTestFor('geo') || projTpl(proj) || S.dxfSeed || {}, hash = strHash(text), fn = `${pre}tpl/${tplFile(hash)}.dxf`;
+        Object.assign(T, { name: String(I.name || 'template.dxf').slice(0, 80), hash, size: text.length, ...(I.client ? { client: String(I.client).slice(0, 80) } : {}) });
+        if (!seen.has(fn)) { seen.add(fn); out.files.push({ name: fn, data: new TextEncoder().encode(text) }); }
+      }
+      const lg = await logoFor(proj).catch(() => null);
+      if (lg && lg.data) { const lh = strHash(lg.data), ext = lg.type === 'image/png' ? 'png' : 'jpg', ln = `${pre}tpl/logo-${tplFile(lh)}.${ext}`;
+        T.logo = { hash: lh, type: lg.type || 'image/png', px: lg.px, py: lg.py, co: String(lg.co || '').slice(0, 120) };
+        if (!seen.has(ln)) { seen.add(ln); out.files.push({ name: ln, data: b64ToBytes(lg.data) }); } }
+      // ((beta 7.57, the Dec 14 scan, E17) the company CEF template its CEF plans are printed on: with it, once per file, by its hash, as the plan template)
+      const ct = await cefTplOut(proj).catch(() => null);
+      if (ct) { const cn = `${pre}tpl/cef-${tplFile(ct.hash)}.dxf`; T.cef = { name: ct.name, hash: ct.hash, size: ct.text.length, ...(ct.client ? { client: String(ct.client).slice(0, 80) } : {}) };
+        if (!seen.has(cn)) { seen.add(cn); out.files.push({ name: cn, data: new TextEncoder().encode(ct.text) }); } }
+      if (S.user && S.user.company) T.co = String(S.user.company).slice(0, 120); // ((beta 7.57, C13, E17) the sender's company: with no logo, or on the generic CEF template, another company's phone prints none / the generic one too, not its own
+      if (Object.keys(T).length) out.tpl = T;
+    } catch (e) { LOG.warn('tpl.share.out', errInfo(e)); }
+    return out;
+  }
+  /** The template and logo that came with a project (T: its points.json's tpl; who: its sender) kept for it on this phone; none in the file, or the same
+      as this phone's own: this phone's own. Returns { tpl, logo } (what was kept for it). */
+  async function tplTake(z, pre, proj, T, who) {
+    const out = { tpl: false, logo: false, cef: false }; if (!S.meta || !S.meta[proj]) return out;
+    const m = { ...S.meta[proj] }; delete m.tplUse; delete m.logoUse; delete m.cefTplUse;
+    try {
+      if (T && typeof T === 'object' && tplHashOk(T.hash) && T.hash !== await tplHashHere()) {
+        let have = await dbGet('packs', TPLS_PRE + T.hash).catch(() => null);
+        if (!have || typeof have.text !== 'string' || !have.text) {
+          const raw = await z.get(`${pre}tpl/${tplFile(T.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
+          if (text && seedOk(text) && strHash(text) === T.hash) { have = { k: TPLS_PRE + T.hash, text, name: String(T.name || 'template.dxf').slice(0, 80), look: await tplLookOfText(text), at: new Date().toISOString() }; await dbPut('packs', have); }
+          else { have = null; LOG.warn('tpl.share.take', { why: text ? 'not the template named' : 'not in the file' }); }
+        }
+        if (have) { m.tplUse = { hash: T.hash, name: String(T.name || have.name || 'template.dxf').slice(0, 80), size: have.text.length, ...(have.look ? { look: have.look } : {}), ...(T.client ? { client: String(T.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() }; out.tpl = true; }
+      }
+      const G = T && typeof T === 'object' ? T.logo : null;
+      if (G && typeof G === 'object' && tplHashOk(G.hash)) {
+        const mine = await logoGet().catch(() => null);
+        if (!mine || strHash(mine.data) !== G.hash) {
+          let have = await dbGet('packs', LOGOS_PRE + G.hash).catch(() => null);
+          if (!have || !have.data) {
+            const type = G.type === 'image/png' ? 'image/png' : 'image/jpeg', raw = await z.get(`${pre}tpl/logo-${tplFile(G.hash)}.${type === 'image/png' ? 'png' : 'jpg'}`);
+            let data = ''; if (raw && raw.length && raw.length < 3e6) { let x = ''; for (let i = 0; i < raw.length; i += 32768) x += String.fromCharCode(...raw.subarray(i, i + 32768)); data = btoa(x); }
+            if (data && strHash(data) === G.hash) { have = { k: LOGOS_PRE + G.hash, type, data, px: +G.px || 0, py: +G.py || 0, co: String(G.co || '').slice(0, 120), at: new Date().toISOString() }; await dbPut('packs', have); } else have = null;
+          }
+          if (have) { m.logoUse = { hash: G.hash }; out.logo = true; }
+        }
+      } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.logoUse = { none: true }; // ((beta 7.57, C13) another company's plan with no logo: printed with none
+      // ((beta 7.57, the Dec 14 scan, E17) the company CEF template its CEF plans were printed on: kept once by its hash, used for this project only)
+      const CT = T && typeof T === 'object' ? T.cef : null;
+      if (CT && typeof CT === 'object' && tplHashOk(CT.hash)) {
+        if (CT.hash !== await cefHashHere()) {
+          let have = await dbGet('packs', CEFS_PRE + CT.hash).catch(() => null);
+          if (!have || typeof have.text !== 'string' || !have.text) {
+            const raw = await z.get(`${pre}tpl/cef-${tplFile(CT.hash)}.dxf`), text = raw ? new TextDecoder().decode(raw) : '';
+            if (text && strHash(text) === CT.hash) { have = { k: CEFS_PRE + CT.hash, text, name: String(CT.name || 'CEF template.dxf').slice(0, 80), look: await tplLookOfText(text).catch(() => null), at: new Date().toISOString() }; await dbPut('packs', have); }
+            else { have = null; LOG.warn('tpl.share.take', { cef: true, why: text ? 'not the template named' : 'not in the file' }); }
+          }
+          if (have) { m.cefTplUse = { hash: CT.hash, name: String(CT.name || have.name || 'CEF template.dxf').slice(0, 80), ...(CT.client ? { client: String(CT.client).slice(0, 80) } : {}), ...(who ? { from: String(who).slice(0, 80) } : {}), at: new Date().toISOString() }; out.cef = true; }
+        }
+      } else if (T && typeof T === 'object' && T.co && normCo(String(T.co)) !== normCo((S.user && S.user.company) || '')) m.cefTplUse = { generic: true }; // (another company's CEF plans on the generic template: printed on it here too)
+    } catch (e) { LOG.warn('tpl.share.take', errInfo(e)); }
+    S.meta[proj] = m; persist(); await tplSweep();
+    if (out.tpl || out.logo || out.cef) LOG.info('tpl.share.kept', out);
+    return out;
+  }
+  /** The templates and logos that came with projects and that no project uses any more: taken off the phone. */
+  async function tplSweep() {
+    try {
+      const used = new Set(), see = (m) => { if (m && m.tplUse && m.tplUse.hash) used.add(TPLS_PRE + m.tplUse.hash); if (m && m.logoUse && m.logoUse.hash) used.add(LOGOS_PRE + m.logoUse.hash); if (m && m.cefTplUse && m.cefTplUse.hash) used.add(CEFS_PRE + m.cefTplUse.hash); };
+      Object.values(S.meta || {}).forEach(see); if (rhV && rhV.real) see(rhV.real);
+      for (const k of await dbKeys('packs')) { const s = String(k); if ((s.startsWith(TPLS_PRE) || s.startsWith(LOGOS_PRE) || s.startsWith(CEFS_PRE)) && !used.has(s)) await dbDel('packs', s).catch(() => {}); }
+    } catch (e) { LOG.warn('tpl.share.sweep', errInfo(e)); }
   }
   /* v2.32: the card in plain words: a tick when the template is on the phone, "Getting…" while it downloads by itself */
   function renderDxfTpl() {
@@ -16848,9 +17297,9 @@
     $('dxfMode').value = tpl ? 'tpl' : 'simple'; $('dxfTplBox').hidden = !tpl;
     $('dxfDescTpl').hidden = !tpl; $('dxfDescSimple').hidden = tpl;
     ['dxfPhotos', 'dxfPhotoW', 'setSym'].forEach((k) => { const el = $(k); const row = el && (el.closest('.opt2') || el.closest('label')); if (row) row.hidden = tpl; });
-    const el = $('dxfTplInfo'); el.classList.toggle('ok', !!info && !stale && !seedBusy);
-    const tt = tplTestFor('geo'); // ((stage 11, templates) the testing template, said first)
-    el.textContent = tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
+    const tt = tplTestFor('geo'), PT = tt ? null : projTpl(S.project); // ((stage 11, templates) the testing template, said first) ((beta 7.57, matching shares) then the one that came with the open project)
+    const el = $('dxfTplInfo'); el.classList.toggle('ok', !!PT || (!!info && !stale && !seedBusy));
+    el.textContent = PT ? `✓ “${S.project}” came with its plan template (${PT.name}${PT.from ? `, from ${PT.from}` : ''}): its plans are made on it. This phone’s own template stays for your other projects.` : tt ? `${TPL_TEST_SAY}: this phone's plans are made on ${tt.name} and say TEST in their file names (Administration › Plan templates).` : seedBusy ? 'Getting the plan template from your admin…'
       : info ? `✓ Plan template ready on this phone (${info.name})${stale ? ' — your admin has shared a newer one: tap Update' : ''}. Export → Plan drawing uses it.`
         : id ? 'Your admin has shared the plan template. Tap Get the template (once: it stays on this phone), or just make the plan drawing (Export → Plan drawing).'
           : 'No plan template yet. Ask your admin to share it, or load the template file they sent you.';
@@ -16885,7 +17334,7 @@
     const el = elemOf(p);
     if (el === 'Pole') {
       if (p.status === 'Proposed' || p.status === 'New') return 'GT';
-      const t = typePrefix(p.poleType); if (t === 'GT' || t === 'BT') return 'GT'; // (beta 6.7: a Bayantel pole is Globe's own)
+      const t = recPre(p); if (t === 'GT' || t === 'BT') return 'GT'; // (beta 6.7: a Bayantel pole is Globe's own)
       const o = ownKey(p.boq && p.boq.owner); if (o === 'ELEC' && p.boq.ownerName) return `ELEC:${String(p.boq.ownerName).toUpperCase().slice(0, 30)}`; if (o) return o; // v2.42.18: by the coop's name
       return ELEC_TYPES.has(t) ? 'ELEC' : t || '_none';
     }
@@ -17222,11 +17671,11 @@
     $('psNumSum').textContent = noProj ? 'Open a project to set its pole numbers.' : 'Each owner from 1 gives one RTA list per owner. Saved in this project.';
     $('psLoopSum').textContent = S.exp.pmiLoops !== false ? 'On: counted in the total, aerial and underground lengths.' : 'Off: the spans only.';
     $('psBoxLoop').checked = plStyle().cab.boxLoops; $('psBoxLoopSum').textContent = 'Beside handholes, manholes, service boxes, ODFs. Counted in the tables either way.';
-    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : 'none on this phone yet';
+    $('psTplSum').textContent = !tpl ? 'not used by the Simple drawing' : projTpl(S.project) ? `✓ ${projTpl(S.project).name} · came with this project` : seedBusy ? 'getting it from your admin…' : S.dxfSeed ? `✓ ${S.dxfSeed.name}${seedStale() ? ' · a newer one is shared' : ''}` : seedId() ? 'shared by your admin: got at the first export' : 'none on this phone yet';
     $('psKindSum').textContent = tpl ? 'Company plan' : 'Simple';
     renderDxfLbl(tpl);
     // the banners: no template on this phone (Get it); the Simple drawing (Basic's look is the company plan's: greyed, no company standard card)
-    $('plBanTpl').hidden = !tpl || !!S.dxfSeed || !!tplTestFor('geo'); $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
+    $('plBanTpl').hidden = !tpl || !!S.dxfSeed || !!tplTestFor('geo') || !!projTpl(S.project); $('plBanTplGet').textContent = seedId() ? 'Get it' : 'Load it ›'; $('plBanTplGet').disabled = !!seedBusy;
     $('plBanSimple').hidden = tpl;
     $('drwStyle').querySelectorAll('.plb:not(#psNum)').forEach((r) => r.classList.toggle('dim', !tpl)); // ((beta 7.8, Plan style cards): the main rows, in their cards)
     planStdRender(tpl);
@@ -17298,7 +17747,7 @@
     set('stSite', `Name ${{ on: 'on the tower', top: 'top', side: 'side', bottom: 'bottom' }[P.site.name]} · ${P.site.move === 'point' ? 'kept at its point' : 'moved aside'} · ODF ${P.odf.place === 'auto' ? 'Auto' : P.odf.place}`);
     set('stVic', `Zoom ${on(P.vic.zoom)} · circle ${P.vic.area ? 'shown' : 'hidden'}`);
     set('stGrid', `Split ${P.grid.split ? `1/${P.grid.split}` : 'Auto'} · ${S.exp.dxfBoqGrid !== false ? 'BOQ table on each sheet' : 'no BOQ table'} · name ${{ tr: 'top right', tl: 'top left', br: 'bottom right', bl: 'bottom left' }[P.grid.pos]}${S.project ? ` · ${exSheetsOf(S.project) === 'on' ? 'existing cable sheets on' : 'new fiber scope only'}` : ''}`); // ((stage 29) Sheets for the existing cable)
-    set('stFile', `${dxfMode() === 'tpl' ? (S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
+    set('stFile', `${dxfMode() === 'tpl' ? (projTpl(S.project) ? 'This project’s template ✓' : S.dxfSeed ? 'Company template ✓' : 'Company plan, no template yet') : 'Simple drawing'} · UTM ${S.zone}N · loops in the PMI ${on(S.exp.pmiLoops !== false)}`);
   }
   /** A section of Plan style, a card or one in More settings, by its id (stNum…) or the tutorial's part (numbers, sheets, file…); null for none. */
   const plSec = (k) => { if (!k) return null; const d = $(k) || $(TUT_PLPART[k] || ''); return d && d.matches('#drwStyle details.stsec') ? d : null; };
@@ -17366,7 +17815,22 @@
   $('drawPlNoteShow').addEventListener('click', () => { $('drawPlNote').hidden = true; openStyle('basic'); });
   $('drawPlNoteOk').addEventListener('click', () => { $('drawPlNote').hidden = true; });
   // beta 6.8 (UX step 6; reviewer): the note is put away by the first touch on the plan (pan, zoom, the Legend, a tool), as OK
-  $('drawWrap').addEventListener('pointerdown', (e) => { const n = $('drawPlNote'); if (!n.hidden && !n.contains(e.target)) n.hidden = true; }, true);
+  $('drawWrap').addEventListener('pointerdown', (e) => { for (const id of ['drawPlNote', 'drawFontNote']) { const n = $(id); if (!n.hidden && !n.contains(e.target)) n.hidden = true; } }, true); // ((beta 7.57, the template's fonts) and the fonts' note)
+  /* (beta 7.57, the template's fonts) The owner: "When a template uses a font that isn't bundled, fall back to the closest family as today, and say so
+     once per template: in the template check in Administration ("Fonts not bundled: XYZ.ttf, printed as Liberation Sans") and as a small note on the
+     Drawing. Never fail the export because of a font." The plan shown has texts in fonts the app does not carry (its list's fonts, as its PDF names them):
+     a small note over the Drawing, once for each template and what it says (S.fontSaid: their hashes, the last 20); put away by OK or the first touch on
+     the plan. Not under automation unless a test asks (drwFontNoteAuto), as the note above. */
+  let drwFontNoteAuto = !navigator.webdriver;
+  function drwFontSay() {
+    const n = $('drawFontNote'), L = drw && drw.ph && drw.ph.list, list = L && Array.isArray(L.fonts) ? L.fonts : []; // (list: the plan's display list as dxfpdf.js made it)
+    if (!list.length || !window.GeFonts || !drwFontNoteAuto || $('drawing').hidden || !$('drawPlNote').hidden) return;
+    const line = window.GeFonts.note(list, 3), k = strHash(`${psTpl()}|${line}`), said = Array.isArray(S.fontSaid) ? S.fontSaid : [];
+    if (!line || said.includes(k)) return;
+    S.fontSaid = [...said, k].slice(-20); persist(); $('drawFontNoteT').textContent = line; n.hidden = false;
+    LOG.info('draw.fonts.note', { fonts: list.length }); // (how many: no font's name in the log)
+  }
+  $('drawFontNoteOk').addEventListener('click', () => { $('drawFontNote').hidden = true; });
   /* ---- beta 6.7 (UX step 5; spec §5 step 5; the owner: "Ensure every new feature to be on [the tutorial] to search it if needed"):
      Find a setting. Every row of Plan style carries its label (data-find; data-findx in Colours and sizes and the Simple drawing's
      own fields): the index is made from them once, and GESAA_TUTORIAL.settings ranks it with the Tutorial's word rules (other
@@ -17593,6 +18057,7 @@
   /** The template ready for an export: on the phone, else downloaded now (and updated when the admin's link changed). */
   async function ensureSeed() {
     if (tplTestFor('geo')) { const t = await seedText(); if (t) return t; } // ((stage 11, templates) the testing template: on this phone, nothing to get)
+    if (projTpl(S.project)) { const t = await seedText(S.project); if (t) return t; } // ((beta 7.57, matching shares) the template that came with this project: on this phone, nothing to get)
     if (seedBusy) await seedBusy.catch(() => {});
     let seed = await seedText(); const id = seedId();
     if ((!seed || seedStale()) && id && navigator.onLine !== false) {
@@ -17691,8 +18156,11 @@
   /** The CEF template a project's CEF plan is printed on: { kind (company, generic), name, text, look, client, note, test }. (stage 11, templates)
       The testing CEF template on this admin phone while Use the testing templates is on (test: its files say _TEST); else the company's, got
       first when the admin shares one this phone does not have yet (or a newer one); when it cannot be got, the generic one and a note. */
-  async function cefTplNow(proj) { // eslint-disable-line no-unused-vars (proj: as the callers give it; the templates are the phone's, not a project's)
+  async function cefTplNow(proj) { // (proj: ((beta 7.57, E17) the project whose CEF plan it is: the template that came with it first))
     const tt = tplTestFor('cef'); if (tt) { const x = await tplTestText('cef'); if (x) return { kind: 'company', name: `${tt.name} (testing)`, text: x, look: tt.look || null, client: tt.client || '', note: `${TPL_TEST_SAY}.`, test: true }; }
+    { const P = projCefTpl(proj); // ((beta 7.57, the Dec 14 scan, E17) the company CEF template that came with the project: its CEF plans print as its sender's did
+      if (P && P.generic) return { kind: 'generic', name: 'G-eSAA generic CEF template', text: await cefGeneric(), look: null, client: '', note: '', shared: true };
+      if (P) { const r = await dbGet('packs', CEFS_PRE + P.hash).catch(() => null); if (r && typeof r.text === 'string' && r.text) return { kind: 'company', name: P.name || r.name || 'CEF template', text: r.text, look: r.look || null, client: P.client || '', note: '', shared: true }; } } // (not on the phone any more: this phone's own)
     let t = await cefSeedText(), note = '';
     if ((!t || cefSeedStale()) && cefSeedId() && navigator.onLine !== false) {
       try { const st = cefState(); if (st.busy) await st.busy.catch(() => {}); else await downloadCefSeed(true); t = await cefSeedText(); } catch (e) { LOG.warn('cef.seed.now', errInfo(e)); }
@@ -17769,9 +18237,9 @@
   /** The look a template carries (the synthesizer's G-ESAA_LOOK: one made from a client's file), else null (a company template: the plan as before). */
   async function tplLookOfText(text) { if (typeof text !== 'string' || text.indexOf('G-ESAA_LOOK') < 0) return null; try { const G = await synthReady(); return G.lookOf(text) || null; } catch (e) { LOG.warn('tpl.look', errInfo(e)); return null; } }
   /** The look of the plan template this phone's as-plans use (the testing one while used, else the company's), or null: the plan as before. */
-  async function tplLookOf() { const t = tplTestFor('geo'); if (t) return t.look || null; return (S.dxfSeed && S.dxfSeed.look) || null; }
+  async function tplLookOf() { const t = tplTestFor('geo'); if (t) return t.look || null; const P = projTpl(S.project); if (P) return P.look || null; /* ((beta 7.57, matching shares) the template that came with the open project) */ return (S.dxfSeed && S.dxfSeed.look) || null; }
   /** The client named with that template (a template made from a client's file), for the title block's Client field. */
-  function tplClientNow() { const t = tplTestFor('geo'); return t ? t.client || '' : (S.dxfSeed && S.dxfSeed.client) || ''; }
+  function tplClientNow() { const t = tplTestFor('geo'), P = t ? null : projTpl(S.project); return t ? t.client || '' : P ? P.client || '' : (S.dxfSeed && S.dxfSeed.client) || ''; }
   /** A testing template kept on this phone: a plan template the builder fills (seedOk), a CEF template the CEF prints on (checked, unless meta.checked:
       made and checked by the review). meta: { name, from, client, look (undefined: read from it) }. */
   async function tplTestSet(kind, text, meta) {
@@ -17805,6 +18273,17 @@
     const o = { ...(S.tplTest || {}) }; delete o[kind]; S.tplTest = o; persist(); LOG.info('tpl.test.clear', { kind });
     tplTestChanged(); toast('Testing template cleared', 2500);
   }
+  /** (beta 7.57, the template's fonts) The owner: say "once per template: in the template check in Administration ("Fonts not bundled: XYZ.ttf, printed
+   *  as Liberation Sans")". texts: the DXFs checked (the made-up plan drawn on the template, else the template; its CEF sheet): the fonts their texts are
+   *  in that the app does not carry (dxfpdf.js fontsOf, as the PDF names them), in one line; '' when every one is bundled. Never throws: a font never
+   *  stops a template. */
+  async function tplFontsLine(texts) {
+    try {
+      if (!window.GeDxfPdf) await loadScript('dxfpdf.js'); const m = new Map();
+      for (const t of texts) if (t) for (const x of window.GeDxfPdf.fontsOf(t, { used: true }).miss) m.set(String(x.font).toLowerCase(), x);
+      return m.size && window.GeFonts ? window.GeFonts.note([...m.values()]) : '';
+    } catch (e) { LOG.warn('tpl.fonts', errInfo(e)); return ''; }
+  }
   /** Load a DXF… (testing): the plan template as Plan file's Load template file takes it (the prepared seed: @@ fields, a GEO sheet), the CEF template
       checked as before (a sheet CEF the CEF can be printed on). back: Load it back… (a template downloaded here and edited in AutoCAD): the plan
       template read and checked as 7.17's round trip did (tidied as a client's DXF is, a made-up plan drawn on it). */
@@ -17828,8 +18307,9 @@
     try { c2 = await tplTestSet(kind, rd.text, { name: f.name, from: back ? 'back' : 'file', ...(look !== undefined ? { look } : {}) }); } finally { busy(false); }
     const kitS = kit && Array.isArray(kit.text) ? ` Its style kit: ${kit.text.filter((x) => x.has).length} of ${kit.text.length} text styles, ${(kit.layers || []).filter((x) => x.has).length} of ${(kit.layers || []).length} layers.`
       : c2 && c2.kit ? ` Its style kit: ${c2.kit.styles[0]} of ${c2.kit.styles[1]} text styles, ${c2.kit.layers[0]} of ${c2.kit.layers[1]} layers${c2.kit.north ? ', the north arrow' : ''}${c2.kit.key ? ', the STYLE KEY' : ''}.` : '';
-    const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : [])];
-    LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)) });
+    const fl = await tplFontsLine([ck && ck.built ? ck.built.text : rd.text]); // ((beta 7.57, the template's fonts) the fonts it uses that the app does not carry)
+    const notes = [...(ck ? ck.notes.filter((t) => !/^Made-up plan:/.test(t)) : []), ...(c2 ? c2.notes : []), ...(fl ? [fl] : [])];
+    LOG.info(back ? 'tpl.back' : 'tpl.test.load', { kind, ok: true, kit: !!(kit || (c2 && c2.kit)), ...(fl ? { fonts: 1 } : {}) });
     await ask('Testing template ready', `${f.name}${ck ? ': a made-up plan was drawn on it, no problem found' : ''}.${kitS}${notes.length ? `\n${notes.join('\n')}` : ''}\n\n${tplTestFor(kind) ? `This phone's ${K.plans} use it now (TEST in their file names).` : 'Tick Use the testing templates on this phone to make plans with it here.'} Publish it when it is right.`, [{ label: 'OK', value: true, primary: true }]);
   }
   /** Make from a client's file… (testing): the 7.17 digester (their empty template or a finished plan, the review, the made-up plan), saved as the testing template. */
@@ -18140,16 +18620,17 @@
     const m = tprRead(); if (!m) return; const G = await synthReady();
     busy('Making the plan template…'); let made, ck;
     try { await sleep(30); made = G.make(TPR.text, m, TPR.dg); busy('Checking it: a made-up plan drawn on it…'); await sleep(30); ck = G.check(made, m); } finally { busy(false); }
-    TPR.made = made; TPR.check = { ok: ck.ok, problems: ck.problems, notes: ck.notes, tokens: ck.tokens, cef: ck.cef, at: new Date().toISOString() };
+    const fl = await tplFontsLine([ck.built ? ck.built.text : made.plan, made.cef]); // ((beta 7.57, the template's fonts) its fonts the app does not carry: one line of the check
+    TPR.made = made; TPR.check = { ok: ck.ok, problems: ck.problems, notes: ck.notes, tokens: ck.tokens, cef: ck.cef, at: new Date().toISOString(), ...(fl ? { fonts: fl } : {}) };
     const res = $('tplCheckRes'); res.innerHTML = '';
     const d = document.createElement('div'); d.className = `tprres${ck.ok ? '' : ' bad'}`;
     d.innerHTML = `<b></b><ul></ul>`; d.querySelector('b').textContent = ck.ok ? '✓ The made-up plan was drawn on this template: no problem found.' : `${ck.problems.length} problem${ck.problems.length === 1 ? '' : 's'}:`;
-    const ul = d.querySelector('ul'); [...ck.problems, ...ck.notes, `Fields: ${ck.tokens.join(', ') || 'none'}`, made.cef ? `CEF template: sheet ${m.cef}${ck.cef ? `, fields ${ck.cef.tokens.join(', ')}` : ''}` : m.finished ? 'No CEF sheet in their plan: the CEF plan is made as for the company.' : 'No CEF template: the CEF plan keeps its own frame.'].forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    const ul = d.querySelector('ul'); [...ck.problems, ...ck.notes, ...(fl ? [fl] : []), `Fields: ${ck.tokens.join(', ') || 'none'}`, made.cef ? `CEF template: sheet ${m.cef}${ck.cef ? `, fields ${ck.cef.tokens.join(', ')}` : ''}` : m.finished ? 'No CEF sheet in their plan: the CEF plan is made as for the company.' : 'No CEF template: the CEF plan keeps its own frame.'].forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
     res.appendChild(d); $('tprCheck').hidden = false;
     const cv = $('tplCheckPic'), ctx = cv.getContext('2d');
     try { const page = ck.built ? window.GeDxfPdf.layoutPages(ck.built.text, { only: ['GEO'] }).pages[0] : null; if (page) { cv.height = Math.round(cv.width * page.h / page.w); G.paint(ctx, page, cv.width, cv.height, {}); } else ctx.clearRect(0, 0, cv.width, cv.height); } catch (e) { LOG.warn('tpl.checkpic', errInfo(e)); }
     $('tplSave').disabled = !(ck.built && G.seedOk(made.plan));
-    LOG.info('tpl.check', { ok: ck.ok, problems: ck.problems.length, tokens: ck.tokens.length, cef: !!made.cef });
+    LOG.info('tpl.check', { ok: ck.ok, problems: ck.problems.length, tokens: ck.tokens.length, cef: !!made.cef, ...(fl ? { fonts: 1 } : {}) });
     setTimeout(() => { try { $('tprCheck').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* old WebView */ } }, 50);
   }
   /** Save (stage 11, templates): what the review made becomes the testing template (Administration › Plan templates): its as-plan (Geo), and its CEF
@@ -18676,7 +19157,7 @@
     // v2.31: what the template's pole models show: proposed pole (its ID unless generic) / height / clamp; an existing pole's material
     // and pole tag (electric) or material and ID (telco pole: Globe, Bayantel, or a telco owner); the new arm and guying
     const TELCO_TYPES = new Set(['GT', 'BT']);
-    const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = typePrefix(p.poleType), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
+    const rows = pts.map((p) => { const [E, N] = U(p), el = elemOf(p), b = p.boq || {}, pre = recPre(p), own = String(b.owner || '').trim(), generic = !p.poleId || /^P{1,2}-?\d+$/i.test(p.poleId);
       return { ...(JN[el] ? { att: jnAtt(p).filter((q) => pts.includes(q)).map((q) => q.id) } : {}), /* beta 6.9: a pull-off's or cross-over's poles (on this plan) */ id: p.id, poleId: p.poleId || '', el, status: p.status || '', mat: el === 'Pole' ? (TELCO_TYPES.has(pre) ? '' : pre) : '', tag: el === 'Pole' ? (!p.poleId || /^NPT/i.test(p.poleId) ? 'NPT' : p.poleId) : '',
         telco: el === 'Pole' && (TELCO_TYPES.has(pre) || (!!own && !/electric|coop|power/i.test(own))), gtbt: el === 'Pole' && !['Proposed', 'New'].includes(p.status) && isGlobePole(p), /* (beta 6.7: Bayantel's as Globe's) */ /* beta 6.7: an existing Globe or Bayantel pole: a circle filled blue */ label1: generic ? 'PROP.POLE' : `PROP.POLE ${p.poleId}`, height: b.height || '', clamp: el === 'Pole' && hwOf(p, R).noClamp ? '' : b.clamp || '', /* 2.44.9: the light cable's pole: its retractors and span clamps, no clamp size */
         armType: b.arm || '', guy: b.guy || '', E, N, lat: p.lat, lon: p.lon, telcoArm: el === 'Pole' && hasTelcoArm(p), armText: el === 'Pole' && hasTelcoArm(p) ? armOnPole(p)[2] : '', // v2.42.1: the plan draws it (beta 6.3: with its own name)
@@ -18872,12 +19353,14 @@
     } catch (e) { LOG.warn('plan.row', errInfo(e)); rowNote = `not filled: ${e.message || e}`; }
     if (noPack.length) rowNote += ` · ${noPack.map(({ k, region }) => `${nLoc > 1 ? `place ${k + 1}` : 'the route'} is in no road pack on this phone, so its city / municipality and barangays are not in the table: add Maps → Offline map packs → Roads · ${region || 'its region'} and export again`).join(' · ')}`;
     const LOC = !prev && PST === 'addr' && withPh.length ? await poleLocations(withPh, true).catch(() => new Map()) : new Map();
+    const phLeft = [], noteLeft = []; // ((beta 7.57, the Dec 14 scan, C11) a photo that could not be made, a note whose photo is not on this phone: left out, and now said (the README, the result, the message))
+    const phHad = async (q, pid) => { const ph = await dbGet('photos', pid).catch(() => null); return !!(ph && ph.clean instanceof Blob && ph.clean.size) || !!(Array.isArray(q.photos) && q.photos.length); }; // (a pole with no photo at all, as a pole added on the Globe: none to leave out)
     for (let i = 0; i < withPh.length; i++) {
       if (prev) { const d = await phDims(coverPid(withPh[i]) || withPh[i].id); if (d) photos[withPh[i].id] = { file: `${names[withPh[i].id]}.jpg`, px: d.w, py: d.h }; continue; } // (beta 7.8, Drawing photos) the preview: its size as the export makes it, no file
       busy(`Preparing the photos ${i + 1} / ${withPh.length}`, i / withPh.length);
       const q = withPh[i], band = PST !== 'off' && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { lat: q.lat, lon: q.lon, addr: PST === 'addr' ? LOC.get(q.id) || '' : '', mm: stampMm } : null;
-      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) continue;
-      let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { continue; }
+      const jpg = await pdfJpeg(coverPid(q) || q.id, 800, null, null, 0.8, band, GEO && Number.isFinite(+q.lat) && Number.isFinite(+q.lon) ? { p: q, fields: S.exp.stampFields } : null).catch(() => null); if (!jpg) { if (await phHad(q, coverPid(q) || q.id)) phLeft.push(q.poleId || names[q.id] || q.id); continue; }
+      let dim; try { dim = window.PoleReports.jpegInfo(jpg); } catch (e) { phLeft.push(q.poleId || names[q.id] || q.id); continue; }
       const file = `${names[withPh[i].id]}.jpg`; photos[withPh[i].id] = { file, px: dim.w, py: dim.h }; files.push({ name: file, data: jpg });
     }
     // ((beta 7.12, Drawing edit) the photos added on the Drawing (job.notes, kind photo): each one's JPEG made as the poles' photos are (800 px on its long side), beside
@@ -18886,7 +19369,7 @@
       const gone = new Set();
       for (const n of tools.notes) {
         if (n.kind !== 'photo' || !n.photo) continue; const nt = notesOf(m).find((x) => String(x.id) === n.id), pid = nt && nt.photo ? nt.photo.pid : null;
-        const jpg = pid ? await pdfJpeg(pid, 800, null, null, 0.8).catch(() => null) : null; if (!jpg) { gone.add(n.id); LOG.warn('plan.note.photo', { id: n.id }); continue; } // (its photo not on this phone: the note left out, not an empty frame)
+        const jpg = pid ? await pdfJpeg(pid, 800, null, null, 0.8).catch(() => null) : null; if (!jpg) { gone.add(n.id); noteLeft.push(n.id); LOG.warn('plan.note.photo', { id: n.id }); continue; } // (its photo not on this phone: the note left out, not an empty frame)
         try { const dm = window.PoleReports.jpegInfo(jpg); if (dm && dm.w > 0 && dm.h > 0) { n.photo.px = dm.w; n.photo.py = dm.h; } } catch (e) { /* its size as kept */ }
         files.push({ name: n.photo.file, data: jpg });
       }
@@ -18917,7 +19400,7 @@
     }
     // v2.34: the vendor's logo in every title block (set in Export → AutoCAD · DXF, shared with the company's users through the sheet)
     let logo = null;
-    if (!prev) try { const lg = await logoGet(); if (lg) { const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
+    if (!prev) try { const lg = await logoFor(S.project); if (lg) { /* ((beta 7.57, matching shares) the one that came with the project, else the company's) */ const ext = lg.type === 'image/png' ? 'png' : 'jpg'; logo = { file: `COMPANY_LOGO.${ext}`, px: lg.px, py: lg.py }; files.push({ name: logo.file, data: b64ToBytes(lg.data) }); } } catch (e) { LOG.warn('plan.logo', errInfo(e)); }
     /** The job of one drawing of the export (st: one of SETS), for GeDxfTpl.build. */
     const jobOf = (st, how) => { // ((stage 29) how 'dxf': the AutoCAD file's (every sheet, on the grid of the new fiber scope's); else the printed plan's and the Drawing's)
       const ph = st.mode === 'num' ? {} : Object.fromEntries(Object.entries(photos).filter(([id]) => st.ids.some((x) => String(x) === String(id))));
@@ -18927,7 +19410,7 @@
     };
     const roadsKept = keptAt.length && keptAt.every(Boolean) ? keptAt.slice().sort()[0] : ''; // ((beta 7.10, Plan kept) the roads kept with the project: since when)
     const housesNote = HO ? `${houses.length} house${houses.length === 1 ? '' : 's'} (OpenStreetMap buildings), kept with the roads` : ''; // ((beta 7.24, houses and reference))
-    return { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
+    return { phLeft, noteLeft, EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name, byPt, many, rtaC, rtaN, boxLoopN, jobOf, ...(PB ? { rh: PB.B.pairs } : {}) }; // ((beta 7.24, RTA strategy) rh: plan (b)'s proposed poles)
   }
   async function exportPlanDxf(pts, o) {
     const one = !!(o && o.one); // beta 4.6: One PDF (the plan, the CEF plan, the splicing details): only the plan's sheets are made here, of the drawing the Drawing shows
@@ -18939,7 +19422,7 @@
     drwPhStop(); // (beta 7.8, Drawing photos) a preview of the Drawing's photos still being made stops: the export first
     const RH = rhCfg() ? (['two', 'merged'].includes(S.exp.rtaPlans) ? S.exp.rtaPlans : 'one') : ''; // ((beta 7.24, RTA strategy) both plans: in one PDF (the RTA plan first) or each in its own (Export › Plan drawing › Both plans); or the merged plan only
     const K0 = RH === 'merged' ? 'm' : RH ? 'a' : '', MORE = RH && RH !== 'merged' ? ['b', ...(S.exp.rtaMerge === true ? ['m'] : [])] : []; // (the first plan made; the others: the proposed poles plan, and the merged plan when Also the merged plan)
-    const { EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
+    const { phLeft = [], noteLeft = [], EXS, NS, housesNote, RF, m, zone, R, q, LA, OWN, showCT, PLS, SETS, rows, nLoc, roadsNote, roadsKept, gridKeep, rowNote, noPack, known, sName, sPla, sSerial, pmiExtraRows, pctA, files, withPh, GEO, PST, LOC, vicSay, logo, PS, name: name0, byPt, many: many0, rtaC, rtaN, boxLoopN, jobOf, rh: rhPairs } = await planJob(pts, { one, ...(K0 ? { plan: K0 } : {}) }), outs = [];
     const name = `${name0}${tplTestTag('geo')}`; // ((stage 11, templates) made on the testing template: _TEST in every file name, so it is never taken for a real plan)
     // ((beta 7.24, RTA strategy) the proposed poles' plan made as the RTA plan is (planJob, plan (b)); its files in a folder of their own (each plan its
     // own PDF), else beside the RTA plan's (a picture of the same name and other bytes renamed, its jobs told))
@@ -18965,7 +19448,7 @@
     const many = outs.length > 1; // ((beta 7.24, RTA strategy) the DXFs of both plans: as several drawings)
     // v2.42.9: the sheets as a PDF too (drawn by the app from each DXF), when ticked on the DXF card: for printing, or when the DXF
     // does not open as it should
-    const pdfFiles = [];
+    const pdfFiles = [], pdfMiss = new Set(); // ((beta 7.57, the Dec 14 scan, C10) the pictures a PDF could not use (an empty grey frame there): said, as C11's)
     if (S.exp.dxfPdf || one) {
       try {
         if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
@@ -18976,7 +19459,7 @@
           busy(many ? `The sheets as a PDF (${k + 1} of ${outs.length})…` : 'The sheets as a PDF…', k / outs.length); await sleep(30);
           const pdf = await window.GeDxfPdf.toPdf((outs[k].pout || outs[k].out).text, { /* ((stage 29) the printed plan's sheets: the new fiber scope's when they differ) */ images: IMG[outs[k].plan || ''] || images, title: outs[k].file.replace(/\.dxf$/i, ''), deflate, colourRuns: S.exp.dxfLabels === 'tidy' }); // (beta 4.7: Tidy labels' two colours)
           pdfFiles.push({ name: `${outs[k].dir || ''}${outs[k].file.replace(/\.dxf$/i, '_SHEETS.pdf')}`, data: pdf, ...(outs[k].plan ? { plan: outs[k].plan, label: `${RH_NAME[outs[k].plan]}${outs[k].st && PLANS.find((x) => x.k === outs[k].plan).many ? ` · ${outs[k].st.tag}` : ''}` } : {}) });
-          LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
+          LOG.info('export.planpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) }); pdf.report.missing.forEach((x) => pdfMiss.add(String(x)));
         }
       } catch (e) { LOG.warn('export.planpdf', errInfo(e)); pdfFiles.length = 0; toast(one ? 'The plan’s sheets could not be made as a PDF: the One PDF has the other plans only' : 'The PDF of the sheets could not be made: the DXF is in the ZIP', 5000); }
     }
@@ -19030,6 +19513,7 @@
       ...(RF ? (() => { const R0 = outs.map((o) => o.out.report.refs).find(Boolean) || {}; return [`Reference KMZ (${(refInfo(S.project) || {}).name || 'reference'}): ${RF.length} picked item${RF.length === 1 ? '' : 's'} for the plan, drawn with their names on layer PLAN REFERENCE: ${R0.pins || 0} pin${R0.pins === 1 ? '' : 's'}, ${R0.lines || 0} line${R0.lines === 1 ? '' : 's'}, ${R0.areas || 0} area${R0.areas === 1 ? '' : 's'}${R0.outside ? `; ${R0.outside} not on the plan's sheets (left out: the sheets are the route's)` : ''}.`]; })() : []),
       `Right of way (ROW AREA COVERAGE): ${rowNote}.`, '',
       `Left blank (not known to the app; fill them in CAD): ${rp.blanks.join(', ') || 'none'}.`,
+      ...leftLines(phLeft, noteLeft, pdfMiss), // ((beta 7.57, C10, C11) before: left out with no word
       ...(() => { const N = [...new Set(outs.flatMap((o) => o.out.report.notes || []))]; return N.length ? [`Drawing checks (${N.length}): ${N.join(' · ')}.`] : []; })(), // v2.42.8: e.g. an object far from the plan
       ...(() => { const by = new Map(pts.map((p) => [p.id, p])), ids = [...LA.keys()].map((id) => (by.get(id) || {}).poleId || '?'); // v2.42.16
         const entIds = [...OWN.entries()].filter(([, v]) => v === 'entrance').map(([id]) => id), nEntP = entIds.length, nOwn = (q.MLOOP_OWN || 0) - nEntP; // v2.42.18: an entrance loop is counted, not drawn
@@ -19075,10 +19559,11 @@
     busy(false);
     { const RR = dxfRows(), rowOf = (o) => RR[(+String(o.st.id).replace(/\D/g, '') || 1) - 1]; // v2.42.28: the ZIP in plain words
       resultInside = [...outs.map((o) => { const r = rowOf(o); return ['DXF', `${o.dir || ''}${o.file}`, `${o.plan ? `${RH_NAME[o.plan]}. ` : ''}${many && r && PLANS.find((x) => x.k === (o.plan || '')).many ? `${mxRowName(r)}, ${MX_LONG[r.mode]}. ` : ''}${S.exp.dxfLabels === 'tidy' ? 'Pole labels: Tidy. ' : ''}Open it in AutoCAD`]; }), ...pdfFiles.map((f) => ['PDF', f.name, f.both ? 'Both plans\u2019 sheets on A3, the RTA plan first, to print' : f.plan ? `${f.label}: its sheets on A3, to print` : 'The sheets on A3, to print']), /* ((beta 7.24, RTA strategy) each plan's) */ ...(cefFiles.length ? [['CEF', `${new Set(cefFiles.map((f) => f.name.split('/')[0])).size} CEF plan folder${new Set(cefFiles.map((f) => f.name.split('/')[0])).size === 1 ? '' : 's'}`, 'The CEF plan of each tower site: its PDF, DXF, KML and photos']] : []),
-        ...(files.length ? [['JPG', `${files.length + ADD.length} picture${files.length + ADD.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing']]; }
+        ...(files.length ? [['JPG', `${files.length + ADD.length} picture${files.length + ADD.length === 1 ? '' : 's'}`, 'Photos, vicinity map, logo: keep them next to the drawings, or AutoCAD shows empty boxes (AutoCAD 2021: see README)']] : []), ['TXT', 'README.txt', 'What the plan holds, with the pole numbers of each drawing'],
+        ...(leftSay(phLeft, noteLeft, pdfMiss) ? [['OUT', `Left out: ${leftSay(phLeft, noteLeft, pdfMiss)}`, 'Not on the plan: their names are in the README']] : [])]; } // ((beta 7.57, C10, C11))
     offerResult(new Blob(C.makeZipParts([...outs.map((o) => ({ name: `${o.dir || ''}${o.file}`, data: o.out.text })), ...(RH ? files.map((f) => ({ ...f, name: `${RHD[K0]}${f.name}` })).concat(...MORE.map((k) => RHF[k].add.map((f) => ({ ...f, name: `${RHD[k]}${f.name}` })))) : files), ...pdfFiles, ...cefFiles, { name: 'README.txt', data: readme }]), { type: 'application/zip' }), /* ((beta 7.24, RTA strategy) both plans: each in its folder, or side by side) */ `${name}${!/_TEST$/.test(name) && cefFiles.length ? tplTestTag('cef') : ''}_DXF.zip`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) its CEF plans on the testing CEF template: _TEST too)
     { const A = routeAdvice(R), o0 = outs[0], MK0 = o0.out.report.marks || [];
-      toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}`, noPack.length ? 9000 : 5000); }
+      toast(`Plan: ${many ? `${outs.length} drawings · ` : ''}${rp.sheets.length} GEO sheet${rp.sheets.length === 1 ? '' : 's'}${!many && o0.st.no.size ? ` · numbered: ${o0.st.what} (${MK0.length})` : ''} · ${roadsNote}${A.length ? ` · ${A.length} route check${A.length === 1 ? '' : 's'} in the README` : ''}${noPack.length ? ` · no road pack for ${noPack.map(({ region }) => region || 'a place').join(', ')}: its ROW table is blank (see the README)` : ''}${leftSay(phLeft, noteLeft, pdfMiss) ? ` · left out: ${leftSay(phLeft, noteLeft, pdfMiss)} (see the README)` : ''}`, noPack.length || leftSay(phLeft, noteLeft, pdfMiss) ? 9000 : 5000); }
   }
   /** v2.37: the vicinity picture in grey and darker outside the PROJECT AREA circle (the circle's inside as it is, a soft edge), so the
       route stands out among the houses; the same in AutoCAD and in any PDF converter. vc: [E, N, radius] in UTM metres. */
@@ -19219,7 +19704,7 @@
         if (pk) { if (stn === 'New') add('Concrete service entrance post', pk === 'pipe' ? 'With G.I. pipe on its face' : 'With built-in entrance conduits', 'New', id);
           if (pk === 'pipe' && riserKindOf(rdp, p.status) === 'proposed') add('G.I. pipe on post', `\u00d8${rdp.pipeD || 50} mm, ${rdp.pipeL || 3} m each`, 'New', id, rdp.pipes || 1); }
         else if (b.height || b.cls) add('New Globe pole', [b.height, b.cls].filter(Boolean).join(' '), 'New', id);
-        const ownr = pk ? '' : b.owner || (stn !== 'New' && typePrefix(p.poleType) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
+        const ownr = pk ? '' : b.owner || (stn !== 'New' && recPre(p) === 'GT' ? 'Globe' : ''); // v2.42.17: an existing GT pole is Globe's
         const fbp = fb(p) || {}, clampOn = b.clamp && !fbp.noClamp; // v2.42.18: no pole clamp on a 12C-only pole or a telco arm
         if (clampOn) add('Pole clamp', b.clamp, pk ? 'Entrance post' : ownr ? `${ownr} pole` : stn === 'New' || b.height ? 'New Globe pole' : 'Pole', id);
         // v2.40: each clamp type the pole needs, with its size (the record's types, else the ones the plan picks)
@@ -19575,7 +20060,8 @@
     const pre = prefix || '', pts = points.filter((p) => p.project === name).sort((a, b) => (a.created < b.created ? -1 : 1));
     if (!isAcc(name)) projKey(name); // v2.42.6: the credits' project key travels with it
     const D = isAcc(name) ? null : await drwPack(name, null); // ((beta 7.24, Drawing edits shared) the owner's "persistent file": its Drawing whole, the places kept and the roads too (meta keeps its edits as before))
-    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pmeta(name), exported: new Date().toISOString(), by: byLine(), exportedBy: fileBy(), points: pts, ...(D ? { drawing: D } : {}) }, null, 1) }];
+    const TP = isAcc(name) || prefix ? { tpl: null, files: [] } : await tplOut(name, pre, new Set()); // ((beta 7.57, matching shares) a backup: the template its plans are made on and their logo (a KMZ's G-eSAA data: not, it also goes to people who do not use the app))
+    const files = [{ name: `${pre}points.json`, data: JSON.stringify({ app: 'PoleCam', version: 2, project: name, meta: pfMetaOut(name, pre) /* ((beta 7.57, project folders) a backup carries the folders the project is in; the data inside a shareable KMZ does not) */, exported: new Date().toISOString(), by: byLine(), exportedBy: fileBy(), points: pts, ...(D ? { drawing: D } : {}), ...(TP.tpl ? { tpl: TP.tpl } : {}) }, null, 1) }, ...TP.files];
     const pids = [...new Set(pts.flatMap(allPids).concat(cefHooks.pids ? cefHooks.pids(name) : [], notesOf(pmeta(name)).map((n) => n.photo && n.photo.pid).filter(Boolean), splHooks.pids ? splHooks.pids(name) : []))]; // ((stage 28) + the photos of its splicing) (v2.44: + the photos of its CEF plans) ((beta 7.16, Fixes) + the photos added on its Drawing: drwNotes)
     for (let i = 0; i < pids.length; i++) {
       busy(`Packing photos ${i + 1} / ${pids.length}`, i / pids.length);
@@ -19664,206 +20150,126 @@
   }
   $('doBackup').addEventListener('click', () => guard(async () => {
     if (!needPoints()) return;
-    offerResult(await projectZip(S.project), `${fileBase()}_BACKUP.zip`);
+    const files = await projectFiles(S.project), withG = window.GeGlobe && window.GeGlobe.backupWith ? await window.GeGlobe.backupWith(files) : null; // ((beta 7.57, C7) on a computer: the Globe's plan in the same ZIP (globe/…); a phone, or no plan: as before)
+    offerResult(withG || new Blob(C.makeZipParts(files), { type: 'application/zip' }), `${fileBase()}_BACKUP.zip`);
   }));
   $('doRestore').addEventListener('click', () => { $('restoreInput').value = ''; $('restoreInput').click(); });
   $('restoreInput').addEventListener('change', (e) => guard(async () => {
     const f = e.target.files[0]; if (!f) return;
-    await restoreZip(f);
-    $('exportScope').textContent = `Project “${S.project}” · ${projPoints().length} records`;
-    $('accExports').hidden = !isAcc(); $('surveyExports').hidden = isAcc(); showExport('doBackup');
+    const GG = window.GeGlobe, gk = GG && GG.restoreKind ? await GG.restoreKind(f) : ''; // ((beta 7.57, C7) on a computer: a backup of the Globe alone, or a project's that holds it too)
+    if (gk === 'only') { await GG.restoreOffer(f); return; }
+    const done = await restoreZip(f, { backup: true }); // ((beta 7.57, no merge) asked first; null: cancelled)
+    if (done && !$('export').hidden) { // (its project replaced, the screens closed: nothing more to show here)
+      $('exportScope').textContent = `Project “${S.project}” · ${projPoints().length} records`;
+      $('accExports').hidden = !isAcc(); $('surveyExports').hidden = isAcc(); showExport('doBackup'); }
+    if (gk === 'with') await GG.restoreOffer(f); // (the project first; then the Globe's plan, asked on its own)
   }, 'Restore failed'));
-  /** Restores a backup / PAT file into its project (merging with a project of the same name) and makes it current. */
+  /** Whether a file was made by this phone's user (the same name and mobile or email): then it is "your backup". */
+  const fileMine = (by) => { const u = S.user || {}, n = (s) => String(s || '').trim().toLowerCase(); return !!(by && n(by.name) && n(by.name) === n(u.name) && ((n(by.mobile) && n(by.mobile) === n(u.mobile)) || (n(by.email) && n(by.email) === n(u.email)) || (!n(by.mobile) && !n(by.email)))); };
+  /** Restores a backup / a one-project file (a PAT KMZ…) as its project and makes it current. (beta 7.57, no merge) With no o.mode it asks first, as a
+      shared project is asked about (what the file holds; a project of that name here: Replace, Keep both or Cancel), and returns null when cancelled.
+      o.backup: from Export → Restore backup ("from your backup"). o.mode given: 'replace' | 'both' | 'new' (asked by the caller). */
   async function restoreZip(f, opts) {
-    const o = opts || {};
+    const o = { ...(opts || {}) };
     busy('Reading file…');
     const rp = await readPackage(await zipReader(f)), { meta, pre, z } = rp;
     if (!(await unsealedOk(f, rp))) { busy(false); return null; }
     const fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
     if (o.expectPat && kind(fm) !== 'PAT') throw new Error(`This file is ${kind(fm) === 'survey' ? 'a survey backup' : `a ${kind(fm)} project`}, not a PAT. On the PAT phone use Projects → Send this PAT to another phone.`);
+    if (!o.mode) {
+      busy(false);
+      const by = meta.exportedBy || {}, name = meta.project || (meta.points[0] && meta.points[0].project) || '';
+      if (await fileLocked(by)) return null;
+      if (meta.update && meta.update.full === false) { await ask('Only the changes', `This file holds only the changes of “${name}”, not the project. Changes are no longer added to a project on this phone. Ask the sender to share the whole project (Projects → Share), then open that file.`, [{ label: 'Close', value: false, primary: true }]); return null; }
+      const backup = !!o.backup || fileMine(by) || !by.name, first = backup ? 'your backup' : String(by.name).trim().split(/\s+/)[0].slice(0, 30);
+      const H = fileHolds(meta, { who: by.name || 'a colleague', first, company: by.company || '', at: meta.exported || by.at || '', by, n: 0, backup, tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`${pre}photos/${pid}.jpg`) || z.has(`${pre}thumbs/${pid}.jpg`) });
+      const pick = name ? await openAsk(name, H, o.note ? `\n\n${o.note}` : '') : 'new'; if (!pick) return null;
+      if (pick === 'replace') await closeAll(); // (no screen of the project that is about to be replaced stays open)
+      o.mode = pick; o.who = first; o.said = H; busy('Reading file…');
+    }
     return restoreMeta(z, meta, pre, o);
   }
-  /** Puts one project's records and photos (meta = a backup's points.json; photos under pre) on this phone. o.apart: the
-      sender's name, to keep a project of the same name apart; o.quiet: no toast (several projects). */
+  /** (beta 7.57, no merge) A project from a file beside what this phone has: each of its records whose id is a record of this phone gets a new id (the
+      records are kept by id: the phone's own would be overwritten), and for Keep both (allPh) each of its photos this phone has too, so the copy has its
+      own of everything. The ids are swapped wherever the file's points.json names them (the route, the Drawing's edits, the splicing details…); the
+      file's photos are still read under their old names. Returns { meta, z } (the ones given when nothing is the same). */
+  async function idsApart(z, meta, pre, allPh) {
+    const have = new Set(points.map((p) => String(p.id))), map = new Map(); let k = 0;
+    const fresh = (old) => { const m = /^(cefp|splp|drwn)/.exec(old); return `${m ? m[1] : ''}${uid()}${(k++).toString(36)}`; }; // (a CEF plan's, a splicing's, a Drawing note's photo: still told by its start)
+    for (const p of meta.points) { const id = String(p.id); if (have.has(id) && !map.has(id)) map.set(id, fresh(id)); }
+    const nRec = map.size;
+    if (allPh) {
+      const here = new Set((await dbKeys('photos')).map(String));
+      for (const nm of z.names) {
+        const d = [`${pre}photos/`, `${pre}thumbs/`].find((x) => nm.startsWith(x)); if (!d || !/\.jpg$/i.test(nm)) continue;
+        const pid = nm.slice(d.length, -4); if (!here.has(pid) || map.has(pid)) continue;
+        const T = pid.match(ID_LONG) || []; if (T.some((t) => map.has(t))) continue; // (a record's own photo: it goes with its record)
+        for (const t of T.length ? T : [pid]) if (!map.has(t)) map.set(t, fresh(t));
+      }
+    }
+    if (!map.size) return { meta, z };
+    const out = idsSwap(meta, map), back = new Map([...map].map(([x, y]) => [y, x]));
+    LOG.info('share.ids.apart', { records: nRec, photos: map.size - nRec });
+    return { meta: out, z: { ...z, has: (nm) => z.has(nm) || z.has(idsOldName(nm, back)), get: async (nm) => (z.has(nm) ? z.get(nm) : z.get(idsOldName(nm, back))) } };
+  }
+  /** Puts one project's records and photos (meta = a backup's points.json; photos under pre) on this phone. o.quiet: no toast (several projects).
+      (beta 7.57, no merge) o.mode: 'replace' (this phone's copy of that name goes first: deleteProjectNow), 'both' (under bothName, beside it), 'new' (no
+      project of that name here: the mode when none is given): the file's project as it was sent, nothing put together. There is no other way in:
+      a share, a backup, the team mailbox and the sample project all come through here after the user chose (until beta 7.56 a project of the same
+      name was merged: the newer record won, deletions carried over, the Drawing's edits, the splicing details and the CEF plans joined item by item). */
   async function restoreMeta(z, meta, pre, o) {
-    const fm = meta.meta || {}, kind = (m) => (m.mode === 'acceptance' ? m.stage || 'PAT' : 'survey');
-    let proj = meta.project || (meta.points[0] && meta.points[0].project);
-    const sameOne = proj && meta.points.some((p) => points.some((x) => x.id === p.id && x.project === proj)); // this project came from the same file before
-    if (proj && !o.update && o.apart && meta.points.length && allProjects().includes(proj) && !sameOne) { // v2.21: a colleague's project kept apart from one of the same name
-      const nm = `${proj} (${o.apart})`; // opened again: the same copy is updated, not a third one made
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
-    }
-    if (proj && !o.update && !o.apart && meta.points.length && !sameOne && points.some((x) => x.project === proj) && !meta.points.some((p) => points.some((x) => x.id === p.id))) { // v2.42.4: another copy of the same name (a second crew's cleanup, a colleague's backup): its own project (they were merged, every element twice)
-      let nm = `${proj} (2)`, k = 3; while (allProjects().includes(nm)) nm = `${proj} (${k++})`;
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
-    }
-    if (proj && S.meta && S.meta[proj] && meta.meta && kind(S.meta[proj]) !== kind(fm)) { // same name, different kind of project: keep them apart
-      const base = `${proj} (${kind(fm) === 'survey' ? 'survey' : kind(fm)} from file)`; let nm = base, k = 2;
-      while (allProjects().includes(nm)) nm = `${base} ${k++}`;
-      meta.points = meta.points.map((p) => ({ ...p, project: nm })); proj = nm;
+    const mode = o.mode || 'new';
+    let proj = meta.project || (meta.points[0] && meta.points[0].project), keep = null;
+    if (mode === 'new' && proj && (allProjects().includes(proj) || (S.meta && S.meta[proj]))) throw new Error(`“${proj}” is already on this phone: it is opened only after you chose Replace or Keep both`); // ((beta 7.57, no merge) no path puts a file's project together with the one here: whoever calls this has asked first)
+    if (proj) {
+      if (mode === 'both') proj = bothName(proj, o.who);
+      else if (allProjects().includes(proj) || (S.meta && S.meta[proj])) { o.lookWas = JSON.stringify(pmeta(proj).look || null); keep = await deleteProjectNow(proj, { replace: true }); } // (Replace; or what was left of a project of that name)
+      const A = await idsApart(z, meta, pre, mode === 'both'); z = A.z; meta = { ...A.meta, project: proj, points: A.meta.points.map((p) => (p.project === proj ? p : { ...p, project: proj })) };
     }
     if (proj) { // v2.42.4: the project's details first (a restore cut short left records with none: a PAT showed as an open survey)
       if (!S.projects.includes(proj)) S.projects.push(proj);
       S.meta = S.meta || {};
-      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, ...mm } = meta.meta; S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); } // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+      if (meta.meta && !S.meta[proj]) { const { shares, recv, updates, team, chg, lookOut, folder, pfPath, tplUse, logoUse, ...mm } = meta.meta; // (beta 3.3: fresh: its spans and cables from before beta 3.3 are the sender's) // (v2.43: and its team details) // v2.42.18: the sender's own share counts stay on the sender's phone
+        if (!o.shared) { if (pfPath) mm.pfPath = pfPath; /* ((beta 7.57, folders) a backup: the folders it was in are made again where they are gone (pfList) */ if (folder && (S.projFolders || []).some((x) => x && x.id === folder)) mm.folder = folder; } // (a share never carries a folder, and one written into its file is not taken: folders are this phone's own)
+        { delete mm.planRoads; delete mm.plLock; for (const k of ['b', 'm']) if (mm.rtaEd && mm.rtaEd[k] && mm.rtaEd[k].one && mm.rtaEd[k].one.plLock) { const one = { ...mm.rtaEd[k].one }; delete one.plLock; mm.rtaEd = { ...mm.rtaEd, [k]: { ...mm.rtaEd[k], one } }; } } // ((beta 7.57) a backup's pointers to the roads and places kept on the phone it was made on: its own are made from the file (drwMerge), never another project's taken or deleted)
+        S.meta[proj] = mm; o.fresh = true; notesMove(proj, true); }
+      { o.fresh = true; S.meta[proj] = { ...(S.meta[proj] || {}), ...(keep || {}) }; if (keep && keep.folder) delete S.meta[proj].pfPath; } // (this phone's own numbers, team and folder of the project it replaces)
       persist();
     }
-    let n = 0, kept = 0, routeNew = false, goneHere = 0;
-    const stepsB = proj && !o.fresh ? drwStepsBefore(proj) : null; // ((stage 40, item 159) the Drawing's Undo steps of this project: brought up to date after the merge)
+    let n = 0; const kept = 0, routeNew = !!(meta.meta && Array.isArray(meta.meta.links) && meta.meta.links.length); // ((beta 7.57, no merge) the project as it was sent: each of its records written, its route as it came)
     for (const p of meta.points) {
       busy(`Restoring ${++n} / ${meta.points.length}`, n / meta.points.length);
-      // v2.42.4: this phone's copy stays when it is newer, or now in another project (renamed): an older backup or a shared file sent
-      // back no longer undoes the work done since (accepted items went back to Rectified)
-      const cur = points.find((x) => x.id === p.id);
-      if (cur && (cur.project !== p.project || String(cur.updated || '') > String(p.updated || ''))) { kept++; continue; }
-      const tomb = o.update && !cur && S.meta && S.meta[proj] && S.meta[proj].gone ? S.meta[proj].gone[p.id] : ''; // v2.42.18: deleted on this phone after the sender's last change: it stays deleted
-      if (tomb && String(p.updated || '') <= String(tomb)) { kept++; goneHere++; continue; }
       for (const pid of allPids(p)) {
         const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
         if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
       }
       await dbPut('points', p);
       const i = points.findIndex((x) => x.id === p.id); if (i >= 0) points[i] = p; else points.push(p);
-      (o.written || (o.written = [])).push(p.id); // (beta 3.3: for the same pole twice)
     }
     if (proj && o.fresh) for (const nt of notesOf(pmeta(proj))) { // ((beta 7.16, Fixes) a project brought in whole (a backup): the photos added on its Drawing, from the file when it has them)
       const pid = nt.photo && nt.photo.pid; if (!pid) continue; const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
       if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
     }
     if (proj) {
-      if (meta.meta && S.meta[proj] !== meta.meta) {
-        if (meta.meta.people) S.meta[proj].people = { ...(S.meta[proj].people || {}), ...meta.meta.people };
-        { const a = meta.meta.phSet, b = S.meta[proj].phSet; if (a && a.n && (!b || String(a.at || '') > String(b.at || ''))) S.meta[proj].phSet = { ...a }; } // beta 3.5: the coordinator's photos setting (the newer)
-        if (meta.meta.links && o.update) routeNew = routeMerge(proj, meta.meta, o.update.sender, o.update.from, !!o.fresh); // beta 3.3 (QA-06): per sender (Share and the team mailbox)
-        else if (meta.meta.links) {
-          const mineAt = S.meta[proj].linksAt || '', theirs = meta.meta.linksAt || '';
-          if (theirs && theirs > mineAt) { S.meta[proj].links = meta.meta.links.map((l) => l.slice()); S.meta[proj].linksAt = theirs; routeNew = true; // v2.42.18: the newer route wins (spans removed, cables and runs changed)
-            if (Array.isArray(meta.meta.fibers)) S.meta[proj].fibers = meta.meta.fibers.map((f) => ({ ...f, path: (f.path || []).slice() })); } // v2.42.20: and its fibers (a sender on an older version has none: these stay)
-          else {
-            const have = new Set((S.meta[proj].links || []).map(([x, y]) => [x, y].sort().join('|')));
-            S.meta[proj].links = (S.meta[proj].links || []).concat(meta.meta.links.filter(([x, y]) => !have.has([x, y].sort().join('|'))));
-          }
-        }
-        if ((Array.isArray(meta.meta.excab) || meta.meta.xcgone) && xcMerge(proj, meta.meta) && !routeNew) routeNew = true; // (stage 11, existing cable) each existing cable whole, the newer wins
-      }
-      // v2.42.18: records deleted on the other phone are deleted here too (unless edited here after that)
-      const G = (meta.meta && meta.meta.gone) || {}, delIds = new Set();
-      if (Object.keys(G).length && S.meta[proj]) {
-        const mg = { ...(S.meta[proj].gone || {}) };
-        for (const [id, t] of Object.entries(G)) {
-          if (!mg[id] || mg[id] < t) mg[id] = t;
-          const cur = points.find((x) => x.id === id && x.project === proj);
-          if (!cur || String(cur.updated || '') > String(t)) continue;
-          await dbDel('points', id); await deletePhotosIfUnused(allPids(cur), new Set([id])); points = points.filter((x) => x.id !== id); delIds.add(id);
-        }
-        S.meta[proj].gone = mg;
-        if (delIds.size) { const q = routeDrop(delIds, S.meta[proj].links || [], Array.isArray(S.meta[proj].fibers) ? S.meta[proj].fibers : []); // v2.42.20 (beta 6.8: a cable through a record deleted there stays joined, as it is there)
-          S.meta[proj].links = q.l; if (Array.isArray(S.meta[proj].fibers)) S.meta[proj].fibers = q.f; }
-      }
-      if (cefHooks.merge) await cefHooks.merge(z, pre, proj, meta.meta, o); // v2.44: its CEF plans (each taken whole: the one saved later wins)
-      if (splHooks.merge) await splHooks.merge(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details (taken whole: the one saved later wins)
-      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwMerge(z, pre, proj, meta.drawing, !!o.fresh).catch((e) => { LOG.warn('drw.share.merge', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
+      /* ((beta 7.57, no merge) its details came whole with it above (the people, the photos setting, the route and its cables, the existing
+         cables): nothing is put together with this phone's (until 7.56: the newer route, span by span per sender (routeMerge), each existing cable (xcMerge)) */
+      /* ((beta 7.57, no merge) the records its sender deleted (meta.gone) came with its details, as sent; nothing is deleted here for them) */
+      if (cefHooks.take) await cefHooks.take(z, pre, proj, meta.meta, o); // v2.44: its CEF plans ((beta 7.57, no merge) as sent, with their photos)
+      if (splHooks.take) await splHooks.take(z, pre, proj, meta.meta, o); // beta 4.6: its splicing details ((beta 7.57, no merge) as sent: its photos)
+      if (o.fresh && S.meta[proj] && !isAcc(proj)) o.tplSaid = await tplTake(z, pre, proj, meta.tpl, (o.update && o.update.from) || (o.said && !o.said.backup && o.said.who) || ''); // ((beta 7.57, matching shares) the template its plans are made on and their logo: kept for this project)
+      if (meta.drawing && S.meta[proj] && !isAcc(proj)) { const dm = await drwTake(z, pre, proj, meta.drawing).catch((e) => { LOG.warn('drw.share.take', errInfo(e)); return null; }); if (dm && (dm.took || dm.gone || dm.lock || dm.look || dm.ref || dm.roads)) o.drwSaid = dm; } // ((beta 7.24, Drawing edits shared) its Drawing's edits, item by item: the newer wins)
+      if (keep && keep.lookSaid && S.meta[proj] && S.meta[proj].look && JSON.stringify(S.meta[proj].look) === o.lookWas) S.meta[proj].lookSaid = 1; // ((beta 7.57) Replace: the same Plan style as the copy it replaces came with: said once, not again)
       if (o.update && S.meta[proj]) { // v2.42.18: who sent which update (Projects → Project details)
         const U = o.update, r = { ...(S.meta[proj].recv || {}) }; r[U.sender] = { n: Math.max((r[U.sender] || {}).n || 0, U.n), at: U.at, name: U.from };
-        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept: kept - goneHere, goneHere, gone: delIds.size, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
+        S.meta[proj].recv = r; o.result = { recs: meta.points.length - kept, kept, goneHere: 0, gone: 0, route: routeNew, ...(o.cefSaid ? { cef: o.cefSaid } : {}), ...(o.splSaid ? { spl: o.splSaid } : {}), ...(o.drwSaid ? { drw: o.drwSaid.took + o.drwSaid.gone, ...(o.drwSaid.had ? { drwHad: true } : {}), ...(o.drwSaid.look ? { look: true } : {}), ...(o.drwSaid.roads ? { roads: true } : {}) } : {}) };
         S.meta[proj].updates = [...(S.meta[proj].updates || []), { n: U.n, full: U.full, from: U.from, at: U.at, got: new Date().toISOString(), ...o.result }].slice(-30);
       }
       S.project = proj; persist();
-      if (stepsB) drwStepsRebase(proj, stepsB, [...(o.written || []), ...delIds]); // ((stage 40, item 159) Undo takes back only this user's own change)
     }
     if (o.quiet) return proj;
     renderPoles(); fitProject(); busy(false);
-    toast(`Restored ${meta.points.length - kept} records into “${S.project}”${kept ? `; ${kept} kept as they are on this phone (newer here)` : ''}`, kept ? 6000 : 4000);
+    toast(o.said ? openedSay(mode, proj, o.said) : `“${proj}” ${mode === 'replace' ? 'replaced' : 'opened'}: ${meta.points.length} records`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'}: ${meta.points.length} records`);
     return proj;
-  }
-
-  /* ================= beta 3.3 (QA-06): the same pole twice at a merge =================
-     After an update is merged (Share or the team mailbox), each record it brought is compared with the records already here: the
-     same pole ID, or the same kind of element within S.dupM metres (Settings → Camera, 10 by default; 0: the ID only). The pairs are
-     grouped and listed: keep one (the others deleted here, and on the partners' phones at the next send), keep both (not asked
-     again for that pair), or combine the photos into one record. Spans and cables of a deleted record move to the one kept. Not on
-     a field partner's phone (his coordinator decides) and not in a PAT / defect cleanup / FAT. */
-  const dupM = () => { const v = S.dupM == null || S.dupM === '' ? 10 : +S.dupM; return Number.isFinite(v) && v >= 0 ? Math.min(50, v) : 10; };
-  function dupFind(proj, written) {
-    if (!proj || isAcc(proj) || !written || !written.length) return [];
-    const T = tmTeam(proj); if (T && T.role === 'fp') return [];
-    const W = new Set(written), all = points.filter((p) => p.project === proj && Number.isFinite(+p.lat) && Number.isFinite(+p.lon)), ok = pmeta(proj).dupOk || {}, lim = dupM();
-    const idOf = (p) => { const v = String(p.poleId || '').trim().toUpperCase(); return v && !isNpt(v) && !/[-_]$/.test(v) ? v : ''; };
-    const par = new Map(), find = (x) => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; }, info = new Map();
-    for (const a of all) if (W.has(a.id)) for (const b of all) {
-      if (b.id === a.id || W.has(b.id) || elemOf(a) !== elemOf(b)) continue;
-      const k = [a.id, b.id].sort().join('|'); if (ok[k]) continue;
-      const same = !!idOf(a) && idOf(a) === idOf(b), d = haversine(a, b);
-      if (!same && !(lim > 0 && d <= lim)) continue;
-      [a.id, b.id].forEach((x) => { if (!par.has(x)) par.set(x, x); }); par.set(find(a.id), find(b.id));
-      info.set(k, { same, d });
-    }
-    const G = new Map(); par.forEach((v, x) => { const r = find(x); (G.get(r) || G.set(r, []).get(r)).push(x); });
-    return [...G.values()].map((ids) => { const recs = ids.map((id) => all.find((p) => p.id === id)).sort((a, b) => String(a.created || a.updated || '').localeCompare(String(b.created || b.updated || '')));
-      const pi = [...info.entries()].filter(([k]) => k.split('|').every((x) => ids.includes(x))).map(([, v]) => v);
-      return { recs, same: pi.some((v) => v.same), d: Math.max(0, ...pi.map((v) => v.d)) }; })
-      .sort((a, b) => String(a.recs[0].poleId || '').localeCompare(String(b.recs[0].poleId || ''), undefined, { numeric: true }));
-  }
-  let dupRes = null, dupG = [];
-  function dupAsk(proj, G) {
-    const nm = (r) => String(r.by || '').split(' · ')[0] || 'this phone', nph = (r) => photosOf(r).length, ph = (k) => `${k} photo${k === 1 ? '' : 's'}`;
-    dupG = G;
-    $('dupSub').textContent = `${G.length === 1 ? 'One pole was' : `${G.length} poles were`} recorded twice in “${proj}”: the same pole ID, or within ${dupM()} m of each other (Settings → Camera). For each, keep one, keep both, or combine the photos into one record. A record you do not keep is deleted here, and on your partners' phones at your next send.`;
-    $('dupList').innerHTML = G.map((g, i) => {
-      const ids = [...new Set(g.recs.map((r) => r.poleId || '(no ID)'))], head = `${ids.join(' and ')}${g.same ? ' · the same ID' : ''} · ${g.d >= 1 ? `${Math.round(g.d)} m apart` : 'the same spot'}`;
-      const opt = (v, t, on) => `<label class="dupo"><input type="radio" name="dup${i}" value="${hEsc(v)}"${on ? ' checked' : ''}><span>${t}</span></label>`;
-      return `<div class="dupg" data-g="${i}"><b>${hEsc(head)}</b>${g.recs.map((r) => opt(`pick:${r.id}`, `Keep only ${hEsc(nm(r))}’s ${hEsc(r.poleId || elemOf(r))} (${ph(nph(r))}, ${hEsc(fmtTime(r.created || r.updated || ''))})`)).join('')}`
-        + `${opt('comb', `Combine: ${hEsc(nm(g.recs[0]))}’s record with all ${ph(g.recs.reduce((t, r) => t + nph(r), 0))}`)}${opt('both', g.recs.length > 2 ? `Keep all ${g.recs.length} (different poles)` : 'Keep both (two poles)', true)}</div>`;
-    }).join('');
-    openSheet('dupSheet'); LOG.info('dup.ask', { groups: G.length });
-    return new Promise((res) => { dupRes = res; });
-  }
-  $('dupAll').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-all]'); if (!b) return;
-    dupG.forEach((g, i) => { const v = b.dataset.all === 'pick' ? `pick:${g.recs[0].id}` : b.dataset.all; const el = [...document.querySelectorAll(`#dupList input[name="dup${i}"]`)].find((x) => x.value === v); if (el) el.checked = true; });
-  });
-  $('dupApply').addEventListener('click', () => {
-    const ch = dupG.map((g, i) => { const el = document.querySelector(`#dupList input[name="dup${i}"]:checked`); return el ? el.value : 'both'; });
-    const r = dupRes; dupRes = null; closeSheet(); if (r) r(ch);
-  });
-  async function dupApply(proj, G, ch) {
-    const now = new Date().toISOString(), remap = new Map(), del = [], ok = { ...(pmeta(proj).dupOk || {}) }; let picked = 0, comb = 0, both = 0;
-    for (let i = 0; i < G.length; i++) {
-      const g = G[i], c = ch[i] || 'both';
-      if (c === 'both') { g.recs.forEach((a) => g.recs.forEach((b) => { if (a.id < b.id) ok[`${a.id}|${b.id}`] = now; })); both++; continue; }
-      const keep = c.startsWith('pick:') ? g.recs.find((r) => r.id === c.slice(5)) || g.recs[0] : g.recs[0], others = g.recs.filter((r) => r !== keep);
-      if (c === 'comb') {
-        const cur = points.find((x) => x.id === keep.id) || keep, P = photosOf(cur).slice();
-        others.forEach((r) => photosOf(r).forEach((x) => { if (!P.some((y) => y.pid === x.pid)) P.push({ ...x, label: x.label || 'Photo' }); }));
-        const nk = { ...cur, photos: P, updated: now, updatedBy: byLine() }; await dbPut('points', nk); points[points.findIndex((x) => x.id === keep.id)] = nk; comb++;
-      } else picked++;
-      others.forEach((r) => { remap.set(r.id, keep.id); del.push(r); });
-    }
-    const gone = { ...(pmeta(proj).gone || {}) };
-    for (const r of del) { await dbDel('points', r.id); points = points.filter((x) => x.id !== r.id); gone[r.id] = now; }
-    if (del.length) await deletePhotosIfUnused(del.flatMap(allPids), new Set(del.map((r) => r.id)));
-    S.meta[proj] = { ...pmeta(proj), gone, dupOk: ok }; persist();
-    if (remap.size) { // the spans and cables of a deleted record move to the one kept
-      const mv = (id) => remap.get(id) || id, seen = new Set(), L1 = [], L0 = pmeta(proj).links || [];
-      L0.forEach((q) => { const a = mv(q[0]), b = mv(q[1]); if (a === b) return; const k = spanKey(a, b); if (seen.has(k)) return; seen.add(k); L1.push(a === q[0] && b === q[1] ? q : linkWith(a, b, q[2], q[3], q[4])); /* ((beta 7.16, Span allowance) its own allowance kept) */ });
-      const F0 = fibers(proj), F1 = F0.map((f) => { const p = []; f.path.forEach((id) => { const x = mv(id); if (!p.includes(x)) p.push(x); }); return { ...f, path: p }; });
-      L1.push(...runGaps(L1, F1.filter((f, i) => f.path.join() !== F0[i].path.join()))); // beta 6.8: a cable that skipped a pole folded into another: joined there
-      const chF = F0.some((f, i) => f.path.join() !== F1[i].path.join()), chL = L1.length !== L0.length || L1.some((q, i) => q !== L0[i]);
-      if (chL || chF) routeWrite(proj, chL ? L1 : null, chF ? F1 : null);
-    }
-    if (del.length) changedAfterApproval(proj, 'delete');
-    LOG.info('dup.apply', { groups: G.length, picked, comb, both, deleted: del.length });
-    renderPoles(); if (!$('list').hidden) renderList();
-    const said = [picked && `${picked} kept one`, comb && `${comb} combined`, both && `${both} kept both`].filter(Boolean).join(', ');
-    toast(`The same pole twice: ${said}${del.length ? ` · ${del.length} record${del.length === 1 ? '' : 's'} deleted` : ''}`, 5000);
-    return { picked, comb, both, deleted: del.length };
-  }
-  /** After a merge: the same pole twice, if any, listed (Back: kept as they are; listed again when one of them is merged again). */
-  async function dupAtMerge(proj, written) {
-    const G = dupFind(proj, (written || []).filter((id) => points.some((p) => p.id === id && p.project === proj))); if (!G.length) return null;
-    const ch = await dupAsk(proj, G);
-    if (!ch) { toast('Kept as they are: they are listed again when one of them is merged again.', 5000); LOG.info('dup.later', { groups: G.length }); return null; }
-    return dupApply(proj, G, ch);
   }
 
   /* ================= acceptance exports ================= */
@@ -20648,7 +21054,7 @@
   $('goCamera').addEventListener('click', () => {
     renderPhSet(); // beta 3.5
     $('setMyTypes').value = typeLines(S.myTypes); renderTypeInfo();
-    $('setReadId').checked = S.readId !== false; $('setReadIdAcc').checked = S.readIdAcc === true; $('setSaveCheck').checked = S.saveCheck !== false; $('setDupM').value = String(dupM()); $('setIdAuto').checked = S.idAuto !== false; $('setOrient').value = S.idOrient === 'v' ? 'v' : 'h'; $('setHand').value = handOf();
+    $('setReadId').checked = S.readId !== false; $('setReadIdAcc').checked = S.readIdAcc === true; $('setSaveCheck').checked = S.saveCheck !== false; $('setIdAuto').checked = S.idAuto !== false; $('setOrient').value = S.idOrient === 'v' ? 'v' : 'h'; $('setHand').value = handOf();
     $('setQuality').value = effectiveQuality(); $('setQuality').disabled = !!S.team;
     $('qualityNote').textContent = S.team ? `Set by the admin in the company list “${S.team.name}” — the same on every phone.` : 'Until this phone takes a company list, you can choose this yourself.';
     openSheet('setCamera');
@@ -20656,7 +21062,6 @@
   $('setReadId').addEventListener('change', () => { S.readId = $('setReadId').checked; persist(); });
   $('setReadIdAcc').addEventListener('change', () => { S.readIdAcc = $('setReadIdAcc').checked; persist(); });
   $('setSaveCheck').addEventListener('change', () => { S.saveCheck = $('setSaveCheck').checked; persist(); }); // v2.42.17
-  $('setDupM').addEventListener('change', () => { const v = $('setDupM').value.trim(); S.dupM = v === '' ? 10 : Math.max(0, Math.min(50, Math.round(+v) || 0)); $('setDupM').value = String(dupM()); persist(); }); // beta 3.3 (QA-06)
   $('setIdAuto').addEventListener('change', () => { S.idAuto = $('setIdAuto').checked; persist(); });
   $('setHand').addEventListener('change', () => { S.hand = $('setHand').value; persist(); applyHand(); toast(`Camera button on the ${handOf()}`, 2000); });
   $('setOrient').addEventListener('change', () => { S.idOrient = $('setOrient').value === 'v' ? 'v' : 'h'; persist(); });
@@ -21422,7 +21827,7 @@
     const row = $('askBox').querySelector('.row'); row.innerHTML = '';
     const tiles = btns.some((b) => b.tile); row.classList.toggle('tiles', tiles); $('askBox').querySelector('.panel').classList.toggle('hasx', btns.some((b) => b.x)); // beta 4.6: big icon tiles (a caption under each), a quiet ✕
     const pins = btns.some((b) => b.pin); row.classList.toggle('pins', pins); $('askBox').classList.toggle('pinask', pins); if (pins) $('askBox').querySelector('.panel').scrollTop = 0; // (beta 7.9, Add Pin) the kinds of pin, in their groups (pinAsk)
-    const stack = btns.length > 2 && !tiles && !pins; row.classList.toggle('stack', stack); // v2.19: three or more choices are listed one under another, Cancel last
+    const stack = btns.length > 2 && !tiles && !pins && !btns.some((b) => b.row); /* ((beta 7.57) b.row: side by side, in the order given) */ row.classList.toggle('stack', stack); // v2.19: three or more choices are listed one under another, Cancel last
     const list = stack ? btns.filter((b) => b.label !== 'Cancel').concat(btns.filter((b) => b.label === 'Cancel')) : btns;
     return new Promise((res) => {
       let mine = null, gbox = null; const done = (v) => { $('askBox').hidden = true; if (askEsc === mine) askEsc = null; res(v); };
@@ -22051,7 +22456,7 @@
   let qrStream = null, qrResolve = null, qrTimer = 0, qrDet;
   const scripts = {};
   // ((beta 7.19, riser detail) the plan builder draws the riser detail with the CEF's isometric model: vendor/cef/20_isokit.js before dxftpl.js (not there: the detail as beta 7.18 drew it))
-  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
+  const loadScript = (src) => scripts[src] || (scripts[src] = (src === 'dxftpl.js' && !window.GeCefIso ? loadScript('vendor/cef/20_isokit.js').catch(() => {}) : src === 'dxfpdf.js' && !window.GeFonts ? loadScript('vendor/fonts/fontdata.js').then(() => loadScript('vendor/fonts/gefonts.js')).catch((e) => { delete scripts[src]; throw e; }) /* ((beta 7.57, the template's fonts) the one font map and the fonts' measures first: dxfpdf.js and the Drawing read them; not loaded: asked again at the next try) */ : Promise.resolve()).then(() => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => { delete scripts[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); })));
   async function qrDetector() {
     if (qrDet !== undefined) return qrDet;
     qrDet = null;
@@ -22807,7 +23212,8 @@
       for (const p of b.projects || []) {
         const raw = await z.get(p.file); if (!raw) continue;
         const meta = JSON.parse(new TextDecoder().decode(raw)); meta.meta = { ...(meta.meta || {}), sample: true };
-        name = await restoreMeta(z, meta, '', { quiet: true }) || name;
+        const nm0 = meta.project || (meta.points && meta.points[0] && meta.points[0].project) || '', had = nm0 && (allProjects().includes(nm0) || (S.meta && S.meta[nm0]));
+        name = await restoreMeta(z, meta, '', { quiet: true, mode: !had ? 'new' : pmeta(nm0).sample ? 'replace' : 'both', who: 'the sample' }) || name; // ((beta 7.57, no merge) the sample again: in place of the sample that is here; never put together with, or in place of, a project of yours of that name)
       }
       busy(false);
       S.project = open && name ? name : keep; persist();
@@ -22837,6 +23243,7 @@
     let rp = null;
     try { z = await zipReader(f); if (!z.has('bundle.json')) { rp = await readPackage(z); meta = rp.meta; } } finally { busy(false); }
     if (!meta) { await openBundle(z, f); return; }
+    if (await fileLocked(meta.exportedBy)) return; // ((beta 7.57, version lock) a file made with a newer G-eSAA: update first)
     if (!(await unsealedOk(f, rp))) return; // v2.21: several projects from a colleague
     const fm = meta.meta || {}, kind = fm.mode === 'acceptance' ? fm.stage || 'PAT' : 'survey', n = meta.points.length;
     const what = `“${meta.project || f.name}”: ${kind === 'survey' ? 'a survey' : `a ${STAGE_NAME[kind]}`} with ${n} record${n === 1 ? '' : 's'}${fm.site && fm.site !== meta.project ? ` · ${fm.site}` : ''}.`;
@@ -22847,12 +23254,13 @@
       : kind === 'PAT' ? [{ label: 'Start the defect cleanup', value: 'Cleanup', primary: true }, { label: 'Open the PAT itself', value: 'open' }]
       : kind === 'Cleanup' ? (clDone ? [{ label: 'Start the FAT', value: 'FAT', primary: true }, { label: 'Open the cleanup itself', value: 'open' }] : [{ label: 'Open the cleanup itself', value: 'open', primary: true }])
         : [{ label: kind === 'FAT' ? 'Open the FAT' : 'Open the survey', value: 'open', primary: true }];
-    const pick = await ask('Open the shared file', `${what}\n\n${nodef ? 'No deficiencies were found: the PAT and the FAT are done, so there is no defect cleanup or FAT to start. It opens as it is.' : kind === 'PAT' ? 'Start the defect cleanup: the PAT\'s items open on the map, with the site and vendor of the file. Or open the PAT itself to view it.'
-      : kind === 'Cleanup' ? (clDone ? `The defect cleanup was completed${fm.completedAt ? ` on ${longDate(fm.completedAt)}` : ''}. Start the FAT: each fix opens on the map to be checked on site. Or open the cleanup itself to view it.` : 'The defect cleanup is not completed yet, so the FAT cannot start from it: the contractor marks the cleanup complete and shares it again. You can open it to view it.')
-        : 'It opens in its own project on this phone; records already on this phone from the same file are updated.'}`, [{ label: 'Cancel', value: '' }, ...btns]);
+    // ((beta 7.57, no merge) one way to open it (a survey, a FAT, a PAT with no defects, a cleanup not completed): asked once, with what the file holds (restoreZip)
+    const note = nodef ? 'No deficiencies were found: the PAT and the FAT are done, so there is no defect cleanup or FAT to start. It opens as it is.' : kind === 'Cleanup' && !clDone ? 'The defect cleanup is not completed yet, so the FAT cannot start from it: the contractor marks the cleanup complete and shares it again. You can open it to view it.' : '';
+    const pick = btns.length === 1 ? 'open' : await ask('Open the shared file', `${what}\n\n${kind === 'PAT' ? 'Start the defect cleanup: the PAT\'s items open on the map, with the site and vendor of the file. Or open the PAT itself to view it.'
+      : `The defect cleanup was completed${fm.completedAt ? ` on ${longDate(fm.completedAt)}` : ''}. Start the FAT: each fix opens on the map to be checked on site. Or open the cleanup itself to view it.`}`, [{ label: 'Cancel', value: '' }, ...btns]);
     if (!pick || sharedDefer(f)) return;
     if (pick === 'open') {
-      await restoreZip(f);
+      if (!(await restoreZip(f, { note }))) return; // (cancelled: nothing changed)
       await closeAll(); fitProject();
       return;
     }
@@ -24931,7 +25339,9 @@
     return { tid, how };
   }
   /** A transfer back from the mailbox: 2 MB ranges, 4 at once, checked against the sender's SHA-256. */
+  let mbxFake = null; // (tests: an item put in the list with its file, with no mailbox behind it: mbxTestHooks.fake)
   async function mbxDownload(it, prog, onCheck) {
+    if (mbxFake && mbxFake.has(it.tid)) { if (onCheck) onCheck(); return mbxFake.get(it.tid); }
     const parts = (it.parts || []).slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const total = parts.reduce((t, p) => t + Number(p.size || 0), 0);
     if (!total || (it.size && total !== it.size)) throw new Error('the file in the mailbox is not complete');
@@ -24961,7 +25371,7 @@
     setTeam(name, { ...T, sent: { ...T.sent, [o.to]: { ...T.sent[o.to], gap: true } } }); persist();
   }
   const mbxLocalByTk = (tk) => (tk ? allProjects().find((n) => (tmTeam(n) || {}).tk === tk) || '' : '');
-  /** The changes of a project since a time (as Share → Only the changes). */
+  /** The changes of a project since a time (what changed since the last send, said by the team mailbox). */
   function mbxChanges(name, since, who) {
     const m = pmeta(name), all = points.filter((p) => p.project === name);
     const E = (who && ((tmTeam(name) || {}).echo || {})[who]) || null; // beta 2.1: what came from that person, unchanged since, does not go back
@@ -24988,28 +25398,22 @@
       const to = emails[i], led = (tmTeam(name).sent || {})[to] || {}, n = (led.n || 0) + 1, first = tmFirst(to);
       const of = emails.length > 1 ? ` · ${first} (${i + 1} of ${emails.length})` : '';
       const ui = o.ui ? o.ui(of) : mbxBusyUi(`Sending to ${first}`);
-      const delta = o.what === 'delta' && led.at && !led.gap && mbxHasIt(name, to);
+      /* ((beta 7.57, no merge) always the whole project: a file of only the changes cannot be opened without putting two copies together) */
       let bytes, meta, kind;
       try {
-        if (delta) {
-          const c = mbxChanges(name, led.at, to), refNew = !!(ref && ref.at && ref.at > led.at);
-          bytes = await mbxBytes(name, { n, full: false, since: led.at, at, pts: c.ch, route: c.route, sender: `mbx:${me}`, nGone: c.gone }, refNew, (t, f) => ui.pack(t, f));
-          kind = 'update'; meta = mbxMeta('update', name, to, { n, full: false, note: note || '', recs: c.ch.length, photos: c.nph, gone: c.gone, route: c.route, ref: refNew, by: T.by, byName: T.byName });
-        } else {
-          if (!whole) whole = await mbxBytes(name, { n: 1, full: true, since: '', at, pts: null, route: true, sender: `mbx:${me}`, nGone: Object.keys(pmeta(name).gone || {}).length }, true, (t, f) => ui.pack(t, f));
-          bytes = whole; kind = 'task'; meta = mbxMeta('task', name, to, { n, full: true, note: note || '', recs: all.length, photos: nph, ref: !!ref });
-        }
+        if (!whole) whole = await mbxBytes(name, { n: 1, full: true, since: '', at, pts: null, route: true, sender: `mbx:${me}`, nGone: Object.keys(pmeta(name).gone || {}).length }, true, (t, f) => ui.pack(t, f));
+        bytes = whole; kind = mbxHasIt(name, to) ? 'update' : 'task'; meta = mbxMeta(kind, name, to, { n, full: true, note: note || '', recs: all.length, photos: nph, ref: !!ref, ...(kind === 'update' ? { by: T.by, byName: T.byName } : {}) }); // (to a partner who has it: an update, the whole project again; they choose Replace or Keep both)
         const r = await mbxSendBytes(to, bytes, meta, `Sending to ${first}`, ui);
         const T2 = tmTeam(name); setTeam(name, { ...T2, sent: { ...(T2.sent || {}), [to]: { n, at } } });
-        if (!delta) (S.mbxOut || []).filter((x) => x.to === to && x.tk === T.tk && x.st === 'waiting' && ['task', 'update'].includes(x.kind) && !/^x/.test(x.tid)).forEach((x) => { // the whole project replaces what still waits for them
+        (S.mbxOut || []).filter((x) => x.to === to && x.tk === T.tk && x.st === 'waiting' && ['task', 'update'].includes(x.kind) && !/^x/.test(x.tid)).forEach((x) => { // the whole project replaces what still waits for them
           x.st = 'replaced'; x.stAt = at; mbxCall('cancel', { box: to, tid: x.tid }).catch(() => {});
         });
-        mbxOutAdd({ tid: r.tid, to, toName: tmNameOf(to), kind, project: name, tk: T.tk, n, full: !delta, size: bytes.length, at, st: 'waiting', stAt: at, how: r.how, note: note || '', recs: meta.recs });
-        done.push(to); LOG.info(delta ? 'mbx.co.update' : 'mbx.task', { n, mb: +(bytes.length / 1048576).toFixed(2), how: r.how, recs: meta.recs });
+        mbxOutAdd({ tid: r.tid, to, toName: tmNameOf(to), kind, project: name, tk: T.tk, n, full: true, size: bytes.length, at, st: 'waiting', stAt: at, how: r.how, note: note || '', recs: meta.recs });
+        done.push(to); LOG.info(kind === 'update' ? 'mbx.co.update' : 'mbx.task', { n, mb: +(bytes.length / 1048576).toFixed(2), how: r.how, recs: meta.recs });
       } catch (e) {
         if (e.code === 'stop') { busy(false); return { done, bad: emails.filter((x) => !done.includes(x)), stopped: true }; }
         bad.push([to, e.message || String(e)]); LOG.warn('mbx.task.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) });
-        mbxOutAdd({ tid: `x${mbxRid(10)}`, to, toName: tmNameOf(to), kind: delta ? 'update' : 'task', project: name, tk: T.tk, n, full: !delta, size: bytes ? bytes.length : 0, at, st: 'failed', stAt: at, why: String(e.message || e).slice(0, 120), note: note || '' });
+        mbxOutAdd({ tid: `x${mbxRid(10)}`, to, toName: tmNameOf(to), kind: kind || 'task', project: name, tk: T.tk, n, full: true, size: bytes ? bytes.length : 0, at, st: 'failed', stAt: at, why: String(e.message || e).slice(0, 120), note: note || '' });
       }
     }
     persist(); busy(false);
@@ -25083,32 +25487,20 @@
       if (!P.length) box.innerHTML = `<p class="hint" style="margin:0">${s.mode === 'fix' ? 'Nobody has this project from you yet.' : 'No field partner in your team yet: they ask to join from their phones (Settings → Team).'}</p>`;
     }
     const wb = $('mbxWhat'); wb.innerHTML = '';
-    const opt = (v, title, sub, dis) => { const l = document.createElement('label'), r = document.createElement('input'); r.type = 'radio'; r.name = 'mbxWhat'; r.value = v; r.checked = s.what === v; r.disabled = !!dis; r.addEventListener('change', () => { s.what = v; renderMbxSend(); }); const d = document.createElement('div'), b = document.createElement('b'); b.textContent = title; const sp = document.createElement('span'); sp.className = 's'; sp.textContent = sub; d.append(b, sp); l.append(r, d); wb.appendChild(l); };
     const changesText = (c, led, since) => [c.ch.length - c.nNew && `${pl2(c.ch.length - c.nNew, 'record')} changed`, c.nNew && `${c.nNew} new`, c.gone && `${c.gone} deleted`, c.route && 'the route', c.cef && 'the CEF plan', c.spl && 'the splicing details', c.drw && `the Drawing (${pl2(c.drw, 'edit')})`, c.nph && pl2(c.nph, 'photo')].filter(Boolean).join(' · '); // ((beta 7.24, Drawing edits shared))
-    let info = '', whatOn = false;
-    if (s.mode === 'fp' && s.to.size) {
-      whatOn = true;
-      const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to);
-      const nAns = fxAnswers(name).length; // beta 3: fix answers count as changes
-      const canDelta = !!W.since && (c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || nAns);
-      if (!s.what) s.what = canDelta ? 'delta' : 'full';
-      if (W.since) opt('delta', 'Only the changes', canDelta ? `${[changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ')} · since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})` : `Nothing changed since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)})`, !canDelta);
-      opt('full', 'The whole project', `${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}`);
-      info = !W.since ? (W.led && W.led.gap ? `An earlier send to ${first} was not picked up, so this one is the whole project: it fills the gap.` : `${first} has not had this project from you, so it goes whole.`)
-        : s.what === 'delta' ? `${first} merges it: the newer record wins, and deletions carry over.` : `The whole project fills any gap on ${first}’s phone.`;
+    let info = ''; const whatOn = false; // ((beta 7.57, no merge) “Only the changes / The whole project” is no longer asked)
+    if (s.mode === 'fp' && s.to.size) { // ((beta 7.57, no merge) always the whole project: nothing to choose)
+      const to = [...s.to][0], W = mbxWhatFor(name, to), c = W.c, first = tmFirst(to), nAns = fxAnswers(name).length; // beta 3: the fix answers go with it
+      s.what = 'full';
+      const since = W.since ? [changesText(c), nAns && `${nAns === 1 ? '1 fix answer' : `${nAns} fix answers`}`].filter(Boolean).join(' · ') : '';
+      info = `The whole project goes to ${first}: ${pl2(c.all.length, 'record')} · ${pl2(projPhotos(name), 'photo')}.${W.since ? ` Since ${W.led.n ? `update ${W.led.n}` : 'the task arrived'} (${fmtTime(W.since)}): ${since || 'nothing changed'}.` : ''} ${first} chooses: replace their copy with yours, or keep both. Nothing is put together.`;
     } else if (s.mode === 'co' && s.to.size) {
-      const sel = [...s.to], has = sel.filter((e) => !!mbxWhatFor(name, e).since && mbxHasIt(name, e)), fresh = sel.filter((e) => !has.includes(e));
-      if (has.length) { // beta 2.1: to partners who have it, only the changes by default
-        whatOn = true;
-        const since = has.map((e) => mbxWhatFor(name, e).since).sort()[0], c = mbxChanges(name, since, has.length === 1 ? has[0] : ''), ref = refInfo(name), refNew = !!(ref && ref.at && ref.at > since);
-        const canDelta = !!(c.ch.length || c.gone || c.route || c.cef || c.spl || c.drw || refNew);
-        if (!s.what) s.what = canDelta ? 'delta' : 'full';
-        opt('delta', 'Only the changes', canDelta ? `${[changesText(c), refNew && 'the new KMZ reference'].filter(Boolean).join(' · ')} · since your last send (${fmtTime(since)})` : `Nothing changed since your last send (${fmtTime(since)})`, !canDelta);
-        opt('full', 'The whole project', `${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}`);
-      }
+      const sel = [...s.to], has = sel.filter((e) => mbxHasIt(name, e)), fresh = sel.filter((e) => !has.includes(e)), ref = refInfo(name);
+      s.what = 'full';
       const waitT = fresh.filter((e) => (S.mbxOut || []).some((x) => x.to === e && x.tk === T.tk && x.st === 'waiting'));
-      info = [fresh.length && `${fresh.map((e) => tmFirst(e)).join(' and ')} ${fresh.length === 1 ? 'has' : 'have'} not ${waitT.length ? 'downloaded' : 'got'} it yet: the whole project${refInfo(name) ? ' with its KMZ reference' : ''}${waitT.length ? ', in place of the one still waiting' : ''}.`,
-        has.length && (s.what === 'delta' ? `${has.map((e) => tmFirst(e)).join(' and ')}: only the changes, merged into ${has.length === 1 ? 'the' : 'their'} copy.` : `${has.map((e) => tmFirst(e)).join(' and ')}: the whole project again.`)].filter(Boolean).join(' ');
+      info = [`The whole project: ${pl2(points.filter((p) => p.project === name).length, 'record')} · ${pl2(projPhotos(name), 'photo')}${ref ? ' · the KMZ reference' : ''}.`,
+        fresh.length && `${fresh.map((e) => tmFirst(e)).join(' and ')} ${fresh.length === 1 ? 'has' : 'have'} not ${waitT.length ? 'downloaded' : 'got'} it yet${waitT.length ? ': this one takes the place of the one still waiting' : ''}.`,
+        has.length && `${has.map((e) => tmFirst(e)).join(' and ')} ${has.length === 1 ? 'has' : 'have'} it: ${has.length === 1 ? 'they choose' : 'each chooses'} to replace their copy with yours, or to keep both. Nothing is put together.`].filter(Boolean).join(' ');
     } else if (s.mode === 'fix') info = 'A short note through the mailbox. Their phone shows it on the project until they send again.';
     $('mbxWhatBox').hidden = !whatOn;
     $('mbxSendInfo').textContent = info;
@@ -25161,7 +25553,7 @@
     const fail = (e) => { LOG.warn('mbx.send.fail', { code: e.code || '', msg: String(e.message || e).slice(0, 120) }); if (e.code === 'stop') { mbxProgShow(false); toast('Stopped: not sent.'); } else mbxProgEnd(false, `Not sent: ${e.message || e}`, 'Your copy is on this phone: try again with Back, then Send.'); };
     if (s.mode === 'co') {
       mbxProgStart('Packing…');
-      const r = await mbxSendTask(name, [...s.to], note, { what: s.what === 'delta' ? 'delta' : 'full', ui: (of) => mbxSheetUi(of) });
+      const r = await mbxSendTask(name, [...s.to], note, { ui: (of) => mbxSheetUi(of) });
       if (r.stopped) { mbxProgShow(false); toast('Stopped: not sent.'); return; }
       if (!r.done.length) { mbxProgEnd(false, `Not sent: ${r.bad.length ? r.bad[0][1] : 'no answer'}`, 'Your copy is on this phone: try again with Back, then Send.'); return; }
       const who = r.done.map((x) => tmFirst(x)).join(' and ');
@@ -25176,10 +25568,10 @@
       mbxProgEnd(true, `Sent back for fixes to ${ok.map((x) => tmFirst(x)).join(' and ')}.`, tmWhen(new Date().toISOString()));
       toast(`Sent back for fixes to ${ok.map((x) => tmFirst(x)).join(' and ')}.`, 5000); return;
     }
-    // a field partner: to one coordinator, only the changes or the whole project
+    // a field partner: to one coordinator, the whole project
     const to = [...s.to][0], ui = { ...mbxSheetUi(''), start: (t) => mbxProgStart(t) };
     let r;
-    try { r = await mbxSendFpUpdate(name, to, s.what !== 'delta', note, ui); } catch (e) { fail(e); return; }
+    try { r = await mbxSendFpUpdate(name, to, true, note, ui); } catch (e) { fail(e); return; }
     mbxProgEnd(true, `Sent to ${r.first}. Waiting for the download.`, `${r.full ? `The whole project (update ${r.n})` : `Update ${r.n}`} · ${pl2(r.recs, 'record')}${r.gone ? `, ${r.gone} deleted` : ''} · ${mbxMB(r.size)}${r.how === 'script' ? ' · through the mailbox script' : ''}`);
     toast(`${r.full ? `The whole project (update ${r.n})` : `Update ${r.n}`} sent to ${r.first}: ${pl2(r.recs, 'record')}${r.gone ? `, ${r.gone} deleted` : ''} · ${mbxMB(r.size)}${r.how === 'script' ? ' · through the mailbox script' : ''}.`, 6000);
   }, 'Not sent'));
@@ -25188,7 +25580,7 @@
       not sent yet. ui: the Send screen's (with start(text)) or the screen-wide wait. Throws when not sent (a failed send is listed
       under Sent by you). beta 3.4: the Send screen and Sync both send this way. */
   async function mbxSendFpUpdate(name, to, full0, note, ui) {
-    const W = mbxWhatFor(name, to), full = !!full0 || !W.since, at = new Date().toISOString(), me = tmEmail(), first = tmFirst(to);
+    const W = mbxWhatFor(name, to), full = true || full0, at = new Date().toISOString(), me = tmEmail(), first = tmFirst(to); // ((beta 7.57, no merge) always the whole project)
     let T = tmTeam(name) || {};
     if (!T.tk) T = { ...T, role: 'fp', tk: uid(), by: T.by || to, byName: T.byName || tmNameOf(to) }; // his own project, sent to a coordinator for the first time
     setTeam(name, T); persist();
@@ -25227,9 +25619,7 @@
       accepted (it asks first). 2.44.13: an update of any size comes in on mobile data (LTE) too: it no longer waits for Wi-Fi. */
   function mbxAutoOk(it) {
     const M = (it && it.meta) || {}, here = mbxHereFor(M); if (!here) return false;
-    if (M.kind === 'task') return !!mbxLocalByTk(M.tk); // the whole project again, for a task already here
-    if (M.kind === 'update') { const T = tmTeam(here); if (T && T.role === 'co' && T.accepted) return false; }
-    return ['update', 'fix', 'accept', 'note'].includes(M.kind);
+    return ['fix', 'accept', 'note'].includes(M.kind); // ((beta 7.57, no merge) a task or an update is a whole project: it waits in the mailbox until you open it and choose Replace or Keep both. Never by Sync alone)
   }
   const mbxWaitsWifi = () => false; // 2.44.13: nothing waits for Wi-Fi (it was: an update over 20 MB on mobile data)
   let mbxAutoRun = null, mbxNoAuto = false; // (mbxNoAuto: the tests of the manual path, beta 3.3's, turn Sync's bringing in off)
@@ -25238,7 +25628,7 @@
     if (!mbxOn() || navigator.onLine === false || !mbxIn || mbxNoAuto) return null;
     if (mbxAutoRun) return mbxAutoRun;
     mbxAutoRun = (async () => {
-      const res = { n: 0, said: [], notes: [], wifi: 0, held: 0, err: '' }, hold = reloadBlocked(o && o.ownBusy); // (a record or the camera open: no merge under it)
+      const res = { n: 0, said: [], notes: [], wifi: 0, held: 0, err: '', ask: mbxIn.filter((it) => ['task', 'update'].includes((it.meta || {}).kind) && mbxHereFor(it.meta || {})).length }, hold = reloadBlocked(o && o.ownBusy); // (ask: projects waiting for your choice) (a record or the camera open: nothing opened under it)
       const items = mbxIn.filter(mbxAutoOk).sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')));
       for (const it of items) {
         if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) break; // a download you started: the rest come at the next Sync
@@ -25265,24 +25655,19 @@
   async function mbxAutoSend() {
     if (!mbxOn() || navigator.onLine === false || tmRole() !== 'Field Partner' || mbxNoAuto) return null;
     if (!permOk('kmz')) { LOG.info('perm.refused', { k: 'kmz', how: 'mailbox.auto' }); return null; } // (beta 7.16, Permissions) nothing sent by itself at Sync (Send says why)
-    const res = { n: 0, said: [], err: '' };
-    for (const name of allProjects()) {
+    const res = { n: 0, said: [], err: '', wait: [] };
+    for (const name of allProjects()) { // ((beta 7.57, no merge) a send is the whole project now, photos and all: not at every Sync by itself. Sync says which projects have work not sent)
       const T = tmTeam(name);
       if (!T || T.role !== 'fp' || !T.by || T.leftAt || (T.accepted && !T.reopen) || pmeta(name).sample) continue;
-      const h = mbxFpHas(name); if (!h) continue;
-      cancelFlag = false;
-      try {
-        const r = await mbxSendFpUpdate(name, h.to, false, '', mbxBusyUi(`Sync: “${name}” to ${tmFirst(h.to)}`));
-        res.n++; res.said.push(`${r.full ? `the whole “${name}”` : `update ${r.n} of “${name}”`} to ${r.first}${r.ans ? ` with ${pl2(r.ans, 'fix answer')}` : ''}`);
-      } catch (e) { if (e.code === 'stop') break; res.err = e.message || String(e); LOG.warn('mbx.autosend.fail', { msg: String(e.message || e).slice(0, 120) }); }
-      finally { busy(false); }
+      const h = mbxFpHas(name); if (h) res.wait.push({ name, to: h.to });
     }
-    if (res.n || res.err) LOG.info('mbx.autosend', { n: res.n, err: !!res.err });
+    if (res.wait.length) LOG.info('mbx.autosend.wait', { n: res.wait.length });
     return res;
   }
   /** The team mailbox checked, and what is for projects here brought in (the mailbox's Check, Projects, the start). */
   async function mbxCheck(o) { const ok = await mbxRefresh(); const a = ok ? await mbxAutoIn(o) : null; if (a && a.n) await mbxRefresh(); return { ok, a }; }
-  const mbxAutoSay = (a, s) => [a && a.n ? `brought in: ${a.said.join('; ')}` : '', s && s.n ? `sent: ${s.said.join('; ')}` : '', a && a.wifi ? `${pl2(a.wifi, 'big update')} waiting for Wi-Fi (Projects → Get it now)` : '',
+  const mbxAutoSay = (a, s) => [a && a.n ? `brought in: ${a.said.join('; ')}` : '', a && a.ask ? `${pl2(a.ask, 'project')} from your team waiting in Projects: open ${a.ask === 1 ? 'it' : 'each'} and choose Replace or Keep both` : '',
+    s && s.wait && s.wait.length ? `not sent yet: your work on ${s.wait.slice(0, 3).map((w) => `“${w.name}”`).join(', ')}${s.wait.length > 3 ? ` and ${s.wait.length - 3} more` : ''} (Projects → Send to ${tmFirst(s.wait[0].to)})` : '', a && a.wifi ? `${pl2(a.wifi, 'big update')} waiting for Wi-Fi (Projects → Get it now)` : '',
     a && a.held ? `${pl2(a.held, 'update')} at the next Sync (a record was open)` : '', a && a.err ? `not brought in: ${a.err}` : '', s && s.err ? `not sent: ${s.err}` : ''].filter(Boolean).join(' · ');
 
   /* ---- receiving: the inbox on the Projects screen ---- */
@@ -25312,15 +25697,16 @@
     persist(); return true;
   }
   async function mbxPicked(tid) {
+    if (mbxFake && mbxFake.has(tid)) { mbxFake.delete(tid); mbxIn = (mbxIn || []).filter((x) => x.tid !== tid); return; }
     try { await mbxCall('picked', { box: tmEmail(), tid }); } catch (e) { LOG.warn('mbx.picked.fail', { code: e.code || '' }); } // left there: the clean-up takes it after 7 days, and merging it again changes nothing
     mbxIn = (mbxIn || []).filter((x) => x.tid !== tid);
   }
   /** beta 2.1: the download in progress (or its result), shown in its inbox row and on the project's card. */
   let mbxJob = null; // { tid, stage: down | check | merge | done | fail, frac, got, total, line, sub, proj, kind }
-  const MBX_DSTAGES = [['down', 'Downloading'], ['check', 'Checking'], ['merge', 'Merging'], ['done', 'Done']];
+  const MBX_DSTAGES = [['down', 'Downloading'], ['check', 'Checking'], ['merge', 'Opening'], ['done', 'Done']]; // ((beta 7.57, no merge) 'merge': the stage's old name; the project is opened as it was sent)
   function mbxJobHtml(j) {
     const i = MBX_DSTAGES.findIndex(([k]) => k === j.stage), end = j.stage === 'done' || j.stage === 'fail';
-    const steps = MBX_DSTAGES.map(([k, t], x) => `<span class="${x < i || j.stage === 'done' ? 'done' : x === i ? 'on' : ''}">${k === 'done' ? (j.kind === 'task' ? 'Loaded' : 'Merged') : t}</span>`).join('');
+    const steps = MBX_DSTAGES.map(([k, t], x) => `<span class="${x < i || j.stage === 'done' ? 'done' : x === i ? 'on' : ''}">${k === 'done' ? (j.kind === 'task' ? 'Loaded' : 'Opened') : t}</span>`).join('');
     return `<div class="mbxjob" data-job="${tmEsc(j.tid)}"><div class="ln"><span class="${j.stage === 'done' ? 'mbxtick' : j.stage === 'fail' ? 'mbxfail' : 'mbxspin'}">${j.stage === 'done' ? '✓' : j.stage === 'fail' ? '!' : ''}</span><span class="tx">${tmEsc(j.line || '')}</span>${j.stage === 'down' ? `<span class="pct">${Math.round((j.frac || 0) * 100)}%</span>` : ''}</div>`
       + `${end ? '' : `<div class="mbxbar"><i style="width:${Math.round((j.stage === 'down' ? j.frac || 0 : 1) * 1000) / 10}%"></i></div>`}<div class="sub">${tmEsc(j.sub || '')}</div>${j.stage === 'fail' ? '' : `<div class="mbxsteps">${steps}</div>`}`
       + `<div class="acts">${end ? `${j.stage === 'done' && j.chgN ? `<button class="btn sm primary" type="button" data-jobchg="1">What changed (${j.chgN})</button>` : ''}${j.stage === 'done' ? `<button class="btn sm${j.chgN ? '' : ' primary'}" type="button" data-jobgo="1">${j.kind === 'task' ? 'Start surveying' : 'Show on the map'}</button>` : ''}<button class="btn sm" type="button" data-jobx="1">${j.stage === 'done' ? 'OK' : 'Close'}</button>` : j.stage === 'down' ? '<button class="btn sm" type="button" data-jobstop="1">Cancel</button>' : ''}</div></div>`;
@@ -25337,25 +25723,24 @@
     else if (t.closest('[data-jobchg]')) { const p = mbxJob && mbxJob.proj; if (p) chgOpen(p); }
     else if (t.closest('[data-jobgo]')) { const p = mbxJob && mbxJob.proj; mbxJob = null; closeAll().then(() => { if (p && p === S.project) fitProject(); }); }
   });
-  /** Download, check and merge one transfer (a task or an update), or read a small one (fixes, accepted, a note).
-      beta 3.4: auto (Sync brings it in): nothing is asked, the open project and the map stay as they are, and what came is returned
-      ({ kind, proj, said }) for one line at the end; the project's card says what came (Merged by Sync). */
+  /** Download and check one transfer (a task or an update: a whole project), then open it as a shared file is opened: what it holds first; a project
+      that is already on this phone: Replace, Keep both or Cancel ((beta 7.57, no merge) the owner: "two users' edits are never merged". Before it a
+      task or an update was merged into the project, by Sync too). Or read a small one (fixes, accepted, a note; auto: Sync reads those by itself).
+      A project is never opened by Sync alone: it waits in the mailbox. Cancel leaves it there. */
   async function mbxOpenItem(tid, auto) {
     const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return null;
     const M = it.meta || {}, who = M.fromName || M.from || 'a colleague', first = tmFirst(M.from, M.fromName);
     if (!['task', 'update'].includes(M.kind)) return mbxOpenSmall(it, auto);
-    if (navigator.onLine === false) { if (!auto) toast('No internet: try again with signal.'); return null; }
-    if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) { if (!auto) toast('One download at a time: this one starts when the other is done.', 4000); return null; }
-    if (M.kind === 'update') { // beta 3.3 (QA-09): an update into a project this phone has accepted: ask first
-      const pre = mbxLocalByTk(M.tk) || (allProjects().includes(M.project) ? M.project : ''), TA = pre ? tmTeam(pre) : null;
-      if (TA && TA.role === 'co' && TA.accepted) {
-        if (auto) return null; // (beta 3.4: Sync leaves it in the mailbox, where it asks first)
-        const go = await ask(`“${pre}” is accepted`, `You accepted it ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance). Merge it into the accepted project anyway?\n\nCancel leaves the project as it is, and the update stays in the team mailbox.`,
-          [{ label: 'Cancel', value: false }, { label: 'Merge anyway', value: true, primary: true }]);
-        LOG.info('mbx.late', { merge: !!go, n: M.n || 0 });
-        if (!go) return;
-      }
-    }
+    if (auto) return null; // (never by Sync alone)
+    if (navigator.onLine === false) { toast('No internet: try again with signal.'); return null; }
+    if (mbxJob && !['done', 'fail'].includes(mbxJob.stage)) { toast('One download at a time: this one starts when the other is done.', 4000); return null; }
+    const onlyChanges = async () => { // (sent by an app before beta 7.57: it cannot be opened without putting two copies together)
+      LOG.info('mbx.changes.refused', { n: M.n || 0 });
+      const rm = await ask('Only the changes', `This update from ${who} holds only the changes of “${M.project || 'the project'}”, not the project. Changes are no longer added to a project on this phone. Ask ${first} to update G-eSAA and send the project again (Projects → Send), then open that one.`,
+        [{ label: 'Remove it from the mailbox', value: true }, { label: 'Close', value: false, primary: true }]);
+      mbxJob = null; if (rm) { await mbxPicked(it.tid); persist(); } renderProjects(); return null;
+    };
+    if (M.kind === 'update' && !M.full) return onlyChanges();
     cancelFlag = false;
     mbxJob = { tid, kind: M.kind, stage: 'down', frac: 0, line: `Downloading from ${first}`, sub: `0 of ${mbxMB(it.size || 0)}` };
     renderProjects();
@@ -25372,68 +25757,56 @@
     const raw = b && b.kind === 'bundle' && Array.isArray(b.projects) && b.projects.length === 1 ? await z.get(b.projects[0].file) : null;
     const meta = raw ? JSON.parse(dec(raw)) : null;
     if (!meta || !Array.isArray(meta.points)) { mbxJob = { tid, kind: M.kind, stage: 'fail', line: 'Not a G-eSAA project file', sub: '' }; renderProjects(); throw new Error('this is not a G-eSAA project file'); }
-    const L = mbxLocalFor(M, meta);
-    if (!L.here && auto) { mbxJob = null; renderProjects(); return null; } // (beta 3.4: Sync brings in only what is for a project on this phone, never a new one)
-    if (!L.here && !M.full) {
-      if (!(await ask(`Changes from ${who}`, `“${M.project}” is not on this phone and this file has only its changes. Ask ${first} to send The whole project. Open these changes anyway?`, [{ label: 'Not now', value: false }, { label: 'Open anyway', value: true, primary: true }]))) { mbxJob = null; renderProjects(); return; }
-    }
+    if (fileNewer(b.exportedBy)) { mbxJob = null; renderProjects(); await fileLocked(b.exportedBy); return null; } // ((beta 7.57, version lock) made with a newer G-eSAA: it stays in the mailbox until this phone is updated (an older app left out what the newer one added))
+    if ((b.update && b.update.full === false) || (meta.update && meta.update.full === false)) return onlyChanges(); // (the file itself says so)
+    const L = mbxLocalFor(M, meta), TA = L.here ? tmTeam(L.name) : null, from = b.exportedBy || {};
+    const late = M.kind === 'update' && TA && TA.role === 'co' && TA.accepted ? `\n\n⚠ You accepted “${L.name}” ${tmWhen(TA.accepted.at)}. ${first} sent update ${M.n || ''} too (it may have been sent before ${first} saw your acceptance).` : ''; // beta 3.3 (QA-09)
+    const H = fileHolds(meta, { who, first, company: from.company || '', at: M.at || b.exported || it.created || '', by: from, n: M.kind === 'update' ? M.n || 0 : 0, sender: M.kind === 'update' && M.from ? `mbx:${M.from}` : '', tplHere: await tplHashHere(), cefHere: await cefHashHere(), has: (pid) => z.has(`photos/${pid}.jpg`) || z.has(`thumbs/${pid}.jpg`) });
     if (L.name !== meta.project) { meta.project = L.name; meta.points = meta.points.map((p) => ({ ...p, project: L.name })); }
-    const nph = new Set(meta.points.flatMap(allPids)).size;
-    mbxJob.stage = 'merge'; mbxJob.line = M.kind === 'task' ? `Opening ${L.name}${z.names.includes('ref.json') ? ' and its KMZ reference' : ''}` : `Merging ${pl2(meta.points.length, 'record')} and ${pl2(nph, 'photo')} into ${L.name}`; mbxJob.sub = M.kind === 'task' ? 'Saving it on this phone' : 'The newer record wins; deletions carry over'; mbxJobPaint();
-    const o = { quiet: true, update: { n: M.n || 1, full: !!M.full, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
-    const snap = L.here && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
+    mbxJob.stage = 'check'; mbxJob.line = 'Downloaded'; mbxJob.sub = L.here ? 'It is already on this phone: Replace, Keep both or Cancel' : 'What it holds'; mbxJobPaint();
+    const mode = await openAsk(L.name, H, late); // ('' | 'new' | 'replace' | 'both')
+    if (!mode) { mbxJob = null; renderProjects(); LOG.info('mbx.open.cancel', { kind: M.kind, n: M.n || 0, here: L.here }); toast('Nothing changed: it stays in the team mailbox.', 3500); return null; }
+    if (L.here && late) LOG.info('mbx.late', { mode, n: M.n || 0 });
+    mbxJob.stage = 'merge'; mbxJob.line = `${mode === 'replace' ? 'Replacing' : 'Opening'} ${L.name}${z.names.includes('ref.json') ? ' and its KMZ reference' : ''}`; mbxJob.sub = 'As it was sent: nothing is put together'; mbxJobPaint();
+    const o = { quiet: true, shared: true, mode, who: first, update: { n: M.n || 1, full: true, sender: `mbx:${M.from}`, from: who, at: M.at || it.created } };
+    const snap = mode === 'replace' && M.kind === 'update' ? chgSnapAll(L.name) : null; // beta 3: the project before, for what changed
     let proj;
     try { busy(mbxJob.line); proj = (await restoreMeta(z, meta, '', o)) || L.name; } finally { busy(false); }
     const R2 = o.result || {}, now = new Date().toISOString(), me = tmEmail(), T0 = tmTeam(proj) || {};
-    let refNew = false;
-    if (M.kind === 'task') {
-      setTeam(proj, { ...T0, role: 'fp', tk: M.tk || T0.tk || uid(), by: M.from, byName: who, to: [M.from], got: now, accepted: null,
-        sent: { ...(T0.sent || {}), [M.from]: (T0.sent || {})[M.from] || { n: 0, at: now } }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
-      refNew = await mbxRefIn(z, proj);
-    } else if (T0.role === 'fp') { // beta 2.1: the coordinator's changes on a field partner's phone
-      setTeam(proj, { ...T0, coUpd: { n: M.n, at: now, from: M.from, fromName: who }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
-      refNew = await mbxRefIn(z, proj);
-    } else {
-      const took = !T0.tk && M.by && M.by !== me ? { from: M.by, fromName: M.byName || tmNameOf(M.by), at: now } : T0.takenOver || null;
-      setTeam(proj, { ...T0, role: T0.role || 'co', tk: M.tk || T0.tk || uid(), by: T0.by || (took ? took.from : me), byName: T0.byName || (took ? took.fromName : (S.user && S.user.name) || me),
-        to: [...new Set([...(T0.to || []), M.from])], names: { ...(T0.names || {}), [M.from]: who }, ...(took ? { takenOver: took } : {}),
-        ...(M.left ? { left: { ...(T0.left || {}), [M.from]: now } } : {}), ...(M.note ? { lastNote: { from: M.from, fromName: who, note: M.note, at: M.at || now } } : {}) });
-    }
-    const chgN = snap ? chgStore(proj, snap, M, who) : 0; // beta 3: every merged update says what it changed
-    const ans = M.kind === 'update' && meta.update && Array.isArray(meta.update.fixAns) ? meta.update.fixAns : [];
-    if (ans.length && (tmTeam(proj) || {}).role !== 'fp') fxApplyAnswers(proj, ans, M, who);
-    { // beta 2.1: what came from them (as merged), so only the changes to them leave it out until it changes here
-      const T1 = tmTeam(proj) || {}, ec = T1.echo || {}, prev = ec[M.from] || {}, P = { ...(prev.p || {}) }, mm = meta.meta || {};
-      meta.points.forEach((p) => { if (p && p.id) P[p.id] = String(p.updated || p.created || ''); });
-      const la = pmeta(proj).linksAt || '';
-      setTeam(proj, { ...T1, echo: { ...ec, [M.from]: { p: P, g: { ...(prev.g || {}), ...(mm.gone || {}) }, l: la && (mm.linksAt === la || (R2.route && R2.route.same)) ? la : prev.l || '' } } }); // (beta 3.3: the route merged is the same as theirs)
+    const refNew = await mbxRefIn(z, proj); // (the KMZ reference that came with it)
+    let chgN = 0, ans = [];
+    if (mode !== 'both') { // (a copy kept beside is a project of its own: the team's task stays with the one that was here)
+      if (M.kind === 'task') {
+        setTeam(proj, { ...T0, role: 'fp', tk: M.tk || T0.tk || uid(), by: M.from, byName: who, to: [M.from], got: now, accepted: null,
+          sent: { ...(T0.sent || {}), [M.from]: (T0.sent || {})[M.from] || { n: 0, at: now } }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
+      } else if (T0.role === 'fp') { // beta 2.1: the coordinator's project on a field partner's phone
+        setTeam(proj, { ...T0, coUpd: { n: M.n, at: now, from: M.from, fromName: who }, ...(M.note ? { taskNote: { note: M.note, at: M.at || now } } : {}) });
+      } else {
+        const took = !T0.tk && M.by && M.by !== me ? { from: M.by, fromName: M.byName || tmNameOf(M.by), at: now } : T0.takenOver || null;
+        setTeam(proj, { ...T0, role: T0.role || 'co', tk: M.tk || T0.tk || uid(), by: T0.by || (took ? took.from : me), byName: T0.byName || (took ? took.fromName : (S.user && S.user.name) || me),
+          to: [...new Set([...(T0.to || []), M.from])], names: { ...(T0.names || {}), [M.from]: who }, ...(took ? { takenOver: took } : {}),
+          ...(M.left ? { left: { ...(T0.left || {}), [M.from]: now } } : {}), ...(M.note ? { lastNote: { from: M.from, fromName: who, note: M.note, at: M.at || now } } : {}) });
+      }
+      chgN = snap ? chgStore(proj, snap, M, who) : 0; // beta 3: what it changed against the copy that was here
+      ans = M.kind === 'update' && meta.update && Array.isArray(meta.update.fixAns) ? meta.update.fixAns : [];
+      if (ans.length && (tmTeam(proj) || {}).role !== 'fp') fxApplyAnswers(proj, ans, M, who);
+      { // beta 2.1: what came from them, as it is here now
+        const T1 = tmTeam(proj) || {}, ec = T1.echo || {}, P = {}, mm = meta.meta || {};
+        meta.points.forEach((p) => { if (p && p.id) P[p.id] = String(p.updated || p.created || ''); });
+        const la = pmeta(proj).linksAt || '';
+        setTeam(proj, { ...T1, echo: { ...ec, [M.from]: { p: P, g: { ...(mm.gone || {}) }, l: la && mm.linksAt === la ? la : '' } } });
+      }
     }
     persist();
     await mbxPicked(it.tid);
-    LOG.info('mbx.open', { kind: M.kind, n: M.n, full: !!M.full, records: R2.recs, kept: R2.kept, gone: R2.gone, route: R2.route ? routeSaid(R2.route) : false, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
-    const said = `${[pl2(R2.recs || 0, 'record'), R2.gone && `${R2.gone} deleted`, R2.route && routeSaid(R2.route), refNew && 'the KMZ reference', R2.cef, R2.spl, R2.drw && mergeDrwSaid(R2), R2.look && 'its Plan style', R2.roads && 'its roads'].filter(Boolean).join(' · ')}${R2.kept ? ` · ${R2.kept} newer here kept` : ''}`; // ((stage 40, item 159) the splicing details and the Drawing too, as Share's update says)
+    LOG.info('mbx.open', { kind: M.kind, n: M.n, mode, records: R2.recs == null ? meta.points.length : R2.recs, mb: +(data.length / 1048576).toFixed(2), isNew: !L.here, ref: refNew });
+    const said = `${holdsLine(H)}${refNew ? ' · the KMZ reference' : ''}`;
     const ansSaid = ans.length ? ` · ${ans.length === 1 ? '1 fix answer' : `${ans.length} fix answers`} to check` : '';
-    if (auto) { // beta 3.4: Sync brought it in: the card says so; the open project and the map stay as they are
-      mbxJob = null;
-      S.meta[proj] = { ...pmeta(proj), syncIn: { at: now, kind: M.kind, n: M.n || 0, full: !!M.full, from: M.from, fromName: who, said, chgN, ans: ans.length, note: M.note ? String(M.note).slice(0, 600) : '' } };
-      persist(); if (proj === S.project) renderPoles(); renderProjects();
-      if (M.kind === 'update' && L.here) dupMark(proj, o.written); // beta 3.3 (QA-06): the same pole twice: a line on the project, not a question in the middle of Sync
-      return { kind: M.kind, proj, said: `${M.kind === 'task' || M.full ? `the whole “${proj}”` : `update ${M.n} of “${proj}”`} from ${first}${ans.length ? ` (${pl2(ans.length, 'fix answer')})` : ''}`, note: M.note || '' };
-    }
-    mbxJob = { tid, kind: M.kind, stage: 'done', proj, chgN, ans: ans.length, line: M.kind === 'task' ? `Loaded: ${proj} is open` : `Merged: ${proj} is open`, sub: `${said}${ansSaid} · deleted from the mailbox for good` };
+    mbxJob = { tid, kind: M.kind, stage: 'done', proj, chgN, ans: ans.length, line: `${mode === 'replace' ? 'Replaced' : mode === 'both' ? 'Kept beside yours' : M.kind === 'task' ? 'Loaded' : 'Opened'}: ${proj} is open`, sub: `${said}${ansSaid} · deleted from the mailbox for good` };
     S.project = proj; persist(); renderPoles(); fitProject(); renderProjects(); // (renderPoles draws a new KMZ reference)
-    toast(M.kind === 'task' ? `Task from ${first}: “${proj}” · ${said}` : `${M.full ? `The whole project (update ${M.n})` : `Update ${M.n}`} from ${first} merged into “${proj}”: ${said}`, 6500);
+    toast(M.kind === 'task' && mode === 'new' ? `Task from ${first}: “${proj}” · ${said}` : `${openedSay(mode, proj, H)}${ansSaid}`, 6500, `Project ${mode === 'replace' ? 'replaced' : mode === 'both' ? 'kept beside' : 'opened'} from the team mailbox`);
     if (M.note) await ask(`${M.kind === 'task' ? 'Task' : 'Update'} from ${who}`, M.note, [{ label: 'OK', value: true, primary: true }]);
-    if (M.kind === 'update' && L.here) await dupAtMerge(proj, o.written); // beta 3.3 (QA-06): the same pole twice
-    return { kind: M.kind, proj, said };
-  }
-  /** beta 3.4: poles recorded twice, found when Sync merged an update: kept for a line on the project ("2 doubled poles: choose"). */
-  function dupMark(proj, written) {
-    const ids = (written || []).filter((id) => points.some((p) => p.id === id && p.project === proj)); if (!ids.length) return 0;
-    const all = [...new Set([...(pmeta(proj).dupWait || []), ...ids])], G = dupFind(proj, all);
-    S.meta[proj] = { ...pmeta(proj), dupWait: G.length ? all : null }; persist();
-    LOG.info('dup.wait', { groups: G.length });
-    return G.length;
+    return { kind: M.kind, proj, said, mode };
   }
   async function mbxOpenSmall(it, auto) {
     const M = it.meta || {}, who = M.fromName || M.from || 'a colleague', first = tmFirst(M.from, M.fromName), now = new Date().toISOString();
@@ -25509,7 +25882,7 @@
     const T = tmTeam(name) || {}, o = (S.mbxOut || []).find((x) => x.kind === 'task' && x.to === email && ((T.tk && x.tk === T.tk) || x.project === name));
     const u = (pmeta(name).recv || {})[`mbx:${email}`];
     const a = !o ? '' : o.st === 'picked' ? `has it (${tmWhen(o.stAt)})` : o.st === 'waiting' ? `task waiting since ${tmWhen(o.at)}` : `task ${MBX_ST[o.st] || o.st}`;
-    return [a, u && `update ${u.n} merged ${tmWhen(u.at)}`, T.left && T.left[email] && 'left the team'].filter(Boolean).join(' · ') || 'not sent yet';
+    return [a, u && `update ${u.n} opened ${tmWhen(u.at)}`, T.left && T.left[email] && 'left the team'].filter(Boolean).join(' · ') || 'not sent yet';
   }
   /** What waits in this phone's mailbox for one project (beta 2.1: its icon, and the Accept rule). */
   function mbxWaitsFor(name) {
@@ -25540,13 +25913,13 @@
           : M.kind === 'fix' ? `Fixes asked by ${who}` : M.kind === 'accept' ? `${who} accepted your survey` : M.kind === 'note' ? `Note from ${who}` : `A file from ${who}`;
         const sub = [M.project, ['task', 'update'].includes(M.kind) && M.recs != null && pl2(M.recs, 'record'), ['task', 'update'].includes(M.kind) && mbxMB(it.size || 0), tmWhen(it.created), mbxWaitsWifi(it) && mbxAutoOk(it) && 'waits for Wi-Fi'].filter(Boolean).map((x) => tmEsc(x)).join(' · ');
         const wifi = mbxWaitsWifi(it) && mbxAutoOk(it); // beta 3.4: Sync left it for Wi-Fi
-        const btn = wifi ? 'Get it now' : M.kind === 'task' ? 'Download' : M.kind === 'update' ? 'Download and merge' : ['fix', 'accept', 'note'].includes(M.kind) ? 'Open' : 'Remove';
+        const btn = wifi ? 'Get it now' : M.kind === 'task' ? 'Download' : M.kind === 'update' ? 'Download' : ['fix', 'accept', 'note'].includes(M.kind) ? 'Open' : 'Remove';
         const job = mbxJob && mbxJob.tid === it.tid ? mbxJobHtml(mbxJob) : '';
         const busyOther = mbxJob && mbxJob.tid !== it.tid && !['done', 'fail'].includes(mbxJob.stage) && ['task', 'update'].includes(M.kind);
         return `<div class="tmrow${old ? ' old' : ''}${job ? ' jobrow' : ''}"><span class="t"><b>${head}</b><small>${sub}${old ? ' · waiting 3 days or more' : ''}</small>${job}</span>${job && mbxJob.stage !== 'fail' ? '' : `<span class="b"><button class="btn sm primary" type="button" data-mbxopen="${tmEsc(it.tid)}"${busyOther ? ' disabled title="One download at a time"' : ''}>${mbxJob && mbxJob.tid === it.tid && mbxJob.stage === 'fail' ? 'Try again' : btn}</button></span>`}</div>`;
       });
       if (mbxJob && mbxJob.stage === 'done' && !items.some((it) => it.tid === mbxJob.tid)) rows.unshift(`<div class="tmrow jobrow"><span class="t">${mbxJobHtml(mbxJob)}</span></div>`); // the result stays until read
-      box.innerHTML = rows.join('') || `<p class="hint" style="padding:8px 10px;margin:0">${mbxIn ? 'Nothing new waiting. New tasks show here; Sync brings in what is for your projects.' : 'Not checked yet.'}</p>`;
+      box.innerHTML = rows.join('') || `<p class="hint" style="padding:8px 10px;margin:0">${mbxIn ? 'Nothing new waiting. Tasks and updates from your team show here: you open each one yourself.' : 'Not checked yet.'}</p>`;
       const out = (S.mbxOut || []).slice(0, 12);
       $('mbxOutBox').hidden = !out.length;
       $('mbxOutSum').textContent = `Sent by you · ${out.filter((o) => o.st === 'waiting').length} waiting`;
@@ -25567,35 +25940,33 @@
     if (T.role === 'fp') {
       H.push(`<p class="tl"><b>Task from ${tmEsc(T.byName || tmNameOf(T.by))}</b>${T.got ? ` · got ${tmEsc(tmWhen(T.got))}` : ''}</p>`);
       if (T.taskNote && T.taskNote.note) H.push(`<p class="tnote">${tmEsc(T.taskNote.note)}</p>`);
-      if (T.coUpd) H.push(`<p class="tl">Update ${tmEsc(T.coUpd.n)} from ${first(T.coUpd.from, T.coUpd.fromName)} merged ${tmEsc(tmWhen(T.coUpd.at))}${pmeta(name).syncIn && pmeta(name).syncIn.n === T.coUpd.n ? ' by Sync' : ''}</p>`);
+      if (T.coUpd) H.push(`<p class="tl">Update ${tmEsc(T.coUpd.n)} from ${first(T.coUpd.from, T.coUpd.fromName)} opened ${tmEsc(tmWhen(T.coUpd.at))}</p>`);
       const FL = T.fixList, flOpen = FL ? FL.items.filter((x) => x.status === 'open').length : 0, flUnsent = FL ? FL.items.filter((x) => x.status !== 'open' && !x.sent).length : 0;
       if (FL && FL.items.length) H.push(`<div class="ctwait fxline"><span class="tx"><b>Fixes from ${first(FL.from, FL.fromName)} · ${FL.items.length - flOpen} of ${FL.items.length} done</b>${tmEsc(flOpen ? `${flOpen} to do${flUnsent ? ` · ${flUnsent} to send` : ''}` : flUnsent ? `${flUnsent} to send` : 'all sent')}</span><button class="btn sm primary" type="button" data-ct="fxopen">Open the fix list</button></div>`);
       else if (T.fix) H.push(`<p class="tfix"><b>Fixes asked by ${first(T.fix.from, T.fix.fromName)}</b> (${tmEsc(tmWhen(T.fix.at))}): ${tmEsc(T.fix.note)}</p>`);
       if (pmeta(name).chg) H.push(`<p class="tl">Last update from ${first(pmeta(name).chg.from, pmeta(name).chg.fromName)}: ${tmEsc(chgSay(pmeta(name).chg))} · <button class="linkbtn" type="button" data-ct="chg">What changed</button></p>`);
       if (T.lastNote && T.lastNote.note) H.push(`<p class="tnote">${first(T.lastNote.from, T.lastNote.fromName)}: ${tmEsc(T.lastNote.note)}</p>`);
-      H.push(dupLine(name));
       if (T.accepted) H.push(`<p class="okline">✓ Accepted by ${tmEsc(T.accepted.byName || T.accepted.by)} on ${tmEsc(tmWhen(T.accepted.at))}${T.reopen ? '' : ': this task is done on this phone.'}</p>`);
       if (T.accepted && T.reopen) H.push(`<p class="tfix"><b>${first(T.accepted.by, T.accepted.byName)} sent more fixes after accepting.</b> Only those poles can change until they are done.</p>`); // beta 3.4
       const o = (S.mbxOut || []).find((x) => x.kind === 'update' && x.tk === T.tk);
       if (o) H.push(`<p class="tl">Last sent: ${tmEsc(`${o.full ? `update ${o.n} (whole)` : `update ${o.n}`} to ${tmFirst(o.to, o.toName)} · ${mbxStText(o)}`)}</p>`);
-      if ((!T.accepted || T.reopen) && mbxOn()) H.push(`<div class="row"><button class="btn${T.fix ? ' primary' : ''} grow" type="button" data-ct="send">Send to coordinator</button></div><p class="tl hint">Sync sends your changes and fix answers too.</p>`);
+      if ((!T.accepted || T.reopen) && mbxOn()) H.push(`<div class="row"><button class="btn${T.fix ? ' primary' : ''} grow" type="button" data-ct="send">Send to coordinator</button></div><p class="tl hint">It sends the whole project with your fix answers. Sync does not send it by itself: it says when you have work not sent.</p>`);
       if (!T.leftAt) { $('doneBtn').hidden = true; $('noDefBtn').hidden = true; $('doneHint').textContent = T.accepted ? '' : `${tmFirst(T.by, T.byName)} marks this task complete after accepting it.`; } // the coordinator completes it (the dates go to the online sheet once)
     } else {
       const to = T.to || [], waits = mbxWaitsFor(name).filter((it) => it.meta.kind === 'update');
       const merged = Object.keys(pmeta(name).recv || {}).some((k) => k.startsWith('mbx:'));
       H.push(`<p class="tl"><b>${to.length ? 'Assigned to' : 'Not assigned yet'}</b>${T.takenOver ? ` · taken over from ${tmEsc(T.takenOver.fromName || T.takenOver.from)}` : ''}</p>`);
       to.forEach((e) => H.push(`<p class="tl">${tmEsc(tmNameOf(e, (T.names || {})[e]))}: ${tmEsc(mbxTaskState(name, e))}</p>`));
-      // beta 2.1: what waits for this project shows here, with its own Download and merge (and its progress)
+      // beta 2.1: what waits for this project shows here, with its own Download (and its progress)
       waits.forEach((it) => {
         const M = it.meta, job = mbxJob && mbxJob.tid === it.tid ? mbxJobHtml(mbxJob) : '';
-        H.push(job ? `<div class="ctwait job">${job}</div>` : `<div class="ctwait"><span class="tx"><b>${tmEsc(`${M.full ? `Update ${M.n} (the whole project)` : `Update ${M.n}`} from ${tmFirst(M.from, M.fromName)} ${mbxWaitsWifi(it) ? '(waits for Wi-Fi)' : 'is waiting'}`)}</b>${tmEsc([M.recs != null && pl2(M.recs, 'record'), mbxMB(it.size || 0), tmWhen(it.created)].filter(Boolean).join(' · '))}</span><button class="btn sm primary" type="button" data-ct="dl" data-tid="${tmEsc(it.tid)}">${mbxWaitsWifi(it) ? 'Get it now' : 'Download and merge'}</button></div>`);
+        H.push(job ? `<div class="ctwait job">${job}</div>` : `<div class="ctwait"><span class="tx"><b>${tmEsc(`${M.full ? `Update ${M.n} (the whole project)` : `Update ${M.n}`} from ${tmFirst(M.from, M.fromName)} ${mbxWaitsWifi(it) ? '(waits for Wi-Fi)' : 'is waiting'}`)}</b>${tmEsc([M.recs != null && pl2(M.recs, 'record'), mbxMB(it.size || 0), tmWhen(it.created)].filter(Boolean).join(' · '))}</span><button class="btn sm primary" type="button" data-ct="dl" data-tid="${tmEsc(it.tid)}">${mbxWaitsWifi(it) ? 'Get it now' : 'Download'}</button></div>`);
       });
       if (mbxJob && mbxJob.stage === 'done' && mbxJob.proj === name && !waits.some((it) => it.tid === mbxJob.tid)) H.push(`<div class="ctwait job">${mbxJobHtml(mbxJob)}</div>`);
       if (T.lastNote && T.lastNote.note) H.push(`<p class="tnote">${first(T.lastNote.from, T.lastNote.fromName)}: ${tmEsc(T.lastNote.note)}</p>`);
       const si = pmeta(name).syncIn; // beta 3.4: what Sync brought in last
-      if (si) H.push(`<div class="ctwait ctsync"><span class="tx"><b>${tmEsc(`${si.full ? `The whole project (update ${si.n})` : `Update ${si.n}`} from ${tmFirst(si.from, si.fromName)}: ${si.said || 'merged'}${si.ans ? ` · ${pl2(si.ans, 'fix answer')}` : ''}`)}</b>${tmEsc(`Merged by Sync · ${tmWhen(si.at)}`)}</span>${si.chgN && pmeta(name).chg ? '<button class="btn sm" type="button" data-ct="chg">What changed</button>' : ''}</div>`);
+      if (si) H.push(`<div class="ctwait ctsync"><span class="tx"><b>${tmEsc(`${si.full ? `The whole project (update ${si.n})` : `Update ${si.n}`} from ${tmFirst(si.from, si.fromName)}: ${si.said || 'brought in'}${si.ans ? ` · ${pl2(si.ans, 'fix answer')}` : ''}`)}</b>${tmEsc(`Brought in by Sync on an older G-eSAA · ${tmWhen(si.at)}`)}</span>${si.chgN && pmeta(name).chg ? '<button class="btn sm" type="button" data-ct="chg">What changed</button>' : ''}</div>`);
       else if (pmeta(name).chg) H.push(`<p class="tl">Last update from ${first(pmeta(name).chg.from, pmeta(name).chg.fromName)}: ${tmEsc(chgSay(pmeta(name).chg))} · <button class="linkbtn" type="button" data-ct="chg">What changed</button></p>`);
-      H.push(dupLine(name));
       if (T.fixOut && T.fixOut.items.length && !T.accepted) H.push(fxReviewHtml(name)); // beta 3: each fix answer, what changed, OK or Not yet
       else if (T.fixAsked && !T.accepted) H.push(`<p class="tl">Fixes asked ${tmEsc(tmWhen(T.fixAsked.at))}: ${tmEsc(T.fixAsked.note)}</p>`);
       if (T.accepted) H.push(`<p class="okline">✓ Accepted on ${tmEsc(tmWhen(T.accepted.at))}${pmeta(name).completedAt ? '' : ': mark the task complete below.'}</p>`);
@@ -25613,12 +25984,6 @@
     }
     el.innerHTML = H.join('');
   }
-  /** beta 3.4: poles recorded twice that Sync merged: one line with Choose (the list of beta 3.3, opened when you are ready). */
-  function dupLine(name) {
-    const dw = pmeta(name).dupWait; if (!dw || !dw.length) return '';
-    const G = dupFind(name, dw.filter((id) => points.some((p) => p.id === id && p.project === name))); if (!G.length) return '';
-    return `<div class="ctwait"><span class="tx"><b>${tmEsc(`${G.length === 1 ? '1 doubled pole' : `${G.length} doubled poles`}: choose`)}</b>${tmEsc('The same pole recorded twice, found when Sync merged an update')}</span><button class="btn sm primary" type="button" data-ct="dup">Choose</button></div>`;
-  }
   $('curTeam').addEventListener('click', (ev) => {
     const r = ev.target.closest('[data-fxr]'); if (r && S.project && !r.disabled) { guard(() => fxReview(S.project, r.dataset.k, r.dataset.fxr), 'Not saved'); return; }
     const b = ev.target.closest('[data-ct]'); if (!b || !S.project || b.disabled) return;
@@ -25629,7 +25994,6 @@
     else if (k === 'chg') chgOpen(name);
     else if (k === 'accept') guard(() => mbxAccept(name), 'Not accepted');
     else if (k === 'dl') guard(() => mbxOpenItem(b.dataset.tid), 'Not opened');
-    else if (k === 'dup') guard(async () => { const ids = pmeta(name).dupWait || []; S.meta[name] = { ...pmeta(name), dupWait: null }; persist(); await dupAtMerge(name, ids); renderProjects(); }, 'Not done'); // beta 3.4
   });
   /** Accept: each field partner's phone is told, and the task there is done; a coordinator who took it over tells the one who sent it. */
   async function mbxAccept(name) {
@@ -25706,7 +26070,7 @@
   function coAcceptWhy(name) {
     const T = tmTeam(name) || {}, to = T.to || [], waits = mbxWaitsFor(name).filter((it) => it.meta.kind === 'update');
     const merged = Object.keys(pmeta(name).recv || {}).some((k) => k.startsWith('mbx:')), names = to.map((e) => tmFirst(e, (T.names || {})[e])).join(' and '), fxN = fxPendingN(T);
-    return waits.length ? 'Merge the waiting update first: Accept turns on after.' : fxN ? `Check each fix answer first: ${fxN} not OK yet.` : mbxIn === null ? (mbxInErr ? `The mailbox was not checked (${mbxInErr}): Accept waits for it.` : 'Checking the mailbox first…') : !merged ? `Waiting for ${names}’s first update. Accept comes after you merge it.` : '';
+    return waits.length ? 'Open the waiting update first (Replace or Keep both): Accept turns on after.' : fxN ? `Check each fix answer first: ${fxN} not OK yet.` : mbxIn === null ? (mbxInErr ? `The mailbox was not checked (${mbxInErr}): Accept waits for it.` : 'Checking the mailbox first…') : !merged ? `Waiting for ${names}’s first update. Accept comes after you open it.` : '';
   }
   function fxIconsOf(name) {
     const T = tmTeam(name); if (!T || !T.role) return [];
@@ -25787,7 +26151,7 @@
   tmHooks.syncMbx = async () => { // beta 3.4: Sync brings in what is for projects here, and a field partner's work goes to his coordinator
     if (!mbxOn()) return null;
     let ok = await mbxRefresh(), a = null, sd = null;
-    if (ok) { a = await mbxAutoIn(); sd = await mbxAutoSend(); if ((a && a.n) || (sd && sd.n)) ok = await mbxRefresh(); }
+    if (ok) { a = await mbxAutoIn(); sd = await mbxAutoSend(); if (a && a.n) ok = await mbxRefresh(); }
     if (a && a.notes.length) await ask('Notes that came with Sync', a.notes.join('\n\n'), [{ label: 'OK', value: true, primary: true }]);
     return { ok, n: (mbxIn || []).length, why: mbxInErr || 'no answer', say: mbxAutoSay(a, sd) };
   };
@@ -25813,7 +26177,7 @@
   tmHooks.npCheck = (k) => { if (k === 'survey' && tmFpTeam()) { toast('Surveys come from your coordinator: Projects → Team mailbox.', 5000); return false; } return true; };
   tmHooks.refAdded = async (name) => { // a new KMZ on a project the coordinator already sent: offer it to his field partners
     const T = tmTeam(name); if (!mbxOn() || !T || T.role !== 'co' || !(T.to || []).length || T.accepted) return;
-    if (!(await ask('Send the new KMZ?', `${(T.to || []).map((e) => tmFirst(e)).join(' and ')} ${T.to.length === 1 ? 'has' : 'have'} this project. Send them the new KMZ reference now? It goes with the changes since your last send (the whole project to anyone who has not downloaded it yet) and merges into theirs.`, [{ label: 'Later', value: false }, { label: 'Send', value: true, primary: true }]))) return;
+    if (!(await ask('Send the new KMZ?', `${(T.to || []).map((e) => tmFirst(e)).join(' and ')} ${T.to.length === 1 ? 'has' : 'have'} this project. Send them the new KMZ reference now? It goes with the whole project; each of them opens it with Replace or Keep both (nothing is merged).`, [{ label: 'Later', value: false }, { label: 'Send', value: true, primary: true }]))) return;
     const r = await mbxSendTask(name, T.to.slice(), '', { what: 'delta' }); mbxSaidSent(r, name);
   };
   /** At start (after the team is read): what waits in the mailbox, with a reminder after 3 days. */
@@ -26006,8 +26370,8 @@
     return items.length;
   }
   function chgOpen(name) {
-    const C = pmeta(name).chg; if (!C) { toast('No update merged yet.'); return; }
-    $('chgSub').textContent = `${C.full ? `The whole project (update ${C.n})` : `Update ${C.n}`} from ${C.fromName} · merged ${tmWhen(C.at)} · ${chgSay(C)}`;
+    const C = pmeta(name).chg; if (!C) { toast('No update opened yet.'); return; }
+    $('chgSub').textContent = `${C.full ? `The whole project (update ${C.n})` : `Update ${C.n}`} from ${C.fromName} · opened ${tmWhen(C.at)} · ${chgSay(C)}`;
     const K = { new: 'New', changed: 'Changed', deleted: 'Deleted' };
     $('chgList').innerHTML = (C.items || []).map((x, i) => `<div class="chg-row"><div class="chg-h"><span class="chg-k ${x.kind}">${K[x.kind]}</span><b>${tmEsc(x.name)}</b>`
       + `<button class="btn sm" type="button" data-chg="${i}">${x.kind === 'deleted' ? 'Where it was' : 'Show on the map'}</button></div>${chgHtml(x.lines || [])}</div>`).join('')
@@ -26406,7 +26770,7 @@
           H.push(`<button class="fx-row" type="button" data-fx="card" data-i="${i}"><span class="fx-num ${x.status}${x.kind !== 'pole' ? ' spot' : ''}">${x.kind === 'found' ? '+' : x.status === 'fixed' ? '✓' : x.status === 'reply' ? '?' : x.n || i + 1}</span><span class="fx-txt"><b>${tmEsc(fxNameOf(x))}</b><small>${tmEsc(fxWhySay(x.why) || 'See the note')}</small></span><span class="fx-st">${st}</span></button>`); });
         H.push(fxBtn('back', 'Back to the fix'));
       } else if (!open) {
-        if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} at your next Sync, with the poles you changed.`)}</span></div>${fxBtn('sync', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5"/></svg>Sync now`, 'primary fx-big fx-sync')}`);
+        if (unsent) H.push(`<div class="fx-okcard"><b>✓ All ${I.length} done</b><span>${tmEsc(`They go to ${who} when you send the project (the whole project, with the poles you changed).`)}</span></div>${fxBtn('send', `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Send to ${tmEsc(who)}`, 'primary fx-big fx-sync')}`);
         else H.push(`<div class="fx-sentcard"><b>Sent to ${tmEsc(who)}</b><span>${tmEsc(who)} sees each change and checks it. If one is not right yet, it comes back here as a new round.</span></div>`);
         H.push(`<div class="row">${fxBtn('list', 'See all fixes', 'grow')}${fxBtn('found', '+ Found something else', 'grow')}</div>`);
       } else if (it) {
@@ -26437,7 +26801,7 @@
           H.push(`<div class="fx-donecard ${it.status}"><span>${tmEsc(t)}</span>${it.sent || it.kind === 'found' ? '' : fxBtn('undo', 'Change', 'sm')}</div>`);
         }
         H.push(`<div class="row fx-nav">${fxBtn('prev', '‹', 'sm', ' aria-label="Previous fix"')}${fxBtn('list', `All ${nFix(I.length)}`, 'sm grow')}${fxBtn('next', '›', 'sm', ' aria-label="Next fix"')}</div>`);
-        H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you Sync.`)}</p>`);
+        H.push(`<p class="hint fx-synchint">${tmEsc(`Your answers go to ${who} when you send the project with Send to coordinator: Sync does not send them.`)}</p>`);
         H.push(`<button class="fx-link" type="button" data-fx="found">+ Found something else here</button>`);
       }
     }
@@ -26517,7 +26881,7 @@
         why: FX_FOUND.filter((w) => fx.found.why.includes(w)), note: '', reply: fx.found.note.trim().slice(0, 200), status: 'found', sent: false, round: Ls.round || 1, at: new Date().toISOString() };
       fxSetList(name, { ...Ls, items: Ls.items.concat([F]) }); fx.found = null; fx.view = 'card'; LOG.info('fix.found', { why: F.why.join('+') }); fxRender(); fxDraw();
     }
-    else if (k === 'sync') { fx.min = true; fxRender(); if (!$('syncBtn').hidden) $('syncBtn').click(); else openMbxSend(name, 'fp'); } // beta 3.4: the answers go with Sync
+    else if (k === 'send') { fx.min = true; fxRender(); openMbxSend(name, 'fp'); } // (beta 7.57, no merge) the answers go with the whole project: Sync sends nothing by itself (beta 3.4 to 7.56: Sync now)
   });
   /* for the tests (synthetic records only) */
   const fxTestHooks = {
@@ -26536,7 +26900,8 @@
     },
   };
   /* for the tests (synthetic records only) */
-  const mbxTestHooks = { why: (code) => mbxWhy(code), /* beta 3.3 (QA-10) */ download: async (tid) => { await mbxRefresh(); const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return { ok: false, why: 'not listed' }; const t0 = Date.now(); let par = 4; try { const d = await mbxDownload(it, (f, g, t, X) => { if (X) par = Math.min(par, X.par); }); return { ok: true, size: d.length, ms: Date.now() - t0, par }; } catch (e) { return { ok: false, why: e.message || String(e), code: e.code || '' }; } },
+  const mbxTestHooks = { fake: (it, b64) => { mbxFake = mbxFake || new Map(); mbxFake.set(it.tid, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); mbxIn = [...(mbxIn || []).filter((x) => x.tid !== it.tid), it]; }, open: (tid) => mbxOpenItem(tid, false), autoOpen: (tid) => mbxOpenItem(tid, true), autoOk: (tid) => mbxAutoOk((mbxIn || []).find((x) => x.tid === tid)), /* ((beta 7.57, no merge) tests/regression: an item opened with no mailbox behind it) */
+    why: (code) => mbxWhy(code), /* beta 3.3 (QA-10) */ download: async (tid) => { await mbxRefresh(); const it = (mbxIn || []).find((x) => x.tid === tid); if (!it) return { ok: false, why: 'not listed' }; const t0 = Date.now(); let par = 4; try { const d = await mbxDownload(it, (f, g, t, X) => { if (X) par = Math.min(par, X.par); }); return { ok: true, size: d.length, ms: Date.now() - t0, par }; } catch (e) { return { ok: false, why: e.message || String(e), code: e.code || '' }; } },
     refresh: () => mbxRefresh(), inbox: () => JSON.parse(JSON.stringify(mbxIn)), out: () => JSON.parse(JSON.stringify(S.mbxOut || [])), team: (n) => JSON.parse(JSON.stringify(tmTeam(n || S.project))), noDirect: (v) => { mbxNoDirect = !!v; }, noAuto: (v) => { mbxNoAuto = !!v; }, autoBig: (n) => { MBX_AUTO_BIG = n > 0 ? n : 20 * 1048576; }, autoIn: () => mbxAutoIn(), autoSend: () => mbxAutoSend(), startCheck: () => mbxStartCheck(),
     /* beta 3.3 (QA-06): spans and cables by pole ID; the route with who made what; the same pole twice */
     link: (name, pairs, cab) => { if (S.project !== name) S.project = name; const by = (pid) => (points.find((p) => p.project === name && p.poleId === pid) || {}).id, L = links(), have = new Set(L.map((q) => spanKey(q[0], q[1])));
@@ -26547,7 +26912,6 @@
     route: (name) => { const m = pmeta(name), pid = (id) => (points.find((p) => p.id === id) || {}).poleId || id;
       return { links: (m.links || []).map((q) => [pid(q[0]), pid(q[1]), q[2] || '', ((m.lsrc || {})[spanKey(q[0], q[1])] || {}).o || '']).sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1])),
         fibers: fibers(name).map((f) => ({ n: f.n, cab: f.cab, o: f.o || '', fid: f.fid, path: f.path.map(pid) })).sort((a, b) => a.n - b.n), linksAt: m.linksAt || '' }; },
-    dupM: () => dupM(),
     seed: async (name, n, o) => {
       const prj = name || S.project, made = [], px = (o && o.px) || 48;
       for (let i = 0; i < n; i++) {
@@ -26605,10 +26969,9 @@
     const open = (id) => { const e = $(id); return !!e && !e.hidden; };
     return ['camera', 'editor', 'boxer', 'photoView', 'qrScan', ownBusy ? '' : 'busy', 'askBox', 'pinBox', 'promptBox', 'pickBox'].filter(Boolean).some(open) || !!ed;
   }
-  $('brandBtn').addEventListener('click', () => guard(async () => {
-    if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
-    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this phone.`,
-      [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
+  /** The app loaded again with the newest version: the website's (downloaded whole, then taken), or the page of the new APK. ((beta 7.57) also from a file
+      made with a newer G-eSAA: fileLocked.) */
+  async function appUpdate() {
     persist(); LOG.info('app.reload', { native: NATIVE });
     if (NATIVE && BETA) { // v2.43: a newer beta comes as a new G-eSAA Beta APK, from the beta pre-release
       const gh = /^https:\/\/([^.]+)\.github\.io\/([^/]+)\//.exec(webBase() || '');
@@ -26634,6 +26997,12 @@
         if (reg.waiting && reg.active) { LOG.info('app.update', { how: 'reload' }); await swUse(reg); return; } }
     } finally { busy(false); }
     location.reload();
+  }
+  $('brandBtn').addEventListener('click', () => guard(async () => {
+    if (reloadBlocked()) return; // capture or editing in progress: the tap does nothing
+    if (!(await ask(`Reload ${APP_NAME}?`, `Version ${VER_LABEL}. The app reloads${NATIVE ? ' and checks the website for a newer version' : ' and takes the newest version from the website'}. Your projects, photos and settings stay on this phone.`,
+      [{ label: 'Cancel', value: false }, { label: 'Reload', value: true, primary: true }]))) return;
+    await appUpdate();
   }, 'Not reloaded'));
   // v2.29: no accidental zoom of the whole screen with two fingers (the map, the photo and the drawing keep their own pinch)
   const ownPinch = (t) => !!(t && t.closest && t.closest('#map, #pinMap, #boxWrap, #pvImg, #photoView, #drawWrap, #camStage, .leaflet-container'));
@@ -26899,9 +27268,10 @@
     const fig = ppFigures(), gview = deskOn() && !st.gcap && !!window.GeGlobe; ppHead();
     const list = names.filter((n) => !q || String(n).toUpperCase().includes(q)).map((name) => ({ name, t: fig(name).t, kind: projKind(name), terr: group === 'terr' ? ppTerr(name) : '' }));
     list.sort((x, y) => (sort === 'name' ? 0 : sort === 'new' ? (y.t > x.t) - (y.t < x.t) : (x.t > y.t) - (x.t < y.t)) || String(x.name).localeCompare(String(y.name), undefined, { numeric: true }));
+    const pfT = group ? null : pfPaneRows(q, (n) => fig(n).t, sort); // (beta 7.57, project folders) with a folder: the list as a tree, folders first (not while grouped by category or territory)
     const gKey = (x) => (group === 'cat' ? x.kind : group === 'terr' ? x.terr || '' : '');
     const gLbl = (k) => (group === 'cat' ? (k === 'survey' ? 'SURVEY' : k.toUpperCase()) : k || 'No territory');
-    const keys = [...new Set(list.map(gKey))].sort((a, c) => (group === 'cat' ? PP_KIND.indexOf(a) - PP_KIND.indexOf(c) : (a === '') - (c === '') || a.localeCompare(c, undefined, { numeric: true })));
+    const keys = pfT ? [''] : [...new Set(list.map(gKey))].sort((a, c) => (group === 'cat' ? PP_KIND.indexOf(a) - PP_KIND.indexOf(c) : (a === '') - (c === '') || a.localeCompare(c, undefined, { numeric: true })));
     for (const k of keys) {
       const rowsOf = list.filter((x) => gKey(x) === k), fk = `${group}:${k}`, folded = !!(group && st.fold && st.fold[fk]);
       if (group) { // a group's heading folds and unfolds it (kept)
@@ -26911,7 +27281,8 @@
         box.appendChild(h);
       }
       if (folded) continue;
-      for (const { name, t } of rowsOf) {
+      for (const { name, t, pf, d } of pfT || rowsOf) {
+      if (pf) { box.appendChild(pfFolderRow(pf)); continue; } // (beta 7.57) a folder's row
       const m = pmeta(name), work = name === S.project, kind = projKind(name), acc = m.mode === 'acceptance', fg = fig(name);
       const n = acc ? fg.n : fg.poles;
       const r = document.createElement('div'); r.className = `pp-row${work ? ' on' : ''}${ppLit === name ? ' lit' : ''}`; r.style.setProperty('--c', ppColor(name)); r.dataset.name = name;
@@ -26936,11 +27307,11 @@
       if (tmHooks.ppIcons) tmHooks.ppIcons(name).forEach((x) => acts.appendChild(x));
       acts.append(ob, mb);
       const sub2 = document.createElement('span'); sub2.className = 'pp-sub'; sub2.append(meta, acts);
-      r.append(cb, sw, nb, sub2); box.appendChild(r);
+      r.append(cb, sw, nb, sub2); if (pfT) pfRowMark(r, PF.pkey(name), d); box.appendChild(r);
       }
     }
     if (!names.length) box.innerHTML = '<p class="hint">No project yet: + New.</p>';
-    else if (!list.length) box.innerHTML = `<p class="hint">No project matches “${C.xmlEsc($('ppQ').value.trim())}”.</p>`;
+    else if (!list.length && !(pfT && pfT.length)) box.innerHTML = `<p class="hint">No project matches “${C.xmlEsc($('ppQ').value.trim())}”.</p>`;
   }
   /** v2.43 beta 2.1: a small icon button of the pane (its name shows on hover and to screen readers). */
   function ppIcon(kind, label, title) {
@@ -26983,7 +27354,9 @@
     const m = pmeta(name), acc = m.mode === 'acceptance', menu = $('ppMenu'); menu.innerHTML = '';
     const items = [...(name !== S.project ? [['Open this project', () => ppOpen(name), 'first']] : []), ['Zoom to the project', () => ppGo(name)], ['Share…', () => guard(() => shareProject(name))],
       [acc ? 'Export…' : 'Export plan…', () => ppAct(name, () => { exportPick = acc ? null : 'doDxf'; planExport = !acc; $('exportBtn').click(); })], /* beta 6.7 (UX step 3): as the Drawing's Export plan */
-      [m.completedAt ? 'Undo complete…' : 'Mark complete…', () => ppAct(name, () => $('doneBtn').click())], null,
+      [m.completedAt ? 'Undo complete…' : 'Mark complete…', () => ppAct(name, () => $('doneBtn').click())],
+      ...(pfOn() ? [['Move to folder…', () => guard(() => pfMoveAsk(pfMenuKeys(name)), 'Move to folder')], ['Cut', () => pfCut(pfMenuKeys(name))], ...(pfClip ? [['Paste here', () => pfPaste(pfIntoOf(PF.pkey(name)))]] : [])] : []), /* (beta 7.57, project folders) once there is a folder; several rows picked and this one among them: all of them */
+      null,
       ['Delete…', () => guard(() => deleteProject(name)), 'del']];
     for (const it of items) {
       if (!it) { menu.appendChild(document.createElement('hr')); continue; }
@@ -26991,7 +27364,7 @@
       b.addEventListener('click', () => { ppMenuClose(); LOG.info('pane.menu', { what: it[0].replace('…', '') }); it[1](); }); menu.appendChild(b);
     }
     const pr = $('projPane').getBoundingClientRect(), br = btn.getBoundingClientRect();
-    menu.style.top = `${Math.min(br.bottom - pr.top + 4, pr.height - 266)}px`; menu.hidden = false;
+    menu.hidden = false; menu.style.top = `${Math.max(4, Math.min(br.bottom - pr.top + 4, pr.height - Math.max(266, menu.offsetHeight + 8)))}px`; // ((beta 7.57) a longer menu still fits)
     menu.querySelector('button').focus({ preventScroll: true });
   }
   document.addEventListener('click', (e) => { if (ppMenuFor && !(e.target.closest && e.target.closest('#ppMenu, .pp-more, .pp-ico'))) ppMenuClose(); });
@@ -27064,12 +27437,15 @@
      (#cefSheet): its drawing engine is unchanged, and its names and styles never meet the app's. This part is the app's side of it
      (window.__cefHost): the plan is kept in its project (meta.cef), its photos come from the app's camera and stay in the photo store,
      the logos come from the app, exports go through the app's save and share with who exported them, and an accepted task is view-only.
-     A plan travels whole with its project (Share, backup, the team mailbox): the one saved later wins, and it keeps who saved it. ((stage 40, item 159) a plan
-     from an app that dates its parts (T, G: cefDate) is put together with this phone's part by part: cefJoin)
+     A plan travels whole with its project (Share, backup, the team mailbox) and keeps who saved it. ((beta 7.57, no merge) it is taken as the file
+     holds it, with its project (Replace, Keep both or a new project): cefTake; until 7.56 the one saved later won, or the two were put together part by part)
      meta.cef = { plans: [{ id, pin (the site pin's record id; '' in a CEF-Plan project), sk (the sketch), at, by, o (who saved it), made }],
                   gone: { id: when it was deleted } }
      A phone on an older version keeps meta.cef as it came (it does not know it) and sends it back unchanged; it shows no CEF plan. */
   const CEF_P = 'CEF-plan', CEF_MAX = 600000, CEF_PAGE = 'vendor/cef/cef.html';
+  /* (beta 7.57, part E, item E18) How many CEF plans one project keeps (it was 40: the 41st was lost at the next read) and how many
+     "deleted" marks (it was 200). Well above real use; when it is reached, it is said (cefSave, cefClean), never a plan dropped quietly. */
+  const CEF_PLANS_MAX = 500, CEF_GONE_MAX = 5000, cefMaxSaid = new Set();
   let cefNow = null, cefShot = null, cefShotT = 0;
   const cefMe = () => { const u = S.user || {}; return String(u.email || u.mobile || u.name || '').trim().toLowerCase(); };
   const isCefProj = (name) => { const n = name || S.project; return !!n && !isAcc(n) && svPurpose(n) === CEF_P; };
@@ -27078,55 +27454,34 @@
   function cefClean(c, strict) {
     if (!c || typeof c !== 'object') return null;
     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
-    const dt = (x) => { if (!x || typeof x !== 'object' || Array.isArray(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }; // ((stage 40, item 159) each part's date: T, G)
-    const plans = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk).slice(0, 40)
+    const all = (Array.isArray(c.plans) ? c.plans : []).filter(cefOk);
+    if (all.length > CEF_PLANS_MAX && !cefMaxSaid.has('read')) { cefMaxSaid.add('read'); LOG.warn('cef.plans.max', { n: all.length, max: CEF_PLANS_MAX }); } // (beta 7.57, E18) said once, with counts only
+    const plans = all.slice(0, CEF_PLANS_MAX)
       .filter((p) => { if (!strict) return true; try { return JSON.stringify(p.sk).length <= CEF_MAX; } catch (e) { return false; } })
-      .map((p) => { const T = dt(p.T); return { id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40), ...(T ? { T, G: dt(p.G) || {} } : {}) }; });
+      .map((p) => ({ id: p.id, pin: typeof p.pin === 'string' ? p.pin.slice(0, 40) : '', sk: p.sk, at: s(p.at, 40), by: s(p.by, 100), o: s(p.o, 120), made: s(p.made || p.at, 40) })); // ((beta 7.57, no merge) a copy's part dates (T, G, kept for a merge part by part until 7.56) are not kept
     const gone = {};
-    if (c.gone && typeof c.gone === 'object') Object.entries(c.gone).slice(0, 200).forEach(([k, t]) => { if (typeof t === 'string' && k.length <= 40) gone[k] = t.slice(0, 40); });
+    if (c.gone && typeof c.gone === 'object') { // (beta 7.57, E18) above CEF_GONE_MAX, the newest marks are kept (a plan deleted last never comes back)
+      const g = Object.entries(c.gone).filter(([k, t]) => typeof t === 'string' && k.length <= 40);
+      if (g.length > CEF_GONE_MAX) g.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+      g.slice(0, CEF_GONE_MAX).forEach(([k, t]) => { gone[k] = t.slice(0, 40); });
+    }
     return { plans, gone };
   }
   const cefOf = (name) => cefClean(pmeta(name).cef) || { plans: [], gone: {} };
   const cefPlans = (name) => cefOf(name).plans;
-  /** (stage 40, item 159) A plan's parts (its drawing, put together part by part at a merge, shCefGo) and their dates. */
-  const cefDated = (p) => (p ? { parts: p.sk, T: p.T, G: p.G, at: p.at } : null);
-  /** A plan as written: changed since the kept one (old), each part changed dated with its save; else as it was, with its dates. */
-  function cefDate(p, old) {
-    if (!p || !p.sk || typeof p.sk !== 'object') return p;
-    if (old && old.at === p.at && (old.sk === p.sk || JSON.stringify(old.sk) === JSON.stringify(p.sk))) return old.T ? { ...p, T: old.T, G: old.G || {} } : p;
-    const d = shDate(cefDated(old), p.sk, shCefGo, p.at), { T, G, ...r } = p;
-    return JSON.stringify(d).length > CEF_MAX / 2 ? r : { ...r, T: d.T, G: d.G };
-  }
-  /** Writes a project's CEF plans (raw: as they are, put together at a merge; else each plan changed dated part by part, cefDate). */
-  function cefPut(name, G, raw) {
-    if (!raw && G && Array.isArray(G.plans)) { const was = cefOf(name).plans; G = { ...G, plans: G.plans.map((p) => cefDate(p, was.find((x) => x.id === (p && p.id)))) }; }
+  /** Writes a project's CEF plans. */
+  function cefPut(name, G) {
     S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), cef: G }; persist();
-  }
-  /** A plan that came (P) put together with this phone's (L) part by part, when P keeps its parts' dates; null: the old rule (the one saved later, whole). */
-  function cefJoin(L, P) {
-    if (!L || !P || !P.T) return null;
-    const j = shJoin(cefDated(L), cefDated(P), shCefGo); if (!j) return null;
-    if (!j.took && !j.gone) return { p: null, took: 0, gone: 0, kept: j.kept };
-    const sk = j.parts; let n = 0; try { n = JSON.stringify(sk).length; } catch (e) { return null; }
-    if (n > CEF_MAX || !cefOk({ id: L.id, sk })) return null;
-    const mine = !L.o || L.o === cefMe(), w = mine || String(L.at) >= String(P.at) ? L : P;
-    return { p: { id: L.id, pin: L.pin || P.pin || '', sk, at: j.at, by: w.by, o: w.o, made: [L.made, P.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G }, took: j.took, gone: j.gone, kept: j.kept };
   }
   /** The photos of a plan: ids of the photo store (made by this part only: cefp…). */
   const cefPhotoIds = (p) => ((p && p.sk && Array.isArray(p.sk.photos)) ? p.sk.photos : []).map((x) => x && x.id).filter((x) => typeof x === 'string' && /^cefp[A-Za-z0-9]{4,40}$/.test(x));
   const cefLabel = (p) => { const s = (p && p.sk && p.sk.site) || {}; return String(s.id || s.name || 'the site').slice(0, 60); };
   /** The photos that travel with a project's CEF plans (since: only of the plans saved after that time). */
   function cefPids(name, since) { const o = []; cefPlans(name).forEach((p) => { if (!since || String(p.at || '') > since) o.push(...cefPhotoIds(p)); }); return o; }
-  /** How many CEF plans of a project this user saved or deleted after a time (Share → Only the changes, the team mailbox). */
+  /** How many CEF plans of a project this user saved or deleted after a time (the team mailbox: what changed since the last send). */
   function cefChanged(name, since) {
     const me = cefMe(), G = cefOf(name), t0 = String(since || '');
     return G.plans.filter((p) => String(p.at || '') > t0 && (!p.o || p.o === me)).length + Object.values(G.gone).filter((t) => t > t0).length;
-  }
-  /** How many plans of a file would be taken on this phone (the question before an update is applied). */
-  function cefIncoming(fm, proj) {
-    const inc = cefClean(fm && fm.cef, true); if (!inc) return 0;
-    const G = allProjects().includes(proj) ? cefOf(proj) : { plans: [], gone: {} };
-    return inc.plans.filter((P) => { const L = G.plans.find((x) => x.id === P.id), J = cefJoin(L, P); return !(G.gone[P.id] && G.gone[P.id] >= String(P.at || '')) && (!L || (J ? !!J.p : String(P.at || '') > String(L.at || ''))); }).length; // ((stage 40, item 159) put together part by part: when a part would be taken)
   }
   /** Why the plan of the open project can only be looked at ('': it can be changed): a task the coordinator accepted (QA-09). */
   function cefLockText(name) { if (name !== S.project || !tmHooks.locked) return ''; const t = tmHooks.locked(); return t ? String(t) : ''; }
@@ -27148,7 +27503,7 @@
       is not there leaves its box empty. No logo is ever drawn by the app. */
   async function cefLogos() {
     const out = {};
-    try { const r = await logoGet(); if (r && r.data) out.vendor = `data:${r.type || 'image/png'};base64,${r.data}`; } catch (e) { /* none */ }
+    try { const r = await logoFor(S.project); if (r && r.data) out.vendor = `data:${r.type || 'image/png'};base64,${r.data}`; } catch (e) { /* none */ }
     try {
       const P = pol(), b = P.cefLogo || (P.logos && P.logos.left) || '';
       if (b) out.client = `data:image/jpeg;base64,${b}`;
@@ -27283,14 +27638,32 @@
         proj: own ? {} : (({ site, pla, serial }) => ({ name: site, pla, ser: serial }))(siteDetailsOf(c.name)), /* (beta 7.40, CEF site label) Project details' Site name, PLA ID and Serial Number, for the CEF's site label only (its cover and title block print the CEF's own details); ((stage 36, item 129) none for a site with a SITE NAME / ID of its own: they are the project's site's) */
         gps: 'geolocation' in navigator, canLogo: cefCanLogo(), logoNote: cefLogoNote(), guide: S.cefGuide !== false, sign: cefSign(), dxf: cefDxfSet(), ...(c.over || {}) } }; // (beta 4.2: sign, the names on the sheet; beta 4.3: dxf, the choices of the DXF)
   }
+  /** (beta 7.57, E4) The owner: opening a blank CEF plan could delete a teammate's real plan. Whether a plan has anything on it: an element, a run, a gate,
+      a point of a cable, a photo, a label, a text changed on the Sheets, or site details typed other than the project's (fix: cefFixOf's). Changing only
+      the site's kind or size on an empty plan is not enough. */
+  function cefDrawn(sk, fix) {
+    if (!sk || typeof sk !== 'object') return false;
+    const n = (a) => (Array.isArray(a) ? a.length : 0), o = (x) => (x && typeof x === 'object' ? Object.keys(x).length : 0), t = (v) => String(v == null ? '' : v).trim();
+    const si = sk.site && typeof sk.site === 'object' ? sk.site : {}, r = sk.route && typeof sk.route === 'object' ? sk.route : {};
+    if (n(sk.els) || n(sk.runs) || n(sk.gates) || n(sk.photos) || o(sk.lab) || o(si.stx) || o(si.own)) return true;
+    if (Object.values(r).some((c) => c && typeof c === 'object' && n(c.pts))) return true;
+    const f = { ...((fix && fix.site0) || {}), link: (fix && fix.link) || '' };
+    return ['name', 'id', 'lat', 'lon', 'serial', 'link'].some((k) => t(si[k]) !== '' && t(si[k]) !== t(f[k]));
+  }
   /** The editor saves as the user works. Nothing is written when the sketch did not change, so that looking at a plan never makes it
-      the later one at a merge. */
+      the later one at a merge. (beta 7.57, E4) A new plan is not kept until something is on it (cefDrawn): a blank plan opened and closed is
+      never saved, so it never becomes a pin's plan. */
   function cefSave(str) {
     const c = cefNow; if (!c || typeof str !== 'string' || str.length > CEF_MAX || cefLockText(c.name)) return false;
     let sk; try { sk = JSON.parse(str); } catch (e) { return false; }
     if (!cefOk({ id: c.id, sk })) return false;
     const G = cefOf(c.name), i = G.plans.findIndex((p) => p.id === c.id), now = new Date().toISOString();
     if (i >= 0 && JSON.stringify(G.plans[i].sk) === str) return true;
+    if (i < 0 && !cefDrawn(sk, cefFixOf(c.name, c.pin))) return true; // (beta 7.57, E4) nothing on it yet: not kept (nothing to save is not a failure)
+    if (i < 0 && G.plans.length >= CEF_PLANS_MAX) { // (beta 7.57, E18) the project is full: said (once for this plan), not saved, never dropped later
+      if (!cefMaxSaid.has(c.id)) { cefMaxSaid.add(c.id); LOG.warn('cef.plans.full', { n: G.plans.length, max: CEF_PLANS_MAX }); toast(`Not saved: this project already has ${CEF_PLANS_MAX} CEF plans, the most one project keeps. Delete a plan it no longer needs, or draw this site in another project.`, 9000); }
+      return false;
+    }
     const rec = { id: c.id, pin: c.pin || '', sk, at: now, by: (S.user && S.user.name) || '', o: cefMe(), made: i >= 0 ? G.plans[i].made || now : now };
     if (i >= 0) G.plans[i] = rec; else G.plans.push(rec);
     delete G.gone[c.id]; cefPut(c.name, G);
@@ -27427,6 +27800,11 @@
     return { name: String(t.name || ''), text: t.text, look: t.look || null, kind: t.kind || 'client', note: String(t.note || ''), test: !!t.test, /* (stage 11, templates) its files say _TEST */ fields: { CLIENT: sfGet(F, /client|customer/i) || String(t.client || ''), DWG_NO: sfGet(F, /\bdwg\b|drawing\s*(no|num)/i), ISSUE_NO: iss, REV: iss } };
   }
   async function cefDxfLib() { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); return window.GeDxfTpl; }
+  /** ((beta 7.57, the Dec 14 scan, C10, C11) what an export left out, in words: in a line ('' when nothing), and for the README (each name). */
+  const leftSay = (ph, nt, miss) => [ph.length ? `${ph.length} photo${ph.length === 1 ? '' : 's'}` : '', nt.length ? `${nt.length} photo${nt.length === 1 ? '' : 's'} added on the Drawing` : '', miss.size ? `${miss.size} picture${miss.size === 1 ? '' : 's'} in the PDF` : ''].filter(Boolean).join(', ');
+  const leftLines = (ph, nt, miss) => [...(ph.length ? [`Photos left out (${ph.length}): the photo of ${ph.join(', ')} could not be read on this phone (missing or damaged): the plan has none for ${ph.length === 1 ? 'it' : 'them'}. Take it again or get the project again with its photos.`] : []),
+    ...(nt.length ? [`Photos added on the Drawing left out (${nt.length}): ${nt.length === 1 ? 'its picture is' : 'their pictures are'} not on this phone (added on another phone, or deleted). Get the project again with its photos, or add ${nt.length === 1 ? 'it' : 'them'} again on the Drawing.`] : []),
+    ...(miss.size ? [`Pictures the PDF could not use (${miss.size}): ${[...miss].join(', ')}: an empty frame in the PDF (the DXF names them: keep the JPGs next to it).`] : [])];
   /** A DXF the editor made on the CEF template, printed as the plan's PDF (o.images: the photos and logos by file name, JPEG or PNG). */
   async function cefTplPdf(text, o) {
     if (!window.GeDxfTpl) await loadScript('dxftpl.js'); if (!window.GeDxfPdf) await loadScript('dxfpdf.js');
@@ -27438,6 +27816,7 @@
     const deflate = 'CompressionStream' in window ? async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
     const pdf = await window.GeDxfPdf.toPdf(String(text), { images, title: String((o && o.title) || 'CEF plan').slice(0, 120), deflate });
     LOG.info('cef.tplpdf', { sheets: pdf.report.sheets.length, pictures: pdf.report.pictures, missing: pdf.report.missing.length, mb: +(pdf.length / 1048576).toFixed(2) });
+    if (pdf.report.missing.length) toast(`The CEF plan’s PDF: ${pl2(pdf.report.missing.length, 'picture')} could not be used (${pdf.report.missing.slice(0, 3).join(', ')}${pdf.report.missing.length > 3 ? '…' : ''}): an empty frame there`, 7000); // ((beta 7.57, C10) before: in the log only)
     return pdf;
   }
   /** The export's ZIP, made by the app: the editor's files, each photo as the photo store keeps it, and who exported it. */
@@ -27510,48 +27889,30 @@
     tplTest: () => (tplTestFor('cef') ? TPL_TEST_SAY : ''), // ((stage 11, templates) the testing CEF template is used on this phone: said in the editor's Export)
     pref: (k, v) => { if (k === 'guide') { S.cefGuide = v !== false; persist(); } else if (k === 'dxf') { const g = v && typeof v === 'object' ? v : {}; S.cefDxf = { det: !!g.det, ph: !!g.ph, old: !!g.old }; persist(); } } }; // (beta 4.3: the pages and the kind of the CEF DXF)
 
-  /** A project that came in a file or through the team mailbox: its CEF plans. A plan is taken whole: the one saved later wins, and it
-      keeps who saved it and when ((stage 40, item 159) one with its parts' dates: put together part by part, cefJoin). One plan for a site pin (one for a CEF-Plan project). o.cefSaid: the merge line. */
-  async function cefMerge(z, pre, proj, fm, o) {
+  /** A project that came in a file, a backup or through the team mailbox: its CEF plans, with their photos. (beta 7.57, no merge) They are taken as the
+      file holds them: the project is new here (Replace deleted this phone's copy first; Keep both and Open make a new one), so nothing is put together
+      with this phone's. A plan the file itself marks deleted after it was saved is left out; one plan for a site pin (one for a CEF-Plan project): a file
+      with two for one pin keeps the one saved later. o.cefSaid: the line said after it is opened. */
+  async function cefTake(z, pre, proj, fm, o) {
     const inc = cefClean(fm && fm.cef, true); if (!inc || !S.meta || !S.meta[proj]) return;
-    const fresh = !!o.fresh, who = (o.update && o.update.from) || '', said = [];
-    const G = fresh ? { plans: [], gone: {} } : cefOf(proj);
-    const take = async (P) => {
+    const G = { plans: [], gone: { ...inc.gone } }, dropped = [];
+    for (const P of inc.plans) if (!(inc.gone[P.id] && inc.gone[P.id] >= String(P.at || ''))) G.plans.push(P);
+    const one = svPurpose(proj) === CEF_P, by = new Map(); // two phones that each started the plan of one site: the one saved later is kept
+    for (const P of G.plans.slice()) {
+      const k = one ? '' : P.pin || `#${P.id}`, q = by.get(k); if (!q) { by.set(k, P); continue; }
+      const keep = String(P.at || '') > String(q.at || '') ? P : q, lose = keep === P ? q : P;
+      by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(lose.id);
+    }
+    for (const P of G.plans) {
       for (const pid of cefPhotoIds(P)) {
         try { const clean = await z.get(`${pre}photos/${pid}.jpg`), thumb = await z.get(`${pre}thumbs/${pid}.jpg`);
           if (clean || thumb) await dbPut('photos', { id: pid, clean: clean && new Blob([clean], { type: 'image/jpeg' }), thumb: thumb && new Blob([thumb], { type: 'image/jpeg' }) });
         } catch (e) { /* the plan comes without that picture */ }
       }
-    };
-    const from = (P) => P.by || who || 'the sender';
-    for (const P of inc.plans) {
-      const i = G.plans.findIndex((x) => x.id === P.id), L = i >= 0 ? G.plans[i] : null, tomb = G.gone[P.id] || '';
-      if (tomb && tomb >= String(P.at || '')) continue; // deleted on this phone after it was saved there: it stays deleted
-      const J = cefJoin(L, P); // ((stage 40, item 159) both phones' changes: each part's later change, cefJoin)
-      if (!L) { G.plans.push(P); await take(P); if (!fresh) said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
-      else if (J && J.p) { G.plans[i] = J.p; await take(P); const n = J.took + J.gone; said.push(`CEF plan of ${cefLabel(J.p)}: ${n} change${n === 1 ? '' : 's'} from ${from(P)} added, yours kept`); }
-      else if (J && !J.p) { if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`); }
-      else if (String(P.at || '') > String(L.at || '')) { G.plans[i] = P; await take(P); said.push(`CEF plan of ${cefLabel(P)}: taken from ${from(P)}`); }
-      else if (String(L.at || '') > String(P.at || '')) said.push(`CEF plan of ${cefLabel(L)}: kept as on this phone (saved later here)`);
     }
-    const dropped = [];
-    for (const [id, t] of Object.entries(inc.gone)) {
-      const i = G.plans.findIndex((x) => x.id === id);
-      if (i >= 0 && String(G.plans[i].at || '') <= t) { said.push(`CEF plan of ${cefLabel(G.plans[i])}: deleted, as on the other phone`); dropped.push(...cefPhotoIds(G.plans[i])); G.plans.splice(i, 1); }
-      if (!G.gone[id] || G.gone[id] < t) G.gone[id] = t;
-    }
-    const one = svPurpose(proj) === CEF_P, by = new Map(); // two phones that each started the plan of one site: the one saved later is kept
-    for (const P of G.plans.slice()) {
-      const k = one ? '' : P.pin || `#${P.id}`, q = by.get(k); if (!q) { by.set(k, P); continue; }
-      const keep = String(P.at || '') > String(q.at || '') ? P : q, lose = keep === P ? q : P;
-      by.set(k, keep); G.plans = G.plans.filter((x) => x !== lose); G.gone[lose.id] = new Date().toISOString(); dropped.push(...cefPhotoIds(lose));
-      said.push(`CEF plan of ${cefLabel(keep)}: two were started; the one saved later is kept (${keep.by || 'no name'})`);
-    }
-    cefPut(proj, G, true);
-    if (dropped.length) cefSweep(dropped, '').catch(() => {});
-    if (fresh && G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
-    else if (said.length) o.cefSaid = [...new Set(said)].join('; ');
-    if (o.cefSaid) LOG.info('cef.merge', { plans: G.plans.length, lines: said.length, fresh });
+    cefPut(proj, G);
+    if (G.plans.length) o.cefSaid = `${G.plans.length} CEF plan${G.plans.length === 1 ? '' : 's'}`;
+    if (o.cefSaid) LOG.info('cef.take', { plans: G.plans.length, left: dropped.length });
   }
   /** Deletes the CEF plan of a site pin (asked first). The deletion travels with the project. */
   async function cefDelete(name, id) {
@@ -27566,7 +27927,8 @@
   cefHooks.open = (name, o) => guard(() => cefOpen(name, o), 'CEF plan not opened');
   cefHooks.closed = cefClosed; cefHooks.camClosed = cefCamClosed; cefHooks.photo = cefGotPhoto;
   cefHooks.pickClosed = () => { cefPickClear(); if (!cefPickOn) return; cefPickOn = false; if (cefShot && !cefShot.busy) { const w = cefShot; cefShot = null; w.res(null); } }; // (Back: nothing added)
-  cefHooks.pids = cefPids; cefHooks.changed = cefChanged; cefHooks.count = cefIncoming; cefHooks.merge = cefMerge; cefHooks.setLogo = cefSetLogoRow; cefHooks.canLogo = cefCanLogo; cefHooks.planFiles = cefPlanFiles; cefHooks.plansN = (n) => cefPlans(n || S.project).length;
+  cefHooks.pids = cefPids; cefHooks.changed = cefChanged; cefHooks.take = cefTake; cefHooks.setLogo = cefSetLogoRow; cefHooks.canLogo = cefCanLogo; cefHooks.planFiles = cefPlanFiles; cefHooks.plansN = (n) => cefPlans(n || S.project).length;
+  cefHooks.inFile = (fm) => { const c = cefClean(fm && fm.cef, true); return c ? c.plans.length : 0; }; // ((beta 7.57, no merge) the CEF plans of a file's project (said before it is opened))
   /** What is on the plan of a CEF-Plan project (0: nothing yet): its task is in progress, and can be completed, once there is something. */
   cefHooks.started = (name) => { if (!isCefProj(name)) return 0; const p = cefPlans(name)[0], sk = (p && p.sk) || {}; return (Array.isArray(sk.els) ? sk.els.length : 0) + (Array.isArray(sk.runs) ? sk.runs.length : 0); };
   cefHooks.drop = async (name) => { const pids = cefPids(name); if (pids.length) await cefSweep(pids, name); };
@@ -27690,7 +28052,6 @@
      meta.splice2 = { v: 2, A: the answers (the joins, the enclosures, the TBFs…), D: the page's data overrides (D.rec renames, D.odf / D.run
      sizes as the page last knew them: kept as given, not read here), E: the drawing's edits, title: the title block's edits,
      set: { tube, detOne… }, at, by, o, made }. The page reads saved2 first; a project with only v1 is upgraded by the page once.
-     ((stage 40, item 159) and T, G: when each part was changed or taken away (splicePut2), for a merge part by part (splJoin); none from an older app)
      (stage 26) The pure part: tests/splice-v2.test.cjs runs it on its own (from this line to its end). */
   const splObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   /** A project's splicing work (v2), well formed (null: none, or not readable). */
@@ -27699,16 +28060,7 @@
     const D = splObj(s.D) || {}, E = splObj(s.E) || {}, title = splObj(s.title) || {}, set = splObj(s.set) || {};
     let n = 0; try { n = JSON.stringify({ A: s.A, D, E, title, set }).length; } catch (e) { return null; } if (n > SPL_MAX) return null;
     const t = (v, k) => String(v == null ? '' : v).slice(0, k);
-    const dt = (x) => { if (!splObj(x)) return null; const o = {}; let n = 0; for (const [k, v] of Object.entries(x)) if (typeof v === 'string' && k.length <= 600 && n++ < 20000) o[k] = v.slice(0, 40); return o; }, T = dt(s.T); // ((stage 40, item 159) each part's date, when the app that saved it keeps them: T, G)
-    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40), ...(T ? { T, G: dt(s.G) || {} } : {}) };
-  }
-  /** Which copy a merge keeps (v1 and v2 alike): 'take' the incoming one; 'started' ours (the incoming one was never started: it never
-      replaces real answers, whatever its time); 'later' ours (saved later here); '' nothing to say (the same time, or nothing came). */
-  function splMergeWhich(cur, inc) {
-    if (!inc) return '';
-    if (cur && cur.A && cur.A.started && !(inc.A && inc.A.started)) return 'started';
-    if (!cur || String(inc.at) > String(cur.at)) return 'take';
-    return String(cur.at) > String(inc.at) ? 'later' : '';
+    return { v: 2, A: s.A, D, E, title, set: { ...set, tube: set.tube === 'fresh' ? 'fresh' : 'lowest' }, at: t(s.at, 40), by: t(s.by, 100), o: t(s.o, 120), made: t(s.made || s.at, 40) }; // ((beta 7.57, no merge) a copy's part dates (T, G, kept for a merge part by part until 7.56) are not kept
   }
   /** The BOQ's splicing group from the splicing pipeline's count (its .boq): the fiber splices by enclosure (straight splices included),
       the fiber terminations by ODF or dummy NAP, the patch cords (a bypass). nameOf(id): a record's name ('' : the id as given).
@@ -27726,15 +28078,8 @@
   /** Started: the v2 work when there is some (the page writes it only once started), else the v1 answers. */
   const spliceStarted = (name) => { const s2 = spliceOf2(name); if (s2) return !!s2.A.started; const s = spliceOf(name); return !!(s && s.A && s.A.started); };
   function splicePut(name, s) { S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice: s }; persist(); }
-  /** (stage 40, item 159) The splicing details' parts (what is put together part by part at a merge) and their dates (s: a kept copy). */
-  const splParts = (s) => ({ A: s.A, D: s.D || {}, E: s.E || {}, title: s.title || {}, set: s.set || {} });
-  const splDated = (s) => (s ? { parts: splParts(s), T: s.T, G: s.G, at: s.at } : null);
-  /** Writes the v2 work; each part changed dated with the save (raw: as it is, a copy put together at a merge). Dates too many to keep: none (the old rule). */
-  function splicePut2(name, s, raw) {
-    let w = s;
-    if (!raw && s && splObj(s.A)) { const d = shDate(splDated(spliceOf2(name)), splParts(s), shSplGo, s.at), { T, G, ...r } = s; w = JSON.stringify(d).length > SPL_MAX ? r : { ...r, T: d.T, G: d.G }; }
-    S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: w }; persist();
-  }
+  /** Writes the v2 work as it is. ((beta 7.57, no merge) no part dates are kept: until 7.56 each part changed was dated for a merge part by part) */
+  function splicePut2(name, s) { const { T, G, ...w } = s || {}; S.meta = S.meta || {}; S.meta[name] = { ...pmeta(name), splice2: s ? w : s }; persist(); }
   const splCables = (name) => fibers(name).some((f) => f.path.length > 1);
   /** What the page is given: the survey records (no photos) and the cable RUNs as Route has them, and the title block as the plan's. */
   /** (stage 29, item 77, the owner: "the pmi shows 1,045 meters of new cable but the SLD only shows 845 meters") A cable run's length as the
@@ -28354,42 +28699,18 @@
     }
   }
   splHooks.pids = splPids; splHooks.drop = async (name) => { const p = splPids(name); if (p.length) await splSweep(p, name); };
-  /** (stage 40, item 159) The v2 work that came (inc) put together with this phone's (cur) part by part, when the copy that came keeps its parts' dates and
-      neither rule of a whole copy applies (ours started, theirs never: ours kept); null: the old rule (the one saved later, whole). { s, took, gone, kept } */
-  function splJoin(cur, inc) {
-    if (!cur || !inc || !inc.T || splMergeWhich(cur, inc) === 'started') return null;
-    const j = shJoin(splDated(cur), splDated(inc), shSplGo); if (!j) return null;
-    if (!j.took && !j.gone) return { s: null, took: 0, gone: 0, kept: j.kept };
-    const P = j.parts, mine = !cur.o || cur.o === cefMe(), w = mine || String(cur.at) >= String(inc.at) ? cur : inc, A = splObj(P.A) ? P.A : {};
-    if (cur.A.started || inc.A.started) A.started = true;
-    const s = spliceClean2({ v: 2, ...P, A, at: j.at, by: w.by, o: w.o, made: [cur.made, inc.made].filter(Boolean).sort()[0] || j.at, T: j.T, G: j.G });
-    return s ? { s, took: j.took, gone: j.gone, kept: j.kept } : null;
-  }
-  /** A project that came in a file or through the team mailbox: its splicing answers, taken whole (the one saved later wins). ((stage 40, item 159) the v2
-      work from an app that dates its parts: put together part by part, splJoin) */
-  async function spliceMerge(z, pre, proj, fm, o) {
+  /** A project that came in a file or through the team mailbox: its splicing work came whole with its details ((beta 7.57, no merge) always: after
+      Replace, Keep both or Open, nothing of it is put together with a copy on this phone (until 7.56: the one saved later, or part by part));
+      its photos from the file, and the word for the toast. */
+  async function spliceTake(z, pre, proj, fm, o) {
     const inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2); if ((!inc && !inc2) || !S.meta || !S.meta[proj]) return;
-    if (o.fresh) { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details'; return; } // (a new project took the sender's whole details already) ((stage 28) and its photos from the file)
-    // (stage 26) each version on its own, by the same rule (a copy never started never replaces real answers, whatever its time); the v2 work is what the page shows: its word is said
-    const say = (w, from) => (w === 'take' ? `Splicing details: taken from ${from}` : w === 'started' ? 'Splicing details: kept as on this phone (the other copy was not started)' : w === 'later' ? 'Splicing details: kept as on this phone (saved later here)' : '');
-    const by = (x) => x.by || (o.update && o.update.from) || 'the sender', w1 = inc ? splMergeWhich(spliceOf(proj), inc) : '', J = inc2 ? splJoin(spliceOf2(proj), inc2) : null;
-    let w2 = inc2 ? splMergeWhich(spliceOf2(proj), inc2) : '';
-    if (J) w2 = J.s ? 'join' : J.kept ? 'later' : ''; // ((stage 40, item 159) put together: each part's later change)
-    if (w1 === 'take') splicePut(proj, inc);
-    if (w2 === 'take') { await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, inc2, true); } // ((stage 28) its photos from the file first)
-    if (w2 === 'join') { await splPhotosIn(z, pre, J.s).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); splicePut2(proj, J.s, true); }
-    const n = J ? J.took + J.gone : 0, said = w2 === 'join' ? `Splicing details: ${n} change${n === 1 ? '' : 's'} from ${by(inc2)} added, yours kept` : '';
-    o.splSaid = said || say(w2, inc2 && by(inc2)) || say(w1, inc && by(inc)) || o.splSaid;
-    if (w1 || w2) LOG.info('splice.merge', { took: w1 === 'take' || w2 === 'take' || w2 === 'join', v2: w2 || '-', ...(J ? { parts: n, kept: J.kept } : {}) });
+    await splPhotosIn(z, pre, inc2).catch((e) => LOG.warn('splice.photos.in', errInfo(e))); if ((inc2 && inc2.A.started) || (inc && inc.A.started)) o.splSaid = 'the splicing details';
   }
-  /** 1 when this user saved the splicing answers after a time (Share → Only the changes, the team mailbox). (stage 26: the v2 work too) */
+  /** 1 when this user saved the splicing answers after a time (the team mailbox: what changed since the last send). (stage 26: the v2 work too) */
   const spliceChanged = (name, since) => { const me = cefMe(), mine = (s) => !!s && String(s.at || '') > String(since || '') && (!s.o || s.o === me); return mine(spliceOf2(name)) || mine(spliceOf(name)) ? 1 : 0; };
-  /** 1 when a file's splicing answers would be taken on this phone (the question before an update is applied). (stage 26: the v2 work too) */
-  const spliceIncoming = (fm, proj) => { const here = allProjects().includes(proj), inc = spliceClean(fm && fm.splice), inc2 = spliceClean2(fm && fm.splice2);
-    const J = inc2 && here ? splJoin(spliceOf2(proj), inc2) : null; // ((stage 40, item 159) put together part by part: 1 when a part would be taken)
-    return (J ? !!J.s : inc2 && splMergeWhich(here ? spliceOf2(proj) : null, inc2) === 'take') || (inc && splMergeWhich(here ? spliceOf(proj) : null, inc) === 'take') ? 1 : 0; };
   splHooks.open = (name, o) => guard(() => spliceOpen(name, o), 'Splicing details not opened');
-  splHooks.closed = spliceClosed; splHooks.merge = spliceMerge; splHooks.changed = spliceChanged; splHooks.count = spliceIncoming;
+  splHooks.closed = spliceClosed; splHooks.take = spliceTake; splHooks.changed = spliceChanged;
+  splHooks.inFile = (fm) => { const a = spliceClean(fm && fm.splice), b = spliceClean2(fm && fm.splice2); return (a && a.A && a.A.started) || (b && b.A && b.A.started) ? 1 : 0; }; // ((beta 7.57, no merge) a file's project has splicing details started (said before it is opened))
 
   /* On the Drawing: the two plans made from it, side by side at the top of the round buttons, each with its name: CEF plan (As-Plan) and
      Splicing details (As-Plan and As-Built). A site, ODF, closure or dummy NAP tapped on the drawing offers Splicing details › in its line. */
@@ -28491,13 +28812,13 @@
   const splIcon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
   /** The splicing engine and the questions (vendor/splice), loaded in the app's window to draw the sheets with no page (ask.js reads Splice). */
   let splPipeTried = false;
-  async function splLibs(name) {
+  async function splLibs(name, again) { // ((beta 7.57, E16) again: a project with saved work (meta.splice2), the pipeline tried again if it is not there)
     await splCefNeed(name || S.project); // ((stage 36, items 130 and 131) the CEF engine, for a project whose sites have CEF plans)
     if (!window.Splice) await loadScript('vendor/splice/splice.js');
     if (!window.Ask) await loadScript('vendor/splice/ask.js');
     if (!window.Splice || !window.Ask || !window.Ask.locks) throw new Error('the splicing details could not be loaded');
     // (stage 26) then the splicing pipeline (pipe.js: the page's own model, headless), tried once: without it (an older copy, or it failed to load) the old path
-    if (!window.SplicePipe && !splPipeTried) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } }
+    if (!window.SplicePipe && (!splPipeTried || again)) { splPipeTried = true; try { await loadScript('vendor/splice/pipe.js'); } catch (e) { LOG.warn('splice.pipe', errInfo(e)); } if (!window.SplicePipe) delete scripts['vendor/splice/pipe.js']; } // ((beta 7.57, E16) one that loaded but did not start: asked for again next time)
   }
   /* (stage 26) The splicing pipeline (window.SplicePipe, vendor/splice/pipe.js): recompute(Ask.fromApp(the project), saved2 { A, D, E, title, set },
      opts) gives { P, A, model, issues, boq, ftp }, the model the page draws (the joins, the enclosures, the TBFs, the edits). It takes the v2
@@ -28537,13 +28858,18 @@
   /** The splicing details' sheets as a PDF (single line diagram, then the splicing details: key map and grid sheets). lock: drawn with the
       fibers locked as an export locks them; keep() saves that lock (called once the One PDF is made; a view-only project is drawn as it is). */
   async function splicePdf(name, lock) {
-    await splLibs(name);
+    await splLibs(name, !!spliceOf2(name));
+    if (name === S.project) await splSymRead(name); // ((beta 7.57, E8, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session") the NAP boxes as the plan draws them (the template's block), read here too: a One PDF made before the splicing page was opened draws them as the page does; never fails (splSymRead: none, the splicing's own look). The template is the open project's (spliceNapSyms: seedText(S.project))
     const K = window.Ask, SP = window.Splice, st = splState(name), A = JSON.parse(JSON.stringify(st.A)); let add = 0;
     if (lock && st.s && !cefLockText(name)) { const lk = K.locks(st.ctx, A); if (lk.add || !A.locked) { A.locked = true; lk.apply(A); add = lk.add || 0; } }
     const keep = lock && st.s && !cefLockText(name) && JSON.stringify(A) !== JSON.stringify(st.A) ? () => {
       splicePut(name, { ...st.s, A, at: new Date().toISOString(), by: (S.user && S.user.name) || '', o: cefMe() }); LOG.info('splice.lock', { add, from: 'onepdf' }); } : null; // (fibers locked only: no approval cancelled)
     const pp = splPipe() ? splPdfPipe(name, lock, st, A, keep) : null; // (stage 26) the page's own sheets, when the pipeline is there
     if (pp) return { bytes: SP.toPDF(pp.r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: pp.r.sheets.length, labels: pp.r.sheets.map((x) => x.label || ''), left: pp.left, keep: pp.keep, locked: pp.locked, pipe: true };
+    /* ((beta 7.57, E16, the owner: "Splicing One PDF silently drops every edit if the engine fails") the work saved by the page (v2: its edits, its
+       places, its text boxes) is drawn by the pipeline only: when it is not there or fails, the splicing details are not drawn (said by the One
+       PDF), never the old drawing without the edits. v1 work only (an older phone's answers): the old path, as before */
+    if (st.s2) throw new Error('the splicing details could not be drawn');
     const r = SP.build(K.modelOf(st.P, A, st.set).model, ['sld', 'detailed']);
     return { bytes: SP.toPDF(r.sheets, { title: `${fileBase()}_SPLICING`, creator: `${APP_NAME} ${VER_LABEL}` }), sheets: r.sheets.length, labels: r.sheets.map((x) => x.label || ''), left: st.ctx.left, keep, locked: !!(lock && st.s && !cefLockText(name) && A.locked) };
   }
@@ -28591,12 +28917,12 @@
     pdfFiles.forEach((f) => parts.push({ kind: 'plan', label: f.label || 'Plan', data: f.data })); // ((beta 7.24, RTA strategy) a plan's own: RTA plan, Proposed poles plan)
     cefFiles.forEach((f, i) => { const p = cefFiles.length === PL.length && points.find((x) => x.id === PL[i].pin), dir = f.name.split('/')[0].replace(/^CEF_PLAN_/, '').replace(/_+/g, ' ');
       parts.push({ kind: 'cef', label: `CEF plan · ${(p && recName(p)) || dir}`, data: f.data }); });
-    let sp = null;
+    let sp = null, spFail = false; // ((beta 7.57, E16) spFail: the splicing details could not be drawn: said in the result and its toast, not only on the way)
     if (splCables(name) && spliceStarted(name) && !(o && o.noSpl)) {
       try { busy('The splicing details…'); await sleep(20); sp = await splicePdf(name, true); parts.push({ kind: 'spl', label: 'Splicing details', data: sp.bytes }); }
-      catch (e) { LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
+      catch (e) { spFail = true; LOG.warn('export.one.splice', errInfo(e)); toast('The splicing details could not be drawn: the One PDF has the other plans', 6000); }
     }
-    if (!parts.length) { busy(false); toast('Nothing to put in the PDF', 4000); return; }
+    if (!parts.length) { busy(false); toast(spFail ? 'The splicing details could not be drawn: no PDF made. Try again; the app log says why' : 'Nothing to put in the PDF', spFail ? 8000 : 4000); return; }
     const { bytes, said } = await onePdfMerge(parts); busy(false);
     const has = (k) => said.some((x) => x.kind === k && x.pages);
     if (has('spl')) { if (sp && sp.keep) sp.keep(); noteExport('splice', name); }
@@ -28605,10 +28931,10 @@
     const spWhat = sp ? `${sp.labels.filter((l) => /^single line/i.test(l)).length ? 'single line diagram' : ''}${sp.labels.some((l) => /key ?map/i.test(l)) ? ', key map' : ''}${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length ? `, ${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length} grid sheet${sp.labels.filter((l) => !/^single line|key ?map/i.test(l)).length === 1 ? '' : 's'}` : ''}`.replace(/^, /, '') + (sp.locked ? ' · its fibers are now locked as issued' : '') : '';
     resultInside = [...said.map((x) => [splIcon(icon[x.kind]), x.label, x.pages ? `${pg(x)} · ${x.kind === 'plan' ? 'the plan’s sheets on A3' : x.kind === 'cef' ? 'its sheets' : spWhat || 'its sheets'}` : `Left out: ${x.err || 'it could not be read'}`, !x.pages]),
       ...(skip.cef && skip.cef.length ? [[splIcon('i-cef'), 'CEF plan', `Not made yet for ${andList(skip.cef)}: not in this PDF`, true]] : []), // (also when another site's plan is in it)
-      ...(skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
+      ...(spFail ? [[splIcon('i-splice'), 'Splicing details', 'Could not be drawn: not in this PDF. Try again; the app log says why', true]] : skip.spl && !has('spl') ? [[splIcon('i-splice'), 'Splicing details', 'Not made yet: not in this PDF', true]] : [])];
     LOG.info('export.one', { parts: said.map((x) => `${x.kind}:${x.pages}`).join(','), mb: +(bytes.length / 1048576).toFixed(2) });
     offerResult(new Blob([bytes], { type: 'application/pdf' }), `${fileBase()}${(o && o.suffix) || ''}_${tag}${has('plan') || has('cef') ? tplTestTag(...(has('plan') ? ['geo'] : []), ...(has('cef') ? ['cef'] : [])) : ''}.pdf`); notePlan(); // beta 6.7 (UX step 3) ((stage 11, templates) on a testing template: _TEST)
-    toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}`, 5000);
+    toast(`One PDF: ${said.reduce((t, x) => t + x.pages, 0)} pages · ${said.filter((x) => x.pages).map((x) => x.label.replace(/ · .*$/, '')).filter((v, i, a) => a.indexOf(v) === i).join(' + ')}${spFail ? ' · the splicing details could not be drawn: not in it' : ''}`, spFail ? 8000 : 5000);
   }
   splHooks.onePdf = (pdfFiles, cefFiles) => onePdfFinish(pdfFiles, cefFiles);
   /** beta 6.7 (UX step 3; was the round tile): under Plan drawing › One PDF to print, what goes in it, each with a dot: green made, amber
@@ -28725,6 +29051,7 @@
     own: { groups: () => { const g = coopGroups(); return { first: g.first, more: g.more, town: !!g.town }; }, place: () => coopPlaceText(), info: () => (S.cloud ? coopInfoText(S.cloud) : ''), owners: () => ownerChoices(), coops: () => coopChoices(), area: () => { const a = coopArea(); return a ? { ...a } : null; }, sheet: () => sheetCoops().map((c) => c.n), regionKey, townKey, first: () => coopFirstNote(), use: () => JSON.parse(JSON.stringify(S.ownUse || {})), kept: () => (S.myCoops || []).slice() }, // v2.43.0 (tests)
     ph: { setOf: (n) => JSON.parse(JSON.stringify(phSetOf(n || S.project))), n: (n) => phN(n), doc: (k, n) => phDoc(k, n), mine: () => phMine() }, // beta 3.5 (tests)
     team: { patchS: (o) => { Object.assign(S, o); persist(); }, sync: () => cloudSync(true), load: () => tmLoad(), render: () => renderTeam(), on: () => tmOn(), ver: () => tmVerified(), state: () => JSON.parse(JSON.stringify({ mbx: S.mbx || null, teamMe: S.teamMe || null, snap: S.teamSnap || null })), beta: () => ({ BETA, APP_NAME, VER_LABEL }), mbx: mbxTestHooks }, sendFile: (blob, name, type) => shareFile(blob, name, type) }; // v2.43 (beta 2: mbx); beta 3.7: sendFile (tests)
+  window.__polecam.pfold = { list: () => JSON.parse(JSON.stringify(pfList())), of: (n) => PF.folderOf(pfList(), S.meta || {}, n), add: (name, parent) => { const r = PF.add(pfList(), name, parent || '', `pf${uid()}`); persist(); pfRefresh(); return r; }, move: (keys, parent, before) => pfMove(keys, { parent: parent || '', before: before || null }, 'test'), state: () => ({ sel: [...pfSel], clip: pfClip ? pfClip.keys.slice() : null, selMode: pfSelMode, drag: pfDnd.on, armed: pfDnd.armed }), rows: (id) => [...$(id || 'taskList').querySelectorAll('[data-pf]')].map((r) => `${'  '.repeat(+r.style.getPropertyValue('--d') || 0)}${r.dataset.pf}`), metaOut: (n, pre) => pfMetaOut(n, pre || '') }; // ((beta 7.57, project folders) tests: the folders, where a project is, the rows listed, what is picked or cut)
   /* v2.44 beta 4.0 (tests): CEF-Plan. frame(): the editor's window; put(): a made-up plan; keep(): a made-up photo in the photo store */
   window.__polecam.vicinity = async (o) => { const v = await vicinityJpeg(+o.E, +o.N, +o.size, o.zone || S.zone, !!o.south, null, o.street ? null : SAT_SOURCE, o.zCap || 0); if (!v || !v.jpg) return null; let s = ''; for (let i = 0; i < v.jpg.length; i += 0x8000) s += String.fromCharCode.apply(null, v.jpg.subarray(i, i + 0x8000)); return { b64: btoa(s), px: v.px, z: v.z, sat: !!v.sat }; }; // beta 4.3 (tests)
   window.__polecam.newAt = (o) => openEditor({ mode: 'new', element: (o && o.element) || 'Pole', lat: +o.lat, lon: +o.lon, source: 'map', takenAt: new Date().toISOString() }); // beta 4.3 (tests): a new record with no photo
@@ -28862,17 +29189,19 @@
   window.__polecam.exSheets = { of: (n) => exSheetsOf(n || S.project), scope: async () => { if (!window.GeDxfTpl) await loadScript('dxftpl.js'); const J = await xNow(() => planJob(projPoints(), { preview: true })); return { exs: J.EXS, ns: J.NS ? JSON.parse(JSON.stringify(J.NS)) : null }; } }; // ((stage 29) tests: Sheets for the existing cable, and the scope the plan gets
   window.__polecam.xc = { list: (n) => JSON.parse(JSON.stringify(xcList(n || S.project))), now: () => (XC ? JSON.parse(JSON.stringify({ c: XC.c, step: XC.step, sel: XC.sel, busy: XC.busy || 0, undo: XC.undo.length, redo: (XC.redo || []).length, was: !!XC.was })) : null), view: () => xcView, undo: () => xcUndo(), redo: () => xcRedo(), /* ((beta 7.19, existing cable) redo's count, Undo / Redo) */
     tap: (lat, lon) => xcTap(L.latLng(lat, lon)), start: (id, step) => xcStart(id ? xcList(S.project).find((c) => c.id === id) : null, step), ll: (id) => { const c = (XC && XC.c.id === id ? XC.c : null) || xcList(S.project).find((x) => x.id === id); return c ? xcLL(c) : null; }, // (the one being drawn or edited, else as kept)
-    len: (id) => { const c = xcList(S.project).find((x) => x.id === id); return c ? xcLen(c) : null; }, job: (n) => JSON.parse(JSON.stringify(xcJob(n || S.project, S.zone))), merge: (mm) => xcMerge(S.project, mm), nearest: (lat, lon, m) => { const h = xcNearest({ lat, lon }, m || 5); return h ? { id: h.id, d: h.d, lat: h.lat, lon: h.lon } : null; },
+    len: (id) => { const c = xcList(S.project).find((x) => x.id === id); return c ? xcLen(c) : null; }, job: (n) => JSON.parse(JSON.stringify(xcJob(n || S.project, S.zone))), nearest: (lat, lon, m) => { const h = xcNearest({ lat, lon }, m || 5); return h ? { id: h.id, d: h.d, lat: h.lat, lon: h.lon } : null; },
     lines: () => (xcLayer ? xcLayer.getLayers().filter((l) => l.getLatLngs && l.options.opacity > 0.5 && l.options.color === XC_COL).map((l) => ({ ll: l.getLatLngs().map((q) => [q.lat, q.lng]), dash: l.options.dashArray || '', w: l.options.weight })) : []), roadsGot: () => xcRC.map((x) => ({ src: x.src, roads: x.roads.length, none: !!x.none })), work: () => xcWork(),
     counts: () => { const R = routeModel(), Q = surveyQty(projPoints(), { loops: [] }); return JSON.parse(JSON.stringify({ spans: R.spans.length, total: R.total, cable: R.cableTotal, fib: R.fib ? R.fib.list.map((f) => [f.n, f.len]) : [], qty: Q.rows, links: pmeta().links || [], fibers: pmeta().fibers || [] })); },
     kmz: async () => { try { const z = await zipReader(await surveyKmzBlob(projPoints())); return new TextDecoder().decode(await z.get('doc.kml')); } finally { busy(false); } },
-    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true })); } finally { busy(false); } },
-    shareDelta: (since) => JSON.parse(JSON.stringify(shareMeta(S.project, { full: false, route: false, since }))), del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
+    backup: async () => { try { window.__xcZip = await projectZip(S.project); return window.__xcZip.size; } finally { busy(false); } }, restore: async () => { try { return !!(await restoreZip(window.__xcZip, { quiet: true, mode: 'replace' })); } finally { busy(false); } },
+    del: (id) => xcDel(S.project, id), loose: () => loosePoles().map((p) => p.id),
     px: (lat, lon) => { const p = map.latLngToContainerPoint([lat, lon]), r = map.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }, look: (lat, lon, z) => map.setView([lat, lon], z || 19, { animate: false }) };
   /** ((beta 7.21, fast edits)) The plan shown's display list as plain arrays (or, given a DXF and its report, the one an export's makes), to compare item by item. */
   const planListPlain = (pl) => { if (!pl) return null; const raw = pl.raw || pl; return { pts: Array.from(raw.pts), subs: Array.from(raw.subs), items: Array.from(raw.items), own: raw.own || pl.own ? Array.from(raw.own || pl.own) : null, texts: (pl.texts || []).map((t) => [t.s, t.f, t.c, Array.from(t.m)]), images: (pl.images || []).map((im) => [im.name, Array.from(im.m)]), styles: pl.styles, origin: pl.origin, K: pl.K }; };
   window.__polecam.drwPlanList = (text, report) => planListPlain(text ? window.GeDxfPdf.planList(text, report) : drw && drw.ph && drw.ph.plan);
   window.__polecam.drwPlanHash = () => (drw && drw.ph && drw.ph.plan ? planListHash(drw.ph.plan) : null);
+  window.__polecam.drwFonts = () => { const P = drw && drw.ph && drw.ph.plan, G = window.GeFonts; return { texts: P ? P.texts.map((t) => ({ s: t.s, f: t.f, ff: t.ff || 0, hx: t.hx || 0, mo: t.mo || 0, w: t.w, m: Array.from(t.m), lw: t.lw || 0, c: t.c, sc: t.sc || null })) : null, K: P ? P.K : 0, drawn: drw && drw.planDrawn ? drw.planDrawn.fonts || null : null, loaded: G ? [...G._state.reg].sort() : null, css: G ? G.FACES.map((_, i) => G.css(i)) : null }; }; // ((beta 7.57, the template's fonts) tests: the plan shown's texts as the PDF prints them, the faces loaded for the canvas, how its texts were drawn
+  window.__polecam.drwFontNote = (on) => { if (on != null) drwFontNoteAuto = !!on; return { shown: !$('drawFontNote').hidden, text: $('drawFontNoteT').textContent, said: Array.isArray(S.fontSaid) ? S.fontSaid.length : 0, fonts: drw && drw.ph && drw.ph.list && Array.isArray(drw.ph.list.fonts) ? drw.ph.list.fonts.map((x) => x.font) : null }; }; // ((beta 7.57, the template's fonts) the fonts' note: on under automation (on), what it says)
   window.__polecam.planListHash = (text, report) => (window.GeDxfPdf ? planListHash(window.GeDxfPdf.planList(text, report)) : null);
   /** ((beta 7.16, Span allowance) tests) A span tapped on the route map: its details (its runs or cables, its UG way, its length allowance). */
   /* (stage 36, item 128) for the tests: what Route draws as cables (the map: each RUN's line, the spans on no RUN by their cable; the Drawing in its
@@ -28889,6 +29218,12 @@
   window.__polecam.napSyms = () => spliceNapSyms(); // ((stage 40, item 153) for tests)
   window.__polecam.drwShow = (id) => { if (!drw || !drw.items.some((x) => String(x.p.id) === String(id))) return false; drw.found = String(id); drawCefShow(String(id)); return true; }; // (stage 30, item 80: what Show on the Drawing does once the Drawing is open)
   window.__polecam.drwFound = () => { const it = drw && drw.found ? drwEdById(drw.found) : null, sy = it ? drwSymOf(it) : null; return it ? { id: String(it.p.id), at: drwAt(it), sym: sy && sy.at, plan: drwPlanOn(), sel: drw.sel != null ? String(drw.sel) : null, cx: drw.view.cx, cy: drw.view.cy, info: $('drawInfo').textContent } : null; }; // (stage 30, item 80)
+  window.__polecam.shareOpen = { geo: () => geoOnPlan(), bothName: (n, w) => bothName(n, w), tplUse: (n) => JSON.parse(JSON.stringify(projTpl(n || S.project))), tplHashHere: () => tplHashHere(), logoHash: async (n) => { const r = await logoFor(n || S.project); return r && r.data ? strHash(r.data) : ''; }, seedHash: async (n) => { const t = await seedText(n || S.project); return t ? strHash(t) : ''; }, cefHash: async (n) => { const t = await cefTplNow(n || S.project); return { kind: t.kind, name: t.name, hash: strHash(t.text), shared: !!t.shared }; }, /* ((beta 7.57, E17)) */ sweep: () => tplSweep(), del: async (n) => { try { await deleteProjectNow(n); } finally { busy(false); } }, look: () => lookNow(), refPick: (n) => JSON.parse(JSON.stringify(refPickOf(n || S.project) || null)), pre: (id) => { const r = points.find((x) => x.id === id); return r ? { pre: recPre(r), mark: markKey(r), typeP: r.typeP || '' } : null; },
+    /* (tests) a file of one project put together with the one on this phone, as the team mailbox puts a partner's file (mbxOpenItem: restoreMeta with no mode): what the merge did, and what it says of it */
+    raw: async (b64, mode) => { const z = await zipReader(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])), dec = (u) => new TextDecoder().decode(u); // (the writing itself, with no question before it: what it does when a caller has not asked)
+      const b = JSON.parse(dec(await z.get('bundle.json'))), meta = JSON.parse(dec(await z.get(b.projects[0].file))), by = b.exportedBy || {}, U = b.update || {};
+      const o = { quiet: true, shared: true, ...(mode ? { mode, who: 'Test' } : {}), update: { n: U.n || 1, full: true, sender: String(U.sender || by.email || 'test'), from: by.name || 'a colleague', at: b.exported || '' } };
+      try { return { name: await restoreMeta(z, meta, '', o), error: '' }; } catch (e) { return { name: '', error: String(e.message || e) }; } finally { busy(false); } } }; // ((beta 7.57) tests/share-replace.spec.cjs, tests/regression)
   window.__polecam.fileNewer = (by, me) => fileNewer(by, me); window.__polecam.noPlan = () => { const n = $('drawNoPlan'); return !n ? null : { why: drw ? drw.noPlan || null : null, shown: !n.hidden, text: n.hidden ? '' : n.querySelector('span').textContent, btns: n.hidden ? [] : [...n.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent), edits: drw ? drwEditsN(drw.project) : 0 }; }; // ((beta 7.50, shares shown) tests: a file's app against this one; the Drawing's notice when it has no plan to show)
   window.__polecam.drwView = (o) => { if (drw && drw.view) Object.assign(drw.view, o); }; // (where it looks, not drawn yet: cx, cy metres, sc canvas pixels a metre)
   /** (tests) The Drawing drawn as before (its own labels, tags, cable labels) even with the plan's preview: on, or back to the plan. */
@@ -28912,11 +29247,12 @@
   /* beta 4.6 (tests): the splicing details. frame(): the page's window; drwPt(id): where a record is on the Drawing (screen pixels) */
   window.__polecam.splice = { open: (n, o) => spliceOpen(n || S.project, o), now: () => (splNow ? { ...splNow } : null), of: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice || null)),
     data: (n) => spliceData(n || S.project), frame: () => $('spliceFrame').contentWindow, missing: (n) => { const M = plansMissing(n || S.project); return { route: M.route, cab: M.cab, cef: M.cef.map((p) => p.id), spl: M.spl }; },
-    merge: (fm, o) => { const x = o || {}; return spliceMerge(null, '', S.project, fm, x).then(() => x); }, changed: (t) => spliceChanged(S.project, t), count: (fm) => spliceIncoming(fm, S.project), reminded: () => [...splRemindSaid],
+    changed: (t) => spliceChanged(S.project, t), reminded: () => [...splRemindSaid],
     drwPt: (id) => { const it = drw && drw.items.find((x) => String(x.p.id) === String(id)); if (!it) return null; const [x, y] = drwPx(it.xy), r = $('drawCanvas').getBoundingClientRect(), d = window.devicePixelRatio || 1; return [r.left + x / d, r.top + y / d]; },
     /* the One PDF: the splicing sheets as the One PDF draws them (not locked, not saved); the project's state as the One PDF question reads it */
     pdf: (n) => splicePdf(n || S.project, false).then((r) => { let b = ''; for (let i = 0; i < r.bytes.length; i += 0x8000) b += String.fromCharCode.apply(null, r.bytes.subarray(i, i + 0x8000)); return { b64: btoa(b), sheets: r.sheets, labels: r.labels, left: r.left, pipe: !!r.pipe }; }),
     left: async (n) => { await splLibs(n || S.project); return splState(n || S.project).ctx.left; }, onePending: () => onePending,
+    onePdf: (parts) => onePdfFinish((parts || []).map((x) => ({ label: x.label, data: Uint8Array.from(atob(x.b64), (c) => c.charCodeAt(0)) })), []).then(() => ({ toast: $('toast').textContent, inside: $('resultInsideBox').hidden ? '' : $('resultInside').textContent, sum: $('resultInsideSum').textContent })), // ((beta 7.57, E16) the One PDF from these plan PDFs (base64) and the splicing details, as made after Export the plan: what it said)
     /* (stage 26) meta.splice2 as kept; started as the Drawing and the One PDF read it; the state the Drawing's dot shows */
     boq: async () => { await splBoqLoad(S.project); const P = projPoints(); return [...boqGroups(P, boqFilled(P)).groups.values()].map((g) => [g.item, g.size, g.forWhat, g.qty, g.ids.join(', ')]); },
     of2: (n) => JSON.parse(JSON.stringify(pmeta(n || S.project).splice2 || null)), pids: (n, t) => splPids(n || S.project, t || ''), started: (n) => spliceStarted(n || S.project), ready: (n) => splReady(n || S.project).then((r) => ({ ...r })) };

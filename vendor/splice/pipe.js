@@ -603,6 +603,9 @@
     var olds = B0.pieces.filter(function (p) { return [p.from, p.to].some(function (e) { var R = cutAt[p.fid + '|' + e]; return R && !done[R.fid]; }) && txt.indexOf(p.key) >= 0; });
     if (!olds.length) return null;
     var ctx0 = compute(st0.P, st0.A, st0.D, st0.set, { E: st0.E, title: st0.title }), A = clone(raw), E = clone(isObj(s.E) ? s.E : {}), In = {};
+    /* (beta 7.57, E2) edits saved before 7.57 named their cables by their places in this chain, the one they were made on: read by it
+       (SP.editsNow), before the closure changes the cables */
+    var ekOld = !(isObj(s.set) && +s.set.ek >= EKEYS); if (ekOld) E = SP.editsNow(E, ctx0.model).E;
     var same = function (p, a, b) { return (p.from === a && p.to === b) || (p.from === b && p.to === a); };
     var pcOf = function (fid, a, b) { return B1.pieces.filter(function (p) { return p.fid === fid && (b == null || same(p, a, b)); })[0] || null; };
     olds.forEach(function (p0) {
@@ -646,8 +649,8 @@
       });
       /* the single line: K0's line or words moved by hand (its fibers' words at a closure: that closure's cable end) */
       var rk = function (k) {
-        if (k === 'cab:' + p0.key || k === 'clbl:' + p0.key) return T ? k.slice(0, k.indexOf(':') + 1) + T.key : null;
-        var fp = 'fib:' + p0.key + ':'; if (k.indexOf(fp) === 0) { var at = k.slice(fp.length); return to[at] ? 'fib:' + to[at].key + ':' + at : null; }
+        if (k === 'cab:' + p0.key || k === 'clbl:' + p0.key || k === 'len:' + p0.key) return T ? k.slice(0, k.indexOf(':') + 1) + T.key : null;
+        var fp = 'fib:' + p0.key + '|'; if (k.indexOf(fp) === 0) { var rest = k.slice(fp.length), at = rest.split('|')[0]; return to[at] ? 'fib:' + to[at].key + '|' + rest : null; } /* (beta 7.57, E2: fib:<its cable's key>|<the point>|<piece>) */
         return k;
       };
       var ren = function (O) { if (!isObj(O)) return O; var O2 = {}, hit = false; Object.keys(O).forEach(function (k) { var n = rk(k); if (n !== k) hit = true; if (n && !(n in O2)) O2[n] = O[k]; }); return hit ? O2 : O; };
@@ -692,7 +695,7 @@
       A.term = Object.assign({}, A.term); A.term[e] = Object.assign({ mode: 'free' }, A.term[e], { map: want }); x.map = 1;
     });
     A.cefIn = Object.assign({}, raw.cefIn, In);
-    return { A: A, E: E };
+    return { A: A, E: E, ek: ekOld };
   }
   /* (stage 36, item 131, follow-up) what could not be carried over onto a CEF plan's UG cable: one thing to check on each ODF's or closure's page */
   function cefChecks(A, B) {
@@ -715,6 +718,25 @@
     });
     return o;
   }
+  /* (beta 7.57, E2's check, the owner: "Make sure Keep both's id renaming also renames the new keys") A cable piece is named by its RUN and
+     its two ends, the ends in sorted order (<fid>~<a>~<b>, Ask's bridge), and the answers and the drawings' edits name it so (A.legs[].fix,
+     the joins, cab:/clbl:/len:/fib:/spl: and the label places). A project kept beside one of the same name (Keep both) gets new record ids
+     and the app swaps them wherever they are written, but new ids do not sort as the old ones did: <fid>~<b>~<a> is then written where the
+     plan says <fid>~<a>~<b>, and the piece's answers and edits would be lost (pruned, or drawn on nothing). Each such name is put back in the
+     plan's order, once, when the work is read (s: the saved work; P: the project with it; null: nothing to put back). Only the exact names of
+     this project's pieces, read the other way round, are matched: nothing else in the text is touched. */
+  function endsNow(P, s) {
+    if (P.keys !== 'ends') return null;
+    var B = AK.bridge(P), fl = {}, L = [];
+    B.pieces.forEach(function (p) { var e = [String(p.from), String(p.to)].sort(); if (e[0] === e[1]) return; var f = p.fid + '~' + e[1] + '~' + e[0]; if (!fl[f]) { fl[f] = p.fid + '~' + e[0] + '~' + e[1]; L.push(f); } });
+    if (!L.length) return null;
+    var txt = JSON.stringify(s); if (!L.some(function (f) { return txt.indexOf(f) >= 0; })) return null;
+    var esc = function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    L.sort(function (a, b) { return b.length - a.length; }); /* (the longest first: an end that holds '~', a NAP box's <pole>~nap) */
+    var re = new RegExp('(^|[^A-Za-z0-9~])(' + L.map(esc).join('|') + ')(?=$|[^A-Za-z0-9~]|~[0-9]+(?:[^A-Za-z0-9]|$))', 'g'), n = 0; /* (whole names; a twin's ~2 after it stays) */
+    var t2 = txt.replace(re, function (m, a, f) { n++; return a + fl[f]; });
+    return n ? JSON.parse(t2) : null;
+  }
   /* the page's state: saved = meta.splice2 ({ v: 2, A, D, E, title, set }; the app's own call may leave out v) or a v1 meta.splice ({ A, tube })
      upgraded, or none */
   function open(proj, saved, opts) {
@@ -723,13 +745,44 @@
     var D = cleanD(v2 ? s.D : null), raw = s && isObj(s.A) ? s.A : null;
     P.records = clone(proj.records || []); P.runs = clone(proj.runs || []);
     AK.applyData(P, D); inject(P, raw || {}, D);
+    if (s && !opts.endsOk) { var s1 = endsNow(P, s); if (s1) return open(proj, s1, Object.assign({}, opts, { endsOk: true })); } /* (beta 7.57: a copy kept beside, Keep both) */
     var cv = raw && P.cefOld && v2 ? cefCarry(P, s, opts) : null; if (cv) raw = cv.A; /* (stage 36: a site's answers onto its CEF plan's UG cable) */
     var A = answersOf(P, raw), sE = cv ? cv.E : v2 ? s.E : null;
     var set = { stage: (opts.stage || set0.stage) === 'built' ? 'built' : 'plan', tube: set0.tube === 'fresh' ? 'fresh' : 'lowest' };
     if (v2 && set0.detOne) set.detOne = true;
+    if (v2 && set0.lanesOff) set.lanesOff = true; /* (beta 7.57, E7: the detailed drawing's fiber order by number, kept with the work) */
+    if (!v2 || +set0.ek >= EKEYS || (cv && cv.ek)) set.ek = EKEYS; /* (beta 7.57, E2: its edits' keys are 7.57's; else read once, keysNow) */
     return { P: P, A: A, D: D, set: set, E: isObj(sE) ? { sld: Object.assign({}, sE.sld), det: Object.assign({}, sE.det) } : { sld: {}, det: {} }, title: v2 && isObj(s.title) ? clone(s.title) : {}, v: v2 ? 2 : s && s.A ? 1 : 0 };
   }
-  /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff } */
+  /* (beta 7.57, E2, the owner: "splicing edits jump to another cable") The drawing's edits saved before 7.57 were kept by places in
+     lists (a cable's place among the cables, a connection's number). Read once when saved work is opened, by the plan as it
+     is then (the engine's editsNow: each old key of a part the drawing has is renamed; one that names no part now stays where it is, never
+     put on another part), and marked (set.ek) so they are not read again: a second run changes nothing. st: { E, set } (the page's state,
+     or open()'s); true: st.E was changed (st.set is marked either way). Nothing is written until the page saves a change. */
+  var EKEYS = 2;
+  function keysNow(st, ctx) {
+    if (!st || (isObj(st.set) && +st.set.ek >= EKEYS)) return false;
+    var r = SP.editsNow && ctx && ctx.model ? SP.editsNow(st.E, ctx.model) : { n: 0 };
+    st.set = Object.assign({}, st.set, { ek: EKEYS }); if (!r.n) return false;
+    st.E = r.E; ctx.model.edits = st.E; return true;
+  }
+  /* (beta 7.57, E15, the owner: "Splicing text boxes drift ~2.4 mm when another is added, ~0.6 mm when a closure is hidden") each text box its
+     own place on the single line (A.texts[i].at: [x, y], the drawing's units), so another text box added, or a closure hidden, never moves it.
+     One without (just added, or an older project's: drawn on a place stacked by the text boxes' order and count, under the drawing's top,
+     plus its move by hand E.sld['note:<id>'] dx, dy) given, once, the place it is drawn on now (the engine's plan.noteAt); its move by hand
+     stays its edit, from that place now: drawn exactly as before. st: { A, E } (the page's state, or open's), changed in place; ctx: compute's
+     for it. true: changed (compute again) */
+  var atOk = function (a) { return Array.isArray(a) && a.length === 2 && typeof a[0] === 'number' && typeof a[1] === 'number' && isFinite(a[0]) && isFinite(a[1]); };
+  var noteFree = function (A) { return ((A && A.texts) || []).some(function (t) { return t && String(t.s || '').trim() && !atOk(t.at); }); };
+  function notesAt(st, ctx) {
+    if (!st || !noteFree(st.A) || !ctx || !ctx.model || !SP.build) return false;
+    var d = null; try { d = SP.build(Object.assign({}, ctx.model), ['sld']).plan.noteAt; } catch (e) { d = null; } if (!d) return false;
+    var n = 0, L = st.A.texts.map(function (t) { var p = t && !atOk(t.at) ? d[t.id] : null; if (!p || !atOk(p)) return t; n++; return Object.assign({}, t, { at: [p[0], p[1]] }); });
+    if (!n) return false;
+    st.A = Object.assign({}, st.A, { texts: L }); return true;
+  }
+  /* the answers to the model and the plan: the page's recompute. o: { E: the drawing's edits, title: the title block's, lanesOff }; set.lanesOff
+     (beta 7.57, E7): "Fiber order: by number" on the detailed drawing, saved with the work, so the page, its export and the One PDF agree */
   function compute(P, A, D, set, o) {
     o = o || {}; set = set || { stage: 'plan', tube: 'lowest' };
     /* the project rebuilt each time from its records as they came, with the page's own changes */
@@ -744,7 +797,7 @@
     if (patchUsed(A, base) || fnd.length) { base.plan = SP.assign(base.model); base.infoBy = {}; (base.plan.cableInfo || []).forEach(function (c) { base.infoBy[c.key] = c; }); }
     /* the joins at each closure are the data: connections traced through them, drawn by the engine (its links locked to the joined fibers) */
     var J = JC.derive(base, A, set);
-    J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff) J.model.noLanes = true; J.model.texts = (A.texts || []).slice();
+    J.model.title = Object.assign({}, J.model.title, o.title); J.model.edits = o.E || { sld: {}, det: {} }; if (o.lanesOff || set.lanesOff) J.model.noLanes = true; /* (beta 7.57, E7: set.lanesOff, as saved) */ J.model.texts = (A.texts || []).slice();
     J.model.points = (J.model.points || []).concat(looseOf(A, J.model, B));
     if (set.detOne) J.model.grid = false; /* the detailed drawing on one sheet, its words smaller */
     J.model.ctbf = Object.keys(A.ctbf || {}).map(function (k) { var t = A.ctbf[k], q = k.split('|'); return { at: q[0], key: q[1], kind: t.kind, n: t.n }; });
@@ -811,6 +864,7 @@
      opts: { stage: 'plan' | 'built', lock: the fibers an export locks, app: the app's own call (no difference here) } */
   function recompute(proj, saved, opts) {
     opts = opts || {}; var st = open(proj, saved, opts), o = { E: st.E, title: st.title }, ctx = compute(st.P, st.A, st.D, st.set, o), add = 0;
+    if (keysNow(st, ctx)) o.E = st.E; /* (beta 7.57, E2: edits saved before 7.57, on their keys of now) */
     if (opts.lock) { var L = lock({ ctx: ctx, A: st.A }); if (L.A !== st.A) { st.A = L.A; add = L.add; ctx = compute(st.P, st.A, st.D, st.set, o); } }
     var K = { A: st.A, ctx: ctx };
     return { version: VERSION, P: st.P, A: st.A, D: st.D, E: st.E, title: st.title, set: st.set, ctx: ctx, model: ctx.model, issues: (ctx.left || 0) + fixesOf(ctx, st.A), left: ctx.left || 0, fix: fixesOf(ctx, st.A),
@@ -818,7 +872,7 @@
   }
 
   var VERSION = 'pipe-7.33';
-  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
+  var SplicePipe = { version: VERSION, recompute: recompute, lock: lock, open: open, compute: compute, keysNow: keysNow, notesAt: notesAt, noteFree: noteFree, answersOf: answersOf, cleanD: cleanD, inject: inject, lockOf: lockOf, fixesOf: fixesOf,
     boqOf: boqOf, boqOut: boqOut, ftpOut: ftpOut, ftpCsv: ftpCsv, fidOfKey: fidOfKey, cidMaps: cidMaps, crossings: crossings, LEGC: LEGC,
     enc: { DNAP_MAX: DNAP_MAX, LIGHT: LIGHT, ptType: ptType, ptSt: ptSt, nm: nm, sizeOf: sizeOf, limit: limit, dnapCount: dnapCount, pigOf: pigOf, pigN: pigN, dnUse: dnUse, count: count,
       setStOf: setStOf, portsOf: portsOf, limits: limits, tbfTxt: tbfTxt, patchTbf: patchTbf, patchUsed: patchUsed, looseOf: looseOf, injectByp: injectByp } };

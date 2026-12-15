@@ -86,7 +86,7 @@ test('report.movable: every cable label, number, pole\'s details and photo the p
     if (v.labels) { assert.ok(M.filter((m) => m.kind === 'number').every((m) => m.block && by(M, `lbl:${m.point}`).with.includes(m.id)), 'Tidy: each number in its block, carried with it'); assert.ok(n.cable >= 1); assert.ok(M.filter((m) => m.kind === 'details').every((m) => m.number && m.seq), 'each block with its number'); }
     for (const m of M) for (const h of m.handles) { assert.ok(E.has(h), `${m.id}: ${h} in the DXF`); assert.ok(!seen.has(h), `${h} drawn by one item only`); seen.add(h); }
     for (const m of M.filter((x) => ['number', 'details', 'photo', 'cable'].includes(x.kind))) {
-      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:PROPOSED 12C FIG-8 AE\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto');
+      assert.match(m.id, /^(num|lbl|ph):s\d+$|^cab:LINE 1\|s\d+\|s\d+$/, m.id); assert.equal(m.how, 'auto'); // ((beta 7.57, cable label edits) a cable label's id: its span and its place there, not its words)
       assert.ok(m.box.length === 5 && m.box[2] > 0.5 && m.box[3] > 0.5 && m.handles.length > 0, JSON.stringify(m));
       if (m.kind !== 'cable') assert.deepEqual(m.anchor, out.report.drawnAt[m.point], `${m.id}: measured from its pole as drawn`);
       const types = m.handles.map((h) => E.get(h).type);
@@ -160,8 +160,9 @@ test('the builder, Tidy: a pole\'s block placed by hand (its number in it) is wh
 
 test('byte for byte: with no pin (none, empty, naming nothing) the DXF and its PDF as beta 7.9 made them', async () => {
   // [template, job, labels, DXF, PDF]: the SHA-256 (first 16) beta 7.9's dxftpl.js and dxfpdf.js make of them (the PDF with the made-up photos, uncompressed)
-  const WANT = [['square', '12', 'std', '07bed5380e87197d', 'c66935f9d81efa72'], ['square', '12', 'tidy', 'ca30217c6527a840', 'aae4869f0aacdbbc'], ['square', '12', 'num', '6c8ed89f2968ec0b', 'ed5d7d16292c2479'],
-    ['square', '300', 'std', '606e2a5b5aa26080', '03f64afd55ae8cd4'], ['made-up', '12', 'std', '83bc0df6defcc599', '75e7db14dd22da59'], ['made-up', '12', 'tidy', '05dcfe064f85d327', '0c1fd5fdc37cbe09'], ['made-up', '12', 'num', '3b1dd35e0e5ad30e', '75e7db14dd22da59']];
+  // ((beta 7.57, the template's fonts) the PDF's on purpose as 7.57 makes it: its texts in the bundled fonts it embeds, not Helvetica named; the DXF's as 7.9's)
+  const WANT = [['square', '12', 'std', '07bed5380e87197d', '58941ae8991d2294'], ['square', '12', 'tidy', 'ca30217c6527a840', 'b2217ba81428d4b3'], ['square', '12', 'num', '6c8ed89f2968ec0b', '846f680a4032cd60'],
+    ['square', '300', 'std', '606e2a5b5aa26080', '26c31026822e1202'], ['made-up', '12', 'std', '83bc0df6defcc599', '9b495126e9dcd1e7'], ['made-up', '12', 'tidy', '05dcfe064f85d327', 'e0dbb5b40c5c9e79'], ['made-up', '12', 'num', '3b1dd35e0e5ad30e', '9b495126e9dcd1e7']];
   const V = { std: {}, tidy: { labels: 'tidy' }, num: { markMode: 'num', markNum: true } }, none = { numPin: {}, lblPin: {}, cabPin: {} }, ghost = { numPin: { x99: [5, 5] }, lblPin: { x98: [3, 4, 0] }, cabPin: { 'NOTHING|x1|x2': { at: [1, 1], rot: 0 } } };
   const got = [];
   for (const [sn, jn, vn] of WANT) {

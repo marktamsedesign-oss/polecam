@@ -16,7 +16,8 @@ const polyArea = (pts) => { let s = 0; for (let i = 0; i < pts.length; i++) { co
 /** [[lat, lon], …] on the flat sheet round its first point */
 const enOf = (pts) => { if (!pts || !pts.length) return []; const S = sheet(pts[0][0], pts[0][1]); return pts.map((p) => S.en(p[0], p[1])); };
 const lenLL = (pts) => lineLen(enOf(pts));
-const areaLL = (pts) => polyArea(enOf(pts));
+/** A polygon's area in m²; (beta 7.57, Globe holes) holes: its holes ([[lat, lon], …] each), taken off it, on the same sheet. */
+const areaLL = (pts, holes) => { if (!holes || !holes.length || !pts || !pts.length) return polyArea(enOf(pts)); const S = sheet(pts[0][0], pts[0][1]), en = (r) => r.map((p) => S.en(p[0], p[1])); let a = polyArea(en(pts)); for (const h of holes) a -= polyArea(en(h)); return Math.max(0, a); };
 const fmtLen = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`);
 const fmtArea = (a) => (a < 10000 ? `${Math.round(a).toLocaleString('en')} m²` : a < 1e6 ? `${(a / 10000).toFixed(2)} ha` : `${(a / 1e6).toFixed(2)} km²`);
 const fmtLL = (lat, lon) => `${(+lat).toFixed(6)}, ${(+lon).toFixed(6)}`;
@@ -192,22 +193,26 @@ function kmlColor(hex, op) {
   return (a + h[3] + h[2] + h[1]).toLowerCase();
 }
 const kmlIconFile = (it) => `files/${it.icon}_${String(it.color).replace('#', '').toLowerCase()}.png`;
-/** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted). */
+/** items: the Globe's list (folders, pins, lines, polygons; parent: its folder's id). icons: false leaves the pin images out (Google Earth's own pin, tinted).
+    (beta 7.57, Globe photos) o.pics(hash): the file of the KMZ a kept picture is written to ('files/DEMO-1.jpg'; null: not kept): a
+    description's pictures are written with that path in place of the Globe's own key, which means nothing outside this computer; and a pin
+    with its own icon (ic: the hash of a kept picture) has that file as its icon. */
 function buildGlobeKml(items, o) { let s = ''; for (const p of kmlPieces(items, o)) s += p; return s; }
 /** The same KML in pieces, one after the other ((beta 7.53) a plan of many thousands of items is written to its file piece by piece, never held as one text). */
 function* kmlPieces(items, o) {
   o = o || {}; const ix = listIndex(items), kids = (pid) => ix.kids.get(pid || null) || [], ind = (d) => '  '.repeat(d); let out = [], cut = false;
   const coords = (pts) => pts.map((p) => `${(+p[1]).toFixed(7)},${(+p[0]).toFixed(7)},0`).join(' ');
   const data = (it, d) => { const rows = (it.data || []).filter((r) => String(r.k || '').trim()); if (!rows.length) return; out.push(`${ind(d)}<ExtendedData>`); for (const r of rows) out.push(`${ind(d + 1)}<Data name="${xmlEsc(String(r.k).trim())}"><value>${xmlEsc(r.v)}</value></Data>`); out.push(`${ind(d)}</ExtendedData>`); };
-  const head = (it, d) => { out.push(`${ind(d)}<name>${xmlEsc(it.name)}</name>`); if (it.vis === false) out.push(`${ind(d)}<visibility>0</visibility>`); if (it.type === 'folder') out.push(`${ind(d)}<open>${it.open === false ? 0 : 1}</open>`); if (String(it.desc || '').trim()) out.push(`${ind(d)}<description>${xmlEsc(it.desc)}</description>`); };
+  const desc = (t) => (o.pics && t.length > 14 && t.indexOf('gimg:') >= 0 ? imgMap(t, (src) => { const h = picOf(src), f = h && o.pics(h); return f ? picSrc(f) : null; }) : t);
+  const head = (it, d) => { out.push(`${ind(d)}<name>${xmlEsc(it.name)}</name>`); if (it.vis === false) out.push(`${ind(d)}<visibility>0</visibility>`); if (it.type === 'folder') out.push(`${ind(d)}<open>${it.open === false ? 0 : 1}</open>`); if (String(it.desc || '').trim()) out.push(`${ind(d)}<description>${xmlEsc(desc(String(it.desc)))}</description>`); };
   const lcol = (it) => (it.lcol ? `<color>${kmlColor(it.lcol, 1)}</color>` : ''); // (the name's colour: left to Google Earth's own when none was chosen)
   function* emit(it, d) {
     if (it.type === 'folder') { out.push(`${ind(d)}<Folder>`); head(it, d + 1); for (const k of kids(it.id)) yield* emit(k, d + 1); out.push(`${ind(d)}</Folder>`); return; }
     out.push(`${ind(d)}<Placemark>`); head(it, d + 1);
     out.push(`${ind(d + 1)}<Style>`);
     if (it.type === 'pin') {
-      const img = o.icons !== false, hot = o.hot ? o.hot(it.icon) : [0.5, 0.5];
-      out.push(`${ind(d + 2)}<IconStyle><color>${img ? kmlColor('#ffffff', it.op) : kmlColor(it.color, it.op)}</color><scale>${(+it.size || 1).toFixed(2)}</scale>${img ? `<Icon><href>${xmlEsc(kmlIconFile(it))}</href></Icon><hotSpot x="${hot[0]}" y="${hot[1]}" xunits="fraction" yunits="fraction"/>` : ''}</IconStyle>`);
+      const own = it.ic && o.pics ? o.pics(it.ic) : null, img = o.icons !== false || !!own, hot = own ? [0.5, 0.5] : o.hot ? o.hot(it.icon) : [0.5, 0.5]; // ((beta 7.57, Globe icons) own: the file its own icon is written to)
+      out.push(`${ind(d + 2)}<IconStyle><color>${img ? kmlColor('#ffffff', it.op) : kmlColor(it.color, it.op)}</color><scale>${(+it.size || 1).toFixed(2)}</scale>${img ? `<Icon><href>${xmlEsc(own ? picSrc(own) : kmlIconFile(it))}</href></Icon><hotSpot x="${hot[0]}" y="${hot[1]}" xunits="fraction" yunits="fraction"/>` : ''}</IconStyle>`);
       out.push(`${ind(d + 2)}<LabelStyle>${lcol(it)}<scale>${it.label === false ? 0 : 0.9}</scale></LabelStyle>`);
     } else {
       out.push(`${ind(d + 2)}<LineStyle><color>${kmlColor(it.color, it.type === 'poly' ? 1 : it.op)}</color><width>${+it.width || 2}</width></LineStyle>`);
@@ -217,7 +222,7 @@ function* kmlPieces(items, o) {
     out.push(`${ind(d + 1)}</Style>`); data(it, d + 1);
     if (it.type === 'pin') out.push(`${ind(d + 1)}<Point><coordinates>${(+it.lon).toFixed(7)},${(+it.lat).toFixed(7)},0</coordinates></Point>`);
     else if (it.type === 'line') out.push(`${ind(d + 1)}<LineString><tessellate>1</tessellate><coordinates>${coords(it.pts)}</coordinates></LineString>`);
-    else out.push(`${ind(d + 1)}<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${coords([...it.pts, it.pts[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`);
+    else out.push(`${ind(d + 1)}<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${coords([...it.pts, it.pts[0]])}</coordinates></LinearRing></outerBoundaryIs>${(it.holes || []).map((h) => `<innerBoundaryIs><LinearRing><coordinates>${coords([...h, h[0]])}</coordinates></LinearRing></innerBoundaryIs>`).join('')}</Polygon>`); // ((beta 7.57, Globe holes) and each hole)
     out.push(`${ind(d)}</Placemark>`);
     if (out.length >= 4000) { yield `${out.join('\n')}\n`; out = []; cut = true; }
   }
@@ -250,12 +255,23 @@ function makeZip(files) {
 const crcAdd = (c, u8) => { for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return c; }; // (begin with 0xffffffff; at the end: (c ^ 0xffffffff) >>> 0)
 /** (beta 7.53) A zip made piece by piece, its files packed (deflate) where the browser can: a large plan's KMZ is a fraction of its KML, and is never
     held as one block. files: [{ name, data: Uint8Array | string }, or { name, pieces: texts or bytes to go through with for…of }], in turn; pack: false
-    on a file (or in o) stores it as it is (a PNG is packed already). Returns { parts: [Uint8Array…] (the zip in order: new Blob(parts)), size }. */
+    on a file (or in o) stores it as it is (a PNG is packed already). (beta 7.57, Globe photos) Or { name, blob, crc }: a file kept on the
+    computer (a photo) with its CRC known: put in as it is, stored, and not read into memory here (with no crc given it is read once for it).
+    Returns { parts: [Uint8Array or Blob…] (the zip in order: new Blob(parts)), size }. A zip of the plain kind holds 4 GB and 65,535 files:
+    more throws 'toobig' (the plan is then exported folder by folder). */
 async function zipPack(files, o) {
   const parts = [], cen = []; let off = 0;
   const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
   const can = (!o || o.pack !== false) && typeof CompressionStream !== 'undefined';
+  if (files.length > 0xffff) throw new Error('toobig');
   for (const f of files) {
+    if (f.blob) {
+      const name = utf8(f.name), usize = f.blob.size, crc = f.crc != null ? f.crc >>> 0 : crc32(new Uint8Array(await f.blob.arrayBuffer())); if (usize > 0xfffffffe || off > 0xfffffffe) throw new Error('toobig');
+      const head = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(usize), ...u32(usize), ...u16(name.length), ...u16(0)]);
+      parts.push(head, name, f.blob);
+      cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(usize), ...u32(usize), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+      off += head.length + name.length + usize; continue;
+    }
     const name = utf8(f.name), src = f.pieces || [f.data], pack = can && f.pack !== false, body = []; let crc = 0xffffffff, usize = 0, csize = 0, wr = null, got = null;
     if (pack) { const cs = new CompressionStream('deflate-raw'), rd = cs.readable.getReader(); wr = cs.writable.getWriter();
       got = (async () => { for (;;) { const { done, value } = await rd.read(); if (done) break; body.push(value); csize += value.length; } })(); got.catch(() => {}); }
@@ -330,10 +346,13 @@ async function zipStream(src, en) {
   if (typeof DecompressionStream === 'undefined') throw new Error('nounpack');
   return raw.stream().pipeThrough(new DecompressionStream('deflate-raw'));
 }
-/** One file of a zip, unpacked, whole (small files; a KML is read with kmzEach, piece by piece). */
-async function zipRead(src, en) {
-  const rd = (await zipStream(src, en)).getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; parts.push(value); }
+/** One file of a zip, unpacked, whole (small files; a KML is read with kmzEach, piece by piece). (beta 7.57) max: no more than so many bytes
+    of it: a file that turns out larger is not read to its end and gives null (a picture over the limit, whatever the zip's list said). */
+async function zipRead(src, en, max) {
+  const rd = (await zipStream(src, en)).getReader(), parts = []; let n = 0, over = false;
+  try { for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (max != null && n > max) { over = true; break; } parts.push(value); } }
+  finally { if (over) try { const c = rd.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ended already */ } }
+  if (over) return null;
   const out = new Uint8Array(n); let o = 0; for (const q of parts) { out.set(q, o); o += q.length; }
   return out;
 }
@@ -356,9 +375,9 @@ async function textPump(stream, sink, o) {
   } finally { try { const c = rd.cancel(); if (c && c.catch) c.catch(() => {}); } catch (e) { /* ended already */ } }
 }
 /** A KMZ's KMLs read piece by piece, doc.kml first: for each, open(name, i) gives its reader { push(text) } (its end is the caller's to call). Returns how
-    many KMLs there were. o: as textPump's. */
+    many KMLs there were. o: as textPump's; o.dir: the zip's list (zipDir), if read already. */
 async function kmzEach(src, open, o) {
-  const list = kmlsOf(await zipDir(src)); let i = 0;
+  const list = kmlsOf((o && o.dir) || await zipDir(src)); let i = 0; // ((beta 7.57) o.dir: the zip's list, when the caller has read it already)
   for (const e of list) await textPump(await zipStream(src, e), open(e.name, i++), o);
   return list.length;
 }
@@ -443,23 +462,33 @@ function kmlReader(o) {
   const dataOf = (pm) => { const rows = [], X = kid(pm, 'ExtendedData'); if (!X) return rows;
     for (const d of all(X, 'Data')) rows.push({ k: String(d.at.name || tx(d, 'displayName') || '').trim(), v: tx(d, 'value') });
     for (const sd of all(X, 'SchemaData')) for (const d of all(sd, 'SimpleData')) rows.push({ k: String(d.at.name || '').trim(), v: d.text.trim() });
-    return rows.filter((r) => r.k).slice(0, 200); };
+    return rows.filter((r) => r.k); }; // (the first 200 are kept; (beta 7.57, Globe import) more is marked cutR, to be said)
   const lbl = (S, o3) => { const c = kmlColorRead(S.lc); if (c) o3.lcol = c.hex; return o3; };
   const pinLook = (S) => { const c = kmlColorRead(S.ic), own = /(?:^|\/)([a-z]+)_([0-9a-f]{6})\.png$/i.exec(S.ih || ''); let icon = 'pin', color = '#e03131';
     if (own && known.includes(own[1].toLowerCase())) { icon = own[1].toLowerCase(); color = `#${own[2].toLowerCase()}`; }
     else { const ge = KML_GE.find((g) => String(S.ih || '').toLowerCase().includes(g[0])); if (c && c.hex !== '#ffffff') color = c.hex; else if (ge) color = ge[1]; }
-    return lbl(S, { icon, color, size: num(S.is, 1, 0.6, 2.4), op: c ? Math.max(0.1, c.op) : 1, label: !(S.ls != null && parseFloat(S.ls) === 0) }); };
+    const o4 = lbl(S, { icon, color, size: num(S.is, 1, 0.6, 2.4), op: c ? Math.max(0.1, c.op) : 1, label: !(S.ls != null && parseFloat(S.ls) === 0) });
+    // ((beta 7.57, Globe icons) the owner, 14 Dec: a KMZ's own icon images became a red pin. One that is a file of the KMZ itself is kept by its
+    // path (ih: the import keeps the picture and the pin is drawn with it); one on the internet is never fetched (icw: counted and said),
+    // Google Earth's own pushpins and shapes excepted: they are known, and drawn as the Globe's pin in their colour, as before)
+    if (!(own && known.includes(own[1].toLowerCase())) && S.ih) { if (relPath(S.ih, '')) o4.ih = keep(String(S.ih).slice(0, 1024)); else if (/^https?:/i.test(S.ih) && !/^https?:\/\/([^/]*\.)?(google\.com|gstatic\.com|googleusercontent\.com)(\/|$)/i.test(S.ih)) o4.icw = 1; }
+    return o4; };
   const lineLook = (S) => { const c = kmlColorRead(S.nc); return lbl(S, { color: c ? c.hex : '#e8590c', op: c ? Math.max(0.1, c.op) : 1, width: Math.round(num(S.nw, 3, 1, 14)) }); };
   const polyLook = (S) => { const c = kmlColorRead(S.nc), f = kmlColorRead(S.pc); return lbl(S, { color: c ? c.hex : '#2f9e44', width: Math.round(num(S.nw, 2, 1, 14)), fill: f ? f.hex : c ? c.hex : '#2f9e44', fop: S.pf === '0' ? 0 : f ? f.op : 0.3 }); };
   const add = (o2) => { if (items.length >= max) { st.more = true; return null; } const it = { id: `${pre}k${++seq}`, vis: true, desc: '', data: [], ...o2 }; items.push(it); return it; };
   const geoms = (n, out) => { for (const k of n.kids) { if (k.tag === 'MultiGeometry') geoms(k, out); else if (k.tag === 'Point' || k.tag === 'LineString' || k.tag === 'LinearRing' || k.tag === 'Polygon') out.push(k); else if (k.tag === 'Track' || k.tag === 'MultiTrack' || k.tag === 'Model') st.skipped++; } return out; };
   const placemark = (n, parent) => {
-    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), desc = D0 ? keep(D0.text.trim().slice(0, dmax)) : '';
-    const G0 = geoms(n, []), data = dataOf(n); if (!G0.length) { st.skipped++; return; }
+    const name = tx(n, 'name'), vis = tx(n, 'visibility') !== '0', D0 = kid(n, 'description'), dt = D0 ? D0.text.trim() : '', desc = D0 ? keep(dt.slice(0, dmax)) : '';
+    const G0 = geoms(n, []), D1 = dataOf(n), data = D1.slice(0, 200); if (!G0.length) { st.skipped++; return; }
+    const cut = { ...(dt.length > dmax ? { cutD: 1 } : {}), ...(D1.length > 200 ? { cutR: 1 } : {}) }; // ((beta 7.57, Globe import) what was cut here, for the Import box to say: cutD its description, cutR its extended data)
     const url = keep(tx(n, 'styleUrl')), I0 = kid(n, 'Style'), inl = I0 ? styleOf(I0) : null;
-    G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })) }; let it;
+    G0.forEach((g, i) => { const base = { name: keep((name || 'Untitled') + (G0.length > 1 ? ` (${i + 1})` : '')), parent, vis, desc, data: data.map((r) => ({ k: keep(r.k), v: keep(r.v) })), ...cut }; let it;
       if (g.tag === 'Point') { const c = coords(tx(g, 'coordinates'))[0]; if (!c) { st.skipped++; return; } it = add({ type: 'pin', ...base, lat: c[0], lon: c[1] }); }
-      else if (g.tag === 'Polygon') { const ob = kid(g, 'outerBoundaryIs'), lr = ob && kid(ob, 'LinearRing'), c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); if (c.length < 3) { st.skipped++; return; } it = add({ type: 'poly', ...base, pts: c }); }
+      else if (g.tag === 'Polygon') { // ((beta 7.57, Globe holes) the owner, 14 Dec: only the outer boundary was read; its holes (innerBoundaryIs, each a ring) are read too)
+        const ring = (lr) => { const c = lr ? coords(tx(lr, 'coordinates')) : []; if (c.length > 1 && c[0][0] === c[c.length - 1][0] && c[0][1] === c[c.length - 1][1]) c.pop(); return c; };
+        const ob = kid(g, 'outerBoundaryIs'), c = ring(ob && kid(ob, 'LinearRing')); if (c.length < 3) { st.skipped++; return; }
+        const holes = []; for (const ib of all(g, 'innerBoundaryIs')) for (const lr of all(ib, 'LinearRing')) { const h = ring(lr); if (h.length >= 3) holes.push(h); }
+        it = add({ type: 'poly', ...base, pts: c, ...(holes.length ? { holes } : {}) }); }
       else { const c = coords(tx(g, 'coordinates')); if (c.length < 2) { st.skipped++; return; } it = add({ type: 'line', ...base, pts: c }); }
       if (it) pend.push(it, url, inl); });
   };
@@ -468,7 +497,7 @@ function kmlReader(o) {
   const LEFT = ['NetworkLink', 'GroundOverlay', 'ScreenOverlay', 'PhotoOverlay', 'Tour'], FLD = ['name', 'visibility', 'open', 'description'], stack = [{ k: 'top', tag: '' }];
   const node = (tag, at) => ({ tag, at, kids: [], text: '' });
   const demote = () => { // a second feature at the top: the Document before it was not the whole file, so it is a folder as the others
-    const d = rootDoc, f = { id: `${pre}k0`, vis: d.vis !== '0', desc: keep((d.desc || '').slice(0, dmax)), data: [], type: 'folder', name: keep(d.name || 'Document'), parent: null, open: d.open === '1' };
+    const d = rootDoc, f = { id: `${pre}k0`, vis: d.vis !== '0', desc: keep((d.desc || '').slice(0, dmax)), data: [], type: 'folder', name: keep(d.name || 'Document'), parent: null, open: d.open === '1', ...((d.desc || '').length > dmax ? { cutD: 1 } : {}) };
     for (let i = d.from; i < d.to; i++) if (items[i].parent == null) items[i].parent = f.id;
     items.splice(d.from, 0, f); d.item = f;
   };
@@ -479,7 +508,7 @@ function kmlReader(o) {
       else if (F.fld) { const f = F.fld, t = F.n.text.trim(), key = F.tag === 'name' ? 'name' : F.tag === 'visibility' ? 'vis' : F.tag === 'open' ? 'open' : 'desc'; if (f[key] == null) f[key] = keep(t); }
     } else if (F.k === 'cont') {
       const f = F.f; if (f === rootDoc) { f.to = items.length; return; }
-      const it = f.item; it.name = keep(f.name || (F.tag === 'Document' ? 'Document' : 'Folder')); it.open = f.open === '1'; it.vis = f.vis !== '0'; it.desc = keep((f.desc || '').slice(0, dmax));
+      const it = f.item; it.name = keep(f.name || (F.tag === 'Document' ? 'Document' : 'Folder')); it.open = f.open === '1'; it.vis = f.vis !== '0'; it.desc = keep((f.desc || '').slice(0, dmax)); if ((f.desc || '').length > dmax) it.cutD = 1;
     }
   };
   const H = {
@@ -715,11 +744,130 @@ const H_DROP = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'objec
   'textarea', 'svg', 'math', 'template', 'noscript', 'audio', 'video', 'source', 'track', 'canvas', 'map', 'area', 'colgroup', 'col', 'datalist', 'dialog', 'slot', 'portal', 'xml', 'noembed', 'noframes',
   'plaintext', 'xmp', 'listing']);
 const H_VOID = new Set(['br', 'wbr', 'hr']);
+/* (beta 7.57, Globe photos) The owner, 14 Dec: clicking a pin of a KMZ whose description holds photos showed "[picture] [picture]
+   Existing…" instead of the photos. A picture the Globe itself took out of the KMZ and keeps is named in a description by the Globe's
+   own key: "gimg:" and 32 hex digits (the first half of the SHA-256 of its bytes). That key, whole and exactly so, is the only src
+   that is ever a picture; nothing a file can write there makes the page ask anything of anywhere else. */
+const PIC_RE = /^gimg:([0-9a-f]{32})$/, PIC_W = 440; // (PIC_W: the widest a balloon is)
+const picKey = (hash) => `gimg:${hash}`;
+/** The hash in a src that is the Globe's own key for a kept picture; '' for anything else. */
+const picOf = (src) => { const m = PIC_RE.exec(String(src == null ? '' : src).trim()); return m ? m[1] : ''; };
+/* ---- a KMZ's own pictures, taken out of it (beta 7.57, Globe photos) ----
+   A KMZ made for Google Earth keeps its photos beside the KML (files/x.jpg) and a description points at them by that path:
+   <img src="files/x.jpg" width="320"/>. Only such a file of the KMZ itself is ever kept: found by its path in the zip, no larger than
+   the limit, named as a picture (jpg, jpeg, png, gif, webp) and a picture by its first bytes too (a name alone proves nothing; an SVG
+   is a text that can hold scripts and is never one). It is kept once, under a hash of its bytes, however many pins show it. */
+const PIC_MAX = 8 * 1048576; // (8 MB: a photo or an icon larger than this is left out, and counted)
+const PIC_NAME = /\.(jpe?g|png|gif|webp)$/i, PIC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+/** What a file is by its first bytes: 'image/jpeg', 'image/png', 'image/gif', 'image/webp', or '' (not a picture the Globe keeps). */
+function picType(u8) {
+  if (!u8 || u8.length < 12) return '';
+  if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff) return 'image/jpeg';
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 && u8[4] === 0x0d && u8[5] === 0x0a && u8[6] === 0x1a && u8[7] === 0x0a) return 'image/png';
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x38 && (u8[4] === 0x37 || u8[4] === 0x39) && u8[5] === 0x61) return 'image/gif';
+  if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'image/webp';
+  return '';
+}
+const SHA_K = (() => { const k = new Uint32Array(64); let n = 0; for (let c = 2; n < 64; c++) { let pr = true; for (let d = 2; d * d <= c; d++) if (c % d === 0) { pr = false; break; } if (pr) k[n++] = Math.floor((Math.cbrt(c) % 1) * 4294967296); } return k; })();
+/** The SHA-256 of bytes, as 64 hex digits, worked out here (where the browser has none of its own: a page not served over https). */
+function sha256(u8) {
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), w = new Uint32Array(64), n = u8.length;
+  const block = (b, o) => {
+    for (let i = 0; i < 16; i++) w[i] = (b[o + i * 4] << 24) | (b[o + i * 4 + 1] << 16) | (b[o + i * 4 + 2] << 8) | b[o + i * 4 + 3];
+    for (let i = 16; i < 64; i++) { const x = w[i - 15], y = w[i - 2]; w[i] = (w[i - 16] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + w[i - 7] + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10))) | 0; }
+    let a = H[0], b2 = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + SHA_K[i] + w[i]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b2) ^ (a & c) ^ (b2 & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b2; b2 = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b2; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  };
+  let o = 0; for (; o + 64 <= n; o += 64) block(u8, o);
+  const r = n - o, t = new Uint8Array(r + 9 > 64 ? 128 : 64), dv = new DataView(t.buffer); t.set(u8.subarray(o)); t[r] = 0x80; // (the rest, a 1 bit, zeros, how many bits there were)
+  dv.setUint32(t.length - 8, Math.floor((n * 8) / 4294967296)); dv.setUint32(t.length - 4, (n * 8) >>> 0);
+  for (let q = 0; q < t.length; q += 64) block(t, q);
+  let hex = ''; for (let i = 0; i < 8; i++) hex += H[i].toString(16).padStart(8, '0'); return hex;
+}
+/** A kept picture's hash: the first 32 hex digits of the SHA-256 of its bytes (the browser's own SHA-256 where it has one, else sha256 above:
+    the same value). The same bytes give the same hash, so a photo that many pins show, or that comes again in another KMZ, is kept once. */
+async function picHash(u8) {
+  try { const sub = typeof crypto !== 'undefined' && crypto.subtle; if (sub) { const d = new Uint8Array(await sub.digest('SHA-256', u8)); let h = ''; for (let i = 0; i < 16; i++) h += d[i].toString(16).padStart(2, '0'); return h; } } catch (e) { /* worked out here */ }
+  return sha256(u8).slice(0, 32);
+}
+const IMG_TAG = /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi, IMG_AT = /([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))|[^\s"'=<>/]+|"[^"]*"|'[^']*'/g; // (a tag's attributes, one after the other: name=value, a name alone, a stray quoted text)
+/** A description written as HTML, with the src of each of its <img> changed: f(src, as the file wrote it) gives the new one, or null to leave
+    it. Only the src is touched: all the rest of the text stays as it was written. */
+function imgMap(desc, f) {
+  const s = String(desc == null ? '' : desc); if (s.length < 10 || s.search(/<img\b/i) < 0) return s;
+  return s.replace(IMG_TAG, (tag, at) => {
+    IMG_AT.lastIndex = 0; let m; while ((m = IMG_AT.exec(at)) && !(m[1] && m[1].toLowerCase() === 'src')) { /* the first src (a browser reads the first too) */ } if (!m) return tag;
+    const was = xmlUn(m[2] != null ? m[2] : m[3] != null ? m[3] : m[4]), nu = f(was); if (nu == null || nu === was) return tag;
+    return `<img${at.slice(0, m.index)}src="${xmlEsc(nu)}"${at.slice(m.index + m[0].length)}>`;
+  });
+}
+/** The src of each <img> of a description, in order. */
+function imgSrcs(desc) { const out = []; imgMap(desc, (x) => { out.push(x); return null; }); return out; }
+/** A src that is a file of the KMZ itself (files/x.jpg, ./files/x.jpg, files\x.jpg, ../pics/x%20y.jpg): its path in the zip, seen from the
+    folder of the KML that asks (base: '' or 'layers/'), its %xx read. '' for anything that is not one: an address with a scheme (http:,
+    data:, javascript:, gimg:, C:), one of another computer (//host) or from a disk's top (/x), a path that climbs out of the zip. */
+function relPath(src, base) {
+  let s = String(src == null ? '' : src).replace(/[\u0000-\u001f\u007f]+/g, '').trim().replace(/\\/g, '/'); if (!s || s.length > 1024 || s[0] === '/' || /^[a-z][a-z0-9+.-]*:/i.test(s)) return '';
+  s = s.replace(/[?#].*$/, ''); try { s = decodeURIComponent(s); } catch (e) { /* as it is written */ }
+  const out = String(base || '').split('/').filter(Boolean);
+  for (const q of s.split('/')) { if (!q || q === '.') continue; if (q === '..') { if (!out.length) return ''; out.pop(); } else out.push(q); }
+  return out.join('/');
+}
+/** The src written for a file of the KMZ ('files/DEMO SITE 7.jpg' → 'files/DEMO%20SITE%207.jpg'): what would end or change an address is
+    written as %xx, the rest as it is; relPath reads it back. */
+const picSrc = (path) => String(path).replace(/[%#? ]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+/** Names for the pictures written into a KMZ, each its own: the name its file had (what a zip's path cannot hold taken out; with no name:
+    picture.jpg, by its kind), and for a second picture of the same name (whatever the case of its letters) name_2.jpg, then _3… taken:
+    the names already in that folder of the zip (lower case), added to. */
+function picNamer(taken) {
+  const used = taken || new Set();
+  return (name, type) => {
+    let n = String(name == null ? '' : name).replace(/^.*[\\/]/, '').replace(/[\u0000-\u001f\u007f<>:"|?*\\/]+/g, '_').trim().slice(0, 120); const ext0 = PIC_EXT[type] || 'jpg';
+    if (!n || /^\.+$/.test(n)) n = `picture.${ext0}`; if (!/\.[A-Za-z0-9]{1,5}$/.test(n)) n += `.${ext0}`;
+    const dot = n.lastIndexOf('.'), stem = n.slice(0, dot), ext = n.slice(dot); let out = n;
+    for (let k = 2; used.has(out.toLowerCase()); k++) out = `${stem}_${k}${ext}`;
+    used.add(out.toLowerCase()); return out;
+  };
+}
+/** A zip's files looked up by a path: as it is written first, then whatever the case of its letters (Files/X.JPG for files/x.jpg). */
+function zipIndex(list) {
+  const exact = new Map(), low = new Map();
+  for (const e of list || []) { const n = String(e.name).replace(/\\/g, '/').replace(/^(\.?\/)+/, ''); if (!n || n.endsWith('/')) continue; if (!exact.has(n)) exact.set(n, e); const l = n.toLowerCase(); if (!low.has(l)) low.set(l, e); }
+  return { find: (path) => (path ? exact.get(path) || low.get(String(path).toLowerCase()) || null : null) };
+}
+/** What the items read from a KMZ ask of the KMZ itself: the photos of their descriptions (each <img> whose src is a path inside the zip).
+    items: as kmlReader gave them; list: the zip's files (zipDir); o.baseOf(item): the folder in the zip of the KML it came from ('' or
+    'layers/'); o.max: the limit of one picture in bytes (PIC_MAX). Returns { want: the zip's files to keep, each once (its list entry),
+    uses: how many times they are asked for, miss: the paths asked for that the zip does not hold, big: the files over the limit (by the
+    zip's own list), odd: the files not named as a picture, find(src, base): the zip's file a src means (null: none), photos: how many of
+    want are photos of the descriptions, ic: the same for the pins' own icons (ih: the path the reader kept) { n, uses, miss, big, odd, web:
+    how many pins have an icon on the internet (never fetched) }, web and out: (beta 7.57) how many pictures are no path in the zip at all:
+    on the internet (http, https: never fetched, shown as a link) and any other (data:, file:, a disk's path, a key the file wrote: [picture]) }.
+    A zip with no list (a KML alone): every path is a miss. Nothing is read here. */
+function picPlan(items, list, o) {
+  o = o || {}; const ix = zipIndex(list), max = o.max > 0 ? o.max : PIC_MAX, want = new Map(), ph = new Set(), miss = new Set(), big = new Set(), odd = new Set(); let uses = 0;
+  const I = { want: new Set(), uses: 0, miss: new Set(), big: new Set(), odd: new Set(), web: 0 }; // ((beta 7.57, Globe icons) the pins' own icons, counted apart)
+  const web = new Set(), out = new Set(); // ((beta 7.57, Globe import) the pictures that are no file of the zip, counted to be said: web, on the internet (never fetched: a link); out, any other (data:, file:, a disk's path, a path out of the zip, a key the file wrote: [picture]))
+  const find = (src, base) => { const a = relPath(src, base); if (!a) return null; return ix.find(a) || (base ? ix.find(relPath(src, '')) : null); }; // (seen from its KML's folder, else from the zip's top)
+  const ask = (src, base, ic) => { const path = relPath(src, base); if (!path) { const s = ic ? '' : String(src == null ? '' : src).trim(); if (s) (/^https?:/i.test(s) ? web : out).add(s); return; } const en = find(src, base);
+    if (!en) (ic ? I.miss : miss).add(path); else if (!PIC_NAME.test(en.name)) (ic ? I.odd : odd).add(en.name); else if (en.usize > max) (ic ? I.big : big).add(en.name); else { want.set(en.name, en); if (ic) { I.want.add(en.name); I.uses++; } else { ph.add(en.name); uses++; } } };
+  for (const it of items || []) { const d = it.desc; if (it.icw) I.web++; const base = (it.ih || (d && d.length >= 10)) && o.baseOf ? o.baseOf(it) : '';
+    if (it.ih) ask(it.ih, base, true);
+    if (!d || d.length < 10 || d.search(/<img\b/i) < 0) continue; for (const src of imgSrcs(d)) ask(src, base, false); }
+  return { want: [...want.values()], photos: ph.size, uses, miss: [...miss], big: [...big], odd: [...odd], web: web.size, out: out.size, find, ic: { n: I.want.size, uses: I.uses, miss: [...I.miss], big: [...I.big], odd: [...I.odd], web: I.web } };
+}
 /** The nodes under a parsed HTML node, as a plain list that is safe to show: a text is a string, a tag is { t, a, k } (t: one of the
     tags that only show words; a: href, colspan, rowspan; k: what it holds). A tag not known is left out and what it holds is kept; a
-    script, a style, a frame, a form or a drawing goes with all it holds; a picture becomes a link to it (http, https) or the word
-    [picture]. o.max: at most so many nodes (4,000), then cut: true. Needs no screen: a node is read by nodeType, localName, childNodes,
-    nodeValue and getAttribute only. */
+    script, a style, a frame, a form or a drawing goes with all it holds. A picture: (beta 7.57) one the Globe keeps (its src is the
+    Globe's own key) is { t: 'img', a: { pic: its hash, w: its width if the file gave one, no wider than o.maxW (440), alt } }: the
+    screen makes the picture itself, from what it keeps; any other becomes a link to it (http, https) or the word [picture], as before
+    (data:, javascript:, blob:, file:, a path: never a picture). o.max: at most so many nodes (4,000), then cut: true. Needs no screen:
+    a node is read by nodeType, localName, childNodes, nodeValue and getAttribute only. */
 function safeTree(root, o) {
   o = o || {}; let left = o.max || 4000, cut = false;
   const add = (out, x) => { if (typeof x === 'string') { if (!x) return; if (typeof out[out.length - 1] === 'string') out[out.length - 1] += x; else out.push(x); } else out.push(x); };
@@ -732,7 +880,9 @@ function safeTree(root, o) {
     if (n.namespaceURI && n.namespaceURI !== 'http://www.w3.org/1999/xhtml') return; // (a drawing, a formula: not words)
     let t = String(n.localName || n.nodeName || '').toLowerCase(); if (H_DROP.has(t)) return;
     left--;
-    if (t === 'img') { const u = /^https?:/i.test(attr(n, 'src').trim()) ? safeUrl(attr(n, 'src')) : '', alt = attr(n, 'alt').trim().slice(0, 80); if (u) out.push({ t: 'a', a: { href: u }, k: [alt || 'Picture'] }); else add(out, alt ? `[${alt}]` : '[picture]'); return; }
+    if (t === 'img') { const src = attr(n, 'src'), pic = picOf(src), u = !pic && /^https?:/i.test(src.trim()) ? safeUrl(src) : '', alt = attr(n, 'alt').trim().slice(0, 80);
+      if (pic) { const a = { pic }, w = /^\s*\d{1,5}\s*(px)?\s*$/i.test(attr(n, 'width')) ? parseInt(attr(n, 'width'), 10) : 0; if (w > 0) a.w = Math.max(16, Math.min(w, o.maxW > 0 ? +o.maxW : PIC_W)); if (alt) a.alt = alt; out.push({ t: 'img', a }); } // (the Globe's own key: the one picture there is)
+      else if (u) out.push({ t: 'a', a: { href: u }, k: [alt || 'Picture'] }); else add(out, alt ? `[${alt}]` : '[picture]'); return; }
     t = H_AS[t] || t;
     if (!H_KEEP.has(t)) { for (const k of kids(n, d + 1)) add(out, k); return; }
     if (H_VOID.has(t)) { out.push({ t }); return; }
@@ -743,6 +893,22 @@ function safeTree(root, o) {
   }
   return { tree: kids(root, 0), cut };
 }
+/* ---- the Globe's backup (beta 7.57, C7): what its files are called in a ZIP, and its head (globe/globe.json) made and read ----
+   The same files make the Globe's own backup and, on a computer, go into the project's backup: globe/globe.json (the head: what it is, when it
+   was made, how many items, the CRC-32 of each part, the counters, the looks used last, the pictures), globe/items/0.json, 1.json… (the items
+   as they are, in the order of the Layers, 1,000 a part), globe/img/<hash>.<jpg|png|gif|webp> (each picture kept with the plan, once). */
+const BAK_HEAD = 'globe/globe.json', BAK_PART = 1000, bakPart = (i) => `globe/items/${i}.json`, bakPic = (h, t) => `globe/img/${h}${PIC_EXT[t] ? `.${PIC_EXT[t]}` : ''}`;
+/** The head of a backup from what the screen gives: { made (ISO), n, sums (each part's CRC-32), seq, cnt, last, pics: [{ h, f, t, n, s, c }] }. */
+function bakHead(o) { return { app: 'G-eSAA', kind: 'globe', v: 1, made: o.made, n: o.n, sums: o.sums, seq: o.seq, cnt: o.cnt, last: o.last, pics: o.pics }; }
+/** A backup's head as read (JSON.parse of globe/globe.json): checked, or null when it is not one this app reads (another kind, a later
+    version). The pictures: each a hash of 32 hex once, its file under globe/img/; the rest of what it says is checked where it is used. */
+function bakRead(h) {
+  if (!h || typeof h !== 'object' || h.kind !== 'globe' || h.v !== 1 || !Array.isArray(h.sums) || !Array.isArray(h.pics)) return null;
+  const int = (v) => (Number.isFinite(+v) ? Math.max(0, Math.floor(+v)) : 0), pics = [], seen = new Set();
+  for (const p of h.pics) { const hh = p && String(p.h); if (!p || !/^[0-9a-f]{32}$/.test(hh) || seen.has(hh) || typeof p.f !== 'string' || !p.f.startsWith('globe/img/') || p.f.length > 300) continue; seen.add(hh); pics.push({ h: hh, f: p.f, n: String(p.n == null ? '' : p.n).slice(0, 200) }); }
+  return { n: int(h.n), sums: h.sums.map((x) => int(x) >>> 0), seq: int(h.seq), cnt: h.cnt && typeof h.cnt === 'object' ? h.cnt : {}, last: h.last && typeof h.last === 'object' ? h.last : {}, pics,
+    made: typeof h.made === 'string' && h.made.length < 40 && !Number.isNaN(Date.parse(h.made)) ? h.made : '' };
+}
 const fileSafe = (t) => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'plan';
 
 return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, fmtLL, parseLatLon, rankText, rankAll, RANK_EXACT, RANK_WORD, RANK_PART,
@@ -750,5 +916,6 @@ return { sheet, dist, lineLen, polyArea, enOf, lenLL, areaLL, fmtLen, fmtArea, f
   xmlEsc, kmlColor, kmlIconFile, buildGlobeKml, kmlPieces, crc32, crcAdd, makeZip, zipPack, zipList, zipDir, zipStream, zipRead, kmzKmls, kmzEach, textPump, xmlParse, xmlFeed,
   kmlColorRead, kmlRead, kmlReader, csvParse, csvPins, csvReader,
   listIndex, kidsOf, under, setVis, visState, someOff, shareLook, sharedOf, moveItems, topsOf, copyItems, pasteItems, SHARE_KEYS, fileSafe,
-  isHtml, htmlBlocks, safeUrl, linkParts, safeTree };
+  isHtml, htmlBlocks, safeUrl, linkParts, safeTree, picKey, picOf, PIC_MAX, PIC_EXT, picType, sha256, picHash, imgMap, imgSrcs, relPath, zipIndex, picPlan, picSrc, picNamer,
+  BAK_HEAD, BAK_PART, bakPart, bakPic, bakHead, bakRead };
 });

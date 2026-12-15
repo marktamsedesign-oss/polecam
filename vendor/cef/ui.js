@@ -70,7 +70,7 @@ function signSave() { try { if (HOST && HOST.setSign) HOST.setSign(Object.assign
 function appSketch(S0) { const X = Object.assign({}, S0), g = signOf(); X.site = Object.assign({}, S0.site, { by: g.by, chk: g.chk, apr: g.apr, org: APP.org || S0.site.org || '', link: linkOf(S0.site), serial: String(S0.site.serial == null ? '' : S0.site.serial).trim() }); return X; }
 /* the sheets of the engine, with the app's own line under the frame instead of the demo's, and CHECKED BY filled in */
 function appSheets(X, opt, sd) {      /* (beta 7.15, CEF template) sd: the project's CEF template read (CefTpl.seed): the sheets laid out for its drawing area */
-  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+  const sh = sd ? tplSheets(X, sd, opt) : buildSheets(X, opt), foot = footLine();
   for (const s of sh) {
     for (const p of s.prims) if (p.k === 'tx') { if (p.s === DEMO_LINE) p.s = foot; else if (p.s.indexOf('NOT IN THIS SET: THE VICINITY MAP') === 0) p.s = 'NOT IN THIS SET: THE VICINITY MAP.'; }
   }
@@ -90,7 +90,7 @@ async function picDims(X) {
 }
 async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the project's CEF template (tplNow): the DXF on it, unless the DXF of beta 4.2 is asked for (it has no layouts) */
   const d = dxfSet();
-  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; return t; } } }
+  if (tp && !d.old) { const r = tplTry(() => tplDxf(X, tp, { details: d.det, photos: d.ph })); if (r) { const dims = await picDims(X), t = tplTry(() => CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() })); if (t) { TPLON.dxf = true; tplLost(); return t; } } }
   return sheetsDXF(dxfSheets(X), d.old ? { old: true } : { dims: await picDims(X) }); }
 /* ---------- (beta 7.15, CEF template) the CEF plan on the project's CEF template ----------
    The owner: "dxf for asplan and cef must be based from a template dxf … By changing the template dxf, the app can now accomodate plan creation
@@ -102,10 +102,18 @@ async function dxfText(X, tp) {      /* (beta 7.15, CEF template) tp: the projec
    company CEF template ('company'), else the app's generic one ('generic', vendor/cef/cef-template-generic.dxf), with a note when the
    company's could not be had (tp.note). The app's own frame is left only for the DXF of the older kind (no layouts), an editor without the
    app, and a template that cannot be used. */
-let TPLX = '', TPLON = { dxf: false, pdf: false };      /* why the template could not be used; which files of this export are on it */
-const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[^\x20-\x7E]/g, '-').slice(0, 220);
+let TPLX = '', TPLON = { dxf: false, pdf: false }, TPLLOST = [];      /* why the template could not be used; which files of this export are on it; ((beta 7.57, CEF sheet texts, E3) the texts changed on the Sheets it has no place for) */
+const tplLost = () => { const L = (CefTpl.write.last && CefTpl.write.last.lost) || []; for (const w of L) if (!TPLLOST.includes(w)) TPLLOST.push(w); };
+/* (beta 7.57, part E, item E20) the pictures of this export's PDF that are not in it (a photo not on this phone, a picture or a logo that could not
+   be read or converted), by their file names: said in the note and in the README (they were left out without a word) */
+let PICMISS = [];
+const picMiss = L => { for (const w of L || []) { const n = String(w).replace(/^.*[\\/]/, '').slice(0, 80); if (n && !PICMISS.includes(n)) PICMISS.push(n); } };
+const picSaid = () => { const L = PICMISS; return L.length ? ' ' + (L.length === 1 ? 'A picture is' : L.length + ' pictures are') + ' not in the PDF (not on this phone, or it could not be read): ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : ''; };
+const picReadme = t => (PICMISS.length ? t + '\r\nPICTURES NOT IN THE PDF\r\n  Not on this phone, or they could not be read: ' + PICMISS.join(', ') + '.\r\n' : t);
+async function ownPdf(sheets, X) { const b = await toPDF(sheets, allImg(), X); picMiss(toPDF.last && toPDF.last.missing); return b; }      /* the app's own frame */
+const footLine = () => String(APP.footer || APP.ver || 'G-eSAA').replace(/[\x00-\x1F\x7F]+/g, ' ').slice(0, 220);      /* ((beta 7.57, CEF characters) its letters kept: PEÑA was "PE-A"; the PDF and the DXF print them) */
 async function tplNow() {
-  TPLX = ''; TPLON = { dxf: false, pdf: false }; if (!HOST || !HOST.cefTpl) return null;
+  TPLX = ''; TPLON = { dxf: false, pdf: false }; TPLLOST = []; PICMISS = []; if (!HOST || !HOST.cefTpl) return null;
   let T = null, whose = 'The CEF template';
   try {
     const t = await HOST.cefTpl(APP.job || '');
@@ -136,11 +144,12 @@ function tplDxf(X, tp, opt) { const sd = tp.sd || CefTpl.seed(tp.text, tp.T, tp.
 async function tplPdf(X, tp) {
   if (!HOST || !HOST.cefPdf) return null; const r = tplTry(() => tplDxf(X, tp, {})); if (!r) return null;
   try {
-    const text = CefTpl.write(r.sheets, r.sd, tp.T, { dims: await picDims(X), fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {};
+    const dims = await picDims(X), text = CefTpl.write(r.sheets, r.sd, tp.T, { dims, fields: r.fields, logos: tplLogos() }), AI = allImg(), images = {}, nod = []; tplLost();
+    for (const sh of r.sheets) if (!(sh.name === 'COVER' && r.sd.cover)) for (const im of sh.images) { const d = dims[im.file]; if (!(d && d[0] > 0 && d[1] > 0)) nod.push(im.file); }      /* ((beta 7.57, E20) a picture of no known size: the DXF has its frame and name only) */
     for (const sh of r.sheets) for (const im of sh.images) { const src = AI[im.id]; if (src) images[im.file.replace(/^.*\//, '')] = b64bytes(src); }
     for (const k in LOGO) if (LOGO[k] && LOGO[k].src) images[k + '_logo.png'] = b64bytes(LOGO[k].src);      /* (beta 7.15, CEF template kit) the logos in the template's logo boxes */
     const pdf = await HOST.cefPdf(text, { images, title: 'CEF plan ' + (X.site.name || '') + (X.site.id ? ' ' + X.site.id : '') });
-    if (!pdf || !pdf.length) return null; TPLON.pdf = true; return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* (the app's bytes copied into this page's own) */
+    if (!pdf || !pdf.length) return null; TPLON.pdf = true; picMiss(nod); picMiss(pdf.report && pdf.report.missing); return { pdf: new Uint8Array(pdf), sheets: r.sheets };      /* ((beta 7.57, E20) and the printer's report: the pictures it had not) */      /* (the app's bytes copied into this page's own) */
   } catch (e) { TPLX = String((e && e.message) || e).slice(0, 160); return null; }
 }
 /* (beta 7.15, CEF template kit) the app's logos (as the ZIP has them, logos/…) for the template's logo boxes (CEF-LOGO-CLIENT, CEF-LOGO-VENDOR) */
@@ -154,7 +163,8 @@ function tplSaid(tp, kind) {
   const want = kind === 'pdf' ? ['pdf'] : kind === 'dxf' ? ['dxf'] : ['dxf', 'pdf'], old = dxfSet().old, bad = want.filter(k => !TPLON[k] && !(k === 'dxf' && old)), nm = tp.name ? ' ' + tp.name : '';
   const note = tp.note ? ' ' + tp.note : '', olds = old && want.includes('dxf') ? ' The DXF of the older kind has no layouts: it is on the app\'s own frame.' : '';
   if (bad.length) return ' The ' + bad.map(k => k.toUpperCase()).join(' and ') + ' could not be made on ' + tplWhose(tp, true) + (TPLX ? ' (' + TPLX + ')' : '') + ': on the app\'s own frame.' + note;
-  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note;      /* ((templates, company CEF template) the generic one: nothing to say) */
+  const L = TPLLOST, lost = L.length ? ' ' + (L.length === 1 ? 'A text' : L.length + ' texts') + ' you changed on the Sheets ' + (L.length === 1 ? 'has' : 'have') + ' no place on this template, so ' + (L.length === 1 ? 'it is' : 'they are') + ' as the template writes ' + (L.length === 1 ? 'it' : 'them') + ': ' + L.slice(0, 4).join(', ') + (L.length > 4 ? ' and ' + (L.length - 4) + ' more' : '') + '.' : '';      /* ((beta 7.57, CEF sheet texts, E3) never left out silently) */
+  return (tp.kind === 'client' ? ' On the client\'s template' + nm + '.' : tp.kind === 'company' ? ' On the company CEF template' + nm + '.' : '') + olds + note + lost;      /* ((templates, company CEF template) the generic one: nothing to say) */
 }
 function dxfBox() {
   const d = dxfSet(), sw = (k, on, t, s) => '<label class="swr"><input type="checkbox" data-k="dxf.' + k + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b><small>' + s + '</small></span></label>';
@@ -245,7 +255,8 @@ function norm(o) {
   while (R.ug.legs.length < Math.max(0, R.ug.pts.length - 1)) R.ug.legs.push({ type: 'auto' }); R.ug.legs.length = Math.max(0, R.ug.pts.length - 1);
   { const seen = {}, M = (Array.isArray(o.more) ? o.more : []).filter(q => q && typeof q === 'object').map((q, i) => {      /* (14 Nov) the other cables of the plan */
       const a = q.ae || {}, u = q.ug || {}, pt = p => p && isFinite(+p.x) && isFinite(+p.y); let id = typeof q.id === 'string' && /^[A-Za-z0-9_-]{1,12}$/.test(q.id) ? q.id : 'c' + (i + 2); while (seen[id]) id += 'x'; seen[id] = 1;
-      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y, loop: num(p.loop, 0) })), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => ({ x: +p.x, y: +p.y })), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
+      const pid = p => (typeof p.id === 'string' && p.id ? { id: p.id } : {});      /* ((beta 7.57, E6) a point keeps its id) */
+      const r2 = { id, ae: { pts: (Array.isArray(a.pts) ? a.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y, loop: num(p.loop, 0) }, pid(p))), cable: typeof a.cable === 'string' && a.cable ? a.cable : b.route.ae.cable }, ug: { pts: (Array.isArray(u.pts) ? u.pts : []).filter(pt).map(p => Object.assign({ x: +p.x, y: +p.y }, pid(p))), legs: (Array.isArray(u.legs) ? u.legs : []).map(l => ({ type: l && typeof l.type === 'string' ? l.type : 'auto' })), cable: typeof u.cable === 'string' && u.cable ? u.cable : b.route.ug.cable }, note: typeof q.note === 'string' ? q.note : '' };
       while (r2.ug.legs.length < Math.max(0, r2.ug.pts.length - 1)) r2.ug.legs.push({ type: 'auto' }); r2.ug.legs.length = Math.max(0, r2.ug.pts.length - 1); return r2; });
     if (M.length) o.more = M; else delete o.more; }
   if (Array.isArray(o.ladders) && !Array.isArray(o.runs)) o.runs = o.ladders.map(l => Object.assign({ kind: 'ladder', name: '' }, l));   /* sketches saved by the first demo */
@@ -276,6 +287,7 @@ function norm(o) {
   seatItems(o);
   if (o.site.below !== 'flat') delete o.site.below; if (o.site.clo !== 'none' && o.site.clo !== 'yes') delete o.site.clo;
   o.site.L = clamp(num(o.site.L, 20), 2, 500); o.site.W = clamp(num(o.site.W, 16), 2, 500); for (const l of o.runs) if (isWallLad(l)) wallFit(o, l);      /* beta 7.2 / 2.45.3: a ladder on the wall, flat on it (one of beta 7.0 comes from where its brackets held it) */
+  ptIds(o); try { labMigrate(o); } catch (e) { }      /* (beta 7.57, E6) every point of a cable its id; the names kept by a point's place before, by its id (once) */
   o.v = 4; o.iso = (o.iso | 0) & 3; o.sample = !!o.sample; return o;
 }
 /* Logos: the vendor's own and the client's. They come from the app: the vendor's is the company logo (set once, shared with the company),
@@ -841,12 +853,12 @@ function labInfo(key) {
     const r = (c.inside.runs || []).find(k => 'in' + k.id === key); if (r) return { name: RUNS[r.kind].n + ' inside the ' + roomWord(c), cur: (S.lab[key] || {}).t || '', def: runLabel(r) }; }      /* (2.45.1 / beta 6.9: its cable ladder too) */
   { const mn = /^note(~.+)?$/.exec(key); if (mn) { const k = Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (mn[1] || ''))); return { name: 'Note at the outside end' + (cables(S).length > 1 ? ' · cable ' + (k + 1) : ''), cur: RTc(k).note || '', def: '' }; } }
   if (/^len/.test(key)) return { name: 'Measured length', fixed: 1 };
-  if (/^loopb\d+(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
+  if (/^loopb(\.[^~]+|\d+)(~.+)?$/.test(key)) return { name: 'Bands of the loop holder', cur: (S.lab[key] || {}).t || '', def: LOOPBAND };      /* beta 7.3 / 2.45.5 */
   { const m = /^ped(.+)$/.exec(key), pl = m && elById(m[1]); if (pl) return { name: 'Pedestal box', cur: (S.lab[key] || {}).t || '', def: pedName(pedOf(pl)), item: { k: 'el', id: pl.id } }; }      /* (fix 47) */
   { const m = /^(dep|gl)(.+)$/.exec(key), it = m && (m[1] === 'dep' ? runById(m[2]) : elById(m[2]));      /* (15 Nov) the depth of an open trench and the cable entry of a cabinet, in the isometric */
     if (it) return m[1] === 'dep' ? { name: 'Trench depth', cur: (S.lab[key] || {}).t || '', def: 'TRENCH ' + f1(runDepth(it)) + ' m DEEP', item: { k: 'run', id: it.id } } : { name: 'Cable entry', cur: (S.lab[key] || {}).t || '', def: 'FOC ENTRY', item: { k: 'el', id: it.id } }; }
   if (key === 'tid') return { name: 'Site label', cur: (S.lab.tid || {}).t || '', def: titleAuto(S).join(' / ') };      /* ((beta 7.40, CEF site label) its lines, from Site details) */
-  const lp = /^loop(\d+)(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => 'loop' + q.i + (q.ck || '') === key)) || { len: num((RTc(ckN(lp[2])).ae.pts[+lp[1]] || {}).loop, 0) }).len) : '';
+  const lp = /^loop(?:\.([^~]+)|(\d+))(~.+)?$/.exec(key), fm = /^(ae|ug)(~.+)?$/.exec(key), ckN = sfx => Math.max(0, cables(S).findIndex((q, i) => cableKey(S, i) === (sfx || ''))), rec = S.lab[key] || {}, def = fm ? focName(S, routeGeom(S), fm[1], ckN(fm[2])) : /^clo(~.+)?$/.test(key) ? 'PROPOSED CLOSURE' : /^exit/.test(key) ? 'PROPOSED RISER PIPE' : /^riser/.test(key) ? 'PROPOSED G.I. RISER PIPE' : /^ugd/.test(key) ? 'PROPOSED U-GUARD' : /^enc/.test(key) ? encName : /^port/.test(key) ? 'PORTHOLE' : /^gate/.test(key) ? (S.room ? 'DOOR' : 'GATE') : lp ? loopName(((routeGeom(S).loops.find(q => loopKey(q) === key)) || { len: num((RTc(ckN(lp[3])).ae.pts.find((p, i) => (lp[1] ? p.id === lp[1] : i === +lp[2])) || {}).loop, 0) }).len) : '';
   return { name: key === 'ae' ? 'AE fiber' : key === 'ug' ? 'UG fiber' : /^clo(~.+)?$/.test(key) ? 'Closure' : /^exit/.test(key) ? 'Exit conduit' : /^padx/.test(key) ? 'Exit pipe in base pad' : /^riser/.test(key) ? 'Riser pipe' : /^ugd/.test(key) ? 'U-guard' : /^enc/.test(key) ? 'Concrete encasement' : /^port/.test(key) ? 'Porthole' : /^gate/.test(key) ? (S.room ? 'Door' : 'Gate') : lp ? 'Loop' : 'Label', cur: rec.t || '', def };
 }
 /* (15 Nov) what is hidden on a level (the site, or the inside of a cabin), for the orange eye button and its card.
@@ -854,14 +866,15 @@ function labInfo(key) {
    draws (a length, the exit, the riser) is kept: showing it does no harm. The PROPOSED CLOSURE counts only while the app draws it (gq: the cable, worked out only then). */
 function labLive(T, k, gq) {
   const has = id => T.els.some(q => q.id === id) || T.runs.some(q => q.id === id); if (has(k)) return true;
-  let m = /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k); if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  let m = /^(lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(lenr|port)(.+)_[0-9]+$/.exec(k) || /^(dep|gl|ped|enc)(.+)$/.exec(k);      /* ((beta 7.57, CEF names) 'lenr.<run>.<point>', 'port.<cabin>[.<porthole>]') */ if (m) return m[1] === 'ped' ? T.els.some(q => q.id === m[2] && pedOf(q)) : has(m[2]);      /* (fix 47: the name of a pedestal box counts while the pole has one) (beta 7.16, CEF drawing: enc, the new encasement of an existing pole, while the pole is there) */
+  m = /^gate\.(.+)$/.exec(k); if (m) return (T.gates || []).some(q => q.id === m[1]);      /* ((beta 7.57, CEF names) a gate's, a door's: while it is there) */
   m = /^in(.+)$/.exec(k); if (m && !T.room) { const id = m[1]; return T.els.some(c => c.t === 'cabin' && c.inside && (c.inside.els || []).concat(c.inside.runs || []).some(q => q.id === id)); }
   if (/^clo(~.+)?$/.test(k)) return !T.room && gq().joins.some(j => j.auto && 'clo' + (j.ck || '') === k);
   return !(/^e[0-9a-z]{1,6}$/.test(k) && !/^exit[0-9]+$/.test(k));      /* an item's own id whose item is gone (uid(): 'e' and 6 characters) */
 }
 /* the names hidden one by one that count. One whose item is hidden is left out: the item comes first, and its name is not drawn either way. */
 function hidKeys(T, gq) {
-  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
+  const L = T.lab || {}, ownHid = k => { const m = /^(?:lenr|port)\.([^.]+)(?:\..+)?$/.exec(k) || /^(?:lenr|port)(.+)_[0-9]+$/.exec(k) || /^(?:dep|gl|ped)(.+)$/.exec(k), i = /^in(.+)$/.exec(k), id = m ? m[1] : k;      /* the item the name belongs to is hidden */
     const e = T.els.find(q => q.id === id); if (e) return hidEl(T, e); const r = T.runs.find(q => q.id === id); if (r) return !!r.hid;
     const c = i && !T.room ? T.els.find(q => q.t === 'cabin' && q.inside && (q.inside.els || []).concat(q.inside.runs || []).some(n => n.id === i[1])) : null; return !!c && hidEl(T, c); };
   return Object.keys(L).filter(k => L[k] && L[k].off && labLive(T, k, gq) && !ownHid(k));
@@ -1233,6 +1246,7 @@ function drawPanel() {
   if (k) { const n = panel.querySelector('[data-k="' + k + '"]'); if (n && n.type !== 'file') { n.focus({ preventScroll: true }); if (n.tagName === 'INPUT') try { n.select(); } catch (e) { } } }
 }
 function refresh(full, fast) {
+  if (ROOT && !VIEW) ptIds(ROOT);      /* (beta 7.57, E6) a point just added gets its id before its names are drawn or saved */
   if (VIEW && ROOT && SNAP && JSON.stringify(ROOT) !== SNAP) { ROOT = norm(JSON.parse(SNAP)); relink(); SNAP = JSON.stringify(ROOT); draft = []; live = null; placing = null; mode = 'select'; full = true; }   /* a view-only plan is put back as it was opened */
   if (mode !== 'route') { pen = false; penStart = null; penRaw = null; penRawH = []; } if (mode !== 'place') placeT = null;
   syncTab(); drawViews(fast); drawChrome(); if (full || !panelFocused()) drawPanel(); save(); if (!fast) cloAsk();
@@ -1540,7 +1554,7 @@ function goBack() {
 function delSel() { if (VIEW) return;
   if (!sel) return; push();
   if (sel.k === 'pic') { const p = phById(sel.id); if (p) delete p[sel.v === 't' ? 'ct' : 'ci']; needFit.sheets = true; } else if (sel.k === 'gate') S.gates.splice(sel.i, 1); else if (sel.k === 'el' || sel.k === 'run') { const id = sel.id, e = sel.k === 'el' ? elById(id) : null;      /* (15 Nov) its names go with it (Undo brings them back) */
-    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
+    if (S.lab) { for (const k of Object.keys(S.lab)) if (k === id || k === 'dep' + id || k === 'gl' + id || k === 'ped' + id || k.indexOf('lenr' + id + '_') === 0 || k.indexOf('port' + id + '_') === 0 || k.indexOf('lenr.' + id + '.') === 0 || k === 'port.' + id || k.indexOf('port.' + id + '.') === 0) delete S.lab[k]; if (e && e.inside) for (const q of e.inside.els || []) delete S.lab['in' + q.id]; }
     if (sel.k === 'el') S.els = S.els.filter(q => q.id !== id); else S.runs = S.runs.filter(q => q.id !== id); } else if (sel.k === 'photo') S.photos = S.photos.filter(e => e.id !== sel.id); else if (sel.k === 'pt') delPt(sel.f, sel.i, sel.c || 0); else if (sel.k === 'lab') { hist.pop(); return; }
   sel = null; needFit.iso = true; refresh(true);
 }
@@ -1863,16 +1877,16 @@ function useGps() {
 }
 function openSketch(file) {
   if (!file || VIEW) return; const rd = new FileReader();
-  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
+  rd.onload = () => { try { const o = JSON.parse(rd.result); if (!o || !o.site || !Array.isArray(o.els)) throw 0; push(); setRoot(norm(o)); applyFixed(); stxOnce(); sel = null; setMsg('Sketch opened. Pictures are not kept in a sketch file: take them again.', 'good'); refresh(true); } catch (e) { setMsg('That file is not a CEF sketch file.', 'warn'); } };
   rd.readAsText(file);
 }
 /* beta 4.1: the same files as Save ZIP, handed to the app (its Drawing export puts them in a folder of its own ZIP) */
 async function planFiles() {
-  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+  const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)), g = geo(X), files = [{ name: base + '_CEF_sheets.dxf', data: await dxfText(X, tp) }, { name: base + '_CEF.pdf', data: pdf }];      /* (beta 7.15, CEF template: tp, the project's CEF template) */
   if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF: the top view alone on its map position is no longer made */
   for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
   X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+  files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
   return { base, files, tpl: tp && (TPLON.dxf || TPLON.pdf) ? tp.name || 'template' : '', tplErr: TPLX };
 }
 async function doExport(kind) {
@@ -1880,7 +1894,7 @@ async function doExport(kind) {
   if (busy || !dl) return; busy = true; note('Building the files…', 'note');
   try {
     saveNow();
-    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await toPDF(sheets, allImg(), X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
+    const X = appSketch(ROOT), tp = await tplNow(), base = baseName(X) + (tp && tp.test ? '_TEST' : ''), tq = tp && kind !== 'dxf' ? await tplPdf(X, tp) : null, sheets = tq ? tq.sheets : appSheets(X), pdf = kind === 'dxf' ? null : await appPdf(tq ? tq.pdf : await ownPdf(sheets, X)); let name, data;      /* (beta 7.15, CEF template: tp, the project's CEF template) */
     if (kind === 'dxf') { name = base + '_CEF_sheets.dxf'; data = new Blob([await dxfText(X, tp)], { type: 'application/dxf' }); }      /* (19:25) the DXF alone */
     else if (kind === 'pdf') { name = base + '_CEF.pdf'; data = new Blob([pdf], { type: 'application/pdf' }); }
     else {
@@ -1888,11 +1902,11 @@ async function doExport(kind) {
       if (g) files.push({ name: base + '_CEF.kml', data: toKML(X, g) });      /* (14 Nov) one DXF */
       for (const k in LOGO) files.push({ name: 'logos/' + k + '_logo.png', data: b64bytes(LOGO[k].src) });
       X.photos.forEach((p, i) => { const src = IMG[p.id]; if (src) files.push({ name: 'photos/photo_' + String(i + 1).padStart(2, '0') + '.jpg', data: b64bytes(src), pid: p.id }); });
-      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: tplReadme(appReadme(readme(X, base, g, sheets)), tp) });
+      files.push({ name: base + '_CEF_sketch.json', data: JSON.stringify(ROOT, null, 1) }, { name: 'README.txt', data: picReadme(tplReadme(appReadme(readme(X, base, g, sheets)), tp)) });
       data = await HOST.zip(files); name = base + '_CEF.zip';                                  /* the app's own ZIP: it adds exported_by.txt and the photos as they are kept */
     }
     await dl.save({ filename: name, data, kind }); busy = false; { const np = kind === 'dxf' && !dxfSet().old ? dxfSheets(X).reduce((s, q) => s + q.images.length, 0) : 0;      /* (14 Nov) the DXF alone has its pictures as links */
-      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind), TPLX || (tp && tp.note) ? 'warn' : 'good'); }
+      note((kind === 'pdf' ? 'The PDF' : kind === 'dxf' ? 'The DXF' : 'The ZIP') + ' is ready: ' + name + '.' + (np ? ' Its photos and logos are linked files: they come with Both (the ZIP), in the photos and logos folders beside the DXF.' : '') + tplSaid(tp, kind) + (kind === 'dxf' ? '' : picSaid()), TPLX || (tp && tp.note) || TPLLOST.length || (kind !== 'dxf' && PICMISS.length) ? 'warn' : 'good'); }
   } catch (e) {
     const c = e && e.code; busy = false;
     note(c === 'declined' ? 'Not saved. The save was cancelled.' : c ? 'Could not save here (' + c + ').' : 'Could not build the files: ' + (e && e.message ? e.message : e), 'warn');
@@ -1961,8 +1975,9 @@ function penAdd(Q) {
   if (all.length < 2) { penStart = all[0]; say('The cable starts here. Go on: tap the next point, or drag from here.'); refresh(true); return; }
   const L = layFoc(S, all, penHow === 'auto' ? null : penHow); if (L.ae.length < 2 && L.ug.length < 2) return;
   push(); penN++; penRawH.push(penRaw); penRaw = all; penStart = null;      /* penRaw: the line as it was drawn; a line drawn from the ODF outwards is kept that way round, and read the other way */
-  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return { x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }; }); };
-  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs; R.ug.pts = P.map(q => ({ x: q[0], y: q[1] })); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
+  const keepId = (old, q, o) => { const p = o || old.find(p => !far([p.x, p.y], q)); return p && typeof p.id === 'string' && p.id ? { id: p.id } : {}; };      /* ((beta 7.57, E6) a point that stays keeps its id, so its loop's and its leg's names stay with it) */
+  const setA = P => { const old = R.ae.pts; R.ae.pts = P.map(q => { const o = old.find(p => !far([p.x, p.y], q)); return Object.assign({ x: q[0], y: q[1], loop: o ? num(o.loop, 0) : 0 }, keepId(old, q, o)); }); };
+  const setU = P => { const op = R.ug.pts.map(p => [p.x, p.y]), ol = R.ug.legs, oldU = R.ug.pts; R.ug.pts = P.map(q => Object.assign({ x: q[0], y: q[1] }, keepId(oldU, q))); R.ug.legs = P.slice(1).map((q, i) => { for (let k = 0; k + 1 < op.length; k++) if (!far(op[k], P[i]) && !far(op[k + 1], q)) return ol[k] ? Object.assign({}, ol[k]) : { type: 'auto' }; return { type: 'auto' }; }); };
   if (L.ae.length > 1) setA(L.ae); else if (inA) setA([]);
   if (L.ug.length > 1) setU(L.ug); else if (inU) setU([]);
   { const g0 = routeGeom(S), g = g0.parts[cabN] || g0, ua = R.ug.pts.length, aa = R.ae.pts.length;
@@ -2343,7 +2358,7 @@ async function start() {
   if (!APP.dxf || typeof APP.dxf !== 'object') { let g = null; try { g = JSON.parse(localStorage.getItem('cef-dxf') || 'null'); } catch (e) { g = null; } APP.dxf = g && typeof g === 'object' ? g : {}; }      /* (14 Nov) the choices of the DXF */
   IMG = Object.assign({}, A.photos || {});
   let o = null; try { o = A.sketch ? JSON.parse(A.sketch) : null; } catch (e) { o = null; }
-  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {});
+  setRoot(norm(o && o.site ? o : blank())); applyFixed(); await setLogos(A.logos || {}); stxOnce();
   hist = []; sel = null; mode = 'select'; openTab = A.tab && TABS[A.tab] ? A.tab : !(o && o.site) || !(ROOT.site.name || ROOT.site.id) ? 'site' : null; tab = tabSync = openTab || 'home'; SNAP = JSON.stringify(ROOT);      /* (19:25) a plan with no site name yet opens on the site form */ LAST = o && o.site ? SNAP : ''; READY = true;
   if (JOB && APP.job === JOB) { READY = false; try { HOST.jobDone(JOB, await planFiles()); } catch (e) { HOST.jobDone(JOB, { err: String((e && e.message) || e) }); } return; }
   document.body.classList.toggle('viewonly', !!VIEW); $('#bUndo').hidden = !!VIEW;
@@ -2532,6 +2547,10 @@ function spDrop(D) {
   else { push(); const e = stxRec(h.id, true), d0 = Array.isArray(e.d) ? e.d : [0, 0]; e.d = [r2(+d0[0] + d[0]), r2(+d0[1] + d[1])]; say('Text moved on the sheet. Put it back in its form undoes it.'); }
   refresh(true);
 }
+/** (beta 7.57, CEF sheet texts) The edits of a plan's sheet texts kept under the ids of before beta 7.57 (by the text's words and which one of them it was on its
+    sheet) changed once to today's (stxMigrate, stxMoved: 50_export.js), when the plan is opened: the sheets of the app's own frame are laid out as they were
+    made on. An old id whose text no sheet writes any more did nothing before either, and goes. Saved with the plan's next change. */
+function stxOnce() { try { const M = stxMigrate(appSketch(ROOT)); if (M) stxMoved(ROOT.site, M); } catch (e) { } }
 /** The record of a text of a sheet (S.site.stx[id]); make: made when there is none. */
 function stxRec(id, make) { const si = ROOT.site; if (!si.stx || typeof si.stx !== 'object' || Array.isArray(si.stx)) { if (!make) return null; si.stx = {}; } const e = si.stx[id]; if (e && typeof e === 'object') return e; return make ? (si.stx[id] = {}) : null; }
 function stxTidy(id) { const si = ROOT.site, e = si.stx && si.stx[id]; if (e && !Object.keys(e).length) delete si.stx[id]; if (si.stx && !Object.keys(si.stx).length) delete si.stx; }
@@ -2546,12 +2565,14 @@ function stxDel() {
   if (VIEW || !sel || sel.k !== 'stx') return; const id = sel.id;
   askBox('Delete this text?', 'It is left off this sheet (the PDF and the DXF too). Undo brings it back, or pick another text and Put it back is per text.', [{ label: 'Delete', go: () => { push(); stxRec(id, true).off = 1; sel = null; say('Text deleted from the sheet (Undo brings it back)'); refresh(true); } }, { label: 'Cancel', go: () => { say('Not deleted'); drawChrome(); } }]);
 }
+/** (beta 7.57, CEF sheet texts) the text picked on a sheet, and what its id says: its sheet and the app's own words for it (stxInfo: 50_export.js) */
+function stxPicked() { const id = sel.id, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = (sh && sh.prims.find(x => x.tid === id)) || null, I = stxInfo(id); return { id, p, pg: I.pg, orig: (p && p.t0) || I.orig }; }
 function stxBox() {
-  const id = sel.id, e = stxRec(id) || {}, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j);
+  const { id, pg, orig } = stxPicked(), e = stxRec(id) || {};
   let h = '<div class="insp"><div class="insp-h"><b>Text on the sheet · ' + esc(pg) + '</b>' + (VIEW ? '' : '<button class="b s" data-a="txt-edit" title="Edit text: its words, font, bold, italic, underline, colour, highlight and shadow">' + ico('pen') + 'Edit text</button>') + '<button class="b s" data-a="stx-reset"' + (Object.keys(e).length ? '' : ' disabled') + '>Put it back</button><button class="b s" data-a="del">Delete</button></div>';
   h += '<div class="one">' + F('Text on the sheet (empty = as the app writes it)', 'stx.t', e.t || '', TXT + ' placeholder="' + esc(orig) + '"') + '</div>';
   h += '<div class="lsz"><span>Size of this text</span>' + stxKGroup() + '</div><div class="lsz"><span>Highlight</span>' + hlPal(e.hl || null) + '</div>';
-  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so. The plan\'s own data (Site details, the items) stay as they are.</p></div>';
+  return h + '<p class="hint">Drag it on the sheet to move it. Kept with the plan for this sheet: the PDF and the DXF print it so (on a CEF template, its own text in that place; if the template has none, the export says so). The plan\'s own data (Site details, the items) stay as they are.</p></div>';
 }
 /* ---------- (stage 37, item 138, Edit text) ----------
    The owner: "can you allow text edit same as the asplan? ... includes highlighter and a shadow color shading", on the CEF plan and the splicing details.
@@ -2607,7 +2628,7 @@ function txtEdit() {
 }
 /** a text of a sheet in Edit text: one line, this one only */
 function stxEdit() {
-  const id = sel.id, i = id.indexOf('|'), j = id.lastIndexOf('|'), pg = id.slice(0, i), orig = id.slice(i + 1, j), e0 = stxRec(id) || {}, sh = SHN && SHN[sel.sp != null ? sel.sp : 0], p = sh && sh.prims.find(x => x.tid === id);
+  const { id, p, pg, orig } = stxPicked(), e0 = stxRec(id) || {};      /* ((beta 7.57, CEF sheet texts) its words from the text itself: an id by its field alone has none) */
   const hx = v => typeof v === 'string' && HL_HEX.test(v) ? v.toUpperCase() : '';
   const v0 = { align: '', wrap: 0, spacing: 1, font: e0.fnt || '', bold: typeof e0.b === 'boolean' ? e0.b : !!(p && p.b), italic: e0.it === true, underline: e0.u === true, size: +e0.k > 0 ? +e0.k : 1, color: txtCol(e0.c), hl: hx(e0.hl), sh: hx(e0.sh) };
   window.GeTxt.open({ doc: document, title: 'Edit text · ' + pg.toLowerCase().replace(/^./, x => x.toUpperCase()), sub: 'A text of this sheet, as the sheets, the PDF and the DXF print it. The plan’s own data (Site details, the items) stay as they are.', lines: [(typeof e0.t === 'string' && e0.t.trim() ? e0.t.trim() : orig).toUpperCase()], v: v0, upper: true, sizes: LABK, only: ['font', 'bold', 'italic', 'underline', 'size', 'color', 'hl', 'sh'], auto: Object.keys(e0).some(f => f !== 'd'),
@@ -2781,5 +2802,5 @@ function cmdAttach() {
 cmdAttach();
 /* what the app and its tests reach on this page */
 window.CEF = { ready: () => READY, back: () => !!(window.GeTxt && window.GeTxt.close(document)) /* (stage 37, item 138) the phone's Back: Edit text closes first */, flush: saveNow, sketch: () => JSON.stringify(ROOT), cmd: () => (CMD ? CMD.state() : null) /* (beta 7.22, command line) */, box: () => ({ on: boxOn, picks: cefPicks(), now: window.GeBox ? window.GeBox.now(document) : null }), inBox: (p0, p1, md) => cefInBox(p0, p1, md) /* (stage 32, item 91) */, photoIds: () => (ROOT ? ROOT.photos.map(p => p.id) : []), setLogos: Lg => setLogos(Lg).then(() => refresh(true)), view: () => VIEW,
-  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
+  test: { where: t => { if (!TYPES[t]) return null; const P = addPlace(t); return [P.x, P.y]; }, start: o => { setRoot(norm(o)); applyFixed(); stxOnce(); hist = []; lastPush = { k: '', t: 0 }; sel = null; mode = 'select'; tab = 'site'; refresh(true); saveNow(); }, load: (o, imgs) => { push(); setRoot(norm(o)); applyFixed(); if (imgs) Object.assign(IMG, imgs); sel = null; mode = 'select'; refresh(true); saveNow(); }, photo: (id, src, w, h) => { IMG[id] = src; ROOT.photos.push({ id, cap: '', x: 0, y: 0, dir: 0, placed: false, w: w || 4, h: h || 3 }); needFit.sheets = true; refresh(true); } } };
 start();

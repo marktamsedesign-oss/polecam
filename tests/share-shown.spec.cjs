@@ -1,4 +1,7 @@
 /* (beta 7.50, shares shown) A shared project's Drawing edits are shown on the other phone, or it says why not. Run: node --test tests/share-shown.spec.cjs
+   (beta 7.57, no merge, matching shares) What changed here since: a shared project is opened whole (Open; where the phone has it: Replace, Keep both or
+   Cancel, tests/regression/share-replace-keepboth.spec.cjs), Share sends the whole project only, the plan template travels with the file (a phone with no template shows the
+   sender's plan at once; the notice below is for a file of an app before that), and a newer app's file is not opened at all (update first).
    The owner (11 Dec, beta 7.49, with a project shared whole): "project edits on the drawing regarding
    elements position, orientation, color and etc is not shown if the user shared the project to its co worker ... it generally generates a new drawing
    forgetting all of the changes made by the other users ... the app projects should be shareable and able to remember on the updates and changes on the
@@ -12,9 +15,10 @@
    - Juan moves a label, colours one and hides one, and shares the whole project. Maria's phone has no plan template: the question before the file is opened
      says so; her Drawing shows the simple drawing and says why, with the number of edits kept and Load file; every edit is in her copy. She loads the
      template from the notice: the plan is made at once, the notice goes, and the plan is Juan's, item for item.
-   - The same file as a newer app makes it: said before it is opened (update the app first); Not now leaves the phone as it was.
-   - Juan changes the project's region and start date and shares again: Maria's copy takes them; a region she changes later stays when his file is opened
-     again.
+   - The file as this app makes it (the template in it) on a phone with no template: the plan is Juan's at once, and the phone still has no template of its own.
+   - The same file as a newer app makes it: not opened (update the app first); Close leaves the phone as it was.
+   - Juan changes the project's region and start date and shares again: Replace gives Maria's copy them; a region she changes later stays with Cancel and
+     goes with Replace, as the question says.
    Screenshots (SHOTS_DIR=folder). Uses isolated browser profiles and a local HTTP server; every name, number and place is made up. */
 'use strict';
 const { test, before, after } = require('node:test');
@@ -138,7 +142,7 @@ function samePlan(A, B, msg) {
 
 /* ---------- Share, as a person shares and opens ---------- */
 /** Projects › the card's Share: The whole project (or what: Only the changes), then Save (the website downloads the file). Returns the file's path;
- *  share.asked: what Share said. */
+ *  share.asked: what Share said. (beta 7.57: the whole project is the only choice.) */
 async function share(page, file, what) {
   await closeAll(page); await page.evaluate((n) => { window.__polecam.shareProject(n); }, NAME);
   let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : document.getElementById('askBox').textContent)); }
@@ -148,14 +152,14 @@ async function share(page, file, what) {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.getElementById('sendSave').click())]);
   const p = path.join(TMP, file); await dl.saveAs(p); await closeAll(page); await page.waitForTimeout(300); return p;
 }
-/** Projects › Open shared: the file chosen; the question as asked; answered with its main button (go), or Not now. */
-async function receive(page, file, go, shotName) {
-  await closeAll(page); const was = JSON.stringify(await metaOf(page));
+/** Projects › Open shared: the file chosen; the question as asked (t: its title, b: all of it, btns); answered with the button named (pick). */
+async function receive(page, file, pick, shotName) {
+  await closeAll(page);
   await page.setInputFiles('#sharedInput', file);
-  let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').innerText })); }
-  assert.ok(asked, 'asked what to do with it'); if (shotName) await shot(page, shotName);
-  await page.evaluate((g) => { const B = [...document.querySelectorAll('#askBox .row button')]; (g ? document.querySelector('#askBox .row button.primary') : B.find((b) => /^Not now$/.test(b.textContent.trim()))).click(); }, go !== false);
-  if (go !== false) for (let i = 0; i < 160; i++) { await page.waitForTimeout(150); if (JSON.stringify(await metaOf(page)) !== was) break; }
+  let asked = null; for (let i = 0; i < 80 && !asked; i++) { await page.waitForTimeout(150); asked = await page.evaluate(() => (document.getElementById('askBox').hidden ? null : { t: document.getElementById('askTitle').textContent, b: document.getElementById('askBox').innerText, btns: [...document.querySelectorAll('#askBox .row button')].map((x) => x.textContent.trim()) })); }
+  assert.ok(asked, 'asked before it is opened'); if (shotName) await shot(page, shotName);
+  await page.evaluate((w) => { const B = [...document.querySelectorAll('#askBox .row button')], b = B.find((x) => x.textContent.trim() === w); if (!b) throw new Error(`no ${w}: ${B.map((x) => x.textContent)}`); b.click(); }, pick);
+  for (let i = 0; i < 200; i++) { await page.waitForTimeout(150); if (await page.evaluate(() => document.getElementById('busy').hidden && document.getElementById('askBox').hidden)) break; }
   await page.waitForTimeout(900); return asked;
 }
 /* ---------- a file as another app makes it (a stored ZIP rewritten) ---------- */
@@ -199,11 +203,17 @@ test('a shared project’s Drawing edits are shown on the other phone, or it say
   await shot(a, 'share-shown-1-juan.png');
   const f1 = await share(a, 'DEMO_SHOWN_1.zip');
 
-  /* --- Maria's phone has no plan template --- */
-  const q1 = await receive(b, f1, true, 'share-shown-2-maria-asked.png');
-  assert.match(q1.b, /the Drawing \(\d+ edits?\)/, `the Drawing's edits are in the file: ${q1.b}`);
-  assert.match(q1.b, /This phone has no plan template yet\. The Drawing’s edits are kept, and show on the plan once it has one/, 'said before the file is opened');
-  assert.doesNotMatch(q1.b, /newer G-eSAA/, 'the same app: nothing about a newer one');
+  const Z1 = zipFiles(fs.readFileSync(f1)), P1 = JSON.parse(Z1.get('p1/points.json').toString('utf8'));
+  assert.ok(P1.tpl && P1.tpl.name === 'plan-seed-made-up-blocks.dxf' && [...Z1.keys()].some((k) => /^tpl\/.*\.dxf$/.test(k)), '(beta 7.57) the file carries the plan template');
+
+  /* --- the file as an app before beta 7.57 made it (no plan template in it); Maria's phone has no plan template --- */
+  const Z0 = new Map([...Z1].filter(([k]) => !k.startsWith('tpl/'))); delete P1.tpl; Z0.set('p1/points.json', Buffer.from(JSON.stringify(P1)));
+  const f0 = path.join(TMP, 'DEMO_SHOWN_NO_TEMPLATE.zip'); fs.writeFileSync(f0, zipOf(Z0));
+  const q1 = await receive(b, f0, 'Open', 'share-shown-2-maria-asked.png');
+  assert.equal(q1.t, 'Project from Juan Demo'); assert.deepEqual(q1.btns, ['Cancel', 'Open']);
+  assert.match(q1.b, /Drawing edits: 3/, `the Drawing's edits are in the file: ${q1.b}`);
+  assert.match(q1.b, /Survey · 15 records · 0 photos/, 'the photos counted are the ones in the file');
+  assert.match(q1.b, /Plan template: none in the file, and this phone has no plan template yet\. The Drawing’s edits are kept, and show on the plan once it has one/, 'said before the file is opened');
   assert.deepEqual(edOf(await metaOf(b)), EA, 'every edit of Juan’s is in Maria’s copy');
   await drawing(b); await b.waitForTimeout(2500);
   const s1 = await pl(b), n1 = await noPlan(b);
@@ -219,25 +229,36 @@ test('a shared project’s Drawing edits are shown on the other phone, or it say
   samePlan(await planOf(b), PA, 'Maria’s plan is Juan’s');
   await shot(b, 'share-shown-4-maria-plan.png');
 
-  /* --- the same file as a newer app makes it: said before it is opened --- */
+  /* --- (beta 7.57) the file as this app makes it, on a phone with no plan template: Juan's template comes with it, the plan is his at once --- */
+  const D = await open({ dev: PHONE, user: { ...MARIA, name: 'Ana Demo', mobile: '09170000004', email: 'ana@demo-contractor.example' }, other: true, noTpl: true }), d = D.page;
+  const qD = await receive(d, f1, 'Open');
+  assert.match(qD.b, /Plan template: plan-seed-made-up-blocks\.dxf \(comes with it\)/, `the template is named before it is opened: ${qD.b}`);
+  await drawing(d); await shown(d); const nD = await noPlan(d); assert.equal(nD.shown, false, 'the plan is made on the template that came with the project: no notice');
+  samePlan(await planOf(d), PA, 'Ana’s plan is Juan’s, with no template of her own'); assert.equal(await d.evaluate(() => !!window.__polecam.S.dxfSeed), false, 'her phone still has no plan template of its own');
+  assert.deepEqual(D.errors, [], 'no errors on Ana’s'); await D.ctx.close();
+
+  /* --- the same file as a newer app makes it: not opened --- */
   const C = await open({ dev: PHONE, user: { ...MARIA, name: 'Pedro Demo', email: 'pedro@demo-contractor.example' }, other: true }), c = C.page;
   const Z = zipFiles(fs.readFileSync(f1)), bj = JSON.parse(Z.get('bundle.json').toString('utf8')); bj.exportedBy = { ...bj.exportedBy, app: 'G-eSAA 99.0.1', beta: '9.1' }; Z.set('bundle.json', Buffer.from(JSON.stringify(bj)));
   const f9 = path.join(TMP, 'DEMO_SHOWN_NEWER.zip'); fs.writeFileSync(f9, zipOf(Z));
-  const q9 = await receive(c, f9, false, 'share-shown-5-newer-app.png');
-  assert.match(q9.b, /This file was made with a newer G-eSAA \(99\.0\.1 · Beta 9\.1\) than this phone’s \(\d+\.\d+\.\d+\)\. Update G-eSAA on this phone first/, `a newer app’s file is said: ${q9.b}`);
-  assert.doesNotMatch(q9.b, /no plan template/, 'this phone has the template: not said');
-  assert.equal(await metaOf(c), null, 'Not now: the project is not on the phone');
+  const q9 = await receive(c, f9, 'Close', 'share-shown-5-newer-app.png');
+  assert.equal(q9.t, 'Update G-eSAA first'); assert.deepEqual(q9.btns, ['Close', 'Update']);
+  assert.match(q9.b, /This file was made with G-eSAA 99\.0\.1 · Beta 9\.1\. Update G-eSAA on this phone to 99\.0\.1 · Beta 9\.1 or newer to open it\./, `a newer app’s file is said: ${q9.b}`);
+  assert.equal(await metaOf(c), null, 'Close: the project is not on the phone');
   await C.ctx.close();
 
-  /* --- the region and the start date changed later reach a phone that has the project --- */
+  /* --- the region and the start date changed later: Replace gives them to a phone that has the project --- */
   await a.evaluate((n) => { const S = window.__polecam.S; S.meta[n] = { ...S.meta[n], region: 'R11', startDate: '2026-11-05' }; window.__polecam.persist(); }, NAME); // (as Projects › Region and Start date keep them)
   await a.waitForTimeout(300); const f2 = await share(a, 'DEMO_SHOWN_2.zip');
   const before = await metaOf(b); assert.ok(!before.region, 'Maria’s copy has no region yet');
-  await receive(b, f2, true);
+  const q2 = await receive(b, f2, 'Replace'); assert.equal(q2.t, `${NAME} is already on this phone`); assert.deepEqual(q2.btns, ['Cancel', 'Keep both', 'Replace']);
   const mB = await metaOf(b); assert.equal(mB.region, 'R11', 'the region reached Maria’s copy'); assert.equal(mB.startDate, '2026-11-05', 'and the start date');
+  assert.deepEqual(edOf(mB), EA, 'with Juan’s Drawing edits');
   await b.waitForTimeout(1100); await b.evaluate((n) => { const S = window.__polecam.S; S.meta[n] = { ...S.meta[n], region: 'R10' }; window.__polecam.persist(); }, NAME); await b.waitForTimeout(300);
-  await receive(b, f2, true);
-  assert.equal((await metaOf(b)).region, 'R10', 'a region she changed later stays when his file is opened again');
+  await receive(b, f2, 'Cancel');
+  assert.equal((await metaOf(b)).region, 'R10', 'a region she changed later stays with Cancel');
+  await receive(b, f2, 'Replace');
+  assert.equal((await metaOf(b)).region, 'R11', 'and Replace takes Juan’s, as the question says');
 
   assert.deepEqual(A.errors, [], 'no errors on Juan’s'); assert.deepEqual(B.errors, [], 'no errors on Maria’s');
   await A.ctx.close(); await B.ctx.close();
@@ -256,7 +277,7 @@ async function roadsAgain(page) {
   assert.ok(ok, 'Get the roads again asks first'); await page.evaluate(() => document.querySelector('#askBox .row button.primary').click());
   await page.waitForTimeout(1500); return shown(page);
 }
-test('the roads, the map sheets and the Plan style go with a shared project: whole, and with only the changes', { timeout: 900000 }, async () => {
+test('the roads, the map sheets and the Plan style go with a shared project (Replace)', { timeout: 900000 }, async () => {
   const RA = { cur: OVERPASS }, A = await open({ dev: COMPUTER, user: JUAN, roads: RA }), a = A.page;
   const PEDRO = { ...MARIA, name: 'Pedro Demo', mobile: '09170000003', email: 'pedro@demo-contractor.example' };
   const C = await open({ dev: COMPUTER, user: PEDRO, roads: { cur: OVERPASS_B } }), c = C.page; // (Pedro has the project's records himself; his phone gets its own roads)
@@ -269,35 +290,35 @@ test('the roads, the map sheets and the Plan style go with a shared project: who
   const f1 = await share(a, 'DEMO_ROADS_1.zip');
 
   /* --- the whole project: Juan's roads in place of Pedro's own for the same place; the same plan, the same map sheets --- */
-  await receive(c, f1, true);
+  await receive(c, f1, 'Replace');
   assert.deepEqual(await roadNames(c), ['MADE-UP ST', 'SAMPLE AVE'], 'Juan’s roads are Pedro’s now (before: his own stayed, and his plan was another)');
   await drawing(c); await shown(c);
   samePlan(await planOf(c), PA1, 'Pedro’s plan is Juan’s'); assert.deepEqual((await pl(c)).sheets, SA1, 'with Juan’s map sheets');
   const mC1 = await metaOf(c); assert.equal(((mC1.look || {}).exp || {}).dxfLabels, 'std', 'the project came with Juan’s Plan style and plan settings');
   await shot(c, 'share-shown-6-pedro-roads.png');
 
-  /* --- Juan gets the roads again (a lane was added) and sets the Pole labels to Tidy; nothing else: Share offers only the changes --- */
+  /* --- Juan gets the roads again (a lane was added) and sets the Pole labels to Tidy; shared again (the whole project, the only choice) --- */
   await c.waitForTimeout(1100); RA.cur = OVERPASS_A2;
   await roadsAgain(a); assert.deepEqual(await roadNames(a), ['MADE-UP ST', 'NEW LANE', 'SAMPLE AVE'], 'Juan’s roads got again');
   await a.evaluate(() => document.querySelector('#dxfLbl .chip[data-v="tidy"]').click()); await a.waitForTimeout(600); // (Plan style › Pole labels: Tidy)
   await drawing(a); await shown(a); const PA2 = await planOf(a), SA2 = (await pl(a)).sheets;
   assert.notDeepEqual(PA2, PA1, 'Juan’s plan changed (Tidy labels, the new roads)');
-  const f2 = await share(a, 'DEMO_ROADS_2.zip', '^Only the changes');
-  assert.match(share.asked, /Only the changes · for your team leader: [^\n]*the Plan style · the plan’s roads/, `Share names them among the changes: ${share.asked}`);
-  assert.doesNotMatch(share.asked, /Nothing changed since your last share/);
+  const f2 = await share(a, 'DEMO_ROADS_2.zip');
+  assert.doesNotMatch(share.asked, /Only the changes/, 'Share offers the whole project only'); assert.match(share.asked, /This is update 2/);
   const D2 = JSON.parse(zipFiles(fs.readFileSync(f2)).get('p1/points.json').toString('utf8')).drawing;
-  assert.ok(D2 && D2.full === false && D2.roads && D2.roads.parts.length >= 1 && D2.stores.look && D2.stores.look.exp.dxfLabels === 'tidy', 'the update carries the roads got since and the Plan style');
+  assert.ok(D2 && D2.full !== false && D2.roads && D2.roads.parts.length >= 1 && D2.stores.look && D2.stores.look.exp.dxfLabels === 'tidy', 'the file carries the roads got since and the Plan style');
 
-  /* --- Pedro opens the update: the roads, the Plan style and the plan as Juan's --- */
-  await receive(c, f2, true);
+  /* --- Pedro opens it (Replace): the roads, the Plan style and the plan as Juan's --- */
+  await receive(c, f2, 'Replace');
   assert.deepEqual(await roadNames(c), ['MADE-UP ST', 'NEW LANE', 'SAMPLE AVE'], 'the roads got again reached Pedro');
   assert.equal((((await metaOf(c)).look || {}).exp || {}).dxfLabels, 'tidy', 'and the Pole labels: Tidy');
   await drawing(c); await shown(c);
   samePlan(await planOf(c), PA2, 'Pedro’s plan is Juan’s again'); assert.deepEqual((await pl(c)).sheets, SA2, 'with Juan’s map sheets');
   await shot(c, 'share-shown-7-pedro-update.png');
 
-  /* --- the same update opened again changes nothing; roads Pedro gets himself later stay when an older file is opened --- */
-  const k1 = JSON.stringify(await kept(c)); await receive(c, f2, true); assert.equal(JSON.stringify(await kept(c)), k1, 'the same file again: the same roads');
+  /* --- the same file opened again (Replace): the same roads and the same plan --- */
+  await receive(c, f2, 'Replace'); assert.deepEqual(await roadNames(c), ['MADE-UP ST', 'NEW LANE', 'SAMPLE AVE'], 'the same file again: the same roads');
+  await drawing(c); await shown(c); samePlan(await planOf(c), PA2, 'and the same plan');
 
   assert.deepEqual(A.errors, [], 'no errors on Juan’s'); assert.deepEqual(C.errors, [], 'no errors on Pedro’s');
   await A.ctx.close(); await C.ctx.close();

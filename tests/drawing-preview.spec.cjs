@@ -94,8 +94,9 @@ test('the report: report.grid.sheets (each GEO sheet\'s name and square in metre
 
 test('byte for byte: the DXF and its PDF as beta 7.8 made them (without and with a photo placed by hand, Standard and Tidy, both templates)', async () => {
   // [template, job, DXF, PDF]: the SHA-256 (first 16) beta 7.8's dxftpl.js and dxfpdf.js make of them (the PDF with the made-up photos, uncompressed)
-  const WANT = [['square', 'no pins', '8887512a8534ff52', 'aa141102f4a0d44b'], ['square', 'pins', '7c55489c3c84d998', '0a502d06f2c51a2f'], ['square', 'tidy', '83d1cca347eff0c5', '6c20870ffbe6b439'],
-    ['made-up', 'no pins', '66c9f91d94788f1c', '75e7db14dd22da59'], ['made-up', 'pins', '253d992a0ccbc27d', '75e7db14dd22da59'], ['made-up', 'tidy', 'fcac780ce81102fe', '0c1fd5fdc37cbe09']];
+  // ((beta 7.57, the template's fonts) the PDF's on purpose as 7.57 makes it: its texts in the bundled fonts it embeds, not Helvetica named; the DXF's as 7.8's)
+  const WANT = [['square', 'no pins', '8887512a8534ff52', 'f82756670dc73f61'], ['square', 'pins', '7c55489c3c84d998', 'dfd4e7def0f6a5bc'], ['square', 'tidy', '83d1cca347eff0c5', '5e2d9d0cbe8b66b8'],
+    ['made-up', 'no pins', '66c9f91d94788f1c', '9b495126e9dcd1e7'], ['made-up', 'pins', '253d992a0ccbc27d', '9b495126e9dcd1e7'], ['made-up', 'tidy', 'fcac780ce81102fe', 'e0dbb5b40c5c9e79']];
   const V = { 'no pins': {}, pins: { phPin: { s3: [20, 25] } }, tidy: { labels: 'tidy' } }, got = [];
   for (const [sn, vn] of WANT) { const out = T.build(sn === 'square' ? SEED_SQ : SEED, madeUpJob(V[vn])), pdf = await PDF.toPdf(out.text, { images: IMAGES, title: 'MADE-UP PLAN' }); got.push([sn, vn, sha(out.text), sha(Buffer.from(pdf))]); }
   assert.deepEqual(got, WANT, 'the DXF and the PDF as beta 7.8 made them');

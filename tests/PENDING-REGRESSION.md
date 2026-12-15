@@ -4,6 +4,56 @@ Releases pushed with only their own tests run, to save usage (the owner, 27 Nov:
 later regression test (put on record MD)"). Before the next push to **main**, or the next full beta, run what is listed here and then move
 the release to **Done** with the results.
 
+## Beta 7.57 / 2.45.58 = main 2.45.58 (on beta 7.56 and main 2.45.57): shared projects never merged, project folders, the template's fonts, the 14 Dec scan fixes and a regression suite that may not shrink
+
+The owner (14 Dec), two briefs: "Push to beta and main if all passed" (shared projects: Replace, Keep both or Cancel, no merge; project
+folders; matching shares), then "Read the prompt and resume with its addtl requirements" (the Globe's KMZ photos, turned pole labels, the
+14 Dec scan fixes, a permanent regression suite, the CEF plan and splicing fixes): "When everything in 7.57 is finished and all tests pass,
+push to BOTH beta and main in this one go". Main takes the beta's files as they are, with its own `VERSION` (`git diff origin/beta` on
+main: the `VERSION` line only). Each change is in the README's "What changed" (13 entries, beta 7.57 / 2.45.58).
+
+1. **Shared projects, team mailbox items and backups are never merged**: Cancel, Keep both or Replace (a project new to the phone: Open);
+   an older update after a newer one is said before Replace. "Only the changes" and every merge path are gone (`shJoin`, `cefMerge`,
+   `spliceMerge`, `drwMerge` …; `tests/share-replace-keepboth.test.cjs` checks none comes back); a changes-only file is refused.
+2. **Update G-eSAA first**: a file made with a newer version is not opened (`fileNewer`, `fileLocked`).
+3. **The plan template, its logo and the CEF template travel with a share** by name and hash, for that project only.
+4. **What a share holds**, shown before it is opened (`fileHolds`).
+5. **Project folders** (`vendor/projfold/`).
+6. **The template's fonts** in the plan PDF and on the Drawing (`vendor/fonts/`, open fonts of the same widths; AutoCAD line fonts in
+   lines).
+7. **The Globe**: a KMZ's photos, its own icons and polygon holes kept, shown and exported; the import says what it left out; the Globe is
+   in a computer's backup.
+8. **Turned pole labels print with Tidy labels**; the Drawing shows the list the export draws.
+9. **The 14 Dec app scan's fixes** (C1 to C14): site details, the existing cable's sheets, the As-Plan reference, custom pole types, a cut
+   reference KMZ, the mailbox, Drawing ids …
+10. **Splicing details and the CEF plan: edits stay where they were made** (E2 to E22), and **letters such as Ñ print in every PDF**.
+11. **A regression suite that may not shrink**: `tests/regression/`, 70 files (one per problem, listed in `REQUIRED.txt`) and 8 helpers;
+    `tests/run_all.py` fails the run when one is missing, not listed or skips; the rules in CLAUDE.md and `tests/README.md`.
+
+Tests changed on purpose (named in the README): `share-merge.test.cjs` and `share-edits.spec.cjs` deleted (they tested the merge);
+`drawing-share.spec`, `share-shown.spec`, `plan-keep.spec`, `splice-v2.test`, `existing-cable.spec` (test 5), `drawing-fixes.spec`
+(test 2), the Python team tests `t2433c`, `t2433d`, `t24332e`, `t24333a`, `t24333c`, `t24333e`, `t24333f`, `t24220b`, `t24220b_v25`,
+`t24218a_v28` (Replace instead of a merge); `globe.test`, `cef-template.test` and `tutorial-search.test` gained tests.
+
+Run before the push (15 Dec), the whole suite (`python3 tests/run_all.py`, 259 files):
+on the beta's copy in two runs (the first stopped at its two-hour limit after 157 files; the second, 99 min, ran the 102 it had not
+reached and again the two that had failed): 221 files passed, 3291 of 3291 checks, none failed, 38 skipped (the files that need private
+inputs). The two that failed in the first run (`drawing-fixes.spec` test 2, `existing-cable.spec` test 5) were tests of the merge; changed
+on purpose (above), 7 of 7 and 5 of 5. Every regression file in `tests/regression/` ran and passed; none skipped.
+On main's copy (the beta's files but `VERSION`), in one run: 221 files passed, 3291 of 3291 checks, none failed, 38 skipped (207 min);
+`tests/offline.test.cjs` 5 of 5 on each copy with its own numbers.
+
+The owner's checks before the push, each a test that ran above: a CEF PDF for PARAÑAQUE with title-block edits and a bold label
+(`regression/cef-bold-label-on-template.test.cjs`, `regression/characters-print-in-every-pdf.test.cjs`); a splicing One PDF after hiding
+a closure, without opening the splicing first (`regression/splice-one-pdf-after-hiding-a-closure.spec.cjs`); a Tidy project with two
+turned labels, the PDF as the Drawing (`regression/tidy-label-turn.test.cjs`, `regression/tidy-label-turn.spec.cjs`); a KMZ made like
+the owner's sample (made-up pins and two photos) in the Globe, both photos shown, the exported KMZ with its photos in `files/`
+(`regression/globe-*.spec.cjs`, in a computer-sized browser: the Globe shows nothing on a phone, by design).
+
+Still to run: the regression files that need private inputs (the company plan template, a road pack, the large files, an older build:
+38 files skipped, among them `t24220b_v25` and `t24218a_v28`, changed on purpose above); the APK on two phones; a share between a
+7.56 phone and a 7.57 phone; Firefox and Safari (the browser tests run in Chromium only).
+
 ## Beta 7.56 / 2.45.57 = main 2.45.57 (on beta 7.55 and main 2.45.56): everything of the beta on main
 
 The owner (13 Dec, with a brief of what main lacked): "Check this file and see to it that all beta features is moved to the main", then

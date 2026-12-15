@@ -264,9 +264,10 @@ test('Edit everything (item 70): a text edited where it is (double-click in Edit
   await S(fr, () => window.UIcore.change('text box added', () => { window.AskPage.state.A.texts = [{ id: 't1', s: 'DEMO NOTE' }]; }));
   await S(fr, () => window.UIstage.showPart('note:t1', 220)); await wait(page, 300); await dbl('note:t1');
   await fr.fill('#geTxt textarea', 'demo note two'); await page.mouse.click(fb.x + 4, fb.y + 300); await wait(page, 300);
-  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE' }]], 'a tap on the shade: still open, nothing kept');
+  const tAt0 = await S(fr, () => window.AskPage.state.A.texts[0].at); assert.ok(Array.isArray(tAt0) && tAt0.length === 2, '(beta 7.57, E15) its own place, given as it was added: ' + JSON.stringify(tAt0));
+  assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.A.texts]), [true, [{ id: 't1', s: 'DEMO NOTE', at: tAt0 }]], 'a tap on the shade: still open, nothing kept');
   await fr.click('#gtYes'); await wait(page, 400);
-  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO' }], 'Save saves');
+  assert.deepEqual(await S(fr, () => window.AskPage.state.A.texts), [{ id: 't1', s: 'DEMO NOTE TWO', at: tAt0 }], 'Save saves (its place as it was)');
   // View: a double-click selects it ((stage 40, item 155)); a double-click on what is selected opens what it belongs to (its page), no box
   await S(fr, () => { window.UI.setMode('view'); window.UIstage.showPart('lbl:d7tp20:r', 220); }); await wait(page, 200); await dbl('lbl:d7tp20:r');
   assert.deepEqual(await S(fr, () => [window.GeTxt.isOpen(document), window.AskPage.state.sel]), [false, ['lbl:d7tp20:r']], 'View: a double-click selects it');
@@ -629,12 +630,12 @@ test('photos (item 68): on an element and a cable, added from the files (Camera 
   const kept = await page.evaluate(() => window.__polecam.splice.of2()); assert.deepEqual(kept.A.photos['pt:d7tp20'].map((x) => x.id), L.map((x) => x.id), 'the work keeps the references');
   assert.ok(!JSON.stringify(kept).includes('data:image'), 'only references in the work');
   assert.deepEqual((await page.evaluate(() => window.__polecam.splice.pids())).sort(), L.map((x) => x.id).sort());
-  // the backup and the share carry them; only the changes since later: not
+  // the backup and the share carry them; ((beta 7.57, E21) a send is always the whole project: one asked for the changes since later too)
   const has = (b64, id) => { const t = Buffer.from(b64, 'base64').toString('latin1'); return t.includes(`photos/${id}.jpg`) && t.includes(`thumbs/${id}.jpg`); };
   const bk = await page.evaluate(() => window.__polecam.drwShare.backup()), zip = await page.evaluate(() => window.__polecam.drwShare.zip());
   L.forEach((x) => { assert.ok(has(bk, x.id), 'the backup has ' + x.id); assert.ok(has(zip, x.id), 'the share has ' + x.id); });
   const later = new Date(Date.now() + 3600e3).toISOString(), upd = await page.evaluate((t) => window.__polecam.drwShare.zip(null, { n: 2, full: false, since: t, sender: 'demo-phone-a', pts: [] }), later);
-  assert.ok(!has(upd, L[0].id), 'only the changes since later: not sent again');
+  assert.ok(has(upd, L[0].id), '(beta 7.57, E21) a send asked for only the changes since later is the whole project all the same: its photos too');
   // the drawing's menu: Photos
   const items = await S(fr, () => window.UIctx.items('sym:d7tp20'));
   const it = items.find((x) => x.a === 'ph'); assert.ok(it && !it.why && /^2 photos/.test(it.sub), 'the menu: Photos');
@@ -780,9 +781,9 @@ test('trace on existing fibers (item 73): an existing fiber traced through expre
   await S(fr, () => document.querySelector('.trcbar [data-cx="trstop"]').click()); await wait(page, 200);
   assert.deepEqual(await S(fr, () => [!!window.AskPage.state.path, !!document.querySelector('.trcbar')]), [false, false], 'Stop');
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
-  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts }; });
+  const p = await S(fr, () => { const q = window.UIenc.pathOf('port:d7site01:4', 'det'); return q && { say: q.say, parts: q.parts, lane: window.Splice.partKey.lane(window.AskPage.state.ctx.kmap[0], 4) }; }); // (beta 7.57, E2: a lane is named by its cable's own key)
   assert.equal(p.say, 'F4-20 end at PINEWOOD EXCHANGE P4-20 (live) and at RIVERSIDE EXCHANGE P4-20 (live)');
-  assert.ok(p.parts.includes('lane:0:4') && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
+  assert.ok(p.parts.includes(p.lane) && p.parts.includes('port:d7site01:4'), 'the in-use lane and the port line: ' + p.parts);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -988,7 +989,9 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
   assert.deepEqual((await pn())[14], Object.assign({}, R, { site: 'Sample Site B' })); assert.deepEqual((await pn())[13], R, 'the others as they were');
   // the detailed drawing: PORT NOTES beside the ODF, nothing over anything
   await S(fr, () => { window.UI.setMode('edit'); window.UI.setView('det'); window.UIstage.fit(); }); await wait(page, 400);
-  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s));
+  /* ((beta 7.57, E22) each note wrapped to its box's width: its lines read together, each one a note's start (P…) or the rest of the one before) */
+  const pnJoin = (L) => L.reduce((o, t) => { if (o.length && !/^(PORT NOTES|P\d)/.test(t)) o[o.length - 1] += ' ' + t; else o.push(t); return o; }, []);
+  const notes = () => S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s)).then(pnJoin);
   assert.deepEqual(await notes(), ['PORT NOTES', 'P13 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P14 RESERVED ' + D0 + ': SAMPLE SITE B (PLA-0000) / SAMPLE PROJECT', 'P15-16 RESERVED ' + D0 + ': SAMPLE SITE (PLA-0000) / SAMPLE PROJECT', 'P20 BROKEN AT 1,250 m: CUT NEAR POLE 12']);
   const clash = () => S(fr, () => window.Splice.clashes(window.UIcore.out('det').prims.filter((q) => q.part && !/^(legend|conn|title|frm:)/.test(q.part)), true).filter((c) => c.a.t === 2 || c.b.t === 2).map((c) => c.a.p.part + ' x ' + c.b.p.part));
   assert.deepEqual(await clash(), [], 'nothing over anything');
@@ -1017,7 +1020,7 @@ test('reserve and broken ports\' details (stage 33, item 105; stage 34, item 109
   /* (item 109) an older note ({ site, proj }): read into Site name and Project, its PORT NOTES line as before; a field changed writes project */
   await S(fr, () => { const C = window.UIcore, ST = C.ST; C.change('an older note', () => { const A = ST.A; A.term = Object.assign({}, A.term); const t = Object.assign({}, A.term.d7site01); t.pst = Object.assign({}, t.pst, { 30: 'reserve' }); t.pn = Object.assign({}, t.pn, { 30: { site: 'Old Site', proj: 'Old Project' } }); A.term.d7site01 = t; }); }); await wait(page, 300);
   assert.ok((await rows()).includes('P30 Reserved Old Site||Old Project|Not recorded'), 'its project in Project; (item 120) no date kept: none made up: ' + (await rows()).join(' / '));
-  assert.ok((await S(fr, () => window.UIcore.out('det').prims.filter((q) => q.k === 'tx' && q.part === 'lbl:d7site01:pn').map((q) => q.s))).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
+  assert.ok((await notes()).includes('P30 RESERVED: OLD SITE / OLD PROJECT'));
   await fr.fill('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'PLA-0030'); await fr.press('#pbody .pnr[data-pnr="30"] [data-pn="siteId"]', 'Enter'); await wait(page, 300);
   assert.deepEqual((await pn())[30], { site: 'Old Site', project: 'Old Project', siteId: 'PLA-0030' }, 'written in the new shape (still no date)');
   assert.deepEqual(errors, []);
@@ -1178,10 +1181,10 @@ test('a port picked on the detailed drawing (item 82): only its own fibers\' lan
   await S(fr, () => { const St = window.AskPage.state; window.UIcore.change('answers', () => { St.A.live = Object.assign({}, St.A.live, { d7site01: '4-12,16-20' }); }); }); await wait(page, 300);
   await S(fr, () => window.UI.setView('det')); await wait(page, 300);
   const r = await S(fr, () => {
-    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
+    const O = window.UIcore.out('det'), ST = window.AskPage.state, lanes = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE').map((q) => q.lnf.length);
     const P = window.UIenc.pathOf('port:d7site01:13', 'det'); ST.path = Object.assign({ view: 'det' }, P); window.UIstage.drawSel();
-    const n = {}; P.parts.forEach((k) => { const m = /^lane:(\d+):(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
-    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:0' && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
+    const n = {}; P.parts.forEach((k) => { const m = /^lane:(.+)\|(\d+)$/.exec(k); if (m) n[m[2]] = 1; });
+    const lit = O.prims.filter((q) => q.k === 'pl' && q.part === 'cab:' + ST.ctx.kmap[0] && q.lay === 'FIBER_SPARE' && q.lnf.some((f) => n[f])).map((q) => q.lnf.length);
     return { lanes, lit, fibers: Object.keys(n).map(Number), say: P.say, flow: document.querySelectorAll('#selL g.flow.path polyline').length };
   });
   assert.deepEqual(r.lanes.sort((a, b) => a - b), [3, 52], 'two spare lanes on the cable: F13-15 and F21-72');
@@ -1255,7 +1258,7 @@ test('box select (stage 32, item 91, Q1): a mouse drag on empty paper boxes (lef
   // a window round RIVERSIDE and its words: it is selected, a solid blue box while dragging
   const w0 = await freeNear(fr, [UX[0] - 2, UX[3] + 2]), w1 = [UX[2] + 2, UX[1] - 2];
   let look = await mdrag(page, fr, w0, w1); assert.deepEqual(look, { m: 'w', dash: '' }, 'a window'); assert.ok((await sel()).indexOf(X) >= 0, 'in the window: ' + (await sel()));
-  assert.ok((await sel()).every((k) => !/^fib:.*:.*:/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
+  assert.ok((await sel()).every((k) => !/^fib:.*\|.*\|/.test(k) && !/^spl:|^port:/.test(k)), 'no fiber, splice or port on its own');
   // right to left over a corner of CL-0712, Shift: added (a dashed green crossing); again: taken off; left to right over the same corner: not picked
   const c0 = await freeNear(fr, [BY[2] + 3, BY[3] + 3]), c1 = [(BY[0] + BY[2]) / 2, (BY[1] + BY[3]) / 2];
   look = await mdrag(page, fr, c0, c1, { shift: true }); assert.equal(look.m, 'c'); assert.equal(look.dash, '6 4');
@@ -1466,7 +1469,7 @@ test('one line per cable (stage 33, item 102, as the owner had it): two connecti
   const W = await S(fr, () => { const O = window.UIcore.out('sld'), out = []; O.prims.forEach((q) => { if (q.k === 'tx' && /^fib:/.test(q.part || '')) out.push(q.s); }); return out; });
   assert.ok(W.length && W.every((t) => /^(F\d+(-\d+)?)(, ?F\d+(-\d+)?)*,?$|^TBF$/.test(t)), 'only fibers\' numbers: ' + W.join(' | '));
   // along the cable leaving CL-0720 to CL-0820: one line, a range per connection, each its own part
-  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { if (/^fib:[^:]+:d7tp20:/.test(k)) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: k.split(':')[1] }; }); return out; });
+  const L = await S(fr, () => { const O = window.UIcore.out('sld'), out = {}; O.boxes.forEach((e, k) => { const a = window.UIcore.pkOf(k, 'sld'); if (a.kind === 'fib' && a.id === 'd7tp20' && a.pc != null) out[k] = { s: e.idx.map((i) => O.prims[i]).filter((q) => q.k === 'tx').map((q) => q.s).join(' '), y: (e.box[1] + e.box[3]) / 2, cab: a.cab }; }); return out; });
   const byCab = {}; Object.keys(L).forEach((k) => { (byCab[L[k].cab] = byCab[L[k].cab] || []).push(k); });
   const two = Object.values(byCab).find((ks) => ks.length === 2).sort(); assert.ok(two, 'a cable with two connections: ' + JSON.stringify(L));
   assert.deepEqual(two.map((k) => L[k].s), ['F1-3', 'F4-6'], 'its words: F1-3 and F4-6, no comma (stage 34, item 107)');
@@ -1671,7 +1674,7 @@ test('moving words (stage 34, item 106, the owner: "Moving labels affects or mov
   const W = { sld: await wordKeys(fr, 'sld'), det: await S(fr, () => { window.UI.setView('det'); return null; }).then(() => wordKeys(fr, 'det')) };
   const first = (v, re) => W[v].find((k) => re.test(k));
   for (const v of ['sld', 'det']) {
-    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split(':').slice(0, 3).join(':') === fib.split(':').slice(0, 3).join(':'));
+    const cab = first(v, /^clbl:/), fib = first(v, /^fib:/), fib2 = fib && W[v].find((k) => /^fib:/.test(k) && k !== fib && k.split('|').slice(0, 2).join('|') === fib.split('|').slice(0, 2).join('|'));
     const plan = [['lbl:d7site01:n', 'lbl:d7site01:r'], ['lbl:d7site01:r', 'lbl:d7site01:n'], ['lbl:d7site02:n', first(v, /^lbl:d7site02:(r|c)/) || 'lbl:d7site01:n'], ['lbl:d7tp20:n', first(v, /^lbl:d7tp20:(r|c)/) || cab],
       ['lbl:d7pp20:n', first(v, /^lbl:d7pp20:(r|c)/)], ['lbl:cb1:n', first(v, /^lbl:cb1:(r|c)/) || cab], [cab, 'lbl:d7tp12:n']].concat(fib && fib2 ? [[fib, fib2]] : []);
     for (const [k, onto] of plan) { if (!k || !onto || W[v].indexOf(k) < 0 || W[v].indexOf(onto) < 0) { assert.ok(v === 'det' && /^fib:/.test(String(k)), v + ': ' + k + ' and ' + onto + ' on the drawing'); continue; } await moveOnly(page, fr, v, k, onto); }

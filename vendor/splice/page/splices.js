@@ -74,8 +74,7 @@
     [['L', x.A], ['R', x.B]].forEach(function (s) {
       var key = s[1], e = O.by[key], parts = ['cab:' + key]; if (!key) return;
       if (e && P && P.adj) for (var i = 0; i + 1 < e.path.length; i++) { var es = (P.adj.get(e.path[i]) || []).filter(function (q) { return q.o === e.path[i + 1]; }), q1 = es.filter(function (q) { return q.c.fid === e.fid; })[0] || es[0]; if (q1 && parts.indexOf('cab:' + q1.c.key) < 0) parts.push('cab:' + q1.c.key); }
-      var rev = {}; Object.keys(ST.kmap || {}).forEach(function (q) { rev[ST.kmap[q]] = q; });
-      out.push({ det: parts.map(function (q) { var k2 = rev[q.slice(4)]; return k2 == null ? null : 'fib:' + k2 + ':'; }).filter(Boolean), side: s[0], key: key, at: x.id, hole: s[0] === 'L' ? 'A' : 'B', tag: e ? e.tag : '', color: cabCol(key), parts: parts, words: (s[0] === 'L' ? 'Left' : 'Right') + ' (its hole ' + (s[0] === 'L' ? 'A' : 'B') + '): ' + endName(key, x.id, true) + ' ' + leadOf(x.id, key).txt });
+      out.push({ det: parts.map(function (q) { return 'fib:' + q.slice(4) + '|'; }) /* (beta 7.57, E2: its fibers' parts start with their cable's own key) */, side: s[0], key: key, at: x.id, hole: s[0] === 'L' ? 'A' : 'B', tag: e ? e.tag : '', color: cabCol(key), parts: parts, words: (s[0] === 'L' ? 'Left' : 'Right') + ' (its hole ' + (s[0] === 'L' ? 'A' : 'B') + '): ' + endName(key, x.id, true) + ' ' + leadOf(x.id, key).txt });
     });
     return out;
   }
@@ -592,7 +591,7 @@
   }
   /* (demo 6, item 20) Delete on the drawing: the splices selected there (spl:closure:cable:fiber) disconnected, one step per closure */
   function discParts(keys) {
-    var by = {}, n = 0; keys.forEach(function (k) { var a = String(k).split(':'), id = a[1], pk = ST.kmap[a[2]], f = +a[3]; if (!pk) return; var S = Jn().C(id); if (!S) return;
+    var by = {}, n = 0; keys.forEach(function (k) { var a = C.pkOf(k, 'det'), id = a.id, pk = a.cab, f = +a.f; if (a.kind !== 'spl' || !pk) return; var S = Jn().C(id); if (!S) return;
       var j = S.idx.get(JC.ekey(pk, f)); if (j) (by[id] = by[id] || []).indexOf(j.id) < 0 && by[id].push(j.id); });
     Object.keys(by).forEach(function (id) { n += setJoins(id, 'disc', by[id]); });
     if (!n) window.UI.toast('No splice there to disconnect', 'bad'); else { ST.sel = []; window.UI.render(); }

@@ -13,7 +13,9 @@
    - Item 153 with the company template (the made-up one): the Drawing's plan made, a NAP 1x8 on the single line is the template's own NAP block
      (its outline and words, as the plan draws it), an LCP the template has no block for: the plan's look (L4).
    - Item 154 (the owner: "on the NAP labels inside splicing, iwant to see only the NAP ID and the pole it is attached to"): a box's words its ID
-     and its pole; words edited still shown. */
+     and its pole; words edited still shown.
+   - Item 153 and E8 (beta 7.57, the owner: "Splicing One PDF uses template NAP boxes only if splicing was opened this session"): the app
+     started again, the splicing page not opened, the One PDF's NAP 1x8 is the template's block, as when the page was opened. */
 'use strict';
 const { test, before, after } = require('node:test');
 const fs = require('node:fs');
@@ -350,4 +352,23 @@ test('item 153: with the company template the single line draws a NAP 1x8 as the
   await o2.page.evaluate(() => document.querySelector('#stNapLw .chip[data-v="thin"]').click());
   const n3 = await syms(o2.page); assert.equal(n3[0].lw, 0.25, 'Thin: 0.25 mm'); assert.equal(n3[0].block, 'G-ESAA proposed NAP THIN');
   assert.deepEqual(o2.errors, []); await o2.ctx.close();
+});
+
+/* ---------- item 153 and E8 (beta 7.57): the One PDF after the app is started again, the splicing page not opened ---------- */
+test('item 153 and E8 (beta 7.57): the app started again, the splicing page not opened: the One PDF draws the NAP 1x8 as the template\'s block, as when the page is open', async () => {
+  const edit = (b) => { const r = b.recs.find((x) => x.id === 'd7tn10'); Object.assign(r, { nap: true, napId: 'NAP-0010' }); Object.assign(r.boq, { napType: 'NAP 1x8', napSt: 'New' }); };
+  const streams = (b64) => (Buffer.from(b64, 'base64').toString('latin1').match(/stream\n[\s\S]*?\nendstream/g) || []).join('\n');
+  const pdf = (page) => page.evaluate(() => window.__polecam.splice.pdf()).then((r) => { assert.equal(r.pipe, true, 'drawn by the splicing pipeline'); return streams(r.b64); });
+  const { ctx, page, fr, errors } = await openPage({ edit, seed: true });
+  await answer(fr); await wait(page, 600);
+  assert.equal(await S(fr, () => !!(window.AskPage.state.ctx.B.ptBy['d7tn10~nap'] || {}).sym), true, 'the page: the template\'s block');
+  const open = await pdf(page);
+  await page.evaluate(() => window.__spliceHost.close()); await wait(page, 800); /* (Done: the work saved) */
+  assert.equal(await page.evaluate(() => !!(window.__polecam.splice.of2() || {}).A), true, 'the work saved');
+  await page.reload();
+  await page.waitForFunction(() => !!window.__polecam && !!document.getElementById('exportBtn') && window.__polecam.points.length > 0, null, { timeout: 60000 });
+  await wait(page, 1000); await page.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); });
+  assert.equal(await page.evaluate(() => window.__polecam.splice.now()), null, 'the splicing page not opened');
+  assert.equal(await pdf(page), open, 'the One PDF as with the page open: the NAP box the template\'s block');
+  assert.deepEqual(errors, []); await ctx.close();
 });

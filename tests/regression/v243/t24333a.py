@@ -2,7 +2,9 @@
 coordinator's. Juan (coordinator) and Pedro (field partner) of DEMO CONTRACTOR, with the REAL sheet and mailbox scripts on their
 stand-ins (e2e/servers.js). After Accept: a record opens with no Save, delete, a new pin and the route tools are refused with the
 camera's message, and the record's saved time does not change; Export and Share stay. An update Pedro sent before he saw the
-acceptance: Juan is asked; Cancel changes nothing and the update stays in the mailbox."""
+acceptance: Juan is asked; Cancel changes nothing and the update stays in the mailbox.
+Beta 7.57 (no merge): an update is the whole project, opened from Projects: the late one is asked about as any project that is already
+on the phone (Replace / Keep both / Cancel), with "You accepted …" added to the question; Replace takes the place of "Merge anyway"."""
 import asyncio, sys, os, json, re, time
 import os as _os; S = _os.environ.get('GESAA_WS') or _os.path.abspath(__file__).split('/tests/regression/')[0] + '/tests/regression'; APP = _os.environ.get('GESAA_APP') or _os.path.dirname(_os.path.dirname(S)); PRIV = _os.environ.get('GESAA_PRIVATE') or '/nonexistent-private'  # (tests/run_all.py sets these)
 src = open(S + '/v243/t2433c.py').read().split('\nasync def main():')[0].replace("OUT = S + '/v243/out_c3'", "OUT = S + '/v243/out_qa09'")
@@ -28,24 +30,28 @@ async def main():
             await A.click('#npAssign .chip:has-text("Pedro Santos")'); await A.click('#npCreate'); await idle(A, 40000); await W(A, 500)
             await projects(B); await dl(B, ms=40000); await W(B, 400)
             await mbx(B, 'seed', PROJ, 3, {}); await send_sheet(B); await send_go(B, 40000); await W(B, 300)
-            # (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) Sync brings an update into a project on the phone and merges it by itself)
-            tA, _ = await sync_now(A); await A.click('#projectBtn'); await W(A, 400)
+            # (beta 7.57: Sync leaves an update in the team mailbox and says so; Juan opens it from Projects and chooses Replace. Beta 3.4 to
+            # 7.56: Sync merged it by itself)
+            tA, _ = await sync_now(A); await projects(A); await dl(A, ms=40000, choose='Replace')
+            await close_sheets(A); await A.click('#projectBtn'); await W(A, 400)
             await A.click('#curTeam [data-ct="accept"]'); await answer(A, 'Accept'); await idle(A, 30000); await W(A, 400)
-            check('C0 Juan merged update 1 (3 poles; his Sync brings it in) and accepted', len(await mbx(A, 'recs', PROJ)) == 3 and f'brought in: update 1 of “{PROJ}” from Pedro' in tA and 'Accepted on' in await txt(A, '#curTeam'), (tA, await txt(A, '#curTeam')))
+            check('C0 Juan opened update 1 from Projects with Replace (3 poles; his Sync said it waits) and accepted', len(await mbx(A, 'recs', PROJ)) == 3 and '1 project from your team waiting in Projects' in tA and 'Accepted on' in await txt(A, '#curTeam'), (tA, await txt(A, '#curTeam')))
             # ---------- a late update: Pedro has not opened the acceptance yet, adds a pole and sends
             await close_sheets(B); await mbx(B, 'seed', PROJ, 1, {}); await B.click('#projectBtn'); await W(B, 300); await send_sheet(B); sg = await send_go(B, 40000); await W(B, 300)
             check('L0 Pedro (before he sees the acceptance) sends update 2', 'Sent to Juan' in sg['line'], {k: v for k, v in sg.items() if k != 'seen'})
             recs0 = sorted((r['poleId'], r.get('updated', '')) for r in await mbx(A, 'recs', PROJ))
             await projects(A); ia = await inbox(A); files0 = sorted(e2e('/drive'))
-            await A.locator('#mbxIn [data-mbxopen]').first.click(); t = await ask_text(A)
-            check('L1 Juan is asked before it merges into the accepted project', 'is accepted' in t and 'Merge it into the accepted project anyway' in t and 'stays in the team mailbox' in t, t)
-            await answer(A, 'Cancel'); await idle(A); await W(A, 300)
+            await A.locator('#mbxIn [data-mbxopen]').first.click(); t = await ask_text(A, 40000)
+            check('L1 Juan is asked before anything changes: the project is already on this phone (Replace / Keep both / Cancel), and the question says he accepted it and Pedro sent update 2 too',
+                  t.startswith(f'{PROJ} is already on this phone | ') and f'You accepted “{PROJ}”' in t and 'sent update 2 too' in t and 'Cancel: nothing changes' in t, t)
+            await answer(A, 'Cancel'); await idle(A); await W(A, 300); tC = await toast(A)
             recs1 = sorted((r['poleId'], r.get('updated', '')) for r in await mbx(A, 'recs', PROJ))
-            check('L2 Cancel: the project is unchanged (3 records, the same saved times), still accepted', recs1 == recs0 and len(recs1) == 3 and 'Accepted on' in await txt(A, '#curTeam'), (recs0, recs1))
+            check('L2 Cancel: the project is unchanged (3 records, the same saved times), still accepted; it says the update stays in the team mailbox', recs1 == recs0 and len(recs1) == 3 and 'Accepted on' in await txt(A, '#curTeam') and 'stays in the team mailbox' in tC, (recs0, recs1, tC))
             await projects(A); ib1 = await inbox(A)
-            check('L3 Cancel: the update is still in the mailbox (his inbox and the mailbox folder)', len(ib1) == 1 and 'Update 2 from Pedro Santos' in ib1[0] and sorted(e2e('/drive')) == files0, (ia, ib1))
-            await A.locator('#mbxIn [data-mbxopen]').first.click(); await answer(A, 'Merge anyway'); await idle(A, 40000); await W(A, 600)
-            check('L4 Merge anyway: the 4th pole merges', len(await mbx(A, 'recs', PROJ)) == 4, len(await mbx(A, 'recs', PROJ)))
+            check('L3 Cancel: the update is still in the mailbox (his inbox and the mailbox folder)', len(ib1) == 1 and 'Update 2 (the whole project) from Pedro Santos' in ib1[0] and sorted(e2e('/drive')) == files0, (ia, ib1))
+            await A.locator('#mbxIn [data-mbxopen]').first.click(); await ask_text(A, 40000); await answer(A, 'Replace'); await idle(A, 40000); await W(A, 600)
+            recsA = sorted((r['id'], r['poleId'], r.get('updated', '')) for r in await mbx(A, 'recs', PROJ)); recsB = sorted((r['id'], r['poleId'], r.get('updated', '')) for r in await mbx(B, 'recs', PROJ))
+            check('L4 Replace (in place of Merge anyway): the accepted project becomes Pedro\'s update 2 (4 poles, the same as on his phone); it stays accepted', len(recsA) == 4 and recsA == recsB and 'Accepted on' in await txt(A, '#curTeam'), (recsA, recsB))
             # ---------- Pedro gets the acceptance: his task is view only (beta 7.8: since the 12 Nov 2026 upload (beta 3.4) his Sync brings
             # the acceptance in by itself, where it waited in the Team mailbox with Open)
             tb, _ = await sync_now(B); await B.click('#projectBtn'); await W(B, 400); ctB = await txt(B, '#curTeam')
