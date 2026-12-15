@@ -53,7 +53,7 @@
 
   /* ---------- the pipeline: the answers to the model (the Ask core, the joins, the enclosures), the model to the drawing (splice.js) ---------- */
   function recompute() {
-    var ctx = PIPE.compute(ST.P, ST.A, ST.D, ST.set, { E: ST.E, title: ST.title, lanesOff: ST.lanesOff });
+    var ctx = PIPE.compute(ST.P, ST.A, ST.D, ST.set, { E: ST.E, title: ST.title }); /* (beta 7.57, E7: the fiber order is ST.set.lanesOff, saved) */
     ST.ctx = ctx; ST.model = ctx.model; ST.out = {}; ST.kmap = ctx.kmap; ST.connBy = ctx.connBy; ST.legBy = ST.connBy;
   }
   function out(v) {
