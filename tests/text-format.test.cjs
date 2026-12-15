@@ -7,7 +7,7 @@
    - wrap: lines broken at spaces as the plan measures texts (GeDxfTpl.wrapLine), as TEXT copies or an MTEXT's \P; report text the lines as written.
    - spacing: an MTEXT's 44, a label's rows further apart. font: a style made once per font (G-ESAA TIMES NEW ROMAN …), the template's own as it is,
      an MTEXT's codes; an SHX font not bold. underline: %%u, \L … \l.
-   - the PDF (Times and Courier only when used, underlines) and the display list (ff, the underlines, the aligned lines' ends).
+   - the PDF (Times and Courier only when used ((beta 7.57) Liberation Serif and Mono, embedded), underlines) and the display list (ff, the underlines, the aligned lines' ends).
    - Byte for byte: without the new fields (or with them as drawn, or not valid) the DXF as beta 7.13 made it (its SHA-256).
    Every name, number and place is made up; tests/fixtures/plan-seed-made-up-blocks.dxf is the made-up template with plain made-up symbols. */
 'use strict';
@@ -195,8 +195,10 @@ test('the PDF and the Drawing: Times and Courier (only when used), narrow, under
   const style = { 'lbl:s2': { font: 'Times New Roman', underline: true }, 'lbl:s3': { font: 'Courier New', bold: true, align: 'right', wrap: 8 }, 'lbl:s4': { font: 'Arial Narrow' }, 'note:n1': { underline: true, align: 'right' } };
   const r0 = T.build(SEED_BL, fullJob({})), r = T.build(SEED_BL, fullJob({ style })), M = r.report.movable;
   const p0 = Buffer.from(await PDF.toPdf(r0.text, { title: 'MADE-UP', deflate })).toString('latin1'), p = Buffer.from(await PDF.toPdf(r.text, { title: 'MADE-UP', deflate })).toString('latin1');
-  for (const f of ['Times-Roman', 'Courier-Bold']) { assert.ok(p.includes(`/BaseFont /${f} `), `the PDF has ${f}`); assert.ok(!p0.includes(`/BaseFont /${f} `), `a PDF without it: no ${f}`); }
-  assert.ok(!p.includes('/BaseFont /Times-Bold '), 'only the fonts used'); assert.ok(/\/F5 \d+ 0 R/.test(p) && /\/F10 \d+ 0 R/.test(p), 'in each page\'s resources');
+  // ((beta 7.57, the template's fonts) before: Times-Roman and Courier-Bold by name, not embedded. Now the open fonts bundled with the app, embedded: Liberation Serif
+  // for Times New Roman, Liberation Mono for Courier New (tests/plan-fonts.test.cjs)
+  for (const f of ['GeSAASerif-Regular', 'GeSAAMono-Bold']) { assert.ok(new RegExp(`/BaseFont /[A-Z]{6}\\+${f} `).test(p), `the PDF has ${f}`); assert.ok(!p0.includes(`+${f} `), `a PDF without it: no ${f}`); }
+  assert.ok(!p.includes('+GeSAASerif-Bold '), 'only the fonts used'); assert.ok(/\/F5 \d+ 0 R/.test(p) && /\/F10 \d+ 0 R/.test(p), 'in each page\'s resources');
   const L0 = PDF.planList(r0.text, r0.report), L = PDF.planList(r.text, r.report), ix = (id) => M.findIndex((m) => m.id === id), owned = (pl, i, kind) => { const out = []; for (let k = 0; k < pl.own.length; k++) if (pl.own[k] === i && pl.items[4 * k] === kind) out.push(pl.items[4 * k + 1]); return out; };
   const ix0 = (id) => r0.report.movable.findIndex((m) => m.id === id);
   assert.ok(owned(L, ix('lbl:s2'), 3).every((k) => L.texts[k].ff === 1), 'Times: ff 1'); assert.ok(owned(L, ix('lbl:s3'), 3).every((k) => L.texts[k].ff === 2 && L.texts[k].f === 1), 'Courier bold: ff 2, f 1');

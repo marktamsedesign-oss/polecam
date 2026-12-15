@@ -27,6 +27,13 @@ const SHELL = [
   // (beta 7.33, the redesigned splicing details) the headless pipe the One PDF and the BOQ also use, and the page's own files
   'vendor/splice/pipe.js', 'vendor/splice/page/splice.css', 'vendor/splice/page/core.js', 'vendor/splice/page/stage.js', 'vendor/splice/page/toolbar.js',
   'vendor/splice/page/panel.js', 'vendor/splice/page/splices.js', 'vendor/splice/page/enclosures.js', 'vendor/splice/page/term.js', 'vendor/splice/page/bypass.js', 'vendor/splice/page/edit.js', 'vendor/splice/page/menus.js', 'vendor/splice/page/main.js',
+  // (beta 7.57, the template's fonts) the fonts of the plan PDF and the Drawing: the one font map, the fonts' measures and Hershey strokes, and the open
+  // fonts themselves (vendor/fonts/README.md: where each comes from, its licence). Under vendor/: copied with vendor/.
+  'vendor/fonts/fontdata.js', 'vendor/fonts/gefonts.js',
+  'vendor/fonts/f1/GeSans-Regular.ttf', 'vendor/fonts/f1/GeSans-Bold.ttf', 'vendor/fonts/f1/GeSans-Italic.ttf', 'vendor/fonts/f1/GeSans-BoldItalic.ttf', 'vendor/fonts/f1/GeSerif-Regular.ttf', 'vendor/fonts/f1/GeSerif-Bold.ttf',
+  'vendor/fonts/f1/GeSerif-Italic.ttf', 'vendor/fonts/f1/GeSerif-BoldItalic.ttf', 'vendor/fonts/f1/GeMono-Regular.ttf', 'vendor/fonts/f1/GeMono-Bold.ttf', 'vendor/fonts/f1/GeMono-Italic.ttf', 'vendor/fonts/f1/GeMono-BoldItalic.ttf',
+  'vendor/fonts/f1/GeSansC-Regular.ttf', 'vendor/fonts/f1/GeSansC-Bold.ttf', 'vendor/fonts/f1/GeSansC-Italic.ttf', 'vendor/fonts/f1/GeSansC-BoldItalic.ttf', 'vendor/fonts/f1/GeSerifC-Regular.ttf', 'vendor/fonts/f1/GeSerifC-Bold.ttf',
+  'vendor/fonts/f1/GeSerifC-Italic.ttf', 'vendor/fonts/f1/GeSerifC-BoldItalic.ttf', 'vendor/fonts/f1/GeSansV-Regular.ttf', 'vendor/fonts/f1/GeSansV-Bold.ttf',
   // offline Pole ID reader (about 7 MB)
   'ocr-worker.js', 'vendor/tesseract/tesseract-core-lstm.js', 'vendor/tesseract/tesseract-core-lstm.wasm', 'vendor/tesseract/eng.traineddata',
 ];

@@ -19,24 +19,25 @@
   const FAMS = D.fams, FACES = D.faces;
 
   /* ---------- the map ---------- */
-  const norm = (nm) => String(nm || '').trim().toLowerCase().replace(/\.(ttf|ttc|otf)$/, '').replace(/[\s_-]+(bold|italic|oblique|regular|black|heavy)\b/g, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const norm = (nm) => String(nm || '').trim().toLowerCase().replace(/^.*[\\/]/, '').replace(/\.(ttf|ttc|otf)$/, '').replace(/[\s_-]+(?:bold|italic|oblique|regular|black|heavy)+\b/g, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const tight = (s) => s.replace(/ /g, ''); // (LiberationSerif-Regular.ttf, "Liberation Serif": the same font)
   /* A TrueType font by its family's or its file's name: [names, family (FAMS' index), width (a narrow font's), a stand-in said so].
      Each family prints the fonts it has the widths of (Liberation: Arial, Times New Roman, Courier New; Carlito: Calibri; Caladea: Cambria)
      or nearly (DejaVu Sans: Verdana, Tahoma). Arial Narrow: Liberation Sans Narrow's licence (GPL) keeps it out: Liberation Sans, narrowed. */
   const TT = [
-    [/^(arial narrow|arialn[bi]{0,2}|liberation sans narrow|helvetica narrow)$/, 0, 0.82, true],
-    [/^(arial|arial mt|arial(bd|bi|i)|arial unicode ms|helvetica|helvetica neue|liberation sans|arimo|gesaa sans)$/, 0, 1, false],
-    [/^(times new roman|times|times(bd|bi|i)|liberation serif|tinos|gesaa serif)$/, 1, 1, false],
-    [/^(courier new|courier|cour(bd|bi|i)?|liberation mono|cousine|gesaa mono)$/, 2, 1, false],
-    [/^(calibri|calibri[biz]|carlito|gesaa sans c)$/, 3, 1, false],
-    [/^(cambria|cambria[biz]|cambria math|caladea|gesaa serif c)$/, 4, 1, false],
-    [/^(verdana|verdana[biz]|dejavu sans|bitstream vera sans|gesaa sans v)$/, 5, 1, false],
+    [/^(arialnarrow|arialn[bi]{0,2}|liberationsansnarrow|helveticanarrow)$/, 0, 0.82, true],
+    [/^(arial|arialmt|arial(bd|bi|i)|arialunicodems|helvetica|helveticaneue|liberationsans|arimo|gesaasans)$/, 0, 1, false],
+    [/^(timesnewroman|times|times(bd|bi|i)|timesnewromanps(mt)?|liberationserif|tinos|gesaaserif)$/, 1, 1, false],
+    [/^(couriernew|courier|cour(bd|bi|i)?|couriernewps(mt)?|liberationmono|cousine|gesaamono)$/, 2, 1, false],
+    [/^(calibri|calibri[biz]|carlito|gesaasansc)$/, 3, 1, false],
+    [/^(cambria|cambria[biz]|cambriamath|caladea|gesaaserifc)$/, 4, 1, false],
+    [/^(verdana|verdana[biz]|dejavusans|bitstreamverasans|gesaasansv)$/, 5, 1, false],
     [/^(tahoma|tahomabd)$/, 5, 0.88, false],
   ];
   /** A TrueType font's family: { fam, nw (a narrow one's width), miss (not bundled: its nearest family, as before) } */
   function ttOf(nm) {
     const s = norm(nm); if (!s) return { fam: 0 };
-    for (const [re, fam, nw, miss] of TT) if (re.test(s)) return { fam, ...(nw !== 1 ? { nw } : {}), ...(miss ? { miss: true } : {}) };
+    for (const [re, fam, nw, miss] of TT) if (re.test(tight(s))) return { fam, ...(nw !== 1 ? { nw } : {}), ...(miss ? { miss: true } : {}) };
     if (/narrow|condensed|^arialn|\bcn\b/.test(s)) return { fam: 0, nw: 0.82, miss: true };
     if (/mono|^cour|courier|consol|lucida ?console|^lucon/.test(s)) return { fam: 2, miss: true };
     if (/serif|^times|georgia|garamond|^gara|cambria|^constan|book ?antiqua|^bookos|palatino|^pala|century|bookman|^nimbus ?rom|roman$/.test(s) && !/sans/.test(s)) return { fam: 1, miss: true };
@@ -66,10 +67,12 @@
     const t = ttOf(family || (win ? win[1] : file)), f = { b, i, x: false, fam: t.fam, nw: t.nw || 1, hx: 0, mo: 0 };
     return { f, font: file || family, as: famName(f), miss: !!t.miss };
   }
-  /** What is said once of the fonts that are not bundled: list: [{ font, as }] → "Fonts not bundled: XYZ.ttf, printed as Liberation Sans" ('' with none) */
-  function note(list) {
+  /** What is said once of the fonts that are not bundled: list: [{ font, as }] → "Fonts not bundled: XYZ.ttf, printed as Liberation Sans" ('' with none).
+   *  Each bundled font once, with the fonts it stands in for. max (the Drawing's small note: 3): so many of them named, then how many more (a template
+   *  can have dozens of styles); none given: every one (Administration's template check). */
+  function note(list, max) {
     const by = new Map(); for (const m of list || []) { if (!m || !m.font) continue; if (!by.has(m.as)) by.set(m.as, []); if (!by.get(m.as).some((x) => x.toLowerCase() === String(m.font).toLowerCase())) by.get(m.as).push(String(m.font)); }
-    return by.size ? `Fonts not bundled: ${[...by].map(([as, fonts]) => `${fonts.join(', ')}, printed as ${as}`).join('; ')}` : '';
+    return by.size ? `Fonts not bundled: ${[...by].map(([as, fonts]) => `${(max > 0 ? fonts.slice(0, max) : fonts).join(', ')}${max > 0 && fonts.length > max ? ` and ${fonts.length - max} more` : ''}, printed as ${as}`).join('; ')}` : '';
   }
 
   /* ---------- widths ---------- */
@@ -98,10 +101,11 @@
   };
   const ring = (cx, cy, r) => { const p = []; for (let k = 0; k <= 8; k++) p.push(cx + r * Math.cos(k * Math.PI / 4), cy + r * Math.sin(k * Math.PI / 4)); return p; };
   /* what the data has not: written with what it has */
-  const HREP = { '…': '...', 'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe', '‘': "'", '’': "'", '‚': ',', '“': '"', '”': '"', '„': '"', 'µ': 'u', 'ß': 'ss', 'Ð': 'D', 'ð': 'd', 'Þ': 'P', 'þ': 'p',
-    ' ': ' ', '­': '-', '‹': '<', '›': '>', '«': '<<', '»': '>>', 'ˆ': '^', '˜': '~', '¦': '|', '¨': '"', '´': "'", '¸': ',', '™': 'TM', '©': '(c)', '®': '(R)', '¼': '1/4', '½': '1/2', '¾': '3/4', '¢': 'c' };
-  const ACC = { '́': (x, y) => [[x - 1, y, x + 2, y + 4]], '̀': (x, y) => [[x + 1, y, x - 2, y + 4]], '̂': (x, y) => [[x - 3, y, x, y + 3, x + 3, y]], '̌': (x, y) => [[x - 3, y + 3, x, y, x + 3, y + 3]],
-    '̃': (x, y) => [[x - 4, y + 1, x - 2, y + 3, x + 2, y + 1, x + 4, y + 3]], '̈': (x, y) => [[x - 3, y + 1, x - 3, y + 2], [x + 3, y + 1, x + 3, y + 2]], '̊': (x, y) => [ring(x, y + 2, 1.8)], '̧': (x) => [[x, 0, x, -2, x + 2, -3, x + 1, -5, x - 2, -5]] };
+  const HREP = { '\u2026': '...', '\u00C6': 'AE', '\u00E6': 'ae', '\u0152': 'OE', '\u0153': 'oe', '\u2018': "'", '\u2019': "'", '\u201A': ',', '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u00B5': 'u', '\u00DF': 'ss', '\u00D0': 'D', '\u00F0': 'd', '\u00DE': 'P', '\u00FE': 'p',
+    '\u00A0': ' ', '\u00AD': '-', '\u2039': '<', '\u203A': '>', '\u00AB': '<<', '\u00BB': '>>', '\u02C6': '^', '\u02DC': '~', '\u00A6': '|', '\u00A8': '"', '\u00B4': "'", '\u00B8': ',', '\u00A9': '(c)', '\u00AE': '(R)', '\u00BC': '1/4', '\u00BD': '1/2', '\u00BE': '3/4', '\u00A2': 'c' };
+  /* an accent over a letter (the letter's middle x, its top y), by its combining mark: acute, grave, circumflex, caron, tilde, diaeresis, ring; the cedilla under it */
+  const ACC = { '\u0301': (x, y) => [[x - 1, y, x + 2, y + 4]], '\u0300': (x, y) => [[x + 1, y, x - 2, y + 4]], '\u0302': (x, y) => [[x - 3, y, x, y + 3, x + 3, y]], '\u030C': (x, y) => [[x - 3, y + 3, x, y, x + 3, y + 3]],
+    '\u0303': (x, y) => [[x - 4, y + 1, x - 2, y + 3, x + 2, y + 1, x + 4, y + 3]], '\u0308': (x, y) => [[x - 3, y + 1, x - 3, y + 2], [x + 3, y + 1, x + 3, y + 2]], '\u030A': (x, y) => [ring(x, y + 2, 1.8)], '\u0327': (x) => [[x, 0, x, -2, x + 2, -3, x + 1, -5, x - 2, -5]] };
   /** A character's strokes in the Hershey font hx: { w, P } (Hershey units). The degree, the diameter and the plus-minus signs (%%d, %%c, %%p) and
    *  the accents are the app's own strokes; a character with none: "?" */
   function hGlyph(hx, ch) {
@@ -109,15 +113,18 @@
     const c = ch.codePointAt(0), plain = (q) => hRaw(hx, q.charCodeAt(0));
     if (c >= 32 && c < 127) g = hRaw(hx, c);
     else if (HREP[ch]) { let w = 0; const P = []; for (const q of HREP[ch]) { const a = plain(q); for (const p of a.P) P.push(p.map((v, i) => (i % 2 ? v : v + w))); w += a.w; } g = { w, P }; }
-    else if (ch === '°') g = { w: 14, P: [ring(7, 18, 3)] };
-    else if (ch === 'Ø' || ch === 'ø' || ch === '⌀') { const a = plain(ch === 'ø' ? 'o' : 'O'), top = ch === 'ø' ? 14 : 21; g = { w: a.w, P: a.P.concat([[2, -1.5, a.w - 2, top + 1.5]]) }; }
-    else if (ch === '±') g = { w: 26, P: [[4, 12, 22, 12], [13, 20, 13, 4], [4, 1, 22, 1]] };
-    else if (ch === '×') g = { w: 22, P: [[4, 2, 18, 16], [4, 16, 18, 2]] };
-    else if (ch === '÷') g = { w: 26, P: [[4, 9, 22, 9], [13, 15, 13, 16], [13, 2, 13, 3]] };
-    else if (ch === '·' || ch === '•') g = { w: 10, P: [[5, 9, 5, 10]] };
-    else if (ch === '–' || ch === '—') { const n = ch === '–' ? 20 : 30; g = { w: n, P: [[2, 9, n - 2, 9]] }; }
-    else if (ch === '²' || ch === '³') { const a = plain(ch === '²' ? '2' : '3'); g = { w: a.w * 0.6, P: a.P.map((p) => p.map((v, i) => (i % 2 ? v * 0.6 + 9 : v * 0.6))) }; }
-    else if (ch === '¿' || ch === '¡') { const a = plain(ch === '¿' ? '?' : '!'); g = { w: a.w, P: a.P.map((p) => p.map((v, i) => (i % 2 ? 14 - v : a.w - v))) }; }
+    else if (ch === '\u00B0') g = { w: 14, P: [ring(7, 18, 3)] };
+    else if (ch === '\u00D8' || ch === '\u00F8' || ch === '\u2300') { const a = plain(ch === '\u00F8' ? 'o' : 'O'), top = ch === '\u00F8' ? 14 : 21; g = { w: a.w, P: a.P.concat([[2, -1.5, a.w - 2, top + 1.5]]) }; }
+    else if (ch === '\u00B1') g = { w: 26, P: [[4, 12, 22, 12], [13, 20, 13, 4], [4, 1, 22, 1]] };
+    else if (ch === '\u00D7') g = { w: 22, P: [[4, 2, 18, 16], [4, 16, 18, 2]] };
+    else if (ch === '\u00F7') g = { w: 26, P: [[4, 9, 22, 9], [13, 15, 13, 16], [13, 2, 13, 3]] };
+    else if (ch === '\u00B7') g = { w: 10, P: [[5, 9, 5, 10]] };
+    else if (ch === '\u2022') g = { w: 12, P: [ring(6, 10, 2.2), ring(6, 10, 1)] }; // (the bullet: a dot as thick as two strokes)
+    else if (ch === '\u20AC') { const a = plain('C'); g = { w: a.w + 2, P: a.P.map((p) => p.map((v, i) => (i % 2 ? v : v + 2))).concat([[0, 12.5, 13, 12.5], [0, 8.5, 12, 8.5]]) }; } // (the euro: a C with its two bars)
+    else if (ch === '\u2122') { const t = plain('T'), m = plain('M'), k = 0.45, sm = (a, dx) => a.P.map((p) => p.map((v, i) => (i % 2 ? v * k + 11.5 : v * k + dx))); g = { w: (t.w + m.w) * k + 1, P: sm(t, 0).concat(sm(m, t.w * k)) }; } // (the trade mark: a small TM, raised)
+    else if (ch === '\u2013' || ch === '\u2014') { const n = ch === '\u2013' ? 20 : 30; g = { w: n, P: [[2, 9, n - 2, 9]] }; }
+    else if (ch === '\u00B2' || ch === '\u00B3') { const a = plain(ch === '\u00B2' ? '2' : '3'); g = { w: a.w * 0.6, P: a.P.map((p) => p.map((v, i) => (i % 2 ? v * 0.6 + 9 : v * 0.6))) }; }
+    else if (ch === '\u00BF' || ch === '\u00A1') { const a = plain(ch === '\u00BF' ? '?' : '!'); g = { w: a.w, P: a.P.map((p) => p.map((v, i) => (i % 2 ? 14 - v : a.w - v))) }; }
     else { const d = ch.normalize ? ch.normalize('NFD') : ch, b = d.codePointAt(0), acc = ACC[d[1]];
       if (d.length === 2 && acc && b >= 32 && b < 127) { const a = hRaw(hx, b), low = d[0] >= 'a' && d[0] <= 'z', P = d[0] === 'i' ? a.P.filter((p) => p.some((v, i) => i % 2 && v < 15)) : a.P; g = { w: a.w, P: P.concat(acc(a.w / 2, (low ? 14 : 21) + 2)) }; }
       else g = plain('?'); }
@@ -188,7 +195,7 @@
   const DOC = typeof document !== 'undefined' ? document : null;
   const BASE = (() => { try { const s = DOC && DOC.currentScript && DOC.currentScript.src; if (s) return s.replace(/[^/]*$/, ''); } catch (e) { /* the page's own folder */ } return 'vendor/fonts/'; })();
   const BYTES = new Map(), FILES = [...new Set(FACES.map((f) => f.file))];
-  const S = { p: null, done: false, miss: [], faces: 0 };
+  const S = { busy: new Map(), reg: new Set(), miss: new Set() }; // (each file being fetched: its promise; the files registered for the canvas; those that did not come)
   /** A face's file as bytes (ix: 4 × family + 0 regular, 1 bold, 2 italic, 3 bold italic): on the page once loaded (load), in the tests from the
    *  folder; null when it is not there (the PDF then names the font without embedding it) */
   function bytes(ix) {
@@ -197,27 +204,41 @@
     return null;
   }
   const url = (file) => `${BASE}${D.dir}/${file}`;
-  /** The bundled fonts loaded for the page: their bytes kept for the PDF, each registered for the canvas (the FontFace API). Asked for any number of
-   *  times: the files are fetched once (those that did not come, again at the next call). Never rejects: { ok, miss: [file…] }. */
-  function load() {
-    if (NODE || typeof fetch !== 'function') return Promise.resolve({ ok: BYTES.size, miss: [] });
-    if (S.p) return S.p;
-    const want = FILES.filter((f) => !BYTES.get(f));
-    if (!want.length) return Promise.resolve({ ok: BYTES.size, miss: [] });
-    const p = Promise.all(want.map((file) => fetch(url(file)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((ab) => {
-      BYTES.set(file, new Uint8Array(ab)); const ix = FACES.findIndex((f) => f.file === file), fam = FAMS[ix >> 2];
-      if (DOC && typeof FontFace === 'function' && DOC.fonts) { const ff = new FontFace(fam.css, ab.slice(0), { weight: ix % 2 ? 'bold' : 'normal', style: (ix % 4) >= 2 ? 'italic' : 'normal' }); DOC.fonts.add(ff); return ff.load().then(() => { S.faces++; return true; }, () => true); }
-      return true;
-    }).catch(() => false))).then((res) => { S.miss = want.filter((_, i) => !res[i]); S.done = true; S.p = null; return { ok: BYTES.size, miss: S.miss.slice() }; });
-    S.p = p; return p;
+  const canReg = () => !!DOC && typeof FontFace === 'function' && !!DOC.fonts;
+  /* one file fetched (once; one that did not come: again when asked again), its bytes kept for the PDF, its face registered for the canvas (the
+     FontFace API: the family's name, its weight and style) */
+  function one(file) {
+    if (BYTES.get(file) && (S.reg.has(file) || !canReg())) return Promise.resolve(true);
+    if (S.busy.has(file)) return S.busy.get(file);
+    const p = Promise.resolve().then(() => BYTES.get(file) || fetch(url(file)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((ab) => { const b = new Uint8Array(ab); if (!ttTables(b)) throw new Error('not a font'); BYTES.set(file, b); return b; }))
+      .then((b) => { if (!canReg()) return true; const ix = FACES.findIndex((f) => f.file === file), fam = FAMS[ix >> 2], ff = new FontFace(fam.css, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), { weight: ix % 2 ? 'bold' : 'normal', style: (ix % 4) >= 2 ? 'italic' : 'normal' }); DOC.fonts.add(ff); return ff.load().then(() => { S.reg.add(file); return true; }); })
+      .then(() => { S.miss.delete(file); return true; }, () => { S.miss.add(file); return false; }).then((ok) => { S.busy.delete(file); return ok; });
+    S.busy.set(file, p); return p;
   }
-  /** Loaded (every file here)? */
-  const ready = () => NODE || FILES.every((f) => !!BYTES.get(f));
+  /** The bundled fonts a page needs, loaded: faces: [face…] (ix as bytes'; none given: every font), only those not loaded yet: a font file is
+   *  fetched when a template uses it, not before. Its bytes are kept for the PDF and it is registered for the canvas. Never rejects:
+   *  { ok: all came, miss: [the files that did not] } (a font that did not come: the device's nearest on the canvas, the PDF's own in the PDF). */
+  function load(faces) {
+    if (NODE || typeof fetch !== 'function') return Promise.resolve({ ok: true, miss: [] });
+    const want = [...new Set((Array.isArray(faces) ? faces : FACES.map((_, i) => i)).filter((ix) => FACES[ix]).map((ix) => FACES[ix].file))];
+    return Promise.all(want.map(one)).then((res) => ({ ok: res.every(Boolean), miss: want.filter((_, i) => !res[i]) }), () => ({ ok: false, miss: want }));
+  }
+  /** Is this face's bundled font drawn on the canvas now (loaded and registered)? In the tests (Node): always. */
+  const has = (ix) => NODE || (!!FACES[ix] && S.reg.has(FACES[ix].file));
+  /** Loaded (every one of these faces; none given: every font)? */
+  const ready = (faces) => NODE || (Array.isArray(faces) ? faces : FACES.map((_, i) => i)).every((ix) => !FACES[ix] || !!BYTES.get(FACES[ix].file));
+  /** A PDF's map from a font's codes (Windows-1252, as the PDF writes its texts) to Unicode, so its text can be found and copied (a ToUnicode CMap) */
+  function toUnicode() {
+    const h2 = (n) => n.toString(16).toUpperCase().padStart(2, '0'), h4 = (n) => n.toString(16).toUpperCase().padStart(4, '0'), ch = [];
+    for (let c = 0x80; c < 0xA0; c++) if (W1252[c - 0x80]) ch.push(`<${h2(c)}> <${h4(W1252[c - 0x80])}>`);
+    return ['/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap', '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def', '/CMapName /GeSAA-WinAnsi-UCS def', '/CMapType 2 def',
+      '1 begincodespacerange', '<00> <FF>', 'endcodespacerange', '2 beginbfrange', '<20> <7E> <0020>', '<A0> <FF> <00A0>', 'endbfrange', `${ch.length} beginbfchar`, ...ch, 'endbfchar', 'endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end'].join('\n');
+  }
   /** A face's font for a canvas at 64 px (ix as bytes'): the bundled family first, then the device's nearest. A face the app slants itself (sh) is its upright file. */
   const css = (ix) => { const fc = FACES[ix] || FACES[0], fam = FAMS[(FACES[ix] ? ix : 0) >> 2]; return `${(ix % 4) >= 2 && !fc.sh ? 'italic ' : ''}${ix % 2 ? 'bold ' : ''}64px "${fam.css}", ${fam.back}`; };
   /** A font's family for a page's style (Text format's preview): by its name or its file, through the map */
   const cssFamily = (nm) => { const k = look(/\.\w+$/.test(String(nm || '')) ? nm : '', /\.\w+$/.test(String(nm || '')) ? '' : nm, 0); return k.f.x ? '"GeSAA Mono", "Lucida Console", "Courier New", monospace' : `"${FAMS[k.f.fam].css}", ${FAMS[k.f.fam].back}`; };
 
-  return { CAP, HU, FAMS, FACES, HNAME, SHXW, dir: D.dir, files: FILES, look, ttOf, shxOf, famName, note, winCode, uniOf, faceIx, capOf, widthEm, hGlyph, hText, hWidth, ttTables, ttInfo, cut, tagOf, bytes, load, ready, css, cssFamily, url,
-    _state: S, _set: (file, b) => { if (b) BYTES.set(file, b); else BYTES.delete(file); } };
+  return { CAP, HU, FAMS, FACES, HNAME, SHXW, dir: D.dir, files: FILES, look, ttOf, shxOf, famName, note, winCode, uniOf, faceIx, capOf, widthEm, hGlyph, hText, hWidth, ttTables, ttInfo, cut, tagOf, toUnicode, bytes, load, has, ready, css, cssFamily, url,
+    _state: S, _set: (file, b) => { if (b) BYTES.set(file, b); else BYTES.delete(file); } }; // (_state, _set: for the tests)
 });
